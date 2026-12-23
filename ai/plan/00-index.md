@@ -6,6 +6,12 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0776-demo-art-review]] | 视觉复核与离线试玩交付 |
+| [[ai/plan/task-0775-demo-scene-art]] | 区域空间、星图与浮层 |
+| [[ai/plan/task-0774-demo-click-feedback]] | Click 动作、选择与反馈 |
+| [[ai/plan/task-0773-demo-conversations]] | 区域、通讯录与聊天 |
+| [[ai/plan/task-0772-demo-facilities]] | 设施、强化与服务 |
+| [[ai/plan/task-0771-demo-hud]] | 状态栏与场景底色 |
 | [[ai/plan/task-0770-demo-playthrough]] | 从初入页跑通两条路线并交付 |
 | [[ai/plan/task-0769-demo-passive-stories]] | 把故事结果送回人物与设施 |
 | [[ai/plan/task-0768-demo-map-space]] | 区分预览地点与实际移动 |

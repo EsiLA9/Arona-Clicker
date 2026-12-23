@@ -8,7 +8,7 @@ Initiative 记录一项持续推进的工作为什么开始、希望谁最终能
 
 | Initiative | 入口 |
 | --- | --- |
-| AronaClicker · 经典三栏聊天流与世界线星图 Demo | [第三阶段 0764–0770](game-playable-ui/phase-3.md) · [前两阶段](game-playable-ui/README.md) |
+| AronaClicker · 经典三栏聊天流与世界线星图 Demo | [第四阶段 0771–0776](game-playable-ui/phase-4.md) · [第三阶段 0764–0770](game-playable-ui/phase-3.md) · [前两阶段](game-playable-ui/README.md) |
 | Theme 换代复审 | [15 项施工顺序与验收边界](theme-foundation/README.md#复审后的施工顺序) |
 | Theme I · 颜色本体与缺色回退 | [设计与交付](theme-foundation/README.md) |
 | Theme II · 自动配色与可视性辅助 | [设计与交付](theme-derivation/README.md) |
