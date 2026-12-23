@@ -6,6 +6,15 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0744-theme-control-proof]] | 交付浏览器对照与手动验收入口 |
+| [[ai/plan/task-0743-theme-forest-refresh]] | 验证局部刷新、失效范围与回滚 |
+| [[ai/plan/task-0742-theme-control-migration]] | 用真实页面贯通三档作用范围 |
+| [[ai/plan/task-0741-theme-self-render]] | 接入星图 SVG 与专用绘制输入 |
+| [[ai/plan/task-0740-theme-control-cascade]] | 修复悬停图标被旧样式覆盖 |
+| [[ai/plan/task-0739-theme-dom-projection]] | 精简主题变量与表面写入 |
+| [[ai/plan/task-0738-theme-scope-resolution]] | 实现三档传播与越界恢复 |
+| [[ai/plan/task-0737-theme-control-forest]] | 登记控件森林及跨容器归属 |
+| [[ai/plan/task-0736-theme-scope-contract]] | 建立作者输入与缺省规则 |
 | [[ai/plan/task-0735-theme-acceptance-repairs]] | 双管线整改待验收，按 0732 对照回切、前景与响应 |
 | [[ai/plan/task-0734-theme-independence]] | 验证 Next 在旧视觉服务禁用时独立运行 |
 | [[ai/plan/task-0733-theme-switch-palette]] | Gallery 风格的非模态管线切换小窗与六点拖动把手 |

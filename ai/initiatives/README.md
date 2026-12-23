@@ -14,6 +14,7 @@ Initiative 记录一项持续推进的工作为什么开始、希望谁最终能
 | Theme III · 表面、图层与 DOM 输出 | [设计与交付](theme-surfaces/README.md) |
 | Theme IV · 游戏双管线与首次对照 | [设计与交付](theme-switch/README.md) |
 | Theme V · 现有主题转写与手动验收 | [设计与交付](theme-proof/README.md) |
+| Theme VI · 控件树、主题传播与 CSS 绘制 | [设计与交付](theme-controls/README.md) |
 | 调试、容错与诊断五组接力 | [施工次序、接口归属与单份派发](author-support.md) |
 | 高级编辑器无浏览器调试与隔离复现 | [范围与任务](author-debug/README.md) |
 | 高级编辑器局部容错与安全恢复 | [范围与任务](author-resilience/README.md) |
