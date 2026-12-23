@@ -157,6 +157,7 @@ export function renderWorkspaceColumn(ctx: UIContext, column: WorkspaceColumnSpe
   const content = `<div class="workspace-column__slot" data-workspace-column="${ctx.escapeHtml(column.slot ?? columnKey(column))}" data-workspace-surface="${surface}"${role}${owner}>${header}${viewport}${footer}</div>`;
   return renderUIHost(ctx, { hostId: column.hostId, themeScope: column.themeScope, className, content, useHostGeometry: surface === 'panel', attributes: {
     'data-column-key': columnKey(column), 'data-column-instance': columnInstanceId(scope, column),
+    'data-next-control-group': 'new',
     'data-column-definition': column.definitionId ?? column.role ?? columnKey(column),
     'data-column-binding': column.bindingKey ?? '',
     'data-column-origin': column.workspaceOwner ?? column.definitionId ?? '',

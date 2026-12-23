@@ -30,7 +30,7 @@ export function renderMapEntryFunctions(
       ? authoredLabel
       : continuing ? '继续地图' : anotherRun ? '查看地图准备' : '开始地图';
     return `<div class="spot-map-function" data-map-entry="${ctx.escapeHtml(fn.id)}">
-      <button type="button" class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="${state}" data-theme-text-mode="${ctx.textColorModeForHost('card.action', state)}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" ${binding} ${action} title="${ctx.escapeHtml(reason)}"${enabled ? '' : ' disabled'}>${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', state)}<span class="presentation-host-content" data-next-ink="body">${label}</span></button>
+      <button type="button" class="mini-action presentation-host-target" data-theme-host-id="card.action" data-next-control-reentry="true" data-theme-state="${state}" data-theme-text-mode="${ctx.textColorModeForHost('card.action', state)}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" ${binding} ${action} title="${ctx.escapeHtml(reason)}"${enabled ? '' : ' disabled'}>${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', state)}<span class="presentation-host-content" data-next-ink="body">${label}</span></button>
       ${enabled ? '' : `<small class="mini-note map-entry-reason">${ctx.escapeHtml(reason)}</small>`}
     </div>`;
   }).join('');

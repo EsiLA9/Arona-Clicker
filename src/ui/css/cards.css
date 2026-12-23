@@ -82,7 +82,8 @@
    color: var(--lime);
 }
 
-.mini-card p {
+html:not([data-theme-next]) .mini-card p,
+html[data-theme-next] .mini-card > p {
    color: var(--card-text-dim);
    font-size: 10px;
    line-height: 1.5;
@@ -113,19 +114,18 @@
    white-space: nowrap;
 }
 
-.mini-card-foot button:hover {
+html:not([data-theme-next]) .mini-card-foot button:hover,
+html[data-theme-next] .mini-card-foot button:not([data-next-surface]):hover {
    border-color: var(--cyan);
    color: color-mix(in srgb, var(--ink-on-panel-light) 82%, var(--cyan));
 }
 
-.mini-card-foot button:disabled {
-   opacity: .4;
-   cursor: not-allowed;
-}
+.mini-card-foot button:disabled { cursor:not-allowed; }
+html:not([data-theme-next]) .mini-card-foot button:disabled,
+html[data-theme-next] .mini-card-foot button:not([data-next-surface]):disabled { opacity:.4; }
 
-.mini-card.owned {
-   opacity: .8;
-}
+html:not([data-theme-next]) .mini-card.owned,
+html[data-theme-next] .mini-card.owned:not([data-next-surface]) { opacity:.8; }
 
 /* 卡片按钮统一容器：flex 右对齐，多个按钮自动换行 */
 .mini-actions {
@@ -172,15 +172,15 @@
    border-color: var(--ui-button-bg-active, var(--theme-node-active));
 }
 
-.mini-action:hover:not(:disabled) {
+html:not([data-theme-next]) .mini-action:hover:not(:disabled),
+html[data-theme-next] .mini-action:not([data-next-surface]):hover:not(:disabled) {
    border-color: var(--card-btn-border-hover, var(--cyan));
    color: var(--card-btn-text-hover, var(--ui-button-text, var(--ink-on-panel)));
 }
 
-.mini-action:disabled {
-   opacity: .4;
-   cursor: not-allowed;
-}
+.mini-action:disabled { cursor:not-allowed; }
+html:not([data-theme-next]) .mini-action:disabled,
+html[data-theme-next] .mini-action:not([data-next-surface]):disabled { opacity:.4; }
 
 .mini-action.mini-action--danger {
    border-color: color-mix(in srgb, var(--danger, #b43b48) 42%, transparent);
@@ -458,3 +458,78 @@
 .area-map-entry:focus-visible, .area-hero-story-entry:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 .area-map-entry:disabled, .area-hero-story-entry:disabled { border-color: var(--line); background: var(--panel); opacity: .5; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .area-map-entry, .area-hero-story-entry { transition: none; } }
+
+/* Optional, built-in picture painter. A packet cannot supply CSS or DOM.
+ * This image is hidden until a valid Next policy hands its background to the
+ * card. Effects stay on this independent, pointer-inert background group. */
+[data-next-card-picture] { display:none; }
+html[data-theme-next] .mini-card[data-next-own-background] {
+   position:relative;
+   isolation:isolate;
+   background:transparent;
+}
+html[data-theme-next] .mini-card[data-next-own-background] > [data-next-card-picture] {
+   display:block;
+   position:absolute;
+   inset:0;
+   z-index:-1;
+   pointer-events:none;
+   overflow:hidden;
+   border-radius:inherit;
+}
+[data-next-card-picture] > img { display:block;width:100%;height:100%;object-fit:cover;object-position:center; }
+
+/* Explicit self-owned templates, independent of inherited theme values.
+ * Use opaque local protection only behind text, not over the entire image.
+ * Descendant registered controls can explicitly reenter; their styles remain
+ * independent of these self-only selectors. */
+html[data-theme-next] .mini-card[data-next-control-own] {
+   color:#192a40;
+   border-color:#3c526a;
+   box-shadow:none;
+   border-radius:12px;
+}
+html[data-theme-next] .mini-card[data-next-control-own] > .mini-card-title-row > :is(.mini-card-title,.mini-status),
+html[data-theme-next] .mini-card[data-next-control-own] > :is(p,.mini-note),
+html[data-theme-next] .mini-card[data-next-control-own] > .mini-card-foot > .mini-yield {
+   color:#192a40;
+   background:#f6f8fd;
+   border-radius:4px;
+   box-decoration-break:clone;
+}
+html[data-theme-next] .mini-action[data-next-control-own] {
+   color:#192a40;
+   border-color:#3c526a;
+   background:#f6f8fd;
+   box-shadow:none;
+   opacity:1;
+}
+html[data-theme-next] .mini-action[data-next-control-own] [data-next-ink] { color:inherit; }
+html[data-theme-next] .mini-action[data-next-control-own]:hover:not(:disabled) {
+   color:#16263c;
+   border-color:#253e57;
+   background:#e1edf8;
+}
+html[data-theme-next] .mini-action[data-next-control-own]:focus-visible { outline:2px solid #1765a7; outline-offset:2px; }
+html[data-theme-next] .mini-action[data-next-control-own]:disabled { color:#586777;background:#e9edf2; }
+
+/* Owned is a state label, not a request to dim the whole subtree in Next. */
+html[data-theme-next] .mini-card.owned[data-next-surface] { opacity:1; }
+html[data-theme-next] .mini-card[data-next-control-own] > .entity-presentation-options {
+   border-color:#3c526a;
+   background:#f6f8fd;
+}
+html[data-theme-next] .mini-card[data-next-control-own] > .entity-presentation-options :is(.entity-presentation-heading,.entity-presentation-heading small,.entity-presentation-runtime-note,.entity-presentation-option,.entity-presentation-description) {
+   color:#192a40;
+}
+html[data-theme-next] .mini-card[data-next-control-own] > .entity-presentation-options .entity-presentation-option {
+   border-color:#3c526a;
+   background:#fff;
+}
+html[data-theme-next] .mini-card[data-next-control-own] > .entity-presentation-options .entity-presentation-option.active {
+   border-color:#253e57;
+   background:#e1edf8;
+}
+html[data-theme-next] .mini-card[data-next-control-own] > .entity-presentation-options .entity-presentation-swatch {
+   background:var(--swatch,#d8e2f0);
+}

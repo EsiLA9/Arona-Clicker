@@ -248,7 +248,7 @@ export function renderHeader(ctx: UIContext, options: HeaderRenderOptions = {}):
   const themeStyle = options.themeStyle ? ` style="${ctx.escapeHtml(options.themeStyle)}"` : '';
   const themeKey = options.themeKey ? ` data-selector-header-theme-key="${ctx.escapeHtml(options.themeKey)}"` : '';
   return `
-    <header class="${className}" data-theme-host-id="header"${themeKey}${themeStyle}>
+    <header class="${className}" data-theme-host-id="header" data-next-control-group="new"${themeKey}${themeStyle}>
       <div class="brand-lockup">
         <span class="signal-dot"></span>
         <div><h1>AronaClicker</h1></div>

@@ -224,7 +224,7 @@ function renderChatImage(ctx: UIContext, ref: string): string {
 /** 场间旁白：横跨聊天流宽度，支持 center/left/right 对齐。 */
 function renderNarration(ctx: UIContext, entry: FlowContent, options: RenderChatEntryOptions = {}): string {
   const align = entry.align ?? 'center';
-  return `<div class="chat-narration chat-narration-${align}"${entryAttributes(ctx, entry, options.instanceKey)}><span class="chat-narration-text"${options.inlineStyle?` style="${options.inlineStyle}"`:''}>${ctx.escapeHtml(entry.text)}</span></div>`;
+  return `<div class="chat-narration chat-narration-${align}"${entryAttributes(ctx, entry, options.instanceKey)}><span class="chat-narration-text" data-next-host-id="narration" data-next-ink="body"${options.inlineStyle?` style="${options.inlineStyle}"`:''}>${ctx.escapeHtml(entry.text)}</span></div>`;
 }
 
 /** Choice 选项卡：运行态只显示当前候选，编辑预览与已完成记录保留各自的选项。 */
@@ -260,7 +260,7 @@ function renderChoiceCard(
     })
     .join('');
   return `
-    <div class="choice-card choice-card--${align}" data-next-host-id="card">
+    <div class="choice-card choice-card--${align}" data-next-host-id="card" data-next-control-group="new">
       <div class="choice-card-header"><span class="choice-card-bar"></span><span class="choice-card-title" data-next-ink="body">选项</span></div>
       <div class="choice-card-options">${rows}</div>
     </div>`;
@@ -282,7 +282,7 @@ export function renderStoryClickPreview(ctx: UIContext, interaction: StoryClickI
   }
   if (interaction.kind === 'choice') {
     const options = (interaction.options ?? []).map((option, index) => ({ id: option.id ?? String(index), text: option.text ?? '' }));
-    if (!options.length) return '<div class="chat-current story-editor-click-preview"><div class="choice-card choice-card--right" data-next-host-id="card"><div class="choice-card-header"><span class="choice-card-bar"></span><span class="choice-card-title" data-next-ink="body">选项</span></div><div class="story-editor-click-empty" data-next-ink="muted">尚未添加选项</div></div></div>';
+    if (!options.length) return '<div class="chat-current story-editor-click-preview"><div class="choice-card choice-card--right" data-next-host-id="card" data-next-control-group="new"><div class="choice-card-header"><span class="choice-card-bar"></span><span class="choice-card-title" data-next-ink="body">选项</span></div><div class="story-editor-click-empty" data-next-ink="muted">尚未添加选项</div></div></div>';
     const optionAddon = previewOptions.choiceOptionAddon;
     const card = renderChoiceCard(ctx, options, options.map((_, index) => index), 'right', undefined, true, optionAddon);
     return `<div class="chat-current story-editor-click-preview${optionAddon ? ' story-editor-click-preview--choice-bindings' : ''}">${card}</div>`;
@@ -607,7 +607,7 @@ function renderOverlayTalklet(ctx: UIContext, tl: import('../../../data-services
     return renderKizunaCard(ctx, { storyId: kizuna.storyId, title: kizuna.title, buttonText: kizuna.buttonText, align:kizuna.align },undefined,preview);
   }
   if (tl.kind === 'narration') {
-    return `<div class="chat-narration chat-narration-${tl.align ?? 'center'}"><span class="chat-narration-text"${styleAttr}>${ctx.escapeHtml(tl.text)}</span></div>`;
+    return `<div class="chat-narration chat-narration-${tl.align ?? 'center'}"><span class="chat-narration-text" data-next-host-id="narration" data-next-ink="body"${styleAttr}>${ctx.escapeHtml(tl.text)}</span></div>`;
   }
   return renderTalk(ctx, {
     kind: 'talk',
@@ -638,7 +638,7 @@ function renderKizunaCard(
   const alignCls = kizuna.align === 'right' ? ' align-right' : ' align-left';
   const entryId = ctx.escapeHtml(kizuna.storyId);
   return `
-    <div class="kizuna-card${alignCls}"${ctx.next?` data-theme-host-id="card" data-next-instance="${entryId}"`:''}${disabled ? ' aria-disabled="true"' : token ? (authoring ? ` data-authoring-action="advance" data-preview-token="${ctx.escapeHtml(token)}"` : ` data-story-card-token="${ctx.escapeHtml(token)}"`) : preview ? ' data-story-editor-click-card' : ` data-kizuna="${entryId}"`}>
+    <div class="kizuna-card${alignCls}" data-next-host-id="card" data-next-control-group="new" data-next-instance="${entryId}"${disabled ? ' aria-disabled="true"' : token ? (authoring ? ` data-authoring-action="advance" data-preview-token="${ctx.escapeHtml(token)}"` : ` data-story-card-token="${ctx.escapeHtml(token)}"`) : preview ? ' data-story-editor-click-card' : ` data-kizuna="${entryId}"`}>
       <div class="yuzu-item yuzu-special-item">
         <div class="yuzu-kizuna-item">
           <div class="yuzu-kizuna-header"${entryId ? ' data-story-target-kind="entry"' : ''}>
