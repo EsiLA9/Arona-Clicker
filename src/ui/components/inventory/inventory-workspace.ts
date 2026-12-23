@@ -16,6 +16,7 @@ const RARITY_LABELS = { common: '普通', rare: '稀有', epic: '史诗', legend
 function inventoryTabs(ctx: UIContext, panel: 'left' | 'center' | 'right', content: string): string {
   return renderUIHost(ctx, {
     hostId: `${panel}Panel.tabs`,
+    surface: 'tabs',
     className: `ui-cluster ui-cluster--${panel}-tabs-region panel-tabs-region inventory-workspace__tab`,
     content: `<div class="switch-tabs"><div class="switch-tabs-content">${content}</div></div>`,
   });

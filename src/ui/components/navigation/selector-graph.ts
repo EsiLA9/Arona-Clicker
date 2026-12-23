@@ -1,3 +1,4 @@
+import { hostIntentAttributes } from '../../presentation/host-visual-intent';
 // ============================================================
 // ui/components/selector-graph.ts — Init / GlobalEnhancement 节点图谱
 //
@@ -653,7 +654,7 @@ export function renderSelectorGraphNode(
       ${interactive ? 'data-selector-node' : ''}
       data-selector-node-kind="${node.kind}"
       data-selector-node-state="${node.state}"
-      data-next-host-id="selector.node" data-next-control-renderer="selector-node" data-next-control-group="new" data-next-instance="${ctx.escapeHtml((interactive?'node:':'backdrop:')+node.nodeId)}"
+      data-next-host-id="selector.node"${hostIntentAttributes('selector-node')} data-next-control-group="new" data-next-instance="${ctx.escapeHtml((interactive?'node:':'backdrop:')+node.nodeId)}"
       data-node-id="${ctx.escapeHtml(node.nodeId)}"
       data-node-x="${node.position.x}"
       data-node-y="${node.position.y}"
@@ -912,7 +913,7 @@ export function renderSelectorWorkbench(
     : undefined;
   return `
     <button type="button" class="selector-workbench-toggle" data-selector-workbench-toggle aria-expanded="true" aria-controls="selector-node-workbench">收起详情 <span aria-hidden="true">›</span></button>
-    <aside id="selector-node-workbench" class="selector-workbench" data-selector-workbench aria-label="节点工作台">
+    <aside id="selector-node-workbench" class="selector-workbench"${hostIntentAttributes('selector-workbench')} data-selector-workbench aria-label="节点工作台">
       <header class="selector-workbench-head">${renderSelectorWorkbenchHead(ctx, node)}</header>
       <div class="selector-workbench-body" data-selector-workbench-body>
         ${renderSelectorWorkbenchContent(ctx, mode, selected, showBackToGame, graphId)}

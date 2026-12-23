@@ -1,3 +1,4 @@
+import { uiHostSurfaceIntent } from '../../presentation/host-visual-intent';
 import type { UIContext } from '../../runtime/context';
 import { renderUIHost } from '../../presentation/presentation-service';
 
@@ -155,13 +156,47 @@ export function renderWorkspaceColumn(ctx: UIContext, column: WorkspaceColumnSpe
   const role = column.role ? ` data-workspace-role="${ctx.escapeHtml(column.role)}"` : '';
   const owner = column.workspaceOwner ? ` data-workspace-owner="${ctx.escapeHtml(column.workspaceOwner)}"` : '';
   const content = `<div class="workspace-column__slot" data-workspace-column="${ctx.escapeHtml(column.slot ?? columnKey(column))}" data-workspace-surface="${surface}"${role}${owner}>${header}${viewport}${footer}</div>`;
-  return renderUIHost(ctx, { hostId: column.hostId, themeScope: column.themeScope, className, content, useHostGeometry: surface === 'panel', attributes: {
+  return renderUIHost(ctx, { hostId: column.hostId, themeScope: column.themeScope, className, content, surface, attributes: {
     'data-column-key': columnKey(column), 'data-column-instance': columnInstanceId(scope, column),
+    ...(column.slot ? {'data-column-slot': column.slot} : {}),
+    ...(surface === 'panel' && column.slot ? {'data-ui-host-fallback': `${column.slot}Panel`} : {}),
     'data-next-control-group': 'new',
     'data-column-definition': column.definitionId ?? column.role ?? columnKey(column),
     'data-column-binding': column.bindingKey ?? '',
     'data-column-origin': column.workspaceOwner ?? column.definitionId ?? '',
   } });
+}
+
+/** Reproject the current direct slot when its content is patched without replacing
+ * the enclosing column. The workspace owns these template classes and layout keys. */
+export function syncWorkspaceSlotIntent(slot: Element): HTMLElement | undefined {
+  if (!slot.matches('.workspace-column__slot[data-workspace-surface]')) return;
+  const content = slot.parentElement;
+  const host = content?.parentElement;
+  if (!content?.classList.contains('presentation-host-content') || !host?.matches('.workspace-column[data-column-instance]')) return;
+  const raw = slot.getAttribute('data-workspace-surface');
+  if (raw !== 'panel' && raw !== 'none') return;
+  const panel = raw === 'panel';
+  const intent = uiHostSurfaceIntent(raw, host.dataset.themeScope);
+  if (host.dataset.uiHostIntent === intent) return host;
+  host.dataset.uiHostIntent = intent;
+  host.classList.toggle('panel', panel);
+  host.classList.toggle('presentation-host-target', panel);
+  const side = host.dataset.columnSlot;
+  if (panel && side) host.dataset.uiHostFallback = side+'Panel';
+  else delete host.dataset.uiHostFallback;
+  if (!panel) {
+    // These declarations belonged to this workspace template, not the theme writer.
+    delete host.dataset.themeState;
+    delete host.dataset.themeTextMode;
+    delete host.dataset.themeHoverTextMode;
+    host.removeAttribute('data-protect-ink');
+    host.removeAttribute('data-protect-hover');
+    host.querySelector(':scope > .presentation-host-background')?.remove();
+    host.style.removeProperty('--presentation-corner-radius');
+    host.style.removeProperty('--presentation-skew-x');
+  } else if (!host.dataset.themeState) host.dataset.themeState='default';
+  return host;
 }
 
 export function renderWorkspaceFrame(ctx: UIContext, spec: WorkspaceFrameSpec): string {

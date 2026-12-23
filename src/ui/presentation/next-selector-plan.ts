@@ -2,7 +2,7 @@ import { css, mixPerceptual, over } from '../../engine/theme-next/color';
 import { checked, type Color, type Samples } from '../../engine/theme-next/types';
 import { chooseInk } from '../../engine/theme-next/foreground';
 import type { ResolvedSurface } from './next-surfaces';
-import type { RenderPlan } from './next-render-plan';
+import { createRenderPlan, type RenderPlan } from './next-render-plan';
 import type { SelectorNodeState } from './selector-theme';
 
 /** The star map owns geometry, shape, selection/fog and its SVG.  Its only
@@ -35,7 +35,8 @@ const graphStates=new Set<SelectorNodeState>(['owned','active','buyable','locked
 /** Inputs are resolved declaration results, not computed CSS or pixels. The
  * node fill is composed exactly once against the visible scene for icon ink;
  * label ink uses the visible scene itself. */
-export function resolveGraphPaint(surface:ResolvedSurface,state:SelectorNodeState,backdrop=false):GraphPaint {
+type GraphContext=Pick<ResolvedSurface,'key'|'scheme'|'samples'|'resourceRevision'>;
+export function resolveGraphPaint(surface:GraphContext,state:SelectorNodeState,backdrop=false):GraphPaint {
   const {roles,recipe}=surface.scheme;
   const primary=roles.primary.value,panel=roles.panel.value,warning=roles.warning.value;
   const owned=state==='active'||state==='owned';
@@ -55,7 +56,7 @@ export function resolveGraphPaint(surface:ResolvedSurface,state:SelectorNodeStat
 /** Trusted renderer adapter. Every optional field disappears on the next
  * candidate when no part consumes it. No full scheme, styles, or decoration
  * tree can enter this specialised paint route. */
-export function compileSelectorNodePlan(surface:ResolvedSurface,host:Element):RenderPlan {
+export function compileSelectorNodePlan(surface:GraphContext,host:Element):RenderPlan {
   const state=host.getAttribute('data-selector-node-state') as SelectorNodeState;
   if(!host.classList.contains('selector-node')||!host.querySelector('.selector-node-body')||!graphStates.has(state)){
     throw Error('星图节点缺少明确的绘制目标或状态：'+surface.key.instanceId);
@@ -74,6 +75,5 @@ export function compileSelectorNodePlan(surface:ResolvedSurface,host:Element):Re
   }
   const attrs={'data-next-selector-node':'','data-next-control-own':''};
   const revision=surface.resourceRevision??'';
-  return Object.freeze({key:surface.key,revision,fingerprint:JSON.stringify([surface.key,state,backdrop,revision,vars]),vars:Object.freeze(vars),
-    attrs:Object.freeze(attrs),styles:Object.freeze({}),children:Object.freeze([])});
+  return createRenderPlan(surface.key,revision,Object.freeze({kind:'selector'}),Object.freeze({}),vars,{},attrs,[],[state,backdrop]);
 }

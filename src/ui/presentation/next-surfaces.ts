@@ -33,8 +33,10 @@ export interface ResolvedSurface {
   readonly samples:Samples;readonly ink:Readonly<Record<'body'|'muted'|'icon'|'edge',Ink>>;
   readonly geometry:Readonly<Required<Geometry>>;readonly decoration?:ResolvedDecoration;
   readonly issues:readonly Issue[];readonly resourceRevision?:string;
-  readonly ownership?:SurfaceOwnership;readonly controlKind?:ControlKind;readonly geometryAuthored?:boolean;
+  readonly ownership?:SurfaceOwnership;readonly controlKind?:ControlKind;readonly geometryAuthored?:boolean;readonly decorationEdge?:'bottom';
 }
+/** Enough information for a real fixed/template backing; no fake surface is required. */
+export type SurfaceBackdrop=Pick<ResolvedSurface,'key'|'scheme'|'samples'>;
 export interface SurfaceRequest {
   readonly key:SurfaceKey;readonly parent?:SurfaceKey;readonly spec:SurfaceSpec;readonly state:SurfaceState;readonly scheme?:Scheme;
 }
@@ -202,8 +204,8 @@ export function sampleLayers(stack:readonly ResolvedLayer[],backdrop:Samples,opa
   return {colors,confidence,causes};
 }
 const rootBackdrop=(scheme:Scheme):Samples=>({colors:[scheme.roles.bg.value],confidence:scheme.roles.bg.value.a===1?'known':'unknown',causes:[]});
-export interface SurfaceBindingContext {readonly ownership:SurfaceOwnership;readonly controlKind:ControlKind;readonly provider?:{opacity:number;picId:string};readonly scrim?:boolean;}
-export function resolveSurface(key:SurfaceKey,parent:ResolvedSurface|undefined,spec:SurfaceSpec,state:SurfaceState,resources:SurfaceResources,root:Scheme,localScheme?:Scheme,bound?:SurfaceBindingContext):ResolvedSurface{
+export interface SurfaceBindingContext {readonly ownership:SurfaceOwnership;readonly controlKind:ControlKind;readonly provider?:{opacity:number;picId:string};readonly scrim?:boolean;readonly sampleOverride?:Samples;readonly decorationEdge?:'bottom';}
+export function resolveSurface(key:SurfaceKey,parent:SurfaceBackdrop|undefined,spec:SurfaceSpec,state:SurfaceState,resources:SurfaceResources,root:Scheme,localScheme?:Scheme,bound?:SurfaceBindingContext):ResolvedSurface{
   const issues:Issue[]=[];
   const issue:Diagnose=(code,path,refs=[])=>
     {issues.push({code,ownerId:surfaceKeyId(key),path,refs});};
@@ -223,7 +225,7 @@ export function resolveSurface(key:SurfaceKey,parent:ResolvedSurface|undefined,s
     if(!result.ok){issues.push(result.issue);return;}
     return result.value;
   };
-  const layers=authoredLayers(spec.base,patch,issue).flatMap(l=>{
+  const layers=bound?.ownership.controlParts.includes('background')?[]:authoredLayers(spec.base,patch,issue).flatMap(l=>{
     // Resolve the semantic control fill after applying surface/state role patches.
     const semantic=l.id==='@semantic-base'&&l.paint.kind==='solid'&&l.paint.color.kind==='role'&&l.paint.color.role==='active';
     const value=semantic?scheme.controls[state==='inactive'?'default':state].fill.value:undefined;
@@ -239,7 +241,8 @@ export function resolveSurface(key:SurfaceKey,parent:ResolvedSurface|undefined,s
   const backing=parent?.samples??rootBackdrop(root);
   const ownBackground=bound?.ownership.controlParts.includes('background');
   let samples:Samples;
-  if(bound?.controlKind==='selector-node')samples=backing;
+  if(bound?.sampleOverride)samples=bound.sampleOverride;
+  else if(bound?.controlKind==='selector-node')samples=backing;
   else if(ownBackground){
     const provider=bound?.provider;
     if(bound?.ownership.hasOwnBackground&&(!provider||!unit(provider.opacity)))throw Error('invalid-control-background-provider '+surfaceKeyId(key));
@@ -269,7 +272,7 @@ export function resolveSurface(key:SurfaceKey,parent:ResolvedSurface|undefined,s
     opacity:numeric(dec.opacity,1,'decoration.opacity',unit),style:dec.style??'solid'
   }:undefined;
   // Cached/reportable values are detached from mutable declarations.
-  return freeze({key:{...key},parent:parent?{...parent.key}:undefined,state,scheme,stack:ownBackground?[]:layers,opacity,samples,ink,geometry,decoration,issues,resourceRevision:resources.revision,ownership:bound?.ownership,controlKind:bound?.controlKind,geometryAuthored:declaration.cornerRadius!==undefined});
+  return freeze({key:{...key},parent:parent?{...parent.key}:undefined,state,scheme,stack:ownBackground?[]:layers,opacity,samples,ink,geometry,decoration,issues,resourceRevision:resources.revision,ownership:bound?.ownership,controlKind:bound?.controlKind,geometryAuthored:declaration.cornerRadius!==undefined,decorationEdge:bound?.decorationEdge});
 }
 
 const signatures=new WeakMap<Scheme,string>();
@@ -287,7 +290,7 @@ export class SurfaceResolver {
   private visited=new Set<string>();
   private inFrame=false;
   private journal?:Map<string,CacheEntry|undefined>;
-  readonly counts={solves:0,reuses:0};
+  readonly counts={solves:0,reuses:0,ink:0};
   /** Record touched entries rather than clone a potentially large forest for each pointer update. */
   checkpoint(){
     if(this.journal)throw Error('nested-surface-candidate');
@@ -308,7 +311,7 @@ export class SurfaceResolver {
   beginFrame(){this.inFrame=true;this.visited=new Set();}
   endFrame(){for(const id of this.cache.keys())if(!this.visited.has(id)){this.remember(id);this.cache.delete(id);}this.visited=new Set();this.inFrame=false;}
   /** Use with beginFrame/endFrame for incremental production hosts already traversed parent first. */
-  resolveOne(key:SurfaceKey,parent:ResolvedSurface|undefined,spec:SurfaceSpec,state:SurfaceState,resources:SurfaceResources,root:Scheme,localScheme?:Scheme,bound?:SurfaceBindingContext,variant?:SurfaceState):ResolvedSurface{
+  resolveOne(key:SurfaceKey,parent:SurfaceBackdrop|undefined,spec:SurfaceSpec,state:SurfaceState,resources:SurfaceResources,root:Scheme,localScheme?:Scheme,bound?:SurfaceBindingContext,variant?:SurfaceState):ResolvedSurface{
     const id=surfaceKeyId(key)+(variant?'@'+variant:''),scheme=localScheme??parent?.scheme??root;
     const pictures=[...(spec.base.layers??[]),...(spec.states?.[state]?.layers??[])].flatMap(l=>l.paint.kind==='image'?[[l.paint.picId,resources.urlOf(l.paint.picId)]]:[]);
     const signature=signatureOf([id,state,spec,bound,resources.revision,pictures,parent?.key,parent?.samples??rootBackdrop(root)]);
@@ -316,7 +319,7 @@ export class SurfaceResolver {
     if(this.inFrame)this.visited.add(id);
     const old=this.cache.get(id);
     if(old?.fingerprint===signature&&old.scheme===scheme&&(!hasImage||resources.revision!==undefined)){this.counts.reuses++;return old.result;}
-    const result=resolveSurface(key,parent,spec,state,resources,root,localScheme,bound);this.counts.solves++;
+    const result=resolveSurface(key,parent,spec,state,resources,root,localScheme,bound);this.counts.solves++;this.counts.ink+=4;
     this.remember(id);this.cache.set(id,{fingerprint:signature,scheme,result});return result;
   }
   resolve(requests:readonly SurfaceRequest[],resources:SurfaceResources,root:Scheme):ReadonlyMap<string,ResolvedSurface>{

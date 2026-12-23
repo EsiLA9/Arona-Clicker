@@ -2,7 +2,8 @@
 import {it,expect,beforeEach,afterEach} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {NextPipeline} from '../../../src/ui/controller/next-pipeline';
-import type {RenderPlan} from '../../../src/ui/presentation/next-render-plan';
+import {bindRenderParts,createRenderPlan,type RenderPlan} from '../../../src/ui/presentation/next-render-plan';
+import {surfaceKeyId} from '../../../src/ui/presentation/next-surfaces';
 let fixture:HTMLStyleElement;
 beforeEach(()=>{
  document.documentElement.setAttribute('data-theme-next','');
@@ -42,9 +43,17 @@ it.each([false,true])('nested owners release moved ink exactly once (reverse=%s)
  document.body.append(outer);outer.append(inner);inner.append(ink);ink.dataset.nextInk='body';
  ink.style.setProperty('color','red','important');
  const pipe=new NextPipeline();
- const write=(host:HTMLElement,id:string,color:string)=>({host,plan:{key:{viewId:'t',hostId:id,instanceId:id},attrs:{'data-next-surface':id},vars:{'--next-surface-body-ink':color,'--next-surface-body-plate':'white'},styles:{},children:[],fingerprint:id,revision:'0'} as RenderPlan});
- const both=[write(outer,'outer','green'),write(inner,'inner','blue')];
- const paint=()=>pipe.commit(pipe.prepare('a',reverse?[...both].reverse():both));
+ outer.dataset.uiHostIntent='panel';inner.dataset.uiHostIntent='button';
+ const write=(host:HTMLElement,id:string,color:string)=>{
+   const key={viewId:'t',hostId:id,instanceId:id};
+   const plan=createRenderPlan(key,'0',{kind:'surface',parts:['body','protection'],radius:false,scope:false,ownBackground:false},
+     {},{'--next-surface-body-ink':color,'--next-surface-body-plate':'white'},{},{'data-next-surface':surfaceKeyId(key)},[]);
+   return {host,plan:bindRenderParts(plan,ink.parentElement===host?[{kind:'body',target:ink}]:[])};
+ };
+ const paint=()=>{
+   const both=[write(outer,'outer','green'),write(inner,'inner','blue')];
+   return pipe.commit(pipe.prepare('a',reverse?[...both].reverse():both));
+ };
  paint();expect(color(ink)).toBe('blue');pipe.reset();
  expect(ink.style.color).toBe('red');expect(ink.style.getPropertyPriority('color')).toBe('important');
  paint();outer.append(ink);paint();expect(color(ink)).toBe('green');
@@ -55,7 +64,9 @@ it.each([false,true])('nested owners release moved ink exactly once (reverse=%s)
 it('keeps the previous receipt and paint if publication fails',()=>{
  const host=document.createElement('div');document.body.append(host);
  const pipe=new NextPipeline();
- const candidate=(color:string)=>pipe.prepare(color,[{host,plan:{key:{viewId:'t',hostId:'a',instanceId:'x'},attrs:{},styles:{color},vars:{},children:[],fingerprint:color,revision:'1'} as RenderPlan}]);
+ host.dataset.uiHostIntent='body';
+ const candidate=(color:string)=>pipe.prepare(color,[{host,plan:createRenderPlan({viewId:'t',hostId:'a',instanceId:'x'},'1',
+   {kind:'content',part:'body',protection:false,scope:false},{},{},{color},{'data-next-drawn-part':'body'},[])}]);
  pipe.commit(candidate('red'));const before=pipe.receipt(host);
  expect(()=>pipe.commit(candidate('blue'),()=>{throw Error('publish')})).toThrow('publish');
  expect(pipe.receipt(host)).toEqual(before);expect(color(host)).toBe('red');

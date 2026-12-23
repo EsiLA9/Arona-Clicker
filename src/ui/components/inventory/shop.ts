@@ -69,7 +69,7 @@ function buildView(ctx: UIContext, workspace: ShopWorkspaceState): ShopWorkspace
 
 export function createShopWorkspaceFrame(ctx: UIContext, workspace: ShopWorkspaceState): WorkspaceFrameSpec {
   const view = buildView(ctx, workspace);
-  const shopTabs = (panel: 'left' | 'center' | 'right', content: string) => renderUIHost(ctx, { hostId: `${panel}Panel.tabs`, className: `ui-cluster ui-cluster--${panel}-tabs-region panel-tabs-region shop-workspace__tab`, content: `<div class="switch-tabs"><div class="switch-tabs-content">${content}</div></div>` });
+  const shopTabs = (panel: 'left' | 'center' | 'right', content: string) => renderUIHost(ctx, { hostId: `${panel}Panel.tabs`, surface: 'tabs', className: `ui-cluster ui-cluster--${panel}-tabs-region panel-tabs-region shop-workspace__tab`, content: `<div class="switch-tabs"><div class="switch-tabs-content">${content}</div></div>` });
   const leftHeader = shopTabs('left', '<button class="ui-control ui-control--tab switch-tab active" data-shop-leave>← 返回 Spot</button>');
   const centerHeader = shopTabs('center', `<span class="shop-workspace__title">${ctx.escapeHtml(view?.shop.name ?? '商店')}</span>`);
   const rightHeader = shopTabs('right', '<span class="shop-workspace__title">持有与结算</span>');

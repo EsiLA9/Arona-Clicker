@@ -5,7 +5,7 @@ import { literal, css } from '../../../src/engine/theme-next/color';
 import { resolveScheme } from '../../../src/engine/theme-next/scheme';
 import type { Layer, SurfaceKey, SurfaceSpec } from '../../../src/engine/theme-next/surface-contract';
 import { resolveSurface, resolveSurfaceTree, surfaceKeyId, SurfaceResolver, surfaceState } from '../../../src/ui/presentation/next-surfaces';
-import { compilePlan, applyPlan, clearPlan } from '../../../src/ui/presentation/next-render-plan';
+import { compilePlan, applyPlan, clearPlan , bindRenderParts} from '../../../src/ui/presentation/next-render-plan';
 
 let fixture:HTMLStyleElement;
 beforeEach(()=>{
@@ -182,7 +182,7 @@ describe('0726 Next change-only rendering plans',()=>{
     const host=document.createElement('div'),ink=document.createElement('span'),business=document.createElement('button');
     ink.dataset.nextInk='body';host.append(ink,business);document.body.append(host);
     const surface=resolveSurface(key('host'),undefined,spec('host',[{id:'photo',paint:{kind:'image',picId:'photo',fit:'cover',position:[.5,.5]}}]),'default',resources,theme());
-    const plan=compilePlan(surface);applyPlan(host,plan);
+    const plan=compilePlan(surface);applyPlan(host,bindRenderParts(plan,[{kind:'body',target:ink}]));
     expect(plan.vars['--next-surface-body-plate']).toBeTruthy();
     expect(getComputedStyle(ink).backgroundColor).not.toBe('');
     expect(ink.style.length).toBe(0);

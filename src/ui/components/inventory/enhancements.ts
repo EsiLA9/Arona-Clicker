@@ -1,3 +1,4 @@
+import { hostIntentAttributes } from '../../presentation/host-visual-intent';
 import { cardPicture } from '../presentation/card-picture';
 import { UIContext } from '../../runtime/context';
 import { renderHostDecoration } from '../../presentation/presentation-service';
@@ -98,7 +99,7 @@ export function renderEnhancementCard(ctx: UIContext, enhancementId: string): st
           <span class="mini-yield" data-next-ink="muted">${ctx.escapeHtml(utilityText)}</span>
           <div class="mini-actions">
             ${purchaseable
-              ? `<button class="mini-action presentation-host-target" data-theme-host-id="card.action" data-next-control-reentry="true" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-purchase-enh="${ctx.escapeHtml(enh.id)}">${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content" data-next-ink="body">购买 ${priceText} <span data-next-ink="icon">↗</span></span></button>`
+              ? `<button class="mini-action presentation-host-target" data-theme-host-id="card.action"${hostIntentAttributes('mini-action')} data-next-control-reentry="true" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-purchase-enh="${ctx.escapeHtml(enh.id)}">${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content" data-next-ink="body">购买 ${priceText} <span data-next-ink="icon">↗</span></span></button>`
               : ''}
           </div>
         </div>
@@ -151,7 +152,7 @@ export function renderEnhancementManager(ctx: UIContext): string {
         <div class="mini-card-foot">
           <span class="mini-yield" data-next-ink="muted">${ctx.escapeHtml(multiplier || '—')} · ${ctx.escapeHtml(attachLabel(ctx, enh))}</span>
           <div class="mini-actions">
-            <button class="mini-action presentation-host-target" data-theme-host-id="card.action" data-next-control-reentry="true" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-remove-enh="${enh.id}" title="从当前游戏移除该强化">${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content" data-next-ink="body">移除</span></button>
+            <button class="mini-action presentation-host-target" data-theme-host-id="card.action"${hostIntentAttributes('mini-action')} data-next-control-reentry="true" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-remove-enh="${enh.id}" title="从当前游戏移除该强化">${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content" data-next-ink="body">移除</span></button>
           </div>
         </div>
       </article>`;

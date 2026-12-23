@@ -20,18 +20,22 @@ const fixed = new Set([
 /** Static selectors in next-surfaces.css consume only these longhands. */
 export const paintFields = new Set([
   'background-color','background-image','background-position','background-size','background-repeat','background-attachment',
-  'background-blend-mode','border-radius','border-color','box-shadow','opacity','isolation','position','color','box-decoration-break',
+  'background-blend-mode','border-radius','border-color','box-shadow','color','box-decoration-break',
 ]);
 export function paintVar(property:string) {
   if(!paintFields.has(property))throw Error('Unregistered Next paint field: '+property);
   return '--ac-next-paint-'+property;
 }
-function allowedVariable(key:string) {
-  return fixed.has(key)||/^--ac-next-native-(?:default|inactive|hover|active|disabled)-(?:bg|opacity|(?:body|muted|icon|edge)-(?:ink|plate))$/.test(key)
-    || key.startsWith('--theme-node-')&&roleName.test(key.slice(13))
+/** Shared scopes never publish paint, part or specialized renderer variables. */
+export function isSemanticThemeVariable(key:string) {
+  return fixed.has(key)||key.startsWith('--theme-node-')&&roleName.test(key.slice(13))
     || /^--theme-palette-[1-6]$/.test(key)
     || /^--(?:ink|muted)-on-(?:primary|cyan|panel|panel-light|canvas|active|highlight|npc-bubble|player-bubble)$/.test(key)
-    || /^--ui-button-(?:bg|text|line)(?:-(?:active|hover|disabled))?$/.test(key)
+    || /^--ui-button-(?:bg|text|line)(?:-(?:active|hover|disabled))?$/.test(key);
+}
+function allowedVariable(key:string) {
+  return isSemanticThemeVariable(key)
+    || /^--ac-next-native-(?:default|inactive|hover|active|disabled)-(?:bg|(?:body|muted|icon|edge)-(?:ink|plate))$/.test(key)
     || parts.some(p=>key==='--next-surface-'+p+'-ink'||key==='--next-surface-'+p+'-plate')
     || /^--ac-next-graph-(?:fill|edge|ring|icon|label|badge|check|badge-edge|icon-plate|label-plate)$/.test(key)
     || key.startsWith('--ac-next-paint-')&&paintFields.has(key.slice(16));
@@ -51,6 +55,13 @@ function safeValue(value:string) {
     else if(c===';'||c==='{'||c==='}'||c==='!')return false;
   }
   return !quote&&!escaped&&Boolean(value);
+}
+export function validateCssValue(key:string,value:string){
+  if(!safeValue(value))throw Error('Invalid Next theme value: '+key);
+}
+export function validateThemeValue(key:string,value:string){
+  if(!allowedVariable(key))throw Error('Invalid Next theme value: '+key);
+  validateCssValue(key,value);
 }
 class ThemeSheet {
   readonly blocks=new Map<string,Block>();
@@ -98,7 +109,7 @@ class ThemeSheet {
     let block=this.blocks.get(key);
     if(!block){
       for(const [prop,value] of entries){
-        if(!allowedVariable(prop)||!safeValue(value))throw Error('Invalid Next theme value: '+prop);
+        validateThemeValue(prop,value);
       }
       const id='n'+(++this.serial).toString(36);
       const selector='[data-next-rule~="'+id+'"]';

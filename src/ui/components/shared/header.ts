@@ -1,3 +1,4 @@
+import { hostIntentAttributes } from '../../presentation/host-visual-intent';
 import { UIContext } from '../../runtime/context';
 import { DEFAULT_LAYER_ORDER, type ThemeOrderScope } from '../../../engine/core/theme-runtime';
 import type { PresentationHostState, ThemeDef } from '../../../engine/types/theme';
@@ -199,7 +200,7 @@ export function renderHeaderButton(ctx: UIContext, options: HeaderButtonRenderOp
     options.action ? `data-topbar-action="${options.action}"` : '',
     options.disabled ? 'disabled' : '',
     options.backToGame ? 'data-back-to-game' : '',
-    `data-theme-host-id="${hostId}"`,
+    `data-theme-host-id="${hostId}"${hostIntentAttributes(options.id === 'theme-palette-btn' ? 'palette-button' : 'button')}`,
     `data-theme-state="${state}"`,
     `data-theme-text-mode="${ctx.textColorModeForHost(hostId, state)}"`,
     state === 'inactive' ? `data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost(hostId)}"` : '',
@@ -233,7 +234,7 @@ export function renderHeader(ctx: UIContext, options: HeaderRenderOptions = {}):
             title="${ctx.escapeHtml(g.name)}" style="--swatch:${primary}">${ctx.escapeHtml(g.name)}</button>`;
         }).join('')}
         ${editor ? `<button class="theme-swatch custom ${editor.selection === 'custom' ? 'active' : ''}" data-activate-custom-theme="editor-workspace" aria-pressed="${editor.selection === 'custom'}"${editor.custom ? '' : ' disabled'} title="应用编辑器自定义主题">编辑器自定义</button>` : customTheme ? `<button class="theme-swatch custom ${activeTheme.kind === 'custom' && activeTheme.id === customId ? 'active' : ''}" data-activate-custom-theme="${ctx.escapeHtml(customId!)}" aria-pressed="${activeTheme.kind === 'custom' && activeTheme.id === customId}" title="应用用户自定义主题" style="--swatch:${customSwatch}">自定义 · ${ctx.escapeHtml(customTheme.name)}</button>` : ''}`;
-  const themePanel = `<div class="theme-float" data-theme-float>
+  const themePanel = `<div class="theme-float" data-theme-float${hostIntentAttributes('theme-float')}>
             <div class="theme-float-head" data-theme-float-head>
               <span>${editor ? '编辑器主题' : '主题设置'}</span>
               <button class="theme-float-close" type="button" data-theme-float-close title="关闭">✕</button>
@@ -248,7 +249,8 @@ export function renderHeader(ctx: UIContext, options: HeaderRenderOptions = {}):
   const themeStyle = options.themeStyle ? ` style="${ctx.escapeHtml(options.themeStyle)}"` : '';
   const themeKey = options.themeKey ? ` data-selector-header-theme-key="${ctx.escapeHtml(options.themeKey)}"` : '';
   return `
-    <header class="${className}" data-theme-host-id="header" data-next-control-group="new"${themeKey}${themeStyle}>
+    <header class="${className}" data-theme-host-id="header"${hostIntentAttributes('panel')} data-next-control-group="new"${themeKey}${themeStyle}>
+      ${renderHostDecoration(ctx, 'header')}
       <div class="brand-lockup">
         <span class="signal-dot"></span>
         <div><h1>AronaClicker</h1></div>

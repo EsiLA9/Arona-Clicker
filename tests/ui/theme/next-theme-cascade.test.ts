@@ -4,7 +4,7 @@ import {expect,it} from 'vitest';
 import {literal} from '../../../src/engine/theme-next/color';
 import {resolveScheme} from '../../../src/engine/theme-next/scheme';
 import {resolveSurface,surfaceState} from '../../../src/ui/presentation/next-surfaces';
-import {applyPlan,clearPlan,compilePlan,type RenderPlan} from '../../../src/ui/presentation/next-render-plan';
+import {applyPlan,bindRenderParts,clearPlan,compilePlan,type RenderPlan} from '../../../src/ui/presentation/next-render-plan';
 import {nextThemeSheetMetrics} from '../../../src/ui/presentation/next-theme-sheet';
 const cssFiles=['layout.css','background.css','next-surfaces.css'];
 const lit=(hex:string)=>({kind:'literal' as const,hex});
@@ -35,7 +35,7 @@ it('0740 all explicit control states use the same solved body, icon and edge val
      const resolved={...raw,ink:{...raw.ink,body:{...raw.ink.body,color:literal('#152638')},
        icon:{...raw.ink.icon,color:literal('#365478')}}};
      const plan=compilePlan(resolved,{controlKind:'button'});
-     applyPlan(control,plan);
+     applyPlan(control,bindRenderParts(plan,[{kind:'body',target:body},{kind:'icon',target:icon}]));
      expect(control.dataset.nextSurfaceState).toBe(state);
      expect(getComputedStyle(body).color).toBe(normalize(plan.vars['--next-surface-body-ink']));
      expect(getComputedStyle(icon).color).toBe(normalize(plan.vars['--next-surface-icon-ink']));

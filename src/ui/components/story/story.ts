@@ -1,3 +1,4 @@
+import { hostIntentAttributes } from '../../presentation/host-visual-intent';
 import { characterFacts } from '../../presentation/character-facts';
 import type { StoryView } from '../../../arona-clicker/contracts/runtime/results';
 import type { GameReadModel } from '../../../arona-clicker/contracts/runtime/runtime';
@@ -142,6 +143,7 @@ export interface RenderChatEntryOptions {
   readonly hideIdentity?: boolean;
   /** 内联样式覆写（演出覆盖层复用气泡外观时使用）。 */
   readonly inlineStyle?: string;
+  readonly authorStyle?: ChatTextEntry['style'];
 }
 
 /** 条目根元素的实例键属性；无键时不输出该属性（演出覆盖层等非流内用法）。 */
@@ -198,8 +200,8 @@ export function renderTalk(ctx: UIContext, entry: FlowContent, options: RenderCh
   // 聊天流发送图片：pic ref / 直连 URL 经 getPicUrl 解析；解析失败则整图不渲染
   const image = entry.image ? renderChatImage(ctx, entry.image) : '';
   const bubble = `
-    <div class="chat-bubble presentation-host-target chat-bubble-${isRight ? 'player' : 'npc'}${hideIdentity ? ' chat-bubble-continued' : ''}" data-theme-host-id="bubble" data-theme-text-mode="${ctx.textColorModeForHost?.('bubble') ?? 'auto'}"${styleAttr}>
-      ${renderHostDecoration(ctx, 'bubble')}
+    <div class="chat-bubble presentation-host-target chat-bubble-${isRight ? 'player' : 'npc'}${hideIdentity ? ' chat-bubble-continued' : ''}" data-theme-host-id="bubble"${hostIntentAttributes(isRight ? 'player-bubble' : 'npc-bubble')}${authoredStoryVisualAttributes(ctx.escapeHtml,options.authorStyle)} data-theme-text-mode="${options.authorStyle?.color ? 'auto' : ctx.textColorModeForHost?.('bubble') ?? 'auto'}"${styleAttr}>
+      ${authoredStoryBackground(options.authorStyle) ? '' : renderHostDecoration(ctx, 'bubble')}
       ${image}
       ${renderBubbleContent(ctx, entry)}
       ${renderMapLocations(ctx, entry, options)}
@@ -222,9 +224,37 @@ function renderChatImage(ctx: UIContext, ref: string): string {
 }
 
 /** 场间旁白：横跨聊天流宽度，支持 center/left/right 对齐。 */
+function authoredStoryBackground(style?:ChatTextEntry['style']):boolean {
+  return !!style && (style.background===false||!!style.backgroundColor);
+}
+/** The author may retain only the parts actually set by an existing Story style.
+ * These are finite template-owned parts, not freely configurable theme permissions. */
+function authoredStoryVisualAttributes(escape:(s:string)=>string,style?:ChatTextEntry['style']):string {
+  if(!style)return '';
+  const parts:string[]=[];
+  if(style.color)parts.push('body','muted','icon','protection');
+  if(authoredStoryBackground(style))parts.push('background','backgroundEffect','decoration');
+  if(style.background===false)parts.push('edge');
+  const backing=style.background===false||style.backgroundColor==='transparent'?'pass-through':'unknown';
+  return (parts.length?' data-ui-host-fixed-parts="'+parts.join(' ')+'"':'')
+    +(style.color?' data-ui-host-fixed-ink="'+escape(style.color)+'"':'')
+    +(authoredStoryBackground(style)?' data-ui-host-backing="'+backing+'"':'');
+}
+
+/** Existing Story author fields are a trusted business write, not a generic
+ * permission to overpaint. Unknown backing stays unknown rather than assuming
+ * a declared CSS color is an opaque theme surface. */
+function narrationVisualAttributes(ctx:UIContext,style?:ChatTextEntry['style']):string {
+  const fixedInk=style?.color;
+  const fixedBacking=style?.background!==false&&!!style?.backgroundColor;
+  return hostIntentAttributes(fixedInk?'fixed-content':'body')
+    +(fixedInk?' data-ui-host-fixed-ink="'+ctx.escapeHtml(fixedInk)+'"':'')
+    +(fixedBacking?' data-ui-host-backing="unknown"':'');
+}
+
 function renderNarration(ctx: UIContext, entry: FlowContent, options: RenderChatEntryOptions = {}): string {
   const align = entry.align ?? 'center';
-  return `<div class="chat-narration chat-narration-${align}"${entryAttributes(ctx, entry, options.instanceKey)}><span class="chat-narration-text" data-next-host-id="narration" data-next-ink="body"${options.inlineStyle?` style="${options.inlineStyle}"`:''}>${ctx.escapeHtml(entry.text)}</span></div>`;
+  return `<div class="chat-narration chat-narration-${align}"${entryAttributes(ctx, entry, options.instanceKey)}><span class="chat-narration-text" data-next-host-id="narration"${narrationVisualAttributes(ctx,options.authorStyle)} data-next-ink="body"${options.inlineStyle?` style="${options.inlineStyle}"`:''}>${ctx.escapeHtml(entry.text)}</span></div>`;
 }
 
 /** Choice 选项卡：运行态只显示当前候选，编辑预览与已完成记录保留各自的选项。 */
@@ -251,7 +281,7 @@ function renderChoiceCard(
       if (completed) indicator = choice.id === selectedOptionId ? '<small class="choice-option-locked" data-next-ink="muted">已选择</small>' : '';
       const tag = preview ? 'div' : 'button';
       const button = `
-      <${tag} class="choice-option" data-next-host-id="card.action" data-next-instance="${ctx.escapeHtml(choice.id??String(index))}" data-theme-state="${completed?'disabled':'inactive'}"${bindings} ${completed ? 'disabled' : ''}>
+      <${tag} class="choice-option" data-next-host-id="card.action"${hostIntentAttributes('button')} data-next-instance="${ctx.escapeHtml(choice.id??String(index))}" data-theme-state="${completed?'disabled':'inactive'}"${bindings} ${completed ? 'disabled' : ''}>
         <span class="choice-option-text" data-next-ink="body">${ctx.escapeHtml(choice.text)}</span>
         ${indicator}
       </${tag}>`;
@@ -260,7 +290,7 @@ function renderChoiceCard(
     })
     .join('');
   return `
-    <div class="choice-card choice-card--${align}" data-next-host-id="card" data-next-control-group="new">
+    <div class="choice-card choice-card--${align}" data-next-host-id="card"${hostIntentAttributes('card')} data-next-control-group="new">
       <div class="choice-card-header"><span class="choice-card-bar"></span><span class="choice-card-title" data-next-ink="body">选项</span></div>
       <div class="choice-card-options">${rows}</div>
     </div>`;
@@ -282,7 +312,7 @@ export function renderStoryClickPreview(ctx: UIContext, interaction: StoryClickI
   }
   if (interaction.kind === 'choice') {
     const options = (interaction.options ?? []).map((option, index) => ({ id: option.id ?? String(index), text: option.text ?? '' }));
-    if (!options.length) return '<div class="chat-current story-editor-click-preview"><div class="choice-card choice-card--right" data-next-host-id="card" data-next-control-group="new"><div class="choice-card-header"><span class="choice-card-bar"></span><span class="choice-card-title" data-next-ink="body">选项</span></div><div class="story-editor-click-empty" data-next-ink="muted">尚未添加选项</div></div></div>';
+    if (!options.length) return '<div class="chat-current story-editor-click-preview"><div class="choice-card choice-card--right" data-next-host-id="card" data-ui-host-intent="card" data-next-control-group="new"><div class="choice-card-header"><span class="choice-card-bar"></span><span class="choice-card-title" data-next-ink="body">选项</span></div><div class="story-editor-click-empty" data-next-ink="muted">尚未添加选项</div></div></div>';
     const optionAddon = previewOptions.choiceOptionAddon;
     const card = renderChoiceCard(ctx, options, options.map((_, index) => index), 'right', undefined, true, optionAddon);
     return `<div class="chat-current story-editor-click-preview${optionAddon ? ' story-editor-click-preview--choice-bindings' : ''}">${card}</div>`;
@@ -307,7 +337,7 @@ function renderTyping(ctx: UIContext, entry: FlowContent, options: RenderChatEnt
   const identity = resolveStorySpeaker(ctx.game, entry);
   const name = ctx.escapeHtml(identity.name);
   const isRight = (entry.side ?? (entry.isPlayer ? 'right' : 'left')) === 'right';
-  const bubble = `<div class="chat-bubble presentation-host-target chat-bubble-${isRight ? 'player' : 'npc'}${hideIdentity ? ' chat-bubble-continued' : ''}" data-theme-host-id="bubble" data-theme-text-mode="${ctx.textColorModeForHost?.('bubble') ?? 'auto'}">${renderHostDecoration(ctx, 'bubble')}<span class="send-dots presentation-host-content" aria-hidden="true"><i></i><i></i><i></i></span></div>`;
+  const bubble = `<div class="chat-bubble presentation-host-target chat-bubble-${isRight ? 'player' : 'npc'}${hideIdentity ? ' chat-bubble-continued' : ''}" data-theme-host-id="bubble"${hostIntentAttributes(isRight ? 'player-bubble' : 'npc-bubble')} data-theme-text-mode="${ctx.textColorModeForHost?.('bubble') ?? 'auto'}">${renderHostDecoration(ctx, 'bubble')}<span class="send-dots presentation-host-content" aria-hidden="true"><i></i><i></i><i></i></span></div>`;
   const nameLine = hideIdentity ? '' : `<div class="chat-name">${name}</div>`;
   const main = `<div class="chat-talk-main">${nameLine}${bubble}</div>`;
   const avatar = entry.noAvatar
@@ -427,10 +457,11 @@ export function renderChatEntry(
 ): string {
   if (entry.performance) {
     const {performance,...content}=entry;
-    const inline=nodeInlineStyle(performance);
+    const authorStyle=resolvedNodeStyle(performance);
+    const inline=overlayInlineStyle(authorStyle);
     const alignment=entry.align&&['left','center','right'].includes(entry.align)?entry.align:undefined;
     if (performance.template && performance.template!=='message' && ['default','title','badge','note'].includes(performance.template)) return renderOverlayText(ctx,{id:'node',text:entry.text,x:0,y:0,align:'left',timestamp:0,kind:performance.template},`${inline}${alignment?`;text-align:${alignment}`:''}`).replace(/^<([a-z0-9-]+)/,(_match,tag)=>`<${tag}${entryAttributes(ctx,entry,options.instanceKey)}`);
-    const body=renderChatEntry(ctx,content,{...options,inlineStyle:inline});
+    const body=renderChatEntry(ctx,content,{...options,inlineStyle:inline,authorStyle});
     return entry.choice ? renderStoryClickAppearance(body,performance) : body;
   }
   if (entry.choice) return `<div class="chat-current"${entryAttributes(ctx, entry, options.instanceKey)}>${renderChoiceCard(ctx, entry.choice.options, [], entry.align ?? 'right', undefined, false, undefined, entry.choice.selectedOptionId)}</div>`;
@@ -480,14 +511,21 @@ export function renderCurrentStory(ctx: UIContext, story: StoryView, options: { 
 }
 
 export function renderStoryClickAppearance(body: string, performance?: import('../../../engine/contracts/chat-presentation').StoryNodePerformance): string {
-  const inline=nodeInlineStyle(performance);
-  if(performance?.style?.background===false) body=body.replace('class="yuzu-kizuna-heart"','class="yuzu-kizuna-heart" hidden');
-  return inline ? body.replace(/class="(send-bubble[^"]*|choice-option(?: [^"]*)?|choice-card(?: [^"]*)?|yuzu-kizuna-item[^"]*)"/g,`$& style="${inline}"`) : body;
+  const style=resolvedNodeStyle(performance);
+  const inline=overlayInlineStyle(style);
+  if(style?.background===false) body=body.replace('class="yuzu-kizuna-heart"','class="yuzu-kizuna-heart" hidden');
+  return inline ? body.replace(/class="(send-bubble[^"]*|choice-option(?: [^"]*)?|choice-card(?: [^"]*)?|yuzu-kizuna-item[^"]*)"/g,(match,cls:string)=>{
+    const fixed=cls.startsWith('choice-')?authoredStoryVisualAttributes(escapeStoryStyleAttribute,style):'';
+    return match+' style="'+inline+'"'+fixed;
+  }) : body;
+}
+function escapeStoryStyleAttribute(value:string):string {
+  return value.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
 }
 
-function nodeInlineStyle(performance?:import('../../../engine/contracts/chat-presentation').StoryNodePerformance):string {
-  if(!performance?.style||storyPerformanceIssues({style:performance.style}).length) return '';
-  return overlayInlineStyle(performance.style.background===true&&!performance.style.backgroundColor?{...performance.style,backgroundColor:'var(--panel-light)'}:performance.style);
+function resolvedNodeStyle(performance?:import('../../../engine/contracts/chat-presentation').StoryNodePerformance):ChatTextEntry['style'] {
+  if(!performance?.style||storyPerformanceIssues({style:performance.style}).length) return undefined;
+  return performance.style.background===true&&!performance.style.backgroundColor?{...performance.style,backgroundColor:'var(--panel-light)'}:performance.style;
 }
 
 /** Placement is shared by live input, retained output and the author canvas. */
@@ -540,7 +578,7 @@ export function renderChatTexts(ctx: UIContext, entries: ChatTextEntry[], option
       const alignCls = entry.align === 'right' ? 'align-right' : entry.align === 'center' ? 'align-center' : 'align-left';
       const inline = overlayInlineStyle(entry.style);
       const body = entry.talklet
-        ? renderOverlayTalklet(ctx, entry.talklet, entry.targetStoryId, inline, options.preview)
+        ? renderOverlayTalklet(ctx, entry.talklet, entry.targetStoryId, inline, options.preview, entry.style)
         : renderOverlayText(ctx, entry, inline, options.preview);
       return `
       <div class="chat-text-overlay ${alignCls}" data-chat-text="${ctx.escapeHtml(entry.id)}"${entry.cardRequest ? ` data-story-card-owner="${ctx.escapeHtml(entry.cardRequest.owner ?? '')}"` : ''}${entry.runId ? ` data-story-source-run="${ctx.escapeHtml(entry.runId)}" data-story-source-owner="${ctx.escapeHtml(entry.sourceOwner ?? '')}"` : ''}${entry.replayId ? ` data-story-source-replay="${ctx.escapeHtml(entry.replayId)}"` : ''} style="--story-overlay-x:${pctX}%;--story-overlay-y:${pctY}%">
@@ -563,7 +601,7 @@ function overlayInlineStyle(style: ChatTextEntry['style']): string {
     parts.push(`border-color:transparent`);
     parts.push(`box-shadow:none`);
   }
-  return parts.join(';').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+  return escapeStoryStyleAttribute(parts.join(';'));
 }
 
 /** 字型类别 → CSS font-family 栈。 */
@@ -600,14 +638,14 @@ function renderOverlayText(ctx: UIContext, entry: ChatTextEntry, inline: string,
 }
 
 /** 覆盖层嵌入标准 Talklet：复用 talk/narration/kizuna 渲染管线。样式以内联属性挂在气泡/旁白上。 */
-function renderOverlayTalklet(ctx: UIContext, tl: import('../../../data-services/contracts/story').Talklet, targetStoryId?: string, inline?: string, preview = false): string {
+function renderOverlayTalklet(ctx: UIContext, tl: import('../../../data-services/contracts/story').Talklet, targetStoryId?: string, inline?: string, preview = false, authorStyle?:ChatTextEntry['style']): string {
   const styleAttr = inline ? ` style="${inline}"` : '';
   if (tl.kizuna || targetStoryId) {
     const kizuna = tl.kizuna ?? { storyId: targetStoryId ?? '' };
     return renderKizunaCard(ctx, { storyId: kizuna.storyId, title: kizuna.title, buttonText: kizuna.buttonText, align:kizuna.align },undefined,preview);
   }
   if (tl.kind === 'narration') {
-    return `<div class="chat-narration chat-narration-${tl.align ?? 'center'}"><span class="chat-narration-text" data-next-host-id="narration" data-next-ink="body"${styleAttr}>${ctx.escapeHtml(tl.text)}</span></div>`;
+    return `<div class="chat-narration chat-narration-${tl.align ?? 'center'}"><span class="chat-narration-text" data-next-host-id="narration"${narrationVisualAttributes(ctx,authorStyle)} data-next-ink="body"${styleAttr}>${ctx.escapeHtml(tl.text)}</span></div>`;
   }
   return renderTalk(ctx, {
     kind: 'talk',
@@ -621,7 +659,7 @@ function renderOverlayTalklet(ctx: UIContext, tl: import('../../../data-services
     noAvatar: tl.noAvatar,
     showAvatar: tl.showAvatar,
     align: tl.align,
-  }, { inlineStyle: inline });
+  }, { inlineStyle: inline, authorStyle });
 }
 
 /** 羁绊剧情卡片（yuzu-kizuna 结构，渲染在聊天流中）。 */
@@ -638,7 +676,7 @@ function renderKizunaCard(
   const alignCls = kizuna.align === 'right' ? ' align-right' : ' align-left';
   const entryId = ctx.escapeHtml(kizuna.storyId);
   return `
-    <div class="kizuna-card${alignCls}" data-next-host-id="card" data-next-control-group="new" data-next-instance="${entryId}"${disabled ? ' aria-disabled="true"' : token ? (authoring ? ` data-authoring-action="advance" data-preview-token="${ctx.escapeHtml(token)}"` : ` data-story-card-token="${ctx.escapeHtml(token)}"`) : preview ? ' data-story-editor-click-card' : ` data-kizuna="${entryId}"`}>
+    <div class="kizuna-card${alignCls}" data-next-host-id="card"${hostIntentAttributes('structure')} data-ui-host-backing="unknown" data-next-control-group="new" data-next-instance="${entryId}"${disabled ? ' aria-disabled="true"' : token ? (authoring ? ` data-authoring-action="advance" data-preview-token="${ctx.escapeHtml(token)}"` : ` data-story-card-token="${ctx.escapeHtml(token)}"`) : preview ? ' data-story-editor-click-card' : ` data-kizuna="${entryId}"`}>
       <div class="yuzu-item yuzu-special-item">
         <div class="yuzu-kizuna-item">
           <div class="yuzu-kizuna-header"${entryId ? ' data-story-target-kind="entry"' : ''}>

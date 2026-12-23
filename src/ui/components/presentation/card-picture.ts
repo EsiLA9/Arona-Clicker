@@ -1,9 +1,10 @@
+import { hostIntentAttributes } from '../../presentation/host-visual-intent';
 import type { ThemeDef } from '../../../engine/types/theme';
 import type { UIContext } from '../../runtime/context';
 import { safeImageUrl } from '../../presentation/next-surfaces';
 
 export interface CardPicture { readonly attributes:string; readonly html:string; }
-const none:CardPicture=Object.freeze({attributes:'',html:''});
+const none:CardPicture=Object.freeze({attributes:hostIntentAttributes('card'),html:''});
 
 /** The production-card template itself knows how to draw a single centered,
  * cover-fitted picture. Its source is the already-supported authored picture
@@ -26,6 +27,6 @@ export function cardPicture(ctx:UIContext,theme:ThemeDef|undefined):CardPicture 
   const factors=[card.opacity??1,pic.opacity??1];
   if(factors.some(x=>!Number.isFinite(x)||x<0||x>1))return none;
   const opacity=factors[0]*factors[1];
-  return {attributes:` data-next-background-provider="image" data-next-background-pic="${ctx.escapeHtml(pic.value)}" data-next-background-opacity="${opacity}"`,
+  return {attributes:`${hostIntentAttributes('image-card')} data-next-background-provider="image" data-next-background-pic="${ctx.escapeHtml(pic.value)}" data-next-background-opacity="${opacity}"`,
     html:`<span data-next-card-picture aria-hidden="true" style="opacity:${opacity}"><img alt="" draggable="false" loading="lazy" src="${ctx.escapeHtml(url)}"></span>`};
 }

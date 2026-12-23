@@ -11,8 +11,6 @@ import { renderChatHistory, renderCurrentStory, renderChatTexts, renderPositione
 import { FLOW_HOST_KEY_ATTRIBUTE, FLOW_STREAM_KEY_ATTRIBUTE } from '../../flow/flow-entry';
 import { renderSendButton } from '../../columns/chat-content';
 import { renderPanelHeaderRegion } from '../shared/tabs';
-import { renderBackground } from '../../presentation/background-service';
-import { renderRegionDecoration } from '../../presentation/presentation-service';
 import { renderOpeningBanner, renderStoryGate } from '../story/story-gate';
 import type { CharacterVariantDef } from '../../../arona-clicker/types/character';
 import type { GearSlotView } from '../../../arona-clicker/contracts/progression/gear-query';
@@ -175,38 +173,6 @@ function lastPreview(chats: ChatEntry[]): string {
     }
   }
   return '暂无消息';
-}
-
-/**
- * 中栏对话空间：学生各自的聊天流（复用一般聊天的 ChatEntry/Story 机制）。
- * 顶部栏：左上 App 式返回键 + 学生名 + 未读小字（就绪队列条数）。
- */
-export function renderConversationView(
-  ctx: UIContext,
-  variantId: string,
-  entries: ChatEntry[],
-  chatTexts: ChatTextEntry[],
-  sendState: import('../../../arona-clicker/contracts/runtime/results').SendState,
-  sendGate: import('../shared/app-shell').SendGatePhase | null = null,
-  storyGate: import('../shared/app-shell').StoryGateState | null = null,
-  openingBanner: import('../shared/app-shell').ActiveBanner | null = null,
-): string {
-  const { game } = ctx;
-  if (!game.rosterSystem.isOwned(game.state, variantId) || !hasPlayerCharacterDisclosure(game,variantId)) {
-    return '<div class="char-chat-empty"><p>该学生尚未加入通讯录。</p></div>';
-  }
-
-  const header = renderConversationColumnHeader(ctx, variantId);
-
-  return `
-    <section class="ui-cluster ui-cluster--center-conversation panel center-panel conversation-panel" data-theme-scope="center.conversation" data-theme-host-id="centerPanel">
-      ${ctx.next?'':renderBackground(ctx.background, 'console-panel-background')}
-      ${renderRegionDecoration(ctx, 'centerPanel')}
-      ${renderPanelHeaderRegion(ctx, 'center', header)}
-      <div class="conversation-pane panel-body" data-conversation="${ctx.escapeHtml(variantId)}">
-        ${renderConversationFlow(ctx, variantId, entries, chatTexts, sendState, sendGate, storyGate, openingBanner)}
-      </div>
-    </section>`;
 }
 
 /** Shared conversation title and return action; the host supplies the actual Panel surface. */

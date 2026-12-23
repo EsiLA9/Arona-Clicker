@@ -1,3 +1,4 @@
+import { selectorPaintFields } from '../presentation/next-selector-plan';
 import { selectorGraphLinkPath, selectorNodeRenderScale, type SelectorGraphNodeView, type SelectorGraphView } from '../components/navigation/selector-graph';
 
 type Point = { x: number; y: number };
@@ -42,6 +43,36 @@ function nodeScale(camera: GraphCamera): number {
 function nodeElement(world: SVGGElement, nodeId: string): SVGGElement | undefined {
   return [...world.querySelectorAll<SVGGElement>('[data-selector-node]')]
     .find(node => node.dataset.nodeId === nodeId);
+}
+
+/** A transition's visual snapshot is not a live graph instance. Freeze only the
+ * dedicated SVG renderer's already published output; never use these values
+ * as theme/backing input or borrow the original CSSOM rule through a copied tag. */
+export function cloneSelectorVisual<T extends SVGElement>(source:T):T {
+  const copy=source.cloneNode(true) as T;
+  const painted=(root:SVGElement)=>[
+    ...(root.hasAttribute('data-next-selector-node')?[root]:[]),
+    ...root.querySelectorAll<SVGElement>('[data-next-selector-node]'),
+  ];
+  const originalNodes=painted(source),copiedNodes=painted(copy),win=source.ownerDocument.defaultView;
+  for(let i=0;win&&i<originalNodes.length;i++){
+    const target=copiedNodes[i];
+    if(!target)continue;
+    const published=win.getComputedStyle(originalNodes[i]);
+    const values=selectorPaintFields.map(field=>[field,published.getPropertyValue(field).trim()] as const);
+    if(!values.find(([field,value])=>field==='--ac-next-graph-fill'&&value))continue;
+    target.classList.add('selector-node-paint-snapshot');
+    for(const [field,value] of values)if(value)target.style.setProperty(field,value);else target.style.removeProperty(field);
+  }
+  // All descendants in the snapshot are visual-only. A copied adapter, ID or
+  // lease would turn a proxy/constellation into a second runtime instance.
+  for(const element of [copy,...copy.querySelectorAll<SVGElement>('*')]){
+    for(const attr of [...element.attributes])if(attr.name.startsWith('data-')||attr.name==='id'
+      ||attr.name==='role'||attr.name==='tabindex'||attr.name.startsWith('aria-'))element.removeAttribute(attr.name);
+  }
+  copy.setAttribute('aria-hidden','true');
+  copy.style.pointerEvents='none';
+  return copy;
 }
 
 interface TransitionOptions {
@@ -109,13 +140,7 @@ export class SelectorGraphTransition {
     element.setAttribute(name, value);
   }
 
-  private copyNode(node: SVGGElement): SVGGElement {
-    const copy = node.cloneNode(true) as SVGGElement;
-    for (const attribute of ['data-selector-node', 'data-init-select', 'data-global-enh-select', 'role', 'tabindex', 'aria-pressed', 'aria-label']) copy.removeAttribute(attribute);
-    copy.setAttribute('aria-hidden', 'true');
-    copy.style.pointerEvents = 'none';
-    return copy;
-  }
+
 
   private tween(duration: number, update: (progress: number) => void): Promise<boolean> {
     if (this.stopped) return Promise.resolve(false);
@@ -175,7 +200,7 @@ export class SelectorGraphTransition {
     overlay.setAttribute('aria-hidden', 'true');
     overlay.setAttribute('pointer-events', 'none');
     this.overlay = overlay;
-    const constellation = backdrop.cloneNode(true) as SVGGElement;
+    const constellation = cloneSelectorVisual(backdrop);
     constellation.dataset.selectorNavigationConstellation = motion.direction;
     constellation.setAttribute('transform', `translate(${starCamera.x} ${starCamera.y}) scale(${starCamera.scale})`);
     constellation.querySelectorAll('.selector-graph-cross-link').forEach(line => line.remove());
@@ -242,7 +267,7 @@ export class SelectorGraphTransition {
     }
     let preview: SVGGElement | null = null;
     if (entering && !motion.drawLink) {
-      preview = this.copyNode(target);
+      preview = cloneSelectorVisual(target);
       preview.dataset.selectorNavigationTarget = 'true';
       preview.setAttribute('transform', `translate(${to.x} ${to.y}) scale(${nodeScale(newCamera)})`);
       overlay.append(preview);
@@ -359,7 +384,7 @@ export class SelectorGraphTransition {
     const to = cameraPoint(motion.to.position, newCamera);
     const startScale = nodeScale(oldCamera);
     const endScale = nodeScale(newCamera);
-    const proxy = this.copyNode(source);
+    const proxy = cloneSelectorVisual(source);
     proxy.dataset.selectorJump = motion.direction;
     this.proxy = proxy;
     viewport.append(proxy);

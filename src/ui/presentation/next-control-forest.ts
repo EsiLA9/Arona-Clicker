@@ -12,6 +12,8 @@ export interface Capabilities {
   readonly inherent?:readonly PaintPart[];
   readonly requestedRoles?:readonly import('../../engine/theme-next/types').Role[];
   readonly own?:boolean;
+  /** Content can retain its product ink under an inherited self-painted boundary. */
+  readonly inheritedOwn?:true;
   readonly reconnect?:boolean;
   readonly ownBackground?:boolean;
   /** Trusted renderer owns native state feedback, not a pack-settable option. */
@@ -119,7 +121,7 @@ export function resolvePaintOwnership(node:ControlNode,effective:readonly Scoped
   if(mode!=='own'&&ownAncestor&&latest&&controlKey(latest.owner)===controlKey(node.key)&&!capabilities.reconnect)throw new BindingIssue('control-reentry-denied','paintPolicy',node.key,latest?.owner,latest?.id);
   const parts=capabilities.parts, inherent=capabilities.inherent??[];
   const take=mode==='patch'&&latest?.declaration.mode==='patch'?latest.declaration.take.filter(p=>parts.includes(p)):[];
-  if(mode==='own'&&!forcedOwn&&!capabilities.own)throw new BindingIssue('control-own-unsupported','paintPolicy',node.key,latest?.owner,latest?.id);
+  if(mode==='own'&&!forcedOwn&&!capabilities.own&&((parts.length>0&&!capabilities.inheritedOwn)||latest&&controlKey(latest.owner)===controlKey(node.key)))throw new BindingIssue('control-own-unsupported','paintPolicy',node.key,latest?.owner,latest?.id);
   for(const part of take)if(!capabilities.take.includes(part)&&!inherent.includes(part))throw new BindingIssue('control-take-unsupported','paintPolicy',node.key,part,latest?.id);
   if(take.includes('background')!==take.includes('backgroundEffect')&&parts.includes('background')&&parts.includes('backgroundEffect'))throw new BindingIssue('control-background-effects-must-be-together','paintPolicy',node.key,latest?.owner,latest?.id);
   const controlParts=mode==='own'?parts:parts.filter(p=>take.includes(p)||inherent.includes(p));

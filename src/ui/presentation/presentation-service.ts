@@ -1,3 +1,4 @@
+import { hostIntentAttributes, hostVisualContract, readHostIntent, readHostFixedParts, uiHostSurfaceIntent } from './host-visual-intent';
 import { isLayerAttachment,isComponentFit,isComponentOffsetUnit,isComponentSizeUnit } from '../../engine/theme-next/scope-document';
 import type {
   ComponentPlacementDef,
@@ -391,32 +392,86 @@ export interface UIHostRenderOptions {
   state?: PresentationHostState;
   textMode?: PresentationTextColorMode;
   themeScope?: string;
-  useHostGeometry?: boolean;
+  /** A visible product surface, not an inference from the host directory name. */
+  surface?: 'panel' | 'tabs' | 'card' | 'none';
 }
 
 /** 统一生成带表现宿主元数据的服务容器，避免新服务重复手写主题接线。 */
 export function renderUIHost(ctx: UIContext, options: UIHostRenderOptions): string {
   const state = options.state ?? 'default';
-  const resolved = ctx.presentationHostState(options.hostId, state);
-  const textMode = options.textMode ?? resolved.textColorMode;
-  const hoverTextMode = state === 'inactive' ? ctx.hoverTextColorModeForHost(options.hostId) : undefined;
-  const background = renderHostDecoration(ctx, options.hostId, 'presentation-host-background', state, true);
+  const surface = options.surface ?? 'none';
+  const paints = surface !== 'none';
+  const textMode = paints ? options.textMode ?? ctx.textColorModeForHost(options.hostId, state) : undefined;
+  const hoverTextMode = paints && state === 'inactive' ? ctx.hoverTextColorModeForHost(options.hostId) : undefined;
+  const background = paints ? renderHostDecoration(ctx, options.hostId, 'presentation-host-background', state) : '';
   const hostId = escapeAttribute(options.hostId);
   const className = escapeAttribute(options.className ?? 'ui-host');
   const scope = options.themeScope ? ` data-theme-scope="${escapeAttribute(options.themeScope)}"` : '';
   const hoverTextAttribute = hoverTextMode ? ` data-theme-hover-text-mode="${hoverTextMode}"` : '';
-  const geometryStyle = options.useHostGeometry ? ` ${renderPresentationHostGeometryStyle(ctx, options.hostId)}` : '';
+  const geometryStyle = surface === 'panel' && !ctx.next ? ` ${renderPresentationHostGeometryStyle(ctx, options.hostId)}` : '';
   const attributes = Object.entries(options.attributes ?? {}).map(([key, value]) => {
     if (!/^data-[a-z-]+$/.test(key)) throw new Error(`Invalid host attribute: ${key}`);
     return ` ${key}="${escapeAttribute(value)}"`;
   }).join('');
-  return `<section class="${className} presentation-host-target" data-theme-host-id="${hostId}" data-theme-state="${state}" data-theme-text-mode="${textMode}"${hoverTextAttribute}${scope}${geometryStyle}${attributes}>${background}<div class="presentation-host-content">${options.content}</div></section>`;
+  return `<section class="${className}${paints ? ' presentation-host-target' : ''}" data-theme-host-id="${hostId}"${hostIntentAttributes(uiHostSurfaceIntent(surface, options.themeScope))}${paints ? ` data-theme-state="${state}" data-theme-text-mode="${textMode}"` : ''}${hoverTextAttribute}${scope}${geometryStyle}${attributes}>${background}<div class="presentation-host-content">${options.content}</div></section>`;
 }
 
 /** 给经典 UI 的面板外框使用与其背景图层相同的几何参数。 */
-export function renderPresentationHostGeometryStyle(ctx: UIContext, hostId: string): string {
+export function presentationHostGeometryValues(ctx: UIContext, hostId: string) {
   const geometry = ctx.backgroundForHost(hostId);
   const cornerRadius = typeof geometry.cornerRadius === 'number' && Number.isFinite(geometry.cornerRadius) ? geometry.cornerRadius : 12;
   const skewXDeg = typeof geometry.skewXDeg === 'number' && Number.isFinite(geometry.skewXDeg) ? geometry.skewXDeg : 0;
-  return `style="--presentation-corner-radius:${cornerRadius}px;--presentation-skew-x:${skewXDeg}deg"`;
+  return { '--presentation-corner-radius': cornerRadius+'px', '--presentation-skew-x': skewXDeg+'deg' };
+}
+
+export function renderPresentationHostGeometryStyle(ctx: UIContext, hostId: string): string {
+  return 'style="' + Object.entries(presentationHostGeometryValues(ctx, hostId)).map(([key,value])=>key+':'+value).join(';') + '"';
+}
+
+/** Reapply the same template authorization on an existing Legacy host. */
+export function refreshLegacyHostVisual(context:UIContext, element:HTMLElement, hostId=element.dataset.themeHostId):void {
+  if(context.next||!hostId)return;
+  const current = element.querySelector<HTMLElement>(':scope > .presentation-host-background');
+  const contract = hostVisualContract(readHostIntent(element));
+  const fixed = new Set(readHostFixedParts(element)??[]);
+  // The author-facing host ID is a source directory key, not an instruction
+  // to draw. Do not turn a non-painted wrapper into a text/geometry surface.
+  if (!contract.capabilities.parts.includes('background') && !contract.capabilities.parts.includes('decoration')) {
+    current?.remove();
+    return;
+  }
+  if (element.hasAttribute('data-column-instance') && contract.geometry.length > 0) {
+    for (const [key,value] of Object.entries(presentationHostGeometryValues(context, hostId)))
+      if (element.style.getPropertyValue(key)!==value) element.style.setProperty(key,value);
+  }
+  const state = element.dataset.themeState === 'active'
+    ? 'active'
+    : element.dataset.themeState === 'disabled'
+      ? 'disabled'
+      : element.dataset.themeState === 'inactive'
+        ? 'inactive'
+        : 'default';
+  const vars=undefined;
+  if (fixed.has('body')) {
+    element.removeAttribute('data-protect-ink');
+    element.removeAttribute('data-protect-hover');
+    delete element.dataset.themeTextMode;
+    delete element.dataset.themeHoverTextMode;
+  } else {
+    const resolved = context.presentationHostState(hostId, state,vars);
+    element.toggleAttribute('data-protect-ink',!!resolved.protection);
+    if(element.dataset.themeTextMode!==resolved.textColorMode) element.dataset.themeTextMode = resolved.textColorMode;
+    const hover=state==='inactive' ? context.presentationHostState(hostId,'active',vars) : undefined;
+    element.toggleAttribute('data-protect-hover',!!hover?.protection);
+    if (hover) {
+      if(element.dataset.themeHoverTextMode!==hover.textColorMode) element.dataset.themeHoverTextMode=hover.textColorMode;
+    } else delete element.dataset.themeHoverTextMode;
+  }
+  const next = fixed.has('background') ? '' : renderPresentationHostBackground(context, hostId, 'presentation-host-background', state);
+  if (next) {
+    if (current) current.outerHTML = next;
+    else element.insertAdjacentHTML('afterbegin', next);
+  } else {
+    current?.remove();
+  }
 }

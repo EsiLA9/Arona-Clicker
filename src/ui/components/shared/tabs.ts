@@ -1,3 +1,4 @@
+import { hostIntentAttributes } from '../../presentation/host-visual-intent';
 import { UIContext } from '../../runtime/context';
 import { renderHostDecoration } from '../../presentation/presentation-service';
 
@@ -27,7 +28,7 @@ export function renderTabs(
   const buttons = tabs.map(tab => `
     <button
       class="ui-control ui-control--tab switch-tab presentation-host-target ${tab.id === active ? 'active ui-control--active' : ''}"
-      data-theme-host-id="${panel}Panel.tab"
+      data-theme-host-id="${panel}Panel.tab"${hostIntentAttributes('tab')}
       data-theme-state="${tab.id === active ? 'active' : 'inactive'}"
       data-theme-text-mode="${ctx.textColorModeForHost?.(`${panel}Panel.tab`, tab.id === active ? 'active' : 'inactive') ?? 'auto'}"
       data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost(`${panel}Panel.tab`)}"
@@ -45,7 +46,7 @@ export function renderTabs(
  */
 function renderPanelRegionShell(ctx: UIContext, panel: string, inner: string): string {
   const tabsHost = `${panel}Panel.tabs`;
-  return `<div class="ui-cluster ui-cluster--${panel}-tabs-region panel-tabs-region presentation-host-target" data-theme-host-id="${tabsHost}" data-theme-state="default" data-theme-text-mode="${ctx.textColorModeForHost?.(tabsHost) ?? 'auto'}">${renderHostDecoration(ctx, tabsHost)}${inner}</div>`;
+  return `<div class="ui-cluster ui-cluster--${panel}-tabs-region panel-tabs-region presentation-host-target" data-theme-host-id="${tabsHost}"${hostIntentAttributes('tabs')} data-theme-state="default" data-theme-text-mode="${ctx.textColorModeForHost?.(tabsHost) ?? 'auto'}">${renderHostDecoration(ctx, tabsHost)}${inner}</div>`;
 }
 
 /** 渲染属于 panel 顶部结构区块的 Tabs 区域。 */
@@ -68,7 +69,7 @@ export function renderPanelActionsRegion(ctx: UIContext, panel: string, actions:
   const buttons = actions.map(action => `
     <button type="button"
       class="ui-control ui-control--tab switch-tab presentation-host-target ${action.active ? 'active ui-control--active' : ''}"
-      data-theme-host-id="${panel}Panel.tab"
+      data-theme-host-id="${panel}Panel.tab"${hostIntentAttributes('tab')}
       data-theme-state="${action.active ? 'active' : 'inactive'}"
       data-theme-text-mode="${ctx.textColorModeForHost?.(`${panel}Panel.tab`, action.active ? 'active' : 'inactive') ?? 'auto'}"
       data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost(`${panel}Panel.tab`)}"

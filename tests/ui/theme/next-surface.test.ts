@@ -11,13 +11,13 @@ test('separate card instances inherit resolved parent surfaces and preserve comm
   try {
     const input={display:{viewId:'test',contentRevision:'abc',sessionRevision:1},groups:new Map()};
     const ctx=createNextUIContext(controller.game,input);
-    root.innerHTML='<section data-column-instance="left" data-theme-host-id="leftPanel" data-theme-scope="left"><article data-ui-spot-card="one" data-theme-host-id="card"><button data-theme-host-id="card.action" data-upgrade="one" data-theme-state="inactive">一次</button></article></section><section data-column-instance="right" data-theme-host-id="rightPanel"><article data-ui-spot-card="one" data-theme-host-id="card"><button data-theme-host-id="card.action" data-upgrade="one" data-theme-state="disabled" disabled>两次</button></article></section>';
+    root.innerHTML='<section data-column-instance="left" data-theme-host-id="leftPanel" data-ui-host-intent="panel" data-theme-scope="left"><article data-ui-spot-card="one" data-theme-host-id="card" data-ui-host-intent="card"><button data-theme-host-id="card.action" data-ui-host-intent="button" data-upgrade="one" data-theme-state="inactive">一次</button></article></section><section data-column-instance="right" data-theme-host-id="rightPanel" data-ui-host-intent="panel"><article data-ui-spot-card="one" data-theme-host-id="card" data-ui-host-intent="card"><button data-theme-host-id="card.action" data-ui-host-intent="button" data-upgrade="one" data-theme-state="disabled" disabled>两次</button></article></section>';
     const plans=collectNextConsumerPlans(root,ctx);
     expect(plans).toHaveLength(6);
-    expect(new Set(plans.map(p=>JSON.stringify(p.plan.key))).size).toBe(6);
+    expect(new Set(plans.map(p=>JSON.stringify(p.plan!.key))).size).toBe(6);
     const button=root.querySelector<HTMLButtonElement>('button')!;
     const click=vi.fn();button.addEventListener('click',click);
-    for(const {host,plan} of plans)applyPlan(host,plan);
+    for(const {host,plan} of plans)applyPlan(host,plan!);
     expect(root.querySelector('button')).toBe(button);
     button.click();expect(click).toHaveBeenCalledTimes(1);
     expect(root.querySelectorAll('button[disabled]')).toHaveLength(1);

@@ -10,6 +10,7 @@ it('a trusted card can draw a registered picture in an independent background gr
   const host=document.createElement('article');
   host.innerHTML='<article'+result.attributes+'>'+result.html+'<button>升级</button></article>';
   const card=host.firstElementChild as HTMLElement;const picture=card.querySelector<HTMLElement>('[data-next-card-picture]')!;
+  expect(card.dataset.uiHostIntent).toBe('image-card');
   expect(card.dataset.nextBackgroundProvider).toBe('image');
   expect(card.dataset.nextBackgroundPic).toBe('pic:a');
   expect(card.dataset.nextBackgroundOpacity).toBe('0.2');
@@ -25,5 +26,5 @@ it('does not register unsupported or missing image sources; avoids interpreting 
     {layers:[{kind:'image' as const,value:'pic:a',opacity:2}]},
     {layers:[{kind:'image' as const,value:'pic:a'},{kind:'solid' as const,value:'#ff0000'}]},
     {states:{active:{layers:[{kind:'image' as const,value:'pic:a'}]}}},
-  ])expect(cardPicture(ctx,make(props))).toEqual({attributes:'',html:''});
+  ])expect(cardPicture(ctx,make(props))).toEqual({attributes:' data-ui-host-intent="card"',html:''});
 });

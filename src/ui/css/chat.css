@@ -244,6 +244,18 @@
    border-left-color: var(--theme-node-player-bubble, #4a8aca);
 }
 
+/* Authored inline Story text retains its own ink; a fixed/custom
+   background should not acquire a horn of a different semantic color. */
+.chat-bubble[data-ui-host-fixed-parts~="body"] :is(.presentation-host-content,.presentation-host-content > p) {
+   color: inherit;
+}
+.choice-card[data-ui-host-fixed-parts~="body"] > .choice-card-header > .choice-card-title {
+   color: inherit;
+}
+.chat-bubble[data-ui-host-fixed-parts~="background"]::before {
+   content: none;
+}
+
 /* 连发分组接续（§4）：无头像可指向，隐藏气泡小三角 */
 .chat-bubble-continued::before {
    content: none;
@@ -336,6 +348,8 @@
 
 /* Choice 选项卡（header 竖条 + 白底居中选项） */
 .choice-card {
+   position: relative;
+   isolation: isolate;
    width: 100%;
    max-width: 300px;
    background: var(--panel-light, #f3f7f8);
@@ -376,6 +390,8 @@
 }
 
 .choice-option {
+   position: relative;
+   isolation: isolate;
    display: flex;
    align-items: center;
    justify-content: center;

@@ -13,6 +13,7 @@ export class NextPipeline {
   private dead=false;
   private offered?:ThemeCandidate;
   private committedStamp?:Readonly<{epoch:number;inputRevision:string;planCount:number}>;
+  get stamp(){return this.committedStamp;}
   receipt(host:HTMLElement) {
     const plan=this.current.get(host);
     return plan&&this.committedStamp?{...this.committedStamp,plan}:undefined;
@@ -57,7 +58,10 @@ export class NextPipeline {
       }
       publish?.();
     } catch(error) {
-      try {this.restore(touched,error);} finally {candidate.release();}
+      // A transferred ink target may displace its old owner before a later write throws.
+      // Restore both owners, not just the loop prefix. Never re-run publish().
+      const affected=new Set([...touched,...candidate.plans.keys(),...(partial?removed??[]:this.current.keys())]);
+      try {this.restore([...affected],error);} finally {candidate.release();}
     }
     if(partial){for(const host of removed??[])this.current.delete(host);for(const [host,plan] of candidate.plans)this.current.set(host,plan);}
     else this.current=new Map(candidate.plans);
@@ -65,7 +69,9 @@ export class NextPipeline {
   }
   private restore(touched:HTMLElement[],cause:unknown):never {
     const secondary:unknown[]=[];
-    for(const host of touched.reverse()){
+    // Remove new leases first so old owners can reacquire their original targets.
+    const order=[...touched.filter(h=>!this.current.has(h)).reverse(),...touched.filter(h=>this.current.has(h)).reverse()];
+    for(const host of order){
       // Rebind the preceding known-good plan without tearing down unaffected
       // shared rules or erasing another component's post-commit edits.
       const prior=this.current.get(host);

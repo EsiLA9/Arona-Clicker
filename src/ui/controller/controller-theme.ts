@@ -9,15 +9,15 @@ import {syncEditorThemeControls} from './editor-theme-controls';
 import { THEME_NODES, buildThemeTree, buildThemeVars, heroGradient, type ThemeTree, type ThemeVarName } from '../presentation/theme-tree';
 import { INK_ON_DARK, rgbTriplet } from '../../engine/core/color';
 import type { UIController } from './controller';
-import { buildBackgroundView, renderBackground } from '../presentation/background-service';
+import { buildBackgroundView } from '../presentation/background-service';
 import type { ResolvedTheme } from '../../engine/core/theme-runtime';
-import { buildPresentationView, renderPresentationHostBackground } from '../presentation/presentation-service';
+import { buildPresentationView, refreshLegacyHostVisual } from '../presentation/presentation-service';
 import { createThemeScopeCascade } from '../presentation/theme-cascade-service';
-import { DEFAULT_PANEL_OPACITY } from '../presentation/presentation-config';
 import { createUIContext, type UIContext } from '../runtime/context';
 import { buildScopedThemeCompatibilityVars, buildScopedThemeNodeVars, buildThemeNodeVars, resolveThemeNodes, type ThemeNodeName } from '../presentation/theme-palette';
 import { SYSTEM_DEFAULT_PRIMARY } from '../../engine/core/theme-defaults';
 import { syncOuterBackground } from '../presentation/outer-background';
+import { refreshPreviewLegacyTheme } from '../story-editor/preview-view';
 import { isReplayPresentationActive } from '../workspace/foreground-interaction';
 
 /**
@@ -129,7 +129,7 @@ export function applyTheme(ctrl: UIController, syncRuntime = true): void {
   for(const [key,value] of Object.entries(pending)) {
     if(style.getPropertyValue(key)!==value) style.setProperty(key,value);
   }
-  applyThemeScopes(ctrl, tokens, palette, nodeOverrides, resolved.scopeNodeOverrides, resolved.presentation);
+  applyThemeScopes(ctrl, tokens, palette, nodeOverrides, resolved.scopeNodeOverrides);
   // area-hero 横幅渐变（跟随主题 primary 的光晕）
   const hero=heroGradient(tokens['primary'] ?? SYSTEM_DEFAULT_PRIMARY, tokens);
   if(style.getPropertyValue('--hero-gradient')!==hero) style.setProperty('--hero-gradient',hero);
@@ -157,26 +157,12 @@ export function uiTheme(ctrl: UIController): ResolvedTheme {
     ?? runtime;
 }
 
-function applyThemeScopes(ctrl: UIController, tokens: Record<string, string>, palette: string[], rootOverrides: ReadonlyMap<import('../presentation/theme-palette').ThemeNodeName, string>, scopeOverrides: Record<string, Partial<Record<import('../presentation/theme-palette').ThemeNodeName, string>>>, presentation: import('../../engine/types/theme').PresentationDef): void {
+function applyThemeScopes(ctrl: UIController, tokens: Record<string, string>, palette: string[], rootOverrides: ReadonlyMap<import('../presentation/theme-palette').ThemeNodeName, string>, scopeOverrides: Record<string, Partial<Record<import('../presentation/theme-palette').ThemeNodeName, string>>>): void {
   const rootNodes = resolveThemeNodes({ colors: palette }, tokens, rootOverrides);
   const themeCascade = createThemeScopeCascade(rootNodes, scopeOverrides);
   ctrl.root.querySelectorAll<HTMLElement>('[data-theme-scope]').forEach(element => {
     const scope = element.dataset.themeScope ?? '';
     const inherited = themeCascade.nodesFor(scope);
-    const panelRegion = scope === 'left' || scope.startsWith('left.')
-      ? 'leftPanel'
-      : scope === 'center' || scope.startsWith('center.')
-        ? 'centerPanel'
-        : scope === 'right' || scope.startsWith('right.')
-          ? 'rightPanel'
-          : undefined;
-    if (panelRegion) {
-      const panelHost = presentation.hosts?.find(host => host.id === panelRegion);
-      const configured = panelHost?.opacity
-        ?? presentation.panels?.find(panel => panel.region === panelRegion)?.opacity;
-      element.style.setProperty('--theme-cluster-opacity', String(Math.max(0, Math.min(1, configured ?? DEFAULT_PANEL_OPACITY))));
-      element.style.removeProperty('--theme-cluster-background');
-    }
     for (const [key, value] of Object.entries(buildScopedThemeNodeVars(inherited))) {
       element.style.setProperty(key, value);
     }
@@ -257,30 +243,7 @@ export function refreshPresentationHostElementsIn(root: ParentNode, context: UIC
   root.querySelectorAll<HTMLElement>('[data-theme-host-id]').forEach(element => {
     const hostId = element.dataset.themeHostId;
     if (!hostId || (filter && !filter.has(hostId))) return;
-    const current = element.querySelector<HTMLElement>(':scope > .presentation-host-background');
-    const state = element.dataset.themeState === 'active'
-      ? 'active'
-      : element.dataset.themeState === 'disabled'
-        ? 'disabled'
-        : element.dataset.themeState === 'inactive'
-          ? 'inactive'
-          : 'default';
-    const vars=undefined;
-    const resolved = context.presentationHostState(hostId, state,vars);
-    element.toggleAttribute('data-protect-ink',!!resolved.protection);
-    if(element.dataset.themeTextMode!==resolved.textColorMode) element.dataset.themeTextMode = resolved.textColorMode;
-    const hover=state==='inactive' ? context.presentationHostState(hostId,'active',vars) : undefined;
-    element.toggleAttribute('data-protect-hover',!!hover?.protection);
-    if (hover) {
-      if(element.dataset.themeHoverTextMode!==hover.textColorMode) element.dataset.themeHoverTextMode=hover.textColorMode;
-    } else delete element.dataset.themeHoverTextMode;
-    const next = renderPresentationHostBackground(context, hostId, 'presentation-host-background', state);
-    if (next) {
-      if (current) current.outerHTML = next;
-      else element.insertAdjacentHTML('afterbegin', next);
-    } else {
-      current?.remove();
-    }
+    refreshLegacyHostVisual(context,element,hostId);
   });
 }
 
@@ -288,17 +251,5 @@ export function refreshPresentationHostElementsIn(root: ParentNode, context: UIC
 export function refreshBackgroundElements(ctrl: UIController, context = createThemedUIContext(ctrl)): void {
   if(ctrl.nextTheme){ctrl.themeSession.refresh();return;}
   syncOuterBackground(context.background);
-  ctrl.root.querySelectorAll<HTMLElement>('.ui-cluster > .console-panel-background').forEach(current => {
-    const cluster = current.parentElement;
-    const scope = cluster?.dataset.themeScope;
-    if (!scope) return;
-    const [region, tab] = scope.split('.', 2);
-    const hostId = region === 'left' ? `leftPanel.${tab ?? 'area'}` : region === 'center' ? `centerPanel.${tab ?? 'chat'}` : region === 'right' ? `rightPanel.${tab ?? 'spot'}` : undefined;
-    if (!hostId) return;
-    const background = scope === 'center.conversation'
-      ? context.background
-      : context.backgroundForHost(hostId);
-    const html=renderBackground(background, 'console-panel-background');
-    current.outerHTML=html;
-  });
+  refreshPreviewLegacyTheme(ctrl.root,ctrl.storyEditor.state.preview?.projection??null,ctrl.game.pics);
 }

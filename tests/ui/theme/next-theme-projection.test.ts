@@ -5,7 +5,7 @@ import {expect,it,vi} from 'vitest';
 import {literal,css} from '../../../src/engine/theme-next/color';
 import {resolveScheme} from '../../../src/engine/theme-next/scheme';
 import {resolveSurface} from '../../../src/ui/presentation/next-surfaces';
-import {compilePlan,applyPlan,clearPlan,type RenderPlan} from '../../../src/ui/presentation/next-render-plan';
+import {compilePlan,compileScopePlan,applyPlan,clearPlan,type RenderPlan} from '../../../src/ui/presentation/next-render-plan';
 import {nextThemeSheetMetrics,bindThemeRules} from '../../../src/ui/presentation/next-theme-sheet';
 
 const fixtureStyle=readFileSync('src/ui/css/next-surfaces.css','utf8');
@@ -26,7 +26,7 @@ const computed=(node:HTMLElement,property:string)=>node.ownerDocument.defaultVie
 
 it('0739 reuses ordinary rules across 1→100→1000 controls and releases the same view exactly',()=>{
   const {root,clear}=mount(),nodes:HTMLElement[]=[];
-  const rootPlan=compilePlan(host('root','#ffffff'),{paint:false});
+  const rootPlan=compileScopePlan({hostId:'root',instanceId:'root',viewId:'test'},base);
   const childPlan=compilePlan(host('button','#406080'),{controlKind:'button'});
   const map=new Map<HTMLElement,RenderPlan>([[root,rootPlan]]);
   applyPlan(root,rootPlan,map);
@@ -53,7 +53,7 @@ it('0739 reuses ordinary rules across 1→100→1000 controls and releases the s
 it('0739 scope deltas restore logical colors across a different physical parent',()=>{
   const {root,clear}=mount();
   const card=document.createElement('article'),action=document.createElement('button');root.append(card);card.append(action);
-  const rootPlan=compilePlan(host('root','#ffffff'),{paint:false});
+  const rootPlan=compileScopePlan({hostId:'root',instanceId:'root',viewId:'test'},base);
   const red=resolveScheme({parent:base,local:{id:'red',revision:'1',palette:[],roles:{primary:lit('#e02531')},surfaces:[],omitCanvasBase:false}});
   const ownCard={...host('red','#eeeeee'),scheme:red};
   const original=compilePlan(ownCard),restore=compilePlan(host('restore','#d0e0ef'),{controlKind:'button'});
@@ -73,7 +73,7 @@ it('0739 scope deltas restore logical colors across a different physical parent'
 
 it('0739 varies one paint value without duplicating every root/color/control declaration',()=>{
   const {root,clear}=mount(),nodes:HTMLElement[]=[];
-  const rootPlan=compilePlan(host('root','#ffffff'),{paint:false});
+  const rootPlan=compileScopePlan({hostId:'root',instanceId:'root',viewId:'test'},base);
   const map=new Map<HTMLElement,RenderPlan>([[root,rootPlan]]);
   applyPlan(root,rootPlan,map);
   try{
@@ -136,7 +136,7 @@ it('0739 failed CSSOM deletion keeps the last lease recoverable',()=>{
 
 it('0739 shares ten local themes among 1000 controls',()=>{
  const {root,clear}=mount();
- const rootPlan=compilePlan(host('root','#ffffff'),{paint:false});
+ const rootPlan=compileScopePlan({hostId:'root',instanceId:'root',viewId:'test'},base);
  const map=new Map<HTMLElement,RenderPlan>([[root,rootPlan]]);
  const templates=Array.from({length:10},(_,i)=>{
    const scheme=resolveScheme({parent:base,local:{id:'local'+i,revision:'1',palette:[],roles:{primary:lit('#'+(0x302030+i*0x10101).toString(16))},surfaces:[],omitCanvasBase:false}});

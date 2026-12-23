@@ -16,7 +16,7 @@ function setup(siblings=10){
   const canvas=document.createElement('div');
   canvas.id='ui-background-layer';
   document.body.append(canvas,root);
-  root.innerHTML=`<div data-next-host-id="card" id="card" data-next-control-group="new"><span id="old-ink" data-next-ink="body">Read</span><div data-next-host-id="bare" id="transparent"><span data-next-ink="body">Child</span></div></div><section data-next-host-id="other" id="destination" data-next-control-group="new"></section>${Array.from({length:siblings},(_,i)=>`<button data-next-host-id="unchanged" id="other-${i}">Button</button>`).join('')}`;
+  root.innerHTML=`<div data-next-host-id="card" data-ui-host-intent="card" id="card" data-next-control-group="new"><span id="old-ink" data-next-ink="body">Read</span><div data-next-host-id="bare" id="transparent"><span data-next-ink="body">Child</span></div></div><section data-next-host-id="other" data-ui-host-intent="panel" id="destination" data-next-control-group="new"></section>${Array.from({length:siblings},(_,i)=>`<button data-next-host-id="unchanged" data-ui-host-intent="button" id="other-${i}">Button</button>`).join('')}`;
   const pics=new PicService(new Map([[picId,{id:picId,src:'zip:'+imagePath}]]),new ImageStore());
   const game={registry:{colorGroups:new Map()},getView:()=>({}),pics} as unknown as GameReadModel;
   const toast=vi.fn();
@@ -34,8 +34,8 @@ function setup(siblings=10){
   const get=(id:string)=>root.querySelector<HTMLElement>('#'+id)!;
   const full=()=>collectNextConsumerPlans(root,createNextUIContext(game,input,undefined,undefined,undefined,undefined,new ConsumerThemeCache()),undefined,{
     root:document.documentElement,canvas,placements:[
-      {host:document.documentElement,hostId:'global',instanceId:'root',kind:'root',paint:false,independent:true},
-      {host:canvas,hostId:'global',instanceId:'canvas',kind:'root',paint:true,logicalParent:document.documentElement}]});
+      {host:document.documentElement,hostId:'global',instanceId:'root',intent:'scope',independent:true},
+      {host:canvas,hostId:'global',instanceId:'canvas',intent:'canvas',logicalParent:document.documentElement}]});
   const compare=()=>{
     for(const fresh of full()){
       const actual=session.receipt(fresh.host)!;
@@ -43,12 +43,12 @@ function setup(siblings=10){
       expect(actual?.control?.themeParent).toEqual(fresh.node.themeParent);
       expect(actual?.control?.backingParent).toEqual(fresh.node.backingParent);
       expect(actual?.control?.groupRoot).toEqual(fresh.node.groupRoot);
-      expect(actual?.samples).toEqual(fresh.surface.samples);
+      expect(actual?.samples).toEqual(fresh.samples);
       // Numeric shared-Scheme fingerprints are cache-local, so compare their actual semantic output.
-      expect(actual?.plan.vars).toEqual(fresh.plan.vars);
-      expect(actual?.plan.styles).toEqual(fresh.plan.styles);
-      expect(actual?.plan.attrs).toEqual(fresh.plan.attrs);
-      expect(actual?.plan.children).toEqual(fresh.plan.children);
+      expect(actual?.plan?.vars).toEqual(fresh.plan?.vars);
+      expect(actual?.plan?.styles).toEqual(fresh.plan?.styles);
+      expect(actual?.plan?.attrs).toEqual(fresh.plan?.attrs);
+      expect(actual?.plan?.children).toEqual(fresh.plan?.children);
       expect(actual?.sourceChains?.colors).toEqual(fresh.colorSources);
     }
   };
@@ -76,7 +76,7 @@ describe('0746 source-local resource and structural refresh',()=>{
         expect(session.work.full).toBe(initialFull);
         expect(session.receipt(card)?.samples?.confidence).toBe(confidence);
         expect(session.receipt(child)?.samples?.confidence).toBe(confidence);
-        expect(session.receipt(card)?.plan.styles['background-image']).toEqual(
+        expect(session.receipt(card)?.plan?.styles['background-image']).toEqual(
           url?expect.stringContaining(url):'none');
         expect(session.receipt(other)?.plan).toBe(originalOther);
         compare();

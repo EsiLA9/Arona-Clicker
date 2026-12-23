@@ -1,3 +1,4 @@
+import { hostIntentAttributes } from '../../presentation/host-visual-intent';
 import type { UIContext } from '../../runtime/context';
 import type { SpotFunctionalityView } from '../../../engine/contracts/spot-functionality-query';
 import { renderHostDecoration } from '../../presentation/presentation-service';
@@ -21,7 +22,7 @@ export function renderOperationSpotFunctions(ctx: UIContext, spotId: string, fun
     const binding = `data-operation-spot="${ctx.escapeHtml(spotId)}" data-operation-functionality="${ctx.escapeHtml(fn.id)}"`;
     const button = (label: string, action: string, enabled: boolean) => {
       const state = enabled ? 'inactive' : 'disabled';
-      return `<button type="button" class="mini-action presentation-host-target" data-theme-host-id="card.action" data-next-control-reentry="true" data-theme-state="${state}" data-theme-text-mode="${ctx.textColorModeForHost('card.action', state)}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" ${binding} ${action} title="${ctx.escapeHtml(reason ?? entry.description ?? title)}"${enabled ? '' : ' disabled'}>${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', state)}<span class="presentation-host-content" data-next-ink="body">${ctx.escapeHtml(label)}</span></button>`;
+      return `<button type="button" class="mini-action presentation-host-target" data-theme-host-id="card.action"${hostIntentAttributes('mini-action')} data-next-control-reentry="true" data-theme-state="${state}" data-theme-text-mode="${ctx.textColorModeForHost('card.action', state)}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" ${binding} ${action} title="${ctx.escapeHtml(reason ?? entry.description ?? title)}"${enabled ? '' : ' disabled'}>${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', state)}<span class="presentation-host-content" data-next-ink="body">${ctx.escapeHtml(label)}</span></button>`;
     };
     const start = `data-operation-start="${ctx.escapeHtml(entry.eventId)}" data-operation-character-ids="${ctx.escapeHtml(JSON.stringify(entry.characterIds))}"`;
     const resume = sameEvent ? `data-operation-resume-run="${ctx.escapeHtml(sameEvent.runId)}" data-operation-event-id="${ctx.escapeHtml(entry.eventId)}"` : '';

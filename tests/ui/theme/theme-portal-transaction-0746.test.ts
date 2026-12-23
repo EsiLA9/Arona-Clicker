@@ -112,6 +112,14 @@ function describePortalTransactions(){
       const before={receipt:prior?h.ctrl.themeSession.receipt(prior):undefined,root:oldRoot?h.ctrl.themeSession.receipt(oldRoot):undefined,
         gameRoot:h.ctrl.themeSession.receipt(document.documentElement),opener:h.ctrl.themeSession.receipt(h.opener()),
         metrics:nextThemeSheetMetrics(document),game:JSON.stringify(h.game.state),focus:document.activeElement};
+      // Identity must survive rollback even for a portal shell that intentionally has no surface plan.
+      expect(before.gameRoot?.control.key).toBeTruthy();expect(before.opener?.control.key).toBeTruthy();
+      if(replacing){expect(before.receipt?.control.key).toBeTruthy();expect(before.root?.control.key).toBeTruthy();}
+      const stable=(host:HTMLElement,beforeReceipt:typeof before.gameRoot)=>{
+        const actual=h.ctrl.themeSession.receipt(host);expect(actual?.control.key).toEqual(beforeReceipt!.control.key);
+        expect(actual?.hasOutput).toBe(beforeReceipt!.hasOutput);
+        expect(actual?.plan?.fingerprint).toBe(beforeReceipt!.plan?.fingerprint);
+      };
       const errors=vi.spyOn(h.ctrl.toast,'show');
       for(const fault of faults){
         errors.mockClear();const injection=armFailure(h,fault);
@@ -125,12 +133,12 @@ function describePortalTransactions(){
         expect(h.current()).toBe(prior??null);expect(document.activeElement).toBe(before.focus);
         expect(JSON.stringify(h.game.state)).toBe(before.game);
         expect(nextThemeSheetMetrics(document)).toEqual(before.metrics);
-        expect(h.ctrl.themeSession.receipt(h.opener())?.plan.fingerprint).toBe(before.opener?.plan.fingerprint);
-        expect(h.ctrl.themeSession.receipt(document.documentElement)?.plan.fingerprint).toBe(before.gameRoot?.plan.fingerprint);
+        stable(h.opener(),before.opener);
+        stable(document.documentElement,before.gameRoot);
         if(prior&&oldRoot){
           expect(h.ctrl.modal.isTop(prior)).toBe(true);
-          expect(h.ctrl.themeSession.receipt(prior)?.plan.fingerprint).toBe(before.receipt?.plan.fingerprint);
-          expect(h.ctrl.themeSession.receipt(oldRoot)?.plan.fingerprint).toBe(before.root?.plan.fingerprint);
+          stable(prior,before.receipt);
+          stable(oldRoot,before.root);
         }
       }
       errors.mockRestore();

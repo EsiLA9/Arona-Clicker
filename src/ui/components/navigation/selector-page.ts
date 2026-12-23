@@ -1,3 +1,4 @@
+import { hostIntentAttributes } from '../../presentation/host-visual-intent';
 // ============================================================
 // ui/components/selector-page.ts — 选择页整页渲染（Init / GlobalEnhancement）
 //
@@ -52,7 +53,7 @@ export function renderSelectorPage(
     : 'GLOBAL ENH';
 
   return `
-    <main class="console-shell init-select-shell selector-shell selector-graph-shell" style="${ctx.escapeHtml(themeStyle)}">
+    <main class="console-shell init-select-shell selector-shell selector-graph-shell"${hostIntentAttributes('scope')} style="${ctx.escapeHtml(themeStyle)}">
       <div class="selector-super-background" data-selector-super-background="true" style="${ctx.escapeHtml(themeStyle)}">
         <div class="selector-scene-background-stack" aria-hidden="true">
           ${renderSelectorSceneLayer(ctx, projection, 'current')}
@@ -69,7 +70,7 @@ export function renderSelectorPage(
         statusSubline: '● GRAPH VIEW',
       })}
 
-      <div class="selector-workspace" style="${ctx.escapeHtml(themeStyle)}">
+      <div class="selector-workspace"${hostIntentAttributes('structure')} style="${ctx.escapeHtml(themeStyle)}">
         ${renderSelectorGraphWorkspace(ctx, graph, selection, themeKey)}
         ${renderSelectorWorkbench(ctx, mode, selection, showBackToGame)}
         <section class="selector-init-overview" data-selector-init-overview hidden aria-label="世界线概览" aria-describedby="selector-init-description"></section>

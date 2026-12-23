@@ -1,9 +1,3 @@
-/* Narration keeps its fixed layout. The declared Next host supplies the
-   background and readable foreground, including independently owned parts. */
-html[data-theme-next] .chat-narration-text[data-next-host-id="narration"] {
-   padding:3px 9px;
-   border-radius:6px;
-}
 html:not([data-theme-next])[data-theme-protect] .brand-lockup {
    padding: 3px 8px;
    background: #172033;
@@ -122,30 +116,6 @@ html:not([data-theme-next])[data-theme-protect] .brand-lockup {
    isolation: isolate;
 }
 
-.console-panel-background {
-   position: absolute;
-   inset: 0;
-   z-index: 0;
-   overflow: hidden;
-   pointer-events: none;
-   border-radius: inherit;
-   opacity: .72;
-}
-
-/* ThemeCascadeService 基底是面板自己的实体色，不透出页面级图片。 */
-.console-panel-background:has([data-theme-cascade-base="true"]) {
-   opacity: 1;
-}
-
-.panel > :not(.console-panel-background) {
-   position: relative;
-   z-index: 1;
-}
-
-.console-panel-background .console-background-layer {
-   transition: opacity .35s ease, background .35s ease;
-}
-
 .presentation-region {
    position: absolute;
    inset: 0;
@@ -205,19 +175,19 @@ html:not([data-theme-next]) button.presentation-host-target.is-active {
    border-color: transparent;
 }
 
-.presentation-host-target > :is(.presentation-host-background, .console-panel-background)[data-presentation-geometry="custom"] {
+.presentation-host-target > .presentation-host-background[data-presentation-geometry="custom"] {
    border-radius: var(--presentation-corner-radius, inherit);
    transform: skewX(var(--presentation-skew-x, 0deg));
    transform-origin: center;
 }
 
-.presentation-host-target > :is(.presentation-host-background, .console-panel-background)[data-presentation-shape="rounded-parallelogram"] {
+.presentation-host-target > .presentation-host-background[data-presentation-shape="rounded-parallelogram"] {
    border-radius: var(--presentation-corner-radius, inherit);
    transform: skewX(var(--presentation-skew-x, -6deg));
    transform-origin: center;
 }
 
-html:not([data-theme-next]) .presentation-host-target:has(> :is(.presentation-host-background, .console-panel-background)[data-presentation-shape="rounded-parallelogram"]) {
+html:not([data-theme-next]) .presentation-host-target:has(> .presentation-host-background[data-presentation-shape="rounded-parallelogram"]) {
    border-color: transparent;
 }
 
@@ -238,7 +208,7 @@ html:not([data-theme-next]) .presentation-host-target:hover:has(> .presentation-
    opacity: 1 !important;
 }
 
-.presentation-host-target > :not(.presentation-host-background):not(.console-panel-background) {
+.presentation-host-target > :not(.presentation-host-background) {
    position: relative;
    z-index: 1;
 }
@@ -248,77 +218,27 @@ html:not([data-theme-next]) .presentation-host-target:hover:has(> .presentation-
    z-index: 1;
 }
 
-/* auto 保留现有语义色的经典判别；手动模式覆盖按钮、文字及 SVG 的 currentColor。 */
-html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="light"],
-html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="light"],
-html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="light"] > .presentation-host-content,
-html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="light"] > .presentation-host-content,
-html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="light"] > .presentation-host-content *,
-html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="light"] > .presentation-host-content *,
-html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="light"] svg,
-html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="light"] svg {
+/* Legacy color applies to the owner and its immediate declared content. A
+   nested host, a button, or an authored SVG is not owned by its ancestor.
+   Product templates own the few extra direct parts (for example card titles). */
+html:not([data-theme-next]) .presentation-host-target:not([data-ui-host-fixed-parts~="body"]):is([data-theme-text-mode="light"],:hover[data-theme-hover-text-mode="light"]) {
    color: #ffffff !important;
 }
-
-html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="light"] svg *,
-html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="light"] svg path,
-html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="light"] svg *,
-html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="light"] svg path { fill: currentColor !important; stroke: currentColor !important; }
-
-html:not([data-theme-next]) .presentation-host-target.mini-card[data-theme-text-mode="light"] .mini-card-title,
-html:not([data-theme-next]) .presentation-host-target.mini-card:hover[data-theme-hover-text-mode="light"] .mini-card-title,
-html:not([data-theme-next]) .presentation-host-target.mini-card[data-theme-text-mode="light"] .mini-card-title-row *,
-html:not([data-theme-next]) .presentation-host-target.mini-card:hover[data-theme-hover-text-mode="light"] .mini-card-title-row *,
-html:not([data-theme-next]) .presentation-host-target.mini-card[data-theme-text-mode="light"] > p,
-html:not([data-theme-next]) .presentation-host-target.mini-card:hover[data-theme-hover-text-mode="light"] > p,
-html:not([data-theme-next]) .presentation-host-target.mini-card[data-theme-text-mode="light"] > .mini-card-foot,
-html:not([data-theme-next]) .presentation-host-target.mini-card:hover[data-theme-hover-text-mode="light"] > .mini-card-foot,
-html:not([data-theme-next]) .presentation-host-target.mini-card[data-theme-text-mode="light"] > .mini-card-foot *,
-html:not([data-theme-next]) .presentation-host-target.mini-card:hover[data-theme-hover-text-mode="light"] > .mini-card-foot * { color: #ffffff !important; }
-
-html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="dark"],
-html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="dark"],
-html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="dark"] > .presentation-host-content,
-html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="dark"] > .presentation-host-content,
-html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="dark"] > .presentation-host-content *,
-html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="dark"] > .presentation-host-content *,
-html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="dark"] svg,
-html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="dark"] svg {
+html:not([data-theme-next]) .presentation-host-target:not([data-ui-host-fixed-parts~="body"]):is([data-theme-text-mode="dark"],:hover[data-theme-hover-text-mode="dark"]) {
    color: #172033 !important;
 }
-
-html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="dark"] svg *,
-html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="dark"] svg path,
-html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="dark"] svg *,
-html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="dark"] svg path { fill: currentColor !important; stroke: currentColor !important; }
-
-html:not([data-theme-next]) .presentation-host-target.mini-card[data-theme-text-mode="dark"] .mini-card-title,
-html:not([data-theme-next]) .presentation-host-target.mini-card:hover[data-theme-hover-text-mode="dark"] .mini-card-title,
-html:not([data-theme-next]) .presentation-host-target.mini-card[data-theme-text-mode="dark"] .mini-card-title-row *,
-html:not([data-theme-next]) .presentation-host-target.mini-card:hover[data-theme-hover-text-mode="dark"] .mini-card-title-row *,
-html:not([data-theme-next]) .presentation-host-target.mini-card[data-theme-text-mode="dark"] > p,
-html:not([data-theme-next]) .presentation-host-target.mini-card:hover[data-theme-hover-text-mode="dark"] > p,
-html:not([data-theme-next]) .presentation-host-target.mini-card[data-theme-text-mode="dark"] > .mini-card-foot,
-html:not([data-theme-next]) .presentation-host-target.mini-card:hover[data-theme-hover-text-mode="dark"] > .mini-card-foot,
-html:not([data-theme-next]) .presentation-host-target.mini-card[data-theme-text-mode="dark"] > .mini-card-foot *,
-html:not([data-theme-next]) .presentation-host-target.mini-card:hover[data-theme-hover-text-mode="dark"] > .mini-card-foot * { color: #172033 !important; }
-
-/* auto 采用 active 状态的按钮语义色；这样 hover 背景切到 active 时，文字也同步切换。 */
-html:not([data-theme-next]) .presentation-host-target[data-theme-state="active"][data-theme-text-mode="auto"],
-html:not([data-theme-next]) .presentation-host-target[data-theme-state="active"][data-theme-text-mode="auto"] > .presentation-host-content,
-html:not([data-theme-next]) .presentation-host-target[data-theme-state="active"][data-theme-text-mode="auto"] > .presentation-host-content *,
-html:not([data-theme-next]) .presentation-host-target[data-theme-state="active"][data-theme-text-mode="auto"] svg,
-html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="auto"],
-html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="auto"] > .presentation-host-content,
-html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="auto"] > .presentation-host-content *,
-html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="auto"] svg {
+html:not([data-theme-next]) button.presentation-host-target:not([data-ui-host-fixed-parts~="body"]):is([data-theme-state="active"][data-theme-text-mode="auto"],:hover[data-theme-hover-text-mode="auto"]) {
    color: var(--ui-button-text-active, var(--ink-on-active)) !important;
 }
-
-html:not([data-theme-next]) .presentation-host-target[data-theme-state="active"][data-theme-text-mode="auto"] svg *,
-html:not([data-theme-next]) .presentation-host-target[data-theme-state="active"][data-theme-text-mode="auto"] svg path,
-html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="auto"] svg *,
-html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="auto"] svg path { fill: currentColor !important; stroke: currentColor !important; }
+html:not([data-theme-next]) .presentation-host-target:not([data-ui-host-fixed-parts~="body"]):is([data-theme-text-mode="light"],[data-theme-text-mode="dark"],:hover[data-theme-hover-text-mode="light"],:hover[data-theme-hover-text-mode="dark"]) > .presentation-host-content:not([data-ui-host-intent]),
+html:not([data-theme-next]) button.presentation-host-target:not([data-ui-host-fixed-parts~="body"]):is([data-theme-state="active"][data-theme-text-mode="auto"],:hover[data-theme-hover-text-mode="auto"]) > .presentation-host-content:not([data-ui-host-intent]) {
+   color: inherit !important;
+}
+html:not([data-theme-next]) .mini-card.presentation-host-target:is([data-theme-text-mode="light"],[data-theme-text-mode="dark"],:hover[data-theme-hover-text-mode="light"],:hover[data-theme-hover-text-mode="dark"]) > :is(.mini-card-title-row,.mini-card-foot),
+html:not([data-theme-next]) .mini-card.presentation-host-target:is([data-theme-text-mode="light"],[data-theme-text-mode="dark"],:hover[data-theme-hover-text-mode="light"],:hover[data-theme-hover-text-mode="dark"]) > :is(p,small,[data-next-ink]),
+html:not([data-theme-next]) .mini-card.presentation-host-target:is([data-theme-text-mode="light"],[data-theme-text-mode="dark"],:hover[data-theme-hover-text-mode="light"],:hover[data-theme-hover-text-mode="dark"]) > :is(.mini-card-title-row,.mini-card-foot) > [data-next-ink]:not([data-ui-host-intent]) {
+   color: inherit !important;
+}
 
 .presentation-component {
    max-width: none;

@@ -1,5 +1,5 @@
 import type {SurfaceState} from '../../engine/theme-next/surface-contract';
-import type {RenderPlan} from './next-render-plan';
+import {bindRenderParts,createRenderPlan,type RenderPlan} from './next-render-plan';
 import type {ResolvedSurface} from './next-surfaces';
 
 export const finiteStates=['default','inactive','hover','active','disabled'] as const satisfies readonly SurfaceState[];
@@ -23,8 +23,9 @@ export function canPrecomputeFollow(value:ResolvedSurface):boolean {
  * derived scheme and anchors remain exactly those of the normal writer. */
 export function compileNativeFollow(states:Readonly<Record<SurfaceState,RenderPlan>>):RenderPlan|undefined {
   const base=states.default,scopeVars=base.scopeVars??{},local:Record<string,string>={...base.localVars};
+  if(base.authority.kind!=='surface'||!base.authority.parts.includes('background')||!base.authority.parts.includes('protection'))return;
   const stable=(p:RenderPlan)=>Object.fromEntries(Object.entries(p.styles)
-    .filter(([key])=>!['background-color','opacity','box-shadow'].includes(key)));
+    .filter(([key])=>!['background-color','box-shadow'].includes(key)));
   const stableAttrs=(p:RenderPlan)=>Object.fromEntries(Object.entries(p.attrs).filter(([key])=>key!=='data-next-surface-state'));
   const plateRegions=new Set<string>();
   for(const state of finiteStates){
@@ -32,7 +33,7 @@ export function compileNativeFollow(states:Readonly<Record<SurfaceState,RenderPl
     if(plan.children.length||plan.styles['background-image']!=='none'||!plan.styles['background-color']||
        plan.attrs['data-next-control-own']!==undefined||JSON.stringify(plan.scopeVars??{})!==JSON.stringify(scopeVars)||
        JSON.stringify(stable(plan))!==JSON.stringify(stable(base))||JSON.stringify(stableAttrs(plan))!==JSON.stringify(stableAttrs(base)))return;
-    const values:Record<string,string>={bg:plan.styles['background-color'],opacity:plan.styles.opacity??'1'};
+    const values:Record<string,string>={bg:plan.styles['background-color']};
     for(const region of regions){
       const ink=vars['--next-surface-'+region+'-ink'];
       if(!ink)return;
@@ -51,9 +52,9 @@ export function compileNativeFollow(states:Readonly<Record<SurfaceState,RenderPl
   }
   for(const name of ['--ink','--text','--ink-strong','--ink-on-panel'])local[name]='var(--next-surface-body-ink)';
   for(const name of ['--muted','--muted-on-panel'])local[name]='var(--next-surface-muted-ink)';
-  const styles={...base.styles,'background-color':'var(--ac-next-native-bg)',opacity:'var(--ac-next-native-opacity)',
+  const styles={...base.styles,'background-color':'var(--ac-next-native-bg)',
     ...(plateRegions.has('edge')?{'box-shadow':'inset 0 0 0 2px var(--next-surface-edge-plate)'}:{})};
   const attrs={...base.attrs,'data-next-native-follow':''};
-  return Object.freeze({...base,scopeVars,localVars:Object.freeze(local),vars:Object.freeze({...scopeVars,...local}),
-    styles:Object.freeze(styles),attrs:Object.freeze(attrs),fingerprint:base.fingerprint+JSON.stringify(local)});
+  const plan=createRenderPlan(base.key,base.revision,Object.freeze({...base.authority,native:true}),scopeVars,local,styles,attrs,[],base.fingerprint);
+  return bindRenderParts(plan,base.boundParts??[]);
 }

@@ -1,8 +1,8 @@
 /* Decoration layers alone are swapped; the two modes use the same live buttons and layout. */
 html[data-theme-next] #ui-background-layer > .console-background-layer,
 html[data-theme-next] .selector-scene-background-stack,
-html[data-theme-next] [data-next-surface] > .presentation-host-background,
-html[data-theme-next] [data-next-surface] > .console-panel-background { display: none; }
+html[data-theme-next] .presentation-host-background,
+html[data-theme-next] .story-editor-preview-background { display: none; }
 
 .topbar .toolbar-button .palette-mark,
 html[data-theme-next] .palette-legacy-mark { display: none; }
@@ -42,10 +42,6 @@ html[data-theme-next] [data-next-rule][data-next-paint~="background-blend-mode"]
 html[data-theme-next] [data-next-rule][data-next-paint~="border-radius"] { border-radius: var(--ac-next-paint-border-radius); }
 html[data-theme-next] [data-next-rule][data-next-paint~="border-color"] { border-color: var(--ac-next-paint-border-color); }
 html[data-theme-next] [data-next-rule][data-next-paint~="box-shadow"] { box-shadow: var(--ac-next-paint-box-shadow); }
-html[data-theme-next] [data-next-rule][data-next-paint~="opacity"] { opacity: var(--ac-next-paint-opacity); }
-html[data-theme-next] [data-next-rule][data-next-paint~="isolation"] { isolation: var(--ac-next-paint-isolation); }
-html[data-theme-next] [data-next-rule][data-next-paint~="position"] { position: var(--ac-next-paint-position); }
 html[data-theme-next] [data-next-rule][data-next-paint~="color"] { color: var(--ac-next-paint-color); }
 html[data-theme-next] [data-next-rule][data-next-paint~="box-decoration-break"] { box-decoration-break: var(--ac-next-paint-box-decoration-break); }
 html[data-theme-next] [data-next-rule][data-next-paint~="color"][data-next-drawn-part] { color: var(--ac-next-paint-color); }
-html[data-theme-next] [data-next-surface][data-next-paint~="color"] { color: var(--ac-next-paint-color); }

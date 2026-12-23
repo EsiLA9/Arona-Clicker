@@ -12,6 +12,7 @@
 // ============================================================
 
 export interface ModalCandidate {
+  readonly template?:ModalOptions['template'];
   root:HTMLElement; panel:HTMLElement; previous?:HTMLElement;
   opener:()=>HTMLElement|null|undefined;
   publish:()=>void;
@@ -202,7 +203,7 @@ export class ModalManager {
       if(previous)previous.root.remove();
     };
     try{
-      if(opts.mount)opts.mount({root,panel,previous:previous?.root,opener:()=>this.resolveOpener(view),publish});
+      if(opts.mount)opts.mount({root,panel,template:opts.template,previous:previous?.root,opener:()=>this.resolveOpener(view),publish});
       else publish();
     }catch(error){
       root.remove();const index=stack.indexOf(view);if(index>=0)stack.splice(index,1);

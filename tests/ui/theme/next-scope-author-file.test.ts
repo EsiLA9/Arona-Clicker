@@ -76,14 +76,14 @@ it('round-trips a real author Spot file through scope preview, save, adopted gam
     expect(upgrade).not.toBeNull();expect(recruit).not.toBeNull();expect(otherUpgrade).not.toBeNull();
     const plans=collectNextConsumerPlans(root,next);
     const forHost=(host:Element)=>plans.find(binding=>binding.host===host)!;
-    expect(forHost(card).surface.ownership?.mode).toBe('patch');
-    expect(forHost(card).surface.samples.confidence).toBe('unknown');
+    expect(forHost(card).ownership?.mode).toBe('patch');
+    expect(forHost(card).samples.confidence).toBe('unknown');
     for(const target of [upgrade,recruit]){
       const binding=forHost(target);
-      expect(binding.surface.scheme.roles.icon.value).toEqual(literal('#4b205a'));
-      expect(binding.surface.ownership?.mode).toBe('follow');
+      expect(binding.surface!.scheme.roles.icon.value).toEqual(literal('#4b205a'));
+      expect(binding.ownership?.mode).toBe('follow');
     }
-    expect(forHost(otherUpgrade).surface.scheme.roles.icon.value).not.toEqual(literal('#4b205a'));
-    expect(forHost(card).surface.scheme.roles.icon.value).not.toEqual(literal('#4b205a'));
+    expect(forHost(otherUpgrade).surface!.scheme.roles.icon.value).not.toEqual(literal('#4b205a'));
+    expect(forHost(card).surface!.scheme.roles.icon.value).not.toEqual(literal('#4b205a'));
   }finally{ctrl?.destroy();game.dispose();root.remove();localStorage.clear();await store.close();vi.unstubAllGlobals();}
 },60_000);

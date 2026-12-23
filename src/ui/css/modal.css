@@ -25,6 +25,8 @@
 }
 
 .modal-panel {
+   position: relative;
+   isolation: isolate;
    display: flex;
    flex-direction: column;
    width: min(600px, 100%);

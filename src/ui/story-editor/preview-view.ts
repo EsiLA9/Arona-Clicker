@@ -1,5 +1,6 @@
+import { hostIntentAttributes } from '../presentation/host-visual-intent';
 import type {
-  StoryPreviewCheck, StoryPreviewDecision, StoryPreviewRequirement,
+  StoryPreviewCheck, StoryPreviewDecision, StoryPreviewRequirement, StoryAuthoringPreviewProjection,
 } from '../../arona-clicker/contracts/runtime/story-authoring';
 import { renderWorkspaceTitlebar } from '../components/shared/workspace-titlebar';
 import type { WorkspaceFrameSpec, WorkspaceColumnSpec } from '../components/shared/workspace-frame';
@@ -90,6 +91,35 @@ const phaseLabels = {
   continue: '等待继续', input: '等待输入', finishing: '正在收尾', failed: '播放失败',
 };
 
+/** Story preview is its own theme source; re-entry into Legacy cannot borrow
+ * the currently played area's background or require rebuilding a live preview. */
+function legacyPreviewTheme(projection: StoryAuthoringPreviewProjection|null, pics: UIContext['game']['pics']) {
+  const vars = Object.fromEntries(Object.entries(projection?.theme.tokens ?? {})
+    .filter(([key,value]) => /^[a-z][a-z0-9-]*$/i.test(key) && !/[;{}]|url\(/i.test(value))
+    .map(([key,value])=>['--'+key,value]));
+  return {
+    vars,
+    background: projection ? renderBackground(buildBackgroundView(projection.theme.background, pics, projection.theme.tokens), 'story-editor-preview-background') : '',
+  };
+}
+
+export function refreshPreviewLegacyTheme(root: ParentNode, projection: StoryAuthoringPreviewProjection|null, pics: UIContext['game']['pics']) {
+  const stage=root.querySelector<HTMLElement>('[data-editor-key="preview-stage"]');
+  if(!stage) return;
+  const {vars,background}=legacyPreviewTheme(projection,pics);
+  // Only release variables previously published by this template.
+  for(const key of (stage.dataset.previewLegacyVars??'').split(' '))
+    if(key && !(key in vars)) stage.style.removeProperty(key);
+  for(const [key,value] of Object.entries(vars))
+    if(stage.style.getPropertyValue(key)!==value) stage.style.setProperty(key,value);
+  stage.dataset.previewLegacyVars=Object.keys(vars).join(' ');
+  const current=stage.querySelector(':scope > .story-editor-preview-background');
+  if(background) {
+    if(current) current.outerHTML=background;
+    else stage.insertAdjacentHTML('afterbegin',background);
+  } else current?.remove();
+}
+
 export function createStoryPreviewFrame(ctx: UIContext, state: StoryEditorState): WorkspaceFrameSpec {
   const advanced = editorLayout.state.mode === 'advanced';
   const preview = state.preview!;
@@ -118,11 +148,10 @@ export function createStoryPreviewFrame(ctx: UIContext, state: StoryEditorState)
     id, text: value.text, talklet: value.talklet, x: value.x ?? 0, y: value.y ?? 1, align: value.align ?? 'left',
     kind: value.kind, style: value.style, title: value.title, buttonText: value.buttonText, targetStoryId: value.targetStoryId, timestamp: 0,
   } satisfies ChatTextEntry)), { preview: true }) : '';
-  const themeCss = Object.entries(ctx.next?{}:projection?.theme.tokens ?? {})
-    .filter(([key, value]) => /^[a-z][a-z0-9-]*$/i.test(key) && !/[;{}]|url\(/i.test(value))
-    .map(([key, value]) => `--${key}:${value}`).join(';');
-  const visual = `<div class="story-editor-preview-stage" data-editor-key="preview-stage" ${ctx.next?` data-theme-host-id="preview" data-next-theme-kind="${projection?.scene.type==='area'?'area':'character'}" data-next-theme-id="${e(projection?.scene.id??'')}"`:''} style="${e(themeCss)}">
-    ${projection && !ctx.next ? renderBackground(buildBackgroundView(projection.theme.background, ctx.game.pics, projection.theme.tokens), 'story-editor-preview-background') : ''}
+  const legacy=ctx.next ? {vars:{},background:''} : legacyPreviewTheme(projection,ctx.game.pics);
+  const themeCss=Object.entries(legacy.vars).map(([key,value])=>key+':'+value).join(';');
+  const visual = `<div class="story-editor-preview-stage" data-editor-key="preview-stage" data-next-host-id="preview"${hostIntentAttributes('preview')} data-next-theme-kind="${projection?.scene.type==='area'?'area':'character'}" data-next-theme-id="${e(projection?.scene.id??'')}" style="${e(themeCss)}" data-preview-legacy-vars="${e(Object.keys(legacy.vars).join(' '))}">
+    ${legacy.background}
     <div class="chat-pane story-preview-chat" data-editor-key="preview-chat">
       <div class="chat-stream" data-preview-stream data-editor-key="preview-stream" role="log" aria-label="试播正文">
         ${playback?.entries.filter(entry => entry.performance?.layout?.mode !== 'positioned').map(entry => `<div data-editor-key="preview-output:${e(entry.id)}">${markup(entry)}</div>`).join('') ?? ''}

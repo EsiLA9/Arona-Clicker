@@ -1,16 +1,21 @@
 import {finiteStates,canPrecomputeFollow,compileNativeFollow} from './next-native-follow';
 import {BindingIssue,placementEdges} from './next-control-relations';
 import type { UIContext } from '../runtime/context';
-import type { Role, Scheme, GroupSpec, ThemeSpec } from '../../engine/theme-next/types';
+import type { Role, Scheme, GroupSpec, ThemeSpec, Samples, Color, Ink } from '../../engine/theme-next/types';
 import type { Recipe } from '../../engine/theme-next/recipe-params';
-import { resolveScheme } from '../../engine/theme-next/scheme';
+import { applyRolePatch, resolveScheme } from '../../engine/theme-next/scheme';
+import { checked } from '../../engine/theme-next/types';
+import { literal, over, parseLiteral } from '../../engine/theme-next/color';
+import { chooseInk } from '../../engine/theme-next/foreground';
+import { resolvePaintColor } from '../../engine/theme-next/slots';
+import { hostVisualContract, readHostIntent, readHostBacking, readHostFixedParts, type HostIntent, type BackingContribution, type HostVisualContract } from './host-visual-intent';
 import type { SurfaceSpec, SurfaceState, SurfaceKey } from '../../engine/theme-next/surface-contract';
 import { compileContentTheme } from '../../arona-clicker/services/presentation/next-theme-content';
 import type { ThemeDef, ComponentPlacementDef, PaintPart, PaintPolicy, ThemeReach } from '../../engine/types/theme';
-import { resolveSurface, surfaceState, type ResolvedSurface, SurfaceResolver } from './next-surfaces';
-import { compilePlan, type RenderPlan } from './next-render-plan';
+import { resolveSurface, surfaceState, type ResolvedSurface, type SurfaceBackdrop, SurfaceResolver } from './next-surfaces';
+import { compilePlan, compileScopePlan, compileContentPlan, compileOwnPlan, bindRenderParts, type RenderPlan, type BoundPart } from './next-render-plan';
 import { resolveEntityPresentation } from '../components/presentation/entity-presentation';
-import {buildControlForest,controlKey,scopeAt,resolvePaintOwnership,canUseFixedNativeState,type ControlNode,type ControlNodeInput,type ControlKind,type ControlRenderer,type Capabilities,type ScopedSource,type SurfaceOwnership} from './next-control-forest';
+import {buildControlForest,controlKey,scopeAt,resolvePaintOwnership,canUseFixedNativeState,type ControlNode,type ControlNodeInput,type ControlKind,type ControlRenderer,type ScopedSource,type SurfaceOwnership} from './next-control-forest';
 
 export interface ThemeConsumerInput {
   display:{viewId:string;contentRevision:string;sessionRevision:number};
@@ -50,7 +55,7 @@ export class ConsumerThemeCache {
   private entitySchemes=new WeakMap<Scheme,Map<string,Scheme>>();
   private declarations=new Map<string,ReturnType<typeof compileContentTheme>>();
   private plans=new WeakMap<ResolvedSurface,RenderPlan>();
-  readonly counts={roots:0,local:0,plans:0};
+  readonly counts={roots:0,local:0,plans:0,contentInk:0,contentPlans:0,scopePlans:0,specializedPlans:0};
   root(input:ThemeConsumerInput,recipe:Recipe|undefined){
     const chroma=(s:typeof input.local)=>s&&[s.id,s.groupId,s.palette,s.roles];
     const key=JSON.stringify([chroma(input.local),chroma(input.init),[...input.groups],recipe]);
@@ -84,7 +89,7 @@ export class ConsumerThemeCache {
 }
 
 export function makeConsumerTheme(ctx:UIContext,input:ThemeConsumerInput,recipe?:Recipe,cache?:ConsumerThemeCache){
-  const root=cache?.root(input,recipe)??resolveScheme(input,recipe), viewId=input.display.viewId;
+  const root=cache?.root(input,recipe)??resolveScheme(input,recipe);
   const resources={urlOf:(id:string)=>ctx.game.pics.urlOf(id),revision:input.display.contentRevision};
   function compileEntity(theme:ThemeDef|undefined,id:string){
     if(!theme)return;
@@ -104,23 +109,22 @@ export function makeConsumerTheme(ctx:UIContext,input:ThemeConsumerInput,recipe?
     const result=compileEntity(theme,id);if(!result)return{scheme:parent,spec:undefined};
     return {scheme:applyDeclaration(parent,{spec:result.spec,group:result.group,id,reach:result.spec.reach??'subtree'}),spec:result.spec};
   }
-  function selectSurface(hostId:string,entitySpec?:ThemeSpec<SurfaceSpec>):SurfaceSpec|undefined{
+  function selectSurface(hostId:string,entitySpec?:ThemeSpec<SurfaceSpec>,fallbackHostId?:string,inheritEntityCanvas=false):SurfaceSpec|undefined{
     const authoredLocal=selectSpec(entitySpec,hostId);
-    const entityCanvas=hostId==='card'?selectSpec(entitySpec,'global'):undefined;
+    const entityCanvas=inheritEntityCanvas?selectSpec(entitySpec,'global'):undefined;
     const exact=selectSpec(input.local,hostId)??selectSpec(input.init,hostId);
-    // Base panel declaration is applied at the one actual outer column.
-    const panelId=/^(leftPanel|centerPanel|rightPanel)(?:\.[^.]+)+$/.exec(hostId)?.[1];
-    const generic=panelId&&!/\.(action|button|tab|tabs)$/.test(hostId)?selectSpec(input.local,panelId)??selectSpec(input.init,panelId):undefined;
+    // Only the outer column template supplies its optional general declaration.
+    const generic=fallbackHostId?selectSpec(input.local,fallbackHostId)??selectSpec(input.init,fallbackHostId):undefined;
     const global=exact??(generic?{...generic,hostId}:undefined);
     return authoredLocal??(entityCanvas?.base.layers?.length?{...global,base:{...global?.base,...entityCanvas.base},hostId}:global);
   }
   interface BoundInputs {
     scheme:Scheme;entitySpec?:ThemeSpec<SurfaceSpec>;controlKind:ControlKind;ownership:SurfaceOwnership;
-    provider?:{opacity:number;picId:string};scrim?:boolean;
+    provider?:{opacity:number;picId:string};scrim?:boolean;fallbackHostId?:string;contract?:HostVisualContract;inheritEntityCanvas?:boolean;sampleOverride?:Samples;decorationEdge?:'bottom';
   }
-  function resolveHost(key:SurfaceKey,parent:ResolvedSurface|undefined,state:SurfaceState='default',theme?:ThemeDef,role?:Role,scope?:string,bound?:BoundInputs,variant?:SurfaceState){
+  function resolveHost(key:SurfaceKey,parent:SurfaceBackdrop|undefined,state:SurfaceState='default',theme?:ThemeDef,role?:Role,scope?:string,bound?:BoundInputs,variant?:SurfaceState){
     const local=bound?{scheme:bound.scheme,spec:bound.entitySpec}:entity(theme,parent?.scheme??root,key.instanceId);
-    const declared=selectSurface(key.hostId,local.spec);
+    const declared=selectSurface(key.hostId,local.spec,bound?.fallbackHostId,bound?.inheritEntityCanvas);
     const scopeRoles:Record<string,unknown>={};
     if(scope){
       const names=scope.split('.');
@@ -129,14 +133,20 @@ export function makeConsumerTheme(ctx:UIContext,input:ThemeConsumerInput,recipe?
         Object.assign(scopeRoles,scoped?.base.roles);
       }
     }
-    const painted=role??(key.hostId==='global'?'bg':key.hostId==='card'||key.hostId==='narration'||key.hostId==='modal.panel'?'panel':key.hostId==='bubble'?'npcBubble':/^(leftPanel|centerPanel|rightPanel|header|footer)(?:$|\.)/.test(key.hostId)&&!/(?:\.action|\.button|\.tab)$/.test(key.hostId)?'panel':key.hostId.endsWith('.action')||key.hostId.endsWith('.button')||key.hostId.endsWith('.tab')?'active':undefined);
+    const painted=role??bound?.contract?.baseRole;
     const fill=painted&&(!declared?.base.clearBase)&&!declared?.base.layers?.some(l=>l.id==='system-color-background'||l.paint.kind==='empty')
       ? [{id:'@semantic-base',paint:{kind:'solid' as const,color:{kind:'role' as const,role:painted}}}] : [];
-    let spec:SurfaceSpec={...declared,hostId:key.hostId,parentHostId:parent?.key.hostId,geometry:{...declared?.geometry,positioned:key.hostId==='global'||declared?.geometry?.positioned||false},base:{...declared?.base,roles:{...scopeRoles,...declared?.base.roles},layers:[...fill,...(declared?.base.layers??[])]}};
-    const context=bound&&{controlKind:bound.controlKind,ownership:bound.ownership,provider:bound.provider,scrim:bound.scrim};
+    const geometry=bound?.contract ? {
+      ...declared?.geometry,
+      cornerRadius:!bound.sampleOverride&&bound.contract.geometry.includes('radius')?declared?.geometry?.cornerRadius:undefined,
+      skewXDeg:!bound.sampleOverride&&bound.contract.geometry.includes('backgroundSkew')?declared?.geometry?.skewXDeg:0,
+      shape:bound.contract.geometry.includes('backgroundSkew')?declared?.geometry?.shape:undefined,
+    } : declared?.geometry;
+    const spec:SurfaceSpec={...declared,hostId:key.hostId,parentHostId:parent?.key.hostId,geometry,base:{...declared?.base,roles:{...scopeRoles,...declared?.base.roles},layers:[...fill,...(declared?.base.layers??[])]}};
+    const context=bound&&{controlKind:bound.controlKind,ownership:bound.ownership,provider:bound.provider,scrim:bound.scrim,sampleOverride:bound.sampleOverride,decorationEdge:bound.decorationEdge};
     return cache?cache.surfaces.resolveOne(key,parent,spec,state,resources,root,local.scheme,context,variant):resolveSurface(key,parent,spec,state,resources,root,local.scheme,context);
   }
-  return {input,root,get canvas(){return resolveHost({viewId,hostId:'global',instanceId:'fallback-canvas'},undefined);},resolveHost,entity,compileEntity,applyDeclaration,selectSurface,resources,cache,geometryOf:(hostId:string)=>selectSpec(input.local,hostId)?.geometry??selectSpec(input.init,hostId)?.geometry??{}};
+  return {input,root,resolveHost,entity,compileEntity,applyDeclaration,selectSurface,resources,cache,geometryOf:(hostId:string)=>selectSpec(input.local,hostId)?.geometry??selectSpec(input.init,hostId)?.geometry??{}};
 }
 export type ConsumerTheme = ReturnType<typeof makeConsumerTheme>;
 /** One stable logical registration per actual drawing owner. Layout wrappers do not
@@ -177,22 +187,36 @@ export interface ConsumerBinding {
   backing?:ConsumerBinding;
   backingChildren:ConsumerBinding[];
   styleChildren:ConsumerBinding[];
-  surface:ResolvedSurface;
-  plan:RenderPlan;
+  surface?:ResolvedSurface;
+  plan?:RenderPlan;
+  /** Relation and real backing survive absent theme output. */
+  samples:Samples;
+  ownership:SurfaceOwnership;
+  parts:readonly BoundPart[];
+  committedState:SurfaceState;
+  stateDriven:boolean;
+  unconsumedVisual?:string;
+  fixedInkRisk():Ink|{status:'unknown';reason:string;value:string}|undefined;
   colorSources:readonly ScopedSource<ColorDeclaration>[];
   exportedColors:readonly ScopedSource<ColorDeclaration>[];
   policySources:readonly ScopedSource<PaintPolicy>[];
   exportedPolicies:readonly ScopedSource<PaintPolicy>[];
   state:()=>SurfaceState;
-  solve:(backing:ResolvedSurface|undefined)=>ResolvedSurface;
-  project:(surface:ResolvedSurface)=>RenderPlan;
+  solve:(backing:Samples|undefined)=>BindingOutput;
 }
+export interface BindingOutput {samples:Samples;surface?:ResolvedSurface;plan?:RenderPlan;committedState:SurfaceState;}
 export interface ThemePlacement {
   host:HTMLElement;
   hostId:string;
   instanceId:string;
   kind?:ControlKind;
-  paint?:boolean;
+  intent?:HostIntent;
+  backingContribution?:BackingContribution;
+  fallbackHostId?:string;
+  fixedParts?:readonly PaintPart[];
+  fixedInk?:string;
+  scope?:boolean;
+  physicalParent?:HTMLElement;
   group?:boolean;
   independent?:boolean;
   logicalParent?:HTMLElement;
@@ -214,31 +238,20 @@ export interface ConsumerForestOptions {
   root?:HTMLElement;
   canvas?:HTMLElement;
   selectorTheme?:(host:HTMLElement)=>ConsumerTheme|undefined;
-  selectorPlan?:(surface:ResolvedSurface,host:HTMLElement)=>RenderPlan;
-}
-const allParts=['background','backgroundEffect','decoration','edge','body','muted','icon','protection'] as const satisfies readonly PaintPart[];
-function templateCapabilities(host:HTMLElement,kind:ControlKind,paint:boolean,template?:ThemePlacement['template']):Capabilities {
-  if(template==='spot-gacha')return {id:'spot-gacha-'+kind,own:true,parts:kind==='portal'?[]:allParts,take:[],nativeState:kind==='button'?'finite-follow-css':undefined};
-  if(kind==='selector-node')return {id:'selector-node',parts:allParts,take:allParts,own:true,requestedRoles:['primary','panel','warning','line','muted','icon','text']};
-  const image=host.dataset.nextBackgroundProvider==='image'&&!!host.dataset.nextBackgroundPic&&!!host.querySelector('[data-next-card-picture]');
-  const bodyParts:PaintPart[]=['body','muted','icon','protection'];
-  const paintParts:PaintPart[]=['background','backgroundEffect','decoration'];
-  const edge=kind==='button'||host.querySelector('[data-next-ink="edge"]')||image;
-  const parts=[...bodyParts,...(paint?paintParts:[]),...(edge&&paint?['edge' as const]:[])];
-  const nativeState=kind==='button'&&host.tagName==='BUTTON'?(host.id==='theme-palette-btn'?'finite-follow-css':host.classList.contains('mini-action')?'fixed-css':undefined):undefined;
-  const own=(kind==='button'&&host.classList.contains('mini-action'))||image;
-  return {id:image?'image-card':kind,parts,take:image?['background','backgroundEffect']:[],own,reconnect:host.dataset.nextControlReentry==='true',ownBackground:image,nativeState};
+  selectorPlan?:(surface:Pick<ResolvedSurface,'key'|'scheme'|'samples'|'resourceRevision'>,host:HTMLElement)=>RenderPlan;
+  reuseParts?:(host:HTMLElement)=>readonly BoundPart[]|undefined;
 }
 export const markedHosts='[data-theme-host-id],[data-next-host-id]';
 export function markedPlacement(host:HTMLElement):ThemePlacement {
   const hostId=host.dataset.nextHostId??host.dataset.themeHostId!;
-  const renderer=host.dataset.nextControlRenderer==='selector-node'?'selector-node':host.dataset.nextControlRenderer==='custom'?'custom':'standard';
-  return {host,hostId,instanceId:placementIdentity(host),renderer,group:host.dataset.nextControlGroup==='new'||hostId==='card'||hostId==='header'||host.hasAttribute('data-column-instance')};
+  const intent=readHostIntent(host);
+  const renderer=intent==='selector-node'?'selector-node':'standard';
+  return {host,hostId,instanceId:placementIdentity(host),intent,backingContribution:readHostBacking(host),fallbackHostId:host.dataset.uiHostFallback,fixedParts:readHostFixedParts(host),fixedInk:host.dataset.uiHostFixedInk,renderer,group:host.dataset.nextControlGroup==='new'};
 }
 export function collectNextConsumerPlans(container:ParentNode,ctx:UIContext,parent?:ResolvedSurface,options:ConsumerForestOptions={}):ConsumerBinding[] {
   if(!ctx.next)return [];
   const next=ctx.next;
-  type Draft={host:HTMLElement;placement:ThemePlacement;key:SurfaceKey;active:ConsumerTheme;entity?:ThemeSpec<SurfaceSpec>;hostEntity?:ThemeSpec<SurfaceSpec>;owner?:HTMLElement;group?:GroupSpec;kind:ControlKind;renderer:ControlRenderer;paint:boolean;declared?:SurfaceSpec};
+  type Draft={host:HTMLElement;placement:ThemePlacement;key:SurfaceKey;active:ConsumerTheme;entity?:ThemeSpec<SurfaceSpec>;hostEntity?:ThemeSpec<SurfaceSpec>;owner?:HTMLElement;group?:GroupSpec;kind:ControlKind;renderer:ControlRenderer;contract:HostVisualContract;declared?:SurfaceSpec};
   const candidates=new Map<HTMLElement,ThemePlacement>();
   for(const placement of options.placements??[]){
     if(candidates.has(placement.host))throw new BindingIssue('duplicate-control-instance','instance',{viewId:next.input.display.viewId,hostId:placement.hostId,instanceId:placement.instanceId});
@@ -254,7 +267,7 @@ export function collectNextConsumerPlans(container:ParentNode,ctx:UIContext,pare
   if(!options.exact)scan(container);
   if(!options.exact)for(const placement of options.placements??[])if(placement.host!==options.root&&placement.host!==options.canvas&&!container.contains(placement.host))scan(placement.host);
   const doc=container.nodeType===9?container as Document:container.ownerDocument!;
-  const {nearest,edges}=placementEdges(candidates,next.input.display.viewId,doc,options.root,options.canvas);
+  const {nearest,edges,partOwner}=placementEdges(candidates,next.input.display.viewId,doc,options.root,options.canvas);
   const drafts=new Map<HTMLElement,Draft>();
   const inputByKey=new Map<string,Draft>();
   const activeThemes=new Map<HTMLElement,ConsumerTheme>(),assigning=new Set<HTMLElement>();
@@ -263,9 +276,9 @@ export function collectNextConsumerPlans(container:ParentNode,ctx:UIContext,pare
     if(assigning.has(host))throw Error('control-context-cycle '+placementIdentity(host));
     assigning.add(host);const placement=candidates.get(host)!;
     let theme=placement.theme;
-    if(!theme&&placement.hostId==='preview'&&ctx.previewThemeInput)
+    if(!theme&&(placement.intent??readHostIntent(host))==='preview'&&ctx.previewThemeInput)
       theme=makeConsumerTheme(ctx,{...ctx.previewThemeInput,display:{...ctx.previewThemeInput.display,viewId:next.input.display.viewId}},next.root.recipe,next.cache);
-    if(!theme&&placement.renderer==='selector-node')theme=options.selectorTheme?.(host);
+    if(!theme&&(placement.intent??readHostIntent(host))==='selector-node')theme=options.selectorTheme?.(host);
     if(!theme&&!placement.independent){
       const p=edges.get(host)?.logical;
       if(p&&p!==host)theme=themeOf(p);
@@ -273,14 +286,14 @@ export function collectNextConsumerPlans(container:ParentNode,ctx:UIContext,pare
     theme??=next;activeThemes.set(host,theme);assigning.delete(host);return theme;
   }
   for(const [host,placement] of candidates){
-    const active=themeOf(host),renderer=placement.renderer??'standard';
-    const kind=placement.kind??(renderer==='selector-node'?'selector-node':renderer==='custom'?'custom':host.tagName.toLowerCase()==='button'||/\.(action|button|tab)$/.test(placement.hostId)?'button':'surface');
-    const paint=placement.paint??renderer==='standard';
-    const key={viewId:next.input.display.viewId,hostId:placement.hostId==='preview'&&ctx.previewThemeInput?'global':placement.hostId,instanceId:placement.instanceId};
-    const declaration=placement.hostId==='preview'?undefined:ownTheme(ctx,host);
+    const intent=placement.intent??readHostIntent(host),contract=hostVisualContract(intent);
+    const active=themeOf(host),renderer=placement.renderer??(intent==='selector-node'?'selector-node':'standard');
+    const kind=host===options.root?'root':contract.kind;
+    const key={viewId:next.input.display.viewId,hostId:intent==='preview'&&ctx.previewThemeInput?'global':placement.hostId,instanceId:placement.instanceId};
+    const declaration=intent==='preview'?undefined:ownTheme(ctx,host);
     const id=host.dataset.nextThemeKind&&host.dataset.nextThemeId?host.dataset.nextThemeKind+':'+host.dataset.nextThemeId:key.hostId;
     const compiled=active.compileEntity(declaration,id);
-    const draft={host,placement,key,active,kind,renderer,paint,entity:compiled?.spec,group:compiled?.group};
+    const draft={host,placement:{...placement,intent,fixedParts:placement.fixedParts??readHostFixedParts(host),fixedInk:placement.fixedInk??host.dataset.uiHostFixedInk},key,active,kind,renderer,contract,entity:compiled?.spec,group:compiled?.group};
     drafts.set(host,draft);
     const k=controlKey(key);if(inputByKey.has(k))throw Error('duplicate-control-instance '+k);
     inputByKey.set(k,draft);
@@ -297,12 +310,12 @@ export function collectNextConsumerPlans(container:ParentNode,ctx:UIContext,pare
     // An entity may gain its first host declaration after these controls mount.
     const potential=d.host.closest<HTMLElement>('[data-next-theme-kind][data-next-theme-id]');
     d.owner=potential&&candidates.has(potential)?potential:owner?.entity?owner.host:undefined;
-    d.declared=d.host===options.root?undefined:d.active.selectSurface(d.key.hostId,d.hostEntity);
+    d.declared=d.host===options.root?undefined:d.active.selectSurface(d.key.hostId,d.hostEntity,d.placement.fallbackHostId,d.placement.intent==='card'||d.placement.intent==='image-card');
   }
   const keyOf=(element:HTMLElement|undefined)=>element&&drafts.get(element)?.key;
   const registrations:ControlNodeInput[]=[];
   const ownColor=new Map<string,ColorDeclaration[]>();
-    function independent(d:Draft){return d.placement.independent||d.placement.hostId==='preview'||d.renderer==='selector-node';}
+    function independent(d:Draft){return d.placement.independent||d.placement.intent==='preview'||d.placement.intent==='selector-node';}
   for(const [host,d] of drafts){
     const type=d.placement;
     const edge=edges.get(host)!;
@@ -320,7 +333,7 @@ export function collectNextConsumerPlans(container:ParentNode,ctx:UIContext,pare
     const id=controlKey(d.key);
     ownColor.set(id,colors);
     if(d.declared?.paintPolicy)sourceIds.push(d.declared.paintPolicySource?.path??d.key.hostId);
-    registrations.push({key:d.key,kind:d.kind,themeParent,backingParent:backing,styleParent,newGroup:type.group||independent(d),sourceIds,policy:d.declared?.paintPolicy,renderer:d.renderer,capabilities:templateCapabilities(host,d.kind,d.paint,type.template)});
+    registrations.push({key:d.key,kind:d.kind,themeParent,backingParent:backing,styleParent,newGroup:type.group||independent(d),sourceIds,policy:d.declared?.paintPolicy,renderer:d.renderer,capabilities:{...d.contract.capabilities,inherent:[...new Set([...(d.contract.capabilities.inherent??[]),...(type.fixedParts??[]).filter(p=>d.contract.capabilities.parts.includes(p))])],reconnect:d.contract.capabilities.reconnect&&host.dataset.nextControlReentry==='true'}});
   }
   const forest=buildControlForest(registrations);
   // First resolve logical chains. Physical composition is subsequently evaluated on its own graph.
@@ -334,43 +347,130 @@ export function collectNextConsumerPlans(container:ParentNode,ctx:UIContext,pare
     const policy=d.declared?.paintPolicy;
     const ps=policy?[{id:d.declared?.paintPolicySource?.path??id,owner:node.key,groupRoot:node.groupRoot,reach:policy.reach??'self',declaration:policy}]:[];
     const policies=scopeAt(node,prev?.exportedPolicies??[],ps);
-    const scheme=colors.effective.reduce((scheme,s)=>d.active.applyDeclaration(scheme,s.declaration),d.active.root);
-    scopes.set(id,{effective:colors.effective,exported:colors.exported,policies:policies.effective,exportedPolicies:policies.exported,scheme,ownership:resolvePaintOwnership(node,policies.effective)});
+    // A carrier stores declarations, not a derived scheme. A real reader will
+    // derive once from the effective chain, with the existing cache.
+    let scheme:Scheme|undefined;
+    scopes.set(id,{effective:colors.effective,exported:colors.exported,policies:policies.effective,exportedPolicies:policies.exported,
+      get scheme(){return scheme??=colors.effective.reduce((value,s)=>d.active.applyDeclaration(value,s.declaration),d.active.root);},
+      ownership:resolvePaintOwnership(node,policies.effective)});
   }
   const bindings=new Map<string,ConsumerBinding>();
+  const rootSamples:Samples={colors:[next.root.roles.bg.value],confidence:next.root.roles.bg.value.a===1?'known':'unknown',causes:[]};
+  const rootBacking=parent?.samples??rootSamples;
+  function visualParts(d:Draft,s:Scope):readonly BoundPart[]{
+    const intent=d.placement.intent!;
+    if(d.contract.role==='structure'||s.ownership.mode==='own'||intent==='selector-node')return [];
+    const allowed=new Set(s.ownership.themeParts);
+    const out:BoundPart[]=[];
+    const visit=(el:HTMLElement)=>{
+      if(el.hasAttribute('data-next-decoration')||el.hasAttribute('data-next-card-picture'))return;
+      const owner=partOwner(el);
+      if(owner&&owner!==d.host)return; // another real boundary, never reach through it
+      const kind=el.dataset.nextInk;
+      if(owner===d.host&&(kind==='body'||kind==='muted'||kind==='icon'||kind==='edge')&&allowed.has(kind))out.push({kind,target:el});
+      for(const child of el.children)visit(child as HTMLElement);
+    };
+    const reused=options.exact?options.reuseParts?.(d.host):undefined;
+    if(reused)return reused.filter(p=>allowed.has(p.kind));
+    for(const child of d.host.children)visit(child as HTMLElement);
+    return out;
+  }
+  function compositeTemplate(d:Draft,base:Samples,own:boolean):Samples{
+    if(d.placement.scrim)return {colors:base.colors.map(c=>checked(over(c,literal('#0f1e3073')))),confidence:'unknown',causes:[...base.causes,'modal-backdrop-blur']};
+    const contribution=d.placement.backingContribution??d.contract.backing;
+    if(own&&d.host.dataset.nextBackgroundProvider==='image'){
+      if(Number(d.host.dataset.nextBackgroundOpacity??1)===0)return base;
+      return {colors:base.colors,confidence:'unknown',causes:[...base.causes,'control-background:'+d.host.dataset.nextBackgroundPic]};
+    }
+    if(contribution.kind==='pass-through')return base;
+    if(contribution.kind==='template'&&contribution.color){
+      const fill=contribution.color;
+      return fill.a===0?base:fill.a===1?{colors:[fill],confidence:'known',causes:[]}:{...base,colors:base.colors.map(c=>checked(over(c,fill)))};
+    }
+    if(!own&&contribution.kind==='theme-surface'&&!d.placement.fixedParts?.includes('background'))return base; // visual surface solve supplies its samples
+    return {colors:base.colors,confidence:'unknown',causes:[...base.causes,contribution.kind==='unknown'&&contribution.reason?contribution.reason:'template-background:'+d.key.hostId]};
+  }
   function compose(id:string):ConsumerBinding{
     const existing=bindings.get(id);if(existing)return existing;
     const d=inputByKey.get(id)!,node=forest.nodes.get(id)!,s=scopes.get(id)!;
     const backing=node.backingParent?compose(controlKey(node.backingParent)):undefined;
-    const role:Role|undefined=d.host.classList.contains('chat-bubble-player')?'playerBubble':undefined;
+    const intent=d.placement.intent!;
+    const scope=d.placement.scope??d.contract.scope;
+    const own=s.ownership.mode==='own';
+    const ordinarySurface=(d.contract.role==='surface'||d.contract.role==='specialized')&&intent!=='selector-node'&&!own&&s.ownership.themeParts.length>0;
+    const content=d.contract.role==='content'&&intent!=='native'&&!own;
     const state=()=>surfaceState({disabled:d.host.hasAttribute('disabled')||d.host.dataset.themeState==='disabled',active:d.host.dataset.themeState==='active',inactive:d.host.dataset.themeState==='inactive',hover:(d.kind==='button'||!!d.declared?.states?.hover)&&d.host.matches(':hover')});
     const dependents=!!forest.backings.get(id)?.length||!!forest.styles.get(id)?.length||!!options.hasExternalDependents?.(d.host);
     const nativeState=canUseFixedNativeState(node,s.ownership,dependents);
-    // A structural refresh while the pointer is over a fixed own leaf also
-    // retains its one state-independent plan. The live state is queried separately.
-    const solveState=(base:ResolvedSurface|undefined,requested:SurfaceState,variant?:SurfaceState)=>d.active.resolveHost(d.key,base??(options.canvas?undefined:parent??next.canvas),requested,undefined,role,d.host.dataset.themeScope,
+    const parts=visualParts(d,s);
+    const styleProvider=edges.get(d.host)?.style;
+    const solveState=(base:Samples,requested:SurfaceState,variant?:SurfaceState)=>
+      d.active.resolveHost(d.key,backing?{key:backing.node.key,samples:base,scheme:d.active.root}:parent,requested,undefined,d.contract.baseRole,d.host.dataset.themeScope,
       {scheme:s.scheme,entitySpec:d.hostEntity,controlKind:d.kind,ownership:s.ownership,
        provider:d.host.dataset.nextBackgroundProvider==='image'?{opacity:Number(d.host.dataset.nextBackgroundOpacity??1),picId:d.host.dataset.nextBackgroundPic!}:undefined,
-       scrim:d.placement.scrim},variant);
-    const originalProject=(value:ResolvedSurface)=>d.renderer==='selector-node'&&options.selectorPlan?options.selectorPlan(value,d.host):d.paint?next.cache?.plan(value)??compilePlan(value):compilePlan(value,{paint:false});
+       scrim:d.placement.scrim,contract:d.contract,inheritEntityCanvas:intent==='card'||intent==='image-card',sampleOverride:d.placement.fixedParts?.includes('background')?compositeTemplate(d,base,false):undefined,fallbackHostId:d.placement.fallbackHostId,decorationEdge:intent==='tabs'?'bottom':undefined},variant);
+    const originalProject=(value:ResolvedSurface)=>bindRenderParts(scope?(next.cache?.plan(value)??compilePlan(value)):compilePlan(value,{scope:false}),parts,styleProvider);
     let nativePlans:Record<SurfaceState,RenderPlan>|undefined,nativeSurfaces:Record<SurfaceState,ResolvedSurface>|undefined,nativePlan:RenderPlan|undefined;
-    if(node.capabilities.nativeState==='finite-follow-css'&&s.ownership.mode==='follow'&&!dependents&&d.paint&&!d.declared?.geometry?.skewXDeg&&!d.declared?.decoration){
-      const initial=solveState(backing?.surface,'default','default');
+    const initialBase=backing?.samples??rootBacking;
+    if(node.capabilities.nativeState==='finite-follow-css'&&s.ownership.mode==='follow'&&!dependents&&ordinarySurface&&!d.declared?.geometry?.skewXDeg&&!d.declared?.decoration){
+      const initial=solveState(initialBase,'default','default');
       if(canPrecomputeFollow(initial)){
-        const states=Object.fromEntries(finiteStates.map(x=>[x,x==='default'?initial:solveState(backing?.surface,x,x)])) as Record<SurfaceState,ResolvedSurface>;
+        const states=Object.fromEntries(finiteStates.map(x=>[x,x==='default'?initial:solveState(initialBase,x,x)])) as Record<SurfaceState,ResolvedSurface>;
         if(finiteStates.every(x=>canPrecomputeFollow(states[x]))){
           const plans=Object.fromEntries(finiteStates.map(x=>[x,originalProject(states[x])])) as Record<SurfaceState,RenderPlan>;
-          nativePlan=compileNativeFollow(plans);if(nativePlan){nativePlans=plans;nativeSurfaces=states;}
+          const compiled=compileNativeFollow(plans);if(compiled){nativePlan=bindRenderParts(compiled,parts,styleProvider);nativePlans=plans;nativeSurfaces=states;}
         }
       }
     }
-    const solve=(base:ResolvedSurface|undefined)=>nativeSurfaces?.default??solveState(base,nativeState?'default':state());
-    const project=(value:ResolvedSurface)=>nativePlan??originalProject(value);
-    const surface=solve(backing?.surface);
+    function effectiveContentScheme(requested:SurfaceState):Scheme{
+      const roles:Record<string,unknown>={};
+      const names=d.host.dataset.themeScope?.split('.')??[];
+      for(let i=1;i<=names.length;i++)Object.assign(roles,d.active.selectSurface(names.slice(0,i).join('.'))?.base.roles);
+      return applyRolePatch(s.scheme,{...roles,...d.declared?.base.roles,...d.declared?.states?.[requested]?.roles},s.scheme.slots,d.key.hostId);
+    }
+    function solve(incoming:Samples|undefined):BindingOutput{
+      const base=incoming??rootBacking;
+      const requested=nativeState||nativePlan?'default':state();
+      if(ordinarySurface){
+        const surface=nativeSurfaces?.default??solveState(base,requested);
+        return {surface,samples:surface.samples,plan:nativePlan??originalProject(surface),committedState:requested};
+      }
+      const samples=compositeTemplate(d,base,own);
+      let plan:RenderPlan|undefined;
+      if(intent==='selector-node'&&options.selectorPlan){
+        if(next.cache)next.cache.counts.specializedPlans++;
+        plan=bindRenderParts(options.selectorPlan({key:d.key,scheme:s.scheme,samples,resourceRevision:d.active.resources.revision},d.host),[],styleProvider);
+      }else if(content){
+        const part=intent==='muted'||intent==='icon'?intent:'body';
+        const scheme=effectiveContentScheme(requested);
+        const fixed=d.declared?.states?.[requested]?.fixedInk??d.declared?.base.fixedInk;
+        let color:Color|undefined;
+        if(fixed){
+          const result=resolvePaintColor(fixed,scheme.slots,controlKey(d.key),'fixedInk');if(result.ok)color=result.value;
+        }
+        plan=compileContentPlan(d.key,scheme,samples,s.ownership,part,color,scope);
+        if(plan){if(next.cache){next.cache.counts.contentInk++;next.cache.counts.contentPlans++;}plan=bindRenderParts(plan,[],styleProvider);}
+      }else if(own&&d.contract.role!=='structure'&&d.contract.capabilities.own&&d.contract.capabilities.parts.length){if(next.cache)next.cache.counts.specializedPlans++;plan=bindRenderParts(compileOwnPlan(d.key,s.ownership.hasOwnBackground),[],styleProvider);}
+      else if(scope&&!own){if(next.cache)next.cache.counts.scopePlans++;plan=bindRenderParts(compileScopePlan(d.key,s.scheme),[],styleProvider);}
+      return {samples,plan,surface:undefined,committedState:requested};
+    }
+    const output=solve(initialBase);
     const resources=new Set<string>();
     if(d.host.dataset.nextBackgroundPic)resources.add(d.host.dataset.nextBackgroundPic);
-    for(const block of [d.declared?.base,...Object.values(d.declared?.states??{})])for(const layer of block?.layers??[])if(layer.paint.kind==='image')resources.add(layer.paint.picId);
-    const binding:ConsumerBinding={nativePlans,nativeSurfaces,placement:d.placement,declarationOwner:d.owner,resources:[...resources],host:d.host,node,children:[],backing,backingChildren:[],styleChildren:[],surface,plan:project(surface),state,solve,project,colorSources:s.effective,exportedColors:s.exported,policySources:s.policies,exportedPolicies:s.exportedPolicies};
+    if(ordinarySurface&&!d.placement.fixedParts?.includes('background'))for(const block of [d.declared?.base,...Object.values(d.declared?.states??{})])for(const layer of block?.layers??[])if(layer.paint.kind==='image')resources.add(layer.paint.picId);
+    let riskFor:Samples|undefined,risk:ReturnType<ConsumerBinding['fixedInkRisk']>;
+    const binding:ConsumerBinding={nativePlans,nativeSurfaces,placement:d.placement,declarationOwner:d.owner,resources:[...resources],host:d.host,node,children:[],backing,backingChildren:[],styleChildren:[],
+      ownership:s.ownership,parts,state,solve,
+      fixedInkRisk(){
+        const raw=d.placement.fixedInk;if(raw===undefined)return;
+        if(riskFor===this.samples)return risk;
+        riskFor=this.samples;
+        const hex=/^#[0-9a-f]{3,4}$/i.test(raw)?'#'+Array.from(raw.slice(1),ch=>ch+ch).join(''):raw;
+        const parsed=parseLiteral(hex);
+        if(!parsed.ok)return risk={status:'unknown',reason:'template-fixed-ink-unparsed',value:raw};
+        return risk=chooseInk(this.samples,parsed.value,s.scheme.recipe.textMin,true,'body');
+      },stateDriven:ordinarySurface||content||intent==='selector-node'||own&&d.kind==='button'&&dependents,
+      ...output,unconsumedVisual:d.contract.role==='structure'&&d.declared&&(d.declared.base.layers?.length||d.declared.geometry||d.declared.decoration)?'template-does-not-own-surface':undefined,colorSources:s.effective,exportedColors:s.exported,policySources:s.policies,exportedPolicies:s.exportedPolicies};
     bindings.set(id,binding);return binding;
   }
   for(const id of forest.nodes.keys())compose(id);

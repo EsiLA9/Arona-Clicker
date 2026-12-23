@@ -34,6 +34,8 @@
    --card-btn-border-hover: var(--cyan);
    --card-btn-text-hover: color-mix(in srgb, var(--ink-on-panel-light) 82%, var(--cyan));
 
+   position: relative;
+   isolation: isolate;
    display: flex;
    flex-direction: column;
    gap: 6px;
@@ -115,17 +117,17 @@ html[data-theme-next] .mini-card > p {
 }
 
 html:not([data-theme-next]) .mini-card-foot button:hover,
-html[data-theme-next] .mini-card-foot button:not([data-next-surface]):hover {
+html[data-theme-next] .mini-card-foot button:not([data-ui-host-intent="mini-action"]):hover {
    border-color: var(--cyan);
    color: color-mix(in srgb, var(--ink-on-panel-light) 82%, var(--cyan));
 }
 
 .mini-card-foot button:disabled { cursor:not-allowed; }
 html:not([data-theme-next]) .mini-card-foot button:disabled,
-html[data-theme-next] .mini-card-foot button:not([data-next-surface]):disabled { opacity:.4; }
+html[data-theme-next] .mini-card-foot button:not([data-ui-host-intent="mini-action"]):disabled { opacity:.4; }
 
 html:not([data-theme-next]) .mini-card.owned,
-html[data-theme-next] .mini-card.owned:not([data-next-surface]) { opacity:.8; }
+html[data-theme-next] .mini-card.owned:not(:is([data-ui-host-intent="card"],[data-ui-host-intent="image-card"])) { opacity:.8; }
 
 /* 卡片按钮统一容器：flex 右对齐，多个按钮自动换行 */
 .mini-actions {
@@ -173,14 +175,14 @@ html[data-theme-next] .mini-card.owned:not([data-next-surface]) { opacity:.8; }
 }
 
 html:not([data-theme-next]) .mini-action:hover:not(:disabled),
-html[data-theme-next] .mini-action:not([data-next-surface]):hover:not(:disabled) {
+html[data-theme-next] .mini-action:not([data-ui-host-intent="mini-action"]):hover:not(:disabled) {
    border-color: var(--card-btn-border-hover, var(--cyan));
    color: var(--card-btn-text-hover, var(--ui-button-text, var(--ink-on-panel)));
 }
 
 .mini-action:disabled { cursor:not-allowed; }
 html:not([data-theme-next]) .mini-action:disabled,
-html[data-theme-next] .mini-action:not([data-next-surface]):disabled { opacity:.4; }
+html[data-theme-next] .mini-action:not([data-ui-host-intent="mini-action"]):disabled { opacity:.4; }
 
 .mini-action.mini-action--danger {
    border-color: color-mix(in srgb, var(--danger, #b43b48) 42%, transparent);
@@ -514,7 +516,7 @@ html[data-theme-next] .mini-action[data-next-control-own]:focus-visible { outlin
 html[data-theme-next] .mini-action[data-next-control-own]:disabled { color:#586777;background:#e9edf2; }
 
 /* Owned is a state label, not a request to dim the whole subtree in Next. */
-html[data-theme-next] .mini-card.owned[data-next-surface] { opacity:1; }
+html[data-theme-next] .mini-card.owned:is([data-ui-host-intent="card"],[data-ui-host-intent="image-card"]) { opacity:1; }
 html[data-theme-next] .mini-card[data-next-control-own] > .entity-presentation-options {
    border-color:#3c526a;
    background:#f6f8fd;

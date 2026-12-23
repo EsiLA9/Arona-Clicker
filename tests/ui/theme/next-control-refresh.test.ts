@@ -7,7 +7,7 @@ import {ConsumerThemeCache,makeConsumerTheme,collectNextConsumerPlans} from '../
 import {evaluateControlPatch,nativeStateOnly} from '../../../src/ui/presentation/next-control-refresh';
 const fixture=(nativeOwn=false)=>{
   const container=document.createElement('main');
-  container.innerHTML='<div data-next-host-id="card" id="card"><button class="mini-action" data-next-host-id="card.action" id="change"><i data-next-host-id="bare" id="inside"></i></button></div><button class="mini-action" data-next-host-id="card.action" id="other"></button>';
+  container.innerHTML='<div data-next-host-id="card" data-ui-host-intent="card" id="card"><button class="mini-action" data-next-host-id="card.action" data-ui-host-intent="mini-action" id="change"><i data-next-host-id="bare" id="inside"></i></button></div><button class="mini-action" data-next-host-id="card.action" data-ui-host-intent="mini-action" id="other"></button>';
   const context={game:{registry:{colorGroups:new Map()},pics:{urlOf:()=>undefined}}} as unknown as UIContext;
   const cache=new ConsumerThemeCache();
   context.next=makeConsumerTheme(context,{display:{viewId:'test',contentRevision:'1',sessionRevision:0},groups:new Map(),local:nativeOwn?{id:'native',revision:'1',roles:{},palette:[],surfaces:[{hostId:'card.action',base:{},paintPolicy:{mode:'own'}}],omitCanvasBase:false}:undefined},undefined,cache);
@@ -23,14 +23,16 @@ describe('dependency-local patch and session rollback',()=>{
     leaf.host.setAttribute('disabled','');producer.host.setAttribute('disabled','');follow.host.setAttribute('disabled','');
     expect(leaf.state()).toBe('disabled');
     expect(evaluateControlPatch(new Map([[leaf,false]])).plans.size).toBe(0);
-    expect(evaluateControlPatch(new Map([[producer,false]])).plans.has(producer)).toBe(true);
+    const dependentPatch=evaluateControlPatch(new Map([[producer,false]]));
+    expect(dependentPatch.committedStates.get(producer)).toBe('disabled');
+    expect(dependentPatch.plans.has(producer)).toBe(false); // CSS handles its own feedback; dependents are still evaluated
     expect(evaluateControlPatch(new Map([[follow,false]])).plans.has(follow)).toBe(true);
     leaf.host.removeAttribute('disabled');leaf.host.dataset.themeState='active';
     expect(leaf.state()).toBe('active');
     expect(evaluateControlPatch(new Map([[leaf,false]])).plans.size).toBe(0);
-    expect(leaf.surface.state).toBe('default');
+    expect(leaf.surface).toBeUndefined();expect(leaf.committedState).toBe('default');
     const afterStructure=native.solve().find(b=>b.host===leaf.host)!;
-    expect(afterStructure.surface).toBe(leaf.surface);expect(afterStructure.plan).toBe(leaf.plan);
+    expect(afterStructure.surface).toBe(leaf.surface);expect(afterStructure.plan?.fingerprint).toBe(leaf.plan?.fingerprint);
     expect(afterStructure.state()).toBe('active');
   });
   it('matches a full traversal while leaving an unrelated sibling unvisited by the solver',()=>{
@@ -39,12 +41,14 @@ describe('dependency-local patch and session rollback',()=>{
     change.host.setAttribute('disabled','');
     const next=evaluateControlPatch(new Map([[inside,false],[change,false]]));
     expect(next.surfaces.has(change)).toBe(true);
-    expect(next.surfaces.has(inside)).toBe(true);
+    expect(next.surfaces.has(inside)).toBe(false);
+    expect(next.samples.has(inside)).toBe(true);
     expect(next.surfaces.has(other)).toBe(false);expect(next.plans.has(other)).toBe(false);
     const full=f.solve();
     for(const item of f.original){
       const fresh=full.find(b=>b.host===item.host)!;
       expect(next.surfaces.get(item)??item.surface).toEqual(fresh.surface);
+      expect(next.samples.get(item)??item.samples).toEqual(fresh.samples);
       expect(next.plans.get(item)??item.plan).toEqual(fresh.plan);
     }
     expect(full.find(b=>b.host===other.host)?.surface).toBe(oldOther);

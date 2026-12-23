@@ -22,12 +22,18 @@
    align-items: center;
 }
 
+/* The topbar owns its geometry in both pipelines and may host an independent background. */
 .topbar {
+   position: relative;
+   isolation: isolate;
    flex: 0 0 auto;
    justify-content: space-between;
    border-bottom: 1px solid #ebebeb;
    padding-bottom: 12px;
 }
+
+.topbar > .presentation-host-background { z-index: -1; }
+.topbar:has(.theme-float.open) { z-index: 60; }
 
 .topbar-right {
    display: flex;
@@ -57,18 +63,6 @@
    background-color: transparent;
    color: var(--ui-button-text, var(--theme-node-text));
    border-color: #ebebeb;
-}
-
-/* 顶部按钮中的文字、Unicode 图标与 SVG 图标共用同一前景色。 */
-html:not([data-theme-next]) .topbar .toolbar-button svg {
-   color: inherit;
-   fill: currentColor;
-   stroke: currentColor;
-}
-
-html:not([data-theme-next]) .topbar .toolbar-button svg * {
-   fill: currentColor;
-   stroke: currentColor;
 }
 
 .topbar .toolbar-button > span {
@@ -146,9 +140,8 @@ html:not([data-theme-next]) .topbar .toolbar-button svg * {
 
 html:not([data-theme-next]) .topbar .toolbar-button.is-active,
 html:not([data-theme-next]) .topbar .theme-palette:has([data-theme-float].open) > #theme-palette-btn,
-.ui-control--active:not([data-next-surface]),
-.switch-tab.active:not([data-next-surface]),
-.mini-action.is-active:not([data-next-surface]) {
+html:not([data-theme-next]) :is(.ui-control--active,.switch-tab.active,.mini-action.is-active),
+html[data-theme-next] :is(.ui-control--active,.switch-tab.active,.mini-action.is-active):not([data-ui-host-intent]) {
    color: var(--ui-button-text-active, var(--ink-on-active));
 }
 
@@ -853,6 +846,10 @@ h3 {
    min-width: 0;
    min-height: 0;
    overflow: hidden;
+   border-radius: var(--panel-radius);
+}
+
+html:not([data-theme-next]) .panel.presentation-host-target {
    border-radius: var(--presentation-corner-radius, var(--panel-radius));
 }
 

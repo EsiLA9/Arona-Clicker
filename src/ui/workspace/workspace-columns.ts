@@ -1,7 +1,8 @@
+import { refreshLegacyHostVisual } from '../presentation/presentation-service';
 import type { UIContext } from '../runtime/context';
 import { captureFocusWithin, restoreFocusWithin } from '../interaction/focus';
 import { bindColumnActions } from './column-actions';
-import { renderWorkspaceColumn, renderWorkspaceFrame, workspaceColumns, workspaceScope, columnInstanceId, type WorkspaceColumnSpec, type WorkspaceFrameSpec } from '../components/shared/workspace-frame';
+import { renderWorkspaceColumn, renderWorkspaceFrame, workspaceColumns, workspaceScope, columnInstanceId, syncWorkspaceSlotIntent, type WorkspaceColumnSpec, type WorkspaceFrameSpec } from '../components/shared/workspace-frame';
 import { captureWorkspaceColumnScroll, restoreWorkspaceColumnScroll } from '../interaction/workspace-scroll';
 
 export interface ColumnToken { readonly owner: symbol; readonly instanceId: string; readonly generation: number }
@@ -273,7 +274,15 @@ export class WorkspaceColumns {
     const beforeRemove = (node: HTMLElement) => { content.beforeRemove?.(node); this.hooks.beforeReplace?.(node); };
     let root = current.node;
     if (sameBinding) {
-      if (content.patch) content.patch(root, next, beforeRemove);
+      if (content.patch) {
+        content.patch(root, next, beforeRemove);
+        const slot = root.querySelector(':scope > .presentation-host-content > .workspace-column__slot');
+        if (slot) {
+          const previousIntent=root.dataset.uiHostIntent;
+          const host=syncWorkspaceSlotIntent(slot);
+          if (host && !ctx.next && host.dataset.uiHostIntent!==previousIntent) refreshLegacyHostVisual(ctx,host);
+        }
+      }
       else {
         beforeRemove(root);
         for (const attribute of [...root.attributes]) if (!next.hasAttribute(attribute.name)) root.removeAttribute(attribute.name);

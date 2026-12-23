@@ -5,7 +5,6 @@
    body/muted/icon/edge and their protection plates through next-surfaces.css. */
 html[data-theme-next] [data-next-native-follow] {
   --ac-next-native-bg: var(--ac-next-native-default-bg);
-  --ac-next-native-opacity: var(--ac-next-native-default-opacity);
   --ac-next-native-body-ink: var(--ac-next-native-default-body-ink);
   --ac-next-native-body-plate: var(--ac-next-native-default-body-plate);
   --ac-next-native-muted-ink: var(--ac-next-native-default-muted-ink);
@@ -18,7 +17,6 @@ html[data-theme-next] [data-next-native-follow] {
 
 html[data-theme-next] [data-next-native-follow][data-theme-state="inactive"] {
   --ac-next-native-bg: var(--ac-next-native-inactive-bg);
-  --ac-next-native-opacity: var(--ac-next-native-inactive-opacity);
   --ac-next-native-body-ink: var(--ac-next-native-inactive-body-ink);
   --ac-next-native-body-plate: var(--ac-next-native-inactive-body-plate);
   --ac-next-native-muted-ink: var(--ac-next-native-inactive-muted-ink);
@@ -31,7 +29,6 @@ html[data-theme-next] [data-next-native-follow][data-theme-state="inactive"] {
 
 html[data-theme-next] [data-next-native-follow]:hover {
   --ac-next-native-bg: var(--ac-next-native-hover-bg);
-  --ac-next-native-opacity: var(--ac-next-native-hover-opacity);
   --ac-next-native-body-ink: var(--ac-next-native-hover-body-ink);
   --ac-next-native-body-plate: var(--ac-next-native-hover-body-plate);
   --ac-next-native-muted-ink: var(--ac-next-native-hover-muted-ink);
@@ -44,7 +41,6 @@ html[data-theme-next] [data-next-native-follow]:hover {
 
 html[data-theme-next] [data-next-native-follow][data-theme-state="active"] {
   --ac-next-native-bg: var(--ac-next-native-active-bg);
-  --ac-next-native-opacity: var(--ac-next-native-active-opacity);
   --ac-next-native-body-ink: var(--ac-next-native-active-body-ink);
   --ac-next-native-body-plate: var(--ac-next-native-active-body-plate);
   --ac-next-native-muted-ink: var(--ac-next-native-active-muted-ink);
@@ -57,7 +53,6 @@ html[data-theme-next] [data-next-native-follow][data-theme-state="active"] {
 
 html[data-theme-next] [data-next-native-follow]:is(:disabled,[data-theme-state="disabled"]) {
   --ac-next-native-bg: var(--ac-next-native-disabled-bg);
-  --ac-next-native-opacity: var(--ac-next-native-disabled-opacity);
   --ac-next-native-body-ink: var(--ac-next-native-disabled-body-ink);
   --ac-next-native-body-plate: var(--ac-next-native-disabled-body-plate);
   --ac-next-native-muted-ink: var(--ac-next-native-disabled-muted-ink);

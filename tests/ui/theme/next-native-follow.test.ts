@@ -3,7 +3,7 @@ import {describe,it,expect} from 'vitest';
 import {resolveScheme} from '../../../src/engine/theme-next/scheme';
 import type {SurfaceState,SurfaceSpec} from '../../../src/engine/theme-next/surface-contract';
 import {resolveSurface} from '../../../src/ui/presentation/next-surfaces';
-import {applyPlan,clearPlan,compilePlan,type RenderPlan} from '../../../src/ui/presentation/next-render-plan';
+import {applyPlan,bindRenderParts,clearPlan,compilePlan,type RenderPlan} from '../../../src/ui/presentation/next-render-plan';
 import {nextThemeSheetMetrics} from '../../../src/ui/presentation/next-theme-sheet';
 import {canPrecomputeFollow,compileNativeFollow,finiteStates} from '../../../src/ui/presentation/next-native-follow';
 import type {SurfaceOwnership} from '../../../src/ui/presentation/next-control-forest';
@@ -60,7 +60,7 @@ describe('finite ordinary follow painter',()=>{
         const button=document.createElement('button');button.innerHTML='<span data-next-ink="body">body</span><i data-next-ink="icon"></i>';
         parent.append(button);buttons.push(button);
         const plan=compileNativeFollow(plans('btn:'+i))!;
-        applyPlan(button,plan);
+        applyPlan(button,bindRenderParts(plan,[{kind:'body',target:button.querySelector<HTMLElement>('[data-next-ink=body]')!},{kind:'icon',target:button.querySelector<HTMLElement>('[data-next-ink=icon]')!}]));
         if(i===0){one=nextThemeSheetMetrics(document).rules;expect(one).toBeGreaterThan(before.rules);}
         if(i===99||i===999)expect(nextThemeSheetMetrics(document).rules).toBe(one);
       }
@@ -69,7 +69,7 @@ describe('finite ordinary follow painter',()=>{
   });
   it('the actual binding adapter chooses only trusted dependency-free leaves and suppresses theme state requests',()=>{
     const root=document.createElement('section');
-    root.innerHTML='<header data-theme-host-id="header"><button id="theme-palette-btn" class="toolbar-button" data-theme-host-id="header.button"><span data-next-ink="body">主题<span data-next-ink="icon"><svg><path/></svg></span></span></button><button id="plain" data-theme-host-id="header.button">弟</button></header>';
+    root.innerHTML='<header data-theme-host-id="header" data-ui-host-intent="panel"><button id="theme-palette-btn" class="toolbar-button" data-theme-host-id="header.button" data-ui-host-intent="palette-button"><span data-next-ink="body">主题<span data-next-ink="icon"><svg><path/></svg></span></span></button><button id="plain" data-theme-host-id="header.button" data-ui-host-intent="button">弟</button></header>';
     const context={game:{registry:{colorGroups:new Map()},pics:{urlOf:()=>undefined}}} as unknown as UIContext;
     const cache=new ConsumerThemeCache();
     context.next=makeConsumerTheme(context,{display:{viewId:'native-test',contentRevision:'1',sessionRevision:0},groups:new Map()},undefined,cache);
@@ -85,7 +85,7 @@ describe('finite ordinary follow painter',()=>{
     const before=cache.surfaces.counts.solves;
     expect(evaluateControlPatch(new Map([[native,true]])).plans.get(native)).toBe(native.plan);
     expect(cache.surfaces.counts.solves).toBe(before);
-    native.host.insertAdjacentHTML('beforeend','<i data-theme-host-id="inner">dependency</i>');
+    native.host.insertAdjacentHTML('beforeend','<i data-theme-host-id="inner" data-ui-host-intent="panel">dependency</i>');
     expect(nativeStateOnly(lookup(collect(),'theme-palette-btn'))).toBe(false);
   });
 });

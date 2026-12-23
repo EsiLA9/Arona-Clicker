@@ -36,7 +36,8 @@
    background: color-mix(in srgb, var(--theme-node-primary) 10%, var(--theme-node-panel) 90%);
 }
 
-.panel-tabs-region:has(> .presentation-host-background > .presentation-host-decoration) {
+html:not([data-theme-next]) .panel-tabs-region:has(> .presentation-host-background > .presentation-host-decoration),
+html[data-theme-next] .panel-tabs-region:has(> [data-next-decoration='["@stroke","stroke"]']) {
    border-bottom-color: transparent;
 }
 
