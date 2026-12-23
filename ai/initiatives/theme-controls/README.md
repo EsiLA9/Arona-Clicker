@@ -72,6 +72,8 @@
 - [[ai/plan/task-0744-theme-control-proof|0744 · 验证传播、最终绘制与双管线性能]]
 - [[ai/plan/task-0746-theme-controls-repair|0746 · 收束 Theme VI 验收缺陷、增量刷新与实机交付]]
 
+0746 已施工，见[实机验收单与性能对照](0746-acceptance.md)及[可导入展厅](examples/0746-gallery/README.md)。
+
 ## 停止点
 
 在 /game 以同一现场交叉对照三种配色范围、三种绘制模式及两种管线，报告每个实例的来源、组、实际背景、输出字段、最终绘制与耗时。交付止于负责人手动验收。Legacy 仍为默认，保留回切。暂不重写整个工作区 HTML、开放任意 CSS 或扩展自由布局。旧阶段的待验收结论保持独立。
