@@ -25,6 +25,7 @@
 - [[ai/plan/task-0730-theme-component-port|0730 · 接入实体控件、聊天与剧情演出]]
 - [[ai/plan/task-0731-theme-editor-continuity|0731 · 接续玩家主题、作者预览与编辑器独立主题]]
 - [[ai/plan/task-0734-theme-independence|0734 · 旧服务阻断与独立性验证]]
+- [[ai/plan/task-0735-theme-acceptance-repairs|0735 · 双管线验收整改与回归总任务]]
 - [[ai/plan/task-0732-theme-manual-proof|0732 · 交付双管线对照场景与退役前手动验收]]
 
 [Theme I](../theme-foundation/README.md) → [Theme II](../theme-derivation/README.md) → [Theme III](../theme-surfaces/README.md) → [Theme IV](../theme-switch/README.md) → [Theme V](../theme-proof/README.md)
