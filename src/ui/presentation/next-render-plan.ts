@@ -65,8 +65,7 @@ export function compilePlan(surface:ResolvedSurface,options:{paint?:boolean}={})
     if(/\.(button|action|tab)$/.test(surface.key.hostId)){
       const edge=surface.ink.edge;
       styles['border-color']=css(edge.color);
-      styles['border-style']='solid';
-      styles['border-width']='1px';
+      attrs['data-next-functional-edge']='';
       if(edge.plate)styles['box-shadow']='inset 0 0 0 2px '+css(edge.plate);
       if(surface.state==='disabled')styles.opacity='1';
     }
@@ -268,8 +267,8 @@ function syncPlates(host:HTMLElement,mount:Mount,plan:RenderPlan,plans?:Readonly
       const old=mount.plates.get(el)??owned();
       mount.plates.set(el,old);
       sync(el,old,region==='edge'
-        ? {'border-color':ink,'border-style':'solid','border-width':'1px',...(plate?{'box-shadow':'inset 0 0 0 2px '+plate}:{})}
-        : {color:ink,...(plate?{'background-color':plate,'border-radius':'4px','box-decoration-break':'clone'}:{})},{});
+        ? {'border-color':ink,...(plate?{'box-shadow':'inset 0 0 0 2px '+plate}:{})}
+        : {color:ink,...(plate?{'background-color':plate,'border-radius':'4px','box-decoration-break':'clone'}:{})},region==='edge'?{'data-next-functional-edge':''}:{});
     }
   }
   for(const el of mount.plates.keys())if(!keep.has(el))releasePlate(mount,el);

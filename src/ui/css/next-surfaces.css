@@ -13,3 +13,11 @@ html[data-theme-next] .topbar .toolbar-button .palette-mark {
   vertical-align: -0.12em;
   stroke-width: 0;
 }
+
+/* Maker-owned functional boundary; Next supplies its resolved edge color.
+ * The declaration is private: no pack field selects a CSS class, width or style.
+ * Authored geometry and independent Decoration strokes are separate contracts. */
+html[data-theme-next] [data-next-functional-edge] {
+  border-style: solid;
+  border-width: 1px;
+}
