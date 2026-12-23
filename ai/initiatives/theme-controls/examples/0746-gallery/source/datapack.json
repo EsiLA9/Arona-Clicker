@@ -1,0 +1,37 @@
+{
+  "modName": "theme-controls-0746-proof",
+  "name": "Theme VI · 独立验收展厅",
+  "version": "1.0.0",
+  "author": "AronaClicker",
+  "dependencies": [
+    "base"
+  ],
+  "formatVersion": 2,
+  "definitions": [
+    "00-world.json"
+  ],
+  "order": {
+    "inits": [
+      "theme-controls-0746-proof:init:gallery"
+    ],
+    "areas": [
+      "theme-controls-0746-proof:area:gallery"
+    ],
+    "spots": [
+      "theme-controls-0746-proof:spot:self-follow",
+      "theme-controls-0746-proof:spot:self-patch",
+      "theme-controls-0746-proof:spot:self-own",
+      "theme-controls-0746-proof:spot:group-follow",
+      "theme-controls-0746-proof:spot:group-patch",
+      "theme-controls-0746-proof:spot:group-own",
+      "theme-controls-0746-proof:spot:subtree-follow",
+      "theme-controls-0746-proof:spot:subtree-patch",
+      "theme-controls-0746-proof:spot:subtree-own",
+      "theme-controls-0746-proof:spot:own-group",
+      "theme-controls-0746-proof:spot:own-subtree",
+      "theme-controls-0746-proof:spot:reconnect-subtree",
+      "theme-controls-0746-proof:spot:reconnect-self",
+      "theme-controls-0746-proof:spot:control"
+    ]
+  }
+}

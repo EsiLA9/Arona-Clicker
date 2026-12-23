@@ -5,6 +5,10 @@ import assert from 'node:assert/strict';
 async function transactions(){
   const c=__ui, tool=c.themeTool, session=c.themeSession, root=document.documentElement;
   const settle=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+  // An unchanged refresh is intentionally a no-op. Exercise rollback only when
+  // an actual changed recipe reaches publication and editor synchronization.
+  const recipe=(await import('/src/engine/theme-next/recipe-params.ts')).defaultRecipe;
+  const change=()=>session.setRecipe({...recipe,chroma:recipe.chroma+.05});
   const button=mode=>tool.panel.querySelector('[data-pipeline='+mode+']');
   const read=()=>({
     next:c.nextTheme,flag:root.hasAttribute('data-theme-next'),source:c.themeSource,
@@ -46,8 +50,8 @@ async function transactions(){
     await click('next');await settle();
     if(!c.nextTheme||read().selected!=='next')throw Error('retry failed');
     if(!i){
-      await fault('refresh',()=>session.refresh(),()=>failPublication('refresh'));
-      await fault('editor',()=>session.refresh(),()=>{
+      await fault('refresh',change,()=>failPublication('refresh'));
+      await fault('editor',change,()=>{
         const publish=tool.publish,active=c.activeEditorTheme;
         tool.publish=function(...args){
           publish.apply(this,args);

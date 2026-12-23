@@ -42,7 +42,7 @@ const retireProof = process.argv.includes('--retire-intent-proof');
 const packAdoptionUi = process.argv.includes('--pack-adoption-ui');
 const themeProof = ['control','cold','baseline'].find(mode=>process.argv.includes('--theme-'+mode));
 const nextTheme = process.argv.includes('--next-theme');
-const extraThemeProof = ['consumers','locations','author','adoption','real-hover','controls','scope','selector'].find(name=>process.argv.includes('--theme-'+name));
+const extraThemeProof = ['consumers','locations','author','adoption','real-hover','controls','scope','selector','sample','native'].find(name=>process.argv.includes('--theme-'+name));
 const editorTheme = nextTheme || process.argv.includes('--editor-theme');
 const authorDev = process.argv.includes('--author-dev');
 const authorProduction = process.argv.includes('--author-production');
@@ -198,7 +198,9 @@ try {
   if (proof) {
     await proof.run(themeProof,{send,evaluate,wait,clickVisible,watched});
   } else if (extraThemeProof) {
-    const run=extraThemeProof==='selector'?(await import('./browser/theme-selector-paint-proof.mjs')).verifySelectorPaint:
+    const run=extraThemeProof==='sample'?(await import('./browser/theme-0746-sample-proof.mjs')).runThemeSampleProof:
+      extraThemeProof==='native'?(await import('./browser/theme-native-follow-proof.mjs')).runNativeFollowProof:
+      extraThemeProof==='selector'?(await import('./browser/theme-selector-paint-proof.mjs')).verifySelectorPaint:
       extraThemeProof==='controls'?(await import('./browser/theme-control-proof.mjs')).runThemeControlProof:
       extraThemeProof==='scope'?(await import('./browser/theme-scope-proof.mjs')).runThemeScopeProof:
       extraThemeProof==='real-hover'?(await import('./browser/theme-real-hover.mjs')).verifyRealHover:
@@ -206,7 +208,11 @@ try {
       extraThemeProof==='consumers'?(await import('./browser/theme-consumer-proof.mjs')).runThemeConsumerProof:
       extraThemeProof==='locations'?(await import('./browser/theme-location-proof.mjs')).runThemeLocationProof:
         (await import('./browser/theme-author-proof.mjs')).runThemeAuthorProof;
-    await run({send,evaluate,wait,clickVisible,ready,watched,read});
+    const receiveFileChooser=()=>new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(Error('real file chooser did not open')),10000);
+      fileChooser=node=>{clearTimeout(timer);resolve(node);};
+    });
+    await run({send,evaluate,wait,clickVisible,ready,watched,read,receiveFileChooser});
   } else if (uiOwnership) {
     const { runUiOwnershipProof } = await import('./browser/ui-ownership-proof.mjs');
     await runUiOwnershipProof({send, evaluate, wait, clickVisible, watched}).catch(async error => {
@@ -1085,5 +1091,5 @@ try {
   }
   ws?.close(); chrome.kill(); preview.kill();
   // Only the freshly created, disposable profile is removed; screenshots and receipts stay.
-  await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:100}).catch(error=>console.warn('Test profile cleanup:',error.message));
+  await rm(profile,{recursive:true,force:true,maxRetries:12,retryDelay:200}).catch(error=>console.warn('Test profile cleanup:',error.message));
 }

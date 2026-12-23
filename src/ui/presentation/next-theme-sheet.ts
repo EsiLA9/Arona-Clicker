@@ -27,7 +27,7 @@ export function paintVar(property:string) {
   return '--ac-next-paint-'+property;
 }
 function allowedVariable(key:string) {
-  return fixed.has(key)
+  return fixed.has(key)||/^--ac-next-native-(?:default|inactive|hover|active|disabled)-(?:bg|opacity|(?:body|muted|icon|edge)-(?:ink|plate))$/.test(key)
     || key.startsWith('--theme-node-')&&roleName.test(key.slice(13))
     || /^--theme-palette-[1-6]$/.test(key)
     || /^--(?:ink|muted)-on-(?:primary|cyan|panel|panel-light|canvas|active|highlight|npc-bubble|player-bubble)$/.test(key)

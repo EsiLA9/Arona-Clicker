@@ -1,3 +1,4 @@
+import type {ModalCandidate} from '../interaction/modal';
 import {syncEditorThemeControls} from './editor-theme-controls';
 import type {UIController} from './controller';
 import {createNextUIContext, type UIContext} from '../runtime/context';
@@ -6,7 +7,8 @@ import type {Recipe,Slot} from '../../engine/theme-next';
 import {serialize} from '../../engine/theme-next/color';
 import {checked} from '../../engine/theme-next/types';
 import {compileSelectorNodePlan} from '../presentation/next-selector-plan';
-import {ConsumerThemeCache,collectNextConsumerPlans,type ConsumerBinding,type ThemePlacement} from '../presentation/next-consumer-bindings';
+import {ControlIndex} from '../presentation/next-control-index';
+import {ConsumerThemeCache,collectNextConsumerPlans,markedHosts,markedPlacement,type ConsumerBinding,type ThemePlacement} from '../presentation/next-consumer-bindings';
 import {NextPipeline} from './next-pipeline';
 import {evaluateControlPatch,nativeStateOnly} from '../presentation/next-control-refresh';
 import {withRecipePalette, type LabSurfaceDiagnostic} from './theme-lab-draft';
@@ -16,6 +18,7 @@ type Selector={kind:'init'|'global-enh';id?:string;resumed?:boolean;variant?:str
 type ContextArgs=[selector?:UIContext['selectorThemePolicy'],map?:UIContext['mapFlow'],override?:Parameters<typeof createNextUIContext>[4]];
 const selectorNow=(c:UIController):Selector=>({kind:c.selectorPage.currentKind,id:c.selectorPage.selectedNode?.entityId??c.selectorPage.selectedInitId??undefined,
   resumed:!c.selectorPage.previewedInitId && Boolean(c.game.state.activeInit)});
+const adapters='[data-theme-float],.selector-shell,.selector-topbar,.selector-workspace,[data-selector-workbench],[data-init-select],[data-global-enh-select],[data-next-control-renderer="selector-node"],[data-story-replay-id]';
 let sessionNumber=0;
 export class NextThemeSession {
   readonly writer=new NextPipeline();
@@ -25,20 +28,33 @@ export class NextThemeSession {
   private palette?:readonly Slot[];
   private observer?:MutationObserver;
   private active=false;
+  private selectorShell?:Element|null;
   private diagnostics:readonly LabSurfaceDiagnostic[]=[];
   receipt(host:HTMLElement){
     const receipt=this.writer.receipt(host);
     const binding=this.bindings.get(host);
-    return receipt?{...receipt,control:binding?.node,sourceChains:binding?{colors:binding.colorSources,policies:binding.policySources}:undefined,ownership:binding?.surface.ownership,samples:binding?.surface.samples,currentState:binding?.state(),committedState:binding?.surface.state,stateDriver:binding?(nativeStateOnly(binding)?'native-css':'theme'):undefined,diagnostics:this.diagnostics}:undefined;
+    return receipt?{...receipt,effectivePlan:binding?.nativePlans?.[binding.state()]??receipt.plan,currentSamples:binding?.nativeSurfaces?.[binding.state()]?.samples??binding?.surface.samples,control:binding?.node,sourceChains:binding?{colors:binding.colorSources,policies:binding.policySources}:undefined,ownership:binding?.surface.ownership,samples:binding?.surface.samples,currentState:binding?.state(),committedState:binding?.surface.state,stateDriver:binding?(nativeStateOnly(binding)?'native-css':'theme'):undefined,diagnostics:this.diagnostics}:undefined;
   }
   private dead=false;
   private scheduled=false;
   private generation=0;
-  private bindings=new Map<Element,ConsumerBinding>();
+  private index=new ControlIndex();
+  private get bindings(){return this.index.byElement;}
+  private stamp='';
+  private committedRaw?:ThemeInput;
+  private previewRevision='';
+  private committedRecipe=-1;
+  private changed=new Set<HTMLElement>();
+  private entityChanges=new Set<string>();
+  private specialRoots=new Set<HTMLElement>();
+  private anchorChanges=new Set<HTMLElement>();
+  private resourceChanges=new Set<string>();
+  private acceptRecords?:(records:MutationRecord[],notify:boolean)=>void;
+  private structuralScan=0;
+  private resourceStop?:()=>void;
   private readonly hover=new Map<ConsumerBinding,boolean>();
-  private sources=new Map<string,Set<ConsumerBinding>>();
   private hoverFrame?:number;
-  readonly work={scheduled:0,full:0,visited:0,solved:0,reused:0,committed:0};
+  readonly work={scheduled:0,full:0,local:0,scanned:0,registered:0,sourceHits:0,visited:0,solved:0,reused:0,committed:0,writerCalls:0};
   lastWork?:{reason:string;visited:number;solved:number;reused:number;submitted:number};
   private canvas?:HTMLElement;
   private ownsCanvas=false;
@@ -65,10 +81,34 @@ export class NextThemeSession {
   }
   selectorContext(...options:ContextArgs){return this.context(selectorNow(this.ctrl),...options);}
   readScene(forceGame=false){
-    const c=this.ctrl; return this.raw(c.root.querySelector('.selector-shell') && !c.activeEditorTheme() ? selectorNow(c):undefined,forceGame);
+    const c=this.ctrl;if(!this.active||this.selectorShell===undefined)this.selectorShell=c.root.querySelector('.selector-shell');
+    return this.raw(this.selectorShell && !c.activeEditorTheme() ? selectorNow(c):undefined,forceGame);
   }
-  private prepare(){
-    const c=this.ctrl,doc=c.root.ownerDocument, raw=this.readScene(), input=withRecipePalette(raw,this.palette);
+  private portalPlacements(modal:HTMLElement,opener:HTMLElement|null|undefined,lab:boolean):ThemePlacement[]{
+    const panel=modal.querySelector<HTMLElement>('.modal-panel'),template=modal.dataset.modalTemplate==='spot-gacha'?'spot-gacha':undefined;
+    const rows:ThemePlacement[]=[{host:modal,hostId:'overlay',instanceId:lab?'lab':'modal',kind:'portal',paint:false,group:true,
+      independent:lab,opener,backing:this.canvas,scrim:!lab,template}];
+    if(panel&&template){
+      rows.push({host:panel,hostId:'modal',instanceId:'spot-gacha-panel',template,logicalParent:modal,backing:modal});
+      for(const button of panel.querySelectorAll<HTMLElement>('.modal-close,[data-gacha-scope-switch] [data-scope],[data-scope-panel] [data-gacha]'))rows.push({
+        host:button,hostId:'modal.button',kind:'button',template,instanceId:['gacha',button.closest<HTMLElement>('[data-scope-panel]')?.dataset.scopePanel,button.dataset.scope??button.dataset.gacha??'close',button.dataset.gachaCount].join(':'),logicalParent:panel,backing:panel});
+    }else if(!lab&&panel&&!panel.matches(markedHosts))rows.push({host:panel,hostId:'modal.panel',instanceId:'modal-panel',paint:true,logicalParent:modal,backing:modal});
+    return rows;
+  }
+  private adapter(el:HTMLElement):ThemePlacement|undefined{
+      const focus=el.dataset.initSelect??el.dataset.globalEnhSelect??(el.dataset.nextControlRenderer==='selector-node'?el.dataset.nodeId?.replace(/^(?:init|global-enh):/,''):undefined);
+      if(focus){
+        const focused=this.context({kind:el.hasAttribute('data-init-select')||el.dataset.selectorNodeKind==='init'?'init':'global-enh',id:focus,resumed:true});
+        return {host:el,hostId:'selector.node',instanceId:el.dataset.nextInstance??((el.dataset.selectorNodeKind??'node')+':'+focus),
+          renderer:'selector-node',kind:'selector-node',paint:false,independent:true,theme:focused.next};
+      }else{
+        if(el.hasAttribute('data-theme-host-id')||el.hasAttribute('data-next-host-id'))return;
+        const hostId=el.hasAttribute('data-theme-float')?'overlay':el.dataset.storyReplayId?'replay':'selector';
+        return {host:el,hostId,instanceId:el.id||el.dataset.storyReplayId||el.className||hostId,paint:false,group:el.matches('[data-theme-float],.selector-shell,[data-story-replay-id]')};
+      }
+  }
+  private prepare(staged?:ModalCandidate,raw=this.readScene()){
+    const c=this.ctrl,doc=c.root.ownerDocument, input=withRecipePalette(raw,this.palette);
     const ctx=createNextUIContext(c.game,input,undefined,undefined,undefined,this.recipe,this.cache), next=ctx.next!;
     ctx.previewThemeInput=c.storyEditor.state.preview?.projection?.themeInput;
     const diag:LabSurfaceDiagnostic[]=[];
@@ -80,26 +120,14 @@ export class NextThemeSession {
     ];
     // Concise trusted adapters for legacy markup; ordinary controls all enter the
     // same registration and resolution path. A column slot is not another surface.
-    for(const el of c.root.querySelectorAll<HTMLElement>('[data-theme-float],.selector-shell,.selector-topbar,.selector-workspace,[data-selector-workbench],[data-init-select],[data-global-enh-select],[data-next-control-renderer="selector-node"],[data-story-replay-id]')){
-      const focus=el.dataset.initSelect??el.dataset.globalEnhSelect??(el.dataset.nextControlRenderer==='selector-node'?el.dataset.nodeId?.replace(/^(?:init|global-enh):/,''):undefined);
-      if(focus){
-        const focused=this.context({kind:el.hasAttribute('data-init-select')||el.dataset.selectorNodeKind==='init'?'init':'global-enh',id:focus,resumed:true});
-        placements.push({host:el,hostId:'selector.node',instanceId:el.dataset.nextInstance??((el.dataset.selectorNodeKind??'node')+':'+focus),
-          renderer:'selector-node',kind:'selector-node',paint:false,independent:true,theme:focused.next});
-      }else{
-        if(el.hasAttribute('data-theme-host-id')||el.hasAttribute('data-next-host-id'))continue;
-        const hostId=el.hasAttribute('data-theme-float')?'overlay':el.dataset.storyReplayId?'replay':'selector';
-        placements.push({host:el,hostId,instanceId:el.id||el.dataset.storyReplayId||el.className||hostId,paint:false,group:el.matches('[data-theme-float],.selector-shell,[data-story-replay-id]')});
-      }
-    }
-    for(const modal of doc.querySelectorAll<HTMLElement>('.app-modal,.theme-lab')){
+    for(const el of c.root.querySelectorAll<HTMLElement>(adapters)){const p=this.adapter(el);if(p)placements.push(p);}
+    const modals=[...doc.querySelectorAll<HTMLElement>('.app-modal,.theme-lab')].filter(node=>node!==staged?.previous);
+    if(staged)modals.push(staged.root);
+    for(const modal of modals){
       const panel=modal.querySelector<HTMLElement>('.modal-panel');
-      if(modal!==c.themeTool.panel&&!(panel&&c.modal.owns(panel)))continue;
+      if(modal!==staged?.root&&modal!==c.themeTool.panel&&!(panel&&c.modal.owns(panel)))continue;
       const lab=modal===c.themeTool.panel;
-      placements.push({host:modal,hostId:'overlay',instanceId:lab?'lab':'modal',kind:'portal',paint:false,
-        group:true,independent:lab,opener:lab?undefined:c.modal.presentationOpener(modal),backing:this.canvas,scrim:!lab});
-      if(!lab&&panel&&!panel.matches('[data-theme-host-id],[data-next-host-id]'))
-        placements.push({host:panel,hostId:'modal.panel',instanceId:'modal-panel',paint:true,logicalParent:modal,backing:modal});
+      placements.push(...this.portalPlacements(modal,lab?undefined:modal===staged?.root?staged.opener():c.modal.presentationOpener(modal),lab));
     }
     const live=collectNextConsumerPlans(c.root,ctx,undefined,{placements,root:doc.documentElement,canvas:this.canvas,selectorPlan:compileSelectorNodePlan});
     const bindings=new Map<Element,ConsumerBinding>(live.map(item=>[item.host,item]));
@@ -125,12 +153,113 @@ export class NextThemeSession {
       restoreTool();
     };
   }
-  refresh(){
+  mountPortal(candidate:ModalCandidate){return this.refresh(candidate);}
+  private sceneStamp(raw:ThemeInput){
+    const p=this.ctrl.storyEditor.state.preview?.projection?.themeInput;
+    return {preview:JSON.stringify([p?.display,p?.local?.revision,p?.init?.revision]),value:JSON.stringify([raw.display,raw.sourceKind,raw.sourceId,raw.local?.revision,raw.init?.revision,this.revision])};
+  }
+  private changedSurfaces(old:ThemeInput,raw:ThemeInput):Set<string>|undefined{
+    const signature=(v:ThemeInput)=>{
+      const chroma=(s:ThemeInput['local'])=>s&&[s.id,s.palette,s.roles,s.groupId];
+      return JSON.stringify([{...v.display,sessionRevision:0},v.sourceKind,v.sourceId,chroma(v.local),chroma(v.init),[...v.groups]]);
+    };
+    if(this.committedRecipe!==this.revision||signature(old)!==signature(raw))return;
+    const ids=new Set<string>();
+    for(const k of ['local','init'] as const){
+      const prev=new Map(old[k]?.surfaces.map(s=>[s.hostId,s])),after=new Map(raw[k]?.surfaces.map(s=>[s.hostId,s]));
+      for(const hostId of new Set([...prev.keys(),...after.keys()]))if(JSON.stringify(prev.get(hostId))!==JSON.stringify(after.get(hostId)))ids.add(hostId);
+    }
+    return ids;
+  }
+  private local(raw:ThemeInput,stamp:{value:string;preview:string},changed:Set<string>,staged?:ModalCandidate){
+    const c=this.ctrl,doc=c.root.ownerDocument,ctx=createNextUIContext(c.game,withRecipePalette(raw,this.palette),undefined,undefined,undefined,this.recipe,this.cache);
+    ctx.previewThemeInput=c.storyEditor.state.preview?.projection?.themeInput;
+    const add=new Map<HTMLElement,ThemePlacement>(),gone=new Set<HTMLElement>(),forced=new Set(this.anchorChanges);
+    const seed=(b?:ConsumerBinding)=>{if(b)add.set(b.host,b.placement);};
+    for(const id of changed){
+      for(const b of this.index.hosts.get(id)??[])seed(b);
+      // A generic column declaration also paints that column's concrete placements.
+      if(['leftPanel','centerPanel','rightPanel'].includes(id))for(const [key,items] of this.index.hosts)if(key.startsWith(id+'.'))for(const b of items)seed(b);
+    }
+    if(stamp.preview!==this.previewRevision){
+      const walk=(b:ConsumerBinding)=>{seed(b);for(const child of b.children)walk(child);};
+      for(const b of this.index.hosts.get('preview')??[])walk(b);
+    }
+    for(const key of this.entityChanges)for(const b of this.index.entities.get(key)??[]){seed(b);for(const member of this.index.entityMembers.get(b.host)??[])seed(member);}
+    for(const pic of this.resourceChanges)for(const b of this.index.resources.get(pic)??[])seed(b);
+    for(const [b,force] of this.hover){if(this.bindings.get(b.host)===b){seed(b);if(force)forced.add(b.host);}}
+    for(const h of forced)seed(this.bindings.get(h));
+    for(const h of this.changed){
+      const old=this.bindings.get(h);
+      if(!h.isConnected||(!c.root.contains(h)&&!c.modal.owns(h))){if(old)gone.add(h);continue;}
+      const p=h.matches(adapters)?this.adapter(h):undefined;
+      if(p)add.set(h,p);else if(h.matches(markedHosts))add.set(h,old?.placement.template?old.placement:markedPlacement(h));else if(old)gone.add(h);
+    }
+    const removeTree=(host:HTMLElement)=>{const root=this.bindings.get(host);if(!root)return;
+      const walk=(b:ConsumerBinding)=>{if(gone.has(b.host)&&!host.contains(b.host))return;gone.add(b.host);for(const child of b.children)if(host.contains(child.host))walk(child);};walk(root);};
+    for(const h of this.specialRoots){
+      if(!h.isConnected){removeTree(h);continue;}
+      if(h.matches('.app-modal,.theme-lab')){
+        const lab=h===c.themeTool.panel,panel=h.querySelector('.modal-panel');if(!lab&&(!panel||!c.modal.owns(panel)))continue;
+        for(const p of this.portalPlacements(h,lab?undefined:c.modal.presentationOpener(h),lab)){gone.delete(p.host);add.set(p.host,p);}
+      }
+    }
+    if(staged){
+      if(staged.previous)removeTree(staged.previous);
+      for(const p of this.portalPlacements(staged.root,staged.opener(),false)){gone.delete(p.host);add.set(p.host,p);}
+      for(const h of staged.root.querySelectorAll<HTMLElement>(markedHosts))if(!add.has(h))add.set(h,markedPlacement(h));
+    }
+    // A synchronous re-render may replace the original button without replacing the open modal.
+    if(this.changed.size&&!staged){for(const portal of this.index.hosts.get('overlay')??[])if(portal.placement.opener!==undefined&&portal.host.isConnected){
+      const next=c.modal.presentationOpener(portal.host);if(next!==portal.placement.opener)add.set(portal.host,{...portal.placement,opener:next});
+    }}
+    const point=this.cache.surfaces.checkpoint(),before={...this.cache.surfaces.counts};
+    try{
+      for(const h of gone){const b=this.bindings.get(h);if(b)this.cache.surfaces.forget(b.node.key);}
+      const batch=this.index.prepare(add,gone,forced,(ps,external)=>{
+        for(const h of [doc.documentElement,this.canvas])if(h&&!ps.some(p=>p.host===h)){const p=this.bindings.get(h)?.placement;if(p)ps.push(p);}
+        return collectNextConsumerPlans(c.root,ctx,undefined,{root:doc.documentElement,canvas:this.canvas,placements:ps,exact:true,hasExternalDependents:external,selectorPlan:compileSelectorNodePlan});
+      });
+      const dirtyDiag=(b:ConsumerBinding)=>b.node.kind==='root'||b.node.kind==='portal'||!b.node.themeParent||b.node.groupRoot===b.node.key;
+      const dropped=new Set([...gone].map(h=>this.bindings.get(h)).filter(b=>b!==undefined).map(b=>b.node.key.hostId+':'+b.node.key.instanceId));
+      let nextDiag=this.diagnostics;
+      if(batch.rows.some(dirtyDiag)||gone.size){
+        const ids=new Set([...dropped,...batch.rows.map(b=>b.node.key.hostId+':'+b.node.key.instanceId)]);
+        nextDiag=[...this.diagnostics.filter(d=>!ids.has(d.id)),...batch.rows.filter(dirtyDiag).map(b=>({id:b.node.key.hostId+':'+b.node.key.instanceId,label:b.node.key.hostId,ink:b.surface.ink}))];
+      }
+      if(staged||batch.writes.length||gone.size||nextDiag!==this.diagnostics||stamp.value!==this.stamp){
+        const restoreTool=c.themeTool.checkpoint();
+        try{if(!this.writer.replace(stamp.value,batch.writes,gone,()=>{
+          c.themeTool.publish(true,c.themeSource,checked(serialize(ctx.next!.root.roles.primary.value)),raw,nextDiag);
+          staged?.publish();
+        }))throw Error('主题局部候选已失效');}catch(error){restoreTool();throw error;}
+      }
+      batch.apply();point.commit();this.diagnostics=nextDiag;
+      this.committedRaw=raw;this.stamp=stamp.value;this.previewRevision=stamp.preview;
+      this.work.local++;this.work.sourceHits+=batch.sourceHits+add.size;this.work.scanned+=this.structuralScan;this.work.registered+=batch.visits;this.work.visited+=batch.visits;
+      const solved=this.cache.surfaces.counts.solves-before.solves,reused=this.cache.surfaces.counts.reuses-before.reuses;
+      this.work.solved+=solved;this.work.reused+=reused;this.work.writerCalls+=batch.writes.length+gone.size;this.work.committed+=batch.writes.length+gone.size;
+      this.lastWork={reason:this.resourceChanges.size?'resource':this.changed.size?'remount':this.anchorChanges.size?'anchors':'declaration',visited:batch.visits,solved,reused,submitted:batch.writes.length+gone.size};
+      this.resetDirty();return true;
+    }catch(error){point.restore();throw error;}
+  }
+  invalidateEntity(key:string){if(this.active)this.entityChanges.add(key.replace(/^variant:/,'character:'));}
+  private resetDirty(){this.specialRoots.clear();this.entityChanges.clear();this.changed.clear();this.anchorChanges.clear();this.resourceChanges.clear();this.structuralScan=0;this.hover.clear();}
+  refresh(staged?:ModalCandidate){
     if(this.dead)throw Error('主题会话已关闭');
+    if(!staged)this.ctrl.modal.closeIfOriginLost?.();
+    const records=this.observer?.takeRecords();if(records?.length)this.acceptRecords?.(records,false);
+    const raw=this.readScene(),stamp=this.sceneStamp(raw);
+    if(this.active&&this.committedRaw){
+      if(!staged&&!this.entityChanges.size&&!this.specialRoots.size&&this.stamp===stamp.value&&this.previewRevision===stamp.preview&&!this.changed.size&&!this.resourceChanges.size&&!this.anchorChanges.size&&!this.hover.size){
+        this.lastWork={reason:'unchanged-input',visited:0,solved:0,reused:0,submitted:0};return true;
+      }
+      const changed=this.changedSurfaces(this.committedRaw,raw);if(changed)return this.local(raw,stamp,changed,staged);
+    }
     const restore=this.checkpoint(),cachePoint=this.cache.surfaces.checkpoint(),before={...this.cache.surfaces.counts};
     try{
       this.cache.surfaces.beginFrame();
-      const prepared=(()=>{try{return this.prepare();}finally{this.cache.surfaces.endFrame();}})();
+      const prepared=(()=>{try{return this.prepare(staged,raw);}finally{this.cache.surfaces.endFrame();}})();
       const committed=this.writer.commit(prepared.candidate,()=>{
         const doc=this.ctrl.root.ownerDocument;
         if(this.canvas && !this.canvas.isConnected)doc.body.prepend(this.canvas);
@@ -140,16 +269,13 @@ export class NextThemeSession {
         this.ctrl.themeTool.publish(true,this.ctrl.themeSource,prepared.primary,prepared.raw,prepared.diagnostics);
         this.active=true;this.listen();
         syncEditorThemeControls(this.ctrl);
+        staged?.publish();
       });
       if(!committed)throw Error('主题候选已失效');
       const submitted=[...prepared.bindings.values()].filter(item=>this.bindings.get(item.host)?.plan.fingerprint!==item.plan.fingerprint).length;
-      this.bindings=prepared.bindings;
-      const sources=new Map<string,Set<ConsumerBinding>>();
-      for(const item of this.bindings.values())for(const source of [...item.colorSources,...item.policySources]){
-        let users=sources.get(source.id);if(!users)sources.set(source.id,users=new Set());
-        users.add(item);
-      }
-      this.sources=sources;
+      this.index=new ControlIndex(prepared.bindings.values());this.committedRaw=raw;this.stamp=stamp.value;this.previewRevision=stamp.preview;this.committedRecipe=this.revision;
+      this.work.scanned+=prepared.bindings.size+this.structuralScan;this.work.registered+=prepared.bindings.size;this.work.writerCalls+=prepared.bindings.size;
+      this.resetDirty();
       this.work.full++;
       const visited=prepared.candidate.plans.size,solved=this.cache.surfaces.counts.solves-before.solves,reused=this.cache.surfaces.counts.reuses-before.reuses;
       this.work.visited+=visited;this.work.solved+=solved;this.work.reused+=reused;this.work.committed+=submitted;
@@ -157,7 +283,7 @@ export class NextThemeSession {
       this.hover.clear();cachePoint.commit();
       return true;
     }catch(error){cachePoint.restore();restore();throw error;}
-    finally{this.observer?.takeRecords();}
+
   }
   setRecipe(value?:Recipe,palette?:readonly Slot[]){
     const previous=[this.recipe,this.palette,this.revision] as const;this.recipe=value;this.palette=palette;this.revision++;
@@ -172,12 +298,13 @@ export class NextThemeSession {
       const writes=[...patch.plans].map(([item,plan])=>({host:item.host,plan}));
       if(!this.writer.patch(writes)){cachePoint.restore();this.refresh();return;}
       for(const [item,surface] of patch.surfaces)item.surface=surface;
-      for(const [item,plan] of patch.plans)item.plan=plan;
+      for(const [item,plan] of patch.plans){item.plan=plan;this.anchorChanges.delete(item.host);}
+      this.work.writerCalls+=writes.length;
       const solved=this.cache.surfaces.counts.solves-before.solves,reused=this.cache.surfaces.counts.reuses-before.reuses;
       this.work.visited+=patch.visited;this.work.solved+=solved;this.work.reused+=reused;this.work.committed+=writes.length;
       this.lastWork={reason:'control-state-or-anchor',visited:patch.visited,solved,reused,submitted:writes.length};cachePoint.commit();
     }catch(error){cachePoint.restore();throw error;}
-    finally{this.observer?.takeRecords();}
+
   }
   private queueControlState(item:ConsumerBinding,force=false){
     if(force)this.hover.set(item,true);
@@ -196,7 +323,7 @@ export class NextThemeSession {
     this.hover.clear();
     if(this.hoverFrame!==undefined)this.ctrl.root.ownerDocument.defaultView?.cancelAnimationFrame(this.hoverFrame);
     this.hoverFrame=undefined;
-    this.active=false;this.scheduled=false;this.generation++;
+    this.active=false;this.scheduled=false;this.generation++;this.acceptRecords=undefined;this.resourceStop?.();this.resourceStop=undefined;this.resetDirty();
     this.observer?.disconnect();this.observer=undefined;
     this.events?.abort();this.events=undefined;
   }
@@ -210,13 +337,13 @@ export class NextThemeSession {
       queueMicrotask(()=>{
         if(generation!==this.generation)return;
         this.scheduled=false;
-        if(this.active&&!this.dead&&ctrl.nextTheme)this.refresh();
+        if(this.active&&!this.dead&&ctrl.nextTheme)try{this.refresh();}catch(error){ctrl.toast.show(String(error).replace(/[<>]/g,''),'error');}
       });
     };
     const stateAttrs=new Set(['disabled','data-theme-state','aria-pressed','data-selector-node-state']);
     const structuralAttrs=['data-selector-theme-key','data-theme-host-id','data-next-host-id','data-next-instance','data-next-theme-kind','data-next-theme-id','data-next-control-group','data-next-control-renderer','data-next-background-pic','data-next-background-opacity','data-next-background-provider','data-next-control-reentry','data-column-instance','data-theme-scope'];
-    const registered='[data-theme-host-id],[data-next-host-id],[data-column-instance],.app-modal,.theme-lab,[data-theme-float]';
-    this.observer=new MutationObserver(mutations=>{
+    const registered=markedHosts+',.app-modal,.theme-lab,'+adapters;
+    this.acceptRecords=(mutations,notify)=>{
       let structure=false;
       for(const m of mutations){
         const t=m.target instanceof Element?m.target:m.target.parentElement;
@@ -225,21 +352,31 @@ export class NextThemeSession {
         if(m.type==='attributes'){
           const item=this.bindings.get(t);
           if(item&&stateAttrs.has(m.attributeName!)){this.queueControlState(item,m.attributeName==='data-selector-node-state');continue;}
-          if(structuralAttrs.includes(m.attributeName!))structure=true;
+          if(structuralAttrs.includes(m.attributeName!)){structure=true;this.changed.add(t as HTMLElement);if(t.matches('.theme-lab,.app-modal'))this.specialRoots.add(t as HTMLElement);}
           continue;
         }
         const elements=[...m.addedNodes,...m.removedNodes].filter((n):n is Element=>n instanceof Element&&!n.matches('[data-next-decoration]'));
-        if(elements.some(e=>e.matches(registered)||e.querySelector(registered))){structure=true;continue;}
+        for(const element of elements){
+          const hosts=[...(element.matches(registered)?[element]:[]),...element.querySelectorAll(registered)] as HTMLElement[];
+          this.structuralScan+=hosts.length;
+          for(const h of hosts){
+            if(h.matches('.app-modal,.theme-lab')){this.specialRoots.add(h);structure=true;continue;}
+            if(h.matches('.selector-shell')){if(ctrl.root.contains(h))this.selectorShell=h;else if(this.selectorShell===h)this.selectorShell=undefined;}
+            this.changed.add(h);structure=true;
+          }
+        }
         // Replacement of an ink anchor still needs a writer pass even when
         // the solved surface and all color values are unchanged.
         if(elements.some(e=>e.matches('[data-next-ink]')||e.querySelector('[data-next-ink]'))){
           for(let node:Element|null=t;node;node=node.parentElement){
-            const item=this.bindings.get(node);if(item){this.hover.set(item,true);break;}
+            const item=this.bindings.get(node);if(item){this.anchorChanges.add(item.host);this.hover.set(item,true);break;}
           }
         }
       }
-      if(structure)request();else this.scheduleControlPatch();
-    });
+      if(notify){if(structure)request();else this.scheduleControlPatch();}
+    };
+    this.observer=new MutationObserver(mutations=>this.acceptRecords?.(mutations,true));
+    this.resourceStop=ctrl.game?.pics?.onChanged?.(pics=>{for(const id of pics)if(this.index.resources.has(id))this.resourceChanges.add(id);if(this.resourceChanges.size)request();});
     this.observer.observe(doc.body,{subtree:true,childList:true,attributes:true,attributeFilter:[...stateAttrs,...structuralAttrs]});
     this.events=new AbortController();const opts={signal:this.events.signal,capture:true};
     for(const e of ['pointerover','pointerout'])doc.addEventListener(e,event=>{
@@ -282,13 +419,13 @@ export class NextThemeSession {
       try{recover();}finally{restore();}
       throw error;
     }finally{journal.disconnect();}
-    this.bindings.clear();this.sources.clear();this.cache.clear();this.palette=undefined;this.recipe=undefined;this.diagnostics=[];
+    this.index=new ControlIndex();this.committedRaw=undefined;this.cache.clear();this.palette=undefined;this.recipe=undefined;this.diagnostics=[];
     this.ownsCanvas=false;this.canvas=undefined;
   }
   stop(){
     const restore=this.checkpoint();this.unlisten();
     try{this.writer.reset();}catch(error){restore();throw error;}
-    this.diagnostics=[];this.bindings.clear();this.sources.clear();this.cache.clear();this.recipe=undefined;this.palette=undefined;
+    this.diagnostics=[];this.index=new ControlIndex();this.committedRaw=undefined;this.cache.clear();this.recipe=undefined;this.palette=undefined;
     this.ctrl.root.ownerDocument.documentElement.removeAttribute('data-theme-next');
     if(this.ownsCanvas)this.canvas?.remove();this.ownsCanvas=false;this.canvas=undefined;
   }

@@ -120,8 +120,9 @@ export function compileContentTheme(raw:ThemeDef,owner:ThemeOwner,revision:strin
     const losing=fieldMap.find(m=>m.target==='roles/'+role);if(losing){losing.rule='shadowed';losing.winner=source('nodes/'+role);issue('node-overrides-token','nodes/'+role,[losing.source,losing.winner])}
   }
   let palette:Slot[]=[];
-  // Legacy identity is explicitly revision-local; order is not persisted cross-revision.
-  for(const [i,v] of (raw.palette??[]).entries()){const c=color(v,'palette/'+i);if(c)palette.push({id:owner.id+'/legacy/'+revision+'/'+i,color:c,enabled:options.paletteUiEnabled?.[i]!==false});record('palette/'+i,'palette/'+i,'direct',v)}
+  // Anonymous legacy slots are local to this palette revision, not to unrelated host edits.
+  const paletteRevision=JSON.stringify([raw.palette,options.paletteUiEnabled]);
+  for(const [i,v] of (raw.palette??[]).entries()){const c=color(v,'palette/'+i);if(c)palette.push({id:owner.id+'/legacy/'+paletteRevision+'/'+i,color:c,enabled:options.paletteUiEnabled?.[i]!==false});record('palette/'+i,'palette/'+i,'direct',v)}
   if(raw.paletteV2){
     palette=raw.paletteV2.entries.map((entry,i)=>{
       record('paletteV2/entries/'+i,'palette/'+entry.id,'direct',entry);
@@ -136,7 +137,7 @@ export function compileContentTheme(raw:ThemeDef,owner:ThemeOwner,revision:strin
     const gp:Slot[]=[];
     for(const [i,s] of group.slots.entries()){
       const c=color(s.color,'group/slots/'+i+'/color');
-      if(c)gp.push({id:group.id+'/legacy/'+revision+'/'+i,color:c,role:s.role});
+      if(c)gp.push({id:group.id+'/legacy/'+JSON.stringify(group.slots)+'/'+i,color:c,role:s.role});
       record('group/slots/'+i,'groups/'+group.id+'/palette/'+i,'direct',s);
     }
     const groupRoles=roleMap(group.theme as Record<string,string>|undefined,'group/theme');
@@ -199,7 +200,7 @@ export function compileContentTheme(raw:ThemeDef,owner:ThemeOwner,revision:strin
     const palette=local.paletteV2?.entries??[],roles=local.roleColors??{};
     if(!palette.length&&!Object.keys(roles).length)return;
     record(path,'surface/'+h.id+'/localTheme','direct',local);
-    return {ownerId:owner.id,path:source(path),revision,reach:local.reach??'self',
+    return {ownerId:owner.id,path:source(path),revision:JSON.stringify(local),reach:local.reach??'self',
       palette:structuredClone(palette),roles:structuredClone(roles)};
   }
   function fromHost(h:PresentationHostDef,path:string):SurfaceSpec{
@@ -215,7 +216,7 @@ export function compileContentTheme(raw:ThemeDef,owner:ThemeOwner,revision:strin
     if(paintPolicy)record(policyPath,'surface/'+h.id+'/paintPolicy','direct',paintPolicy);
     return {hostId:h.id,parentHostId:h.parent,
       ...(localTheme?{localTheme}:{}),
-      ...(paintPolicy?{paintPolicy,paintPolicySource:{ownerId:owner.id,path:source(policyPath),revision}}:{}),geometry:{shape:h.shape,cornerRadius:h.cornerRadius,skewXDeg:h.skewXDeg},decoration:decoration(h.decoration,path+'/decoration'),
+      ...(paintPolicy?{paintPolicy,paintPolicySource:{ownerId:owner.id,path:source(policyPath),revision:JSON.stringify(paintPolicy)}}:{}),geometry:{shape:h.shape,cornerRadius:h.cornerRadius,skewXDeg:h.skewXDeg},decoration:decoration(h.decoration,path+'/decoration'),
       base:{layers:layers(h.layers,path+'/layers'),order:h.layerOrder,opacity:h.opacity,fixedInk:fixedInk(h.textColorMode)},states}
   }
   for(const [i,h] of (raw.presentation?.hosts??[]).entries()){

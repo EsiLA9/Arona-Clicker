@@ -460,8 +460,8 @@ export function renderSpotGachaBody(ctx: UIContext, spotId: string): string {
   const allPools = [...game.registry.gachaPools.values()];
   return `
     <div class="switch-tabs" data-gacha-scope-switch>
-      <button class="switch-tab ${ownPools.length ? 'active' : ''}" data-scope="own">专有卡池${ownPools.length ? `（${ownPools.length}）` : ''}</button>
-      <button class="switch-tab ${ownPools.length ? '' : 'active'}" data-scope="global">通用卡池（${allPools.length}）</button>
+      <button class="switch-tab ${ownPools.length ? 'active' : ''}" data-scope="own" data-theme-state="${ownPools.length ? 'active' : 'inactive'}" aria-pressed="${Boolean(ownPools.length)}">专有卡池${ownPools.length ? `（${ownPools.length}）` : ''}</button>
+      <button class="switch-tab ${ownPools.length ? '' : 'active'}" data-scope="global" data-theme-state="${ownPools.length ? 'inactive' : 'active'}" aria-pressed="${!ownPools.length}">通用卡池（${allPools.length}）</button>
     </div>
     <div class="gacha-scope" data-scope-panel="own" ${ownPools.length ? '' : 'hidden'}>
       ${ownPools.length

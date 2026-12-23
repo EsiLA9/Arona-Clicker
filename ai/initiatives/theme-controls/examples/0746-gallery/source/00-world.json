@@ -1,0 +1,810 @@
+{
+  "name": "Theme VI · 独立验收展厅",
+  "version": "1.0.0",
+  "inits": [
+    {
+      "id": "theme-controls-0746-proof:init:gallery",
+      "name": "Theme VI · 独立验收展厅",
+      "description": "九组合加四个策略与重接对照，可免费获得每个招募设施。",
+      "defaultAreas": [
+        "theme-controls-0746-proof:area:gallery"
+      ],
+      "purchaseCost": [],
+      "enterEffects": [
+        {
+          "first": true,
+          "effects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:pyroxene",
+              "value": 1200
+            },
+            {
+              "op": "addEnhancement",
+              "target": "",
+              "value": "base:enhancement:user-theme-editor"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "areas": [
+    {
+      "id": "theme-controls-0746-proof:area:gallery",
+      "initId": "theme-controls-0746-proof:init:gallery",
+      "name": "配色与招募展厅",
+      "description": "各设施是独立实例。",
+      "defaultSpots": [
+        "theme-controls-0746-proof:spot:self-follow",
+        "theme-controls-0746-proof:spot:self-patch",
+        "theme-controls-0746-proof:spot:self-own",
+        "theme-controls-0746-proof:spot:group-follow",
+        "theme-controls-0746-proof:spot:group-patch",
+        "theme-controls-0746-proof:spot:group-own",
+        "theme-controls-0746-proof:spot:subtree-follow",
+        "theme-controls-0746-proof:spot:subtree-patch",
+        "theme-controls-0746-proof:spot:subtree-own",
+        "theme-controls-0746-proof:spot:own-group",
+        "theme-controls-0746-proof:spot:own-subtree",
+        "theme-controls-0746-proof:spot:reconnect-subtree",
+        "theme-controls-0746-proof:spot:reconnect-self",
+        "theme-controls-0746-proof:spot:control"
+      ]
+    }
+  ],
+  "spots": [
+    {
+      "id": "theme-controls-0746-proof:spot:self-follow",
+      "areaId": "theme-controls-0746-proof:area:gallery",
+      "name": "self-follow｜配色 self · 绘制 follow/self",
+      "description": "获取后点击招募；比较配色范围与绘制范围。",
+      "purchaseOptions": [
+        {
+          "id": "free",
+          "costs": []
+        }
+      ],
+      "maxLevel": 1,
+      "levelUpgrades": [],
+      "tags": [],
+      "functionalities": [
+        {
+          "id": "gacha",
+          "kind": "gacha"
+        }
+      ],
+      "gachaPools": [
+        "base:gachapool:regular"
+      ],
+      "theme": {
+        "presentation": {
+          "hosts": [
+            {
+              "id": "card",
+              "localTheme": {
+                "reach": "self",
+                "roleColors": {
+                  "primary": {
+                    "kind": "literal",
+                    "hex": "#b52840"
+                  }
+                }
+              },
+              "paintPolicy": {
+                "mode": "follow",
+                "reach": "self"
+              },
+              "layers": [
+                {
+                  "kind": "image",
+                  "value": "base:background(pic):hoshino",
+                  "opacity": 0.5
+                }
+              ],
+              "opacity": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "theme-controls-0746-proof:spot:self-patch",
+      "areaId": "theme-controls-0746-proof:area:gallery",
+      "name": "self-patch｜配色 self · 绘制 patch/self",
+      "description": "获取后点击招募；比较配色范围与绘制范围。",
+      "purchaseOptions": [
+        {
+          "id": "free",
+          "costs": []
+        }
+      ],
+      "maxLevel": 1,
+      "levelUpgrades": [],
+      "tags": [],
+      "functionalities": [
+        {
+          "id": "gacha",
+          "kind": "gacha"
+        }
+      ],
+      "gachaPools": [
+        "base:gachapool:regular"
+      ],
+      "theme": {
+        "presentation": {
+          "hosts": [
+            {
+              "id": "card",
+              "localTheme": {
+                "reach": "self",
+                "roleColors": {
+                  "primary": {
+                    "kind": "literal",
+                    "hex": "#b52840"
+                  }
+                }
+              },
+              "paintPolicy": {
+                "mode": "patch",
+                "reach": "self",
+                "take": [
+                  "background",
+                  "backgroundEffect"
+                ]
+              },
+              "layers": [
+                {
+                  "kind": "image",
+                  "value": "base:background(pic):hoshino",
+                  "opacity": 0.5
+                }
+              ],
+              "opacity": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "theme-controls-0746-proof:spot:self-own",
+      "areaId": "theme-controls-0746-proof:area:gallery",
+      "name": "self-own｜配色 self · 绘制 own/self",
+      "description": "获取后点击招募；比较配色范围与绘制范围。",
+      "purchaseOptions": [
+        {
+          "id": "free",
+          "costs": []
+        }
+      ],
+      "maxLevel": 1,
+      "levelUpgrades": [],
+      "tags": [],
+      "functionalities": [
+        {
+          "id": "gacha",
+          "kind": "gacha"
+        }
+      ],
+      "gachaPools": [
+        "base:gachapool:regular"
+      ],
+      "theme": {
+        "presentation": {
+          "hosts": [
+            {
+              "id": "card",
+              "localTheme": {
+                "reach": "self",
+                "roleColors": {
+                  "primary": {
+                    "kind": "literal",
+                    "hex": "#b52840"
+                  }
+                }
+              },
+              "paintPolicy": {
+                "mode": "own",
+                "reach": "self"
+              },
+              "layers": [
+                {
+                  "kind": "image",
+                  "value": "base:background(pic):hoshino",
+                  "opacity": 0.5
+                }
+              ],
+              "opacity": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "theme-controls-0746-proof:spot:group-follow",
+      "areaId": "theme-controls-0746-proof:area:gallery",
+      "name": "group-follow｜配色 group · 绘制 follow/self",
+      "description": "获取后点击招募；比较配色范围与绘制范围。",
+      "purchaseOptions": [
+        {
+          "id": "free",
+          "costs": []
+        }
+      ],
+      "maxLevel": 1,
+      "levelUpgrades": [],
+      "tags": [],
+      "functionalities": [
+        {
+          "id": "gacha",
+          "kind": "gacha"
+        }
+      ],
+      "gachaPools": [
+        "base:gachapool:regular"
+      ],
+      "theme": {
+        "presentation": {
+          "hosts": [
+            {
+              "id": "card",
+              "localTheme": {
+                "reach": "group",
+                "roleColors": {
+                  "primary": {
+                    "kind": "literal",
+                    "hex": "#b52840"
+                  }
+                }
+              },
+              "paintPolicy": {
+                "mode": "follow",
+                "reach": "self"
+              },
+              "layers": [
+                {
+                  "kind": "image",
+                  "value": "base:background(pic):hoshino",
+                  "opacity": 0.5
+                }
+              ],
+              "opacity": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "theme-controls-0746-proof:spot:group-patch",
+      "areaId": "theme-controls-0746-proof:area:gallery",
+      "name": "group-patch｜配色 group · 绘制 patch/self",
+      "description": "获取后点击招募；比较配色范围与绘制范围。",
+      "purchaseOptions": [
+        {
+          "id": "free",
+          "costs": []
+        }
+      ],
+      "maxLevel": 1,
+      "levelUpgrades": [],
+      "tags": [],
+      "functionalities": [
+        {
+          "id": "gacha",
+          "kind": "gacha"
+        }
+      ],
+      "gachaPools": [
+        "base:gachapool:regular"
+      ],
+      "theme": {
+        "presentation": {
+          "hosts": [
+            {
+              "id": "card",
+              "localTheme": {
+                "reach": "group",
+                "roleColors": {
+                  "primary": {
+                    "kind": "literal",
+                    "hex": "#b52840"
+                  }
+                }
+              },
+              "paintPolicy": {
+                "mode": "patch",
+                "reach": "self",
+                "take": [
+                  "background",
+                  "backgroundEffect"
+                ]
+              },
+              "layers": [
+                {
+                  "kind": "image",
+                  "value": "base:background(pic):hoshino",
+                  "opacity": 0.5
+                }
+              ],
+              "opacity": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "theme-controls-0746-proof:spot:group-own",
+      "areaId": "theme-controls-0746-proof:area:gallery",
+      "name": "group-own｜配色 group · 绘制 own/self",
+      "description": "获取后点击招募；比较配色范围与绘制范围。",
+      "purchaseOptions": [
+        {
+          "id": "free",
+          "costs": []
+        }
+      ],
+      "maxLevel": 1,
+      "levelUpgrades": [],
+      "tags": [],
+      "functionalities": [
+        {
+          "id": "gacha",
+          "kind": "gacha"
+        }
+      ],
+      "gachaPools": [
+        "base:gachapool:regular"
+      ],
+      "theme": {
+        "presentation": {
+          "hosts": [
+            {
+              "id": "card",
+              "localTheme": {
+                "reach": "group",
+                "roleColors": {
+                  "primary": {
+                    "kind": "literal",
+                    "hex": "#b52840"
+                  }
+                }
+              },
+              "paintPolicy": {
+                "mode": "own",
+                "reach": "self"
+              },
+              "layers": [
+                {
+                  "kind": "image",
+                  "value": "base:background(pic):hoshino",
+                  "opacity": 0.5
+                }
+              ],
+              "opacity": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "theme-controls-0746-proof:spot:subtree-follow",
+      "areaId": "theme-controls-0746-proof:area:gallery",
+      "name": "subtree-follow｜配色 subtree · 绘制 follow/self",
+      "description": "获取后点击招募；比较配色范围与绘制范围。",
+      "purchaseOptions": [
+        {
+          "id": "free",
+          "costs": []
+        }
+      ],
+      "maxLevel": 1,
+      "levelUpgrades": [],
+      "tags": [],
+      "functionalities": [
+        {
+          "id": "gacha",
+          "kind": "gacha"
+        }
+      ],
+      "gachaPools": [
+        "base:gachapool:regular"
+      ],
+      "theme": {
+        "presentation": {
+          "hosts": [
+            {
+              "id": "card",
+              "localTheme": {
+                "reach": "subtree",
+                "roleColors": {
+                  "primary": {
+                    "kind": "literal",
+                    "hex": "#b52840"
+                  }
+                }
+              },
+              "paintPolicy": {
+                "mode": "follow",
+                "reach": "self"
+              },
+              "layers": [
+                {
+                  "kind": "image",
+                  "value": "base:background(pic):hoshino",
+                  "opacity": 0.5
+                }
+              ],
+              "opacity": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "theme-controls-0746-proof:spot:subtree-patch",
+      "areaId": "theme-controls-0746-proof:area:gallery",
+      "name": "subtree-patch｜配色 subtree · 绘制 patch/self",
+      "description": "获取后点击招募；比较配色范围与绘制范围。",
+      "purchaseOptions": [
+        {
+          "id": "free",
+          "costs": []
+        }
+      ],
+      "maxLevel": 1,
+      "levelUpgrades": [],
+      "tags": [],
+      "functionalities": [
+        {
+          "id": "gacha",
+          "kind": "gacha"
+        }
+      ],
+      "gachaPools": [
+        "base:gachapool:regular"
+      ],
+      "theme": {
+        "presentation": {
+          "hosts": [
+            {
+              "id": "card",
+              "localTheme": {
+                "reach": "subtree",
+                "roleColors": {
+                  "primary": {
+                    "kind": "literal",
+                    "hex": "#b52840"
+                  }
+                }
+              },
+              "paintPolicy": {
+                "mode": "patch",
+                "reach": "self",
+                "take": [
+                  "background",
+                  "backgroundEffect"
+                ]
+              },
+              "layers": [
+                {
+                  "kind": "image",
+                  "value": "base:background(pic):hoshino",
+                  "opacity": 0.5
+                }
+              ],
+              "opacity": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "theme-controls-0746-proof:spot:subtree-own",
+      "areaId": "theme-controls-0746-proof:area:gallery",
+      "name": "subtree-own｜配色 subtree · 绘制 own/self",
+      "description": "获取后点击招募；比较配色范围与绘制范围。",
+      "purchaseOptions": [
+        {
+          "id": "free",
+          "costs": []
+        }
+      ],
+      "maxLevel": 1,
+      "levelUpgrades": [],
+      "tags": [],
+      "functionalities": [
+        {
+          "id": "gacha",
+          "kind": "gacha"
+        }
+      ],
+      "gachaPools": [
+        "base:gachapool:regular"
+      ],
+      "theme": {
+        "presentation": {
+          "hosts": [
+            {
+              "id": "card",
+              "localTheme": {
+                "reach": "subtree",
+                "roleColors": {
+                  "primary": {
+                    "kind": "literal",
+                    "hex": "#b52840"
+                  }
+                }
+              },
+              "paintPolicy": {
+                "mode": "own",
+                "reach": "self"
+              },
+              "layers": [
+                {
+                  "kind": "image",
+                  "value": "base:background(pic):hoshino",
+                  "opacity": 0.5
+                }
+              ],
+              "opacity": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "theme-controls-0746-proof:spot:own-group",
+      "areaId": "theme-controls-0746-proof:area:gallery",
+      "name": "own-group｜配色 subtree · 绘制 own/group",
+      "description": "获取后点击招募；比较配色范围与绘制范围。",
+      "purchaseOptions": [
+        {
+          "id": "free",
+          "costs": []
+        }
+      ],
+      "maxLevel": 1,
+      "levelUpgrades": [],
+      "tags": [],
+      "functionalities": [
+        {
+          "id": "gacha",
+          "kind": "gacha"
+        }
+      ],
+      "gachaPools": [
+        "base:gachapool:regular"
+      ],
+      "theme": {
+        "presentation": {
+          "hosts": [
+            {
+              "id": "card",
+              "localTheme": {
+                "reach": "subtree",
+                "roleColors": {
+                  "primary": {
+                    "kind": "literal",
+                    "hex": "#b52840"
+                  }
+                }
+              },
+              "paintPolicy": {
+                "mode": "own",
+                "reach": "group"
+              },
+              "layers": [
+                {
+                  "kind": "image",
+                  "value": "base:background(pic):hoshino",
+                  "opacity": 0.5
+                }
+              ],
+              "opacity": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "theme-controls-0746-proof:spot:own-subtree",
+      "areaId": "theme-controls-0746-proof:area:gallery",
+      "name": "own-subtree｜配色 subtree · 绘制 own/subtree",
+      "description": "获取后点击招募；比较配色范围与绘制范围。",
+      "purchaseOptions": [
+        {
+          "id": "free",
+          "costs": []
+        }
+      ],
+      "maxLevel": 1,
+      "levelUpgrades": [],
+      "tags": [],
+      "functionalities": [
+        {
+          "id": "gacha",
+          "kind": "gacha"
+        }
+      ],
+      "gachaPools": [
+        "base:gachapool:regular"
+      ],
+      "theme": {
+        "presentation": {
+          "hosts": [
+            {
+              "id": "card",
+              "localTheme": {
+                "reach": "subtree",
+                "roleColors": {
+                  "primary": {
+                    "kind": "literal",
+                    "hex": "#b52840"
+                  }
+                }
+              },
+              "paintPolicy": {
+                "mode": "own",
+                "reach": "subtree"
+              },
+              "layers": [
+                {
+                  "kind": "image",
+                  "value": "base:background(pic):hoshino",
+                  "opacity": 0.5
+                }
+              ],
+              "opacity": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "theme-controls-0746-proof:spot:reconnect-subtree",
+      "areaId": "theme-controls-0746-proof:area:gallery",
+      "name": "reconnect-subtree｜配色 subtree · 绘制 own/subtree",
+      "description": "操作重接 subtree",
+      "purchaseOptions": [
+        {
+          "id": "free",
+          "costs": []
+        }
+      ],
+      "maxLevel": 1,
+      "levelUpgrades": [],
+      "tags": [],
+      "functionalities": [
+        {
+          "id": "gacha",
+          "kind": "gacha"
+        }
+      ],
+      "gachaPools": [
+        "base:gachapool:regular"
+      ],
+      "theme": {
+        "presentation": {
+          "hosts": [
+            {
+              "id": "card",
+              "localTheme": {
+                "reach": "subtree",
+                "roleColors": {
+                  "primary": {
+                    "kind": "literal",
+                    "hex": "#b52840"
+                  }
+                }
+              },
+              "paintPolicy": {
+                "mode": "own",
+                "reach": "subtree"
+              },
+              "layers": [
+                {
+                  "kind": "image",
+                  "value": "base:background(pic):hoshino",
+                  "opacity": 0.5
+                }
+              ],
+              "opacity": 1
+            },
+            {
+              "id": "card.action",
+              "paintPolicy": {
+                "mode": "follow",
+                "reach": "subtree"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "theme-controls-0746-proof:spot:reconnect-self",
+      "areaId": "theme-controls-0746-proof:area:gallery",
+      "name": "reconnect-self｜配色 subtree · 绘制 own/subtree",
+      "description": "操作重接 self",
+      "purchaseOptions": [
+        {
+          "id": "free",
+          "costs": []
+        }
+      ],
+      "maxLevel": 1,
+      "levelUpgrades": [],
+      "tags": [],
+      "functionalities": [
+        {
+          "id": "gacha",
+          "kind": "gacha"
+        }
+      ],
+      "gachaPools": [
+        "base:gachapool:regular"
+      ],
+      "theme": {
+        "presentation": {
+          "hosts": [
+            {
+              "id": "card",
+              "localTheme": {
+                "reach": "subtree",
+                "roleColors": {
+                  "primary": {
+                    "kind": "literal",
+                    "hex": "#b52840"
+                  }
+                }
+              },
+              "paintPolicy": {
+                "mode": "own",
+                "reach": "subtree"
+              },
+              "layers": [
+                {
+                  "kind": "image",
+                  "value": "base:background(pic):hoshino",
+                  "opacity": 0.5
+                }
+              ],
+              "opacity": 1
+            },
+            {
+              "id": "card.action",
+              "paintPolicy": {
+                "mode": "follow",
+                "reach": "self"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "theme-controls-0746-proof:spot:control",
+      "areaId": "theme-controls-0746-proof:area:gallery",
+      "name": "普通对照（未指定主题）",
+      "description": "对照整页颜色和邻卡独立性。",
+      "purchaseOptions": [
+        {
+          "id": "free",
+          "costs": []
+        }
+      ],
+      "maxLevel": 1,
+      "levelUpgrades": [],
+      "tags": [],
+      "functionalities": [
+        {
+          "id": "gacha",
+          "kind": "gacha"
+        }
+      ],
+      "gachaPools": [
+        "base:gachapool:regular"
+      ]
+    }
+  ]
+}

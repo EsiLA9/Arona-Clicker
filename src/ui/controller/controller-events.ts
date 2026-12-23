@@ -319,9 +319,10 @@ export function bindEvents(ctrl: UIController): () => void {
     ctrl.refreshLogPanel(false);
   })));
   on('themeChanged', () => ctrl.scheduleRender());
-  on('entityThemeChanged', () => ctrl.scheduleRender());
+  on('entityThemeChanged', event => {if(event.type==='entityThemeChanged'&&ctrl.nextTheme)ctrl.themeSession.invalidateEntity(event.entityKey);ctrl.scheduleRender();});
   on('entityPresentationChanged', event => {
     if (event.type !== 'entityPresentationChanged') return;
+    if(ctrl.nextTheme)ctrl.themeSession.invalidateEntity(event.entityKey);
     ctrl.refreshEntityPresentation(event.entityKey);
     if (event.entityKey.startsWith('variant:')) refreshCharacterCollectionOnce();
   });

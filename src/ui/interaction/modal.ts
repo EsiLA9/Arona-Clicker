@@ -11,7 +11,16 @@
 // 挂载于 body 级（同 floating-tooltip），不随 #app 重建而丢失。
 // ============================================================
 
+export interface ModalCandidate {
+  root:HTMLElement; panel:HTMLElement; previous?:HTMLElement;
+  opener:()=>HTMLElement|null|undefined;
+  publish:()=>void;
+}
 export interface ModalOptions {
+  /** Business template, not author content. Bind actions while the panel is still detached. */
+  template?:'spot-gacha';
+  bind?:(panel:HTMLElement)=>void;
+  mount?:(candidate:ModalCandidate)=>void;
   id?: string;
   /** 标题（自动转义）。 */
   title?: string;
@@ -166,16 +175,10 @@ export class ModalManager {
     panel.dataset.themeHostId='modal';
     const view: Presentation = { root, panel, options: opts,
       openers: opts.returnFocus ? [...inherited, opts.returnFocus] : inherited,
-      presentationOpeners:opts.presentationOpener?[opts.presentationOpener]:previous&&active&&owns(previous,active)?previous.presentationOpeners:undefined, related: new Set() };
+      presentationOpeners:opts.presentationOpener?[opts.presentationOpener]:undefined, related: new Set() };
 
-    if (previous) this.release(previous, 'replace', false);
-    // A close callback may deliberately open another modal or retire this host.
-    if (intent !== this.generation || this.listeners.signal.aborted) return panel;
-    if (!this.listening) {
-      this.listening = true;
-      doc.addEventListener('keydown', this.onKeydown, { signal: this.listeners.signal });
-      doc.addEventListener('focusin', this.onFocus, { signal: this.listeners.signal });
-    }
+    if(opts.template)root.dataset.modalTemplate=opts.template;
+    opts.bind?.(panel);
     root.addEventListener('click', event => {
       if (this.current !== view || top(doc) !== view || !(event.target instanceof Element)) return;
       const close = event.target.closest('.modal-close');
@@ -189,25 +192,49 @@ export class ModalManager {
     });
     const stack = stacks.get(doc) ?? [];
     if (!stacks.has(doc)) stacks.set(doc, stack);
-    this.current = view;
-    stack.push(view);
-    doc.body.append(root);
-    focusWithin(view, false);
+    const publish=()=>{
+      if(intent!==this.generation||this.listeners.signal.aborted)throw Error('modal-intent-expired');
+      // Until append succeeds the old view and all its listeners remain live.
+      doc.body.append(root);
+      const index=previous?stack.indexOf(previous):-1;
+      if(index>=0)stack.splice(index,1);
+      this.current=view;stack.push(view);
+      if(previous)previous.root.remove();
+    };
+    try{
+      if(opts.mount)opts.mount({root,panel,previous:previous?.root,opener:()=>this.resolveOpener(view),publish});
+      else publish();
+    }catch(error){
+      root.remove();const index=stack.indexOf(view);if(index>=0)stack.splice(index,1);
+      if(this.current===view){this.current=previous;if(previous){doc.body.append(previous.root);stack.push(previous);}if(active?.isConnected)focus(active);}
+      throw error;
+    }
+    if (!this.listening) {
+      this.listening = true;
+      doc.addEventListener('keydown', this.onKeydown, { signal: this.listeners.signal });
+      doc.addEventListener('focusin', this.onFocus, { signal: this.listeners.signal });
+    }
+    previous?.options.onClose?.('replace');
+    if(this.current===view&&intent===this.generation)focusWithin(view,false);
     return panel;
   }
 
   /** Presentation follows the opening host rather than the body placement.
    * Resolve an existing replacement trigger when the original is reconstructed. */
-  presentationOpener(target:Node):HTMLElement|undefined {
-    const view=this.current;if(!view||!(view.root===target||owns(view,target)))return;
-    for(const resolve of view.presentationOpeners??view.openers){
-      const candidate=resolve();
-      if(candidate?.isConnected&&!owns(view,candidate))return candidate;
-      if(candidate?.id){
-        const replacement=view.root.ownerDocument.getElementById(candidate.id);
-        if(replacement&&!owns(view,replacement))return replacement;
-      }
+  private resolveOpener(view:Presentation):HTMLElement|null|undefined {
+    if(!view.presentationOpeners)return;
+    for(const resolve of view.presentationOpeners){
+      const el=resolve();if(el?.isConnected&&!owns(view,el))return el;
     }
+    return null;
+  }
+  closeIfOriginLost():boolean{
+    if(!this.current||this.resolveOpener(this.current)!==null)return false;
+    this.close();return true;
+  }
+  presentationOpener(target:Node):HTMLElement|null|undefined {
+    const view=this.current;if(!view||!(view.root===target||owns(view,target)))return;
+    return this.resolveOpener(view);
   }
   /** Register a separately positioned, session-bound control surface (e.g. theme layers). */
   include(panel: HTMLElement, surface: HTMLElement): void {
@@ -221,6 +248,7 @@ export class ModalManager {
   }
 
   close(): void {
+    ++this.generation;
     const view = this.current;
     if (view) this.release(view, 'close', true);
   }

@@ -13,6 +13,7 @@ const equal=(a:unknown,b:unknown)=>a===b||JSON.stringify(a)===JSON.stringify(b);
  * dependents may leave pointer/disabled feedback entirely to CSS. Ordinary
  * buttons, subscribed custom renderers and backing producers still solve. */
 export function nativeStateOnly(item:ConsumerBinding):boolean{
+  if(item.nativePlans)return true;
   return canUseFixedNativeState(item.node,item.surface.ownership,item.backingChildren.length>0||item.styleChildren.length>0)
     &&Object.keys(item.plan.vars).length===0&&Object.keys(item.plan.styles).length===0&&item.plan.children.length===0;
 }

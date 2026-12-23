@@ -29,7 +29,7 @@ async function mountCase(reach,mode,policyReach,spot,neighbor,reentry=false){
     id:'card',localTheme:{reach,roleColors:{primary:{kind:'literal',hex:'#b52840'}}},
     paintPolicy:policy,layers:[{kind:'image',value:'base:background(pic):hoshino',opacity:.5}],opacity:1
   }]}};
-  if(reentry)theme.presentation.hosts.push({id:'card.action',paintPolicy:{mode:'follow',reach:'subtree'}});
+  if(reentry)theme.presentation.hosts.push({id:'card.action',paintPolicy:{mode:'follow',reach:reentry===true?'subtree':reentry}});
   target.theme=theme;
   if(target.presentation?.default)target.presentation.default.theme=theme;
   const sibling=base.spots.find(row=>row.id===neighbor);
@@ -164,7 +164,7 @@ export async function runThemeScopeProof(api){
     // Color reach remains subtree throughout. Only the independent painting
     // reach changes: own on same group, own through descendants, or a trusted
     // card-action reentry with an explicit scope. No new author renderer.
-    for(const [policyReach,reentry] of (focus?[]:[['group',false],['subtree',false],['subtree',true]])){
+    for(const [policyReach,reentry] of (focus?[]:[['group',false],['subtree',false],['subtree',true],['subtree','self']])){
       const row={mode:'own',reach:'subtree',policyReach,reentry};report.policyRows.push(row);
       row.workDraft=await evaluate('('+mountCase.toString()+')('+['subtree','own',policyReach,spot,neighbor,reentry].map(x=>JSON.stringify(x)).join(',')+')');
       await openNext();
@@ -209,11 +209,15 @@ export async function runThemeScopeProof(api){
           await evaluate('(()=>{const p=__nativeOwnProof;p.observer.disconnect();for(const [k,v] of Object.entries(p.originals))if(v)CSSStyleSheet.prototype[k]=v;delete globalThis.__nativeOwnProof})()');
         }
       }
-      if(policyReach==='group'||reentry){
+      {
         await clickVisible(button);row.portal=await wait(async()=>{const info=await read(modal);return info?.key&&info},'policy exit portal');
         row.wrapper=await read('.app-modal');
         row.portalOpener=await evaluate(`(()=>{const o=themeVIScope.ctrl.modal.presentationOpener(document.querySelector('.app-modal'));return o?{html:o.outerHTML.slice(0,900),connected:o.isConnected,receipt:themeVIScope.ctrl.themeSession.receipt(o)?.plan.key}:null})()`);
-        assert.equal(row.portal.primary,red,'color subtree or policy group exit lost source');
+        assert.equal(row.wrapper.ownership.mode,policyReach==='subtree'&&reentry!==true?'own':'follow','overlay paint ownership');
+        assert.equal(row.portal.ownership.mode,row.wrapper.ownership.mode,'panel paint ownership');
+        assert.ok(row.portal.sources.colors.some(s=>s.owner.hostId==='card'),'logical card color source lost');
+        if(row.portal.ownership.mode==='own'){assert.deepEqual(row.portal.vars,[]);assert.deepEqual(row.portal.styles,[]);}
+        else assert.equal(row.portal.primary,red,'color subtree or policy group exit lost source');
         row.portalScreenshot=await camera('policy-'+policyReach+'-'+reentry+'-modal');
         await clickVisible('.app-modal .modal-close');
       }

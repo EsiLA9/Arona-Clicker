@@ -23,6 +23,18 @@ const shape=`<article data-next-host-id="card" id="A" data-next-theme-kind="area
  <button id="B" data-next-host-id="card.action"><div data-next-host-id="bare" id="C" data-next-control-group="new"><i id="D" data-next-host-id="bare"></i></div></button>
  </article><article data-next-host-id="card" id="E"></article>`;
 describe('Theme VI effective declarations and physical sampling',()=>{
+  it.each([['backing','backingParent'],['logicalParent','themeParent'],['opener','opener']] as const)
+  ('rejects missing explicit %s before theme lookup or fallback', (field,relation)=>{
+    const f=fixture('<section id="canvas"></section><button id="action"></button>');
+    const root=f.container,canvas=root.querySelector<HTMLElement>('#canvas')!,button=root.querySelector<HTMLElement>('#action')!;
+    const run=()=>collectNextConsumerPlans(root,f.context,undefined,{root,canvas,placements:[
+      {host:root,hostId:'global',instanceId:'root',independent:true},
+      {host:canvas,hostId:'global',instanceId:'canvas'},
+      {host:button,hostId:'header.button',instanceId:'action',[field]:document.createElement('aside')}
+    ]});
+    let issue:unknown;try {run();}catch(error){issue=error;}
+    expect(issue).toMatchObject({code:'control-parent-missing',relation,viewId:'test',instance:{instanceId:'action'}});
+  });
   it.each([['self',['#ff0000','#0000ff','#0000ff','#0000ff','#0000ff']],['group',['#ff0000','#ff0000','#0000ff','#0000ff','#0000ff']],['subtree',['#ff0000','#ff0000','#ff0000','#ff0000','#0000ff']]] as const)
   ('replays original sources according to %s', (reach,expected)=>{
     const f=fixture(shape,{red:{reach,roleColors:{primary:paint('#ff0000')}}});

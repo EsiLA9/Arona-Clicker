@@ -203,7 +203,7 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
     spotFunctionalitySystem: methods(() => source.spotFunctionalitySystem, 'definitionsOf', 'functionalitiesOf', 'hasFunctionality'),
     shopService: methods(() => source.shopService, 'getShop', 'listResourceDefinitions', 'availability', 'quote', 'unitPrice'),
     statsService: methods(() => source.statsService, 'getSnapshot', 'getContext', 'characterStatistics', 'evaluate', 'hasCompletedStoryThisRun'),
-    pics: methods(() => source.pics, 'urlOf', 'defOf', 'list'),
+    pics: methods(() => source.pics, 'urlOf', 'defOf', 'list','onChanged'),
     userThemeService: methods(() => source.userThemeService, 'get', 'capability'),
     story: methods(() => source.story, 'getActiveStoryChannel', 'getPlaybackView', 'getReplayPlaybackView', 'getReplayStoryView',
       'getReplaySendState', 'getAreaStoryDeliveries', 'hasCompletedStory', 'getStoryReplayStatus', 'getStoryDirectory', 'readyStepCount',

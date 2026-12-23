@@ -33,28 +33,33 @@ export class NextPipeline {
     if(!this.committedStamp||this.offered||writes.some(w=>!this.current.has(w.host)))return false;
     return this.commit(this.prepare(this.committedStamp.inputRevision,writes),undefined,true);
   }
-  commit(candidate:ThemeCandidate,publish?:()=>void,partial=false):boolean {
+  /** Commit only the enumerated registrations and removals, keeping the untouched graph in place. */
+  replace(inputRevision:string,writes:readonly ThemeWrite[],removed:ReadonlySet<HTMLElement>,publish?:()=>void){
+    if(!this.committedStamp||this.offered)return false;
+    return this.commit(this.prepare(inputRevision,writes),publish,true,removed);
+  }
+  commit(candidate:ThemeCandidate,publish?:()=>void,partial=false,removed?:ReadonlySet<HTMLElement>):boolean {
     if(this.dead||candidate!==this.offered||candidate.epoch!==this.epoch)return false;
     this.offered=undefined;
     const touched:HTMLElement[]=[];
     // A child resolving physical CSS inheritance must see its parent's candidate,
     // even if the writer visits it first. A pointer update must not copy the whole forest.
     const target:PlanLookup=partial?{
-      has:host=>candidate.plans.has(host)||this.current.has(host),
-      get:host=>candidate.plans.get(host)??this.current.get(host),
+      has:host=>candidate.plans.has(host)||(!removed?.has(host)&&this.current.has(host)),
+      get:host=>candidate.plans.get(host)??(removed?.has(host)?undefined:this.current.get(host)),
     }:candidate.plans;
     try {
       for(const [host,plan] of candidate.plans){
         touched.push(host); this.write(host,plan,target);
       }
-      if(!partial)for(const host of this.current.keys()) if(!candidate.plans.has(host)){
+      for(const host of partial?removed??[]:this.current.keys()) if(!candidate.plans.has(host)){
         touched.push(host);this.clear(host);
       }
       publish?.();
     } catch(error) {
       try {this.restore(touched,error);} finally {candidate.release();}
     }
-    if(partial)for(const [host,plan] of candidate.plans)this.current.set(host,plan);
+    if(partial){for(const host of removed??[])this.current.delete(host);for(const [host,plan] of candidate.plans)this.current.set(host,plan);}
     else this.current=new Map(candidate.plans);
     this.committedStamp={epoch:candidate.epoch,inputRevision:candidate.inputRevision,planCount:this.current.size};candidate.release();return true;
   }

@@ -72,34 +72,45 @@ export function openGachaModal(ctrl: UIController): void {
 }
 
 /** Spot 招募弹窗：专有卡池 / 通用卡池 经 Switch 切换。 */
-export function openSpotGachaModal(ctrl: UIController, spotId: string, scope: 'own' | 'global' = 'own',opener?:HTMLElement): void {
+export function openSpotGachaModal(ctrl: UIController, spotId: string, scope: 'own' | 'global' = 'own',opener?:HTMLElement|null): void {
   const spot = ctrl.game.world.spots.get(spotId);
   if (!spot || !ctrl.game.spotFunctionalitySystem.hasFunctionality(spot, ctrl.game.state, 'gacha')) return;
-  const column=opener?.closest<HTMLElement>('[data-column-instance]')?.dataset.columnInstance;
-  const presentationOpener=opener?()=>opener.isConnected?opener:[...ctrl.root.querySelectorAll<HTMLElement>('[data-open-spot-gacha]')].find(button=>
-    button.dataset.openSpotGacha===spotId&&button.closest<HTMLElement>('[data-column-instance]')?.dataset.columnInstance===column):undefined;
-  const modalEl = ctrl.modal.open({
-    presentationOpener,
+  const origin=opener;
+  if(!origin){ctrl.modal.closeIfOriginLost();ctrl.toast.show('招募入口已关闭，请从设施重新进入。','error');return;}
+  const originColumn=origin.closest<HTMLElement>('[data-column-instance]')?.dataset.columnInstance;
+  const actionMatch=(button:HTMLElement)=>button.dataset.openSpotGacha===spotId&&button.closest<HTMLElement>('[data-column-instance]')?.dataset.columnInstance===originColumn;
+  const presentationOpener=()=>{
+    if(ctrl.root.contains(origin)&&actionMatch(origin))return origin;
+    const matches=[...ctrl.root.querySelectorAll<HTMLElement>('[data-open-spot-gacha]')].filter(actionMatch);
+    return matches.length===1?matches[0]:null;
+  };
+  try{ctrl.modal.open({
+    template:'spot-gacha',presentationOpener,returnFocus:presentationOpener,
+    mount:ctrl.nextTheme?candidate=>ctrl.themeSession.mountPortal(candidate):undefined,
     title: `招募 · ${spot.name}`,
     body: renderSpotGachaBody(modalContext(ctrl), spotId),
     width: 560,
-  });
-  // 弹窗位于 body 级 .app-modal，单独绑定 Switch 与抽取按钮
+    bind:modalEl=>{
+  // 监听器在首次发布前就绪。
   modalEl.querySelectorAll<HTMLButtonElement>('[data-gacha-scope-switch] .switch-tab').forEach(tab => {
     tab.addEventListener('click', () => {
       const scope = tab.dataset.scope!;
-      modalEl.querySelectorAll('[data-gacha-scope-switch] .switch-tab').forEach(t => t.classList.toggle('active', t === tab));
+      modalEl.querySelectorAll<HTMLElement>('[data-gacha-scope-switch] .switch-tab').forEach(t => {
+        const selected=t===tab;t.classList.toggle('active',selected);
+        t.dataset.themeState=selected?'active':'inactive';t.setAttribute('aria-pressed',String(selected));
+      });
       modalEl.querySelectorAll<HTMLElement>('[data-scope-panel]').forEach(panel => {
         panel.hidden = panel.dataset.scopePanel !== scope;
       });
     });
   });
   if (scope === 'global') modalEl.querySelector<HTMLButtonElement>('[data-gacha-scope-switch] [data-scope="global"]')?.click();
-  bindGachaButtons(ctrl, modalEl.querySelectorAll<HTMLButtonElement>('[data-gacha]'), spotId);
+  bindGachaButtons(ctrl, modalEl.querySelectorAll<HTMLButtonElement>('[data-gacha]'), spotId,presentationOpener);
+  }});}catch(error){ctrl.toast.show(escapeHtml('招募窗口未打开：'+(error instanceof Error?error.message:String(error))),'error');}
 }
 
 /** 绑定抽取按钮（root 内与弹窗内共用）。 */
-export function bindGachaButtons(ctrl: UIController, buttons: NodeListOf<HTMLButtonElement>, spotId?: string): void {
+export function bindGachaButtons(ctrl: UIController, buttons: NodeListOf<HTMLButtonElement>, spotId?: string,origin?:()=>HTMLElement|null|undefined): void {
   if (!buttons.length) return;
   const surface = ctrl.getCurrentSurfaceToken();
   const ctx = modalContext(ctrl);
@@ -132,7 +143,7 @@ export function bindGachaButtons(ctrl: UIController, buttons: NodeListOf<HTMLBut
       if (outcome.status === 'rejected') {
         ctrl.toast.show(escapeHtml(commerceRejected(ctx, '抽取', outcome.reason, outcome.detail?.quote.payment)), 'error');
         if (host) {
-          if (spotId) openSpotGachaModal(ctrl, spotId, own ? 'own' : 'global');
+          if (spotId) openSpotGachaModal(ctrl, spotId, own ? 'own' : 'global',origin?.()??undefined);
           else openGachaModal(ctrl);
         } else ctrl.refreshPanels(['right']);
         return;
@@ -155,9 +166,10 @@ export function bindGachaButtons(ctrl: UIController, buttons: NodeListOf<HTMLBut
         : stop ? countLabel + ` · 第 ${stop.at} 抽停止：` + commerceReason(stop.reason)
         : countLabel + (outcome.notificationWarnings.length ? ' · 部分表现未送达，招募已入账' : '');
       ctrl.toast.show(escapeHtml(message), outcome.status === 'indeterminate' || stop ? 'info' : 'success');
-      if (host && ctrl.modal.owns(button)) ctrl.modal.close();
+      if (host && ctrl.modal.owns(button) && !spotId) ctrl.modal.close();
       ctrl.refreshPanels(['left', 'center', 'right']);
       ctrl.refreshLight();
+      if(host&&spotId&&ctrl.modal.owns(button))openSpotGachaModal(ctrl,spotId,own?'own':'global',origin?.()??undefined);
     });
   });
 }

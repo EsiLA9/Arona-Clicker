@@ -37,13 +37,16 @@ export async function measureNextThemePerformance({evaluate,send,output='.test-a
       viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,ua:navigator.userAgent,init:c.game.state.activeInit,area:c.game.state.currentAreaId};
     return {wasRunning,frame:globalThis.__perfTheme.frame,viewport:globalThis.__perfTheme.viewport,dpr:devicePixelRatio,ua:navigator.userAgent,init:globalThis.__perfTheme.init,area:globalThis.__perfTheme.area};
   })()`);
-  const actions=['initial','single','unchanged','switchToLegacy','switchToNext'];
-  const report={...start,revision:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),dirty:Boolean(execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).trim()),warmup:2,trials:10,method:'commit + synchronous layout; next two animation frames; whole document MutationObserver and scoped CSSOM counters; hover color separately verified after transitions',actions:{}};
+  const actions=['initial','single','unchanged','switchToLegacy','switchToNext','localDeclaration'];
+  const report={...start,productionRevision:process.env.ARONA_THEME_0746_BASELINE==='1'?'4a85a1a4':execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),revision:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),dirty:Boolean(execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).trim()),warmup:2,trials:10,method:'commit + synchronous layout; next two animation frames; whole document MutationObserver and scoped CSSOM counters; hover color separately verified after transitions',actions:{}};
   const trial=async kind=>evaluate(`(async()=>{
     const c=globalThis.__ui,p=globalThis.__perfTheme,session=c.themeSession;
     const preset=color=>[{id:'perf-primary',color:{kind:'literal',hex:color},role:'primary'}];
     const settle=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-    if(${JSON.stringify(kind)}==='initial'){
+    const draft=hex=>({presentation:{hosts:[{id:'header',localTheme:{reach:'self',roleColors:{primary:{kind:'literal',hex}}}}]}});
+    if(${JSON.stringify(kind)}==='localDeclaration'){
+      if(!c.nextTheme)c.requestThemePipeline(true);c.commands.setUserThemePreview(draft('#2a7b80'));c.refreshTheme();
+    }else if(${JSON.stringify(kind)}==='initial'){
       if(!c.nextTheme)c.requestThemePipeline(true);
       session.stop();
     }else if(${JSON.stringify(kind)}==='single'){
@@ -71,6 +74,7 @@ export async function measureNextThemePerformance({evaluate,send,output='.test-a
     const work={...session.work};
     const t=performance.now();
     switch(${JSON.stringify(kind)}){
+      case 'localDeclaration':c.commands.setUserThemePreview(draft('#af3159'));c.refreshTheme();break;
       case 'initial':session.refresh();break;
       case 'single':c.requestThemeRecipe(p.recipe,preset('#b85a9b'));break;
       case 'unchanged':c.refreshTheme();break;
@@ -78,7 +82,7 @@ export async function measureNextThemePerformance({evaluate,send,output='.test-a
       case 'switchToNext':c.requestThemePipeline(true);break;
     }
     // Force layout on the real game root; this read is browser instrumentation, not a solver input.
-    document.body.getBoundingClientRect();const commitMs=performance.now()-t;
+    const layoutStart=performance.now();document.body.getBoundingClientRect();const layoutMs=performance.now()-layoutStart,commitMs=performance.now()-t;
     await settle();const frameMs=performance.now()-t;
     records.push(...observer.takeRecords());observer.disconnect();
     const cssomWrites=stopCssom();delete p.cssomStop;
@@ -96,6 +100,8 @@ export async function measureNextThemePerformance({evaluate,send,output='.test-a
       else if(row.type==='childList'){counts.childLists++;for(const n of row.addedNodes)counts.added+=countTree(n);for(const n of row.removedNodes)counts.removed+=countTree(n);}
       else counts.text++;
     }
+    const localTarget=document.querySelector('[data-next-host-id="header"],[data-theme-host-id="header"]');
+    const localPlan=localTarget&&session.receipt(localTarget)?.plan;
     const receipt=session.receipt(document.documentElement);
     const plan=receipt?.plan;
     const snapshot={pipeline:c.nextTheme?'Next':'Legacy',epoch:receipt?.epoch??null,inputRevision:receipt?.inputRevision??null,planCount:receipt?.planCount??0,
@@ -107,7 +113,7 @@ export async function measureNextThemePerformance({evaluate,send,output='.test-a
     counts.concurrentBehavior=records.filter(row=>row.target===c.root&&String(row.attributeName).startsWith('data-ui-refresh-behavior')).length;
     counts.themeWrites=records.filter(row=>row.type==='attributes'&&(String(row.attributeName).startsWith('data-next-')||row.attributeName==='style')||row.type==='childList'&&[...row.addedNodes,...row.removedNodes].some(n=>n instanceof Element&&n.matches('[data-next-decoration]'))).length;
     for(const key in work)work[key]=session.work[key]-work[key];
-    return {commitMs,frameMs,counts,attributeKinds,work,cacheBefore,cacheAfter,cssomWrites,cssomBefore,cssomAfter:nextThemeSheetMetrics(document),before,after:snapshot,viewport:[innerWidth,innerHeight]};
+    return {commitMs,layoutMs,frameMs,counts,localTarget:localPlan?.vars['--ac-primary'],attributeKinds,work,cacheBefore,cacheAfter,cssomWrites,cssomBefore,cssomAfter:nextThemeSheetMetrics(document),before,after:snapshot,viewport:[innerWidth,innerHeight]};
   })()`);
   const stats=values=>{const sorted=[...values].sort((a,b)=>a-b);return {median:(sorted[4]+sorted[5])/2,p95:sorted[Math.ceil(sorted.length*.95)-1],worst:sorted.at(-1)};};
   try{
@@ -117,7 +123,7 @@ export async function measureNextThemePerformance({evaluate,send,output='.test-a
         const row=await trial(kind);
         if(i>=2)(row.counts.concurrentBehavior?concurrent:rows).push(row);
       }
-      report.actions[kind]={rows,concurrent,commitMs:stats(rows.map(r=>r.commitMs)),frameMs:stats(rows.map(r=>r.frameMs)),
+      report.actions[kind]={rows,concurrent,commitMs:stats(rows.map(r=>r.commitMs)),layoutMs:stats(rows.map(r=>r.layoutMs)),frameMs:stats(rows.map(r=>r.frameMs)),
         counts:Object.fromEntries(Object.keys(rows[0].counts).map(k=>[k,stats(rows.map(r=>r.counts[k]))]))};
       assert.equal(rows.length,10,'ten isolated performance trials required');
       if(kind==='unchanged')for(const row of concurrent){
@@ -134,12 +140,15 @@ export async function measureNextThemePerformance({evaluate,send,output='.test-a
         if(kind==='initial'||kind==='switchToNext')assert.equal(row.cacheAfter.roots-row.cacheBefore.roots,1,'ordinary mounted scene must derive one root scheme');
         if(kind==='single')assert.ok(row.cacheAfter.roots-row.cacheBefore.roots<=1,'one changed input must not derive root per control');
         if(kind==='unchanged'){assert.equal(row.cacheAfter.roots,row.cacheBefore.roots,'idle refresh derived root again');assert.equal(row.counts.visual,0,JSON.stringify(row.attributeKinds));assert.ok(Object.values(row.cssomWrites).every(x=>x===0),'unchanged CSSOM rewrites');}
+        if(kind==='localDeclaration'){assert.equal(row.localTarget,'rgba(175, 49, 89, 1)','local draft must visibly reach real header');if(process.env.ARONA_THEME_0746_BASELINE!=='1')assert.equal(row.work.full,0,'known local draft scanned full tree');}
+        if(kind==='unchanged'&&process.env.ARONA_THEME_0746_BASELINE!=='1'){for(const field of ['full','scanned','registered','visited','writerCalls'])assert.equal(row.work[field],0,'idle '+field);}
         if(kind==='single')assert.notEqual(row.before.primary,row.after.primary,'single color change did not reach root');
         if(kind==='switchToLegacy')assert.equal(row.after.pipeline,'Legacy');
         else {assert.equal(row.after.pipeline,'Next');assert.ok(row.after.planCount>0,'Next did not commit plans');}
       }
       console.log('Next performance',kind,report.actions[kind].commitMs,report.actions[kind].counts);
     }
+    await evaluate('(()=>{__ui.commands.setUserThemePreview(null);__ui.refreshTheme()})()');
     // Alternate between real sibling buttons. Include the browser dispatch and
     // layout in elapsed time, but keep it separate from synchronous commit times.
     const targets=await evaluate(`['#theme-palette-btn','#runtime-editor-launch','[data-service="settings"]','#world-editor-launch']
@@ -165,6 +174,7 @@ export async function measureNextThemePerformance({evaluate,send,output='.test-a
       await send('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
       const row=await evaluate(`(async()=>{
         const p=__perfTheme,c=__ui;
+        const from=performance.now();document.body.getBoundingClientRect();const layoutMs=performance.now()-from,dispatchMs=performance.now()-p.start;
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
         const elapsed=performance.now()-p.start;
         p.records.push(...p.observer.takeRecords());p.observer.disconnect();
@@ -175,13 +185,13 @@ export async function measureNextThemePerformance({evaluate,send,output='.test-a
         const cacheAfter={...c.themeSession.cache.counts};
         const unrelatedWrites=p.unrelated?p.records.filter(r=>r.target===p.unrelated||p.unrelated.contains(r.target)).length:0;
         await new Promise(r=>setTimeout(r,350));
-        const receipt=el&&c.themeSession.receipt(el),plan=receipt?.plan;
+        const receipt=el&&c.themeSession.receipt(el),plan=receipt?.effectivePlan??receipt?.plan;
         const expected=k=>{const a=document.createElement('i');a.style.color=plan?.vars[k]||'';return a.style.color};
         const child=el?.querySelector('[data-next-ink=body]'),icon=el?.querySelector('[data-next-ink=icon]');
         const path=icon?.querySelector('path');
         const unrelated=p.unrelated?{color:getComputedStyle(p.unrelated).color,background:getComputedStyle(p.unrelated).backgroundColor,edge:getComputedStyle(p.unrelated).borderTopColor}:null;
         for(const k in work)work[k]-=p.before[k];
-        return {elapsed,work,state:el?.dataset.nextSurfaceState,hit:!!el?.matches(':hover'),receiptState:plan?.attrs?.['data-next-surface-state'],
+        return {elapsed,dispatchMs,layoutMs,work,state:receipt?.currentState??el?.dataset.nextSurfaceState,hit:!!el?.matches(':hover'),receiptState:plan?.attrs?.['data-next-surface-state'],
           expectedBody:expected('--next-surface-body-ink'),actualBody:child?getComputedStyle(child).color:null,
           expectedIcon:expected('--next-surface-icon-ink'),actualIcon:path?getComputedStyle(path).fill:null,unrelatedWrites,
           unrelatedBefore:p.unrelatedBefore,unrelatedAfter:unrelated,sheetBefore:p.sheetBefore,sheetAfter,cacheBefore:p.cacheBefore,cacheAfter,cssomWrites,
@@ -193,7 +203,7 @@ export async function measureNextThemePerformance({evaluate,send,output='.test-a
       })()`);
       if(i>=2)(row.structural.length?concurrent:hover).push(row);
     }
-    report.actions.hover={rows:hover,concurrent,elapsed:stats(hover.map(r=>r.elapsed))};
+    report.actions.hover={rows:hover,concurrent,elapsed:stats(hover.map(r=>r.elapsed)),dispatchMs:stats(hover.map(r=>r.dispatchMs)),layoutMs:stats(hover.map(r=>r.layoutMs))};
     assert.equal(hover.length,10,'need ten isolated hover samples');
     for(const row of hover){
       assert.ok(row.hit,'pointer missed control');
@@ -214,6 +224,7 @@ export async function measureNextThemePerformance({evaluate,send,output='.test-a
   }finally{
     await evaluate(`(async()=>{
       const c=globalThis.__ui,p=globalThis.__perfTheme;
+      c.commands.setUserThemePreview(null);
       p.cssomStop?.();delete p.cssomStop;
       if(!c.nextTheme)c.requestThemePipeline(true);
       c.requestThemeRecipe(undefined);

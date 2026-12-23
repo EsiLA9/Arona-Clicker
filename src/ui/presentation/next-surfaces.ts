@@ -304,13 +304,15 @@ export class SurfaceResolver {
     return {restore:()=>finish(true),commit:()=>finish(false)};
   }
   private remember(id:string){if(this.journal&&!this.journal.has(id))this.journal.set(id,this.cache.get(id));}
+  forget(key:SurfaceKey){for(const suffix of ['','@default','@hover','@active','@inactive','@disabled']){const id=surfaceKeyId(key)+suffix;this.remember(id);this.cache.delete(id);}}
   beginFrame(){this.inFrame=true;this.visited=new Set();}
   endFrame(){for(const id of this.cache.keys())if(!this.visited.has(id)){this.remember(id);this.cache.delete(id);}this.visited=new Set();this.inFrame=false;}
   /** Use with beginFrame/endFrame for incremental production hosts already traversed parent first. */
-  resolveOne(key:SurfaceKey,parent:ResolvedSurface|undefined,spec:SurfaceSpec,state:SurfaceState,resources:SurfaceResources,root:Scheme,localScheme?:Scheme,bound?:SurfaceBindingContext):ResolvedSurface{
-    const id=surfaceKeyId(key),scheme=localScheme??parent?.scheme??root;
-    const signature=signatureOf([id,state,spec,bound,resources.revision,parent?.key,parent?.samples??rootBackdrop(root)]);
-    const hasImage=Boolean([...(spec.base.layers??[]),...(spec.states?.[state]?.layers??[])].some(l=>l.paint.kind==='image'));
+  resolveOne(key:SurfaceKey,parent:ResolvedSurface|undefined,spec:SurfaceSpec,state:SurfaceState,resources:SurfaceResources,root:Scheme,localScheme?:Scheme,bound?:SurfaceBindingContext,variant?:SurfaceState):ResolvedSurface{
+    const id=surfaceKeyId(key)+(variant?'@'+variant:''),scheme=localScheme??parent?.scheme??root;
+    const pictures=[...(spec.base.layers??[]),...(spec.states?.[state]?.layers??[])].flatMap(l=>l.paint.kind==='image'?[[l.paint.picId,resources.urlOf(l.paint.picId)]]:[]);
+    const signature=signatureOf([id,state,spec,bound,resources.revision,pictures,parent?.key,parent?.samples??rootBackdrop(root)]);
+    const hasImage=pictures.length>0;
     if(this.inFrame)this.visited.add(id);
     const old=this.cache.get(id);
     if(old?.fingerprint===signature&&old.scheme===scheme&&(!hasImage||resources.revision!==undefined)){this.counts.reuses++;return old.result;}

@@ -1,3 +1,4 @@
+import {BindingIssue} from './next-control-relations';
 import type { SurfaceKey } from '../../engine/theme-next/surface-contract';
 import type { PaintPart, PaintPolicy, ThemeReach } from '../../engine/types/theme';
 
@@ -14,7 +15,7 @@ export interface Capabilities {
   readonly reconnect?:boolean;
   readonly ownBackground?:boolean;
   /** Trusted renderer owns native state feedback, not a pack-settable option. */
-  readonly nativeState?:'fixed-css';
+  readonly nativeState?:'fixed-css'|'finite-follow-css';
 }
 export interface ControlNodeInput {
   readonly key:SurfaceKey;
@@ -43,7 +44,7 @@ export function buildControlForest(inputs:readonly ControlNodeInput[]):ControlFo
   const pending=new Map<string,ControlNodeInput>(),nodes=new Map<string,ControlNode>();
   for(const input of inputs){
     const id=controlKey(input.key);
-    if(pending.has(id))throw Error('duplicate-control-instance '+id);
+    if(pending.has(id))throw new BindingIssue('duplicate-control-instance','instance',input.key);
     pending.set(id,input);
   }
   const relations=['themeParent','backingParent','styleParent'] as const;
@@ -51,13 +52,13 @@ export function buildControlForest(inputs:readonly ControlNodeInput[]):ControlFo
     const done=new Set<string>(),visiting=new Set<string>();
     function validate(id:string){
       if(done.has(id))return;
-      if(visiting.has(id))throw Error('control-cycle '+relation+': '+[...visiting,id].join(' -> '));
+      if(visiting.has(id))throw new BindingIssue('control-cycle',relation,pending.get(id)!.key);
       visiting.add(id);
       const node=pending.get(id)!;
       const parent=node[relation];
       if(parent){
         const pid=controlKey(parent);
-        if(parent.viewId!==node.key.viewId||!pending.has(pid))throw Error('control-parent-missing '+relation+': '+id+' -> '+pid);
+        if(parent.viewId!==node.key.viewId||!pending.has(pid))throw new BindingIssue('control-parent-missing',relation,node.key,parent);
         validate(pid);
       }
       visiting.delete(id);done.add(id);
@@ -115,12 +116,12 @@ export function resolvePaintOwnership(node:ControlNode,effective:readonly Scoped
   const forcedOwn=node.renderer==='selector-node';
   const mode=forcedOwn?'own':latest?.declaration.mode??'follow';
   const ownAncestor=effective.slice(0,-1).find(source=>source.declaration.mode==='own');
-  if(mode!=='own'&&ownAncestor&&latest&&controlKey(latest.owner)===controlKey(node.key)&&!capabilities.reconnect)throw Error('control-reentry-denied '+controlKey(node.key)+' '+latest?.id);
+  if(mode!=='own'&&ownAncestor&&latest&&controlKey(latest.owner)===controlKey(node.key)&&!capabilities.reconnect)throw new BindingIssue('control-reentry-denied','paintPolicy',node.key,latest?.owner,latest?.id);
   const parts=capabilities.parts, inherent=capabilities.inherent??[];
   const take=mode==='patch'&&latest?.declaration.mode==='patch'?latest.declaration.take.filter(p=>parts.includes(p)):[];
-  if(mode==='own'&&!forcedOwn&&!capabilities.own)throw Error('control-own-unsupported '+controlKey(node.key)+' '+latest?.id);
-  for(const part of take)if(!capabilities.take.includes(part)&&!inherent.includes(part))throw Error('control-take-unsupported '+controlKey(node.key)+' '+part+' '+latest?.id);
-  if(take.includes('background')!==take.includes('backgroundEffect')&&parts.includes('background')&&parts.includes('backgroundEffect'))throw Error('control-background-effects-must-be-together '+controlKey(node.key)+' '+latest?.id);
+  if(mode==='own'&&!forcedOwn&&!capabilities.own)throw new BindingIssue('control-own-unsupported','paintPolicy',node.key,latest?.owner,latest?.id);
+  for(const part of take)if(!capabilities.take.includes(part)&&!inherent.includes(part))throw new BindingIssue('control-take-unsupported','paintPolicy',node.key,part,latest?.id);
+  if(take.includes('background')!==take.includes('backgroundEffect')&&parts.includes('background')&&parts.includes('backgroundEffect'))throw new BindingIssue('control-background-effects-must-be-together','paintPolicy',node.key,latest?.owner,latest?.id);
   const controlParts=mode==='own'?parts:parts.filter(p=>take.includes(p)||inherent.includes(p));
   const themeParts=parts.filter(p=>!controlParts.includes(p));
   return Object.freeze({mode,themeParts,controlParts,requestedRoles:capabilities.requestedRoles??[],source:latest?.id,

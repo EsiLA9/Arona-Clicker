@@ -97,6 +97,18 @@
 .modal-body > :first-child { margin-top: 0; }
 .modal-body > :last-child { margin-bottom: 0; }
 
+/* Trust only the actual recruitment template: its opaque panel supplies a known
+   readable backing independently of the themed canvas, including image backgrounds. */
+.app-modal[data-modal-template="spot-gacha"] .modal-panel[data-next-control-own] {
+  background:#f1f5f8; color:#172c3c; border-color:#5a6e7c;
+}
+.app-modal[data-modal-template="spot-gacha"] .modal-panel[data-next-control-own] :is(.modal-body,.modal-head) {color:#172c3c;border-color:#657785}
+.app-modal[data-modal-template="spot-gacha"] .modal-panel[data-next-control-own] :is(small,.empty) {color:#495d6b}
+.app-modal[data-modal-template="spot-gacha"] button[data-next-control-own] {background:#deebf1;color:#162c3c;border:1px solid #587082;}
+.app-modal[data-modal-template="spot-gacha"] button[data-next-control-own]:hover {background:#c8dfeb;}
+.app-modal[data-modal-template="spot-gacha"] button[data-next-control-own]:is(.active,[aria-pressed="true"]) {background:#244c64;color:#fff;}
+.app-modal[data-modal-template="spot-gacha"] button[data-next-control-own]:disabled {background:#e5e9ed;color:#4b5e6d;}
+
 .pack-application-modal .pack-application-list { display: grid; gap: 5px; padding-inline-start: 1.6em; }
 .pack-application-modal li > small { display: inline-block; margin-inline-start: .75em; }
 .pack-application-modal summary { cursor: pointer; }

@@ -172,6 +172,11 @@ pnpm-debug.log*
 !/tests/ui/theme/next-card-picture.test.ts
 !/tests/ui/theme/next-control-forest.test.ts
 !/tests/ui/theme/next-control-refresh.test.ts
+!/tests/ui/theme/next-control-incremental.test.ts
+!/tests/ui/theme/next-control-resources-0746.test.ts
+!/tests/ui/theme/next-control-relationships-0746.test.ts
+!/tests/ui/theme/theme-portal-transaction-0746.test.ts
+!/tests/ui/theme/next-native-follow.test.ts
 !/tests/ui/theme/next-control-scope.test.ts
 !/tests/ui/theme/next-fixed-style.test.ts
 !/tests/ui/theme/next-scope-author-file.test.ts
