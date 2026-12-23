@@ -6,7 +6,7 @@ import type {Recipe,Slot} from '../../engine/theme-next';
 import {serialize} from '../../engine/theme-next/color';
 import {checked} from '../../engine/theme-next/types';
 import {compilePlan} from '../presentation/next-render-plan';
-import {ConsumerThemeCache,collectNextConsumerPlans} from '../presentation/next-consumer-bindings';
+import {ConsumerThemeCache,collectNextConsumerPlans,type ConsumerBinding} from '../presentation/next-consumer-bindings';
 import {NextPipeline, type ThemeWrite} from './next-pipeline';
 import {withRecipePalette, type LabSurfaceDiagnostic} from './theme-lab-draft';
 import {isReplayPresentationActive} from '../workspace/foreground-interaction';
@@ -31,6 +31,11 @@ export class NextThemeSession {
   }
   private dead=false;
   private scheduled=false;
+  private generation=0;
+  private bindings=new Map<Element,ConsumerBinding>();
+  private readonly hover=new Set<ConsumerBinding>();
+  private hoverFrame?:number;
+  readonly work={scheduled:0,full:0,visited:0,solved:0,committed:0};
   private canvas?:HTMLElement;
   private ownsCanvas=false;
   private events?:AbortController;
@@ -84,7 +89,12 @@ export class NextThemeSession {
       add(el,hostId,column??(el.id||el.className||hostId),!!column);
     }
     const liveConsumers=collectNextConsumerPlans(c.root,ctx);
-    for(const item of liveConsumers) entries.set(item.host,item);
+    const bindings=new Map<Element,ConsumerBinding>();
+    function bind(item:ConsumerBinding){
+      bindings.set(item.host,item);
+      entries.set(item.host,item);
+    }
+    for(const item of liveConsumers)bind(item);
     for(const modal of doc.querySelectorAll<HTMLElement>('.app-modal,.theme-lab')) {
       const panel=modal.querySelector('.modal-panel');
       if(modal!==c.themeTool.panel && !(panel && c.modal.owns(panel)))continue;
@@ -93,35 +103,110 @@ export class NextThemeSession {
       const portal=next.resolveHost({viewId:this.viewId,hostId:'overlay',instanceId:modal===c.themeTool.panel?'lab':'modal'},owner);
       entries.set(modal,{host:modal,plan:compilePlan(portal,{paint:false})});
       diag.push({id:portal.key.hostId+':'+portal.key.instanceId,label:portal.key.hostId,ink:portal.ink});
-      for(const item of collectNextConsumerPlans(modal,ctx,portal))entries.set(item.host,item);
+      for(const item of collectNextConsumerPlans(modal,ctx,portal))bind(item);
     }
     const rev=JSON.stringify([input.display,input.local?.revision,input.init?.revision,this.revision]);
-    return {candidate:this.writer.prepare(rev,[...entries.values()]),raw,diagnostics:diag,primary:checked(serialize(next.root.roles.primary.value))};
+    return {bindings,candidate:this.writer.prepare(rev,[...entries.values()]),raw,diagnostics:diag,primary:checked(serialize(next.root.roles.primary.value))};
+  }
+  private checkpoint(){
+    const {ctrl,canvas,ownsCanvas,diagnostics,active}=this;
+    const source=ctrl.themeSource, restoreTool=ctrl.themeTool.checkpoint();
+    const root=ctrl.root.ownerDocument.documentElement;
+    const flag=root.getAttribute('data-theme-next');
+    return ()=>{
+      if(!active)this.unlisten();
+      if(this.canvas!==canvas&&this.ownsCanvas)this.canvas?.remove();
+      this.canvas=canvas;this.ownsCanvas=ownsCanvas;this.diagnostics=diagnostics;
+      ctrl.themeSource=source;
+      if(flag===null)root.removeAttribute('data-theme-next');
+      else root.setAttribute('data-theme-next',flag);
+      this.active=active;
+      if(active)this.listen();
+      restoreTool();
+    };
   }
   refresh(){
     if(this.dead)throw Error('主题会话已关闭');
-    this.cache.surfaces.beginFrame();
-    const prepared=(()=>{try{return this.prepare();}finally{this.cache.surfaces.endFrame();}})();
-    if(!this.writer.commit(prepared.candidate))return false;
-    const doc=this.ctrl.root.ownerDocument;
-    if(this.canvas && !this.canvas.isConnected)doc.body.prepend(this.canvas);
-    if(!doc.documentElement.hasAttribute('data-theme-next')) doc.documentElement.setAttribute('data-theme-next','');
-    this.diagnostics=prepared.diagnostics;
-    this.ctrl.themeSource=[prepared.raw.sourceKind,prepared.raw.sourceId].filter(Boolean).join(' · ');
-    this.ctrl.themeTool.publish(true,this.ctrl.themeSource,prepared.primary,prepared.raw,prepared.diagnostics);
-    syncEditorThemeControls(this.ctrl);
-    this.active=true;this.listen();this.observer?.takeRecords();return true;
+    const restore=this.checkpoint();
+    try{
+      this.cache.surfaces.beginFrame();
+      const prepared=(()=>{try{return this.prepare();}finally{this.cache.surfaces.endFrame();}})();
+      const committed=this.writer.commit(prepared.candidate,()=>{
+        const doc=this.ctrl.root.ownerDocument;
+        if(this.canvas && !this.canvas.isConnected)doc.body.prepend(this.canvas);
+        if(!doc.documentElement.hasAttribute('data-theme-next'))doc.documentElement.setAttribute('data-theme-next','');
+        this.diagnostics=prepared.diagnostics;
+        this.ctrl.themeSource=[prepared.raw.sourceKind,prepared.raw.sourceId].filter(Boolean).join(' · ');
+        this.ctrl.themeTool.publish(true,this.ctrl.themeSource,prepared.primary,prepared.raw,prepared.diagnostics);
+        this.active=true;this.listen();
+        syncEditorThemeControls(this.ctrl);
+      });
+      if(!committed)throw Error('主题候选已失效');
+      this.bindings=prepared.bindings;
+      this.work.full++;
+      this.work.visited+=prepared.candidate.plans.size;
+      this.work.solved+=prepared.candidate.plans.size;
+      this.work.committed+=prepared.candidate.plans.size;
+      this.hover.clear();
+      return true;
+    }catch(error){restore();throw error;}
+    finally{this.observer?.takeRecords();}
   }
   setRecipe(value?:Recipe,palette?:readonly Slot[]){
-    const previous=[this.recipe,this.palette] as const;this.recipe=value;this.palette=palette;this.revision++;
-    try{this.refresh();} catch(e){[this.recipe,this.palette]=previous;throw e;}
+    const previous=[this.recipe,this.palette,this.revision] as const;this.recipe=value;this.palette=palette;this.revision++;
+    try{this.refresh();} catch(e){[this.recipe,this.palette,this.revision]=previous;throw e;}
+  }
+  private refreshHover(){
+    const changed=new Set<ConsumerBinding>();
+    for(const item of this.hover){
+      this.work.visited++;
+      if(item.state()!==item.surface.state)changed.add(item);
+    }
+    this.hover.clear();
+    const updates=new Map<ConsumerBinding,ReturnType<ConsumerBinding['solve']>>();
+    const visit=(item:ConsumerBinding,parent=item.parent?.surface)=>{
+      this.work.solved++;
+      const surface=item.solve(parent);
+      if(surface===item.surface)return;
+      updates.set(item,surface);
+      for(const child of item.children){
+        this.work.visited++;
+        visit(child,surface);
+      }
+    };
+    for(const item of changed){
+      let ancestor=item.parent;
+      while(ancestor&&!changed.has(ancestor))ancestor=ancestor.parent;
+      if(!ancestor)visit(item);
+    }
+    if(!updates.size)return;
+    const writes=[...updates].map(([item,surface])=>({host:item.host,plan:this.cache.plan(surface)}));
+    if(!this.writer.patch(writes)){this.refresh();return;}
+    for(const [item,surface] of updates){
+      item.surface=surface;item.plan=this.cache.plan(surface);
+    }
+    this.work.committed+=writes.length;
+  }
+  private unlisten(){
+    this.hover.clear();
+    if(this.hoverFrame!==undefined)this.ctrl.root.ownerDocument.defaultView?.cancelAnimationFrame(this.hoverFrame);
+    this.hoverFrame=undefined;
+    this.active=false;this.scheduled=false;this.generation++;
+    this.observer?.disconnect();this.observer=undefined;
+    this.events?.abort();this.events=undefined;
   }
   private listen(){
     if(this.observer || typeof MutationObserver==='undefined')return;
     const ctrl=this.ctrl,doc=ctrl.root.ownerDocument;
     const request=()=>{
       if(!this.active||this.scheduled)return;this.scheduled=true;
-      queueMicrotask(()=>{this.scheduled=false;if(this.active&&!this.dead&&ctrl.nextTheme)this.refresh()});
+      this.work.scheduled++;
+      const generation=this.generation;
+      queueMicrotask(()=>{
+        if(generation!==this.generation)return;
+        this.scheduled=false;
+        if(this.active&&!this.dead&&ctrl.nextTheme)this.refresh();
+      });
     };
     this.observer=new MutationObserver(mutations=>{
       if(mutations.some(m=>{
@@ -134,29 +219,58 @@ export class NextThemeSession {
     });
     this.observer.observe(doc.body,{subtree:true,childList:true,attributes:true,attributeFilter:['disabled','data-theme-state','aria-pressed','data-selector-theme-key']});
     this.events=new AbortController();const opts={signal:this.events.signal,capture:true};
-    for(const e of ['pointerover','pointerout','focusin'])doc.addEventListener(e,(event)=>{
-      if(!(event.target instanceof Element)||( !ctrl.root.contains(event.target)&&!ctrl.modal.owns(event.target)))return;
-      const selector='[data-theme-host-id],[data-init-select],[data-global-enh-select]';
-      const field=event.target.closest(selector), related=(event as MouseEvent).relatedTarget;
-      if(field && (!(related instanceof Element)||field!==related.closest(selector)))request();
+    for(const e of ['pointerover','pointerout'])doc.addEventListener(e,event=>{
+      // A CSS :hover change only affects the two ancestor chains up to
+      // their common ancestor. Structural mutations still request a full pass.
+      const related=(event as MouseEvent).relatedTarget;
+      for(let el=event.target instanceof Element?event.target:null;el;el=el.parentElement){
+        if(related instanceof Node&&el.contains(related))break;
+        const item=this.bindings.get(el);
+        if(item)this.hover.add(item);
+      }
+      if(!this.hover.size||this.hoverFrame!==undefined)return;
+      // One frame joins pointerout and pointerover even when Chrome runs
+      // a microtask checkpoint between the two browser events.
+      this.work.scheduled++;
+      this.hoverFrame=doc.defaultView!.requestAnimationFrame(()=>{
+        this.hoverFrame=undefined;
+        if(this.active&&!this.dead&&ctrl.nextTheme)this.refreshHover();
+      });
     },opts);
   }
   handToLegacy(write:()=>void){
-    const recover=this.writer.suspend(), doc=this.ctrl.root.ownerDocument;
-    this.active=false;this.observer?.disconnect();this.observer=undefined;this.events?.abort();this.events=undefined;
-    doc.documentElement.removeAttribute('data-theme-next');
-    try{write();}catch(error){
-      if(recover()){
-        doc.documentElement.setAttribute('data-theme-next','');this.active=true;this.listen();
+    const restore=this.checkpoint(),doc=this.ctrl.root.ownerDocument;
+    this.unlisten();
+    const recover=this.writer.suspend();
+    // Legacy replaces live background nodes. Undo its synchronous writes before
+    // remounting the exact previously committed plans on their original hosts.
+    const journal=new MutationObserver(()=>{});
+    journal.observe(doc.documentElement,{subtree:true,childList:true,attributes:true,attributeOldValue:true,characterData:true,characterDataOldValue:true});
+    try{
+      doc.documentElement.removeAttribute('data-theme-next');
+      write();
+    }catch(error){
+      const records=journal.takeRecords();journal.disconnect();
+      for(const r of records.reverse()){
+        if(r.type==='attributes'){
+          const el=r.target as Element;
+          if(r.oldValue===null)el.removeAttribute(r.attributeName!);
+          else el.setAttribute(r.attributeName!,r.oldValue);
+        }else if(r.type==='characterData')r.target.nodeValue=r.oldValue;
+        else{
+          for(const n of r.addedNodes)if(n.parentNode===r.target)r.target.removeChild(n);
+          for(const n of r.removedNodes)r.target.insertBefore(n,r.nextSibling);
+        }
       }
+      recover();restore();
       throw error;
-    }
-    this.cache.clear();this.palette=undefined;this.recipe=undefined;this.diagnostics=[];
+    }finally{journal.disconnect();}
+    this.bindings.clear();this.cache.clear();this.palette=undefined;this.recipe=undefined;this.diagnostics=[];
     this.ownsCanvas=false;this.canvas=undefined;
   }
   stop(){
-    this.active=false;this.observer?.disconnect();this.observer=undefined;this.events?.abort();this.events=undefined;
-    this.writer.reset();this.diagnostics=[];this.cache.clear();this.recipe=undefined;this.palette=undefined;
+    this.unlisten();
+    this.writer.reset();this.diagnostics=[];this.bindings.clear();this.cache.clear();this.recipe=undefined;this.palette=undefined;
     this.ctrl.root.ownerDocument.documentElement.removeAttribute('data-theme-next');
     if(this.ownsCanvas)this.canvas?.remove();this.ownsCanvas=false;this.canvas=undefined;
   }

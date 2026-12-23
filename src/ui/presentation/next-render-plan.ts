@@ -61,6 +61,15 @@ export function compilePlan(surface:ResolvedSurface,options:{paint?:boolean}={})
     attrs['data-next-surface']=surfaceKeyId(surface.key);
     attrs['data-next-surface-state']=surface.state;
     styles['border-radius']=surface.geometry.cornerRadius+'px';
+    // The functional edge is separate from any authored decorative stroke.
+    if(/\.(button|action|tab)$/.test(surface.key.hostId)){
+      const edge=surface.ink.edge;
+      styles['border-color']=css(edge.color);
+      styles['border-style']='solid';
+      styles['border-width']='1px';
+      if(edge.plate)styles['box-shadow']='inset 0 0 0 2px '+css(edge.plate);
+      if(surface.state==='disabled')styles.opacity='1';
+    }
     const layers=surface.stack.filter(l=>l.paint.kind!=='empty'&&l.opacity>0&&surface.opacity>0);
     const skew=surface.geometry.skewXDeg;
     if(skew===0&&surface.opacity===1&&layers.every(flattenable)){
@@ -161,7 +170,9 @@ function syncStyles(el:HTMLElement,state:OwnedFields,styles:Fields) {
     state.originalStyles.delete(key);
   }
   for(const [key,value] of updates){
-    if(!state.originalStyles.has(key))state.originalStyles.set(key,{value:target.getPropertyValue(key),priority:target.getPropertyPriority(key)});
+    const previous=state.writtenStyles.get(key);
+    if(!previous||target.getPropertyValue(key)!==previous.value||target.getPropertyPriority(key)!==previous.priority)
+      state.originalStyles.set(key,{value:target.getPropertyValue(key),priority:target.getPropertyPriority(key)});
     if(bulkVars&&isVar(key))variables.set(key,{value,priority:''});
     else target.setProperty(key,value);
   }
@@ -225,47 +236,67 @@ function mountChildren(parent:HTMLElement,mount:Map<string,DecorMount>,plans:rea
     if(parent.children[i]!==d.node)parent.insertBefore(d.node,parent.children[i]??null);
   }
 }
-function syncPlates(host:HTMLElement,mount:Mount,plan:RenderPlan){
+const plateOwners=new WeakMap<HTMLElement,Mount>();
+function releasePlate(mount:Mount,el:HTMLElement){
+  const fields=mount.plates.get(el);
+  if(!fields)return;
+  sync(el,fields,{},{});
+  mount.plates.delete(el);
+  plateOwners.delete(el);
+}
+function surfaceOwner(el:HTMLElement,plans?:ReadonlyMap<HTMLElement,RenderPlan>){
+  if(!plans)return el.closest('[data-next-surface]');
+  for(let node:HTMLElement|null=el;node;node=node.parentElement){
+    if(plans.get(node)?.attrs['data-next-surface'])return node;
+  }
+  return null;
+}
+function syncPlates(host:HTMLElement,mount:Mount,plan:RenderPlan,plans?:ReadonlyMap<HTMLElement,RenderPlan>){
   const keep=new Set<HTMLElement>();
   if(plan.attrs['data-next-surface']){
     // Callers explicitly identify the text-bearing region. Do not add a full-host white scrim.
     for(const el of Array.from(host.querySelectorAll<HTMLElement>('[data-next-ink]'))){
-      if(el.closest('[data-next-surface]')!==host)continue;
+      if(surfaceOwner(el,plans)!==host)continue;
       const region=el.dataset.nextInk;
       if(region!=='body'&&region!=='muted'&&region!=='icon'&&region!=='edge')continue;
       const plate=plan.vars['--next-surface-'+region+'-plate'];
       const ink=plan.vars['--next-surface-'+region+'-ink'];
       keep.add(el);
+      const previous=plateOwners.get(el);
+      if(previous && previous!==mount)releasePlate(previous,el);
+      plateOwners.set(el,mount);
       const old=mount.plates.get(el)??owned();
       mount.plates.set(el,old);
-      sync(el,old,{color:ink,...(plate?{'background-color':plate,'border-radius':'4px','box-decoration-break':'clone'}:{})},{});
+      sync(el,old,region==='edge'
+        ? {'border-color':ink,'border-style':'solid','border-width':'1px',...(plate?{'box-shadow':'inset 0 0 0 2px '+plate}:{})}
+        : {color:ink,...(plate?{'background-color':plate,'border-radius':'4px','box-decoration-break':'clone'}:{})},{});
     }
   }
-  for(const [el,s] of mount.plates)if(!keep.has(el)){sync(el,s,{},{});mount.plates.delete(el);}
+  for(const el of mount.plates.keys())if(!keep.has(el))releasePlate(mount,el);
 }
 function same(a:RenderPlan,b:RenderPlan):boolean{
   return a===b||(a.fingerprint===b.fingerprint&&a.revision===b.revision&&surfaceKeyId(a.key)===surfaceKeyId(b.key)
     &&JSON.stringify(a.vars)===JSON.stringify(b.vars)&&JSON.stringify(a.styles)===JSON.stringify(b.styles)
     &&JSON.stringify(a.attrs)===JSON.stringify(b.attrs)&&JSON.stringify(a.children)===JSON.stringify(b.children));
 }
-export function applyPlan(host:HTMLElement,plan:RenderPlan):void{
+export function applyPlan(host:HTMLElement,plan:RenderPlan,plans?:ReadonlyMap<HTMLElement,RenderPlan>):void{
   let mount=mounts.get(host);
   if(mount&&surfaceKeyId(mount.plan.key)!==surfaceKeyId(plan.key)){clearPlan(host);mount=undefined;}
   if(!mount){mount={plan,owned:owned(),children:new Map(),plates:new Map()};mounts.set(host,mount);}
   else if(same(mount.plan,plan)) {
     // Fresh business text anchors may have been mounted without changing the visual plan.
-    syncPlates(host,mount,plan);
+    syncPlates(host,mount,plan,plans);
     return;
   }
   sync(host,mount.owned,{...plan.vars,...plan.styles},plan.attrs);
   mountChildren(host,mount.children,plan.children);
-  syncPlates(host,mount,plan);
+  syncPlates(host,mount,plan,plans);
   mount.plan=plan;
 }
 /** Return exactly the host fields to the pre-Next writer state, not a guessed default. */
 export function clearPlan(host:HTMLElement):void{
   const mount=mounts.get(host);if(!mount)return;
-  for(const [el,s] of mount.plates)sync(el,s,{},{});
+  for(const el of mount.plates.keys())releasePlate(mount,el);
   for(const d of mount.children.values())d.node.remove();
   sync(host,mount.owned,{},{});
   mounts.delete(host);

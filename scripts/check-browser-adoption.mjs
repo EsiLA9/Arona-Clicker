@@ -42,7 +42,7 @@ const retireProof = process.argv.includes('--retire-intent-proof');
 const packAdoptionUi = process.argv.includes('--pack-adoption-ui');
 const themeProof = ['control','cold','baseline'].find(mode=>process.argv.includes('--theme-'+mode));
 const nextTheme = process.argv.includes('--next-theme');
-const extraThemeProof = ['consumers','locations','author'].find(name=>process.argv.includes('--theme-'+name));
+const extraThemeProof = ['consumers','locations','author','adoption'].find(name=>process.argv.includes('--theme-'+name));
 const editorTheme = nextTheme || process.argv.includes('--editor-theme');
 const authorDev = process.argv.includes('--author-dev');
 const authorProduction = process.argv.includes('--author-production');
@@ -54,7 +54,7 @@ await mkdir('.test-artifacts', { recursive: true });
 const origin = 'http://127.0.0.1:' + port;
 const profile = await mkdtemp(resolve(tmpdir(),'arona-test-browser-'));
 const preview = spawn(process.execPath, ['node_modules/vite/bin/vite.js',...(themeProof ? ['--config','scripts/browser/theme-guard.config.ts'] : (nextTheme||extraThemeProof) ? ['--config','scripts/browser/theme-preview.config.ts'] : []),...(dev ? [] : ['preview']),'--host','127.0.0.1','--port',String(port),'--strictPort'],
-  { stdio: ['ignore','pipe','inherit'], env: { ...process.env, ARONA_THEME_PROOF:themeProof, BROWSER: 'none' } });
+  { stdio: ['ignore','pipe','inherit'], env: { ...process.env, ARONA_THEME_PROOF:themeProof, ARONA_THEME_ADOPTION:extraThemeProof==='adoption'?'1':'0', BROWSER: 'none' } });
 let previewLog = '';
 let launchError;
 preview.stdout.on('data', raw => {
@@ -198,10 +198,11 @@ try {
   if (proof) {
     await proof.run(themeProof,{send,evaluate,wait,clickVisible,watched});
   } else if (extraThemeProof) {
-    const run=extraThemeProof==='consumers'?(await import('./browser/theme-consumer-proof.mjs')).runThemeConsumerProof:
+    const run=extraThemeProof==='adoption'?(await import('./browser/theme-repair-proof.mjs')).verifyThemeAdoption:
+      extraThemeProof==='consumers'?(await import('./browser/theme-consumer-proof.mjs')).runThemeConsumerProof:
       extraThemeProof==='locations'?(await import('./browser/theme-location-proof.mjs')).runThemeLocationProof:
         (await import('./browser/theme-author-proof.mjs')).runThemeAuthorProof;
-    await run({send,evaluate,wait,clickVisible,ready,watched});
+    await run({send,evaluate,wait,clickVisible,ready,watched,read});
   } else if (uiOwnership) {
     const { runUiOwnershipProof } = await import('./browser/ui-ownership-proof.mjs');
     await runUiOwnershipProof({send, evaluate, wait, clickVisible, watched}).catch(async error => {

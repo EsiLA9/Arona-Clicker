@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 // 0732: same live game/viewport, paused world ticks, two warm-ups then ten independent
 // timings per action. Count real DOM mutations, not the number of calls to a builder.
 // Full browser proof owns screenshot/scenario acceptance; this helper only measures.
-export async function measureNextThemePerformance({evaluate,output='.test-artifacts/theme-next-performance.json'}) {
+export async function measureNextThemePerformance({evaluate,send,output='.test-artifacts/theme-next-performance.json'}) {
   const start=await evaluate(`(async()=>{
     const c=globalThis.__ui;
     if(!c?.nextTheme||!c.themeSession) throw Error('Performance requires the real Next game route');
@@ -45,6 +45,7 @@ export async function measureNextThemePerformance({evaluate,output='.test-artifa
     const records=[],observer=new MutationObserver(rows=>records.push(...rows));
     const detail=${JSON.stringify(kind)}==='unchanged';
     observer.observe(document.documentElement,{subtree:true,attributes:true,attributeOldValue:detail,childList:true,characterData:true});
+    const work={...session.work};
     const t=performance.now();
     switch(${JSON.stringify(kind)}){
       case 'initial':session.refresh();break;
@@ -76,7 +77,10 @@ export async function measureNextThemePerformance({evaluate,output='.test-artifa
       sample:plan?{key:plan.key,primary:plan.vars['--ac-primary'],ink:plan.vars['--next-surface-body-ink']}:null,
       primary:document.documentElement.style.getPropertyValue('--ac-primary'),
       frame:c.game.state.totalFrames};
-    return {commitMs,frameMs,counts,attributeKinds,before,after:snapshot,viewport:[innerWidth,innerHeight]};
+    counts.debug=records.filter(row=>row.target===c.root&&row.attributeName==='data-ui-refresh-theme').length;
+    counts.visual=records.length-counts.debug;
+    for(const key in work)work[key]=session.work[key]-work[key];
+    return {commitMs,frameMs,counts,attributeKinds,work,before,after:snapshot,viewport:[innerWidth,innerHeight]};
   })()`);
   const stats=values=>{const sorted=[...values].sort((a,b)=>a-b);return {median:(sorted[4]+sorted[5])/2,worst:sorted.at(-1)};};
   try{
@@ -90,6 +94,7 @@ export async function measureNextThemePerformance({evaluate,output='.test-artifa
         assert.equal(row.before.frame,start.frame,'world frame moved during controlled performance run');
         assert.equal(row.after.frame,start.frame);
         assert.deepEqual(row.viewport,start.viewport);
+        if(kind==='unchanged')assert.equal(row.counts.visual,0,JSON.stringify(row.attributeKinds));
         if(kind==='single')assert.notEqual(row.before.primary,row.after.primary,'single color change did not reach root');
         if(kind==='switchToLegacy')assert.equal(row.after.pipeline,'Legacy');
         else {assert.equal(row.after.pipeline,'Next');assert.ok(row.after.planCount>0,'Next did not commit plans');}
@@ -97,6 +102,45 @@ export async function measureNextThemePerformance({evaluate,output='.test-artifa
       report.actions[kind]={rows,commitMs:stats(rows.map(r=>r.commitMs)),frameMs:stats(rows.map(r=>r.frameMs)),
         counts:Object.fromEntries(Object.keys(rows[0].counts).map(k=>[k,stats(rows.map(r=>r.counts[k]))]))};
       console.log('Next performance',kind,report.actions[kind].commitMs,report.actions[kind].counts);
+    }
+    // Alternate between real sibling buttons. Include the browser dispatch and
+    // layout in elapsed time, but keep it separate from synchronous commit times.
+    const targets=await evaluate(`['#theme-palette-btn','#runtime-editor-launch','[data-service="settings"]','#world-editor-launch']
+      .map(s=>document.querySelector(s)).filter(el=>el&&el.checkVisibility()&&el.getBoundingClientRect().width>0)
+      .map(el=>{const r=el.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})`);
+    assert.ok(targets.length>=2,'two visible toolbar controls required');
+    const hover=[],concurrent=[];
+    for(let i=0;i<24&&hover.length<10;i++){
+      const point=targets[i%2];
+      await evaluate(`(()=>{
+        const p=__perfTheme,c=__ui;
+        p.before={...c.themeSession.work};p.records=[];
+        p.observer=new MutationObserver(rows=>p.records.push(...rows));
+        p.observer.observe(c.root,{subtree:true,childList:true,attributes:true});
+        p.start=performance.now();
+      })()`);
+      await send('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
+      const row=await evaluate(`(async()=>{
+        const p=__perfTheme,c=__ui;
+        await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+        p.observer.disconnect();
+        const el=document.elementFromPoint(${point.x},${point.y}).closest('[data-theme-host-id]');
+        const work={...c.themeSession.work};
+        for(const k in work)work[k]-=p.before[k];
+        return {elapsed:performance.now()-p.start,work,state:el?.dataset.nextSurfaceState,
+          attributes:p.records.filter(r=>r.type==='attributes').length,
+          structural:p.records.filter(r=>r.type==='childList'&&[...r.addedNodes,...r.removedNodes].some(
+            n=>n instanceof Element&&!n.matches('[data-next-decoration]'))).map(r=>r.target.id||r.target.className||r.target.tagName),
+          nodes:p.records.filter(r=>r.type==='childList').length,
+          total:c.themeSession.receipt(document.documentElement).planCount};
+      })()`);
+      if(i>=2)(row.structural.length?concurrent:hover).push(row);
+    }
+    report.actions.hover={rows:hover,concurrent,elapsed:stats(hover.map(r=>r.elapsed))};
+    assert.equal(hover.length,10,'need ten isolated hover samples');
+    for(const row of hover){
+      assert.equal(row.state,'hover',JSON.stringify(row));
+      assert.ok(row.work.scheduled===1&&row.work.full===0&&row.work.visited<row.total&&row.work.committed>0,JSON.stringify(row));
     }
     report.passed=true;
     return report;

@@ -28,3 +28,28 @@ it('releases discarded candidates once and retains an exact recoverable plan for
  const discarded=pipe.prepare('late',[{host,plan:make('yellow')}],()=>released++);pipe.dispose();
  expect(pipe.commit(discarded)).toBe(false);expect(released).toBe(3);expect(pipe.receipt(host)).toBeUndefined();
 });
+
+it.each([false,true])('nested owners release moved ink exactly once (reverse=%s)',reverse=>{
+ const outer=document.createElement('div'),inner=document.createElement('button'),ink=document.createElement('span');
+ outer.append(inner);inner.append(ink);ink.dataset.nextInk='body';
+ ink.style.setProperty('color','red','important');
+ const pipe=new NextPipeline();
+ const write=(host:HTMLElement,id:string,color:string)=>({host,plan:{key:{viewId:'t',hostId:id,instanceId:id},attrs:{'data-next-surface':id},vars:{'--next-surface-body-ink':color,'--next-surface-body-plate':'white'},styles:{},children:[],fingerprint:id,revision:'0'} as RenderPlan});
+ const both=[write(outer,'outer','green'),write(inner,'inner','blue')];
+ const paint=()=>pipe.commit(pipe.prepare('a',reverse?[...both].reverse():both));
+ paint();expect(ink.style.color).toBe('blue');pipe.reset();
+ expect(ink.style.color).toBe('red');expect(ink.style.getPropertyPriority('color')).toBe('important');
+ paint();outer.append(ink);paint();expect(ink.style.color).toBe('green');
+ inner.append(ink);paint();expect(ink.style.color).toBe('blue');
+ ink.style.color='orange';outer.append(ink);paint();pipe.reset();expect(ink.style.color).toBe('orange');expect(ink.style.backgroundColor).toBe('');
+});
+
+it('keeps the previous receipt and paint if publication fails',()=>{
+ const host=document.createElement('div');
+ const pipe=new NextPipeline();
+ const candidate=(color:string)=>pipe.prepare(color,[{host,plan:{key:{viewId:'t',hostId:'a',instanceId:'x'},attrs:{},styles:{color},vars:{},children:[],fingerprint:color,revision:'1'} as RenderPlan}]);
+ pipe.commit(candidate('red'));const before=pipe.receipt(host);
+ expect(()=>pipe.commit(candidate('blue'),()=>{throw Error('publish')})).toThrow('publish');
+ expect(pipe.receipt(host)).toEqual(before);expect(host.style.color).toBe('red');
+ expect(pipe.commit(candidate('green'))).toBe(true);pipe.dispose();
+});

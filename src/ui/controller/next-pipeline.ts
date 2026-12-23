@@ -27,30 +27,43 @@ export class NextPipeline {
     this.offered?.release();
     let freed=false;return this.offered={epoch:++this.epoch,inputRevision,plans,ownedKeys:new Set(plans.keys()),release:()=>{if(!freed){freed=true;release();}}};
   }
-  commit(candidate:ThemeCandidate):boolean {
+  /** A hover patch cannot add, remove or reparent surfaces. */
+  patch(writes:readonly ThemeWrite[]){
+    if(!this.committedStamp||this.offered||writes.some(w=>!this.current.has(w.host)))return false;
+    return this.commit(this.prepare(this.committedStamp.inputRevision,writes),undefined,true);
+  }
+  commit(candidate:ThemeCandidate,publish?:()=>void,partial=false):boolean {
     if(this.dead||candidate!==this.offered||candidate.epoch!==this.epoch)return false;
     this.offered=undefined;
     const touched:HTMLElement[]=[];
     try {
       for(const [host,plan] of candidate.plans){
-        touched.push(host); this.write(host,plan);
+        touched.push(host); this.write(host,plan,partial?this.current:candidate.plans);
       }
-      for(const host of this.current.keys()) if(!candidate.plans.has(host)){
+      if(!partial)for(const host of this.current.keys()) if(!candidate.plans.has(host)){
         touched.push(host);this.clear(host);
       }
+      publish?.();
     } catch(error) {
       for(const host of touched.reverse()) {
-        this.clear(host); const prior=this.current.get(host); if(prior)this.write(host,prior);
+        this.clear(host); const prior=this.current.get(host); if(prior)this.write(host,prior,this.current);
       }
       candidate.release();throw error;
     }
-    this.current=new Map(candidate.plans);this.committedStamp={epoch:candidate.epoch,inputRevision:candidate.inputRevision,planCount:this.current.size};candidate.release();return true;
+    if(partial)for(const [host,plan] of candidate.plans)this.current.set(host,plan);
+    else this.current=new Map(candidate.plans);
+    this.committedStamp={epoch:candidate.epoch,inputRevision:candidate.inputRevision,planCount:this.current.size};candidate.release();return true;
   }
   /** Restore the previously committed plans, not a fresh solve against changed inputs. */
   suspend() {
-    const previous=[...this.current].map(([host,plan])=>({host,plan})),revision=this.committedStamp?.inputRevision;
+    const previous=[...this.current].map(([host,plan])=>({host,plan})),stamp=this.committedStamp;
     this.reset();const suspendedAt=this.epoch;
-    return ()=> !this.dead && this.epoch===suspendedAt && revision!==undefined && this.commit(this.prepare(revision,previous));
+    return ()=>{
+      if(this.dead||this.epoch!==suspendedAt||!stamp)return false;
+      if(!this.commit(this.prepare(stamp.inputRevision,previous)))return false;
+      this.committedStamp=stamp;
+      return true;
+    };
   }
   reset():void { ++this.epoch;this.offered?.release();this.offered=undefined;this.committedStamp=undefined; for(const host of this.current.keys())this.clear(host);this.current.clear(); }
   dispose():void { if(this.dead)return;this.dead=true;this.reset(); }

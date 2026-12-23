@@ -3,3 +3,13 @@ html[data-theme-next] #ui-background-layer > .console-background-layer,
 html[data-theme-next] .selector-scene-background-stack,
 html[data-theme-next] [data-next-surface] > .presentation-host-background,
 html[data-theme-next] [data-next-surface] > .console-panel-background { display: none; }
+
+.topbar .toolbar-button .palette-mark,
+html[data-theme-next] .palette-legacy-mark { display: none; }
+html[data-theme-next] .topbar .toolbar-button .palette-mark {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  stroke-width: 0;
+}

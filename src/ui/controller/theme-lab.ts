@@ -45,6 +45,18 @@ export class ThemeTool {
   private syncRecipeUI?:()=>void;
   private lastRenderKey='';
 
+  checkpoint(){
+    const {current,rawInput,surfaceDiagnostics,previewApplied}=this;
+    const live=this.draft?.livePreview;
+    return ()=>{
+      this.current=current;this.rawInput=rawInput;this.surfaceDiagnostics=surfaceDiagnostics;
+      if(this.draft)this.draft.livePreview=!!live;
+      this.previewApplied=previewApplied;
+      this.lastRenderKey='';
+      this.refresh();this.syncRecipeUI?.();
+    };
+  }
+
   publish(next:boolean, source:string, primary:string, input?:SchemeInput, surfaces?:readonly LabSurfaceDiagnostic[]) {
     const changed=this.current.next!==next || this.current.source!==source || this.current.primary!==primary;
     this.current = {next, source, primary};
@@ -202,7 +214,6 @@ export class ThemeTool {
         if(next===this.current.next) return;
         const previous=this.current;
         this.pending=true;error.textContent='';this.refresh();
-        if(!next) this.clearPreview();
         try { await ctrl.requestThemePipeline(next); }
         catch(reason) {
           this.current=previous;

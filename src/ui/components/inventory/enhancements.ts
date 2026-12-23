@@ -96,7 +96,7 @@ export function renderEnhancementCard(ctx: UIContext, enhancementId: string): st
           <span class="mini-yield" data-next-ink="muted">${ctx.escapeHtml(utilityText)}</span>
           <div class="mini-actions">
             ${purchaseable
-              ? `<button class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-purchase-enh="${ctx.escapeHtml(enh.id)}">${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content" data-next-ink="body">购买 ${priceText} <span>↗</span></span></button>`
+              ? `<button class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-purchase-enh="${ctx.escapeHtml(enh.id)}">${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content" data-next-ink="body">购买 ${priceText} <span data-next-ink="icon">↗</span></span></button>`
               : ''}
           </div>
         </div>

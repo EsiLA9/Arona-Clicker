@@ -257,23 +257,23 @@ export function renderHeader(ctx: UIContext, options: HeaderRenderOptions = {}):
           ${options.extraActions ?? ''}
           <div class="status-line"><span>${options.statusLabel ?? `WORLDLINE ${view.activeInit ? ctx.nameOf('init', view.activeInit) : '未进入'}`}</span>${options.statusSubline ? `<span class="live">${options.statusSubline}</span>` : ''}</div>
         <div class="theme-palette">
-          ${renderHeaderButton(ctx, { id: 'theme-palette-btn', title: '切换界面主题色', ariaExpanded: false, content: '主题 <span>◑</span>' })}
+          ${renderHeaderButton(ctx, { id: 'theme-palette-btn', title: '切换界面主题色', ariaExpanded: false, content: '主题 <span data-next-ink="icon"><span class="palette-legacy-mark">◑</span><svg class="palette-mark" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M8 1a7 7 0 1 0 0 14A7 7 0 1 0 8 1M8 3a5 5 0 0 0 0 10Z"/></svg></span>' })}
           ${editor ? '' : themePanel}
         </div>
         <div class="save-actions service-nav-actions">
           ${renderHeaderButton(ctx, { id: 'story-editor-launch', title: '打开 Story 编辑器', content: 'Story 编辑器' })}
           ${renderHeaderButton(ctx, { id: 'world-editor-launch', title: '打开世界编辑器', content: '世界编辑器' })}
-          ${renderHeaderButton(ctx, { id: 'runtime-editor-launch', title: '打开 Runtime Editor', content: '编辑器 <span>✎</span>', ariaExpanded: false })}
-          ${renderHeaderButton(ctx, { service: 'game', title: '返回游戏', content: '游戏 <span>⌂</span>' })}
+          ${renderHeaderButton(ctx, { id: 'runtime-editor-launch', title: '打开 Runtime Editor', content: '编辑器 <span data-next-ink="icon">✎</span>', ariaExpanded: false })}
+          ${renderHeaderButton(ctx, { service: 'game', title: '返回游戏', content: '游戏 <span data-next-ink="icon">⌂</span>' })}
           ${renderHeaderButton(ctx, {
             action: 'inventory',
             disabled: !view.activeInit,
             title: view.activeInit ? '打开背包' : '进入游戏后可用',
-            content: '背包 <span>▤</span>',
+            content: '背包 <span data-next-ink="icon">▤</span>',
           })}
           ${view.activeInit && !editor && options.className !== 'selector-topbar'
             ? renderHeaderButton(ctx, { action: 'world-lines', title: '查看当前轮次；不会自动停放', content: '世界线' }) : ''}
-          ${renderHeaderButton(ctx, { service: 'settings', title: '打开设置', content: '设置 <span>⚙</span>' })}
+          ${renderHeaderButton(ctx, { service: 'settings', title: '打开设置', content: '设置 <span data-next-ink="icon">⚙</span>' })}
         </div>
       </div>
     </header>${editor ? themePanel : ''}`;

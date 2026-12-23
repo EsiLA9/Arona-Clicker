@@ -133,20 +133,29 @@ function stableId(node:HTMLElement):string {
   if(!anonymous.has(node))anonymous.set(node,'host:'+ ++counter);
   return anonymous.get(node)!;
 }
-export function collectNextConsumerPlans(container:ParentNode,ctx:UIContext, parent?:ResolvedSurface) {
+export interface ConsumerBinding {
+  host:HTMLElement;
+  parent?:ConsumerBinding;
+  children:ConsumerBinding[];
+  surface:ResolvedSurface;
+  plan:RenderPlan;
+  state:()=>SurfaceState;
+  solve:(backing:ResolvedSurface|undefined)=>ResolvedSurface;
+}
+export function collectNextConsumerPlans(container:ParentNode,ctx:UIContext, parent?:ResolvedSurface):ConsumerBinding[] {
   if(!ctx.next)return [];
-  const next=ctx.next, resolved=new Map<Element,ResolvedSurface>(),themes=new Map<Element,ConsumerTheme>(),handles=new Set<string>();
+  const next=ctx.next, resolved=new Map<Element,ConsumerBinding>(),themes=new Map<Element,ConsumerTheme>(),handles=new Set<string>();
   const hosts=Array.from(container.querySelectorAll<HTMLElement>('[data-theme-host-id]'));
   for(const host of hosts){
     if(host.closest('[data-next-decoration]'))continue;
-    let current=host.parentElement,ancestor:ResolvedSurface|undefined;
+    let current=host.parentElement,ancestor:ConsumerBinding|undefined;
     let active=next;
     while(current){
       ancestor=resolved.get(current);
       if(ancestor){active=themes.get(current)??active;break;}
       current=current.parentElement;
     }
-    const backing=ancestor??parent??next.canvas;
+    const backing=ancestor?.surface??parent??next.canvas;
     const role:Role|undefined=host.classList.contains('chat-bubble-player')?'playerBubble':undefined;
     const business=host.closest<HTMLElement>('[data-flow-entry-key],[data-column-instance],[data-ui-spot-card],[data-ui-enhancement-card]')??host;
     let instance=backing.key.instanceId+'/'+stableId(business)+(business!==host?'/'+stableId(host):'');
@@ -154,14 +163,17 @@ export function collectNextConsumerPlans(container:ParentNode,ctx:UIContext, par
     const unique=hostId+'|'+instance;
     if(handles.has(unique)){if(!anonymous.has(host))anonymous.set(host,'host:'+ ++counter);instance+='/'+anonymous.get(host);}
     handles.add(hostId+'|'+instance);
-    const flags={disabled:host.hasAttribute('disabled')||host.dataset.themeState==='disabled',active:host.dataset.themeState==='active',inactive:host.dataset.themeState==='inactive',hover: host.matches(':hover')};
+    const state=()=>surfaceState({disabled:host.hasAttribute('disabled')||host.dataset.themeState==='disabled',active:host.dataset.themeState==='active',inactive:host.dataset.themeState==='inactive',hover: host.matches(':hover')});
     let declaration=ownTheme(ctx,host);
     if(hostId==='preview'&&ctx.previewThemeInput){
       active=makeConsumerTheme(ctx,{...ctx.previewThemeInput,display:{...ctx.previewThemeInput.display,viewId:next.input.display.viewId}},next.root.recipe,next.cache);
       declaration=undefined;
     }
-    const surface=active.resolveHost({viewId:next.input.display.viewId,hostId:hostId==='preview'&&ctx.previewThemeInput?'global':hostId,instanceId:instance},hostId==='preview'?undefined:backing,surfaceState(flags),declaration,role,host.dataset.themeScope);
-    resolved.set(host,surface);themes.set(host,active);
+    const solve=(base:ResolvedSurface|undefined)=>active.resolveHost({viewId:next.input.display.viewId,hostId:hostId==='preview'&&ctx.previewThemeInput?'global':hostId,instanceId:instance},hostId==='preview'?undefined:base??parent??next.canvas,state(),declaration,role,host.dataset.themeScope);
+    const surface=solve(backing);
+    const binding:ConsumerBinding={host,parent:ancestor,children:[],state,solve,surface,plan:next.cache?.plan(surface)??compilePlan(surface)};
+    ancestor?.children.push(binding);
+    resolved.set(host,binding);themes.set(host,active);
   }
-  return [...resolved].map(([host,surface])=>({host:host as HTMLElement,surface,plan:next.cache?.plan(surface)??compilePlan(surface)}));
+  return [...resolved.values()];
 }

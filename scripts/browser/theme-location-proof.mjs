@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
+import {verifyThemeTransactions,verifyControlInk} from './theme-repair-proof.mjs';
 import {enterOffice} from './editor-theme-proof.mjs';
 export async function runThemeLocationProof(api){
   const {evaluate,send,wait,clickVisible,watched}=api;
@@ -118,6 +119,7 @@ export async function runThemeLocationProof(api){
     if(!legacyOnly){
       await wait(()=>visible('.selector-shell #theme-palette-btn'),'selector palette missing');
       await openLab();
+      report.selectorRecovery=await verifyThemeTransactions(api);
       for(const next of [true,false,true,false]){
         const mode=next?'next':'legacy';
         await clickVisible('.theme-lab [data-pipeline="'+mode+'"]');
@@ -133,8 +135,16 @@ export async function runThemeLocationProof(api){
     await enterOffice(api);
     await wait(async()=> (await state()).area==='base:area:schale_main','office main area not started',8000);
     await clearMovementGate();
+    if(!legacyOnly){
+      await openLab();
+      report.gameRecovery=await verifyThemeTransactions(api);
+      await closeLab();
+    }
     await compare('schale-main','base:area:schale_main');
-    if(!legacyOnly)await previewLab('base:area:theme_showcase');
+    if(!legacyOnly){
+      report.controlInk=await verifyControlInk(api);
+      await previewLab('base:area:theme_showcase');
+    }
     await travel('base:area:schale_library');await clearMovementGate();await compare('schale-library','base:area:schale_library');
     await travel('base:area:schale_main');await travel('base:area:schale_rooftop');await clearMovementGate();await compare('schale-rooftop','base:area:schale_rooftop');
     // The exhibition is a different real Init, not another Area in the current office.

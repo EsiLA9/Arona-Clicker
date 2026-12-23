@@ -87,6 +87,13 @@ export async function run(mode,api) {
     if (mode!=='baseline') report.staticPaths=JSON.parse(await readFile('.test-artifacts/theme-static.json','utf8')).paths;
     await wait(()=>evaluate("globalThis.__themeGuard && (__themeGuard.snapshot().calls.length || (globalThis.__ui && !document.querySelector('#startup-shell')) || document.querySelector('#startup-shell')?.dataset.state==='error')"),'guard or UI startup missing');
     const state=await snapshot();
+    if(mode==='baseline'){
+      const first=state.calls[0];
+      assert.equal(first?.symbol,'ColorSystem.selectorBaseTheme','expected historical cold-start dependency');
+      assert.match(first.stack,/Legacy visual call/);
+      report.expectedBlock=first;report.passed=true;
+      return;
+    }
     if (state.calls.length) throw Error(state.calls[0].stack);
     assert.deepEqual(state.starts,[!control],'controller startup selection');
     report.packs=await evaluate('[...__ui.host.packs.getRunningPackSources()].map(row=>[row.modName,row.version])');
