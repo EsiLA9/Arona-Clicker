@@ -1,4 +1,6 @@
-export const key='ac.prototype.daylight.v2'
+import {type Session,active,answerClue} from './stories'
+export const key='ac.prototype.daylight.v3'
+export const oldKey='ac.prototype.daylight.v2'
 export const worlds=['照常放课','停课那天']
 export const places=['广播室','校门口']
 export const names=['阿遥','千禾','小满']
@@ -32,25 +34,6 @@ export const topics=[
  [['就停在放学时吧。','那每天路过，都像刚刚听完铃声。'],['对一下你的手表。','竟然只慢了两分钟。等等，我手表也停了。']],
  [['试试看。','喂喂——操场的回声比我慢半拍耶！'],['我当第一个听众。','这里是只为一位听众开播的午后电台。']]
  ]]
-export const episodes=[
- [
- [0,'把倒装的末页翻正','抽出样张','贴齐页码','翻转末页','合上封底','这页的社团照怎么全在倒立呀？','好了！现在大家终于都脚踏实地了。'],
- [2,'录一段校刊预告','摊开稿纸','试麦','举起提示牌','按下收录','“本期特辑，校长的……午睡？”老师，这句也要念吗？','一遍过！刚才那声笑也录进去了，别剪掉。']
- ],[
- [1,'救回被风吹走的校刊','追到栏杆边','拦住一张','收拢散页','夹紧纸角','左边！啊，不对，是老师的右边！','全都捡回来了。还有一张……是隔壁的便当单。'],
- [0,'为校刊盖上纪念印','挑出蓝印台','试压一张','对齐空白','轻轻压下','稍等，猫咪的尾巴要露在外面。','每一本都有猫爪了。最后一枚印在了我的手心。']
- ],[
- [2,'找回跑偏的频道','旋动调频钮','停在刻度线','压低杂音','接通信号','嘘……杂音里有个声音在报菜名。','是隔壁的午餐广播！我们的频道也接通了。'],
- [0,'修复断开的指示灯','打开外壳','找到松线','拧紧接头','合上开关','我来照着，老师您别动。','三盏都亮啦。留最小的那盏陪我们值班吧。']
- ],[
- [1,'让公告牌重新亮起','擦净光板','扶正支架','对准余晖','接好插头','再往右一点……老师，您的影子挡住了！','有电了！这点阳光够我们撑到末班车。'],
- [2,'为等车的人接上照明','取出延长线','绕开水洼','按紧接口','拉亮小灯','把灯往站牌挪一点吧，我看不清最后一行。','原来末班车还没走！等我一下！']
- ]]
-export function episode(w:World,b:number){
- const t=w.tasks[w.area]
- const [who,title,...rest]=episodes[b*2+w.area][t.round%2]
- return {who:Number(who),title:String(title),verb:String(rest[t.step]),aside:String(rest[4]),ending:String(rest[5]),reward:(10+2*(t.round%2))*(w.boost?3:1),...t}
-}
 function world(b:boolean,time:number){
  const messages=b?[
  msg(-1,'停课通知 · 广播室','area'),msg(2,'老师，今天学校停课了。可校门口还有人在等通知。'),
@@ -60,16 +43,17 @@ function world(b:boolean,time:number){
  msg(-1,'放学后 · 广播室','area'),msg(1,'老师，下午好！今天的校刊已经排好版啦。'),
  msg(0,'等一下，最后一页的社团名单好像有点问题……'),
  msg(3,'把校样发给我吧。'),msg(0,'那就拜托老师了！印好以后，记得给校门口送去 20 份。'),msg(0,'放学后的校样','task')]
- return {...social(b),stock:0,machines:[0,0,0],batch:1,boost:false,time,fraction:0,area:0,step:-1,answer:'',posted:false,
- coins:0,member:false,item:false,trained:false,messages,anchor:-1,offset:0,unread:0,work:false,met:[false,false,false]}
+ return {...social(b),mode:'chat' as 'area'|'chat',sessions:[null,null] as (Session|null)[],serial:0,facts:[] as string[],seen:[] as string[],lost:0,protocol:false,started:!b,tab:0,areaScroll:0,rightScroll:0,leftScroll:0,stock:0,machines:[1,0,0],batch:1,time,fraction:0,area:0,step:-1,answer:'',posted:false,
+ coins:0,member:false,item:false,trained:false,messages,anchor:-1,offset:0,unread:0,work:true,met:[false,false,false]}
 }
 export type World=ReturnType<typeof world>
 export function start(now=Date.now()){
- return {line:0,w:[world(false,now),world(true,now)],link:false,summary:false}
+ return {line:0 as number|null,w:[world(false,now),world(true,now)],recent:[0],outside:'overview' as 'overview'|'lobby',preview:0,link:false,summary:false}
 }
 export type Game=ReturnType<typeof start>
 export const rate=(w:World)=>w.machines.reduce((v,n,j)=>v+n*[1,6,25][j],0)
 export function settle(w:World,now=Date.now()){
+ if(!w.started)return 0
  const v=Math.max(0,now-w.time)*rate(w)/1000+w.fraction
  w.time=Math.max(w.time,now)
  const gain=Math.floor(v+1e-9)
@@ -77,11 +61,34 @@ export function settle(w:World,now=Date.now()){
  w.stock+=gain
  return gain
 }
+export function estimate(w:World,now=Date.now()){return w.started?Math.floor(Math.max(0,now-w.time)*rate(w)/1000+w.fraction):0}
+export function park(g:Game,now=Date.now()){
+ if(g.line===null)return false
+ const b=g.line;settle(g.w[b],now);g.line=null;g.preview=b;g.outside='overview';return true
+}
 export function visit(g:Game,line:number,now=Date.now()){
- if(g.line===line)return 0
- settle(g.w[g.line],now)
- g.line=line
- return settle(g.w[line],now)
+ if(!g.w[line]||g.line===line)return 0
+ if(g.line!==null)park(g,now)
+ const w=g.w[line];if(!w.started){w.time=now;w.started=true}
+ g.line=g.preview=line;g.recent=[line,...g.recent.filter(n=>n!==line)]
+ return settle(w,now)
+}
+export function restart(g:Game,line:number,now=Date.now()){
+ if(g.line!==null||g.preview!==line||!g.w[line])return false
+ g.w[line]=world(!!line,now);g.w[line].started=false;return true
+}
+export function restore(raw:string,legacy=false):Game{
+ const data=JSON.parse(raw),fresh=start()
+ if(!(data.line===null||[0,1].includes(data.line))||!Array.isArray(data.w)||data.w.length!==2)throw Error('存档格式不可读')
+ for(const [b,x] of data.w.entries()){
+  if(!Array.isArray(x.messages)||!Array.isArray(x.machines)||x.machines.length!==3||!Number.isFinite(x.time)||!Number.isFinite(x.stock))throw Error('世界记录不完整')
+  const w=Object.assign(fresh.w[b],x)
+  if(legacy){w.sessions=[null,null];w.work=false;w.started=true;w.protocol=!!x.boost
+   if(x.boost)w.facts.push('旧强化已换成远程联络协议')
+   w.messages.push(msg(-1,'旧版记录已保留。原四步日常换为新故事，从开头读；已有库存、设备和聊天不变。','notice'))
+  }
+ }
+ return Object.assign(fresh,{line:data.line,preview:data.preview??data.line??0,outside:data.outside??'overview',recent:data.recent??[data.line??0],link:!!data.link,summary:!!data.summary})
 }
 export function quote(w:World,j:number){
  let price=0,n=0
@@ -99,15 +106,16 @@ export function status(w:World,b:number){
  return w.posted?'已完成':b?'点亮公告牌':'送出校刊'
 }
 export function act(g:Game,a:string,now=Date.now()){
+ if(g.line===null)return ''
  const b=g.line,w=g.w[b],m=w.messages
  const add=(who:number,text:string,kind='')=>m.push(msg(who,text,kind))
  settle(w,now)
- if(a==='take'&&w.step<0){
+ if(a==='take'&&w.area===0&&w.step<0){
   w.step=0;w.work=false;add(3,b?'我来检查线路。':'好，我来校对。')
- }else if(a==='step'&&w.step>=0&&w.step<5){
+ }else if(a==='step'&&w.area===0&&w.step>=0&&w.step<5){
   w.step++
-  if(w.step===2)add(b?0:1,b?'电台的指示灯开始闪了！':'对了，今天值日的是我，不是阿遥哦。')
-  if(w.step===5){w.stock+=10;add(b?2:0,b?'线路通了！听见了吗，老师？':'名单改好啦！以后我们就不会轮错班了。');add(-1,(b?'线路检查完成':'校样已确认')+' · '+units[b]+' +10','notice');add(b?2:0,'现在就去校门口吗？','choice')}
+
+  if(w.step===5){add(b?2:0,b?'线路通了！听见了吗，老师？':'名单改好啦！以后我们就不会轮错班了。');add(b?2:0,'现在就去校门口吗？','choice')}
  }else if((a==='later'||a==='go')&&w.step===5&&!w.answer){
   w.answer=a;add(3,a==='later'?'我晚点再去。':'走吧。')
   if(a==='go')act(g,'area1',now)
@@ -115,29 +123,11 @@ export function act(g:Game,a:string,now=Date.now()){
   const n=Number(a.slice(-1))
   if(n!==w.area){w.area=n;add(-1,'来到'+places[n],'area')
    add(b?2:1,n?(w.posted?'谢谢老师，今天的事都办好了。':b?'接上 20 格电，大家就能看到通知了。':'送到这里的 20 份校刊，我来分发！'):'回来啦！电台还开着。')}
- }else if(a==='tap'){
-  const t=w.tasks[w.area],ep=episode(w,b)
-  t.step++
-  if(t.step===1)add(-1,ep.title,'action')
-  if(t.step===2)add(ep.who,ep.aside)
-  if(t.step===3)add(3,[
-    ['我来把这张照片翻过来。','别剪，我觉得这一段很好。'],
-    ['接到了！帮我看一下有没有落下的。','尾巴也印上去，怎么样？'],
-    ['先把菜名记下来，再调回去。','接好了，试试开关吧。'],
-    ['啊，我站到另一边去。','再往左拉一点，照亮站牌。']
-   ][2*b+w.area][t.round%2])
-  if(t.step===4){
-   w.stock+=ep.reward;t.step=0;t.round++
-   add(ep.who,ep.ending)
-   add(-1,ep.title+'  ·  '+units[b]+' +'+ep.reward,'notice')
-   if(!w.invited){
-    w.invited=true
-    const c=w.chats[0]
-    c.messages.push(msg(0,'老师，我在校门口等您。要一起去看看吗？','invite'))
-    c.unread++
-   }
-   return units[b]+' +'+ep.reward
-  }
+ }else if(a==='collect'&&w.area===0){w.stock+=2;return b?'收起两格备用电':'取出两份校样'
+ }else if(a==='clue'){if(answerClue(w))return '广播室 · 可以收听试播了'
+ }else if(a==='inspect'&&w.area===1&&w.lost===0){w.lost=1;add(1,b?'这是电台的备用钥匙！钥匙环上还挂着蓝绳。':'夹子上有一只倒立的猫。这是谁的校样夹？')
+ }else if(a==='returnFound'&&w.area===1&&w.lost===1){w.lost=2;add(b?2:0,b?'我正找它。今天终于不用从侧门进去了！':'是我的！我把号码写在夹子背面，下次就好找了。')
+ }else if(a==='tune'&&w.area===0&&w.facts.includes('radio')){if(!w.facts.includes('tuned')){w.facts.push('tuned');add(2,b?'这里是停课日的午后电台。今天，站牌下的灯也收得到。':w.facts.includes('heard-clue')?'喂喂。谢谢走廊尽头的阿遥。还有，一直在听的老师。':'试播第一句：老师，下次也请您来按这个蓝开关。','aircheck')}return '正在收听 · 十秒钟的电台'
  }else if((a==='reply0'||a==='reply1')&&w.contacts){
   const j=w.student,c=w.chats[j]
   if(c.reply<0){
@@ -160,17 +150,15 @@ export function act(g:Game,a:string,now=Date.now()){
   }
  }else if(a==='meet'&&w.invited&&!w.chats[0].arrived){
   const c=w.chats[0];c.arrived=true;c.messages.push(msg(3,'我到啦。'),msg(0,'看见您了！我在这边！'))
-  w.contacts=false;act(g,'area1',now)
+  w.contacts=false;act(g,'area1',now);w.mode='chat'
   add(0,'老师，这边！我给您留了个位置。')
  }else if(/^buy[012]$/.test(a)){
   const j=Number(a.slice(-1)),{price,n}=quote(w,j)
   if(!n||price>w.stock)return '还差 '+(price-w.stock)+' '+units[b]
   w.stock-=price;w.machines[j]+=n
-  if(w.machines[j]===n)add(0,facilities[b][j]+'开始运转了！'+(b?'要看看电表吗？':'要看看成品吗？'),'sample')
+  if(w.machines[j]===n)add(0,(j?facilities[b][j]:b?'应急电台':'校刊编辑台')+'开始运转了！'+(b?'要看看电表吗？':'要看看成品吗？'),'sample')
   return '−'+price+'　产量 +'+n*[1,6,25][j]+'/s'
- }else if(a==='boost'&&!w.boost){
-  if(w.stock<30)return '还差 '+(30-w.stock)
-  w.stock-=30;w.boost=true;return '强化完成 · 日常奖励 ×3'
+ }else if(a==='protocol'&&!w.protocol){if(w.stock<12)return '还差 '+(12-w.stock)+' '+units[b];w.stock-=12;w.protocol=true;add(1,'校门值班亭也接通了。以后在这里就能签退。');return '值班亭已接入远程联络'
  }else if(a==='post'&&w.area===1&&!w.posted){
   if(w.stock<20)return '还差 '+(20-w.stock)+' '+units[b]
   w.stock-=20;w.coins+=3;w.posted=true
@@ -185,6 +173,3 @@ export function act(g:Game,a:string,now=Date.now()){
  }else if(a==='unlock'&&!g.link&&g.w.some(x=>x.posted)){g.link=true;return '共用联络簿已开启'}
  return ''
 }
-
-
-

@@ -1,39 +1,30 @@
-import {act,episode,topics,roles,social,start,quote,visit,settle,key,status,rate,worlds,places,units,names,facilities,type Msg} from './engine'
+import {act,topics,roles,start,quote,visit,park,restart,settle,estimate,restore,key,oldKey,status,rate,worlds,places,units,names,type Msg} from './engine'
+import {begin,prompt,advance,active,candidates,tale} from './stories'
+import {spots,identify,offered,type Spot} from './spots'
 import {avatar,item,icon as i,skyline,logo} from './art'
 import * as atlas from './atlas'
 const $=(id:string)=>document.getElementById(id)!
-let g=start(),offline=false,broken=false,map=false,modal='',tab=0
-try{
- const raw=localStorage.getItem(key)
- if(raw){
-  const d=JSON.parse(raw)
-  if([0,1].includes(d.line)&&d.w.length===2&&d.w.every((v:any)=>Array.isArray(v.messages)&&v.machines.length===3&&Number.isFinite(v.time))){g=d;g.w.forEach((w,j)=>{if(!w.chats)Object.assign(w,social(!!j));w.chats.forEach(c=>c.photo??=0)})}
-  else broken=true
- }
-}catch(e){if(e instanceof SyntaxError)broken=true;else offline=true}
-const W=()=>g.w[g.line],num=(n:number)=>n.toLocaleString('en-US')
-const btn=(a:string,t:string,c='',title='')=>`<button data-act="${a}" class="${c}" ${title?'title="'+title+'" aria-label="'+title+'"':''}>${t}</button>`
+const esc=(s:string)=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))
+const num=(n:number)=>n.toLocaleString('en-US')
+let g=start(),offline=false,broken=false,fromOld=false,star=false,modal='',scrollMiddle='',scrollLeft='',scrollRight=''
+type Campus={b:number;pick:number;invite:boolean;source:string}
+let campus:Campus|null=null
+try{const raw=localStorage.getItem(key),old=raw?null:localStorage.getItem(oldKey);if(raw||old){g=restore((raw||old)!,!raw);fromOld=!raw}}catch(e){if(e instanceof DOMException)offline=true;else broken=true}
+const B=()=>{if(g.line===null)throw Error('当前没有活动世界');return g.line}
+const W=()=>g.w[B()]
+const btn=(a:string,t:string,c='',title='')=>`<button type="button" data-act="${a}" class="${c}" ${title?'title="'+esc(title)+'" aria-label="'+esc(title)+'"':''}>${t}</button>`
 const primary=(a:string,t:string)=>btn(a,t+i('arrow'),'primary')
 let timer=0
-function say(t:string){
- if(!t)return
- $('toast').textContent=t;$('toast').className='show'
- clearTimeout(timer);timer=window.setTimeout(()=>$('toast').className='',1900)
-}
-function save(){
- if(!offline&&!broken)try{localStorage.setItem(key,JSON.stringify(g))}catch{offline=true;say('仅本页有效')}
-}
-function stream(){
- const w=W()
- return w.contacts?w.chats[w.student]:w
-}
+function say(t:string){if(!t)return;$('toast').textContent=t;$('toast').className='show';clearTimeout(timer);timer=window.setTimeout(()=>$('toast').className='',2200)}
+function save(){if(!offline&&!broken)try{localStorage.setItem(key,JSON.stringify(g))}catch{offline=true;say('存储不可用：本次仅在当前页面保留')}}
+function stream(){const w=W();return w.contacts?w.chats[w.student]:w}
 function hero(){
  const w=W(),count=w.chats.reduce((v,c)=>v+c.unread,0)
- const label=w.contacts?'返回区域':'通讯录'
- const base=skyline+'<small>'+worlds[g.line]+'　/　0'+(g.line+1)+'</small>'
- return '<div class="heroWrap">'+(w.contacts?'<div class="banner socialBanner">'+base+'<h2>通讯录</h2></div>':
+ const social=w.contacts&&!campus,label=social?'返回区域':'通讯录'
+ const base=skyline+'<small>'+worlds[B()]+'　/　0'+(B()+1)+'</small>'
+ return '<div class="heroWrap">'+(social?'<div class="banner socialBanner">'+base+'<h2>通讯录</h2></div>':
  btn('detail',base+'<h2>'+places[w.area]+i('right')+'</h2>','banner','区域详情'))+
- btn('switch',i(w.contacts?'back':'people')+label+(!w.contacts&&count?'<b>'+count+'</b>':''),'corner',label)+'</div>'
+ btn('switch',i(social?'back':'people')+label+(!social&&count?'<b>'+count+'</b>':''),'corner',label)+'</div>'
 }
 const bio=[
  ['会在校样背面画猫，擅长发现倒着装订的末页。','值班本记得比谁都仔细，尤其是每盏灯熄灭的时间。'],
@@ -43,11 +34,11 @@ const bio=[
 function roster(){
  const w=W()
  return `<aside class="panel left">${hero()}<div class="side roster"><h3>我的联系人　03</h3>
- ${w.chats.map((c,j)=>btn('dm'+j,avatar(j)+'<div><b>'+names[j]+'</b><small>'+c.messages[c.messages.length-1].text+'</small></div>'+(c.unread?'<em>'+c.unread+'</em>':''),'contact '+(j===w.student?'active':''))).join('')}
- <div class="letters">${i('mail')}<strong>放学后的约定</strong><p>${w.chats[0].arrived?'已经和阿遥在校门口碰面了。':w.invited?'阿遥正在校门口等你。':'完成一件区域日常，看看谁会给你来信。'}</p>${w.invited&&!w.chats[0].arrived?btn('dm0','查看来信'+i('right')):''}</div></div></aside>`
+ ${w.chats.map((c,j)=>btn('dm'+j,avatar(j)+'<div><b>'+names[j]+'</b><small>'+esc(c.messages[c.messages.length-1].text)+'</small></div>'+(c.unread?'<em>'+c.unread+'</em>':''),'contact '+(j===w.student?'active':''))).join('')}
+ <div class="letters">${i('mail')}<strong>放学后的约定</strong><p>${w.chats[0].arrived?'已经和阿遥在校门口碰面了。':w.invited?'阿遥正在校门口等你。':'广播室有些事，走廊里的阿遥比谁都清楚。'}</p>${w.invited&&!w.chats[0].arrived?btn('dm0','查看来信'+i('right')):''}</div></div></aside>`
 }
 function profile(){
- const b=g.line,w=W(),n=w.student,c=w.chats[n],v=Number(c.reply>=0)+Number(c.photo===3)+Number(n===0?w.trained:w.tasks[n===1?1:0].round>0)
+ const b=B(),w=W(),n=w.student,c=w.chats[n],v=Number(c.reply>=0)+Number(c.photo===3)+Number((n===0&&w.trained)||w.facts.includes('bond:'+n))
  return `<aside class="right panel dossier tone${n}"><div class="portrait">${skyline}<small>STUDENT　/　0${n+1}</small>${avatar(n)}<b>${names[n]}</b><span>${!n&&b?'电台值守':roles[n]}</span></div>
  <div class="facts"><h3>学生档案</h3><p>${bio[n][b]}</p>
  <dl><dt>所属世界</dt><dd>${worlds[b]}</dd><dt>常去地点</dt><dd>${places[n===1?1:0]}</dd>
@@ -59,56 +50,13 @@ function profile(){
 function personal(){
  const w=W(),n=w.student,c=w.chats[n]
  const photo=c.photo<3?btn('photo',i('star')+['拍张纪念贴纸','摆好姿势','按下快门'][c.photo],'secondary'):''
- const replies=c.reply<0?topics[g.line][n].map((t,j)=>btn('reply'+j,t[0],j?'secondary':'primary')).join(''):
- photo+(n===0&&w.invited&&!c.arrived?primary('meetPreview','查看赴约地点'):btn('switch',i('back')+'回到区域会话','secondary'))
+ const replies=(n===0&&w.facts.includes('help')&&!w.facts.includes('radio')?primary('clue','听阿遥读手册'):'')+(c.reply<0?topics[B()][n].map((t,j)=>btn('reply'+j,t[0],j?'secondary':'primary')).join(''):
+ photo+(n===0&&w.invited&&!c.arrived?primary('meetPreview','查看赴约地点'):btn('switch',i('back')+'返回','secondary')))
  return `<section class="chat panel private tone${n}"><div class="chatTitle">${i('mail')}<b>${names[n]}</b><span>个人聊天空间</span>${btn('history',i('list'),'','会话记录')}</div>
  <div id="flow" role="log">${c.messages.map(message).join('')}</div><div id="unread"></div><div class="actions">${replies}</div></section>`
 }
-let picked=0,invite=false
-function areaView(id:string){
- const w=W(),b=g.line,j=w.area
- const about=b?['停课日的电台还在值守。和小满一起找回信号。','公告牌需要 20 格电，等车的人还没收到停课通知。']:['广播声刚停，校刊社已经搬来了下一箱校样。','放学的队伍经过这里。值日生正在收取今天的校刊。']
- if(id==='detail'){
-  const row=(a:string,k:string,l:string,r:string)=>btn(a,i(k)+'<b>'+l+'</b><span>'+r+'</span>'+i('right'),'service')
-  return `<div class="areaIntro">${skyline}<small>${worlds[b]}　/　区域详情</small><h2>${places[j]}</h2></div>
-  <p>${w.posted&&j?'今天的任务已经完成，大家正在等末班车。':about[j]}</p>
-  <h3>在场学生</h3><div class="attend">${(j?[1,0]:[0,2]).map(k=>btn('dm'+k,avatar(k)+names[k])).join('')}</div>
-  <h3>可参与的事</h3>
-  ${row('daily','star',episode(w,b).title,episode(w,b).step+' / 4')}
-  ${j?(w.posted?row('board','paper',b?'读公告牌':'查看已送校刊','已完成'):row('post','paper',b?'点亮公告牌':'交付校刊','<span id="need"></span>')):row('task','mail',jobName(),status(w,b))+row('devices','bolt','生产设施','每秒 +'+rate(w))}
-  ${primary('localmap','查看区域地图')}`
- }
- return `<div class="localTitle">${btn('routeBack',i('back')+'返回')}${worlds[b]} · 校园地图</div>
- <div class="campus">
- <svg viewBox="0 0 600 260" preserveAspectRatio="none"><path d="M-20 185L620 40M120 -10L300 270M390 275L550 -12" stroke="white" stroke-width="19" fill="none"/><path d="M115 81L304 138 475 176" stroke="#2781ed" stroke-width="5" stroke-dasharray="8 6" fill="none"/></svg>
- <span>连廊</span>${places.map((n,k)=>btn('route'+k,i(k?'gate':'mic')+n+(k===j?'<small>当前</small>':''),'stop stop'+k+(k===picked?' picked':''))).join('')}</div>
- <h3>${places[picked]} · ${picked===j?'当前位置':'经连廊可达'}</h3>
- <p>${picked&&w.posted?'校门口的交付已经完成。':about[picked]}</p>
- ${invite&&picked===1?primary('meet',w.area?'确认见面':'去校门口赴约'):primary('travel',picked===j?(w.contacts?'回到区域':'查看本地服务'):'前往'+places[picked])}`
-}
-
-function anchor(){
- const f=$('flow'),w=stream()
- if(!f||map)return
- if(f.scrollTop+f.clientHeight>=f.scrollHeight-6){w.anchor=-1;w.unread=0}
- else{
-  const first=Array.from(f.children).find(v=>(v as HTMLElement).offsetTop+v.clientHeight>f.scrollTop) as HTMLElement
-  if(first){w.anchor=Number(first.dataset.idx);w.offset=f.scrollTop-first.offsetTop}
- }
- unread()
-}
-function unread(){
- const w=stream()
- $('unread').innerHTML=w.anchor<0?'':btn('latest',(w.unread?'下方 '+w.unread+' 条':'回到最新')+i('down'))
-}
-function header(){
- const b=g.line
- return `<header><div class="brand">${logo}Arona<span>Clicker</span></div>
- <div class="topStats">${btn('resource',i(b?'bolt':'paper')+units[b]+' <b id="stock"></b><strong id="speed"></strong>')}${btn('person0',i('coin')+' 社章 <b>'+W().coins+'</b>')}</div>
- <div class="tools">${map?btn('home',i('back')+'返回游戏','mapBtn'):btn('bag',i('bag')+'书包')+btn('store',i('shop')+'小卖部')+btn('settings',i('gear'),'','设置')+btn('atlas',i('graph')+'世界星图','mapBtn')}</div></header>`
-}
 function left(){
- const w=W(),b=g.line
+ const w=W(),b=B()
  return `<aside class="left panel">
  ${hero()}
  <div class="side"><h3>当前区域</h3>
@@ -120,246 +68,219 @@ function left(){
  ${btn('area1',i(w.posted?'check':'pin')+(w.posted?'已完成交付':b?'点亮公告牌':'送出 20 份校刊'))}</div>
  </div></aside>`
 }
-const jobName=()=>g.line?'线路检查':'放学后的校样'
+const jobName=()=>B()?'线路检查':'放学后的校样'
 function message(m:Msg,index:number){
- const w=W(),j=m.who,b=g.line
+ const w=W(),j=m.who,b=B()
  let html=''
- if(m.kind==='action')html='<div class="notice">'+i('star')+m.text+'</div>'
- else if(m.kind==='area'||m.kind==='notice')html='<div class="notice">'+i(m.kind==='area'?'pin':'check')+m.text+'</div>'
- else if(m.kind==='summary')html=btn('summary',i('star')+m.text+i('right'),'slip')
+ if(m.kind==='action')html='<div class="notice">'+i('star')+esc(m.text)+'</div>'
+ else if(m.kind==='area'||m.kind==='notice')html='<div class="notice">'+i(m.kind==='area'?'pin':'check')+esc(m.text)+'</div>'
+ else if(m.kind==='summary')html=btn('summary',i('star')+esc(m.text)+i('right'),'slip')
  else{
-  let body='<div class="bubble">'+m.text+'</div>'
+  let body='<div class="bubble">'+esc(m.text)+'</div>'
+  if(m.kind==='aircheck')body='<div class="aircheck"><div><small>ON AIR　/　试播记录</small>'+i('mic')+'</div><p>'+esc(m.text)+'</p>'+btn('replay','▷ 重播台标','replay')+'</div>'
   if(m.kind==='task')body=btn(w.step<0?'take':w.step<5?'resume':'record',item(b?4:3)+
-   '<div><small>互动委托</small><b>'+m.text+'</b><span>'+(w.step<0?'点击接取':w.step<5?'进行中　'+w.step+' / 5':'已完成　5 / 5')+'</span></div>'+i('right'),'quest')
-  if(m.kind==='photo')body='<div class="sticker tone'+j+'">'+avatar(j)+'<b>✦ '+m.text+' ✦</b></div>'
-  if(m.kind==='invite')body=btn(w.chats[0].arrived?'arrived':'meetPreview',i('pin')+'<div><small>校门口 · '+(w.chats[0].arrived?'已赴约':'放学邀约')+'</small><b>'+m.text+'</b></div>'+i('right'),'inviteCard')
-  if(m.kind==='response')body='<div class="quote">回复 · '+stream().messages[2].text+'</div>'+body
+   '<div><small>互动委托</small><b>'+esc(m.text)+'</b><span>'+(w.step<0?'点击接取':w.step<5?'进行中　'+w.step+' / 5':'已完成　5 / 5')+'</span></div>'+i('right'),'quest')
+  if(m.kind==='photo')body='<div class="sticker tone'+j+'">'+avatar(j)+'<b>✦ '+esc(m.text)+' ✦</b></div>'
+  if(m.kind==='clue')body=w.facts.includes('radio')?'<div class="bubble">'+esc(m.text)+'</div>':btn('clue',i('book')+'阿遥的值班手册：读一段给你听？','inviteCard');
+  if(m.kind==='invite')body=btn(w.chats[0].arrived?'arrived':'meetPreview',i('pin')+'<div><small>校门口 · '+(w.chats[0].arrived?'已赴约':'放学邀约')+'</small><b>'+esc(m.text)+'</b></div>'+i('right'),'inviteCard')
+  if(m.kind==='response')body='<div class="quote">回复 · '+esc(stream().messages[2]?.text??'')+'</div>'+body
   if(m.kind==='choice')body+='<div class="opts">'+(w.answer?'已回应':btn('go','现在出发')+btn('later','稍后再去'))+'</div>'
   if(m.kind==='sample')body+=btn('sample',b?'查看电表':'看看成品','minor')
   html=`<div class="msg ${j===3?'me':''}">${j===3?'':btn(w.contacts?'person'+j:'dm'+j,avatar(j),'av',names[j])}<div>${j===3||m.kind==='task'?'':'<strong>'+names[j]+'</strong>'}${body}</div></div>`
  }
  return '<article data-idx="'+index+'" class="'+m.kind+'">'+html+'</article>'
 }
-function actionRow(){
- const w=W(),b=g.line
- const chores=w.step<5&&!w.work
- const action=chores?w.step<0?'take':'step':w.step===5&&!w.answer&&!w.work?'choice':'tap'
- const ep=episode(w,b),label=action==='tap'?ep.verb+'　'+ep.step+'/4':status(w,b)
- return `<div class="actions">${btn('toggle',i(w.work?'chat':b?'bolt':'paper')+(w.answer?'委托记录':w.work?'回到委托':'区域日常'),'secondary')}
- ${w.area===1&&!w.posted?btn('post',(b?'点亮':'交付')+' −20','secondary'):''}
- ${primary(action,label)}</div>`
+function currentStoryButton(){
+ const w=W(),p=prompt(w)
+ if(!p){const next=candidates(w,B())[0];return next?primary('begin','听听「'+next.title+'」'):'<span class="endline">'+i('check')+'这里的故事暂时告一段落</span>'}
+ if(p.beat.choices)return '<div class="decisions">'+p.beat.choices.map((k,j)=>btn('pick:'+p.token+':'+j,k.label,'responseBtn')).join('')+'</div>'
+ return btn('press:'+p.token,'<span>'+i(p.s.total>1?'aim':'check')+' '+p.beat.button+'</span>'+(p.s.total>1?'<b class="tally">'+p.s.done+' / '+p.s.total+'</b>':'')+'<span class="inputMeter" style="width:'+p.s.done/p.s.total*100+'%"></span>','primary storyPress')
 }
-function chat(){
- return `<section class="chat panel"><div class="chatTitle">${i('chat')}<b>${places[W().area]}</b><span>区域会话</span>${btn('history',i('list'),'','会话记录')}</div>
- <div id="flow" role="log">${W().messages.map(message).join('')}</div><div id="unread"></div>${actionRow()}</section>`
+function actionRow(){
+ const w=W(),story=w.work||w.area===1
+ return '<div class="actions">'+(w.area===0?btn('toggle',i(story?'mail':'chat')+(story?'区域委托':'区域日常'),'secondary'):'')+
+ (story?currentStoryButton():w.step===5&&!w.answer?btn('later','稍后再去','secondary')+primary('go','现在出发'):w.step===5?primary('begin','在广播室待一会儿'):primary(w.step<0?'take':'job:'+w.step,status(w,B())))+'</div>'
+}
+function chat(){return '<section class="chat panel"><div class="chatTitle">'+i('chat')+'<b>'+places[W().area]+'</b><span>区域会话</span>'+btn('history',i('list'),'','会话记录')+'</div><div id="flow" role="log">'+W().messages.map(message).join('')+'</div><div id="unread"></div>'+actionRow()+'</section>'}
+const about=(b:number,j:number)=>[ ['校样在窗台上一张张晾干。隔壁的广播还没有散场。','校刊从这里送出去。风每翻一页，千禾就得追上一步。'],['校园停课，广播室留下了一盏值班灯。','站牌那头还有人等车，停课通知需要一点电。'] ][b][j]
+function svc(s:Spot,k:Spot['services'][number],full=false){return '<button type="button" data-act="svc:'+B()+':'+W().area+':'+s.id+':'+k.id+'" class="serviceLink" '+(k.reason?'disabled title="'+k.reason+'"':'')+'>'+i(k.id==='park'?'plane':k.id==='map'?'pin':k.id==='contacts'?'mail':'right')+k.label+(full&&k.reason?'<small>'+k.reason+'</small>':'')+'</button>'}
+function spotRow(s:Spot){
+ const b=B()
+ return '<div class="spotRow"><div class="spotLine">'+btn('spot:'+s.id,'<span class="spotSymbol">'+(s.index===undefined?i(s.icon):item(s.index))+'</span><span><b>'+s.name+'</b><small>'+(s.production?'Lv. '+s.level+'　·　每台 +'+s.production+'/s':'公共服务')+'</small></span>','spotName')+
+ (s.index===undefined?'':btn('buy'+s.index,'<span data-cost="'+s.index+'"></span>','price'))+'</div><div class="spotLinks">'+s.services.filter(k=>!k.reason||k.id==='post').slice(0,3).map(k=>svc(s,k)).join('')+'</div></div>'
 }
 function right(){
- const b=g.line,w=W(),ep=episode(w,b)
- return `<aside class="right panel"><div class="tabs">${btn('fac','生产设施',tab?'':'on')}${btn('enh','强化',tab?'on':'')}</div>
- <div class="economy"><div class="count">${i(b?'bolt':'paper')} ${units[b]}库存</div><div class="numbers"><b id="total"></b><strong id="ps"></strong></div>
- ${btn('tap','<div><small>区域日常　·　完成 +'+ep.reward+'</small><b>'+ep.title+'</b></div><em>'+ep.step+'/4</em><span>'+ep.verb+i('right')+'</span><progress max="4" value="'+ep.step+'"></progress>','manual')}</div>
- ${tab?btn('boost',item(4)+'<span><b>日常奖励 ×3</b><small>'+(w.boost?'已强化':'消耗 30 '+units[b])+'</small></span>','unit'):
- `<div class="batch">购买数量 ${[1,10,0].map(n=>btn('batch'+n,n?'×'+n:'MAX',w.batch===n?'on':'')).join('')}</div>
- ${facilities[b].map((name,j)=>btn('buy'+j,item(j)+'<span><b>'+name+'</b><small>每台 +'+[1,6,25][j]+'/s</small><strong id="cost'+j+'"></strong></span><em>×'+w.machines[j]+'</em>','unit')).join('')}`}
- <div class="goal"><b>${i('pin')}校门口 · ${b?'恢复供电':'校刊交付'}</b><span id="progress"></span><progress max="20" id="bar"></progress>
- ${btn(w.posted?'person0':w.area?'post':'area1',w.posted?'查看社员':w.area?'确认交付　−20':'前往校门口'+i('arrow'))}</div></aside>`
+ const b=B(),w=W()
+ return '<aside class="right panel"><div class="tabs">'+btn('fac','设施',w.tab?'':'on')+btn('enh','强化',w.tab?'on':'')+'</div><div class="economy"><div class="count">'+i(b?'bolt':'paper')+units[b]+'库存</div><div class="numbers"><b id="total"></b><strong id="ps"></strong></div></div>'+
+ (w.tab?'<div class="feature"><span class="spotSymbol">'+i('graph')+'</span><small>校内联络</small><h2>远程联络协议</h2><p>把校门值班亭接入广播室：在校门口也能签退、撤离本轮。</p>'+ (w.protocol?'<strong>'+i('check')+' 已接通</strong>':btn('protocol','接通 · 12 '+units[b],'secondary'))+'</div>':
+ (spots(w,b).some(s=>s.index!==undefined)?'<div class="batch">购买数量 '+[1,10,0].map(n=>btn('batch'+n,n?'×'+n:'MAX',w.batch===n?'on':'')).join('')+'</div>':'')+spots(w,b).map(spotRow).join(''))+
+ '<div class="goal"><b>'+i('pin')+(b?'校门口 · 恢复供电':'校门口 · 校刊交付')+'</b><span id="progress"></span><progress max="20" id="bar"></progress>'+btn(w.posted?'person0':w.area?'post':'area1',w.posted?'查看社员':w.area?'确认交付　−20':'前往校门口'+i('arrow'))+'</div></aside>'
 }
-function update(){
- const w=W()
- $('stock').textContent=num(w.stock);$('speed').textContent='+'+rate(w)+'/s'
- if($('need'))$('need').textContent=w.stock>=20?'可交付 · −20':'还差 '+(20-w.stock)
- if(map||w.contacts)return
- $('total').textContent=num(w.stock);$('ps').textContent='+'+rate(w)+' /s'
- $('progress').textContent=w.posted?'完成':Math.min(20,w.stock)+' / 20'
- ;($('bar') as HTMLProgressElement).value=w.posted?20:w.stock
- if(!tab)w.machines.forEach((_,j)=>{
-  const {n,price}=quote(w,j),el=$('cost'+j)
-  el.textContent=(n&&price<=w.stock?'购买 '+n+' · '+num(price):'需 '+num(price)+' · 差 '+num(price-w.stock))
-  el.parentElement!.parentElement!.classList.toggle('can',price<=w.stock)
-  el.parentElement!.parentElement!.title=price<=w.stock?'余 '+num(w.stock-price)+'　产量 +'+n*[1,6,25][j]+'/s':'还差 '+num(price-w.stock)
- })
+function areaSpace(){
+ const w=W(),b=B(),p=active(w),t=p?tale(p.id):candidates(w,b)[0],here=spots(w,b)
+ return '<section class="panel space" data-middle="area"><div class="chatTitle">'+i('pin')+'<b>'+places[w.area]+'</b><span>区域</span>'+btn('detail',i('back')+'回聊天')+'</div><div id="areaScroll"><div class="areaMast">'+skyline+'<small>'+worlds[b]+'　 /　 AFTER CLASS</small><h2>'+places[w.area]+'</h2><p>'+about(b,w.area)+'</p>'+btn('localmap',i('pin')+'校园地图')+'</div>'+
+ '<div class="spaceBody"><h3>这里可以做什么</h3><div class="quickServices">'+here.filter(s=>s.services.length).flatMap(s=>s.services.slice(0,2).map(k=>svc(s,k,true))).join('')+'</div>'+
+ (t?'<h3>'+(p?'未完的故事':'听见了什么')+'</h3>'+btn('begin','<span class="miniFace">'+avatar(t.who)+'</span><span><small>'+names[t.who]+'　·　'+(p?'接着上次':'区域日常')+'</small><b>'+t.title+'</b><span>'+t.tease+'</span></span>'+i('right'),'vignette'):'<p class="quiet">窗外的风还在吹。这里暂时没有新的事。</p>')+
+ '<h3>在场的人</h3><div class="attend">'+(w.area?[1,0]:[0,2]).map(k=>btn('dm'+k,avatar(k)+'<span>'+names[k]+'<small>'+['在校对便笺','正在值班','在听回声'][k]+'</small></span>')).join('')+'</div><details><summary>看看周围</summary><p>'+about(b,w.area)+'</p></details>'+
+ (t?btn('begin',i('chat')+'在'+places[w.area]+'待一会儿','minor'):'')+'</div></div></section>'
 }
+function campusCenter(){const w=W(),c=campus!
+ return '<section class="panel mapSpace"><div class="chatTitle">'+i('pin')+'<b>校园地图</b><span>'+worlds[B()]+'</span>'+btn('cancelMap',i('back')+'返回')+'</div><div class="campusCanvas"><div class="mapCaption"><small>SCHOOL ROUTE　/　0'+(B()+1)+'</small><h2>放学路线</h2></div><svg viewBox="0 0 600 360" preserveAspectRatio="none" aria-hidden="true"><path d="M-20 285L620 85M130 -20L295 390M340 390L545 -10" stroke="white" stroke-width="24" fill="none"/><path d="M118 121L286 201L470 235" stroke="#fff" stroke-width="12" fill="none"/><path d="M118 121L286 201L470 235" stroke="#3184cb" stroke-width="4" stroke-dasharray="9 6" fill="none"/></svg><span class="corridor">◇ 连廊</span>'+places.map((n,j)=>btn('route'+j,i(j?'gate':'mic')+'<b>'+n+'</b><small>'+(j===w.area?'● 实际位置':'经连廊可达')+'</small>','mapStop pos'+j+(c.pick===j?' picked':''))).join('')+'<div class="mapLegend">● 所在地　◎ 正在查看</div></div></section>'
+}
+function campusRight(){const w=W(),b=B(),c=campus!,j=c.pick,local=j===w.area
+ return '<aside class="panel right mapFacts"><small>DESTINATION　/　0'+(j+1)+'</small><h2>'+places[j]+'</h2><strong>'+i(local?'aim':'pin')+(local?'当前所在地':'可达 · 经过连廊')+'</strong><p>'+about(b,j)+'</p><h3>到场服务</h3>'+spots(w,b,j).filter(s=>s.services.length).map(s=>'<div class="mapSpot">'+i(s.icon)+'<span><b>'+s.name+'</b><small>'+s.services.map(k=>k.label).join(' · ')+'</small></span></div>').join('')+(j===1?'<p class="quiet">'+(w.protocol?'远程联络已接通。':'远程撤离：需先取得远程联络协议。')+'</p>':'')+'<div class="mapAction">'+(c.invite&&j===1&&w.invited&&!w.chats[0].arrived?primary('meet','确认赴约'):'')+(c.invite&&j===1&&w.invited&&!w.chats[0].arrived?btn(local?'localServices':'travel',local?'查看本地服务':'仅前往，不赴约','secondary'):primary(local?'localServices':'travel',local?'查看本地服务':'前往'+places[j]))+btn('cancelMap','取消预览','secondary')+'</div></aside>'}
+function header(){const w=g.line===null?null:W();return '<header><div class="brand">'+logo+'Arona<span>Clicker</span></div><div class="topStats">'+(w?btn('resource',i(B()?'bolt':'paper')+units[B()]+' <b id="stock"></b><strong id="speed"></strong>')+btn('person0',i('coin')+' 社章 <b>'+w.coins+'</b>'):'<small>放课之后　/　线外</small>')+'</div><div class="tools">'+(star?btn('home',i('back')+(w?'返回游戏':'返回大厅'),'mapBtn'):(w?btn('bag',i('bag')+'书包')+btn('store',i('shop')+'小卖部')+btn('overview',i('book')+'本轮概览'):'')+btn('atlas',i('graph')+'世界星图','mapBtn'))+'</div></header>'}
+let previewOnLine=false
+function overview(){const b=g.preview,w=g.w[b],sessions=w.sessions.filter(s=>s!==null)
+ return '<section class="outsideOverview"><div class="overviewArt">'+skyline+'<small>WORLD RECORD　/　0'+(b+1)+'</small><h1>'+worlds[b]+'</h1><p>'+places[w.area]+'　·　'+(g.line===b?'正在游玩':w.started?'本轮已停放':'尚未开始')+'</p></div><div class="overviewBody"><div class="recordHead"><b>'+i('book')+' 本轮记录</b><span>地点和未完的对话会留下</span></div><div class="recordGrid"><div><small>生产设施</small><b>'+w.machines.reduce((a,n)=>a+n,0)+' 台 · '+rate(w)+'/s</b></div><div><small>学生</small><b>'+names[w.student]+(w.member?' · 阿遥已入社':' · 最近会话')+'</b></div><div><small>未完故事</small><b>'+ (sessions.map(s=>tale(s.id).title+' '+s.done+'/'+s.total).join('、')||'暂无')+'</b></div><div><small>预计停放收益</small><b id="estimate"></b></div></div><div class="outsideActions">'+primary('resumeWorld',g.line===b?'回到游戏':w.started?'继续本轮':'进入世界线')+btn('atlas',i('graph')+'世界星图','secondary')+(g.line===null?btn('lobby','去线外大厅','secondary')+btn('restart','彻底重开本轮','plain'):'')+'</div></div></section>'
+}
+function bulletin(){const b=g.recent[0]??0,w=g.w[b],p=w.sessions.find(x=>x!==null)
+ return '<div class="bulletin"><span>'+i('mail')+'</span><div><small>全局消息 · 放学联络台</small><p>'+ (g.summary?'两边都传来了签收的消息。世界不同，校门口的灯还是亮了。':g.link?'共用联络簿已开启。两条线的待办，现在可以一起查阅。':p?names[tale(p.id).who]+'替你把位置留好了。回到「'+worlds[b]+'」，还从刚才那句话继续。':'值班记录已收好。离开期间，不会有人替你选择下一句回答。')+'</p></div></div>'}
+function lobby(){return '<div class="layout lobby"><aside class="left panel"><div class="banner">'+skyline+'<small>AFTER CLASS</small><h2>线外大厅</h2></div><div class="side"><h3>最近的世界</h3>'+g.recent.map(b=>btn('preview:'+b,i('book')+worlds[b]+i('right'),'area')).join('')+'</div></aside><section class="panel lobbyMiddle"><small>BETWEEN WORLDS</small><h1>下一站，去哪儿？</h1><p>没有活动世界线。你留下的事，回来时再继续。</p>'+bulletin()+'<h3>可以继续</h3>'+g.recent.map(b=>btn('preview:'+b,i('mail')+'<span><b>'+worlds[b]+'</b><small>'+places[g.w[b].area]+'　·　'+(g.w[b].sessions.some(s=>s)?'还有没说完的话':'看看本轮记录')+'</small></span>'+i('right'),'vignette')).join('')+'</section><aside class="right panel globalServices"><h3>全局服务</h3>'+btn('atlas',i('graph')+'世界星图','secondary')+(g.link?btn('ledger',i('book')+'共用联络簿','secondary'):'<p>完成一次交付后，可在星图开启共用联络簿。</p>')+'</aside></div>'}
+const outside=()=>star||g.line===null||previewOnLine
+function update(){if($('estimate'))$('estimate').textContent=(g.line===g.preview?'游玩中':'约 '+num(estimate(g.w[g.preview]))+' '+units[g.preview])
+ if(g.line===null)return
+ const w=W();if($('stock')){$('stock').textContent=num(w.stock);$('speed').textContent='+'+rate(w)+'/s'}
+ if($('total')){$('total').textContent=num(w.stock);$('ps').textContent='+'+rate(w)+' /s';$('progress').textContent=w.posted?'已签收':Math.min(20,w.stock)+' / 20';($('bar') as HTMLProgressElement).value=w.posted?20:w.stock}
+ document.querySelectorAll<HTMLElement>('[data-cost]').forEach(el=>{const {n,price}=quote(w,Number(el.dataset.cost));el.textContent=n&&w.stock>=price?'购 '+n+' · '+num(price):'需 '+num(price);el.parentElement!.setAttribute('aria-label','购买 '+(n||1)+' 台，价格 '+price+' '+units[B()]);el.parentElement!.classList.toggle('can',n>0&&w.stock>=price)})
+ document.querySelectorAll<HTMLButtonElement>('[data-act$=":post"]').forEach(el=>{el.disabled=!w.posted&&w.stock<20;el.title=el.disabled?'需 20 '+units[B()]:'';const s=el.querySelector('small');if(s)s.textContent=el.title})
+}
+function anchor(){const f=$('flow');if(!f||g.line===null||outside()||campus)return;const w=stream()
+ if(f.scrollTop+f.clientHeight>=f.scrollHeight-5){w.anchor=-1;w.unread=0}else{const row=Array.from(f.children).find(e=>(e as HTMLElement).offsetTop+e.clientHeight>f.scrollTop) as HTMLElement;if(row){w.anchor=Number(row.dataset.idx);w.offset=f.scrollTop-row.offsetTop}}
+ if($('unread'))$('unread').innerHTML=w.anchor<0?'':btn('latest',(w.unread?'下方 '+w.unread+' 条':'回到最新')+i('down'))
+}
+function remember(){if(outside())return;anchor();const w=W();if($('areaScroll'))w.areaScroll=$('areaScroll').scrollTop
+ if(!campus&&!w.contacts){w.leftScroll=document.querySelector('.side')?.scrollTop??0;w.rightScroll=document.querySelector('.right')?.scrollTop??0}}
 function render(){
- const w=stream(),l=$('leftScroll')?.scrollTop||0,r=document.querySelector('.right')?.scrollTop||0
- document.body.classList.toggle('b',!!g.line)
- $('app').innerHTML=header()+(map?atlas.mapView(g):'<div class="layout">'+(W().contacts?roster()+personal()+profile():left()+chat()+right())+'</div>')
+ const app=$('app');document.body.classList.toggle('b',g.line===1)
+ if(outside()){app.innerHTML=header()+(star?atlas.mapView(g):g.line===null&&g.outside==='lobby'?lobby():overview());scrollLeft=scrollMiddle=scrollRight='';if(star)atlas.wireMap();update();return}
+ const w=W(),social=w.contacts&&!campus,l=social?roster():left(),m=campus?campusCenter():social?personal():w.mode==='area'?areaSpace():chat(),r=campus?campusRight():social?profile():right()
+ if(!app.querySelector('.layout:not(.lobby)')||!app.querySelector('header #stock')){app.innerHTML=header()+'<div class="layout"><div></div><div></div><div></div></div>';scrollLeft=scrollMiddle=scrollRight=''}else{
+ const h=app.querySelector('header')!;if(h.dataset.line!==String(B())||h.dataset.coins!==String(w.coins))h.outerHTML=header()}
+ const h=app.querySelector('header')!;h.dataset.line=String(B());h.dataset.coins=String(w.coins)
+ const layout=app.querySelector('.layout')!,newMiddle=m!==scrollMiddle
+ if(l!==scrollLeft){layout.children[0].outerHTML=l;scrollLeft=l;const side=layout.querySelector<HTMLElement>('.side');if(side)side.scrollTop=w.leftScroll}
+ if(newMiddle){layout.children[1].outerHTML=m;scrollMiddle=m}
+ if(r!==scrollRight){layout.children[2].outerHTML=r;scrollRight=r;if(!social&&!campus)(layout.children[2] as HTMLElement).scrollTop=w.rightScroll}
+ if(newMiddle&&$('areaScroll'))$('areaScroll').scrollTop=w.areaScroll
+ const f=$('flow');if(newMiddle&&f){const v=stream();f.scrollTop=v.anchor<0?f.scrollHeight:((f.children[v.anchor] as HTMLElement)?.offsetTop||0)+v.offset;f.onscroll=()=>{if(f===$('flow')){anchor();save()}};anchor()}
  update()
- if(map){atlas.wireMap();return}
- const f=$('flow')
- const side=document.querySelector('.side')!;side.id='leftScroll';side.scrollTop=l
- document.querySelector('.right')!.scrollTop=r
- f.scrollTop=w.anchor===-1?f.scrollHeight:((f.children[w.anchor] as HTMLElement)?.offsetTop||0)+w.offset
- f.onscroll=()=>{if(f===$('flow')){anchor();save()}}
- unread()
 }
-function jump(kind:string){
- const f=$('flow'),el=f.querySelector('.'+kind) as HTMLElement
- if(!el)return
- f.scrollTop=el.offsetTop-20
- el.animate([{opacity:.35},{opacity:1}],{duration:400})
- anchor()
-}
-
 function close(){modal='';$('overlay').innerHTML=''}
-function open(id:string){
- const b=g.line,w=W(),gift=b?'值班本':'校样',price=' · 1 社章'
- let title='',body=''
- modal=id
- if(id==='detail'||id==='localmap'){
-  body=areaView(id)
- }else if(id==='board'){
-  title=b?'公告牌':'校刊交付'
-  body='<p>'+(b?'今日停课，返程车辆在校门外等候。':'20 份校刊已经发完。值日生在最后一页留了一颗小星星。')+'</p>'+primary('detail','返回区域详情')
- }else if(id.startsWith('person')){
-  const j=Number(id.slice(-1))
-  title=names[j]
-  body='<div class="profile">'+avatar(j)+'<div><b>'+[b?'电台值守':'校刊校对','门口值日生','广播社成员'][j]+'</b><p>'+worlds[b]+'　·　'+(j===0&&w.member?'已入社':'附近学生')+'</p></div></div>'
-  if(j===0)body+='<p>熟练度　'+Number(w.trained)+'　 /　 社章　'+w.coins+'</p>'+(w.member?w.trained?'<p>“下一次，也让我来帮忙吧！”</p>':primary(w.item?'bag':'store',w.item?'打开书包':'去买'+gift):w.coins?primary('join','邀请入社'+price):'<p>完成校门口的交付即可获得 3 枚社章。</p>')
-  else body+='<p>'+ (j===1?'“校门口的事就交给我吧！”':'“收到，老师！”')+'</p>'+primary(j===1?'area1':'area0',j===1?'去校门口':'去广播室')
-   if(!w.contacts)body+=primary('dm'+j,'发消息')
- }else if(id==='bag'||id==='store'||id==='use'){
-  const store=id==='store'
-  title=store?'小卖部':id==='bag'?'书包':'交给阿遥？'
-  body='<div class="profile">'+item(3)+'<b>'+gift+'　× '+Number(store?!w.trained&&!w.item:w.item)+'</b></div><p>当前社章　'+w.coins+'　·　练习后熟练度 +1</p>'
-  if(w.trained)body+='<p>阿遥已经完成今天的练习。</p>'
-  else if(w.item)body+=!w.member?primary('person0','先邀请阿遥'):id==='use'?primary('train','确认练习'):primary('use','使用'+gift)
-  else if(!store)body+=primary('store','去小卖部')
-  else body+=w.coins?primary('shop','购买'+price):'<p>先完成校门口行动获得社章。</p>'
- }else if(id==='history'){
-  title='会话记录';body=stream().messages.map((m,j)=>btn('jump'+j,(names[m.who]|| (m.who===3?'老师':'区域'))+'　'+m.text,'history')).join('')
- }else if(id==='settings'||id==='reset'||id==='broken'){
-  title=id==='settings'?'设置与说明':broken?'原型进度读取失败':'清空两条线的进度？'
-  body=id==='settings'?'<p>点左上角的通讯录切换整套三栏。区域日常有四步，做完才领报酬，右边设备自动生产。点击世界星图切换世界线。两线均完成交付即可查看放学小结。</p><p>'+(offline?'存储不可用，仅本页有效。':'进度自动保存在此浏览器。')+'</p>'+btn('reset','重新开始','secondary'):primary('erase','确认重新开始')+(broken?btn('temp','保留原档，仅本页试玩'):'')
- }else if(id==='summary'){
-  title='放学小结';body=g.w.map((v,j)=>'<h3>'+worlds[j]+'</h3><p>'+[ '校刊已送达','公告牌已点亮'][j]+' · 自动产量 '+rate(v)+'/s'+(v.step===5?' · 委托完成':'')+(v.trained?' · 阿遥熟练度 +1':'')+'</p>').join('')+primary('close','继续放学后的时间')
- }else{
-  title=id==='record'?jobName():b?'电量记录':'今日校刊'
-  body='<div class="profile">'+item(b?4:3)+'<b>'+(id==='record'?'委托已完成　5 / 5':units[b]+' × '+num(w.stock))+'</b></div><p>'+ (id==='record'?'已经完成的互动可以回看，不能重复提交。':'每秒自动生产 '+rate(w)+'，本轮日常完成奖励 '+episode(w,b).reward+'。库存和设施只属于当前世界线。')+'</p>'+primary('close','返回')
- }
- $('overlay').innerHTML=`<div class="shade"><section role="dialog" class="panel modal ${id}">${broken?'':btn('close',i('close'),'x','关闭')}<h2>${title}</h2>${body}</section></div>`
- update()
+function open(id:string){modal=id;let title='',body=''
+ if(id==='restart'){const b=g.preview;title='彻底重开「'+worlds[b]+'」？';body='<p>只清除这条线的本轮库存、设备、人物和故事记录。不自动进入，也不改变另一条线或已经开启的全局联络簿。</p>'+btn('cancel','保留本轮','secondary')+primary('confirmRestart:'+b,'确认重开这一轮')}
+ else if(id==='broken'){title='无法读取试玩记录';body='<p>原记录不会被覆盖。你可以暂时用一份空白进度试玩。</p>'+primary('temp','保留原档，仅本页试玩')}
+ else if(id==='ledger'){title='共用联络簿';body=g.w.map((w,b)=>'<h3>'+worlds[b]+'</h3><p>'+places[w.area]+'　·　'+(w.posted?'已完成交付':'还有一次校门口交付')+'</p>').join('')}
+ else{const w=W(),b=B(),gift=b?'值班本':'校样'
+ if(id.startsWith('spot:')){const s=identify(w,b,id.slice(5));if(!s)return close();title=s.name;body='<div class="profile">'+i(s.icon)+'<p>'+s.blurb+'</p></div><h3>在这里</h3>'+s.services.map(k=>svc(s,k,true)).join('')+(s.production?'<p>每台每秒生产 '+s.production+' '+units[b]+' · 持有 '+s.level+' 台</p>':'')}
+ else if(id.startsWith('person')){const j=Number(id.slice(-1));title=names[j];body='<div class="profile">'+avatar(j)+'<p>'+bio[j][b]+'</p></div>';if(j===0)body+='<p>社章 '+w.coins+'　·　熟练度 '+Number(w.trained)+'</p>'+(w.trained?'已完成练习':w.member?primary(w.item?'use':'store',w.item?'使用'+gift:'去小卖部'):w.coins?primary('join','邀请入社 · 1 社章'):'完成校门口交付可获得 3 枚社章。');if(!w.contacts)body+=primary('dm'+j,'发消息')}
+ else if(['bag','store','use'].includes(id)){title=id==='bag'?'书包':id==='store'?'小卖部':'交给阿遥？';body='<div class="profile">'+item(3)+'<b>'+gift+'</b></div><p>持有 '+Number(w.item)+'　·　社章 '+w.coins+'</p>'+(w.trained?'今天的练习已经完成。':w.item?(w.member?primary(id==='use'?'train':'use',id==='use'?'确认练习':'使用'+gift):primary('person0','先邀请阿遥')):id==='store'?(w.coins?primary('shop','购买 · 1 社章'):'先去校门口完成交付。'):primary('store','去小卖部'))}
+ else if(id==='record'){title=jobName();body='<p>'+status(w,b)+'　·　回看不会重放。</p>'}
+ else if(id==='summary'){title='放学小结';body=g.w.map((x,j)=>'<h3>'+worlds[j]+'</h3><p>'+ (x.posted?'完成交付':'暂未交付')+' · 产量 '+rate(x)+'/s</p>').join('')}
+ else if(id==='board'){title='值班签收单';body='<p>'+ (b?'站牌亮了，末班车还在。':'最后一份校刊已经送给风了。')+'</p>'}
+ else if(id==='history'){title='会话记录';body=stream().messages.map((m,j)=>btn('jump'+j,(names[m.who]|| (m.who===3?'老师':'区域'))+'　'+esc(m.text),'history')).join('')}
+ else{title=units[b]+'库存';body='<p>本线共有 '+num(w.stock)+' '+units[b]+'，每秒自动生产 '+rate(w)+'。在工作台手动领取与剧情输入是两件不同的事。</p>'}}
+ $('overlay').innerHTML='<div class="shade"><section role="dialog" aria-label="'+esc(title)+'" class="panel modal">'+(broken?'':btn('close',i('close'),'x','关闭'))+'<h2>'+title+'</h2>'+body+'</section></div>';update()
 }
-function burst(e:MouseEvent,text:string){
- const el=document.createElement('b')
- el.className='burst';el.textContent=text
- el.style.left=e.clientX+'px';el.style.top=e.clientY+'px';$('fx').append(el)
- setTimeout(()=>el.remove(),750)
-}
-function change(a:string,e:MouseEvent){
- if(a==='close')return close()
- if(a==='erase'||a==='temp'){
-  if(a==='temp')offline=true
-  g=start();broken=false;map=false;tab=0;close();save();render();return
+function notifyInput(){const el=document.querySelector<HTMLElement>('.storyPress');if(el&&!matchMedia('(prefers-reduced-motion: reduce)').matches)el.animate([{boxShadow:'0 0 0 3px #6ed9ff',filter:'brightness(1.1)'},{boxShadow:'0 0 0 0 transparent',filter:'none'}],{duration:175})}
+let audio:AudioContext|null=null,airTimer=0
+function stopAir(){clearTimeout(airTimer);if(audio){void audio.close().catch(()=>{});audio=null}document.querySelector('.aircheck.onAir')?.classList.remove('onAir')}
+function playAir(){stopAir();const card=document.querySelector('.aircheck');if(!card)return
+ card.classList.add('onAir')
+ try{audio=new AudioContext();const ctx=audio;void ctx.resume().catch(()=>{});[523.25,659.25,783.99].forEach((hz,j)=>{const tone=ctx.createOscillator(),gain=ctx.createGain(),t=ctx.currentTime+.025+j*.18;tone.type='sine';tone.frequency.value=hz;gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(.045,t+.025);gain.gain.exponentialRampToValueAtTime(.0001,t+.26);tone.connect(gain);gain.connect(ctx.destination);tone.start(t);tone.stop(t+.28)})}catch{/* 字幕保留，无音频设备仍可读 */}
+ airTimer=window.setTimeout(stopAir,1050)}
+function change(a:string){if(a==='replay'){playAir();return}stopAir()
+ if(a==='close'||a==='cancel'){close();return}
+ if(a==='temp'){g=start();offline=true;broken=false;close();render();return}
+ if(broken)return
+ if(a.startsWith('svc:')){
+  const [,line,area,s,k]=a.split(':')
+  if(outside()||campus||Number(line)!==g.line||Number(area)!==W().area||!offered(W(),B(),s,k))return
+  if(k==='map'){remember();campus={b:B(),pick:W().area,invite:false,source:modal||'base'};close();render();return}
+  a=({contacts:'contacts',park:'park',story:'begin',post:W().posted?'board':'post'} as Record<string,string>)[k]??k
  }
- if(a==='arrived')return say('已在校门口见过阿遥')
- if(a==='detail'){invite=false;return open('detail')}
- if(a==='localmap'||a==='meetPreview'){invite=a==='meetPreview';picked=invite?1:W().area;return open('localmap')}
- if(a.startsWith('route')&&a!=='routeBack'){if(!modal)invite=false;picked=Number(a.slice(-1));return open('localmap')}
- if(a==='routeBack')return W().contacts?close():open('detail')
- if(a==='travel'){
-  if(picked===W().area&&!W().contacts)return open('detail')
-  a='area'+picked
+ if(/^(spot:|person\d|history$|bag$|store$|use$|summary$|record$|sample$|resource$|board$|restart$|ledger$)/.test(a)){if(!outside())remember();open(a);return}
+ if(a==='atlas'){if(!outside())remember();campus=null;previewOnLine=false;close();star=true;atlas.resetMap(g.line??g.preview);render();return}
+ if(star){
+  if(a==='home'){star=false;g.outside='lobby'}
+  else if(a==='center')return atlas.center()
+  else if(a==='minus'||a==='plus')return atlas.zoom(a==='plus'?1.2:1/1.2)
+  else if(a.startsWith('node'))atlas.select(Number(a.slice(-1)))
+  else if(a==='sub'||a==='up')atlas.deeper()
+  else if(a==='unlock'){if(g.w.some(x=>x.posted))g.link=true}
+  else if(a==='enter'){const n=atlas.destination();if(!g.w[n])return;const gain=visit(g,n);star=false;if(gain)say('停放期间到账 '+gain+' '+units[n])}
+  else return
+  save();render();return
  }
- if(a==='board')return open('board')
- if(/^(person\d|bag|store|use|history|settings|reset|summary|record|sample|resource)$/.test(a))return open(a)
- close()
- if(!map)anchor()
- let msg=''
- const w=W(),len=w.messages.length,previous=w.contacts
- if(a==='switch'||a.startsWith('dm')){
-  w.contacts=a==='switch'?!w.contacts:true
-  if(a!=='switch')w.student=Number(a.slice(-1))
-  if(w.contacts&&stream().anchor<0)stream().unread=0
- }else if(a==='daily'){w.work=true;w.anchor=-1;w.unread=0}
- else if(a==='devices'){tab=0}
- else if(a.startsWith('area')){w.contacts=false;msg=act(g,a)}
- else if(a==='atlas'){map=true;atlas.resetMap(g.line)}
- else if(a==='home')map=false
- else if(a==='center')return atlas.center()
- else if(a==='minus'||a==='plus')return atlas.zoom(a==='plus'?1.2:1/1.2)
- else if(a.startsWith('node'))atlas.select(Number(a.slice(-1)))
- else if(a==='sub'||a==='up')atlas.deeper()
- else if(a==='enter'){
-  const n=atlas.destination()
-  if(n!==g.line){
-   const gain=visit(g,n);tab=0
-   say('进入'+worlds[n]+(gain?'　停放收益 +'+num(gain):''))
-   $('app').animate([{opacity:.2,transform:'translateY(8px)'},{opacity:1,transform:'none'}],320)
+ if(a==='overview'){remember();g.preview=B();previewOnLine=true;render();return}
+ if(g.line===null||previewOnLine){
+  if(a==='resumeWorld'){const n=g.preview,gain=visit(g,n);previewOnLine=false;if(gain)say('停放期间到账 '+gain+' '+units[n])}
+  else if(a==='lobby'&&g.line===null)g.outside='lobby'
+  else if(a.startsWith('preview:')&&g.line===null){const n=Number(a.slice(8));if(!g.w[n])return;g.preview=n;g.outside='overview'}
+  else if(a.startsWith('confirmRestart:')&&modal==='restart'){restart(g,Number(a.slice('confirmRestart:'.length)));close()}
+  else return
+  save();render();return
+ }
+ const w=W(),b=B(),count=w.messages.length
+ if(a==='cancelMap'&&campus){const source=campus.source;campus=null;render();if(source.startsWith('spot:'))open(source);return}
+ if(a==='localmap'||a==='meetPreview'||/^route[01]$/.test(a)){remember()
+  if(campus){if(/^route/.test(a))campus.pick=Number(a.slice(-1))}
+  else campus={b,pick:a==='meetPreview'?1:a.startsWith('route')?Number(a.slice(-1)):w.area,invite:a==='meetPreview',source:modal||'base'}
+  close();render();return}
+ if(campus){
+  if(campus.b!==g.line){campus=null;render();return}
+  if(a==='travel'||a==='localServices'||a==='meet'){const c=campus;campus=null;if(a==='meet'){if(!c.invite||c.pick!==1||w.chats[0].arrived||!w.invited)return;act(g,'meet')}else{act(g,'area'+c.pick);w.contacts=false;w.mode=a==='travel'?'chat':'area'}w.anchor=-1;save();render();return}
+  else if(/^area[01]$/.test(a)){campus.pick=Number(a.slice(-1));render();return}
+  else if(a==='switch'||a.startsWith('dm')||a==='detail'){if(a==='switch')a='contacts';campus=null}
+  else return
+ }
+ remember();close()
+ const initialAnchor=w.anchor
+ if(a==='park'){park(g);save();render();return}
+ if(a==='switch'||a==='contacts'||/^dm[0-2]$/.test(a)){w.contacts=a==='switch'?!w.contacts:true;if(a.startsWith('dm'))w.student=Number(a.slice(-1));if(w.contacts&&stream().anchor<0)stream().unread=0}
+ else if(a==='detail'){w.contacts=false;w.mode=w.mode==='area'?'chat':'area'}
+ else if(/^area[01]$/.test(a)){w.contacts=false;act(g,a);w.areaScroll=0}
+ else if(a==='begin'||a==='daily'){if(!active(w)&&!begin(w,b))return;w.contacts=false;w.work=true;w.mode='chat';w.anchor=-1}
+ else if(a.startsWith('press:')||a.startsWith('pick:')){
+  const [kind,token,j]=a.split(':');if(!advance(w,b,token,kind==='pick'?Number(j):undefined))return
+  const p=prompt(w)
+  if(w.messages.length===count&&p?.s.done&&kind==='press'){
+   const el=document.querySelector<HTMLButtonElement>('.storyPress')
+   if(el){el.dataset.act='press:'+p.token;el.querySelector('.tally')!.textContent=p.s.done+' / '+p.s.total;(el.querySelector('.inputMeter') as HTMLElement).style.width=p.s.done/p.s.total*100+'%';save();notifyInput();return}
   }
-  map=false
- }else if(a==='latest'){stream().anchor=-1;stream().unread=0}
- else if(a.startsWith('jump')){
-  const j=Number(a.slice(4));$('flow').scrollTop=($('flow').children[j] as HTMLElement).offsetTop-15;anchor();save();return
- }else if(a==='task'||a==='choice')return jump(a)
- else if(a==='resume'){w.work=false}
- else if(a==='toggle'){
-  if(w.step===5&&w.answer)return open('record')
-  w.work=!w.work
- }else if(a==='fac'||a==='enh')tab=Number(a==='enh')
+  w.anchor=-1
+ }else if(a==='toggle'||a==='resume'){w.work=a==='toggle'?!w.work:false;w.mode='chat'}
+ else if(a==='task'||a==='choice'){w.mode='chat';w.contacts=false;w.work=false;render();const f=$('flow'),el=f?.querySelector<HTMLElement>('.'+a);if(el){f.scrollTop=el.offsetTop-16;anchor()};save();return}
+ else if(a==='latest'){stream().anchor=-1;stream().unread=0;const f=$('flow');if(f)f.scrollTop=f.scrollHeight}
+ else if(a.startsWith('jump')){const j=Number(a.slice(4)),f=$('flow');if(f?.children[j]){f.scrollTop=(f.children[j] as HTMLElement).offsetTop-10;anchor()}}
+ else if(a==='fac'||a==='enh'){w.tab=Number(a==='enh');w.rightScroll=0}
  else if(a.startsWith('batch'))w.batch=Number(a.slice(5))
+ else if(a==='arrived')return say('已在校门口见过阿遥')
  else{
-  msg=act(g,a)
-  if(a==='tap'){const t=w.tasks[w.area];burst(e,msg||t.step+' / 4')}
-  if(a==='step'&&w.step===5)w.work=false
-  say(msg)
+  if(a.startsWith('job:')){if(Number(a.slice(4))!==w.step)return;a='step'}
+  if(a.startsWith('buy')&&!spots(w,b).some(s=>s.index===Number(a.slice(-1))))return
+  if(a==='step'&&w.area!==0)return
+  const result=act(g,a);if(result)say(result)
+  if(a==='tune'){w.mode='chat';w.contacts=false;w.anchor=-1}
+  if(a==='go'||a==='later'){w.work=true;w.mode='chat'}
+  if(a==='take'||a==='step'){w.work=false;w.anchor=-1}
+  if(a==='shop')open('bag');if(a==='join')open('person0')
  }
- if(w.anchor>=0)w.unread+=w.messages.length-len
- if(a==='later'||a==='go')w.work=true
- save();render()
- if(previous!==w.contacts||a.startsWith('dm')){
-  if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-   document.querySelectorAll('.layout>.panel').forEach((panel,j)=>panel.animate([{opacity:.32,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:210,delay:j*32,fill:'backwards'}))
- }
- if(a==='tap'&&msg&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
-  const end=$('flow').lastElementChild
-  end?.previousElementSibling?.animate([{opacity:.2,transform:'translateY(8px)'},{opacity:1,transform:'none'}],250)
- }
- if(a==='devices')document.querySelector('.unit')?.scrollIntoView({block:'nearest'})
- if(a==='shop')open('bag')
- if(a==='join')open('person0')
-  if((a==='photo'&&msg)||(a==='tap'&&msg)||(a==='step'&&w.step===5)||['post','train','unlock','buy0','buy1','buy2'].includes(a)){
-  if(!msg.startsWith('还差')&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
-   for(let n=0;n<9;n++){
-    const bit=document.createElement('span')
-    bit.style.cssText='position:fixed;z-index:12;pointer-events:none;left:'+e.clientX+'px;top:'+e.clientY+'px;color:'+['#18abe9','#ffb639','#5c8fff'][n%3]
-    bit.textContent=n%2?'✦':'◆'
-    $('fx').append(bit)
-    const angle=Math.PI*2*n/9
-    bit.animate([{opacity:1,transform:'scale(.4)'},{opacity:0,transform:'translate('+Math.cos(angle)*78+'px,'+(Math.sin(angle)*58-30)+'px) rotate(90deg)'}],{duration:600,easing:'ease-out',fill:'forwards'})
-    setTimeout(()=>bit.remove(),650)
-   }
-  }
- }
- if(a==='step'||a==='take')burst(e,a==='step'?w.step+' / 5':'已接取')
- if((w.messages.length>len||a.startsWith('reply')||a==='photo')&&!map&&stream().anchor<0)$('flow').lastElementChild?.animate([{opacity:.1,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:250,delay:a==='tap'&&msg?260:0,fill:'backwards'})
+ if(initialAnchor>=0&&w.anchor>=0)w.unread+=Math.max(0,w.messages.length-count)
+ save();render();if(a==='tune'){const f=$('flow'),card=f?.querySelector<HTMLElement>('.aircheck');if(card){card.scrollIntoView({block:'nearest'});playAir()}}if(a.startsWith('press:'))notifyInput()
 }
-let last='',time=0
-document.addEventListener('click',e=>{
- const t=e.target as Element
- if(t.classList.contains('shade')&&!broken)return close()
- const el=t.closest<HTMLElement>('[data-act]')
- if(!el||modal&&!el.closest('#overlay'))return
- const a=el.dataset.act!
- const now=performance.now()
- if(a!==last&&now-time<260&&e.detail>1)return
- time=now;last=a
- change(a,e)
-})
-document.addEventListener('keydown',e=>{
- if(e.key!=='Escape'||broken)return
- if(modal)close()
- else if(map){map=false;render()}
-})
-function resume(){
- const gain=settle(W())
- save();update()
- if(gain)say('离开期间已到账　+'+num(gain))
-}
-document.addEventListener('visibilitychange',()=>{if(document.hidden){settle(W());save()}else resume()})
-window.addEventListener('pagehide',()=>{if(!document.hidden)settle(W());save()})
-setInterval(()=>{if(!document.hidden&&settle(W()))update()},200)
-render()
-if(broken)open('broken');else resume()
-
-
-
+let last='',at=0,barrier={x:-9999,y:-9999,until:0}
+document.addEventListener('click',e=>{const t=e.target as Element;if(t.classList.contains('shade')&&!broken)return close()
+ const el=t.closest<HTMLElement>('[data-act]');if(!el||!el.isConnected||modal&&!el.closest('#overlay')||(el as HTMLButtonElement).disabled)return
+ const a=el.dataset.act!,group=a.startsWith('press:')?a.split('-').slice(0,-1).join('-'):a.startsWith('job:')?'job':a,n=performance.now()
+ if(e.detail>0&&n<barrier.until&&Math.hypot(e.clientX-barrier.x,e.clientY-barrier.y)<12)return
+ if(e.detail>0&&a.startsWith('press:')&&!outside()){const p=prompt(W());if(p&&p.s.done+1===p.s.total)barrier={x:e.clientX,y:e.clientY,until:n+240}}
+ if(e.detail>1&&group!==last&&n-at<380)return
+ last=group;at=n;change(a)})
+document.addEventListener('keydown',e=>{if(e.key!=='Escape'||broken)return;if(modal)close();else if(star)change('home');else if(campus)change('cancelMap');else if(previewOnLine)change('resumeWorld')})
+function settleLive(){if(g.line!==null)return settle(W());return 0}
+function resume(){const gain=settleLive();save();update();if(gain)say('离开期间到账 '+num(gain))}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){settleLive();remember();save()}else resume()})
+window.addEventListener('pagehide',()=>{stopAir();settleLive();remember();save()})
+setInterval(()=>{if(!document.hidden){const gain=settleLive();if(gain)save();update()}},500)
+render();if(broken)open('broken');else{resume();if(fromOld)say('已另存新版进度；旧记录和原始存档均保留')}
