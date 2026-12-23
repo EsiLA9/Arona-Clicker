@@ -69,7 +69,7 @@ type PreparedImage = {
   bind: (registry: Registry) => void;
   affectors: readonly AffectorRow[];
   triggers: readonly TriggerRow[];
-  facts: () => unknown;
+  facts: () => Record<string, unknown>;
   mergedDefinition: (table: string, key: string) => unknown;
   definitionOrigins: ReadonlyMap<string, string>;
 };
@@ -127,10 +127,14 @@ export function preparedDefinitionOrigin(content: PreparedContent, table: BoundD
 }
 
 /** No mutable Registry escapes from this read. Used to attest the installed material, not recompile it. */
-export function preparedFacts(content: PreparedContent): unknown {
+export function preparedFacts(content: PreparedContent, format: 'current' | 'before-theme-sources' = 'current'): unknown {
   const image = images.get(content);
   if (!image) throw new Error('未收到可校验的严格构建结果。');
-  return { registry: image.facts(), affectors: structuredClone(image.affectors), triggers: structuredClone(image.triggers) };
+  const registry = image.facts();
+  // 3324d5e4 added this derived lookup to Registry without changing the content rules.
+  // Only the detached pre-index digest projection omits it. Installed data stays intact.
+  if (format === 'before-theme-sources') delete registry._themeDeclarationSources;
+  return { registry, affectors: structuredClone(image.affectors), triggers: structuredClone(image.triggers) };
 }
 
 /** Compiler-owned merged value, never recomputed by ContentQuery. */

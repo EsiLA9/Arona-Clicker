@@ -9,6 +9,8 @@ import type { SaveCheckpoint } from '../../src/arona-clicker/contracts/runtime/s
 import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
 import { workingFileText } from '../../src/data-services/datapack/working-copy';
 import { AdoptionStore, adoptionStores, durableHead } from '../../src/data-services/datapack/adoption-store';
+import { Registry } from '../../src/data-services/registry/registry';
+import { rebuildAdoption } from '../../src/arona-clicker/runtime/runtime-adoption';
 
 function checkpointFrame(checkpoint: SaveCheckpoint): number {
   const { selection } = checkpoint;
@@ -41,6 +43,38 @@ async function startup(namespace = '0560-current') {
   const start = await opened.game.bootAdoptedSession();
   return { ...opened, store, start, adoption: store.openAdoption<SaveCheckpoint>() };
 }
+
+it('reopens a pre-theme-index adoption without replacing its rules, assets or progress', async () => {
+  // Reproduce the exact Registry fact shape before 3324d5e4, through the normal commit path.
+  const capture = Registry.prototype.captureInstallation;
+  const old = vi.spyOn(Registry.prototype, 'captureInstallation').mockImplementation(function (this: Registry) {
+    const image = capture.call(this);
+    return { ...image, facts: () => {
+      const facts = image.facts() as Record<string, unknown>;
+      delete facts._themeDeclarationSources;
+      return facts;
+    } };
+  });
+  const first = await startup();
+  expect(first.game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
+  first.game.tick();
+  await first.game.persistProgress();
+  const saved = (await first.adoption.read())!;
+  first.game.dispose();
+  old.mockRestore();
+
+  const next = await startup();
+  expect(next.start).toBe('restored');
+  expect(next.game.state.activeInit).toBe(DEFAULT_INIT_ID);
+  expect(next.game.state.totalFrames).toBe(checkpointFrame(saved.progress.checkpoint));
+  expect(next.game.registry.themeDeclarationSource('init', DEFAULT_INIT_ID)?.modName).toBe('base');
+  const restored = (await next.adoption.read())!;
+  expect(restored.head.identity).toEqual(saved.head.identity);
+  expect(restored.head.adoptionId).toBe(saved.head.adoptionId);
+  for (const key of ['ruleVersion', 'effectiveDigest', 'assetDigest', 'materialDigest'] as const) {
+    await expect(rebuildAdoption({ ...saved.head.identity, [key]: 'different' }, saved.material.inputs)).rejects.toThrow(/原件/);
+  }
+});
 
 it('boots from the one adopted image and the checkpoint at the handover barrier, not the recent save', async () => {
   const a = await startup();

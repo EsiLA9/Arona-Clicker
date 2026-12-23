@@ -1624,7 +1624,7 @@ export class Registry {
   }
 
   /** A detached JSON digest input preserves every effective table and index order. */
-  private static installationFacts(data: Registry['data']): unknown {
+  private static installationFacts(data: Registry['data']): Record<string, unknown> {
     const encode = (value: unknown): unknown => {
       if (value instanceof Map) return [...value].map(([id, row]) => [id, encode(row)]);
       if (value instanceof Set) return [...value].map(encode);

@@ -149,9 +149,15 @@ export async function rebuildAdoption(expected: AdoptionIdentity, inputs: readon
   const build = buildContent(inputs, 'prepare');
   if (build.kind !== 'prepared') throw new Error(build.report.problems[0] ?? '采用材料不能构建。');
   const actual = await adoptionIdentity(build.content, inputs);
-  if (actual.ruleVersion !== expected.ruleVersion || actual.effectiveDigest !== expected.effectiveDigest
-    || actual.assetDigest !== expected.assetDigest || actual.materialDigest !== expected.materialDigest) {
+  if (actual.ruleVersion !== expected.ruleVersion || actual.assetDigest !== expected.assetDigest
+    || actual.materialDigest !== expected.materialDigest) {
     throw new Error('采用材料不能复现已提交的规则与资源；请保留原件。');
+  }
+  // Reproduce the exact earlier digest from the same verified inputs, without
+  // changing the stored identity or the checkpoint bound to it.
+  if (actual.effectiveDigest !== expected.effectiveDigest
+    && await adoptionDigest(preparedFacts(build.content, 'before-theme-sources')) !== expected.effectiveDigest) {
+    throw new Error('采用材料不能复现已提交的规则摘要；原件已保留。');
   }
   return build;
 }
