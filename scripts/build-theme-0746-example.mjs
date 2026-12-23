@@ -12,7 +12,7 @@ const server=await createServer({root,configFile:false,server:{middlewareMode:tr
 try{
   const {writeZipArchive}=await server.ssrLoadModule('/src/data-services/archive/archive-writer.ts');
   const {parsePackFromZipBuffer}=await server.ssrLoadModule('/src/data-services/datapack/pack-parser.ts');
-  const entries=await Promise.all(['datapack.json','00-world.json'].map(async name=>({path:name,content:await readFile(path.join(example,'source',name))})));
+  const entries=await Promise.all(['datapack.json','00-world.json'].map(async name=>({path:name,content:Buffer.from((await readFile(path.join(example,'source',name),'utf8')).replace(/\r\n/g,'\n'),'utf8')})));
   const bytes=Buffer.from(await writeZipArchive({entries}));
   const pack=await parsePackFromZipBuffer(bytes);
   const output=path.join(example,'theme-controls-0746-proof.zip');

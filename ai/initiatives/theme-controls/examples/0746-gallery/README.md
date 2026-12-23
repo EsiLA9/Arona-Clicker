@@ -9,7 +9,7 @@
 - 在仓库根目录执行 `node scripts/build-theme-0746-example.mjs --write` 可以复建 ZIP；执行 `node scripts/build-theme-0746-example.mjs --check` 会重新编译、调用正式包解析器核对文件并输出 SHA-256。
 - 发行 ZIP 位于文档目录，而不是 `datapack-dev`，因此不会在开发模式自行导入。
 
-样例 SHA-256：`6dd2f821a7744263b18d383a87290dfecadb4abe532357e50c3f7780db8f30cf`。
+样例 SHA-256：`624111371926d7c922693edc5a1e23a05d615dc135283feb6773c947afb40758`。
 
 ## 人工验收路线
 
