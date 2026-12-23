@@ -115,6 +115,21 @@ export async function runThemeLocationProof(api){
     await closeLab();
   }
   try{
+    if(!legacyOnly){
+      await wait(()=>visible('.selector-shell #theme-palette-btn'),'selector palette missing');
+      await openLab();
+      for(const next of [true,false,true,false]){
+        const mode=next?'next':'legacy';
+        await clickVisible('.theme-lab [data-pipeline="'+mode+'"]');
+        await settle();
+        assert.deepEqual(await evaluate(`({
+          active:__ui.nextTheme, painted:document.documentElement.hasAttribute('data-theme-next'),
+          pressed:[...document.querySelectorAll('.theme-lab [data-pipeline][aria-pressed=true]')].map(b=>b.dataset.pipeline),
+          disabled:!!document.querySelector('.theme-lab [data-pipeline]:disabled')
+        })`),{active:next,painted:next,pressed:[mode],disabled:false},'selector lab switch to '+mode);
+      }
+      await closeLab();
+    }
     await enterOffice(api);
     await wait(async()=> (await state()).area==='base:area:schale_main','office main area not started',8000);
     await clearMovementGate();

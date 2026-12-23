@@ -38,6 +38,7 @@ export interface SelectorHost {
   popovers: PopoverManager;
   selectorContext(): UIContext;
   applyIndependentTheme?():boolean;
+  publishLegacyTheme?(theme: ReturnType<typeof projectSelectorTheme>['resolvedTheme']): void;
   initSelectMode(): InitSelectMode;
   showBackToGame(): boolean;
   bindDetailActions(): void;
@@ -764,9 +765,11 @@ export class SelectorPage {
     }
 
     const stack = root.querySelector<HTMLElement>('.selector-scene-background-stack');
-    if (!stack) return;
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    this.sceneBackground.show(stack, renderSelectorSceneLayer(context, projection, 'next'), animate && !reducedMotion);
+    if (stack) {
+      const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+      this.sceneBackground.show(stack, renderSelectorSceneLayer(context, projection, 'next'), animate && !reducedMotion);
+    }
+    this.host.publishLegacyTheme?.(projection.resolvedTheme);
   }
 }
 

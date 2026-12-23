@@ -104,7 +104,6 @@ export function applyTheme(ctrl: UIController, syncRuntime = true): void {
   }
   const palette = resolved.palette.length > 0 ? resolved.palette : [tokens['primary'] ?? SYSTEM_DEFAULT_PRIMARY];
   // 画布文字色按当前主题自身背景图层的合成色判定，而非只看 tokens.bg。
-  ctrl.themeSource='Legacy';
   const ink=background.ink;
   put('--theme-palette-1', palette[0] ?? tokens['primary'] ?? SYSTEM_DEFAULT_PRIMARY);
   put('--theme-palette-2', palette[1] ?? palette[0] ?? tokens['primary'] ?? SYSTEM_DEFAULT_PRIMARY);
@@ -139,8 +138,13 @@ export function applyTheme(ctrl: UIController, syncRuntime = true): void {
   refreshPresentationHostElementsIn(ctrl.root, context);
   refreshBackgroundElements(ctrl, context);
   syncEditorThemeControls(ctrl);
-  ctrl.themeTool.publish(false,resolved.layers.join(' · '),
-    tokens.primary ?? SYSTEM_DEFAULT_PRIMARY,ctrl.themeSession?.readScene());
+  publishLegacyTheme(ctrl, resolved);
+}
+
+export function publishLegacyTheme(ctrl: UIController, resolved: ResolvedTheme): void {
+  ctrl.themeSource = 'Legacy';
+  ctrl.themeTool.publish(false, resolved.layers.join(' · '),
+    resolved.tokens.primary ?? SYSTEM_DEFAULT_PRIMARY, ctrl.themeSession?.readScene(), []);
 }
 
 /** UI-only theme selection; the gameplay theme remains owned by ColorSystem. */

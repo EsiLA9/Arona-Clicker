@@ -119,7 +119,7 @@ import {
   showBackToGame as showBackToGameImpl,
 } from './controller-panels';
 import { bindEvents, routeToStoryContext } from './controller-events';
-import { applyTheme as applyThemeImpl, createThemedUIContext, restoreThemeFloat as restoreThemeFloatImpl, selectorBaseBackgroundView, selectorBasePresentationView, syncRuntimeTheme as syncRuntimeThemeImpl, uiTheme } from './controller-theme';
+import { applyTheme as applyThemeImpl, createThemedUIContext, publishLegacyTheme, restoreThemeFloat as restoreThemeFloatImpl, selectorBaseBackgroundView, selectorBasePresentationView, syncRuntimeTheme as syncRuntimeThemeImpl, uiTheme } from './controller-theme';
 import { bindSaveActions } from './controller-save';
 import { bindTopBarActions } from './controller-actions-topbar';
 import { bindContactsActions } from './controller-actions-contacts';
@@ -645,6 +645,7 @@ export class UIController {
         { includeResumedArea: Boolean(this.game.state.activeInit) },
       ),
       applyIndependentTheme: () => { if(!this.nextTheme)return false;this.themeSession.refresh();return true; },
+      publishLegacyTheme: theme => publishLegacyTheme(this, theme),
       initSelectMode: () => initSelectModeImpl(this),
       showBackToGame: () => showBackToGameImpl(this),
       bindDetailActions: () => bindDetailActionsImpl(this),
