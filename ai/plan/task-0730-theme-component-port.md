@@ -61,3 +61,5 @@ production.ts、enhancements.ts 局部调用 nextCardStyle，story.ts、header.t
 首轮冷启动阻断从 ColorSystem.selectorBaseTheme 推进至 renderPresentationHostBackground，再至 renderPresentationRegion；二者需要调用入口分流，不能进入函数后再判断。均已改为统一外层分流。组件单测含双窗格相同业务 ID、按钮身份保留、禁用和监听器，旧管线撤销样式清理。联合浏览器最终结果及剩余边界由 0734 归档，不以本条代替人工验收。
 
 真 Chromium 独立验证 `--theme-consumers` 第八轮退出 0。由于发行 Base 的设施没有两个不同的自有局部主题，测试只在隔离 GameInstance 复制基础包时给两张设施赋予明确原始主题并加入一个未达到 utility 条件的设施；所有卡片、动作、购买、弹窗和聊天渲染仍来自产品真实 UI。录得设施主色 #97405e 与 #35816b，相互隔离且实例键不同；原生 hover、disabled 有计划回执；点击信用点制造机升级 Lv.1→2，钱包 1010→910，恰好一次 spotLevelChanged。由着色设施实际招募按钮打开 body 弹窗，弹窗主色等于点击宿主 #97405e，非全局色；关闭时清理。实时 Story talklet 的 flow entry key、文本与历史在原生 Legacy→Next 后一致，无重复消息。证据 `.test-artifacts/theme-consumer-proof.json`、theme-consumer-{cards,portal,chat}.png、theme-consumer-run8.log；正式 0734 覆盖真实角色、跨世界线重读路由和销毁。此处不声称完成每份内容包每个可能节点的逐像素视觉人工验收。
+
+2026-12-23 · [[ai/plan/task-0735-theme-acceptance-repairs|0735 整改]] 复测候选 4bdd9b0b。顶栏符号、SVG、强化箭头和交互控件边界消费独立前景。夏莱已完成剧情选项以独立卡片和操作宿主挂载，标题从浅色气泡色改用正文前景。真实“选项”和两条正文实测 rgb(17, 30, 44)，“已选择”为 rgb(23, 32, 51)。见 theme-location-proof.json 的 choiceInk 和 controlInk。

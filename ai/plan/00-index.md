@@ -6,7 +6,7 @@
 
 | Task | 下一步 |
 | --- | --- |
-| [[ai/plan/task-0735-theme-acceptance-repairs]] | 双管线验收整改与回归，先复现嵌套宿主残色和切换失败 |
+| [[ai/plan/task-0735-theme-acceptance-repairs]] | 双管线整改待验收，按 0732 对照回切、前景与响应 |
 | [[ai/plan/task-0734-theme-independence]] | 验证 Next 在旧视觉服务禁用时独立运行 |
 | [[ai/plan/task-0733-theme-switch-palette]] | Gallery 风格的非模态管线切换小窗与六点拖动把手 |
 | [[ai/plan/task-0732-theme-manual-proof]] | 交付双管线对照场景与退役前手动验收 |

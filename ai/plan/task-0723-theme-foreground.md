@@ -54,3 +54,5 @@ src/engine/core/color.ts 的 readableOnColor 在 #bbbbbb 上选白字，约 1.92
 
 
 本轮验收线索（待人工查看，不代表同意退役 Legacy）：固定色不改写；已知合成色按采样对比，未知图片或明暗冲突时给正文、次要字、图标、边缘分别选前景或局部保护底。验收依据为 foreground、next-surface-resolver 及真实图片页面，不能据此声称逐像素验证每张图。
+
+2026-12-23 · [[ai/plan/task-0735-theme-acceptance-repairs|0735 整改]] 复测候选 4bdd9b0b。夏莱顶栏控件样例核对正文、透明次字、SVG path 的 fill、实际边框及局部保护底。#777777 上正文为黑色，4.69∶1，图标和边界均为 3.63∶1。手动 #787878 保持不变并报告风险。未知图和冲突渐变的 21∶1 是保护底上的结果，原样本仍标 unknown 和 estimated。

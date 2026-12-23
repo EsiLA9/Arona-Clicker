@@ -42,3 +42,5 @@ scripts/check-browser-adoption.mjs 的 --next-theme 和 scripts/browser/editor-t
 
 
 本轮验收线索（待人工查看，不代表同意退役 Legacy）：保留起点 31bdf0fa 的真实失败，第一条是选择页调用 ColorSystem.selectorBaseTheme。新冷启动从 UI 建立前武装到销毁；独立 Legacy 对照捕获直接、缓存/转导出、动态导入和真实组件 4 种故意调用。两进程分别走到销毁；跨世界线重播未移动玩家，销毁后图层、提交凭据和管线标志消失，迟到绘制被拒。具体静态路径、栈、逐实例凭据与高清截图随包。
+
+2026-12-23 · [[ai/plan/task-0735-theme-acceptance-repairs|0735 整改]] 复测候选 4bdd9b0b。测试用历史源插件同时处理解析和加载，--theme-baseline 须在 31bdf0fa 命中 ColorSystem.selectorBaseTheme 才返回成功，报告的 expectedBlock 留下首个阻断栈。冷启动与对照各完成 11 个场景，冷启动旧调用 0，静态路径 0，对照捕获 4 个故意调用。--theme-adoption 单独从 41b776de 切至候选，原采用记录连续重载两次通过。

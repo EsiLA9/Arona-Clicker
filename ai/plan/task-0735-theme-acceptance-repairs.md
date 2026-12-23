@@ -1,6 +1,6 @@
 # Task 0735 · 双管线验收整改与回归总任务
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -56,13 +56,55 @@ UIController.requestThemePipeline 协调模式，NextThemeSession 管理会话�
 
 ## 6. 工作项
 
-- [ ] P0 A 消除嵌套宿主重复接管和回切残色。
-- [ ] P0 B 恢复双向交接及刷新失败前的完整状态，允许原窗重试。
-- [ ] P1 C 接通图标、边界与保护底并实测最终绘制。
-- [ ] P1 D 恢复历史反证及现版独立性验证。
-- [ ] P2 E 限制悬停刷新范围，分离调试写入并交付对照数据。
-- [ ] 复验启动兼容及连续切换，回填责任任务并向 0732 提交同版本证据。
+- [x] P0 A 消除嵌套宿主重复接管和回切残色。
+- [x] P0 B 恢复双向交接及刷新失败前的完整状态，允许原窗重试。
+- [x] P1 C 接通图标、边界与保护底并实测最终绘制。
+- [x] P1 D 恢复历史反证及现版独立性验证。
+- [x] P2 E 限制悬停刷新范围，分离调试写入并交付对照数据。
+- [x] 复验启动兼容及连续切换，回填责任任务并向 0732 提交同版本证据。
 
 ## 7. 施工记录
 
-待施工。
+### 2026-12-23 · Windows Chrome，候选 4bdd9b0b
+
+53a02105 完成 A 至 E 的主体及可重放用例。施工前先跑 theme-switch-transaction.test.ts，父级先写时未恢复 red !important，发布异常未触发回滚，二者均复现。候选集合在写入前确定归属，锚点转移时释放原所有者。写入和发布共享异常边界，反向交接保留被替换的背景节点并按逆序撤销 Legacy 的同步 DOM 变动。悬停合并到同一帧，只重算变化的祖先链及受其影响的后代。
+
+首次回滚测量遇到游戏推进和颜色过渡，隔离实例改为仅在故障测试时暂停并关闭过渡，结束后恢复。选择页和夏莱各验证进入、刷新、编辑器同步、返回四处异常，恢复后同窗往返两轮。逐节点比较仍挂载的文字及图标，选择页起始 13 个，夏莱 66 个。另用真实鼠标点击验证选择页四次切换，检查选中按钮、根标志和控制器。局部写入失败、重挂、优先级、业务后写、迟到候选和重复释放见事务单测。
+
+首次核图发现既有剧情选项标题仍继承浅色气泡背景值。4bdd9b0b 为 Legacy 模板预留 Next 专属宿主，避免旧服务增插背景。主厅实际标题和选项为 rgb(17, 30, 44)，已选择标记为 rgb(23, 32, 51)。顶栏的真实按钮模板另在隔离样例中逐个施加灰、浅灰、蓝、未知图、黑白渐变、手动低对比和恢复白底。核对 SVG path、正文和次字、边框宽度样式及颜色、保护底撤销。#777777 自动正文 4.69∶1，图标和边界各 3.63∶1，固定 #787878 约 1.01∶1，保值并报告风险。图片未知、渐变估算，未逐像素测量。
+
+### 性能复测
+
+1280 × 720，暂停游戏时钟，两次预热、十次采样。下表是同步提交及强制布局耗时，单位 ms。计数是文档 MutationObserver 记录，单独扣除 #app 的 data-ui-refresh-theme。首挂为同一现场停止 Next 后重新挂载。
+
+| 操作 | 中位 | 最慢 | 视觉变动中位 |
+| --- | ---: | ---: | ---: |
+| 首挂 | 85.10 | 92.00 | 259 |
+| 单色修改 | 49.75 | 55.60 | 136 |
+| 无变化刷新 | 6.50 | 10.90 | 0 |
+| 返回 Legacy | 48.00 | 52.30 | 425 |
+| 切进 Next | 84.65 | 100.00 | 259 |
+
+显式无变化刷新仍核对全部 50 个计划，调试属性每次写一次。原先悬停沿全量路径重算。现在十次跨顶栏相邻按钮移动均调度一次，访问、求值和提交各 2 个宿主，整页刷新为零。含鼠标派发和等待两帧中位 48.95 ms，与同步提交分开计量。开发中遇过业务节点同时替换，脚本保留并单列这类样本，候选轮并发样本为零。历史切入约 49 ms，本轮更慢，机器负载和页面不同，不能宣称全局提速。
+
+### 同一候选的复验入口
+
+在项目根设置 ARONA_TEST_CHROME 指向 Chrome，逐次执行 node scripts/check-browser-adoption.mjs 加下表单个参数。每次新建隔离浏览器资料目录，历史试验需要本地保留两次历史提交。全部九个进程退出 0。开发包为 base 1.0.3、gameplay-b 1.0.0、addition-test 0.1.0、area-achievement-demo 1.0.0。
+
+| 参数 | 核对结果 | .test-artifacts/ 下的本机证据 |
+| --- | --- | --- |
+| --theme-baseline | 31bdf0fa 成功解析旧模块，按预期在 ColorSystem.selectorBaseTheme 被阻断。此项只验证反证 | theme-baseline.json 的 expectedBlock |
+| --theme-adoption | 从 41b776de 进入办公室，持久化 2 帧，换至候选连续重载两次，采用 ID、世界线、Init、进度均保留 | t735-theme-adoption.log |
+| --theme-control | 11 个场景，直接、转导出缓存、动态、真实组件四个反例均被记录 | theme-control.json |
+| --theme-cold | 入口到销毁 11 个场景，旧决策调用 0，静态路径 0 | theme-cold.json、theme-static.json |
+| --theme-consumers | 独立样例的卡片差异、悬停、购买、弹窗、聊天完成 | theme-consumer-proof.json |
+| --theme-author | 玩家和作者主题的预览、切换、保存、重开取消完成 | theme-author.json |
+| --theme-locations | 选择页、游戏异常恢复、前景样例、夏莱主厅、资料室、天台和主题实验室通过，无未捕获异常 | theme-location-proof.json、theme-location-schale-main-next.png、theme-location-schale-main-legacy.png |
+| --next-theme | 配方、往返、计时、编辑器重入和重载通过 | theme-next-performance.json、theme-recipe-real.json |
+| ARONA_THEME_LOCATIONS_LEGACY_ONLY=1 再跑 --theme-locations | 纯 Legacy 四场景正常 | theme-location-legacy-baseline.json |
+
+npm test -- tests/ui/theme tests/ui/controller/lobby-selector-mount.test.ts tests/ui/controller/ui-host-lifetime.test.ts tests/engine/theme-next tests/engineering-modularization/adoption-atomicity.test.ts 通过 16 文件共 102 项，包括原摘要不符时拒绝采用。node node_modules/typescript/bin/tsc --noEmit、npm run check:architecture、npm run check:schema、npm run check:development-packs 和 npm run build -- --outDir .test-artifacts/t735-build-4bdd9b0b 均通过。构建仍有大分块警告。未运行全仓测试。原始日志与截图限本机，可按上表重建。
+
+负责人手动验收待填写。保留 Legacy 默认，不贴验收标签，不作退役裁定。
+
+任务登记检查与差异空白检查通过。npm run check:docs 仍报告 200 条原有失效路径，与施工前 0735-final.log 逐行比较无差异。
