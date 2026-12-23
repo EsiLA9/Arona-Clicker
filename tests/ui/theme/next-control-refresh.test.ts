@@ -4,19 +4,35 @@ import { NextThemeSession } from '../../../src/ui/controller/next-theme-session'
 import type { UIController } from '../../../src/ui/controller/controller';
 import type { UIContext } from '../../../src/ui/runtime/context';
 import {ConsumerThemeCache,makeConsumerTheme,collectNextConsumerPlans} from '../../../src/ui/presentation/next-consumer-bindings';
-import {evaluateControlPatch} from '../../../src/ui/presentation/next-control-refresh';
-const fixture=()=>{
+import {evaluateControlPatch,nativeStateOnly} from '../../../src/ui/presentation/next-control-refresh';
+const fixture=(nativeOwn=false)=>{
   const container=document.createElement('main');
-  container.innerHTML='<div data-next-host-id="card" id="card"><button data-next-host-id="card.action" id="change"><i data-next-host-id="bare" id="inside"></i></button></div><button data-next-host-id="card.action" id="other"></button>';
+  container.innerHTML='<div data-next-host-id="card" id="card"><button class="mini-action" data-next-host-id="card.action" id="change"><i data-next-host-id="bare" id="inside"></i></button></div><button class="mini-action" data-next-host-id="card.action" id="other"></button>';
   const context={game:{registry:{colorGroups:new Map()},pics:{urlOf:()=>undefined}}} as unknown as UIContext;
   const cache=new ConsumerThemeCache();
-  context.next=makeConsumerTheme(context,{display:{viewId:'test',contentRevision:'1',sessionRevision:0},groups:new Map()},undefined,cache);
+  context.next=makeConsumerTheme(context,{display:{viewId:'test',contentRevision:'1',sessionRevision:0},groups:new Map(),local:nativeOwn?{id:'native',revision:'1',roles:{},palette:[],surfaces:[{hostId:'card.action',base:{},paintPolicy:{mode:'own'}}],omitCanvasBase:false}:undefined},undefined,cache);
   const solve=()=>collectNextConsumerPlans(container,context);
   const original=solve();
   const find=(id:string)=>original.find(b=>b.host.id===id)!;
   return {container,cache,solve,original,find};
 };
 describe('dependency-local patch and session rollback',()=>{
+  it('leaves only unsubscribed trusted native leaves to CSS, not backing producers or follow mode',()=>{
+    const native=fixture(true),leaf=native.find('other'),producer=native.find('change'),follow=fixture().find('other');
+    expect(nativeStateOnly(leaf)).toBe(true);expect(nativeStateOnly(producer)).toBe(false);expect(nativeStateOnly(follow)).toBe(false);
+    leaf.host.setAttribute('disabled','');producer.host.setAttribute('disabled','');follow.host.setAttribute('disabled','');
+    expect(leaf.state()).toBe('disabled');
+    expect(evaluateControlPatch(new Map([[leaf,false]])).plans.size).toBe(0);
+    expect(evaluateControlPatch(new Map([[producer,false]])).plans.has(producer)).toBe(true);
+    expect(evaluateControlPatch(new Map([[follow,false]])).plans.has(follow)).toBe(true);
+    leaf.host.removeAttribute('disabled');leaf.host.dataset.themeState='active';
+    expect(leaf.state()).toBe('active');
+    expect(evaluateControlPatch(new Map([[leaf,false]])).plans.size).toBe(0);
+    expect(leaf.surface.state).toBe('default');
+    const afterStructure=native.solve().find(b=>b.host===leaf.host)!;
+    expect(afterStructure.surface).toBe(leaf.surface);expect(afterStructure.plan).toBe(leaf.plan);
+    expect(afterStructure.state()).toBe('active');
+  });
   it('matches a full traversal while leaving an unrelated sibling unvisited by the solver',()=>{
     const f=fixture(),change=f.find('change'),inside=f.find('inside'),other=f.find('other');
     const oldOther=other.surface;

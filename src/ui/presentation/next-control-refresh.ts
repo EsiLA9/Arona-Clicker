@@ -1,6 +1,7 @@
 import type {ConsumerBinding} from './next-consumer-bindings';
 import type {RenderPlan} from './next-render-plan';
 import type {ResolvedSurface} from './next-surfaces';
+import {canUseFixedNativeState} from './next-control-forest';
 
 export interface IncrementalControlPatch {
   readonly surfaces:Map<ConsumerBinding,ResolvedSurface>;
@@ -8,6 +9,14 @@ export interface IncrementalControlPatch {
   readonly visited:number;
 }
 const equal=(a:unknown,b:unknown)=>a===b||JSON.stringify(a)===JSON.stringify(b);
+/** Only a known native fixed painter with no theme output/subscription or
+ * dependents may leave pointer/disabled feedback entirely to CSS. Ordinary
+ * buttons, subscribed custom renderers and backing producers still solve. */
+export function nativeStateOnly(item:ConsumerBinding):boolean{
+  return canUseFixedNativeState(item.node,item.surface.ownership,item.backingChildren.length>0||item.styleChildren.length>0)
+    &&Object.keys(item.plan.vars).length===0&&Object.keys(item.plan.styles).length===0&&item.plan.children.length===0;
+}
+
 /** State changes only invalidate real backing and CSS inheritance edges. The
  * committed logical source chains cannot change until a structural candidate. */
 export function evaluateControlPatch(requests:ReadonlyMap<ConsumerBinding,boolean>):IncrementalControlPatch {
@@ -15,7 +24,7 @@ export function evaluateControlPatch(requests:ReadonlyMap<ConsumerBinding,boolea
   const pending=new Set<ConsumerBinding>();
   let visited=0;
   for(const [item,force] of requests){
-    visited++;if(force||item.state()!==item.surface.state)pending.add(item);
+    visited++;if(force||!nativeStateOnly(item)&&item.state()!==item.surface.state)pending.add(item);
   }
   const depths=new Map<ConsumerBinding,number>();
   const depth=(item:ConsumerBinding):number=>{

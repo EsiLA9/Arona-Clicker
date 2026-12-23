@@ -8,7 +8,7 @@ import {checked} from '../../engine/theme-next/types';
 import {compileSelectorNodePlan} from '../presentation/next-selector-plan';
 import {ConsumerThemeCache,collectNextConsumerPlans,type ConsumerBinding,type ThemePlacement} from '../presentation/next-consumer-bindings';
 import {NextPipeline} from './next-pipeline';
-import {evaluateControlPatch} from '../presentation/next-control-refresh';
+import {evaluateControlPatch,nativeStateOnly} from '../presentation/next-control-refresh';
 import {withRecipePalette, type LabSurfaceDiagnostic} from './theme-lab-draft';
 import {isReplayPresentationActive} from '../workspace/foreground-interaction';
 
@@ -29,7 +29,7 @@ export class NextThemeSession {
   receipt(host:HTMLElement){
     const receipt=this.writer.receipt(host);
     const binding=this.bindings.get(host);
-    return receipt?{...receipt,control:binding?.node,sourceChains:binding?{colors:binding.colorSources,policies:binding.policySources}:undefined,ownership:binding?.surface.ownership,samples:binding?.surface.samples,diagnostics:this.diagnostics}:undefined;
+    return receipt?{...receipt,control:binding?.node,sourceChains:binding?{colors:binding.colorSources,policies:binding.policySources}:undefined,ownership:binding?.surface.ownership,samples:binding?.surface.samples,currentState:binding?.state(),committedState:binding?.surface.state,stateDriver:binding?(nativeStateOnly(binding)?'native-css':'theme'):undefined,diagnostics:this.diagnostics}:undefined;
   }
   private dead=false;
   private scheduled=false;
@@ -179,6 +179,10 @@ export class NextThemeSession {
     }catch(error){cachePoint.restore();throw error;}
     finally{this.observer?.takeRecords();}
   }
+  private queueControlState(item:ConsumerBinding,force=false){
+    if(force)this.hover.set(item,true);
+    else if(!nativeStateOnly(item)&&item.state()!==item.surface.state&&!this.hover.has(item))this.hover.set(item,false);
+  }
   private scheduleControlPatch(){
     if(!this.hover.size||this.hoverFrame!==undefined||this.scheduled)return;
     const doc=this.ctrl.root.ownerDocument,generation=this.generation;
@@ -220,7 +224,7 @@ export class NextThemeSession {
         if(!ctrl.root.contains(t)&&!ctrl.modal.owns(t)&&t!==doc.body)continue;
         if(m.type==='attributes'){
           const item=this.bindings.get(t);
-          if(item&&stateAttrs.has(m.attributeName!)){this.hover.set(item,this.hover.get(item)||m.attributeName==='data-selector-node-state');continue;}
+          if(item&&stateAttrs.has(m.attributeName!)){this.queueControlState(item,m.attributeName==='data-selector-node-state');continue;}
           if(structuralAttrs.includes(m.attributeName!))structure=true;
           continue;
         }
@@ -245,7 +249,7 @@ export class NextThemeSession {
       for(let el=event.target instanceof Element?event.target:null;el;el=el.parentElement){
         if(related instanceof Node&&el.contains(related))break;
         const item=this.bindings.get(el);
-        if(item&&!this.hover.has(item))this.hover.set(item,false);
+        if(item)this.queueControlState(item);
       }
       this.scheduleControlPatch();
     },opts);

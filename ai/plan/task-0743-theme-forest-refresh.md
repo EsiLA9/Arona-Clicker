@@ -49,3 +49,9 @@ src/ui/controller/next-theme-session.ts 的 refresh 全量准备，refreshHover 
 真实验证中发现新增组如果先登记会被错误当作父已求值，导致发起者 red/subtree 时 modal 回退蓝；本项确保新组也先解析逻辑父，显式业务 opener 由真实招募入口传递，与 DOM focus 分离、同栏替代按钮可恢复。另修作者实体 card.action 声明失效，后代按实体物理所属选择本宿主配方，独立根/浮层不把实体装饰自动传播，实体自身配色只在原节点发布一次。
 
 定向验证：最新控制树、来源、增量与 patch/释放测试 4 套 22/22（包括逆序状态输入与全量等价、缓存回滚、失败后监听与销毁重试）；另有真实作者文件、旧事务及宿主 portal 等 6 套 33/33。实际游戏九组 reach×mode 和三个独立 paint reach/reentry 场景通过，跨组 subtree 弹窗红、self/group 回蓝，未订阅 own 外观对根换色稳定，另一设施无悬停写入。最终同一候选完整浏览器、性能和更广故障注入由 0744 汇总，尚待负责人验收。
+
+### 补验：固定自绘控件的 native 状态
+
+在 3c4de4c9 真实信用点制造机招募按钮上补红证：当它继承 own 且不订阅色彩时，原生 CSS 能正确改变、恢复背景，但此前进入/移出 hover 各多一次主题调度、求解、提交并改写状态属性。现可信 BUTTON/.mini-action 模板登记固定原生状态能力；仅当自身 own、零公共绘制部件、零订阅、没有背衬或 CSS 继承后代且无专用主题值时，才不参与主题状态排队。其它控件继续使用原有求解，状态优先级不变。固定控件即使遇结构刷新也保留一个固定状态计划，诊断查询分别提供 currentState、committedState 和 stateDriver，不以伪类状态改写 DOM。
+
+新增 `next-control-refresh.test.ts` 原生叶 / 背衬生产者 / follow 三种对照，含禁用、active 和结构重建仍使用原计划。浏览器 `--theme-scope` policyRows 对 group/subtree own/no-reentry 的真实招募按钮强制检查实际背景 #f6f8fd → #e1edf8 → #f6f8fd，主题调度、访问、求解、复用、提交、完整重建均为零，CSSOM、控件 DOM 和提交指纹不变。红证与最终复跑原始记录作为交付材料保留。

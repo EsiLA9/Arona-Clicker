@@ -61,3 +61,9 @@ scripts/browser/theme-location-proof.mjs、theme-repair-proof.mjs、theme-consum
 - 施工阶段还真实发现跨 body portal 的 opener 已正确但逻辑父尚未解算（新组先登记）；修复明确 opener 及逻辑父先解算的 0743 管线后，scope 全矩阵通过。保留红证 JSON；不能靠强制继承弹窗色修复。
 
 最终交付将附同一候选的原始浏览器 JSON、截图、完整自动化与旧入口复验报告，以及独立可导入的普通发行包样本与说明（不是正式 Base 更新）。不改变存档与正式发行数据，不要求控制台或改源码用于人工验收。最终验收仍由负责人完成，Legacy 为默认；如性能尾值回退，必须一并交负责人，不仅给中位改善。
+
+### 补验：固定自绘控件的 native 状态
+
+在 3c4de4c9 真实信用点制造机招募按钮上补红证：当它继承 own 且不订阅色彩时，原生 CSS 能正确改变、恢复背景，但此前进入/移出 hover 各多一次主题调度、求解、提交并改写状态属性。现可信 BUTTON/.mini-action 模板登记固定原生状态能力；仅当自身 own、零公共绘制部件、零订阅、没有背衬或 CSS 继承后代且无专用主题值时，才不参与主题状态排队。其它控件继续使用原有求解，状态优先级不变。固定控件即使遇结构刷新也保留一个固定状态计划，诊断查询分别提供 currentState、committedState 和 stateDriver，不以伪类状态改写 DOM。
+
+新增 `next-control-refresh.test.ts` 原生叶 / 背衬生产者 / follow 三种对照，含禁用、active 和结构重建仍使用原计划。浏览器 `--theme-scope` policyRows 对 group/subtree own/no-reentry 的真实招募按钮强制检查实际背景 #f6f8fd → #e1edf8 → #f6f8fd，主题调度、访问、求解、复用、提交、完整重建均为零，CSSOM、控件 DOM 和提交指纹不变。红证与最终复跑原始记录作为交付材料保留。

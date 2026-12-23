@@ -60,6 +60,7 @@ function visual(selector){
     inline:el.style.cssText,vars:Object.keys(plan?.vars??{}),styles:Object.keys(plan?.styles??{}),attrs:plan?.attrs??{},
     children:plan?.children?.map(row=>({id:row.layerId,styles:Object.keys(row.styles)}))??[],
     fingerprint:plan?.fingerprint??null,control:safe(receipt?.control),sources:safe(receipt?.sourceChains),ownership:safe(receipt?.ownership),samples:safe(receipt?.samples),
+    currentState:receipt?.currentState,committedState:receipt?.committedState,stateDriver:receipt?.stateDriver,
     ownBackground:el.hasAttribute('data-next-own-background')};
 }
 export async function runThemeScopeProof(api){
@@ -114,7 +115,23 @@ export async function runThemeScopeProof(api){
         await evaluate(`(()=>{const node=document.querySelector(${JSON.stringify(other)});const rows=[];const observer=new MutationObserver(r=>rows.push(...r));observer.observe(node,{subtree:true,attributes:true,attributeOldValue:true,childList:true});globalThis.__themeVIWatch={rows,observer};})()`);
         await nativeHover(button);
         row.hover=await read(button);row.siblingAfterHover=await read(other);
-        row.siblingWrites=await evaluate('(()=>{const {rows,observer}=__themeVIWatch;rows.push(...observer.takeRecords());observer.disconnect();delete globalThis.__themeVIWatch;return rows.map(r=>({type:r.type,attribute:r.attributeName,old:r.oldValue,now:r.attributeName?r.target.getAttribute(r.attributeName):null,target:r.target.outerHTML?.slice(0,250)}))})()');
+        row.siblingObserved=await evaluate(`(()=>{
+          const {rows,observer}=__themeVIWatch;rows.push(...observer.takeRecords());observer.disconnect();delete globalThis.__themeVIWatch;
+          const numericShape=text=>text.replace(/[-+]?\\d+(?:\\.\\d+)?/g,'#');
+          return rows.map(r=>{
+            const added=[...r.addedNodes].map(n=>({type:n.nodeType,text:n.textContent})),removed=[...r.removedNodes].map(n=>({type:n.nodeType,text:n.textContent}));
+            const el=r.target instanceof Element?r.target:r.target.parentElement;
+            const pureYield=r.type==='childList'&&el?.matches('.mini-yield[data-spot-yield]')&&added.length>0&&removed.length>0
+              &&[...added,...removed].every(n=>n.type===Node.TEXT_NODE)
+              &&numericShape(added.map(n=>n.text).join(''))===numericShape(removed.map(n=>n.text).join(''));
+            return {type:r.type,attribute:r.attributeName,old:r.oldValue,now:r.attributeName?r.target.getAttribute(r.attributeName):null,target:el?.outerHTML?.slice(0,250),added,removed,businessYieldText:!!pureYield};
+          });
+        })()`);
+        // The production resource label may be written by the engine timer.
+        // Keep it as evidence, exclude only identical/numeric text-only
+        // replacements in that specific label, never attributes or elements.
+        row.siblingBusinessWrites=row.siblingObserved.filter(r=>r.businessYieldText);
+        row.siblingWrites=row.siblingObserved.filter(r=>!r.businessYieldText);
         assert.ok(row.hover.status,'real pointer hover is missing');
         // Check only after portal evidence is captured; on failure keep the exact record.
         await clickVisible(button);
@@ -157,6 +174,41 @@ export async function runThemeScopeProof(api){
       assert.deepEqual(row.card.vars,[]);assert.deepEqual(row.card.styles,[]);
       if(reentry){assert.equal(row.button.primary,red,'allowed reentry lost continuing color');assert.ok(row.button.vars.length>0||row.button.styles.length>0,'declared reentry did not resume common painting');}
       else{assert.deepEqual(row.button.vars,[],'inherited own turned into full theme');assert.deepEqual(row.button.styles,[],'inherited own painted ordinary child');}
+      if(!reentry){
+        // A proven own renderer with no theme subscriptions owns native
+        // pseudo-class changes. Theme must not even re-publish diagnostics.
+        await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});await settle();
+        const nativeSnapshot=async()=>({...await read(button),...await evaluate('({work:{...themeVIScope.ctrl.themeSession.work},cssom:{...__nativeOwnProof.counts},mutations:__nativeOwnProof.rows.length})')});
+        await evaluate(`(()=>{
+          const counts={insertRule:0,deleteRule:0,replace:0,replaceSync:0},originals={},rows=[];
+          for(const k of Object.keys(counts)){
+            originals[k]=CSSStyleSheet.prototype[k];
+            if(typeof originals[k]==='function')CSSStyleSheet.prototype[k]=function(...args){counts[k]++;return originals[k].apply(this,args)};
+          }
+          const observer=new MutationObserver(entries=>rows.push(...entries));
+          observer.observe(document.querySelector(${JSON.stringify(button)}),{attributes:true,subtree:true,childList:true});
+          globalThis.__nativeOwnProof={counts,originals,rows,observer};
+        })()`);
+        try{
+          const before=await nativeSnapshot();row.nativeState={before};
+          await nativeHover(button);const hover=await nativeSnapshot();row.nativeState.hover=hover;
+          await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});await settle();
+          const after=await nativeSnapshot();row.nativeState.after=after;
+          assert.equal(before.status,false);assert.equal(hover.status,true);assert.equal(after.status,false);
+          assert.notEqual(hover.background,before.background,'native own hover did not visibly paint');
+          assert.equal(after.background,before.background,'native own hover did not restore');
+          assert.equal(hover.stateDriver,'native-css');assert.equal(hover.currentState,'hover');
+          assert.equal(hover.committedState,before.committedState);assert.equal(after.currentState,before.currentState);
+          for(const sample of [hover,after]){
+            assert.deepEqual(sample.work,before.work,'native own state caused theme scheduling, solve or commit');
+            assert.deepEqual(sample.cssom,before.cssom,'native own state changed CSSOM');
+            assert.equal(sample.mutations,before.mutations,'native own state changed theme DOM');
+            assert.equal(sample.fingerprint,before.fingerprint,'native own state replaced committed paint plan');
+          }
+        }finally{
+          await evaluate('(()=>{const p=__nativeOwnProof;p.observer.disconnect();for(const [k,v] of Object.entries(p.originals))if(v)CSSStyleSheet.prototype[k]=v;delete globalThis.__nativeOwnProof})()');
+        }
+      }
       if(policyReach==='group'||reentry){
         await clickVisible(button);row.portal=await wait(async()=>{const info=await read(modal);return info?.key&&info},'policy exit portal');
         row.wrapper=await read('.app-modal');

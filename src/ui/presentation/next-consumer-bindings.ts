@@ -8,7 +8,7 @@ import type { ThemeDef, ComponentPlacementDef, PaintPart, PaintPolicy, ThemeReac
 import { resolveSurface, surfaceState, type ResolvedSurface, SurfaceResolver } from './next-surfaces';
 import { compilePlan, type RenderPlan } from './next-render-plan';
 import { resolveEntityPresentation } from '../components/presentation/entity-presentation';
-import {buildControlForest,controlKey,scopeAt,resolvePaintOwnership,type ControlNode,type ControlNodeInput,type ControlKind,type ControlRenderer,type Capabilities,type ScopedSource,type SurfaceOwnership} from './next-control-forest';
+import {buildControlForest,controlKey,scopeAt,resolvePaintOwnership,canUseFixedNativeState,type ControlNode,type ControlNodeInput,type ControlKind,type ControlRenderer,type Capabilities,type ScopedSource,type SurfaceOwnership} from './next-control-forest';
 
 export interface ThemeConsumerInput {
   display:{viewId:string;contentRevision:string;sessionRevision:number};
@@ -208,8 +208,9 @@ function templateCapabilities(host:HTMLElement,kind:ControlKind,paint:boolean):C
   const paintParts:PaintPart[]=['background','backgroundEffect','decoration'];
   const edge=kind==='button'||host.querySelector('[data-next-ink="edge"]')||image;
   const parts=[...bodyParts,...(paint?paintParts:[]),...(edge&&paint?['edge' as const]:[])];
+  const nativeState=kind==='button'&&host.tagName==='BUTTON'&&host.classList.contains('mini-action')?'fixed-css':undefined;
   const own=(kind==='button'&&host.classList.contains('mini-action'))||image;
-  return {id:image?'image-card':kind,parts,take:image?['background','backgroundEffect']:[],own,reconnect:host.dataset.nextControlReentry==='true',ownBackground:image};
+  return {id:image?'image-card':kind,parts,take:image?['background','backgroundEffect']:[],own,reconnect:host.dataset.nextControlReentry==='true',ownBackground:image,nativeState};
 }
 export function collectNextConsumerPlans(container:ParentNode,ctx:UIContext,parent?:ResolvedSurface,options:ConsumerForestOptions={}):ConsumerBinding[] {
   if(!ctx.next)return [];
@@ -329,7 +330,10 @@ export function collectNextConsumerPlans(container:ParentNode,ctx:UIContext,pare
     const backing=node.backingParent?compose(controlKey(node.backingParent)):undefined;
     const role:Role|undefined=d.host.classList.contains('chat-bubble-player')?'playerBubble':undefined;
     const state=()=>surfaceState({disabled:d.host.hasAttribute('disabled')||d.host.dataset.themeState==='disabled',active:d.host.dataset.themeState==='active',inactive:d.host.dataset.themeState==='inactive',hover:(d.kind==='button'||!!d.declared?.states?.hover)&&d.host.matches(':hover')});
-    const solve=(base:ResolvedSurface|undefined)=>d.active.resolveHost(d.key,base??(options.canvas?undefined:parent??next.canvas),state(),undefined,role,d.host.dataset.themeScope,
+    const nativeState=canUseFixedNativeState(node,s.ownership,!!forest.backings.get(id)?.length||!!forest.styles.get(id)?.length);
+    // A structural refresh while the pointer is over a fixed own leaf also
+    // retains its one state-independent plan. The live state is queried separately.
+    const solve=(base:ResolvedSurface|undefined)=>d.active.resolveHost(d.key,base??(options.canvas?undefined:parent??next.canvas),nativeState?'default':state(),undefined,role,d.host.dataset.themeScope,
       {scheme:s.scheme,entitySpec:d.hostEntity,controlKind:d.kind,ownership:s.ownership,
        provider:d.host.dataset.nextBackgroundProvider==='image'?{opacity:Number(d.host.dataset.nextBackgroundOpacity??1),picId:d.host.dataset.nextBackgroundPic!}:undefined,
        scrim:d.placement.scrim});

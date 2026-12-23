@@ -13,6 +13,8 @@ export interface Capabilities {
   readonly own?:boolean;
   readonly reconnect?:boolean;
   readonly ownBackground?:boolean;
+  /** Trusted renderer owns native state feedback, not a pack-settable option. */
+  readonly nativeState?:'fixed-css';
 }
 export interface ControlNodeInput {
   readonly key:SurfaceKey;
@@ -99,6 +101,13 @@ export interface SurfaceOwnership {
   readonly source?:string;
   readonly reason?:string;
   readonly hasOwnBackground?:boolean;
+}
+/** Fixed native controls with actual dependent consumers must still report
+ * state-dependent backing. This decision belongs to the trusted forest. */
+export function canUseFixedNativeState(node:ControlNode,ownership:SurfaceOwnership|undefined,hasDependents:boolean):boolean{
+  return node.renderer==='standard'&&node.capabilities.nativeState==='fixed-css'
+    &&ownership?.mode==='own'&&ownership.themeParts.length===0&&ownership.requestedRoles.length===0
+    &&!ownership.hasOwnBackground&&!hasDependents;
 }
 export function resolvePaintOwnership(node:ControlNode,effective:readonly ScopedSource<PaintPolicy>[]):SurfaceOwnership{
   const capabilities=node.capabilities;
