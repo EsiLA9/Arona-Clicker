@@ -11,7 +11,7 @@ test('0745 maker-owned functional edge is static; geometry and decoration remain
   const key={viewId:'test',hostId:'header.button',instanceId:'palette'};
   const spec={hostId:key.hostId,geometry:{cornerRadius:11},decoration:{width:3,style:'dashed' as const},base:{}};
   const surface=resolveSurface(key,undefined,spec,'default',{urlOf:()=>undefined},root);
-  const plan=compilePlan(surface);
+  const plan=compilePlan(surface,{controlKind:"button"});
   expect(plan.styles).not.toHaveProperty('border-width');
   expect(plan.styles).not.toHaveProperty('border-style');
   expect(plan.styles['border-radius']).toBe('11px');

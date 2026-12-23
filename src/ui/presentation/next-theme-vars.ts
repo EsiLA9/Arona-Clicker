@@ -23,7 +23,7 @@ const roleAliases:Readonly<Partial<Record<Role,readonly string[]>>> = {
 };
 const kebab=(v:string)=>v.replace(/[A-Z]/g,m=>'-'+m.toLowerCase());
 export type SurfaceInk = Readonly<Record<'body'|'muted'|'icon'|'edge',Ink>>;
-export function nextThemeVars(scheme:Scheme,ink?:SurfaceInk):Readonly<Record<string,string>>{
+function buildSchemeVars(scheme:Scheme):Readonly<Record<string,string>>{
   const out:Record<string,string>={};
   for(const [role,decision] of Object.entries(scheme.roles)){
     const value=css(decision.value);
@@ -33,6 +33,9 @@ export function nextThemeVars(scheme:Scheme,ink?:SurfaceInk):Readonly<Record<str
   const p=scheme.roles.primary.value;
   out['--primary-rgb']=[p.r*255,p.g*255,p.b*255].join(', ');
   out['--ac-primary-rgb']=out['--primary-rgb'];
+  out['--ui-warning']=css(scheme.roles.warning.value);
+  out['--ui-danger']=css(scheme.roles.danger.value);
+  out['--ui-success']=css(scheme.roles.success.value);
   const palette=[...scheme.slots.values.values()];
   for(let i=0;i<6;i++)out['--theme-palette-'+(i+1)]=css(palette[i]??p);
   const backgrounds:Readonly<Record<string,Role>>={
@@ -54,17 +57,35 @@ export function nextThemeVars(scheme:Scheme,ink?:SurfaceInk):Readonly<Record<str
     out['--ui-button-text'+suffix]=css(s.ink.value);
     out['--ui-button-line'+suffix]=css(s.border.value);
   }
-  if(ink){
-    out['--next-surface-body-ink']=css(ink.body.color);
-    out['--next-surface-muted-ink']=css(ink.muted.color);
-    out['--next-surface-icon-ink']=css(ink.icon.color);
-    out['--next-surface-edge-ink']=css(ink.edge.color);
-    out['--ink']=out['--text']=out['--next-surface-body-ink'];
-    out['--muted']=out['--next-surface-muted-ink'];
-    out['--ink-strong']=out['--next-surface-body-ink'];
-    // A surface's visible background, not its nominal node role, determines generic panel text.
-    out['--ink-on-panel']=out['--next-surface-body-ink'];
-    out['--muted-on-panel']=out['--next-surface-muted-ink'];
+  return Object.freeze(out);
+}
+
+const schemeValues=new WeakMap<Scheme,Readonly<Record<string,string>>>();
+/** Shared semantic values; per-control ink is deliberately kept separate. */
+export function schemeThemeVars(scheme:Scheme):Readonly<Record<string,string>>{
+  const found=schemeValues.get(scheme);if(found)return found;
+  const result=buildSchemeVars(scheme);
+  schemeValues.set(scheme,result);return result;
+}
+export function surfaceThemeVars(ink:SurfaceInk,parts:ReadonlySet<string>,canvas=false):Readonly<Record<string,string>>{
+  const out:Record<string,string>={};
+  for(const [part,value] of Object.entries(ink)){
+    if(!parts.has(part))continue;
+    out['--next-surface-'+part+'-ink']=css(value.color);
+    if(value.plate&&parts.has('protection'))out['--next-surface-'+part+'-plate']=css(value.plate);
+  }
+  if(parts.has('body')){
+    out['--ink']=out['--text']=out['--ink-strong']=out['--ink-on-panel']=out['--next-surface-body-ink'];
+    if(canvas)out['--ink-on-canvas']=out['--next-surface-body-ink'];
+  }
+  if(parts.has('muted')){
+    out['--muted']=out['--muted-on-panel']=out['--next-surface-muted-ink'];
+    if(canvas)out['--muted-on-canvas']=out['--next-surface-muted-ink'];
   }
   return Object.freeze(out);
+}
+/** Compatibility query used by standalone editor summaries, not the DOM writer. */
+export function nextThemeVars(scheme:Scheme,ink?:SurfaceInk):Readonly<Record<string,string>>{
+  const shared=schemeThemeVars(scheme);
+  return ink?Object.freeze({...shared,...surfaceThemeVars(ink,new Set(['body','muted','icon','edge','protection']))}):shared;
 }

@@ -1,6 +1,6 @@
 # Task 0739 · 建立常驻主题样式表并隔离背景合成
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -81,12 +81,16 @@ RenderPlan 将 vars 与 styles 中可共享的部分转为 RuleBlock 引用，�
 
 ## 7. 工作项
 
-- [ ] 建立文档级样式表、视图租约、去重和降级
-- [ ] 验证宿主背景、伪元素、独立组与接管分支
-- [ ] 建立类型与部件输出清单
-- [ ] 实现根共享、局部差量和越界恢复
-- [ ] 验证实际继承和所有权归还
+- [x] 建立文档级样式表、视图租约、去重和降级
+- [x] 验证宿主背景、伪元素、独立组与接管分支
+- [x] 建立类型与部件输出清单
+- [x] 实现根共享、局部差量和越界恢复
+- [x] 验证实际继承和所有权归还
 
 ## 8. 施工记录
 
-待施工。
+- 实现 `next-theme-sheet.ts`，每 Document 一张受管表、同值块引用计数和有限 style 降级；只允许产品预先登记的颜色变量及固定长属性位置。根方案采用 `schemeThemeVars` 按 Scheme 引用缓存；每表面保存较小的前景覆层，按物理继承边界提供差量。CSSOM 标记键由内部序号生成，与包名、实例名和用户文本无关。普通节点不再写入整组内联 style；已有 Legacy 冲突项逐字段暂存后恢复，未拥有的值不清除。CSS 长属性写入权归固定规则，边框宽度和类型保留 0745 的静态模板裁定。
+- 背景纯色/可展平渐变直接 CSS；不等价的组透明度、层旋转、混合和图片透明使用键控背景组，与原业务节点同级。组透明 0 也保留独立组，不能通过祖先 opacity 使子树变淡；保护底只落到登记的区域。没有开放滤镜、剪裁、CSS 输入。
+- `next-theme-projection.test.ts`、`next-surface-resolver.test.ts`、`next-fixed-style.test.ts`、`theme-switch-transaction.test.ts` 定向共 25/25 通过；覆盖 1/100/1000 同类、1000/10 主题、1000 仅一个最终绘制值差异，移位/恢复、其他模块样式表顺序、文档降级、拒绝未知属性、删除规则故障后重试、Legacy 内联及后写的归还。旧断言由逐节点内联颜色改为实际 CSSOM/计算颜色，回切值及优先级断言不放松。
+- 正式真实 Chromium 预检：1、100、1000 相同控件分别只增加 4 个规则且普通节点 0 条主题内联；1000 个控件共享 10 套主题增加 33 个规则；1000 个不同文本颜色局部值增加 2003 个规则、20275 项声明，包含文字及其必需派生前景，而非复制全量主题。验证了同一文档两视图、独立文档 fallback 与其余 adoptedStyleSheets、15 组背景像素及故意把效果放在错误父节点的反例。以上为施工中的预检，0744 必须用最终 Git 候选重新运行。
+- 兼容值的现实消费者：`--theme-node-*`、`--cyan/primary/panel/line/canvas/ink/text/muted` 由 layout.css、cards.css、chat.css、编辑器及延迟页面用；`--player-bubble/npc-bubble/ac-*BubbleText` 用于 chat/chat-input，`--primary-rgb` 用于 entity-theme/contact/variables，`--hero-gradient` 用于 story-nav；`--theme-accent` 用于 selectors；`--ui-button-*` 用于共享按钮状态及主题诊断。还保留 root 的 ac/token 兼容值与 palette 项以支持 Legacy/Next 对照回执、旧模板与已有色板入口；它们按方案共享而非逐控件扩展。后续仅在明确读取者退出后移除兼容别名，不在此次双管线手动验收前改变外部观察合同。

@@ -21,3 +21,25 @@ html[data-theme-next] [data-next-functional-edge] {
   border-style: solid;
   border-width: 1px;
 }
+
+/* Theme VI: fixed CSS authored by the product. CSSOM only supplies resolved
+   custom property values. Each exact longhand requires an explicit marker on
+   its intended host or part. Inherited tokens alone cannot grant paint access.
+   Legacy and component rules retain layout, events, fonts and transitions. */
+html[data-theme-next] [data-next-paint~="background-color"] { background-color: var(--ac-next-paint-background-color); }
+html[data-theme-next] [data-next-paint~="background-image"] { background-image: var(--ac-next-paint-background-image); }
+html[data-theme-next] [data-next-paint~="background-position"] { background-position: var(--ac-next-paint-background-position); }
+html[data-theme-next] [data-next-paint~="background-size"] { background-size: var(--ac-next-paint-background-size); }
+html[data-theme-next] [data-next-paint~="background-repeat"] { background-repeat: var(--ac-next-paint-background-repeat); }
+html[data-theme-next] [data-next-paint~="background-attachment"] { background-attachment: var(--ac-next-paint-background-attachment); }
+html[data-theme-next] [data-next-paint~="background-blend-mode"] { background-blend-mode: var(--ac-next-paint-background-blend-mode); }
+html[data-theme-next] [data-next-paint~="border-radius"] { border-radius: var(--ac-next-paint-border-radius); }
+html[data-theme-next] [data-next-paint~="border-color"] { border-color: var(--ac-next-paint-border-color); }
+html[data-theme-next] [data-next-paint~="box-shadow"] { box-shadow: var(--ac-next-paint-box-shadow); }
+html[data-theme-next] [data-next-paint~="opacity"] { opacity: var(--ac-next-paint-opacity); }
+html[data-theme-next] [data-next-paint~="isolation"] { isolation: var(--ac-next-paint-isolation); }
+html[data-theme-next] [data-next-paint~="position"] { position: var(--ac-next-paint-position); }
+html[data-theme-next] [data-next-paint~="color"] { color: var(--ac-next-paint-color); }
+html[data-theme-next] [data-next-paint~="box-decoration-break"] { box-decoration-break: var(--ac-next-paint-box-decoration-break); }
+html[data-theme-next] [data-next-paint~="color"][data-next-drawn-part] { color: var(--ac-next-paint-color); }
+html[data-theme-next] [data-next-surface][data-next-paint~="color"] { color: var(--ac-next-paint-color); }

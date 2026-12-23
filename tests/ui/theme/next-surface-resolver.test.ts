@@ -1,11 +1,18 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { literal, css } from '../../../src/engine/theme-next/color';
 import { resolveScheme } from '../../../src/engine/theme-next/scheme';
 import type { Layer, SurfaceKey, SurfaceSpec } from '../../../src/engine/theme-next/surface-contract';
 import { resolveSurface, resolveSurfaceTree, surfaceKeyId, SurfaceResolver, surfaceState } from '../../../src/ui/presentation/next-surfaces';
 import { compilePlan, applyPlan, clearPlan } from '../../../src/ui/presentation/next-render-plan';
 
+let fixture:HTMLStyleElement;
+beforeEach(()=>{
+  document.documentElement.setAttribute('data-theme-next','');
+  fixture=document.createElement('style');fixture.textContent=readFileSync('src/ui/css/next-surfaces.css','utf8');document.head.append(fixture);
+});
+afterEach(()=>{fixture.remove();document.documentElement.removeAttribute('data-theme-next');});
 const key=(hostId:string,instanceId=hostId,viewId='view'):SurfaceKey=>({viewId,hostId,instanceId});
 const resources={urlOf:(id:string)=>id==='photo'?'/photo.png':id==='unsafe'?'javascript:alert(1)':undefined,revision:'1'};
 const paint=(hex:string)=>({kind:'literal',hex} as const);
@@ -141,9 +148,9 @@ describe('0726 Next change-only rendering plans',()=>{
     expect(host.hasAttribute('data-next-surface')).toBe(false);
     observer.disconnect();host.remove();
   });
-  it('publishes a changed host CSS declaration once and restores only owned properties',()=>{
+  it('removes conflicting Legacy styles once, updates CSSOM and restores only owned properties',()=>{
     const host=document.createElement('div'),root=theme(),painted=key('card');
-    host.style.cssText='--outside:one;--ac-primary:legacy !important;padding: 2px';
+    host.style.cssText='--outside:one;--ac-primary:legacy !important;padding: 2px';document.body.append(host);
     const plan=(color:string)=>compilePlan(resolveSurface(painted,undefined,spec('card',[solid('fill',color)],{
       base:{layers:[solid('fill',color)],roles:{primary:paint(color),panel:paint(color),line:paint(color)}}
     }),'default',resources,root));
@@ -156,7 +163,8 @@ describe('0726 Next change-only rendering plans',()=>{
     expect(host.style.getPropertyValue('--outside')).toBe('one');
     expect(host.style.getPropertyPriority('--ac-primary')).toBe('');
     applyPlan(host,plan('#334455'));
-    expect(observer.takeRecords().length).toBe(1);
+    expect(observer.takeRecords().length).toBe(0);
+    expect(getComputedStyle(host).getPropertyValue('--ac-primary').trim()).toBe(css(literal('#334455')));
     host.style.setProperty('--outside','two');
     // A later non-Next write to an owned key is not silently overwritten on cleanup.
     host.style.setProperty('--theme-node-primary','external');
@@ -168,17 +176,18 @@ describe('0726 Next change-only rendering plans',()=>{
     expect(host.style.getPropertyValue('--outside')).toBe('two');
     expect(host.style.getPropertyValue('--theme-node-primary')).toBe('external');
     expect(host.style.padding).toBe('2px');
-    observer.disconnect();
+    observer.disconnect();host.remove();
   });
   it('puts protection behind the named ink only, never whole surface or business children',()=>{
     const host=document.createElement('div'),ink=document.createElement('span'),business=document.createElement('button');
-    ink.dataset.nextInk='body';host.append(ink,business);
+    ink.dataset.nextInk='body';host.append(ink,business);document.body.append(host);
     const surface=resolveSurface(key('host'),undefined,spec('host',[{id:'photo',paint:{kind:'image',picId:'photo',fit:'cover',position:[.5,.5]}}]),'default',resources,theme());
     const plan=compilePlan(surface);applyPlan(host,plan);
     expect(plan.vars['--next-surface-body-plate']).toBeTruthy();
-    expect(ink.style.backgroundColor).not.toBe('');
+    expect(getComputedStyle(ink).backgroundColor).not.toBe('');
+    expect(ink.style.length).toBe(0);
     expect(business.style.backgroundColor).toBe('');
     expect(plan.children.some(d=>d.kind==='plate')).toBe(false);
-    clearPlan(host);expect(ink.style.backgroundColor).toBe('');
+    clearPlan(host);expect(ink.style.backgroundColor).toBe('');host.remove();
   });
 });
