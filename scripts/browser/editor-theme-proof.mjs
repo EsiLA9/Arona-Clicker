@@ -32,9 +32,9 @@ export async function verifyRecipePreview({evaluate,clickVisible,wait},live=true
     const session=__ui.themeSession, receipt=session.receipt(document.documentElement), plan=receipt?.plan, style=document.documentElement.style,
       computed=getComputedStyle(document.documentElement);
     return {game:JSON.stringify({activeTheme:__ui.game.state.activeTheme,userTheme:__ui.game.state.userTheme,customThemes:__ui.game.state.customThemes}),
-      recipe:session.recipe,palette:session.palette,epoch:receipt?.epoch,plan:plan?Object.fromEntries(${JSON.stringify(vars)}.map(k=>[k,plan.vars[k]])):null,
+      recipe:session.recipe,palette:session.palette,epoch:receipt?.epoch,plan:plan?Object.fromEntries(${JSON.stringify(vars)}.map(k=>[k,plan.vars[k]??''])):null,
       inline:Object.fromEntries(${JSON.stringify(vars)}.map(k=>[k,style.getPropertyValue(k)])),
-      computed:Object.fromEntries(${JSON.stringify(vars)}.map(k=>[k,computed.getPropertyValue(k)])),
+      computed:Object.fromEntries(${JSON.stringify(vars)}.map(k=>[k,computed.getPropertyValue(k).trim()])),
       diagnostics:receipt?.diagnostics, visible:document.querySelector('.theme-lab [data-diagnostics]')?.textContent,
       sample:document.querySelector('.theme-lab [data-samples]')?.textContent};
   })()`);
@@ -56,22 +56,22 @@ export async function verifyRecipePreview({evaluate,clickVisible,wait},live=true
     if(live){
       await wait(async()=>{
         const value=await read();
-        return value.palette?.[0]?.color.hex===primary && canonicalColor(value.inline['--ac-primary'])===primary;
+        return value.palette?.[0]?.color.hex===primary && canonicalColor(value.computed['--ac-primary'])===primary;
       },'recipe palette not applied to real game: '+name,5000);
       const result=await read();
-      assert.deepEqual(result.plan,result.inline,name+' receipt / DOM mismatch');
+      assert.deepEqual(result.plan,result.computed,name+' receipt / computed style mismatch');
       assert.equal(result.game,start.game);
-      palettes.push({name,primary,epoch:result.epoch,inline:result.inline,diagnostics:result.diagnostics});
+      palettes.push({name,primary,epoch:result.epoch,computed:result.computed,inline:result.inline,diagnostics:result.diagnostics});
     } else {
       await settle();
       const result=await read();
-      assert.deepEqual(result.inline,start.inline);
+      assert.deepEqual(result.computed,start.computed);
       palettes.push({name,sample:result.sample?.slice(0,350)});
     }
   }
   // Test chroma on a saturated palette, not the previous achromatic comparison.
   await set('.theme-lab [data-palette]','pink');
-  if(live)await wait(async()=>canonicalColor((await read()).inline['--ac-primary'])===colors.pink,'saturated palette was not applied',5000);
+  if(live)await wait(async()=>canonicalColor((await read()).computed['--ac-primary'])===colors.pink,'saturated palette was not applied',5000);
   await settle();
   const changes=[];
   for(const [key,value] of Object.entries({canvas:.72,panel:.83,chroma:.12,step:.24,textMin:7,controlMin:5,minStateDistance:.28})){
@@ -83,8 +83,8 @@ export async function verifyRecipePreview({evaluate,clickVisible,wait},live=true
     const after=await read();
     assert.equal(after.game,start.game);
     if(live){
-      assert.deepEqual(after.plan,after.inline,key+' receipt / DOM mismatch');
-      const changed=vars.filter(k=>before.inline[k]!==after.inline[k]);
+      assert.deepEqual(after.plan,after.computed,key+' receipt / computed style mismatch');
+      const changed=vars.filter(k=>before.computed[k]!==after.computed[k]);
       const diagnosticsChanged=JSON.stringify(before.diagnostics)!==JSON.stringify(after.diagnostics);
       if(key==='textMin'||key==='controlMin'){
         const sample=after.diagnostics?.find(s=>s.id==='global:root')??after.diagnostics?.[0];
@@ -95,7 +95,7 @@ export async function verifyRecipePreview({evaluate,clickVisible,wait},live=true
       assert.ok(changed.length||diagnosticsChanged,key+' produced neither a changed role nor a changed surface diagnostic');
       changes.push({key,value,epoch:after.epoch,changed,diagnosticsChanged,inline:after.inline,computed:after.computed,visible:after.visible});
     } else {
-      assert.deepEqual(after.inline,start.inline,key+' changed Legacy despite disabled preview');
+      assert.deepEqual(after.computed,start.computed,key+' changed Legacy despite disabled preview');
       changes.push({key,value,sample:after.sample?.slice(0,350)});
     }
   }
@@ -106,19 +106,19 @@ export async function verifyRecipePreview({evaluate,clickVisible,wait},live=true
   const copy=await evaluate("document.querySelector('.theme-lab output').textContent");
   const final=await read();
   assert.equal(final.game,start.game);
-  if(live)assert.notDeepEqual(final.inline,start.inline,'draft never changed the real game');
-  const report={start:{game:start.game,inline:start.inline,epoch:start.epoch},palettes,changes,copy,final:{inline:final.inline,epoch:final.epoch,visible:final.visible}};
+  if(live)assert.notDeepEqual(final.computed,start.computed,'draft never changed the real game');
+  const report={start:{game:start.game,computed:start.computed,inline:start.inline,epoch:start.epoch},palettes,changes,copy,final:{computed:final.computed,inline:final.inline,epoch:final.epoch,visible:final.visible}};
   return {report,restore:async()=>{
     await clickVisible('.theme-lab [data-close]');
-    if(live)await wait(async()=>JSON.stringify((await read()).inline)===JSON.stringify(start.inline),'recipe close did not restore initial DOM',5000);
-    const restored=await read();assert.deepEqual(restored.inline,start.inline);assert.equal(restored.game,start.game);
-    report.restored={inline:restored.inline,epoch:restored.epoch,gameUnchanged:true};
+    if(live)await wait(async()=>JSON.stringify((await read()).computed)===JSON.stringify(start.computed),'recipe close did not restore initial DOM',5000);
+    const restored=await read();assert.deepEqual(restored.computed,start.computed);assert.equal(restored.game,start.game);
+    report.restored={computed:restored.computed,inline:restored.inline,epoch:restored.epoch,gameUnchanged:true};
   }};
 }
 
 export async function runEditorThemeProof({send, evaluate, wait, clickVisible, ready, watched}) {
   const visible = selector => evaluate('!!document.querySelector(' + JSON.stringify(selector) + ')');
-  const css = async () => canonicalColor(await evaluate("document.documentElement.style.getPropertyValue('--ac-primary')"));
+  const css = async () => canonicalColor(await evaluate("getComputedStyle(document.documentElement).getPropertyValue('--ac-primary').trim()"));
   const editor = '[data-editor-workspace]';
   const back = '[data-editor-workspace-action="back"]';
   const openEditor = async () => {
@@ -293,7 +293,7 @@ export async function runEditorThemeProof({send, evaluate, wait, clickVisible, r
   await send('Emulation.clearDeviceMetricsOverride');
   const id = await evaluate(`(()=>{
     const normalize=${canonicalColor.toString()};
-    return Array.from(document.querySelectorAll('.theme-swatch.group')).find(el=>normalize(el.style.getPropertyValue('--swatch'))!==normalize(document.documentElement.style.getPropertyValue('--ac-primary')))?.dataset.activateGroup;
+    return Array.from(document.querySelectorAll('.theme-swatch.group')).find(el=>normalize(el.style.getPropertyValue('--swatch'))!==normalize(getComputedStyle(document.documentElement).getPropertyValue('--ac-primary').trim()))?.dataset.activateGroup;
   })()`);
   assert.ok(id, 'no alternate editor theme');
   await clickVisible('[data-activate-group=' + JSON.stringify(id) + ']');
@@ -311,7 +311,7 @@ export async function runEditorThemeProof({send, evaluate, wait, clickVisible, r
     const state=()=>evaluate(`(()=>{
       const editor=__ui.activeEditorTheme(),receipt=__ui.themeSession.receipt(document.documentElement),plan=receipt?.plan;
       return {selection:editor.selection,groupId:editor.groupId,raw:editor.rawTheme(),saved:editor.rawTheme(false),custom:editor.custom,
-        color:document.documentElement.style.getPropertyValue('--ac-primary'),receipt:plan?{epoch:receipt.epoch,primary:plan.vars['--ac-primary'],source:__ui.themeSource}:null};
+        color:getComputedStyle(document.documentElement).getPropertyValue('--ac-primary').trim(),receipt:plan?{epoch:receipt.epoch,primary:plan.vars['--ac-primary'],source:__ui.themeSource}:null};
     })()`);
     const openTheme=async()=>{
       if(!await visible('[data-theme-float].open'))await clickVisible('[data-editor-workspace-action="theme"]');

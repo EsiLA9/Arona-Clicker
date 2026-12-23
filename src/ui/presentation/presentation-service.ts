@@ -1,3 +1,4 @@
+import { isLayerAttachment,isComponentFit,isComponentOffsetUnit,isComponentSizeUnit } from '../../engine/theme-next/scope-document';
 import type {
   ComponentPlacementDef,
   BackgroundLayerDef,
@@ -27,7 +28,6 @@ import {
   SKEW_X_DEG_MIN,
 } from './presentation-config';
 import {
-  LAYER_ATTACHMENT_PATTERN,
   LAYER_BLEND_PATTERN,
   LAYER_POSITION_PATTERN,
   LAYER_REPEAT_PATTERN,
@@ -105,9 +105,7 @@ export interface PresentationView {
 const REGIONS: readonly PresentationRegion[] = [
   'shell', 'header', 'leftPanel', 'centerPanel', 'rightPanel', 'footer', 'story', 'modal',
 ];
-const SAFE_FIT = new Set(['cover', 'contain', 'natural']);
 const SAFE_ANCHOR = new Set<PlacementAnchor>(['top-left', 'top-right', 'bottom-left', 'bottom-right', 'center']);
-const SAFE_UNIT = new Set(['percent', 'px', 'auto']);
 const SAFE_MOTION = new Set<MotionPreset>(['none', 'fade', 'fade-up', 'soft-scale', 'slide-in', 'pulse']);
 const SAFE_SHAPES = new Set<PresentationShape>(['rounded-rectangle', 'rounded-parallelogram']);
 
@@ -135,7 +133,7 @@ function imageView(ref: string, pics: PicQueryPort): ResolvedAssetView | undefin
   const def = pics.defOf(ref);
   const url = safeAssetUrl(pics.urlOf(ref) ?? '');
   if (!def || !url) return undefined;
-  const fit = def.defaultFit && SAFE_FIT.has(def.defaultFit) ? def.defaultFit : 'natural';
+  const fit = isComponentFit(def.defaultFit) ? def.defaultFit : 'natural';
   return { ref, url, alt: def.alt ?? def.label ?? '', fit: fit as ResolvedAssetView['fit'] };
 }
 
@@ -152,7 +150,7 @@ function layerView(layer: BackgroundLayerDef, value: string): PresentationViewLa
     size: safeCss(layer.size, LAYER_SIZE_PATTERN, 'cover'),
     repeat: safeCss(layer.repeat, LAYER_REPEAT_PATTERN, 'no-repeat'),
     blendMode: safeCss(layer.blendMode, LAYER_BLEND_PATTERN, 'normal'),
-    attachment: layer.attachment && LAYER_ATTACHMENT_PATTERN.test(layer.attachment) ? layer.attachment : 'fixed',
+    attachment: isLayerAttachment(layer.attachment) ? layer.attachment : 'fixed',
     scale: Math.max(0.05, Math.min(8, typeof layer.scale === 'number' && Number.isFinite(layer.scale) ? layer.scale : 1)),
     rotation: typeof layer.rotation === 'number' && Number.isFinite(layer.rotation) ? ((layer.rotation % 360) + 360) % 360 : 0,
     enabled: true,
@@ -263,8 +261,8 @@ export function buildPresentationView(
     const region = regionFor(component, byId);
     if (!region || !REGIONS.includes(region)) continue;
     if (!SAFE_ANCHOR.has(component.anchor)) continue;
-    const offsetUnit = component.offset?.unit && SAFE_UNIT.has(component.offset.unit) ? component.offset.unit : 'percent';
-    const sizeUnit = component.size?.unit && SAFE_UNIT.has(component.size.unit) ? component.size.unit : 'auto';
+    const offsetUnit = isComponentOffsetUnit(component.offset?.unit) ? component.offset.unit : 'percent';
+    const sizeUnit = isComponentSizeUnit(component.size?.unit) ? component.size.unit : 'auto';
     const current = regionMap.get(region)!;
     regionMap.set(region, {
       ...current,
@@ -315,8 +313,9 @@ export function buildPresentationView(
 }
 
 function componentStyle(component: ComponentView): string {
-  const offset = `${component.offset.x}${component.offset.unit}`;
-  const cross = `${component.offset.y}${component.offset.unit}`;
+  const offsetUnit = component.offset.unit === 'percent' ? '%' : 'px';
+  const offset = `${component.offset.x}${offsetUnit}`;
+  const cross = `${component.offset.y}${offsetUnit}`;
   const parts = ['position:absolute', 'pointer-events:none', `object-fit:${component.fit === 'natural' ? 'contain' : component.fit}`];
   switch (component.anchor) {
     case 'top-left': parts.push(`left:${offset}`, `top:${cross}`); break;
@@ -325,8 +324,8 @@ function componentStyle(component: ComponentView): string {
     case 'bottom-right': parts.push(`right:${offset}`, `bottom:${cross}`); break;
     case 'center': parts.push(`left:calc(50% + ${offset})`, `top:calc(50% + ${cross})`, 'transform:translate(-50%, -50%)'); break;
   }
-  if (component.size?.width !== undefined && component.size.unit !== 'auto') parts.push(`width:${safeNumber(component.size.width)}${component.size.unit}`);
-  if (component.size?.height !== undefined && component.size.unit !== 'auto') parts.push(`height:${safeNumber(component.size.height)}${component.size.unit}`);
+  if (component.size?.width !== undefined && component.size.unit !== 'auto') parts.push(`width:${safeNumber(component.size.width)}${component.size.unit==='percent'?'%':'px'}`);
+  if (component.size?.height !== undefined && component.size.unit !== 'auto') parts.push(`height:${safeNumber(component.size.height)}${component.size.unit==='percent'?'%':'px'}`);
   return parts.join(';');
 }
 
@@ -347,7 +346,12 @@ export function renderRegionDecoration(ctx:UIContext,region:PresentationRegion):
       if(c.visibleWhen&&!ctx.game.conditionSystem.evaluateExpr(c.visibleWhen,ctx.game.state))return [];
       const asset=c.asset?imageView(c.asset,ctx.game.pics):undefined;
       if(!asset||!SAFE_ANCHOR.has(c.anchor))return [];
-      return [{...asset,id:c.id,parent:c.parent,anchor:c.anchor,offset:c.offset??{x:0,y:0,unit:'percent' as const},size:c.size,fit:c.fit??asset.fit}];
+        const unit=isComponentOffsetUnit(c.offset?.unit)?c.offset.unit:'percent';
+      const sizeUnit=isComponentSizeUnit(c.size?.unit)?c.size.unit:'auto';
+      return [{...asset,id:c.id,parent:c.parent,anchor:c.anchor,
+        offset:{x:safeNumber(c.offset?.x),y:safeNumber(c.offset?.y),unit},
+        size:c.size?{...c.size,unit:sizeUnit}:undefined,
+        fit:isComponentFit(c.fit)?c.fit:asset.fit}];
     })
   };
   return renderRegionMarkup(resolved,region);

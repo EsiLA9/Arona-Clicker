@@ -42,7 +42,7 @@ const retireProof = process.argv.includes('--retire-intent-proof');
 const packAdoptionUi = process.argv.includes('--pack-adoption-ui');
 const themeProof = ['control','cold','baseline'].find(mode=>process.argv.includes('--theme-'+mode));
 const nextTheme = process.argv.includes('--next-theme');
-const extraThemeProof = ['consumers','locations','author','adoption','real-hover'].find(name=>process.argv.includes('--theme-'+name));
+const extraThemeProof = ['consumers','locations','author','adoption','real-hover','controls','scope','selector'].find(name=>process.argv.includes('--theme-'+name));
 const editorTheme = nextTheme || process.argv.includes('--editor-theme');
 const authorDev = process.argv.includes('--author-dev');
 const authorProduction = process.argv.includes('--author-production');
@@ -116,7 +116,7 @@ try {
     const id=++call;
     const timer = setTimeout(() => {
       if (pending.delete(id)) reject(new Error(`Chromium did not reply to ${method}`));
-    }, 6000);
+    }, extraThemeProof==='controls'?60000:6000);
     pending.set(id,{ok: value => { clearTimeout(timer); ok(value); },
       reject: error => { clearTimeout(timer); reject(error); }});
     ws.send(JSON.stringify({id,method,params}));
@@ -198,7 +198,10 @@ try {
   if (proof) {
     await proof.run(themeProof,{send,evaluate,wait,clickVisible,watched});
   } else if (extraThemeProof) {
-    const run=extraThemeProof==='real-hover'?(await import('./browser/theme-real-hover.mjs')).verifyRealHover:
+    const run=extraThemeProof==='selector'?(await import('./browser/theme-selector-paint-proof.mjs')).verifySelectorPaint:
+      extraThemeProof==='controls'?(await import('./browser/theme-control-proof.mjs')).runThemeControlProof:
+      extraThemeProof==='scope'?(await import('./browser/theme-scope-proof.mjs')).runThemeScopeProof:
+      extraThemeProof==='real-hover'?(await import('./browser/theme-real-hover.mjs')).verifyRealHover:
       extraThemeProof==='adoption'?(await import('./browser/theme-repair-proof.mjs')).verifyThemeAdoption:
       extraThemeProof==='consumers'?(await import('./browser/theme-consumer-proof.mjs')).runThemeConsumerProof:
       extraThemeProof==='locations'?(await import('./browser/theme-location-proof.mjs')).runThemeLocationProof:

@@ -3,12 +3,13 @@
  * modal closing, editor and save interactions use native pointer hit tests. */
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
 
 const printer='base:spot:credit_printer', comms='base:spot:comms_terminal', recruit='base:spot:abydos_student_recruitment';
 const credit='base:resource:credit', locked='base:spot:theme_consumer_locked', storyId='base:story:theme_consumer_proof',entryId='base:activestory:theme_consumer_proof';
 const q=(attribute,value)=>'['+attribute+'='+JSON.stringify(value)+']';
 export async function runThemeConsumerProof({send,evaluate,wait,clickVisible,watched}){
-  const report={fixture:'Disposable GameInstance using Base, explicit authored card test colors/locked sample; native DOM and transaction commands, no persistent data',scenes:{},passed:false};
+  const report={revision:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),dirty:Boolean(execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).trim()),browser:await evaluate('({agent:navigator.userAgent,viewport:[innerWidth,innerHeight],dpr:devicePixelRatio})'),fixture:'Disposable GameInstance using Base, explicit authored card test colors/locked sample; native DOM and transaction commands, no persistent data',scenes:{},passed:false};
   const shot=async name=>writeFile('.test-artifacts/theme-consumer-'+name+'.png',Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'));
   const find=selector=>'document.querySelector('+JSON.stringify(selector)+')';
   const exists=selector=>evaluate('!!'+find(selector));
@@ -16,11 +17,13 @@ export async function runThemeConsumerProof({send,evaluate,wait,clickVisible,wat
     const el=${find(selector)};if(!el)return null;
     const receipt=consumerProof.ctrl.themeSession.receipt(el), read=getComputedStyle(el);
     const normalize=value=>{const canvas=document.createElement('canvas').getContext('2d');canvas.fillStyle=value;return canvas.fillStyle;};
+    const expected=k=>{const e=document.createElement('span');e.style.color=receipt?.plan.vars[k]||'';return e.style.color};
+    const body=el.querySelector('[data-next-ink=body]');
     return {key:receipt?.plan.key,raw:receipt?.plan.vars['--ac-primary'],primary:normalize(read.getPropertyValue('--ac-primary')),
-      state:el.dataset.nextSurfaceState,color:read.color,background:read.backgroundColor,childPaints:el.querySelectorAll('[data-next-decoration]').length};
+      state:el.dataset.nextSurfaceState,hover:el.matches(':hover'),color:read.color,background:read.backgroundColor,edge:read.borderTopColor,edgeWidth:read.borderTopWidth,expectedEdge:expected('--next-surface-edge-ink'),actualBody:body?getComputedStyle(body).color:null,expectedBody:expected('--next-surface-body-ink'),childPaints:el.querySelectorAll('[data-next-decoration]').length};
   })()`);
   const nativeHover=async selector=>{
-    const p=await evaluate(`(()=>{const r=${find(selector)}.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
+    const p=await evaluate(`(()=>{const el=${find(selector)};el.scrollIntoView({block:'nearest'});const r=el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
     await send('Input.dispatchMouseEvent',{type:'mouseMoved',...p});
   };
   const fill=async(selector,value)=>evaluate(`(()=>{const input=${find(selector)};if(!input||input.disabled)throw Error('missing edit field');input.value=${JSON.stringify(value)};input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
@@ -45,8 +48,9 @@ export async function runThemeConsumerProof({send,evaluate,wait,clickVisible,wat
       game.mutations.addEnhancement('base:enhancement:user-theme-editor');
       const events=[];game.eventBus.observe('spotLevelChanged',e=>events.push(e));game.eventBus.observe('resourceChanged',e=>events.push(e));
       const ctrl=new UIController(game,root);ctrl.mount();ctrl.commands.stop();ctrl.render();
-      globalThis.consumerProof={ctrl,game,events};addEventListener('pagehide',()=>{ctrl.destroy();game.dispose();},{once:true});
+      globalThis.consumerProof={ctrl,game,events,packName:base.name,packVersion:base.version};addEventListener('pagehide',()=>{ctrl.destroy();game.dispose();},{once:true});
     })()`);
+    report.pack=await evaluate('({name:consumerProof.packName,version:consumerProof.packVersion})');
     await clickVisible('#theme-palette-btn'); await clickVisible('[data-theme-lab]'); await clickVisible('.theme-lab [data-pipeline=next]');
     await wait(()=>evaluate('consumerProof.ctrl.nextTheme&&document.documentElement.hasAttribute("data-theme-next")'),'Next did not switch');
     await clickVisible('.theme-lab [data-close]');
@@ -59,6 +63,23 @@ export async function runThemeConsumerProof({send,evaluate,wait,clickVisible,wat
     const hovered=await wait(async()=>{const info=await visual(btn);return info?.state==='hover'&&info;},'native hover did not produce hover plan');
     const disabled=await visual(lockedBtn);assert.equal(disabled?.state,'disabled');assert.equal(await evaluate(find(lockedBtn)+'.disabled'),true);
     assert.equal((await visual(sibling)).primary,second.primary);
+    const statePaint=async(selector,state)=>{
+      await nativeHover(selector);
+      await wait(async()=>Boolean((await visual(selector))?.hover),'state pointer target missing: '+selector,6000);
+      await new Promise(resolve=>setTimeout(resolve,350));
+      const result=await visual(selector);
+      assert.equal(result.state,state,'combined hover precedence');
+      assert.equal(result.actualBody,result.expectedBody,'real state body does not match committed plan');
+      assert.equal(result.edge,result.expectedEdge,'real state edge does not match committed plan');
+      assert.ok(parseFloat(result.edgeWidth)>0,'real button lost its fixed edge width');
+      return result;
+    };
+    const disabledHover=await statePaint(lockedBtn,'disabled');
+    const activeTab='[data-column-action="tools:spot"]';
+    const selected=await visual(activeTab);assert.equal(selected.state,'active');
+    const activeHover=await statePaint(activeTab,'active');
+    report.scenes.combinedStates={disabled:disabledHover,active:selected,activeHover};
+    await shot('active-hover');
     const balances=()=>evaluate(`({level:consumerProof.game.getView().spotLevels[${JSON.stringify(printer)}],credit:consumerProof.game.getView().resources[${JSON.stringify(credit)}],events:consumerProof.events.length})`);
     const before=await balances();await clickVisible(btn);
     await wait(async()=> (await balances()).level===before.level+1,'purchase did not advance facility exactly once');

@@ -96,3 +96,39 @@ test('actual ZIP reader rejects semantically invalid claims; valid type-shaped a
     expect.objectContaining({path:'definitions.json',documentPointer:'/themeDesigns/0/theme/presentation/hosts/0/localTheme/css'}),
   ])});
 });
+
+test('0744 all historical layer locations and component geometry keep a single closed declaration contract',async()=>{
+  const attach={kind:'solid',value:'#ffffff',attachment:'local'};
+  const valid={background:[attach],backgroundVariants:[{id:'a',layers:[attach]}],presentation:{
+    layers:[{...attach,region:'header'}],panels:[{region:'header',layers:[{...attach,region:'header'}]}],
+    hosts:[{id:'card',layers:[attach],states:{active:{layers:[attach]}}}],
+    components:[{id:'asset',parent:'header',anchor:'center',fit:'contain',
+      offset:{x:1,y:2,unit:'px'},size:{width:42,unit:'percent'}}],
+  }};
+  const archive=(value:unknown)=>writeZipArchive({entries:[
+    jsonArchiveEntry('datapack.json',{formatVersion:2,modName:'demo',name:'Demo',version:'1',definitions:['definitions.json'],
+      order:{themeDesigns:['demo:themedesign:scope']}}),
+    jsonArchiveEntry('definitions.json',fragment(value)),
+  ]});
+  expect(themeScopeIssues(valid,'valid')).toEqual([]);
+  expect(checkCurrentFragment(fragment(valid))).toEqual([]);
+  await expect(parsePackFromZipBuffer(await archive(valid))).resolves.toBeDefined();
+  const cases: Array<[unknown,string]>=[
+    [{background:[{...attach,css:'not-an-option'}]},'background/0/css'],
+    [{backgroundVariants:[{id:'a',layers:[{...attach,filter:'not-an-option'}]}]},'backgroundVariants/0/layers/0/filter'],
+    [{presentation:{layers:[{...attach,region:'header',css:'not-an-option'}]}},'presentation/layers/0/css'],
+    [{presentation:{panels:[{region:'header',layers:[{...attach,region:'header',attachment:'sticky'}]}]}},'presentation/panels/0/layers/0/attachment'],
+    [{presentation:{hosts:[{id:'card',states:{active:{layers:[{...attach,attachment:'sticky'}]}}}]}},'presentation/hosts/0/states/active/layers/0/attachment'],
+    [{presentation:{components:[{id:'asset',parent:'header',anchor:'center',fit:'stretch'}]}},'presentation/components/0/fit'],
+    [{presentation:{components:[{id:'asset',parent:'header',anchor:'center',offset:{x:1,y:2,unit:'em'}}]}},'presentation/components/0/offset/unit'],
+    [{presentation:{components:[{id:'asset',parent:'header',anchor:'center',size:{width:'42',unit:'px'}}]}},'presentation/components/0/size/width'],
+  ];
+  for(const [candidate,path] of cases){
+    expect(themeScopeIssues(candidate,'invalid')).toContainEqual(expect.objectContaining({path}));
+    expect(checkCurrentFragment(fragment(candidate))).toContainEqual(expect.objectContaining({pointer:'/themeDesigns/0/theme/'+path}));
+    await expect(parsePackFromZipBuffer(await archive(candidate))).rejects.toMatchObject({diagnostics:expect.arrayContaining([
+      expect.objectContaining({path:'definitions.json',documentPointer:'/themeDesigns/0/theme/'+path}),
+    ])});
+    expect(validateUserThemeDraft({version:1,...candidate as Record<string,unknown>} as never)).toContainEqual(expect.stringContaining(path));
+  }
+});

@@ -5,6 +5,15 @@ import type { Issue, PaletteSpecV2, PaintColor, Role } from './types';
 const themeFields = ['reach','colorGroupId','palette','paletteV2','roleColors','tokens','nodes','background','backgroundVariants','presentation','systemColorLayerIgnored'];
 const parts: readonly PaintPart[] = ['background','backgroundEffect','decoration','edge','body','muted','icon','protection'];
 export const isThemeReach = (value: unknown): value is ThemeReach => value==='self'||value==='group'||value==='subtree';
+export const isLayerAttachment = (value:unknown):value is 'scroll'|'fixed'|'local' =>
+  value==='scroll'||value==='fixed'||value==='local';
+export const isComponentFit = (value:unknown):value is 'cover'|'contain'|'natural' =>
+  value==='cover'||value==='contain'||value==='natural';
+export const isComponentOffsetUnit = (value:unknown):value is 'percent'|'px' =>
+  value==='percent'||value==='px';
+export const isComponentSizeUnit = (value:unknown):value is 'percent'|'px'|'auto' =>
+  isComponentOffsetUnit(value)||value==='auto';
+export const isFiniteComponentNumber = (value:unknown):value is number => typeof value==='number'&&Number.isFinite(value);
 const asRecord = (v: unknown): Record<string,unknown> | undefined =>
   v!==null&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:undefined;
 const pointer = (s:string) => s.replace(/~/g,'~0').replace(/\//g,'~1');
@@ -25,17 +34,57 @@ export function themeScopeIssues(value:unknown, ownerId:string, extraThemeFields
   const theme=asRecord(value);
   if(!theme){add('invalid-theme','');return issues;}
   fields(theme,[...themeFields,...extraThemeFields],'');reach(theme.reach,'reach');
+  const layerFields=['id','kind','value','opacity','position','size','repeat','blendMode','attachment','scale','rotation','enabled'];
+  const decorationFields=['color','width','inset','opacity','style'];
+  const layers=(raw:unknown,path:string,regional=false)=>{
+    if(!Array.isArray(raw))return;
+    raw.forEach((value,i)=>{
+      const layer=asRecord(value),lp=path+'/'+i;
+      if(!layer)return; // Remaining historical shapes are the formal schema's responsibility.
+      fields(layer,regional?[...layerFields,'region']:layerFields,lp+'/');
+      if(layer.attachment!==undefined&&!isLayerAttachment(layer.attachment))
+        add('invalid-layer-attachment',lp+'/attachment');
+    });
+  };
+  layers(theme.background,'background');
+  if(Array.isArray(theme.backgroundVariants))theme.backgroundVariants.forEach((value,i)=>{
+    const variant=asRecord(value);if(variant)layers(variant.layers,'backgroundVariants/'+i+'/layers');
+  });
   const presentation=asRecord(theme.presentation);
   if(!presentation)return issues;
   fields(presentation,['layers','components','panels','infoItems','motions','states','hosts'],'presentation/');
+  layers(presentation.layers,'presentation/layers',true);
+  if(Array.isArray(presentation.panels))presentation.panels.forEach((value,i)=>{
+    const panel=asRecord(value);if(panel)layers(panel.layers,'presentation/panels/'+i+'/layers',true);
+  });
+  const placement=(component:Record<string,unknown>,path:string)=>{
+    if(component.fit!==undefined&&!isComponentFit(component.fit))add('invalid-component-fit',path+'/fit');
+    const offset=asRecord(component.offset);
+    if(offset){
+      fields(offset,['x','y','unit'],path+'/offset/');
+      if(!isComponentOffsetUnit(offset.unit))add('invalid-component-unit',path+'/offset/unit');
+      for(const axis of ['x','y'])if(!isFiniteComponentNumber(offset[axis]))add('invalid-component-number',path+'/offset/'+axis);
+    }else if(component.offset!==undefined)add('invalid-component-offset',path+'/offset');
+    const size=asRecord(component.size);
+    if(size){
+      fields(size,['width','height','unit'],path+'/size/');
+      if(!isComponentSizeUnit(size.unit))add('invalid-component-unit',path+'/size/unit');
+      for(const axis of ['width','height'])if(size[axis]!==undefined&&!isFiniteComponentNumber(size[axis]))add('invalid-component-number',path+'/size/'+axis);
+    }else if(component.size!==undefined)add('invalid-component-size',path+'/size');
+  };
+  if(Array.isArray(presentation.components))presentation.components.forEach((value,i)=>{
+    const component=asRecord(value),path='presentation/components/'+i;
+    if(!component)return;
+    fields(component,['id','parent','asset','anchor','offset','size','fit','visibleWhen','responsive'],path+'/');
+    placement(component,path);
+    const responsive=asRecord(component.responsive),narrow=asRecord(responsive?.narrow);
+    if(responsive)fields(responsive,['narrow'],path+'/responsive/');
+    if(narrow){fields(narrow,['anchor','offset','size','fit','visible'],path+'/responsive/narrow/');placement(narrow,path+'/responsive/narrow');}
+  });
   if(!Array.isArray(presentation.hosts))return issues;
   const parents=new Map<string,{parent?:string,index:number}>();
-  const layerFields=['id','kind','value','opacity','position','size','repeat','blendMode','attachment','scale','rotation','enabled'];
-  const decorationFields=['color','width','inset','opacity','style'];
   const appearance=(v:Record<string,unknown>,path:string)=>{
-    if(Array.isArray(v.layers))v.layers.forEach((l,i)=>{
-      const layer=asRecord(l);if(layer)fields(layer,layerFields,path+'/layers/'+i+'/');
-    });
+    layers(v.layers,path+'/layers');
     const decoration=asRecord(v.decoration);
     if(decoration)fields(decoration,decorationFields,path+'/decoration/');
   };

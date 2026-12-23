@@ -1,3 +1,4 @@
+import { isLayerAttachment } from '../../engine/theme-next/scope-document';
 import type { BackgroundLayerDef, PresentationDecorationDef, PresentationDecorationStyle, PresentationShape } from '../../engine/types/theme';
 import type { ThemeTokens } from '../../engine/core/theme-runtime';
 import type { PicQueryPort } from '../../arona-clicker/contracts/presentation/pic-query';
@@ -102,7 +103,7 @@ export function buildBackgroundView(
       size: safeCss(layer.size, LAYER_SIZE_PATTERN, 'cover'),
       repeat: safeCss(layer.repeat, LAYER_REPEAT_PATTERN, 'no-repeat'),
       blendMode: safeCss(layer.blendMode, LAYER_BLEND_PATTERN, 'normal'),
-      attachment: layer.attachment ?? 'fixed',
+      attachment: isLayerAttachment(layer.attachment) ? layer.attachment : 'fixed',
       scale: Math.max(0.05, Math.min(8, typeof layer.scale === 'number' && Number.isFinite(layer.scale) ? layer.scale : 1)),
       rotation: typeof layer.rotation === 'number' && Number.isFinite(layer.rotation) ? ((layer.rotation % 360) + 360) % 360 : 0,
     }];

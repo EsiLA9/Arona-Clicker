@@ -168,4 +168,15 @@ pnpm-debug.log*
 !/tests/ui/theme/next-surface-resolver.test.ts
 !/tests/ui/theme/theme-recipe-lab.test.ts
 !/tests/ui/theme/theme-switch-transaction.test.ts
+!/tests/ui/theme/next-author-paint-boundary.test.ts
+!/tests/ui/theme/next-card-picture.test.ts
+!/tests/ui/theme/next-control-forest.test.ts
+!/tests/ui/theme/next-control-refresh.test.ts
+!/tests/ui/theme/next-control-scope.test.ts
+!/tests/ui/theme/next-fixed-style.test.ts
+!/tests/ui/theme/next-scope-author-file.test.ts
+!/tests/ui/theme/next-selector-paint.test.ts
+!/tests/ui/theme/next-theme-cascade.test.ts
+!/tests/ui/theme/next-theme-projection.test.ts
+!/tests/ui/theme/theme-patch-snapshot.test.ts
 /scripts/browser/theme-guard.config.ts.timestamp-*.mjs

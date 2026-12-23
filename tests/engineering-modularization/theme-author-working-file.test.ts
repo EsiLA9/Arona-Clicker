@@ -85,3 +85,37 @@ it('0736 persists reach and paint policy independently through the real theme au
     expect(JSON.parse(await actual.files.find(f=>f.path===path)!.bytes.text()).themeDesigns[0].theme).toEqual(draft.theme);
   }finally{runtime.dispose();await peer.close();await store.close();}
 });
+
+it.each([
+  ['unknown root layer field',{background:[{kind:'solid',value:'#ffffff',css:'not-an-option'}]},'background/0/css'],
+  ['unsupported attachment',{background:[{kind:'solid',value:'#ffffff',attachment:'sticky'}]},'background/0/attachment'],
+  ['unsupported component fit',{presentation:{components:[{id:'asset',parent:'shell',asset:'demo:asset(pic):sample',anchor:'center',fit:'stretch'}]}},'presentation/components/0/fit'],
+  ['unsupported component offset unit',{presentation:{components:[{id:'asset',parent:'shell',anchor:'center',offset:{x:1,y:2,unit:'em'}}]}},'presentation/components/0/offset/unit'],
+] as const)('0744 closes %s at the real author preview/save entry',async(_label,theme,path)=>{
+  const factory=new IDBFactory();
+  const store=new IndexedDbPackSnapshotStore('scope-closed-input',undefined,undefined,factory);
+  const peer=new IndexedDbPackSnapshotStore('scope-closed-input',undefined,undefined,factory);
+  const runtime=new AronaClickerRuntime();
+  try{
+    await runtime.restorePackManager(store);
+    const created=await runtime.createEmptyAuthorEditingPack({modId:'themeproof',versionId:'1'});
+    expect(created.ok,created.message).toBe(true);
+    const id=created.packRecordId!,copy=await runtime.openAuthoringWorkingView(id);
+    const design={id:'themeproof:themedesign:scope',name:'Scope',theme:{background:[{kind:'solid',value:'#113355',attachment:'scroll'}]}};
+    const documentPath='themes/closed-input.json';
+    await runtime.workingCopies.flush(runtime.workingCopies.writeFrom(copy,[{path:documentPath,text:JSON.stringify({themeDesigns:[design]}),create:true}]));
+    const editor=runtime.themeContentEditor,target={kind:'theme-design',packRecordId:id,contentId:design.id} as const;
+    const opened=editor.beginEdit(target);
+    if(!opened.ok)throw Error(opened.message);
+    const original=opened.value.draft as import('../../src/data-services/contracts/color').ThemeDesignDef;
+    const baseline=(await peer.pinAuthorFiles([id])).get(id)!;
+    const invalid={...original,theme} as unknown as import('../../src/data-services/contracts/color').ThemeDesignDef;
+    expect(editor.preview(opened.value.sessionId,original)).toMatchObject({ok:true});
+    const preview=editor.preview(opened.value.sessionId,invalid);
+    expect(preview).toMatchObject({ok:false,code:'invalid-draft',message:expect.stringContaining(path)});
+    expect(await editor.save(opened.value.sessionId,invalid)).toMatchObject({ok:false,code:'invalid-draft',message:expect.stringContaining(path)});
+    const after=(await peer.pinAuthorFiles([id])).get(id)!;
+    expect(after.root!.head).toBe(baseline.root!.head);
+    expect(JSON.parse(await after.files.find(f=>f.path===documentPath)!.bytes.text()).themeDesigns[0]).toEqual(design);
+  }finally{runtime.dispose();await peer.close();await store.close();}
+});

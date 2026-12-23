@@ -14,7 +14,7 @@ async function transactions(){
     surfaces:document.querySelectorAll('[data-next-surface]').length,
     decorations:document.querySelectorAll('[data-next-decoration]').length,
     canvases:document.querySelectorAll('#ui-background-layer').length,
-    epoch:session.receipt(root)?.epoch,primary:root.style.getPropertyValue('--ac-primary'),
+    epoch:session.receipt(root)?.epoch,primary:getComputedStyle(root).getPropertyValue('--ac-primary').trim(),
     diagnostics:session.receipt(root)?.diagnostics.map(x=>x.id)
   });
   const result=[];
@@ -119,7 +119,7 @@ async function controls(){
       const key={viewId:'proof',hostId:'header.button',instanceId:'probe'};
       const surface=resolveSurface(key,undefined,{hostId:key.hostId,base:{layers:[{id,paint}],fixedInk:fixed?color(fixed):undefined}},
         state,{urlOf:()=>'/favicon.ico'},scheme);
-      const plan=compilePlan(surface);applyPlan(host,plan);
+      const plan=compilePlan(surface,{controlKind:'button'});applyPlan(host,plan);
       const actual=read();
       for(const region of ['body','muted','icon','edge']){
         const expected=normalize(plan.vars['--next-surface-'+region+'-ink']);
