@@ -105,8 +105,18 @@ export function resolveScheme(input:SchemeInput,recipe:Recipe=input.parent?.reci
     selection:local.selection??input.parent?.selection??init.selection??sys.selection,
     issues:[...local.issues,...init.issues,...(input.parent?.issues??[]),...Object.values(chosen).flatMap(d=>d.issues),...issues]};
 }
+const surfacePatches=new WeakMap<Scheme,Map<string,Scheme>>();
 /** Surface patches are NOT independent themes: override only named roles and inherit all others. */
 export function applyRolePatch(parent:Scheme,patch:Partial<Record<Role,PaintColor>>,slots:SlotResolution=parent.slots,ownerId='surface'):Scheme{
+  if(!roles.some(role=>patch[role]!==undefined))return parent;
+  // The same role declaration in the same effective scheme is one semantic
+  // result; surface instances maintain their own sampling and diagnostics.
+  const cacheKey=slots===parent.slots?JSON.stringify([ownerId,roles.map(role=>patch[role])]):undefined;
+  let cache=cacheKey?surfacePatches.get(parent):undefined;
+  if(cacheKey){
+    const previous=cache?.get(cacheKey);if(previous)return previous;
+    if(!cache){cache=new Map();surfacePatches.set(parent,cache);}
+  }
   const chosen={...parent.roles},issues=[...parent.issues];
   for(const k of roles){
     const paint=patch[k];
@@ -116,5 +126,7 @@ export function applyRolePatch(parent:Scheme,patch:Partial<Record<Role,PaintColo
     chosen[k]=choose([cand,{origin:parent.roles[k].origin,value:parent.roles[k].value}]);
   }
   const controls=controlsOf(chosen,parent.recipe);
-  return {...parent,roles:chosen,controls:controls.controls,issues:[...issues,...controls.issues]};
+  const result={...parent,roles:chosen,controls:controls.controls,issues:[...issues,...controls.issues]};
+  if(cache&&cacheKey){if(cache.size>=256)cache.delete(cache.keys().next().value!);cache.set(cacheKey,result);}
+  return result;
 }
