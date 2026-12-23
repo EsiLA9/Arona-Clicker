@@ -24,19 +24,21 @@ src/ui/presentation/next-theme-vars.ts 的 nextThemeVars 对每个表面展开�
 | 实例例外 | 仅限不能共享的实际值，如单例资源定位和连续动画参数。白名单内联或专用绘制参数，逐字段记录原因与归还方式 |
 
 ```ts
+// 下列为内部引用，具体固定样式和允许的动态值位置由 0745 定义。
 interface RuleBlock {
   key: string
   target: 'view' | 'scope' | 'part'
-  declarations: Readonly<Record<string, string>>
+  preset: BuiltinStyleId
+  values: readonly ResolvedThemeValue[]
 }
 interface StyleBinding {
   scopeKey?: string
   ruleKeys: readonly string[]
-  inlineDelta: Readonly<Record<string, string>>
+  inlineDelta: readonly ResolvedInstanceValue[]
 }
 ```
 
-key 来自可信编译器，不能直接拼接包 ID、资源 URL 或用户文本为选择器及样式。按允许的属性和类型序列化，资源沿用既有 URL 校验。规则按内容去重，作用域标记尽量放在共享边界，不能以每个实例的唯一键生成整套 CSS。计划区分共享规则引用、必要标记、内联例外和绘制层，实际写入不得继续逐节点展开 nextThemeVars。现有 Legacy 的 html.style 和局部内联变量会胜过普通规则。切入前识别并暂存旧写入器拥有的冲突字段，或采用独立命名与明确消费点，回切精确恢复。禁止清空整个 style。
+BuiltinStyleId 只指向产品手写的固定规则。两种 Value 仅承载内部解算的颜色、资源或专用数值，使用按用途区分的封闭类型，不接受通用属性名和值。无动态值的样式直接使用静态 CSS，不能从 TS 类型反射生成 CSS 或设计通用规则编辑器。key 来自可信编译器，不能直接拼接包 ID、资源 URL 或用户文本为选择器及样式。按允许的属性和类型序列化，资源沿用既有 URL 校验。规则按内容去重，作用域标记尽量放在共享边界，不能以每个实例的唯一键生成整套 CSS。计划区分共享规则引用、必要标记、内联例外和绘制层，实际写入不得继续逐节点展开 nextThemeVars。现有 Legacy 的 html.style 和局部内联变量会胜过普通规则。切入前识别并暂存旧写入器拥有的冲突字段，或采用独立命名与明确消费点，回切精确恢复。禁止清空整个 style。
 
 ### 背景绘制顺序
 
@@ -71,7 +73,7 @@ RenderPlan 将 vars 与 styles 中可共享的部分转为 RuleBlock 引用，�
 
 ## 5. 依赖与施工边界
 
-依赖 0737、0738。保留已有 CSS 必需的接口及 0735 的所有权事务。禁止通过将冗余声明搬到动态样式表、隐藏节点或重复装饰转移成本。
+依赖 0745、0737、0738。保留已有 CSS 必需的接口及 0735 的所有权事务。禁止通过将冗余声明搬到动态样式表、隐藏节点或重复装饰转移成本。
 
 ## 6. 验收标准
 

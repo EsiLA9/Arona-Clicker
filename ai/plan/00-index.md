@@ -6,6 +6,7 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0745-theme-style-presets]] | Theme VI 首项，限定制作方写死的简单样式与开放选择 |
 | [[ai/plan/task-0744-theme-control-proof]] | 交付浏览器对照与手动验收入口 |
 | [[ai/plan/task-0743-theme-forest-refresh]] | 验证样式表增量更新、绘制权交接与回滚 |
 | [[ai/plan/task-0742-theme-control-migration]] | 用真实页面贯通三档作用范围 |
