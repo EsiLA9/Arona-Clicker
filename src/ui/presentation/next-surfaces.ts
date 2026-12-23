@@ -239,7 +239,8 @@ export function resolveSurface(key:SurfaceKey,parent:ResolvedSurface|undefined,s
   const backing=parent?.samples??rootBackdrop(root);
   const ownBackground=bound?.ownership.controlParts.includes('background');
   let samples:Samples;
-  if(ownBackground){
+  if(bound?.controlKind==='selector-node')samples=backing;
+  else if(ownBackground){
     const provider=bound?.provider;
     if(bound?.ownership.hasOwnBackground&&(!provider||!unit(provider.opacity)))throw Error('invalid-control-background-provider '+surfaceKeyId(key));
     samples=provider?.opacity===0?backing:{colors:backing.colors,confidence:'unknown',causes:[...backing.causes,'control-background:'+ (provider?.picId??key.hostId)]};
@@ -284,26 +285,44 @@ interface CacheEntry { fingerprint:string; scheme:Scheme; result:ResolvedSurface
 export class SurfaceResolver {
   private cache=new Map<string,CacheEntry>();
   private visited=new Set<string>();
+  private inFrame=false;
+  private journal?:Map<string,CacheEntry|undefined>;
   readonly counts={solves:0,reuses:0};
-  beginFrame(){this.visited.clear();}
-  endFrame(){for(const id of this.cache.keys())if(!this.visited.has(id))this.cache.delete(id);this.visited.clear();}
+  /** Record touched entries rather than clone a potentially large forest for each pointer update. */
+  checkpoint(){
+    if(this.journal)throw Error('nested-surface-candidate');
+    const journal=new Map<string,CacheEntry|undefined>(),visited=this.visited,inFrame=this.inFrame,counts={...this.counts};
+    this.journal=journal;
+    const finish=(rollback:boolean)=>{
+      if(this.journal!==journal)return;
+      if(rollback){
+        for(const [id,old] of journal)if(old)this.cache.set(id,old);else this.cache.delete(id);
+        this.visited=visited;this.inFrame=inFrame;Object.assign(this.counts,counts);
+      }
+      this.journal=undefined;
+    };
+    return {restore:()=>finish(true),commit:()=>finish(false)};
+  }
+  private remember(id:string){if(this.journal&&!this.journal.has(id))this.journal.set(id,this.cache.get(id));}
+  beginFrame(){this.inFrame=true;this.visited=new Set();}
+  endFrame(){for(const id of this.cache.keys())if(!this.visited.has(id)){this.remember(id);this.cache.delete(id);}this.visited=new Set();this.inFrame=false;}
   /** Use with beginFrame/endFrame for incremental production hosts already traversed parent first. */
   resolveOne(key:SurfaceKey,parent:ResolvedSurface|undefined,spec:SurfaceSpec,state:SurfaceState,resources:SurfaceResources,root:Scheme,localScheme?:Scheme,bound?:SurfaceBindingContext):ResolvedSurface{
     const id=surfaceKeyId(key),scheme=localScheme??parent?.scheme??root;
     const signature=signatureOf([id,state,spec,bound,resources.revision,parent?.key,parent?.samples??rootBackdrop(root)]);
     const hasImage=Boolean([...(spec.base.layers??[]),...(spec.states?.[state]?.layers??[])].some(l=>l.paint.kind==='image'));
-    this.visited.add(id);
+    if(this.inFrame)this.visited.add(id);
     const old=this.cache.get(id);
     if(old?.fingerprint===signature&&old.scheme===scheme&&(!hasImage||resources.revision!==undefined)){this.counts.reuses++;return old.result;}
     const result=resolveSurface(key,parent,spec,state,resources,root,localScheme,bound);this.counts.solves++;
-    this.cache.set(id,{fingerprint:signature,scheme,result});return result;
+    this.remember(id);this.cache.set(id,{fingerprint:signature,scheme,result});return result;
   }
   resolve(requests:readonly SurfaceRequest[],resources:SurfaceResources,root:Scheme):ReadonlyMap<string,ResolvedSurface>{
     const next=new Map<string,CacheEntry>();
     const result=evaluateTree(requests,resources,root,this.cache,next);
     this.cache=next;return result;
   }
-  clear(){this.cache.clear();this.visited.clear();}
+  clear(){this.cache.clear();this.visited.clear();this.inFrame=false;this.journal=undefined;}
 }
 export function resolveSurfaceTree(requests:readonly SurfaceRequest[],resources:SurfaceResources,root:Scheme):ReadonlyMap<string,ResolvedSurface>{
   return new SurfaceResolver().resolve(requests,resources,root);

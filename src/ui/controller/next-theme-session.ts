@@ -7,7 +7,8 @@ import {serialize} from '../../engine/theme-next/color';
 import {checked} from '../../engine/theme-next/types';
 import {compileSelectorNodePlan} from '../presentation/next-selector-plan';
 import {ConsumerThemeCache,collectNextConsumerPlans,type ConsumerBinding,type ThemePlacement} from '../presentation/next-consumer-bindings';
-import {NextPipeline, type ThemeWrite} from './next-pipeline';
+import {NextPipeline} from './next-pipeline';
+import {evaluateControlPatch} from '../presentation/next-control-refresh';
 import {withRecipePalette, type LabSurfaceDiagnostic} from './theme-lab-draft';
 import {isReplayPresentationActive} from '../workspace/foreground-interaction';
 
@@ -34,9 +35,11 @@ export class NextThemeSession {
   private scheduled=false;
   private generation=0;
   private bindings=new Map<Element,ConsumerBinding>();
-  private readonly hover=new Set<ConsumerBinding>();
+  private readonly hover=new Map<ConsumerBinding,boolean>();
+  private sources=new Map<string,Set<ConsumerBinding>>();
   private hoverFrame?:number;
-  readonly work={scheduled:0,full:0,visited:0,solved:0,committed:0};
+  readonly work={scheduled:0,full:0,visited:0,solved:0,reused:0,committed:0};
+  lastWork?:{reason:string;visited:number;solved:number;reused:number;submitted:number};
   private canvas?:HTMLElement;
   private ownsCanvas=false;
   private events?:AbortController;
@@ -77,10 +80,10 @@ export class NextThemeSession {
     ];
     // Concise trusted adapters for legacy markup; ordinary controls all enter the
     // same registration and resolution path. A column slot is not another surface.
-    for(const el of c.root.querySelectorAll<HTMLElement>('[data-theme-float],.selector-shell,.selector-topbar,.selector-workspace,[data-selector-workbench],[data-init-select],[data-global-enh-select],[data-story-replay-id]')){
-      const focus=el.dataset.initSelect??el.dataset.globalEnhSelect;
+    for(const el of c.root.querySelectorAll<HTMLElement>('[data-theme-float],.selector-shell,.selector-topbar,.selector-workspace,[data-selector-workbench],[data-init-select],[data-global-enh-select],[data-next-control-renderer="selector-node"],[data-story-replay-id]')){
+      const focus=el.dataset.initSelect??el.dataset.globalEnhSelect??(el.dataset.nextControlRenderer==='selector-node'?el.dataset.nodeId?.replace(/^(?:init|global-enh):/,''):undefined);
       if(focus){
-        const focused=this.context({kind:el.hasAttribute('data-init-select')?'init':'global-enh',id:focus,resumed:true});
+        const focused=this.context({kind:el.hasAttribute('data-init-select')||el.dataset.selectorNodeKind==='init'?'init':'global-enh',id:focus,resumed:true});
         placements.push({host:el,hostId:'selector.node',instanceId:el.dataset.nextInstance??((el.dataset.selectorNodeKind??'node')+':'+focus),
           renderer:'selector-node',kind:'selector-node',paint:false,independent:true,theme:focused.next});
       }else{
@@ -124,7 +127,7 @@ export class NextThemeSession {
   }
   refresh(){
     if(this.dead)throw Error('主题会话已关闭');
-    const restore=this.checkpoint();
+    const restore=this.checkpoint(),cachePoint=this.cache.surfaces.checkpoint(),before={...this.cache.surfaces.counts};
     try{
       this.cache.surfaces.beginFrame();
       const prepared=(()=>{try{return this.prepare();}finally{this.cache.surfaces.endFrame();}})();
@@ -139,14 +142,21 @@ export class NextThemeSession {
         syncEditorThemeControls(this.ctrl);
       });
       if(!committed)throw Error('主题候选已失效');
+      const submitted=[...prepared.bindings.values()].filter(item=>this.bindings.get(item.host)?.plan.fingerprint!==item.plan.fingerprint).length;
       this.bindings=prepared.bindings;
+      const sources=new Map<string,Set<ConsumerBinding>>();
+      for(const item of this.bindings.values())for(const source of [...item.colorSources,...item.policySources]){
+        let users=sources.get(source.id);if(!users)sources.set(source.id,users=new Set());
+        users.add(item);
+      }
+      this.sources=sources;
       this.work.full++;
-      this.work.visited+=prepared.candidate.plans.size;
-      this.work.solved+=prepared.candidate.plans.size;
-      this.work.committed+=prepared.candidate.plans.size;
-      this.hover.clear();
+      const visited=prepared.candidate.plans.size,solved=this.cache.surfaces.counts.solves-before.solves,reused=this.cache.surfaces.counts.reuses-before.reuses;
+      this.work.visited+=visited;this.work.solved+=solved;this.work.reused+=reused;this.work.committed+=submitted;
+      this.lastWork={reason:'structure-or-declaration',visited,solved,reused,submitted};
+      this.hover.clear();cachePoint.commit();
       return true;
-    }catch(error){restore();throw error;}
+    }catch(error){cachePoint.restore();restore();throw error;}
     finally{this.observer?.takeRecords();}
   }
   setRecipe(value?:Recipe,palette?:readonly Slot[]){
@@ -154,35 +164,29 @@ export class NextThemeSession {
     try{this.refresh();} catch(e){[this.recipe,this.palette,this.revision]=previous;throw e;}
   }
   private refreshHover(){
-    const changed=new Set<ConsumerBinding>();
-    for(const item of this.hover){
-      this.work.visited++;
-      if(item.state()!==item.surface.state)changed.add(item);
-    }
-    this.hover.clear();
-    const updates=new Map<ConsumerBinding,ReturnType<ConsumerBinding['solve']>>();
-    const visit=(item:ConsumerBinding,parent=item.backing?.surface)=>{
-      this.work.solved++;
-      const surface=item.solve(parent);
-      if(surface===item.surface)return;
-      updates.set(item,surface);
-      for(const child of item.backingChildren){
-        this.work.visited++;
-        visit(child,surface);
-      }
-    };
-    for(const item of changed){
-      let ancestor=item.backing;
-      while(ancestor&&!changed.has(ancestor))ancestor=ancestor.backing;
-      if(!ancestor)visit(item);
-    }
-    if(!updates.size)return;
-    const writes=[...updates].map(([item,surface])=>({host:item.host,plan:item.project(surface)}));
-    if(!this.writer.patch(writes)){this.refresh();return;}
-    for(const [item,surface] of updates){
-      item.surface=surface;item.plan=item.project(surface);
-    }
-    this.work.committed+=writes.length;
+    const requests=new Map(this.hover);this.hover.clear();
+    const cachePoint=this.cache.surfaces.checkpoint(),before={...this.cache.surfaces.counts};
+    try{
+      const patch=evaluateControlPatch(requests);
+      if(!patch.plans.size){this.work.visited+=patch.visited;this.lastWork={reason:'unchanged-state',visited:patch.visited,solved:0,reused:0,submitted:0};cachePoint.commit();return;}
+      const writes=[...patch.plans].map(([item,plan])=>({host:item.host,plan}));
+      if(!this.writer.patch(writes)){cachePoint.restore();this.refresh();return;}
+      for(const [item,surface] of patch.surfaces)item.surface=surface;
+      for(const [item,plan] of patch.plans)item.plan=plan;
+      const solved=this.cache.surfaces.counts.solves-before.solves,reused=this.cache.surfaces.counts.reuses-before.reuses;
+      this.work.visited+=patch.visited;this.work.solved+=solved;this.work.reused+=reused;this.work.committed+=writes.length;
+      this.lastWork={reason:'control-state-or-anchor',visited:patch.visited,solved,reused,submitted:writes.length};cachePoint.commit();
+    }catch(error){cachePoint.restore();throw error;}
+    finally{this.observer?.takeRecords();}
+  }
+  private scheduleControlPatch(){
+    if(!this.hover.size||this.hoverFrame!==undefined||this.scheduled)return;
+    const doc=this.ctrl.root.ownerDocument,generation=this.generation;
+    this.work.scheduled++;
+    this.hoverFrame=doc.defaultView!.requestAnimationFrame(()=>{
+      this.hoverFrame=undefined;
+      if(generation===this.generation&&this.active&&!this.dead&&this.ctrl.nextTheme&&!this.scheduled)this.refreshHover();
+    });
   }
   private unlisten(){
     this.hover.clear();
@@ -205,16 +209,34 @@ export class NextThemeSession {
         if(this.active&&!this.dead&&ctrl.nextTheme)this.refresh();
       });
     };
+    const stateAttrs=new Set(['disabled','data-theme-state','aria-pressed','data-selector-node-state']);
+    const structuralAttrs=['data-selector-theme-key','data-theme-host-id','data-next-host-id','data-next-instance','data-next-theme-kind','data-next-theme-id','data-next-control-group','data-next-control-renderer','data-next-background-pic','data-next-background-opacity','data-next-background-provider','data-next-control-reentry','data-column-instance','data-theme-scope'];
+    const registered='[data-theme-host-id],[data-next-host-id],[data-column-instance],.app-modal,.theme-lab,[data-theme-float]';
     this.observer=new MutationObserver(mutations=>{
-      if(mutations.some(m=>{
+      let structure=false;
+      for(const m of mutations){
         const t=m.target instanceof Element?m.target:m.target.parentElement;
-        if(!t||t.closest('.theme-lab,[data-next-decoration]'))return false;
-        if(!ctrl.root.contains(t)&&!ctrl.modal.owns(t)&&t!==doc.body)return false;
-        if(m.type==='attributes')return true;
-        return [...m.addedNodes,...m.removedNodes].some(n=>n instanceof Element&&!n.matches('[data-next-decoration]'));
-      }))request();
+        if(!t||t.closest('.theme-lab,[data-next-decoration]'))continue;
+        if(!ctrl.root.contains(t)&&!ctrl.modal.owns(t)&&t!==doc.body)continue;
+        if(m.type==='attributes'){
+          const item=this.bindings.get(t);
+          if(item&&stateAttrs.has(m.attributeName!)){this.hover.set(item,this.hover.get(item)||m.attributeName==='data-selector-node-state');continue;}
+          if(structuralAttrs.includes(m.attributeName!))structure=true;
+          continue;
+        }
+        const elements=[...m.addedNodes,...m.removedNodes].filter((n):n is Element=>n instanceof Element&&!n.matches('[data-next-decoration]'));
+        if(elements.some(e=>e.matches(registered)||e.querySelector(registered))){structure=true;continue;}
+        // Replacement of an ink anchor still needs a writer pass even when
+        // the solved surface and all color values are unchanged.
+        if(elements.some(e=>e.matches('[data-next-ink]')||e.querySelector('[data-next-ink]'))){
+          for(let node:Element|null=t;node;node=node.parentElement){
+            const item=this.bindings.get(node);if(item){this.hover.set(item,true);break;}
+          }
+        }
+      }
+      if(structure)request();else this.scheduleControlPatch();
     });
-    this.observer.observe(doc.body,{subtree:true,childList:true,attributes:true,attributeFilter:['disabled','data-theme-state','aria-pressed','data-selector-theme-key','data-selector-node-state']});
+    this.observer.observe(doc.body,{subtree:true,childList:true,attributes:true,attributeFilter:[...stateAttrs,...structuralAttrs]});
     this.events=new AbortController();const opts={signal:this.events.signal,capture:true};
     for(const e of ['pointerover','pointerout'])doc.addEventListener(e,event=>{
       // A CSS :hover change only affects the two ancestor chains up to
@@ -223,22 +245,16 @@ export class NextThemeSession {
       for(let el=event.target instanceof Element?event.target:null;el;el=el.parentElement){
         if(related instanceof Node&&el.contains(related))break;
         const item=this.bindings.get(el);
-        if(item)this.hover.add(item);
+        if(item&&!this.hover.has(item))this.hover.set(item,false);
       }
-      if(!this.hover.size||this.hoverFrame!==undefined)return;
-      // One frame joins pointerout and pointerover even when Chrome runs
-      // a microtask checkpoint between the two browser events.
-      this.work.scheduled++;
-      this.hoverFrame=doc.defaultView!.requestAnimationFrame(()=>{
-        this.hoverFrame=undefined;
-        if(this.active&&!this.dead&&ctrl.nextTheme)this.refreshHover();
-      });
+      this.scheduleControlPatch();
     },opts);
   }
   handToLegacy(write:()=>void){
     const restore=this.checkpoint(),doc=this.ctrl.root.ownerDocument;
     this.unlisten();
-    const recover=this.writer.suspend();
+    let recover:ReturnType<NextPipeline['suspend']>;
+    try{recover=this.writer.suspend();}catch(error){restore();throw error;}
     // Legacy replaces live background nodes. Undo its synchronous writes before
     // remounting the exact previously committed plans on their original hosts.
     const journal=new MutationObserver(()=>{});
@@ -259,17 +275,18 @@ export class NextThemeSession {
           for(const n of r.removedNodes)r.target.insertBefore(n,r.nextSibling);
         }
       }
-      recover();restore();
+      try{recover();}finally{restore();}
       throw error;
     }finally{journal.disconnect();}
-    this.bindings.clear();this.cache.clear();this.palette=undefined;this.recipe=undefined;this.diagnostics=[];
+    this.bindings.clear();this.sources.clear();this.cache.clear();this.palette=undefined;this.recipe=undefined;this.diagnostics=[];
     this.ownsCanvas=false;this.canvas=undefined;
   }
   stop(){
-    this.unlisten();
-    this.writer.reset();this.diagnostics=[];this.bindings.clear();this.cache.clear();this.recipe=undefined;this.palette=undefined;
+    const restore=this.checkpoint();this.unlisten();
+    try{this.writer.reset();}catch(error){restore();throw error;}
+    this.diagnostics=[];this.bindings.clear();this.sources.clear();this.cache.clear();this.recipe=undefined;this.palette=undefined;
     this.ctrl.root.ownerDocument.documentElement.removeAttribute('data-theme-next');
     if(this.ownsCanvas)this.canvas?.remove();this.ownsCanvas=false;this.canvas=undefined;
   }
-  dispose(){if(this.dead)return;if(this.active)this.stop();this.dead=true;this.writer.dispose();}
+  dispose(){if(this.dead)return;if(this.active)this.stop();this.writer.dispose();this.dead=true;}
 }

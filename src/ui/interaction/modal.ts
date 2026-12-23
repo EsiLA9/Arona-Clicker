@@ -29,6 +29,8 @@ export interface ModalOptions {
   dismissable?: boolean;
   /** Supply a replacement trigger if the original is reconstructed on close. */
   returnFocus?: () => HTMLElement | null | undefined;
+  /** Explicit business presentation origin; independent of transient document focus. */
+  presentationOpener?: () => HTMLElement | null | undefined;
   onClose?: (reason: 'close' | 'replace' | 'dispose') => void;
   onAction?: (action: string) => void;
 }
@@ -76,6 +78,7 @@ type Presentation = {
   /** Includes the previous modal's fallback when a lower modal closes first. */
   readonly openers: readonly (() => HTMLElement | null | undefined)[];
   readonly related: Set<HTMLElement>;
+  readonly presentationOpeners?: readonly (() => HTMLElement | null | undefined)[];
   lastFocus?: HTMLElement;
 };
 
@@ -162,7 +165,8 @@ export class ModalManager {
     const panel = root.querySelector<HTMLElement>('.modal-panel')!;
     panel.dataset.themeHostId='modal';
     const view: Presentation = { root, panel, options: opts,
-      openers: opts.returnFocus ? [...inherited, opts.returnFocus] : inherited, related: new Set() };
+      openers: opts.returnFocus ? [...inherited, opts.returnFocus] : inherited,
+      presentationOpeners:opts.presentationOpener?[opts.presentationOpener]:previous&&active&&owns(previous,active)?previous.presentationOpeners:undefined, related: new Set() };
 
     if (previous) this.release(previous, 'replace', false);
     // A close callback may deliberately open another modal or retire this host.
@@ -196,7 +200,7 @@ export class ModalManager {
    * Resolve an existing replacement trigger when the original is reconstructed. */
   presentationOpener(target:Node):HTMLElement|undefined {
     const view=this.current;if(!view||!(view.root===target||owns(view,target)))return;
-    for(const resolve of view.openers){
+    for(const resolve of view.presentationOpeners??view.openers){
       const candidate=resolve();
       if(candidate?.isConnected&&!owns(view,candidate))return candidate;
       if(candidate?.id){

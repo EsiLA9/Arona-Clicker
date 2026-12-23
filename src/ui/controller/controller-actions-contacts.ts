@@ -174,7 +174,7 @@ export function bindContactsActions(ctrl: UIController, scope: ParentNode = ctrl
   // Gacha 入口
   scope.querySelector('#open-gacha')?.addEventListener('click', () => ctrl.openGachaModal());
   scope.querySelectorAll<HTMLButtonElement>('[data-open-spot-gacha]').forEach(button => {
-    button.addEventListener('click', () => ctrl.openSpotGachaModal(button.dataset.openSpotGacha!));
+    button.addEventListener('click', () => ctrl.openSpotGachaModal(button.dataset.openSpotGacha!,button));
   });
   scope.querySelectorAll<HTMLButtonElement>('[data-open-spot-shop]').forEach(button => {
     button.addEventListener('click', () => ctrl.openSpotShopModal(button.dataset.openSpotShop!));

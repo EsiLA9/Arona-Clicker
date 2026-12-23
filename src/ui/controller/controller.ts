@@ -2977,8 +2977,8 @@ export class UIController {
   }
 
   /** Spot 招募弹窗：专有卡池 / 通用卡池 经 Switch 切换（委托 controller-modals）。 */
-  openSpotGachaModal(spotId: string): void {
-    openSpotGachaModalImpl(this, spotId);
+  openSpotGachaModal(spotId: string,opener?:HTMLElement): void {
+    openSpotGachaModalImpl(this,spotId,'own',opener);
   }
 
   /** 绑定抽取按钮（root 内与弹窗内共用，委托 controller-modals）。 */

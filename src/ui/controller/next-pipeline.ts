@@ -2,6 +2,7 @@ import { applyPlan, clearPlan, type RenderPlan } from '../presentation/next-rend
 
 /** A candidate is just data. No current layout, stylesheet or legacy resolved values feed prepare. */
 export type ThemeWrite = {host:HTMLElement;plan:RenderPlan};
+type PlanLookup = Pick<ReadonlyMap<HTMLElement,RenderPlan>, 'has'|'get'>;
 export interface ThemeCandidate {
   epoch:number; inputRevision:string; plans:ReadonlyMap<HTMLElement,RenderPlan>;
   ownedKeys:ReadonlySet<HTMLElement>; release():void;
@@ -36,23 +37,38 @@ export class NextPipeline {
     if(this.dead||candidate!==this.offered||candidate.epoch!==this.epoch)return false;
     this.offered=undefined;
     const touched:HTMLElement[]=[];
+    // A child resolving physical CSS inheritance must see its parent's candidate,
+    // even if the writer visits it first. A pointer update must not copy the whole forest.
+    const target:PlanLookup=partial?{
+      has:host=>candidate.plans.has(host)||this.current.has(host),
+      get:host=>candidate.plans.get(host)??this.current.get(host),
+    }:candidate.plans;
     try {
       for(const [host,plan] of candidate.plans){
-        touched.push(host); this.write(host,plan,partial?this.current:candidate.plans);
+        touched.push(host); this.write(host,plan,target);
       }
       if(!partial)for(const host of this.current.keys()) if(!candidate.plans.has(host)){
         touched.push(host);this.clear(host);
       }
       publish?.();
     } catch(error) {
-      for(const host of touched.reverse()) {
-        this.clear(host); const prior=this.current.get(host); if(prior)this.write(host,prior,this.current);
-      }
-      candidate.release();throw error;
+      try {this.restore(touched,error);} finally {candidate.release();}
     }
     if(partial)for(const [host,plan] of candidate.plans)this.current.set(host,plan);
     else this.current=new Map(candidate.plans);
     this.committedStamp={epoch:candidate.epoch,inputRevision:candidate.inputRevision,planCount:this.current.size};candidate.release();return true;
+  }
+  private restore(touched:HTMLElement[],cause:unknown):never {
+    const secondary:unknown[]=[];
+    for(const host of touched.reverse()){
+      // Rebind the preceding known-good plan without tearing down unaffected
+      // shared rules or erasing another component's post-commit edits.
+      const prior=this.current.get(host);
+      try {if(prior)this.write(host,prior,this.current);else this.clear(host);}
+      catch(error){secondary.push(error);}
+    }
+    if(secondary.length)throw Object.assign(new Error('主题未能恢复全部控件；请重新打开此视图'),{cause,restoreErrors:secondary});
+    throw cause;
   }
   /** Restore the previously committed plans, not a fresh solve against changed inputs. */
   suspend() {
@@ -65,6 +81,12 @@ export class NextPipeline {
       return true;
     };
   }
-  reset():void { ++this.epoch;this.offered?.release();this.offered=undefined;this.committedStamp=undefined; for(const host of this.current.keys())this.clear(host);this.current.clear(); }
-  dispose():void { if(this.dead)return;this.dead=true;this.reset(); }
+  reset():void {
+    ++this.epoch;this.offered?.release();this.offered=undefined;
+    const released:HTMLElement[]=[];
+    try {for(const host of this.current.keys()){released.push(host);this.clear(host);}}
+    catch(error){this.restore(released,error);}
+    this.current.clear();this.committedStamp=undefined;
+  }
+  dispose():void { if(this.dead)return;this.reset();this.dead=true; }
 }

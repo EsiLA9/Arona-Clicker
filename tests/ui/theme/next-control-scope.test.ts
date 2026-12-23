@@ -52,9 +52,9 @@ describe('Theme VI effective declarations and physical sampling',()=>{
     expect(primary(child)).toBe('#0000ff');expect(child.surface.samples).toEqual(a.surface.samples);
     expect(checked(serialize(child.surface.samples.colors[0]))).toBe('#120022');
   });
-  it('one outer column owns paint; slot and body portal are separate physical paths',()=>{
+  it.each(['group','subtree'] as const)('one outer column owns paint; %s portal keeps separate logical and backing paths',(reach)=>{
     const f=fixture('<section data-next-host-id="rightPanel.spot" data-column-instance="spot-col" id="column"><div data-workspace-column="right"><article data-next-host-id="card" id="A" data-next-theme-kind="area" data-next-theme-id="red"><button data-next-host-id="card.action" id="B"></button></article></div></section>',
-      {red:{reach:'group',roleColors:{primary:paint('#ff0000')}}});
+      {red:{reach,roleColors:{primary:paint('#ff0000')}}});
     const portal=document.createElement('aside'),rootNode=document.createElement('div'),canvas=document.createElement('div');
     portal.id='modal';portal.innerHTML='<button data-next-host-id="card.action" id="inside"></button>';
     const b=collectNextConsumerPlans(f.container,f.context,undefined,{root:rootNode,canvas,placements:[
@@ -64,9 +64,18 @@ describe('Theme VI effective declarations and physical sampling',()=>{
     expect(b.filter(x=>x.node.key.hostId.startsWith('rightPanel'))).toHaveLength(1);
     expect(byName(b,'modal').node.themeParent).toEqual(byName(b,'B').node.key);
     expect(byName(b,'modal').backing?.host).toBe(canvas);
-    expect(primary(byName(b,'inside'))).toEqual('#0000ff');
+    expect(primary(byName(b,'inside'))).toEqual(reach==='subtree'?'#ff0000':'#0000ff');
     expect(byName(b,'modal').surface.samples.confidence).toBe('unknown');
     expect(byName(b,'modal').surface.samples.causes).toContain('modal-backdrop-blur');
+  });
+  it('entity child host applies its own local palette without reapplying expired entity parent color',()=>{
+    const f=fixture('<article data-next-host-id="card" id="A" data-next-theme-kind="area" data-next-theme-id="red"><button data-next-host-id="card.action" id="B"></button></article><button data-next-host-id="card.action" id="other"></button>',
+      {red:{reach:'self',roleColors:{primary:paint('#ff0000')},presentation:{hosts:[{id:'card.action',localTheme:{reach:'self',roleColors:{icon:paint('#4b205a')}}}]}}});
+    const b=f.solve(),child=byName(b,'B'),other=byName(b,'other');
+    expect(primary(child)).toBe('#0000ff');
+    expect(checked(serialize(child.surface.scheme.roles.icon.value))).toBe('#4b205a');
+    expect(checked(serialize(other.surface.scheme.roles.icon.value))).not.toBe('#4b205a');
+    expect(child.colorSources).toHaveLength(1);
   });
   it('100 ordinary controls share exactly one Scheme and zero per-control role derivation',()=>{
     const f=fixture(Array.from({length:100},(_,i)=>`<button id="control-${i}" data-next-host-id="card.action"></button>`).join(''));

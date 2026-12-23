@@ -65,7 +65,8 @@ export function buildControlForest(inputs:readonly ControlNodeInput[]):ControlFo
   function materialize(id:string):ControlNode {
     const existing=nodes.get(id);if(existing)return existing;
     const {newGroup,...input}=pending.get(id)!;
-    const groupRoot=!newGroup&&input.themeParent?materialize(controlKey(input.themeParent)).groupRoot:input.key;
+    const parent=input.themeParent?materialize(controlKey(input.themeParent)):undefined;
+    const groupRoot=parent&&!newGroup?parent.groupRoot:input.key;
     const node=Object.freeze({...input,groupRoot,capabilitiesId:input.capabilities.id});
     nodes.set(id,node);return node;
   }

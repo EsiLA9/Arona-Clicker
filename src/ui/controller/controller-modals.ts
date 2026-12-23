@@ -72,10 +72,14 @@ export function openGachaModal(ctrl: UIController): void {
 }
 
 /** Spot 招募弹窗：专有卡池 / 通用卡池 经 Switch 切换。 */
-export function openSpotGachaModal(ctrl: UIController, spotId: string, scope: 'own' | 'global' = 'own'): void {
+export function openSpotGachaModal(ctrl: UIController, spotId: string, scope: 'own' | 'global' = 'own',opener?:HTMLElement): void {
   const spot = ctrl.game.world.spots.get(spotId);
   if (!spot || !ctrl.game.spotFunctionalitySystem.hasFunctionality(spot, ctrl.game.state, 'gacha')) return;
+  const column=opener?.closest<HTMLElement>('[data-column-instance]')?.dataset.columnInstance;
+  const presentationOpener=opener?()=>opener.isConnected?opener:[...ctrl.root.querySelectorAll<HTMLElement>('[data-open-spot-gacha]')].find(button=>
+    button.dataset.openSpotGacha===spotId&&button.closest<HTMLElement>('[data-column-instance]')?.dataset.columnInstance===column):undefined;
   const modalEl = ctrl.modal.open({
+    presentationOpener,
     title: `招募 · ${spot.name}`,
     body: renderSpotGachaBody(modalContext(ctrl), spotId),
     width: 560,

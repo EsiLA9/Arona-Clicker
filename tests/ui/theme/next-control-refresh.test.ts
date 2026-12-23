@@ -1,0 +1,69 @@
+// @vitest-environment happy-dom
+import {describe,it,expect,vi} from 'vitest';
+import { NextThemeSession } from '../../../src/ui/controller/next-theme-session';
+import type { UIController } from '../../../src/ui/controller/controller';
+import type { UIContext } from '../../../src/ui/runtime/context';
+import {ConsumerThemeCache,makeConsumerTheme,collectNextConsumerPlans} from '../../../src/ui/presentation/next-consumer-bindings';
+import {evaluateControlPatch} from '../../../src/ui/presentation/next-control-refresh';
+const fixture=()=>{
+  const container=document.createElement('main');
+  container.innerHTML='<div data-next-host-id="card" id="card"><button data-next-host-id="card.action" id="change"><i data-next-host-id="bare" id="inside"></i></button></div><button data-next-host-id="card.action" id="other"></button>';
+  const context={game:{registry:{colorGroups:new Map()},pics:{urlOf:()=>undefined}}} as unknown as UIContext;
+  const cache=new ConsumerThemeCache();
+  context.next=makeConsumerTheme(context,{display:{viewId:'test',contentRevision:'1',sessionRevision:0},groups:new Map()},undefined,cache);
+  const solve=()=>collectNextConsumerPlans(container,context);
+  const original=solve();
+  const find=(id:string)=>original.find(b=>b.host.id===id)!;
+  return {container,cache,solve,original,find};
+};
+describe('dependency-local patch and session rollback',()=>{
+  it('matches a full traversal while leaving an unrelated sibling unvisited by the solver',()=>{
+    const f=fixture(),change=f.find('change'),inside=f.find('inside'),other=f.find('other');
+    const oldOther=other.surface;
+    change.host.setAttribute('disabled','');
+    const next=evaluateControlPatch(new Map([[inside,false],[change,false]]));
+    expect(next.surfaces.has(change)).toBe(true);
+    expect(next.surfaces.has(inside)).toBe(true);
+    expect(next.surfaces.has(other)).toBe(false);expect(next.plans.has(other)).toBe(false);
+    const full=f.solve();
+    for(const item of f.original){
+      const fresh=full.find(b=>b.host===item.host)!;
+      expect(next.surfaces.get(item)??item.surface).toEqual(fresh.surface);
+      expect(next.plans.get(item)??item.plan).toEqual(fresh.plan);
+    }
+    expect(full.find(b=>b.host===other.host)?.surface).toBe(oldOther);
+  });
+  it('unchanged anchors can be rebound without deriving or submitting unrelated nodes',()=>{
+    const f=fixture(),change=f.find('change');
+    expect(evaluateControlPatch(new Map([[change,false]])).plans.size).toBe(0);
+    const before=f.cache.surfaces.counts.solves;
+    const result=evaluateControlPatch(new Map([[change,true]]));
+    expect(result.surfaces.size).toBe(0);expect(result.plans.size).toBe(1);
+    expect(f.cache.surfaces.counts.solves).toBe(before);
+  });
+  it('failed candidate leaves cache usable as the previously committed revision',()=>{
+    const f=fixture(),change=f.find('change'),previous=change.surface;
+    const undo=f.cache.surfaces.checkpoint();
+    change.host.setAttribute('disabled','');expect(evaluateControlPatch(new Map([[change,false]])).surfaces.has(change)).toBe(true);
+    undo.restore();change.host.removeAttribute('disabled');
+    expect(f.solve().find(b=>b.host===change.host)?.surface).toBe(previous);
+  });
+  it('handoff suspension failure restores active session and listeners, and can retry',()=>{
+    const root=document.createElement('main');document.body.append(root);
+    const restoreTool=vi.fn();
+    const controller={root,themeSource:'old',nextTheme:true,themeTool:{checkpoint:()=>restoreTool},modal:{owns:()=>false}} as unknown as UIController;
+    const session=new NextThemeSession(controller);
+    const internal=session as unknown as {active:boolean;listen:()=>void;observer?:MutationObserver;events?:AbortController};
+    internal.active=true;internal.listen();
+    document.documentElement.setAttribute('data-theme-next','');
+    vi.spyOn(session.writer,'suspend').mockImplementationOnce(()=>{throw Error('release failed')});
+    try{
+      const legacy=vi.fn();
+      expect(()=>session.handToLegacy(legacy)).toThrow('release failed');
+      expect(legacy).not.toHaveBeenCalled();expect(internal.active).toBe(true);
+      expect(internal.observer).toBeDefined();expect(internal.events?.signal.aborted).toBe(false);
+      expect(document.documentElement.hasAttribute('data-theme-next')).toBe(true);expect(restoreTool).toHaveBeenCalledOnce();
+      session.handToLegacy(legacy);expect(legacy).toHaveBeenCalledOnce();expect(internal.active).toBe(false);
+    }finally{session.dispose();root.remove();document.documentElement.removeAttribute('data-theme-next');}
+  });
+});
