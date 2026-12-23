@@ -38,7 +38,7 @@ export async function measureNextThemePerformance({evaluate,send,output='.test-a
     return {wasRunning,frame:globalThis.__perfTheme.frame,viewport:globalThis.__perfTheme.viewport,dpr:devicePixelRatio,ua:navigator.userAgent,init:globalThis.__perfTheme.init,area:globalThis.__perfTheme.area};
   })()`);
   const actions=['initial','single','unchanged','switchToLegacy','switchToNext','localDeclaration'];
-  const report={...start,productionRevision:process.env.ARONA_THEME_0746_BASELINE==='1'?'4a85a1a4':execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),revision:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),dirty:Boolean(execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).trim()),warmup:2,trials:10,method:'commit + synchronous layout; next two animation frames; whole document MutationObserver and scoped CSSOM counters; hover color separately verified after transitions',actions:{}};
+  const report={...start,productionRevision:process.env.ARONA_THEME_OWNERSHIP_BASELINE==='1'?'ff46c81a':process.env.ARONA_THEME_0746_BASELINE==='1'?'4a85a1a4':execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),revision:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),dirty:Boolean(execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).trim()),warmup:2,trials:10,method:'commit + synchronous layout; next two animation frames; whole document MutationObserver and scoped CSSOM counters; hover color separately verified after transitions',actions:{}};
   const trial=async kind=>evaluate(`(async()=>{
     const c=globalThis.__ui,p=globalThis.__perfTheme,session=c.themeSession;
     const preset=color=>[{id:'perf-primary',color:{kind:'literal',hex:color},role:'primary'}];

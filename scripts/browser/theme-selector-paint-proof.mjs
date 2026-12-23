@@ -29,7 +29,7 @@ export async function verifySelectorPaint({evaluate,wait,clickVisible,send,watch
       const norm=key=>{const c=document.createElement('span').style;c.color=vars['--ac-next-graph-'+key]??'';return c.color||null};
       const style=getComputedStyle(node);
       return {id:node.getAttribute('data-node-id'),kind:node.getAttribute('data-selector-node-kind'),state:node.getAttribute('data-selector-node-state'),
-        identity:plan?.key,vars:Object.keys(vars),styles:Object.keys(plan?.styles??{}),children:plan?.children?.length??0,owned:node.hasAttribute('data-next-control-own'),
+        identity:receipt?.control?.key,planKey:plan?.key,hasOutput:receipt?.hasOutput,vars:Object.keys(vars),styles:Object.keys(plan?.styles??{}),children:plan?.children?.length??0,owned:node.hasAttribute('data-next-control-own'),
         marker:node.hasAttribute('data-next-selector-node'),inline:node.style.cssText,pressed:node.getAttribute('aria-pressed'),focus:node===document.activeElement,
         transform:node.getAttribute('transform'),actual:{fill:read(node,'.selector-node-body','fill'),edge:read(node,'.selector-node-body','stroke'),ring:read(node,'.selector-node-ring','stroke'),
           icon:read(node,'.selector-node-icon','stroke'),label:read(node,'.selector-node-label','fill'),glyph:read(node,'.selector-node-glyph','fill'),check:read(node,'.selector-node-check','stroke')},
@@ -42,7 +42,8 @@ export async function verifySelectorPaint({evaluate,wait,clickVisible,send,watch
     assert.ok(snapshot.rows.filter(row=>row.kind==='init').length>=2,'need two actual Init nodes');
     assert.ok(snapshot.rows.some(row=>row.kind==='global-enh'),'need actual global Enhancement node');
     for(const row of snapshot.rows){
-      assert.ok(row.identity&&row.marker&&row.owned,'no specialised receipt '+row.id);
+      assert.ok(row.identity&&row.hasOutput&&row.marker&&row.owned,'no specialised receipt '+row.id);
+      assert.deepEqual(row.planKey,row.identity,'specialized output belongs to another instance');
       assert.ok(row.vars.length>3&&row.vars.every(k=>fields.has(k)),row.id+' painter wrote outside whitelist '+JSON.stringify(row.vars));
       assert.deepEqual(row.styles,[],'specialised renderer wrote generic styles');
       assert.equal(row.children,0,'specialised renderer drew ordinary decor');

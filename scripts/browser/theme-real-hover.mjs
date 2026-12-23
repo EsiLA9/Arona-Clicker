@@ -9,7 +9,13 @@ export async function verifyRealHover(api){
   await enterOffice(api);
   const host='#theme-palette-btn', lab='.theme-lab', button='[data-pipeline="next"]';
   await clickVisible(host);
-  await clickVisible('[data-theme-lab]');
+  try{await clickVisible('[data-theme-lab]');}catch(error){
+    console.error('palette open diagnostic',await evaluate(`(()=>{
+      const host=document.querySelector('#theme-palette-btn'),panel=document.querySelector('[data-theme-float]'),lab=document.querySelector('[data-theme-lab]');
+      const info=el=>{if(!el)return null;const box=el.getBoundingClientRect(),style=getComputedStyle(el),hit=document.elementFromPoint(box.x+box.width/2,box.y+box.height/2);return {class:el.className,display:style.display,position:style.position,z:style.zIndex,overflow:style.overflow,visibility:style.visibility,rect:[box.x,box.y,box.width,box.height],hit:hit?.outerHTML?.slice(0,180),parent:el.parentElement?.outerHTML?.slice(0,160)}};
+      return {controllerOpen:__ui.themeFloatOpen,next:__ui.nextTheme,host:info(host),panel:info(panel),lab:info(lab)};
+    })()`));throw error;
+  }
   await clickVisible(lab+' '+button);
   await wait(()=>evaluate('__ui.nextTheme===true'),'Next did not mount');
   await clickVisible(lab+' [data-close]');

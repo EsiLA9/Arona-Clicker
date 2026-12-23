@@ -79,11 +79,11 @@ function readControl(session,selector){
       actual:anchor?(name==='edge'?style.borderTopColor:getComputedStyle(anchor).color):undefined,
       actualPlate:anchor&&name!=='edge'?getComputedStyle(anchor).backgroundColor:undefined};
   }
-  return {identity:r?.plan.key,driver:r?.stateDriver,mode:r?.ownership?.mode,current:r?.currentState,committed:r?.committedState,
+  return {identity:r?.control?.key,hasOutput:r?.hasOutput,driver:r?.stateDriver,mode:r?.ownership?.mode,current:r?.currentState,committed:r?.committedState,
     effective:plan?.attrs['data-next-surface-state'],hover:el.matches(':hover'),cssNative:el.hasAttribute('data-next-native-follow'),
-    committedVars:Object.keys(r?.plan.vars??{}),committedStyles:Object.keys(r?.plan.styles??{}),roles,
+    committedVars:Object.keys(r?.plan?.vars??{}),committedStyles:Object.keys(r?.plan?.styles??{}),roles,
     background:style.backgroundColor,expectedBackground:normalize(plan?.styles['background-color']),path:path?getComputedStyle(path).fill:undefined,
-    opacity:style.opacity,expectedOpacity:plan?.styles.opacity??'1',fingerprint:r?.plan.fingerprint};
+    opacity:style.opacity,expectedOpacity:el.matches('.toolbar-button:disabled')?'0.4':'1',writesOpacity:Object.hasOwn(plan?.styles??{},'opacity'),fingerprint:r?.plan?.fingerprint};
 }
 const zeroTheme=(m)=>{assert.ok(Object.values(m.work).every(v=>v===0),JSON.stringify(m));assert.ok(Object.values(m.cssom).every(v=>v===0),JSON.stringify(m));assert.equal(m.themeWrites,0,JSON.stringify(m));assert.equal(m.unrelatedTheme,0);assert.deepEqual(m.other,m.oldOther);};
 const assertFollowPaint=(r)=>{
@@ -95,7 +95,7 @@ const assertFollowPaint=(r)=>{
   }
   if(r.path!==undefined)assert.equal(r.path,r.roles.icon.ink,'real SVG path ink differs');
   if(r.expectedBackground)assert.equal(r.background,r.expectedBackground,'state background differs');
-  assert.equal(r.opacity,r.expectedOpacity);
+  assert.equal(r.writesOpacity,false,'theme must not override product button opacity');assert.equal(r.opacity,r.expectedOpacity);
 };
 async function measurePointer(api,session,selector,inside){
   const {evaluate,send}=api;
@@ -114,7 +114,7 @@ async function measurePointer(api,session,selector,inside){
 export async function verifyNativeFollowButton(api,session='__ui.themeSession',selector=palette){
   await api.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:4,y:4});await settle(api);
   const initial=await api.evaluate('('+readControl.toString()+')('+session+','+JSON.stringify(selector)+')');
-  assert.ok(initial.identity&&initial.cssNative,'plain actual button must carry native painter');
+  assert.ok(initial.identity&&initial.hasOutput&&initial.cssNative,'plain actual button must carry native painter');
   assert.equal(initial.driver,'native-css');assert.equal(initial.committed,'default');assertFollowPaint(initial);
   const hover=await measurePointer(api,session,selector,true);zeroTheme(hover.measured);assert.equal(hover.state.current,'hover');assertFollowPaint(hover.state);
   const released=await measurePointer(api,session,selector,false);zeroTheme(released.measured);assertFollowPaint(released.state);assert.equal(released.state.current,initial.current);
@@ -183,7 +183,17 @@ export async function runNativeFollowProof(api){
     }
     report.dynamic={before:dynamicBefore,hover:dynamicHover,after:dynamicAfter,screenshot:dynamicScreenshot};
     report.passed=true;
-  }catch(error){report.error=String(error);throw error;}
+  }catch(error){
+    report.error=String(error);report.page=await evaluate(`(()=>({
+      text:document.body.innerText.slice(0,3000),next:globalThis.__nativeFollowProof?.ctrl.nextTheme,
+      controls:[...document.querySelectorAll('#theme-palette-btn,[data-theme-float],[data-theme-lab]')].map(el=>{
+        const style=getComputedStyle(el),r=el.getBoundingClientRect();
+        return {html:el.outerHTML.slice(0,500),display:style.display,visibility:style.visibility,opacity:style.opacity,box:[r.x,r.y,r.width,r.height],
+          hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.outerHTML?.slice(0,300)};
+      })
+    }))()`).catch(()=>null);
+    await snapshot('failure').catch(()=>{});throw error;
+  }
   finally{
     await evaluate('(()=>{globalThis.__nativeFollowMeasurement?.finish();delete globalThis.__nativeFollowMeasurement;const p=globalThis.__nativeFollowProof;if(p){p.ctrl.destroy();p.game.dispose();delete globalThis.__nativeFollowProof;}})()').catch(()=>{});
     await writeFile('.test-artifacts/0746-native-follow-proof.json',JSON.stringify(report,null,2));

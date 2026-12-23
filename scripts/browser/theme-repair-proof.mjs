@@ -88,12 +88,16 @@ export async function verifyThemeTransactions({evaluate}){
 }
 
 async function controls(){
-  const [{resolveScheme},{resolveSurface},{compilePlan,applyPlan,clearPlan}]=await Promise.all([
-    import('/src/engine/theme-next/scheme.ts'),import('/src/ui/presentation/next-surfaces.ts'),import('/src/ui/presentation/next-render-plan.ts')
+  const [{resolveScheme},{resolveSurface},{compilePlan,applyPlan,clearPlan,bindRenderParts},{renderHeaderButton}]=await Promise.all([
+    import('/src/engine/theme-next/scheme.ts'),import('/src/ui/presentation/next-surfaces.ts'),import('/src/ui/presentation/next-render-plan.ts'),import('/src/ui/components/shared/header.ts')
   ]);
   const original=document.querySelector('#theme-palette-btn');
-  const host=original.cloneNode(true);
-  host.removeAttribute('id');host.removeAttribute('data-theme-host-id');
+  // Use a freshly rendered product template, not a clone carrying another
+  // live writer's markers, part leases or cached CSS rule references.
+  const fragment=document.createElement('template');
+  fragment.innerHTML=renderHeaderButton(__ui.themeSession.context(),{content:'测试 <span data-next-ink="icon"><svg class="palette-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Z"/></svg></span>'});
+  const host=fragment.content.firstElementChild;
+  host.removeAttribute('data-theme-host-id');
   host.style.cssText='transition:none;position:fixed;left:12px;top:60px';
   original.parentElement.append(host);
   const color=hex=>({kind:'literal',hex});
@@ -123,7 +127,7 @@ async function controls(){
       const key={viewId:'proof',hostId:'header.button',instanceId:'probe'};
       const surface=resolveSurface(key,undefined,{hostId:key.hostId,base:{layers:[{id,paint}],fixedInk:fixed?color(fixed):undefined}},
         state,{urlOf:()=>'/favicon.ico'},scheme);
-      const plan=compilePlan(surface,{controlKind:'button'});applyPlan(host,plan);
+      const plan=bindRenderParts(compilePlan(surface,{controlKind:'button'}),[{kind:'body',target:body},{kind:'muted',target:muted},{kind:'icon',target:icon}]);applyPlan(host,plan);
       const actual=read();
       for(const region of ['body','muted','icon','edge']){
         const expected=normalize(plan.vars['--next-surface-'+region+'-ink']);

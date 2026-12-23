@@ -13,7 +13,7 @@ const stats = samples => {
 };
 
 async function prepareProjectionFixture() {
-  const [{resolveScheme},{resolveSurface},{compilePlan,applyPlan,clearPlan},{nextThemeSheetMetrics}]=await Promise.all([
+  const [{resolveScheme},{resolveSurface},{compilePlan,applyPlan,clearPlan,bindRenderParts},{nextThemeSheetMetrics}]=await Promise.all([
     import('/src/engine/theme-next/scheme.ts'),import('/src/ui/presentation/next-surfaces.ts'),import('/src/ui/presentation/next-render-plan.ts'),import('/src/ui/presentation/next-theme-sheet.ts')
   ]);
   const color=hex=>({kind:'literal',hex});
@@ -83,7 +83,7 @@ async function prepareProjectionFixture() {
       const resolved=resolveSurface({viewId:'one',hostId:'header.button',instanceId:'fixture/'+i},surface,
         {hostId:'header.button',base:{...patch,layers:[{paint:solid('#ffffff')}]}},'default',{urlOf:()=>undefined,revision:'proof'},active,active);
       schemesSeen.add(resolved.scheme);
-      const p=compilePlan(resolved,{controlKind:'button'});plans.set(el,p);rows.push({el,p,resolved});preExistingInline+=el.style.length;
+      const p=bindRenderParts(compilePlan(resolved,{controlKind:'button'}),[],root);plans.set(el,p);rows.push({el,p,resolved});preExistingInline+=el.style.length;
     }
     const solvedMs=performance.now()-start;
     for(const [host,p] of plans)apply(host,p,plans);
@@ -102,7 +102,7 @@ async function prepareProjectionFixture() {
   }
   function pixels(opacity,effect,negative=false){
     clear();
-    const root=makeRoot();const host=document.createElement('div');host.className='theme-vi-proof-parent';host.style.cssText='position:absolute;left:30px;top:20px;width:150px;height:140px;overflow:visible;';
+    const root=makeRoot();const host=document.createElement('div');host.className='theme-vi-proof-parent presentation-host-target';host.style.cssText='position:absolute;left:30px;top:20px;width:150px;height:140px;overflow:visible;';
     root.root.append(host);
     const surface=resolve('card','parent',root.surface,root.scheme,{opacity,layers:[
       {id:'base',paint:solid('#0000ff')},{id:'top',paint:solid('#ff0000'),opacity:.5,rotation:effect==='rotate'?8:0,scale:effect==='blur'||effect==='clip'?1.0001:1,blendMode:effect==='blend'?'screen':'normal'}
@@ -112,7 +112,7 @@ async function prepareProjectionFixture() {
     button.style.cssText='position:absolute;left:80px;top:72px;width:88px;height:42px;outline:4px solid rgb(255,128,0);border:none;';
     const inner=document.createElement('span');inner.dataset.nextInk='body';inner.textContent='Next';button.append(inner);host.append(button);
     const child=resolve('card.action','child',surface,root.scheme,{layers:[{paint:{kind:'empty'}}]}, {cornerRadius:0});
-    const plans=new Map([[root.root,root.plan],[host,compilePlan(surface)],[button,compilePlan(child,{controlKind:'button'})]]);
+    const plans=new Map([[root.root,root.plan],[host,bindRenderParts(compilePlan(surface),[],root.root)],[button,bindRenderParts(compilePlan(child,{controlKind:'button'}),[{kind:'body',target:inner}],host)]]);
     for(const [el,p] of plans)apply(el,p,plans);
     const stack=[...host.children].find(x=>x.dataset.nextDecoration?.includes('@stack'));
     // Blur is intentionally the trusted component's own effect, not a new

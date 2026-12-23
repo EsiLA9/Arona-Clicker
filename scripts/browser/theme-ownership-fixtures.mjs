@@ -1,5 +1,6 @@
 /** Theme VII independent expected behavior. Test-only; never imported by production. */
 export const expectations = Object.freeze({
+  '#vii-readable-text': {entry:'Independent content host on opaque panel fixture',role:'content',allowed:['body'],forbidden:['background','radius','padding'],fixed:'Known readable text requires no protection'},
   '#vii-none': {entry:'renderWorkspaceColumn(surface:none)', role:'structure', allowed:[], forbidden:['background','box-shadow','position','isolation'], fixed:'No own paint; solid backing is visible'},
   '#vii-panel': {entry:'renderWorkspaceColumn(surface:panel)', role:'surface', allowed:['background','edge','content'], forbidden:['position','isolation','padding'], fixed:'One panel paint'},
   '#vii-plain': {entry:'Unregistered wrapper around marked shell', role:'structure', allowed:[], forbidden:['background','box-shadow'], fixed:'No own paint'},
@@ -17,8 +18,8 @@ export const expectations = Object.freeze({
   '[data-open-spot-gacha]': {entry:'Production recruitment button', role:'surface', allowed:['background','edge','ink'], forbidden:['unowned geometry'], fixed:'Independently interactive'},
 });
 export async function mountColumns(){
-  const [{renderWorkspaceColumn},{createThemedUIContext}]=await Promise.all([
-    import('/src/ui/components/shared/workspace-frame.ts'),import('/src/ui/controller/controller-theme.ts')]);
+  const [{renderWorkspaceColumn},{createThemedUIContext},{renderUIHost}]=await Promise.all([
+    import('/src/ui/components/shared/workspace-frame.ts'),import('/src/ui/controller/controller-theme.ts'),import('/src/ui/presentation/presentation-service.ts')]);
   const context=createThemedUIContext(__ui);
   for(const [type,left] of [['none',25],['panel',325]]){
     const box=document.createElement('aside');box.id='vii-box-'+type;
@@ -27,14 +28,21 @@ export async function mountColumns(){
       content:'<input aria-label="audit" value="unchanged" style="position:absolute;width:75px;height:20px;left:4px;top:4px" />'},'theme-ownership');
     box.firstElementChild.id='vii-'+type;__ui.root.append(box);
   }
+  const known=document.createElement('aside');known.id='vii-readable-box';
+  known.style.cssText='position:fixed;left:625px;top:200px;width:280px;height:120px;display:grid;z-index:9999;background:rgb(50,20,30)';
+  known.innerHTML=renderUIHost(context,{hostId:'vii-proof-panel',surface:'panel',className:'vii-proof-readable',
+    attributes:{'data-next-instance':'vii-proof-readable-panel'},
+    content:'<span id="vii-readable-text" class="chat-narration-text" data-next-host-id="narration" data-next-instance="vii-readable-ink" data-ui-host-intent="body" data-next-ink="body">Known readable ink</span>'});
+  __ui.root.append(known);
   const b=document.querySelector('#theme-palette-btn');if(!b)throw Error('Actual palette button missing');
   b.style.position='sticky';const plain=document.createElement('div'),w=document.createElement('div');
-  plain.id='vii-plain';w.id='vii-shell';w.dataset.themeHostId='shell';w.style.background='rgb(30,40,50)';
+  plain.id='vii-plain';w.id='vii-shell';w.dataset.themeHostId='shell';w.dataset.uiHostIntent='structure';w.dataset.uiHostBacking='unknown';w.style.background='rgb(30,40,50)';
   b.before(plain);plain.append(w);w.append(b);
   globalThis.viiButton=b;globalThis.viiNone=document.querySelector('#vii-none');
 }
 export function removeColumns(){
   for(const type of ['none','panel'])document.querySelector('#vii-box-'+type)?.remove();
+  document.querySelector('#vii-readable-box')?.remove();
   const plain=document.querySelector('#vii-plain');if(plain&&globalThis.viiButton){plain.before(globalThis.viiButton);plain.remove();}
   if(globalThis.viiButton)globalThis.viiButton.style.removeProperty('position');
   delete globalThis.viiButton;delete globalThis.viiNone;

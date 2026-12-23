@@ -16,11 +16,12 @@ export async function runThemeConsumerProof({send,evaluate,wait,clickVisible,wat
   const visual=async selector=>evaluate(`(()=>{
     const el=${find(selector)};if(!el)return null;
     const receipt=consumerProof.ctrl.themeSession.receipt(el), read=getComputedStyle(el);
+    const plan=receipt?.effectivePlan??receipt?.plan;
     const normalize=value=>{const canvas=document.createElement('canvas').getContext('2d');canvas.fillStyle=value;return canvas.fillStyle;};
-    const expected=k=>{const e=document.createElement('span');e.style.color=receipt?.plan.vars[k]||'';return e.style.color};
+    const expected=k=>{const e=document.createElement('span');e.style.color=plan?.vars[k]||'';return e.style.color};
     const body=el.querySelector('[data-next-ink=body]');
-    return {key:receipt?.plan.key,raw:receipt?.plan.vars['--ac-primary'],primary:normalize(read.getPropertyValue('--ac-primary')),
-      state:el.dataset.nextSurfaceState,hover:el.matches(':hover'),color:read.color,background:read.backgroundColor,edge:read.borderTopColor,edgeWidth:read.borderTopWidth,expectedEdge:expected('--next-surface-edge-ink'),actualBody:body?getComputedStyle(body).color:null,expectedBody:expected('--next-surface-body-ink'),childPaints:el.querySelectorAll('[data-next-decoration]').length};
+    return {key:receipt?.control?.key,output:receipt?.hasOutput,planKey:plan?.key,raw:plan?.vars['--ac-primary'],primary:normalize(read.getPropertyValue('--ac-primary')),
+      state:receipt?.currentState,marker:el.dataset.nextSurfaceState,hover:el.matches(':hover'),color:read.color,background:read.backgroundColor,edge:read.borderTopColor,edgeWidth:read.borderTopWidth,expectedEdge:expected('--next-surface-edge-ink'),actualBody:body?getComputedStyle(body).color:null,expectedBody:expected('--next-surface-body-ink'),childPaints:el.querySelectorAll('[data-next-decoration]').length};
   })()`);
   const nativeHover=async selector=>{
     const p=await evaluate(`(()=>{const el=${find(selector)};el.scrollIntoView({block:'nearest'});const r=el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
@@ -58,7 +59,7 @@ export async function runThemeConsumerProof({send,evaluate,wait,clickVisible,wat
     if(!await exists(card))await clickVisible('[data-column-action="tools:spot"]');
     await wait(async()=>Boolean((await visual(card))?.key),'printer has no plan');
     const first=await visual(card),second=await visual(sibling);
-    assert.equal(first.primary,'#97405e');assert.equal(second.primary,'#35816b');assert.notDeepEqual(first.key,second.key);
+    assert.equal(first.primary,'#97405e');assert.equal(second.primary,'#35816b');assert.notDeepEqual(first.key,second.key);assert.ok(first.output&&second.output,'the two real cards must be themed surfaces');
     await nativeHover(btn);
     const hovered=await wait(async()=>{const info=await visual(btn);return info?.state==='hover'&&info;},'native hover did not produce hover plan');
     const disabled=await visual(lockedBtn);assert.equal(disabled?.state,'disabled');assert.equal(await evaluate(find(lockedBtn)+'.disabled'),true);
@@ -69,6 +70,7 @@ export async function runThemeConsumerProof({send,evaluate,wait,clickVisible,wat
       await new Promise(resolve=>setTimeout(resolve,350));
       const result=await visual(selector);
       assert.equal(result.state,state,'combined hover precedence');
+      assert.ok(result.output&&result.expectedBody&&result.expectedEdge,'missing real state paint');
       assert.equal(result.actualBody,result.expectedBody,'real state body does not match committed plan');
       assert.equal(result.edge,result.expectedEdge,'real state edge does not match committed plan');
       assert.ok(parseFloat(result.edgeWidth)>0,'real button lost its fixed edge width');
@@ -94,7 +96,7 @@ export async function runThemeConsumerProof({send,evaluate,wait,clickVisible,wat
     const origin=await visual(gacha);assert.ok(origin?.key);
     await clickVisible(gacha);await wait(()=>exists('.app-modal .modal-panel'),'Gacha native portal did not open');
     const modal=await wait(async()=>{const info=await visual('.app-modal .modal-panel');return info?.key&&info;},'body portal has no live receipt');
-    assert.equal(modal.primary,origin.primary,'body-level modal lost opener colors');
+    assert.equal(modal.primary,origin.primary,'body-level modal lost opener colors');assert.ok(modal.output,'follow modal panel has no output');
     await shot('portal');await clickVisible('.app-modal .modal-close');
     await wait(async()=>!await exists('.app-modal .modal-panel'),'portal did not close');
     report.scenes.portal={origin,modal};
@@ -139,10 +141,10 @@ export async function runThemeConsumerProof({send,evaluate,wait,clickVisible,wat
     await wait(()=>evaluate("document.body.innerText.includes('配色验收消息')"),'fixture Story talklet did not reach live UI');
     const history=()=>evaluate(`(()=>({
       messages:[...document.querySelectorAll('[data-flow-entry-key]')].map(x=>[x.getAttribute('data-flow-entry-key'),x.textContent.trim()]),
-      storyLog:JSON.stringify(consumerProof.game.state.storyLog),bubbles:[...document.querySelectorAll('.chat-bubble')].map(x=>({text:x.textContent.trim(),key:consumerProof.ctrl.themeSession.receipt(x)?.plan.key})),
+      storyLog:JSON.stringify(consumerProof.game.state.storyLog),bubbles:[...document.querySelectorAll('.chat-bubble')].map(x=>({text:x.textContent.trim(),key:consumerProof.ctrl.themeSession.receipt(x)?.control?.key,output:consumerProof.ctrl.themeSession.receipt(x)?.hasOutput})),
     }))()`);
     const beforeChat=await history();assert.ok(beforeChat.messages.some(x=>x[1].includes('配色验收消息')));
-    assert.ok(beforeChat.bubbles.some(x=>x.key&&x.text.includes('配色验收消息')));
+    assert.ok(beforeChat.bubbles.some(x=>x.key&&x.output&&x.text.includes('配色验收消息')));
     if(!await exists('[data-theme-float].open'))await clickVisible('#theme-palette-btn');
     await clickVisible('[data-theme-lab]');
     await clickVisible('.theme-lab [data-pipeline=legacy]');await wait(()=>evaluate('!consumerProof.ctrl.nextTheme'),'Legacy route did not switch');

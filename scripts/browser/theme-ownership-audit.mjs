@@ -80,8 +80,8 @@ async function snapshot(selectors,properties,markers,controller){
     const hit=(matrix.width>0&&matrix.height>0)?doc.elementFromPoint(matrix.left+matrix.width/2,matrix.top+matrix.height/2):null;
     controlRows.push({...id(e),key:key(e),expectations:matchedCoverage,viewId:session.viewId,
       business:e.getAttribute('data-column-key')??e.getAttribute('data-ui-spot-card')??e.getAttribute('data-open-spot-gacha')??null,
-      intent:receipt?.control?.intent??null,parts:safe(receipt?.ownership),sourceChains:safe(receipt?.sourceChains),
-      relation:safe(receipt?.control),samples:safe(receipt?.currentSamples??receipt?.samples),stateDriver:receipt?.stateDriver??null,
+      intent:receipt?.intent??receipt?.control?.intent??null,parts:safe(receipt?.parts??receipt?.ownership),sourceChains:safe(receipt?.sourceChains),
+      relation:safe(receipt?.control),contentInk:safe(receipt?.contentInk??p?.contentInk),samples:safe(receipt?.currentSamples??receipt?.samples),stateDriver:receipt?.stateDriver??null,
       plan:p?{key:p.key,vars:Object.keys(p.vars??{}),styles:p.styles,attrs:p.attrs,childIds:p.children?.map(row=>row.layerId)}:null,
       noPlan:!p?(c.nextTheme?(receipt?'relation-only/support': 'no production receipt'):'Legacy (no analogous writer plan)'):null,
       inline:Object.fromEntries(Array.from(e.style??[]).map(k=>[k,{value:e.style.getPropertyValue(k),priority:e.style.getPropertyPriority(k)}])),
@@ -96,7 +96,7 @@ async function snapshot(selectors,properties,markers,controller){
     service:nextThemeSheetMetrics(doc),rules:doc.querySelectorAll('[data-next-rule]').length,decorations:doc.querySelectorAll('[data-next-decoration]').length,
     counts:{work:{...session.work},theme:{...session.cache?.counts},surface:{...session.cache?.surfaces?.counts},
       // Ink and subscription counters did not exist on the 0747 baseline: retain unknown rather than impute zero.
-      ink:session.cache?.inkCounts??null,subscriptions:session.subscriptionCount??null},unreadableStyles:unreadable,
+      ink:session.cache?.surfaces?.counts?.ink===undefined?null:{surface:session.cache.surfaces.counts.ink,content:session.cache.counts.contentInk??null},subscriptions:session.bindings&&[...session.bindings.values()].some(b=>'stateDriven' in b)?[...session.bindings.values()].filter(b=>b.stateDriven===true).length:null},unreadableStyles:unreadable,
     sheets:[...doc.adoptedStyleSheets].map(s=>Array.from(s.cssRules,r=>r.cssText))};
 }
 /** All three controls visibly or structurally fail: no dependence on a plan. */
@@ -164,10 +164,26 @@ export async function runThemeOwnershipAudit(api) {
     if(baseline){for(const [key,bad] of Object.entries(checks))assert.equal(bad,true,'baseline did not reproduce '+key);}
     else{
       for(const [key,bad] of Object.entries(checks))assert.equal(bad,false,'regression '+key);
-      assert.equal(unpainted.plan?.childIds?.length??0,0,'structural none has drawing plan');
+      assert.equal(unpainted.plan,null,'structural none must not have a placeholder plan');
+      assert.equal(shell.plan,null,'structural fixed backing must not receive a drawing plan');
+      assert.equal(shell.samples?.confidence,'unknown','unknown fixed business backing not reported');
+      assert.deepEqual(button.relation?.backingParent,shell.key,'fixed business backing was skipped as if transparent');
+      assert.notDeepEqual(button.relation?.styleParent,shell.key,'non-provider wrapper was mistaken for CSS source');
       assert.ok(equalRgb(probe.pixels.none,[50,20,30]),'none covered its fixture backing');
       assert.equal(ink.style['padding-top'],narration.style['padding-top'],'ordinary narration padding changed');
-      assert.equal(ink.style['border-top-left-radius'],narration.style['border-top-left-radius'],'ordinary narration radius changed');
+      assert.ok(!ink.plan?.attrs?.['data-next-surface'] && !ink.plan?.childIds?.length,'narration obtained a generic surface');
+      if(ink.contentInk?.plate){
+        assert.match(ink.contentInk.reason,/^(unknown-background-protected|conflicting-background-protected)$/,'ordinary narration used unverified plate');
+        assert.equal(ink.style['border-top-left-radius'],'4px','only existing local protection geometry allowed');
+      }else{
+        assert.equal(ink.style['background-color'],'rgba(0, 0, 0, 0)','readable narration gained a background');
+        assert.equal(ink.style['border-top-left-radius'],narration.style['border-top-left-radius'],'readable narration radius changed');
+      }
+      const readable=actual(probe,'#vii-readable-text');
+      assert.notEqual(readable.samples?.confidence,'unknown','known opaque fixture backing was not resolved');
+      assert.equal(readable.contentInk?.plate,undefined,'known readable fixture obtained a protection plate');
+      assert.equal(readable.style['background-color'],'rgba(0, 0, 0, 0)','known readable fixture painted a permanent background');
+      assert.equal(readable.style['border-top-left-radius'],'0px');
     }
     assert.ok(panel.box[2]>0&&panel.box[3]>0,'panel comparison missing');
     assert.ok(equalRgb(returns.pixels.none,[50,20,30]),'legacy backing restoration invalid');

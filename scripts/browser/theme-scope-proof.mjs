@@ -52,7 +52,7 @@ function visual(selector){
   const safe=x=>JSON.parse(JSON.stringify(x??null,(_k,v)=>v instanceof HTMLElement?{tag:v.tagName,id:v.id}:v instanceof Map?[...v]:v instanceof Set?[...v]:v));
   const title=el.querySelector('.mini-card-title,[data-next-ink=body]'),img=el.querySelector('[data-next-card-picture] img');
   const plan=receipt?.plan;
-  return {key:plan?.key??null,primary:color(cs.getPropertyValue('--ac-primary').trim()),
+  return {key:receipt?.control?.key??null,output:receipt?.hasOutput??false,planKey:plan?.key??null,primary:color(cs.getPropertyValue('--ac-primary').trim()),
     planPrimary:color(plan?.vars['--ac-primary']),state:el.dataset.nextSurfaceState,status:el.matches(':hover'),
     color:cs.color,title:title?getComputedStyle(title).color:null,background:cs.backgroundColor,backgroundImage:cs.backgroundImage,
     edge:cs.borderTopColor,width:cs.borderTopWidth,opacity:cs.opacity,filter:cs.filter,
@@ -137,7 +137,8 @@ export async function runThemeScopeProof(api){
         await clickVisible(button);
         row.portal=await wait(async()=>{const r=await read(modal);return r?.key&&r},'actual body portal was not opened');
         row.wrapper=await read('.app-modal');
-        row.portalOpener=await evaluate(`(()=>{const o=themeVIScope.ctrl.modal.presentationOpener(document.querySelector('.app-modal'));return o?{html:o.outerHTML.slice(0,900),connected:o.isConnected,receipt:themeVIScope.ctrl.themeSession.receipt(o)?.plan.key}:null})()`);
+        row.portalOpener=await evaluate(`(()=>{const o=themeVIScope.ctrl.modal.presentationOpener(document.querySelector('.app-modal'));return o?{html:o.outerHTML.slice(0,900),connected:o.isConnected,receipt:themeVIScope.ctrl.themeSession.receipt(o)?.control?.key}:null})()`);
+        assert.ok(row.wrapper.key&&row.portalOpener?.receipt,'modal relation missing');assert.deepEqual(row.wrapper.control.themeParent,row.portalOpener.receipt,'opener must be the real instance');assert.deepEqual(row.portal.control.backingParent,row.wrapper.key,'panel needs actual scrim backing');assert.equal(row.wrapper.samples.confidence,'unknown');assert.deepEqual(row.wrapper.vars,[]);assert.deepEqual(row.wrapper.styles,[]);assert.equal(row.wrapper.children.length,0);
         assert.equal(row.portal.primary,reach==='subtree'?red:row.root.primary,'cross-group portal scope mismatch');
         const last=modal+' [data-next-host-id],'+modal+' [data-theme-host-id]';
         row.portalEnd=await read(last);
@@ -212,7 +213,8 @@ export async function runThemeScopeProof(api){
       {
         await clickVisible(button);row.portal=await wait(async()=>{const info=await read(modal);return info?.key&&info},'policy exit portal');
         row.wrapper=await read('.app-modal');
-        row.portalOpener=await evaluate(`(()=>{const o=themeVIScope.ctrl.modal.presentationOpener(document.querySelector('.app-modal'));return o?{html:o.outerHTML.slice(0,900),connected:o.isConnected,receipt:themeVIScope.ctrl.themeSession.receipt(o)?.plan.key}:null})()`);
+        row.portalOpener=await evaluate(`(()=>{const o=themeVIScope.ctrl.modal.presentationOpener(document.querySelector('.app-modal'));return o?{html:o.outerHTML.slice(0,900),connected:o.isConnected,receipt:themeVIScope.ctrl.themeSession.receipt(o)?.control?.key}:null})()`);
+        assert.ok(row.wrapper.key&&row.portalOpener?.receipt,'modal relation missing');assert.deepEqual(row.wrapper.control.themeParent,row.portalOpener.receipt);assert.deepEqual(row.portal.control.backingParent,row.wrapper.key);assert.equal(row.wrapper.samples.confidence,'unknown');assert.deepEqual(row.wrapper.vars,[]);assert.deepEqual(row.wrapper.styles,[]);assert.equal(row.wrapper.children.length,0);
         assert.equal(row.wrapper.ownership.mode,policyReach==='subtree'&&reentry!==true?'own':'follow','overlay paint ownership');
         assert.equal(row.portal.ownership.mode,row.wrapper.ownership.mode,'panel paint ownership');
         assert.ok(row.portal.sources.colors.some(s=>s.owner.hostId==='card'),'logical card color source lost');

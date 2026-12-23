@@ -33,7 +33,21 @@ function install(cold) {
         };
       }
     },
-    receipt(el){for(let node=el;node;node=node.parentElement){if(lastPlan.has(node))return lastPlan.get(node);}return null;},
+    receipt(el){
+      const session=(globalThis.replayProof?.ctrl??globalThis.__ui)?.themeSession;
+      const chain=[];
+      for(let node=el;node;node=node.parentElement){
+        const live=session?.receipt(node);
+        if(!live?.control)continue;
+        const written=lastPlan.get(node);
+        chain.push({direct:node===el,key:live.control.key,epoch:live.epoch,intent:live.intent,hasOutput:live.hasOutput,
+          planKey:live.plan?.key??null,transaction:written?.transaction??null,writeEpoch:written?.epoch??null,
+          generic:node.hasAttribute('data-next-surface'),vars:Object.keys(live.plan?.vars??{}),styles:Object.keys(live.plan?.styles??{})});
+      }
+      // The actual registered container and the CSS writer are different
+      // evidence. A structural host does not borrow its ancestor's receipt.
+      return {exact:chain[0]?.direct?chain[0]:null,containing:chain[0]??null,writer:chain.find(row=>row.hasOutput)??null};
+    },
     snapshot:()=>({armed,starts,calls,transactions}),
   };
   if (!cold) guard.block=value=>{armed=value;};
@@ -141,7 +155,8 @@ async function exercise(api,report) {
         const style=getComputedStyle(el);
         return {text:(el.innerText||el.textContent||el.getAttribute('aria-label')||'').trim().slice(0,64),
           instance:el.dataset.uiSpotCard||el.dataset.workspaceColumn||el.dataset.themeInstanceId,
-          host:el.dataset.themeHostId,receipt:__themeGuard.receipt(el),colors:[style.color,style.backgroundColor,style.borderTopColor]};
+          host:el.dataset.themeHostId??el.dataset.nextHostId,slot:el.hasAttribute('data-workspace-column'),generic:el.hasAttribute('data-next-surface'),
+          receipt:__themeGuard.receipt(el),colors:[style.color,style.backgroundColor,style.borderTopColor]};
       }).slice(0,${count})`);return visible.length===count?visible:false;},'missing visible '+name+' '+selector,6500);
     report.evidence[name]=rows;
     assert.equal(rows.length,count,name);
@@ -155,13 +170,22 @@ async function exercise(api,report) {
       // A paint can be correctly retained across a focus-only event. Tie the visible element
       // to its actual committed host, not an unrelated transaction in the same time window.
       for (const row of rows) {
-        const r=row.receipt;
-        assert.ok(r?.key.viewId && r.key.instanceId && r.key.hostId && r.epoch>0,name+' lacks actual surface receipt');
-        assert.ok(state.transactions.some(t=>t.id===r.transaction && t.method==='prepare'),name+' lacks prepared plan');
-        assert.ok(state.transactions.some(t=>t.id===r.transaction && t.method==='commit' && t.keys.some(k=>k.viewId===r.key.viewId && k.hostId===r.key.hostId && k.instanceId===r.key.instanceId)),name+' lacks committed plan');
-        if(row.host)assert.equal(r.key.hostId,row.host,name+' wrong visual owner');
+        const {exact,containing,writer}=row.receipt;
+        assert.ok(containing?.key?.viewId&&containing.key.instanceId&&containing.key.hostId&&containing.epoch>0,name+' lacks live registered context');
+        if(row.host){assert.ok(exact,name+' marked host lacks direct registration');assert.equal(exact.key.hostId,row.host,name+' wrong direct registration');}
+        if(exact&&!exact.hasOutput){
+          assert.equal(exact.planKey,null,name+' no-output host has a plan');assert.equal(exact.generic,false,name+' no-output host retained generic paint marker');
+        }
+        if(row.slot){
+          assert.equal(row.generic,false,'column slot must not become another surface');
+          assert.equal(row.colors[1],'rgba(0, 0, 0, 0)','column slot gained a bottom plate');
+        }
+        assert.ok(writer?.hasOutput&&writer.transaction&&writer.planKey,name+' lacks actual writer on its physical path');
+        assert.deepEqual(writer.planKey,writer.key,name+' writer belongs to a different instance');
+        assert.ok(state.transactions.some(t=>t.id===writer.transaction&&t.method==='prepare'),name+' lacks prepared writer output');
+        assert.ok(state.transactions.some(t=>t.id===writer.transaction&&t.method==='commit'&&t.keys.some(k=>k.viewId===writer.key.viewId&&k.hostId===writer.key.hostId&&k.instanceId===writer.key.instanceId)),name+' lacks committed writer output');
       }
-      if(count>1)assert.equal(new Set(rows.map(r=>JSON.stringify(r.receipt.key))).size,count,name+' merged live instances');
+      if(count>1)assert.equal(new Set(rows.map(r=>JSON.stringify(r.receipt.containing.key))).size,count,name+' merged live instances');
     }
     if(['selector','columns','cards','editor','recipe','character','replay'].includes(name)){
       const shot=await api.send('Page.captureScreenshot',{format:'png'});

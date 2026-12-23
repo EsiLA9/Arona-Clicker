@@ -42,7 +42,7 @@ export async function runThemeSampleProof(api){
   const counters=()=>evaluate('__ui.game.gachaService.countersOf('+q(pool)+')');
   const balance=()=>evaluate("__ui.game.getView().resources['base:resource:pyroxene']??0");
   const card=key=>'[data-ui-spot-card='+q(mod+':spot:'+key)+']',gacha=key=>'[data-open-spot-gacha='+q(mod+':spot:'+key)+']';
-  const receipt=s=>evaluate('(()=>{const el=document.querySelector('+q(s)+');if(!el)return null;const r=__ui.themeSession.receipt(el),c=getComputedStyle(el);const plan=r?.plan;const color=value=>{if(!value)return "";const ctx=document.createElement("canvas").getContext("2d");ctx.fillStyle=value;return ctx.fillStyle;};return {key:plan?.key??null,owner:r?.ownership?.mode??null,vars:Object.keys(plan?.vars??{}),styles:Object.keys(plan?.styles??{}),primary:color(c.getPropertyValue("--ac-primary").trim()),background:c.backgroundColor,color:c.color,control:r?.control?.key??null,sourceOwners:r?.sourceChains?.colors.map(s=>s.owner.hostId)??[]};})()');
+  const receipt=s=>evaluate('(()=>{const el=document.querySelector('+q(s)+');if(!el)return null;const r=__ui.themeSession.receipt(el),c=getComputedStyle(el);const plan=r?.plan;const color=value=>{if(!value)return "";const ctx=document.createElement("canvas").getContext("2d");ctx.fillStyle=value;return ctx.fillStyle;};return {key:r?.control?.key??null,output:r?.hasOutput??false,planKey:plan?.key??null,backing:r?.control?.backingParent??null,themeParent:r?.control?.themeParent??null,samples:r?.samples??null,children:plan?.children?.length??0,owner:r?.ownership?.mode??null,vars:Object.keys(plan?.vars??{}),styles:Object.keys(plan?.styles??{}),primary:color(c.getPropertyValue("--ac-primary").trim()),background:c.backgroundColor,color:c.color,control:r?.control?.key??null,sourceOwners:r?.sourceChains?.colors.map(s=>s.owner.hostId)??[]};})()');
   async function clearMovement(){
     for(let i=0;i<100;i++){
       if(!await evaluate('__ui.game.story.isBlockingMovement()'))return;
@@ -103,9 +103,10 @@ export async function runThemeSampleProof(api){
       const panel=await receipt('.app-modal .modal-panel'),overlay=await receipt('.app-modal');
       assert.ok(panel?.key&&overlay?.key,c.key+' missing live modal receipts');
       assert.equal(panel.owner,c.expected,c.key);assert.equal(overlay.owner,c.expected,c.key);
+      assert.deepEqual(panel.backing,overlay.key,'panel should sample the actual scrim');assert.deepEqual(overlay.themeParent,row.button.key,'portal must preserve the real opener');assert.equal(overlay.samples.confidence,'unknown');assert.deepEqual(overlay.vars,[]);assert.deepEqual(overlay.styles,[]);assert.equal(overlay.children,0);
       assert.ok(panel.sourceOwners.includes('card')||c.reach!=='subtree','logical card source missing');
       if(c.expected==='own'){assert.deepEqual(panel.vars,[]);assert.deepEqual(panel.styles,[]);}
-      else assert.equal(panel.primary,c.reach==='subtree'?'#b52840':row.root.primary,c.key+' portal color');
+      else { assert.ok(panel.output,'follow panel missing output');assert.equal(panel.primary,c.reach==='subtree'?'#b52840':row.root.primary,c.key+' portal color'); }
       row.panel=panel;row.overlay=overlay;
       await clickVisible('.app-modal [data-gacha-scope-switch] [data-scope="global"]');
       assert.equal(await visible('.app-modal [data-scope-panel="global"]'),true);
@@ -119,7 +120,7 @@ export async function runThemeSampleProof(api){
         await clickVisible('.app-modal [data-scope-panel="own"] [data-gacha='+q(pool)+'][data-gacha-count="1"]');
         await wait(async()=>(await counters()).pulls===before.pulls+1,'one recruit did not settle');await settle();
         row.draw={before,after:await counters(),amountBefore,amountAfter:await balance(),afterReplacement:await receipt('.app-modal .modal-panel')};
-        assert.equal(row.draw.amountAfter,amountBefore-120,'actual debit');
+        assert.equal(row.draw.amountAfter,amountBefore-120,'actual debit');assert.equal(row.draw.after.pulls-row.draw.before.pulls,1,'one business draw');
         assert.equal(row.draw.afterReplacement.owner,'own');
       }
       await camera(c.key);await clickVisible('.app-modal .modal-close');await settle();
