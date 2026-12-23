@@ -6,6 +6,12 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0752-theme-ownership-proof]] | 跑完十五项和原有双管线门禁 |
+| [[ai/plan/task-0751-theme-ownership-lifetime]] | 拆分关系与写入生命周期并补角色往返 |
+| [[ai/plan/task-0750-theme-layout-boundary]] | 迁移 none/panel 与旁白双入口 |
+| [[ai/plan/task-0749-theme-output-ownership]] | 分流纯关系、变量、内容、通用及专用输出 |
+| [[ai/plan/task-0748-theme-host-intent]] | 接通两路共用模板意图和实例差异 |
+| [[ai/plan/task-0747-theme-ownership-audit]] | 固化两路模板与视觉目标清单 |
 | [[ai/plan/task-0746-theme-controls-repair]] | 固化招募弹窗与显式父级反例，修复后交付增量验证和实机样例 |
 | [[ai/plan/task-0745-theme-style-presets]] | Theme VI 首项，限定制作方写死的简单样式与开放选择 |
 | [[ai/plan/task-0744-theme-control-proof]] | 交付浏览器对照与手动验收入口 |
