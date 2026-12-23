@@ -99,7 +99,7 @@ export class NextThemeSession {
       const panel=modal.querySelector('.modal-panel');
       if(modal!==c.themeTool.panel && !(panel && c.modal.owns(panel)))continue;
       const opener=c.modal.presentationOpener(modal);
-      const owner=liveConsumers.find(item=>item.host===opener?.closest('[data-theme-host-id]'))?.surface??next.canvas;
+      const owner=liveConsumers.find(item=>item.host===opener?.closest('[data-theme-host-id],[data-next-host-id]'))?.surface??next.canvas;
       const portal=next.resolveHost({viewId:this.viewId,hostId:'overlay',instanceId:modal===c.themeTool.panel?'lab':'modal'},owner);
       entries.set(modal,{host:modal,plan:compilePlan(portal,{paint:false})});
       diag.push({id:portal.key.hostId+':'+portal.key.instanceId,label:portal.key.hostId,ink:portal.ink});

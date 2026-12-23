@@ -247,11 +247,11 @@ function renderChoiceCard(
       const bindings = completed ? '' : preview ? ' data-story-editor-click-option'
         : authoring ? ` data-authoring-preview-option="${ctx.escapeHtml(choice.id ?? String(index))}" data-preview-token="${ctx.escapeHtml(token ?? '')}"`
         : ` data-story-choice="${index}" data-story-choice-id="${ctx.escapeHtml(choice.id ?? String(index))}"${token ? ` data-story-token="${ctx.escapeHtml(token)}"` : ''}`;
-      let indicator = '<span class="choice-option-arrow">↗</span>';
-      if (completed) indicator = choice.id === selectedOptionId ? '<small class="choice-option-locked">已选择</small>' : '';
+      let indicator = '<span class="choice-option-arrow" data-next-ink="icon">↗</span>';
+      if (completed) indicator = choice.id === selectedOptionId ? '<small class="choice-option-locked" data-next-ink="muted">已选择</small>' : '';
       const tag = preview ? 'div' : 'button';
       const button = `
-      <${tag} class="choice-option"${ctx.next?` data-theme-host-id="card.action" data-next-instance="${ctx.escapeHtml(choice.id??String(index))}" data-theme-state="${completed?'disabled':'inactive'}"`:''}${bindings} ${completed ? 'disabled' : ''}>
+      <${tag} class="choice-option" data-next-host-id="card.action" data-next-instance="${ctx.escapeHtml(choice.id??String(index))}" data-theme-state="${completed?'disabled':'inactive'}"${bindings} ${completed ? 'disabled' : ''}>
         <span class="choice-option-text" data-next-ink="body">${ctx.escapeHtml(choice.text)}</span>
         ${indicator}
       </${tag}>`;
@@ -260,8 +260,8 @@ function renderChoiceCard(
     })
     .join('');
   return `
-    <div class="choice-card choice-card--${align}">
-      <div class="choice-card-header"><span class="choice-card-bar"></span><span class="choice-card-title">选项</span></div>
+    <div class="choice-card choice-card--${align}" data-next-host-id="card">
+      <div class="choice-card-header"><span class="choice-card-bar"></span><span class="choice-card-title" data-next-ink="body">选项</span></div>
       <div class="choice-card-options">${rows}</div>
     </div>`;
 }
@@ -282,7 +282,7 @@ export function renderStoryClickPreview(ctx: UIContext, interaction: StoryClickI
   }
   if (interaction.kind === 'choice') {
     const options = (interaction.options ?? []).map((option, index) => ({ id: option.id ?? String(index), text: option.text ?? '' }));
-    if (!options.length) return '<div class="chat-current story-editor-click-preview"><div class="choice-card choice-card--right"><div class="choice-card-header"><span class="choice-card-bar"></span><span class="choice-card-title">选项</span></div><div class="story-editor-click-empty">尚未添加选项</div></div></div>';
+    if (!options.length) return '<div class="chat-current story-editor-click-preview"><div class="choice-card choice-card--right" data-next-host-id="card"><div class="choice-card-header"><span class="choice-card-bar"></span><span class="choice-card-title" data-next-ink="body">选项</span></div><div class="story-editor-click-empty" data-next-ink="muted">尚未添加选项</div></div></div>';
     const optionAddon = previewOptions.choiceOptionAddon;
     const card = renderChoiceCard(ctx, options, options.map((_, index) => index), 'right', undefined, true, optionAddon);
     return `<div class="chat-current story-editor-click-preview${optionAddon ? ' story-editor-click-preview--choice-bindings' : ''}">${card}</div>`;

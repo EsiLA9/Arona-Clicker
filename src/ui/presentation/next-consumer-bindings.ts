@@ -145,7 +145,9 @@ export interface ConsumerBinding {
 export function collectNextConsumerPlans(container:ParentNode,ctx:UIContext, parent?:ResolvedSurface):ConsumerBinding[] {
   if(!ctx.next)return [];
   const next=ctx.next, resolved=new Map<Element,ConsumerBinding>(),themes=new Map<Element,ConsumerTheme>(),handles=new Set<string>();
-  const hosts=Array.from(container.querySelectorAll<HTMLElement>('[data-theme-host-id]'));
+  // Next-only placements also exist on Legacy markup so switching never
+  // requires remounting the conversation or invoking Legacy decorations.
+  const hosts=Array.from(container.querySelectorAll<HTMLElement>('[data-theme-host-id],[data-next-host-id]'));
   for(const host of hosts){
     if(host.closest('[data-next-decoration]'))continue;
     let current=host.parentElement,ancestor:ConsumerBinding|undefined;
@@ -159,7 +161,7 @@ export function collectNextConsumerPlans(container:ParentNode,ctx:UIContext, par
     const role:Role|undefined=host.classList.contains('chat-bubble-player')?'playerBubble':undefined;
     const business=host.closest<HTMLElement>('[data-flow-entry-key],[data-column-instance],[data-ui-spot-card],[data-ui-enhancement-card]')??host;
     let instance=backing.key.instanceId+'/'+stableId(business)+(business!==host?'/'+stableId(host):'');
-    const hostId=host.dataset.themeHostId!;
+    const hostId=host.dataset.nextHostId??host.dataset.themeHostId!;
     const unique=hostId+'|'+instance;
     if(handles.has(unique)){if(!anonymous.has(host))anonymous.set(host,'host:'+ ++counter);instance+='/'+anonymous.get(host);}
     handles.add(hostId+'|'+instance);

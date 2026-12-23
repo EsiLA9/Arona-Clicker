@@ -142,6 +142,16 @@ export async function runThemeLocationProof(api){
     }
     await compare('schale-main','base:area:schale_main');
     if(!legacyOnly){
+      report.choiceInk=await evaluate(`[...document.querySelectorAll('.choice-card-title,.choice-option-text,.choice-option-locked,.choice-option-arrow')]
+        .filter(el=>el.checkVisibility()).map(el=>{
+          const host=el.closest('[data-next-host-id]');
+          const plan=__ui.themeSession.receipt(host)?.plan;
+          const temp=document.createElement('span');
+          temp.style.color=plan?.vars['--next-surface-'+el.dataset.nextInk+'-ink']||'';
+          return {label:el.innerText,key:plan?.key,expected:temp.style.color,actual:getComputedStyle(el).color};
+        })`);
+      assert.ok(report.choiceInk.some(row=>row.label==='选项'),'completed choice missing');
+      for(const row of report.choiceInk)assert.equal(row.actual,row.expected,row.label);
       report.controlInk=await verifyControlInk(api);
       await previewLab('base:area:theme_showcase');
     }
