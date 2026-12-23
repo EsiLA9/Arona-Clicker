@@ -6,6 +6,24 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0770-demo-playthrough]] | 从初入页跑通两条路线并交付 |
+| [[ai/plan/task-0769-demo-passive-stories]] | 把故事结果送回人物与设施 |
+| [[ai/plan/task-0768-demo-map-space]] | 区分预览地点与实际移动 |
+| [[ai/plan/task-0767-demo-park-world]] | 真正停放本轮并从线外恢复 |
+| [[ai/plan/task-0766-demo-area-space]] | 在区域与聊天之间原位往返 |
+| [[ai/plan/task-0765-demo-spot-services]] | 让同一座设施既能经营也能提供服务 |
+| [[ai/plan/task-0764-demo-story-click]] | 先复现五击之后仍无奖励 |
+| [[ai/plan/task-0763-demo-passive-click]] | 让每轮 Click 成为有结果的小故事 |
+| [[ai/plan/task-0762-demo-area-map]] | 验证查看、移动和切线三种操作 |
+| [[ai/plan/task-0761-demo-area-hero]] | 把左上横幅交给当前 Area |
+| [[ai/plan/task-0760-demo-private-chat]] | 验证私聊不会抢走区域 Click |
+| [[ai/plan/task-0759-demo-chat-spaces]] | 从 Hero 角键切换完整三栏，再回原句 |
+| [[ai/plan/task-0758-chat-proof]] | 比较聊天主屏和星图实机表现 |
+| [[ai/plan/task-0757-world-restore]] | 校对到第二页后切线再回来 |
+| [[ai/plan/task-0756-star-atlas]] | 单独验收可探索的星图 |
+| [[ai/plan/task-0755-chat-links]] | 跑通左右栏行动与中栏回应 |
+| [[ai/plan/task-0754-chat-click]] | 验证新消息不会冲走手上的动作 |
+| [[ai/plan/task-0753-chat-stage]] | 先验收一屏可读、可点的聊天 |
 | [[ai/plan/task-0752-theme-ownership-proof]] | 跑完十五项和原有双管线门禁 |
 | [[ai/plan/task-0751-theme-ownership-lifetime]] | 拆分关系与写入生命周期并补角色往返 |
 | [[ai/plan/task-0750-theme-layout-boundary]] | 迁移 none/panel 与旁白双入口 |

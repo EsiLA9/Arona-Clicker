@@ -46,7 +46,13 @@
 /.cache/
 /test-results/
 /playwright-report/
-/prototypes/
+!/prototypes/
+/prototypes/*
+!/prototypes/afterclass/
+/prototypes/afterclass/*
+!/prototypes/afterclass/index.html
+!/prototypes/afterclass/*.ts
+!/prototypes/afterclass/style.css
 /tests/*
 !/tests/setup.ts
 !/tests/data/

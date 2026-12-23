@@ -74,6 +74,7 @@ export default defineConfig({
       input: {
         portal: resolveEntry('index.html'),
         game: resolveEntry('src/ui/index.html'),
+        afterclass: resolveEntry('prototypes/afterclass/index.html'),
       },
     },
   },

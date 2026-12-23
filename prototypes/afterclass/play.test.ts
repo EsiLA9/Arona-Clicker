@@ -1,0 +1,58 @@
+import { it,expect,vi } from 'vitest'
+import {key} from './engine'
+it('plays chat, interruption, return, quest choice, club, both deliveries and submap',async()=>{
+ vi.useFakeTimers()
+ const storage=new Map<string,string>()
+ vi.stubGlobal('localStorage',{getItem:(key:string)=>storage.get(key),setItem:(key:string,value:string)=>storage.set(key,value)})
+ document.body.innerHTML='<main id="app"></main><div id="overlay"></div><div id="toast"></div><div id="fx"></div>'
+ Element.prototype.animate=vi.fn() as any
+ await import('./main')
+ const state=()=>JSON.parse(localStorage.getItem(key)!)
+ const c=(...list:string[])=>list.forEach(a=>{
+   const els=document.querySelectorAll<HTMLElement>('[data-act="'+a+'"]')
+   const el=els[els.length-1]
+   expect(el,a).toBeDefined()
+   el.dispatchEvent(new MouseEvent('click',{bubbles:true}))
+ })
+ const print=()=>{for(let j=0;j<8;j++)c('tap')}
+ c('take','step','step','atlas','node1','home')
+ expect(state().line).toBe(0)
+ c('atlas','node1','enter')
+ expect(state().line).toBe(1)
+ print()
+ c('area1','post','atlas','node3','unlock','node4','sub','node0','enter')
+ expect(state().w[0].step).toBe(2)
+ c('step','step','step','later')
+ print()
+ c('area1','post','person0','join','store','shop','use','train')
+ expect(state().w[0].trained).toBe(true)
+ expect(state().summary).toBe(true)
+ c('summary','close','settings','reset','erase')
+ expect(state().w[0].step).toBe(-1)
+ print()
+ c('buy0','atlas','node1','home','area1')
+ expect(state().w[0].machines[0]).toBe(1)
+ expect(state().w[0].step).toBe(-1)
+ print()
+ c('post','atlas','node1','enter')
+ print()
+ c('area1','post')
+ expect(state().summary).toBe(true)
+ expect(state().w.every((v:{step:number})=>v.step===-1)).toBe(true)
+ c('settings','reset','erase','take','step','step','tap','tap')
+ expect(state().w[0].stock).toBe(0)
+ c('switch','dm1','reply0','dm2','reply1','switch','tap','tap')
+ expect(state().w[0].stock).toBe(10)
+ expect(state().w[0].chats[0].unread).toBe(1)
+ c('switch','dm0','meetPreview','routeBack','switch')
+ expect(state().w[0].step).toBe(2)
+ c('detail','localmap','route1','routeBack','close')
+ expect(state().w[0].area).toBe(0)
+ c('switch','meetPreview','meet')
+ expect(state().w[0].area).toBe(1)
+ expect(state().w[0].contacts).toBe(false)
+ vi.unstubAllGlobals()
+ vi.useRealTimers()
+})
+
+
