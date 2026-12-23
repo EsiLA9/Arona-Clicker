@@ -1,0 +1,101 @@
+/* 放课联络：持续阅读用安静的纸面，叙事动作才有醒目的信号色。 */
+.chat{background:var(--paper);box-shadow:0 2px 4px #29456116;border-radius:8px}
+.chat .chatTitle{height:3.05rem;padding:0 1.15rem;gap:.54rem;background:linear-gradient(100deg,#fff,#edf6fa);border-bottom:1px solid #d5e4ed}
+.chat .chatTitle b{color:var(--navy);letter-spacing:.025em;font-weight:800}
+.chat .chatTitle span{font-size:.78rem;color:#637b8d}
+.chat .chatTitle button{border-radius:7px;min-width:2rem;min-height:2rem}
+.chat #flow{padding:.9rem 1.15rem 1.1rem;background:none;scrollbar-color:#adc7d6 transparent}
+.chat #flow article{display:block;scroll-margin:8px;min-width:0;margin:0}
+.chat #flow article+article{margin-top:12px}
+.chat #flow article.continued{margin-top:5px}
+.chat .msg{display:flex;gap:10px;align-items:flex-start}
+.chat .msg>div{min-width:0;max-width:min(80%,44rem)}
+.chat .msg .av,.chat .avatarSpace{width:46px;height:46px;flex:0 0 46px}
+.chat .avatarSpace{height:1px}
+.chat .msg .av>.face{width:46px;height:46px;border:2px solid #fff;box-shadow:0 0 0 1px #d5e4ed;border-radius:50%}
+.chat .msg .av:hover{transform:translateY(-1px)}
+.chat .msg strong{font-size:.79rem;color:#506d84;margin:0 0 3px;line-height:1.3}
+.chat .bubble{background:var(--slate);color:#fff;width:fit-content;border-radius:8px;padding:.51rem .87rem;line-height:1.62;font-size:1rem;box-shadow:none;user-select:text;max-width:100%;overflow-wrap:anywhere}
+.chat .bubble.long{color:var(--navy);background:#e5eff5}
+.chat .me .bubble{background:#417cad;color:#fff}
+.chat .me .bubble.long{background:#dbeaf5;color:#294561}
+.chat .msg.me>div{display:flex;align-items:flex-end;flex-direction:column}
+.chat .notice{font-size:.77rem;color:#61798f;letter-spacing:.035em;gap:.55rem;margin:.4rem 0}
+.chat .notice .i{width:1.15em;height:1.15em}
+.chat .notice::before,.chat .notice::after{width:min(12%,4.5rem);background:#d9e5ec}
+.chat .choiceStatus{display:flex;align-items:center;gap:.32rem;color:#647d8f;font-size:.75rem;margin:.3rem 0}
+.chat .quote{color:#607b92;font-size:.75rem;max-width:100%;border-left:2px solid #a9c8dc;padding-left:.5rem;margin:0 0 4px;line-height:1.4}
+.chat .quest,.chat .aircheck,.chat .inviteCard{width:fit-content;max-width:100%;border:1px solid #c6dce7;border-radius:8px;background:linear-gradient(125deg,#eef8fb,#fff 70%);box-shadow:0 2px 4px #29456118;color:var(--navy);padding:.62rem .87rem}
+.chat .quest{min-width:min(16rem,100%);gap:.75rem}
+.chat .quest .item{width:3.4rem;max-width:30%}
+.chat .quest small,.chat .quest span,.chat .inviteCard small,.chat .aircheck small{color:#4e7991}
+.chat .inviteCard{gap:.65rem}
+.chat .inviteCard>.i:first-child{width:1.7em;height:1.7em;color:#4398be}
+.chat .inviteCard b{font-size:.9rem}
+.chat .recordSignal{display:inline-flex;align-items:center;gap:3px;color:#51b8d8;margin-left:auto}
+.chat .recordSignal i{display:block;width:3px;border-radius:2px;background:currentColor}
+.chat .onAir .recordSignal i:nth-child(2n){animation:signalBounce .35s ease-in-out alternate 3}
+@keyframes signalBounce{to{transform:scaleY(.55);opacity:.55}}
+.chat .sticker{transform:rotate(-3deg);border:4px solid white;border-radius:6px;min-width:10rem;width:auto;padding:.5rem .8rem;margin:.38rem .3rem;box-shadow:0 3px 8px #29456125}
+.chat .sticker small{font-size:.7rem;color:#6e8697;letter-spacing:.08em}
+.chat .sticker .face{width:5.7rem;height:5.7rem;box-shadow:none;border:0}
+.chat .sticker b{font-weight:750;font-size:.85rem;color:#294561}
+.private .chatTitle{background:linear-gradient(100deg,#fff,#fff1f5)}
+.private .chatTitle>.i{color:#c56c87;fill:#fff}
+.private #flow{background:linear-gradient(145deg,#fff,#fbf7f9 62%,#f8fbfd)}
+.heroWrap .socialBanner{background:linear-gradient(105deg,#ffe7f0 8%,#fff4f8 62%,#fbc5d7 120%);color:#70435a!important;isolation:isolate;border-radius:8px;padding:1.75rem 1.18rem 1.25rem;min-height:7.6rem;box-shadow:0 2px 4px #82445c16}
+.socialBanner h2{font-weight:850;color:#70435a;text-shadow:none;letter-spacing:.06em}
+.socialBanner small{color:#a65b77}
+.socialSketch{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+.heroWrap:has(.socialBanner) .corner{background:#fff7fb;color:#9b4666;box-shadow:0 2px 5px #82445c20}
+.roster{padding-inline:.6rem}
+.roster .contact{padding:.57rem .6rem;gap:.6rem;color:var(--navy);border-radius:7px;border:1px solid transparent;margin-bottom:2px}
+.roster .contact.active{background:#f5e4eb;border-color:#dfa9bd;color:#713a55}
+.roster .contact:not(.active):hover{background:#f9f0f3;color:#713a55}
+.roster .contact .face{width:44px;height:44px}
+.roster .contact small{color:#64798b;font-size:.75rem}
+.contact em,.heroWrap .corner b{background:#e44c62;color:#fff;font:700 11px/19px Arial,sans-serif;border-radius:50%;min-width:19px}
+.letters{background:linear-gradient(135deg,#fff,#fdf1f5);border-radius:7px;border-color:#e9d5de}
+.letters>.i,.letters>strong{color:#99516b}
+.letters p{color:#6c6071}
+
+/* Player choices live in the reading flow, but never take the place of a numbered message. */
+.chat .flowChoice{display:flex;flex-direction:column;margin:15px 0 6px auto;width:min(74%,26rem);padding:.55rem .72rem .68rem;background:linear-gradient(120deg,#eaf2f7,#f1f5f8);border:1px solid #d7e4ec;border-radius:8px;gap:.45rem}
+.chat .replyCaption{display:flex;align-items:center;gap:.35rem;color:#536e82;font-size:.77rem;font-weight:700}
+.chat .replyCaption .i{width:1.15em;height:1.15em}
+.chat .flowChoice .decisions{display:grid;gap:.35rem;min-width:0}
+.chat .responseBtn{border:1px solid #c5dce7;box-shadow:0 1px 2px #29456112;background:#fff;border-radius:7px;color:var(--navy);font-weight:650;min-height:2.5rem;height:auto;padding:.4rem .65rem;justify-content:space-between;text-align:left;line-height:1.35}
+.chat .responseBtn .i{color:#688ca3;margin-left:.3rem}
+.chat .responseBtn:enabled:hover{background:#e6f7ff;color:#214763;border-color:#70c9ed}
+.chat .responseBtn:enabled:active{transform:translateY(1px)}
+.chat .actions{position:relative;background:#fff;border-top:1px solid #d7e4ed;min-height:4.65rem;padding:.68rem .92rem;gap:.62rem}
+.chat .actions button{min-width:0;flex-shrink:0;border-radius:7px;height:3.1rem}
+.chat .actions .secondary{padding:0 .78rem;font-size:.84rem;color:#345775;background:#edf4f8}
+.chat .actions .primary{flex:1;min-width:0}
+.chat .inputWait{display:flex;align-items:center;justify-content:center;flex:1;gap:.4rem;text-align:center;color:#607c91;font-size:.87rem;min-height:3.1rem}
+.chat .inputWait .i{color:#7f9cae}
+.chat .storyPress,.chat .storyBegin{position:relative;display:flex;justify-content:flex-start;gap:.8rem;isolation:isolate;overflow:hidden;color:#294561!important;border:0;background:var(--lemon);box-shadow:0 3px 0 #c7ac20;border-radius:8px;padding:.45rem .85rem;min-height:3.25rem;transform:none}
+.chat .storyBegin{background:var(--sky);box-shadow:0 3px 0 #2094cc}
+.chat .storyPress::before,.chat .storyBegin::before{content:"";z-index:-1;position:absolute;inset:0;background:linear-gradient(123deg,#ffffff35 0 12%,transparent 12% 73%,#ffffff35 73% 76%,transparent 76% 89%,#ffffff23 89%);pointer-events:none}
+.chat .storyPress:enabled:hover{background:#fff065;box-shadow:0 3px 0 #c7ac20}
+.chat .storyBegin:enabled:hover{background:#76d0f7;box-shadow:0 3px 0 #2094cc}
+.chat .storyPress:enabled:active,.chat .storyBegin:enabled:active{transform:translateY(2px);box-shadow:0 1px 0 #a8a051}
+.chat .storyPress .storyActor,.chat .storyBegin .storyActor{display:flex;align-items:center;gap:.4rem;flex-shrink:0;padding-right:.7rem;border-right:1px solid #29456137}
+.storyActor .i{width:1.4rem;height:1.4rem;color:#294561}
+.storyActor small{font-size:.74rem;font-weight:750;color:#294561}
+.storyVerb{min-width:0;text-align:left;flex:1;font-size:1.03rem;line-height:1.24;letter-spacing:.012em}
+.storyCount{display:flex;align-items:center;gap:.45rem;flex:none}
+.storyCount[hidden]{display:none}
+.storyMarks{display:inline-flex;align-items:center;gap:3px;height:18px}
+.storyMarks>i{display:block;background:#29456131;width:5px;height:12px;border-radius:2px;transition:background-color .14s}
+.storyMarks.radio>i:nth-child(3n+1){height:8px}
+.storyMarks.radio>i:nth-child(3n+2){height:16px}
+.storyMarks.page>i{width:8px;height:13px;border:1px solid #29456135;background:#fff6a2;transform:skewX(-8deg);border-radius:1px}
+.storyMarks.wire>i{height:4px;width:9px;border-radius:3px}
+.storyMarks.lamp>i{height:8px;width:8px;border-radius:50%}
+.storyMarks>i.lit{background:var(--navy);border-color:#294561}
+.chat .tally{font:700 .87rem/1.8 Arial,sans-serif;color:var(--navy);border-radius:5px;background:#ffffff50;padding:0 .4rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+.chat .inputMeter{height:2px;background:#29456185;pointer-events:none;transition:width .13s ease-out}
+.chat #unread{bottom:4.85rem;z-index:1}
+@media(max-height:800px){.chat #flow{padding:.7rem 1rem}.chat #flow article+article{margin-top:9px}.chat #flow article.continued{margin-top:4px}.chat .actions{padding:.5rem .68rem;min-height:4.25rem}.chat #unread{bottom:4.45rem}.chat .msg .av,.chat .avatarSpace,.chat .msg .av>.face{width:42px}.chat .msg .av,.chat .avatarSpace{flex-basis:42px}.chat .msg .av,.chat .msg .av>.face{height:42px}.heroWrap .socialBanner{min-height:6.8rem}}
+@media(prefers-reduced-motion:reduce){.chat .storyMarks>i,.chat .inputMeter{transition:none}.chat .onAir .recordSignal i{animation:none!important}.chat .storyPress:enabled:active,.chat .storyBegin:enabled:active{transform:none}}

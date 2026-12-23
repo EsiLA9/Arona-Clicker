@@ -13,6 +13,7 @@ export function deeper(){
  if(child){child=false;cam=parent}
  else{child=true;cam=camera()}
 }
+export function inSubmap(){return child}
 export function destination(){return cam.id}
 function island(n:number,g:Game){
  const [x,y]=child?[[306,335],[654,192]][n]:pts[n]
@@ -50,7 +51,7 @@ export function mapView(g:Game){
  <g id="scene">${edges.map(e=>`<polyline points="${e}" stroke="#fff" stroke-width="11" fill="none"/><polyline points="${e}" stroke="#65b4e7" stroke-width="3" stroke-dasharray="8 6" fill="none"/>`).join('')}
  ${(child?[0,1]:[0,1,2,3,4]).map(j=>island(j,g)).join('')}</g></svg>
  <div class="zoom"><button data-act="minus">${i('minus')}</button><b id="percent"></b><button data-act="plus">${i('plus')}</button><button data-act="center" title="视图归位">${i('aim')}</button>拖移画布 · 滚轮缩放</div>
- <aside class="mapinfo panel"><div class="banner">${skyline}<small>${w?'WORLD  /  0'+(n+1):'STAR ATLAS'}</small><h2>${labels[n]}</h2></div>
+ <aside class="mapinfo panel"><div class="banner">${skyline}<small>${w?'世界线　/　0'+(n+1):'星图节点'}</small><h2>${labels[n]}</h2></div>
  <div class="info">${w?`<strong>${child?'当前待办':g.line===n?'当前世界线':'可进入'} · ${places[w.area]}</strong>
  <p>${n?'停课日的校门口，公告牌还等着大家传来消息。':'放学铃响了，广播室里传来翻动校样的声音。'}</p>
  <div class="slip">${i('mail')} ${status(w,n)}</div><p>${units[n]} · 库存记录 <b>${w.stock}</b>　+${rate(w)}/s</p>`:
@@ -69,18 +70,21 @@ export function paint(){
 }
 export function wireMap(){
  const map=document.getElementById('map') as unknown as SVGSVGElement
+ let moved=false
+ map.addEventListener('click',e=>{if(moved&&e.detail>0){moved=false;e.preventDefault();e.stopPropagation()}},true)
  const at=(e:MouseEvent)=>new DOMPoint(e.clientX,e.clientY).matrixTransform(map.getScreenCTM()!.inverse())
  map.onwheel=e=>{e.preventDefault();const p=at(e);zoom(e.deltaY>0?.9:1.11,p.x,p.y)}
  map.onpointerdown=e=>{
-  const origin=at(e),x=cam.x,y=cam.y
+  if(!e.isPrimary||e.button!==0)return
+  moved=false;const origin=at(e),x=cam.x,y=cam.y
   let drag=false
   map.onpointermove=move=>{
    const p=at(move)
    if(!drag&&Math.hypot(origin.x-p.x,origin.y-p.y)<5)return
-   drag=true;map.setPointerCapture(e.pointerId)
+   drag=true;moved=true;map.setPointerCapture(e.pointerId)
    cam.x=x+p.x-origin.x;cam.y=y+p.y-origin.y;paint()
   }
-  map.onpointerup=map.onpointercancel=()=>{map.onpointermove=null}
+  map.onpointerup=map.onpointercancel=()=>{map.onpointermove=null;if(map.hasPointerCapture(e.pointerId))map.releasePointerCapture(e.pointerId)}
  }
  paint()
 }

@@ -1,0 +1,39 @@
+import {it,expect} from 'vitest'
+import {act,msg,start,restore} from './engine'
+import {advance,begin,prompt} from './stories'
+import {renderMessage,renderStoryInput,renderStoryChoices,renderLegacyChoices,renderPrivateReplies,updateStoryInput} from './conversation-ui'
+const host=()=>document.createElement('div')
+it('continuous lines remain independently addressable and events break grouping',()=>{
+ const w=start(0).w[0],messages=[msg(0,'first'),msg(0,'second'),msg(-1,'scene','action'),msg(0,'third')]
+ const view=host();view.innerHTML=messages.map((m,n)=>renderMessage(m,n,messages,w,0)).join('')
+ expect([...view.querySelectorAll('article')].map(x=>x.dataset.idx)).toEqual(['0','1','2','3'])
+ expect(view.querySelector('[data-idx="1"]')?.getAttribute('aria-label')).toContain('second')
+ expect(view.querySelector('[data-idx="1"] .av')).toBeNull()
+ expect(view.querySelector('[data-idx="3"] .av')).not.toBeNull()
+ expect(view.querySelector('[data-idx="2"] .notice')).not.toBeNull()
+})
+it('update one Click button without replacing its node, then expose the current choice only in the flow',()=>{
+ const w=start(0).w[0];begin(w,0,'live');const input=host();input.innerHTML=renderStoryInput(w,0)
+ const current=input.querySelector<HTMLElement>('.storyPress')!
+ for(let n=0;n<4;n++){expect(advance(w,0,prompt(w)!.token)).toBe(true);updateStoryInput(current,w)}
+ expect(input.firstElementChild).toBe(current);expect(current.querySelector('.tally')?.textContent).toBe('4 / 5')
+ expect(current.querySelectorAll('.storyMarks .lit')).toHaveLength(4)
+ const restored=restore(JSON.stringify({...start(0),w:[w,start(0).w[1]]})).w[0]
+ expect(advance(restored,0,prompt(restored)!.token)).toBe(true)
+ input.innerHTML=renderStoryInput(restored,0);expect(input.querySelector('.responseBtn')).toBeNull()
+ const choices=host();choices.innerHTML=renderStoryChoices(restored)
+ expect(choices.querySelectorAll('article')).toHaveLength(0);expect(choices.querySelectorAll('.responseBtn')).toHaveLength(3)
+ expect(choices.querySelector('[data-act^="pick:"]')?.getAttribute('data-act')).toContain(prompt(restored)!.token)
+ expect(advance(restored,0,prompt(restored)!.token,2)).toBe(true)
+ expect(renderStoryChoices(restored)).toBe('');expect(restored.stock).toBe(0)
+})
+it('legacy history never resubmits and private replies appear once until answered',()=>{
+ const g=start(0),w=g.w[0];act(g,'take',0);for(let n=0;n<5;n++)act(g,'step',0)
+ const last=w.messages.findIndex(m=>m.kind==='choice')
+ expect(last).toBeGreaterThan(-1);expect(renderMessage(w.messages[last],last,w.messages,w,0)).not.toContain('data-act="go"')
+ expect(renderLegacyChoices(w)).toContain('data-act="go"')
+ act(g,'later',0);expect(renderLegacyChoices(w)).toBe('')
+ w.contacts=true
+ expect(renderPrivateReplies(w,0)).toContain('data-act="reply0"')
+ act(g,'reply1',0);expect(renderPrivateReplies(w,0)).toBe('')
+})

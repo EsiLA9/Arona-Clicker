@@ -1,0 +1,98 @@
+import {names,topics,type Msg,type World} from './engine'
+import {prompt,candidates} from './stories'
+import {avatar,item,icon as i} from './art'
+
+const esc=(s:string)=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))
+const button=(a:string,html:string,cls:string,title='')=>`<button type="button" data-act="${esc(a)}" class="${cls}"${title?' aria-label="'+esc(title)+'" title="'+esc(title)+'"':''}>${html}</button>`
+const speaker=(j:number)=>names[j]??(j===3?'老师':'现场')
+const plain=(m:Msg|undefined)=>m?.kind===''
+/** Group presentation only: each line still occupies one addressable article. */
+export function isContinuation(m:Msg,previous:Msg|undefined){
+ return m.who>=0&&plain(m)&&plain(previous)&&previous?.who===m.who
+}
+export function renderMessage(m:Msg,index:number,all:Msg[],w:World,b:number){
+ const j=m.who,me=j===3,continued=isContinuation(m,all[index-1])
+ let html=''
+ if(m.kind==='action'||m.kind==='area'||m.kind==='notice'){
+  html='<div class="notice">'+i(m.kind==='area'?'pin':m.kind==='action'?'star':'check')+esc(m.text)+'</div>'
+ }else if(m.kind==='summary'){
+  html=button('summary',i('star')+esc(m.text)+i('right'),'slip')
+ }else{
+  let body='<div class="bubble'+(m.text.length>64?' long':'')+'">'+esc(m.text)+'</div>'
+  if(m.kind==='aircheck')body='<div class="aircheck"><div><small>广播室试播</small><span class="recordSignal" aria-hidden="true">'+[5,9,14,8,17,12,6].map(h=>'<i style="height:'+h+'px"></i>').join('')+'</span>'+i('mic')+'</div><p>'+esc(m.text)+'</p>'+button('replay','重播台标 '+i('arrow'),'replay')+'</div>'
+  if(m.kind==='task')body=button(w.step<0?'take':w.step<5?'resume':'record',item(b?4:3)+'<div><small>互动委托</small><b>'+esc(m.text)+'</b><span>'+(w.step<0?'点击接取':w.step<5?'进行中　'+w.step+' / 5':'已完成　5 / 5')+'</span></div>'+i('right'),'quest')
+  if(m.kind==='photo')body='<div class="sticker tone'+j+'">'+avatar(j)+'<b>'+esc(m.text)+'</b><small>纪念贴纸</small></div>'
+  if(m.kind==='clue')body=w.facts.includes('radio')?body:button('clue',i('book')+'<div><small>阿遥的值班手册</small><b>读一段给你听？</b></div>'+i('right'),'inviteCard')
+  if(m.kind==='invite')body=button(w.chats[0].arrived?'arrived':'meetPreview',i('pin')+'<div><small>校门口 · '+(w.chats[0].arrived?'已赴约':'放学邀约')+'</small><b>'+esc(m.text)+'</b></div>'+i('right'),'inviteCard')
+  if(m.kind==='response')body='<div class="quote">回复 · '+esc(all[2]?.text??'')+'</div>'+body
+  if(m.kind==='choice')body+='<small class="choiceStatus">'+i(w.answer?'check':'chat')+(w.answer?'已回应':'尚未回应')+'</small>'
+  if(m.kind==='sample')body+=button('sample',b?'查看电表':'看看成品','minor')
+  html='<div class="msg '+(me?'me':continued?'continuation':'')+'">'+(me?'':continued?'<span class="avatarSpace" aria-hidden="true"></span>':button(w.contacts?'person'+j:'dm'+j,avatar(j),'av',speaker(j)))+'<div>'+(!me&&!continued&&m.kind!=='task'?'<strong>'+speaker(j)+'</strong>':'')+body+'</div></div>'
+ }
+ return '<article data-idx="'+index+'" class="'+esc(m.kind)+(continued?' continued':'')+'"'+(m.who>=0?' aria-label="'+esc(speaker(j)+'：'+m.text)+'"':'')+'>'+html+'</article>'
+}
+
+function choices(title:string,options:string){
+ return '<div class="flowChoice" data-flow-action aria-label="'+esc(title)+'"><span class="replyCaption">'+i('chat')+esc(title)+'</span><div class="decisions">'+options+'</div></div>'
+}
+/** Never render an actionable choice for an old, persisted message. */
+export function renderStoryChoices(w:World){
+ const p=prompt(w)
+ return p?.beat.choices?choices('如何回答？',p.beat.choices.map((k,j)=>button('pick:'+p.token+':'+j,esc(k.label)+i('right'),'responseBtn')).join('')):''
+}
+export function renderLegacyChoices(w:World){
+ return w.area===0&&!w.work&&w.step===5&&!w.answer?choices('准备出发了吗？',button('later','稍后再去'+i('right'),'responseBtn')+button('go','现在出发'+i('right'),'responseBtn')):''
+}
+export function renderPrivateReplies(w:World,b:number){
+ const c=w.chats[w.student]
+ return c.reply<0?choices('如何回复？',topics[b][w.student].map((t,j)=>button('reply'+j,esc(t[0])+i('right'),'responseBtn')).join('')):''
+}
+export function renderWaiting(label='在会话中选择回答'){
+ return '<span class="inputWait">'+i('chat')+esc(label)+'</span>'
+}
+
+type Mark='radio'|'page'|'lamp'|'wire'|'finish'
+function actionMark(id:string,node:number):Mark{
+ if(id==='live')return node===3?'finish':'radio'
+ if(id==='signal')return 'radio'
+ if(['proof','wind','stamp','label','returned'].includes(id))return 'page'
+ if(id==='lamp')return 'lamp'
+ if(id==='wire')return node===0?'wire':'finish'
+ return 'finish'
+}
+function marks(total:number,done:number){
+ return Array.from({length:total},(_,n)=>'<i'+(n<done?' class="lit"':'')+'></i>').join('')
+}
+const symbols:Record<Mark,string>={radio:'mic',page:'book',lamp:'bolt',wire:'gear',finish:'check'}
+export function renderStoryInput(w:World,b:number){
+ const p=prompt(w)
+ if(!p){
+  const next=candidates(w,b)[0]
+  return next?button('begin','<span class="storyActor">'+i('chat')+'<small>'+esc(names[next.who])+'</small></span><span class="storyVerb">听听「'+esc(next.title)+'」</span>'+i('arrow'),'primary storyBegin'): '<span class="endline">'+i('check')+'这里的故事暂时告一段落</span>'
+ }
+ if(p.beat.choices)return renderWaiting()
+ const mark=actionMark(p.t.id,p.s.node)
+ return button('press:'+p.token,'<span class="storyActor">'+i(symbols[mark])+'<small>'+esc(names[p.t.who])+'</small></span><span class="storyVerb">'+esc(p.beat.button??'继续')+'</span><span class="storyCount"'+(p.s.total===1?' hidden':'')+'><span class="storyMarks '+mark+'" aria-hidden="true">'+marks(p.s.total,p.s.done)+'</span><b class="tally">'+p.s.done+' / '+p.s.total+'</b></span><span class="inputMeter" style="width:'+(p.s.done/p.s.total*100)+'%"></span>','primary storyPress')
+}
+export function updateStoryInput(el:HTMLElement,w:World){
+ const p=prompt(w)
+ if(!p||p.beat.choices||!p.beat.button)return
+ el.dataset.act='press:'+p.token
+ const tally=el.querySelector('.tally')
+ if(tally)tally.textContent=p.s.done+' / '+p.s.total
+ const meter=el.querySelector<HTMLElement>('.inputMeter')
+ if(meter)meter.style.width=(p.s.done/p.s.total*100)+'%'
+ el.querySelectorAll('.storyMarks>i').forEach((e,n)=>e.classList.toggle('lit',n<p.s.done))
+}
+export function renderSocialHero(b:number){
+ // Never add an action to the banner. Only the parent-owned corner is interactive.
+ return `<div class="banner socialBanner"><svg class="socialSketch" viewBox="0 0 320 136" aria-hidden="true">
+ <g fill="#fff" opacity=".46"><path d="M168 124 246 5h26l-73 131Z"/><path d="m218 136 94-136h8v26l-74 110Z"/></g>
+ <g transform="translate(248 83) rotate(-12)" stroke="#b94f78" stroke-width="1.8">
+ <rect x="-40" y="-25" width="81" height="55" rx="7" fill="#ffeff6" stroke-opacity=".34"/>
+ <path d="M-37-19 0 8 37-19M-36 25-12 1M36 25 12 1" fill="none" stroke-opacity=".5"/>
+ <rect x="-9" y="-39" width="62" height="35" rx="8" fill="#fff9fc" stroke-opacity=".26"/>
+ <path d="M4-20h34M4-13h19M2-4l0 12 14-12" fill="none" stroke-opacity=".42"/>
+ </g><g fill="#dd6b95" opacity=".22"><circle cx="284" cy="32" r="2"/><path d="M193 27 198 32 193 37 188 32ZM302 112 307 117 302 122 297 117Z"/></g>
+ </svg><small>放课联络簿　/　0${b+1}</small><h2>通讯录</h2></div>`
+}

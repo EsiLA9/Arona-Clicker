@@ -1,7 +1,7 @@
 import {build} from 'vite'
 import {readFile,writeFile} from 'node:fs/promises'
 import {join,resolve} from 'node:path'
-const out=resolve('.test-artifacts/afterclass-phase3/build'),entry='prototypes/afterclass/index.html'
+const out=resolve('.test-artifacts/afterclass-phase4/build'),entry='prototypes/afterclass/index.html'
 await build({configFile:false,root:process.cwd(),publicDir:false,base:'./',build:{outDir:out,emptyOutDir:false,modulePreload:false,rollupOptions:{input:entry},cssCodeSplit:false}})
 const path=join(out,entry)
 let html=await readFile(path,'utf8')
