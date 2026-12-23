@@ -164,10 +164,13 @@ export class NextThemeSession {
       return JSON.stringify([{...v.display,sessionRevision:0},v.sourceKind,v.sourceId,chroma(v.local),chroma(v.init),[...v.groups]]);
     };
     if(this.committedRecipe!==this.revision||signature(old)!==signature(raw))return;
+    // The compiled author document retains its real revision for diagnostics. A revision bump
+    // alone is not a visual edit to every sibling declaration in that document.
+    const paintInput=(v:unknown)=>JSON.stringify(v,(key,value)=>key==='revision'?undefined:value);
     const ids=new Set<string>();
     for(const k of ['local','init'] as const){
       const prev=new Map(old[k]?.surfaces.map(s=>[s.hostId,s])),after=new Map(raw[k]?.surfaces.map(s=>[s.hostId,s]));
-      for(const hostId of new Set([...prev.keys(),...after.keys()]))if(JSON.stringify(prev.get(hostId))!==JSON.stringify(after.get(hostId)))ids.add(hostId);
+      for(const hostId of new Set([...prev.keys(),...after.keys()]))if(paintInput(prev.get(hostId))!==paintInput(after.get(hostId)))ids.add(hostId);
     }
     return ids;
   }

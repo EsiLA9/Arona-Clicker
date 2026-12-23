@@ -200,7 +200,7 @@ export function compileContentTheme(raw:ThemeDef,owner:ThemeOwner,revision:strin
     const palette=local.paletteV2?.entries??[],roles=local.roleColors??{};
     if(!palette.length&&!Object.keys(roles).length)return;
     record(path,'surface/'+h.id+'/localTheme','direct',local);
-    return {ownerId:owner.id,path:source(path),revision:JSON.stringify(local),reach:local.reach??'self',
+    return {ownerId:owner.id,path:source(path),revision,reach:local.reach??'self',
       palette:structuredClone(palette),roles:structuredClone(roles)};
   }
   function fromHost(h:PresentationHostDef,path:string):SurfaceSpec{
@@ -216,7 +216,7 @@ export function compileContentTheme(raw:ThemeDef,owner:ThemeOwner,revision:strin
     if(paintPolicy)record(policyPath,'surface/'+h.id+'/paintPolicy','direct',paintPolicy);
     return {hostId:h.id,parentHostId:h.parent,
       ...(localTheme?{localTheme}:{}),
-      ...(paintPolicy?{paintPolicy,paintPolicySource:{ownerId:owner.id,path:source(policyPath),revision:JSON.stringify(paintPolicy)}}:{}),geometry:{shape:h.shape,cornerRadius:h.cornerRadius,skewXDeg:h.skewXDeg},decoration:decoration(h.decoration,path+'/decoration'),
+      ...(paintPolicy?{paintPolicy,paintPolicySource:{ownerId:owner.id,path:source(policyPath),revision}}:{}),geometry:{shape:h.shape,cornerRadius:h.cornerRadius,skewXDeg:h.skewXDeg},decoration:decoration(h.decoration,path+'/decoration'),
       base:{layers:layers(h.layers,path+'/layers'),order:h.layerOrder,opacity:h.opacity,fixedInk:fixedInk(h.textColorMode)},states}
   }
   for(const [i,h] of (raw.presentation?.hosts??[]).entries()){

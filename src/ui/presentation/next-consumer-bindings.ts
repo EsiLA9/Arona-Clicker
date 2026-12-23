@@ -314,7 +314,7 @@ export function collectNextConsumerPlans(container:ParentNode,ctx:UIContext,pare
     }
     const local=d.declared?.localTheme;
     if(local){
-      const spec={id:local.ownerId+':'+local.path,revision:local.revision,palette:local.palette,roles:local.roles,surfaces:[],omitCanvasBase:false};
+      const spec={id:local.ownerId+':'+local.path,revision:JSON.stringify([local.reach,local.palette,local.roles]),palette:local.palette,roles:local.roles,surfaces:[],omitCanvasBase:false};
       const id=spec.id;colors.push({spec,reach:local.reach,id});sourceIds.push(id);
     }
     const id=controlKey(d.key);
