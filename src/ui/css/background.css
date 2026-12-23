@@ -1,28 +1,15 @@
-/* body 直系最外层背景服务；主题层只渲染到这里，#app 是独立内容层。 */
-html[data-theme-next] :is([data-protect-ink]:not(:hover),[data-protect-ink]:not([data-theme-hover-text-mode]),[data-protect-hover]:hover) > .presentation-host-background::after {
-   content: "";
-   position: absolute;
-   inset: 0;
-   z-index: 100;
-   background: #172033db;
-   pointer-events: none;
+/* Narration keeps its fixed layout. The declared Next host supplies the
+   background and readable foreground, including independently owned parts. */
+html[data-theme-next] .chat-narration-text[data-next-host-id="narration"] {
+   padding:3px 9px;
+   border-radius:6px;
 }
-html[data-theme-next] .chat-narration-text {
-   color: var(--ink-on-panel);
-   background: var(--panel);
-   padding: 3px 9px;
-   border-radius: 6px;
-}
-html[data-theme-protect] .brand-lockup {
+html:not([data-theme-next])[data-theme-protect] .brand-lockup {
    padding: 3px 8px;
    background: #172033;
    color: white;
    border-radius: 8px;
 }
-html[data-theme-next] .presentation-host-target[data-theme-state="disabled"] {
-   background: var(--theme-node-disabled);
-}
-
 .theme-lab {
    position: fixed;
    z-index: 10000;
@@ -182,11 +169,11 @@ html[data-theme-next] .presentation-host-target[data-theme-state="disabled"] {
 }
 
 /* 聊天气泡保留自身的语义底色；通用宿主规则的 transparent 不能覆盖气泡主体。 */
-.presentation-host-target.chat-bubble-npc {
+html:not([data-theme-next]) .presentation-host-target.chat-bubble-npc {
    background: var(--theme-node-npc-bubble, #4c5b70);
 }
 
-.presentation-host-target.chat-bubble-player {
+html:not([data-theme-next]) .presentation-host-target.chat-bubble-player {
    background: var(--theme-node-player-bubble, #4a8aca);
 }
 
@@ -211,10 +198,10 @@ html[data-theme-next] .presentation-host-target[data-theme-state="disabled"] {
    opacity: var(--presentation-decoration-opacity, 1);
 }
 
-button.presentation-host-target,
-button.presentation-host-target:hover,
-button.presentation-host-target.active,
-button.presentation-host-target.is-active {
+html:not([data-theme-next]) button.presentation-host-target,
+html:not([data-theme-next]) button.presentation-host-target:hover,
+html:not([data-theme-next]) button.presentation-host-target.active,
+html:not([data-theme-next]) button.presentation-host-target.is-active {
    border-color: transparent;
 }
 
@@ -230,7 +217,7 @@ button.presentation-host-target.is-active {
    transform-origin: center;
 }
 
-.presentation-host-target:has(> :is(.presentation-host-background, .console-panel-background)[data-presentation-shape="rounded-parallelogram"]) {
+html:not([data-theme-next]) .presentation-host-target:has(> :is(.presentation-host-background, .console-panel-background)[data-presentation-shape="rounded-parallelogram"]) {
    border-color: transparent;
 }
 
@@ -243,11 +230,11 @@ button.presentation-host-target.is-active {
    opacity: 0 !important;
 }
 
-.presentation-host-target:hover:has(> .presentation-host-background > .presentation-host-hover-layer) > .presentation-host-background [data-presentation-layer-kind="base"] {
+html:not([data-theme-next]) .presentation-host-target:hover:has(> .presentation-host-background > .presentation-host-hover-layer) > .presentation-host-background [data-presentation-layer-kind="base"] {
    opacity: 0 !important;
 }
 
-.presentation-host-target:hover:has(> .presentation-host-background > .presentation-host-hover-layer) > .presentation-host-background .presentation-host-hover-layer {
+html:not([data-theme-next]) .presentation-host-target:hover:has(> .presentation-host-background > .presentation-host-hover-layer) > .presentation-host-background .presentation-host-hover-layer {
    opacity: 1 !important;
 }
 
@@ -262,76 +249,76 @@ button.presentation-host-target.is-active {
 }
 
 /* auto 保留现有语义色的经典判别；手动模式覆盖按钮、文字及 SVG 的 currentColor。 */
-.presentation-host-target[data-theme-text-mode="light"],
-.presentation-host-target:hover[data-theme-hover-text-mode="light"],
-.presentation-host-target[data-theme-text-mode="light"] > .presentation-host-content,
-.presentation-host-target:hover[data-theme-hover-text-mode="light"] > .presentation-host-content,
-.presentation-host-target[data-theme-text-mode="light"] > .presentation-host-content *,
-.presentation-host-target:hover[data-theme-hover-text-mode="light"] > .presentation-host-content *,
-.presentation-host-target[data-theme-text-mode="light"] svg,
-.presentation-host-target:hover[data-theme-hover-text-mode="light"] svg {
+html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="light"],
+html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="light"],
+html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="light"] > .presentation-host-content,
+html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="light"] > .presentation-host-content,
+html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="light"] > .presentation-host-content *,
+html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="light"] > .presentation-host-content *,
+html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="light"] svg,
+html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="light"] svg {
    color: #ffffff !important;
 }
 
-.presentation-host-target[data-theme-text-mode="light"] svg *,
-.presentation-host-target[data-theme-text-mode="light"] svg path,
-.presentation-host-target:hover[data-theme-hover-text-mode="light"] svg *,
-.presentation-host-target:hover[data-theme-hover-text-mode="light"] svg path { fill: currentColor !important; stroke: currentColor !important; }
+html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="light"] svg *,
+html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="light"] svg path,
+html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="light"] svg *,
+html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="light"] svg path { fill: currentColor !important; stroke: currentColor !important; }
 
-.presentation-host-target.mini-card[data-theme-text-mode="light"] .mini-card-title,
-.presentation-host-target.mini-card:hover[data-theme-hover-text-mode="light"] .mini-card-title,
-.presentation-host-target.mini-card[data-theme-text-mode="light"] .mini-card-title-row *,
-.presentation-host-target.mini-card:hover[data-theme-hover-text-mode="light"] .mini-card-title-row *,
-.presentation-host-target.mini-card[data-theme-text-mode="light"] > p,
-.presentation-host-target.mini-card:hover[data-theme-hover-text-mode="light"] > p,
-.presentation-host-target.mini-card[data-theme-text-mode="light"] > .mini-card-foot,
-.presentation-host-target.mini-card:hover[data-theme-hover-text-mode="light"] > .mini-card-foot,
-.presentation-host-target.mini-card[data-theme-text-mode="light"] > .mini-card-foot *,
-.presentation-host-target.mini-card:hover[data-theme-hover-text-mode="light"] > .mini-card-foot * { color: #ffffff !important; }
+html:not([data-theme-next]) .presentation-host-target.mini-card[data-theme-text-mode="light"] .mini-card-title,
+html:not([data-theme-next]) .presentation-host-target.mini-card:hover[data-theme-hover-text-mode="light"] .mini-card-title,
+html:not([data-theme-next]) .presentation-host-target.mini-card[data-theme-text-mode="light"] .mini-card-title-row *,
+html:not([data-theme-next]) .presentation-host-target.mini-card:hover[data-theme-hover-text-mode="light"] .mini-card-title-row *,
+html:not([data-theme-next]) .presentation-host-target.mini-card[data-theme-text-mode="light"] > p,
+html:not([data-theme-next]) .presentation-host-target.mini-card:hover[data-theme-hover-text-mode="light"] > p,
+html:not([data-theme-next]) .presentation-host-target.mini-card[data-theme-text-mode="light"] > .mini-card-foot,
+html:not([data-theme-next]) .presentation-host-target.mini-card:hover[data-theme-hover-text-mode="light"] > .mini-card-foot,
+html:not([data-theme-next]) .presentation-host-target.mini-card[data-theme-text-mode="light"] > .mini-card-foot *,
+html:not([data-theme-next]) .presentation-host-target.mini-card:hover[data-theme-hover-text-mode="light"] > .mini-card-foot * { color: #ffffff !important; }
 
-.presentation-host-target[data-theme-text-mode="dark"],
-.presentation-host-target:hover[data-theme-hover-text-mode="dark"],
-.presentation-host-target[data-theme-text-mode="dark"] > .presentation-host-content,
-.presentation-host-target:hover[data-theme-hover-text-mode="dark"] > .presentation-host-content,
-.presentation-host-target[data-theme-text-mode="dark"] > .presentation-host-content *,
-.presentation-host-target:hover[data-theme-hover-text-mode="dark"] > .presentation-host-content *,
-.presentation-host-target[data-theme-text-mode="dark"] svg,
-.presentation-host-target:hover[data-theme-hover-text-mode="dark"] svg {
+html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="dark"],
+html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="dark"],
+html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="dark"] > .presentation-host-content,
+html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="dark"] > .presentation-host-content,
+html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="dark"] > .presentation-host-content *,
+html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="dark"] > .presentation-host-content *,
+html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="dark"] svg,
+html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="dark"] svg {
    color: #172033 !important;
 }
 
-.presentation-host-target[data-theme-text-mode="dark"] svg *,
-.presentation-host-target[data-theme-text-mode="dark"] svg path,
-.presentation-host-target:hover[data-theme-hover-text-mode="dark"] svg *,
-.presentation-host-target:hover[data-theme-hover-text-mode="dark"] svg path { fill: currentColor !important; stroke: currentColor !important; }
+html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="dark"] svg *,
+html:not([data-theme-next]) .presentation-host-target[data-theme-text-mode="dark"] svg path,
+html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="dark"] svg *,
+html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="dark"] svg path { fill: currentColor !important; stroke: currentColor !important; }
 
-.presentation-host-target.mini-card[data-theme-text-mode="dark"] .mini-card-title,
-.presentation-host-target.mini-card:hover[data-theme-hover-text-mode="dark"] .mini-card-title,
-.presentation-host-target.mini-card[data-theme-text-mode="dark"] .mini-card-title-row *,
-.presentation-host-target.mini-card:hover[data-theme-hover-text-mode="dark"] .mini-card-title-row *,
-.presentation-host-target.mini-card[data-theme-text-mode="dark"] > p,
-.presentation-host-target.mini-card:hover[data-theme-hover-text-mode="dark"] > p,
-.presentation-host-target.mini-card[data-theme-text-mode="dark"] > .mini-card-foot,
-.presentation-host-target.mini-card:hover[data-theme-hover-text-mode="dark"] > .mini-card-foot,
-.presentation-host-target.mini-card[data-theme-text-mode="dark"] > .mini-card-foot *,
-.presentation-host-target.mini-card:hover[data-theme-hover-text-mode="dark"] > .mini-card-foot * { color: #172033 !important; }
+html:not([data-theme-next]) .presentation-host-target.mini-card[data-theme-text-mode="dark"] .mini-card-title,
+html:not([data-theme-next]) .presentation-host-target.mini-card:hover[data-theme-hover-text-mode="dark"] .mini-card-title,
+html:not([data-theme-next]) .presentation-host-target.mini-card[data-theme-text-mode="dark"] .mini-card-title-row *,
+html:not([data-theme-next]) .presentation-host-target.mini-card:hover[data-theme-hover-text-mode="dark"] .mini-card-title-row *,
+html:not([data-theme-next]) .presentation-host-target.mini-card[data-theme-text-mode="dark"] > p,
+html:not([data-theme-next]) .presentation-host-target.mini-card:hover[data-theme-hover-text-mode="dark"] > p,
+html:not([data-theme-next]) .presentation-host-target.mini-card[data-theme-text-mode="dark"] > .mini-card-foot,
+html:not([data-theme-next]) .presentation-host-target.mini-card:hover[data-theme-hover-text-mode="dark"] > .mini-card-foot,
+html:not([data-theme-next]) .presentation-host-target.mini-card[data-theme-text-mode="dark"] > .mini-card-foot *,
+html:not([data-theme-next]) .presentation-host-target.mini-card:hover[data-theme-hover-text-mode="dark"] > .mini-card-foot * { color: #172033 !important; }
 
 /* auto 采用 active 状态的按钮语义色；这样 hover 背景切到 active 时，文字也同步切换。 */
-.presentation-host-target[data-theme-state="active"][data-theme-text-mode="auto"],
-.presentation-host-target[data-theme-state="active"][data-theme-text-mode="auto"] > .presentation-host-content,
-.presentation-host-target[data-theme-state="active"][data-theme-text-mode="auto"] > .presentation-host-content *,
-.presentation-host-target[data-theme-state="active"][data-theme-text-mode="auto"] svg,
-.presentation-host-target:hover[data-theme-hover-text-mode="auto"],
-.presentation-host-target:hover[data-theme-hover-text-mode="auto"] > .presentation-host-content,
-.presentation-host-target:hover[data-theme-hover-text-mode="auto"] > .presentation-host-content *,
-.presentation-host-target:hover[data-theme-hover-text-mode="auto"] svg {
+html:not([data-theme-next]) .presentation-host-target[data-theme-state="active"][data-theme-text-mode="auto"],
+html:not([data-theme-next]) .presentation-host-target[data-theme-state="active"][data-theme-text-mode="auto"] > .presentation-host-content,
+html:not([data-theme-next]) .presentation-host-target[data-theme-state="active"][data-theme-text-mode="auto"] > .presentation-host-content *,
+html:not([data-theme-next]) .presentation-host-target[data-theme-state="active"][data-theme-text-mode="auto"] svg,
+html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="auto"],
+html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="auto"] > .presentation-host-content,
+html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="auto"] > .presentation-host-content *,
+html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="auto"] svg {
    color: var(--ui-button-text-active, var(--ink-on-active)) !important;
 }
 
-.presentation-host-target[data-theme-state="active"][data-theme-text-mode="auto"] svg *,
-.presentation-host-target[data-theme-state="active"][data-theme-text-mode="auto"] svg path,
-.presentation-host-target:hover[data-theme-hover-text-mode="auto"] svg *,
-.presentation-host-target:hover[data-theme-hover-text-mode="auto"] svg path { fill: currentColor !important; stroke: currentColor !important; }
+html:not([data-theme-next]) .presentation-host-target[data-theme-state="active"][data-theme-text-mode="auto"] svg *,
+html:not([data-theme-next]) .presentation-host-target[data-theme-state="active"][data-theme-text-mode="auto"] svg path,
+html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="auto"] svg *,
+html:not([data-theme-next]) .presentation-host-target:hover[data-theme-hover-text-mode="auto"] svg path { fill: currentColor !important; stroke: currentColor !important; }
 
 .presentation-component {
    max-width: none;

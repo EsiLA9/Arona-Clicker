@@ -76,13 +76,13 @@ export function compilePlan(surface:ResolvedSurface,options:{paint?:boolean;cont
     if(owned('edge')&&(controlKind==='button'||Boolean(surface.ownership))){
       const edge=surface.ink.edge;
       attrs['data-next-functional-edge']='';
-      styles['border-color']=css(edge.color);
-      if(owned('protection')&&edge.plate)styles['box-shadow']='inset 0 0 0 2px '+css(edge.plate);
+      styles['border-color']='var(--next-surface-edge-ink)';
+      if(owned('protection')&&edge.plate)styles['box-shadow']='inset 0 0 0 2px var(--next-surface-edge-plate)';
     }
     // State opacity here belongs to the button's functional state and is not a
     // layer effect. Keep descendants fully legible in the disabled state.
     if(controlKind==='button'&&surface.state==='disabled'&&owned('body'))styles.opacity='1';
-    if(owned('body'))styles.color=css(surface.ink.body.color);
+    if(owned('body'))styles.color='var(--next-surface-body-ink)';
     if(owned('background')){
       let layers=surface.stack.filter(l=>l.paint.kind!=='empty'&&l.opacity>0);
       const effects=owned('backgroundEffect');
@@ -391,8 +391,8 @@ function syncPlates(host:HTMLElement,mount:Mount,plan:RenderPlan,plans?:Pick<Rea
       const old=mount.plates.get(el)??owned();
       mount.plates.set(el,old);
       syncProjected(el,old,plan.key.viewId,{},{},{},region==='edge'
-        ? {'border-color':ink,...(plate?{'box-shadow':'inset 0 0 0 2px '+plate}:{})}
-        : {color:ink,...(plate?{'background-color':plate,'border-radius':'4px','box-decoration-break':'clone'}:{})},
+        ? {'border-color':'var(--next-surface-edge-ink)',...(plate?{'box-shadow':'inset 0 0 0 2px var(--next-surface-edge-plate)'}:{})}
+        : {color:'var(--next-surface-'+region+'-ink)',...(plate?{'background-color':'var(--next-surface-'+region+'-plate)','border-radius':'4px','box-decoration-break':'clone'}:{})},
         {'data-next-drawn-part':region,...(region==='edge'?{'data-next-functional-edge':''}:{})});
     }
   }

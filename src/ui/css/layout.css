@@ -60,13 +60,13 @@
 }
 
 /* 顶部按钮中的文字、Unicode 图标与 SVG 图标共用同一前景色。 */
-.topbar .toolbar-button svg {
+html:not([data-theme-next]) .topbar .toolbar-button svg {
    color: inherit;
    fill: currentColor;
    stroke: currentColor;
 }
 
-.topbar .toolbar-button svg * {
+html:not([data-theme-next]) .topbar .toolbar-button svg * {
    fill: currentColor;
    stroke: currentColor;
 }
@@ -144,11 +144,11 @@
    color: var(--ink-on-highlight);
 }
 
-.topbar .toolbar-button.is-active,
-.topbar .theme-palette:has([data-theme-float].open) > #theme-palette-btn,
-.ui-control--active,
-.switch-tab.active,
-.mini-action.is-active {
+html:not([data-theme-next]) .topbar .toolbar-button.is-active,
+html:not([data-theme-next]) .topbar .theme-palette:has([data-theme-float].open) > #theme-palette-btn,
+.ui-control--active:not([data-next-surface]),
+.switch-tab.active:not([data-next-surface]),
+.mini-action.is-active:not([data-next-surface]) {
    color: var(--ui-button-text-active, var(--ink-on-active));
 }
 
@@ -180,22 +180,22 @@
 }
 
 /* hover 与点击保持 active 都只切换宿主内部状态层，外围边框保持透明。 */
-.topbar .presentation-host-target,
-.topbar .presentation-host-target:hover,
-.topbar .presentation-host-target.is-active,
-.topbar .theme-palette:has([data-theme-float].open) > #theme-palette-btn {
+html:not([data-theme-next]) .topbar .presentation-host-target,
+html:not([data-theme-next]) .topbar .presentation-host-target:hover,
+html:not([data-theme-next]) .topbar .presentation-host-target.is-active,
+html:not([data-theme-next]) .topbar .theme-palette:has([data-theme-float].open) > #theme-palette-btn {
    border-color: transparent;
    box-shadow: none;
 }
 
-.topbar .presentation-host-target:hover > .presentation-host-background,
-.topbar .presentation-host-target.is-active > .presentation-host-background,
-.topbar .theme-palette:has([data-theme-float].open) > #theme-palette-btn > .presentation-host-background {
+html:not([data-theme-next]) .topbar .presentation-host-target:hover > .presentation-host-background,
+html:not([data-theme-next]) .topbar .presentation-host-target.is-active > .presentation-host-background,
+html:not([data-theme-next]) .topbar .theme-palette:has([data-theme-float].open) > #theme-palette-btn > .presentation-host-background {
    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--theme-node-highlight) 58%, transparent));
 }
 
-.topbar .presentation-host-target:hover > .presentation-host-content,
-.topbar .presentation-host-target.is-active > .presentation-host-content {
+html:not([data-theme-next]) .topbar .presentation-host-target:hover > .presentation-host-content,
+html:not([data-theme-next]) .topbar .presentation-host-target.is-active > .presentation-host-content {
    color: inherit;
 }
 
