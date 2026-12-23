@@ -6,6 +6,7 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0746-theme-controls-repair]] | 固化招募弹窗与显式父级反例，修复后交付增量验证和实机样例 |
 | [[ai/plan/task-0745-theme-style-presets]] | Theme VI 首项，限定制作方写死的简单样式与开放选择 |
 | [[ai/plan/task-0744-theme-control-proof]] | 交付浏览器对照与手动验收入口 |
 | [[ai/plan/task-0743-theme-forest-refresh]] | 验证样式表增量更新、绘制权交接与回滚 |

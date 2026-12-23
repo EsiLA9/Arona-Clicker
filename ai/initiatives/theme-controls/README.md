@@ -70,6 +70,7 @@
 - [[ai/plan/task-0742-theme-control-migration|0742 · 迁移工作区、卡片、剧情与浮层消费者]]
 - [[ai/plan/task-0743-theme-forest-refresh|0743 · 按依赖更新控件并保证切换事务完整]]
 - [[ai/plan/task-0744-theme-control-proof|0744 · 验证传播、最终绘制与双管线性能]]
+- [[ai/plan/task-0746-theme-controls-repair|0746 · 收束 Theme VI 验收缺陷、增量刷新与实机交付]]
 
 ## 停止点
 
