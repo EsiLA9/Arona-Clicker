@@ -1,4 +1,4 @@
-# Task 0741 · 按节点类型向自渲染控件交付必要颜色
+# Task 0741 · 落实三种绘制权限与自渲染投影
 
 状态：待处理
 
@@ -11,6 +11,27 @@
 src/ui/components/navigation/selector-graph.ts 生成 SVG 图标、路径与选中标记。next-theme-session.ts 对 data-init-select、data-global-enh-select 生成 paint:false 计划，next-render-plan.ts 在关闭背景绘制时仍会展开整份 nextThemeVars。普通顶栏的 SVG 已可通过所属按钮的 icon 与 currentColor 工作。
 
 ## 3. 目标设计
+
+### 控件主动接纳
+
+先消费 0738 的权限结果，再决定如何送给绘制者。follow 使用该类型的标准绘制。patch 只接管 take 列出的部件，其他部件仍可随主主题和状态改变。own 的默认主题写入集合为空，包括属性、变量、伪元素、动画、保护底及装饰节点。业务身份、无障碍、布局、交互和所有权边界标记仍由原系统维护。自控控件不申请主题值时，单纯换色不得重绘它。显式请求颜色时，只交付所请求的只读值，应用和撤销由控件自身完成。
+
+```ts
+interface PaintOwnership {
+  themeParts: readonly PaintPart[]
+  controlParts: readonly PaintPart[]
+  requestedRoles: readonly Role[]
+}
+type BackingResult =
+  | { kind: 'composite'; samples: Samples }
+  | { kind: 'unknown'; reason: string }
+```
+
+以字段所有者表检查背景、效果、装饰、边界、正文、次字、图标和保护底。透明度归其所在背景组，不能被多个写入器相乘。自有底图按“接收背衬与状态 → 返回实际合成样本或 unknown → 决定前景与保护 → 一次提交”执行，禁止先改 DOM 再取色。composite 已含背衬，不得二次叠加。保护底跟所保护区域走，只有获授权者才能画。公共前景所需保护被接管时，由该控件确认实现或记录未解决风险。完全自控只报告风险，通用服务不强制改色。
+
+明确四个最小实例。普通按钮无额外参数；只改标题色用角色或局部部件差量；卡片 patch 接管 background 和 backgroundEffect 后保留公共文字与边界；星图 own 可仅订阅颜色并独立绘制。另测不订阅任何主题输入的 own 子树，内部显式重新接入的按钮可恢复主方案，其他区域不受影响。
+
+### 专用输出
 
 由可信模板按节点类型登记专用投影。首个真实类型为星图节点。用判别联合限制输入，示意如下。
 
@@ -44,6 +65,7 @@ type GraphPaint = Readonly<{
 
 ## 7. 工作项
 
+- [ ] 界定三档权限、按需订阅和无输入自控路径
 - [ ] 定义受限投影及字段归属
 - [ ] 迁移真实星图节点与图形
 - [ ] 验证白名单、降级和回收

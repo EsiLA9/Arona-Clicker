@@ -22,8 +22,15 @@ interface ControlNode {
   backingParent?: SurfaceKey
   groupRoot: SurfaceKey
   sourceIds: readonly string[]
+  policy?: PaintPolicy
+  renderer: 'standard' | 'selector-node' | 'custom'
+  capabilitiesId: string
 }
 ```
+
+UI 侧以 capabilitiesId 查可信模板的能力表，登记存在的部件、仅控件可写的部件、可以接管的部件、部件绘制位置、可申请的语义输入和是否允许重新接入。每个显示实例分别登记背景绘制目标、内容目标及已有伪元素占用情况。允许共用一个宿主的原生 background 与内容，禁止把需要组效果的背景容器同时当作内容祖先。背景装饰不能被再次发现为控件。布局由工作区保留，控件视觉所有权不改变滚动与事件归属。
+
+会话维护逻辑父、物理背衬、实际样式继承父三种关系。后者取最近能提供公共变量的物理作用域，覆盖 body 浮层及被自控子树隔开的重新接入点。记录所属 Document 和视图边界，挂在 body 的浮层也须明确属于哪个视图。
 
 每个逻辑根、显式新组以自己为 groupRoot，其余节点继承逻辑父组。标题、图标、次字、边界作为具名部件登记到最近的所属控件。普通包装无实例。栏目外壳 rightPanel.spot 与 slot 只有一个实际表面时合并，以外壳为写入者，保留 slot 的布局与业务键。确有独立绘制才登记第二表面，显式连接背衬。保留原 rightPanel 声明对栏目底层的作用，避免背景丢失或画两次。
 
@@ -43,6 +50,7 @@ interface ControlNode {
 
 ## 7. 工作项
 
+- [ ] 登记绘制能力、背景与内容目标及物理样式继承关系
 - [ ] 统一工作区与消费者登记
 - [ ] 明确组、部件、弹窗及背衬关系
 - [ ] 覆盖乱序、重挂、重复实例和坏引用

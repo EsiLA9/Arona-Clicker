@@ -23,9 +23,20 @@ interface HostPalette {
 }
 // ThemeDef.reach?: ThemeReach
 // PresentationHostDef.localTheme?: HostPalette
+type PaintPart = 'background' | 'backgroundEffect' | 'decoration' | 'edge'
+  | 'body' | 'muted' | 'icon' | 'protection'
+type PaintPolicy =
+  | { mode: 'follow' | 'own'; reach?: ThemeReach }
+  | { mode: 'patch'; take: readonly PaintPart[]; reach?: ThemeReach }
+// PresentationHostDef.paintPolicy?: PaintPolicy
+// SurfaceSpec.paintPolicy?: PaintPolicy
 ```
 
 ThemeDef.reach 用于作为局部来源挂载时的覆盖范围，既有实体缺省 subtree。主视图根始终作为其独立上下文的默认值。host.localTheme 缺省 self。仅有 reach 的空块无配色效果。不得将 host.parent 当作实例关系，或以 CSS 类名、任意属性字典承载新字段。
+
+paintPolicy.reach 缺省 self，独立于 localTheme.reach。没有 paintPolicy 表示不在此处新增策略，显式 follow 表示请求恢复公共绘制。patch.take 是从公共服务交给控件的部件，未列部件继续跟随。只想改色用 localTheme，只想修改某一背景层沿用 layers 与稳定层 ID，均无须接管整个绘制部件。主题的背景声明完整保留，到实例求值时才过滤，便于撤销接管。
+
+模板是能力上限。只允许对已登记实现开启接管，禁止包内容注入选择器、CSS、任意特效函数或绘制器。编译期校验枚举、非空且无重复的 take 及模式互斥，实例绑定时验证目标有对应实现。策略跨类型时仅对该类型存在的部件生效，存在但无接管实现的部件须报告实例和字段并拒绝候选。原有只读包按缺省路径工作。保留策略原始路径和声明修订，变更模式、take 或作用范围必须使缓存失效。
 
 编译到引擎只读数据 LocalThemeSource，包含 ownerId、声明路径、修订、reach、原始角色与色板引用。宿主槽位在局部声明内解析，禁止同名跨主题串取。保留来源映射和无效引用诊断。ThemeInput 的显示身份及内容、编辑修订继续分开，DOM 不进入引擎。
 
@@ -39,11 +50,12 @@ ThemeDef.reach 用于作为局部来源挂载时的覆盖范围，既有实体�
 
 ## 6. 验收标准
 
-新工作稿保存、重开并重新编译三档设置，原始路径和稳定槽位不变。错枚举、缺槽、循环、重复宿主给出精确位置。空声明与旧包结果一致，验证 0735 的旧采用重载。
+新工作稿保存、重开并重新编译三档设置，原始路径和稳定槽位不变。错枚举、缺槽、循环、重复宿主给出精确位置。验证配色 subtree 配合绘制 self、配色 self 配合绘制 group，以及独立撤销两个字段。空声明与旧包结果一致，验证 0735 的旧采用重载。
 
 ## 7. 工作项
 
 - [ ] 固化真实悬停反例和基准现场
+- [ ] 校验接纳模式、作用范围、接管部件与绑定能力
 - [ ] 贯通作者声明、编译、修订与 Schema
 - [ ] 验证新旧包往返和错误定位
 

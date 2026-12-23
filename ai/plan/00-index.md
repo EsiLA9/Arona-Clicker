@@ -7,11 +7,11 @@
 | Task | 下一步 |
 | --- | --- |
 | [[ai/plan/task-0744-theme-control-proof]] | 交付浏览器对照与手动验收入口 |
-| [[ai/plan/task-0743-theme-forest-refresh]] | 验证局部刷新、失效范围与回滚 |
+| [[ai/plan/task-0743-theme-forest-refresh]] | 验证样式表增量更新、绘制权交接与回滚 |
 | [[ai/plan/task-0742-theme-control-migration]] | 用真实页面贯通三档作用范围 |
-| [[ai/plan/task-0741-theme-self-render]] | 接入星图 SVG 与专用绘制输入 |
+| [[ai/plan/task-0741-theme-self-render]] | 接通跟随、局部接管、完全自控及星图 SVG |
 | [[ai/plan/task-0740-theme-control-cascade]] | 修复悬停图标被旧样式覆盖 |
-| [[ai/plan/task-0739-theme-dom-projection]] | 精简主题变量与表面写入 |
+| [[ai/plan/task-0739-theme-dom-projection]] | 建立常驻 CSSOM 规则和隔离的背景绘制层 |
 | [[ai/plan/task-0738-theme-scope-resolution]] | 实现三档传播与越界恢复 |
 | [[ai/plan/task-0737-theme-control-forest]] | 登记控件森林及跨容器归属 |
 | [[ai/plan/task-0736-theme-scope-contract]] | 建立作者输入与缺省规则 |
