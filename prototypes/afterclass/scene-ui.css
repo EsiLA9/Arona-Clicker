@@ -9,10 +9,10 @@
 .heroWrap .locationArt{mask-image:linear-gradient(90deg,transparent 3%,#000 66%);opacity:.83}
 .areaMast .locationArt{mask-image:linear-gradient(90deg,transparent 21%,#000 72%);opacity:.9}
 .facilityArt{width:3.5rem;height:3.05rem;flex:none;display:block;overflow:visible}
-.right:has(.spotRow),.right:has(.protocolFeature){background:transparent;box-shadow:none}
+/* The right ledger shares the column frame, not a stack of floating cards. */
 .right .tabs{
-  border:none;border-radius:7px;background:var(--scene-paper);box-shadow:var(--scene-shadow);
-  height:2.52rem;margin:0 0 .65rem;gap:0;overflow:hidden;
+  border:0;border-bottom:1px solid var(--line);border-radius:0;background:#eef4f6;
+  height:2.75rem;margin:0;gap:0;overflow:hidden;
 }
 .right .tabs button{
   flex:1;height:100%;position:relative;isolation:isolate;font-size:.94rem;color:var(--scene-muted);
@@ -27,15 +27,15 @@
 .right .tabs button:not(.on):hover{background:#edf7fc;color:var(--scene-navy)}
 .right .tabs button:focus-visible{outline:2px solid #007eac;outline-offset:-3px}
 .right .economy{
-  background:linear-gradient(120deg,#fafcfd,#f0f8fa);border-radius:7px;box-shadow:var(--scene-shadow);
-  padding:.72rem .9rem .54rem;margin-bottom:.55rem;
+  background:linear-gradient(120deg,#fafcfd,#eaf4f7);border-bottom:1px solid var(--line);
+  padding:.78rem .95rem .65rem;
 }
 .right .count{font-size:.81rem;color:#536c81}
 .right .numbers{margin:0;gap:.6rem;color:var(--scene-navy)}
 .right .numbers b{font-size:1.65rem;line-height:1.38;letter-spacing:-.035em}
 .right .numbers strong{font-size:.92rem;color:#397ca2}
 .right .batch{
-  gap:.28rem;margin:.12rem .05rem .52rem;font-size:.78rem;color:var(--scene-muted)
+  gap:.28rem;margin:0;padding:.55rem .95rem;font-size:.78rem;color:var(--scene-muted)
 }
 .right .batch button{
   border-radius:5px;padding:.16rem .48rem;color:var(--scene-muted);
@@ -45,16 +45,9 @@
 
 .right .spotRow{
   position:relative;isolation:isolate;
-  padding:.52rem .68rem .56rem;border:1px solid #e0e8ee;
-  border-radius:8px;margin-bottom:.48rem;background:linear-gradient(135deg,#fdfefe,#f5fbfd 92%);
-  box-shadow:var(--scene-shadow);overflow:visible;
+  padding:.63rem .95rem .67rem;border:0;border-top:1px solid var(--line);
+  margin:0;background:transparent;
 }
-.right .spotRow::before{
-  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background:linear-gradient(128deg,transparent 88%,#80c7eb18 88% 93%,transparent 93%);
-  border-radius:inherit;
-}
-.right .spotRow.publicSpot{background:#f8fbfc}
 .spotRow .spotLine{gap:.35rem;justify-content:space-between;align-items:flex-start}
 .spotRow .spotName{padding:.1rem 0;gap:.58rem;flex:1;justify-content:flex-start;border-radius:5px;min-height:3.05rem}
 .spotRow .spotName:not(:disabled):hover{background:#dcebf35c;color:#235d7b}
@@ -104,16 +97,16 @@
 .spotLinks .serviceLink{flex-wrap:wrap;justify-content:flex-start}
 .spotLinks .serviceLink .serviceReason{width:100%;padding-left:1.22em;margin:0}
 .right .feature.protocolFeature{
-  background:linear-gradient(126deg,#fafcfd,#eef7fb);box-shadow:var(--scene-shadow);
-  padding:.8rem .9rem .95rem;border-radius:8px;margin:.1rem 0 .68rem;
+  background:transparent;
+  padding:.8rem .95rem .95rem;margin:0;
 }
 .protocolArt{display:flex;justify-content:space-between;align-items:center;position:relative;color:#588fae;margin:0 0 .4rem;padding:0 .25rem .45rem;border-bottom:1px solid #d7e6ec}
 .protocolArt .facilityArt{width:4.15rem;height:3.5rem}
 .protocolArt>.i{height:1.85rem;width:1.85rem}
 .protocolAction{display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin-top:.55rem}
 .right .goal{
-  background:var(--scene-paper);border:none;padding:.76rem .85rem .7rem;
-  border-radius:8px;box-shadow:var(--scene-shadow);gap:.35rem .25rem;
+  background:#eef5f8;border:0;border-top:1px solid var(--line);padding:.76rem .95rem .7rem;
+  gap:.35rem .25rem;
 }
 .right .goal b{font-size:.84rem;line-height:1.4;color:var(--scene-navy)}
 .right .goal span{font-size:.82rem;color:#365f7b}
@@ -131,8 +124,10 @@
 .areaMast p{max-width:58%;font-size:.89rem;line-height:1.6;font-weight:550}
 .areaMast small{font-family:inherit;letter-spacing:.08em;color:#355971}
 .areaMast button{
-  border-radius:6px;background:#f9fcfd;color:#2f617d;box-shadow:var(--scene-shadow);padding:.48rem .65rem
+  position:static;border-radius:6px;background:#fffffff0;color:#254b65;padding:.37rem .60rem;min-height:2rem
 }
+.areaMastTools{display:flex;align-items:center;justify-content:space-between;gap:.65rem;margin-bottom:.75rem}
+#areaScroll{flex:1}
 .spaceBody .quickServices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem;align-items:stretch}
 .areaServiceCard{
   position:relative;isolation:isolate;display:flex;flex-direction:column;gap:.5rem;
@@ -182,17 +177,16 @@
   background:#ffffffbc;border-radius:6px;padding:.34rem .58rem;font-weight:600;color:#47677e;
 }
 .corridor{background:#f8fbfdc9;border-radius:6px}
-.mapFacts{background:transparent;box-shadow:none;border-radius:8px;padding:.45rem .65rem .7rem}
+.mapFacts{padding:1.2rem .95rem .9rem}
 .mapFacts>h2{color:var(--scene-navy);font-size:1.45rem}
 .mapFacts>strong{color:#326b8e}
 .mapFacts>.mapSpot{
- background:#f8fbfd;border-radius:7px;border:1px solid #e0eaf0;box-shadow:var(--scene-shadow);
- padding:.48rem .65rem;
+ border-bottom:1px solid var(--line);padding:.48rem .05rem;
 }
 .mapSpot small{line-height:1.35}
 .mapSpot .facilityArt{width:2.65rem;height:2.26rem}
 .mapFacts .mapAction{
-  border-radius:8px;padding:.85rem .8rem .73rem;background:#f8fbfd;box-shadow:var(--scene-shadow);
+  border-top:1px solid var(--line);padding:.85rem 0 0;
 }
 .mapFacts .mapAction .primary{
   background:#ffe83f;color:#294561!important;border-radius:7px;box-shadow:0 2px 0 #bfa72980;
@@ -224,7 +218,7 @@
 .outsideActions .primary{background:#46bcf3;color:#17435e!important;box-shadow:0 2px 0 #2780ab60}
 .outsideActions .plain{margin-left:auto;border:1px solid #e5d6d6;color:#8a5151;padding:.3rem .5rem;height:auto;min-height:2rem}
 .outsideActions .plain:hover{background:#f8eceb;color:#88433f}
-.layout.lobby .globalServices{background:transparent;box-shadow:none}
+
 .lobbyMiddle{background:#f8fbfd;border-radius:8px}
 .lobbyMiddle .vignette,.globalServices button{border-radius:6px}
 
@@ -249,7 +243,7 @@
   border-bottom:1px solid #dee9ef;border-radius:4px;color:#365c78;font-size:.9rem;line-height:1.5
 }
 @media(max-width:1450px),(max-height:800px){
-  .right .spotRow{padding:.43rem .5rem .45rem;margin-bottom:.4rem}
+  .right .spotRow{padding:.46rem .76rem .50rem}
   .spotRow .spotName{gap:.4rem;min-height:2.65rem}
   .spotRow .spotSymbol,.spotRow .facilityArt{width:3rem;height:2.65rem}
   .spotActions{gap:.2rem}

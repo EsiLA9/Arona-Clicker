@@ -43,7 +43,7 @@
 .private .chatTitle{background:linear-gradient(100deg,#fff,#fff1f5)}
 .private .chatTitle>.i{color:#c56c87;fill:#fff}
 .private #flow{background:linear-gradient(145deg,#fff,#fbf7f9 62%,#f8fbfd)}
-.heroWrap .socialBanner{background:linear-gradient(105deg,#ffe7f0 8%,#fff4f8 62%,#fbc5d7 120%);color:#70435a!important;isolation:isolate;border-radius:8px;padding:1.75rem 1.18rem 1.25rem;min-height:7.6rem;box-shadow:0 2px 4px #82445c16}
+.heroWrap .socialBanner{background:linear-gradient(105deg,#ffe7f0 8%,#fff4f8 62%,#fbc5d7 120%);color:#70435a!important;isolation:isolate;padding:1.75rem 1.18rem 1.25rem;min-height:7.6rem}
 .socialBanner h2{font-weight:850;color:#70435a;text-shadow:none;letter-spacing:.06em}
 .socialBanner small{color:#a65b77}
 .socialSketch{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}

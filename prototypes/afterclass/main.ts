@@ -88,7 +88,7 @@ function right(){
 }
 function areaSpace(){
  const w=W(),b=B(),p=active(w),t=p?tale(p.id):candidates(w,b)[0],here=spots(w,b)
- return '<section class="panel space" data-middle="area"><div class="chatTitle">'+i('pin')+'<b>'+places[w.area]+'</b><span>区域</span>'+btn('detail',i('back')+'回聊天')+'</div><div id="areaScroll"><div class="areaMast">'+locationArt(b,w.area)+'<small>'+worlds[b]+'　/　区域手册</small><h2>'+places[w.area]+'</h2><p>'+about(b,w.area)+'</p>'+btn('localmap',i('pin')+'校园地图')+'</div>'+
+ return '<section class="panel space" data-middle="area"><div id="areaScroll"><div class="areaMast">'+locationArt(b,w.area)+'<div class="areaMastTools">'+btn('detail',i('back')+'回聊天')+btn('localmap',i('pin')+'校园地图')+'</div><small>'+worlds[b]+'　/　区域手册</small><h2>'+places[w.area]+'</h2><p>'+about(b,w.area)+'</p></div>'+
  '<div class="spaceBody"><h3>这里可以做什么</h3><div class="quickServices">'+areaServices(here,b,w.area)+'</div>'+
  (t?'<h3>'+(p?'未完的故事':'听见了什么')+'</h3>'+btn('begin','<span class="miniFace">'+avatar(t.who)+'</span><span><small>'+names[t.who]+'　·　'+(p?'接着上次':'区域日常')+'</small><b>'+t.title+'</b><span>'+t.tease+'</span></span>'+i('right'),'vignette'):'<p class="quiet">窗外的风还在吹。这里暂时没有新的事。</p>')+
  '<h3>在场的人</h3><div class="attend">'+(w.area?[1,0]:[0,2]).map(k=>btn('dm'+k,avatar(k)+'<span>'+names[k]+'<small>'+['在校对便笺','正在值班','在听回声'][k]+'</small></span>')).join('')+'</div><details><summary>看看周围</summary><p>'+about(b,w.area)+'</p></details>'+

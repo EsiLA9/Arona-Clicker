@@ -1,4 +1,4 @@
-// Run from repository root: node prototypes/afterclass/proof.mjs [--baseline]
+// Run from repository root: node prototypes/afterclass/proof-phase4.mjs [--baseline|--shell] (ARONA_PROOF_OUT overrides evidence directory)
 import {createServer} from 'vite'
 import {spawn} from 'node:child_process'
 import {mkdir,mkdtemp,readFile,writeFile,rm,access} from 'node:fs/promises'
@@ -7,7 +7,8 @@ import {pathToFileURL} from 'node:url'
 import {tmpdir} from 'node:os'
 import {strict as assert} from 'node:assert'
 import {setTimeout as delay} from 'node:timers/promises'
-const out=resolve('.test-artifacts/afterclass-phase4'), baseline=process.argv.includes('--baseline')
+const shell=process.argv.includes('--shell'),baseline=process.argv.includes('--baseline')
+const out=resolve(process.env.ARONA_PROOF_OUT??(shell?'.test-artifacts/afterclass-shell':'.test-artifacts/afterclass-phase4'))
 await mkdir(out,{recursive:true})
 const server=await createServer({server:{host:'127.0.0.1',open:false,port:0},logLevel:'error'})
 await server.listen()
@@ -57,11 +58,29 @@ const fresh=async()=>{
  const g=await state(),w=g.w[0];assert.equal(g.line,0);assert.equal(w.area,0);assert.equal(w.seen.length,0);assert.deepEqual(w.facts,[]);assert.deepEqual(w.machines,[1,0,0]);assert.deepEqual(w.sessions,[null,null]);assert.equal(w.contacts,false)
 }
 const reload=async()=>{const old=await evaluate('performance.timeOrigin');await send('Page.reload');await watch('performance.timeOrigin!=='+old+' && !!document.querySelector("#app header")')}
+const assertShell=async(name)=>{
+ const p=await evaluate(`(()=>{
+  const panes=[...document.querySelectorAll('.layout:not(.lobby)>[data-pane]')]
+  if(panes.length!==3)return null
+  const [left,center]=panes,hero=left.querySelector('.heroWrap'),side=left.querySelector('.side')
+  const boxes=panes.map(el=>{const r=el.getBoundingClientRect(),c=getComputedStyle(el);return {top:r.top,bottom:r.bottom,radii:[c.borderTopLeftRadius,c.borderTopRightRadius,c.borderBottomRightRadius,c.borderBottomLeftRadius],shadow:c.boxShadow}})
+  const area=center.matches('[data-middle=area]'),scroll=center.querySelector('#areaScroll'),scene=center.querySelector('.areaMast')
+  return {boxes,gap:hero&&side?side.getBoundingClientRect().top-hero.getBoundingClientRect().bottom:null,
+  area,head:area?{first:scroll?.firstElementChild===scene,title:!!center.querySelector('.chatTitle'),sceneTop:scene?.getBoundingClientRect().top,centerTop:center.getBoundingClientRect().top}:null}
+ })()`)
+ assert.ok(p,name+' three shell panes')
+ for(const b of p.boxes){assert.ok(Math.abs(b.top-p.boxes[0].top)<=1&&Math.abs(b.bottom-p.boxes[0].bottom)<=1,name+' shell vertical alignment');assert.deepEqual(b.radii,p.boxes[0].radii,name+' shell radius');assert.equal(b.shadow,p.boxes[0].shadow,name+' shell shadow')}
+ assert.ok(p.boxes[0].radii.every(r=>parseFloat(r)>0),name+' rounded shell')
+ assert.ok(p.boxes[0].shadow!=='none',name+' unified shell shadow exists')
+ assert.ok(p.gap!==null&&Math.abs(p.gap)<=1.5,name+' Hero and list joined, gap '+p.gap)
+ if(p.area){assert.ok(p.head.first&&!p.head.title&&Math.abs(p.head.sceneTop-p.head.centerTop)<=2,name+' area artwork first, directly joined to shell')}
+}
 const frames=async(name,cols=3)=>{
  for(const [x,y] of [[1366,768],[1600,900],[1920,1080]]){
   await size(x,y);await snap(prefix+'-'+name+'-'+x)
   assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth+2 && document.documentElement.scrollHeight <= innerHeight+2'),name+' viewport')
   assert.ok(await evaluate(`(()=>{const l=document.querySelector('.layout');if(!l)return ${cols===0};const a=[...l.children].filter(e=>e.hasAttribute('data-pane'));return (a.length===${cols}||(${cols}===3&&l.classList.contains('lobby')&&l.children.length===3))&&(a.length?a:[...l.children]).every(el=>{const r=el.getBoundingClientRect();return r.width>120&&r.height>150&&r.bottom<=innerHeight+1})})()`),name+' layout')
+  if(shell&&cols===3&&await evaluate("!!document.querySelector('.layout:not(.lobby)>[data-pane]')"))await assertShell(name+' '+x)
  }
  await size(1600,900)
 }
@@ -155,7 +174,7 @@ const runEconomy=async()=>{
  assert.ok(bought.w[0].stock>=beforeBuy.w[0].stock-10&&bought.w[0].stock<=beforeBuy.w[0].stock-10+allowance,'price debited only once, allowing simultaneous production')
  assert.ok(!await evaluate("!!document.querySelector('[role=dialog]')"))
  for(let n=0;n<8;n++)await service('desk','collect')
- await a('detail');await frames('08-area');await a('area1');await a('switch');await a('switch');await see('校门值班亭')
+ await a('detail');await frames('08-area');if(shell){await click('[data-pane=center] [data-act=detail]');assert.equal((await state()).w[0].mode,'chat');await a('detail');await click('[data-pane=center] [data-act=localmap]');await see('校园地图');await a('cancelMap');assert.equal((await state()).w[0].mode,'area');receipts.push(prefix+' · Area 场景首项、回聊天与地图真实点击及三栏外壳统一（各三视口）')};await a('area1');await a('switch');await a('switch');await see('校门值班亭')
  await a('area0');await a('localmap');await a('route1');await a('cancelMap');assert.equal((await state()).w[0].mode,'area')
  await a('enh');await a('protocol');await a('fac');await a('area1');await a('spot:watch');await service('watch','map');await a('cancelMap');await see('千禾在这里签收物资');await a('close')
  await menu('overview');await a('hudBack');assert.equal((await state()).line,0);assert.equal((await state()).w[0].area,1)
