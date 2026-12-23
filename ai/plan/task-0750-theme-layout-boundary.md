@@ -46,3 +46,8 @@ Legacy 保留原始取色和必要语义变量，限制 renderHostDecoration、�
 ## 8. 施工记录
 
 待施工。
+
+
+### 签准补充
+
+分清当前管线、目标权限、部件 writer 与旧结果的退出。关掉 Next surface 标记不能让 Legacy 背景或页签状态规则复活，优先以正确模板和根状态约束而非增设标记。沿用 foreground.ts 和 next-surfaces.ts 的 textMin/controlMin、固定色风险、未知样本及必要保护；核准保护区域与负责组件，不新设算法，不为每次保护请求人工判断。

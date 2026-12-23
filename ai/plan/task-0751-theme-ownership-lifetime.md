@@ -40,3 +40,8 @@ src/ui/presentation/next-control-index.ts 比较 surface.samples、plan.fingerpr
 ## 8. 施工记录
 
 待施工。
+
+
+### 签准补充
+
+以有限属性观察或明确业务通知接通同元素意图变化、内 slot 替换/外框维持、同键换 DOM、作者预览改变授权、内容部件换身份以及原生状态转动态路径。不得监听全部 class/style 或全树扫描。
