@@ -343,6 +343,7 @@ export class SelectorPage {
     if (!element) return;
     const presentation = selectorNodePresentation(node, this.selection);
     element.setAttribute('class', presentation.className);
+    element.setAttribute('data-selector-node-state', node.state);
     element.setAttribute('aria-pressed', presentation.ariaPressed);
     element.setAttribute('aria-label', presentation.ariaLabel);
     const glyph = element.querySelector<SVGTextElement>('.selector-node-glyph');
@@ -356,7 +357,7 @@ export class SelectorPage {
       const path = document.createElementNS(SVG_NS, 'path');
       path.setAttribute('class', 'selector-node-icon');
       path.setAttribute('d', node.iconPath);
-      element.querySelector('.selector-node-body')?.after(path);
+      element.querySelector('.selector-node-icon-plate')?.after(path);
     }
     this.applyCamera();
     this.refreshGraphSummary();

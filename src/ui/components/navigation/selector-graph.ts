@@ -652,6 +652,8 @@ export function renderSelectorGraphNode(
     <g class="${presentation.className}${interactive ? '' : ` is-backdrop${backdropEntry ? ' is-entry' : ''}`}"
       ${interactive ? 'data-selector-node' : ''}
       data-selector-node-kind="${node.kind}"
+      data-selector-node-state="${node.state}"
+      data-next-host-id="selector.node" data-next-control-renderer="selector-node" data-next-control-group="new" data-next-instance="${ctx.escapeHtml((interactive?'node:':'backdrop:')+node.nodeId)}"
       data-node-id="${ctx.escapeHtml(node.nodeId)}"
       data-node-x="${node.position.x}"
       data-node-y="${node.position.y}"
@@ -663,6 +665,7 @@ export function renderSelectorGraphNode(
       <g class="selector-node-visual" transform="scale(${NODE_VISUAL_SCALE})">
         <circle class="selector-node-ring" r="36"></circle>
         <circle class="selector-node-body" r="27"></circle>
+        <circle class="selector-node-icon-plate" r="13" aria-hidden="true"></circle>
         ${icon}
         <text class="selector-node-glyph" text-anchor="middle" dy="0.35em">${presentation.glyph}</text>
         <circle class="selector-node-badge" cx="19" cy="-19" r="8"></circle>

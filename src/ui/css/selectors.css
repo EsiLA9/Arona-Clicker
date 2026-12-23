@@ -908,3 +908,38 @@
       transition: none;
    }
 }
+
+/* Trusted selector-node painter; no generic theme interpolation in SVG.
+ * Real business classes still own geometry, focus, fog and selection. */
+.selector-node-icon-plate { display:none; pointer-events:none; }
+html[data-theme-next] [data-next-selector-node] > .selector-node-visual > .selector-node-body {
+   fill:var(--ac-next-graph-fill);
+   stroke:var(--ac-next-graph-edge);
+}
+html[data-theme-next] [data-next-selector-node] > .selector-node-visual > .selector-node-ring {
+   stroke:var(--ac-next-graph-ring);
+}
+html[data-theme-next] [data-next-selector-node] > .selector-node-visual > .selector-node-icon {
+   stroke:var(--ac-next-graph-icon);
+}
+html[data-theme-next] [data-next-selector-node]:not(.is-backdrop) > .selector-node-visual > .selector-node-icon-plate {
+   display:block;
+   fill:var(--ac-next-graph-icon-plate,transparent);
+}
+html[data-theme-next] [data-next-selector-node] > .selector-node-visual > .selector-node-glyph {
+   fill:var(--ac-next-graph-icon);
+}
+html[data-theme-next] [data-next-selector-node] > .selector-node-label {
+   fill:var(--ac-next-graph-label);
+   stroke:var(--ac-next-graph-label-plate,none);
+   stroke-width:3;
+   stroke-linejoin:round;
+   paint-order:stroke fill;
+}
+html[data-theme-next] [data-next-selector-node] > .selector-node-visual > .selector-node-badge {
+   fill:var(--ac-next-graph-badge,transparent);
+   stroke:var(--ac-next-graph-badge-edge,transparent);
+}
+html[data-theme-next] [data-next-selector-node] > .selector-node-visual > .selector-node-check {
+   stroke:var(--ac-next-graph-check,transparent);
+}
