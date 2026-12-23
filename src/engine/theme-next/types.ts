@@ -1,4 +1,4 @@
-import type { ThemeNodeName } from '../types/theme';
+import type { ThemeNodeName, ThemeReach } from '../types/theme';
 
 export type Color = Readonly<{r:number;g:number;b:number;a:number}>;
 export type Role = ThemeNodeName | 'icon' | 'edge';
@@ -10,7 +10,7 @@ export type LayerColor = PaintColor|{kind:'role';role:Role};
 export type Slot = Readonly<{id:string;color:PaintColor;role?:PaletteRole;enabled?:boolean}>;
 export type PaletteSpecV2 = {version:2;entries:readonly Slot[]};
 export type ThemeSpec<S=unknown> = Readonly<{
-  id:string;revision:string;groupId?:string;palette:readonly Slot[];
+  id:string;revision:string;reach?:ThemeReach;groupId?:string;palette:readonly Slot[];
   roles:Partial<Record<Role,PaintColor>>;surfaces:readonly S[];omitCanvasBase:boolean;
 }>;
 export type GroupSpec = Readonly<{id:string;palette:readonly Slot[];roles?:Partial<Record<Role,PaintColor>>}>;

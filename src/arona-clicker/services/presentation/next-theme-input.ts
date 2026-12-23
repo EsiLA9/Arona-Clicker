@@ -44,7 +44,7 @@ function fromStored(stored:StoredCustomTheme,registry:ThemeRegistry):RawThemeSou
   if(stored.baseThemeRef?.kind==='color-group'&&stored.baseThemeRef.id)base={colorGroupId:stored.baseThemeRef.id};
   return {sourceId:stored.id,sourceKind:'custom',type:'user-theme',revision:String(stored.updatedAt),scopes:stored.scopes,
     paletteUiEnabled:stored.paletteUiEnabled,backgroundLayerOrder:stored.backgroundLayerOrder,
-    theme:{...base,palette:stored.palette??base?.palette,paletteV2:stored.paletteV2??base?.paletteV2,roleColors:{...base?.roleColors,...stored.roleColors},tokens:{...base?.tokens,...stored.tokens},
+    theme:{...base,reach:stored.reach??base?.reach,palette:stored.palette??base?.palette,paletteV2:stored.paletteV2??base?.paletteV2,roleColors:{...base?.roleColors,...stored.roleColors},tokens:{...base?.tokens,...stored.tokens},
       nodes:{...base?.nodes,...stored.nodes},background:stored.background??base?.background,presentation:stored.presentation??base?.presentation,
       systemColorLayerIgnored:stored.systemColorLayerIgnored??base?.systemColorLayerIgnored}};
 }

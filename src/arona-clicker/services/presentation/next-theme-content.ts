@@ -2,9 +2,10 @@
  * No solved theme, CSSOM or DOM is admitted here. */
 import { parseColor, toHex } from '../../../engine/core/color';
 import { roles, type GroupSpec, type Issue, type LayerColor, type PaintColor, type Role, type Slot, type ThemeSpec } from '../../../engine/theme-next/types';
-import type { Decoration, Layer, Paint, Patch, SurfaceSpec, SurfaceState } from '../../../engine/theme-next/surface-contract';
+import type { Decoration, Layer, LocalThemeSource, Paint, Patch, SurfaceSpec, SurfaceState } from '../../../engine/theme-next/surface-contract';
 import type { BackgroundLayerDef, ComponentPlacementDef, PresentationDef, PresentationDecorationDef, PresentationHostDef, ThemeDef } from '../../../engine/types/theme';
 import type { ColorGroupDef } from '../../../data-services/contracts/color';
+import { isThemeReach, themeScopeIssues } from '../../../engine/theme-next/scope-document';
 
 export type ThemeOwner = { id:string; type:string; pack?:string; path?:string };
 export type FieldMap = { source:string; target:string; rule:'direct'|'derived'|'default'|'rejected'|'shadowed'; raw?:unknown; winner?:string };
@@ -100,6 +101,9 @@ export function compileContentTheme(raw:ThemeDef,owner:ThemeOwner,revision:strin
   const issue=(code:string,path:string,refs:string[]=[])=>issues.push({code,ownerId:owner.id,path:source(path),refs});
   const record=(path:string,target:string,rule:FieldMap['rule'],raw?:unknown,winner?:string)=>fieldMap.push({source:source(path),target,rule,raw,winner});
   const reject=(path:string,raw:unknown,code='unsupported-field')=>{record(path,'', 'rejected',raw);issue(code,path,[JSON.stringify(raw)])};
+  const scopeIssues=themeScopeIssues(raw,owner.id);
+  for(const problem of scopeIssues){record(problem.path,'','rejected');issue(problem.code,problem.path,[...problem.refs]);}
+  const scopeValid=(path:string)=>!scopeIssues.some(i=>i.path===path||i.path.startsWith(path+'/'));
   const color=(v:string,path:string)=>{const c=literal(v);if(!c)reject(path,v,'invalid-role-color');return c};
   function roleMap(values:Partial<Record<string,string>>|undefined,path:string):Partial<Record<Role,PaintColor>> {
     const out:Partial<Record<Role,PaintColor>>={};
@@ -189,7 +193,15 @@ export function compileContentTheme(raw:ThemeDef,owner:ThemeOwner,revision:strin
   const globalPath=global?.layers?'presentation/hosts/global/layers':variant?'backgroundVariants/'+raw.backgroundVariants!.indexOf(variant)+'/layers':'background';
   const globalSurface:SurfaceSpec={hostId:'global',base:{layers:layers(globalLayers,globalPath),order:global?.layerOrder??options.backgroundLayerOrder,clearBase:raw.systemColorLayerIgnored??group?.systemColorLayerIgnored??false}};
   surfaces.push(globalSurface);
-  const hostNames=new Set<string>(['global']);
+  const hostNames=new Set<string>();
+  function fromLocalTheme(h:PresentationHostDef,path:string):LocalThemeSource|undefined{
+    const local=h.localTheme;if(!local||!scopeValid(path))return;
+    const palette=local.paletteV2?.entries??[],roles=local.roleColors??{};
+    if(!palette.length&&!Object.keys(roles).length)return;
+    record(path,'surface/'+h.id+'/localTheme','direct',local);
+    return {ownerId:owner.id,path:source(path),revision,reach:local.reach??'self',
+      palette:structuredClone(palette),roles:structuredClone(roles)};
+  }
   function fromHost(h:PresentationHostDef,path:string):SurfaceSpec{
     const states:Partial<Record<SurfaceState,Patch>>={};
     for(const [state,p] of Object.entries(h.states??{})){
@@ -197,13 +209,22 @@ export function compileContentTheme(raw:ThemeDef,owner:ThemeOwner,revision:strin
       states[state as SurfaceState]={layers:layers(p.layers,sp+'/layers'),order:p.layerOrder,decoration:decoration(p.decoration,sp+'/decoration'),fixedInk:fixedInk(p.textColorMode)};
       record(sp,'surface/'+h.id+'/states/'+state,'direct',p);
     }
-    return {hostId:h.id,parentHostId:h.parent,geometry:{shape:h.shape,cornerRadius:h.cornerRadius,skewXDeg:h.skewXDeg},decoration:decoration(h.decoration,path+'/decoration'),
+    const localTheme=fromLocalTheme(h,path+'/localTheme');
+    const policyPath=path+'/paintPolicy';
+    const paintPolicy=h.paintPolicy&&scopeValid(policyPath)?structuredClone(h.paintPolicy):undefined;
+    if(paintPolicy)record(policyPath,'surface/'+h.id+'/paintPolicy','direct',paintPolicy);
+    return {hostId:h.id,parentHostId:h.parent,
+      ...(localTheme?{localTheme}:{}),
+      ...(paintPolicy?{paintPolicy,paintPolicySource:{ownerId:owner.id,path:source(policyPath),revision}}:{}),geometry:{shape:h.shape,cornerRadius:h.cornerRadius,skewXDeg:h.skewXDeg},decoration:decoration(h.decoration,path+'/decoration'),
       base:{layers:layers(h.layers,path+'/layers'),order:h.layerOrder,opacity:h.opacity,fixedInk:fixedInk(h.textColorMode)},states}
   }
   for(const [i,h] of (raw.presentation?.hosts??[]).entries()){
-    const path='presentation/hosts/'+i;const spec=fromHost(h,path);record(path,'surface/'+h.id,'direct',h);
+    const path='presentation/hosts/'+i;
+    if(!h||typeof h.id!=='string'||hostNames.has(h.id))continue;
+    hostNames.add(h.id);
+    const spec=fromHost(h,path);record(path,'surface/'+h.id,'direct',h);
     if(h.id==='global'){surfaces[0]={...spec,base:{...spec.base,...Object.fromEntries(Object.entries(globalSurface.base).filter(([,v])=>v!==undefined))}};continue}
-    if(hostNames.has(h.id)){reject(path,h,'duplicate-host');continue}hostNames.add(h.id);surfaces.push(spec);
+    surfaces.push(spec);
   }
   // Old panels/regions are raw declarations; explicit host fields supersede only same field.
   for(const [i,p] of (raw.presentation?.panels??[]).entries()){
@@ -226,10 +247,9 @@ export function compileContentTheme(raw:ThemeDef,owner:ThemeOwner,revision:strin
   components.forEach((c,i)=>record('presentation/components/'+i,'components/'+c.id,'direct',c));
   const presentationMetadata={infoItems:raw.presentation?.infoItems,motions:raw.presentation?.motions,states:raw.presentation?.states,panels:raw.presentation?.panels};
   for(const [key,v] of Object.entries(presentationMetadata))if(v!==undefined)record('presentation/'+key,'presentationMetadata/'+key,'direct',v);
-  // Unknown future fields cannot silently disappear.
-  for(const [key,v] of Object.entries(raw))if(!['colorGroupId','palette','paletteV2','roleColors','tokens','nodes','background','backgroundVariants','presentation','systemColorLayerIgnored'].includes(key))reject(key,v);
-  for(const [key,v] of Object.entries(raw.presentation??{}))if(!['layers','components','panels','hosts','infoItems','motions','states'].includes(key))reject('presentation/'+key,v);
-  return {spec:{id:owner.id,revision,groupId:raw.colorGroupId,palette,roles:{...tokens,...nodes,...roleColors},surfaces,omitCanvasBase:globalSurface.base.clearBase??false},issues,fieldMap,group:compiledGroup,components,presentationMetadata};
+  const reach=isThemeReach(raw.reach)?raw.reach:undefined;
+  if(reach)record('reach','reach','direct',reach);
+  return {spec:{id:owner.id,revision,...(reach?{reach}:{}),groupId:raw.colorGroupId,palette,roles:{...tokens,...nodes,...roleColors},surfaces,omitCanvasBase:globalSurface.base.clearBase??false},issues,fieldMap,group:compiledGroup,components,presentationMetadata};
 }
 
 /** Source owner caches a bounded number of raw declaration adaptations. Identity must include

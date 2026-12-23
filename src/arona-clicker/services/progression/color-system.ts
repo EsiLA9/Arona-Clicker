@@ -32,6 +32,7 @@ import {
 } from '../../../engine/core/color';
 import type { StoredCustomTheme } from '../../types/user-theme';
 import { legacyThemePalette,legacyGroupSlots,legacyRoleColors } from '../../../engine/theme-next/palette-document';
+import { themeScopeIssues } from '../../../engine/theme-next/scope-document';
 import { ThemeContentCompileCache } from '../presentation/next-theme-content';
 import { selectThemeInput, type ThemeDisplayContext, type ThemeSelection, type RawThemeSource } from '../presentation/next-theme-input';
 
@@ -390,9 +391,10 @@ export class ColorSystem {
   }
 
   /** 编辑器预览作为完整临时主题替换当前选中项，不叠加到场景主题之上。 */
-  setUserThemePreview(draft: { palette?: string[]; paletteV2?:ThemeDef['paletteV2']; roleColors?:ThemeDef['roleColors']; paletteUiEnabled?: boolean[]; systemColorLayerIgnored?: boolean; backgroundLayerOrder?: string[]; tokens?: Partial<Record<ThemeToken, string>>; nodes?: import('../../../engine/types/theme').ThemeDef['nodes']; scopes?: import('../../types/user-theme').UserThemeDraft['scopes']; background?: import('../../../engine/types/theme').ThemeDef['background']; presentation?: import('../../../engine/types/theme').PresentationDef } | null): void {
+  setUserThemePreview(draft: { reach?:ThemeDef['reach']; palette?: string[]; paletteV2?:ThemeDef['paletteV2']; roleColors?:ThemeDef['roleColors']; paletteUiEnabled?: boolean[]; systemColorLayerIgnored?: boolean; backgroundLayerOrder?: string[]; tokens?: Partial<Record<ThemeToken, string>>; nodes?: import('../../../engine/types/theme').ThemeDef['nodes']; scopes?: import('../../types/user-theme').UserThemeDraft['scopes']; background?: import('../../../engine/types/theme').ThemeDef['background']; presentation?: import('../../../engine/types/theme').PresentationDef } | null): void {
+    if(draft&&themeScopeIssues(draft,'user-theme-preview',['version','paletteUiEnabled','backgroundLayerOrder','scopes','motionPreferences']).length)return;
     this.legacyPreviewFactory=undefined;
-    this.rawPreview=draft?{sourceId:'user-theme-preview',sourceKind:'preview',theme:{palette:draft.palette,paletteV2:draft.paletteV2,roleColors:draft.roleColors,tokens:draft.tokens,nodes:draft.nodes,
+    this.rawPreview=draft?{sourceId:'user-theme-preview',sourceKind:'preview',theme:{reach:draft.reach,palette:draft.palette,paletteV2:draft.paletteV2,roleColors:draft.roleColors,tokens:draft.tokens,nodes:draft.nodes,
       background:draft.background,presentation:draft.presentation,systemColorLayerIgnored:draft.systemColorLayerIgnored},
       paletteUiEnabled:draft.paletteUiEnabled,scopes:draft.scopes,backgroundLayerOrder:draft.backgroundLayerOrder}:undefined;
     if (draft) {

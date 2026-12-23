@@ -3,6 +3,7 @@ import type { SpotDef } from '../contracts/world';
 import type { PaymentOptionDef } from '../contracts/cost';
 import { parseEntityId } from '../../engine/core/entity-id';
 import { checkCurrentDefinitionField } from '../authoring/schema/read';
+import { declarationThemeScopeIssues } from '../validation/theme-scopes';
 import { normalizeProjectPath } from './source-snapshot';
 import { assertAuthorJsonRewrite, AuthorJsonRewriteError, parseAuthorJsonForRewrite } from '../authoring/json-source';
 import { isAuthorControl } from './author-organization';
@@ -25,6 +26,8 @@ export class WorkingDefinitionCreationError extends Error {
 export function validateWorkingDefinitionCreation(copy: PackWorkingCopy, table: DatapackListField, value: WorkingDefinition): void {
   const issue = checkCurrentDefinitionField(table, [value])[0];
   if (issue) throw new WorkingDefinitionCreationError('shape', issue.pointer.split('/').slice(3).join('.') || table, issue.message);
+  const scopeIssue=declarationThemeScopeIssues(table,value)[0];
+  if(scopeIssue)throw new WorkingDefinitionCreationError('shape',scopeIssue.path.split('/').join('.'),scopeIssue.code);
   const mod = copy.entityFileMod ?? workingScope(copy)?.modName;
   const identity = parseEntityId(value.id);
   const kind = creationKinds[table as keyof typeof creationKinds];

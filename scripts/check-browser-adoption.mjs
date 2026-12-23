@@ -42,7 +42,7 @@ const retireProof = process.argv.includes('--retire-intent-proof');
 const packAdoptionUi = process.argv.includes('--pack-adoption-ui');
 const themeProof = ['control','cold','baseline'].find(mode=>process.argv.includes('--theme-'+mode));
 const nextTheme = process.argv.includes('--next-theme');
-const extraThemeProof = ['consumers','locations','author','adoption'].find(name=>process.argv.includes('--theme-'+name));
+const extraThemeProof = ['consumers','locations','author','adoption','real-hover'].find(name=>process.argv.includes('--theme-'+name));
 const editorTheme = nextTheme || process.argv.includes('--editor-theme');
 const authorDev = process.argv.includes('--author-dev');
 const authorProduction = process.argv.includes('--author-production');
@@ -198,7 +198,8 @@ try {
   if (proof) {
     await proof.run(themeProof,{send,evaluate,wait,clickVisible,watched});
   } else if (extraThemeProof) {
-    const run=extraThemeProof==='adoption'?(await import('./browser/theme-repair-proof.mjs')).verifyThemeAdoption:
+    const run=extraThemeProof==='real-hover'?(await import('./browser/theme-real-hover.mjs')).verifyRealHover:
+      extraThemeProof==='adoption'?(await import('./browser/theme-repair-proof.mjs')).verifyThemeAdoption:
       extraThemeProof==='consumers'?(await import('./browser/theme-consumer-proof.mjs')).runThemeConsumerProof:
       extraThemeProof==='locations'?(await import('./browser/theme-location-proof.mjs')).runThemeLocationProof:
         (await import('./browser/theme-author-proof.mjs')).runThemeAuthorProof;

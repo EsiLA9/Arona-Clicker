@@ -1,4 +1,5 @@
 import { withUserPaletteView, editablePalette, paletteDocumentIssues, withoutLegacyPalette } from '../../../engine/theme-next/palette-document';
+import { themeScopeIssues } from '../../../engine/theme-next/scope-document';
 import type { AffectorEngine } from '../../../engine/effect/affector-engine';
 import type { StateMutationService } from '../../state/state-mutation-service';
 import type { PresentationHostDef, ThemeNodeName } from '../../../engine/types/theme';
@@ -79,7 +80,8 @@ function validateDecoration(decoration: unknown, path: string, issues: string[])
 function validateDraft(draft: UserThemeDraft, pics?: PicQueryPort): string[] {
   const issues: string[] = [];
   if (!draft || draft.version !== 1) issue(issues, '仅支持 version 1 的用户主题');
-  if(draft)for(const problem of paletteDocumentIssues(draft,'user-theme'))issue(issues,problem.path+' '+problem.code+' '+problem.refs.join(' -> '));
+  if(draft)for(const problem of [...paletteDocumentIssues(draft,'user-theme'),...themeScopeIssues(draft,'user-theme',
+    ['version','paletteUiEnabled','backgroundLayerOrder','scopes','motionPreferences'])])issue(issues,problem.path+' '+problem.code+' '+problem.refs.join(' -> '));
   if (draft?.palette && draft.palette.length > 6) issue(issues, '主题色最多 6 个');
   if (draft?.paletteUiEnabled && draft.paletteUiEnabled.length > 6) issue(issues, '主题色 UI 开关最多 6 个');
   if (draft?.paletteUiEnabled && draft.palette && draft.paletteUiEnabled.length > draft.palette.length) issue(issues, '主题色 UI 开关不能超过主题色数量');

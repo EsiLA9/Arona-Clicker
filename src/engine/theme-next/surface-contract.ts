@@ -1,5 +1,18 @@
 // Raw authored declarations. No CSS, DOM node or former resolved view crosses this boundary.
-import type { LayerColor, PaintColor, Role, State } from './types';
+import type { LayerColor, PaintColor, Role, Slot, State } from './types';
+import type { PaintPolicy, ThemeReach } from '../types/theme';
+
+export interface ThemeDeclarationSource {
+  readonly ownerId: string;
+  readonly path: string;
+  readonly revision: string;
+}
+/** The raw source, never a snapshot of its resolved/inherited Scheme. */
+export interface LocalThemeSource extends ThemeDeclarationSource {
+  readonly reach: ThemeReach;
+  readonly palette: readonly Slot[];
+  readonly roles: Readonly<Partial<Record<Role, PaintColor>>>;
+}
 
 export interface SurfaceKey {
   readonly viewId: string;
@@ -55,6 +68,9 @@ export interface Patch {
 export interface SurfaceSpec {
   readonly hostId: string;
   readonly parentHostId?: string;
+  readonly localTheme?: LocalThemeSource;
+  readonly paintPolicy?: PaintPolicy;
+  readonly paintPolicySource?: ThemeDeclarationSource;
   readonly geometry?: Geometry;
   readonly decoration?: Decoration;
   readonly base: Patch;

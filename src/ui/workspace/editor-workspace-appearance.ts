@@ -320,7 +320,7 @@ export class EditorWorkspaceTheme {
   private draftOptions(draft:UserThemeDraft):CompileOptions{return {scopes:draft.scopes,backgroundLayerOrder:draft.backgroundLayerOrder,paletteUiEnabled:draft.paletteUiEnabled}; }
   private rawDraft(draft: UserThemeDraft): ThemeDef {
     const layer=this.customLayer(draft);
-    return {paletteV2:draft.paletteV2,roleColors:draft.roleColors,palette:draft.palette && [...draft.palette],tokens:draft.tokens,nodes:draft.nodes,
+    return {reach:draft.reach,paletteV2:draft.paletteV2,roleColors:draft.roleColors,palette:draft.palette && [...draft.palette],tokens:draft.tokens,nodes:draft.nodes,
       background:layer.background && [...layer.background],presentation:layer.presentation,systemColorLayerIgnored:layer.systemColorLayerIgnored};
   }
   apply(draft: UserThemeDraft,sessionId?:string): string[] {

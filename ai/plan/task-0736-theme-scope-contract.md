@@ -1,6 +1,6 @@
 # Task 0736 · 定义主主题、局部配色与三档传播声明
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -54,11 +54,15 @@ paintPolicy.reach 缺省 self，独立于 localTheme.reach。没有 paintPolicy 
 
 ## 7. 工作项
 
-- [ ] 固化真实悬停反例和基准现场
+- [x] 固化真实悬停反例和基准现场
 - [ ] 校验接纳模式、作用范围、接管部件与绑定能力
-- [ ] 贯通作者声明、编译、修订与 Schema
-- [ ] 验证新旧包往返和错误定位
+- [x] 贯通作者声明、编译、修订与 Schema
+- [x] 验证新旧包往返和错误定位
 
 ## 8. 施工记录
 
-待施工。
+以 `121f079b` 为施工前现场，真实原生鼠标悬停顶栏主题按钮 `#theme-palette-btn`。Chromium 143 的计划图标色为 rgb(46, 60, 75)，真实路径填色 rgb(17, 30, 44)；进入前与移出后正常。Windows Chrome 159（DPR 1）也独立复现。正式门禁 `scripts/browser/theme-real-hover.mjs` 由 0740 修复至通过；本处只保存原先红证，不把修复提前认定为本 Task 结果。现场 `.test-artifacts/real-hover-121f079b/report.json` 与三张截图由整体交付归档。
+
+权威声明在 `src/engine/types/theme.ts`；`ThemeSpec.reach` 保留作者的可选原始值，宿主局部配色编译为 `LocalThemeSource`，保留所属声明、路径、修订、原始色槽和角色；缺省 self，空范围不虚构局部来源。绘制权限及来源独立保留，模板可接管能力由实例绑定层检查（0737/0741）。`themeScopeIssues` 检查未知字段、错误枚举、互斥模式、重复/空部件、缺少或循环色槽、重复宿主和声明父链循环；局部色槽不借用外层同名。作者主题工作稿预览和保存、用户主题预览/保存与 ZIP 原始定义检查共用这套声明检查；保留旧图层/角色合同。用户主题、独立编辑器原始预览保留新字段；不提供额外 CSS 项。
+
+2026-12-23 云端验证：`npm run gen:schema`、`npm run check:schema` 通过（48 个字段、1237 节点）。六组定向回归 23/23 通过，覆盖现行 Schema 与 ZIP 实体路径、正式 IndexedDB 作者工作稿保存/reopen、失败草稿不推进版本、原始新旧定义、局部色槽和作用范围撤销。使用 `tests/engine/theme-next/scope-document.test.ts` 与 `tests/engineering-modularization/theme-author-working-file.test.ts` 保存新增反例。既有采用摘要没有填充新缺省字段；真实实例能力和采用重载由后续联合门禁审理。

@@ -8,6 +8,7 @@ import type { EntityPresentationDef } from '../../../data-services/contracts/ent
 import { packEditingMode, storedPackContentDigest, type PackManager, type StoredPack } from '../../../data-services/datapack/pack-manager';
 import type { ThemeLayer } from '../../../engine/core/theme-runtime';
 import type { ThemeDef } from '../../../engine/types/theme';
+import { themeScopeIssues } from '../../../engine/theme-next/scope-document';
 import { legacyThemePalette,legacyGroupSlots,legacyRoleColors } from '../../../engine/theme-next/palette-document';
 import { resolveTheme, themeContributionFromThemeDef, type ColorSystem } from '../progression/color-system';
 
@@ -308,6 +309,7 @@ export class ThemeContentEditorService {
       ? (session.work?workingTarget(session.work,{kind:'color-group',packRecordId:pack.id,contentId:owner.colorGroupId})?.value as ColorGroupDef|undefined:undefined)
         ??pack.datapack.colorGroups?.find(g=>g.id===owner.colorGroupId)??this.options.colorSystem.getGroup(owner.colorGroupId):undefined;
     const issues=paletteDocumentIssues(owner,session.target.contentId,referenced?namespaceGroupPalette(referenced):[]);
+    if(session.target.kind!=='color-group')issues.push(...themeScopeIssues(owner,session.target.contentId));
     if(issues.length)return {ok:false,code:'invalid-draft',message:issues.map(i=>i.path+' '+i.code+' '+i.refs.join(' -> ')).join('；')};
     return { ok: true, value: { session, pack, value } };
   }

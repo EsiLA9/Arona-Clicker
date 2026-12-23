@@ -1,5 +1,5 @@
 import type { PaletteSpecV2, PaintColor, Role } from '../../engine/theme-next/types';
-import type { BackgroundLayerDef, PresentationDef, ThemeNodeName } from '../../engine/types/theme';
+import type { BackgroundLayerDef, PresentationDef, ThemeNodeName, ThemeReach } from '../../engine/types/theme';
 
 export type UserThemeToken =
   | 'primary' | 'primaryStrong' | 'bg' | 'bgAlt' | 'panel'
@@ -7,6 +7,7 @@ export type UserThemeToken =
 
 export interface UserThemeDraft {
   version: 1;
+  reach?: ThemeReach;
   palette?: string[];
   paletteV2?: PaletteSpecV2;
   roleColors?: Partial<Record<Role, PaintColor>>;

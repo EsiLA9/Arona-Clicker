@@ -1,4 +1,5 @@
 import { checkCurrentFragment } from '../authoring/schema/read';
+import { declarationThemeScopeIssues } from '../validation/theme-scopes';
 import { declarationKey, localIssue, pointerToken } from './declarations';
 import { isListField, isSingletonField } from './fragment-parser';
 import { isFrozenDocument } from './source-snapshot';
@@ -38,6 +39,11 @@ export function declaredDocumentFacts(raw: Record<string, unknown>, locationsOnl
     function add(value: unknown, pointer: string, key = declarationKey(table, value)) {
       rows.push(Object.freeze({ key, value, pointer }));
       if (locationsOnly) return;
+      for(const issue of declarationThemeScopeIssues(table,value)){
+        diagnostics.push(Object.freeze({pointer:pointer+'/'+issue.path,code:'theme.'+issue.code,
+          message:issue.code+(issue.refs.length?'：'+issue.refs.join(' → '):''),stage:'analyze'}));
+        partial=true;
+      }
       const issue = localIssue({ table, value, key });
       if (!issue) return;
       const suffix = issue.field.split('.').map(pointerToken).join('/');

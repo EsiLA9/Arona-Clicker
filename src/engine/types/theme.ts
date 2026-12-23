@@ -145,11 +145,31 @@ export interface ComponentPlacementDef {
   };
 }
 
+/** Color propagation and product-owned paint permissions are independent of CSS and layout. */
+export type ThemeReach = 'self' | 'group' | 'subtree';
+export interface HostPalette {
+  /** @label 局部配色传播范围；未填时仅本控件。 */
+  reach?: ThemeReach;
+  /** @label 局部色板；色槽引用仅从此声明解析。 */
+  paletteV2?: PaletteSpecV2;
+  /** @label 局部语义色。 */
+  roleColors?: Partial<Record<Role, PaintColor>>;
+}
+export type PaintPart = 'background' | 'backgroundEffect' | 'decoration' | 'edge'
+  | 'body' | 'muted' | 'icon' | 'protection';
+export type PaintPolicy =
+  | { mode: 'follow' | 'own'; reach?: ThemeReach }
+  | { mode: 'patch'; take: readonly PaintPart[]; reach?: ThemeReach };
+
 export interface PresentationHostDef {
   /** @label UI 宿主 ID；可引用内置宿主或稳定组件 ID。 */
   id: string;
   /** @label 父簇或父宿主 ID。 */
   parent?: string;
+  /** @label 局部配色。 */
+  localTheme?: HostPalette;
+  /** @label 绘制权限；仅产品已经实现的部件可接管。 */
+  paintPolicy?: PaintPolicy;
   /** @label 宿主背景图层。 */
   layers?: BackgroundLayerDef[];
   /** @label 宿主图层顺序。 */
@@ -201,6 +221,8 @@ export interface PresentationDef {
 }
 
 export interface ThemeDef {
+  /** @label 挂载为局部来源时的配色传播范围；缺省持续向下，独立视图根不受此项限制。 */
+  reach?: ThemeReach;
   /** @label 引用色彩组 @ref colorGroups */
   colorGroupId?: string;
   /** @label 忽略主题派生画布底层；显式背景图层仍参与显示 */
