@@ -17,6 +17,17 @@ export interface UserThemeEditSession { id: string; baseRevision: number; draft:
 
 function draftOfStoredTheme(theme: import('../../types/user-theme').StoredCustomTheme): UserThemeDraft {
   const { id: _id, name: _name, baseThemeRef: _baseThemeRef, createdAt: _createdAt, updatedAt: _updatedAt, ...draft } = structuredClone(theme);
+  // Earlier saved drafts could retain the old region after moving its layer to
+  // that exact host. Only repair this known residue when READING stored data;
+  // fresh host inputs carrying a region still fail the closed contract.
+  for(const host of draft.presentation?.hosts??[]){
+    if(!PRESENTATION_REGIONS.includes(host.id)||!host.layers)continue;
+    host.layers=host.layers.map(layer=>{
+      if(!('region' in layer)||layer.region!==host.id)return layer;
+      const {region:_redundant,...canonical}=layer;
+      return canonical;
+    });
+  }
   return draft;
 }
 
@@ -34,24 +45,31 @@ function normalizePresentationDraft(draft: UserThemeDraft): void {
     byId.set(id, host);
     return host;
   };
+  const unresolvedLayers: NonNullable<NonNullable<UserThemeDraft['presentation']>['layers']>=[];
   for (const layer of presentation.layers ?? []) {
-    if (!PRESENTATION_REGIONS.includes(layer.region)) continue;
+    if (!PRESENTATION_REGIONS.includes(layer.region)) { unresolvedLayers.push(layer); continue; }
     const host = hostFor(layer.region);
-    host.layers = [...(host.layers ?? []), { ...layer }];
+    const {region:_region,...canonical}=layer;
+    host.layers = [...(host.layers ?? []), canonical];
     host.layerOrder = [...(host.layerOrder ?? []), ...(layer.id ? [layer.id] : [])];
   }
+  const unresolvedPanels: NonNullable<NonNullable<UserThemeDraft['presentation']>['panels']>=[];
   for (const panel of presentation.panels ?? []) {
-    if (!PRESENTATION_REGIONS.includes(panel.region)) continue;
+    if (!PRESENTATION_REGIONS.includes(panel.region)||panel.layers?.some(layer=>layer.region!==panel.region)) {
+      unresolvedPanels.push(panel); continue;
+    }
     const host = hostFor(panel.region);
     if (panel.opacity !== undefined) host.opacity = panel.opacity;
     if (panel.layers?.length) {
-      host.layers = [...(host.layers ?? []), ...panel.layers.map(layer => ({ ...layer }))];
+      host.layers = [...(host.layers ?? []), ...panel.layers.map(({region:_region,...canonical}) => canonical)];
       host.layerOrder = [...(host.layerOrder ?? []), ...panel.layers.flatMap(layer => layer.id ? [layer.id] : [])];
     }
   }
   presentation.hosts = hosts;
-  delete presentation.layers;
-  delete presentation.panels;
+  if(unresolvedLayers.length)presentation.layers=unresolvedLayers;
+  else delete presentation.layers;
+  if(unresolvedPanels.length)presentation.panels=unresolvedPanels;
+  else delete presentation.panels;
 }
 
 const TOKEN_KEYS = new Set<UserThemeToken>(['primary', 'primaryStrong', 'bg', 'bgAlt', 'panel', 'panelAlt', 'text', 'muted', 'accent', 'danger']);
@@ -77,11 +95,29 @@ function validateDecoration(decoration: unknown, path: string, issues: string[])
   if (value.style !== undefined && (typeof value.style !== 'string' || !DECORATION_STYLES.has(value.style))) issue(issues, `非法装饰线样式：${path}`);
 }
 
+function userThemeScopeMessages(draft: UserThemeDraft): string[] {
+  const issues=themeScopeIssues(draft,'user-theme',['version','paletteUiEnabled','backgroundLayerOrder','scopes','motionPreferences'])
+    .map(problem=>problem.path+' '+problem.code+' '+problem.refs.join(' -> '));
+  // Check the old placement before canonicalization: a malformed region must
+  // not vanish when obsolete region fields are removed.
+  draft?.presentation?.layers?.forEach((layer,i)=>{
+    if(!PRESENTATION_REGIONS.includes(layer.region))issue(issues,'presentation/layers/'+i+'/region 非法区域');
+  });
+  draft?.presentation?.panels?.forEach((panel,i)=>{
+    if(!PRESENTATION_REGIONS.includes(panel.region))issue(issues,'presentation/panels/'+i+'/region 非法区域');
+    panel.layers?.forEach((layer,j)=>{
+      if(layer.region!==panel.region)issue(issues,'presentation/panels/'+i+'/layers/'+j+'/region 必须与所属面板一致');
+    });
+  });
+  return issues;
+}
 function validateDraft(draft: UserThemeDraft, pics?: PicQueryPort): string[] {
   const issues: string[] = [];
   if (!draft || draft.version !== 1) issue(issues, '仅支持 version 1 的用户主题');
-  if(draft)for(const problem of [...paletteDocumentIssues(draft,'user-theme'),...themeScopeIssues(draft,'user-theme',
-    ['version','paletteUiEnabled','backgroundLayerOrder','scopes','motionPreferences'])])issue(issues,problem.path+' '+problem.code+' '+problem.refs.join(' -> '));
+  if(draft){
+    for(const problem of paletteDocumentIssues(draft,'user-theme'))issue(issues,problem.path+' '+problem.code+' '+problem.refs.join(' -> '));
+    for(const message of userThemeScopeMessages(draft))issue(issues,message);
+  }
   if (draft?.palette && draft.palette.length > 6) issue(issues, '主题色最多 6 个');
   if (draft?.paletteUiEnabled && draft.paletteUiEnabled.length > 6) issue(issues, '主题色 UI 开关最多 6 个');
   if (draft?.paletteUiEnabled && draft.palette && draft.paletteUiEnabled.length > draft.palette.length) issue(issues, '主题色 UI 开关不能超过主题色数量');
@@ -251,9 +287,11 @@ export class UserThemeService {
     if (!session) return { ok: false, code: 'session-not-found', message: '编辑会话不存在' };
     if (!this.capability().active || session.readonly) return { ok: false, code: 'capability-unavailable', message: '没有 Active Affector 提供用户主题编辑能力' };
     if (this.get().revision !== session.baseRevision) return { ok: false, code: 'revision-conflict', message: '主题已被其他编辑会话更新，请重新载入' };
-    normalizePresentationDraft(draft);
-    normalizeUserThemeLayerIds(draft);
+    const rawIssues=userThemeScopeMessages(draft);
+    if(rawIssues.length)return {ok:false,code:'invalid-draft',message:'用户主题校验失败',issues:rawIssues};
     const normalized=structuredClone(draft);
+    normalizePresentationDraft(normalized);
+    normalizeUserThemeLayerIds(normalized);
     const palette=editablePalette(normalized);
     if(palette)normalized.paletteV2=palette;
     const savedDraft=withoutLegacyPalette(normalized);
