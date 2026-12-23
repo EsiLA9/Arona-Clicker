@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
+import {readVisibleControlEdge,assertVisibleControlEdge} from './theme-native-follow-proof.mjs';
 
 const printer='base:spot:credit_printer', comms='base:spot:comms_terminal', recruit='base:spot:abydos_student_recruitment';
 const credit='base:resource:credit', locked='base:spot:theme_consumer_locked', storyId='base:story:theme_consumer_proof',entryId='base:activestory:theme_consumer_proof';
@@ -19,9 +20,9 @@ export async function runThemeConsumerProof({send,evaluate,wait,clickVisible,wat
     const plan=receipt?.effectivePlan??receipt?.plan;
     const normalize=value=>{const canvas=document.createElement('canvas').getContext('2d');canvas.fillStyle=value;return canvas.fillStyle;};
     const expected=k=>{const e=document.createElement('span');e.style.color=plan?.vars[k]||'';return e.style.color};
-    const body=el.querySelector('[data-next-ink=body]');
+    const body=el.querySelector('[data-next-ink=body]'),visibleEdge=(${readVisibleControlEdge.toString()})(el,plan);
     return {key:receipt?.control?.key,output:receipt?.hasOutput,planKey:plan?.key,raw:plan?.vars['--ac-primary'],primary:normalize(read.getPropertyValue('--ac-primary')),
-      state:receipt?.currentState,marker:el.dataset.nextSurfaceState,hover:el.matches(':hover'),color:read.color,background:read.backgroundColor,edge:read.borderTopColor,edgeWidth:read.borderTopWidth,expectedEdge:expected('--next-surface-edge-ink'),actualBody:body?getComputedStyle(body).color:null,expectedBody:expected('--next-surface-body-ink'),childPaints:el.querySelectorAll('[data-next-decoration]').length};
+      state:receipt?.currentState,marker:el.dataset.nextSurfaceState,hover:el.matches(':hover'),color:read.color,background:read.backgroundColor,edge:visibleEdge.actual,edgeWidth:visibleEdge.width,visibleEdge,expectedEdge:expected('--next-surface-edge-ink'),actualBody:body?getComputedStyle(body).color:null,expectedBody:expected('--next-surface-body-ink'),childPaints:el.querySelectorAll('[data-next-decoration]').length};
   })()`);
   const nativeHover=async selector=>{
     const p=await evaluate(`(()=>{const el=${find(selector)};el.scrollIntoView({block:'nearest'});const r=el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
@@ -72,8 +73,7 @@ export async function runThemeConsumerProof({send,evaluate,wait,clickVisible,wat
       assert.equal(result.state,state,'combined hover precedence');
       assert.ok(result.output&&result.expectedBody&&result.expectedEdge,'missing real state paint');
       assert.equal(result.actualBody,result.expectedBody,'real state body does not match committed plan');
-      assert.equal(result.edge,result.expectedEdge,'real state edge does not match committed plan');
-      assert.ok(parseFloat(result.edgeWidth)>0,'real button lost its fixed edge width');
+      assertVisibleControlEdge(result.visibleEdge);
       return result;
     };
     const disabledHover=await statePaint(lockedBtn,'disabled');

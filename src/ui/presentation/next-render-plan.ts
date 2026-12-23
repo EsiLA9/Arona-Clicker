@@ -23,7 +23,7 @@ export type BoundPart=Readonly<{kind:InkPart;target:HTMLElement}>;
 export type PlanAuthority=
   | Readonly<{kind:'scope'}>
   | Readonly<{kind:'content';part:InkPart;protection:boolean;scope:boolean}>
-  | Readonly<{kind:'surface';parts:readonly PaintPart[];radius:boolean;scope:boolean;native?:boolean;ownBackground:boolean}>
+  | Readonly<{kind:'surface';parts:readonly PaintPart[];radius:boolean;scope:boolean;native?:boolean;ownBackground:boolean;shapeEdge?:number}>
   | Readonly<{kind:'own';background:boolean}>
   | Readonly<{kind:'selector'}>;
 export interface RenderPlan {
@@ -54,6 +54,10 @@ function paintImage(p:ResolvedPaint,opacity=1):string{
   return p.geometry.kind+'-gradient('+geometry+', '+p.stops.map(s=>alpha(s.color,opacity)+' '+(s.at*100)+'%').join(', ')+')';
 }
 const baseStyle:Fields={position:'absolute',inset:'0','pointer-events':'none','border-radius':'inherit','box-sizing':'border-box'};
+const protectionShadow=(plate:string)=>'inset 0 0 0 2px '+plate;
+const edgeProtection=protectionShadow('var(--next-surface-edge-plate)');
+const shapeFallbackStyles=(skew:number):Fields=>({...baseStyle,'z-index':'1','border-width':'inherit',
+  'border-style':'inherit','border-color':'var(--next-surface-edge-ink)',transform:'skewX('+skew+'deg)'});
 function layerStyles(l:ResolvedLayer):Fields{
   return {...baseStyle,
     'background-color':l.paint.kind==='solid'?css(l.paint.color):'transparent',
@@ -81,17 +85,26 @@ export function compilePlan(surface:ResolvedSurface,options:{scope?:boolean;cont
   const localVars=surfaceThemeVars(surface.ink,parts);
   const owned=(part:PaintPart)=>parts.has(part);
   const ownBackground=!!surface.ownership?.hasOwnBackground;
+  const d=surface.decoration;
+  const authorStroke=owned('decoration')&&d&&d.width>0&&d.opacity>0?d:undefined;
+  const drawsEdge=owned('edge')&&(controlKind==='button'||Boolean(surface.ownership));
+  // True component geometry is distinct from rotation/scale of an individual
+  // image. A template-owned edge or a strip's bottom divider is also separate.
+  const shapeEdge=drawsEdge&&owned('background')&&owned('backgroundEffect')
+    &&surface.decorationEdge!=='bottom'&&surface.geometry.skewXDeg!==0?surface.geometry.skewXDeg:undefined;
+  const edgePlate=owned('protection')&&surface.ink.edge.plate?edgeProtection:undefined;
   if(ownBackground)attrs['data-next-own-background']='';
   attrs['data-next-surface']=surfaceKeyId(surface.key);
   attrs['data-next-surface-state']=surface.state;
   {
     if((owned('background')||owned('edge'))&&surface.geometryAuthored!==false)
       styles['border-radius']=surface.geometry.cornerRadius+'px';
-    if(owned('edge')&&(controlKind==='button'||Boolean(surface.ownership))){
-      const edge=surface.ink.edge;
+    if(drawsEdge){
       if(controlKind==='button')attrs['data-next-functional-edge']='';
-      styles['border-color']='var(--next-surface-edge-ink)';
-      if(owned('protection')&&edge.plate)styles['box-shadow']='inset 0 0 0 2px var(--next-surface-edge-plate)';
+      // Keep the physical host border width/style (layout, hit target and focus)
+      // while moving only its visible ink onto the actual skewed contour.
+      styles['border-color']=shapeEdge===undefined?'var(--next-surface-edge-ink)':'transparent';
+      if(shapeEdge===undefined&&edgePlate)styles['box-shadow']=edgePlate;
     }
     if(owned('body'))styles.color='var(--next-surface-body-ink)';
     if(owned('background')){
@@ -132,19 +145,29 @@ export function compilePlan(surface:ResolvedSurface,options:{scope?:boolean;cont
         }
       }
     }
-    const d=surface.decoration;
-    if(owned('decoration')&&d&&d.width>0&&d.opacity>0){
-      const stroke=d.width+'px '+d.style+' '+css(d.color);
+    if(authorStroke){
+      // The author owns the primary visible stroke. Its opacity cannot dim an
+      // independently resolved protection plate, so fold opacity into the
+      // border colour when both use the same geometric outline.
+      const protection=shapeEdge!==undefined?edgePlate:undefined;
+      const stroke=authorStroke.width+'px '+authorStroke.style+' '+(protection?alpha(authorStroke.color,authorStroke.opacity):css(authorStroke.color));
       const edge:Fields=surface.decorationEdge==='bottom'
-        ? {inset:'auto '+d.inset+'px '+d.inset+'px','border-radius':'0','border-bottom':stroke}
-        : {inset:d.inset+'px',border:stroke};
+        ? {inset:'auto '+authorStroke.inset+'px '+authorStroke.inset+'px','border-radius':'0','border-bottom':stroke}
+        : {inset:authorStroke.inset+'px',border:stroke};
       children.push(decoration('@stroke','stroke',{...baseStyle,...edge,'z-index':'1',
-        opacity:String(d.opacity),transform:'skewX('+surface.geometry.skewXDeg+'deg)'},'independent-stroke'));
+        opacity:protection?'1':String(authorStroke.opacity),transform:'skewX('+surface.geometry.skewXDeg+'deg)',
+        ...(protection?{'box-shadow':protection}:{})},'independent-stroke'));
+    }else if(shapeEdge!==undefined){
+      // Without an author stroke, inherit the actual product border geometry.
+      // This keeps a button's 1px border, asymmetric sides, or a truly borderless
+      // template without reading computed layout or inventing a new width.
+      children.push(decoration('@stroke','stroke',{...shapeFallbackStyles(shapeEdge),
+        ...(edgePlate?{'box-shadow':edgePlate}:{})},'functional-shape-edge'));
     }
   }
   const revision=surface.resourceRevision??'';
   const authority=Object.freeze({kind:'surface' as const,parts:Object.freeze([...parts]),
-    radius:surface.geometryAuthored!==false&&(owned('background')||owned('edge')),scope,ownBackground});
+    radius:surface.geometryAuthored!==false&&(owned('background')||owned('edge')),scope,ownBackground,shapeEdge});
   return createRenderPlan(surface.key,revision,authority,schemeVars,localVars,styles,attrs,children,
     [surface.state,surface.samples]);
 }
@@ -159,7 +182,7 @@ export function compileOwnPlan(key:SurfaceKey,background=false,revision=''):Rend
 function partPaint(part:InkPart,ink:string,plate:string|undefined):{styles:Fields;attrs:Fields}{
   return {
     styles:part==='edge'
-      ? {'border-color':ink,...(plate?{'box-shadow':'inset 0 0 0 2px '+plate}:{})}
+      ? {'border-color':ink,...(plate?{'box-shadow':protectionShadow(plate)}:{})}
       : {color:ink,...(plate?{'background-color':plate,'border-radius':'4px','box-decoration-break':'clone'}:{})},
     attrs:{'data-next-drawn-part':part,...(part==='edge'?{'data-next-functional-edge':''}:{})}
   };
@@ -239,8 +262,8 @@ function permittedStyle(a:PlanAuthority,key:string,value:string):boolean{
       return key==='color'||a.protection&&(key==='background-color'||key==='border-radius'&&value==='4px'||key==='box-decoration-break'&&value==='clone');
     case 'surface':
       return a.parts.includes('background')&&backgroundFields.has(key)||key==='border-radius'&&a.radius
-        ||key==='border-color'&&a.parts.includes('edge')
-        ||key==='box-shadow'&&a.parts.includes('edge')&&a.parts.includes('protection')
+        ||key==='border-color'&&a.parts.includes('edge')&&(a.shapeEdge===undefined||value==='transparent')
+        ||key==='box-shadow'&&a.parts.includes('edge')&&a.parts.includes('protection')&&a.shapeEdge===undefined
         ||key==='color'&&a.parts.includes('body');
     default:return false;
   }
@@ -277,14 +300,32 @@ function validateStyleAttrs(a:PlanAuthority,styles:Fields,attrs:Fields){
 }
 const decorationFields=new Set([...backgroundFields,'position','inset','pointer-events','border-radius','box-sizing',
   'mix-blend-mode','opacity','transform','z-index','overflow','isolation','border','border-bottom']);
-function validateDecoration(a:PlanAuthority,plan:DecorationPlan){
+function validateDecoration(a:PlanAuthority,plan:DecorationPlan,topLevel=true){
+  const fallback=plan.kind==='stroke'&&plan.reason==='functional-shape-edge';
+  if(!topLevel&&a.kind==='surface'&&a.shapeEdge!==undefined&&plan.kind==='stroke')deny('nested shape edge');
+  const shaped=topLevel&&a.kind==='surface'&&a.shapeEdge!==undefined&&plan.kind==='stroke'&&plan.layerId==='@stroke'
+    &&plan.styles.transform==='skewX('+a.shapeEdge+'deg)';
+  const protection=shaped&&a.kind==='surface'&&a.parts.includes('protection');
+  if(fallback){
+    // Edge permission can move the existing functional border only. It cannot
+    // authorize arbitrary strokes, layer geometry or a decorative child tree.
+    if(!shaped||a.kind!=='surface'||a.shapeEdge===undefined||plan.children.length)return deny('functional shape edge');
+    const exact=shapeFallbackStyles(a.shapeEdge);
+    if(Object.entries(exact).some(([k,v])=>plan.styles[k]!==v))deny('functional shape edge');
+    for(const [key,value] of Object.entries(plan.styles)){
+      if(!Object.prototype.hasOwnProperty.call(exact,key)&&!(key==='box-shadow'&&protection&&value===edgeProtection))deny(key);
+      validateCssValue(key,value);
+    }
+    return;
+  }
   if(a.kind!=='surface'||!(plan.kind==='stroke'?a.parts.includes('decoration')
     :(plan.kind==='asset'||plan.kind==='background')&&a.parts.includes('background')&&a.parts.includes('backgroundEffect')))deny(plan.kind);
   for(const [key,value] of Object.entries(plan.styles)){
-    if(!decorationFields.has(key)||key==='position'&&value!=='absolute'||key==='pointer-events'&&value!=='none')deny(key);
+    if(!(decorationFields.has(key)||key==='box-shadow'&&protection&&value===edgeProtection)
+      ||key==='position'&&value!=='absolute'||key==='pointer-events'&&value!=='none')deny(key);
     validateCssValue(key,value);
   }
-  for(const child of plan.children)validateDecoration(a,child);
+  for(const child of plan.children)validateDecoration(a,child,false);
 }
 export function validatePlan(plan:RenderPlan,host?:HTMLElement){
   const a=plan.authority;
@@ -292,6 +333,15 @@ export function validatePlan(plan:RenderPlan,host?:HTMLElement){
   const values=maps(plan);
   validateVars(a,values.shared,true);validateVars(a,values.local);
   validateStyleAttrs(a,plan.styles,plan.attrs);
+  if(a.kind==='surface'&&a.shapeEdge!==undefined){
+    const strokes=plan.children.filter(child=>child.kind==='stroke');
+    if(!Number.isFinite(a.shapeEdge)||a.shapeEdge===0||Math.abs(a.shapeEdge)>=90
+      ||!a.parts.includes('background')||!a.parts.includes('backgroundEffect')||!a.parts.includes('edge')
+      ||plan.styles['border-color']!=='transparent'||strokes.length!==1||strokes[0].layerId!=='@stroke'
+      ||strokes[0].styles.transform!=='skewX('+a.shapeEdge+'deg)'||strokes[0].styles['border-radius']!=='inherit'
+      ||strokes[0].styles['border-bottom']!==undefined
+      ||plan.children.some(child=>child.layerId==='@stack'&&child.styles.transform!==strokes[0].styles.transform))deny('shape edge authority');
+  }
   for(const child of plan.children)validateDecoration(a,child);
   if(a.kind==='surface'&&plan.attrs['data-next-surface']!==surfaceKeyId(plan.key))deny('surface identity');
   if(host&&plan.styleParent&&(plan.styleParent.ownerDocument!==host.ownerDocument||plan.styleParent===host))deny('physical style provider');

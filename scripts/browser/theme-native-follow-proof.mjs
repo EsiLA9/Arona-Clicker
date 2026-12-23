@@ -67,21 +67,80 @@ async function beginMeasurement(session,selector){
     }
   };
 }
-function readControl(session,selector){
+/** Read the authorized edge, not the bounding box when Next paints a skewed shape.
+ * The decision is based on the committed plan's intended shape and permissions;
+ * a missing/misaligned decoration can never be treated as a successful host edge. */
+export function readVisibleControlEdge(el,plan){
+  const cs=getComputedStyle(el);
+  const normalize=value=>{const temp=document.createElement('span');temp.style.color=value??'';return temp.style.color==='transparent'?'rgba(0, 0, 0, 0)':temp.style.color;};
+  const host={actual:cs.borderTopColor,width:cs.borderTopWidth,style:cs.borderTopStyle,shadow:cs.boxShadow};
+  const ink=normalize(plan?.vars['--next-surface-edge-ink']);
+  const stackPlan=plan?.children.find(row=>row.layerId==='@stack');
+  const skew=Number(stackPlan?.styles.transform?.match(/^skewX\(([-+.\d]+)deg\)$/)?.[1]??0);
+  const transferred=skew!==0&&plan?.authority?.kind==='surface'&&plan.authority.parts.includes('edge');
+  if(!transferred)return {source:'host',...host,ink};
+  const strokePlan=plan.children.find(row=>row.layerId==='@stroke'&&row.kind==='stroke');
+  const matching=id=>Array.from(el.children).filter(node=>{
+    try{return JSON.parse(node.getAttribute('data-next-decoration')||'null')?.[0]===id;}catch{return false;}
+  });
+  const strokes=matching('@stroke'),stacks=matching('@stack');
+  const stroke=strokes[0],stack=stacks[0],style=stroke&&getComputedStyle(stroke);
+  const planned=strokePlan?.styles??{};
+  const fallback=(planned.border??planned['border-color']??'').includes('var(--next-surface-edge-ink)');
+  const temp=document.createElement('span');
+  if(planned.border)temp.style.border=planned.border;
+  if(planned['border-color'])temp.style.borderColor=planned['border-color'];
+  const expected=fallback?ink:normalize(temp.style.borderTopColor||temp.style.borderColor);
+  const box=stroke?.getBoundingClientRect();
+  return {source:fallback?'functional-stroke':'author-stroke',actual:style?.borderTopColor,width:style?.borderTopWidth,
+    style:style?.borderTopStyle,ink,expected,host,hostEdges:[cs.borderTopColor,cs.borderRightColor,cs.borderBottomColor,cs.borderLeftColor],
+    strokeCount:strokes.length,stackCount:stacks.length,strokeTransform:style?.transform,stackTransform:stack&&getComputedStyle(stack).transform,
+    opacity:style?.opacity,expectedOpacity:planned.opacity??'1',pointerEvents:style?.pointerEvents,
+    visible:!!box&&box.width>0&&box.height>0&&stroke.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}),
+    shadow:style?.boxShadow,plate:normalize(plan.vars['--next-surface-edge-plate'])};
+}
+export function assertVisibleControlEdge(edge){
+  assert.ok(edge?.ink,'missing functional edge declaration');
+  if(edge.source==='host'){
+    assert.equal(edge.actual,edge.ink,'real host state edge differs from committed ink');
+    assert.ok(parseFloat(edge.width)>0&&edge.style!=='none','real button lost its template edge');
+    return;
+  }
+  assert.equal(edge.strokeCount,1,'skewed surface must own exactly one visible outline');
+  assert.equal(edge.stackCount,1,'skewed fill is missing');
+  assert.ok(edge.visible&&edge.pointerEvents==='none','transferred stroke must be visible and pointer-inert');
+  assert.ok(edge.expected&&edge.actual===edge.expected,'actual transferred outline does not match its authorized paint');
+  assert.ok(parseFloat(edge.width)>0&&edge.style!=='none','transferred button edge lost its width/style');
+  assert.deepEqual(edge.hostEdges,Array(4).fill('rgba(0, 0, 0, 0)'),'rectangular host still has a visible edge');
+  assert.equal(edge.host.shadow,'none','rectangular host still has a visible edge shadow');
+  assert.equal(edge.strokeTransform,edge.stackTransform,'stroke and fill have different silhouette');
+  assert.notEqual(edge.strokeTransform,'none','transferred stroke is not actually skewed');
+  assert.equal(edge.opacity,edge.expectedOpacity,'stroke opacity does not match plan');
+  if(edge.source==='functional-stroke'){
+    assert.equal(edge.expected,edge.ink,'fallback stroke did not use functional ink');
+    assert.equal(edge.width,edge.host.width,'fallback stroke changed template width');
+    assert.equal(edge.style,edge.host.style,'fallback stroke changed template style');
+  }
+  if(edge.plate){
+    assert.match(edge.shadow,/inset/,'functional protection did not follow the outline');
+    assert.ok(edge.shadow.includes(edge.plate),'functional protection color differs');
+  }
+}
+function readControl(session,selector,readEdge){
   const el=document.querySelector(selector),body=el.querySelector('[data-next-ink=body]'),icon=el.querySelector('[data-next-ink=icon]'),path=icon?.querySelector('path');
   const r=session.receipt(el),plan=r?.effectivePlan??r?.plan;
   const normalize=x=>{const a=document.createElement('span');a.style.color=x??'';return a.style.color==='transparent'?'rgba(0, 0, 0, 0)':a.style.color};
-  const style=getComputedStyle(el);
+  const style=getComputedStyle(el),edge=readEdge(el,plan);
   const roles={};
   for(const name of ['body','muted','icon','edge']){
     const anchor=name==='edge'?el:el.querySelector('[data-next-ink="'+name+'"]');
     roles[name]={ink:normalize(plan?.vars['--next-surface-'+name+'-ink']),plate:normalize(plan?.vars['--next-surface-'+name+'-plate']),
-      actual:anchor?(name==='edge'?style.borderTopColor:getComputedStyle(anchor).color):undefined,
+      actual:anchor?(name==='edge'?edge.actual:getComputedStyle(anchor).color):undefined,
       actualPlate:anchor&&name!=='edge'?getComputedStyle(anchor).backgroundColor:undefined};
   }
   return {identity:r?.control?.key,hasOutput:r?.hasOutput,driver:r?.stateDriver,mode:r?.ownership?.mode,current:r?.currentState,committed:r?.committedState,
     effective:plan?.attrs['data-next-surface-state'],hover:el.matches(':hover'),cssNative:el.hasAttribute('data-next-native-follow'),
-    committedVars:Object.keys(r?.plan?.vars??{}),committedStyles:Object.keys(r?.plan?.styles??{}),roles,
+    committedVars:Object.keys(r?.plan?.vars??{}),committedStyles:Object.keys(r?.plan?.styles??{}),roles,edge,
     background:style.backgroundColor,expectedBackground:normalize(plan?.styles['background-color']),path:path?getComputedStyle(path).fill:undefined,
     opacity:style.opacity,expectedOpacity:el.matches('.toolbar-button:disabled')?'0.4':'1',writesOpacity:Object.hasOwn(plan?.styles??{},'opacity'),fingerprint:r?.plan?.fingerprint};
 }
@@ -90,7 +149,8 @@ const assertFollowPaint=(r)=>{
   assert.equal(r.mode,'follow');assert.equal(r.effective,r.current,'current state receipt differs');
   assert.ok(r.roles.body.ink&&r.roles.icon.ink&&r.roles.edge.ink);
   for(const [name,row] of Object.entries(r.roles)){
-    if(row.actual!==undefined)assert.equal(row.actual,row.ink,name+' state ink differs');
+    if(name==='edge')assertVisibleControlEdge(r.edge);
+    else if(row.actual!==undefined)assert.equal(row.actual,row.ink,name+' state ink differs');
     if(name!=='edge'&&row.plate&&row.actualPlate!==undefined)assert.equal(row.actualPlate,row.plate,name+' protection plate differs');
   }
   if(r.path!==undefined)assert.equal(r.path,r.roles.icon.ink,'real SVG path ink differs');
@@ -105,7 +165,7 @@ async function measurePointer(api,session,selector,inside){
   await send('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
   await settle(api);
   const measured=await evaluate('(()=>{const value=__nativeFollowMeasurement.finish();delete globalThis.__nativeFollowMeasurement;return value;})()');
-  const state=await evaluate('('+readControl.toString()+')('+session+','+JSON.stringify(selector)+')');
+  const state=await evaluate('('+readControl.toString()+')('+session+','+JSON.stringify(selector)+',('+readVisibleControlEdge.toString()+'))');
   assert.equal(state.hover,inside,'pointer did not reach expected control');return {state,measured};
 }
 
@@ -113,7 +173,7 @@ async function measurePointer(api,session,selector,inside){
  * instead of the isolated clone. The caller must already be in Next. */
 export async function verifyNativeFollowButton(api,session='__ui.themeSession',selector=palette){
   await api.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:4,y:4});await settle(api);
-  const initial=await api.evaluate('('+readControl.toString()+')('+session+','+JSON.stringify(selector)+')');
+  const initial=await api.evaluate('('+readControl.toString()+')('+session+','+JSON.stringify(selector)+',('+readVisibleControlEdge.toString()+'))');
   assert.ok(initial.identity&&initial.hasOutput&&initial.cssNative,'plain actual button must carry native painter');
   assert.equal(initial.driver,'native-css');assert.equal(initial.committed,'default');assertFollowPaint(initial);
   const hover=await measurePointer(api,session,selector,true);zeroTheme(hover.measured);assert.equal(hover.state.current,'hover');assertFollowPaint(hover.state);
@@ -125,7 +185,7 @@ export async function verifyNativeFollowButton(api,session='__ui.themeSession',s
 
 export async function runNativeFollowProof(api){
   const {evaluate,send,clickVisible,wait}=api;
-  const session='__nativeFollowProof.ctrl.themeSession',read=selector=>evaluate('('+readControl.toString()+')('+session+','+JSON.stringify(selector)+')');
+  const session='__nativeFollowProof.ctrl.themeSession',read=selector=>evaluate('('+readControl.toString()+')('+session+','+JSON.stringify(selector)+',('+readVisibleControlEdge.toString()+'))');
   const report={revision:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),
     browser:(await send('Browser.getVersion')).product,viewport:await evaluate('({w:innerWidth,h:innerHeight,dpr:devicePixelRatio})'),passed:false};
   const snapshot=async name=>{const file='.test-artifacts/0746-native-'+name+'.png';await writeFile(file,Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'));return file;};

@@ -42,7 +42,7 @@ const retireProof = process.argv.includes('--retire-intent-proof');
 const packAdoptionUi = process.argv.includes('--pack-adoption-ui');
 const themeProof = ['control','cold','baseline'].find(mode=>process.argv.includes('--theme-'+mode));
 const nextTheme = process.argv.includes('--next-theme');
-const extraThemeProof = ['consumers','locations','author','adoption','real-hover','controls','scope','selector','sample','native','ownership-audit','ownership-scale'].find(name=>process.argv.includes('--theme-'+name));
+const extraThemeProof = ['consumers','locations','author','adoption','real-hover','controls','scope','selector','sample','native','ownership-audit','ownership-scale','button-geometry'].find(name=>process.argv.includes('--theme-'+name));
 const editorTheme = nextTheme || process.argv.includes('--editor-theme');
 const authorDev = process.argv.includes('--author-dev');
 const authorProduction = process.argv.includes('--author-production');
@@ -116,7 +116,7 @@ try {
     const id=++call;
     const timer = setTimeout(() => {
       if (pending.delete(id)) reject(new Error(`Chromium did not reply to ${method}`));
-    }, ['controls','ownership-audit','ownership-scale'].includes(extraThemeProof)?60000:6000);
+    }, ['controls','ownership-audit','ownership-scale','button-geometry'].includes(extraThemeProof)?60000:6000);
     pending.set(id,{ok: value => { clearTimeout(timer); ok(value); },
       reject: error => { clearTimeout(timer); reject(error); }});
     ws.send(JSON.stringify({id,method,params}));
@@ -198,7 +198,8 @@ try {
   if (proof) {
     await proof.run(themeProof,{send,evaluate,wait,clickVisible,watched});
   } else if (extraThemeProof) {
-    const run=extraThemeProof==='ownership-scale'?(await import('./browser/theme-ownership-scale.mjs')).runThemeOwnershipScale:
+    const run=extraThemeProof==='button-geometry'?(await import('./browser/theme-button-geometry-proof.mjs')).runThemeButtonGeometryProof:
+      extraThemeProof==='ownership-scale'?(await import('./browser/theme-ownership-scale.mjs')).runThemeOwnershipScale:
       extraThemeProof==='ownership-audit'?(await import('./browser/theme-ownership-audit.mjs')).runThemeOwnershipAudit:
       extraThemeProof==='sample'?(await import('./browser/theme-0746-sample-proof.mjs')).runThemeSampleProof:
       extraThemeProof==='native'?(await import('./browser/theme-native-follow-proof.mjs')).runNativeFollowProof:
