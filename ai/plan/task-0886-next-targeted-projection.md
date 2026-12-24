@@ -1,6 +1,6 @@
 # Task 0886 · 按变化范围计算和刷新页面
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,10 +28,32 @@ workspace/game-page-renderers.ts 的记录页适配只传 beforeRemove。compone
 
 ## 7. 工作项
 
-- [ ] 建立页面变化与依赖对照
-- [ ] 落实投影前裁剪和必要联动
-- [ ] 提供前后计数与全刷一致性证据
+- [x] 建立页面变化与依赖对照
+- [x] 落实投影前裁剪和必要联动
+- [x] 提供前后计数与全刷一致性证据
 
 ## 8. 施工记录
 
-待施工。
+记录的刷新桥接接收 NextPageRefresh 的完整范围、原因。委托点击给出 local-selection，仅选记录只重新计算和生成右栏（中列表只改选中按钮和卡片标记），角色形态切换更新当前角色一张卡片及右栏。角色列表的图层收集不再走 HTML 投影；局部模型只含新绘制区域的 source，NextAreaVisualRuntime 依据实际仍存在的槽位保留、清理旧 source。选中失效、分类/范围/轮次切换和未知内容更新仍走正确全量，删除无消费者 refreshNextRecordsSummary。滚动捕获/恢复只覆盖实际写入区域，沿用 0885 的位置服务。
+
+| 变化 | 计算和写入范围 |
+| -- | -- |
+| 记录点击已显示条目 | 只读所选详情；成就仍需获取真实成就查询（过滤范围），不再聚合/生成列表、不再查询左栏标题；闲聊不再遍历池，色组直接按 ID 查、无需 getAllGroups，角色只读所属原型各形态统计，交易只取真实保留回执 |
+| 角色形态 | 单卡及依赖详情，其他角色不重新读取统计或生成 SVG；保留相同槽绘制身份 |
+| 设置外观说明 | 右栏，跳过草案同步和无关环境查询、拥有色组查询；切栏目仍全量正确，设置首页共享一次环境读取 |
+| 存档 | 仍由现有存档通知更新正式记录，现场事实及视觉共用一份 liveModel，避免重复计算 |
+| 数据包 | 原有 parts 已控制模板，选中依赖与开发目录日志延迟至实际消费者访问；包库身份/排序/草案验证仍为共同事实，一次读，不为减少查询而绕过 |
+| 商店、背包、招募、剧情 | 抽查已有调用。商店数量 input 已零模板；结算、报价、余额、库存的多区域一致性仍有业务依赖，暂不凭局部 DOM 猜测省掉报价。背包已有基于行事实 stamp 的模板策略；剧情在演出运行身份未变时保留真实聊天节点。未引入缓存框架 |
+
+按 0879 测试样本（两项成就、设置外观主题说明、商品份数 2、剧情卡确认；AC_PAGE_SAMPLE=1）同步统计：
+
+| 操作 | 旧模板数/字符/绑定新增/实际 childList 记录 | 本轮 |
+| -- | -- | -- |
+| records-select | 3/3140/0/2 | 1/150/0/2 |
+| settings-help | 3/3483/0/0 | 1/693/0/0 |
+| shop-quantity | 0/0/0/0 | 0/0/0/0 |
+| story-confirm | 2/1568/0/20 | 2/1568/0/20 |
+
+仅同步 HTML setter/DOM/绑定观察，非帧耗时；真实浏览器由 0887 统一观察。既有源码基线成就分组查询每组两次名称读取、左栏一次名称读取；验收新增断言一次成就 read、0 次名称读取。色组明细点击证明 0 次全目录 getAllGroups（原本 1 次），设置说明证明 0 次 ownedGroups（原本 1 次）。对照从同状态全生成的三栏（仅忽略 SVG 渐变 id 的递增编号），包含成就、色组、装备、闲聊、角色和回执。图片测试使用实际注册的 Pic 和真实 NextAreaVisualRuntime：选详情时只提供 detail stack，已挂载列表 slot 同一对象、尚在进行的共用加载不取消，仅一次解码请求，完成后两槽正常绘制。
+
+定向 npm test：next-records-browser-state / next-settings-page / records-update-wave / next-shop-integration / next-story-input-ownership / next-contact-visual 六套 30/30；next-datapack-integration / next-saves-page / next-inventory-integration / next-gacha-integration 四套 16/16。npx tsc --noEmit 通过。无全仓兼容改动。

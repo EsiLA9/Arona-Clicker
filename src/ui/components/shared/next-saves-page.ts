@@ -12,8 +12,8 @@ function liveModel(ctx:UIContext,state:PanelState){return buildNextAreaModel(ctx
 export function nextSavesVisualModel(ctx:UIContext,state:PanelState):NextPageVisualModel{
   return {sources:liveModel(ctx,state).sources.filter(stack=>stack.part==='area-cover')};
 }
-function liveCurrent(ctx:UIContext,state:PanelState):string{
-  const a=liveModel(ctx,state).area,e=ctx.escapeHtml;
+function liveCurrent(ctx:UIContext,model:ReturnType<typeof liveModel>):string{
+  const a=model.area,e=ctx.escapeHtml;
   const init=ctx.view.activeInit?ctx.nameOf('init',ctx.view.activeInit):'尚未进入世界线';
   return '<div class="next-area-hero next-saves-current-hero" data-saves-current-area="'+e(a?.id??'')+'" '+visualOwner(ctx,'area',a?.utilityKnown?a.id:'','left.panel')+'>'
     +areaArt(ctx,a?.utilityKnown?a.id:'','area-cover')+'<div class="next-area-hero-open"><span><small>正在游玩的进度</small><strong>'+e(init)+'</strong></span></div></div>'
@@ -23,7 +23,7 @@ export function renderNextSavesPage(ctx:UIContext,state:PanelState):string{
   return '<main class="next-area-page next-saves-page" data-next-saves-page>'
     +renderNextGameHud('存档管理',{back:{label:'返回上一页',attrs:'data-service="game" data-next-wave-navigation'}})
     +'<div class="next-area-layout next-saves-layout">'
-    +'<aside class="next-area-column next-saves-left" data-next-motion-clip="saves-current"><div class="next-saves-scroll" data-ui-scroll-key="saves-left"><div data-saves-current>'+liveCurrent(ctx,state)+'</div><div class="next-saves-section"><button type="button" class="next-saves-primary" data-saves-action="save" disabled>立即保存</button><p data-saves-write-status>正在检查正式存档能力…</p><h3>最近保存</h3><div data-saves-recent aria-live="polite"><p>正在检查…</p></div></div></div></aside>'
+    +'<aside class="next-area-column next-saves-left" data-next-motion-clip="saves-current"><div class="next-saves-scroll" data-ui-scroll-key="saves-left"><div data-saves-current>'+liveCurrent(ctx,liveModel(ctx,state))+'</div><div class="next-saves-section"><button type="button" class="next-saves-primary" data-saves-action="save" disabled>立即保存</button><p data-saves-write-status>正在检查正式存档能力…</p><h3>最近保存</h3><div data-saves-recent aria-live="polite"><p>正在检查…</p></div></div></div></aside>'
     +'<section class="next-area-column" data-next-motion-clip="saves-list"><header class="next-saves-bar"><strong>正式存档</strong><small data-saves-count>正在检查</small><button type="button" data-saves-action="refresh" aria-label="重新检查存档">刷新</button></header><div class="next-saves-scroll next-saves-list" data-ui-scroll-key="saves-center" data-saves-list aria-live="polite"><div class="next-saves-empty">正在读取存档摘要…</div></div></section>'
     +'<aside class="next-area-column" data-next-motion-clip="saves-inspector"><header class="next-saves-bar"><strong>存档详情</strong></header><div class="next-saves-scroll next-saves-inspector" data-ui-scroll-key="saves-right" data-saves-detail><p>选择正式存档后查看详情。</p></div></aside></div></main>';
 }
@@ -33,13 +33,13 @@ export function refreshNextSavesPage(root:HTMLElement,ctx:UIContext,update:NextP
   const live=root.querySelector<HTMLElement>('[data-saves-current]'),current=live?.querySelector<HTMLElement>('[data-saves-current-area]');
   const model=liveModel(ctx,update.state);
   if(live&&current?.dataset.savesCurrentArea!==(model.area?.id??'')){
-    update.beforeRemove(live);live.innerHTML=liveCurrent(ctx,update.state);
+    update.beforeRemove(live);live.innerHTML=liveCurrent(ctx,model);
   }else{
     const frames=live?.querySelector('[data-saves-live-frames]'),area=live?.querySelector('[data-saves-live-area]');
     const text=ctx.formatNumber(ctx.view.totalFrames)+' 帧';if(frames&&frames.textContent!==text)frames.textContent=text;
     if(area)area.textContent=model.area?.name??'尚未进入';
   }
-  return nextSavesVisualModel(ctx,update.state);
+  return {sources:model.sources.filter(stack=>stack.part==='area-cover')};
 }
 export const savedTitle=(row:SavedProgressSummary)=>row.initName??row.initId??'世界线选择';
 export const savedArea=(row:SavedProgressSummary)=>row.areaName??row.areaId??'尚未进入';

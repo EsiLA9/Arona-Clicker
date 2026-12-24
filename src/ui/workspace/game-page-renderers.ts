@@ -44,6 +44,8 @@ export interface NextPageRefresh {
   state:PanelState;
   route:WorkspaceRoute;
   parts?:readonly NextPagePart[];
+  /** A live local control changed only browsing state, not game facts. */
+  reason?:'local-selection'|'local-detail';
   factsOnly?:boolean;
   /** Known character fact or presentation notification, not a scene change. */
   targetVariantId?:string;
@@ -87,7 +89,7 @@ export const gamePageRenderers: GamePageRegistry = {
   shop:{render:renderNextShopPage,refresh:refreshNextShopPage,visualModel:nextShopVisualModel,bind:(root,ctrl,own)=>{own(bindNextShopPositions(root,ctrl));return bindNextShopActions(ctrl,root);},supports:state=>state.workspace?.type==='shop'},
   'service:inventory': {render:renderNextInventoryPage,refresh:refreshNextInventoryPage,visualModel:nextInventoryVisualModel,bind:(root,ctrl,_own,scope)=>bindNextInventoryPage(ctrl,root,scope.ownerKey)},
   'service:settings': {render:renderNextSettingsPage,refresh:refreshNextSettingsPage,bind:bindNextSettingsPage},
-  'service:records': { render:renderNextRecordsPage,refresh:(root,ctx,update)=>refreshNextRecordsPage(root,ctx,update.beforeRemove),visualModel:nextRecordsVisualModel,bind:(root,ctrl)=>bindNextRecordsActions(root,()=>ctrl.createNextGamePageContext(),()=>ctrl.refreshMountedNextGamePage()) },
+  'service:records': { render:renderNextRecordsPage,refresh:refreshNextRecordsPage,visualModel:nextRecordsVisualModel,bind:(root,ctrl)=>bindNextRecordsActions(root,()=>ctrl.createNextGamePageContext(),(parts,reason)=>ctrl.refreshMountedNextGamePage(undefined,parts,false,undefined,reason)) },
   'service:datapack':{render:renderNextDatapackPage,refresh:refreshNextDatapackPage,bind:bindNextDatapackPage},
   'service:saves':{render:renderNextSavesPage,refresh:refreshNextSavesPage,visualModel:nextSavesVisualModel,bind:(root,ctrl)=>bindNextSavesPage(ctrl,root)},
   story:{render:renderNextStoryWorkspace,refresh:refreshNextStoryWorkspace,bind:bindNextStoryWorkspace,supports:state=>state.workspace?.type==='story'},

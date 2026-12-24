@@ -17,9 +17,10 @@ export function collectedCharacterCount(game: UIContext['game']): number {
   return disclosed.size;
 }
 
-export function playerCharacterCollection(ctx: UIContext): CharacterCollectionRow[] {
+export function playerCharacterCollection(ctx: UIContext, onlyCharacterId?:string): CharacterCollectionRow[] {
   const rows = new Map<string, { id:string; name:string; variants:Array<CharacterCollectionRow['variants'][number]> }>();
   for (const definition of ctx.game.registry.characterVariants.values()) {
+    if(onlyCharacterId!==undefined&&definition.proto!==onlyCharacterId)continue;
     const stats = ctx.game.statsService.characterStatistics('global',{ kind:'variant',id:definition.id });
     if (!stats?.acquisitions) continue;
     const facts = characterFacts(ctx.game,{ kind:'variant',id:definition.id },'collected');

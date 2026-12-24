@@ -4,7 +4,7 @@ import { NextThemeSession } from './next-theme-session';
 import type { Recipe, Slot } from '../../engine/theme-next';
 import { ThemeTool } from './theme-lab';
 import { withRecipePalette } from './theme-lab-draft';
-import { gamePageKey, isNextPlayPage, selectGamePage, readGamePagePreference, rememberGamePagePreference, type GamePageResolution, type GamePagePreference, type NextPagePart } from '../workspace/game-page-renderers';
+import { gamePageKey, isNextPlayPage, selectGamePage, readGamePagePreference, rememberGamePagePreference, type GamePageResolution, type GamePagePreference, type NextPageRefresh, type NextPagePart } from '../workspace/game-page-renderers';
 import { applyNextPagePaint, buildNextPagePaint, buildNextEntityPaint, paintNextPagePortal } from '../workspace/game-page-theme';
 import { nextPlayOwnerKey, nextPlayScene, compareNextPlayScenes, captureNextPlayScrolls, restoreNextPlayScrolls, type NextPlayScene } from '../workspace/next-play-scene';
 import { NextAreaVisualRuntime } from '../workspace/next-area-visual';
@@ -5205,7 +5205,7 @@ hasUnsubmittedAuthorInput(): boolean {
     const display=scene?{currentAreaId:scene.id,activeInit:scene.initId}:undefined;
     return createNextUIContext(this.game,withRecipePalette(this.themeSession.raw(undefined,true),scope?.palette),selector,flow,view??display,scope?.recipe,scope?.cache);
   }
-  refreshMountedNextGamePage(ctx?:UIContext,parts?:readonly NextPagePart[],factsOnly=false,targetVariantId?:string):boolean {
+  refreshMountedNextGamePage(ctx?:UIContext,parts?:readonly NextPagePart[],factsOnly=false,targetVariantId?:string,reason?:NextPageRefresh['reason']):boolean {
     this.reconcileNextAreaNavigation();
     const scope=this.pageHost.scope,page=this.resolveGamePage();
     if(page.renderer!=='next'||!scope?.root||!page.implementation.refresh||!this.sameMountedNextPage(page))return false;
@@ -5254,7 +5254,7 @@ hasUnsubmittedAuthorInput(): boolean {
           scope.nativeScenePending=false;
         }
       }
-      return this.projectMountedNextPage(scope,page,ctx,parts,factsOnly,targetVariantId);
+      return this.projectMountedNextPage(scope,page,ctx,parts,factsOnly,targetVariantId,reason);
     }
     catch(error){
       if(!play)throw error;
@@ -5265,7 +5265,7 @@ hasUnsubmittedAuthorInput(): boolean {
       return false;
     }
   }
-  private projectMountedNextPage(scope:NextGamePageScope,page:Extract<GamePageResolution,{renderer:'next'}>,ctx?:UIContext,parts?:readonly NextPagePart[],factsOnly=false,targetVariantId?:string):boolean{
+  private projectMountedNextPage(scope:NextGamePageScope,page:Extract<GamePageResolution,{renderer:'next'}>,ctx?:UIContext,parts?:readonly NextPagePart[],factsOnly=false,targetVariantId?:string,reason?:NextPageRefresh['reason']):boolean{
     const root=scope.root!,play=isNextPlayPage(page);
     const previous=scope.scene;
     const scene=play?nextPlayScene(scope.ownerKey,this.game.getView().currentAreaId,page.route,this.panelState,currentStoryPresentation(this.game,this.panelState)):undefined;
@@ -5292,10 +5292,10 @@ hasUnsubmittedAuthorInput(): boolean {
     }
     if(newChat)this.syncStoryForPageRender();
     const context=ctx??this.createNextGamePageContext();
-    if(page.route.kind==='service'&&(page.route.page==='settings'||page.route.page==='datapack'))this.ensureDatapackWorkspaceState();
+    if(page.route.kind==='service'&&(page.route.page==='settings'||page.route.page==='datapack')&&reason!=='local-detail')this.ensureDatapackWorkspaceState();
     if(page.route.kind==='service'&&page.route.page==='settings')this.panelState.nextSettingsCanPersist=this.host.progress.hasPersistentSession;
     const model=page.implementation.refresh!(root,context,{
-      state:this.panelState,route:page.route,parts:changes?.areaChanged||changes?.modeChanged||changes?.chatChanged||changes?.selectionChanged?undefined:changes?.focusChanged?['center','right']:parts,
+      state:this.panelState,route:page.route,reason,parts:changes?.areaChanged||changes?.modeChanged||changes?.chatChanged||changes?.selectionChanged?undefined:changes?.focusChanged?['center','right']:parts,
       previousScene:previous,scene,includeChat:newChat,factsOnly:factsOnly&&!changes?.sceneChanged,targetVariantId:changes?.sceneChanged?undefined:targetVariantId,
       beforeRemove:node=>this.popovers.dismissBeforeRootMutation(node),
       bindRegion:node=>this.bindColumnActions(node),

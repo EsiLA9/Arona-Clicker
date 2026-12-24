@@ -5,24 +5,34 @@ import {GameInstance} from '../../src/arona-clicker/runtime/runtime-game-instanc
 import {defaultDatapack} from '../../src/arona-clicker/content/default-datapack';
 import {createGameCommands} from '../../src/arona-clicker/runtime/runtime-commands';
 import {Resource} from '../../src/arona-clicker/types/ids';
-import {createUIContext} from '../../src/ui/runtime/context';
-import {renderNextRecordsPage,refreshNextRecordsPage,bindNextRecordsActions} from '../../src/ui/components/shared/next-records-page';
+import {createUIContext,createNextUIContext} from '../../src/ui/runtime/context';
+import {renderNextRecordsPage,refreshNextRecordsPage,bindNextRecordsActions,nextRecordsVisualModel} from '../../src/ui/components/shared/next-records-page';
+import type {NextPagePart,NextPageRefresh} from '../../src/ui/workspace/game-page-renderers';
 import {passiveCollectionGroups} from '../../src/ui/components/inventory/collection';
+import {NextAreaVisualRuntime} from '../../src/ui/workspace/next-area-visual';
+import {zipPathOf,isZipPicSrc} from '../../src/data-services/contracts/pic';
+import type {NextPageVisualModel} from '../../src/ui/components/world/next-visual-layers';
 import type {AchievementViewItem} from '../../src/arona-clicker/read-model/achievement-view';
 
-function setup(){
+function setup(pack=defaultDatapack){
   const game=new GameInstance({gachaRandomUnit:()=>0}),commands=createGameCommands(game);
-  game.init([defaultDatapack]);commands.unlockInit('base:init:abydos');commands.startNewGame('base:init:abydos');commands.stop();
+  game.init([pack]);commands.unlockInit('base:init:abydos');commands.startNewGame('base:init:abydos');commands.stop();
   const holder=document.body.appendChild(document.createElement('div'));
-  const ctx=()=>createUIContext(game);
+  const nameOf=vi.fn(createUIContext(game).nameOf);
+  const ctx=()=>({...createUIContext(game),nameOf});
   let root:HTMLElement,dispose:()=>void;
-  const refresh=()=>refreshNextRecordsPage(root,ctx(),()=>{});
+  let latest:NextPageVisualModel|undefined;
+  const refresh=(parts?:readonly NextPagePart[],reason?:NextPageRefresh['reason'])=>latest=refreshNextRecordsPage(root,ctx(),{parts,reason,beforeRemove:()=>{}});
   const mount=()=>{holder.innerHTML=renderNextRecordsPage(ctx());root=holder.firstElementChild as HTMLElement;dispose=bindNextRecordsActions(root,ctx,refresh);};
   mount();
   const q=<T extends HTMLElement=HTMLElement>(selector:string)=>{const node=root.querySelector<T>(selector);expect(node,selector).not.toBeNull();return node!;};
   const click=(selector:string)=>q<HTMLButtonElement>(selector).click();
   const category=(name:string)=>click('[data-next-records-category="'+name+'"]');
-  return{game,commands,ctx,q,click,category,refresh,remount(){dispose();mount();},destroy(){dispose();holder.remove();game.dispose();vi.restoreAllMocks();}};
+  const assertFull=()=>{
+    const box=document.createElement('div');box.innerHTML=renderNextRecordsPage(ctx());
+    for(const name of ['left','center','right'])expect(q('[data-next-records-part="'+name+'"]').outerHTML.replace(/av-(?:grad|radial)-\d+/g,'av-grad-N')).toBe(box.querySelector('[data-next-records-part="'+name+'"]')!.outerHTML.replace(/av-(?:grad|radial)-\d+/g,'av-grad-N'));
+  };
+  return{game,commands,ctx,q,click,category,refresh,nameOf,assertFull,visual:()=>latest,remount(){dispose();mount();},destroy(){dispose();holder.remove();game.dispose();vi.restoreAllMocks();}};
 }
 it('separates true achievement totals, scope, selected detail and per-category browsing position',()=>{
   const f=setup();
@@ -34,7 +44,14 @@ it('separates true achievement totals, scope, selected detail and per-category b
     expect(f.q('[data-records-count=discovered]').textContent).toBe('2');
     expect(f.q('[data-records-count=completed]').textContent).toBe('1');
     f.category('achievements');
+    const prior=f.q('[data-achievement-id=proof-b]'),left=f.q('[data-next-records-part=left]').firstElementChild;
+    f.nameOf.mockClear();read.mockClear();
     measurePageAction('records-select',f.q('[data-next-records-part=center]').closest<HTMLElement>('[data-next-records-view]')!,()=>f.click('[data-next-records-select=proof-a]'));
+    expect(f.q('[data-achievement-id=proof-b]')).toBe(prior);
+    expect(f.q('[data-next-records-part=left]').firstElementChild).toBe(left);
+    expect(f.nameOf).not.toHaveBeenCalled();expect(read).toHaveBeenCalledTimes(1);
+    expect(f.q('[data-next-records-select=proof-a]').getAttribute('aria-pressed')).toBe('true');
+    f.assertFull();
     expect(f.q('[data-next-records-part=right]').textContent).toContain('组合线索');
     expect(f.q('[data-next-records-part=right]').querySelector('[data-achievement-progress]')).toBeNull();
     const center=f.q('[data-next-records-part=center]'),old=f.q('[data-achievement-id=proof-a]');
@@ -62,11 +79,16 @@ it('shows only earned characters, retains form selection and uses the same four 
     const center=f.q('[data-next-records-part=center]');
     expect(center.querySelectorAll('[data-next-records-select]')).toHaveLength(1);
     center.querySelector<HTMLButtonElement>('[data-next-records-select]')!.click();
+    f.assertFull();
     f.click('[data-next-records-variant=HoshinoSwimsuit]');
+    f.assertFull();
     expect(f.q('[data-character-peak-level]').textContent).toBe('Lv.1');
     f.category('groups');expect(f.q('[data-next-records-part=center]').querySelectorAll('[data-next-records-select]')).toHaveLength(f.game.colorSystem.getAllGroups().length);
-    f.category('equipments');expect(f.q('[data-next-records-part=center]').querySelectorAll('[data-next-records-select]')).toHaveLength(f.game.registry.colorEquipments.size);
-    f.category('stories');expect(f.q('[data-next-records-part=center]').querySelectorAll('[data-next-records-select]')).toHaveLength(passiveCollectionGroups(f.ctx()).groups.reduce((n,g)=>n+g.entries.length,0));
+    const all=vi.spyOn(f.game.colorSystem,'getAllGroups');
+    f.q<HTMLButtonElement>('[data-next-records-select]').click();
+    expect(all).not.toHaveBeenCalled();f.assertFull();all.mockRestore();
+    f.category('equipments');expect(f.q('[data-next-records-part=center]').querySelectorAll('[data-next-records-select]')).toHaveLength(f.game.registry.colorEquipments.size);f.q<HTMLButtonElement>('[data-next-records-select]').click();f.assertFull();
+    f.category('stories');expect(f.q('[data-next-records-part=center]').querySelectorAll('[data-next-records-select]')).toHaveLength(passiveCollectionGroups(f.ctx()).groups.reduce((n,g)=>n+g.entries.length,0));f.q<HTMLButtonElement>('[data-next-records-select]').click();f.assertFull();
     f.category('characters');f.remount();
     expect(f.q('[data-next-records-variant][aria-pressed=true]').dataset.nextRecordsVariant).toBe('HoshinoSwimsuit');
   }finally{f.destroy();}
@@ -90,6 +112,8 @@ it('renders actual checkout and draw receipts in retained order; no fabricated h
     const right=f.q('[data-next-records-part=right]');
     expect(right.textContent).toContain('重复获得');
     expect(right.textContent).toContain('240');
+    f.q<HTMLButtonElement>('[data-next-records-part=center] [data-next-records-select]:not([aria-pressed=true])').click();f.assertFull();
+    f.q<HTMLButtonElement>('[data-next-records-part=center] [data-next-records-select]:not([aria-pressed=true])').click();
     expect(f.q('[data-next-records-part=center]').querySelectorAll('[data-next-records-select]')).toHaveLength(2);
     f.click('[data-next-records-scope=current]');
     expect(f.q('[data-next-records-part=center]').querySelectorAll('[data-next-records-select]')).toHaveLength(2);
@@ -97,4 +121,35 @@ it('renders actual checkout and draw receipts in retained order; no fabricated h
     f.refresh();
     expect(right.textContent).not.toContain('重复获得');
   }finally{f.destroy();}
+});
+
+it('local character detail returns only its new stack; mounted unchanged illustrations and decode receipts remain live',async()=>{
+  const pack=structuredClone(defaultDatapack),pic='base:avatar(pic):hoshino',variantId='RecordsAvatar';
+  const template=pack.characterVariants!.find(v=>v.id==='Hoshino')!;
+  pack.characterVariants!.push({...structuredClone(template),id:variantId,name:variantId,displayName:variantId,isDefault:false,avatar:pic,colorGroupId:undefined});
+  const f=setup(pack);
+  const jobs:{url:string;signal:AbortSignal;finish:(ok:boolean)=>void}[]=[];
+  const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
+  const ctx=()=>createNextUIContext(f.game,f.game.colorSystem.selectThemeInput({viewId:'records-scope-test',mode:'game',contentRevision:'1',sessionRevision:1}));
+  let visual:NextAreaVisualRuntime|undefined;
+  try{
+    const def=f.game.pics.defOf(pic)!;
+    f.game.pics.register('base',[{path:isZipPicSrc(def.src)?zipPathOf(def.src):def.src,url:'/test-record-avatar.png'}]);
+    f.game.mutations.acquireCharacter(variantId,'story');f.category('characters');
+    const page=f.q('[data-next-records-part=center]').closest<HTMLElement>('[data-next-records-view]')!;
+    visual=new NextAreaVisualRuntime(page,{}, {load:(url,signal)=>new Promise(finish=>jobs.push({url,signal,finish}))});
+    visual.update(ctx(),nextRecordsVisualModel(ctx()),{immediate:true});await flush();
+    expect(jobs).toHaveLength(1);
+    const slot=f.q('[data-next-image-part="records-portrait:'+variantId+'"]');
+    f.q<HTMLButtonElement>('[data-next-records-select]').click();
+    expect(f.visual()?.sources.map(source=>source.part)).toEqual(['records-portrait-detail:'+variantId]);
+    visual.update(ctx(),f.visual(),{immediate:true});await flush();
+    expect(f.q('[data-next-image-part="records-portrait:'+variantId+'"]')).toBe(slot);
+    expect(jobs).toHaveLength(1);expect(jobs[0].signal.aborted).toBe(false);
+    jobs[0].finish(true);await flush();
+    expect(slot.getAttribute('data-next-image-ready')).not.toBeNull();
+    const layer=slot.querySelector('[data-next-managed-layer]');expect(layer).not.toBeNull();
+    expect(jobs).toHaveLength(1);
+    expect(f.q('[data-next-image-part="records-portrait-detail:'+variantId+'"]').querySelector('[data-next-layer-pic]')?.getAttribute('data-next-layer-pic')).toBe(pic);
+  }finally{visual?.dispose();f.destroy();}
 });

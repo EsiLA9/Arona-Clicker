@@ -76,15 +76,20 @@ export function createDatapackManagementView(ctx: UIContext, workspace?: Datapac
       actions.push({ action: 'remove', label: '从包库移除', group: 'configuration' });
     }
   }
-  const dependencyStatus = new Map((catalog?.dependencies ?? []).map(hint => [`${hint.packId}:${hint.dependency}`, hint.status]));
-  const dependencies = selected?.dependencies.map(name => {
-    const status = dependencyStatus.get(`${selected.id}:${name}`);
-    return {
-      name,
-      formal: !selected.enabled ? '未启用（不校验）' : status === 'enabled' ? '已在序列' : status === 'available' ? '包库已有，未启用' : '缺失',
-      draft: dependencyLabels[dependencyState(name, view.entries, view.draftEnabledIds)],
-    };
-  }) ?? [];
+  // Header/catalog refreshes need the shared configuration and validation,
+  // but only the inspector needs individual dependency rows.
+  const dependenciesOfSelection=()=>{
+    if(!selected?.dependencies.length)return [];
+    const dependencyStatus = new Map((catalog?.dependencies ?? []).map(hint => [`${hint.packId}:${hint.dependency}`, hint.status]));
+    return selected.dependencies.map(name => {
+      const status = dependencyStatus.get(`${selected.id}:${name}`);
+      return {
+        name,
+        formal: !selected.enabled ? '未启用（不校验）' : status === 'enabled' ? '已在序列' : status === 'available' ? '包库已有，未启用' : '缺失',
+        draft: dependencyLabels[dependencyState(name, view.entries, view.draftEnabledIds)],
+      };
+    });
+  };
   const conflicts = (workspace?.conflicts ?? []).map(conflict => {
     if (conflict.kind === 'baseline-changed') return '正式启用配置已变化，请重新核对当前草案。';
     const label = catalog?.entries.find(entry => entry.id === conflict.recordId)?.name ?? conflict.recordId;
@@ -98,7 +103,7 @@ export function createDatapackManagementView(ctx: UIContext, workspace?: Datapac
         ? { ok: true, message: '当前正式配置仅在本次会话有效。' } : undefined;
   const canEditDraft = !workspace?.busy;
   return {
-    view, mode, workspace, visible, development, selected, capabilities, related, conflict, dependencies, metadata, actions, editing, isEnabled,
+    view, mode, workspace, visible, development, selected, capabilities, related, conflict, get dependencies(){return dependenciesOfSelection();}, metadata, actions, editing, isEnabled,
     conflicts, persistenceFeedback,
     available: Boolean(catalog), canCreate: Boolean(host.packEditing?.canCreate),
     canReviewApplication: Boolean(catalog) && canEditDraft && conflicts.length === 0,
@@ -106,9 +111,9 @@ export function createDatapackManagementView(ctx: UIContext, workspace?: Datapac
     canAcknowledge: canEditDraft && conflicts.length > 0,
     enabled: visible.filter(entry => isEnabled(entry.id)),
     disabled: visible.filter(entry => !isEnabled(entry.id)),
-    sourceIssues: mode === 'development' ? ctx.game.getDevLogs()
+    get sourceIssues(){return mode === 'development' ? ctx.game.getDevLogs()
       .filter(entry => entry.source === 'datapack' && entry.message.startsWith('[Development Datapack]'))
-      .slice(0, 12).map(entry => entry.message) : [],
+      .slice(0, 12).map(entry => entry.message) : [];},
   };
 }
 

@@ -1,3 +1,4 @@
+import type { NextPageRefresh,NextPagePart } from '../../workspace/game-page-renderers';
 import type { UIContext } from '../../runtime/context';
 import type { AchievementViewItem } from '../../../arona-clicker/read-model/achievement-view';
 import type { CommerceHistoryEntry,CommerceLedgerRow } from '../../../arona-clicker/contracts/economy/commerce-history';
@@ -5,7 +6,7 @@ import { groupRecordAchievements,recordCounts } from './service-workspace';
 import { renderNextGameHud } from './next-game-hud';
 import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner} from '../../workspace/next-scroll';
 import { patchEditorDOM } from '../../workspace/editor-dom';
-import { passiveCollectionGroups,groupCard } from '../inventory/collection';
+import { passiveCollectionGroups,collectStats,groupCard } from '../inventory/collection';
 import { playerCharacterCollection,renderCurrentCharacterStats,renderHistoricalCharacterStats } from '../character/character-history';
 import { describeWearableBenefits } from '../inventory/wearable-benefits';
 import { legacyGroupSlots } from '../../../engine/theme-next/palette-document';
@@ -80,63 +81,79 @@ function renderReceipt(ctx:UIContext,row:CommerceHistoryEntry):string{
   }
   return '<section class="next-records-card"><h2>'+e(nameForCommerce(ctx,row))+'</h2><p>'+e(summary(ctx,row))+'</p><small>'+recordScope(ctx,row)+'</small></section>'+details;
 }
-function avatar(ctx:UIContext,id:string,part:string):string{
+function avatar(ctx:UIContext,id:string,part:string,stack:NextVisualStack|undefined):string{
   const facts=characterFacts(ctx.game,{kind:'variant',id},'collected'),e=ctx.escapeHtml;
   if(facts?.avatarColors)return '<span class="next-records-avatar">'+renderAvatarSvg(facts.avatarColors.composition,facts.avatarColors.colors,64)+'</span>';
-  const stack=buildNextCollectedAvatarStack(ctx,id,part);
   return '<span class="next-records-avatar next-area-image-slot"'+(stack?' data-next-image-part="'+e(part)+'" data-next-image-entity="variant:'+e(id)+'" data-next-image-fallback="initial"':'')+'><span data-next-image-placeholder>'+e(facts?.name.slice(0,1)??'？')+'</span></span>';
 }
 const selectedVariant=(b:Browser,row:ReturnType<typeof playerCharacterCollection>[number])=>row.variants.find(v=>v.id===b.variants.get(row.id))??row.variants[0];
 const portraitPart=(id:string,detail=false)=>(detail?'records-portrait-detail:':'records-portrait:')+id;
-function project(ctx:UIContext,b:Browser){
+const parts=['left','center','right'] as const;
+function project(ctx:UIContext,b:Browser,requested:readonly NextPagePart[]=parts,selectionOnly=false){
   const e=ctx.escapeHtml,s=scopeOf(b);
-  let center='',right='',sources:NextVisualStack[]=[];
+  let center='',right='',selectionPresent=!selectionOnly,sources:NextVisualStack[]=[];
+  const list=requested.includes('center'),detail=requested.includes('right');
+  if(!list&&!detail)return {center,right,sources,selectionPresent};
+  const selected=b.selected.get(key(ctx,b));
+  // Only explicit selection of a live control may bypass list membership.
+  // Unknown changes always validate the selected ID against the current view.
+  const chosen=(ids:()=>readonly string[])=>selectionOnly?selected:selectedId(ctx,b,ids());
   const select=(id:string,content:string)=>button(ctx,content,'data-ui-key="record:'+e(id)+'" data-next-records-select="'+e(id)+'"',b.selected.get(key(ctx,b))===id);
   const statistic=(id:string,label:string,value:number,category?:Category)=>'<div data-ui-key="'+id+'"><dt>'+label+'</dt><dd data-records-count="'+id+'"'+(id==='students'?' data-records-character-count':'')+'>'+e(ctx.formatNumber(value))+'</dd>'+(category?'<button type="button" data-next-records-category="'+category+'">查看 ›</button>':'')+'</div>';
   if(b.category==='overview'){
-    const items=ctx.game.getAchievementView(),done=items.filter(x=>x.completed).length;
-    const counts=recordCounts(ctx);
-    center='<section class="next-records-card"><h2>实际进度</h2><dl class="next-records-stats">'+statistic('students','曾获角色（全局）',counts.find(row=>row.id==='students')?.value??0,'characters')+statistic('discovered','已发现区域成就',items.length,'achievements')+statistic('completed','已完成区域成就',done,'achievements')+'</dl></section>'+
+    if(list){
+      const items=ctx.game.getAchievementView(),done=items.filter(x=>x.completed).length;
+      const counts=recordCounts(ctx);
+      center='<section class="next-records-card"><h2>实际进度</h2><dl class="next-records-stats">'+statistic('students','曾获角色（全局）',counts.find(row=>row.id==='students')?.value??0,'characters')+statistic('discovered','已发现区域成就',items.length,'achievements')+statistic('completed','已完成区域成就',done,'achievements')+'</dl></section>'+
       '<section class="next-records-card"><h2>已装载内容</h2><p>内容规模，不等于收集进度。</p><dl class="next-records-stats">'+counts.filter(row=>row.id!=='students').map(row=>statistic(row.id,row.label,row.value)).join('')+'</dl></section>';
-    right='<h2>近期保留的活动</h2><p class="next-records-note">按已保存的交易先后排列；每种交易仅保留最后一笔，没有日期记录。</p>'+renderHistory(ctx,history(ctx,'all'),undefined,true);
+    }
+    if(detail)right='<h2>近期保留的活动</h2><p class="next-records-note">按已保存的交易先后排列；每种交易仅保留最后一笔，没有日期记录。</p>'+renderHistory(ctx,history(ctx,'all'),undefined,true);
   }else if(b.category==='achievements'){
     const items=ctx.game.getAchievementView().filter(row=>s==='all'||row.initId===ctx.view.activeInit);
-    const id=selectedId(ctx,b,items.map(row=>row.id)),selected=items.find(row=>row.id===id);
-    center=[...groupRecordAchievements(items)].map(([groupKey,g])=>'<section class="next-records-group" data-ui-key="'+e(groupKey)+'" data-achievement-group data-achievement-init="'+e(g.initId)+'" data-achievement-area="'+e(g.areaId)+'"><h3>'+e(ctx.nameOf('init',g.initId))+' · '+e(ctx.nameOf('area',g.areaId))+'</h3>'+g.items.map(item=>achievementRow(ctx,item,id)).join('')+'</section>').join('')||'<p class="next-records-empty" data-achievement-empty-state data-achievement-empty>目前没有已发现的区域成就。到访相关区域后，成就会出现在这里。</p>';
-    center='<div data-achievement-groups>'+center+'</div>';
-    right=selected?'<section class="next-records-card"><h2>'+e(selected.title)+'</h2><p>'+e(selected.clue)+'</p><p>奖励说明：'+e(selected.rewardDescription)+'</p>'+achievementProgress(ctx,selected)+'</section>':empty('选择一项已发现的成就，查看线索和奖励。');
+    const id=chosen(()=>items.map(row=>row.id)),selected=detail?items.find(row=>row.id===id):undefined;
+    if(selectionOnly)selectionPresent=!!selected;
+    if(list){center=[...groupRecordAchievements(items)].map(([groupKey,g])=>'<section class="next-records-group" data-ui-key="'+e(groupKey)+'" data-achievement-group data-achievement-init="'+e(g.initId)+'" data-achievement-area="'+e(g.areaId)+'"><h3>'+e(ctx.nameOf('init',g.initId))+' · '+e(ctx.nameOf('area',g.areaId))+'</h3>'+g.items.map(item=>achievementRow(ctx,item,id)).join('')+'</section>').join('')||'<p class="next-records-empty" data-achievement-empty-state data-achievement-empty>目前没有已发现的区域成就。到访相关区域后，成就会出现在这里。</p>';
+    center='<div data-achievement-groups>'+center+'</div>';}
+    if(detail)right=selected?'<section class="next-records-card"><h2>'+e(selected.title)+'</h2><p>'+e(selected.clue)+'</p><p>奖励说明：'+e(selected.rewardDescription)+'</p>'+achievementProgress(ctx,selected)+'</section>':empty('选择一项已发现的成就，查看线索和奖励。');
   }else if(b.category==='stories'){
-    const {groups,collected}=passiveCollectionGroups(ctx),entries=groups.flatMap(g=>g.entries);
-    const id=selectedId(ctx,b,entries.map(row=>row.id)),entry=entries.find(row=>row.id===id);
-    center=groups.map(g=>'<section class="next-records-group" data-ui-key="pool:'+e(g.id)+'"><h3>'+e(g.name)+' <small>'+ (g.available?'可触发':'未解锁')+'</small></h3>'+g.entries.map(row=>select(row.id,'<strong>'+e(ctx.nameOf('story',row.storyId))+'</strong><small>'+((collected.get(row.id)?.count??0)>0?'已收集 ×'+collected.get(row.id)!.count:'未收集')+'</small>')).join('')+'</section>').join('')||empty('当前没有已声明的闲聊条目。');
-    right=entry?'<section class="next-records-card"><h2>'+e(ctx.nameOf('story',entry.storyId))+'</h2><p>当前世界轮次 · '+(collected.get(entry.id)?.count??0)+' 次已收集</p>'+((collected.get(entry.id)?.count??0)>0&&entry.publicDescription?'<p>'+e(entry.publicDescription)+'</p>':'')+'<p>'+ (entry.activation.kind==='random'?'随机闲聊':'好感／角色阶段')+'</p></section>':empty('选中闲聊条目查看收集情况。');
+    const grouped=list||!selectionOnly?passiveCollectionGroups(ctx):undefined;
+    const collected=grouped?.collected??collectStats(ctx);
+    const groups=grouped?.groups??[],entries=groups.flatMap(g=>g.entries);
+    const id=chosen(()=>entries.map(row=>row.id)),entry=detail?(selectionOnly&&id?ctx.game.registry.passiveStories.get(id):entries.find(row=>row.id===id)):undefined;
+    if(selectionOnly)selectionPresent=!!entry;
+    if(list)center=groups.map(g=>'<section class="next-records-group" data-ui-key="pool:'+e(g.id)+'"><h3>'+e(g.name)+' <small>'+ (g.available?'可触发':'未解锁')+'</small></h3>'+g.entries.map(row=>select(row.id,'<strong>'+e(ctx.nameOf('story',row.storyId))+'</strong><small>'+((collected.get(row.id)?.count??0)>0?'已收集 ×'+collected.get(row.id)!.count:'未收集')+'</small>')).join('')+'</section>').join('')||empty('当前没有已声明的闲聊条目。');
+    if(detail)right=entry?'<section class="next-records-card"><h2>'+e(ctx.nameOf('story',entry.storyId))+'</h2><p>当前世界轮次 · '+(collected.get(entry.id)?.count??0)+' 次已收集</p>'+((collected.get(entry.id)?.count??0)>0&&entry.publicDescription?'<p>'+e(entry.publicDescription)+'</p>':'')+'<p>'+ (entry.activation.kind==='random'?'随机闲聊':'好感／角色阶段')+'</p></section>':empty('选中闲聊条目查看收集情况。');
   }else if(b.category==='groups'){
-    const rows=ctx.game.colorSystem.getAllGroups(),id=selectedId(ctx,b,rows.map(row=>row.id)),row=rows.find(row=>row.id===id);
-    center='<div class="next-item-grid">'+rows.map(g=>renderNextItemTile(ctx,{key:'group:'+g.id,pieceId:'record-group:'+g.id,name:g.name,quantity:ctx.game.colorSystem.isGroupOwned(ctx.game.state,g.id)?'已收集':'未解锁',selected:g.id===id,art:'<span class="next-records-avatar">'+renderAvatarSvg(g.compositionType,legacyGroupSlots(g).map(x=>x.color),64)+'</span>',actionAttrs:'data-next-records-select="'+e(g.id)+'"'})).join('')+'</div>';
-    right=row?groupCard(ctx,row):empty('选择色彩组，查看配色和收集状态。');
+    const rows=list||!selectionOnly?ctx.game.colorSystem.getAllGroups():[],id=chosen(()=>rows.map(row=>row.id)),row=detail?(selectionOnly&&id?ctx.game.colorSystem.getGroup(id):rows.find(row=>row.id===id)):undefined;
+    if(selectionOnly)selectionPresent=!!row;
+    if(list)center='<div class="next-item-grid">'+rows.map(g=>renderNextItemTile(ctx,{key:'group:'+g.id,pieceId:'record-group:'+g.id,name:g.name,quantity:ctx.game.colorSystem.isGroupOwned(ctx.game.state,g.id)?'已收集':'未解锁',selected:g.id===id,art:'<span class="next-records-avatar">'+renderAvatarSvg(g.compositionType,legacyGroupSlots(g).map(x=>x.color),64)+'</span>',actionAttrs:'data-next-records-select="'+e(g.id)+'"'})).join('')+'</div>';
+    if(detail)right=row?groupCard(ctx,row):empty('选择色彩组，查看配色和收集状态。');
   }else if(b.category==='equipments'){
-    const rows=[...ctx.game.registry.colorEquipments.values()],owned=new Set(ctx.game.state.equipmentsOwned??[]),id=selectedId(ctx,b,rows.map(row=>row.id)),row=rows.find(row=>row.id===id);
+    const rows=list||!selectionOnly?[...ctx.game.registry.colorEquipments.values()]:[],owned=new Set(ctx.game.state.equipmentsOwned??[]),id=chosen(()=>rows.map(row=>row.id)),row=detail?(selectionOnly&&id?ctx.game.registry.colorEquipments.get(id):rows.find(row=>row.id===id)):undefined;
+    if(selectionOnly)selectionPresent=!!row;
     const art=(id:string)=>{const group=ctx.game.colorEquipmentSystem.groupOf(id);return '<span class="next-records-avatar">'+(group?renderAvatarSvg(group.compositionType,ctx.game.colorEquipmentSystem.avatarColors(id),64):'◇')+'</span>';};
-    center='<div class="next-item-grid">'+rows.map(g=>renderNextItemTile(ctx,{key:'equipment:'+g.id,pieceId:'record-equipment:'+g.id,name:g.name,quantity:owned.has(g.id)?'已收集':'未收集',selected:g.id===id,art:art(g.id),actionAttrs:'data-next-records-select="'+e(g.id)+'"'})).join('')+'</div>';
-    right=row?'<section class="next-records-card">'+art(row.id)+'<h2>'+e(row.name)+'</h2><p>'+e(row.description??'')+'</p><p>'+e(describeWearableBenefits(ctx,row))+'</p><small>'+ (owned.has(row.id)?'已收集':'未收集')+'</small></section>':empty('选择装备，查看收集状态与用途。');
+    if(list)center='<div class="next-item-grid">'+rows.map(g=>renderNextItemTile(ctx,{key:'equipment:'+g.id,pieceId:'record-equipment:'+g.id,name:g.name,quantity:owned.has(g.id)?'已收集':'未收集',selected:g.id===id,art:art(g.id),actionAttrs:'data-next-records-select="'+e(g.id)+'"'})).join('')+'</div>';
+    if(detail)right=row?'<section class="next-records-card">'+art(row.id)+'<h2>'+e(row.name)+'</h2><p>'+e(row.description??'')+'</p><p>'+e(describeWearableBenefits(ctx,row))+'</p><small>'+ (owned.has(row.id)?'已收集':'未收集')+'</small></section>':empty('选择装备，查看收集状态与用途。');
   }else if(b.category==='characters'){
-    const rows=playerCharacterCollection(ctx),id=selectedId(ctx,b,rows.map(row=>row.id)),row=rows.find(row=>row.id===id);
-    center='<div class="next-item-grid">'+rows.map(g=>{
+    const rows=playerCharacterCollection(ctx,selectionOnly?selected:undefined),id=chosen(()=>rows.map(row=>row.id)),row=detail?rows.find(row=>row.id===id):undefined;
+    if(selectionOnly)selectionPresent=!!row;
+    if(list)center='<div class="next-item-grid">'+rows.map(g=>{
       const v=selectedVariant(b,g),part=portraitPart(v.id),stack=buildNextCollectedAvatarStack(ctx,v.id,part);
       if(stack)sources.push(stack);
-      return renderNextItemTile(ctx,{key:'character:'+g.id,pieceId:'record-character:'+g.id,name:g.name,quantity:g.variants.length+' 形态',selected:g.id===id,art:avatar(ctx,v.id,part),actionAttrs:'data-next-records-select="'+e(g.id)+'"'});
+      return renderNextItemTile(ctx,{key:'character:'+g.id,pieceId:'record-character:'+g.id,name:g.name,quantity:g.variants.length+' 形态',selected:g.id===id,art:avatar(ctx,v.id,part,stack),actionAttrs:'data-next-records-select="'+e(g.id)+'"'});
     }).join('')+'</div>';
-    if(row){
+    if(detail&&row){
       const v=selectedVariant(b,row),part=portraitPart(v.id,true),stack=buildNextCollectedAvatarStack(ctx,v.id,part),stats=ctx.game.statsService.characterStatistics('global',{kind:'character',id:row.id});
       if(stack)sources.push(stack);
-      right='<section class="next-records-card">'+avatar(ctx,v.id,part)+'<h2>'+e(row.name)+'</h2><p>全局 · 已获得 '+row.variants.length+' 个形态 · '+(stats?.acquisitions??0)+' 次取得</p>'+row.variants.map(x=>button(ctx,e(x.name),'data-next-records-variant="'+e(x.id)+'"',x.id===v.id)).join('')+'<h3>'+e(v.name)+'</h3>'+renderCurrentCharacterStats(ctx,v.id)+'<h3>全局历史</h3>'+renderHistoricalCharacterStats(ctx,v.stats)+'</section>';
-    }else right=empty(rows.length?'选择已获得的角色，再查看形态。':'尚未获得角色。');
+      right='<section class="next-records-card">'+avatar(ctx,v.id,part,stack)+'<h2>'+e(row.name)+'</h2><p>全局 · 已获得 '+row.variants.length+' 个形态 · '+(stats?.acquisitions??0)+' 次取得</p>'+row.variants.map(x=>button(ctx,e(x.name),'data-next-records-variant="'+e(x.id)+'"',x.id===v.id)).join('')+'<h3>'+e(v.name)+'</h3>'+renderCurrentCharacterStats(ctx,v.id)+'<h3>全局历史</h3>'+renderHistoricalCharacterStats(ctx,v.stats)+'</section>';
+    }else if(detail)right=empty(rows.length?'选择已获得的角色，再查看形态。':'尚未获得角色。');
   }else {
-    const rows=history(ctx,s),id=selectedId(ctx,b,rows.map(row=>row.operationId)),row=rows.find(row=>row.operationId===id);
-    center='<p class="next-records-note">每类仅保留最近一次实际提交；此处并非完整账本。</p>'+renderHistory(ctx,rows,id);
-    right=row?renderReceipt(ctx,row):empty('选择一笔保留回执，查看实际扣款与所得。');
+    const rows=history(ctx,s),id=chosen(()=>rows.map(row=>row.operationId)),row=detail?rows.find(row=>row.operationId===id):undefined;
+    if(selectionOnly)selectionPresent=!!row;
+    if(list)center='<p class="next-records-note">每类仅保留最近一次实际提交；此处并非完整账本。</p>'+renderHistory(ctx,rows,id);
+    if(detail)right=row?renderReceipt(ctx,row):empty('选择一笔保留回执，查看实际扣款与所得。');
   }
-  return {center,right,sources};
+  return {center,right,sources,selectionPresent};
 }
 function achievementProgress(ctx:UIContext,item:AchievementViewItem):string{
   return item.progress?'<p data-achievement-progress>进度 <span data-achievement-progress-current>'+ctx.escapeHtml(ctx.formatNumber(item.progress.current))+'</span> / <span data-achievement-progress-comparison>'+(item.progress.comparator==='>='?'≥':'&gt;')+'</span> <span data-achievement-progress-target>'+ctx.escapeHtml(ctx.formatNumber(item.progress.target))+'</span></p>':'';
@@ -155,14 +172,19 @@ export function renderNextRecordsPage(ctx:UIContext):string{
   const b=browser(ctx),v=project(ctx,b);
   return '<main class="next-area-page next-records" data-game-page="records" data-next-records-view="'+ctx.escapeHtml(key(ctx,b))+'" data-next-records-detail="'+ctx.escapeHtml(detailKey(ctx,b))+'">'+renderNextGameHud('图鉴与统计')+'<div class="next-area-layout next-records-layout"><aside class="next-area-column" data-next-motion-clip="records-left">'+part('left',navigation(ctx,b))+'</aside><section class="next-area-column" data-next-motion-clip="records-center"><header class="next-records-bar" data-next-records-heading>'+categories[b.category]+'</header>'+part('center',v.center)+'</section><aside class="next-area-column" data-next-motion-clip="records-right"><header class="next-records-bar">档案详情</header>'+part('right',v.right)+'</aside></div></main>';
 }
-export function nextRecordsVisualModel(ctx:UIContext):NextPageVisualModel{const b=browser(ctx);return {sources:b.category==='characters'?project(ctx,b).sources:[]};}
-export function refreshNextRecordsSummary(root:ParentNode,ctx:UIContext):void{
-  const write=(node:Element|null,value:string)=>{if(node&&node.textContent!==value)node.textContent=value;};
-  write(root.querySelector('[data-records-world]'),recordsWorldName(ctx));
-  for(const row of recordCounts(ctx))write(root.querySelector('[data-records-count="'+row.id+'"]'),ctx.formatNumber(row.value));
+export function nextRecordsVisualModel(ctx:UIContext):NextPageVisualModel{
+  const b=browser(ctx),sources:NextVisualStack[]=[];
+  if(b.category!=='characters')return {sources};
+  const rows=playerCharacterCollection(ctx),id=selectedId(ctx,b,rows.map(row=>row.id));
+  for(const row of rows){
+    const v=selectedVariant(b,row);
+    for(const detail of row.id===id?[false,true]:[false]){
+      const stack=buildNextCollectedAvatarStack(ctx,v.id,portraitPart(v.id,detail));if(stack)sources.push(stack);
+    }
+  }
+  return {sources};
 }
 const detailKey=(ctx:UIContext,b:Browser)=>JSON.stringify([key(ctx,b),b.selected.get(key(ctx,b))??null,b.category==='characters'?b.variants.get(b.selected.get(key(ctx,b))??'')??null:null]);
-const parts=['left','center','right'] as const;
 function recordPositionKey(root:HTMLElement,node:HTMLElement):string{
   const name=node.dataset.nextRecordsPart;
   return (name==='left'?'left':name==='right'?root.dataset.nextRecordsDetail:root.dataset.nextRecordsView)+':'+name;
@@ -173,24 +195,54 @@ function capture(root:HTMLElement,b:Browser,names:readonly (typeof parts)[number
 function restore(root:HTMLElement,b:Browser,names:readonly (typeof parts)[number][]=parts){
   restoreNextScrolls(root,b.scroll,node=>recordPositionKey(root,node),names.map(name=>'[data-next-records-part="'+name+'"]').join(','),true);
 }
-export function refreshNextRecordsPage(root:HTMLElement,ctx:UIContext,beforeRemove:(node:HTMLElement)=>void):NextPageVisualModel{
-  const b=browser(ctx),k=key(ctx,b),v=project(ctx,b),detail=detailKey(ctx,b),switched=root.dataset.nextRecordsView!==k,detailChanged=root.dataset.nextRecordsDetail!==detail;
-  if(switched||detailChanged)capture(root,b);
+export function refreshNextRecordsPage(root:HTMLElement,ctx:UIContext,update:Pick<NextPageRefresh,'parts'|'reason'|'beforeRemove'>):NextPageVisualModel{
+  const b=browser(ctx),k=key(ctx,b),switched=root.dataset.nextRecordsView!==k;
+  let selectionOnly=!switched&&update.reason==='local-selection';
+  // Scoped selection changes are proven by a live delegated action. Any
+  // external data event may invalidate both list membership and selection.
+  let requested=selectionOnly?update.parts??parts:parts;
+  let v=project(ctx,b,requested,selectionOnly);
+  // If a displayed control became invalid while an external refresh was
+  // pending, do not let a local action preserve the now-stale catalogue.
+  if(selectionOnly&&!v.selectionPresent){
+    selectionOnly=false;requested=parts;v=project(ctx,b);
+  }
+  const detail=detailKey(ctx,b);
+  capture(root,b,requested);
   root.dataset.nextRecordsView=k;root.dataset.nextRecordsDetail=detail;
-  const content={left:navigation(ctx,b),center:v.center,right:v.right};
-  for(const name of parts){
+  const selected=b.selected.get(k);
+  if(selectionOnly&&!requested.includes('center')){
+    for(const button of root.querySelectorAll<HTMLElement>('[data-next-records-part="center"] [data-next-records-select]')){
+      const pressed=button.dataset.nextRecordsSelect===selected;
+      if(button.getAttribute('aria-pressed')!==String(pressed))button.setAttribute('aria-pressed',String(pressed));
+      button.closest('.next-item-tile')?.classList.toggle('is-selected',pressed);
+    }
+  }
+  for(const name of requested){
     const node=root.querySelector<HTMLElement>('[data-next-records-part="'+name+'"]');
     if(!node)continue;
-    const fresh=root.ownerDocument.createElement('div');fresh.innerHTML=part(name,content[name]);
+    const content=name==='left'?navigation(ctx,b):name==='center'?v.center:v.right;
+    const fresh=root.ownerDocument.createElement('div');fresh.innerHTML=part(name,content);
     const next=fresh.firstElementChild as HTMLElement;
-    if(!node.isEqualNode(next))patchEditorDOM(node,next,beforeRemove);
+    if(selectionOnly&&name==='center'&&b.category==='characters'){
+      // A form switch changes just this character's tile artwork and detail.
+      const current=[...node.querySelectorAll<HTMLElement>('[data-next-records-select]')]
+        .find(button=>button.dataset.nextRecordsSelect===selected)?.closest<HTMLElement>('.next-item-tile');
+      const tile=next.querySelector<HTMLElement>('.next-item-tile');
+      if(current&&tile){patchEditorDOM(current,tile,update.beforeRemove);continue;}
+      // Unexpected DOM: rebuild the full catalogue, not a one-row template.
+      const full=project(ctx,b);fresh.innerHTML=part('center',full.center);v=full;
+      patchEditorDOM(node,fresh.firstElementChild as HTMLElement,update.beforeRemove);
+    }else if(!node.isEqualNode(next))patchEditorDOM(node,next,update.beforeRemove);
   }
   const heading=root.querySelector('[data-next-records-heading]');
   if(heading&&heading.textContent!==categories[b.category])heading.textContent=categories[b.category];
-  if(switched||detailChanged)restore(root,b);
+  restore(root,b,requested);
+  // The mounted visual runtime retains unchanged stacks by current slot
+  // identity. Only return sources produced by the regions actually rendered.
   return {sources:v.sources};
 }
-export function bindNextRecordsActions(root:HTMLElement,getContext:()=>UIContext,refresh:()=>void):()=>void{
+export function bindNextRecordsActions(root:HTMLElement,getContext:()=>UIContext,refresh:(parts?:readonly NextPagePart[],reason?:NextPageRefresh['reason'])=>void):()=>void{
   const b=browser(getContext()),life=new AbortController();
   root.addEventListener('click',event=>{
     const target=(event.target as Element).closest<HTMLButtonElement>('button');
@@ -201,8 +253,15 @@ export function bindNextRecordsActions(root:HTMLElement,getContext:()=>UIContext
     if(category&&Object.prototype.hasOwnProperty.call(categories,category))b.category=category;
     else if(scope==='all'||scope==='current')b.scopes[b.category]=scope;
     else if(recent){b.category='commerce';b.scopes.commerce='all';b.selected.set(key(ctx,b),recent);}
-    else if(selection)b.selected.set(key(ctx,b),selection);
-    else if(variant&&b.category==='characters'){const id=b.selected.get(key(ctx,b));if(id)b.variants.set(id,variant);}
+    else if(selection){
+      const k=key(ctx,b);
+      if(b.selected.get(k)===selection)return;
+      b.selected.set(k,selection);refresh(['right'],'local-selection');return;
+    }
+    else if(variant&&b.category==='characters'){
+      const id=b.selected.get(key(ctx,b));if(!id||b.variants.get(id)===variant)return;
+      b.variants.set(id,variant);refresh(['center','right'],'local-selection');return;
+    }
     else return;
     refresh();
   },{signal:life.signal});
