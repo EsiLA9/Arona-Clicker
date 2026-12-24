@@ -5,6 +5,8 @@ import { refreshNextRecordsPage, renderNextRecordsPage } from '../components/sha
 import { renderNextAreaPage } from '../components/world/next-area-page';
 import { refreshNextAreaPage } from './next-area-refresh';
 import { LocalStorageAdapter, type StorageAdapter } from '../../data-services/persistence/storage-adapter';
+import type { NextAreaModel } from '../components/world/next-area-model';
+import type { NextPlayScene } from './next-play-scene';
 
 /** A player preference is not a mounted page or a color-engine session. */
 export type GamePagePreference = 'legacy' | 'next';
@@ -25,6 +27,10 @@ export interface NextPageRefresh {
   state:PanelState;
   route:WorkspaceRoute;
   parts?:readonly NextPagePart[];
+  factsOnly?:boolean;
+  previousScene?:NextPlayScene;
+  scene?:NextPlayScene;
+  includeChat?:boolean;
   beforeRemove(node:HTMLElement):void;
   bindRegion(node:HTMLElement):void;
 }
@@ -33,7 +39,7 @@ export interface NextGamePage {
   /** A mixed legacy route can opt in for the states its real implementation covers. */
   supports?(state:PanelState,route:WorkspaceRoute):boolean;
   /** Only retained pages opt into refresh; the rest use the normal mount flow. */
-  refresh?(root:HTMLElement,ctx:UIContext,update:NextPageRefresh):void;
+  refresh?(root:HTMLElement,ctx:UIContext,update:NextPageRefresh):void|NextAreaModel;
 }
 export type GamePageRegistry = Readonly<Partial<Record<GamePageKey, NextGamePage>>>;
 export type GamePageResolution =
@@ -54,6 +60,9 @@ export const gamePageRenderers: GamePageRegistry = {
   game:areaPage,
   area:areaPage,
 };
+export function isNextPlayPage(page:GamePageResolution):boolean{
+  return page.renderer==='next'&&page.implementation===areaPage&&(page.route.kind==='game'||page.route.kind==='area');
+}
 export function gamePageKey(route: WorkspaceRoute): GamePageKey {
   return route.kind === 'service' ? `service:${route.page}` : route.kind;
 }

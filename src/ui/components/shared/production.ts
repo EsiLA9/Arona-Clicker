@@ -77,7 +77,7 @@ export function renderSpotServiceActions(ctx: UIContext, spot: Parameters<typeof
               ${variantTrainingEntries.map(fn => `<button type="button" class="mini-action presentation-host-target" data-theme-host-id="card.action"${hostIntentAttributes('mini-action')} data-next-control-reentry="true" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-open-variant-training="${ctx.escapeHtml(spot.id)}" data-variant-training-functionality="${ctx.escapeHtml(fn.id)}" title="进入转译演练">${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content" data-next-ink="body">进入演练场</span></button>`).join('')}`, operation: operationFunctions, map: mapFunctions };
 }
 
-export function renderProductionNodes(ctx: UIContext, spotId?: string): string {
+export function renderProductionNodes(ctx: UIContext, spotId?: string, includePicture = true): string {
   const { game, view } = ctx;
   const world = game.world;
   // 只展示当前 Area 下的 Spot；移动 Area 后设施列表随之切换。
@@ -95,7 +95,7 @@ export function renderProductionNodes(ctx: UIContext, spotId?: string): string {
       const level = view.spotLevels[spot.id] ?? 0;
       const visible = view.visibility.spots[spot.id] ?? false;
       const resolvedPresentation = resolveEntityPresentation(ctx, 'spot', spot.id);
-      const picture = cardPicture(ctx, reveal.utilityKnown ? (resolvedPresentation?.theme ?? spot.theme) : undefined);
+      const picture = cardPicture(ctx, includePicture && reveal.utilityKnown ? (resolvedPresentation?.theme ?? spot.theme) : undefined);
       // 最终产出：GameNum 懒求值（按资源拆分），随状态实时变化
       const yieldText = reveal.utilityKnown
         ? `产出 ${formatSpotYields(ctx, spot)}`
@@ -174,10 +174,10 @@ export function renderProductionNodes(ctx: UIContext, spotId?: string): string {
 }
 
 /** 只生成一张已存在的 Spot 卡片；找不到或当前不可见时返回空串，交给 Panel fallback。 */
-export function renderSpotCard(ctx: UIContext, spotId: string): string {
+export function renderSpotCard(ctx: UIContext, spotId: string, includePicture = true): string {
   if (!ctx.game.world.spots.has(spotId)) return '';
   const template = document.createElement('template');
-  template.innerHTML = renderProductionNodes(ctx, spotId);
+  template.innerHTML = renderProductionNodes(ctx, spotId, includePicture);
   return [...template.content.querySelectorAll<HTMLElement>('[data-ui-spot-card]')]
     .find(node => node.dataset.uiSpotCard === spotId)?.outerHTML ?? '';
 }

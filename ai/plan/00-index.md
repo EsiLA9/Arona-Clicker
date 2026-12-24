@@ -4,6 +4,13 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0797-visual-runtime-proof]] | 人工体验验收 |
+| [[ai/plan/task-0796-visual-change-commit]] | 人工体验验收 |
+| [[ai/plan/task-0795-visual-play-shell]] | 人工体验验收 |
+| [[ai/plan/task-0794-visual-scene-identity]] | 人工体验验收 |
+| [[ai/plan/task-0793-visual-local-colors]] | 人工体验验收 |
+| [[ai/plan/task-0792-visual-image-readiness]] | 人工体验验收 |
+| [[ai/plan/task-0791-visual-resource-sources]] | 人工体验验收 |
 | [[ai/plan/task-0790-area-hero-proof]] | 人工体验验收 |
 | [[ai/plan/task-0789-area-hero-detail]] | 人工体验验收 |
 | [[ai/plan/task-0788-area-hero-navigation]] | 人工体验验收 |

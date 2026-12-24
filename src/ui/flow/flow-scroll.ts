@@ -396,6 +396,14 @@ export class FlowScroll {
   }
 
   /** 会话重置：断开全部宿主并清空快照。 */
+  /** Release one retired flow host without forgetting its stream position. */
+  release(host: FlowScrollHost): void {
+    this.disconnect(host);
+    if (typeof HTMLElement !== 'undefined' && host instanceof HTMLElement) {
+      const binding=this.scrollbars.get(host);
+      if(binding)this.disposeScrollbar(binding,true);
+    }
+  }
   reset(): void {
     for (const host of [...this.observedHosts]) this.disconnect(host);
     this.observedHosts = [];

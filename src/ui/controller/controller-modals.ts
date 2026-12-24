@@ -15,6 +15,7 @@ import type { ShopWorkspaceState } from '../components/shared/app-shell';
 import { renderEnhancementManager } from '../components/inventory/enhancements';
 import { nodeSource, renderPresentationHostTarget, renderPresentationTargetOptions, renderUserThemeEditor, scopeNodesFor, scopeSource, setPresentationHostState, tokenSource } from '../components/settings/user-theme-editor';
 import type { UIController } from './controller';
+import { nextSpotPortalOrigin } from './next-spot-portal-origin';
 import type { BackgroundLayerDef, ComponentPlacementDef, PresentationHostState, PresentationHostStateDef, PresentationRegion, PresentationTextColorMode } from '../../engine/types/theme';
 import { getPresentationTargets } from '../presentation/presentation-targets';
 import { refreshPresentationHostElements, createThemedUIContext, uiTheme } from './controller-theme';
@@ -79,14 +80,16 @@ export function openSpotGachaModal(ctrl: UIController, spotId: string, scope: 'o
   if(!origin){ctrl.modal.closeIfOriginLost();ctrl.toast.show('招募入口已关闭，请从设施重新进入。','error');return;}
   const originColumn=origin.closest<HTMLElement>('[data-column-instance]')?.dataset.columnInstance;
   const actionMatch=(button:HTMLElement)=>button.dataset.openSpotGacha===spotId&&button.closest<HTMLElement>('[data-column-instance]')?.dataset.columnInstance===originColumn;
-  const presentationOpener=()=>{
+  const nextOrigin=nextSpotPortalOrigin(ctrl.root,origin,spotId,'data-open-spot-gacha');
+  const decorate=nextOrigin?ctrl.gamePagePortalDecorator({kind:'spot',id:spotId,opener:origin}):undefined;
+  const presentationOpener=nextOrigin??(()=>{
     if(ctrl.root.contains(origin)&&actionMatch(origin))return origin;
     const matches=[...ctrl.root.querySelectorAll<HTMLElement>('[data-open-spot-gacha]')].filter(actionMatch);
     return matches.length===1?matches[0]:null;
-  };
+  });
   try{ctrl.modal.open({
     template:'spot-gacha',presentationOpener,returnFocus:presentationOpener,
-    mount:ctrl.nextTheme?candidate=>ctrl.themeSession.mountPortal(candidate):undefined,
+    mount:decorate?({panel,publish})=>{decorate(panel);publish();}:ctrl.nextTheme?candidate=>ctrl.themeSession.mountPortal(candidate):undefined,
     title: `招募 · ${spot.name}`,
     body: renderSpotGachaBody(modalContext(ctrl), spotId),
     width: 560,
@@ -129,6 +132,7 @@ export function bindGachaButtons(ctrl: UIController, buttons: NodeListOf<HTMLBut
     let submitted = false;
     button.addEventListener('click', () => {
       if (!button.isConnected || !current() || button.disabled || submitted) return;
+      if(spotId&&host?.hasAttribute('data-next-page-portal')&&origin&&!origin()){ctrl.modal.close();return;}
       if (spotId) {
         const spot = ctrl.game.world.spots.get(spotId);
         if (!spot || !ctrl.game.spotFunctionalitySystem.hasFunctionality(spot, ctrl.game.state, 'gacha')) return;

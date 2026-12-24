@@ -51,6 +51,8 @@ describe('Next area page actual mounted controller',()=>{
     const {game,host,ui,route,query,click,page,clean}=setup();
     try{
       const chat=page('chat'), hero=query('.next-area-hero');
+      const cover=query('[data-next-image-part="area-cover"]'),printerButton=query('[data-next-area-right] [data-next-spot-focus="'+printer+'"]');
+      expect(cover.dataset.nextImageEntity).toBe('area:'+main);
       expect(route()).toEqual({kind:'game'});
       expect(chat.querySelectorAll('.chat-pane')).toHaveLength(1);
       expect(chat.querySelectorAll('.chat-pane [data-send]')).toHaveLength(1);
@@ -60,14 +62,20 @@ describe('Next area page actual mounted controller',()=>{
         ui.refreshPanels(['left','center','right']);
         expect(page('chat')).toBe(chat);
         expect(query('.next-area-hero')).toBe(hero);
+        expect(query('[data-next-image-part="area-cover"]')).toBe(cover);
+        expect(query('[data-next-area-right] [data-next-spot-focus="'+printer+'"]')).toBe(printerButton);
       }
       click('[data-area-workspace-open]');
       expect(route()).toEqual({kind:'area',areaId:main});
-      const area=page('area'), left=query('.next-area-hero');
+      const area=page('area'), left=query('.next-area-hero'),mast=query('.next-area-mast');
+      expect(area).toBe(chat);
+      expect(left).toBe(hero);
+      expect(query('[data-next-image-part="area-cover"]')).toBe(cover);
       expect(host.querySelector('.chat-pane')).toBeNull();
       click('[data-next-area-right] [data-next-spot-focus="'+printer+'"]');
       expect(page('area')).toBe(area);
       expect(query('.next-area-hero')).toBe(left);
+      expect(query('.next-area-mast')).toBe(mast);
       expect(ui.panelState.nextAreaSpotId).toBe(printer);
       expect(query('.next-area-spot-detail').isConnected).toBe(true);
       click('[data-next-spot-back]');
@@ -114,6 +122,28 @@ describe('Next area page actual mounted controller',()=>{
       expect(host.querySelector('[data-next-spot-focus]')).toBeNull();
       expect(ui.panelState.nextAreaSpotId).toBeUndefined();
       expect(query('[data-area="'+rooftop+'"]').getAttribute('aria-current')).toBe('true');
+    }finally{clean();}
+  });
+
+  it('keeps one working classic Click binding after repeated re-entry and same-route travel',()=>{
+    const {game,ui,query,click,page,clean}=setup();
+    try{
+      const shell=page('chat');
+      for(let n=0;n<4;n++){
+        click('[data-area-workspace-open]');click('[data-area-workspace-leave]');
+        expect(page('chat')).toBe(shell);
+      }
+      expect(ui.commands.travelToArea(library)).toMatchObject({status:'committed'});
+      game.storyService.resetPlayback();ui.render();
+      expect(page('chat')).toBe(shell);
+      const send=vi.spyOn(game.storyService,'clickSend');
+      const button=query<HTMLButtonElement>('[data-send]');
+      expect(button.disabled).toBe(false);
+      button.click();
+      expect(send).toHaveBeenCalledTimes(1);
+      button.click(); // previous pane/button is retired, never submits again
+      expect(send).toHaveBeenCalledTimes(1);
+      send.mockRestore();
     }finally{clean();}
   });
 

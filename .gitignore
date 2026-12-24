@@ -103,6 +103,8 @@
 !/tests/ui/workspace/next-game-page-handoff.test.ts
 !/tests/ui/workspace/next-area-model.test.ts
 !/tests/ui/workspace/next-area-facility.test.ts
+!/tests/ui/workspace/next-play-scene.test.ts
+!/tests/ui/workspace/next-visual-image.test.ts
 !/tests/ui/workspace/next-area-page-integration.test.ts
 !/tests/ui/workspace/editor-frame-geometry.test.ts
 !/tests/ui/workspace/entity-document-views.test.ts
@@ -178,6 +180,9 @@ pnpm-debug.log*
 !/tests/engine/theme-next/*.test.ts
 !/tests/engine/theme/next-source.test.ts
 !/tests/ui/theme/next-surface-resolver.test.ts
+!/tests/ui/theme/next-game-local-paint.test.ts
+!/tests/ui/workspace/next-area-visual.test.ts
+!/tests/ui/workspace/next-spot-portals.test.ts
 !/tests/ui/theme/theme-recipe-lab.test.ts
 !/tests/ui/theme/theme-switch-transaction.test.ts
 !/tests/ui/theme/next-author-paint-boundary.test.ts

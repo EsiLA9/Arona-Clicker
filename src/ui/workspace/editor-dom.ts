@@ -6,6 +6,7 @@ function key(node: Node): string | null {
   for (const role of ['presentation-host-background', 'presentation-host-content', 'workspace-column__slot', 'workspace-column__viewport', 'workspace-column__body']) {
     if (node.classList.contains(role)) return role;
   }
+  if (node.dataset.nextImagePart) return 'image:'+node.dataset.nextImagePart;
   if (node.dataset.columnInstance) return `column:${node.dataset.columnInstance}`;
   return node.dataset.uiKey ?? node.dataset.editorKey ?? (node.dataset.directoryField ? `directory-field:${node.dataset.directoryField}`
     : node.dataset.editorAction ? `action:${node.dataset.editorAction}` : null);
@@ -15,9 +16,17 @@ function compatible(current: Node, next: Node): boolean {
 }
 const editorDisclosure = 'details.story-editor-flag-item, details.story-editor-entry-pool, details.story-preview-record, details.story-editor-advanced, details.story-editor-sidebar-ops, details.story-editor-document-tools, details.story-editor-story-pack';
 export function patchEditorDOM(current: HTMLElement, next: HTMLElement, beforeRemove: (root: HTMLElement) => void, consumeDirectoryTemplate = false): void {
+  // A managed image is owned by the mounted visual session, not the template.
+  if(current.hasAttribute('data-next-image-part')&&current.dataset.nextImagePart===next.dataset.nextImagePart
+    &&current.dataset.nextImageEntity===next.dataset.nextImageEntity&&current.dataset.nextImageFallback===next.dataset.nextImageFallback)return;
+  const sameVisualOwner=current.dataset.nextVisualOwnerId!==undefined
+    &&current.dataset.nextVisualOwnerId===next.dataset.nextVisualOwnerId
+    &&current.dataset.nextVisualOwnerKind===next.dataset.nextVisualOwnerKind
+    &&current.dataset.nextVisualOwnerHost===next.dataset.nextVisualOwnerHost;
   for (const attribute of [...current.attributes]) {
     // Disclosure state belongs to the mounted item.
     if (attribute.name === 'open' && current.matches(editorDisclosure) && next.matches(editorDisclosure)) continue;
+    if (sameVisualOwner&&attribute.name==='style'&&!next.hasAttribute('style'))continue;
     if (!next.hasAttribute(attribute.name)) current.removeAttribute(attribute.name);
   }
   for (const attribute of [...next.attributes]) if (current.getAttribute(attribute.name) !== attribute.value) current.setAttribute(attribute.name, attribute.value);
@@ -81,6 +90,7 @@ export function patchEditorDOM(current: HTMLElement, next: HTMLElement, beforeRe
           patchEditorDOM(actual, expected, beforeRemove, consumeDirectoryTemplate);
         }
       }
+      else if (actual instanceof SVGElement && expected instanceof SVGElement && !actual.isEqualNode(expected)) actual.replaceWith(expected.cloneNode(true));
       else if (actual.nodeValue !== expected.nodeValue) actual.nodeValue = expected.nodeValue;
     }
   }

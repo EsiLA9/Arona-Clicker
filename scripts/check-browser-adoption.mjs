@@ -42,6 +42,8 @@ const versionProof = versionProofDev || process.argv.includes('--content-version
 const retireProof = process.argv.includes('--retire-intent-proof');
 const packAdoptionUi = process.argv.includes('--pack-adoption-ui');
 const gamePageRenderersProof = process.argv.includes('--game-page-renderers-proof');
+const gameVisualRuntimeProof = process.argv.includes('--game-visual-runtime-proof');
+const gameVisualResourceProof = process.argv.includes('--game-visual-resource-proof');
 const themeProof = ['control','cold','baseline'].find(mode=>process.argv.includes('--theme-'+mode));
 const nextTheme = process.argv.includes('--next-theme');
 const extraThemeProof = ['consumers','locations','author','adoption','real-hover','controls','scope','selector','sample','native','ownership-audit','ownership-scale','button-geometry'].find(name=>process.argv.includes('--theme-'+name));
@@ -49,13 +51,13 @@ const editorTheme = nextTheme || process.argv.includes('--editor-theme');
 const authorDev = process.argv.includes('--author-dev');
 const authorProduction = process.argv.includes('--author-production');
 const author = authorDev || authorProduction;
-const dev = themeProof || extraThemeProof || nextTheme || playground || areaDemo || characters || uiOwnership || storyReplayRoute || authorMove || officeDev || authorDev || versionProofDev;
-if ([themeProof, extraThemeProof, playground, areaDemo, characters, uiOwnership, storyReplayRoute, authorMove, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, gamePageRenderersProof, editorTheme, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
+const dev = gameVisualResourceProof || themeProof || extraThemeProof || nextTheme || playground || areaDemo || characters || uiOwnership || storyReplayRoute || authorMove || officeDev || authorDev || versionProofDev;
+if ([themeProof, extraThemeProof, playground, areaDemo, characters, uiOwnership, storyReplayRoute, authorMove, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, gamePageRenderersProof, gameVisualRuntimeProof, gameVisualResourceProof, editorTheme, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
 if (!dev) await access('web-dist/src/ui/index.html');
 await mkdir('.test-artifacts', { recursive: true });
 const origin = 'http://127.0.0.1:' + port;
 const profile = await mkdtemp(resolve(tmpdir(),'arona-test-browser-'));
-const preview = spawn(process.execPath, ['node_modules/vite/bin/vite.js',...(themeProof ? ['--config','scripts/browser/theme-guard.config.ts'] : (nextTheme||extraThemeProof) ? ['--config','scripts/browser/theme-preview.config.ts'] : []),...(dev ? [] : ['preview']),'--host','127.0.0.1','--port',String(port),'--strictPort'],
+const preview = spawn(process.execPath, ['node_modules/vite/bin/vite.js',...(gameVisualResourceProof ? ['--config','scripts/browser/game-visual-resource-fixture.config.ts'] : themeProof ? ['--config','scripts/browser/theme-guard.config.ts'] : (nextTheme||extraThemeProof) ? ['--config','scripts/browser/theme-preview.config.ts'] : []),...(dev ? [] : ['preview']),'--host','127.0.0.1','--port',String(port),'--strictPort'],
   { stdio: ['ignore','pipe','inherit'], env: { ...process.env, ARONA_THEME_PROOF:themeProof, ARONA_THEME_ADOPTION:extraThemeProof==='adoption'?'1':'0', BROWSER: 'none' } });
 let previewLog = '';
 let launchError;
@@ -274,6 +276,12 @@ try {
   } else if (editorTheme) {
     const { runEditorThemeProof } = await import('./browser/editor-theme-proof.mjs');
     await runEditorThemeProof({ send, evaluate, wait, clickVisible, ready, watched });
+  } else if (gameVisualResourceProof) {
+    const {runGameVisualResourceProof}=await import('./browser/game-visual-resource-proof.mjs');
+    await runGameVisualResourceProof({send,evaluate,wait,clickVisible,watched});
+  } else if (gameVisualRuntimeProof) {
+    const {runGameVisualRuntimeProof}=await import('./browser/game-visual-runtime-proof.mjs');
+    await runGameVisualRuntimeProof({send,evaluate,wait,clickVisible,watched});
   } else if (gamePageRenderersProof) {
     const { runGamePageRenderersProof } = await import('./browser/game-page-renderers-proof.mjs');
     await runGamePageRenderersProof({ send, evaluate, wait, clickVisible, ready, readSave:read, restartBrowser, watched });

@@ -32,6 +32,9 @@ describe('Next current area projection consumes the real game read model', () =>
       const pictures = vi.spyOn(game.pics, 'urlOf').mockImplementation(ref => ref === 'base:background(pic):hoshino' ? url : undefined);
       const initial = buildNextAreaModel(createUIContext(game), state);
       expect(initial.area).toMatchObject({ id: main, name: '夏莱主厅', image: { url, opacity: 0.38 } });
+      expect(initial.sources.filter(s=>s.part.startsWith('area-'))).toHaveLength(2);
+      expect(initial.sources.find(s=>s.part==='area-cover')?.candidates).toContainEqual({picId:'base:background(pic):hoshino',opacity:0.38});
+      expect(initial.sources.find(s=>s.part==='area-panorama')?.candidates).toEqual(initial.sources.find(s=>s.part==='area-cover')?.candidates);
       expect(initial.destinations).toContainEqual({ id: main, name: '夏莱主厅', current: true, locked: false });
       expect(initial.destinations.find(d => d.id === rooftop)).toMatchObject({ current: false, locked: false });
       expect(initial.spots.find(s => s.id === 'base:spot:credit_printer')).toMatchObject({ level: 1, owned: true });
@@ -67,6 +70,8 @@ describe('Next current area projection consumes the real game read model', () =>
       expect(model.spots.find(s => s.id === desk)).toMatchObject({name: '未知设施', description: '', utilityKnown: false, owned: false});
       expect(model.spots.find(s => s.id === desk)?.level).toBeUndefined();
       expect(model.spots.find(s => s.id === desk)?.image).toBeUndefined();
+      expect(model.sources.find(s=>s.part==='spot:'+desk)?.candidates).toEqual([]);
+      expect(model.sources.some(s=>s.part==='spot:'+field)).toBe(false);
       expect(model.spots.find(s => s.id === desk)?.purchase).toBeUndefined();
       expect(model.spots.find(s => s.id === desk)?.outputs).toBeUndefined();
       const gated = buildNextAreaModel(ctx, { ...state, storyGate: {storyId: 'base:activestory:schale_welcome', owner: null, mode: 'active'} });
@@ -75,7 +80,48 @@ describe('Next current area projection consumes the real game read model', () =>
       expect(gated.destinations.filter(d => !d.current).every(d => d.locked && d.reason === '请先确认当前操作')).toBe(true);
       expect(gated.stories.every(story => story.blocked)).toBe(true);
       const withoutArea = buildNextAreaModel({...ctx, view: {...ctx.view, currentAreaId: ''}}, state);
-      expect(withoutArea).toEqual({ overviewAllowed: false, destinations: [], spots: [], stories: [] });
+      expect(withoutArea).toEqual({ sources: [], overviewAllowed: false, destinations: [], spots: [], stories: [] });
     } finally { game.dispose(); }
+  });
+
+  it('retains ranked authored candidates, rejects non-rendering layers and keeps right-only projection local',()=>{
+    const hoshino='base:background(pic):hoshino',triangles='base:overlay(pic):triangles';
+    const game=office(pack=>{
+      const area=pack.areas.find(a=>a.id===main)!;
+      const theme=area.presentation?.default.theme??area.theme!;
+      const left=theme.presentation!.hosts!.find(h=>h.id==='left.panel')!;
+      left.opacity=.5;
+      left.layers=[
+        {kind:'image',value:triangles,enabled:false},
+        {kind:'image',value:triangles,opacity:0},
+        {kind:'image',value:hoshino,opacity:.8},
+      ];
+      theme.background=[{kind:'image',value:triangles,opacity:.7}];
+      area.presentation={default:{name:area.name,description:area.description,theme}};
+    });
+    try{
+      const urls=vi.spyOn(game.pics,'urlOf').mockImplementation(ref=>ref===hoshino?'javascript:alert(1)':ref===triangles?'/safe.png':undefined);
+      const ctx=createUIContext(game);
+      const first=buildNextAreaModel(ctx,state);
+      const cover=first.sources.find(s=>s.part==='area-cover');
+      expect(cover?.candidates).toEqual([{picId:hoshino,opacity:.4},{picId:triangles,opacity:.7}]);
+      expect(first.area?.image).toEqual({url:'/safe.png',opacity:.7});
+      urls.mockImplementation(ref=>ref===hoshino?'/preferred.png':undefined);
+      expect(buildNextAreaModel(ctx,state).area?.image).toEqual({url:'/preferred.png',opacity:.4});
+      urls.mockReturnValue(undefined);
+      const missing=buildNextAreaModel(ctx,state,{parts:['right']});
+      expect(missing.area?.image).toBeUndefined();
+      expect(missing.sources.find(s=>s.part==='area-cover')?.candidates).toEqual(cover?.candidates);
+      expect(missing.destinations).toEqual([]);
+      expect(missing.stories).toEqual([]);
+      expect(missing.map).toBeUndefined();
+      expect(missing.spots.some(s=>s.id==='base:spot:credit_printer')).toBe(true);
+      // A specifically authored panorama host outranks the cover without changing its priorities.
+      const currentTheme=game.world.areas.get(main)!.theme;
+      const dedicated={...currentTheme,presentation:{hosts:[{id:'centerPanel.area.main',layers:[{kind:'image' as const,value:triangles,opacity:.8}]}]}};
+      game.mutations.setEntityThemeSlot('area:'+main,{kind:'custom',customTheme:dedicated});
+      const model=buildNextAreaModel(createUIContext(game),state);
+      expect(model.sources.find(s=>s.part==='area-panorama')?.candidates[0]).toEqual({picId:triangles,opacity:.8});
+    }finally{game.dispose();}
   });
 });

@@ -72,6 +72,9 @@ export class ScrollManager {
   }
 
   /** 标记下次重建强制滚到底（从日志切回聊天等场景）。 */
+  releaseChat(root: HTMLElement):void {
+    for(const host of chatHosts(root))this.flow.release(host);
+  }
   forceToBottom(): void {
     this.pendingChatForceScroll = true;
   }

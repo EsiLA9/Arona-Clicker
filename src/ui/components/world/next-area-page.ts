@@ -1,6 +1,7 @@
 import type { UIContext } from '../../runtime/context';
 import type { PanelState } from '../shared/app-shell';
 import type { WorkspaceRoute } from '../../workspace/workspace-router';
+import type { NextPagePart } from '../../workspace/game-page-renderers';
 import { renderNextGameHud } from '../shared/next-game-hud';
 import { renderChatContent } from '../../columns/chat-content';
 import { renderResourceStrip } from '../shared/header';
@@ -23,10 +24,12 @@ function icon(name:keyof typeof paths):string {
   return `<svg class="next-area-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
 }
 /** Neutral geometric art for content without an actual revealed picture; no scene facts asserted. */
-function areaArt(ctx:UIContext, image?:{url:string,opacity?:number}):string {
-  return image?.url
-    ? `<img class="next-area-art" src="${ctx.escapeHtml(image.url)}" alt="" draggable="false" style="opacity:${Math.max(0,Math.min(1,image.opacity??1))}">`
-    : '<svg class="next-area-art next-area-art--abstract" viewBox="0 0 500 200" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><path fill="currentColor" opacity=".1" d="M0 200 210 0h150L160 200Z"/><path fill="currentColor" opacity=".2" d="m260 200 160-200h100L360 200Z"/><g fill="currentColor" opacity=".38"><path d="M297 200V86l65-28v142Zm78 0V36l42-18v182Zm55 0V72l70-24v152Z"/><path d="M230 200v-62l55-22v84Z" opacity=".7"/></g><g stroke="currentColor" fill="none" opacity=".42" stroke-width="2"><path d="M0 183 362 0M180 200 500 18M0 109 265 0"/><path d="M322 98v87m17-96v96m80-127 56-24M438 102l62-25m-62 49 62-25m-62 49 62-25m-62 49 62-25"/></g><path fill="currentColor" opacity=".62" d="M225 22l4 10 10 4-10 4-4 10-4-10-10-4 10-4Z"/></svg>';
+function visualOwner(ctx:UIContext,kind:'area'|'spot',id:string,host:string):string {
+  return id?`data-next-visual-owner-kind="${kind}" data-next-visual-owner-id="${ctx.escapeHtml(id)}" data-next-visual-owner-host="${host}"`:'';
+}
+function areaArt(ctx:UIContext,id:string,part:'area-cover'|'area-panorama'):string {
+  const fallback ='<svg class="next-area-art next-area-art--abstract" data-next-image-placeholder viewBox="0 0 500 200" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><path fill="currentColor" opacity=".1" d="M0 200 210 0h150L160 200Z"/><path fill="currentColor" opacity=".2" d="m260 200 160-200h100L360 200Z"/><g fill="currentColor" opacity=".38"><path d="M297 200V86l65-28v142Zm78 0V36l42-18v182Zm55 0V72l70-24v152Z"/><path d="M230 200v-62l55-22v84Z" opacity=".7"/></g><g stroke="currentColor" fill="none" opacity=".42" stroke-width="2"><path d="M0 183 362 0M180 200 500 18M0 109 265 0"/><path d="M322 98v87m17-96v96m80-127 56-24M438 102l62-25m-62 49 62-25m-62 49 62-25m-62 49 62-25"/></g><path fill="currentColor" opacity=".62" d="M225 22l4 10 10 4-10 4-4 10-4-10-10-4 10-4Z"/></svg>';
+  return `<span class="next-area-image-slot next-area-image-slot--area" ${id?`data-next-image-part="${part}" data-next-image-entity="area:${ctx.escapeHtml(id)}" data-next-image-fallback="geometry"`:''} aria-hidden="true">${fallback}</span>`;
 }
 const disabled=(condition:boolean)=>condition?' disabled':'';
 const selected=(condition:boolean)=>condition?' aria-current="true"':'';
@@ -54,7 +57,7 @@ function renderLeft(ctx:UIContext,model:Model,mode:'chat'|'area'):string {
   const quickStories=mode==='chat'&&model.stories.length
     ? `<div class="next-area-quick-stories"><h3>区域故事</h3>${model.stories.slice(0,5).map(story=>`<button type="button" class="next-area-place" data-area-story-quick-enter="${e(story.id)}"${disabled(story.blocked)}>${icon('chat')}<strong>${e(story.title)}</strong>${icon('right')}</button>`).join('')}</div>` : '';
   return `<div class="next-area-left-scroll" data-next-area-left-scroll data-ui-scroll-key="next-area-left">
-    <div class="next-area-hero">${areaArt(ctx,a?.image)}${heroButton}
+    <div class="next-area-hero" ${visualOwner(ctx,'area',a?.utilityKnown?a.id:'','left.panel')}>${areaArt(ctx,a?.utilityKnown?a.id:'','area-cover')}${heroButton}
       <div class="next-area-corner">${button('通讯录','people','data-workspace-navigation="contacts"')}</div>
     </div>
     <div class="next-area-places"><h3>当前区域</h3>${destinations||'<p class="next-area-empty">暂无可达地点</p>'}
@@ -66,10 +69,10 @@ function renderLeft(ctx:UIContext,model:Model,mode:'chat'|'area'):string {
 /** General device silhouette for a revealed facility without authored art; no ID-specific fiction. */
 const deviceArt='<svg class="next-area-device-art" viewBox="0 0 80 64" aria-hidden="true" focusable="false"><ellipse cx="40" cy="55" rx="34" ry="6" fill="currentColor" opacity=".13"/><g stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M8 26 49 12 72 24 32 39Z" fill="currentColor" opacity=".17"/><path d="M8 26V45L32 58V39L72 24V43L32 58Z" fill="currentColor" opacity=".34"/><path d="M19 28 40 32 62 24 42 20Z" fill="none"/><path d="M14 35 26 41v8l-12-7Z" fill="currentColor" opacity=".65"/><path d="M40 42 62 34m-22 13 22-8m-22 13 22-8" fill="none"/></g></svg>';
 
-function renderPurchase(ctx:UIContext,spot:NextAreaSpot):string {
+export function facilityPurchaseFacts(ctx:UIContext,spot:NextAreaSpot):{text:string;detail?:string;enabled:boolean}|undefined {
   const purchase=spot.purchase;
-  if(!purchase)return '';
-  const e=ctx.escapeHtml, action=purchase.action==='upgrade'?'升级':'获取';
+  if(!purchase)return;
+  const action=purchase.action==='upgrade'?'升级':'获取';
   const available=purchase.options.filter(option=>option.status==='available');
   const quote=available.length===1?available[0]:purchase.options.length===1?purchase.options[0]:undefined;
   const price=quote && quote.status!=='invalid'
@@ -79,22 +82,37 @@ function renderPurchase(ctx:UIContext,spot:NextAreaSpot):string {
     .map(cost=>formatEconomyAmount(cost.missing)+' '+ctx.nameOf(cost.type,cost.id));
   const detail=!purchase.enabled ? shortages?.length && purchase.blockedReason==='支付材料不足'
     ? '还差 '+shortages.join(' · ') : purchase.blockedReason : undefined;
-  return `<div class="next-area-facility-purchase"><button type="button" class="next-area-small next-area-facility-price" data-upgrade="${e(spot.id)}" aria-label="${e(action+' · '+price)}"${disabled(!purchase.enabled)}><span>${e(action+' · '+price)}</span></button><small class="next-area-facility-shortage"${detail?'':' hidden'}>${e(detail??'')}</small></div>`;
+  return {text:action+' · '+price,detail,enabled:purchase.enabled};
 }
-
-function renderFacilityRow(ctx:UIContext,model:Model,state:PanelState,spot:NextAreaSpot):string {
+function renderPurchase(ctx:UIContext,spot:NextAreaSpot):string {
+  const facts=facilityPurchaseFacts(ctx,spot),e=ctx.escapeHtml;
+  if(!facts)return '';
+  return `<div class="next-area-facility-purchase"><button type="button" class="next-area-small next-area-facility-price" data-upgrade="${e(spot.id)}" aria-label="${e(facts.text)}"${disabled(!facts.enabled)}><span>${e(facts.text)}</span></button><small class="next-area-facility-shortage"${facts.detail?'':' hidden'}>${e(facts.detail??'')}</small></div>`;
+}
+export function facilityOutput(ctx:UIContext,spot:NextAreaSpot):string {
+  return spot.outputs?.length?'产出 '+spot.outputs.map(row=>ctx.formatNumber(row.amount)+' '+ctx.nameOf('resource',row.resource)+'/t').join(' · '):'';
+}
+/** A service structure can change on unlock/conditions, independently of price. */
+export function facilityServiceStamp(ctx:UIContext,spot:NextAreaSpot):string {
+  const definition=ctx.game.world.spots.get(spot.id);
+  if(!definition||!spot.utilityKnown)return '';
+  const sys=ctx.game.spotFunctionalitySystem;
+  return JSON.stringify([sys.functionalitiesOf(definition,ctx.game.state).map(fn=>[fn.id,fn.kind]),sys.definitionsOf(definition,ctx.game.state).filter(fn=>fn.kind==='clickYield').map(fn=>fn.id)]);
+}
+export function facilityFactShape(ctx:UIContext,spot:NextAreaSpot):string {
+  return JSON.stringify([spot.utilityKnown,spot.level!==undefined,!!spot.purchase,!!facilityOutput(ctx,spot),facilityServiceStamp(ctx,spot)]);
+}
+export function renderFacilityRow(ctx:UIContext,model:Model,state:PanelState,spot:NextAreaSpot):string {
   const e=ctx.escapeHtml, definition=ctx.game.world.spots.get(spot.id);
   const controls=definition&&spot.utilityKnown?renderSpotServiceActions(ctx,definition,true):undefined;
   const links=[controls?.basic.trim(), controls?.operation, controls?.map].filter(Boolean).join('');
   const price=renderPurchase(ctx,spot);
-  const output=spot.outputs?.length
-    ? '产出 '+spot.outputs.map(row=>ctx.formatNumber(row.amount)+' '+ctx.nameOf('resource',row.resource)+'/t').join(' · ')
-    : '';
+  const output=facilityOutput(ctx,spot);
   const badge=links&&!spot.purchase&&!output?'<b class="next-area-facility-badge">公共服务</b>':'';
-  return `<article class="next-area-facility${spot.id===state.nextAreaSpotId?' is-selected':''}" data-ui-key="spot:${e(spot.id)}">
+  return `<article class="next-area-facility${spot.id===state.nextAreaSpotId?' is-selected':''}" data-ui-key="spot:${e(spot.id)}" data-next-facility-shape="${e(facilityFactShape(ctx,spot))}" ${visualOwner(ctx,'spot',spot.utilityKnown?spot.id:'','card')}>
     <button type="button" class="next-area-facility-head" data-next-spot-focus="${e(spot.id)}" aria-pressed="${spot.id===state.nextAreaSpotId}"${disabled(!model.overviewAllowed)}>
-      <span class="next-area-facility-symbol">${spot.image?.url?`<img src="${e(spot.image.url)}" alt="" draggable="false" style="opacity:${spot.image.opacity}">`:spot.utilityKnown?deviceArt:icon('lock')}</span>
-      <span class="next-area-facility-facts"><span class="next-area-facility-title"><strong>${e(spot.name)}</strong>${spot.level===undefined?'':`<b>Lv.${spot.level}</b>`}</span><small class="next-area-facility-output"${output?'':' hidden'}>${e(output)}</small><small>${e(spot.status)}</small></span>
+      <span class="next-area-facility-symbol next-area-image-slot" ${spot.utilityKnown?`data-next-image-part="spot:${e(spot.id)}" data-next-image-entity="spot:${e(spot.id)}" data-next-image-fallback="device"`:''}><span data-next-image-placeholder>${spot.utilityKnown?deviceArt:icon('lock')}</span></span>
+      <span class="next-area-facility-facts"><span class="next-area-facility-title"><strong data-next-spot-name>${e(spot.name)}</strong>${spot.level===undefined?'':`<b data-next-spot-level>Lv.${spot.level}</b>`}</span><small class="next-area-facility-output"${output?'':' hidden'}>${e(output)}</small><small data-next-spot-status>${e(spot.status)}</small></span>
       ${icon('right')}
     </button>
     ${links||price||badge?`<div class="next-area-facility-actions">${links?`<fieldset class="next-area-facility-links"${disabled(!model.overviewAllowed)} aria-label="设施服务">${links}</fieldset>`:''}${price}${badge}</div>`:''}
@@ -115,24 +133,28 @@ function renderMiddle(ctx:UIContext,model:Model,state:PanelState,mode:'chat'|'ar
   const services=model.spots.length?`<h3>这里的设施</h3><div class="next-area-service-row">${model.spots.map(s=>button(e(s.name),'spot',`data-next-spot-focus="${e(s.id)}"`,!model.overviewAllowed)).join('')}</div>`:'';
   const stories=model.stories.length?`<h3>待接取故事</h3><div class="next-area-stories">${model.stories.map(story=>`<div class="next-area-story"><strong>${e(story.title)}</strong>${button('接取','chat',`data-area-story-accept="${e(story.id)}"`,story.blocked)}</div>`).join('')}</div>`:'<p class="next-area-empty">这个区域目前没有待接取的故事。</p>';
   return `<div class="next-area-detail-scroll" data-next-area-detail-scroll data-ui-scroll-key="next-area-detail">
-    <div class="next-area-mast">${areaArt(ctx,a?.image)}
+    <div class="next-area-mast" ${visualOwner(ctx,'area',a?.utilityKnown?a.id:'','centerPanel.area.main')}>${areaArt(ctx,a?.utilityKnown?a.id:'','area-panorama')}
       <div class="next-area-mast-tools">${spot?button('返回区域','back','data-next-spot-back'):button('回聊天','back','data-area-workspace-leave')}${mapButton(ctx,model)}</div>
       <div class="next-area-mast-caption"><small>${e(a?.initName??'区域')}　/　区域手册</small><h2>${e(title)}</h2>${a?.description?`<p>${e(a.description)}</p>`:''}</div>
     </div>
     <div class="next-area-detail-body">${spot
-      ? `<div class="next-area-spot-detail">${renderSpotCard(ctx,spot.id)||'<p class="next-area-empty">该设施暂无可展示内容。</p>'}</div>`
+      ? `<div class="next-area-spot-detail" data-next-detail-shape="${e(facilityFactShape(ctx,spot))}" ${visualOwner(ctx,'spot',spot.utilityKnown?spot.id:'','card')}>${renderSpotCard(ctx,spot.id,false)||'<p class="next-area-empty">该设施暂无可展示内容。</p>'}</div>`
       : services+stories}</div>
   </div>`;
 }
 
 export interface NextAreaRegions {
-  areaId:string;title:string;mode:'chat'|'area';left:string;center:string;right:string;
+  model:Model;areaId:string;title:string;mode:'chat'|'area';left:string;center:string;right:string;
 }
 /** Fragments for the host's selective update; chat fragment is never a second conversation implementation. */
-export function renderNextAreaRegions(ctx:UIContext,state:PanelState,route:WorkspaceRoute,includeChat=true):NextAreaRegions {
-  const model=buildNextAreaModel(ctx,state), title=model.area?.name??'当前区域';
+export function renderNextAreaRegions(ctx:UIContext,state:PanelState,route:WorkspaceRoute,includeChat=true,parts?:readonly NextPagePart[]):NextAreaRegions {
+  return renderNextAreaRegionsFromModel(ctx,state,route,buildNextAreaModel(ctx,state,{parts}),includeChat,parts);
+}
+export function renderNextAreaRegionsFromModel(ctx:UIContext,state:PanelState,route:WorkspaceRoute,model:Model,includeChat=true,parts?:readonly NextPagePart[]):NextAreaRegions {
+  const title=model.area?.name??'当前区域';
   const mode=route.kind==='area'?'area':'chat';
-  return {areaId:model.area?.id??'',title,mode,left:renderLeft(ctx,model,mode),center:mode==='chat'&&!includeChat?'':renderMiddle(ctx,model,state,mode),right:renderRight(ctx,model,state)};
+  const wants=(part:NextPagePart)=>!parts||parts.includes(part);
+  return {model,areaId:model.area?.id??'',title,mode,left:wants('left')?renderLeft(ctx,model,mode):'',center:wants('center')&&(mode!=='chat'||includeChat)?renderMiddle(ctx,model,state,mode):'',right:wants('right')?renderRight(ctx,model,state):''};
 }
 export function renderNextAreaPage(ctx:UIContext,state:PanelState,route:WorkspaceRoute):string {
   const parts=renderNextAreaRegions(ctx,state,route);

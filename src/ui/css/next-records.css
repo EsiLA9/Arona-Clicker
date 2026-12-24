@@ -163,3 +163,37 @@ html .app-modal[data-next-page-portal] .switch-tab.active {
 .app-modal[data-next-page-portal] .modal-body :is(.coll-meta,.index,.codex-color-id,.codex-color-desc,.codex-chip-label,.codex-equip-desc,.codex-equip-title small,.coll-entry.is-missed .coll-name,.coll-entry.is-missed .coll-mark) {
   color:var(--game-surface-muted);
 }
+
+/* Next facility portals use the opening facility's semantic paint, not the off-page legacy host. */
+.app-modal[data-next-page-portal] .next-spot-payment .spot-payment-options {
+  display:grid;gap:8px;
+}
+.app-modal[data-next-page-portal] .next-spot-payment .spot-payment-option {
+  display:grid;gap:6px;text-align:left;padding:12px;
+  color:var(--game-surface-ink);background:var(--game-surface);
+  border:1px solid var(--game-line);border-radius:8px;
+}
+.app-modal[data-next-page-portal] .next-spot-payment .spot-payment-option:hover:not(:disabled),
+.app-modal[data-next-page-portal][data-modal-template="spot-gacha"] .gacha-actions button:hover:not(:disabled) {
+  color:var(--game-active-ink);background:var(--game-active);
+}
+.app-modal[data-next-page-portal] .next-spot-payment .spot-payment-option small,
+.app-modal[data-next-page-portal][data-modal-template="spot-gacha"] :is(.gacha-pool small,.empty) {
+  color:var(--game-surface-muted);
+}
+.app-modal[data-next-page-portal][data-modal-template="spot-gacha"] .gacha-pool,
+.app-modal[data-next-page-portal][data-modal-template="spot-gacha"] .gacha-members {
+  color:var(--game-surface-ink);
+}
+.app-modal[data-next-page-portal][data-modal-template="spot-gacha"] .gacha-pool {
+  background:var(--game-surface);border-color:var(--game-line);
+}
+.app-modal[data-next-page-portal][data-modal-template="spot-gacha"] .gacha-actions button {
+  color:var(--game-accent-ink);background:var(--game-accent);
+  border-color:var(--game-line);
+}
+.app-modal[data-next-page-portal][data-modal-template="spot-gacha"] .gacha-actions button:disabled,
+.app-modal[data-next-page-portal] .next-spot-payment .spot-payment-option:disabled {
+  color:var(--game-surface-muted);background:var(--game-surface);
+  opacity:1;
+}

@@ -447,3 +447,51 @@
   --card-btn-border-hover:var(--game-primary);
   --card-btn-text-hover:var(--game-active-ink);
 }
+/* These are real paint surfaces. An authored picture is unknown backing;
+   keep its caption on an opaque paired color without changing layout or image crop. */
+.next-area-page .next-area-hero:has(img.next-area-art) .next-area-hero-open > span {
+  background:var(--game-hud-round);
+  color:var(--game-hud-round-ink);
+  box-shadow:0 0 10px 5px var(--game-hud-round);
+  border-radius:4px;
+}
+.next-area-page .next-area-mast:has(img.next-area-art) .next-area-mast-caption {
+  background:var(--game-surface);
+  color:var(--game-surface-ink);
+  box-shadow:0 0 10px 5px var(--game-surface);
+  border-radius:4px;
+}
+.next-area-page .next-area-facility-title b {color:var(--game-link)}
+.next-area-page .next-area-facility-head:is(:hover,[aria-pressed="true"]):not(:disabled) {
+  background:var(--game-hud-hover);
+  color:var(--game-hud-hover-ink);
+}
+.next-area-page .next-area-facility-head:is(:hover,[aria-pressed="true"]):not(:disabled) :is(.next-area-facility-title,.next-area-facility-title b,.next-area-facility-facts small,.next-area-facility-symbol,svg) {
+  color:var(--game-hud-hover-ink);
+}
+.next-area-page .next-area-facility-actions :is(.next-area-small,.mini-action):not(:disabled) {
+  color:var(--game-hud-hover-ink);
+}
+.next-area-page .next-area-facility-actions :is(.next-area-small,.mini-action):not(:disabled)::before {
+  background:var(--game-hud-hover);
+}
+.next-area-page .next-area-facility-actions :is(.next-area-small,.mini-action):hover:not(:disabled) {
+  color:var(--game-active-ink);
+}
+.next-area-page .next-area-facility-actions :is(.next-area-small,.mini-action):hover:not(:disabled)::before {
+  background:var(--game-active);
+}
+.next-area-page .next-area-facility-actions .next-area-facility-price:not(:disabled) {
+  color:var(--game-active-ink);
+}
+.next-area-page .next-area-facility-actions .next-area-facility-price:not(:disabled)::before {
+  background:var(--game-active);
+}
+/* Stable semantic image slots: the mounted visual owner controls only their image child. */
+.next-area-page .next-area-image-slot--area {
+  position:absolute;inset:0;z-index:-2;pointer-events:none;overflow:hidden;
+}
+.next-area-page .next-area-image-slot--area .next-area-art {z-index:0}
+.next-area-page [data-next-image-part][data-next-image-ready] [data-next-image-placeholder] {display:none}
+.next-area-page .next-area-facility-symbol [data-next-image-placeholder] {display:grid;place-items:center;width:100%;height:100%}
+.next-area-page .next-area-facility-symbol[data-next-image-ready] [data-next-image-placeholder] {display:none}

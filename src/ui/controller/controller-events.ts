@@ -280,7 +280,7 @@ export function bindEvents(ctrl: UIController): () => void {
         const gates=ctrl.game.reachableAreaIds().some(areaId => ctrl.game.world.areas.get(areaId)?.enterCondition);
         // Match the price/shortage projection to the same coalesced resource wave
         // as its balance. The retained ledger patches only the affected rows.
-        if(ctrl.isNextAreaPageMounted())ctrl.refreshMountedNextGamePage(undefined,gates?['left','right']:['right']);
+        if(ctrl.isNextAreaPageMounted())ctrl.refreshMountedNextGamePage(undefined,gates?['left','right']:['right'],true);
         else if(gates)ctrl.refreshCurrentAreaNav('resource-area-gates');
       }
     });
@@ -327,7 +327,13 @@ export function bindEvents(ctrl: UIController): () => void {
     ctrl.refreshLogPanel(false);
   })));
   on('themeChanged', () => ctrl.scheduleRender());
-  on('entityThemeChanged', event => {if(event.type==='entityThemeChanged'&&ctrl.nextTheme)ctrl.themeSession.invalidateEntity(event.entityKey);ctrl.scheduleRender();});
+  on('entityThemeChanged', event => {
+    if(event.type==='entityThemeChanged'){
+      if(ctrl.nextTheme)ctrl.themeSession.invalidateEntity(event.entityKey);
+      if(ctrl.isNextAreaPageMounted()&&(event.entityKey.startsWith('area:')||event.entityKey.startsWith('spot:'))&&ctrl.refreshEntityPresentation(event.entityKey))return;
+    }
+    ctrl.scheduleRender();
+  });
   on('entityPresentationChanged', event => {
     if (event.type !== 'entityPresentationChanged') return;
     if(ctrl.nextTheme)ctrl.themeSession.invalidateEntity(event.entityKey);

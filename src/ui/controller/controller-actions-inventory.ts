@@ -12,6 +12,7 @@ import { createInventoryWorkspaceState, deriveInventoryRows, type InventoryWorks
 import { createUIContext } from '../runtime/context';
 import { formatEconomyAmount } from '../components/tooltip/economy-format';
 import type { PaymentOptionView } from '../../arona-clicker/services/economy/payment-service';
+import { nextSpotPortalOrigin } from './next-spot-portal-origin';
 import { getForegroundInteractionStatus } from '../workspace/foreground-interaction';
 
 function inventoryWorkspace(ctrl: UIController): InventoryWorkspaceState {
@@ -74,7 +75,10 @@ function sameSpotPaymentCost(shown: PaymentOptionView, current: PaymentOptionVie
 }
 
 function openSpotPaymentModal(ctrl: UIController, spotId: string, action: SpotPaymentAction,
-  options: readonly PaymentOptionView[], priceChanged = false): void {
+  options: readonly PaymentOptionView[], priceChanged = false, origin?:()=>HTMLElement|null): void {
+  const opener=origin?.();
+  if(origin&&!opener){ctrl.modal.closeIfOriginLost();return;}
+  const decorate=opener?ctrl.gamePagePortalDecorator({kind:'spot',id:spotId,opener}):undefined;
   const spot = ctrl.game.world.spots.get(spotId);
   const quoted = new Map(options.map(option => [option.id, option]));
   const ctx = createUIContext(ctrl.game);
@@ -86,6 +90,7 @@ function openSpotPaymentModal(ctrl: UIController, spotId: string, action: SpotPa
   const level = ctrl.game.state.spotLevels[spotId] ?? 0;
   const targetLevel = action === 'upgrade' ? `至 Lv.${level + 1}` : '';
   const dialog = ctrl.modal.open({
+    ...(decorate ? {panelClass: 'next-spot-payment', presentationOpener:origin, returnFocus:origin, mount:({panel,publish})=>{decorate(panel);publish();}} : {}),
     title: `选择支付方式 · ${spot?.name ?? spotId}`,
     body: `<p>${priceChanged ? '所选方案的费用已变化，请核对新费用。' : '该操作有多种可用支付方式。'}请选择一种进行${actionText}${targetLevel}。</p><div class="spot-payment-options">${[...quoted.values()].map(option => `
       <button type="button" class="spot-payment-option" data-spot-payment-option="${escapeHtml(option.id)}" ${option.status === 'available' ? '' : 'disabled'}>
@@ -99,6 +104,7 @@ function openSpotPaymentModal(ctrl: UIController, spotId: string, action: SpotPa
       const optionId = button.dataset.spotPaymentOption;
       const old = optionId === undefined ? undefined : quoted.get(optionId);
       if (!old || button.disabled || !button.isConnected || !ctrl.modal.owns(button)) return;
+      if(origin&&!origin()){ctrl.modal.close();return;}
       const surface = ctrl.getCurrentSurfaceToken();
       const state = ctrl.game.state;
       if (!ctrl.isSurfaceCurrent(surface, false) || ctrl.panelState.workspaceNavigation !== navigation
@@ -115,18 +121,18 @@ function openSpotPaymentModal(ctrl: UIController, spotId: string, action: SpotPa
       const latestOptions = ctrl.game.spot.getPaymentOptions(spotId, action);
       const latest = latestOptions.find(option => option.id === old.id);
       if (latest && (latest.status === 'available' || latest.status === 'insufficient') && !sameSpotPaymentCost(old, latest)) {
-        openSpotPaymentModal(ctrl, spotId, action, latestOptions.filter(option => quoted.has(option.id)), true);
+        openSpotPaymentModal(ctrl, spotId, action, latestOptions.filter(option => quoted.has(option.id)), true, origin);
         return;
       }
       ctrl.modal.close();
       // Price recheck and the command are synchronous. The domain still owns target availability,
       // eligibility and balance checks as well as the single transaction that deducts and applies.
-      executeSpotPayment(ctrl, spotId, action, old.id);
+      executeSpotPayment(ctrl, spotId, action, old.id, origin);
     });
   });
 }
 
-function executeSpotPayment(ctrl: UIController, spotId: string, action: SpotPaymentAction, paymentOptionId?: string): void {
+function executeSpotPayment(ctrl: UIController, spotId: string, action: SpotPaymentAction, paymentOptionId?: string, origin?:()=>HTMLElement|null): void {
   const spotName = escapeHtml(ctrl.game.world.spots.get(spotId)?.name ?? spotId);
   const surface = ctrl.getCurrentSurfaceToken();
   const outcome = action === 'unlock'
@@ -149,7 +155,7 @@ function executeSpotPayment(ctrl: UIController, spotId: string, action: SpotPaym
     const denied = outcome.detail;
     if (denied?.error === 'PaymentOptionRequired' && denied.paymentOptionIds?.length) {
       const options = ctrl.game.spot.getPaymentOptions(spotId, action).filter(option => denied.paymentOptionIds!.includes(option.id));
-      openSpotPaymentModal(ctrl, spotId, action, options);
+      openSpotPaymentModal(ctrl, spotId, action, options, false, origin);
       return;
     }
     ctrl.toast.show(`${name}失败：${denied ? spotPaymentErrorText(denied.error) : (outcome.category === 'rule-fault' ? '规则执行失败，未提交' : '暂时无法操作')}`, 'error');
@@ -464,7 +470,7 @@ export function bindInventoryActions(ctrl: UIController, scope: ParentNode = ctr
     button.addEventListener('click', () => {
       const spotId = button.dataset.upgrade!;
       const level = ctrl.game.getView().spotLevels[spotId] ?? 0;
-      executeSpotPayment(ctrl, spotId, level <= 0 ? 'unlock' : 'upgrade');
+      executeSpotPayment(ctrl, spotId, level <= 0 ? 'unlock' : 'upgrade', undefined, nextSpotPortalOrigin(ctrl.root,button,spotId,'data-upgrade'));
     });
   });
   scope.querySelectorAll<HTMLButtonElement>('[data-park-init]').forEach(button => {
