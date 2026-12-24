@@ -1,7 +1,7 @@
 import { tagKey } from '../../engine/core/tag';
 import { dependencyOrder } from '../datapack/dependency-order';
 import { isSingletonField } from '../datapack/fragment-parser';
-import type { AuthoringProjectSource } from './authoring-project-index';
+import type { AuthoringProjectSource } from './authoring-project-source';
 import type { CatalogDeclaration, DefinitionCatalog } from './definition-catalog';
 
 export interface LinkIssue {

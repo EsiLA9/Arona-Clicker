@@ -10,7 +10,7 @@ import type { EntityPresentationOverrideLifetime } from '../../../engine/types/e
 import type { EntityPresentationOptionView, EntityPresentationQueryPort, EntityPresentationResolution, EntityPresentationResolveOptions } from '../../contracts/presentation/entity-presentation-query';
 import type { PlayerState } from '../../types/state';
 import { Registry } from '../../../data-services/registry/registry';
-import { ColorSystem } from '../progression/color-system';
+import type { EntityThemeReadPort } from '../../contracts/progression/color-query';
 import { areaInformationKnown } from '../world/area-travel-routes';
 
 type PresentationTarget = {
@@ -41,7 +41,7 @@ function splitKey(key: EntityPresentationKey): { kind: string; id: string } {
 export class EntityPresentationService implements EntityPresentationQueryPort {
   constructor(
     private readonly registry: Registry,
-    private readonly colorSystem: ColorSystem,
+    private readonly colorSystem: EntityThemeReadPort,
     private readonly conditionSystem: ConditionSystem,
     private readonly visibility: VisibilityEngine,
     private readonly eventBus: EventBus,

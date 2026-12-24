@@ -2,7 +2,7 @@ import { parseAuthorJsonForRewrite } from '../authoring/json-source';
 import { normalizeArchivePath, serializeArchiveJson } from '../archive/archive-writer';
 import { declarationKey } from './declarations';
 import { isListField } from './fragment-parser';
-import { projectRecord } from './project-source';
+import { projectRecord } from './project-value';
 
 export type LeafAddress = readonly [path: string, table: string, key: string, field: string];
 

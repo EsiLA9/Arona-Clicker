@@ -1,6 +1,8 @@
 import { runningPackSourceReader } from './runtime-ui-read-model';
-import type { GameInstance } from './runtime-game-instance';
+import type { EventBus } from '../../engine/core/event-bus';
+import type { DevLog } from '../../engine/core/dev-log';
 import type { AronaClickerRuntime } from './runtime';
+import type { RuntimeProgressPort } from '../contracts/runtime/progress-port';
 import type { PackCatalogReadModel, PackCatalogCommands } from '../contracts';
 import type { PackWorkingCopies } from '../../data-services/datapack/working-copy';
 
@@ -35,13 +37,12 @@ export type RuntimeWorkbenchPort = Partial<Pick<AronaClickerRuntime, 'getRunning
 
 type IoKeys = 'registerParsedPack' | 'registerZipSource' | 'registerEditableArchive';
 type AdoptionKeys = 'applySavedConfiguration' | 'applyWorkspaceConfiguration' | 'preflightSavedConfiguration';
-type SaveKeys = 'persistProgress' | 'restoreProgress' | 'resetSavedProgress' | 'hasPersistentSession' | 'inspectSavedProgress' | 'onSavedProgressChange';
 type HostSource = {
-  readonly eventBus: Pick<GameInstance['eventBus'], 'observe' | 'observeAny'>;
-  readonly devLog: Pick<GameInstance['devLog'], 'record' | 'export'>;
+  readonly eventBus: Pick<EventBus, 'observe' | 'observeAny'>;
+  readonly devLog: Pick<DevLog, 'record' | 'export'>;
 };
-type OptionalHost = Partial<Pick<AronaClickerRuntime, typeof catalogKeys[number] | typeof packKeys[number]
-  | WorkbenchKeys | IoKeys | SaveKeys | AdoptionKeys | 'workingCopies'>>;
+type OptionalHost = Partial<Pick<PackCatalogReadModel, typeof catalogKeys[number]> & Pick<PackCatalogCommands, typeof packKeys[number]>
+  & Pick<AronaClickerRuntime, WorkbenchKeys | IoKeys | AdoptionKeys | 'workingCopies'> & RuntimeProgressPort>;
 export type RuntimeUiHostSource = HostSource & OptionalHost;
 
 function bindings<T extends object, K extends MethodKeys<T>>(source: T, keys: readonly K[],

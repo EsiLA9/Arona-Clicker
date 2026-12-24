@@ -1,8 +1,9 @@
 import { AuthorJsonRewriteError, parseAuthorJsonForRewrite } from '../authoring/json-source';
 import { serializeArchiveJson } from '../archive/archive-writer';
-import type { AuthorPackPreview } from './pack-authoring-source';
+import type { AuthorPackPreview } from './author-pack-preview';
 import { validateAuthorPaths, type AuthorFile, type AuthorFileChange } from './pack-file-storage';
-import { normalizeProjectPath, projectEntityKey, projectRecord, readProject } from './project-source';
+import { normalizeProjectPath, readProject } from './project-source';
+import { projectEntityKey, projectRecord } from './project-value';
 import { FolderPackSource, PROJECT_LAYOUT_PATH } from './source';
 
 export const RELEASE_RULE_PATH = '.author/release.json';

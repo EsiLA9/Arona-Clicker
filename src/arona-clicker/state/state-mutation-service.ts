@@ -13,7 +13,7 @@ import { accountKey, authorizePayment, itemAccount, numericAmount } from '../ser
 import { bindPaymentAccount, readPaymentAccount, type PaymentAddress } from '../services/economy/payment-accounts';
 import type { CommandPreparation } from '../contracts/runtime/command-outcome';
 import { CommandCommit, detachReceipt, ready } from '../runtime/command-commit';
-import { prepareCommandState } from './command-state-draft';
+import { CommandStateOwner } from './command-state-draft';
 import { readResourceAt, readResourceAmount, resolveResourceAddress, sameWalletOwner, type ResourceAddress, type ResourceWalletDefinitions } from './resource-balances';
 // ============================================================
 // engine/state-mutation-service.ts — 统一运行时状态写入入口
@@ -50,14 +50,15 @@ import { StatsService } from '../../engine/stats/stats';
 import type { CharacterProgressionPort } from '../contracts/character/character-progression';
 import type { StateMutationPort } from '../../engine/contracts/mutation';
 import type { EffectReceipt, EffectReceiptValue } from '../../engine/contracts/effect-receipt';
-import type { SpotTransactionCommit } from '../contracts/runtime/mutation';
+import type { SpotTransactionCommit, ShopSettlementCommit } from '../contracts/runtime/mutation';
 import type { EffectMutationPort } from '../contracts/runtime/effect-mutation';
 import type { WorldInformationTargetRef } from '../../engine/contracts/world-information';
 import { deleteAtPath, extra, getAtPath, isFloat, setAtPath, toNumber } from '../../engine/extra/index';
 import { readVariantHistory, recordCharacterHistory, type CharacterHistoryReader, type CharacterHistoryIdentity } from './character-history';
+import { planGearEquip, planGearExp, planGearUpgrade } from '../services/progression/gear-rules';
 import type { GearActionReason } from '../contracts/progression/gear-query';
 import type { EntityPresentationKey } from '../../data-services/contracts/entity-presentation';
-import type { GachaPoolState, GearCostDef, GearDef, VariantProgress } from '../types/character';
+import type { GachaPoolState } from '../types/character';
 import { applyEffects as applyEffectsImpl, applyEffect as applyEffectImpl } from './effect-ops';
 
 type ResourceChange = Extract<GameEvent, { type: 'resourceChanged' }>;
@@ -66,12 +67,6 @@ function resourceChange(resource: string, oldValue: number, newValue: number): R
   const delta = newValue - oldValue;
   if (!Number.isFinite(newValue) || !Number.isFinite(delta)) throw new Error(`InvalidResourceValue:${resource}`);
   return delta === 0 ? undefined : { type:'resourceChanged', resource, delta, oldValue, newValue };
-}
-
-interface ShopSettlementCommit {
-  payment: PaymentAuthorization;
-  records: readonly { lifetime: 'global' | 'init'; key: string; quantity: number }[];
-  purchasedEvents: readonly Extract<GameEvent, { type: 'shopPurchased' }>[];
 }
 
 function activeThemeOf(state: AronaClickerState): ActiveThemeSelection {
@@ -103,8 +98,8 @@ function clearLegacyGlobalThemeAttachment(state: AronaClickerState): void {
  */
 export class StateMutationService implements StateMutationPort, EffectMutationPort {
   private effectReceipt?: { effect: Effect; index: number; before: EffectReceiptValue | undefined; committed: boolean; accept: (receipt: EffectReceipt) => void };
-  private state: AronaClickerState | null = null;
-  private workState?: AronaClickerState;
+  private readonly stateOwner = new CommandStateOwner();
+  private get workState(){return this.stateOwner.workState;}
   private resourceInvalidator?: (resource: string) => void;
   readonly commandCommit: CommandCommit;
   private initScopedTargetGuard: ((spotId: string) => boolean) | null = null;
@@ -123,17 +118,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     private readonly assertWrite: () => void = () => {},
   ) {
     this.commandCommit = new CommandCommit(eventBus, assertWrite);
-    this.commandCommit.addParticipant(() => {
-      const draft = prepareCommandState(this.current);
-      this.workState = draft.state;
-      return {
-        install: () => {
-          draft.install();
-          this.workState = undefined;
-        },
-        discard: () => { this.workState = undefined; },
-      };
-    });
+    this.commandCommit.addParticipant(() => { this.assertWrite(); return this.stateOwner.begin(); });
     if (statsService) this.commandCommit.addParticipant(() => statsService.beginCommandDraft(this.current));
   }
 
@@ -141,8 +126,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
 
   /** Internal synchronous rule read; product read models keep using the published game state. */
   stateForRules(): AronaClickerState {
-    if (!this.state) throw new Error('StateMutationService is not initialized');
-    return this.workState ?? this.state;
+    return this.stateOwner.current;
   }
   get hasRuleDraft(): boolean { return this.workState !== undefined; }
 
@@ -152,8 +136,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
 
   setState(state: AronaClickerState): void {
     this.assertWrite();
-    if (this.workState) throw new Error('CannotReplaceStateDuringCommand');
-    this.state = state;
+    this.stateOwner.replace(state);
   }
 
   setInitScopedTargetGuard(guard: ((spotId: string) => boolean) | null): void {
@@ -578,6 +561,19 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     return this.commitResourceValue(address, readResourceAt(address, this.current), value, 'adjustment');
   }
 
+  /** Arrival belongs to the exact synchronous command draft. Effects and notifications
+   * are coordinated by the travel use case after these facts have been installed. */
+  recordAreaArrival(context: CommandPreparation, areaId: string): { firstVisit: boolean } {
+    this.commandCommit.assertPreparation(context);
+    if (!this.workState) throw new Error('AreaArrivalRequiresWorkingState');
+    const state = this.current;
+    state.currentAreaId = areaId;
+    const visitedAreas = state.visitedAreas ?? [];
+    const firstVisit = !visitedAreas.includes(areaId);
+    if (firstVisit) state.visitedAreas = [...visitedAreas, areaId];
+    return {firstVisit};
+  }
+
   setSpotLevel(spotId: string, level: number): void {
     if (!this.canMutateSpot(spotId)) return;
     const oldLevel = this.current.spotLevels[spotId] ?? 0;
@@ -783,29 +779,15 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
 
   // --- 装备（Gear）：三固定槽 + 经验成长 + tier 升级 ---
 
-  /** 解析差分某槽的类型线定义与养成条目。 */
-  private gearContext(
-    variantId: VariantId,
-    slotIndex: number,
-  ): { gear?: GearDef; entry?: VariantProgress; reason?: GearActionReason } {
+  /** Resolve the current working copy's variant slot; rule plans never write it. */
+  private gearContext(variantId: VariantId, slotIndex: number) {
     const variant = this.characterCatalog?.getVariant(variantId);
     const entry = this.current.roster?.[variantId];
-    if (!variant || !entry) return { reason: 'no-entry' };
+    const inventory = this.current.inventory;
+    if (!variant || !entry) return { entry: undefined, gear: undefined, slotIndex, inventory };
     const gearId = variant.progression?.gearSlots?.[slotIndex]?.gear;
     const gear = gearId ? this.characterCatalog?.getGear(gearId) : undefined;
-    if (!gear) return { reason: 'no-slot' };
-    return { gear, entry };
-  }
-
-  private gearCosts(costs: readonly GearCostDef[] = []): Record<string, number> {
-    const counts: Record<string, number> = Object.create(null);
-    for (const { itemId, amount } of costs) counts[itemId] = (counts[itemId] ?? 0) + amount;
-    return counts;
-  }
-
-  private gearCostsPayable(costs: Record<string, number>): boolean {
-    return Object.entries(costs).every(([id, count]) => Number.isSafeInteger(count) && count >= 0
-      && (this.current.inventory[id] ?? 0) >= count);
+    return { gear, entry, slotIndex, inventory };
   }
 
   private payGearCosts(costs: Record<string, number>): void {
@@ -821,17 +803,12 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   equipGear(variantId: VariantId, slotIndex: number): { ok: boolean; reason?: GearActionReason } {
     if (!this.workState) return this.commitGear('character.equipGear', () => this.equipGear(variantId, slotIndex));
     const ctx = this.gearContext(variantId, slotIndex);
-    if (!ctx.gear || !ctx.entry) return { ok: false, reason: ctx.reason ?? 'unknown' };
-    const { gear, entry } = ctx;
-    if (entry.gear?.[slotIndex]) return { ok: false, reason: 'already-equipped' };
-    const tier1 = gear.tiers.find(t => t.tier === 1);
-    if (!tier1) return { ok: false, reason: 'no-tier' };
-    const spentMaterials = this.gearCosts(tier1.upgradeCost);
-    if (!this.gearCostsPayable(spentMaterials)) return { ok: false, reason: 'insufficient-material' };
+    const plan = planGearEquip(ctx);
+    if (!plan.ok) return plan;
     const identity = this.historyIdentity(variantId);
-    this.payGearCosts(spentMaterials);
-    (entry.gear ??= [])[slotIndex] = { tier: 1, level: 1, exp: 0 };
-    recordCharacterHistory(this.current, identity, { spentMaterials });
+    this.payGearCosts(plan.spentMaterials);
+    (ctx.entry!.gear ??= [])[slotIndex] = plan.next;
+    recordCharacterHistory(this.current, identity, { spentMaterials: plan.spentMaterials });
     this.emit({ type: 'characterProgressChanged', variantId, domain: 'gear', after: 1, source: 'equipGear' });
     return { ok: true };
   }
@@ -846,24 +823,13 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     if (!this.workState) return this.commitGear('character.feedGearExp', () => this.feedGearExp(variantId,slotIndex,itemId,count));
     if (!Number.isSafeInteger(count) || count <= 0) return { ok: false, reason: 'unknown' };
     const ctx = this.gearContext(variantId, slotIndex);
-    if (!ctx.gear || !ctx.entry) return { ok: false, reason: ctx.reason ?? 'unknown' };
-    const progress = ctx.entry.gear?.[slotIndex];
-    if (!progress) return { ok: false, reason: 'not-equipped' };
-    const tierDef = ctx.gear.tiers.find(t => t.tier === progress.tier);
-    if (!tierDef) return { ok: false, reason: 'no-tier' };
-    if (progress.level >= tierDef.levelCap) return { ok: false, reason: 'max-level' };
-    const material = this.characterCatalog?.getGearConfig()?.expItems.find(m => m.itemId === itemId);
-    if (!material) return { ok: false, reason: 'invalid-material' };
-    if ((this.current.inventory[itemId] ?? 0) < count) return { ok: false, reason: 'insufficient-material' };
+    const plan = planGearExp(ctx, this.characterCatalog?.getGearConfig(), itemId, count);
+    if (!plan.ok) return plan;
     const identity = this.historyIdentity(variantId);
-    this.payGearCosts({ [itemId]:count });
-    progress.exp += material.exp * count;
-    while (progress.level < tierDef.levelCap && progress.exp >= tierDef.expPerLevel) {
-      progress.exp -= tierDef.expPerLevel;
-      progress.level += 1;
-    }
-    if (progress.level >= tierDef.levelCap) progress.exp = 0;
-    recordCharacterHistory(this.current, identity, { spentMaterials: { [itemId]: count } });
+    this.payGearCosts(plan.spentMaterials);
+    const progress = ctx.entry!.gear![slotIndex]!;
+    Object.assign(progress, plan.next);
+    recordCharacterHistory(this.current, identity, { spentMaterials: plan.spentMaterials });
     this.emit({ type: 'characterProgressChanged', variantId, domain: 'gear', after: progress.level, source: 'feedGearExp' });
     return { ok: true };
   }
@@ -872,20 +838,13 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   upgradeGearTier(variantId: VariantId, slotIndex: number): { ok: boolean; reason?: GearActionReason } {
     if (!this.workState) return this.commitGear('character.upgradeGearTier', () => this.upgradeGearTier(variantId,slotIndex));
     const ctx = this.gearContext(variantId, slotIndex);
-    if (!ctx.gear || !ctx.entry) return { ok: false, reason: ctx.reason ?? 'unknown' };
-    const progress = ctx.entry.gear?.[slotIndex];
-    if (!progress) return { ok: false, reason: 'not-equipped' };
-    const tierDef = ctx.gear.tiers.find(t => t.tier === progress.tier);
-    if (!tierDef) return { ok: false, reason: 'no-tier' };
-    if (progress.level < tierDef.levelCap) return { ok: false, reason: 'not-max-level' };
-    const nextTier = ctx.gear.tiers.find(t => t.tier === progress.tier + 1);
-    if (!nextTier) return { ok: false, reason: 'max-tier' };
-    const spentMaterials = this.gearCosts(nextTier.upgradeCost);
-    if (!this.gearCostsPayable(spentMaterials)) return { ok: false, reason: 'insufficient-material' };
+    const plan = planGearUpgrade(ctx);
+    if (!plan.ok) return plan;
     const identity = this.historyIdentity(variantId);
-    this.payGearCosts(spentMaterials);
-    progress.tier = nextTier.tier;
-    recordCharacterHistory(this.current, identity, { spentMaterials });
+    this.payGearCosts(plan.spentMaterials);
+    const progress = ctx.entry!.gear![slotIndex]!;
+    Object.assign(progress, plan.next);
+    recordCharacterHistory(this.current, identity, { spentMaterials: plan.spentMaterials });
     this.emit({ type: 'characterProgressChanged', variantId, domain: 'gear', after: progress.tier, source: 'upgradeGearTier' });
     return { ok: true };
   }

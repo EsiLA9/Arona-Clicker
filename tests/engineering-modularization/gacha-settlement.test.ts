@@ -1,3 +1,4 @@
+import beforeTrace from '../../ai/initiatives/runtime-composition/baseline/gacha-prefix.json';
 import { afterEach, expect, it, vi } from 'vitest';
 import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
 import { createGameCommands } from '../../src/arona-clicker/runtime/runtime-commands';
@@ -73,6 +74,21 @@ it('quotes without consuming entropy and saves only the completed prefix on a th
   expect(commands.pullGacha(confirmation)).toMatchObject({ status:'committed', replayed:true, result:result.result });
   expect(unit.mock.calls.map(([, cursor]) => cursor)).toEqual([0,1,2,3,4]);
 
+  // Compare actual ledger/order, not just success. Only replace the per-run transaction UUID.
+  const stop=result.result.stop;
+  expect({
+    status:result.status, completed:result.result.completed,
+    stop:stop && {...stop,diagnostic:stop.diagnostic?.replace(/^operation:[0-9a-f-]{36}:/i,'operation:<id>:')},
+    cursors:unit.mock.calls.map(([,cursor])=>cursor), balance:game.state.globalResources?.[Resource.Pyroxene],
+    afterCursor:game.state.gachaState?.[pool.id]?.random.cursor,
+    draws:result.result.results.map(draw=>({
+      duplicate:draw.duplicate, shards:draw.shards, cursor:[draw.before.random.cursor,draw.after.random.cursor],
+      ledger:draw.ledger.map(row=>({
+        account:[row.account.kind,'scope' in row.account ? row.account.scope : null,'id' in row.account ? row.account.id : null],
+        delivered:row.delivered, reactions:row.reactions.map(item=>({amount:item.signed,type:item.fact.type})),
+      })),
+    })),
+  }).toEqual(beforeTrace);
   const saved = game.captureCurrentCheckpoint(basis,clock,binding);
   if (saved.status !== 'captured') throw Error(JSON.stringify(saved));
   const history = game.getRecentCommerce();

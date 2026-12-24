@@ -6,7 +6,7 @@ import type { NextPageRefresh, NextPagePart } from '../../workspace/game-page-co
 import { renderNextGameHud } from '../shared/next-game-hud';
 import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner} from '../../workspace/next-scroll';
 import { updateRegion } from '../../workspace/next-region-patch';
-import type { RuntimeUiReadModel } from '../../../arona-clicker/runtime/runtime-ui-read-model';
+import type { RuntimeUiReadModel } from '../../../arona-clicker/contracts/runtime/ui-read-model';
 import { hasDatapackWorkspaceChanges } from '../../workspace/datapack-workspace-state';
 
 import type { NextSettingsSection, NextSettingsDetail } from '../../workspace/page-local-state';

@@ -1,10 +1,10 @@
-import { resolveTheme as resolveLegacyColorGroup } from '../../arona-clicker/services/progression/color-system';
+import { resolveTheme as resolveLegacyColorGroup } from '../../arona-clicker/services/presentation/legacy-theme-rules';
 import { legacyGroupSlots, legacyThemePalette, legacyRoleColors, withUserPaletteView, withoutLegacyPalette } from '../../engine/theme-next/palette-document';
 import type { GameReadModel } from '../../arona-clicker/contracts/runtime/runtime';
 import type { UserThemeDraft } from '../../arona-clicker/types/user-theme';
 import { normalizeUserThemeLayerIds, validateUserThemeDraft, type UserThemeEditSession } from '../../arona-clicker/services/presentation/user-theme-service';
 import { RuntimeThemeManager, type ResolvedTheme, type ThemeLayer } from '../../engine/core/theme-runtime';
-import type { CompileOptions } from '../../arona-clicker/services/presentation/next-theme-content';
+import type { CompileOptions } from '../../arona-clicker/contracts/presentation/theme-content';
 import type { ColorGroupDef } from '../../data-services/contracts/color';
 import type { ThemeDef } from '../../engine/types/theme';
 import { SYSTEM_DEFAULT_PRIMARY } from '../../engine/core/theme-defaults';

@@ -2,8 +2,10 @@ import { parseAuthorJsonForRewrite } from './json-source';
 import { normalizeArchivePath, serializeArchiveJson } from '../archive/archive-writer';
 import { isOrganizationControl } from '../datapack/author-organization';
 import { sameAuthorRecord, type WorkingStamp } from '../datapack/author-save-contract';
-import { projectRecord } from '../datapack/project-source';
-import { editableWorkingFile, workingJsonRewriteText, type PackWorkingCopies, type PackWorkingCopy, type WorkingDeclarationChanges } from '../datapack/working-copy';
+import { projectRecord } from '../datapack/project-value';
+import { editableWorkingFile, workingJsonRewriteText } from '../datapack/working-source';
+import { type PackWorkingCopies, type WorkingDeclarationChanges } from '../datapack/working-copy';
+import { type PackWorkingCopy } from '../datapack/working-copy-contract';
 import type { ContentMention, ContentQuery, ContentRead, ContentReference, ContentRow, Occurrence, QueryPage } from './content-query';
 import { validStoryId } from './story-identity';
 

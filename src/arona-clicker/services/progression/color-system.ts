@@ -13,28 +13,20 @@
 import type { ColorGroupDef, ThemeDesignDef } from '../../../data-services/contracts/color';
 import type { ColorGroupId } from '../../types/character';
 import type { Condition, ConditionGroup, Effect, ThemeEffectValue } from '../../../engine/types/expression';
-import type { BackgroundLayerDef, ThemeDef, ThemeToken } from '../../../engine/types/theme';
+import type { BackgroundLayerDef, ThemeDef } from '../../../engine/types/theme';
 import type { PlayerState } from '../../types/state';
 import type { Registry } from '../../../data-services/registry/registry';
 import type { ColorMutationPort } from '../../contracts/runtime/mutation';
 import { RuntimeThemeManager, type ThemeLayer, type ThemeRuntimeDiagnostics, type ThemeTokens } from '../../../engine/core/theme-runtime';
-import { SYSTEM_DEFAULT_PRIMARY } from '../../../engine/core/theme-defaults';
-import {
-  MIN_CONTRAST,
-  THEME_LIGHTNESS_THRESHOLD,
-  adjustHsl,
-  contrastRatio,
-  hslCss,
-  themeSurfaceInk,
-  toHsl,
-  type Hsl,
-  type HslAdjust,
-} from '../../../engine/core/color';
+import { primaryColorOf, resolveTheme, themeContributionFromThemeDef } from '../presentation/legacy-theme-rules';
+
 import type { StoredCustomTheme } from '../../types/user-theme';
 import { legacyThemePalette,legacyGroupSlots,legacyRoleColors } from '../../../engine/theme-next/palette-document';
 import { themeScopeIssues } from '../../../engine/theme-next/scope-document';
 import { ThemeContentCompileCache } from '../presentation/next-theme-content';
-import { selectThemeInput, type ThemeDisplayContext, type ThemeSelection, type RawThemeSource } from '../presentation/next-theme-input';
+import { selectThemeInput } from '../presentation/next-theme-input';
+import type { ThemeDisplayContext, ThemeSelection, RawThemeSource } from '../../contracts/presentation/theme-input';
+import type { ThemePreviewDraft } from '../../contracts/presentation/theme-runtime-commands';
 
 function rawThemeLayer(layer:ThemeLayer, sourceKind:string):RawThemeSource {
   return {sourceId:layer.sourceId??layer.id??sourceKind,sourceKind,owner:layer.owner,scopes:layer.scopeNodeOverrides,
@@ -48,122 +40,10 @@ function normalizePalette(colors: readonly string[] | undefined, uiEnabled?: rea
   return [...(colors ?? [])].filter((color, index) => typeof color === 'string' && color.trim().length > 0 && uiEnabled?.[index] !== false).slice(0, 6);
 }
 
-function storedThemeDef(theme: StoredCustomTheme, base?: ThemeDef): ThemeDef {
-  return {
-    ...base,
-    palette: theme.palette ?? base?.palette,
-    paletteV2:theme.paletteV2??base?.paletteV2,
-    roleColors:{...base?.roleColors,...theme.roleColors},
-    tokens: { ...(base?.tokens ?? {}), ...(theme.tokens ?? {}) },
-    nodes: { ...(base?.nodes ?? {}), ...(theme.nodes ?? {}) },
-    background: theme.background ?? base?.background,
-    systemColorLayerIgnored: theme.systemColorLayerIgnored ?? base?.systemColorLayerIgnored,
-    presentation: theme.presentation ?? base?.presentation,
-  };
-}
-
-function customThemeBase(registry: Registry, theme: StoredCustomTheme): ThemeDef | undefined {
-  if (theme.baseThemeRef?.kind === 'color-group' && theme.baseThemeRef.id) {
-    return { colorGroupId: theme.baseThemeRef.id };
-  }
-  if (theme.baseThemeRef?.kind === 'theme-design' && theme.baseThemeRef.id) {
-    return registry.themeDesigns.get(theme.baseThemeRef.id)?.theme;
-  }
-  return undefined;
-}
+import { storedThemeDef, customThemeBase } from '../presentation/stored-theme-materialization';
 
 import { entityKeyOf, type ColorEntityThemeOption } from '../../contracts/progression/color-query';
-export { entityKeyOf } from '../../contracts/progression/color-query';
 export type EntityThemeOption = ColorEntityThemeOption;
-
-/**
- * 由 primary 派生整套 UI token（确定性：同输入同输出）。
- * 主题面浅/深（HSL 明度 > THEME_LIGHTNESS_THRESHOLD）走框架契约 1：
- * 浅底 → bg/bgAlt 近白 + text 近黑；深底 → 反之。
- * bgAlt 相对主色做 +12° 色相偏移。
- * 聊天气泡左(NPC)/右(Player)底色不同且各带派生文字色，确保对比清晰。
- */
-export function deriveThemeTokens(primary: string): Record<string, string> {
-  // 非法输入回退系统默认色，而不是假造一组 HSL
-  const base: Hsl = toHsl(primary) ?? toHsl(SYSTEM_DEFAULT_PRIMARY)!;
-  const light = base.l > THEME_LIGHTNESS_THRESHOLD;
-  const derive = (adjust: HslAdjust): string => hslCss(base, adjust) ?? SYSTEM_DEFAULT_PRIMARY;
-  const npcHsl = adjustHsl(base, { saturationScale: 0.5, minSaturation: 0.14, lightness: light ? 0.34 : 0.26 })!;
-  return {
-    primary,
-    primaryDim: derive({ saturationScale: 0.7, lightnessScale: light ? 0.85 : 1.15 }),
-    bg: derive({ saturationScale: 0.12, lightness: light ? 0.96 : 0.12 }),
-    bgAlt: derive({ hueShift: 12, saturationScale: 0.15, lightness: light ? 0.90 : 0.17 }),
-    text: derive({ saturationScale: 0.08, lightness: light ? 0.15 : 0.92 }),
-    textDim: derive({ saturationScale: 0.08, lightness: light ? 0.40 : 0.65 }),
-    border: derive({ saturationScale: 0.20, lightness: light ? 0.82 : 0.28 }),
-    accent: primary,
-    panel: '#ffffff',
-    playerBubble: primary,
-    playerBubbleText: themeSurfaceInk(base),
-    npcBubble: hslCss(npcHsl) ?? primary,
-    npcBubbleText: themeSurfaceInk(npcHsl),
-  };
-}
-
-/** 色彩组主色位色值（role==='primary'，无则首个 slot；空组返回 undefined）。 */
-export function primaryColorOf(group: ColorGroupDef): string | undefined {
-  const slots=legacyGroupSlots(group);
-  const slot = slots.find(s => s.role === 'primary') ?? slots[0];
-  return legacyRoleColors(group).primary??slot?.color;
-}
-
-/**
- * 解析色彩组的最终 token 表（唯一主题解析路径）：
- * group.theme 显式覆盖 > primary 派生 > 默认 primary；
- * primary 缺省取主色位色值。
- * CT-04 对比度防呆：text/bg 对不足阈值时翻转 text 深浅。
- */
-export function resolveTheme(group: ColorGroupDef): Record<string, string> {
-  const explicit={...group.theme,...legacyRoleColors(group)};
-  const primary = explicit['primary'] ?? primaryColorOf(group) ?? SYSTEM_DEFAULT_PRIMARY;
-  const tokens = { ...deriveThemeTokens(primary) };
-  if (explicit) {
-    for (const [key, value] of Object.entries(explicit)) {
-      if (value != null) tokens[key] = value;
-    }
-  }
-  const fg = tokens['text'];
-  const bg = tokens['bg'];
-  if (fg && bg && contrastRatio(fg, bg) < MIN_CONTRAST) {
-    const bgL = toHsl(bg)?.l ?? 0.5;
-    const flipped = bgL > THEME_LIGHTNESS_THRESHOLD ? 'hsl(0 8% 10%)' : 'hsl(0 0% 94%)';
-    if (contrastRatio(flipped, bg) > contrastRatio(fg, bg)) tokens['text'] = flipped;
-  }
-  return tokens;
-}
-
-// ============================================================================
-// ColorGroup / ThemeDef → theme-tree 快速映射（token 贡献）
-//
-// 每个实体（角色对话 / Area / Spot / Talklet·Story / 自定义主题）都可把自身
-// 解析为一组 token 贡献，填入全局参考 theme-tree（见 theme-runtime 分层合并）。
-// ColorGroup 直接 resolveTheme；ThemeDef = 引用组打底 + tokens 局部覆盖。
-// ============================================================================
-
-/**
- * ThemeDef（声明式主题：引用 ColorGroup 打底 + 局部覆盖）→ token 贡献。
- * 供 Area / 学生对话 / Spot / 自定义主题统一复用同一条解析路径。
- */
-export function themeContributionFromThemeDef(
-  theme: ThemeDef | undefined,
-  getGroup: (id: ColorGroupId) => ColorGroupDef | undefined,
-): ThemeTokens {
-  if (!theme) return {};
-  const tokens: ThemeTokens = {};
-  if (theme.colorGroupId) {
-    const group = getGroup(theme.colorGroupId);
-    if (group) Object.assign(tokens, resolveTheme(group));
-  }
-  if (theme.tokens) Object.assign(tokens, theme.tokens);
-  Object.assign(tokens,legacyRoleColors(theme,theme.colorGroupId?getGroup(theme.colorGroupId):undefined));
-  return tokens;
-}
 
 // --- 服务 ---
 
@@ -379,7 +259,7 @@ export class ColorSystem {
   }
 
   /** 编辑器预览作为完整临时主题替换当前选中项，不叠加到场景主题之上。 */
-  setUserThemePreview(draft: { reach?:ThemeDef['reach']; palette?: string[]; paletteV2?:ThemeDef['paletteV2']; roleColors?:ThemeDef['roleColors']; paletteUiEnabled?: boolean[]; systemColorLayerIgnored?: boolean; backgroundLayerOrder?: string[]; tokens?: Partial<Record<ThemeToken, string>>; nodes?: import('../../../engine/types/theme').ThemeDef['nodes']; scopes?: import('../../types/user-theme').UserThemeDraft['scopes']; background?: import('../../../engine/types/theme').ThemeDef['background']; presentation?: import('../../../engine/types/theme').PresentationDef } | null): void {
+  setUserThemePreview(draft: ThemePreviewDraft | null): void {
     if(draft&&themeScopeIssues(draft,'user-theme-preview',['version','paletteUiEnabled','backgroundLayerOrder','scopes','motionPreferences']).length)return;
     this.legacyPreviewFactory=undefined;
     this.rawPreview=draft?{sourceId:'user-theme-preview',sourceKind:'preview',theme:{reach:draft.reach,palette:draft.palette,paletteV2:draft.paletteV2,roleColors:draft.roleColors,tokens:draft.tokens,nodes:draft.nodes,
@@ -628,11 +508,7 @@ export class ColorSystem {
     const attachment = state.themeAttachments?.[entityKey];
     const stored = attachment?.enabled ? state.customThemes?.[attachment.customThemeId] : undefined;
     if (stored) {
-      const base = stored.baseThemeRef?.kind === 'color-group' && stored.baseThemeRef.id
-        ? { colorGroupId: stored.baseThemeRef.id }
-        : stored.baseThemeRef?.kind === 'theme-design' && stored.baseThemeRef.id
-          ? this.registry.themeDesigns.get(stored.baseThemeRef.id)?.theme
-          : undefined;
+      const base = customThemeBase(this.registry, stored);
       return { theme: storedThemeDef(stored, base), sourceKind: 'custom', sourceId: stored.id, baseThemeRef: stored.baseThemeRef };
     }
     const slot = state.entityThemeSlots?.[entityKey];

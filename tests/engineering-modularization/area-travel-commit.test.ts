@@ -1,3 +1,4 @@
+import beforeTrace from '../../ai/initiatives/runtime-composition/baseline/travel-fault.json';
 import { describe, expect, it } from 'vitest';
 import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
 import { loadAreaMapDemoPack } from '../../src/ui/development/area-map-demo-pack';
@@ -61,6 +62,13 @@ describe('atomic arrival through the AreaMap Demo content', () => {
       expect(committed).toMatchObject({ status: 'committed', result: { areaId: b, firstVisit: true, storyRequestIds: [expect.any(String)] } });
       expect(game.state.resources['area-map-demo:resource:permit']).toBe(3);
       expect(observed).toEqual([b]);
+  // Captured on b1796308 before splitting either owner. No early publish or stale arrival.
+  if (failed.status !== 'rejected' || committed.status !== 'committed') throw Error('unreachable trace');
+  expect({
+    failed:[failed.status, failed.category], committed:committed.status, area:committed.result.areaId,
+    firstVisit:committed.result.firstVisit, requestCount:committed.result.storyRequestIds.length,
+    observed:[...observed], currentStory:game.storyService.getCurrentStoryId(null),
+  }).toEqual(beforeTrace);
       await Promise.resolve();
       expect(game.storyService.getCurrentStoryId(null)).toBe(entry);
     } finally { game.dispose(); }

@@ -12,7 +12,7 @@ import type { AvailabilityQueryPort } from '../../contracts/character/availabili
 /** AronaClicker 角色可及性：限定池关闭与世界 Pool 合并。 */
 export class CharacterAvailabilityService implements AvailabilityQueryPort {
   constructor(
-    private readonly registry: Registry,
+    private readonly registry: Pick<Registry,'gachaPools'>,
     private readonly mutations: AvailabilityMutationPort,
     private readonly getState: () => PlayerState,
     private readonly checkCondition: (expr: Condition | ConditionGroup, state: PlayerState) => boolean,

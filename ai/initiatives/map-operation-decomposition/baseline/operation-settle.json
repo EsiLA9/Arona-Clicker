@@ -1,0 +1,19 @@
+{
+  "status": "success",
+  "planVersion": 1,
+  "initialRandom": {
+    "algorithm": "splitmix64-counter-v1",
+    "seed": 123,
+    "tacticalCursor": 0
+  },
+  "afterRandom": {
+    "algorithm": "splitmix64-counter-v1",
+    "seed": 123,
+    "tacticalCursor": 0
+  },
+  "tracks": {
+    "progress": 1
+  },
+  "cost": 2,
+  "persisted": "operation-run-v2"
+}

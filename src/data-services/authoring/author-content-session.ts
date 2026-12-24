@@ -3,7 +3,7 @@ import type { AuthorContentMode, AuthorContentRead, AuthorContentSource, AuthorC
 import { declarationKey, pointerToken } from '../datapack/declarations';
 import { isListField, isSingletonField } from '../datapack/fragment-parser';
 import type { AuthorHistoryMode, RememberedAuthorContentMode } from '../datapack/pack-file-storage';
-import type { ProjectRead } from '../datapack/project-source';
+import type { ProjectRead } from '../datapack/project-contract';
 import { freezeDocument, isFrozenDocument } from '../datapack/source-snapshot';
 
 export type AuthorContentOwner = Pick<AuthorContentSource, 'recordId' | 'recordEpoch'>;

@@ -1,5 +1,5 @@
-import type { AuthorPackPreview } from './pack-authoring-source';
-import type { StoredPack } from './pack-manager';
+import type { AuthorPackPreview } from './author-pack-preview';
+import type { StoredPack } from './pack-record';
 
 const pinOwners = new WeakMap<AuthorPackPreview, StoredPack>();
 

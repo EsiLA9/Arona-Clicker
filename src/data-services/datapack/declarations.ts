@@ -3,7 +3,7 @@ import { isResourceWalletScope } from '../contracts/common';
 import explicitOrder from './explicit-order.json';
 import { DATAPACK_LIST_FIELDS, isListField, isSingletonField, type DatapackListField } from './fragment-parser';
 import { StoryEntryError, validateStoryEntryActivation } from '../validation/story-entry';
-import type { DefinitionRecord } from './project-source';
+import type { DefinitionRecord } from './project-contract';
 
 // Candidate traversal, first match, display order and event dispatch are observable.
 const orderPolicy: Record<DatapackListField, boolean> = explicitOrder;

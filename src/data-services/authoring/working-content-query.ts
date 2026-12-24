@@ -1,10 +1,11 @@
 import { ContentBuildLane, type BuildLaneInput } from '../datapack/content-build-lane';
-import { compiledProject } from '../datapack/content-build';
+import { compiledProject } from '../datapack/compiled-project';
 import { inspectWorkingProject, savedAuthorProjectInput, workingProjectInput } from '../datapack/content-project-input';
 import type { WorkingStamp } from '../datapack/author-save-contract';
-import type { AuthorPackPreview } from '../datapack/pack-authoring-source';
-import type { StoredPack } from '../datapack/pack-manager';
-import type { PackWorkingCopies, PackWorkingCopy } from '../datapack/working-copy';
+import type { AuthorPackPreview } from '../datapack/author-pack-preview';
+import type { StoredPack } from '../datapack/pack-record';
+import type { PackWorkingCopies } from '../datapack/working-copy';
+import type { PackWorkingCopy } from '../datapack/working-copy-contract';
 import { createAuthoringProjectIndex } from './authoring-project-index';
 import { createContentQueryProjection, type ContentGap, type ContentQuery, type ContentQuerySource } from './content-query';
 

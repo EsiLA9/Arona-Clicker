@@ -3,7 +3,7 @@ import { pointerToken, usesManifestOrder } from './declarations';
 import { declaredDocumentFacts } from './declared-document';
 import { isListField, isSingletonField, mergeFragments, type DatapackFragment } from './fragment-parser';
 import { parsePackManifest, type PackManifest } from './manifest';
-import type { DefinitionRecord, ProjectDiagnostic, ProjectRead, SourceFile, SourcePoint } from './project-source';
+import type { DefinitionRecord, ProjectDiagnostic, ProjectRead, SourceFile, SourcePoint } from './project-contract';
 import { SourceError, isPackImagePath, normalizeProjectPath, type SourceSnapshot } from './source-snapshot';
 
 const root = 'datapack.json';

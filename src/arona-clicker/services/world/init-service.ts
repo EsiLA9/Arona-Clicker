@@ -3,12 +3,13 @@ import { closeOfflineWindow, sameOfflineOwner } from './offline-window';
 import { describeEffectOperation } from '../../../engine/contracts/effect-runtime';
 import type { TimedAffectorRestorePlan } from '../../../engine/contracts/timed-affector';
 import { timedAffectorOwnerPresent } from '../../runtime/owned-affector-sources';
-import type { PaymentAuthorization, PaymentConfirmation, PaymentQuote, PaymentRow } from '../../contracts/economy/payment';
-import { paymentRow, resourceAccount, PaymentFault } from '../economy/payment-authorization';
-import { paymentBlocker } from '../economy/payment-accounts';
+import type { InitQuote, InitConfirmation, InitPurchaseDenial, InitSettlement } from '../../contracts/world/init-purchase';
+import { InitPurchaseService } from '../economy/init-purchase-service';
+import { AreaTravelService } from './area-travel-service';
+import { applyEntryEffects } from './entry-effects';
 import type { CommerceDecisionWindow } from '../economy/commerce-decision-window';
-import { rejected, type CommandCommitPort, type CommandOutcome, type CommandPreparation } from '../../contracts/runtime/command-outcome';
-import { detachReceipt, ready, type CommandDecision } from '../../runtime/command-commit';
+import type { CommandCommitPort, CommandOutcome, CommandPreparation } from '../../contracts/runtime/command-outcome';
+import { ready, type CommandDecision } from '../../runtime/command-commit';
 import { readResourceAmount } from '../../state/resource-balances';
 // ============================================================
 // arona-clicker/services/init-service.ts — 世界线生命周期 / 区域移动 / 重启
@@ -42,12 +43,11 @@ import { InitSavepoint } from '../../state/init-savepoint';
 import { extra, mergeExtra } from '../../../engine/extra/index';
 import { mountInitTriggers, unmountInitTriggers, type InitTriggerGroupState } from './init-mount';
 import type { StoryEntryReactionMount } from '../story/story-entry-reaction-mount';
-import type { CommerceLedgerRow } from '../../contracts/economy/commerce-history';
 import type { StoryFollowUpMount } from '../story/story-follow-up-mount';
 import type { StoryAvailabilityDeliveryMount } from '../story/story-availability-delivery-mount';
 import type { InformationRevealAdapter } from './information-reveal-adapter';
 import type { MilestoneAdapter } from './milestone-adapter';
-import { areaInformationKnown, AreaTravelGraph, buildAreaTravelRoutes } from './area-travel-routes';
+import type { AreaTravelGraph } from './area-travel-routes';
 
 export type WorldEntryMode = 'new' | 'enter';
 export type WorldTransitionMode = WorldEntryMode | 'park' | 'retire';
@@ -63,13 +63,7 @@ export type RunRetirementPreview =
       retain: readonly string[]; remove: readonly string[]; unclaimedOffline: boolean }>;
 export type RunRetirementResult = Readonly<{ status: 'retired'; owner: RunOwner }>
   | Readonly<{ status: 'rejected'; reason: RetirementBlocker }>;
-export type InitPurchaseIntent = Readonly<{ initId: string }>;
-export type InitQuote = PaymentQuote<InitPurchaseIntent, readonly PaymentRow[]>;
-export type InitConfirmation = PaymentConfirmation<InitPurchaseIntent, readonly PaymentRow[]>;
-export type InitPurchaseDenial = Readonly<{ quote: InitQuote }>;
-export type InitSettlement = Readonly<{
-  initId: string; unlocked: true; payment: PaymentAuthorization; applied: readonly PaymentRow[]; ledger: readonly CommerceLedgerRow[];
-}>;
+export type { InitPurchaseIntent, InitQuote, InitConfirmation, InitPurchaseDenial, InitSettlement } from '../../contracts/world/init-purchase';
 
 export interface InitServiceOptions {
   registry: Registry;
@@ -166,7 +160,32 @@ export class InitService {
     this.worldSessions = recovery;
   }
 
+  private readonly travel: AreaTravelService;
+  private readonly purchase: InitPurchaseService;
   constructor(private readonly opts: InitServiceOptions) {
+    this.travel = new AreaTravelService({
+      getState:()=>opts.getState(), area:id=>opts.registry.areas.get(id), getAreaGraph:()=>opts.getAreaGraph(),
+      conditions:{evaluateExpr:(condition,state)=>opts.conditionSystem.evaluateExpr(condition,state)},
+      commandCommit:opts.commandCommit,
+      recordArrival:(context,id)=>opts.mutations.recordAreaArrival(context,id),
+      setSpotLevel:(id,level)=>opts.mutations.setSpotLevel(id,level),
+      blockingMovement:()=>opts.storyService.isBlockingMovement(),
+      prepareStoryTransition:(...args)=>opts.storyService.prepareAreaTransition(...args),
+      revealOnVisit:id=>opts.informationRevealAdapter.grantOnVisitArea(id),
+      emitArrival:event=>opts.eventBus.emit(event),
+      applyEffects:effects=>{opts.effectEngine.applyEffects(effects);},
+      recheckAffectors:()=>opts.affectorEngine.recheckAll(),
+      reconcileMilestones:()=>opts.milestoneAdapter.reconcileCurrent(),
+      recheckStudentBlocks:()=>opts.recheckStudentBlocks(),
+      recomputeVisibility:state=>opts.visibilityEngine.recomputeAll(state),
+      logArrival:name=>opts.devLog.record(`已移动到 ${name}`,{source:'area',level:'success'}),
+    });
+    this.purchase = new InitPurchaseService({
+      getState:()=>opts.getState(), init:id=>opts.registry.inits.get(id), resourceDefinitions:{resourceWalletOf:id=>opts.registry.resourceWalletOf(id)},
+      authorize:(rows,state)=>opts.mutations.authorizePayment(rows,state),
+      settle:(id,payment)=>opts.mutations.commitInitSettlement(id,payment),
+      commandCommit:opts.commandCommit, commerce:opts.commerce,
+    });
     this.savepoint = new InitSavepoint(opts.registry, opts.getState, {
       captureTimedEffects: frame => opts.affectorEngine.captureTimedEffects(frame),
       storyCursors: {
@@ -421,145 +440,27 @@ export class InitService {
    * 执行进入条目：按声明顺序逐个评估 first / condition，满足则应用其 effects。
    */
   private applyEntryEffects(defs: EntryEffectDef[] | undefined, isFirstEnter: boolean): void {
-    if (!defs) return;
-    for (const def of defs) {
-      if (def.first && !isFirstEnter) continue;
-      if (def.condition && !this.opts.conditionSystem.evaluateExpr(def.condition, this.state)) continue;
-      this.opts.effectEngine.applyEffects(def.effects);
-    }
+    applyEntryEffects(defs,isFirstEnter,condition=>this.opts.conditionSystem.evaluateExpr(condition,this.state),
+      effects=>{this.opts.effectEngine.applyEffects(effects);});
   }
 
-  /** Player command owns a single authoritative arrival receipt. */
-  travelToArea(areaId: AreaId): TravelOutcome {
-    return this.opts.commandCommit.execute('area.travel', context => this.prepareTravel(context, areaId));
-  }
-
-  /** Story owner bypasses the manual movement gate and topology, not rule execution or atomicity. */
+  travelToArea(areaId: AreaId): TravelOutcome { return this.travel.travelToArea(areaId); }
   travelToStoryArea(areaId: AreaId, source?: StoryNodeSource, updateScene = true): TravelOutcome {
-    return this.opts.commandCommit.execute('area.travel', context => this.prepareTravel(context, areaId, { source, updateScene }));
+    return this.travel.travelToStoryArea(areaId, source, updateScene);
   }
-
-  /** Join only the explicit parent's private preparation; never recursively execute a command. */
   prepareTravel(context: CommandPreparation, areaId: AreaId, story?: Readonly<{ source?: StoryNodeSource; updateScene?: boolean }>): CommandDecision<TravelReceipt, TravelDenial> {
-    this.opts.commandCommit.assertPreparation(context);
-    const admission = this.getAreaTravelStatus(areaId, story !== undefined, story === undefined);
-    if (!admission.success) return rejected('denied', admission.error, admission);
-    const state = this.state;
-    if (!state.worldProgressId) throw new Error('AreaTravelWorldUnavailable');
-    const area = this.opts.registry.areas.get(areaId)!;
-    const fromAreaId = admission.fromAreaId;
-    const priorRequests = new Set(state.storyEffectStarts?.map(request => request.requestId));
-
-    this.opts.storyService.prepareAreaTransition(context, areaId, story?.source, story?.updateScene);
-    state.currentAreaId = areaId;
-    const visitedAreas = state.visitedAreas ?? [];
-    const firstVisit = !visitedAreas.includes(areaId);
-    if (firstVisit) state.visitedAreas = [...visitedAreas, areaId];
-    this.opts.informationRevealAdapter.grantOnVisitArea(areaId);
-    for (const spotId of area.defaultSpots ?? []) {
-      if ((state.spotLevels[spotId] ?? 0) > 0) continue;
-      this.opts.mutations.setSpotLevel(spotId, 1);
-    }
-    this.opts.eventBus.emit({ type: 'areaEntered', areaId, fromAreaId });
-    this.applyEntryEffects(area.enterEffects, firstVisit);
-    this.opts.affectorEngine.recheckAll();
-    this.opts.milestoneAdapter.reconcileCurrent();
-    this.opts.recheckStudentBlocks();
-    // Prepare the derived view from the draft; rollback rebuilds it from published state.
-    this.opts.visibilityEngine.recomputeAll(state);
-    context.afterCommit('area-arrival-log', () => this.opts.devLog.record(`已移动到 ${area.name}`, {
-      source: 'area', level: 'success',
-    }));
-    return ready({
-      areaId, fromAreaId, worldProgressId: state.worldProgressId, firstVisit,
-      method: admission.method ?? (story ? 'story' : 'adjacent'),
-      storyRequestIds: (state.storyEffectStarts ?? []).filter(row => !priorRequests.has(row.requestId)).map(row => row.requestId),
-    });
+    return this.travel.prepareTravel(context, areaId, story);
   }
-
-  /** Read-only admission snapshot. The command reruns this exact chain before effects. */
   getAreaTravelStatus(areaId: AreaId, allowDuringStory = false, checkAdjacency = true): TravelResult {
-    return this.createAreaTravelQuery(allowDuringStory, checkAdjacency)(areaId);
+    return this.travel.getAreaTravelStatus(areaId, allowDuringStory, checkAdjacency);
   }
-
-  /** Navigation includes direct exits (including locked ones) and explored-route destinations. */
-  reachableAreaIds(): string[] {
-    const state = this.state, graph = this.opts.getAreaGraph();
-    const direct = state.currentAreaId ? graph.neighbours(state.currentAreaId) : [];
-    return [...new Set([...direct, ...buildAreaTravelRoutes(graph, state, this.opts.conditionSystem).keys()])];
-  }
-
-  /** A fresh domain snapshot for one Map/UI batch; the command creates a new one at commit time. */
+  reachableAreaIds(): string[] { return this.travel.reachableAreaIds(); }
   createAreaTravelQuery(allowDuringStory = false, checkAdjacency = true): (areaId: AreaId) => TravelResult {
-    const state = this.state;
-    const routes = checkAdjacency ? buildAreaTravelRoutes(this.opts.getAreaGraph(), state, this.opts.conditionSystem) : undefined;
-    return areaId => this.checkAreaTravel(areaId, allowDuringStory, routes);
+    return this.travel.createAreaTravelQuery(allowDuringStory, checkAdjacency);
   }
-
-  private checkAreaTravel(areaId: AreaId, allowDuringStory: boolean, routes?: ReadonlyMap<string, 'adjacent' | 'visited' | 'transit' | 'mapDirect'>): TravelResult {
-    const state = this.state;
-    const area = this.opts.registry.areas.get(areaId);
-    if (!area) {
-      return { success: false, areaId, error: 'NotFound' };
-    }
-    if (area.initId !== state.activeInit) {
-      return { success: false, areaId, error: 'NotInThisInit' };
-    }
-
-    if (!allowDuringStory && this.opts.storyService.isBlockingMovement()) {
-      return { success: false, areaId, error: 'StoryBlocked' };
-    }
-
-    const fromAreaId = state.currentAreaId ?? null;
-    if (fromAreaId === areaId) {
-      return { success: false, areaId, error: 'AlreadyThere' };
-    }
-    if (!areaInformationKnown(state, area, 'existence') || area.enterCondition
-      && !this.opts.conditionSystem.evaluateExpr(area.enterCondition, state)) {
-      return { success: false, areaId, error: 'Locked' };
-    }
-    const method = routes?.get(areaId);
-    if (routes && fromAreaId !== null && !method) return { success: false, areaId, error: 'NotAdjacent' };
-
-    return { success: true, areaId, fromAreaId, ...(method ? { method } : {}) };
-  }
-
-  quotePurchase(initId: string): InitQuote { return detachReceipt(this.quoteForState(initId)); }
-
-  private quoteForState(initId: string): InitQuote {
-    const init = this.opts.registry.inits.get(initId);
-    if (!init) return { status: 'blocked', reason: 'NotFound' };
-    if (this.state.unlockedInits.includes(initId)) return { status: 'blocked', reason: 'AlreadyUnlocked' };
-    try {
-      const price = (init.purchaseCost ?? []).map(({ resourceId, amount }) => paymentRow({
-        lineId: initId, account: resourceAccount(this.opts.registry, resourceId), origin: 'price', quantity: 1, flow: 'debit',
-      }, amount));
-      const payment = this.opts.mutations.authorizePayment(price, this.state);
-      return payment.payable
-        ? { status: 'ready', terms: { stamp:this.opts.commerce.stamp('init.purchase', { initId }, price), intent: { initId }, price }, payment }
-        : { status: 'blocked', reason: paymentBlocker(payment.accounts), payment };
-    } catch (error) {
-      if (error instanceof PaymentFault) return { status: 'blocked', reason: error.code };
-      throw error;
-    }
-  }
-
+  quotePurchase(initId: string): InitQuote { return this.purchase.quotePurchase(initId); }
   purchaseInit(confirmation: InitConfirmation): CommandOutcome<InitSettlement, InitPurchaseDenial> {
-    const kind = 'init.purchase';
-    const historical = this.opts.commerce.compare<InitSettlement>(kind, confirmation?.accepted);
-    if (historical) return historical;
-    return this.opts.commandCommit.execute<InitSettlement, InitPurchaseDenial>(kind, ctx => {
-      const accepted = confirmation.accepted;
-      const initId = accepted.intent.initId;
-      const quote = this.quoteForState(initId);
-      if (quote.status !== 'ready') return rejected('denied', quote.reason, { quote });
-      if (!this.opts.commerce.samePrice(accepted, quote.terms)) return rejected('conflict', 'TermsChanged', { quote });
-      const ledger = this.opts.mutations.commitInitSettlement(initId, quote.payment);
-      const receipt = { initId, unlocked: true, payment: quote.payment, applied: quote.terms.price, ledger } as const;
-      this.opts.commerce.prepare(kind, accepted, ctx.operationId, receipt);
-      this.opts.commerce.remember(ctx.operationId, { kind, initId, ledger });
-      return ready(receipt);
-    });
+    return this.purchase.purchaseInit(confirmation);
   }
 
   /** 开启新游戏并进入指定世界线，返回是否成功。 */

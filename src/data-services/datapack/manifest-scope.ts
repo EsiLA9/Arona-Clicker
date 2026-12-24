@@ -3,7 +3,7 @@ import { declarationKey, usesManifestOrder } from './declarations';
 import { isAuthorControl } from './author-organization';
 import type { PackManifest } from './manifest';
 import type { AuthorFileCommit } from './pack-file-storage';
-import type { AuthorPackPreview } from './pack-authoring-source';
+import type { AuthorPackPreview } from './author-pack-preview';
 
 interface Change { path: string; before?: string; after?: string }
 

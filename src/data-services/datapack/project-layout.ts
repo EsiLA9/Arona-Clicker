@@ -1,10 +1,9 @@
 import { declarationOrder } from './declarations';
 import { jsonArchiveEntry, validateArchivePlan, type ArchivePlan, type ArchiveEntry } from '../archive/archive-writer';
 import { DATAPACK_SINGLETON_FIELDS, isListField } from './fragment-parser';
-import {
-  normalizeProjectPath, projectEntityKey, projectRecord,
-  type DefinitionRecord, type ProjectDiagnostic, type ProjectRead,
-} from './project-source';
+import { normalizeProjectPath } from './project-source';
+import { projectEntityKey, projectRecord } from './project-value';
+import { type DefinitionRecord, type ProjectDiagnostic, type ProjectRead } from './project-contract';
 
 export type Grouping = 'type' | 'init' | 'character' | 'series' | 'custom';
 export interface LayoutRule { path: string; table?: string; source?: string; key?: string }

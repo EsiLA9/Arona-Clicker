@@ -10,7 +10,8 @@ import type { ThemeLayer } from '../../../engine/core/theme-runtime';
 import type { ThemeDef } from '../../../engine/types/theme';
 import { themeScopeIssues } from '../../../engine/theme-next/scope-document';
 import { legacyThemePalette,legacyGroupSlots,legacyRoleColors } from '../../../engine/theme-next/palette-document';
-import { resolveTheme, themeContributionFromThemeDef, type ColorSystem } from '../progression/color-system';
+import { resolveTheme, themeContributionFromThemeDef } from './legacy-theme-rules';
+import type { ThemeSourceEditorPort } from '../../contracts/presentation/theme-runtime-commands';
 
 export type EditableThemeContentKind = 'color-group' | 'theme-design' | 'theme-def';
 export type EditableThemeContent = ColorGroupDef | ThemeDesignDef | ThemeDef;
@@ -51,7 +52,7 @@ export type ThemeContentEditorResult<T> =
 
 export interface ThemeContentEditorServiceOptions {
   packRecords: Pick<PackManager, 'getPack' | 'savePack'>;
-  colorSystem: ColorSystem;
+  colorSystem: ThemeSourceEditorPort;
   workingCopies?: PackWorkingCopies;
   assertOwner?: () => void;
 }

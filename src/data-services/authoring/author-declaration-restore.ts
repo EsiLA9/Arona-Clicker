@@ -1,8 +1,9 @@
 import { contentIdForDeclaration, type ContentId } from './content-id';
 import { assertAuthorJsonRewrite, jsonSourceRange } from './json-source';
 import { declarationKey } from '../datapack/declarations';
-import { editableWorkingFile, readWorkingProject, traceWorkingDeclaration, workingDeclarationWitness, workingJsonRewriteText,
-  type PackWorkingCopies, type PackWorkingCopy, type WorkingFieldInput } from '../datapack/working-copy';
+import { editableWorkingFile, readWorkingProject, workingJsonRewriteText } from '../datapack/working-source';
+import { traceWorkingDeclaration, workingDeclarationWitness, type PackWorkingCopies } from '../datapack/working-copy';
+import { type PackWorkingCopy, type WorkingFieldInput } from '../datapack/working-copy-contract';
 
 type Working = Pick<PackWorkingCopies, 'get' | 'workingStamp' | 'writeFrom'>;
 

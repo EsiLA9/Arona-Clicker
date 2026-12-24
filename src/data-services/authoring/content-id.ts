@@ -1,6 +1,6 @@
 import { declarationKey } from '../datapack/declarations';
 import { isListField, isSingletonField, type DatapackListField, type DatapackSingletonField } from '../datapack/fragment-parser';
-import type { DefinitionRecord } from '../datapack/project-source';
+import type { DefinitionRecord } from '../datapack/project-contract';
 
 export type ContentType = DatapackListField | DatapackSingletonField | 'extras';
 

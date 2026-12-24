@@ -1,3 +1,4 @@
+import type { PackSnapshotStore, AsyncPackSnapshotStore, PackageDirectorySnapshot, AuthorFileStore } from './pack-storage-contract';
 import { contentIdKey, type ContentId } from '../authoring/content-id';
 import { authorLastRunnableRange, captureAuthorLastRunnable, readAuthorLastRunnable, recordAuthorLastRunnable,
   type AuthorLastRunnable } from './author-last-runnable';
@@ -5,10 +6,10 @@ import { AdoptionConflict, AdoptionStore, adoptionStores } from './adoption-stor
 import { authorSwitchDraftKey, sameAuthorSwitchDraft, sealAuthorSwitchDraftRequest, type AuthorSwitchDraft,
   type AuthorSwitchDraftRequest, type AuthorSwitchDraftStamp } from './author-switch-draft';
 import type { StorageAdapter } from '../persistence/storage-adapter';
-import { packEditingMode, type PackManagerSnapshot, type StoredPack } from './pack-manager';
+import { packEditingMode, type PackManagerSnapshot, type StoredPack } from './pack-record';
 import { validateStoryEntryActivation } from '../validation/story-entry';
-import type { PackWorkingCopy, WorkingCopyStore } from './working-copy';
-import type { AuthorPackPreview } from './pack-authoring-source';
+import type { PackWorkingCopy, WorkingCopyStore } from './working-copy-contract';
+import type { AuthorPackPreview } from './author-pack-preview';
 import { parsePackManifest } from './manifest';
 import { normalizeArchivePath } from '../archive/archive-writer';
 import { authorActionKey, authorBatchKey, AuthorStorageAbort, AuthorWriteConflict, freezeReceipt, sameAction, sameBatch, type ActionRef,
@@ -36,19 +37,7 @@ function decodeSnapshot(raw: unknown, validateContent = true): PackManagerSnapsh
   }
 }
 
-export interface PackSnapshotStore {
-  load(): PackManagerSnapshot | null;
-  save(snapshot: PackManagerSnapshot): void;
-  clear(): void;
-}
-
-export interface AsyncPackSnapshotStore {
-  load(): Promise<(PackManagerSnapshot & { readonly directoryRevision?: number }) | null>;
-  save(snapshot: PackManagerSnapshot, expectedDirectoryRevision: number): Promise<number | void>;
-  clear(expectedDirectoryRevision: number): Promise<number | void>;
-}
-
-export type PackageDirectorySnapshot = PackManagerSnapshot & { readonly directoryRevision: number };
+export type { PackSnapshotStore, AsyncPackSnapshotStore, PackageDirectorySnapshot, AuthorFileStore } from './pack-storage-contract';
 
 function readDirectoryRevision(snapshot: PackManagerSnapshot & { directoryRevision?: number } | null): number {
   const revision = snapshot?.directoryRevision === undefined ? 0 : snapshot.directoryRevision;
@@ -121,7 +110,7 @@ function isSnapshot(value: unknown): value is PackManagerSnapshot {
 /** IndexedDB 后端；异步生命周期由应用启动层负责，PackManager 本身保持同步纯逻辑。 */
 export const PRODUCT_LIBRARY_DB = 'arona-clicker-engine';
 
-export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, WorkingCopyStore {
+export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, AuthorFileStore, WorkingCopyStore {
   private readonly dbPromise: Promise<IDBDatabase>;
 
   /** A clean break for browser data; the historical database is never opened or upgraded by product startup. */
@@ -133,6 +122,8 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
     if (!this.adoptionEnabled) throw new Error('当前数据库没有正式采用空间。');
     return new AdoptionStore((stores, mode, work) => this.transaction(stores, mode, work), this.storeName, this.key);
   }
+
+  get authorFiles(): AuthorFileStore { return this; }
 
   get namespace(): string { return this.dbName; }
 

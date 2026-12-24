@@ -7,8 +7,8 @@ export const blocked: Record<string, string[]> = {
   'src/engine/core/theme-runtime.ts': ['RuntimeThemeManager.resolve','RuntimeThemeManager.resolveScope','composeThemeBackground'],
   'src/arona-clicker/services/progression/color-system.ts': [
     'ColorSystem.runtimeTheme','ColorSystem.selectorBaseTheme','ColorSystem.resolveLayerTokens',
-    'deriveThemeTokens','resolveTheme',
   ],
+  'src/arona-clicker/services/presentation/legacy-theme-rules.ts': ['deriveThemeTokens','resolveTheme'],
   [presentation+'theme-tree.ts']: ['buildThemeTree','buildThemeVars'],
   [presentation+'theme-palette.ts']: ['resolveThemeNode','resolveThemeNodes','resolveScopedThemeNodes',
     'buildThemeNodeVars','buildScopedThemeNodeVars','buildThemeCompatibilityVars','buildScopedThemeCompatibilityVars'],

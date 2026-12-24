@@ -1,13 +1,15 @@
 import { contentIdKey, type ContentId } from './content-id';
 import { createDefinitionCatalog, type DefinitionCatalog } from './definition-catalog';
-import type { AuthorPackPreview } from '../datapack/pack-authoring-source';
+import type { AuthorPackPreview } from '../datapack/author-pack-preview';
 import type { AuthorLastRunnable } from '../datapack/author-last-runnable';
 import { savedAuthorProjectInput, workingProjectInput } from '../datapack/content-project-input';
-import { packEditingMode, type StoredPack } from '../datapack/pack-manager';
+import { packEditingMode, type StoredPack } from '../datapack/pack-record';
 import type { PackageLibrary } from '../datapack/package-library';
-import { readProject, type ProjectRead } from '../datapack/project-source';
+import { readProject } from '../datapack/project-source';
+import { type ProjectRead } from '../datapack/project-contract';
 import { FolderPackSource } from '../datapack/source';
-import type { PackWorkingCopies, PackWorkingCopy } from '../datapack/working-copy';
+import type { PackWorkingCopies } from '../datapack/working-copy';
+import type { PackWorkingCopy } from '../datapack/working-copy-contract';
 
 export type AuthorContentMode = 'baseline' | 'lastRunnable' | 'current';
 

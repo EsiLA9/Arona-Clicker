@@ -1,6 +1,6 @@
 import { canonicalAdoptionJson } from './adoption-digest';
-import type { ContentInput } from './content-build';
-import type { PackConfigurationDraft, PackManagerSnapshot, StoredPack } from './pack-manager';
+import type { ContentInput } from './content-input';
+import type { PackConfigurationDraft, PackManagerSnapshot, StoredPack } from './pack-record';
 import { authorSwitchDraftKey, sameAuthorSwitchDraft, type AuthorSwitchDraft, type AuthorSwitchDraftStamp } from './author-switch-draft';
 import { authorStores, nextRevision, requestResult, type AuthorPackRevision, type AuthorPackRoot } from './pack-file-storage';
 

@@ -1,20 +1,11 @@
-import type { RosterSystem } from '../services/character/roster-system';
 import type { StoryAuthoringPatch, StoryAuthoringResult, StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget, StoryIdentityChange } from '../contracts/runtime/story-authoring';
-import type { GameInstance } from './runtime-game-instance';
 import type { GameCommands } from '../contracts/index';
 import type { StoryDef } from '../../data-services/contracts/story';
 import type { StoryDefinitionRestoreResult, StoryDefinitionSaveResult, StoryPackSource } from '../contracts/runtime/runtime';
 import type { VariantTrainingPort } from '../contracts/character/variant-training';
 import type { MapRunCardRef } from '../contracts/map/map-cards';
-import type { StoryService } from '../services/story/story-service';
-import type { SpotService } from '../services/world/spot-service';
-import type { InitService } from '../services/world/init-service';
-import type { ItemService } from '../services/economy/item-service';
-import type { EnhancementService } from '../services/progression/enhancement-service';
 import type { UiMutationPort } from '../contracts/runtime/mutation';
-import type { ShopService } from '../services/economy/shop-service';
 import { rejected, type CommandCommitPort, type CommandOutcome } from '../contracts/runtime/command-outcome';
-import type { GachaService } from '../services/economy/gacha-service';
 import type { AreaId } from '../../engine/types/index';
 import type { TickResult } from '../../engine/contracts/tick';
 import type { TravelOutcome } from '../contracts/runtime/results';
@@ -26,7 +17,6 @@ import type { RuntimeModDraft, RuntimeModApplyResult } from '../contracts/runtim
 import type { PlayerState } from '../types/state';
 import type { DevLogEntry } from '../../engine/core/dev-log';
 import type { OperationObservation, OperationObservationInput } from '../contracts/operation/operation-observation';
-import type { ThemeContentEditorService } from '../services/presentation/theme-content-editor-service';
 import type {
   MapRun,
   MapRunEncounterCommitCommand,
@@ -36,8 +26,20 @@ import type {
   MapRunShopDraftToken,
 } from '../contracts/map/map-run';
 
-export interface GameCommandSource extends Pick<GameInstance, 'devLog' | 'colorSystem' | 'storyPresentation'
-  | 'acquireWorkspaceAuthoring' | 'userThemeService' | 'operationEntry'> {
+export interface GameCommandSource {
+  readonly devLog:{record:GameCommands['recordUiDiagnostic']};
+  readonly colorSystem:{
+    syncSelectedThemeFromState:GameCommands['syncSelectedTheme'];
+    pushEphemeralTheme:GameCommands['pushEphemeralTheme'];
+    popEphemeralTheme:GameCommands['popEphemeralTheme'];
+    setUserThemePreview:GameCommands['setUserThemePreview'];
+  };
+  readonly storyPresentation:{activate:GameCommands['activateStoryPresentation']};
+  readonly userThemeService:{
+    apply:GameCommands['applyUserTheme'];beginEdit:GameCommands['beginUserThemeEdit'];discard:GameCommands['discardUserThemeEdit'];
+  };
+  readonly operationEntry:GameCommands['operation'];
+  acquireWorkspaceAuthoring():()=>void;
   /** Only on the concrete host; it binds a nested command to this owner, not the next. */
   captureUiOwner?(): () => void;
   captureWritePermit?(): () => void;
@@ -74,7 +76,7 @@ export interface GameCommandSource extends Pick<GameInstance, 'devLog' | 'colorS
   setMapItemAdditionalTarget(runId: string, target: MapRunEncounterSourceTarget | null, draft: MapRunEncounterDraftToken): MapRun;
   previewMapEncounterSources(runId: string): MapRunEncounterSourcePreview | null;
   commitMapEncounterRound(command: MapRunEncounterCommitCommand): CommandOutcome<MapRun>;
-  readonly themeContentEditor?: ThemeContentEditorService;
+  readonly themeContentEditor?:GameCommands['themeContentEditor'];
   travelToArea(areaId: AreaId): TravelOutcome;
   openAreaMapFromArea(areaId: string): AreaMapOpenResult;
   openCollectedAreaMap(index: number): AreaMapOpenResult;
@@ -88,14 +90,18 @@ export interface GameCommandSource extends Pick<GameInstance, 'devLog' | 'colorS
   clearDevLogs(): void;
   save(): SaveData;
   load(saveData: SaveData): void;
-  story: Pick<StoryService, 'activateOwner' | 'startActiveStory' | 'acceptAreaStoryDelivery' | 'startCardStory' | 'replayStory' | 'startReplayEntry' | 'triggerPassiveStory' | 'triggerAffectionPush' | 'triggerTailPush' | 'advanceStory' | 'clickSend' | 'continueStory' | 'submitStoryInput' | 'accelerateStoryPresentation' | 'continueReplayStory' | 'submitReplayStoryInput' | 'accelerateReplayStoryPresentation' | 'cancelReplayStory'>;
-  items: Pick<ItemService, 'useItem'>;
-  enhancements: Pick<EnhancementService, 'purchaseEnhancement' | 'removeEnhancement' | 'dumpEnhancementDebug'>;
-  spot: Pick<SpotService, 'unlockSpot' | 'upgradeSpot' | 'collectSpotResource'>;
-  inits: Pick<InitService, 'purchaseInit' | 'quotePurchase' | 'previewRetireInitRun' | 'confirmRetireInitRun' | 'unlockInit' | 'startNewGame' | 'parkInit' | 'enterInit'>;
-  gachaService: Pick<GachaService, 'pull'>;
-  shopService: Pick<ShopService, 'checkout'>;
-  rosterSystem: Pick<RosterSystem, 'quoteStar' | 'breakthroughStar'>;
+  story:Pick<GameCommands,'startActiveStory'|'acceptAreaStoryDelivery'|'startCardStory'|'replayStory'|'startReplayEntry'
+    |'triggerPassiveStory'|'triggerAffectionPush'|'triggerTailPush'|'advanceStory'|'clickSend'|'continueStory'
+    |'submitStoryInput'|'accelerateStoryPresentation'|'continueReplayStory'|'submitReplayStoryInput'
+    |'accelerateReplayStoryPresentation'|'cancelReplayStory'> & {activateOwner:GameCommands['activateStorySpace']};
+  items:Pick<GameCommands,'useItem'>;
+  enhancements:Pick<GameCommands,'purchaseEnhancement'|'removeEnhancement'|'dumpEnhancementDebug'>;
+  spot:Pick<GameCommands,'unlockSpot'|'upgradeSpot'|'collectSpotResource'>;
+  inits:Pick<GameCommands,'purchaseInit'|'previewRetireInitRun'|'confirmRetireInitRun'|'unlockInit'|'startNewGame'|'parkInit'|'enterInit'>
+    & {quotePurchase:GameCommands['quoteInit']};
+  gachaService:{pull:GameCommands['pullGacha']};
+  shopService:{checkout:GameCommands['checkoutShop']};
+  rosterSystem:Pick<GameCommands,'quoteStar'|'breakthroughStar'>;
   mutations: UiMutationPort & { readonly commandCommit: Pick<CommandCommitPort, 'lookup' | 'isBusy' | 'isQuarantined'> };
   applyRuntimeWorldDraft?(draft: RuntimeWorldDraft): RuntimeWorldApplyResult;
   setRuntimeModMetadata?(metadata: Pick<RuntimeModDraft, 'modName' | 'displayName' | 'version' | 'author' | 'description'>): RuntimeModApplyResult;

@@ -240,3 +240,46 @@ it('rejects fabricated or invalid role facts at the cold checkpoint boundary', (
   expect(cold.prepareCurrentRestore(JSON.stringify(forged),basis,{kind:'manual-import'},binding))
     .toMatchObject({status:'rejected',issue:{code:'character-history'}});
 });
+
+it('preserves gear row preview versus aggregate debit, variant identity and tier growth across restore', () => {
+  const pack = structuredClone(defaultDatapack);
+  const variant = pack.characterVariants!.find(row => row.id === first)!;
+  const gearId = variant.progression?.gearSlots?.[0]?.gear;
+  const gear = pack.gears!.find(row => row.id === gearId)!;
+  const tier = gear.tiers.find(row => row.tier === 1)!;
+  const tier2 = gear.tiers.find(row => row.tier === 2)!;
+  const cost = tier.upgradeCost![0];
+  // Preserve the old read model's per-row eligibility: only the committed plan aggregates costs.
+  tier.upgradeCost = [{ ...cost }, { ...cost }];
+  const game = create(pack);
+  const commands = createGameCommands(game);
+  game.mutations.acquireCharacter(first, 'story');
+  game.mutations.addItem(cost.itemId, cost.amount);
+  expect(game.gearSystem.viewOf(game.state, first)[0].canEquip).toBe(true);
+  const before = save(game);
+  expect(commands.equipGear(first, 0)).toEqual({ ok: false, reason: 'insufficient-material' });
+  expect(commands.equipGear(second, 0)).toEqual({ ok: false, reason: 'no-entry' });
+  // Historical business denials are ready command results and advance the revision; no data changes.
+  const afterDenied = save(game);
+  expect(afterDenied.progressRevision).toBe(before.progressRevision + 2);
+  expect({ ...afterDenied, progressRevision: before.progressRevision }).toEqual(before);
+  game.mutations.addItem(cost.itemId, cost.amount);
+  expect(commands.equipGear(first, 0)).toEqual({ ok: true });
+  expect(game.state.inventory[cost.itemId] ?? 0).toBe(0);
+  const material = pack.gearConfig!.expItems[0];
+  const count = Math.ceil((tier.levelCap - 1) * tier.expPerLevel / material.exp) + 1;
+  game.mutations.addItem(material.itemId, count);
+  expect(commands.feedGearExp(first, 0, material.itemId, count)).toEqual({ ok: true });
+  expect(game.state.roster?.[first]?.gear?.[0]).toEqual({ tier: 1, level: tier.levelCap, exp: 0 });
+  for (const line of tier2.upgradeCost ?? []) game.mutations.addItem(line.itemId, line.amount);
+  expect(commands.upgradeGearTier(first, 0)).toEqual({ ok: true });
+  const expected = game.state.roster?.[first]?.gear?.[0];
+  expect(expected).toEqual({ tier: 2, level: tier.levelCap, exp: 0 });
+  const checkpoint = save(game);
+  const cold = create(pack, false);
+  restore(cold, checkpoint);
+  expect(cold.state.roster?.[first]?.gear?.[0]).toEqual(expected);
+  expect(cold.state.roster?.[second]).toBeUndefined();
+  expect(cold.statsService.characterStatistics('global',{kind:'variant',id:first})?.spentMaterials)
+    .toEqual(game.statsService.characterStatistics('global',{kind:'variant',id:first})?.spentMaterials);
+});

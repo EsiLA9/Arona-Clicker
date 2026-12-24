@@ -1,7 +1,7 @@
 import { bindOverlayDrag } from '../interaction/overlay-drag';
 import type {GameReadModel} from '../../arona-clicker/contracts/runtime/runtime';
 import type {Slot} from '../../engine/theme-next';
-import type {ThemeDisplayContext, ThemeSelection} from '../../arona-clicker/services/presentation/next-theme-input';
+import type {ThemeDisplayContext, ThemeSelection} from '../../arona-clicker/contracts/presentation/theme-input';
 
 export interface ThemeToolHost {
   sceneWorld():Pick<GameReadModel['world'],'areas'|'inits'>;

@@ -1,120 +1,23 @@
 import { readDeclaredProject } from './declared-project';
-import { snapshotSource, type SourceSnapshot, type SourceCounts } from './source-snapshot';
+import { snapshotSource, type SourceSnapshot } from './source-snapshot';
 export { normalizeProjectPath } from './source-snapshot';
 import type { Datapack } from '../contracts/datapack';
 import { ZIP_PREFIX } from '../contracts/pic';
 import { DATAPACK_SINGLETON_FIELDS, isListField, mergeFragments, parseFragmentValue, type DatapackFragment } from './fragment-parser';
-import { parsePackManifest, type PackManifest } from './manifest';
+import { parsePackManifest } from './manifest';
 import type { PackSource } from './source';
 
 import { PROJECT_LAYOUT_PATH } from './source';
 
 export { PROJECT_LAYOUT_PATH } from './source';
 const MANIFEST_PATH = 'datapack.json';
-const fragmentFields = ['name', 'version', 'extras', ...DATAPACK_SINGLETON_FIELDS];
 
-export interface SourcePoint {
-  packageRef?: string;
-  path: string;
-  documentPointer?: string;
-}
-
-export interface ProjectDiagnostic extends SourcePoint {
-  code?: string;
-  stage?: 'decode' | 'collect' | 'analyze';
-  severity?: 'error';
-  blocks?: 'package';
-  related?: SourcePoint[];
-  params?: Record<string, string>;
-  revision?: string | number;
-  message: string;
-}
-
-export function formatProjectDiagnostic(issue: ProjectDiagnostic): string {
-  const field = issue.documentPointer ? '#' + issue.documentPointer : '';
-  const rule = issue.code ? ' [' + issue.code + ']' : '';
-  return issue.path + field + rule + '：' + issue.message;
-}
-
-export interface SourceFile {
-  path: string;
-  writable: false;
-  role: 'manifest' | 'definition' | 'layout' | 'asset' | 'other';
-  bytes?: Uint8Array;
-  raw?: Record<string, unknown>;
-}
-
-export interface DefinitionRecord {
-  occurrenceId: string;
-  key?: string;
-  table: string;
-  value: unknown;
-  source: SourcePoint;
-  ordinal: number;
-}
-
-export interface ProjectLayout {
-  standalone?: true;
-  definitionFiles?: string[];
-  order?: Record<string, ProjectOrderPosition[]>;
-}
-
-export interface ProjectOrderPosition {
-  path: string;
-  index: number;
-  key?: string;
-  fingerprint?: string;
-}
-
-interface ProjectReadBase {
-  counts?: Readonly<SourceCounts>;
-  project: string;
-  packageRef: string;
-  files: SourceFile[];
-  definitions: DefinitionRecord[];
-  diagnostics: ProjectDiagnostic[];
-  manifest?: PackManifest;
-}
-
-export type ProjectRead = ProjectReadBase & (
-  | { status: 'complete'; datapack: Datapack }
-  | { status: 'incomplete' }
-);
+import type { SourcePoint, SourceFile, ProjectReadBase, ProjectRead, ProjectLayout, ProjectDiagnostic, DefinitionRecord, ProjectOrderPosition } from './project-contract';
+import { projectRecord, projectEntityKey, hasProjectFragmentFields, orderKeyCounts, projectOrderFingerprint } from './project-value';
+export * from './project-contract';
+export * from './project-value';
 
 let nextProject = 0;
-
-export function projectRecord(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
-}
-
-export function projectEntityKey(value: unknown): string | undefined {
-  const record = projectRecord(value);
-  const key = record?.id ?? record?.resourceId;
-  return typeof key === 'string' && key ? key : undefined;
-}
-
-export function hasProjectFragmentFields(raw: Record<string, unknown>): boolean {
-  return Object.keys(raw).some(field => isListField(field) || fragmentFields.includes(field));
-}
-
-export function orderKeyCounts(positions: Iterable<string | undefined>): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const key of positions) if (key !== undefined) counts.set(key, (counts.get(key) ?? 0) + 1);
-  return counts;
-}
-
-/** Detect edits to ambiguous rows within a layout copy, without assigning them an identity. */
-export function projectOrderFingerprint(value: unknown): string {
-  const canonical = JSON.stringify(value, (_key, nested: unknown) => {
-    const record = projectRecord(nested);
-    return record ? Object.fromEntries(Object.keys(record).sort().map(key => [key, record[key]])) : nested;
-  });
-  let hash = 0xcbf29ce484222325n;
-  for (let i = 0; i < canonical.length; i++) {
-    hash = BigInt.asUintN(64, (hash ^ BigInt(canonical.charCodeAt(i))) * 0x100000001b3n);
-  }
-  return hash.toString(16).padStart(16, '0');
-}
 
 export async function readProject(source: PackSource | SourceSnapshot, includeAssetBytes = true): Promise<ProjectRead> {
   const project = `project-${++nextProject}`;

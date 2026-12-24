@@ -5,7 +5,7 @@ import { DATAPACK_LIST_FIELDS, DATAPACK_SINGLETON_FIELDS, isListField, isSinglet
 import { normalizeProjectPath } from './source-snapshot';
 import { serializeArchiveJson } from '../archive/archive-writer';
 import type { AuthorFile, AuthorPackRoot, AuthorPackSource, AuthorRecoveryInput } from './pack-file-storage';
-import type { StoredPack } from './pack-manager';
+import type { StoredPack } from './pack-record';
 import { isPackImagePath, parsePack, type ParsedPack } from './pack-parser';
 import { validateAuthorPaths } from './pack-file-storage';
 import { snapshotSource } from './source-snapshot';
@@ -17,17 +17,8 @@ export interface PreparedPackImport {
   readonly parsed: ParsedPack;
 }
 
-export interface AuthorPackPreview {
-  readonly recordId: string;
-  readonly root?: AuthorPackRoot;
-  /** Proposed only for a new lazy root. The first directory CAS must claim it. */
-  readonly proposedRecordEpoch?: string;
-  readonly recordDigest?: string;
-  readonly recovery?: readonly AuthorRecoveryInput[];
-  readonly source: AuthorPackSource;
-  readonly files: readonly (AuthorFile & { readonly fileRevision: number })[];
-  readonly baselineFiles?: AuthorPackPreview['files'];
-}
+import type { AuthorPackPreview } from './author-pack-preview';
+export type { AuthorPackPreview } from './author-pack-preview';
 
 /** JSZip indexes by name. Check the directory count before trusting that index. */
 function zipEntryCount(bytes: ArrayBuffer): number {

@@ -1,5 +1,4 @@
-import type { StarConfirmation } from '../../contracts/character/star-settlement';
-import type { StarSettlementService } from './star-settlement';
+import type { StarConfirmation, StarSettlementPort } from '../../contracts/character/star-settlement';
 import type { VariantId } from '../../../engine/types/index';
 import type { PlayerState } from '../../types/state';
 import type { CharacterVariantDef, VariantProgress } from '../../types/character';
@@ -20,7 +19,7 @@ const RARITY_ORDER: Record<CharacterRarity, number> = {
 
 /** AronaClicker 通讯录与角色持有只读服务。 */
 export class RosterSystem implements RosterQueryPort {
-  constructor(private readonly registry: Registry, private readonly starSettlement: StarSettlementService) {}
+  constructor(private readonly registry: Pick<Registry,'characterVariants'|'cultivateCurves'|'affectionConfig'>, private readonly starSettlement: StarSettlementPort) {}
   quoteStar(variantId: VariantId) { return this.starSettlement.quote(variantId); }
   breakthroughStar(confirmation: StarConfirmation) { return this.starSettlement.breakthrough(confirmation); }
 

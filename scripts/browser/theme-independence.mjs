@@ -58,7 +58,7 @@ export const bootstrap=mode=>'('+install+')('+(mode!=='control')+')';
 
 async function controls({evaluate,clickVisible}) {
   const hits=await evaluate(`(async()=>{
-    const {deriveThemeTokens:alias}=await import('/src/arona-clicker/services/progression/color-system.ts');
+    const {deriveThemeTokens:alias}=await import('/src/arona-clicker/services/presentation/legacy-theme-rules.ts');
     const {ColorSystem}=await import('/src/arona-clicker/services/index.ts');
     const cached=ColorSystem.prototype.runtimeTheme.bind(__ui.game.colorSystem);
     const results=[];

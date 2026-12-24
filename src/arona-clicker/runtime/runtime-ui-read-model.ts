@@ -1,31 +1,7 @@
-import type { GameReadModel, PackCatalogReadModel, PackCatalogCommands } from '../contracts';
-import type { ContentCatalogQueryPort } from '../contracts/runtime/content-catalog';
-import type { GameInstance } from './runtime-game-instance';
+import type { PackCatalogReadModel } from '../contracts/runtime/runtime';
+import { definitionTables,type RuntimeUiReadModel,type RuntimeUiReadSource,type UiReadRegistrySource } from '../contracts/runtime/ui-read-model';
+export type { RuntimeUiReadModel,RuntimeUiReadSource } from '../contracts/runtime/ui-read-model';
 
-export interface RuntimeUiReadModel extends GameReadModel, Partial<PackCatalogReadModel> {
-  readonly hasSavedCheckpoint: boolean;
-  readonly packEditing: { readonly canCreate: boolean; readonly canReviseMetadata: boolean;
-    readonly canCopyAuthorPack: boolean; readonly canExportAuthorArchive: boolean };
-  readonly running: boolean;
-  readonly registry: ContentCatalogQueryPort & Pick<GameInstance['registry'], 'loadedModNames' | 'spotsOfArea'>;
-  readonly conditionSystem: GameReadModel['conditionSystem'] & Pick<GameInstance['conditionSystem'], 'evaluate'>;
-  getWorldGeneration(): string;
-  hasRuntimeDefinition(table: string, key: string): boolean;
-}
-
-export type RuntimeUiReadSource = Pick<GameInstance, Exclude<keyof RuntimeUiReadModel, keyof PackCatalogReadModel | 'getWorldGeneration' | 'hasSavedCheckpoint' | 'packEditing' | 'hasRuntimeDefinition' | 'getCurrentOfflineActivation'> | 'inits'>
-  & Partial<PackCatalogReadModel & Pick<PackCatalogCommands, 'createEmptyEditingPack' | 'updateEditingPackMetadata' | 'createAuthorEditingPack' | 'exportAuthorArchive'>>
-  & Pick<GameReadModel, 'getCurrentOfflineActivation'>
-  & { readonly hasSavedCheckpoint?: boolean; readonly instanceId?: number };
-
-const definitionTables = [
-  'inits', 'areas', 'spots', 'maps', 'areaMaps', 'operationEvents', 'operationLocations', 'operationActions',
-  'studentOperationProfiles', 'operationStrategyProfiles', 'operationCardPools', 'enhancements', 'activeStories',
-  'passiveStories', 'stories', 'storyDirectories', 'items', 'dropTables', 'milestones', 'milestoneListeners',
-  'achievements', 'funcletDefs', 'characters', 'resourceDefinitions', 'pics', 'charaProfiles', 'passivePools',
-  'characterVariants', 'cultivateCurves', 'colorGroups', 'colorEquipments', 'themeDesigns', 'favoriteItems',
-  'uniqueWeapons', 'traits', 'gears', 'gachaPools', 'shops', 'storyEntries',
-] as const satisfies readonly (keyof GameInstance['registry'])[];
 const catalogTableKeys = new Set<string>(definitionTables);
 
 /** Active source lists are owning-runtime revision snapshots. Detach once without defeating editor cache identity. */
@@ -63,7 +39,7 @@ function methods<T extends object, K extends keyof T>(select: () => T, ...keys: 
 }
 
 /** A caller can retain the table projection, but never the runtime Map or its definitions. */
-function table<V>(source: ReadonlyMap<string, V>): ReadonlyMap<string, V> {
+export function projectUiTable<V>(source: ReadonlyMap<string, V>): ReadonlyMap<string, V> {
   const entries = function* (): Generator<[string, V], undefined, unknown> {
     for (const [key, value] of source) yield [key, copy(value)];
     return undefined;
@@ -92,7 +68,7 @@ function tableProperties<T extends object, K extends keyof T>(source: T, ...keys
       const current = source[key] as ReadonlyMap<string, unknown>;
       const previous = tables.get(current);
       if (previous) return previous;
-      const readonly = table(current);
+      const readonly = projectUiTable(current);
       tables.set(current, readonly);
       return readonly;
     },
@@ -101,8 +77,8 @@ function tableProperties<T extends object, K extends keyof T>(source: T, ...keys
 }
 
 /** Project by field at access time. Rendering a clock or amount never clones the whole save. */
-function observeState(source: GameInstance['state']): GameInstance['state'] {
-  return new Proxy(Object.create(null) as GameInstance['state'], {
+export function projectUiState(source: RuntimeUiReadSource['state']): RuntimeUiReadSource['state'] {
+  return new Proxy(Object.create(null) as RuntimeUiReadSource['state'], {
     get: (_target, key) => copy(Reflect.get(source, key)),
     has: (_target, key) => Reflect.has(source, key),
     ownKeys: () => Reflect.ownKeys(source),
@@ -116,16 +92,16 @@ function observeState(source: GameInstance['state']): GameInstance['state'] {
 
 /** The real UI projection. Adding a read-model capability requires an explicit binding here. */
 export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUiReadModel {
-  let state: GameInstance['state'] | undefined;
-  let observed: GameInstance['state'] | undefined;
-  let catalogSource: GameInstance['registry'] | undefined;
+  let state: RuntimeUiReadSource['state'] | undefined;
+  let observed: RuntimeUiReadSource['state'] | undefined;
+  let catalogSource: UiReadRegistrySource | undefined;
   let catalog: RuntimeUiReadModel['registry'] | undefined;
-  let worldSource: GameInstance['world'] | undefined;
+  let worldSource: RuntimeUiReadSource['world'] | undefined;
   let world: RuntimeUiReadModel['world'] | undefined;
   return Object.freeze<RuntimeUiReadModel>({
     get state() {
       const live = source.state;
-      if (live !== state) { state = live; observed = observeState(live); }
+      if (live !== state) { state = live; observed = projectUiState(live); }
       return observed!;
     },
     get running() { return source.running; },

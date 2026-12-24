@@ -1,6 +1,6 @@
 import { createAuthoringProjectIndex } from './authoring-project-index';
 import { createContentQueryProjection, type ContentGap, type ContentQuery, type ContentQuerySource } from './content-query';
-import type { ProjectRead } from '../datapack/project-source';
+import type { ProjectRead } from '../datapack/project-contract';
 
 export interface ProjectQueryInput {
   readonly recordId: string;

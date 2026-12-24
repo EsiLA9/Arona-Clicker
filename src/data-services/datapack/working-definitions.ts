@@ -9,7 +9,9 @@ import { assertAuthorJsonRewrite, AuthorJsonRewriteError, parseAuthorJsonForRewr
 import { isAuthorControl } from './author-organization';
 import { serializeArchiveJson } from '../archive/archive-writer';
 import { parseFragmentValue, type DatapackListField } from './fragment-parser';
-import { workingScope, editableWorkingFile, workingFileText, workingJsonRewriteText, type PackWorkingCopies, type PackWorkingCopy, type WorkingFieldInput, type WorkingDeclarationEffect } from './working-copy';
+import { workingScope, editableWorkingFile, workingFileText, workingJsonRewriteText } from './working-source';
+import { type PackWorkingCopies, type WorkingDeclarationEffect } from './working-copy';
+import { type PackWorkingCopy, type WorkingFieldInput } from './working-copy-contract';
 import { entityFileDirectory, entityFilePath, validateEntityFile } from './entity-file-layout';
 
 export type WorkingDefinition = Record<string, unknown> & { id: string };

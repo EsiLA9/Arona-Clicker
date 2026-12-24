@@ -12,7 +12,7 @@ import { compileContentTheme } from '../../../src/arona-clicker/services/present
 import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-instance';
 import { createRuntimeUiReadModel } from '../../../src/arona-clicker/runtime/runtime-ui-read-model';
 import { baseDatapack } from '../../../src/data/test-datapack';
-import type { ThemeDisplayContext } from '../../../src/arona-clicker/services/presentation/next-theme-input';
+import type { ThemeDisplayContext } from '../../../src/arona-clicker/contracts/presentation/theme-input';
 import type { ColorGroupDef } from '../../../src/data-services/contracts/color';
 import type { AreaDef, InitDef } from '../../../src/data-services/contracts/world';
 

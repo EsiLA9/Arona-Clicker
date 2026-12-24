@@ -1,13 +1,24 @@
-import type { ThemeDisplayContext, ThemeSelection, ThemeInput } from '../../services/presentation/next-theme-input';
+import type { ThemeDisplayContext, ThemeSelection, ThemeInput } from '../presentation/theme-input';
 import type { ColorGroupDef, ThemeDesignDef } from '../../../data-services/contracts/color';
 import type { ColorGroupId } from '../../types/character';
 import type { ThemeDef } from '../../../engine/types/theme';
+import type { StoredCustomTheme } from '../../types/user-theme';
 import type { PlayerState } from '../../types/state';
 import type { ResolvedTheme, ThemeLayer, ThemeRuntimeDiagnostics, ThemeTokens } from '../../../engine/core/theme-runtime';
 
 /** Stable entity address shared by color-slot queries and selection controls. */
 export function entityKeyOf(kind: 'area'|'variant'|'init'|'enhancement',id:string):string {
   return `${kind}:${id}`;
+}
+
+/** Entity presentation consumes just selected raw declaration + swatch (no runtime layer owner). */
+export interface EntityThemeReadPort {
+  resolveEntityTheme(state: Readonly<PlayerState>, entityKey: string,
+    opts?: { declaredTheme?: ThemeDef; equippedEquipmentId?: string | null }): {
+    theme: ThemeDef | null; sourceKind: 'custom' | 'design' | 'equipment' | 'declared-default' | 'none';
+    sourceId?: string; baseThemeRef?: StoredCustomTheme['baseThemeRef'];
+  };
+  themeSwatchColor(theme: ThemeDef): string | undefined;
 }
 
 export interface ColorEntityThemeOption {

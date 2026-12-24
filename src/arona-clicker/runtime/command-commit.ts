@@ -1,3 +1,4 @@
+import { publishCommittedObservations } from './command-delivery';
 import type { EngineWitness } from '../../engine/core/engine-witness';
 import type { EventBus, ObservationBatch } from '../../engine/core/event-bus';
 import type { GameEvent } from '../../engine/types/events';
@@ -156,16 +157,7 @@ export class CommandCommit {
       this.remember({ state: 'committed', operationId, kind, result, delivery: 'notifying', warnings: [] });
       stage = 'committed';
       this.witness?.finishOperation('committed', this.progressRevision);
-      const warnings: NotificationWarning[] = [];
-      const warn = (observer: string, error: unknown) => warnings.push(Object.freeze({
-        eventIndex: -1, eventType: kind, observer, code: 'DeliveryFailed', message: describe(error),
-      }));
-      try { warnings.push(...capture.publish()); }
-      catch (error) { warn('event-publication', error); }
-      for (const { label, work } of deliveries) {
-        try { work(); } catch (error) { warn(label, error); }
-      }
-      const publishedWarnings = Object.freeze(warnings);
+      const publishedWarnings = publishCommittedObservations(capture,deliveries,kind);
       this.remember({ state: 'committed', operationId, kind, result, delivery: 'complete', warnings: publishedWarnings });
       return Object.freeze({ status: 'committed', operationId, result, replayed: false, notificationWarnings: publishedWarnings });
     } catch (error) {

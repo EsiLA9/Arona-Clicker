@@ -1,5 +1,6 @@
 import { isFrozenDocument } from '../datapack/source-snapshot';
-import { projectRecord, type ProjectDiagnostic, type SourcePoint } from '../datapack/project-source';
+import { projectRecord } from '../datapack/project-value';
+import { type ProjectDiagnostic, type SourcePoint } from '../datapack/project-contract';
 import { collectDefinitionReferences } from '../registry/runtime-content-reference-rules';
 import { collectOperationReferences } from '../registry/runtime-content-operation-references';
 import type { ReferenceEntry, ReferenceRequest, ReferenceSubject } from '../registry/runtime-content-reference-types';

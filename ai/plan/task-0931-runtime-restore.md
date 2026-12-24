@@ -1,6 +1,6 @@
 # Task 0931 · 存档编解码、检查点与恢复
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -37,4 +37,6 @@ engine-0567 系列、boot-v4-recovery 和相应恢复回归通过。失败不部
 
 ## 8. 施工记录
 
-待施工。
+- 正式 cold restore / clear / persist -> committed-progress：saveCommittedProgress 保存失败时读取 exact durable slot，仅同一 adoptionId、saveRevision+1、operationId 和 integrity 认定已提交；证实旧 head 才重抛原失败，其余失权。readCommittedRestore 在 candidate allocation 前验证封印、当前版及 strict build 顺序。原 runtime-adoption 的绑定与 checkpoint envelope 仍是公共单一入口。
+- GameInstance.prepareCurrentRestore 仅持 fresh/bound/issued 一次性凭据；prepareCurrentRestoreDomains 拥有 proposed-world projection 与 global/story/map/operation/effect 域校验规则，无法证明的 sessions 保留/拒绝依据原 intent；GameInstance installCurrentRestore 仍唯一写当前 state、rebuild engines、restore owners 的入口，禁止部分覆盖活局。现有 save codec、玩家事实、restore-plan、session bindings、saved-progress-summary 明确已独立，无需重新实现；业务格式无变更。
+- 正常/缺失/错配/冷启动和损坏封印基线与变更后 0567 checkpoint 10/10、domain 3/3、product 9/9；boot-v4-recovery 3/3；最终 preflight 提取后，再实测 checkpoint/domain/product/handover/metadata-cleanup 共 5 文件 26/26。

@@ -1,6 +1,6 @@
 import { tagKey } from '../../engine/core/tag';
 import type { WorkingStamp } from '../datapack/author-save-contract';
-import type { ProjectDiagnostic } from '../datapack/project-source';
+import type { ProjectDiagnostic } from '../datapack/project-contract';
 import { freezeDocument } from '../datapack/source-snapshot';
 import type { AuthoringProjectIndex } from './authoring-project-index';
 import { matchesDefinitionTable, type CatalogDeclaration, type DeclarationRef } from './definition-catalog';

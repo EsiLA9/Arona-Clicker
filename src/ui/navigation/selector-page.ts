@@ -11,7 +11,7 @@ import { createNextUIContext, type UIContext } from '../runtime/context';
 import { ConsumerThemeCache } from '../presentation/next-consumer-bindings';
 import { withRecipePalette } from '../controller/theme-lab-draft';
 import type { Recipe, Slot } from '../../engine/theme-next';
-import type { ThemeInput } from '../../arona-clicker/services/presentation/next-theme-input';
+import type { ThemeInput } from '../../arona-clicker/contracts/presentation/theme-input';
 import type { GamePagePreference } from '../workspace/game-page-contracts';
 import { bindNextGameHud } from '../components/shared/next-game-hud';
 import { NextSelectorPaint } from './next-selector-paint';

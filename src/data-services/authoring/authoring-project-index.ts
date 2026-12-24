@@ -2,14 +2,9 @@ import { orderProjects, selectDefinitions } from './content-link';
 import { createDefinitionCatalog, type DeclarationIdentity, type CatalogDeclaration } from './definition-catalog';
 import { createReferenceIndex, type AuthorReference, type ReferenceDirection } from './reference-index';
 import { contentIdForDeclaration, isContentType, type ContentId } from './content-id';
-import type { ProjectRead } from '../datapack/project-source';
 
-export interface AuthoringProjectSource {
-  readonly recordId: string;
-  readonly revision: number;
-  readonly label: string;
-  readonly project: ProjectRead;
-}
+import type { AuthoringProjectSource } from './authoring-project-source';
+export type { AuthoringProjectSource } from './authoring-project-source';
 
 export interface AuthoringDeclaration {
   readonly recordId: string;

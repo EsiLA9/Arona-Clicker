@@ -34,7 +34,7 @@ const dependencyLabels = {
 };
 
 export function createDatapackManagementView(ctx: UIContext, workspace?: DatapackWorkspaceState) {
-  const host = ctx.game as UIContext['game'] & Partial<PackCatalogReadModel & Pick<import('../../arona-clicker/runtime/runtime-ui-read-model').RuntimeUiReadModel, 'packEditing'>>;
+  const host = ctx.game as UIContext['game'] & Partial<PackCatalogReadModel & Pick<import('../../arona-clicker/contracts/runtime/ui-read-model').RuntimeUiReadModel, 'packEditing'>>;
   const catalog = host.getPackCatalog?.();
   const view = buildDatapackWorkspaceView({
     entries: catalog?.entries ?? [],

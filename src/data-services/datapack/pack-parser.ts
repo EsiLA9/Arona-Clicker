@@ -1,5 +1,5 @@
 import { readDeclaredProject, type DeclaredProjectOverlay } from './declared-project';
-import { formatProjectDiagnostic, type ProjectDiagnostic } from './project-source';
+import { formatProjectDiagnostic, type ProjectDiagnostic } from './project-contract';
 import type { Datapack } from '../contracts/datapack';
 import type { PackManifest } from './manifest';
 import { openZipPackSource, PROJECT_LAYOUT_PATH, type PackSource } from './source';

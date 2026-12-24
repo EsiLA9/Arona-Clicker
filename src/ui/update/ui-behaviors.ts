@@ -1,7 +1,7 @@
 import type { UIBehaviorId } from './ui-update-types';
 import type { UISurfaceToken } from './ui-surface';
 import { displayName } from '../../engine/core/display-name';
-import type { RuntimeUiReadModel } from '../../arona-clicker/runtime/runtime-ui-read-model';
+import type { RuntimeUiReadModel } from '../../arona-clicker/contracts/runtime/ui-read-model';
 
 export interface UIBehaviorContext {
   queries: UIBehaviorQueries;

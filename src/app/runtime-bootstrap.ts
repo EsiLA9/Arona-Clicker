@@ -1,4 +1,4 @@
-import { defaultDatapack, DEFAULT_INIT_ID } from '../arona-clicker/content';
+import { defaultDatapack, DEFAULT_INIT_ID } from '../arona-clicker/content/default-datapack';
 import { AronaClickerRuntime, type AronaClickerRuntimeOptions } from '../arona-clicker/runtime/runtime';
 import { createProductPackageLibrary } from '../arona-clicker/content/package-library';
 import { PackConfigurationSession } from '../arona-clicker/services/runtime/pack-configuration-session';

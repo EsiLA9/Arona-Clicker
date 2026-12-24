@@ -1,11 +1,11 @@
 import type {ModalCandidate} from '../interaction/modal';
 import {syncWorkspaceSlotIntent} from '../components/shared/workspace-frame';
 import type {GameReadModel} from '../../arona-clicker/contracts/runtime/runtime';
-import type {ThemeSelection} from '../../arona-clicker/services/presentation/next-theme-input';
+import type {ThemeSelection} from '../../arona-clicker/contracts/presentation/theme-input';
 import type {ThemeConsumerInput} from '../presentation/next-consumer-bindings';
 import type {currentStoryPresentation} from '../workspace/story-presentation-session';
 import {createNextUIContext, type UIContext} from '../runtime/context';
-import type {ThemeDisplayContext, ThemeInput} from '../../arona-clicker/services/presentation/next-theme-input';
+import type {ThemeDisplayContext, ThemeInput} from '../../arona-clicker/contracts/presentation/theme-input';
 import type {Recipe,Slot} from '../../engine/theme-next';
 import {serialize} from '../../engine/theme-next/color';
 import {checked} from '../../engine/theme-next/types';

@@ -5,22 +5,8 @@ import type { Condition } from '../../engine/types/expression';
 import type { InitId } from '../../engine/types/ids';
 import type { PlayerState } from '../types/state';
 
-export interface AchievementProgressView {
-  readonly current: number;
-  readonly target: number;
-  readonly comparator: '>=' | '>';
-}
-
-export interface AchievementViewItem {
-  readonly id: string;
-  readonly initId: string;
-  readonly areaId: string;
-  readonly title: string;
-  readonly clue: string;
-  readonly rewardDescription: string;
-  readonly completed: boolean;
-  readonly progress?: AchievementProgressView;
-}
+import type { AchievementProgressView, AchievementViewItem } from '../contracts/runtime/achievement-query';
+export type { AchievementProgressView, AchievementViewItem } from '../contracts/runtime/achievement-query';
 
 type AchievementRegistry = Pick<Registry, 'achievements' | 'milestoneListeners' | 'milestones' | 'areas'>;
 type AchievementState = Pick<

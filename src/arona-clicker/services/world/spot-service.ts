@@ -8,7 +8,7 @@
 import type {
   SpotId,
 } from '../../../engine/types/index';
-import { isClickYieldAmount } from '../../../data-services/contracts/click-yield';
+import { planSpotClick } from './spot-click-plan';
 import type { SpotDef } from '../../../data-services/contracts/world';
 import type { PaymentOptionDef } from '../../../data-services/contracts/cost';
 import type { PlayerState } from '../../types/state';
@@ -84,25 +84,16 @@ export class SpotService {
     return this.opts.commandCommit.execute('spot.collect', () => {
       const state = this.state;
       const deny = (reason: SpotClickDenial) => rejected('denied', reason, reason);
-      const spot = this.registry.spots.get(spotId);
-      if (!spot) return deny('NotFound');
-      if (!state.activeInit || !state.worldProgressId || spot.areaId !== state.currentAreaId || !this.mutations.canMutateSpot(spotId)) {
-        return deny('Unavailable');
-      }
-      if (!(state.spotLevels[spotId] > 0)) {
-        const utility = spot.revealTriggers?.filter(rule => rule.reveal === 'utility') ?? [];
-        if (!this.opts.isSpotVisible(spotId) || utility.length
-          && !utility.some(rule => !rule.condition || this.conditionSystem.evaluateExpr(rule.condition, state))) {
-          return deny('Unavailable');
-        }
-      }
-      const rows = this.opts.functionalitySystem.functionalitiesOf(spot, state)
-        .filter(fn => fn.kind === 'clickYield' && fn.id === functionalityId);
-      if (rows.length !== 1) return deny('Unavailable');
-      const { resource, amount } = rows[0];
-      if (!resource || !this.registry.resourceWalletOf(resource) || !isClickYieldAmount(amount)) return deny('InvalidGrant');
-      const credited = this.opts.creditClickedResource(resource, amount);
-      return ready({ spotId, functionalityId, resourceId: resource, credited });
+      const plan=planSpotClick({
+        spot:this.registry.spots.get(spotId),functionalityId,state,
+        canMutate:id=>this.mutations.canMutateSpot(id),visible:id=>this.opts.isSpotVisible(id),
+        evaluate:condition=>this.conditionSystem.evaluateExpr(condition,state),
+        functionalities:spot=>this.opts.functionalitySystem.functionalitiesOf(spot,state),
+        hasWallet:id=>Boolean(this.registry.resourceWalletOf(id)),
+      });
+      if(!plan.ok)return deny(plan.reason);
+      const credited=this.opts.creditClickedResource(plan.resourceId,plan.amount);
+      return ready({spotId,functionalityId,resourceId:plan.resourceId,credited});
     });
   }
 

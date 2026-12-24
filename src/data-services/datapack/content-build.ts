@@ -4,39 +4,19 @@ import type { Datapack } from '../contracts/datapack';
 import { isZipPicSrc, parsePicId, zipPathOf } from '../contracts/pic';
 import { Registry } from '../registry/registry';
 import { deriveAnonymousId, stableSerialize } from '../../engine/core/anonymous-id';
-import { declarationKey, pointerToken } from './declarations';
+import { declarationKey } from './declarations';
 import { DATAPACK_LIST_FIELDS, DATAPACK_SINGLETON_FIELDS } from './fragment-parser';
-import type { StoredPack } from './pack-manager';
-import type { AuthorFile } from './pack-file-storage';
-import { formatProjectDiagnostic, projectRecord, type DefinitionRecord, type ProjectRead } from './project-source';
+import type { StoredPack } from './pack-record';
+import { formatProjectDiagnostic, type DefinitionRecord, type ProjectRead } from './project-contract';
+import { projectRecord } from './project-value';
 
-export interface ContentInput {
-  record: StoredPack;
-  project?: ProjectRead;
-  revision?: number;
-  files?: readonly AuthorFile[];
-}
+import type { ContentInput } from './content-input';
+export type { ContentInput } from './content-input';
 
 type Purpose = 'inspect' | 'check' | 'prepare' | 'release';
 
-/** A compiled bundle already owns values, not source documents. Do not invent physical paths. */
-export function compiledProject(record: StoredPack): ProjectRead {
-  const { id, datapack, manifest } = record;
-  const packageRef = 'compiled:' + id;
-  const definitions: DefinitionRecord[] = [];
-  function add(table: string, value: unknown, ordinal: number, pointer: string, key = declarationKey(table, value)) {
-    definitions.push({ table, value, ordinal, key, occurrenceId: pointer,
-      source: { packageRef, path: '<' + id + '>', documentPointer: pointer } });
-  }
-  for (const table of DATAPACK_LIST_FIELDS) {
-    datapack[table]?.forEach((row, i) => add(table, row, i, '/' + table + '/' + i));
-  }
-  for (const table of DATAPACK_SINGLETON_FIELDS) {
-    if (datapack[table] !== undefined) add(table, datapack[table], 0, '/' + table);
-  }
-  Object.entries(datapack.extras ?? {}).forEach(([key, value], i) => add('extras', value, i, '/extras/' + pointerToken(key), key));
-  return { project: packageRef, packageRef, definitions, manifest, datapack, status: 'complete', files: [], diagnostics: [] };
-}
+import { compiledProject } from './compiled-project';
+export { compiledProject } from './compiled-project';
 
 export function validateStoryValue(value: unknown, label: string) {
   const story = projectRecord(value);

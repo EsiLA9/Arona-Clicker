@@ -1,3 +1,4 @@
+import type { CommandOutcome } from '../runtime/command-outcome';
 import type { EffectiveResourceDefinition } from '../../../data-services/contracts/common';
 import type { ShopDef, ShopPurchaseScope } from '../../../data-services/contracts/shop';
 import type { CommerceLedgerRow } from './commerce-history';
@@ -44,3 +45,6 @@ export interface ShopQueryPort {
   quote(order: ShopOrder): ShopQuote;
   unitPrice(shopId: string, spotId: string, entryId: string): readonly PaymentRow[] | null;
 }
+
+export type ShopCheckoutDenial = Readonly<{ quote: ShopQuote }>;
+export type ShopCheckoutResult = CommandOutcome<ShopCommitReceipt, ShopCheckoutDenial>;

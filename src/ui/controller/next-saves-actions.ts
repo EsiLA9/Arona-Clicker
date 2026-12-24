@@ -4,7 +4,7 @@ import type { ModalManager } from '../interaction/modal';
 import type { ToastService } from '../components/shared/toast';
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts';
 
-import type {SavedProgressInspection,SavedProgressSummary} from '../../arona-clicker/runtime/saved-progress-summary';
+import type {SavedProgressInspection,SavedProgressSummary} from '../../arona-clicker/contracts/runtime/progress-port';
 import {escapeHtml} from '../runtime/context';
 import {renderSavedInspection,savedTitle} from '../components/shared/next-saves-page';
 import {sameDurableHead} from '../../data-services/datapack/adoption-store';

@@ -12,7 +12,7 @@ import type { PicId } from '../../../data-services/contracts/pic';
 /** AronaClicker 的 Chara 头像-人名对服务。 */
 export class CharaProfileService {
   constructor(
-    private readonly registry: Registry,
+    private readonly registry: Pick<Registry,'charaProfiles'|'characters'|'pics'>,
     private readonly mutations: CharacterProfileMutationPort,
     private readonly imageStore: ImageStore,
     private readonly getState: () => PlayerState,

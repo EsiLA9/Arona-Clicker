@@ -1,7 +1,7 @@
 import { normalizeArchivePath } from '../archive/archive-writer';
 import type { AuthorRecordRef, SavedStamp, WorkingStamp } from './author-save-contract';
 import type { AuthorFile, AuthorFileChange, AuthorPackSource } from './pack-file-storage';
-import type { WorkingFieldInput } from './working-copy';
+import type { WorkingFieldInput } from './working-copy-contract';
 
 /** Inputs not yet submitted by the view; retaining them does not make them valid source fields. */
 export interface AuthorUnfinishedInputs {

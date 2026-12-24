@@ -1,6 +1,5 @@
 import { queryCharacterStatistics, type CharacterHistoryReader } from '../state/character-history';
-import type { RuntimeEffectResult } from '../../engine/contracts/effect-runtime';
-import { decodeTimedAffectorTemplate } from '../../engine/effect/timed-affector';
+import { createRuntimeEffectHandler } from './runtime-effect-binding';
 import { storyEntryType } from '../../data-services/contracts/story-entry';
 // ============================================================
 // arona-clicker/runtime-wiring.ts — AronaClicker 领域组合根装配
@@ -71,7 +70,8 @@ import { applyAffectionExp, affectionLevelCapOf, resolveAffectionConfig } from '
 import { applyExp, checkBreakthrough, resolveCurve, resolveVariantLevelCap } from '../services/progression/cultivate-system';
 
 /** 装配期对宿主子系统字段的可写视图（readonly 仅约束使用期访问）。 */
-export type GameInstanceMutable = { -readonly [K in keyof GameInstance]: GameInstance[K] };
+type WiringFields = 'affectorEngine' | 'areaMap' | 'assertWriteAuthorized' | 'availabilityService' | 'captureWritePermit' | 'charaProfileService' | 'characterSystem' | 'chatFlowService' | 'colorEquipmentSystem' | 'colorSystem' | 'conditionSystem' | 'devLog' | 'effectEngine' | 'engineWitness' | 'enhancementService' | 'entityPresentation' | 'eventBus' | 'funcletExecutor' | 'gachaService' | 'gameNumSystem' | 'gearSystem' | 'getAreaTravelGraph' | 'getExtra' | 'imageStore' | 'initService' | 'itemService' | 'lootSystem' | 'mutations' | 'passivePoolSystem' | 'picService' | 'registry' | 'rosterSystem' | 'sessionService' | 'setAreaMapCommandService' | 'shopService' | 'spotFunctionalitySystem' | 'spotService' | 'statsService' | 'stop' | 'storyFollowUps' | 'storyPresentation' | 'storyService' | 'tagStatService' | 'tick' | 'tickSystem' | 'triggerSystem' | 'userThemeService' | 'valueSystem' | 'visibilityEngine';
+export type GameInstanceMutable = { -readonly [K in WiringFields]: GameInstance[K] };
 
 /** 装配期访问宿主私有成员（_state / refreshVisibility）的钩子。 */
 export interface WiringHooks {
@@ -89,37 +89,70 @@ export function wireGameInstance(
   hooks: WiringHooks,
   options: Pick<GameInstanceOptions,'devLog'|'gachaRandomUnit'> = {},
 ): void {
-  g.imageStore = new ImageStore();
-  g.eventBus = new EventBus();
-  g.registry = new Registry();
-  const readResourceAmount: ReadResourceAmount = (id, state) => readConfiguredResourceAmount(g.registry, id, state);
-  g.valueSystem = new ValueSystem(undefined, readResourceAmount, key => g.registry.resourceWalletOf(key) === 'Global' ? 'account' : 'current-init');
-  g.conditionSystem = new ConditionSystem(readResourceAmount);
-  g.funcletExecutor = new FuncletExecutor();
+  const base=wireEngineFoundation({assertWrite:()=>g.assertWriteAuthorized(),witness:g.engineWitness,
+    definitionOrigin:hooks.definitionOrigin,generation:()=>g.initService.getRuntimeGeneration()});
+  Object.assign(g,base.services);
+  const presentation=wireMechanismsAndCharacter(g,base,options);
+  const reactions=wireStoryAndWorld(g,hooks,base,options);
+  Object.assign(g,wireSessionAndEconomy({
+    registry:g.registry,mutations:g.mutations,conditionSystem:g.conditionSystem,effectEngine:g.effectEngine,
+    lootSystem:g.lootSystem,devLog:g.devLog,visibilityEngine:g.visibilityEngine,affectorEngine:g.affectorEngine,
+    imageStore:g.imageStore,valueSystem:g.valueSystem,spotFunctionalitySystem:g.spotFunctionalitySystem,
+    eventBus:g.eventBus,colorSystem:g.colorSystem,chatFlowService:g.chatFlowService,
+    tick:()=>g.tick(),refreshVisibility:hooks.refreshVisibility,
+  },base,presentation));
+  bindInitialStateAndObservations({
+    affectorEngine:g.affectorEngine,colorEquipmentSystem:g.colorEquipmentSystem,colorSystem:g.colorSystem,
+    devLog:g.devLog,eventBus:g.eventBus,gameNumSystem:g.gameNumSystem,mutations:g.mutations,
+    passivePoolSystem:g.passivePoolSystem,statsService:g.statsService,tagStatService:g.tagStatService,
+    triggerSystem:g.triggerSystem,visibilityEngine:g.visibilityEngine,
+  },{getState:hooks.getState,setState:hooks.setState},reactions);
+
+}
+
+type Foundation = ReturnType<typeof wireEngineFoundation>;
+type Presentation = ReturnType<typeof wireMechanismsAndCharacter>;
+type Reactions = ReturnType<typeof wireStoryAndWorld>;
+
+interface FoundationPort {
+  assertWrite():void;
+  witness:GameInstanceMutable['engineWitness'];
+  definitionOrigin:WiringHooks['definitionOrigin'];
+  generation():number;
+}
+function wireEngineFoundation(port:FoundationPort) {
+  const imageStore = new ImageStore();
+  const eventBus = new EventBus();
+  try {
+  const registry = new Registry();
+  const readResourceAmount: ReadResourceAmount = (id, state) => readConfiguredResourceAmount(registry, id, state);
+  const valueSystem = new ValueSystem(undefined, readResourceAmount, key => registry.resourceWalletOf(key) === 'Global' ? 'account' : 'current-init');
+  const conditionSystem = new ConditionSystem(readResourceAmount);
+  const funcletExecutor = new FuncletExecutor();
   // stats 与 mutations 先建：所有下层系统共用同一带统计的写入口，保证统计同步记录
-  g.statsService = new StatsService();
-  g.conditionSystem.setStatReader(dsl => g.statsService.evaluate(dsl));
-  g.conditionSystem.setStoryRunChecker(id => g.statsService.hasCompletedStoryThisRun(id));
-  g.mutations = new StateMutationService(g.eventBus, g.registry, g.statsService, null, () => g.assertWriteAuthorized());
-  g.mutations.commandCommit.setWitness(g.engineWitness);
-  const getRuleState = () => g.mutations.stateForRules();
+  const statsService = new StatsService();
+  conditionSystem.setStatReader(dsl => statsService.evaluate(dsl));
+  conditionSystem.setStoryRunChecker(id => statsService.hasCompletedStoryThisRun(id));
+  const mutations = new StateMutationService(eventBus, registry, statsService, null, port.assertWrite);
+  mutations.commandCommit.setWitness(port.witness);
+  const getRuleState = () => mutations.stateForRules();
   const historyIdentity: CharacterHistoryReader = variantId => {
-    const variant = g.registry.characterVariants.get(variantId);
+    const variant = registry.characterVariants.get(variantId);
     if (!variant) return undefined;
-    const characterOrigin = hooks.definitionOrigin('characters', variant.proto);
-    const variantOrigin = hooks.definitionOrigin('characterVariants', variantId);
+    const characterOrigin = port.definitionOrigin('characters', variant.proto);
+    const variantOrigin = port.definitionOrigin('characterVariants', variantId);
     if (!characterOrigin || !variantOrigin) return undefined;
     return { protoId: variant.proto, variantId, characterOrigin, variantOrigin };
   };
-  g.statsService.setCharacterReader(subject => queryCharacterStatistics(getRuleState(), g.registry, historyIdentity, subject));
-  const commerce = new CommerceDecisionWindow(g.mutations.commandCommit, () => ({
-    generation: g.initService.getRuntimeGeneration(),
+  statsService.setCharacterReader(subject => queryCharacterStatistics(getRuleState(), registry, historyIdentity, subject));
+  const commerce = new CommerceDecisionWindow(mutations.commandCommit, () => ({
+    generation: port.generation(),
     initId: getRuleState().activeInit || null,
     progressId: getRuleState().progressId,
     worldProgressId: getRuleState().worldProgressId ?? null,
-  }), entry => g.mutations.stageCommerceDisplay(entry));
+  }), entry => mutations.stageCommerceDisplay(entry));
 
-  g.mutations.setProgression({
+  mutations.setProgression({
     resolveCurve,
     resolveVariantLevelCap,
     applyExp,
@@ -128,6 +161,16 @@ export function wireGameInstance(
     affectionLevelCapOf,
     applyAffectionExp,
   });
+  return {services:{imageStore,eventBus,registry,valueSystem,conditionSystem,funcletExecutor,statsService,mutations},getRuleState,historyIdentity,commerce};
+  } catch(error) {
+    try{eventBus.clear();}catch{}
+    try{imageStore.clear();}catch{}
+    throw error;
+  }
+}
+
+function wireMechanismsAndCharacter(g:Pick<GameInstanceMutable,'affectorEngine' | 'availabilityService' | 'characterSystem' | 'chatFlowService' | 'colorEquipmentSystem' | 'colorSystem' | 'conditionSystem' | 'effectEngine' | 'engineWitness' | 'entityPresentation' | 'eventBus' | 'gachaService' | 'gameNumSystem' | 'gearSystem' | 'getExtra' | 'lootSystem' | 'mutations' | 'registry' | 'rosterSystem' | 'spotFunctionalitySystem' | 'storyPresentation' | 'storyService' | 'tagStatService' | 'tickSystem' | 'triggerSystem' | 'valueSystem' | 'visibilityEngine'>,base:Foundation,options:Pick<GameInstanceOptions,'gachaRandomUnit'>) {
+  const { getRuleState,historyIdentity,commerce }=base;
   g.spotFunctionalitySystem = new SpotFunctionalitySystem(
     g.registry,
     g.conditionSystem,
@@ -151,68 +194,17 @@ export function wireGameInstance(
       return tags;
     },
   );
-  g.effectEngine = new EffectEngine(g.mutations, g.valueSystem, (effect, context) => {
-    const present = (type: 'themeEffectRequested' | 'entityPresentationEffectRequested' | 'chatFlowEffectRequested') => () => {
-      g.eventBus.emit({ type, effect });
-      return { status: 'requested' as const, details: { channel: 'presentation' } };
-    };
-    switch (effect.op) {
-      case 'applyAffector': {
-        const { host, target, ...terms } = decodeTimedAffectorTemplate(effect.value);
-        const origin = context.origin;
-        const state = getRuleState();
-        if (!origin?.length || !host || !target || !state.activeInit) throw new Error('TimedGrantOriginOrRuleUnavailable');
-        const { request, startsAt } = g.affectorEngine.prepareTimedGrant({
-          source: { ownerScope: { kind: 'init', initId: state.activeInit }, family: 'trigger', owner: origin.map(String), grantKey: terms.grantKey },
-          rule: effect.target, host, target, terms,
-        });
-        return () => {
-          const serial = g.affectorEngine.queueTimedGrant(request);
-          return { status: 'scheduled', details: { serial, startsAt } };
-        };
-      }
-      case 'setTheme': {
-        const value = effect.value as import('../../engine/types/expression').ThemeEffectValue;
-        if (!value || typeof value !== 'object' || !['ephemeral', 'area', 'student'].includes(value.scope ?? 'ephemeral')) throw new Error('ThemeEffectShape');
-        if (value.scope === 'area' || value.scope === 'student') {
-          if (!g.mutations.hasRuleDraft) throw new Error('ScopedThemeNotPrepared');
-          const prefix = value.scope === 'area' ? 'area:' : 'variant:';
-          const table = value.scope === 'area' ? g.registry.areas : g.registry.characterVariants;
-          if (!value.entityKey?.startsWith(prefix) || !table.has(value.entityKey.slice(prefix.length))) throw new Error('ThemeEffectTargetMissing');
-          return () => {
-            if (!g.colorSystem.handleThemeEffect(effect)) throw new Error('ThemeEffectRejected');
-            return { status: 'changed' };
-          };
-        }
-        return present('themeEffectRequested');
-      }
-      case 'setEntityPresentation':
-      case 'clearEntityPresentation': {
-        const value = effect.value as import('../../engine/types/expression').EntityPresentationEffectValue;
-        if (!value || typeof value !== 'object' || !(value.owner ?? effect.owner) || !effect.target
-          || effect.op === 'setEntityPresentation' && !value.optionId) throw new Error('PresentationEffectTargetMissing');
-        return present('entityPresentationEffectRequested');
-      }
-      case 'triggerStory':
-        if (!g.mutations.hasRuleDraft) throw new Error('StoryStartNotPrepared');
-        if (!g.registry.storyEntries.has(effect.target)) throw new Error('StoryEffectTargetUnavailable');
-        return (): RuntimeEffectResult => {
-          const prepared = g.storyService.prepareEffectStart(effect);
-          if ('error' in prepared) {
-            if (prepared.error === 'StoryEffectAlreadyCompleted') return { status: 'noop', details: { reason: prepared.error } };
-            throw new Error(prepared.error);
-          }
-          return { status: 'requested', details: { channel: 'story', deliveryKey: prepared.requestId } };
-        };
-      case 'clearAllChatFlow':
-      case 'showChatText':
-      case 'clearIdChatFlow':
-      case 'clearAllChatText':
-      case 'showOpeningTitle': return present('chatFlowEffectRequested');
-      default:
-        return undefined;
-    }
-  });
+  g.effectEngine = new EffectEngine(g.mutations,g.valueSystem,createRuntimeEffectHandler({
+    activeInit:()=>getRuleState().activeInit,
+    hasRuleDraft:()=>g.mutations.hasRuleDraft,
+    emitPresentation:(type,effect)=>g.eventBus.emit({type,effect}),
+    prepareTimedGrant:request=>g.affectorEngine.prepareTimedGrant(request),
+    queueTimedGrant:request=>g.affectorEngine.queueTimedGrant(request),
+    themeTargetExists:(scope,id)=>(scope==='area'?g.registry.areas:g.registry.characterVariants).has(id),
+    applyTheme:effect=>g.colorSystem.handleThemeEffect(effect),
+    storyExists:id=>g.registry.storyEntries.has(id),
+    prepareStory:effect=>g.storyService.prepareEffectStart(effect),
+  }));
   g.characterSystem = new CharacterSystem(g.registry.characters);
   g.characterSystem.setVariantProtoResolver(
     id => g.registry.characterVariants.get(id)?.proto,
@@ -239,23 +231,28 @@ export function wireGameInstance(
     getRuleState,
     (expr, state) => g.conditionSystem.evaluateExpr(expr, state),
   );
-  g.gearSystem = new GearSystem(g.registry, getRuleState);
+  g.gearSystem = new GearSystem(g.registry);
   // 聊天流演出服务（clearAllChatFlow / showChatText / clearIdChatFlow 的运行时事件源）
   g.chatFlowService = new ChatFlowService(g.eventBus);
+  const gachaRegistry=base.services.registry;
+  const gachaAvailability=g.availabilityService,gachaFunctionality=g.spotFunctionalitySystem;
   g.gachaService = new GachaService(
-    g.registry,
+    { get gachaPools(){return gachaRegistry.gachaPools;},
+      get characterVariants(){return gachaRegistry.characterVariants;},
+      resourceWalletOf:id=>gachaRegistry.resourceWalletOf(id),
+      characterScopeOf:kind=>gachaRegistry.characterScopeOf(kind) },
     g.mutations,
     g.mutations.commandCommit,
     commerce,
     g.eventBus,
     getRuleState,
-    pool => g.availabilityService.drawableOf(pool, getRuleState()),
+    pool => gachaAvailability.drawableOf(pool, getRuleState()),
     input => {
       if (input.via.kind === 'general') return true;
       const state = getRuleState();
-      const spot = g.registry.spots.get(input.via.spotId);
+      const spot = gachaRegistry.spots.get(input.via.spotId);
       return !!spot && spot.areaId === state.currentAreaId
-        && g.spotFunctionalitySystem.hasFunctionality(spot, state, 'gacha')
+        && gachaFunctionality.hasFunctionality(spot, state, 'gacha')
         && (input.via.tab === 'global' || !!spot.gachaPools?.includes(input.poolId));
     },
     options.gachaRandomUnit,
@@ -344,6 +341,11 @@ export function wireGameInstance(
   g.valueSystem.setExtraReader(path => g.getExtra(path));
   g.conditionSystem.setExtraReader(path => g.getExtra(path));
   g.mutations.setExtraReader(path => g.getExtra(path));
+  return {entityPresentation};
+}
+
+function wireStoryAndWorld(g:Pick<GameInstanceMutable,'affectorEngine' | 'areaMap' | 'assertWriteAuthorized' | 'captureWritePermit' | 'characterSystem' | 'conditionSystem' | 'devLog' | 'effectEngine' | 'eventBus' | 'gameNumSystem' | 'getAreaTravelGraph' | 'initService' | 'mutations' | 'passivePoolSystem' | 'registry' | 'sessionService' | 'setAreaMapCommandService' | 'spotFunctionalitySystem' | 'spotService' | 'statsService' | 'stop' | 'storyFollowUps' | 'storyPresentation' | 'storyService' | 'triggerSystem' | 'valueSystem' | 'visibilityEngine'>,hooks:WiringHooks,base:Foundation,options:Pick<GameInstanceOptions,'devLog'>) {
+  const { getRuleState,commerce }=base;
   g.devLog = new DevLog(options.devLog);
   // Affector 数据包校验警告（entry id 重复等）走统一 DevLog
   g.affectorEngine.devLog = g.devLog;
@@ -496,63 +498,77 @@ export function wireGameInstance(
     return Boolean(activeInit && g.registry.spotsOfInit(activeInit).includes(spotId));
   });
 
-  g.sessionService = new SessionService({
-    doTick: () => g.tick(),
-    canStart: () => Boolean(getRuleState().activeInit),
-    devLog: g.devLog,
-  });
-  g.itemService = new ItemService({
-    registry: g.registry,
-    mutations: g.mutations,
-    commit: g.mutations.commandCommit,
-    conditionSystem: g.conditionSystem,
-    effectEngine: g.effectEngine,
-    lootSystem: g.lootSystem,
-    getState: getRuleState,
-  });
-  g.enhancementService = new EnhancementService({
-    registry: g.registry,
-    mutations: g.mutations,
-    commit: g.mutations.commandCommit,
-    conditionSystem: g.conditionSystem,
-    effectEngine: g.effectEngine,
-    devLog: g.devLog,
-    getState: getRuleState,
-    getVisibility: () => g.visibilityEngine.getVisibility(getRuleState()),
-    refreshVisibility: hooks.refreshVisibility,
-    recheckAllAffectors: () => g.affectorEngine.recheckAll(),
-  });
-  g.charaProfileService = new CharaProfileService(g.registry, g.mutations, g.imageStore, getRuleState);
-  g.picService = new PicService(g.registry.pics, g.imageStore);
-  g.userThemeService = new UserThemeService(g.mutations, g.affectorEngine, g.picService, getRuleState);
-  g.shopService = new ShopService(g.registry, g.conditionSystem, g.valueSystem, g.mutations, g.spotFunctionalitySystem, getRuleState, commerce);
-  // 演出类 op 请求事件 → 领域服务分派（替代 EffectEngine 反向 handler，docs-824/08 T7）
-  new RuntimeEffectReactor(g.eventBus, g.colorSystem, entityPresentation, g.chatFlowService);
+  return {storyEntryReactions,storyFollowUps};
+}
 
+type SessionResources = Pick<GameInstanceMutable,'affectorEngine' | 'chatFlowService' | 'colorSystem' | 'conditionSystem' | 'devLog' | 'effectEngine' | 'eventBus' | 'imageStore' | 'lootSystem' | 'mutations' | 'registry' | 'spotFunctionalitySystem' | 'valueSystem' | 'visibilityEngine'> & {tick:GameInstanceMutable['tick'];refreshVisibility:WiringHooks['refreshVisibility']};
+function wireSessionAndEconomy(port:SessionResources,base:Foundation,presentation:Presentation){
+  const { affectorEngine,chatFlowService,colorSystem,conditionSystem,devLog,effectEngine,eventBus,imageStore,lootSystem,mutations,registry,spotFunctionalitySystem,valueSystem,visibilityEngine }=port;
+  const { getRuleState,commerce }=base;
+  const { entityPresentation }=presentation;
+  const sessionService = new SessionService({
+    doTick: () => port.tick(),
+    canStart: () => Boolean(getRuleState().activeInit),
+    devLog: devLog,
+  });
+  const itemService = new ItemService({
+    registry: registry,
+    mutations: mutations,
+    commit: mutations.commandCommit,
+    conditionSystem: conditionSystem,
+    effectEngine: effectEngine,
+    lootSystem: lootSystem,
+    getState: getRuleState,
+  });
+  const enhancementService = new EnhancementService({
+    registry: registry,
+    mutations: mutations,
+    commit: mutations.commandCommit,
+    conditionSystem: conditionSystem,
+    effectEngine: effectEngine,
+    devLog: devLog,
+    getState: getRuleState,
+    getVisibility: () => visibilityEngine.getVisibility(getRuleState()),
+    refreshVisibility: port.refreshVisibility,
+    recheckAllAffectors: () => affectorEngine.recheckAll(),
+  });
+  const charaProfileService = new CharaProfileService(registry, mutations, imageStore, getRuleState);
+  const picService = new PicService(registry.pics, imageStore);
+  const userThemeService = new UserThemeService(mutations, affectorEngine, picService, getRuleState);
+  const shopService = new ShopService(registry, conditionSystem, valueSystem, mutations, spotFunctionalitySystem, getRuleState, commerce);
+  // 演出类 op 请求事件 → 领域服务分派（替代 EffectEngine 反向 handler，docs-824/08 T7）
+  new RuntimeEffectReactor(eventBus, colorSystem, entityPresentation, chatFlowService);
+
+  return {sessionService,itemService,enhancementService,charaProfileService,picService,userThemeService,shopService};
+}
+
+function bindInitialStateAndObservations(resources:Pick<GameInstanceMutable,'affectorEngine' | 'colorEquipmentSystem' | 'colorSystem' | 'devLog' | 'eventBus' | 'gameNumSystem' | 'mutations' | 'passivePoolSystem' | 'statsService' | 'tagStatService' | 'triggerSystem' | 'visibilityEngine'>,hooks:Pick<WiringHooks,'getState'|'setState'>,reactions:Reactions) {
+  const {affectorEngine,colorEquipmentSystem,colorSystem,devLog,eventBus,gameNumSystem,mutations,passivePoolSystem,statsService,tagStatService,triggerSystem,visibilityEngine}=resources;
+  const { storyEntryReactions,storyFollowUps }=reactions;
   const initialState = createDefaultPlayerState();
   hooks.setState(initialState);
-  g.mutations.setState(initialState);
-  g.statsService.setState(initialState);
-  g.affectorEngine.setState(initialState);
-  g.triggerSystem.setState(initialState);
+  mutations.setState(initialState);
+  statsService.setState(initialState);
+  affectorEngine.setState(initialState);
+  triggerSystem.setState(initialState);
 
   // 在注册表加载后同步子系统
-  g.mutations.commandCommit.onRejectedDraft(() => {
+  mutations.commandCommit.onRejectedDraft(() => {
     const published = hooks.getState();
-    g.tagStatService.setState(published);
-    g.visibilityEngine.recomputeAll(published);
-    g.passivePoolSystem.rebuildIndex();
+    tagStatService.setState(published);
+    visibilityEngine.recomputeAll(published);
+    passivePoolSystem.rebuildIndex();
     storyEntryReactions.reconcileGroupsAfterDiscard();
     storyFollowUps.reconcileAfterDiscard();
-    g.gameNumSystem.buildAll(published);
+    gameNumSystem.buildAll(published);
   });
 
-  g.eventBus.observe('frameSettled', event => g.devLog.recordTick(event.result), 'frame-summary');
-  g.eventBus.observeAny((event) => {
+  eventBus.observe('frameSettled', event => devLog.recordTick(event.result), 'frame-summary');
+  eventBus.observeAny((event) => {
     console.debug(`[Event] ${event.type}`, event);
-    g.devLog.recordEvent(event, hooks.getState().totalFrames);
+    devLog.recordEvent(event, hooks.getState().totalFrames);
   });
 
   // 获得角色差分 / flag 变化后，自动重算色彩与色彩装备解锁（达成条件即入库存，闭环收集系统）
-  new ColorUnlockReactor(g.eventBus, g.colorSystem, g.colorEquipmentSystem);
+  new ColorUnlockReactor(eventBus, colorSystem, colorEquipmentSystem);
 }

@@ -1,7 +1,8 @@
 import { jsonArchiveEntry, writeZipArchive, type ArchiveEntry } from '../archive/archive-writer';
 import type { AuthorFile, AuthorPackPredecessor, AuthorRecoveryInput } from './pack-file-storage';
 import { parsePackManifest, type PackManifest } from './manifest';
-import { extractPackFiles, prepareRuntimeImport, type AuthorPackPreview, type PreparedPackImport } from './pack-authoring-source';
+import { extractPackFiles, prepareRuntimeImport, type PreparedPackImport } from './pack-authoring-source';
+import type { AuthorPackPreview } from './author-pack-preview';
 import { validateAuthorPaths } from './pack-file-storage';
 
 const manifestPath = 'editing-package.json';

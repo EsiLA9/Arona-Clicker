@@ -3,7 +3,8 @@ import ts from 'typescript';
 import path from 'node:path';
 import fs from 'node:fs';
 
-const root = path.resolve(process.argv[2] ?? process.cwd());
+const args = process.argv.slice(2);
+const root = path.resolve(args.find(a => !a.startsWith('--')) ?? process.cwd());
 const config = ts.getParsedCommandLineOfConfigFile(path.join(root, 'tsconfig.json'), {}, {
   ...ts.sys, onUnRecoverableConfigFileDiagnostic: diagnostic => { throw new Error(ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')); },
 });
@@ -11,17 +12,19 @@ if (!config) throw new Error('Cannot parse tsconfig');
 const program = ts.createProgram(config.fileNames, config.options);
 const checker = program.getTypeChecker();
 const rel = f => path.relative(root, f).split(path.sep).join('/');
-const controllerPath = 'src/ui/controller/controller.ts';
+// Optional fifth-group audit: same symbol walker, broader production scope.
+const gameInstance = args.includes('--game-instance');
+const controllerPath = gameInstance ? 'src/arona-clicker/runtime/runtime-game-instance.ts' : 'src/ui/controller/controller.ts';
+const className = gameInstance ? 'GameInstance' : 'UIController';
 const controllerFile = program.getSourceFile(path.join(root, controllerPath));
-const cls = controllerFile?.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'UIController');
-if (!cls) throw new Error('UIController class not found');
+const cls = controllerFile?.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === className);
+if (!cls) throw new Error(className + ' class not found');
 const classSymbol = checker.getSymbolAtLocation(cls.name);
 const actualSymbol = symbol => symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
 const classType = type => type?.getSymbol() === classSymbol || type?.isUnionOrIntersection() && type.types.some(classType);
 const isWhole = node => !!node && classType(checker.getTypeAtLocation(node));
 const line = node => node.getSourceFile().getLineAndCharacterOfPosition(node.getStart()).line + 1;
 const compact = node => node.getText().replace(/\s+/g, ' ').slice(0, 180);
-const sort = arr => [...new Set(arr)].sort();
 function insideCallback(node) {
   for (let n = node.parent; n; n = n.parent) {
     if (ts.isArrowFunction(n) || ts.isFunctionExpression(n)) return true;
@@ -46,7 +49,7 @@ function destination(node) {
 const consumers = [], composition = [];
 for (const source of program.getSourceFiles().slice().sort((a,b) => a.fileName.localeCompare(b.fileName))) {
   const file = rel(source.fileName);
-  if (!file.startsWith('src/ui/') || source.isDeclarationFile) continue;
+  if (!file.startsWith(gameInstance ? 'src/' : 'src/ui/') || source.isDeclarationFile) continue;
   const imports = [], declarations = [], accesses = [], forwards = [], aliases = [], borrowed = [], symbolReferences = [];
   function referencesClass(node) {
     let found = false;

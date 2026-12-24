@@ -10,7 +10,7 @@ export interface CharaProfileOverrides {
 }
 
 export function resolveCharaProfile(
-  registry: Registry,
+  registry: Pick<Registry,'characters'|'charaProfiles'>,
   charaCustom: Partial<Record<Character, CharaCustomOverride>> | undefined,
   getPicUrl: (pic: PicId) => string | undefined,
   character: Character | null,
@@ -35,7 +35,7 @@ interface NameResolved { text: string; id?: string; from: CharaProfile['nameFrom
 interface AvatarResolved { url?: string; id?: string; from: CharaProfile['avatarFrom'] }
 
 function resolveName(
-  registry: Registry,
+  registry: Pick<Registry,'characters'>,
   profile: CharaProfileDef | undefined,
   custom: CharaCustomOverride | undefined,
   character: Character | null,

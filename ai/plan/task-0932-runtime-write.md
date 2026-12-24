@@ -1,6 +1,6 @@
 # Task 0932 · 状态写入、命令提交与回执
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -37,4 +37,6 @@ command-commit、command-notifications、runtime-commit-observation、step-retry
 
 ## 8. 施工记录
 
-待施工。
+- 真实 CommandCommit.execute 仍独占顺序：write gate -> event batch -> participants draft -> domain decide / owner preflight -> ordered install -> advance revision / receipt notifying -> witness committed -> publishCommittedObservations -> receipt complete。command-delivery 只处理已提交的观察回调警告，不得触及写口；准备拒绝 reverse discard + derived projection repair，安装故障或回滚失败 quarantine；不增加第二份业务状态、回执或重试机制。
+- StateMutationService 的 published/draft 归 CommandStateOwner，保留原 root identity、copy-on-touch、安装与清理，授权入口仍先 assertWrite。StateMutationService 仅保留 domain 写法与 getter；与 0936 的区域入场受 CommandPreparation 约束、0937 的 shop writer 合同及 0938 装备纯计划兼容。GameWriteGate、step-retry、progress-owner、tag residue、command effect reactor 已有独立职责，不为减少 LOC 重建。
+- 实测 command-commit 3/3、command-notifications 7/7、runtime-commit-observation 1/1、step-retry 1/1、command-affector-integration 1/1；观察故障、拒绝、中途 required-affector failure 与旧实例写门禁均经过真实业务测试，聚合共 70/70。

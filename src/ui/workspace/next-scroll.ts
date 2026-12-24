@@ -1,5 +1,5 @@
 import type { GameReadModel } from '../../arona-clicker/contracts/index';
-import type { RuntimeUiReadModel } from '../../arona-clicker/runtime/runtime-ui-read-model';
+import type { RuntimeUiReadModel } from '../../arona-clicker/contracts/runtime/ui-read-model';
 
 /** Physical runtime lifetime, shared by Next page and plain reading positions. */
 export function nextPlayOwnerKey(input:{

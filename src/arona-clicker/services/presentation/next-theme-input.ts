@@ -8,30 +8,11 @@ import type { StoredCustomTheme } from '../../types/user-theme';
 import type { GroupSpec, Issue, Role, ThemeSpec } from '../../../engine/theme-next/types';
 import type { SurfaceSpec } from '../../../engine/theme-next/surface-contract';
 import type { ComponentPlacementDef } from '../../../engine/types/theme';
-import { compileContentTheme, type CompiledTheme, type CompileOptions, type FieldMap, type ThemeOwner, type ThemeContentCompileCache } from './next-theme-content';
+import { compileContentTheme, type ThemeContentCompileCache } from './next-theme-content';
+import type { CompileOptions, FieldMap, ThemeOwner } from '../../contracts/presentation/theme-content';
+import type { ThemeDisplayContext, ThemeSelection, ThemeInput, RawThemeSource } from '../../contracts/presentation/theme-input';
+import { customThemeBase, storedThemeDef } from './stored-theme-materialization';
 
-export interface ThemeDisplayContext {
-  viewId:string;mode:'game'|'selector'|'replay'|'editor';
-  initId?:string;areaId?:string;characterId?:string;owner?:string|null;focusId?:string;variant?:string;
-  contentRevision:string;sessionRevision:number;
-  selectorKind?:'init'|'global-enh';includeResumedArea?:boolean;resumedAreaId?:string;
-}
-export interface RawThemeSource extends CompileOptions {
-  theme:ThemeDef;sourceId:string;owner?:string;sourceKind?:string;pack?:string;type?:string;
-  revision?:string;group?:ColorGroupDef;
-}
-export interface ThemeSelection {
-  override?:RawThemeSource;
-  /** Explicitly inspect the declared scene regardless of player/transient selection. */
-  sceneOnly?:boolean;customThemeAvailable?:boolean;
-}
-export interface ThemeInput {
-  display:ThemeDisplayContext; local?:ThemeSpec<SurfaceSpec>;init?:ThemeSpec<SurfaceSpec>;
-  groups:ReadonlyMap<string,GroupSpec>;sourceKind:string;sourceId?:string;
-  issues:readonly Issue[];fieldMaps:readonly FieldMap[];
-  definition?:ThemeDef;override?:RawThemeSource;components:readonly ComponentPlacementDef[];
-  localContent?:CompiledTheme;initContent?:CompiledTheme;
-}
 type ThemeRegistry=Pick<Registry,'areas'|'inits'|'characterVariants'|'enhancements'|'themeDesigns'|'colorEquipments'|'colorGroups'|'initOwnerOf'|'areaOwnerOf'|'characterVariantOwnerOf'|'themeDeclarationSource'>;
 export interface ThemeTransientSources {
   preview?:RawThemeSource;
@@ -39,14 +20,12 @@ export interface ThemeTransientSources {
   temporary?:RawThemeSource;
 }
 function fromStored(stored:StoredCustomTheme,registry:ThemeRegistry):RawThemeSource {
-  let base:ThemeDef|undefined;
-  if(stored.baseThemeRef?.kind==='theme-design'&&stored.baseThemeRef.id)base=registry.themeDesigns.get(stored.baseThemeRef.id)?.theme;
-  if(stored.baseThemeRef?.kind==='color-group'&&stored.baseThemeRef.id)base={colorGroupId:stored.baseThemeRef.id};
+  const base=customThemeBase(registry,stored);
+  const {reach: _legacyReach, ...fields}=storedThemeDef(stored,base);
   return {sourceId:stored.id,sourceKind:'custom',type:'user-theme',revision:String(stored.updatedAt),scopes:stored.scopes,
     paletteUiEnabled:stored.paletteUiEnabled,backgroundLayerOrder:stored.backgroundLayerOrder,
-    theme:{...base,reach:stored.reach??base?.reach,palette:stored.palette??base?.palette,paletteV2:stored.paletteV2??base?.paletteV2,roleColors:{...base?.roleColors,...stored.roleColors},tokens:{...base?.tokens,...stored.tokens},
-      nodes:{...base?.nodes,...stored.nodes},background:stored.background??base?.background,presentation:stored.presentation??base?.presentation,
-      systemColorLayerIgnored:stored.systemColorLayerIgnored??base?.systemColorLayerIgnored}};
+    // Next expressly applies authored reach; Legacy's historical input keeps the base reach.
+    theme:{...base, reach:stored.reach??base?.reach, ...fields}};
 }
 const missing=(issues:Issue[],key:string,code:string,ref?:string)=>issues.push({code,ownerId:key,path:'selection',refs:ref?[ref]:[]});
 export function selectEntityThemeDeclaration(state:PlayerState,registry:ThemeRegistry,key:string,declared:ThemeDef|undefined,equipment:string|undefined,issues:Issue[],pack?:string):RawThemeSource|undefined{

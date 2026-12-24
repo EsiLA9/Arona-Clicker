@@ -1,4 +1,4 @@
-export { defaultDatapack } from './default-datapack';
+export { defaultDatapack, DEFAULT_INIT_ID } from './default-datapack';
 export { baseStoryHierarchy } from './story/story-hierarchy';
 export type { StoryContentTable, StoryContentCategoryDef, StoryContentPartDef, StoryContentChapterDef, StoryContentItem } from './story/story-hierarchy';
 export { RESOURCES } from './resources';
@@ -42,4 +42,3 @@ export { baseStories } from './story/stories';
 export { baseAffectorPacks } from './affector-packs';
 export { baseResourceDefinitions } from './resource-definitions';
 export { baseExtras } from './extras';
-export const DEFAULT_INIT_ID = 'base:init:schale_office';

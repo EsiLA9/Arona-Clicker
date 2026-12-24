@@ -13,7 +13,7 @@ import type { PanelState } from '../workspace/panel-state';
 import type { GamePagePreference } from '../workspace/game-page-contracts';
 import type { BackgroundView,PresentationView } from '../presentation/view-contracts';
 import type { StoryAuthoringPreviewProjection } from '../../arona-clicker/contracts/runtime/story-authoring';
-import type { ThemeInput } from '../../arona-clicker/services/presentation/next-theme-input';
+import type { ThemeInput } from '../../arona-clicker/contracts/presentation/theme-input';
 import type { LabSurfaceDiagnostic } from './theme-lab-draft';
 
 type ContextArgs=[selectorThemePolicy?:Parameters<typeof createUIContext>[3],mapFlow?:Parameters<typeof createUIContext>[4],viewOverride?:Parameters<typeof createUIContext>[5]];

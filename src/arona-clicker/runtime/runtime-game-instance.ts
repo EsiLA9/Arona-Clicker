@@ -1,3 +1,5 @@
+import { prepareCurrentRestoreDomains } from './prepare-current-restore';
+import { createRuntimeVariantBindings } from './runtime-variant-binding';
 import { readResourceAt } from '../state/resource-balances';
 import type { OfflineActivation, OfflineSettlementReceipt } from '../contracts/runtime/offline-production';
 import { captureAutomaticProductionRates, bindOfflineAccounts, compressOfflineProduction } from '../services/world/offline-production';
@@ -125,7 +127,7 @@ import { UserThemeService } from '../services/presentation/user-theme-service';
 import { ShopService } from '../services/economy/shop-service';
 import type { StoryFollowUpMount } from '../services/story/story-follow-up-mount';
 import { AreaMapQuery } from '../services/world/area-map-query';
-import { timedAffectorOwnerPresent, validateAuthoredTimedTriggerGrants, validateOwnedAffectorContent } from './owned-affector-sources';
+import { validateAuthoredTimedTriggerGrants, validateOwnedAffectorContent } from './owned-affector-sources';
 import { AreaMapCommandService } from '../services/world/area-map-commands';
 import type { AreaMapOpenResult } from '../contracts/world/area-map-query';
 import { AreaTravelGraph } from '../services/world/area-travel-routes';
@@ -140,11 +142,10 @@ import type { StoryCursorCollection } from '../../engine/contracts/story-cursor'
 import { rejectInput } from './checkpoint-json';
 import { GameWriteGate } from './game-write-gate';
 import type { CaptureCheckpointResult } from './current-save-codec';
-import { equalSessionBinding, planRestore, type RestoreIntent, type RestorePlan, type RestoreResult } from './restore-plan';
-import { globalPlayerFacts, worldPlayerFacts } from './player-checkpoint-facts';
-import { captureRuntimeCheckpoint, isLiveCheckpointCapture, materializeRuntimeProgress, validateSavedDraws, type SavedStoryFacts } from './runtime-checkpoint-state';
-import { canIsolateSavedSession, captureStoryFacts, domainCheck, EMPTY_SESSION, EMPTY_TIMED_EFFECTS, readCheckpointStats, readCheckpointStory,
-  readCurrentWorldTiming, sealSession, validateStoryWorld, verifySessionEnvelope, type SessionBindingLookup } from './runtime-checkpoint-domains';
+import { equalSessionBinding, type RestoreIntent, type RestorePlan, type RestoreResult } from './restore-plan';
+import { captureRuntimeCheckpoint, materializeRuntimeProgress, type SavedStoryFacts } from './runtime-checkpoint-state';
+import { captureStoryFacts, EMPTY_SESSION, EMPTY_TIMED_EFFECTS, readCheckpointStats,
+  readCurrentWorldTiming, sealSession, type SessionBindingLookup } from './runtime-checkpoint-domains';
 import { mergeTagOverrides, splitTagOverrides } from '../state/tag-residue';
 
 type MapRestoreInstall = Readonly<{
@@ -275,6 +276,7 @@ export class GameInstance {
   constructor(options: GameInstanceOptions = {}, write = new GameWriteGate('standalone')) {
     this.#writeGate = write;
     this.saveCodec = options.saveCodec ?? buildSaveData;
+    try {
     (options.wiring ?? wireGameInstance)(this, {
       getState: () => this._state,
       setState: next => { this.assertWriteAuthorized(); this._state = next; },
@@ -287,37 +289,18 @@ export class GameInstance {
         return preparedDefinitionOrigin(content, table, id);
       },
     }, options);
-    const variantTranslation = new VariantTranslationService({
-      content: options.variantTranslationContentResolver,
-      getState: () => this._state,
-      getVariant: id => {
-        const variant = this.registry.characterVariants.get(id);
-        return variant ? { id: variant.id, proto: variant.proto } : undefined;
-      },
+    const variants=createRuntimeVariantBindings({
+      content:options.variantTranslationContentResolver,getState:()=>this._state,
+      getVariant:id=>this.registry.characterVariants.get(id),
+      authorize:work=>this.runAuthorized(work),
     });
-    this.variantTranslation = Object.freeze({
-      preview: (request: Parameters<VariantTranslationPort['preview']>[0]) => this.runAuthorized(() => variantTranslation.preview(request)),
-      confirm: (token: string) => this.runAuthorized(() => variantTranslation.confirm(token)),
-      restore: (snapshot: unknown) => this.runAuthorized(() => variantTranslation.restore(snapshot)),
-    });
-    this._variantTranslationService = variantTranslation;
-    const variantTraining = new VariantTrainingService({
-      getState: () => this._state,
-      getVariant: id => this.registry.characterVariants.get(id),
-    });
-    this.variantTrainingService = variantTraining;
-    this.variantTraining = Object.freeze({
-      getView: () => variantTraining.getView(),
-      preview: (source: Parameters<VariantTrainingPort['preview']>[0]) => this.runAuthorized(() => variantTraining.preview(source)),
-      start: (token: string) => this.runAuthorized(() => variantTraining.start(token)),
-      commitRound: (version: number) => this.runAuthorized(() => variantTraining.commitRound(version)),
-      save: () => variantTraining.save(),
-      load: (checkpoint: unknown) => this.runAuthorized(() => variantTraining.load(checkpoint)),
-    });
-    this.eventBus.on('initEntered', () => {
+    this.variantTranslation=variants.translationPort;
+    this._variantTranslationService=variants.translation;
+    this.variantTrainingService=variants.training;
+    this.variantTraining=variants.trainingPort;
+    this.eventBus.on('initEntered',()=>{
       this.engineWitness.stop();
-      variantTranslation.invalidatePreviews();
-      variantTraining.reset();
+      variants.translation.invalidatePreviews();variants.training.reset();
     });
     this.replaceMapRunOwner();
     this._mapRunQuery = createMapWorkspaceQuery(() => ({
@@ -372,6 +355,10 @@ export class GameInstance {
         getRevision: () => this.triggerSystem.getDefinitionsRevision(),
       },
     });
+    } catch(error) {
+      try { this.dispose(); } catch (releaseError) { console.warn('[GameInstance] 装配失败清理：',releaseError); }
+      throw error;
+    }
   }
 
   // --- 访问器 ---
@@ -1359,17 +1346,17 @@ export class GameInstance {
     this.readWitnessHost = undefined;
     this.resolveWitnessSource = undefined;
     const resources = [
-      () => this.stop(),
-      () => this._variantTranslationService.invalidatePreviews(),
-      () => this.variantTrainingService.reset(),
-      () => this.storyService.dispose(),
-      () => this.#operationRuntimeOwner.dispose(),
-      () => { this.#mapRunOwner.dispose(); this.#trainingScenario = null; },
-      () => this.gameNumSystem.dispose(),
-      () => this.affectorEngine.dispose(),
-      () => this.triggerSystem.dispose(),
-      () => this.eventBus.clear(),
-      () => this.imageStore.clear(),
+      () => { if(this.sessionService)this.stop(); },
+      () => this._variantTranslationService?.invalidatePreviews(),
+      () => this.variantTrainingService?.reset(),
+      () => this.storyService?.dispose(),
+      () => this.#operationRuntimeOwner?.dispose(),
+      () => { this.#mapRunOwner?.dispose(); this.#trainingScenario = null; },
+      () => this.gameNumSystem?.dispose(),
+      () => this.affectorEngine?.dispose(),
+      () => this.triggerSystem?.dispose(),
+      () => this.eventBus?.clear(),
+      () => this.imageStore?.clear(),
     ];
     for (const release of resources) {
       try { release(); }
@@ -1616,54 +1603,12 @@ export class GameInstance {
     }
     this.#issuedCurrentRestore = undefined;
     const lookup = this.currentBindingLookup(basis, bindingOf);
-    const trustedLive = intent.kind === 'adopt-continue' && isLiveCheckpointCapture(input);
-    const mayHold = (world: WorldCheckpoint, domain: 'map' | 'operation') =>
-      trustedLive || (intent.kind === 'startup' || intent.kind === 'committed') && world[domain].kind === 'held';
-    let global: ReturnType<typeof globalPlayerFacts> | undefined;
-    const result = planRestore(input, { basis, definitions: this.registry }, intent, {
-      global: checkpoint => domainCheck(() => {
-        readCheckpointStats(checkpoint.stats, checkpoint.worlds);
-        validateSavedDraws(checkpoint);
-        global = globalPlayerFacts(checkpoint.global);
-        return null;
-      }),
-      story: world => domainCheck(() => readCheckpointStory(world, (cursor, facts) => {
-        this.storyService.validateCursors(cursor, { worldProgressId: world.worldProgressId, storyLog: facts.storyLog, gachaSeed: global!.gachaSeed });
-        validateStoryWorld(cursor, world.initId, this.registry);
-      })),
-      map: {
-        lookup: key => lookup('map', key),
-        prepare: (material, world, availability) => {
-          if (availability.kind !== 'matching' && mayHold(world, 'map') && canIsolateSavedSession('map', material)) {
-            return { status: 'isolated' as const };
-          }
-          return domainCheck(() => {
-            verifySessionEnvelope('map', material);
-            if (availability.kind !== 'matching') rejectInput('session-unproven', '$.worlds.map',
-              'The saved MapRun cannot be verified against the selected rules.');
-            return this.prepareBoundMapSession(material.data, material.binding.key, this.proposedWorld(world, global!));
-          });
-        },
-      },
-      operation: {
-        lookup: key => lookup('operation', key),
-        prepare: (material, world, availability) => {
-          if (availability.kind !== 'matching' && mayHold(world, 'operation') && canIsolateSavedSession('operation', material)) {
-            return { status: 'isolated' as const };
-          }
-          return domainCheck(() => {
-            verifySessionEnvelope('operation', material);
-            if (availability.kind !== 'matching') rejectInput('session-unproven', '$.worlds.operation',
-              'The saved Operation cannot be verified against the selected rules.');
-            return this.prepareBoundOperationSession(material.data, world.initId, this.#operationRecovery);
-          });
-        },
-      },
-      effects: world => domainCheck(() => {
-        const proposed = this.proposedWorld(world, global!);
-        return this.affectorEngine.prepareTimedRestore(world.effects, world.initId, world.totalFrames,
-          source => timedAffectorOwnerPresent(proposed, source));
-      }),
+    const result = prepareCurrentRestoreDomains(input,basis,intent,lookup,{
+      registry:this.registry,
+      validateCursors:(cursor,facts)=>this.storyService.validateCursors(cursor,facts),
+      prepareMap:(data,key,proposed)=>this.prepareBoundMapSession(data,key,proposed),
+      prepareOperation:(data,init)=>this.prepareBoundOperationSession(data,init,this.#operationRecovery),
+      prepareTimedRestore:(...args)=>this.affectorEngine.prepareTimedRestore(...args),
     });
     if (result.status === 'ready') this.#issuedCurrentRestore = result.plan;
     return result;
@@ -1724,15 +1669,7 @@ export class GameInstance {
     this.initService.reconcileInformationRevealWatches(false);
   }
 
-  private proposedWorld(world: WorldCheckpoint, global: ReturnType<typeof globalPlayerFacts>): PlayerState {
-    const { extras: initExtras, ...facts } = worldPlayerFacts(world.facts);
-    return {
-      ...global, ...facts, initExtras, activeInit: world.initId, totalFrames: world.totalFrames,
-      worldProgressId: world.worldProgressId, progressId: 'proposed-world', storyLog: [], passiveDrawCursor: world.random.passivePool.cursor,
-      spotLevels: { ...global.spotLevels, ...facts.spotLevels },
-      unlockedEnhancements: [...global.unlockedEnhancements, ...facts.unlockedEnhancements],
-    };
-  }
+
 
 
   private restoreMainMap(snapshot: SaveData['mapRun']): import('../contracts/map/map-run').MapRunRestoreResult {

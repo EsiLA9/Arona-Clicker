@@ -1,7 +1,9 @@
 import { assertAuthorJsonRewrite } from '../authoring/json-source';
 import {serializeArchiveJson} from '../archive/archive-writer';
 import {entityFilePath,validateEntityFile} from './entity-file-layout';
-import {editableWorkingFile,workingFileText,workingJsonRewriteText,type PackWorkingCopies,type PackWorkingCopy} from './working-copy';
+import { editableWorkingFile, workingFileText, workingJsonRewriteText } from './working-source';
+import { type PackWorkingCopies } from './working-copy';
+import { type PackWorkingCopy } from './working-copy-contract';
 import {isAuthorControl} from './author-organization';
 
 export function writeResourceDefinition(copies:Pick<PackWorkingCopies, 'writeFrom'>, copy:PackWorkingCopy, value:Record<string,unknown>,

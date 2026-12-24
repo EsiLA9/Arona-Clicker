@@ -1,5 +1,6 @@
 import { declarationKey } from '../datapack/declarations';
-import { projectRecord, type DefinitionRecord, type ProjectRead } from '../datapack/project-source';
+import { projectRecord } from '../datapack/project-value';
+import { type DefinitionRecord, type ProjectRead } from '../datapack/project-contract';
 
 export interface DeclarationRef {
   readonly packageRef: string;

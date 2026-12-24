@@ -5,9 +5,10 @@ import { attestAuthorPin } from './author-source-proof';
 import type { AuthorSwitchDraftRequest, AuthorSwitchDraftStamp } from './author-switch-draft';
 import { scopeCommit } from './manifest-scope';
 import { PackManager, packEditingMode, storedPackContentDigest, type AppliedPackSnapshot, type PackConfigurationDraft, type PackManagerSnapshot, type StoredPack } from './pack-manager';
-import { IndexedDbPackSnapshotStore, type AsyncPackSnapshotStore, type PackSnapshotStore } from './pack-storage';
+import type { AuthorFileStore, AsyncPackSnapshotStore, PackSnapshotStore } from './pack-storage-contract';
 import type { AuthorDirectoryChange, AuthorFile, AuthorFileCommit, AuthorPackRoot } from './pack-file-storage';
-import { forkAuthorFiles, generateAuthorFiles, prepareRuntimeImport, type AuthorPackPreview, type PreparedPackImport } from './pack-authoring-source';
+import { forkAuthorFiles, generateAuthorFiles, prepareRuntimeImport, type PreparedPackImport } from './pack-authoring-source';
+import type { AuthorPackPreview } from './author-pack-preview';
 import { archiveAuthorRevision, type PreparedEditableArchive } from './pack-editable-archive';
 import { AuthorWriteConflict, type AuthorBatch, type AuthorSaveReceipt, type SavedStamp } from './author-save-contract';
 
@@ -89,11 +90,11 @@ export class PackageLibrary {
     }
   }
 
-  get hasAuthorFileStorage(): boolean { return this.asyncStore instanceof IndexedDbPackSnapshotStore; }
+  get hasAuthorFileStorage(): boolean { return this.asyncStore?.authorFiles !== undefined; }
 
-  private authorStore(): IndexedDbPackSnapshotStore {
-    if (!(this.asyncStore instanceof IndexedDbPackSnapshotStore)) throw new Error('浏览器作者文件存储不可用。');
-    return this.asyncStore;
+  private authorStore(): AuthorFileStore {
+    if (!this.asyncStore?.authorFiles) throw new Error('浏览器作者文件存储不可用。');
+    return this.asyncStore.authorFiles;
   }
 
   private async publishFiles(pack: StoredPack, change: Extract<AuthorDirectoryChange, { kind: 'create' }>): Promise<StoredPack> {
@@ -325,9 +326,10 @@ export class PackageLibrary {
 
   async readAuthorContentModes(recordId: string, recordEpoch: string, mod: string) {
     const owner = this.packForContentMode(recordId, recordEpoch, mod);
+    const directory = this.asyncStore;
     const store = this.authorStore();
     const rows = await store.readAuthorContentModes(recordId, recordEpoch);
-    if (owner !== this.manager.getPack(recordId) || store !== this.asyncStore) {
+    if (owner !== this.manager.getPack(recordId) || directory !== this.asyncStore || store !== this.asyncStore?.authorFiles) {
       throw new AuthorWriteConflict('record-replaced', '读取期间编辑包已变化。');
     }
     if (rows.some(({ key, mode }) => key.mod !== mod || !key.id || !isContentType(key.type)
@@ -354,19 +356,21 @@ export class PackageLibrary {
   async readAuthorLastRunnable(recordId: string, key: ContentId): Promise<AuthorLastRunnable | undefined> {
     const owner = this.manager.getPack(recordId);
     if (!owner?.authorFiles || owner.manifest.modName !== key.mod || !this.hasAuthorFileStorage) return;
+    const directory = this.asyncStore;
     const store = this.authorStore();
     const result = await store.readAuthorLastRunnable(recordId, key);
-    return this.manager.getPack(recordId) === owner && store === this.asyncStore && result?.recordEpoch === owner.authorRecordEpoch
+    return this.manager.getPack(recordId) === owner && directory === this.asyncStore && store === this.asyncStore?.authorFiles && result?.recordEpoch === owner.authorRecordEpoch
       ? result : undefined;
   }
 
   async recordAuthorLastRunnable(rows: readonly AuthorLastRunnable[], isCurrent: () => boolean): Promise<boolean> {
     if (!rows.length) return isCurrent();
     if (!this.hasAuthorFileStorage) return false;
+    const directory = this.asyncStore;
     const store = this.authorStore();
     const vector = rows.map(({ recordId, recordEpoch, key }) => ({ recordId, recordEpoch, mod: key.mod }));
     const owners = new Map(vector.map(row => [row.recordId, this.manager.getPack(row.recordId)]));
-    const same = () => store === this.asyncStore && isCurrent() && vector.every(({ recordId, recordEpoch, mod }) => {
+    const same = () => directory === this.asyncStore && store === this.asyncStore?.authorFiles && isCurrent() && vector.every(({ recordId, recordEpoch, mod }) => {
       const owner = owners.get(recordId);
       return Boolean(owner?.authorFiles && packEditingMode(owner) === 'editing' && owner.authorRecordEpoch === recordEpoch
         && owner.manifest.modName === mod && owner === this.manager.getPack(recordId));
@@ -798,7 +802,7 @@ export class PackageLibrary {
   savePack(...args: Parameters<PackManager['savePack']>) {
     const current = this.manager.getPack(args[0].id);
     if (current?.authorFiles || current && packEditingMode(current) === 'editing'
-      && this.asyncStore instanceof IndexedDbPackSnapshotStore && this.asyncStore.legacyAuthoringRetired) {
+      && this.asyncStore?.authorFiles?.legacyAuthoringRetired) {
       throw new Error('请通过该包的作者文件保存内容。');
     }
     return this.recordChange(this.manager.savePack(...args));

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import {describe,it,expect,vi} from 'vitest';
-import type {ThemeInput} from '../../../src/arona-clicker/services/presentation/next-theme-input';
+import type {ThemeInput} from '../../../src/arona-clicker/contracts/presentation/theme-input';
 import type {GameReadModel} from '../../../src/arona-clicker/contracts/runtime/runtime';
 import {NextThemeSession,type NextThemeSessionHost} from '../../../src/ui/controller/next-theme-session';
 import {collectNextConsumerPlans,ConsumerThemeCache} from '../../../src/ui/presentation/next-consumer-bindings';

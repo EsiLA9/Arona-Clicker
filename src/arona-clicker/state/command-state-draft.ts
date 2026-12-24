@@ -45,3 +45,26 @@ export function prepareCommandState(live: PlayerState) {
 
   return { state, install };
 }
+
+/** Owns the rule draft while retaining the sole published state root. */
+export class CommandStateOwner {
+  private published:PlayerState|null=null;
+  private draft?:PlayerState;
+  get workState(){ return this.draft; }
+  get current():PlayerState {
+    if(!this.published)throw new Error('StateMutationService is not initialized');
+    return this.draft??this.published;
+  }
+  replace(state:PlayerState):void {
+    if(this.draft)throw new Error('CannotReplaceStateDuringCommand');
+    this.published=state;
+  }
+  begin(){
+    const draft=prepareCommandState(this.current);
+    this.draft=draft.state;
+    return {
+      install:()=>{draft.install();this.draft=undefined;},
+      discard:()=>{this.draft=undefined;},
+    };
+  }
+}

@@ -1,3 +1,5 @@
+import type { CommandCommitPort, CommandPreparation } from './command-outcome';
+import type { GameEvent } from '../../../engine/types/events';
 import type { CommerceLedgerRow } from '../economy/commerce-history';
 import type { PaymentAuthorization, PaymentRow } from '../economy/payment';
 import type { StateMutationPort } from '../../../engine/contracts/mutation';
@@ -41,8 +43,19 @@ export interface SpotTransactionCommit {
 export interface InitMutationPort extends StateMutationHostPort, PaymentMutationPort {
   assertWriteAuthorized(): void;
   commitInitSettlement(initId: string, payment: PaymentAuthorization): readonly CommerceLedgerRow[];
+  recordAreaArrival(context: CommandPreparation, areaId: string): {firstVisit:boolean};
   unlockInit(initId: string): boolean;
   setSpotLevel(spotId: string, level: number): void;
+}
+
+export interface ShopSettlementCommit {
+  payment: PaymentAuthorization;
+  records: readonly { lifetime: 'global' | 'init'; key: string; quantity: number }[];
+  purchasedEvents: readonly Extract<GameEvent, { type: 'shopPurchased' }>[];
+}
+export interface ShopMutationPort extends PaymentMutationPort {
+  readonly commandCommit: CommandCommitPort;
+  commitShopSettlement(commit: ShopSettlementCommit): readonly CommerceLedgerRow[];
 }
 
 export interface GachaMutationPort extends PaymentMutationPort {

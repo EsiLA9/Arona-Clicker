@@ -1,0 +1,467 @@
+[
+  {
+    "status": "success",
+    "step": 1,
+    "partyHp": [
+      {
+        "characterId": "shiroko",
+        "currentHp": 8
+      },
+      {
+        "characterId": "serika",
+        "currentHp": 8
+      }
+    ],
+    "teamResources": [
+      {
+        "resourceId": "coins",
+        "value": 5
+      }
+    ],
+    "receipt": {
+      "requestId": "right-now",
+      "operationId": "operation:UUID1:1",
+      "choiceKey": "[[],[],null,null]",
+      "executionContractId": "AG-1",
+      "commandVersion": 0,
+      "resultingCommitVersion": 1,
+      "nodeId": "last",
+      "round": 1,
+      "draftVersion": 0,
+      "settlements": [
+        {
+          "characterId": "shiroko",
+          "actionId": "finish",
+          "targetCharacterId": null,
+          "targetEnemyId": "dummy",
+          "additionalTarget": null,
+          "overrideKind": null,
+          "playerCostSpent": 0,
+          "resourceChanges": [],
+          "hpChanges": [
+            {
+              "scope": "enemy",
+              "enemyId": "dummy",
+              "delta": -1
+            }
+          ]
+        },
+        {
+          "characterId": "serika",
+          "actionId": null,
+          "targetCharacterId": null,
+          "additionalTarget": null,
+          "overrideKind": null,
+          "playerCostSpent": 0,
+          "resourceChanges": []
+        }
+      ],
+      "enemyActions": [
+        {
+          "enemyId": "dummy",
+          "actionId": "enemy-start",
+          "targetCharacterId": "shiroko",
+          "resourceChanges": [],
+          "hpChanges": [
+            {
+              "scope": "party",
+              "characterId": "shiroko",
+              "delta": -1
+            }
+          ]
+        }
+      ],
+      "schedulerFormatVersion": 5,
+      "schedulerStartSnapshot": {
+        "runId": "map-run-UUID2",
+        "mapId": "test:map:sequential-order",
+        "party": [
+          {
+            "characterId": "shiroko",
+            "variantId": "Shiroko"
+          },
+          {
+            "characterId": "serika",
+            "variantId": "Serika"
+          }
+        ],
+        "partyAgility": [
+          {
+            "characterId": "shiroko",
+            "agility": 0
+          },
+          {
+            "characterId": "serika",
+            "agility": 0
+          }
+        ],
+        "partyHp": [
+          {
+            "characterId": "shiroko",
+            "currentHp": 9
+          },
+          {
+            "characterId": "serika",
+            "currentHp": 8
+          }
+        ],
+        "playerCost": 0,
+        "actorResources": [],
+        "teamResources": [
+          {
+            "resourceId": "coins",
+            "value": 5
+          }
+        ],
+        "encounter": {
+          "nodeId": "last",
+          "round": 1,
+          "hands": [
+            {
+              "characterId": "shiroko",
+              "actionIds": [
+                "finish"
+              ]
+            },
+            {
+              "characterId": "serika",
+              "actionIds": []
+            }
+          ],
+          "enemyHands": [
+            {
+              "enemyId": "dummy",
+              "actionIds": [
+                "enemy-start"
+              ]
+            }
+          ],
+          "enemyActorResources": [],
+          "enemyTeamResources": [],
+          "overrides": [],
+          "targetSelections": [],
+          "abilityDraft": null,
+          "itemDraft": null,
+          "enemies": [
+            {
+              "enemyId": "dummy",
+              "currentHp": 1
+            }
+          ],
+          "enemyAgility": [
+            {
+              "enemyId": "dummy",
+              "agility": 0
+            }
+          ],
+          "draftVersion": 0,
+          "drawCursorStart": 0,
+          "randomState": {
+            "algorithm": "gameplay-b-hand-splitmix64-v1",
+            "seed": 1342177280,
+            "cursor": 2
+          },
+          "effectRandomState": {
+            "algorithm": "counter-addressed-murmur3-fmix32-v1",
+            "seed": 2316860389,
+            "cursor": 0
+          },
+          "locals": {
+            "counters": {},
+            "flags": {}
+          },
+          "statuses": []
+        }
+      },
+      "schedulerTerminal": {
+        "outcome": "victory",
+        "checkpoint": "afterSource",
+        "executionIndex": 1
+      },
+      "executionSequence": [
+        {
+          "executionIndex": 0,
+          "sourceKey": "[\"map-run-UUID2\",\"test:map:sequential-order\",\"last\",null,1,\"enemyAction\",\"dummy\",\"enemy-start\"]",
+          "sourceKind": "enemyAction",
+          "owner": {
+            "kind": "enemy",
+            "id": "dummy"
+          },
+          "actionId": "enemy-start",
+          "cardRef": {
+            "kind": "card",
+            "id": "[\"hand\",\"enemy\",\"dummy\",\"enemy-start\"]",
+            "scope": {
+              "runId": "map-run-UUID2",
+              "mapId": "test:map:sequential-order",
+              "nodeId": "last",
+              "activityId": null,
+              "round": 1
+            }
+          },
+          "baseAgility": 8,
+          "actorAgility": 0,
+          "finalAgility": 8,
+          "sideRank": 1,
+          "sourceRank": 0,
+          "ownerDeclarationIndex": 0,
+          "logicalIndex": 0,
+          "target": {
+            "kind": "partyCharacter",
+            "characterId": "shiroko"
+          },
+          "additionalTarget": null,
+          "skipReason": null,
+          "playerCostSpent": 0,
+          "itemConsumed": false,
+          "resourceChanges": [],
+          "hpChanges": [
+            {
+              "scope": "party",
+              "characterId": "shiroko",
+              "delta": -1
+            }
+          ]
+        },
+        {
+          "executionIndex": 1,
+          "sourceKey": "[\"map-run-UUID2\",\"test:map:sequential-order\",\"last\",null,1,\"partyAction\",\"shiroko\",\"finish\"]",
+          "sourceKind": "partyAction",
+          "owner": {
+            "kind": "partyCharacter",
+            "id": "shiroko"
+          },
+          "actionId": "finish",
+          "cardRef": {
+            "kind": "card",
+            "id": "[\"hand\",\"partyCharacter\",\"shiroko\",\"finish\"]",
+            "scope": {
+              "runId": "map-run-UUID2",
+              "mapId": "test:map:sequential-order",
+              "nodeId": "last",
+              "activityId": null,
+              "round": 1
+            }
+          },
+          "baseAgility": 1,
+          "actorAgility": 0,
+          "finalAgility": 1,
+          "sideRank": 0,
+          "sourceRank": 0,
+          "ownerDeclarationIndex": 0,
+          "logicalIndex": 0,
+          "target": {
+            "kind": "enemy",
+            "enemyId": "dummy"
+          },
+          "additionalTarget": null,
+          "skipReason": null,
+          "playerCostSpent": 0,
+          "itemConsumed": false,
+          "resourceChanges": [],
+          "hpChanges": [
+            {
+              "scope": "enemy",
+              "enemyId": "dummy",
+              "delta": -1
+            }
+          ]
+        }
+      ],
+      "plannedEffectRandomState": {
+        "algorithm": "counter-addressed-murmur3-fmix32-v1",
+        "seed": 2316860389,
+        "cursor": 0
+      },
+      "programReceiptVersion": 1,
+      "effectScope": {
+        "runId": "map-run-UUID2",
+        "mapId": "test:map:sequential-order",
+        "nodeId": "last",
+        "activityId": null,
+        "round": 1
+      },
+      "programVisitCount": 2,
+      "programVisits": [
+        {
+          "sourceKey": "[\"enemy\",\"dummy\"]",
+          "source": {
+            "kind": "enemy",
+            "id": "dummy"
+          },
+          "actionId": "enemy-start",
+          "path": "actions.enemy-start.effectProgram.resolve[0]",
+          "kind": "statement",
+          "mode": "program"
+        },
+        {
+          "sourceKey": "shiroko",
+          "source": {
+            "kind": "partyCharacter",
+            "id": "shiroko"
+          },
+          "actionId": "finish",
+          "path": "actions.finish.effectProgram.resolve[0]",
+          "kind": "statement",
+          "mode": "program"
+        }
+      ],
+      "plannedLocals": {
+        "counters": {},
+        "flags": {}
+      },
+      "effectTrace": [
+        {
+          "sourceKey": "[\"enemy\",\"dummy\"]",
+          "actionId": "enemy-start",
+          "path": "actions.enemy-start.effectProgram.resolve[0]",
+          "op": "damage",
+          "identity": {
+            "kind": "partyCharacter",
+            "id": "shiroko"
+          },
+          "before": 9,
+          "after": 8,
+          "amount": 1,
+          "delta": -1,
+          "source": {
+            "kind": "enemy",
+            "id": "dummy"
+          },
+          "mode": "program"
+        },
+        {
+          "sourceKey": "shiroko",
+          "actionId": "finish",
+          "path": "actions.finish.effectProgram.resolve[0]",
+          "op": "damage",
+          "identity": {
+            "kind": "enemy",
+            "id": "dummy"
+          },
+          "before": 1,
+          "after": 0,
+          "amount": 2,
+          "delta": -1,
+          "source": {
+            "kind": "partyCharacter",
+            "id": "shiroko"
+          },
+          "mode": "program"
+        }
+      ]
+    }
+  },
+  {
+    "status": "success",
+    "step": 1,
+    "partyHp": [
+      {
+        "characterId": "shiroko",
+        "currentHp": 9
+      },
+      {
+        "characterId": "serika",
+        "currentHp": 8
+      }
+    ],
+    "teamResources": [
+      {
+        "resourceId": "coins",
+        "value": 5
+      }
+    ],
+    "receipt": {
+      "requestId": "right-now",
+      "operationId": "operation:UUID1:2",
+      "choiceKey": "[[],[],null,null]",
+      "executionContractId": "E1-GROUPED-1",
+      "commandVersion": 0,
+      "resultingCommitVersion": 1,
+      "nodeId": "last",
+      "round": 1,
+      "draftVersion": 0,
+      "settlements": [
+        {
+          "characterId": "shiroko",
+          "actionId": "finish",
+          "targetCharacterId": null,
+          "targetEnemyId": "dummy",
+          "overrideKind": null,
+          "playerCostSpent": 0,
+          "resourceChanges": [],
+          "hpChanges": [
+            {
+              "scope": "enemy",
+              "enemyId": "dummy",
+              "delta": -1
+            }
+          ]
+        },
+        {
+          "characterId": "serika",
+          "actionId": null,
+          "targetCharacterId": null,
+          "overrideKind": null,
+          "playerCostSpent": 0,
+          "resourceChanges": []
+        }
+      ],
+      "enemyActions": [
+        {
+          "enemyId": "dummy",
+          "actionId": "enemy-start",
+          "skipReason": "defeated",
+          "resourceChanges": []
+        }
+      ],
+      "programReceiptVersion": 1,
+      "effectScope": {
+        "runId": "map-run-UUID3",
+        "mapId": "test:map:grouped-order",
+        "nodeId": "last",
+        "activityId": null,
+        "round": 1
+      },
+      "programVisitCount": 1,
+      "programVisits": [
+        {
+          "sourceKey": "shiroko",
+          "source": {
+            "kind": "partyCharacter",
+            "id": "shiroko"
+          },
+          "actionId": "finish",
+          "path": "actions.finish.effectProgram.resolve[0]",
+          "kind": "statement",
+          "mode": "program"
+        }
+      ],
+      "plannedLocals": {
+        "counters": {},
+        "flags": {}
+      },
+      "effectTrace": [
+        {
+          "sourceKey": "shiroko",
+          "actionId": "finish",
+          "path": "actions.finish.effectProgram.resolve[0]",
+          "op": "damage",
+          "identity": {
+            "kind": "enemy",
+            "id": "dummy"
+          },
+          "before": 1,
+          "after": 0,
+          "amount": 2,
+          "delta": -1,
+          "source": {
+            "kind": "partyCharacter",
+            "id": "shiroko"
+          },
+          "mode": "program"
+        }
+      ]
+    }
+  }
+]

@@ -9,7 +9,7 @@ import type { ColorEquipmentMutationPort } from '../../contracts/runtime/mutatio
 /** AronaClicker 色彩装备领域服务。 */
 export class ColorEquipmentSystem {
   constructor(
-    private readonly registry: Registry,
+    private readonly registry: Pick<Registry,'colorEquipments'|'colorGroups'>,
     private readonly mutations: ColorEquipmentMutationPort,
     private readonly getState: () => PlayerState,
     private readonly checkCondition: (expr: Condition | ConditionGroup, state: PlayerState) => boolean,

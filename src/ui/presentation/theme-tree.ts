@@ -2,7 +2,7 @@ import { legacyGroupSlots, legacyThemePalette, legacyRoleColors } from '../../en
 import {
   resolveTheme,
   themeContributionFromThemeDef,
-} from '../../arona-clicker/services/progression/color-system';
+} from '../../arona-clicker/services/presentation/legacy-theme-rules';
 import type {
   ColorGroupId,
   ThemeDef,

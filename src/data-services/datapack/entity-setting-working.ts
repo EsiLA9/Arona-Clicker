@@ -2,7 +2,9 @@ import { assertAuthorJsonRewrite, parseAuthorJsonForRewrite } from '../authoring
 import { serializeArchiveJson } from '../archive/archive-writer';
 import { isAuthorControl } from './author-organization';
 import { configPaths, validateEntityFile } from './entity-file-layout';
-import { editableWorkingFile, workingFileText, workingJsonRewriteText, type PackWorkingCopies, type PackWorkingCopy } from './working-copy';
+import { editableWorkingFile, workingFileText, workingJsonRewriteText } from './working-source';
+import { type PackWorkingCopies } from './working-copy';
+import { type PackWorkingCopy } from './working-copy-contract';
 
 export type Setting = keyof typeof configPaths;
 export function readSetting(copy:PackWorkingCopy,key:Setting) {

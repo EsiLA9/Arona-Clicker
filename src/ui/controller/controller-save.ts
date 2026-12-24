@@ -1,19 +1,11 @@
 import type { SaveData } from '../../arona-clicker/contracts/runtime/save-data';
-import type { RestoreHold } from '../../arona-clicker/runtime/restore-plan';
+import type { RestoredProgressReceipt,RuntimeProgressPort } from '../../arona-clicker/contracts/runtime/progress-port';
 import type { ToastService } from '../components/shared/toast';
 
 type Presentation=Pick<SaveData,'chatHistories'>;
-export interface LoadedProgress {
-  readonly presentation?:Presentation;
-  readonly holds:readonly Pick<RestoreHold,'domain'|'reason'>[];
-}
+export type LoadedProgress=RestoredProgressReceipt;
 export interface SaveActionPorts {
-  readonly progress:{
-    readonly hasPersistentSession:boolean;
-    persistProgress?(data:Presentation):Promise<void>;
-    restoreProgress?(selected?:DurableHead):Promise<LoadedProgress>;
-    resetSavedProgress?(selected?:DurableHead):Promise<void>;
-  };
+  readonly progress:Pick<RuntimeProgressPort,'hasPersistentSession'> & Partial<Pick<RuntimeProgressPort,'persistProgress'|'restoreProgress'|'resetSavedProgress'>>;
   readonly toast:Pick<ToastService,'show'>;
   captureOwnership(reset:boolean):()=>boolean;
   collectPresentation():Presentation;

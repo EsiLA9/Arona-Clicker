@@ -1,16 +1,18 @@
 import { snapshotSource } from './source-snapshot';
 import { serializeArchiveJson } from '../archive/archive-writer';
-import { buildContent, compiledProject } from './content-build';
+import { buildContent } from './content-build';
+import { compiledProject } from './compiled-project';
 import { updateScope } from './manifest-scope';
 import { matchesDefinitionTable } from '../authoring/definition-catalog';
 import { isAuthorControl, readReleaseMarks, RELEASE_RULE_PATH } from './author-organization';
-import { generateAuthorFiles, type AuthorPackPreview } from './pack-authoring-source';
+import { generateAuthorFiles } from './pack-authoring-source';
+import type { AuthorPackPreview } from './author-pack-preview';
 import { validateAuthorPaths, type AuthorFile } from './pack-file-storage';
 import { parsePackWithProject } from './pack-parser';
-import { storedPackContentDigest, type StoredPack } from './pack-manager';
+import { storedPackContentDigest, type StoredPack } from './pack-record';
 import { normalizeProjectPath } from './project-source';
 import { FolderPackSource } from './source';
-import { storedPackFromParsed } from './working-copy';
+import { storedPackFromParsed } from './working-pack-build';
 
 export interface ReleaseFileDecision {
   readonly path: string;
@@ -40,14 +42,8 @@ export class PackReleaseError extends Error {
   }
 }
 
-const isDocumentation = (path: string) => /\.(md|markdown)$/i.test(path);
-
-/** Author-only metadata and notes outside assets are available to the editor. */
-export function runtimeAuthorFiles(snapshot: AuthorPackPreview): AuthorPackPreview {
-  const files = snapshot.files.filter(file => !isAuthorControl(file.path)
-    && !(isDocumentation(file.path) && !file.path.startsWith('assets/')));
-  return { ...snapshot, files };
-}
+import { isDocumentation } from './runtime-author-files';
+export { runtimeAuthorFiles } from './runtime-author-files';
 
 function source(files: readonly AuthorFile[]) {
   return new FolderPackSource(files.map(file => ({ path: file.path,

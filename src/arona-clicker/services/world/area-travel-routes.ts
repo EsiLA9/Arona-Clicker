@@ -66,7 +66,7 @@ function nodeInformationKnown(state: PlayerState, map: AreaMapDef, nodeId: strin
     && item.mapId === map.id && item.nodeId === nodeId && item.target === 'existence') === true;
 }
 
-export function buildAreaTravelRoutes(graph: AreaTravelGraph, state: PlayerState, conditions: ConditionQueryPort): ReadonlyMap<string, AreaTravelMethod> {
+export function buildAreaTravelRoutes(graph: AreaTravelGraph, state: PlayerState, conditions: Pick<ConditionQueryPort,'evaluateExpr'>): ReadonlyMap<string, AreaTravelMethod> {
   const routes = new Map<string, AreaTravelMethod>();
   const current = state.currentAreaId;
   if (!current) return routes;

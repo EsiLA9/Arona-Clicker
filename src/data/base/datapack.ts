@@ -1,39 +1,32 @@
 import type { Datapack } from '../../data-services/contracts/datapack';
 import type { } from '../../engine/types';
-import {
-  allCharacters,
-  baseActiveStories,
-  baseAffectionStepStories,
-  baseAffectionSteps,
-  baseAffectorPacks,
-  baseAreas,
-  baseBondStories,
-  baseBondStoryEntries,
-  baseCharacterPersistConfig,
-  baseCharacterVariants,
-  baseCharaProfiles,
-  baseColorEquipments,
-  baseColorGroups,
-  baseGearConfig,
-  baseGearItems,
-  baseGears,
-  baseCultivateCurves,
-  baseDropTables,
-  baseEnhancements,
-  baseExtras,
-  baseGlobalEnhancements,
-  baseGachaPools,
-  baseInits,
-  baseItems,
-  basePassivePools,
-  basePassiveStories,
-  basePics,
-  baseResourceDefinitions,
-  baseShops,
-  baseSpots,
-  baseStories,
-  baseTriggers,
-} from '../../arona-clicker/content';
+import { allCharacters } from '../../arona-clicker/content/character/characters';
+import { baseAffectionStepStories, baseAffectionSteps } from '../../arona-clicker/content/character/affection-content';
+import { baseBondStories, baseBondStoryEntries } from '../../arona-clicker/content/character/bond-content';
+import { baseCharacterPersistConfig } from '../../arona-clicker/content/character/character-persist';
+import { baseCharacterVariants } from '../../arona-clicker/content/character/character-variants';
+import { baseCharaProfiles } from '../../arona-clicker/content/character/chara-profiles';
+import { baseActiveStories } from '../../arona-clicker/content/story/story-active-entries';
+import { basePassiveStories } from '../../arona-clicker/content/story/story-passive-entries';
+import { basePassivePools } from '../../arona-clicker/content/story/story-pools';
+import { baseStories } from '../../arona-clicker/content/story/stories';
+import { baseAreas } from '../../arona-clicker/content/world/areas';
+import { baseInits } from '../../arona-clicker/content/world/inits';
+import { baseSpots } from '../../arona-clicker/content/world/spots';
+import { baseColorEquipments } from '../../arona-clicker/content/progression/color-equipments';
+import { baseColorGroups } from '../../arona-clicker/content/progression/colors';
+import { baseGearConfig, baseGearItems, baseGears } from '../../arona-clicker/content/progression/gears';
+import { baseCultivateCurves } from '../../arona-clicker/content/progression/cultivate-curves';
+import { baseEnhancements, baseGlobalEnhancements } from '../../arona-clicker/content/progression/enhancements';
+import { baseDropTables } from '../../arona-clicker/content/economy/drop-tables';
+import { baseGachaPools } from '../../arona-clicker/content/economy/gacha-pools';
+import { baseItems } from '../../arona-clicker/content/economy/items';
+import { baseShops } from '../../arona-clicker/content/economy/shops';
+import { baseAffectorPacks } from '../../arona-clicker/content/affector-packs';
+import { baseExtras } from '../../arona-clicker/content/extras';
+import { basePics } from '../../arona-clicker/content/pics-assets';
+import { baseResourceDefinitions } from '../../arona-clicker/content/resource-definitions';
+import { baseTriggers } from '../../arona-clicker/content/triggers';
 
 export const baseDatapack: Datapack = {
   name: 'AronaClicker Base',

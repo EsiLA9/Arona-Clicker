@@ -1,5 +1,9 @@
 import { Character } from '../types/ids';
-import { area, enhancement, init, passiveStory, spot } from './def-factory';
+import { area } from './def-factory/area';
+import { enhancement } from './def-factory/enhancement';
+import { init } from './def-factory/init';
+import { passiveStory } from './def-factory/story-entry';
+import { spot } from './def-factory/spot';
 import type { AreaDef, InitDef, SpotDef } from '../../data-services/contracts/world';
 import type { EnhancementDef } from '../../data-services/contracts/enhancement';
 import type { PassiveStoryEntry } from '../../data-services/contracts/story-entry';

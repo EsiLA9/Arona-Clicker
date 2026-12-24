@@ -1,56 +1,38 @@
-import type { DupRewards, GachaPoolDef } from '../../../data-services/contracts/gacha-pool';
+import { planGachaUnit, RARITY_ORDER } from './gacha-unit-plan';
+import type { GachaPoolDef } from '../../../data-services/contracts/gacha-pool';
 import type { CharacterVariantDef, GachaPoolState } from '../../types/character';
 import type { PlayerState } from '../../types/state';
-import { CharacterRarity } from '../../types/ids';
-import type { Registry } from '../../../data-services/registry/registry';
+import type { ResourceWalletDefinitions } from '../../state/resource-balances';
 import type { GachaMutationPort } from '../../contracts/runtime/mutation';
 import type { EventBus } from '../../../engine/core/event-bus';
 import type { GachaConfirmation, GachaIntent, GachaPriceAgreement, GachaQueryPort, GachaQuote, PullBatch, PullReceipt } from '../../contracts/economy/gacha-query';
-import { rejected, type CommandOutcome, type NotificationWarning } from '../../contracts/runtime/command-outcome';
-import { detachReceipt, type CommandCommit, ready } from '../../runtime/command-commit';
-import { numericAmount, paymentRow, PaymentFault, resourceAccount } from './payment-authorization';
+import { rejected, type CommandCommitPort, type CommandOutcome, type NotificationWarning } from '../../contracts/runtime/command-outcome';
+import { detachReceipt, ready } from '../../runtime/command-commit';
+import { paymentRow, PaymentFault, resourceAccount } from './payment-authorization';
 import { paymentBlocker } from './payment-accounts';
 import type { CommerceDecisionWindow } from './commerce-decision-window';
 import { gachaPoolSeed, isGachaPoolProgress, readGachaUnit, type GachaRandomUnit } from './gacha-random';
 
 const KIND = 'gacha.pull';
-const RARITY_ORDER: Record<CharacterRarity, number> = {
-  [CharacterRarity.SuperRare]: 2,
-  [CharacterRarity.Rare]: 1,
-  [CharacterRarity.Common]: 0,
-};
-
-function chooseBaClassic(
-  pool: GachaPoolDef, candidates: readonly CharacterVariantDef[], pity: number, rng: () => number,
-): { variant: CharacterVariantDef; pity: number } {
-  if (pool.pity && pity + 1 >= pool.pity.guaranteedAt) {
-    return { variant: candidates.find(row => row.id === pool.featured![0])!, pity: 0 };
-  }
-  let roll = rng() * pool.rates.reduce((sum, line) => sum + line.weight, 0);
-  let rarity = pool.rates[pool.rates.length - 1]!.rarity;
-  for (const rate of pool.rates) {
-    roll -= rate.weight;
-    if (roll < 0) { rarity = rate.rarity; break; }
-  }
-  const sameRarity = candidates.filter(row => row.rarity === rarity);
-  const featured = sameRarity.filter(row => pool.featured?.includes(row.id));
-  const available = featured.length > 0 && rng() < 0.5 ? featured : (sameRarity.length ? sameRarity : candidates);
-  const variant = available[Math.floor(rng() * available.length)]!;
-  const highest = pool.rates.reduce((best, row) => RARITY_ORDER[best] < RARITY_ORDER[row.rarity] ? row.rarity : best, rarity);
-  return { variant, pity: variant.rarity === highest && !pool.pity?.keepOnHit ? 0 : pity + 1 };
-}
-
 function staticTerms(price: GachaPriceAgreement) {
   return [price.cost, price.drawable, price.ruleBinding];
 }
 
+export interface GachaCatalogPort extends ResourceWalletDefinitions {
+  readonly gachaPools:ReadonlyMap<string,GachaPoolDef>;
+  readonly characterVariants:ReadonlyMap<string,CharacterVariantDef>;
+  characterScopeOf(kind:'gacha'|'roster'):'global'|'init';
+}
+interface GachaCommitPort extends Pick<CommandCommitPort,'execute'> {
+  recordCompositeResult<T>(operationId:string,kind:string,result:T,warnings:readonly NotificationWarning[]):void;
+}
 export class GachaService implements GachaQueryPort {
   constructor(
-    private readonly registry: Registry,
+    private readonly registry: GachaCatalogPort,
     private readonly mutations: GachaMutationPort,
-    private readonly commandCommit: CommandCommit,
+    private readonly commandCommit: GachaCommitPort,
     private readonly decisions: CommerceDecisionWindow,
-    private readonly eventBus: EventBus,
+    private readonly eventBus: Pick<EventBus,'publishObservation'>,
     private readonly getState: () => PlayerState,
     private readonly getDrawable: (pool: GachaPoolDef) => string[],
     private readonly validRoute: (input: GachaIntent) => boolean,
@@ -109,38 +91,18 @@ export class GachaService implements GachaQueryPort {
 
         const { pool, binding, candidates } = this.#resolve(poolId);
         const before = this.#progress(poolId, binding);
-        let cursor = before.random.cursor;
-        const selected = chooseBaClassic(pool, candidates, before.pity, () => {
-          if (cursor >= Number.MAX_SAFE_INTEGER) throw new Error('GachaCursorExhausted');
-          const word = this.readUnit(before.random.seed, cursor++);
-          if (!(word >= 0 && word < 1)) throw new Error('InvalidGachaRandomValue');
-          return word;
+        const {variantId,after,rows,rewards}=planGachaUnit({
+          pool,poolId,binding,candidates,before,cost:quote.terms.price.cost,
+          readUnit:(seed,cursor)=>this.readUnit(seed,cursor),
+          isDuplicate:id=>!!this.getState().roster?.[id],
+          rosterScope:()=>this.registry.characterScopeOf('roster'),
+          resourceAccount:id=>resourceAccount(this.registry,id),
         });
-        if (before.pulls >= Number.MAX_SAFE_INTEGER) throw new Error('GachaPullCounterExhausted');
-        const after = { pity: selected.pity, pulls: before.pulls + 1, ruleBinding: binding, random: { ...before.random, cursor } };
-        const duplicate = !!this.getState().roster?.[selected.variant.id];
-        const rows = [quote.terms.price.cost];
-        const bonusResources: Record<string, number> = {};
-        let shards = 0;
-        if (duplicate) {
-          const configured: DupRewards = pool.dupRewards ?? { shards: 1 };
-          const fragment = paymentRow({
-            lineId: poolId, account: { kind:'fragment', scope: this.registry.characterScopeOf('roster'), id: selected.variant.id },
-            quantity: 1, flow:'grant', origin:'duplicate',
-          }, configured.shards);
-          shards = numericAmount(fragment.unit);
-          rows.push(fragment);
-          for (const [id, value] of Object.entries(configured.bonusResources ?? {})) {
-            const bonus = paymentRow({ lineId:poolId, account:resourceAccount(this.registry, id), quantity:1, flow:'grant', origin:'duplicate' }, value);
-            rows.push(bonus);
-            bonusResources[id] = numericAmount(bonus.unit);
-          }
-        }
         const payment = this.mutations.authorizePayment(rows, this.getState());
         if (!payment.payable) return rejected('denied', paymentBlocker(payment.accounts), { quote });
-        const {value:acquired,ledger} = this.mutations.commitGachaSettlement(poolId, selected.variant.id, after, { shards, bonusResources }, payment);
+        const {value:acquired,ledger} = this.mutations.commitGachaSettlement(poolId,variantId,after,rewards,payment);
         const result: PullReceipt = {
-          numberInBatch: i + 1, operationId: ctx.operationId, variantId: selected.variant.id,
+          numberInBatch: i + 1, operationId: ctx.operationId, variantId,
           ...acquired, before, after, payment, ledger,
         };
         if (i === 0) this.decisions.prepare(KIND, terms, ctx.operationId, currentBatch([result]));

@@ -1,21 +1,22 @@
 import type { DeclaredProjectOverlay } from './declared-project';
 import { versionedBuildInput, type BuildLaneInput } from './content-build-lane';
 import { isAuthorPinFor } from './author-source-proof';
-import type { ContentInput } from './content-build';
-import type { AuthorPackPreview } from './pack-authoring-source';
-import type { StoredPack } from './pack-manager';
+import type { ContentInput } from './content-input';
+import type { AuthorPackPreview } from './author-pack-preview';
+import type { StoredPack } from './pack-record';
 import { PackParseError, parsePackWithProject } from './pack-parser';
-import { runtimeAuthorFiles } from './pack-release';
-import { type ProjectRead, readProject } from './project-source';
+import { runtimeAuthorFiles } from './runtime-author-files';
+import { type ProjectRead } from './project-contract';
+import { readProject } from './project-source';
 import { FolderPackSource } from './source';
 import { isSnapshotOf, type SourceSnapshot } from './source-snapshot';
 import { isOrganizationControl } from './author-organization';
-import {
-  isWorkingMarkdown, storedPackFromParsed, type PackWorkingCopies, type PackWorkingCopy, workingPackSource,
-} from './working-copy';
+import { isWorkingMarkdown, workingPackSource } from './working-source';
+import { storedPackFromParsed } from './working-pack-build';
+import type { PackWorkingCopy, WorkingFileVectorReader } from './working-copy-contract';
 
 /** Work stays in its editing-session domain, even when a durable head has the same revision number. */
-export function workingProjectInput(copies: Pick<PackWorkingCopies, 'workingFileVector'>, copy: PackWorkingCopy): BuildLaneInput {
+export function workingProjectInput(copies: WorkingFileVectorReader, copy: PackWorkingCopy): BuildLaneInput {
   const visible = (path: string) => !isWorkingMarkdown(path) && !isOrganizationControl(path);
   const vector = copies.workingFileVector(copy);
   return versionedBuildInput(workingPackSource(copy, false, false),
@@ -75,7 +76,7 @@ export function savedAuthorProjectInput(
 }
 
 /** Trial consumes the accepted work in memory; no flush or generation of a saved author revision. */
-export function workingAuthorCandidateInput(copies: Pick<PackWorkingCopies, 'workingFileVector'>,
+export function workingAuthorCandidateInput(copies: WorkingFileVectorReader,
   copy: PackWorkingCopy, record: StoredPack, acceptedOnly = false): AuthorProjectInput {
   const input = workingProjectInput(copies, copy);
   return {

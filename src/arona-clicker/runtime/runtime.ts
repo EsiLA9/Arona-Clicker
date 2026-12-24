@@ -1,8 +1,12 @@
+import { publishPreparedAdoption } from './publish-prepared-adoption';
+import { switchOwnedWorld } from './runtime-world-transition';
+import { prepareAdoptionWorking } from './prepare-adoption-working';
+import { readCommittedRestore, saveCommittedProgress, verifyCommittedIntegrity } from './committed-progress';
+import { RuntimeOwnership, type OwnedGame, type CandidateGame } from './runtime-ownership';
 import type { AuthorEditorFileSource, AuthorEditorFileVersion } from '../contracts/runtime/author-file-version';
 import type { OfflineActivation, OwnedOfflineActivation } from '../contracts/runtime/offline-production';
 import { progressOwner } from '../state/progress-owner';
 import { checkedOfflineTime, type OfflinePolicy } from '../services/world/offline-window';
-import type { GameEvent } from '../../engine/types/events';
 import type { WorldTransitionMode } from '../services/world/init-service';
 import type { RestoreHold } from './restore-plan';
 import { createRuntimeContentBrowser } from '../../data-services/registry/runtime-content-browser';
@@ -14,7 +18,7 @@ import { authorCandidateSelections, authorLastRunnable, compileAuthorCandidate, 
   type AuthorCandidateCapture, type CandidateSource } from './runtime-author-candidate';
 import { WorkingContentQueries, type WorkingQueryOpen } from '../../data-services/authoring/working-content-query';
 import { sameAuthorSwitchDraft, sealAuthorSwitchDraftRequest, type AuthorSwitchDraftStamp } from '../../data-services/datapack/author-switch-draft';
-import { AuthorActionNotSaved, AuthorSaveUnconfirmed, AuthorWriteConflict, sameAuthorRecord, sameSavedStamp, type SavedStamp, type WorkingStamp } from '../../data-services/datapack/author-save-contract';
+import { AuthorActionNotSaved, sameAuthorRecord, sameSavedStamp, type SavedStamp, type WorkingStamp } from '../../data-services/datapack/author-save-contract';
 import { validateSaveLocation } from './runtime-save';
 import { emptyStoryAuthoring, mergeStoryRows, patchStoryDatapack, STORY_AUTHORING_TABLES, validateStoryAuthoringShape, type StoryAuthoringPatch, type StoryAuthoringResult } from '../../data-services/authoring/story-authoring';
 import type { StoryDef } from '../../data-services/contracts/story';
@@ -27,8 +31,8 @@ import { GameInstance, type RuntimeInitOptions, type SaveData } from './runtime-
 import { RuntimeGameSurface } from './runtime-game-surface';
 import { GameWriteGate } from './game-write-gate';
 import { summarizeSavedProgress, type SavedProgressInspection } from './saved-progress-summary';
-import { CHECKPOINT_VERSION, type SaveCheckpoint, type SaveClock } from '../contracts/runtime/save-checkpoint';
-import { createPreparedGame, type GameStart, type PreparedPictures } from './runtime-installation';
+import type { SaveCheckpoint, SaveClock } from '../contracts/runtime/save-checkpoint';
+import type { GameStart, PreparedPictures } from './runtime-installation';
 import { EventBus } from '../../engine/core/event-bus';
 import { buildSaveData } from './runtime-save-codec';
 import type { GameInstanceOptions } from './runtime-options';
@@ -66,7 +70,7 @@ import { AdoptionConflict, durableHead, sameDurableHead, type AdoptionHead,
   type AdoptionIdentity, type AdoptionSource, type AdoptionStore, type DurableHead, type ProgressSlot } from '../../data-services/datapack/adoption-store';
 import { adoptionDigest, canonicalAdoptionJson } from '../../data-services/datapack/adoption-digest';
 import { adoptionIdentity, bindSaveProof, captureAdoptedPictures, currentCheckpoint, detachedPresentation, freezeAdoptionInputs,
-  progressIntegrity, rebuildAdoption, restoreCheckpoint, type BoundSaveProof, type BuildReport, type DetachedPresentation, type ReadLocalPicture } from './runtime-adoption';
+  progressIntegrity, restoreCheckpoint, type BoundSaveProof, type BuildReport, type DetachedPresentation, type ReadLocalPicture } from './runtime-adoption';
 
 export interface AronaClickerRuntimeOptions extends GameInstanceOptions {
   packStore?: PackSnapshotStore;
@@ -93,26 +97,6 @@ function replaceRuntimeDatapack(active: readonly Datapack[], replacement: Datapa
   return [...retained.slice(0, insertIndex), replacement, ...retained.slice(insertIndex)];
 }
 
-interface OwnedGame {
-  readonly id: number;
-  readonly game: GameInstance;
-  readonly write: GameWriteGate;
-  readonly runtimeContent: RuntimeContentCoordinator;
-  readonly runtimeWorldContent: RuntimeWorldContentCoordinator;
-  readonly runtimeDefinitionEditor: RuntimeDefinitionEditor;
-  readonly themeContentEditor: ThemeContentEditorService;
-  readonly disconnect: () => void;
-}
-
-interface CandidateGame {
-  readonly owner: OwnedGame;
-  readonly content: PreparedContent;
-  readonly datapacks: readonly Datapack[];
-  readonly sources: readonly StoredPack[];
-  readonly expected: OwnedGame;
-  consumed: boolean;
-}
-
 /**
  * AronaClicker 的应用运行时组合根。
  *
@@ -124,24 +108,13 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   private readonly adoptedBuildLane = new ContentBuildLane<Awaited<ReturnType<typeof compileAuthorCandidate>>>();
   private readonly trialBuildLane = new ContentBuildLane<Awaited<ReturnType<typeof compileAuthorCandidate>>>();
   private readonly gameOptions: AronaClickerRuntimeOptions;
-  private active: OwnedGame;
-  private nextInstanceId = 1;
+  private readonly ownership=new RuntimeOwnership((game,write,id)=>this.ownGame(game,write,id));
+  private get active(){return this.ownership.current;}
+  private get writeBarrier(){return this.ownership.writeBarrier;}
   private destroyed = false;
-  private writeBarrier = false;
 
-  private beginWriteBarrier(owner: OwnedGame): void {
-    if (this.active !== owner || this.observing || owner.game.mutations.commandCommit.isBusy) {
-      throw new Error('当前操作尚未稳定，不能切换游戏。');
-    }
-    this.setWriteBarrier(true);
-  }
-
-  private setWriteBarrier(fenced: boolean): void {
-    if (this.writeBarrier === fenced) return;
-    if (fenced) this.active.write.fence();
-    else this.active.write.reopen();
-    this.writeBarrier = fenced;
-  }
+  private beginWriteBarrier(owner:OwnedGame):void{this.ownership.beginWriteBarrier(owner,Boolean(this.observing));}
+  private setWriteBarrier(fenced:boolean):void{this.ownership.setWriteBarrier(fenced);}
   private observing = 0;
   private adoption?: AdoptionStore<SaveCheckpoint>;
   private activeSaveProof?: BoundSaveProof;
@@ -278,10 +251,10 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
 
   private sampleWorldClock(): number { return checkedOfflineTime(this.gameOptions.offlineNow?.() ?? Date.now()); }
 
-  private clockFor(game: GameInstance, running: boolean, sampledNow = this.sampleWorldClock()): SaveClock {
+  private clockFor(hasActiveWorld: boolean, running: boolean, sampledNow = this.sampleWorldClock()): SaveClock {
     const savedAt = Math.max(sampledNow, this.lastPersistedClock?.savedAt ?? 0);
-    return game.state.activeInit && running ? { mode: 'running', savedAt, offlineEligible: true }
-      : { mode: game.state.activeInit ? 'paused' : 'lobby', savedAt, offlineEligible: false };
+    return hasActiveWorld && running ? { mode: 'running', savedAt, offlineEligible: true }
+      : { mode: hasActiveWorld ? 'paused' : 'lobby', savedAt, offlineEligible: false };
   }
 
   getAppliedContent(): Extract<ContentQueryScope, { kind: 'applied' }> | undefined {
@@ -381,7 +354,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     if (!same(target.identity, adopted.identity) || !same(target.selection, adopted.selection)
       || !same(target.ordered, adopted.ordered) || !same(target.sources, adopted.sources)
       || !same(target.selection, this.packageLibrary.configuration())
-      || this.clockFor(owner.game, owner.game.authoringRunningIntent).mode !== clock.mode) {
+      || this.clockFor(Boolean(owner.game.state.activeInit), owner.game.authoringRunningIntent).mode !== clock.mode) {
       return false;
     }
     const presentation = this.currentPresentation;
@@ -394,7 +367,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     const stillCurrent = () => this.active === owner && !this.authorityLost && !this.writeBarrier && !this.progressWrite
       && this.progressHead === expected && this.adoptedHead === adopted && this.lastPersistedClock === clock
       && this.currentPresentation === presentation && !this.runtimeMod && !this.runningStoryContents.size && requestIsCurrent()
-      && this.clockFor(owner.game, owner.game.authoringRunningIntent).mode === clock.mode;
+      && this.clockFor(Boolean(owner.game.state.activeInit), owner.game.authoringRunningIntent).mode === clock.mode;
     const integrity = await progressIntegrity(first, presentation);
     if (!stillCurrent()) return false;
     try {
@@ -451,25 +424,10 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   private async submitProgress(
     expected: DurableHead, row: Omit<ProgressSlot<SaveCheckpoint>, 'adoptionId' | 'saveRevision'>,
   ): Promise<DurableHead> {
-    const store = this.adoption!;
     const owner = this.active;
-    try {
-      return await store.saveProgress(expected, row);
-    } catch (error) {
-      if (error instanceof AdoptionConflict) throw error;
-      let stored: Awaited<ReturnType<typeof store.read>>;
-      try { stored = await store.read(); }
-      catch (readError) {
-        if (this.active === owner) this.loseAuthority();
-        throw Object.assign(new Error('无法确认进度是否写入，已阻止旧局写入，请重新打开。'), { cause: readError });
-      }
-      const actual = durableHead(stored);
-      if (stored && actual && actual.adoptionId === expected.adoptionId && actual.saveRevision === expected.saveRevision + 1
-        && stored.progress.operationId === row.operationId && stored.progress.integrity === row.integrity) return actual;
-      if (sameDurableHead(actual, expected)) throw error; // Exact old authority proves no durable replacement.
+    return saveCommittedProgress(this.adoption!, expected, row, () => {
       if (this.active === owner) this.loseAuthority();
-      throw new AdoptionConflict('当前进度已被替换，不能用旧局继续。', actual);
-    }
+    });
   }
 
   private progressCommitted(next: DurableHead): void {
@@ -517,25 +475,14 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   }
 
   private async verifyCommittedIntegrity(saved: NonNullable<Awaited<ReturnType<AdoptionStore<SaveCheckpoint>['read']>>>) {
-    if (await progressIntegrity(saved.progress.checkpoint, saved.progress.presentation) !== saved.progress.integrity) {
-      throw new Error('当前游戏进度与已提交摘要不匹配；原件已保留。');
-    }
+    await verifyCommittedIntegrity(saved);
   }
 
   private async restoreCommittedGame(
     saved: NonNullable<Awaited<ReturnType<AdoptionStore<SaveCheckpoint>['read']>>>, startupAt?: number,
   ): Promise<{ kind: 'restored'; holds: readonly RestoreHold[] }> {
-    await this.verifyCommittedIntegrity(saved);
-    if (saved.progress.checkpoint?.version !== CHECKPOINT_VERSION) {
-      throw new Error('只支持恢复当前 v' + CHECKPOINT_VERSION + ' 存档；原件已保留。');
-    }
+    const { build, presentation } = await readCommittedRestore(saved);
     const startup = startupAt !== undefined;
-    const presentation = detachedPresentation(saved.progress.presentation);
-    const build = await rebuildAdoption(saved.head.identity, saved.material.inputs);
-    if (build.ordered.length !== saved.head.ordered.length
-      || build.ordered.some((record, i) => record.id !== saved.head.ordered[i])) {
-      throw new Error('保存的采用顺序与实际严格构建顺序不符。');
-    }
     const candidate = this.stageGame(build.content, build.ordered.map(pack => pack.datapack), build.ordered, { kind: 'lobby' });
     const expected = durableHead(saved)!;
     let committed: DurableHead | undefined;
@@ -550,7 +497,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const operationId = crypto.randomUUID();
       const offline = selectedPlan && game.applySelectedOffline(selectedPlan, proof.basis, operationId);
       if (offline && offline.kind === 'settled') {
-        clock = this.clockFor(game, clock.mode === 'running', startupAt);
+        clock = this.clockFor(Boolean(game.state.activeInit), clock.mode === 'running', startupAt);
         const checkpoint = currentCheckpoint(game, proof, clock);
         const integrity = await progressIntegrity(checkpoint, presentation);
         if (this.destroyed || this.authorityLost || candidate.expected !== this.active) throw new Error('恢复申请已退出。');
@@ -613,7 +560,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const proof = this.activeSaveProof;
       if (!proof) throw new Error('当前实例缺少可恢复的内容依据。');
       const presentation = detachedPresentation(presented) ?? this.currentPresentation;
-      const clock = this.clockFor(owner.game, owner.game.running);
+      const clock = this.clockFor(Boolean(owner.game.state.activeInit), owner.game.running);
       const checkpoint = currentCheckpoint(owner.game, proof, clock);
       const integrity = await progressIntegrity(checkpoint, presentation);
       if (this.destroyed || this.active !== owner || this.progressHead !== expected || this.authorityLost) {
@@ -694,7 +641,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const proof = this.activeSaveProof;
       if (!proof) throw new Error('当前实例缺少可恢复的内容依据。');
       candidate.owner.game.bindCurrentCheckpointRules(proof.basis, proof.bindingOf);
-      const clock = this.clockFor(candidate.owner.game, false);
+      const clock = this.clockFor(Boolean(candidate.owner.game.state.activeInit), false);
       const checkpoint = currentCheckpoint(candidate.owner.game, proof, clock);
       const integrity = await progressIntegrity(checkpoint);
       this.durableOperation = true;
@@ -832,20 +779,18 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       this.devLog.record(`包库快照保存失败：${error instanceof Error ? error.message : String(error)}`, { source: 'datapack', level: 'error' });
     });
     const write = new GameWriteGate('preparing');
-    this.active = this.ownGame(new GameInstance(this.gameOptions, write), write);
-    write.activate(false);
+    this.ownership.initialize(new GameInstance(this.gameOptions, write),write);
   }
 
-  private ownGame(game: GameInstance, write: GameWriteGate): OwnedGame {
-    const id = this.nextInstanceId++;
+  private ownGame(game: GameInstance, write: GameWriteGate, id:number): OwnedGame {
     game.initService.bindWorldEntryRoute((mode, initId) => this.adoption ? this.changeOwnedWorld(game, mode, initId) : undefined);
     game.attachWitnessAuthority(() => {
-      const active = this.active?.id === id && !this.authorityLost && !this.destroyed;
+      const active = this.ownership.currentOrUndefined?.id === id && !this.authorityLost && !this.destroyed;
       const binding = active ? this.getAppliedContent() : undefined;
       return { generation: active ? (binding?.generation ?? id) : null, contentRevision: active ? this.runningPackRevision : null,
         adoptionId: binding?.adoptionId ?? null, reportId: binding?.reportId ?? null };
     }, (table, key) => {
-      if (this.active?.id !== id) return undefined;
+      if (this.ownership.currentOrUndefined?.id !== id) return undefined;
       const applied = this.getAppliedContent();
       if (!applied) return undefined;
       const index = this.activeBuildReport?.index;
@@ -948,159 +893,35 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     if (!proof || !content || !this.progressHead || !this.adoptedHead || this.adoptedInstanceId !== old.id
         || this.progressHead.adoptionId !== this.adoptedHead.adoptionId) return false;
     if ((mode === 'new' || mode === 'enter') && !old.game.registry.inits.has(initId)) return false;
-    const nextSelection = mode === 'park' ? '' : mode === 'retire'
-      ? (old.game.state.activeInit === initId ? '' : old.game.state.activeInit) : initId;
-    const wasRunning = old.game.running;
-    const expected = this.progressHead;
-    let candidate: CandidateGame | undefined;
-    let entered = false;
-    let wasPresenting = false;
-    let exchanged = false;
-    let stillNeedsPresentation = false;
-    let deferred = false;
-    let committed: DurableHead | undefined;
-    let offline: OfflineActivation | undefined;
-    const observations: GameEvent[] = [];
-    const install = () => {
-      const ready = candidate!;
-      const preparedGame = ready.owner.game;
-      if (mode !== 'new') preparedGame.initService.continueRetirementPreviews(old.game.initService);
-      this.activateGame(ready);
-      exchanged = true;
-      this.adoptedInstanceId = ready.owner.id;
-      if (committed) this.progressCommitted(committed);
-      this.rememberOfflineActivation(offline);
-      // Delivery only; required reactions already ran once in the detached candidate.
-      for (const event of observations) {
-        this.observing++;
-        try {
-          for (const warning of this.eventBus.publishObservation(event)) {
-            preparedGame.devLog.record('世界线已切换，但通知失败', { source: 'init', level: 'warning', details: warning.message });
-          }
-        } catch (error) {
-          preparedGame.devLog.record('世界线已切换，但通知失败', { source: 'init', level: 'warning',
-            details: error instanceof Error ? error.message : String(error) });
-        } finally { this.observing--; }
-      }
-      stillNeedsPresentation = true;
-      return true;
-    };
-    const fail = (error: unknown) => {
-      const detail = error instanceof Error ? error.message : String(error);
-      if (committed || exchanged || candidate?.consumed && this.active === candidate.owner) {
-        this.loseAuthority();
-        throw new Error('WorldTransitionIndeterminate: ' + detail);
-      }
-      if (error instanceof AdoptionConflict) this.loseAuthority();
-      if (mode === 'retire' && this.authorityLost) throw new Error('WorldTransitionIndeterminate: ' + detail);
-      old.game.devLog.record(this.authorityLost ? '无法核定切线版本；请重新打开正式进度。' : '无法进入目标世界；原局仍可继续。',
-        { source: 'init', level: 'error', details: detail });
-      return false;
-    };
-    const cleanup = () => {
-      if (deferred) this.durableOperation = false;
-      if (candidate) this.discardGame(candidate);
-      if (entered && !this.destroyed && !this.authorityLost) {
-        this.setWriteBarrier(false);
-        if (!exchanged && this.active === old && (wasPresenting || wasRunning)) {
-          try { old.game.resumeAfterAuthoring(wasRunning); }
-          catch (error) { old.game.devLog.record('原局保留，但未能恢复时钟或演出', { source: 'init', level: 'warning',
-            details: error instanceof Error ? error.message : String(error) }); }
-        }
-      }
-      if (stillNeedsPresentation && nextSelection && !this.authorityLost && !this.destroyed) {
-        try { this.currentGame.resumeAfterAuthoring(wasRunning); }
-        catch (error) { this.currentGame.devLog.record('世界线已切换，但演出恢复失败', { source: 'init', level: 'warning',
-          details: error instanceof Error ? error.message : String(error) }); }
-      }
-    };
-
-    try {
-      this.beginWriteBarrier(old);
-      entered = true;
-      wasPresenting = old.game.storyService.suspendPlayback();
-      old.game.pauseForAuthoring();
-      const sampledNow = this.sampleWorldClock();
-      const clock = this.clockFor(old.game, false, sampledNow);
-      const checkpoint = currentCheckpoint(old.game, proof, clock);
-      const departureWindow = old.game.state.activeInit && (mode === 'park' || mode === 'enter')
-        ? old.game.openActiveOfflineWindow(old.game.state, proof.basis, checkpoint.progressRevision, clock.savedAt)
-        : null;
-
-      candidate = this.stageGame(content, this.activeDatapacks, this.activeRecords, { kind: 'lobby' });
-      const preparedGame = candidate.owner.game;
-      preparedGame.bindCurrentCheckpointRules(proof.basis, proof.bindingOf);
-      restoreCheckpoint(preparedGame, proof, checkpoint, { kind: 'committed' });
-      if (preparedGame.state.worldProgressId !== old.game.state.worldProgressId) throw new Error('当前世界持有者不能随候选恢复。');
-      const detach = preparedGame.eventBus.observeAny(event => { observations.push(event); }, 'world-preparation-evidence');
-      const operationId = crypto.randomUUID();
-      try {
-        if (!preparedGame.initService.applyStagedWorldTransition(mode, initId, {
-          sampledNow: clock.savedAt, departureWindow,
-        })) return false;
-        if (preparedGame.state.activeInit !== nextSelection || preparedGame.mutations.commandCommit.readSaveRevision() === 'indeterminate') {
-          throw new Error('候选世界没有达到可安装状态。');
-        }
-        const selectionPlan = mode === 'enter' ? preparedGame.planSelectedOffline(sampledNow, this.gameOptions.offlinePolicy) : null;
-        if (selectionPlan) offline = preparedGame.applySelectedOffline(selectionPlan, proof.basis, operationId);
-        if (offline && offline.kind === 'none' && (offline.reason === 'changed-content' || offline.reason === 'missing-account')) {
-          preparedGame.devLog.record('离线收益未确认；原窗口保留。', { source: 'save', level: 'warning', details: offline.reason });
-        }
-      } finally { detach(); }
-      const persist = mode === 'retire' || offline?.kind === 'settled';
-      const nextClock = this.clockFor(preparedGame, persist && Boolean(nextSelection) && wasRunning, sampledNow);
-      const next = currentCheckpoint(preparedGame, proof, nextClock);
-      if (!persist) return install();
-
-      deferred = this.durableOperation = true;
-      const presentation = this.currentPresentation;
-      return (async () => {
-        const integrity = await progressIntegrity(next, presentation);
-        if (this.destroyed || this.authorityLost || this.active !== old || this.progressHead !== expected) {
-          throw new Error('切线申请已退出。');
-        }
-        committed = await this.submitProgress(expected, { checkpoint: next, presentation, integrity, operationId });
-        this.lastPersistedClock = nextClock;
-        return install();
-      })().catch(fail).finally(cleanup);
-    } catch (error) { return fail(error); }
-    finally { if (!deferred) cleanup(); }
+    return switchOwnedWorld(this.ownership,old,proof,this.progressHead,mode,initId,this.gameOptions.offlinePolicy,{
+      stage: () => this.stageGame(content,this.activeDatapacks,this.activeRecords,{kind:'lobby'}),
+      activate: candidate => this.activateGame(candidate),
+      adopted: id => { this.adoptedInstanceId=id; },
+      progressCommitted: head => this.progressCommitted(head),
+      rememberOffline: offline => this.rememberOfflineActivation(offline),
+      beginObservation: () => { this.observing++; },
+      endObservation: () => { this.observing--; },
+      publishObservation: event => this.eventBus.publishObservation(event),
+      loseAuthority: () => this.loseAuthority(),
+      authorityLost: () => this.authorityLost,
+      destroyed: () => this.destroyed,
+      durableOperation: on => { this.durableOperation=on; },
+      sampleClock: () => this.sampleWorldClock(),
+      clockFor: (hasActiveWorld,running,now) => this.clockFor(hasActiveWorld,running,now),
+      presentation: () => this.currentPresentation,
+      isExpectedHead: expected => this.progressHead===expected,
+      submitProgress: (expected,row) => this.submitProgress(expected,row),
+      persistedClock: clock => { this.lastPersistedClock=clock; },
+    });
   }
 
-  private stageGame(
-    content: PreparedContent,
-    datapacks: readonly Datapack[],
-    sources: readonly StoredPack[],
-    start: GameStart,
-    pictures: readonly PreparedPictures[] = sources.map(pack => ({ mod: pack.manifest.modName, entries: pack.images })),
-  ): CandidateGame {
-    if (this.destroyed) throw new Error('游戏宿主已退出。');
-    const expected = this.active;
-    const write = new GameWriteGate('preparing');
-    const game = createPreparedGame(content, start, this.gameOptions, write, pictures);
-    try {
-      return { owner: this.ownGame(game, write), content, datapacks: [...datapacks], sources: [...sources], expected, consumed: false };
-    } catch (error) {
-      game.dispose();
-      throw error;
-    }
+  private stageGame(content:PreparedContent,datapacks:readonly Datapack[],sources:readonly StoredPack[],start:GameStart,
+    pictures:readonly PreparedPictures[]=sources.map(pack=>({mod:pack.manifest.modName,entries:pack.images}))):CandidateGame{
+    return this.ownership.stage(content,datapacks,sources,start,this.gameOptions,pictures,this.destroyed);
   }
-
-  private discardGame(candidate: CandidateGame): void {
-    if (candidate.consumed) return;
-    candidate.consumed = true;
-    candidate.owner.disconnect();
-    candidate.owner.game.dispose();
-  }
-
-  private activateGame(candidate: CandidateGame, keepAuthorSession = false): void {
-    if (candidate.consumed || this.destroyed || candidate.expected !== this.active) throw new Error('候选游戏已失效。');
-    const old = this.active;
-    if (this.observing || old.game.mutations.commandCommit.isBusy) throw new Error('当前操作尚未稳定，不能接管游戏。');
-    candidate.owner.write.activate(this.writeBarrier);
-    old.write.revoke();
-    candidate.consumed = true;
-    this.active = candidate.owner;
+  private discardGame(candidate:CandidateGame):void{this.ownership.discard(candidate);}
+  private activateGame(candidate:CandidateGame,keepAuthorSession=false):void{
+    this.ownership.activate(candidate,this.destroyed,Boolean(this.observing),old=>{
     if (this.workspaceEditors?.owner === old) {
       if (!keepAuthorSession) this.disposeAuthorContentSession(this.workspaceEditors);
       this.workspaceEditors = undefined;
@@ -1122,8 +943,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       this.loadedStoryPackMetadata.set(pack.datapack, { manifest: pack.manifest, images: pack.images });
     }
     this.invalidateRunningPackProjection();
-    old.disconnect();
-    old.game.dispose();
+    });
   }
 
   private knownSources(datapacks: readonly Datapack[]): StoredPack[] {
@@ -2051,47 +1871,10 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         && this.workingCopies.isDirty(copy.recordId));
       const expectedSaved = this.expectedWorkspaceSources(inputs, selected);
       phase = 'save-working-files';
-      const hasAuthorConflict = (id: string) => this.workingCopies.authorSaveState(id) === 'conflict';
-      const conflicting = [...copies.values()].filter(copy => enabled.has(copy.recordId) && hasAuthorConflict(copy.recordId));
-      if (conflicting.length) return { ok: false, phase, saveFailure: { failed: conflicting.map(copy => ({
-        recordId: copy.recordId, revision: copy.revision, code: 'conflict', reason: '请先处理该包的作者保存冲突。',
-      })) }, message: '启用包仍有作者保存冲突，未开始采用。' };
-      const outcomes = await Promise.allSettled(saving.map(async copy => {
-        if (!this.workingCopies.isAuthorView(copy.recordId)) {
-          await this.workingCopies.flush(copy);
-          return;
-        }
-        const confirmed = expectedSaved.get(copy.recordId);
-        const { outcome, saved } = await this.workingCopies.saveAuthorTarget(copy, true);
-        if (outcome && outcome.status !== 'saved') throw new AuthorActionNotSaved(outcome);
-        if (!saved) throw new Error('无法确定本次已保存的作者版本。');
-        if (confirmed && !sameSavedStamp(confirmed, saved)
-          && (!outcome || !sameSavedStamp(confirmed, outcome.receipt.before))) {
-          throw new AuthorWriteConflict('head-moved', '作者底本已变化；已完成的保存保留，但本次不采用，请重新核对。');
-        }
-        expectedSaved.set(copy.recordId, saved);
-      }));
-      const failed = outcomes.flatMap((outcome, index) => outcome.status === 'rejected'
-        ? [{ recordId: saving[index].recordId, revision: saving[index].revision,
-          code: outcome.reason instanceof AuthorSaveUnconfirmed ? 'unconfirmed' as const
-            : outcome.reason instanceof AuthorActionNotSaved && outcome.reason.outcome.status === 'superseded' ? 'superseded' as const
-            : outcome.reason instanceof AuthorWriteConflict
-              || outcome.reason instanceof AuthorActionNotSaved && outcome.reason.outcome.status === 'conflict' ? 'conflict' as const : 'failed' as const,
-          reason: outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason) }] : []);
-      if (failed.length) return { ok: false, phase, saveFailure: { failed },
-        message: '未完成作者保存，未开始采用：' + failed.map(row => row.recordId + '（' + row.reason + '）').join('、') };
-      phase = 'protect-working-drafts';
-      const capturedDrafts = this.adoption ? [...this.workingCopies.capture()]
-        .filter(([id]) => this.workingCopies.isAuthorView(id)) : [];
-      const protectedDrafts = (await Promise.all(capturedDrafts.map(([id]) =>
-        this.workingCopies.protectSwitchDraft(id))))
-        .flatMap(result => result.kind === 'protected' ? [result.stamp] : []);
-      const capturedIds = new Set(capturedDrafts.map(([id]) => id));
-      const authorsStillClear = () => ![...enabled].some(hasAuthorConflict);
-      const draftsStillCurrent = () => authorsStillClear() && capturedDrafts.every(([id, copy]) => this.workingCopies.get(id) === copy)
-        && protectedDrafts.every(stamp => this.workingCopies.switchDraftStillCurrent(stamp))
-        && (!this.adoption || [...this.workingCopies.capture().keys()].every(id => capturedIds.has(id)
-          || !this.workingCopies.isAuthorView(id) || !this.workingCopies.isDirty(id)));
+      const working = await prepareAdoptionWorking(this.workingCopies,copies,enabled,saving,expectedSaved,Boolean(this.adoption),
+        () => { phase = 'protect-working-drafts'; });
+      if (!working.ok) return working;
+      const { protectedDrafts, authorsStillClear, draftsStillCurrent } = working;
 
       phase = 'build-candidate';
       if (authorFiles) {
@@ -2158,7 +1941,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         if (candidateProof) {
           const oldProof = this.activeSaveProof;
           if (!oldProof || this.adoptedInstanceId !== old.id) throw new Error('原局没有可恢复的正式依据。');
-          const checkpoint = currentCheckpoint(old.game, oldProof, this.clockFor(old.game, intendedRunning));
+          const checkpoint = currentCheckpoint(old.game, oldProof, this.clockFor(Boolean(old.game.state.activeInit), intendedRunning));
           restoreHolds = restoreCheckpoint(candidate.owner.game, candidateProof, checkpoint,
             { kind: 'adopt-continue', source: oldProof.basis }).holds;
         } else {
@@ -2187,7 +1970,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       };
       if (this.adoption && identity && candidateProof) {
         const store = this.adoption;
-        const clock = this.clockFor(candidate.owner.game, intendedRunning && !startNewTest);
+        const clock = this.clockFor(Boolean(candidate.owner.game.state.activeInit), intendedRunning && !startNewTest);
         const checkpoint = currentCheckpoint(candidate.owner.game, candidateProof, clock);
         const oldProgress = retainPrevious ?? this.progressHead;
         const operationId = crypto.randomUUID();
@@ -2200,41 +1983,25 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         const presentation = startNewTest ? undefined : this.currentPresentation;
         const progressDigest = await progressIntegrity(checkpoint, presentation);
         this.durableOperation = true;
-        let submitted = false;
         try {
-          const proof = await this.packageLibrary.publishAdoption(plan, inputs, applied.packs, directoryRevision,
-            directory => {
-              if (!draftsStillCurrent()) throw new Error(authorsStillClear()
-                ? '封存后仍有新输入，本次采用没有写入。' : '启用包出现作者保存冲突，本次采用没有写入。');
-              submitted = true;
-              return store.adopt({ operationId, requestDigest, expected: oldProgress, directoryRevision, directory,
-                head: heading, material: { adoptionId, inputs: frozen }, checkpoint, progressDigest, protectedDrafts, presentation,
-                ...(retainPrevious ? { retainPrevious: true } : {}) });
-            }, receipt => {
-              takeover();
-              this.noteAdoptedHead({ ...heading, format: 'ac-adoption-1', directoryRevisionAtCommit: receipt.directoryRevision });
-              this.activeSaveProof = candidateProof;
-              this.lastPersistedClock = clock;
-              this.currentPresentation = presentation;
-              this.progressCommitted(receipt.after);
+          await publishPreparedAdoption(this.packageLibrary,store,plan,inputs,applied.packs,
+            { operationId, requestDigest, expected: oldProgress, directoryRevision,
+              head: heading, material: { adoptionId, inputs: frozen }, checkpoint, progressDigest, protectedDrafts, presentation,
+              ...(retainPrevious ? { retainPrevious: true } : {}) },
+            { draftsStillCurrent, authorsStillClear }, {
+              takeover: receipt => {
+                takeover();
+                this.noteAdoptedHead({ ...heading, format: 'ac-adoption-1', directoryRevisionAtCommit: receipt.directoryRevision });
+                this.activeSaveProof = candidateProof;
+                this.lastPersistedClock = clock;
+                this.currentPresentation = presentation;
+                this.progressCommitted(receipt.after);
+              },
+              markCommitted: () => { committed = true; },
+              isCommitted: () => committed,
+              loseAuthority: () => this.loseAuthority(),
+              markPending: id => { pendingOperationId = id; },
             });
-          if (proof.replay || proof.activationError) {
-            committed = true;
-            throw new Error('已经写入采用记录，需要从最新持久版本恢复。');
-          }
-        } catch (error) {
-          if (error instanceof AdoptionConflict) {
-            if (!sameDurableHead(error.actual, oldProgress)) this.loseAuthority();
-          } else if (submitted && !committed) {
-            try {
-              const evidence = await store.settle(operationId, requestDigest);
-              if (evidence.receipt) committed = true;
-              if (!sameDurableHead(evidence.head, oldProgress) && !committed) this.loseAuthority();
-            } catch {
-              pendingOperationId = operationId;
-            }
-          }
-          throw error;
         } finally { this.durableOperation = false; }
       } else {
         if (this.adoption) throw new Error('缺少正式采用凭据，未写入当前版本。');

@@ -3,7 +3,7 @@ import type { PanelState } from '../../workspace/panel-state';
 type SavesPageState = Pick<PanelState, 'conversationVariantId' | 'storyGate' | 'storyReplay' | 'workspace' | 'workspaceNavigation' | 'areaMapSession' | 'nextAreaSpotId' | 'rightTab'>;
 
 import type { NextPageRefresh } from '../../workspace/game-page-contracts';
-import type {SavedProgressSummary,SavedProgressInspection} from '../../../arona-clicker/runtime/saved-progress-summary';
+import type {SavedProgressSummary,SavedProgressInspection} from '../../../arona-clicker/contracts/runtime/progress-port';
 import {renderNextGameHud} from './next-game-hud';
 import {areaArt,visualOwner} from '../world/next-area-page';
 import {buildNextAreaModel} from '../world/next-area-model';
