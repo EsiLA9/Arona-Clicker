@@ -1,112 +1,40 @@
-/* The records renderer owns its paint and fixed geometry. Only its mounted page/portal consume these colors. */
-.next-records {
-  display:flex;
-  flex-direction:column;
-  width:100%;
-  height:100vh;
-  height:100dvh;
-  min-height:0;
-  min-width:0;
-  overflow:hidden;
-  background:var(--game-canvas);
-  color:var(--game-canvas-ink);
-  font-size:14px;
-}
-.next-records h2,.next-records h3,.next-records h4,.next-records p {margin:0;color:inherit}
-.next-records-scroll button {
-  background:var(--game-surface);
-  color:var(--game-surface-ink);
-  border:1px solid var(--game-line);
-  border-radius:8px;
-  padding:7px 12px;
-  min-height:34px;
-  font:inherit;
-  cursor:pointer;
-}
-.next-records-scroll button:hover:not(:disabled){background:var(--game-active);color:var(--game-active-ink)}
-.next-records-scroll button:focus-visible,[data-next-page-portal] button:focus-visible{outline:2px solid var(--game-primary);outline-offset:2px}
-.next-records-scroll button:disabled{opacity:.65;cursor:default}
-.next-records-scroll .next-records-primary{background:var(--game-accent);color:var(--game-accent-ink)}
-.next-records-scroll {
-  flex:1 1 auto;
-  min-height:0;
-  overflow:auto;
-  padding:clamp(16px,3vw,40px);
-  display:flex;
-  flex-direction:column;
-  gap:20px;
-  scrollbar-color:var(--game-line) transparent;
-}
-.next-records-scroll > * {
-  width:min(100%,960px);
-  margin-inline:auto;
-  flex:none;
-}
-.next-records-intro,.next-records-card {
-  padding:clamp(16px,2.5vw,28px);
-  border-radius:12px;
-  border:1px solid var(--game-line);
-  background:var(--game-paper);
-  color:var(--game-paper-ink);
-  box-shadow:0 5px 18px var(--game-shadow);
-}
-.next-records-intro {
-  display:flex;
-  flex-wrap:wrap;
-  gap:16px;
-  align-items:center;
-  justify-content:space-between;
-  border-inline-start:5px solid var(--game-primary);
-}
-.next-records-intro h2 {font-size:24px;margin-block:4px 6px}
-.next-records-intro :is(small,p) {color:var(--game-paper-muted)}
-.next-records-heading {
-  display:flex;
-  align-items:baseline;
-  justify-content:space-between;
-  gap:12px;
-}
-.next-records-heading h2{font-size:18px}
-.next-records-heading h3{font-size:16px}
-.next-records-heading h4{font-size:14px}
-.next-records-heading small{color:var(--game-paper-muted)}
-.next-records-stats {
-  display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(128px,1fr));
-  gap:12px;
-  margin:20px 0 0;
-}
-.next-records-stats > div,.next-records-group article {
-  padding:14px;
-  border-radius:8px;
-  background:var(--game-surface);
-  color:var(--game-surface-ink);
-  border:1px solid var(--game-line);
-}
-.next-records-stats dt{color:var(--game-surface-muted);font-size:12px}
-.next-records-stats dd{margin:5px 0 0;font-size:24px;font-weight:750;font-variant-numeric:tabular-nums}
-.next-records-group{
-  padding-top:20px;
-  display:grid;
-  gap:10px;
-}
-.next-records-group + .next-records-group{margin-top:12px;border-top:1px solid var(--game-line)}
-.next-records-group article p{margin-top:7px;color:var(--game-surface-muted)}
-.next-records-group article small{color:var(--game-surface-muted)}
-.next-records-status{
-  display:inline-block;
-  padding:3px 9px;
-  border-radius:6px;
-  color:var(--game-active-ink);
-  background:var(--game-active);
-  white-space:nowrap;
-  font-size:11px;
-}
-.next-records-status:is(.is-achieved,.is-done,[data-achievement-status="achieved"]){
-  color:var(--game-success-ink);
-  background:var(--game-success);
-}
-
+/* Records uses the same three-column shell as native Next game pages. */
+.next-records h2,.next-records h3,.next-records p{margin:0;color:inherit}
+.next-records h2{font-size:20px;line-height:1.4}.next-records h3{font-size:15px;line-height:1.4}
+.next-records .next-area-column{display:flex;flex-direction:column;overflow:hidden}
+.next-records-bar{flex:none;padding:12px 16px;border-bottom:1px solid var(--game-line);font-weight:700;color:var(--game-paper-ink)}
+.next-records-scroll{flex:1 1 auto;min-height:0;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px;scrollbar-color:var(--game-line) transparent}
+.next-records-scroll>*{flex:none;min-width:0}
+.next-records-identity{padding:16px 12px;margin:-14px -14px 4px;background:var(--game-active);color:var(--game-active-ink)}
+.next-records-identity h2{font-size:18px;margin-top:5px}
+.next-records-identity small{opacity:.85}
+.next-records-scroll nav{display:grid;gap:6px}
+.next-records-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;text-align:left;gap:6px 10px;width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--game-line);background:var(--game-surface);color:var(--game-surface-ink);font:inherit;cursor:pointer}
+.next-records-row:hover,.next-records-row[aria-pressed=true]{background:var(--game-active);color:var(--game-active-ink);border-color:var(--game-primary)}
+.next-records-row[aria-pressed=true]{font-weight:650}
+.next-records-row small,.next-records-row p{width:100%;font-size:12px;color:inherit}
+.next-records-row:focus-visible,.next-records-card button:focus-visible{outline:2px solid var(--game-primary);outline-offset:1px}
+.next-records-card{display:grid;gap:10px;padding:14px;background:var(--game-surface);color:var(--game-surface-ink);border:1px solid var(--game-line);border-radius:9px}
+.next-records-card h2{font-size:18px}.next-records-card h3,.next-records-group h3{font-size:14px}
+.next-records-card p,.next-records-card small{line-height:1.55;overflow-wrap:anywhere}
+.next-records-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin:0}
+.next-records-stats>div{padding:12px;display:grid;gap:5px;border-radius:8px;border:1px solid var(--game-line);background:var(--game-paper);color:var(--game-paper-ink)}
+.next-records-stats dt{font-size:12px;color:var(--game-paper-muted)}.next-records-stats dd{margin:0;font-size:28px;font-weight:750;font-variant-numeric:tabular-nums}
+.next-records-stats button{justify-self:start;background:transparent;border:0;color:var(--game-paper-ink);cursor:pointer;padding:0;text-align:left}
+.next-records-group{display:grid;gap:7px;padding:8px 0}.next-records-group+.next-records-group{border-top:1px solid var(--game-line)}
+.next-records-group h3 small{font-weight:400;color:var(--game-paper-muted)}
+.next-records-status{display:inline-block;padding:2px 7px;border-radius:6px;color:var(--game-active-ink);background:var(--game-active);white-space:nowrap;font-size:11px}
+.next-records-status.is-achieved{color:var(--game-success-ink);background:var(--game-success)}
+.next-records-avatar{display:grid;place-items:center;overflow:hidden;border-radius:8px;height:64px;width:64px;background:var(--game-paper);color:var(--game-paper-ink);font-size:27px;font-weight:700;position:relative}
+.next-item-tile .next-records-avatar{width:100%;height:auto;aspect-ratio:1;max-height:78px}
+.next-records-avatar svg{width:100%;height:100%;max-width:64px;max-height:64px}
+.next-records-ledger{list-style:none;padding:0;margin:0;display:grid;gap:6px}
+.next-records-ledger li{display:grid;gap:4px;border-bottom:1px solid var(--game-line);padding:7px 0}
+.next-records-ledger small{color:var(--game-paper-muted)}
+.next-records .codex-color{padding:12px;border-radius:8px;background:var(--game-surface);color:var(--game-surface-ink);border:1px solid var(--game-line)}
+.next-records .codex-color-id{display:none}
+.next-records .char-stats{margin:0}
+.next-records .next-records-empty,.next-records .next-records-note{font-size:12px;line-height:1.6;color:var(--game-paper-muted)}
 /* The existing collection data/navigation has a Next skin only when opened by the records page. */
 .app-modal[data-next-page-portal] .modal-overlay {background:var(--game-scrim)}
 .app-modal[data-next-page-portal] .modal-panel {

@@ -110,6 +110,7 @@ export interface PackCatalogEntry {
   readonly color?: PackManifestColor;
   readonly icon?: string;
   readonly iconUrl?: string;
+  readonly contentCounts?: Readonly<Record<string,number>>;
   readonly dependencies: readonly string[];
   readonly sourceKind: PackSourceKind;
   readonly sourcePath?: string;
@@ -213,7 +214,30 @@ export interface AuthorReleaseInput {
   readonly savedStamp: SavedStamp;
 }
 
+/** Read-only actual composition; never a promise that historical bytes remain in the catalog. */
+export interface PackCombinationItem {
+  readonly recordId: string | null;
+  readonly name: string;
+  readonly modName: string;
+  readonly version: string;
+  readonly temporary?: boolean;
+  readonly adoptedRevision?: number;
+  readonly match: 'match' | 'changed' | 'missing' | 'unverified';
+}
+export interface PackCombinationView {
+  readonly kind: 'formal' | 'temporary';
+  readonly adoptionId?: string;
+  readonly items: readonly PackCombinationItem[];
+  /** Only a resolvable configuration of current record identities, never historical content. */
+  readonly refill?: readonly string[];
+}
+export interface PackCombinations {
+  readonly running: PackCombinationView;
+  readonly lastSuccessful?: PackCombinationView;
+}
+
 export interface PackCatalogReadModel {
+  getPackCombinations?(): PackCombinations;
   readPackWorkStates?(recordIds: readonly string[]): Promise<readonly PackWorkState[]>;
   getPackOrganizationStatus?(): PackOrganizationStatus;
   onPackOrganizationChange?(listener: (status: PackOrganizationStatus) => void): () => void;

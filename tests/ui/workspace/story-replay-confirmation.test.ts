@@ -17,7 +17,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup(owner: 'Hoshino' | null = null) {
+function setup(owner: 'Hoshino' | null = null,next = false) {
   vi.spyOn(console, 'debug').mockImplementation(() => {});
   const game = new GameInstance();
   const base = structuredClone(defaultDatapack);
@@ -48,6 +48,7 @@ function setup(owner: 'Hoshino' | null = null) {
     button!.click();
   };
   ctrl.mount();
+  if(next){ctrl.requestThemePipeline(true);cleanup.push(()=>localStorage.clear());}
   ctrl.openStoryWorkspace();
   ctrl.render();
   click('[data-story-nav]', 'Test shelf');
@@ -115,4 +116,60 @@ it('routes an accepted character replay once to the exact conversation owner', (
   const replayId = ctrl.panelState.storyReplay?.replayId;
   expect(replayId).toBeTruthy();
   expect(root.querySelector('[data-chat-owner="Hoshino"][data-story-replay-id="' + replayId + '"]')).not.toBeNull();
+});
+
+it('0872 baseline: actual Base Shiroko card leaves Next for a formal area story channel',()=>{
+  localStorage.clear();
+  const game=new GameInstance();
+  game.init([structuredClone(defaultDatapack)]);
+  game.inits.startNewGame(init);game.storyService.resetPlayback();
+  game.mutations.acquireCharacter('Shiroko','story');
+  const root=document.body.appendChild(document.createElement('main')),ctrl=new UIController(game,root);
+  cleanup.push(()=>{ctrl.destroy();game.dispose();root.remove();localStorage.clear();});
+  ctrl.mount();ctrl.commands.stop();ctrl.render();ctrl.requestThemePipeline(true);
+  const click=(selector:string)=>{
+    const element=root.querySelector<HTMLElement>(selector);
+    expect(element,selector).not.toBeNull();element!.click();
+  };
+  click('[data-workspace-navigation="contacts"]');
+  click('[data-select-variant="Shiroko"]');
+  expect(ctrl.gamePageRenderer).toBe('next');
+  const owner='Shiroko';
+  if(!game.story.getPlaybackView(owner).runId)expect(ctrl.commands.triggerAffectionPush(owner).success).toBe(true);
+  // The original authored contact scene has a real entryCard. Reveal it using
+  // the actual public playback commands, then activate the mounted card.
+  for(let n=0;n<12;n++){
+    const playback=game.story.getPlaybackView(owner);
+    if(playback.phase==='input')break;
+    if(!playback.token)throw Error('no current story token: '+playback.phase);
+    if(playback.phase==='typing'||playback.phase==='thinking')ctrl.commands.accelerateStoryPresentation(owner,playback.token);
+    else if(playback.phase==='continue')ctrl.commands.continueStory(owner,playback.token);
+  }
+  ctrl.refreshChatPanel();
+  expect(root.querySelector('[data-chat-owner="Shiroko"] [data-story-card-token]')).not.toBeNull();
+  click('[data-chat-owner="Shiroko"] [data-story-card-token]');
+  expect(ctrl.panelState.storyGate?.storyId).toBe('base:activestory:shiroko_drink');
+  click('[data-story-gate-confirm]');
+  ctrl.flushUIUpdates();ctrl.render();
+  const replay=ctrl.panelState.storyReplay;
+  expect(replay).toMatchObject({entryId:'base:activestory:shiroko_drink',owner:null,isReplay:false});
+  expect(replay?.replayId).toBeTruthy();
+  expect(game.story.getReplayPlaybackView(replay!.replayId!)?.runId).toBe(replay?.runId);
+  console.info('0872 CARD BASELINE',JSON.stringify({preference:ctrl.gamePagePreference,renderer:ctrl.gamePageRenderer,route:ctrl.panelState.workspaceNavigation?.current,channel:replay?.replayId,run:replay?.runId,owner:replay?.owner,formal:replay?.isReplay===false,area:game.getView().currentAreaId,pane:!!root.querySelector('[data-story-replay-id="'+replay!.replayId+'"]')}));
+  expect(ctrl.gamePagePreference).toBe('next');
+  expect(ctrl.gamePageRenderer).toBe('legacy');
+  expect(root.querySelector('[data-story-replay-id="'+replay!.replayId+'"]')).not.toBeNull();
+});
+it.each([null,'Hoshino'] as const)('0872 baseline: accepted independent replay for owner %s keeps preference but uses Legacy',owner=>{
+  const {ctrl,game,root,click}=setup(owner,true);
+  expect(ctrl.gamePagePreference).toBe('next');
+  expect(ctrl.gamePageRenderer).toBe('legacy'); // Story directory has no Next registration.
+  click('[data-story-gate-confirm]');ctrl.flushUIUpdates();ctrl.render();
+  const replay=ctrl.panelState.storyReplay!;
+  expect(replay.isReplay).toBe(true);
+  expect(replay.owner).toBe(owner);
+  expect(game.story.getReplayPlaybackView(replay.replayId!)?.runId).toBe(replay.runId);
+  expect(root.querySelector('[data-chat-owner="'+(owner??'')+'"][data-story-replay-id="'+replay.replayId+'"]')).not.toBeNull();
+  console.info('0872 REPLAY BASELINE',JSON.stringify({owner,preference:ctrl.gamePagePreference,renderer:ctrl.gamePageRenderer,route:ctrl.panelState.workspaceNavigation?.current,channel:replay.replayId,run:replay.runId}));
+  expect(ctrl.gamePageRenderer).toBe('legacy');
 });

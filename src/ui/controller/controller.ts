@@ -200,12 +200,23 @@ import {
   type WorkspaceRouteRef,
   type WorkspaceLocation,
   type WorkspaceRoute,
+  type WorkspaceServicePage,
 } from '../workspace/workspace-router';
 
 /** A trusted pointer intent only survives until its actual target commits.
  * It may cross the controller's batched refresh; it never drives a command. */
 type NextMotionIntent={x:number;y:number;expiresAt:number;kind:'travel'|'scene'|'appearance';
   areaId?:string;mode?:'chat'|'area'|'contacts';focusId?:string;selectedVariantId?:string};
+type NextSystemPage=Exclude<WorkspaceServicePage,'inventory'>;
+interface NextSystemSource {
+  owner:string;
+  location:WorkspaceLocation;
+  navigation:PanelState['workspaceNavigation'];
+  workspace:PanelState['workspace'];
+  areaMap:PanelState['areaMapSession'];
+  selector?:{kind:import('../presentation/selector-theme').SelectorNodeKind;preview:string|null};
+  scrolls:Map<string,number>;
+}
 interface NextGamePageScope {
   readonly cache:ConsumerThemeCache;
   readonly ownerKey:string;
@@ -1479,6 +1490,7 @@ export class UIController {
       if(next!== (this.gamePageRenderer==='next')||next&&!this.sameMountedNextPage(desired)){
         this.render();return;
       }
+      if(next&&desired.route.kind==='service'&&this.refreshMountedNextGamePage(undefined,panels))return;
       if(this.isNextAreaPageMounted()){
         const hadChat=this.mountedNextPage?.root?.querySelector('[data-chat-owner]');
         if(this.refreshMountedNextGamePage(undefined,panels)){
@@ -1690,6 +1702,8 @@ export class UIController {
     this.surfaceRuntime.sync(this.panelState);
     // The mounted independent page updates only settled facts and paint.
     const earlyPage=this.resolveGamePage();
+    if(earlyPage.route.kind==='service'&&(earlyPage.route.page==='settings'||earlyPage.route.page==='datapack'))this.ensureDatapackWorkspaceState();
+    if(earlyPage.route.kind==='service'&&earlyPage.route.page==='settings')this.panelState.nextSettingsCanPersist=this.host.progress.hasPersistentSession;
     if(!workbenchCommit&&this.sameMountedNextPage(earlyPage)&&earlyPage.renderer==='next'&&earlyPage.implementation.refresh){
       const ctx=this.createNextGamePageContext();
       if(this.refreshMountedNextGamePage(ctx)){
@@ -2519,6 +2533,7 @@ export class UIController {
     this.disposeShopWorkspace();
     this.disposeMapFlow();
     this.themeFloatOpen = false;
+    this.nextSystemSources=[];this.nextSystemResume=undefined;this.panelState.nextSettingsSection=undefined;
     resetSessionPanelImpl(this);
   }
 
@@ -4604,13 +4619,68 @@ hasUnsubmittedAuthorInput(): boolean {
     if (route.kind !== 'service') this.serviceThemeOverride = undefined;
   }
 
+  /** System services are temporary views, not a switch of the active game/session.
+   * Keep at most one return source per system page. Only a real leave restores it. */
+  openNextSystemService(page:NextSystemPage):boolean {
+    if(this.gamePagePreference!=='next'&&!this.nextSystemSources.length)return false;
+    const current=this.currentWorkspaceRoute();
+    if(current.kind==='service'&&current.page===page)return true;
+    if(this.nextSystemSources.some(source=>source.owner!==this.nextGameOwner()))this.nextSystemSources=[];
+    if(!this.workbench.leaveForNavigation())return true;
+    this.endEditorSession();
+    const priorIndex=this.nextSystemSources.findIndex(source=>{
+      const route=normalizeWorkspaceRoute(source.location.route);return route.kind==='service'&&route.page===page;
+    });
+    if(priorIndex>=0){const source=this.nextSystemSources[priorIndex];this.nextSystemSources.splice(priorIndex);this.restoreNextSystemSource(source);return true;}
+    const selector=this.root.querySelector('[data-next-selector-page]')?{kind:this.selectorPage.currentKind,preview:this.selectorPage.previewedInitId}:undefined;
+    const scrolls=new Map([...this.root.querySelectorAll<HTMLElement>('[data-ui-scroll-key]')].map(el=>[el.dataset.uiScrollKey!,el.scrollTop]));
+    this.nextSystemSources.push({owner:this.nextGameOwner(),location:this.workspaceLocation(),navigation:this.panelState.workspaceNavigation,workspace:this.panelState.workspace,areaMap:this.panelState.areaMapSession,selector,scrolls});
+    if(page==='settings'&&current.kind!=='service')this.panelState.nextSettingsSection='home';
+    this.panelState.workspace=undefined;
+    this.panelState.nextAreaSpotId=undefined;
+    this.panelState.workspaceNavigation=createWorkspaceNavigation({kind:'service',page});
+    this.setWorkspaceRouteMirror({kind:'service',page});
+    this.render();return true;
+  }
+  nextSystemReturnService():string|undefined{
+    const source=this.nextSystemSources.at(-1);const route=source&&normalizeWorkspaceRoute(source.location.route);
+    return route?.kind==='service'?route.page:undefined;
+  }
+  returnFromNextSystemService():boolean{
+    const current=this.currentWorkspaceRoute();
+    if(current.kind!=='service'||current.page==='inventory'||!this.nextSystemSources.length)return false;
+    this.restoreNextSystemSource(this.nextSystemSources.pop()!);return true;
+  }
+  private restoreNextSystemSource(source:NextSystemSource):void{
+    if(source.owner!==this.nextGameOwner()){
+      this.nextSystemSources=[];this.nextSystemResume=undefined;this.panelState.nextSettingsSection=undefined;
+      this.navigateToService('game');this.render();return;
+    }
+    const location=source.location, route=normalizeWorkspaceRoute(location.route);
+    const valid:WorkspaceRoute=route.kind==='area'&&route.areaId!==this.game.getView().currentAreaId?{kind:'game'}:route;
+    this.panelState.workspace=valid===route?source.workspace:undefined;
+    this.panelState.areaMapSession=valid.kind==='area-map'?source.areaMap:undefined;
+    this.panelState.workspaceNavigation=source.navigation&&valid===route?source.navigation:createWorkspaceNavigation(valid);
+    this.setWorkspaceRouteMirror(valid);
+    this.panelState.leftTab=location.leftTab;this.panelState.centerTab=location.centerTab;this.panelState.rightTab=location.rightTab;
+    this.panelState.selectedVariantId=location.selectedVariantId;this.panelState.conversationVariantId=location.conversationVariantId;
+    this.panelState.nextAreaSpotId=valid.kind==='area'?location.nextAreaSpotId:undefined;
+    this.panelState.nextAreaEnhancementId=location.nextAreaEnhancementId;
+    this.nextSystemResume={owner:source.owner,scrolls:source.scrolls};
+    if(source.selector){
+      const show=()=>source.selector!.kind==='global-enh'?this.renderGlobalEnhancementSelect():source.selector!.preview?this.renderInitOverview(source.selector!.preview):this.renderInitSelect();
+      if(!this.projectNextNavigation(show))show();return;
+    }
+    if(valid.kind==='game'||valid.kind==='area'||valid.kind==='contacts')this.commands.activateStorySpace(location.conversationVariantId);
+    this.render();
+  }
   /** 顶层服务路由切换：清除互斥 Workspace，避免 service + workspace 组合态残留。 */
   /** Next inventory is a temporary UI page; the original formal owner is retained. */
   openNextInventory():boolean {
     if(this.gamePageRenderer!=='next')return false;
     if(this.panelState.service==='inventory')return true;
     const sourceRoute=this.currentWorkspaceRoute();
-    if(sourceRoute.kind!=='game'&&sourceRoute.kind!=='area'&&sourceRoute.kind!=='contacts'&&!(sourceRoute.kind==='service'&&sourceRoute.page==='records'))return false;
+    if(sourceRoute.kind!=='game'&&sourceRoute.kind!=='area'&&sourceRoute.kind!=='contacts'&&sourceRoute.kind!=='service')return false;
     const location=this.workspaceLocation(),navigation=this.panelState.workspaceNavigation,workspace=this.panelState.workspace;
     this.enterWorkspaceRoute({kind:'service',page:'inventory'});
     if(this.panelState.workspaceNavigation?.current.kind!=='service'||this.panelState.workspaceNavigation.current.page!=='inventory')return true;
@@ -4683,6 +4753,7 @@ hasUnsubmittedAuthorInput(): boolean {
   }
   navigateToService(service: NonNullable<PanelState['service']>, activateStorySpace = true): void {
     if (!this.workbench.leaveForNavigation()) return;
+    this.nextSystemSources=[];this.nextSystemResume=undefined;
     this.nextInventoryReturn=undefined;
     this.nextGachaReturn=undefined;this.panelState.nextGacha=undefined;
     this.endEditorSession();
@@ -5065,6 +5136,9 @@ hasUnsubmittedAuthorInput(): boolean {
   private nextScreenOrigin?:{x:number;y:number;source:HTMLElement};
   private nextGachaReturn?:{owner:string;location:WorkspaceLocation;navigation:PanelState['workspaceNavigation'];workspace:PanelState['workspace']};
   private nextInventoryReturn?:{owner:string;location:WorkspaceLocation;navigation:PanelState['workspaceNavigation'];workspace:PanelState['workspace']};
+  /** A small trail only for the four system pages (not general game history). */
+  private nextSystemSources:NextSystemSource[]=[];
+  private nextSystemResume?:Pick<NextSystemSource,'owner'|'scrolls'>;
   private nextInventoryScroll?:{owner:string;top:number;detailTop:number;selectedId:string|null;secondaryOpen:boolean};
   private nextPlayResume?:{scene:NextPlayScene;scrolls:Map<string,number>};
   get gamePageRenderer(){return this.root.querySelector('[data-next-selector-page]')?'next':this.mountedGamePage?.renderer??'legacy';}
@@ -5302,6 +5376,8 @@ hasUnsubmittedAuthorInput(): boolean {
     }
     if(newChat)this.syncStoryForPageRender();
     const context=ctx??this.createNextGamePageContext();
+    if(page.route.kind==='service'&&(page.route.page==='settings'||page.route.page==='datapack'))this.ensureDatapackWorkspaceState();
+    if(page.route.kind==='service'&&page.route.page==='settings')this.panelState.nextSettingsCanPersist=this.host.progress.hasPersistentSession;
     const model=page.implementation.refresh!(root,context,{
       state:this.panelState,route:page.route,parts:changes?.areaChanged||changes?.modeChanged||changes?.chatChanged||changes?.selectionChanged?undefined:changes?.focusChanged?['center','right']:parts,
       previousScene:previous,scene,includeChat:newChat,factsOnly:factsOnly&&!changes?.sceneChanged,targetVariantId:changes?.sceneChanged?undefined:targetVariantId,
@@ -5479,6 +5555,14 @@ hasUnsubmittedAuthorInput(): boolean {
           }
         }
       }
+      if(page.renderer==='next'&&page.implementation.bind){
+        const previous=nextScope.disposeAreaActions, local=page.implementation.bind(nextRoot,this);
+        nextScope.disposeAreaActions=()=>{previous?.();local();};
+      }
+      const resume=this.nextSystemResume;this.nextSystemResume=undefined;
+      if(resume?.owner===owner)for(const el of nextRoot.querySelectorAll<HTMLElement>('[data-ui-scroll-key]')){
+        const top=resume.scrolls.get(el.dataset.uiScrollKey!);if(top!==undefined)el.scrollTop=top;
+      }
     }
     this.rememberMountedPageNavigation();
     this.reflectGamePageMode();
@@ -5548,7 +5632,7 @@ hasUnsubmittedAuthorInput(): boolean {
         publishLegacyTheme(this,selector?this.selectorPage.currentTheme()??uiTheme(this):uiTheme(this));
       }else this.renderApp();
     }catch(error){this.gamePagePreference=previous;this.reflectGamePageMode();throw error;}
-    rememberGamePagePreference(preference);
+    if(!rememberGamePagePreference(preference))this.toast.show('当前界面已切换，但浏览器未能记住此偏好。','info');
   }
   requestThemeRecipe(recipe?: Recipe, palette?:readonly Slot[]):void {
     if(this.destroyed){if(recipe)throw Error('当前页面已关闭');return;}

@@ -847,3 +847,84 @@ it('organizes chosen declarations before schema and links, stamps the actual cur
     expect(disk.activeStories.find((row:{id:string})=>row.id===entry.id).openingTitle).toBe('A3-not-preparable');
   } finally { exit(); }
 }, 60_000);
+
+
+it('inspects exactly one formal save without restoring or writing, and rejects stale confirmed revisions',async()=>{
+  const temporary=createAppRuntimeWithLibrary();product.push(temporary);
+  expect(await temporary.game.inspectSavedProgress()).toEqual({status:'temporary',canSave:false,canRestore:false});
+  const absent=createAppRuntimeWithLibrary();product.push(absent);
+  const emptyStore=IndexedDbPackSnapshotStore.openGameLibrary('0865-missing',factory as unknown as globalThis.IDBFactory);
+  absent.game.attachAdoptionStorage(emptyStore);
+  expect(await absent.game.inspectSavedProgress()).toMatchObject({status:'missing',canSave:false,canRestore:false});
+  const live=await startup('0865-real');
+  const changes=vi.fn(),stop=live.game.onSavedProgressChange(changes);
+  const lobby=await live.game.inspectSavedProgress();
+  expect(lobby.status).toBe('saved');expect(lobby.summary?.initId).toBeUndefined();
+  expect(lobby.summary?.packages.length).toBeGreaterThan(0);
+  expect(live.game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
+  await live.game.persistProgress();
+  const first=(await live.game.inspectSavedProgress()).summary!;
+  const checkpointBefore=await live.adoption.read();
+  live.game.tick();
+  const stillSaved=await live.game.inspectSavedProgress();
+  expect(stillSaved.summary?.identity).toEqual(first.identity);
+  expect(stillSaved.summary?.frames).toBe(first.frames);
+  expect(live.game.state.totalFrames).toBeGreaterThan(first.frames!);
+  expect((await live.adoption.read())?.progress.operationId).toBe(checkpointBefore?.progress.operationId);
+  await live.game.persistProgress();
+  const second=(await live.game.inspectSavedProgress()).summary!;
+  expect(second.identity.adoptionId).toBe(first.identity.adoptionId);
+  expect(second.identity.saveRevision).toBeGreaterThan(first.identity.saveRevision);
+  expect(second.frames).toBe(live.game.state.totalFrames);
+  expect(changes).toHaveBeenCalled();
+  await expect(live.game.restoreProgress(first.identity)).rejects.toThrow(/存档在确认期间已更新/);
+  await expect(live.game.resetSavedProgress(first.identity)).rejects.toThrow(/存档在确认期间已更新/);
+  expect(live.game.state.activeInit).toBe(DEFAULT_INIT_ID);
+  const bad=vi.spyOn(AdoptionStore.prototype,'read').mockRejectedValueOnce(new Error('检查失败'));
+  expect(await live.game.inspectSavedProgress()).toMatchObject({status:'error',message:'检查失败',canRestore:false});
+  bad.mockRestore();
+  expect((await live.game.inspectSavedProgress()).summary?.identity).toEqual(second.identity);
+  const write=vi.spyOn(AdoptionStore.prototype,'saveProgress').mockRejectedValueOnce(new Error('模拟保存失败'));
+  await expect(live.game.persistProgress()).rejects.toThrow('模拟保存失败');
+  write.mockRestore();
+  expect(await live.game.inspectSavedProgress()).toMatchObject({status:'saved',summary:{identity:second.identity},lastSaveError:'模拟保存失败'});
+  stop();const events=changes.mock.calls.length;
+  await live.game.resetSavedProgress(second.identity);
+  expect(changes.mock.calls.length).toBe(events);
+  const after=(await live.game.inspectSavedProgress()).summary!;
+  expect(after.initId).toBeUndefined();
+  expect(after.identity.adoptionId).toBe(second.identity.adoptionId);
+  expect(after.identity.saveRevision).toBeGreaterThan(second.identity.saveRevision);
+  const reopened=await startup('0865-real');
+  expect((await reopened.game.inspectSavedProgress()).summary?.identity).toEqual(after.identity);
+},60_000);
+
+it('reports another window revision as unavailable to this owner instead of corrupting or reading it',async()=>{
+  const first=await startup('0869-peer');
+  const old=(await first.game.inspectSavedProgress()).summary!;
+  const second=await startup('0869-peer');
+  await second.game.persistProgress();
+  const newer=(await second.game.inspectSavedProgress()).summary!;
+  expect(newer.identity.saveRevision).toBeGreaterThan(old.identity.saveRevision);
+  expect(await first.game.inspectSavedProgress()).toMatchObject({status:'conflict',canRestore:false,canSave:false,summary:{identity:newer.identity}});
+  expect((await first.adoption.read())?.progress.saveRevision).toBe(newer.identity.saveRevision);
+},60_000);
+
+it('Next pack combinations independently project the actual adoption and accept only ordered draft identities',async()=>{
+  const first=await startup('next-pack-combinations');
+  const facts=first.game.getPackCombinations();
+  expect(facts.running.kind).toBe('formal');
+  expect(facts.lastSuccessful?.adoptionId).toBe(facts.running.adoptionId);
+  const head=(await first.adoption.read())!.head;
+  expect(facts.lastSuccessful?.items.map(row=>row.recordId)).toEqual(head.ordered);
+  expect(facts.lastSuccessful?.refill).toEqual(head.ordered);
+  const selection=first.library.configuration();
+  const smaller={...selection,enabledIds:selection.enabledIds.filter(id=>!id.startsWith('gameplay-b@'))};
+  expect(await first.game.applyWorkspaceConfiguration(smaller,false,{source:'saved'})).toMatchObject({ok:true});
+  const changed=first.game.getPackCombinations();
+  expect(changed.lastSuccessful?.adoptionId).not.toBe(facts.lastSuccessful?.adoptionId);
+  expect(changed.lastSuccessful?.items.map(row=>row.recordId)).toEqual(smaller.enabledIds);
+  first.game.dispose();
+  const reopened=await startup('next-pack-combinations');
+  expect(reopened.game.getPackCombinations().lastSuccessful).toEqual(changed.lastSuccessful);
+});

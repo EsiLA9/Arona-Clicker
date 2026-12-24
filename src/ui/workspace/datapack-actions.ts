@@ -22,6 +22,8 @@ interface DatapackActionPorts {
   readonly toast: Pick<ToastService, 'show' | 'showProgress'>;
   readonly io: Pick<ImportExportService, 'importDatapack'>;
   isCurrent(): boolean;
+  isPageCurrent?(): boolean;
+  nextPage?: boolean;
   hasUnsavedPack(id: string): boolean;
   refreshDatapackWorkspace(workbench: boolean, panels?: Array<'left' | 'center' | 'right'>): void;
   resetDatapackDraft(): void;
@@ -64,7 +66,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
   const host = ctrl.packs;
   const openModal = (options: ModalOptions) => ctrl.modal.open({ ...options, appearance: workbench ? 'editor' : undefined });
   const render = () => ctrl.refreshDatapackWorkspace(workbench);
-  const refreshDraft = () => ctrl.refreshDatapackWorkspace(workbench, workbench ? ['center', 'right'] : ['left', 'right']);
+  const refreshDraft = () => ctrl.refreshDatapackWorkspace(workbench, ctrl.nextPage?['left','center','right']:workbench ? ['center', 'right'] : ['left', 'right']);
   const resetDraft = () => ctrl.resetDatapackDraft();
   listen(scope, 'click', event => {
     if (!draftView().busy) return;
@@ -72,9 +74,11 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     event.stopPropagation();
   }, true);
   listen(scope.querySelector('[data-pack-import]'), 'click', () => {
-    ctrl.io.importDatapack({ appearance: workbench ? 'editor' : undefined, onImported: id => {
+    ctrl.io.importDatapack({ appearance: workbench ? 'editor' : undefined, isCurrent:ctrl.isPageCurrent??ctrl.isCurrent, onImported: id => {
+      if(!(ctrl.isPageCurrent??ctrl.isCurrent)())return;
       setDatapackWorkspaceMode(selection, 'classic');
       setDatapackSelection(selection, id);
+      if(ctrl.nextPage)selection.nextSearch='';
     } });
   });
   listen(scope.querySelector('[data-pack-create-empty]'), 'click', () => {
@@ -204,6 +208,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     session.validate(report);
     session.report(null);
   };
+  listen(scope.querySelector('[data-pack-validate]'),'click',()=>{validatePackDraft();refreshDraft();});
   const movePack = (packId: string, targetEnabled: boolean, targetIndex: number): void => {
     const entries = host.getPackCatalog?.().entries ?? [];
     const moving = entries.find(entry => entry.id === packId);
@@ -228,7 +233,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
         body: `<p>启用序列中已有 <strong>${escapeHtml(conflict.name)}</strong>（${escapeHtml(conflict.modName)} v${escapeHtml(conflict.version)}）。</p><p>交换后，<strong>${escapeHtml(moving.name)}</strong> 会占用它当前的启用位置；原记录会返回未启用列表。</p>`,
         footer: '<button class="modal-close">取消</button><button class="primary-button" data-modal-action="swap-datapack-entry">交换并启用</button>',
         onAction: action => {
-          if (action !== 'swap-datapack-entry' || draftView().busy) return;
+          if (action !== 'swap-datapack-entry' || draftView().busy || !(ctrl.isPageCurrent??ctrl.isCurrent)()) return;
           const latest = host.getPackCatalog?.().entries ?? [];
           const result = session.swap(revision, latest, packId, conflict.id);
           if (result === 'swapped') validatePackDraft();
@@ -257,6 +262,15 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
       refreshDraft();
     }
   };
+  scope.querySelectorAll<HTMLButtonElement>('[data-next-pack-move]').forEach(button=>listen(button,'click',()=>{
+    const id=button.closest<HTMLElement>('[data-pack-id]')?.dataset.packId;
+    if(!id)return;
+    const enabled=draftView().draftEnabledIds.includes(id),lane=draftView().draftOrder.filter(row=>draftView().draftEnabledIds.includes(row)===enabled);
+    const current=lane.indexOf(id),delta=button.dataset.nextPackMove==='up'?-1:1,target=current+delta;
+    const entries=host.getPackCatalog?.().entries??[];
+    if(current<0||target<0||target>=lane.length||entries.find(row=>row.id===lane[target])?.capabilities?.reorderable===false)return;
+    movePack(id,enabled,target);
+  }));
   dragger?.querySelectorAll<HTMLElement>('[data-pack-id][draggable="true"]').forEach(card => {
     listen(card, 'dragstart', event => {
       draggedPackId = card.dataset.packId ?? null;
@@ -506,7 +520,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
       body: '<p>把要用的数据包和顺序改回游戏现在的设置。不影响文件内容。</p>',
       footer: '<button class="modal-close">继续编辑</button><button class="toolbar-button" data-modal-action="discard-datapack-draft">放弃修改</button>',
       onAction: action => {
-        if (action !== 'discard-datapack-draft' || draftView().busy) return;
+        if (action !== 'discard-datapack-draft' || draftView().busy || !(ctrl.isPageCurrent??ctrl.isCurrent)()) return;
         resetDraft();
         session.report({ ok: true, message: '数据包名单和顺序已恢复，游戏没有改变。' });
         ctrl.modal.close();

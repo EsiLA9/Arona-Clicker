@@ -6,7 +6,7 @@ import type { PackWorkingCopies } from '../../data-services/datapack/working-cop
 
 type MethodKeys<T> = { [K in keyof T]-?: NonNullable<T[K]> extends (...args: never[]) => unknown ? K : never }[keyof T];
 
-const catalogKeys = ['readPackWorkStates', 'getPackOrganizationStatus', 'onPackOrganizationChange', 'getPackCatalog',
+const catalogKeys = ['readPackWorkStates', 'getPackOrganizationStatus', 'onPackOrganizationChange', 'getPackCatalog', 'getPackCombinations',
   'getPackRecord', 'getStoryPackSources', 'getRunningPackRevision', 'isPackInteractionBlocked', 'getRunningPackSources',
   'getRunningPackId', 'getRunningStoryPackId', 'getEditingPackDraft', 'getPackConfiguration', 'getPackConfigurationPersistence',
   'subscribePackLibrary', 'getRuntimeMod', 'getRuntimeContentState', 'getRuntimeWorldState'] as const satisfies readonly MethodKeys<PackCatalogReadModel>[];
@@ -35,7 +35,7 @@ export type RuntimeWorkbenchPort = Partial<Pick<AronaClickerRuntime, 'getRunning
 
 type IoKeys = 'registerParsedPack' | 'registerZipSource' | 'registerEditableArchive';
 type AdoptionKeys = 'applySavedConfiguration' | 'applyWorkspaceConfiguration' | 'preflightSavedConfiguration';
-type SaveKeys = 'persistProgress' | 'restoreProgress' | 'resetSavedProgress' | 'hasPersistentSession';
+type SaveKeys = 'persistProgress' | 'restoreProgress' | 'resetSavedProgress' | 'hasPersistentSession' | 'inspectSavedProgress' | 'onSavedProgressChange';
 type HostSource = {
   readonly eventBus: Pick<GameInstance['eventBus'], 'observe' | 'observeAny'>;
   readonly devLog: Pick<GameInstance['devLog'], 'record' | 'export'>;
@@ -85,7 +85,7 @@ export function createRuntimeUiHost(source: RuntimeUiHostSource) {
       saveAndApply: source.applyWorkspaceConfiguration.bind(source),
     }) : undefined;
   const progress = Object.freeze({
-    ...bindings(source, ['persistProgress', 'restoreProgress', 'resetSavedProgress']),
+    ...bindings(source, ['persistProgress', 'restoreProgress', 'resetSavedProgress','inspectSavedProgress','onSavedProgressChange']),
     get hasPersistentSession() { return Boolean(source.hasPersistentSession); },
   });
   const files = Object.freeze({

@@ -111,6 +111,7 @@ export function refreshLight(ctrl: UIController): void {
   if (!areaMapActive && ctrl.isNextAreaPageMounted()) ctrl.refreshMountedNextGamePage(undefined, ctrl.panelState.workspaceNavigation?.current.kind==='area'?['right','center']:['right'],true);
   if(ctrl.isNextInventoryPageMounted())ctrl.refreshMountedNextGamePage(undefined,undefined,true);
   if(ctrl.isNextGachaPageMounted())ctrl.refreshMountedNextGamePage(undefined,undefined,true);
+  if(ctrl.panelState.service==='saves'&&ctrl.gamePageRenderer==='next')ctrl.refreshMountedNextGamePage(undefined,undefined,true);
 }
 
 /**

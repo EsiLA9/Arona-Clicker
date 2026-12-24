@@ -290,7 +290,7 @@ export function openUserThemeEditor(ctrl: UIController): void {
   // 编辑器从主题浮窗打开时，保留浮窗在顶部重绘后的展开状态。
   const themeFloatWasOpen = ctrl.themeFloatOpen || Boolean(ctrl.root.querySelector('[data-theme-float].open'));
   if (themeFloatWasOpen) ctrl.themeFloatOpen = true;
-  const next=ctrl.nextTheme?createThemedUIContext(ctrl).next:undefined;
+  const next=ctrl.gamePageRenderer==='next'?ctrl.createNextGamePageContext().next:ctrl.nextTheme?createThemedUIContext(ctrl).next:undefined;
   let initialPalette:string[];
   if(next) {
     initialPalette=[...next.root.slots.values.values()].map(c=>checked(serialize(c)));

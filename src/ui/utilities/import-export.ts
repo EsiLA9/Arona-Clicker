@@ -41,7 +41,7 @@ export class ImportExportService {
   /**
    * 登记 ZIP 来源；是否应用由数据包工作区显式决定。
    */
-  importDatapack(options: { appearance?: 'editor'; onImported?: (packId: string) => void } = {}): void {
+  importDatapack(options: { appearance?: 'editor'; onImported?: (packId: string) => void; isCurrent?:()=>boolean } = {}): void {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.zip,application/zip,application/x-zip-compressed';
@@ -52,6 +52,7 @@ export class ImportExportService {
       const loading = toast.showProgress(`正在读取数据包 · ${file.name}`);
       try {
         const source = game.registerZipSource ? await prepareLibraryImport(file, loading.update) : undefined;
+        if(options.isCurrent&&!options.isCurrent()){loading.finish('已离开导入页面，未提交。','info');return;}
         if (source?.kind === 'editable') {
           if (!game.registerEditableArchive) throw new Error('当前环境不能导入可编辑归档。');
           let importing = false;
@@ -79,6 +80,7 @@ export class ImportExportService {
         const prepared = source?.prepared;
         const { manifest, datapack, jsonFileCount, ignoredCount, images } = prepared?.parsed
           ?? await parsePackFromZipFile(file, loading.update);
+        if(options.isCurrent&&!options.isCurrent()){loading.finish('已离开导入页面，未提交。','info');return;}
         if ((prepared && game.registerZipSource) || game.registerParsedPack) {
           const escape = (value: string): string => value.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
           let importing = false;

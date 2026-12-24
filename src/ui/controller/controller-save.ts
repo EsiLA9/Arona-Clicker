@@ -1,4 +1,5 @@
 import type { UIController } from './controller';
+import type {DurableHead} from '../../data-services/datapack/adoption-store';
 
 const pending = new WeakMap<UIController, object>();
 
@@ -31,14 +32,14 @@ export async function handleSave(ctrl: UIController): Promise<void> {
   ctrl.render();
 }
 
-export async function handleLoad(ctrl: UIController): Promise<void> {
+export async function handleLoad(ctrl: UIController,selected?:DurableHead): Promise<void> {
   const action = begin(ctrl);
   if (!action) return;
   const port = ctrl.host.progress;
   let restored = false;
   try {
     if (!port.restoreProgress || !port.hasPersistentSession) throw new Error('此会话没有当前存档。');
-    const data = await port.restoreProgress();
+    const data = await port.restoreProgress(selected);
     if (!action.current()) return;
     ctrl.resetSessionPanel();
     if (data.presentation) ctrl.restoreHistories(data.presentation);
@@ -63,7 +64,7 @@ export async function handleLoad(ctrl: UIController): Promise<void> {
   }
 }
 
-export async function handleResetSavedGame(ctrl: UIController): Promise<void> {
+export async function handleResetSavedGame(ctrl: UIController,selected?:DurableHead): Promise<void> {
   const { workspaceNavigation, service } = ctrl.panelState;
   const route = workspaceNavigation?.current;
   // The save page can rebuild its DOM while the formal reset is pending. Only leaving that navigation loses ownership.
@@ -75,7 +76,7 @@ export async function handleResetSavedGame(ctrl: UIController): Promise<void> {
     if (!action.current()) return;
     const port = ctrl.host.progress;
     try {
-      if (port.hasPersistentSession && port.resetSavedProgress) await port.resetSavedProgress();
+      if (port.hasPersistentSession && port.resetSavedProgress) await port.resetSavedProgress(selected);
       else ctrl.commands.reset();
     } catch (error) {
       if (action.current()) ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error');

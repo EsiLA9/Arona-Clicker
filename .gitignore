@@ -82,6 +82,7 @@
 !/tests/ui/controller/controller-tab-linkage.test.ts
 !/tests/ui/controller/ui-host-lifetime.test.ts
 !/tests/ui/controller/lobby-selector-mount.test.ts
+!/tests/ui/controller/next-settings-page.test.ts
 !/tests/ui/controller/ui-update-dispatcher.test.ts
 !/tests/ui/interaction/
 /tests/ui/interaction/*
@@ -100,6 +101,7 @@
 /tests/ui/workspace/*
 !/tests/ui/workspace/content-columns.test.ts
 !/tests/ui/workspace/game-page-renderers.test.ts
+!/tests/ui/workspace/next-saves-page.test.ts
 !/tests/ui/workspace/next-game-page-handoff.test.ts
 !/tests/ui/workspace/next-area-model.test.ts
 !/tests/ui/workspace/next-area-facility.test.ts
@@ -189,6 +191,7 @@ pnpm-debug.log*
 !/tests/ui/workspace/next-inventory-integration.test.ts
 !/tests/ui/workspace/next-gacha-integration.test.ts
 !/tests/ui/workspace/next-shop-integration.test.ts
+!/tests/ui/workspace/next-datapack-integration.test.ts
 !/tests/ui/workspace/next-visual-layer-paint.test.ts
 !/tests/ui/workspace/next-visual-layers.test.ts
 !/tests/ui/workspace/next-spot-portals.test.ts

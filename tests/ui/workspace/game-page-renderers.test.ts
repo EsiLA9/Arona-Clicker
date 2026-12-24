@@ -36,7 +36,7 @@ it('remembers the requested renderer in browser storage and tolerates unavailabl
     rememberGamePagePreference('next');
     expect(get()).toBe('next');
     expect(readGamePagePreference()).toBe('next');
-    const fallback=selectGamePage(readGamePagePreference(),{kind:'service',page:'saves'});
+    const fallback=selectGamePage(readGamePagePreference(),{kind:'character',variantId:'unmigrated'});
     expect(fallback.renderer).toBe('legacy');
     expect(get()).toBe('next');
     rememberGamePagePreference('legacy');

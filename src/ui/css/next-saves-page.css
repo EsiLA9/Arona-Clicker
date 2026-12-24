@@ -1,0 +1,49 @@
+/* The same peer columns and HUD as Play; the archive contains real records, not slots. */
+.next-saves-page .next-saves-layout{grid-template-columns:minmax(0,22fr) minmax(0,48fr) minmax(0,30fr)}
+.next-saves-page .next-area-column{min-width:0;min-height:0;display:flex;flex-direction:column}
+.next-saves-page .next-saves-scroll{min-height:0;overflow:auto;flex:1 1 auto}
+.next-saves-page .next-saves-bar{flex:none;display:flex;align-items:center;gap:10px;padding:11px 15px;min-height:45px;border-bottom:1px solid var(--game-line);background:var(--game-paper);color:var(--game-title)}
+.next-saves-page .next-saves-bar strong{font-size:15px}.next-saves-page .next-saves-bar small{color:var(--game-paper-muted);margin-left:auto}
+.next-saves-page button{font:inherit;cursor:pointer}
+.next-saves-page button:disabled{opacity:.55;cursor:default}
+.next-saves-page .next-saves-bar button,.next-saves-page .next-saves-secondary{border:1px solid var(--game-line);border-radius:7px;background:var(--game-surface);color:var(--game-surface-ink);padding:7px 11px;font-size:12px}
+.next-saves-page .next-saves-current-hero{height:clamp(140px,18vh,200px);margin:0;border-radius:0}
+.next-saves-page .next-saves-section,.next-saves-page .next-saves-live-facts{padding:16px;min-width:0;color:var(--game-paper-ink)}
+.next-saves-page .next-saves-live-facts{padding-bottom:0}
+.next-saves-page h2,.next-saves-page h3,.next-saves-page p{margin:0}
+.next-saves-page .next-saves-section h2{font-size:clamp(20px,1.7vw,27px);color:var(--game-title);overflow-wrap:anywhere;line-height:1.2;margin:5px 0 9px}
+.next-saves-page .next-saves-section h3{font-size:14px;color:var(--game-title);margin:18px 0 10px}
+.next-saves-page .next-saves-section small{font-size:11px;color:var(--game-paper-muted)}
+.next-saves-page p{font-size:12px;line-height:1.65;color:var(--game-paper-muted);margin-top:8px;overflow-wrap:anywhere}
+.next-saves-page dl{margin:0}
+.next-saves-page dl>div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--game-line);padding:9px 0;font-size:13px}
+.next-saves-page dt{color:var(--game-paper-muted);flex:none}
+.next-saves-page dd{margin:0;text-align:right;overflow-wrap:anywhere}
+.next-saves-page .next-saves-primary,.next-saves-page .next-saves-secondary{width:100%;box-sizing:border-box}
+.next-saves-page .next-saves-primary{display:block;border:0;border-radius:8px;background:var(--game-active);color:var(--game-active-ink);font-weight:700;padding:12px;margin-top:10px}
+.next-saves-page .next-saves-primary:hover:not(:disabled),.next-saves-page .next-saves-secondary:hover:not(:disabled){filter:brightness(.96)}
+.next-saves-page .next-saves-recent{text-align:left;display:grid;gap:4px;border:1px solid var(--game-line);background:var(--game-surface);color:var(--game-surface-ink);border-radius:8px;padding:13px;width:100%;min-width:0}
+.next-saves-page .next-saves-recent strong{font-size:14px;overflow-wrap:anywhere}
+.next-saves-page .next-saves-recent span,.next-saves-page .next-saves-chevron{color:var(--game-link);font-size:11px;justify-self:end}
+.next-saves-page .next-saves-list{padding:15px}
+.next-saves-page .next-saves-card{border:2px solid var(--game-primary);border-radius:10px;background:var(--game-paper);color:var(--game-paper-ink);display:grid;grid-template-columns:minmax(100px,37%) minmax(0,1fr) auto;align-items:stretch;gap:15px;padding:0 14px 0 0;text-align:left;width:100%;min-height:155px;overflow:hidden;box-shadow:0 4px 14px var(--game-shadow)}
+.next-saves-page .next-saves-card:focus-visible,.next-saves-page .next-saves-recent:focus-visible{outline:2px solid var(--game-title);outline-offset:2px}
+.next-saves-page .next-saves-card-text{display:flex;flex-direction:column;gap:7px;justify-content:center;padding:12px 0;min-width:0}
+.next-saves-page .next-saves-card-text small{font-size:10px;color:var(--game-paper-muted)}
+.next-saves-page .next-saves-card-text strong{font-size:clamp(16px,1.4vw,24px);color:var(--game-title);line-height:1.2;overflow-wrap:anywhere}
+.next-saves-page .next-saves-card-text span{font-size:12px;overflow-wrap:anywhere}
+.next-saves-page .next-saves-chevron{font-size:24px;align-self:center}
+.next-saves-page .next-saves-art,.next-saves-page .next-saves-detail-art{position:relative;display:block;min-width:0;min-height:145px;background:linear-gradient(130deg,var(--game-surface),var(--game-hud-round));color:var(--game-paper);overflow:hidden}
+.next-saves-page .next-saves-art svg,.next-saves-page .next-saves-detail-art svg{position:absolute;inset:0;width:100%;height:100%}
+.next-saves-page .next-saves-art small,.next-saves-page .next-saves-detail-art small{position:absolute;bottom:6px;left:9px;font-size:10px;background:var(--game-paper);color:var(--game-paper-ink);border-radius:5px;padding:3px 6px}
+.next-saves-page .next-saves-detail-art{height:clamp(125px,19vh,205px)}
+.next-saves-page .next-saves-packs{padding:0;list-style:none;margin:0}
+.next-saves-page .next-saves-packs li{display:grid;gap:3px;border-bottom:1px solid var(--game-line);padding:9px 0;overflow-wrap:anywhere}
+.next-saves-page .next-saves-packs strong{font-size:13px}
+.next-saves-page .next-saves-secondary{margin-top:10px}
+.next-saves-page .next-saves-empty{display:grid;padding:18px;gap:9px;text-align:center;color:var(--game-paper-muted);font-size:13px;overflow-wrap:anywhere}
+.next-saves-page .next-saves-empty svg{width:min(250px,100%);margin:0 auto;color:var(--game-title)}
+.next-saves-page .next-saves-warning{background:var(--game-warning);color:var(--game-warning-ink);border-radius:8px;padding:10px;margin-top:12px}
+.next-saves-page .next-saves-danger{margin:8px 16px 16px;padding:13px;border:1px solid var(--game-line);border-radius:8px}
+.next-saves-page .next-saves-danger h3{font-size:14px}
+.next-saves-page .next-saves-danger button{margin-top:10px;border:1px solid var(--game-line);border-radius:7px;padding:8px 10px;background:var(--game-warning);color:var(--game-warning-ink);width:100%;font-weight:600;font-size:12px}

@@ -32,5 +32,8 @@
 @import './next-inventory-page.css';
 @import './next-gacha-page.css';
 @import './next-shop-page.css';
+@import './next-settings-page.css';
+@import './next-datapack-page.css';
+@import './next-saves-page.css';
 
 .game-page-fallback{white-space:nowrap;font-size:.72rem;opacity:.78}

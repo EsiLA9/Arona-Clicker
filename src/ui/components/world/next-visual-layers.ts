@@ -156,6 +156,11 @@ export function buildNextVariantAvatarStack(ctx:UIContext,id:string,part:string)
   const facts=characterFacts(ctx.game,{kind:'variant',id},'owned');
   return facts?buildVariantAvatarStack(ctx,id,part,facts):undefined;
 }
+/** The records codex discloses only historically acquired variants. */
+export function buildNextCollectedAvatarStack(ctx:UIContext,id:string,part:string):NextVisualStack|undefined{
+  const facts=characterFacts(ctx.game,{kind:'variant',id},'collected');
+  return facts?buildVariantAvatarStack(ctx,id,part,facts):undefined;
+}
 /** Only a currently drawable pool discloses a member's artwork. */
 export function buildNextDrawableAvatarStack(ctx:UIContext,poolId:string,id:string,part:string):NextVisualStack|undefined{
   const pool=ctx.game.gachaService.getPool(poolId);

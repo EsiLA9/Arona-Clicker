@@ -10,6 +10,7 @@ export interface DatapackWorkspaceSelection {
   section: DatapackWorkspaceSection;
   mode?: DatapackWorkspaceMode;
   selectedPackId: string | null;
+  nextSearch?: string;
   metadataEdits?: Map<string, { displayName: string; author: string }>;
 }
 
@@ -367,6 +368,21 @@ export class PackConfigurationSession {
     const result = swapDatapackDraftIntoEnabledSequence(this.state, entries, id, conflict);
     if (result === 'swapped') this.revision++;
     return result;
+  }
+
+  /** Replace only the open configuration draft with an explicitly chosen ordered combination. */
+  refillCombination(revision:number,entries:readonly PackCatalogEntry[],ids:readonly string[]):boolean {
+    if(!this.state||this.active||revision!==this.revision)return false;
+    const byId=new Map(entries.map(entry=>[entry.id,entry])),unique=new Set(ids);
+    if(!ids.length||unique.size!==ids.length||ids.some(id=>!byId.has(id))
+      ||new Set(ids.map(id=>byId.get(id)!.modName)).size!==ids.length
+      ||(entries.some(row=>row.modName==='base')&&!ids.some(id=>byId.get(id)?.modName==='base')))return false;
+    const remainder=this.state.draftOrder.filter(id=>byId.has(id)&&!unique.has(id));
+    const known=new Set([...ids,...remainder]);
+    this.state.draftEnabledIds=[...ids];
+    this.state.draftOrder=[...ids,...remainder,...entries.filter(row=>!known.has(row.id)).map(row=>row.id)];
+    this.conflicts.clear();clearDatapackFeedback(this.state);this.revision++;
+    return true;
   }
 
   report(result: DatapackEnablementDraft['lastResult']): void {

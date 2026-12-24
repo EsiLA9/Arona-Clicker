@@ -34,6 +34,8 @@ function hasUnappliedDatapackDraft(ctrl: UIController): boolean {
 function navigateFromTopbar(ctrl: UIController, service: TopbarService, rightTab?: string): void {
   const switchService = () => {
     if (!ctrl.storyEditor.beforeLeave()) return;
+    if(service!=='inventory'&&service!=='game'&&ctrl.openNextSystemService(service))return;
+    if(service==='game'&&ctrl.returnFromNextSystemService())return;
     if(service==='inventory'&&ctrl.openNextInventory())return;
     if(service==='game'&&ctrl.returnFromNextInventory())return;
     if (ctrl.panelState.workspace) ctrl.disposeWorkspace();
@@ -42,7 +44,8 @@ function navigateFromTopbar(ctrl: UIController, service: TopbarService, rightTab
     ctrl.render();
   };
   // 设置是数据包编辑的安全暂存页：进入设置不应丢弃或阻断草案。
-  const leavingDatapack = ctrl.panelState.service === 'datapack' && service !== 'datapack' && service !== 'settings';
+  const target=service==='game'?ctrl.nextSystemReturnService()??service:service;
+  const leavingDatapack = ctrl.panelState.service === 'datapack' && target !== 'datapack' && target !== 'settings';
   if (leavingDatapack && hasUnappliedDatapackDraft(ctrl)) {
     ctrl.modal.open({
       title: '还有未应用的数据包修改',
@@ -76,7 +79,7 @@ export function bindTopBarActions(ctrl: UIController, scope: ParentNode = ctrl.r
   scope.querySelectorAll<HTMLButtonElement>('[data-service]').forEach(button => {
     button.addEventListener('click', () => {
       const service = button.dataset.service as TopbarService | undefined;
-      if (!service) return;
+      if (!service || !button.isConnected || !ctrl.root.contains(button)) return;
       navigateFromTopbar(ctrl, service);
     });
   });

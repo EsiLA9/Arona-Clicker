@@ -10,17 +10,22 @@ import type { DatapackWorkspaceSelection } from '../workspace/datapack-workspace
 const boundParts = new WeakSet<HTMLElement>();
 
 export function bindDatapackActions(ctrl: UIController, scope: ParentNode,
-  tool?: { selection: DatapackWorkspaceSelection; signal: AbortSignal }): void {
-  scope.querySelectorAll<HTMLElement>('[data-pack-workspace-part]').forEach(part => {
+  tool?: { selection: DatapackWorkspaceSelection; signal: AbortSignal },
+  next?:{root:HTMLElement;signal:AbortSignal}): void {
+  const parts=scope instanceof HTMLElement&&scope.matches('[data-pack-workspace-part]')?[scope]:[...scope.querySelectorAll<HTMLElement>('[data-pack-workspace-part]')];
+  parts.forEach(part => {
+    if(part.closest('[data-next-datapack-page]')&&!next)return;
+    const signal=tool?.signal??next?.signal;
     if (boundParts.has(part)) return;
     const workbench = part.dataset.packWorkspacePart === 'workbench';
     if (workbench !== Boolean(tool)) return;
     const selection = tool?.selection ?? ctrl.selectedDatapackWorkspace(false);
     if (!selection || !ctrl.packConfiguration.read()) return;
     boundParts.add(part);
-    tool?.signal.addEventListener('abort', () => boundParts.delete(part), { once: true });
-    const isCurrent = () => !tool?.signal.aborted && part.isConnected && ctrl.selectedDatapackWorkspace(workbench) === selection
-      && !ctrl.packInteractionBlocked();
+    signal?.addEventListener('abort', () => boundParts.delete(part), { once: true });
+    const isPageCurrent=()=>!tool?.signal.aborted&&(next?next.root.isConnected&&ctrl.root.contains(next.root)&&ctrl.panelState.service==='datapack':part.isConnected)
+      && ctrl.selectedDatapackWorkspace(workbench)===selection&&!ctrl.packInteractionBlocked();
+    const isCurrent = () => !signal?.aborted && part.isConnected && isPageCurrent();
     const files = part.querySelector<HTMLButtonElement>('[data-pack-working-files]');
     const runtime = ctrl.workbenchContentRuntime;
     const packs = ctrl.host.packs;
@@ -40,7 +45,7 @@ export function bindDatapackActions(ctrl: UIController, scope: ParentNode,
       };
       const stopEditing = runtime?.workingCopies.subscribe(id, update);
       const stopSaving = runtime?.workingCopies.subscribePersistence(id, update);
-      tool?.signal.addEventListener('abort', () => {
+      signal?.addEventListener('abort', () => {
         stopEditing?.();
         stopSaving?.();
         window.removeEventListener('focus', update);
@@ -53,7 +58,7 @@ export function bindDatapackActions(ctrl: UIController, scope: ParentNode,
       if (isCurrent()) openPackWorkingFiles(ctrl, runtime, id, undefined,
         () => !ctrl.packInteractionBlocked()
           && ctrl.selectedDatapackWorkspace(workbench) === selection && selection.selectedPackId === id);
-    }, { signal: tool?.signal });
+    }, { signal });
     const review = part.querySelector<HTMLButtonElement>('[data-pack-diagnostic-review]');
     if (!workbench && review && runtime?.openWorkingContentQuery) review.addEventListener('click', () => {
       const id = review.dataset.packDiagnosticReview!;
@@ -63,7 +68,7 @@ export function bindDatapackActions(ctrl: UIController, scope: ParentNode,
         () => !tool?.signal.aborted && !ctrl.packInteractionBlocked()
           && ctrl.selectedDatapackWorkspace(workbench) === selection && selection.selectedPackId === id
           && ctrl.packConfiguration.read()?.revision === draft.revision);
-    }, { signal: tool?.signal });
+    }, { signal });
     const apply = part.querySelector<HTMLButtonElement>('[data-pack-apply]');
     const adopt = ctrl.host.adoption;
     if (apply && !adopt) {
@@ -79,20 +84,20 @@ export function bindDatapackActions(ctrl: UIController, scope: ParentNode,
       modal: ctrl.modal,
       toast: ctrl.toast,
       io: ctrl.io,
-      isCurrent,
+      isCurrent,isPageCurrent,nextPage:Boolean(next),
       hasUnsavedPack: id => {
         const editor = ctrl.panelState.runtimeDatapackEditor;
         return editor?.packRecordId === id && runtimeEditorHasUnsavedChanges(editor);
       },
       refreshDatapackWorkspace: (inWorkbench, panels) => {
-        if (isCurrent()) ctrl.refreshDatapackWorkspace(inWorkbench, panels);
+        if (isPageCurrent()) ctrl.refreshDatapackWorkspace(inWorkbench, panels);
       },
       resetDatapackDraft: () => ctrl.resetDatapackDraft(),
       reconcileOpenedPackSources: (id, digest) => ctrl.reconcileOpenedPackSources(id, digest),
       withDatapackSurface: (trigger, open) => ctrl.withDatapackSurface('runtime', trigger, open),
       openPackRecordEditor: id => ctrl.openPackRecordEditor(id),
-      openAdoption: adopt ? () => ctrl.openWorkspaceAdoption(false, isCurrent) : undefined,
+      openAdoption: adopt ? () => ctrl.openWorkspaceAdoption(false, isPageCurrent) : undefined,
       render: () => ctrl.render(),
-    }, part, selection, workbench, tool?.signal);
+    }, part, selection, workbench, signal);
   });
 }

@@ -66,6 +66,9 @@ export interface PanelState {
   mapEntrySubmitting?: boolean;
   inventoryWorkspace?: InventoryWorkspaceState;
   nextGacha?: NextGachaPageState;
+  nextSettingsSection?:import('../settings/next-settings-page').NextSettingsSection;
+  nextSettingsCanPersist?:boolean;
+  nextSettingsDetail?:import('../settings/next-settings-page').NextSettingsDetail;
   leftTab: string;
   centerTab: string;
   rightTab: string;

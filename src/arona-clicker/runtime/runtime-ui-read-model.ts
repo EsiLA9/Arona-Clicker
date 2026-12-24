@@ -138,6 +138,7 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
     }),
     ...(source.getCurrentOfflineActivation ? methods(() => source, 'getCurrentOfflineActivation') : {}),
     ...(source.getPackCatalog ? methods(() => source, 'getPackCatalog') : {}),
+    ...(source.getPackCombinations ? methods(() => source, 'getPackCombinations') : {}),
     ...(source.getPackRecord ? methods(() => source, 'getPackRecord') : {}),
     ...(source.getPackOrganizationStatus ? methods(() => source, 'getPackOrganizationStatus') : {}),
     ...(source.getStoryPackSources ? methods(() => source, 'getStoryPackSources') : {}),

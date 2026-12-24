@@ -1,7 +1,12 @@
 import type { UIContext } from '../runtime/context';
+import type { UIController } from '../controller/controller';
+import { renderNextSettingsPage,refreshNextSettingsPage,bindNextSettingsPage } from '../components/settings/next-settings-page';
 import type { PanelState } from '../components/shared/app-shell';
 import type { WorkspaceRoute, WorkspaceServicePage } from './workspace-router';
-import { refreshNextRecordsPage, renderNextRecordsPage } from '../components/shared/next-records-page';
+import { renderNextDatapackPage,refreshNextDatapackPage,bindNextDatapackPage } from '../components/shared/next-datapack-page';
+import { renderNextSavesPage,refreshNextSavesPage,nextSavesVisualModel } from '../components/shared/next-saves-page';
+import { bindNextSavesPage } from '../controller/next-saves-actions';
+import { refreshNextRecordsPage, renderNextRecordsPage,nextRecordsVisualModel,bindNextRecordsActions } from '../components/shared/next-records-page';
 import { refreshNextInventoryPage,renderNextInventoryPage,nextInventoryVisualModel } from '../components/inventory/next-inventory-page';
 import { renderNextAreaMapPage,refreshNextAreaMapPage,nextAreaMapVisualModel } from '../components/map/next-area-map-page';
 import { renderNextAreaPage } from '../components/world/next-area-page';
@@ -21,9 +26,9 @@ export function readGamePagePreference(storage:Pick<StorageAdapter,'get'>=prefer
   try{return storage.get(gamePagePreferenceKey)==='next'?'next':'legacy';}
   catch{return 'legacy';}
 }
-export function rememberGamePagePreference(preference:GamePagePreference,storage:Pick<StorageAdapter,'set'>=preferenceStorage):void{
-  try{storage.set(gamePagePreferenceKey,preference);}
-  catch{/* A blocked browser preference must never interrupt a working game page. */}
+export function rememberGamePagePreference(preference:GamePagePreference,storage:Pick<StorageAdapter,'set'>=preferenceStorage):boolean{
+  try{storage.set(gamePagePreferenceKey,preference);return true;}
+  catch{return false; /* A blocked preference must never interrupt the working page. */}
 }
 export type GamePageKey = Exclude<WorkspaceRoute['kind'], 'service'> | `service:${WorkspaceServicePage}`;
 export type NextPagePart = 'left' | 'center' | 'right';
@@ -48,6 +53,8 @@ export interface NextGamePage {
   refresh?(root:HTMLElement,ctx:UIContext,update:NextPageRefresh):void|NextPageVisualModel;
   /** Pages with real managed image slots share the same mounted paint lifetime. */
   visualModel?(ctx:UIContext,state:PanelState):NextPageVisualModel;
+  /** Bind local UI intents once, independent of managed image support. */
+  bind?(root:HTMLElement,controller:UIController):()=>void;
 }
 export type GamePageRegistry = Readonly<Partial<Record<GamePageKey, NextGamePage>>>;
 export type GamePageResolution =
@@ -69,7 +76,10 @@ export const gamePageRenderers: GamePageRegistry = {
   gacha:{render:renderNextGachaPage,refresh:refreshNextGachaPage,visualModel:nextGachaVisualModel,supports:(state,route)=>route.kind==='gacha'&&state.nextGacha?.id===route.sessionId},
   shop:{render:renderNextShopPage,refresh:refreshNextShopPage,visualModel:nextShopVisualModel,supports:state=>state.workspace?.type==='shop'},
   'service:inventory': {render:renderNextInventoryPage,refresh:refreshNextInventoryPage,visualModel:nextInventoryVisualModel},
-  'service:records': { render:renderNextRecordsPage,refresh:(root,ctx,update)=>refreshNextRecordsPage(root,ctx,update.beforeRemove) },
+  'service:settings': {render:renderNextSettingsPage,refresh:refreshNextSettingsPage,bind:bindNextSettingsPage},
+  'service:records': { render:renderNextRecordsPage,refresh:(root,ctx,update)=>refreshNextRecordsPage(root,ctx,update.beforeRemove),visualModel:nextRecordsVisualModel,bind:(root,ctrl)=>bindNextRecordsActions(root,()=>ctrl.createNextGamePageContext(),()=>ctrl.refreshMountedNextGamePage()) },
+  'service:datapack':{render:renderNextDatapackPage,refresh:refreshNextDatapackPage,bind:bindNextDatapackPage},
+  'service:saves':{render:renderNextSavesPage,refresh:refreshNextSavesPage,visualModel:nextSavesVisualModel,bind:(root,ctrl)=>bindNextSavesPage(ctrl,root)},
   game:areaPage,
   area:areaPage,
   contacts:areaPage,

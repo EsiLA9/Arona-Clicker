@@ -25,6 +25,7 @@ import type { StoryDirectoryDef } from '../../data-services/contracts/story-dire
 import { GameInstance, type RuntimeInitOptions, type SaveData } from './runtime-game-instance';
 import { RuntimeGameSurface } from './runtime-game-surface';
 import { GameWriteGate } from './game-write-gate';
+import { summarizeSavedProgress, type SavedProgressInspection } from './saved-progress-summary';
 import { CHECKPOINT_VERSION, type SaveCheckpoint, type SaveClock } from '../contracts/runtime/save-checkpoint';
 import { createPreparedGame, type GameStart, type PreparedPictures } from './runtime-installation';
 import { EventBus } from '../../engine/core/event-bus';
@@ -155,6 +156,9 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   private coldShouldRun = false;
   private readAdoptedPicture?: ReadLocalPicture;
   private adoptedHead?: AdoptionHead;
+  private adoptedPackLabels?: {id:string; records:readonly {
+    recordId:string; name:string;modName:string;version:string;digest?:string;
+  }[]};
   private adoptedInstanceId?: number;
   private effectiveContentRevision = 0;
   private activeContent?: PreparedContent;
@@ -229,6 +233,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       channel.onmessage = event => {
         const next = event.data as Partial<DurableHead> | null;
         if (typeof next?.saveRevision === 'number' && next.saveRevision > (this.progressHead?.saveRevision ?? 0)) {
+          this.notifySavedProgress();
           void this.verifyProgressAuthority().catch(error => console.warn('[AronaClicker] 检查采用权限失败：', error));
         }
       };
@@ -238,6 +243,33 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
 
   get hasPersistentSession(): boolean { return Boolean(this.adoption); }
   get hasSavedCheckpoint(): boolean { return Boolean(this.progressHead); }
+  private readonly progressObservers=new Set<()=>void>();
+  private lastProgressSaveError?:string;
+  onSavedProgressChange(observer:()=>void):()=>void {
+    this.progressObservers.add(observer);
+    return ()=>{this.progressObservers.delete(observer);};
+  }
+  private notifySavedProgress():void {
+    for(const observer of [...this.progressObservers])try{observer();}catch(error){console.warn('[AronaClicker] 存档摘要监听失败',error);}
+  }
+  /** A detached read-only summary. Reading never restores, pauses, adopts or writes. */
+  async inspectSavedProgress():Promise<SavedProgressInspection>{
+    const store=this.adoption;
+    if(!store)return {status:'temporary',canSave:false,canRestore:false};
+    const expected=this.progressHead;
+    try{
+      const saved=await store.read();
+      if(!saved)return {status:'missing',canSave:false,canRestore:false};
+      const summary=await summarizeSavedProgress(saved);
+      const same=sameDurableHead(durableHead(saved),this.progressHead)&&!this.authorityLost&&!this.destroyed;
+      const canSave=same&&this.active.id===this.adoptedInstanceId&&!this.runtimeMod&&!this.runningStoryContents.size&&this.adoptedHead?.adoptionId===saved.head.adoptionId;
+      // If a commit changed while the read was in flight, expose only the detached
+      // read result and disable stale destructive actions until it is rechecked.
+      return {status:same?'saved':'conflict',summary,canSave,canRestore:same&&this.adoptedInstanceId===this.active.id,changedDuringRead:expected!==this.progressHead,lastSaveError:this.lastProgressSaveError};
+    }catch(error){
+      return {status:'error',canSave:false,canRestore:false,message:error instanceof Error?error.message:String(error)};
+    }
+  }
 
   consumeBootPresentation(): DetachedPresentation | undefined {
     const result = this.restoredProgress;
@@ -333,6 +365,12 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       || prior.assetDigest !== next.assetDigest) {
       this.effectiveContentRevision++;
     }
+    if(this.adoptedPackLabels?.id!==head.adoptionId){
+      this.adoptedPackLabels={id:head.adoptionId,records:this.activeRecords.map(record=>({
+        recordId:record.id,name:record.manifest.name,modName:record.manifest.modName,version:record.manifest.version,
+        digest:record.contentDigest??storedPackContentDigest(record),
+      }))};
+    }
     this.adoptedHead = head;
     this.adoptedInstanceId = this.active.id;
   }
@@ -399,6 +437,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     this.setWriteBarrier(true);
     this.active.game.pauseForAuthoring();
     this.setPackOrganizationStage('failed');
+    this.notifySavedProgress();
   }
 
   private async verifyProgressAuthority(): Promise<void> {
@@ -442,6 +481,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
 
   private progressCommitted(next: DurableHead): void {
     this.progressHead = next;
+    this.lastProgressSaveError=undefined;
+    this.notifySavedProgress();
     try { this.peerUpdates?.postMessage(next); }
     catch (error) { console.warn('[AronaClicker] 未通知到其他窗口：', error); }
   }
@@ -597,10 +638,14 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     })();
     this.progressWrite = task;
     try { await task; }
+    catch(error){
+      if(this.active===owner&&!this.destroyed){this.lastProgressSaveError=error instanceof Error?error.message:String(error);this.notifySavedProgress();}
+      throw error;
+    }
     finally { if (this.progressWrite === task) this.progressWrite = undefined; }
   }
 
-  async restoreProgress(): Promise<{ readonly presentation?: DetachedPresentation;
+  async restoreProgress(selected?:DurableHead): Promise<{ readonly presentation?: DetachedPresentation;
     readonly holds: readonly Pick<RestoreHold, 'domain' | 'reason'>[] }> {
     this.assertCommandAvailable();
     if (!this.adoption || !this.progressHead) throw new Error('没有当前正式进度。');
@@ -610,6 +655,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     const wasRunning = old.game.pauseForAuthoring();
     try {
       await this.progressWrite;
+      if(selected&&!sameDurableHead(selected,this.progressHead))throw new Error('存档在确认期间已更新，请重新检查后读取。');
       const saved = await this.adoption.read();
       if (!saved || !sameDurableHead(durableHead(saved), this.progressHead)) {
         this.loseAuthority();
@@ -634,7 +680,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   }
 
   /** Clearing is a new Lobby checkpoint under the same adoption, not deleting its authority. */
-  async resetSavedProgress(): Promise<void> {
+  async resetSavedProgress(selected?:DurableHead): Promise<void> {
     this.assertCommandAvailable();
     const store = this.adoption;
     if (!store || !this.progressHead || !this.activeContent || this.adoptedInstanceId !== this.active.id) {
@@ -649,6 +695,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     try {
       await this.progressWrite;
       const expected = this.progressHead;
+      if(selected&&!sameDurableHead(selected,expected))throw new Error('存档在确认期间已更新，请重新检查后重置。');
       if (!expected || this.authorityLost || this.destroyed || this.active !== old) throw new Error('游戏授权已变化。');
       candidate = this.stageGame(this.activeContent, this.activeDatapacks, this.activeRecords, { kind: 'lobby' });
       const proof = this.activeSaveProof;
@@ -1419,6 +1466,56 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     });
   }
 
+  getPackCombinations(): import('../contracts/runtime/runtime').PackCombinations {
+    type Item=import('../contracts/runtime/runtime').PackCombinationItem;
+    const catalog=new Map(this.packageLibrary.listPacks().map(record=>[record.id,record]));
+    const activeByPack=new Map(this.activeRecords.map(record=>[record.datapack,record]));
+    const visible=(id:string|null,record:StoredPack|undefined,pack:Datapack):Item=>{
+      const current=id?catalog.get(id):undefined,metadata=this.loadedStoryPackMetadata.get(pack)?.manifest;
+      const known=record?.manifest??metadata;
+      return {recordId:id,name:known?.name??pack.modName??'临时内容',modName:known?.modName??pack.modName??'base',
+        version:known?.version??pack.version,temporary:this.storyOverlaySources.has(pack)||!id,
+        match:!id?'unverified':!current?'missing':record
+          ?(record.contentDigest??storedPackContentDigest(record))===(current.contentDigest??storedPackContentDigest(current))?'match':'changed'
+          :'unverified'};
+    };
+    const formal=Boolean(this.adoptedHead&&this.adoptedInstanceId===this.active.id&&!this.runtimeMod&&!this.runningStoryContents.size);
+    const running={kind:formal?'formal' as const:'temporary' as const,
+      adoptionId:formal?this.adoptedHead?.adoptionId:undefined,
+      items:this.publishedDatapacks.map(pack=>visible(this.runningPackRecords.get(pack)??null,activeByPack.get(pack),pack))};
+    const head=this.adoptedHead;
+    if(this.adoption){
+      if(!head)return {running};
+      const labels=new Map(this.adoptedPackLabels?.id===head.adoptionId?this.adoptedPackLabels.records.map(row=>[row.recordId,row]):[]);
+      const sources=new Map(head.sources.map(source=>[source.recordId,source]));
+      const items:Item[]=head.ordered.map(recordId=>{
+        const label=labels.get(recordId),current=catalog.get(recordId),source=sources.get(recordId);
+        // Saved author inputs may have advanced after adoption. Only a known root
+        // proves the currently open working revision; preview remains authoritative.
+        const root=this.workingCopies.authorSnapshot(recordId)?.root;
+        const identity=!!current&&!!source&&(!source.recordEpoch||source.recordEpoch===current.authorRecordEpoch);
+        const match:Item['match']=!identity?'missing':source?.kind==='saved'
+          ?!root?'unverified':root.recordEpoch===source.recordEpoch&&root.head===source.head&&root.auxiliaryVersion===source.auxiliaryVersion?'match':'changed'
+          :!label?.digest?'unverified':(current!.contentDigest??storedPackContentDigest(current!))===label.digest?'match':'changed';
+        return {recordId,name:label?.name??recordId,modName:label?.modName??recordId,version:label?.version??'',
+          ...(source?.kind==='saved'?{adoptedRevision:source.head}:{}),match};
+      });
+      return {running,lastSuccessful:{kind:'formal',adoptionId:head.adoptionId,items,
+        ...(items.every(item=>item.match!=='missing')?{refill:[...head.ordered]}:{})}};
+    }
+    const applied=this.packageLibrary.getLastApplied();
+    if(!applied)return {running};
+    const items:Item[]=applied.packs.map(record=>{
+      const current=catalog.get(record.id);
+      const match:Item['match']=!current||record.authorRecordEpoch!==current.authorRecordEpoch?'missing':
+        (record.contentDigest??storedPackContentDigest(record))!==(current.contentDigest??storedPackContentDigest(current))?'changed':
+        applied.workingRevisions[record.id]===undefined?'match':'unverified';
+      return {recordId:record.id,name:record.manifest.name,modName:record.manifest.modName,version:record.manifest.version,
+        adoptedRevision:applied.workingRevisions[record.id],match};
+    });
+    return {running,lastSuccessful:{kind:'temporary',items,...(items.every(row=>row.match!=='missing')?{refill:applied.packs.map(record=>record.id)}:{})}};
+  }
+
   getPackCatalog(): { entries: readonly PackCatalogEntry[]; dependencies: readonly PackCatalogDependencyHint[]; panes: readonly PackCatalogPane[] } {
     const enabled = new Set(this.packageLibrary.snapshot().enabledIds);
     const entries = this.packageLibrary.listPacks().map(pack => ({
@@ -1436,6 +1533,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       icon: pack.manifest.icon,
       iconUrl: pack.images.find(image => image.path === pack.manifest.icon)?.url,
       dependencies: [...pack.manifest.dependencies],
+      contentCounts: { 世界线:pack.datapack.inits.length,区域:pack.datapack.areas.length,设施:pack.datapack.spots.length,
+        剧情:pack.datapack.stories.length,物品:pack.datapack.items.length,角色:pack.datapack.characters.length },
       sourceKind: pack.sourceKind,
       ...(pack.sourcePath ? { sourcePath: pack.sourcePath } : {}),
       importedAt: pack.importedAt,
@@ -2313,6 +2412,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   private readonly packSubscriptions = new Set<() => void>();
 
   dispose(releaseUi?: () => void): void {
+    this.progressObservers.clear();
     if (this.destroyed) { releaseUi?.(); return; }
     this.destroyed = true;
     if (this.workspaceEditors) this.disposeAuthorContentSession(this.workspaceEditors);
