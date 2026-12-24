@@ -106,7 +106,13 @@ it.each([0, 2])('keeps only %i complete draws when random fails', completed => {
 it('rejects bad saves before resetting live training', () => {
   const game = start(), save = game.save();
   const reset = vi.spyOn(game['variantTrainingService'], 'reset');
-  const validate = vi.spyOn(game.storyService, 'validateCursors');
+  const validateCursors = game.storyService.validateCursors.bind(game.storyService);
+  const phases: { proposed: unknown; live: unknown; resetCalls: number }[] = [];
+  const validate = vi.spyOn(game.storyService, 'validateCursors').mockImplementation((collection, proposed) => {
+    phases.push({ proposed, live: game.state, resetCalls: reset.mock.calls.length });
+    // Keep real validation: distinguish the proposed-state check from the installed-world check.
+    return validateCursors(collection, proposed);
+  });
   expect(() => game.load({ ...save, version: 'unsupported' })).toThrow();
   expect(() => game.load({ ...save, storyPlayback: { ...save.storyPlayback!, pendingStarts: null } } as unknown as typeof save)).toThrow();
   const current = game.state;
@@ -117,11 +123,20 @@ it('rejects bad saves before resetting live training', () => {
   const frame = game.state.totalFrames;
   game.tick();
   expect(game.state.totalFrames).toBeGreaterThan(frame);
+  const previousLive = game.state;
   validate.mockClear();
+  phases.length = 0;
   game.load(save);
   expect(reset).toHaveBeenCalledTimes(1);
   expect(game.state.totalFrames).toBe(frame);
   expect(validate).toHaveBeenCalledTimes(2);
+  expect(phases[0]?.proposed).toBe(save.playerState);
+  expect(phases[0]?.live).toBe(previousLive);
+  expect(phases[0]?.resetCalls).toBe(0);
+  expect(phases[1]?.proposed).toBeUndefined();
+  expect(phases[1]?.live).toBe(game.state);
+  expect(phases[1]?.live).not.toBe(previousLive);
+  expect(phases[1]?.resetCalls).toBe(1);
 });
 
 it('keeps failed sources, updates good ones and removes confirmed absences', async () => {

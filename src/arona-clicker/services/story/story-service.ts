@@ -663,7 +663,8 @@ export class StoryService {
   restoreCursors(collection: StoryCursorCollection | undefined): void {
     this.opts.assertWriteAuthorized();
     const recovery=this.cursorRecovery;
-    recovery.validateCursors(collection,this.state);
+    // The installed-world check must use the same validation boundary as proposed-state preflight.
+    this.validateCursors(collection);
     const pending=structuredClone(collection?.pendingStarts??[]);
     const child=collection?.child;
     const childSource=child?.finishing?.source??child?.playback.run?.source;
