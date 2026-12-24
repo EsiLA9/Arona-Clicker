@@ -31,6 +31,8 @@ export interface FlowRestoreOptions {
   readonly mode: FlowScrollMode;
   /** 有新内容且原本贴底：滚到底。 */
   readonly follow?: boolean;
+  /** A fresh live conversation opens on its latest content, not the DOM's default scrollTop. */
+  readonly initialFollow?: boolean;
   /** 显式强制滚到底（切回聊天等）。 */
   readonly force?: boolean;
   /** 流实例键；缺省为单流槽位。 */
@@ -323,11 +325,13 @@ export class FlowScroll {
   restore(host: FlowScrollHost, options: FlowRestoreOptions): void {
     // Attach the layout-neutral overlay before measuring or restoring the reading position.
     this.mountScrollbar(host);
-    const state = this.states.get(options.streamKey ?? DEFAULT_STREAM_KEY);
-    if (!state) return;
+    const key = options.streamKey ?? DEFAULT_STREAM_KEY;
+    const previous = this.states.get(key);
+    if (!previous && !options.initialFollow && !options.force) return;
+    const state = previous ?? this.stateFor(key);
     const max = maxScroll(host);
     // 跟随只在原本贴底时成立；用户上翻时“有新内容”不改变阅读位置。
-    const follow = Boolean(options.follow && state.atBottom);
+    const follow = state.atBottom && Boolean(options.follow || !previous && options.initialFollow);
     if (follow || options.force) {
       state.ratio = 1;
       state.atBottom = true;

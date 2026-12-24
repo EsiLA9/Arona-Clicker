@@ -51,7 +51,7 @@ const editorTheme = nextTheme || process.argv.includes('--editor-theme');
 const authorDev = process.argv.includes('--author-dev');
 const authorProduction = process.argv.includes('--author-production');
 const author = authorDev || authorProduction;
-const dev = (gameVisualRuntimeProof && (process.env.ARONA_AREA_SERVICES_STAGE || process.env.ARONA_CONTACTS_STAGE)) || gameVisualResourceProof || themeProof || extraThemeProof || nextTheme || playground || areaDemo || characters || uiOwnership || storyReplayRoute || authorMove || officeDev || authorDev || versionProofDev;
+const dev = (gameVisualRuntimeProof && (process.env.ARONA_AREA_SERVICES_STAGE || process.env.ARONA_CONTACTS_STAGE || process.env.ARONA_FLOW_SCROLL_STAGE)) || gameVisualResourceProof || themeProof || extraThemeProof || nextTheme || playground || areaDemo || characters || uiOwnership || storyReplayRoute || authorMove || officeDev || authorDev || versionProofDev;
 if ([themeProof, extraThemeProof, playground, areaDemo, characters, uiOwnership, storyReplayRoute, authorMove, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, gamePageRenderersProof, gameVisualRuntimeProof, gameVisualResourceProof, editorTheme, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
 if (!dev) await access('web-dist/src/ui/index.html');
 await mkdir('.test-artifacts', { recursive: true });
@@ -289,7 +289,10 @@ try {
       await runGameVisualResourceProof({send,evaluate,wait,clickVisible,watched});
     }
   } else if (gameVisualRuntimeProof) {
-    if(process.env.ARONA_CONTACTS_STAGE){
+    if(process.env.ARONA_FLOW_SCROLL_STAGE){
+      const {runGameFlowScrollProof}=await import('./browser/game-flow-scroll-proof.mjs');
+      await runGameFlowScrollProof({send,evaluate,wait,clickVisible,watched,ready,readSave:read});
+    }else if(process.env.ARONA_CONTACTS_STAGE){
       const {runGameContactsProof}=await import('./browser/game-contacts-proof.mjs');
       await runGameContactsProof({send,evaluate,wait,clickVisible,watched});
     }else if(process.env.ARONA_AREA_SERVICES_STAGE){

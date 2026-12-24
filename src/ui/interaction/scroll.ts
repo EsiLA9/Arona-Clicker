@@ -18,8 +18,9 @@ function chatHosts(root: HTMLElement): HTMLElement[] {
 function chatKey(host: HTMLElement): string {
   const instance=host.closest?.<HTMLElement>('[data-flow-scroll-instance]')?.dataset.flowScrollInstance
     ??host.closest?.<HTMLElement>('[data-column-instance]')?.dataset.columnInstance;
-  const stream = host.dataset?.flowStreamKey;
-  return instance ? `${instance}:${stream ?? 'chat'}` : stream ?? CHAT_STREAM_KEY;
+  const stream = host.dataset?.flowStreamKey ?? CHAT_STREAM_KEY;
+  const channel = host.closest?.<HTMLElement>('[data-story-replay-id]')?.dataset.storyReplayId;
+  return JSON.stringify([instance ?? '', stream, channel ?? '']);
 }
 function panelKey(panel: HTMLElement, index: number): string {
   const column = panel.closest?.<HTMLElement>('[data-column-instance]');
@@ -102,7 +103,8 @@ export class ScrollManager {
       const count = host.dataset?.flowStreamKey ? host.querySelectorAll('[data-flow-entry-key]').length : opts.activeStreamLength;
       const hasNew = count !== this.lastChatCount.get(key);
       this.lastChatCount.set(key, count);
-      this.flow.restore(host, { mode: 'ratio', follow: hasNew, force, streamKey: key });
+      const next = Boolean(host.closest?.('[data-next-area-page]'));
+      this.flow.restore(host, { mode: next ? 'anchor' : 'ratio', follow: next || hasNew, initialFollow: next, force, streamKey: key });
     }
   }
 

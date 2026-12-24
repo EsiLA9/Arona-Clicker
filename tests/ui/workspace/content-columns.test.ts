@@ -106,6 +106,50 @@ describe('content column composition', () => {
     scroll.reset();
   });
 
+  it('starts an unseen Next flow at the latest message and keeps each reading anchor independent', () => {
+    const scroll = new ScrollManager();
+    const restore = () => scroll.restoreChat(root, { centerTab: 'chat', conversationVariantId: null, activeStreamLength: 0 });
+    const flow = (owner: string, count: number, channel = '') => {
+      root.innerHTML = '<section data-next-area-page data-flow-scroll-instance="game/activity"><div class="chat-pane" data-story-replay-id="' + channel +
+        '"><div class="chat-stream" data-flow-stream-key="' + owner + '">' +
+        Array.from({ length: count }, (_, i) => '<div data-flow-entry-key="entry:' + i + '"></div>').join('') + '</div></div></section>';
+      const host = root.querySelector<HTMLElement>('.chat-stream')!;
+      Object.defineProperty(host, 'scrollHeight', { value: count * 100 });
+      Object.defineProperty(host, 'clientHeight', { value: 200 });
+      host.getBoundingClientRect = () => new DOMRect(0, 0, 200, 200);
+      [...host.children].forEach((entry, i) => { entry.getBoundingClientRect = () => new DOMRect(0, i * 100 - host.scrollTop, 200, 100); });
+      restore();
+      return host;
+    };
+    try {
+      let first = flow('conversation:A', 10);
+      expect(first.scrollTop).toBe(800);
+      first.scrollTop = 125;
+      scroll.captureChat(root);
+      first = flow('conversation:A', 14);
+      expect(first.scrollTop).toBe(125);
+      scroll.captureChat(root);
+      const other = flow('conversation:B', 12);
+      expect(other.scrollTop).toBe(1000);
+      other.scrollTop = 275;
+      scroll.captureChat(root);
+      first = flow('conversation:A', 14);
+      expect(first.scrollTop).toBe(125);
+      scroll.captureChat(root);
+      const isolated = flow('conversation:A', 15, 'isolated');
+      expect(isolated.scrollTop).toBe(1300);
+      isolated.scrollTop = 340;
+      scroll.captureChat(root);
+      first = flow('conversation:A', 14);
+      expect(first.scrollTop).toBe(125);
+      first.scrollTop = 1200;
+      scroll.captureChat(root);
+      first = flow('conversation:A', 16);
+      expect(first.scrollTop).toBe(1400);
+      scroll.captureChat(root);
+      expect(flow('conversation:B', 12).scrollTop).toBe(275);
+    } finally { scroll.reset(); }
+  });
   it('restores a visible embedded chat stream when the Game activity tab is Log', () => {
     const ctx = createUIContext(game);
     runtime.mount(root, ctx, { id: 'embedded-chat', columns: [createChatColumn(ctx, { owner: null, entries: [], sendState: { mode: 'idle', reason: 'noStory' } })] });
