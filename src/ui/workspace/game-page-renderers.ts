@@ -1,3 +1,4 @@
+import { renderNextStoryWorkspace,refreshNextStoryWorkspace,bindNextStoryWorkspace } from '../components/story/next-story-workspace';
 import type { UIContext } from '../runtime/context';
 import type { UIController } from '../controller/controller';
 import { renderNextSettingsPage,refreshNextSettingsPage,bindNextSettingsPage } from '../components/settings/next-settings-page';
@@ -65,8 +66,8 @@ const areaPage:NextGamePage={
   render:renderNextAreaPage,
   refresh:refreshNextAreaPage,
   supports(state,route){
-    if(route.kind==='contacts')return state.workspace?.type==='contacts'&&(!state.storyReplay?.replayId||state.storyReplay.isReplay===false&&!!state.workspace.conversationVariantId&&state.storyReplay.owner===state.workspace.conversationVariantId);
-    if(state.workspace||state.conversationVariantId||state.storyReplay?.replayId)return false;
+    if(route.kind==='contacts')return state.workspace?.type==='contacts';
+    if(state.workspace||state.conversationVariantId)return false;
     return route.kind==='area'||route.kind==='game'&&state.centerTab==='chat'&&(state.rightTab==='spot'||state.rightTab==='enh');
   },
 };
@@ -80,6 +81,7 @@ export const gamePageRenderers: GamePageRegistry = {
   'service:records': { render:renderNextRecordsPage,refresh:(root,ctx,update)=>refreshNextRecordsPage(root,ctx,update.beforeRemove),visualModel:nextRecordsVisualModel,bind:(root,ctrl)=>bindNextRecordsActions(root,()=>ctrl.createNextGamePageContext(),()=>ctrl.refreshMountedNextGamePage()) },
   'service:datapack':{render:renderNextDatapackPage,refresh:refreshNextDatapackPage,bind:bindNextDatapackPage},
   'service:saves':{render:renderNextSavesPage,refresh:refreshNextSavesPage,visualModel:nextSavesVisualModel,bind:(root,ctrl)=>bindNextSavesPage(ctrl,root)},
+  story:{render:renderNextStoryWorkspace,refresh:refreshNextStoryWorkspace,bind:bindNextStoryWorkspace,supports:state=>state.workspace?.type==='story'},
   game:areaPage,
   area:areaPage,
   contacts:areaPage,

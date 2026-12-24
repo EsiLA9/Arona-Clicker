@@ -18,7 +18,7 @@ export function renderChatContent(
   replayId?: string,
 ): string {
   const { game, view } = ctx;
-  readOnly ||= !!replayId && game.story.getReplayPlaybackView(replayId)?.phase === 'idle';
+  readOnly ||= !!replayId && (!game.story.getReplayPlaybackView(replayId)||game.story.getReplayPlaybackView(replayId)?.phase === 'idle');
   const story = replayId ? game.story.getReplayStoryView(replayId) : view.currentStory;
   const activeStory = [...game.registry.activeStories.values()][0];
   const activeCompleted = activeStory ? view.storyLog.some(item => item.entryId === activeStory.id) : false;
@@ -39,7 +39,7 @@ export function renderChatContent(
   // 演出专用文本渲染在 .chat-pane 层（.chat-stream 之上），不随滚动位移，保持界面定位。
   // 开幕横幅 / 入口确认浮层同层叠加（横幅在下、浮层在上）。
   return `
-    <div class="chat-pane" data-chat-owner=""${replayId ? ` data-story-replay-id="${ctx.escapeHtml(replayId)}"` : ''}>
+    <div class="chat-pane" data-chat-owner=""${readOnly?" data-story-readonly":""}${replayId ? ` data-story-replay-id="${ctx.escapeHtml(replayId)}"` : ''}>
       <div class="chat-stream" data-next-motion-clip="flow" ${FLOW_HOST_KEY_ATTRIBUTE}="chat:global" ${FLOW_STREAM_KEY_ATTRIBUTE}="chat:global" role="log" aria-label="聊天信息">
         ${history}
         ${positioned?'':current}

@@ -182,7 +182,9 @@ export function bindEvents(ctrl: UIController): () => void {
       if (previous?.completed && previous.replayId && previous.replayId !== event.replayId) {
         closeStorySpace(previous.replayId, previous.runId);
       }
-      ctrl.panelState.storyReplay = { entryId: event.storyId, owner: event.owner ?? null, context, replayId: event.replayId, runId: event.runId, isReplay: event.isReplay, entries: [], chatTexts: [] };
+      const returnWorkspace=previous?.replayId===event.replayId?previous.returnWorkspace:
+        event.isReplay===true&&ctrl.panelState.workspace?.type==='story'?ctrl.panelState.workspace:undefined;
+      ctrl.panelState.storyReplay = { entryId: event.storyId, owner: event.owner ?? null, context, replayId: event.replayId, runId: event.runId, isReplay: event.isReplay, returnWorkspace, entries: [], chatTexts: [] };
     }
     const replay = ctrl.panelState.storyReplay;
     if (event.replayId && replay?.entryId === event.storyId && replay.owner === (event.owner ?? null)) {
@@ -226,10 +228,11 @@ export function bindEvents(ctrl: UIController): () => void {
       }
       if (event.reason === 'completed') {
         replay.completed = true;
-        if (event.isReplay === true) ctrl.openStoryWorkspace({ selectedEntryId: replay.entryId, conversationOwner: replay.owner, mode: 'overview' });
+        if (event.isReplay === true) ctrl.openStoryWorkspace({ selectedEntryId: replay.returnWorkspace?.selectedEntryId??replay.entryId, conversationOwner: replay.returnWorkspace?replay.returnWorkspace.conversationOwner:replay.owner, mode: 'overview', origin:replay.returnWorkspace });
       } else {
         closeStorySpace(event.replayId, event.runId);
         ctrl.panelState.storyReplay = undefined;
+        if(event.isReplay===true&&replay.returnWorkspace)ctrl.openStoryWorkspace({selectedEntryId:replay.returnWorkspace.selectedEntryId,conversationOwner:replay.returnWorkspace.conversationOwner, mode:'overview',origin:replay.returnWorkspace});
       }
       ctrl.scheduleRender();
       return;
@@ -237,7 +240,7 @@ export function bindEvents(ctrl: UIController): () => void {
     if (!replay?.runId || replay.runId !== event.runId) return;
     if (event.reason === 'completed') {
       replay.completed = true;
-      if (event.isReplay === true) ctrl.openStoryWorkspace({ selectedEntryId: replay.entryId, conversationOwner: replay.owner, mode: 'overview' });
+      if (event.isReplay === true) ctrl.openStoryWorkspace({ selectedEntryId: replay.returnWorkspace?.selectedEntryId??replay.entryId, conversationOwner: replay.returnWorkspace?replay.returnWorkspace.conversationOwner:replay.owner, mode: 'overview', origin:replay.returnWorkspace });
     } else ctrl.panelState.storyReplay = undefined;
     ctrl.scheduleRender();
   });

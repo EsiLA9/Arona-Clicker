@@ -17,7 +17,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup(owner: 'Hoshino' | null = null,next = false) {
+function setup(owner: 'Hoshino' | null = null,next = false,sceneArea=area) {
   vi.spyOn(console, 'debug').mockImplementation(() => {});
   const game = new GameInstance();
   const base = structuredClone(defaultDatapack);
@@ -25,7 +25,7 @@ function setup(owner: 'Hoshino' | null = null,next = false) {
     ...base,
     stories: [...base.stories ?? [], {
       id: story, initId: init, hierarchyString: path, name: 'Hold this position',
-      startContext: owner ? { type: 'chara', characterId: owner } : { type: 'area', areaId: area }, stages: { one: { advance: 'input' } },
+      startContext: owner ? { type: 'chara', characterId: owner } : { type: 'area', areaId: sceneArea }, stages: { one: { advance: 'input' } },
       nodes: [{ id: 'page', type: 'talklet', stageId: 'one', content: { kind: 'narration', text: 'Replay conversation' } }],
     }],
     activeStories: [...base.activeStories ?? [], {
@@ -118,7 +118,7 @@ it('routes an accepted character replay once to the exact conversation owner', (
   expect(root.querySelector('[data-chat-owner="Hoshino"][data-story-replay-id="' + replayId + '"]')).not.toBeNull();
 });
 
-it('0872 baseline: actual Base Shiroko card leaves Next for a formal area story channel',()=>{
+it('0874 actual Base Shiroko card stays Next for a formal area story channel',()=>{
   localStorage.clear();
   const game=new GameInstance();
   game.init([structuredClone(defaultDatapack)]);
@@ -157,13 +157,13 @@ it('0872 baseline: actual Base Shiroko card leaves Next for a formal area story 
   expect(game.story.getReplayPlaybackView(replay!.replayId!)?.runId).toBe(replay?.runId);
   console.info('0872 CARD BASELINE',JSON.stringify({preference:ctrl.gamePagePreference,renderer:ctrl.gamePageRenderer,route:ctrl.panelState.workspaceNavigation?.current,channel:replay?.replayId,run:replay?.runId,owner:replay?.owner,formal:replay?.isReplay===false,area:game.getView().currentAreaId,pane:!!root.querySelector('[data-story-replay-id="'+replay!.replayId+'"]')}));
   expect(ctrl.gamePagePreference).toBe('next');
-  expect(ctrl.gamePageRenderer).toBe('legacy');
+  expect(ctrl.gamePageRenderer).toBe('next');
   expect(root.querySelector('[data-story-replay-id="'+replay!.replayId+'"]')).not.toBeNull();
 });
-it.each([null,'Hoshino'] as const)('0872 baseline: accepted independent replay for owner %s keeps preference but uses Legacy',owner=>{
+it.each([null,'Hoshino'] as const)('0873/0875 accepted independent replay for owner %s stays Next',owner=>{
   const {ctrl,game,root,click}=setup(owner,true);
   expect(ctrl.gamePagePreference).toBe('next');
-  expect(ctrl.gamePageRenderer).toBe('legacy'); // Story directory has no Next registration.
+  expect(ctrl.gamePageRenderer).toBe('next'); // Story directory is now an actual native page.
   click('[data-story-gate-confirm]');ctrl.flushUIUpdates();ctrl.render();
   const replay=ctrl.panelState.storyReplay!;
   expect(replay.isReplay).toBe(true);
@@ -171,5 +171,26 @@ it.each([null,'Hoshino'] as const)('0872 baseline: accepted independent replay f
   expect(game.story.getReplayPlaybackView(replay.replayId!)?.runId).toBe(replay.runId);
   expect(root.querySelector('[data-chat-owner="'+(owner??'')+'"][data-story-replay-id="'+replay.replayId+'"]')).not.toBeNull();
   console.info('0872 REPLAY BASELINE',JSON.stringify({owner,preference:ctrl.gamePagePreference,renderer:ctrl.gamePageRenderer,route:ctrl.panelState.workspaceNavigation?.current,channel:replay.replayId,run:replay.runId}));
-  expect(ctrl.gamePageRenderer).toBe('legacy');
+  expect(ctrl.gamePageRenderer).toBe('next');
+});
+it('projects a real replay in a different Area without travelling or exposing ordinary actions',()=>{
+  const sceneArea='base:area:schale_library';
+  const {ctrl,game,root,click}=setup(null,true,sceneArea);
+  const physical=game.getView().currentAreaId;
+  expect(physical).not.toBe(sceneArea);
+  click('[data-story-gate-confirm]');ctrl.flushUIUpdates();ctrl.render();
+  expect(game.getView().currentAreaId).toBe(physical);
+  expect(ctrl.panelState.storyReplay?.context).toEqual({type:'area',areaId:sceneArea});
+  const page=root.querySelector('[data-next-area-page]')!;
+  expect(page.getAttribute('data-next-area-id')).toBe(sceneArea);
+  expect(page.querySelector('[data-area-workspace-open]')).toBeNull();
+  const channel=ctrl.panelState.storyReplay!.replayId!;
+  expect(page.querySelector('[data-story-replay-id="'+channel+'"]')).not.toBeNull();
+  ctrl.refreshChatPanel();ctrl.flushUIUpdates();
+  expect(root.querySelector('[data-next-area-id]')?.getAttribute('data-next-area-id')).toBe(sceneArea);
+  expect(game.getView().currentAreaId).toBe(physical);
+  expect(ctrl.commands.continueReplayStory(channel,game.story.getReplayPlaybackView(channel)!.token!)).toMatchObject({success:true,finished:true});
+  ctrl.flushUIUpdates();
+  expect(root.querySelector('[data-next-story-workspace]')).not.toBeNull();
+  expect(game.getView().currentAreaId).toBe(physical);
 });

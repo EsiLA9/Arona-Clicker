@@ -4,12 +4,12 @@
 
 | Task | 下一步 |
 | --- | --- |
-| [[ai/plan/task-0878-story-next-proof]] | 按规格施工 |
-| [[ai/plan/task-0877-story-next-workspace]] | 按规格施工 |
-| [[ai/plan/task-0876-story-next-input]] | 按规格施工 |
-| [[ai/plan/task-0875-story-next-contacts]] | 按规格施工 |
-| [[ai/plan/task-0874-story-next-area]] | 按规格施工 |
-| [[ai/plan/task-0873-story-next-session]] | 按规格施工 |
+| [[ai/plan/task-0878-story-next-proof]] | 人工体验验收 |
+| [[ai/plan/task-0877-story-next-workspace]] | 人工体验验收 |
+| [[ai/plan/task-0876-story-next-input]] | 人工体验验收 |
+| [[ai/plan/task-0875-story-next-contacts]] | 人工体验验收 |
+| [[ai/plan/task-0874-story-next-area]] | 人工体验验收 |
+| [[ai/plan/task-0873-story-next-session]] | 人工体验验收 |
 | [[ai/plan/task-0872-story-next-audit]] | 人工体验验收 |
 | [[ai/plan/task-0871-system-next-proof]] | 人工体验验收 |
 | [[ai/plan/task-0870-system-next-return]] | 人工体验验收 |

@@ -25,7 +25,7 @@ export function renderNextGameHud(title:string,options:{worldLines?:boolean;back
       <div class="next-hud-menu-dock">
         ${hudButton('menu','功能菜单','data-next-hud-menu-toggle aria-expanded="false" aria-controls="next-game-hud-menu"')}
         <div class="next-hud-menu" id="next-game-hud-menu" data-next-hud-menu hidden>
-          ${options.worldLines?`<button type="button" id="open-gacha" data-next-wave-navigation>${icon('bag')}招募补给</button><button type="button" data-service="records" data-next-wave-navigation>${icon('book')}图鉴与统计</button><button type="button" data-next-legacy-tool="character">学生</button><button type="button" data-next-legacy-tool="other">其他玩法</button>`:''}
+          ${options.worldLines?`<button type="button" id="open-gacha" data-next-wave-navigation>${icon('bag')}招募补给</button><button type="button" data-workspace-navigation="story" data-next-wave-navigation>故事目录</button><button type="button" data-service="records" data-next-wave-navigation>${icon('book')}图鉴与统计</button><button type="button" data-next-legacy-tool="character">学生</button><button type="button" data-next-legacy-tool="other">其他玩法</button>`:''}
           <button type="button" data-service="saves" data-next-wave-navigation>${icon('saves')}存档管理</button>
           <button type="button" data-service="settings" data-next-wave-navigation>${icon('settings')}设置</button>
         </div>

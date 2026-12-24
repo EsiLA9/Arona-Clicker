@@ -1,3 +1,4 @@
+import { resolveStoryPresentationSession } from '../workspace/story-presentation-session';
 // ============================================================
 // ui/controller-actions-story.ts — UI 控制器：剧情事件绑定
 // 从 controller.ts 的 bindActions 拆出：start-story / replay / 层级导航 /
@@ -50,9 +51,23 @@ function replayIdForStoryState(state: ReturnType<typeof stateForStoryElement>): 
 }
 
 /** 绑定剧情域事件（render 后调用）。 */
+const storyClickHandlers=new WeakMap<HTMLElement,(event:MouseEvent)=>void>();
+function bindStoryClick(node:HTMLElement,action:(event:MouseEvent)=>void):void{
+  const prior=storyClickHandlers.get(node);
+  if(prior)node.removeEventListener('click',prior);
+  node.addEventListener('click',action);storyClickHandlers.set(node,action);
+}
 export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.root): void {
   const surface = ctrl.getCurrentSurfaceToken();
   const world = ctrl.game.getWorldGeneration();
+  const nodes=<T extends HTMLElement>(selector:string):T[]=>[...(scope instanceof HTMLElement&&scope.matches(selector)?[scope as T]:[]),...scope.querySelectorAll<T>(selector)];
+  const live=(element:Element)=>element.isConnected&&ctrl.root.contains(element)&&ctrl.isSurfaceCurrent(surface,false)&&ctrl.game.getWorldGeneration()===world;
+  const directoryLive=(element:Element)=>element.isConnected&&ctrl.root.contains(element)&&ctrl.game.getWorldGeneration()===world&&ctrl.panelState.workspace?.type==='story';
+  const allowedChannel=(owner:string|null,replayId?:string)=>{
+    if(!ctrl.panelState.storyReplay||ctrl.panelState.storyReplay.completed)return !replayId;
+    const session=resolveStoryPresentationSession(ctrl.game,ctrl.panelState,owner);
+    return !!replayId&&session.replayId===replayId&&session.kind!=='unavailable'&&!session.readOnly;
+  };
   const bindPlayback = (button: HTMLElement) => {
     const state = stateForStoryElement(ctrl, button);
     const owner = state.conversationVariantId ?? null;
@@ -64,7 +79,7 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
       if (!button.isConnected || !ctrl.root.contains(button) || !ctrl.isSurfaceCurrent(surface, false)
         || ctrl.game.getWorldGeneration() !== world || !initial) return;
       const actualState = stateForStoryElement(ctrl, button);
-      if ((actualState.conversationVariantId ?? null) !== owner || replayIdForStoryState(actualState) !== replayId) return;
+      if ((actualState.conversationVariantId ?? null) !== owner || replayIdForStoryState(actualState) !== replayId||!allowedChannel(owner,replayId)) return;
       const actual = read();
       if (!actual || actual.epoch !== initial.epoch || actual.runId !== initial.runId || actual.phase !== initial.phase) return;
       if (token ? actual.token !== token : actual.phase !== 'idle' || initial.phase !== 'idle') return;
@@ -73,12 +88,13 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
   };
   const storyGateCard = scope.querySelector<HTMLElement>('[data-story-gate] .story-gate-card');
   if (storyGateCard && document.activeElement === document.body) storyGateCard.focus({ preventScroll: true });
-  scope.querySelectorAll<HTMLElement>('[data-story-workspace-leave]').forEach(button => {
-    button.addEventListener('click', () => ctrl.disposeWorkspace());
+  nodes<HTMLElement>('[data-story-workspace-leave]').forEach(button => {
+    bindStoryClick(button, () => {if(directoryLive(button))ctrl.disposeWorkspace();});
   });
   // 目录按钮和正式重读共用 Entry 的运行时许可。
-  scope.querySelectorAll<HTMLButtonElement>('[data-replay-story]').forEach(button => {
-    button.addEventListener('click', () => {
+  nodes<HTMLButtonElement>('[data-replay-story]').forEach(button => {
+    bindStoryClick(button, () => {
+      if(!directoryLive(button)||ctrl.panelState.storyReplay&&!ctrl.panelState.storyReplay.completed)return;
       const storyId = button.dataset.replayStory!;
       const entry = ctrl.game.registry.storyEntries.get(storyId);
       if (!entry || !ctrl.game.story.getStoryReplayStatus(storyId)?.allowed) {
@@ -99,15 +115,16 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
   });
   // 剧情入口确认浮层：进入（按 mode 分派原启动逻辑；卡片入口 = goto 重开，
   // 已完结剧情由 startCardStory 的 force 直接重新开始，不再转 replayStory）
-  scope.querySelectorAll<HTMLElement>('[data-story-gate-confirm]').forEach(button => {
-    button.addEventListener('click', () => {
-      const gate = ctrl.panelState.storyGate;
-      if (!gate) return;
+  nodes<HTMLElement>('[data-story-gate-confirm]').forEach(button => {
+    const expected=ctrl.panelState.storyGate;
+    bindStoryClick(button, () => {
+      const gate=ctrl.panelState.storyGate;
+      if(!live(button)||!gate||gate!==expected)return;
       ctrl.panelState.storyGate = null;
       if (gate.sourceRunId) {
         const current = gate.sourceReplayId ? ctrl.game.story.getReplayStoryView(gate.sourceReplayId)
           : gate.sourceOwner ? ctrl.game.getStoryView(gate.sourceOwner) : ctrl.game.getView().currentStory;
-        if (current?.runId !== gate.sourceRunId) { ctrl.refreshChatPanel(); return; }
+        if (current?.runId !== gate.sourceRunId||gate.sourceToken&&current?.token!==gate.sourceToken||!allowedChannel(gate.sourceOwner??null,gate.sourceReplayId)) { ctrl.refreshChatPanel(); return; }
       }
       const owner = gate.owner ?? undefined;
       if (gate.mode === 'replay') {
@@ -138,7 +155,6 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
         return;
       }
       if (gate.mode === 'card' && gate.sourceReplayId) {
-        if (ctrl.panelState.storyReplay) ctrl.panelState.storyReplay.entryId = gate.storyId;
         result = ctrl.commands.startReplayEntry(gate.sourceReplayId, gate.storyId);
       }
       else if (gate.mode === 'card') result = ctrl.commands.startCardStory(gate.storyId, owner);
@@ -151,9 +167,10 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
     });
   });
   // 剧情入口确认浮层：取消（X / 取消按钮 / 遮罩空白；卡片内点击冒泡不关闭）
-  scope.querySelectorAll<HTMLElement>('[data-story-gate-cancel]').forEach(el => {
-    el.addEventListener('click', event => {
-      if (event.target !== event.currentTarget) return;
+  nodes<HTMLElement>('[data-story-gate-cancel]').forEach(el => {
+    const expected=ctrl.panelState.storyGate;
+    bindStoryClick(el,event => {
+      if(event.target!==event.currentTarget||!live(el)||!expected||ctrl.panelState.storyGate!==expected)return;
       ctrl.panelState.storyGate = null;
       ctrl.refreshChatPanel();
     });
@@ -174,38 +191,42 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
     ctrl.refreshPanels(['left', 'center', 'right']);
   }
   // 故事层级导航：逐层下钻，目录 ID 可以包含冒号。
-  scope.querySelectorAll<HTMLButtonElement>('[data-story-nav]').forEach(button => {
-    button.addEventListener('click', () => {
+  nodes<HTMLButtonElement>('[data-story-nav]').forEach(button => {
+    bindStoryClick(button, () => {
+      if(!directoryLive(button)||ctrl.panelState.storyReplay&&!ctrl.panelState.storyReplay.completed)return;
       const path = (button.dataset.storyNav ?? '').split(':').filter(Boolean).map(decodeURIComponent);
       browseDirectory(path);
     });
   });
   // 故事层级导航：面包屑返回指定深度
-  scope.querySelectorAll<HTMLButtonElement>('[data-story-back]').forEach(button => {
-    button.addEventListener('click', () => {
+  nodes<HTMLButtonElement>('[data-story-back]').forEach(button => {
+    bindStoryClick(button, () => {
+      if(!directoryLive(button)||ctrl.panelState.storyReplay&&!ctrl.panelState.storyReplay.completed)return;
       const depth = Number(button.dataset.storyBack ?? 0);
       const workspace = ctrl.panelState.workspace;
       const trail = workspace?.type === 'story' ? storyDirectoryTrail(ctrl.game.story.getStoryDirectory(), workspace.navPath) : [];
       browseDirectory(trail.slice(0, depth).map(node => node.id));
     });
   });
-  scope.querySelectorAll<HTMLButtonElement>('[data-story-directory-entry]').forEach(button => {
-    button.addEventListener('click', () => {
+  nodes<HTMLButtonElement>('[data-story-directory-entry]').forEach(button => {
+    bindStoryClick(button, () => {
+      if(!directoryLive(button)||ctrl.panelState.storyReplay&&!ctrl.panelState.storyReplay.completed)return;
       const workspace = ctrl.panelState.workspace;
       if (workspace?.type !== 'story' || workspace.subroute !== 'overview') return;
       const current = storyDirectoryTrail(ctrl.game.story.getStoryDirectory(), workspace.navPath).at(-1);
       const selected = current?.entries.find(entry => entry.id === button.dataset.storyDirectoryEntry);
       if (!selected) return;
       workspace.directoryEntryId = selected.id;
-      for (const row of scope.querySelectorAll<HTMLButtonElement>('[data-story-directory-entry]')) {
+      for (const row of nodes<HTMLButtonElement>('[data-story-directory-entry]')) {
         row.setAttribute('aria-pressed', String(row.dataset.storyDirectoryEntry === selected.id));
       }
       ctrl.refreshPanels(['right']);
     });
   });
   // 故事"档案"入口：进入 StoryWorkspace 的显式子路由
-  scope.querySelectorAll<HTMLButtonElement>('[data-story-archive]').forEach(button => {
-    button.addEventListener('click', () => {
+  nodes<HTMLButtonElement>('[data-story-archive]').forEach(button => {
+    bindStoryClick(button, () => {
+      if(!directoryLive(button)||ctrl.panelState.storyReplay&&!ctrl.panelState.storyReplay.completed)return;
       if (ctrl.panelState.workspace?.type !== 'story') ctrl.openStoryWorkspace();
       const workspace = ctrl.panelState.workspace;
       if (workspace?.type !== 'story') return;
@@ -219,14 +240,16 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
       ctrl.refreshPanels(['left', 'center', 'right']);
     });
   });
-  scope.querySelectorAll<HTMLButtonElement>('[data-story-archive-back]').forEach(button => {
-    button.addEventListener('click', () => {
+  nodes<HTMLButtonElement>('[data-story-archive-back]').forEach(button => {
+    bindStoryClick(button, () => {
+      if(!directoryLive(button)||ctrl.panelState.storyReplay&&!ctrl.panelState.storyReplay.completed)return;
       if (ctrl.panelState.workspace?.type !== 'story') return;
       ctrl.panelState.workspace.subroute = 'overview';
       ctrl.refreshPanels(['left', 'center', 'right']);
     });
   });
-  scope.querySelectorAll<HTMLButtonElement>('[data-trigger-passive-story]').forEach(trigger => trigger.addEventListener('click', () => {
+  nodes<HTMLButtonElement>('[data-trigger-passive-story]').forEach(trigger => bindStoryClick(trigger, () => {
+    if(!live(trigger)||!allowedChannel(ctrl.panelState.conversationVariantId??null))return;
     const state = stateForStoryElement(ctrl, trigger);
     if (replayIdForStoryState(state)) return;
     // 开幕横幅展示/淡出期间阻断剧情推进类点击
@@ -239,9 +262,9 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
     ctrl.refreshChatPanel();
   }));
   // 底部发送按钮：本质是带发送交互的 Talklet 的演出形态
-  scope.querySelectorAll<HTMLButtonElement>('[data-send]').forEach(sendButton => {
+  nodes<HTMLButtonElement>('[data-send]').forEach(sendButton => {
     const readPlayback = bindPlayback(sendButton);
-    sendButton.addEventListener('click', () => {
+    bindStoryClick(sendButton, () => {
       const state = stateForStoryElement(ctrl, sendButton);
       const owner = state.conversationVariantId ?? null;
       const replayId = replayIdForStoryState(state);
@@ -272,9 +295,9 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
       ctrl.refreshChatPanel();
     });
   });
-  scope.querySelectorAll<HTMLButtonElement>('[data-story-choice]').forEach(button => {
+  nodes<HTMLButtonElement>('[data-story-choice]').forEach(button => {
     const readPlayback = bindPlayback(button);
-    button.addEventListener('click', () => {
+    bindStoryClick(button, () => {
       const state = stateForStoryElement(ctrl, button);
       const replayId = replayIdForStoryState(state);
       // 开幕横幅展示/淡出期间阻断剧情推进类点击
@@ -291,11 +314,13 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
       ctrl.refreshChatPanel();
     });
   });
-  scope.querySelectorAll<HTMLElement>('[data-story-card-token]').forEach(button => {
-    button.addEventListener('click', () => {
+  nodes<HTMLElement>('[data-story-card-token]').forEach(button => {
+    bindStoryClick(button,event => {
+      if(!live(button))return;
+      event.stopPropagation();
       const state = stateForStoryElement(ctrl, button);
       const replayId = replayIdForStoryState(state);
-      if (ctrl.chat.bannerBlocking(state, replayId) || ctrl.chat.activeGate(state, replayId)) return;
+      if(!allowedChannel(state.conversationVariantId??null,replayId)||ctrl.chat.bannerBlocking(state,replayId)||ctrl.chat.activeGate(state,replayId))return;
       const owner = state.conversationVariantId;
       const view = replayId ? ctrl.game.story.getReplayStoryView(replayId)
         : owner ? ctrl.game.getStoryView(owner) : ctrl.game.getView().currentStory;
@@ -307,12 +332,15 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
   });
   // 羁绊剧情卡片（流内渲染）：点击弹出确认浮层，确认后启动目标 ActiveStoryEntry
   //（skipConditions，尊重单次完成态；owner 取点击时所在对话空间）
-  scope.querySelectorAll<HTMLElement>('[data-kizuna]').forEach(el => {
-    el.addEventListener('click', () => {
+  nodes<HTMLElement>('[data-kizuna]').forEach(el => {
+    bindStoryClick(el,event => {
+      if(!live(el)||(event.target instanceof Element&&event.target.closest('[data-story-card-token]')))return;
+      event.stopPropagation();
       const state = stateForStoryElement(ctrl, el);
       const replayId = replayIdForStoryState(state);
       // 开幕横幅展示/淡出期间阻断剧情推进类点击
       if (ctrl.chat.bannerBlocking(state, replayId)) return;
+      if(!allowedChannel(state.conversationVariantId??null,replayId))return;
       const storyId = el.dataset.kizuna!;
       const binding = el.closest<HTMLElement>('[data-story-card-owner]');
       const owner = binding ? binding.dataset.storyCardOwner || null : ctrl.panelState.conversationVariantId;

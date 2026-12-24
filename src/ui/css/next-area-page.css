@@ -410,7 +410,7 @@
 [data-next-area-page] .chat-pane .presentation-host-target.chat-bubble-player {
   background:var(--game-active);color:var(--game-active-ink)
 }
-[data-next-area-page] .chat-pane .story-gate-overlay {
+.next-area-page .story-gate-overlay {
   --story-gate-bg:var(--game-paper);
   --story-gate-ink:var(--game-paper-ink);
   --story-gate-muted:var(--game-paper-muted);
@@ -423,12 +423,12 @@
   --story-gate-heart-ink:var(--game-accent-ink);
   --story-gate-veil:color-mix(in srgb,var(--game-canvas),transparent 30%);
 }
-[data-next-area-page] .chat-pane .story-gate-confirm {
+.next-area-page .story-gate-confirm {
   background:var(--game-accent);
   color:var(--game-accent-ink);
   border:1px solid var(--game-line);
 }
-[data-next-area-page] .chat-pane .story-opening-banner {
+.next-area-page .story-opening-banner {
   --story-banner-bg:var(--game-paper);
   --story-banner-ink:var(--game-paper-ink);
   --story-banner-line:var(--game-line);

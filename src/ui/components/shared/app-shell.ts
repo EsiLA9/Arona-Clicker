@@ -157,6 +157,8 @@ export interface StoryWorkspaceState {
 }
 
 export interface StoryReplayState {
+  /** Exact source directory for a confirmed independent replay; never persisted. */
+  returnWorkspace?:StoryWorkspaceState;
   /** False for a formal channel: its entries reference the current conversation history. */
   isReplay?: boolean;
   entryId: string;

@@ -192,6 +192,7 @@ pnpm-debug.log*
 !/tests/ui/workspace/next-gacha-integration.test.ts
 !/tests/ui/workspace/next-shop-integration.test.ts
 !/tests/ui/workspace/next-datapack-integration.test.ts
+!/tests/ui/workspace/next-story-input-ownership.test.ts
 !/tests/ui/workspace/next-visual-layer-paint.test.ts
 !/tests/ui/workspace/next-visual-layers.test.ts
 !/tests/ui/workspace/next-spot-portals.test.ts

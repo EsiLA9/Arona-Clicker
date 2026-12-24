@@ -1,3 +1,4 @@
+import { currentStoryPresentation,resolveStoryPresentationSession } from '../workspace/story-presentation-session';
 import { NextThemeSession } from './next-theme-session';
 import type { Recipe, Slot } from '../../engine/theme-next';
 import { ThemeTool } from './theme-lab';
@@ -1346,11 +1347,10 @@ export class UIController {
   private syncStoryForPageRender():void{
     for (const notice of this.pendingTravelChats) this.deliverOwnedNotice(notice);
     this.pendingTravelChats = [];
-    this.chat.syncCurrentStory(this.panelState,this.game);
-    const activeReplay=this.panelState.storyReplay?.owner===this.panelState.conversationVariantId?this.panelState.storyReplay:undefined;
-    if(activeReplay?.replayId)this.chat.syncCurrentStory(this.panelState,this.game,activeReplay.replayId);
-    this.panelState.sendGate=this.chat.bannerBlocking(this.panelState,activeReplay?.replayId)?'pause':this.chat.activeGate(this.panelState,activeReplay?.replayId);
-    this.panelState.openingBanner=this.chat.activeBanner(this.panelState,activeReplay?.replayId);
+    const active=currentStoryPresentation(this.game,this.panelState);
+    if(active.kind!=='unavailable')this.chat.syncCurrentStory(this.panelState,this.game,active.replayId);
+    this.panelState.sendGate=this.chat.bannerBlocking(this.panelState,active.replayId)?'pause':this.chat.activeGate(this.panelState,active.replayId);
+    this.panelState.openingBanner=this.chat.activeBanner(this.panelState,active.replayId);
     this.scheduleRewardChats();
   }
   refreshChatPanel(targetVariantId?:string): void {
@@ -1376,18 +1376,14 @@ export class UIController {
     // 与全量 render 保持一致：移动通知必须先于新剧情页进入当前流。
     for (const notice of this.pendingTravelChats) this.deliverOwnedNotice(notice);
     this.pendingTravelChats = [];
-    this.chat.syncCurrentStory(this.panelState, this.game);
-    const activeReplay = this.panelState.storyReplay?.owner === this.panelState.conversationVariantId
-      ? this.panelState.storyReplay : undefined;
-    if (activeReplay?.replayId) this.chat.syncCurrentStory(this.panelState, this.game, activeReplay.replayId);
-    const owners = new Set([...this.root.querySelectorAll<HTMLElement>('[data-chat-owner]')].map(pane => pane.dataset.chatOwner || null));
+    const active=currentStoryPresentation(this.game,this.panelState);
+    if(active.kind!=='unavailable')this.chat.syncCurrentStory(this.panelState,this.game,active.replayId);
+    const owners = new Set([...this.root.querySelectorAll<HTMLElement>('[data-chat-owner]:not([data-story-replay-id])')].map(pane => pane.dataset.chatOwner || null));
     for (const owner of owners) {
       if (owner !== this.panelState.conversationVariantId) this.chat.syncCurrentStory({ ...this.panelState, conversationVariantId: owner }, this.game);
     }
-    this.panelState.sendGate = this.chat.bannerBlocking(this.panelState, activeReplay?.replayId)
-      ? 'pause'
-      : this.chat.activeGate(this.panelState, activeReplay?.replayId);
-    this.panelState.openingBanner = this.chat.activeBanner(this.panelState, activeReplay?.replayId);
+    this.panelState.sendGate=this.chat.bannerBlocking(this.panelState,active.replayId)?'pause':this.chat.activeGate(this.panelState,active.replayId);
+    this.panelState.openingBanner=this.chat.activeBanner(this.panelState,active.replayId);
     this.scheduleRewardChats();
     const chatRoots = this.columns.ids().flatMap(id => {
       const root = this.columns.node(id);
@@ -1396,6 +1392,8 @@ export class UIController {
     if (this.panelState.workspaceNavigation?.current.kind === 'map-entry') {
       this.requestMapEntryWorkspaceRefresh('map-entry-gate');
     }
+    const storyRoot=this.gamePageRenderer==='next'&&this.mountedNextPage?.root?.hasAttribute('data-next-story-workspace')?this.mountedNextPage.root:undefined;
+    if(storyRoot){const hadChat=storyRoot.querySelector('[data-chat-owner]');this.refreshMountedNextGamePage(undefined,['center','right']);if(hadChat?.isConnected)chatRoots.push({id:'next-story-chat',root:storyRoot});}
     const areaRoot=this.isNextAreaPageMounted()?this.mountedNextPage?.root:undefined;
     if(areaRoot){
       const hadChat=areaRoot.querySelector('[data-chat-owner]');
@@ -1404,24 +1402,23 @@ export class UIController {
     }
     if (!chatRoots.length) return;
     this.scroll.captureChat(this.root);
-    const context = createThemedUIContext(this);
+    const context=this.gamePageRenderer==='next'?this.createNextGamePageContext():createThemedUIContext(this);
     for (const { root } of chatRoots) {
       const chatPane = root.querySelector<HTMLElement>('[data-chat-owner]');
       if (!chatPane) continue;
       const owner = chatPane.dataset.chatOwner || null;
       const replayId = chatPane.dataset.storyReplayId || undefined;
-      const replay = replayId && replayId === this.panelState.storyReplay?.replayId ? this.panelState.storyReplay : undefined;
-      const entries = replay ? replay.entries : owner ? this.panelState.studentChats[owner] ?? [] : this.panelState.chatEntries;
-      const texts = replay ? replay.chatTexts : owner ? this.panelState.studentChatTexts[owner] ?? [] : this.panelState.chatTexts;
-      const ownerState = { ...this.panelState, conversationVariantId: owner };
-      const ownerGate = this.chat.bannerBlocking(ownerState, replayId) ? 'pause' : this.chat.activeGate(ownerState, replayId);
-      const ownerStoryGate = this.panelState.storyGate?.owner === owner ? this.panelState.storyGate : null;
-      const ownerBanner = this.chat.activeBanner(ownerState, replayId);
-      const sendState = replay ? this.game.story.getReplaySendState(replayId!) : this.game.story.getSendState(owner ?? undefined);
-      const replayReadOnly = replay?.completed === true && this.panelState.workspace?.type === 'story';
-      const markup = owner
-        ? renderConversationBody(context, owner, entries, texts, sendState, ownerGate, ownerStoryGate, ownerBanner, replayReadOnly, replayId)
-        : renderChatContent(context, entries, texts, sendState, ownerGate, ownerStoryGate, ownerBanner, replayReadOnly, replayId);
+      const session=resolveStoryPresentationSession(this.game,this.panelState,owner,!!replayId);
+      const ownerState={...this.panelState,conversationVariantId:owner};
+      const valid=!replayId||session.replayId===replayId&&session.kind!=='unavailable';
+      const readOnly=!valid||session.readOnly;
+      const entries=valid?session.entries:[],texts=valid?session.chatTexts:[];
+      const sendState=valid?session.sendState:{mode:'idle' as const,reason:'noAvailable' as const};
+      const ownerGate=valid?this.chat.bannerBlocking(ownerState,replayId)?'pause':this.chat.activeGate(ownerState,replayId):null;
+      const ownerBanner=valid?this.chat.activeBanner(ownerState,replayId):null;
+      const markup=owner
+        ?renderConversationBody(context,owner,entries,texts,sendState,ownerGate,valid?session.storyGate:null,ownerBanner,readOnly,replayId)
+        :renderChatContent(context,entries,texts,sendState,ownerGate,valid?session.storyGate:null,ownerBanner,readOnly,replayId);
       const template = document.createElement('template');
       template.innerHTML = markup;
       const nextPane = template.content.querySelector<HTMLElement>('[data-chat-owner]');
@@ -1431,7 +1428,7 @@ export class UIController {
       this.scroll.releaseChat(chatPane);
       chatPane.outerHTML = nextPane.outerHTML;
       const replacement = [...root.querySelectorAll<HTMLElement>('[data-chat-owner]')]
-        .find(pane => (pane.dataset.chatOwner || null) === owner);
+        .find(pane => (pane.dataset.chatOwner || null) === owner&&(pane.dataset.storyReplayId||undefined)===replayId);
       if (replacement) {
         bindStoryActions(this, replacement);
         restoreFocusWithin(replacement, focusSnapshot);
@@ -1490,7 +1487,7 @@ export class UIController {
       if(next!== (this.gamePageRenderer==='next')||next&&!this.sameMountedNextPage(desired)){
         this.render();return;
       }
-      if(next&&desired.route.kind==='service'&&this.refreshMountedNextGamePage(undefined,panels))return;
+      if(next&&(desired.route.kind==='service'||desired.route.kind==='story')&&this.refreshMountedNextGamePage(undefined,panels))return;
       if(this.isNextAreaPageMounted()){
         const hadChat=this.mountedNextPage?.root?.querySelector('[data-chat-owner]');
         if(this.refreshMountedNextGamePage(undefined,panels)){
@@ -1591,7 +1588,9 @@ export class UIController {
   }
 
   private createPanelUIContext(page?:GamePageResolution, editorNext=this.nextTheme, nextScope?:NextGamePageScope) {
-    const context = isReplayPresentationActive(this.panelState) ? this.panelState.storyReplay?.context : undefined;
+    const displayRoute=page?.route??this.resolveGamePage().route;
+    const displaysStory=displayRoute.kind==='game'||displayRoute.kind==='area'||displayRoute.kind==='contacts'||displayRoute.kind==='story';
+    const context = isReplayPresentationActive(this.panelState) && displaysStory ? (page?.renderer==='next'?currentStoryPresentation(this.game,this.panelState).context:this.panelState.storyReplay?.context) : undefined;
     const area = context?.type === 'area' ? this.game.registry.areas.get(context.areaId) : undefined;
     const flow:import('../runtime/context').MapFlowReader = { entriesFor: (runId, view, ctx) => this.syncMapFlow(runId, view, ctx) };
     const view=area ? { currentAreaId: area.id, activeInit: area.initId } : undefined;
@@ -4671,7 +4670,7 @@ hasUnsubmittedAuthorInput(): boolean {
       const show=()=>source.selector!.kind==='global-enh'?this.renderGlobalEnhancementSelect():source.selector!.preview?this.renderInitOverview(source.selector!.preview):this.renderInitSelect();
       if(!this.projectNextNavigation(show))show();return;
     }
-    if(valid.kind==='game'||valid.kind==='area'||valid.kind==='contacts')this.commands.activateStorySpace(location.conversationVariantId);
+    if(valid.kind==='game'||valid.kind==='area'||valid.kind==='contacts'){const session=resolveStoryPresentationSession(this.game,this.panelState,location.conversationVariantId);if(session.kind!=='unavailable')this.commands.activateStorySpace(location.conversationVariantId,session.replayId);}
     this.render();
   }
   /** 顶层服务路由切换：清除互斥 Workspace，避免 service + workspace 组合态残留。 */
@@ -4706,7 +4705,7 @@ hasUnsubmittedAuthorInput(): boolean {
     this.panelState.selectedVariantId=location.selectedVariantId;this.panelState.conversationVariantId=location.conversationVariantId;
     this.panelState.nextAreaSpotId=validRoute.kind==='area'?location.nextAreaSpotId:undefined;
     this.panelState.nextAreaEnhancementId=location.nextAreaEnhancementId;
-    if(validRoute.kind==='game'||validRoute.kind==='area'||validRoute.kind==='contacts')this.commands.activateStorySpace(location.conversationVariantId);
+    if(validRoute.kind==='game'||validRoute.kind==='area'||validRoute.kind==='contacts'){const session=resolveStoryPresentationSession(this.game,this.panelState,location.conversationVariantId);if(session.kind!=='unavailable')this.commands.activateStorySpace(location.conversationVariantId,session.replayId);}
     this.render();return true;
   }
 
@@ -4748,7 +4747,7 @@ hasUnsubmittedAuthorInput(): boolean {
     this.panelState.selectedVariantId=location.selectedVariantId;this.panelState.conversationVariantId=location.conversationVariantId;
     this.panelState.nextAreaSpotId=valid.kind==='area'?location.nextAreaSpotId:undefined;
     this.panelState.nextAreaEnhancementId=location.nextAreaEnhancementId;
-    if(valid.kind==='game'||valid.kind==='area'||valid.kind==='contacts')this.commands.activateStorySpace(location.conversationVariantId);
+    if(valid.kind==='game'||valid.kind==='area'||valid.kind==='contacts'){const session=resolveStoryPresentationSession(this.game,this.panelState,location.conversationVariantId);if(session.kind!=='unavailable')this.commands.activateStorySpace(location.conversationVariantId,session.replayId);}
     if(render)this.render();return true;
   }
   navigateToService(service: NonNullable<PanelState['service']>, activateStorySpace = true): void {
@@ -4902,6 +4901,11 @@ hasUnsubmittedAuthorInput(): boolean {
   disposeWorkspace(): void {
     const workspace = this.panelState.workspace;
     if (!workspace) return;
+    if (workspace.type === 'story' && this.panelState.storyReplay && !this.panelState.storyReplay.completed) {
+      const replay=this.panelState.storyReplay;
+      if(replay.isReplay===true&&replay.replayId)this.commands.cancelReplayStory(replay.replayId);
+      return;
+    }
     if (workspace.type === 'story' && this.panelState.storyReplay?.completed) {
       if (this.panelState.storyReplay.replayId) this.commands.cancelReplayStory(this.panelState.storyReplay.replayId);
       this.panelState.storyReplay = undefined;
@@ -5049,8 +5053,9 @@ hasUnsubmittedAuthorInput(): boolean {
     selectedEntryId?: string | null;
     conversationOwner?: string | null;
     mode?: StoryWorkspaceState['mode'];
+    origin?: StoryWorkspaceState;
   } = {}): StoryWorkspaceState {
-    const current = this.panelState.workspace?.type === 'story' ? this.panelState.workspace : undefined;
+    const current = options.origin??(this.panelState.workspace?.type === 'story' ? this.panelState.workspace : undefined);
     const owner = options.conversationOwner === undefined
       ? current?.conversationOwner ?? null
       : options.conversationOwner;
@@ -5064,7 +5069,10 @@ hasUnsubmittedAuthorInput(): boolean {
       mode: options.mode ?? current?.mode ?? 'overview',
       returnContext: current?.returnContext ?? this.createWorkspaceReturnContext(),
     };
-    if (current) this.replaceWorkspaceRoute({ kind: 'story', sessionId: owner ?? undefined });
+    if(options.origin){
+      this.panelState.workspaceNavigation=createWorkspaceNavigation({kind:'story',sessionId:owner??undefined},options.origin.returnContext);
+      this.panelState.service='game';
+    }else if (current) this.replaceWorkspaceRoute({ kind: 'story', sessionId: owner ?? undefined });
     else this.enterWorkspaceRoute({ kind: 'story', sessionId: owner ?? undefined });
     this.panelState.workspace = workspace;
     this.panelState.leftTab = 'area';
@@ -5199,7 +5207,7 @@ hasUnsubmittedAuthorInput(): boolean {
   private bindNextAreaActions(root:HTMLElement):()=>void {
     if(!root.hasAttribute('data-next-area-page'))return ()=>{};
     const click=(event:MouseEvent)=>{
-      const el=event.target instanceof Element?event.target.closest<HTMLButtonElement>('button[data-next-spot-focus],button[data-next-spot-back],button[data-workspace-navigation="contacts"],button[data-next-legacy-tool],button[data-next-area-right-tab],button[data-next-enhancement-open]'):null;
+      const el=event.target instanceof Element?event.target.closest<HTMLButtonElement>('button[data-next-spot-focus],button[data-next-spot-back],button[data-workspace-navigation="contacts"],button[data-workspace-navigation="story"],button[data-next-legacy-tool],button[data-next-area-right-tab],button[data-next-enhancement-open]'):null;
       if(!el||!root.contains(el)||!el.isConnected||el.disabled||el.getAttribute('aria-disabled')==='true')return;
       const route=resolveAppRoute(this.panelState);
       if(el.dataset.nextAreaRightTab){
@@ -5235,6 +5243,7 @@ hasUnsubmittedAuthorInput(): boolean {
         this.render();return;
       }
       if(!getForegroundInteractionStatus(this.game,this.panelState,'openAreaOverview',{confirmation:this.modal.isOpen()}).allowed)return;
+      if(el.dataset.workspaceNavigation==='story'){this.openStoryWorkspace();this.render();return;}
       if(el.dataset.workspaceNavigation==='contacts'){
         this.openContactsWorkspace();this.render();return;
       }
@@ -5289,7 +5298,12 @@ hasUnsubmittedAuthorInput(): boolean {
     return createNextUIContext(this.game,withRecipePalette(raw,this.selectorPalette),{includeResumedArea:!overview},undefined,undefined,this.selectorRecipe,this.selectorColorCache);
   }
   createNextGamePageContext(selector?:UIContext['selectorThemePolicy'],flow?:UIContext['mapFlow'],view?:Parameters<typeof createUIContext>[5],scope=this.mountedNextPage):UIContext{
-    return createNextUIContext(this.game,withRecipePalette(this.themeSession.raw(undefined,true),scope?.palette),selector,flow,view,scope?.recipe,scope?.cache);
+    const route=resolveAppRoute(this.panelState);
+    const displaysStory=route.kind==='game'||route.kind==='area'||route.kind==='contacts'||route.kind==='story';
+    const session=displaysStory&&this.panelState.storyReplay?currentStoryPresentation(this.game,this.panelState):undefined;
+    const scene=session?.context?.type==='area'&&!this.panelState.storyReplay?.completed?this.game.registry.areas.get(session.context.areaId):undefined;
+    const display=scene?{currentAreaId:scene.id,activeInit:scene.initId}:undefined;
+    return createNextUIContext(this.game,withRecipePalette(this.themeSession.raw(undefined,true),scope?.palette),selector,flow,view??display,scope?.recipe,scope?.cache);
   }
   refreshMountedNextGamePage(ctx?:UIContext,parts?:readonly NextPagePart[],factsOnly=false,targetVariantId?:string):boolean {
     this.reconcileNextAreaNavigation();
@@ -5302,7 +5316,7 @@ hasUnsubmittedAuthorInput(): boolean {
     try{
       if(play&&scope.scene&&scope.motion&&!scope.motion.updating&&!this.modal.isOpen()){
         const previous=scope.scene;
-        const target=nextPlayScene(scope.ownerKey,this.game.getView().currentAreaId,page.route,this.panelState);
+        const target=nextPlayScene(scope.ownerKey,this.game.getView().currentAreaId,page.route,this.panelState,currentStoryPresentation(this.game,this.panelState));
         const changes=compareNextPlayScenes(previous,target);
         const intent=scope.origin&&Date.now()<=scope.origin.expiresAt?scope.origin:undefined;
         const matched=intent&&(intent.kind==='travel'&&changes.areaChanged&&target.areaId===intent.areaId
@@ -5318,14 +5332,14 @@ hasUnsubmittedAuthorInput(): boolean {
             if(!valid()){if(!this.destroyed)this.scheduleRender();return;}
             const latest=this.resolveGamePage();
             if(latest.renderer!=='next'||!isNextPlayPage(latest))return;
-            const actual=nextPlayScene(scope.ownerKey,this.game.getView().currentAreaId,latest.route,this.panelState);
+            const actual=nextPlayScene(scope.ownerKey,this.game.getView().currentAreaId,latest.route,this.panelState,currentStoryPresentation(this.game,this.panelState));
             // The captured old scene is still valid, but a newer target may
             // supersede the original navigation. Commit the latest once, without old animation.
             if(compareNextPlayScenes(target,actual).sceneChanged)scope.motion?.cancel();
             const dirty=scope.nativeChatDirty;
             scope.nativeChatDirty=false;
             try{
-              const chatReplaced=actual.mode!=='area'&&(previous.mode!==actual.mode||previous.areaId!==actual.areaId||previous.chatOwner!==actual.chatOwner||previous.chatChannel!==actual.chatChannel);
+              const chatReplaced=actual.mode!=='area'&&(compareNextPlayScenes(previous,actual).chatChanged||previous.mode!==actual.mode||previous.areaId!==actual.areaId);
               if(dirty&&!chatReplaced)this.syncStoryForPageRender();
               this.projectMountedNextPage(scope,latest);
               if(dirty&&!chatReplaced&&actual.mode!=='area')this.refreshChatPanel();
@@ -5352,7 +5366,7 @@ hasUnsubmittedAuthorInput(): boolean {
   private projectMountedNextPage(scope:NextGamePageScope,page:Extract<GamePageResolution,{renderer:'next'}>,ctx?:UIContext,parts?:readonly NextPagePart[],factsOnly=false,targetVariantId?:string):boolean{
     const root=scope.root!,play=isNextPlayPage(page);
     const previous=scope.scene;
-    const scene=play?nextPlayScene(scope.ownerKey,this.game.getView().currentAreaId,page.route,this.panelState):undefined;
+    const scene=play?nextPlayScene(scope.ownerKey,this.game.getView().currentAreaId,page.route,this.panelState,currentStoryPresentation(this.game,this.panelState)):undefined;
     const changes=scene?compareNextPlayScenes(previous,scene):undefined;
     const newChat=scene?.mode!=='area'&&!!(changes?.modeChanged||changes?.areaChanged||changes?.chatChanged);
     if(changes?.sceneChanged&&!scope.motion?.updating)scope.motion?.cancel();
@@ -5395,7 +5409,7 @@ hasUnsubmittedAuthorInput(): boolean {
       this.reconcileNextPortal(scope);
       if(model){
         scope.sceneMotion=!!changes?.sceneChanged;
-        try{scope.visual?.update(context,model,{replaceSources:changes?.areaChanged,immediate:changes?.sceneChanged,origin,factsOnly});scope.visualInitialized=true;}
+        try{scope.visual?.update(context,model,{replaceSources:!!(changes?.areaChanged||changes?.presentationChanged),immediate:changes?.sceneChanged,origin,factsOnly});scope.visualInitialized=true;}
         finally{scope.sceneMotion=false;}
       }
       if(!scope.motion?.updating&&origin&&previous&&!changes?.areaChanged&&(changes?.modeChanged||changes?.focusChanged||changes?.chatChanged||changes?.selectionChanged)){
@@ -5509,7 +5523,7 @@ hasUnsubmittedAuthorInput(): boolean {
       nextScope.root=nextRoot;nextScope.disposeHud=bindNextGameHud(nextRoot);
       if(isNextPlayPage(page)){
         nextScope.disposeAreaActions=this.bindNextAreaActions(nextRoot);
-        nextScope.scene=nextPlayScene(nextScope.ownerKey,this.game.getView().currentAreaId,page.route,this.panelState);
+        nextScope.scene=nextPlayScene(nextScope.ownerKey,this.game.getView().currentAreaId,page.route,this.panelState,currentStoryPresentation(this.game,this.panelState));
         const resume=this.nextPlayResume;
         this.nextPlayResume=undefined;
         if(resume&&resume.scene.owner===nextScope.scene.owner){

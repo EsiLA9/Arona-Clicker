@@ -1,3 +1,4 @@
+import { resolveStoryPresentationSession } from '../../workspace/story-presentation-session';
 import type { UIContext } from '../../runtime/context';
 import type { PanelState } from '../shared/app-shell';
 import type { NextAreaModel } from '../world/next-area-model';
@@ -52,7 +53,8 @@ export function renderNextContactSummary(ctx:UIContext,selected:string|null,sele
 export function renderNextContactRegions(ctx:UIContext,state:PanelState,includeChat=true,parts?:readonly NextPagePart[]){
   const e=ctx.escapeHtml, workspace=state.workspace?.type==='contacts'?state.workspace:undefined;
   const selected=workspace?.selectedVariantId??null, owner=workspace?.conversationVariantId??null;
-  const ownerFacts=(!parts||parts.includes('center'))&&includeChat&&owner?characterFacts(ctx.game,{kind:'variant',id:owner},'owned'):undefined;
+  const session=resolveStoryPresentationSession(ctx.game,state,owner);
+  const ownerFacts=(!parts||parts.includes('center'))&&includeChat&&owner?characterFacts(ctx.game,{kind:'variant',id:owner},session.kind==='formal'||session.kind==='replay'?'scene':'owned'):undefined;
   const selectedFacts=(!parts||parts.includes('right'))&&selected?characterFacts(ctx.game,{kind:'variant',id:selected},'owned'):undefined;
   const blocked=nextContactBlocked(ctx,state), wants=(part:NextPagePart)=>!parts||parts.includes(part);
   const model:NextAreaModel={sources:[],overviewAllowed:!blocked,destinations:[],spots:[],stories:[]};
@@ -64,8 +66,8 @@ export function renderNextContactRegions(ctx:UIContext,state:PanelState,includeC
     return renderNextContactRow(ctx,state,variant,entry,facts,blocked,model.sources);
   }).join('')+'</div></section>').join(''):'';
   const left=wants('left')?'<div class="next-area-left-scroll next-contacts-left-scroll" data-ui-scroll-key="next-contacts-left" data-next-motion-clip="contacts-left-list"><div class="next-contact-hero">'+hero+'<div><small>学生联络</small><h2>通讯录</h2></div><div class="next-area-corner"><button type="button" class="next-area-small" data-contacts-workspace-leave'+(blocked?' disabled':'')+'><span>'+back+'返回区域</span></button></div></div><div class="next-contact-roster" data-next-contacts-roster>'+ (rows||'<div class="next-contact-empty" data-ui-key="empty">'+mail+'<strong>通讯录暂时为空</strong><p>前往区域中的联络或招募设施，获得新的学生。</p></div>')+'</div><p class="next-contact-blocked" data-next-contact-blocked'+(!blocked?' hidden':'')+'>'+e(blocked)+'</p><details class="next-contact-themes"><summary>主题与外观</summary><div data-next-contact-themes>'+renderContactThemes(ctx)+'</div></details></div>':'';
-  const replay=state.storyReplay?.owner===owner&&state.storyReplay.replayId?state.storyReplay:undefined;
-  const center=wants('center')&&includeChat?'<div class="next-area-chat-title next-contact-thread-title">'+mail+'<strong>'+e(ownerFacts?.name??'私人会话')+'</strong><small>'+(ownerFacts?'对话空间':'选择学生')+'</small></div><div class="next-contact-thread" data-next-contact-thread="'+e(ownerFacts?owner??'':'')+'">'+(owner&&ownerFacts?renderConversationBody(ctx,owner,replay?replay.entries:state.studentChats[owner]??[],replay?replay.chatTexts:state.studentChatTexts[owner]??[],replay?.replayId?ctx.game.story.getReplaySendState(replay.replayId):ctx.game.story.getSendState(owner),state.sendGate,state.storyGate?.owner===owner?state.storyGate:null,state.openingBanner,false,replay?.replayId):'<div class="next-contact-empty next-contact-thread-empty">'+mail+'<strong>这里是你的私人会话</strong><p>从左侧选择一名学生，查看交流内容。</p></div>')+'</div>':'';
+  const badge=session.kind==='replay'?'剧情重播':session.kind==='formal'?'正式演出':session.kind==='unavailable'?'演出暂不可用':ownerFacts?'对话空间':'选择学生';
+  const center=wants('center')&&includeChat?'<div class="next-area-chat-title next-contact-thread-title">'+mail+'<strong>'+e(ownerFacts?.name??'私人会话')+'</strong><small data-next-story-session="'+session.kind+'">'+badge+'</small></div><div class="next-contact-thread" data-next-contact-thread="'+e(ownerFacts?owner??'':'')+'">'+(owner&&ownerFacts?renderConversationBody(ctx,owner,session.entries,session.chatTexts,session.sendState,session.sendGate,session.storyGate,session.openingBanner,session.readOnly,session.replayId):'<div class="next-contact-empty next-contact-thread-empty">'+mail+'<strong>'+ (session.kind==='unavailable'?'演出暂不可用':'这里是你的私人会话')+'</strong><p>从左侧选择一名学生，查看交流内容。</p></div>')+'</div>':'';
   const body=wants('right')?renderNextContactSummary(ctx,selected,selectedFacts,blocked,model.sources):'';
   return {model,areaId:ctx.view.currentAreaId??'',title:'通讯录',mode:'contacts' as const,left,center,right:wants('right')?'<header class="next-area-facility-tabs"><strong>学生资料</strong></header><div class="next-area-right-scroll" data-ui-scroll-key="next-contacts-right" data-next-motion-clip="contacts-right-list">'+body+'</div>':''};
 }

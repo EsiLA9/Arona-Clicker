@@ -89,9 +89,11 @@ export class ChatStream {
     const owner = panelState.conversationVariantId;
     const key = replayId ? `replay:${replayId}` : owner ?? '#global';
     const replay = replayId && panelState.storyReplay?.replayId === replayId ? panelState.storyReplay : undefined;
-    const current = replay
-      ? game.story.getReplayPlaybackView(replayId!) ?? game.story.getPlaybackView(owner)
+    const current = replayId
+      ? replay&&game.story.getReplayPlaybackView(replayId)
       : game.story.getPlaybackView(owner);
+    // Missing or retired isolated channels must never rewrite an ordinary stream.
+    if(!current)return;
     const privateReplay = replay && replay.isReplay !== false;
     const outputKey = replay?.isReplay === false ? owner ?? '#global' : key;
     const previous = this.playback.get(outputKey);

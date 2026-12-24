@@ -1,3 +1,4 @@
+import { resolveStoryPresentationSession } from '../../workspace/story-presentation-session';
 import { renderNextContactRegions } from '../character/next-contacts-page';
 import type { UIContext } from '../../runtime/context';
 import type { PanelState } from '../shared/app-shell';
@@ -190,8 +191,14 @@ function renderSpotInspector(ctx:UIContext,model:Model,spot:NextAreaSpot):string
 }
 function renderMiddle(ctx:UIContext,model:Model,state:PanelState,mode:'chat'|'area'):string {
   const e=ctx.escapeHtml,a=model.area,title=a?.name??'当前区域';
-  if(mode==='chat')return `<div class="next-area-chat-title">${icon('chat')}<strong data-next-area-chat-title>${e(title)}</strong><small>区域会话</small>${button('会话记录','list','data-next-legacy-tool="log"')}</div>
-    ${renderChatContent(ctx,state.chatEntries,state.chatTexts,ctx.game.story.getSendState(),state.sendGate??null,state.storyGate??null,state.openingBanner??null)}`;
+  if(mode==='chat'){
+    const session=resolveStoryPresentationSession(ctx.game,state,null);
+    const isolated=session.kind!=='ordinary';
+    const badge=session.kind==='replay'?'剧情重播':session.kind==='formal'?'正式演出':session.kind==='unavailable'?'演出暂不可用':'区域会话';
+    return `<div class="next-area-chat-title">${icon('chat')}<strong data-next-area-chat-title>${e(title)}</strong><small data-next-story-session="${session.kind}">${badge}</small>${isolated?'':button('会话记录','list','data-next-legacy-tool="log"')}</div>
+      ${session.kind==='unavailable'?'<p class="next-area-empty">当前演出通道已失效，请返回或等待演出恢复。</p>':''}
+      ${renderChatContent(ctx,session.entries,session.chatTexts,session.sendState,session.sendGate,session.storyGate,session.openingBanner,session.readOnly,session.replayId)}`;
+  }
   const spot=model.spots.find(row=>row.id===state.nextAreaSpotId);
   const services=renderSpotGallery(ctx,model);
   const stories=model.stories.length?`<h3>待接取故事</h3><div class="next-area-stories">${model.stories.map(story=>`<div class="next-area-story"><strong>${e(story.title)}</strong>${button('接取','chat',`data-area-story-accept="${e(story.id)}"`,story.blocked)}</div>`).join('')}</div>`:'<p class="next-area-empty">这个区域目前没有待接取的故事。</p>';
@@ -212,13 +219,20 @@ export interface NextAreaRegions {
 /** Fragments for the host's selective update; chat fragment is never a second conversation implementation. */
 export function renderNextAreaRegions(ctx:UIContext,state:PanelState,route:WorkspaceRoute,includeChat=true,parts?:readonly NextPagePart[]):NextAreaRegions {
   if(route.kind==='contacts')return renderNextContactRegions(ctx,state,includeChat,parts);
-  return renderNextAreaRegionsFromModel(ctx,state,route,buildNextAreaModel(ctx,state,{parts}),includeChat,parts);
+  return renderNextAreaRegionsFromModel(ctx,state,route,buildNextAreaModel(ctx,state,{parts:state.storyReplay?[]:parts}),includeChat,parts);
 }
 export function renderNextAreaRegionsFromModel(ctx:UIContext,state:PanelState,route:WorkspaceRoute,model:Model,includeChat=true,parts?:readonly NextPagePart[]):NextAreaRegions {
   const title=model.area?.name??'当前区域';
   const mode=route.kind==='area'?'area':'chat';
   const wants=(part:NextPagePart)=>!parts||parts.includes(part);
-  return {model,areaId:model.area?.id??'',title,mode,left:wants('left')?renderLeft(ctx,model,mode):'',center:wants('center')&&(mode!=='chat'||includeChat)?renderMiddle(ctx,model,state,mode):'',right:wants('right')?renderRight(ctx,model,state):''};
+  const isolated=!!state.storyReplay&&mode==='chat';
+  const left=isolated
+    ? `<div class="next-area-left-scroll" data-ui-scroll-key="next-area-left"><div class="next-area-hero" ${visualOwner(ctx,'area',model.area?.utilityKnown?model.area.id:'','left.panel')}>${areaArt(ctx,model.area?.utilityKnown?model.area.id:'','area-cover')}<div class="next-area-hero-open"><span><small>演出地点</small><strong>${ctx.escapeHtml(title)}</strong></span></div></div><div class="next-area-places"><p class="next-area-empty">演出完成后继续探索区域。</p></div></div>`
+    :wants('left')?renderLeft(ctx,model,mode):'';
+  const right=isolated
+    ? '<header class="next-area-facility-tabs"><strong>演出进行中</strong></header><div class="next-area-right-scroll"><p class="next-area-empty">当前仅显示演出内容。实际游戏地点与设施操作由原游戏流程管理。</p></div>'
+    :wants('right')?renderRight(ctx,model,state):'';
+  return {model,areaId:model.area?.id??'',title,mode,left:wants('left')?left:'',center:wants('center')&&(mode!=='chat'||includeChat)?renderMiddle(ctx,model,state,mode):'',right:wants('right')?right:''};
 }
 export function renderNextAreaPage(ctx:UIContext,state:PanelState,route:WorkspaceRoute):string {
   const parts=renderNextAreaRegions(ctx,state,route);

@@ -1,3 +1,4 @@
+import { currentStoryPresentation } from '../workspace/story-presentation-session';
 import type {ModalCandidate} from '../interaction/modal';
 import {syncEditorThemeControls} from './editor-theme-controls';
 import {syncWorkspaceSlotIntent} from '../components/shared/workspace-frame';
@@ -70,7 +71,8 @@ export class NextThemeSession {
   constructor(private readonly ctrl:UIController){}
   raw(selector?:Selector, forceGame=false):ThemeInput {
     const c=this.ctrl,p=c.panelState,g=c.game,e=!forceGame && !selector?c.activeEditorTheme():undefined;
-    const replay=!selector && isReplayPresentationActive(p)?p.storyReplay:undefined;
+    const active=!selector&&isReplayPresentationActive(p)?currentStoryPresentation(g,p):undefined;
+    const replay=active&&active.kind!=='unavailable'?active:undefined;
     const w=p.workspace, mode=selector?'selector':e?'editor':replay?'replay':'game';
     const areaId=replay?.context?.type==='area'?replay.context.areaId:g.state.currentAreaId??undefined;
     const characterId=replay?.context?.type==='chara'?replay.context.characterId:w?.type==='contacts'?w.conversationVariantId??undefined:undefined;

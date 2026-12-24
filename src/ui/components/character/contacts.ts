@@ -235,7 +235,7 @@ function renderConversationFlow(
   replayId?: string,
 ): string {
   // 聊天沙盒：读取该角色对话空间自己游标上的当前剧情（与全局/其他角色并行互不干扰）
-  readOnly ||= !!replayId && ctx.game.story.getReplayPlaybackView(replayId)?.phase === 'idle';
+  readOnly ||= !!replayId && (!ctx.game.story.getReplayPlaybackView(replayId)||ctx.game.story.getReplayPlaybackView(replayId)?.phase === 'idle');
   const story = replayId ? ctx.game.story.getReplayStoryView(replayId) : ctx.game.getStoryView(variantId);
   // 剧情演出中：choice 确认后渲染选项卡片；kizuna 页渲染羁绊卡片（均在流内）
   const positioned=story?.performance?.layout?.mode==='positioned';
@@ -266,7 +266,7 @@ function renderConversationFlow(
     : renderStoryClickAppearance(renderSendButton(sendState, sendGate),story?.phase==='input'&&sendState.mode==='advance'?story.performance:undefined);
 
   return `
-    <div class="chat-pane" data-chat-owner="${ctx.escapeHtml(variantId)}"${replayId ? ` data-story-replay-id="${ctx.escapeHtml(replayId)}"` : ''}>
+    <div class="chat-pane" data-chat-owner="${ctx.escapeHtml(variantId)}"${readOnly?" data-story-readonly":""}${replayId ? ` data-story-replay-id="${ctx.escapeHtml(replayId)}"` : ''}>
       <div class="chat-stream conversation-stream" data-next-motion-clip="flow" ${FLOW_HOST_KEY_ATTRIBUTE}="conversation:${ctx.escapeHtml(variantId)}" ${FLOW_STREAM_KEY_ATTRIBUTE}="conversation:${ctx.escapeHtml(variantId)}" role="log" aria-label="对话信息">
         ${renderChatHistory(entries, ctx)}
         ${positioned?'':current}

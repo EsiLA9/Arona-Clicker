@@ -1,6 +1,6 @@
 # Task 0873 · 统一剧情会话识别与页面分流
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,9 +28,9 @@ components/shared/app-shell.ts 的 StoryReplayState 兼容多种通道。control
 
 ## 7. 工作项
 
-- [ ] 使渲染器、聊天内容、输入和资源使用同一个有效会话。
-- [ ] 扩展 tests/ui/workspace/next-play-scene.test.ts 与页面选择用例。普通、正式独立、重读、已完成、错配、缺失和过期均有断言，错配不能把输入转交其他聊天。
+- [x] 使渲染器、聊天内容、输入和资源使用同一个有效会话。
+- [x] 扩展 tests/ui/workspace/next-play-scene.test.ts 与页面选择用例。普通、正式独立、重读、已完成、错配、缺失和过期均有断言，错配不能把输入转交其他聊天。
 
 ## 8. 施工记录
 
-待施工。
+有效会话统一由 story-presentation-session.ts 投影，区分普通、正式独立、重读、不可用。通道、运行代次、人物、地点和输入许可共同决定可推进对象；无效通道不退回普通 Click。页面选择、初次渲染、局部刷新、主题取值、场景判断共享投影；实际游戏和存档位置不受演出地点覆盖。会话矩阵 tests/engineering-modularization/story-presentation-session.test.ts 8/8（普通/正式/重读、失效/错人物/错运行、完结、同通道地点及运行变化），证据 .test-artifacts/story-next-session-matrix.log。实际 Base 羁绊卡片与区域/学生重读首次 3/3，.test-artifacts/story-next-0873-75-first.log。

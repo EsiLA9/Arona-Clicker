@@ -120,7 +120,7 @@ describe('Next contacts actual Play',()=>{
       expect(game.state.currentAreaId).toBe(area);expect(game.state.activeInit).toBe(init);
     }finally{clean();}
   });
-  it('keeps true replay outside the Next main contacts surface and rejects hidden or stale variants',()=>{
+  it('keeps replay in Next while rejecting hidden or stale variants',()=>{
     const {game,ui,root,q,click,clean}=setup();
     try{
       click('[data-workspace-navigation="contacts"]');
@@ -132,12 +132,12 @@ describe('Next contacts actual Play',()=>{
       expect(selectGamePage('legacy',route,undefined,state).renderer).toBe('legacy');
       expect(selectGamePage('next',route,undefined,state).renderer).toBe('next');
       const channel={entryId:'test',owner:'Hoshino',replayId:'test-channel',isReplay:false,entries:[],chatTexts:[]};
-      expect(selectGamePage('next',route,undefined,{...state,storyReplay:channel}).renderer).toBe('legacy');
+      expect(selectGamePage('next',route,undefined,{...state,storyReplay:channel}).renderer).toBe('next');
       const workspace=state.workspace!;
       if(workspace.type!=='contacts')throw Error('wrong workspace');
       const selected={...state,workspace:{...workspace,selectedVariantId:'Hoshino',conversationVariantId:'Hoshino'}};
       expect(selectGamePage('next',route,undefined,{...selected,storyReplay:channel}).renderer).toBe('next');
-      expect(selectGamePage('next',route,undefined,{...selected,storyReplay:{...channel,isReplay:true}}).renderer).toBe('legacy');
+      expect(selectGamePage('next',route,undefined,{...selected,storyReplay:{...channel,isReplay:true}}).renderer).toBe('next');
       state.storyGate={storyId:'pending',owner:null,mode:'replay'};
       ui.refreshPanels(['left','right']);
       expect(q<HTMLButtonElement>('[data-select-variant="Hoshino"]').disabled).toBe(true);

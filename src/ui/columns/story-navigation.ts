@@ -40,7 +40,7 @@ export function renderStoryDirectoryOverview(ctx: UIContext, node?: StoryDirecto
     : '<div class="workspace-placeholder"><p>选择左侧目录浏览故事与阅读记录。</p></div>';
 }
 
-function entryDetails(ctx: UIContext, row: StoryDirectoryEntry) {
+export function storyDirectoryEntryDetails(ctx: UIContext, row: StoryDirectoryEntry) {
   const registry = ctx.game.registry;
   const entry = registry.storyEntries.get(row.id);
   const story = entry && registry.stories.get(entry.storyId);
@@ -55,7 +55,7 @@ function entryDetails(ctx: UIContext, row: StoryDirectoryEntry) {
 }
 
 export function renderStoryDirectoryEntryDetails(ctx: UIContext, row: StoryDirectoryEntry, node?: StoryDirectoryNode): string {
-  const details = entryDetails(ctx, row);
+  const details = storyDirectoryEntryDetails(ctx, row);
   const theme = node?.definition?.themeDesignId;
   return `${renderStoryDirectoryDetails(ctx, { title: details.name, description: details.description, identityKind: 'entry',
     theme: theme ? ctx.game.registry.themeDesigns.get(theme) : undefined })}<p>${ctx.escapeHtml(details.status)}</p>`;
@@ -75,7 +75,7 @@ export function renderStoryNavigation(ctx: UIContext, path: string[], roots = ct
     </button>`;
   }).join('');
   const entryRows = (current?.entries ?? []).map(row => {
-    const { name, status, description } = entryDetails(ctx, row);
+    const { name, status, description } = storyDirectoryEntryDetails(ctx, row);
     const running = !row.historical && ctx.view.currentStory?.storyId === row.id;
     const button = !running && row.canReplay && !row.historical
       ? `<button type="button" data-replay-story="${ctx.escapeHtml(row.id)}" class="story-trigger">重读</button>` : '';

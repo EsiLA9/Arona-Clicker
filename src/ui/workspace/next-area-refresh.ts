@@ -40,23 +40,23 @@ export function refreshNextAreaPage(root:HTMLElement,ctx:UIContext,update:NextPa
   }
   const areaId=ctx.view.currentAreaId??'',mode=update.route.kind==='area'?'area':'chat',focusId=update.state.nextAreaSpotId??'';
   const change=update.scene?compareNextPlayScenes(update.previousScene,update.scene):undefined;
-  const changedArea=change?.areaChanged??root.dataset.nextAreaId!==areaId;
+  const changedArea=!!(change?.areaChanged||change?.presentationChanged)||root.dataset.nextAreaId!==areaId;
   const changedMode=change?.modeChanged??root.dataset.nextAreaMode!==mode;
   const changedFocus=change?.focusChanged??root.dataset.nextAreaFocus!==focusId;
-  const parts:NextPagePart[]=changedArea?['left','center','right']:[...new Set<NextPagePart>([...(update.parts??['left','center','right']),...(changedMode?['left','center','right'] as const:changedFocus?['center','right'] as const:[])])];
-  const model=buildNextAreaModel(ctx,update.state,{parts});
+  const parts:NextPagePart[]=changedArea?['left','center','right']:[...new Set<NextPagePart>([...(update.parts??['left','center','right']),...(changedMode||change?.chatChanged?['left','center','right'] as const:changedFocus?['center','right'] as const:[])])];
+  const model=buildNextAreaModel(ctx,update.state,{parts:update.state.storyReplay?[]:parts});
   const title=model.area?.name??'当前区域';
   setText(root.querySelector('[data-next-game-hud] h1'),title);
   setText(root.querySelector('[data-next-area-chat-title]'),title);
   // Navigation within one Area changes selection/gates, not the entire facility ledger.
-  if(!changedArea&&(update.factsOnly||changedMode||changedFocus)&&parts.includes('right')&&refreshRightFacts(root,ctx,model,update))parts.splice(parts.indexOf('right'),1);
-  if(update.factsOnly&&!changedArea&&!changedMode&&!changedFocus){
+  if(!update.state.storyReplay&&!change?.chatChanged&&!changedArea&&(update.factsOnly||changedMode||changedFocus)&&parts.includes('right')&&refreshRightFacts(root,ctx,model,update))parts.splice(parts.indexOf('right'),1);
+  if(!update.state.storyReplay&&!change?.chatChanged&&update.factsOnly&&!changedArea&&!changedMode&&!changedFocus){
     if(parts.includes('left')&&patchLeftFacts(root,model,mode))parts.splice(parts.indexOf('left'),1);
     // A focused card's standard controls can have their own dynamic eligibility.
     // Its panel alone is reprojected if explicitly requested; not the entire Play tree.
     if(parts.includes('center')&&(mode==='chat'||patchCenterFacts(root,ctx,model,update)))parts.splice(parts.indexOf('center'),1);
   }
-  const shouldChat=mode==='chat'&&(changedMode||update.includeChat===true);
+  const shouldChat=mode==='chat'&&(changedMode||change?.chatChanged||update.includeChat===true);
   if(mode==='chat'&&!shouldChat&&parts.includes('center'))parts.splice(parts.indexOf('center'),1);
   if(parts.length){
     const fragments=renderNextAreaRegionsFromModel(ctx,update.state,update.route,model,shouldChat,parts);
