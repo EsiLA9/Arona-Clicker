@@ -70,7 +70,7 @@
   height:49px;
   box-sizing:border-box;
   border-radius:50%;
-  border:3px solid var(--game-paper);
+  border:0;
   background:var(--game-hud-round);
   color:var(--game-hud-round-ink);
   transform:translateY(8px);
