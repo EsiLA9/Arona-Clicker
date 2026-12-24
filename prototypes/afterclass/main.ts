@@ -2,16 +2,21 @@ import {act,topics,roles,start,visit,park,restart,settle,estimate,restore,key,ol
 import {begin,prompt,advance,active,candidates,tale} from './stories'
 import {spots,identify,offered} from './spots'
 import {avatar,item,icon as i,skyline} from './art'
-import {locationArt,facilityArt,serviceButton,facilityRow,protocolFeature,areaServices,updateFacilityPrices} from './scene-ui'
+import {locationArt,facilityRow,protocolFeature,areaServices,facilityDetail,updateFacilityPrices} from './scene-ui'
 import {renderMessage,renderStoryChoices,renderStoryInput,renderLegacyChoices,renderPrivateReplies,renderWaiting,updateStoryInput,renderSocialHero} from './conversation-ui'
 import {hudHTML,type HudView} from './game-hud'
 import * as atlas from './atlas'
+import {paintPane,paintSurface,plannedTopology,region,topology,transition,type RegionPlan} from './view-topology'
 const $=(id:string)=>document.getElementById(id)!
 const esc=(s:string)=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))
 const num=(n:number)=>n.toLocaleString('en-US')
 let g=start(),offline=false,broken=false,fromOld=false,star=false,modal='',scrollMiddle='',scrollLeft='',scrollRight=''
-type Campus={b:number;pick:number;invite:boolean;source:string}
+type Campus={b:number;pick:number;invite:boolean}
 let campus:Campus|null=null
+// A facility is a refinement of the current AreaHero, not a new game mode or a modal.
+let facilityFocus:{line:number;area:number;id:string;scroll:number}|null=null
+const paneScroll=new Map<string,number>()
+const selectedFacility=()=>facilityFocus&&facilityFocus.line===g.line&&facilityFocus.area===W().area?identify(W(),B(),facilityFocus.id):undefined
 let fromSocial:{line:number;campus:Campus|null;contacts:boolean;student:number;dialog:string}|null=null
 try{const raw=localStorage.getItem(key),old=raw?null:localStorage.getItem(oldKey);if(raw||old){g=restore((raw||old)!,!raw);fromOld=!raw}}catch(e){if(e instanceof DOMException)offline=true;else broken=true}
 const B=()=>{if(g.line===null)throw Error('当前没有活动世界');return g.line}
@@ -83,16 +88,16 @@ function right(){
  const b=B(),w=W()
  return '<aside class="right panel"><div class="tabs">'+btn('fac','设施',w.tab?'':'on')+btn('enh','强化',w.tab?'on':'')+'</div><div class="economy"><div class="count">'+i(b?'bolt':'paper')+units[b]+'库存</div><div class="numbers"><b id="total"></b><strong id="ps"></strong></div></div>'+
  (w.tab?protocolFeature(w,b):
-  (spots(w,b).some(s=>s.index!==undefined)?'<div class="batch">购买数量 '+[1,10,0].map(n=>btn('batch'+n,n?'×'+n:'MAX',w.batch===n?'on':'')).join('')+'</div>':'')+spots(w,b).map(s=>facilityRow(s,b,w)).join(''))+
- '<div class="goal"><b>'+i('pin')+(b?'校门口 · 恢复供电':'校门口 · 校刊交付')+'</b><span id="progress"></span><progress max="20" id="bar"></progress>'+btn(w.posted?'person0':w.area?'post':'area1',w.posted?'查看社员':w.area?'确认交付　−20':'前往校门口'+i('arrow'))+'</div></aside>'
+  (spots(w,b).some(s=>s.index!==undefined)?'<div class="batch">购买数量 '+[1,10,0].map(n=>btn('batch'+n,n?'×'+n:'MAX','slantButton '+(w.batch===n?'on':''))).join('')+'</div>':'')+spots(w,b).map(s=>facilityRow(s,b,w,selectedFacility()?.id===s.id)).join(''))+
+ '<div class="goal"><b>'+i('pin')+(b?'校门口 · 恢复供电':'校门口 · 校刊交付')+'</b><span id="progress"></span><progress max="20" id="bar"></progress>'+btn(w.posted?'person0':w.area?'post':'area1',w.posted?'查看社员':w.area?'确认交付　−20':'前往校门口'+i('arrow'),'slantButton')+'</div></aside>'
 }
 function areaSpace(){
- const w=W(),b=B(),p=active(w),t=p?tale(p.id):candidates(w,b)[0],here=spots(w,b)
- return '<section class="panel space" data-middle="area"><div id="areaScroll"><div class="areaMast">'+locationArt(b,w.area)+'<div class="areaMastTools">'+btn('detail',i('back')+'回聊天')+btn('localmap',i('pin')+'校园地图')+'</div><small>'+worlds[b]+'　/　区域手册</small><h2>'+places[w.area]+'</h2><p>'+about(b,w.area)+'</p></div>'+
- '<div class="spaceBody"><h3>这里可以做什么</h3><div class="quickServices">'+areaServices(here,b,w.area)+'</div>'+
+ const w=W(),b=B(),p=active(w),t=p?tale(p.id):candidates(w,b)[0],here=spots(w,b),s=selectedFacility()
+ return '<section class="panel space" data-middle="area"><div id="areaScroll"><div class="areaMast">'+locationArt(b,w.area)+'<div class="areaMastTools">'+(s?btn('facilityBack',i('back')+'返回','slantButton'):btn('detail',i('back')+'回聊天','slantButton'))+btn('localmap',i('pin')+'校园地图','slantButton')+'</div><small>'+worlds[b]+'　/　区域手册</small><h2>'+places[w.area]+'</h2><p>'+about(b,w.area)+'</p></div>'+
+ (s?'<div class="spaceBody">'+facilityDetail(s,b,w.area)+'</div>':'<div class="spaceBody"><h3>这里可以做什么</h3><div class="quickServices">'+areaServices(here,b,w.area)+'</div>'+
  (t?'<h3>'+(p?'未完的故事':'听见了什么')+'</h3>'+btn('begin','<span class="miniFace">'+avatar(t.who)+'</span><span><small>'+names[t.who]+'　·　'+(p?'接着上次':'区域日常')+'</small><b>'+t.title+'</b><span>'+t.tease+'</span></span>'+i('right'),'vignette'):'<p class="quiet">窗外的风还在吹。这里暂时没有新的事。</p>')+
  '<h3>在场的人</h3><div class="attend">'+(w.area?[1,0]:[0,2]).map(k=>btn('dm'+k,avatar(k)+'<span>'+names[k]+'<small>'+['在校对便笺','正在值班','在听回声'][k]+'</small></span>')).join('')+'</div><details><summary>看看周围</summary><p>'+about(b,w.area)+'</p></details>'+
- (t?btn('begin',i('chat')+'在'+places[w.area]+'待一会儿','minor'):'')+'</div></div></section>'
+ (t?btn('begin',i('chat')+'在'+places[w.area]+'待一会儿','minor'):'')+'</div>')+'</div></section>'
 }
 function localHere(j:number){return W().area===j}
 function campusCenter(){const w=W(),c=campus!
@@ -101,7 +106,7 @@ function campusCenter(){const w=W(),c=campus!
 function campusRight(){const w=W(),b=B(),c=campus!,j=c.pick,local=j===w.area
  return '<aside class="panel right mapFacts"><small>地点预览　/　0'+(j+1)+'</small><h2>'+places[j]+'</h2><strong>'+i(local?'aim':'pin')+(local?'当前所在地':'可达 · 经过连廊')+'</strong><p>'+about(b,j)+'</p><h3>到场服务</h3>'+spots(w,b,j).filter(s=>s.services.length).map(s=>'<div class="mapSpot">'+i(s.icon)+'<span><b>'+s.name+'</b><small>'+s.services.map(k=>k.label).join(' · ')+'</small></span></div>').join('')+(j===1?'<p class="quiet">'+(w.protocol?'远程联络已接通。':'远程撤离：需先取得远程联络协议。')+'</p>':'')+'<div class="mapAction">'+(c.invite&&j===1&&w.invited&&!w.chats[0].arrived?primary('meet','确认赴约'):'')+(c.invite&&j===1&&w.invited&&!w.chats[0].arrived?btn(local?'localServices':'travel',local?'查看本地服务':'仅前往，不赴约','secondary'):primary(local?'localServices':'travel',local?'查看本地服务':'前往'+places[j]))+btn('cancelMap','取消预览','secondary')+'</div></aside>'}
 function hudView():HudView{
- const running=g.line!==null,w=running?W():null,b=g.line??g.preview,isOverview=previewOnLine||(!running&&g.outside==='overview'),screen=star?'atlas':isOverview?'overview':!running?'lobby':campus?'campus':w!.contacts?'contacts':w!.mode==='area'?'area':'chat'
+ const running=g.line!==null,w=running?W():null,b=g.line??g.preview,isOverview=previewOnLine||(!running&&g.outside==='overview'),screen=star?'atlas':isOverview?'overview':!running?'lobby':campus?'campus':w!.contacts?'contacts':(w!.mode==='area'||selectedFacility())?'area':'chat'
  const title=screen==='atlas'?'世界星图':screen==='overview'?worlds[g.preview]:screen==='lobby'?'线外大厅':screen==='campus'?'校园地图':screen==='contacts'?'通讯录':screen==='area'?places[w!.area]:worlds[b]
  const left=star?'home':['chat','lobby'].includes(screen)?'atlas':'hudBack'
  const menu=running?(star?['store']:isOverview?['store','atlas']:['store','overview',...(screen==='chat'?[]:['atlas'])]):[...(!star&&screen!=='lobby'?['atlas']:[]),...(g.link?['ledger']:[])]
@@ -132,21 +137,55 @@ function anchor(){const f=$('flow');if(!f||g.line===null||outside()||campus)retu
  if(f.scrollTop+f.clientHeight>=f.scrollHeight-5){w.anchor=-1;w.unread=0}else{const rows=Array.from(f.querySelectorAll<HTMLElement>('article[data-idx]'));const row=rows.find(e=>e.offsetTop+e.clientHeight>f.scrollTop)??rows.at(-1);if(row){w.anchor=Number(row.dataset.idx);w.offset=f.scrollTop-row.offsetTop}}
  if($('unread'))$('unread').innerHTML=w.anchor<0?'':btn('latest',(w.unread?'下方 '+w.unread+' 条':'回到最新')+i('down'))
 }
-function remember(){if(outside())return;anchor();const w=W();if($('areaScroll'))w.areaScroll=$('areaScroll').scrollTop
- if(!campus&&!w.contacts){w.leftScroll=document.querySelector('.side')?.scrollTop??0;w.rightScroll=document.querySelector('.right')?.scrollTop??0}}
+function remember(){
+ if(outside())return
+ anchor();const w=W(),scroll=$('areaScroll')
+ if(scroll){if(selectedFacility()&&facilityFocus)facilityFocus.scroll=scroll.scrollTop;else w.areaScroll=scroll.scrollTop}
+ const left=document.querySelector<HTMLElement>('[data-pane=left]'),right=document.querySelector<HTMLElement>('[data-pane=right]')
+ if(left?.dataset.viewContext)paneScroll.set(left.dataset.viewContext,left.querySelector('.side')?.scrollTop??0)
+ if(right?.dataset.viewContext)paneScroll.set(right.dataset.viewContext,right.scrollTop)
+ if(!campus&&!w.contacts){w.leftScroll=left?.querySelector('.side')?.scrollTop??0;w.rightScroll=right?.scrollTop??0}
+}
+/** Explicit local view hierarchy. The three frames are stable inside the play
+ * scene; their child identities describe what survives the next scene.
+ * A future ripple may read the transition event without owning navigation. */
+let previousContext=''
 function render(){
- document.body.classList.toggle('b',g.line===1);renderHud();const surface=$('playSurface')
- if(outside()){surface.innerHTML=star?atlas.mapView(g):g.line===null&&g.outside==='lobby'?lobby():overview();scrollLeft=scrollMiddle=scrollRight='';if(star)atlas.wireMap();update();return}
- const w=W(),social=w.contacts&&!campus,l=social?roster():left(),m=campus?campusCenter():social?personal():w.mode==='area'?areaSpace():chat(),r=campus?campusRight():social?profile():right()
- if(!surface.querySelector('.layout:not(.lobby)')){surface.innerHTML='<div class="layout"><div></div><div></div><div></div></div>';scrollLeft=scrollMiddle=scrollRight=''}
- const layout=surface.querySelector('.layout')!,newMiddle=m!==scrollMiddle
- if(l!==scrollLeft){layout.children[0].outerHTML=l;scrollLeft=l;const side=layout.querySelector<HTMLElement>('.side');if(side)side.scrollTop=w.leftScroll}
- if(newMiddle){layout.children[1].outerHTML=m;scrollMiddle=m}
- if(r!==scrollRight){layout.children[2].outerHTML=r;scrollRight=r;if(!social&&!campus)(layout.children[2] as HTMLElement).scrollTop=w.rightScroll}
- ;['left','center','right'].forEach((name,j)=>(layout.children[j] as HTMLElement).dataset.pane=name)
- if(newMiddle&&$('areaScroll'))$('areaScroll').scrollTop=w.areaScroll
+ if(!$('playSurface'))$('app').innerHTML='<div id="playSurface"></div>'
+ const surface=$('playSurface'),before=topology(surface),oldContext=previousContext
+ const planTransition=(context:string,next:RegionPlan)=>{
+  const regions=transition(before,plannedTopology(next)),detail={from:oldContext,to:context,regions}
+  const changed=oldContext!==context||regions.some(r=>r.kind!=='keep')
+  if(changed)surface.dispatchEvent(new CustomEvent('afterclass:before-transition',{bubbles:true,detail}))
+  return ()=>{previousContext=context;if(changed)surface.dispatchEvent(new CustomEvent('afterclass:transition',{bubbles:true,detail}))}
+ }
+ if(outside()){
+  const context=star?'atlas:'+(atlas.inSubmap()?'local':'world'):g.line===null&&g.outside==='lobby'?'lobby':'overview:'+g.preview
+  const publish=planTransition(context,region('space',context));document.body.classList.toggle('b',g.line===1);renderHud();const changed=paintSurface(surface,star?atlas.mapView(g):context==='lobby'?lobby():overview(),context)
+  scrollLeft=scrollMiddle=scrollRight='';if(star&&changed)atlas.wireMap();update();publish();return
+ }
+ const w=W(),b=B(),social=w.contacts&&!campus,s=selectedFacility(),inArea=!campus&&!social&&(w.mode==='area'||!!s)
+ const world='world:'+b,zone=world+':area:'+w.area,student=world+':student:'+w.student
+ const l=social?roster():left(),m=campus?campusCenter():social?personal():inArea?areaSpace():chat(),r=campus?campusRight():social?profile():right()
+ const lc=social?world+':roster':zone+':navigation',mc=campus?world+':campus':social?student+':chat':inArea?zone+(s?':facility:'+s.id:':guide'):zone+':chat',rc=campus?world+':map:'+campus.pick:social?student+':profile':zone+(w.tab?':enhancements':':facilities')
+ const lp=[region('hero',lc),region('navigation',lc)]
+ const mp=campus?[region('title',mc),region('map',mc)]:inArea?[region('area-scroll',zone,[region('mast',zone),region('body',mc)])]:[region('title',mc),region('flow',mc),region('unread',mc),region('actions',mc)]
+ const rp:RegionPlan[]=campus?[region('map-kicker',rc),region('map-title',rc),region('map-status',rc),region('map-about',rc),region('map-services-title',rc),...spots(w,b,campus.pick).filter(s=>s.services.length).map(s=>region('map-service:'+s.id,rc)),...(campus.pick===1?[region('map-note',rc)]:[]),region('map-actions',rc)]:social?[region('portrait',rc),region('facts',rc)]:[region('tabs',zone),region('economy',zone),...(w.tab?[region('enhancement',rc)]:[...(spots(w,b).some(s=>s.index!==undefined)?[region('batch',zone)]:[]),...spots(w,b).map(s=>region('facility:'+s.id,zone+':'+s.id))]),region('goal',zone)]
+ const publish=planTransition(mc,region('space','play',[region('left','left',lp),region('center','center',mp),region('right','right',rp)]));document.body.classList.toggle('b',g.line===1);renderHud()
+ if(!surface.querySelector('.layout:not(.lobby)')){surface.innerHTML='<div class="layout" data-view-slot="space" data-view-key="play"><aside></aside><section></section><aside></aside></div>';scrollLeft=scrollMiddle=scrollRight=''}
+ const layout=surface.querySelector('.layout')!,newMiddle=m!==scrollMiddle||layout.children[1].getAttribute('data-view-context')!==mc
+ if(l!==scrollLeft||layout.children[0].getAttribute('data-view-context')!==lc){
+  paintPane(layout.children[0],l,'left',lc,lp);scrollLeft=l
+  const side=layout.querySelector<HTMLElement>('.side');if(side)side.scrollTop=paneScroll.get(lc)??(social?0:w.leftScroll)
+ }
+ if(newMiddle){paintPane(layout.children[1],m,'center',mc,mp);scrollMiddle=m}
+ if(r!==scrollRight||layout.children[2].getAttribute('data-view-context')!==rc){
+  paintPane(layout.children[2],r,'right',rc,rp);scrollRight=r
+  ;(layout.children[2] as HTMLElement).scrollTop=paneScroll.get(rc)??(!social&&!campus?w.rightScroll:0)
+ }
+ if(newMiddle&&$('areaScroll'))$('areaScroll').scrollTop=s&&facilityFocus?facilityFocus.scroll:w.areaScroll
  const f=$('flow');if(newMiddle&&f){const v=stream();f.scrollTop=v.anchor<0?f.scrollHeight:(f.querySelector<HTMLElement>('article[data-idx="'+v.anchor+'"]')?.offsetTop||0)+v.offset;f.onscroll=()=>{if(f===$('flow')){anchor();save()}};anchor()}
- update()
+ update();publish()
 }
 let dialogTrigger=''
 function close(restoreFocus=false){
@@ -161,8 +200,7 @@ function open(id:string){if(!modal){const t=document.activeElement as HTMLElemen
  else if(id==='broken'){title='无法读取试玩记录';body='<p>原记录不会被覆盖。你可以暂时用一份空白进度试玩。</p>'+primary('temp','保留原档，仅本页试玩')}
  else if(id==='ledger'){title='共用联络簿';body=g.w.map((w,b)=>'<h3>'+worlds[b]+'</h3><p>'+places[w.area]+'　·　'+(w.posted?'已完成交付':'还有一次校门口交付')+'</p>').join('')}
  else{const w=W(),b=B(),gift=b?'值班本':'校样'
- if(id.startsWith('spot:')){const s=identify(w,b,id.slice(5));if(!s)return close();title=s.name;body='<div class="profile">'+facilityArt(s.id,b)+'<p>'+s.blurb+'</p></div><h3>在这里</h3>'+s.services.map(k=>serviceButton(s,k,b,w.area,true)).join('')+(s.production?'<p>每台每秒生产 '+s.production+' '+units[b]+' · 持有 '+s.level+' 台</p>':'')}
- else if(id==='stamps'){title='社章';body='<div class="profile">'+i('coin')+'<b>持有 '+w.coins+' 枚</b></div><p>在校门口完成交付可获得社章。邀请阿遥入社，或到小卖部换取练习用品时使用。</p>'+btn('person0','查看阿遥','secondary')}
+ if(id==='stamps'){title='社章';body='<div class="profile">'+i('coin')+'<b>持有 '+w.coins+' 枚</b></div><p>在校门口完成交付可获得社章。邀请阿遥入社，或到小卖部换取练习用品时使用。</p>'+btn('person0','查看阿遥','secondary')}
  else if(id.startsWith('person')){const j=Number(id.slice(-1));title=names[j];body='<div class="profile">'+avatar(j)+'<p>'+bio[j][b]+'</p></div>';if(j===0)body+='<p>社章 '+w.coins+'　·　熟练度 '+Number(w.trained)+'</p>'+(w.trained?'已完成练习':w.member?primary(w.item?'use':'store',w.item?'使用'+gift:'去小卖部'):w.coins?primary('join','邀请入社 · 1 社章'):'完成校门口交付可获得 3 枚社章。');if(!w.contacts)body+=primary('dm'+j,'发消息')}
  else if(['bag','store','use'].includes(id)){title=id==='bag'?'书包':id==='store'?'小卖部':'交给阿遥？';body='<div class="profile">'+item(3)+'<b>'+gift+'</b></div><p>持有 '+Number(w.item)+'　·　社章 '+w.coins+'</p>'+(w.trained?'今天的练习已经完成。':w.item?(w.member?primary(id==='use'?'train':'use',id==='use'?'确认练习':'使用'+gift):primary('person0','先邀请阿遥')):id==='store'?(w.coins?primary('shop','购买 · 1 社章'):'先去校门口完成交付。'):primary('store','去小卖部'))}
  else if(id==='record'){title=jobName();body='<p>'+status(w,b)+'　·　回看不会重放。</p>'}
@@ -181,7 +219,7 @@ function playAir(){stopAir();const card=document.querySelector('.aircheck');if(!
  airTimer=window.setTimeout(stopAir,1050)}
 function change(a:string){if(a==='replay'){playAir();return}stopAir()
  if(a==='close'||a==='cancel'){close(true);return}
- if(a==='temp'){g=start();offline=true;broken=false;close();render();return}
+ if(a==='temp'){g=start();facilityFocus=null;paneScroll.clear();offline=true;broken=false;close();render();return}
  if(broken)return
  if(a==='menu'){const m=$('hudMenu');if(m)setMenu(m.hidden);return}
  setMenu(false)
@@ -190,16 +228,24 @@ function change(a:string){if(a==='replay'){playAir();return}stopAir()
   if(previewOnLine){previewOnLine=false;close();render();return}
   if(g.line===null){g.outside='lobby';save();render();return}
   if(W().contacts){change('switch');return}
+  if(selectedFacility()){change('facilityBack');return}
   if(W().mode==='area'){change('detail');return}
   return
  }
  if(a.startsWith('svc:')){
   const [,line,area,s,k]=a.split(':')
   if(outside()||campus||Number(line)!==g.line||Number(area)!==W().area||!offered(W(),B(),s,k))return
-  if(k==='map'){remember();campus={b:B(),pick:W().area,invite:false,source:modal||'base'};close();render();return}
+  if(k==='map'){remember();campus={b:B(),pick:W().area,invite:false};close();render();return}
   a=({contacts:'contacts',park:'park',story:'begin',post:W().posted?'board':'post'} as Record<string,string>)[k]??k
  }
- if(/^(spot:|person\d|history$|bag$|store$|use$|summary$|record$|sample$|resource$|stamps$|board$|restart$|ledger$)/.test(a)){if(!outside())remember();open(a);return}
+ if(a.startsWith('spot:')){
+  if(outside()||campus||W().contacts)return
+  const s=identify(W(),B(),a.slice(5));if(!s)return
+  remember();close();if(facilityFocus?.id!==s.id)facilityFocus={line:B(),area:W().area,id:s.id,scroll:0}
+  render();return
+ }
+ if(a==='facilityBack'){remember();facilityFocus=null;close();render();return}
+ if(/^(person\d|history$|bag$|store$|use$|summary$|record$|sample$|resource$|stamps$|board$|restart$|ledger$)/.test(a)){if(!outside())remember();open(a);return}
  if(a==='atlas'){if(!outside())remember();close();star=true;atlas.resetMap(g.line??g.preview);render();return}
  if(star){
   if(a==='home'){if(atlas.inSubmap()){atlas.deeper()}else{star=false}}
@@ -208,24 +254,24 @@ function change(a:string){if(a==='replay'){playAir();return}stopAir()
   else if(a.startsWith('node'))atlas.select(Number(a.slice(-1)))
   else if(a==='sub'||a==='up')atlas.deeper()
   else if(a==='unlock'){if(g.w.some(x=>x.posted))g.link=true}
-  else if(a==='enter'){const n=atlas.destination();if(!g.w[n])return;const gain=visit(g,n);fromSocial=null;star=false;campus=null;previewOnLine=false;if(gain)say('停放期间到账 '+gain+' '+units[n])}
+  else if(a==='enter'){const n=atlas.destination();if(!g.w[n])return;const gain=visit(g,n);fromSocial=null;facilityFocus=null;star=false;campus=null;previewOnLine=false;if(gain)say('停放期间到账 '+gain+' '+units[n])}
   else return
   save();render();return
  }
  if(a==='overview'){remember();g.preview=B();previewOnLine=true;render();return}
  if(g.line===null||previewOnLine){
-  if(a==='resumeWorld'){const n=g.preview,gain=visit(g,n);previewOnLine=false;if(gain)say('停放期间到账 '+gain+' '+units[n])}
+  if(a==='resumeWorld'){const n=g.preview;if(n!==g.line){facilityFocus=null;campus=null;fromSocial=null}const gain=visit(g,n);previewOnLine=false;if(gain)say('停放期间到账 '+gain+' '+units[n])}
   else if(a==='lobby'&&g.line===null)g.outside='lobby'
   else if(a.startsWith('preview:')&&g.line===null){const n=Number(a.slice(8));if(!g.w[n])return;g.preview=n;g.outside='overview'}
-  else if(a.startsWith('confirmRestart:')&&modal==='restart'){restart(g,Number(a.slice('confirmRestart:'.length)));close()}
+  else if(a.startsWith('confirmRestart:')&&modal==='restart'){restart(g,Number(a.slice('confirmRestart:'.length)));facilityFocus=null;paneScroll.clear();close()}
   else return
   save();render();return
  }
  const w=W(),b=B(),count=w.messages.length
- if(a==='cancelMap'&&campus){const source=campus.source;campus=null;render();if(source.startsWith('spot:'))open(source);return}
+ if(a==='cancelMap'&&campus){campus=null;render();return}
  if(a==='localmap'||a==='meetPreview'||/^route[01]$/.test(a)){remember()
   if(campus){if(/^route/.test(a))campus.pick=Number(a.slice(-1))}
-  else campus={b,pick:a==='meetPreview'?1:a.startsWith('route')?Number(a.slice(-1)):w.area,invite:a==='meetPreview',source:modal||'base'}
+  else campus={b,pick:a==='meetPreview'?1:a.startsWith('route')?Number(a.slice(-1)):w.area,invite:a==='meetPreview'}
   close();render();return}
  if(a==='switch'&&!campus&&W().contacts&&fromSocial&&fromSocial.line===B()){
   const src=fromSocial;fromSocial=null;remember();W().contacts=src.contacts;campus=src.campus;if(src.campus)W().student=src.student
@@ -233,19 +279,19 @@ function change(a:string){if(a==='replay'){playAir();return}stopAir()
  }
  if((!W().contacts||campus)&&(a==='switch'||a==='contacts'||/^dm[0-2]$/.test(a)))fromSocial={line:B(),campus,contacts:W().contacts,student:W().student,dialog:modal}
  if(campus){
-  if(campus.b!==g.line){campus=null;render();return}
-  if(a==='travel'||a==='localServices'||a==='meet'){const c=campus;campus=null;if(a==='meet'){if(!c.invite||c.pick!==1||w.chats[0].arrived||!w.invited)return;act(g,'meet')}else{act(g,'area'+c.pick);w.contacts=false;w.mode=a==='travel'?'chat':'area'}w.anchor=-1;save();render();return}
+  if(campus.b!==g.line){campus=null;facilityFocus=null;render();return}
+  if(a==='travel'||a==='localServices'||a==='meet'){const c=campus;campus=null;facilityFocus=null;if(a==='meet'){if(!c.invite||c.pick!==1||w.chats[0].arrived||!w.invited)return;act(g,'meet')}else{act(g,'area'+c.pick);w.contacts=false;w.mode=a==='travel'?'chat':'area'}w.anchor=-1;save();render();return}
   else if(/^area[01]$/.test(a)){campus.pick=Number(a.slice(-1));render();return}
   else if(a==='switch'||a.startsWith('dm')||a==='detail'){if(a==='switch')a='contacts';campus=null}
   else return
  }
  remember();close()
  const initialAnchor=w.anchor
- if(a==='park'){fromSocial=null;park(g);save();render();return}
+ if(a==='park'){fromSocial=null;facilityFocus=null;park(g);save();render();return}
  if(a==='switch'||a==='contacts'||/^dm[0-2]$/.test(a)){w.contacts=a==='switch'?!w.contacts:true;if(a.startsWith('dm'))w.student=Number(a.slice(-1));if(w.contacts&&stream().anchor<0)stream().unread=0}
- else if(a==='detail'){w.contacts=false;w.mode=w.mode==='area'?'chat':'area'}
- else if(/^area[01]$/.test(a)){w.contacts=false;act(g,a);w.areaScroll=0}
- else if(a==='begin'||a==='daily'){if(!active(w)&&!begin(w,b))return;w.contacts=false;w.work=true;w.mode='chat';w.anchor=-1}
+ else if(a==='detail'){w.contacts=false;if(selectedFacility()){facilityFocus=null;w.mode='area'}else w.mode=w.mode==='area'?'chat':'area'}
+ else if(/^area[01]$/.test(a)){facilityFocus=null;w.contacts=false;act(g,a);w.areaScroll=0}
+ else if(a==='begin'||a==='daily'){if(!active(w)&&!begin(w,b))return;facilityFocus=null;w.contacts=false;w.work=true;w.mode='chat';w.anchor=-1}
  else if(a.startsWith('press:')||a.startsWith('pick:')){
   const [kind,token,j]=a.split(':');if(!advance(w,b,token,kind==='pick'?Number(j):undefined))return
   const p=prompt(w)
@@ -254,8 +300,8 @@ function change(a:string){if(a==='replay'){playAir();return}stopAir()
    if(el){updateStoryInput(el,w);save();notifyInput();return}
   }
   w.anchor=-1
- }else if(a==='toggle'||a==='resume'){w.work=a==='toggle'?!w.work:false;w.mode='chat'}
- else if(a==='task'||a==='choice'){w.mode='chat';w.contacts=false;w.work=false;render();const f=$('flow'),el=f?.querySelector<HTMLElement>('.'+a);if(el){f.scrollTop=el.offsetTop-16;anchor()};save();return}
+ }else if(a==='toggle'||a==='resume'){facilityFocus=null;w.work=a==='toggle'?!w.work:false;w.mode='chat'}
+ else if(a==='task'||a==='choice'){facilityFocus=null;w.mode='chat';w.contacts=false;w.work=false;render();const f=$('flow'),el=f?.querySelector<HTMLElement>('.'+a);if(el){f.scrollTop=el.offsetTop-16;anchor()};save();return}
  else if(a==='latest'){stream().anchor=-1;stream().unread=0;const f=$('flow');if(f)f.scrollTop=f.scrollHeight}
  else if(a.startsWith('jump')){const j=Number(a.slice(4)),f=$('flow');const row=f?.querySelector<HTMLElement>('article[data-idx="'+j+'"]');if(f&&row){f.scrollTop=row.offsetTop-10;f.querySelector('.justLocated')?.classList.remove('justLocated');row.classList.add('justLocated');anchor()}}
  else if(a==='fac'||a==='enh'){w.tab=Number(a==='enh');w.rightScroll=0}
@@ -266,8 +312,8 @@ function change(a:string){if(a==='replay'){playAir();return}stopAir()
   if(a.startsWith('buy')&&!spots(w,b).some(s=>s.index===Number(a.slice(-1))))return
   if(a==='step'&&w.area!==0)return
   const result=act(g,a);if(result)say(result)
-  if(a==='tune'){w.mode='chat';w.contacts=false;w.anchor=-1}
-  if(a==='go'||a==='later'){w.work=true;w.mode='chat'}
+  if(a==='tune'){facilityFocus=null;w.mode='chat';w.contacts=false;w.anchor=-1}
+  if(a==='go'||a==='later'){facilityFocus=null;w.work=true;w.mode='chat'}
   if(a==='take'||a==='step'){w.work=false;w.anchor=-1}
   if(a==='shop')open('bag');if(a==='join')open('person0')
  }
@@ -293,7 +339,7 @@ document.addEventListener('keydown',e=>{
   if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}
   return
  }
- if(e.key!=='Escape'||broken)return;if(modal)close(true);else if($('hudMenu')&&!$('hudMenu').hidden)setMenu(false,true);else if(star)change('home');else if(campus)change('cancelMap');else if(previewOnLine||g.line!==null&&(W().contacts||W().mode==='area'))change('hudBack')})
+ if(e.key!=='Escape'||broken)return;if(modal)close(true);else if($('hudMenu')&&!$('hudMenu').hidden)setMenu(false,true);else if(star)change('home');else if(campus)change('cancelMap');else if(previewOnLine||g.line!==null&&(W().contacts||W().mode==='area'||selectedFacility()))change('hudBack')})
 function settleLive(){if(g.line!==null)return settle(W());return 0}
 function resume(){const gain=settleLive();save();update();if(gain)say('离开期间到账 '+num(gain))}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){settleLive();remember();save()}else resume()})

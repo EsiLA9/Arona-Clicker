@@ -39,7 +39,7 @@ const see=async(s)=>wait(()=>evaluate('document.body.innerText.includes('+JSON.s
 const snap=async(name)=>{await delay(280);let r=await send('Page.captureScreenshot',{format:'png'});await writeFile(join(out,name+'.png'),Buffer.from(r.data,'base64'))}
 const portal=async()=>{await send('Page.navigate',{url:origin});await click('a','AronaClicker 界面 Demo');await see('附近学生')}
 await size(1600,900);if(baseline)await portal()
-if(baseline){await snap('before-chat-1600');await a('begin');for(let n=0;n<4;n++)await click('.storyPress');await snap('before-four-of-five-1600');await a('switch');await see('个人聊天空间');await a('dm1');await snap('before-contacts-1600');await a('switch');await click('.storyPress');await snap('before-choice-1600');await a('detail');await snap('before-area-1600');await a('localmap');await snap('before-map-1600');await a('cancelMap');await a('spot:desk');await snap('before-service-1600');await a('close');await a('overview');await snap('before-overview-1600');await a('resumeWorld');await menu('atlas');await snap('before-atlas-1600');console.log('Captured all comparable baseline states from portal')}
+if(baseline){await snap('before-chat-1600');await a('begin');for(let n=0;n<4;n++)await click('.storyPress');await snap('before-four-of-five-1600');await a('switch');await see('个人聊天空间');await a('dm1');await snap('before-contacts-1600');await a('switch');await click('.storyPress');await snap('before-choice-1600');await a('detail');await snap('before-area-1600');await a('localmap');await snap('before-map-1600');await a('cancelMap');await a('spot:desk');await snap('before-service-1600');await a('facilityBack');await a('overview');await snap('before-overview-1600');await a('resumeWorld');await menu('atlas');await snap('before-atlas-1600');console.log('Captured all comparable baseline states from portal')}
 else {
 const receipts=[],state=()=>evaluate("JSON.parse(localStorage.getItem('ac.prototype.daylight.v3'))")
 const check=async(name,fn)=>{await fn();receipts.push(name);console.log(name)}
@@ -112,7 +112,7 @@ const comparable=async()=>{
  await fresh();await snap('after-chat-1600');await a('begin');for(let n=0;n<4;n++)await click('.storyPress');await snap('after-four-of-five-1600')
  await a('switch');await see('个人聊天空间');await a('dm1');await snap('after-contacts-1600')
  await a('switch');await click('.storyPress');await snap('after-choice-1600');await a('detail');await snap('after-area-1600')
- await a('localmap');await snap('after-map-1600');await a('cancelMap');await a('spot:desk');await snap('after-service-1600');await a('close')
+ await a('localmap');await snap('after-map-1600');await a('cancelMap');await a('spot:desk');await snap('after-service-1600');await a('facilityBack')
  await menu('overview');await snap('after-overview-1600');await a('resumeWorld');await menu('atlas');await snap('after-atlas-1600')
 }
 const stressHud=async()=>{
@@ -136,7 +136,7 @@ const runStory=async()=>{
  await a('menu')
  for(const [act,title] of [['resource','校刊'],['stamps','社章'],['bag','书包']]){await a(act);await see(title);assert.ok(await evaluate('!!document.querySelector("[role=dialog]")'));await a('close')}
  await menu('store');await see('小卖部');assert.ok(await evaluate('!!document.querySelector("[role=dialog]")'));await a('close')
- await a('spot:terminal');await service('terminal','contacts');await see('个人聊天空间');await a('hudBack');assert.ok(await evaluate('document.querySelector("[role=dialog]")?.textContent.includes("通讯终端")'),'通讯录返回终端详情');await a('close')
+ await a('spot:terminal');await service('terminal','contacts');await see('个人聊天空间');await a('hudBack');assert.ok(await evaluate('document.querySelector(".facilityDetail")?.textContent.includes("通讯终端")'),'通讯录返回终端详情');await a('facilityBack')
  await check(prefix+' · 库存自动变化不关闭菜单/替换菜单节点',async()=>{})
  await a('begin');const before=await state(),msgCount=before.w[0].messages.length
  for(let n=0;n<4;n++)await click('.storyPress')
@@ -157,9 +157,34 @@ const runStory=async()=>{
  await a('detail');await a('area0');await a('detail');await service('desk','tune');await see('谢谢走廊尽头的阿遥');await a('replay');await see('重播台标');await snap(prefix+'-06-after-signal')
  receipts.push(prefix+' · 私信、纪念贴纸、历史第二条、取消赴约、实际赴约、试播')
 }
+const verifyFacilityContext=async()=>{
+ await evaluate("window.__paneNodes=[...document.querySelectorAll('[data-pane]')];window.__transitions=[];document.addEventListener('afterclass:transition',e=>window.__transitions.push(e.detail))")
+ const g=await state()
+ const face=await evaluate(`(()=>{const b=document.querySelector('[data-act=batch1]'),s=getComputedStyle(b,'::before'),m=new DOMMatrix(s.transform),r=getComputedStyle(b);return {skew:m.c,radius:s.borderRadius,background:r.backgroundColor,face:s.backgroundColor}})()`)
+ assert.ok(Math.abs(face.skew-Math.tan(-7*Math.PI/180))<.002,'actual 7-degree face');assert.equal(face.radius,'5px');assert.equal(face.background,'rgba(0, 0, 0, 0)','upright button has no separate paint')
+ for(const selector of ['[data-act=batch1]','.spotLinks .serviceLink']) {
+  const point=await evaluate('(()=>{const b=document.querySelector('+JSON.stringify(selector)+'),r=b.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()')
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',...point,button:'none'})
+  assert.ok(await evaluate('(()=>{const b=document.querySelector('+JSON.stringify(selector)+'),c=getComputedStyle(b);return b.matches(":hover")&&c.backgroundColor==="rgba(0, 0, 0, 0)"&&c.backgroundImage==="none"})()'),selector+' hovered face has no upright background')
+ }
+ await a('spot:press');assert.equal(await evaluate("document.querySelector('.facilityDetail .spotLevel').textContent"),'Lv.0');assert.ok(!await evaluate("!!document.querySelector('[role=dialog]')"))
+ await evaluate("window.__mast=document.querySelector('.areaMast')")
+ await a('spot:desk');assert.equal(await evaluate("document.querySelector('.facilityDetail .spotLevel').textContent"),'Lv.1')
+ assert.ok(await evaluate("window.__mast===document.querySelector('.areaMast') && window.__paneNodes.every((p,j)=>p===document.querySelectorAll('[data-pane]')[j])"))
+ assert.ok(await evaluate(`([...document.querySelectorAll('.areaMast .slantButton')].every(b=>{const cs=getComputedStyle(b),before=getComputedStyle(b,'::before');return cs.position==='relative'&&parseFloat(before.width)<b.getBoundingClientRect().width+2&&parseFloat(before.height)<b.getBoundingClientRect().height+2}))`),'button paint stays within its own small face, not the entire AreaHero')
+ assert.ok(await evaluate("window.__transitions.at(-1).regions.some(r=>r.slot==='/space/center/area-scroll/body'&&r.kind==='replace')&&window.__transitions.at(-1).regions.some(r=>r.slot==='/space/center/area-scroll/mast'&&r.kind==='keep')"))
+ await a('localmap');await a('cancelMap');await see('从滚筒里')
+ await a('facilityBack');assert.ok(await evaluate("!!document.querySelector('#flow')"));assert.deepEqual((await state()).w[0].machines,g.w[0].machines)
+ await a('detail');await size(1366,768)
+ const initialScroll=await evaluate("(()=>{const s=document.querySelector('#areaScroll');s.scrollTop=90;return s.scrollTop})()")
+ await a('spot:terminal');await a('switch');await a('hudBack');await a('facilityBack');
+ assert.equal(await evaluate("document.querySelector('#areaScroll').scrollTop"),initialScroll,'returns to guide scroll')
+ assert.ok(initialScroll>0,'test must really scroll the Area guide');await evaluate("document.querySelector('#areaScroll').scrollTop=0");await a('detail');await size(1600,900)
+ receipts.push(prefix+' · 7°真实几何、查看不购置、Lv.0/Lv.1、三栏节点恒等、选择切换保留Area头、地图与通讯录返回、区域滚动位置恢复')
+}
 const runEconomy=async()=>{
- await fresh();await a('spot:desk');await see('从滚筒里')
- assert.equal((await state()).w[0].machines[0],1);await frames('07-service');await a('close')
+ await fresh();await verifyFacilityContext();await a('spot:desk');await see('从滚筒里')
+ assert.equal((await state()).w[0].machines[0],1);await frames('07-service');await a('facilityBack')
  for(let n=0;n<6;n++)await service('desk','collect')
  await a('batch10')
  const ten=await evaluate("document.querySelector('[data-cost=\"0\"]').textContent")
@@ -176,7 +201,7 @@ const runEconomy=async()=>{
  for(let n=0;n<8;n++)await service('desk','collect')
  await a('detail');await frames('08-area');if(shell){await click('[data-pane=center] [data-act=detail]');assert.equal((await state()).w[0].mode,'chat');await a('detail');await click('[data-pane=center] [data-act=localmap]');await see('校园地图');await a('cancelMap');assert.equal((await state()).w[0].mode,'area');receipts.push(prefix+' · Area 场景首项、回聊天与地图真实点击及三栏外壳统一（各三视口）')};await a('area1');await a('switch');await a('switch');await see('校门值班亭')
  await a('area0');await a('localmap');await a('route1');await a('cancelMap');assert.equal((await state()).w[0].mode,'area')
- await a('enh');await a('protocol');await a('fac');await a('area1');await a('spot:watch');await service('watch','map');await a('cancelMap');await see('千禾在这里签收物资');await a('close')
+ await a('enh');await a('protocol');await a('fac');await a('area1');await a('spot:watch');await service('watch','map');await a('cancelMap');await see('千禾在这里签收物资');await a('facilityBack')
  await menu('overview');await a('hudBack');assert.equal((await state()).line,0);assert.equal((await state()).w[0].area,1)
  await service('watch','park');const parked=await state();assert.equal(parked.line,null);const ps=parked.w[0];assert.equal(ps.machines[0],2)
  await frames('09-overview',0);await a('lobby');await frames('10-lobby');await menu('atlas');await frames('11-atlas',0)

@@ -67,33 +67,39 @@ function serviceIcon(id:string){
 }
 export function serviceButton(s:Spot,k:Service,b:number,area:number,full=false){
  const reason=k.reason?esc(k.reason):''
- return '<button type="button" data-act="svc:'+b+':'+area+':'+s.id+':'+k.id+'" class="serviceLink" '+(reason?'disabled title="'+reason+'"':'')+'>'+i(serviceIcon(k.id))+'<span class="serviceVerb">'+esc(k.label)+'</span>'+((full||reason||k.id==='post')?'<small class="serviceReason">'+reason+'</small>':'')+'</button>'
+ return '<button type="button" data-act="svc:'+b+':'+area+':'+s.id+':'+k.id+'" class="serviceLink slantButton" '+(reason?'disabled title="'+reason+'"':'')+'>'+i(serviceIcon(k.id))+'<span class="serviceVerb">'+esc(k.label)+'</span>'+((full||reason||k.id==='post')?'<small class="serviceReason">'+reason+'</small>':'')+'</button>'
 }
-export function facilityRow(s:Spot,b:number,w:World):string{
+export function levelLabel(s:Spot){return s.level!==undefined?'<span class="spotLevel">Lv.'+num(s.level)+'</span>':''}
+export function facilityDetail(s:Spot,b:number,area:number){
+ return '<div class="facilityDetail"><div class="facilityDetailHead">'+facilityArt(s.id,b)+'<div><h3 class="spotHeading"><b>'+esc(s.name)+'</b>'+levelLabel(s)+'</h3><p>'+esc(s.blurb)+'</p></div></div>'+
+ (s.production!==undefined?'<div class="facilityOutput"><div><small>当前产出</small><strong>+'+num(s.production*(s.level??0))+' '+units[b]+' /s</strong></div><div><small>每提升一级</small><strong>+'+s.production+' /s</strong></div></div>':'')+
+ (s.services.length?'<h3>在这里</h3><div class="areaServiceLinks">'+s.services.map(k=>serviceButton(s,k,b,area,true)).join('')+'</div>':'<p class="quiet">在右侧设施栏提升等级，增加自动产出。</p>')+'</div>'
+}
+export function facilityRow(s:Spot,b:number,w:World,selected=false):string{
  const productive=s.index!==undefined
- const desc=productive?(s.level?'每台 +'+s.production+' /s':'尚未购置 · 每台 +'+s.production+' /s'):(s.id==='watch'?'物资签收与指路':s.id==='terminal'?'收信与签退':s.id==='lost'?'查看与归还物品':'兑换练习用品')
- const price=productive?'<div class="spotPurchase"><button type="button" class="price" data-act="buy'+s.index+'">'+i(b?'bolt':'paper')+'<span data-cost="'+s.index+'"></span></button><small data-deficit="'+s.index+'"></small></div>':'<b class="serviceBadge">公共服务</b>'
- return '<div class="spotRow '+(productive?'productionSpot':'publicSpot')+'"><div class="spotLine"><button type="button" data-act="spot:'+s.id+'" class="spotName"><span class="spotSymbol">'+facilityArt(s.id,b)+'</span><span><b>'+esc(s.name)+'</b><small>'+esc(desc)+'</small></span>'+i('right')+'</button>'+(productive?'<small class="spotLevel" title="已拥有 '+s.level+' 台">×'+s.level+'</small>':'')+'</div><div class="spotActions">'+(s.services.length?'<div class="spotLinks">'+s.services.map(k=>serviceButton(s,k,b,w.area,true)).join('')+'</div>':'')+price+'</div></div>'
+ const desc=productive?(s.level?'每级 +'+s.production+' /s':'尚未启用 · 每级 +'+s.production+' /s'):(s.id==='watch'?'物资签收与指路':s.id==='terminal'?'收信与签退':s.id==='lost'?'查看与归还物品':'兑换练习用品')
+ const price=productive?'<div class="spotPurchase"><button type="button" class="price slantButton" data-act="buy'+s.index+'">'+i(b?'bolt':'paper')+'<span data-cost="'+s.index+'"></span></button><small data-deficit="'+s.index+'"></small></div>':'<b class="serviceBadge">公共服务</b>'
+ return '<div data-spot="'+s.id+'" class="spotRow '+(productive?'productionSpot':'publicSpot')+'"><div class="spotLine"><button type="button" data-act="spot:'+s.id+'" class="spotName"'+(selected?' aria-current="true"':'')+'><span class="spotSymbol">'+facilityArt(s.id,b)+'</span><span><span class="spotHeading"><b>'+esc(s.name)+'</b>'+levelLabel(s)+'</span><small>'+esc(desc)+'</small></span>'+i('right')+'</button>'+'</div><div class="spotActions">'+(s.services.length?'<div class="spotLinks">'+s.services.map(k=>serviceButton(s,k,b,w.area,true)).join('')+'</div>':'')+price+'</div></div>'
 }
 
 export function updatePrices(scope:ParentNode,w:World,b:number){
  scope.querySelectorAll<HTMLElement>('[data-cost]').forEach(el=>{
   const j=Number(el.dataset.cost),{n,price}=quote(w,j),can=n>0&&w.stock>=price,need=Math.max(0,price-w.stock)
-  const quantity=n||1, label=num(price)+(quantity>1?' · '+quantity+'台':'')
+  const quantity=n||1, label=num(price)+(w.batch!==1?' · +'+quantity+'级':'')
   if(el.textContent!==label)el.textContent=label
   const button=el.closest('button')
   if(button){
    if(button.disabled===can)button.disabled=!can
    button.classList.toggle('can',can)
-   const label='购买 '+quantity+' 台，价格 '+num(price)+' '+units[b]+(can?'':'；还差 '+num(need))
+   const label='提升 '+quantity+' 级，价格 '+num(price)+' '+units[b]+(can?'':'；还差 '+num(need))
    if(button.getAttribute('aria-label')!==label)button.setAttribute('aria-label',label)
   }
   const deficit=scope.querySelector<HTMLElement>('[data-deficit="'+j+'"]')
-  if(deficit){const label=can?'购买 '+quantity+' 台':'还差 '+num(need)+' '+units[b];if(deficit.textContent!==label)deficit.textContent=label;deficit.classList.toggle('afford',can)}
+  if(deficit){const label=can?'':'还差 '+num(need)+' '+units[b];if(deficit.textContent!==label)deficit.textContent=label;deficit.hidden=can}
  })
 }
 export function protocolFeature(w:World,b:number){
- return '<div class="feature protocolFeature"><div class="protocolArt">'+facilityArt('terminal',b)+i('graph')+facilityArt('watch',b)+'</div><small>校内联络</small><h2>远程联络协议</h2><p>把校门值班亭接入广播室：在校门口也能签退、撤离本轮。</p>'+(w.protocol?'<strong>'+i('check')+' 已接通</strong>':'<div class="protocolAction"><button type="button" class="price" data-act="protocol">'+i(b?'bolt':'paper')+' 接通 · 12</button><small data-protocol-gap></small></div>')+'</div>'
+ return '<div class="feature protocolFeature"><div class="protocolArt">'+facilityArt('terminal',b)+i('graph')+facilityArt('watch',b)+'</div><small>校内联络</small><h2>远程联络协议</h2><p>把校门值班亭接入广播室：在校门口也能签退、撤离本轮。</p>'+(w.protocol?'<strong>'+i('check')+' 已接通</strong>':'<div class="protocolAction"><button type="button" class="price slantButton" data-act="protocol">'+i(b?'bolt':'paper')+' 接通 · 12</button><small data-protocol-gap></small></div>')+'</div>'
 }
 export function updateProtocol(scope:ParentNode,w:World,b:number){
  const button=scope.querySelector<HTMLButtonElement>('button[data-act="protocol"]')
@@ -113,5 +119,5 @@ export function updateFacilityPrices(scope:ParentNode,w:World,b:number){updatePr
 
 /* Site services are read-only projections of the same facility/service list. No alternate write path. */
 export function areaServices(here:Spot[],b:number,area:number){
- return here.filter(s=>s.services.length).map(s=>'<article class="areaServiceCard '+(s.id==='desk'||s.id==='watch'?'majorService':'')+'"><div class="serviceCardHead">'+facilityArt(s.id,b)+'<div><h4>'+esc(s.name)+'</h4><p>'+esc(s.blurb)+'</p></div></div><div class="areaServiceLinks">'+s.services.map(k=>serviceButton(s,k,b,area,true)).join('')+'</div></article>').join('')
+ return here.filter(s=>s.services.length).map(s=>'<article class="areaServiceCard '+(s.id==='desk'||s.id==='watch'?'majorService':'')+'"><div class="serviceCardHead">'+facilityArt(s.id,b)+'<div><h4 class="spotHeading">'+esc(s.name)+levelLabel(s)+'</h4><p>'+esc(s.blurb)+'</p></div></div><div class="areaServiceLinks">'+s.services.map(k=>serviceButton(s,k,b,area,true)).join('')+'</div></article>').join('')
 }
