@@ -50,7 +50,7 @@ export function renderSelectorPage(ctrl: UIController, initialKind: SelectorNode
     if(!(root instanceof HTMLElement)||template.content.childElementCount!==1)throw Error('选择页必须提供独立根元素');
 
     ctrl.popovers.dismissBeforeRootMutation();
-    ctrl.prepareSelectorMount(renderer);
+    ctrl.preparePageMount(renderer);
     ctrl.root.replaceChildren(template.content);replaced=true;
     ctrl.commitSelectorMount(plan,root,()=>{
       // CTA tokens belong to the newly mounted selector, before binding any actions.

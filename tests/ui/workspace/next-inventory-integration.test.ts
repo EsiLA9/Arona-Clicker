@@ -153,7 +153,7 @@ it('does not restore old inventory offsets when the actual active world changes 
     q('[data-next-inventory-scroll]').scrollTop=207;q('[data-next-inventory-detail]').scrollTop=64;
     const next='base:init:theme_showcase';ui.commands.unlockInit(next);expect(ui.commands.startNewGame(next)).toBe(true);game.storyService.resetPlayback();ui.render();
     expect(game.state.activeInit).toBe(next);
-    if(!ui.isNextInventoryPageMounted())open();
+    if(!ui.isNextPageMounted('service:inventory'))open();
     expect(q('[data-next-inventory-scroll]').scrollTop).toBe(0);expect(q('[data-next-inventory-detail]').scrollTop).toBe(0);
   }finally{clean();}
 });

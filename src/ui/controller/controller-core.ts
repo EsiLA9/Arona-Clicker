@@ -108,9 +108,8 @@ export function refreshLight(ctrl: UIController): void {
   ctrl.applyUIBehavior('spot.click', '*', 'tick.click-availability');
   // Price/shortage/ability to buy are settled facts too. Refresh only the retained
   // Next right ledger at the existing 1 Hz UI cadence; chat and unchanged nodes remain.
-  if (!areaMapActive && ctrl.isNextAreaPageMounted()) ctrl.refreshMountedNextGamePage(undefined, ctrl.panelState.workspaceNavigation?.current.kind==='area'?['right','center']:['right'],true);
-  if(ctrl.isNextInventoryPageMounted())ctrl.refreshMountedNextGamePage(undefined,undefined,true);
-  if(ctrl.isNextGachaPageMounted())ctrl.refreshMountedNextGamePage(undefined,undefined,true);
+  if (!areaMapActive && ctrl.isNextPlayPageMounted()) ctrl.refreshMountedNextGamePage(undefined, ctrl.panelState.workspaceNavigation?.current.kind==='area'?['right','center']:['right'],true);
+  if(ctrl.isNextPageMounted('service:inventory','gacha'))ctrl.refreshMountedNextGamePage(undefined,undefined,true);
   if(ctrl.panelState.service==='saves'&&ctrl.gamePageRenderer==='next')ctrl.refreshMountedNextGamePage(undefined,undefined,true);
 }
 

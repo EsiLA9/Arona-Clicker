@@ -5,7 +5,7 @@ import { submitGachaOffer } from './controller-gacha-feedback';
 export function bindNextGachaActions(ctrl:UIController,root:HTMLElement):()=>void{
   const state=ctrl.panelState.nextGacha;if(!state)return ()=>{};
   const life=new AbortController(),surface=ctrl.getCurrentSurfaceToken();
-  const current=()=>root.isConnected&&ctrl.root.contains(root)&&ctrl.panelState.nextGacha===state&&ctrl.isNextGachaPageMounted()&&ctrl.isSurfaceCurrent(surface,false);
+  const current=()=>root.isConnected&&ctrl.root.contains(root)&&ctrl.panelState.nextGacha===state&&ctrl.isNextPageMounted('gacha')&&ctrl.isSurfaceCurrent(surface,false);
   installNextGachaOffers(root,state);
   root.addEventListener('click',event=>{
     const button=event.target instanceof Element?event.target.closest<HTMLButtonElement>('button'):null;

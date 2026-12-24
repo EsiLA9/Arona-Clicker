@@ -151,7 +151,7 @@ export function bindEvents(ctrl: UIController): () => void {
       areaStoryQuickRefreshQueued = false;
       const route = ctrl.panelState.workspaceNavigation?.current;
       const areaId = ctrl.game.getView().currentAreaId;
-      if(ctrl.started&&ctrl.isNextAreaPageMounted()){
+      if(ctrl.started&&ctrl.isNextPlayPageMounted()){
         ctrl.refreshObservedRegion('area-navigation',surface);return;
       }
       if (!ctrl.started || ctrl.panelState.service !== 'game' || ctrl.panelState.workspace
@@ -299,8 +299,8 @@ export function bindEvents(ctrl: UIController): () => void {
         const gates=ctrl.game.reachableAreaIds().some(areaId => ctrl.game.world.areas.get(areaId)?.enterCondition);
         // Match the price/shortage projection to the same coalesced resource wave
         // as its balance. The retained ledger patches only the affected rows.
-        if(ctrl.isNextAreaPageMounted())ctrl.refreshMountedNextGamePage(undefined,gates?['left','right']:['right'],true);
-        else if(ctrl.isNextShopPageMounted())ctrl.requestShopWorkspaceRefresh(['centerPanel.shop.catalog','rightPanel.shop.settlement'],'fact.shop-balance');
+        if(ctrl.isNextPlayPageMounted())ctrl.refreshMountedNextGamePage(undefined,gates?['left','right']:['right'],true);
+        else if(ctrl.isNextPageMounted('shop'))ctrl.requestShopWorkspaceRefresh(['centerPanel.shop.catalog','rightPanel.shop.settlement'],'fact.shop-balance');
         else if(gates)ctrl.refreshCurrentAreaNav('resource-area-gates');
       }
     });
@@ -316,8 +316,8 @@ export function bindEvents(ctrl: UIController): () => void {
       || event.type === 'itemCollected' || event.type === 'affectorRuntimeChanged' || event.type === 'areaEntered') {
       ctrl.popovers.refreshEconomyWhenChanged();
     }
-    if(ctrl.started&&ctrl.isNextAreaPageMounted()&&(event.type==='areaEntered'||event.type==='initEntered'||event.type==='spotLevelChanged'))ctrl.scheduleRender();
-    if(ctrl.started&&(ctrl.isNextInventoryPageMounted()||ctrl.isNextShopPageMounted()||ctrl.isNextGachaPageMounted())&&['itemCollected','flagChanged','spotLevelChanged','areaEntered','storyCompleted','initEntered'].includes(event.type))ctrl.scheduleRender();
+    if(ctrl.started&&ctrl.isNextPlayPageMounted()&&(event.type==='areaEntered'||event.type==='initEntered'||event.type==='spotLevelChanged'))ctrl.scheduleRender();
+    if(ctrl.started&&ctrl.isNextPageMounted('service:inventory','shop','gacha')&&['itemCollected','flagChanged','spotLevelChanged','areaEntered','storyCompleted','initEntered'].includes(event.type))ctrl.scheduleRender();
     if (event.type === 'areaEntered' && ctrl.returnFromAreaWorkspace(event.areaId)) {
       ctrl.scheduleRender();
     }
@@ -351,7 +351,7 @@ export function bindEvents(ctrl: UIController): () => void {
   on('entityThemeChanged', event => {
     if(event.type==='entityThemeChanged'){
       if(ctrl.nextTheme)ctrl.themeSession.invalidateEntity(event.entityKey);
-      if(ctrl.isNextAreaPageMounted()&&(event.entityKey.startsWith('area:')||event.entityKey.startsWith('spot:')||event.entityKey.startsWith('variant:')&&ctrl.panelState.workspace?.type==='contacts')&&ctrl.refreshEntityPresentation(event.entityKey))return;
+      if(ctrl.isNextPlayPageMounted()&&(event.entityKey.startsWith('area:')||event.entityKey.startsWith('spot:')||event.entityKey.startsWith('variant:')&&ctrl.panelState.workspace?.type==='contacts')&&ctrl.refreshEntityPresentation(event.entityKey))return;
     }
     ctrl.scheduleRender();
   });
@@ -411,7 +411,7 @@ export function bindEvents(ctrl: UIController): () => void {
       text: `与 ${name} 的羁绊提升至 Lv.${event.after}`,
     });
     if (ctrl.started && ctrl.panelState.conversationVariantId === event.variantId) ctrl.refreshChatPanel(event.variantId);
-    else if(ctrl.started&&ctrl.isNextAreaPageMounted()&&ctrl.panelState.workspace?.type==='contacts')ctrl.refreshCharacterColumns(event.variantId);
+    else if(ctrl.started&&ctrl.isNextPlayPageMounted()&&ctrl.panelState.workspace?.type==='contacts')ctrl.refreshCharacterColumns(event.variantId);
   });
   // 聊天流演出服务（Talklet）：清理全部聊天内容
   on('chatFlowCleared', event => {

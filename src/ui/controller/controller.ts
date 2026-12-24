@@ -1085,7 +1085,7 @@ export class UIController {
 
   /** Refresh only the visible Character columns bound to this owner. */
   refreshCharacterColumns(variantId: string): boolean {
-    if(this.isNextAreaPageMounted()&&this.panelState.workspace?.type==='contacts')return this.refreshMountedNextGamePage(undefined,['left','right'],false,variantId);
+    if(this.isNextPlayPageMounted()&&this.panelState.workspace?.type==='contacts')return this.refreshMountedNextGamePage(undefined,['left','right'],false,variantId);
     const entries = this.visibleColumnEntries('character').filter(({ root }) =>
       root.dataset.columnBinding === variantId && Boolean(root.querySelector('[data-character-owner]')));
     return entries.length > 0 && this.refreshSemanticColumns(entries, createThemedUIContext(this));
@@ -1100,7 +1100,7 @@ export class UIController {
 
   /** 将当前区域内的 Spot 卡片按每个可见设施栏分别刷新；集合变化时交给栏级 fallback。 */
   refreshCurrentSpotCards(reason: string): boolean {
-    if(this.isNextAreaPageMounted())return this.refreshMountedNextGamePage(undefined,['right','center']);
+    if(this.isNextPlayPageMounted())return this.refreshMountedNextGamePage(undefined,['right','center']);
     const currentAreaId = this.game.getView().currentAreaId;
     if (!currentAreaId) return false;
     const columns = this.visibleColumnEntries('facilities');
@@ -1130,7 +1130,7 @@ export class UIController {
 
   /** 将当前区域导航的揭示/锁定状态按单个按钮刷新；可达集合变化时回退左 Panel。 */
   refreshCurrentAreaNav(reason: string): boolean {
-    if(this.isNextAreaPageMounted())return this.refreshMountedNextGamePage(undefined,['left','center']);
+    if(this.isNextPlayPageMounted())return this.refreshMountedNextGamePage(undefined,['left','center']);
     const view = this.game.getView();
     const currentAreaId = view.currentAreaId;
     if (!currentAreaId || !this.game.world.areas.has(currentAreaId)) return false;
@@ -1159,7 +1159,7 @@ export class UIController {
 
   /** 将强化卡片按元素刷新；可见卡片集合变化时回退右 Panel。 */
   refreshCurrentEnhancementCards(reason: string): boolean {
-    if(this.isNextAreaPageMounted())return this.refreshMountedNextGamePage(undefined,['right','center'],true);
+    if(this.isNextPlayPageMounted())return this.refreshMountedNextGamePage(undefined,['right','center'],true);
     const currentInit = this.game.getView().activeInit;
     const columns = this.visibleColumnEntries('enhancements');
     if (!columns.length) return false;
@@ -1195,7 +1195,7 @@ export class UIController {
     if (separator <= 0) return false;
     const kind = entityKey.slice(0, separator);
     const id = entityKey.slice(separator + 1);
-    if(this.isNextAreaPageMounted()){
+    if(this.isNextPlayPageMounted()){
       if(kind==='variant'&&this.panelState.workspace?.type==='contacts')return this.refreshMountedNextGamePage(undefined,['left','right'],false,id);
       if(kind==='area'){
         if(this.game.getView().currentAreaId===id)return this.refreshMountedNextGamePage(undefined,['left','center']);
@@ -1286,7 +1286,7 @@ export class UIController {
   /** 请求 Shop 三栏中的指定区域更新；不跨越 workspace 根节点。 */
   requestShopWorkspaceRefresh(hostIds: readonly string[], reason: string): void {
     if (this.panelState.workspace?.type !== 'shop') return;
-    if(this.isNextShopPageMounted()){
+    if(this.isNextPageMounted('shop')){
       const parts=hostIds.filter(id=>SHOP_REGION_HOST_IDS.includes(id as typeof SHOP_REGION_HOST_IDS[number]))
         .map(id=>id.startsWith('left')?'left' as const:id.startsWith('center')?'center' as const:'right' as const);
       if(parts.length)this.refreshMountedNextGamePage(undefined,parts);
@@ -1333,7 +1333,7 @@ export class UIController {
     if (this.destroyed) return;
     this.restoreStoryChannel();
     this.reconcileNextAreaNavigation();
-    if(this.started&&this.isNextAreaPageMounted()&&!this.sameMountedNextPage(this.resolveGamePage())){
+    if(this.started&&this.isNextPlayPageMounted()&&!this.sameMountedNextPage(this.resolveGamePage())){
       this.scheduleRender();return;
     }
     const pendingScene=this.pageHost.scope;
@@ -1370,7 +1370,7 @@ export class UIController {
     }
     const storyRoot=this.gamePageRenderer==='next'&&this.pageHost.scope?.root?.hasAttribute('data-next-story-workspace')?this.pageHost.scope.root:undefined;
     if(storyRoot){const hadChat=storyRoot.querySelector('[data-chat-owner]');this.refreshMountedNextGamePage(undefined,['center','right']);if(hadChat?.isConnected)chatRoots.push({id:'next-story-chat',root:storyRoot});}
-    const areaRoot=this.isNextAreaPageMounted()?this.pageHost.scope?.root:undefined;
+    const areaRoot=this.isNextPlayPageMounted()?this.pageHost.scope?.root:undefined;
     if(areaRoot){
       const hadChat=areaRoot.querySelector('[data-chat-owner]');
       this.refreshMountedNextGamePage(undefined,this.panelState.workspace?.type==='contacts'?['left','center','right']:['left','center'],false,targetVariantId);
@@ -1464,7 +1464,7 @@ export class UIController {
         this.render();return;
       }
       if(next&&(desired.route.kind==='service'||desired.route.kind==='story')&&this.refreshMountedNextGamePage(undefined,panels))return;
-      if(this.isNextAreaPageMounted()){
+      if(this.isNextPlayPageMounted()){
         const hadChat=this.pageHost.scope?.root?.querySelector('[data-chat-owner]');
         if(this.refreshMountedNextGamePage(undefined,panels)){
           if(panels.includes('center')&&hadChat?.isConnected&&this.pageHost.scope?.root?.querySelector('[data-chat-owner]'))this.refreshChatPanel();
@@ -1785,7 +1785,7 @@ export class UIController {
     }
     if (stagedExplorer && mountedExplorer) stagedExplorer.replaceWith(mountedExplorer);
     if (nextWorkbenchFrame && retainedWorkbenchFrame) nextWorkbenchFrame.replaceWith(retainedWorkbenchFrame);
-    this.prepareGamePageMount(page,editorNext,nextScope);
+    this.preparePageMount(page.renderer,editorNext,nextScope);
     this.columns.releaseWithin(this.root, workbenchCommit ? error => this.reportWorkbenchCleanup(error) : undefined);
     this.root.replaceChildren(template.content);
     try{this.commitGamePageMount(page,editorNext,nextScope,nextRoot);}
@@ -4819,7 +4819,7 @@ hasUnsubmittedAuthorInput(): boolean {
     if (returnLocation) {
       this.panelState.leftTab = returnLocation.leftTab;
       this.panelState.centerTab = returnLocation.centerTab;
-      if(!this.isNextAreaPageMounted()||!['spot','enh'].includes(this.panelState.rightTab))this.panelState.rightTab = returnLocation.rightTab;
+      if(!this.isNextPlayPageMounted()||!['spot','enh'].includes(this.panelState.rightTab))this.panelState.rightTab = returnLocation.rightTab;
       this.panelState.selectedVariantId = returnLocation.selectedVariantId;
       this.panelState.conversationVariantId = returnLocation.conversationVariantId;
     }
@@ -5137,14 +5137,11 @@ hasUnsubmittedAuthorInput(): boolean {
   get mountedSelector(){return this.pageHost.selector;}
   get gamePageRenderer(){return this.pageHost.renderer;}
   get preferredNextTheme():boolean{return this.activeEditorTheme()?this.editorNextPreference:this.gamePagePreference==='next';}
-  isNextPageMounted(key:import('../workspace/game-page-renderers').GamePageKey):boolean{
+  isNextPageMounted(...keys:readonly import('../workspace/game-page-renderers').GamePageKey[]):boolean{
     const {page,scope}=this.pageHost;
-    return page?.renderer==='next'&&!!scope?.root&&this.root.contains(scope.root)&&gamePageKey(page.route)===key;
+    return page?.renderer==='next'&&!!scope?.root&&this.root.contains(scope.root)&&keys.includes(gamePageKey(page.route));
   }
-  isNextGachaPageMounted():boolean{return this.isNextPageMounted('gacha');}
-  isNextShopPageMounted():boolean{return this.isNextPageMounted('shop');}
-  isNextInventoryPageMounted():boolean{return this.isNextPageMounted('service:inventory');}
-  isNextAreaPageMounted():boolean{
+  isNextPlayPageMounted():boolean{
     const {page,scope}=this.pageHost;
     return !!page&&isNextPlayPage(page)&&!!scope?.root&&this.root.contains(scope.root);
   }
@@ -5370,12 +5367,6 @@ hasUnsubmittedAuthorInput(): boolean {
     if(scope.portal)applyNextPagePaint(scope.portal,scope.portalOwner?buildNextEntityPaint(context,scope.portalOwner):buildNextPagePaint(context));
   }
   /** No mutation until detached markup including its paint was prepared. */
-  prepareGamePageMount(page:GamePageResolution,editorNext=false,nextScope?:NextGamePageScope):void{
-    this.preparePhysicalPage(page.renderer,editorNext,nextScope);
-  }
-  prepareSelectorMount(renderer:GamePagePreference):void{
-    this.preparePhysicalPage(renderer,false);
-  }
   commitSelectorMount(plan:SelectorMountPlan,root:HTMLElement,bind:()=>void):void{
     this.nextTheme=false;
     const identity=this.selectorPage.beginMount(plan,root);
@@ -5383,7 +5374,7 @@ hasUnsubmittedAuthorInput(): boolean {
     this.rememberMountedPageNavigation();
     this.reflectGamePageMode();
   }
-  private preparePhysicalPage(renderer:GamePagePreference,editorNext:boolean,nextScope?:NextGamePageScope):void{
+  preparePageMount(renderer:GamePagePreference,editorNext=false,nextScope?:NextGamePageScope):void{
     const leavingSelector=!!this.mountedSelector;
     if(this.nextTheme&&!editorNext){this.themeSession.stop();this.nextTheme=false;}
     const entering=renderer==='next'&&this.gamePageRenderer!=='next';
@@ -5396,7 +5387,7 @@ hasUnsubmittedAuthorInput(): boolean {
       doc.getElementById('ui-background-layer')?.remove();
     }
   }
-  commitGamePageMount(page:GamePageResolution,editorNext=false,nextScope?:NextGamePageScope,nextRoot?:HTMLElement):void{
+  private commitGamePageMount(page:GamePageResolution,editorNext=false,nextScope?:NextGamePageScope,nextRoot?:HTMLElement):void{
     this.nextTheme=editorNext;
     this.pageHost.mount(page,nextScope,nextRoot,own=>{
       const owner=nextScope?.ownerKey??this.nextGameOwner();

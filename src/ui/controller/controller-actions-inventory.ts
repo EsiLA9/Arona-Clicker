@@ -223,7 +223,7 @@ function confirmInventoryUse(ctrl:UIController,root:HTMLElement,id:string,opener
       if(action!=='confirm-inventory-use'||done)return;
       done=true;
       ctrl.modal.close();
-      if(!root.isConnected||!ctrl.isNextInventoryPageMounted()||!ctrl.isSurfaceCurrent(surface,false)||ctrl.game.getWorldGeneration()!==owner||
+      if(!root.isConnected||!ctrl.isNextPageMounted('service:inventory')||!ctrl.isSurfaceCurrent(surface,false)||ctrl.game.getWorldGeneration()!==owner||
         inventoryWorkspace(ctrl).selectedItemId!==id||!canUseInventoryItem(ctrl,id)){
         ctrl.toast.show('物品或使用条件已变化，请重新确认。','info');ctrl.render();return;
       }
@@ -235,7 +235,7 @@ function confirmInventoryUse(ctrl:UIController,root:HTMLElement,id:string,opener
  * never give actions another owner or require rebinding the whole page. */
 export function bindNextInventoryActions(ctrl:UIController,root:HTMLElement):()=>void {
   const life=new AbortController(),opts={signal:life.signal};
-  const current=()=>root.isConnected&&ctrl.root.contains(root)&&ctrl.isNextInventoryPageMounted();
+  const current=()=>root.isConnected&&ctrl.root.contains(root)&&ctrl.isNextPageMounted('service:inventory');
   const select=(event:Event)=>event.target instanceof Element?event.target.closest<HTMLElement>('button,input,select'):null;
   const valid=(el:HTMLElement|null):el is HTMLElement=>!!el&&current()&&root.contains(el)&&!el.matches(':disabled,[aria-disabled="true"]');
   root.addEventListener('click',event=>{
@@ -287,7 +287,7 @@ export function bindNextInventoryPage(ctrl:UIController,root:HTMLElement,owner:s
   return ()=>{positions();dispose();};
 }
 function bindInventoryWorkspaceActions(ctrl: UIController, scope: ParentNode): void {
-  if(ctrl.isNextInventoryPageMounted())return;
+  if(ctrl.isNextPageMounted('service:inventory'))return;
   scope.querySelector('[data-open-inventory]')?.addEventListener('click', () => {
     if (ctrl.panelState.workspace) ctrl.disposeWorkspace();
     ctrl.navigateToService('inventory');
@@ -538,7 +538,7 @@ export function bindInventoryActions(ctrl: UIController, scope: ParentNode = ctr
           : `购买失败：${result.detail ? enhPurchaseErrorText[result.detail] : '请核对是否仍可购买'}`,
         result.status === 'indeterminate' ? 'info' : 'error');
       }
-      if(ctrl.isNextAreaPageMounted()&&ctrl.panelState.nextAreaEnhancementId===enhId){
+      if(ctrl.isNextPlayPageMounted()&&ctrl.panelState.nextAreaEnhancementId===enhId){
         ctrl.panelState.nextAreaEnhancementFeedback={id:enhId,text:result.status==='committed'
           ?'已获得 · 实付 '+actualCharges(createUIContext(ctrl.game),result.result.payment)
           :result.status==='indeterminate'?commerceUnknown(result):'购买失败：'+(result.detail?enhPurchaseErrorText[result.detail]:'请核对当前状态')};

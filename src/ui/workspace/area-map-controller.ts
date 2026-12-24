@@ -42,7 +42,7 @@ export class AreaMapController {
     const c = this.ctrl;
     const route=normalizeWorkspaceRoute(c.workspaceLocation().route), state=c.game.state;
     const fromGame=route.kind==='game';
-    const fromNextArea=route.kind==='area'&&route.areaId===state.currentAreaId&&c.isNextAreaPageMounted();
+    const fromNextArea=route.kind==='area'&&route.areaId===state.currentAreaId&&c.isNextPlayPageMounted();
     if(!c.started||(!fromGame&&!fromNextArea)||c.panelState.workspace||!this.allowed('openAreaMap'))return;
     if (state.currentAreaId !== areaId || !state.activeInit) return;
     const opened = c.commands.openAreaMapFromArea(areaId);
@@ -176,7 +176,7 @@ export class AreaMapController {
   private refreshEntry(): void {
     const c = this.ctrl;
     // Next owns its own projected SVG map button. Do not replace its text or disabled state with Legacy markup.
-    if(c.isNextAreaPageMounted())return;
+    if(c.isNextPlayPageMounted())return;
     if (!c.started || c.panelState.service !== 'game') return;
     const route = normalizeWorkspaceRoute(c.workspaceLocation().route);
     if (route.kind !== 'game' && route.kind !== 'area') return;
