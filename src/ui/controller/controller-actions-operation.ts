@@ -4,7 +4,7 @@ import { OperationRuntimeError } from '../../arona-clicker/services/operation/op
 import type { OperationSceneActionBatchCommand } from '../../arona-clicker/contracts/operation/operation-scene-action';
 import type { OperationView } from '../../arona-clicker/contracts/operation/operation-view';
 import type { MapRunEncounterCommitCommand, MapRunEncounterDraftToken, MapRunShopDraftToken } from '../../arona-clicker/contracts/map/map-run';
-import type { MapEntrySourceBinding } from '../components/shared/app-shell';
+import type { MapEntrySourceBinding } from '../workspace/panel-state';
 import type { UIController } from './controller';
 import { clearOperationSceneDraft, closeOperationWorkspaceMap, moveOperationWorkspaceMap, readOperationSceneDraft, saveOperationSceneDraft, setOperationWorkspaceTab, toggleOperationWorkspaceMap, type OperationSceneDraft } from '../components/operation/operation-workspace';
 import { operationRelationAnchors, operationRelationPath } from '../presentation/operation-card-relation';

@@ -28,12 +28,10 @@ import {
   renderGlobalEnhancementDetail,
   visibleGlobalEnhancements,
 } from '../inventory/global-enhancement-select';
-import type { SelectorNodeKind, SelectorNodeState } from '../../presentation/selector-theme';
+import type { SelectorNodeState } from '../../presentation/selector-theme';
+import type { SelectorNodeKind } from '../../navigation/selector-contracts';
 
-export interface SelectorSelection {
-  kind: SelectorNodeKind;
-  entityId: string;
-}
+import type { SelectorSelection } from '../../navigation/selector-contracts';
 
 export interface SelectorGraphNodeView extends SelectorSelection {
   nodeId: string;

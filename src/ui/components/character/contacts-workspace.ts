@@ -1,8 +1,12 @@
 import { characterFacts } from '../../presentation/character-facts';
 import { createChatColumn, createContactsColumn, createCharacterColumn } from '../../columns';
 import type { UIContext } from '../../runtime/context';
-import type { ContactsWorkspaceState, PanelState } from '../shared/app-shell';
-import { renderWorkspaceFrame, type WorkspaceFrameSpec } from '../shared/workspace-frame';
+import type { ContactsWorkspaceState } from '../../workspace/workspace-state';
+import type { PanelState } from '../../workspace/panel-state';
+type ContactsPanelState = Pick<PanelState, 'chatEntries' | 'chatTexts' | 'getUnread' | 'openingBanner' | 'sendGate' | 'storyGate' | 'storyReplay' | 'studentChatTexts' | 'studentChats'>;
+
+import { renderWorkspaceFrame } from '../shared/workspace-frame';
+import type { WorkspaceFrameSpec } from '../../workspace/workspace-frame-contracts';
 import { renderWorkspaceTitlebar } from '../shared/workspace-titlebar';
 
 function placeholder(detail: string): string {
@@ -14,7 +18,7 @@ function placeholder(detail: string): string {
 export function createContactsWorkspaceFrame(
   ctx: UIContext,
   workspace: ContactsWorkspaceState,
-  state: PanelState,
+  state: ContactsPanelState,
 ): WorkspaceFrameSpec {
   const selected = workspace.selectedVariantId;
   const conversation = workspace.conversationVariantId;
@@ -46,7 +50,7 @@ export function createContactsWorkspaceFrame(
 export function renderContactsWorkspace(
   ctx: UIContext,
   workspace: ContactsWorkspaceState,
-  state: PanelState,
+  state: ContactsPanelState,
 ): string {
   return renderWorkspaceFrame(ctx, createContactsWorkspaceFrame(ctx, workspace, state));
 }

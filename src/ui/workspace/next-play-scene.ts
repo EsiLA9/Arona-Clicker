@@ -1,21 +1,11 @@
-import type { PanelState } from '../components/shared/app-shell';
+import type { PanelState } from './panel-state';
 import type { resolveStoryPresentationSession } from './story-presentation-session';
 import type { WorkspaceRoute } from './workspace-router';
 
 import {captureNextScrolls,restoreNextScrolls} from './next-scroll';
 export {nextPlayOwnerKey} from './next-scroll';
 
-export interface NextPlayScene {
-  owner:string;
-  areaId:string;
-  mode:'chat'|'area'|'contacts';
-  selectedVariantId?:string;
-  focusId:string;
-  chatOwner:string;
-  chatChannel?:string;
-  presentationAreaId?:string;
-  presentationRunId?:string;
-}
+import type { NextPlayScene } from './next-play-scene-contract';
 export function nextPlayScene(owner:string,areaId:string|null|undefined,route:WorkspaceRoute,state:Pick<PanelState,'nextAreaSpotId'|'conversationVariantId'>&Partial<Pick<PanelState,'selectedVariantId'|'workspace'|'storyReplay'>>,session?:ReturnType<typeof resolveStoryPresentationSession>):NextPlayScene{
   const mode=route.kind==='area'?'area':route.kind==='contacts'?'contacts':'chat';
   const contacts=mode==='contacts'&&state.workspace?.type==='contacts'?state.workspace:undefined;

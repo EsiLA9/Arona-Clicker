@@ -5,6 +5,11 @@ import type { ThemeDef } from '../../../engine/types/theme';
 import type { PlayerState } from '../../types/state';
 import type { ResolvedTheme, ThemeLayer, ThemeRuntimeDiagnostics, ThemeTokens } from '../../../engine/core/theme-runtime';
 
+/** Stable entity address shared by color-slot queries and selection controls. */
+export function entityKeyOf(kind: 'area'|'variant'|'init'|'enhancement',id:string):string {
+  return `${kind}:${id}`;
+}
+
 export interface ColorEntityThemeOption {
   kind: 'default' | 'equipment' | 'design' | 'custom';
   id?: string;

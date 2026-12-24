@@ -1,5 +1,6 @@
 import type { UIContext } from '../runtime/context';
-import { renderWorkspaceFrame, type WorkspaceColumnSpec, type WorkspaceSlot } from '../components/shared/workspace-frame';
+import { renderWorkspaceFrame } from '../components/shared/workspace-frame';
+import type { WorkspaceColumnSpec, WorkspaceSlot } from './workspace-frame-contracts';
 import { renderWorkspaceTitlebar, type WorkspaceTitlebarLeaveAction } from '../components/shared/workspace-titlebar';
 
 type EditorColumnSpec = Omit<WorkspaceColumnSpec, 'slot' | 'width' | 'surface' | 'header'> & {

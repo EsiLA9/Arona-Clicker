@@ -7,7 +7,7 @@ import {createGameCommands} from '../../src/arona-clicker/runtime/runtime-comman
 import {Resource} from '../../src/arona-clicker/types/ids';
 import {createUIContext,createNextUIContext} from '../../src/ui/runtime/context';
 import {renderNextRecordsPage,refreshNextRecordsPage,bindNextRecordsActions,nextRecordsVisualModel} from '../../src/ui/components/shared/next-records-page';
-import type {NextPagePart,NextPageRefresh} from '../../src/ui/workspace/game-page-renderers';
+import type { NextPagePart, NextPageRefresh } from '../../src/ui/workspace/game-page-contracts';
 import {passiveCollectionGroups} from '../../src/ui/components/inventory/collection';
 import {NextAreaVisualRuntime} from '../../src/ui/workspace/next-area-visual';
 import {zipPathOf,isZipPicSrc} from '../../src/data-services/contracts/pic';

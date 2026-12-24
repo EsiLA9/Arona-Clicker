@@ -18,7 +18,7 @@ import type { Condition } from '../../engine/types/expression';
 import type { PicQueryPort } from '../../arona-clicker/contracts/presentation/pic-query';
 import type { BackgroundDecorationView, BackgroundView } from './background-service';
 import { buildBackgroundDecorationView, renderBackground } from './background-service';
-import type { UIContext } from '../runtime/context';
+import type { GameReadModel } from '../../arona-clicker/contracts/runtime/runtime';
 import {
   CORNER_RADIUS_MAX,
   CORNER_RADIUS_MIN,
@@ -37,70 +37,26 @@ import {
   safeCss,
 } from '../utilities/layer-css-safety';
 
-export interface PresentationViewLayer {
-  id?: string;
-  kind: PresentationLayerDef['kind'];
-  value: string;
-  opacity: number;
-  position: string;
-  size: string;
-  repeat: string;
-  blendMode: string;
-  attachment: string;
-  scale?: number;
-  rotation?: number;
-  enabled?: boolean;
+import type { PresentationViewLayer, ResolvedAssetView, ComponentView, PresentationRegionView, PresentationHostView, PresentationHostStateView, PresentationView } from './view-contracts';
+export type { PresentationViewLayer, ResolvedAssetView, ComponentView, PresentationRegionView, PresentationHostView, PresentationHostStateView, PresentationView } from './view-contracts';
+
+/** Region decoration reads the scene parts, not the host/controller session. */
+export interface RegionDecorationContext {
+  presentation: Pick<PresentationView,'region'>;
+  next?: { input: { components?: readonly ComponentPlacementDef[] } };
+  game: Pick<GameReadModel,'state'|'conditionSystem'|'pics'>;
 }
 
-export interface ResolvedAssetView {
-  ref: string;
-  url: string;
-  alt: string;
-  fit: 'cover' | 'contain' | 'natural';
-}
-
-export interface ComponentView extends ResolvedAssetView {
-  id: string;
-  parent: string;
-  anchor: PlacementAnchor;
-  offset: { x: number; y: number; unit: 'percent' | 'px' };
-  size?: { width?: number; height?: number; unit: 'percent' | 'px' | 'auto' };
-}
-
-export interface PresentationRegionView {
-  layers: readonly PresentationViewLayer[];
-  components: readonly ComponentView[];
-}
-
-export interface PresentationHostView {
-  layers: readonly PresentationViewLayer[];
-  opacity: number;
-  shape?: PresentationShape;
-  cornerRadius?: number;
-  skewXDeg?: number;
-  decoration?: BackgroundDecorationView;
-  textColorMode?: PresentationTextColorMode;
-  layerOrder?: readonly string[];
-  states?: ReadonlyMap<PresentationHostState, PresentationHostStateView>;
-}
-
-export interface PresentationHostStateView {
-  layers: readonly PresentationViewLayer[];
-  decoration?: BackgroundDecorationView;
-  layerOrder?: readonly string[];
-  textColorMode?: PresentationTextColorMode;
-}
-
-export interface PresentationView {
-  region(region: PresentationRegion): PresentationRegionView;
-  host(id: string): PresentationHostView;
-  shapeForHost(id: string): PresentationShape | undefined;
-  shapeParametersForHost(id: string): Pick<PresentationHostView, 'shape' | 'cornerRadius' | 'skewXDeg'>;
-  hasHost(id: string): boolean;
-  panelOpacity(region: PresentationRegion): number;
-  asset(ref: string): ResolvedAssetView | undefined;
-  motion(name: string): MotionDef | undefined;
-  stateAppearance(state: StateAppearanceDef['state']): StateAppearanceDef | undefined;
+/** The template knows only the resolved surface and whether Next owns paint. */
+export interface HostPresentationContext {
+  presentation: Pick<PresentationView,'hasHost'>;
+  next?: unknown;
+  backgroundForHost(hostId:string, inheritGlobal?:boolean, state?:PresentationHostState): BackgroundView;
+  presentationHostState(hostId:string, state?:PresentationHostState, vars?:BackgroundView['themeVars']): {
+    textColorMode:PresentationTextColorMode; protection?:boolean;
+  };
+  textColorModeForHost(hostId:string,state?:PresentationHostState):PresentationTextColorMode;
+  hoverTextColorModeForHost(hostId:string):PresentationTextColorMode;
 }
 
 const REGIONS: readonly PresentationRegion[] = [
@@ -336,10 +292,10 @@ function renderComponent(component: ComponentView, children: ReadonlyMap<string,
   return `<div class="presentation-component-node" data-presentation-component="${escapeAttribute(component.id)}" style="${escapeAttribute(componentStyle(component))}"><img class="presentation-component" src="${escapeAttribute(component.url)}" alt="${escapeAttribute(component.alt)}" style="${escapeAttribute(imageStyle)}" loading="lazy">${nested}</div>`;
 }
 
-export function renderPresentationRegion(view:PresentationView,region:PresentationRegion):string {
+export function renderPresentationRegion(view:Pick<PresentationView,'region'>,region:PresentationRegion):string {
   return renderRegionMarkup(view.region(region),region);
 }
-export function renderRegionDecoration(ctx:UIContext,region:PresentationRegion):string {
+export function renderRegionDecoration(ctx:RegionDecorationContext,region:PresentationRegion):string {
   if(!ctx.next)return renderPresentationRegion(ctx.presentation,region);
   const resolved:PresentationRegionView={
     layers:[],
@@ -370,7 +326,7 @@ function renderRegionMarkup(resolved:PresentationRegionView,region:PresentationR
   return `<div class="presentation-region" data-presentation-region="${region}" aria-hidden="true">${layers}${components}</div>`;
 }
 
-export function renderPresentationHostBackground(ctx: UIContext, hostId: string, className = 'presentation-host-background', state: PresentationHostState = 'default', includeThemeBase = false): string {
+export function renderPresentationHostBackground(ctx: HostPresentationContext, hostId: string, className = 'presentation-host-background', state: PresentationHostState = 'default', includeThemeBase = false): string {
   if (!ctx.presentation?.hasHost?.(hostId) && state === 'default' && !includeThemeBase) return '';
   const background = ctx.backgroundForHost(hostId, false, state);
   const hoverBackground = state === 'inactive'
@@ -380,7 +336,7 @@ export function renderPresentationHostBackground(ctx: UIContext, hostId: string,
 }
 
 // Templates use a single route; the old renderer is not even entered under Next.
-export function renderHostDecoration(ctx:UIContext,hostId:string,className='presentation-host-background',state:PresentationHostState='default',includeThemeBase=false):string {
+export function renderHostDecoration(ctx:HostPresentationContext,hostId:string,className='presentation-host-background',state:PresentationHostState='default',includeThemeBase=false):string {
   return ctx.next?'':renderPresentationHostBackground(ctx,hostId,className,state,includeThemeBase);
 }
 
@@ -397,7 +353,7 @@ export interface UIHostRenderOptions {
 }
 
 /** 统一生成带表现宿主元数据的服务容器，避免新服务重复手写主题接线。 */
-export function renderUIHost(ctx: UIContext, options: UIHostRenderOptions): string {
+export function renderUIHost(ctx: HostPresentationContext, options: UIHostRenderOptions): string {
   const state = options.state ?? 'default';
   const surface = options.surface ?? 'none';
   const paints = surface !== 'none';
@@ -417,19 +373,19 @@ export function renderUIHost(ctx: UIContext, options: UIHostRenderOptions): stri
 }
 
 /** 给经典 UI 的面板外框使用与其背景图层相同的几何参数。 */
-export function presentationHostGeometryValues(ctx: UIContext, hostId: string) {
+export function presentationHostGeometryValues(ctx: HostPresentationContext, hostId: string) {
   const geometry = ctx.backgroundForHost(hostId);
   const cornerRadius = typeof geometry.cornerRadius === 'number' && Number.isFinite(geometry.cornerRadius) ? geometry.cornerRadius : 12;
   const skewXDeg = typeof geometry.skewXDeg === 'number' && Number.isFinite(geometry.skewXDeg) ? geometry.skewXDeg : 0;
   return { '--presentation-corner-radius': cornerRadius+'px', '--presentation-skew-x': skewXDeg+'deg' };
 }
 
-export function renderPresentationHostGeometryStyle(ctx: UIContext, hostId: string): string {
+export function renderPresentationHostGeometryStyle(ctx: HostPresentationContext, hostId: string): string {
   return 'style="' + Object.entries(presentationHostGeometryValues(ctx, hostId)).map(([key,value])=>key+':'+value).join(';') + '"';
 }
 
 /** Reapply the same template authorization on an existing Legacy host. */
-export function refreshLegacyHostVisual(context:UIContext, element:HTMLElement, hostId=element.dataset.themeHostId):void {
+export function refreshLegacyHostVisual(context:HostPresentationContext, element:HTMLElement, hostId=element.dataset.themeHostId):void {
   if(context.next||!hostId)return;
   const current = element.querySelector<HTMLElement>(':scope > .presentation-host-background');
   const contract = hostVisualContract(readHostIntent(element));

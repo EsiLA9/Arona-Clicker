@@ -1,5 +1,5 @@
 import type { UIController } from '../controller/controller';
-import type { PanelState } from '../components/shared/app-shell';
+import type { PanelState } from './panel-state';
 import type { WorkspaceLocation, WorkspaceNavigationState } from './workspace-router';
 
 export interface EditorReturn {

@@ -5,11 +5,14 @@ import { displayName } from '../../../engine/core/display-name';
 import type { UIContext } from '../../runtime/context';
 import type { PackCatalogEntry } from '../../../arona-clicker/contracts/index';
 import type { AchievementViewItem } from '../../../arona-clicker/read-model/achievement-view';
-import type { PanelState } from './app-shell';
+import type { PanelState } from '../../workspace/panel-state';
+type ServicePageState = Pick<PanelState, 'datapackWorkspace'>;
+
 import { packEntryColorStyle } from './pack-entry-color';
 import type { DatapackWorkspaceView } from '../../../arona-clicker/services/runtime/datapack-workspace-view';
 import { canDragDatapack, createDatapackManagementView, datapackRecordIcon, renderDatapackIntegrity, type DatapackManagementView } from '../../workspace/datapack-management-view';
-import { renderWorkspaceFrame, type WorkspaceFrameSpec, type WorkspaceColumnSpec } from './workspace-frame';
+import { renderWorkspaceFrame } from './workspace-frame';
+import type { WorkspaceFrameSpec, WorkspaceColumnSpec } from '../../workspace/workspace-frame-contracts';
 
 export type ServiceWorkspaceId = 'datapack' | 'saves' | 'records';
 
@@ -227,7 +230,7 @@ function renderRecordsMain(ctx: UIContext): string {
     <section class="service-card"><h3>统计口径</h3><p>区域成就仅展示已发现目标；简单累计条件显示当前值与目标，组合条件保留线索。更完整的本世界线和全局统计将在分类页展示。</p></section>`;
 }
 
-function renderDatapackWorkspaceParts(ctx: UIContext, state: PanelState) {
+function renderDatapackWorkspaceParts(ctx: UIContext, state: ServicePageState) {
   const model = createDatapackManagementView(ctx, state.datapackWorkspace);
   return {
     navigation: `<div class="datapack-workspace__sections">${renderNavigation('datapack', model)}</div>`,
@@ -236,7 +239,7 @@ function renderDatapackWorkspaceParts(ctx: UIContext, state: PanelState) {
   };
 }
 
-export function createServiceWorkspaceFrame(ctx: UIContext, service: ServiceWorkspaceId, state: PanelState): WorkspaceFrameSpec {
+export function createServiceWorkspaceFrame(ctx: UIContext, service: ServiceWorkspaceId, state: ServicePageState): WorkspaceFrameSpec {
   const datapack = service === 'datapack' ? renderDatapackWorkspaceParts(ctx, state) : undefined;
   const main = datapack ? '' : service === 'saves' ? renderSavesMain(ctx) : renderRecordsMain(ctx);
   const datapackWorkspace = datapack
@@ -257,7 +260,7 @@ export function createServiceWorkspaceFrame(ctx: UIContext, service: ServiceWork
   return { id: `service-${service}`, panelAliases: service === 'datapack' ? { center: ['left'] } : undefined, layout: { responsive: 'two-column', composition: service === 'datapack' ? 'left-center' : 'columns' }, columns: service === 'datapack' ? [columns[0], columns[2]] : columns };
 }
 
-export function renderServiceWorkspace(ctx: UIContext, service: ServiceWorkspaceId, state: PanelState): string {
+export function renderServiceWorkspace(ctx: UIContext, service: ServiceWorkspaceId, state: ServicePageState): string {
   return renderWorkspaceFrame(ctx, createServiceWorkspaceFrame(ctx, service, state));
 }
 

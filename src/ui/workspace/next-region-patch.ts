@@ -1,4 +1,4 @@
-import type { NextPageRefresh } from './game-page-renderers';
+import type { NextPageRefresh } from './game-page-contracts';
 import { patchEditorDOM } from './editor-dom';
 import { captureFocusWithin,restoreFocusWithin } from '../interaction/focus';
 import { compareNextPlayScenes } from './next-play-scene';

@@ -1,4 +1,4 @@
-import type { NextPageRefresh,NextPagePart } from '../../workspace/game-page-renderers';
+import type { NextPageRefresh, NextPagePart } from '../../workspace/game-page-contracts';
 import type { UIContext } from '../../runtime/context';
 import type { AchievementViewItem } from '../../../arona-clicker/read-model/achievement-view';
 import type { CommerceHistoryEntry,CommerceLedgerRow } from '../../../arona-clicker/contracts/economy/commerce-history';

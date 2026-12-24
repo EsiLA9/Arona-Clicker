@@ -4,7 +4,8 @@ import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-in
 import { defaultDatapack } from '../../../src/arona-clicker/content/default-datapack';
 import { UIController } from '../../../src/ui/controller/controller';
 import { resolveAppRoute } from '../../../src/ui/workspace/app-route';
-import { gamePageRenderers, type GamePageKey, type NextGamePage } from '../../../src/ui/workspace/game-page-renderers';
+import { gamePageRenderers } from '../../../src/ui/workspace/game-page-renderers';
+import type { GamePageKey, NextGamePage } from '../../../src/ui/workspace/game-page-contracts';
 import '../../../src/ui/runtime/service-definitions';
 
 const records = {kind:'service',page:'records'} as const;

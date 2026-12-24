@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
+import { gamePageRenderers } from '../../../src/ui/workspace/game-page-renderers';
 import { describe, expect, it, vi } from 'vitest';
 import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-instance';
 import { defaultDatapack } from '../../../src/arona-clicker/content/default-datapack';
 import { UIController } from '../../../src/ui/controller/controller';
+import { createContactActions } from '../../../src/ui/controller/action-ports';
 import { bindContactsActions } from '../../../src/ui/controller/controller-actions-contacts';
-import { selectGamePage } from '../../../src/ui/workspace/game-page-renderers';
+import { selectGamePage } from '../../../src/ui/workspace/game-page-policy';
 import { resolveAppRoute } from '../../../src/ui/workspace/app-route';
 import '../../../src/ui/runtime/service-definitions';
 const printer='base:spot:credit_printer', main='base:area:schale_main';
@@ -129,15 +131,15 @@ describe('Next contacts actual Play',()=>{
       const row=q<HTMLButtonElement>('[data-select-variant="Hoshino"]');
       const state=ui.panelState;
       const route={kind:'contacts' as const};
-      expect(selectGamePage('legacy',route,undefined,state).renderer).toBe('legacy');
-      expect(selectGamePage('next',route,undefined,state).renderer).toBe('next');
+      expect(selectGamePage('legacy',route,gamePageRenderers,state).renderer).toBe('legacy');
+      expect(selectGamePage('next',route,gamePageRenderers,state).renderer).toBe('next');
       const channel={entryId:'test',owner:'Hoshino',replayId:'test-channel',isReplay:false,entries:[],chatTexts:[]};
-      expect(selectGamePage('next',route,undefined,{...state,storyReplay:channel}).renderer).toBe('next');
+      expect(selectGamePage('next',route,gamePageRenderers,{...state,storyReplay:channel}).renderer).toBe('next');
       const workspace=state.workspace!;
       if(workspace.type!=='contacts')throw Error('wrong workspace');
       const selected={...state,workspace:{...workspace,selectedVariantId:'Hoshino',conversationVariantId:'Hoshino'}};
-      expect(selectGamePage('next',route,undefined,{...selected,storyReplay:channel}).renderer).toBe('next');
-      expect(selectGamePage('next',route,undefined,{...selected,storyReplay:{...channel,isReplay:true}}).renderer).toBe('next');
+      expect(selectGamePage('next',route,gamePageRenderers,{...selected,storyReplay:channel}).renderer).toBe('next');
+      expect(selectGamePage('next',route,gamePageRenderers,{...selected,storyReplay:{...channel,isReplay:true}}).renderer).toBe('next');
       state.storyGate={storyId:'pending',owner:null,mode:'replay'};
       ui.refreshPanels(['left','right']);
       expect(q<HTMLButtonElement>('[data-select-variant="Hoshino"]').disabled).toBe(true);
@@ -179,7 +181,7 @@ describe('Next contact incremental action binding',()=>{
       added.querySelector<HTMLElement>('.next-contact-name')!.click();
       expect(select.mock.calls).toEqual([['Shiroko'],['Hoshino'],['Shiroko']]);
       const listener=vi.spyOn(added,'addEventListener');
-      bindContactsActions(ui,group!);bindContactsActions(ui,added);
+      bindContactsActions(createContactActions(ui),group!);bindContactsActions(createContactActions(ui),added);
       expect(listener.mock.calls.filter(call=>call[0]==='click')).toHaveLength(0);
       added.click();expect(select).toHaveBeenCalledTimes(3);
       game.storyService.resetPlayback();ui.refreshChatPanel();

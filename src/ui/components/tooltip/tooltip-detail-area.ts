@@ -4,14 +4,14 @@
 // ============================================================
 
 import type { AreaDef } from '../../../data-services/contracts/world';
-import { UIContext } from '../../runtime/context';
+import type { AreaTooltipContext } from './tooltip-read-context';
 import { conditionMet, getAreaReveal, OBFUSCATED } from './tooltip-reveal';
 import { describeCondition, getSpotYieldBreakdown } from './tooltip-enhancement';
 import { buildConditionView, renderConditionTree } from '../../presentation/condition-presentation';
 import { resolveEntityPresentation } from '../presentation/entity-presentation';
 
 /** 生成 Area 的详情信息面板 HTML（按信息揭示阶梯遮挡）。 */
-export function renderAreaDetail(ctx: UIContext, area: AreaDef): string {
+export function renderAreaDetail(ctx: AreaTooltipContext, area: AreaDef): string {
   const { game, view } = ctx;
   const reveal = getAreaReveal(ctx, area);
   const known = reveal.utilityKnown;

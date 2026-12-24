@@ -1,7 +1,9 @@
 import type { GameReadModel } from '../../arona-clicker/contracts/index';
 import type { StoryPresentationView } from '../../arona-clicker/contracts/runtime/story-presentation';
-import type { ActiveBanner, PanelState, SendGatePhase } from '../components/shared/app-shell';
-import type { ChatEntry, ChatTextEntry } from '../components/story/story';
+import type { ActiveBanner, PanelState, SendGatePhase } from '../workspace/panel-state';
+type ChatPanelState = Pick<PanelState, 'chatEntries' | 'chatTexts' | 'conversationVariantId' | 'storyReplay' | 'studentChats' | 'studentChatTexts'>;
+
+import type { ChatEntry, ChatTextEntry } from '../flow/flow-entry';
 import { BANNER_ANIMATION_MS } from '../components/story/story-gate';
 import { FLOW_STREAM_MAX, applyFlowEntryInPlace } from '../flow/flow-entry';
 
@@ -29,7 +31,7 @@ export class ChatStream {
   }
 
   /** Local histories contain ordinary UI notices; Runtime restores its own Story output. */
-  restoreHistoryState(panelState: PanelState, game: Pick<GameReadModel, 'story'>): void {
+  restoreHistoryState(panelState: ChatPanelState, game: Pick<GameReadModel, 'story'>): void {
     this.reset();
     const streams: [string | null, ChatEntry[]][] = [[null, panelState.chatEntries], ...Object.entries(panelState.studentChats)];
     for (const [owner, entries] of streams) {
@@ -49,7 +51,7 @@ export class ChatStream {
     this.legacyBanners.set(streamKey, { title, startedAt, timer });
   }
 
-  activeBanner(panelState: PanelState, replayId?: string): ActiveBanner | null {
+  activeBanner(panelState: ChatPanelState, replayId?: string): ActiveBanner | null {
     const key = replayId ? `replay:${replayId}` : panelState.conversationVariantId ?? '#global';
     const current = this.playback.get(key)?.banner;
     if (current) return {
@@ -60,7 +62,7 @@ export class ChatStream {
     return legacy ? { title: legacy.title, startedAt: legacy.startedAt } : null;
   }
 
-  bannerBlocking(panelState: PanelState, replayId?: string): boolean {
+  bannerBlocking(panelState: ChatPanelState, replayId?: string): boolean {
     const key = replayId ? `replay:${replayId}` : panelState.conversationVariantId ?? '#global';
     return this.playback.get(key)?.phase === 'banner' || this.legacyBanners.has(key);
   }
@@ -72,20 +74,20 @@ export class ChatStream {
     this.legacyBanners.delete(key);
   }
 
-  activeStream(panelState: PanelState): ChatEntry[] {
+  activeStream(panelState: ChatPanelState): ChatEntry[] {
     const owner = panelState.conversationVariantId;
     if (panelState.storyReplay?.owner === owner && panelState.storyReplay.isReplay !== false) return panelState.storyReplay.entries;
     return owner ? (panelState.studentChats[owner] ??= []) : panelState.chatEntries;
   }
 
-  activeGate(panelState: PanelState, replayId?: string): SendGatePhase | null {
+  activeGate(panelState: ChatPanelState, replayId?: string): SendGatePhase | null {
     const phase = this.playback.get(replayId ? `replay:${replayId}` : panelState.conversationVariantId ?? '#global')?.phase;
     if (phase === 'typing' || phase === 'thinking') return phase;
     return phase === 'operation' || phase === 'finishing' || phase === 'banner' || phase === 'failed' ? 'pause' : null;
   }
 
   /** Repeated reads, multiple displays and restored histories project the same stable records. */
-  syncCurrentStory(panelState: PanelState, game: Pick<GameReadModel, 'story'>, replayId?: string): void {
+  syncCurrentStory(panelState: ChatPanelState, game: Pick<GameReadModel, 'story'>, replayId?: string): void {
     const owner = panelState.conversationVariantId;
     const key = replayId ? `replay:${replayId}` : owner ?? '#global';
     const replay = replayId && panelState.storyReplay?.replayId === replayId ? panelState.storyReplay : undefined;
@@ -141,50 +143,50 @@ export class ChatStream {
     stream.splice(0, stream.length, ...merged.slice(-FLOW_STREAM_MAX));
   }
 
-  push(panelState: PanelState, entry: Omit<ChatEntry, 'id' | 'timestamp'>): void {
+  push(panelState: ChatPanelState, entry: Omit<ChatEntry, 'id' | 'timestamp'>): void {
     this.append(this.activeStream(panelState), entry);
   }
 
-  pushToVariant(panelState: PanelState, owner: string, entry: Omit<ChatEntry, 'id' | 'timestamp'>): void {
+  pushToVariant(panelState: ChatPanelState, owner: string, entry: Omit<ChatEntry, 'id' | 'timestamp'>): void {
     this.append((panelState.studentChats[owner] ??= []), entry);
   }
 
   /** Undefined is retained only for legacy notices outside a Story run. */
-  pushToOwner(panelState: PanelState, owner: string | null | undefined, entry: Omit<ChatEntry, 'id' | 'timestamp'> & { timestamp?: number }): void {
+  pushToOwner(panelState: ChatPanelState, owner: string | null | undefined, entry: Omit<ChatEntry, 'id' | 'timestamp'> & { timestamp?: number }): void {
     this.append(owner === undefined ? this.activeStream(panelState) : owner === null ? panelState.chatEntries : (panelState.studentChats[owner] ??= []), entry);
   }
 
-  activeChatTexts(panelState: PanelState, owner?: string | null, replayId?: string): ChatTextEntry[] {
+  activeChatTexts(panelState: ChatPanelState, owner?: string | null, replayId?: string): ChatTextEntry[] {
     const target = owner === undefined ? panelState.conversationVariantId : owner;
     if (replayId) return panelState.storyReplay?.replayId === replayId ? panelState.storyReplay.chatTexts : [];
     return target ? (panelState.studentChatTexts[target] ??= []) : panelState.chatTexts;
   }
 
-  clearAll(panelState: PanelState, owner?: string | null): void {
+  clearAll(panelState: ChatPanelState, owner?: string | null): void {
     const target = owner === undefined ? panelState.conversationVariantId : owner;
     const stream = target ? (panelState.studentChats[target] ??= []) : panelState.chatEntries;
     stream.length = 0;
     this.activeChatTexts(panelState, target).length = 0;
   }
 
-  clearAllTexts(panelState: PanelState, owner?: string | null): void {
+  clearAllTexts(panelState: ChatPanelState, owner?: string | null): void {
     this.activeChatTexts(panelState, owner).length = 0;
   }
 
-  pushChatText(panelState: PanelState, entry: ChatTextEntry, owner?: string | null, replayId?: string): void {
+  pushChatText(panelState: ChatPanelState, entry: ChatTextEntry, owner?: string | null, replayId?: string): void {
     const texts = this.activeChatTexts(panelState, owner, replayId);
     const index = texts.findIndex(value => value.id === entry.id);
     if (index < 0) texts.push(entry);
     else texts[index] = entry;
   }
 
-  clearChatText(panelState: PanelState, id: string, owner?: string | null, replayId?: string): void {
+  clearChatText(panelState: ChatPanelState, id: string, owner?: string | null, replayId?: string): void {
     const texts = this.activeChatTexts(panelState, owner, replayId);
     const index = texts.findIndex(entry => entry.id === id);
     if (index >= 0) texts.splice(index, 1);
   }
 
-  endRun(panelState: PanelState, owner: string | null, runId: string, replayId?: string): void {
+  endRun(panelState: ChatPanelState, owner: string | null, runId: string, replayId?: string): void {
     const texts = this.activeChatTexts(panelState, owner, replayId);
     for (let index = texts.length - 1; index >= 0; index--) if (texts[index]!.runId === runId) texts.splice(index, 1);
     // Runtime owns phase/timer cleanup. An old run event cannot clear the new snapshot.

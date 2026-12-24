@@ -16,7 +16,8 @@ import type {
 } from '../../../arona-clicker/contracts/map/map-run';
 import type { UIContext } from '../../runtime/context';
 import { renderPanelHeaderRegion } from '../shared/tabs';
-import { renderWorkspaceFrame, type WorkspaceFrameSpec } from '../shared/workspace-frame';
+import { renderWorkspaceFrame } from '../shared/workspace-frame';
+import type { WorkspaceFrameSpec } from '../../workspace/workspace-frame-contracts';
 import { renderFlowEntries } from '../../flow/flow-render';
 import { FLOW_HOST_KEY_ATTRIBUTE, FLOW_STREAM_KEY_ATTRIBUTE, type FlowEntry, type FlowMapLocations } from '../../flow/flow-entry';
 import { MapFlowModel, mapCardEffectModifierPreviewLabel } from '../../flow/map-flow-model';

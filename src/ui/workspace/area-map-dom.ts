@@ -1,5 +1,7 @@
 import type { UIContext } from '../runtime/context';
-import type { PanelState } from '../components/shared/app-shell';
+import type { PanelState } from './panel-state';
+type AreaNavigationState = Pick<PanelState, 'conversationVariantId' | 'storyGate' | 'storyReplay' | 'workspace' | 'workspaceNavigation' | 'areaMapSession'>;
+
 import type { AreaMapSession } from './area-map-session';
 import { renderAreaMapCollection, renderAreaMapDetail, renderAreaMapEdges, renderAreaMapNode, renderAreaMapWorkspace, renderAreaMapSurface, areaMapTravelLabel } from '../components/map/area-map-workspace';
 
@@ -76,7 +78,7 @@ export function applyAreaMapCamera(root: ParentNode, session: AreaMapSession): v
 }
 
 /** Returns false only when the workspace identity is absent; subregion loss is repaired locally. */
-export function reconcileAreaMapDOM(root: HTMLElement, ctx: UIContext, state: PanelState, session: AreaMapSession, overlays: Overlays, canTravel: boolean, next?:{detail(ctx:UIContext,session:AreaMapSession):string;patchDetail(current:HTMLElement,desired:HTMLElement):void}): boolean {
+export function reconcileAreaMapDOM(root: HTMLElement, ctx: UIContext, state: AreaNavigationState, session: AreaMapSession, overlays: Overlays, canTravel: boolean, next?:{detail(ctx:UIContext,session:AreaMapSession):string;patchDetail(current:HTMLElement,desired:HTMLElement):void}): boolean {
   const frame = root.matches('[data-workspace-frame="area-map"]')?root:root.querySelector<HTMLElement>('[data-workspace-frame="area-map"]');
   if (!frame) return false;
   const required = [

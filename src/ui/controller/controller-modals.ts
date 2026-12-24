@@ -1,3 +1,4 @@
+import { createGachaOfferActions } from './action-ports';
 import { submitGachaOffer } from './controller-gacha-feedback';
 import { createPaletteSlot, withUserPaletteView, paintFromLabel } from '../../engine/theme-next/palette-document';
 import { serialize } from '../../engine/theme-next/color';
@@ -12,7 +13,7 @@ import { actualCharges, commerceReason, commerceRejected, commerceUnknown } from
 import { createUIContext, escapeHtml } from '../runtime/context';
 import { renderGachaBody, renderSpotGachaBody } from '../components/character/contacts';
 import { ShopSession } from './shop-session';
-import type { ShopWorkspaceState } from '../components/shared/app-shell';
+import type { ShopWorkspaceState } from '../workspace/workspace-state';
 import { renderEnhancementManager } from '../components/inventory/enhancements';
 import { nodeSource, renderPresentationHostTarget, renderPresentationTargetOptions, renderUserThemeEditor, scopeNodesFor, scopeSource, setPresentationHostState, tokenSource } from '../components/settings/user-theme-editor';
 import type { UIController } from './controller';
@@ -143,7 +144,7 @@ export function bindGachaButtons(ctrl: UIController, buttons: NodeListOf<HTMLBut
         return;
       }
       submitted = true;
-      const submission=submitGachaOffer(ctrl,ctx,offered,current);
+      const submission=submitGachaOffer(createGachaOfferActions(ctrl),ctx,offered,current);
       if(!submission||!current())return;
       const {outcome}=submission;
       if(outcome.status==='rejected'){

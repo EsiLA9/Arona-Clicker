@@ -1,11 +1,18 @@
 import type { EntityPresentationKey } from '../../../data-services/contracts/entity-presentation';
 import type { EntityPresentationResolveOptions, EntityPresentationResolution } from '../../../arona-clicker/contracts/presentation/entity-presentation-query';
-import type { UIContext } from '../../runtime/context';
+import type { GameReadModel } from '../../../arona-clicker/contracts/runtime/runtime';
+import type { ViewFormatting } from '../../presentation/view-format';
+
+export interface EntityPresentationReadContext {
+  game: { readonly state: GameReadModel['state'] };
+  entityPresentation?: GameReadModel['entityPresentation'];
+}
+interface EntityPresentationOptionsContext extends EntityPresentationReadContext, Pick<ViewFormatting,'escapeHtml'> {}
 
 export type EntityPresentationKind = 'init' | 'area' | 'spot' | 'enhancement' | 'variant';
 
 export function resolveEntityPresentation(
-  ctx: UIContext,
+  ctx: EntityPresentationReadContext,
   kind: EntityPresentationKind,
   id: string,
   options?: EntityPresentationResolveOptions,
@@ -18,7 +25,7 @@ export function resolveEntityPresentation(
  * 不可用 option 只显示锁定占位，不读取其 value，避免选择 UI 越过揭示边界泄露内容。
  */
 export function renderEntityPresentationOptions(
-  ctx: UIContext,
+  ctx: EntityPresentationOptionsContext,
   kind: EntityPresentationKind,
   id: string,
 ): string {

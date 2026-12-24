@@ -1,6 +1,7 @@
 import type { OperationView, OperationViewActionOption, OperationViewActor, OperationViewSceneAction } from '../../../arona-clicker/contracts/operation/operation-view';
 import type { UIContext } from '../../runtime/context';
-import { renderWorkspaceFrame, type WorkspaceFrameSpec } from '../shared/workspace-frame';
+import { renderWorkspaceFrame } from '../shared/workspace-frame';
+import type { WorkspaceFrameSpec } from '../../workspace/workspace-frame-contracts';
 
 const MAX_VISIBLE_COST_SLOTS = 12;
 

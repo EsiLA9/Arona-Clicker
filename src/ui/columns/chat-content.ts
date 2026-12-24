@@ -1,9 +1,10 @@
 import type { UIContext } from '../runtime/context';
-import { renderChatHistory, renderCurrentStory, renderChatTexts, renderPositionedStoryHistory, renderStoryClickAppearance, type ChatEntry, type ChatTextEntry } from '../components/story/story';
+import { renderChatHistory, renderCurrentStory, renderChatTexts, renderPositionedStoryHistory, renderStoryClickAppearance } from '../components/story/story';
+import type { ChatEntry, ChatTextEntry } from '../flow/flow-entry';
 import { FLOW_HOST_KEY_ATTRIBUTE, FLOW_STREAM_KEY_ATTRIBUTE } from '../flow/flow-entry';
 import { renderOpeningBanner, renderStoryGate } from '../components/story/story-gate';
 import type { SendState } from '../../arona-clicker/contracts/runtime/results';
-import type { ActiveBanner, SendGatePhase, StoryGateState } from '../components/shared/app-shell';
+import type { ActiveBanner, SendGatePhase, StoryGateState } from '../workspace/panel-state';
 
 /** 渲染一个聊天业务流的正文；容器位置和主题由装配方决定。 */
 export function renderChatContent(

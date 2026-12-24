@@ -1,4 +1,12 @@
-import { resolveStoryPresentationSession } from '../workspace/story-presentation-session';
+import type { GameCommands } from '../../arona-clicker/contracts/runtime/runtime';
+import type { StoryQueryPort } from '../../arona-clicker/contracts/story/story-query';
+import type { StoryView } from '../../arona-clicker/contracts/runtime/results';
+import type { StoryEntryDef } from '../../data-services/contracts/story-entry';
+import type { StoryStartContext } from '../../data-services/contracts/story-node';
+import type { UISurfaceToken } from '../update/ui-surface';
+import type { StoryGateState } from '../workspace/panel-state';
+import type { StoryWorkspaceState } from '../workspace/workspace-state';
+import type { ToastLevel } from '../components/shared/toast';
 // ============================================================
 // ui/controller-actions-story.ts — UI 控制器：剧情事件绑定
 // 从 controller.ts 的 bindActions 拆出：start-story / replay / 层级导航 /
@@ -8,11 +16,45 @@ import { resolveStoryPresentationSession } from '../workspace/story-presentation
 import type { SendResult, StoryAdvanceResult, StoryStartResult } from '../../arona-clicker/contracts/runtime/results';
 import { storyErrorText } from '../components/story/story';
 import { storyDirectoryTrail } from '../columns/story-navigation';
-import { runConfirmedStoryReplay } from './controller-events';
-import type { UIController } from './controller';
+export interface StoryActionPort {
+  readonly root:HTMLElement;
+  conversationOwner():string|null;
+  selectConversation(owner:string|null):void;
+  readonly gate:{ get():StoryGateState|null|undefined; set(value:StoryGateState|null):void };
+  workspace():StoryWorkspaceState|undefined;
+  hasActiveReplay():boolean;
+  allowedChannel(owner:string|null,replayId?:string):boolean;
+  bannerBlocking(owner:string|null,replayId?:string):boolean;
+  activeGate(owner:string|null,replayId?:string):boolean;
+  surface():UISurfaceToken;
+  isCurrent(surface:UISurfaceToken):boolean;
+  worldGeneration():string;
+  storyEntry(id:string):StoryEntryDef|undefined;
+  startContext(id:string):StoryStartContext|undefined;
+  playback:StoryQueryPort['getPlaybackView'];
+  replayPlayback:StoryQueryPort['getReplayPlaybackView'];
+  replayView:StoryQueryPort['getReplayStoryView'];
+  storyView(owner:string|null):StoryView|null|undefined;
+  replayStatus:StoryQueryPort['getStoryReplayStatus'];
+  storyDirectory:StoryQueryPort['getStoryDirectory'];
+  activeInit():string|undefined;
+  readonly commands:Pick<GameCommands,'startActiveStory'|'startCardStory'|'startReplayEntry'|
+    'triggerPassiveStory'|'clickSend'|'continueStory'|'submitStoryInput'|'accelerateStoryPresentation'|
+    'continueReplayStory'|'submitReplayStoryInput'|'accelerateReplayStoryPresentation'> & {recordUiDiagnostic(...args:Parameters<GameCommands['recordUiDiagnostic']>):void};
+  confirmReplay(storyId:string,owner?:string|null):StoryStartResult;
+  disposeWorkspace():void;
+  openStoryWorkspace(options?:{selectedEntryId?:string|null;conversationOwner?:string|null;mode?:StoryWorkspaceState['mode']}):void;
+  refreshPanels(panels:Array<'left'|'center'|'right'>):void;
+  refreshChatPanel():void;
+  flushUIUpdates():void;
+  deliverPendingRewardsBeforeStory():void;
+  render():void;
+  toast(text:string,level?:ToastLevel):void;
+}
+
 
 /** 剧情操作失败 → devLog 记录（结果带 error 时；SendResult 见 completed.advance / idle.error）。 */
-export function logStoryFailure(ctrl: UIController, result: StoryStartResult | StoryAdvanceResult | SendResult): void {
+export function logStoryFailure(ctrl: {readonly commands:Pick<StoryActionPort['commands'],'recordUiDiagnostic'>}, result: StoryStartResult | StoryAdvanceResult | SendResult): void {
   if ('type' in result) {
     if (result.type === 'completed') logStoryFailure(ctrl, result.advance);
     if (result.type === 'idle' && result.error) {
@@ -40,14 +82,13 @@ export function logStoryFailure(ctrl: UIController, result: StoryStartResult | S
 }
 
 /** Resolve the owner from the clicked display, never its physical panel. */
-function stateForStoryElement(ctrl: UIController, element: Element) {
+function stateForStoryElement(ctrl: StoryActionPort, element: Element) {
   const pane = element.closest<HTMLElement>('[data-chat-owner]');
-  return pane ? { ...ctrl.panelState, conversationVariantId: pane.dataset.chatOwner || null,
-    storyActionReplayId: pane.dataset.storyReplayId || undefined } : ctrl.panelState;
+  return {conversationVariantId:pane?pane.dataset.chatOwner||null:ctrl.conversationOwner(),
+    storyActionReplayId:pane?.dataset.storyReplayId||undefined};
 }
-
 function replayIdForStoryState(state: ReturnType<typeof stateForStoryElement>): string | undefined {
-  return 'storyActionReplayId' in state ? state.storyActionReplayId : undefined;
+  return state.storyActionReplayId;
 }
 
 /** 绑定剧情域事件（render 后调用）。 */
@@ -57,27 +98,23 @@ function bindStoryClick(node:HTMLElement,action:(event:MouseEvent)=>void):void{
   if(prior)node.removeEventListener('click',prior);
   node.addEventListener('click',action);storyClickHandlers.set(node,action);
 }
-export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.root): void {
-  const surface = ctrl.getCurrentSurfaceToken();
-  const world = ctrl.game.getWorldGeneration();
+export function bindStoryActions(ctrl: StoryActionPort, scope: ParentNode = ctrl.root): void {
+  const surface = ctrl.surface();
+  const world = ctrl.worldGeneration();
   const nodes=<T extends HTMLElement>(selector:string):T[]=>[...(scope instanceof HTMLElement&&scope.matches(selector)?[scope as T]:[]),...scope.querySelectorAll<T>(selector)];
-  const live=(element:Element)=>element.isConnected&&ctrl.root.contains(element)&&ctrl.isSurfaceCurrent(surface,false)&&ctrl.game.getWorldGeneration()===world;
-  const directoryLive=(element:Element)=>element.isConnected&&ctrl.root.contains(element)&&ctrl.game.getWorldGeneration()===world&&ctrl.panelState.workspace?.type==='story';
-  const allowedChannel=(owner:string|null,replayId?:string)=>{
-    if(!ctrl.panelState.storyReplay||ctrl.panelState.storyReplay.completed)return !replayId;
-    const session=resolveStoryPresentationSession(ctrl.game,ctrl.panelState,owner);
-    return !!replayId&&session.replayId===replayId&&session.kind!=='unavailable'&&!session.readOnly;
-  };
+  const live=(element:Element)=>element.isConnected&&ctrl.root.contains(element)&&ctrl.isCurrent(surface)&&ctrl.worldGeneration()===world;
+  const directoryLive=(element:Element)=>element.isConnected&&ctrl.root.contains(element)&&ctrl.worldGeneration()===world&&ctrl.workspace()?.type==='story';
+  const allowedChannel=(owner:string|null,replayId?:string)=>ctrl.allowedChannel(owner,replayId);
   const bindPlayback = (button: HTMLElement) => {
     const state = stateForStoryElement(ctrl, button);
     const owner = state.conversationVariantId ?? null;
     const replayId = replayIdForStoryState(state);
-    const read = () => replayId ? ctrl.game.story.getReplayPlaybackView(replayId) : ctrl.game.story.getPlaybackView(owner);
+    const read = () => replayId ? ctrl.replayPlayback(replayId) : ctrl.playback(owner);
     const initial = read();
     const token = button.dataset.storyToken;
     return () => {
-      if (!button.isConnected || !ctrl.root.contains(button) || !ctrl.isSurfaceCurrent(surface, false)
-        || ctrl.game.getWorldGeneration() !== world || !initial) return;
+      if (!button.isConnected || !ctrl.root.contains(button) || !ctrl.isCurrent(surface)
+        || ctrl.worldGeneration() !== world || !initial) return;
       const actualState = stateForStoryElement(ctrl, button);
       if ((actualState.conversationVariantId ?? null) !== owner || replayIdForStoryState(actualState) !== replayId||!allowedChannel(owner,replayId)) return;
       const actual = read();
@@ -94,47 +131,47 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
   // 目录按钮和正式重读共用 Entry 的运行时许可。
   nodes<HTMLButtonElement>('[data-replay-story]').forEach(button => {
     bindStoryClick(button, () => {
-      if(!directoryLive(button)||ctrl.panelState.storyReplay&&!ctrl.panelState.storyReplay.completed)return;
+      if(!directoryLive(button)||ctrl.hasActiveReplay())return;
       const storyId = button.dataset.replayStory!;
-      const entry = ctrl.game.registry.storyEntries.get(storyId);
-      if (!entry || !ctrl.game.story.getStoryReplayStatus(storyId)?.allowed) {
+      const entry = ctrl.storyEntry(storyId);
+      if (!entry || !ctrl.replayStatus(storyId)?.allowed) {
         const error = entry ? 'NotReplayable' : 'NotFound';
         const message = storyErrorText[error] ?? error;
-        ctrl.toast.show(`重读失败：${message}`, 'error');
+        ctrl.toast(`重读失败：${message}`, 'error');
         ctrl.commands.recordUiDiagnostic(`重读失败：${message}`, { source: 'story', level: 'warning', details: `${storyId}:${error}` });
         return;
       }
-      const startContext = entry ? ctrl.game.registry.stories.get(entry.storyId)?.startContext : undefined;
+      const startContext = entry ? ctrl.startContext(entry.storyId) : undefined;
       const owner = startContext?.type === 'chara' ? startContext.characterId : null;
-      if (ctrl.panelState.workspace?.type === 'story') {
+      if (ctrl.workspace()?.type === 'story') {
         ctrl.openStoryWorkspace({ selectedEntryId: storyId, conversationOwner: owner, mode: 'overview' });
       }
-      ctrl.panelState.storyGate = { storyId, owner, mode: 'replay' };
+      ctrl.gate.set({ storyId, owner, mode: 'replay' });
       ctrl.render();
     });
   });
   // 剧情入口确认浮层：进入（按 mode 分派原启动逻辑；卡片入口 = goto 重开，
   // 已完结剧情由 startCardStory 的 force 直接重新开始，不再转 replayStory）
   nodes<HTMLElement>('[data-story-gate-confirm]').forEach(button => {
-    const expected=ctrl.panelState.storyGate;
+    const expected=ctrl.gate.get();
     bindStoryClick(button, () => {
-      const gate=ctrl.panelState.storyGate;
+      const gate=ctrl.gate.get();
       if(!live(button)||!gate||gate!==expected)return;
-      ctrl.panelState.storyGate = null;
+      ctrl.gate.set(null);
       if (gate.sourceRunId) {
-        const current = gate.sourceReplayId ? ctrl.game.story.getReplayStoryView(gate.sourceReplayId)
-          : gate.sourceOwner ? ctrl.game.getStoryView(gate.sourceOwner) : ctrl.game.getView().currentStory;
+        const current = gate.sourceReplayId ? ctrl.replayView(gate.sourceReplayId)
+          : gate.sourceOwner ? ctrl.storyView(gate.sourceOwner) : ctrl.storyView(null);
         if (current?.runId !== gate.sourceRunId||gate.sourceToken&&current?.token!==gate.sourceToken||!allowedChannel(gate.sourceOwner??null,gate.sourceReplayId)) { ctrl.refreshChatPanel(); return; }
       }
       const owner = gate.owner ?? undefined;
       if (gate.mode === 'replay') {
-        const result = runConfirmedStoryReplay(ctrl, () => ctrl.commands.replayStory(gate.storyId, owner));
+        const result = ctrl.confirmReplay(gate.storyId, owner);
         logStoryFailure(ctrl, result);
         if (!result.success) {
-          ctrl.toast.show(`重读失败：${storyErrorText[result.error] ?? result.error}`, 'error');
+          ctrl.toast(`重读失败：${storyErrorText[result.error] ?? result.error}`, 'error');
           ctrl.refreshChatPanel();
         } else if (!result.replayId) {
-          ctrl.toast.show('重读失败：播放空间未创建，请查看剧情日志', 'error');
+          ctrl.toast('重读失败：播放空间未创建，请查看剧情日志', 'error');
           ctrl.commands.recordUiDiagnostic('重读失败：播放空间未创建', { source: 'story', level: 'warning', details: gate.storyId });
           ctrl.refreshChatPanel();
         } else {
@@ -160,24 +197,25 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
       else if (gate.mode === 'card') result = ctrl.commands.startCardStory(gate.storyId, owner);
       else result = ctrl.commands.startActiveStory(gate.storyId, owner);
       logStoryFailure(ctrl, result);
-      if (result.success && ctrl.panelState.workspace?.type === 'story') {
-        ctrl.panelState.workspace.mode = result.finished ? 'overview' : 'playing';
+      const workspace=ctrl.workspace();
+      if (result.success && workspace) {
+        workspace.mode = result.finished ? 'overview' : 'playing';
       }
       ctrl.refreshChatPanel();
     });
   });
   // 剧情入口确认浮层：取消（X / 取消按钮 / 遮罩空白；卡片内点击冒泡不关闭）
   nodes<HTMLElement>('[data-story-gate-cancel]').forEach(el => {
-    const expected=ctrl.panelState.storyGate;
+    const expected=ctrl.gate.get();
     bindStoryClick(el,event => {
-      if(event.target!==event.currentTarget||!live(el)||!expected||ctrl.panelState.storyGate!==expected)return;
-      ctrl.panelState.storyGate = null;
+      if(event.target!==event.currentTarget||!live(el)||!expected||ctrl.gate.get()!==expected)return;
+      ctrl.gate.set(null);
       ctrl.refreshChatPanel();
     });
   });
   function browseDirectory(path: string[]): void {
-    if (ctrl.panelState.workspace?.type !== 'story') ctrl.openStoryWorkspace();
-    const workspace = ctrl.panelState.workspace;
+    if (ctrl.workspace()?.type !== 'story') ctrl.openStoryWorkspace();
+    const workspace = ctrl.workspace();
     if (workspace?.type !== 'story') return;
     workspace.navPath = path;
     workspace.directoryEntryId = undefined;
@@ -185,15 +223,15 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
     if (workspace.mode === 'overview' && workspace.selectedEntryId !== null) {
       workspace.selectedEntryId = null;
       workspace.conversationOwner = null;
-      ctrl.panelState.conversationVariantId = null;
-      ctrl.panelState.storyGate = null;
+      ctrl.selectConversation(null);
+      ctrl.gate.set(null);
     }
     ctrl.refreshPanels(['left', 'center', 'right']);
   }
   // 故事层级导航：逐层下钻，目录 ID 可以包含冒号。
   nodes<HTMLButtonElement>('[data-story-nav]').forEach(button => {
     bindStoryClick(button, () => {
-      if(!directoryLive(button)||ctrl.panelState.storyReplay&&!ctrl.panelState.storyReplay.completed)return;
+      if(!directoryLive(button)||ctrl.hasActiveReplay())return;
       const path = (button.dataset.storyNav ?? '').split(':').filter(Boolean).map(decodeURIComponent);
       browseDirectory(path);
     });
@@ -201,19 +239,19 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
   // 故事层级导航：面包屑返回指定深度
   nodes<HTMLButtonElement>('[data-story-back]').forEach(button => {
     bindStoryClick(button, () => {
-      if(!directoryLive(button)||ctrl.panelState.storyReplay&&!ctrl.panelState.storyReplay.completed)return;
+      if(!directoryLive(button)||ctrl.hasActiveReplay())return;
       const depth = Number(button.dataset.storyBack ?? 0);
-      const workspace = ctrl.panelState.workspace;
-      const trail = workspace?.type === 'story' ? storyDirectoryTrail(ctrl.game.story.getStoryDirectory(), workspace.navPath) : [];
+      const workspace = ctrl.workspace();
+      const trail = workspace?.type === 'story' ? storyDirectoryTrail(ctrl.storyDirectory(), workspace.navPath) : [];
       browseDirectory(trail.slice(0, depth).map(node => node.id));
     });
   });
   nodes<HTMLButtonElement>('[data-story-directory-entry]').forEach(button => {
     bindStoryClick(button, () => {
-      if(!directoryLive(button)||ctrl.panelState.storyReplay&&!ctrl.panelState.storyReplay.completed)return;
-      const workspace = ctrl.panelState.workspace;
+      if(!directoryLive(button)||ctrl.hasActiveReplay())return;
+      const workspace = ctrl.workspace();
       if (workspace?.type !== 'story' || workspace.subroute !== 'overview') return;
-      const current = storyDirectoryTrail(ctrl.game.story.getStoryDirectory(), workspace.navPath).at(-1);
+      const current = storyDirectoryTrail(ctrl.storyDirectory(), workspace.navPath).at(-1);
       const selected = current?.entries.find(entry => entry.id === button.dataset.storyDirectoryEntry);
       if (!selected) return;
       workspace.directoryEntryId = selected.id;
@@ -226,38 +264,39 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
   // 故事"档案"入口：进入 StoryWorkspace 的显式子路由
   nodes<HTMLButtonElement>('[data-story-archive]').forEach(button => {
     bindStoryClick(button, () => {
-      if(!directoryLive(button)||ctrl.panelState.storyReplay&&!ctrl.panelState.storyReplay.completed)return;
-      if (ctrl.panelState.workspace?.type !== 'story') ctrl.openStoryWorkspace();
-      const workspace = ctrl.panelState.workspace;
+      if(!directoryLive(button)||ctrl.hasActiveReplay())return;
+      if (ctrl.workspace()?.type !== 'story') ctrl.openStoryWorkspace();
+      const workspace = ctrl.workspace();
       if (workspace?.type !== 'story') return;
       workspace.subroute = 'archive';
       workspace.directoryEntryId = undefined;
       workspace.selectedEntryId = null;
       workspace.conversationOwner = null;
       workspace.mode = 'overview';
-      ctrl.panelState.conversationVariantId = null;
-      ctrl.panelState.storyGate = null;
+      ctrl.selectConversation(null);
+      ctrl.gate.set(null);
       ctrl.refreshPanels(['left', 'center', 'right']);
     });
   });
   nodes<HTMLButtonElement>('[data-story-archive-back]').forEach(button => {
     bindStoryClick(button, () => {
-      if(!directoryLive(button)||ctrl.panelState.storyReplay&&!ctrl.panelState.storyReplay.completed)return;
-      if (ctrl.panelState.workspace?.type !== 'story') return;
-      ctrl.panelState.workspace.subroute = 'overview';
+      if(!directoryLive(button)||ctrl.hasActiveReplay())return;
+      const workspace=ctrl.workspace();
+      if (!workspace) return;
+      workspace.subroute = 'overview';
       ctrl.refreshPanels(['left', 'center', 'right']);
     });
   });
   nodes<HTMLButtonElement>('[data-trigger-passive-story]').forEach(trigger => bindStoryClick(trigger, () => {
-    if(!live(trigger)||!allowedChannel(ctrl.panelState.conversationVariantId??null))return;
+    if(!live(trigger)||!allowedChannel(ctrl.conversationOwner()??null))return;
     const state = stateForStoryElement(ctrl, trigger);
     if (replayIdForStoryState(state)) return;
     // 开幕横幅展示/淡出期间阻断剧情推进类点击
-    if (ctrl.chat.bannerBlocking(state)) return;
+    if (ctrl.bannerBlocking(state.conversationVariantId)) return;
     // 壁垒：对话空间只抽归该学生的闲聊；一般聊天抽全局闲聊（owner = undefined）
     const owner = state.conversationVariantId ?? undefined;
     ctrl.deliverPendingRewardsBeforeStory();
-    const result = ctrl.commands.triggerPassiveStory(ctrl.game.getView().activeInit, owner);
+    const result = ctrl.commands.triggerPassiveStory(ctrl.activeInit(), owner);
     logStoryFailure(ctrl, result);
     ctrl.refreshChatPanel();
   }));
@@ -271,7 +310,7 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
       const playback = readPlayback();
       if (!playback || (sendButton.dataset.storyToken && playback.phase === 'idle')) return;
       // 开幕横幅展示/淡出期间阻断剧情推进类点击（节奏加速一并阻断）
-      if (ctrl.chat.bannerBlocking(state, replayId)) return;
+      if (ctrl.bannerBlocking(state.conversationVariantId,replayId)) return;
       const token = sendButton.dataset.storyToken;
       if (playback.phase === 'typing' || playback.phase === 'thinking') {
         if (token) replayId
@@ -301,7 +340,7 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
       const state = stateForStoryElement(ctrl, button);
       const replayId = replayIdForStoryState(state);
       // 开幕横幅展示/淡出期间阻断剧情推进类点击
-      if (ctrl.chat.bannerBlocking(state, replayId)) return;
+      if (ctrl.bannerBlocking(state.conversationVariantId,replayId)) return;
       // 聊天沙盒：对话空间的选项推进作用于该角色自己的游标；一般聊天推进全局游标
       const owner = state.conversationVariantId ?? null;
       const token = button.dataset.storyToken;
@@ -320,13 +359,13 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
       event.stopPropagation();
       const state = stateForStoryElement(ctrl, button);
       const replayId = replayIdForStoryState(state);
-      if(!allowedChannel(state.conversationVariantId??null,replayId)||ctrl.chat.bannerBlocking(state,replayId)||ctrl.chat.activeGate(state,replayId))return;
+      if(!allowedChannel(state.conversationVariantId??null,replayId)||ctrl.bannerBlocking(state.conversationVariantId,replayId)||ctrl.activeGate(state.conversationVariantId,replayId))return;
       const owner = state.conversationVariantId;
-      const view = replayId ? ctrl.game.story.getReplayStoryView(replayId)
-        : owner ? ctrl.game.getStoryView(owner) : ctrl.game.getView().currentStory;
+      const view = replayId ? ctrl.replayView(replayId)
+        : owner ? ctrl.storyView(owner) : ctrl.storyView(null);
       if (!view?.page.kizuna || view.token !== button.dataset.storyCardToken) return;
-      ctrl.panelState.storyGate = { storyId: view.page.kizuna.storyId, owner, mode: 'card',
-        sourceOwner: owner, sourceRunId: view.runId, sourceToken: view.token, ...(replayId ? { sourceReplayId: replayId } : {}) };
+      ctrl.gate.set({ storyId: view.page.kizuna.storyId, owner, mode: 'card',
+        sourceOwner: owner, sourceRunId: view.runId, sourceToken: view.token, ...(replayId ? { sourceReplayId: replayId } : {}) });
       ctrl.refreshChatPanel();
     });
   });
@@ -339,22 +378,22 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
       const state = stateForStoryElement(ctrl, el);
       const replayId = replayIdForStoryState(state);
       // 开幕横幅展示/淡出期间阻断剧情推进类点击
-      if (ctrl.chat.bannerBlocking(state, replayId)) return;
+      if (ctrl.bannerBlocking(state.conversationVariantId,replayId)) return;
       if(!allowedChannel(state.conversationVariantId??null,replayId))return;
       const storyId = el.dataset.kizuna!;
       const binding = el.closest<HTMLElement>('[data-story-card-owner]');
-      const owner = binding ? binding.dataset.storyCardOwner || null : ctrl.panelState.conversationVariantId;
+      const owner = binding ? binding.dataset.storyCardOwner || null : ctrl.conversationOwner();
       const source = el.closest<HTMLElement>('[data-story-source-run]');
       const sourceOwner = source ? source.dataset.storySourceOwner || null : undefined;
       const sourceReplayId = source?.dataset.storySourceReplay;
       if (source) {
-        const current = sourceReplayId ? ctrl.game.story.getReplayStoryView(sourceReplayId)
-          : sourceOwner ? ctrl.game.getStoryView(sourceOwner) : ctrl.game.getView().currentStory;
+        const current = sourceReplayId ? ctrl.replayView(sourceReplayId)
+          : sourceOwner ? ctrl.storyView(sourceOwner) : ctrl.storyView(null);
         if (current?.runId !== source.dataset.storySourceRun) return;
       }
-      ctrl.panelState.storyGate = { storyId, owner, mode: 'card',
+      ctrl.gate.set({ storyId, owner, mode: 'card',
         ...(source ? { sourceRunId: source.dataset.storySourceRun, sourceOwner } : {}),
-        ...(sourceReplayId ? { sourceReplayId } : {}) };
+        ...(sourceReplayId ? { sourceReplayId } : {}) });
       if (sourceReplayId) ctrl.refreshChatPanel();
       else ctrl.refreshPanels(['center']);
     });

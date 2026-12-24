@@ -1,27 +1,14 @@
 import type { BackgroundLayerDef, ThemeDef } from '../../../engine/types/theme';
 import type { Issue } from '../../../engine/theme-next/types';
-import type { Paint, Patch, SurfaceSpec, SurfaceState } from '../../../engine/theme-next/surface-contract';
+import type { SurfaceSpec, SurfaceState } from '../../../engine/theme-next/surface-contract';
 import { isDirectUrl,isPicRef } from '../../../data-services/contracts/pic';
 import { compileContentTheme } from '../../../arona-clicker/services/presentation/next-theme-content';
-import { authoredLayers,normalizeLayerGeometry,safeImageUrl,type ResolvedLayer } from '../../presentation/next-surfaces';
+import { authoredLayers,normalizeLayerGeometry,safeImageUrl } from '../../presentation/next-surfaces';
 import type { UIContext } from '../../runtime/context';
 import { characterFacts } from '../../presentation/character-facts';
 
-export interface NextVisualLayer extends Omit<ResolvedLayer,'paint'|'id'> {
-  key:string;
-  paint:Paint;
-}
-export interface NextVisualStack {
-  part:string;
-  entity:{kind:'area'|'spot'|'enhancement'|'variant'|'item';id:string};
-  source:string;
-  hostId:string;
-  opacity:number;
-  roles?:Patch['roles'];
-  cleared:boolean;
-  layers:readonly NextVisualLayer[];
-  issues:readonly Issue[];
-}
+import type { NextVisualStack, NextVisualLayer } from '../../presentation/next-visual-contracts';
+export type { NextPageVisualModel, NextVisualStack, NextVisualLayer } from '../../presentation/next-visual-contracts';
 type Entity=NextVisualStack['entity'];
 type Report=(code:string,path:string,refs?:readonly string[])=>void;
 
@@ -179,11 +166,6 @@ function buildVariantAvatarStack(ctx:UIContext,id:string,part:string,facts:NonNu
     }]};
 }
 
-/** Minimal shared paint projection; independent pages need no Area or Spot facts. */
-export interface NextPageVisualModel {
-  sources:readonly NextVisualStack[];
-  visualVariantId?:string;
-}
 /** Items currently declare an icon, not a ThemeDef. Only a registered Pic is
  * a paint source; an ordinary symbol stays in the component's fallback. */
 export function buildNextItemIconStack(ctx:UIContext,id:string,part:string):NextVisualStack|undefined {

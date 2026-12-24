@@ -4,7 +4,9 @@ import { expect,it,vi } from 'vitest';
 import { createAppRuntimeWithLibrary,loadDefaultDatapack } from '../../../src/app/runtime-bootstrap';
 import { ColorSystem } from '../../../src/arona-clicker/services/progression/color-system';
 import { UIController } from '../../../src/ui/controller/controller';
-import { gamePageRenderers,gamePagePreferenceKey,type NextGamePage } from '../../../src/ui/workspace/game-page-renderers';
+import { gamePageRenderers } from '../../../src/ui/workspace/game-page-renderers';
+import { gamePagePreferenceKey } from '../../../src/ui/workspace/game-page-preference';
+import type { NextGamePage } from '../../../src/ui/workspace/game-page-contracts';
 import '../../../src/ui/runtime/service-definitions';
 import {NextServiceTrail,createWorkspaceNavigation,type WorkspaceServicePage} from '../../../src/ui/workspace/workspace-router';
 

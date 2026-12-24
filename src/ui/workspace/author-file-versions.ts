@@ -1,15 +1,13 @@
 import type { ContentId } from '../../data-services/authoring/content-id';
-import type { AuthorDeclarationView } from './author-declaration-controls';
 import type { RuntimeWorkbenchPort } from '../../arona-clicker/runtime/runtime-ui-host';
 import { declarationKey } from '../../data-services/datapack/declarations';
 import { parseAuthorJsonForRewrite } from '../../data-services/authoring/json-source';
 import { sameWorkingFileInput, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { UIContext } from '../runtime/context';
 import { entityRoute } from './entity-routes';
-import type { AuthorSemanticReferenceResolution } from './author-semantic-reference';
 import type { EditorRibbonCommand } from './editor-ribbon';
 
-type Source = Parameters<RuntimeWorkbenchPort['readAuthorEditorFileVersion']>[2];
+import type { AuthorEditorFileSource as Source } from '../../arona-clicker/contracts/runtime/author-file-version';
 type Mode = 'current' | Source;
 type DeclarationModeAction = Mode | 'trial';
 type Historical = Awaited<ReturnType<RuntimeWorkbenchPort['readAuthorEditorFileVersion']>>;
@@ -51,22 +49,9 @@ function currentBytes(copy: PackWorkingCopy, path: string): Blob {
   return file.blob ?? new Blob([typeof file.content === 'string' ? file.content : new Uint8Array(file.content)]);
 }
 
-export type AuthorVersionDocument = { path: string; text?: string; truncated: boolean; scope?: string };
+import type { AuthorVersionDocument } from './author-view-contracts';
+export type { AuthorVersionDocument, AuthorFileView } from './author-view-contracts';
 
-export interface AuthorFileView {
-  readonly generation: number;
-  readonly declaration?: AuthorDeclarationView;
-  readonly historical?: {
-    readonly source: Source;
-    readonly recordId: string;
-    readonly path: string;
-    readonly document?: AuthorVersionDocument;
-  };
-  /** The current same-Mod project is a separate navigation target, never an input to historical projection. */
-  readonly semanticReference?: { resolve(tables: readonly string[], id: string): AuthorSemanticReferenceResolution };
-  /** A working callback cannot outlive its active document and source mode. */
-  readonly canWrite: () => boolean;
-}
 async function previewBytes(path: string, bytes: Blob, json = /\.json$/i.test(path)): Promise<AuthorVersionDocument> {
   const truncated = bytes.size > limit;
   let text: string | undefined;

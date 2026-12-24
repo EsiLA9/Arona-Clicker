@@ -1,6 +1,7 @@
 import { expect,it,vi } from 'vitest';
 import type { GameReadModel } from '../../src/arona-clicker/contracts/runtime/runtime';
-import type { PanelState,StoryReplayState } from '../../src/ui/components/shared/app-shell';
+import type { PanelState } from '../../src/ui/workspace/panel-state';
+import type { StoryReplayState } from '../../src/ui/workspace/workspace-state';
 import { currentStoryPresentation,resolveStoryPresentationSession } from '../../src/ui/workspace/story-presentation-session';
 import { compareNextPlayScenes,nextPlayScene } from '../../src/ui/workspace/next-play-scene';
 

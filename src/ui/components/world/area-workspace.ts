@@ -1,7 +1,10 @@
 import type { UIContext } from '../../runtime/context';
-import type { PanelState } from '../shared/app-shell';
+import type { PanelState } from '../../workspace/panel-state';
+type AreaNavigationState = Pick<PanelState, 'conversationVariantId' | 'storyGate' | 'storyReplay' | 'workspace' | 'workspaceNavigation' | 'areaMapSession'>;
+
 import { createAreaNavigationColumn } from '../../columns';
-import { renderWorkspaceFrame, type WorkspaceFrameSpec } from '../shared/workspace-frame';
+import { renderWorkspaceFrame } from '../shared/workspace-frame';
+import type { WorkspaceFrameSpec } from '../../workspace/workspace-frame-contracts';
 import { renderWorkspaceTitlebar } from '../shared/workspace-titlebar';
 import { resolveEntityPresentation } from '../presentation/entity-presentation';
 import { createOverlayScrollbar, renderOverlayScrollbar, type OverlayScrollbarBinding } from '../../interaction/overlay-scrollbar';
@@ -19,7 +22,7 @@ function placeholder(ctx: UIContext, areaName: string, detail: string): string {
   return `<div class="workspace-placeholder"><h2>${ctx.escapeHtml(areaName)}</h2><p>${ctx.escapeHtml(detail)}</p></div>`;
 }
 
-export function createAreaWorkspaceFrame(ctx: UIContext, areaId: string, state: PanelState): WorkspaceFrameSpec {
+export function createAreaWorkspaceFrame(ctx: UIContext, areaId: string, state: AreaNavigationState): WorkspaceFrameSpec {
   const area = ctx.game.world.areas.get(areaId);
   const presentation = area ? resolveEntityPresentation(ctx, 'area', area.id) : undefined;
   const areaName = presentation?.name ?? area?.name ?? '未知区域';
@@ -86,6 +89,6 @@ export function createAreaWorkspaceFrame(ctx: UIContext, areaId: string, state: 
   };
 }
 
-export function renderAreaWorkspace(ctx: UIContext, areaId: string, state: PanelState): string {
+export function renderAreaWorkspace(ctx: UIContext, areaId: string, state: AreaNavigationState): string {
   return renderWorkspaceFrame(ctx, createAreaWorkspaceFrame(ctx, areaId, state));
 }

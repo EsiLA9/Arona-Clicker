@@ -72,21 +72,9 @@ function customThemeBase(registry: Registry, theme: StoredCustomTheme): ThemeDef
   return undefined;
 }
 
-/** 实体键：实体主题槽 / 配色设计归属的稳定键。 */
-export function entityKeyOf(kind: 'area' | 'variant' | 'init' | 'enhancement', id: string): string {
-  return `${kind}:${id}`;
-}
-
-/** 实体主题槽的 UI 选项视图。 */
-export interface EntityThemeOption {
-  kind: 'default' | 'equipment' | 'design' | 'custom';
-  id?: string;
-  name: string;
-  theme?: ThemeDef;
-  swatch?: string;
-  owned: boolean;
-  active: boolean;
-}
+import { entityKeyOf, type ColorEntityThemeOption } from '../../contracts/progression/color-query';
+export { entityKeyOf } from '../../contracts/progression/color-query';
+export type EntityThemeOption = ColorEntityThemeOption;
 
 /**
  * 由 primary 派生整套 UI token（确定性：同输入同输出）。

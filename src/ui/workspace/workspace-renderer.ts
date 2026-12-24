@@ -21,11 +21,12 @@ import { renderOperationWorkspace } from '../components/operation/operation-work
 import { renderMapWorkspace } from '../components/map/map-workspace';
 import { renderSettingsWorkspace } from '../components/settings/settings-workspace';
 import { renderInventoryWorkspace } from '../components/inventory/inventory-workspace';
-import { renderWorkspaceFrame, type WorkspaceFrameSpec } from '../components/shared/workspace-frame';
+import { renderWorkspaceFrame } from '../components/shared/workspace-frame';
+import type { WorkspaceFrameSpec } from './workspace-frame-contracts';
 import { renderAreaWorkspace } from '../components/world/area-workspace';
 import { renderAreaMapWorkspace } from '../components/map/area-map-workspace';
 import { renderMapEntryWorkspace } from '../components/map/map-entry-workspace';
-import type { PanelState } from '../components/shared/app-shell';
+import type { PanelState } from './panel-state';
 import type { WorkspaceRoute } from './workspace-router';
 import type { EditorWorkbenchProjection } from './editor-workbench';
 import { renderEditorWorkspaceFrame } from './editor-workspace-frame';

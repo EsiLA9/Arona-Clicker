@@ -1,3 +1,4 @@
+import { datapackBindingPorts, saveActionPorts } from './controller-service-ports';
 // ============================================================
 // ui/controller-actions-topbar.ts — UI 控制器：顶栏 / 全局工具条事件绑定
 // 从 controller.ts 的 bindActions 拆出：tick / 图鉴 / 导入 / 主题浮窗 /
@@ -72,7 +73,7 @@ export function bindTopBarActions(ctrl: UIController, scope: ParentNode = ctrl.r
       withSurfaceStyles(ctrl, surface, event.currentTarget as Element, open, () => ctrl.isSurfaceCurrent(token, false));
     });
   }
-  bindDatapackActions(ctrl, scope);
+  bindDatapackActions(datapackBindingPorts(ctrl), scope);
   bindRuntimeDatapackEditorActions(ctrl, scope);
   scope.querySelectorAll<HTMLButtonElement>('[data-service]').forEach(button => {
     button.addEventListener('click', () => {
@@ -151,7 +152,7 @@ export function bindTopBarActions(ctrl: UIController, scope: ParentNode = ctrl.r
     });
   });
   scope.querySelector('#new-game')?.addEventListener('click', event => {
-    if (event.currentTarget instanceof Node && ctrl.root.contains(event.currentTarget)) void handleResetSavedGame(ctrl);
+    if (event.currentTarget instanceof Node && ctrl.root.contains(event.currentTarget)) void handleResetSavedGame(saveActionPorts(ctrl));
   });
   syncRuntimeEditorCreateActions(ctrl);
 }

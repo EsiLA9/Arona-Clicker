@@ -1,8 +1,11 @@
 import type { UIContext } from '../../runtime/context';
-import type { PanelState } from '../shared/app-shell';
+import type { PanelState } from '../../workspace/panel-state';
+type AreaNavigationState = Pick<PanelState, 'conversationVariantId' | 'storyGate' | 'storyReplay' | 'workspace' | 'workspaceNavigation' | 'areaMapSession'>;
+
 import type { AreaMapNodeView } from '../../../arona-clicker/contracts/world/area-map-query';
 import type { AreaMapSession } from '../../workspace/area-map-session';
-import { renderWorkspaceFrame, type WorkspaceFrameSpec } from '../shared/workspace-frame';
+import { renderWorkspaceFrame } from '../shared/workspace-frame';
+import type { WorkspaceFrameSpec } from '../../workspace/workspace-frame-contracts';
 import { renderWorkspaceTitlebar } from '../shared/workspace-titlebar';
 import { createAreaNavigationColumn } from '../../columns';
 import { travelErrorText } from '../shared/errors';
@@ -92,7 +95,7 @@ export function renderAreaMapSurface(ctx: UIContext, session: AreaMapSession, ne
   return {center,right,actions};
 }
 
-export function createAreaMapWorkspaceFrame(ctx: UIContext, session: AreaMapSession, state: PanelState): WorkspaceFrameSpec {
+export function createAreaMapWorkspaceFrame(ctx: UIContext, session: AreaMapSession, state: AreaNavigationState): WorkspaceFrameSpec {
   const {center,right,actions}=renderAreaMapSurface(ctx,session);
   return { updates: 'external', id: 'area-map',
     columns: [{ ...createAreaNavigationColumn(ctx, state, { key: 'navigation', workspaceOwner: 'area-map', appearance: { hostId: 'leftPanel.area', themeScope: 'left.area', className: 'left-panel ui-cluster--left-panel' } }), width: 'var(--workspace-left-width)', slot: 'left', role: 'navigation', workspaceOwner: 'area-map' },
@@ -108,6 +111,6 @@ export function renderAreaMapCollection(ctx: UIContext): string {
     : '<small>暂无已收录地图</small>'}</div>`;
 }
 
-export function renderAreaMapWorkspace(ctx: UIContext, session: AreaMapSession, state: PanelState): string {
+export function renderAreaMapWorkspace(ctx: UIContext, session: AreaMapSession, state: AreaNavigationState): string {
   return renderWorkspaceFrame(ctx, createAreaMapWorkspaceFrame(ctx, session, state));
 }

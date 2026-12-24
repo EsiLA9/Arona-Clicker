@@ -1,3 +1,8 @@
+import { datapackBindingPorts, saveActionPorts } from './controller-service-ports';
+import { createVariantTrainingActions, createInventoryActions, createAreaActions, createSpotActions, createStoryActions, bindCharacterCommerceActions } from './action-ports';
+import { createNextPageBindings } from './next-page-bindings';
+import { gamePageRenderers } from '../workspace/game-page-renderers';
+import { createPanelState } from '../workspace/panel-state';
 import { resolveAppRoute } from '../workspace/app-route';
 import {NextPageHost,type NextGamePageScope} from '../workspace/next-page-host';
 import { currentStoryPresentation,resolveStoryPresentationSession } from '../workspace/story-presentation-session';
@@ -5,9 +10,12 @@ import { NextThemeSession } from './next-theme-session';
 import type { Recipe, Slot } from '../../engine/theme-next';
 import { ThemeTool } from './theme-lab';
 import { withRecipePalette } from './theme-lab-draft';
-import { gamePageKey, isNextPlayPage, selectGamePage, readGamePagePreference, rememberGamePagePreference, type GamePageResolution, type GamePagePreference, type NextPageRefresh, type NextPagePart } from '../workspace/game-page-renderers';
+import { gamePageKey, isNextPlayPage, selectGamePage } from '../workspace/game-page-policy';
+import { readGamePagePreference, rememberGamePagePreference } from '../workspace/game-page-preference';
+import type { GamePageResolution, GamePagePreference, NextPageRefresh, NextPagePart } from '../workspace/game-page-contracts';
 import { applyNextPagePaint, buildNextPagePaint, buildNextEntityPaint, paintNextPagePortal } from '../workspace/game-page-theme';
-import { nextPlayOwnerKey, nextPlayScene, compareNextPlayScenes, captureNextPlayScrolls, restoreNextPlayScrolls, type NextPlayScene } from '../workspace/next-play-scene';
+import { nextPlayOwnerKey, nextPlayScene, compareNextPlayScenes, captureNextPlayScrolls, restoreNextPlayScrolls } from '../workspace/next-play-scene';
+import type { NextPlayScene } from '../workspace/next-play-scene-contract';
 import { NextAreaVisualRuntime } from '../workspace/next-area-visual';
 import { NextPlayMotion } from '../workspace/next-play-motion';
 import { nextContactValid } from '../components/character/next-contacts-page';
@@ -72,17 +80,11 @@ import { openAuthorAdoption } from './controller-author-adoption';
 import type { SaveData } from '../../arona-clicker/contracts/runtime/save-data';
 import { createNextUIContext, createUIContext, type UIContext } from '../runtime/context';
 import { createGameCommands, type GameCommandSource } from '../../arona-clicker/runtime/runtime-commands';
-import {
-  renderAppShell,
-  PanelState,
-  type ContactsWorkspaceState,
-  type OperationWorkspaceState,
-  type StoryWorkspaceState,
-  type WorkspaceReturnContext,
-  type MapEntrySourceBinding,
-} from '../components/shared/app-shell';
+import { renderAppShell } from '../components/shared/app-shell';
+import type { PanelState, MapEntrySourceBinding } from '../workspace/panel-state';
+import type { ContactsWorkspaceState, OperationWorkspaceState, StoryWorkspaceState, WorkspaceReturnContext } from '../workspace/workspace-state';
 import type { InitSelectMode } from '../components/world/init-select';
-import type { ChatEntry } from '../components/story/story';
+import type { ChatEntry } from '../flow/flow-entry';
 import { ToastService } from '../components/shared/toast';
 import { ModalManager } from '../interaction/modal';
 import { PopoverManager } from '../interaction/popovers';
@@ -91,7 +93,8 @@ import { ScrollManager } from '../interaction/scroll';
 import { captureWorkspaceScroll, restoreWorkspaceScroll, workspaceColumnScrollTargets, type WorkspaceScrollPosition } from '../interaction/workspace-scroll';
 import { WorkspaceColumns, type ColumnToken } from '../workspace/workspace-columns';
 import type { BrowseInstance, BrowseInstanceId, BrowseInstanceTarget } from '../workspace/browse-instance-manager';
-import { renderWorkspaceFrame, workspaceColumns, workspaceScope, columnInstanceId, type WorkspaceColumnSpec, type WorkspaceFrameSpec } from '../components/shared/workspace-frame';
+import { renderWorkspaceFrame, workspaceColumns, workspaceScope, columnInstanceId } from '../components/shared/workspace-frame';
+import type { WorkspaceColumnSpec, WorkspaceFrameSpec } from '../workspace/workspace-frame-contracts';
 import { captureFocusWithin, restoreFocusWithin, type FocusSnapshot } from '../interaction/focus';
 import { packWorkNeedsApply } from '../workspace/pack-work-state';
 import { openPackWorkingFiles, type WorkbenchContentRuntime } from '../workspace/pack-working-files';
@@ -100,7 +103,8 @@ import { openWorkingListDialog } from '../workspace/working-list-controls';
 import { openConditionTreeDialog } from '../story-editor/condition-tree-dialog';
 import { openPackWorkingDefinitions } from '../workspace/pack-working-definitions';
 import { hasDatapackWorkspaceChanges } from '../workspace/datapack-workspace-state';
-import { SelectorPage, type SelectorMountPlan } from '../navigation/selector-page';
+import { SelectorPage } from '../navigation/selector-page';
+import type { SelectorMountPlan } from '../navigation/selector-contracts';
 import { ImportExportService } from '../utilities/import-export';
 import {
   computeRevealFingerprint,
@@ -134,11 +138,12 @@ import { bindEvents, routeToStoryContext } from './controller-events';
 import { applyTheme as applyThemeImpl, clearInjectedThemeVars, createLegacyUIContext, createThemedUIContext, publishLegacyTheme, restoreThemeFloat as restoreThemeFloatImpl, selectorBaseBackgroundView, selectorBasePresentationView, syncRuntimeTheme as syncRuntimeThemeImpl, uiTheme } from './controller-theme';
 import { bindSaveActions } from './controller-save';
 import { bindTopBarActions } from './controller-actions-topbar';
-import { bindContactsActions } from './controller-actions-contacts';
-import { bindThemeActions } from './controller-actions-theme';
-import { bindEntityPresentationActions } from './controller-actions-presentation';
+import { bindThemeActions, type ThemeActionHost } from './controller-actions-theme';
+import { bindEntityPresentationActions, createEntityPresentationActions } from './controller-actions-presentation';
 import { bindStoryActions } from './controller-actions-story';
-import { bindAreaTravelButton, bindInventoryActions } from './controller-actions-inventory';
+import { bindInventoryActions } from './controller-actions-inventory';
+import { bindAreaActions, bindAreaTravelButton } from './controller-actions-area';
+import { bindSpotActions } from './controller-actions-spot';
 import { bindVariantTrainingActions } from './controller-actions-variant-training';
 import { AreaMapController, AREA_MAP_REGION } from '../workspace/area-map-controller';
 import { bindOperationActions, disposeOperationActions, type OperationFocusTarget } from './controller-actions-operation';
@@ -210,7 +215,7 @@ interface NextReturnSource {
   workspace:PanelState['workspace'];
   areaMap:PanelState['areaMapSession'];
   gacha:PanelState['nextGacha'];
-  selector?:{kind:import('../presentation/selector-theme').SelectorNodeKind;preview:string|null};
+  selector?:{kind:import('../navigation/selector-contracts').SelectorNodeKind;preview:string|null};
 }
 class NextGamePagePreparationError extends Error {
   constructor(cause:unknown){super('新页面无法打开：'+String(cause));}
@@ -404,22 +409,7 @@ export class UIController {
   /** 奖励通知延迟入流时长（毫秒）：Story 末尾留一拍，避免奖励信息贴着最后一页弹出。 */
   static readonly REWARD_REVEAL_DELAY_MS = 800;
   /** @internal 供 controller-core / controller-panels 读写。 */
-  panelState: PanelState = {
-    service: 'game',
-    leftTab: 'area',
-    centerTab: 'chat',
-    rightTab: 'spot',
-    chatEntries: [],
-    chatTexts: [],
-    selectedVariantId: null,
-    conversationVariantId: null,
-    studentChats: {},
-    studentChatTexts: {},
-    storyNavPath: [],
-    storyGate: null,
-    openingBanner: null,
-    workspaceNavigation: createWorkspaceNavigation(),
-  };
+  panelState: PanelState = createPanelState();
   /** @internal 调试入口是否已打开某条编辑态包记录；与 Workspace 显隐状态分离。 */
   /** 弹窗母版实例（body 级，独立于 #app 重建）。 */
   readonly modal = new ModalManager();
@@ -508,7 +498,7 @@ export class UIController {
     },
   }, { ...createPackManagementTool(() => this.panelState.datapackWorkspace,
     selection => (root, signal) => {
-      const bind = () => bindDatapackActions(this, root, { selection, signal });
+      const bind = () => bindDatapackActions(datapackBindingPorts(this), root, { selection, signal });
       bind();
       return { afterContentUpdate: bind, dispose: () => {} };
     }), restore: target => target.view === 'record'
@@ -705,13 +695,19 @@ export class UIController {
       record: this.commands.recordUiDiagnostic,
       modal: this.modal,
       toast: this.toast,
-      resetSessionPanel: () => resetSessionPanelImpl(this),
-      setStarted: () => { this.started = true; },
       onPackImported: packId => this.selectDatapackPack(packId),
       render: () => this.render(),
     });
     try {
-      restoreRuntimeEditorDraft(this);
+      if (!this.panelState.runtimeDatapackEditor) {
+        const draft = restoreRuntimeEditorDraft(this.runtimeEditorPersistence.load(),
+          () => this.game.getView().currentAreaId ?? this.game.registry.areas.keys().next().value ?? null);
+        if (draft.status === 'invalid') this.toast.show(draft.reason, 'error');
+        if (draft.status === 'restored') {
+          this.panelState.runtimeDatapackEditor = draft.editor;
+          this.runtimeEditorDraftRestored = true;
+        }
+      }
       if (!packConfiguration) this.disconnectLocalPackConfiguration = connectPackConfiguration(this.packConfiguration, this.host.packs);
     } catch (error) {
       this.destroy();
@@ -1406,7 +1402,7 @@ export class UIController {
       const replacement = [...root.querySelectorAll<HTMLElement>('[data-chat-owner]')]
         .find(pane => (pane.dataset.chatOwner || null) === owner&&(pane.dataset.storyReplayId||undefined)===replayId);
       if (replacement) {
-        bindStoryActions(this, replacement);
+        bindStoryActions(createStoryActions(this), replacement);
         restoreFocusWithin(replacement, focusSnapshot);
       }
     }
@@ -1492,12 +1488,12 @@ export class UIController {
 
   private bindColumnActions(root: HTMLElement): void {
     bindTopBarActions(this, root);
-    bindContactsActions(this, root);
-    bindThemeActions(this, root);
-    bindEntityPresentationActions(this, root);
-    bindStoryActions(this, root);
-    bindInventoryActions(this, root);
-    bindSaveActions(this, root);
+    bindCharacterCommerceActions(this, root);
+    bindThemeActions(this.themeActionHost(), root);
+    bindEntityPresentationActions(createEntityPresentationActions(this), root);
+    bindStoryActions(createStoryActions(this), root);
+    bindInventoryActions(createInventoryActions(this), root); bindAreaActions(createAreaActions(this), root); bindSpotActions(createSpotActions(this), root);
+    bindSaveActions(saveActionPorts(this), root);
   }
 
   private collectColumns(ctx: UIContext): void {
@@ -1725,7 +1721,6 @@ export class UIController {
       return;
     }
     this.panelState.runtimeEditorPanelOpen = this.runtimeEditorPanelOpen;
-    if (this.workbench.isOpen) this.panelState.storyEditor = this.storyEditor.state;
     const previousFrames=new Map(this.columnFrames);
     this.collectColumns(context);
     const editorWorkbenchProjection = this.workbench.isOpen ? this.createEditorWorkbenchProjection(context) : undefined;
@@ -2179,9 +2174,9 @@ export class UIController {
       current.outerHTML = html;
       const replacement = [...root.querySelectorAll<HTMLElement>('[data-ui-spot-card]')].find(node => node.dataset.uiSpotCard === spotId);
       if (!replacement) continue;
-      bindInventoryActions(this, replacement);
-      bindContactsActions(this, replacement);
-      bindEntityPresentationActions(this, replacement);
+      bindInventoryActions(createInventoryActions(this), replacement); bindAreaActions(createAreaActions(this), replacement); bindSpotActions(createSpotActions(this), replacement);
+      bindCharacterCommerceActions(this, replacement);
+      bindEntityPresentationActions(createEntityPresentationActions(this), replacement);
       restoreFocusWithin(replacement, focusSnapshot);
     }
     this.applyTheme(false);
@@ -2204,9 +2199,9 @@ export class UIController {
       current.outerHTML = html;
       const replacement = [...root.querySelectorAll<HTMLElement>('[data-ui-enhancement-card]')].find(node => node.dataset.uiEnhancementCard === enhancementId);
       if (!replacement) continue;
-      bindContactsActions(this, replacement);
-      bindInventoryActions(this, replacement);
-      bindEntityPresentationActions(this, replacement);
+      bindCharacterCommerceActions(this, replacement);
+      bindInventoryActions(createInventoryActions(this), replacement); bindAreaActions(createAreaActions(this), replacement); bindSpotActions(createSpotActions(this), replacement);
+      bindEntityPresentationActions(createEntityPresentationActions(this), replacement);
       restoreFocusWithin(replacement, focusSnapshot);
     }
     this.applyTheme(false);
@@ -2234,7 +2229,7 @@ export class UIController {
       current.outerHTML = html;
       const replacement = [...root.querySelectorAll<HTMLElement>('[data-ui-area-nav]')].find(node => node.dataset.uiAreaNav === key);
       if (replacement instanceof HTMLButtonElement) {
-        bindAreaTravelButton(this, replacement);
+        bindAreaTravelButton(createAreaActions(this), replacement);
         restoreFocusWithin(replacement, focusSnapshot);
       }
     }
@@ -2264,8 +2259,8 @@ export class UIController {
       current.outerHTML = next.outerHTML;
       const replacement = this.findThemeHost(this.root, hostId);
       if (replacement) {
-        bindContactsActions(this, replacement);
-        bindEntityPresentationActions(this, replacement);
+        bindCharacterCommerceActions(this, replacement);
+        bindEntityPresentationActions(createEntityPresentationActions(this), replacement);
         for (const [key, element] of workspaceColumnScrollTargets(replacement)) {
           const scrollTop = scrollPositions.get(key);
           if (scrollTop !== undefined) element.scrollTop = scrollTop;
@@ -2634,13 +2629,13 @@ export class UIController {
   private bindActions(): void {
     this.bindEditorWorkbench();
     bindTopBarActions(this);
-    bindContactsActions(this);
-    bindThemeActions(this);
-    bindEntityPresentationActions(this);
-    bindStoryActions(this);
-    bindInventoryActions(this);
-    bindVariantTrainingActions(this);
-    bindSaveActions(this);
+    bindCharacterCommerceActions(this);
+    bindThemeActions(this.themeActionHost());
+    bindEntityPresentationActions(createEntityPresentationActions(this));
+    bindStoryActions(createStoryActions(this));
+    bindInventoryActions(createInventoryActions(this)); bindAreaActions(createAreaActions(this)); bindSpotActions(createSpotActions(this));
+    bindVariantTrainingActions(createVariantTrainingActions(this));
+    bindSaveActions(saveActionPorts(this), this.root);
     bindOperationActions(this);
   }
 
@@ -3256,7 +3251,6 @@ export class UIController {
       }
     }
     this.panelState.workspace = undefined;
-    this.panelState.storyEditor = this.storyEditor.state;
     return true;
   }
 
@@ -3831,7 +3825,6 @@ hasUnsubmittedAuthorInput(): boolean {
     const serviceTheme = this.serviceThemeOverride;
     const previousSession = this.workbench.session;
     const previousExplorerType = this.workbench.activeExplorerType;
-    const story = this.panelState.storyEditor;
     const frames = [...this.columnFrames];
     editorExplorerScroll(this.columns.node('editor-workbench/editor-explorer'), 'capture');
     this.captureActiveWorkbenchScroll();
@@ -3857,7 +3850,6 @@ hasUnsubmittedAuthorInput(): boolean {
       this.panelState.nextAreaSpotId = nextAreaSpotId;
       this.panelState.service = service;
       this.serviceThemeOverride = serviceTheme;
-      this.panelState.storyEditor = story;
       this.columnFrames.clear();
       for (const [key, frame] of frames) this.columnFrames.set(key, frame);
     };
@@ -5106,6 +5098,25 @@ hasUnsubmittedAuthorInput(): boolean {
     openSpotShopModalImpl(this, spotId);
   }
 
+  /** The controller owns portal creation, styles and shared load cancellation. */
+  themeActionHost():ThemeActionHost {
+    return {
+      root:this.root,
+      commands:{
+        activateTheme:group=>this.commands.activateTheme(group),
+        activateCustomTheme:id=>this.commands.activateCustomTheme(id),
+        setEntityThemeSlot:(key,slot)=>this.commands.setEntityThemeSlot(key,slot),
+      },
+      toast:{show:(text,level)=>this.toast.show(text,level)},
+      openLab:()=>this.themeTool.open(this),
+      requestUserTheme:trigger=>withSurfaceStyles(this,'theme',trigger,()=>this.openUserThemeEditor()),
+      applyEditorTheme:intent=>this.activeEditorTheme()?.applyEditorTheme(intent),
+      refreshTheme:()=>this.refreshTheme(),
+      clearServiceTheme:()=>{this.serviceThemeOverride=undefined;},
+      scheduleRender:()=>this.scheduleRender(),
+    };
+  }
+
   openUserThemeEditor(): void { openUserThemeEditorImpl(this); }
 
   /** Player preference, actually mounted page and independent editor experiment. */
@@ -5137,7 +5148,7 @@ hasUnsubmittedAuthorInput(): boolean {
   get mountedSelector(){return this.pageHost.selector;}
   get gamePageRenderer(){return this.pageHost.renderer;}
   get preferredNextTheme():boolean{return this.activeEditorTheme()?this.editorNextPreference:this.gamePagePreference==='next';}
-  isNextPageMounted(...keys:readonly import('../workspace/game-page-renderers').GamePageKey[]):boolean{
+  isNextPageMounted(...keys:readonly import('../workspace/game-page-contracts').GamePageKey[]):boolean{
     const {page,scope}=this.pageHost;
     return page?.renderer==='next'&&!!scope?.root&&this.root.contains(scope.root)&&keys.includes(gamePageKey(page.route));
   }
@@ -5148,7 +5159,7 @@ hasUnsubmittedAuthorInput(): boolean {
   private resolveGamePage(preference=this.gamePagePreference):GamePageResolution{
     const route=resolveAppRoute(this.panelState);
     if(!this.started&&route.kind==='game')return {renderer:'legacy',preference,route};
-    return selectGamePage(preference,route,undefined,this.panelState);
+    return selectGamePage(preference,route,gamePageRenderers,this.panelState);
   }
   private reconcileNextAreaNavigation():void {
     const state=this.panelState;
@@ -5433,7 +5444,7 @@ hasUnsubmittedAuthorInput(): boolean {
 
         }
         if(page.renderer==='next'&&page.implementation.bind){
-          own(page.implementation.bind(nextRoot,this,own,nextScope));
+          own(page.implementation.bind(nextRoot,createNextPageBindings(this,nextScope),own));
         }
       }
     });

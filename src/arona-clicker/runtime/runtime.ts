@@ -1,3 +1,4 @@
+import type { AuthorEditorFileSource, AuthorEditorFileVersion } from '../contracts/runtime/author-file-version';
 import type { OfflineActivation, OwnedOfflineActivation } from '../contracts/runtime/offline-production';
 import { progressOwner } from '../state/progress-owner';
 import { checkedOfflineTime, type OfflinePolicy } from '../services/world/offline-window';
@@ -76,14 +77,6 @@ export interface AronaClickerRuntimeOptions extends GameInstanceOptions {
 
 type WorkspaceApplySource = { readonly source: 'save' | 'saved'; readonly selected?: readonly SavedStamp[] };
 
-export type AuthorEditorFileSource = 'baseline';
-export interface AuthorEditorFileVersion {
-  readonly source: AuthorEditorFileSource;
-  readonly recordId: string;
-  readonly path: string;
-  readonly revision: number;
-  readonly recordEpoch: string;
-}
 
 function sameAuthorFileVersion(a: AuthorEditorFileVersion, b: AuthorEditorFileVersion): boolean {
   return a.source === b.source && a.recordId === b.recordId && a.path === b.path && a.revision === b.revision

@@ -1,8 +1,8 @@
 import { resolveStoryPresentationSession } from '../../workspace/story-presentation-session';
 import type { UIContext } from '../../runtime/context';
-import type { PanelState } from '../shared/app-shell';
+import type { PanelState } from '../../workspace/panel-state';
 import type { NextAreaModel } from '../world/next-area-model';
-import type { NextPagePart } from '../../workspace/game-page-renderers';
+import type { NextPagePart } from '../../workspace/game-page-contracts';
 import { buildNextVariantAvatarStack } from '../world/next-visual-layers';
 import { characterFacts } from '../../presentation/character-facts';
 import { renderAvatarSvg } from '../../presentation/avatar-renderer';
@@ -13,7 +13,7 @@ type Facts=NonNullable<ReturnType<typeof characterFacts>>;
 const mail='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 7 8-7"/></svg>';
 const back='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 5-7 7 7 7"/></svg>';
 const hero='<svg class="next-contact-hero-art" viewBox="0 0 320 144" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><g fill="#fff" opacity=".45"><path d="m150 144 98-144h24l-97 144Z"/><path d="M225 144 310 0h10v36l-65 108Z"/></g><g transform="translate(249 94) rotate(-12)" stroke="#b65a7e" stroke-width="1.5"><rect x="-43" y="-23" width="85" height="53" rx="8" fill="#fff5f9"/><path d="m-40-17 40 25 40-25M-39 25l26-27M39 25 14-2" fill="none" opacity=".65"/><rect x="-10" y="-42" width="60" height="32" rx="8" fill="#fffafd"/><path d="M2-30h35M2-23h24" fill="none" opacity=".65"/></g></svg>';
-export function nextContactBlocked(ctx:UIContext,state:PanelState):string{
+export function nextContactBlocked(ctx:UIContext,state:Pick<PanelState,'conversationVariantId'|'storyGate'|'storyReplay'>):string{
   const s=getForegroundInteractionStatus(ctx.game,state,'openAreaOverview');
   return s.allowed?'':s.reason==='ChoicePending'?'请先完成当前剧情选择':s.reason==='ConfirmationPending'?'请先确认或取消当前操作':'请先完成当前剧情演出';
 }
@@ -31,7 +31,7 @@ function avatar(ctx:UIContext,id:string,facts:Facts,part:string,sources:NextArea
   sources.push(stack);
   return '<span class="next-contact-avatar next-area-image-slot" data-next-image-part="'+e(part)+'" data-next-image-entity="variant:'+e(id)+'" data-next-image-fallback="initial">'+fallback+'</span>';
 }
-export function renderNextContactRow(ctx:UIContext,state:PanelState,variant:NonNullable<ReturnType<UIContext['game']['rosterSystem']['getVariant']>>,entry:NonNullable<ReturnType<UIContext['game']['rosterSystem']['getOwned']>>,facts:Facts,blocked:string,sources:NextAreaModel['sources']):string{
+export function renderNextContactRow(ctx:UIContext,state:Pick<PanelState,'workspace'|'getUnread'|'studentChats'>,variant:NonNullable<ReturnType<UIContext['game']['rosterSystem']['getVariant']>>,entry:NonNullable<ReturnType<UIContext['game']['rosterSystem']['getOwned']>>,facts:Facts,blocked:string,sources:NextAreaModel['sources']):string{
   const e=ctx.escapeHtml,workspace=state.workspace?.type==='contacts'?state.workspace:undefined;
   const selected=workspace?.selectedVariantId,owner=workspace?.conversationVariantId;
     const unread=state.getUnread?.(variant.id)??0, active=selected===variant.id;

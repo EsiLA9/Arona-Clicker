@@ -1,6 +1,6 @@
 # Task 0898 · PanelState 与工作区状态归属
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -30,11 +30,15 @@ app-shell.ts 同时声明 PanelState、各 WorkspaceState 和渲染函数。最�
 
 ## 7. 工作项
 
-- [ ] 核对入口、状态所有者、主责路径和行为对照。
-- [ ] 沿 0890 的路由输入迁出工作区联合类型和共享状态。
-- [ ] 从状态类型无法到达页面具体实现。
-- [ ] 回写验证、文件去向、保留理由与未验项。
+- [x] 核对入口、状态所有者、主责路径和行为对照。
+- [x] 沿 0890 的路由输入迁出工作区联合类型和共享状态。
+- [x] 从状态类型无法到达页面具体实现。
+- [x] 回写验证、文件去向、保留理由与未验项。
 
 ## 8. 施工记录
 
-待施工。
+- `app-shell.ts` 由声明/渲染混合文件变为 14 行外壳；仅接收 UIContext、PanelState、页面决议并调用实际渲染，不再转引内部状态类型。原消费者（包括测试）直导 `src/ui/workspace/panel-state.ts` 和 `workspace-state.ts`；ChatEntry/ChatTextEntry 归 `src/ui/flow/flow-entry.ts`，Gacha/Settings 浏览状态归 `page-local-state.ts`，其他状态沿已有所属模型直接引用。已经没有内部消费者从外壳导入状态。
+- PanelState 仍由 UIController 持有。新 `createPanelState()` 在无 DOM 环境独立构造，`resetPanelSessionState()` 将流、会话选择、导航临时状态恢复至相同默认值，并清空旧会话 StoryGate、SendGate、Banner，避免跨世界残留；保留 UI callback 和调用方掌握的 service/偏好。原 Controller 重置先取消 Replay、释放 AreaMap 与 Editor 资源，再清空状态、重置 ChatStream/Scroll；正式存档恢复仍由原接受回执流程恢复历史，再导航至 game。ShopSession、地图/作战提交门禁、datapack 配置草案、编辑器真实资源仍由相应已有宿主管理，不提前丢弃未决业务。删除无读者的 `panelState.storyEditor` 镜像及写/回滚镜像（实际工作台投影、StoryEditorController.state 仍各自保有真实状态；工作台导航失败的真实回滚链未改）。
+- 直接叶子比较实际用到字段，使用窄消费者输入：ChatStream、StoryPresentationSession、UISurfaceRuntime、Legacy settings/character/contacts/story/inventory/Area/AreaMap/map-entry/service 与 runtime-editor view、Next shop/gacha/inventory/settings/datapack/saves/AreaMap、增强行、设施行和通讯录行等。仍需组合 PanelState 的入口：Controller 的实际状态及生命周期重置；外壳和 workspace-renderer 的全页路由/帧构建（含普通游戏组合）；NextGamePage 协议全页 render/refresh/visualModel；Area/Contacts 的跨栏共享页面组合（下一组负责 host/呈现进一步分治）。不以复制状态替代原实例持有，也不改写真正 Runtime 业务状态。
+- 新 `tests/ui/workspace/panel-state.test.ts`（已加入 Git allowlist）无 DOM 通过 3 项：创建实例隔离、会话重置恢复默认导航与清除门控、纯页面策略选择。Group2 中实际 panel-state 传递的 12 文件/56 项定向集成全通过（renderer / page handoff / contacts / inventory / story directory / lobby selector / shop / gacha / datapack / saves / settings / panel-state）；保留旧会话测试和回执断言。改前对应 6 文件/24 项通过。最后对 mount owner 窄绑重跑 6 文件/31 项全通过（Area、Settings、Story、Shop、Gacha、handoff）。
+- 以 0889 atlas 的内部相对 import/export 边（含 type）实测，PanelState owner 可达 386 文件，均不含 UI 组件、控制器和具体页面注册表；旧外壳 fan-in 仅 2（Controller/测试，均真实 render）。本片状态类型无法到达具体页面实现。真实浏览器验收未运行；组末统一 TypeScript / 架构与全量验证。

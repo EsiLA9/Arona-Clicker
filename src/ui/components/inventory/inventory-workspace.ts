@@ -1,8 +1,11 @@
 import type { UIContext } from '../../runtime/context';
 import { renderItemDetail } from '../tooltip/tooltip';
 import { renderUIHost } from '../../presentation/presentation-service';
-import { renderWorkspaceFrame, type WorkspaceFrameSpec } from '../shared/workspace-frame';
-import type { PanelState } from '../shared/app-shell';
+import { renderWorkspaceFrame } from '../shared/workspace-frame';
+import type { WorkspaceFrameSpec } from '../../workspace/workspace-frame-contracts';
+import type { PanelState } from '../../workspace/panel-state';
+type InventoryPanelState = Pick<PanelState, 'inventoryWorkspace'>;
+
 import {
   createInventoryWorkspaceState,
   deriveInventoryRows,
@@ -105,7 +108,7 @@ function renderInspector(ctx: UIContext, state: InventoryWorkspaceState, rows: R
   return `<div class="inventory-workspace__inspector">${detail}<section class="inventory-trace"><div class="inventory-column-heading"><span class="eyebrow">EFFECT TRACE</span><strong>效果追踪</strong></div><p>全局运行时效果仍在游戏右栏“其他”面板中集中查看。</p><button type="button" class="toolbar-button" data-service="game">返回游戏</button></section></div>`;
 }
 
-export function createInventoryWorkspaceFrame(ctx: UIContext, state: PanelState): WorkspaceFrameSpec {
+export function createInventoryWorkspaceFrame(ctx: UIContext, state: InventoryPanelState): WorkspaceFrameSpec {
   const workspace = state.inventoryWorkspace ?? createInventoryWorkspaceState();
   const rows = deriveInventoryRows(
     ctx.game.registry.items,
@@ -122,6 +125,6 @@ export function createInventoryWorkspaceFrame(ctx: UIContext, state: PanelState)
   };
 }
 
-export function renderInventoryWorkspace(ctx: UIContext, state: PanelState): string {
+export function renderInventoryWorkspace(ctx: UIContext, state: InventoryPanelState): string {
   return renderWorkspaceFrame(ctx, createInventoryWorkspaceFrame(ctx, state));
 }

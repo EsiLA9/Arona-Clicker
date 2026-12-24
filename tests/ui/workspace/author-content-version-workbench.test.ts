@@ -9,7 +9,7 @@ import type { AuthorContentMode, AuthorContentRead } from '../../../src/data-ser
 import type { ContentId } from '../../../src/data-services/authoring/content-id';
 import { prepareAuthorDeclarationRestore } from '../../../src/data-services/authoring/author-declaration-restore';
 import type { UIContext } from '../../../src/ui/runtime/context';
-import type { WorkspaceColumnSpec } from '../../../src/ui/components/shared/workspace-frame';
+import type { WorkspaceColumnSpec } from '../../../src/ui/workspace/workspace-frame-contracts';
 
 vi.mock('../../../src/data-services/authoring/author-declaration-restore', () => ({
   prepareAuthorDeclarationRestore: vi.fn(),

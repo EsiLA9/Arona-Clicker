@@ -135,10 +135,13 @@ export async function runGameAreaHeroProof(api, {screenshot,prefer,openTheme}) {
   assert.notDeepEqual(rowAfter.output,rowBefore.output,'real upgrade did not change production projection');
   await screenshot('area-03c-facility-row-lv2',{...afterUpgrade,rowBefore,rowAfter});
   await clickVisible(service);
-  await wait(()=>visible('.app-modal[data-modal-template="spot-gacha"] .modal-panel'),'right-side real recruitment service did not open');
+  // Since 0836 this same player action navigates to a real Next page; only
+  // Legacy uses a modal. Never accept either renderer as a fallback here.
+  await wait(async()=>{const s=await state();return s.route.kind==='gacha'&&s.renderer==='next'&&s.preference==='next'&&s.area===main;},'Next did not open recruitment in the same area');
+  await wait(()=>visible('[data-next-gacha-page] [data-next-gacha-leave]'),'recruitment page has no return action');
+  assert.equal(await visible('.app-modal[data-modal-template="spot-gacha"]'),false,'Next opened the Legacy recruitment modal');
   await screenshot('area-03d-facility-row-service',await state());
-  await clickVisible('.app-modal[data-modal-template="spot-gacha"] .modal-close');
-  await wait(async()=>!await visible('.app-modal[data-modal-template="spot-gacha"]'),'service did not close');
+  await clickVisible('[data-next-gacha-leave]');
   await expect('game','next','next',main);
   assert.equal((await facilityEvidence()).selected,'false','service implicitly focused its facility');
 

@@ -1,28 +1,44 @@
-import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner,takeNextScrollTop,restoreNextScrollTop} from '../workspace/next-scroll';
-import type {UIController} from './controller';
+import {captureNextScrolls,restoreNextScrolls,takeNextScrollTop,restoreNextScrollTop} from '../workspace/next-scroll';
+import type { DurableHead } from '../../data-services/datapack/adoption-store';
+import type { ModalManager } from '../interaction/modal';
+import type { ToastService } from '../components/shared/toast';
+import type { PackCatalogReadModel } from '../../arona-clicker/contracts';
+
 import type {SavedProgressInspection,SavedProgressSummary} from '../../arona-clicker/runtime/saved-progress-summary';
 import {escapeHtml} from '../runtime/context';
 import {renderSavedInspection,savedTitle} from '../components/shared/next-saves-page';
-import {handleLoad,handleSave,handleResetSavedGame} from './controller-save';
-import {bindTopBarActions} from './controller-actions-topbar';
 import {sameDurableHead} from '../../data-services/datapack/adoption-store';
 
 /** One mounted save page. Actual formal write notifications are its only automatic
  * saved-summary refresh; no periodic reads of storage and no restore for preview. */
-const savesPositions=createNextScrollMemory<UIController>();
-export function bindNextSavesPage(ctrl:UIController,root:HTMLElement):()=>void{
-  const life=new AbortController(),port=ctrl.host.progress,positions=savesPositions(ctrl,nextScrollOwner(ctrl.game));
+export interface NextSavesPorts {
+  readonly positions:Map<string,number>;
+  readonly progress:{
+    inspectSavedProgress?():Promise<SavedProgressInspection>;
+    onSavedProgressChange?(observer:()=>void):()=>void;
+  };
+  readonly packs:Partial<Pick<PackCatalogReadModel,'getPackConfiguration'|'getPackCombinations'>>;
+  readonly modal:Pick<ModalManager,'open'|'close'>;
+  readonly toast:Pick<ToastService,'show'>;
+  currentSelection():{enabledIds:readonly string[];order:readonly string[]}|undefined;
+  contains(root:HTMLElement):boolean;
+  bindDetailActions(target:HTMLElement):void;
+  decoratePortal(dialog:HTMLElement):void;
+  save():Promise<void>;
+  load(selected:DurableHead):Promise<void>;
+  reset(selected?:DurableHead):Promise<void>;
+}
+export function bindNextSavesPage(ctrl:NextSavesPorts,root:HTMLElement):()=>void{
+  const life=new AbortController(),port=ctrl.progress,positions=ctrl.positions;
   restoreNextScrolls(root,positions);
   let previous:SavedProgressSummary|undefined,result:SavedProgressInspection|undefined;
   let busy=false,reading=false,requested=false,dialog:HTMLElement|undefined,stamp='';
-  const alive=()=>!life.signal.aborted&&root.isConnected&&ctrl.root.contains(root);
+  const alive=()=>!life.signal.aborted&&root.isConnected&&ctrl.contains(root);
   const field=(name:string)=>root.querySelector<HTMLElement>('[data-saves-'+name+']');
   const save=()=>root.querySelector<HTMLButtonElement>('[data-saves-action="save"]');
   function paint(){
     if(!alive()||!result)return;
-    const draft=ctrl.panelState.datapackWorkspace;
-    const configured=ctrl.host.packs.getPackConfiguration?.();
-    const selection=draft?{enabledIds:draft.draftEnabledIds,order:draft.draftOrder}:configured;
+    const selection=ctrl.currentSelection()??ctrl.packs.getPackConfiguration?.();
     const row=result.summary??previous;
     const enabledOrder=(config:{enabledIds:readonly string[];order:readonly string[]})=>{
       const ids=new Set(config.enabledIds);return [...new Set([...config.order,...config.enabledIds])].filter(id=>ids.has(id));
@@ -33,7 +49,7 @@ export function bindNextSavesPage(ctrl:UIController,root:HTMLElement):()=>void{
       :'没有可比较的数据包草案；以上为存档实际采用的组合。';
     // Reuse the pack service's formal running source projection (0859). A
     // changed package directory alone is not evidence of a damaged checkpoint.
-    const running=ctrl.host.packs.getPackCombinations?.().running;
+    const running=ctrl.packs.getPackCombinations?.().running;
     const environment=row&&running?.kind==='formal'
       ? running.adoptionId===row.identity.adoptionId
         ? '当前游戏与这份存档使用同一正式组合。'
@@ -43,16 +59,16 @@ export function bindNextSavesPage(ctrl:UIController,root:HTMLElement):()=>void{
     const nextStamp=JSON.stringify(view);
     if(stamp!==nextStamp){
       stamp=nextStamp;
-      for(const key of ['recent','list','detail'] as const){const target=field(key);if(!target)continue;const scroll=takeNextScrollTop(target);target.innerHTML=view[key];restoreNextScrollTop(target,scroll);if(key==='detail')bindTopBarActions(ctrl,target);}
+      for(const key of ['recent','list','detail'] as const){const target=field(key);if(!target)continue;const scroll=takeNextScrollTop(target);target.innerHTML=view[key];restoreNextScrollTop(target,scroll);if(key==='detail')ctrl.bindDetailActions(target);}
       field('count')!.textContent=view.count;field('write-status')!.textContent=view.writeStatus;
     }
     const saveButton=save();if(saveButton)saveButton.disabled=busy||!view.canSave;
-    root.querySelectorAll<HTMLButtonElement>('[data-saves-action="load"],[data-saves-action="reset"]').forEach(button=>{button.disabled=busy||(button.dataset.savesAction==='load'?!(result!.status==='saved'&&result!.canRestore):!(result!.status==='temporary'||result!.status==='saved'&&result!.canRestore));});
+    root.querySelectorAll<HTMLButtonElement>('[data-saves-action="load"],[data-saves-action="reset"]').forEach(button=>{button.disabled=busy||reading||(button.dataset.savesAction==='load'?!(result!.status==='saved'&&result!.canRestore):!(result!.status==='temporary'||result!.status==='saved'&&result!.canRestore));});
   }
   async function refresh(){
     if(!alive())return;
     if(reading){requested=true;return;}
-    reading=true;
+    reading=true;paint();
     try{
       const next:SavedProgressInspection=port.inspectSavedProgress?await port.inspectSavedProgress():{status:'temporary',canSave:false,canRestore:false} as const;
       if(!alive())return;
@@ -62,15 +78,15 @@ export function bindNextSavesPage(ctrl:UIController,root:HTMLElement):()=>void{
     }catch(error){
       if(!alive())return;
       result={status:'error',canSave:false,canRestore:false,message:error instanceof Error?error.message:String(error)};paint();
-    }finally{reading=false;if(requested&&alive()){requested=false;void refresh();}}
+    }finally{reading=false;if(requested&&alive()){requested=false;void refresh();}else if(alive())paint();}
   }
   async function perform(action:'save'|'load'|'reset',selected?:SavedProgressSummary){
     if(!alive()||busy)return;
     busy=true;paint();
     try{
-      if(action==='save')await handleSave(ctrl);
-      else if(action==='load'&&selected)await handleLoad(ctrl,selected.identity);
-      else if(action==='reset')await handleResetSavedGame(ctrl,selected?.identity);
+      if(action==='save')await ctrl.save();
+      else if(action==='load'&&selected)await ctrl.load(selected.identity);
+      else if(action==='reset')await ctrl.reset(selected?.identity);
     }finally{busy=false;if(alive()){paint();void refresh();}}
   }
   function confirm(action:'load'|'reset'){
@@ -90,7 +106,7 @@ export function bindNextSavesPage(ctrl:UIController,root:HTMLElement):()=>void{
         }
         void perform(action,selected);
       }});
-    ctrl.gamePagePortalDecorator()?.(dialog);
+    ctrl.decoratePortal(dialog);
   }
   root.addEventListener('click',e=>{
     const target=e.target instanceof Element?e.target.closest<HTMLButtonElement>('button[data-saves-action],button[data-saves-select]'):null;

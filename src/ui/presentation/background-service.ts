@@ -17,48 +17,8 @@ import {
 
 export { SYSTEM_COLOR_LAYER_ID };
 
-export interface BackgroundViewLayer {
-  id?: string;
-  kind: BackgroundLayerDef['kind'];
-  value: string;
-  opacity: number;
-  position: string;
-  size: string;
-  repeat: string;
-  blendMode: string;
-  attachment: string;
-  scale?: number;
-  rotation?: number;
-  enabled?: boolean;
-}
-
-export interface BackgroundDecorationView {
-  color?: string;
-  width?: number;
-  inset?: number;
-  opacity?: number;
-  style?: PresentationDecorationStyle;
-}
-
-export interface BackgroundView {
-  next?: boolean;
-  layers: readonly BackgroundViewLayer[];
-  systemColorLayerIgnored?: boolean;
-  shape?: PresentationShape;
-  cornerRadius?: number;
-  skewXDeg?: number;
-  decoration?: BackgroundDecorationView;
-  /**
-   * 多图层合成后的代表色与文字色判定；**惰性求值**（首次读取时才计算，
-   * 并按图层内容签名在 backgroundInkService 内记忆）。无可解析图层时为 null。
-   */
-  readonly ink?: BackgroundInk | null;
-  /**
-   * 该作用域的可信变量表；**仅当调用方传入 vars 时存在**。
-   * 宿主背景叠在本背景之上二次合成时复用它，保证同作用域内判定一致。
-   */
-  readonly themeVars?: VarLookup;
-}
+import type { BackgroundViewLayer, BackgroundDecorationView, BackgroundView } from './view-contracts';
+export type { BackgroundViewLayer, BackgroundDecorationView, BackgroundView } from './view-contracts';
 
 const SAFE_DECORATION_COLOR = /^(?:#[0-9a-f]{3,8}|(?:rgb|rgba|hsl|hsla)\([^;<>]+\)|var\(--[a-z0-9-]+\))$/i;
 

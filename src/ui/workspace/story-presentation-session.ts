@@ -1,11 +1,14 @@
-import type { GameReadModel } from '../../arona-clicker/contracts/runtime/runtime';
+import type { StoryQueryPort } from '../../arona-clicker/contracts/story/story-query';
 import type { SendState } from '../../arona-clicker/contracts/runtime/results';
-import type { PanelState } from '../components/shared/app-shell';
+import type { PanelState } from './panel-state';
+export type StoryPresentationState = Pick<PanelState, 'storyReplay' | 'studentChats' | 'chatEntries' | 'studentChatTexts' | 'chatTexts' | 'storyGate' | 'sendGate' | 'openingBanner' | 'workspace' | 'conversationVariantId'>;
+
 
 /** A mounted Story display is either an ordinary owner stream or one exact
  * authoritative isolated channel. An invalid channel is never an invitation
  * to send into the ordinary owner. This projection does not change game state. */
-export function resolveStoryPresentationSession(game:GameReadModel,state:PanelState,owner:string|null,includeChannel=true){
+export interface StoryPresentationReadPort {readonly story:Pick<StoryQueryPort,'getSendState'|'getPlaybackView'|'getReplayPlaybackView'|'getReplaySendState'>;}
+export function resolveStoryPresentationSession(game:StoryPresentationReadPort,state:StoryPresentationState,owner:string|null,includeChannel=true){
   const replay=includeChannel?state.storyReplay:undefined;
   const ordinaryEntries=owner?state.studentChats[owner]??[]:state.chatEntries;
   const ordinaryTexts=owner?state.studentChatTexts[owner]??[]:state.chatTexts;
@@ -25,6 +28,6 @@ export function resolveStoryPresentationSession(game:GameReadModel,state:PanelSt
     entries:privateReplay?replay.entries:ordinaryEntries,chatTexts:replay.chatTexts,sendState:game.story.getReplaySendState(channel!),
     readOnly:!!replay.completed||playback.phase==='idle',...gates};
 }
-export function currentStoryPresentation(game:GameReadModel,state:PanelState){
+export function currentStoryPresentation(game:StoryPresentationReadPort,state:StoryPresentationState){
   return resolveStoryPresentationSession(game,state,state.workspace?.type==='contacts'?state.workspace.conversationVariantId:state.workspace?.type==='story'?state.workspace.conversationOwner:state.conversationVariantId);
 }

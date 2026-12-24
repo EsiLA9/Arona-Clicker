@@ -99,7 +99,7 @@ it('explicit load/reset confirmation is cancellable, stale revisions cannot act,
   }finally{clean();}
 },60_000);
 
-it('temporary session offers no formal save or load and cancel does not reset it',async()=>{
+it('temporary session offers no formal save or load, cancel preserves it and confirm returns to selection',async()=>{
   const {game,root,q,click,open,clean}=await setup(false);
   try{
     await open();
@@ -108,6 +108,10 @@ it('temporary session offers no formal save or load and cancel does not reset it
     expect(q('[data-saves-write-status]').textContent).toContain('临时会话');
     click('[data-saves-action="reset"]');click('.app-modal .modal-close',document);
     expect(game.state.activeInit).toBe(DEFAULT_INIT_ID);
+    click('[data-saves-action="reset"]');click('[data-modal-action="saves-confirm"]',document);
+    await vi.waitFor(()=>expect(root.querySelector('[data-next-saves-page]')).toBeNull(),{timeout:5000});
+    expect(game.state.activeInit).toBe('');
+    expect(root.querySelector('.selector-shell')).toBeTruthy();
   }finally{clean();}
 },60_000);
 
@@ -141,5 +145,28 @@ it('visits the actual associated pack combination, keeps an unapplied draft and 
     click('[data-next-game-hud] [data-service="game"]');
     expect(root.querySelector('[data-next-saves-page]')).toBeNull();
     expect(game.state.activeInit).toBe(DEFAULT_INIT_ID);
+  }finally{clean();}
+},60_000);
+
+it('keeps an accepted write alive when its Next page is left, without posting feedback on the next surface',async()=>{
+  const {ui,game,root,q,click,open,clean}=await setup(true);
+  try{
+    let release!:()=>void;
+    const gate=new Promise<void>(resolve=>{release=resolve;});
+    const persist=game.persistProgress.bind(game);
+    const write=vi.spyOn(game,'persistProgress').mockImplementationOnce(async data=>{await gate;await persist(data);});
+    const toast=vi.spyOn(ui.toast,'show');
+    await open();
+    const before=(await game.inspectSavedProgress()).summary!.identity.saveRevision;
+    click('[data-saves-action="save"]');
+    expect(write).toHaveBeenCalledTimes(1);
+    ui.navigateToService('settings');ui.render();
+    expect(root.querySelector('[data-next-saves-page]')).toBeNull();
+    expect(root.querySelector('[data-next-settings-page]')).toBeTruthy();
+    release();
+    await vi.waitFor(async()=>expect((await game.inspectSavedProgress()).summary!.identity.saveRevision).toBeGreaterThan(before),{timeout:5000});
+    await new Promise<void>(done=>setTimeout(done,0));
+    expect(root.querySelector('[data-next-settings-page]')).toBeTruthy();
+    expect(toast).not.toHaveBeenCalledWith('存档已保存','success');
   }finally{clean();}
 },60_000);

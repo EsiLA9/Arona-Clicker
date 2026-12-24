@@ -1,5 +1,5 @@
 import type { UIContext } from '../../runtime/context';
-import type { NextPageRefresh } from '../../workspace/game-page-renderers';
+import type { NextPageRefresh } from '../../workspace/game-page-contracts';
 import { renderFacilityRow,facilityFactShape,facilityPurchaseFacts,facilityOutput } from './next-area-page';
 import type { NextAreaModel,NextAreaSpot } from './next-area-model';
 import { patchUnit,patchChild,sameSlots,setText,setAttr,setDisabled,setHidden } from '../../workspace/next-region-patch';

@@ -1,8 +1,10 @@
 import type { UIContext } from '../../runtime/context';
-import type { PanelState,WorkspaceReturnContext } from '../shared/app-shell';
+import type { PanelState } from '../../workspace/panel-state';
+type DirectoryPanelState = Pick<PanelState, 'storyReplay' | 'studentChats' | 'chatEntries' | 'studentChatTexts' | 'chatTexts' | 'storyGate' | 'sendGate' | 'openingBanner' | 'workspace' | 'conversationVariantId'>;
+
+import type { WorkspaceReturnContext } from '../../workspace/workspace-state';
 import type { WorkspaceRoute } from '../../workspace/workspace-router';
-import type { NextPageRefresh,NextPagePart } from '../../workspace/game-page-renderers';
-import type { UIController } from '../../controller/controller';
+import type { NextPageRefresh, NextPagePart } from '../../workspace/game-page-contracts';
 import type { StoryDirectoryNode,StoryDirectoryEntry } from '../../../arona-clicker/content/story/story-directory';
 import { storyDirectoryTrail,storyDirectoryEntryDetails,renderStoryDirectoryEntryDetails,renderStoryDirectoryOverview } from '../../columns/story-navigation';
 import { renderNextGameHud } from '../shared/next-game-hud';
@@ -15,7 +17,7 @@ import { resolveStoryPresentationSession } from '../../workspace/story-presentat
 import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner} from '../../workspace/next-scroll';
 import { setText,updateRegion } from '../../workspace/next-region-patch';
 
-function projection(ctx:UIContext,state:PanelState){
+function projection(ctx:UIContext,state:DirectoryPanelState){
   const w=state.workspace?.type==='story'?state.workspace:undefined;
   const roots=ctx.game.story.getStoryDirectory(),trail=storyDirectoryTrail(roots,w?.navPath??[]);
   const directory=trail[trail.length-1];
@@ -97,7 +99,7 @@ function right(ctx:UIContext,v:Projection):string{
 function centerIdentity(v:Projection):string{
   return JSON.stringify([v.mode,v.path,v.live?v.session.owner:null,v.live?v.session.replayId:null,v.live?v.session.runId:null,v.gate?.storyId??null]);
 }
-export function renderNextStoryWorkspace(ctx:UIContext,state:PanelState,_route:WorkspaceRoute):string{
+export function renderNextStoryWorkspace(ctx:UIContext,state:DirectoryPanelState,_route:WorkspaceRoute):string{
   const v=projection(ctx,state),e=ctx.escapeHtml;
   return '<main class="next-area-page next-story-workspace" data-next-story-workspace data-next-story-center-identity="'+e(centerIdentity(v))+'">'+
     renderNextGameHud('故事目录',{back:{label:'返回来源',attrs:'data-story-workspace-leave data-next-wave-navigation'}})+
@@ -108,10 +110,9 @@ export function renderNextStoryWorkspace(ctx:UIContext,state:PanelState,_route:W
 // Keep only view position, keyed by the real source object and exact directory placement.
 const scrollMemory=createNextScrollMemory<WorkspaceReturnContext>();
 const scrollSelector='.next-story-scroll[data-ui-scroll-key]';
-export function bindNextStoryWorkspace(root:HTMLElement,ctrl:UIController):()=>void{
-  const w=ctrl.panelState.workspace;
-  if(w?.type!=='story')return ()=>{};
-  const map=scrollMemory(w.returnContext,nextScrollOwner(ctrl.game));
+export function bindNextStoryWorkspace(root:HTMLElement,source:WorkspaceReturnContext|undefined,owner:string):()=>void{
+  if(!source)return ()=>{};
+  const map=scrollMemory(source,owner);
   restoreNextScrolls(root,map,undefined,scrollSelector,true);
   return ()=>captureNextScrolls(root,map,undefined,scrollSelector);
 }

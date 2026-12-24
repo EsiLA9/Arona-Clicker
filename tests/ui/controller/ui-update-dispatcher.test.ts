@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PanelState } from '../../../src/ui/components/shared/app-shell';
+import type { PanelState } from '../../../src/ui/workspace/panel-state';
 import { UISurfaceRuntime } from '../../../src/ui/update/ui-surface';
 import { UIUpdateDispatcher, type UIUpdateSink } from '../../../src/ui/update/ui-update-dispatcher';
 import type { UIUpdate, UIUpdateApplyResult, UIUpdateRequest } from '../../../src/ui/update/ui-update-types';

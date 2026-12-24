@@ -1,5 +1,7 @@
 import type { UIContext } from '../../runtime/context';
-import type { PanelState } from '../shared/app-shell';
+import type { PanelState } from '../../workspace/panel-state';
+type AreaEnhancementState = Pick<PanelState, 'nextAreaEnhancementId' | 'nextAreaEnhancementFeedback'>;
+
 import type { EnhancementDef } from '../../../data-services/contracts/enhancement';
 import { visibleEnhancementCardIds,enhMultiplierLabel } from '../inventory/enhancements';
 import { getEnhancementReveal,describeCondition,conditionMet } from '../tooltip/tooltip';
@@ -58,7 +60,7 @@ function summary(ctx:UIContext,id:string){
     scope:reveal.utilityKnown?scopeText(ctx,def):'',
     status:owned?'已获得':reason??'可购买'};
 }
-function renderRow(ctx:UIContext,state:PanelState,id:string,stack:NextVisualStack|undefined):string{
+function renderRow(ctx:UIContext,state:AreaEnhancementState,id:string,stack:NextVisualStack|undefined):string{
   const row=summary(ctx,id);
   if(!row)return '';
   const {def,reveal,owned,name,description,effect,scope,status,price,reason,costs,enabled}=row,e=ctx.escapeHtml;
@@ -92,7 +94,7 @@ function renderRow(ctx:UIContext,state:PanelState,id:string,stack:NextVisualStac
       <span class="next-area-enh-price">${owned?'已激活':e(price)}</span><svg viewBox="0 0 24 24" aria-hidden="true" height="16" width="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5l7 7-7 7"/></svg>
     </button>${detail}</article>`;
 }
-export function renderNextAreaEnhancements(ctx:UIContext,state:PanelState,sources:readonly NextVisualStack[]):string{
+export function renderNextAreaEnhancements(ctx:UIContext,state:AreaEnhancementState,sources:readonly NextVisualStack[]):string{
   const ids=nextVisibleEnhancementIds(ctx);
   const owned=ctx.view.unlockedEnhancements.filter(id=>ctx.game.registry.enhancements.get(id)?.attachment?.kind!=='global').length;
   const globals=[...ctx.game.registry.enhancements.values()].filter(e=>e.attachment?.kind==='global');

@@ -3,10 +3,9 @@ import type {
   StoryPreviewCheck, StoryPreviewDecision, StoryPreviewRequirement, StoryAuthoringPreviewProjection,
 } from '../../arona-clicker/contracts/runtime/story-authoring';
 import { renderWorkspaceTitlebar } from '../components/shared/workspace-titlebar';
-import type { WorkspaceFrameSpec, WorkspaceColumnSpec } from '../components/shared/workspace-frame';
-import {
-  renderChatEntry, renderChatTexts, renderCurrentStory, renderStoryClickAppearance, renderStoryNodePlacement, type ChatTextEntry,
-} from '../components/story/story';
+import type { WorkspaceFrameSpec, WorkspaceColumnSpec } from '../workspace/workspace-frame-contracts';
+import { renderChatEntry, renderChatTexts, renderCurrentStory, renderStoryClickAppearance, renderStoryNodePlacement } from '../components/story/story';
+import type { ChatTextEntry } from '../flow/flow-entry';
 import { BANNER_ANIMATION_MS, renderOpeningBanner } from '../components/story/story-gate';
 import { buildBackgroundView, renderBackground } from '../presentation/background-service';
 import { describeConditionLeaf } from '../presentation/condition-presentation';

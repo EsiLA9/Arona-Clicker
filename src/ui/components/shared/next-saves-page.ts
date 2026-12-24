@@ -1,6 +1,8 @@
 import type {UIContext} from '../../runtime/context';
-import type {PanelState} from './app-shell';
-import type {NextPageRefresh} from '../../workspace/game-page-renderers';
+import type { PanelState } from '../../workspace/panel-state';
+type SavesPageState = Pick<PanelState, 'conversationVariantId' | 'storyGate' | 'storyReplay' | 'workspace' | 'workspaceNavigation' | 'areaMapSession' | 'nextAreaSpotId' | 'rightTab'>;
+
+import type { NextPageRefresh } from '../../workspace/game-page-contracts';
 import type {SavedProgressSummary,SavedProgressInspection} from '../../../arona-clicker/runtime/saved-progress-summary';
 import {renderNextGameHud} from './next-game-hud';
 import {areaArt,visualOwner} from '../world/next-area-page';
@@ -8,8 +10,8 @@ import {buildNextAreaModel} from '../world/next-area-model';
 import type {NextPageVisualModel} from '../world/next-visual-layers';
 
 const archiveArt='<svg viewBox="0 0 280 130" aria-hidden="true" fill="none"><path d="M167 5 55 125h65L232 5zM245 5l-83 120h50L279 23V5" fill="currentColor" opacity=".1"/><g transform="translate(78 20) rotate(-7 62 44)" stroke="currentColor" stroke-width="2"><rect x="11" y="12" width="111" height="78" rx="9" fill="currentColor" opacity=".12"/><rect x="4" y="3" width="111" height="78" rx="9" stroke-width="3"/><path d="M19 58l20-16 20 9 22-25 20 28M20 63h80M20 18h45M20 25h30"/></g></svg>';
-function liveModel(ctx:UIContext,state:PanelState){return buildNextAreaModel(ctx,state,{parts:[]});}
-export function nextSavesVisualModel(ctx:UIContext,state:PanelState):NextPageVisualModel{
+function liveModel(ctx:UIContext,state:SavesPageState){return buildNextAreaModel(ctx,state,{parts:[]});}
+export function nextSavesVisualModel(ctx:UIContext,state:SavesPageState):NextPageVisualModel{
   return {sources:liveModel(ctx,state).sources.filter(stack=>stack.part==='area-cover')};
 }
 function liveCurrent(ctx:UIContext,model:ReturnType<typeof liveModel>):string{
@@ -19,7 +21,7 @@ function liveCurrent(ctx:UIContext,model:ReturnType<typeof liveModel>):string{
     +areaArt(ctx,a?.utilityKnown?a.id:'','area-cover')+'<div class="next-area-hero-open"><span><small>正在游玩的进度</small><strong>'+e(init)+'</strong></span></div></div>'
     +'<div class="next-saves-live-facts"><dl><div><dt>当前区域</dt><dd data-saves-live-area>'+e(a?.name??'尚未进入')+'</dd></div><div><dt>已推进</dt><dd data-saves-live-frames>'+ctx.formatNumber(ctx.view.totalFrames)+' 帧</dd></div></dl><p>现场进度与最近保存可能不同。</p></div>';
 }
-export function renderNextSavesPage(ctx:UIContext,state:PanelState):string{
+export function renderNextSavesPage(ctx:UIContext,state:SavesPageState):string{
   return '<main class="next-area-page next-saves-page" data-next-saves-page>'
     +renderNextGameHud('存档管理',{back:{label:'返回上一页',attrs:'data-service="game" data-next-wave-navigation'}})
     +'<div class="next-area-layout next-saves-layout">'

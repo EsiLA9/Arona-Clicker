@@ -18,7 +18,7 @@ import { editorExplorerKindFilter, type EditorExplorerDescription } from '../wor
 import { renderEditorReviewFields, renderEditorReviewSection } from '../workspace/editor-review';
 import type { UIContext } from '../runtime/context';
 import { createEditorWorkspaceColumn } from '../workspace/editor-workspace-frame';
-import type { WorkspaceColumnSpec } from '../components/shared/workspace-frame';
+import type { WorkspaceColumnSpec } from '../workspace/workspace-frame-contracts';
 import { editorLayout } from '../workspace/editor-workspace';
 import { patchEditorDOM } from '../workspace/editor-dom';
 import { renderWorkingListButton, type openWorkingListDialog } from '../workspace/working-list-controls';

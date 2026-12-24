@@ -1,6 +1,6 @@
-import { entityKeyOf, type EntityThemeOption } from '../../../arona-clicker/services/progression/color-system';
+import { entityKeyOf, type ColorEntityThemeOption as EntityThemeOption } from '../../../arona-clicker/contracts/progression/color-query';
 import type { EntityThemeSlot } from '../../../engine/types/theme';
-import type { UIContext } from '../../runtime/context';
+import type { ViewFormatting } from '../../presentation/view-format';
 
 export { entityKeyOf };
 
@@ -18,7 +18,7 @@ export function slotFromOption(opt: EntityThemeOption): EntityThemeSlot | null {
  * 未解锁的设计渲染为禁用态（locked）。
  */
 export function renderEntityThemeOptions(
-  ctx: UIContext,
+  ctx: Pick<ViewFormatting,'escapeHtml'>,
   entityKey: string,
   options: EntityThemeOption[],
 ): string {

@@ -1,5 +1,5 @@
 import type { UIContext } from '../../runtime/context';
-import type { PanelState } from '../shared/app-shell';
+import type { PanelState } from '../../workspace/panel-state';
 import { resolveEntityPresentation } from '../presentation/entity-presentation';
 import { getAreaReveal, getSpotReveal, getSpotYieldBreakdown } from '../tooltip/tooltip';
 import { getForegroundInteractionStatus } from '../../workspace/foreground-interaction';

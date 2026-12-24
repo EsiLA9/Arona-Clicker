@@ -10,31 +10,11 @@ import { characterFacts } from '../presentation/character-facts';
 import { createUIContext } from '../runtime/context';
 import { refreshRevealIfChanged } from './controller-core';
 import type { UIController } from './controller';
-import { refreshCultivation } from './controller-actions-contacts';
-import type { StoryStartResult } from '../../arona-clicker/contracts/runtime/results';
+import { refreshCultivation } from './controller-actions-growth';
+import { createGrowthActions } from './action-ports';
 import type { StoryStartContext } from '../../data-services/contracts/story-node';
 
-// The engine can emit presentation facts synchronously before replayStory
-// returns its receipt. Only this initiating UI waits; unrelated game events
-// and already-active replay channels retain their usual delivery path.
-const startingReplay = new WeakMap<UIController, Array<{ channel: string; present: () => void }>>();
-
-export function runConfirmedStoryReplay(ctrl: UIController, run: () => StoryStartResult): StoryStartResult {
-  const earlier = startingReplay.get(ctrl);
-  const events: NonNullable<typeof earlier> = [];
-  startingReplay.set(ctrl, events);
-  let result: StoryStartResult;
-  try { result = run(); }
-  finally {
-    if (earlier) startingReplay.set(ctrl, earlier);
-    else startingReplay.delete(ctrl);
-  }
-  if (result.success && result.replayId) {
-    ctrl.deliverPendingRewardsBeforeStory();
-    for (const { channel, present } of events) if (channel === result.replayId) present();
-  }
-  return result;
-}
+import { deferReplayPresentation } from './story-replay-delivery';
 
 export function routeToStoryContext(ctrl: UIController, context: StoryStartContext, isolated = false): void {
   if (context.type === 'chara') {
@@ -99,11 +79,9 @@ export function bindEvents(ctrl: UIController): () => void {
   };
   const present = (event: { type: string;replayId?:string;runId?:string }, apply: () => void): void => {
     if (disposed) return;
-    const queued = startingReplay.get(ctrl);
     const channel = 'replayId' in event ? event.replayId : undefined;
-    if (queued && typeof channel === 'string' && channel !== ctrl.panelState.storyReplay?.replayId) {
-      queued.push({ channel, present: () => { if (!disposed&&accepts(event)) apply(); } });
-    } else if(accepts(event))apply();
+    if (deferReplayPresentation(ctrl,channel,ctrl.panelState.storyReplay?.replayId,()=>{if(!disposed&&accepts(event))apply();}))return;
+    if(accepts(event))apply();
   };
   const on: typeof ctrl.host.events.observe = (type, handler) =>
     subscribe(() => ctrl.host.events.observe(type, event => present(event, () => handler(event))));
@@ -395,13 +373,13 @@ export function bindEvents(ctrl: UIController): () => void {
   });
   on('characterAcquired', event => {
     if (event.type !== 'characterAcquired') return;
-    refreshCultivation(ctrl,event.variantId);
+    refreshCultivation(createGrowthActions(ctrl),event.variantId);
     refreshCharacterCollectionOnce();
   });
   // 好感跨级 → 该角色对话空间聊天流 reward 风格提示行（第一迭代唯一升级播报）
   on('characterProgressChanged', event => {
     if (event.type !== 'characterProgressChanged') return;
-    refreshCultivation(ctrl, event.variantId);
+    refreshCultivation(createGrowthActions(ctrl), event.variantId);
     refreshCharacterCollectionOnce();
     if (event.domain !== 'affection') return;
     if (!((event.after ?? 0) > (event.before ?? 0))) return;

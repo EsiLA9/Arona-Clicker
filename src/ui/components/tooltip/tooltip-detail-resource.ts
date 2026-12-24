@@ -4,10 +4,10 @@
 // ============================================================
 
 import { formatEconomyAmount } from './economy-format';
-import { UIContext } from '../../runtime/context';
+import type { ResourceTooltipContext } from './tooltip-read-context';
 
 /** 生成资源（Resource）的详情信息面板 HTML：当前值 + 按需统计。 */
-export function renderResourceDetail(ctx: UIContext, resourceId: string): string {
+export function renderResourceDetail(ctx: ResourceTooltipContext, resourceId: string): string {
   const { game, view } = ctx;
   const value = view.resources[resourceId] ?? 0;
   const initId = view.activeInit;

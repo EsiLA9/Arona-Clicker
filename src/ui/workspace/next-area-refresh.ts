@@ -1,6 +1,6 @@
 import { renderNextContactRegions } from '../components/character/next-contacts-page';
 import type { UIContext } from '../runtime/context';
-import type { NextPageRefresh, NextPagePart } from './game-page-renderers';
+import type { NextPageRefresh, NextPagePart } from './game-page-contracts';
 import { renderNextAreaRegionsFromModel } from '../components/world/next-area-page';
 import { buildNextAreaModel,type NextAreaModel } from '../components/world/next-area-model';
 import { updateRegion,setText,setAttr } from './next-region-patch';

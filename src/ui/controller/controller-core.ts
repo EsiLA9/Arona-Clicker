@@ -6,8 +6,8 @@
 
 import type { SaveData } from '../../arona-clicker/contracts/runtime/save-data';
 import { createUIContext } from '../runtime/context';
-import type { ChatEntry } from '../components/story/story';
-import { createWorkspaceNavigation } from '../workspace/workspace-router';
+import type { ChatEntry } from '../flow/flow-entry';
+import { resetPanelSessionState } from '../workspace/panel-state';
 
 /** 每个聊天沙盒（含一般聊天）持久化的历史条数上限。 */
 export const MAX_CHAT_HISTORY = 60;
@@ -121,25 +121,7 @@ export function resetSessionPanel(ctrl: UIController): void {
   if (ctrl.panelState.storyReplay?.replayId) ctrl.commands.cancelReplayStory(ctrl.panelState.storyReplay.replayId);
   ctrl.areaMaps.release();
   ctrl.endEditorSession();
-  ctrl.panelState.nextAreaSpotId=undefined;
-  ctrl.panelState.nextAreaEnhancementId=undefined;ctrl.panelState.nextAreaEnhancementFeedback=undefined;
-  ctrl.panelState.workspaceNavigation = createWorkspaceNavigation();
-  ctrl.panelState.leftTab = 'area';
-  ctrl.panelState.centerTab = 'chat';
-  ctrl.panelState.rightTab = 'spot';
-  ctrl.panelState.workspace = undefined;
-  ctrl.panelState.chatEntries = [];
-  ctrl.panelState.chatTexts = [];
-  ctrl.panelState.inventoryWorkspace = undefined;
-  ctrl.panelState.nextGacha = undefined;
-  // 彻底重置会话级 UI 状态：退出对话空间、清空选中差分与各学生聊天流，
-  // 避免新游戏 / 读档后残留上一会话的角色聊天记录或对话空间视图。
-  ctrl.panelState.conversationVariantId = null;
-  ctrl.panelState.selectedVariantId = null;
-  ctrl.panelState.studentChats = {};
-  ctrl.panelState.studentChatTexts = {};
-  ctrl.panelState.storyNavPath = [];
-  ctrl.panelState.storyReplay = undefined;
+  resetPanelSessionState(ctrl.panelState);
   ctrl.chat.reset();
   ctrl.scroll.reset();
 }

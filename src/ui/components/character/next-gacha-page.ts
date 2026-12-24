@@ -1,10 +1,11 @@
 import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner} from '../../workspace/next-scroll';
-import type {UIController} from '../../controller/controller';
 import type { UIContext } from '../../runtime/context';
-import type { PanelState } from '../shared/app-shell';
-import type { NextPageRefresh } from '../../workspace/game-page-renderers';
+import type { PanelState } from '../../workspace/panel-state';
+type GachaPageState = Pick<PanelState, 'nextGacha'>;
+
+import type { NextPageRefresh } from '../../workspace/game-page-contracts';
 import type { GachaQuote,PullBatch } from '../../../arona-clicker/contracts/economy/gacha-query';
-import type { CommerceDisplay,CommerceHistoryEntry } from '../../../arona-clicker/contracts/economy/commerce-history';
+import type { CommerceHistoryEntry } from '../../../arona-clicker/contracts/economy/commerce-history';
 import type { GachaPoolDef } from '../../../data-services/contracts/gacha-pool';
 import { renderNextGameHud } from '../shared/next-game-hud';
 import { resolveEntityPresentation } from '../presentation/entity-presentation';
@@ -16,14 +17,7 @@ import { accountLabel,actualCharges,commerceRejected } from '../../controller/co
 import { formatEconomyAmount } from '../tooltip/economy-format';
 import { patchChild } from '../../workspace/next-region-patch';
 
-type StoredPull=Extract<CommerceDisplay,{kind:'gacha.pull'}>['pulls'][number];
-type KnownPull=Pick<StoredPull,'operationId'|'variantId'|'duplicate'|'shards'|'ledger'>;
-export type GachaVisitBatch={ id:string;poolId:string;worldProgressId:string|null;requested:number;results:readonly KnownPull[];status:'committed'|'stopped'|'indeterminate'|'persisted';message?:string;uncertainUnit?:string };
-export interface NextGachaPageState {
-  id:string;spotId?:string;scope:'own'|'global';poolId:string|null;
-  recent:GachaVisitBatch[];busy:boolean;uncertain:boolean;
-  displayedOffers?:Readonly<Record<number,GachaQuote>>;
-}
+import type { NextGachaPageState, GachaVisitBatch, KnownPull } from '../../workspace/page-local-state';
 const shown=new WeakMap<HTMLButtonElement,GachaQuote>();
 export function nextGachaShownOffer(button:HTMLButtonElement):GachaQuote|undefined{return shown.get(button);}
 export function installNextGachaOffers(root:HTMLElement,state:NextGachaPageState):void{
@@ -112,7 +106,7 @@ function visuals(ctx:UIContext,v:Projection):NextPageVisualModel{
   }
   return {sources};
 }
-export function nextGachaVisualModel(ctx:UIContext,state:PanelState):NextPageVisualModel{
+export function nextGachaVisualModel(ctx:UIContext,state:GachaPageState):NextPageVisualModel{
   return state.nextGacha?visuals(ctx,project(ctx,state.nextGacha)):{sources:[]};
 }
 function renderLeft(ctx:UIContext,v:Projection):string{
@@ -159,7 +153,7 @@ function renderResults(ctx:UIContext,v:Projection):string{
   const e=ctx.escapeHtml,rows=batches(ctx,v);
   return `<div class="next-gacha-results-body" data-ui-key="gacha-results:${e(v.w.poolId??'empty')}">${rows.map((batch,index)=>`<article class="next-gacha-batch" data-ui-key="batch:${e(batch.id)}" data-next-motion-piece="gacha-batch:${e(batch.id)}"><header><strong>${index===0?'最新确认':'本次访问'}</strong><small>${batch.status==='persisted'?'已保存记录':'本次访问 · 实际回执'}</small></header><p>${e(batchSummary(ctx,batch))}</p>${batchNote(ctx,batch)?'<small>'+e(batchNote(ctx,batch))+'</small>':''}<details data-ui-key="batch-details:${e(batch.id)}"${index===0?' open':''}><summary>已知成员 · ${batch.results.length}</summary><div class="next-gacha-result-list">${batch.results.map(pull=>`<div class="next-gacha-result" data-ui-key="pull:${e(pull.operationId)}">${portrait(ctx,pull.variantId,resultPart(batch,pull),undefined,42)}<div><strong>${e(characterFacts(ctx.game,{kind:'variant',id:pull.variantId},'collected')?.name??ctx.game.rosterSystem.getVariant(pull.variantId)?.displayName??pull.variantId)}</strong><small>${pull.duplicate?'重复 · 碎片 +'+pull.shards:'新招募'}</small></div></div>`).join('')}</div></details></article>`).join('')||'<div class="next-gacha-empty"><strong>暂无本池近期记录</strong><p>实际抽取完成后，已确认的结果将在这里显示。</p></div>'}<p class="next-gacha-history-note">保存进度仅保留最近一批抽取回执；本次访问的已知结果临时显示，不构成完整历史，也不区分来源设施。</p></div>`;
 }
-export function renderNextGachaPage(ctx:UIContext,state:PanelState):string{
+export function renderNextGachaPage(ctx:UIContext,state:GachaPageState):string{
   const v=project(ctx,state.nextGacha!),quotes=offers(ctx,v);v.w.displayedOffers=quotes;
   return `<main class="next-area-page next-gacha-page" data-next-gacha-page data-next-gacha-session="${ctx.escapeHtml(v.w.id)}">${renderNextGameHud('招募补给',{back:{label:'返回原处',attrs:'data-next-gacha-leave data-next-wave-navigation'}})}
   <div class="next-area-layout"><aside class="next-area-column next-gacha-scroll" data-next-gacha-left data-next-motion-clip="gacha-left">${renderLeft(ctx,v)}</aside><section class="next-area-column" data-next-gacha-center data-next-motion-clip="gacha-center"><header class="next-gacha-bar"><strong>卡池概述</strong></header>${renderCenter(ctx,v,quotes)}</section><aside class="next-area-column" data-next-motion-clip="gacha-right"><header class="next-gacha-bar"><strong>近期招募结果</strong></header><div class="next-gacha-scroll" data-next-gacha-results data-next-motion-clip="gacha-results">${renderResults(ctx,v)}</div></aside></div></main>`;
@@ -171,9 +165,9 @@ function gachaPosition(node:HTMLElement):string{
   if(node.hasAttribute('data-next-gacha-results'))return 'results:'+(node.firstElementChild as HTMLElement|undefined)?.dataset.uiKey;
   return 'pool:'+node.closest<HTMLElement>('[data-next-gacha-current]')?.dataset.nextGachaCurrent;
 }
-export function bindNextGachaPositions(root:HTMLElement,ctrl:UIController):()=>void{
-  const w=ctrl.panelState.nextGacha;if(!w)return ()=>{};
-  const positions=gachaPositions(w,nextScrollOwner(ctrl.game));restoreNextScrolls(root,positions,gachaPosition,gachaScrollSelector);
+export function bindNextGachaPositions(root:HTMLElement,source:NextGachaPageState|undefined,owner:string):()=>void{
+  if(!source)return ()=>{};
+  const positions=gachaPositions(source,owner);restoreNextScrolls(root,positions,gachaPosition,gachaScrollSelector);
   return ()=>captureNextScrolls(root,positions,gachaPosition,gachaScrollSelector);
 }
 function updatePart(root:HTMLElement,selector:string,child:string,markup:string,update:NextPageRefresh):void{

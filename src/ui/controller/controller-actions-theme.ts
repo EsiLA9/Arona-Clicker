@@ -2,35 +2,46 @@
 // ui/controller-actions-theme.ts — UI 控制器：主题选择与实体主题槽事件
 // ============================================================
 
-import { openThemeLab } from './theme-lab';
-import type { UIController } from './controller';
-import { withSurfaceStyles } from '../utilities/surface-styles';
+import type { GameCommands } from '../../arona-clicker/contracts/runtime/runtime';
+import type { ToastLevel } from '../components/shared/toast';
+
+export interface ThemeActionHost {
+  readonly root: ParentNode;
+  readonly commands: Pick<GameCommands,'activateTheme'|'activateCustomTheme'|'setEntityThemeSlot'>;
+  readonly toast: { show(text:string,level?:ToastLevel):void };
+  openLab():void;
+  requestUserTheme(trigger:Element):void;
+  applyEditorTheme(intent:{kind:'color-group';groupId:string|null}|{kind:'custom'}):boolean|undefined;
+  refreshTheme():void;
+  clearServiceTheme():void;
+  scheduleRender():void;
+}
 
 /** 绑定主题交互事件（render 后调用）。 */
-export function bindThemeActions(ctrl: UIController, scope: ParentNode = ctrl.root): void {
+export function bindThemeActions(ctrl: ThemeActionHost, scope: ParentNode = ctrl.root): void {
   scope.querySelectorAll<HTMLButtonElement>('[data-theme-lab]').forEach(button => {
     button.onclick = () => {
       ctrl.root.querySelector<HTMLButtonElement>('[data-theme-float-close]')?.click();
-      openThemeLab(ctrl);
+      ctrl.openLab();
     };
   });
   scope.querySelectorAll<HTMLButtonElement>('[data-open-user-theme]').forEach(button => {
-    button.addEventListener('click', () => withSurfaceStyles(ctrl, 'theme', button, () => ctrl.openUserThemeEditor()));
+    button.addEventListener('click', () => ctrl.requestUserTheme(button));
   });
   // 主题切换：激活某色彩组（统一走 ownership 闸门，null = 恢复默认）。
   scope.querySelectorAll<HTMLButtonElement>('[data-activate-group]').forEach(button => {
     button.addEventListener('click', () => {
       const groupId = button.dataset.activateGroup || null;
-      const editor = ctrl.activeEditorTheme();
-      if (editor) {
-        if (editor.applyEditorTheme({ kind: 'color-group', groupId })) ctrl.refreshTheme();
+      const editorChanged = ctrl.applyEditorTheme({ kind: 'color-group', groupId });
+      if (editorChanged !== undefined) {
+        if (editorChanged) ctrl.refreshTheme();
         return;
       }
       if (!ctrl.commands.activateTheme(groupId)) {
         ctrl.toast.show('该色彩组尚未解锁', 'error');
         return;
       }
-      ctrl.serviceThemeOverride = undefined;
+      ctrl.clearServiceTheme();
       ctrl.toast.show(groupId ? '主题已切换' : '已恢复默认主题', 'success');
       ctrl.scheduleRender();
     });
@@ -38,16 +49,16 @@ export function bindThemeActions(ctrl: UIController, scope: ParentNode = ctrl.ro
   scope.querySelectorAll<HTMLButtonElement>('[data-activate-custom-theme]').forEach(button => {
     button.addEventListener('click', () => {
       const customThemeId = button.dataset.activateCustomTheme;
-      const editor = ctrl.activeEditorTheme();
-      if (editor) {
-        if (editor.applyEditorTheme({ kind: 'custom' })) ctrl.refreshTheme();
+      const editorChanged = ctrl.applyEditorTheme({ kind: 'custom' });
+      if (editorChanged !== undefined) {
+        if (editorChanged) ctrl.refreshTheme();
         return;
       }
       if (!customThemeId || !ctrl.commands.activateCustomTheme(customThemeId)) {
         ctrl.toast.show('用户自定义主题不可用', 'error');
         return;
       }
-      ctrl.serviceThemeOverride = undefined;
+      ctrl.clearServiceTheme();
       ctrl.toast.show('已应用用户自定义主题', 'success');
       ctrl.scheduleRender();
     });

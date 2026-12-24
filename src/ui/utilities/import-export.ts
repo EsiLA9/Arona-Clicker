@@ -1,33 +1,29 @@
-import type { Datapack } from '../../data-services/contracts/datapack';
 // ============================================================
 // ui/import-export.ts — 数据包导入 / 日志导出
 // 疏散自 controller.ts：把两个自包含的 IO 操作收拢到这里。
 // ============================================================
 
-import { parsePackFromZipFile } from '../../data-services/datapack/pack-parser';
+import { parsePackFromZipFile, type ParsedPack } from '../../data-services/datapack/pack-parser';
 import type { PreparedPackImport } from '../../data-services/datapack/pack-authoring-source';
 import { prepareLibraryImport, type PreparedEditableArchive } from '../../data-services/datapack/pack-editable-archive';
 import type { PackManifest } from '../../data-services/datapack/manifest';
-import type { GameReadModel } from '../../arona-clicker/contracts/index';
-import type { } from '../../engine/types/index';
-import type { SaveData } from '../../arona-clicker/contracts/runtime/save-data';
+import type { GameReadModel } from '../../arona-clicker/contracts/runtime/runtime';
 import type { DevLog } from '../../engine/core/dev-log';
-import type { ResolvedImageEntry } from '../../data-services/assets/image-store';
 import type { ToastService } from '../components/shared/toast';
 import type { ModalManager } from '../interaction/modal';
 
 /** controller 暴露给 IO 服务的回调（避免反向依赖 controller）。 */
 export interface ImportExportHost {
-  game: GameReadModel;
-  files: ReturnType<typeof import('../../arona-clicker/runtime/runtime-ui-host').createRuntimeUiHost>['files'];
+  game: Pick<GameReadModel,'state'|'getDevLogs'>;
+  files: {
+    registerParsedPack?(parsed:ParsedPack):void;
+    registerZipSource?(prepared:PreparedPackImport):Promise<string>;
+    registerEditableArchive?(prepared:PreparedEditableArchive,version:string):Promise<string>;
+    exportLog(meta:Record<string,unknown>):string;
+  };
   record: DevLog['record'];
   modal: Pick<ModalManager, 'open' | 'close'>;
   toast: Pick<ToastService, 'show' | 'showProgress'>;
-  /** 会话重置为默认页面（新游戏/读档后调用）。 */
-  resetSessionPanel(): void;
-  /** 会话开始标记（导入成功后置 true）。 */
-  setStarted(): void;
-  /** 清除待重启标记（导入成功后清 false）。 */
   /** 导入加入包库成功后回调（用于把工作区定位到新包）。 */
   onPackImported?(packId: string): void;
   /** 全量重建 UI。 */

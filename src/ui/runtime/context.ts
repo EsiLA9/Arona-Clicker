@@ -1,85 +1,24 @@
-import { makeConsumerTheme, type ConsumerTheme, type ThemeConsumerInput, type ConsumerThemeCache } from '../presentation/next-consumer-bindings';
+import type { UIContext, MapFlowReader, PresentationHostStateResult } from './context-contracts';
+export type { UIContext, MapFlowReader, PresentationHostStateResult } from './context-contracts';
+import { formatNumber, escapeHtml, formatTime } from '../presentation/view-format';
+export { formatNumber, escapeHtml } from '../presentation/view-format';
+import { makeConsumerTheme, type ThemeConsumerInput, type ConsumerThemeCache } from '../presentation/next-consumer-bindings';
 import type { Recipe } from '../../engine/theme-next/types';
 import { characterFacts } from '../presentation/character-facts';
 import type { GameView } from '../../arona-clicker/contracts/runtime/view';
-import type { GameReadModel } from '../../arona-clicker/contracts/index';
+import type { GameReadModel } from '../../arona-clicker/contracts/runtime/runtime';
 import { displayName } from '../../engine/core/display-name';
-import type { BackgroundDecorationView, BackgroundView } from '../presentation/background-service';
-import { backgroundInkService, type BackgroundInk } from '../presentation/background-color';
-import type { PresentationView } from '../presentation/presentation-service';
+import type { BackgroundDecorationView, BackgroundView, BackgroundInk, PresentationView } from '../presentation/view-contracts';
+import { backgroundInkService } from '../presentation/background-color';
 import { DEFAULT_PANEL_OPACITY } from '../presentation/presentation-config';
 import type { PresentationHostState, PresentationTextColorMode } from '../../engine/types/theme';
 import { resolveThemeBackgroundCascade, themeBaseColorForState, themeBaseLayerForState } from '../presentation/theme-cascade-service';
 import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 
-export interface PresentationHostStateResult {
-  background: BackgroundView;
-  protection?: boolean;
-  textColorMode: PresentationTextColorMode;
-  source: 'state' | 'default' | 'parent' | 'auto';
-  /** 宿主自身背景图层的合成代表色；无自有背景层时为 null（此时沿用 auto 语义色）。 */
-  ink: BackgroundInk | null;
-}
-
 function mergeDecoration(base: BackgroundDecorationView | undefined, overlay: BackgroundDecorationView | undefined): BackgroundDecorationView | undefined {
   if (!base && !overlay) return undefined;
   return { ...base, ...overlay };
 }
-
-/**
- * 组件层可见的游戏只读门面：仅暴露渲染所需的状态读取与查询系统，
- * 不含写入口（mutations / 各命令门面 / 生命周期 / 存档）。
- * 写操作一律由 controller 层经 GameCommands 发起（架构纪律 #4）。
- */
-/**
- * Map 工作区的 UI 临时信息流：Controller 持有真正的 Run 级流实例，
- * 缺失时渲染层只使用 detached View 的基线（无查询与会话观察）。
- */
-export interface MapFlowReader {
-  entriesFor(runId: string, view: import('../../arona-clicker/contracts/runtime/runtime').MapRunWorkspaceView, ctx: UIContext): readonly import('../flow/flow-entry').FlowEntry[];
-}
-
-export interface UIContext {
-  next?: ConsumerTheme;
-  previewThemeInput?:ThemeConsumerInput;
-  /** Optional render collector; owns UI instances, never game state. */
-  workspaceColumns?: (spec: import('../components/shared/workspace-frame').WorkspaceFrameSpec) => void;
-  game: GameReadModel;
-  /** Current revision-scoped authoring files; renderers use it for search and reference candidates. */
-  authoringProjectIndex?: AuthoringProjectIndex;
-  /** History can navigate explicitly to a current reference; it never borrows that target's displayed data. */
-  historicalAuthorFile?: import('../workspace/author-file-versions').AuthorFileView;
-  world: GameReadModel['world'];
-  view: GameView;
-  saveExists: boolean;
-  /** 仅 Map 工作区渲染使用；其他调用方保持缺省。 */
-  mapFlow?: MapFlowReader;
-  formatNumber(value: number): string;
-  escapeHtml(value: string): string;
-  formatTime(timestamp: number): string;
-  /** 将实体 ID 转为人类可读显示名。 */
-  nameOf(type: string, id: string): string;
-  background: BackgroundView;
-  presentation: PresentationView;
-  /** 选择页主题投影策略；撤离到重选页时不把运行快照中的当前 Area 叠到 Init 预览上。 */
-  selectorThemePolicy?: { includeResumedArea: boolean };
-  entityPresentation?: GameReadModel['entityPresentation'];
-  /** 宿主背景使用自有图层或按 ThemeTree 生成的语义底色；需要页面底图时显式传 inheritGlobal=true。 */
-  backgroundForHost(hostId: string, inheritGlobal?: boolean, state?: PresentationHostState): BackgroundView;
-  presentationHostState(hostId: string, state?: PresentationHostState, vars?: BackgroundView['themeVars']): PresentationHostStateResult;
-  textColorModeForHost(hostId: string, state?: PresentationHostState): PresentationTextColorMode;
-  hoverTextColorModeForHost(hostId: string): PresentationTextColorMode;
-}
-
-export const formatNumber = (value: number) => Math.floor(value).toLocaleString('en-US');
-
-export const escapeHtml = (value: string) => value.replace(/[&<>"']/g, character => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-}[character] ?? character));
-
-const formatTime = (timestamp: number) => new Date(timestamp).toLocaleTimeString('zh-CN', {
-  hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
-});
 
 const emptyPresentation: PresentationView = {
   region: () => ({ layers: [], components: [] }),

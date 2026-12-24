@@ -7,7 +7,8 @@ import { characterFacts, hasPlayerCharacterDisclosure } from '../../presentation
 // ============================================================
 
 import { UIContext } from '../../runtime/context';
-import { renderChatHistory, renderCurrentStory, renderChatTexts, renderPositionedStoryHistory, renderStoryClickAppearance, ChatEntry, ChatTextEntry } from '../story/story';
+import { renderChatHistory, renderCurrentStory, renderChatTexts, renderPositionedStoryHistory, renderStoryClickAppearance } from '../story/story';
+import type { ChatEntry, ChatTextEntry } from '../../flow/flow-entry';
 import { FLOW_HOST_KEY_ATTRIBUTE, FLOW_STREAM_KEY_ATTRIBUTE } from '../../flow/flow-entry';
 import { renderSendButton } from '../../columns/chat-content';
 import { renderPanelHeaderRegion } from '../shared/tabs';
@@ -204,9 +205,9 @@ export function renderConversationBody(
   entries: ChatEntry[],
   chatTexts: ChatTextEntry[],
   sendState: import('../../../arona-clicker/contracts/runtime/results').SendState,
-  sendGate: import('../shared/app-shell').SendGatePhase | null = null,
-  storyGate: import('../shared/app-shell').StoryGateState | null = null,
-  openingBanner: import('../shared/app-shell').ActiveBanner | null = null,
+  sendGate: import('../../workspace/panel-state').SendGatePhase | null = null,
+  storyGate: import('../../workspace/panel-state').StoryGateState | null = null,
+  openingBanner: import('../../workspace/panel-state').ActiveBanner | null = null,
   readOnly = false,
   replayId?: string,
 ): string {
@@ -227,9 +228,9 @@ function renderConversationFlow(
   entries: ChatEntry[],
   chatTexts: ChatTextEntry[],
   sendState: import('../../../arona-clicker/contracts/runtime/results').SendState,
-  sendGate: import('../shared/app-shell').SendGatePhase | null,
-  storyGate: import('../shared/app-shell').StoryGateState | null,
-  openingBanner: import('../shared/app-shell').ActiveBanner | null,
+  sendGate: import('../../workspace/panel-state').SendGatePhase | null,
+  storyGate: import('../../workspace/panel-state').StoryGateState | null,
+  openingBanner: import('../../workspace/panel-state').ActiveBanner | null,
   embedded = false,
   readOnly = false,
   replayId?: string,

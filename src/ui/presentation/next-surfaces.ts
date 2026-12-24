@@ -14,17 +14,10 @@ export type ResolvedPaint =
   | {readonly kind:'gradient';readonly geometry:Linear|Radial;readonly stops:readonly {readonly at:number;readonly color:Color}[]}
   | {readonly kind:'image';readonly picId:string;readonly url:string;readonly fit:'cover'|'contain';readonly position:LayerPosition}
   | {readonly kind:'empty'};
-export interface ResolvedLayer {
+import type { VisualLayerGeometry } from './next-visual-contracts';
+export interface ResolvedLayer extends VisualLayerGeometry {
   readonly id: string;
   readonly paint: ResolvedPaint;
-  readonly opacity:number;
-  readonly scale:number;
-  readonly rotation:number;
-  readonly repeat:NonNullable<Layer['repeat']>;
-  readonly attachment:NonNullable<Layer['attachment']>;
-  readonly size:string;
-  readonly position:LayerPosition;
-  readonly blendMode:string;
 }
 export type ResolvedDecoration = Readonly<Required<Omit<Decoration,'color'>> & {color:Color}>;
 export interface ResolvedSurface {

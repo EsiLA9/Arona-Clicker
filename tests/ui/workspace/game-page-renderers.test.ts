@@ -3,12 +3,16 @@ import { buildNextPagePaint, applyNextPagePaint, paintNextPagePortal } from '../
 import { resolveScheme } from '../../../src/engine/theme-next';
 import type { UIContext } from '../../../src/ui/runtime/context';
 import { describe, expect, it } from 'vitest';
-import { gamePagePreferenceKey, readGamePagePreference, rememberGamePagePreference, selectGamePage, type GamePageRegistry, gamePageRenderers, type NextGamePage } from '../../../src/ui/workspace/game-page-renderers';
+import { gamePageRenderers } from '../../../src/ui/workspace/game-page-renderers';
+import { gamePagePreferenceKey, readGamePagePreference, rememberGamePagePreference } from '../../../src/ui/workspace/game-page-preference';
+import { selectGamePage } from '../../../src/ui/workspace/game-page-policy';
+import type { GamePageRegistry, NextGamePage } from '../../../src/ui/workspace/game-page-contracts';
 import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-instance';
 import { defaultDatapack } from '../../../src/arona-clicker/content/default-datapack';
 import { UIController } from '../../../src/ui/controller/controller';
 import '../../../src/ui/runtime/service-definitions';
-import { renderAppShell, type PanelState } from '../../../src/ui/components/shared/app-shell';
+import { renderAppShell } from '../../../src/ui/components/shared/app-shell';
+import type { PanelState } from '../../../src/ui/workspace/panel-state';
 import { resolveAppRoute } from '../../../src/ui/workspace/app-route';
 import { createUIContext } from '../../../src/ui/runtime/context';
 import type { WorkspaceRoute } from '../../../src/ui/workspace/workspace-router';
@@ -43,7 +47,7 @@ it('remembers the requested renderer in browser storage and tolerates unavailabl
     rememberGamePagePreference('next');
     expect(get()).toBe('next');
     expect(readGamePagePreference()).toBe('next');
-    const fallback=selectGamePage(readGamePagePreference(),{kind:'character',variantId:'unmigrated'});
+    const fallback=selectGamePage(readGamePagePreference(),{kind:'character',variantId:'unmigrated'},gamePageRenderers);
     expect(fallback.renderer).toBe('legacy');
     expect(get()).toBe('next');
     rememberGamePagePreference('legacy');
@@ -119,7 +123,7 @@ it('renders the same resolved Legacy page by default, without adopting a Next pr
     const state=ctrl.panelState;
     const ctx=createUIContext(game);
     const route=resolveAppRoute(state);
-    expect(renderAppShell(ctx,state)).toBe(renderAppShell(ctx,state,undefined,undefined,selectGamePage('legacy',route)));
+    expect(renderAppShell(ctx,state)).toBe(renderAppShell(ctx,state,undefined,undefined,selectGamePage('legacy',route,gamePageRenderers)));
     expect(resolveAppRoute({...state,service:'records',workspaceNavigation:{current:{kind:'area',areaId:'a'}}})).toEqual({kind:'service',page:'records'});
     expect(resolveAppRoute({...state,service:'game',workspaceNavigation:{current:{kind:'area',areaId:'a'}}})).toEqual({kind:'area',areaId:'a'});
     const operation:PanelState={...state,service:'game',workspaceNavigation:{current:{kind:'area',areaId:'a'}},workspace:{type:'operation',runId:'r',returnContext:{leftTab:'',centerTab:'',rightTab:'',selectedVariantId:null,conversationVariantId:null}}};

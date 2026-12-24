@@ -1,9 +1,10 @@
 import type { Amount } from '../../../arona-clicker/contracts/economy/payment';
 import type { UIContext } from '../../runtime/context';
-import type { ShopWorkspaceState } from '../shared/app-shell';
+import type { ShopWorkspaceState } from '../../workspace/workspace-state';
 import { commerceReason } from '../../controller/commerce-feedback';
 import { renderResourceStrip } from '../shared/header';
-import { renderWorkspaceFrame, type WorkspaceFrameSpec } from '../shared/workspace-frame';
+import { renderWorkspaceFrame } from '../shared/workspace-frame';
+import type { WorkspaceFrameSpec } from '../../workspace/workspace-frame-contracts';
 import { renderUIHost } from '../../presentation/presentation-service';
 
 interface ShopWorkspaceView {

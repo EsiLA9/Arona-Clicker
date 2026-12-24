@@ -9,8 +9,9 @@ import { hostIntentAttributes } from '../../presentation/host-visual-intent';
 
 import type { UIContext } from '../../runtime/context';
 import type { InitSelectMode } from '../world/init-select';
-import type { SelectorNodeKind } from '../../presentation/selector-theme';
-import { buildSelectorGraphView, renderSelectorGraphWorkspace, renderSelectorWorkbench, resolveSelectorSelection, type SelectorSelection } from './selector-graph';
+import type { SelectorNodeKind } from '../../navigation/selector-contracts';
+import { buildSelectorGraphView, renderSelectorGraphWorkspace, renderSelectorWorkbench, resolveSelectorSelection } from './selector-graph';
+import type { SelectorSelection } from '../../navigation/selector-contracts';
 import { renderNextGameHud } from '../shared/next-game-hud';
 import { renderHeader, renderHeaderButton } from '../shared/header';
 import { createSelectorPresentationContext, projectSelectorTheme, renderSelectorSceneLayer } from '../../presentation/selector-theme';

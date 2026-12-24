@@ -1,4 +1,4 @@
-import type { Comparator, Condition, ConditionGroup } from '../../engine/types/index';
+import type { Comparator, Condition, ConditionGroup } from '../../engine/contracts/expression';
 import { parseStatCall } from '../../engine/expression/stat-dsl';
 
 export type ConditionViewNode = ConditionLeafViewNode | ConditionGroupViewNode;

@@ -1,6 +1,9 @@
 import type { UIContext } from '../../runtime/context';
-import type { PanelState } from '../shared/app-shell';
-import { renderWorkspaceFrame, type WorkspaceFrameSpec } from '../shared/workspace-frame';
+import type { PanelState } from '../../workspace/panel-state';
+type SettingsState = Pick<PanelState, 'datapackWorkspace'>;
+
+import { renderWorkspaceFrame } from '../shared/workspace-frame';
+import type { WorkspaceFrameSpec } from '../../workspace/workspace-frame-contracts';
 
 type SettingsServiceId = 'saves' | 'datapack' | 'records';
 
@@ -51,7 +54,7 @@ function renderSettingsInspectorHeader(): string {
   return '<div class="service-column-title"><span class="eyebrow">INSPECTOR</span><strong>设置说明</strong></div>';
 }
 
-function renderSettingsInspector(ctx: UIContext, state: PanelState): string {
+function renderSettingsInspector(ctx: UIContext, state: SettingsState): string {
   const activeInit = ctx.view.activeInit ? ctx.nameOf('init', ctx.view.activeInit) : '尚未进入世界线';
   const saveStatus = ctx.saveExists ? `本地存档可用 · ${activeInit}` : '尚无本地存档';
   const datapackStatus = state.datapackWorkspace
@@ -64,7 +67,7 @@ function renderSettingsInspector(ctx: UIContext, state: PanelState): string {
     <section class="service-card settings-help-card"><h3>关于 / 帮助</h3><p>查看游戏说明、操作方式与当前界面的使用提示。</p><button type="button" id="help-modal" class="toolbar-button">打开帮助</button></section>`;
 }
 
-export function createSettingsWorkspaceFrame(ctx: UIContext, state: PanelState): WorkspaceFrameSpec {
+export function createSettingsWorkspaceFrame(ctx: UIContext, state: SettingsState): WorkspaceFrameSpec {
   return { id: 'settings',
     layout: { responsive: 'two-column' },
     columns: [{ key: 'navigation', width: 'var(--workspace-left-width)',
@@ -106,6 +109,6 @@ export function createSettingsWorkspaceFrame(ctx: UIContext, state: PanelState):
   };
 }
 
-export function renderSettingsWorkspace(ctx: UIContext, state: PanelState): string {
+export function renderSettingsWorkspace(ctx: UIContext, state: SettingsState): string {
   return renderWorkspaceFrame(ctx, createSettingsWorkspaceFrame(ctx, state));
 }

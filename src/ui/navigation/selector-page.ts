@@ -12,26 +12,13 @@ import { ConsumerThemeCache } from '../presentation/next-consumer-bindings';
 import { withRecipePalette } from '../controller/theme-lab-draft';
 import type { Recipe, Slot } from '../../engine/theme-next';
 import type { ThemeInput } from '../../arona-clicker/services/presentation/next-theme-input';
-import type { GamePagePreference } from '../workspace/game-page-renderers';
+import type { GamePagePreference } from '../workspace/game-page-contracts';
 import { bindNextGameHud } from '../components/shared/next-game-hud';
 import { NextSelectorPaint } from './next-selector-paint';
 import { renderInitOverview, type InitSelectMode } from '../components/world/init-select';
-import type { SelectorNodeKind } from '../presentation/selector-theme';
-import {
-  buildSelectorGraphView,
-  resolveSelectorSelection,
-  selectorNodePresentation,
-  selectorConstellationScale,
-  selectorNodeRenderScale,
-  updateSelectorGraphGrid,
-  renderSelectorWorkbenchContent,
-  renderSelectorWorkbenchHead,
-  renderSelectorGraphWorkspace,
-  DEFAULT_SELECTOR_GRAPH_PORTAL,
-  type SelectorGraphPortalDef,
-  type SelectorSelection,
-  type SelectorGraphView,
-} from '../components/navigation/selector-graph';
+import type { SelectorNodeKind } from './selector-contracts';
+import { buildSelectorGraphView, resolveSelectorSelection, selectorNodePresentation, selectorConstellationScale, selectorNodeRenderScale, updateSelectorGraphGrid, renderSelectorWorkbenchContent, renderSelectorWorkbenchHead, renderSelectorGraphWorkspace, DEFAULT_SELECTOR_GRAPH_PORTAL, type SelectorGraphPortalDef, type SelectorGraphView } from '../components/navigation/selector-graph';
+import type { SelectorSelection } from './selector-contracts';
 import { SelectorGraphTransition, type GraphNavigationMotion } from './selector-graph-transition';
 import { SelectorSceneBackground } from '../presentation/selector-scene-background';
 import type { PopoverManager } from '../interaction/popovers';
@@ -58,26 +45,7 @@ export interface SelectorHost {
   returnToGame?():void;
 }
 
-/** Selector identity is independent of an active game route. It follows actual
- * graph selection and overview within the one mounted root. */
-export interface SelectorMountIdentity {
-  readonly kind:'selector';
-  readonly renderer:GamePagePreference;
-  readonly preference:GamePagePreference;
-  readonly source:'lobby'|'game';
-  readonly currentKind:SelectorNodeKind;
-  readonly selection:SelectorSelection|null;
-  readonly previewedInitId:string|null;
-}
-export interface SelectorMountPlan {
-  renderer:GamePagePreference;
-  preference:GamePagePreference;
-  source:SelectorMountIdentity['source'];
-  initialKind:SelectorNodeKind;
-  selection:SelectorSelection|null;
-  initSelectedId:string|null;
-  enhSelectedId:string|null;
-}
+import type { SelectorMountIdentity, SelectorMountPlan } from './selector-contracts';
 
 const VIEW_WIDTH = 900;
 const VIEW_HEIGHT = 620;

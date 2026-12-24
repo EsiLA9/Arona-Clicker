@@ -1,5 +1,5 @@
 import type { UIContext } from '../runtime/context';
-import type { WorkspaceColumnSpec } from '../components/shared/workspace-frame';
+import type { WorkspaceColumnSpec } from '../workspace/workspace-frame-contracts';
 import type { ColumnActions } from '../workspace/column-actions';
 import type { SemanticColumnSpec } from './semantic-column';
 import { renderPanelActionsRegion } from '../components/shared/tabs';

@@ -5,7 +5,7 @@
 //   getTooltipContent 与 re-export 兼容层（对外导入路径不变）。
 // ============================================================
 
-import { UIContext } from '../../runtime/context';
+import type { TooltipReadContext } from './tooltip-read-context';
 import { renderSpotDetail } from './tooltip-detail-spot';
 import { renderEnhancementDetail } from './tooltip-detail-enh';
 import { renderAreaDetail } from './tooltip-detail-area';
@@ -33,7 +33,7 @@ export { renderItemDetail } from './tooltip-detail-item';
  * key 格式：`spot:<id>` | `enh:<id>` | `area:<id>` | `init:<id>`。
  * 返回带 .info-popover 的 HTML，供 body 级浮层注入。
  */
-export function getTooltipContent(ctx: UIContext, key: string): string {
+export function getTooltipContent(ctx: TooltipReadContext, key: string): string {
   // 实体 ID 为三段式（base:spot:credit_printer），只能按第一个冒号切分，保留完整 ID
   const sep = key.indexOf(':');
   if (sep === -1) return '';

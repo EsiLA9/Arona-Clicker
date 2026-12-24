@@ -9,7 +9,7 @@ import { characterFacts } from '../../presentation/character-facts';
 // ============================================================
 
 import { UIContext } from '../../runtime/context';
-import type { ActiveBanner, StoryGateState } from '../shared/app-shell';
+import type { ActiveBanner, StoryGateState } from '../../workspace/panel-state';
 import { renderAvatarSvg } from '../../presentation/avatar-renderer';
 import { renderStoryIdentityInline } from './story-identity';
 

@@ -1,8 +1,10 @@
 import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner} from '../../workspace/next-scroll';
-import type {UIController} from '../../controller/controller';
 import type { UIContext } from '../../runtime/context';
-import type { PanelState, ShopWorkspaceState } from '../shared/app-shell';
-import type { NextPageRefresh } from '../../workspace/game-page-renderers';
+import type { PanelState } from '../../workspace/panel-state';
+type ShopPageState = Pick<PanelState, 'workspace'>;
+
+import type { ShopWorkspaceState } from '../../workspace/workspace-state';
+import type { NextPageRefresh } from '../../workspace/game-page-contracts';
 import type { ShopEntryAvailability, ShopQuote } from '../../../arona-clicker/contracts/economy/shop-query';
 import type { ShopEntryDef } from '../../../data-services/contracts/shop';
 import type { PaymentRow } from '../../../arona-clicker/contracts/economy/payment';
@@ -71,7 +73,7 @@ function visuals(ctx:UIContext,v:ShopView):NextPageVisualModel{
   }
   return {sources};
 }
-export function nextShopVisualModel(ctx:UIContext,state:PanelState):NextPageVisualModel{
+export function nextShopVisualModel(ctx:UIContext,state:ShopPageState):NextPageVisualModel{
   return state.workspace?.type==='shop'?visuals(ctx,project(ctx,state.workspace)):{sources:[]};
 }
 const status=(v:EntryView)=>v.availability.status==='sold-out'?'售罄':v.availability.status==='locked'?'未满足条件':'可购买';
@@ -155,7 +157,7 @@ function renderFooter(ctx:UIContext,v:ShopView):string{
     <button type="button" class="next-area-small" data-next-shop-basket aria-pressed="${v.w.rightMode==='basket'}"><span>${v.w.rightMode==='basket'?'查看商品详情':'购物篮'} · ${v.total} 份</span></button>
   </div>`;
 }
-export function renderNextShopPage(ctx:UIContext,state:PanelState):string{
+export function renderNextShopPage(ctx:UIContext,state:ShopPageState):string{
   if(state.workspace?.type!=='shop')return '<main class="next-area-page">商店不可用</main>';
   const v=project(ctx,state.workspace);
   return `<main class="next-area-page next-shop-page" data-next-shop-page>
@@ -172,9 +174,9 @@ const shopScrollSelector='.next-shop-left-body,[data-next-shop-grid-scroll],[dat
 function shopPosition(node:HTMLElement):string{
   return node.hasAttribute('data-next-shop-detail')?'detail:'+(node.firstElementChild as HTMLElement|undefined)?.dataset.uiKey:node.hasAttribute('data-next-shop-grid-scroll')?'grid':'left';
 }
-export function bindNextShopPositions(root:HTMLElement,ctrl:UIController):()=>void{
-  const w=ctrl.panelState.workspace;if(w?.type!=='shop')return ()=>{};
-  const positions=shopPositions(w,nextScrollOwner(ctrl.game));restoreNextScrolls(root,positions,shopPosition,shopScrollSelector);
+export function bindNextShopPositions(root:HTMLElement,source:ShopWorkspaceState|undefined,owner:string):()=>void{
+  if(!source)return ()=>{};
+  const positions=shopPositions(source,owner);restoreNextScrolls(root,positions,shopPosition,shopScrollSelector);
   return ()=>captureNextScrolls(root,positions,shopPosition,shopScrollSelector);
 }
 const parsed=(root:HTMLElement,markup:string)=>{const box=root.ownerDocument.createElement('div');box.innerHTML=markup;return box.firstElementChild as HTMLElement;};

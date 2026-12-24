@@ -1,7 +1,9 @@
 import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner,takeNextScrollTop,restoreNextScrollTop} from '../../workspace/next-scroll';
 import type { UIContext } from '../../runtime/context';
-import type { PanelState } from '../shared/app-shell';
-import type { NextPageRefresh } from '../../workspace/game-page-renderers';
+import type { PanelState } from '../../workspace/panel-state';
+type InventoryPageState = Pick<PanelState, 'inventoryWorkspace'>;
+
+import type { NextPageRefresh } from '../../workspace/game-page-contracts';
 import { renderNextGameHud } from '../shared/next-game-hud';
 import { createInventoryWorkspaceState,deriveInventoryRows,type InventoryWorkspaceState,type InventoryQueryResult,type InventoryRow } from '../../utilities/inventory-view';
 import { renderNextItemArt,renderNextItemTile } from './next-item-grid';
@@ -17,7 +19,7 @@ const sorts={custom:'自定义顺序',name:'名称',type:'种类',rarity:'稀有
 const bag='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 21V10Q4 4 12 4t8 6v11ZM9 4V2h6v2M9 14h6v4H9z"/></svg>';
 const selectOptions=(labels:Readonly<Record<string,string>>,selected:string)=>Object.entries(labels).map(([id,name])=>'<option value="'+id+'"'+(id===selected?' selected':'')+'>'+name+'</option>').join('');
 
-function project(ctx:UIContext,state:PanelState){
+function project(ctx:UIContext,state:InventoryPageState){
   const workspace=state.inventoryWorkspace??=createInventoryWorkspaceState();
   const rows=deriveInventoryRows(ctx.game.registry.items,ctx.view.inventory,workspace,
     id=>ctx.view.visibility.items[id]!==false,
@@ -33,7 +35,7 @@ function visual(ctx:UIContext,rows:InventoryQueryResult,selected?:InventoryRow):
   if(selected){const stack=buildNextItemIconStack(ctx,selected.id,artPart(selected.id,true));if(stack)sources.push(stack);}
   return {sources};
 }
-export function nextInventoryVisualModel(ctx:UIContext,state:PanelState):NextPageVisualModel{
+export function nextInventoryVisualModel(ctx:UIContext,state:InventoryPageState):NextPageVisualModel{
   const {rows,selected}=project(ctx,state);return visual(ctx,rows,selected);
 }
 function renderLeft(ctx:UIContext,w:InventoryWorkspaceState,r:InventoryQueryResult){
@@ -87,7 +89,7 @@ function renderDetail(ctx:UIContext,w:InventoryWorkspaceState,row?:InventoryRow)
     </article>`;
 }
 const queryKey=(w:InventoryWorkspaceState)=>JSON.stringify([w.query,w.typeFilter,w.rarityFilter,w.usabilityFilter,w.ownedOnly]);
-export function renderNextInventoryPage(ctx:UIContext,state:PanelState):string{
+export function renderNextInventoryPage(ctx:UIContext,state:InventoryPageState):string{
   const {workspace:w,rows:r,selected}=project(ctx,state);
   return `<main class="next-area-page next-inventory-page" data-next-inventory-page data-next-inventory-query-key="${ctx.escapeHtml(queryKey(w))}">
      ${renderNextGameHud('背包')}

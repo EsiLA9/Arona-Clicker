@@ -7,7 +7,7 @@ import {ConsumerThemeCache} from '../../../src/ui/presentation/next-consumer-bin
 import {buildNextAreaModel} from '../../../src/ui/components/world/next-area-model';
 import {renderNextAreaPage} from '../../../src/ui/components/world/next-area-page';
 import {renderChatEntry} from '../../../src/ui/components/story/story';
-import type {PanelState} from '../../../src/ui/components/shared/app-shell';
+import type { PanelState } from '../../../src/ui/workspace/panel-state';
 import type {ThemeDef} from '../../../src/engine/types/theme';
 import {NextAreaVisualRuntime,type NextVisualHooks} from '../../../src/ui/workspace/next-area-visual';
 import {buildNextPagePaint} from '../../../src/ui/workspace/game-page-theme';

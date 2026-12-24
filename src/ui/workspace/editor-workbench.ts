@@ -14,7 +14,7 @@ import { EditorExplorerService } from './editor-explorer-service';
 import { createEditorWorkspaceColumn, createEditorWorkspaceFrame } from './editor-workspace-frame';
 import { editorLayout, editorToolIcon, editorWorkspaceEdges, type EditorLayoutState, type EditorWorkspaceChrome, type EditorWorkspaceRailItem, type EditorWorkspaceView } from './editor-workspace';
 import { renderEditorRibbonCommand, type EditorRibbonGroup } from './editor-ribbon';
-import type { WorkspaceColumnSpec, WorkspaceSlot } from '../components/shared/workspace-frame';
+import type { WorkspaceColumnSpec, WorkspaceSlot } from './workspace-frame-contracts';
 import type { AuthorWorkbenchClosePlan } from './author-workbench-close';
 import type { UIContext } from '../runtime/context';
 import type { BrowseInstance, BrowseInstanceId, BrowseInstancePreparation, BrowseInstanceSeed, BrowseInstanceSnapshot, BrowseInstanceTarget } from './browse-instance-manager';

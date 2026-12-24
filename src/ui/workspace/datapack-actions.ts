@@ -14,12 +14,16 @@ import { describePackWorkState } from './pack-work-state';
 import { downloadBytes } from '../utilities/file-download';
 import { PackReleaseError, type PackReleaseReport } from '../../data-services/datapack/pack-release';
 
-interface DatapackActionPorts {
-  readonly packs: Partial<PackCatalogReadModel & PackCatalogCommands>;
-  readonly packConfiguration: PackConfigurationSession;
-  readonly root: HTMLElement;
+export type DatapackCatalogActions = Partial<Pick<PackCatalogReadModel,'getPackCatalog'|'getPackConfiguration'|'readPackWorkStates'> & Pick<PackCatalogCommands,
+  'canOpenAuthorFilePack'|'convertAuthorPackToNormal'|'convertEditingPackToNormal'|'createAuthorEditingPack'|'createEditingPack'
+  |'createEmptyAuthorEditingPack'|'createEmptyEditingPack'|'exportAuthorArchive'|'removePack'|'removePackFromDirectory'
+  |'savePackWorkForRelease'|'updateEditingPackMetadata'|'validatePackConfiguration'>>;
+export interface DatapackActionPorts {
+  readonly packs: DatapackCatalogActions;
+  readonly packConfiguration: Pick<PackConfigurationSession,'read'|'report'|'validate'|'swap'|'move'|'acknowledgeConflicts'>;
+  focusPack(id:string):void;
   readonly modal: Pick<ModalManager, 'open' | 'close'>;
-  readonly toast: Pick<ToastService, 'show' | 'showProgress'>;
+  readonly toast: Pick<ToastService, 'show'>;
   readonly io: Pick<ImportExportService, 'importDatapack'>;
   isCurrent(): boolean;
   isPageCurrent?(): boolean;
@@ -31,7 +35,6 @@ interface DatapackActionPorts {
   withDatapackSurface(trigger: Element, action: () => void): void;
   openPackRecordEditor(id: string): boolean;
   openAdoption?(): void;
-  render(): void;
 }
 
 function escapeHtml(value: string): string {
@@ -90,13 +93,13 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
       body: '<div class="pack-create-empty-form"><label>Mod ID<input data-pack-new-mod required></label><label>版本<input data-pack-new-version required value="0.1.0"></label><p class="pack-form-error" data-pack-form-error role="alert" hidden></p></div>',
       footer: '<button class="modal-close">取消</button><button class="primary-button" data-modal-action="create-empty-pack">创建</button>',
       onAction: async action => {
-        if (action !== 'create-empty-pack' || draftView().busy || creating) return;
+        if (action !== 'create-empty-pack' || draftView().busy || creating || !dialog.isConnected || !(ctrl.isPageCurrent??ctrl.isCurrent)()) return;
         const modId = dialog.querySelector<HTMLInputElement>('[data-pack-new-mod]')!.value.trim();
         const versionId = dialog.querySelector<HTMLInputElement>('[data-pack-new-version]')!.value.trim();
         creating = true;
         const result = await create({ modId, versionId });
         creating = false;
-        if (!dialog.isConnected) return;
+        if (!dialog.isConnected || !(ctrl.isPageCurrent??ctrl.isCurrent)()) return;
         if (!result.ok) {
           const error = dialog.querySelector<HTMLElement>('[data-pack-form-error]')!;
           error.textContent = result.message;
@@ -241,8 +244,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
           ctrl.modal.close();
           refreshDraft();
           if (result === 'swapped') {
-            [...ctrl.root.querySelectorAll<HTMLButtonElement>('[data-pack-select]')]
-              .find(button => button.dataset.packSelect === packId)?.focus();
+            ctrl.focusPack(packId);
           }
         },
         onClose: clearDragIndicators,
@@ -334,7 +336,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
           body: `<div class="pack-create-empty-form"><p>编辑态会成为独立记录。请为副本填写一个与来源不同的 Version。</p><label>新 Version<input data-pack-editing-version type="text" value="${escapeHtml(versionId)}" placeholder="例如 ${escapeHtml(source.version)}-dev" autocomplete="off" spellcheck="false"></label>${error ? `<p class="pack-form-error" role="alert">${escapeHtml(error)}</p>` : ''}</div>`,
           footer: '<button class="modal-close">取消</button><button class="primary-button" data-modal-action="create-versioned-editing-pack">创建副本</button>',
           onAction: async action => {
-            if (action !== 'create-versioned-editing-pack' || creating) return;
+            if (action !== 'create-versioned-editing-pack' || creating || !dialog.isConnected || !(ctrl.isPageCurrent??ctrl.isCurrent)()) return;
             const nextVersion = document.querySelector<HTMLInputElement>('[data-pack-editing-version]')?.value.trim() ?? '';
             if (!nextVersion || /\s/.test(nextVersion)) {
               openVersionForm(nextVersion, '新 Version 不能为空且不能包含空白字符。');
@@ -347,7 +349,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
             creating = true;
             const result = await create(sourceId, nextVersion);
             creating = false;
-            if (!dialog.isConnected) return;
+            if (!dialog.isConnected || !(ctrl.isPageCurrent??ctrl.isCurrent)()) return;
             session.report({ ok: result.ok, message: result.message });
             if (result.ok && result.packRecordId) setDatapackSelection(selection, result.packRecordId);
             ctrl.modal.close();
@@ -494,7 +496,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
         body: `<p>确认将 <strong>${escapeHtml(entry.name)}</strong>（${escapeHtml(entry.modName)} v${escapeHtml(entry.version)}）从包库移除？</p><p class="muted">${entry.sourcePath ? '该操作不会删除开发目录中的文件；下次启动会重新发现此来源。' : '该操作只影响包库；未启用数据包不会影响当前运行内容。'}</p>`,
         footer: '<button class="modal-close">取消</button><button class="toolbar-button" data-modal-action="remove-datapack">确认移除</button>',
         onAction: async action => {
-          if (action !== 'remove-datapack' || removing) return;
+          if (action !== 'remove-datapack' || removing || !dialog.isConnected || !(ctrl.isPageCurrent??ctrl.isCurrent)()) return;
           removing = true;
           try {
             const editorDirty = ctrl.hasUnsavedPack(id);

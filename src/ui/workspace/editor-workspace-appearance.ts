@@ -40,6 +40,10 @@ export class EditorWorkspaceTheme {
   groupId?: string;
   label = '打开时主题';
   custom?: UserThemeDraft;
+  /** Selection facts only: toolbar rendering cannot apply, save or preview a theme. */
+  get controlSelection() {
+    return { selection: this.selection, groupId: this.groupId, label: this.label, hasCustom: Boolean(this.custom) } as const;
+  }
   private previewTheme?: ResolvedTheme;
   private rawInitial?: ThemeDef;
   private rawCommitted?: ThemeDef;

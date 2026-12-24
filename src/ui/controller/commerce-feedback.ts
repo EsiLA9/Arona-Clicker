@@ -1,9 +1,8 @@
 import type { Account, Amount, PaymentAuthorization } from '../../arona-clicker/contracts/economy/payment';
 import type { CommerceLedgerRow } from '../../arona-clicker/contracts/economy/commerce-history';
 import type { CommandOutcome } from '../../arona-clicker/contracts/runtime/command-outcome';
-import type { UIContext } from '../runtime/context';
-
-type Labels = Pick<UIContext, 'nameOf'>;
+export interface CommerceLabels { nameOf(type: string, id: string): string; }
+type Labels = CommerceLabels;
 const reasons: Record<string, string> = {
   TermsChanged: '报价已变化，请重新确认', InsufficientFunds: '余额不足', InsufficientResource: '资源不足',
   InsufficientFragments: '本差分碎片不足', InventoryCapacityExceeded: '超过背包容量',

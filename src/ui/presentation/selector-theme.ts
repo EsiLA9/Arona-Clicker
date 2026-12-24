@@ -21,7 +21,7 @@ import { buildThemeTree, themeTreeToInlineStyle, type ThemeTree } from './theme-
 import { buildPresentationView, type PresentationView } from './presentation-service';
 
 /** 选择页节点类型：世界线或全局强化。两种节点共用一张画布，但详情与命令各走各的边界。 */
-export type SelectorNodeKind = 'init' | 'global-enh';
+import type { SelectorNodeKind } from '../navigation/selector-contracts';
 
 /** 节点呈现态：仅由只读揭示 / 拥有 / 可购买结果投影，不写回存档。 */
 export type SelectorNodeState = 'owned' | 'active' | 'buyable' | 'locked' | 'fog';

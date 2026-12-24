@@ -5,7 +5,8 @@ import { defaultDatapack } from '../../src/arona-clicker/content/default-datapac
 import type { AchievementViewItem } from '../../src/arona-clicker/read-model/achievement-view';
 import { UIController } from '../../src/ui/controller/controller';
 import '../../src/ui/runtime/service-definitions';
-import { gamePagePreferenceKey, gamePageRenderers } from '../../src/ui/workspace/game-page-renderers';
+import { gamePageRenderers } from '../../src/ui/workspace/game-page-renderers';
+import { gamePagePreferenceKey } from '../../src/ui/workspace/game-page-preference';
 
 // Each independent renderer scenario starts with a fresh browser preference;
 // the player choice now deliberately survives replacement of a UIController.

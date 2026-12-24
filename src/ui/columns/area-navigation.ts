@@ -1,6 +1,6 @@
 import type { UIContext } from '../runtime/context';
 import { getAreaReveal } from '../components/tooltip/tooltip';
-import type { PanelState } from '../components/shared/app-shell';
+import type { PanelState } from '../workspace/panel-state';
 import { resolveEntityPresentation, renderEntityPresentationOptions } from '../components/presentation/entity-presentation';
 import { getForegroundInteractionStatus, isReplayPresentationActive } from '../workspace/foreground-interaction';
 

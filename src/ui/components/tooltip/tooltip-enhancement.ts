@@ -6,7 +6,7 @@
 
 import { Condition, ConditionGroup } from '../../../engine/types/index';
 import type { SpotDef } from '../../../data-services/contracts/world';
-import { UIContext } from '../../runtime/context';
+import type { YieldContext } from './tooltip-read-context';
 import { renderConditionText } from '../../presentation/condition-presentation';
 
 export { statText as describeStatDsl } from '../../presentation/condition-presentation';
@@ -25,7 +25,7 @@ export interface YieldBreakdown {
 }
 
 /** 与 TickSystem 一致地读取 Spot 各资源产出，供 hover 展示。 */
-export function getSpotYieldBreakdown(ctx: UIContext, spot: SpotDef): YieldBreakdown {
+export function getSpotYieldBreakdown(ctx: YieldContext, spot: SpotDef): YieldBreakdown {
   const outputs = Object.entries(ctx.game.gameNumSystem.evaluateSpotYields(spot.id, ctx.game.state))
     .map(([resource, amount]) => ({ resource, amount }));
   return { outputs, total: outputs.reduce((sum, output) => sum + output.amount, 0) };

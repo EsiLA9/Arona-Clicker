@@ -5,13 +5,12 @@ import type { GameReadModel } from '../../../arona-clicker/contracts/runtime/run
 import { UIContext } from '../../runtime/context';
 import { renderAvatarSvg } from '../../presentation/avatar-renderer';
 import { renderHostDecoration } from '../../presentation/presentation-service';
-import type { FlowContent, FlowMarks, FlowRepeatPolicy } from '../../flow/flow-entry';
+import type { FlowContent, FlowMarks, ChatEntry, ChatTextEntry } from '../../flow/flow-entry';
 import { FLOW_ENTRY_KEY_ATTRIBUTE, FLOW_MARK_NAME, chatEntryToFlowContent, chatInstanceKey } from '../../flow/flow-entry';
 import { isReservedCardMark, mapCardAttachmentAttributes, mapCardHostAttributes } from '../../cards/card-host';
 import { renderAttachedCardFace } from '../../cards/card-face';
 import { renderMapActionCardButton, stableMapActionCardAngle } from '../../cards/action-card';
 import type { StoryClickInteraction } from '../../../data-services/contracts/story-node';
-import type { StoryOutputContent } from '../../../engine/contracts/story-playback-state';
 import { storyPerformanceIssues } from '../../../data-services/validation/story-performance';
 
 export const storyErrorText: Record<string, string> = {
@@ -37,74 +36,6 @@ export const storyErrorText: Record<string, string> = {
   StaleToken: '剧情状态已变化，请重新操作',
   WrongStoryType: '剧情类型不匹配',
 };
-
-/** 聊天流中的一个条目（由 controller 累积，含历史）。 */
-export interface ChatEntry {
-  id: number;
-  kind: 'talk' | 'narration' | 'system' | 'reward' | 'typing';
-  speaker?: string;
-  characterId?: string;
-  displayName?: string;
-  text: string;
-  storyType?: 'active' | 'passive';
-  /** 是否为玩家（老师）发出的消息。 */
-  isPlayer?: boolean;
-  /** 旁白对齐（center/left/right），仅 kind === 'narration' 生效。 */
-  align?: 'center' | 'left' | 'right';
-  /** 可选头像 URL，缺省渲染首字母圆形占位。 */
-  avatar?: string;
-  /** talk 气泡显示侧（缺省：isPlayer ? right : left）。 */
-  side?: 'left' | 'right';
-  /** 是否渲染圆形头像（缺省 false = 渲染）。 */
-  noAvatar?: boolean;
-  /** 连发分组中强制完整显示头像与名称（Talklet.showAvatar 的透传，缺省跟随分组规则）。 */
-  showAvatar?: boolean;
-  /** 聊天流发送图片：直连 URL 或 `mod:type(pic):id` 三段式图片索引（渲染在气泡内 text 上方）。 */
-  image?: string;
-  /** 已送达剧情页的同步标识，随历史保存；用于读档去重，不按台词文本合并消息。 */
-  storyPageKey?: string;
-  /** Stable Runtime output identity; numeric id remains local to the display projection. */
-  storyOutputId?: string;
-  performance?: import('../../../engine/contracts/chat-presentation').StoryNodePerformance;
-  choice?: StoryOutputContent['choice'];
-  /** A local notice belongs after this already committed Runtime output position. */
-  afterStoryOutput?: { epoch: number; sequence: number };
-  /** 共享投递策略的逻辑身份；普通 Chat 不写入，保留现有数字 ID 与 storyPageKey 语义。 */
-  contentId?: string;
-  /** 共享投递策略；普通 Chat 不写入（缺省追加）。 */
-  repeatPolicy?: FlowRepeatPolicy;
-  timestamp: number;
-}
-
-/** 演出专用文本条目（showChatText）：以聊天窗格百分比坐标定位，带临时 id 供 clearIdChatFlow 擦除。 */
-export interface ChatTextEntry {
-  id: string;
-  runId?: string;
-  replayId?: string;
-  sourceOwner?: string | null;
-  cardRequest?: import('../../../data-services/contracts/story-node-actions').StoryEntryCard['request'];
-  /** 直接文本内容（无 talklet 时使用）。 */
-  text?: string;
-  /** 嵌入的标准 Talklet（复用其 speaker/avatar/kind/side/kizuna 渲染，优先于 text）。 */
-  talklet?: import('../../../data-services/contracts/story').Talklet;
-  /** 锚点横坐标（0..1，0=左，1=右）。 */
-  x: number;
-  /** 锚点纵坐标（0..1，0=下，1=上）。 */
-  y: number;
-  /** 相对锚点的对齐方式。 */
-  align: 'left' | 'center' | 'right';
-  /** 视觉格式类别（无 talklet 时生效）。 */
-  kind?: import('../../../engine/contracts/chat-presentation').ChatTextKind;
-  /** 样式覆写：字型 / 强制文字颜色 / 背景开关 / 强制背景色。 */
-  style?: import('../../../engine/contracts/chat-presentation').ChatTextStyle;
-  /** 标题（kind='kizuna' 使用）。 */
-  title?: string;
-  /** 按钮文案（kind='kizuna' 使用）。 */
-  buttonText?: string;
-  /** 交互目标剧情入口 id（kind='kizuna' 使用）。 */
-  targetStoryId?: string;
-  timestamp: number;
-}
 
 /** Typed IDs establish identity; an authored speaker or temporary name is only a displayed label.
  * Legacy speaker values that are exact IDs remain resolvable; human names never select a character.

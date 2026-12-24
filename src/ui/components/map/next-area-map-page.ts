@@ -1,9 +1,10 @@
 import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner} from '../../workspace/next-scroll';
-import type {UIController} from '../../controller/controller';
 import type {AreaMapSession} from '../../workspace/area-map-session';
 import type { UIContext } from '../../runtime/context';
-import type { PanelState } from '../shared/app-shell';
-import type { NextPageRefresh } from '../../workspace/game-page-renderers';
+import type { PanelState } from '../../workspace/panel-state';
+type AreaMapPageState = Pick<PanelState, 'conversationVariantId' | 'storyGate' | 'storyReplay' | 'workspace' | 'workspaceNavigation' | 'areaMapSession' | 'nextAreaSpotId' | 'rightTab'>;
+
+import type { NextPageRefresh } from '../../workspace/game-page-contracts';
 import { renderNextGameHud } from '../shared/next-game-hud';
 import { renderAreaMapSurface } from './area-map-workspace';
 import { nextAreaMapTargetSources,renderNextAreaMapDetail } from './next-area-map-detail';
@@ -14,17 +15,17 @@ import { reconcileAreaMapDOM } from '../../workspace/area-map-dom';
 import { getForegroundInteractionStatus } from '../../workspace/foreground-interaction';
 import type { NextPageVisualModel } from '../world/next-visual-layers';
 
-function currentModel(ctx:UIContext,state:PanelState):NextAreaModel{
+function currentModel(ctx:UIContext,state:AreaMapPageState):NextAreaModel{
   return buildNextAreaModel(ctx,state,{parts:['left','right']});
 }
-function visualModel(ctx:UIContext,state:PanelState,model:NextAreaModel):NextPageVisualModel{
+function visualModel(ctx:UIContext,state:AreaMapPageState,model:NextAreaModel):NextPageVisualModel{
   const s=state.areaMapSession;
   return {sources:[...model.sources,...(s?nextAreaMapTargetSources(ctx,s):[])]};
 }
-export function nextAreaMapVisualModel(ctx:UIContext,state:PanelState):NextPageVisualModel{
+export function nextAreaMapVisualModel(ctx:UIContext,state:AreaMapPageState):NextPageVisualModel{
   return visualModel(ctx,state,currentModel(ctx,state));
 }
-function renderLeft(ctx:UIContext,state:PanelState,model:NextAreaModel):string{
+function renderLeft(ctx:UIContext,state:AreaMapPageState,model:NextAreaModel):string{
   const a=model.area,e=ctx.escapeHtml;
   const current=a?.id??'';
   return '<div class="next-area-left-scroll next-map-left-scroll" data-ui-scroll-key="map-current">'
@@ -41,7 +42,7 @@ function renderLeft(ctx:UIContext,state:PanelState,model:NextAreaModel):string{
 function patchLeft(current:HTMLElement,next:HTMLElement,update:NextPageRefresh):boolean{
   return patchChild(current,next,'.next-area-hero',update)&&patchChild(current,next,'.next-map-local',update);
 }
-export function renderNextAreaMapPage(ctx:UIContext,state:PanelState):string{
+export function renderNextAreaMapPage(ctx:UIContext,state:AreaMapPageState):string{
   const s=state.areaMapSession;
   if(!s)return '<main class="next-area-page">地图会话已结束</main>';
   const map=renderAreaMapSurface(ctx,s,true),model=currentModel(ctx,state);
@@ -66,8 +67,8 @@ export function refreshNextAreaMapPage(root:HTMLElement,ctx:UIContext,update:Nex
   return visualModel(ctx,state,model);
 }
 const mapPositions=createNextScrollMemory<AreaMapSession>();
-export function bindNextAreaMapPositions(root:HTMLElement,ctrl:UIController):()=>void{
-  const session=ctrl.panelState.areaMapSession;if(!session)return ()=>{};
-  const positions=mapPositions(session,nextScrollOwner(ctrl.game));restoreNextScrolls(root,positions);
+export function bindNextAreaMapPositions(root:HTMLElement,source:AreaMapSession|undefined,owner:string):()=>void{
+  if(!source)return ()=>{};
+  const positions=mapPositions(source,owner);restoreNextScrolls(root,positions);
   return ()=>captureNextScrolls(root,positions);
 }

@@ -10,7 +10,7 @@ import type { EditorWorkbenchBusinessProjection, WorkbenchToolProvider } from '.
 import type { BrowseInstanceSeed } from './browse-instance-manager';
 import type { WorkbenchToolState } from './editor-browse-instances';
 import type { DatapackWorkspaceSelection } from './datapack-workspace-state';
-import type { WorkspaceColumnSpec, WorkspaceSlot } from '../components/shared/workspace-frame';
+import type { WorkspaceColumnSpec, WorkspaceSlot } from './workspace-frame-contracts';
 import { workingDefinitionButton } from './pack-working-definitions';
 import { packSelectionHelp, renderPackWorkStatus } from './pack-work-state';
 

@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
 import { expect,it } from 'vitest';
-import { cardPicture } from '../../../src/ui/components/presentation/card-picture';
-import type { UIContext } from '../../../src/ui/runtime/context';
+import { cardPicture, type CardPictureContext } from '../../../src/ui/components/presentation/card-picture';
 import type { ThemeDef } from '../../../src/engine/types/theme';
-const ctx={game:{pics:{urlOf:(id:string)=>id==='pic:a'?'/sample.png':undefined}},escapeHtml:(s:string)=>s} as unknown as UIContext;
+const ctx={game:{pics:{urlOf:(id:string)=>id==='pic:a'?'/sample.png':undefined}},escapeHtml:(s:string)=>s} satisfies CardPictureContext;
 const make=(props:Partial<NonNullable<NonNullable<ThemeDef['presentation']>['hosts']>[number]>={}):ThemeDef=>({presentation:{hosts:[{id:'card',layers:[{kind:'image',value:'pic:a',opacity:.5}],opacity:.4,...props}]}});
 it('a trusted card can draw a registered picture in an independent background group using existing image/opacity fields',()=>{
   const result=cardPicture(ctx,make());

@@ -1,9 +1,13 @@
 import { createChatColumn } from '../../columns';
 import type { UIContext } from '../../runtime/context';
-import type { PanelState, StoryWorkspaceState } from '../shared/app-shell';
+import type { PanelState } from '../../workspace/panel-state';
+type StoryPanelState = Pick<PanelState, 'chatEntries' | 'chatTexts' | 'openingBanner' | 'sendGate' | 'storyGate' | 'storyReplay' | 'studentChatTexts' | 'studentChats'>;
+
+import type { StoryWorkspaceState } from '../../workspace/workspace-state';
 import { renderStoryNavigation } from '../../columns';
 import { renderStoryDirectoryEntryDetails, renderStoryDirectoryOverview, storyDirectoryTrail } from '../../columns/story-navigation';
-import { renderWorkspaceFrame, type WorkspaceFrameSpec } from '../shared/workspace-frame';
+import { renderWorkspaceFrame } from '../shared/workspace-frame';
+import type { WorkspaceFrameSpec } from '../../workspace/workspace-frame-contracts';
 import { renderWorkspaceTitlebar } from '../shared/workspace-titlebar';
 
 function placeholder(detail: string): string {
@@ -15,7 +19,7 @@ function placeholder(detail: string): string {
 export function createStoryWorkspaceFrame(
   ctx: UIContext,
   workspace: StoryWorkspaceState,
-  state: PanelState,
+  state: StoryPanelState,
 ): WorkspaceFrameSpec {
   const owner = workspace.conversationOwner;
   const hasConversation = workspace.subroute === 'overview'
@@ -81,7 +85,7 @@ export function createStoryWorkspaceFrame(
 export function renderStoryWorkspace(
   ctx: UIContext,
   workspace: StoryWorkspaceState,
-  state: PanelState,
+  state: StoryPanelState,
 ): string {
   return renderWorkspaceFrame(ctx, createStoryWorkspaceFrame(ctx, workspace, state));
 }

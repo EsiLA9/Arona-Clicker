@@ -2,7 +2,8 @@ import { refreshLegacyHostVisual } from '../presentation/presentation-service';
 import type { UIContext } from '../runtime/context';
 import { captureFocusWithin, restoreFocusWithin } from '../interaction/focus';
 import { bindColumnActions } from './column-actions';
-import { renderWorkspaceColumn, renderWorkspaceFrame, workspaceColumns, workspaceScope, columnInstanceId, syncWorkspaceSlotIntent, type WorkspaceColumnSpec, type WorkspaceFrameSpec } from '../components/shared/workspace-frame';
+import { renderWorkspaceColumn, renderWorkspaceFrame, workspaceColumns, workspaceScope, columnInstanceId, syncWorkspaceSlotIntent } from '../components/shared/workspace-frame';
+import type { WorkspaceColumnSpec, WorkspaceFrameSpec } from './workspace-frame-contracts';
 import { captureWorkspaceColumnScroll, restoreWorkspaceColumnScroll } from '../interaction/workspace-scroll';
 
 export interface ColumnToken { readonly owner: symbol; readonly instanceId: string; readonly generation: number }

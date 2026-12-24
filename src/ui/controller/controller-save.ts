@@ -1,29 +1,56 @@
-import type { UIController } from './controller';
+import type { SaveData } from '../../arona-clicker/contracts/runtime/save-data';
+import type { RestoreHold } from '../../arona-clicker/runtime/restore-plan';
+import type { ToastService } from '../components/shared/toast';
+
+type Presentation=Pick<SaveData,'chatHistories'>;
+export interface LoadedProgress {
+  readonly presentation?:Presentation;
+  readonly holds:readonly Pick<RestoreHold,'domain'|'reason'>[];
+}
+export interface SaveActionPorts {
+  readonly progress:{
+    readonly hasPersistentSession:boolean;
+    persistProgress?(data:Presentation):Promise<void>;
+    restoreProgress?(selected?:DurableHead):Promise<LoadedProgress>;
+    resetSavedProgress?(selected?:DurableHead):Promise<void>;
+  };
+  readonly toast:Pick<ToastService,'show'>;
+  captureOwnership(reset:boolean):()=>boolean;
+  collectPresentation():Presentation;
+  acceptRestored(data:LoadedProgress):void;
+  resetTemporary():void;
+  acceptReset():void;
+  recordSuccess(message:string):void;
+  render():void;
+  focusAfterRestore():void;
+  contains(node:Node):boolean;
+}
+
 import type {DurableHead} from '../../data-services/datapack/adoption-store';
 
-const pending = new WeakMap<UIController, object>();
+const pending = new WeakMap<SaveActionPorts, object>();
 
-function begin(ctrl: UIController, owns?: () => boolean) {
+function begin(ctrl: SaveActionPorts, reset = false) {
   if (pending.has(ctrl)) return;
   const action = {};
-  const surface = ctrl.getCurrentSurfaceToken();
+  const owns = ctrl.captureOwnership(reset);
   pending.set(ctrl, action);
   return {
-    current: () => pending.get(ctrl) === action && (owns?.() ?? ctrl.isSurfaceCurrent(surface, false)),
+    current: () => pending.get(ctrl) === action && owns(),
     finish: () => { if (pending.get(ctrl) === action) pending.delete(ctrl); },
   };
 }
 
 /** Manual and automatic saves share the one adopted progress slot. */
-export async function handleSave(ctrl: UIController): Promise<void> {
+export async function handleSave(ctrl: SaveActionPorts): Promise<void> {
   const action = begin(ctrl);
   if (!action) return;
-  const port = ctrl.host.progress;
+  const port = ctrl.progress;
   try {
     if (!port.hasPersistentSession || !port.persistProgress) throw new Error('这是临时会话，不能写入正式存档。');
-    await port.persistProgress({ chatHistories: ctrl.withHistories({ chatHistories: undefined } as Pick<ReturnType<UIController['commands']['save']>, 'chatHistories'>).chatHistories });
+    await port.persistProgress(ctrl.collectPresentation());
     if (!action.current()) return;
-    ctrl.commands.recordUiDiagnostic('本地存档已保存', { source: 'save', level: 'success' });
+    ctrl.recordSuccess('本地存档已保存');
     ctrl.toast.show('存档已保存', 'success');
   } catch (error) {
     if (!action.current()) return;
@@ -32,20 +59,17 @@ export async function handleSave(ctrl: UIController): Promise<void> {
   ctrl.render();
 }
 
-export async function handleLoad(ctrl: UIController,selected?:DurableHead): Promise<void> {
+export async function handleLoad(ctrl: SaveActionPorts,selected?:DurableHead): Promise<void> {
   const action = begin(ctrl);
   if (!action) return;
-  const port = ctrl.host.progress;
+  const port = ctrl.progress;
   let restored = false;
   try {
     if (!port.restoreProgress || !port.hasPersistentSession) throw new Error('此会话没有当前存档。');
     const data = await port.restoreProgress(selected);
     if (!action.current()) return;
-    ctrl.resetSessionPanel();
-    if (data.presentation) ctrl.restoreHistories(data.presentation);
-    ctrl.started = Boolean(ctrl.game.state.activeInit);
-    ctrl.navigateToService('game');
-    ctrl.commands.recordUiDiagnostic('本地存档已读取', { source: 'save', level: 'success' });
+    ctrl.acceptRestored(data);
+    ctrl.recordSuccess('本地存档已读取');
     if (data.holds.length) {
       const held = [...new Set(data.holds.map(({ domain, reason }) =>
         (domain === 'map' ? '地图活动' : '行动会话') + (reason === 'missing-content' ? '缺少原内容' : '规则或来源已变化')))].join('、');
@@ -57,47 +81,34 @@ export async function handleLoad(ctrl: UIController,selected?:DurableHead): Prom
     ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error');
   } finally { action.finish(); }
   ctrl.render();
-  const document = ctrl.root.ownerDocument;
-  // The old load trigger is gone after the owned navigation; do not leave keyboard users at BODY.
-  if (restored && document.activeElement === document.body && ctrl.getCurrentSurfaceToken().key === 'game') {
-    ctrl.root.querySelector<HTMLButtonElement>('[data-service="game"]:not(:disabled)')?.focus({ preventScroll: true });
-  }
+  if (restored) ctrl.focusAfterRestore();
 }
 
-export async function handleResetSavedGame(ctrl: UIController,selected?:DurableHead): Promise<void> {
-  const { workspaceNavigation, service } = ctrl.panelState;
-  const route = workspaceNavigation?.current;
-  // The save page can rebuild its DOM while the formal reset is pending. Only leaving that navigation loses ownership.
-  const action = begin(ctrl, () => ctrl.panelState.service === service
-    && ctrl.panelState.workspaceNavigation === workspaceNavigation && workspaceNavigation?.current === route
-    && ctrl.isSurfaceCurrent(ctrl.getCurrentSurfaceToken(), false));
+export async function handleResetSavedGame(ctrl: SaveActionPorts,selected?:DurableHead): Promise<void> {
+  // Only leaving the reset navigation loses ownership; rebuilding its DOM does not.
+  const action = begin(ctrl, true);
   if (!action) return;
   try {
     if (!action.current()) return;
-    const port = ctrl.host.progress;
+    const port = ctrl.progress;
     try {
       if (port.hasPersistentSession && port.resetSavedProgress) await port.resetSavedProgress(selected);
-      else ctrl.commands.reset();
+      else ctrl.resetTemporary();
     } catch (error) {
       if (action.current()) ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error');
       return;
     }
     // The accepted reset can finish after this view closes. Only its feedback and navigation are scoped here.
     if (!action.current()) return;
-    if (ctrl.panelState.workspace) ctrl.disposeWorkspace();
-    ctrl.started = false;
-    ctrl.navigateToService('game');
-    ctrl.toast.show('已彻底重置，回到世界线选择', 'info');
-    ctrl.themeFloatOpen = false;
-    ctrl.renderInitSelect();
+    ctrl.acceptReset();
   } finally { action.finish(); }
 }
 
-export function bindSaveActions(ctrl: UIController, scope: ParentNode = ctrl.root): void {
+export function bindSaveActions(ctrl: SaveActionPorts, scope: ParentNode): void {
   scope.querySelector('#save-game')?.addEventListener('click', event => {
-    if (event.currentTarget instanceof Node && ctrl.root.contains(event.currentTarget)) void handleSave(ctrl);
+    if (event.currentTarget instanceof Node && ctrl.contains(event.currentTarget)) void handleSave(ctrl);
   });
   scope.querySelector('#load-game')?.addEventListener('click', event => {
-    if (event.currentTarget instanceof Node && ctrl.root.contains(event.currentTarget)) void handleLoad(ctrl);
+    if (event.currentTarget instanceof Node && ctrl.contains(event.currentTarget)) void handleLoad(ctrl);
   });
 }

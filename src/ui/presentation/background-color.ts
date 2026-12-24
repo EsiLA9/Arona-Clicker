@@ -50,22 +50,8 @@ export interface BackgroundInkOptions {
   ignoreLayerIds?: readonly string[];
 }
 
-export interface BackgroundInk {
-  /** 合成后的代表色（#rrggbb；半透明时 alpha 另见下方字段）。 */
-  color: string;
-  /** 代表色的合成 alpha（0~1）：<1 表示其下仍有未知底层。 */
-  alpha: number;
-  /** 代表色的 WCAG 相对亮度（0~1）。 */
-  luminance: number;
-  /** true = 底亮，其上应用深色文字。 */
-  light: boolean;
-  /** 该背景上应使用的文字色。 */
-  text: string;
-  /** 供 data-theme-text-mode 消费的取值：底暗 → 'light'（白字），底亮 → 'dark'。 */
-  textColorMode: 'light' | 'dark';
-  /** 参与合成的图层数（0 表示仅由 base 决定）。 */
-  layers: number;
-}
+import type { BackgroundInk } from './view-contracts';
+export type { BackgroundInk } from './view-contracts';
 
 /** 单层代表色：纯色/渐变按框架解析，图片与不可解析值返回 undefined。 */
 export function layerColorOf(layer: ColorLayerInput, lookup?: VarLookup): Rgba | undefined {

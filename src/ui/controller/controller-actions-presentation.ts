@@ -3,9 +3,30 @@
 // 所有名称 / 描述 / 主题组合的玩家选择均经 GameCommands 写入。
 // ============================================================
 
-import type { UIController } from './controller';
+import type { GameCommands } from '../../arona-clicker/contracts/runtime/runtime';
+import type { ToastLevel } from '../components/shared/toast';
 
-export function bindEntityPresentationActions(ctrl: UIController, scope: ParentNode = ctrl.root): void {
+export interface EntityPresentationActionHost {
+  readonly root:ParentNode;
+  readonly commands:Pick<GameCommands,'setEntityPresentationSelection'|'clearEntityPresentationSelection'>;
+  readonly toast:{show(text:string,level?:ToastLevel):void};
+  scheduleRender():void;
+}
+
+/** Bind only selection commands and feedback; no unrelated controller access. */
+export function createEntityPresentationActions(host:EntityPresentationActionHost):EntityPresentationActionHost {
+  return {
+    root:host.root,
+    commands:{
+      setEntityPresentationSelection:(key,id)=>host.commands.setEntityPresentationSelection(key,id),
+      clearEntityPresentationSelection:key=>host.commands.clearEntityPresentationSelection(key)
+    },
+    toast:{show:(text,level)=>host.toast.show(text,level)},
+    scheduleRender:()=>host.scheduleRender(),
+  };
+}
+
+export function bindEntityPresentationActions(ctrl: EntityPresentationActionHost, scope: ParentNode = ctrl.root): void {
   scope.querySelectorAll<HTMLButtonElement>('[data-entity-presentation-select]').forEach(button => {
     button.addEventListener('click', () => {
       const raw = button.dataset.entityPresentationSelect;

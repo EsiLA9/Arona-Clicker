@@ -5,12 +5,12 @@
 
 import type { PassiveStoryEntry } from '../../../data-services/contracts/story-entry';
 import type { PassivePoolDef } from '../../../data-services/contracts/passive-pool';
-import { UIContext } from '../../runtime/context';
+import type { CodexTooltipContext } from './tooltip-read-context';
 import { describeCondition } from './tooltip-enhancement';
 import { renderStoryIdentityInline } from '../story/story-identity';
 
 /** 被动闲聊池详情（收集图鉴悬停用）。 */
-export function renderPoolDetail(ctx: UIContext, pool: PassivePoolDef): string {
+export function renderPoolDetail(ctx: CodexTooltipContext, pool: PassivePoolDef): string {
   const directEntries = pool.children
     .map(child => ctx.game.registry.passiveStories.get(child.id))
     .filter((entry): entry is PassiveStoryEntry => !!entry);
@@ -40,7 +40,7 @@ export function renderPoolDetail(ctx: UIContext, pool: PassivePoolDef): string {
 }
 
 /** 被动闲聊条目详情（收集图鉴悬停用）。 */
-export function renderPassiveEntryDetail(ctx: UIContext, entry: PassiveStoryEntry): string {
+export function renderPassiveEntryDetail(ctx: CodexTooltipContext, entry: PassiveStoryEntry): string {
   const logs = (ctx.game.state.storyLog ?? []).filter(s => s.entryId === entry.id);
   const done = logs.length > 0;
   const inits = entry.availableInits.length === 0
@@ -69,7 +69,7 @@ export function renderPassiveEntryDetail(ctx: UIContext, entry: PassiveStoryEntr
 }
 
 /** 奖励效果摘要（仅展示 addResource 类；其余以数量计）。 */
-function summarizeEffects(ctx: UIContext, effects: { op: string; target?: string; value?: unknown }[]): string {
+function summarizeEffects(ctx: CodexTooltipContext, effects: { op: string; target?: string; value?: unknown }[]): string {
   return effects
     .map(effect => {
       if (effect.op === 'addResource' && effect.target) {

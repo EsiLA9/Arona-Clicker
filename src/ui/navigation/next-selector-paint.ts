@@ -1,5 +1,5 @@
 import type {UIContext} from '../runtime/context';
-import type {SelectorNodeKind} from '../presentation/selector-theme';
+import type { SelectorNodeKind } from './selector-contracts';
 import {buildNextPagePaint,applyNextPagePaint} from '../workspace/game-page-theme';
 import {layerStyles} from '../presentation/next-render-plan';
 import {compileSelectorNodePlan,selectorPaintFields} from '../presentation/next-selector-plan';

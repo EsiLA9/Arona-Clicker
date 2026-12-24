@@ -1,10 +1,10 @@
 import type { ContentId } from '../../data-services/authoring/content-id';
 import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
-import type { UIContext } from '../runtime/context';
-import type { AuthorFileView } from './author-file-versions';
+import type { ViewFormatting } from '../presentation/view-format';
+import type { AuthorFileView } from './author-view-contracts';
 
-export type AuthorSemanticReferenceResolution = { readonly kind: 'one'; readonly content: ContentId; readonly owner: string }
-  | { readonly kind: 'missing' | 'ambiguous' };
+import type { AuthorSemanticReferenceResolution } from './author-view-contracts';
+export type { AuthorSemanticReferenceResolution } from './author-view-contracts';
 
 /** Type, ID and the selected author project identify the current navigation target, not its old file. */
 export function resolveAuthorSemanticReference(index: Pick<AuthoringProjectIndex, 'resolveReference'> | undefined,
@@ -16,7 +16,7 @@ export function resolveAuthorSemanticReference(index: Pick<AuthoringProjectIndex
   return { kind: result?.kind === 'ambiguous' ? 'ambiguous' : 'missing' };
 }
 
-export function renderAuthorSemanticReference(ctx: Pick<UIContext, 'escapeHtml'>, view: AuthorFileView | undefined,
+export function renderAuthorSemanticReference(ctx: Pick<ViewFormatting, 'escapeHtml'>, view: AuthorFileView | undefined,
   tables: readonly string[], id: string): string {
   if (!id) return '';
   const text = '<code>' + ctx.escapeHtml(id) + '</code>';

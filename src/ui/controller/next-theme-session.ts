@@ -282,7 +282,7 @@ export class NextThemeSession {
         this.ctrl.themeSource=[prepared.raw.sourceKind,prepared.raw.sourceId].filter(Boolean).join(' · ');
         this.ctrl.themeTool.publish(true,this.ctrl.themeSource,prepared.primary,prepared.raw,prepared.diagnostics);
         this.active=true;this.listen();
-        syncEditorThemeControls(this.ctrl);
+        syncEditorThemeControls(this.ctrl.root, this.ctrl.activeEditorTheme()?.controlSelection);
         staged?.publish();
       });
       if(!committed)throw Error('主题候选已失效');

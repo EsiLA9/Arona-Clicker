@@ -102,6 +102,7 @@
 /tests/ui/workspace/*
 !/tests/ui/workspace/content-columns.test.ts
 !/tests/ui/workspace/game-page-renderers.test.ts
+!/tests/ui/workspace/panel-state.test.ts
 !/tests/ui/workspace/next-saves-page.test.ts
 !/tests/ui/workspace/next-game-page-handoff.test.ts
 !/tests/ui/workspace/next-area-model.test.ts
@@ -219,3 +220,5 @@ pnpm-debug.log*
 
 # Architecture ratchet fixtures.
 !/tests/tooling/architecture-atlas.test.ts
+!/tests/ui/controller/leaf-editor-inputs.test.ts
+!/tests/ui/theme/visual-read-ports.test.ts

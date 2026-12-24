@@ -24,7 +24,8 @@ import type { EditorExplorerStateSnapshot } from '../workspace/editor-explorer-s
 import { renderStoryFlagCatalog } from './flag-catalog-view';
 import type { UIContext } from '../runtime/context';
 import { renderChatEntry, renderStoryClickPreview } from '../components/story/story';
-import { type WorkspaceColumnSpec, workspaceColumns } from '../components/shared/workspace-frame';
+import { workspaceColumns } from '../components/shared/workspace-frame';
+import type { WorkspaceColumnSpec } from '../workspace/workspace-frame-contracts';
 import { renderWorkspaceTitlebar } from '../components/shared/workspace-titlebar';
 import type { EditorRibbonGroup } from '../workspace/editor-ribbon';
 import { storyEditingMods } from './identity';

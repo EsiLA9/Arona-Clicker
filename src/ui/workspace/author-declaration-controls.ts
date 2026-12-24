@@ -2,19 +2,12 @@ import { contentIdKey, type ContentId } from '../../data-services/authoring/cont
 import type { AuthorContentChoice, AuthorContentSelection, AuthorContentSession } from '../../data-services/authoring/author-content-session';
 import type { AuthorContentMode, AuthorContentRead, AuthorContentSource } from '../../data-services/authoring/author-content-sources';
 import { prepareAuthorDeclarationRestore, type AuthorDeclarationRestorePlan } from '../../data-services/authoring/author-declaration-restore';
-import { escapeHtml, type UIContext } from '../runtime/context';
+import { escapeHtml } from '../presentation/view-format';
+import type { UIContext } from '../runtime/context-contracts';
 import { authorVersionAction, type AuthorFileVersionTarget } from './author-file-versions';
 
-export interface AuthorDeclarationView {
-  readonly key: ContentId;
-  readonly mode: AuthorContentMode;
-  readonly choice?: AuthorContentChoice;
-  readonly value?: unknown;
-  readonly source?: AuthorContentSource;
-  /** No mode is safe to show until package metadata has been read. */
-  readonly blocked?: boolean;
-  readonly unavailable?: { readonly message: string };
-}
+import type { AuthorDeclarationView } from './author-view-contracts';
+export type { AuthorDeclarationView } from './author-view-contracts';
 type Ready = Extract<AuthorContentRead, { kind: 'ready' }>;
 type ModeAction = ReturnType<typeof authorVersionAction>;
 export type AuthorContentVersionPort =

@@ -1,12 +1,13 @@
 import {ConsumerThemeCache} from '../presentation/next-consumer-bindings';
 import type {Recipe,Slot} from '../../engine/theme-next';
 import type {NextPlayMotion} from './next-play-motion';
-import type {NextPlayScene} from './next-play-scene';
+import type { NextPlayScene } from './next-play-scene-contract';
 import type {NextAreaVisualRuntime} from './next-area-visual';
 import type {NextVisualColorOwner} from './game-page-theme';
-import {isNextPlayPage,type GamePageResolution} from './game-page-renderers';
+import { isNextPlayPage } from './game-page-policy';
+import type { GamePageResolution } from './game-page-contracts';
 import {sameWorkspaceRoute} from './workspace-router';
-import type {SelectorMountIdentity} from '../navigation/selector-page';
+import type { SelectorMountIdentity } from '../navigation/selector-contracts';
 
 /** A trusted pointer intent only survives until its actual target commits.
  * It may cross the controller's batched refresh; it never drives a command. */

@@ -1,6 +1,11 @@
 import { hostIntentAttributes } from '../../presentation/host-visual-intent';
 import type { ThemeDef } from '../../../engine/types/theme';
-import type { UIContext } from '../../runtime/context';
+import type { PicQueryPort } from '../../../arona-clicker/contracts/presentation/pic-query';
+import type { ViewFormatting } from '../../presentation/view-format';
+
+export interface CardPictureContext extends Pick<ViewFormatting,'escapeHtml'> {
+  game: { readonly pics: Pick<PicQueryPort,'urlOf'> };
+}
 import { safeImageUrl } from '../../presentation/next-surfaces';
 
 export interface CardPicture { readonly attributes:string; readonly html:string; }
@@ -11,7 +16,7 @@ const none:CardPicture=Object.freeze({attributes:hostIntentAttributes('card'),ht
  * layer, not CSS. If this template cannot implement a declaration, it does not
  * register a picture provider; a requested takeover must then be rejected.
  * Enabled layers, host opacity and layer opacity are respected exactly. */
-export function cardPicture(ctx:UIContext,theme:ThemeDef|undefined):CardPicture {
+export function cardPicture(ctx:CardPictureContext,theme:ThemeDef|undefined):CardPicture {
   const card=theme?.presentation?.hosts?.find(h=>h.id==='card');
   if(!card||card.shape==='rounded-parallelogram'||(card.skewXDeg??0)!==0||
      Object.values(card.states??{}).some(s=>s?.layers||s?.layerOrder))return none;

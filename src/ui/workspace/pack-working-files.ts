@@ -9,7 +9,7 @@ import { createWorkingDefinitionFile } from '../../data-services/datapack/workin
 import { clearCreationFeedback, showCreationFeedback } from './definition-creation-feedback';
 import { bindAuthorOrganization } from './author-organization-controls';
 import { readAuthorOrganization, type AuthorAddress } from '../../data-services/datapack/author-organization';
-import { escapeHtml } from '../runtime/context';
+import { escapeHtml } from '../presentation/view-format';
 import { authorConflictControls, bindAuthorConflictControls } from './author-save-conflicts';
 import { showPackWorkState } from './pack-work-state';
 import type { UIController } from '../controller/controller';

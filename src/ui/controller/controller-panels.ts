@@ -1,3 +1,4 @@
+import { saveActionPorts } from './controller-service-ports';
 // ============================================================
 // ui/controller-panels.ts — UI 控制器：面板桥接
 // 从 controller.ts 拆出：initSelectMode / renderSelectorPage /
@@ -10,14 +11,14 @@ import { createUIContext, escapeHtml } from '../runtime/context';
 import { selectorBaseBackgroundView, selectorBasePresentationView } from './controller-theme';
 import { renderSelectorPage as renderSelectorPageView } from '../components/navigation/selector-page';
 import type { InitSelectMode } from '../components/world/init-select';
-import type { SelectorNodeKind } from '../presentation/selector-theme';
+import type { SelectorNodeKind } from '../navigation/selector-contracts';
 import { handleLoad } from './controller-save';
 import type { UIController } from './controller';
 import { bindTopBarActions } from './controller-actions-topbar';
 import { bindThemeActions } from './controller-actions-theme';
-import { bindEntityPresentationActions } from './controller-actions-presentation';
+import { bindEntityPresentationActions, createEntityPresentationActions } from './controller-actions-presentation';
 import { syncOuterBackground } from '../presentation/outer-background';
-import type {GamePagePreference} from '../workspace/game-page-renderers';
+import type { GamePagePreference } from '../workspace/game-page-contracts';
 
 /** Init 选择界面模式：由当前流程决定（新建 vs 重启/重选），替代从 activeInit 推断。 */
 export function initSelectMode(ctrl: UIController): InitSelectMode {
@@ -60,8 +61,8 @@ export function renderSelectorPage(ctrl: UIController, initialKind: SelectorNode
       ctrl.popovers.bind();
       ctrl.selectorPage.bindStage();
       bindTopBarActions(ctrl);
-      bindThemeActions(ctrl);
-      bindEntityPresentationActions(ctrl);
+      bindThemeActions(ctrl.themeActionHost());
+      bindEntityPresentationActions(createEntityPresentationActions(ctrl));
       if(overviewInitId)ctrl.selectorPage.openInitOverview(overviewInitId,{animate:false});
     });
   };
@@ -227,6 +228,6 @@ export function bindSelectorCommonActions(ctrl: UIController): void {
       return;
     }
     if (!target.closest('#load-game-init')) return;
-    void handleLoad(ctrl);
+    void handleLoad(saveActionPorts(ctrl));
   });
 }

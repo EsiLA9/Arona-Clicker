@@ -1,8 +1,8 @@
 import type { UIContext } from '../runtime/context';
-import type { ChatEntry, ChatTextEntry } from '../components/story/story';
+import type { ChatEntry, ChatTextEntry } from '../flow/flow-entry';
 import type { SendState } from '../../arona-clicker/contracts/runtime/results';
-import type { ActiveBanner, SendGatePhase, StoryGateState } from '../components/shared/app-shell';
-import type { WorkspaceColumnSpec } from '../components/shared/workspace-frame';
+import type { ActiveBanner, SendGatePhase, StoryGateState } from '../workspace/panel-state';
+import type { WorkspaceColumnSpec } from '../workspace/workspace-frame-contracts';
 import { renderChatContent } from './chat-content';
 import { renderContactsTab, renderCharacterPanel, renderConversationBody, type UnreadResolver } from '../components/character/contacts';
 import { renderWorkspaceTitlebar } from '../components/shared/workspace-titlebar';

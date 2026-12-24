@@ -1,6 +1,6 @@
 import {finiteStates,canPrecomputeFollow,compileNativeFollow} from './next-native-follow';
 import {BindingIssue,placementEdges} from './next-control-relations';
-import type { UIContext } from '../runtime/context';
+import type { GameReadModel } from '../../arona-clicker/contracts/runtime/runtime';
 import type { Role, Scheme, GroupSpec, ThemeSpec, Samples, Color, Ink } from '../../engine/theme-next/types';
 import type { Recipe } from '../../engine/theme-next/types';
 import { applyRolePatch, resolveScheme } from '../../engine/theme-next/scheme';
@@ -14,8 +14,20 @@ import { compileContentTheme } from '../../arona-clicker/services/presentation/n
 import type { ThemeDef, ComponentPlacementDef, PaintPart, PaintPolicy, ThemeReach } from '../../engine/types/theme';
 import { resolveSurface, surfaceState, type ResolvedSurface, type SurfaceBackdrop, SurfaceResolver } from './next-surfaces';
 import { compilePlan, compileScopePlan, compileContentPlan, compileOwnPlan, bindRenderParts, type RenderPlan, type BoundPart } from './next-render-plan';
-import { resolveEntityPresentation } from '../components/presentation/entity-presentation';
+import { resolveEntityPresentation, type EntityPresentationReadContext } from '../components/presentation/entity-presentation';
 import {buildControlForest,controlKey,scopeAt,resolvePaintOwnership,canUseFixedNativeState,type ControlNode,type ControlNodeInput,type ControlKind,type ControlRenderer,type ScopedSource,type SurfaceOwnership} from './next-control-forest';
+
+export interface ThemeLookupContext extends EntityPresentationReadContext {
+  game: EntityPresentationReadContext['game'] & {
+    readonly world: Pick<GameReadModel['world'], 'spots'>;
+    readonly registry: Pick<GameReadModel['registry'], 'enhancements'|'themeDesigns'|'areas'|'characterVariants'|'colorGroups'>;
+    readonly pics: Pick<GameReadModel['pics'], 'urlOf'>;
+  };
+}
+interface ThemePlanContext extends ThemeLookupContext {
+  next?: ConsumerTheme;
+  previewThemeInput?: ThemeConsumerInput;
+}
 
 export interface ThemeConsumerInput {
   display:{viewId:string;contentRevision:string;sessionRevision:number};
@@ -28,7 +40,7 @@ export interface ThemeConsumerInput {
 function selectSpec(theme:ThemeSpec<SurfaceSpec>|undefined,hostId:string):SurfaceSpec|undefined {
   return theme?.surfaces.find(s=>s.hostId===hostId);
 }
-function ownTheme(ctx:UIContext,host:HTMLElement):ThemeDef|undefined {
+function ownTheme(ctx:ThemeLookupContext,host:HTMLElement):ThemeDef|undefined {
   const kind=host.dataset.nextThemeKind,id=host.dataset.nextThemeId;
   if(kind==='spot'&&id){
     const spot=ctx.game.world.spots.get(id);
@@ -65,7 +77,7 @@ export class ConsumerThemeCache {
     if(this.roots.size>=96)this.roots.delete(this.roots.keys().next().value!);
     this.roots.set(key,result);return result;
   }
-  declaration(ctx:UIContext,input:ThemeConsumerInput,theme:ThemeDef,id:string){
+  declaration(ctx:ThemeLookupContext,input:ThemeConsumerInput,theme:ThemeDef,id:string){
     const group=theme.colorGroupId?ctx.game.registry.colorGroups.get(theme.colorGroupId):undefined;
     const key=JSON.stringify([id,theme,group,input.display.contentRevision]);
     const old=this.declarations.get(key);if(old)return old;
@@ -88,7 +100,7 @@ export class ConsumerThemeCache {
   clear(){this.roots.clear();this.declarations.clear();this.entitySchemes=new WeakMap();this.plans=new WeakMap();this.surfaces.clear();}
 }
 
-export function makeConsumerTheme(ctx:UIContext,input:ThemeConsumerInput,recipe?:Recipe,cache?:ConsumerThemeCache){
+export function makeConsumerTheme(ctx:ThemeLookupContext,input:ThemeConsumerInput,recipe?:Recipe,cache?:ConsumerThemeCache){
   const root=cache?.root(input,recipe)??resolveScheme(input,recipe);
   const resources={urlOf:(id:string)=>ctx.game.pics.urlOf(id),revision:input.display.contentRevision};
   function compileEntity(theme:ThemeDef|undefined,id:string){
@@ -248,7 +260,7 @@ export function markedPlacement(host:HTMLElement):ThemePlacement {
   const renderer=intent==='selector-node'?'selector-node':'standard';
   return {host,hostId,instanceId:placementIdentity(host),intent,backingContribution:readHostBacking(host),fallbackHostId:host.dataset.uiHostFallback,fixedParts:readHostFixedParts(host),fixedInk:host.dataset.uiHostFixedInk,renderer,group:host.dataset.nextControlGroup==='new'};
 }
-export function collectNextConsumerPlans(container:ParentNode,ctx:UIContext,parent?:ResolvedSurface,options:ConsumerForestOptions={}):ConsumerBinding[] {
+export function collectNextConsumerPlans(container:ParentNode,ctx:ThemePlanContext,parent?:ResolvedSurface,options:ConsumerForestOptions={}):ConsumerBinding[] {
   if(!ctx.next)return [];
   const next=ctx.next;
   type Draft={host:HTMLElement;placement:ThemePlacement;key:SurfaceKey;active:ConsumerTheme;entity?:ThemeSpec<SurfaceSpec>;hostEntity?:ThemeSpec<SurfaceSpec>;owner?:HTMLElement;group?:GroupSpec;kind:ControlKind;renderer:ControlRenderer;contract:HostVisualContract;declared?:SurfaceSpec};

@@ -71,7 +71,7 @@ import type { StoryDirectoryDef, StoryEntryDirectoryPlacement } from '../../data
 import { presetValue, readStructuredInput, setValueAt, valueAt, type ValuePath } from './structured-value';
 import type { StoryAuthoringPatch, StoryAuthoringPreview, StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget, StoryPreviewDecision } from '../../arona-clicker/contracts/runtime/story-authoring';
 import type { UIController } from '../controller/controller';
-import type { PanelState } from '../components/shared/app-shell';
+import type { PanelState } from '../workspace/panel-state';
 import type { UIContext } from '../runtime/context';
 import { createUIContext, createNextUIContext } from '../runtime/context';
 import { createThemedUIContext } from '../controller/controller-theme';
@@ -2368,7 +2368,6 @@ export class StoryEditorController {
         return;
       }
     }
-    this.ctrl.panelState.storyEditor = this.state;
     this.bindBrowseInputs(this.activeBrowseInstance.state);
     this.syncSource(true);
     this.syncStoryExplorerSource();

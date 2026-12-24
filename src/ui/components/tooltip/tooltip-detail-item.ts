@@ -4,11 +4,11 @@
 // ============================================================
 
 import type { ItemDef } from '../../../data-services/contracts/item';
-import { UIContext } from '../../runtime/context';
+import type { ItemTooltipContext } from './tooltip-read-context';
 import { renderRevealTriggers } from './tooltip-reveal';
 
 /** 生成 Item（背包物品）的详情信息面板 HTML。 */
-export function renderItemDetail(ctx: UIContext, item: ItemDef): string {
+export function renderItemDetail(ctx: ItemTooltipContext, item: ItemDef): string {
   const count = ctx.view.inventory[item.id] ?? 0;
   const rarityLabel = { common: '普通', rare: '稀有', epic: '史诗', legendary: '传说' }[item.rarity] ?? item.rarity;
   const typeLabel = { consumable: '消耗品', material: '材料', key: '关键道具' }[item.type] ?? item.type;

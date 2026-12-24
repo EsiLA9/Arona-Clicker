@@ -1,7 +1,9 @@
 import { codexKindLabel, codexKindGroup } from './codex/content-labels';
 import { getContentPolicy, SPOT_CONTENT_POLICY } from '../../data-services/authoring/content-policy';
 import type { UIContext } from '../runtime/context';
-import type { PanelState } from '../components/shared/app-shell';
+import type { PanelState } from '../workspace/panel-state';
+type RuntimeEditorPanelState = Pick<PanelState, 'runtimeDatapackEditor' | 'service' | 'workspace'>;
+
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts';
 import {
   codexEntryKey,
@@ -360,7 +362,7 @@ export function renderRuntimeEditorLauncher(
 }
 
 /** 只有实际处于游戏 Init 页面时，Area 新建表单才继承当前 Init。 */
-export function runtimeEditorPreferredAreaInitId(ctx: UIContext, state: PanelState): string | null {
+export function runtimeEditorPreferredAreaInitId(ctx: UIContext, state: RuntimeEditorPanelState): string | null {
   if (state.service !== 'game' || state.workspace) return null;
   const view = ctx.view ?? ctx.game.getView();
   const initId = view.activeInit;
@@ -369,7 +371,7 @@ export function runtimeEditorPreferredAreaInitId(ctx: UIContext, state: PanelSta
   return ctx.game.registry.areas.get(areaId)?.initId === initId ? initId : null;
 }
 
-function renderRuntimeEditorTargetPicker(ctx: UIContext, state: PanelState): string {
+function renderRuntimeEditorTargetPicker(ctx: UIContext, state: RuntimeEditorPanelState): string {
   const host = ctx.game as UIContext['game'] & Partial<PackCatalogReadModel>;
   const entries = host.getPackCatalog?.().entries.filter(entry => entry.editingMode === 'editing') ?? [];
   const editor = state.runtimeDatapackEditor;
@@ -386,14 +388,14 @@ function renderRuntimeEditorTargetPicker(ctx: UIContext, state: PanelState): str
   return `<label class="user-theme-field runtime-editor-target-picker"><span>目标编辑态 Mod</span><select data-runtime-editor-target-pack${entries.length ? '' : ' disabled'}>${placeholder}${fallback}${options}</select></label>`;
 }
 
-function renderRuntimeEditorEmptyState(ctx: UIContext, state: PanelState): string {
+function renderRuntimeEditorEmptyState(ctx: UIContext, state: RuntimeEditorPanelState): string {
   return `<div class="runtime-editor-empty-state"><span class="eyebrow">EDITOR ENTRY</span><strong>选择目标编辑态 Mod</strong>${renderRuntimeEditorTargetPicker(ctx, state)}<p>目标切换后会打开对应的编辑态数据包。</p></div>`;
 }
 
 /** body 级 Runtime Editor 浮动工作区：不随 #app 路由重建，作为独立编辑宿主。 */
 export function renderRuntimeEditorPanel(
   ctx: UIContext,
-  state: PanelState,
+  state: RuntimeEditorPanelState,
   surface: 'mod' | 'browser' | 'codex' | 'definition' | 'spot' = 'mod',
   codexState?: CodexShellState,
   codexInspectorTab: InspectorTab = 'overview',
@@ -434,7 +436,7 @@ export function renderRuntimeEditorPanel(
   return `<aside class="runtime-editor-panel" data-runtime-editor-surface-current="${surface}" role="dialog" aria-modal="false" aria-labelledby="runtime-editor-panel-title"><header class="runtime-editor-panel-head" data-runtime-editor-panel-head><div><span class="eyebrow">RUNTIME EDITOR</span><h2 id="runtime-editor-panel-title">${surface === 'browser' ? '内容浏览器' : surface === 'codex' ? '超级图鉴' : surface === 'definition' ? '内容编辑器' : surface === 'spot' ? 'Spot 编辑器' : '编辑中 Mod'}</h2><p>${ctx.escapeHtml(status)}</p></div><div class="runtime-editor-panel-head-actions">${back}${nav}${exportAction}${closeEditingAction}<button type="button" class="icon-button" data-runtime-editor-panel-close aria-label="关闭编辑器面板" title="关闭">×</button></div></header><div class="runtime-editor-panel-body">${body}</div></aside>`;
 }
 
-export function renderRuntimeEditorForm(ctx: UIContext, state: PanelState): string {
+export function renderRuntimeEditorForm(ctx: UIContext, state: RuntimeEditorPanelState): string {
   const editor = state.runtimeDatapackEditor!;
   const esc = ctx.escapeHtml;
   const field = (label: string, key: string, value: string | number, type = 'text') => `<label class="user-theme-field"><span>${label}</span><input data-runtime-editor-mod-field="${key}" type="${type}" value="${esc(String(value))}"></label>`;
@@ -444,7 +446,7 @@ export function renderRuntimeEditorForm(ctx: UIContext, state: PanelState): stri
 }
 
 /** 内容浏览器复用 Codex 三栏工作区外观，但仍只读写编辑态 Draft。 */
-export function renderRuntimeEditorWorkspace(ctx: UIContext, state: PanelState): string {
+export function renderRuntimeEditorWorkspace(ctx: UIContext, state: RuntimeEditorPanelState): string {
   const editor = state.runtimeDatapackEditor;
   if (!editor) return '';
   const pendingTotal = runtimeEditorPendingSpots(editor).length
@@ -466,7 +468,7 @@ export function renderRuntimeEditorWorkspace(ctx: UIContext, state: PanelState):
   </section>`;
 }
 
-function renderRuntimeEditorBrowserKinds(ctx: UIContext, state: PanelState, editor: RuntimeDatapackEditorState): string {
+function renderRuntimeEditorBrowserKinds(ctx: UIContext, state: RuntimeEditorPanelState, editor: RuntimeDatapackEditorState): string {
   const esc = ctx.escapeHtml;
   const buttons = EDITABLE_CONTENT_KINDS.map(kind => {
     const drafts = runtimeEditorDefinitions(editor, kind).length;
@@ -525,7 +527,7 @@ function renderRuntimeSpotEntryForBrowser(editor: RuntimeDatapackEditorState, sp
   </li>`;
 }
 
-export function renderRuntimeEditorBrowserEntries(ctx: UIContext, state: PanelState): string {
+export function renderRuntimeEditorBrowserEntries(ctx: UIContext, state: RuntimeEditorPanelState): string {
   const editor = state.runtimeDatapackEditor;
   if (!editor) return '';
   const kind = editor.selectedContentKind;
@@ -571,7 +573,7 @@ function renderRuntimeEditorBrowserEntriesRegion(
   </section>`;
 }
 
-export function renderRuntimeEditorBrowserDetail(ctx: UIContext, state: PanelState): string {
+export function renderRuntimeEditorBrowserDetail(ctx: UIContext, state: RuntimeEditorPanelState): string {
   const editor = state.runtimeDatapackEditor;
   if (!editor) return '';
   const hasEditTarget = editor.selectedContentKind === 'spots'
@@ -592,7 +594,7 @@ export function renderRuntimeEditorBrowserDetail(ctx: UIContext, state: PanelSta
  * Spot 编辑外壳：顶部条（标题 / 提示 / 操作）+ 左侧 Switch + 右侧页内容。
  * 所有页始终在 DOM 中，切换只改 hidden —— 换页不会丢失未保存输入。
  */
-export function renderRuntimeSpotForm(ctx: UIContext, state: PanelState, embedded = false): string {
+export function renderRuntimeSpotForm(ctx: UIContext, state: RuntimeEditorPanelState, embedded = false): string {
   const editor = state.runtimeDatapackEditor!;
   const esc = ctx.escapeHtml;
   const spot = getSelectedRuntimeEditorSpot(editor);
@@ -639,7 +641,7 @@ export function renderRuntimeSpotForm(ctx: UIContext, state: PanelState, embedde
 }
 
 /** Init / Area / Enhancement 与 Spot 共用同一顶部条、左侧 Switch、诊断与 Apply 外壳。 */
-export function renderRuntimeDefinitionForm(ctx: UIContext, state: PanelState, kind: RuntimeEditorContentKind, embedded = false): string {
+export function renderRuntimeDefinitionForm(ctx: UIContext, state: RuntimeEditorPanelState, kind: RuntimeEditorContentKind, embedded = false): string {
   const editor = state.runtimeDatapackEditor!;
   const policy = getContentPolicy(kind);
   if (!policy) return '<p class="service-result error">当前内容类型尚未接入编辑策略。</p>';

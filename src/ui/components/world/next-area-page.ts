@@ -1,9 +1,9 @@
 import { resolveStoryPresentationSession } from '../../workspace/story-presentation-session';
 import { renderNextContactRegions } from '../character/next-contacts-page';
 import type { UIContext } from '../../runtime/context';
-import type { PanelState } from '../shared/app-shell';
+import type { PanelState } from '../../workspace/panel-state';
 import type { WorkspaceRoute } from '../../workspace/workspace-router';
-import type { NextPagePart } from '../../workspace/game-page-renderers';
+import type { NextPagePart } from '../../workspace/game-page-contracts';
 import { renderNextGameHud } from '../shared/next-game-hud';
 import { renderChatContent } from '../../columns/chat-content';
 import { renderResourceStrip } from '../shared/header';
@@ -110,7 +110,7 @@ export function facilityServiceStamp(ctx:UIContext,spot:NextAreaSpot):string {
 export function facilityFactShape(ctx:UIContext,spot:NextAreaSpot):string {
   return JSON.stringify([spot.utilityKnown,spot.level!==undefined,!!spot.purchase,!!facilityOutput(ctx,spot),facilityServiceStamp(ctx,spot)]);
 }
-export function renderFacilityRow(ctx:UIContext,model:Model,state:PanelState,spot:NextAreaSpot,detailsOnly=false):string {
+export function renderFacilityRow(ctx:UIContext,model:Model,state:Pick<PanelState,'nextAreaSpotId'>,spot:NextAreaSpot,detailsOnly=false):string {
   const e=ctx.escapeHtml, definition=ctx.game.world.spots.get(spot.id);
   const controls=!detailsOnly&&definition&&spot.utilityKnown?renderSpotServiceActions(ctx,definition,true):undefined;
   const links=[controls?.basic.trim(), controls?.operation, controls?.map].filter(Boolean).join('');
@@ -126,7 +126,7 @@ export function renderFacilityRow(ctx:UIContext,model:Model,state:PanelState,spo
     ${links||price||badge?`<div class="next-area-facility-actions">${links?`<fieldset class="next-area-facility-links"${disabled(!model.overviewAllowed)} aria-label="设施服务">${links}</fieldset>`:''}${price}${badge}</div>`:''}
   </article>`;
 }
-function renderRight(ctx:UIContext,model:Model,state:PanelState):string {
+function renderRight(ctx:UIContext,model:Model,state:Pick<PanelState,'rightTab'|'nextAreaSpotId'|'nextAreaEnhancementId'|'nextAreaEnhancementFeedback'>):string {
   const enh=state.rightTab==='enh';
   return `<header class="next-area-facility-tabs" role="tablist" aria-label="区域服务"><button type="button" role="tab" data-next-area-right-tab="spot" aria-selected="${!enh}">生产设施</button><button type="button" role="tab" data-next-area-right-tab="enh" aria-selected="${enh}">强化</button></header>
     <div class="next-area-right-scroll" data-next-area-right-scroll data-next-motion-clip="area-right-list" data-ui-scroll-key="${enh?'next-area-right-enh':'next-area-right'}">
@@ -189,7 +189,7 @@ function renderSpotInspector(ctx:UIContext,model:Model,spot:NextAreaSpot):string
     ${spot.utilityKnown?renderEntityPresentationOptions(ctx,'spot',spot.id):''}
   </div>`;
 }
-function renderMiddle(ctx:UIContext,model:Model,state:PanelState,mode:'chat'|'area'):string {
+function renderMiddle(ctx:UIContext,model:Model,state:Pick<PanelState,'storyReplay'|'studentChats'|'chatEntries'|'studentChatTexts'|'chatTexts'|'storyGate'|'sendGate'|'openingBanner'|'workspace'|'conversationVariantId'|'nextAreaSpotId'>,mode:'chat'|'area'):string {
   const e=ctx.escapeHtml,a=model.area,title=a?.name??'当前区域';
   if(mode==='chat'){
     const session=resolveStoryPresentationSession(ctx.game,state,null);

@@ -1,8 +1,11 @@
 import type { MapEntryPartyMemberView, MapEntryView } from '../../../arona-clicker/contracts/map/map-entry';
 import type { UIContext } from '../../runtime/context';
 import { createAreaNavigationColumn } from '../../columns';
-import type { PanelState } from '../shared/app-shell';
-import { renderWorkspaceFrame, type WorkspaceFrameSpec } from '../shared/workspace-frame';
+import type { PanelState } from '../../workspace/panel-state';
+type MapEntryPanelState = Pick<PanelState, 'mapEntrySource' | 'mapEntrySubmitting' | 'openingBanner' | 'sendGate' | 'storyGate' | 'conversationVariantId' | 'storyReplay' | 'workspace' | 'workspaceNavigation' | 'areaMapSession'>;
+
+import { renderWorkspaceFrame } from '../shared/workspace-frame';
+import type { WorkspaceFrameSpec } from '../../workspace/workspace-frame-contracts';
 import { renderWorkspaceTitlebar } from '../shared/workspace-titlebar';
 import { getSpotReveal } from '../tooltip/tooltip';
 
@@ -63,7 +66,7 @@ function modeMessage(ctx: UIContext, view: MapEntryView): string {
   return '当前地图进度暂不可读取，请返回游戏后重试。';
 }
 
-function mapEntryAvailabilityReason(ctx: UIContext, state: PanelState, mapId: string): string | null {
+function mapEntryAvailabilityReason(ctx: UIContext, state: MapEntryPanelState, mapId: string): string | null {
   if (state.mapEntrySubmitting) return '地图正在开始，请稍候。';
   if (ctx.game.story.isBlockingInteraction()) return '请先完成当前剧情或对话。';
   if (state.sendGate || state.storyGate || state.openingBanner) return '请先完成当前对话。';
@@ -115,7 +118,7 @@ function renderPrimaryAction(ctx: UIContext, view: MapEntryView, availabilityRea
   return `<button type="button" class="story-trigger map-entry-workspace__primary" disabled data-map-focus-key="entry-primary" data-map-entry-focus-key="primary">${label}</button>`;
 }
 
-export function createMapEntryWorkspaceFrame(ctx: UIContext, mapId: string, view: MapEntryView, state: PanelState): WorkspaceFrameSpec {
+export function createMapEntryWorkspaceFrame(ctx: UIContext, mapId: string, view: MapEntryView, state: MapEntryPanelState): WorkspaceFrameSpec {
   const availabilityReason = mapEntryAvailabilityReason(ctx, state, mapId);
   const title = view.name ?? '地图准备';
   const description = view.entryInfo?.description
@@ -157,7 +160,7 @@ export function createMapEntryWorkspaceFrame(ctx: UIContext, mapId: string, view
   };
 }
 
-export function renderMapEntryWorkspace(ctx: UIContext, mapId: string, view: MapEntryView, state: PanelState): string {
+export function renderMapEntryWorkspace(ctx: UIContext, mapId: string, view: MapEntryView, state: MapEntryPanelState): string {
   const frame = renderWorkspaceFrame(ctx, createMapEntryWorkspaceFrame(ctx, mapId, view, state));
   return `<div class="map-entry-workspace" data-map-entry-workspace data-map-id="${escape(ctx, mapId)}" data-map-entry-mode="${view.mode}" data-map-instance-key="${escape(ctx, mapId)}" data-map-region-key="entry-root">${frame}</div>`;
 }

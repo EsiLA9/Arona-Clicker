@@ -1,20 +1,23 @@
-import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner} from '../../workspace/next-scroll';
+import {captureNextScrolls,restoreNextScrolls} from '../../workspace/next-scroll';
 import type { UIContext } from '../../runtime/context';
-import type { PanelState } from './app-shell';
-import type { NextPageRefresh } from '../../workspace/game-page-renderers';
+import type { PanelState } from '../../workspace/panel-state';
+type DatapackPageState = Pick<PanelState, 'datapackWorkspace'>;
+
+import type { NextPageRefresh } from '../../workspace/game-page-contracts';
 import type { PackCatalogEntry,PackCatalogReadModel } from '../../../arona-clicker/contracts';
 import type { PackCombinationView } from '../../../arona-clicker/contracts/runtime/runtime';
-import type { UIController } from '../../controller/controller';
+import type { ModalManager } from '../../interaction/modal';
+import type { ToastService } from './toast';
+import type { PackConfigurationSession, DatapackWorkspaceSelection } from '../../workspace/datapack-workspace-state';
 import { renderNextGameHud } from './next-game-hud';
 import { canDragDatapack,createDatapackManagementView,datapackRecordIcon,datapackSourceLabel,renderDatapackIntegrity,type DatapackManagementView } from '../../workspace/datapack-management-view';
 import { packEntryColorStyle } from './pack-entry-color';
 import { renderPackWorkStatus } from '../../workspace/pack-work-state';
-import { bindDatapackActions } from '../../controller/controller-actions-datapack';
 import { captureFocusWithin,restoreFocusWithin } from '../../interaction/focus';
 import { setDatapackSelection, setDatapackWorkspaceMode } from '../../workspace/datapack-workspace-state';
 
 const esc=(value:string)=>value.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
-const model=(ctx:UIContext,state:PanelState)=>createDatapackManagementView(ctx,state.datapackWorkspace);
+const model=(ctx:UIContext,state:DatapackPageState)=>createDatapackManagementView(ctx,state.datapackWorkspace);
 const rootPart=(name:'left'|'center'|'right',html:string)=>`<section class="next-pack-part next-pack-${name}" data-next-pack-part="${name}" data-pack-workspace-part="settings">${html}</section>`;
 const tiny=(title:string,attrs:string,disabled=false)=>`<button type="button" class="next-area-small" ${attrs}${disabled?' disabled':''}><span>${esc(title)}</span></button>`;
 function icon(pack?:PackCatalogEntry,kind='small'):string{
@@ -92,7 +95,7 @@ function right(ctx:UIContext,m:DatapackManagementView):string{
     <details data-next-pack-tech><summary>技术信息</summary><p>Mod ID：${e(p.modName)}</p><p>记录：${e(p.id)}</p>${p.sourcePath?`<p>来源：${e(p.sourcePath)}</p>`:''}<p>导入：${ctx.formatTime(p.importedAt)}</p>${renderDatapackIntegrity(ctx,p)}</details>
     <div class="next-pack-inspector-actions">${actions}</div></div>`);
 }
-export function renderNextDatapackPage(ctx:UIContext,state:PanelState):string{
+export function renderNextDatapackPage(ctx:UIContext,state:DatapackPageState):string{
   const m=model(ctx,state);
   return `<main class="next-area-page next-datapack-page" data-next-datapack-page>${renderNextGameHud('数据包')}<div class="next-area-layout next-pack-layout">
     <aside class="next-area-column" data-next-motion-clip="pack-sidebar">${left(ctx,m)}</aside>
@@ -100,49 +103,59 @@ export function renderNextDatapackPage(ctx:UIContext,state:PanelState):string{
     <aside class="next-area-column" data-next-motion-clip="pack-inspector"><header class="next-pack-inspector-bar">数据包详情</header>${right(ctx,m)}</aside>
     </div></main>`;
 }
-const packPositions=createNextScrollMemory<PanelState>();
 const packScrollSelector='[data-next-pack-scroll]';
 function packPosition(node:HTMLElement):string{
   const part=node.dataset.nextPackScroll;
   return JSON.stringify([part,part==='right'?node.querySelector<HTMLElement>('[data-pack-work-state]')?.dataset.packWorkState??null:null]);
 }
-interface Binding {ctrl:UIController;life:AbortController;parts:Map<HTMLElement,AbortController>;positions:Map<string,number>}
+export interface NextDatapackPorts {
+  readonly positions:Map<string,number>;
+  readonly packs:Partial<Pick<PackCatalogReadModel,'getPackCatalog'|'getPackCombinations'>>;
+  readonly packConfiguration:Pick<PackConfigurationSession,'read'|'refillCombination'|'report'>;
+  readonly modal:Pick<ModalManager,'open'|'close'>;
+  readonly toast:Pick<ToastService,'show'>;
+  current(root:HTMLElement):boolean;
+  selectedDatapackWorkspace():DatapackWorkspaceSelection|undefined;
+  refreshDatapackWorkspace(parts?:Array<'left'|'center'|'right'>):void;
+  bindPart(part:HTMLElement,root:HTMLElement,signal:AbortSignal):void;
+}
+interface Binding {ctrl:NextDatapackPorts;life:AbortController;parts:Map<HTMLElement,AbortController>;positions:Map<string,number>}
 const mounts=new WeakMap<HTMLElement,Binding>();
 const markupByPart=new WeakMap<HTMLElement,string>();
-function current(root:HTMLElement,b:Binding){return !b.life.signal.aborted&&root.isConnected&&b.ctrl.root.contains(root)&&b.ctrl.panelState.service==='datapack';}
+function current(root:HTMLElement,b:Binding){return !b.life.signal.aborted&&root.isConnected&&b.ctrl.current(root);}
 function attach(root:HTMLElement,b:Binding,part:HTMLElement){
-  const life=new AbortController();b.parts.set(part,life);if(!markupByPart.has(part))markupByPart.set(part,part.outerHTML);bindDatapackActions(b.ctrl,part,undefined,{root,signal:life.signal});
+  const life=new AbortController();b.parts.set(part,life);if(!markupByPart.has(part))markupByPart.set(part,part.outerHTML);b.ctrl.bindPart(part,root,life.signal);
 }
 function filter(root:HTMLElement){
   const query=root.querySelector<HTMLInputElement>('[data-next-pack-search]')?.value.trim().toLowerCase()??'';
   for(const row of root.querySelectorAll<HTMLElement>('[data-next-pack-search-text]'))row.hidden=!!query&&!row.dataset.nextPackSearchText?.includes(query);
 }
-export function bindNextDatapackPage(root:HTMLElement,ctrl:UIController):()=>void{
+export function bindNextDatapackPage(root:HTMLElement,ctrl:NextDatapackPorts):()=>void{
   const prior=mounts.get(root);if(prior){prior.life.abort();for(const life of prior.parts.values())life.abort();prior.parts.clear();}
-  const b:Binding={ctrl,life:new AbortController(),parts:new Map(),positions:packPositions(ctrl.panelState,nextScrollOwner(ctrl.game))};mounts.set(root,b);
+  const b:Binding={ctrl,life:new AbortController(),parts:new Map(),positions:ctrl.positions};mounts.set(root,b);
   const opts={signal:b.life.signal};
   for(const part of root.querySelectorAll<HTMLElement>('[data-next-pack-part]'))attach(root,b,part);
   root.addEventListener('input',event=>{
     if(!current(root,b)||!(event.target instanceof HTMLInputElement)||!event.target.matches('[data-next-pack-search]'))return;
-    const selection=ctrl.selectedDatapackWorkspace(false);if(selection)selection.nextSearch=event.target.value;
+    const selection=ctrl.selectedDatapackWorkspace();if(selection)selection.nextSearch=event.target.value;
     filter(root);
   },opts);
   root.addEventListener('click',event=>{
     const button=event.target instanceof Element?event.target.closest<HTMLButtonElement>('button'):null;
     if(!button||button.disabled||!current(root,b)||ctrl.packConfiguration.read()?.busy)return;
-    const selection=ctrl.selectedDatapackWorkspace(false);if(!selection)return;
+    const selection=ctrl.selectedDatapackWorkspace();if(!selection)return;
     if(button.dataset.nextPackMode==='classic'||button.dataset.nextPackMode==='development'){
-      setDatapackWorkspaceMode(selection,button.dataset.nextPackMode);ctrl.refreshDatapackWorkspace(false);return;
+      setDatapackWorkspaceMode(selection,button.dataset.nextPackMode);ctrl.refreshDatapackWorkspace();return;
     }
     const id=button.dataset.nextPackLocate;
     if(id){
-      if(!ctrl.host.packs.getPackCatalog?.().entries.some(row=>row.id===id))return;
+      if(!ctrl.packs.getPackCatalog?.().entries.some(row=>row.id===id))return;
       selection.nextSearch='';setDatapackWorkspaceMode(selection,'classic');setDatapackSelection(selection,id);
-      ctrl.refreshDatapackWorkspace(false,['center','right']);
+      ctrl.refreshDatapackWorkspace(['center','right']);
       [...root.querySelectorAll<HTMLElement>('[data-pack-id]')].find(row=>row.dataset.packId===id)?.scrollIntoView?.({block:'nearest'});return;
     }
     if(button.hasAttribute('data-next-pack-refill')){
-      const successful=ctrl.host.packs.getPackCombinations?.().lastSuccessful,draft=ctrl.packConfiguration.read();
+      const successful=ctrl.packs.getPackCombinations?.().lastSuccessful,draft=ctrl.packConfiguration.read();
       if(!successful?.refill?.length||!draft)return;
       const identity=JSON.stringify(successful);
       ctrl.modal.open({title:'替换当前草案？',
@@ -150,12 +163,12 @@ export function bindNextDatapackPage(root:HTMLElement,ctrl:UIController):()=>voi
         footer:'<button class="modal-close">取消</button><button class="primary-button" data-modal-action="next-pack-refill-confirm">替换草案</button>',
         onAction:action=>{
           if(action!=='next-pack-refill-confirm'||!current(root,b))return;
-          const latest=ctrl.host.packs.getPackCombinations?.().lastSuccessful,catalog=ctrl.host.packs.getPackCatalog?.();
+          const latest=ctrl.packs.getPackCombinations?.().lastSuccessful,catalog=ctrl.packs.getPackCatalog?.();
           if(!catalog||!latest?.refill||identity!==JSON.stringify(latest)||!ctrl.packConfiguration.refillCombination(draft.revision,catalog.entries,latest.refill)){
             ctrl.toast.show('组合或草案已变化，请重新查看。','error');return;
           }
           ctrl.packConfiguration.report({ok:true,message:'已填入草案；当前运行内容未改变。'});
-          ctrl.modal.close();ctrl.refreshDatapackWorkspace(false);
+          ctrl.modal.close();ctrl.refreshDatapackWorkspace();
         }});
     }
   },opts);

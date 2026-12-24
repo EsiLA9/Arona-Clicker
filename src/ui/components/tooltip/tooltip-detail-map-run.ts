@@ -5,21 +5,21 @@
 import type { MapEncounterQueryView, MapRunActiveWorkspaceView } from '../../../arona-clicker/contracts/runtime/runtime';
 import type { GameplayMapEffectConditionDef } from '../../../data-services/contracts/gameplay-map-effects';
 import type { MapEffectLocalsState } from '../../../arona-clicker/contracts/map/map-effects';
-import type { UIContext } from '../../runtime/context';
+import type { MapTooltipContext } from './tooltip-read-context';
 
 type ConditionCompletion = Extract<NonNullable<MapEncounterQueryView['completion']>, { readonly kind: 'condition' }>;
 
-function infoRow(ctx: UIContext, label: string, value: string): string {
+function infoRow(ctx: MapTooltipContext, label: string, value: string): string {
   return `<div class="info-row"><span>${ctx.escapeHtml(label)}</span><span>${ctx.escapeHtml(value)}</span></div>`;
 }
 
-function localValueText(ctx: UIContext, value: number | boolean | undefined): string {
+function localValueText(ctx: MapTooltipContext, value: number | boolean | undefined): string {
   if (value === undefined) return '当前值暂不可用';
   return `当前值 ${typeof value === 'boolean' ? value ? '是' : '否' : ctx.formatNumber(value)}`;
 }
 
 function renderConditionRows(
-  ctx: UIContext,
+  ctx: MapTooltipContext,
   condition: GameplayMapEffectConditionDef,
   locals: MapEffectLocalsState | undefined,
   depth = 0,
@@ -50,14 +50,14 @@ function renderConditionRows(
   return [];
 }
 
-function renderConditionCompletion(ctx: UIContext, completion: ConditionCompletion): string[] {
+function renderConditionCompletion(ctx: MapTooltipContext, completion: ConditionCompletion): string[] {
   return [
     infoRow(ctx, '完成条件', completion.label),
     ...renderConditionRows(ctx, completion.condition, completion.locals),
   ];
 }
 
-function completionRows(ctx: UIContext, view: MapRunActiveWorkspaceView): string[] {
+function completionRows(ctx: MapTooltipContext, view: MapRunActiveWorkspaceView): string[] {
   const activity = view.activities.find(candidate => candidate.active);
   const encounter = view.currentEncounter;
   if (activity?.kind === 'shop') return [infoRow(ctx, '结束方式', '玩家选择离开商店后结束')];
@@ -84,7 +84,7 @@ function completionRows(ctx: UIContext, view: MapRunActiveWorkspaceView): string
 }
 
 /** Resolve the latest active MapRun view when the progress badge is hovered. */
-export function renderMapSceneCompletionTooltip(ctx: UIContext, runId: string): string {
+export function renderMapSceneCompletionTooltip(ctx: MapTooltipContext, runId: string): string {
   const view = ctx.game.mapRun.getWorkspaceView(runId);
   if (!view || view.kind !== 'active') return '';
   const activity = view.activities.find(candidate => candidate.active);

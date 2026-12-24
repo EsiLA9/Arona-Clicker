@@ -7,14 +7,14 @@ import { formatEconomyAmount } from './economy-format';
 import { renderGrowth } from './spot-growth-detail';
 import type { SpotDef } from '../../../data-services/contracts/world';
 import { existenceCondition, unlockCondition } from '../../../engine/visibility/reveal';
-import { UIContext } from '../../runtime/context';
+import type { SpotTooltipContext } from './tooltip-read-context';
 import { conditionMet, getSpotReveal, OBFUSCATED, renderRevealTriggers } from './tooltip-reveal';
 import { describeCondition, getSpotYieldBreakdown } from './tooltip-enhancement';
 import { buildConditionView, renderConditionTree } from '../../presentation/condition-presentation';
 import { resolveEntityPresentation } from '../presentation/entity-presentation';
 
 /** 生成 Spot 的详情信息面板 HTML。 */
-export function renderSpotDetail(ctx: UIContext, spot: SpotDef, level: number): string {
+export function renderSpotDetail(ctx: SpotTooltipContext, spot: SpotDef, level: number): string {
   const { game, view } = ctx;
   const reveal = getSpotReveal(ctx, spot);
   const owned = reveal.stage === 'owned';

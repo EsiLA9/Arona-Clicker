@@ -3,7 +3,7 @@ import { editorToolIcon, renderEditorRibbonGroups, type EditorRibbonGroup } from
 export { editorToolIcon } from './editor-ribbon';
 import { captureWorkspaceColumnScroll, restoreWorkspaceColumnScroll } from '../interaction/workspace-scroll';
 import type { PackCatalogReadModel, PackOrganizationStatus } from '../../arona-clicker/contracts/runtime/runtime';
-import type { WorkspaceSlot } from '../components/shared/workspace-frame';
+import type { WorkspaceSlot } from './workspace-frame-contracts';
 import type { UIContext } from '../runtime/context';
 import { LocalStorageAdapter } from '../../data-services/persistence/storage-adapter';
 

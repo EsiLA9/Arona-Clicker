@@ -4,12 +4,12 @@
 // ============================================================
 
 import type { InitDef } from '../../../data-services/contracts/world';
-import { UIContext } from '../../runtime/context';
+import type { InitTooltipContext } from './tooltip-read-context';
 import { getInitReveal, OBFUSCATED, renderRevealTriggers } from './tooltip-reveal';
 import { resolveEntityPresentation } from '../presentation/entity-presentation';
 
 /** 生成 Init（世界线）的详情信息面板 HTML。 */
-export function renderInitDetail(ctx: UIContext, init: InitDef): string {
+export function renderInitDetail(ctx: InitTooltipContext, init: InitDef): string {
   const reveal = getInitReveal(ctx, init);
   const owned = reveal.stage === 'owned';
   const purchaseable = reveal.stage === 'purchaseable';

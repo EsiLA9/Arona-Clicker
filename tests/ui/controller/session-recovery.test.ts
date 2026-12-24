@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest';
-import type { UIController } from '../../../src/ui/controller/controller';
-import { bindStoryActions } from '../../../src/ui/controller/controller-actions-story';
-import { bindSaveActions } from '../../../src/ui/controller/controller-save';
+import { bindStoryActions, type StoryActionPort } from '../../../src/ui/controller/controller-actions-story';
+import { bindSaveActions, type SaveActionPorts } from '../../../src/ui/controller/controller-save';
 
 it('never turns an obsolete rendered story advance into an idle business start', () => {
   const root = document.body.appendChild(document.createElement('main'));
@@ -15,12 +14,20 @@ it('never turns an obsolete rendered story advance into an idle business start',
   let world = 'old';
   let playback: { phase: string; epoch: number; runId?: string; token?: string } =
     { phase: 'continue', epoch: 1, runId: 'r1', token: 'step' };
-  const ctrl = {
-    root, panelState: { conversationVariantId: null }, getCurrentSurfaceToken: () => ({}), isSurfaceCurrent: () => true,
-    game: { getWorldGeneration: () => world, story: { getPlaybackView: () => playback } },
-    commands: { continueStory: advance, clickSend: idleStart, submitStoryInput: submit }, deliverPendingRewardsBeforeStory: reward,
-    chat: { bannerBlocking: () => false }, refreshChatPanel: () => {},
-  } as unknown as UIController;
+  const unused=():never=>{throw Error('unused story capability');};
+  const noop=()=>{};
+  const ctrl:StoryActionPort = {
+    root,conversationOwner:()=>null,selectConversation:unused,gate:{get:()=>null,set:unused},
+    workspace:()=>undefined,hasActiveReplay:()=>false,allowedChannel:()=>true,bannerBlocking:()=>false,activeGate:()=>false,
+    surface:()=>({host:Symbol(),key:'game',generation:1}),isCurrent:()=>true,worldGeneration:()=>world,
+    storyEntry:unused,startContext:unused,playback:()=>playback as ReturnType<StoryActionPort['playback']>,
+    replayPlayback:unused,replayView:unused,storyView:unused,replayStatus:unused,storyDirectory:unused,activeInit:()=>undefined,
+    commands:{continueStory:advance,clickSend:idleStart,submitStoryInput:submit,recordUiDiagnostic:noop,
+      startActiveStory:unused,startCardStory:unused,startReplayEntry:unused,triggerPassiveStory:unused,
+      accelerateStoryPresentation:unused,continueReplayStory:unused,submitReplayStoryInput:unused,accelerateReplayStoryPresentation:unused},
+    confirmReplay:unused,disposeWorkspace:unused,openStoryWorkspace:unused,refreshPanels:noop,refreshChatPanel:noop,
+    flushUIUpdates:noop,deliverPendingRewardsBeforeStory:reward,render:noop,toast:noop,
+  };
   try {
     bindStoryActions(ctrl, root);
     button.click();
@@ -43,25 +50,26 @@ it('deduplicates load requests and does not let a late recovery overwrite anothe
   const root = document.body.appendChild(document.createElement('main'));
   root.innerHTML = '<button id="load-game">读取</button>';
   const button = root.querySelector('button')!;
-  type Result = Awaited<ReturnType<NonNullable<UIController['host']['progress']['restoreProgress']>>>;
+  type Result = Awaited<ReturnType<NonNullable<SaveActionPorts['progress']['restoreProgress']>>>;
   let resolve!: (result: Result) => void;
   let generation = 1;
   let surface = 'service:saves';
   const restore = vi.fn(() => new Promise<Result>(done => { resolve = done; }));
-  const navigate = vi.fn(() => { surface = 'game'; });
+  const navigate = vi.fn((target:string) => { surface = target; });
   const render = vi.fn(() => {
     if (surface === 'game' && !root.querySelector('[data-service="game"]')) {
       root.insertAdjacentHTML('beforeend', '<button data-service="game">游戏</button>');
     }
   });
   const toast = vi.fn();
-  const ctrl = {
-    root, getCurrentSurfaceToken: () => ({ generation, key: surface }),
-    isSurfaceCurrent: (token: { generation: number }) => token.generation === generation,
-    host: { progress: { hasPersistentSession: true, restoreProgress: restore } },
-    resetSessionPanel: vi.fn(), navigateToService: navigate, render, toast: { show: toast },
-    commands: { recordUiDiagnostic: vi.fn() }, game: { state: { activeInit: 'loaded-id' } },
-  } as unknown as UIController;
+  const ctrl:SaveActionPorts = {
+    captureOwnership:()=>{const captured=generation;return ()=>captured===generation;},
+    progress:{hasPersistentSession:true,restoreProgress:restore},
+    collectPresentation:()=>({chatHistories:undefined}),
+    acceptRestored:()=>navigate('game'),resetTemporary:vi.fn(),acceptReset:vi.fn(),
+    render,toast:{show:toast},recordSuccess:vi.fn(),contains:node=>root.contains(node),
+    focusAfterRestore:()=>root.querySelector<HTMLButtonElement>('[data-service="game"]')?.focus(),
+  };
   try {
     bindSaveActions(ctrl, root);
     button.click();

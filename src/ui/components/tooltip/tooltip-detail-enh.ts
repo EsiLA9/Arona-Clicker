@@ -6,14 +6,14 @@
 import type { EnhancementDef } from '../../../data-services/contracts/enhancement';
 import { unlockCondition } from '../../../engine/visibility/reveal';
 import { describeAffectorPack } from '../../../engine/effect/affector-text';
-import { UIContext } from '../../runtime/context';
+import type { EnhancementTooltipContext } from './tooltip-read-context';
 import { conditionMet, getEnhancementReveal, OBFUSCATED, renderRevealTriggers } from './tooltip-reveal';
 import { describeCondition } from './tooltip-enhancement';
 import { buildConditionView, renderConditionTree } from '../../presentation/condition-presentation';
 import { resolveEntityPresentation } from '../presentation/entity-presentation';
 
 /** 生成 Enhancement 的详情信息面板 HTML。 */
-export function renderEnhancementDetail(ctx: UIContext, enh: EnhancementDef): string {
+export function renderEnhancementDetail(ctx: EnhancementTooltipContext, enh: EnhancementDef): string {
   const reveal = getEnhancementReveal(ctx, enh);
   const owned = reveal.stage === 'owned';
   const purchaseable = reveal.stage === 'purchaseable';

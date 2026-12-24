@@ -1,17 +1,29 @@
 import type { GameReadModel } from '../../arona-clicker/contracts/runtime/runtime';
 import type { CharacterVariantDef } from '../../data-services/contracts/character-variant';
 
+interface DisclosureRead {
+  readonly statsService: Pick<GameReadModel['statsService'], 'characterStatistics'>;
+}
+export interface CharacterFactsRead extends DisclosureRead {
+  readonly state: GameReadModel['state'];
+  readonly rosterSystem: Pick<GameReadModel['rosterSystem'], 'getVariant'|'getOwned'>;
+  readonly registry: Pick<GameReadModel['registry'], 'characters'|'characterVariants'|'characterVariantOwnerOf'|'colorGroups'>;
+  readonly entityPresentation?: Pick<NonNullable<GameReadModel['entityPresentation']>, 'resolve'>;
+  readonly pics: Pick<GameReadModel['pics'], 'urlOf'>;
+  readonly colorEquipmentSystem: Pick<GameReadModel['colorEquipmentSystem'], 'groupOf'|'avatarColors'|'avatarColorsForGroup'>;
+}
+
 type Identity = { kind: 'character' | 'variant'; id: string };
 type Audience = 'owned' | 'scene' | 'collected';
 
-export function hasPlayerCharacterDisclosure(game: GameReadModel, variantId: string): boolean {
+export function hasPlayerCharacterDisclosure(game: DisclosureRead, variantId: string): boolean {
   return Boolean(game.statsService.characterStatistics('global',{kind:'variant',id:variantId})?.acquisitions);
 }
 
 /** Current effective catalog only. Callers supply an owned contact or an identity disclosed by the scene.
  * No process cache: the game supplies the current world, winning source and presentation on every read.
  */
-export function characterFacts(game: GameReadModel, identity: Identity, audience: Audience) {
+export function characterFacts(game: CharacterFactsRead, identity: Identity, audience: Audience) {
   let variant: CharacterVariantDef | undefined;
   if (identity.kind === 'variant') variant = game.rosterSystem.getVariant(identity.id);
   const character = game.registry.characters.get(identity.kind === 'character' ? identity.id : variant?.proto ?? '');

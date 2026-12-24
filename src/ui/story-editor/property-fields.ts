@@ -15,7 +15,8 @@ import type { StoryDraft, StoryDraftNode, StoryEditorState } from './model';
 import { localFlagInput } from './flag-fields';
 import { literalKindAt, propertyKey, readStoryNodeBody, rowIdAt, storyNodeBodyPath } from './property-model';
 import { storyReferenceOptions, type StoryReferenceKind } from './property-options';
-import { renderChatTexts, resolveStorySpeaker, type ChatTextEntry } from '../components/story/story';
+import { renderChatTexts, resolveStorySpeaker } from '../components/story/story';
+import type { ChatTextEntry } from '../flow/flow-entry';
 import { renderChatEntry, renderStoryClickPreview, renderStoryClickAppearance, renderStoryNodePlacement } from '../components/story/story';
 import { projectStoryContent, storyNodeDisplay } from '../../data-services/authoring/story-content-display';
 

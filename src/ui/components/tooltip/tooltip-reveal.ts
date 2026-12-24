@@ -12,7 +12,7 @@ import type { RevealStage, RevealTrigger, RevealTarget } from '../../../engine/c
 import type { PlayerState } from '../../../arona-clicker/types/state';
 import type { ConditionQueryPort } from '../../../arona-clicker/contracts/index';
 import { existenceMet, unlockCondition } from '../../../engine/visibility/reveal';
-import { UIContext } from '../../runtime/context';
+import type { ConditionReadContext, EnhancementRevealContext, SpotRevealContext, InitRevealContext, AreaRevealContext, StoryRevealContext, RevealTextContext } from './tooltip-read-context';
 import { describeCondition } from './tooltip-enhancement';
 import { buildConditionView, renderConditionTree } from '../../presentation/condition-presentation';
 
@@ -74,7 +74,7 @@ export interface RevealInput {
   isAccessible: (info: { nameKnown: boolean; conditionKnown: boolean; utilityKnown: boolean }) => boolean;
 }
 
-export function resolveReveal(ctx: UIContext, input: RevealInput): RevealResult {
+export function resolveReveal(ctx: ConditionReadContext, input: RevealInput): RevealResult {
   if (input.owned) return { stage: 'owned', nameKnown: true, conditionKnown: true, utilityKnown: true };
   // L0 存在性：由 revealTriggers 的 existence 目标判定（原 visibilityCondition 的职责）
   if (!existenceMet(input.triggers, cond => conditionMet(cond, ctx.game))) {
@@ -91,7 +91,7 @@ export function resolveReveal(ctx: UIContext, input: RevealInput): RevealResult 
 }
 
 /** Enhancement 揭示：解锁条件满足即可购买（L5）。 */
-export function getEnhancementReveal(ctx: UIContext, enh: EnhancementDef): RevealResult {
+export function getEnhancementReveal(ctx: EnhancementRevealContext, enh: EnhancementDef): RevealResult {
   const { view } = ctx;
   return resolveReveal(ctx, {
     owned: view.unlockedEnhancements.includes(enh.id),
@@ -101,7 +101,7 @@ export function getEnhancementReveal(ctx: UIContext, enh: EnhancementDef): Revea
 }
 
 /** Spot 揭示：可购买须先揭示信息（无阶梯时兼容：可见即可购）。 */
-export function getSpotReveal(ctx: UIContext, spot: SpotDef): RevealResult {
+export function getSpotReveal(ctx: SpotRevealContext, spot: SpotDef): RevealResult {
   const { view } = ctx;
   return resolveReveal(ctx, {
     owned: (view.spotLevels[spot.id] ?? 0) > 0,
@@ -113,7 +113,7 @@ export function getSpotReveal(ctx: UIContext, spot: SpotDef): RevealResult {
 }
 
 /** Init 揭示：已解锁视为已拥有。 */
-export function getInitReveal(ctx: UIContext, init: InitDef): RevealResult {
+export function getInitReveal(ctx: InitRevealContext, init: InitDef): RevealResult {
   const { view } = ctx;
   const unlocked = view.unlockedInits.includes(init.id);
   return resolveReveal(ctx, {
@@ -130,7 +130,7 @@ export function getInitReveal(ctx: UIContext, init: InitDef): RevealResult {
 }
 
 /** Area knowledge and visit history remain independent. */
-export function getAreaReveal(ctx: UIContext, area: AreaDef): RevealResult {
+export function getAreaReveal(ctx: AreaRevealContext, area: AreaDef): RevealResult {
   const { view } = ctx;
   const visited = (view.visitedAreas ?? []).includes(area.id);
   const info = ctx.game.areaMap.getAreaInfo(area.id);
@@ -143,7 +143,7 @@ export function getAreaReveal(ctx: UIContext, area: AreaDef): RevealResult {
 }
 
 /** Story 揭示：入口已完成视为已拥有；可触发（条件满足、未完成且知晓名称）视为可达。 */
-export function getStoryReveal(ctx: UIContext, entry: StoryEntryDef): RevealResult {
+export function getStoryReveal(ctx: StoryRevealContext, entry: StoryEntryDef): RevealResult {
   const { view } = ctx;
   // 完成判定统一按 Story.id 记（storyLog / completedStoryIdsThisRun）
   const completed = view.storyLog.some(s => s.entryId === entry.id);
@@ -175,7 +175,7 @@ export const REVEAL_TARGET_LABEL: Record<RevealTarget, string> = {
  * - 带 已满足/未满足 标记。
  */
 export function renderRevealTriggers(
-  ctx: UIContext,
+  ctx: RevealTextContext,
   triggers: RevealTrigger[] | undefined,
   allKnown = false,
 ): string {

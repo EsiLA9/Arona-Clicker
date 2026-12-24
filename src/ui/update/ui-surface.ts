@@ -1,4 +1,6 @@
-import type { PanelState } from '../components/shared/app-shell';
+import type { PanelState } from '../workspace/panel-state';
+type SurfaceState = Pick<PanelState, 'workspace' | 'workspaceNavigation' | 'service'>;
+
 import { resolveCurrentWorkspaceRoute } from '../workspace/workspace-router';
 
 export interface UISurfaceToken {
@@ -7,7 +9,7 @@ export interface UISurfaceToken {
   readonly generation: number;
 }
 
-export function surfaceKeyOf(state: PanelState): string {
+export function surfaceKeyOf(state: SurfaceState): string {
   const workspace = state.workspace;
   const legacyWorkspace = workspace
     ? workspace.type === 'shop'
@@ -54,11 +56,11 @@ export class UISurfaceRuntime {
   private generation = 0;
   private mounted: UISurfaceToken | null = null;
 
-  constructor(initialState: PanelState) {
+  constructor(initialState: SurfaceState) {
     this.key = surfaceKeyOf(initialState);
   }
 
-  sync(state: PanelState): UISurfaceToken {
+  sync(state: SurfaceState): UISurfaceToken {
     const nextKey = surfaceKeyOf(state);
     if (nextKey !== this.key) {
       this.key = nextKey;

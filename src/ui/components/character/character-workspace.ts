@@ -1,7 +1,11 @@
 import { createChatColumn, createContactsColumn, createCharacterColumn } from '../../columns';
 import type { UIContext } from '../../runtime/context';
-import type { PanelState, CharacterWorkspaceState } from '../shared/app-shell';
-import { renderWorkspaceFrame, type WorkspaceFrameSpec } from '../shared/workspace-frame';
+import type { PanelState } from '../../workspace/panel-state';
+type CharacterPanelState = Pick<PanelState, 'chatEntries' | 'chatTexts' | 'getUnread' | 'openingBanner' | 'sendGate' | 'storyGate' | 'studentChatTexts' | 'studentChats'>;
+
+import type { CharacterWorkspaceState } from '../../workspace/workspace-state';
+import { renderWorkspaceFrame } from '../shared/workspace-frame';
+import type { WorkspaceFrameSpec } from '../../workspace/workspace-frame-contracts';
 import { renderPanelHeaderRegion } from '../shared/tabs';
 
 function tabs(ctx: UIContext, panel: 'left' | 'center' | 'right', title: string, back = false): string {
@@ -12,7 +16,7 @@ function tabs(ctx: UIContext, panel: 'left' | 'center' | 'right', title: string,
 }
 
 /** 角色服务工作区：通讯录与学生故事共同接管中栏、右栏。 */
-export function createCharacterWorkspaceFrame(ctx: UIContext, workspace: CharacterWorkspaceState, state: PanelState): WorkspaceFrameSpec {
+export function createCharacterWorkspaceFrame(ctx: UIContext, workspace: CharacterWorkspaceState, state: CharacterPanelState): WorkspaceFrameSpec {
   const conversationId = workspace.conversationVariantId;
   const center = '<div class="character-workspace__empty panel-body"><p>选择一名学生开始查看她的故事。</p></div>';
 
@@ -24,6 +28,6 @@ export function createCharacterWorkspaceFrame(ctx: UIContext, workspace: Charact
   };
 }
 
-export function renderCharacterWorkspace(ctx: UIContext, workspace: CharacterWorkspaceState, state: PanelState): string {
+export function renderCharacterWorkspace(ctx: UIContext, workspace: CharacterWorkspaceState, state: CharacterPanelState): string {
   return renderWorkspaceFrame(ctx, createCharacterWorkspaceFrame(ctx, workspace, state));
 }

@@ -37,7 +37,7 @@ export const loadSurfaceStyles: SurfaceStyleLoader = surface => {
 const ownerLoads = new WeakMap<object, object>();
 
 export function withSurfaceStyles(
-  host: { loadSurfaceStyles?: SurfaceStyleLoader; toast: ToastService },
+  host: { loadSurfaceStyles?: SurfaceStyleLoader; toast: Pick<ToastService,'show'> },
   surface: Surface,
   trigger: Element,
   open: () => void,

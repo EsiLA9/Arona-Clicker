@@ -10,7 +10,10 @@ import { getSpotReveal } from '../components/tooltip/tooltip';
 import { areaMapReason } from '../components/map/area-map-workspace';
 import { renderAreaNavigationContent } from '../columns';
 import { bindInventoryActions } from '../controller/controller-actions-inventory';
-import { bindEntityPresentationActions } from '../controller/controller-actions-presentation';
+import { bindAreaActions } from '../controller/controller-actions-area';
+import { bindSpotActions } from '../controller/controller-actions-spot';
+import { createInventoryActions,createAreaActions,createSpotActions } from '../controller/action-ports';
+import { bindEntityPresentationActions, createEntityPresentationActions } from '../controller/controller-actions-presentation';
 import { captureFocusWithin, restoreFocusWithin } from '../interaction/focus';
 import { withSurfaceStyles } from '../utilities/surface-styles';
 
@@ -166,7 +169,7 @@ export class AreaMapController {
     const focus = captureFocusWithin(current);
     c.popovers.dismissBeforeRootMutation(current);
     current.innerHTML = next;
-    bindInventoryActions(c, current); bindEntityPresentationActions(c, current);
+    bindInventoryActions(createInventoryActions(c), current); bindAreaActions(createAreaActions(c), current); bindSpotActions(createSpotActions(c), current); bindEntityPresentationActions(createEntityPresentationActions(c), current);
     current.scrollTop = scrollTop;
     restoreFocusWithin(current, focus);
     c.popovers.retainIfAnchored();

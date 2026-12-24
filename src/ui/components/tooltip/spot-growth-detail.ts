@@ -1,5 +1,5 @@
 import type { GrowthEstimate, SpotGrowthPreview } from '../../../arona-clicker/contracts/world/spot-query';
-import type { UIContext } from '../../runtime/context';
+import type { TooltipFormatting } from './tooltip-read-context';
 import { formatEconomyAmount } from './economy-format';
 
 function estimateText(estimate: GrowthEstimate): string {
@@ -16,7 +16,7 @@ function estimateText(estimate: GrowthEstimate): string {
   }[estimate.reason];
 }
 
-export function renderGrowth(ctx: UIContext, preview: SpotGrowthPreview): string {
+export function renderGrowth(ctx: TooltipFormatting, preview: SpotGrowthPreview): string {
   const label = preview.action === 'unlock' ? '获取 Lv.1' : `升级 Lv.${preview.targetLevel}`;
   const summary = preview.blockedBy === 'cap' ? '已达等级上限'
     : preview.blockedBy === 'condition' ? '等级条件未满足'

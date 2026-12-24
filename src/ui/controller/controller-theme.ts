@@ -138,7 +138,7 @@ export function applyTheme(ctrl: UIController, syncRuntime = true): void {
   const context = createUIContext(ctrl.game, background, presentation);
   refreshPresentationHostElementsIn(ctrl.root, context);
   refreshBackgroundElements(ctrl, context);
-  syncEditorThemeControls(ctrl);
+  syncEditorThemeControls(ctrl.root, ctrl.activeEditorTheme()?.controlSelection);
   publishLegacyTheme(ctrl, resolved);
 }
 

@@ -4,7 +4,7 @@ import { characterFacts } from '../../presentation/character-facts';
 import { nextContactBlocked,renderNextContactRow,renderNextContactSummary } from './next-contacts-page';
 import { setText } from '../../workspace/next-region-patch';
 
-import type { NextPageRefresh } from '../../workspace/game-page-renderers';
+import type { NextPageRefresh } from '../../workspace/game-page-contracts';
 import { patchUnit,patchChild } from '../../workspace/next-region-patch';
 
 export function patchContactRoster(current:HTMLElement,next:HTMLElement,update:NextPageRefresh):boolean{

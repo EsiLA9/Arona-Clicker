@@ -236,8 +236,6 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
           if (level === 'error') { modalError = message; finish({ close, action() {} }); }
         } }),
       },
-      resetSessionPanel() {},
-      setStarted() {},
       render() {},
     });
     const click = HTMLInputElement.prototype.click;
