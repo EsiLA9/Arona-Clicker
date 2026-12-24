@@ -25,5 +25,6 @@
 @import './next-native-follow.css';
 @import './next-records.css';
 @import './next-game-hud.css';
+@import './next-area-page.css';
 
 .game-page-fallback{white-space:nowrap;font-size:.72rem;opacity:.78}

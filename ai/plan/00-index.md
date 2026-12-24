@@ -4,6 +4,11 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0790-area-hero-proof]] | 人工体验验收 |
+| [[ai/plan/task-0789-area-hero-detail]] | 人工体验验收 |
+| [[ai/plan/task-0788-area-hero-navigation]] | 人工体验验收 |
+| [[ai/plan/task-0787-area-hero-shell]] | 人工体验验收 |
+| [[ai/plan/task-0786-area-hero-model]] | 人工体验验收 |
 | [[ai/plan/task-0785-next-hud-proof]] | 人工体验验收 |
 | [[ai/plan/task-0784-next-page-hud]] | 人工体验验收 |
 | [[ai/plan/task-0783-next-page-handoff]] | 人工体验验收 |

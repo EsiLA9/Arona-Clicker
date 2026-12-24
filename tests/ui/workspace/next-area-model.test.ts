@@ -1,0 +1,79 @@
+import { describe, expect, it, vi } from 'vitest';
+import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-instance';
+import { defaultDatapack } from '../../../src/arona-clicker/content/default-datapack';
+import type { Datapack } from '../../../src/data-services/contracts/datapack';
+import { and, cond } from '../../../src/engine/types';
+import { createUIContext } from '../../../src/ui/runtime/context';
+import { buildNextAreaModel } from '../../../src/ui/components/world/next-area-model';
+
+const world = 'base:init:schale_office';
+const main = 'base:area:schale_main';
+const rooftop = 'base:area:schale_rooftop';
+const library = 'base:area:schale_library';
+const field = 'base:spot:field_work';
+const desk = 'base:spot:tactical_desk';
+const state = { conversationVariantId: null, storyGate: null };
+
+function office(adjust?: (pack: Datapack) => void): GameInstance {
+  const pack = structuredClone(defaultDatapack);
+  adjust?.(pack);
+  const game = new GameInstance();
+  game.init([pack]);
+  game.inits.startNewGame(world);
+  game.storyService.resetPlayback();
+  return game;
+}
+
+describe('Next current area projection consumes the real game read model', () => {
+  it('uses authored images and true area affiliation, updates after travel to an empty no-picture area', () => {
+    const game = office();
+    try {
+      const url = 'https://example.invalid/office.png';
+      const pictures = vi.spyOn(game.pics, 'urlOf').mockImplementation(ref => ref === 'base:background(pic):hoshino' ? url : undefined);
+      const initial = buildNextAreaModel(createUIContext(game), state);
+      expect(initial.area).toMatchObject({ id: main, name: '夏莱主厅', image: { url, opacity: 0.38 } });
+      expect(initial.destinations).toContainEqual({ id: main, name: '夏莱主厅', current: true, locked: false });
+      expect(initial.destinations.find(d => d.id === rooftop)).toMatchObject({ current: false, locked: false });
+      expect(initial.spots.find(s => s.id === 'base:spot:credit_printer')).toMatchObject({ level: 1, owned: true });
+      expect(initial.spots).not.toEqual(expect.arrayContaining([expect.objectContaining({id: 'base:spot:archive'})]));
+      expect(initial.spots.every(s => game.world.spots.get(s.id)?.areaId === main)).toBe(true);
+      expect(initial.map).toEqual({areaId: main, blocked: false});
+      expect(game.travelToArea(rooftop)).toMatchObject({status: 'committed'});
+      game.storyService.resetPlayback();
+      pictures.mockClear();
+      const next = buildNextAreaModel(createUIContext(game), state);
+      expect(next.area).toMatchObject({id: rooftop, name: '夏莱天台'});
+      expect(next.area?.image).toBeUndefined();
+      expect(next.spots).toEqual([]);
+      expect(next.destinations.filter(d => d.current).map(d => d.id)).toEqual([rooftop]);
+      expect(next.map).toEqual({areaId: rooftop, blocked: false});
+    } finally { game.dispose(); }
+  });
+
+  it('does not include invisible facilities or leak unknown facility details; respects actual locked destination and foreground gate', () => {
+    const game = office(pack => {
+      const expensive = cond('resource', 'base:resource:credit', '>=', 1000000);
+      pack.areas.find(a => a.id === library)!.enterCondition = and(expensive);
+      const hidden = pack.spots.find(s => s.id === field)!;
+      hidden.revealTriggers = [{ reveal: 'existence', condition: expensive }];
+      const secret = pack.spots.find(s => s.id === desk)!;
+      secret.revealTriggers = [{ reveal: 'name', condition: expensive }, { reveal: 'utility', condition: expensive }];
+    });
+    try {
+      const ctx = createUIContext(game);
+      const model = buildNextAreaModel(ctx, state);
+      expect(model.destinations.find(d => d.id === library)).toMatchObject({locked: true, reason: '区域未解锁'});
+      expect(model.spots.some(s => s.id === field)).toBe(false);
+      expect(model.spots.find(s => s.id === desk)).toMatchObject({name: '未知设施', description: '', utilityKnown: false, owned: false});
+      expect(model.spots.find(s => s.id === desk)?.level).toBeUndefined();
+      expect(model.spots.find(s => s.id === desk)?.image).toBeUndefined();
+      const gated = buildNextAreaModel(ctx, { ...state, storyGate: {storyId: 'base:activestory:schale_welcome', owner: null, mode: 'active'} });
+      expect(gated.overviewAllowed).toBe(false);
+      expect(gated.map?.blocked).toBe(true);
+      expect(gated.destinations.filter(d => !d.current).every(d => d.locked && d.reason === '请先确认当前操作')).toBe(true);
+      expect(gated.stories.every(story => story.blocked)).toBe(true);
+      const withoutArea = buildNextAreaModel({...ctx, view: {...ctx.view, currentAreaId: ''}}, state);
+      expect(withoutArea).toEqual({ overviewAllowed: false, destinations: [], spots: [], stories: [] });
+    } finally { game.dispose(); }
+  });
+});

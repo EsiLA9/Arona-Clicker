@@ -146,7 +146,7 @@ export function publishLegacyTheme(ctrl: UIController, resolved: ResolvedTheme):
   ctrl.themeSource = 'Legacy';
   const preference=ctrl.preferredNextTheme;
   ctrl.themeTool.publish(false, preference && !ctrl.activeEditorTheme()
-    ? 'Legacy · 本页尚未迁移（保留 Next 偏好）' : resolved.layers.join(' · '),
+    ? 'Legacy · 当前内容使用旧界面（保留 Next 偏好）' : resolved.layers.join(' · '),
     resolved.tokens.primary ?? SYSTEM_DEFAULT_PRIMARY, ctrl.themeSession?.readScene(), [], preference);
 }
 

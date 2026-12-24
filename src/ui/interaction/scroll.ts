@@ -16,7 +16,8 @@ function chatHosts(root: HTMLElement): HTMLElement[] {
   return host ? [host] : [];
 }
 function chatKey(host: HTMLElement): string {
-  const instance = host.closest?.<HTMLElement>('[data-column-instance]')?.dataset.columnInstance;
+  const instance=host.closest?.<HTMLElement>('[data-flow-scroll-instance]')?.dataset.flowScrollInstance
+    ??host.closest?.<HTMLElement>('[data-column-instance]')?.dataset.columnInstance;
   const stream = host.dataset?.flowStreamKey;
   return instance ? `${instance}:${stream ?? 'chat'}` : stream ?? CHAT_STREAM_KEY;
 }
@@ -40,6 +41,14 @@ function legacyWorkspaceScrollTargets(root: HTMLElement): Array<[string, HTMLEle
     });
 }
 
+
+/** Next sidebar and detail scroll are local to their area identity, not a legacy column. */
+function nextWorkspaceScrollTargets(root:HTMLElement):Array<[string,HTMLElement]>{
+  return Array.from(root.querySelectorAll<HTMLElement>('[data-next-area-page] [data-ui-scroll-key]'),node=>{
+    const area=node.closest<HTMLElement>('[data-next-area-page]')?.dataset.nextAreaId??'';
+    return ['next:'+area+':'+node.dataset.uiScrollKey,node];
+  });
+}
 /** 面板与工作区滚动状态；聊天流委托 FlowScroll 处理。 */
 export class ScrollManager {
   /** 聊天流共享滚动能力（按真实宿主元素与流实例键工作）。 */
@@ -127,7 +136,7 @@ export class ScrollManager {
     for (const column of root.querySelectorAll<HTMLElement>('[data-column-instance]')) {
       for (const [key, target] of workspaceColumnScrollTargets(column)) this.workspaceScrollTop.set(key, target.scrollTop);
     }
-    for (const [key, target] of legacyWorkspaceScrollTargets(root)) this.workspaceScrollTop.set(key, target.scrollTop);
+    for (const [key, target] of [...legacyWorkspaceScrollTargets(root),...nextWorkspaceScrollTargets(root)]) this.workspaceScrollTop.set(key, target.scrollTop);
   }
 
   restoreWorkspace(root: HTMLElement): void {
@@ -137,7 +146,7 @@ export class ScrollManager {
         if (scrollTop !== undefined) target.scrollTop = scrollTop;
       }
     }
-    for (const [key, target] of legacyWorkspaceScrollTargets(root)) {
+    for (const [key, target] of [...legacyWorkspaceScrollTargets(root),...nextWorkspaceScrollTargets(root)]) {
       const scrollTop = this.workspaceScrollTop.get(key);
       if (scrollTop !== undefined) target.scrollTop = scrollTop;
     }

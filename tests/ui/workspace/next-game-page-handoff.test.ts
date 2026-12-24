@@ -26,7 +26,13 @@ it('hands a real Next page across implementations, route parameters and Legacy w
     return '<section data-test-area="'+ctx.escapeHtml(route.areaId)+'"><h1>'+ctx.escapeHtml(ctx.nameOf('area',route.areaId))+'</h1></section>';
   }};
   try{
-    game.init([structuredClone(defaultDatapack)]);
+    // This lifecycle test compares the same default paint across distinct pages.
+    // Supply two real reachable areas with that same authored theme; the ordinary
+    // area theme change is a separate renderer/browser behavior.
+    const content=structuredClone(defaultDatapack);
+    const mainTheme=content.areas.find(area=>area.id===main.areaId)!.theme;
+    content.areas.find(area=>area.id===library.areaId)!.theme=structuredClone(mainTheme);
+    game.init([content]);
     game.inits.startNewGame('base:init:schale_office');
     game.storyService.resetPlayback();
     ui=new UIController(game,host);
@@ -114,7 +120,11 @@ it('hands a real Next page across implementations, route parameters and Legacy w
     const select=lab.querySelector<HTMLSelectElement>('[data-palette]')!;
     select.value='yellow';select.dispatchEvent(new Event('change'));
     const recipe=vi.spyOn(ctrl,'requestThemeRecipe');
-    // Same renderer kind but different route parameter is a distinct appearance lifetime.
+    // Same renderer kind but different physical area is a distinct appearance lifetime.
+    // The real area page no longer admits an overview for a different physical area.
+    // Move through the formal game command first; do not manufacture an impossible route.
+    expect(ctrl.commands.travelToArea(library.areaId)).toMatchObject({status:'committed'});
+    game.storyService.resetPlayback();
     enter(library);
     const c=page('area');
     await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));

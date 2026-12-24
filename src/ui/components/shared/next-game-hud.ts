@@ -1,6 +1,8 @@
 /** Reusable Next game HUD. Its buttons emit existing formal navigation actions;
  * this component owns only the local menu and label presentation. */
 const SVG_PATHS = {
+  graph: '<path d="M7 16l4-9 6 8m-10 3 10-1M7 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M14 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M22 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0"/>',
+  book: '<path d="M12 6Q6 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/>',
   back: '<path d="M20 12H4L11 5M4 12L11 19"/>',
   bag: '<path d="M4 21V10Q4 5 12 5T20 10V21ZM9 5V2H15V5M8 21V14H16V21M9 10H15"/>',
   theme: '<path d="M12 3a9 9 0 0 0 0 18h1.5a2 2 0 0 0 1.4-3.4 1.6 1.6 0 0 1 1.1-2.7h2a3 3 0 0 0 3-3C21 7 17 3 12 3Z"/><circle cx="7.5" cy="9" r="1"/><circle cx="12" cy="6.5" r="1"/><circle cx="16.5" cy="9" r="1"/><circle cx="6.5" cy="14" r="1"/>',
@@ -14,15 +16,16 @@ const escapeText=(text:string)=>text.replace(/[&<>"']/g,value=>({'&':'&amp;','<'
 const hudButton=(name:Icon,label:string,attrs:string,kind='icon') =>
   `<button type="button" class="next-hud-${kind}" aria-label="${label}" ${attrs}>${icon(name)}<span class="next-hud-tip" data-next-hud-tip aria-hidden="true" hidden>${label}</span></button>`;
 
-export function renderNextGameHud(title:string):string {
+export function renderNextGameHud(title:string,options:{worldLines?:boolean}={}):string {
   return `<header class="next-game-hud" data-next-game-hud>
-    <div class="next-hud-brand">${hudButton('back','返回游戏','data-service="game"','round')}<h1>${escapeText(title)}</h1></div>
+    <div class="next-hud-brand">${options.worldLines?hudButton('graph','世界星图','data-topbar-action="world-lines"','round'):hudButton('back','返回游戏','data-service="game"','round')}<h1>${escapeText(title)}</h1></div>
     <nav class="next-hud-actions" aria-label="游戏功能">
       ${hudButton('bag','背包','data-service="inventory"')}
       ${hudButton('theme','主题','data-theme-lab')}
       <div class="next-hud-menu-dock">
         ${hudButton('menu','功能菜单','data-next-hud-menu-toggle aria-expanded="false" aria-controls="next-game-hud-menu"')}
         <div class="next-hud-menu" id="next-game-hud-menu" data-next-hud-menu hidden>
+          ${options.worldLines?`<button type="button" data-service="records">${icon('book')}图鉴与统计</button><button type="button" data-next-legacy-tool="character">学生</button><button type="button" data-next-legacy-tool="other">其他玩法</button>`:''}
           <button type="button" data-service="saves">${icon('saves')}存档管理</button>
           <button type="button" data-service="settings">${icon('settings')}设置</button>
         </div>

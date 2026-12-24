@@ -139,6 +139,9 @@ export function bindEvents(ctrl: UIController): () => void {
       areaStoryQuickRefreshQueued = false;
       const route = ctrl.panelState.workspaceNavigation?.current;
       const areaId = ctrl.game.getView().currentAreaId;
+      if(ctrl.started&&ctrl.isNextAreaPageMounted()){
+        ctrl.refreshObservedRegion('area-navigation',surface);return;
+      }
       if (!ctrl.started || ctrl.panelState.service !== 'game' || ctrl.panelState.workspace
         || (route?.kind ?? 'game') !== 'game' || !areaId) return;
       const column = ctrl.root.querySelector<HTMLElement>('[data-column-definition="area-navigation"]');
@@ -289,6 +292,7 @@ export function bindEvents(ctrl: UIController): () => void {
       || event.type === 'itemCollected' || event.type === 'affectorRuntimeChanged' || event.type === 'areaEntered') {
       ctrl.popovers.refreshEconomyWhenChanged();
     }
+    if(ctrl.started&&ctrl.isNextAreaPageMounted()&&(event.type==='areaEntered'||event.type==='initEntered'||event.type==='spotLevelChanged'))ctrl.scheduleRender();
     if (event.type === 'areaEntered' && ctrl.returnFromAreaWorkspace(event.areaId)) {
       ctrl.scheduleRender();
     }

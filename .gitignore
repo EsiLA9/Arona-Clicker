@@ -101,6 +101,8 @@
 !/tests/ui/workspace/content-columns.test.ts
 !/tests/ui/workspace/game-page-renderers.test.ts
 !/tests/ui/workspace/next-game-page-handoff.test.ts
+!/tests/ui/workspace/next-area-model.test.ts
+!/tests/ui/workspace/next-area-page-integration.test.ts
 !/tests/ui/workspace/editor-frame-geometry.test.ts
 !/tests/ui/workspace/entity-document-views.test.ts
 !/tests/ui/workspace/entity-document-close.test.ts

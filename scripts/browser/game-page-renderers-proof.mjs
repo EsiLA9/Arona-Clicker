@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import {enterOffice} from './editor-theme-proof.mjs';
+import {runGameAreaHeroProof} from './game-area-hero-proof.mjs';
 
 // Real player navigation only. The runner supplies an isolated Chrome profile
 // and a production build; no application state is written through CDP.
@@ -134,7 +135,8 @@ export async function runGamePageRenderersProof(api) {
   await enterOffice(api);
   await screenshot('01-office-default',await expectPage('legacy','legacy'));
   await prefer('next');
-  await screenshot('02-office-next-preference-fallback',await expectPage('legacy','next'));
+  await screenshot('02-office-next',await expectPage('next','next'));
+  await runGameAreaHeroProof(api,{screenshot,prefer,openTheme});
   await enterRecords();
   const next=await expectPage('next','next',true);
   for(const selector of ['[data-service=game]','[data-service=inventory]','[data-service=settings]','[data-service=saves]','[data-theme-lab]','#collection-modal',hud,menuToggle])assert.ok(await exists(selector),'missing action '+selector);
@@ -163,7 +165,7 @@ export async function runGamePageRenderersProof(api) {
   assert.deepEqual(await evaluate('window.__hudTrustedClicks'),[{trusted:true,svg:true}],'bag click was duplicated or not delivered through SVG');
   await screenshot('03f-inventory-fallback',inventory);
   await clickVisible('.inventory-trace [data-service=game]');
-  await screenshot('03g-inventory-back-game',await expectPage('legacy','next'));
+  await screenshot('03g-inventory-back-game',await expectPage('next','next'));
   await enterRecords();
   const afterBag=await expectPage('next','next',true);
   assert.deepEqual(afterBag.counts,next.counts,'inventory roundtrip changed records data');
@@ -254,7 +256,7 @@ export async function runGamePageRenderersProof(api) {
   assert.equal(restored.count,next.count);
   await screenshot('09-records-next-again',restored);
   await returnGame();
-  const last=await expectPage('legacy','next');
+  const last=await expectPage('next','next');
   assert.equal(last.activeInit,next.activeInit,'renderer navigation changed active game');
   await screenshot('10-office-return',last);
   // Same Chrome viewport, production build's untouched Afterclass input. The
@@ -285,5 +287,12 @@ export async function runGamePageRenderersProof(api) {
   await clickSvg('.gameHud [data-act=menu]');
   await wait(()=>exists('#hudMenu:not([hidden])'),'prototype menu did not open');
   await capturePrototype('14-prototype-menu-open');
+  await clickSvg('.gameHud [data-act=menu]');
+  await wait(()=>exists('#hudMenu[hidden]'),'prototype menu did not close');
+  await clickVisible('[data-act=detail]');
+  await wait(()=>exists('.areaMast'),'prototype area scene not reached');
+  await settle();
+  await new Promise(resolve=>setTimeout(resolve,1500)); // capture the actual settled ripple destination, not an intermediate frame
+  await screenshot('area-17-prototype-detail',{url:prototypeUrl,viewport:wide,area:true});
   await writeFile('.test-artifacts/game-page-renderers-proof.json',JSON.stringify(evidence,null,2));
 }

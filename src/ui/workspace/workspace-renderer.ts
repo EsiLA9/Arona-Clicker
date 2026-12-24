@@ -136,7 +136,7 @@ export function renderWorkspace(ctx: UIContext, route: WorkspaceRoute, state: Pa
   const rendered = renderWorkspaceBody(ctx, route, state, editorWorkbenchProjection);
   return `
     <main class="console-shell">
-      ${renderHeader(ctx, { studentVariantId: studentVariantId(route, state), editorTheme, extraActions: preferredNext && !editorTheme ? '<small class="game-page-fallback" data-game-page-fallback>Legacy · 此页尚未迁移</small>' : undefined })}
+      ${renderHeader(ctx, { studentVariantId: studentVariantId(route, state), editorTheme, extraActions: preferredNext && !editorTheme ? '<small class="game-page-fallback" data-game-page-fallback>Legacy · 当前内容仍用旧界面</small>' : undefined })}
       <div class="workspace-page-content">${rendered.body}</div>
       <footer><span>ARONA CLICKER / LOCAL PROTOTYPE</span><span>${rendered.footerNote}</span></footer>
     </main>`;

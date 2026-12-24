@@ -2,30 +2,53 @@ import type { UIContext } from '../runtime/context';
 import type { PanelState } from '../components/shared/app-shell';
 import type { WorkspaceRoute, WorkspaceServicePage } from './workspace-router';
 import { refreshNextRecordsPage, renderNextRecordsPage } from '../components/shared/next-records-page';
+import { renderNextAreaPage } from '../components/world/next-area-page';
+import { refreshNextAreaPage } from './next-area-refresh';
 
 /** A player preference is not a mounted page or a color-engine session. */
 export type GamePagePreference = 'legacy' | 'next';
 export type GamePageKey = Exclude<WorkspaceRoute['kind'], 'service'> | `service:${WorkspaceServicePage}`;
+export type NextPagePart = 'left' | 'center' | 'right';
+export interface NextPageRefresh {
+  state:PanelState;
+  route:WorkspaceRoute;
+  parts?:readonly NextPagePart[];
+  beforeRemove(node:HTMLElement):void;
+  bindRegion(node:HTMLElement):void;
+}
 export interface NextGamePage {
-  render(ctx: UIContext, state: PanelState, route: WorkspaceRoute): string;
-  /** Only pages with a real retained data update opt in; others use the normal mount flow. */
-  refresh?(root: HTMLElement, ctx: UIContext, beforeRemove: (node: HTMLElement) => void): void;
+  render(ctx:UIContext,state:PanelState,route:WorkspaceRoute):string;
+  /** A mixed legacy route can opt in for the states its real implementation covers. */
+  supports?(state:PanelState,route:WorkspaceRoute):boolean;
+  /** Only retained pages opt into refresh; the rest use the normal mount flow. */
+  refresh?(root:HTMLElement,ctx:UIContext,update:NextPageRefresh):void;
 }
 export type GamePageRegistry = Readonly<Partial<Record<GamePageKey, NextGamePage>>>;
 export type GamePageResolution =
   | { renderer: 'legacy'; preference: GamePagePreference; route: WorkspaceRoute }
   | { renderer: 'next'; preference: 'next'; route: WorkspaceRoute; implementation: NextGamePage };
 
-/** Capability and implementation are the same declaration. Instance IDs never register pages. */
+const areaPage:NextGamePage={
+  render:renderNextAreaPage,
+  refresh:refreshNextAreaPage,
+  supports(state,route){
+    if(state.workspace||state.conversationVariantId||state.storyReplay?.replayId)return false;
+    return route.kind==='area'||route.kind==='game'&&state.centerTab==='chat'&&state.rightTab==='spot';
+  },
+};
+/** Capability and implementation share the same declaration. Instance IDs never register pages. */
 export const gamePageRenderers: GamePageRegistry = {
-  'service:records': { render: renderNextRecordsPage, refresh: refreshNextRecordsPage },
+  'service:records': { render:renderNextRecordsPage,refresh:(root,ctx,update)=>refreshNextRecordsPage(root,ctx,update.beforeRemove) },
+  game:areaPage,
+  area:areaPage,
 };
 export function gamePageKey(route: WorkspaceRoute): GamePageKey {
   return route.kind === 'service' ? `service:${route.page}` : route.kind;
 }
 export function selectGamePage(preference: GamePagePreference, route: WorkspaceRoute,
-  registry: GamePageRegistry = gamePageRenderers): GamePageResolution {
+  registry: GamePageRegistry = gamePageRenderers, state?:PanelState): GamePageResolution {
   const implementation = preference === 'next' ? registry[gamePageKey(route)] : undefined;
-  return implementation ? { renderer: 'next', preference: 'next', route, implementation }
-    : { renderer: 'legacy', preference, route };
+  return implementation&&(!implementation.supports||state&&implementation.supports(state,route))
+    ? { renderer:'next', preference:'next', route, implementation }
+    : { renderer:'legacy', preference, route };
 }

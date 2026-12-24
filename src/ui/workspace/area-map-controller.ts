@@ -38,8 +38,10 @@ export class AreaMapController {
 
   open(areaId: string): void {
     const c = this.ctrl;
-    if (!c.started || normalizeWorkspaceRoute(c.workspaceLocation().route).kind !== 'game' || c.panelState.workspace || !this.allowed('openAreaMap')) return;
-    const state = c.game.state;
+    const route=normalizeWorkspaceRoute(c.workspaceLocation().route), state=c.game.state;
+    const fromGame=route.kind==='game';
+    const fromNextArea=route.kind==='area'&&route.areaId===state.currentAreaId&&c.isNextAreaPageMounted();
+    if(!c.started||(!fromGame&&!fromNextArea)||c.panelState.workspace||!this.allowed('openAreaMap'))return;
     if (state.currentAreaId !== areaId || !state.activeInit) return;
     const opened = c.commands.openAreaMapFromArea(areaId);
     if (!opened.success) return;
@@ -70,7 +72,10 @@ export class AreaMapController {
     if (navigation?.current.kind === 'area-map') {
       const location = navigation.returnTo;
       c.panelState.workspace = undefined;
-      c.panelState.workspaceNavigation = createWorkspaceNavigation(normalizeWorkspaceRoute(location?.route));
+      const target=normalizeWorkspaceRoute(location?.route);
+      const route=target.kind==='area'&&target.areaId!==c.game.state.currentAreaId?{kind:'game' as const}:target;
+      c.panelState.workspaceNavigation=createWorkspaceNavigation(route);
+      if(route.kind!=='area')c.panelState.nextAreaSpotId=undefined;
       c.panelState.service = 'game';
       if (location) {
         c.panelState.leftTab = location.leftTab; c.panelState.centerTab = location.centerTab;
@@ -161,6 +166,8 @@ export class AreaMapController {
   /** Gate changes need not change Reveal stages, so keep the two entry controls current. */
   private refreshEntry(): void {
     const c = this.ctrl;
+    // Next owns its own projected SVG map button. Do not replace its text or disabled state with Legacy markup.
+    if(c.isNextAreaPageMounted())return;
     if (!c.started || c.panelState.service !== 'game') return;
     const route = normalizeWorkspaceRoute(c.workspaceLocation().route);
     if (route.kind !== 'game' && route.kind !== 'area') return;
