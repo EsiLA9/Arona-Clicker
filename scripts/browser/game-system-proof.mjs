@@ -50,5 +50,27 @@ export async function runGameSystemProof(api){
  if((await state()).route.page==='datapack')await leave();if((await state()).route.kind==='service')await leave();if((await state()).route.kind==='service')await leave();await expect('game');
  await send('Emulation.setDeviceMetricsOverride',compact);const smallGame=await snap('12-compact-game');await menuSettings();await geometry('compact settings',smallGame,await snap('13-compact-settings'));await service('records');await geometry('compact records',smallGame,await snap('14-compact-records'));await backToSettings();await service('saves');await wait(()=>available('[data-saves-action=load]'),'actual save summary after adoption',15000);await geometry('compact saves',smallGame,await snap('15-compact-saves'));await clickVisible(saves+' [data-service=datapack]');await expect('datapack');await geometry('compact packs',smallGame,await snap('16-compact-packs'));
  await leave();if((await state()).route.page!=='saves')await service('saves');await clickVisible('[data-saves-action=load]');await wait(()=>available(action('saves-confirm')),'actual load confirmation');await clickVisible(action('saves-confirm'));await expect('game');const loaded=await snap('17-loaded');assert.equal(loaded.receipt.selection.worldProgressId,initial.state.run);assert.equal(loaded.receipt.adoptionId,adopted.receipt.adoptionId);
+ if(process.env.ARONA_SYSTEM_LIFETIME==='1'){
+   // CDP observes active bindings without replacing application browser APIs.
+   // Compare the same settled page after each physical-pointer round trip.
+   const bindings=async()=>{
+     await clean();await settle();
+     const counts={};
+     for(const [name,expression] of [['window','window'],['document','document'],['app','document.querySelector(\"#app\")'],['nextRoot','document.querySelector(\"[data-next-page-root]\")'],['hud','document.querySelector(\"[data-next-game-hud]\")']]){
+       const {result}=await send('Runtime.evaluate',{expression});
+       assert.ok(result.objectId,name+' unavailable');
+       try{const {listeners}=await send('DOMDebugger.getEventListeners',{objectId:result.objectId,depth:name==='nextRoot'?2:1});counts[name]=Object.fromEntries([...new Set(listeners.map(x=>x.type))].sort().map(type=>[type,listeners.filter(x=>x.type===type).length]));}finally{await send('Runtime.releaseObject',{objectId:result.objectId})}
+     }
+     const residual=await evaluate(`({roots:document.querySelectorAll('[data-next-page-root]').length,portals:document.querySelectorAll('[data-next-page-portal]').length,activeMotion:document.querySelectorAll('[data-next-motion-active]').length})`);
+     return {counts,residual};
+   };
+   const rounds=[];
+   for(let i=0;i<4;i++){
+     await menuSettings();await service('records');await backToSettings();await leave();await expect('game');rounds.push(await bindings());
+     assert.deepEqual(rounds[i].residual,{roots:1,portals:0,activeMotion:0},'remaining mounted hosts/portals/motion');
+     if(i>0)assert.deepEqual(rounds[i].counts,rounds[0].counts,'live listener count drift after round trip');
+   }
+   report.evidence.push({name:'settled-round-trip-live-bindings',rounds});await flush();
+ }
  assert.equal(watched.filter(r=>r.exceptionDetails).length,0);report.verdict={adoption:[library.receipt.adoptionId,adopted.receipt.adoptionId],save:[firstSave.receipt.save,stored.receipt.save,loaded.receipt.save],sameRun:loaded.state.run===initial.state.run,geometryMax:Math.max(...report.comparisons.flatMap(r=>Object.values(r.diffs).map(Math.abs)))};await writeFile(prefix+'.json',JSON.stringify(report,null,2),{flag:'wx'});
 }

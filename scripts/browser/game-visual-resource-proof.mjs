@@ -6,7 +6,8 @@ import {enterOffice} from './editor-theme-proof.mjs';
  * player clicks; the test hook registers transient URLs in actual PicService. */
 export async function runGameVisualResourceProof(api){
   const {send,evaluate,wait,clickVisible}=api;
-  const evidence=[],prefix='.test-artifacts/game-visual-resource';
+  const stage=process.env.ARONA_RESOURCE_STAGE; if(stage)assert.match(stage,/^[a-z0-9-]+$/);
+  const evidence=[],prefix='.test-artifacts/game-visual-resource'+(stage?'-'+stage:'');
   const viewport={width:1418,height:902,deviceScaleFactor:1,mobile:false};
   await send('Emulation.setDeviceMetricsOverride',viewport);
   const main='base:area:schale_main',library='base:area:schale_library';
