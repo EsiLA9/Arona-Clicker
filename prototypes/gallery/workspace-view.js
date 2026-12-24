@@ -1,0 +1,32 @@
+function showWorkspaceRecord(n,ui){
+  const {body,info,pathBar,inspectorTitle,button,escape,refs}=ui;
+  inspectorTitle.textContent='引用与来源';
+  pathBar.innerHTML=escape(n.phase)+' › '+escape(n.type)+' › <b>'+escape(n.name)+'</b>';
+  const label={resourceDefinitions:'资源标签',achievements:'成就标题',tags:'标签名称'}[n.table]||'展示名';
+  body.innerHTML=`<div class="banner labTitle"><span><strong>${escape(n.name)}</strong><code>${n.table} · ${escape(n.rawId)}</code></span><b>${n.type}</b></div>
+    <div class="fields"><label class="wide">${label}<input id="labName" maxlength="60" value="${escape(n.name)}"></label>
+    <label class="wide">说明<textarea id="labDetail" rows="2" placeholder="添加样例说明">${escape(n.detail)}</textarea></label></div>
+    ${workspaceFields(n,ui)}
+    <div class="labLine">${button('index','内容索引',n.id)}</div>`;
+  const relations={proto:'角色原型',curve:'培养曲线',id:'所属角色',colorGroupId:'配色组',members:'招募成员',featured:'精选变体',
+    initId:'所属世界线',areaId:'关联区域',defaultAreas:'初始区域',defaultSpots:'初始地点',adjacentAreaIds:'相邻区域',
+    navigationMapId:'默认导航图',mapId:'跳转地图',gachaPools:'招募池',tags:'标签',shopId:'商店',owner:'持有变体',initialTraits:'初始特质',
+    uniqueWeapon:'专属武器',favoriteItem:'爱用品',pic:'头像',itemId:'物品',listenerId:'监听',milestoneId:'里程碑',
+    characterId:'角色',availableInits:'适用世界'};
+  function group(title,edges){
+    return heading(title+' · '+edges.length)+(edges.map(({item,label,missing})=>
+      '<div class="resourceEdge"><small>'+escape(relations[label.split('.').at(-1)]||'关联')+' · '+escape(label)+'</small>'+
+      (item?button('open',item.name,item.id)+'<small>'+item.type+'</small>':'<span>'+escape(missing)+'</span>')+'</div>'
+    ).join('')||'<small>暂无'+title+'</small>');
+  }
+  const groups={initId:'所属世界线',areaId:'所属区域',adjacentAreaIds:'相邻区域','functionalities.shopId':'地点功能','nodes.action.areaId':'导航目标','nodes.action.mapId':'地图跳转',gachaPools:'招募池',
+    defaultAreas:'默认区域',defaultSpots:'默认地点',navigationMapId:'默认导航图',mapId:'跳转地图',tags:'标签'};
+  const sections=new Map();
+  for(const edge of refs.outgoing){
+    const title=n.space==='ias'?groups[edge.label]||'引用':'引用';
+    if(!sections.has(title))sections.set(title,[]);
+    sections.get(title).push(edge);
+  }
+  info.innerHTML=[...sections].map(([title,edges])=>group(title,edges)).join('')+group('被引用',refs.incoming);
+  bindWorkspaceFields(ui);
+}

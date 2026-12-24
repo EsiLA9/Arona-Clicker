@@ -48,6 +48,7 @@
 /playwright-report/
 !/prototypes/
 /prototypes/*
+!/prototypes/gallery/
 !/prototypes/afterclass/
 /prototypes/afterclass/*
 !/prototypes/afterclass/index.html

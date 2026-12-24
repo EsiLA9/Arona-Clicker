@@ -1,9 +1,30 @@
 import { defineConfig, type Plugin } from 'vite';
 import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { startupDiagnostics } from './scripts/vite-startup-diagnostics';
 
 const resolveEntry = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
+
+// Gallery 也支持 file://。构建时按原顺序保留经典脚本的共享作用域，在 DOM 后执行。
+function galleryScripts(): Plugin {
+  return {
+    name: 'gallery-scripts',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html, context) {
+        if (context.path !== '/prototypes/gallery/index.html') return;
+        const scripts: string[] = [];
+        const page = html.replace(/<script defer src="([\w.-]+\.js)"><\/script>/g, (_, name) => {
+          scripts.push(readFileSync(resolveEntry('prototypes/gallery/' + name), 'utf8'));
+          return '';
+        });
+        return page.replace('</body>', () => scripts.map(js => `<script>\n${js}\n</script>`).join('\n') + '</body>');
+      },
+    },
+  };
+}
 
 /**
  * MPA 入口路由：把 /game 映射到对应 HTML。
@@ -75,8 +96,10 @@ export default defineConfig({
         portal: resolveEntry('index.html'),
         game: resolveEntry('src/ui/index.html'),
         afterclass: resolveEntry('prototypes/afterclass/index.html'),
+        gallery: resolveEntry('prototypes/gallery/index.html'),
+        galleryEntry: resolveEntry('prototypes/gallery/entry.html'),
       },
     },
   },
-  plugins: [mpaRoutes(), startupDiagnostics()],
+  plugins: [mpaRoutes(), galleryScripts(), startupDiagnostics()],
 });

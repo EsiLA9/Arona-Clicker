@@ -56,17 +56,19 @@
       }
       .cards {
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 20px;
         margin-top: 44px;
       }
-      @media (max-width: 620px) {
+      @media (max-width: 900px) {
         .cards {
           grid-template-columns: 1fr;
         }
       }
       .card {
-        display: block;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
         text-decoration: none;
         color: inherit;
         background: #ffffff;
@@ -94,6 +96,7 @@
         color: #1e2a38;
       }
       .card .desc {
+        flex: 1;
         margin-top: 8px;
         font-size: 13px;
         line-height: 1.6;
@@ -115,7 +118,7 @@
   <body>
     <div class="portal">
       <h1>AC Program · 本地工具台</h1>
-      <p class="subtitle">进入正式游戏与高级编辑器，或独立试玩新版界面。</p>
+      <p class="subtitle">进入正式游戏与高级编辑器，或体验独立的游戏和编辑器原型。</p>
 
       <div class="cards">
         <a class="card" href="/game">
@@ -129,6 +132,12 @@
           <div class="name">AronaClicker 界面 Demo</div>
           <div class="desc">试玩三栏聊天、设施经营与世界线星图。进度独立保存。</div>
           <span class="url">/prototypes/afterclass/</span>
+        </a>
+        <a class="card" href="/prototypes/gallery/index.html">
+          <div class="icon">🗂️</div>
+          <div class="name">Gallery · 编辑器组件样册</div>
+          <div class="desc">在七个工作区间查阅世界、角色与剧情。编辑仅在本页生效。</div>
+          <span class="url">/prototypes/gallery/</span>
         </a>
       </div>
     </div>

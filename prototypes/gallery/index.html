@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>高级编辑器 · 组件样册</title>
+<link rel="stylesheet" href="shared.css"><link rel="stylesheet" href="entry.css">
+<link rel="stylesheet" href="../../src/ui/css/story-nav.css">
+<link rel="stylesheet" href="../../src/ui/css/editor-directory.css">
+<script defer src="entry-directory.generated.js"></script><script defer src="entry-samples.js"></script><script defer src="entry-layout.js"></script><script defer src="entry-conditions.js"></script><script defer src="entry-navi.js"></script><script defer src="entry-belonging.js"></script><script defer src="entry-tags.js"></script><script defer src="entry-selector.js"></script><script defer src="entry.js"></script><script defer src="workspace-data.js"></script><script defer src="resource-fields.js"></script><script defer src="workspace-fields.js"></script><script defer src="workspace-hierarchy.js"></script><script defer src="workspace-folders.js"></script><script defer src="workspace-view.js"></script><script defer src="entry-chrome.js"></script>
+<link rel="stylesheet" href="../../src/ui/css/overlay-scrollbar.css">
+<link rel="stylesheet" href="catalog.css">
+<script defer src="catalog-sample.js"></script><script defer src="catalog-preview.js"></script><script defer src="catalog-index.js"></script><script defer src="catalog.js"></script>
+<body>
+<nav aria-label="样册功能区">
+  <div class="ribbonScroll">
+    <strong>高级编辑器<span>组件样册</span></strong>
+    <div class="ribbonGroup">
+      <div class="ribbonBody">
+        <label>世界线<select id="catalogInit"><option>Kivotos-R</option><option>千禧 IF</option></select></label>
+        <button class="ribbonLarge" id="contentIndex" data-icon="tree">内容索引</button>
+        <button class="ribbonLarge" id="reset" data-icon="reset">重置样例</button>
+      </div>
+      <small>样例环境</small>
+    </div>
+    <div class="ribbonGroup">
+      <div class="ribbonBody">
+        <button class="ribbonLarge" id="walkPreview" data-icon="play">情境试走</button>
+        <button class="ribbonLarge" id="historyPreview" data-icon="history">玩家历史</button>
+      </div>
+      <small>玩家预览</small>
+    </div>
+    <div class="ribbonGroup">
+      <div id="views" aria-label="工作区视图">
+        <button class="ribbonLarge" data-icon="both" data-view="both">三栏</button>
+        <button class="ribbonLarge" data-icon="left" data-view="left">双栏查阅</button>
+        <button class="ribbonLarge" data-icon="focus" data-view="none">专注正文</button>
+      </div>
+      <small>布局预设</small>
+    </div>
+    <div class="ribbonGroup">
+      <div class="ribbonBody">
+        <div class="ribbonStack">
+          <button id="toggleDirectory" data-icon="directory">目录</button>
+          <button id="toggleInspector" data-icon="inspector">检查器</button>
+        </div>
+        <label>检查器宽度<select id="width"><option>自适应</option><option value="320">320 px</option><option value="260">260 px</option><option value="380">380 px</option><option value="custom" hidden>自定义</option></select></label>
+        <button class="ribbonLarge" id="restoreLayout" data-icon="restore">恢复布局</button>
+      </div>
+      <small>窗格</small>
+    </div>
+  </div>
+</nav>
+<main class="demo">
+<div class="pane outline-pane">
+</div>
+<div class="pane"><div class="panelTop labPath"></div><div class="panelTop tabs"><button data-page="basic">基本信息</button><button data-page="rewards">奖励信息</button><button data-page="gates">详细门控</button><button data-page="organize">编排与经历</button></div>
+<section class="viewport"><div class="inside">
+<div id="basic">
+<div class="banner identity"><span><strong>白子 · 出发前的饮料</strong><code>entry.shiroko.departure</code></span><b id="kind"></b><img alt="" src="../../src/ui/components/shared/assets/clapperboard.svg"></div>
+<div class="group"><label for="storyInput">关联剧情</label><small id="context"></small></div>
+<div id="anchor"><div class="line"><input id="storyInput" autocomplete="off" aria-controls="quick" aria-expanded="false" placeholder="输入剧情名称或 ID"><button id="pick">高级选择…</button></div>
+<div id="quick" hidden><div class="results"></div><small role="status"></small></div></div>
+<div id="target"></div><div id="warning" role="status"></div><div id="storyRecent" class="recent"></div>
+<div id="belonging"></div><div id="activation"></div><div class="group">触发条件<button id="edit">编辑条件</button></div>
+<div id="summary"></div>
+<div class="group">展示与重读</div>
+<label class="title-label" for="title">开幕标题</label><div class="line"><input id="title"><button id="clear">恢复默认</button></div>
+<div id="display"></div></div>
+<div id="rewards" hidden></div><div id="gates" hidden></div>
+</div></section></div>
+<div class="pane"><div class="panelTop inspectorTop"><b>基本信息</b><small id="mode"></small></div>
+<aside class="viewport"><div class="inside">
+<p>入口类型　<b id="channel"></b></p><p>来源　<code id="entrySource"></code></p>
+<div id="overview"></div><div class="group">潜在调用集</div><div id="calls"></div>
+<div class="group">被引用</div><div id="entryIncoming"></div>
+<div class="group">Flag 表</div><div id="flags"></div><div id="related"></div><div id="entryLinks"></div></div></aside></div></main>
+
+<dialog id="search" aria-label="剧情搜索"></dialog>
+<dialog id="editor" aria-label="触发条件"></dialog>
+</body></html>
