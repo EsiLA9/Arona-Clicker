@@ -29,14 +29,16 @@ const send=(method,params={})=>new Promise((ok,fail)=>{pending.set(++id,[ok,fail
 await send('Runtime.enable');await send('Page.enable');await send('Network.enable')
 const evaluate=async(expression)=>{let r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description);return r.result.value}
 const size=async(width,height)=>send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false})
-const click=async(css,contains='')=>{
+const click=async(css,contains='',settle=true,clickCount=1)=>{
  const q=JSON.stringify(css),s=JSON.stringify(contains)
- const p=await wait(()=>evaluate(`(()=>{const scope=document.querySelector('[role=dialog]')||document;const el=[...scope.querySelectorAll(${q})].find(e=>e.getBoundingClientRect().width && e.textContent.includes(${s}) && !e.disabled);if(!el)return null;el.scrollIntoView({block:"nearest"});const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return el.contains(document.elementFromPoint(x,y))?{x,y}:null})()`),css+' '+contains)
- for(const type of ['mouseMoved','mousePressed','mouseReleased'])await send('Input.dispatchMouseEvent',{type,...p,button:type==='mouseMoved'?'none':'left',clickCount:type==='mouseMoved'?0:1})
+ const p=await wait(()=>evaluate(`(()=>{const scope=document.querySelector('[role=dialog]')||document;const el=[...scope.querySelectorAll(${q})].find(e=>e.getBoundingClientRect().width && e.textContent.includes(${s}) && !e.disabled);if(!el)return null;el.scrollIntoView({block:"nearest"});const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return el.contains(document.elementFromPoint(x,y))||(!${settle}&&document.documentElement.hasAttribute('data-ac-ripple'))?{x,y}:null})()`),css+' '+contains)
+ for(const type of ['mouseMoved','mousePressed','mouseReleased'])await send('Input.dispatchMouseEvent',{type,...p,button:type==='mouseMoved'?'none':'left',clickCount:type==='mouseMoved'?0:clickCount})
+ if(settle)await wait(()=>evaluate("!document.documentElement.hasAttribute('data-ac-ripple')"),'ripple completion')
+ return p
 }
 const a=(act)=>click('[data-act="'+act+'"]')
 const see=async(s)=>wait(()=>evaluate('document.body.innerText.includes('+JSON.stringify(s)+')'),s)
-const snap=async(name)=>{await delay(280);let r=await send('Page.captureScreenshot',{format:'png'});await writeFile(join(out,name+'.png'),Buffer.from(r.data,'base64'))}
+const snap=async(name,waitMs=280)=>{await delay(waitMs);let r=await send('Page.captureScreenshot',{format:'png'});await writeFile(join(out,name+'.png'),Buffer.from(r.data,'base64'))}
 const portal=async()=>{await send('Page.navigate',{url:origin});await click('a','AronaClicker 界面 Demo');await see('附近学生')}
 await size(1600,900);if(baseline)await portal()
 if(baseline){await snap('before-chat-1600');await a('begin');for(let n=0;n<4;n++)await click('.storyPress');await snap('before-four-of-five-1600');await a('switch');await see('个人聊天空间');await a('dm1');await snap('before-contacts-1600');await a('switch');await click('.storyPress');await snap('before-choice-1600');await a('detail');await snap('before-area-1600');await a('localmap');await snap('before-map-1600');await a('cancelMap');await a('spot:desk');await snap('before-service-1600');await a('facilityBack');await a('overview');await snap('before-overview-1600');await a('resumeWorld');await menu('atlas');await snap('before-atlas-1600');console.log('Captured all comparable baseline states from portal')}
@@ -229,6 +231,116 @@ const runDirect=async()=>{
  await see('按下开关');assert.ok(!(await state()).w[0].facts.includes('radio'));await click('.storyPress');assert.ok(!(await state()).w[0].facts.includes('radio'),'尾击连按不穿透确认');await delay(310);await click('.storyPress');assert.ok((await state()).w[0].facts.includes('radio'))
  await send('Emulation.setEmulatedMedia',{features:[]});receipts.push(prefix+' · 减少动态效果时自行修复的尾击不代玩家确认')
 }
+const rippleProof=async()=>{
+ await fresh();await size(1600,900)
+ assert.ok(await evaluate("typeof document.startViewTransition==='function'"),'native transition supported')
+ await evaluate("window.__rip={start:[],ready:[],end:[],frames:[],generation:0};for(const n of ['start','ready','end'])document.addEventListener('afterclass:ripple-'+n,e=>window.__rip[n].push(e.detail));document.addEventListener('afterclass:ripple-ready',()=>{const gen=++window.__rip.generation;let prev=performance.now();const sample=t=>{if(gen!==window.__rip.generation||!document.documentElement.hasAttribute('data-ac-ripple'))return;window.__rip.frames.push(t-prev);prev=t;requestAnimationFrame(sample)};requestAnimationFrame(sample)});window.__panes=[...document.querySelectorAll('[data-pane]')]")
+ const count=async(n)=>evaluate('window.__rip.'+n+'.length')
+ const last=async(n)=>evaluate('window.__rip.'+n+'.at(-1)')
+ const raw=(act,n=1)=>click('[data-act="'+act+'"]','',false,n)
+ const complete=()=>watch("!document.documentElement.hasAttribute('data-ac-ripple')")
+ const cleanup=()=>evaluate("!document.querySelector('#afterclass-ripple-plan')&&!document.querySelector('[style*=view-transition-name]')")
+ const panes=()=>evaluate("window.__panes.every((p,j)=>p===document.querySelectorAll('[data-pane]')[j])")
+ // Slow only the first visual examples so mid-wave screenshots are reproducible.
+ await evaluate("document.documentElement.style.setProperty('--ac-ripple-speed','2.5')")
+ const first=(await count('ready'))+1,p=await raw('switch')
+ await wait(async()=>await count('ready')>=first,'social native capture')
+ const d=await last('start');assert.equal(d.mode,'wave');assert.ok(Math.abs(d.origin.x-p.x)<2&&Math.abs(d.origin.y-p.y)<2,'single origin is the actual native click')
+ await snap(prefix+'-ripple-01-depart',75);await snap(prefix+'-ripple-02-hard-edge',d.lead+d.duration*.46-75)
+ const clip=await evaluate("getComputedStyle(document.documentElement,'::view-transition-new(root)').clipPath")
+ assert.ok(typeof clip==='string'&&clip.includes('circle('),'global root has a single circular clip: '+clip)
+ await complete();assert.ok(await panes());await see('个人聊天空间');assert.ok(await cleanup())
+ await snap(prefix+'-ripple-03-contacts-final',0)
+ await evaluate("document.documentElement.style.removeProperty('--ac-ripple-speed')")
+ await a('dm1');assert.equal((await last('start')).mode,'wave');await a('hudBack');assert.ok(await panes())
+ await a('detail');assert.equal((await last('start')).mode,'wave')
+ await assertShell(prefix+' after-ripple-area')
+ const guideScroll=await evaluate("(()=>{const e=document.querySelector('#areaScroll');e.scrollTop=100;return e.scrollTop})()")
+ await evaluate("window.__mast=document.querySelector('.areaMast')")
+ await a('spot:desk');assert.equal((await last('start')).mode,'local');assert.ok(await evaluate("window.__mast===document.querySelector('.areaMast')"))
+ await a('facilityBack');assert.equal(await evaluate("document.querySelector('#areaScroll').scrollTop"),guideScroll)
+ await a('localmap');assert.equal((await last('start')).mode,'wave')
+ await a('route1');assert.equal((await last('start')).mode,'local');await a('cancelMap')
+ await evaluate("window.__worldLedger=[...document.querySelectorAll('.right .tabs,.right .economy,.right .goal,#progress,#bar')]")
+ await a('area1')
+ assert.ok(await evaluate("window.__worldLedger.every((p,j)=>p===document.querySelectorAll('.right .tabs,.right .economy,.right .goal,#progress,#bar')[j])"),'same-world wallet, tabs and goal survive new area')
+ await a('area0')
+ assert.ok(await evaluate("window.__worldLedger.every((p,j)=>p===document.querySelectorAll('.right .tabs,.right .economy,.right .goal,#progress,#bar')[j])"),'same-world node identity also survives return')
+ // Price ticks, direct collection, purchases and batch controls must not start a ripple.
+ const before=await count('start')
+ for(let j=0;j<6;j++)await service('desk','collect')
+ await a('batch1');await a('buy0');assert.equal((await state()).w[0].machines[0],2);assert.equal(await count('start'),before)
+ // User presses back while the previous view is still under the hard edge.
+ await evaluate("document.documentElement.style.setProperty('--ac-ripple-speed','3')")
+ let readyCount=await count('ready')
+ await raw('switch');await wait(async()=>await count('ready')>readyCount,'rapid switch ready')
+ const sw=await last('start'),back=await evaluate("(()=>{const r=document.querySelector('[data-act=hudBack]').getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2}})()")
+ await delay(sw.lead+sw.duration*Math.hypot(back.x-sw.origin.x,back.y-sw.origin.y)/sw.radius+60)
+ await raw('hudBack');await complete()
+ assert.ok(await evaluate("!!document.querySelector('#areaScroll')&&!document.querySelector('.socialBanner')"))
+ assert.ok(await evaluate("window.__rip.end.some(e=>e.cancelled)"),'active transition was skipped, navigation was not lost')
+ assert.ok(await cleanup());assert.ok(await panes())
+ // Real double click on the same stable switch, while the first wave is live.
+ readyCount=await count('ready');await raw('switch');await wait(async()=>await count('ready')>readyCount,'double click first capture')
+ await raw('switch',2);await complete();assert.ok(await evaluate("!document.querySelector('.socialBanner')"),'native second click returns instead of dropping/doubling')
+ // Two accepted commands in the very same browser task before snapshot capture.
+ await evaluate("document.querySelector('.corner').click();document.querySelector('.corner').click()")
+ await complete();assert.ok(await evaluate("!document.querySelector('.socialBanner')"),'queued inputs both take effect')
+ // A visually absent new buy button must never receive a click through the old picture.
+ for(let j=0;j<8;j++)await service('desk','collect')
+ await a('switch');readyCount=await count('ready');await raw('hudBack');await wait(async()=>await count('ready')>readyCount,'return for purchase')
+ const noBuy=(await state()).w[0].machines[0];await raw('buy0');await complete();assert.equal((await state()).w[0].machines[0],noBuy,'old profile cannot click through into a hidden price button')
+ // Repeat, then click the same real price after its small widget appears but while
+ // the animation is still running. It must debit exactly one purchase.
+ await a('switch');readyCount=await count('ready');await raw('hudBack');await wait(async()=>await count('ready')>readyCount,'visible price capture')
+ const pr=await last('start'),r=await evaluate("(()=>{const x=document.querySelector('[data-act=buy0]').closest('.spotPurchase').parentElement.getBoundingClientRect();return{left:x.left,right:x.right,top:x.top,bottom:x.bottom}})()")
+ const far=Math.max(...[r.left,r.right].flatMap(x=>[r.top,r.bottom].map(y=>Math.hypot(x-pr.origin.x,y-pr.origin.y))))
+ await delay(pr.lead+pr.duration*far/pr.radius+pr.entry*.40)
+ assert.ok(await evaluate("document.documentElement.hasAttribute('data-ac-ripple')"),'purchase test still inside the active visual transition')
+ await raw('buy0');await complete();assert.equal((await state()).w[0].machines[0],noBuy+1,'interrupted visible purchase dispatched once')
+ // A real scroll wheel wakes the actual guide under the still-running wave.
+ await size(1366,768);await evaluate("document.querySelector('#areaScroll').scrollTop=0")
+ await a('switch');readyCount=await count('ready');await raw('hudBack');await wait(async()=>await count('ready')>readyCount,'scroll capture')
+ const pt=await evaluate("(()=>{const r=document.querySelector('#areaScroll').getBoundingClientRect();return{x:r.left+r.width*.45,y:r.top+r.height*.55}})()")
+ await send('Input.dispatchMouseEvent',{type:'mouseWheel',...pt,deltaX:0,deltaY:160})
+ await complete();assert.ok(await evaluate("document.querySelector('#areaScroll').scrollTop>0"),'real wheel cancels/reaches live scroller')
+ await evaluate("document.querySelector('#areaScroll').scrollTop=0");await size(1600,900)
+ // Resize cancels visual work, not adopted view.
+ readyCount=await count('ready')
+ await raw('switch');await wait(async()=>await count('ready')>readyCount,'resize transition ready')
+ await size(1366,768);await complete();assert.ok(await cleanup());await see('个人聊天空间')
+ await a('hudBack');await size(1600,900)
+ // Reduce motion preserves behavior without snapshots.
+ await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]})
+ const n=await count('start');await a('switch');await a('hudBack');assert.equal(await count('start'),n);assert.ok(await cleanup())
+ await send('Emulation.setEmulatedMedia',{features:[]});await evaluate("document.documentElement.style.removeProperty('--ac-ripple-speed')")
+ // Cross-world actual theme change, native root snapshot uses same reveal.
+ await a('menu');readyCount=await count('ready');await raw('atlas');await wait(async()=>await count('ready')>readyCount,'atlas visible capture')
+ const mapPoint=await evaluate("(()=>{const r=document.querySelector('#map').getBoundingClientRect();return{x:r.left+r.width*.18,y:r.top+r.height*.79}})()")
+ const old=await evaluate("document.querySelector('#scene').getAttribute('transform')")
+ await send('Input.dispatchMouseEvent',{type:'mousePressed',...mapPoint,button:'left',buttons:1,clickCount:1})
+ for(let n=1;n<=5;n++)await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:mapPoint.x+n*8,y:mapPoint.y-n*5,button:'left',buttons:1})
+ await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:mapPoint.x+40,y:mapPoint.y-25,button:'left',buttons:0,clickCount:1})
+ await complete();assert.notEqual(await evaluate("document.querySelector('#scene').getAttribute('transform')"),old,'atlas drag is acquired during cancellation')
+ await a('center');await a('node1')
+ await evaluate("document.documentElement.style.setProperty('--ac-ripple-speed','2.5')")
+ readyCount=await count('ready');await raw('enter');await wait(async()=>await count('ready')>readyCount,'cross-world capture')
+ const world=await last('start');assert.equal(world.mode,'wave');assert.equal((await state()).line,1);assert.ok(await evaluate("document.body.classList.contains('b')"))
+ await snap(prefix+'-ripple-04-cross-world-mid',world.lead+world.duration*.43)
+ await complete();await snap(prefix+'-ripple-05-cross-world-final',0);assert.ok(await cleanup())
+ const noNative=await count('start')
+ await evaluate("Object.defineProperty(document,'startViewTransition',{value:undefined,configurable:true})")
+ await a('switch');await see('个人聊天空间');await a('hudBack');assert.equal(await count('start'),noNative);assert.ok(await cleanup())
+ await evaluate("delete document.startViewTransition")
+ const performance=await evaluate("window.__rip")
+ const endings=performance.end.filter(e=>!e.cancelled&&e.captureMs!==null)
+ const frames=performance.frames.filter(n=>n>0&&n<1000).sort((a,b)=>a-b)
+ const perf={count:endings.length,captureMs:endings.map(e=>e.captureMs),domUpdateMs:endings.map(e=>e.updateMs),totalMs:endings.map(e=>e.elapsedMs),frames:frames.length,medianFrameMs:frames[Math.floor(frames.length*.5)],p95FrameMs:frames[Math.floor(frames.length*.95)]}
+ assert.ok(endings.length>=6&&frames.length>=20,'measured transition and frame timings')
+ await writeFile(join(out,prefix+'-ripple-performance.json'),JSON.stringify(perf,null,2))
+ receipts.push(prefix+' · 实际硬边圆形、中心来自鼠标、局部设施不全屏、持续外壳/Area头、原业务正常、真实双击与回退、隐藏价格不穿透、可见购买仅一次、滚轮与地图拖拽接管、resize取消、减少动效/API缺失退化、跨世界主题。 '+JSON.stringify(perf))
+ await evaluate("document.documentElement.style.removeProperty('--ac-ripple-speed')")
+}
 const heroAlignment=async()=>{
  await fresh();await a('detail')
  for(const [width,height] of [[1366,768],[1600,900],[1920,1080]]){
@@ -243,7 +355,7 @@ const heroAlignment=async()=>{
  receipts.push(prefix+' · AreaHero 与通讯录共享按钮高度、宽度、顶部对齐和左右内距；三个视口真实进入地图、返回聊天/设施均成功')
 }
 try {
- if(process.argv.includes('--hero-only')){await heroAlignment()}
+ if(process.argv.includes('--ripple-only')){await rippleProof()}else if(process.argv.includes('--hero-only')){await heroAlignment()}
  else if(process.argv.includes('--sample')){await fresh();await snap('sample-chat-1600');await a('menu');await snap('sample-menu-1600');await a('menu');await a('switch');await snap('sample-contacts-1600')}
  else if(!process.argv.includes('--offline-only')){await comparable();await runStory();await runEconomy();await runDirect();await stressHud()}
  if(!process.argv.includes('--sample')&&!process.argv.includes('--online-only')){
@@ -251,9 +363,9 @@ try {
   const i=requests.length
   await send('Network.setBlockedURLs',{urls:['http://*','https://*']})
   // A browser blocked from HTTP(S) verifies the single-file artifact independently.
-  if(process.argv.includes('--hero-only'))await heroAlignment();else{await runStory();await runEconomy();await runDirect()}
+  if(process.argv.includes('--ripple-only'))await rippleProof();else if(process.argv.includes('--hero-only'))await heroAlignment();else{await runStory();await runEconomy();await runDirect()}
   assert.deepEqual(requests.slice(i).filter(u=>/^https?:/.test(u)),[],'offline page requested network assets')
-  receipts.push(process.argv.includes('--hero-only')?'file:// 三区域尺寸与入口交互，HTTP(S) 零请求':'file:// 独立存储，HTTP(S) 已禁用，无任何 HTTP(S) 资源请求，两条完整游玩路线加尾击确认')
+  receipts.push(process.argv.includes('--ripple-only')?'file:// 原生涟漪独立游玩，HTTP(S) 零请求':process.argv.includes('--hero-only')?'file:// 三区域尺寸与入口交互，HTTP(S) 零请求':'file:// 独立存储，HTTP(S) 已禁用，无任何 HTTP(S) 资源请求，两条完整游玩路线加尾击确认')
  }
 }catch(error){await snap(prefix+'-FAILURE').catch(()=>{});console.error(await evaluate('document.body.innerText.slice(0,4000)').catch(()=>''));throw error}finally{
  await writeFile(join(out,process.argv.includes('--sample')?'sample-result.json':'phase4-playthrough.json'),JSON.stringify({browser:await send('Browser.getVersion'),origin,receipts,errors,requests},null,2))

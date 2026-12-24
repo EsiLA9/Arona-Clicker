@@ -1,0 +1,18 @@
+/* A single viewport-space hard edge: the native root snapshot includes all
+   backgrounds, gaps, Hero images and pane outlines. No per-pane circle. */
+:root[data-ac-ripple]::view-transition{pointer-events:none}
+:root[data-ac-ripple]::view-transition-group(*){animation:none}
+:root[data-ac-ripple]::view-transition-image-pair(*){isolation:isolate}
+:root[data-ac-ripple]::view-transition-old(*),:root[data-ac-ripple]::view-transition-new(*){animation:none;mix-blend-mode:normal}
+@keyframes ac-reveal{
+ from{clip-path:circle(0 at var(--ac-origin-x) var(--ac-origin-y))}
+ to{clip-path:circle(var(--ac-radius) at var(--ac-origin-x) var(--ac-origin-y))}
+}
+@keyframes ac-piece-out{
+ from{opacity:1;transform:translateY(0)}
+ to{opacity:0;transform:translateY(-5px)}
+}
+@keyframes ac-piece-in{
+ from{opacity:0;transform:translateY(5px)}
+ to{opacity:1;transform:translateY(0)}
+}

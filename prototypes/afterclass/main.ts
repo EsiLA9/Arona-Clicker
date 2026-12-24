@@ -6,6 +6,7 @@ import {locationArt,facilityRow,protocolFeature,areaServices,facilityDetail,upda
 import {renderMessage,renderStoryChoices,renderStoryInput,renderLegacyChoices,renderPrivateReplies,renderWaiting,updateStoryInput,renderSocialHero} from './conversation-ui'
 import {hudHTML,type HudView} from './game-hud'
 import * as atlas from './atlas'
+import {navigateWithRipple} from './ripple'
 import {paintPane,paintSurface,plannedTopology,region,topology,transition,type RegionPlan} from './view-topology'
 const $=(id:string)=>document.getElementById(id)!
 const esc=(s:string)=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))
@@ -170,7 +171,7 @@ function render(){
  const lc=social?world+':roster':zone+':navigation',mc=campus?world+':campus':social?student+':chat':inArea?zone+(s?':facility:'+s.id:':guide'):zone+':chat',rc=campus?world+':map:'+campus.pick:social?student+':profile':zone+(w.tab?':enhancements':':facilities')
  const lp=[region('hero',lc),region('navigation',lc)]
  const mp=campus?[region('title',mc),region('map',mc)]:inArea?[region('area-scroll',zone,[region('mast',zone),region('body',mc)])]:[region('title',mc),region('flow',mc),region('unread',mc),region('actions',mc)]
- const rp:RegionPlan[]=campus?[region('map-kicker',rc),region('map-title',rc),region('map-status',rc),region('map-about',rc),region('map-services-title',rc),...spots(w,b,campus.pick).filter(s=>s.services.length).map(s=>region('map-service:'+s.id,rc)),...(campus.pick===1?[region('map-note',rc)]:[]),region('map-actions',rc)]:social?[region('portrait',rc),region('facts',rc)]:[region('tabs',zone),region('economy',zone),...(w.tab?[region('enhancement',rc)]:[...(spots(w,b).some(s=>s.index!==undefined)?[region('batch',zone)]:[]),...spots(w,b).map(s=>region('facility:'+s.id,zone+':'+s.id))]),region('goal',zone)]
+ const rp:RegionPlan[]=campus?[region('map-kicker',rc),region('map-title',rc),region('map-status',rc),region('map-about',rc),region('map-services-title',rc),...spots(w,b,campus.pick).filter(s=>s.services.length).map(s=>region('map-service:'+s.id,rc)),...(campus.pick===1?[region('map-note',rc)]:[]),region('map-actions',rc)]:social?[region('portrait',rc),region('facts',rc)]:[region('tabs',world),region('economy',world),...(w.tab?[region('enhancement',rc)]:[...(spots(w,b).some(s=>s.index!==undefined)?[region('batch',zone)]:[]),...spots(w,b).map(s=>region('facility:'+s.id,zone+':'+s.id))]),region('goal',world,[region('goal-title',world),region('goal-count',world),region('goal-meter',world),region('goal-action',world+':'+(w.posted?'person0':w.area?'post':'area1'))])]
  const publish=planTransition(mc,region('space','play',[region('left','left',lp),region('center','center',mp),region('right','right',rp)]));document.body.classList.toggle('b',g.line===1);renderHud()
  if(!surface.querySelector('.layout:not(.lobby)')){surface.innerHTML='<div class="layout" data-view-slot="space" data-view-key="play"><aside></aside><section></section><aside></aside></div>';scrollLeft=scrollMiddle=scrollRight=''}
  const layout=surface.querySelector('.layout')!,newMiddle=m!==scrollMiddle||layout.children[1].getAttribute('data-view-context')!==mc
@@ -330,7 +331,9 @@ document.addEventListener('click',e=>{const t=e.target as Element;if(!t.closest(
  if(e.detail>0&&n<barrier.until&&Math.hypot(e.clientX-barrier.x,e.clientY-barrier.y)<12)return
  if(e.detail>0&&a.startsWith('press:')&&!outside()){const p=prompt(W());if(p&&p.s.done+1===p.s.total)barrier={x:e.clientX,y:e.clientY,until:n+240}}
  if(e.detail>1&&group!==last&&n-at<380)return
- last=group;at=n;change(a)})
+ last=group;at=n
+ const r=el.getBoundingClientRect(),origin=e.detail>0?{x:e.clientX,y:e.clientY}:{x:r.left+r.width/2,y:r.top+r.height/2}
+ navigateWithRipple(a,origin,()=>change(a))})
 document.addEventListener('keydown',e=>{
  if(e.key==='Tab'&&modal){
   const buttons=Array.from($('overlay').querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
@@ -339,7 +342,10 @@ document.addEventListener('keydown',e=>{
   if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}
   return
  }
- if(e.key!=='Escape'||broken)return;if(modal)close(true);else if($('hudMenu')&&!$('hudMenu').hidden)setMenu(false,true);else if(star)change('home');else if(campus)change('cancelMap');else if(previewOnLine||g.line!==null&&(W().contacts||W().mode==='area'||selectedFacility()))change('hudBack')})
+ if(e.key!=='Escape'||broken)return;if(modal)close(true);else if($('hudMenu')&&!$('hudMenu').hidden)setMenu(false,true);else{
+  const a=star?'home':campus?'cancelMap':previewOnLine||g.line!==null&&(W().contacts||W().mode==='area'||selectedFacility())?'hudBack':''
+  if(a){const r=document.activeElement?.getBoundingClientRect(),origin=r&&r.width?{x:r.left+r.width/2,y:r.top+r.height/2}:{x:innerWidth/2,y:innerHeight/2};navigateWithRipple(a,origin,()=>change(a))}
+ }})
 function settleLive(){if(g.line!==null)return settle(W());return 0}
 function resume(){const gain=settleLive();save();update();if(gain)say('离开期间到账 '+num(gain))}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){settleLive();remember();save()}else resume()})

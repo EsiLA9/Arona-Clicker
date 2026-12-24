@@ -32,6 +32,7 @@ const click=async(css,contains='')=>{
  const q=JSON.stringify(css),s=JSON.stringify(contains)
  const p=await wait(()=>evaluate(`(()=>{const scope=document.querySelector('[role=dialog]')||document;const el=[...scope.querySelectorAll(${q})].find(e=>e.getBoundingClientRect().width && e.textContent.includes(${s}) && !e.disabled);if(!el)return null;el.scrollIntoView({block:"nearest"});const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return el.contains(document.elementFromPoint(x,y))?{x,y}:null})()`),css+' '+contains)
  for(const type of ['mouseMoved','mousePressed','mouseReleased'])await send('Input.dispatchMouseEvent',{type,...p,button:type==='mouseMoved'?'none':'left',clickCount:type==='mouseMoved'?0:1})
+ await wait(()=>evaluate("!document.documentElement.hasAttribute('data-ac-ripple')"),'ripple completion')
 }
 const a=(act)=>click('[data-act="'+act+'"]')
 const see=async(s)=>wait(()=>evaluate('document.body.innerText.includes('+JSON.stringify(s)+')'),s)
