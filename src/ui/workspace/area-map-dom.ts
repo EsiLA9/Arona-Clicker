@@ -1,7 +1,7 @@
 import type { UIContext } from '../runtime/context';
 import type { PanelState } from '../components/shared/app-shell';
 import type { AreaMapSession } from './area-map-session';
-import { renderAreaMapCollection, renderAreaMapDetail, renderAreaMapEdges, renderAreaMapNode, renderAreaMapWorkspace, areaMapTravelLabel } from '../components/map/area-map-workspace';
+import { renderAreaMapCollection, renderAreaMapDetail, renderAreaMapEdges, renderAreaMapNode, renderAreaMapWorkspace, renderAreaMapSurface, areaMapTravelLabel } from '../components/map/area-map-workspace';
 
 interface Overlays {
   dismissBeforeRootMutation(scope: ParentNode): void;
@@ -76,8 +76,8 @@ export function applyAreaMapCamera(root: ParentNode, session: AreaMapSession): v
 }
 
 /** Returns false only when the workspace identity is absent; subregion loss is repaired locally. */
-export function reconcileAreaMapDOM(root: HTMLElement, ctx: UIContext, state: PanelState, session: AreaMapSession, overlays: Overlays, canTravel: boolean): boolean {
-  const frame = root.querySelector<HTMLElement>('[data-workspace-frame="area-map"]');
+export function reconcileAreaMapDOM(root: HTMLElement, ctx: UIContext, state: PanelState, session: AreaMapSession, overlays: Overlays, canTravel: boolean, next?:{detail(ctx:UIContext,session:AreaMapSession):string;patchDetail(current:HTMLElement,desired:HTMLElement):void}): boolean {
+  const frame = root.matches('[data-workspace-frame="area-map"]')?root:root.querySelector<HTMLElement>('[data-workspace-frame="area-map"]');
   if (!frame) return false;
   const required = [
     ['[data-area-map-viewport]', 'center'], ['[data-area-map-detail-scroll]', 'right'],
@@ -86,10 +86,16 @@ export function reconcileAreaMapDOM(root: HTMLElement, ctx: UIContext, state: Pa
   let recovery: HTMLTemplateElement | undefined;
   for (const [selector, column] of required) if (!frame.querySelector(selector)) {
     recovery ??= document.createElement('template');
-    if (!recovery.innerHTML) recovery.innerHTML = renderAreaMapWorkspace(ctx, session, state);
+    if (!recovery.innerHTML) {const map=next?renderAreaMapSurface(ctx,session,true):null;recovery.innerHTML=map?map.center+map.right+map.actions:renderAreaMapWorkspace(ctx,session,state);}
     const desired = recovery.content.querySelector(selector);
     if (!desired) return false;
-    if (selector === '[data-area-map-actions]') {
+    if(next){
+      const body=frame.querySelector('[data-next-area-map-'+column+']');
+      if(!body)return false;
+      if(selector==='.area-map-toolbar')body.prepend(desired.cloneNode(true));
+      else if(selector==='[data-area-map-detail-scroll]')body.insertBefore(desired.cloneNode(true),body.querySelector('[data-area-map-actions]'));
+      else body.append(desired.cloneNode(true));
+    } else if (selector === '[data-area-map-actions]') {
       const slot = frame.querySelector<HTMLElement>(`[data-workspace-column="${column}"] .workspace-column__slot`);
       if (!slot) return false;
       let footer = slot.querySelector<HTMLElement>('.workspace-column__footer');
@@ -148,8 +154,14 @@ export function reconcileAreaMapDOM(root: HTMLElement, ctx: UIContext, state: Pa
     const replacement = document.createElement('section'); replacement.dataset.areaMapDetail = ''; scroll.append(replacement);
   }
   const content = frame.querySelector<HTMLElement>('[data-area-map-detail]')!;
-  const html = renderAreaMapDetail(ctx, session);
-  if (content.innerHTML !== html) { overlays.dismissBeforeRootMutation(content); content.innerHTML = html; }
+  const html = next?next.detail(ctx,session):renderAreaMapDetail(ctx, session);
+  if (content.innerHTML !== html) {
+    if(next){
+      const desired=content.cloneNode(false) as HTMLElement;
+      desired.innerHTML=html;
+      next.patchDetail(content,desired);
+    }else {overlays.dismissBeforeRootMutation(content);content.innerHTML=html;}
+  }
   const selected = session.view.nodes.find(n => n.id === session.selectedNodeId);
   const travel = frame.querySelector<HTMLButtonElement>('[data-area-map-action="travel"]')!;
   travel.hidden = selected?.actionKind !== 'attemptAreaTravel';

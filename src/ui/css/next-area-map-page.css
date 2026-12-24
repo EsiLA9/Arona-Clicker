@@ -1,0 +1,36 @@
+/* Native map shell; SVG world coordinates and input belong to AreaMapController. */
+.next-area-map-page {
+  --panel:var(--game-paper);--ink-on-panel:var(--game-paper-ink);
+  --muted-on-panel:var(--game-paper-muted);--line:var(--game-line);
+  --cyan:var(--game-primary);--panel-content-padding:14px;
+}
+.next-area-map-page .next-map-local{padding:12px}
+.next-area-map-page .next-map-local>small{display:block;color:var(--game-paper-muted);margin:2px 0 10px;font-size:12px}
+.next-area-map-page .next-map-local h3{margin:8px 0 6px}
+.next-area-map-page .next-map-local .next-area-facilities{padding:0;gap:7px}
+.next-area-map-page .next-map-viewport-panel{position:relative;background:var(--game-paper)}
+.next-area-map-page .area-map-toolbar{flex:0 0 auto;align-items:center;gap:5px}
+.next-area-map-page .area-map-toolbar button,.next-area-map-page .area-map-actions button{
+  isolation:isolate;position:relative;border:0;background:none;min-width:0;cursor:pointer;
+  font-size:12px;font-weight:700;white-space:nowrap;padding:7px 11px;
+  color:var(--game-paper-ink)
+}
+.next-area-map-page .area-map-toolbar button::before,.next-area-map-page .area-map-actions button::before{
+  content:'';position:absolute;inset:0 2px;z-index:-1;transform:skewX(-7deg);border-radius:7px;
+  border:1px solid var(--game-line);background:var(--game-paper);
+}
+.next-area-map-page .area-map-toolbar button:hover:not(:disabled)::before{background:var(--game-active)}
+.next-area-map-page .area-map-toolbar button:hover:not(:disabled){color:var(--game-active-ink)}
+.next-area-map-page [data-area-map-viewport]{display:block;flex:1 1 0;width:100%;height:0;min-height:0}
+.next-area-map-page .area-map-detail{padding:0;flex:1 1 0}
+.next-area-map-page [data-area-map-detail]{display:grid;gap:12px;padding:14px}
+.next-area-map-page [data-area-map-detail]:has(.next-map-target){padding:0}
+.next-area-map-page .next-map-target-art{position:relative;isolation:isolate;min-height:150px;background:var(--game-active);overflow:hidden;color:var(--game-active-ink)}
+.next-area-map-page .next-map-target-copy{display:grid;gap:12px;padding:14px}
+.next-area-map-page .next-map-target-services{display:flex;flex-direction:column;gap:5px}
+.next-area-map-page .next-map-target-services span{padding:7px 0;border-bottom:1px solid var(--game-line)}
+.next-area-map-page .area-map-actions{flex:none;padding:12px 14px}
+.next-area-map-page .area-map-actions button{width:100%;font-size:14px;padding:11px 12px;color:var(--game-active-ink)}
+.next-area-map-page .area-map-actions button::before{background:var(--game-active)}
+.next-area-map-page .area-map-actions button:disabled{opacity:.5;cursor:not-allowed}
+.next-area-map-page .next-map-target-art .next-area-image-slot--area{z-index:0}

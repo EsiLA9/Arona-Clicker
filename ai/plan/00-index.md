@@ -10,10 +10,10 @@
 | [[ai/plan/task-0846-atlas-next-cards]] | 补全施工规格 |
 | [[ai/plan/task-0845-atlas-next-hud]] | 补全施工规格 |
 | [[ai/plan/task-0844-atlas-next-host]] | 补全施工规格 |
-| [[ai/plan/task-0843-area-map-next-return]] | 补全施工规格 |
-| [[ai/plan/task-0842-area-map-next-target]] | 补全施工规格 |
-| [[ai/plan/task-0841-area-map-next-surface]] | 补全施工规格 |
-| [[ai/plan/task-0840-area-map-next-frame]] | 补全施工规格 |
+| [[ai/plan/task-0843-area-map-next-return]] | 人工体验验收 |
+| [[ai/plan/task-0842-area-map-next-target]] | 人工体验验收 |
+| [[ai/plan/task-0841-area-map-next-surface]] | 人工体验验收 |
+| [[ai/plan/task-0840-area-map-next-frame]] | 人工体验验收 |
 | [[ai/plan/task-0839-gacha-next-recent]] | 人工体验验收 |
 | [[ai/plan/task-0838-gacha-next-action]] | 人工体验验收 |
 | [[ai/plan/task-0837-gacha-next-pool]] | 人工体验验收 |

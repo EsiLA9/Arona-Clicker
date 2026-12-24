@@ -3,6 +3,7 @@ import type { PanelState } from '../components/shared/app-shell';
 import type { WorkspaceRoute, WorkspaceServicePage } from './workspace-router';
 import { refreshNextRecordsPage, renderNextRecordsPage } from '../components/shared/next-records-page';
 import { refreshNextInventoryPage,renderNextInventoryPage,nextInventoryVisualModel } from '../components/inventory/next-inventory-page';
+import { renderNextAreaMapPage,refreshNextAreaMapPage,nextAreaMapVisualModel } from '../components/map/next-area-map-page';
 import { renderNextAreaPage } from '../components/world/next-area-page';
 import { refreshNextAreaPage } from './next-area-refresh';
 import { renderNextShopPage, refreshNextShopPage, nextShopVisualModel } from '../components/inventory/next-shop-page';
@@ -64,6 +65,7 @@ const areaPage:NextGamePage={
 };
 /** Capability and implementation share the same declaration. Instance IDs never register pages. */
 export const gamePageRenderers: GamePageRegistry = {
+  'area-map':{render:renderNextAreaMapPage,refresh:refreshNextAreaMapPage,visualModel:nextAreaMapVisualModel,supports:(state,route)=>route.kind==='area-map'&&state.areaMapSession?.sessionId===route.sessionId},
   gacha:{render:renderNextGachaPage,refresh:refreshNextGachaPage,visualModel:nextGachaVisualModel,supports:(state,route)=>route.kind==='gacha'&&state.nextGacha?.id===route.sessionId},
   shop:{render:renderNextShopPage,refresh:refreshNextShopPage,visualModel:nextShopVisualModel,supports:state=>state.workspace?.type==='shop'},
   'service:inventory': {render:renderNextInventoryPage,refresh:refreshNextInventoryPage,visualModel:nextInventoryVisualModel},

@@ -31,10 +31,10 @@ function icon(name:keyof typeof paths):string {
   return `<svg class="next-area-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
 }
 /** Neutral geometric art for content without an actual revealed picture; no scene facts asserted. */
-function visualOwner(ctx:UIContext,kind:'area'|'spot',id:string,host:string):string {
+export function visualOwner(ctx:UIContext,kind:'area'|'spot',id:string,host:string):string {
   return id?`data-next-visual-owner-kind="${kind}" data-next-visual-owner-id="${ctx.escapeHtml(id)}" data-next-visual-owner-host="${host}"`:'';
 }
-function areaArt(ctx:UIContext,id:string,part:'area-cover'|'area-panorama'):string {
+export function areaArt(ctx:UIContext,id:string,part:string):string {
   const fallback ='<svg class="next-area-art next-area-art--abstract" data-next-image-placeholder viewBox="0 0 500 200" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><path fill="currentColor" opacity=".1" d="M0 200 210 0h150L160 200Z"/><path fill="currentColor" opacity=".2" d="m260 200 160-200h100L360 200Z"/><g fill="currentColor" opacity=".38"><path d="M297 200V86l65-28v142Zm78 0V36l42-18v182Zm55 0V72l70-24v152Z"/><path d="M230 200v-62l55-22v84Z" opacity=".7"/></g><g stroke="currentColor" fill="none" opacity=".42" stroke-width="2"><path d="M0 183 362 0M180 200 500 18M0 109 265 0"/><path d="M322 98v87m17-96v96m80-127 56-24M438 102l62-25m-62 49 62-25m-62 49 62-25m-62 49 62-25"/></g><path fill="currentColor" opacity=".62" d="M225 22l4 10 10 4-10 4-4 10-4-10-10-4 10-4Z"/></svg>';
   return `<span class="next-area-image-slot next-area-image-slot--area" ${id?`data-next-image-part="${part}" data-next-image-entity="area:${ctx.escapeHtml(id)}" data-next-image-fallback="geometry"`:''} aria-hidden="true">${fallback}</span>`;
 }
@@ -44,9 +44,9 @@ function button(label:string,svg:keyof typeof paths,attrs:string,blocked=false):
   return `<button type="button" class="next-area-small" ${attrs}${disabled(blocked)}><span>${icon(svg)}${label}</span></button>`;
 }
 function mapButton(ctx:UIContext,model:Model):string {
-  if (model.map) return button('校园地图','pin',`data-area-map-open="${ctx.escapeHtml(model.map.areaId)}"`,model.map.blocked);
+  if (model.map) return button('校园地图','pin',`data-area-map-open="${ctx.escapeHtml(model.map.areaId)}" data-next-wave-navigation`,model.map.blocked);
   if (model.collectedMapIndex!==undefined&&model.collectedMapIndex>=0)
-    return button('地图册','pin',`data-area-map-open-collected="${model.collectedMapIndex}"`,!!model.collectedMapBlocked);
+    return button('地图册','pin',`data-area-map-open-collected="${model.collectedMapIndex}" data-next-wave-navigation`,!!model.collectedMapBlocked);
   return '';
 }
 
@@ -109,15 +109,15 @@ export function facilityServiceStamp(ctx:UIContext,spot:NextAreaSpot):string {
 export function facilityFactShape(ctx:UIContext,spot:NextAreaSpot):string {
   return JSON.stringify([spot.utilityKnown,spot.level!==undefined,!!spot.purchase,!!facilityOutput(ctx,spot),facilityServiceStamp(ctx,spot)]);
 }
-export function renderFacilityRow(ctx:UIContext,model:Model,state:PanelState,spot:NextAreaSpot):string {
+export function renderFacilityRow(ctx:UIContext,model:Model,state:PanelState,spot:NextAreaSpot,detailsOnly=false):string {
   const e=ctx.escapeHtml, definition=ctx.game.world.spots.get(spot.id);
-  const controls=definition&&spot.utilityKnown?renderSpotServiceActions(ctx,definition,true):undefined;
+  const controls=!detailsOnly&&definition&&spot.utilityKnown?renderSpotServiceActions(ctx,definition,true):undefined;
   const links=[controls?.basic.trim(), controls?.operation, controls?.map].filter(Boolean).join('');
-  const price=renderPurchase(ctx,spot);
+  const price=detailsOnly?'':renderPurchase(ctx,spot);
   const output=facilityOutput(ctx,spot);
   const badge=links&&!spot.purchase&&!output?'<b class="next-area-facility-badge">公共服务</b>':'';
   return `<article class="next-area-facility${spot.id===state.nextAreaSpotId?' is-selected':''}" data-ui-key="spot:${e(spot.id)}" data-next-motion-piece="ledger-spot:${e(spot.id)}" data-next-facility-shape="${e(facilityFactShape(ctx,spot))}" ${visualOwner(ctx,'spot',spot.utilityKnown?spot.id:'','card')}>
-    <button type="button" class="next-area-facility-head" data-next-spot-focus="${e(spot.id)}" aria-pressed="${spot.id===state.nextAreaSpotId}"${disabled(!model.overviewAllowed)}>
+    <button type="button" class="next-area-facility-head" ${detailsOnly?'data-next-map-spot':'data-next-spot-focus'}="${e(spot.id)}"${detailsOnly?" data-next-wave-navigation":""} aria-pressed="${spot.id===state.nextAreaSpotId}"${disabled(!model.overviewAllowed)}>
       <span class="next-area-facility-symbol next-area-image-slot" ${spot.utilityKnown?`data-next-image-part="spot:${e(spot.id)}" data-next-image-entity="spot:${e(spot.id)}" data-next-image-fallback="device"`:''}><span data-next-image-placeholder>${spot.utilityKnown?deviceArt:icon('lock')}</span></span>
       <span class="next-area-facility-facts"><span class="next-area-facility-title"><strong data-next-spot-name>${e(spot.name)}</strong>${spot.level===undefined?'':`<b data-next-spot-level>Lv.${spot.level}</b>`}</span><small class="next-area-facility-output"${output?'':' hidden'}>${e(output)}</small><small data-next-spot-status>${e(spot.status)}</small></span>
       ${icon('right')}

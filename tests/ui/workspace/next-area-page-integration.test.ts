@@ -239,7 +239,8 @@ describe('Next area page actual mounted controller',()=>{
       expect(route().kind).toBe('area-map');
       expect(ui.panelState.areaMapSession?.originAreaId).toBe(main);
       expect(ui.gamePagePreference).toBe('next');
-      expect(ui.gamePageRenderer).toBe('legacy');
+      expect(ui.gamePageRenderer).toBe('next');
+      expect(query('[data-next-area-map-page]').querySelectorAll('.next-area-layout > .next-area-column')).toHaveLength(3);
       click('[data-area-map-action="close"]');
       expect(route()).toEqual({kind:'area',areaId:main});
       expect(ui.panelState.areaMapSession).toBeUndefined();
@@ -250,6 +251,93 @@ describe('Next area page actual mounted controller',()=>{
     }finally{clean();}
   });
 
+  it('retains the actual SVG and source region while browsing map targets; returns to the real facility',()=>{
+    const {game,host,ui,route,query,click,page,clean}=setup(true);
+    try{
+      page('chat');
+      click('[data-next-area-right] [data-next-spot-focus="'+printer+'"]');
+      expect(ui.panelState.nextAreaSpotId).toBe(printer);
+      click('[data-area-map-open="'+main+'"]');
+      const root=query('[data-next-area-map-page]'),session=ui.panelState.areaMapSession!;
+      const viewport=root.querySelector<SVGSVGElement>('[data-area-map-viewport]')!;
+      const local=query('[data-next-map-current]');
+      expect(local.dataset.nextMapCurrent).toBe(main);
+      const choose=(id:string)=>root.querySelector('[data-area-map-node="'+id+'"]')!.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+      choose('schale_library');
+      expect(session.selectedNodeId).toBe('schale_library');
+      expect(query<HTMLButtonElement>('[data-area-map-actions] [data-area-map-action="travel"]').disabled).toBe(true);
+      expect(game.getView().currentAreaId).toBe(main);
+      choose('schale_rooftop');
+      expect(session.selectedNodeId).toBe('schale_rooftop');
+      expect(query<HTMLButtonElement>('[data-area-map-actions] [data-area-map-action="travel"]').dataset.areaMapTravelNode).toBe('schale_rooftop');
+      expect(query('[data-next-map-current]')).toBe(local);
+      const book=game.areaMap.getCollectedMapEntries().findIndex(entry=>entry.available);
+      expect(book).toBeGreaterThanOrEqual(0);
+      ui.areaMaps.openCollected(book); // duplicate opening cannot replace the live session.
+      expect(ui.panelState.areaMapSession).toBe(session);
+      session.viewports.set(session.currentMapId,{scale:1.5,x:123,y:456});
+      ui.areaMaps.refresh(true);ui.flushUIUpdates();
+      expect(root.querySelector('[data-area-map-viewport]')).toBe(viewport);
+      expect(root.querySelector('[data-area-map-world]')?.getAttribute('transform')).toBe('translate(123 456) scale(1.5)');
+      expect(query('[data-next-map-current]')).toBe(local);
+      click('[data-area-map-action="close"]');
+      expect(ui.panelState.areaMapSession).toBeUndefined();
+      expect(ui.panelState.nextAreaSpotId).toBe(printer);
+      page('area');
+      expect(viewport.isConnected).toBe(false);
+      click('[data-area-map-open="'+main+'"]');
+      const reopened=ui.panelState.areaMapSession!;
+      expect(reopened).not.toBe(session);
+      expect(reopened.selectedNodeId).toBeNull();
+      expect(reopened.viewports.get(reopened.currentMapId)).not.toEqual({scale:1.5,x:123,y:456});
+      click('[data-next-map-spot="'+printer+'"]');
+      expect(ui.panelState.areaMapSession).toBeUndefined();
+      expect(route()).toEqual({kind:'area',areaId:main});
+      expect(ui.panelState.nextAreaSpotId).toBe(printer);
+      page('area');
+      click('[data-next-spot-back]');click('[data-area-workspace-leave]');page('chat');
+      ui.areaMaps.openCollected(book);
+      expect(query('[data-next-area-map-page]')).not.toBeNull();
+      click('[data-area-map-action="close"]');page('chat');
+    }finally{clean();}
+  });
+  it('uses actual authored demo cross-map portals and respects explicit map collection admission',async()=>{
+    const {loadAreaMapDemoPack}=await import('../../../src/ui/development/area-map-demo-pack');
+    const {datapack}=await loadAreaMapDemoPack();
+    const game=new GameInstance();game.init([datapack]);
+    game.inits.startNewGame('area-map-demo:init:demo');game.storyService.resetPlayback();
+    const host=document.body.appendChild(document.createElement('main')),ui=new UIController(game,host);
+    try{
+      ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
+      const origin='area-map-demo:area:a';
+      ui.areaMaps.open(origin);
+      const root=host.querySelector('[data-next-area-map-page]')!,view=root.querySelector('[data-area-map-viewport]')!;
+      const s=ui.panelState.areaMapSession!,first=s.currentMapId;
+      expect(first).toBe('area-map-demo:area-map:a');
+      const choose=(id:string)=>root.querySelector('[data-area-map-node="'+id+'"]')!.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+      const click=(selector:string)=>root.querySelector<HTMLButtonElement>(selector)!.click();
+      choose('note');
+      expect(root.querySelector('[data-next-map-target]')).toBeNull();
+      expect(root.querySelector<HTMLButtonElement>('[data-area-map-actions] [data-area-map-action="travel"]')?.hidden).toBe(true);
+      choose('portal');
+      expect(s.currentMapId).toBe('area-map-demo:area-map:b');
+      expect(root.querySelector('[data-area-map-node="portal"]')?.getAttribute('data-area-map-id')).toBe(s.currentMapId);
+      expect(root.querySelector('[data-area-map-node="portal"]')?.getAttribute('data-area-map-revision')).toBe(String(s.revision));
+      // The formal map command refuses an explicit-collection source before
+      // the author-defined reward grants it, even though its portal is visible.
+      choose('portal');
+      expect(s.currentMapId).toBe('area-map-demo:area-map:b');
+      expect(s.feedback?.nodeId).toBe('portal');
+      expect(s.feedback?.text).toBeTruthy();
+      expect(game.getView().currentAreaId).toBe(origin);
+      expect(root.querySelector('[data-next-map-current]')?.getAttribute('data-next-map-current')).toBe(origin);
+      click('[data-area-map-action="back"]');
+      expect(s.currentMapId).toBe(first);
+      expect(root.querySelector('[data-area-map-viewport]')).toBe(view);
+      click('[data-area-map-action="close"]');
+      expect(ui.panelState.areaMapSession).toBeUndefined();
+    }finally{ui.destroy();game.dispose();host.remove();}
+  });
   it('keeps Play while switching enhancement, purchases once using the same formal quote and returns from manager/global selector',()=>{
     const {game,ui,host,route,query,click,page,clean}=setup();
     const id='base:enhancement:credit_system',resource='base:resource:credit';
