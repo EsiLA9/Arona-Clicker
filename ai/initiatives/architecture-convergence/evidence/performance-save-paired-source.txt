@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import {performance} from 'node:perf_hooks';
+import {writeFileSync} from 'node:fs';
+import {GameInstance as AGame} from '../architecture-baseline-source/src/arona-clicker/runtime/runtime-game-instance';
+import {defaultDatapack as aPack} from '../architecture-baseline-source/src/arona-clicker/content/default-datapack';
+import {GameInstance as BGame} from '../../src/arona-clicker/runtime/runtime-game-instance';
+import {defaultDatapack as bPack} from '../../src/arona-clicker/content/default-datapack';
+const out=process.argv[2];assert.ok(out);assert.notEqual(AGame,BGame);assert.notEqual(aPack,bPack);
+const random=Math.random,debug=console.debug;Math.random=()=>0.3125;console.debug=()=>{};
+const a=new AGame(),b=new BGame();
+try {
+ a.init([aPack],{enterDefaultInit:false});b.init([bPack],{enterDefaultInit:false});
+ assert.equal(a.inits.startNewGame('base:init:schale_office'),true);
+ assert.equal(b.inits.startNewGame('base:init:schale_office'),true);
+ const aSave=a.save(),bSave=b.save();
+ const modes={full:{A:()=>JSON.stringify(a.save()),B:()=>JSON.stringify(b.save())},save:{A:()=>a.save(),B:()=>b.save()},capture:{A:()=>a.captureSaveData(),B:()=>b.captureSaveData()},stringify:{A:()=>JSON.stringify(aSave),B:()=>JSON.stringify(bSave)}};
+ function differences(a:unknown,b:unknown,path:string=''):unknown[] {
+  if(Object.is(a,b))return [];
+  if(a && b && typeof a==='object' && typeof b==='object'){
+   const x=a as Record<string,unknown>,y=b as Record<string,unknown>;
+   return [...new Set([...Object.keys(x),...Object.keys(y)])].sort().flatMap(k=>differences(x[k],y[k],`${path}/${k}`));
+  }
+  return [{path,a,b}];
+ }
+ const warmups=80,repeat=20,pairCount=12;
+ const samples=Object.fromEntries(Object.keys(modes).map(k=>[k,[] as unknown[]]));
+ for(let i=0;i<warmups;i++)for(const mode of Object.values(modes)){if(i%2){mode.B();mode.A();}else{mode.A();mode.B();}}
+ let sink:unknown;
+ for(let i=0;i<pairCount;i++){
+  const modeNames=Object.keys(modes) as (keyof typeof modes)[];const shifted=[...modeNames.slice(i%4),...modeNames.slice(0,i%4)];
+  for(const name of shifted){
+   const mode=modes[name];const order=i%2?['B','A'] as const:['A','B'] as const;
+   const row={pair:i+1,order:order.join(''),A:0,B:0};
+   for(const side of order){const start=performance.now();for(let j=0;j<repeat;j++)sink=mode[side]();row[side]=(performance.now()-start)/repeat;}
+   samples[name].push({...row,differenceMs:row.B-row.A});
+  }
+ }
+ assert.ok(sink);
+ const aEnd=a.save(),bEnd=b.save();
+ writeFileSync(out,JSON.stringify({node:process.version,unit:'ms/op',warmupsPerModePerSide:warmups,repeat,pairCount,independentConstructors:AGame!==BGame,independentDefinitions:aPack!==bPack,initial:{characters:[JSON.stringify(aSave).length,JSON.stringify(bSave).length],differences:differences(aSave,bSave)},final:{characters:[JSON.stringify(aEnd).length,JSON.stringify(bEnd).length],differences:differences(aEnd,bEnd)},samples},null,2)+'\n');
+}finally{a.dispose();b.dispose();Math.random=random;console.debug=debug;}

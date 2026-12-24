@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import {performance} from 'node:perf_hooks';
+import {writeFileSync} from 'node:fs';
+import {GameInstance} from '../../src/arona-clicker/runtime/runtime-game-instance';
+import {defaultDatapack} from '../../src/arona-clicker/content/default-datapack';
+const out=process.argv[2];
+assert.ok(out);
+const old=Math.random,debug=console.debug;Math.random=()=>0.3125;console.debug=()=>{};
+const game=new GameInstance();
+try {
+ game.init([defaultDatapack],{enterDefaultInit:false});
+ assert.equal(game.inits.startNewGame('base:init:schale_office'),true);
+ const save=()=>JSON.stringify(game.save());
+ const first=save();assert.ok(first.length>100);
+ for(let i=0;i<40;i++)save();
+ const samples:number[]=[];const chars:number[]=[];
+ for(let i=0;i<5;i++){
+  let last='';const start=performance.now();for(let j=0;j<20;j++)last=save();
+  samples.push((performance.now()-start)/20);
+  chars.push(last.length);
+ }
+ writeFileSync(out,JSON.stringify({node:process.version,warmups:40,repeat:20,sampleCount:5,unit:'ms/op',samples,serializedCharacters:chars},null,2)+'\n');
+}finally{game.dispose();Math.random=old;console.debug=debug;}

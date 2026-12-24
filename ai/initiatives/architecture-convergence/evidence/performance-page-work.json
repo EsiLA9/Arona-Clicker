@@ -1,0 +1,136 @@
+{
+  "method": "AC_PAGE_SAMPLE=1, synchronous instrumentation of real DOM action: innerHTML setter count, string length (JS characters), EventTarget.addEventListener call count, MutationObserver childList records with additions or removals under root; not FPS, elapsed time or all DOM activity",
+  "instrumentation": "tests/ui/pipeline-measure.ts",
+  "instrumentationHash": "5bc26cc87999972c76485c4e3290bb9ff7ca10ce67455c65eaa2e50a2c6f776e",
+  "pageSamples": {
+    "baseline": {
+      "sourceFile": ".test-artifacts/architecture-baseline-source/.test-artifacts/0961-page-work-before.log",
+      "sha256": "49bc545d69589624640517814f07c8e44b4eaa723f5412ef3bc751345db2d7bd",
+      "samples": [
+        {
+          "id": "settings-help",
+          "templates": 1,
+          "htmlCharacters": 693,
+          "bindings": 0,
+          "edits": 0
+        },
+        {
+          "id": "records-select",
+          "templates": 1,
+          "htmlCharacters": 150,
+          "bindings": 0,
+          "edits": 2
+        },
+        {
+          "id": "shop-quantity",
+          "templates": 0,
+          "htmlCharacters": 0,
+          "bindings": 0,
+          "edits": 0
+        },
+        {
+          "id": "story-confirm",
+          "templates": 2,
+          "htmlCharacters": 1568,
+          "bindings": 0,
+          "edits": 20
+        }
+      ],
+      "packPreRenderProjectionCounts": {
+        "officeLegacy": 1,
+        "officeNext": 1,
+        "enterSettings": 2,
+        "detail": 1
+      },
+      "suites": [
+        {
+          "path": "tests/ui/controller/next-settings-page.test.ts",
+          "tests": 10,
+          "milliseconds": 7083
+        },
+        {
+          "path": "tests/engineering-modularization/next-records-browser-state.test.ts",
+          "tests": 4,
+          "milliseconds": 740
+        },
+        {
+          "path": "tests/ui/workspace/next-shop-integration.test.ts",
+          "tests": 5,
+          "milliseconds": 3392
+        },
+        {
+          "path": "tests/ui/workspace/next-story-input-ownership.test.ts",
+          "tests": 5,
+          "milliseconds": 2686
+        }
+      ],
+      "testsPassed": 24,
+      "durationSeconds": 35.07
+    },
+    "candidate": {
+      "sourceFile": ".test-artifacts/0961-page-work-after.log",
+      "sha256": "400916effe0a602dd1effa076fe1a2be9a4f674153e05193ee02c7f5e9f7b132",
+      "samples": [
+        {
+          "id": "settings-help",
+          "templates": 1,
+          "htmlCharacters": 693,
+          "bindings": 0,
+          "edits": 0
+        },
+        {
+          "id": "records-select",
+          "templates": 1,
+          "htmlCharacters": 150,
+          "bindings": 0,
+          "edits": 2
+        },
+        {
+          "id": "shop-quantity",
+          "templates": 0,
+          "htmlCharacters": 0,
+          "bindings": 0,
+          "edits": 0
+        },
+        {
+          "id": "story-confirm",
+          "templates": 2,
+          "htmlCharacters": 1568,
+          "bindings": 0,
+          "edits": 20
+        }
+      ],
+      "packPreRenderProjectionCounts": {
+        "officeLegacy": 0,
+        "officeNext": 0,
+        "enterSettings": 1,
+        "detail": 0
+      },
+      "suites": [
+        {
+          "path": "tests/ui/controller/next-settings-page.test.ts",
+          "tests": 13,
+          "milliseconds": 6033
+        },
+        {
+          "path": "tests/engineering-modularization/next-records-browser-state.test.ts",
+          "tests": 4,
+          "milliseconds": 860
+        },
+        {
+          "path": "tests/ui/workspace/next-shop-integration.test.ts",
+          "tests": 5,
+          "milliseconds": 3679
+        },
+        {
+          "path": "tests/ui/workspace/next-story-input-ownership.test.ts",
+          "tests": 5,
+          "milliseconds": 3576
+        }
+      ],
+      "testsPassed": 27,
+      "durationSeconds": 47.04
+    }
+  },
+  "allFourSamplesExactlyEqual": true
+}

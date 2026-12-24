@@ -1,6 +1,6 @@
 # Task 0961 · 跨领域行为、性能与发布回归
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -37,4 +37,4 @@
 
 ## 8. 施工记录
 
-待施工。
+原始 b1796308 的完整独立结果与冻结候选 d047973b 分开复跑。浏览器真实购物/剧情/保存及未验项见 [[ai/initiatives/architecture-convergence/browser]]；前后性能及全体原始样本见 [[ai/initiatives/architecture-convergence/performance]]。最终正式回归仍在收尾，不提前写通过。

@@ -37,13 +37,17 @@ export async function runGameplayBInputProof({send,evaluate,wait,clickVisible,wa
   const release=p=>send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...p});
   const same=(a,b)=>assert.deepEqual([a.selected,a.draft,a.commit,a.step],[b.selected,b.draft,b.commit,b.step]);
   const clean=()=>wait(async()=>{const s=await snapshot();return s.ghosts===0&&s.drop===0;},'drag decorations did not release');
-  const begin=async (base,to)=>{const from=await point(sourceSelector(base.key));
-    await evaluate(`(()=>{window.__mapProofEvents=[];for(const type of ['pointerdown','pointermove','pointerup','lostpointercapture'])document.addEventListener(type,e=>{const el=e.target;window.__mapProofEvents.push({type,point:[e.clientX,e.clientY],id:e.pointerId,button:e.button,buttons:e.buttons,source:el.closest?.('[data-map-card-entry~="editTarget"]')?.outerHTML?.slice(0,300),target:el.outerHTML?.slice(0,180)});},true);})()`);
-    const realm=await evaluate('performance.timeOrigin');await press(from);const down=await evaluate(`({drag:__ui.mapRelations?.drag&&{key:__ui.mapRelations.drag.key,active:__ui.mapRelations.drag.active,pointerId:__ui.mapRelations.drag.pointerId},context:__ui.mapRelations?.context})`);const dx=to.x-from.x,dy=to.y-from.y,dist=Math.hypot(dx,dy);const close={x:from.x+dx*12/dist,y:from.y+dy*12/dist};
-    await send('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,modifiers:0,...close});
-    const first=await evaluate(`({realm:performance.timeOrigin,url:location.href,active:__ui.game.state.activeInit,ghosts:document.querySelectorAll('.map-workspace__target-drag-preview').length,drag:__ui.mapRelations?.drag?.active,events:window.__mapProofEvents})`);
-    await move(close,to);
-    try{await wait(()=>evaluate(`document.querySelectorAll('.map-workspace__target-drag-preview').length===1`),'native pointer drag not activated');}catch(error){console.error('NATIVE POINTER TRACE',JSON.stringify({realm,from,to,down,first,events:await evaluate('window.__mapProofEvents'),after:await evaluate(`({drag:__ui.mapRelations?.drag?.key,editing:__ui.mapRelations?.editing,context:__ui.mapRelations?.context})`)}));throw error;}return from;};
+  const begin=async(base,to)=>{
+    const from=await point(sourceSelector(base.key));
+    const dx=to.x-from.x,dy=to.y-from.y,dist=Math.hypot(dx,dy);
+    const first={x:from.x+dx*12/dist,y:from.y+dy*12/dist};
+    const realm=await evaluate('performance.timeOrigin');
+    await press(from);
+    await send('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,modifiers:0,...first});
+    await move(first,to);
+    await wait(()=>evaluate(`performance.timeOrigin===${realm}&&document.querySelectorAll('.map-workspace__target-drag-preview').length===1`),'native pointer drag not activated (or document reloaded)');
+    return from;
+  };
   const initial=await snapshot();assert.ok(initial.key&&initial.candidates?.length>=2,'bundled battle has no selectable relation');
   const newTarget=initial.candidates.find(t=>t!==initial.selected);assert.ok(newTarget);
   let to=await point(targetSelector(newTarget));
@@ -53,16 +57,19 @@ export async function runGameplayBInputProof({send,evaluate,wait,clickVisible,wa
   to=await point(targetSelector(newTarget));await begin(initial,to);await release(to);await clean();
   const after=await wait(async()=>{const s=await snapshot();return s.selected===newTarget?s:false;},'actual drop did not select requested target');
   assert.equal(after.commit,initial.commit);assert.equal(after.draft,initial.draft+1);
+  console.log('GAMEPLAY B POINTER STAGES '+JSON.stringify({cancel:true,wrong:true,drop:true,oneDraft:after.draft-initial.draft,commitDelta:after.commit-initial.commit}));
   // Resize real viewport; after remount, reselect current relation and use real keyboard leave while pointer held.
   await send('Emulation.setDeviceMetricsOverride',{width:1200,height:850,deviceScaleFactor:1,mobile:false});
   await wait(()=>inspect('[data-map-workspace-region]'),'map disappeared after resize');
   await clean();same(after,await snapshot());
+  console.log('GAMEPLAY B RESIZE STAGE '+JSON.stringify({selectionRetained:true,decorationsReleased:true}));
   await send('Emulation.clearDeviceMetricsOverride');
   const beforeLeave=await snapshot();const alternate=beforeLeave.candidates.find(t=>t!==beforeLeave.selected);to=await point(targetSelector(alternate));
   await begin(beforeLeave,to);
   const backSelector=await inspect('[data-map-back-to-entry]')?'[data-map-back-to-entry]':'[data-map-back]';
   await evaluate(`document.querySelector(${JSON.stringify(backSelector)})?.focus()`);
-  await key('Enter',13);await release(to);
+  await key('Enter',13);
+  await release(to);
   await wait(async()=>!await inspect('[data-map-workspace-region]'),'actual map back did not leave route');
   assert.equal(await evaluate(`document.querySelectorAll('.map-workspace__target-drag-preview').length`),0);
   const retained=await evaluate('__ui.game.mapRun.getSnapshot()');assert.equal(retained.commitVersion,beforeLeave.commit);

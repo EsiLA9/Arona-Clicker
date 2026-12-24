@@ -1,6 +1,6 @@
 # Task 0962 · 固化规则、基线和负责人验收报告
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -37,4 +37,4 @@
 
 ## 8. 施工记录
 
-待施工。
+已建立 [[ai/initiatives/architecture-convergence/architecture-report|八组架构对照与下一刀]]、[[ai/initiatives/architecture-convergence/file-coverage|双向文件清单]]、[[ai/initiatives/architecture-convergence/residuals|仍保留的结构异常]]。最终验证与交付提交待联合回归后固定。

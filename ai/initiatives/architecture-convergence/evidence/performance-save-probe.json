@@ -1,0 +1,198 @@
+{
+  "benchmark": "supplemental save-only ABBA",
+  "reason": "mixed ABBA pooled save appeared +54.8%, but adjacent pairs had opposite signs",
+  "runs": [
+    {
+      "label": "A1",
+      "role": "baseline",
+      "sourceFile": ".test-artifacts/0961-save-probe/1-baseline.json",
+      "sha256": "0423abaa1620dc812cf430dc8d9613bfc796fa653f600d25371ee7b928239fa5",
+      "raw": {
+        "node": "v24.24.0",
+        "warmups": 40,
+        "repeat": 20,
+        "sampleCount": 5,
+        "unit": "ms/op",
+        "samples": [
+          0.5436862499999962,
+          0.5562187499999937,
+          0.758837050000011,
+          0.5274758999999903,
+          0.5312665500000093
+        ],
+        "serializedCharacters": [
+          12136,
+          12136,
+          12136,
+          12136,
+          12136
+        ]
+      },
+      "calculated": {
+        "n": 5,
+        "min": 0.5274758999999903,
+        "q1": 0.5312665500000093,
+        "median": 0.5436862499999962,
+        "q3": 0.5562187499999937,
+        "max": 0.758837050000011,
+        "MAD": 0.012532499999997504
+      }
+    },
+    {
+      "label": "B2",
+      "role": "candidate",
+      "sourceFile": ".test-artifacts/0961-save-probe/2-candidate.json",
+      "sha256": "6d508d5b2e7c7263555ea0dadd1197d75213de55922693b9de299b27b40d907e",
+      "raw": {
+        "node": "v24.24.0",
+        "warmups": 40,
+        "repeat": 20,
+        "sampleCount": 5,
+        "unit": "ms/op",
+        "samples": [
+          0.6140259499999956,
+          1.3752635999999938,
+          0.7236817999999857,
+          0.5855587000000014,
+          0.8034625499999948
+        ],
+        "serializedCharacters": [
+          12136,
+          12136,
+          12136,
+          12136,
+          12136
+        ]
+      },
+      "calculated": {
+        "n": 5,
+        "min": 0.5855587000000014,
+        "q1": 0.6140259499999956,
+        "median": 0.7236817999999857,
+        "q3": 0.8034625499999948,
+        "max": 1.3752635999999938,
+        "MAD": 0.10965584999999012
+      }
+    },
+    {
+      "label": "B3",
+      "role": "candidate",
+      "sourceFile": ".test-artifacts/0961-save-probe/3-candidate.json",
+      "sha256": "83af7feca3c42f25f090bb23859bdcfbfc5a101fbaf16a04bd07e1b74b44f3dd",
+      "raw": {
+        "node": "v24.24.0",
+        "warmups": 40,
+        "repeat": 20,
+        "sampleCount": 5,
+        "unit": "ms/op",
+        "samples": [
+          0.5368610499999932,
+          0.5738507499999969,
+          0.6173915999999963,
+          0.5212202500000103,
+          1.0933668000000125
+        ],
+        "serializedCharacters": [
+          12136,
+          12136,
+          12136,
+          12136,
+          12136
+        ]
+      },
+      "calculated": {
+        "n": 5,
+        "min": 0.5212202500000103,
+        "q1": 0.5368610499999932,
+        "median": 0.5738507499999969,
+        "q3": 0.6173915999999963,
+        "max": 1.0933668000000125,
+        "MAD": 0.04354084999999941
+      }
+    },
+    {
+      "label": "A4",
+      "role": "baseline",
+      "sourceFile": ".test-artifacts/0961-save-probe/4-baseline.json",
+      "sha256": "269ba7cec4ea41b9d8393f74840df39d8fa88096dba76871125d615cb20752e4",
+      "raw": {
+        "node": "v24.24.0",
+        "warmups": 40,
+        "repeat": 20,
+        "sampleCount": 5,
+        "unit": "ms/op",
+        "samples": [
+          1.2301161500000035,
+          0.5556229499999972,
+          0.5685106500000074,
+          0.5237396999999874,
+          0.5390864500000134
+        ],
+        "serializedCharacters": [
+          12135,
+          12135,
+          12135,
+          12135,
+          12135
+        ]
+      },
+      "calculated": {
+        "n": 5,
+        "min": 0.5237396999999874,
+        "q1": 0.5390864500000134,
+        "median": 0.5556229499999972,
+        "q3": 0.5685106500000074,
+        "max": 1.2301161500000035,
+        "MAD": 0.016536499999983745
+      }
+    }
+  ],
+  "pooled": {
+    "baselineSamples": [
+      0.5436862499999962,
+      0.5562187499999937,
+      0.758837050000011,
+      0.5274758999999903,
+      0.5312665500000093,
+      1.2301161500000035,
+      0.5556229499999972,
+      0.5685106500000074,
+      0.5237396999999874,
+      0.5390864500000134
+    ],
+    "candidateSamples": [
+      0.6140259499999956,
+      1.3752635999999938,
+      0.7236817999999857,
+      0.5855587000000014,
+      0.8034625499999948,
+      0.5368610499999932,
+      0.5738507499999969,
+      0.6173915999999963,
+      0.5212202500000103,
+      1.0933668000000125
+    ],
+    "baseline": {
+      "n": 10,
+      "min": 0.5237396999999874,
+      "q1": 0.5332215250000103,
+      "median": 0.5496545999999967,
+      "q3": 0.565437675000004,
+      "max": 1.2301161500000035,
+      "MAD": 0.018622049999999057
+    },
+    "candidate": {
+      "n": 10,
+      "min": 0.5212202500000103,
+      "q1": 0.576777737499998,
+      "median": 0.6157087749999959,
+      "q3": 0.7835173624999926,
+      "max": 1.3752635999999938,
+      "MAD": 0.08666812499999416
+    },
+    "pooledMedianChangePercent": 12.017396925268997,
+    "pairA1B2Percent": 33.10651133810922,
+    "pairA4B3Percent": 3.280606029682498
+  },
+  "method": "same JSON.stringify(game.save()) in booted office; 40 warm-up saves per process, 5 recorded batches each of 20 operations, 10 samples per group; separated from mixed ABBA; no baseline or candidate edits; all processes exit0"
+}

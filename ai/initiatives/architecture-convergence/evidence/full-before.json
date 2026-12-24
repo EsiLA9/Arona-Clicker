@@ -1,0 +1,34 @@
+{
+  "generatedAt": "2026-12-24T17:42:58.294Z",
+  "status": "failed",
+  "exitCode": 1,
+  "signal": null,
+  "heapOutOfMemory": false,
+  "testFiles": {
+    "total": 217,
+    "passed": 210,
+    "failed": 2,
+    "skipped": 5,
+    "unreported": 0
+  },
+  "tests": {
+    "total": 1121,
+    "passed": 1108,
+    "failed": 2,
+    "skipped": 11,
+    "unreported": 0
+  },
+  "errors": 0,
+  "failures": [
+    {
+      "file": "tests/engineering-modularization/r1-regressions-file-persistence.test.ts",
+      "test": "auto-saves real World and Story fields, explicitly adopts and returns and boots the exact applied version"
+    },
+    {
+      "file": "tests/tooling/startup-assets.test.ts",
+      "test": "startup asset delivery > keeps shared styles in the startup module and loads surface styles separately"
+    }
+  ],
+  "omittedFailureCount": 0,
+  "fullLog": ".test-artifacts/latest.log"
+}

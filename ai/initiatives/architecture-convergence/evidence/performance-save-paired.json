@@ -1,0 +1,764 @@
+{
+  "method": "Same vite-node process, separate source roots and independent constructors, definition objects, games. AB/BA alternating and rotating mode order; no GC forcing, no wall-clock or crypto seed normalization.",
+  "baseline": "b1796308",
+  "candidate": "d047973b product tree",
+  "command": "node node_modules/vite-node/vite-node.mjs .test-artifacts/0961-save-probe/paired.mts .test-artifacts/0961-save-probe/paired.json",
+  "exitCode": 0,
+  "rawArtifact": ".test-artifacts/0961-save-probe/paired.json",
+  "rawSha256": "3b78f2e3537a9c61a7d0321f82ca27419ce4906b6c8836ce9c3eb09f72991abb",
+  "scriptSha256": "a247d5c8e9468fa76cf535c5f766ea0e5a169274504c2420bccf204c443e93bb",
+  "raw": {
+    "node": "v24.24.0",
+    "unit": "ms/op",
+    "warmupsPerModePerSide": 80,
+    "repeat": 20,
+    "pairCount": 12,
+    "independentConstructors": true,
+    "independentDefinitions": true,
+    "initial": {
+      "characters": [
+        12136,
+        12136
+      ],
+      "differences": [
+        {
+          "path": "/playerState/gachaSeed",
+          "a": 4239038858,
+          "b": 3343095696
+        },
+        {
+          "path": "/playerState/progressId",
+          "a": "09565a89-829c-4b0e-b581-88a3ba36002b",
+          "b": "ad748fbe-3896-4bed-8df0-45a94ffeefc7"
+        },
+        {
+          "path": "/playerState/worldProgressId",
+          "a": "e27fc12c-8959-4a47-9838-2bdbd76a86bb",
+          "b": "96853930-b44c-49e9-8ec1-bd4319508444"
+        },
+        {
+          "path": "/stats/runs/96853930-b44c-49e9-8ec1-bd4319508444",
+          "b": {
+            "initId": "base:init:schale_office",
+            "counters": {
+              "inflow": {},
+              "clicked": {},
+              "rewarded": {},
+              "tradeCredit": {},
+              "produced": {},
+              "consumed": {},
+              "itemsCollected": {},
+              "itemsUsed": {},
+              "spotsUnlocked": 4,
+              "spotsUpgraded": 0,
+              "storiesCompleted": 0,
+              "enhancementsUnlocked": 0,
+              "initsUnlocked": 0,
+              "framesActive": 0
+            },
+            "completedStoryIdsThisRun": []
+          }
+        },
+        {
+          "path": "/stats/runs/e27fc12c-8959-4a47-9838-2bdbd76a86bb",
+          "a": {
+            "initId": "base:init:schale_office",
+            "counters": {
+              "inflow": {},
+              "clicked": {},
+              "rewarded": {},
+              "tradeCredit": {},
+              "produced": {},
+              "consumed": {},
+              "itemsCollected": {},
+              "itemsUsed": {},
+              "spotsUnlocked": 4,
+              "spotsUpgraded": 0,
+              "storiesCompleted": 0,
+              "enhancementsUnlocked": 0,
+              "initsUnlocked": 0,
+              "framesActive": 0
+            },
+            "completedStoryIdsThisRun": []
+          }
+        },
+        {
+          "path": "/storyPlayback/global/output/entries/0/historyId",
+          "a": "story:f0341898-24dd-4d89-bc9b-0e59278cd448",
+          "b": "story:58cf927a-25cb-4523-8e0b-5b6808dd2b65"
+        },
+        {
+          "path": "/storyPlayback/global/output/entries/0/id",
+          "a": "story:f0341898-24dd-4d89-bc9b-0e59278cd448:1:0",
+          "b": "story:58cf927a-25cb-4523-8e0b-5b6808dd2b65:1:0"
+        },
+        {
+          "path": "/storyPlayback/global/output/entries/0/storyPageKey",
+          "a": "story:f0341898-24dd-4d89-bc9b-0e59278cd448:1",
+          "b": "story:58cf927a-25cb-4523-8e0b-5b6808dd2b65:1"
+        },
+        {
+          "path": "/storyPlayback/global/output/entries/0/timestamp",
+          "a": 1798135904327,
+          "b": 1798135904382
+        },
+        {
+          "path": "/storyPlayback/global/playback/run/source/causalChainId",
+          "a": "story:f0341898-24dd-4d89-bc9b-0e59278cd448",
+          "b": "story:58cf927a-25cb-4523-8e0b-5b6808dd2b65"
+        },
+        {
+          "path": "/storyPlayback/global/playback/run/source/historyId",
+          "a": "story:f0341898-24dd-4d89-bc9b-0e59278cd448",
+          "b": "story:58cf927a-25cb-4523-8e0b-5b6808dd2b65"
+        },
+        {
+          "path": "/storyPlayback/global/playback/run/source/runId",
+          "a": "story:f0341898-24dd-4d89-bc9b-0e59278cd448",
+          "b": "story:58cf927a-25cb-4523-8e0b-5b6808dd2b65"
+        },
+        {
+          "path": "/storyPlayback/global/queue/key",
+          "a": "story:f0341898-24dd-4d89-bc9b-0e59278cd448:1",
+          "b": "story:58cf927a-25cb-4523-8e0b-5b6808dd2b65:1"
+        },
+        {
+          "path": "/storyPlayback/global/queue/steps/0/content/storyPageKey",
+          "a": "story:f0341898-24dd-4d89-bc9b-0e59278cd448:1",
+          "b": "story:58cf927a-25cb-4523-8e0b-5b6808dd2b65:1"
+        },
+        {
+          "path": "/timestamp",
+          "a": 1798135904391,
+          "b": 1798135904394
+        }
+      ]
+    },
+    "final": {
+      "characters": [
+        12136,
+        12136
+      ],
+      "differences": [
+        {
+          "path": "/playerState/gachaSeed",
+          "a": 4239038858,
+          "b": 3343095696
+        },
+        {
+          "path": "/playerState/progressId",
+          "a": "09565a89-829c-4b0e-b581-88a3ba36002b",
+          "b": "ad748fbe-3896-4bed-8df0-45a94ffeefc7"
+        },
+        {
+          "path": "/playerState/worldProgressId",
+          "a": "e27fc12c-8959-4a47-9838-2bdbd76a86bb",
+          "b": "96853930-b44c-49e9-8ec1-bd4319508444"
+        },
+        {
+          "path": "/stats/runs/96853930-b44c-49e9-8ec1-bd4319508444",
+          "b": {
+            "initId": "base:init:schale_office",
+            "counters": {
+              "inflow": {},
+              "clicked": {},
+              "rewarded": {},
+              "tradeCredit": {},
+              "produced": {},
+              "consumed": {},
+              "itemsCollected": {},
+              "itemsUsed": {},
+              "spotsUnlocked": 4,
+              "spotsUpgraded": 0,
+              "storiesCompleted": 0,
+              "enhancementsUnlocked": 0,
+              "initsUnlocked": 0,
+              "framesActive": 0
+            },
+            "completedStoryIdsThisRun": []
+          }
+        },
+        {
+          "path": "/stats/runs/e27fc12c-8959-4a47-9838-2bdbd76a86bb",
+          "a": {
+            "initId": "base:init:schale_office",
+            "counters": {
+              "inflow": {},
+              "clicked": {},
+              "rewarded": {},
+              "tradeCredit": {},
+              "produced": {},
+              "consumed": {},
+              "itemsCollected": {},
+              "itemsUsed": {},
+              "spotsUnlocked": 4,
+              "spotsUpgraded": 0,
+              "storiesCompleted": 0,
+              "enhancementsUnlocked": 0,
+              "initsUnlocked": 0,
+              "framesActive": 0
+            },
+            "completedStoryIdsThisRun": []
+          }
+        },
+        {
+          "path": "/storyPlayback/global/output/entries/0/historyId",
+          "a": "story:f0341898-24dd-4d89-bc9b-0e59278cd448",
+          "b": "story:58cf927a-25cb-4523-8e0b-5b6808dd2b65"
+        },
+        {
+          "path": "/storyPlayback/global/output/entries/0/id",
+          "a": "story:f0341898-24dd-4d89-bc9b-0e59278cd448:1:0",
+          "b": "story:58cf927a-25cb-4523-8e0b-5b6808dd2b65:1:0"
+        },
+        {
+          "path": "/storyPlayback/global/output/entries/0/storyPageKey",
+          "a": "story:f0341898-24dd-4d89-bc9b-0e59278cd448:1",
+          "b": "story:58cf927a-25cb-4523-8e0b-5b6808dd2b65:1"
+        },
+        {
+          "path": "/storyPlayback/global/output/entries/0/timestamp",
+          "a": 1798135904327,
+          "b": 1798135904382
+        },
+        {
+          "path": "/storyPlayback/global/playback/run/source/causalChainId",
+          "a": "story:f0341898-24dd-4d89-bc9b-0e59278cd448",
+          "b": "story:58cf927a-25cb-4523-8e0b-5b6808dd2b65"
+        },
+        {
+          "path": "/storyPlayback/global/playback/run/source/historyId",
+          "a": "story:f0341898-24dd-4d89-bc9b-0e59278cd448",
+          "b": "story:58cf927a-25cb-4523-8e0b-5b6808dd2b65"
+        },
+        {
+          "path": "/storyPlayback/global/playback/run/source/runId",
+          "a": "story:f0341898-24dd-4d89-bc9b-0e59278cd448",
+          "b": "story:58cf927a-25cb-4523-8e0b-5b6808dd2b65"
+        },
+        {
+          "path": "/storyPlayback/global/queue/key",
+          "a": "story:f0341898-24dd-4d89-bc9b-0e59278cd448:1",
+          "b": "story:58cf927a-25cb-4523-8e0b-5b6808dd2b65:1"
+        },
+        {
+          "path": "/storyPlayback/global/queue/steps/0/content/storyPageKey",
+          "a": "story:f0341898-24dd-4d89-bc9b-0e59278cd448:1",
+          "b": "story:58cf927a-25cb-4523-8e0b-5b6808dd2b65:1"
+        }
+      ]
+    },
+    "samples": {
+      "full": [
+        {
+          "pair": 1,
+          "order": "AB",
+          "A": 0.5628834000000097,
+          "B": 0.5405448999999862,
+          "differenceMs": -0.022338500000023465
+        },
+        {
+          "pair": 2,
+          "order": "BA",
+          "A": 0.5065535499999896,
+          "B": 0.5278178500000195,
+          "differenceMs": 0.02126430000002988
+        },
+        {
+          "pair": 3,
+          "order": "AB",
+          "A": 0.5528230500000063,
+          "B": 0.5614326999999776,
+          "differenceMs": 0.00860964999997127
+        },
+        {
+          "pair": 4,
+          "order": "BA",
+          "A": 0.5949697999999899,
+          "B": 0.4820537999999942,
+          "differenceMs": -0.11291599999999569
+        },
+        {
+          "pair": 5,
+          "order": "AB",
+          "A": 0.5057636000000002,
+          "B": 0.5080964500000391,
+          "differenceMs": 0.0023328500000389107
+        },
+        {
+          "pair": 6,
+          "order": "BA",
+          "A": 0.5131940000000214,
+          "B": 0.47316664999998465,
+          "differenceMs": -0.04002735000003671
+        },
+        {
+          "pair": 7,
+          "order": "AB",
+          "A": 0.5459763000000294,
+          "B": 0.5515717000000222,
+          "differenceMs": 0.005595399999992812
+        },
+        {
+          "pair": 8,
+          "order": "BA",
+          "A": 0.586372799999981,
+          "B": 0.5183896500000174,
+          "differenceMs": -0.06798314999996369
+        },
+        {
+          "pair": 9,
+          "order": "AB",
+          "A": 0.541588049999973,
+          "B": 0.5024033499999859,
+          "differenceMs": -0.03918469999998708
+        },
+        {
+          "pair": 10,
+          "order": "BA",
+          "A": 0.5316880500000025,
+          "B": 0.4833191500000339,
+          "differenceMs": -0.04836889999996863
+        },
+        {
+          "pair": 11,
+          "order": "AB",
+          "A": 0.4652658500000143,
+          "B": 0.5275823500000115,
+          "differenceMs": 0.06231649999999722
+        },
+        {
+          "pair": 12,
+          "order": "BA",
+          "A": 0.513092800000004,
+          "B": 0.45036044999997105,
+          "differenceMs": -0.06273235000003297
+        }
+      ],
+      "save": [
+        {
+          "pair": 1,
+          "order": "AB",
+          "A": 0.45751490000002376,
+          "B": 0.4669480499999736,
+          "differenceMs": 0.00943314999994982
+        },
+        {
+          "pair": 2,
+          "order": "BA",
+          "A": 0.6180264999999963,
+          "B": 0.5936573500000122,
+          "differenceMs": -0.024369149999984074
+        },
+        {
+          "pair": 3,
+          "order": "AB",
+          "A": 0.46507550000001174,
+          "B": 0.4897777000000133,
+          "differenceMs": 0.024702200000001562
+        },
+        {
+          "pair": 4,
+          "order": "BA",
+          "A": 0.4128017500000169,
+          "B": 0.42649394999998547,
+          "differenceMs": 0.013692199999968568
+        },
+        {
+          "pair": 5,
+          "order": "AB",
+          "A": 0.6029493000000002,
+          "B": 0.5674449000000095,
+          "differenceMs": -0.03550439999999078
+        },
+        {
+          "pair": 6,
+          "order": "BA",
+          "A": 0.41635944999998176,
+          "B": 0.4158584499999961,
+          "differenceMs": -0.0005009999999856518
+        },
+        {
+          "pair": 7,
+          "order": "AB",
+          "A": 0.3957042999999885,
+          "B": 0.4008119000000079,
+          "differenceMs": 0.005107600000019363
+        },
+        {
+          "pair": 8,
+          "order": "BA",
+          "A": 0.38997260000001005,
+          "B": 0.39801210000000536,
+          "differenceMs": 0.008039499999995314
+        },
+        {
+          "pair": 9,
+          "order": "AB",
+          "A": 0.4772292000000107,
+          "B": 0.5201023999999961,
+          "differenceMs": 0.0428731999999854
+        },
+        {
+          "pair": 10,
+          "order": "BA",
+          "A": 0.42477219999996124,
+          "B": 0.4384116499999891,
+          "differenceMs": 0.013639450000027864
+        },
+        {
+          "pair": 11,
+          "order": "AB",
+          "A": 0.3843310500000371,
+          "B": 0.38791019999998755,
+          "differenceMs": 0.0035791499999504595
+        },
+        {
+          "pair": 12,
+          "order": "BA",
+          "A": 0.38643050000000584,
+          "B": 0.39519434999997427,
+          "differenceMs": 0.008763849999968432
+        }
+      ],
+      "capture": [
+        {
+          "pair": 1,
+          "order": "AB",
+          "A": 0.5862841000000116,
+          "B": 0.37161730000002535,
+          "differenceMs": -0.21466679999998628
+        },
+        {
+          "pair": 2,
+          "order": "BA",
+          "A": 0.31910009999996874,
+          "B": 0.33937049999999547,
+          "differenceMs": 0.020270400000026723
+        },
+        {
+          "pair": 3,
+          "order": "AB",
+          "A": 0.37158425000002354,
+          "B": 0.3614988999999696,
+          "differenceMs": -0.01008535000005395
+        },
+        {
+          "pair": 4,
+          "order": "BA",
+          "A": 0.32036700000003293,
+          "B": 0.31548729999999525,
+          "differenceMs": -0.004879700000037679
+        },
+        {
+          "pair": 5,
+          "order": "AB",
+          "A": 0.3324615999999878,
+          "B": 0.3756909000000178,
+          "differenceMs": 0.04322930000003
+        },
+        {
+          "pair": 6,
+          "order": "BA",
+          "A": 0.3012041500000123,
+          "B": 0.31090174999999365,
+          "differenceMs": 0.009697599999981321
+        },
+        {
+          "pair": 7,
+          "order": "AB",
+          "A": 0.30510544999997363,
+          "B": 0.2964832999999999,
+          "differenceMs": -0.008622149999973738
+        },
+        {
+          "pair": 8,
+          "order": "BA",
+          "A": 0.37316264999999477,
+          "B": 0.31484265000003686,
+          "differenceMs": -0.058319999999957906
+        },
+        {
+          "pair": 9,
+          "order": "AB",
+          "A": 0.2959928999999647,
+          "B": 0.2984739999999874,
+          "differenceMs": 0.002481100000022718
+        },
+        {
+          "pair": 10,
+          "order": "BA",
+          "A": 0.3195509000000129,
+          "B": 0.3020352000000003,
+          "differenceMs": -0.017515700000012624
+        },
+        {
+          "pair": 11,
+          "order": "AB",
+          "A": 0.2938278499999797,
+          "B": 0.34268174999997425,
+          "differenceMs": 0.048853899999994566
+        },
+        {
+          "pair": 12,
+          "order": "BA",
+          "A": 0.2949078500000269,
+          "B": 0.3178683500000261,
+          "differenceMs": 0.022960499999999218
+        }
+      ],
+      "stringify": [
+        {
+          "pair": 1,
+          "order": "AB",
+          "A": 0.0681268999999702,
+          "B": 0.03779965000003358,
+          "differenceMs": -0.030327249999936613
+        },
+        {
+          "pair": 2,
+          "order": "BA",
+          "A": 0.03587860000002365,
+          "B": 0.03928040000000692,
+          "differenceMs": 0.003401799999983267
+        },
+        {
+          "pair": 3,
+          "order": "AB",
+          "A": 0.03983144999997421,
+          "B": 0.03648720000001049,
+          "differenceMs": -0.0033442499999637235
+        },
+        {
+          "pair": 4,
+          "order": "BA",
+          "A": 0.03593470000000707,
+          "B": 0.0391472000000249,
+          "differenceMs": 0.003212500000017826
+        },
+        {
+          "pair": 5,
+          "order": "AB",
+          "A": 0.03751160000001619,
+          "B": 0.03905205000000933,
+          "differenceMs": 0.0015404499999931431
+        },
+        {
+          "pair": 6,
+          "order": "BA",
+          "A": 0.03572580000000016,
+          "B": 0.039792399999987536,
+          "differenceMs": 0.004066599999987375
+        },
+        {
+          "pair": 7,
+          "order": "AB",
+          "A": 0.03891625000001113,
+          "B": 0.03564765000000989,
+          "differenceMs": -0.0032686000000012386
+        },
+        {
+          "pair": 8,
+          "order": "BA",
+          "A": 0.056027249999988274,
+          "B": 0.04053630000003068,
+          "differenceMs": -0.015490949999957593
+        },
+        {
+          "pair": 9,
+          "order": "AB",
+          "A": 0.039312500000005454,
+          "B": 0.035431749999997916,
+          "differenceMs": -0.003880750000007538
+        },
+        {
+          "pair": 10,
+          "order": "BA",
+          "A": 0.03885209999998551,
+          "B": 0.05145314999999755,
+          "differenceMs": 0.012601050000012035
+        },
+        {
+          "pair": 11,
+          "order": "AB",
+          "A": 0.03807019999999284,
+          "B": 0.03610300000000279,
+          "differenceMs": -0.001967199999990045
+        },
+        {
+          "pair": 12,
+          "order": "BA",
+          "A": 0.05219664999999622,
+          "B": 0.039264400000001844,
+          "differenceMs": -0.012932249999994379
+        }
+      ]
+    }
+  },
+  "summary": {
+    "full": {
+      "baseline": {
+        "n": 12,
+        "median": 0.5366380499999878,
+        "mad": 0.02489530000000284,
+        "min": 0.4652658500000143,
+        "max": 0.5949697999999899
+      },
+      "candidate": {
+        "n": 12,
+        "median": 0.5132430500000282,
+        "mad": 0.028612874999976168,
+        "min": 0.45036044999997105,
+        "max": 0.5614326999999776
+      },
+      "pairedDifference": {
+        "n": 12,
+        "median": -0.030761600000005274,
+        "mad": 0.034725725000021135,
+        "min": -0.11291599999999569,
+        "max": 0.06231649999999722
+      },
+      "positiveCount": 5,
+      "zeroCount": 0,
+      "byOrder": {
+        "AB": {
+          "n": 6,
+          "median": 0.003964125000015861,
+          "mad": 0.015474074999997367,
+          "min": -0.03918469999998708,
+          "max": 0.06231649999999722
+        },
+        "BA": {
+          "n": 6,
+          "median": -0.0555506250000008,
+          "mad": 0.013977899999963489,
+          "min": -0.11291599999999569,
+          "max": 0.02126430000002988
+        }
+      }
+    },
+    "save": {
+      "baseline": {
+        "n": 12,
+        "median": 0.4205658249999715,
+        "mad": 0.03518504999995006,
+        "min": 0.3843310500000371,
+        "max": 0.6180264999999963
+      },
+      "candidate": {
+        "n": 12,
+        "median": 0.4324527999999873,
+        "mad": 0.035876849999999655,
+        "min": 0.38791019999998755,
+        "max": 0.5936573500000122
+      },
+      "pairedDifference": {
+        "n": 12,
+        "median": 0.008401674999981873,
+        "mad": 0.005264150000016343,
+        "min": -0.03550439999999078,
+        "max": 0.0428731999999854
+      },
+      "positiveCount": 9,
+      "zeroCount": 0,
+      "byOrder": {
+        "AB": {
+          "n": 6,
+          "median": 0.007270374999984591,
+          "mad": 0.010561525000025551,
+          "min": -0.03550439999999078,
+          "max": 0.0428731999999854
+        },
+        "BA": {
+          "n": 6,
+          "median": 0.008401674999981873,
+          "mad": 0.005264150000016343,
+          "min": -0.024369149999984074,
+          "max": 0.013692199999968568
+        }
+      }
+    },
+    "capture": {
+      "baseline": {
+        "n": 12,
+        "median": 0.3193254999999908,
+        "mad": 0.020726975000002312,
+        "min": 0.2938278499999797,
+        "max": 0.5862841000000116
+      },
+      "candidate": {
+        "n": 12,
+        "median": 0.3166778250000107,
+        "mad": 0.019199175000017027,
+        "min": 0.2964832999999999,
+        "max": 0.3756909000000178
+      },
+      "pairedDifference": {
+        "n": 12,
+        "median": -0.0011993000000074805,
+        "mad": 0.018893050000019673,
+        "min": -0.21466679999998628,
+        "max": 0.048853899999994566
+      },
+      "positiveCount": 6,
+      "zeroCount": 0,
+      "byOrder": {
+        "AB": {
+          "n": 6,
+          "median": -0.00307052499997551,
+          "mad": 0.026657325000041976,
+          "min": -0.21466679999998628,
+          "max": 0.048853899999994566
+        },
+        "BA": {
+          "n": 6,
+          "median": 0.002408949999971821,
+          "mad": 0.018893050000019673,
+          "min": -0.058319999999957906,
+          "max": 0.022960499999999218
+        }
+      }
+    },
+    "stringify": {
+      "baseline": {
+        "n": 12,
+        "median": 0.03888417499999832,
+        "mad": 0.0021610249999866916,
+        "min": 0.03572580000000016,
+        "max": 0.0681268999999702
+      },
+      "candidate": {
+        "n": 12,
+        "median": 0.03909962500001711,
+        "mad": 0.0013683249999985499,
+        "min": 0.035431749999997916,
+        "max": 0.05145314999999755
+      },
+      "pairedDifference": {
+        "n": 12,
+        "median": -0.0026178999999956418,
+        "mad": 0.005925049999996188,
+        "min": -0.030327249999936613,
+        "max": 0.012601050000012035
+      },
+      "positiveCount": 5,
+      "zeroCount": 0,
+      "byOrder": {
+        "AB": {
+          "n": 6,
+          "median": -0.003306424999982481,
+          "mad": 0.0009567750000087465,
+          "min": -0.030327249999936613,
+          "max": 0.0015404499999931431
+        },
+        "BA": {
+          "n": 6,
+          "median": 0.0033071500000005465,
+          "mad": 0.005026674999999158,
+          "min": -0.015490949999957593,
+          "max": 0.012601050000012035
+        }
+      }
+    }
+  }
+}

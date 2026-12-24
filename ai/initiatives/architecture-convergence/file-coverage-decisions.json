@@ -1,0 +1,2182 @@
+{
+  "baseline": "d645bce8",
+  "additions": {
+    "scripts/architecture/performance-sample.mts": {
+      "task": "0961",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "src/arona-clicker/contracts/presentation/theme-content.ts": {
+      "task": "0939",
+      "origins": [
+        "src/arona-clicker/services/presentation/next-theme-content.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/contracts/presentation/theme-input.ts": {
+      "task": "0939",
+      "origins": [
+        "src/arona-clicker/services/presentation/next-theme-input.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/contracts/presentation/theme-runtime-commands.ts": {
+      "task": "0939",
+      "origins": [
+        "src/arona-clicker/services/progression/color-system.ts",
+        "src/arona-clicker/runtime/runtime-commands.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/contracts/runtime/achievement-query.ts": {
+      "task": "0927",
+      "origins": [
+        "src/arona-clicker/read-model/achievement-view.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/contracts/runtime/author-file-version.ts": {
+      "task": "0904",
+      "origins": [
+        "src/arona-clicker/runtime/runtime.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/contracts/runtime/game-read-model.ts": {
+      "task": "0927",
+      "origins": [
+        "src/arona-clicker/contracts/runtime/runtime.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/contracts/runtime/map-run-query.ts": {
+      "task": "0927",
+      "origins": [
+        "src/arona-clicker/contracts/runtime/runtime.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/contracts/runtime/progress-port.ts": {
+      "task": "0927",
+      "origins": [
+        "src/arona-clicker/runtime/saved-progress-summary.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/contracts/runtime/ui-read-model.ts": {
+      "task": "0927",
+      "origins": [
+        "src/arona-clicker/runtime/runtime-ui-read-model.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/contracts/story/story-directory-view.ts": {
+      "task": "0946",
+      "origins": [
+        "src/arona-clicker/content/story/story-directory.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/contracts/story/story-hierarchy.ts": {
+      "task": "0946",
+      "origins": [
+        "src/arona-clicker/content/story/story-hierarchy.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/contracts/world/init-purchase.ts": {
+      "task": "0936",
+      "origins": [
+        "src/arona-clicker/services/world/init-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/runtime/command-delivery.ts": {
+      "task": "0932",
+      "origins": [
+        "src/arona-clicker/runtime/command-commit.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/runtime/committed-progress.ts": {
+      "task": "0931",
+      "origins": [
+        "src/arona-clicker/runtime/runtime.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/runtime/prepare-adoption-working.ts": {
+      "task": "0930",
+      "origins": [
+        "src/arona-clicker/runtime/runtime.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/runtime/runtime.ts",
+          "old": "applyWorkspaceConfigurationInternal",
+          "new": "prepareAdoptionWorking"
+        }
+      ]
+    },
+    "src/arona-clicker/runtime/prepare-current-restore.ts": {
+      "task": "0931",
+      "origins": [
+        "src/arona-clicker/runtime/runtime-game-instance.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/runtime/runtime-game-instance.ts",
+          "old": "prepareCurrentRestore",
+          "new": "prepareCurrentRestoreDomains"
+        }
+      ]
+    },
+    "src/arona-clicker/runtime/publish-prepared-adoption.ts": {
+      "task": "0930",
+      "origins": [
+        "src/arona-clicker/runtime/runtime.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/runtime/runtime.ts",
+          "old": "applyWorkspaceConfigurationInternal",
+          "new": "publishPreparedAdoption"
+        }
+      ]
+    },
+    "src/arona-clicker/runtime/runtime-effect-binding.ts": {
+      "task": "0928",
+      "origins": [
+        "src/arona-clicker/runtime/runtime-game-instance.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/runtime/runtime-ownership.ts": {
+      "task": "0929",
+      "origins": [
+        "src/arona-clicker/runtime/runtime.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/runtime/runtime-variant-binding.ts": {
+      "task": "0928",
+      "origins": [
+        "src/arona-clicker/runtime/runtime-game-instance.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/runtime/runtime-world-preparation.ts": {
+      "task": "0929",
+      "origins": [
+        "src/arona-clicker/runtime/runtime.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/runtime/runtime.ts",
+          "old": "changeOwnedWorld",
+          "new": "prepareWorldTransition"
+        }
+      ]
+    },
+    "src/arona-clicker/runtime/runtime-world-transition.ts": {
+      "task": "0929",
+      "origins": [
+        "src/arona-clicker/runtime/runtime.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/runtime/runtime.ts",
+          "old": "changeOwnedWorld",
+          "new": "switchOwnedWorld"
+        }
+      ]
+    },
+    "src/arona-clicker/runtime/working-story-preview-preparation.ts": {
+      "task": "0946",
+      "origins": [
+        "src/arona-clicker/runtime/runtime.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/runtime/runtime.ts",
+          "old": "createWorkingStoryAuthoringPreview",
+          "new": "WorkingStoryPreviewPreparation"
+        }
+      ]
+    },
+    "src/arona-clicker/services/character/star-settlement-plan.ts": {
+      "task": "0938",
+      "origins": [
+        "src/arona-clicker/services/character/star-settlement.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/economy/gacha-unit-plan.ts": {
+      "task": "0937",
+      "origins": [
+        "src/arona-clicker/services/economy/gacha-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/economy/init-purchase-service.ts": {
+      "task": "0936",
+      "origins": [
+        "src/arona-clicker/services/world/init-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/economy/shop-quote.ts": {
+      "task": "0937",
+      "origins": [
+        "src/arona-clicker/services/economy/shop-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/gameplay-b-action-preview-contract.ts": {
+      "task": "0948",
+      "origins": [
+        "src/arona-clicker/services/map/gameplay-b-action-preview-resolver.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/gameplay-b-preview-card-targets.ts": {
+      "task": "0948",
+      "origins": [
+        "src/arona-clicker/services/map/gameplay-b-action-preview-resolver.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/gameplay-b-preview-enemy-actions.ts": {
+      "task": "0948",
+      "origins": [
+        "src/arona-clicker/services/map/gameplay-b-action-preview-resolver.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/gameplay-b-preview-input.ts": {
+      "task": "0948",
+      "origins": [
+        "src/arona-clicker/services/map/gameplay-b-action-preview-resolver.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/gameplay-b-preview-party-actions.ts": {
+      "task": "0948",
+      "origins": [
+        "src/arona-clicker/services/map/gameplay-b-action-preview-resolver.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-ag1-effect-ledger.ts": {
+      "task": "0948",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-ag1-encounter-plan.ts": {
+      "task": "0948",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-ag1-round-preparation.ts": {
+      "task": "0948",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/services/map/map-run-service.ts",
+          "old": "resolveAg1EncounterCommitPlan",
+          "new": "prepareAg1Round"
+        }
+      ]
+    },
+    "src/arona-clicker/services/map/map-ag1-source-outcome.ts": {
+      "task": "0948",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/services/map/map-run-service.ts",
+          "old": "resolveAg1EncounterCommitPlan",
+          "new": "Ag1SourceOutcome"
+        }
+      ]
+    },
+    "src/arona-clicker/services/map/map-ag1-source-schedule.ts": {
+      "task": "0948",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/services/map/map-run-service.ts",
+          "old": "resolveAg1EncounterCommitPlan",
+          "new": "runAg1Sources"
+        }
+      ]
+    },
+    "src/arona-clicker/services/map/map-effect-hit-instruction.ts": {
+      "task": "0949",
+      "origins": [
+        "src/arona-clicker/services/map/map-effect-planner.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-effect-input.ts": {
+      "task": "0958",
+      "origins": [
+        "src/arona-clicker/services/map/map-effect-planner.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-effect-planner-shared.ts": {
+      "task": "0949",
+      "origins": [
+        "src/arona-clicker/services/map/map-effect-planner.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-effect-receipt-common.ts": {
+      "task": "0951",
+      "origins": [
+        "src/arona-clicker/services/map/map-effect-receipt-validator.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-effect-receipt-e2.ts": {
+      "task": "0951",
+      "origins": [
+        "src/arona-clicker/services/map/map-effect-receipt-validator.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-effect-receipt-hp.ts": {
+      "task": "0951",
+      "origins": [
+        "src/arona-clicker/services/map/map-effect-receipt-validator.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-effect-receipt-resource.ts": {
+      "task": "0951",
+      "origins": [
+        "src/arona-clicker/services/map/map-effect-receipt-validator.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-effect-receipt-sources.ts": {
+      "task": "0951",
+      "origins": [
+        "src/arona-clicker/services/map/map-effect-receipt-validator.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-effect-receipt-state.ts": {
+      "task": "0951",
+      "origins": [
+        "src/arona-clicker/services/map/map-effect-receipt-validator.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-effect-status-instructions.ts": {
+      "task": "0949",
+      "origins": [
+        "src/arona-clicker/services/map/map-effect-planner.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-effect-target-set.ts": {
+      "task": "0949",
+      "origins": [
+        "src/arona-clicker/services/map/map-effect-planner.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-effect-trigger-planning.ts": {
+      "task": "0949",
+      "origins": [
+        "src/arona-clicker/services/map/map-effect-planner.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-encounter-commit-assembly.ts": {
+      "task": "0949",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/services/map/map-run-service.ts",
+          "old": "commitEncounterRound",
+          "new": "assembleEncounterCommit"
+        }
+      ]
+    },
+    "src/arona-clicker/services/map/map-encounter-draft-restore.ts": {
+      "task": "0950",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/services/map/map-run-service.ts",
+          "old": "restoreEncounterSnapshot",
+          "new": "restoreEncounterTargetSelections"
+        },
+        {
+          "from": "src/arona-clicker/services/map/map-run-service.ts",
+          "old": "restoreEncounterSnapshot",
+          "new": "restoreEncounterActionDrafts"
+        }
+      ]
+    },
+    "src/arona-clicker/services/map/map-encounter-history-restore.ts": {
+      "task": "0950",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-encounter-plan.ts": {
+      "task": "0948",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-encounter-receipt-header.ts": {
+      "task": "0950",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/services/map/map-run-service.ts",
+          "old": "restoreEncounterCommitReceipt",
+          "new": "readEncounterReceiptHeader"
+        }
+      ]
+    },
+    "src/arona-clicker/services/map/map-encounter-receipt-settlements.ts": {
+      "task": "0950",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-encounter-restore.ts": {
+      "task": "0950",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-encounter-settlement.ts": {
+      "task": "0949",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-grouped-encounter-actions.ts": {
+      "task": "0949",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/services/map/map-run-service.ts",
+          "old": "resolveGroupedEncounterCommitPlan",
+          "new": "planGroupedParty"
+        },
+        {
+          "from": "src/arona-clicker/services/map/map-run-service.ts",
+          "old": "resolveGroupedEncounterCommitPlan",
+          "new": "planGroupedActorless"
+        },
+        {
+          "from": "src/arona-clicker/services/map/map-run-service.ts",
+          "old": "resolveGroupedEncounterCommitPlan",
+          "new": "planGroupedEnemies"
+        }
+      ]
+    },
+    "src/arona-clicker/services/map/map-grouped-encounter-ledger.ts": {
+      "task": "0949",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/services/map/map-run-service.ts",
+          "old": "resolveGroupedEncounterCommitPlan",
+          "new": "createGroupedResourceLedger"
+        }
+      ]
+    },
+    "src/arona-clicker/services/map/map-grouped-encounter-plan.ts": {
+      "task": "0948",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-grouped-encounter-program.ts": {
+      "task": "0949",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/services/map/map-run-service.ts",
+          "old": "resolveGroupedEncounterCommitPlan",
+          "new": "createGroupedProgramProjection"
+        }
+      ]
+    },
+    "src/arona-clicker/services/map/map-grouped-encounter-trace.ts": {
+      "task": "0949",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/services/map/map-run-service.ts",
+          "old": "resolveGroupedEncounterCommitPlan",
+          "new": "createGroupedTrace"
+        }
+      ]
+    },
+    "src/arona-clicker/services/map/map-restore-equality.ts": {
+      "task": "0950",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-run-facts.ts": {
+      "task": "0947",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-run-model.ts": {
+      "task": "0947",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-run-node.ts": {
+      "task": "0947",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-run-progression.ts": {
+      "task": "0952",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-run-resources.ts": {
+      "task": "0947",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-run-restore.ts": {
+      "task": "0950",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/map-run-shop.ts": {
+      "task": "0952",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/services/map/map-run-service.ts",
+          "old": "leaveShop",
+          "new": "planShopDeparture"
+        }
+      ]
+    },
+    "src/arona-clicker/services/map/map-run-snapshot.ts": {
+      "task": "0947",
+      "origins": [
+        "src/arona-clicker/services/map/map-run-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/map/projection/map-entry.ts": {
+      "task": "0952",
+      "origins": [
+        "src/arona-clicker/runtime/runtime-game-instance.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/operation/operation-resolution-write.ts": {
+      "task": "0954",
+      "origins": [
+        "src/arona-clicker/services/operation/operation-runtime-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/operation/operation-reward-claim.ts": {
+      "task": "0954",
+      "origins": [
+        "src/arona-clicker/services/operation/operation-runtime-service.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/services/operation/operation-runtime-service.ts",
+          "old": "prepareOutcomeReward",
+          "new": "prepareOperationReward"
+        }
+      ]
+    },
+    "src/arona-clicker/services/operation/operation-run-admission.ts": {
+      "task": "0953",
+      "origins": [
+        "src/arona-clicker/services/operation/operation-runtime-service.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/services/operation/operation-runtime-service.ts",
+          "old": "start",
+          "new": "validateRunStart"
+        },
+        {
+          "from": "src/arona-clicker/services/operation/operation-runtime-service.ts",
+          "old": "start",
+          "new": "initializeRun"
+        }
+      ]
+    },
+    "src/arona-clicker/services/operation/operation-run-checkpoint-validation.ts": {
+      "task": "0955",
+      "origins": [
+        "src/arona-clicker/services/operation/operation-runtime-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/operation/operation-run-construction.ts": {
+      "task": "0953",
+      "origins": [
+        "src/arona-clicker/services/operation/operation-runtime-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/operation/operation-run-intervention.ts": {
+      "task": "0953",
+      "origins": [
+        "src/arona-clicker/services/operation/operation-runtime-service.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/services/operation/operation-runtime-service.ts",
+          "old": "previewIntervention",
+          "new": "previewInterventionForRun"
+        }
+      ]
+    },
+    "src/arona-clicker/services/operation/operation-run-model.ts": {
+      "task": "0953",
+      "origins": [
+        "src/arona-clicker/services/operation/operation-runtime-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/operation/operation-run-progress.ts": {
+      "task": "0954",
+      "origins": [
+        "src/arona-clicker/services/operation/operation-runtime-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/operation/operation-run-restore.ts": {
+      "task": "0955",
+      "origins": [
+        "src/arona-clicker/services/operation/operation-runtime-service.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/services/operation/operation-runtime-service.ts",
+          "old": "prepareRestoreSnapshot",
+          "new": "prepareRestoreCandidate"
+        }
+      ]
+    },
+    "src/arona-clicker/services/operation/operation-run-scene.ts": {
+      "task": "0953",
+      "origins": [
+        "src/arona-clicker/services/operation/operation-runtime-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/operation/operation-run-tactical.ts": {
+      "task": "0953",
+      "origins": [
+        "src/arona-clicker/services/operation/operation-runtime-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/operation/operation-run-transitions.ts": {
+      "task": "0954",
+      "origins": [
+        "src/arona-clicker/services/operation/operation-runtime-service.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/services/operation/operation-runtime-service.ts",
+          "old": "commitBeat",
+          "new": "prepareBeatTransition"
+        },
+        {
+          "from": "src/arona-clicker/services/operation/operation-runtime-service.ts",
+          "old": "commitPreparedScene",
+          "new": "prepareSceneTransition"
+        },
+        {
+          "from": "src/arona-clicker/services/operation/operation-runtime-service.ts",
+          "old": "commitRouteTransition",
+          "new": "prepareRouteTransition"
+        },
+        {
+          "from": "src/arona-clicker/services/operation/operation-runtime-service.ts",
+          "old": "applyStateDelta",
+          "new": "prepareDeltaTransition"
+        },
+        {
+          "from": "src/arona-clicker/services/operation/operation-runtime-service.ts",
+          "old": "completeCurrentLocation",
+          "new": "prepareLocationCompletion"
+        },
+        {
+          "from": "src/arona-clicker/services/operation/operation-runtime-service.ts",
+          "old": "finish",
+          "new": "prepareRunFinish"
+        }
+      ]
+    },
+    "src/arona-clicker/services/operation/operation-scene-planning.ts": {
+      "task": "0954",
+      "origins": [
+        "src/arona-clicker/services/operation/operation-runtime-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/operation/operation-step-command.ts": {
+      "task": "0954",
+      "origins": [
+        "src/arona-clicker/services/operation/operation-runtime-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/presentation/legacy-theme-rules.ts": {
+      "task": "0939",
+      "origins": [
+        "src/arona-clicker/services/progression/color-system.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/presentation/stored-theme-materialization.ts": {
+      "task": "0939",
+      "origins": [
+        "src/arona-clicker/services/progression/color-system.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/progression/gear-rules.ts": {
+      "task": "0938",
+      "origins": [
+        "src/arona-clicker/state/state-mutation-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/story/isolated-story-preview.ts": {
+      "task": "0946",
+      "origins": [
+        "src/arona-clicker/runtime/runtime-game-instance.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/runtime/runtime-game-instance.ts",
+          "old": "previewStoryWithContent",
+          "new": "IsolatedStoryPreviewOwner"
+        }
+      ]
+    },
+    "src/arona-clicker/services/story/story-completion.ts": {
+      "task": "0944",
+      "origins": [
+        "src/arona-clicker/services/story/story-service.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/services/story/story-service.ts",
+          "old": "completeSession",
+          "new": "commitStoryEnding"
+        },
+        {
+          "from": "src/arona-clicker/services/story/story-service.ts",
+          "old": "completedRecord",
+          "new": "storyEnding"
+        },
+        {
+          "from": "src/arona-clicker/services/story/story-service.ts",
+          "old": "completedResult",
+          "new": "projectStoryCompletion"
+        }
+      ]
+    },
+    "src/arona-clicker/services/story/story-cursor-recovery.ts": {
+      "task": "0945",
+      "origins": [
+        "src/arona-clicker/services/story/story-service.ts",
+        "src/arona-clicker/services/story/story-entry-selection.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/story/story-effect-handoff.ts": {
+      "task": "0941",
+      "origins": [
+        "src/arona-clicker/services/story/story-service.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/services/story/story-service.ts",
+          "old": "handoffEffectStart",
+          "new": "handoffStoryEffectStart"
+        }
+      ]
+    },
+    "src/arona-clicker/services/story/story-effect-queue.ts": {
+      "task": "0941",
+      "origins": [
+        "src/arona-clicker/services/story/story-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/story/story-effect-request.ts": {
+      "task": "0941",
+      "origins": [
+        "src/arona-clicker/services/story/story-service.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/services/story/story-service.ts",
+          "old": "prepareEffectStart",
+          "new": "prepareEffectRequest"
+        },
+        {
+          "from": "src/arona-clicker/services/story/story-service.ts",
+          "old": "completeSession",
+          "new": "prepareCompletionTailRequest"
+        }
+      ]
+    },
+    "src/arona-clicker/services/story/story-entry-eligibility.ts": {
+      "task": "0940",
+      "origins": [
+        "src/arona-clicker/services/story/story-service.ts",
+        "src/arona-clicker/services/story/story-entry-selection.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/story/story-entry-facts.ts": {
+      "task": "0940",
+      "origins": [
+        "src/arona-clicker/services/story/story-service.ts",
+        "src/arona-clicker/services/story/story-entry-selection.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/services/story/story-service.ts",
+          "old": "hasCompletedStory",
+          "new": "completedSettlementStory"
+        }
+      ]
+    },
+    "src/arona-clicker/services/story/story-input-receipts.ts": {
+      "task": "0943",
+      "origins": [
+        "src/arona-clicker/services/story/story-service.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/services/story/story-service.ts",
+          "old": "acceptInput",
+          "new": "StoryInputReceipts"
+        }
+      ]
+    },
+    "src/arona-clicker/services/story/story-node-input.ts": {
+      "task": "0943",
+      "origins": [
+        "src/arona-clicker/services/story/story-service.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/arona-clicker/services/story/story-service.ts",
+          "old": "advanceNode",
+          "new": "advanceStoryNode"
+        }
+      ]
+    },
+    "src/arona-clicker/services/story/story-presentation-effect-policy.ts": {
+      "task": "0943",
+      "origins": [
+        "src/arona-clicker/services/story/story-node-action-host.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/story/story-session-lifecycle.ts": {
+      "task": "0942",
+      "origins": [
+        "src/arona-clicker/services/story/story-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/world/area-travel-service.ts": {
+      "task": "0936",
+      "origins": [
+        "src/arona-clicker/services/world/init-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/world/entry-effects.ts": {
+      "task": "0936",
+      "origins": [
+        "src/arona-clicker/services/world/init-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/arona-clicker/services/world/spot-click-plan.ts": {
+      "task": "0937",
+      "origins": [
+        "src/arona-clicker/services/world/spot-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/authoring/authoring-project-source.ts": {
+      "task": "0935",
+      "origins": [
+        "src/data-services/authoring/authoring-project-index.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/authoring/story-projection-action.ts": {
+      "task": "0958",
+      "origins": [
+        "src/data-services/authoring/story-definition-projection.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/authoring/story-projection-contract.ts": {
+      "task": "0958",
+      "origins": [
+        "src/data-services/authoring/story-definition-projection.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/authoring/story-projection-expression.ts": {
+      "task": "0958",
+      "origins": [
+        "src/data-services/authoring/story-definition-projection.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/authoring/story-projection-reader.ts": {
+      "task": "0958",
+      "origins": [
+        "src/data-services/authoring/story-definition-projection.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/authoring/story-projection-state-action.ts": {
+      "task": "0958",
+      "origins": [
+        "src/data-services/authoring/story-definition-projection.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/authoring/story-projection-visual.ts": {
+      "task": "0958",
+      "origins": [
+        "src/data-services/authoring/story-definition-projection.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/contracts/story-content.ts": {
+      "task": "0896",
+      "origins": [
+        "src/data-services/contracts/story-node.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/datapack/author-pack-preview.ts": {
+      "task": "0933",
+      "origins": [
+        "src/data-services/datapack/pack-authoring-source.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/datapack/compiled-project.ts": {
+      "task": "0934",
+      "origins": [
+        "src/data-services/datapack/content-build.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/datapack/content-input.ts": {
+      "task": "0934",
+      "origins": [
+        "src/data-services/datapack/content-build.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/datapack/pack-record.ts": {
+      "task": "0933",
+      "origins": [
+        "src/data-services/datapack/pack-manager.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/datapack/pack-storage-contract.ts": {
+      "task": "0933",
+      "origins": [
+        "src/data-services/datapack/pack-storage.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/datapack/project-contract.ts": {
+      "task": "0935",
+      "origins": [
+        "src/data-services/datapack/project-source.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/datapack/project-value.ts": {
+      "task": "0935",
+      "origins": [
+        "src/data-services/datapack/project-source.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/datapack/runtime-author-files.ts": {
+      "task": "0934",
+      "origins": [
+        "src/data-services/datapack/pack-release.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/datapack/working-copy-contract.ts": {
+      "task": "0933",
+      "origins": [
+        "src/data-services/datapack/working-copy.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/datapack/working-pack-build.ts": {
+      "task": "0934",
+      "origins": [
+        "src/data-services/datapack/working-copy.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/datapack/working-source.ts": {
+      "task": "0933",
+      "origins": [
+        "src/data-services/datapack/working-copy.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/registry/registry-table-steps.ts": {
+      "task": "0896",
+      "origins": [
+        "src/data-services/registry/registry.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/registry/registry-tables.ts": {
+      "task": "0896",
+      "origins": [
+        "src/data-services/registry/registry.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/validation/datapack-effect-declarations.ts": {
+      "task": "0896",
+      "origins": [
+        "src/data-services/registry/registry-validate.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/validation/gameplay-map-action-catalog.ts": {
+      "task": "0947",
+      "origins": [
+        "src/data-services/registry/registry-validate.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/validation/gameplay-map-action-definition.ts": {
+      "task": "0896",
+      "origins": [
+        "src/data-services/registry/registry-validate.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/validation/gameplay-map-definition.ts": {
+      "task": "0896",
+      "origins": [
+        "src/data-services/registry/registry-validate.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/validation/gameplay-map-node-validation.ts": {
+      "task": "0947",
+      "origins": [
+        "src/data-services/registry/registry-validate.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/validation/plain-record.ts": {
+      "task": "0896",
+      "origins": [
+        "src/data-services/registry/registry-validate.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/validation/registry-error.ts": {
+      "task": "0896",
+      "origins": [
+        "src/data-services/registry/registry-validate.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/data-services/validation/story-declarations.ts": {
+      "task": "0896",
+      "origins": [
+        "src/data-services/registry/registry-validate.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/engine/contracts/affector-address.ts": {
+      "task": "0892",
+      "origins": [
+        "src/engine/contracts/affector.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/engine/contracts/effect.ts": {
+      "task": "0892",
+      "origins": [
+        "src/engine/types/expression.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/engine/contracts/game-num-node.ts": {
+      "task": "0892",
+      "origins": [
+        "src/engine/expression/game-num-eval.ts",
+        "src/engine/expression/tag-effect.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/engine/contracts/resource-input.ts": {
+      "task": "0892",
+      "origins": [
+        "src/engine/expression/resource-readers.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/engine/contracts/theme-palette.ts": {
+      "task": "0895",
+      "origins": [
+        "src/engine/types/theme.ts",
+        "src/engine/theme-next/types.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/engine/contracts/zone.ts": {
+      "task": "0892",
+      "origins": [
+        "src/engine/expression/tag-effect.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/engine/expression/expression-resource-deps.ts": {
+      "task": "0891",
+      "origins": [
+        "src/engine/expression/game-num-build.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/engine/expression/game-num-invalidation.ts": {
+      "task": "0891",
+      "origins": [
+        "src/engine/expression/game-num-tag.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/engine/extra/extra-navigation.ts": {
+      "task": "0893",
+      "origins": [
+        "src/engine/extra/extra-path.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/components/tooltip/tooltip-read-context.ts": {
+      "task": "0900",
+      "origins": [
+        "src/ui/runtime/context.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/controller/controller-actions-area.ts": {
+      "task": "0902",
+      "origins": [
+        "src/ui/controller/controller-actions-inventory.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/controller/controller-actions-growth.ts": {
+      "task": "0902",
+      "origins": [
+        "src/ui/controller/controller-actions-contacts.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/controller/controller-actions-map.ts": {
+      "task": "0956",
+      "origins": [
+        "src/ui/controller/controller-actions-operation.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/controller/controller-actions-spot.ts": {
+      "task": "0902",
+      "origins": [
+        "src/ui/controller/controller-actions-inventory.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/controller/gameplay-b-action-port.ts": {
+      "task": "0956",
+      "origins": [
+        "src/ui/controller/controller-actions-operation.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/controller/operation-card-gestures.ts": {
+      "task": "0957",
+      "origins": [
+        "src/ui/controller/controller-actions-operation.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/controller/operation-card-layout-plan.ts": {
+      "task": "0957",
+      "origins": [
+        "src/ui/controller/controller-actions-operation.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/controller/operation-card-layout.ts": {
+      "task": "0957",
+      "origins": [
+        "src/ui/controller/controller-actions-operation.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/controller/operation-click-actions.ts": {
+      "task": "0956",
+      "origins": [
+        "src/ui/controller/controller-actions-operation.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/controller/operation-draft-actions.ts": {
+      "task": "0956",
+      "origins": [
+        "src/ui/controller/controller-actions-operation.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/controller/story-replay-delivery.ts": {
+      "task": "0903",
+      "origins": [
+        "src/ui/controller/controller-events.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/controller/ui-event-subscriptions.ts": {
+      "task": "0907",
+      "origins": [
+        "src/ui/controller/controller.ts",
+        "src/ui/controller/controller-events.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/controller/ui-session-lifetime.ts": {
+      "task": "0907",
+      "origins": [
+        "src/ui/controller/controller.ts",
+        "src/ui/controller/controller-events.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/ui/controller/controller.ts",
+          "old": "mount",
+          "new": "UiSessionLifetime.beginMount"
+        },
+        {
+          "from": "src/ui/controller/controller.ts",
+          "old": "destroy",
+          "new": "UiSessionLifetime.retire"
+        }
+      ]
+    },
+    "src/ui/controller/user-theme-dialog.ts": {
+      "task": "0913",
+      "origins": [
+        "src/ui/controller/controller-modals.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/navigation/selector-contracts.ts": {
+      "task": "0899",
+      "origins": [
+        "src/ui/navigation/selector-page.ts",
+        "src/ui/presentation/selector-theme.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/presentation/chat-surface-coordinator.ts": {
+      "task": "0911",
+      "origins": [
+        "src/ui/controller/controller.ts",
+        "src/ui/controller/controller-events.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/presentation/next-visual-contracts.ts": {
+      "task": "0905",
+      "origins": [
+        "src/ui/components/world/next-visual-layers.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/presentation/view-contracts.ts": {
+      "task": "0900",
+      "origins": [
+        "src/ui/presentation/presentation-service.ts",
+        "src/ui/presentation/background-service.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/presentation/view-format.ts": {
+      "task": "0900",
+      "origins": [
+        "src/ui/runtime/context.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/runtime-editor/action-bindings.ts": {
+      "task": "0925",
+      "origins": [
+        "src/ui/runtime-editor/actions.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/runtime-editor/codex/reading-session.ts": {
+      "task": "0926",
+      "origins": [
+        "src/ui/runtime-editor/actions.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/runtime-editor/create-world-area-edits.ts": {
+      "task": "0958",
+      "origins": [
+        "src/ui/runtime-editor/world-browser.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/runtime-editor/create-world-common-edits.ts": {
+      "task": "0958",
+      "origins": [
+        "src/ui/runtime-editor/world-browser.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/runtime-editor/create-world-definition-edits.ts": {
+      "task": "0958",
+      "origins": [
+        "src/ui/runtime-editor/world-browser.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/runtime-editor/create-world-spot-edits.ts": {
+      "task": "0958",
+      "origins": [
+        "src/ui/runtime-editor/world-browser.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/runtime-editor/world-browser-bindings.ts": {
+      "task": "0958",
+      "origins": [
+        "src/ui/runtime-editor/world-browser.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/runtime-editor/world-edit-model.ts": {
+      "task": "0958",
+      "origins": [
+        "src/ui/runtime-editor/world-browser.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/runtime-editor/world-edit-ports.ts": {
+      "task": "0958",
+      "origins": [
+        "src/ui/runtime-editor/world-browser.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/runtime-editor/world-form-bindings.ts": {
+      "task": "0925",
+      "origins": [
+        "src/ui/runtime-editor/actions.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/runtime/context-contracts.ts": {
+      "task": "0900",
+      "origins": [
+        "src/ui/runtime/context.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/startup/player-startup.ts": {
+      "task": "0906",
+      "origins": [
+        "src/ui/main.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/story-editor/author-story-analysis-session.ts": {
+      "task": "0921",
+      "origins": [
+        "src/ui/story-editor/controller.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/story-editor/binding-contracts.ts": {
+      "task": "0920",
+      "origins": [
+        "src/ui/story-editor/controller.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/ui/story-editor/controller.ts",
+          "old": "bindWorkspace",
+          "new": "BindingState"
+        }
+      ]
+    },
+    "src/ui/story-editor/binding-document.ts": {
+      "task": "0920",
+      "origins": [
+        "src/ui/story-editor/controller.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/ui/story-editor/controller.ts",
+          "old": "bindWorkspace",
+          "new": "documentClick"
+        },
+        {
+          "from": "src/ui/story-editor/controller.ts",
+          "old": "bindWorkspace",
+          "new": "documentInput"
+        }
+      ]
+    },
+    "src/ui/story-editor/binding-inspector.ts": {
+      "task": "0920",
+      "origins": [
+        "src/ui/story-editor/controller.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/story-editor/binding-node-interactions.ts": {
+      "task": "0920",
+      "origins": [
+        "src/ui/story-editor/controller.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/story-editor/binding-preview-reference.ts": {
+      "task": "0920",
+      "origins": [
+        "src/ui/story-editor/controller.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/ui/story-editor/controller.ts",
+          "old": "bindWorkspace",
+          "new": "previewReferenceClick"
+        }
+      ]
+    },
+    "src/ui/story-editor/directory-catalog-session.ts": {
+      "task": "0958",
+      "origins": [
+        "src/ui/story-editor/directory-management.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/story-editor/directory-design-draft.ts": {
+      "task": "0958",
+      "origins": [
+        "src/ui/story-editor/directory-management.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/story-editor/directory-explorer-rows.ts": {
+      "task": "0958",
+      "origins": [
+        "src/ui/story-editor/directory-management.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/story-editor/directory-mount.ts": {
+      "task": "0921",
+      "origins": [
+        "src/ui/story-editor/controller.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/ui/story-editor/controller.ts",
+          "old": "bindDirectoryInstance",
+          "new": "bindDirectoryMount"
+        }
+      ]
+    },
+    "src/ui/story-editor/directory-reference-projection.ts": {
+      "task": "0921",
+      "origins": [
+        "src/ui/story-editor/controller.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/ui/story-editor/controller.ts",
+          "old": "directoryReferences",
+          "new": "createDirectoryReferenceProjection"
+        }
+      ]
+    },
+    "src/ui/story-editor/entry-field-seeds.ts": {
+      "task": "0922",
+      "origins": [
+        "src/ui/story-editor/working-entry-outcomes.ts",
+        "src/ui/story-editor/authoring-view.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/story-editor/flag-inspector.ts": {
+      "task": "0923",
+      "origins": [
+        "src/ui/story-editor/controller.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/story-editor/preview-session.ts": {
+      "task": "0923",
+      "origins": [
+        "src/ui/story-editor/controller.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/story-editor/property-inspector.ts": {
+      "task": "0923",
+      "origins": [
+        "src/ui/story-editor/controller.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/story-editor/region-binding.ts": {
+      "task": "0920",
+      "origins": [
+        "src/ui/story-editor/controller.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/story-editor/source-session.ts": {
+      "task": "0919",
+      "origins": [
+        "src/ui/story-editor/controller.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/story-editor/working-document-save-session.ts": {
+      "task": "0919",
+      "origins": [
+        "src/ui/story-editor/controller.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/ui/story-editor/controller.ts",
+          "old": "saveWorkingDocument",
+          "new": "StoryWorkingDocumentSaveSession"
+        }
+      ]
+    },
+    "src/ui/story-editor/working-node-commands.ts": {
+      "task": "0922",
+      "origins": [
+        "src/ui/story-editor/controller.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/ui/story-editor/controller.ts",
+          "old": "editWorkingNodeOrder",
+          "new": "planWorkingNodeOrder"
+        }
+      ]
+    },
+    "src/ui/update/map-region-updates.ts": {
+      "task": "0908",
+      "origins": [
+        "src/ui/controller/controller.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/ui/controller/controller.ts",
+          "old": "applyUIUpdate",
+          "new": "updateMapEntry"
+        },
+        {
+          "from": "src/ui/controller/controller.ts",
+          "old": "applyUIUpdate",
+          "new": "updateMapRegion"
+        }
+      ]
+    },
+    "src/ui/update/ui-update-executor.ts": {
+      "task": "0908",
+      "origins": [
+        "src/ui/controller/controller.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/ui/controller/controller.ts",
+          "old": "applyUIUpdate",
+          "new": "UIUpdateExecutor.apply"
+        }
+      ]
+    },
+    "src/ui/workspace/app-route.ts": {
+      "task": "0890",
+      "origins": [
+        "src/ui/components/shared/app-shell.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/workspace/author-file-actions.ts": {
+      "task": "0918",
+      "origins": [
+        "src/ui/controller/controller.ts",
+        "src/ui/workspace/pack-working-files.ts",
+        "src/ui/workspace/pack-working-definitions.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/ui/controller/controller.ts",
+          "old": "openAuthorDeclaration",
+          "new": "AuthorFileActions"
+        }
+      ]
+    },
+    "src/ui/workspace/author-view-contracts.ts": {
+      "task": "0904",
+      "origins": [
+        "src/ui/workspace/author-file-versions.ts",
+        "src/ui/workspace/author-declaration-controls.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/workspace/editor-workbench-host.ts": {
+      "task": "0916",
+      "origins": [
+        "src/ui/controller/controller.ts",
+        "src/ui/workspace/editor-workbench.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/ui/controller/controller.ts",
+          "old": "bindEditorWorkbench",
+          "new": "mountEditorWorkbench"
+        }
+      ]
+    },
+    "src/ui/workspace/entity-sources.ts": {
+      "task": "0918",
+      "origins": [
+        "src/ui/controller/controller.ts",
+        "src/ui/runtime-editor/actions.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/ui/controller/controller.ts",
+          "old": "refreshEntityDocument",
+          "new": "EntityWorkbenchActions"
+        }
+      ]
+    },
+    "src/ui/workspace/game-page-contracts.ts": {
+      "task": "0899",
+      "origins": [
+        "src/ui/workspace/game-page-renderers.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/workspace/game-page-policy.ts": {
+      "task": "0899",
+      "origins": [
+        "src/ui/workspace/game-page-renderers.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/workspace/game-page-preference.ts": {
+      "task": "0899",
+      "origins": [
+        "src/ui/workspace/game-page-renderers.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/workspace/next-page-appearance.ts": {
+      "task": "0912",
+      "origins": [
+        "src/ui/controller/controller.ts",
+        "src/ui/controller/controller-theme.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/workspace/next-play-scene-contract.ts": {
+      "task": "0899",
+      "origins": [
+        "src/ui/workspace/next-play-scene.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/workspace/page-local-state.ts": {
+      "task": "0898",
+      "origins": [
+        "src/ui/components/shared/app-shell.ts",
+        "src/ui/components/character/next-gacha-page.ts",
+        "src/ui/components/settings/next-settings-page.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/workspace/page-mount-transaction.ts": {
+      "task": "0910",
+      "origins": [
+        "src/ui/controller/controller.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/ui/controller/controller.ts",
+          "old": "renderApp",
+          "new": "mountWorkspacePage"
+        }
+      ]
+    },
+    "src/ui/workspace/panel-state.ts": {
+      "task": "0898",
+      "origins": [
+        "src/ui/components/shared/app-shell.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/workspace/player-region-refresh.ts": {
+      "task": "0914",
+      "origins": [
+        "src/ui/controller/controller.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/ui/controller/controller.ts",
+          "old": "refreshCurrentSpotCards",
+          "new": "refreshBoundRegion"
+        },
+        {
+          "from": "src/ui/controller/controller.ts",
+          "old": "refreshCurrentAreaNav",
+          "new": "refreshBoundRegion"
+        }
+      ]
+    },
+    "src/ui/workspace/retained-page-projection.ts": {
+      "task": "0910",
+      "origins": [
+        "src/ui/controller/controller.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/ui/controller/controller.ts",
+          "old": "refreshMountedNextGamePage",
+          "new": "refreshMountedPage"
+        }
+      ]
+    },
+    "src/ui/workspace/system-page-state.ts": {
+      "task": "0915",
+      "origins": [
+        "src/ui/controller/controller.ts"
+      ],
+      "relation": "拆分/迁入",
+      "symbolAliases": [
+        {
+          "from": "src/ui/controller/controller.ts",
+          "old": "renderApp",
+          "new": "prepareServicePageFacts"
+        }
+      ]
+    },
+    "src/ui/workspace/workspace-frame-contracts.ts": {
+      "task": "0899",
+      "origins": [
+        "src/ui/components/shared/workspace-frame.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/workspace/workspace-navigation.ts": {
+      "task": "0909",
+      "origins": [
+        "src/ui/controller/controller.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "src/ui/workspace/workspace-state.ts": {
+      "task": "0898",
+      "origins": [
+        "src/ui/components/shared/app-shell.ts"
+      ],
+      "relation": "拆分/迁入"
+    },
+    "tests/data/datapack/registry-validation-order.test.ts": {
+      "task": "0896",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engine/effects/frame-yields.test.ts": {
+      "task": "0894",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engine/expression/read-evaluation.test.ts": {
+      "task": "0893",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engineering-modularization/chat-surface-owner.test.ts": {
+      "task": "0911",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engineering-modularization/commerce-action-ports.test.ts": {
+      "task": "0902",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engineering-modularization/economy-unit-planners.test.ts": {
+      "task": "0937",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engineering-modularization/game-instance-composition.test.ts": {
+      "task": "0928",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engineering-modularization/gameplay-b-ui-plans.test.ts": {
+      "task": "0957",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engineering-modularization/map-ag1-phase-golden.test.ts": {
+      "task": "0948",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engineering-modularization/map-author-validation.test.ts": {
+      "task": "0947",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engineering-modularization/map-effect-phases-golden.test.ts": {
+      "task": "0949",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engineering-modularization/map-grouped-phase.test.ts": {
+      "task": "0949",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engineering-modularization/map-restore-receipt-golden.test.ts": {
+      "task": "0950",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engineering-modularization/operation-boundary.test.ts": {
+      "task": "0953",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engineering-modularization/package-storage-capability.test.ts": {
+      "task": "0933",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engineering-modularization/runtime-ownership-cleanup.test.ts": {
+      "task": "0929",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engineering-modularization/story-directory-mount.test.ts": {
+      "task": "0921",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engineering-modularization/story-editor-command-plans.test.ts": {
+      "task": "0922",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engineering-modularization/story-entry-eligibility.test.ts": {
+      "task": "0940",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engineering-modularization/story-isolated-preview.test.ts": {
+      "task": "0946",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engineering-modularization/story-lifecycle-identity.test.ts": {
+      "task": "0942",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engineering-modularization/story-preview-inspector-ownership.test.ts": {
+      "task": "0923",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engineering-modularization/story-projection-golden.test.ts": {
+      "task": "0958",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engineering-modularization/story-recovery-golden.test.ts": {
+      "task": "0945",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/engineering-modularization/story-source-session.test.ts": {
+      "task": "0919",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/tooling/architecture-atlas.test.ts": {
+      "task": "0889",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/ui/controller/leaf-editor-inputs.test.ts": {
+      "task": "0901",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/ui/interaction/hud-lifetime.test.ts": {
+      "task": "0912",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/ui/runtime-editor/codex-reading-session.test.ts": {
+      "task": "0926",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/ui/runtime-editor/runtime-editor-bindings.test.ts": {
+      "task": "0925",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/ui/startup/player-startup.test.ts": {
+      "task": "0906",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/ui/theme/visual-read-ports.test.ts": {
+      "task": "0905",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/ui/workspace/editor-workbench-host.test.ts": {
+      "task": "0916",
+      "origins": [],
+      "relation": "新增验证"
+    },
+    "tests/ui/workspace/panel-state.test.ts": {
+      "task": "0898",
+      "origins": [],
+      "relation": "新增验证"
+    }
+  },
+  "retired": {
+    "src/ui/columns/authored-story-catalog.ts": {
+      "task": "0915",
+      "targets": [
+        "src/arona-clicker/content/story/authored-story-catalog.ts"
+      ],
+      "reason": "旧路径纯转发退役；真实调用者直接读取领域目录。"
+    },
+    "src/arona-clicker/runtime/story-node-playback.ts": {
+      "task": "0943",
+      "targets": [],
+      "reason": "无跟踪消费者的旧工厂退役；正式 StoryNodePlayer 与 contract 并非新替身。"
+    }
+  },
+  "intermediateRetired": {
+    "src/ui/controller/action-ports.ts": {
+      "task": "0902",
+      "origins": [
+        "src/ui/controller/controller.ts",
+        "src/ui/controller/controller-actions-inventory.ts",
+        "src/ui/controller/controller-actions-contacts.ts"
+      ],
+      "relation": "拆分/迁入",
+      "retiredTask": "0958",
+      "targets": [
+        "src/ui/controller/controller.ts"
+      ],
+      "reason": "原阶段的实际 capability 装配移入唯一组合入口，旧中间源码不再存在。"
+    },
+    "src/ui/controller/area-map-host.ts": {
+      "task": "0914",
+      "origins": [
+        "src/ui/controller/controller.ts",
+        "src/ui/workspace/area-map-controller.ts"
+      ],
+      "relation": "拆分/迁入",
+      "retiredTask": "0958",
+      "targets": [
+        "src/ui/controller/controller.ts"
+      ],
+      "reason": "原阶段的实际 capability 装配移入唯一组合入口，旧中间源码不再存在。"
+    },
+    "src/ui/controller/author-file-actions.ts": {
+      "task": "0918",
+      "origins": [
+        "src/ui/controller/controller.ts",
+        "src/ui/workspace/pack-working-files.ts",
+        "src/ui/workspace/pack-working-definitions.ts"
+      ],
+      "relation": "拆分/迁入",
+      "retiredTask": "0958",
+      "targets": [
+        "src/ui/controller/controller.ts"
+      ],
+      "reason": "原阶段的实际 capability 装配移入唯一组合入口，旧中间源码不再存在。"
+    },
+    "src/ui/controller/controller-service-ports.ts": {
+      "task": "0904",
+      "origins": [
+        "src/ui/controller/controller.ts"
+      ],
+      "relation": "拆分/迁入",
+      "retiredTask": "0958",
+      "targets": [
+        "src/ui/controller/controller.ts"
+      ],
+      "reason": "原阶段的实际 capability 装配移入唯一组合入口，旧中间源码不再存在。"
+    },
+    "src/ui/controller/next-page-bindings.ts": {
+      "task": "0902",
+      "origins": [
+        "src/ui/controller/controller.ts",
+        "src/ui/workspace/game-page-renderers.ts"
+      ],
+      "relation": "拆分/迁入",
+      "retiredTask": "0958",
+      "targets": [
+        "src/ui/controller/controller.ts"
+      ],
+      "reason": "原阶段的实际 capability 装配移入唯一组合入口，旧中间源码不再存在。"
+    }
+  }
+}

@@ -1,0 +1,261 @@
+{
+  "before": {
+    "sourceFiles": {
+      "ui": {
+        "src/ui/components/inventory/next-inventory-page.ts": {
+          "beforeLines": 173,
+          "afterLines": 173,
+          "beforeSHA256": "1c1d2e68ccd35cdb79bb655329dbc836658ff6b1e55b03ae248599019da3727a"
+        },
+        "src/ui/controller/controller-actions-inventory.ts": {
+          "beforeLines": 586,
+          "afterLines": 587,
+          "beforeSHA256": "767a29398daa6e5ddc337b81dc884109177092c0b44f8115dede8e04f0960589"
+        }
+      },
+      "editor": {
+        "src/ui/story-editor/property-fields.ts": {
+          "beforeLines": 637,
+          "afterLines": 638,
+          "beforeSHA256": "0aff7dd5a1402d4f882ae587fe4b8d73878ae5b3d7488695f367e5e242f93bc1"
+        },
+        "src/ui/story-editor/controller.ts": {
+          "beforeLines": 6440,
+          "afterLines": 6441,
+          "beforeSHA256": "41d9104fe614ad034c32a8d71836db3ab219d25c7c5a0518b1bc06c9d6b65d39"
+        }
+      },
+      "map": {
+        "src/data-services/contracts/gameplay-map.ts": {
+          "beforeLines": 557,
+          "afterLines": 557,
+          "beforeSHA256": "e5663f77088b793433bbbff058f51bee1b60491a0dcc064265a442aea1e782e1"
+        },
+        "src/data-services/registry/registry-validate.ts": {
+          "beforeLines": 1598,
+          "afterLines": 1598,
+          "beforeSHA256": "1d8f51e1081bd51ea5e2d48c2053d3f301dcc7a1f9fe8e764a6fbd9a56d991b1"
+        },
+        "src/arona-clicker/services/map/gameplay-b-target-selection.ts": {
+          "beforeLines": 42,
+          "afterLines": 42,
+          "beforeSHA256": "3792cab76ed12cd47b0d50730a0bee8aee74e224e2b42b454adc4a4e2ba85cff"
+        },
+        "src/arona-clicker/services/map/gameplay-b-action-preview-resolver.ts": {
+          "beforeLines": 932,
+          "afterLines": 932,
+          "beforeSHA256": "2842bc794ca5f2fb1ee2a5d77893cd65e0e0bd80b55911e620ebdd683d452d35"
+        }
+      }
+    },
+    "results": {
+      "ui": {
+        "exit": 0,
+        "log": "before-ui.log"
+      },
+      "editor": {
+        "exit": 1,
+        "log": "before-editor.log"
+      },
+      "map": {
+        "exit": 0,
+        "log": "before-map.log"
+      },
+      "schema": {
+        "exit": 0,
+        "log": "before-schema.log"
+      },
+      "tsc": {
+        "exit": 0,
+        "log": "before-tsc.log"
+      }
+    },
+    "latest": {
+      "ui": {
+        "passed": 1,
+        "exit": 0,
+        "log": "before-ui.log"
+      },
+      "editor": {
+        "passed": 1,
+        "exit": 0,
+        "log": "before-editor-rerun.log"
+      },
+      "map": {
+        "passed": 1,
+        "exit": 0,
+        "log": "before-map.log"
+      },
+      "schema": {
+        "exit": 0,
+        "log": "before-schema.log"
+      },
+      "tsc": {
+        "exit": 0,
+        "log": "before-tsc.log"
+      }
+    },
+    "baselineCommit": "b1796308"
+  },
+  "after": {
+    "sourceFiles": {
+      "ui": {
+        "src/ui/components/inventory/next-inventory-page.ts": {
+          "beforeLines": 175,
+          "afterLines": 175,
+          "beforeSHA256": "f9227cd99df2fc3f21e197f7e85f359677131e3f88dac83551fb85aee3ee20ef"
+        },
+        "src/ui/controller/controller-actions-inventory.ts": {
+          "beforeLines": 304,
+          "afterLines": 305,
+          "beforeSHA256": "85bd1cf9f879e681d02699982ae39fb6e60d9703d2f33624cb2a2a63943fe5c8"
+        }
+      },
+      "editor": {
+        "src/ui/story-editor/property-fields.ts": {
+          "beforeLines": 638,
+          "afterLines": 639,
+          "beforeSHA256": "36a8c68a90f66ce9d1636375dc68e53e461227afd4ebcbce12b2ea5ebfe22ea5"
+        },
+        "src/ui/story-editor/property-inspector.ts": {
+          "beforeLines": 270,
+          "afterLines": 271,
+          "beforeSHA256": "13c5f0e9a64168d0cba14ebf81274a3b46ee2e0f1056a795e6deb5f413af2fc6"
+        }
+      },
+      "map": {
+        "src/data-services/contracts/gameplay-map.ts": {
+          "beforeLines": 557,
+          "afterLines": 557,
+          "beforeSHA256": "e5663f77088b793433bbbff058f51bee1b60491a0dcc064265a442aea1e782e1"
+        },
+        "src/data-services/validation/gameplay-map-action-catalog.ts": {
+          "beforeLines": 195,
+          "afterLines": 195,
+          "beforeSHA256": "671f613d0e5a35aab4107a21ce351a3c88e094d962eb0e63688008eb3df94e39"
+        },
+        "src/arona-clicker/services/map/gameplay-b-target-selection.ts": {
+          "beforeLines": 47,
+          "afterLines": 47,
+          "beforeSHA256": "1c74d23662eb1893e86cb371c4c64a89e10841c11a057808a030ba6a5c901d1e"
+        }
+      }
+    },
+    "results": {
+      "ui": {
+        "exit": 0,
+        "log": "after-ui.log"
+      },
+      "editor": {
+        "exit": 1,
+        "log": "after-editor.log"
+      },
+      "map": {
+        "exit": 0,
+        "log": "after-map.log"
+      },
+      "schema": {
+        "exit": 0,
+        "log": "after-schema.log"
+      },
+      "tsc": {
+        "exit": 2,
+        "log": "after-tsc.log"
+      }
+    },
+    "latest": {
+      "ui": {
+        "passed": 2,
+        "exit": 0,
+        "log": "after-ui.log"
+      },
+      "editor": {
+        "passed": 2,
+        "exit": 0,
+        "log": "after-editor-final.log"
+      },
+      "map": {
+        "passed": 1,
+        "exit": 0,
+        "log": "after-map.log"
+      },
+      "schema": {
+        "exit": 0,
+        "log": "after-schema.log"
+      },
+      "tsc": {
+        "exit": 0,
+        "log": "after-tsc-rerun.log"
+      }
+    },
+    "groupBase": "9bc9a98d",
+    "unrelatedRuntimeRefresh": {
+      "beforeSHA256": "b50defb2ee03918fa4f4fa9d469c211347489faec57dc19c53f10990f1c985cd",
+      "afterSHA256": "d2a14fffb6b195016885518b8e61ea0d1cca4eba2e235d98041fe2d76f7d6332"
+    }
+  },
+  "initialFailures": [
+    "before/after editor initial test omitted composer text+sender so no talklet created. Same source extension and assertions pass with corrected fixture. Final adds local typed handler check.",
+    "after tsc initial sampled concurrent runtime.ts candidate possibly undefined (5 diagnostics); unrelated runtime narrowing only refreshed after correction, exact source SHA256 below. Rerun exit0; experimental paths unchanged."
+  ],
+  "staticReach": [
+    {
+      "sample": "inventory",
+      "before": {
+        "roots": 2,
+        "lines": 759,
+        "directMixed": 22,
+        "transitiveMixed": 825,
+        "transitiveValues": 56
+      },
+      "after": {
+        "roots": 2,
+        "lines": 479,
+        "directMixed": 20,
+        "transitiveMixed": 445,
+        "transitiveValues": 44
+      }
+    },
+    {
+      "sample": "editor",
+      "before": {
+        "roots": 2,
+        "lines": 7079,
+        "directMixed": 115,
+        "transitiveMixed": 825,
+        "transitiveValues": 227
+      },
+      "after": {
+        "roots": 2,
+        "lines": 910,
+        "directMixed": 31,
+        "transitiveMixed": 744,
+        "transitiveValues": 187
+      }
+    },
+    {
+      "sample": "map",
+      "before": {
+        "roots": 4,
+        "lines": 3129,
+        "directMixed": 31,
+        "transitiveMixed": 101,
+        "transitiveValues": 46
+      },
+      "after": {
+        "roots": 3,
+        "lines": 799,
+        "directMixed": 7,
+        "transitiveMixed": 5,
+        "transitiveValues": 3
+      }
+    }
+  ],
+  "generatedSchema": {
+    "generatorExitBefore": 0,
+    "generatorExitAfter": 0,
+    "fields": 48,
+    "graphNodes": 1238,
+    "newEnumInBoth": true
+  }
+}

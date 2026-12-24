@@ -1,0 +1,334 @@
+{
+  "candidate": "d047973b760148fe6bca01708d34542f9d154ee1",
+  "original": "b1796308daea81670ababd5aca2b7be8748257f6",
+  "browser": "HeadlessChrome/158.0.8127.0",
+  "provenance": "Isolated local browser profiles. Original source snapshot is git archive b179, no nested .git, so harness-reported git HEAD in historical JSON is outer checkout and not original source identity; confirmed original controller.ts, story-service.ts and world-browser.ts sha256 match b179 tree. Raw artifacts are local .test-artifacts or temporary logs, not all tracked.",
+  "office": {
+    "status": "pass",
+    "method": "actual built /game with native lobby controls, DOM click for settings/save/load, scripted two tick fixture and virtual offline clock",
+    "candidate": {
+      "source": {
+        "path": ".test-artifacts/0961-final-office-save.log",
+        "sha256": "2b1535632865e7d6c49e325c63f54e657e66363efba0e539377e5646e266e155"
+      },
+      "enteredOffice": true,
+      "saveVersions": [
+        1,
+        2,
+        2,
+        3
+      ],
+      "coldSameAdoption": true,
+      "coldFrames": 2,
+      "coldPaused": true,
+      "offlineCredit": 36,
+      "parkedAndRetired": true,
+      "uncaught": 0
+    },
+    "group5": {
+      "source": {
+        "path": ".test-artifacts/g5-game-save.log",
+        "sha256": "9104b7cb1a91c3102e0ae5f2f664a1bbf9001a1151c7c8ddcff706a77df50f58"
+      },
+      "enteredOffice": true,
+      "saveVersions": [
+        1,
+        2,
+        2,
+        3
+      ],
+      "coldSameAdoption": true,
+      "coldFrames": 2,
+      "coldPaused": true,
+      "offlineCredit": 36,
+      "parkedAndRetired": true,
+      "uncaught": 0
+    }
+  },
+  "story": {
+    "status": "pass",
+    "method": "actual Base free recruitment and mounted DOM CDP clicks; read-only engine observations; no synthetic settlement",
+    "candidate": {
+      "source": {
+        "path": ".test-artifacts/game-story-final-product.json",
+        "sha256": "0b0265454eeca95b48b03f0511081fdc41cca89883e58b6b593f222bd0869ddc"
+      },
+      "reportedVersion": "d047973b760148fe6bca01708d34542f9d154ee1",
+      "verdict": {
+        "formalActiveCompleted": true,
+        "formalInvitationCompleted": true,
+        "sourceReturned": true,
+        "replayCompleted": true,
+        "scope": "ordinary Base only; other context/layout/replacement cases require independent real test fixture",
+        "sameRun": true,
+        "actionCount": 35
+      },
+      "continuation": {
+        "manualReturn": true,
+        "sameParentRun": true,
+        "selectedChoice": "选冰果汁吧。\n↗",
+        "matched": true
+      },
+      "monitor": {
+        "frames": 1178,
+        "mounts": 4,
+        "rendererChanges": 0,
+        "legacy": [],
+        "duplicate": []
+      },
+      "finalSettlements": [
+        {
+          "settlementStoryId": "base:story:shiroko_drink",
+          "entryId": "base:activestory:shiroko_drink"
+        },
+        {
+          "settlementStoryId": "base:story:shiroko_drink_invite",
+          "entryId": "base:passivestory:shiroko_drink_invite"
+        }
+      ],
+      "finalRenderer": "next",
+      "uncaught": 0,
+      "limitations": []
+    },
+    "group6": {
+      "source": {
+        "path": ".test-artifacts/game-story-after.json",
+        "sha256": "f22bcf14bbae5e448fca286cb91787aba259fb6f27bb7fbbe4a8134c453916e9"
+      },
+      "reportedVersion": "1ea99b26a4d7e6749da4e2e79018635127485693",
+      "verdict": {
+        "formalActiveCompleted": true,
+        "formalInvitationCompleted": true,
+        "sourceReturned": true,
+        "replayCompleted": true,
+        "scope": "ordinary Base only; other context/layout/replacement cases require independent real test fixture",
+        "sameRun": true,
+        "actionCount": 35
+      },
+      "continuation": {
+        "manualReturn": true,
+        "sameParentRun": true,
+        "selectedChoice": "选冰果汁吧。\n↗",
+        "matched": true
+      },
+      "monitor": {
+        "frames": 1193,
+        "mounts": 4,
+        "rendererChanges": 0,
+        "legacy": [],
+        "duplicate": []
+      },
+      "finalSettlements": [
+        {
+          "settlementStoryId": "base:story:shiroko_drink",
+          "entryId": "base:activestory:shiroko_drink"
+        },
+        {
+          "settlementStoryId": "base:story:shiroko_drink_invite",
+          "entryId": "base:passivestory:shiroko_drink_invite"
+        }
+      ],
+      "finalRenderer": "next",
+      "uncaught": 0,
+      "limitations": []
+    },
+    "original": {
+      "source": {
+        "path": ".test-artifacts/architecture-baseline-source/.test-artifacts/game-story-before.json",
+        "sha256": "d36c2518e69f036f386a0aabb489346624d8cc8d430603e7e62688ea5c323ec9"
+      },
+      "reportedVersion": "1ea99b26a4d7e6749da4e2e79018635127485693",
+      "verdict": {
+        "formalActiveCompleted": true,
+        "formalInvitationCompleted": true,
+        "sourceReturned": true,
+        "replayCompleted": true,
+        "scope": "ordinary Base only; other context/layout/replacement cases require independent real test fixture",
+        "sameRun": true,
+        "actionCount": 35
+      },
+      "continuation": {
+        "manualReturn": true,
+        "sameParentRun": true,
+        "selectedChoice": "选冰果汁吧。\n↗",
+        "matched": true
+      },
+      "monitor": {
+        "frames": 1211,
+        "mounts": 4,
+        "rendererChanges": 0,
+        "legacy": [],
+        "duplicate": []
+      },
+      "finalSettlements": [
+        {
+          "settlementStoryId": "base:story:shiroko_drink",
+          "entryId": "base:activestory:shiroko_drink"
+        },
+        {
+          "settlementStoryId": "base:story:shiroko_drink_invite",
+          "entryId": "base:passivestory:shiroko_drink_invite"
+        }
+      ],
+      "finalRenderer": "next",
+      "uncaught": 0,
+      "limitations": []
+    }
+  },
+  "shop": {
+    "status": "pass",
+    "method": "actual Base Theme Showcase production and two-line native UI checkout, no scripted business mutation",
+    "candidate": {
+      "source": {
+        "path": ".test-artifacts/game-shop-final-product.json",
+        "sha256": "413edf6c0f6f54c49510de0ccb3842192e706b9cc86dfb0bc7ee8bb0ccd3f82a"
+      },
+      "reportedVersion": "d047973b760148fe6bca01708d34542f9d154ee1",
+      "verdict": {
+        "cost": 105,
+        "receipt": "operation:0965633b-b187-41ad-8fb0-9e70f5a6e53a:42",
+        "drink": [
+          0,
+          1
+        ],
+        "premium": [
+          0,
+          1
+        ],
+        "lines": [
+          {
+            "entryId": "energy-drink",
+            "quantity": 1,
+            "purchasedBefore": 0,
+            "purchasedAfter": 1,
+            "remaining": 2
+          },
+          {
+            "entryId": "premium-drink",
+            "quantity": 1,
+            "purchasedBefore": 0,
+            "purchasedAfter": 1,
+            "remaining": 0
+          }
+        ],
+        "returnedFocus": "base:spot:theme_showcase_b"
+      },
+      "uncaught": 0
+    },
+    "original": {
+      "source": {
+        "path": ".test-artifacts/architecture-baseline-source/.test-artifacts/game-shop-night-reach.json",
+        "sha256": "ce8214f537ab2192c2ab75e4b57c839a4973154aaa93a615a8453dfe362ed30c"
+      },
+      "reportedVersion": "9bc9a98d0c7eae89fa8f69cc7b323b600fb5f1f7",
+      "verdict": {
+        "cost": 105,
+        "receipt": "operation:0b8e24ec-63ca-4468-ba19-9c79c538139f:42",
+        "drink": [
+          0,
+          1
+        ],
+        "premium": [
+          0,
+          1
+        ],
+        "lines": [
+          {
+            "entryId": "energy-drink",
+            "quantity": 1,
+            "purchasedBefore": 0,
+            "purchasedAfter": 1,
+            "remaining": 2
+          },
+          {
+            "entryId": "premium-drink",
+            "quantity": 1,
+            "purchasedBefore": 0,
+            "purchasedAfter": 1,
+            "remaining": 0
+          }
+        ],
+        "returnedFocus": "base:spot:theme_showcase_b"
+      },
+      "uncaught": 0
+    }
+  },
+  "authorVersions": {
+    "status": "partial",
+    "candidatePreview": {
+      "path": ".test-artifacts/0961-native-preview.log",
+      "sha256": "62bc988a17a09f4c85db3e4ab8f293f7c43ca46014f6ce5ac1f5db72741567f9"
+    },
+    "candidateReadiness": {
+      "path": ".test-artifacts/0961-versions-native.log",
+      "sha256": "498a9f3097b21d8feb1af5696b2194fda600454028e648f0d5fd001820051a61"
+    },
+    "group6Preview": {
+      "path": ".test-artifacts/g6-author-browser.log",
+      "sha256": "61b37a6973e7487fd2a8134a6252b09320326386946389f2bf0ce4f7d26e56e1"
+    },
+    "group4Full": {
+      "path": "/tmp/ac-night-group4-current-proof.log",
+      "sha256": "73b16725ce8dd6e830ce50142c8e467d48cbb929a663f099094569fb2eb34e70"
+    },
+    "originalFull": {
+      "path": "/tmp/ac-night-baseline-preview-proof.log",
+      "sha256": "fcc605bd118d27b509865209c4e44d0316a5314dbf234ad6f350c5223aaf6943"
+    },
+    "observed": "working B2 preview while adopted B1/adoption receipt unchanged; latest readiness baseline↔last-runnable with held read, no stale page publication; group4 and b179 full mixed current/baseline/last-runnable preview passed before same missing undo control",
+    "fullProof": "not pass; no visible [data-modal-action=\"undo\"]"
+  },
+  "nativeIndexedDB": {
+    "status": "pass",
+    "group5": {
+      "path": ".test-artifacts/g5-native-adoption.log",
+      "sha256": "3e990b76b986386c5b2adf58a081cfb712b5f3bb9a707299a153c1fd2ec82317"
+    },
+    "original": {
+      "path": ".test-artifacts/original-native-adoption.log",
+      "sha256": "12003f92428e1c4283e5fdd79f4ab3f56faccdde2aef1940d38d7a38fc1979ab"
+    },
+    "testsPerVersion": 5,
+    "method": "native Chromium IndexedDB integration, injected write/read failure matrix, not visible player actions"
+  },
+  "storyRouteCorner": {
+    "status": "pass",
+    "group6": {
+      "path": ".test-artifacts/g6-replay-route.log",
+      "sha256": "3307d96c58f827198f135fd098fc45e8bc11e60a61c5d23b1b5b1f26f0c81d1e"
+    },
+    "original": {
+      "path": "/tmp/ac-night-g6-original-story-replay.log",
+      "sha256": "62a3b790dd32db09b592dd97d2e300d16b8dd5884246ad7d83e6c28a143acccc"
+    },
+    "observed": "rejected/cancelled stay same deep directory; accepted routes once, returns on completion; separate scripted setup fixture, not ordinary player acquisition"
+  },
+  "gameplayB": {
+    "status": "partial",
+    "candidateVersion": "9bc9a98d (group7 stable archive; not rerun d047)",
+    "candidate": {
+      "path": "/tmp/ac-night-0957-native-map-stable2.log",
+      "sha256": "5637874df08b29e0c749f27045fc08e01e659813c9e7c46299df35cb4134efbb"
+    },
+    "original": {
+      "path": "/tmp/ac-night-0957-native-map-base-stable.log",
+      "sha256": "8f00c1957a6a2ef1dc067aee15128da89f0c78cb62d57a397ee4c728a06c26b0"
+    },
+    "method": "native pointer/keyboard over mounted Gameplay B temporary developer-console battle; setup only provisions owned students and bundled battle; no domain command used for gestures",
+    "checkpoints": {
+      "escapeCancel": true,
+      "wrongTargetNoChange": true,
+      "correctDrop": true,
+      "draftDelta": 1,
+      "formalCommitDelta": 0,
+      "resizeRetainedSelection": true,
+      "resizeDecorationsReleased": true
+    },
+    "failureBoth": "actual map back did not leave route; active-pointer exit/return unproved",
+    "operation": "not tested natively: no bundled playable Operation event/entry fixture"
+  },
+  "otherKnownLimits": [
+    "Explicit selector cold theme guard on b179 and group5 fails same Legacy selector background path; theme control hit CDP internal error; no full cold paint pass.",
+    "Native Story/Shop compare ordinary Base scenario only. Other Story target contexts, replacement, layout, Operation input and full author history undo remain unproved."
+  ]
+}
