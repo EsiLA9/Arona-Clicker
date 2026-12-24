@@ -10,7 +10,7 @@ import {verifyNativeFollowButton} from './theme-native-follow-proof.mjs';
 export async function runThemeSampleProof(api){
   const {send,evaluate,wait,clickVisible,ready,read,receiveFileChooser,watched}=api;
   const mod='theme-controls-0746-proof',id=mod+'@1.0.0',init=mod+':init:gallery',area=mod+':area:gallery',pool='base:gachapool:regular',q=JSON.stringify;
-  const archive=resolve('ai/initiatives/theme-controls/examples/0746-gallery/theme-controls-0746-proof.zip');
+  const archive=resolve('tools/examples/0746-gallery/theme-controls-0746-proof.zip');
   const report={head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),dirty:Boolean(execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).trim()),archive,sha256:createHash('sha256').update(await readFile(archive)).digest('hex'),browser:await evaluate('({agent:navigator.userAgent,viewport:[innerWidth,innerHeight],dpr:devicePixelRatio})'),rows:[],screenshots:[],passed:false};
   const visible=s=>evaluate('Array.from(document.querySelectorAll('+q(s)+')).some(e=>!e.disabled&&e.getBoundingClientRect().width>0&&e.checkVisibility())');
   const settle=()=>evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(r,240))))');

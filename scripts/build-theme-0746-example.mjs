@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {createServer} from 'vite';
 const root=fileURLToPath(new URL('../',import.meta.url));
-const example=path.join(root,'ai/initiatives/theme-controls/examples/0746-gallery');
+const example=path.join(root,'tools/examples/0746-gallery');
 const args=process.argv.slice(2);
 if(args.length>1||args.some(arg=>!['--write','--check'].includes(arg)))throw Error('Use --write or --check.');
 const server=await createServer({root,configFile:false,server:{middlewareMode:true,hmr:false,watch:null},appType:'custom'});

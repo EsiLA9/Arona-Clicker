@@ -33,3 +33,24 @@ npm run archive:docs -- read ai/archive/inbox/2026-12-18/inventory.json
 npm run archive:docs -- read ai/archive/inbox/2026-12-18/ai/initiatives/module-health/README.md
 npm run archive:docs -- read ai/plan/task-0577-ui-fixtures.md
 ```
+
+## 2026-12-24 重构前全量封存
+
+基线 `6f8884d9`。本批按负责人授权一次性封存 33 个专题、205 个 Task 及配套资料，共 452 个文件。原有 31 个有效专题、2 个暂缓专题，Task 中 68 个待处理、16 个进行中、2 个暂缓、119 个待验收。202 个 Task 保留所属专题，3 个未归组。待审材料仍属待审，未代签验收或取消任务。此前各批遗留计划停止沿用，后续按新授权立项。
+
+正式 Task 沿用包内原路径。其他文件在批次目录下保留原目录结构，包括原始索引、Focus、专题清单和 temp。批次清单按原路径记录包内位置、字节数与 SHA-256。0746 展厅的可用副本见 [独立样例](../../tools/examples/0746-gallery/README.md)。
+
+```powershell
+npm run archive:docs -- read ai/archive/inbox/2026-12-24-refactor/inventory.json
+npm run archive:docs -- read ai/archive/inbox/2026-12-24-refactor/ai/initiatives/README.md
+npm run archive:docs -- read ai/plan/task-0776-demo-art-review.md
+```
+
+## 工作台历史记录
+
+旧索引提及的 0502 和 0517 正文未收录在现存 ZIP 中。可从移除这两个文件之前的 Git 版本读取。
+
+```powershell
+git show ed64c401:ai/plan/task-0502-workbench-blank-instance.md
+git show ed64c401:ai/plan/task-0517-workbench-interaction-reflection.md
+```
