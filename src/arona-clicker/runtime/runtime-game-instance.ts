@@ -1,3 +1,4 @@
+import { createMapEntryQuery } from '../services/map/projection/map-entry';
 import { prepareCurrentRestoreDomains } from './prepare-current-restore';
 import { createRuntimeVariantBindings } from './runtime-variant-binding';
 import { readResourceAt } from '../state/resource-balances';
@@ -57,7 +58,7 @@ import { buildAchievementView } from '../read-model/achievement-view';
 import type { AchievementViewItem } from '../read-model/achievement-view';
 import { OperationObservationStore } from '../services/operation/operation-observation';
 import type { OperationObservation, OperationObservationInput } from '../contracts/operation/operation-observation';
-import type { MapEntryPartyMemberView, MapEntryView } from '../contracts/map/map-entry';
+import type { MapEntryPartyMemberView } from '../contracts/map/map-entry';
 import type { MapRun, MapRunEncounterCommitCommand, MapRunEncounterDraftToken, MapRunPartyMember, MapRunEncounterSourcePreview, MapRunEncounterSourceTarget, MapRunShopDraftToken } from '../contracts/map/map-run';
 import type { MapRunQuery } from '../contracts/runtime/runtime';
 import { OperationRuntimeService, type PreparedOperationRestore } from '../services/operation/operation-runtime-service';
@@ -65,7 +66,8 @@ import { createOperationEntry } from '../services/operation/operation-entry-serv
 import type { OperationEntryFacade, OperationRecovery } from '../services/operation/operation-entry-service';
 import type { OperationContentResolver } from '../contracts/operation/operation-content-resolver';
 import { createRegistryOperationContentResolver } from '../services/operation/registry-operation-content-resolver';
-import { MapRunError, MapRunService, type PreparedMapRunRestore } from '../services/map/map-run-service';
+import { MapRunService } from '../services/map/map-run-service';
+import { MapRunError, type PreparedMapRunRestore } from '../services/map/map-run-model';
 import type { MapRunCardRef } from '../contracts/map/map-cards';
 import { createRegistryMapContentResolver } from '../services/map/registry-map-content-resolver';
 import type { MapContentResolver } from '../contracts/map/map-content-resolver';
@@ -319,7 +321,13 @@ export class GameInstance {
           inventoryCount: this._state.inventory[id] ?? 0, useConditionSatisfied,
         };
       },
-    }), id => this.getMapEntryView(id));
+    }), createMapEntryQuery({
+      resolve: key => this.#mapContentResolver.resolve(key),
+      partyAdmission: members => this.resolveMapPartyAdmission(members),
+      activeRun: () => this.#mapRunOwner.getSnapshot(),
+      entry: key => this.#mapRunOwner.getEntrySnapshot(key),
+      admittedMember: (character, variant) => this.projectMapEntryPartyMember(character, variant, 'admitted'),
+    }));
     // Resolver data is trusted constructor input; AC ownership queries always come from this instance.
     const registryOperations = createRegistryOperationContentResolver(this.registry);
     const customOperations = options.operationContentResolver;
@@ -484,123 +492,6 @@ export class GameInstance {
     const run = this.#mapRunOwner.start(mapId, admittedParty);
     this.#trainingScenario = null;
     return run;
-  }
-
-  private getMapEntryView(mapId: string): MapEntryView {
-    const definition = this.#mapContentResolver.resolve(mapId);
-    if (!definition || definition.id !== mapId) {
-      return Object.freeze({
-        mapId,
-        name: null,
-        mode: 'unavailable',
-        reason: 'map-not-found',
-        partyMode: 'fixed',
-        party: Object.freeze([]),
-        playerCost: null,
-        actorResources: Object.freeze([]),
-        teamResources: Object.freeze([]),
-      });
-    }
-
-    const entryInfo = definition.entryInfo
-      ? Object.freeze({
-          ...(definition.entryInfo.description === undefined ? {} : { description: definition.entryInfo.description }),
-          ...(definition.entryInfo.tips === undefined ? {} : { tips: Object.freeze([...definition.entryInfo.tips]) }),
-        })
-      : undefined;
-    const initialHpByCharacter = new Map(definition.initialPartyHp.map(row => [row.characterId, row]));
-    const freshParty = this.resolveMapPartyAdmission(definition.partyCharacterIds).map(member => {
-      const hp = initialHpByCharacter.get(member.characterId);
-      return Object.freeze({
-        ...member,
-        ...(hp ? { initialHp: hp.initialHp, maxHp: hp.maxHp } : {}),
-      });
-    });
-    const actorResources = Object.freeze((definition.initialActorResources ?? []).map(row => Object.freeze({
-      characterId: row.characterId,
-      resourceId: row.resourceId,
-      value: row.value,
-    })));
-    const teamResources = Object.freeze((definition.initialTeamResources ?? []).map(row => Object.freeze({
-      resourceId: row.resourceId,
-      value: row.value,
-    })));
-    const activeRun = this.#mapRunOwner.getSnapshot();
-
-    if (activeRun?.mapId === mapId) {
-      const snapshot = this.#mapRunOwner.getEntrySnapshot(activeRun.runId);
-      if (!snapshot || snapshot.run.mapId !== mapId) {
-        return Object.freeze({
-          mapId,
-          name: definition.name,
-          ...(entryInfo ? { entryInfo } : {}),
-          mode: 'unavailable',
-          reason: 'run-content-unavailable',
-          partyMode: 'fixed',
-          party: Object.freeze([]),
-          playerCost: null,
-          actorResources: Object.freeze([]),
-          teamResources: Object.freeze([]),
-        });
-      }
-      const hpByCharacter = new Map(snapshot.partyHp.map(row => [row.characterId, row]));
-      const party = Object.freeze(snapshot.run.party.map(member => Object.freeze({
-        ...this.projectMapEntryPartyMember(member.characterId, member.variantId, 'admitted'),
-        ...(hpByCharacter.has(member.characterId) ? {
-          currentHp: hpByCharacter.get(member.characterId)!.currentHp,
-          maxHp: hpByCharacter.get(member.characterId)!.maxHp,
-        } : {}),
-      })));
-      return Object.freeze({
-        mapId,
-        name: snapshot.mapName,
-        ...(snapshot.entryInfo ? { entryInfo: snapshot.entryInfo } : {}),
-        mode: 'resume',
-        partyMode: 'fixed',
-        party,
-        playerCost: snapshot.run.playerCost,
-        actorResources: Object.freeze(snapshot.run.actorResources.map(row => Object.freeze({ ...row }))),
-        teamResources: Object.freeze(snapshot.run.teamResources.map(row => Object.freeze({ ...row }))),
-        progress: Object.freeze({
-          runId: snapshot.run.runId,
-          currentNodeId: snapshot.run.currentNodeId,
-          currentNodeTitle: snapshot.currentNodeTitle,
-          ...(snapshot.activity ? { activity: snapshot.activity } : {}),
-          ...(snapshot.round === undefined ? {} : { round: snapshot.round }),
-        }),
-      });
-    }
-
-    if (activeRun) {
-      const blockingSnapshot = this.#mapRunOwner.getEntrySnapshot(activeRun.runId);
-      return Object.freeze({
-        mapId,
-        name: definition.name,
-        ...(entryInfo ? { entryInfo } : {}),
-        mode: 'blocked',
-        reason: 'other-map-active',
-        ...(blockingSnapshot ? { blockedByMapName: blockingSnapshot.mapName } : { blockedByMapName: activeRun.mapId }),
-        partyMode: 'fixed',
-        party: Object.freeze(freshParty),
-        playerCost: definition.initialPlayerCost,
-        actorResources,
-        teamResources,
-      });
-    }
-
-    const partyEligible = freshParty.every(member => member.admission === 'admitted');
-    return Object.freeze({
-      mapId,
-      name: definition.name,
-      ...(entryInfo ? { entryInfo } : {}),
-      mode: partyEligible ? 'fresh' : 'blocked',
-      ...(partyEligible ? {} : { reason: 'party-ineligible' as const }),
-      partyMode: 'fixed',
-      party: Object.freeze(freshParty),
-      playerCost: definition.initialPlayerCost,
-      actorResources,
-      teamResources,
-    });
   }
 
   /** Restarts the matching MapRun from its Map start using the same admitted party. */

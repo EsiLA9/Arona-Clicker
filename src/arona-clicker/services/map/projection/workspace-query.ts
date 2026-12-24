@@ -1,15 +1,13 @@
-import type { MapRun, MapRunEncounterDraftToken } from '../../../contracts/map/map-run';
+import type { MapRun, MapRunEncounterCommitPreview, MapRunEncounterDraftToken } from '../../../contracts/map/map-run';
 import type {
   MapRunEncounterWorkspaceView,
   MapRunQuery,
   MapRunWorkspaceView,
   MapWorkspaceEdgeView,
-  MapWorkspaceNodeView,
 } from '../../../contracts/runtime/runtime';
-import type { MapRunService } from '../map-run-service';
 import { isGameplayMapEdgeConditionSatisfied } from '../map-edge-conditions';
 import { projectMapRelations } from '../map-relation-projector';
-import type { MapRunCardRef } from '../../../contracts/map/map-cards';
+import type { MapRunCardInstance, MapRunCardRef } from '../../../contracts/map/map-cards';
 import type { GameplayBActionPreview } from '../gameplay-b-action-preview-resolver';
 import type { MapContentResolver } from '../../../contracts/map/map-content-resolver';
 import type { MapEntryView } from '../../../contracts/map/map-entry';
@@ -17,11 +15,15 @@ import { projectCurrentMapEncounter, projectEncounterWorkspace } from './encount
 import { projectEncounterSources, type SourceItemView } from './source-view';
 import { projectActivities, projectShop } from './activity-view';
 import { projectFailure } from './result-view';
-import { mapNodeActivityTitles } from './view-helpers';
+import { projectMapNode } from './view-helpers';
 
 interface MapProjectionContext {
-  owner: Pick<MapRunService, 'getCards' | 'resolveCardReference' | 'getSnapshot' | 'getResult'
-    | 'getFailureResult' | 'previewActions' | 'previewEncounterCommit' | 'previewActionReplacement'>;
+  owner: Pick<MapRunQuery, 'getCards' | 'resolveCardReference' | 'getResult' | 'getFailureResult'> & {
+    getSnapshot(expectedRunId?: string): MapRun | null;
+    previewActions(runId: string): GameplayBActionPreview | null;
+    previewEncounterCommit(runId: string): MapRunEncounterCommitPreview | null;
+    previewActionReplacement(runId: string, charId: string, actionId: string, draft: MapRunEncounterDraftToken): GameplayBActionPreview;
+  };
   resolve: MapContentResolver['resolve'];
   readItem(id: string): SourceItemView | undefined;
   itemName(id: string): string | undefined;
@@ -73,7 +75,7 @@ export function createMapWorkspaceQuery(
 function encounterWorkspace(
   { owner, itemName }: MapProjectionContext, run: MapRun,
   definition: NonNullable<ReturnType<MapContentResolver['resolve']>>,
-  cards: ReturnType<MapRunService['getCards']>, replacement?: GameplayBActionPreview,
+  cards: readonly MapRunCardInstance[], replacement?: GameplayBActionPreview,
 ): MapRunEncounterWorkspaceView | null {
   if (!run.activeEncounter) return null;
   return projectEncounterWorkspace(run, definition, cards, replacement ?? owner.previewActions(run.runId),
@@ -97,13 +99,7 @@ function readWorkspace(context: MapProjectionContext, runId: string): MapRunWork
     name: definition.name,
     startNodeId: definition.startNodeId,
     exitNodeIds: Object.freeze([...definition.exitNodeIds]),
-    nodes: Object.freeze(definition.nodes.map((node): MapWorkspaceNodeView => Object.freeze({
-      id: node.id,
-      title: node.title,
-      ...(node.description === undefined ? {} : { description: node.description }),
-      hasEncounter: node.encounter !== undefined || (node.activities?.length ?? 0) > 0,
-      ...(mapNodeActivityTitles(node).length === 0 ? {} : { activityTitles: mapNodeActivityTitles(node) }),
-    }))),
+    nodes: Object.freeze(definition.nodes.map(projectMapNode)),
     edges: Object.freeze(definition.edges.map((edge): MapWorkspaceEdgeView => Object.freeze({
       fromNodeId: edge.fromNodeId,
       toNodeId: edge.toNodeId,

@@ -1,16 +1,17 @@
+import { getMapDefinitionAtNode, resolveNodeEncounter } from '../map-run-node';
 import type { GameplayMapEffectConditionDef } from '../../../../data-services/contracts/gameplay-map-effects';
-import type { MapRun } from '../../../contracts/map/map-run';
+import type { MapRun, MapRunEncounterCommitPreview } from '../../../contracts/map/map-run';
 import type { MapEncounterQueryView, MapRunEncounterWorkspaceView, MapWorkspaceActionView } from '../../../contracts/runtime/runtime';
-import { getMapDefinitionAtNode, MapRunError, type MapRunService } from '../map-run-service';
+import { MapRunError } from '../map-run-model';
 import type { MapEffectSummaryContext } from '../map-effect-summary';
 import { copyMapEncounterStatusInstances, copyMapRunStatusInstances } from '../map-encounter-statuses';
 import type { MapRelationScope, MapTargetRef, MapUnitRef } from '../../../contracts/map/map-relations';
 import type { MapEffectLocalsState, MapEffectStatusTickTraceEntry } from '../../../contracts/map/map-effects';
-import type { MapRunCardRef } from '../../../contracts/map/map-cards';
+import type { MapRunCardInstance, MapRunCardRef } from '../../../contracts/map/map-cards';
 import { mapRunCardKey, parseMapRunCardRef } from '../map-card-catalog';
 import type { GameplayBActionPreview } from '../gameplay-b-action-preview-resolver';
 import type { MapContentResolver } from '../../../contracts/map/map-content-resolver';
-import { resolveMapEncounterDef, relationTarget, relationUnit, summarizeProgramAction } from './view-helpers';
+import { relationTarget, relationUnit, summarizeProgramAction } from './view-helpers';
 import { freezeMapEffectStatusRemoveTrace, freezeMapEffectStatusConsumeTrace, freezeMapEffectStatusCategoryRemoveTrace, freezeMapEffectTrace, freezeMapEffectShieldTrace, freezeMapEffectTriggerTrace, freezeMapEffectStatusExpiryTriggerTrace, freezeMapEffectStatusDamageTriggerTrace, freezeCardEffectModifierReceipt } from './receipt-view';
 
 function cloneMapEffectCondition(condition: GameplayMapEffectConditionDef): GameplayMapEffectConditionDef {
@@ -36,7 +37,7 @@ export function projectCurrentMapEncounter(run: MapRun, rawDefinition: ReturnTyp
   const nodeId = run?.activeEncounterNodeId;
   if (!run || nodeId === null || nodeId === undefined) return null;
   const definition = rawDefinition ? getMapDefinitionAtNode(rawDefinition, run.currentNodeId) : null;
-  const encounter = resolveMapEncounterDef(
+  const encounter = resolveNodeEncounter(
     definition?.nodes.find(node => node.id === nodeId),
     run.activeEncounter?.activityId,
   );
@@ -109,9 +110,9 @@ export function projectCurrentMapEncounter(run: MapRun, rawDefinition: ReturnTyp
 export function projectEncounterWorkspace(
   run: MapRun,
   definition: NonNullable<ReturnType<MapContentResolver['resolve']>>,
-  currentCards: ReturnType<MapRunService['getCards']>,
+  currentCards: readonly MapRunCardInstance[],
   preview: GameplayBActionPreview | null,
-  commitPreview: ReturnType<MapRunService['previewEncounterCommit']>,
+  commitPreview: MapRunEncounterCommitPreview | null,
   itemName: (id: string) => string | undefined,
 ): MapRunEncounterWorkspaceView | null {
   const encounter = run.activeEncounter;

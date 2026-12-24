@@ -872,7 +872,8 @@ function skillRandomState(input: OperationResolutionPlannerInput): OperationTact
   return value;
 }
 
-function planSceneBatch(input: OperationResolutionPlannerInput, indexes: PlannerIndexes): OperationResolutionBatch {
+/** Admits the scene contract, normalizes fixed offers, then resolves action targets against commit-start facts. */
+function prepareSceneOffers(input: OperationResolutionPlannerInput, indexes: PlannerIndexes) {
   const request = input.sceneBatch;
   if (!request || !Array.isArray(request.selections)) {
     fail('operation:resolution:invalid-content', 'SceneAction batch selections must be an array');
@@ -1082,6 +1083,15 @@ function planSceneBatch(input: OperationResolutionPlannerInput, indexes: Planner
     if (actorId && sceneAction.selectionPolicy !== 'fixed') selectedActorIds.add(actorId);
     totalCost = addDecimal(totalCost, decimalParts(sceneAction.playerCost));
   }
+  return { request, snapshot, trustedContent, event, location, autoCharacterActions, batchMode, batchesUsed, playerCost,
+    actorInitializations, resolvePerformer, resolveDefaultTargets, selected, totalCost };
+}
+
+/** The physical-card phase receives the admitted selection mode and target resolvers, and continues the same decimal budget. */
+function prepareSceneCards(indexes: PlannerIndexes, offers: Pick<ReturnType<typeof prepareSceneOffers>,
+  'request'|'snapshot'|'trustedContent'|'event'|'batchMode'|'actorInitializations'|'resolvePerformer'|'resolveDefaultTargets'|'totalCost'>) {
+  const {request,snapshot,trustedContent,event,batchMode,actorInitializations,resolvePerformer,resolveDefaultTargets} = offers;
+  let totalCost = offers.totalCost;
   const cardSelections = request.cards ?? [];
   if (!Array.isArray(cardSelections)) fail('operation:resolution:invalid-content', 'SceneCard selections must be an array');
   const handIds = snapshot.playerCardZones?.hand;
@@ -1177,6 +1187,14 @@ function planSceneBatch(input: OperationResolutionPlannerInput, indexes: Planner
     selectedCardIds.add(selection.cardInstanceId);
     totalCost = addDecimal(totalCost, decimalParts(instance.playerCost));
   }
+  return {selectedCards,totalCost};
+}
+
+/** Validate once-per-Run purchase evidence independently before applying the combined payment/effect plan. */
+function prepareScenePurchases(indexes: PlannerIndexes, offers: Pick<ReturnType<typeof prepareSceneOffers>,'request'|'location'|'snapshot'>,
+  costBeforePurchases:DecimalParts) {
+  const {request,location,snapshot} = offers;
+  let totalCost = costBeforePurchases;
   const purchaseSelections = request.purchases ?? [];
   if (!Array.isArray(purchaseSelections)) fail('operation:resolution:invalid-content', 'Purchase selections must be an array');
   const purchaseOffers = new Map((location.purchaseOffers ?? []).map(offer => [offer.id, offer]));
@@ -1213,17 +1231,12 @@ function planSceneBatch(input: OperationResolutionPlannerInput, indexes: Planner
     selectedPurchases.push({ request: selection, offer, action });
     totalCost = addDecimal(totalCost, decimalParts(offer.playerCost));
   }
-  const totalCostNumber = decimalToNumber(totalCost, 'SceneAction batch PlayerCost');
-  if (totalCostNumber > Number.MAX_SAFE_INTEGER) {
-    fail('operation:resolution:invalid-content', 'SceneAction batch PlayerCost exceeds the safe numeric range');
-  }
-  const remainingCost = subtractDecimal(decimalParts(playerCost), totalCost);
-  if (compareDecimal(remainingCost, decimalParts(0)) < 0) fail('operation:resolution:unaffordable', 'SceneAction batch exceeds the shared PlayerCost balance');
-  const nextCost = decimalToNumber(remainingCost, 'Remaining PlayerCost');
+  return {selectedPurchases,totalCost};
+}
 
-  const buckets = new Map<string, ValueBucket>();
-  const membershipChanges = new Map<string, OperationResolutionMembershipChange>();
-  const positionChanges = new Map<string, PositionBucket>();
+/** Reserve player/physical-card actor and team costs before the automatic Character plan and its costs. */
+function reserveScenePayments(input: OperationResolutionPlannerInput,indexes:PlannerIndexes,
+  autoCharacterActions:boolean, selected:ReturnType<typeof prepareSceneOffers>['selected'],selectedCards:ReturnType<typeof prepareSceneCards>['selectedCards']) {
   const scenePayments: OperationResolutionPayment[] = [];
   const paymentBalances = new Map<string, DecimalParts>();
   for (const row of [...selected, ...selectedCards]) {
@@ -1323,6 +1336,26 @@ function planSceneBatch(input: OperationResolutionPlannerInput, indexes: Planner
       }
     }
   }
+  return {scenePayments,actorPlans,intervention};
+}
+
+function planSceneBatch(input: OperationResolutionPlannerInput, indexes: PlannerIndexes): OperationResolutionBatch {
+  const offers = prepareSceneOffers(input,indexes);
+  const {request,snapshot,autoCharacterActions,batchesUsed,playerCost,selected} = offers;
+  const {selectedCards,totalCost:costBeforePurchases} = prepareSceneCards(indexes,offers);
+  const {selectedPurchases,totalCost} = prepareScenePurchases(indexes,offers,costBeforePurchases);
+  const totalCostNumber = decimalToNumber(totalCost, 'SceneAction batch PlayerCost');
+  if (totalCostNumber > Number.MAX_SAFE_INTEGER) {
+    fail('operation:resolution:invalid-content', 'SceneAction batch PlayerCost exceeds the safe numeric range');
+  }
+  const remainingCost = subtractDecimal(decimalParts(playerCost), totalCost);
+  if (compareDecimal(remainingCost, decimalParts(0)) < 0) fail('operation:resolution:unaffordable', 'SceneAction batch exceeds the shared PlayerCost balance');
+  const nextCost = decimalToNumber(remainingCost, 'Remaining PlayerCost');
+
+  const {scenePayments,actorPlans,intervention} = reserveScenePayments(input,indexes,autoCharacterActions,selected,selectedCards);
+  const buckets = new Map<string, ValueBucket>();
+  const membershipChanges = new Map<string, OperationResolutionMembershipChange>();
+  const positionChanges = new Map<string, PositionBucket>();
   addPayments(scenePayments, buckets, indexes, snapshot);
   for (const row of selected) {
     const action = indexes.actionDefinitionsById.get(row.actionId)!;

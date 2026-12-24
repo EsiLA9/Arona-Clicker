@@ -1,21 +1,10 @@
-import type { GameplayEncounterDef, GameplayMapActionDef, GameplayMapActivityDef, GameplayMapNodeDef } from '../../../../data-services/contracts/gameplay-map';
+import type { MapWorkspaceNodeView } from '../../../contracts/runtime/map-run-query';
+import type { GameplayMapActionDef, GameplayMapActivityDef, GameplayMapNodeDef } from '../../../../data-services/contracts/gameplay-map';
 import { normalizeMapActionEffects } from '../../../../data-services/normalization/gameplay-map-effect-program';
 import type { MapRunEncounterSourceTarget } from '../../../contracts/map/map-run';
 import { summarizeMapActionEffects, type MapEffectSummaryContext } from '../map-effect-summary';
 import type { MapRelationScope, MapTargetRef, MapUnitRef } from '../../../contracts/map/map-relations';
 import type { MapRunCardRef } from '../../../contracts/map/map-cards';
-
-/** Resolves a Node's Encounter or one ordered activity Encounter. */
-export function resolveMapEncounterDef(
-  node: GameplayMapNodeDef | undefined,
-  activityId?: string,
-): GameplayEncounterDef | null {
-  if (!node) return null;
-  const activities = node.activities ?? [];
-  if (activities.length === 0) return activityId === undefined ? node.encounter ?? null : null;
-  if (activityId === undefined) return null;
-  return activities.find(activity => activity.id === activityId)?.encounter ?? null;
-}
 
 export function mapActivityTitle(activity: GameplayMapActivityDef): string {
   return activity.title ?? activity.encounter?.title ?? activity.shop?.title ?? activity.id;
@@ -23,6 +12,16 @@ export function mapActivityTitle(activity: GameplayMapActivityDef): string {
 
 export function mapNodeActivityTitles(node: GameplayMapNodeDef): readonly string[] {
   return Object.freeze((node.activities ?? []).map(mapActivityTitle));
+}
+
+export function projectMapNode(node: GameplayMapNodeDef): MapWorkspaceNodeView {
+  const activityTitles = mapNodeActivityTitles(node);
+  return Object.freeze({
+    id: node.id, title: node.title,
+    ...(node.description === undefined ? {} : { description: node.description }),
+    hasEncounter: node.encounter !== undefined || (node.activities?.length ?? 0) > 0,
+    ...(activityTitles.length ? { activityTitles } : {}),
+  });
 }
 
 export function relationTarget(

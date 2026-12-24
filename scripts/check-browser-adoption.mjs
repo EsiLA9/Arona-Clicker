@@ -30,7 +30,8 @@ const port = Number(process.env.ARONA_TEST_PORT ?? '34619');
 const browser = process.env.ARONA_TEST_CHROME;
 if (!browser) throw new Error('Set ARONA_TEST_CHROME to Chrome or Chromium.');
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid ARONA_TEST_PORT.');
-const playground = process.argv.includes('--playground');
+const gameplayBInputProof=process.argv.includes('--gameplay-b-input-proof');
+const playground = process.argv.includes('--playground') || gameplayBInputProof;
 const areaDemo = process.argv.includes('--area-demo');
 const characters = process.argv.includes('--characters');
 const uiOwnership = process.argv.includes('--ui-ownership');
@@ -1048,6 +1049,9 @@ try {
     assert.equal(uncaughtExceptions,0);
     console.log(JSON.stringify({entry:url, grants:3, variants:2, trained, switchedTo:'HoshinoSwimsuit',
       switchedLevel:'Lv.1', rememberedAfterBack:true, uncaughtExceptions },null,2));
+  } else if(gameplayBInputProof){
+    const {runGameplayBInputProof}=await import('./browser/gameplay-b-input-proof.mjs');
+    await runGameplayBInputProof({send,evaluate,wait,clickVisible,watched}).catch(async error=>{console.error('GAMEPLAY B PAGE:',await evaluate('document.body.innerText.slice(-7000)').catch(String));throw error;});
   } else if (playground) {
     assert.equal(await evaluate('Boolean(__ui.workbenchContentRuntime)'), false);
     const databaseNames = () => evaluate('(async () => (await indexedDB.databases()).map(row => row.name))()');

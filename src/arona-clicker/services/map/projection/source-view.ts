@@ -1,9 +1,10 @@
+import { resolveNodeEncounter } from '../map-run-node';
 import type { GameplayMapActionDef } from '../../../../data-services/contracts/gameplay-map';
 import { normalizeMapActionEffects } from '../../../../data-services/normalization/gameplay-map-effect-program';
 import type { MapRun, MapRunEncounterSourcePreview, MapRunEncounterSourceTarget } from '../../../contracts/map/map-run';
 import type { MapRelationScope } from '../../../contracts/map/map-relations';
 import type { MapContentResolver } from '../../../contracts/map/map-content-resolver';
-import { resolveMapEncounterDef, relationTarget, summarizeProgramAction } from './view-helpers';
+import { relationTarget, summarizeProgramAction } from './view-helpers';
 
 export interface SourceItemView {
   name: string;
@@ -35,7 +36,7 @@ export function projectEncounterSources(run: MapRun, definition: ReturnType<MapC
   const encounter = run?.activeEncounter;
   if (!run || !encounter) return null;
   const node = definition?.nodes.find(candidate => candidate.id === encounter.nodeId);
-  const encounterDef = resolveMapEncounterDef(node, encounter.activityId);
+  const encounterDef = resolveNodeEncounter(node, encounter.activityId);
   if (!definition || !encounterDef) return null;
   const actions = new Map((definition.actions ?? []).map(action => [action.id, action]));
   const livingCharacters = run.partyHp.filter(row => row.currentHp > 0).map(row => row.characterId);

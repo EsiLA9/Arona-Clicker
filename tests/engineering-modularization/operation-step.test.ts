@@ -1,3 +1,4 @@
+import beforeOperation from '../../ai/initiatives/map-operation-decomposition/baseline/operation-settle.json';
 import {afterEach,expect,it,vi} from 'vitest';
 import {GameInstance} from '../../src/arona-clicker/runtime/runtime-game-instance';
 import {defaultDatapack} from '../../src/arona-clicker/content/default-datapack';
@@ -48,6 +49,10 @@ it('settles once through the product operation entry and reopens the same termin
   expect(ended.playerRouteState.playerCost).toBe(2);
   expect(ended.eventState.tracks.progress).toBe(1);
   expect(ended.random).toEqual(run.random);
+  expect({status:ended.status,planVersion:ended.planVersion,initialRandom:run.random,afterRandom:ended.random,
+    tracks:ended.eventState.tracks,cost:ended.playerRouteState.playerCost,persisted:game.save().operationRun?.format,
+  }).toEqual(beforeOperation);
+
   expect(game.operationEntry.commitSceneActionBatch({...request,cards:[],purchases:[]})).toMatchObject({
     operationId:committed.operationId,replayed:true,
   });

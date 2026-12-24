@@ -5,7 +5,7 @@ import type {
   GameplayBActionPreview,
   GameplayBPreparedActionPreview,
   GameplayBPreparedEnemyActionPreview,
-} from './gameplay-b-action-preview-resolver';
+} from './gameplay-b-action-preview-contract';
 import { mapRunCardKey, parseMapRunCardRef } from './map-card-catalog';
 import { resolveGameplayBAg1SourceOrder, type GameplayBAg1SourceOrderCandidate } from './gameplay-b-ag1-scheduler';
 

@@ -163,6 +163,7 @@ export class MapRelationInteraction {
     listen('pointerdown', event => {
       const pointer = event as PointerEvent;
       if (pointer.button !== 0) return;
+      if(this.drag)return;
       this.suppressClickUntil = 0; // A fresh gesture is not the previous drag's trailing click.
       const source = event.target instanceof Element
         ? event.target.closest<HTMLElement>('[data-map-card-entry~="editTarget"]')
@@ -176,10 +177,11 @@ export class MapRelationInteraction {
       const pointer = event as PointerEvent;
       const drag = this.drag;
       if (!drag || pointer.pointerId !== drag.pointerId) return;
+      if(!this.root.contains(drag.source)){this.cancelEdit();this.reconcile();return;}
       if (!drag.active && Math.hypot(pointer.clientX - drag.x, pointer.clientY - drag.y) >= 6) {
         if (!this.beginEdit(drag.key, drag.source)) { this.drag = null; return; }
         drag.active = true;
-        this.root.setPointerCapture?.(pointer.pointerId);
+        try{this.root.setPointerCapture?.(pointer.pointerId);}catch{this.cancelEdit();this.reconcile();return;}
         this.ghost = drag.source.cloneNode(true) as HTMLElement;
         for (const attr of [...this.ghost.attributes]) if (attr.name.startsWith('data-') || attr.name === 'id') this.ghost.removeAttribute(attr.name);
         this.ghost.className = 'map-workspace__target-drag-preview';
@@ -197,6 +199,7 @@ export class MapRelationInteraction {
     listen('pointerup', event => {
       const pointer = event as PointerEvent;
       if (!this.drag || pointer.pointerId !== this.drag.pointerId) return;
+      if(!this.root.contains(this.drag.source)){this.cancelEdit();this.reconcile();return;}
       if (!this.drag.active) { this.drag = null; return; }
       event.preventDefault(); event.stopImmediatePropagation();
       this.suppressClickUntil = performance.now() + 350;
@@ -204,7 +207,7 @@ export class MapRelationInteraction {
       if (target) this.confirm(target);
       else { this.cancelEdit(); this.reconcile(); }
     });
-    const cancelPointer: EventListener = () => { if (this.drag) { this.cancelEdit(); this.reconcile(); } };
+    const cancelPointer: EventListener = event => { if (this.drag?.pointerId===(event as PointerEvent).pointerId) { this.cancelEdit(); this.reconcile(); } };
     listen('pointercancel', cancelPointer);
     listen('lostpointercapture', cancelPointer);
   }
@@ -356,11 +359,12 @@ export class MapRelationInteraction {
 
   private cancelEdit(): void {
     const pointerId = this.drag?.pointerId;
+    if(this.drag?.active)this.suppressClickUntil=performance.now()+350;
     this.drag = null;
     this.editing = null;
     this.drop = null;
     this.ghost?.remove(); this.ghost = null;
-    if (pointerId !== undefined && this.root.hasPointerCapture?.(pointerId)) this.root.releasePointerCapture(pointerId);
+    if (pointerId !== undefined)try{if(this.root.hasPointerCapture?.(pointerId))this.root.releasePointerCapture(pointerId);}catch{/* Detached root. */}
   }
 
   private face(target: EventTarget | null): HTMLElement | null {

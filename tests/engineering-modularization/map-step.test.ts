@@ -1,3 +1,4 @@
+import beforeMapReceipts from '../../ai/initiatives/map-operation-decomposition/baseline/map-rounds.json';
 import { MapRunService } from '../../src/arona-clicker/services/map/map-run-service';
 import {mapEncounterChoiceKey} from '../../src/arona-clicker/services/map/map-encounter-confirmation';
 import {afterEach,expect,it,vi} from 'vitest';
@@ -72,6 +73,34 @@ function make(newGame = true) {
   games.push(game);
   return {game,commands:createGameCommands(game)};
 }
+
+it('looks at missing, available, blocked and resumed map entries without charging a step or changing a run', () => {
+  const { game, commands } = make();
+  const query = game.mapRun;
+  const revision = () => Number(game.mutations.commandCommit.readSaveRevision());
+  const initialRevision = revision();
+  expect(query.getEntryView('test:map:absent')).toMatchObject({mode:'unavailable',reason:'map-not-found'});
+  const fresh = query.getEntryView(id);
+  expect(fresh).toMatchObject({mode:'fresh',partyMode:'fixed',teamResources:[{resourceId:'coins',value:5}]});
+  expect(fresh.party.map(member => [member.characterId,member.admission])).toEqual([
+    ['shiroko','admitted'],['serika','admitted'],
+  ]);
+  expect(query.getSnapshot()).toBeNull();
+  expect(revision()).toBe(initialRevision);
+  const started = commands.startMap(id);
+  const runningRevision = revision();
+  const resume = query.getEntryView(id);
+  expect(resume).toMatchObject({mode:'resume',progress:{runId:started.runId,currentNodeId:'entry',
+    currentNodeTitle:'Shop',activity:{kind:'shop',position:1,total:1}}});
+  expect(query.getEntryView(roundMap.id)).toMatchObject({mode:'blocked',reason:'other-map-active',blockedByMapName:'Checkout'});
+  expect(Object.isFrozen(resume.party)).toBe(true);
+  expect(query.getSnapshot()).toEqual(started);
+  expect(revision()).toBe(runningRevision);
+  const saved = game.save();
+  const restored = make();
+  restored.game.load(saved,{strictResume:true});
+  expect(restored.game.mapRun.getEntryView(id)).toEqual(resume);
+});
 
 it('binds actual Team account and capped healing to the accepted Shop draft, not a request ID',()=>{
   const {game,commands} = make();
@@ -202,6 +231,7 @@ it('chooses distinct authored orders and rejects missing or retired contracts wi
       draft:{nodeId:encounter.nodeId,round:encounter.round,draftVersion:encounter.draftVersion},
     });
   };
+  vi.spyOn(Math,'random').mockReturnValue(0.3125);
   const ag = resolveRound(ordered);
   expect(ag).toMatchObject({status:'committed',result:{status:'success',lastEncounterCommit:{executionContractId:'AG-1'}}});
   if (ag.status !== 'committed') throw Error(ag.reason);
@@ -212,6 +242,19 @@ it('chooses distinct authored orders and rejects missing or retired contracts wi
   if (phase.status !== 'committed') throw Error(phase.reason);
   expect(phase.result.partyHp.reduce((sum,row)=>sum+row.currentHp,0)).toBe(17);
   expect(phase.result.lastEncounterCommit?.executionSequence).toBeUndefined();
+  // Preserve all evidence from the two original rules (including the absence of an AG-1 sequence on grouped runs).
+  // IDs are random, but equal occurrences must still point to the same object.
+  const ids=new Map<string,string>();
+  const observations=[ag.result,phase.result].map(run=>({
+    status:run.status,step:run.step,partyHp:run.partyHp,teamResources:run.teamResources,receipt:run.lastEncounterCommit,
+  }));
+  const canonical=JSON.stringify(observations).replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g,value=>{
+    const id=ids.get(value) || ('UUID'+(ids.size+1));
+    ids.set(value,id);
+    return id;
+  });
+  expect(JSON.parse(canonical)).toEqual(beforeMapReceipts);
+
   const reopened = make();
   reopened.game.load(game.save(),{strictResume:true});
   expect(reopened.game.mapRun.getWorkspaceView(phase.result.runId)).toMatchObject({kind:'success'});

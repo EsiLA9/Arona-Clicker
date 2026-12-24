@@ -1,9 +1,11 @@
-import type { MapRunFailureWorkspaceView, MapWorkspaceEdgeView, MapWorkspaceNodeView } from '../../../contracts/runtime/runtime';
-import { getMapDefinitionAtNode, MapRunError, MapRunService } from '../map-run-service';
+import type { MapRunFailureWorkspaceView, MapWorkspaceEdgeView } from '../../../contracts/runtime/runtime';
+import { getMapDefinitionAtNode } from '../map-run-node';
+import { MapRunError } from '../map-run-model';
+import type { MapRunFailureResult } from '../../../contracts/map/map-run';
 import type { MapContentResolver } from '../../../contracts/map/map-content-resolver';
-import { mapNodeActivityTitles } from './view-helpers';
+import { projectMapNode } from './view-helpers';
 
-export function projectFailure(result: NonNullable<ReturnType<MapRunService['getFailureResult']>>, rawDefinition: ReturnType<MapContentResolver['resolve']>): MapRunFailureWorkspaceView {
+export function projectFailure(result: MapRunFailureResult, rawDefinition: ReturnType<MapContentResolver['resolve']>): MapRunFailureWorkspaceView {
   const definition = rawDefinition ? getMapDefinitionAtNode(rawDefinition, result.failedNodeId) : null;
   if (!definition || definition.id !== result.mapId) {
     throw new MapRunError([`Map "${result.mapId}" is unavailable to the failure Workspace projection`]);
@@ -15,13 +17,7 @@ export function projectFailure(result: NonNullable<ReturnType<MapRunService['get
     name: definition.name,
     startNodeId: definition.startNodeId,
     exitNodeIds: Object.freeze([...definition.exitNodeIds]),
-    nodes: Object.freeze(definition.nodes.map((node): MapWorkspaceNodeView => Object.freeze({
-      id: node.id,
-      title: node.title,
-      ...(node.description === undefined ? {} : { description: node.description }),
-      hasEncounter: node.encounter !== undefined || (node.activities?.length ?? 0) > 0,
-      ...(mapNodeActivityTitles(node).length === 0 ? {} : { activityTitles: mapNodeActivityTitles(node) }),
-    }))),
+    nodes: Object.freeze(definition.nodes.map(projectMapNode)),
     edges: Object.freeze(definition.edges.map((edge): MapWorkspaceEdgeView => Object.freeze({
       fromNodeId: edge.fromNodeId,
       toNodeId: edge.toNodeId,

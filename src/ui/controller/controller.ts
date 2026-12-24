@@ -159,7 +159,8 @@ import { bindAreaActions, bindAreaTravelButton } from './controller-actions-area
 import { bindSpotActions } from './controller-actions-spot';
 import { bindVariantTrainingActions } from './controller-actions-variant-training';
 import { AreaMapController, AREA_MAP_REGION } from '../workspace/area-map-controller';
-import { bindOperationActions, disposeOperationActions, type OperationFocusTarget } from './controller-actions-operation';
+import { bindOperationActions, disposeOperationActions } from './controller-actions-operation';
+import type { GameplayBActionHost, OperationFocusTarget } from './gameplay-b-action-port';
 import { MapRelationInteraction, type MapLocationSelectionIntent } from '../workspace/map-relation-interaction';
 import { mapLocationObjectKey } from '../cards/card-host';
 import type { GameCommands } from '../../arona-clicker/contracts/index';
@@ -777,7 +778,7 @@ export class UIController {
       () => this.scroll.reset(),
       () => this.areaMaps.destroy(),
       () => this.mapRelations.dispose(),
-      () => disposeOperationActions(this),
+      () => {if(this.gameplayBActionHost)disposeOperationActions(this.gameplayBActionHost);},
       () => this.disposeMapFlow(),
       () => flushRuntimeEditorDraft(this),
       () => this.codexReading.detach(),
@@ -2246,7 +2247,64 @@ export class UIController {
     bindInventoryActions(createInventoryActions(this)); bindAreaActions(createAreaActions(this)); bindSpotActions(createSpotActions(this));
     bindVariantTrainingActions(createVariantTrainingActions(this));
     bindSaveActions(saveActionPorts(this), this.root);
-    bindOperationActions(this);
+    bindOperationActions(this.gameplayBActionHost ??= this.createGameplayBActionHost());
+  }
+
+  private gameplayBActionHost?: GameplayBActionHost;
+  private createGameplayBActionHost(): GameplayBActionHost {
+    const owner=this;
+    return {root:owner.root,loadSurfaceStyles:owner.loadSurfaceStyles,
+      game:{
+        get state(){return owner.game.state;},
+        get mapRun(){return owner.game.mapRun;},
+        get operationEntry(){return owner.game.operationEntry;},
+        get spotFunctionalitySystem(){return owner.game.spotFunctionalitySystem;},
+        get conditionSystem(){return owner.game.conditionSystem;},
+        get story(){return owner.game.story;},
+        world:{get spots(){return owner.game.world.spots;}},getView:()=>owner.game.getView(),
+      },
+      commands:{get operation(){return owner.commands.operation;},
+        abandonMap:(...args)=>owner.commands.abandonMap(...args),
+        clearMapActionOverride:(...args)=>owner.commands.clearMapActionOverride(...args),
+        commitMapEncounterRound:(...args)=>owner.commands.commitMapEncounterRound(...args),
+        completeMapEncounter:(...args)=>owner.commands.completeMapEncounter(...args),
+        issueMapPlayerCommand:(...args)=>owner.commands.issueMapPlayerCommand(...args),
+        leaveMapShop:(...args)=>owner.commands.leaveMapShop(...args),
+        purchaseMapShopOffer:(...args)=>owner.commands.purchaseMapShopOffer(...args),
+        restartMap:(...args)=>owner.commands.restartMap(...args),
+        setMapAbilityAdditionalTarget:(...args)=>owner.commands.setMapAbilityAdditionalTarget(...args),
+        setMapAbilityDraft:(...args)=>owner.commands.setMapAbilityDraft(...args),
+        setMapItemAdditionalTarget:(...args)=>owner.commands.setMapItemAdditionalTarget(...args),
+        setMapItemDraft:(...args)=>owner.commands.setMapItemDraft(...args),
+        setMapPreparedAdditionalTarget:(...args)=>owner.commands.setMapPreparedAdditionalTarget(...args),
+        setMapPreparedEnemyTarget:(...args)=>owner.commands.setMapPreparedEnemyTarget(...args),
+        setMapPreparedTarget:(...args)=>owner.commands.setMapPreparedTarget(...args),
+        startMap:(...args)=>owner.commands.startMap(...args),
+        swapMapPreparedAction:(...args)=>owner.commands.swapMapPreparedAction(...args),
+      },
+      panelState:{
+        get mapEntrySource(){return owner.panelState.mapEntrySource;},
+        get openingBanner(){return owner.panelState.openingBanner;},
+        get sendGate(){return owner.panelState.sendGate;},
+        get service(){return owner.panelState.service;},
+        get storyGate(){return owner.panelState.storyGate;},
+        get workspace(){return owner.panelState.workspace;},
+        get workspaceNavigation(){return owner.panelState.workspaceNavigation;},
+        get mapEntrySubmitting(){return owner.panelState.mapEntrySubmitting;},
+        set mapEntrySubmitting(value){owner.panelState.mapEntrySubmitting=value;},
+      },
+      modal:{open:spec=>owner.modal.open(spec),close:()=>owner.modal.close(),isOpen:()=>owner.modal.isOpen()},
+      toast:{show:(...args)=>owner.toast.show(...args)},
+      spotUtilityKnown:spot=>getSpotReveal(createUIContext(owner.game),spot).utilityKnown,
+      resourceName:id=>createUIContext(owner.game).nameOf('resource',id),
+      getCurrentSurfaceToken:()=>owner.getCurrentSurfaceToken(),isSurfaceCurrent:token=>owner.isSurfaceCurrent(token),
+      render:()=>owner.render(),disposeWorkspace:()=>owner.disposeWorkspace(),enterMapEntry:source=>owner.enterMapEntry(source),
+      returnFromMapEntry:()=>owner.returnFromMapEntry(),returnFromMapWorkspace:id=>owner.returnFromMapWorkspace(id),
+      returnMapToEntry:(runId,mapId)=>owner.returnMapToEntry(runId,mapId),replaceWorkspaceRoute:route=>owner.replaceWorkspaceRoute(route),
+      openOperationWorkspace:id=>owner.openOperationWorkspace(id),toggleMapOverview:id=>owner.toggleMapOverview(id),
+      requestMapWorkspaceRefresh:(id,force)=>owner.requestMapWorkspaceRefresh(id,force),
+      requestOperationWorkspaceRefresh:(view,focus,notice)=>owner.requestOperationWorkspaceRefresh(view,focus,notice),
+    };
   }
 
   private bindEditorWorkbench(): void {

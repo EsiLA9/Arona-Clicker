@@ -1,6 +1,6 @@
 import type { MapRunCardInstance, MapRunCardRef } from '../../contracts/map/map-cards';
 import type { MapRun } from '../../contracts/map/map-run';
-import type { GameplayBActionPreview } from './gameplay-b-action-preview-resolver';
+import type { GameplayBActionPreview } from './gameplay-b-action-preview-contract';
 
 /** Parse untrusted saved / commanded references into detached immutable values. */
 export function parseMapRunCardRef(value: unknown): MapRunCardRef | null {

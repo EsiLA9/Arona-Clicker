@@ -1,0 +1,3815 @@
+[
+  {
+    "actions": {
+      "nodeId": "practice",
+      "round": 1,
+      "draftVersion": 1,
+      "overrides": [],
+      "preparedActions": [
+        {
+          "characterId": "shiroko",
+          "handActionIds": [
+            "apply-steadfast"
+          ],
+          "naturalActionId": "apply-steadfast",
+          "preparedActionId": "apply-steadfast",
+          "actionName": "赋予坚韧",
+          "actionDescription": null,
+          "targetKind": "partyCharacter",
+          "legalTargetCharacterIds": [
+            "shiroko",
+            "serika"
+          ],
+          "targetCharacterId": "serika",
+          "targetSelectionRequired": false,
+          "overrideKind": null,
+          "playerCost": 0
+        },
+        {
+          "characterId": "serika",
+          "handActionIds": [],
+          "naturalActionId": null,
+          "preparedActionId": null,
+          "actionName": null,
+          "actionDescription": null,
+          "targetKind": null,
+          "legalTargetCharacterIds": [],
+          "targetCharacterId": null,
+          "targetSelectionRequired": false,
+          "overrideKind": null,
+          "playerCost": 0
+        }
+      ],
+      "preparedEnemyActions": [
+        {
+          "enemyId": "training-target",
+          "handActionIds": [
+            "training-hit"
+          ],
+          "naturalActionId": "training-hit",
+          "actionName": "训练拳击",
+          "actionDescription": null,
+          "targetKind": "partyCharacter",
+          "legalTargetCharacterIds": [
+            "shiroko",
+            "serika"
+          ],
+          "legalTargetEnemyIds": [],
+          "targetCharacterId": "serika",
+          "targetEnemyId": null,
+          "targetSelectionRequired": false
+        }
+      ],
+      "playerCommandOptions": []
+    },
+    "plan": {
+      "nodeId": "practice",
+      "round": 1,
+      "draftVersion": 1,
+      "canCommit": true,
+      "playerCostRequired": 0,
+      "diagnostics": [],
+      "settlements": [
+        {
+          "characterId": "shiroko",
+          "actionId": "apply-steadfast",
+          "targetCharacterId": "serika",
+          "additionalTarget": null,
+          "overrideKind": null,
+          "playerCostSpent": 0,
+          "resourceChanges": []
+        },
+        {
+          "characterId": "serika",
+          "actionId": null,
+          "targetCharacterId": null,
+          "additionalTarget": null,
+          "overrideKind": null,
+          "playerCostSpent": 0,
+          "resourceChanges": []
+        }
+      ],
+      "enemyActions": [
+        {
+          "enemyId": "training-target",
+          "actionId": "training-hit",
+          "targetCharacterId": "serika",
+          "resourceChanges": [
+            {
+              "kind": "effect",
+              "scope": "actor",
+              "characterId": "serika",
+              "resourceId": "focus",
+              "delta": 1
+            }
+          ],
+          "hpChanges": [
+            {
+              "scope": "party",
+              "characterId": "serika",
+              "delta": -2
+            }
+          ]
+        }
+      ],
+      "executionContractId": "AG-1",
+      "schedulerFormatVersion": 5,
+      "schedulerTerminal": {
+        "outcome": "none",
+        "checkpoint": null
+      },
+      "executionSequence": [
+        {
+          "executionIndex": 0,
+          "sourceKey": "[\"map-run-UUID1\",\"gameplay-b:map:status-damage-reward-example\",\"practice\",null,1,\"partyAction\",\"shiroko\",\"apply-steadfast\"]",
+          "sourceKind": "partyAction",
+          "owner": {
+            "kind": "partyCharacter",
+            "id": "shiroko"
+          },
+          "actionId": "apply-steadfast",
+          "cardRef": {
+            "kind": "card",
+            "id": "[\"hand\",\"partyCharacter\",\"shiroko\",\"apply-steadfast\"]",
+            "scope": {
+              "runId": "map-run-UUID1",
+              "mapId": "gameplay-b:map:status-damage-reward-example",
+              "nodeId": "practice",
+              "activityId": null,
+              "round": 1
+            }
+          },
+          "baseAgility": 9,
+          "actorAgility": 0,
+          "finalAgility": 9,
+          "sideRank": 0,
+          "sourceRank": 0,
+          "ownerDeclarationIndex": 0,
+          "logicalIndex": 0,
+          "target": {
+            "kind": "partyCharacter",
+            "characterId": "serika"
+          },
+          "additionalTarget": null,
+          "skipReason": null,
+          "playerCostSpent": 0,
+          "itemConsumed": false,
+          "resourceChanges": [],
+          "hpChanges": []
+        },
+        {
+          "executionIndex": 1,
+          "sourceKey": "[\"map-run-UUID1\",\"gameplay-b:map:status-damage-reward-example\",\"practice\",null,1,\"enemyAction\",\"training-target\",\"training-hit\"]",
+          "sourceKind": "enemyAction",
+          "owner": {
+            "kind": "enemy",
+            "id": "training-target"
+          },
+          "actionId": "training-hit",
+          "cardRef": {
+            "kind": "card",
+            "id": "[\"hand\",\"enemy\",\"training-target\",\"training-hit\"]",
+            "scope": {
+              "runId": "map-run-UUID1",
+              "mapId": "gameplay-b:map:status-damage-reward-example",
+              "nodeId": "practice",
+              "activityId": null,
+              "round": 1
+            }
+          },
+          "baseAgility": 1,
+          "actorAgility": 0,
+          "finalAgility": 1,
+          "sideRank": 1,
+          "sourceRank": 0,
+          "ownerDeclarationIndex": 0,
+          "logicalIndex": 0,
+          "target": {
+            "kind": "partyCharacter",
+            "characterId": "serika"
+          },
+          "additionalTarget": null,
+          "skipReason": null,
+          "playerCostSpent": 0,
+          "itemConsumed": false,
+          "resourceChanges": [
+            {
+              "kind": "effect",
+              "scope": "actor",
+              "characterId": "serika",
+              "resourceId": "focus",
+              "delta": 1
+            }
+          ],
+          "hpChanges": [
+            {
+              "scope": "party",
+              "characterId": "serika",
+              "delta": -2
+            }
+          ]
+        }
+      ],
+      "plannedEffectRandomState": {
+        "algorithm": "counter-addressed-murmur3-fmix32-v1",
+        "seed": 2316860389,
+        "cursor": 0
+      },
+      "programReceiptVersion": 1,
+      "effectScope": {
+        "runId": "map-run-UUID1",
+        "mapId": "gameplay-b:map:status-damage-reward-example",
+        "nodeId": "practice",
+        "activityId": null,
+        "round": 1
+      },
+      "programVisitCount": 2,
+      "programVisits": [
+        {
+          "sourceKey": "shiroko",
+          "source": {
+            "kind": "partyCharacter",
+            "id": "shiroko"
+          },
+          "actionId": "apply-steadfast",
+          "path": "actions.apply-steadfast.effectProgram.resolve[0]",
+          "kind": "statement",
+          "mode": "program"
+        },
+        {
+          "sourceKey": "[\"enemy\",\"training-target\"]",
+          "source": {
+            "kind": "enemy",
+            "id": "training-target"
+          },
+          "actionId": "training-hit",
+          "path": "actions.training-hit.effectProgram.resolve[0]",
+          "kind": "statement",
+          "mode": "program"
+        }
+      ],
+      "plannedLocals": {
+        "counters": {},
+        "flags": {}
+      },
+      "effectTrace": [
+        {
+          "sourceKey": "shiroko",
+          "actionId": "apply-steadfast",
+          "path": "actions.apply-steadfast.effectProgram.resolve[0]",
+          "op": "statusApply",
+          "source": {
+            "kind": "partyCharacter",
+            "id": "shiroko"
+          },
+          "identity": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "statusId": "steadfast",
+          "requestedStacks": 1,
+          "beforeStacks": 0,
+          "afterStacks": 1,
+          "beforeRemainingRounds": null,
+          "afterRemainingRounds": 3,
+          "beforeAppliedRound": null,
+          "beforeLastTriggeredRound": null,
+          "appliedRound": 1,
+          "lastTriggeredRound": null,
+          "mode": "program"
+        },
+        {
+          "sourceKey": "[\"enemy\",\"training-target\"]",
+          "actionId": "training-hit",
+          "path": "actions.training-hit.effectProgram.resolve[0]",
+          "op": "damage",
+          "identity": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "before": 8,
+          "after": 6,
+          "amount": 2,
+          "delta": -2,
+          "source": {
+            "kind": "enemy",
+            "id": "training-target"
+          },
+          "mode": "program"
+        },
+        {
+          "sourceKey": "[\"enemy\",\"training-target\"]",
+          "source": {
+            "kind": "enemy",
+            "id": "training-target"
+          },
+          "actionId": "training-hit",
+          "path": "status:steadfast.onDamageTaken",
+          "op": "resourceSettlement",
+          "mode": "program",
+          "identity": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "account": "primaryActor",
+          "resourceId": "focus",
+          "intentDelta": 1,
+          "before": 0,
+          "after": 1,
+          "delta": 1
+        }
+      ],
+      "statusReceiptVersion": 1,
+      "plannedStatuses": [
+        {
+          "holder": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "statusId": "steadfast",
+          "source": {
+            "kind": "partyCharacter",
+            "id": "shiroko"
+          },
+          "actionId": "apply-steadfast",
+          "appliedRound": 1,
+          "lastTriggeredRound": null,
+          "stacks": 1,
+          "remainingRounds": 3
+        }
+      ],
+      "statusTrace": [],
+      "triggerReceiptVersion": 4,
+      "triggerTrace": [],
+      "statusExpiryTriggerTrace": [],
+      "statusDamageTriggerTrace": [
+        {
+          "queueIndex": 1,
+          "event": "statusDamageTaken",
+          "sourceKey": "[\"enemy\",\"training-target\"]",
+          "actionId": "training-hit",
+          "path": "status:steadfast.onDamageTaken",
+          "parentExecutionIndex": 1,
+          "hitPath": "actions.training-hit.effectProgram.resolve[0]",
+          "requestedAmount": 2,
+          "actualAppliedAmount": 2,
+          "status": {
+            "holder": {
+              "kind": "partyCharacter",
+              "id": "serika"
+            },
+            "statusId": "steadfast",
+            "source": {
+              "kind": "partyCharacter",
+              "id": "shiroko"
+            },
+            "actionId": "apply-steadfast",
+            "appliedRound": 1,
+            "lastTriggeredRound": null,
+            "stacks": 1,
+            "remainingRounds": 3
+          },
+          "holder": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "resourceId": "focus",
+          "delta": 1,
+          "balanceBefore": 0,
+          "balanceAfter": 1
+        }
+      ]
+    },
+    "receipt": {
+      "requestId": "confirmed-0",
+      "operationId": "UUID2",
+      "choiceKey": "[[],[[\"shiroko\",\"serika\",null,null,null,null]],null,null]",
+      "executionContractId": "AG-1",
+      "commandVersion": 0,
+      "resultingCommitVersion": 1,
+      "nodeId": "practice",
+      "round": 1,
+      "draftVersion": 1,
+      "settlements": [
+        {
+          "characterId": "shiroko",
+          "actionId": "apply-steadfast",
+          "targetCharacterId": "serika",
+          "additionalTarget": null,
+          "overrideKind": null,
+          "playerCostSpent": 0,
+          "resourceChanges": []
+        },
+        {
+          "characterId": "serika",
+          "actionId": null,
+          "targetCharacterId": null,
+          "additionalTarget": null,
+          "overrideKind": null,
+          "playerCostSpent": 0,
+          "resourceChanges": []
+        }
+      ],
+      "enemyActions": [
+        {
+          "enemyId": "training-target",
+          "actionId": "training-hit",
+          "targetCharacterId": "serika",
+          "resourceChanges": [
+            {
+              "kind": "effect",
+              "scope": "actor",
+              "characterId": "serika",
+              "resourceId": "focus",
+              "delta": 1
+            }
+          ],
+          "hpChanges": [
+            {
+              "scope": "party",
+              "characterId": "serika",
+              "delta": -2
+            }
+          ]
+        }
+      ],
+      "schedulerFormatVersion": 5,
+      "schedulerStartSnapshot": {
+        "runId": "map-run-UUID1",
+        "mapId": "gameplay-b:map:status-damage-reward-example",
+        "party": [
+          {
+            "characterId": "shiroko",
+            "variantId": "fixture-shiroko"
+          },
+          {
+            "characterId": "serika",
+            "variantId": "fixture-serika"
+          }
+        ],
+        "partyAgility": [
+          {
+            "characterId": "shiroko",
+            "agility": 0
+          },
+          {
+            "characterId": "serika",
+            "agility": 0
+          }
+        ],
+        "partyHp": [
+          {
+            "characterId": "shiroko",
+            "currentHp": 10
+          },
+          {
+            "characterId": "serika",
+            "currentHp": 8
+          }
+        ],
+        "playerCost": 0,
+        "actorResources": [
+          {
+            "characterId": "shiroko",
+            "resourceId": "focus",
+            "value": 0
+          },
+          {
+            "characterId": "serika",
+            "resourceId": "focus",
+            "value": 0
+          }
+        ],
+        "teamResources": [],
+        "encounter": {
+          "nodeId": "practice",
+          "round": 1,
+          "hands": [
+            {
+              "characterId": "shiroko",
+              "actionIds": [
+                "apply-steadfast"
+              ]
+            },
+            {
+              "characterId": "serika",
+              "actionIds": []
+            }
+          ],
+          "enemyHands": [
+            {
+              "enemyId": "training-target",
+              "actionIds": [
+                "training-hit"
+              ]
+            }
+          ],
+          "enemyActorResources": [
+            {
+              "enemyId": "training-target",
+              "resourceId": "focus",
+              "value": 0
+            }
+          ],
+          "enemyTeamResources": [],
+          "overrides": [],
+          "targetSelections": [
+            {
+              "characterId": "shiroko",
+              "targetCharacterId": "serika"
+            }
+          ],
+          "abilityDraft": null,
+          "itemDraft": null,
+          "enemies": [
+            {
+              "enemyId": "training-target",
+              "currentHp": 10
+            }
+          ],
+          "enemyAgility": [
+            {
+              "enemyId": "training-target",
+              "agility": 0
+            }
+          ],
+          "draftVersion": 1,
+          "drawCursorStart": 0,
+          "randomState": {
+            "algorithm": "gameplay-b-hand-splitmix64-v1",
+            "seed": 1342177280,
+            "cursor": 2
+          },
+          "effectRandomState": {
+            "algorithm": "counter-addressed-murmur3-fmix32-v1",
+            "seed": 2316860389,
+            "cursor": 0
+          },
+          "locals": {
+            "counters": {},
+            "flags": {}
+          },
+          "statuses": []
+        }
+      },
+      "schedulerTerminal": {
+        "outcome": "none",
+        "checkpoint": null
+      },
+      "executionSequence": [
+        {
+          "executionIndex": 0,
+          "sourceKey": "[\"map-run-UUID1\",\"gameplay-b:map:status-damage-reward-example\",\"practice\",null,1,\"partyAction\",\"shiroko\",\"apply-steadfast\"]",
+          "sourceKind": "partyAction",
+          "owner": {
+            "kind": "partyCharacter",
+            "id": "shiroko"
+          },
+          "actionId": "apply-steadfast",
+          "cardRef": {
+            "kind": "card",
+            "id": "[\"hand\",\"partyCharacter\",\"shiroko\",\"apply-steadfast\"]",
+            "scope": {
+              "runId": "map-run-UUID1",
+              "mapId": "gameplay-b:map:status-damage-reward-example",
+              "nodeId": "practice",
+              "activityId": null,
+              "round": 1
+            }
+          },
+          "baseAgility": 9,
+          "actorAgility": 0,
+          "finalAgility": 9,
+          "sideRank": 0,
+          "sourceRank": 0,
+          "ownerDeclarationIndex": 0,
+          "logicalIndex": 0,
+          "target": {
+            "kind": "partyCharacter",
+            "characterId": "serika"
+          },
+          "additionalTarget": null,
+          "skipReason": null,
+          "playerCostSpent": 0,
+          "itemConsumed": false,
+          "resourceChanges": [],
+          "hpChanges": []
+        },
+        {
+          "executionIndex": 1,
+          "sourceKey": "[\"map-run-UUID1\",\"gameplay-b:map:status-damage-reward-example\",\"practice\",null,1,\"enemyAction\",\"training-target\",\"training-hit\"]",
+          "sourceKind": "enemyAction",
+          "owner": {
+            "kind": "enemy",
+            "id": "training-target"
+          },
+          "actionId": "training-hit",
+          "cardRef": {
+            "kind": "card",
+            "id": "[\"hand\",\"enemy\",\"training-target\",\"training-hit\"]",
+            "scope": {
+              "runId": "map-run-UUID1",
+              "mapId": "gameplay-b:map:status-damage-reward-example",
+              "nodeId": "practice",
+              "activityId": null,
+              "round": 1
+            }
+          },
+          "baseAgility": 1,
+          "actorAgility": 0,
+          "finalAgility": 1,
+          "sideRank": 1,
+          "sourceRank": 0,
+          "ownerDeclarationIndex": 0,
+          "logicalIndex": 0,
+          "target": {
+            "kind": "partyCharacter",
+            "characterId": "serika"
+          },
+          "additionalTarget": null,
+          "skipReason": null,
+          "playerCostSpent": 0,
+          "itemConsumed": false,
+          "resourceChanges": [
+            {
+              "kind": "effect",
+              "scope": "actor",
+              "characterId": "serika",
+              "resourceId": "focus",
+              "delta": 1
+            }
+          ],
+          "hpChanges": [
+            {
+              "scope": "party",
+              "characterId": "serika",
+              "delta": -2
+            }
+          ]
+        }
+      ],
+      "plannedEffectRandomState": {
+        "algorithm": "counter-addressed-murmur3-fmix32-v1",
+        "seed": 2316860389,
+        "cursor": 0
+      },
+      "programReceiptVersion": 1,
+      "effectScope": {
+        "runId": "map-run-UUID1",
+        "mapId": "gameplay-b:map:status-damage-reward-example",
+        "nodeId": "practice",
+        "activityId": null,
+        "round": 1
+      },
+      "programVisitCount": 2,
+      "programVisits": [
+        {
+          "sourceKey": "shiroko",
+          "source": {
+            "kind": "partyCharacter",
+            "id": "shiroko"
+          },
+          "actionId": "apply-steadfast",
+          "path": "actions.apply-steadfast.effectProgram.resolve[0]",
+          "kind": "statement",
+          "mode": "program"
+        },
+        {
+          "sourceKey": "[\"enemy\",\"training-target\"]",
+          "source": {
+            "kind": "enemy",
+            "id": "training-target"
+          },
+          "actionId": "training-hit",
+          "path": "actions.training-hit.effectProgram.resolve[0]",
+          "kind": "statement",
+          "mode": "program"
+        }
+      ],
+      "plannedLocals": {
+        "counters": {},
+        "flags": {}
+      },
+      "effectTrace": [
+        {
+          "sourceKey": "shiroko",
+          "actionId": "apply-steadfast",
+          "path": "actions.apply-steadfast.effectProgram.resolve[0]",
+          "op": "statusApply",
+          "source": {
+            "kind": "partyCharacter",
+            "id": "shiroko"
+          },
+          "identity": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "statusId": "steadfast",
+          "requestedStacks": 1,
+          "beforeStacks": 0,
+          "afterStacks": 1,
+          "beforeRemainingRounds": null,
+          "afterRemainingRounds": 3,
+          "beforeAppliedRound": null,
+          "beforeLastTriggeredRound": null,
+          "appliedRound": 1,
+          "lastTriggeredRound": null,
+          "mode": "program"
+        },
+        {
+          "sourceKey": "[\"enemy\",\"training-target\"]",
+          "actionId": "training-hit",
+          "path": "actions.training-hit.effectProgram.resolve[0]",
+          "op": "damage",
+          "identity": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "before": 8,
+          "after": 6,
+          "amount": 2,
+          "delta": -2,
+          "source": {
+            "kind": "enemy",
+            "id": "training-target"
+          },
+          "mode": "program"
+        },
+        {
+          "sourceKey": "[\"enemy\",\"training-target\"]",
+          "source": {
+            "kind": "enemy",
+            "id": "training-target"
+          },
+          "actionId": "training-hit",
+          "path": "status:steadfast.onDamageTaken",
+          "op": "resourceSettlement",
+          "mode": "program",
+          "identity": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "account": "primaryActor",
+          "resourceId": "focus",
+          "intentDelta": 1,
+          "before": 0,
+          "after": 1,
+          "delta": 1
+        }
+      ],
+      "statusReceiptVersion": 1,
+      "plannedStatuses": [
+        {
+          "holder": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "statusId": "steadfast",
+          "source": {
+            "kind": "partyCharacter",
+            "id": "shiroko"
+          },
+          "actionId": "apply-steadfast",
+          "appliedRound": 1,
+          "lastTriggeredRound": null,
+          "stacks": 1,
+          "remainingRounds": 3
+        }
+      ],
+      "statusTrace": [],
+      "triggerReceiptVersion": 4,
+      "triggerTrace": [],
+      "statusExpiryTriggerTrace": [],
+      "statusDamageTriggerTrace": [
+        {
+          "queueIndex": 1,
+          "event": "statusDamageTaken",
+          "sourceKey": "[\"enemy\",\"training-target\"]",
+          "actionId": "training-hit",
+          "path": "status:steadfast.onDamageTaken",
+          "parentExecutionIndex": 1,
+          "hitPath": "actions.training-hit.effectProgram.resolve[0]",
+          "requestedAmount": 2,
+          "actualAppliedAmount": 2,
+          "status": {
+            "holder": {
+              "kind": "partyCharacter",
+              "id": "serika"
+            },
+            "statusId": "steadfast",
+            "source": {
+              "kind": "partyCharacter",
+              "id": "shiroko"
+            },
+            "actionId": "apply-steadfast",
+            "appliedRound": 1,
+            "lastTriggeredRound": null,
+            "stacks": 1,
+            "remainingRounds": 3
+          },
+          "holder": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "resourceId": "focus",
+          "delta": 1,
+          "balanceBefore": 0,
+          "balanceAfter": 1
+        }
+      ]
+    },
+    "partyHp": [
+      {
+        "characterId": "shiroko",
+        "currentHp": 10
+      },
+      {
+        "characterId": "serika",
+        "currentHp": 6
+      }
+    ],
+    "actorResources": [
+      {
+        "characterId": "shiroko",
+        "resourceId": "focus",
+        "value": 0
+      },
+      {
+        "characterId": "serika",
+        "resourceId": "focus",
+        "value": 1
+      }
+    ],
+    "teamResources": [],
+    "playerCost": 0,
+    "round": {
+      "nodeId": "practice",
+      "locals": {
+        "counters": {},
+        "flags": {}
+      },
+      "statuses": [
+        {
+          "holder": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "statusId": "steadfast",
+          "source": {
+            "kind": "partyCharacter",
+            "id": "shiroko"
+          },
+          "actionId": "apply-steadfast",
+          "appliedRound": 1,
+          "lastTriggeredRound": null,
+          "stacks": 1,
+          "remainingRounds": 3
+        }
+      ],
+      "round": 2,
+      "hands": [
+        {
+          "characterId": "shiroko",
+          "actionIds": [
+            "apply-steadfast"
+          ]
+        },
+        {
+          "characterId": "serika",
+          "actionIds": []
+        }
+      ],
+      "enemyHands": [
+        {
+          "enemyId": "training-target",
+          "actionIds": [
+            "training-hit"
+          ]
+        }
+      ],
+      "enemyActorResources": [
+        {
+          "enemyId": "training-target",
+          "resourceId": "focus",
+          "value": 0
+        }
+      ],
+      "enemyTeamResources": [],
+      "overrides": [],
+      "targetSelections": [],
+      "enemies": [
+        {
+          "enemyId": "training-target",
+          "currentHp": 10
+        }
+      ],
+      "enemyAgility": [
+        {
+          "enemyId": "training-target",
+          "agility": 0
+        }
+      ],
+      "draftVersion": 0,
+      "drawCursorStart": 2,
+      "randomState": {
+        "algorithm": "gameplay-b-hand-splitmix64-v1",
+        "seed": 1342177280,
+        "cursor": 4
+      },
+      "effectRandomState": {
+        "algorithm": "counter-addressed-murmur3-fmix32-v1",
+        "seed": 2316860389,
+        "cursor": 0
+      },
+      "lastCommit": {
+        "requestId": "confirmed-0",
+        "operationId": "UUID2",
+        "choiceKey": "[[],[[\"shiroko\",\"serika\",null,null,null,null]],null,null]",
+        "executionContractId": "AG-1",
+        "commandVersion": 0,
+        "resultingCommitVersion": 1,
+        "nodeId": "practice",
+        "round": 1,
+        "draftVersion": 1,
+        "settlements": [
+          {
+            "characterId": "shiroko",
+            "actionId": "apply-steadfast",
+            "targetCharacterId": "serika",
+            "additionalTarget": null,
+            "overrideKind": null,
+            "playerCostSpent": 0,
+            "resourceChanges": []
+          },
+          {
+            "characterId": "serika",
+            "actionId": null,
+            "targetCharacterId": null,
+            "additionalTarget": null,
+            "overrideKind": null,
+            "playerCostSpent": 0,
+            "resourceChanges": []
+          }
+        ],
+        "enemyActions": [
+          {
+            "enemyId": "training-target",
+            "actionId": "training-hit",
+            "targetCharacterId": "serika",
+            "resourceChanges": [
+              {
+                "kind": "effect",
+                "scope": "actor",
+                "characterId": "serika",
+                "resourceId": "focus",
+                "delta": 1
+              }
+            ],
+            "hpChanges": [
+              {
+                "scope": "party",
+                "characterId": "serika",
+                "delta": -2
+              }
+            ]
+          }
+        ],
+        "schedulerFormatVersion": 5,
+        "schedulerStartSnapshot": {
+          "runId": "map-run-UUID1",
+          "mapId": "gameplay-b:map:status-damage-reward-example",
+          "party": [
+            {
+              "characterId": "shiroko",
+              "variantId": "fixture-shiroko"
+            },
+            {
+              "characterId": "serika",
+              "variantId": "fixture-serika"
+            }
+          ],
+          "partyAgility": [
+            {
+              "characterId": "shiroko",
+              "agility": 0
+            },
+            {
+              "characterId": "serika",
+              "agility": 0
+            }
+          ],
+          "partyHp": [
+            {
+              "characterId": "shiroko",
+              "currentHp": 10
+            },
+            {
+              "characterId": "serika",
+              "currentHp": 8
+            }
+          ],
+          "playerCost": 0,
+          "actorResources": [
+            {
+              "characterId": "shiroko",
+              "resourceId": "focus",
+              "value": 0
+            },
+            {
+              "characterId": "serika",
+              "resourceId": "focus",
+              "value": 0
+            }
+          ],
+          "teamResources": [],
+          "encounter": {
+            "nodeId": "practice",
+            "round": 1,
+            "hands": [
+              {
+                "characterId": "shiroko",
+                "actionIds": [
+                  "apply-steadfast"
+                ]
+              },
+              {
+                "characterId": "serika",
+                "actionIds": []
+              }
+            ],
+            "enemyHands": [
+              {
+                "enemyId": "training-target",
+                "actionIds": [
+                  "training-hit"
+                ]
+              }
+            ],
+            "enemyActorResources": [
+              {
+                "enemyId": "training-target",
+                "resourceId": "focus",
+                "value": 0
+              }
+            ],
+            "enemyTeamResources": [],
+            "overrides": [],
+            "targetSelections": [
+              {
+                "characterId": "shiroko",
+                "targetCharacterId": "serika"
+              }
+            ],
+            "abilityDraft": null,
+            "itemDraft": null,
+            "enemies": [
+              {
+                "enemyId": "training-target",
+                "currentHp": 10
+              }
+            ],
+            "enemyAgility": [
+              {
+                "enemyId": "training-target",
+                "agility": 0
+              }
+            ],
+            "draftVersion": 1,
+            "drawCursorStart": 0,
+            "randomState": {
+              "algorithm": "gameplay-b-hand-splitmix64-v1",
+              "seed": 1342177280,
+              "cursor": 2
+            },
+            "effectRandomState": {
+              "algorithm": "counter-addressed-murmur3-fmix32-v1",
+              "seed": 2316860389,
+              "cursor": 0
+            },
+            "locals": {
+              "counters": {},
+              "flags": {}
+            },
+            "statuses": []
+          }
+        },
+        "schedulerTerminal": {
+          "outcome": "none",
+          "checkpoint": null
+        },
+        "executionSequence": [
+          {
+            "executionIndex": 0,
+            "sourceKey": "[\"map-run-UUID1\",\"gameplay-b:map:status-damage-reward-example\",\"practice\",null,1,\"partyAction\",\"shiroko\",\"apply-steadfast\"]",
+            "sourceKind": "partyAction",
+            "owner": {
+              "kind": "partyCharacter",
+              "id": "shiroko"
+            },
+            "actionId": "apply-steadfast",
+            "cardRef": {
+              "kind": "card",
+              "id": "[\"hand\",\"partyCharacter\",\"shiroko\",\"apply-steadfast\"]",
+              "scope": {
+                "runId": "map-run-UUID1",
+                "mapId": "gameplay-b:map:status-damage-reward-example",
+                "nodeId": "practice",
+                "activityId": null,
+                "round": 1
+              }
+            },
+            "baseAgility": 9,
+            "actorAgility": 0,
+            "finalAgility": 9,
+            "sideRank": 0,
+            "sourceRank": 0,
+            "ownerDeclarationIndex": 0,
+            "logicalIndex": 0,
+            "target": {
+              "kind": "partyCharacter",
+              "characterId": "serika"
+            },
+            "additionalTarget": null,
+            "skipReason": null,
+            "playerCostSpent": 0,
+            "itemConsumed": false,
+            "resourceChanges": [],
+            "hpChanges": []
+          },
+          {
+            "executionIndex": 1,
+            "sourceKey": "[\"map-run-UUID1\",\"gameplay-b:map:status-damage-reward-example\",\"practice\",null,1,\"enemyAction\",\"training-target\",\"training-hit\"]",
+            "sourceKind": "enemyAction",
+            "owner": {
+              "kind": "enemy",
+              "id": "training-target"
+            },
+            "actionId": "training-hit",
+            "cardRef": {
+              "kind": "card",
+              "id": "[\"hand\",\"enemy\",\"training-target\",\"training-hit\"]",
+              "scope": {
+                "runId": "map-run-UUID1",
+                "mapId": "gameplay-b:map:status-damage-reward-example",
+                "nodeId": "practice",
+                "activityId": null,
+                "round": 1
+              }
+            },
+            "baseAgility": 1,
+            "actorAgility": 0,
+            "finalAgility": 1,
+            "sideRank": 1,
+            "sourceRank": 0,
+            "ownerDeclarationIndex": 0,
+            "logicalIndex": 0,
+            "target": {
+              "kind": "partyCharacter",
+              "characterId": "serika"
+            },
+            "additionalTarget": null,
+            "skipReason": null,
+            "playerCostSpent": 0,
+            "itemConsumed": false,
+            "resourceChanges": [
+              {
+                "kind": "effect",
+                "scope": "actor",
+                "characterId": "serika",
+                "resourceId": "focus",
+                "delta": 1
+              }
+            ],
+            "hpChanges": [
+              {
+                "scope": "party",
+                "characterId": "serika",
+                "delta": -2
+              }
+            ]
+          }
+        ],
+        "plannedEffectRandomState": {
+          "algorithm": "counter-addressed-murmur3-fmix32-v1",
+          "seed": 2316860389,
+          "cursor": 0
+        },
+        "programReceiptVersion": 1,
+        "effectScope": {
+          "runId": "map-run-UUID1",
+          "mapId": "gameplay-b:map:status-damage-reward-example",
+          "nodeId": "practice",
+          "activityId": null,
+          "round": 1
+        },
+        "programVisitCount": 2,
+        "programVisits": [
+          {
+            "sourceKey": "shiroko",
+            "source": {
+              "kind": "partyCharacter",
+              "id": "shiroko"
+            },
+            "actionId": "apply-steadfast",
+            "path": "actions.apply-steadfast.effectProgram.resolve[0]",
+            "kind": "statement",
+            "mode": "program"
+          },
+          {
+            "sourceKey": "[\"enemy\",\"training-target\"]",
+            "source": {
+              "kind": "enemy",
+              "id": "training-target"
+            },
+            "actionId": "training-hit",
+            "path": "actions.training-hit.effectProgram.resolve[0]",
+            "kind": "statement",
+            "mode": "program"
+          }
+        ],
+        "plannedLocals": {
+          "counters": {},
+          "flags": {}
+        },
+        "effectTrace": [
+          {
+            "sourceKey": "shiroko",
+            "actionId": "apply-steadfast",
+            "path": "actions.apply-steadfast.effectProgram.resolve[0]",
+            "op": "statusApply",
+            "source": {
+              "kind": "partyCharacter",
+              "id": "shiroko"
+            },
+            "identity": {
+              "kind": "partyCharacter",
+              "id": "serika"
+            },
+            "statusId": "steadfast",
+            "requestedStacks": 1,
+            "beforeStacks": 0,
+            "afterStacks": 1,
+            "beforeRemainingRounds": null,
+            "afterRemainingRounds": 3,
+            "beforeAppliedRound": null,
+            "beforeLastTriggeredRound": null,
+            "appliedRound": 1,
+            "lastTriggeredRound": null,
+            "mode": "program"
+          },
+          {
+            "sourceKey": "[\"enemy\",\"training-target\"]",
+            "actionId": "training-hit",
+            "path": "actions.training-hit.effectProgram.resolve[0]",
+            "op": "damage",
+            "identity": {
+              "kind": "partyCharacter",
+              "id": "serika"
+            },
+            "before": 8,
+            "after": 6,
+            "amount": 2,
+            "delta": -2,
+            "source": {
+              "kind": "enemy",
+              "id": "training-target"
+            },
+            "mode": "program"
+          },
+          {
+            "sourceKey": "[\"enemy\",\"training-target\"]",
+            "source": {
+              "kind": "enemy",
+              "id": "training-target"
+            },
+            "actionId": "training-hit",
+            "path": "status:steadfast.onDamageTaken",
+            "op": "resourceSettlement",
+            "mode": "program",
+            "identity": {
+              "kind": "partyCharacter",
+              "id": "serika"
+            },
+            "account": "primaryActor",
+            "resourceId": "focus",
+            "intentDelta": 1,
+            "before": 0,
+            "after": 1,
+            "delta": 1
+          }
+        ],
+        "statusReceiptVersion": 1,
+        "plannedStatuses": [
+          {
+            "holder": {
+              "kind": "partyCharacter",
+              "id": "serika"
+            },
+            "statusId": "steadfast",
+            "source": {
+              "kind": "partyCharacter",
+              "id": "shiroko"
+            },
+            "actionId": "apply-steadfast",
+            "appliedRound": 1,
+            "lastTriggeredRound": null,
+            "stacks": 1,
+            "remainingRounds": 3
+          }
+        ],
+        "statusTrace": [],
+        "triggerReceiptVersion": 4,
+        "triggerTrace": [],
+        "statusExpiryTriggerTrace": [],
+        "statusDamageTriggerTrace": [
+          {
+            "queueIndex": 1,
+            "event": "statusDamageTaken",
+            "sourceKey": "[\"enemy\",\"training-target\"]",
+            "actionId": "training-hit",
+            "path": "status:steadfast.onDamageTaken",
+            "parentExecutionIndex": 1,
+            "hitPath": "actions.training-hit.effectProgram.resolve[0]",
+            "requestedAmount": 2,
+            "actualAppliedAmount": 2,
+            "status": {
+              "holder": {
+                "kind": "partyCharacter",
+                "id": "serika"
+              },
+              "statusId": "steadfast",
+              "source": {
+                "kind": "partyCharacter",
+                "id": "shiroko"
+              },
+              "actionId": "apply-steadfast",
+              "appliedRound": 1,
+              "lastTriggeredRound": null,
+              "stacks": 1,
+              "remainingRounds": 3
+            },
+            "holder": {
+              "kind": "partyCharacter",
+              "id": "serika"
+            },
+            "resourceId": "focus",
+            "delta": 1,
+            "balanceBefore": 0,
+            "balanceAfter": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "actions": {
+      "nodeId": "practice",
+      "round": 1,
+      "draftVersion": 1,
+      "overrides": [],
+      "preparedActions": [
+        {
+          "characterId": "shiroko",
+          "handActionIds": [],
+          "naturalActionId": null,
+          "preparedActionId": null,
+          "actionName": null,
+          "actionDescription": null,
+          "targetKind": null,
+          "legalTargetCharacterIds": [],
+          "targetCharacterId": null,
+          "targetSelectionRequired": false,
+          "overrideKind": null,
+          "playerCost": 0
+        },
+        {
+          "characterId": "serika",
+          "handActionIds": [],
+          "naturalActionId": null,
+          "preparedActionId": null,
+          "actionName": null,
+          "actionDescription": null,
+          "targetKind": null,
+          "legalTargetCharacterIds": [],
+          "targetCharacterId": null,
+          "targetSelectionRequired": false,
+          "overrideKind": null,
+          "playerCost": 0
+        }
+      ],
+      "preparedEnemyActions": [
+        {
+          "enemyId": "training-target",
+          "handActionIds": [],
+          "naturalActionId": null,
+          "actionName": null,
+          "actionDescription": null,
+          "targetKind": null,
+          "legalTargetCharacterIds": [],
+          "legalTargetEnemyIds": [],
+          "targetCharacterId": null,
+          "targetEnemyId": null,
+          "targetSelectionRequired": false
+        }
+      ],
+      "playerCommandOptions": []
+    },
+    "plan": {
+      "nodeId": "practice",
+      "round": 1,
+      "draftVersion": 1,
+      "canCommit": true,
+      "playerCostRequired": 2,
+      "diagnostics": [],
+      "settlements": [
+        {
+          "characterId": "shiroko",
+          "actionId": null,
+          "targetCharacterId": null,
+          "additionalTarget": null,
+          "overrideKind": null,
+          "playerCostSpent": 0,
+          "resourceChanges": []
+        },
+        {
+          "characterId": "serika",
+          "actionId": null,
+          "targetCharacterId": null,
+          "additionalTarget": null,
+          "overrideKind": null,
+          "playerCostSpent": 0,
+          "resourceChanges": []
+        }
+      ],
+      "enemyActions": [
+        {
+          "enemyId": "training-target",
+          "actionId": null,
+          "resourceChanges": []
+        }
+      ],
+      "executionContractId": "AG-1",
+      "schedulerFormatVersion": 5,
+      "schedulerTerminal": {
+        "outcome": "none",
+        "checkpoint": null
+      },
+      "executionSequence": [
+        {
+          "executionIndex": 0,
+          "sourceKey": "[\"map-run-UUID3\",\"gameplay-b:map:status-expiry-reward-example\",\"practice\",null,1,\"ability\",null,\"apply-regen\"]",
+          "sourceKind": "ability",
+          "owner": null,
+          "actionId": "apply-regen",
+          "cardRef": null,
+          "baseAgility": 10,
+          "actorAgility": 0,
+          "finalAgility": 10,
+          "sideRank": 0,
+          "sourceRank": 1,
+          "ownerDeclarationIndex": 0,
+          "logicalIndex": 0,
+          "target": {
+            "kind": "partyCharacter",
+            "characterId": "serika"
+          },
+          "additionalTarget": null,
+          "skipReason": null,
+          "playerCostSpent": 1,
+          "itemConsumed": false,
+          "resourceChanges": [],
+          "hpChanges": []
+        }
+      ],
+      "plannedEffectRandomState": {
+        "algorithm": "counter-addressed-murmur3-fmix32-v1",
+        "seed": 2316860389,
+        "cursor": 0
+      },
+      "programReceiptVersion": 1,
+      "effectScope": {
+        "runId": "map-run-UUID3",
+        "mapId": "gameplay-b:map:status-expiry-reward-example",
+        "nodeId": "practice",
+        "activityId": null,
+        "round": 1
+      },
+      "programVisitCount": 1,
+      "programVisits": [
+        {
+          "sourceKey": "[\"ability\",\"apply-regen\"]",
+          "source": {
+            "kind": "ability",
+            "actionId": "apply-regen"
+          },
+          "actionId": "apply-regen",
+          "path": "actions.apply-regen.effectProgram.resolve[0]",
+          "kind": "statement",
+          "mode": "program"
+        }
+      ],
+      "plannedLocals": {
+        "counters": {},
+        "flags": {}
+      },
+      "effectTrace": [
+        {
+          "sourceKey": "[\"ability\",\"apply-regen\"]",
+          "actionId": "apply-regen",
+          "path": "actions.apply-regen.effectProgram.resolve[0]",
+          "op": "statusApply",
+          "source": {
+            "kind": "ability",
+            "actionId": "apply-regen"
+          },
+          "identity": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "statusId": "patient-regen",
+          "requestedStacks": 1,
+          "beforeStacks": 0,
+          "afterStacks": 1,
+          "beforeRemainingRounds": null,
+          "afterRemainingRounds": 2,
+          "beforeAppliedRound": null,
+          "beforeLastTriggeredRound": null,
+          "appliedRound": 1,
+          "lastTriggeredRound": null,
+          "mode": "program"
+        }
+      ],
+      "statusReceiptVersion": 1,
+      "plannedStatuses": [
+        {
+          "holder": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "statusId": "patient-regen",
+          "source": {
+            "kind": "ability",
+            "actionId": "apply-regen"
+          },
+          "actionId": "apply-regen",
+          "appliedRound": 1,
+          "lastTriggeredRound": null,
+          "stacks": 1,
+          "remainingRounds": 2
+        }
+      ],
+      "statusTrace": []
+    },
+    "receipt": {
+      "requestId": "confirmed-0",
+      "operationId": "UUID4",
+      "choiceKey": "[[],[],[\"apply-regen\",[\"party\",\"serika\"],null],null]",
+      "executionContractId": "AG-1",
+      "commandVersion": 0,
+      "resultingCommitVersion": 1,
+      "nodeId": "practice",
+      "round": 1,
+      "draftVersion": 1,
+      "settlements": [
+        {
+          "characterId": "shiroko",
+          "actionId": null,
+          "targetCharacterId": null,
+          "additionalTarget": null,
+          "overrideKind": null,
+          "playerCostSpent": 0,
+          "resourceChanges": []
+        },
+        {
+          "characterId": "serika",
+          "actionId": null,
+          "targetCharacterId": null,
+          "additionalTarget": null,
+          "overrideKind": null,
+          "playerCostSpent": 0,
+          "resourceChanges": []
+        }
+      ],
+      "enemyActions": [
+        {
+          "enemyId": "training-target",
+          "actionId": null,
+          "resourceChanges": []
+        }
+      ],
+      "ability": {
+        "actionId": "apply-regen",
+        "target": {
+          "kind": "partyCharacter",
+          "characterId": "serika"
+        },
+        "playerCostSpent": 1,
+        "additionalTarget": null,
+        "resourceChanges": [],
+        "hpChanges": []
+      },
+      "schedulerFormatVersion": 5,
+      "schedulerStartSnapshot": {
+        "runId": "map-run-UUID3",
+        "mapId": "gameplay-b:map:status-expiry-reward-example",
+        "party": [
+          {
+            "characterId": "shiroko",
+            "variantId": "fixture-shiroko"
+          },
+          {
+            "characterId": "serika",
+            "variantId": "fixture-serika"
+          }
+        ],
+        "partyAgility": [
+          {
+            "characterId": "shiroko",
+            "agility": 0
+          },
+          {
+            "characterId": "serika",
+            "agility": 0
+          }
+        ],
+        "partyHp": [
+          {
+            "characterId": "shiroko",
+            "currentHp": 10
+          },
+          {
+            "characterId": "serika",
+            "currentHp": 6
+          }
+        ],
+        "playerCost": 2,
+        "actorResources": [
+          {
+            "characterId": "shiroko",
+            "resourceId": "focus",
+            "value": 0
+          },
+          {
+            "characterId": "serika",
+            "resourceId": "focus",
+            "value": 0
+          }
+        ],
+        "teamResources": [],
+        "encounter": {
+          "nodeId": "practice",
+          "round": 1,
+          "hands": [
+            {
+              "characterId": "shiroko",
+              "actionIds": []
+            },
+            {
+              "characterId": "serika",
+              "actionIds": []
+            }
+          ],
+          "enemyHands": [
+            {
+              "enemyId": "training-target",
+              "actionIds": []
+            }
+          ],
+          "enemyActorResources": [],
+          "enemyTeamResources": [],
+          "overrides": [],
+          "targetSelections": [],
+          "abilityDraft": {
+            "actionId": "apply-regen",
+            "target": {
+              "kind": "partyCharacter",
+              "characterId": "serika"
+            },
+            "additionalTarget": null
+          },
+          "itemDraft": null,
+          "enemies": [
+            {
+              "enemyId": "training-target",
+              "currentHp": 5
+            }
+          ],
+          "enemyAgility": [
+            {
+              "enemyId": "training-target",
+              "agility": 0
+            }
+          ],
+          "draftVersion": 1,
+          "drawCursorStart": 0,
+          "randomState": {
+            "algorithm": "gameplay-b-hand-splitmix64-v1",
+            "seed": 1342177280,
+            "cursor": 0
+          },
+          "effectRandomState": {
+            "algorithm": "counter-addressed-murmur3-fmix32-v1",
+            "seed": 2316860389,
+            "cursor": 0
+          },
+          "locals": {
+            "counters": {},
+            "flags": {}
+          },
+          "statuses": []
+        }
+      },
+      "schedulerTerminal": {
+        "outcome": "none",
+        "checkpoint": null
+      },
+      "executionSequence": [
+        {
+          "executionIndex": 0,
+          "sourceKey": "[\"map-run-UUID3\",\"gameplay-b:map:status-expiry-reward-example\",\"practice\",null,1,\"ability\",null,\"apply-regen\"]",
+          "sourceKind": "ability",
+          "owner": null,
+          "actionId": "apply-regen",
+          "cardRef": null,
+          "baseAgility": 10,
+          "actorAgility": 0,
+          "finalAgility": 10,
+          "sideRank": 0,
+          "sourceRank": 1,
+          "ownerDeclarationIndex": 0,
+          "logicalIndex": 0,
+          "target": {
+            "kind": "partyCharacter",
+            "characterId": "serika"
+          },
+          "additionalTarget": null,
+          "skipReason": null,
+          "playerCostSpent": 1,
+          "itemConsumed": false,
+          "resourceChanges": [],
+          "hpChanges": []
+        }
+      ],
+      "plannedEffectRandomState": {
+        "algorithm": "counter-addressed-murmur3-fmix32-v1",
+        "seed": 2316860389,
+        "cursor": 0
+      },
+      "programReceiptVersion": 1,
+      "effectScope": {
+        "runId": "map-run-UUID3",
+        "mapId": "gameplay-b:map:status-expiry-reward-example",
+        "nodeId": "practice",
+        "activityId": null,
+        "round": 1
+      },
+      "programVisitCount": 1,
+      "programVisits": [
+        {
+          "sourceKey": "[\"ability\",\"apply-regen\"]",
+          "source": {
+            "kind": "ability",
+            "actionId": "apply-regen"
+          },
+          "actionId": "apply-regen",
+          "path": "actions.apply-regen.effectProgram.resolve[0]",
+          "kind": "statement",
+          "mode": "program"
+        }
+      ],
+      "plannedLocals": {
+        "counters": {},
+        "flags": {}
+      },
+      "effectTrace": [
+        {
+          "sourceKey": "[\"ability\",\"apply-regen\"]",
+          "actionId": "apply-regen",
+          "path": "actions.apply-regen.effectProgram.resolve[0]",
+          "op": "statusApply",
+          "source": {
+            "kind": "ability",
+            "actionId": "apply-regen"
+          },
+          "identity": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "statusId": "patient-regen",
+          "requestedStacks": 1,
+          "beforeStacks": 0,
+          "afterStacks": 1,
+          "beforeRemainingRounds": null,
+          "afterRemainingRounds": 2,
+          "beforeAppliedRound": null,
+          "beforeLastTriggeredRound": null,
+          "appliedRound": 1,
+          "lastTriggeredRound": null,
+          "mode": "program"
+        }
+      ],
+      "statusReceiptVersion": 1,
+      "plannedStatuses": [
+        {
+          "holder": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "statusId": "patient-regen",
+          "source": {
+            "kind": "ability",
+            "actionId": "apply-regen"
+          },
+          "actionId": "apply-regen",
+          "appliedRound": 1,
+          "lastTriggeredRound": null,
+          "stacks": 1,
+          "remainingRounds": 2
+        }
+      ],
+      "statusTrace": []
+    },
+    "partyHp": [
+      {
+        "characterId": "shiroko",
+        "currentHp": 10
+      },
+      {
+        "characterId": "serika",
+        "currentHp": 6
+      }
+    ],
+    "actorResources": [
+      {
+        "characterId": "shiroko",
+        "resourceId": "focus",
+        "value": 0
+      },
+      {
+        "characterId": "serika",
+        "resourceId": "focus",
+        "value": 0
+      }
+    ],
+    "teamResources": [],
+    "playerCost": 0,
+    "round": {
+      "nodeId": "practice",
+      "locals": {
+        "counters": {},
+        "flags": {}
+      },
+      "statuses": [
+        {
+          "holder": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "statusId": "patient-regen",
+          "source": {
+            "kind": "ability",
+            "actionId": "apply-regen"
+          },
+          "actionId": "apply-regen",
+          "appliedRound": 1,
+          "lastTriggeredRound": null,
+          "stacks": 1,
+          "remainingRounds": 2
+        }
+      ],
+      "round": 2,
+      "hands": [
+        {
+          "characterId": "shiroko",
+          "actionIds": []
+        },
+        {
+          "characterId": "serika",
+          "actionIds": []
+        }
+      ],
+      "enemyHands": [
+        {
+          "enemyId": "training-target",
+          "actionIds": []
+        }
+      ],
+      "enemyActorResources": [],
+      "enemyTeamResources": [],
+      "overrides": [],
+      "targetSelections": [],
+      "enemies": [
+        {
+          "enemyId": "training-target",
+          "currentHp": 5
+        }
+      ],
+      "enemyAgility": [
+        {
+          "enemyId": "training-target",
+          "agility": 0
+        }
+      ],
+      "draftVersion": 0,
+      "drawCursorStart": 0,
+      "randomState": {
+        "algorithm": "gameplay-b-hand-splitmix64-v1",
+        "seed": 1342177280,
+        "cursor": 0
+      },
+      "effectRandomState": {
+        "algorithm": "counter-addressed-murmur3-fmix32-v1",
+        "seed": 2316860389,
+        "cursor": 0
+      },
+      "lastCommit": {
+        "requestId": "confirmed-0",
+        "operationId": "UUID4",
+        "choiceKey": "[[],[],[\"apply-regen\",[\"party\",\"serika\"],null],null]",
+        "executionContractId": "AG-1",
+        "commandVersion": 0,
+        "resultingCommitVersion": 1,
+        "nodeId": "practice",
+        "round": 1,
+        "draftVersion": 1,
+        "settlements": [
+          {
+            "characterId": "shiroko",
+            "actionId": null,
+            "targetCharacterId": null,
+            "additionalTarget": null,
+            "overrideKind": null,
+            "playerCostSpent": 0,
+            "resourceChanges": []
+          },
+          {
+            "characterId": "serika",
+            "actionId": null,
+            "targetCharacterId": null,
+            "additionalTarget": null,
+            "overrideKind": null,
+            "playerCostSpent": 0,
+            "resourceChanges": []
+          }
+        ],
+        "enemyActions": [
+          {
+            "enemyId": "training-target",
+            "actionId": null,
+            "resourceChanges": []
+          }
+        ],
+        "ability": {
+          "actionId": "apply-regen",
+          "target": {
+            "kind": "partyCharacter",
+            "characterId": "serika"
+          },
+          "playerCostSpent": 1,
+          "additionalTarget": null,
+          "resourceChanges": [],
+          "hpChanges": []
+        },
+        "schedulerFormatVersion": 5,
+        "schedulerStartSnapshot": {
+          "runId": "map-run-UUID3",
+          "mapId": "gameplay-b:map:status-expiry-reward-example",
+          "party": [
+            {
+              "characterId": "shiroko",
+              "variantId": "fixture-shiroko"
+            },
+            {
+              "characterId": "serika",
+              "variantId": "fixture-serika"
+            }
+          ],
+          "partyAgility": [
+            {
+              "characterId": "shiroko",
+              "agility": 0
+            },
+            {
+              "characterId": "serika",
+              "agility": 0
+            }
+          ],
+          "partyHp": [
+            {
+              "characterId": "shiroko",
+              "currentHp": 10
+            },
+            {
+              "characterId": "serika",
+              "currentHp": 6
+            }
+          ],
+          "playerCost": 2,
+          "actorResources": [
+            {
+              "characterId": "shiroko",
+              "resourceId": "focus",
+              "value": 0
+            },
+            {
+              "characterId": "serika",
+              "resourceId": "focus",
+              "value": 0
+            }
+          ],
+          "teamResources": [],
+          "encounter": {
+            "nodeId": "practice",
+            "round": 1,
+            "hands": [
+              {
+                "characterId": "shiroko",
+                "actionIds": []
+              },
+              {
+                "characterId": "serika",
+                "actionIds": []
+              }
+            ],
+            "enemyHands": [
+              {
+                "enemyId": "training-target",
+                "actionIds": []
+              }
+            ],
+            "enemyActorResources": [],
+            "enemyTeamResources": [],
+            "overrides": [],
+            "targetSelections": [],
+            "abilityDraft": {
+              "actionId": "apply-regen",
+              "target": {
+                "kind": "partyCharacter",
+                "characterId": "serika"
+              },
+              "additionalTarget": null
+            },
+            "itemDraft": null,
+            "enemies": [
+              {
+                "enemyId": "training-target",
+                "currentHp": 5
+              }
+            ],
+            "enemyAgility": [
+              {
+                "enemyId": "training-target",
+                "agility": 0
+              }
+            ],
+            "draftVersion": 1,
+            "drawCursorStart": 0,
+            "randomState": {
+              "algorithm": "gameplay-b-hand-splitmix64-v1",
+              "seed": 1342177280,
+              "cursor": 0
+            },
+            "effectRandomState": {
+              "algorithm": "counter-addressed-murmur3-fmix32-v1",
+              "seed": 2316860389,
+              "cursor": 0
+            },
+            "locals": {
+              "counters": {},
+              "flags": {}
+            },
+            "statuses": []
+          }
+        },
+        "schedulerTerminal": {
+          "outcome": "none",
+          "checkpoint": null
+        },
+        "executionSequence": [
+          {
+            "executionIndex": 0,
+            "sourceKey": "[\"map-run-UUID3\",\"gameplay-b:map:status-expiry-reward-example\",\"practice\",null,1,\"ability\",null,\"apply-regen\"]",
+            "sourceKind": "ability",
+            "owner": null,
+            "actionId": "apply-regen",
+            "cardRef": null,
+            "baseAgility": 10,
+            "actorAgility": 0,
+            "finalAgility": 10,
+            "sideRank": 0,
+            "sourceRank": 1,
+            "ownerDeclarationIndex": 0,
+            "logicalIndex": 0,
+            "target": {
+              "kind": "partyCharacter",
+              "characterId": "serika"
+            },
+            "additionalTarget": null,
+            "skipReason": null,
+            "playerCostSpent": 1,
+            "itemConsumed": false,
+            "resourceChanges": [],
+            "hpChanges": []
+          }
+        ],
+        "plannedEffectRandomState": {
+          "algorithm": "counter-addressed-murmur3-fmix32-v1",
+          "seed": 2316860389,
+          "cursor": 0
+        },
+        "programReceiptVersion": 1,
+        "effectScope": {
+          "runId": "map-run-UUID3",
+          "mapId": "gameplay-b:map:status-expiry-reward-example",
+          "nodeId": "practice",
+          "activityId": null,
+          "round": 1
+        },
+        "programVisitCount": 1,
+        "programVisits": [
+          {
+            "sourceKey": "[\"ability\",\"apply-regen\"]",
+            "source": {
+              "kind": "ability",
+              "actionId": "apply-regen"
+            },
+            "actionId": "apply-regen",
+            "path": "actions.apply-regen.effectProgram.resolve[0]",
+            "kind": "statement",
+            "mode": "program"
+          }
+        ],
+        "plannedLocals": {
+          "counters": {},
+          "flags": {}
+        },
+        "effectTrace": [
+          {
+            "sourceKey": "[\"ability\",\"apply-regen\"]",
+            "actionId": "apply-regen",
+            "path": "actions.apply-regen.effectProgram.resolve[0]",
+            "op": "statusApply",
+            "source": {
+              "kind": "ability",
+              "actionId": "apply-regen"
+            },
+            "identity": {
+              "kind": "partyCharacter",
+              "id": "serika"
+            },
+            "statusId": "patient-regen",
+            "requestedStacks": 1,
+            "beforeStacks": 0,
+            "afterStacks": 1,
+            "beforeRemainingRounds": null,
+            "afterRemainingRounds": 2,
+            "beforeAppliedRound": null,
+            "beforeLastTriggeredRound": null,
+            "appliedRound": 1,
+            "lastTriggeredRound": null,
+            "mode": "program"
+          }
+        ],
+        "statusReceiptVersion": 1,
+        "plannedStatuses": [
+          {
+            "holder": {
+              "kind": "partyCharacter",
+              "id": "serika"
+            },
+            "statusId": "patient-regen",
+            "source": {
+              "kind": "ability",
+              "actionId": "apply-regen"
+            },
+            "actionId": "apply-regen",
+            "appliedRound": 1,
+            "lastTriggeredRound": null,
+            "stacks": 1,
+            "remainingRounds": 2
+          }
+        ],
+        "statusTrace": []
+      }
+    }
+  },
+  {
+    "actions": {
+      "nodeId": "practice",
+      "round": 2,
+      "draftVersion": 0,
+      "overrides": [],
+      "preparedActions": [
+        {
+          "characterId": "shiroko",
+          "handActionIds": [],
+          "naturalActionId": null,
+          "preparedActionId": null,
+          "actionName": null,
+          "actionDescription": null,
+          "targetKind": null,
+          "legalTargetCharacterIds": [],
+          "targetCharacterId": null,
+          "targetSelectionRequired": false,
+          "overrideKind": null,
+          "playerCost": 0
+        },
+        {
+          "characterId": "serika",
+          "handActionIds": [],
+          "naturalActionId": null,
+          "preparedActionId": null,
+          "actionName": null,
+          "actionDescription": null,
+          "targetKind": null,
+          "legalTargetCharacterIds": [],
+          "targetCharacterId": null,
+          "targetSelectionRequired": false,
+          "overrideKind": null,
+          "playerCost": 0
+        }
+      ],
+      "preparedEnemyActions": [
+        {
+          "enemyId": "training-target",
+          "handActionIds": [],
+          "naturalActionId": null,
+          "actionName": null,
+          "actionDescription": null,
+          "targetKind": null,
+          "legalTargetCharacterIds": [],
+          "legalTargetEnemyIds": [],
+          "targetCharacterId": null,
+          "targetEnemyId": null,
+          "targetSelectionRequired": false
+        }
+      ],
+      "playerCommandOptions": []
+    },
+    "plan": {
+      "nodeId": "practice",
+      "round": 2,
+      "draftVersion": 0,
+      "canCommit": true,
+      "playerCostRequired": 0,
+      "diagnostics": [],
+      "settlements": [
+        {
+          "characterId": "shiroko",
+          "actionId": null,
+          "targetCharacterId": null,
+          "additionalTarget": null,
+          "overrideKind": null,
+          "playerCostSpent": 0,
+          "resourceChanges": []
+        },
+        {
+          "characterId": "serika",
+          "actionId": null,
+          "targetCharacterId": null,
+          "additionalTarget": null,
+          "overrideKind": null,
+          "playerCostSpent": 0,
+          "resourceChanges": []
+        }
+      ],
+      "enemyActions": [
+        {
+          "enemyId": "training-target",
+          "actionId": null,
+          "resourceChanges": []
+        }
+      ],
+      "executionContractId": "AG-1",
+      "schedulerFormatVersion": 5,
+      "schedulerTerminal": {
+        "outcome": "none",
+        "checkpoint": null
+      },
+      "executionSequence": [],
+      "plannedEffectRandomState": {
+        "algorithm": "counter-addressed-murmur3-fmix32-v1",
+        "seed": 2316860389,
+        "cursor": 0
+      },
+      "programReceiptVersion": 1,
+      "effectScope": {
+        "runId": "map-run-UUID3",
+        "mapId": "gameplay-b:map:status-expiry-reward-example",
+        "nodeId": "practice",
+        "activityId": null,
+        "round": 2
+      },
+      "programVisitCount": 0,
+      "programVisits": [],
+      "plannedLocals": {
+        "counters": {},
+        "flags": {}
+      },
+      "effectTrace": [],
+      "statusReceiptVersion": 1,
+      "plannedStatuses": [
+        {
+          "holder": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "statusId": "patient-regen",
+          "source": {
+            "kind": "ability",
+            "actionId": "apply-regen"
+          },
+          "actionId": "apply-regen",
+          "appliedRound": 1,
+          "lastTriggeredRound": 2,
+          "stacks": 1,
+          "remainingRounds": 1
+        }
+      ],
+      "statusTrace": [
+        {
+          "kind": "roundEnd",
+          "round": 2,
+          "holder": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "statusId": "patient-regen",
+          "source": {
+            "kind": "ability",
+            "actionId": "apply-regen"
+          },
+          "actionId": "apply-regen",
+          "statusKind": "regen",
+          "statusIndexBefore": 0,
+          "statusBefore": {
+            "holder": {
+              "kind": "partyCharacter",
+              "id": "serika"
+            },
+            "statusId": "patient-regen",
+            "source": {
+              "kind": "ability",
+              "actionId": "apply-regen"
+            },
+            "actionId": "apply-regen",
+            "appliedRound": 1,
+            "lastTriggeredRound": null,
+            "stacks": 1,
+            "remainingRounds": 2
+          },
+          "statusAfter": {
+            "holder": {
+              "kind": "partyCharacter",
+              "id": "serika"
+            },
+            "statusId": "patient-regen",
+            "source": {
+              "kind": "ability",
+              "actionId": "apply-regen"
+            },
+            "actionId": "apply-regen",
+            "appliedRound": 1,
+            "lastTriggeredRound": 2,
+            "stacks": 1,
+            "remainingRounds": 1
+          },
+          "stacks": 1,
+          "appliedRound": 1,
+          "lastTriggeredRoundBefore": null,
+          "lastTriggeredRoundAfter": 2,
+          "remainingRoundsBefore": 2,
+          "remainingRoundsAfter": 1,
+          "hpBefore": 6,
+          "hpAfter": 7,
+          "hpDelta": 1,
+          "removed": false
+        }
+      ]
+    },
+    "receipt": {
+      "requestId": "confirmed-1",
+      "operationId": "UUID5",
+      "choiceKey": "[[],[],null,null]",
+      "executionContractId": "AG-1",
+      "commandVersion": 1,
+      "resultingCommitVersion": 2,
+      "nodeId": "practice",
+      "round": 2,
+      "draftVersion": 0,
+      "settlements": [
+        {
+          "characterId": "shiroko",
+          "actionId": null,
+          "targetCharacterId": null,
+          "additionalTarget": null,
+          "overrideKind": null,
+          "playerCostSpent": 0,
+          "resourceChanges": []
+        },
+        {
+          "characterId": "serika",
+          "actionId": null,
+          "targetCharacterId": null,
+          "additionalTarget": null,
+          "overrideKind": null,
+          "playerCostSpent": 0,
+          "resourceChanges": []
+        }
+      ],
+      "enemyActions": [
+        {
+          "enemyId": "training-target",
+          "actionId": null,
+          "resourceChanges": []
+        }
+      ],
+      "schedulerFormatVersion": 5,
+      "schedulerStartSnapshot": {
+        "runId": "map-run-UUID3",
+        "mapId": "gameplay-b:map:status-expiry-reward-example",
+        "party": [
+          {
+            "characterId": "shiroko",
+            "variantId": "fixture-shiroko"
+          },
+          {
+            "characterId": "serika",
+            "variantId": "fixture-serika"
+          }
+        ],
+        "partyAgility": [
+          {
+            "characterId": "shiroko",
+            "agility": 0
+          },
+          {
+            "characterId": "serika",
+            "agility": 0
+          }
+        ],
+        "partyHp": [
+          {
+            "characterId": "shiroko",
+            "currentHp": 10
+          },
+          {
+            "characterId": "serika",
+            "currentHp": 6
+          }
+        ],
+        "playerCost": 0,
+        "actorResources": [
+          {
+            "characterId": "shiroko",
+            "resourceId": "focus",
+            "value": 0
+          },
+          {
+            "characterId": "serika",
+            "resourceId": "focus",
+            "value": 0
+          }
+        ],
+        "teamResources": [],
+        "encounter": {
+          "nodeId": "practice",
+          "round": 2,
+          "hands": [
+            {
+              "characterId": "shiroko",
+              "actionIds": []
+            },
+            {
+              "characterId": "serika",
+              "actionIds": []
+            }
+          ],
+          "enemyHands": [
+            {
+              "enemyId": "training-target",
+              "actionIds": []
+            }
+          ],
+          "enemyActorResources": [],
+          "enemyTeamResources": [],
+          "overrides": [],
+          "targetSelections": [],
+          "abilityDraft": null,
+          "itemDraft": null,
+          "enemies": [
+            {
+              "enemyId": "training-target",
+              "currentHp": 5
+            }
+          ],
+          "enemyAgility": [
+            {
+              "enemyId": "training-target",
+              "agility": 0
+            }
+          ],
+          "draftVersion": 0,
+          "drawCursorStart": 0,
+          "randomState": {
+            "algorithm": "gameplay-b-hand-splitmix64-v1",
+            "seed": 1342177280,
+            "cursor": 0
+          },
+          "effectRandomState": {
+            "algorithm": "counter-addressed-murmur3-fmix32-v1",
+            "seed": 2316860389,
+            "cursor": 0
+          },
+          "locals": {
+            "counters": {},
+            "flags": {}
+          },
+          "statuses": [
+            {
+              "holder": {
+                "kind": "partyCharacter",
+                "id": "serika"
+              },
+              "statusId": "patient-regen",
+              "source": {
+                "kind": "ability",
+                "actionId": "apply-regen"
+              },
+              "actionId": "apply-regen",
+              "appliedRound": 1,
+              "lastTriggeredRound": null,
+              "stacks": 1,
+              "remainingRounds": 2
+            }
+          ]
+        }
+      },
+      "schedulerTerminal": {
+        "outcome": "none",
+        "checkpoint": null
+      },
+      "executionSequence": [],
+      "plannedEffectRandomState": {
+        "algorithm": "counter-addressed-murmur3-fmix32-v1",
+        "seed": 2316860389,
+        "cursor": 0
+      },
+      "programReceiptVersion": 1,
+      "effectScope": {
+        "runId": "map-run-UUID3",
+        "mapId": "gameplay-b:map:status-expiry-reward-example",
+        "nodeId": "practice",
+        "activityId": null,
+        "round": 2
+      },
+      "programVisitCount": 0,
+      "programVisits": [],
+      "plannedLocals": {
+        "counters": {},
+        "flags": {}
+      },
+      "effectTrace": [],
+      "statusReceiptVersion": 1,
+      "plannedStatuses": [
+        {
+          "holder": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "statusId": "patient-regen",
+          "source": {
+            "kind": "ability",
+            "actionId": "apply-regen"
+          },
+          "actionId": "apply-regen",
+          "appliedRound": 1,
+          "lastTriggeredRound": 2,
+          "stacks": 1,
+          "remainingRounds": 1
+        }
+      ],
+      "statusTrace": [
+        {
+          "kind": "roundEnd",
+          "round": 2,
+          "holder": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "statusId": "patient-regen",
+          "source": {
+            "kind": "ability",
+            "actionId": "apply-regen"
+          },
+          "actionId": "apply-regen",
+          "statusKind": "regen",
+          "statusIndexBefore": 0,
+          "statusBefore": {
+            "holder": {
+              "kind": "partyCharacter",
+              "id": "serika"
+            },
+            "statusId": "patient-regen",
+            "source": {
+              "kind": "ability",
+              "actionId": "apply-regen"
+            },
+            "actionId": "apply-regen",
+            "appliedRound": 1,
+            "lastTriggeredRound": null,
+            "stacks": 1,
+            "remainingRounds": 2
+          },
+          "statusAfter": {
+            "holder": {
+              "kind": "partyCharacter",
+              "id": "serika"
+            },
+            "statusId": "patient-regen",
+            "source": {
+              "kind": "ability",
+              "actionId": "apply-regen"
+            },
+            "actionId": "apply-regen",
+            "appliedRound": 1,
+            "lastTriggeredRound": 2,
+            "stacks": 1,
+            "remainingRounds": 1
+          },
+          "stacks": 1,
+          "appliedRound": 1,
+          "lastTriggeredRoundBefore": null,
+          "lastTriggeredRoundAfter": 2,
+          "remainingRoundsBefore": 2,
+          "remainingRoundsAfter": 1,
+          "hpBefore": 6,
+          "hpAfter": 7,
+          "hpDelta": 1,
+          "removed": false
+        }
+      ]
+    },
+    "partyHp": [
+      {
+        "characterId": "shiroko",
+        "currentHp": 10
+      },
+      {
+        "characterId": "serika",
+        "currentHp": 7
+      }
+    ],
+    "actorResources": [
+      {
+        "characterId": "shiroko",
+        "resourceId": "focus",
+        "value": 0
+      },
+      {
+        "characterId": "serika",
+        "resourceId": "focus",
+        "value": 0
+      }
+    ],
+    "teamResources": [],
+    "playerCost": 0,
+    "round": {
+      "nodeId": "practice",
+      "locals": {
+        "counters": {},
+        "flags": {}
+      },
+      "statuses": [
+        {
+          "holder": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "statusId": "patient-regen",
+          "source": {
+            "kind": "ability",
+            "actionId": "apply-regen"
+          },
+          "actionId": "apply-regen",
+          "appliedRound": 1,
+          "lastTriggeredRound": 2,
+          "stacks": 1,
+          "remainingRounds": 1
+        }
+      ],
+      "round": 3,
+      "hands": [
+        {
+          "characterId": "shiroko",
+          "actionIds": []
+        },
+        {
+          "characterId": "serika",
+          "actionIds": []
+        }
+      ],
+      "enemyHands": [
+        {
+          "enemyId": "training-target",
+          "actionIds": []
+        }
+      ],
+      "enemyActorResources": [],
+      "enemyTeamResources": [],
+      "overrides": [],
+      "targetSelections": [],
+      "enemies": [
+        {
+          "enemyId": "training-target",
+          "currentHp": 5
+        }
+      ],
+      "enemyAgility": [
+        {
+          "enemyId": "training-target",
+          "agility": 0
+        }
+      ],
+      "draftVersion": 0,
+      "drawCursorStart": 0,
+      "randomState": {
+        "algorithm": "gameplay-b-hand-splitmix64-v1",
+        "seed": 1342177280,
+        "cursor": 0
+      },
+      "effectRandomState": {
+        "algorithm": "counter-addressed-murmur3-fmix32-v1",
+        "seed": 2316860389,
+        "cursor": 0
+      },
+      "lastCommit": {
+        "requestId": "confirmed-1",
+        "operationId": "UUID5",
+        "choiceKey": "[[],[],null,null]",
+        "executionContractId": "AG-1",
+        "commandVersion": 1,
+        "resultingCommitVersion": 2,
+        "nodeId": "practice",
+        "round": 2,
+        "draftVersion": 0,
+        "settlements": [
+          {
+            "characterId": "shiroko",
+            "actionId": null,
+            "targetCharacterId": null,
+            "additionalTarget": null,
+            "overrideKind": null,
+            "playerCostSpent": 0,
+            "resourceChanges": []
+          },
+          {
+            "characterId": "serika",
+            "actionId": null,
+            "targetCharacterId": null,
+            "additionalTarget": null,
+            "overrideKind": null,
+            "playerCostSpent": 0,
+            "resourceChanges": []
+          }
+        ],
+        "enemyActions": [
+          {
+            "enemyId": "training-target",
+            "actionId": null,
+            "resourceChanges": []
+          }
+        ],
+        "schedulerFormatVersion": 5,
+        "schedulerStartSnapshot": {
+          "runId": "map-run-UUID3",
+          "mapId": "gameplay-b:map:status-expiry-reward-example",
+          "party": [
+            {
+              "characterId": "shiroko",
+              "variantId": "fixture-shiroko"
+            },
+            {
+              "characterId": "serika",
+              "variantId": "fixture-serika"
+            }
+          ],
+          "partyAgility": [
+            {
+              "characterId": "shiroko",
+              "agility": 0
+            },
+            {
+              "characterId": "serika",
+              "agility": 0
+            }
+          ],
+          "partyHp": [
+            {
+              "characterId": "shiroko",
+              "currentHp": 10
+            },
+            {
+              "characterId": "serika",
+              "currentHp": 6
+            }
+          ],
+          "playerCost": 0,
+          "actorResources": [
+            {
+              "characterId": "shiroko",
+              "resourceId": "focus",
+              "value": 0
+            },
+            {
+              "characterId": "serika",
+              "resourceId": "focus",
+              "value": 0
+            }
+          ],
+          "teamResources": [],
+          "encounter": {
+            "nodeId": "practice",
+            "round": 2,
+            "hands": [
+              {
+                "characterId": "shiroko",
+                "actionIds": []
+              },
+              {
+                "characterId": "serika",
+                "actionIds": []
+              }
+            ],
+            "enemyHands": [
+              {
+                "enemyId": "training-target",
+                "actionIds": []
+              }
+            ],
+            "enemyActorResources": [],
+            "enemyTeamResources": [],
+            "overrides": [],
+            "targetSelections": [],
+            "abilityDraft": null,
+            "itemDraft": null,
+            "enemies": [
+              {
+                "enemyId": "training-target",
+                "currentHp": 5
+              }
+            ],
+            "enemyAgility": [
+              {
+                "enemyId": "training-target",
+                "agility": 0
+              }
+            ],
+            "draftVersion": 0,
+            "drawCursorStart": 0,
+            "randomState": {
+              "algorithm": "gameplay-b-hand-splitmix64-v1",
+              "seed": 1342177280,
+              "cursor": 0
+            },
+            "effectRandomState": {
+              "algorithm": "counter-addressed-murmur3-fmix32-v1",
+              "seed": 2316860389,
+              "cursor": 0
+            },
+            "locals": {
+              "counters": {},
+              "flags": {}
+            },
+            "statuses": [
+              {
+                "holder": {
+                  "kind": "partyCharacter",
+                  "id": "serika"
+                },
+                "statusId": "patient-regen",
+                "source": {
+                  "kind": "ability",
+                  "actionId": "apply-regen"
+                },
+                "actionId": "apply-regen",
+                "appliedRound": 1,
+                "lastTriggeredRound": null,
+                "stacks": 1,
+                "remainingRounds": 2
+              }
+            ]
+          }
+        },
+        "schedulerTerminal": {
+          "outcome": "none",
+          "checkpoint": null
+        },
+        "executionSequence": [],
+        "plannedEffectRandomState": {
+          "algorithm": "counter-addressed-murmur3-fmix32-v1",
+          "seed": 2316860389,
+          "cursor": 0
+        },
+        "programReceiptVersion": 1,
+        "effectScope": {
+          "runId": "map-run-UUID3",
+          "mapId": "gameplay-b:map:status-expiry-reward-example",
+          "nodeId": "practice",
+          "activityId": null,
+          "round": 2
+        },
+        "programVisitCount": 0,
+        "programVisits": [],
+        "plannedLocals": {
+          "counters": {},
+          "flags": {}
+        },
+        "effectTrace": [],
+        "statusReceiptVersion": 1,
+        "plannedStatuses": [
+          {
+            "holder": {
+              "kind": "partyCharacter",
+              "id": "serika"
+            },
+            "statusId": "patient-regen",
+            "source": {
+              "kind": "ability",
+              "actionId": "apply-regen"
+            },
+            "actionId": "apply-regen",
+            "appliedRound": 1,
+            "lastTriggeredRound": 2,
+            "stacks": 1,
+            "remainingRounds": 1
+          }
+        ],
+        "statusTrace": [
+          {
+            "kind": "roundEnd",
+            "round": 2,
+            "holder": {
+              "kind": "partyCharacter",
+              "id": "serika"
+            },
+            "statusId": "patient-regen",
+            "source": {
+              "kind": "ability",
+              "actionId": "apply-regen"
+            },
+            "actionId": "apply-regen",
+            "statusKind": "regen",
+            "statusIndexBefore": 0,
+            "statusBefore": {
+              "holder": {
+                "kind": "partyCharacter",
+                "id": "serika"
+              },
+              "statusId": "patient-regen",
+              "source": {
+                "kind": "ability",
+                "actionId": "apply-regen"
+              },
+              "actionId": "apply-regen",
+              "appliedRound": 1,
+              "lastTriggeredRound": null,
+              "stacks": 1,
+              "remainingRounds": 2
+            },
+            "statusAfter": {
+              "holder": {
+                "kind": "partyCharacter",
+                "id": "serika"
+              },
+              "statusId": "patient-regen",
+              "source": {
+                "kind": "ability",
+                "actionId": "apply-regen"
+              },
+              "actionId": "apply-regen",
+              "appliedRound": 1,
+              "lastTriggeredRound": 2,
+              "stacks": 1,
+              "remainingRounds": 1
+            },
+            "stacks": 1,
+            "appliedRound": 1,
+            "lastTriggeredRoundBefore": null,
+            "lastTriggeredRoundAfter": 2,
+            "remainingRoundsBefore": 2,
+            "remainingRoundsAfter": 1,
+            "hpBefore": 6,
+            "hpAfter": 7,
+            "hpDelta": 1,
+            "removed": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "actions": {
+      "nodeId": "practice",
+      "round": 3,
+      "draftVersion": 0,
+      "overrides": [],
+      "preparedActions": [
+        {
+          "characterId": "shiroko",
+          "handActionIds": [],
+          "naturalActionId": null,
+          "preparedActionId": null,
+          "actionName": null,
+          "actionDescription": null,
+          "targetKind": null,
+          "legalTargetCharacterIds": [],
+          "targetCharacterId": null,
+          "targetSelectionRequired": false,
+          "overrideKind": null,
+          "playerCost": 0
+        },
+        {
+          "characterId": "serika",
+          "handActionIds": [],
+          "naturalActionId": null,
+          "preparedActionId": null,
+          "actionName": null,
+          "actionDescription": null,
+          "targetKind": null,
+          "legalTargetCharacterIds": [],
+          "targetCharacterId": null,
+          "targetSelectionRequired": false,
+          "overrideKind": null,
+          "playerCost": 0
+        }
+      ],
+      "preparedEnemyActions": [
+        {
+          "enemyId": "training-target",
+          "handActionIds": [],
+          "naturalActionId": null,
+          "actionName": null,
+          "actionDescription": null,
+          "targetKind": null,
+          "legalTargetCharacterIds": [],
+          "legalTargetEnemyIds": [],
+          "targetCharacterId": null,
+          "targetEnemyId": null,
+          "targetSelectionRequired": false
+        }
+      ],
+      "playerCommandOptions": []
+    },
+    "plan": {
+      "nodeId": "practice",
+      "round": 3,
+      "draftVersion": 0,
+      "canCommit": true,
+      "playerCostRequired": 0,
+      "diagnostics": [],
+      "settlements": [
+        {
+          "characterId": "shiroko",
+          "actionId": null,
+          "targetCharacterId": null,
+          "additionalTarget": null,
+          "overrideKind": null,
+          "playerCostSpent": 0,
+          "resourceChanges": []
+        },
+        {
+          "characterId": "serika",
+          "actionId": null,
+          "targetCharacterId": null,
+          "additionalTarget": null,
+          "overrideKind": null,
+          "playerCostSpent": 0,
+          "resourceChanges": []
+        }
+      ],
+      "enemyActions": [
+        {
+          "enemyId": "training-target",
+          "actionId": null,
+          "resourceChanges": []
+        }
+      ],
+      "executionContractId": "AG-1",
+      "schedulerFormatVersion": 5,
+      "schedulerTerminal": {
+        "outcome": "none",
+        "checkpoint": null
+      },
+      "executionSequence": [],
+      "plannedEffectRandomState": {
+        "algorithm": "counter-addressed-murmur3-fmix32-v1",
+        "seed": 2316860389,
+        "cursor": 0
+      },
+      "programReceiptVersion": 1,
+      "effectScope": {
+        "runId": "map-run-UUID3",
+        "mapId": "gameplay-b:map:status-expiry-reward-example",
+        "nodeId": "practice",
+        "activityId": null,
+        "round": 3
+      },
+      "programVisitCount": 0,
+      "programVisits": [],
+      "plannedLocals": {
+        "counters": {},
+        "flags": {}
+      },
+      "effectTrace": [],
+      "statusReceiptVersion": 1,
+      "plannedStatuses": [],
+      "statusTrace": [
+        {
+          "kind": "roundEnd",
+          "round": 3,
+          "holder": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "statusId": "patient-regen",
+          "source": {
+            "kind": "ability",
+            "actionId": "apply-regen"
+          },
+          "actionId": "apply-regen",
+          "statusKind": "regen",
+          "statusIndexBefore": 0,
+          "statusBefore": {
+            "holder": {
+              "kind": "partyCharacter",
+              "id": "serika"
+            },
+            "statusId": "patient-regen",
+            "source": {
+              "kind": "ability",
+              "actionId": "apply-regen"
+            },
+            "actionId": "apply-regen",
+            "appliedRound": 1,
+            "lastTriggeredRound": 2,
+            "stacks": 1,
+            "remainingRounds": 1
+          },
+          "statusAfter": null,
+          "stacks": 1,
+          "appliedRound": 1,
+          "lastTriggeredRoundBefore": 2,
+          "lastTriggeredRoundAfter": 3,
+          "remainingRoundsBefore": 1,
+          "remainingRoundsAfter": 0,
+          "hpBefore": 7,
+          "hpAfter": 8,
+          "hpDelta": 1,
+          "removed": true
+        }
+      ],
+      "triggerReceiptVersion": 2,
+      "triggerTrace": [],
+      "statusExpiryTriggerTrace": [
+        {
+          "queueIndex": 1,
+          "event": "statusExpired",
+          "statusTraceIndex": 0,
+          "round": 3,
+          "status": {
+            "holder": {
+              "kind": "partyCharacter",
+              "id": "serika"
+            },
+            "statusId": "patient-regen",
+            "source": {
+              "kind": "ability",
+              "actionId": "apply-regen"
+            },
+            "actionId": "apply-regen",
+            "appliedRound": 1,
+            "lastTriggeredRound": 2,
+            "stacks": 1,
+            "remainingRounds": 1
+          },
+          "holder": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "resourceId": "focus",
+          "delta": 1,
+          "balanceBefore": 0,
+          "balanceAfter": 1
+        }
+      ]
+    },
+    "receipt": {
+      "requestId": "confirmed-2",
+      "operationId": "UUID6",
+      "choiceKey": "[[],[],null,null]",
+      "executionContractId": "AG-1",
+      "commandVersion": 2,
+      "resultingCommitVersion": 3,
+      "nodeId": "practice",
+      "round": 3,
+      "draftVersion": 0,
+      "settlements": [
+        {
+          "characterId": "shiroko",
+          "actionId": null,
+          "targetCharacterId": null,
+          "additionalTarget": null,
+          "overrideKind": null,
+          "playerCostSpent": 0,
+          "resourceChanges": []
+        },
+        {
+          "characterId": "serika",
+          "actionId": null,
+          "targetCharacterId": null,
+          "additionalTarget": null,
+          "overrideKind": null,
+          "playerCostSpent": 0,
+          "resourceChanges": []
+        }
+      ],
+      "enemyActions": [
+        {
+          "enemyId": "training-target",
+          "actionId": null,
+          "resourceChanges": []
+        }
+      ],
+      "schedulerFormatVersion": 5,
+      "schedulerStartSnapshot": {
+        "runId": "map-run-UUID3",
+        "mapId": "gameplay-b:map:status-expiry-reward-example",
+        "party": [
+          {
+            "characterId": "shiroko",
+            "variantId": "fixture-shiroko"
+          },
+          {
+            "characterId": "serika",
+            "variantId": "fixture-serika"
+          }
+        ],
+        "partyAgility": [
+          {
+            "characterId": "shiroko",
+            "agility": 0
+          },
+          {
+            "characterId": "serika",
+            "agility": 0
+          }
+        ],
+        "partyHp": [
+          {
+            "characterId": "shiroko",
+            "currentHp": 10
+          },
+          {
+            "characterId": "serika",
+            "currentHp": 7
+          }
+        ],
+        "playerCost": 0,
+        "actorResources": [
+          {
+            "characterId": "shiroko",
+            "resourceId": "focus",
+            "value": 0
+          },
+          {
+            "characterId": "serika",
+            "resourceId": "focus",
+            "value": 0
+          }
+        ],
+        "teamResources": [],
+        "encounter": {
+          "nodeId": "practice",
+          "round": 3,
+          "hands": [
+            {
+              "characterId": "shiroko",
+              "actionIds": []
+            },
+            {
+              "characterId": "serika",
+              "actionIds": []
+            }
+          ],
+          "enemyHands": [
+            {
+              "enemyId": "training-target",
+              "actionIds": []
+            }
+          ],
+          "enemyActorResources": [],
+          "enemyTeamResources": [],
+          "overrides": [],
+          "targetSelections": [],
+          "abilityDraft": null,
+          "itemDraft": null,
+          "enemies": [
+            {
+              "enemyId": "training-target",
+              "currentHp": 5
+            }
+          ],
+          "enemyAgility": [
+            {
+              "enemyId": "training-target",
+              "agility": 0
+            }
+          ],
+          "draftVersion": 0,
+          "drawCursorStart": 0,
+          "randomState": {
+            "algorithm": "gameplay-b-hand-splitmix64-v1",
+            "seed": 1342177280,
+            "cursor": 0
+          },
+          "effectRandomState": {
+            "algorithm": "counter-addressed-murmur3-fmix32-v1",
+            "seed": 2316860389,
+            "cursor": 0
+          },
+          "locals": {
+            "counters": {},
+            "flags": {}
+          },
+          "statuses": [
+            {
+              "holder": {
+                "kind": "partyCharacter",
+                "id": "serika"
+              },
+              "statusId": "patient-regen",
+              "source": {
+                "kind": "ability",
+                "actionId": "apply-regen"
+              },
+              "actionId": "apply-regen",
+              "appliedRound": 1,
+              "lastTriggeredRound": 2,
+              "stacks": 1,
+              "remainingRounds": 1
+            }
+          ]
+        }
+      },
+      "schedulerTerminal": {
+        "outcome": "none",
+        "checkpoint": null
+      },
+      "executionSequence": [],
+      "plannedEffectRandomState": {
+        "algorithm": "counter-addressed-murmur3-fmix32-v1",
+        "seed": 2316860389,
+        "cursor": 0
+      },
+      "programReceiptVersion": 1,
+      "effectScope": {
+        "runId": "map-run-UUID3",
+        "mapId": "gameplay-b:map:status-expiry-reward-example",
+        "nodeId": "practice",
+        "activityId": null,
+        "round": 3
+      },
+      "programVisitCount": 0,
+      "programVisits": [],
+      "plannedLocals": {
+        "counters": {},
+        "flags": {}
+      },
+      "effectTrace": [],
+      "statusReceiptVersion": 1,
+      "plannedStatuses": [],
+      "statusTrace": [
+        {
+          "kind": "roundEnd",
+          "round": 3,
+          "holder": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "statusId": "patient-regen",
+          "source": {
+            "kind": "ability",
+            "actionId": "apply-regen"
+          },
+          "actionId": "apply-regen",
+          "statusKind": "regen",
+          "statusIndexBefore": 0,
+          "statusBefore": {
+            "holder": {
+              "kind": "partyCharacter",
+              "id": "serika"
+            },
+            "statusId": "patient-regen",
+            "source": {
+              "kind": "ability",
+              "actionId": "apply-regen"
+            },
+            "actionId": "apply-regen",
+            "appliedRound": 1,
+            "lastTriggeredRound": 2,
+            "stacks": 1,
+            "remainingRounds": 1
+          },
+          "statusAfter": null,
+          "stacks": 1,
+          "appliedRound": 1,
+          "lastTriggeredRoundBefore": 2,
+          "lastTriggeredRoundAfter": 3,
+          "remainingRoundsBefore": 1,
+          "remainingRoundsAfter": 0,
+          "hpBefore": 7,
+          "hpAfter": 8,
+          "hpDelta": 1,
+          "removed": true
+        }
+      ],
+      "triggerReceiptVersion": 2,
+      "triggerTrace": [],
+      "statusExpiryTriggerTrace": [
+        {
+          "queueIndex": 1,
+          "event": "statusExpired",
+          "statusTraceIndex": 0,
+          "round": 3,
+          "status": {
+            "holder": {
+              "kind": "partyCharacter",
+              "id": "serika"
+            },
+            "statusId": "patient-regen",
+            "source": {
+              "kind": "ability",
+              "actionId": "apply-regen"
+            },
+            "actionId": "apply-regen",
+            "appliedRound": 1,
+            "lastTriggeredRound": 2,
+            "stacks": 1,
+            "remainingRounds": 1
+          },
+          "holder": {
+            "kind": "partyCharacter",
+            "id": "serika"
+          },
+          "resourceId": "focus",
+          "delta": 1,
+          "balanceBefore": 0,
+          "balanceAfter": 1
+        }
+      ]
+    },
+    "partyHp": [
+      {
+        "characterId": "shiroko",
+        "currentHp": 10
+      },
+      {
+        "characterId": "serika",
+        "currentHp": 8
+      }
+    ],
+    "actorResources": [
+      {
+        "characterId": "shiroko",
+        "resourceId": "focus",
+        "value": 0
+      },
+      {
+        "characterId": "serika",
+        "resourceId": "focus",
+        "value": 1
+      }
+    ],
+    "teamResources": [],
+    "playerCost": 0,
+    "round": {
+      "nodeId": "practice",
+      "locals": {
+        "counters": {},
+        "flags": {}
+      },
+      "statuses": [],
+      "round": 4,
+      "hands": [
+        {
+          "characterId": "shiroko",
+          "actionIds": []
+        },
+        {
+          "characterId": "serika",
+          "actionIds": []
+        }
+      ],
+      "enemyHands": [
+        {
+          "enemyId": "training-target",
+          "actionIds": []
+        }
+      ],
+      "enemyActorResources": [],
+      "enemyTeamResources": [],
+      "overrides": [],
+      "targetSelections": [],
+      "enemies": [
+        {
+          "enemyId": "training-target",
+          "currentHp": 5
+        }
+      ],
+      "enemyAgility": [
+        {
+          "enemyId": "training-target",
+          "agility": 0
+        }
+      ],
+      "draftVersion": 0,
+      "drawCursorStart": 0,
+      "randomState": {
+        "algorithm": "gameplay-b-hand-splitmix64-v1",
+        "seed": 1342177280,
+        "cursor": 0
+      },
+      "effectRandomState": {
+        "algorithm": "counter-addressed-murmur3-fmix32-v1",
+        "seed": 2316860389,
+        "cursor": 0
+      },
+      "lastCommit": {
+        "requestId": "confirmed-2",
+        "operationId": "UUID6",
+        "choiceKey": "[[],[],null,null]",
+        "executionContractId": "AG-1",
+        "commandVersion": 2,
+        "resultingCommitVersion": 3,
+        "nodeId": "practice",
+        "round": 3,
+        "draftVersion": 0,
+        "settlements": [
+          {
+            "characterId": "shiroko",
+            "actionId": null,
+            "targetCharacterId": null,
+            "additionalTarget": null,
+            "overrideKind": null,
+            "playerCostSpent": 0,
+            "resourceChanges": []
+          },
+          {
+            "characterId": "serika",
+            "actionId": null,
+            "targetCharacterId": null,
+            "additionalTarget": null,
+            "overrideKind": null,
+            "playerCostSpent": 0,
+            "resourceChanges": []
+          }
+        ],
+        "enemyActions": [
+          {
+            "enemyId": "training-target",
+            "actionId": null,
+            "resourceChanges": []
+          }
+        ],
+        "schedulerFormatVersion": 5,
+        "schedulerStartSnapshot": {
+          "runId": "map-run-UUID3",
+          "mapId": "gameplay-b:map:status-expiry-reward-example",
+          "party": [
+            {
+              "characterId": "shiroko",
+              "variantId": "fixture-shiroko"
+            },
+            {
+              "characterId": "serika",
+              "variantId": "fixture-serika"
+            }
+          ],
+          "partyAgility": [
+            {
+              "characterId": "shiroko",
+              "agility": 0
+            },
+            {
+              "characterId": "serika",
+              "agility": 0
+            }
+          ],
+          "partyHp": [
+            {
+              "characterId": "shiroko",
+              "currentHp": 10
+            },
+            {
+              "characterId": "serika",
+              "currentHp": 7
+            }
+          ],
+          "playerCost": 0,
+          "actorResources": [
+            {
+              "characterId": "shiroko",
+              "resourceId": "focus",
+              "value": 0
+            },
+            {
+              "characterId": "serika",
+              "resourceId": "focus",
+              "value": 0
+            }
+          ],
+          "teamResources": [],
+          "encounter": {
+            "nodeId": "practice",
+            "round": 3,
+            "hands": [
+              {
+                "characterId": "shiroko",
+                "actionIds": []
+              },
+              {
+                "characterId": "serika",
+                "actionIds": []
+              }
+            ],
+            "enemyHands": [
+              {
+                "enemyId": "training-target",
+                "actionIds": []
+              }
+            ],
+            "enemyActorResources": [],
+            "enemyTeamResources": [],
+            "overrides": [],
+            "targetSelections": [],
+            "abilityDraft": null,
+            "itemDraft": null,
+            "enemies": [
+              {
+                "enemyId": "training-target",
+                "currentHp": 5
+              }
+            ],
+            "enemyAgility": [
+              {
+                "enemyId": "training-target",
+                "agility": 0
+              }
+            ],
+            "draftVersion": 0,
+            "drawCursorStart": 0,
+            "randomState": {
+              "algorithm": "gameplay-b-hand-splitmix64-v1",
+              "seed": 1342177280,
+              "cursor": 0
+            },
+            "effectRandomState": {
+              "algorithm": "counter-addressed-murmur3-fmix32-v1",
+              "seed": 2316860389,
+              "cursor": 0
+            },
+            "locals": {
+              "counters": {},
+              "flags": {}
+            },
+            "statuses": [
+              {
+                "holder": {
+                  "kind": "partyCharacter",
+                  "id": "serika"
+                },
+                "statusId": "patient-regen",
+                "source": {
+                  "kind": "ability",
+                  "actionId": "apply-regen"
+                },
+                "actionId": "apply-regen",
+                "appliedRound": 1,
+                "lastTriggeredRound": 2,
+                "stacks": 1,
+                "remainingRounds": 1
+              }
+            ]
+          }
+        },
+        "schedulerTerminal": {
+          "outcome": "none",
+          "checkpoint": null
+        },
+        "executionSequence": [],
+        "plannedEffectRandomState": {
+          "algorithm": "counter-addressed-murmur3-fmix32-v1",
+          "seed": 2316860389,
+          "cursor": 0
+        },
+        "programReceiptVersion": 1,
+        "effectScope": {
+          "runId": "map-run-UUID3",
+          "mapId": "gameplay-b:map:status-expiry-reward-example",
+          "nodeId": "practice",
+          "activityId": null,
+          "round": 3
+        },
+        "programVisitCount": 0,
+        "programVisits": [],
+        "plannedLocals": {
+          "counters": {},
+          "flags": {}
+        },
+        "effectTrace": [],
+        "statusReceiptVersion": 1,
+        "plannedStatuses": [],
+        "statusTrace": [
+          {
+            "kind": "roundEnd",
+            "round": 3,
+            "holder": {
+              "kind": "partyCharacter",
+              "id": "serika"
+            },
+            "statusId": "patient-regen",
+            "source": {
+              "kind": "ability",
+              "actionId": "apply-regen"
+            },
+            "actionId": "apply-regen",
+            "statusKind": "regen",
+            "statusIndexBefore": 0,
+            "statusBefore": {
+              "holder": {
+                "kind": "partyCharacter",
+                "id": "serika"
+              },
+              "statusId": "patient-regen",
+              "source": {
+                "kind": "ability",
+                "actionId": "apply-regen"
+              },
+              "actionId": "apply-regen",
+              "appliedRound": 1,
+              "lastTriggeredRound": 2,
+              "stacks": 1,
+              "remainingRounds": 1
+            },
+            "statusAfter": null,
+            "stacks": 1,
+            "appliedRound": 1,
+            "lastTriggeredRoundBefore": 2,
+            "lastTriggeredRoundAfter": 3,
+            "remainingRoundsBefore": 1,
+            "remainingRoundsAfter": 0,
+            "hpBefore": 7,
+            "hpAfter": 8,
+            "hpDelta": 1,
+            "removed": true
+          }
+        ],
+        "triggerReceiptVersion": 2,
+        "triggerTrace": [],
+        "statusExpiryTriggerTrace": [
+          {
+            "queueIndex": 1,
+            "event": "statusExpired",
+            "statusTraceIndex": 0,
+            "round": 3,
+            "status": {
+              "holder": {
+                "kind": "partyCharacter",
+                "id": "serika"
+              },
+              "statusId": "patient-regen",
+              "source": {
+                "kind": "ability",
+                "actionId": "apply-regen"
+              },
+              "actionId": "apply-regen",
+              "appliedRound": 1,
+              "lastTriggeredRound": 2,
+              "stacks": 1,
+              "remainingRounds": 1
+            },
+            "holder": {
+              "kind": "partyCharacter",
+              "id": "serika"
+            },
+            "resourceId": "focus",
+            "delta": 1,
+            "balanceBefore": 0,
+            "balanceAfter": 1
+          }
+        ]
+      }
+    }
+  }
+]
