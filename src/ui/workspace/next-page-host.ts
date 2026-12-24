@@ -6,6 +6,7 @@ import type {NextAreaVisualRuntime} from './next-area-visual';
 import type {NextVisualColorOwner} from './game-page-theme';
 import {isNextPlayPage,type GamePageResolution} from './game-page-renderers';
 import {sameWorkspaceRoute} from './workspace-router';
+import type {SelectorMountIdentity} from '../navigation/selector-page';
 
 /** A trusted pointer intent only survives until its actual target commits.
  * It may cross the controller's batched refresh; it never drives a command. */
@@ -44,9 +45,16 @@ interface ReleaseHooks{
  * remount reuses the owner/preview and positions only. Every binding belongs to one root.
  * Leaving the implementation/owner clears the whole scope; a failed candidate never saves positions.
  */
+type MountedRecord=
+  |{kind:'workspace';page:GamePageResolution;scope?:NextGamePageScope}
+  |{kind:'selector';identity:SelectorMountIdentity;root:HTMLElement};
 export class NextPageHost{
-  page?:GamePageResolution;
-  scope?:NextGamePageScope;
+  private mounted?:MountedRecord;
+  get page(){return this.mounted?.kind==='workspace'?this.mounted.page:undefined;}
+  get scope(){return this.mounted?.kind==='workspace'?this.mounted.scope:undefined;}
+  get selector(){return this.mounted?.kind==='selector'?this.mounted.identity:undefined;}
+  get renderer(){return this.selector?.renderer??this.page?.renderer??'legacy';}
+  updatePage(page:GamePageResolution):void{if(this.mounted?.kind==='workspace')this.mounted.page=page;}
   private disposers:Array<()=>void>=[];
   constructor(private readonly hooks:ReleaseHooks){}
   matches(page:GamePageResolution,owner:string,parent:HTMLElement):boolean{
@@ -64,17 +72,26 @@ export class NextPageHost{
   prepare(next?:NextGamePageScope):void{this.detach(next&&next===this.scope?'remount':'leave');}
   retire():void{this.detach('leave');}
   mount(page:GamePageResolution,scope:NextGamePageScope|undefined,root:HTMLElement|undefined,bind:(own:(dispose:()=>void)=>void)=>void):void{
-    this.page=page;this.scope=scope;
+    this.mounted={kind:'workspace',page,scope};
     if(scope)scope.root=root;
     try{bind(dispose=>this.disposers.push(dispose));}
     catch(error){this.detach('failed');throw error;}
   }
+  mountSelector(identity:SelectorMountIdentity,root:HTMLElement,release:()=>void,bind:()=>void):void{
+    this.mounted={kind:'selector',identity,root};
+    this.disposers.push(release);
+    try{bind();}catch(error){this.detach('failed');throw error;}
+  }
   private detach(mode:ReleaseMode):void{
-    const s=this.scope;this.scope=undefined;this.page=undefined;
-    if(!s)return;
+    const old=this.mounted,s=this.scope;this.mounted=undefined;
+    if(!old)return;
     const safely=(fn:()=>void)=>{try{fn();}catch(error){console.warn('Next 页面释放资源失败',error);}};
-    safely(()=>this.hooks.beforeDetach(s,mode));
+    if(s)safely(()=>this.hooks.beforeDetach(s,mode));
     for(const dispose of this.disposers.splice(0).reverse())safely(dispose);
+    if(!s){
+      if(old.kind==='selector'&&old.identity.renderer==='next')safely(()=>this.hooks.retirePreview());
+      return;
+    }
     safely(()=>this.hooks.closePortal(s));
     safely(()=>s.motion?.dispose());s.motion=undefined;
     safely(()=>s.visual?.dispose());s.visual=undefined;

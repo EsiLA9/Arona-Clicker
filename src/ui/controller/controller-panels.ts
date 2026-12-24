@@ -17,7 +17,7 @@ import { bindTopBarActions } from './controller-actions-topbar';
 import { bindThemeActions } from './controller-actions-theme';
 import { bindEntityPresentationActions } from './controller-actions-presentation';
 import { syncOuterBackground } from '../presentation/outer-background';
-import type { GamePageResolution } from '../workspace/game-page-renderers';
+import type {GamePagePreference} from '../workspace/game-page-renderers';
 
 /** Init 选择界面模式：由当前流程决定（新建 vs 重启/重选），替代从 activeInit 推断。 */
 export function initSelectMode(ctrl: UIController): InitSelectMode {
@@ -33,44 +33,47 @@ export function showBackToGame(ctrl: UIController): boolean {
 export function renderSelectorPage(ctrl: UIController, initialKind: SelectorNodeKind = 'init'): void {
   ctrl.syncOfflineFeedback();
   // 离开世界线后的概览不能被已排队的主题 / 结构刷新重新展开成星图。
-  const overview = ctrl.root.querySelector<HTMLElement>('[data-selector-init-overview]');
-  const overviewInitId = initialKind === 'init' && overview && !overview.hidden
-    ? ctrl.selectorPage.previewedInitId : null;
-  const native=ctrl.gamePagePreference==='next';
-  const page:GamePageResolution={renderer:'legacy',preference:ctrl.gamePagePreference,route:{kind:'game'}};
-  const context = native?ctrl.nextSelectorContext(initialKind,ctrl.selectorPage.selectedInitId??undefined,false):createUIContext(
-    ctrl.game,
-    selectorBaseBackgroundView(ctrl),
-    selectorBasePresentationView(ctrl),
-    { includeResumedArea: Boolean(ctrl.game.state.activeInit) },
+  const overviewInitId=initialKind==='init'?ctrl.mountedSelector?.previewedInitId??null:null;
+  const preferred=ctrl.gamePagePreference;
+  const legacyContext=createUIContext(
+    ctrl.game,selectorBaseBackgroundView(ctrl),selectorBasePresentationView(ctrl),
+    {includeResumedArea:Boolean(ctrl.game.state.activeInit)},
   );
-  ctrl.popovers.dismissBeforeRootMutation();
-  ctrl.selectorPage.reset();
-  const markup=renderSelectorPageView(
-    context,
-    initSelectMode(ctrl),
-    ctrl.selectorPage.selectedInitId,
-    ctrl.selectorPage.selectedEnhId,
-    showBackToGame(ctrl),
-    initialKind,
-  );
-  ctrl.prepareGamePageMount(page);
-  ctrl.root.innerHTML=markup;
-  ctrl.commitGamePageMount(page);
-  // All selector entry paths share this mount. Bind handlers to the new root generation, not the outgoing one.
-  ctrl.markSelectorMounted();
-  if(!native)syncOuterBackground(context.background);
-  // #app 重建后原锚点（如 Spot hover 的卡片）已脱离文档 → 关闭残留悬浮层
-  ctrl.popovers.retainIfAnchored();
-  // 选择页也需要 Hover 弹层（同一套事件委托，首次进入即绑定）
-  ctrl.popovers.bind();
-  ctrl.selectorPage.bindStage(initialKind);
-  // Lobby 也提供与一般游戏相同的服务导航；进入服务后由 render() 切换到服务工作区。
-  bindTopBarActions(ctrl);
-  bindThemeActions(ctrl);
-  bindEntityPresentationActions(ctrl);
-  if (overviewInitId) ctrl.selectorPage.openInitOverview(overviewInitId, { animate: false });
-  if(native)ctrl.applyMountedNextPageTheme();
+  const back=showBackToGame(ctrl);
+  let replaced=false;
+  const mount=(renderer:GamePagePreference)=>{
+    const plan=ctrl.selectorPage.prepareMount(legacyContext,initialKind,renderer,back?'game':'lobby',preferred);
+    const context=ctrl.selectorPage.initialContext(plan,legacyContext);
+    const markup=renderSelectorPageView(context,initSelectMode(ctrl),plan.initSelectedId,plan.enhSelectedId,back,initialKind,plan.selection);
+    const template=ctrl.root.ownerDocument.createElement('template');template.innerHTML=markup.trim();
+    const root=template.content.firstElementChild;
+    if(!(root instanceof HTMLElement)||template.content.childElementCount!==1)throw Error('选择页必须提供独立根元素');
+
+    ctrl.popovers.dismissBeforeRootMutation();
+    ctrl.prepareSelectorMount(renderer);
+    ctrl.root.replaceChildren(template.content);replaced=true;
+    ctrl.commitSelectorMount(plan,root,()=>{
+      // CTA tokens belong to the newly mounted selector, before binding any actions.
+      ctrl.markSelectorMounted();
+      if(renderer==='legacy')syncOuterBackground(context.background);
+      ctrl.popovers.retainIfAnchored();
+      ctrl.popovers.bind();
+      ctrl.selectorPage.bindStage();
+      bindTopBarActions(ctrl);
+      bindThemeActions(ctrl);
+      bindEntityPresentationActions(ctrl);
+      if(overviewInitId)ctrl.selectorPage.openInitOverview(overviewInitId,{animate:false});
+    });
+  };
+  try{mount(preferred);}
+  catch(error){
+    // Detached preparation never changed the old page. After an actual failed
+    // binding, recover a real Legacy selector without writing the preference.
+    if(!replaced||preferred!=='next')throw error;
+    console.warn('Next 选择页装配失败；恢复 Legacy 选择页',error);
+    mount('legacy');
+    ctrl.toast.show('新星图暂时不可用，已恢复旧界面。','error');
+  }
 }
 
 /** 全量渲染选择页（默认聚焦世界线节点）。 */
@@ -218,7 +221,7 @@ export function bindSelectorCommonActions(ctrl: UIController): void {
   selectorCommonRoots.add(ctrl.root);
   ctrl.root.addEventListener('click', event => {
     const target = event.target as Element | null;
-    if (!target?.closest('.selector-shell')) return;
+    if (!ctrl.mountedSelector||!target?.closest('.selector-shell')) return;
     if (target.closest('[data-back-to-game]')) {
       ctrl.render();
       return;

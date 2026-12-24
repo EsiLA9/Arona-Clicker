@@ -7,13 +7,19 @@
 // ============================================================
 
 import type { GameReadModel } from '../../arona-clicker/contracts/index';
-import type { UIContext } from '../runtime/context';
+import { createNextUIContext, type UIContext } from '../runtime/context';
+import { ConsumerThemeCache } from '../presentation/next-consumer-bindings';
+import { withRecipePalette } from '../controller/theme-lab-draft';
+import type { Recipe, Slot } from '../../engine/theme-next';
+import type { ThemeInput } from '../../arona-clicker/services/presentation/next-theme-input';
+import type { GamePagePreference } from '../workspace/game-page-renderers';
 import { bindNextGameHud } from '../components/shared/next-game-hud';
 import { NextSelectorPaint } from './next-selector-paint';
 import { renderInitOverview, type InitSelectMode } from '../components/world/init-select';
 import type { SelectorNodeKind } from '../presentation/selector-theme';
 import {
   buildSelectorGraphView,
+  resolveSelectorSelection,
   selectorNodePresentation,
   selectorConstellationScale,
   selectorNodeRenderScale,
@@ -46,9 +52,31 @@ export interface SelectorHost {
   bindDetailActions(): void;
   bindGlobalEnhancementDetailActions(): void;
   bindSelectorCommonActions(): void;
-  nextSelectorContext?(kind:SelectorNodeKind,id:string|undefined,overview:boolean):UIContext;
+  nextThemeInput(kind:SelectorNodeKind,id:string|undefined,overview:boolean):ThemeInput;
+  publishNextTheme(context:UIContext):void;
   projectNextNavigation?(project:()=>void):boolean;
   returnToGame?():void;
+}
+
+/** Selector identity is independent of an active game route. It follows actual
+ * graph selection and overview within the one mounted root. */
+export interface SelectorMountIdentity {
+  readonly kind:'selector';
+  readonly renderer:GamePagePreference;
+  readonly preference:GamePagePreference;
+  readonly source:'lobby'|'game';
+  readonly currentKind:SelectorNodeKind;
+  readonly selection:SelectorSelection|null;
+  readonly previewedInitId:string|null;
+}
+export interface SelectorMountPlan {
+  renderer:GamePagePreference;
+  preference:GamePagePreference;
+  source:SelectorMountIdentity['source'];
+  initialKind:SelectorNodeKind;
+  selection:SelectorSelection|null;
+  initSelectedId:string|null;
+  enhSelectedId:string|null;
 }
 
 const VIEW_WIDTH = 900;
@@ -111,11 +139,18 @@ export class SelectorPage {
   private nativePaint?:NextSelectorPaint;
   private overviewReturnFocus: HTMLElement | null = null;
   private readonly listeners = new AbortController();
+  private mountedRoot?:HTMLElement;
+  private mountedIdentity?:SelectorMountIdentity;
+  private mountedListeners?:AbortController;
+  private initialKind:SelectorNodeKind='init';
+  private readonly colorCache=new ConsumerThemeCache();
+  private recipe?:Recipe;
+  private palette?:readonly Slot[];
 
   constructor(private readonly host: SelectorHost) {
     // 视口本身由 SVG viewBox 自适应；只有相机缩放保存在这里，窗口变化无需重建。
     window.addEventListener('resize', () => {
-      if (!this.transition && this.host.root.querySelector('.selector-shell')) this.applyCamera();
+      if (!this.transition && this.mountedRoot?.isConnected) this.applyCamera();
     }, { signal: this.listeners.signal });
     // 捕获阶段也阻止合成事件；inert 负责键盘可达性。顶栏仍可用于离开页面。
     for (const type of ['click', 'keydown', 'wheel', 'pointerdown', 'pointermove']) {
@@ -128,41 +163,62 @@ export class SelectorPage {
     }
   }
 
-  releaseMounted():void {this.nativePaint?.dispose();this.nativePaint=undefined;this.disposeHud?.();this.disposeHud=undefined;this.transition?.cancel();this.sceneBackground.cancel();}
+  releaseMounted():void {
+    this.mountedListeners?.abort();this.mountedListeners=undefined;
+    this.releasePan();this.viewport=null;this.world=null;
+    this.mountedRoot=undefined;this.mountedIdentity=undefined;
+    this.nativePaint?.dispose();this.nativePaint=undefined;
+    this.disposeHud?.();this.disposeHud=undefined;
+    this.transition?.cancel();this.transition=null;
+    this.sceneBackground.cancel();
+    this.recipe=undefined;this.palette=undefined;this.colorCache.clear();
+    this.overviewInitId=null;this.overviewReturnFocus=null;
+  }
 
   dispose(): void {
-    this.releaseMounted();
+    if(this.mountedRoot)this.releaseMounted();
     this.listeners.abort();
-    this.transition?.cancel();
-    this.sceneBackground.cancel();
   }
 
-  /** 进入选择页前重置页面级瞬时状态；选中项按注册表有效性保留。 */
-  reset(): void {
-    this.releaseMounted();
-    this.transition?.cancel();
-    this.sceneBackground.cancel();
-    this.workbenchCollapsed = false;
-    this.overviewInitId = null;
-    this.overviewReturnFocus = null;
-    this.graphId = 'main';
-    this.graphHistory.length = 0;
-    this.selection = null;
-    this.viewport = null;
-    this.world = null;
-    this.pan = null;
-    this.camera = { scale: 1, x: 0, y: 0 };
-    const context = this.host.selectorContext();
-    const preferred = preferredInitId(context);
-    if (!this.initSelectedId || !context.world.inits.has(this.initSelectedId)) {
-      this.initSelectedId = preferred && context.world.inits.has(preferred) ? preferred : null;
-    }
-    if (this.enhSelectedId && !context.game.registry.enhancements.has(this.enhSelectedId)) {
-      this.enhSelectedId = null;
-    }
+  /** Pure plan first: use the same selection for the header, lookup, and initial painting. */
+  prepareMount(context:UIContext,initialKind:SelectorNodeKind,renderer:GamePagePreference,source:SelectorMountIdentity['source'],preference=renderer):SelectorMountPlan{
+    const preferred=preferredInitId(context);
+    const initSelectedId=this.initSelectedId&&context.world.inits.has(this.initSelectedId)?this.initSelectedId:
+      preferred&&context.world.inits.has(preferred)?preferred:null;
+    const enhSelectedId=this.enhSelectedId&&context.game.registry.enhancements.has(this.enhSelectedId)?this.enhSelectedId:null;
+    return {renderer,preference,source,initialKind,initSelectedId,enhSelectedId,selection:resolveSelectorSelection(context,initialKind,initSelectedId,enhSelectedId)};
+  }
+  private nextContext(kind:SelectorNodeKind,id:string|undefined,overview:boolean,preparing=false):UIContext{
+    const raw=this.host.nextThemeInput(kind,id,overview);
+    return createNextUIContext(this.host.game,withRecipePalette(raw,preparing?undefined:this.palette),
+      {includeResumedArea:!overview},undefined,undefined,preparing?undefined:this.recipe,preparing?undefined:this.colorCache);
+  }
+  initialContext(plan:SelectorMountPlan,legacyContext:UIContext):UIContext{
+    return plan.renderer==='next'?this.nextContext(plan.selection?.kind??plan.initialKind,plan.selection?.entityId,false,true):legacyContext;
+  }
+  currentNextContext():UIContext{
+    return this.nextContext(this.currentKind,this.overviewInitId??this.selection?.entityId??undefined,!!this.overviewInitId);
+  }
+  requestThemeRecipe(recipe?:Recipe,palette?:readonly Slot[]):void{
+    const previous=[this.recipe,this.palette] as const;this.recipe=recipe;this.palette=palette;
+    try{this.repaintTheme();}catch(error){[this.recipe,this.palette]=previous;throw error;}
   }
 
-  get currentKind(): SelectorNodeKind { return this.selection?.kind ?? 'init'; }
+  /** Adopts the prepared root only after the common host has released its predecessor. */
+  beginMount(plan:SelectorMountPlan,root:HTMLElement):SelectorMountIdentity{
+    this.mountedRoot=root;this.mountedListeners=new AbortController();
+    this.initialKind=plan.initialKind;
+    this.initSelectedId=plan.initSelectedId;this.enhSelectedId=plan.enhSelectedId;
+    this.workbenchCollapsed=false;this.overviewInitId=null;this.overviewReturnFocus=null;
+    this.graphId='main';this.graphHistory.length=0;this.applySelection(plan.selection);
+    this.camera={scale:1,x:0,y:0};
+    const page=this;
+    return this.mountedIdentity={kind:'selector',renderer:plan.renderer,preference:plan.preference,source:plan.source,
+      get currentKind(){return page.currentKind;},get selection(){return page.selectedNode;},get previewedInitId(){return page.previewedInitId;}};
+  }
+  private get canReturnToGame():boolean{return this.mountedIdentity?.source==='game'&&this.host.showBackToGame();}
+  private get nativeMounted():boolean{return this.mountedIdentity?.renderer==='next';}
+  get currentKind(): SelectorNodeKind { return this.selection?.kind ?? this.initialKind; }
   get selectedInitId(): string | null { return this.initSelectedId; }
   get selectedEnhId(): string | null { return this.enhSelectedId; }
   get selectedNode(): SelectorSelection | null { return this.selection; }
@@ -170,7 +226,7 @@ export class SelectorPage {
 
   /** 当前星图的完整主题快照，供从此处打开的编辑界面沿用。 */
   currentTheme() {
-    return this.host.root.querySelector('.selector-shell') && !this.host.selectorContext().next ? this.focusedProjection().resolvedTheme : undefined;
+    return this.mountedRoot?.isConnected && !this.nativeMounted ? this.focusedProjection().resolvedTheme : undefined;
   }
 
   /** Runtime 编辑器 Apply 重建选择页后恢复用户原先聚焦的 Init。 */
@@ -182,17 +238,14 @@ export class SelectorPage {
   }
 
   /** 整页装配：恢复选中、绑定节点与画布交互、复位相机。 */
-  bindStage(initialKind: SelectorNodeKind): void {
-    const context = this.host.selectorContext();
-    const selection = this.resolveSelection(context, initialKind);
-    this.applySelection(selection);
+  bindStage(): void {
+    if(!this.mountedRoot)return;
 
     this.viewport = this.host.root.querySelector<SVGSVGElement>('[data-selector-graph-viewport]');
     this.world = this.host.root.querySelector<SVGGElement>('[data-selector-graph-world]');
     this.camera = { scale: 1, x: 0, y: 0 };
     this.bindGraphInteractions();
-    const next=this.host.root.querySelector<HTMLElement>('[data-next-selector-page]');
-    if(next)this.disposeHud=bindNextGameHud(next);
+    if(this.nativeMounted)this.disposeHud=bindNextGameHud(this.mountedRoot);
     this.host.bindDetailActions();
     this.host.bindGlobalEnhancementDetailActions();
     this.host.bindSelectorCommonActions();
@@ -203,7 +256,7 @@ export class SelectorPage {
 
   /** 选中节点：只更新节点态与工作台，不重建画布。 */
   select(selection: SelectorSelection, options: { animate?: boolean } = {}): void {
-    if (this.transition || this.overviewInitId) return;
+    if (!this.mountedRoot?.isConnected || this.transition || this.overviewInitId) return;
     if (this.selection?.kind === selection.kind && this.selection.entityId === selection.entityId) return;
     this.applySelection(selection);
     this.updateNodeSelection();
@@ -235,8 +288,8 @@ export class SelectorPage {
     if (this.transition || this.overviewInitId || this.selection?.kind !== 'init' || this.selection.entityId !== initId) return;
     const region = this.host.root.querySelector<HTMLElement>('[data-selector-init-overview]');
     if (!region) return;
-    if(this.host.root.querySelector('[data-next-selector-page]')&&options.animate!==false&&this.host.projectNextNavigation?.(()=>this.openInitOverview(initId,{animate:false})))return;
-    const markup = renderInitOverview(this.host.root.querySelector('[data-next-selector-page]')?this.host.nextSelectorContext?.('init',initId,true)??this.host.selectorContext():this.host.selectorContext(), initId);
+    if(this.nativeMounted&&options.animate!==false&&this.host.projectNextNavigation?.(()=>this.openInitOverview(initId,{animate:false})))return;
+    const markup = renderInitOverview(this.nativeMounted?this.nextContext('init',initId,true):this.host.selectorContext(), initId);
     if (!markup) return;
     this.overviewReturnFocus = this.host.root.querySelector<HTMLElement>('[data-selector-workbench] [data-init]');
     this.overviewInitId = initId;
@@ -259,7 +312,7 @@ export class SelectorPage {
 
   private closeInitOverview(animate=true): void {
     if (!this.overviewInitId) return;
-    if(animate&&this.host.root.querySelector('[data-next-selector-page]')&&this.host.projectNextNavigation?.(()=>this.closeInitOverview(false)))return;
+    if(animate&&this.nativeMounted&&this.host.projectNextNavigation?.(()=>this.closeInitOverview(false)))return;
     const region = this.host.root.querySelector<HTMLElement>('[data-selector-init-overview]');
     if (region) this.host.popovers.dismissBeforeRootMutation(region);
     this.overviewInitId = null;
@@ -286,28 +339,14 @@ export class SelectorPage {
       toggle.innerHTML = `${this.workbenchCollapsed ? '展开详情' : '收起详情'} <span aria-hidden="true">${this.workbenchCollapsed ? '‹' : '›'}</span>`;
     }
     if (region) region.hidden = !overview;
-    const next=root.querySelector<HTMLElement>('[data-next-selector-page]');
+    const next=this.nativeMounted?this.mountedRoot:undefined;
     if(next){
       next.dataset.nextSelectorMode=overview?'overview':'atlas';
       const title=next.querySelector<HTMLElement>('[data-next-hud-title]');if(title)title.textContent=overview?'世界线概览':'世界星图';
-      const back=next.querySelector<HTMLButtonElement>('[data-selector-level-back]');if(back)back.disabled=!overview&&!this.graphHistory.length&&!this.host.showBackToGame();
+      const back=next.querySelector<HTMLButtonElement>('[data-selector-level-back]');if(back)back.disabled=!overview&&!this.graphHistory.length&&!this.canReturnToGame;
     }
     const subline = root.querySelector<HTMLElement>('.selector-topbar .status-line > .live');
     if (subline) subline.textContent = overview ? '● WORLD LINE' : '● GRAPH VIEW';
-  }
-
-  private resolveSelection(context: UIContext, initialKind: SelectorNodeKind): SelectorSelection | null {
-    const nodes = buildSelectorGraphView(context, this.graphId, this.currentParentRelation()).nodes;
-    const inits = nodes.filter(node => node.kind === 'init');
-    const enhancements = nodes.filter(node => node.kind === 'global-enh');
-    if (initialKind === 'global-enh') {
-      const enh = enhancements.find(node => node.entityId === this.enhSelectedId) ?? enhancements[0];
-      if (enh) return { kind: 'global-enh', entityId: enh.entityId };
-    }
-    const init = inits.find(node => node.entityId === this.initSelectedId) ?? inits[0];
-    if (init) return { kind: 'init', entityId: init.entityId };
-    const fallback = enhancements[0];
-    return fallback ? { kind: 'global-enh', entityId: fallback.entityId } : null;
   }
 
   private applySelection(selection: SelectorSelection | null): void {
@@ -335,7 +374,7 @@ export class SelectorPage {
       context,
       this.host.initSelectMode(),
       this.selection,
-      this.host.showBackToGame(),
+      this.canReturnToGame,
       this.graphId,
     );
     const node = this.selection
@@ -410,13 +449,13 @@ export class SelectorPage {
     }, { signal: this.listeners.signal });
     this.host.root.addEventListener('click', event => {
       const button = (event.target as Element | null)?.closest<HTMLButtonElement>('[data-selector-graph-enter], [data-selector-graph-back], [data-selector-workbench-toggle], [data-selector-init-overview-back], [data-selector-level-back]');
-      if (!button) return;
+      if (!button||!this.mountedRoot?.contains(button)) return;
       event.preventDefault();
       if(button.hasAttribute('data-selector-level-back')){
         if(this.transition)return;
         if(this.overviewInitId)this.closeInitOverview();
         else if(this.graphHistory.length)this.leaveCurrentGraph();
-        else if(this.host.showBackToGame())this.host.returnToGame?.();
+        else if(this.canReturnToGame)this.host.returnToGame?.();
         return;
       }
       if (button.hasAttribute('data-selector-init-overview-back')) { this.closeInitOverview(); return; }
@@ -583,14 +622,15 @@ export class SelectorPage {
 
   private bindGraphInteractions(): void {
     const viewport = this.viewport;
-    if (!viewport) return;
+    const signal=this.mountedListeners?.signal;
+    if (!viewport||!signal) return;
 
     // 节点点击 / 键盘激活（g[role=button]）只改变选中，不写游戏状态。
     viewport.addEventListener('click', event => {
       const target = event.target as Element | null;
       const node = target?.closest?.('[data-selector-node]');
       if (node) this.selectFromElement(node);
-    });
+    },{signal});
     viewport.addEventListener('keydown', event => {
       if (event.key !== 'Enter' && event.key !== ' ') return;
       const target = event.target as Element | null;
@@ -598,7 +638,7 @@ export class SelectorPage {
       if (!node) return;
       event.preventDefault();
       this.selectFromElement(node);
-    });
+    },{signal});
 
     // 画布滚轮缩放：以指针位置为锚点，阻止整页滚动。
     viewport.addEventListener('wheel', event => {
@@ -606,7 +646,7 @@ export class SelectorPage {
       const anchor = this.clientToViewBox(event.clientX, event.clientY);
       const factor = Math.exp(-event.deltaY * 0.0012);
       this.setZoom(this.camera.scale * factor, anchor);
-    }, { passive: false });
+    }, { passive: false,signal });
 
     // 空白处拖拽平移；节点自身仍处理选中。
     viewport.addEventListener('pointerdown', event => {
@@ -621,7 +661,7 @@ export class SelectorPage {
       };
       try { viewport.setPointerCapture(event.pointerId); } catch { /* 非浏览器环境 */ }
       viewport.classList.add('is-panning');
-    });
+    },{signal});
 
     viewport.addEventListener('pointermove', event => {
       const pan = this.pan;
@@ -633,7 +673,7 @@ export class SelectorPage {
       pan.moved = true;
       this.camera = { ...this.camera, x: pan.origin.x + dx, y: pan.origin.y + dy };
       this.applyCamera();
-    });
+    },{signal});
 
     const endPan = (event: PointerEvent): void => {
       if (!this.pan || this.pan.pointerId !== event.pointerId) return;
@@ -641,24 +681,24 @@ export class SelectorPage {
       this.pan = null;
       viewport.classList.remove('is-panning');
     };
-    viewport.addEventListener('pointerup', endPan);
-    viewport.addEventListener('pointercancel', endPan);
+    viewport.addEventListener('pointerup',endPan,{signal});
+    viewport.addEventListener('pointercancel',endPan,{signal});
 
     const slider = this.host.root.querySelector<HTMLInputElement>('[data-selector-zoom-slider]');
     slider?.addEventListener('input', () => {
       this.setZoom(Number(slider.value) / 100, VIEW_CENTER);
-    });
+    },{signal});
     this.host.root.querySelector<HTMLButtonElement>('[data-selector-zoom-reset]')?.addEventListener('click', () => {
       if (this.transition || this.overviewInitId) return;
       this.camera = { scale: 1, x: 0, y: 0 };
       this.applyCamera();
-    });
+    },{signal});
   }
 
   private selectFromElement(element: Element): void {
     const kind = element.getAttribute('data-selector-node-kind') as SelectorNodeKind | null;
     const entityId = nodeEntityId(element);
-    if (!kind || !entityId) return;
+    if (!kind || !entityId || !this.mountedRoot?.contains(element)) return;
     this.select({ kind, entityId });
   }
 
@@ -751,13 +791,15 @@ export class SelectorPage {
   /** 把当前选中节点的局部主题投影到页面宿主、画布与工作台；节点自身保留局部主题。 */
   repaintTheme(){this.syncFocusedTheme(false);}
   private syncFocusedTheme(animate: boolean): void {
-    const native=this.host.root.querySelector<HTMLElement>('[data-next-selector-page]');
-    if(native&&this.host.nextSelectorContext){
+    const root=this.mountedRoot;
+    if(!root?.isConnected)return;
+    if(this.nativeMounted){
       this.syncWorkspaceVisibility();
       const kind=this.currentKind,id=this.overviewInitId??this.selection?.entityId??undefined;
-      const context=this.host.nextSelectorContext(kind,id,!!this.overviewInitId);
-      this.nativePaint??=new NextSelectorPaint(native);
-      this.nativePaint.paint(context,id,kind,(k,i)=>this.host.nextSelectorContext!(k,i,false));
+      const context=this.currentNextContext();
+      this.nativePaint??=new NextSelectorPaint(root);
+      this.nativePaint.paint(context,id,kind,(k,i)=>this.nextContext(k,i,false));
+      this.host.publishNextTheme(context);
       return;
     }
     if(this.host.applyIndependentTheme?.()){
@@ -767,9 +809,7 @@ export class SelectorPage {
     const projection = this.focusedProjection();
     const context = this.host.selectorContext();
     const kind = projection.context.kind;
-    const { root } = this.host;
-    const shell = root.querySelector<HTMLElement>('.selector-shell');
-    if (shell) applyThemeTree(shell, projection.tree);
+    applyThemeTree(root,projection.tree);
     const topbar = root.querySelector<HTMLElement>('.selector-topbar');
     if (topbar) {
       applyThemeTree(topbar, projection.tree);

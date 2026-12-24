@@ -10,7 +10,7 @@ import { hostIntentAttributes } from '../../presentation/host-visual-intent';
 import type { UIContext } from '../../runtime/context';
 import type { InitSelectMode } from '../world/init-select';
 import type { SelectorNodeKind } from '../../presentation/selector-theme';
-import { buildSelectorGraphView, renderSelectorGraphWorkspace, renderSelectorWorkbench, resolveSelectorSelection } from './selector-graph';
+import { buildSelectorGraphView, renderSelectorGraphWorkspace, renderSelectorWorkbench, resolveSelectorSelection, type SelectorSelection } from './selector-graph';
 import { renderNextGameHud } from '../shared/next-game-hud';
 import { renderHeader, renderHeaderButton } from '../shared/header';
 import { createSelectorPresentationContext, projectSelectorTheme, renderSelectorSceneLayer } from '../../presentation/selector-theme';
@@ -23,9 +23,10 @@ export function renderSelectorPage(
   enhSelectedId: string | null,
   showBackToGame: boolean,
   initialKind: SelectorNodeKind = 'init',
+  preparedSelection?:SelectorSelection|null,
 ): string {
   const restarting = mode === 'restart';
-  const selection = resolveSelectorSelection(ctx, initialKind, initSelectedId, enhSelectedId);
+  const selection = preparedSelection===undefined?resolveSelectorSelection(ctx, initialKind, initSelectedId, enhSelectedId):preparedSelection;
   const selectedKind = selection?.kind ?? initialKind;
   const graph = buildSelectorGraphView(ctx);
   const projection = ctx.next ? null : projectSelectorTheme(ctx, selectedKind, selection?.entityId ?? null);

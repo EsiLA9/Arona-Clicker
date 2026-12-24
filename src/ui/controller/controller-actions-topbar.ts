@@ -15,7 +15,7 @@ import { refreshPresentationHostElements, restoreThemeFloat } from './controller
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts/index';
 
 function refreshHeaderPresentation(ctrl: UIController): void {
-  if (ctrl.root.querySelector('.selector-shell')) {
+  if (ctrl.mountedSelector) {
     ctrl.selectorPage.refreshTopbarPresentation();
     return;
   }

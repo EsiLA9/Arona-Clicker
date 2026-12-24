@@ -18,8 +18,8 @@ import {isReplayPresentationActive} from '../workspace/foreground-interaction';
 
 type Selector={kind:'init'|'global-enh';id?:string;resumed?:boolean;variant?:string;sceneOnly?:boolean};
 type ContextArgs=[selector?:UIContext['selectorThemePolicy'],map?:UIContext['mapFlow'],override?:Parameters<typeof createNextUIContext>[4]];
-const selectorNow=(c:UIController):Selector=>({kind:c.selectorPage.currentKind,id:c.selectorPage.selectedNode?.entityId??c.selectorPage.selectedInitId??undefined,
-  resumed:!c.selectorPage.previewedInitId && Boolean(c.game.state.activeInit)});
+const selectorNow=(c:UIController):Selector=>({kind:c.selectorPage.currentKind,id:c.selectorPage.previewedInitId??c.selectorPage.selectedNode?.entityId??undefined,
+  resumed:!c.selectorPage.previewedInitId && Boolean(c.game.state.activeInit),sceneOnly:!!c.selectorPage.previewedInitId});
 const adapters='[data-theme-float],.selector-shell,.selector-topbar,.selector-workspace,[data-selector-workbench],[data-init-select],[data-global-enh-select],[data-ui-host-intent="selector-node"],[data-story-replay-id]';
 let sessionNumber=0;
 export class NextThemeSession {
@@ -30,7 +30,6 @@ export class NextThemeSession {
   private palette?:readonly Slot[];
   private observer?:MutationObserver;
   private active=false;
-  private selectorShell?:Element|null;
   private diagnostics:readonly LabSurfaceDiagnostic[]=[];
   receipt(host:HTMLElement){
     const b=this.bindings.get(host);
@@ -90,8 +89,8 @@ export class NextThemeSession {
   }
   selectorContext(...options:ContextArgs){return this.context(selectorNow(this.ctrl),...options);}
   readScene(forceGame=false){
-    const c=this.ctrl;if(!this.active||this.selectorShell===undefined)this.selectorShell=c.root.querySelector('.selector-shell');
-    return this.raw(this.selectorShell && !c.activeEditorTheme() ? selectorNow(c):undefined,forceGame);
+    const c=this.ctrl;
+    return this.raw(c.mountedSelector && !c.activeEditorTheme() ? selectorNow(c):undefined,forceGame);
   }
   private portalPlacements(modal:HTMLElement,opener:HTMLElement|null|undefined,lab:boolean):ThemePlacement[]{
     const panel=modal.querySelector<HTMLElement>('.modal-panel'),template=modal.dataset.modalTemplate==='spot-gacha'?'spot-gacha':undefined;
@@ -404,7 +403,6 @@ export class NextThemeSession {
           this.structuralScan+=hosts.length;
           for(const h of hosts){
             if(h.matches('.app-modal,.theme-lab')){this.specialRoots.add(h);structure=true;continue;}
-            if(h.matches('.selector-shell')){if(ctrl.root.contains(h))this.selectorShell=h;else if(this.selectorShell===h)this.selectorShell=undefined;}
             this.changed.add(h);structure=true;
           }
         }

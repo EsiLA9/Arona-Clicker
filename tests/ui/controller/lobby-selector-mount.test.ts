@@ -88,3 +88,55 @@ it('retains the real atlas while viewing a world line, and only confirms entry e
   expect(ui.root.querySelector('[data-next-selector-page]')).toBeNull();
   ui.requestThemePipeline(false);
 }));
+
+
+it('keeps selector kind, first paint and actual host identity aligned across both renderer choices',()=>lobby((ui)=>{
+  ui.requestThemePipeline(true);
+  expect(ui.mountedSelector).toMatchObject({kind:'selector',renderer:'next',source:'lobby',currentKind:'init'});
+  const staleNode=ui.root.querySelector<SVGElement>('[data-init-select]')!;
+  ui.renderGlobalEnhancementSelect();
+  const identity=ui.mountedSelector!;
+  expect(identity).toMatchObject({kind:'selector',renderer:'next',source:'lobby',currentKind:'global-enh'});
+  const enhancement=identity.selection!.entityId;
+  expect(identity.selection).toEqual({kind:'global-enh',entityId:enhancement});
+  const display=ui.createNextGamePageContext().next!.input.display;
+  expect(display).toMatchObject({mode:'selector',selectorKind:'global-enh',focusId:enhancement});
+  expect(ui.root.querySelector('[data-next-selector-background]')?.getAttribute('data-next-selector-target')).toBe(enhancement);
+  staleNode.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+  expect(identity.selection).toEqual({kind:'global-enh',entityId:enhancement});
+  const shell=ui.root.querySelector<HTMLElement>('[data-next-selector-page]')!;
+  shell.removeAttribute('data-next-selector-page');
+  expect(ui.gamePageRenderer).toBe('next');
+  shell.setAttribute('data-next-selector-page','');
+  ui.requestThemePipeline(false);
+  expect(ui.mountedSelector).toMatchObject({kind:'selector',renderer:'legacy',source:'lobby',selection:{kind:'global-enh',entityId:enhancement}});
+  expect(ui.root.querySelector('[data-next-selector-page]')).toBeNull();
+  ui.requestThemePipeline(true);
+  expect(ui.mountedSelector).toMatchObject({kind:'selector',renderer:'next',selection:{kind:'global-enh',entityId:enhancement}});
+  expect(ui.root.querySelectorAll('[data-next-game-hud]')).toHaveLength(1);
+  expect(ui.root.querySelectorAll('[data-next-selector-background]')).toHaveLength(1);
+  ui.requestThemePipeline(false);
+}));
+
+it('releases a partially bound native selector and recovers Legacy without forgetting the Next preference',()=>lobby(ui=>{
+  const nativeBind=ui.selectorPage.bindStage.bind(ui.selectorPage);
+  const bind=vi.spyOn(ui.selectorPage,'bindStage').mockImplementationOnce(()=>{
+    nativeBind();throw Error('injected native selector bind failure');
+  });
+  const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+  try{
+    ui.requestThemePipeline(true);
+    expect(ui.gamePagePreference).toBe('next');
+    expect(ui.mountedSelector).toMatchObject({kind:'selector',renderer:'legacy',preference:'next',source:'lobby'});
+    expect(ui.gamePageRenderer).toBe('legacy');
+    expect(ui.root.querySelector('[data-next-selector-page]')).toBeNull();
+    expect(ui.root.querySelectorAll('.selector-shell')).toHaveLength(1);
+    ui.selectorPage.select({kind:'init',entityId:id});
+    button(ui,purchase).click();expect(button(ui,view)).toBeTruthy();
+    ui.requestThemePipeline(false);
+    ui.requestThemePipeline(true);
+    expect(ui.mountedSelector?.renderer).toBe('next');
+    expect(ui.root.querySelectorAll('[data-next-game-hud]')).toHaveLength(1);
+    ui.requestThemePipeline(false);
+  }finally{bind.mockRestore();warn.mockRestore();}
+}));

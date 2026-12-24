@@ -11,7 +11,6 @@ import { NextAreaVisualRuntime } from '../workspace/next-area-visual';
 import { NextPlayMotion } from '../workspace/next-play-motion';
 import { nextContactValid } from '../components/character/next-contacts-page';
 import { bindNextGameHud } from '../components/shared/next-game-hud';
-import { ConsumerThemeCache } from '../presentation/next-consumer-bindings';
 import { css } from '../../engine/theme-next/color';
 import { registerWorkbenchDocuments } from './workbench-documents';
 import { isContentType, type ContentId } from '../../data-services/authoring/content-id';
@@ -101,7 +100,7 @@ import { openWorkingListDialog } from '../workspace/working-list-controls';
 import { openConditionTreeDialog } from '../story-editor/condition-tree-dialog';
 import { openPackWorkingDefinitions } from '../workspace/pack-working-definitions';
 import { hasDatapackWorkspaceChanges } from '../workspace/datapack-workspace-state';
-import { SelectorPage } from '../navigation/selector-page';
+import { SelectorPage, type SelectorMountPlan } from '../navigation/selector-page';
 import { ImportExportService } from '../utilities/import-export';
 import {
   computeRevealFingerprint,
@@ -677,13 +676,17 @@ export class UIController {
       game: this.game,
       root: this.root,
       popovers: this.popovers,
-      selectorContext: () => this.root.querySelector('[data-next-selector-page]') ? this.nextSelectorContext(this.selectorPage.currentKind,this.selectorPage.selectedNode?.entityId??this.selectorPage.selectedInitId??undefined,!!this.selectorPage.previewedInitId) : this.nextTheme ? this.themeSession.selectorContext({includeResumedArea:Boolean(this.game.state.activeInit)}) : createUIContext(
+      selectorContext: () => this.mountedSelector?.renderer==='next'?this.selectorPage.currentNextContext() : this.nextTheme ? this.themeSession.selectorContext({includeResumedArea:Boolean(this.game.state.activeInit)}) : createUIContext(
         this.game,
         selectorBaseBackgroundView(this),
         selectorBasePresentationView(this),
         { includeResumedArea: Boolean(this.game.state.activeInit) },
       ),
-      nextSelectorContext: (kind,id,overview)=>this.nextSelectorContext(kind,id,overview),
+      nextThemeInput:(kind,id,overview)=>this.themeSession.raw({kind,id,resumed:!overview&&Boolean(this.game.state.activeInit),sceneOnly:overview}),
+      publishNextTheme:ctx=>{
+        this.themeSource='Next · '+(this.selectorPage.previewedInitId?'世界线概览':this.selectorPage.currentKind==='global-enh'?'全局强化':'世界星图');
+        this.themeTool.publish(true,this.themeSource,css(ctx.next!.root.roles.primary.value),ctx.next!.input,[],true);
+      },
       projectNextNavigation: project=>this.projectNextNavigation(project),
       returnToGame: ()=>this.render(),
       applyIndependentTheme: () => { if(!this.nextTheme)return false;this.themeSession.refresh();return true; },
@@ -1448,7 +1451,7 @@ export class UIController {
   /** 只替换发生变化的工作区面板，保留其它面板、焦点与事件状态。 */
   refreshPanels(panels: Array<'left' | 'center' | 'right'>): void {
     if (this.destroyed || !panels.length) return;
-    if(this.root.querySelector('[data-next-selector-page]')){this.selectorPage.refreshWorkbench();return;}
+    if(this.mountedSelector?.renderer==='next'){this.selectorPage.refreshWorkbench();return;}
     if (this.storyEditor.isOpen()) { this.storyEditor.requestRefresh(); this.flushUIUpdates(); return; }
     if (this.areaMaps.refresh(true)) return;
     this.reconcileNextAreaNavigation();
@@ -1641,7 +1644,7 @@ export class UIController {
       const page=this.resolveGamePage();
       const cross=page.renderer==='next'&&(
         this.pageHost.page?.renderer==='next'&&!this.sameMountedNextPage(page)
-        || Boolean(this.root.querySelector('[data-next-selector-page]')));
+        || this.mountedSelector?.renderer==='next');
       if(cross&&this.projectNextNavigation(()=>this.render()))return;
       this.renderApp();
     }
@@ -4615,7 +4618,7 @@ hasUnsubmittedAuthorInput(): boolean {
       const route=normalizeWorkspaceRoute(source.location.route);return route.kind==='service'&&route.page===page;
     });
     if(priorIndex>=0){const source=this.nextSystemSources[priorIndex];this.nextSystemSources.splice(priorIndex);this.restoreNextSystemSource(source);return true;}
-    const selector=this.root.querySelector('[data-next-selector-page]')?{kind:this.selectorPage.currentKind,preview:this.selectorPage.previewedInitId}:undefined;
+    const selector=this.mountedSelector?.renderer==='next'?{kind:this.selectorPage.currentKind,preview:this.selectorPage.previewedInitId}:undefined;
     const scrolls=new Map([...this.root.querySelectorAll<HTMLElement>('[data-ui-scroll-key]')].map(el=>[el.dataset.uiScrollKey!,el.scrollTop]));
     this.nextSystemSources.push({owner:this.nextGameOwner(),location:this.workspaceLocation(),navigation:this.panelState.workspaceNavigation,workspace:this.panelState.workspace,areaMap:this.panelState.areaMapSession,selector,scrolls});
     if(page==='settings'&&current.kind!=='service')this.panelState.nextSettingsSection='home';
@@ -4746,7 +4749,7 @@ hasUnsubmittedAuthorInput(): boolean {
     if (this.panelState.storyReplay?.completed && this.panelState.storyReplay.replayId) this.commands.cancelReplayStory(this.panelState.storyReplay.replayId);
     if (this.panelState.storyReplay?.completed) this.panelState.storyReplay = undefined;
     if (service === 'game') this.serviceThemeOverride = undefined;
-    else if (!this.nextTheme && this.root.querySelector('.selector-shell')) this.serviceThemeOverride = this.selectorPage.currentTheme();
+    else if (!this.nextTheme && this.mountedSelector) this.serviceThemeOverride = this.selectorPage.currentTheme();
     this.panelState.nextAreaSpotId=undefined;
     this.panelState.service = service;
     this.panelState.workspaceNavigation = createWorkspaceNavigation(route);
@@ -5147,7 +5150,8 @@ hasUnsubmittedAuthorInput(): boolean {
   private nextSystemSources:NextSystemSource[]=[];
   private nextSystemResume?:Pick<NextSystemSource,'owner'|'scrolls'>;
   private nextPlayResume?:{scene:NextPlayScene;scrolls:Map<string,number>};
-  get gamePageRenderer(){return this.root.querySelector('[data-next-selector-page]')?'next':this.pageHost.page?.renderer??'legacy';}
+  get mountedSelector(){return this.pageHost.selector;}
+  get gamePageRenderer(){return this.pageHost.renderer;}
   get preferredNextTheme():boolean{return this.activeEditorTheme()?this.editorNextPreference:this.gamePagePreference==='next';}
   isNextPageMounted(key:import('../workspace/game-page-renderers').GamePageKey):boolean{
     const {page,scope}=this.pageHost;
@@ -5208,14 +5212,8 @@ hasUnsubmittedAuthorInput(): boolean {
     if(page.renderer!=='next')return;
     return this.pageHost.forPage(page,this.nextGameOwner(),this.root);
   }
-  private readonly selectorColorCache=new ConsumerThemeCache();
-  private selectorRecipe?:Recipe;
-  private selectorPalette?:readonly Slot[];
-  nextSelectorContext(kind:import('../presentation/selector-theme').SelectorNodeKind,id:string|undefined,overview:boolean):UIContext{
-    const raw=this.themeSession.raw({kind,id,resumed:!overview&&Boolean(this.game.state.activeInit),sceneOnly:overview});
-    return createNextUIContext(this.game,withRecipePalette(raw,this.selectorPalette),{includeResumedArea:!overview},undefined,undefined,this.selectorRecipe,this.selectorColorCache);
-  }
   createNextGamePageContext(selector?:UIContext['selectorThemePolicy'],flow?:UIContext['mapFlow'],view?:Parameters<typeof createUIContext>[5],scope=this.pageHost.scope):UIContext{
+    if(!scope&&this.mountedSelector?.renderer==='next')return this.selectorPage.currentNextContext();
     const route=resolveAppRoute(this.panelState);
     const displaysStory=route.kind==='game'||route.kind==='area'||route.kind==='contacts'||route.kind==='story';
     const session=displaysStory&&this.panelState.storyReplay?currentStoryPresentation(this.game,this.panelState):undefined;
@@ -5345,7 +5343,7 @@ hasUnsubmittedAuthorInput(): boolean {
       scope.visualInitialized=true;
       if(!factsOnly)this.publishMountedNextTheme(context,root);
     }
-    this.pageHost.page=page;
+    this.pageHost.updatePage(page);
     this.rememberMountedPageNavigation();
     this.reflectGamePageMode();
     if(changes?.sceneChanged){
@@ -5389,12 +5387,25 @@ hasUnsubmittedAuthorInput(): boolean {
   }
   /** No mutation until detached markup including its paint was prepared. */
   prepareGamePageMount(page:GamePageResolution,editorNext=false,nextScope?:NextGamePageScope):void{
-    if(this.root.querySelector('[data-next-selector-page]')){this.selectorPage.releaseMounted();this.selectorRecipe=undefined;this.selectorPalette=undefined;this.selectorColorCache.clear();}
+    this.preparePhysicalPage(page.renderer,editorNext,nextScope);
+  }
+  prepareSelectorMount(renderer:GamePagePreference):void{
+    this.preparePhysicalPage(renderer,false);
+  }
+  commitSelectorMount(plan:SelectorMountPlan,root:HTMLElement,bind:()=>void):void{
+    this.nextTheme=false;
+    const identity=this.selectorPage.beginMount(plan,root);
+    this.pageHost.mountSelector(identity,root,()=>this.selectorPage.releaseMounted(),bind);
+    this.rememberMountedPageNavigation();
+    this.reflectGamePageMode();
+  }
+  private preparePhysicalPage(renderer:GamePagePreference,editorNext:boolean,nextScope?:NextGamePageScope):void{
+    const leavingSelector=!!this.mountedSelector;
     if(this.nextTheme&&!editorNext){this.themeSession.stop();this.nextTheme=false;}
-    const entering=page.renderer==='next'&&this.gamePageRenderer!=='next';
+    const entering=renderer==='next'&&this.gamePageRenderer!=='next';
     this.pageHost.prepare(nextScope);
+    if(entering||leavingSelector)this.modal.close();
     if(entering){
-      this.modal.close();
       const doc=this.root.ownerDocument;
       clearInjectedThemeVars(doc.documentElement.style);
       doc.documentElement.removeAttribute('data-theme-next');
@@ -5468,8 +5479,7 @@ hasUnsubmittedAuthorInput(): boolean {
     throw new NextGamePagePreparationError(error);
   }
   applyMountedNextPageTheme(context?:UIContext):void{
-    const native=this.root.querySelector<HTMLElement>('[data-next-selector-page]');
-    if(native){this.selectorPage.repaintTheme();const ctx=this.nextSelectorContext(this.selectorPage.currentKind,this.selectorPage.selectedNode?.entityId,!!this.selectorPage.previewedInitId);this.themeSource='Next · 世界星图';this.themeTool.publish(true,this.themeSource,css(ctx.next!.root.roles.primary.value),ctx.next!.input,[],true);return;}
+    if(this.mountedSelector?.renderer==='next'){this.selectorPage.repaintTheme();return;}
     const scope=this.pageHost.scope,page=scope?.root;
     if(!scope||!page||!this.root.contains(page)||this.gamePageRenderer!=='next')return;
     if(this.screenMotion?.pending||scope.nativeScenePending&&!scope.motion?.updating)return;
@@ -5515,7 +5525,7 @@ hasUnsubmittedAuthorInput(): boolean {
     if(previous===preference)return;
     if(!next&&this.panelState.nextGacha)this.returnFromNextGacha(false);
     this.gamePagePreference=preference;
-    const selector=Boolean(this.root.querySelector('.selector-shell'));
+    const selector=!!this.mountedSelector;
     const page=this.resolveGamePage(preference);
     try{
       if(selector){if(this.selectorPage.currentKind==='global-enh')this.renderGlobalEnhancementSelect();else this.renderInitSelect();}
@@ -5528,7 +5538,7 @@ hasUnsubmittedAuthorInput(): boolean {
   }
   requestThemeRecipe(recipe?: Recipe, palette?:readonly Slot[]):void {
     if(this.destroyed){if(recipe)throw Error('当前页面已关闭');return;}
-    if(this.root.querySelector('[data-next-selector-page]')){const previous=[this.selectorRecipe,this.selectorPalette] as const;this.selectorRecipe=recipe;this.selectorPalette=palette;try{this.applyMountedNextPageTheme();}catch(error){[this.selectorRecipe,this.selectorPalette]=previous;throw error;}return;}
+    if(this.mountedSelector?.renderer==='next'){this.selectorPage.requestThemeRecipe(recipe,palette);return;}
     if(this.pageHost.scope&&this.gamePageRenderer==='next'){
       const scope=this.pageHost.scope, previous=[scope.recipe,scope.palette] as const;
       scope.recipe=recipe;scope.palette=palette;
