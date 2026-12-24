@@ -36,9 +36,9 @@ export function renderSelectorPage(ctrl: UIController, initialKind: SelectorNode
   const overview = ctrl.root.querySelector<HTMLElement>('[data-selector-init-overview]');
   const overviewInitId = initialKind === 'init' && overview && !overview.hidden
     ? ctrl.selectorPage.previewedInitId : null;
-  // The selector is not the in-world game route; it remains Legacy even when that route is later migrated.
+  const native=ctrl.gamePagePreference==='next';
   const page:GamePageResolution={renderer:'legacy',preference:ctrl.gamePagePreference,route:{kind:'game'}};
-  const context = createUIContext(
+  const context = native?ctrl.nextSelectorContext(initialKind,ctrl.selectorPage.selectedInitId??undefined,false):createUIContext(
     ctrl.game,
     selectorBaseBackgroundView(ctrl),
     selectorBasePresentationView(ctrl),
@@ -59,7 +59,7 @@ export function renderSelectorPage(ctrl: UIController, initialKind: SelectorNode
   ctrl.commitGamePageMount(page);
   // All selector entry paths share this mount. Bind handlers to the new root generation, not the outgoing one.
   ctrl.markSelectorMounted();
-  syncOuterBackground(context.background);
+  if(!native)syncOuterBackground(context.background);
   // #app 重建后原锚点（如 Spot hover 的卡片）已脱离文档 → 关闭残留悬浮层
   ctrl.popovers.retainIfAnchored();
   // 选择页也需要 Hover 弹层（同一套事件委托，首次进入即绑定）
@@ -70,6 +70,7 @@ export function renderSelectorPage(ctrl: UIController, initialKind: SelectorNode
   bindThemeActions(ctrl);
   bindEntityPresentationActions(ctrl);
   if (overviewInitId) ctrl.selectorPage.openInitOverview(overviewInitId, { animate: false });
+  if(native)ctrl.applyMountedNextPageTheme();
 }
 
 /** 全量渲染选择页（默认聚焦世界线节点）。 */

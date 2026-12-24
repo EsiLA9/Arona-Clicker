@@ -144,7 +144,7 @@ function detailHtml(ctx: UIContext, init: InitSummary, restarting: boolean): str
 
   const action = (() => {
     if (init.unlocked) {
-      return `<button class="primary-button" data-init="${init.id}">查看世界线 <span>↗</span></button>`;
+      return `<button class="primary-button" data-init="${init.id}" ${ctx.next?'data-next-wave-navigation':''}>查看世界线 <span>↗</span></button>`;
     }
     if (init.stage === 'purchaseable') {
       return `<button class="primary-button" data-init-purchase="${init.id}">购买解锁 · ${ctx.escapeHtml(priceText)} <span>↗</span></button>`;
@@ -210,9 +210,9 @@ export function renderInitOverview(ctx: UIContext, initId: string): string {
       ${report}
     </div>
     <div class="selector-init-overview-actions">
-      <button type="button" class="primary-button" data-init="${ctx.escapeHtml(init.id)}" data-init-confirm>${progress ? '返回原轮次' : '开始一轮'} <span>↗</span></button>
+      <button type="button" class="primary-button" data-init="${ctx.escapeHtml(init.id)}" data-init-confirm ${ctx.next?'data-next-wave-navigation':''}>${progress ? '返回原轮次' : '开始一轮'} <span>↗</span></button>
       ${init.active ? '<button type="button" class="toolbar-button" data-park-current-init>停放本轮</button>' : ''}
       ${progress ? `<button type="button" class="toolbar-button" data-retire-init="${ctx.escapeHtml(init.id)}">彻底重开这一轮</button>` : ''}
-      <button type="button" class="toolbar-button" data-selector-init-overview-back>返回星图</button>
+      <button type="button" class="toolbar-button" data-selector-init-overview-back ${ctx.next?'data-next-wave-navigation':''}>返回星图</button>
     </div>`;
 }

@@ -15,7 +15,7 @@ import {evaluateControlPatch,nativeStateOnly} from '../presentation/next-control
 import {withRecipePalette, type LabSurfaceDiagnostic} from './theme-lab-draft';
 import {isReplayPresentationActive} from '../workspace/foreground-interaction';
 
-type Selector={kind:'init'|'global-enh';id?:string;resumed?:boolean;variant?:string};
+type Selector={kind:'init'|'global-enh';id?:string;resumed?:boolean;variant?:string;sceneOnly?:boolean};
 type ContextArgs=[selector?:UIContext['selectorThemePolicy'],map?:UIContext['mapFlow'],override?:Parameters<typeof createNextUIContext>[4]];
 const selectorNow=(c:UIController):Selector=>({kind:c.selectorPage.currentKind,id:c.selectorPage.selectedNode?.entityId??c.selectorPage.selectedInitId??undefined,
   resumed:!c.selectorPage.previewedInitId && Boolean(c.game.state.activeInit)});
@@ -79,7 +79,7 @@ export class NextThemeSession {
       owner:replay?.replayId??p.conversationVariantId??null,selectorKind:selector?.kind,focusId:selector?.id,variant:selector?.variant,
       includeResumedArea:selector?.resumed,resumedAreaId:resume??undefined,contentRevision:String(c.host.packs.getRunningPackRevision?.()??0),
       sessionRevision:e?e.revision:0};
-    return g.colorSystem.selectThemeInput(display,{customThemeAvailable:g.state.activeTheme?.kind!=='custom'||g.userThemeService.capability().active,
+    return g.colorSystem.selectThemeInput(display,{sceneOnly:selector?.sceneOnly,customThemeAvailable:g.state.activeTheme?.kind!=='custom'||g.userThemeService.capability().active,
       override:e?{sourceKind:'editor',sourceId:'editor:'+e.selection,theme:e.rawTheme(),group:e.rawPreviewGroup(),...e.rawOptions()}:undefined});
   }
   context(selector?:Selector,...options:ContextArgs) {

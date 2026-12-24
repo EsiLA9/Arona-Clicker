@@ -892,7 +892,7 @@ export function renderSelectorWorkbenchHead(ctx: UIContext, node: SelectorGraphN
     ? `<span class="selector-workbench-kind">${ctx.escapeHtml(node.kindLabel)}</span>`
     : '';
   return `
-    <div class="selector-workbench-heading">
+    ${ctx.next?'<div data-next-selector-banner aria-hidden="true"></div>':''}<div class="selector-workbench-heading">
       <span class="eyebrow">当前节点</span>
       <div class="selector-workbench-identity">${icon}<div class="selector-workbench-titles">${title}${kind}</div></div>
     </div>

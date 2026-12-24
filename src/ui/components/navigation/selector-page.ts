@@ -11,6 +11,7 @@ import type { UIContext } from '../../runtime/context';
 import type { InitSelectMode } from '../world/init-select';
 import type { SelectorNodeKind } from '../../presentation/selector-theme';
 import { buildSelectorGraphView, renderSelectorGraphWorkspace, renderSelectorWorkbench, resolveSelectorSelection } from './selector-graph';
+import { renderNextGameHud } from '../shared/next-game-hud';
 import { renderHeader, renderHeaderButton } from '../shared/header';
 import { createSelectorPresentationContext, projectSelectorTheme, renderSelectorSceneLayer } from '../../presentation/selector-theme';
 
@@ -52,6 +53,14 @@ export function renderSelectorPage(
     ? `WORLD LINE · ${restarting ? 'CONTINUE' : 'SELECT'}`
     : 'GLOBAL ENH';
 
+  if(ctx.next)return `<main class="selector-shell selector-graph-shell next-selector-page" data-next-selector-page data-next-selector-mode="atlas" data-game-page-renderer="next">
+    <div class="next-selector-background" data-next-selector-background aria-hidden="true"></div>
+    ${renderNextGameHud('世界星图',{back:{label:'返回上一级',attrs:'data-selector-level-back data-next-wave-navigation '+(showBackToGame?'':'disabled')},noInventory:!showBackToGame,extraTools:ctx.saveExists&&!showBackToGame?'<button type="button" class="next-hud-icon" id="load-game-init" aria-label="读取存档">读取</button>':''})}
+    <div class="selector-workspace">
+      ${renderSelectorGraphWorkspace(ctx,graph,selection,themeKey)}
+      ${renderSelectorWorkbench(ctx,mode,selection,showBackToGame)}
+      <section class="selector-init-overview" data-selector-init-overview hidden aria-label="世界线概览" aria-describedby="selector-init-description"></section>
+    </div></main>`;
   return `
     <main class="console-shell init-select-shell selector-shell selector-graph-shell"${hostIntentAttributes('scope')} style="${ctx.escapeHtml(themeStyle)}">
       <div class="selector-super-background" data-selector-super-background="true" style="${ctx.escapeHtml(themeStyle)}">

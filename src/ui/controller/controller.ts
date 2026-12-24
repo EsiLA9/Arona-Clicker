@@ -694,12 +694,15 @@ export class UIController {
       game: this.game,
       root: this.root,
       popovers: this.popovers,
-      selectorContext: () => this.nextTheme ? this.themeSession.selectorContext({includeResumedArea:Boolean(this.game.state.activeInit)}) : createUIContext(
+      selectorContext: () => this.root.querySelector('[data-next-selector-page]') ? this.nextSelectorContext(this.selectorPage.currentKind,this.selectorPage.selectedNode?.entityId??this.selectorPage.selectedInitId??undefined,!!this.selectorPage.previewedInitId) : this.nextTheme ? this.themeSession.selectorContext({includeResumedArea:Boolean(this.game.state.activeInit)}) : createUIContext(
         this.game,
         selectorBaseBackgroundView(this),
         selectorBasePresentationView(this),
         { includeResumedArea: Boolean(this.game.state.activeInit) },
       ),
+      nextSelectorContext: (kind,id,overview)=>this.nextSelectorContext(kind,id,overview),
+      projectNextNavigation: project=>this.projectNextNavigation(project),
+      returnToGame: ()=>this.render(),
       applyIndependentTheme: () => { if(!this.nextTheme)return false;this.themeSession.refresh();return true; },
       publishLegacyTheme: theme => publishLegacyTheme(this, theme),
       initSelectMode: () => initSelectModeImpl(this),
@@ -1466,6 +1469,7 @@ export class UIController {
   /** 只替换发生变化的工作区面板，保留其它面板、焦点与事件状态。 */
   refreshPanels(panels: Array<'left' | 'center' | 'right'>): void {
     if (this.destroyed || !panels.length) return;
+    if(this.root.querySelector('[data-next-selector-page]')){this.selectorPage.refreshWorkbench();return;}
     if (this.storyEditor.isOpen()) { this.storyEditor.requestRefresh(); this.flushUIUpdates(); return; }
     if (this.areaMaps.refresh(true)) return;
     this.reconcileNextAreaNavigation();
@@ -5063,7 +5067,7 @@ hasUnsubmittedAuthorInput(): boolean {
   private nextInventoryReturn?:{owner:string;location:WorkspaceLocation;navigation:PanelState['workspaceNavigation'];workspace:PanelState['workspace']};
   private nextInventoryScroll?:{owner:string;top:number;detailTop:number;selectedId:string|null;secondaryOpen:boolean};
   private nextPlayResume?:{scene:NextPlayScene;scrolls:Map<string,number>};
-  get gamePageRenderer(){return this.mountedGamePage?.renderer??'legacy';}
+  get gamePageRenderer(){return this.root.querySelector('[data-next-selector-page]')?'next':this.mountedGamePage?.renderer??'legacy';}
   get preferredNextTheme():boolean{return this.activeEditorTheme()?this.editorNextPreference:this.gamePagePreference==='next';}
   isNextGachaPageMounted():boolean{
     const host=this.mountedNextPage?.root;
@@ -5202,6 +5206,13 @@ hasUnsubmittedAuthorInput(): boolean {
   }
   private nextScopeFor(page:GamePageResolution):NextGamePageScope|undefined{
     return page.renderer==='next'?(this.sameMountedNextPage(page)?this.mountedNextPage:{cache:new ConsumerThemeCache(),ownerKey:this.nextGameOwner(),scrolls:new Map()}):undefined;
+  }
+  private readonly selectorColorCache=new ConsumerThemeCache();
+  private selectorRecipe?:Recipe;
+  private selectorPalette?:readonly Slot[];
+  nextSelectorContext(kind:import('../presentation/selector-theme').SelectorNodeKind,id:string|undefined,overview:boolean):UIContext{
+    const raw=this.themeSession.raw({kind,id,resumed:!overview&&Boolean(this.game.state.activeInit),sceneOnly:overview});
+    return createNextUIContext(this.game,withRecipePalette(raw,this.selectorPalette),{includeResumedArea:!overview},undefined,undefined,this.selectorRecipe,this.selectorColorCache);
   }
   createNextGamePageContext(selector?:UIContext['selectorThemePolicy'],flow?:UIContext['mapFlow'],view?:Parameters<typeof createUIContext>[5],scope=this.mountedNextPage):UIContext{
     return createNextUIContext(this.game,withRecipePalette(this.themeSession.raw(undefined,true),scope?.palette),selector,flow,view,scope?.recipe,scope?.cache);
@@ -5393,6 +5404,7 @@ hasUnsubmittedAuthorInput(): boolean {
   }
   /** No mutation until detached markup including its paint was prepared. */
   prepareGamePageMount(page:GamePageResolution,editorNext=false,nextScope?:NextGamePageScope):void{
+    if(this.root.querySelector('[data-next-selector-page]')){this.selectorPage.releaseMounted();this.selectorRecipe=undefined;this.selectorPalette=undefined;this.selectorColorCache.clear();}
     if(this.nextTheme&&!editorNext){this.themeSession.stop();this.nextTheme=false;}
     const previous=this.mountedNextPage;
     if(previous&&previous!==nextScope)this.retireNextGamePage();
@@ -5481,6 +5493,8 @@ hasUnsubmittedAuthorInput(): boolean {
     throw new NextGamePagePreparationError(error);
   }
   applyMountedNextPageTheme(context?:UIContext):void{
+    const native=this.root.querySelector<HTMLElement>('[data-next-selector-page]');
+    if(native){this.selectorPage.repaintTheme();const ctx=this.nextSelectorContext(this.selectorPage.currentKind,this.selectorPage.selectedNode?.entityId,!!this.selectorPage.previewedInitId);this.themeSource='Next · 世界星图';this.themeTool.publish(true,this.themeSource,css(ctx.next!.root.roles.primary.value),ctx.next!.input,[],true);return;}
     const scope=this.mountedNextPage,page=scope?.root;
     if(!scope||!page||!this.root.contains(page)||this.gamePageRenderer!=='next')return;
     if(this.screenMotion?.pending||scope.nativeScenePending&&!scope.motion?.updating)return;
@@ -5528,7 +5542,8 @@ hasUnsubmittedAuthorInput(): boolean {
     const selector=Boolean(this.root.querySelector('.selector-shell'));
     const page=this.resolveGamePage(preference);
     try{
-      if(selector||page.renderer==='legacy'&&this.gamePageRenderer==='legacy'){
+      if(selector){if(this.selectorPage.currentKind==='global-enh')this.renderGlobalEnhancementSelect();else this.renderInitSelect();}
+      else if(page.renderer==='legacy'&&this.gamePageRenderer==='legacy'){
         this.reflectGamePageMode();
         publishLegacyTheme(this,selector?this.selectorPage.currentTheme()??uiTheme(this):uiTheme(this));
       }else this.renderApp();
@@ -5537,6 +5552,7 @@ hasUnsubmittedAuthorInput(): boolean {
   }
   requestThemeRecipe(recipe?: Recipe, palette?:readonly Slot[]):void {
     if(this.destroyed){if(recipe)throw Error('当前页面已关闭');return;}
+    if(this.root.querySelector('[data-next-selector-page]')){const previous=[this.selectorRecipe,this.selectorPalette] as const;this.selectorRecipe=recipe;this.selectorPalette=palette;try{this.applyMountedNextPageTheme();}catch(error){[this.selectorRecipe,this.selectorPalette]=previous;throw error;}return;}
     if(this.mountedNextPage&&this.gamePageRenderer==='next'){
       const scope=this.mountedNextPage, previous=[scope.recipe,scope.palette] as const;
       scope.recipe=recipe;scope.palette=palette;

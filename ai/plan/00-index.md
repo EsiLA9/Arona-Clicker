@@ -4,12 +4,12 @@
 
 | Task | 下一步 |
 | --- | --- |
-| [[ai/plan/task-0849-atlas-next-proof]] | 补全施工规格 |
-| [[ai/plan/task-0848-atlas-next-enter]] | 补全施工规格 |
-| [[ai/plan/task-0847-atlas-next-overview]] | 补全施工规格 |
-| [[ai/plan/task-0846-atlas-next-cards]] | 补全施工规格 |
-| [[ai/plan/task-0845-atlas-next-hud]] | 补全施工规格 |
-| [[ai/plan/task-0844-atlas-next-host]] | 补全施工规格 |
+| [[ai/plan/task-0849-atlas-next-proof]] | 人工体验验收 |
+| [[ai/plan/task-0848-atlas-next-enter]] | 人工体验验收 |
+| [[ai/plan/task-0847-atlas-next-overview]] | 人工体验验收 |
+| [[ai/plan/task-0846-atlas-next-cards]] | 人工体验验收 |
+| [[ai/plan/task-0845-atlas-next-hud]] | 人工体验验收 |
+| [[ai/plan/task-0844-atlas-next-host]] | 人工体验验收 |
 | [[ai/plan/task-0843-area-map-next-return]] | 人工体验验收 |
 | [[ai/plan/task-0842-area-map-next-target]] | 人工体验验收 |
 | [[ai/plan/task-0841-area-map-next-surface]] | 人工体验验收 |

@@ -912,34 +912,34 @@
 /* Trusted selector-node painter; no generic theme interpolation in SVG.
  * Real business classes still own geometry, focus, fog and selection. */
 .selector-node-icon-plate { display:none; pointer-events:none; }
-:is(html[data-theme-next] [data-next-selector-node],.selector-node-paint-snapshot) > .selector-node-visual > .selector-node-body {
+:is(.next-selector-page [data-next-selector-node],html[data-theme-next] [data-next-selector-node],.selector-node-paint-snapshot) > .selector-node-visual > .selector-node-body {
    fill:var(--ac-next-graph-fill);
    stroke:var(--ac-next-graph-edge);
 }
-:is(html[data-theme-next] [data-next-selector-node],.selector-node-paint-snapshot) > .selector-node-visual > .selector-node-ring {
+:is(.next-selector-page [data-next-selector-node],html[data-theme-next] [data-next-selector-node],.selector-node-paint-snapshot) > .selector-node-visual > .selector-node-ring {
    stroke:var(--ac-next-graph-ring);
 }
-:is(html[data-theme-next] [data-next-selector-node],.selector-node-paint-snapshot) > .selector-node-visual > .selector-node-icon {
+:is(.next-selector-page [data-next-selector-node],html[data-theme-next] [data-next-selector-node],.selector-node-paint-snapshot) > .selector-node-visual > .selector-node-icon {
    stroke:var(--ac-next-graph-icon);
 }
-:is(html[data-theme-next] [data-next-selector-node],.selector-node-paint-snapshot):not(.is-backdrop) > .selector-node-visual > .selector-node-icon-plate {
+:is(.next-selector-page [data-next-selector-node],html[data-theme-next] [data-next-selector-node],.selector-node-paint-snapshot):not(.is-backdrop) > .selector-node-visual > .selector-node-icon-plate {
    display:block;
    fill:var(--ac-next-graph-icon-plate,transparent);
 }
-:is(html[data-theme-next] [data-next-selector-node],.selector-node-paint-snapshot) > .selector-node-visual > .selector-node-glyph {
+:is(.next-selector-page [data-next-selector-node],html[data-theme-next] [data-next-selector-node],.selector-node-paint-snapshot) > .selector-node-visual > .selector-node-glyph {
    fill:var(--ac-next-graph-icon);
 }
-:is(html[data-theme-next] [data-next-selector-node],.selector-node-paint-snapshot) > .selector-node-label {
+:is(.next-selector-page [data-next-selector-node],html[data-theme-next] [data-next-selector-node],.selector-node-paint-snapshot) > .selector-node-label {
    fill:var(--ac-next-graph-label);
    stroke:var(--ac-next-graph-label-plate,none);
    stroke-width:3;
    stroke-linejoin:round;
    paint-order:stroke fill;
 }
-:is(html[data-theme-next] [data-next-selector-node],.selector-node-paint-snapshot) > .selector-node-visual > .selector-node-badge {
+:is(.next-selector-page [data-next-selector-node],html[data-theme-next] [data-next-selector-node],.selector-node-paint-snapshot) > .selector-node-visual > .selector-node-badge {
    fill:var(--ac-next-graph-badge,transparent);
    stroke:var(--ac-next-graph-badge-edge,transparent);
 }
-:is(html[data-theme-next] [data-next-selector-node],.selector-node-paint-snapshot) > .selector-node-visual > .selector-node-check {
+:is(.next-selector-page [data-next-selector-node],html[data-theme-next] [data-next-selector-node],.selector-node-paint-snapshot) > .selector-node-visual > .selector-node-check {
    stroke:var(--ac-next-graph-check,transparent);
 }

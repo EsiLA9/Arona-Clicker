@@ -89,6 +89,37 @@ describe('Next contacts actual Play',()=>{
       expect(resolveAppRoute(ui.panelState)).toEqual({kind:'game'});expect(root.querySelectorAll('[data-send]')).toHaveLength(1);
     }finally{clean();}
   });
+  it('returns from Atlas to the same real contact and scroll positions without entering a world',()=>{
+    const {game,ui,root,q,click,clean}=setup();
+    try{
+      game.mutations.acquireCharacter('Hoshino','gacha');game.storyService.resetPlayback();ui.render();
+      click('[data-workspace-navigation="contacts"]');
+      click('[data-select-variant="Hoshino"]');
+      game.storyService.resetPlayback();ui.refreshChatPanel();
+      const route=resolveAppRoute(ui.panelState),workspace=ui.panelState.workspace;
+      const owner=game.state.worldProgressId,area=game.state.currentAreaId,init=game.state.activeInit;
+      const left=()=>q('[data-ui-scroll-key="next-contacts-left"]');
+      const right=()=>q('[data-ui-scroll-key="next-contacts-right"]');
+      left().scrollTop=77;right().scrollTop=133;
+      click('[data-topbar-action="world-lines"]');
+      expect(root.querySelector('[data-next-selector-page]')).not.toBeNull();
+      expect(resolveAppRoute(ui.panelState)).toEqual(route);
+      expect(ui.panelState.workspace).toBe(workspace);
+      expect(ui.panelState.conversationVariantId).toBe('Hoshino');
+      click('[data-init="'+init+'"]:not([data-init-confirm])');
+      expect(ui.selectorPage.previewedInitId).toBe(init);
+      click('[data-selector-level-back]');
+      click('[data-selector-level-back]');
+      expect(root.querySelector('[data-next-selector-page]')).toBeNull();
+      expect(resolveAppRoute(ui.panelState)).toEqual(route);
+      expect(ui.panelState.workspace).toBe(workspace);
+      expect(q('[data-next-contact-thread]').dataset.nextContactThread).toBe('Hoshino');
+      expect(q('[data-next-contact-summary]').dataset.nextContactSummary).toBe('Hoshino');
+      expect(left().scrollTop).toBe(77);expect(right().scrollTop).toBe(133);
+      expect(game.state.worldProgressId).toBe(owner);
+      expect(game.state.currentAreaId).toBe(area);expect(game.state.activeInit).toBe(init);
+    }finally{clean();}
+  });
   it('keeps true replay outside the Next main contacts surface and rejects hidden or stale variants',()=>{
     const {game,ui,root,q,click,clean}=setup();
     try{

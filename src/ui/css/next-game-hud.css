@@ -145,3 +145,6 @@
   .next-game-hud .next-hud-actions{gap:2px}
   .next-game-hud .next-hud-icon{width:34px}
 }
+
+.next-game-hud .next-hud-brand h1 > span {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.next-game-hud .next-hud-round:disabled {cursor:default;pointer-events:none}

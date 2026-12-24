@@ -85,8 +85,14 @@ export function bindTopBarActions(ctrl: UIController, scope: ParentNode = ctrl.r
   });
   scope.querySelector('[data-topbar-action="world-lines"]')?.addEventListener('click', () => {
     if (!ctrl.game.state.activeInit || !ctrl.storyEditor.beforeLeave()) return;
-    if (ctrl.panelState.workspace) ctrl.disposeWorkspace();
-    ctrl.renderInitOverview(ctrl.game.state.activeInit);
+    // Next Atlas is a temporary independent host: preserve the real Play
+    // source, including a selected student's contact workspace. Successful
+    // world entry already resets the session through the formal controller.
+    if (ctrl.panelState.workspace && ctrl.gamePageRenderer!=='next') ctrl.disposeWorkspace();
+    if(ctrl.gamePagePreference==='next'){
+      ctrl.selectorPage.restoreInitSelection(ctrl.game.state.activeInit);
+      if(!ctrl.projectNextNavigation(()=>ctrl.renderInitSelect()))ctrl.renderInitSelect();
+    }else ctrl.renderInitOverview(ctrl.game.state.activeInit);
   });
   scope.querySelector('#collection-modal')?.addEventListener('click', event => {
     withSurfaceStyles(ctrl, 'collection', event.currentTarget as Element, () => openCollectionModal(ctrl.modal,ctrl.game,ctrl.gamePagePortalDecorator()));

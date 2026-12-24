@@ -8,6 +8,8 @@
 
 import type { GameReadModel } from '../../arona-clicker/contracts/index';
 import type { UIContext } from '../runtime/context';
+import { bindNextGameHud } from '../components/shared/next-game-hud';
+import { NextSelectorPaint } from './next-selector-paint';
 import { renderInitOverview, type InitSelectMode } from '../components/world/init-select';
 import type { SelectorNodeKind } from '../presentation/selector-theme';
 import {
@@ -44,6 +46,9 @@ export interface SelectorHost {
   bindDetailActions(): void;
   bindGlobalEnhancementDetailActions(): void;
   bindSelectorCommonActions(): void;
+  nextSelectorContext?(kind:SelectorNodeKind,id:string|undefined,overview:boolean):UIContext;
+  projectNextNavigation?(project:()=>void):boolean;
+  returnToGame?():void;
 }
 
 const VIEW_WIDTH = 900;
@@ -102,6 +107,8 @@ export class SelectorPage {
   private navigationBound = false;
   private workbenchCollapsed = false;
   private overviewInitId: string | null = null;
+  private disposeHud?:()=>void;
+  private nativePaint?:NextSelectorPaint;
   private overviewReturnFocus: HTMLElement | null = null;
   private readonly listeners = new AbortController();
 
@@ -121,7 +128,10 @@ export class SelectorPage {
     }
   }
 
+  releaseMounted():void {this.nativePaint?.dispose();this.nativePaint=undefined;this.disposeHud?.();this.disposeHud=undefined;this.transition?.cancel();this.sceneBackground.cancel();}
+
   dispose(): void {
+    this.releaseMounted();
     this.listeners.abort();
     this.transition?.cancel();
     this.sceneBackground.cancel();
@@ -129,6 +139,7 @@ export class SelectorPage {
 
   /** 进入选择页前重置页面级瞬时状态；选中项按注册表有效性保留。 */
   reset(): void {
+    this.releaseMounted();
     this.transition?.cancel();
     this.sceneBackground.cancel();
     this.workbenchCollapsed = false;
@@ -180,6 +191,8 @@ export class SelectorPage {
     this.world = this.host.root.querySelector<SVGGElement>('[data-selector-graph-world]');
     this.camera = { scale: 1, x: 0, y: 0 };
     this.bindGraphInteractions();
+    const next=this.host.root.querySelector<HTMLElement>('[data-next-selector-page]');
+    if(next)this.disposeHud=bindNextGameHud(next);
     this.host.bindDetailActions();
     this.host.bindGlobalEnhancementDetailActions();
     this.host.bindSelectorCommonActions();
@@ -222,7 +235,8 @@ export class SelectorPage {
     if (this.transition || this.overviewInitId || this.selection?.kind !== 'init' || this.selection.entityId !== initId) return;
     const region = this.host.root.querySelector<HTMLElement>('[data-selector-init-overview]');
     if (!region) return;
-    const markup = renderInitOverview(this.host.selectorContext(), initId);
+    if(this.host.root.querySelector('[data-next-selector-page]')&&options.animate!==false&&this.host.projectNextNavigation?.(()=>this.openInitOverview(initId,{animate:false})))return;
+    const markup = renderInitOverview(this.host.root.querySelector('[data-next-selector-page]')?this.host.nextSelectorContext?.('init',initId,true)??this.host.selectorContext():this.host.selectorContext(), initId);
     if (!markup) return;
     this.overviewReturnFocus = this.host.root.querySelector<HTMLElement>('[data-selector-workbench] [data-init]');
     this.overviewInitId = initId;
@@ -243,8 +257,9 @@ export class SelectorPage {
       && this.host.game.world.inits.has(initId);
   }
 
-  private closeInitOverview(): void {
+  private closeInitOverview(animate=true): void {
     if (!this.overviewInitId) return;
+    if(animate&&this.host.root.querySelector('[data-next-selector-page]')&&this.host.projectNextNavigation?.(()=>this.closeInitOverview(false)))return;
     const region = this.host.root.querySelector<HTMLElement>('[data-selector-init-overview]');
     if (region) this.host.popovers.dismissBeforeRootMutation(region);
     this.overviewInitId = null;
@@ -271,6 +286,12 @@ export class SelectorPage {
       toggle.innerHTML = `${this.workbenchCollapsed ? '展开详情' : '收起详情'} <span aria-hidden="true">${this.workbenchCollapsed ? '‹' : '›'}</span>`;
     }
     if (region) region.hidden = !overview;
+    const next=root.querySelector<HTMLElement>('[data-next-selector-page]');
+    if(next){
+      next.dataset.nextSelectorMode=overview?'overview':'atlas';
+      const title=next.querySelector<HTMLElement>('[data-next-hud-title]');if(title)title.textContent=overview?'世界线概览':'世界星图';
+      const back=next.querySelector<HTMLButtonElement>('[data-selector-level-back]');if(back)back.disabled=!overview&&!this.graphHistory.length&&!this.host.showBackToGame();
+    }
     const subline = root.querySelector<HTMLElement>('.selector-topbar .status-line > .live');
     if (subline) subline.textContent = overview ? '● WORLD LINE' : '● GRAPH VIEW';
   }
@@ -388,9 +409,16 @@ export class SelectorPage {
       this.closeInitOverview();
     }, { signal: this.listeners.signal });
     this.host.root.addEventListener('click', event => {
-      const button = (event.target as Element | null)?.closest<HTMLButtonElement>('[data-selector-graph-enter], [data-selector-graph-back], [data-selector-workbench-toggle], [data-selector-init-overview-back]');
+      const button = (event.target as Element | null)?.closest<HTMLButtonElement>('[data-selector-graph-enter], [data-selector-graph-back], [data-selector-workbench-toggle], [data-selector-init-overview-back], [data-selector-level-back]');
       if (!button) return;
       event.preventDefault();
+      if(button.hasAttribute('data-selector-level-back')){
+        if(this.transition)return;
+        if(this.overviewInitId)this.closeInitOverview();
+        else if(this.graphHistory.length)this.leaveCurrentGraph();
+        else if(this.host.showBackToGame())this.host.returnToGame?.();
+        return;
+      }
       if (button.hasAttribute('data-selector-init-overview-back')) { this.closeInitOverview(); return; }
       if (this.overviewInitId || this.transition) return;
       if (button.hasAttribute('data-selector-workbench-toggle')) {
@@ -723,6 +751,15 @@ export class SelectorPage {
   /** 把当前选中节点的局部主题投影到页面宿主、画布与工作台；节点自身保留局部主题。 */
   repaintTheme(){this.syncFocusedTheme(false);}
   private syncFocusedTheme(animate: boolean): void {
+    const native=this.host.root.querySelector<HTMLElement>('[data-next-selector-page]');
+    if(native&&this.host.nextSelectorContext){
+      this.syncWorkspaceVisibility();
+      const kind=this.currentKind,id=this.overviewInitId??this.selection?.entityId??undefined;
+      const context=this.host.nextSelectorContext(kind,id,!!this.overviewInitId);
+      this.nativePaint??=new NextSelectorPaint(native);
+      this.nativePaint.paint(context,id,kind,(k,i)=>this.host.nextSelectorContext!(k,i,false));
+      return;
+    }
     if(this.host.applyIndependentTheme?.()){
       const g=this.host.root.querySelector<HTMLElement>('[data-selector-graph]');if(g)g.dataset.selectorSelectedKind=this.currentKind;
       const s=this.host.root.querySelector('[data-selector-status]');if(s)s.textContent=this.currentKind==='init'?'WORLD LINE · '+(this.host.initSelectMode()==='restart'?'RESTART':'NEW GAME'):'GLOBAL ENH';return;

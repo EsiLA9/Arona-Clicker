@@ -65,3 +65,26 @@ it('binds a replacement lobby to its new generation without granting detached or
   ui.destroy();
   expect(ui.isSurfaceCurrent(prior, false)).toBe(false);
 }));
+
+it('retains the real atlas while viewing a world line, and only confirms entry explicitly', () => lobby((ui, game) => {
+  ui.requestThemePipeline(true);
+  expect(ui.root.querySelector('[data-next-selector-page]')).not.toBeNull();
+  expect(button(ui,'[data-selector-level-back]').disabled).toBe(true);
+  ui.selectorPage.select({kind:'init',entityId:id});
+  const graph=ui.root.querySelector('[data-selector-graph-viewport]');
+  expect(graph).not.toBeNull();
+  button(ui,purchase).click();
+  button(ui,view).click();
+  expect(ui.root.querySelector('[data-next-selector-page]')?.getAttribute('data-next-selector-mode')).toBe('overview');
+  expect(ui.root.querySelector('[data-next-selector-background]')?.getAttribute('data-next-selector-target')).toBe(id);
+  expect(ui.root.querySelector('[data-selector-graph-viewport]')).toBe(graph);
+  expect(game.state.activeInit).toBe('');
+  button(ui,'[data-selector-level-back]').click();
+  expect(ui.root.querySelector('[data-next-selector-page]')?.getAttribute('data-next-selector-mode')).toBe('atlas');
+  expect(ui.root.querySelector('[data-selector-graph-viewport]')).toBe(graph);
+  button(ui,view).click();
+  button(ui,enter).click();
+  expect(game.state.activeInit).toBe(id);
+  expect(ui.root.querySelector('[data-next-selector-page]')).toBeNull();
+  ui.requestThemePipeline(false);
+}));

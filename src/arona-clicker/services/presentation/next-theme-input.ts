@@ -112,17 +112,17 @@ export function selectThemeInput(display:ThemeDisplayContext,selection:ThemeSele
     local=selection.override;
     initId=undefined;
   }else if(display.mode==='selector'){
-    local=playerTheme(state,registry,selection,issues);
+    local=selection.sceneOnly?undefined:playerTheme(state,registry,selection,issues);
     const kind=display.selectorKind??'init',focus=display.focusId;
     if(kind==='init'){
       initId=focus;
-      const chosen=focus&&selectEntityThemeDeclaration(state,registry,'init:'+focus,registry.inits.get(focus)?.theme,undefined,issues,registry.initOwnerOf(focus));
+      const chosen=selection.sceneOnly?initDecl(focus):focus&&selectEntityThemeDeclaration(state,registry,'init:'+focus,registry.inits.get(focus)?.theme,undefined,issues,registry.initOwnerOf(focus));
       // Selector focus overrides its own authored background/roles, with a matching restored area only.
       if(chosen){
         const variant=chosen.theme.backgroundVariants?.find(v=>v.id===display.variant);
         local={...chosen,theme:{...chosen.theme,background:mergeLayers(local?.theme.background,variant?.layers??chosen.theme.background),backgroundVariants:undefined}};
       }
-      const resumed=display.includeResumedArea!==false&&display.resumedAreaId?registry.areas.get(display.resumedAreaId):undefined;
+      const resumed=!selection.sceneOnly&&display.includeResumedArea!==false&&display.resumedAreaId?registry.areas.get(display.resumedAreaId):undefined;
       if(resumed&&resumed.initId===focus){
         const r=selectEntityThemeDeclaration(state,registry,'area:'+resumed.id,resumed.theme,undefined,issues,registry.areaOwnerOf(resumed.id));
         if(r)local={...r,theme:{...r.theme,background:mergeLayers(local?.theme.background,r.theme.background),presentation:r.theme.presentation??local?.theme.presentation}};

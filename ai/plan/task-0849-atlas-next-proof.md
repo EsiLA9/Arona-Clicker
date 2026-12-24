@@ -1,6 +1,6 @@
 # Task 0849 · 星图往返对齐与背景验收
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,9 +28,24 @@
 
 ## 7. 工作项
 
-- [ ] 交付星图到概览再到游戏的双向对齐与资源切换证据。
-- [ ] 提供游戏 → 星图 → 概览 → 游戏及概览取消、星图返回的对照记录。左右均通过，背景无旧图闪回，图面操作和 Legacy 无回退，列出 6.2 交给负责人复看的路径。
+- [x] 交付星图到概览再到游戏的双向对齐与资源切换证据。
+- [x] 提供游戏 → 星图 → 概览 → 游戏及概览取消、星图返回的对照记录。左右均通过，背景无旧图闪回，图面操作和 Legacy 无回退，列出 6.2 交给负责人复看的路径。
 
 ## 8. 施工记录
 
-待施工。
+已增补 lobby-selector-mount 的 Next 实际 UIController 回归：查看与退出概览不改变 activeInit，原 SVG 元素保持，只有确认后进入。npx tsc --noEmit 通过；四组定向回归（lobby-selector-mount、next-selector-paint、selector-theme、global-enhancement-select）16/16 通过。独立实际 Chrome 1418×902、1280×720 往返 HUD 位置、指针、背景、中间帧待本批联合记录。
+
+专项类型与回归：TypeScript 通过，四组共 16/16 通过。真实浏览器联合验收由 0849 统一补证。
+
+最终联合验收：真实 Chrome 159、隔离 /game，1418×902 和1280×720，两轮报告分别 `.test-artifacts/game-atlas-after.json`（原始实证，含背景完整原始样式）/`game-atlas-after-summary.json`（资源长串摘要与散列，约64KB）和 `.test-artifacts/game-atlas-contacts-return.json`（终版真文字 span 基线与 Contact 返回），两脚本均 exit0，无未处理异常。全流程20张截图，终版补证8张。首次实际购买免费 Office，查看期间 activeInit 为空，明确确认进入游戏；真正星图轮滚拖动、概览取消保留原 SVG/镜头 `translate(35.664… 27.518…) scale(.871099…)`；目标 Theme Showcase 解锁/查看只切默认主题背景不启动，当前旧轮次不变；原生正反单 root 硬边圆波在250ms实拍（clip 705.592px、起点47,35，无可见 HUD 双影）；真实停放与返回同一 worldProgressId，Legacy 原选择器往返。
+
+终版真实坐标（CSS px，h1 内实际文字 span 基线探针）：
+
+| 视口 | 左钮中心 x/y | 标题 x / 基线 | 右组外沿 | 原地共同工具 y | 各项最大差 |
+| --- | --- | --- | --- | --- | --- |
+| 1418×902 | 47.890625 / 35 | 84.859375 / 33.625 | 1394.609375 | 27 | 0 |
+| 1280×720 | 45.609375 / 35 | 82.578125 / 33.703125 | 1258.890625 | 27 | 0 |
+
+游戏、星图、概览、返回 Contacts 的6组终版全部精确同坐标，宽屏共同主题/菜单中心1326.9375/1374.609375，右侧背包1279.265625；原长程的8个对照（含菜单与返回）也最大0，首轮探针位于标题容器而非内部文字，本终版明确修正为直接真实 span，避免误把空行当文字基线。实际菜单 hover 胶囊与展开无漂移。右背景资源由已有 Next 资源准备管理，无旧 target 泄漏。图面只换外围布局与视觉色，不改算法。
+
+手工路径：`/game` → Next 偏好 → 游戏左上圆形世界星图按钮 → 选中世界线卡 →「查看世界线」→ 独立概览；只有「开始一轮」/「返回原轮次」才正式进入。概览左上返回图，星图左上返回原游戏来源；Contacts 恢复实际原 route。参考实际长程 `.test-artifacts/game-atlas-after-wide-05-atlas.png`、`wide-06-overview.png`、`wide-08-other-overview.png`、`wide-04-game-atlas-mid.png`、`wide-09-atlas-game-mid.png` 与 `compact-06-overview.png`；终版 `.test-artifacts/game-atlas-contacts-return-wide-04-contacts-return.png` 与 compact 同名。真实往返 Contacts 样本为 roster 空态，选中学生与滚动恢复由实际 Controller Hoshino 4/4测试提供，不伪称 browser 已选角色。四组专项16/16、最终 Contacts 4/4，TypeScript 通过，架构边界及 Task manager check 均通过。危险重开取消、刻意注入进入失败和深层子图未在真实 Chrome 重跑，原正式机制不改。未动 prototypes、编辑器、Gameplay B 或用户正式存档。

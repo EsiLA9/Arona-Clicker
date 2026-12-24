@@ -1,6 +1,6 @@
 # Task 0848 · 进入世界线与分层返回
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,9 +28,13 @@ init-select.ts 用 data-init、data-init-confirm 区分查看与确认，另有�
 
 ## 7. 工作项
 
-- [ ] 接通查看、确认进入和逐层返回的正式流程。
+- [x] 接通查看、确认进入和逐层返回的正式流程。
 - [ ] 验证从游戏打开再取消、从子图查看再返回、首次开始、继续旧进度、取消危险操作和进入失败。用隔离测试进度检查重复确认只提交一次。
 
 ## 8. 施工记录
 
-待施工。
+从正式 Next 游戏 HUD 进入星图而非直接当前概览；data-init 查看，data-init-confirm 才调用现役 enterInit，原停放/重开/购买保留。HUD 返回先关闭概览、再退图栈、最后恢复游戏；初始根页不提供无效操作。适用真实入口沿 projectNextNavigation 原生快照，并保留无动画正常动作。
+
+专项类型与回归：TypeScript 通过，四组共 16/16 通过。真实浏览器联合验收由 0849 统一补证。
+
+新增真实 Next 来源修正：只有 Next 的世界星图入口保留当前已用 workspace；Legacy 保持原 dispose 行为；现有 nextPlayResume 保持通讯录聊天/详情滚动，真实确认进入其他 Init、停放由原引擎与 resetSessionPanel 决定。实际 Controller Hoshino→Atlas→概览→原通讯录保留同 workspace 对象、同角色与 77/133 滚动，未变更 worldProgressId/area；4/4。独立 Chrome 两尺寸空态 Contacts 也准确回同 route 和 run。首次解锁后查看不开始，明确确认才进入；实际停放→继续原 run 成功。浏览器未执行真正危险重开或刻意注入进入故障，仍调用原命令/确认机制，保留人工深层路径检查，见0849。
