@@ -86,7 +86,8 @@ export function bindNextSettingsPage(root:HTMLElement,ports:NextSettingsMountPor
     const id=button.dataset.nextSettingsSection as NextSettingsSection;
     if(!Object.prototype.hasOwnProperty.call(labels,id)||section(ports.state)===id)return;
     ports.state.nextSettingsSection=id;
-    ports.refresh();
+    // Only Home displays applied/draft pack and save facts. Other sections are local navigation.
+    ports.refresh(undefined,id==='home'?undefined:'local-detail');
   };
   const positions=settingsPositions(ports.state,ports.owner);
   restoreNextScrolls(root,positions,settingsPosition);

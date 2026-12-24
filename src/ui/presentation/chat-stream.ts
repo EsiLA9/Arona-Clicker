@@ -1,4 +1,5 @@
-import type { GameReadModel } from '../../arona-clicker/contracts/index';
+import type { StoryQueryPort } from '../../arona-clicker/contracts/story/story-query';
+type ChatPlaybackPort={story:Pick<StoryQueryPort,'getPlaybackView'|'getReplayPlaybackView'>};
 import type { StoryPresentationView } from '../../arona-clicker/contracts/runtime/story-presentation';
 import type { ActiveBanner, PanelState, SendGatePhase } from '../workspace/panel-state';
 type ChatPanelState = Pick<PanelState, 'chatEntries' | 'chatTexts' | 'conversationVariantId' | 'storyReplay' | 'studentChats' | 'studentChatTexts'>;
@@ -31,7 +32,7 @@ export class ChatStream {
   }
 
   /** Local histories contain ordinary UI notices; Runtime restores its own Story output. */
-  restoreHistoryState(panelState: ChatPanelState, game: Pick<GameReadModel, 'story'>): void {
+  restoreHistoryState(panelState: ChatPanelState, game: ChatPlaybackPort): void {
     this.reset();
     const streams: [string | null, ChatEntry[]][] = [[null, panelState.chatEntries], ...Object.entries(panelState.studentChats)];
     for (const [owner, entries] of streams) {
@@ -87,7 +88,7 @@ export class ChatStream {
   }
 
   /** Repeated reads, multiple displays and restored histories project the same stable records. */
-  syncCurrentStory(panelState: ChatPanelState, game: Pick<GameReadModel, 'story'>, replayId?: string): void {
+  syncCurrentStory(panelState: ChatPanelState, game: ChatPlaybackPort, replayId?: string): void {
     const owner = panelState.conversationVariantId;
     const key = replayId ? `replay:${replayId}` : owner ?? '#global';
     const replay = replayId && panelState.storyReplay?.replayId === replayId ? panelState.storyReplay : undefined;

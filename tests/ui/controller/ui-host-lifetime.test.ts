@@ -271,3 +271,35 @@ it.each([false, true])('authorizing a candidate (new test = %s) only restores th
   expect(oldDriver).not.toHaveBeenCalled();
   expect(game.running).toBe(!startNewTest);
 });
+
+it('unwinds a partial subscription registration before a retry on that same live host',async()=>{
+  const game=await fixture(false),ctrl=controllerFor(game);
+  const observed=game.eventBus.observe.bind(game.eventBus);
+  let calls=0;
+  const observe=vi.spyOn(game.eventBus,'observe').mockImplementation((type,handler,options)=>{
+    if(++calls===3)throw new Error('partial subscription');
+    return observed(type,handler,options);
+  });
+  expect(()=>ctrl.bindEvents()).toThrow('partial subscription');
+  observe.mockRestore();
+  const refresh=vi.spyOn(ctrl,'refreshChatPanel');
+  game.eventBus.publishObservation({type:'storyPlaybackChanged',owner:null});
+  await Promise.resolve();
+  expect(refresh).not.toHaveBeenCalled();
+  ctrl.bindEvents();ctrl.bindEvents();
+  ctrl.mount();
+  game.eventBus.publishObservation({type:'storyPlaybackChanged',owner:null});
+  await Promise.resolve();
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+it('cleans an early constructor attachment failure and allows the next host on the same root',async()=>{
+  const game=await fixture(false);
+  const root=document.body.appendChild(document.createElement('main'));roots.push(root);
+  const install=vi.spyOn(UIController.prototype,'installAuthorMarkdown').mockImplementationOnce(()=>{throw new Error('early attach failure');});
+  expect(()=>new UIController(game,root)).toThrow('early attach failure');
+  install.mockRestore();
+  const ctrl=controllerFor(game,root);
+  ctrl.mount();
+  expect(root.childElementCount).toBeGreaterThan(0);
+});

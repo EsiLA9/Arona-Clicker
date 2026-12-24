@@ -181,3 +181,53 @@ describe('UI update dispatcher', () => {
     expect(f.dispatcher.applyNow(app())).toBe('not-found');
   });
 });
+
+import { UIUpdateExecutor, UIUpdateObservations } from '../../../src/ui/update/ui-update-executor';
+import { updateMapEntry, updateMapRegion } from '../../../src/ui/update/map-region-updates';
+
+it('dispatches actual executor receipts without merging failed higher-region writes',()=>{
+  const f=setup();
+  const metrics:string[]=[],observed:string[]=[],writes:string[]=[];
+  const executor=new UIUpdateExecutor({
+    blocked:()=>false,behavior:()=>false,structure:()=>writes.push('structure'),
+    metric:key=>metrics.push(key),publish:()=>{},observe:(_update,result,reason)=>observed.push(result+':'+reason),
+  });
+  executor.region(u=>u.hostId==='workspace.panel',()=>({outcome:'not-found',reason:'missing-root'}));
+  executor.element('spot.card',()=>{writes.push('card');return true;});
+  f.respond(u=>executor.apply(u));
+  f.dispatcher.request(region('workspace.panel'));
+  f.dispatcher.request(element('workspace.panel.card'));
+  f.dispatcher.flushNow();
+  expect(writes).toEqual(['card']);
+  expect(metrics).toEqual(['elementRefreshes']);
+  expect(observed).toEqual(['not-found:missing-root','applied:undefined']);
+  expect(f.merged).toEqual([]);
+});
+
+it('reports distinct map recovery reasons and clears only stale pending map state',()=>{
+  const effects:string[]=[];
+  const entry={route:()=>({kind:'map-entry' as const,mapId:'m'}),isAvailable:()=>false,
+    back:()=>effects.push('back'),refresh:()=>{effects.push('local');return true;},render:()=>effects.push('render')};
+  expect(updateMapEntry(entry)).toMatchObject({outcome:'applied',reason:'map-entry-source-invalid-restored-game'});
+  expect(effects).toEqual(['back','render']);
+  effects.length=0;
+  const map={route:()=>({kind:'map' as const,runId:'r'}),pendingRun:()=> 'old',clearPending:()=>effects.push('clear'),
+    refresh:()=>{effects.push('local');return false;},encounter:()=> 'missing',render:()=>effects.push('render')};
+  expect(updateMapRegion(map,true)).toMatchObject({outcome:'applied',reason:'map-encounter-missing-workspace-recovery'});
+  expect(effects).toEqual(['clear','render']);
+  effects.length=0;
+  expect(updateMapRegion({...map,encounter:()=>null},true)).toMatchObject({outcome:'applied',metric:'regionRefreshes'});
+  expect(effects).toEqual([]);
+});
+
+it('bounds update observations and does not expose stored diagnostic objects',()=>{
+  const f=setup();
+  const log=new UIUpdateObservations();
+  const update: UIUpdate={type:'structure',scope:'app',reason:'render',token:f.runtime.current()};
+  for(let n=0;n<201;n++)log.record({...update,reason:String(n)},'dropped','stale-surface');
+  const snapshot=log.snapshot();
+  expect(snapshot).toHaveLength(200);
+  expect(snapshot[0]).toMatchObject({scope:'app',reason:'1',outcome:'dropped',fallbackReason:'stale-surface'});
+  snapshot[0].reason='mutated';
+  expect(log.snapshot()[0].reason).toBe('1');
+});

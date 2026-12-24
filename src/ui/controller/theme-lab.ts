@@ -1,5 +1,14 @@
 import { bindOverlayDrag } from '../interaction/overlay-drag';
-import type { UIController } from './controller';
+import type {GameReadModel} from '../../arona-clicker/contracts/runtime/runtime';
+import type {Slot} from '../../engine/theme-next';
+import type {ThemeDisplayContext, ThemeSelection} from '../../arona-clicker/services/presentation/next-theme-input';
+
+export interface ThemeToolHost {
+  sceneWorld():Pick<GameReadModel['world'],'areas'|'inits'>;
+  selectSceneTheme(display:ThemeDisplayContext,selection?:ThemeSelection):SchemeInput;
+  requestThemePipeline(next:boolean):void|Promise<void>;
+  requestThemeRecipe(recipe?:Recipe,palette?:readonly Slot[]):void|Promise<void>;
+}
 import { css, checked, serialize, resolveScheme, roles, recipeParameters, type SchemeInput, type Recipe } from '../../engine/theme-next';
 import { RecipeDraft, type LabSurfaceDiagnostic, type LabPreset } from './theme-lab-draft';
 
@@ -34,7 +43,7 @@ export class ThemeTool {
   private pending = false;
   private previousMode: Mode = 'switch';
   private observer?: ResizeObserver;
-  private controller?: UIController;
+  private controller?: ThemeToolHost;
   private rawInput:SchemeInput = {};
   private surfaceDiagnostics:readonly LabSurfaceDiagnostic[]=[];
   private draft?:RecipeDraft;
@@ -153,7 +162,7 @@ export class ThemeTool {
     });
   }
 
-  open(ctrl:UIController) {
+  open(ctrl:ThemeToolHost) {
     if(this.panel){this.panel.focus();return;}
     this.controller=ctrl;
     this.draft=new RecipeDraft();
@@ -234,10 +243,10 @@ export class ThemeTool {
     panel.focus();
   }
 
-  private bindRecipe(ctrl:UIController,panel:HTMLElement,draft:RecipeDraft) {
+  private bindRecipe(ctrl:ThemeToolHost,panel:HTMLElement,draft:RecipeDraft) {
     const scene=panel.querySelector<HTMLSelectElement>('[data-scene]')!;
     const preview=panel.querySelector<HTMLElement>('[data-scene-preview]')!;
-    const world=ctrl.game.world;
+    const world=ctrl.sceneWorld();
     for(const area of world.areas.values()) scene.add(option(area.name,area.id));
     scene.add(option('无所属 Init','system'));
     scene.onchange=()=>{
@@ -247,7 +256,7 @@ export class ThemeTool {
       if(preview.hidden)return;
       const area=world.areas.get(scene.value);
       const init=area && world.inits.get(area.initId);
-      const raw=ctrl.game.colorSystem.selectThemeInput({mode:'replay',viewId:'lab-scene',initId:area?.initId,
+      const raw=ctrl.selectSceneTheme({mode:'replay',viewId:'lab-scene',initId:area?.initId,
         areaId:area?.id,contentRevision:'lab-read',sessionRevision:0},{sceneOnly:true});
       const n=resolveScheme(raw,draft.lastValid);
       const color=checked(serialize(n.roles.primary.value));
@@ -410,5 +419,3 @@ export class ThemeTool {
     this.syncRecipeUI();
   }
 }
-
-export function openThemeLab(ctrl:UIController) { ctrl.themeTool.open(ctrl); }

@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
 import {afterEach,expect,it,vi} from 'vitest';
-import type {UIController} from '../../../src/ui/controller/controller';
 import type {ThemeInput} from '../../../src/arona-clicker/services/presentation/next-theme-input';
 import type {GameReadModel} from '../../../src/arona-clicker/contracts/runtime/runtime';
-import {NextThemeSession} from '../../../src/ui/controller/next-theme-session';
+import {NextThemeSession,type NextThemeSessionHost} from '../../../src/ui/controller/next-theme-session';
 import {NextPipeline} from '../../../src/ui/controller/next-pipeline';
 import type {RenderPlan} from '../../../src/ui/presentation/next-render-plan';
 import {createNextUIContext} from '../../../src/ui/runtime/context';
@@ -16,8 +15,12 @@ function fixture(){
  canvas.id='ui-background-layer';
  root.innerHTML='<section class="workspace-column" data-column-instance="one" data-column-slot="right" data-next-host-id="same" data-ui-host-intent="structure" style="position:sticky"><div class="presentation-host-content"><div class="workspace-column__slot" data-workspace-surface="none"><input id="input" value="unchanged"><span data-next-host-id="caption" data-ui-host-intent="body" data-next-ink="body">Text</span></div></div></section><article data-next-host-id="other" data-ui-host-intent="card">Neighbour</article>';
  const game={registry:{colorGroups:new Map()},getView:()=>({}),pics:{urlOf:()=>undefined,onChanged:()=>()=>{}}} as unknown as GameReadModel;
- const toast=vi.fn(),ctrl={root,game,nextTheme:true,activeEditorTheme:()=>undefined,modal:{owns:()=>false,closeIfOriginLost:()=>{}},themeTool:{checkpoint:()=>()=>{},publish:()=>{}},storyEditor:{state:{}},toast:{show:toast}} as unknown as UIController;
- const session=new NextThemeSession(ctrl);
+ const toast=vi.fn(),ctrl={nextTheme:true};let themeSource='';
+ const host:NextThemeSessionHost={root,game,nextActive:()=>ctrl.nextTheme,editorInput:()=>undefined,hasEditorTheme:()=>false,currentScene:()=>({owner:null}),
+   selector:()=>({kind:'init'}),isSelectorMounted:()=>false,contentRevision:()=>0,previewInput:()=>undefined,syncEditorControls:()=>{},
+   modal:{owns:()=>false,closeIfOriginLost:()=>{},presentationOpener:()=>undefined},
+   tool:{panel:()=>undefined,checkpoint:()=>()=>{},publish:()=>{}},getSource:()=>themeSource,setSource:source=>{themeSource=source;},reportError:toast};
+ const session=new NextThemeSession(host);
  const input:ThemeInput={display:{viewId:session.viewId,mode:'game',contentRevision:'a',sessionRevision:0},sourceKind:'test',groups:new Map(),issues:[],fieldMaps:[],components:[]};
  vi.spyOn(session,'readScene').mockImplementation(()=>input);session.refresh();
  destroy.push(()=>{session.dispose();root.remove();canvas.remove();document.documentElement.removeAttribute('data-theme-next');});

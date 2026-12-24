@@ -34,7 +34,7 @@ export function createNextPageBindings(ctrl:UIController,scope:NextGamePageScope
     }),
     records:root=>bindNextRecordsActions(root,()=>ctrl.createNextGamePageContext(),(parts,reason)=>ctrl.refreshMountedNextGamePage(undefined,parts,false,undefined,reason)),
     datapack:root=>bindNextDatapackPage(root,nextDatapackPorts(ctrl)),
-    saves:root=>bindNextSavesPage(nextSavesPorts(ctrl,target=>bindTopBarActions(ctrl,target)),root),
+    saves:root=>bindNextSavesPage(nextSavesPorts(ctrl,target=>bindTopBarActions(ctrl.topbarActionHost(),target)),root),
     story:root=>bindNextStoryWorkspace(root,ctrl.panelState.workspace?.type==='story'?ctrl.panelState.workspace.returnContext:undefined,nextScrollOwner(ctrl.game)),
   };
 }

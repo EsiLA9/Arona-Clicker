@@ -1,6 +1,6 @@
 # Task 0915 · 系统服务呈现与应用门面收尾
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -10,7 +10,7 @@
 
 service-workspace、next-records-page、next-story-workspace、经济与系统各页现已注册，主控制器仍与具体场景有交叉。
 
-主责索引 0915 共 29 条。基准路径样本 `src/ui/columns/authored-story-catalog.ts`、`src/ui/columns/inventory-effects.ts`、`src/ui/columns/story-navigation.ts`。关联验证样本 `tests/engineering-modularization/next-records-browser-state.test.ts`、`tests/engineering-modularization/next-story-workspace-directory.test.ts`。
+主责索引 0915 共 29 条。基准路径样本 `d645bce8:src/ui/columns/authored-story-catalog.ts`、`src/ui/columns/inventory-effects.ts`、`src/ui/columns/story-navigation.ts`。关联验证样本 `tests/engineering-modularization/next-records-browser-state.test.ts`、`tests/engineering-modularization/next-story-workspace-directory.test.ts`。
 
 ## 3. 目标设计
 
@@ -30,11 +30,15 @@ service-workspace、next-records-page、next-story-workspace、经济与系统�
 
 ## 7. 工作项
 
-- [ ] 核对入口、状态所有者、主责路径和行为对照。
-- [ ] 核查设置、存档、包、记录、故事、背包、商店与抽取真实入口。
-- [ ] 从设置和 HUD 两条路径进入服务。
-- [ ] 回写验证、文件去向、保留理由与未验项。
+- [x] 核对入口、状态所有者、主责路径和行为对照。
+- [x] 核查设置、存档、包、记录、故事、背包、商店与抽取真实入口。
+- [x] 从设置和 HUD 两条路径进入服务。
+- [x] 回写验证、文件去向、保留理由与未验项。
 
 ## 8. 施工记录
 
-待施工。
+- 设置页面的「正在运行的包」与正在编辑的启用列表仍是不同事实。设置页只保留展示选区，草案始终从现有 `packConfiguration.read()` 读；存档能力只在相关入口读取。原先办公室、星图、设置页小控件重绘都会读取包仓库，现由实际挂载或保留的路由决定是否准备。
+- 同一组操作在未改产品的 b1796308 与现在各实测一次，监听同一包目录属性：打开星图、进入办公室、打开设置首页、点「外观」依次从 **1/1/2/1** 次变为 **0/0/1/0** 次。这里只测目录读取，并不把它当成整机速度或帧率。包选择、只校验、保存采用及错误判定沿原服务，移除了读取过期 UI 副本的三处调用。
+- 以真正的 Game Page Registry 替换一项测试服务，从 HUD→设置→记录进入、执行按钮，回设置后旧按钮不再生效。它没有生产控制器特判。系统服务经设置、HUD 两条实际入口测试，检查同一局、选区、滚动、重复进入、失败保留上页和稿件仍在；真实剧情回放不记入玩家历史。
+- 对照主责清单 29 个文件：故事内容目录、目录筛选与记录投影仍由相应页面负责；背包/商店/装备格子、抽取及详情仍走正式查询/命令；设置、包、存档、记录共享既有服务而不共享私有页面态。唯一只做旧路径转发的 `authored-story-catalog` 文件退役，实际使用者直接依赖领域目录。
+- 系统与服务页面专项 3 文件 21 项通过；最终换页和目录专项 3 文件 20 项通过（有重叠，不相加）。组末总控制器、未迁走的编辑器/作战职责和浏览器证据见本组职责表。可由负责人沿星图→确认进入→HUD 设置→外观/记录/存档→返回，再切 Legacy/Next 复核。

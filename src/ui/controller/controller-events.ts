@@ -1,3 +1,4 @@
+import { UiEventSubscriptions } from './ui-event-subscriptions';
 import { collectedCharacterCount } from '../components/character/character-history';
 import { refreshCharacterCollection } from '../components/inventory/collection-modal';
 import { characterFacts } from '../presentation/character-facts';
@@ -37,33 +38,12 @@ function storyContextLabel(ctrl: UIController, context: StoryStartContext): stri
 
 /** EventBus 订阅实现；经 UIController.bindEvents() 持有对应释放函数。 */
 export function bindEvents(ctrl: UIController): () => void {
-  let disposed = false;
-  const subscriptions: (() => void)[] = [];
   const playbackOwners = new Set<string | null>();
   const playbackReplays = new Set<string>();
-  const dispose = () => {
-    if (disposed) return;
-    disposed = true;
-    const errors: unknown[] = [];
-    for (const unsubscribe of subscriptions.splice(0).reverse()) {
-      try { unsubscribe(); } catch (error) { errors.push(error); }
-    }
-    playbackOwners.clear();
-    playbackReplays.clear();
-    if (errors.length) throw Object.assign(new Error('Failed to release UI event subscriptions'), { errors });
-  };
-  const subscribe = (register: () => () => void) => {
-    try {
-      const unsubscribe = register();
-      subscriptions.push(unsubscribe);
-      return unsubscribe;
-    } catch (error) {
-      try { dispose(); } catch (cleanupError) {
-        throw Object.assign(new Error('Failed to bind and release UI event subscriptions'), { errors: [error, cleanupError] });
-      }
-      throw error;
-    }
-  };
+  const subscriptions=new UiEventSubscriptions(()=>{
+    playbackOwners.clear();playbackReplays.clear();
+  });
+  const subscribe=(register:()=>()=>void)=>subscriptions.subscribe(register);
   // PlaybackChanged is a wake-up: it reads the latest engine view. All other
   // isolated presentation writes belong to a specific run, not just a channel.
   const accepts=(event:{type:string;replayId?:string;runId?:string}):boolean=>{
@@ -78,9 +58,9 @@ export function bindEvents(ctrl: UIController): () => void {
     return event.type==='storyRunEnded'?(!current||current===event.runId):current===event.runId;
   };
   const present = (event: { type: string;replayId?:string;runId?:string }, apply: () => void): void => {
-    if (disposed) return;
+    if (subscriptions.disposed) return;
     const channel = 'replayId' in event ? event.replayId : undefined;
-    if (deferReplayPresentation(ctrl,channel,ctrl.panelState.storyReplay?.replayId,()=>{if(!disposed&&accepts(event))apply();}))return;
+    if (channel && deferReplayPresentation(ctrl,channel,ctrl.panelState.storyReplay?.replayId,()=>{if(!subscriptions.disposed&&accepts(event))apply();}))return;
     if(accepts(event))apply();
   };
   const on: typeof ctrl.host.events.observe = (type, handler) =>
@@ -91,7 +71,7 @@ export function bindEvents(ctrl: UIController): () => void {
     characterCollectionQueued = true;
     queueMicrotask(() => {
       characterCollectionQueued = false;
-      if (disposed) return;
+      if (subscriptions.disposed) return;
       const liveCount = ctrl.root.querySelector('[data-records-character-count]');
       if (liveCount) {
         const count = String(collectedCharacterCount(ctrl.game));
@@ -104,14 +84,14 @@ export function bindEvents(ctrl: UIController): () => void {
   // while notifying a just-committed domain mutation.
   const activateStorySpace = (owner: string | null, channel: string,runId?:string): void => {
     queueMicrotask(() => {
-      if (!disposed && runId && ctrl.panelState.storyReplay?.replayId===channel && ctrl.panelState.storyReplay.runId===runId && ctrl.game.story.getReplayPlaybackView(channel)?.runId === runId) {
+      if (!subscriptions.disposed && runId && ctrl.panelState.storyReplay?.replayId===channel && ctrl.panelState.storyReplay.runId===runId && ctrl.game.story.getReplayPlaybackView(channel)?.runId === runId) {
         ctrl.commands.activateStorySpace(owner, channel);
       }
     });
   };
   const closeStorySpace = (channel: string, runId?: string): void => {
     queueMicrotask(() => {
-      if (disposed) return;
+      if (subscriptions.disposed) return;
       const current = ctrl.game.story.getReplayPlaybackView(channel);
       if (current && (!current.runId || current.runId === runId)) ctrl.commands.cancelReplayStory(channel);
     });
@@ -125,7 +105,7 @@ export function bindEvents(ctrl: UIController): () => void {
     areaStoryQuickRefreshQueued = true;
     const surface = ctrl.getCurrentSurfaceToken();
     queueMicrotask(() => {
-      if (disposed) return;
+      if (subscriptions.disposed) return;
       areaStoryQuickRefreshQueued = false;
       const route = ctrl.panelState.workspaceNavigation?.current;
       const areaId = ctrl.game.getView().currentAreaId;
@@ -150,7 +130,7 @@ export function bindEvents(ctrl: UIController): () => void {
     storyMovementRefreshQueued = true;
     const surface = ctrl.getCurrentSurfaceToken();
     queueMicrotask(() => {
-      if (disposed) return;
+      if (subscriptions.disposed) return;
       storyMovementRefreshQueued = false;
       const next = ctrl.game.story.isBlockingMovement();
       if (next === storyMovementBlocked) return;
@@ -158,6 +138,7 @@ export function bindEvents(ctrl: UIController): () => void {
       if (ctrl.started) ctrl.refreshObservedRegion('area-navigation', surface);
     });
   };
+  const bindStoryLifecycle=()=>{
   on('storyTriggered', event => { if (event.type === 'storyTriggered' && !event.replayId) scheduleStoryMovementRefresh(); });
   on('storyTriggered', event => {
     if (event.type !== 'storyTriggered') return;
@@ -246,7 +227,7 @@ export function bindEvents(ctrl: UIController): () => void {
     playbackRefreshQueued = true;
     const surface = ctrl.getCurrentSurfaceToken();
     queueMicrotask(() => {
-      if (disposed) return;
+      if (subscriptions.disposed) return;
       playbackRefreshQueued = false;
       for (const owner of playbackOwners) ctrl.chat.syncCurrentStory({ ...ctrl.panelState, conversationVariantId: owner }, ctrl.game);
       playbackOwners.clear();
@@ -260,6 +241,9 @@ export function bindEvents(ctrl: UIController): () => void {
     });
   });
 
+  };
+  bindStoryLifecycle();
+
   const pendingResources = new Set<string>();
   let resourcesQueued = false;
   function queueResourceDisplay(resourceId: string): void {
@@ -268,7 +252,7 @@ export function bindEvents(ctrl: UIController): () => void {
     resourcesQueued = true;
     queueMicrotask(() => {
       resourcesQueued = false;
-      if (disposed) { pendingResources.clear(); return; }
+      if (subscriptions.disposed) { pendingResources.clear(); return; }
       const key = pendingResources.size === 1 ? pendingResources.values().next().value! : '*';
       pendingResources.clear();
       ctrl.applyUIBehavior('resource.value', key, 'fact.resource');
@@ -285,6 +269,7 @@ export function bindEvents(ctrl: UIController): () => void {
   }
 
   // EventBus 广播 → 揭示条件判断 → 变化则反射到 UI（无需玩家交互才刷新）
+  const bindFactObservation=()=>{
   subscribe(() => ctrl.host.events.observeAny(event => present(event, () => {
     if (event.type === 'storyPlaybackChanged') return;
     if (event.type === 'resourceChanged') {
@@ -325,6 +310,9 @@ export function bindEvents(ctrl: UIController): () => void {
     if (event.type === 'areaEntered' || event.type === 'storyCompleted') scheduleAreaStoryQuickRefresh();
     ctrl.refreshLogPanel(false);
   })));
+  };
+  bindFactObservation();
+  const bindPresentationAndCharacter=()=>{
   on('themeChanged', () => ctrl.scheduleRender());
   on('entityThemeChanged', event => {
     if(event.type==='entityThemeChanged'){
@@ -391,6 +379,9 @@ export function bindEvents(ctrl: UIController): () => void {
     if (ctrl.started && ctrl.panelState.conversationVariantId === event.variantId) ctrl.refreshChatPanel(event.variantId);
     else if(ctrl.started&&ctrl.isNextPlayPageMounted()&&ctrl.panelState.workspace?.type==='contacts')ctrl.refreshCharacterColumns(event.variantId);
   });
+  };
+  bindPresentationAndCharacter();
+  const bindTalkletPresentation=()=>{
   // 聊天流演出服务（Talklet）：清理全部聊天内容
   on('chatFlowCleared', event => {
     if (event.type !== 'chatFlowCleared') return;
@@ -451,5 +442,7 @@ export function bindEvents(ctrl: UIController): () => void {
     ctrl.chat.clearChatText(ctrl.panelState, event.id, event.owner, event.replayId);
     if (!event.runId) ctrl.refreshChatPanel();
   });
-  return dispose;
+  };
+  bindTalkletPresentation();
+  return ()=>subscriptions.dispose();
 }

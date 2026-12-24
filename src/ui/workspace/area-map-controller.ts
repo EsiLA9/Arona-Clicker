@@ -1,21 +1,50 @@
-import type { UIController } from '../controller/controller';
 import type { AreaMapSession } from './area-map-session';
 import { createAreaMapSession, fitAreaMap, openAreaMap, previousAreaMap, reconcileAreaMap } from './area-map-session';
 import { createWorkspaceNavigation, normalizeWorkspaceRoute } from './workspace-router';
-import { getForegroundInteractionStatus } from './foreground-interaction';
-import { createUIContext } from '../runtime/context';
-import { applyAreaMapCamera, reconcileAreaMapDOM } from './area-map-dom';
+import { applyAreaMapCamera } from './area-map-dom';
 import { bindAreaMapCamera } from './area-map-camera';
-import { getSpotReveal } from '../components/tooltip/tooltip';
 import { areaMapReason } from '../components/map/area-map-workspace';
-import { renderAreaNavigationContent } from '../columns';
-import { bindInventoryActions } from '../controller/controller-actions-inventory';
-import { bindAreaActions } from '../controller/controller-actions-area';
-import { bindSpotActions } from '../controller/controller-actions-spot';
-import { createInventoryActions,createAreaActions,createSpotActions } from '../controller/action-ports';
-import { bindEntityPresentationActions, createEntityPresentationActions } from '../controller/controller-actions-presentation';
 import { captureFocusWithin, restoreFocusWithin } from '../interaction/focus';
-import { withSurfaceStyles } from '../utilities/surface-styles';
+
+import type { AreaMapQueryPort } from '../../arona-clicker/contracts/world/area-map-query';
+import type { GameCommands } from '../../arona-clicker/contracts/runtime/runtime';
+import type { StoryQueryPort } from '../../arona-clicker/contracts/story/story-query';
+import type { PanelState } from './panel-state';
+import type { WorkspaceLocation,WorkspaceRoute } from './workspace-router';
+import type { OwnedNotice } from '../presentation/chat-surface-coordinator';
+import type { NextPagePart } from './game-page-contracts';
+import type { UIUpdateRequest } from '../update/ui-update-types';
+export interface AreaMapHost {
+  readonly root:HTMLElement;
+  readonly started:boolean;
+  readonly panelState:Pick<PanelState,'areaMapSession'|'workspaceNavigation'|'nextAreaSpotId'|'service'|'leftTab'|'centerTab'|'rightTab'|'selectedVariantId'|'conversationVariantId'> & {hasWorkspace():boolean;clearWorkspace():void};
+  readonly areaMap:AreaMapQueryPort;
+  generation():string;
+  locationFacts():{currentAreaId:string|null|undefined;activeInit:string|null|undefined};
+  spot(id:string):{id:string;areaId:string}|undefined;
+  spotVisible(id:string):boolean;
+  areaName(id:string):string|undefined;
+  playback:StoryQueryPort['getPlaybackView'];
+  readonly commands:Pick<GameCommands,'openAreaMapFromArea'|'openCollectedAreaMap'|'closeAreaMapSession'|'observeAreaMapSession'|'openAreaMapFromNode'|'travelToArea'>;
+  admission(intent:'openAreaMap'|'attemptAreaTravel',submitting?:boolean):boolean;
+  isNextPageMounted(key:'area-map'):boolean;
+  isNextPlayPageMounted():boolean;
+  packInteractionBlocked():boolean;
+  workspaceLocation():WorkspaceLocation;
+  enterWorkspaceRoute(route:WorkspaceRoute):void;
+  render():void;
+  scheduleRender():void;
+  flushUIUpdates():void;
+  requestUIUpdate(request:UIUpdateRequest):void;
+  refreshNext(parts?:readonly NextPagePart[],factsOnly?:boolean):boolean;
+  reconcileLegacy(session:AreaMapSession,allowed:boolean):boolean;
+  renderLeft():string;
+  bindLeft(element:HTMLElement):void;
+  dismiss(node:HTMLElement):void;
+  retain():void;
+  withStyles(trigger:HTMLElement,open:()=>void):void;
+  pushTravel(notice:OwnedNotice):void;
+}
 
 export const AREA_MAP_REGION = 'workspace.area-map';
 let sequence = 0;
@@ -27,43 +56,41 @@ export class AreaMapController {
   private releaseCamera: (() => void) | null = null;
   private suppressUntil = 0;
   private painted = '';
-  constructor(private readonly ctrl: UIController) {}
+  constructor(private readonly ctrl: AreaMapHost) {}
   private get nextMounted():boolean{return this.ctrl.isNextPageMounted('area-map');}
   private get session(): AreaMapSession | undefined { return this.ctrl.panelState.areaMapSession; }
   private owns(session: AreaMapSession): boolean {
-    return this.ctrl.game.getWorldGeneration() === session.runtimeGeneration;
+    return this.ctrl.generation() === session.runtimeGeneration;
   }
   private allowed(intent: 'openAreaMap' | 'attemptAreaTravel'): boolean {
     const current = this.session;
     if (current && (!this.owns(current) || intent === 'attemptAreaTravel' && current.travelUnconfirmed)) return false;
-    return getForegroundInteractionStatus(this.ctrl.game, this.ctrl.panelState, intent, {
-      confirmation: this.ctrl.modal.isOpen(), submitting: this.session?.submitting,
-    }).allowed;
+    return this.ctrl.admission(intent,this.session?.submitting);
   }
 
   open(areaId: string): void {
     const c = this.ctrl;
-    const route=normalizeWorkspaceRoute(c.workspaceLocation().route), state=c.game.state;
+    const route=normalizeWorkspaceRoute(c.workspaceLocation().route), state=c.locationFacts();
     const fromGame=route.kind==='game';
     const fromNextArea=route.kind==='area'&&route.areaId===state.currentAreaId&&c.isNextPlayPageMounted();
-    if(!c.started||(!fromGame&&!fromNextArea)||c.panelState.workspace||!this.allowed('openAreaMap'))return;
+    if(!c.started||(!fromGame&&!fromNextArea)||c.panelState.hasWorkspace()||!this.allowed('openAreaMap'))return;
     if (state.currentAreaId !== areaId || !state.activeInit) return;
     const opened = c.commands.openAreaMapFromArea(areaId);
     if (!opened.success) return;
-    const view = c.game.areaMap.getView(opened.mapId);
+    const view = c.areaMap.getView(opened.mapId);
     if (!view) return;
-    c.panelState.areaMapSession = createAreaMapSession(`area-map-${++sequence}`, state.activeInit, areaId, view, c.game.getWorldGeneration());
+    c.panelState.areaMapSession = createAreaMapSession(`area-map-${++sequence}`, state.activeInit, areaId, view, c.generation());
     c.enterWorkspaceRoute({ kind: 'area-map', sessionId: this.session!.sessionId });
     c.render();
   }
 
   openCollected(index: number): void {
-    const c = this.ctrl, state = c.game.state;
+    const c = this.ctrl, state = c.locationFacts();
     if (this.session || !c.started || !state.currentAreaId || !state.activeInit || !this.allowed('openAreaMap')) return;
     const opened = c.commands.openCollectedAreaMap(index);
-    const view = opened.success ? c.game.areaMap.getView(opened.mapId) : null;
+    const view = opened.success ? c.areaMap.getView(opened.mapId) : null;
     if (!view) return;
-    c.panelState.areaMapSession = createAreaMapSession(`area-map-${++sequence}`, state.activeInit, state.currentAreaId, view, c.game.getWorldGeneration());
+    c.panelState.areaMapSession = createAreaMapSession(`area-map-${++sequence}`, state.activeInit, state.currentAreaId, view, c.generation());
     c.enterWorkspaceRoute({ kind: 'area-map', sessionId: this.session!.sessionId });
     c.render();
   }
@@ -76,9 +103,9 @@ export class AreaMapController {
     this.release();
     if (navigation?.current.kind === 'area-map') {
       const location = navigation.returnTo;
-      c.panelState.workspace = undefined;
+      c.panelState.clearWorkspace();
       const target=normalizeWorkspaceRoute(location?.route);
-      const route=target.kind==='area'&&target.areaId!==c.game.state.currentAreaId?{kind:'game' as const}:target;
+      const route=target.kind==='area'&&target.areaId!==c.locationFacts().currentAreaId?{kind:'game' as const}:target;
       c.panelState.workspaceNavigation=createWorkspaceNavigation(route,route.kind==='area'?location?.areaReturn:undefined);
       c.panelState.nextAreaSpotId=route.kind==='area'?location?.nextAreaSpotId:undefined;
       c.panelState.service = 'game';
@@ -106,13 +133,13 @@ export class AreaMapController {
       if (route?.kind === 'area-map') c.panelState.workspaceNavigation = createWorkspaceNavigation();
       return;
     }
-    if (route?.kind !== 'area-map' || route.sessionId !== s.sessionId || c.panelState.workspace || c.panelState.service !== 'game') { this.release(); return; }
+    if (route?.kind !== 'area-map' || route.sessionId !== s.sessionId || c.panelState.hasWorkspace() || c.panelState.service !== 'game') { this.release(); return; }
     if (s.submitting) return;
-    if (!c.started || c.game.state.activeInit !== s.originInitId || c.game.state.currentAreaId !== s.originAreaId ||
+    if (!c.started || c.locationFacts().activeInit !== s.originInitId || c.locationFacts().currentAreaId !== s.originAreaId ||
       !this.owns(s) || !this.allowed('openAreaMap')) { this.close(false); return; }
-    if (!reconcileAreaMap(s, c.game.areaMap)) {
-      const opened = c.commands.openAreaMapFromArea(c.game.state.currentAreaId!);
-      const view = opened.success ? c.game.areaMap.getView(opened.mapId) : null;
+    if (!reconcileAreaMap(s, c.areaMap)) {
+      const opened = c.commands.openAreaMapFromArea(c.locationFacts().currentAreaId!);
+      const view = opened.success ? c.areaMap.getView(opened.mapId) : null;
       if (!view) { this.close(false); return; }
       openAreaMap(s, view, true);
     }
@@ -133,9 +160,9 @@ export class AreaMapController {
     this.syncObservedMaps();
     this.refreshLeft();
     const s = this.session;
-    const fingerprint = `${s.revision}:${s.selectedNodeId}:${s.submitting}:${this.allowed('attemptAreaTravel')}:${JSON.stringify(s.feedback)}:${JSON.stringify(this.ctrl.game.areaMap.getCollectedMapEntries())}`;
+    const fingerprint = `${s.revision}:${s.selectedNodeId}:${s.submitting}:${this.allowed('attemptAreaTravel')}:${JSON.stringify(s.feedback)}:${JSON.stringify(this.ctrl.areaMap.getCollectedMapEntries())}`;
     if(this.nextMounted&&fingerprint===this.painted&&!force){
-      this.ctrl.refreshMountedNextGamePage(undefined,['left'],true);return true;
+      this.ctrl.refreshNext(['left'],true);return true;
     }
     if (force || fingerprint !== this.painted) {
       this.ctrl.requestUIUpdate({ type: 'region', destination: { kind: 'host' }, hostId: AREA_MAP_REGION, reason: 'area-map-state' });
@@ -146,9 +173,9 @@ export class AreaMapController {
   apply(): boolean {
     const s = this.session;
     if (!s) return false;
-    const applied = this.nextMounted?this.ctrl.refreshMountedNextGamePage(undefined):reconcileAreaMapDOM(this.ctrl.root, createUIContext(this.ctrl.game), this.ctrl.panelState, s, this.ctrl.popovers, this.allowed('attemptAreaTravel'));
+    const applied = this.nextMounted?this.ctrl.refreshNext():this.ctrl.reconcileLegacy(s,this.allowed('attemptAreaTravel'));
     if (applied) {
-      this.painted = `${s.revision}:${s.selectedNodeId}:${s.submitting}:${this.allowed('attemptAreaTravel')}:${JSON.stringify(s.feedback)}:${JSON.stringify(this.ctrl.game.areaMap.getCollectedMapEntries())}`;
+      this.painted = `${s.revision}:${s.selectedNodeId}:${s.submitting}:${this.allowed('attemptAreaTravel')}:${JSON.stringify(s.feedback)}:${JSON.stringify(this.ctrl.areaMap.getCollectedMapEntries())}`;
       if(this.nextMounted&&!this.allowed('attemptAreaTravel')){
         const travel=this.ctrl.root.querySelector<HTMLButtonElement>('[data-area-map-action="travel"]');
         if(travel)travel.disabled=true;
@@ -163,16 +190,16 @@ export class AreaMapController {
     const column = c.root.querySelector<HTMLElement>('[data-workspace-frame="area-map"] [data-column-definition="area-navigation"]');
     const current = column?.querySelector<HTMLElement>('.panel-body');
     if (!current) return;
-    const next = renderAreaNavigationContent(createUIContext(c.game), c.panelState);
+    const next = c.renderLeft();
     if (current.innerHTML === next) return;
     const scrollTop = current.scrollTop;
     const focus = captureFocusWithin(current);
-    c.popovers.dismissBeforeRootMutation(current);
+    c.dismiss(current);
     current.innerHTML = next;
-    bindInventoryActions(createInventoryActions(c), current); bindAreaActions(createAreaActions(c), current); bindSpotActions(createSpotActions(c), current); bindEntityPresentationActions(createEntityPresentationActions(c), current);
+    c.bindLeft(current);
     current.scrollTop = scrollTop;
     restoreFocusWithin(current, focus);
-    c.popovers.retainIfAnchored();
+    c.retain();
   }
 
   /** Gate changes need not change Reveal stages, so keep the two entry controls current. */
@@ -184,16 +211,16 @@ export class AreaMapController {
     const route = normalizeWorkspaceRoute(c.workspaceLocation().route);
     if (route.kind !== 'game' && route.kind !== 'area') return;
     const hero = c.root.querySelector<HTMLButtonElement>('[data-area-workspace-open]');
-    if (!hero || hero.dataset.areaWorkspaceOpen !== c.game.state.currentAreaId) return;
+    if (!hero || hero.dataset.areaWorkspaceOpen !== c.locationFacts().currentAreaId) return;
     const allowed = this.allowed('openAreaMap');
     hero.disabled = !allowed;
     if (allowed) { hero.removeAttribute('aria-disabled'); hero.removeAttribute('title'); }
     else { hero.setAttribute('aria-disabled', 'true'); hero.title = '请先完成当前交互'; }
     let button = c.root.querySelector<HTMLButtonElement>('[data-area-map-open], [data-area-map-open-collected]');
-    const entry = c.game.areaMap.getEntryView(c.game.state.currentAreaId!);
-    const collectedIndex = c.game.areaMap.getCollectedMapEntries().findIndex(item => item.available);
+    const entry = c.areaMap.getEntryView(c.locationFacts().currentAreaId!);
+    const collectedIndex = c.areaMap.getCollectedMapEntries().findIndex(item => item.available);
     if (!entry.ready && collectedIndex < 0) {
-      if (button) { c.popovers.dismissBeforeRootMutation(button); button.remove(); c.popovers.retainIfAnchored(); }
+      if (button) { c.dismiss(button); button.remove(); c.retain(); }
       return;
     }
     if (!button) {
@@ -201,7 +228,7 @@ export class AreaMapController {
       hero.closest('.area-hero')?.insertAdjacentElement('afterend', button);
     }
     if (entry.ready) {
-      button.dataset.areaMapOpen = c.game.state.currentAreaId!;
+      button.dataset.areaMapOpen = c.locationFacts().currentAreaId!;
       delete button.dataset.areaMapOpenCollected;
       button.textContent = '区域地图';
     } else {
@@ -250,21 +277,21 @@ export class AreaMapController {
     const open = target.closest<HTMLElement>('[data-area-map-open]');
     if (open) {
       event.preventDefault(); event.stopImmediatePropagation();
-      withSurfaceStyles(this.ctrl, 'area-map', open, () => this.open(open.dataset.areaMapOpen!));
+      this.ctrl.withStyles(open, () => this.open(open.dataset.areaMapOpen!));
       return;
     }
     const openCollected = target.closest<HTMLElement>('[data-area-map-open-collected]');
     if (openCollected) {
       event.preventDefault(); event.stopImmediatePropagation();
-      withSurfaceStyles(this.ctrl, 'area-map', openCollected, () => this.openCollected(Number(openCollected.dataset.areaMapOpenCollected)));
+      this.ctrl.withStyles(openCollected, () => this.openCollected(Number(openCollected.dataset.areaMapOpenCollected)));
       return;
     }
     const spotButton=target.closest<HTMLButtonElement>('[data-next-map-spot]');
     if(spotButton){
       event.preventDefault();event.stopImmediatePropagation();
-      const c=this.ctrl,s=this.session,spot=c.game.world.spots.get(spotButton.dataset.nextMapSpot??'');
+      const c=this.ctrl,s=this.session,spot=c.spot(spotButton.dataset.nextMapSpot??'');
       if(!s||!this.nextMounted||!spotButton.isConnected||spotButton.disabled||!this.allowed('openAreaMap')
-        ||c.game.state.currentAreaId!==s.originAreaId||!spot||spot.areaId!==s.originAreaId||getSpotReveal(createUIContext(c.game),spot).stage==='invisible')return;
+        ||c.locationFacts().currentAreaId!==s.originAreaId||!spot||spot.areaId!==s.originAreaId||!c.spotVisible(spot.id))return;
       this.close(false);
       if(normalizeWorkspaceRoute(c.workspaceLocation().route).kind!=='area')c.enterWorkspaceRoute({kind:'area',areaId:spot.areaId});
       if(normalizeWorkspaceRoute(c.workspaceLocation().route).kind==='area'){c.panelState.nextAreaSpotId=spot.id;c.render();}
@@ -287,7 +314,7 @@ export class AreaMapController {
     const session = this.session;
     if (!session || session.submitting || !this.allowed('openAreaMap')) return;
     const opened = this.ctrl.commands.openCollectedAreaMap(index);
-    const view = opened.success ? this.ctrl.game.areaMap.getView(opened.mapId) : null;
+    const view = opened.success ? this.ctrl.areaMap.getView(opened.mapId) : null;
     if (!view) {
       session.feedback = { mapId: session.currentMapId, nodeId: null, text: areaMapReason(opened.success ? 'Unavailable' : opened.error) };
     } else openAreaMap(session, view);
@@ -303,7 +330,7 @@ export class AreaMapController {
   private select(element: SVGElement): void {
     const s = this.session;
     if (!s || s.submitting || !this.allowed('openAreaMap') || element.dataset.areaMapId !== s.currentMapId || Number(element.dataset.areaMapRevision) !== s.revision) return;
-    const fresh = this.ctrl.game.areaMap.getView(s.currentMapId);
+    const fresh = this.ctrl.areaMap.getView(s.currentMapId);
     if (!fresh || fresh.revision !== s.view.revision) { this.refresh(true); return; }
     const node = fresh.nodes.find(node => node.id === element.dataset.areaMapNode);
     if (!node) return;
@@ -311,7 +338,7 @@ export class AreaMapController {
     if (node.actionKind === 'openMap') {
       const opened = node.ready && node.action?.kind === 'openMap'
         ? this.ctrl.commands.openAreaMapFromNode(s.currentMapId, node.id) : null;
-      const target = opened?.success ? this.ctrl.game.areaMap.getView(opened.mapId) : null;
+      const target = opened?.success ? this.ctrl.areaMap.getView(opened.mapId) : null;
       if (target) openAreaMap(s, target);
       else s.feedback = { mapId: s.currentMapId, nodeId: node.id, text: areaMapReason(opened && !opened.success ? opened.error : node.reason ?? 'Unavailable') };
     }
@@ -323,10 +350,10 @@ export class AreaMapController {
     if (!s) return;
     if (action === 'close') { this.close(); return; }
     if (s.submitting || !this.allowed('openAreaMap')) return;
-    if (action === 'back') previousAreaMap(s, this.ctrl.game.areaMap);
+    if (action === 'back') previousAreaMap(s, this.ctrl.areaMap);
     else if (action === 'current') {
-      const opened = this.ctrl.commands.openAreaMapFromArea(this.ctrl.game.state.currentAreaId!);
-      const target = opened.success ? this.ctrl.game.areaMap.getView(opened.mapId) : null;
+      const opened = this.ctrl.commands.openAreaMapFromArea(this.ctrl.locationFacts().currentAreaId!);
+      const target = opened.success ? this.ctrl.areaMap.getView(opened.mapId) : null;
       if (target) openAreaMap(s, target, true);
       else s.feedback = { mapId: s.currentMapId, nodeId: null, text: '当前区域地图不可用' };
     } else if (action === 'fit' || action === 'reset') {
@@ -342,7 +369,7 @@ export class AreaMapController {
     const s = this.session;
     if (!s || !this.allowed('attemptAreaTravel') || element.dataset.areaMapTravelNode !== s.selectedNodeId ||
       element.dataset.areaMapId !== s.currentMapId || Number(element.dataset.areaMapRevision) !== s.revision) return;
-    const fresh = this.ctrl.game.areaMap.getView(s.currentMapId);
+    const fresh = this.ctrl.areaMap.getView(s.currentMapId);
     const node = fresh?.nodes.find(node => node.id === s.selectedNodeId);
     if (!fresh || fresh.revision !== s.view.revision || !node?.ready || node.action?.kind !== 'attemptAreaTravel') { this.refresh(true); return; }
     this.commitTravel(node.action.areaId, node.id);
@@ -358,12 +385,12 @@ export class AreaMapController {
     this.apply();
     try {
       const owner = this.ctrl.panelState.conversationVariantId;
-      const before = this.ctrl.game.story.getPlaybackView(owner);
+      const before = this.ctrl.playback(owner);
       const timestamp = Date.now();
       const afterStoryOutput = { epoch: before.epoch, sequence: before.entries.at(-1)?.sequence ?? 0 };
       const result = this.ctrl.commands.travelToArea(areaId);
       if (result.status === 'committed') {
-        this.ctrl.pendingTravelChats.push({ text: `移动到了 ${this.ctrl.game.world.areas.get(result.result.areaId)?.name ?? '目标区域'}`, owner, timestamp, afterStoryOutput });
+        this.ctrl.pushTravel({ text: `移动到了 ${this.ctrl.areaName(result.result.areaId) ?? '目标区域'}`, owner, timestamp, afterStoryOutput });
         this.close(false); this.ctrl.scheduleRender();
       } else {
         s.feedback = { mapId: s.currentMapId, nodeId, text: areaMapReason(result.status === 'indeterminate' ? 'TravelUnconfirmed' : result.reason) };

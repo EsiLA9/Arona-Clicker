@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { NextGamePagePreparationError, NextPageHost } from '../../../src/ui/workspace/next-page-host';
+import { createPanelState } from '../../../src/ui/workspace/panel-state';
 import { expect, it, vi } from 'vitest';
 import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-instance';
 import { defaultDatapack } from '../../../src/arona-clicker/content/default-datapack';
@@ -131,7 +133,7 @@ it('hands a real Next page across implementations, route parameters and Legacy w
     expect(primary(bPortal)).toBe(preview);
 
     // Queue a real lab preview but navigate before its frame: it must never write to C.
-    ctrl.themeTool.open(ctrl);
+    ctrl.openThemeLab();
     const lab=ctrl.themeTool.panel!;
     lab.querySelector<HTMLButtonElement>('[data-recipe-open]')!.click();
     const live=lab.querySelector<HTMLInputElement>('[data-live-preview]')!;
@@ -190,4 +192,40 @@ it('hands a real Next page across implementations, route parameters and Legacy w
     if(original)registry.area=original;
     else delete registry.area;
   }
+});
+
+
+it('owns the accepted navigation checkpoint and cleans a partial mount before fallback',()=>{
+  const parent=document.body.appendChild(document.createElement('main'));
+  const root=parent.appendChild(document.createElement('section'));
+  const panel=createPanelState();
+  const pageHost=new NextPageHost({beforeDetach:()=>{},closePortal:()=>{},retirePreview:()=>{}});
+  const old={renderer:'next',preference:'next',route:records,implementation:{render:()=>''}} as const;
+  const candidate={renderer:'next',preference:'next',route:main,implementation:{render:()=>''}} as const;
+  let released=0,partial=0,aborts=0,synced=0;
+  try{
+    panel.service='records';panel.workspaceNavigation={current:records};
+    pageHost.mount(old,pageHost.forPage(old,'owner',parent),root,own=>own(()=>released++));
+    pageHost.rememberNavigation(panel);
+    panel.service='game';panel.workspaceNavigation={current:main};
+    expect(()=>pageHost.failPreparation(Error('detached'),panel,()=>aborts++,()=>synced++)).toThrow(NextGamePagePreparationError);
+    expect(pageHost.page).toBe(old);
+    expect(root.isConnected).toBe(true);expect(released).toBe(0);expect(panel.service).toBe('records');expect(synced).toBe(1);
+    panel.service='game';panel.workspaceNavigation={current:main};
+    const next=pageHost.forPage(candidate,'owner',parent);
+    pageHost.prepare(next);
+    expect(released).toBe(1);
+    expect(()=>pageHost.mount(candidate,next,root,own=>{own(()=>partial++);throw Error('partial');})).toThrow('partial');
+    expect(partial).toBe(1);expect(pageHost.page).toBeUndefined();
+    const attempts:boolean[]=[];
+    expect(()=>pageHost.recoverFailedMount(Error('partial'),candidate,panel,()=>aborts++,legacy=>{
+      attempts.push(legacy);
+      expect(panel.service).toBe('records');expect(panel.workspaceNavigation?.current).toEqual(records);
+      if(!legacy)throw Error('cannot remount Next');
+      pageHost.mount({renderer:'legacy',preference:'next',route:records},undefined,undefined,()=>{});
+    })).toThrow(NextGamePagePreparationError);
+    expect(attempts).toEqual([false,true]);expect(aborts).toBe(2);
+    expect(pageHost.renderer).toBe('legacy');expect(pageHost.page?.preference).toBe('next');
+    expect(partial).toBe(1);expect(released).toBe(1);
+  }finally{pageHost.retire();parent.remove();}
 });

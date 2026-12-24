@@ -1,3 +1,4 @@
+import { modalOwnsEscape } from '../../interaction/modal';
 /** Reusable Next game HUD. Its buttons emit existing formal navigation actions;
  * this component owns only the local menu and label presentation. */
 const SVG_PATHS = {
@@ -34,6 +35,8 @@ export function renderNextGameHud(title:string,options:{worldLines?:boolean;back
   </header>`;
 }
 
+const hudBindings=new WeakMap<HTMLElement,()=>void>();
+
 /** Bind for one mounted host. Pass a host-lifetime signal or call the returned disposer. */
 export function bindNextGameHud(scope:ParentNode,signal?:AbortSignal):()=>void {
   const hud = scope instanceof HTMLElement && scope.matches('[data-next-game-hud]')
@@ -41,6 +44,7 @@ export function bindNextGameHud(scope:ParentNode,signal?:AbortSignal):()=>void {
   const toggle = hud?.querySelector<HTMLButtonElement>('[data-next-hud-menu-toggle]');
   const menu = hud?.querySelector<HTMLElement>('[data-next-hud-menu]');
   if (!hud || !toggle || !menu || signal?.aborted) return ()=>{};
+  hudBindings.get(hud)?.();
   const life=new AbortController(),options={signal:life.signal};
   const tips=[...hud.querySelectorAll<HTMLElement>('[data-next-hud-tip]')];
   const hideTips=()=>tips.forEach(tip=>{tip.hidden=true;});
@@ -67,7 +71,7 @@ export function bindNextGameHud(scope:ParentNode,signal?:AbortSignal):()=>void {
     if(!menu.hidden && !menu.contains(event.target as Node) && !toggle.contains(event.target as Node))setMenu(false);
   },{...options,capture:true});
   hud.ownerDocument.addEventListener('keydown',event=>{
-    if(event.key!=='Escape')return;
+    if(event.key!=='Escape'||event.defaultPrevented||event.isComposing||modalOwnsEscape(hud.ownerDocument)||!hud.isConnected)return;
     hideTips();
     if (!menu.hidden){
       event.preventDefault();
@@ -76,7 +80,8 @@ export function bindNextGameHud(scope:ParentNode,signal?:AbortSignal):()=>void {
       hideTips();
     }
   },options);
-  const dispose=()=>{setMenu(false);life.abort();signal?.removeEventListener('abort',dispose);};
+  const dispose=()=>{if(hudBindings.get(hud)!==dispose)return;setMenu(false);life.abort();hudBindings.delete(hud);signal?.removeEventListener('abort',dispose);};
+  hudBindings.set(hud,dispose);
   signal?.addEventListener('abort',dispose,{once:true});
   return dispose;
 }

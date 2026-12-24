@@ -128,6 +128,11 @@ function nativeDialogOpen(doc: Document): boolean {
   })();
 }
 
+/** Keyboard ownership query used by non-modal auxiliaries; no DOM selector guesses. */
+export function modalOwnsEscape(document:Document):boolean {
+  return Boolean(top(document))||nativeDialogOpen(document);
+}
+
 export class ModalManager {
   private current?: Presentation;
   private readonly listeners = new AbortController();

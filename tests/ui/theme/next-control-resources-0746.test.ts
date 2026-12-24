@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
 import {describe,it,expect,vi} from 'vitest';
-import type {UIController} from '../../../src/ui/controller/controller';
 import type {ThemeInput} from '../../../src/arona-clicker/services/presentation/next-theme-input';
 import type {GameReadModel} from '../../../src/arona-clicker/contracts/runtime/runtime';
-import {NextThemeSession} from '../../../src/ui/controller/next-theme-session';
+import {NextThemeSession,type NextThemeSessionHost} from '../../../src/ui/controller/next-theme-session';
 import {collectNextConsumerPlans,ConsumerThemeCache} from '../../../src/ui/presentation/next-consumer-bindings';
 import {createNextUIContext} from '../../../src/ui/runtime/context';
 import {PicService} from '../../../src/data-services/assets/pic-service';
@@ -20,10 +19,13 @@ function setup(siblings=10){
   const pics=new PicService(new Map([[picId,{id:picId,src:'zip:'+imagePath}]]),new ImageStore());
   const game={registry:{colorGroups:new Map()},getView:()=>({}),pics} as unknown as GameReadModel;
   const toast=vi.fn();
-  const ctrl={root,game,nextTheme:true,activeEditorTheme:()=>undefined,
-    modal:{owns:()=>false,closeIfOriginLost:()=>{}},themeTool:{checkpoint:()=>()=>{},publish:()=>{}},
-    storyEditor:{state:{}},toast:{show:toast}} as unknown as UIController;
-  const session=new NextThemeSession(ctrl);
+  let themeSource='';
+  const host:NextThemeSessionHost={root,game,nextActive:()=>true,editorInput:()=>undefined,hasEditorTheme:()=>false,
+    currentScene:()=>({owner:null}),selector:()=>({kind:'init'}),isSelectorMounted:()=>false,contentRevision:()=>0,
+    previewInput:()=>undefined,syncEditorControls:()=>{},
+    modal:{owns:()=>false,presentationOpener:()=>undefined,closeIfOriginLost:()=>{}},tool:{panel:()=>undefined,checkpoint:()=>()=>{},publish:()=>{}},
+    getSource:()=>themeSource,setSource:source=>{themeSource=source;},reportError:toast};
+  const session=new NextThemeSession(host);
   const input:ThemeInput={display:{viewId:session.viewId,mode:'game',contentRevision:'1',sessionRevision:0},
     groups:new Map(),sourceKind:'test',issues:[],fieldMaps:[],components:[],
     local:{id:'demo',revision:'1',palette:[],roles:{},omitCanvasBase:false,surfaces:[

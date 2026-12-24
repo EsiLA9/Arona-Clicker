@@ -7,14 +7,26 @@ import '../css/game.css';
 /** Dedicated development session: ordinary saved games are neither read nor written. */
 export async function mountAreaMapDemo(root: HTMLElement): Promise<void> {
   const parsed = await loadAreaMapDemoPack();
-  const game = new GameInstance(); game.init([parsed.datapack]);
-  const controller = new UIController(game, root, loadSurfaceStyles);
-  controller.started = true;
-  controller.bindEvents(); controller.render();
-  game.start();
-  const timer = setInterval(() => controller.refreshLight(), 500);
-  const dispose = () => { clearInterval(timer); controller.destroy(); game.dispose(); };
-  window.addEventListener('pagehide', dispose, { once: true });
-  window.__ui = controller;
-  document.title = '区域地图演示 · 临时会话';
+  const game = new GameInstance();
+  let controller:UIController|undefined;
+  try {
+    game.init([parsed.datapack]);
+    const instance=controller=new UIController(game,root,loadSurfaceStyles);
+    instance.started=true;
+    instance.bindEvents();instance.render();
+    game.start();
+    const timer=setInterval(()=>instance.refreshLight(),500);
+    const dispose=(event:PageTransitionEvent)=>{if(!event.persisted)instance.destroy();};
+    instance.ownBootstrapCleanup(()=>{
+      clearInterval(timer);window.removeEventListener('pagehide',dispose);
+      if(window.__ui===instance)delete window.__ui;
+      game.dispose();
+    });
+    window.addEventListener('pagehide',dispose);
+    window.__ui=instance;
+    document.title='区域地图演示 · 临时会话';
+  } catch(error) {
+    try{controller?.destroy();}finally{game.dispose();}
+    throw error;
+  }
 }

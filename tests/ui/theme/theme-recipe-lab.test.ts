@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ThemeTool } from '../../../src/ui/controller/theme-lab';
 import { RecipeDraft, withRecipePalette } from '../../../src/ui/controller/theme-lab-draft';
 import { css, defaultRecipe, resolveScheme, roles, type Recipe, type SchemeInput } from '../../../src/engine/theme-next';
-import type { UIController } from '../../../src/ui/controller/controller';
 
 const input:SchemeInput={local:{
   id:'fixture',revision:'1',palette:[{id:'original',color:{kind:'literal',hex:'#273c76'},role:'primary'}],
@@ -12,8 +11,8 @@ const input:SchemeInput={local:{
 const tools:ThemeTool[]=[];
 function fixture() {
   const tool=new ThemeTool(), requestThemeRecipe=vi.fn((_recipe?:Recipe,_palette?:unknown)=>{});
-  const ctrl={game:{world:{areas:new Map(),inits:new Map()},colorSystem:{selectThemeInput:()=>input}},requestThemeRecipe,requestThemePipeline:vi.fn()};
-  tools.push(tool);tool.publish(true,'fixture','#273c76',input);tool.open(ctrl as unknown as UIController);
+  const ctrl={sceneWorld:()=>({areas:new Map(),inits:new Map()}),selectSceneTheme:()=>input,requestThemeRecipe,requestThemePipeline:vi.fn()};
+  tools.push(tool);tool.publish(true,'fixture','#273c76',input);tool.open(ctrl);
   const lab=tool.panel!;
   const el=<T extends HTMLElement=HTMLElement>(selector:string)=>lab.querySelector<T>(selector)!;
   el<HTMLButtonElement>('[data-recipe-open]').click();

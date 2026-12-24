@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import {describe,it,expect,vi} from 'vitest';
-import { NextThemeSession } from '../../../src/ui/controller/next-theme-session';
-import type { UIController } from '../../../src/ui/controller/controller';
+import { NextThemeSession, type NextThemeSessionHost } from '../../../src/ui/controller/next-theme-session';
 import type { UIContext } from '../../../src/ui/runtime/context';
 import {ConsumerThemeCache,makeConsumerTheme,collectNextConsumerPlans} from '../../../src/ui/presentation/next-consumer-bindings';
 import {evaluateControlPatch,nativeStateOnly} from '../../../src/ui/presentation/next-control-refresh';
@@ -71,8 +70,10 @@ describe('dependency-local patch and session rollback',()=>{
   it('handoff suspension failure restores active session and listeners, and can retry',()=>{
     const root=document.createElement('main');document.body.append(root);
     const restoreTool=vi.fn();
-    const controller={root,themeSource:'old',nextTheme:true,themeTool:{checkpoint:()=>restoreTool},modal:{owns:()=>false}} as unknown as UIController;
-    const session=new NextThemeSession(controller);
+    let source='old';
+    const host={root,nextActive:()=>true,tool:{checkpoint:()=>restoreTool},modal:{owns:()=>false},
+      getSource:()=>source,setSource:(value:string)=>{source=value;}} as unknown as NextThemeSessionHost;
+    const session=new NextThemeSession(host);
     const internal=session as unknown as {active:boolean;listen:()=>void;observer?:MutationObserver;events?:AbortController};
     internal.active=true;internal.listen();
     document.documentElement.setAttribute('data-theme-next','');

@@ -252,8 +252,8 @@ export function mountGameplayBQuickTestConsole(
   onApplied?: () => void,
   onStartMap?: (mapId: string, operations?: GameplayBQuickTestMapOperations) => string | void,
   onEnterOffice?: () => boolean,
-): void {
-  if (document.querySelector('[data-gameplay-b-test-console]')) return;
+): () => void {
+  if (document.querySelector('[data-gameplay-b-test-console]')) return ()=>{};
 
   const toggle = document.createElement('button');
   toggle.type = 'button';
@@ -419,4 +419,5 @@ export function mountGameplayBQuickTestConsole(
     catch (error) { result.textContent = error instanceof Error ? error.message : String(error); }
   });
   document.body.append(toggle, dialog);
+  return ()=>{if(dialog.open)dialog.close();toggle.remove();dialog.remove();};
 }

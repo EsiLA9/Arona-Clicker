@@ -1,11 +1,15 @@
 import {ConsumerThemeCache} from '../presentation/next-consumer-bindings';
 import type {Recipe,Slot} from '../../engine/theme-next';
-import type {NextPlayMotion} from './next-play-motion';
+import {NextPlayMotion} from './next-play-motion';
 import type { NextPlayScene } from './next-play-scene-contract';
-import type {NextAreaVisualRuntime} from './next-area-visual';
+import {NextAreaVisualRuntime} from './next-area-visual';
 import type {NextVisualColorOwner} from './game-page-theme';
 import { isNextPlayPage } from './game-page-policy';
-import type { GamePageResolution } from './game-page-contracts';
+import type { GamePageResolution, GamePagePreference, OwnPageResource } from './game-page-contracts';
+import type { PanelState } from './panel-state';
+import type { UIContext } from '../runtime/context-contracts';
+import { captureNextPlayScrolls, restoreNextPlayScrolls } from './next-play-scene';
+import { bindNextGameHud } from '../components/shared/next-game-hud';
 import {sameWorkspaceRoute} from './workspace-router';
 import type { SelectorMountIdentity } from '../navigation/selector-contracts';
 
@@ -46,11 +50,61 @@ interface ReleaseHooks{
  * remount reuses the owner/preview and positions only. Every binding belongs to one root.
  * Leaving the implementation/owner clears the whole scope; a failed candidate never saves positions.
  */
+export class NextGamePagePreparationError extends Error {
+  constructor(cause:unknown){super('新页面无法打开：'+String(cause));}
+}
+
+type MountedNavigation = Pick<PanelState,
+  'service'|'workspace'|'workspaceNavigation'|'leftTab'|'centerTab'|'rightTab'|'selectedVariantId'|
+  'conversationVariantId'|'nextAreaSpotId'|'nextGacha'|'areaMapSession'|'nextAreaEnhancementId'|'nextSettingsSection'>;
+interface WorkspaceMountPorts {
+  currentOwner():string;
+  useChatOwner(owner:string):void;
+  sceneFor(page:GamePageResolution,owner:string):NextPlayScene;
+  paintPortal(scope:NextGamePageScope,context:UIContext):void;
+  modalOpen():boolean;
+  alive():boolean;
+  currentPage():boolean;
+  bindPage(scope:NextGamePageScope,root:HTMLElement,page:Extract<GamePageResolution,{renderer:'next'}>,own:OwnPageResource):void;
+}
+interface WorkspacePreparePorts {
+  handoffEditorTheme():void;
+  closeModal():void;
+  clearLegacyPaint(document:Document):void;
+}
 type MountedRecord=
   |{kind:'workspace';page:GamePageResolution;scope?:NextGamePageScope}
   |{kind:'selector';identity:SelectorMountIdentity;root:HTMLElement};
 export class NextPageHost{
   private mounted?:MountedRecord;
+  private mountedNavigation?:MountedNavigation;
+  private recovering=false;
+  private playResume?:{scene:NextPlayScene;scrolls:Map<string,number>};
+  get resume(){return this.playResume;}
+  discardResume():void{this.playResume=undefined;}
+  rememberNavigation(state:PanelState):void{
+    const {service,workspace,workspaceNavigation,leftTab,centerTab,rightTab,selectedVariantId,conversationVariantId,nextAreaSpotId,nextGacha,areaMapSession,nextAreaEnhancementId,nextSettingsSection}=state;
+    this.mountedNavigation={service,workspace,workspaceNavigation,leftTab,centerTab,rightTab,selectedVariantId,conversationVariantId,nextAreaSpotId,nextGacha,areaMapSession,nextAreaEnhancementId,nextSettingsSection};
+  }
+  restoreNavigation(state:PanelState):boolean{
+    if(!this.mountedNavigation)return false;
+    Object.assign(state,this.mountedNavigation);return true;
+  }
+  failPreparation(error:unknown,state:PanelState,abort:()=>void,syncMountedSurface:()=>void):never{
+    abort();
+    if(this.restoreNavigation(state))syncMountedSurface();
+    throw new NextGamePagePreparationError(error);
+  }
+  /** Bind failure may follow DOM replacement: restore prior accepted navigation,
+   * remount it, and if recovery cannot mount Next, fallback for this frame only. */
+  recoverFailedMount(error:unknown,page:GamePageResolution,state:PanelState,abort:()=>void,recover:(legacy:boolean)=>void):never{
+    if(page.renderer!=='next'||this.recovering)throw error;
+    abort();this.restoreNavigation(state);
+    this.recovering=true;
+    try{try{recover(false);}catch{recover(true);}}
+    finally{this.recovering=false;}
+    throw new NextGamePagePreparationError(error);
+  }
   get page(){return this.mounted?.kind==='workspace'?this.mounted.page:undefined;}
   get scope(){return this.mounted?.kind==='workspace'?this.mounted.scope:undefined;}
   get selector(){return this.mounted?.kind==='selector'?this.mounted.identity:undefined;}
@@ -71,6 +125,62 @@ export class NextPageHost{
     return this.scope===scope&&scope.root===root&&!!root?.isConnected;
   }
   prepare(next?:NextGamePageScope):void{this.detach(next&&next===this.scope?'remount':'leave');}
+  /** Handoff only after markup/paint and any staged workbench verification succeeded. */
+  prepareWorkspaceMount(root:HTMLElement,renderer:GamePagePreference,next:NextGamePageScope|undefined,ports:WorkspacePreparePorts):void{
+    const leavingSelector=!!this.selector;
+    ports.handoffEditorTheme();
+    const entering=renderer==='next'&&this.renderer!=='next';
+    this.prepare(next);
+    if(entering||leavingSelector)ports.closeModal();
+    if(entering)ports.clearLegacyPaint(root.ownerDocument);
+  }
+  /** This is the only mounted page lifetime: no second root or disposer owner. */
+  commitWorkspaceMount(page:GamePageResolution,scope:NextGamePageScope|undefined,root:HTMLElement|undefined,ports:WorkspaceMountPorts):void{
+    this.mount(page,scope,root,own=>{
+      const owner=scope?.ownerKey??ports.currentOwner();
+      ports.useChatOwner(owner);
+      if(this.playResume&&this.playResume.scene.owner!==owner)this.discardResume();
+      if(!scope||!root)return;
+      own(bindNextGameHud(root));
+      if(isNextPlayPage(page)){
+        scope.scene=ports.sceneFor(page,scope.ownerKey);
+        const resume=this.playResume;
+        this.discardResume();
+        if(resume&&resume.scene.owner===scope.scene.owner){
+          for(const [key,value] of resume.scrolls)scope.scrolls.set(key,value);
+        }
+        restoreNextPlayScrolls(root,scope.scene,scope.scrolls);
+        scope.motion=new NextPlayMotion(root);
+        scope.visual=new NextAreaVisualRuntime(root,{
+          paintPortal:ctx=>ports.paintPortal(scope,ctx),
+          flushPendingPresentation:()=>{
+            if(scope.nativeAppearancePending&&!scope.motion?.updating)scope.motion?.cancel();
+          },
+          deferCommit:(change,apply)=>{
+            const motion=scope.motion,origin=change.origin;
+            if(!motion||motion.updating||scope.sceneMotion||scope.nativeScenePending||!change.parts.includes('page-color'))return false;
+            if(!origin||scope.origin!==origin||ports.modalOpen()){
+              motion.cancel();return false;
+            }
+            scope.origin=undefined;
+            scope.nativeAppearancePending=true;
+            const alive=()=>ports.alive()&&this.isCurrent(scope,root);
+            const valid=()=>alive()&&ports.currentPage();
+            const accepted=motion.runWave(origin,()=>{
+              if(!alive())return;
+              scope.nativeAppearancePending=false;
+              if(valid())apply();
+            },alive);
+            if(!accepted)scope.nativeAppearancePending=false;
+            return accepted;
+          },
+        });
+      }else if(page.renderer==='next'&&page.implementation.visualModel){
+        scope.visual=new NextAreaVisualRuntime(root,{paintPortal:ctx=>ports.paintPortal(scope,ctx)});
+      }
+      if(page.renderer==='next')ports.bindPage(scope,root,page,own);
+    });
+  }
   retire():void{this.detach('leave');}
   mount(page:GamePageResolution,scope:NextGamePageScope|undefined,root:HTMLElement|undefined,bind:(own:(dispose:()=>void)=>void)=>void):void{
     this.mounted={kind:'workspace',page,scope};
@@ -87,7 +197,13 @@ export class NextPageHost{
     const old=this.mounted,s=this.scope;this.mounted=undefined;
     if(!old)return;
     const safely=(fn:()=>void)=>{try{fn();}catch(error){console.warn('Next 页面释放资源失败',error);}};
-    if(s)safely(()=>this.hooks.beforeDetach(s,mode));
+    if(s)safely(()=>{
+      if(s.root&&s.scene&&mode!=='failed'){
+        captureNextPlayScrolls(s.root,s.scene,s.scrolls);
+        if(mode==='leave')this.playResume={scene:s.scene,scrolls:new Map(s.scrolls)};
+      }
+      this.hooks.beforeDetach(s,mode);
+    });
     for(const dispose of this.disposers.splice(0).reverse())safely(dispose);
     if(!s){
       if(old.kind==='selector'&&old.identity.renderer==='next')safely(()=>this.hooks.retirePreview());

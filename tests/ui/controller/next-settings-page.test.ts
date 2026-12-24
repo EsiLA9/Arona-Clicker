@@ -98,3 +98,90 @@ it('remembers plain settings positions by section and selected explanation',()=>
   click(ui,'[data-next-settings-section="home"]');expect(center().scrollTop).toBe(91);
   click(ui,'[data-next-settings-section="appearance"]');expect(center().scrollTop).toBe(45);expect(right().scrollTop).toBe(38);
 }));
+
+import { createPanelState } from '../../../src/ui/workspace/panel-state';
+import { captureNextReturnSource, enterNavigation, replaceNavigation, restoreNextReturnSource, returnFromAreaWorkspace, returnFromMapEntry } from '../../../src/ui/workspace/workspace-navigation';
+import { createDefaultUIBehaviorRegistry, type UIBehaviorQueries } from '../../../src/ui/update/ui-behaviors';
+import { UISurfaceRuntime } from '../../../src/ui/update/ui-surface';
+
+it('keeps UI-only route return position separate from the active route and rejects an expired area source',()=>{
+ const state=createPanelState();
+ state.rightTab='enh';state.conversationVariantId='student';
+ enterNavigation(state,{kind:'area',areaId:'old'});
+ state.nextAreaSpotId='spot';state.nextAreaEnhancementId='upgrade';
+ const source=captureNextReturnSource(state,'world',{kind:'init',preview:'init'});
+ expect(source.navigation.current).toEqual({kind:'area',areaId:'old'});
+ expect(source.position).not.toHaveProperty('route');
+ replaceNavigation(state,{kind:'service',page:'settings'});
+ const restored=restoreNextReturnSource(state,source,'new');
+ expect(restored).toEqual({valid:{kind:'game'},isInvalid:true});
+ expect(state.nextAreaSpotId).toBeUndefined();
+ expect(state.conversationVariantId).toBe('student');
+ enterNavigation(state,{kind:'area',areaId:'new'});
+ expect(returnFromAreaWorkspace(state,'new',false)).toBe(false);
+ expect(returnFromAreaWorkspace(state,'another',true)).toBe(true);
+ expect(state.workspaceNavigation?.current).toEqual({kind:'game'});
+ enterNavigation(state,{kind:'map-entry',mapId:'m'});
+ state.mapEntrySource={spotId:'s',functionalityId:'f',mapId:'m'};
+ expect(returnFromMapEntry(state)).toEqual({kind:'game'});
+ expect(state.mapEntrySource).toBeUndefined();
+});
+
+it('patches behavior with only the four explicit projection queries',()=>{
+ const root=document.createElement('div');
+ root.innerHTML='<div data-resource-has-amount><span data-resource="x"></span></div><span data-gain="x"></span><span data-spot-yield="s"></span><button data-collect-spot="s" data-collect-function="f"></button>';
+ const queries:UIBehaviorQueries={
+   resourceValues:()=>({totalFrames:9,resources:{x:0}}),
+   resourceGain:()=>3.9,spotYields:()=>[{name:'Supply',amount:5}],
+   spotClickEnabled:()=>false,
+ };
+ const context={root,queries,key:'*',token:new UISurfaceRuntime(createPanelState()).current()};
+ const registry=createDefaultUIBehaviorRegistry();
+ expect(registry.apply('resource.value',context)).toBe(true);
+ expect(root.querySelector<HTMLElement>('[data-resource-has-amount]')?.hidden).toBe(true);
+ root.querySelector<HTMLElement>('[data-resource-has-amount]')!.hidden=false;
+ expect(registry.apply('resource.gain',context)).toBe(true);
+ expect(root.querySelector('[data-gain]')?.textContent).toBe('+3/t');
+ expect(registry.apply('spot.yield',context)).toBe(true);
+ expect(root.querySelector('[data-spot-yield]')?.textContent).toBe('产出 5 Supply/t');
+ expect(registry.apply('spot.click',context)).toBe(true);
+ expect(root.querySelector('button')?.disabled).toBe(true);
+ expect(registry.apply('spot.click',context)).toBe(false);
+});
+
+it('prepares only the owning system page and skips catalog projection for a local detail',()=>withUi((ui,game)=>{
+ ui.selectorPage.select({kind:'init',entityId:init});
+ click(ui,`[data-init-purchase="${init}"]`);click(ui,`[data-init="${init}"]:not([data-init-confirm])`);
+ click(ui,`[data-init="${init}"][data-init-confirm]`);expect(game.state.activeInit).toBe(init);
+ const prepare=vi.spyOn(ui,'ensureDatapackWorkspaceState');
+ const count=(action:()=>void)=>{prepare.mockClear();action();return prepare.mock.calls.length};
+ const officeLegacy=count(()=>ui.requestThemePipeline(false));
+ const officeNext=count(()=>ui.requestThemePipeline(true));
+ const enterSettings=count(()=>settings(ui));
+ const retained=ui.root.querySelector('[data-next-settings-page]');
+ const detail=count(()=>click(ui,'[data-next-settings-section="appearance"]'));
+ expect(ui.root.querySelector('[data-next-settings-page]')).toBe(retained);
+ const measurements={officeLegacy,officeNext,enterSettings,detail};
+ console.info('system-page pre-render pack projections:',JSON.stringify(measurements));
+ expect(measurements).toEqual({officeLegacy:0,officeNext:0,enterSettings:1,detail:0});
+}));
+
+it('mounts an independently registered service projection, binds once and disposes on real navigation',()=>withUi((ui)=>{
+  settings(ui);
+  const registry=gamePageRenderers as Record<string,NextGamePage>,saved=registry['service:records'];
+  let bound=0,disposed=0,clicks=0;
+  registry['service:records']={
+    render:()=>'<section data-probe-service><button data-probe-command>probe</button></section>',
+    bind:(root)=>{
+      const button=root.querySelector('[data-probe-command]')!;
+      const action=()=>{clicks++};button.addEventListener('click',action);bound++;
+      return ()=>{button.removeEventListener('click',action);disposed++};
+    },
+  };
+  try{
+    click(ui,'[data-next-settings-home] [data-service="records"]');
+    const action=click(ui,'[data-probe-command]');expect(bound).toBe(1);expect(clicks).toBe(1);
+    expect(ui.openNextSystemService('settings')).toBe(true);expect(ui.root.querySelector('[data-next-settings-page]')).not.toBeNull();
+    action.click();expect(clicks).toBe(1);expect(disposed).toBe(1);
+  }finally{registry['service:records']=saved;}
+}));

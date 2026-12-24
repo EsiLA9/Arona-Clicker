@@ -2,7 +2,7 @@ import { editorDirectoryClick, projectEditorExplorerTree, renderEditorExplorerTr
 import type { EditorExplorerNode } from '../workspace/editor-explorer-nodes';
 import { baseStoryHierarchy, type StoryContentItem } from '../../arona-clicker/content/story/story-hierarchy';
 import { storyEntryType, type StoryEntryCatalog, type StoryEntryDef } from '../../data-services/contracts/story-entry';
-import { STORY_CATALOG_ORDER_STEP, UNGROUPED_STORY_CHAPTER_ID, withAuthoredStoryCatalog } from '../columns/authored-story-catalog';
+import { STORY_CATALOG_ORDER_STEP, UNGROUPED_STORY_CHAPTER_ID, withAuthoredStoryCatalog } from '../../arona-clicker/content/story/authored-story-catalog';
 import type { ModalManager } from '../interaction/modal';
 import type { UIContext } from '../runtime/context';
 import { renderStoryIdentityInline } from '../components/story/story-identity';

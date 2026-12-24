@@ -1,8 +1,9 @@
-import { currentStoryPresentation } from '../workspace/story-presentation-session';
 import type {ModalCandidate} from '../interaction/modal';
-import {syncEditorThemeControls} from './editor-theme-controls';
 import {syncWorkspaceSlotIntent} from '../components/shared/workspace-frame';
-import type {UIController} from './controller';
+import type {GameReadModel} from '../../arona-clicker/contracts/runtime/runtime';
+import type {ThemeSelection} from '../../arona-clicker/services/presentation/next-theme-input';
+import type {ThemeConsumerInput} from '../presentation/next-consumer-bindings';
+import type {currentStoryPresentation} from '../workspace/story-presentation-session';
 import {createNextUIContext, type UIContext} from '../runtime/context';
 import type {ThemeDisplayContext, ThemeInput} from '../../arona-clicker/services/presentation/next-theme-input';
 import type {Recipe,Slot} from '../../engine/theme-next';
@@ -14,12 +15,37 @@ import {ConsumerThemeCache,collectNextConsumerPlans,markedHosts,markedPlacement,
 import {NextPipeline,type ThemeWrite} from './next-pipeline';
 import {evaluateControlPatch,nativeStateOnly} from '../presentation/next-control-refresh';
 import {withRecipePalette, type LabSurfaceDiagnostic} from './theme-lab-draft';
-import {isReplayPresentationActive} from '../workspace/foreground-interaction';
 
-type Selector={kind:'init'|'global-enh';id?:string;resumed?:boolean;variant?:string;sceneOnly?:boolean};
+export type ThemeSelector={kind:'init'|'global-enh';id?:string;resumed?:boolean;variant?:string;sceneOnly?:boolean};
 type ContextArgs=[selector?:UIContext['selectorThemePolicy'],map?:UIContext['mapFlow'],override?:Parameters<typeof createNextUIContext>[4]];
-const selectorNow=(c:UIController):Selector=>({kind:c.selectorPage.currentKind,id:c.selectorPage.previewedInitId??c.selectorPage.selectedNode?.entityId??undefined,
-  resumed:!c.selectorPage.previewedInitId && Boolean(c.game.state.activeInit),sceneOnly:!!c.selectorPage.previewedInitId});
+
+/** Theme session owns paint, caches, revision and observers; host supplies current facts and portal ownership. */
+export interface NextThemeSessionHost {
+  readonly root: HTMLElement;
+  readonly game: GameReadModel;
+  currentScene(includeReplay:boolean): {owner:string|null; contactVariantId?:string|null; replay?:ReturnType<typeof currentStoryPresentation>};
+  editorInput(): {revision:number; override:NonNullable<ThemeSelection['override']>}|undefined;
+  selector(): ThemeSelector;
+  isSelectorMounted():boolean;
+  hasEditorTheme():boolean;
+  nextActive():boolean;
+  contentRevision():number|string|undefined;
+  previewInput():ThemeConsumerInput|undefined;
+  syncEditorControls():void;
+  readonly modal:{
+    owns(target:Node):boolean;
+    presentationOpener(target:Node):HTMLElement|null|undefined;
+    closeIfOriginLost():boolean|void;
+  };
+  readonly tool:{
+    panel():HTMLElement|undefined;
+    checkpoint():()=>void;
+    publish(next:boolean,source:string,primary:string,input:ThemeInput,diagnostics:readonly LabSurfaceDiagnostic[]):void;
+  };
+  getSource():string;
+  setSource(source:string):void;
+  reportError(message:string):void;
+}
 const adapters='[data-theme-float],.selector-shell,.selector-topbar,.selector-workspace,[data-selector-workbench],[data-init-select],[data-global-enh-select],[data-ui-host-intent="selector-node"],[data-story-replay-id]';
 let sessionNumber=0;
 export class NextThemeSession {
@@ -67,30 +93,30 @@ export class NextThemeSession {
   private ownsCanvas=false;
   private events?:AbortController;
   private revision=0;
-  constructor(private readonly ctrl:UIController){}
-  raw(selector?:Selector, forceGame=false):ThemeInput {
-    const c=this.ctrl,p=c.panelState,g=c.game,e=!forceGame && !selector?c.activeEditorTheme():undefined;
-    const active=!selector&&isReplayPresentationActive(p)?currentStoryPresentation(g,p):undefined;
+  constructor(private readonly host:NextThemeSessionHost){}
+  raw(selector?:ThemeSelector, forceGame=false):ThemeInput {
+    const c=this.host,g=c.game,e=!forceGame && !selector?c.editorInput():undefined;
+    const scene=c.currentScene(!selector),active=scene.replay;
     const replay=active&&active.kind!=='unavailable'?active:undefined;
-    const w=p.workspace, mode=selector?'selector':e?'editor':replay?'replay':'game';
+    const mode=selector?'selector':e?'editor':replay?'replay':'game';
     const areaId=replay?.context?.type==='area'?replay.context.areaId:g.state.currentAreaId??undefined;
-    const characterId=replay?.context?.type==='chara'?replay.context.characterId:w?.type==='contacts'?w.conversationVariantId??undefined:undefined;
+    const characterId=replay?.context?.type==='chara'?replay.context.characterId:scene.contactVariantId??undefined;
     const resume=selector?.id && selector.kind==='init' ? (g.state.activeInit===selector.id?g.state.currentAreaId:g.state.initSnapshots?.[selector.id]?.currentAreaId) : undefined;
     const display:ThemeDisplayContext={viewId:this.viewId,mode,initId:g.state.activeInit??undefined,areaId:selector?undefined:areaId,characterId,
-      owner:replay?.replayId??p.conversationVariantId??null,selectorKind:selector?.kind,focusId:selector?.id,variant:selector?.variant,
-      includeResumedArea:selector?.resumed,resumedAreaId:resume??undefined,contentRevision:String(c.host.packs.getRunningPackRevision?.()??0),
+      owner:replay?.replayId??scene.owner??null,selectorKind:selector?.kind,focusId:selector?.id,variant:selector?.variant,
+      includeResumedArea:selector?.resumed,resumedAreaId:resume??undefined,contentRevision:String(c.contentRevision()??0),
       sessionRevision:e?e.revision:0};
     return g.colorSystem.selectThemeInput(display,{sceneOnly:selector?.sceneOnly,customThemeAvailable:g.state.activeTheme?.kind!=='custom'||g.userThemeService.capability().active,
-      override:e?{sourceKind:'editor',sourceId:'editor:'+e.selection,theme:e.rawTheme(),group:e.rawPreviewGroup(),...e.rawOptions()}:undefined});
+      override:e?.override});
   }
-  context(selector?:Selector,...options:ContextArgs) {
+  context(selector?:ThemeSelector,...options:ContextArgs) {
     const raw=this.raw(selector);
-    return createNextUIContext(this.ctrl.game,withRecipePalette(raw,this.palette),...options,this.recipe,this.cache);
+    return createNextUIContext(this.host.game,withRecipePalette(raw,this.palette),...options,this.recipe,this.cache);
   }
-  selectorContext(...options:ContextArgs){return this.context(selectorNow(this.ctrl),...options);}
+  selectorContext(...options:ContextArgs){return this.context(this.host.selector(),...options);}
   readScene(forceGame=false){
-    const c=this.ctrl;
-    return this.raw(c.mountedSelector && !c.activeEditorTheme() ? selectorNow(c):undefined,forceGame);
+    const c=this.host;
+    return this.raw(c.isSelectorMounted() && !c.hasEditorTheme() ? c.selector():undefined,forceGame);
   }
   private portalPlacements(modal:HTMLElement,opener:HTMLElement|null|undefined,lab:boolean):ThemePlacement[]{
     const panel=modal.querySelector<HTMLElement>('.modal-panel'),template=modal.dataset.modalTemplate==='spot-gacha'?'spot-gacha':undefined;
@@ -116,9 +142,9 @@ export class NextThemeSession {
       }
   }
   private prepare(staged?:ModalCandidate,raw=this.readScene()){
-    const c=this.ctrl,doc=c.root.ownerDocument, input=withRecipePalette(raw,this.palette);
+    const c=this.host,doc=c.root.ownerDocument, input=withRecipePalette(raw,this.palette);
     const ctx=createNextUIContext(c.game,input,undefined,undefined,undefined,this.recipe,this.cache), next=ctx.next!;
-    ctx.previewThemeInput=c.storyEditor.state.preview?.projection?.themeInput;
+    ctx.previewThemeInput=c.previewInput();
     const diag:LabSurfaceDiagnostic[]=[];
     this.canvas=Array.from(doc.body.children).find(el=>el.id==='ui-background-layer') as HTMLElement|undefined;
     if(!this.canvas){this.canvas=doc.createElement('div');this.canvas.id='ui-background-layer';this.canvas.className='console-background';this.canvas.setAttribute('aria-hidden','true');this.ownsCanvas=true;}
@@ -133,8 +159,8 @@ export class NextThemeSession {
     if(staged)modals.push(staged.root);
     for(const modal of modals){
       const panel=modal.querySelector<HTMLElement>('.modal-panel');
-      if(modal!==staged?.root&&modal!==c.themeTool.panel&&!(panel&&c.modal.owns(panel)))continue;
-      const lab=modal===c.themeTool.panel;
+      if(modal!==staged?.root&&modal!==c.tool.panel()&&!(panel&&c.modal.owns(panel)))continue;
+      const lab=modal===c.tool.panel();
       placements.push(...this.portalPlacements(modal,lab?undefined:modal===staged?.root?staged.opener():c.modal.presentationOpener(modal),lab));
     }
     const live=collectNextConsumerPlans(c.root,ctx,undefined,{placements,root:doc.documentElement,canvas:this.canvas,selectorPlan:compileSelectorNodePlan});
@@ -145,15 +171,15 @@ export class NextThemeSession {
     return {bindings,candidate:this.writer.prepare(rev,live.flatMap((b):ThemeWrite[]=>b.plan?[{host:b.host,plan:b.plan}]:[])),raw,diagnostics:diag,primary:checked(serialize(next.root.roles.primary.value))};
   }
   private checkpoint(){
-    const {ctrl,canvas,ownsCanvas,diagnostics,active}=this;
-    const source=ctrl.themeSource, restoreTool=ctrl.themeTool.checkpoint();
+    const {host:ctrl,canvas,ownsCanvas,diagnostics,active}=this;
+    const source=ctrl.getSource(), restoreTool=ctrl.tool.checkpoint();
     const root=ctrl.root.ownerDocument.documentElement;
     const flag=root.getAttribute('data-theme-next');
     return ()=>{
       if(!active)this.unlisten();
       if(this.canvas!==canvas&&this.ownsCanvas)this.canvas?.remove();
       this.canvas=canvas;this.ownsCanvas=ownsCanvas;this.diagnostics=diagnostics;
-      ctrl.themeSource=source;
+      ctrl.setSource(source);
       if(flag===null)root.removeAttribute('data-theme-next');
       else root.setAttribute('data-theme-next',flag);
       this.active=active;
@@ -166,7 +192,7 @@ export class NextThemeSession {
     return this.refresh(candidate);
   }
   private sceneStamp(raw:ThemeInput){
-    const p=this.ctrl.storyEditor.state.preview?.projection?.themeInput;
+    const p=this.host.previewInput();
     return {preview:JSON.stringify([p?.display,p?.local?.revision,p?.init?.revision]),value:JSON.stringify([raw.display,raw.sourceKind,raw.sourceId,raw.local?.revision,raw.init?.revision,this.revision])};
   }
   private changedSurfaces(old:ThemeInput,raw:ThemeInput):Set<string>|undefined{
@@ -186,8 +212,8 @@ export class NextThemeSession {
     return ids;
   }
   private local(raw:ThemeInput,stamp:{value:string;preview:string},changed:Set<string>,staged?:ModalCandidate){
-    const c=this.ctrl,doc=c.root.ownerDocument,ctx=createNextUIContext(c.game,withRecipePalette(raw,this.palette),undefined,undefined,undefined,this.recipe,this.cache);
-    ctx.previewThemeInput=c.storyEditor.state.preview?.projection?.themeInput;
+    const c=this.host,doc=c.root.ownerDocument,ctx=createNextUIContext(c.game,withRecipePalette(raw,this.palette),undefined,undefined,undefined,this.recipe,this.cache);
+    ctx.previewThemeInput=c.previewInput();
     const add=new Map<HTMLElement,ThemePlacement>(),gone=new Set<HTMLElement>(),forced=new Set(this.anchorChanges);
     const seed=(b?:ConsumerBinding)=>{if(b)add.set(b.host,b.placement);};
     for(const id of changed){
@@ -212,7 +238,7 @@ export class NextThemeSession {
     for(const h of this.specialRoots){
       if(!h.isConnected){removeTree(h);continue;}
       if(h.matches('.app-modal,.theme-lab')){
-        const lab=h===c.themeTool.panel,panel=h.querySelector('.modal-panel');if(!lab&&(!panel||!c.modal.owns(panel)))continue;
+        const lab=h===c.tool.panel(),panel=h.querySelector('.modal-panel');if(!lab&&(!panel||!c.modal.owns(panel)))continue;
         for(const p of this.portalPlacements(h,lab?undefined:c.modal.presentationOpener(h),lab)){gone.delete(p.host);add.set(p.host,p);}
       }
     }
@@ -242,9 +268,9 @@ export class NextThemeSession {
         nextDiag=[...this.diagnostics.filter(d=>!ids.has(d.id)),...batch.rows.flatMap(b=>b.surface&&dirtyDiag(b)?[{id:b.node.key.hostId+':'+b.node.key.instanceId,label:b.node.key.hostId,ink:b.surface.ink}]:[])];
       }
       if(staged||batch.writes.length||release.size||nextDiag!==this.diagnostics||stamp.value!==this.stamp){
-        const restoreTool=c.themeTool.checkpoint();
+        const restoreTool=c.tool.checkpoint();
         try{if(!this.writer.replace(stamp.value,batch.writes,release,()=>{
-          c.themeTool.publish(true,c.themeSource,checked(serialize(ctx.next!.root.roles.primary.value)),raw,nextDiag);
+          c.tool.publish(true,c.getSource(),checked(serialize(ctx.next!.root.roles.primary.value)),raw,nextDiag);
           staged?.publish();
         }))throw Error('主题局部候选已失效');}catch(error){restoreTool();throw error;}
       }
@@ -261,7 +287,7 @@ export class NextThemeSession {
   private resetDirty(){this.specialRoots.clear();this.entityChanges.clear();this.changed.clear();this.anchorChanges.clear();this.resourceChanges.clear();this.structuralScan=0;this.hover.clear();}
   refresh(staged?:ModalCandidate){
     if(this.dead)throw Error('主题会话已关闭');
-    if(!staged)this.ctrl.modal.closeIfOriginLost?.();
+    if(!staged)this.host.modal.closeIfOriginLost?.();
     const records=this.observer?.takeRecords();if(records?.length)this.acceptRecords?.(records,false);
     const raw=this.readScene(),stamp=this.sceneStamp(raw);
     if(this.active&&this.committedRaw){
@@ -275,14 +301,14 @@ export class NextThemeSession {
       this.cache.surfaces.beginFrame();
       const prepared=(()=>{try{return this.prepare(staged,raw);}finally{this.cache.surfaces.endFrame();}})();
       const committed=this.writer.commit(prepared.candidate,()=>{
-        const doc=this.ctrl.root.ownerDocument;
+        const doc=this.host.root.ownerDocument;
         if(this.canvas && !this.canvas.isConnected)doc.body.prepend(this.canvas);
         if(!doc.documentElement.hasAttribute('data-theme-next'))doc.documentElement.setAttribute('data-theme-next','');
         this.diagnostics=prepared.diagnostics;
-        this.ctrl.themeSource=[prepared.raw.sourceKind,prepared.raw.sourceId].filter(Boolean).join(' · ');
-        this.ctrl.themeTool.publish(true,this.ctrl.themeSource,prepared.primary,prepared.raw,prepared.diagnostics);
+        this.host.setSource([prepared.raw.sourceKind,prepared.raw.sourceId].filter(Boolean).join(' · '));
+        this.host.tool.publish(true,this.host.getSource(),prepared.primary,prepared.raw,prepared.diagnostics);
         this.active=true;this.listen();
-        syncEditorThemeControls(this.ctrl.root, this.ctrl.activeEditorTheme()?.controlSelection);
+        this.host.syncEditorControls();
         staged?.publish();
       });
       if(!committed)throw Error('主题候选已失效');
@@ -327,16 +353,16 @@ export class NextThemeSession {
   }
   private scheduleControlPatch(){
     if(!this.hover.size||this.hoverFrame!==undefined||this.scheduled)return;
-    const doc=this.ctrl.root.ownerDocument,generation=this.generation;
+    const doc=this.host.root.ownerDocument,generation=this.generation;
     this.work.scheduled++;
     this.hoverFrame=doc.defaultView!.requestAnimationFrame(()=>{
       this.hoverFrame=undefined;
-      if(generation===this.generation&&this.active&&!this.dead&&this.ctrl.nextTheme&&!this.scheduled)this.refreshHover();
+      if(generation===this.generation&&this.active&&!this.dead&&this.host.nextActive()&&!this.scheduled)this.refreshHover();
     });
   }
   private unlisten(){
     this.hover.clear();
-    if(this.hoverFrame!==undefined)this.ctrl.root.ownerDocument.defaultView?.cancelAnimationFrame(this.hoverFrame);
+    if(this.hoverFrame!==undefined)this.host.root.ownerDocument.defaultView?.cancelAnimationFrame(this.hoverFrame);
     this.hoverFrame=undefined;
     this.active=false;this.scheduled=false;this.generation++;this.acceptRecords=undefined;this.resourceStop?.();this.resourceStop=undefined;this.resetDirty();
     this.observer?.disconnect();this.observer=undefined;
@@ -344,7 +370,7 @@ export class NextThemeSession {
   }
   private listen(){
     if(this.observer || typeof MutationObserver==='undefined')return;
-    const ctrl=this.ctrl,doc=ctrl.root.ownerDocument;
+    const ctrl=this.host,doc=ctrl.root.ownerDocument;
     const request=()=>{
       if(!this.active||this.scheduled)return;this.scheduled=true;
       this.work.scheduled++;
@@ -352,7 +378,7 @@ export class NextThemeSession {
       queueMicrotask(()=>{
         if(generation!==this.generation)return;
         this.scheduled=false;
-        if(this.active&&!this.dead&&ctrl.nextTheme)try{this.refresh();}catch(error){ctrl.toast.show(String(error).replace(/[<>]/g,''),'error');}
+        if(this.active&&!this.dead&&ctrl.nextActive())try{this.refresh();}catch(error){ctrl.reportError(String(error).replace(/[<>]/g,''));}
       });
     };
     const stateAttrs=new Set(['disabled','data-theme-state','aria-pressed','data-selector-node-state']);
@@ -431,7 +457,7 @@ export class NextThemeSession {
     },opts);
   }
   handToLegacy(write:()=>void){
-    const restore=this.checkpoint(),doc=this.ctrl.root.ownerDocument;
+    const restore=this.checkpoint(),doc=this.host.root.ownerDocument;
     this.unlisten();
     let recover:ReturnType<NextPipeline['suspend']>;
     try{recover=this.writer.suspend();}catch(error){restore();throw error;}
@@ -465,7 +491,7 @@ export class NextThemeSession {
     const restore=this.checkpoint();this.unlisten();
     try{this.writer.reset();}catch(error){restore();throw error;}
     this.diagnostics=[];this.index=new ControlIndex();this.committedRaw=undefined;this.cache.clear();this.recipe=undefined;this.palette=undefined;
-    this.ctrl.root.ownerDocument.documentElement.removeAttribute('data-theme-next');
+    this.host.root.ownerDocument.documentElement.removeAttribute('data-theme-next');
     if(this.ownsCanvas)this.canvas?.remove();this.ownsCanvas=false;this.canvas=undefined;
   }
   dispose(){if(this.dead)return;if(this.active)this.stop();this.writer.dispose();this.dead=true;}

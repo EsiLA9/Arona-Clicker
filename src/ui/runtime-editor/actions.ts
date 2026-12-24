@@ -117,7 +117,7 @@ export function scheduleRuntimeEditorDraft(ctrl: UIController): void {
 }
 
 function requireDatapackConfigurationApplied(ctrl: UIController): boolean {
-  const workspace = ctrl.panelState.datapackWorkspace;
+  const workspace = ctrl.packConfiguration.read();
   if (!workspace) return true;
   const host = ctrl.host.packs;
   if (!hasDatapackWorkspaceChanges(workspace, host.getPackConfiguration?.())) return true;

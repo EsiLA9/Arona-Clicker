@@ -8,7 +8,40 @@ import {syncEditorThemeControls} from './editor-theme-controls';
 
 import { THEME_NODES, buildThemeTree, buildThemeVars, heroGradient, type ThemeTree, type ThemeVarName } from '../presentation/theme-tree';
 import { INK_ON_DARK, rgbTriplet } from '../../engine/core/color';
-import type { UIController } from './controller';
+import type { GameReadModel,GameCommands } from '../../arona-clicker/contracts/runtime/runtime';
+import type { PanelState } from '../workspace/panel-state';
+import type { GamePagePreference } from '../workspace/game-page-contracts';
+import type { BackgroundView,PresentationView } from '../presentation/view-contracts';
+import type { StoryAuthoringPreviewProjection } from '../../arona-clicker/contracts/runtime/story-authoring';
+import type { ThemeInput } from '../../arona-clicker/services/presentation/next-theme-input';
+import type { LabSurfaceDiagnostic } from './theme-lab-draft';
+
+type ContextArgs=[selectorThemePolicy?:Parameters<typeof createUIContext>[3],mapFlow?:Parameters<typeof createUIContext>[4],viewOverride?:Parameters<typeof createUIContext>[5]];
+interface EditorThemeProjection {
+  readonly controlSelection:{readonly selection:'initial'|'scene'|'color-group'|'custom';readonly groupId?:string;readonly label:string;readonly hasCustom:boolean};
+  resolve():ResolvedTheme;
+  projectViews():{theme:ResolvedTheme;background:BackgroundView;presentation:PresentationView};
+}
+/** Composition-only reads and publication. Legacy owns actual CSS and host updates. */
+export interface ThemeProjectionHost {
+  readonly root:HTMLElement;
+  readonly game:GameReadModel;
+  readonly commands:Pick<GameCommands,'activateStoryPresentation'|'syncSelectedTheme'>;
+  readonly panelState:Pick<PanelState,'storyReplay'|'conversationVariantId'|'workspace'>;
+  readonly nextTheme:boolean;
+  readonly gamePageRenderer:GamePagePreference;
+  readonly preferredNextTheme:boolean;
+  readonly themeFloatOpen:boolean;
+  readonly themeFloatPos:{x:number;y:number}|null;
+  readonly serviceThemeOverride:ResolvedTheme|undefined;
+  activeEditorTheme():EditorThemeProjection|undefined;
+  applyMountedNextPageTheme():void;
+  createNextGamePageContext(...args:ContextArgs):UIContext;
+  readonly themeSession:{refresh():boolean;context(selector:undefined,...args:ContextArgs):UIContext;readScene():ThemeInput};
+  readonly themeTool:{publish(next:boolean,source:string,primary:string,input?:ThemeInput,diagnostics?:readonly LabSurfaceDiagnostic[],preferredNext?:boolean):void};
+  setThemeSource(value:string):void;
+  previewProjection():StoryAuthoringPreviewProjection|null;
+}
 import { buildBackgroundView } from '../presentation/background-service';
 import type { ResolvedTheme } from '../../engine/core/theme-runtime';
 import { buildPresentationView, refreshLegacyHostVisual } from '../presentation/presentation-service';
@@ -24,7 +57,7 @@ import { isReplayPresentationActive } from '../workspace/foreground-interaction'
  * 主题浮窗跨 render 重建 #app 的存活：render 全量重建会销毁浮窗 DOM，
  * 这里在重建后依据持久化的开关键与位置重新打开并归位，使其不被其它 DOM 刷新干掉。
  */
-export function restoreThemeFloat(ctrl: UIController): void {
+export function restoreThemeFloat(ctrl: ThemeProjectionHost): void {
   const float = ctrl.root.querySelector<HTMLElement>('[data-theme-float]');
   if (!float) return;
   float.classList.toggle('open', ctrl.themeFloatOpen);
@@ -44,7 +77,7 @@ export function restoreThemeFloat(ctrl: UIController): void {
  * 重建普通游戏页的单一主题选择：玩家选择优先；选择场景默认时使用当前 Area 的主题。
  * Init 主题只投影到外部 Init 选择页；通讯录学生对话会临时完整替代普通界面选择。
  */
-export function syncRuntimeTheme(ctrl: UIController,forceLegacy=false): void {
+export function syncRuntimeTheme(ctrl: ThemeProjectionHost,forceLegacy=false): void {
   if (ctrl.activeEditorTheme() || !forceLegacy&&(ctrl.nextTheme||ctrl.gamePageRenderer==='next')) return;
   const channel = ctrl.panelState.storyReplay;
   ctrl.commands.activateStoryPresentation(channel?.owner === ctrl.panelState.conversationVariantId && !channel.completed
@@ -82,10 +115,10 @@ export function clearInjectedThemeVars(style: CSSStyleDeclaration): void {
  * 激活主题 → CSS 变量注入。
  * 运行时主题：当前唯一选中的主题完整提供界面内容。
  */
-export function applyTheme(ctrl: UIController, syncRuntime = true): void {
+export function applyTheme(ctrl: ThemeProjectionHost, syncRuntime = true): void {
   if(ctrl.gamePageRenderer==='next'){ctrl.applyMountedNextPageTheme();return;}
   if(ctrl.nextTheme){ctrl.themeSession.refresh();return;}
-  const style=document.documentElement.style;
+  const style=ctrl.root.ownerDocument.documentElement.style;
   clearInjectedThemeVars(style);
   if (syncRuntime) syncRuntimeTheme(ctrl);
   const { theme: resolved, background, presentation } = themeProjection(ctrl);
@@ -142,8 +175,8 @@ export function applyTheme(ctrl: UIController, syncRuntime = true): void {
   publishLegacyTheme(ctrl, resolved);
 }
 
-export function publishLegacyTheme(ctrl: UIController, resolved: ResolvedTheme): void {
-  ctrl.themeSource = 'Legacy';
+export function publishLegacyTheme(ctrl: ThemeProjectionHost, resolved: ResolvedTheme): void {
+  ctrl.setThemeSource('Legacy');
   const preference=ctrl.preferredNextTheme;
   ctrl.themeTool.publish(false, preference && !ctrl.activeEditorTheme()
     ? 'Legacy · 当前内容使用旧界面（保留 Next 偏好）' : resolved.layers.join(' · '),
@@ -151,7 +184,7 @@ export function publishLegacyTheme(ctrl: UIController, resolved: ResolvedTheme):
 }
 
 /** UI-only theme selection; the gameplay theme remains owned by ColorSystem. */
-export function uiTheme(ctrl: UIController): ResolvedTheme {
+export function uiTheme(ctrl: ThemeProjectionHost): ResolvedTheme {
   const editor = ctrl.activeEditorTheme();
   if (editor) return editor.resolve();
   const runtime = ctrl.game.colorSystem.runtimeTheme();
@@ -160,7 +193,7 @@ export function uiTheme(ctrl: UIController): ResolvedTheme {
     ?? runtime;
 }
 
-function applyThemeScopes(ctrl: UIController, tokens: Record<string, string>, palette: string[], rootOverrides: ReadonlyMap<import('../presentation/theme-palette').ThemeNodeName, string>, scopeOverrides: Record<string, Partial<Record<import('../presentation/theme-palette').ThemeNodeName, string>>>): void {
+function applyThemeScopes(ctrl: ThemeProjectionHost, tokens: Record<string, string>, palette: string[], rootOverrides: ReadonlyMap<import('../presentation/theme-palette').ThemeNodeName, string>, scopeOverrides: Record<string, Partial<Record<import('../presentation/theme-palette').ThemeNodeName, string>>>): void {
   const rootNodes = resolveThemeNodes({ colors: palette }, tokens, rootOverrides);
   const themeCascade = createThemeScopeCascade(rootNodes, scopeOverrides);
   ctrl.root.querySelectorAll<HTMLElement>('[data-theme-scope]').forEach(element => {
@@ -184,26 +217,26 @@ export function rootThemeVars(resolved: ResolvedTheme): ThemeTree {
   return buildThemeTree(resolved.tokens, primary, palette, nodeOverrides);
 }
 
-function themeProjection(ctrl: UIController) {
+function themeProjection(ctrl: ThemeProjectionHost) {
   const editor = ctrl.activeEditorTheme();
   if(editor) return editor.projectViews();
   const theme=uiTheme(ctrl);
   const background=buildBackgroundView(theme.background,ctrl.game.pics,theme.tokens,theme.systemColorLayerIgnored,theme.palette,rootThemeVars(theme));
   const presentation = buildPresentationView(theme.presentation, ctrl.game.pics, {
-    evaluateCondition: condition => ctrl.game.conditionSystem.evaluate(condition, ctrl.game.state),
+    evaluateCondition: condition => ctrl.game.conditionSystem.evaluateExpr(condition, ctrl.game.state),
   });
   return { theme, background, presentation };
 }
 
-export function backgroundView(ctrl: UIController) {
+export function backgroundView(ctrl: ThemeProjectionHost) {
   return themeProjection(ctrl).background;
 }
 
-export function presentationView(ctrl: UIController) {
+export function presentationView(ctrl: ThemeProjectionHost) {
   return themeProjection(ctrl).presentation;
 }
 
-export function createThemedUIContext(ctrl: UIController, ...options: [
+export function createThemedUIContext(ctrl: ThemeProjectionHost, ...options: [
   selectorThemePolicy?: Parameters<typeof createUIContext>[3], mapFlow?: Parameters<typeof createUIContext>[4],
   viewOverride?: Parameters<typeof createUIContext>[5],
 ]): UIContext {
@@ -211,7 +244,7 @@ export function createThemedUIContext(ctrl: UIController, ...options: [
   if(ctrl.nextTheme)return ctrl.themeSession.context(undefined,...options);
   return createLegacyUIContext(ctrl,...options);
 }
-export function createLegacyUIContext(ctrl:UIController,...options:[
+export function createLegacyUIContext(ctrl:ThemeProjectionHost,...options:[
   selectorThemePolicy?:Parameters<typeof createUIContext>[3],mapFlow?:Parameters<typeof createUIContext>[4],
   viewOverride?:Parameters<typeof createUIContext>[5],
 ]):UIContext{
@@ -220,7 +253,7 @@ export function createLegacyUIContext(ctrl:UIController,...options:[
 }
 
 /** Init / GlobalEnh 选择页共享的全局基底视图，不继承离开前的 Init、Area、Student 或剧情临时层。 */
-export function selectorBaseBackgroundView(ctrl: UIController) {
+export function selectorBaseBackgroundView(ctrl: ThemeProjectionHost) {
   const theme = ctrl.game.colorSystem.selectorBaseTheme();
   const view = buildBackgroundView(
     theme.background,
@@ -234,14 +267,14 @@ export function selectorBaseBackgroundView(ctrl: UIController) {
   return view;
 }
 
-export function selectorBasePresentationView(ctrl: UIController) {
+export function selectorBasePresentationView(ctrl: ThemeProjectionHost) {
   const theme = ctrl.game.colorSystem.selectorBaseTheme();
   return buildPresentationView(theme.presentation, ctrl.game.pics, {
-    evaluateCondition: condition => ctrl.game.conditionSystem.evaluate(condition, ctrl.game.state),
+    evaluateCondition: condition => ctrl.game.conditionSystem.evaluateExpr(condition, ctrl.game.state),
   });
 }
 
-export function refreshPresentationHostElements(ctrl: UIController, hostIds?: readonly string[]): void {
+export function refreshPresentationHostElements(ctrl: ThemeProjectionHost, hostIds?: readonly string[]): void {
   if(ctrl.gamePageRenderer==='next'){ctrl.applyMountedNextPageTheme();return;}
   if(ctrl.nextTheme){ctrl.themeSession.refresh();return;}
   const context = createThemedUIContext(ctrl);
@@ -259,9 +292,9 @@ export function refreshPresentationHostElementsIn(root: ParentNode, context: UIC
 }
 
 /** 仅更新已存在的背景节点，不重建游戏主体 DOM。 */
-export function refreshBackgroundElements(ctrl: UIController, context = createThemedUIContext(ctrl)): void {
+export function refreshBackgroundElements(ctrl: ThemeProjectionHost, context = createThemedUIContext(ctrl)): void {
   if(ctrl.gamePageRenderer==='next'){ctrl.applyMountedNextPageTheme();return;}
   if(ctrl.nextTheme){ctrl.themeSession.refresh();return;}
   syncOuterBackground(context.background);
-  refreshPreviewLegacyTheme(ctrl.root,ctrl.storyEditor.state.preview?.projection??null,ctrl.game.pics);
+  refreshPreviewLegacyTheme(ctrl.root,ctrl.previewProjection(),ctrl.game.pics);
 }

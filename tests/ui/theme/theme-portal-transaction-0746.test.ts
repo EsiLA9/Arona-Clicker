@@ -65,7 +65,7 @@ function realFixture(reach:'subtree'|'group'){
   const opener=()=>root.querySelector<HTMLButtonElement>(buttonQuery)!;
   if(!opener())throw Error('production recruitment action missing');
   const open=()=>{opener().focus();opener().click();};
-  const replace=()=>openSpotGachaModal(ctrl,spotId,'global',opener());
+  const replace=()=>openSpotGachaModal(ctrl.commercePortalHost(),spotId,'global',opener());
   function current(){return document.querySelector<HTMLElement>('.app-modal[data-modal-template="spot-gacha"] .modal-panel');}
   const dispose=()=>{ctrl.destroy();game.dispose();root.remove();};
   return {root,game,ctrl,open,replace,current,opener,dispose};

@@ -60,7 +60,7 @@ export function nextSavesPorts(ctrl:UIController,bindDetailActions:(target:HTMLE
     progress:{inspectSavedProgress:progress.inspectSavedProgress,onSavedProgressChange:progress.onSavedProgressChange},
     packs:{getPackConfiguration:packs.getPackConfiguration,getPackCombinations:packs.getPackCombinations},
     modal:{open:(...args)=>ctrl.modal.open(...args),close:(...args)=>ctrl.modal.close(...args)},toast:{show:(...args)=>ctrl.toast.show(...args)},
-    currentSelection:()=>{const draft=ctrl.panelState.datapackWorkspace;return draft?{enabledIds:draft.draftEnabledIds,order:draft.draftOrder}:undefined;},
+    currentSelection:()=>{const draft=ctrl.packConfiguration.read();return draft?{enabledIds:draft.draftEnabledIds,order:draft.draftOrder}:undefined;},
     contains:root=>ctrl.root.contains(root),
     bindDetailActions,
     decoratePortal:dialog=>{ctrl.gamePagePortalDecorator()?.(dialog);},

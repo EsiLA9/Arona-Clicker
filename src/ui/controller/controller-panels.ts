@@ -37,7 +37,7 @@ export function renderSelectorPage(ctrl: UIController, initialKind: SelectorNode
   const overviewInitId=initialKind==='init'?ctrl.mountedSelector?.previewedInitId??null:null;
   const preferred=ctrl.gamePagePreference;
   const legacyContext=createUIContext(
-    ctrl.game,selectorBaseBackgroundView(ctrl),selectorBasePresentationView(ctrl),
+    ctrl.game,selectorBaseBackgroundView(ctrl.themeProjectionHost()),selectorBasePresentationView(ctrl.themeProjectionHost()),
     {includeResumedArea:Boolean(ctrl.game.state.activeInit)},
   );
   const back=showBackToGame(ctrl);
@@ -60,7 +60,7 @@ export function renderSelectorPage(ctrl: UIController, initialKind: SelectorNode
       ctrl.popovers.retainIfAnchored();
       ctrl.popovers.bind();
       ctrl.selectorPage.bindStage();
-      bindTopBarActions(ctrl);
+      bindTopBarActions(ctrl.topbarActionHost());
       bindThemeActions(ctrl.themeActionHost());
       bindEntityPresentationActions(createEntityPresentationActions(ctrl));
       if(overviewInitId)ctrl.selectorPage.openInitOverview(overviewInitId,{animate:false});

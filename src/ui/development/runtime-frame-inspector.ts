@@ -2,8 +2,8 @@ import './frame-inspector.css';
 import type { AuthorPackPreview } from '../../data-services/datapack/pack-authoring-source';
 import type { WitnessDeclaration, WitnessRecord } from '../../engine/contracts/witness';
 import { workingFileText } from '../../data-services/datapack/working-copy';
-import type { UIController } from '../controller/controller';
-import { openExactPackWorkingFile } from '../workspace/pack-working-files';
+import type { RuntimeWorkbenchPort } from '../../arona-clicker/runtime/runtime-ui-host';
+import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { mountFrameInspector, type WitnessPort } from './frame-inspector';
 
 function sameFileSource(source: WitnessDeclaration, other?: WitnessDeclaration): boolean {
@@ -24,14 +24,19 @@ interface InspectionHost {
   previewAuthorFilePack(recordId: string): Promise<AuthorPackPreview>;
 }
 
-export function mountRuntimeFrameInspector(game: InspectionHost, controller: UIController): () => void {
-  return mountFrameInspector(controller.root.ownerDocument.body, {
+export interface FrameInspectorNavigation {
+  readonly document:Document;
+  author():RuntimeWorkbenchPort|undefined;
+  openExact(author:RuntimeWorkbenchPort,copy:PackWorkingCopy,path:string,pointer:string|undefined,current:()=>boolean):boolean;
+}
+export function mountRuntimeFrameInspector(game: InspectionHost, navigation:FrameInspectorNavigation): () => void {
+  return mountFrameInspector(navigation.document.body, {
     start: request => game.startEngineWitness(request),
     stop: handle => game.stopEngineWitness(handle),
     list: handle => game.listEngineWitness(handle),
     pin: (handle, key) => game.pinEngineWitness(handle, key),
     openSource: async (source: WitnessDeclaration, scope: WitnessRecord['scope'], current) => {
-      const author = controller.workbenchContentRuntime;
+      const author = navigation.author();
       const location = source.location;
       if (!author || location.kind !== 'file') return '没有可核对的作者文件。';
       const unchanged = () => current() && game.getAppliedContent()?.reportId === scope.reportId
@@ -50,7 +55,7 @@ export function mountRuntimeFrameInspector(game: InspectionHost, controller: UIC
       const sameMount = () => unchanged() && author.workingCopies.get(copy.recordId) === copy
         && author.workingCopies.workingStamp(copy)?.recordEpoch === source.recordEpoch;
       if (!unchangedBytes || !sameMount()) return '工作稿与当时运行文件不同，或工作副本已更换。不会跳转。';
-      return openExactPackWorkingFile(controller, author, copy, location.path, location.pointer, unchanged)
+      return navigation.openExact(author, copy, location.path, location.pointer, unchanged)
         ? '作者原文与运行证据一致，已打开。' : '无法打开这个准确位置。';
     },
   });

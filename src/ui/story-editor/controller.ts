@@ -323,7 +323,7 @@ export class StoryEditorController {
   private editorContext(): UIContext {
     const game=this.editorGame;
     if (!this.ctrl.nextTheme) return createUIContext(game);
-    const themed=createThemedUIContext(this.ctrl);
+    const themed=createThemedUIContext(this.ctrl.themeProjectionHost());
     return themed.next ? createNextUIContext(game,themed.next.input,undefined,undefined,undefined,themed.next.root.recipe,themed.next.cache) : themed;
   }
   private get editorGame() { return storySourceGame(this.ctrl.game, { ...this.state, authoringProjectIndex: this.authoringProjectIndex }); }
@@ -5176,7 +5176,7 @@ export class StoryEditorController {
       ? parseStoryExplorerSource(state.archiveTarget.sourceKey) : undefined;
     const archiveProjection = archiveSource ? this.syncStoryExplorerSource(archiveSource) : sourceProjection;
     const sourceGame=storySourceGame(this.ctrl.game,sourceProjection);
-    const input=this.ctrl.nextTheme?createThemedUIContext(this.ctrl).next?.input:undefined;
+    const input=this.ctrl.nextTheme?createThemedUIContext(this.ctrl.themeProjectionHost()).next?.input:undefined;
     const ctx=input?createNextUIContext(sourceGame,input):createUIContext(sourceGame);
     const registry = ctx.game.registry;
     const directoryDrafts = [...new Map([...sourceProjection.drafts, ...archiveProjection.drafts].map(draft => [draft.draftId, draft])).values()];

@@ -1,6 +1,7 @@
 import type { AronaClickerRuntime } from '../arona-clicker/runtime/runtime';
 import { runStartupPhase } from './startup/startup-phase';
 import type { StartupLog, StartupServerTiming } from './startup/startup-phase';
+import { PlayerStartup, bindPlayerDriver } from './startup/player-startup';
 import { describeStartupContent } from './startup/startup-content';
 
 interface StartupShell {
@@ -73,6 +74,7 @@ async function runPhase<T>(id: string, message: string, work: () => T | Promise<
 async function boot(): Promise<void> {
   let runtime: AronaClickerRuntime | undefined;
   let mounted: Window['__ui'];
+  let closeStore:(()=>Promise<void>)|undefined;
   const gameplayBQuickTestConsoleEnabled = import.meta.env.DEV
     && new URLSearchParams(window.location.search).get('devConsole') === 'gameplay-b';
   if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('areaMapDemo') === '1') {
@@ -90,6 +92,7 @@ async function boot(): Promise<void> {
     } catch (error) {
       console.error(error);
       window.__startupShell?.fail(activePhase, error);
+      throw error;
     }
     return;
   }
@@ -154,6 +157,7 @@ async function boot(): Promise<void> {
       const legacyPresent = legacyNames.some(db => db.name === 'arona-clicker')
         || Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).includes('acprogram_save');
       const packStore = dataServices.IndexedDbPackSnapshotStore.openGameLibrary();
+      closeStore=()=>packStore.close();
       if (legacyPresent && !await packStore.openAdoption().readHead() &&
         !window.confirm('检测到旧版数据。新版不会改写或读取原存档，原作者工程与导出的 v2 ZIP 可以另外导入。是否建立独立的新游戏？')) {
         throw new Error('未建立新游戏。旧数据库保留原样。');
@@ -226,7 +230,7 @@ ${contentDetails()}`);
       const [{ applyGameplayBQuickTestMapOperations, mountGameplayBQuickTestConsole }] = await Promise.all([
         import('./development/gameplay-b-quick-test-console'), loadSurfaceStyles('map'),
       ]);
-      mountGameplayBQuickTestConsole(() => game.openDevelopmentCommands(), controller.game.mapRun, () => controller.render(), (mapId, operations) => {
+      controller.ownBootstrapCleanup(mountGameplayBQuickTestConsole(() => game.openDevelopmentCommands(), controller.game.mapRun, () => controller.render(), (mapId, operations) => {
         const run = controller.commands.startMap(mapId);
         controller.replaceWorkspaceRoute({ kind: 'map', runId: run.runId });
         const summary = applyGameplayBQuickTestMapOperations(game.mapRun, controller.commands, run.runId, operations);
@@ -235,7 +239,7 @@ ${contentDetails()}`);
       }, () => {
         controller.enterInit('base:init:schale_office');
         return game.state.activeInit === 'base:init:schale_office';
-      });
+      }));
       document.body.dataset.gameplayBQuickTest = 'map';
       document.title = `${document.title} · Gameplay B quick test`;
     }
@@ -247,23 +251,21 @@ ${contentDetails()}`);
         game.devLog.record(`自动保存未完成：${error instanceof Error ? error.message : String(error)}`,
           { source: 'save', level: 'warning' }));
     };
-    const autosave = gameplayBQuickTestConsoleEnabled ? undefined : window.setInterval(persist, 30_000);
-    const onHidden = () => { if (document.hidden) persist(); };
-    if (!gameplayBQuickTestConsoleEnabled) document.addEventListener('visibilitychange', onHidden);
-    const stopAutosave = () => {
-      window.clearInterval(autosave);
-      document.removeEventListener('visibilitychange', onHidden);
-      window.removeEventListener('pagehide', onPageHide);
-    };
-    const onPageHide = (event: PageTransitionEvent) => {
-      if (!event.persisted) game.dispose(() => controller.destroy());
-    };
-    window.addEventListener('pagehide', onPageHide);
-    controller.ownBootstrapCleanup(stopAutosave);
+    controller.ownBootstrapCleanup(bindPlayerDriver(window,document,{
+      persist,
+      shutdown:()=>{
+        try { game.dispose(()=>controller.destroy()); }
+        finally {
+          if(window.__ui===controller)delete window.__ui;
+          void closeStore?.().catch(error=>console.warn('[Startup] 存储关闭失败',error));
+        }
+      },
+    },gameplayBQuickTestConsoleEnabled));
     let resumeSurface = !gameplayBQuickTestConsoleEnabled;
     if (import.meta.env.DEV) {
       const { createDevNavigation, devNavigationRequestFromHash, devNavigationRequestFromSearch } = await import('./development/dev-navigation');
       const { mountRuntimeFrameInspector } = await import('./development/runtime-frame-inspector');
+      const { openExactPackWorkingFile }=await import('./workspace/pack-working-files');
       controller.ownBootstrapCleanup(mountRuntimeFrameInspector({
         startEngineWitness: input => game.startEngineWitness(input),
         stopEngineWitness: handle => game.stopEngineWitness(handle),
@@ -272,7 +274,8 @@ ${contentDetails()}`);
         getAppliedContent: () => game.getAppliedContent(),
         currentWitnessDeclaration: (table, key) => game.currentWitnessDeclaration(table, key),
         previewAuthorFilePack: recordId => game.previewAuthorFilePack(recordId),
-      }, controller));
+      }, {document:controller.root.ownerDocument,author:()=>controller.workbenchContentRuntime,
+        openExact:(author,copy,path,pointer,current)=>openExactPackWorkingFile(controller,author,copy,path,pointer,current)}));
       const devUI = window.__devUI = createDevNavigation(controller);
       const follow = async (request: unknown) => {
         if (request === undefined) return;
@@ -303,10 +306,14 @@ ${contentDetails()}`);
       if (runtime) runtime.dispose(() => mounted?.destroy());
       else mounted?.destroy();
     } catch (cleanupError) { console.warn('[Startup] 运行与界面资源清理失败', cleanupError); }
+    try { await closeStore?.(); } catch (cleanupError) { console.warn('[Startup] 存储关闭失败', cleanupError); }
     if (window.__ui === mounted) delete window.__ui;
     console.error('[Startup] 游戏启动失败：', error);
     window.__startupShell?.fail(activePhase, error);
+    throw error;
   }
 }
 
-void boot();
+const startup=new PlayerStartup();
+export function startPlayer():Promise<void>{return startup.start(boot);}
+void startPlayer().catch(()=>{});
