@@ -2,7 +2,7 @@
 
 ## 口径与复跑
 
-基准 b1796308 的静态 atlas 保持不变。第八组起点 9bc9a98d。以下机器清单记录**全仓** TS 家族（产品 / 测试 / 原型 / 工具，声明与完整图仍由 atlas 记录）、每项异常的准确路径与 AST 行号；其数值会随整组后续接线变化。最终组验收以同一工作树最后一次扫描为准，不把静态数字视为玩家行为验收。
+基准 b1796308 的静态 atlas 保持不变。第八组起点 9bc9a98d；初次完整残余审计对应 d047973b，发现的真实全套回归随后在 24f720a5 修复。生产代码冻结于 24f720a5；随后测试提交 586b7aca 仅强化原生 Markdown 保存冲突证据（远端获胜版本未被覆盖、本地稿保留、显式选择写新修订）。真实 Git diff 确认 src 与 24f720a5 完全相同，测试变更唯一为 author-pack-indexeddb.test.ts +17/-4 行，不是产品新功能。全仓 TS 图及 tests 精确位置按 586b7aca 复扫，未跟踪 TS 文件为空。tracked 非 TS 计数以 586b7aca Git 树为准。机器行号、函数跨度、直接引用边及相似项以这次最终复扫覆盖，保持前两次审计的原始记录，不把早先 d047 或纯 24f 的测试行号当作最终位置。以下机器清单记录**全仓** TS 家族（产品 / 测试 / 原型 / 工具，声明与完整图仍由 atlas 记录）、每项异常的准确路径与 AST 行号；其数值会随整组后续接线变化。最终组验收以同一工作树最后一次扫描为准，不把静态数字视为玩家行为验收。
 
 ```sh
 node scripts/architecture/residuals.mjs --revision "$(git rev-parse --short HEAD)+working-tree" --out .test-artifacts/architecture/residuals.json
@@ -25,7 +25,7 @@ node scripts/architecture/render-residuals.mjs .test-artifacts/architecture/resi
 - `runtime-adoption.ts` 的 `bindSaveProof/currentCheckpoint/restoreCheckpoint` 不再进口 / 收取 GameInstance；证明读取固定候选的七个有效地图/作战目录表和原规则绑定方法，checkpoint 只取 capture 函数，恢复只取 prepare/install 函数（保留具体 issued plan 类型与对象身份，不移出 GameInstance 的验证和唯一安装授权）。在 Runtime 冷开、正式保存、重置、继续采用、持久化换局真实位置接通。外层以已取得候选 owner 建立闭包，并依旧在调用发生时查找方法，不从未来 adopted instance 取方法，也不把原始写权限交给 UI。
 - `runtime-world-transition.ts → prepareWorldTransition` 只交付同一个 detached 候选的 bindRules/restore/读世界/observe/transition/读 revision/offline plan/apply/warn 能力。原步骤：绑定规则→恢复→核对 world id→装观察→切线→核对 activeInit 与 revision→必要离线计划/消费→finally 释放订阅。保留候选与旧 owner 的交换、持久化、失败清除、回执和权限在原外层；没有新服务定位或隐式写绕路。
 - `runtime-ownership.ts`、`runtime-installation.ts` 保留真正的 GameInstance 所有权装配、factory 返回实例及装配调用；这些不是只读查询层。最终符号审计：GameInstance 直接 type import 3 文件，symbol 引用6 文件，外部整实例转交11 次（Runtime7、ownership2、installation1、开发 demo1），其余窄端口没有原始 GameInstance 实参。Runtime 内部仍持同一实例与旧实例身份比较，特权测试入口 `area-map-demo.ts` 保留显式开发 composition。原表面 `RuntimeGameSurface` 一体化的大量窄 forwarding API 尚集中在兼容内部适配器，进一步按实际消费者迁移，不改为 generic service locator。
-- 本轮定向：真实 adoption-atomicity 26、R1 adoption failures 3、runtime-ui-ports 3 共 32/32；adoption-indexeddb 5 项按现有 Vitest 配置 skip（不算通过）。并行 UI/controller 改动中途出现语法/临时缺模块，后续组级重跑必须用稳定树。曾另外跑 adoption-atomicity 26/26；迟绑候选修复后最终稳定树四文件 36/36（adoption-atomicity 26、R1 world forms 4、R1 adoption failures 3、runtime-ui-ports 3）；`tsc --noEmit` 最终通过。
+- 本轮定向：真实 adoption-atomicity 26、R1 adoption failures 3、runtime-ui-ports 3 共 32/32；adoption-indexeddb 5 项按现有 Vitest 配置 skip（不算通过）。并行 UI/controller 改动中途出现语法/临时缺模块，后续组级重跑必须用稳定树。曾另外跑 adoption-atomicity 26/26；迟绑候选修复后 d047 四文件 36/36（adoption-atomicity 26、R1 world forms 4、R1 adoption failures 3、runtime-ui-ports 3）；`tsc --noEmit` 通过。全套实际发现的 save restore 回归（公开 `validateCursors` 原应按 proposed/live 两阶段调用，抽取后次阶段绕开同一入口）在 24f720a5 修复并重接真实验证，原计数断言保留并加强状态/训练重置顺序。原候选隔离复现 1 项失败，补修候选定向 58/58、原生 Chromium IndexedDB 5/5（冷恢复及 H07 读写完成/回滚、收据可读/不可读矩阵）及 TypeScript 全通过；未把旧失败计作基准既有问题。
 
 ## 风险解释（保留并非已达目标）
 
@@ -38,7 +38,7 @@ node scripts/architecture/render-residuals.mjs .test-artifacts/architecture/resi
 - 大型 authored data、contracts、JSON 生成物和非 TS 资源另审；body/代码阈值不应用于定义 DSL 表或 SVG 路径。CSS 大文件按界面职责分 layer/theme/组件/页面，下一轮应以 Next/Legacy 真页面截图和横跨主题的视觉回归验证，不随引擎算法迁移。
 - 相似候选调查：receipt-view 的两个 status Remove trace freeze wrapper 原始 body 相同；可在下一地图域迭代时复用狭小 freeze removed history helper，但类型 DTO 各自保持。map-run-service Ability/Item additional-target 方法同结构但入口需各自消费 owner、映射与物品账户；不得仅因形状相同共用危险命令。encounter-view 的 party/enemy 投影行可用只读展示共用 helper，保留各自规则和 UI 归属。actor/team 恢复余额相似但独立身份与拒绝证明不同；Shop costs/effects 冻结相似但校验方向、金额意义和实际账本不同，不能为了相似指数合并。operation validateObjectives/validateOutcomeConditions 结构相似但失败路径、条件定义与 owner 含义不同，保留各自验证，重复纯字段校验可单独再审。测试 fixture 有意独立建立 GameInstance/存档 oracle，避免共享依赖掩盖回归。G7 已稳定提交，本组不重写其结算/校验。
 
-## 机器复核清单摘要（扫描時点：d047973b760148fe6bca01708d34542f9d154ee1）
+## 机器复核清单摘要（扫描時点：586b7aca2a80d9a04dd7327a8d0c58306712769a）
 
 |  scope  | TS files | 值 SCC | 仅纯类型语句 SCC | 静态完整 SCC | 含动态 SCC | 最大混合 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -79,8 +79,8 @@ node scripts/architecture/render-residuals.mjs .test-artifacts/architecture/resi
 | product | 4691 | `src/ui/story-editor/controller.ts` | 作者 façade；继续分文稿、目录、表单及预览 owner，明确未达体积 |
 | product | 3252 | `src/arona-clicker/runtime/runtime.ts` | 应用采用/恢复/作者协调；独立持久化与作者租约路由 |
 | tool | 2253 | `tools/node-graph-ui-demo/app.ts` | 工具 / 审计；单独维护输入与产物 |
-| test | 2227 | `tests/engineering-modularization/author-pack-indexeddb.test.ts` | 独立回归 fixture / oracle；保留跨域场景；可按测试主题审读 |
-| product | 1770 | `src/arona-clicker/services/story/story-service.ts` | 单会话/调度 façade；继续独立续接路由、scene 与查询 |
+| test | 2240 | `tests/engineering-modularization/author-pack-indexeddb.test.ts` | 独立回归 fixture / oracle；保留跨域场景；可按测试主题审读 |
+| product | 1771 | `src/arona-clicker/services/story/story-service.ts` | 单会话/调度 façade；继续独立续接路由、scene 与查询 |
 | product | 1682 | `src/ui/runtime-editor/actions.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
 | product | 1557 | `src/arona-clicker/services/operation/operation-resolution-planner.ts` | 独立 plan 总文件；已有阶段提取，逐行为进一步分片 |
 | product | 1533 | `src/arona-clicker/runtime/runtime-game-instance.ts` | 稳定实例装配，查询与业务协调余项待按 owner 往下迁 |
@@ -213,7 +213,7 @@ node scripts/architecture/render-residuals.mjs .test-artifacts/architecture/resi
 | `src/ui/controller/controller.ts:420 UIController` | 306 | 5058 | UI façade；继续抽页面 owner 和真实绑定，明确未达体积 |
 | `src/ui/story-editor/controller.ts:135 StoryEditorController` | 232 | 4557 | 作者 façade；继续分文稿、目录、表单及预览 owner，明确未达体积 |
 | `src/arona-clicker/runtime/runtime.ts:107 AronaClickerRuntime` | 183 | 2919 | 应用采用/恢复/作者协调；独立持久化与作者租约路由 |
-| `src/arona-clicker/services/story/story-service.ts:104 StoryService` | 131 | 1667 | 单会话/调度 façade；继续独立续接路由、scene 与查询 |
+| `src/arona-clicker/services/story/story-service.ts:104 StoryService` | 131 | 1668 | 单会话/调度 façade；继续独立续接路由、scene 与查询 |
 | `src/arona-clicker/state/state-mutation-service.ts:99 StateMutationService` | 114 | 1419 | 唯一事务写入；内部经济/状态事实分域，保留单 owner |
 | `src/arona-clicker/runtime/runtime-game-instance.ts:168 GameInstance` | 124 | 1366 | 稳定实例装配，查询与业务协调余项待按 owner 往下迁 |
 | `src/data-services/registry/registry.ts:83 Registry` | 111 | 1201 | 内容中心目录+有效来源；窄查阅，高扇入合理，继续域内变异分片 |
@@ -236,14 +236,14 @@ node scripts/architecture/render-residuals.mjs .test-artifacts/architecture/resi
 
 | 函数位置 | 类别 | 行数 | 责任 / 归宿 |
 | --- | --- | --- | --- |
-| `tests/engineering-modularization/author-pack-indexeddb.test.ts:1069 exerciseOrganization` | test | 705 | 独立回归 fixture / oracle；保留跨域场景；可按测试主题审读 |
+| `tests/engineering-modularization/author-pack-indexeddb.test.ts:1082 exerciseOrganization` | test | 705 | 独立回归 fixture / oracle；保留跨域场景；可按测试主题审读 |
 | `tests/engineering-modularization/author-action-receipt.test.ts:63 (anonymous)` | test | 508 | 独立回归 fixture / oracle；保留跨域场景；可按测试主题审读 |
 | `src/ui/story-editor/directory-management.ts:19 createStoryDirectoryManagement` | product | 492 | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
 | `src/data-services/validation/gameplay-map-effect-context.ts:122 validateGameplayMapEffectContext` | product | 490 | 目录/独立 validation；共享纯校验但保留独立拒绝证据 |
 | `tests/engineering-modularization/r1-regressions-file-persistence.test.ts:13 (anonymous)` | test | 488 | 独立回归 fixture / oracle；保留跨域场景；可按测试主题审读 |
 | `src/ui/workspace/datapack-actions.ts:60 bindDatapackPart` | product | 475 | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
 | `tests/ui/workspace/content-columns.test.ts:17 (anonymous)` | test | 468 | 独立回归 fixture / oracle；保留跨域场景；可按测试主题审读 |
-| `tests/engineering-modularization/author-pack-indexeddb.test.ts:1776 (anonymous)` | test | 452 | 独立回归 fixture / oracle；保留跨域场景；可按测试主题审读 |
+| `tests/engineering-modularization/author-pack-indexeddb.test.ts:1789 (anonymous)` | test | 452 | 独立回归 fixture / oracle；保留跨域场景；可按测试主题审读 |
 | `src/arona-clicker/services/map/map-effect-planner.ts:65 planMapEffectSource` | product | 445 | 领域服务；按一同变化的理由拆算法、查询与 transaction adapter |
 | `tests/engineering-modularization/engine-0567-product-checkpoint.test.ts:32 (anonymous)` | test | 430 | 独立回归 fixture / oracle；保留跨域场景；可按测试主题审读 |
 | `src/ui/workspace/pack-working-files.ts:85 openFiles` | product | 427 | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |

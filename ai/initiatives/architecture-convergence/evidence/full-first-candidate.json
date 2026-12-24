@@ -1,0 +1,30 @@
+{
+  "generatedAt": "2026-12-24T18:18:56.226Z",
+  "status": "failed",
+  "exitCode": 1,
+  "signal": null,
+  "heapOutOfMemory": false,
+  "testFiles": {
+    "total": 251,
+    "passed": 245,
+    "failed": 1,
+    "skipped": 5,
+    "unreported": 0
+  },
+  "tests": {
+    "total": 1209,
+    "passed": 1197,
+    "failed": 1,
+    "skipped": 11,
+    "unreported": 0
+  },
+  "errors": 0,
+  "failures": [
+    {
+      "file": "tests/tooling/engine-repairs.test.ts",
+      "test": "rejects bad saves before resetting live training"
+    }
+  ],
+  "omittedFailureCount": 0,
+  "fullLog": ".test-artifacts/latest.log"
+}

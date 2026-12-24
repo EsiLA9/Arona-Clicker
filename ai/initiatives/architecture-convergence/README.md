@@ -21,3 +21,7 @@
 - [[ai/plan/task-0960-architecture-change-cost|0960 · 典型变更成本与独立模块验证]]
 - [[ai/plan/task-0961-architecture-regression|0961 · 跨领域行为、性能与发布回归]]
 - [[ai/plan/task-0962-architecture-handoff|0962 · 固化规则、基线和负责人验收报告]]
+
+## 实际交付入口
+
+[[ai/initiatives/architecture-convergence/architecture-report|八组实际结构、原始大文件去向和剩余问题]] · [[ai/initiatives/architecture-convergence/file-coverage|完整文件映射]] · [[ai/initiatives/architecture-convergence/verification|回归与手工验收]]。

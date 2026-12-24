@@ -1,0 +1,20 @@
+Re-optimizing dependencies because vite config has changed
+
+  VITE v5.4.21  ready in 165 ms
+
+  ➜  Local:   http://127.0.0.1:34836/
+GAMEPLAY B POINTER STAGES {"cancel":true,"wrong":true,"drop":true,"oneDraft":1,"commitDelta":0}
+GAMEPLAY B RESIZE STAGE {"selectionRetained":true,"decorationsReleased":true}
+GAMEPLAY B EXIT STAGE {"sameRun":true,"commit":0,"draft":1,"ghosts":0,"drop":0}
+file:///workspace/scratch/f552d10f4ff5/AronaClicker-night-0889/.test-artifacts/architecture-baseline-source/scripts/check-browser-adoption.mjs:89
+  throw new Error(error, {cause:failed});
+        ^
+
+Error: real map preparation did not offer continue
+    at wait (file:///workspace/scratch/f552d10f4ff5/AronaClicker-night-0889/.test-artifacts/architecture-baseline-source/scripts/check-browser-adoption.mjs:89:9)
+    at async runGameplayBInputProof (file:///workspace/scratch/f552d10f4ff5/AronaClicker-night-0889/.test-artifacts/architecture-baseline-source/scripts/browser/gameplay-b-input-proof.mjs:98:5)
+    at async file:///workspace/scratch/f552d10f4ff5/AronaClicker-night-0889/.test-artifacts/architecture-baseline-source/scripts/check-browser-adoption.mjs:1051:5 {
+  [cause]: undefined
+}
+
+Node.js v24.24.0

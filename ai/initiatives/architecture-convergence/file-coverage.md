@@ -1,13 +1,13 @@
 # Task 0959 · TS 全仓文件双向去向索引
 
-基准 d645bce8；扫描 HEAD d047973b + 工作树（含未跟踪源码）。文件内容清单 SHA256：`fdf963b461b7845eff2f78a0b4eb41216afb18e78d06b9ed469a7b5c3af2dd8f`。机器表：`file-coverage.json`；手工归属与责任来源：`file-coverage-decisions.json`。复算：`node scripts/architecture/file-coverage.mjs`；不落盘检查：`node scripts/architecture/file-coverage.mjs --check`。
+基准 d645bce8；扫描 HEAD 586b7aca + 工作树（含未跟踪源码）。文件内容清单 SHA256：`0a6c7ef5faec25e691df0728cba2ea0a5acec5e7d273b679672cc92e8a01cd07`。机器表：`file-coverage.json`；手工归属与责任来源：`file-coverage-decisions.json`。复算：`node scripts/architecture/file-coverage.mjs`；不落盘检查：`node scripts/architecture/file-coverage.mjs --check`。
 
 ## 完整性与外围边界
 
 原始 1175 条，当前 1422 条，新增 249、退役 2，另有 5 个施工中间路径退休（不计入基准/最终源码数量）；独立 0889 atlas 扫描 1422 条，与 Git 跟踪/未跟踪路径一致。完整任务记录存在 74/74 份（状态只报告扫描时原文，不代替验收；单独更新状态不会使源码清单失效）。缺失、重复、无效任务或退役去向均为 0；产品 TS 反向 import/export 到非 src 文件 0 条。
 
 当前分组（包含 Base/声明/测试/工具/原型/根配置）：base-source=1，config=2，product=1128，product-declaration=1，prototype=16，script=13，test=260，tool=1。
-原路径结论：保留=784，修改=309，拆分/保留原位=80，退役=2。
+原路径结论：保留=783，修改=310，拆分/保留原位=80，退役=2。
 
 **证据性质**：每条旧路径的首要任务来自原始 coverage.md，每条新路径的任务、责任来源来自显式核对表；G1–G8 来自真实 Git 差异。`保留` 仅表示同路径、逐字节相等（可能经历中途修改后恢复），不代表行为测试通过。`修改` 仅表示当前内容不同；拆分来源是职责迁移而非必然逐句相同。测试是各 Task 施工记录中的实际样本，不按文件数量虚增测试覆盖。
 外围审查只判断依赖方向与归属：原型由自己的入口与 Vitest 配置持有，脚本/声明、根配置、工具 demo 与测试保持其装载边界；生成物与 npm 依赖/缓存/临时证据不纳入 TS 源清单。
@@ -321,7 +321,7 @@
 | `src/arona-clicker/services/story/story-press-random.ts` | 0943 | 保留 | 无 | `src/arona-clicker/services/story/story-press-random.ts` |
 | `src/arona-clicker/services/story/story-preview-conditions.ts` | 0940 | 修改 | G6 | `src/arona-clicker/services/story/story-preview-conditions.ts` |
 | `src/arona-clicker/services/story/story-rewards.ts` | 0944 | 修改 | G6 | `src/arona-clicker/services/story/story-rewards.ts` |
-| `src/arona-clicker/services/story/story-service.ts` | 0942 | 拆分/保留原位 | G6 | `src/arona-clicker/services/story/story-completion.ts`；`src/arona-clicker/services/story/story-cursor-recovery.ts`；`src/arona-clicker/services/story/story-effect-handoff.ts`；`src/arona-clicker/services/story/story-effect-queue.ts`；`src/arona-clicker/services/story/story-effect-request.ts`；`src/arona-clicker/services/story/story-entry-eligibility.ts`；`src/arona-clicker/services/story/story-entry-facts.ts`；`src/arona-clicker/services/story/story-input-receipts.ts`；`src/arona-clicker/services/story/story-node-input.ts`；`src/arona-clicker/services/story/story-service.ts`；`src/arona-clicker/services/story/story-session-lifecycle.ts` |
+| `src/arona-clicker/services/story/story-service.ts` | 0942 | 拆分/保留原位 | G6, G8 | `src/arona-clicker/services/story/story-completion.ts`；`src/arona-clicker/services/story/story-cursor-recovery.ts`；`src/arona-clicker/services/story/story-effect-handoff.ts`；`src/arona-clicker/services/story/story-effect-queue.ts`；`src/arona-clicker/services/story/story-effect-request.ts`；`src/arona-clicker/services/story/story-entry-eligibility.ts`；`src/arona-clicker/services/story/story-entry-facts.ts`；`src/arona-clicker/services/story/story-input-receipts.ts`；`src/arona-clicker/services/story/story-node-input.ts`；`src/arona-clicker/services/story/story-service.ts`；`src/arona-clicker/services/story/story-session-lifecycle.ts` |
 | `src/arona-clicker/services/world/area-map-commands.ts` | 0936 | 保留 | 无 | `src/arona-clicker/services/world/area-map-commands.ts` |
 | `src/arona-clicker/services/world/area-map-query.ts` | 0936 | 保留 | 无 | `src/arona-clicker/services/world/area-map-query.ts` |
 | `src/arona-clicker/services/world/area-travel-routes.ts` | 0936 | 修改 | G5 | `src/arona-clicker/services/world/area-travel-routes.ts` |
@@ -1098,7 +1098,7 @@
 | `tests/engineering-modularization/working-content-query.test.ts` | 0935 | 保留 | 无 | `tests/engineering-modularization/working-content-query.test.ts` |
 | `tests/setup.ts` | 0961 | 保留 | 无 | `tests/setup.ts` |
 | `tests/tooling/archive-docs.test.ts` | 0959 | 保留 | 无 | `tests/tooling/archive-docs.test.ts` |
-| `tests/tooling/engine-repairs.test.ts` | 0959 | 保留 | 无 | `tests/tooling/engine-repairs.test.ts` |
+| `tests/tooling/engine-repairs.test.ts` | 0959 | 修改 | G8 | `tests/tooling/engine-repairs.test.ts` |
 | `tests/tooling/regression-assets.test.ts` | 0959 | 保留 | 无 | `tests/tooling/regression-assets.test.ts` |
 | `tests/tooling/startup-assets.test.ts` | 0959 | 修改 | G8 | `tests/tooling/startup-assets.test.ts` |
 | `tests/tooling/task-manager.test.ts` | 0959 | 保留 | 无 | `tests/tooling/task-manager.test.ts` |
@@ -1601,7 +1601,7 @@
 | `src/arona-clicker/services/story/story-press-random.ts` | 0943 | 保留 | 无 | `src/arona-clicker/services/story/story-press-random.ts` |
 | `src/arona-clicker/services/story/story-preview-conditions.ts` | 0940 | 修改 | G6 | `src/arona-clicker/services/story/story-preview-conditions.ts` |
 | `src/arona-clicker/services/story/story-rewards.ts` | 0944 | 修改 | G6 | `src/arona-clicker/services/story/story-rewards.ts` |
-| `src/arona-clicker/services/story/story-service.ts` | 0942 | 修改 | G6 | `src/arona-clicker/services/story/story-service.ts` |
+| `src/arona-clicker/services/story/story-service.ts` | 0942 | 修改 | G6, G8 | `src/arona-clicker/services/story/story-service.ts` |
 | `src/arona-clicker/services/story/story-session-lifecycle.ts` | 0942 | 拆分/迁入 | G6 | `src/arona-clicker/services/story/story-service.ts` |
 | `src/arona-clicker/services/world/area-map-commands.ts` | 0936 | 保留 | 无 | `src/arona-clicker/services/world/area-map-commands.ts` |
 | `src/arona-clicker/services/world/area-map-query.ts` | 0936 | 保留 | 无 | `src/arona-clicker/services/world/area-map-query.ts` |
@@ -2517,7 +2517,7 @@
 | `tests/setup.ts` | 0961 | 保留 | 无 | `tests/setup.ts` |
 | `tests/tooling/architecture-atlas.test.ts` | 0889 | 新增验证 | G1 | 新验证，无旧实现 |
 | `tests/tooling/archive-docs.test.ts` | 0959 | 保留 | 无 | `tests/tooling/archive-docs.test.ts` |
-| `tests/tooling/engine-repairs.test.ts` | 0959 | 保留 | 无 | `tests/tooling/engine-repairs.test.ts` |
+| `tests/tooling/engine-repairs.test.ts` | 0959 | 修改 | G8 | `tests/tooling/engine-repairs.test.ts` |
 | `tests/tooling/regression-assets.test.ts` | 0959 | 保留 | 无 | `tests/tooling/regression-assets.test.ts` |
 | `tests/tooling/startup-assets.test.ts` | 0959 | 修改 | G8 | `tests/tooling/startup-assets.test.ts` |
 | `tests/tooling/task-manager.test.ts` | 0959 | 保留 | 无 | `tests/tooling/task-manager.test.ts` |
@@ -3805,8 +3805,8 @@
 - 0958：`ai/plan/task-0958-architecture-residuals.md`（待验收）
 - 0959：`ai/plan/task-0959-architecture-coverage.md`（待验收）
 - 0960：`ai/plan/task-0960-architecture-change-cost.md`（待验收）
-- 0961：`ai/plan/task-0961-architecture-regression.md`（进行中）
-- 0962：`ai/plan/task-0962-architecture-handoff.md`（进行中）
+- 0961：`ai/plan/task-0961-architecture-regression.md`（待验收）
+- 0962：`ai/plan/task-0962-architecture-handoff.md`（待验收）
 
 ## 退役决定
 

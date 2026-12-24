@@ -4,7 +4,13 @@ import assert from 'node:assert/strict';
  * only provisions temporary students + a known bundled map; no domain method is invoked by proof. */
 export async function runGameplayBInputProof({send,evaluate,wait,clickVisible,watched}) {
   const inspect=selector=>evaluate(`document.querySelector(${JSON.stringify(selector)})?.isConnected`);
-  const key=async (key,virtual)=>{for(const type of ['rawKeyDown','keyUp'])await send('Input.dispatchKeyEvent',{type,key,code:key,windowsVirtualKeyCode:virtual});};
+  const key=async (key,virtual)=>{
+    const params={key,code:key,windowsVirtualKeyCode:virtual,nativeVirtualKeyCode:virtual};
+    // Enter needs character-producing keyDown to activate a focused native button.
+    // rawKeyDown/keyUp alone delivered keys but no click in Chromium.
+    await send('Input.dispatchKeyEvent',key==='Enter'?{type:'keyDown',...params,text:'\r',unmodifiedText:'\r'}:{type:'rawKeyDown',...params});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',...params});
+  };
   const consoleInput=async text=>{
     if(!await inspect('.gameplay-b-test-console[open]'))await clickVisible('.gameplay-b-test-console-toggle');
     await clickVisible('#gameplay-b-test-console-command');
@@ -72,15 +78,28 @@ export async function runGameplayBInputProof({send,evaluate,wait,clickVisible,wa
   await release(to);
   await wait(async()=>!await inspect('[data-map-workspace-region]'),'actual map back did not leave route');
   assert.equal(await evaluate(`document.querySelectorAll('.map-workspace__target-drag-preview').length`),0);
-  const retained=await evaluate('__ui.game.mapRun.getSnapshot()');assert.equal(retained.commitVersion,beforeLeave.commit);
-  // Re-enter using actual map preparation or the ordinary Gameplay B terminal (not a Domain command).
-  if(await inspect('[data-map-entry-continue-run]'))await clickVisible('[data-map-entry-continue-run]');
-  else {
+  const retained=await snapshot();same(beforeLeave,retained);
+  assert.equal(retained.runId,beforeLeave.runId);
+  assert.equal(retained.ghosts,0);assert.equal(retained.drop,0);
+  console.log('GAMEPLAY B EXIT STAGE '+JSON.stringify({sameRun:true,commit:retained.commit,draft:retained.draft,ghosts:retained.ghosts,drop:retained.drop}));
+  // Developer start has no mapEntrySource. Return to the game, acquire the actual
+  // free bundled terminal and finish the genuine opening story as normal UI input.
+  if(!await inspect('[data-map-entry-continue-run]')) {
     const selector='[data-map-entry-open="gameplay-b:map:minimal-battle"]';
-    await clickVisible(selector);await clickVisible('[data-map-entry-continue-run]');
+    if(!await inspect(selector))await clickVisible('[data-upgrade="gameplay-b:spot:operation_terminal"]');
+    const ready=()=>evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});return !!e&&!e.disabled&&e.checkVisibility()&&!__ui.game.story.isBlockingInteraction()&&!__ui.panelState.openingBanner;})()`);
+    for(let i=0;i<80&&!await ready();i++){
+      const control=await evaluate(`(()=>{for(const e of document.querySelectorAll('[data-send],[data-story-choice],[data-story-gate-confirm],[data-opening-confirm],[data-opening-start]')){if(e.disabled||!e.checkVisibility())continue;const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,hit=document.elementFromPoint(x,y);if(hit&&(hit===e||e.contains(hit)))return {x,y};}return null})()`);
+      if(control){await press(control);await release(control);}
+      await new Promise(r=>setTimeout(r,250));
+    }
+    await wait(ready,'real terminal entry remained gated');
+    await clickVisible(selector);
+    await wait(()=>inspect('[data-map-entry-continue-run]'),'real map preparation did not offer continue');
   }
+  await clickVisible('[data-map-entry-continue-run]');
   await wait(()=>inspect('[data-map-workspace-region]'),'actual re-entry did not mount');
-  await clean();same(beforeLeave,await snapshot());
+  await clean();const reentered=await snapshot();same(beforeLeave,reentered);assert.equal(reentered.runId,beforeLeave.runId);
   const exceptions=watched.filter(e=>e.exceptionDetails);assert.equal(exceptions.length,0);
   console.log('GAMEPLAY B INPUT PROOF '+JSON.stringify({map:'gameplay-b:map:minimal-battle',entry:'real developer console battle fixture; no domain command used for tested pointer gestures',drag:true,cancel:true,wrong:true,resize:true,leaveAndReturn:true,oneDraft:after.draft-initial.draft,commitDelta:after.commit-initial.commit,uncaught:exceptions.length}));
 }

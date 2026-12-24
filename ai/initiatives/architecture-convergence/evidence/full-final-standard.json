@@ -1,0 +1,25 @@
+{
+  "generatedAt": "2026-12-24T18:34:12.758Z",
+  "status": "passed",
+  "exitCode": 0,
+  "signal": null,
+  "heapOutOfMemory": false,
+  "testFiles": {
+    "total": 251,
+    "passed": 246,
+    "failed": 0,
+    "skipped": 5,
+    "unreported": 0
+  },
+  "tests": {
+    "total": 1209,
+    "passed": 1198,
+    "failed": 0,
+    "skipped": 11,
+    "unreported": 0
+  },
+  "errors": 0,
+  "failures": [],
+  "omittedFailureCount": 0,
+  "fullLog": ".test-artifacts/latest.log"
+}

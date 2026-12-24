@@ -2,8 +2,8 @@
   "format": "architecture-file-coverage-v1",
   "baselineRevision": "d645bce87f223b981c8e29cf20591d631e265813",
   "checkpointG7": "9bc9a98d0c7eae89fa8f69cc7b323b600fb5f1f7",
-  "headAtScan": "d047973b760148fe6bca01708d34542f9d154ee1",
-  "workingTreeDigest": "fdf963b461b7845eff2f78a0b4eb41216afb18e78d06b9ed469a7b5c3af2dd8f",
+  "headAtScan": "586b7aca2a80d9a04dd7327a8d0c58306712769a",
+  "workingTreeDigest": "0a6c7ef5faec25e691df0728cba2ea0a5acec5e7d273b679672cc92e8a01cd07",
   "checkpoints": [
     [
       "基准",
@@ -102,8 +102,8 @@
     "duplicates": 0,
     "peripheralReverseEdges": 0,
     "baselineDispositions": {
-      "保留": 784,
-      "修改": 309,
+      "保留": 783,
+      "修改": 310,
       "拆分/保留原位": 80,
       "退役": 2
     },
@@ -483,12 +483,12 @@
     {
       "id": "0961",
       "path": "ai/plan/task-0961-architecture-regression.md",
-      "status": "进行中"
+      "status": "待验收"
     },
     {
       "id": "0962",
       "path": "ai/plan/task-0962-architecture-handoff.md",
-      "status": "进行中"
+      "status": "待验收"
     }
   ],
   "baseline": [
@@ -5018,9 +5018,10 @@
       "category": "product",
       "disposition": "拆分/保留原位",
       "oldSha256": "c9e39077c32d02751fc1ee0647e00baecba810052e0143f9f35636970a9cfdab",
-      "newSha256": "a38698a9142ffb440bec5442db10726a7a07d22501e7b165ff4fdf9f1d37be55",
+      "newSha256": "f06e4d2d159230b5260f00a08e75d94d2b4fe1a94c19cfa55f79f905d9bf327f",
       "stages": [
-        "G6"
+        "G6",
+        "G8"
       ],
       "targets": [
         "src/arona-clicker/services/story/story-completion.ts",
@@ -15257,7 +15258,7 @@
       "category": "test",
       "disposition": "修改",
       "oldSha256": "70c6a861900b0466a3a7bcd6ad78e510e492ba816ca388bcaa64089cdafdd72b",
-      "newSha256": "b9155b63a90d7cce4d440694a3a31509590a8c90f12406815f49ac74ac02a978",
+      "newSha256": "1e2699d79ea169bc71c45bb52ba270378f9e3d5858ee2f7af0f18e16a30258be",
       "stages": [
         "G2",
         "G4",
@@ -16710,10 +16711,12 @@
       "task": "0959",
       "taskRecord": "ai/plan/task-0959-architecture-coverage.md",
       "category": "test",
-      "disposition": "保留",
+      "disposition": "修改",
       "oldSha256": "1f2f8e74822692e0fe29cbb27dcaf80b5cf89e63884af2b1adfd0d8dde2c2fd1",
-      "newSha256": "1f2f8e74822692e0fe29cbb27dcaf80b5cf89e63884af2b1adfd0d8dde2c2fd1",
-      "stages": [],
+      "newSha256": "fea49851250a26e963e12be0d680779ef8dfe69b46c9b4b0acba1cc2cd73c429",
+      "stages": [
+        "G8"
+      ],
       "targets": [
         "tests/tooling/engine-repairs.test.ts"
       ],
@@ -29018,9 +29021,10 @@
         "src/arona-clicker/services/story/story-service.ts"
       ],
       "intermediateOrigins": [],
-      "sourceSha256": "a38698a9142ffb440bec5442db10726a7a07d22501e7b165ff4fdf9f1d37be55",
+      "sourceSha256": "f06e4d2d159230b5260f00a08e75d94d2b4fe1a94c19cfa55f79f905d9bf327f",
       "stages": [
-        "G6"
+        "G6",
+        "G8"
       ],
       "links": []
     },
@@ -46730,7 +46734,7 @@
         "tests/engineering-modularization/author-pack-indexeddb.test.ts"
       ],
       "intermediateOrigins": [],
-      "sourceSha256": "b9155b63a90d7cce4d440694a3a31509590a8c90f12406815f49ac74ac02a978",
+      "sourceSha256": "1e2699d79ea169bc71c45bb52ba270378f9e3d5858ee2f7af0f18e16a30258be",
       "stages": [
         "G2",
         "G4",
@@ -48502,13 +48506,15 @@
       "task": "0959",
       "taskRecord": "ai/plan/task-0959-architecture-coverage.md",
       "category": "test",
-      "disposition": "保留",
+      "disposition": "修改",
       "origins": [
         "tests/tooling/engine-repairs.test.ts"
       ],
       "intermediateOrigins": [],
-      "sourceSha256": "1f2f8e74822692e0fe29cbb27dcaf80b5cf89e63884af2b1adfd0d8dde2c2fd1",
-      "stages": [],
+      "sourceSha256": "fea49851250a26e963e12be0d680779ef8dfe69b46c9b4b0acba1cc2cd73c429",
+      "stages": [
+        "G8"
+      ],
       "links": []
     },
     {

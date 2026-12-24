@@ -1,6 +1,6 @@
 # Task 0961 · 跨领域行为、性能与发布回归
 
-状态：进行中
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -30,11 +30,11 @@
 
 ## 7. 工作项
 
-- [ ] 核对入口、状态所有者、主责路径和行为对照。
-- [ ] 在隔离环境运行 npm test 完整回归、npm run check:architecture、类型检查与现有构建及受影响的 Schema 检查。
-- [ ] 真实走一次游戏启动、购物、羁绊、世界切换、编辑三版本、预览及 Gameplay B。
-- [ ] 回写验证、文件去向、保留理由与未验项。
+- [x] 核对入口、状态所有者、主责路径和行为对照。
+- [x] 在隔离环境运行 npm test 完整回归、npm run check:architecture、类型检查与现有构建及受影响的 Schema 检查。
+- [x] 真实走一次游戏启动、购物、羁绊、世界切换、编辑三版本、预览及 Gameplay B。
+- [x] 回写验证、文件去向、保留理由与未验项。
 
 ## 8. 施工记录
 
-原始 b1796308 的完整独立结果与冻结候选 d047973b 分开复跑。浏览器真实购物/剧情/保存及未验项见 [[ai/initiatives/architecture-convergence/browser]]；前后性能及全体原始样本见 [[ai/initiatives/architecture-convergence/performance]]。最终正式回归仍在收尾，不提前写通过。
+已做正式基线、首轮候选、关键恢复补修后标准全量、额外启用原生 Chromium 的全量及同机器的交错性能对照。对首轮真正的剧情游标入口回归作了产品修复；对两窗口 Markdown 保存用实际本地/远端字节和 head 证明冲突无覆盖。**全部启用的原生联合回归**（测试提交 `586b7aca`，产品与 `24f720a5` 完全相同）：251 套中 251 通过、0 失败、0 整套跳过；1209 项中 **1208 通过、0 失败、1 跳过**；0 未捕获异常、无 OOM，880.39 秒。 类型、构建、Schema、架构、数据包同步通过；原生 Gameplay B Map 进退已验，非 Map 的 Operation 原生仍未验。完整结果、未证和跑法见 [[ai/initiatives/architecture-convergence/verification]]。

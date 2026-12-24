@@ -1,0 +1,8 @@
+
+  VITE v5.4.21  ready in 162 ms
+
+  ➜  Local:   http://127.0.0.1:34835/
+GAMEPLAY B POINTER STAGES {"cancel":true,"wrong":true,"drop":true,"oneDraft":1,"commitDelta":0}
+GAMEPLAY B RESIZE STAGE {"selectionRetained":true,"decorationsReleased":true}
+GAMEPLAY B EXIT STAGE {"sameRun":true,"commit":0,"draft":1,"ghosts":0,"drop":0}
+GAMEPLAY B INPUT PROOF {"map":"gameplay-b:map:minimal-battle","entry":"real developer console battle fixture; no domain command used for tested pointer gestures","drag":true,"cancel":true,"wrong":true,"resize":true,"leaveAndReturn":true,"oneDraft":1,"commitDelta":0,"uncaught":0}

@@ -1,6 +1,6 @@
 # Task 0962 · 固化规则、基线和负责人验收报告
 
-状态：进行中
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -30,11 +30,11 @@
 
 ## 7. 工作项
 
-- [ ] 核对入口、状态所有者、主责路径和行为对照。
-- [ ] 更新真实变更涉及的架构边界与领域入口，说明组合根、端口、状态、命令、注册和保留特例。
-- [ ] 负责人能从一页进入八组成果、完整文件映射、风险与复查路径。
-- [ ] 回写验证、文件去向、保留理由与未验项。
+- [x] 核对入口、状态所有者、主责路径和行为对照。
+- [x] 更新真实变更涉及的架构边界与领域入口，说明组合根、端口、状态、命令、注册和保留特例。
+- [x] 负责人能从一页进入八组成果、完整文件映射、风险与复查路径。
+- [x] 回写验证、文件去向、保留理由与未验项。
 
 ## 8. 施工记录
 
-已建立 [[ai/initiatives/architecture-convergence/architecture-report|八组架构对照与下一刀]]、[[ai/initiatives/architecture-convergence/file-coverage|双向文件清单]]、[[ai/initiatives/architecture-convergence/residuals|仍保留的结构异常]]。最终验证与交付提交待联合回归后固定。
+负责人首页 [[ai/initiatives/architecture-convergence/architecture-report]] 连接八组实际入口、十个原始大文件、调用路径、剩余架构目标及验收路线。文件去向逐条覆盖原始1175和最终1422条TS；三种实际开发修改仅在隔离副本实验。大控制器未达体积目标，不以其他指标代替。架构、开发数据包、资产、任务及Git差异规范通过；全仓文档193条旧诊断逐条未变。见 [[ai/initiatives/architecture-convergence/file-coverage]] 及 [[ai/initiatives/architecture-convergence/verification]]。全组待负责人手工验收，不自动标记通过。

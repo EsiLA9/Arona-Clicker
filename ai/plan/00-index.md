@@ -4,11 +4,11 @@
 
 | Task | 下一步 |
 | --- | --- |
-| [[ai/plan/task-0962-architecture-handoff]] | 第八组：见 architecture-convergence 证据 |
-| [[ai/plan/task-0961-architecture-regression]] | 第八组：见 architecture-convergence 证据 |
-| [[ai/plan/task-0960-architecture-change-cost]] | 第八组：见 architecture-convergence 证据 |
-| [[ai/plan/task-0959-architecture-coverage]] | 第八组：见 architecture-convergence 证据 |
-| [[ai/plan/task-0958-architecture-residuals]] | 第八组：见 architecture-convergence 证据 |
+| [[ai/plan/task-0962-architecture-handoff]] | 负责人验收：见 architecture-convergence 证据 |
+| [[ai/plan/task-0961-architecture-regression]] | 负责人验收：见 architecture-convergence 证据 |
+| [[ai/plan/task-0960-architecture-change-cost]] | 负责人验收：见 architecture-convergence 证据 |
+| [[ai/plan/task-0959-architecture-coverage]] | 负责人验收：见 architecture-convergence 证据 |
+| [[ai/plan/task-0958-architecture-residuals]] | 负责人验收：见 architecture-convergence 证据 |
 | [[ai/plan/task-0957-operation-gestures]] | 负责人验收，见第七组证据 |
 | [[ai/plan/task-0956-operation-actions]] | 负责人验收，见第七组证据 |
 | [[ai/plan/task-0955-operation-restore]] | 负责人验收，见第七组证据 |
