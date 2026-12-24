@@ -74,6 +74,7 @@
 !/tests/tooling/regression-assets.test.ts
 !/tests/ui/
 /tests/ui/*
+!/tests/ui/pipeline-measure.ts
 !/tests/ui/startup/
 /tests/ui/startup/*
 !/tests/ui/startup/development-datapack-loader.test.ts

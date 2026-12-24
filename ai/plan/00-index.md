@@ -4,6 +4,16 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0888-next-branch-audit]] | 调查并提交报告 |
+| [[ai/plan/task-0887-next-pipeline-proof]] | 按规格施工 |
+| [[ai/plan/task-0886-next-targeted-projection]] | 按规格施工 |
+| [[ai/plan/task-0885-next-scroll-ownership]] | 按规格施工 |
+| [[ai/plan/task-0884-next-return-ownership]] | 按规格施工 |
+| [[ai/plan/task-0883-next-selector-identity]] | 按规格施工 |
+| [[ai/plan/task-0882-next-page-capabilities]] | 按规格施工 |
+| [[ai/plan/task-0881-next-page-lifetime]] | 按规格施工 |
+| [[ai/plan/task-0880-next-story-event-identity]] | 按规格施工 |
+| [[ai/plan/task-0879-next-pipeline-baseline]] | 按规格施工 |
 | [[ai/plan/task-0878-story-next-proof]] | 人工体验验收 |
 | [[ai/plan/task-0877-story-next-workspace]] | 人工体验验收 |
 | [[ai/plan/task-0876-story-next-input]] | 人工体验验收 |

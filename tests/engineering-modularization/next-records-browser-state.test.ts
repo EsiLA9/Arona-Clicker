@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import {measurePageAction} from '../ui/pipeline-measure';
 import {expect,it,vi} from 'vitest';
 import {GameInstance} from '../../src/arona-clicker/runtime/runtime-game-instance';
 import {defaultDatapack} from '../../src/arona-clicker/content/default-datapack';
@@ -33,7 +34,7 @@ it('separates true achievement totals, scope, selected detail and per-category b
     expect(f.q('[data-records-count=discovered]').textContent).toBe('2');
     expect(f.q('[data-records-count=completed]').textContent).toBe('1');
     f.category('achievements');
-    f.click('[data-next-records-select=proof-a]');
+    measurePageAction('records-select',f.q('[data-next-records-part=center]').closest<HTMLElement>('[data-next-records-view]')!,()=>f.click('[data-next-records-select=proof-a]'));
     expect(f.q('[data-next-records-part=right]').textContent).toContain('组合线索');
     expect(f.q('[data-next-records-part=right]').querySelector('[data-achievement-progress]')).toBeNull();
     const center=f.q('[data-next-records-part=center]'),old=f.q('[data-achievement-id=proof-a]');

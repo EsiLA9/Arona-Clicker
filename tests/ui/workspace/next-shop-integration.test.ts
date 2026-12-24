@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import {measurePageAction} from '../pipeline-measure';
 import {describe,it,expect,vi} from 'vitest';
 import {createGameCommands} from '../../../src/arona-clicker/runtime/runtime-commands';
 import {GameInstance} from '../../../src/arona-clicker/runtime/runtime-game-instance';
@@ -42,7 +43,7 @@ describe('Next shop formal transactions',()=>{
       select('premium-drink');
       expect(w.session.lines()).toHaveLength(0);expect(ui.modal.isOpen()).toBe(false);
       expect(q('[data-next-shop-detail]').textContent).toContain('80');
-      add('energy-drink',2);add('premium-drink');
+      select('energy-drink');measurePageAction('shop-quantity',host,()=>edit('[data-next-shop-quantity]',2));click('[data-next-shop-add]');add('premium-drink');
       expect(w.session.lines()).toHaveLength(2);expect(q('[data-next-shop-entry="energy-drink"]')).toBe(cell);
       expect(q('[data-next-shop-grid-scroll]').scrollTop).toBe(75);
       basket();expect(q('[data-next-shop-detail]').textContent).toContain('130');

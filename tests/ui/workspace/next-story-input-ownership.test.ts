@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import {measurePageAction} from '../pipeline-measure';
 import {afterEach,expect,it,vi} from 'vitest';
 import {defaultDatapack} from '../../../src/arona-clicker/content/default-datapack';
 import {GameInstance} from '../../../src/arona-clicker/runtime/runtime-game-instance';
@@ -41,7 +42,7 @@ it('old confirm/cancel from a replaced card gate cannot consume the new gate; re
   oldConfirm.dispatchEvent(new MouseEvent('click',{bubbles:true}));oldCancel.dispatchEvent(new MouseEvent('click',{bubbles:true}));
   expect(ctrl.panelState.storyGate).toBe(gate);expect(submit).not.toHaveBeenCalled();expect(cardStart).not.toHaveBeenCalled();
   const live=q('[data-story-gate-confirm]');
-  live.click();live.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+  measurePageAction('story-confirm',ctrl.root,()=>live.click());live.dispatchEvent(new MouseEvent('click',{bubbles:true}));
   ctrl.flushUIUpdates();
   expect(submit).toHaveBeenCalledTimes(1);expect(submit).toHaveBeenCalledWith(owner,gate!.sourceToken,undefined);
   expect(cardStart).not.toHaveBeenCalled();

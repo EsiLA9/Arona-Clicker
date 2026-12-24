@@ -338,6 +338,15 @@ describe('Next area page actual mounted controller',()=>{
       expect(ui.panelState.areaMapSession).toBeUndefined();
     }finally{ui.destroy();game.dispose();host.remove();}
   });
+  it('explicit Legacy uses the classic global enhancement selector and returns without migrating the preference',()=>{
+    const {ui,host,click,clean}=setup();
+    try{
+      ui.requestThemePipeline(false);ui.openGlobalEnhancementSelect();
+      expect(ui.gamePageRenderer).toBe('legacy');expect(host.querySelector('[data-next-selector-page]')).toBeNull();
+      expect(host.querySelector('[data-global-enh-select]')).not.toBeNull();click('[data-back-to-game]');
+      expect(ui.gamePagePreference).toBe('legacy');expect(host.querySelector('[data-selector-graph-viewport]')).toBeNull();
+    }finally{clean();}
+  });
   it('keeps Play while switching enhancement, purchases once using the same formal quote and returns from manager/global selector',()=>{
     const {game,ui,host,route,query,click,page,clean}=setup();
     const id='base:enhancement:credit_system',resource='base:resource:credit';
@@ -395,8 +404,10 @@ describe('Next area page actual mounted controller',()=>{
       expect(ui.panelState.nextAreaSpotId).toBe(printer);
       expect(route()).toEqual({kind:'area',areaId:main});
       click('[data-open-global-enh-select]');
-      expect(ui.gamePageRenderer).toBe('legacy');
-      click('[data-back-to-game]');
+      expect(ui.gamePageRenderer).toBe('next');
+      expect(query('[data-next-selector-page] [data-global-enh-select]')).toBeTruthy();
+      expect(ui.selectorPage.currentKind).toBe('global-enh');
+      click('[data-selector-level-back]');
       expect(page('area')).not.toBeNull();
       expect(ui.panelState.rightTab).toBe('enh');
       expect(ui.panelState.nextAreaSpotId).toBe(printer);
