@@ -1,4 +1,3 @@
-import { createAuthorFileActions } from '../../src/ui/controller/author-file-actions';
 // @vitest-environment happy-dom
 import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
 import { expect, it, vi } from 'vitest';
@@ -655,7 +654,7 @@ it('keeps generic definition add, remove, and ID edits bound to their selected w
   const addedId = spot.id + ':added';
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
   try {
-    openPackWorkingDefinitions(createAuthorFileActions(ctrl), game, edit.id, 'spots', spot.id);
+    openPackWorkingDefinitions(ctrl.createAuthorFileActions(), game, edit.id, 'spots', spot.id);
     await vi.waitFor(() => expect(document.querySelector<HTMLOptionElement>(`[data-working-definition-list] option[data-id="${spot.id}"]`)).not.toBeNull());
     const idField = document.querySelector<HTMLInputElement>('[data-working-field="id"]')!;
     idField.value = renamedId;

@@ -6,7 +6,8 @@ import { isZipPicSrc, parsePicId } from '../../data-services/contracts/pic';
 import type { AdoptionIdentity } from '../../data-services/datapack/adoption-store';
 
 import type { SaveBasis, SaveCheckpoint, SaveClock, SessionBinding, SessionDomain } from '../contracts/runtime/save-checkpoint';
-import type { GameInstance, SaveData } from './runtime-game-instance';
+import type { SaveData } from '../contracts/runtime/save-data';
+import type { CaptureCheckpointResult, CheckpointIssue } from './current-save-codec';
 import type { RestoreIntent } from './restore-plan';
 import type { AdoptionSource } from '../../data-services/datapack/adoption-store';
 import { createRegistryMapContentResolver } from '../services/map/registry-map-content-resolver';
@@ -21,30 +22,37 @@ export interface BoundSaveProof {
   readonly bindingOf: SessionBindingReader;
 }
 
-export async function bindSaveProof(game: GameInstance, basis: SaveBasis, report: BuildReport,
+export type SaveProofCatalog = Parameters<typeof createRegistryMapContentResolver>[0]
+  & Parameters<typeof createRegistryOperationContentResolver>[0];
+type BindCheckpointRules = (basis: SaveBasis, binding: SessionBindingReader) => void;
+type CaptureCheckpoint = (basis: SaveBasis, clock: SaveClock, binding: SessionBindingReader) => CaptureCheckpointResult;
+type PrepareCheckpoint<P> = (checkpoint: unknown, basis: SaveBasis, intent: RestoreIntent, binding: SessionBindingReader) =>
+  {readonly status:'ready'; readonly plan:P} | {readonly status:'rejected'; readonly issue:CheckpointIssue};
+
+export async function bindSaveProof(catalog: SaveProofCatalog, bindRules: BindCheckpointRules, basis: SaveBasis, report: BuildReport,
   selected: readonly AdoptionSource[]): Promise<BoundSaveProof> {
   if (!report.index) throw new Error('当前采用缺少有效来源报告。');
   const epochs = new Map(selected.flatMap(row => row.recordEpoch ? [[row.recordId, row.recordEpoch] as const] : []));
-  const map = createRegistryMapContentResolver(game.registry);
-  const operation = createRegistryOperationContentResolver(game.registry);
+  const map = createRegistryMapContentResolver(catalog);
+  const operation = createRegistryOperationContentResolver(catalog);
   const bindingOf = await buildSessionRestoreBindings({ ruleVersion: basis.ruleVersion, digest: adoptionDigest,
-    originOf: readSelectedOrigins(report.index, epochs), map, mapIds: game.registry.maps.keys(),
-    operation, operationIds: operation.listEventIds?.() ?? game.registry.operationEvents.keys() });
-  game.bindCurrentCheckpointRules(basis, bindingOf);
+    originOf: readSelectedOrigins(report.index, epochs), map, mapIds: catalog.maps.keys(),
+    operation, operationIds: operation.listEventIds?.() ?? catalog.operationEvents.keys() });
+  bindRules(basis, bindingOf);
   return { basis, bindingOf };
 }
 
-export function currentCheckpoint(game: GameInstance, proof: BoundSaveProof, clock: SaveClock): SaveCheckpoint {
-  const result = game.captureCurrentCheckpoint(proof.basis, clock, proof.bindingOf);
+export function currentCheckpoint(capture: CaptureCheckpoint, proof: BoundSaveProof, clock: SaveClock): SaveCheckpoint {
+  const result = capture(proof.basis, clock, proof.bindingOf);
   if (result.status === 'captured') return result.checkpoint;
   if ('issue' in result) throw new Error(`${result.issue.path}：${result.issue.message}`);
   throw new Error('本局尚未到可保存的完整提交边界。');
 }
 
-export function restoreCheckpoint(game: GameInstance, proof: BoundSaveProof, checkpoint: SaveCheckpoint, intent: RestoreIntent) {
-  const result = game.prepareCurrentRestore(checkpoint, proof.basis, intent, proof.bindingOf);
+export function restoreCheckpoint<P>(prepare: PrepareCheckpoint<P>, install: (plan:P) => void, proof: BoundSaveProof, checkpoint: SaveCheckpoint, intent: RestoreIntent) {
+  const result = prepare(checkpoint, proof.basis, intent, proof.bindingOf);
   if (result.status !== 'ready') throw new Error(`${result.issue.path}：${result.issue.message}`);
-  game.installCurrentRestore(result.plan);
+  install(result.plan);
   return result.plan;
 }
 

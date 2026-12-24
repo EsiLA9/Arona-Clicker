@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-instance';
 import { defaultDatapack } from '../../../src/arona-clicker/content/default-datapack';
 import { UIController } from '../../../src/ui/controller/controller';
-import { createContactActions } from '../../../src/ui/controller/action-ports';
 import { bindContactsActions } from '../../../src/ui/controller/controller-actions-contacts';
 import { selectGamePage } from '../../../src/ui/workspace/game-page-policy';
 import { resolveAppRoute } from '../../../src/ui/workspace/app-route';
@@ -181,7 +180,7 @@ describe('Next contact incremental action binding',()=>{
       added.querySelector<HTMLElement>('.next-contact-name')!.click();
       expect(select.mock.calls).toEqual([['Shiroko'],['Hoshino'],['Shiroko']]);
       const listener=vi.spyOn(added,'addEventListener');
-      bindContactsActions(createContactActions(ui),group!);bindContactsActions(createContactActions(ui),added);
+      bindContactsActions(ui.createContactActions(),group!);bindContactsActions(ui.createContactActions(),added);
       expect(listener.mock.calls.filter(call=>call[0]==='click')).toHaveLength(0);
       added.click();expect(select).toHaveBeenCalledTimes(3);
       game.storyService.resetPlayback();ui.refreshChatPanel();

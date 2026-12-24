@@ -440,7 +440,7 @@ export function syncRuntimeEditorLauncher(ctrl: UIController): void {
   const entries = runtimeEditorLauncherEntries(
     ctrl.panelState.runtimeDatapackEditor?.enabled ? [EXIT_EDITING_LAUNCHER_ENTRY] : [],
   );
-  const unavailableActions = new Set(entries.filter(entry => entry.isAvailable && !entry.isAvailable(ctrl)).map(entry => entry.action));
+  const unavailableActions = new Set(entries.filter(entry => entry.isAvailable && !entry.isAvailable()).map(entry => entry.action));
   host.innerHTML = renderRuntimeEditorLauncher(createUIContext(ctrl.game), ctrl.runtimeEditorLauncherPos, entries, unavailableActions);
   bindRuntimeEditorLauncherActions(ctrl, host);
   syncRuntimeEditorLauncherButton(ctrl);
@@ -652,9 +652,9 @@ function activateRuntimeEditorLauncherEntry(ctrl: UIController, action: RuntimeE
     return;
   }
   const registered = runtimeEditorLauncherEntries().find(entry => entry.action === action);
-  if (registered?.isAvailable && !registered.isAvailable(ctrl)) return;
+  if (registered?.isAvailable && !registered.isAvailable()) return;
   if (registered?.onSelect) {
-    registered.onSelect(ctrl);
+    registered.onSelect();
     return;
   }
   if (action === 'mod-info') {

@@ -1,3 +1,4 @@
+import type { AuthorFileActions } from './author-file-actions';
 import { AuthorViewSave, authorViewSaveLabel } from './author-view-save';
 import { parseAuthorJsonForRewrite } from '../../data-services/authoring/json-source';
 import { createAuthorEditorHistory } from './author-editor-history';
@@ -6,7 +7,6 @@ import { changeWorkingDefinitions, resolveWorkingFieldConflict, type WorkingDefi
 import { editableWorkingFile, readWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { SourceFile } from '../../data-services/datapack/project-source';
 import { showPackWorkState } from './pack-work-state';
-import type { AuthorFileActions } from './author-file-actions';
 import { escapeHtml } from '../presentation/view-format';
 import type { UIContext } from '../runtime/context';
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';

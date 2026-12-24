@@ -5,7 +5,6 @@ import { UIController } from '../../src/ui/controller/controller';
 import { createUIContext } from '../../src/ui/runtime/context';
 import { createWorldEditorBusinessColumns, renderWorldSessionDetail, worldFileVersionTarget } from '../../src/ui/runtime-editor/world-browser';
 import type { WorldBrowserSession } from '../../src/ui/runtime-editor/world-browser';
-import { createEntityWorkbenchActions } from '../../src/ui/controller/author-file-actions';
 import { entityTool } from '../../src/ui/workspace/entity-workbench';
 import type { EntityDraft } from '../../src/ui/workspace/entity-document';
 import type { AuthorFileView } from '../../src/ui/workspace/author-file-versions';
@@ -82,7 +81,7 @@ it('opens an ordinary Entity under a logical key and keeps unsubmitted fields se
     const instance = f.ctrl.browseInstances.active!;
     const state = instance.state as Parameters<ReturnType<typeof entityTool>['project']>[1];
     const draft = state.tool as EntityDraft;
-    const provider = entityTool(() => createEntityWorkbenchActions(f.ctrl));
+    const provider = entityTool(() => f.ctrl.createEntityWorkbenchActions());
     const target = provider.fileVersions!(f.ctx, state)!;
     expect(target.contentId).toEqual({ mod: 'base', type: 'items', id: item.id });
     const mount = (fileView?: AuthorFileView) => {
@@ -139,7 +138,7 @@ it('uses resourceId for ordinary Entity identity and never falls back to the cur
     const resource = f.base.datapack.resourceDefinitions!.find(row => row.resourceId.startsWith('base:'))!;
     f.ctrl.openWorldBrowser(true);
     await vi.waitFor(() => expect(f.ctrl.openAuthorDeclaration(f.record, 'resourceDefinitions', resource.resourceId)).toBe(true));
-    const provider = entityTool(() => createEntityWorkbenchActions(f.ctrl));
+    const provider = entityTool(() => f.ctrl.createEntityWorkbenchActions());
     const state = f.ctrl.browseInstances.active!.state as Parameters<typeof provider.project>[1];
     const target = provider.fileVersions!(f.ctx, state)!;
     expect(target.contentId).toEqual({ mod: 'base', type: 'resourceDefinitions', id: resource.resourceId });

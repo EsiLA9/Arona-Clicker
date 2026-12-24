@@ -1,5 +1,3 @@
-import type { UIController } from '../controller/controller';
-
 export type RuntimeEditorLauncherAction = string;
 
 export interface RuntimeEditorLauncherEntry {
@@ -7,8 +5,8 @@ export interface RuntimeEditorLauncherEntry {
   readonly label: string;
   readonly action: RuntimeEditorLauncherAction;
   readonly order: number;
-  readonly isAvailable?: (ctrl: UIController) => boolean;
-  readonly onSelect?: (ctrl: UIController) => void;
+  readonly isAvailable?: () => boolean;
+  readonly onSelect?: () => void;
 }
 
 /** Runtime Editor 入口注册表：未来入口只需追加描述，不改浮窗布局与事件委托。 */

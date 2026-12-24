@@ -1,6 +1,6 @@
 import type { GameplayEncounterEnemyDef } from '../../../data-services/contracts/gameplay-map';
 import type { MapRunCardRef } from '../../contracts/map/map-cards';
-import { selectGameplayBUnitTarget } from './gameplay-b-target-selection';
+import { selectGameplayBUnitTarget, requiresPartyHpSnapshot } from './gameplay-b-target-selection';
 import { fail, type GameplayBActionPreviewInput, type GameplayBPreparedEnemyActionPreview } from './gameplay-b-action-preview-contract';
 import type { EnemyActionPreviewFacts } from './gameplay-b-preview-input';
 
@@ -35,7 +35,7 @@ export function projectEnemyActions(input: Pick<GameplayBActionPreviewInput, 'pa
           : party.map(member => member.characterId).filter(id => livingPartyIds.has(id));
         if (legalTargetCharacterIds.length > 0) {
           const preference = action.target.preference ?? 'stableOrder';
-          if (preference === 'highestMissingHpRatio' && input.partyHp === undefined) {
+          if (requiresPartyHpSnapshot(preference) && input.partyHp === undefined) {
             fail(`Action "${action.id}" requires a MapRun HP snapshot for its target preference`);
           }
           targetCharacterId = selectGameplayBUnitTarget(legalTargetCharacterIds.map(id => ({

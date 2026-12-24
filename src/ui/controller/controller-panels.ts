@@ -1,4 +1,3 @@
-import { saveActionPorts } from './controller-service-ports';
 // ============================================================
 // ui/controller-panels.ts — UI 控制器：面板桥接
 // 从 controller.ts 拆出：initSelectMode / renderSelectorPage /
@@ -228,6 +227,6 @@ export function bindSelectorCommonActions(ctrl: UIController): void {
       return;
     }
     if (!target.closest('#load-game-init')) return;
-    void handleLoad(saveActionPorts(ctrl));
+    void handleLoad(ctrl.saveActionPorts());
   });
 }

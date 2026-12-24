@@ -1,8 +1,8 @@
+import type { AuthorDiagnosticActions } from './author-file-actions';
 import { planContentChange, applyContentChange, recheckContentMove, type ContentChangeIntent, type ContentChangePlan } from '../../data-services/authoring/content-change-plan';
 import type { ContentDiagnostic, ContentQuery, DiagnosticLocation, ContentRow, QueryPage } from '../../data-services/authoring/content-query';
 import { editableWorkingFile, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { PackConfigurationDraft } from '../../data-services/datapack/pack-manager';
-import type { AuthorDiagnosticActions } from './author-file-actions';
 import { escapeHtml } from '../presentation/view-format';
 import { openAuthorNavi, type NaviRow } from './author-navi';
 import type { WorkbenchContentRuntime } from './pack-working-files';

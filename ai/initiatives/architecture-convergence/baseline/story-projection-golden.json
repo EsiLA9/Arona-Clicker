@@ -1,0 +1,240 @@
+{
+  "shippedCount": 46,
+  "shippedValid": 46,
+  "shippedDigest": "50516f0e7dd12315371761667838c65d26f3992cb9937a425a4325f6e97f5006",
+  "invalid": {
+    "ok": false,
+    "issues": [
+      {
+        "path": "nodes[0].unexpected",
+        "message": "未知字段"
+      },
+      {
+        "path": "nodes[0].content",
+        "message": "不支持符号键或不可枚举属性"
+      },
+      {
+        "path": "nodes[0].content.hidden",
+        "message": "未知字段"
+      },
+      {
+        "path": "nodes[0].content.text",
+        "message": "必须是字符串"
+      },
+      {
+        "path": "nodes[0].content.characterId",
+        "message": "引用不存在：unknown"
+      },
+      {
+        "path": "nodes[0].performance.style.font",
+        "message": "字体无效"
+      },
+      {
+        "path": "nodes[0].performance.pacing.typing",
+        "message": "节奏值不能为负数"
+      },
+      {
+        "path": "nodes[1].interaction.text",
+        "message": "必须是非空字符串"
+      },
+      {
+        "path": "nodes[1].interaction.press",
+        "message": "总按击数超出安全整数范围"
+      },
+      {
+        "path": "nodes[1].interaction.result",
+        "message": "按钮不再支持 result；请改用后续 Operation、Transfer 或移动节点"
+      },
+      {
+        "path": "nodes[2].action.effects[0].resourceId",
+        "message": "引用不存在：missing"
+      },
+      {
+        "path": "nodes[2].action.effects[0].amount.left",
+        "message": "表达式不能循环引用"
+      },
+      {
+        "path": "nodes[2].action.effects[1].target.target",
+        "message": "剧情只能授予声明为 explicit 的信息面"
+      },
+      {
+        "path": "nodes[2].action.effects[2].op",
+        "message": "未知 Story 状态动作：unknown"
+      },
+      {
+        "path": "nodes[3].action.command.content.text",
+        "message": "必须是字符串"
+      },
+      {
+        "path": "nodes[3].action.command.content.style.font",
+        "message": "字体无效"
+      },
+      {
+        "path": "nodes[3].action.command.x",
+        "message": "坐标必须在 0 到 1 之间"
+      },
+      {
+        "path": "nodes[4].interaction.card.request.owner",
+        "message": "owner 必须为字符串或全局 null"
+      },
+      {
+        "path": "nodes[4].interaction.card.request",
+        "message": "入口卡必须请求 active/card"
+      },
+      {
+        "path": "nodes[4].interaction.card.request",
+        "message": "passive Entry 不支持 card 意图"
+      },
+      {
+        "path": "nodes[4].interaction.card.request.entryId",
+        "message": "目标剧情入口不存在或类型不匹配"
+      },
+      {
+        "path": "nodes[5].interaction.options[0].result",
+        "message": "Choice option 不再支持 result；请使用 marks 与独立后续节点"
+      },
+      {
+        "path": "nodes[5].interaction.options[0].showWhen.conditions[0]",
+        "message": "条件不能循环引用"
+      },
+      {
+        "path": "nodes[5].interaction.options[0].marks[0]",
+        "message": "必须是非空字符串"
+      },
+      {
+        "path": "nodes[5].interaction.options[0].marks[0]",
+        "message": "选择标记必须是非空局部标记名"
+      },
+      {
+        "path": "extra.v.loop",
+        "message": "Extra 值不能循环引用"
+      },
+      {
+        "path": "extra",
+        "message": "Extra 值结构无效"
+      }
+    ]
+  },
+  "blank": {
+    "ok": false,
+    "issues": [
+      {
+        "path": "nodes[0].interaction.text",
+        "message": "必须是非空字符串"
+      }
+    ]
+  },
+  "draftBlank": {
+    "ok": true,
+    "story": {
+      "id": "fixture:story:projection",
+      "name": "Projection",
+      "startContext": {
+        "type": "area",
+        "areaId": "fixture:area:home"
+      },
+      "nodes": [
+        {
+          "id": "button",
+          "type": "click",
+          "stageId": "s",
+          "interaction": {
+            "kind": "button",
+            "text": " "
+          }
+        }
+      ],
+      "stages": {
+        "s": {
+          "advance": "input"
+        }
+      }
+    }
+  },
+  "textIssues": [
+    {
+      "path": "nodes[0].interaction.text",
+      "message": "必须是非空字符串",
+      "nodeId": "button"
+    }
+  ],
+  "validResult": {
+    "ok": true,
+    "story": {
+      "id": "fixture:story:projection",
+      "name": "Projection",
+      "startContext": {
+        "type": "area",
+        "areaId": "fixture:area:home"
+      },
+      "nodes": [
+        {
+          "id": "button",
+          "type": "click",
+          "stageId": "s",
+          "interaction": {
+            "kind": "button",
+            "text": "OK",
+            "press": {
+              "base": 1,
+              "rand": 1
+            }
+          }
+        },
+        {
+          "id": "loop",
+          "type": "transfer",
+          "transfer": {
+            "mode": "goto",
+            "storyId": "fixture:story:projection"
+          }
+        }
+      ],
+      "stages": {
+        "s": {
+          "advance": "input"
+        }
+      }
+    }
+  },
+  "retired": true,
+  "retiredProjection": {
+    "ok": true,
+    "story": {
+      "id": "fixture:story:projection",
+      "name": "Projection",
+      "startContext": {
+        "type": "area",
+        "areaId": "fixture:area:home"
+      },
+      "nodes": [
+        {
+          "id": "button",
+          "type": "click",
+          "stageId": "s",
+          "interaction": {
+            "kind": "button",
+            "text": "OK",
+            "press": {
+              "base": 1,
+              "rand": 1
+            }
+          }
+        },
+        {
+          "id": "loop",
+          "type": "transfer",
+          "transfer": {
+            "mode": "goto",
+            "storyId": "fixture:story:projection"
+          }
+        }
+      ],
+      "stages": {
+        "s": {
+          "advance": "input"
+        }
+      }
+    }
+  }
+}

@@ -14,9 +14,29 @@ export async function runGameShopProof(api){
  const expect=async(kind,mode='next')=>wait(async()=>{const s=await state();return s.route.kind===kind&&s.renderer===mode&&(kind!=='shop'||mode!=='next'||s.root)&&s},'actual '+kind+'/'+mode,12000);
  async function snap(name){await clean();await settle();const s=await state(),file=prefix+'-'+name+'.png';await writeFile(file,Buffer.from((await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false})).data,'base64'),{flag:'wx'});evidence.push({name,file,...s});console.log('SHOP',name,JSON.stringify({route:s.route,area:s.area,credit:s.credit,drink:s.drink,premium:s.premium,workspace:s.workspace?.lines,revision:s.workspace?.revision,focus:s.focus,checkout:s.checkout,receipt:s.receipt?.operationId}));return s}
  async function prefer(mode){if(!await available('[data-theme-lab]'))await clickVisible('#theme-palette-btn');await clickVisible('[data-theme-lab]');await clickVisible('.theme-lab [data-pipeline='+mode+']');await clickVisible('.theme-lab [data-close]');await clean()}
- async function enter(target){const node='[data-init-select='+q(target)+']';await wait(()=>available(node),'real world node '+target);await evaluate('document.querySelector('+q(node)+').focus()');for(const type of ['rawKeyDown','keyUp'])await send('Input.dispatchKeyEvent',{type,key:'Enter',code:'Enter',windowsVirtualKeyCode:13});if(await available('[data-init-purchase='+q(target)+']'))await clickVisible('[data-init-purchase='+q(target)+']');if(await available('[data-init='+q(target)+']:not([data-init-confirm])'))await clickVisible('[data-init='+q(target)+']:not([data-init-confirm])');await clickVisible('[data-init='+q(target)+'][data-init-confirm]');await wait(async()=> (await state()).init===target,'real world enter');await clean()}
+ async function enter(target){
+   const node='[data-init-select='+q(target)+']',buy='[data-init-purchase='+q(target)+']',open='[data-init='+q(target)+']:not([data-init-confirm])';
+   await wait(()=>available(node),'real world node '+target);await clean();await evaluate('document.querySelector('+q(node)+').focus()');
+   for(const type of ['rawKeyDown','keyUp'])await send('Input.dispatchKeyEvent',{type,key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+   try {await wait(async()=>await available(buy)||await available(open),'purchase or open '+target,4500);}
+   catch(err){console.log('actual-world-detail',await evaluate("document.querySelector('[data-selector-detail]')?.innerText"),await evaluate("document.body.innerText.slice(-900)"));throw err;}
+   if(await available(buy))await clickVisible(buy);
+   await clickVisible(open);await clean();await clickVisible('[data-init='+q(target)+'][data-init-confirm]');
+   await wait(async()=> (await state()).init===target,'real world enter');await clean()
+ }
  await enterOffice(api);await prefer('next');for(let i=0;i<120;i++){const s=await state();if(!s.blocked&&await available('[data-area-workspace-open]'))break;for(const c of ['[data-story-choice]:not([disabled])','[data-send]:not([disabled])']){if(!await available(c))continue;if(c.includes('data-send')&&s.mode==='idle')break;await clickVisible(c);break;}await new Promise(r=>setTimeout(r,250))}
- await clickVisible('[data-topbar-action=world-lines]');await wait(()=>available('[data-park-current-init]'),'live office park action');await clickVisible('[data-park-current-init]');await wait(async()=> !(await state()).init,'real park office');await clean();
+ await clickVisible('[data-topbar-action=world-lines]');await clean();
+ // Parking is a command on an open world's overview, not a toolbar action on the entire graph.
+ if (!await available('[data-park-current-init]')) {
+   const office='base:init:schale_office', node='[data-init-select='+q(office)+']';
+   await wait(()=>available(node),'active Office graph node');
+   await evaluate('document.querySelector('+q(node)+').focus()');
+   for (const type of ['rawKeyDown','keyUp']) await send('Input.dispatchKeyEvent',{type,key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+   const open='[data-init='+q(office)+']:not([data-init-confirm])';
+   await wait(()=>available(open),'active Office details');
+   await clickVisible(open);await clean();
+ }
+ await wait(()=>available('[data-park-current-init]'),'live office park action');await clickVisible('[data-park-current-init]');await wait(async()=> !(await state()).init,'real park office');await clean();
  if(await available('[data-selector-init-overview-back]'))await clickVisible('[data-selector-init-overview-back]');await enter(init);assert.equal((await state()).area,area);
  for(const id of [a,spot]){if((await evaluate('__ui.game.getView().spotLevels['+q(id)+']??0'))<1){await clickVisible('[data-next-area-right] [data-upgrade='+q(id)+']');await wait(()=>evaluate('(__ui.game.getView().spotLevels['+q(id)+']??0)>0'),'real free facility')}}
  await clickVisible('[data-area-workspace-open]');await expect('area');await clean();await clickVisible('[data-next-area-right] [data-next-spot-focus='+q(spot)+']');await wait(async()=> (await state()).focus===spot,'real focused shop spot');await clean();

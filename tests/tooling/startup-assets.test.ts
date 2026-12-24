@@ -59,7 +59,9 @@ describe('startup asset delivery', () => {
       ['map-workspace', '.map-workspace__feed'],
       ['area-map', '.area-map-viewport'],
       ['user-theme-editor', '.theme-layer-manager'],
-      ['codex', '.coll-summary'],
+      // Next can recolor this component before its layout stylesheet is requested.
+      // The standalone layout rule still lives only in the lazy Codex module.
+      ['codex', '.coll-summary {'],
     ]) {
       expect(css).not.toContain(selector);
       expect(entries).toContain(`import("/src/ui/css/${name}.css")`);

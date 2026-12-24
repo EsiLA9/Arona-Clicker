@@ -18,7 +18,6 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original bytes and keeps 
       import { writeResourceDefinition } from './src/data-services/datapack/resource-definition-working';
       import { writeZipArchive } from './src/data-services/archive/archive-writer';
       import { openPackWorkingFiles } from './src/ui/workspace/pack-working-files';
-      import { createAuthorFileActions } from './src/ui/controller/author-file-actions';
       import { ModalManager } from './src/ui/interaction/modal';
       import { workingFileText } from './src/data-services/datapack/working-copy';
       import { UIController } from './src/ui/controller/controller';
@@ -338,7 +337,7 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original bytes and keeps 
           await find('[data-entity-field="name"]',n=>n?.value==='Second unsubmitted');
           check(!popup('[data-entity-retain]')&&!popup('[data-entity-discard]'),'unchanged neighbor acquired a false conflict');
 
-          openPackWorkingFiles(createAuthorFileActions(controller),runtime,id);
+          openPackWorkingFiles(controller.createAuthorFileActions(),runtime,id);
           const files=await find('[data-working-file]');
           files.value=notes;
           files.dispatchEvent(new Event('change',{bubbles:true}));

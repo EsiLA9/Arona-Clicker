@@ -1,20 +1,62 @@
+import { resetPanelSessionState } from '../workspace/panel-state';
+import { refreshRecordAchievementGroups,renderAchievementGroups } from '../components/shared/service-workspace';
+import { type ShopActionPort } from "./controller-actions-shop";
+import { type GachaActionPort } from "./controller-actions-gacha";
+import { type GachaOfferPort } from "./controller-gacha-feedback";
+import { type VariantTrainingActionPort } from "./controller-actions-variant-training";
+import { type InventoryActionPort } from "./controller-actions-inventory";
+import { type AreaActionPort } from "./controller-actions-area";
+import { type SpotActionPort } from "./controller-actions-spot";
+import { createInventoryWorkspaceState } from "../utilities/inventory-view";
+import { type StoryActionPort } from "./controller-actions-story";
+import { runConfirmedStoryReplay } from "./story-replay-delivery";
+import { type ContactActionPort } from "./controller-actions-contacts";
+import { bindContactsActions } from "./controller-actions-contacts";
+import { type GrowthActionPort } from "./controller-actions-growth";
+import { bindGrowthActions } from "./controller-actions-growth";
+import { bindCommerceEntries } from "./controller-actions-gacha";
+import { bindLegacyShopActions } from "./controller-actions-shop";
+import { nextContactBlocked } from "../components/character/next-contacts-page";
+import { patchCharacterCultivation } from "../components/character/character-cultivation";
+import { type AreaMapHost } from "../workspace/area-map-controller";
+import { renderAreaNavigationContent } from "../columns/area-navigation";
+import { reconcileAreaMapDOM } from "../workspace/area-map-dom";
+import { type EntityWorkbenchActions } from "../workspace/entity-sources";
+import { type AuthorFileActions, type AuthorDiagnosticActions } from "../workspace/author-file-actions";
+import { markdownProviderKey } from "../workspace/author-markdown-workbench";
+import { openExactPackWorkingFile } from "../workspace/pack-working-files";
+import { handleSave, handleLoad, type SaveActionPorts } from "./controller-save";
+import { type NextSavesPorts } from "./next-saves-actions";
+import { type NextDatapackPorts } from "../components/shared/next-datapack-page";
+import { type DatapackBindingPorts } from "./controller-actions-datapack";
+import { nextScrollOwner, createNextScrollMemory } from "../workspace/next-scroll";
+import { runtimeEditorHasUnsavedChanges } from "../runtime-editor/state";
+import { openAuthorDiagnosticReview } from "../workspace/author-diagnostic-review";
+import { type NextPageBindings } from "../workspace/game-page-contracts";
+import { bindNextAreaActions } from "./controller-actions-next-area";
+import { bindNextShopActions } from "./controller-actions-shop";
+import { bindNextGachaActions } from "./controller-actions-gacha";
+import { bindNextInventoryPage } from "./controller-actions-inventory";
+import { bindNextStoryWorkspace } from "../components/story/next-story-workspace";
+import { bindNextSettingsPage } from "../components/settings/next-settings-page";
+import { bindNextDatapackPage } from "../components/shared/next-datapack-page";
+import { bindNextSavesPage } from "./next-saves-actions";
+import { bindNextRecordsActions } from "../components/shared/next-records-page";
+import { bindNextAreaMapPositions } from "../components/map/next-area-map-page";
+import { bindNextShopPositions } from "../components/inventory/next-shop-page";
+import { bindNextGachaPositions } from "../components/character/next-gacha-page";
 import { mountAuthorDiagnosticReview } from '../workspace/author-diagnostic-review';
 import { mountEditorWorkbench } from '../workspace/editor-workbench-host';
-import { createAuthorFileActions, createAuthorDiagnosticActions, createEntityWorkbenchActions } from './author-file-actions';
 import { bindRuntimeDatapackEditorActions,syncRuntimeEditorCreateActions } from '../runtime-editor/actions';
 import { openCollectionModal } from '../components/inventory/collection-modal';
 import { handleResetSavedGame } from './controller-save';
 import { openUserThemeEditor as openUserThemeEditorImpl } from './user-theme-dialog';
-import { createAreaMapHost } from './area-map-host';
 import { mountWorkspacePage } from '../workspace/page-mount-transaction';
 import { refreshBoundRegion, repaintRegionRows, type RegionRefreshPort } from '../workspace/player-region-refresh';
 import { ChatSurfaceCoordinator, restoreFormalStoryChannel } from '../presentation/chat-surface-coordinator';
 import { syncEditorThemeControls } from './editor-theme-controls';
 import { SettingsPackSelection, prepareServicePageFacts } from '../workspace/system-page-state';
 import { UiSessionLifetime } from './ui-session-lifetime';
-import { datapackBindingPorts, saveActionPorts } from './controller-service-ports';
-import { createGachaOfferActions, createVariantTrainingActions, createInventoryActions, createAreaActions, createSpotActions, createStoryActions, bindCharacterCommerceActions } from './action-ports';
-import { createNextPageBindings } from './next-page-bindings';
 import { gamePageRenderers } from '../workspace/game-page-renderers';
 import { createPanelState } from '../workspace/panel-state';
 import { resolveAppRoute } from '../workspace/app-route';
@@ -121,10 +163,6 @@ import type { SelectorMountPlan } from '../navigation/selector-contracts';
 import { ImportExportService } from '../utilities/import-export';
 import {
   computeRevealFingerprint,
-  refreshAchievementRows,
-  refreshRevealIfChanged as refreshRevealIfChangedImpl,
-  refreshLight as refreshLightImpl,
-  resetSessionPanel as resetSessionPanelImpl,
   trimHistory as trimHistoryImpl,
   withHistories as withHistoriesImpl,
   restoreHistories as restoreHistoriesImpl,
@@ -375,10 +413,461 @@ function releaseUiResources(releases: ReadonlyArray<() => void>): void {
   }
 }
 
+const saveActions=new WeakMap<object,SaveActionPorts>();
+const savePositions=createNextScrollMemory<object>();
+const packPositions=createNextScrollMemory<object>();
+
 export class UIController {
+  // Local composition roots: only scoped leaf ports leave the controller.
+  createShopActions():ShopActionPort {
+    const ctrl=this;
+  return {
+    root:ctrl.root, currentShop:()=>ctrl.panelState.workspace?.type==='shop'?ctrl.panelState.workspace:undefined,
+    labels:()=>({nameOf:createUIContext(ctrl.game).nameOf}),
+    checkout:confirmation=>ctrl.commands.checkoutShop(confirmation),
+    getShop:id=>ctrl.game.shopService.getShop(id),
+    availability:(shop,spot,entry)=>ctrl.game.shopService.availability(shop,spot,entry),
+    toast:(...args)=>ctrl.toast.show(...args), requestRefresh:(...args)=>ctrl.requestShopWorkspaceRefresh(...args),
+    flush:()=>ctrl.flushUIUpdates(), leave:()=>ctrl.disposeShopWorkspace(),
+  };
+}
+
+  createGachaOfferActions():GachaOfferPort {
+    const ctrl=this;
+  return {pull:confirmation=>ctrl.commands.pullGacha(confirmation),
+    variantName:id=>ctrl.game.rosterSystem.getVariant(id)?.displayName,
+    toast:(...args)=>ctrl.toast.show(...args), pushChat:entry=>ctrl.pushChat(entry)};
+}
+
+  createGachaActions():GachaActionPort {
+    const ctrl=this;
+  return {...ctrl.createGachaOfferActions(),root:ctrl.root,currentVisit:()=>ctrl.panelState.nextGacha,
+    surface:()=>ctrl.getCurrentSurfaceToken(),isCurrent:token=>ctrl.isSurfaceCurrent(token,false),
+    mounted:()=>ctrl.isNextPageMounted('gacha'),modalOpen:()=>ctrl.modal.isOpen(),
+    leave:()=>ctrl.returnFromNextGacha(),render:()=>ctrl.render(),
+    labels:()=>({nameOf:createUIContext(ctrl.game).nameOf}),worldProgressId:()=>ctrl.game.state.worldProgressId??null};
+}
+
+  createVariantTrainingActions():VariantTrainingActionPort {
+    const ctrl=this;
+  return {root:ctrl.root,withStyles:(button,open)=>withSurfaceStyles(ctrl,'map',button,open),
+    spot:id=>ctrl.game.world.spots.get(id),currentAreaId:()=>ctrl.game.getView().currentAreaId,
+    utilityKnown:spot=>getSpotReveal(createUIContext(ctrl.game),spot).utilityKnown,
+    functionalities:spot=>ctrl.game.spotFunctionalitySystem.functionalitiesOf(spot,ctrl.game.state),
+    conditionMet:condition=>ctrl.game.conditionSystem.evaluateGroup(condition,ctrl.game.state),
+    enter:(spotId,functionalityId)=>ctrl.commands.enterVariantTraining(spotId,functionalityId),
+    showMap:runId=>{ctrl.panelState.mapEntrySource=undefined;ctrl.enterWorkspaceRoute({kind:'map',runId});ctrl.render();},
+    toast:(...args)=>ctrl.toast.show(...args)};
+}
+
+  createInventoryActions():InventoryActionPort {
+    const ctrl=this;
+  return {
+    root:ctrl.root,
+    workspace:()=>ctrl.panelState.inventoryWorkspace??=createInventoryWorkspaceState(),
+    items:()=>ctrl.game.registry.items,inventory:()=>ctrl.game.getView().inventory,
+    itemVisible:id=>ctrl.game.getView().visibility.items[id]!==false,
+    canUse:id=>{
+      const item=ctrl.game.registry.items.get(id);
+      return !!item&&item.type==='consumable'&&(ctrl.game.state.inventory[id]??0)>0&&
+        (!item.useCondition||ctrl.game.conditionSystem.evaluateGroup(item.useCondition,ctrl.game.state));
+    },
+    useItem:id=>ctrl.commands.useItem(id),
+    modal:{isOpen:()=>ctrl.modal.isOpen(),open:options=>ctrl.modal.open(options),close:()=>ctrl.modal.close()},
+    surface:()=>ctrl.getCurrentSurfaceToken(),isCurrent:token=>ctrl.isSurfaceCurrent(token,false),
+    worldGeneration:()=>ctrl.game.getWorldGeneration(),mounted:()=>ctrl.isNextPageMounted('service:inventory'),
+    openInventory:()=>{if(ctrl.panelState.workspace)ctrl.disposeWorkspace();ctrl.navigateToService('inventory');ctrl.render();},
+    toast:(...args)=>ctrl.toast.show(...args),render:()=>ctrl.render(),
+    refreshItemColumn:button=>{if(!ctrl.refreshColumnContaining(button))ctrl.refreshPanels(['right']);},
+  };
+}
+
+  createAreaActions():AreaActionPort {
+    const ctrl=this;
+  return {root:ctrl.root,state:{
+    get service(){return ctrl.panelState.service;},
+    get workspaceNavigation(){return ctrl.panelState.workspaceNavigation;},
+    get conversationVariantId(){return ctrl.panelState.conversationVariantId;},
+    set conversationVariantId(value){ctrl.panelState.conversationVariantId=value;},
+    get centerTab(){return ctrl.panelState.centerTab;},set centerTab(value){ctrl.panelState.centerTab=value;},
+    get storyGate(){return ctrl.panelState.storyGate;},set storyGate(value){ctrl.panelState.storyGate=value;},
+  },
+    hasWorkspace:()=>!!ctrl.panelState.workspace,
+    allowed:intent=>getForegroundInteractionStatus(ctrl.game,ctrl.panelState,intent,
+      intent==='openAreaOverview'?{confirmation:ctrl.modal.isOpen()}:{}).allowed,
+    currentAreaId:()=>ctrl.game.getView().currentAreaId,areaName:id=>ctrl.game.world.areas.get(id)?.name,
+    playback:owner=>ctrl.game.story.getPlaybackView(owner),deliveries:id=>ctrl.game.story.getAreaStoryDeliveries(id),
+    activeChannel:()=>ctrl.game.story.getActiveStoryChannel(),
+    commands:{
+      travelToArea:id=>ctrl.commands.travelToArea(id),
+      acceptAreaStoryDelivery:(...args)=>ctrl.commands.acceptAreaStoryDelivery(...args),
+      recordUiDiagnostic:(...args)=>ctrl.commands.recordUiDiagnostic(...args),
+    },toast:(...args)=>ctrl.toast.show(...args),pushTravel:notice=>ctrl.pendingTravelChats.push(notice),
+    refreshPanels:parts=>ctrl.refreshPanels(parts),refreshChatPanel:()=>ctrl.refreshChatPanel(),
+    enterWorkspaceRoute:route=>{ctrl.enterWorkspaceRoute(route);},
+    returnFromAreaWorkspace:()=>ctrl.returnFromAreaWorkspace(),
+    returnFromAreaWorkspaceForStory:owner=>ctrl.returnFromAreaWorkspaceForStory(owner),
+    render:()=>ctrl.render(),deliverPendingRewardsBeforeStory:()=>ctrl.deliverPendingRewardsBeforeStory(),
+    scheduleRender:()=>ctrl.scheduleRender(),forceToBottom:()=>ctrl.scroll.forceToBottom(),
+  };
+}
+
+  createSpotActions():SpotActionPort {
+    const ctrl=this;
+  return {root:ctrl.root,state:{
+    get workspaceNavigation(){return ctrl.panelState.workspaceNavigation;},
+    get nextAreaEnhancementId(){return ctrl.panelState.nextAreaEnhancementId;},
+    get nextAreaEnhancementFeedback(){return ctrl.panelState.nextAreaEnhancementFeedback;},
+    set nextAreaEnhancementFeedback(value){ctrl.panelState.nextAreaEnhancementFeedback=value;},
+  },facts:()=>{
+      const {progressId,worldProgressId,currentAreaId,spotLevels,activeInit}=ctrl.game.state;
+      return {progressId,worldProgressId,currentAreaId,spotLevels,activeInit};
+    },
+    spotName:id=>ctrl.game.world.spots.get(id)?.name,enhancementName:id=>ctrl.game.registry.enhancements.get(id)?.name,
+    spotLevel:id=>ctrl.game.getView().spotLevels[id]??0,hasFunctionality:(id,kind)=>{
+      const spot=ctrl.game.world.spots.get(id);
+      return !!spot&&ctrl.game.spotFunctionalitySystem.hasFunctionality(spot,ctrl.game.state,kind);
+    },
+    paymentOptions:(id,action)=>ctrl.game.spot.getPaymentOptions(id,action),
+    labelContext:()=>({nameOf:createUIContext(ctrl.game).nameOf}),
+    modal:{closeIfOriginLost:()=>ctrl.modal.closeIfOriginLost(),open:options=>ctrl.modal.open(options),
+      owns:button=>ctrl.modal.owns(button),close:()=>ctrl.modal.close()},
+    decoratePortal:owner=>ctrl.gamePagePortalDecorator(owner),
+    commands:{unlockSpot:(...args)=>ctrl.commands.unlockSpot(...args),upgradeSpot:(...args)=>ctrl.commands.upgradeSpot(...args),
+      purchaseEnhancement:id=>ctrl.commands.purchaseEnhancement(id),collectSpotResource:(...args)=>ctrl.commands.collectSpotResource(...args)},
+    surface:()=>ctrl.getCurrentSurfaceToken(),isCurrent:(token,mounted)=>ctrl.isSurfaceCurrent(token,mounted),
+    worldGeneration:()=>ctrl.game.getWorldGeneration(),toast:(...args)=>ctrl.toast.show(...args),
+    refreshCurrentAreaNav:reason=>ctrl.refreshCurrentAreaNav(reason),
+    refreshCurrentSpotCards:reason=>ctrl.refreshCurrentSpotCards(reason),
+    refreshCurrentEnhancementCards:reason=>ctrl.refreshCurrentEnhancementCards(reason),
+    refreshColumnContaining:button=>ctrl.refreshColumnContaining(button),refreshPanels:parts=>ctrl.refreshPanels(parts),
+    isNextPlayPageMounted:()=>ctrl.isNextPlayPageMounted(),openEnhancementManager:()=>ctrl.openEnhancementManager(),
+    openGlobalEnhancementSelect:()=>ctrl.openGlobalEnhancementSelect(),parkInit:()=>ctrl.parkInit(),
+    previewRetireInitRun:id=>ctrl.previewRetireInitRun(id),
+  };
+}
+
+  createStoryActions():StoryActionPort {
+    const ctrl=this;
+  return {root:ctrl.root,
+    conversationOwner:()=>ctrl.panelState.conversationVariantId,
+    selectConversation:owner=>{ctrl.panelState.conversationVariantId=owner;},
+    gate:{get:()=>ctrl.panelState.storyGate,set:value=>{ctrl.panelState.storyGate=value;}},
+    workspace:()=>ctrl.panelState.workspace?.type==='story'?ctrl.panelState.workspace:undefined,
+    hasActiveReplay:()=>!!ctrl.panelState.storyReplay&&!ctrl.panelState.storyReplay.completed,
+    allowedChannel:(owner,replayId)=>{
+      if(!ctrl.panelState.storyReplay||ctrl.panelState.storyReplay.completed)return !replayId;
+      const session=resolveStoryPresentationSession(ctrl.game,ctrl.panelState,owner);
+      return !!replayId&&session.replayId===replayId&&session.kind!=='unavailable'&&!session.readOnly;
+    },
+    bannerBlocking:(owner,replayId)=>ctrl.chat.bannerBlocking({...ctrl.panelState,conversationVariantId:owner},replayId),
+    activeGate:(owner,replayId)=>!!ctrl.chat.activeGate({...ctrl.panelState,conversationVariantId:owner},replayId),
+    surface:()=>ctrl.getCurrentSurfaceToken(),isCurrent:token=>ctrl.isSurfaceCurrent(token,false),
+    worldGeneration:()=>ctrl.game.getWorldGeneration(),storyEntry:id=>ctrl.game.registry.storyEntries.get(id),
+    startContext:id=>ctrl.game.registry.stories.get(id)?.startContext,
+    playback:owner=>ctrl.game.story.getPlaybackView(owner),replayPlayback:id=>ctrl.game.story.getReplayPlaybackView(id),
+    replayView:id=>ctrl.game.story.getReplayStoryView(id),
+    storyView:owner=>owner?ctrl.game.getStoryView(owner):ctrl.game.getView().currentStory,
+    replayStatus:id=>ctrl.game.story.getStoryReplayStatus(id),storyDirectory:()=>ctrl.game.story.getStoryDirectory(),
+    activeInit:()=>ctrl.game.getView().activeInit??undefined,
+    commands:{
+      recordUiDiagnostic:(...args)=>ctrl.commands.recordUiDiagnostic(...args),
+      startActiveStory:(...args)=>ctrl.commands.startActiveStory(...args),
+      startCardStory:(...args)=>ctrl.commands.startCardStory(...args),
+      startReplayEntry:(...args)=>ctrl.commands.startReplayEntry(...args),
+      triggerPassiveStory:(...args)=>ctrl.commands.triggerPassiveStory(...args),
+      clickSend:(...args)=>ctrl.commands.clickSend(...args),continueStory:(...args)=>ctrl.commands.continueStory(...args),
+      submitStoryInput:(...args)=>ctrl.commands.submitStoryInput(...args),
+      accelerateStoryPresentation:(...args)=>ctrl.commands.accelerateStoryPresentation(...args),
+      continueReplayStory:(...args)=>ctrl.commands.continueReplayStory(...args),
+      submitReplayStoryInput:(...args)=>ctrl.commands.submitReplayStoryInput(...args),
+      accelerateReplayStoryPresentation:(...args)=>ctrl.commands.accelerateReplayStoryPresentation(...args),
+    },
+    confirmReplay:(id,owner)=>runConfirmedStoryReplay(ctrl,()=>ctrl.deliverPendingRewardsBeforeStory(),()=>ctrl.commands.replayStory(id,owner)),
+    disposeWorkspace:()=>ctrl.disposeWorkspace(),openStoryWorkspace:options=>{ctrl.openStoryWorkspace(options);},
+    refreshPanels:panels=>ctrl.refreshPanels(panels),refreshChatPanel:()=>ctrl.refreshChatPanel(),
+    flushUIUpdates:()=>ctrl.flushUIUpdates(),deliverPendingRewardsBeforeStory:()=>ctrl.deliverPendingRewardsBeforeStory(),
+    render:()=>ctrl.render(),toast:(...args)=>ctrl.toast.show(...args),
+  };
+}
+
+  createContactActions():ContactActionPort {
+    const ctrl=this;
+  return {root:ctrl.root,state:{
+    get leftTab(){return ctrl.panelState.leftTab;},set leftTab(value){ctrl.panelState.leftTab=value;},
+    get centerTab(){return ctrl.panelState.centerTab;},set centerTab(value){ctrl.panelState.centerTab=value;},
+    get rightTab(){return ctrl.panelState.rightTab;},set rightTab(value){ctrl.panelState.rightTab=value;},
+    get conversationVariantId(){return ctrl.panelState.conversationVariantId;},
+    set conversationVariantId(value){ctrl.panelState.conversationVariantId=value;},
+    get selectedVariantId(){return ctrl.panelState.selectedVariantId;},
+    set selectedVariantId(value){ctrl.panelState.selectedVariantId=value;},
+    get storyGate(){return ctrl.panelState.storyGate;},set storyGate(value){ctrl.panelState.storyGate=value;},
+    get workspace(){const w=ctrl.panelState.workspace;return w?.type==='contacts'||w?.type==='story'?w:w?{type:w.type}:undefined;},
+  },commands:{
+    activateStorySpace:(...args)=>ctrl.commands.activateStorySpace(...args),
+    triggerAffectionPush:id=>ctrl.commands.triggerAffectionPush(id),markChatRead:id=>ctrl.commands.markChatRead(id),
+  },
+    modalOpen:()=>ctrl.modal.isOpen(),valid:id=>nextContactValid(createUIContext(ctrl.game),id),
+    blocked:()=>!!nextContactBlocked(createUIContext(ctrl.game),ctrl.panelState),
+    isOwned:id=>ctrl.game.rosterSystem.isOwned(ctrl.game.state,id),hasStory:id=>!!ctrl.game.getStoryView(id),
+    readyStepCount:id=>ctrl.game.story.readyStepCount(id),selectContactsVariant:id=>ctrl.selectContactsVariant(id),
+    openCharacterWorkspace:id=>ctrl.openCharacterWorkspace(id),disposeWorkspace:()=>ctrl.disposeWorkspace(),
+    forceToBottom:()=>ctrl.scroll.forceToBottom(),refreshPanels:panels=>ctrl.refreshPanels(panels),
+    refreshWorkspace:()=>ctrl.refreshWorkspace(),render:()=>ctrl.render(),
+  };
+}
+
+  createGrowthActions():GrowthActionPort {
+    const ctrl=this;
+  return {root:ctrl.root,selectedVariant:()=>ctrl.panelState.selectedVariantId,
+    isNextContacts:()=>ctrl.isNextPlayPageMounted()&&ctrl.panelState.workspace?.type==='contacts',
+    cultivation:id=>ctrl.game.rosterSystem.cultivationOf(ctrl.game.state,id),
+    level:id=>ctrl.game.rosterSystem.getOwned(ctrl.game.state,id)?.level??0,
+    affection:id=>ctrl.game.rosterSystem.affectionLevelOf(ctrl.game.state,id),
+    patchCultivation:(host,id,view)=>patchCharacterCultivation(createUIContext(ctrl.game),host,id,view),
+    labels:()=>({nameOf:createUIContext(ctrl.game).nameOf}),
+    commands:{
+      equipEquipment:(...args)=>ctrl.commands.equipEquipment(...args),unequipEquipment:id=>ctrl.commands.unequipEquipment(id),
+      equipGear:(...args)=>ctrl.commands.equipGear(...args),feedGearExp:(...args)=>ctrl.commands.feedGearExp(...args),
+      upgradeGearTier:(...args)=>ctrl.commands.upgradeGearTier(...args),addExp:(...args)=>ctrl.commands.addExp(...args),
+      addAffectionExp:(...args)=>ctrl.commands.addAffectionExp(...args),
+      quoteStar:id=>ctrl.commands.quoteStar(id),breakthroughStar:confirmation=>ctrl.commands.breakthroughStar(confirmation),
+    },surface:()=>ctrl.getCurrentSurfaceToken(),isCurrent:token=>ctrl.isSurfaceCurrent(token),
+    toast:(...args)=>ctrl.toast.show(...args),refreshCharacterColumns:id=>ctrl.refreshCharacterColumns(id),
+    refreshPanels:panels=>ctrl.refreshPanels(panels),
+  };
+}
+
+  bindCharacterCommerceActions(scope:ParentNode=this.root):void {
+    const ctrl=this;
+  bindContactsActions(ctrl.createContactActions(),scope);
+  bindGrowthActions(ctrl.createGrowthActions(),scope);
+  bindCommerceEntries({openGacha:()=>ctrl.openGachaModal(),openSpotGacha:(id,button)=>ctrl.openSpotGachaModal(id,button),
+    openSpotShop:id=>ctrl.openSpotShopModal(id),bindLegacyPulls:buttons=>ctrl.bindGachaButtons(buttons)},scope);
+  bindLegacyShopActions({...ctrl.createShopActions(),surface:()=>ctrl.getCurrentSurfaceToken(),
+    isCurrent:token=>ctrl.isSurfaceCurrent(token),modal:{open:options=>ctrl.modal.open(options),close:()=>ctrl.modal.close()}},scope);
+}
+
+  createAreaMapHost():AreaMapHost {
+    const c=this;
+  return {get root(){return c.root;},get started(){return c.started;},panelState:{
+    get areaMapSession(){return c.panelState.areaMapSession;},set areaMapSession(v){c.panelState.areaMapSession=v;},
+    get workspaceNavigation(){return c.panelState.workspaceNavigation;},set workspaceNavigation(v){c.panelState.workspaceNavigation=v;},
+    get nextAreaSpotId(){return c.panelState.nextAreaSpotId;},set nextAreaSpotId(v){c.panelState.nextAreaSpotId=v;},
+    get service(){return c.panelState.service;},set service(v){c.panelState.service=v;},
+    get leftTab(){return c.panelState.leftTab;},set leftTab(v){c.panelState.leftTab=v;},
+    get centerTab(){return c.panelState.centerTab;},set centerTab(v){c.panelState.centerTab=v;},
+    get rightTab(){return c.panelState.rightTab;},set rightTab(v){c.panelState.rightTab=v;},
+    get selectedVariantId(){return c.panelState.selectedVariantId;},set selectedVariantId(v){c.panelState.selectedVariantId=v;},
+    get conversationVariantId(){return c.panelState.conversationVariantId;},set conversationVariantId(v){c.panelState.conversationVariantId=v;},
+    hasWorkspace:()=>!!c.panelState.workspace,clearWorkspace:()=>{c.panelState.workspace=undefined;},
+  },get areaMap(){return c.game.areaMap;},generation:()=>c.game.getWorldGeneration(),
+  locationFacts:()=>({currentAreaId:c.game.state.currentAreaId,activeInit:c.game.state.activeInit}),
+  spot:id=>{const spot=c.game.world.spots.get(id);return spot?{id:spot.id,areaId:spot.areaId}:undefined;},
+  spotVisible:id=>{const spot=c.game.world.spots.get(id);return !!spot&&getSpotReveal(createUIContext(c.game),spot).stage!=='invisible';},
+  areaName:id=>c.game.world.areas.get(id)?.name,playback:owner=>c.game.story.getPlaybackView(owner),
+  commands:{openAreaMapFromArea:id=>c.commands.openAreaMapFromArea(id),openCollectedAreaMap:index=>c.commands.openCollectedAreaMap(index),
+    closeAreaMapSession:()=>c.commands.closeAreaMapSession(),observeAreaMapSession:ids=>c.commands.observeAreaMapSession(ids),
+    openAreaMapFromNode:(...args)=>c.commands.openAreaMapFromNode(...args),travelToArea:id=>c.commands.travelToArea(id)},
+  admission:(intent,submitting)=>getForegroundInteractionStatus(c.game,c.panelState,intent,{confirmation:c.modal.isOpen(),submitting}).allowed,
+  isNextPageMounted:key=>c.isNextPageMounted(key),isNextPlayPageMounted:()=>c.isNextPlayPageMounted(),packInteractionBlocked:()=>c.packInteractionBlocked(),
+  workspaceLocation:()=>c.workspaceLocation(),enterWorkspaceRoute:route=>c.enterWorkspaceRoute(route),render:()=>c.render(),
+  scheduleRender:()=>c.scheduleRender(),flushUIUpdates:()=>c.flushUIUpdates(),requestUIUpdate:request=>c.requestUIUpdate(request),
+  refreshNext:(parts,factsOnly)=>c.refreshMountedNextGamePage(undefined,parts,factsOnly),
+  reconcileLegacy:(session,allowed)=>reconcileAreaMapDOM(c.root,createUIContext(c.game),c.panelState,session,c.popovers,allowed),
+  renderLeft:()=>renderAreaNavigationContent(createUIContext(c.game),c.panelState),
+  bindLeft:element=>{bindInventoryActions(c.createInventoryActions(),element);bindAreaActions(c.createAreaActions(),element);bindSpotActions(c.createSpotActions(),element);bindEntityPresentationActions(createEntityPresentationActions(c),element);},
+  dismiss:node=>c.popovers.dismissBeforeRootMutation(node),retain:()=>c.popovers.retainIfAnchored(),
+  withStyles:(trigger,open)=>withSurfaceStyles(c,'area-map',trigger,open),pushTravel:notice=>{c.pendingTravelChats.push(notice);}};
+}
+
+  createAuthorFileActions():AuthorFileActions {
+    const ctrl=this;
+  return {
+    modal:{open:options=>ctrl.modal.open(options),close:()=>ctrl.modal.close()},
+    toast:(message,level)=>ctrl.toast.show(message,level),
+    refresh:()=>ctrl.render(),
+    preserveRuntimeDraft:id=>ctrl.preserveRuntimeDraftBeforeWorkingCopy(id),
+    blocked:()=>ctrl.packInteractionBlocked?.()??false,
+    prepareNavigation:()=>ctrl.prepareWorkbenchNavigation?.()??(()=>true),
+    editorOpen:()=>ctrl.workbench?.isOpen??false,
+    markdownProvider:()=>ctrl.workbench?.tool(markdownProviderKey),
+    openResource:request=>ctrl.workbench?.openResource(request)??false,
+    openDeclaration:(...args)=>ctrl.openAuthorDeclaration(...args),
+  };
+}
+
+  createAuthorDiagnosticActions():AuthorDiagnosticActions {
+    const ctrl=this;
+  const files=ctrl.createAuthorFileActions();
+  return {modal:files.modal,openExact:(runtime,copy,path,pointer,current)=>openExactPackWorkingFile(files,runtime,copy,path,pointer,current)};
+}
+
+  createEntityWorkbenchActions():EntityWorkbenchActions {
+    const ctrl=this;
+  return {
+    get packs(){return ctrl.host.packs;},get runtime(){return ctrl.workbenchContentRuntime;},
+    index:()=>ctrl.authoringProjectIndex(),files:ctrl.createAuthorFileActions(),
+    get loadingSources(){return ctrl.explorerSourcesPending;},
+    explorer:section=>ctrl.workbench.explorer.snapshot(section),
+    captureView:()=>ctrl.captureActiveWorkbenchView(),updateDocument:state=>ctrl.refreshEntityDocument(state),
+  };
+}
+
+  saveActionPorts():SaveActionPorts {
+    const ctrl=this;
+  const old=saveActions.get(ctrl);if(old)return old;
+  const port:SaveActionPorts={
+    progress:{
+      get hasPersistentSession(){return ctrl.host.progress.hasPersistentSession;},
+      persistProgress:ctrl.host.progress.persistProgress,restoreProgress:ctrl.host.progress.restoreProgress,
+      resetSavedProgress:ctrl.host.progress.resetSavedProgress,
+    },toast:{show:(...args)=>ctrl.toast.show(...args)},
+    captureOwnership(reset){
+      if(!reset){const surface=ctrl.getCurrentSurfaceToken();return ()=>ctrl.isSurfaceCurrent(surface,false);}
+      const {workspaceNavigation,service}=ctrl.panelState,route=workspaceNavigation?.current;
+      return ()=>ctrl.panelState.service===service&&ctrl.panelState.workspaceNavigation===workspaceNavigation
+        &&ctrl.panelState.workspaceNavigation?.current===route&&ctrl.isSurfaceCurrent(ctrl.getCurrentSurfaceToken(),false);
+    },
+    collectPresentation:()=>ctrl.withHistories({chatHistories:undefined} as Pick<import('../../arona-clicker/contracts/runtime/save-data').SaveData,'chatHistories'>),
+    acceptRestored(data){
+      ctrl.resetSessionPanel();
+      if(data.presentation)ctrl.restoreHistories(data.presentation);
+      ctrl.started=Boolean(ctrl.game.state.activeInit);ctrl.navigateToService('game');
+    },
+    resetTemporary:()=>{ctrl.commands.reset();},
+    acceptReset(){
+      if(ctrl.panelState.workspace)ctrl.disposeWorkspace();
+      ctrl.started=false;ctrl.navigateToService('game');ctrl.toast.show('已彻底重置，回到世界线选择','info');
+      ctrl.themeFloatOpen=false;ctrl.renderInitSelect();
+    },
+    recordSuccess:message=>ctrl.commands.recordUiDiagnostic(message,{source:'save',level:'success'}),
+    render:()=>ctrl.render(),
+    focusAfterRestore(){
+      const doc=ctrl.root.ownerDocument;
+      if(doc.activeElement===doc.body&&ctrl.getCurrentSurfaceToken().key==='game')
+        ctrl.root.querySelector<HTMLButtonElement>('[data-service="game"]:not(:disabled)')?.focus({preventScroll:true});
+    },
+    contains:node=>ctrl.root.contains(node),
+  };
+  saveActions.set(ctrl,port);return port;
+}
+
+  nextSavesPorts(bindDetailActions:(target:HTMLElement)=>void):NextSavesPorts {
+    const ctrl=this;
+  const actions=ctrl.saveActionPorts();
+  const progress=ctrl.host.progress,packs=ctrl.host.packs;
+  return {
+    positions:savePositions(ctrl,nextScrollOwner(ctrl.game)),
+    progress:{inspectSavedProgress:progress.inspectSavedProgress,onSavedProgressChange:progress.onSavedProgressChange},
+    packs:{getPackConfiguration:packs.getPackConfiguration,getPackCombinations:packs.getPackCombinations},
+    modal:{open:(...args)=>ctrl.modal.open(...args),close:(...args)=>ctrl.modal.close(...args)},toast:{show:(...args)=>ctrl.toast.show(...args)},
+    currentSelection:()=>{const draft=ctrl.packConfiguration.read();return draft?{enabledIds:draft.draftEnabledIds,order:draft.draftOrder}:undefined;},
+    contains:root=>ctrl.root.contains(root),
+    bindDetailActions,
+    decoratePortal:dialog=>{ctrl.gamePagePortalDecorator()?.(dialog);},
+    save:()=>handleSave(actions),load:selected=>handleLoad(actions,selected),reset:selected=>handleResetSavedGame(actions,selected),
+  };
+}
+
+  datapackBindingPorts():DatapackBindingPorts {
+    const ctrl=this;
+  const runtime=ctrl.workbenchContentRuntime;
+  const packs=ctrl.host.packs,session=ctrl.packConfiguration;
+  return {
+    packs:{
+      getPackCatalog:packs.getPackCatalog,getPackConfiguration:packs.getPackConfiguration,readPackWorkStates:packs.readPackWorkStates,
+      canOpenAuthorFilePack:packs.canOpenAuthorFilePack,convertAuthorPackToNormal:packs.convertAuthorPackToNormal,
+      convertEditingPackToNormal:packs.convertEditingPackToNormal,createAuthorEditingPack:packs.createAuthorEditingPack,
+      createEditingPack:packs.createEditingPack,createEmptyAuthorEditingPack:packs.createEmptyAuthorEditingPack,
+      createEmptyEditingPack:packs.createEmptyEditingPack,exportAuthorArchive:packs.exportAuthorArchive,
+      removePack:packs.removePack,removePackFromDirectory:packs.removePackFromDirectory,savePackWorkForRelease:packs.savePackWorkForRelease,
+      updateEditingPackMetadata:packs.updateEditingPackMetadata,validatePackConfiguration:packs.validatePackConfiguration,
+    },
+    packConfiguration:{
+      read:()=>session.read(),report:result=>session.report(result),validate:report=>session.validate(report),
+      swap:(...args)=>session.swap(...args),move:(...args)=>session.move(...args),acknowledgeConflicts:(...args)=>session.acknowledgeConflicts(...args),
+    },focusPack:id=>[...ctrl.root.querySelectorAll<HTMLButtonElement>('[data-pack-select]')].find(button=>button.dataset.packSelect===id)?.focus(),modal:{open:(...args)=>ctrl.modal.open(...args),close:(...args)=>ctrl.modal.close(...args)},toast:{show:(...args)=>ctrl.toast.show(...args)},io:{importDatapack:(...args)=>ctrl.io.importDatapack(...args)},
+    selectedDatapackWorkspace:workbench=>ctrl.selectedDatapackWorkspace(workbench),
+    packInteractionBlocked:()=>ctrl.packInteractionBlocked(),
+    nextPageCurrent:root=>ctrl.root.contains(root)&&ctrl.panelState.service==='datapack',
+    servicePageCurrent:()=>ctrl.panelState.service==='datapack',
+    packHasLocalInput:id=>ctrl.packHasLocalInput(id),
+    subscribeWorkState:runtime?(id,observer)=>{
+      const editing=runtime.workingCopies.subscribe(id,observer),saving=runtime.workingCopies.subscribePersistence(id,observer);
+      return ()=>{editing?.();saving?.();};
+    }:undefined,
+    openWorkingFiles:runtime?(id,canOpen)=>openPackWorkingFiles(ctrl.createAuthorFileActions(),runtime,id,undefined,canOpen):undefined,
+    openDiagnosticReview:runtime?.openWorkingContentQuery?(id,selection,canOpen)=>openAuthorDiagnosticReview(ctrl.createAuthorDiagnosticActions(),runtime,id,selection,canOpen):undefined,
+    openAdoption:ctrl.host.adoption?current=>ctrl.openWorkspaceAdoption(false,current):undefined,
+    hasUnsavedPack:id=>{const editor=ctrl.panelState.runtimeDatapackEditor;return editor?.packRecordId===id&&runtimeEditorHasUnsavedChanges(editor);},
+    refreshDatapackWorkspace:(workbench,panels)=>ctrl.refreshDatapackWorkspace(workbench,panels),
+    resetDatapackDraft:()=>ctrl.resetDatapackDraft(),
+    reconcileOpenedPackSources:(id,digest)=>ctrl.reconcileOpenedPackSources(id,digest),
+    withDatapackSurface:(trigger,open)=>ctrl.withDatapackSurface('runtime',trigger,open),
+    openPackRecordEditor:id=>ctrl.openPackRecordEditor(id),
+  };
+}
+
+  nextDatapackPorts():NextDatapackPorts {
+    const ctrl=this;
+  const packs=ctrl.host.packs,session=ctrl.packConfiguration;
+  return {
+    positions:packPositions(ctrl.panelState,nextScrollOwner(ctrl.game)),
+    packs:{getPackCatalog:packs.getPackCatalog,getPackCombinations:packs.getPackCombinations},
+    packConfiguration:{read:()=>session.read(),refillCombination:(...args)=>session.refillCombination(...args),report:result=>session.report(result)},
+    modal:{open:(...args)=>ctrl.modal.open(...args),close:(...args)=>ctrl.modal.close(...args)},toast:{show:(...args)=>ctrl.toast.show(...args)},
+    current:root=>ctrl.root.contains(root)&&ctrl.panelState.service==='datapack',
+    selectedDatapackWorkspace:()=>ctrl.selectedDatapackWorkspace(false),
+    refreshDatapackWorkspace:parts=>ctrl.refreshDatapackWorkspace(false,parts),
+    bindPart:(part,root,signal)=>bindDatapackActions(ctrl.datapackBindingPorts(),part,undefined,{root,signal}),
+  };
+}
+
+  developmentNavigationPort() {
+    return {root:this.root,route:()=>this.panelState.workspaceNavigation?.current??{kind:'game' as const},
+      workbenchOpen:()=>this.workbench.isOpen,browseInstances:this.browseInstances,storyEditor:this.storyEditor,
+      prepareWorkbenchNavigation:()=>this.prepareWorkbenchNavigation(),loadSurfaceStyles:this.loadSurfaceStyles,
+      activateEditorBrowseInstance:(id:string)=>this.activateEditorBrowseInstance(id),
+      goToGame:()=>this.navigateToService('game',false),openStoryEditor:()=>this.openStoryEditor(),openWorldBrowser:()=>this.openWorldBrowser(),
+      canNavigateToWorldEntity:(ref:WorldEntityRef,source?:string)=>this.canNavigateToWorldEntity(ref,source),
+      navigateToWorldEntity:(ref:WorldEntityRef,source?:string)=>this.navigateToWorldEntity(ref,source)};
+  }
+
+  createNextPageBindings(scope:NextGamePageScope):NextPageBindings {
+    const ctrl=this;
+  return {
+    area:root=>bindNextAreaActions({
+      state:ctrl.panelState,route:()=>resolveAppRoute(ctrl.panelState),
+      refreshRight:()=>ctrl.refreshMountedNextGamePage(undefined,['right']),
+      visibleEnhancements:()=>nextVisibleEnhancementIds(createUIContext(ctrl.game)),
+      returnFromArea:()=>ctrl.returnFromAreaWorkspace(),
+      canOpenArea:()=>getForegroundInteractionStatus(ctrl.game,ctrl.panelState,'openAreaOverview',{confirmation:ctrl.modal.isOpen()}).allowed,
+      openStory:()=>ctrl.openStoryWorkspace(),openContacts:()=>ctrl.openContactsWorkspace(),
+      visibleSpot:id=>{const areaId=ctrl.game.getView().currentAreaId,spot=ctrl.game.world.spots.get(id);
+        return areaId&&spot&&spot.areaId===areaId&&getSpotReveal(createUIContext(ctrl.game),spot).stage!=='invisible'?{id:spot.id,areaId}:null;},
+      enterArea:areaId=>ctrl.enterWorkspaceRoute({kind:'area',areaId}),render:()=>ctrl.render(),
+    },root,scope),
+    areaMap:(root,own)=>{own(bindNextAreaMapPositions(root,ctrl.panelState.areaMapSession,nextScrollOwner(ctrl.game)));return ctrl.areaMaps.bindMountedNextPage(root);},
+    gacha:(root,own)=>{own(bindNextGachaPositions(root,ctrl.panelState.nextGacha,nextScrollOwner(ctrl.game)));return bindNextGachaActions(ctrl.createGachaActions(),root);},
+    shop:(root,own)=>{own(bindNextShopPositions(root,ctrl.panelState.workspace?.type==='shop'?ctrl.panelState.workspace:undefined,nextScrollOwner(ctrl.game)));return bindNextShopActions(ctrl.createShopActions(),root);},
+    inventory:root=>bindNextInventoryPage(ctrl.createInventoryActions(),root,scope.ownerKey),
+    settings:root=>bindNextSettingsPage(root,{
+      state:ctrl.panelState,owner:nextScrollOwner(ctrl.game),
+      changeRenderer:next=>ctrl.requestThemePipeline(next),
+      report:error=>{ctrl.toast.show(String(error),'error');},
+      refresh:(parts,reason)=>{ctrl.refreshMountedNextGamePage(undefined,parts,false,undefined,reason);},
+    }),
+    records:root=>bindNextRecordsActions(root,()=>ctrl.createNextGamePageContext(),(parts,reason)=>ctrl.refreshMountedNextGamePage(undefined,parts,false,undefined,reason)),
+    datapack:root=>bindNextDatapackPage(root,ctrl.nextDatapackPorts()),
+    saves:root=>bindNextSavesPage(ctrl.nextSavesPorts(target=>bindTopBarActions(ctrl.topbarActionHost(),target)),root),
+    story:root=>bindNextStoryWorkspace(root,ctrl.panelState.workspace?.type==='story'?ctrl.panelState.workspace.returnContext:undefined,nextScrollOwner(ctrl.game)),
+  };
+}
+
   /** UI 写操作的能力边界；迁移期由 AronaClickerRuntime 直接实现。 */
   readonly commands: GameCommands;
-  readonly areaMaps = new AreaMapController(createAreaMapHost(this));
+  readonly areaMaps = new AreaMapController(this.createAreaMapHost());
   /** 每个聊天沙盒（含一般聊天）持久化的历史条数上限。 */
   static readonly MAX_CHAT_HISTORY = MAX_CHAT_HISTORY;
   /** @internal 供 controller-core 读取。 */
@@ -469,7 +958,7 @@ export class UIController {
   }, editor => !editor.packRecordId || !this.workbenchContentRuntime?.workingCopies.owns(editor.packRecordId),
   () => !this.legacyAuthoringRetired);
   /** Workbench owns the shared Manager and the one external editor-session lifecycle. */
-  private readonly entityEditor=createEntityWorkbenchActions(this);
+  private readonly entityEditor=this.createEntityWorkbenchActions();
   readonly workbench: EditorWorkbench = new EditorWorkbench([settingsTool(() => this.entityEditor), createAuthorMaintenanceTool(() => ({
     entries:()=>this.host.packs.getPackCatalog?.().entries??[],
     active:state=>this.browseInstances.active?.state===state,
@@ -479,13 +968,13 @@ export class UIController {
     captureView:()=>this.captureActiveWorkbenchView(),
     mountReview:(id,configuration,host,current)=>{
       const runtime=this.workbenchContentRuntime;
-      return runtime?mountAuthorDiagnosticReview(createAuthorDiagnosticActions(this),runtime,id,configuration,host,current):()=>{};
+      return runtime?mountAuthorDiagnosticReview(this.createAuthorDiagnosticActions(),runtime,id,configuration,host,current):()=>{};
     },
     openMaintenance:id=>{this.openAuthorMaintenance(id);},
     openDirectories:()=>{this.setActiveEditorExplorer('story');},
     openFiles:(id,current)=>{
       const runtime=this.workbenchContentRuntime;
-      if(runtime)openPackWorkingFiles(createAuthorFileActions(this),runtime,id,undefined,current);
+      if(runtime)openPackWorkingFiles(this.createAuthorFileActions(),runtime,id,undefined,current);
     },
   })), {
     ...entityTool(() => this.entityEditor),
@@ -499,7 +988,7 @@ export class UIController {
     },
   }, { ...createPackManagementTool(() => this.panelState.datapackWorkspace,
     selection => (root, signal) => {
-      const bind = () => bindDatapackActions(datapackBindingPorts(this), root, { selection, signal });
+      const bind = () => bindDatapackActions(this.datapackBindingPorts(), root, { selection, signal });
       bind();
       return { afterContentUpdate: bind, dispose: () => {} };
     }), restore: target => target.view === 'record'
@@ -526,7 +1015,7 @@ export class UIController {
     index: AuthoringProjectIndex;
   };
   get browseInstances() { return this.workbench.browseInstances; }
-  readonly storyEditor = new StoryEditorController(this,createAuthorFileActions(this));
+  readonly storyEditor = new StoryEditorController(this,this.createAuthorFileActions());
   private readonly runtimeEditorPageHideHandler = (): void => {
     flushRuntimeEditorDraft(this);
     this.storyEditor.save(false, false);
@@ -610,7 +1099,9 @@ export class UIController {
       this.nextScreenOrigin=origin;
       root.ownerDocument.defaultView?.setTimeout(()=>{if(this.nextScreenOrigin===origin)this.nextScreenOrigin=undefined;},0);
     },{capture:true,signal:this.lifetime.signal});
-    registerWorkbenchDocuments(this, {
+    registerWorkbenchDocuments({workbench:this.workbench,storyEditor:this.storyEditor,runtime:()=>this.workbenchContentRuntime,
+      enterEditorRoute:kind=>this.enterEditorRoute(kind,true,true),closeEditorWorkspace:()=>this.closeEditorWorkspace(),
+      closeEditorBrowseInstance:id=>{this.closeEditorBrowseInstance(id);}}, {
       openStoryResource: (...args) => this.openStoryResource(...args),
       openDirectoryResource: (...args) => this.openDirectoryResource(...args),
       openRecoveryResource: (...args) => this.openRecoveryResource(...args),
@@ -740,7 +1231,7 @@ export class UIController {
       if (this.started) this.render();
       else renderInitSelectImpl(this);
       this.lifetime.startRefresh(()=>{
-        if(this.started&&!this.packInteractionBlocked())refreshLightImpl(this);
+        if(this.started&&!this.packInteractionBlocked())this.refreshLightProjection();
       });
     } catch (error) {
       this.destroy();
@@ -822,7 +1313,7 @@ export class UIController {
       },
       mapEntryGate:()=>{if(this.panelState.workspaceNavigation?.current.kind==='map-entry')this.requestMapEntryWorkspaceRefresh('map-entry-gate');},
       dismissBeforeMutation:pane=>this.popovers.dismissBeforeRootMutation(pane),
-      bindStory:pane=>bindStoryActions(createStoryActions(this),pane),applyTheme:()=>this.applyTheme(false),
+      bindStory:pane=>bindStoryActions(this.createStoryActions(),pane),applyTheme:()=>this.applyTheme(false),
       setPresentation:(gate,banner)=>{this.panelState.sendGate=gate;this.panelState.openingBanner=banner;},
     },UIController.REWARD_REVEAL_DELAY_MS);
   }
@@ -830,21 +1321,78 @@ export class UIController {
   deliverPendingRewardsBeforeStory():void {if(this.pendingRewardChats.length)this.chatSurfaceCoordinator.flushRewards();}
 
   /** 揭示状态指纹：计算全部实体的当前揭示级别（委托 controller-core）。 */
+  private refreshAchievementRows():boolean {
+  if(!this.started||this.panelState.service!=='records')return false;
+  if(this.gamePageRenderer==='next')return this.refreshMountedNextGamePage();
+  return refreshRecordAchievementGroups(
+    this.root.querySelector<HTMLElement>('[data-workspace-frame="service-records"] [data-achievement-groups]'),
+    createUIContext(this.game),renderAchievementGroups,node=>this.popovers.dismissBeforeRootMutation(node),
+  );
+}
+
   computeRevealFingerprint(): string {
-    return computeRevealFingerprint(this);
+    return computeRevealFingerprint(this.game);
   }
 
   /** EventBus 事件驱动的揭示刷新（委托 controller-core）。 */
   refreshRevealIfChanged(): void {
-    refreshRevealIfChangedImpl(this);
+    this.areaMaps.refresh();
+  if (!this.started) return;
+  if (this.isContentRefreshBatchActive()) return;
+  const now = Date.now();
+  if (now - this.lastRevealCheck < 200) return; // 节流：tick 内多次事件只评估一次
+  this.lastRevealCheck = now;
+  const fp = this.computeRevealFingerprint();
+  if (fp !== this.revealFingerprint) {
+    this.revealFingerprint = fp;
+    // 揭示变化只影响区域/故事列表与右侧设施/强化列表；顶部栏和聊天流保持不动。
+    if (this.panelState.workspace?.type === 'shop') {
+      this.requestShopWorkspaceRefresh([
+        'centerPanel.shop.catalog',
+        'rightPanel.shop.settlement',
+      ], 'reveal-changed');
+    }
+    // 左侧区域导航、右侧设施/强化卡片在集合未变化时只替换单元素，
+    // 这样其它卡片的 hover / tooltip 不会因揭示状态更新而被打断。
+    const gameRoute = this.panelState.service === 'game' && !this.panelState.workspace
+      && (this.panelState.workspaceNavigation?.current.kind ?? 'game') === 'game';
+    if (!this.refreshCurrentAreaNav('reveal-changed') && gameRoute) this.refreshPanels(['left']);
+    const facilitiesUpdated = this.refreshCurrentSpotCards('reveal-changed');
+    const enhancementsUpdated = this.refreshCurrentEnhancementCards('reveal-changed');
+    if (!facilitiesUpdated && !enhancementsUpdated && gameRoute) this.refreshPanels(['right']);
+  }
   }
 
   /** 轻量刷新：每 Tick 只更新资源数字节点，不重建 #app DOM（委托 controller-core）。 */
+  private refreshLightProjection():void {
+    const areaMapActive = this.areaMaps.refresh();
+  // 兜底：奖励/移动通知排队后若没有后续聊天刷新，由下一 Tick 补一次聊天范围刷新
+  if (!areaMapActive && (this.pendingRewardChats.length > 0 || this.pendingTravelChats.length > 0)) {
+    if (!this.notificationFallbackRendered) {
+      this.notificationFallbackRendered = true;
+      this.refreshChatPanel();
+    }
+    return;
+  }
+  this.notificationFallbackRendered = false;
+  // Spot 产出与资源行为都由 dispatcher 统一落到当前 Surface；若工作区刚切换，
+  // token/generation 校验会阻止旧 DOM 更新。
+  this.applyUIBehavior('spot.yield', '*', 'tick.spot-yield');
+  this.applyUIBehavior('resource.value', '*', 'tick.resources');
+  this.applyUIBehavior('resource.gain', '*', 'tick.gains');
+  this.applyUIBehavior('spot.click', '*', 'tick.click-availability');
+  // Price/shortage/ability to buy are settled facts too. Refresh only the retained
+  // Next right ledger at the existing 1 Hz UI cadence; chat and unchanged nodes remain.
+  if (!areaMapActive && this.isNextPlayPageMounted()) this.refreshMountedNextGamePage(undefined, this.panelState.workspaceNavigation?.current.kind==='area'?['right','center']:['right'],true);
+  if(this.isNextPageMounted('service:inventory','gacha'))this.refreshMountedNextGamePage(undefined,undefined,true);
+  if(this.panelState.service==='saves'&&this.gamePageRenderer==='next')this.refreshMountedNextGamePage(undefined,undefined,true);
+  }
+
   refreshLight(): void {
     this.requestAchievementRefresh(true);
     this.refreshStats.lightRefreshes += 1;
     this.publishRefreshStats();
-    refreshLightImpl(this);
+    this.refreshLightProjection();
   }
 
   /** 当前逻辑 Surface 的 token；读取前同步一次路由状态，避免状态已切换但尚未 render。 */
@@ -1339,12 +1887,12 @@ export class UIController {
 
   private bindColumnActions(root: HTMLElement): void {
     bindTopBarActions(this.topbarActionHost(), root);
-    bindCharacterCommerceActions(this, root);
+    this.bindCharacterCommerceActions(root);
     bindThemeActions(this.themeActionHost(), root);
     bindEntityPresentationActions(createEntityPresentationActions(this), root);
-    bindStoryActions(createStoryActions(this), root);
-    bindInventoryActions(createInventoryActions(this), root); bindAreaActions(createAreaActions(this), root); bindSpotActions(createSpotActions(this), root);
-    bindSaveActions(saveActionPorts(this), root);
+    bindStoryActions(this.createStoryActions(), root);
+    bindInventoryActions(this.createInventoryActions(), root); bindAreaActions(this.createAreaActions(), root); bindSpotActions(this.createSpotActions(), root);
+    bindSaveActions(this.saveActionPorts(), root);
   }
 
   private collectColumns(ctx: UIContext): void {
@@ -1689,7 +2237,7 @@ export class UIController {
       const selection = this.selectedDatapackWorkspace(workbench);
       const service = this.panelState.service;
       const selectedId = selection?.selectedPackId;
-      openPackWorkingFiles(createAuthorFileActions(this), runtime, recordId, undefined, () => !this.packInteractionBlocked()
+      openPackWorkingFiles(this.createAuthorFileActions(), runtime, recordId, undefined, () => !this.packInteractionBlocked()
         && this.workbench.isOpen === workbench && this.panelState.service === service
         && selection?.selectedPackId === selectedId
         && (!selection || this.selectedDatapackWorkspace(workbench) === selection));
@@ -1765,7 +2313,7 @@ export class UIController {
       if(update.hostId==='workspace.observations.chat-playback')this.refreshChatPanel();
       else if(update.hostId==='workspace.observations.area-navigation')this.refreshPanels(['left']);
       else if(update.hostId==='workspace.observations.achievement-records'){
-        if(!refreshAchievementRows(this))return {outcome:'not-found',record:false};
+        if(!this.refreshAchievementRows())return {outcome:'not-found',record:false};
       }else return {outcome:'unsupported',record:false};
       return {outcome:'applied'};
     });
@@ -1822,9 +2370,9 @@ export class UIController {
     return repaintRegionRows({roots,fallbackRoot:this.root,selector:marker,key,id,markup,matches:elementMatchesMarkup,
       beforeReplace:node=>this.popovers.dismissBeforeRootMutation(node),bind:replacement=>{
         const enhancement=marker==='[data-ui-enhancement-card]';
-        if(enhancement)bindCharacterCommerceActions(this,replacement);
-        bindInventoryActions(createInventoryActions(this),replacement);bindAreaActions(createAreaActions(this),replacement);bindSpotActions(createSpotActions(this),replacement);
-        if(!enhancement)bindCharacterCommerceActions(this,replacement);
+        if(enhancement)this.bindCharacterCommerceActions(replacement);
+        bindInventoryActions(this.createInventoryActions(),replacement);bindAreaActions(this.createAreaActions(),replacement);bindSpotActions(this.createSpotActions(),replacement);
+        if(!enhancement)this.bindCharacterCommerceActions(replacement);
         bindEntityPresentationActions(createEntityPresentationActions(this),replacement);return true;
       },after:()=>this.applyTheme(false)});
   }
@@ -1843,7 +2391,7 @@ export class UIController {
       markup:()=>renderAreaNavItem(this.createPanelUIContext(),areaId,isReplayPresentationActive(this.panelState)),matches:elementMatchesMarkup,
       beforeReplace:node=>this.popovers.dismissBeforeRootMutation(node),bind:replacement=>{
         if(!(replacement instanceof HTMLButtonElement))return false;
-        bindAreaTravelButton(createAreaActions(this),replacement);return true;
+        bindAreaTravelButton(this.createAreaActions(),replacement);return true;
       },after:()=>{}});
   }
 
@@ -1870,7 +2418,7 @@ export class UIController {
       current.outerHTML = next.outerHTML;
       const replacement = this.findThemeHost(this.root, hostId);
       if (replacement) {
-        bindCharacterCommerceActions(this, replacement);
+        this.bindCharacterCommerceActions(replacement);
         bindEntityPresentationActions(createEntityPresentationActions(this), replacement);
         for (const [key, element] of workspaceColumnScrollTargets(replacement)) {
           const scrollTop = scrollPositions.get(key);
@@ -2124,28 +2672,37 @@ export class UIController {
    * 重置会话 UI：三种进入世界线的方式（新游戏 / 保存式重启 / 不保存式重启 / 读档）
    * 都回到一致的默认页面（左=区域、中=聊天、右=Spot），聊天流清空。
    */
+  private resetSessionProjection():void {
+    if (this.panelState.storyReplay?.replayId) this.commands.cancelReplayStory(this.panelState.storyReplay.replayId);
+  this.areaMaps.release();
+  this.endEditorSession();
+  resetPanelSessionState(this.panelState);
+  this.chat.reset();
+  this.scroll.reset();
+  }
+
   resetSessionPanel(): void {
     this.disposeShopWorkspace();
     this.disposeMapFlow();
     this.themeFloatOpen = false;
     this.nextServiceTrail.clear();this.nextGachaReturn=undefined;this.panelState.nextSettingsSection=undefined;
-    resetSessionPanelImpl(this);
+    this.resetSessionProjection();
   }
 
   /** 截断聊天历史到上限（保留最近 N 条）。 */
   trimHistory(entries: ChatEntry[]): ChatEntry[] {
-    return trimHistoryImpl(this, entries);
+    return trimHistoryImpl(entries);
   }
 
   /** 保存前：把各聊天沙盒 + 一般聊天历史（限 N 条）写入 SaveData。 */
   withHistories<T extends Pick<SaveData, 'chatHistories'>>(data: T): T {
     this.chatSurfaceCoordinator.flushRewards(); // 存档前先落账，延迟中的奖励通知不丢
-    return withHistoriesImpl(this, data);
+    return withHistoriesImpl(this.panelState, data);
   }
 
   /** 读档后：把持久化的聊天历史恢复到各沙盒（需在 resetSessionPanel 清空之后调用）。 */
   restoreHistories(data: Pick<SaveData, 'chatHistories'>): void {
-    restoreHistoriesImpl(this, data);
+    restoreHistoriesImpl(this.panelState,data,()=>this.chat.restoreHistoryState(this.panelState,this.game));
   }
 
   /** Enters the chosen run (creating it only if absent), without erasing account facts. */
@@ -2160,7 +2717,7 @@ export class UIController {
       this.started = true;
       this.navigateToService('game');
       this.commands.start();
-      resetSessionPanelImpl(this);
+      this.resetSessionProjection();
       const name = createUIContext(this.game).escapeHtml(this.game.world.inits.get(initId)?.name ?? initId);
       this.toast.show(`已进入 <b>${name}</b>`, 'success');
       this.render();
@@ -2178,7 +2735,7 @@ export class UIController {
       return;
     }
     this.started = false;
-    resetSessionPanelImpl(this);
+    this.resetSessionProjection();
     this.toast.show('已停放当前轮，可随时返回', 'info');
     this.renderInitOverview(initId);
   }
@@ -2216,7 +2773,7 @@ export class UIController {
             return;
           }
           this.started = Boolean(this.game.state.activeInit);
-          if (!this.started) resetSessionPanelImpl(this);
+          if (!this.started) this.resetSessionProjection();
           this.toast.show('已清除所选轮次；下次进入才会开启新轮', 'info');
           this.renderInitOverview(initId);
         } catch {
@@ -2240,13 +2797,13 @@ export class UIController {
   private bindActions(): void {
     this.bindEditorWorkbench();
     bindTopBarActions(this.topbarActionHost());
-    bindCharacterCommerceActions(this);
+    this.bindCharacterCommerceActions();
     bindThemeActions(this.themeActionHost());
     bindEntityPresentationActions(createEntityPresentationActions(this));
-    bindStoryActions(createStoryActions(this));
-    bindInventoryActions(createInventoryActions(this)); bindAreaActions(createAreaActions(this)); bindSpotActions(createSpotActions(this));
-    bindVariantTrainingActions(createVariantTrainingActions(this));
-    bindSaveActions(saveActionPorts(this), this.root);
+    bindStoryActions(this.createStoryActions());
+    bindInventoryActions(this.createInventoryActions()); bindAreaActions(this.createAreaActions()); bindSpotActions(this.createSpotActions());
+    bindVariantTrainingActions(this.createVariantTrainingActions());
+    bindSaveActions(this.saveActionPorts(), this.root);
     bindOperationActions(this.gameplayBActionHost ??= this.createGameplayBActionHost());
   }
 
@@ -2379,7 +2936,7 @@ export class UIController {
         if(!runtime){this.toast.show('工作文件存储不可用。','error');return;}
         const instanceId=this.browseInstances.activeId,manage=this.activePackManagementSelection(),revision=packQuery.getRunningPackRevision?.();
         const available=()=>this.browseInstances.activeId===instanceId&&(manage?this.activePackManagementSelection()===manage&&manage.selectedPackId===recordId&&!this.packInteractionBlocked():runtimePackAvailable(packQuery,recordId,revision));
-        openPackWorkingDefinitions(createAuthorFileActions(this),runtime,recordId,table,id,available);
+        openPackWorkingDefinitions(this.createAuthorFileActions(),runtime,recordId,table,id,available);
       },
       directory:action=>{
         if(action==='browse')this.openStoryDirectoryResource(this.storyEditor.directoryRootResource());
@@ -2707,7 +3264,7 @@ export class UIController {
         closeIfOriginLost:()=>this.modal.closeIfOriginLost(),
       },
       toast:{show:(message,level)=>this.toast.show(message,level)},
-      commands:{removeEnhancement:id=>this.commands.removeEnhancement(id)},gachaOffer:createGachaOfferActions(this),
+      commands:{removeEnhancement:id=>this.commands.removeEnhancement(id)},gachaOffer:this.createGachaOfferActions(),
       get nextTheme(){return owner.nextTheme;},mountEditorPortal:candidate=>this.themeSession.mountPortal(candidate),
       pagePortal:owner=>this.gamePagePortalDecorator(owner),
       currentSurface:()=>{const token=this.getCurrentSurfaceToken();return ()=>this.isSurfaceCurrent(token);},
@@ -2936,7 +3493,7 @@ hasUnsubmittedAuthorInput(): boolean {
     if (newTest) {
       this.started = false;
       this.navigateToService('game', false);
-      resetSessionPanelImpl(this);
+      this.resetSessionProjection();
       this.selectorPage.restoreInitSelection(null);
     }
     this.render();
@@ -4536,7 +5093,7 @@ hasUnsubmittedAuthorInput(): boolean {
         const token=this.getCurrentSurfaceToken();
         withSurfaceStyles(this,surface,trigger,()=>surface==='story'?this.openStoryEditor():this.openWorldBrowser(),()=>this.isSurfaceCurrent(token,false));
       },
-      bindDatapack:scope=>bindDatapackActions(datapackBindingPorts(this),scope),
+      bindDatapack:scope=>bindDatapackActions(this.datapackBindingPorts(),scope),
       bindRuntimeEditor:scope=>bindRuntimeDatapackEditorActions(this,scope),
       syncRuntimeEditor:()=>syncRuntimeEditorCreateActions(this),
       navigate:service=>navigateFromTopbar({
@@ -4562,7 +5119,7 @@ hasUnsubmittedAuthorInput(): boolean {
         else refreshPresentationHostElements(this.themeProjectionHost(),['header.button']);
       },
       moveThemeFloat:position=>{this.themeFloatPos=position;},modal:{open:opts=>this.modal.open(opts)},
-      resetSavedGame:()=>{void handleResetSavedGame(saveActionPorts(this));},
+      resetSavedGame:()=>{void handleResetSavedGame(this.saveActionPorts());},
     };
   }
 
@@ -4776,7 +5333,7 @@ hasUnsubmittedAuthorInput(): boolean {
       alive:()=>!this.destroyed,
       currentPage:()=>this.sameMountedNextPage(this.resolveGamePage()),
       bindPage:(scope,root,page,own)=>{
-        if(page.implementation.bind)own(page.implementation.bind(root,createNextPageBindings(this,scope),own));
+        if(page.implementation.bind)own(page.implementation.bind(root,this.createNextPageBindings(scope),own));
       },
     });
     this.rememberMountedPageNavigation();

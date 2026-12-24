@@ -1,4 +1,4 @@
-import { selectGameplayBUnitTarget } from './gameplay-b-target-selection';
+import { selectGameplayBUnitTarget, requiresPartyHpSnapshot } from './gameplay-b-target-selection';
 import { fail, type GameplayBActionPreviewInput, type GameplayBPreparedActionPreview, type GameplayBPlayerCommandOptionPreview } from './gameplay-b-action-preview-contract';
 import { actionCostsArePayable, type PartyActionPreviewFacts } from './gameplay-b-preview-input';
 
@@ -55,7 +55,7 @@ export function projectPartyActions(input: Pick<GameplayBActionPreviewInput, 'pa
           targetCharacterId = selected.id;
         } else if (legalTargetCharacterIds.length > 0) {
           const preference = action.target.preference ?? 'stableOrder';
-          if (preference === 'highestMissingHpRatio' && input.partyHp === undefined) {
+          if (requiresPartyHpSnapshot(preference) && input.partyHp === undefined) {
             fail(`Action "${action.id}" requires a MapRun HP snapshot for its target preference`);
           }
           targetCharacterId = selectGameplayBUnitTarget(legalTargetCharacterIds.map(id => ({

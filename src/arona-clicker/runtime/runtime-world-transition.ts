@@ -6,7 +6,7 @@ import type { OfflineActivation } from '../contracts/runtime/offline-production'
 import type { SaveCheckpoint,SaveClock } from '../contracts/runtime/save-checkpoint';
 import { AdoptionConflict,type DurableHead,type ProgressSlot } from '../../data-services/datapack/adoption-store';
 import type { CandidateGame,OwnedGame,RuntimeOwnership } from './runtime-ownership';
-import { currentCheckpoint,progressIntegrity,type BoundSaveProof,type DetachedPresentation } from './runtime-adoption';
+import { currentCheckpoint,restoreCheckpoint,progressIntegrity,type BoundSaveProof,type DetachedPresentation } from './runtime-adoption';
 import { prepareWorldTransition } from './runtime-world-preparation';
 
 /** The world operation owns its synchronous or durable completion, and releases
@@ -106,21 +106,31 @@ export function switchOwnedWorld(ownership:RuntimeOwnership,old:OwnedGame,proof:
       old.game.pauseForAuthoring();
       const sampledNow = host.sampleClock();
       const clock = host.clockFor(Boolean(old.game.state.activeInit), false, sampledNow);
-      const checkpoint = currentCheckpoint(old.game, proof, clock);
+      const checkpoint = currentCheckpoint((...args) => old.game.captureCurrentCheckpoint(...args), proof, clock);
       const departureWindow = old.game.state.activeInit && (mode === 'park' || mode === 'enter')
         ? old.game.openActiveOfflineWindow(old.game.state, proof.basis, checkpoint.progressRevision, clock.savedAt)
         : null;
 
       candidate = host.stage();
       const preparedGame = candidate.owner.game;
-      const prepared = prepareWorldTransition(preparedGame,old.game.state.worldProgressId,proof,checkpoint,clock,
+      const prepared = prepareWorldTransition({
+        bindRules: (...args) => preparedGame.bindCurrentCheckpointRules(...args),
+        restore: (bound,row)=>{restoreCheckpoint((...args) => preparedGame.prepareCurrentRestore(...args), (...args) => preparedGame.installCurrentRestore(...args), bound,row,{kind:'committed'});},
+        readWorld: ()=>({worldProgressId:preparedGame.state.worldProgressId,activeInit:preparedGame.state.activeInit}),
+        observe: listener=>preparedGame.eventBus.observeAny(listener,'world-preparation-evidence'),
+        transition: (...args)=>preparedGame.initService.applyStagedWorldTransition(...args),
+        readSaveRevision: ()=>preparedGame.mutations.commandCommit.readSaveRevision(),
+        planOffline: (...args) => preparedGame.planSelectedOffline(...args),
+        applyOffline: (...args) => preparedGame.applySelectedOffline(...args),
+        warnOffline: reason=>{preparedGame.devLog.record('离线收益未确认；原窗口保留。',{source:'save',level:'warning',details:reason});},
+      },old.game.state.worldProgressId,proof,checkpoint,clock,
         mode,initId,nextSelection,sampledNow,departureWindow,offlinePolicy,observations);
       if (!prepared.accepted) return false;
       offline = prepared.offline;
       const operationId = prepared.operationId;
       const persist = mode === 'retire' || offline?.kind === 'settled';
       const nextClock = host.clockFor(Boolean(preparedGame.state.activeInit), persist && Boolean(nextSelection) && wasRunning, sampledNow);
-      const next = currentCheckpoint(preparedGame, proof, nextClock);
+      const next = currentCheckpoint((...args) => preparedGame.captureCurrentCheckpoint(...args), proof, nextClock);
       if (!persist) return install();
 
       deferred = true; host.durableOperation(true);

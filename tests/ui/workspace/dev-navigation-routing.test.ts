@@ -14,7 +14,7 @@ function setup(styles?: SurfaceStyleLoader) {
   const root = document.body.appendChild(document.createElement('div'));
   const controller = new UIController(game, root, styles, configuration);
   cleanup.push(() => { controller.destroy(); game.dispose(); root.remove(); });
-  return { game, root, controller, nav: createDevNavigation(controller) };
+  return { game, root, controller, nav: createDevNavigation(controller.developmentNavigationPort()) };
 }
 afterEach(() => { cleanup.splice(0).forEach(dispose => dispose()); localStorage.clear(); });
 

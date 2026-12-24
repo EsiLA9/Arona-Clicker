@@ -7,6 +7,11 @@ export interface GameplayBUnitTargetCandidate {
 
 export type GameplayBUnitTargetPreference = 'stableOrder' | 'lowestHpRatio' | 'highestMissingHpRatio';
 
+/** Whether this existing preference rejects the legacy synthetic Party HP fallback. */
+export function requiresPartyHpSnapshot(preference: GameplayBUnitTargetPreference): boolean {
+  return preference === 'highestMissingHpRatio';
+}
+
 /**
  * Picks from candidates in their supplied domain order. Equal ratios keep the
  * first candidate, so fixed-party and Enemy roster order remain the tie-break.

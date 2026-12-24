@@ -1,61 +1,70 @@
-import type {UIController} from './controller';
+import type {PanelState} from '../workspace/panel-state';
+import type {WorkspaceRoute} from '../workspace/workspace-router';
 import type {NextGamePageScope} from '../workspace/next-page-host';
-import {resolveAppRoute} from '../workspace/app-route';
-import {createUIContext} from '../runtime/context';
 import {nextPlayScrollKey} from '../workspace/next-play-scene';
-import {nextVisibleEnhancementIds} from '../components/world/next-area-enhancements';
-import {getForegroundInteractionStatus} from '../workspace/foreground-interaction';
-import {getSpotReveal} from '../components/tooltip/tooltip';
 
 /** Only new view intents; all play commands/stream inputs remain the existing action bindings. */
-export function bindNextAreaActions(ctrl:UIController,root:HTMLElement,scope:NextGamePageScope):()=>void {
+export interface NextAreaIntentPort {
+  state: Pick<PanelState,'rightTab'|'centerTab'|'nextAreaEnhancementId'|'nextAreaEnhancementFeedback'|'nextAreaSpotId'|'workspace'>;
+  route():WorkspaceRoute;
+  refreshRight():void;
+  visibleEnhancements():readonly string[];
+  returnFromArea():void;
+  canOpenArea():boolean;
+  openStory():void;
+  openContacts():void;
+  visibleSpot(id:string):{id:string;areaId:string}|null;
+  enterArea(areaId:string):void;
+  render():void;
+}
+export function bindNextAreaActions(ctrl:NextAreaIntentPort,root:HTMLElement,scope:NextGamePageScope):()=>void {
   const click=(event:MouseEvent)=>{
     const el=event.target instanceof Element?event.target.closest<HTMLButtonElement>('button[data-next-spot-focus],button[data-next-spot-back],button[data-workspace-navigation="contacts"],button[data-workspace-navigation="story"],button[data-next-legacy-tool],button[data-next-area-right-tab],button[data-next-enhancement-open]'):null;
     if(scope.root!==root||!el||!root.contains(el)||!el.isConnected||el.disabled||el.getAttribute('aria-disabled')==='true')return;
-    const route=resolveAppRoute(ctrl.panelState);
+    const route=ctrl.route();
     if(el.dataset.nextAreaRightTab){
       const tab=el.dataset.nextAreaRightTab;
-      if((tab!=='spot'&&tab!=='enh')||ctrl.panelState.rightTab===tab)return;
+      if((tab!=='spot'&&tab!=='enh')||ctrl.state.rightTab===tab)return;
       const scroll=root.querySelector<HTMLElement>('[data-next-area-right-scroll]');
       if(scope.scene&&scroll)scope.scrolls.set(nextPlayScrollKey(scope.scene,scroll.dataset.uiScrollKey!),scroll.scrollTop);
-      ctrl.panelState.rightTab=tab;
-      ctrl.refreshMountedNextGamePage(undefined,['right']);
+      ctrl.state.rightTab=tab;
+      ctrl.refreshRight();
       const updated=root.querySelector<HTMLElement>('[data-next-area-right-scroll]');
       if(updated&&scope.scene)updated.scrollTop=scope.scrolls.get(nextPlayScrollKey(scope.scene,updated.dataset.uiScrollKey!))??0;
       scope.motion?.playLocal(updated);return;
     }
     if(el.dataset.nextEnhancementOpen){
       const id=el.dataset.nextEnhancementOpen;
-      if(ctrl.panelState.rightTab!=='enh'||!nextVisibleEnhancementIds(createUIContext(ctrl.game)).includes(id))return;
-      ctrl.panelState.nextAreaEnhancementId=ctrl.panelState.nextAreaEnhancementId===id?undefined:id;
-      ctrl.panelState.nextAreaEnhancementFeedback=undefined;
-      ctrl.refreshMountedNextGamePage(undefined,['right']);
+      if(ctrl.state.rightTab!=='enh'||!ctrl.visibleEnhancements().includes(id))return;
+      ctrl.state.nextAreaEnhancementId=ctrl.state.nextAreaEnhancementId===id?undefined:id;
+      ctrl.state.nextAreaEnhancementFeedback=undefined;
+      ctrl.refreshRight();
       scope.motion?.playLocal(root.querySelector<HTMLElement>('[data-next-enhancement-detail]'));
       return;
     }
     if(el.hasAttribute('data-next-spot-back')){
-      if(route.kind==='area'&&ctrl.panelState.nextAreaSpotId){ctrl.panelState.nextAreaSpotId=undefined;ctrl.render();}
+      if(route.kind==='area'&&ctrl.state.nextAreaSpotId){ctrl.state.nextAreaSpotId=undefined;ctrl.render();}
       return;
     }
     if(el.dataset.nextLegacyTool){
-      if(route.kind==='area')ctrl.returnFromAreaWorkspace();
+      if(route.kind==='area')ctrl.returnFromArea();
       const tool=el.dataset.nextLegacyTool;
-      if(tool==='log')ctrl.panelState.centerTab='log';
-      else if(['character','other'].includes(tool))ctrl.panelState.rightTab=tool;
+      if(tool==='log')ctrl.state.centerTab='log';
+      else if(['character','other'].includes(tool))ctrl.state.rightTab=tool;
       else return;
       ctrl.render();return;
     }
-    if(!getForegroundInteractionStatus(ctrl.game,ctrl.panelState,'openAreaOverview',{confirmation:ctrl.modal.isOpen()}).allowed)return;
-    if(el.dataset.workspaceNavigation==='story'){ctrl.openStoryWorkspace();ctrl.render();return;}
+    if(!ctrl.canOpenArea())return;
+    if(el.dataset.workspaceNavigation==='story'){ctrl.openStory();ctrl.render();return;}
     if(el.dataset.workspaceNavigation==='contacts'){
-      ctrl.openContactsWorkspace();ctrl.render();return;
+      ctrl.openContacts();ctrl.render();return;
     }
-    const areaId=ctrl.game.getView().currentAreaId, spot=ctrl.game.world.spots.get(el.dataset.nextSpotFocus??'');
-    if(!areaId||!spot||spot.areaId!==areaId||getSpotReveal(createUIContext(ctrl.game),spot).stage==='invisible')return;
-    if(route.kind!=='area')ctrl.enterWorkspaceRoute({kind:'area',areaId});
-    if(resolveAppRoute(ctrl.panelState).kind!=='area')return;
-    if(ctrl.panelState.nextAreaSpotId===spot.id)return;
-    ctrl.panelState.nextAreaSpotId=spot.id;
+    const spot=ctrl.visibleSpot(el.dataset.nextSpotFocus??'');
+    if(!spot)return;
+    if(route.kind!=='area')ctrl.enterArea(spot.areaId);
+    if(ctrl.route().kind!=='area')return;
+    if(ctrl.state.nextAreaSpotId===spot.id)return;
+    ctrl.state.nextAreaSpotId=spot.id;
     ctrl.render();
   };
   const capture=(event:MouseEvent)=>{
@@ -69,7 +78,7 @@ export function bindNextAreaActions(ctrl:UIController,root:HTMLElement,scope:Nex
     if(target.dataset.area)scope.origin={...point,kind:'travel',areaId:target.dataset.area};
     else if(target.hasAttribute('data-entity-presentation-select'))scope.origin={...point,kind:'appearance'};
     else{
-      const returning=target.hasAttribute('data-contacts-workspace-leave')&&ctrl.panelState.workspace?.type==='contacts'?ctrl.panelState.workspace.returnContext:undefined;
+      const returning=target.hasAttribute('data-contacts-workspace-leave')&&ctrl.state.workspace?.type==='contacts'?ctrl.state.workspace.returnContext:undefined;
       const returningArea=returning&&typeof returning.route==='object'&&returning.route.kind==='area';
       const mode=target.dataset.workspaceNavigation==='contacts'||target.hasAttribute('data-select-variant')?'contacts':returning?returningArea?'area':'chat':target.hasAttribute('data-area-workspace-leave')?'chat':'area';
       scope.origin={...point,kind:'scene',mode,focusId:returningArea?returning.nextAreaSpotId??'':target.dataset.nextSpotFocus??'',selectedVariantId:target.dataset.selectVariant};

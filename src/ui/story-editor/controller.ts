@@ -1,3 +1,4 @@
+import type { AuthorFileActions } from '../workspace/author-file-actions';
 import { StoryRegionBindings } from './region-binding';
 import { StoryNodeInteractions } from './binding-node-interactions';
 import { writeThemeContentValue } from './binding-inspector';
@@ -5,7 +6,6 @@ import type { WorkingNodeBinding } from './binding-contracts';
 import { AuthorStoryAnalysisSession } from './author-story-analysis-session';
 import { StoryFlagInspector } from './flag-inspector';
 import { StoryPropertyInspector, parsePropertyPath, acceptsWorkingInspectorProperty, editStoryPropertyInDraft, editChoiceCondition, DISCRIMINATORS } from './property-inspector';
-import type { AuthorFileActions } from '../workspace/author-file-actions';
 import { StoryWorkingDocumentSaveSession } from './working-document-save-session';
 import { planWorkingNodeOrder,planWorkingNodeMutation } from './working-node-commands';
 import { createDirectoryReferenceProjection } from './directory-reference-projection';

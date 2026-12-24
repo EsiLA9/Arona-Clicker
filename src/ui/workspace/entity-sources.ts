@@ -1,7 +1,7 @@
+import type { AuthorFileActions } from './author-file-actions';
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
 import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 import type { WorkbenchContentRuntime } from './pack-working-files';
-import type { AuthorFileActions } from './author-file-actions';
 import type { EditorExplorerStateSnapshot } from './editor-explorer-service';
 import type { WorkbenchToolState } from './editor-browse-instances';
 import type { EntitySection } from './entity-routes';

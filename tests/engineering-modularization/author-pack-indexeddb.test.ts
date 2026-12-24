@@ -1,4 +1,3 @@
-declare const createAuthorFileActions: typeof import('../../src/ui/controller/author-file-actions').createAuthorFileActions;
 import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -986,7 +985,7 @@ async function exerciseMarkdown(Store: typeof IndexedDbPackSnapshotStore, Librar
     const controller = new Controller(second.runtime, root);
     try {
       controller.openWorldBrowser(true);
-      openFiles(createAuthorFileActions(controller), second.runtime, id);
+      openFiles(controller.createAuthorFileActions(), second.runtime, id);
       await wait(() => Boolean(select()), 'Workbench raw source did not open');
       choose(invalid);
       document.querySelector<HTMLButtonElement>('[data-workbench-open-markdown]')!.click();
@@ -1361,7 +1360,7 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
         target.dispatchEvent(new Event('input', { bubbles: true }));
       };
       controller.openWorldBrowser(true);
-      openFiles(createAuthorFileActions(controller), owner.runtime, importedId);
+      openFiles(controller.createAuthorFileActions(), owner.runtime, importedId);
       await wait(() => Boolean(get(launchSelector)), 'Markdown launch was missing from real work files');
       choose(to);
       get<HTMLButtonElement>(launchSelector).click();
@@ -1425,7 +1424,7 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       await wait(() => Boolean(get('[data-markdown-status]')?.textContent?.includes('已保存')), 'Could not restore test fixture content');
       closeTab(first);
       check(!mdTabs().length, 'Closing Markdown did not dispose its instances');
-      openFiles(createAuthorFileActions(controller), owner.runtime, importedId);
+      openFiles(controller.createAuthorFileActions(), owner.runtime, importedId);
       await wait(() => Boolean(get(launchSelector)), 'Could not capture old Markdown launcher');
       choose(to);
       const oldLauncher = get<HTMLButtonElement>(launchSelector);
@@ -1441,7 +1440,7 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
         absent.openWorldBrowser(true);
         check(!absent.browseInstances.snapshot().instances.some(tab => tab.providerKey === 'author-markdown')
           && !absent.workbench.openResource(request), 'Withdrawn Provider restored a ghost tab');
-        openFiles(createAuthorFileActions(absent), owner.runtime, importedId);
+        openFiles(absent.createAuthorFileActions(), owner.runtime, importedId);
         await wait(() => Boolean(get('[data-working-file]')), 'Intentional raw recovery stopped after withdrawal');
         choose(to);
         check(!get(launchSelector) && get<HTMLTextAreaElement>('[data-working-text]').value === browserBody,
@@ -1465,7 +1464,7 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       bookmark('抵达')!.click();
       await wait(() => !controller.modal.isOpen() && controller.browseInstances.active?.id === storyTab,
         'Bookmark did not reuse the open Story tab');
-      openFiles(createAuthorFileActions(controller), owner.runtime, importedId);
+      openFiles(controller.createAuthorFileActions(), owner.runtime, importedId);
       await wait(() => Boolean(get('[data-group-select]')), 'The opened project did not show its saved groups');
       select('[data-group-stage-filter]', JSON.stringify('校对'));
       action('group-search');
@@ -1528,13 +1527,13 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       const editedEntry = await json(await owner.runtime.previewAuthorFilePack(importedId), entryPath);
       check(editedEntry.activeStories[0].storyId === alternativeId, 'The saved entry retained its old Story');
       controller.modal.close();
-      openFiles(createAuthorFileActions(controller), owner.runtime, companionId);
+      openFiles(controller.createAuthorFileActions(), owner.runtime, companionId);
       await wait(() => Boolean(get('[data-working-file]')), 'Companion working files did not open');
       choose(unaffected);
       await wait(() => Boolean(bookmark('收藏 ' + unaffected)), 'Companion note did not offer a bookmark');
       bookmark('收藏 ' + unaffected)!.click();
       controller.modal.close();
-      openFiles(createAuthorFileActions(controller), owner.runtime, importedId);
+      openFiles(controller.createAuthorFileActions(), owner.runtime, importedId);
       await wait(() => Boolean(bookmark(unaffected)), 'The other loaded record was not reachable from bookmarks');
       bookmark(unaffected)!.click();
       await wait(() => get<HTMLTextAreaElement>('[data-working-text]')?.value === '另一包的同路径资料',
@@ -1573,7 +1572,7 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       const saveCompanion = async (change: Parameters<typeof copies.write>[2][number]) =>
         copies.flush(copies.write(companionId, copies.get(companionId)!.revision, [change]));
       await saveCompanion({ path: movedAgain, text: '原资料续写' });
-      openFiles(createAuthorFileActions(controller), owner.runtime, importedId);
+      openFiles(controller.createAuthorFileActions(), owner.runtime, importedId);
       await wait(() => Boolean(bookmark(movedAgain)), 'Editing a note invalidated its bookmark');
       bookmark(movedAgain)!.click();
       await wait(() => get<HTMLTextAreaElement>('[data-working-text]')?.value === '原资料续写',
@@ -1581,12 +1580,12 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       controller.modal.close();
       await saveCompanion({ path: movedAgain, text: null });
       await saveCompanion({ path: movedAgain, create: true, text: '原资料续写' });
-      openFiles(createAuthorFileActions(controller), owner.runtime, importedId);
+      openFiles(controller.createAuthorFileActions(), owner.runtime, importedId);
       await wait(() => Boolean(get('[data-author-bookmarks]')?.textContent?.includes(movedAgain + '（已失效）')),
         'The old bookmark was not marked missing after deletion and same-path recreation');
       check(!bookmark(movedAgain), 'The old bookmark would open the replacement with identical text');
       controller.modal.close();
-      openFiles(createAuthorFileActions(controller), owner.runtime, companionId);
+      openFiles(controller.createAuthorFileActions(), owner.runtime, companionId);
       await wait(() => Boolean(get('[data-working-file]')), 'Could not reopen the companion file view');
       choose(movedAgain);
       await wait(() => Boolean(bookmark('收藏 ' + movedAgain)), 'The replacement could not be bookmarked separately');
@@ -1697,7 +1696,7 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       stale.click();
       check((await json(await owner.runtime.previewAuthorFilePack(importedId), entryPath)).activeStories[0].storyId === alternativeId,
         'An old Story result wrote into a disabled Entry');
-      openFiles(createAuthorFileActions(controller), owner.runtime, companionId);
+      openFiles(controller.createAuthorFileActions(), owner.runtime, companionId);
       await wait(() => Boolean(get('[data-author-bookmarks]')?.textContent?.includes('抵达（未装载）')),
         'A disabled bookmark was not retained with its source state');
       check(!bookmark('抵达'), 'A disabled bookmark remained actionable');
@@ -1723,7 +1722,7 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       const restartRoot = document.body.appendChild(document.createElement('main'));
       const reopened = new Controller(restarted.runtime, restartRoot);
       try {
-        openFiles(createAuthorFileActions(reopened), restarted.runtime, companionId);
+        openFiles(reopened.createAuthorFileActions(), restarted.runtime, companionId);
         await wait(() => Boolean(bookmark(movedAgain) && bookmark('抵达')), 'Bookmarks did not return in a fresh runtime after re-enable');
         bookmark(movedAgain)!.click();
         await wait(() => get<HTMLTextAreaElement>('[data-working-text]')?.value === '原资料续写',
@@ -1790,7 +1789,6 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
       import { createAuthoringProjectIndex } from './src/data-services/authoring/authoring-project-index';
       import { readAuthorOrganization } from './src/data-services/datapack/author-organization';
       import { openPackWorkingFiles } from './src/ui/workspace/pack-working-files';
-      import { createAuthorFileActions } from './src/ui/controller/author-file-actions';
       import { ModalManager } from './src/ui/interaction/modal';
       import { UIController } from './src/ui/controller/controller';
       import { prepareLibraryImport } from './src/data-services/datapack/pack-editable-archive';

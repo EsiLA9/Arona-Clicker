@@ -1,4 +1,6 @@
-import type { UIController } from '../controller/controller';
+import type { StoryEditorController } from '../story-editor/controller';
+import type { EditorWorkbench } from '../workspace/editor-workbench';
+import type { SurfaceStyleLoader } from '../utilities/surface-styles';
 import type { WorkspaceRoute } from '../workspace/workspace-router';
 import { parseStoryExplorerSource } from '../story-editor/pack-source';
 import type { StoryEditorTarget } from '../story-editor/model';
@@ -110,22 +112,33 @@ export function devNavigationRequestFromHash(hash: string): unknown | undefined 
   return { page: story ? 'story-editor' : 'world-editor', target: { kind, id }, source };
 }
 
-function currentRoute(controller: UIController): WorkspaceRoute {
-  return controller.panelState.workspaceNavigation?.current ?? { kind: 'game' };
-}
-
 function numericStyle(shell: HTMLElement, property: string): number {
   const value = getComputedStyle(shell).getPropertyValue(property) || shell.style.getPropertyValue(property);
   const parsed = Number.parseFloat(value);
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-export function createDevNavigation(controller: UIController): DevNavigationApi {
+export interface DevNavigationPort {
+  root:HTMLElement;
+  route():WorkspaceRoute;
+  workbenchOpen():boolean;
+  browseInstances:Pick<EditorWorkbench['browseInstances'],'active'|'snapshot'|'captureTransition'>;
+  storyEditor:Pick<StoryEditorController,'state'|'canNavigateToTarget'|'navigateToTarget'>;
+  prepareWorkbenchNavigation():()=>boolean;
+  loadSurfaceStyles?:SurfaceStyleLoader;
+  activateEditorBrowseInstance(id:string):boolean;
+  goToGame():void;
+  openStoryEditor():void;
+  openWorldBrowser():void;
+  canNavigateToWorldEntity(ref:WorldEntityRef,source?:string):boolean;
+  navigateToWorldEntity(ref:WorldEntityRef,source?:string):boolean;
+}
+export function createDevNavigation(controller: DevNavigationPort): DevNavigationApi {
   let sequence = 0;
   let pending: number | undefined;
 
   const current = (): DevNavigationSnapshot => {
-    const route = currentRoute(controller);
+    const route = controller.route();
     const shell = controller.root.querySelector<HTMLElement>('[data-editor-workspace]');
     const snapshot: DevNavigationSnapshot = { status: pending === undefined ? 'ready' : 'navigating', route };
     if (shell) {
@@ -137,7 +150,7 @@ export function createDevNavigation(controller: UIController): DevNavigationApi 
         rightWidth: numericStyle(shell, '--editor-track-right'),
       };
     }
-    const active = controller.workbench.isOpen ? controller.browseInstances.active : undefined;
+    const active = controller.workbenchOpen() ? controller.browseInstances.active : undefined;
     if (active) snapshot.instanceId = active.id;
     if (active?.providerKey === 'story') {
       const target = controller.storyEditor.state.target;
@@ -184,12 +197,12 @@ export function createDevNavigation(controller: UIController): DevNavigationApi 
       if (!ownsRequest()) return superseded();
 
       if (request.page === 'tab') {
-        if (!controller.workbench.isOpen || !controller.browseInstances.snapshot().instances.some(row => row.id === request.id)) {
+        if (!controller.workbenchOpen() || !controller.browseInstances.snapshot().instances.some(row => row.id === request.id)) {
           return fail('invalid-target', '该浏览实例已关闭或不属于当前页面。');
         }
         if (!controller.activateEditorBrowseInstance(request.id)) return fail('gate-blocked', '当前工作台不能切换实例。');
       } else if (request.page === 'game') {
-        controller.navigateToService('game', false);
+        controller.goToGame();
       } else if (request.page === 'story-editor') {
         if (!request.target) controller.openStoryEditor();
         else {
@@ -224,7 +237,7 @@ export function createDevNavigation(controller: UIController): DevNavigationApi 
           || after.resource.id !== request.target.id || request.source !== undefined && !runtimeWorld && after.resource.source !== request.source) {
           return fail('navigation-incomplete', 'The resolved active document does not match the requested target and source.');
         }
-      } else if (after.route.kind !== request.page || request.page !== 'game' && !controller.workbench.isOpen) {
+      } else if (after.route.kind !== request.page || request.page !== 'game' && !controller.workbenchOpen()) {
         return fail('gate-blocked', 'The current workspace refused to switch.');
       }
       return { ok: true, current: after };

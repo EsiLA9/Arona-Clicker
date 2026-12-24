@@ -26,7 +26,33 @@ export abstract class RuntimeGameSurface {
       throw new Error('正式存档会话不提供试玩写入；请从本地试玩入口打开。');
     }
     const game = this.writableGame;
-    return bindDevelopmentCommands(game, this.captureUiOwner());
+    return bindDevelopmentCommands({
+      assertOwner: this.captureUiOwner(),
+      busy: () => game.mutations.commandCommit.isBusy,
+      quarantined: () => game.mutations.commandCommit.isQuarantined,
+      currentAreaContext: () => ({activeInit: game.state.activeInit}),
+      hasCharacter: id => Boolean(game.state.roster?.[id]),
+      spotLevel: id => game.state.spotLevels[id] ?? 0,
+      catalog: () => {
+        const registry = game.registry;
+        return {
+          loadedModNames: registry.loadedModNames,
+          resourceDefinitions: registry.resourceDefinitions,
+          characterVariants: registry.characterVariants,
+          spots: registry.spots,
+          resourceDefinitionOwnerOf: registry.resourceDefinitionOwnerOf.bind(registry),
+          characterVariantOwnerOf: registry.characterVariantOwnerOf.bind(registry),
+          spotOwnerOf: registry.spotOwnerOf.bind(registry),
+        };
+      },
+      grantResource: (id,amount) => game.mutations.changeResource(id, amount, 'adjustment'),
+      raiseSpotLevel: id => game.mutations.addSpotLevel(id, 1),
+      grantCharacter: id => {
+        const {duplicate, shards} = game.mutations.acquireCharacter(id, 'story');
+        return {duplicate, shards};
+      },
+      training: game.variantTraining,
+    });
   }
 
   get registry(): GameInstance['registry'] { return this.currentGame.registry; }

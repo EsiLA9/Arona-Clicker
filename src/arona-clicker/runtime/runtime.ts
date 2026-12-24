@@ -360,7 +360,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     }
     const presentation = this.currentPresentation;
     const capture = () => {
-      try { return currentCheckpoint(owner.game, proof, clock); }
+      try { return currentCheckpoint((...args) => owner.game.captureCurrentCheckpoint(...args), proof, clock); }
       catch { return undefined; } // The full path will acquire and check the write fence.
     };
     const first = capture();
@@ -490,8 +490,16 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     let submitted = false;
     try {
       const game = candidate.owner.game;
-      const proof = await bindSaveProof(game, saved.head.identity, build.report, saved.head.sources);
-      const plan = restoreCheckpoint(game, proof, saved.progress.checkpoint,
+      const proof = await bindSaveProof({
+        maps: game.registry.maps,
+        operationEvents: game.registry.operationEvents,
+        operationLocations: game.registry.operationLocations,
+        operationActions: game.registry.operationActions,
+        studentOperationProfiles: game.registry.studentOperationProfiles,
+        operationStrategyProfiles: game.registry.operationStrategyProfiles,
+        operationCardPools: game.registry.operationCardPools
+      }, (...args) => game.bindCurrentCheckpointRules(...args), saved.head.identity, build.report, saved.head.sources);
+      const plan = restoreCheckpoint((...args) => game.prepareCurrentRestore(...args), (...args) => game.installCurrentRestore(...args), proof, saved.progress.checkpoint,
         startup ? { kind: 'startup', sampledNow: startupAt, policy: this.gameOptions.offlinePolicy } : { kind: 'committed' });
       let clock = plan.checkpoint.clock;
       const selectedPlan = plan.offline.find(window => window.owner.worldProgressId === game.state.worldProgressId);
@@ -499,7 +507,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const offline = selectedPlan && game.applySelectedOffline(selectedPlan, proof.basis, operationId);
       if (offline && offline.kind === 'settled') {
         clock = this.clockFor(Boolean(game.state.activeInit), clock.mode === 'running', startupAt);
-        const checkpoint = currentCheckpoint(game, proof, clock);
+        const checkpoint = currentCheckpoint((...args) => game.captureCurrentCheckpoint(...args), proof, clock);
         const integrity = await progressIntegrity(checkpoint, presentation);
         if (this.destroyed || this.authorityLost || candidate.expected !== this.active) throw new Error('恢复申请已退出。');
         this.durableOperation = submitted = true;
@@ -562,7 +570,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       if (!proof) throw new Error('当前实例缺少可恢复的内容依据。');
       const presentation = detachedPresentation(presented) ?? this.currentPresentation;
       const clock = this.clockFor(Boolean(owner.game.state.activeInit), owner.game.running);
-      const checkpoint = currentCheckpoint(owner.game, proof, clock);
+      const checkpoint = currentCheckpoint((...args) => owner.game.captureCurrentCheckpoint(...args), proof, clock);
       const integrity = await progressIntegrity(checkpoint, presentation);
       if (this.destroyed || this.active !== owner || this.progressHead !== expected || this.authorityLost) {
         throw new Error('保存请求属于已退出的游戏实例。');
@@ -639,11 +647,12 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       if(selected&&!sameDurableHead(selected,expected))throw new Error('存档在确认期间已更新，请重新检查后重置。');
       if (!expected || this.authorityLost || this.destroyed || this.active !== old) throw new Error('游戏授权已变化。');
       candidate = this.stageGame(this.activeContent, this.activeDatapacks, this.activeRecords, { kind: 'lobby' });
+      const candidateGame = candidate.owner.game;
       const proof = this.activeSaveProof;
       if (!proof) throw new Error('当前实例缺少可恢复的内容依据。');
       candidate.owner.game.bindCurrentCheckpointRules(proof.basis, proof.bindingOf);
       const clock = this.clockFor(Boolean(candidate.owner.game.state.activeInit), false);
-      const checkpoint = currentCheckpoint(candidate.owner.game, proof, clock);
+      const checkpoint = currentCheckpoint((...args) => candidateGame.captureCurrentCheckpoint(...args), proof, clock);
       const integrity = await progressIntegrity(checkpoint);
       this.durableOperation = true;
       const next = await this.submitProgress(expected, { checkpoint, integrity, operationId: crypto.randomUUID() });
@@ -1916,11 +1925,20 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       phase = 'install-candidate';
       this.setPackOrganizationStage('loading');
       candidate = this.stageGame(content, applied.packs.map(pack => pack.datapack), applied.packs, { kind: 'lobby' });
+      const candidateGame = candidate.owner.game;
       if (this.active !== old || this.runningPackRevision !== revision || this.destroyed) {
         throw new Error('运行版本已发生变化，请重试。');
       }
       const candidateProof = identity
-        ? await bindSaveProof(candidate.owner.game, identity, report, sourceVector) : undefined;
+        ? await bindSaveProof({
+        maps: candidateGame.registry.maps,
+        operationEvents: candidateGame.registry.operationEvents,
+        operationLocations: candidateGame.registry.operationLocations,
+        operationActions: candidateGame.registry.operationActions,
+        studentOperationProfiles: candidateGame.registry.studentOperationProfiles,
+        operationStrategyProfiles: candidateGame.registry.operationStrategyProfiles,
+        operationCardPools: candidateGame.registry.operationCardPools
+      }, (...args) => candidateGame.bindCurrentCheckpointRules(...args), identity, report, sourceVector) : undefined;
       const boundAt = performance.now();
       const recordWarning = await this.recordPreparedAuthorDeclarations(declarations, () => !this.destroyed && !this.authorityLost
         && this.preparationSerial === serial && this.active === old && this.runningPackRevision === revision
@@ -1942,8 +1960,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         if (candidateProof) {
           const oldProof = this.activeSaveProof;
           if (!oldProof || this.adoptedInstanceId !== old.id) throw new Error('原局没有可恢复的正式依据。');
-          const checkpoint = currentCheckpoint(old.game, oldProof, this.clockFor(Boolean(old.game.state.activeInit), intendedRunning));
-          restoreHolds = restoreCheckpoint(candidate.owner.game, candidateProof, checkpoint,
+          const checkpoint = currentCheckpoint((...args) => old.game.captureCurrentCheckpoint(...args), oldProof, this.clockFor(Boolean(old.game.state.activeInit), intendedRunning));
+          restoreHolds = restoreCheckpoint((...args) => candidateGame.prepareCurrentRestore(...args), (...args) => candidateGame.installCurrentRestore(...args), candidateProof, checkpoint,
             { kind: 'adopt-continue', source: oldProof.basis }).holds;
         } else {
           candidate.owner.game.load(old.game.captureSaveData(), { strictResume: true });
@@ -1972,7 +1990,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       if (this.adoption && identity && candidateProof) {
         const store = this.adoption;
         const clock = this.clockFor(Boolean(candidate.owner.game.state.activeInit), intendedRunning && !startNewTest);
-        const checkpoint = currentCheckpoint(candidate.owner.game, candidateProof, clock);
+        const checkpoint = currentCheckpoint((...args) => candidateGame.captureCurrentCheckpoint(...args), candidateProof, clock);
         const oldProgress = retainPrevious ?? this.progressHead;
         const operationId = crypto.randomUUID();
         const adoptionId = crypto.randomUUID();

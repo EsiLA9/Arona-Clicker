@@ -9,10 +9,8 @@ import { characterFacts } from '../presentation/character-facts';
 // ============================================================
 
 import { createUIContext } from '../runtime/context';
-import { refreshRevealIfChanged } from './controller-core';
 import type { UIController } from './controller';
 import { refreshCultivation } from './controller-actions-growth';
-import { createGrowthActions } from './action-ports';
 import type { StoryStartContext } from '../../data-services/contracts/story-node';
 
 import { deferReplayPresentation } from './story-replay-delivery';
@@ -306,7 +304,7 @@ export function bindEvents(ctrl: UIController): () => void {
       if (!ctrl.isContentRefreshBatchActive() && ctrl.panelState.areaMapSession) ctrl.scheduleRender();
       return;
     }
-    refreshRevealIfChanged(ctrl);
+    ctrl.refreshRevealIfChanged();
     if (event.type === 'areaEntered' || event.type === 'storyCompleted') scheduleAreaStoryQuickRefresh();
     ctrl.refreshLogPanel(false);
   })));
@@ -361,13 +359,13 @@ export function bindEvents(ctrl: UIController): () => void {
   });
   on('characterAcquired', event => {
     if (event.type !== 'characterAcquired') return;
-    refreshCultivation(createGrowthActions(ctrl),event.variantId);
+    refreshCultivation(ctrl.createGrowthActions(),event.variantId);
     refreshCharacterCollectionOnce();
   });
   // 好感跨级 → 该角色对话空间聊天流 reward 风格提示行（第一迭代唯一升级播报）
   on('characterProgressChanged', event => {
     if (event.type !== 'characterProgressChanged') return;
-    refreshCultivation(createGrowthActions(ctrl), event.variantId);
+    refreshCultivation(ctrl.createGrowthActions(), event.variantId);
     refreshCharacterCollectionOnce();
     if (event.domain !== 'affection') return;
     if (!((event.after ?? 0) > (event.before ?? 0))) return;

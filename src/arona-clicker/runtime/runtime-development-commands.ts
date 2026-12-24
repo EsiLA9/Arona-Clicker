@@ -1,21 +1,44 @@
 import type { DevelopmentCommands } from '../contracts/runtime/development-commands';
-import type { GameInstance } from './runtime-game-instance';
+import type { VariantTrainingPort } from '../contracts/character/variant-training';
+
+interface GrantCatalog {
+  readonly loadedModNames: ReadonlySet<string>;
+  readonly resourceDefinitions: ReadonlyMap<string, {readonly label: string}>;
+  readonly characterVariants: ReadonlyMap<string, {readonly id: string; readonly displayName?: string; readonly name: string}>;
+  readonly spots: ReadonlyMap<string, {readonly name: string}>;
+  resourceDefinitionOwnerOf(id: string): string | undefined;
+  characterVariantOwnerOf(id: string): string | undefined;
+  spotOwnerOf(id: string): string | undefined;
+}
+interface DevelopmentOwnerPorts {
+  assertOwner(): void;
+  busy(): boolean;
+  quarantined(): boolean;
+  currentAreaContext: DevelopmentCommands['currentAreaContext'];
+  hasCharacter: DevelopmentCommands['hasCharacter'];
+  spotLevel: DevelopmentCommands['spotLevel'];
+  catalog(): GrantCatalog;
+  grantResource: DevelopmentCommands['grantResource'];
+  raiseSpotLevel: DevelopmentCommands['raiseSpotLevel'];
+  grantCharacter: DevelopmentCommands['grantCharacter'];
+  readonly training: VariantTrainingPort;
+}
 
 /** Do not hand the playground StateMutationService or a reference to the game. */
-export function bindDevelopmentCommands(game: GameInstance, assertOwner: () => void): DevelopmentCommands {
+export function bindDevelopmentCommands(ports: DevelopmentOwnerPorts): DevelopmentCommands {
   const run = <T>(work: () => T): T => {
-    assertOwner();
-    if (game.mutations.commandCommit.isBusy) throw new Error('游戏操作正在提交。');
-    if (game.mutations.commandCommit.isQuarantined) throw new Error('当前游戏有未决操作，请先恢复。');
+    ports.assertOwner();
+    if (ports.busy()) throw new Error('游戏操作正在提交。');
+    if (ports.quarantined()) throw new Error('当前游戏有未决操作，请先恢复。');
     return work();
   };
-  const training = game.variantTraining;
+  const training = ports.training;
   return Object.freeze<DevelopmentCommands>({
-    currentAreaContext: () => ({ activeInit: game.state.activeInit }),
-    hasCharacter: id => Boolean(game.state.roster?.[id]),
-    spotLevel: id => game.state.spotLevels[id] ?? 0,
+    currentAreaContext: ports.currentAreaContext,
+    hasCharacter: ports.hasCharacter,
+    spotLevel: ports.spotLevel,
     findGrantTarget: (modId, typeId, itemId) => {
-      const registry = game.registry;
+      const registry = ports.catalog();
       if (!registry.loadedModNames.has(modId)) return { error: `未加载 Datapack「${modId}」。` };
       const matches = (key: string, expectedType: 'resource' | 'spot') => {
         const [mod, kind, item, extra] = key.split(':');
@@ -46,13 +69,10 @@ export function bindDevelopmentCommands(game: GameInstance, assertOwner: () => v
     },
     grantResource: (id, amount) => run(() => {
       if (!Number.isSafeInteger(amount) || amount < 0) throw new Error('投送数量必须是非负安全整数。');
-      return game.mutations.changeResource(id, amount, 'adjustment');
+      return ports.grantResource(id, amount);
     }),
-    raiseSpotLevel: id => run(() => game.mutations.addSpotLevel(id, 1)),
-    grantCharacter: id => run(() => {
-      const { duplicate, shards } = game.mutations.acquireCharacter(id, 'story');
-      return { duplicate, shards };
-    }),
+    raiseSpotLevel: id => run(() => ports.raiseSpotLevel(id)),
+    grantCharacter: id => run(() => ports.grantCharacter(id)),
     variantTraining: Object.freeze({
       getView: () => training.getView(),
       preview: (...args: Parameters<typeof training.preview>) => run(() => training.preview(...args)),

@@ -1,3 +1,4 @@
+import type { AuthorFileActions } from './author-file-actions';
 import { AuthorViewSave, authorViewSaveLabel } from './author-view-save';
 import { markdownRequest } from './author-markdown-workbench';
 import { AuthorFileVersionSelection, authorRawFileVersionAction, authorVersionButtons, type AuthorVersionDocument } from './author-file-versions';
@@ -13,7 +14,6 @@ import { readAuthorOrganization, type AuthorAddress } from '../../data-services/
 import { escapeHtml } from '../presentation/view-format';
 import { authorConflictControls, bindAuthorConflictControls } from './author-save-conflicts';
 import { showPackWorkState } from './pack-work-state';
-import type { AuthorFileActions } from './author-file-actions';
 
 export type WorkbenchContentRuntime = RuntimeWorkbenchPort;
 

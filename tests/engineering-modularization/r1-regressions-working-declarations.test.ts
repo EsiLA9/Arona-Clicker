@@ -1,4 +1,3 @@
-import { createAuthorFileActions } from '../../src/ui/controller/author-file-actions';
 // @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest';
 import { createAppRuntimeWithLibrary, loadDefaultDatapack } from '../../src/app/runtime-bootstrap';
@@ -46,7 +45,7 @@ it('reads physical definitions from a damaged multi-file working revision and re
   const revision = broken.revision;
   const runningName = game.registry.spots.get(spot.id)!.name;
   try {
-    openPackWorkingDefinitions(createAuthorFileActions(ctrl), game, edit.id, 'spots');
+    openPackWorkingDefinitions(ctrl.createAuthorFileActions(), game, edit.id, 'spots');
     await vi.waitFor(() => expect(document.querySelector('[data-working-definition-list] option[value="0"]')).not.toBeNull());
     const option = document.querySelector<HTMLOptionElement>('[data-working-definition-list] option[value="0"]')!;
     expect(option.dataset).toMatchObject({ recordId: edit.id, revision: String(revision), path: 'world/spots.json',
@@ -145,7 +144,7 @@ it('resolves same-field JSON and form-input conflicts with explicit choices', as
     await vi.waitFor(() => expect(document.querySelector('[data-working-field="maxLevel"]')).not.toBeNull());
   };
   try {
-    openPackWorkingDefinitions(createAuthorFileActions(ctrl), game, edit.id, 'spots', spot.id);
+    openPackWorkingDefinitions(ctrl.createAuthorFileActions(), game, edit.id, 'spots', spot.id);
     await selectSpot();
     const invalid = document.querySelector<HTMLTextAreaElement>('[data-working-field="maxLevel"]')!;
     invalid.value = '-';
@@ -260,7 +259,7 @@ it('auto-saves edits from the working-file text editor without waiting for blur'
   const root = document.body.appendChild(document.createElement('div'));
   const ctrl = new UIController(game, root, undefined, configuration);
   try {
-    openPackWorkingFiles(createAuthorFileActions(ctrl), game, edit.id);
+    openPackWorkingFiles(ctrl.createAuthorFileActions(), game, edit.id);
     const text = document.querySelector<HTMLTextAreaElement>('[data-working-text]')!;
     const documentValue = JSON.parse(text.value);
     documentValue.spots[0].name = 'JSON 自动保存验收';

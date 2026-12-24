@@ -1,4 +1,6 @@
-import type { UIController } from './controller';
+import type { StoryEditorController } from '../story-editor/controller';
+import type { EditorWorkbench } from '../workspace/editor-workbench';
+import type { WorkbenchContentRuntime } from '../workspace/pack-working-files';
 import type { UIContext } from '../runtime/context';
 import type { AuthorFileView } from '../workspace/author-file-versions';
 import type { EditorResourceOpenRequest } from '../workspace/editor-resource-request';
@@ -13,7 +15,18 @@ import { worldFileVersionTarget, worldWorkingClosePlan, type WorldEntityRef, typ
 
 type OpenResource = (request: EditorResourceOpenRequest) => boolean;
 
-export function registerWorkbenchDocuments(ctrl: UIController, ports: {
+export function registerWorkbenchDocuments(ctrl: {
+  workbench:Pick<EditorWorkbench,'registerDocument'|'browseInstances'>;
+  storyEditor:Pick<StoryEditorController,'state'|'executePreviewCommand'|'isOpen'|'beforeLeave'|'activateWorkbenchWorkingSource'|
+    'commitWorkbenchLeave'|'releaseWorkingSource'|'releaseAuthorAnalysis'|'clearClosedView'|'resolveNavigationTarget'|
+    'workingFileVersionTarget'|'prepareManagedBrowseActivation'|'prepareWorkbenchPresentation'|'businessProjection'|
+    'workspaceBack'|'duplicateActiveResource'|'workingClosePlan'|'activeRecoveryIdentity'|'createDirectoryBrowseSeed'|
+    'prepareDirectoryProjection'|'directoryFileVersionTarget'>;
+  runtime():WorkbenchContentRuntime|undefined;
+  enterEditorRoute(kind:'story-editor'|'world-editor'):boolean;
+  closeEditorWorkspace():void;
+  closeEditorBrowseInstance(id:string):void;
+}, ports: {
   openStoryResource: OpenResource;
   openDirectoryResource: OpenResource;
   openRecoveryResource: OpenResource;
@@ -37,7 +50,7 @@ export function registerWorkbenchDocuments(ctrl: UIController, ports: {
     },
     closedLast: () => ctrl.storyEditor.clearClosedView(),
     describeRecord: instance => {
-      const state = instance === ctrl.browseInstances.active ? ctrl.storyEditor.state
+      const state = instance === ctrl.workbench.browseInstances.active ? ctrl.storyEditor.state
         : (instance.state as StoryBrowseInstanceState).snapshot;
       const target = state.target;
       if (target) return [state.sourceSelection ?? '', target.kind, target.id, target.kind === 'entry' ? target.table ?? '' : ''];
@@ -57,7 +70,7 @@ export function registerWorkbenchDocuments(ctrl: UIController, ports: {
       const undo = ctrl.storyEditor.prepareManagedBrowseActivation(target, allowUnavailable);
       if (!undo) throw unavailable();
       rollback(undo);
-      if (!ctrl.enterEditorRoute('story-editor', true, true)) throw unavailable();
+      if (!ctrl.enterEditorRoute('story-editor')) throw unavailable();
     },
     project: (ctx, _target, _slots, view) => {
       if (!view?.historical) ctrl.storyEditor.prepareWorkbenchPresentation();
@@ -84,13 +97,13 @@ export function registerWorkbenchDocuments(ctrl: UIController, ports: {
     },
     prepare: target => {
       const world = (target as WorldBrowserSession).state.provider;
-      if (!(world.target || world.recovery) || !ctrl.enterEditorRoute('world-editor', true, true)) throw unavailable();
+      if (!(world.target || world.recovery) || !ctrl.enterEditorRoute('world-editor')) throw unavailable();
     },
     project: (ctx, target, _slots, view) => ports.projectWorldDocument(ctx, target as WorldBrowserSession, view),
-    fileVersions: (ctx, target) => worldFileVersionTarget(ctx, target as WorldBrowserSession, ctrl.workbenchContentRuntime),
+    fileVersions: (ctx, target) => worldFileVersionTarget(ctx, target as WorldBrowserSession, ctrl.runtime()),
     back: () => ctrl.closeEditorWorkspace(),
     duplicate: () => ports.duplicateWorldResource(),
-    closePlan: instance => worldWorkingClosePlan(instance as WorldBrowserSession, ctrl.workbenchContentRuntime?.workingCopies),
+    closePlan: instance => worldWorkingClosePlan(instance as WorldBrowserSession, ctrl.runtime()?.workingCopies),
     locate: (_active, ctx) => {
       const target = ports.activeWorldTarget(ctx);
       return target && { type: 'world', ...target };
