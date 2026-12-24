@@ -281,6 +281,7 @@ export function bindEvents(ctrl: UIController): () => void {
         // Match the price/shortage projection to the same coalesced resource wave
         // as its balance. The retained ledger patches only the affected rows.
         if(ctrl.isNextAreaPageMounted())ctrl.refreshMountedNextGamePage(undefined,gates?['left','right']:['right'],true);
+        else if(ctrl.isNextShopPageMounted())ctrl.requestShopWorkspaceRefresh(['centerPanel.shop.catalog','rightPanel.shop.settlement'],'fact.shop-balance');
         else if(gates)ctrl.refreshCurrentAreaNav('resource-area-gates');
       }
     });
@@ -297,7 +298,7 @@ export function bindEvents(ctrl: UIController): () => void {
       ctrl.popovers.refreshEconomyWhenChanged();
     }
     if(ctrl.started&&ctrl.isNextAreaPageMounted()&&(event.type==='areaEntered'||event.type==='initEntered'||event.type==='spotLevelChanged'))ctrl.scheduleRender();
-    if(ctrl.started&&ctrl.isNextInventoryPageMounted()&&['itemCollected','flagChanged','spotLevelChanged','areaEntered','storyCompleted','initEntered'].includes(event.type))ctrl.scheduleRender();
+    if(ctrl.started&&(ctrl.isNextInventoryPageMounted()||ctrl.isNextShopPageMounted())&&['itemCollected','flagChanged','spotLevelChanged','areaEntered','storyCompleted','initEntered'].includes(event.type))ctrl.scheduleRender();
     if (event.type === 'areaEntered' && ctrl.returnFromAreaWorkspace(event.areaId)) {
       ctrl.scheduleRender();
     }

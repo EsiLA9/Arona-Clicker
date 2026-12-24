@@ -211,8 +211,9 @@ export function openSpotShopModal(ctrl: UIController, spotId: string): void {
   const spot = ctrl.game.world.spots.get(spotId);
   const functionality = spot && ctrl.game.spotFunctionalitySystem.functionalitiesOf(spot, ctrl.game.state)
     .find(fn => fn.kind === 'shop' && fn.shopId);
-  if (!spot || !functionality?.shopId) return;
+  if (!spot || spot.areaId!==ctrl.game.getView().currentAreaId || !functionality?.shopId) return;
   const shop = ctrl.game.shopService.getShop(functionality.shopId);
+  if(!shop||shop.condition&&!ctrl.game.conditionSystem.evaluateGroup(shop.condition,ctrl.game.state))return;
   if (ctrl.panelState.workspace?.type === 'shop') ctrl.disposeShopWorkspace();
   const returnContext = ctrl.workspaceLocation();
   const sessionId = `${spotId}:${functionality.shopId}`;
@@ -230,7 +231,8 @@ export function openSpotShopModal(ctrl: UIController, spotId: string): void {
       background: shop.theme.background,
       presentation: shop.theme.presentation,
     });
-    ctrl.refreshTheme();
+    // A native page transition captures the existing picture before painting the shop.
+    if(ctrl.gamePageRenderer!=='next')ctrl.refreshTheme();
   }
   const workspace: ShopWorkspaceState = {
     type: 'shop', spotId, shopId: functionality.shopId!, session: new ShopSession(),

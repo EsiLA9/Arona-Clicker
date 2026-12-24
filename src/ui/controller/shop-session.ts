@@ -15,6 +15,12 @@ export class ShopSession {
     return true;
   }
 
+  remove(entryId: string): boolean {
+    if (!this.quantities.delete(entryId)) return false;
+    this.version++;
+    return true;
+  }
+
   lines(): ShopCartLine[] { return [...this.quantities].map(([entryId, quantity]) => ({ entryId, quantity })); }
 
   clear(): void {

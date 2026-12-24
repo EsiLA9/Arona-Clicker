@@ -15,7 +15,7 @@ interface ShopWorkspaceView {
   canCheckout: boolean;
 }
 
-function exactPrice(amount: Amount, quantity = 1): string {
+export function exactPrice(amount: Amount, quantity = 1): string {
   const units = (BigInt(amount.units) * BigInt(quantity)).toString();
   if (!amount.scale) return units;
   const padded = units.padStart(amount.scale + 1, '0');
@@ -64,7 +64,7 @@ function buildView(ctx: UIContext, workspace: ShopWorkspaceState): ShopWorkspace
     }).filter(Boolean).join('，') || (preview?.status === 'blocked' ? ctx.escapeHtml(commerceReason(preview.reason)) : '无');
   const cartRows = cart.map(line => `<li><span>${ctx.escapeHtml(shop.entries.find(entry => entry.id === line.entryId)?.name ?? line.entryId)}</span><span>× ${line.quantity}</span></li>`).join('') || '<li>购物车为空</li>';
   const feed = workspace.feed.slice(-8).map(item => `<li class="shop-feed-${item.kind}">${ctx.escapeHtml(item.text)}</li>`).join('') || '<li>欢迎光临。</li>';
-  return { shop, entries, feed, cart: cartRows, costs, canCheckout: preview?.status === 'ready' };
+  return { shop, entries, feed, cart: cartRows, costs, canCheckout: preview?.status === 'ready' && !workspace.checkoutUnconfirmed };
 }
 
 export function createShopWorkspaceFrame(ctx: UIContext, workspace: ShopWorkspaceState): WorkspaceFrameSpec {

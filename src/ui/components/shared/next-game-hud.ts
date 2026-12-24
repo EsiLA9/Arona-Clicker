@@ -16,9 +16,9 @@ const escapeText=(text:string)=>text.replace(/[&<>"']/g,value=>({'&':'&amp;','<'
 const hudButton=(name:Icon,label:string,attrs:string,kind='icon') =>
   `<button type="button" class="next-hud-${kind}" aria-label="${label}" ${attrs}>${icon(name)}<span class="next-hud-tip" data-next-hud-tip aria-hidden="true" hidden>${label}</span></button>`;
 
-export function renderNextGameHud(title:string,options:{worldLines?:boolean}={}):string {
+export function renderNextGameHud(title:string,options:{worldLines?:boolean;back?:{label:string;attrs:string}}={}):string {
   return `<header class="next-game-hud" data-next-game-hud>
-    <div class="next-hud-brand">${options.worldLines?hudButton('graph','世界星图','data-topbar-action="world-lines" data-next-wave-navigation','round'):hudButton('back','返回游戏','data-service="game" data-next-wave-navigation','round')}<h1>${escapeText(title)}</h1></div>
+    <div class="next-hud-brand">${options.worldLines?hudButton('graph','世界星图','data-topbar-action="world-lines" data-next-wave-navigation','round'):hudButton('back',options.back?.label??'返回游戏',options.back?.attrs??'data-service="game" data-next-wave-navigation','round')}<h1>${escapeText(title)}</h1></div>
     <nav class="next-hud-actions" aria-label="游戏功能">
       ${hudButton('bag','背包','data-service="inventory" data-next-wave-navigation')}
       ${hudButton('theme','主题','data-theme-lab')}

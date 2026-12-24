@@ -187,6 +187,7 @@ pnpm-debug.log*
 !/tests/ui/workspace/next-area-visual.test.ts
 !/tests/ui/workspace/next-play-motion.test.ts
 !/tests/ui/workspace/next-inventory-integration.test.ts
+!/tests/ui/workspace/next-shop-integration.test.ts
 !/tests/ui/workspace/next-visual-layer-paint.test.ts
 !/tests/ui/workspace/next-visual-layers.test.ts
 !/tests/ui/workspace/next-spot-portals.test.ts

@@ -157,6 +157,7 @@ import { getSpotReveal } from '../components/tooltip/tooltip';
 import { renderEnhancementCard, visibleEnhancementCardIds } from '../components/inventory/enhancements';
 import { nextVisibleEnhancementIds } from '../components/world/next-area-enhancements';
 import { renderShopWorkspace } from '../components/inventory/shop';
+import { bindNextShopActions } from './controller-actions-shop';
 import { renderOperationWorkspace } from '../components/operation/operation-workspace';
 import { renderMapWorkspace } from '../components/map/map-workspace';
 import { renderMapEntryWorkspace } from '../components/map/map-entry-workspace';
@@ -1293,6 +1294,12 @@ export class UIController {
   /** 请求 Shop 三栏中的指定区域更新；不跨越 workspace 根节点。 */
   requestShopWorkspaceRefresh(hostIds: readonly string[], reason: string): void {
     if (this.panelState.workspace?.type !== 'shop') return;
+    if(this.isNextShopPageMounted()){
+      const parts=hostIds.filter(id=>SHOP_REGION_HOST_IDS.includes(id as typeof SHOP_REGION_HOST_IDS[number]))
+        .map(id=>id.startsWith('left')?'left' as const:id.startsWith('center')?'center' as const:'right' as const);
+      if(parts.length)this.refreshMountedNextGamePage(undefined,parts);
+      return;
+    }
     for (const hostId of [...new Set(hostIds)]) {
       if (!SHOP_REGION_HOST_IDS.includes(hostId as typeof SHOP_REGION_HOST_IDS[number])) continue;
       this.requestUIUpdate({ type: 'region', destination: { kind: 'host' }, hostId, reason });
@@ -4849,7 +4856,7 @@ hasUnsubmittedAuthorInput(): boolean {
     }
     this.panelState.storyGate = null;
     if (targetRoute.kind === 'game' || targetRoute.kind === 'contacts' || targetRoute.kind==='area') this.commands.activateStorySpace(this.panelState.conversationVariantId);
-    if(!this.isNextAreaPageMounted()||!isNextPlayPage(this.resolveGamePage()))this.refreshTheme();
+    if(this.gamePageRenderer!=='next')this.refreshTheme();
     this.render();
   }
 
@@ -5012,6 +5019,10 @@ hasUnsubmittedAuthorInput(): boolean {
   private nextPlayResume?:{scene:NextPlayScene;scrolls:Map<string,number>};
   get gamePageRenderer(){return this.mountedGamePage?.renderer??'legacy';}
   get preferredNextTheme():boolean{return this.activeEditorTheme()?this.editorNextPreference:this.gamePagePreference==='next';}
+  isNextShopPageMounted():boolean {
+    const host=this.mountedNextPage?.root;
+    return Boolean(host?.hasAttribute('data-next-shop-page')&&this.root.contains(host));
+  }
   isNextInventoryPageMounted():boolean{
     const host=this.mountedNextPage?.root;
     return Boolean(host?.hasAttribute('data-next-inventory-page')&&this.root.contains(host));
@@ -5393,6 +5404,7 @@ hasUnsubmittedAuthorInput(): boolean {
         });
       }else if(page.renderer==='next'&&page.implementation.visualModel){
         nextScope.visual=new NextAreaVisualRuntime(nextRoot,{paintPortal:ctx=>this.paintNextPortal(nextScope,ctx)});
+        if(nextRoot.hasAttribute('data-next-shop-page'))nextScope.disposeAreaActions=bindNextShopActions(this,nextRoot);
         if(nextRoot.hasAttribute('data-next-inventory-page')){
           nextScope.disposeAreaActions=bindNextInventoryActions(this,nextRoot);
           const resume=this.nextInventoryScroll;

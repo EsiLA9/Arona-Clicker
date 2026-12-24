@@ -18,10 +18,10 @@
 | [[ai/plan/task-0838-gacha-next-action]] | 补全施工规格 |
 | [[ai/plan/task-0837-gacha-next-pool]] | 补全施工规格 |
 | [[ai/plan/task-0836-gacha-next-entry]] | 补全施工规格 |
-| [[ai/plan/task-0835-shop-next-checkout]] | 补全施工规格 |
-| [[ai/plan/task-0834-shop-next-cart]] | 补全施工规格 |
-| [[ai/plan/task-0833-shop-next-goods]] | 补全施工规格 |
-| [[ai/plan/task-0832-shop-next-frame]] | 补全施工规格 |
+| [[ai/plan/task-0835-shop-next-checkout]] | 人工体验验收 |
+| [[ai/plan/task-0834-shop-next-cart]] | 人工体验验收 |
+| [[ai/plan/task-0833-shop-next-goods]] | 人工体验验收 |
+| [[ai/plan/task-0832-shop-next-frame]] | 人工体验验收 |
 | [[ai/plan/task-0831-inventory-next-refresh]] | 人工体验验收 |
 | [[ai/plan/task-0830-inventory-next-detail]] | 人工体验验收 |
 | [[ai/plan/task-0829-inventory-flex-grid]] | 人工体验验收 |

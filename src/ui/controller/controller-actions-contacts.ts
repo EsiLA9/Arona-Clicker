@@ -11,6 +11,7 @@ import { GEAR_REASON_TEXT } from '../components/character/contacts';
 import { createUIContext, escapeHtml } from '../runtime/context';
 import { commerceLedgerFeedback, commerceRejected, commerceUnknown } from './commerce-feedback';
 import { patchCharacterCultivation } from '../components/character/character-cultivation';
+import { settleShownShopOffer } from './controller-actions-shop';
 
 const breakthroughBindings = new WeakMap<HTMLButtonElement, {
   shown: StarQuote;
@@ -276,7 +277,6 @@ export function bindContactsActions(ctrl: UIController, scope: ParentNode = ctrl
     const workspace = ctrl.panelState.workspace;
     const surface = ctrl.getCurrentSurfaceToken();
     const owned = () => ctrl.panelState.workspace === workspace && ctrl.isSurfaceCurrent(surface);
-    const ctx = createUIContext(ctrl.game);
     scope.querySelectorAll<HTMLButtonElement>('[data-shop-select]').forEach(button => button.addEventListener('click', () => {
       const id = button.dataset.shopSelect;
       if (!id || !button.isConnected || !owned()) return;
@@ -325,31 +325,7 @@ export function bindContactsActions(ctrl: UIController, scope: ParentNode = ctrl
       if (issued || checkout.disabled || !checkout.isConnected || !owned()
         || !shown || shown.revision !== workspace.session.revision) return;
       issued = true;
-      const result = ctrl.commands.checkoutShop(shown.confirmation);
-      if (!owned()) return;
-      if (result.status !== 'committed') {
-        if (shown.revision !== workspace.session.revision) return;
-        const message = result.status === 'indeterminate' ? commerceUnknown(result)
-          : commerceRejected(ctx, '结算', result.reason, result.detail?.quote.payment);
-        workspace.feed.push({ kind: 'error', text: message });
-        ctrl.toast.show(escapeHtml(message), result.status === 'indeterminate' ? 'info' : 'error');
-        if (result.status === 'indeterminate') checkout.disabled = true;
-        ctrl.requestShopWorkspaceRefresh(result.status === 'indeterminate' ? ['leftPanel.shop.feed']
-          : ['leftPanel.shop.feed', 'centerPanel.shop.catalog', 'rightPanel.shop.settlement'], 'shop.checkout-failed');
-        ctrl.flushUIUpdates();
-        return;
-      }
-      if (result.replayed) return;
-      if (workspace.session.revision === shown.revision) workspace.session.clear();
-      const entries = ctrl.game.shopService.getShop(result.result.shopId)?.entries;
-      const lines = result.result.lines.map(line => `${entries?.find(entry => entry.id === line.entryId)?.name ?? line.entryId} ×${line.quantity}`
-        + (line.remaining === null ? '' : `（余量 ${line.remaining}）`));
-      const warning = result.notificationWarnings.length ? ' · 部分表现未送达，交易已入账' : '';
-      const message = ['购买完成', ...lines, commerceLedgerFeedback(ctx, result.result.ledger)].join(' · ') + warning;
-      workspace.feed.push({ kind: 'checkout', text: message });
-      ctrl.toast.show(escapeHtml(message), 'success');
-      ctrl.requestShopWorkspaceRefresh(['leftPanel.shop.feed', 'centerPanel.shop.catalog', 'rightPanel.shop.settlement'], 'shop.checkout');
-      ctrl.flushUIUpdates();
+      settleShownShopOffer(ctrl,workspace,shown,owned);
     });
     scope.querySelectorAll('[data-shop-leave]').forEach(button => button.addEventListener('click', () => ctrl.disposeShopWorkspace()));
   }

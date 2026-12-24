@@ -115,6 +115,12 @@ export interface ShopWorkspaceState {
   shopId: string;
   session: ShopSession;
   displayedOffer?: { revision: number; confirmation: ShopConfirmation };
+  /** Next view choice; the only basket remains session. */
+  selectedEntryId?: string;
+  rightMode?: 'detail' | 'basket';
+  detailQuantity?: number;
+  checkoutSubmitting?: boolean;
+  checkoutUnconfirmed?: string;
   feed: ShopFeedEntry[];
   returnContext: ShopReturnContext;
   themeId: string;
