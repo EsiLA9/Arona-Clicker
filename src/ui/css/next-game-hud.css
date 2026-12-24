@@ -43,7 +43,8 @@
   content:'';
   position:absolute;
   left:0;
-  bottom:-4px;
+  /* Keep the x anchor on the title, 2px inside the centered 55px bar's lower edge. */
+  bottom:calc(50% - 25px);
   width:1.6em;
   height:3px;
   background:var(--game-title-emphasis);
