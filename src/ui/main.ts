@@ -266,6 +266,7 @@ ${contentDetails()}`);
       const { createDevNavigation, devNavigationRequestFromHash, devNavigationRequestFromSearch } = await import('./development/dev-navigation');
       const { mountRuntimeFrameInspector } = await import('./development/runtime-frame-inspector');
       const { openExactPackWorkingFile }=await import('./workspace/pack-working-files');
+      const { createAuthorFileActions }=await import('./controller/author-file-actions');
       controller.ownBootstrapCleanup(mountRuntimeFrameInspector({
         startEngineWitness: input => game.startEngineWitness(input),
         stopEngineWitness: handle => game.stopEngineWitness(handle),
@@ -275,7 +276,7 @@ ${contentDetails()}`);
         currentWitnessDeclaration: (table, key) => game.currentWitnessDeclaration(table, key),
         previewAuthorFilePack: recordId => game.previewAuthorFilePack(recordId),
       }, {document:controller.root.ownerDocument,author:()=>controller.workbenchContentRuntime,
-        openExact:(author,copy,path,pointer,current)=>openExactPackWorkingFile(controller,author,copy,path,pointer,current)}));
+        openExact:(author,copy,path,pointer,current)=>openExactPackWorkingFile(createAuthorFileActions(controller),author,copy,path,pointer,current)}));
       const devUI = window.__devUI = createDevNavigation(controller);
       const follow = async (request: unknown) => {
         if (request === undefined) return;

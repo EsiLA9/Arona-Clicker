@@ -2,10 +2,10 @@ import { planContentChange, applyContentChange, recheckContentMove, type Content
 import type { ContentDiagnostic, ContentQuery, DiagnosticLocation, ContentRow, QueryPage } from '../../data-services/authoring/content-query';
 import { editableWorkingFile, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { PackConfigurationDraft } from '../../data-services/datapack/pack-manager';
-import type { UIController } from '../controller/controller';
+import type { AuthorDiagnosticActions } from './author-file-actions';
 import { escapeHtml } from '../presentation/view-format';
 import { openAuthorNavi, type NaviRow } from './author-navi';
-import { openExactPackWorkingFile, type WorkbenchContentRuntime } from './pack-working-files';
+import type { WorkbenchContentRuntime } from './pack-working-files';
 
 const batch = 40;
 const movePageSize = 200;
@@ -51,7 +51,7 @@ export function authorDiagnosticSummary(issue: ContentDiagnostic): { heading: st
 }
 
 /** The classic dialog and the Workbench tool mount the very same pinned report and confirmation. */
-export function openAuthorDiagnosticReview(ctrl: UIController, runtime: WorkbenchContentRuntime, recordId: string,
+export function openAuthorDiagnosticReview(ctrl: AuthorDiagnosticActions, runtime: WorkbenchContentRuntime, recordId: string,
   selection: PackConfigurationDraft, owner: () => boolean): void {
   if (!owner() || !runtime.openWorkingContentQuery) return;
   let dispose: (() => void) | undefined;
@@ -64,7 +64,7 @@ export function openAuthorDiagnosticReview(ctrl: UIController, runtime: Workbenc
   dispose = mountAuthorDiagnosticReview(ctrl, runtime, recordId, selection, panel.querySelector<HTMLElement>('[data-author-review-host]')!, owner);
 }
 
-export function mountAuthorDiagnosticReview(ctrl: UIController, runtime: WorkbenchContentRuntime, recordId: string,
+export function mountAuthorDiagnosticReview(ctrl: AuthorDiagnosticActions, runtime: WorkbenchContentRuntime, recordId: string,
   selection: PackConfigurationDraft, root: HTMLElement, owner: () => boolean): () => void {
   const events = new AbortController();
   const signal = events.signal;
@@ -306,7 +306,7 @@ export function mountAuthorDiagnosticReview(ctrl: UIController, runtime: Workben
         || !vector.files.some(file => file.path === location.path && file.fileRevision === location.fileToken)) {
         resetPlan(); status.textContent = '这个位置已不可用或文件已变化；没有打开别的文件。请重新检查。'; return;
       }
-      if (!openExactPackWorkingFile(ctrl, runtime, copy, location.path, location.pointer, owner)) {
+      if (!ctrl.openExact(runtime, copy, location.path, location.pointer, owner)) {
         status.textContent = '没有打开文件，来源已变化或无法确认。'; return;
       }
       if (current()) { resetPlan(); status.textContent = '已打开确切原文件。如果修改了它，请回来重新检查。'; }

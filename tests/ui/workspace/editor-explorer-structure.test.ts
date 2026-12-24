@@ -324,3 +324,28 @@ it('consumes only new detached Explorer rows, preserving focused rows across a n
     expect(mounted.firstElementChild).not.toBe(later);
   } finally {mounted.remove();}
 });
+
+import { EditorLocationHistory, restoreEditorLocationExplorer, type EditorLocation } from '../../../src/ui/workspace/editor-location-history';
+import type { BrowseInstanceId } from '../../../src/ui/workspace/browse-instance-manager';
+
+it('remembers only a true cross-placement move and restores its temporary reveal without erasing later selections',()=>{
+  const service=new EditorExplorerService(),history=new EditorLocationHistory();
+  service.reveal('story','s','source-place','source');
+  service.selectPlacement('story','source-place');
+  service.reveal('world','old','old-place','world-source');
+  service.selectPlacement('world','old-place');
+  const origin:EditorLocation={activeId:'tab-a' as BrowseInstanceId,resourceKey:'s',type:'story',explorer:service.snapshot('story'),source:'source',view:'browse',folded:[]};
+  expect(history.rememberMove(origin,{key:'source-place',activeId:origin.activeId,type:'story',view:'browse',leftFolded:false})).toBe(false);
+  const before=service.snapshot('world');
+  expect(history.rememberMove(origin,{key:'temp-place',activeId:'tab-b' as BrowseInstanceId,type:'world',destinationReveal:{type:'world',placementKey:'temp-place',previous:before}})).toBe(true);
+  service.reveal('world','temp','temp-place','world-source');service.selectPlacement('world','temp-place');
+  const prior=service.snapshot('world'), undo:Array<()=>void>=[];
+  restoreEditorLocationExplorer(history.current()!,service,u=>undo.push(u));
+  expect(service.snapshot('world').selectedPlacementKey).toBe('old-place');
+  expect(service.snapshot('story').selectedPlacementKey).toBe('source-place');
+  undo.reverse().forEach(fn=>fn());
+  expect(service.snapshot('world')).toEqual(prior);
+  service.reveal('world','new','later-place','world-source');service.selectPlacement('world','later-place');
+  restoreEditorLocationExplorer(history.current()!,service,()=>{});
+  expect(service.snapshot('world').selectedPlacementKey).toBe('later-place');
+});

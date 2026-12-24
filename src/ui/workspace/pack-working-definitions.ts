@@ -1,3 +1,4 @@
+import { AuthorViewSave, authorViewSaveLabel } from './author-view-save';
 import { parseAuthorJsonForRewrite } from '../../data-services/authoring/json-source';
 import { createAuthorEditorHistory } from './author-editor-history';
 import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
@@ -5,8 +6,9 @@ import { changeWorkingDefinitions, resolveWorkingFieldConflict, type WorkingDefi
 import { editableWorkingFile, readWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { SourceFile } from '../../data-services/datapack/project-source';
 import { showPackWorkState } from './pack-work-state';
-import type { UIController } from '../controller/controller';
-import { createUIContext, type UIContext } from '../runtime/context';
+import type { AuthorFileActions } from './author-file-actions';
+import { escapeHtml } from '../presentation/view-format';
+import type { UIContext } from '../runtime/context';
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
 import { openPackWorkingFile, openPackWorkingFiles, type WorkbenchContentRuntime } from './pack-working-files';
 
@@ -25,20 +27,19 @@ export function workingDefinitionButton(ctx: UIContext, recordId: string | undef
   return `<button type="button" class="mini-action" data-working-definitions="${e(recordId)}" data-working-table="${table ?? ''}" data-working-id="${e(id ?? '')}">编辑定义字段</button>`;
 }
 
-export function openPackWorkingDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime,
+export function openPackWorkingDefinitions(ctrl: AuthorFileActions, runtime: WorkbenchContentRuntime,
   packId: string, table?: string, id?: string, canEdit: () => boolean = () => true): void {
   const visibleTables = table === 'entry' ? ['activeStories', 'passiveStories'] as const : tables.filter(key => !table || table === key);
   if (!visibleTables.length || !runtime.getPackCatalog().entries.some(pack => (pack.packRecordId ?? pack.id) === packId && pack.editingMode === 'editing')) return;
   openPackWorkingFiles(ctrl, runtime, packId, copy => openDefinitions(ctrl, runtime, copy, visibleTables, id, canEdit), canEdit);
 }
 
-function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, initial: PackWorkingCopy,
+function openDefinitions(ctrl: AuthorFileActions, runtime: WorkbenchContentRuntime, initial: PackWorkingCopy,
   visibleTables: readonly WorkingTable[], initialId: string | undefined, canEdit: () => boolean): void {
   const copies = runtime.workingCopies;
   const id = initial.recordId;
   const inputChannel = crypto.randomUUID();
-  const ctx = createUIContext(ctrl.game);
-  const e = ctx.escapeHtml;
+  const e = escapeHtml;
   let composing = false;
   const unacceptedFields = new Set<string>();
   let copy = initial;
@@ -47,12 +48,23 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
   let selected: { recordId: string; revision: number; path: string; table: WorkingTable; id: string; pointer: string; ordinal: number } | undefined;
   let files: { path: string; document: Record<string, unknown>; rows: { table: WorkingTable; id: string; value: WorkingDefinition; pointer: string; ordinal: number }[] }[] = [];
   let readGeneration = 0;
-  const save = () => {
-    if (history.owns(copy)) return;
-    const saving = copy;
-    void copies.flush(saving).then(() => { if (copy === saving && !stale) showStatus(); }, error => {
-      if (copy === saving) status.textContent = `保存失败：${message(error)}`;
-    });
+  const viewSave=new AuthorViewSave(copies);
+  const save = (observe=true) => {
+    const saving=copy;
+    if(history.owns(saving))return;
+    if(!observe){
+      if(!['saving','checking'].includes(viewSave.state(saving).kind))void copies.flush(saving).catch(()=>{});
+      return;
+    }
+    const address=selected;
+    const current=()=>dialog.isConnected&&canEdit()&&!stale&&copy===saving&&copies.get(id)===saving&&selected===address;
+    const observer={current,publish:(state:ReturnType<typeof viewSave.state>)=>{
+      if(!current())return;
+      if(state.kind==='saved')showStatus();
+      else{statusRequest++;status.textContent=authorViewSaveLabel(state);}
+    }};
+    if(viewSave.state(saving).kind==='failed')void viewSave.retry(saving,observer);
+    else void viewSave.save(saving,observer);
   };
   ctrl.modal.close();
   const dialog = ctrl.modal.open({
@@ -64,14 +76,14 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
     footer: '<span data-working-definition-live-actions style="display:contents"><button class="mini-action" data-modal-action="open-file">打开当前文件</button><button class="mini-action" data-modal-action="open-declaration">在工作台查看版本</button><button class="mini-action" data-modal-action="reload">重新读取</button><button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="redo">重做</button><button class="mini-action" data-modal-action="save">立即保存</button></span><button class="modal-close">完成</button>',
     onClose: () => {
       history.dispose(); unsubscribe(); unsubscribePersistence();
-      save();
+      save(false); viewSave.dispose();
     },
     onAction: action => {
       if (!canEdit()) { status.textContent = '数据包来源已变化，请从数据包管理重新打开。'; return; }
       if (action === 'open-declaration') {
         if (stale || !selected || copies.get(id) !== copy) return;
         if (hasLocalInput()) { status.textContent = '此页有尚未受理的输入，处理后再打开声明。'; return; }
-        if (!ctrl.openAuthorDeclaration(id, selected.table, selected.id)) {
+        if (!ctrl.openDeclaration(id, selected.table, selected.id)) {
           status.textContent = '暂不能在工作台定位这个声明。当前文件未被替换。';
           return;
         }
@@ -117,10 +129,11 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
   const showStatus = () => {
     if (history.owns(copy)) return;
     const request = ++statusRequest;
-    void showPackWorkState(status, () => runtime.readPackWorkStates([id]), () => !stale && request === statusRequest);
+    const snapshot=copy,address=selected;
+    void showPackWorkState(status, () => runtime.readPackWorkStates([id]), () => dialog.isConnected&&canEdit()&&!stale&&copy===snapshot&&selected===address&&request===statusRequest);
   };
   const unsubscribePersistence = copies.subscribePersistence(id, (saved, error) => {
-    if (history.owns(copy) || copy !== saved || stale) return;
+    if (history.owns(copy) || copy !== saved || stale || !dialog.isConnected || !canEdit()) return;
     if (error) {
       statusRequest++;
       status.textContent = `保存失败：${message(error)}`;
@@ -275,8 +288,8 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
   refresh();
 }
 
-export function openLegacyDraftReview(ctrl: UIController, draft: unknown, importDraft?: () => Promise<string>): void {
-  const e = createUIContext(ctrl.game).escapeHtml;
+export function openLegacyDraftReview(ctrl: Pick<AuthorFileActions,'modal'>, draft: unknown, importDraft?: () => Promise<string>): void {
+  const e = escapeHtml;
   ctrl.modal.close();
   const dialog = ctrl.modal.open({
     title: '历史草稿', appearance: 'editor', width: 960,

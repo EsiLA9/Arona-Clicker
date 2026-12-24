@@ -333,6 +333,10 @@ export async function runContentVersionsProof(harness) {
     console.log('0656 NATIVE STORY VERSION READINESS: ' + JSON.stringify({ readiness, uncaught: 0 }));
     return;
   }
+  // Opening the workbench now retains the last explorer (often packs). Select the
+  // Story rail just as a player would before querying its category selector.
+  if (!await evaluate(`[...document.querySelector(${JSON.stringify(explorer + ' [data-editor-explorer-control="category"]')})?.options ?? []].some(option=>option.value==='entries')`))
+    await clickVisible(rail('story'));
   await select(explorer + ' [data-editor-explorer-control="category"]', 'entries');
   const sourceSelector = explorer + ' select[data-editor-source]';
   if (!await inspect(sourceSelector, 'getBoundingClientRect().width')) {

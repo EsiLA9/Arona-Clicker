@@ -2,7 +2,7 @@ import type { WorkingQueryOpen } from '../../data-services/authoring/working-con
 import { clearCreationFeedback, showCreationFeedback } from '../workspace/definition-creation-feedback';
 import { renderWorkingSpotFunctions, spotFunctionIssue, spotFunctionKind, spotReferenceOptions, switchedSpotFunction } from './working-spot-functions';
 import { invalidSpotPayment, renderWorkingSpotPayments, type SpotPaymentField } from './working-spot-payments';
-import { areaNeighbors, areaRevealTargets, renderAreaInformation, renderAreaReference, renderAreaTopology, validAreaInformation, worldAreaChoices } from './working-area';
+import { areaNeighbors, prepareAreaConnection, areaRevealTargets, renderAreaInformation, renderAreaReference, renderAreaTopology, validAreaInformation, worldAreaChoices } from './working-area';
 import { storyReferenceOptions } from '../story-editor/property-options';
 import { contentIdForDeclaration } from '../../data-services/authoring/content-id';
 import { projectRecord } from '../../data-services/datapack/project-source';
@@ -32,7 +32,7 @@ import { encodeTagList, validateTagList } from '../../data-services/authoring/co
 import type { RuntimeWorkbenchPort, RuntimeWorkingCopyPort } from '../../arona-clicker/runtime/runtime-ui-host';
 import { renderAuthorSemanticReference } from '../workspace/author-semantic-reference';
 import type { AuthorFileVersionTarget, AuthorFileView } from '../workspace/author-file-versions';
-import { changeWorkingDefinitions, confirmDevicePreset, createWorkingDefinitionFile, devicePresetResourceOptions, previewDevicePreset, removeWorkingDefinitionFile, validateWorkingDefinitionCreation, WorkingDefinitionCreationError, type DevicePresetInput, type DevicePresetPreview, workingDefinitionFiles, workingEntityFiles, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
+import { changeWorkingDefinitions, confirmDevicePreset, createWorkingDefinitionFile, devicePresetResourceOptions, previewDevicePreset, removeWorkingDefinitionFile, validateWorkingDefinitionCreation, WorkingDefinitionCreationError, type DevicePresetInput, type DevicePresetPreview, workingDefinitionFiles, workingEntityFiles, } from '../../data-services/datapack/working-definitions';
 import type { EditorExplorerStateSnapshot } from '../workspace/editor-explorer-service';
 import type { EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
 import { resolveWorldSummary, summarizeWorldDeclaration, worldBrowseProviderKey, worldEntityKey, worldExplorerNodes, type WorldBrowseInstance, type WorldEntityRef, type WorldSummary } from './world-browser-provider';
@@ -759,42 +759,14 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           const opened = workingFields();
           if (opened?.table !== 'areas' || opened.hasPending('adjacentAreaIds')) return;
           const action = button.dataset.areaEdgeAction;
-          const add = action === 'add' || action === 'add-both';
-          const both = action === 'add-both' || action === 'remove-both';
           const status = root.querySelector<HTMLElement>('[data-area-edge-status]');
           const explain = (message: string) => { if (status) status.textContent = message; };
           const id = button.closest<HTMLElement>('[data-area-edge-id]')?.dataset.areaEdgeId
             ?? root.querySelector<HTMLSelectElement>('[data-area-edge-target]')?.value;
-          const origin = opened.value.id;
-          if (!id || id === origin) { explain('请选择另一个 Area。'); return; }
-          const neighbors = areaNeighbors(opened.value.adjacentAreaIds);
-          if (!neighbors || !both && add === neighbors.includes(id)) return;
-          const peers = workingDefinitionFiles(opened.copy, ['areas']).flatMap(file => file.rows.filter(row => row.id === id)
-            .map(row => ({ row, path: file.path })));
-          const peer = peers.length === 1 ? peers[0] : undefined;
-          const sameInit = peer ? peer.row.value.initId === opened.value.initId
-            : worldAreaChoices(ctx, opened.value.initId).some(option => option.value === id && !option.disabled);
-          if ((add || both) && !sameInit) { explain('目标不存在、存在冲突或不属于同一 Init。'); return; }
-          if (both && (!peer || opened.copy.fieldInputs?.some(input => input.table === 'areas' && input.id === id && input.field === 'adjacentAreaIds'))) {
-            explain('另一端在不同包、为只读或有待修正的输入。可以选择单向操作。'); return;
-          }
-          const change = (ids: string[], targetId: string) => add
-            ? ids.includes(targetId) ? ids : [...ids, targetId] : ids.filter(item => item !== targetId);
-          const revised = change(neighbors, id);
-          const edits: WorkingDefinitionChange[] = JSON.stringify(revised) !== JSON.stringify(neighbors) ? [{
-            kind: 'field', field: 'adjacentAreaIds', table: 'areas', path: opened.path, id: origin, pointer: opened.pointer,
-            raw: JSON.stringify(revised),
-          }] : [];
-          if (both && peer) {
-            const reverse = areaNeighbors(peer.row.value.adjacentAreaIds);
-            if (!reverse) { explain('另一端的相邻列表无法读取。'); return; }
-            const next = change(reverse, origin);
-            if (JSON.stringify(next) !== JSON.stringify(reverse)) edits.push({
-              kind: 'field', field: 'adjacentAreaIds', table: 'areas', path: peer.path, id, pointer: peer.row.pointer,
-              raw: JSON.stringify(next),
-            });
-          }
-          if (!edits.length) { explain('双向连接已存在。'); return; }
+          const plan=prepareAreaConnection(opened,id,action,(init,target)=>worldAreaChoices(ctx,init).some(option=>option.value===target&&!option.disabled));
+          if(plan.kind==='notice'){explain(plan.message);return;}
+          if(plan.kind==='unchanged')return;
+          const {edits,both,origin,add}=plan;
           const commit = () => {
             const current = workingFields();
             if (signal.aborted || !button.isConnected || current?.copy !== opened.copy) throw new Error('拓扑已变化，请重新核对。');
@@ -804,7 +776,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
             const e = ctx.escapeHtml;
             const panel = openAction(button, {
               title: add ? '添加双向连接' : '移除双向连接',
-              body: `<p>${e(origin)} ↔ ${e(id)}</p><p role="alert" data-area-edge-error hidden></p>`,
+              body: `<p>${e(origin)} ↔ ${e(plan.target)}</p><p role="alert" data-area-edge-error hidden></p>`,
               footer: '<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="commit-area-edge">确认</button>',
               onAction: action => {
                 if (action !== 'commit-area-edge') return;

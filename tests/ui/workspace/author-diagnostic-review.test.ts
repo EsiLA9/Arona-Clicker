@@ -1,3 +1,4 @@
+import { createAuthorDiagnosticActions } from '../../../src/ui/controller/author-file-actions';
 // @vitest-environment happy-dom
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -42,7 +43,7 @@ async function fixture(run: (ctx: {copy: Awaited<ReturnType<AronaClickerRuntime[
   const root = document.body.appendChild(document.createElement('div'));
   inspect?.(game);
   const ctrl = new UIController(game, root);
-  const open = (owner = () => true) => openAuthorDiagnosticReview(ctrl, ctrl.workbenchContentRuntime!, id,
+  const open = (owner = () => true) => openAuthorDiagnosticReview(createAuthorDiagnosticActions(ctrl), ctrl.workbenchContentRuntime!, id,
     { enabledIds: [id], order: library.configuration().order }, owner);
   try { await run({ copy, game, ctrl, open, id }); }
   finally { ctrl.modal.close(); ctrl.destroy(); game.dispose(); root.remove(); await store.close(); }

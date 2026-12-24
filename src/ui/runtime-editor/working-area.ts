@@ -1,3 +1,5 @@
+import { workingDefinitionFiles, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
+import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { isWorldCondition } from '../../data-services/registry/world-reveal-validation';
 import type { UIContext } from '../runtime/context';
 import { renderWorkingConditionField } from '../story-editor/condition-tree-dialog';
@@ -75,4 +77,42 @@ export function validAreaInformation(value: Record<string, unknown>): boolean {
   return Object.entries(value).every(([key, row]) => areaRevealTargets.some(([candidate]) => candidate === key)
     && (valueAt(row, ['mode']) === 'explicit' && valueAt(row, ['condition']) === undefined
       || valueAt(row, ['mode']) === 'condition' && isWorldCondition(valueAt(row, ['condition']))));
+}
+
+/** Plan both endpoints against one captured working revision; the UI confirms then commits once. */
+export function prepareAreaConnection(opened:{copy:PackWorkingCopy;path:string;pointer:string;value:Record<string,unknown>&{id:string}},
+  id:string|undefined,action:string|undefined,hasRuntimePeer:(init:unknown,id:string)=>boolean):
+  | {kind:'unchanged'}|{kind:'notice';message:string}|{kind:'edits';origin:string;target:string;both:boolean;add:boolean;edits:WorkingDefinitionChange[]} {
+  const add=action==='add'||action==='add-both',both=action==='add-both'||action==='remove-both';
+  const origin = opened.value.id;
+  if (!id || id === origin) { return {kind:'notice',message:'请选择另一个 Area。'}; }
+  const neighbors = areaNeighbors(opened.value.adjacentAreaIds);
+  if (!neighbors || !both && add === neighbors.includes(id)) return {kind:'unchanged'};
+  const peers = workingDefinitionFiles(opened.copy, ['areas']).flatMap(file => file.rows.filter(row => row.id === id)
+    .map(row => ({ row, path: file.path })));
+  const peer = peers.length === 1 ? peers[0] : undefined;
+  const sameInit = peer ? peer.row.value.initId === opened.value.initId
+    : hasRuntimePeer(opened.value.initId,id);
+  if ((add || both) && !sameInit) { return {kind:'notice',message:'目标不存在、存在冲突或不属于同一 Init。'}; }
+  if (both && (!peer || opened.copy.fieldInputs?.some(input => input.table === 'areas' && input.id === id && input.field === 'adjacentAreaIds'))) {
+    return {kind:'notice',message:'另一端在不同包、为只读或有待修正的输入。可以选择单向操作。'};
+  }
+  const change = (ids: string[], targetId: string) => add
+    ? ids.includes(targetId) ? ids : [...ids, targetId] : ids.filter(item => item !== targetId);
+  const revised = change(neighbors, id);
+  const edits: WorkingDefinitionChange[] = JSON.stringify(revised) !== JSON.stringify(neighbors) ? [{
+    kind: 'field', field: 'adjacentAreaIds', table: 'areas', path: opened.path, id: origin, pointer: opened.pointer,
+    raw: JSON.stringify(revised),
+  }] : [];
+  if (both && peer) {
+    const reverse = areaNeighbors(peer.row.value.adjacentAreaIds);
+    if (!reverse) { return {kind:'notice',message:'另一端的相邻列表无法读取。'}; }
+    const next = change(reverse, origin);
+    if (JSON.stringify(next) !== JSON.stringify(reverse)) edits.push({
+      kind: 'field', field: 'adjacentAreaIds', table: 'areas', path: peer.path, id, pointer: peer.row.pointer,
+      raw: JSON.stringify(next),
+    });
+  }
+  if (!edits.length) { return {kind:'notice',message:'双向连接已存在。'}; }
+  return {kind:'edits',origin,target:id,both,add,edits};
 }

@@ -312,6 +312,7 @@ export function renderRuntimeEditorCodexParts(
   ctx: UIContext,
   state: CodexShellState,
   inspectorTab: InspectorTab = 'overview',
+  view:RuntimeContentBrowserShellView=getRuntimeEditorCodexView(ctx),
 ): {
   readonly view: RuntimeContentBrowserShellView;
   readonly state: CodexShellState;
@@ -319,7 +320,6 @@ export function renderRuntimeEditorCodexParts(
   readonly entriesPane: string;
   readonly detailPane: string;
 } {
-  const view = getRuntimeEditorCodexView(ctx);
   const safeState = reconcileCodexShellState(view, state);
   return {
     view,

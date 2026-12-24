@@ -1,0 +1,100 @@
+// @vitest-environment happy-dom
+import { expect, it, vi } from 'vitest';
+import { createStoryEditorState } from '../../src/ui/story-editor/model';
+import { storyPackCatalog } from '../../src/ui/story-editor/pack-source';
+import { StorySourceSession } from '../../src/ui/story-editor/source-session';
+import { StoryRegionBindings, type StoryRegionPorts } from '../../src/ui/story-editor/region-binding';
+import { StoryNodeInteractions } from '../../src/ui/story-editor/binding-node-interactions';
+import * as working from '../../src/data-services/datapack/working-copy';
+import type { ProjectRead } from '../../src/data-services/datapack/project-source';
+
+const copy=(originalId:string):working.PackWorkingCopy=>({
+  recordId:'same-record',originalId,source:'generated',baseline:[],changes:{},revision:1,
+});
+function sourceManager(current:working.PackWorkingCopy){
+  const callbacks:Array<()=>void>=[];
+  const releases=vi.fn();
+  return {callbacks,releases,port:{get:(id:string)=>id===current.recordId?current:undefined,
+    owns:(id:string)=>id===current.recordId,isAuthorView:()=>true,
+    subscribe:(_id:string,listener:(copy:working.PackWorkingCopy)=>void)=>{callbacks.push(()=>listener(current));return releases;}}};
+}
+const source={packRecordId:'same-record',modName:'base',dependencies:[]};
+function sourceFixture(){
+  const first=sourceManager(copy('first-project')),second=sourceManager(copy('second-project'));
+  let owner={},manager=first;
+  const state=createStoryEditorState(),refresh=vi.fn(),releaseSave=vi.fn(),report=vi.fn();
+  const registry=storyPackCatalog([]);
+  const session=new StorySourceSession({
+    state,query:()=>({getRunningPackRevision:()=>1,getRunningPackSources:()=>[
+      {packRecordId:source.packRecordId,name:'test',modName:'base',version:'1',dependencies:[],temporary:false,stories:[],entries:[]},
+    ]}),
+    copies:()=>manager.port,session:()=>owner,activeBrowseId:()=> 'view',requestedBrowseId:()=> 'view',alive:()=>true,
+    advanced:()=>true,liveRegistry:()=>registry,runtimeChanged:()=>{},prototypePackSource:()=>undefined,
+    workingTargetExists:()=>false,draftSaveAllowed:()=>false,closeInvalidSource:()=>{},
+    markUnavailable:()=>{},readPrototypeDocument:()=>false,releaseSave,refreshProjection:refresh,reportReadError:report,
+  });
+  return {first,second,session,refresh,releaseSave,report,changeProject(){owner={};manager=second;}};
+}
+
+it('subscribes once and fences callbacks from another owner with the same record ID',()=>{
+  const f=sourceFixture();
+  f.session.observeWorkingSource('same-record');
+  f.session.observeWorkingSource('same-record');
+  expect(f.first.callbacks).toHaveLength(1);
+  f.first.callbacks[0]();expect(f.refresh).toHaveBeenCalledTimes(1);
+  f.changeProject();
+  f.session.observeWorkingSource('same-record');
+  expect(f.first.releases).toHaveBeenCalledTimes(1);
+  expect(f.second.callbacks).toHaveLength(1);
+  f.first.callbacks[0]();expect(f.refresh).toHaveBeenCalledTimes(1);
+  f.second.callbacks[0]();expect(f.refresh).toHaveBeenCalledTimes(2);
+  f.session.releaseSession();
+  f.second.callbacks[0]();expect(f.refresh).toHaveBeenCalledTimes(2);
+  expect(f.second.releases).toHaveBeenCalledTimes(1);
+  f.session.observeWorkingSource('same-record');
+  expect(f.second.callbacks).toHaveLength(2);
+  f.session.releaseSession();
+});
+
+it('deduplicates pending reads and does not publish a late result for the prior project',async()=>{
+  const f=sourceFixture();
+  let finishFirst!:(value:ProjectRead)=>void,finishSecond!:(value:ProjectRead)=>void;
+  const read=vi.spyOn(working,'readWorkingProject').mockImplementationOnce(()=>new Promise(resolve=>{finishFirst=resolve;}))
+    .mockImplementationOnce(()=>new Promise(resolve=>{finishSecond=resolve;}));
+  try{
+    f.session.observeWorkingSource('same-record');
+    f.session.readScopedSource(source,'effective');
+    f.session.readScopedSource(source,'effective');
+    expect(read).toHaveBeenCalledTimes(1);
+    f.changeProject();
+    f.session.observeWorkingSource('same-record');
+    f.session.readScopedSource(source,'effective');
+    expect(read).toHaveBeenCalledTimes(2);
+    finishFirst({} as ProjectRead);await Promise.resolve();
+    expect(f.refresh).not.toHaveBeenCalled();
+    finishSecond({} as ProjectRead);await Promise.resolve();
+    expect(f.refresh).toHaveBeenCalledTimes(1);
+    expect(f.report).not.toHaveBeenCalled();
+  }finally{f.session.releaseWorkingSource();read.mockRestore();}
+});
+
+it('retires a previous binding on the same root without discarding its new owner or bypassing a write fence',()=>{
+  const root=document.body.appendChild(document.createElement('main'));
+  const button=root.appendChild(document.createElement('button'));
+  const state=createStoryEditorState(),clicked=vi.fn(()=>true),refresh=vi.fn(),dismiss=vi.fn();
+  const binding=new StoryRegionBindings(new StoryNodeInteractions());
+  // Only the first consumed document action is exercised; no controller proxy is needed.
+  const ports={documentClick:{state,appRoot:root,browseDocumentClick:clicked,requestRefresh:refresh},
+    nodes:{state,nodeMenu:{dismissBeforeMutation:dismiss}}} as unknown as StoryRegionPorts;
+  try{
+    const first=binding.bind(root,ports,()=>true);button.click();
+    expect(clicked).toHaveBeenCalledTimes(1);
+    const second=binding.bind(root,ports,()=>true);
+    first();button.click();
+    expect(clicked).toHaveBeenCalledTimes(2);
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    second();button.click();expect(clicked).toHaveBeenCalledTimes(2);
+    const frozen=binding.bind(root,ports,()=>false);button.click();
+    expect(clicked).toHaveBeenCalledTimes(2);frozen();
+  }finally{root.remove();}
+});

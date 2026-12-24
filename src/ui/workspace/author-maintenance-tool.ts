@@ -1,11 +1,10 @@
-import type { UIController } from '../controller/controller';
+import type { PackCatalogEntry } from '../../arona-clicker/contracts';
+import type { PackConfigurationDraft } from '../../data-services/datapack/pack-manager';
 import type { BrowseInstanceSeed } from './browse-instance-manager';
 import type { WorkbenchToolState } from './editor-browse-instances';
 import type { WorkbenchToolProvider } from './editor-workbench';
 import { editorToolIcon } from './editor-workspace';
 import { createEditorWorkspaceColumn } from './editor-workspace-frame';
-import { mountAuthorDiagnosticReview } from './author-diagnostic-review';
-import { openPackWorkingFiles } from './pack-working-files';
 
 export const authorMaintenanceWorkType = 'author-maintenance';
 const name = '整理与检查';
@@ -20,14 +19,26 @@ export function authorMaintenanceSeed(recordId: string): BrowseInstanceSeed<Main
   };
 }
 
-export function createAuthorMaintenanceTool(controller: () => UIController): WorkbenchToolProvider {
+export interface AuthorMaintenanceHost {
+  entries():readonly PackCatalogEntry[];
+  active(state:WorkbenchToolState):boolean;
+  canOpenFiles():boolean;
+  canReview():boolean;
+  configuration():{revision:number;draftEnabledIds:readonly string[];draftOrder:readonly string[]}|undefined;
+  captureView():()=>boolean;
+  mountReview(id:string,configuration:PackConfigurationDraft,host:HTMLElement,current:()=>boolean):()=>void;
+  openMaintenance(id:string):void;
+  openDirectories():void;
+  openFiles(id:string,current:()=>boolean):void;
+}
+export function createAuthorMaintenanceTool(controller: () => AuthorMaintenanceHost): WorkbenchToolProvider {
   return {
     id: authorMaintenanceWorkType, name, icon, create: () => ({ tool: { recordId: '' } }),
     restore: target => target.view === 'record' ? authorMaintenanceSeed(target.id) : undefined,
     project(ctx, state, slots) {
-      const ctrl = controller();
+      const ctrl=controller();
       const { scope, tool } = state as MaintenanceState;
-      const entries = (ctrl.host.packs.getPackCatalog?.().entries ?? []).filter(entry => entry.editingMode === 'editing');
+      const entries = ctrl.entries().filter(entry => entry.editingMode === 'editing');
       const e = ctx.escapeHtml;
       const options = entries.map(entry => {
         const id = entry.packRecordId ?? entry.id;
@@ -55,14 +66,13 @@ export function createAuthorMaintenanceTool(controller: () => UIController): Wor
               status: root.querySelector<HTMLElement>('[data-author-maintenance-status]')!,
             });
             const sync = () => {
-              if (signal.aborted || !root.isConnected || ctrl.browseInstances.active?.state !== state) return;
+              if (signal.aborted || !root.isConnected || !ctrl.active(state)) return;
               const { select, host, files, status } = read();
               const id = tool.recordId;
               select.value = id;
-              const runtime = ctrl.workbenchContentRuntime;
-              const configured = ctrl.packConfiguration.read();
+              const configured = ctrl.configuration();
               const available = select.value === id && Boolean(id);
-              files.disabled = !available || !runtime;
+              files.disabled = !available || !ctrl.canOpenFiles();
               const key = JSON.stringify([id, configured?.revision]);
               if (active?.key === key && active.host === host && active.current() && host.childNodes.length) return;
               dispose();
@@ -70,13 +80,13 @@ export function createAuthorMaintenanceTool(controller: () => UIController): Wor
               status.textContent = select.options.length < 2 ? '没有可整理的编辑版数据包。'
                 : !id ? '先选一个数据包。'
                 : !available ? '此前选择的数据包已不可用，请另选。'
-                : !runtime?.openWorkingContentQuery || !configured ? '当前会话还不能检查工作文件。' : '';
-              if (!available || !runtime?.openWorkingContentQuery || !configured) return;
-              const onView = ctrl.captureActiveWorkbenchView();
+                : !ctrl.canReview() || !configured ? '当前会话还不能检查工作文件。' : '';
+              if (!available || !ctrl.canReview() || !configured) return;
+              const onView = ctrl.captureView();
               const current = () => !signal.aborted && root.isConnected && tool.recordId === id
-                && onView() && ctrl.packConfiguration.read()?.revision === configured.revision;
+                && onView() && ctrl.configuration()?.revision === configured.revision;
               if (!current()) return;
-              active = { key, host, current, dispose: mountAuthorDiagnosticReview(ctrl, runtime, id,
+              active = { key, host, current, dispose: ctrl.mountReview(id,
                 { enabledIds: configured.draftEnabledIds, order: configured.draftOrder }, host, current) };
             };
             root.addEventListener('change', event => {
@@ -86,7 +96,7 @@ export function createAuthorMaintenanceTool(controller: () => UIController): Wor
                 // A record tab's address and reuse key must still describe the displayed report.
                 const requested = select.value;
                 select.value = scope;
-                if (requested && requested !== scope) ctrl.openAuthorMaintenance(requested);
+                if (requested && requested !== scope) ctrl.openMaintenance(requested);
                 return;
               }
               tool.recordId = select.value;
@@ -95,12 +105,11 @@ export function createAuthorMaintenanceTool(controller: () => UIController): Wor
             root.addEventListener('click', event => {
               if (!(event.target instanceof Element) || !root.contains(event.target)) return;
               if (event.target.closest('[data-author-maintenance-directories]')) {
-                ctrl.setActiveEditorExplorer('story');
+                ctrl.openDirectories();
               } else if (event.target.closest('[data-author-maintenance-files]')) {
-                const runtime = ctrl.workbenchContentRuntime;
                 const id = tool.recordId;
-                const onView = ctrl.captureActiveWorkbenchView();
-                if (runtime && id) openPackWorkingFiles(ctrl, runtime, id, undefined,
+                const onView = ctrl.captureView();
+                if (ctrl.canOpenFiles() && id) ctrl.openFiles(id,
                   () => !signal.aborted && tool.recordId === id && onView());
               }
             }, { signal });

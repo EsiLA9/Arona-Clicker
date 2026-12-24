@@ -1,7 +1,7 @@
 import type { FocusSnapshot } from '../interaction/focus';
 import type { WorkspaceScrollPosition } from '../interaction/workspace-scroll';
 import type { BrowseInstanceId } from './browse-instance-manager';
-import type { EditorExplorerStateSnapshot } from './editor-explorer-service';
+import type { EditorExplorerService, EditorExplorerStateSnapshot } from './editor-explorer-service';
 import type { EditorExplorerType } from './editor-workbench';
 import type { EditorWorkspaceView } from './editor-workspace';
 
@@ -30,6 +30,41 @@ export class EditorLocationHistory {
     this.locations.push(location);
     if (this.locations.length > 32) this.locations.shift();
   }
+  /** Only a true change of instance, placement, or enclosing view establishes history. */
+  rememberMove(origin:EditorLocation|undefined,target:{
+    key?:string;activeId?:BrowseInstanceId;type:EditorExplorerType;view?:string;leftFolded?:boolean;
+    destinationReveal?:EditorLocation['destinationReveal'];
+  }):boolean {
+    if(!origin||!target.key)return false;
+    const moved=origin.activeId!==target.activeId||origin.type!==target.type
+      ||origin.explorer.reveal?.placementKey!==target.key
+      ||target.view!==undefined&&(target.view!==origin.view||target.leftFolded!==origin.folded.includes('left'));
+    if(!moved)return false;
+    this.remember({...origin,destinationReveal:target.destinationReveal});
+    return true;
+  }
   returned(): void { this.locations.pop(); }
   clear(): void { this.locations = []; }
+}
+
+/** Restore as part of the prepared workbench transaction. Later tree choices
+ * supersede only the temporary destination marker; the original full snapshot
+ * still restores its own explorer type. */
+export function restoreEditorLocationExplorer(snapshot:EditorLocation,
+  explorer:Pick<EditorExplorerService,'snapshot'|'reveal'|'clearReveal'|'selectPlacement'|'restore'>,
+  rollback:(undo:()=>void)=>void):void {
+  const destination=snapshot.destinationReveal;
+  if(destination&&destination.type!==snapshot.type){
+    const current=explorer.snapshot(destination.type);
+    if(current.reveal?.placementKey===destination.placementKey){
+      const old=destination.previous.reveal;
+      if(old)explorer.reveal(destination.type,old.resourceKey,old.placementKey,old.sourceKey);
+      else explorer.clearReveal(destination.type);
+      if(current.selectedPlacementKey===destination.placementKey)explorer.selectPlacement(destination.type,destination.previous.selectedPlacementKey);
+      rollback(()=>explorer.restore(destination.type,current));
+    }
+  }
+  const previous=explorer.snapshot(snapshot.type);
+  explorer.restore(snapshot.type,snapshot.explorer);
+  rollback(()=>explorer.restore(snapshot.type,previous));
 }

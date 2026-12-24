@@ -32,18 +32,8 @@ export function renderPublicDescriptionField(ctx: UIContext, draft: StoryDraft, 
     <small class="editor-author-hint">${e(hint)}</small></label>`;
 }
 
-export const ENTRY_FIELD_SEEDS: Record<string, { label: string; value: unknown }> = {
-  owner: { label: '归属角色', value: '' },
-  openingTitle: { label: '开幕标题', value: '' }, travelToStartContext: { label: '前往起始场景', value: true },
-  availableInits: { label: '允许的 Init', value: [] },
-  triggerCondition: { label: '触发条件', value: { type: 'OR', conditions: [] } },
-  completionReward: { label: '完成奖励', value: { first: [], repeat: [] } }, completionStrategy: { label: '完成策略', value: 'simple' },
-  conditionalRewards: { label: '条件奖励', value: [] }, branchGuards: { label: '分支门控', value: [] }, revealTriggers: { label: '揭示条件', value: [] },
-  reactions: { label: '完结反应', value: [] }, followUps: { label: '独立后续', value: [] },
-  block: { label: '解除阻塞条件', value: { type: 'AND', conditions: [] } }, interruptible: { label: '可打断', value: true },
-  leaveArea: { label: '允许离开区域', value: true }, blocksInteraction: { label: '阻塞玩家交互', value: false },
-  tags: { label: '标签', value: [] }, extra: { label: '扩展数据', value: { t: 'dict', v: {} } },
-};
+import { ENTRY_FIELD_SEEDS } from './entry-field-seeds';
+export { ENTRY_FIELD_SEEDS } from './entry-field-seeds';
 
 function entryDirectorySummary(ctx: UIContext, row: StoryEntryDef, packId?: string): string {
   const registry = ctx.game.registry;

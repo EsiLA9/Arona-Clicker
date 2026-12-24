@@ -1,7 +1,27 @@
 import type { PackConfigurationDraft } from '../../data-services/datapack/pack-manager';
 import type { WorkspaceApplyResult, PackWorkState } from '../../arona-clicker/contracts/runtime/runtime';
 import { describePackWorkState, packApplyNotice, packWorkSummary } from '../workspace/pack-work-state';
-import type { UIController } from './controller';
+import type { PackConfigurationSession } from '../../arona-clicker/services/runtime/pack-configuration-session';
+import type { createRuntimeUiHost } from '../../arona-clicker/runtime/runtime-ui-host';
+import type { ModalManager } from '../interaction/modal';
+import type { ToastService } from '../components/shared/toast';
+type RuntimeHost=ReturnType<typeof createRuntimeUiHost>;
+export interface AuthorAdoptionActions {
+  readonly adoption:RuntimeHost['adoption'];
+  readonly packs:Pick<RuntimeHost['packs'],'readPackWorkStates'|'getPackCatalog'|'getRunningPackRevision'|'getRunningPackSources'|'getPackConfiguration'>;
+  readonly configuration:Pick<PackConfigurationSession,'read'|'begin'|'finish'|'apply'>;
+  readonly working?:Pick<NonNullable<RuntimeHost['author']>['workingCopies'],'get'>;
+  choices():ReturnType<NonNullable<ReturnType<NonNullable<NonNullable<RuntimeHost['author']>['getAuthorContentSession']>>>['selections']>;
+  readonly modal:Pick<ModalManager,'open'|'close'>;
+  readonly toast:Pick<ToastService,'show'|'showProgress'>;
+  blocked():boolean;
+  hasUnsubmittedAuthorInput():boolean;
+  lockWorkspaceAdoption():false|(()=>void)|undefined;
+  reconcileAndRender():void;
+  packHasLocalInput(id:string):boolean;
+  editorOpen():boolean;
+  openWorkspaceAdoption(returnOnSuccess:boolean):void;
+}
 
 type AdoptionNavigation = {
   readonly current: () => boolean;
@@ -15,13 +35,13 @@ const enabledOrder = ({ enabledIds, order }: PackConfigurationDraft): readonly s
   return order.filter(id => enabled.has(id));
 };
 
-export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation): void {
-  const port = ctrl.host.adoption, packs = ctrl.host.packs, configuration = ctrl.packConfiguration;
+export function openAuthorAdoption(ctrl: AuthorAdoptionActions, nav: AdoptionNavigation): void {
+  const port = ctrl.adoption, packs = ctrl.packs, configuration = ctrl.configuration;
   const selection = configuration.read();
   if (!port || !packs.readPackWorkStates || !selection || selection.busy || selection.conflicts?.length
-    || !nav.confirmCurrent() || ctrl.packInteractionBlocked()) return;
+    || !nav.confirmCurrent() || ctrl.blocked()) return;
   const draft = { enabledIds: selection.draftEnabledIds, order: selection.draftOrder };
-  const working = ctrl.host.author?.workingCopies;
+  const working = ctrl.working;
   const copies = new Map(draft.enabledIds.map(id => [id, working?.get(id)]));
   const basis = ({ enabledIds, order }: PackConfigurationDraft) => {
     const enabled = new Set(enabledIds);
@@ -42,7 +62,7 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
   const removed = [...currentIds].filter(id => !enabled.has(id));
   const sameRelativeOrder = !formal || enabledOrder(formal).filter(id => enabled.has(id)).join('\n')
     === ordered.filter(id => formal.enabledIds.includes(id)).join('\n');
-  const getChoices = () => (ctrl.host.author?.getAuthorContentSession?.()?.selections() ?? [])
+  const getChoices = () => ctrl.choices()
     .filter(choice => enabled.has(choice.source.recordId));
   const versions = getChoices();
   const versionsUnchanged = () => {
@@ -125,7 +145,7 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
     notice.finish(message, unconfirmedSave || result.authorHistoryWarning ? 'info' : packApplyNotice(result));
     if (result.ok) {
       if (newTest || nav.returnOnSuccess) nav.finish(newTest);
-      else { ctrl.reconcileOpenedPackSources(); ctrl.render(); }
+      else { ctrl.reconcileAndRender(); }
       return;
     }
     const revisions = (() => {
@@ -138,13 +158,13 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
       return ul.outerHTML;
     })();
     const durable = Boolean(result.committed || result.pendingOperationId);
-    const canReturn = !durable && nav.returnOnSuccess && !ctrl.packInteractionBlocked();
-    const canRetry = !durable && !ctrl.packInteractionBlocked();
+    const canReturn = !durable && nav.returnOnSuccess && !ctrl.blocked();
+    const canRetry = !durable && !ctrl.blocked();
     const trouble = ctrl.modal.open({
       title: result.committed ? '已写入，请重新打开游戏' : result.pendingOperationId ? '还不能确认是否应用成功'
-        : ctrl.packInteractionBlocked() ? '当前窗口不能继续'
+        : ctrl.blocked() ? '当前窗口不能继续'
           : unconfirmedSave ? '文件保存结果待核对' : '没有应用到游戏',
-      appearance: ctrl.workbench.isOpen ? 'editor' : undefined,
+      appearance: ctrl.editorOpen() ? 'editor' : undefined,
       body: (canRetry ? '<p>游戏仍在使用原来的数据包，进度没有更换。已经保存的文件仍然保留。</p>' : '')
         + (result.resumeIncompatible ? '<p>这些数据包不能接着当前进度玩。可以调整数据包，或在「其他选项」里另选开始新游戏。</p>' : '')
         + '<p role="alert" data-workbench-apply-failure></p>'
@@ -156,7 +176,7 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
         + (canRetry ? '<button type="button" class="mini-action" data-modal-action="review-adoption">重新查看应用</button>' : ''),
       onAction: action => {
         if (!nav.current()) return;
-        if (action === 'use-previous' && canReturn && !ctrl.packInteractionBlocked()) nav.finish(false);
+        if (action === 'use-previous' && canReturn && !ctrl.blocked()) nav.finish(false);
         else if (action === 'review-adoption' && canRetry) ctrl.openWorkspaceAdoption(nav.returnOnSuccess);
       },
     });
@@ -169,7 +189,7 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
     if (!confirmedSelection()) { notifyStale(); return; }
     const confirm = ctrl.modal.open({
       title: port.mode === 'formal' ? '开始新游戏？' : '重新开始临时测试？',
-      appearance: ctrl.workbench.isOpen ? 'editor' : undefined,
+      appearance: ctrl.editorOpen() ? 'editor' : undefined,
       body: (port.mode === 'formal'
         ? '<p><strong>这会替换当前存档，不能接着这局玩。</strong></p>'
         : '<p><strong>本次测试会从头开始，不会更改正式存档。</strong></p>')
@@ -186,7 +206,7 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
   };
   const dialog = ctrl.modal.open({
     title: nav.returnOnSuccess ? '应用数据包后返回' : '应用到游戏',
-    appearance: ctrl.workbench.isOpen ? 'editor' : undefined,
+    appearance: ctrl.editorOpen() ? 'editor' : undefined,
     panelClass: 'pack-application-modal',
     body: '<p data-pack-application-summary role="status">正在查看数据包…</p>'
       + (port.mode === 'session-only' ? '<p>这是临时会话；更改不会写入正式游戏存档。</p>' : '')
@@ -269,7 +289,7 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
     // Known identical membership/order and author heads are only a UI hint.
     // Keep the Runtime's real identity/receipt check whenever a change is offered.
     const savedChanges = changes || hasSavedChanges || versions.length > 0
-      || !formal || !running || ctrl.packConfiguration.read()?.validation?.ok === false;
+      || !formal || !running || ctrl.configuration.read()?.validation?.ok === false;
     canApply = !savingConflict && !(useSessionFiles && showLocal) && (savedChanges || mainSaves);
     canUseOnlySaved = !savingConflict && !useSessionFiles && savedChanges && mainSaves;
     const list = dialog.querySelector('[data-pack-application-states]')!;

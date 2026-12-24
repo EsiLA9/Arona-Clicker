@@ -1,3 +1,4 @@
+import { createAuthorFileActions, createAuthorDiagnosticActions } from './author-file-actions';
 // Composition edge: the action/page modules receive only their named service capabilities.
 import type { UIController } from './controller';
 import { handleSave, handleLoad, handleResetSavedGame, type SaveActionPorts } from './controller-save';
@@ -94,8 +95,8 @@ export function datapackBindingPorts(ctrl:UIController):DatapackBindingPorts{
       const editing=runtime.workingCopies.subscribe(id,observer),saving=runtime.workingCopies.subscribePersistence(id,observer);
       return ()=>{editing?.();saving?.();};
     }:undefined,
-    openWorkingFiles:runtime?(id,canOpen)=>openPackWorkingFiles(ctrl,runtime,id,undefined,canOpen):undefined,
-    openDiagnosticReview:runtime?.openWorkingContentQuery?(id,selection,canOpen)=>openAuthorDiagnosticReview(ctrl,runtime,id,selection,canOpen):undefined,
+    openWorkingFiles:runtime?(id,canOpen)=>openPackWorkingFiles(createAuthorFileActions(ctrl),runtime,id,undefined,canOpen):undefined,
+    openDiagnosticReview:runtime?.openWorkingContentQuery?(id,selection,canOpen)=>openAuthorDiagnosticReview(createAuthorDiagnosticActions(ctrl),runtime,id,selection,canOpen):undefined,
     openAdoption:ctrl.host.adoption?current=>ctrl.openWorkspaceAdoption(false,current):undefined,
     hasUnsavedPack:id=>{const editor=ctrl.panelState.runtimeDatapackEditor;return editor?.packRecordId===id&&runtimeEditorHasUnsavedChanges(editor);},
     refreshDatapackWorkspace:(workbench,panels)=>ctrl.refreshDatapackWorkspace(workbench,panels),

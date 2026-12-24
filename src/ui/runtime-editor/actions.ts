@@ -1,8 +1,9 @@
+import { bindRuntimeInitAreaActions, bindRuntimeAreaTopologyActions, type WorldFormPort } from './world-form-bindings';
+import { bindRuntimeDraftCapture, bindRuntimeChromeActions, bindRuntimeSubmitActions, bindRuntimeRowActions, bindRuntimeEditorEvent } from './action-bindings';
 import { iasDraftKinds, iasKinds, projectRuntimeEditorRecovery } from './recovery-tree';
 import { runtimePackId } from '../workspace/runtime-pack-source';
 import type { EditorRecoveryItem } from '../workspace/editor-recovery-tree';
 import type { EditorResourceOpenRequest } from '../workspace/editor-resource-request';
-import { patchCodexPane } from './codex/dom-updates';
 // ============================================================
 // ui/runtime-editor/actions.ts — 运行时编辑器交互接线
 // 自 controller-actions-topbar.ts 拆出：编辑器开关、Spot 表单、
@@ -12,8 +13,6 @@ import { patchCodexPane } from './codex/dom-updates';
 
 import { AREA_CONTENT_POLICY, getContentPolicy, SPOT_CONTENT_POLICY, validateAuthoringInput, type ContentAuthoringPolicy, type SpotFunctionalityKind } from '../../data-services/authoring/content-policy';
 import { getRuntimeEditorCodexView, renderRuntimeDefinitionForm, renderRuntimeEditorBrowserDetail, renderRuntimeEditorBrowserEntries, renderRuntimeEditorCodexParts, renderRuntimeEditorLauncher, renderRuntimeEditorPanel, renderRuntimeSpotForm, runtimeEditorInitProblems } from './view';
-import { getSelectedCodexEntry, reduceCodexShellState, type CodexPane, type CodexShellAction } from './codex';
-import type { InspectorTab } from './codex-details/index';
 import {
   createRuntimeDatapackEditorState,
   findRuntimeEditorAppliedSpot,
@@ -176,7 +175,7 @@ export function openRuntimeEditorRecovery(ctrl: UIController, request: EditorRes
 function openPreparedRuntimeEditorRecovery(ctrl: UIController, request: EditorResourceOpenRequest, editor: RuntimeDatapackEditorState): boolean {
   const previous = ctrl.panelState.runtimeDatapackEditor;
   if (editor.packRecordId && ctrl.workbenchContentRuntime?.workingCopies.owns(editor.packRecordId)) {
-    openLegacyDraftReview(ctrl, snapshotRuntimeEditor(editor));
+    openLegacyDraftReview({modal:ctrl.modal}, snapshotRuntimeEditor(editor));
     return true;
   }
   if (previous && previous !== editor) {
@@ -450,6 +449,7 @@ export function syncRuntimeEditorLauncher(ctrl: UIController): void {
 export function syncRuntimeEditorPanel(ctrl: UIController): void {
   const existing = document.querySelector<HTMLElement>('[data-runtime-editor-panel-host]');
   if (!ctrl.runtimeEditorPanelOpen) {
+    ctrl.codexReading.detach();
     existing?.remove();
     return;
   }
@@ -461,8 +461,8 @@ export function syncRuntimeEditorPanel(ctrl: UIController): void {
     createUIContext(ctrl.game),
     ctrl.panelState,
     ctrl.runtimeEditorSurface,
-    ctrl.runtimeEditorCodexState,
-    ctrl.runtimeEditorCodexInspectorTab,
+    ctrl.codexReading.state,
+    ctrl.codexReading.tab,
     Boolean(packId && ctrl.workbenchContentRuntime?.workingCopies.owns(packId)),
   );
   // The active tab belongs on its button; duplicating that key on the inspector wrapper makes DOM queries ambiguous.
@@ -479,7 +479,7 @@ export function syncRuntimeEditorPanel(ctrl: UIController): void {
     for (const attribute of [...panel.attributes]) {
       if (attribute.name !== 'class'
         && attribute.name !== 'data-runtime-editor-persistence-bound'
-        && attribute.name !== 'data-runtime-editor-codex-actions-bound') panel.removeAttribute(attribute.name);
+) panel.removeAttribute(attribute.name);
     }
     for (const attribute of [...nextPanel.attributes]) {
       if (attribute.name !== 'class') panel.setAttribute(attribute.name, attribute.value);
@@ -506,8 +506,18 @@ export function syncRuntimeEditorPanel(ctrl: UIController): void {
   }
   const activePanel = host.querySelector<HTMLElement>('.runtime-editor-panel');
   if (activePanel) {
-    if (ctrl.runtimeEditorSurface === 'codex') bindRuntimeEditorCodexActions(ctrl, activePanel);
-    else bindRuntimeDatapackEditorActions(ctrl, activePanel);
+    if (ctrl.runtimeEditorSurface === 'codex') ctrl.codexReading.attach(activePanel,{
+      read:()=>getRuntimeEditorCodexView(createUIContext(ctrl.game)),
+      parts:(state,tab,view)=>renderRuntimeEditorCodexParts(createUIContext(ctrl.game),state,tab,view),
+      definition:entry=>ctrl.game.runtimeContentBrowser.getDefinition({definitionKind:entry.definitionKind,fullId:entry.fullId==='<singleton>'?null:entry.fullId}),
+      overlays:ctrl.popovers,feedback:(text,tone)=>ctrl.toast.show(text,tone),
+      close:()=>{ctrl.runtimeEditorPanelOpen=false;ctrl.panelState.runtimeEditorPanelOpen=false;syncRuntimeEditorPanel(ctrl);ctrl.refreshWorkspace();},
+      selectTool:surface=>{
+        if(surface==='browser'&&!ctrl.panelState.runtimeDatapackEditor?.enabled)return;
+        ctrl.runtimeEditorSurface=surface;if(surface!=='codex')openRuntimeEditorPanel(ctrl,surface);
+      },
+    });
+    else {ctrl.codexReading.detach();bindRuntimeDatapackEditorActions(ctrl, activePanel);}
   }
   if (ctrl.runtimeEditorSurface !== 'codex') scheduleRuntimeEditorDraft(ctrl);
 }
@@ -614,278 +624,6 @@ function syncRuntimeEditorBrowserDetail(ctrl: UIController, scope?: ParentNode):
   });
   syncRuntimeEditorBrowserFooter(ctrl, panel);
   return true;
-}
-
-function bindRuntimeEditorCodexActions(ctrl: UIController, scope: HTMLElement): void {
-  if (scope.dataset.runtimeEditorCodexActionsBound === '1') return;
-  scope.dataset.runtimeEditorCodexActionsBound = '1';
-  const view = (): ReturnType<typeof getRuntimeEditorCodexView> => getRuntimeEditorCodexView(createUIContext(ctrl.game));
-  const reduce = (action: CodexShellAction, patch: { readonly navigation?: boolean; readonly entries?: boolean; readonly detail?: boolean } = {}): void => {
-    const previous = ctrl.runtimeEditorCodexState;
-    const reading = {
-      inspectorTab: ctrl.runtimeEditorCodexInspectorTab,
-      listScrollTop: scope.querySelector<HTMLElement>('.runtime-editor-codex__entries-wrap')?.scrollTop ?? 0,
-      detailScrollTop: scope.querySelector<HTMLElement>('.runtime-editor-codex__detail-body')?.scrollTop ?? 0,
-    };
-    const next = reduceCodexShellState(view(), { ...previous, reading }, action);
-    const restoring = action.type === 'go-back' || action.type === 'go-forward';
-    ctrl.runtimeEditorCodexState = next;
-    if (restoring) ctrl.runtimeEditorCodexInspectorTab = next.reading?.inspectorTab ?? 'overview';
-    const entryChanged = previous.selectedEntryKey !== next.selectedEntryKey;
-    refreshRuntimeEditorCodexPanel(ctrl, scope, { ...patch, ...(restoring ? { entries: true } : {}), resetDetail: entryChanged });
-    if (entryChanged || restoring) {
-      const detail = scope.querySelector<HTMLElement>('.runtime-editor-codex__detail-body');
-      const list = scope.querySelector<HTMLElement>('.runtime-editor-codex__entries-wrap');
-      if (detail) detail.scrollTop = restoring ? next.reading?.detailScrollTop ?? 0 : 0;
-      if (restoring && list) list.scrollTop = next.reading?.listScrollTop ?? 0;
-    }
-  };
-  scope.addEventListener('input', event => {
-    const target = event.target;
-    if (!(target instanceof HTMLInputElement) || !target.matches('[data-codex-query]')) return;
-    if (!(event instanceof InputEvent) || !event.isComposing) reduce({ type: 'set-query', query: target.value });
-  });
-  scope.addEventListener('compositionend', event => {
-    const target = event.target;
-    if (target instanceof HTMLInputElement && target.matches('[data-codex-query]')) reduce({ type: 'set-query', query: target.value });
-  });
-  scope.addEventListener('keydown', event => {
-    const target = event.target;
-    if (!(target instanceof HTMLElement)) return;
-    const inspector = target.closest<HTMLElement>('[data-codex-inspector]');
-    const inspectorTab = target.closest<HTMLButtonElement>('button[data-codex-inspector-tab]')
-      ?? (target === inspector
-        ? inspector?.querySelector<HTMLButtonElement>('button[data-codex-inspector-tab][aria-selected="true"]') ?? null
-        : null);
-    if (inspector && inspectorTab) {
-      const tabs = [...inspector.querySelectorAll<HTMLButtonElement>('button[data-codex-inspector-tab]')];
-      const offset = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-      const tabIndex = tabs.indexOf(inspectorTab);
-      const index = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : offset ? (tabIndex + offset + tabs.length) % tabs.length : -1;
-      if (index < 0 || !tabs[index]) return;
-      event.preventDefault();
-      const nextTab = tabs[index];
-      const nextTabId = nextTab.dataset.codexInspectorTab;
-      nextTab.click();
-      if (nextTabId) scope.querySelector<HTMLButtonElement>(`button[data-codex-inspector-tab="${nextTabId}"]`)?.focus();
-      return;
-    }
-    if (!target.matches('[role="tab"]')) return;
-    const tabs = [...(target.closest('[role="tablist"]')?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])];
-    const offset = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-    const index = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : offset ? (tabs.indexOf(target) + offset + tabs.length) % tabs.length : -1;
-    if (index < 0 || !tabs[index]) return;
-    event.preventDefault();
-    tabs[index].click();
-    tabs[index].focus();
-  });
-  scope.addEventListener('toggle', event => {
-    const target = event.target;
-    if (!(target instanceof HTMLDetailsElement) || !target.matches('[data-codex-kind-filter]')) return;
-    ctrl.runtimeEditorCodexState = { ...ctrl.runtimeEditorCodexState, kindFilterOpen: target.open };
-    target.querySelector<HTMLElement>('.runtime-editor-codex__kind-filter-summary')
-      ?.setAttribute('aria-expanded', String(target.open));
-  }, true);
-  scope.addEventListener('click', event => {
-    const target = event.target;
-    if (!(target instanceof Element)) return;
-    const close = target.closest<HTMLElement>('[data-runtime-editor-panel-close]');
-    if (close) {
-      ctrl.runtimeEditorPanelOpen = false;
-      ctrl.panelState.runtimeEditorPanelOpen = false;
-      syncRuntimeEditorPanel(ctrl);
-      ctrl.refreshWorkspace();
-      return;
-    }
-    const surfaceButton = target.closest<HTMLElement>('[data-runtime-editor-surface]');
-    if (surfaceButton) {
-      const surface = surfaceButton.dataset.runtimeEditorSurface as UIController['runtimeEditorSurface'] | undefined;
-      if (!surface) return;
-      if (surface === 'browser' && !ctrl.panelState.runtimeDatapackEditor?.enabled) return;
-      ctrl.runtimeEditorSurface = surface;
-      if (surface !== 'codex') openRuntimeEditorPanel(ctrl, surface);
-      return;
-    }
-    const categoryButton = target.closest<HTMLElement>('[data-codex-category]');
-    if (categoryButton) {
-      reduce({ type: 'select-category', category: categoryButton.dataset.codexCategory || null });
-      return;
-    }
-    const navigationModeButton = target.closest<HTMLElement>('[data-codex-navigation-mode]');
-    if (navigationModeButton) {
-      const mode = navigationModeButton.dataset.codexNavigationMode;
-      if (mode === 'categories' || mode === 'scopes') {
-        reduce({ type: 'select-navigation-mode', mode }, { navigation: true, entries: false, detail: false });
-      }
-      return;
-    }
-    if (target.closest('[data-codex-locate]')) {
-      reduce({ type: 'locate-entry' });
-      scope.querySelector<HTMLElement>('[data-codex-entry].is-selected')?.scrollIntoView?.({ block: 'nearest' });
-      return;
-    }
-    const modButton = target.closest<HTMLElement>('[data-codex-mod]');
-    if (modButton) {
-      reduce({ type: 'select-mod', modId: modButton.dataset.codexMod || null });
-      return;
-    }
-    const kindButton = target.closest<HTMLElement>('[data-codex-kind]');
-    if (kindButton) {
-      reduce({ type: 'select-kind', definitionKind: kindButton.dataset.codexKind || null });
-      return;
-    }
-    const entryButton = target.closest<HTMLElement>('[data-codex-entry]');
-    if (entryButton) {
-      reduce(
-        { type: 'select-entry', entryKey: entryButton.dataset.codexEntry ?? null },
-        { entries: false },
-      );
-      return;
-    }
-    const referenceButton = target.closest<HTMLButtonElement>('button[data-codex-reference-target]');
-    if (referenceButton) {
-      const entryKey = referenceButton.dataset.codexReferenceTarget;
-      if (entryKey) {
-        reduce({ type: 'open-entry', entryKey, locationHint: referenceButton.dataset.codexReferenceLocation }, { entries: false });
-        const hint = referenceButton.dataset.codexReferenceLocation;
-        if (hint) [...scope.querySelectorAll<HTMLElement>('[data-codex-reference-path], [data-codex-field-path]')]
-          .find(node => node.dataset.codexReferencePath === hint || node.dataset.codexFieldPath === hint)?.scrollIntoView?.({ block: 'nearest' });
-      }
-      return;
-    }
-    const navigationButton = target.closest<HTMLButtonElement>('[data-codex-navigation]');
-    if (navigationButton && !navigationButton.disabled) {
-      const direction = navigationButton.dataset.codexNavigation;
-      if (direction === 'back') reduce({ type: 'go-back' }, { entries: false });
-      if (direction === 'forward') reduce({ type: 'go-forward' }, { entries: false });
-      return;
-    }
-    if (target.closest('[data-codex-copy-id]')) {
-      void copyRuntimeCodexId(ctrl);
-      return;
-    }
-    if (target.closest('[data-codex-copy-raw]')) {
-      void copyRuntimeCodexRaw(ctrl);
-      return;
-    }
-    const mobileButton = target.closest<HTMLElement>('button[data-codex-mobile-pane]');
-    if (mobileButton) {
-      const pane = mobileButton.dataset.codexMobilePane as CodexPane | undefined;
-      if (pane === 'mods' || pane === 'entries' || pane === 'detail') reduce({ type: 'select-pane', pane }, { entries: false, detail: false });
-      return;
-    }
-    const inspectorButton = target.closest<HTMLElement>('button[data-codex-inspector-tab]');
-    if (inspectorButton) {
-      const tab = inspectorButton.dataset.codexInspectorTab as InspectorTab | undefined;
-      if (tab === 'overview' || tab === 'relations' || tab === 'raw') {
-        ctrl.runtimeEditorCodexInspectorTab = tab;
-        refreshRuntimeEditorCodexPanel(ctrl, scope, { entries: false, detail: true, detailContentOnly: true });
-        scope.querySelector<HTMLElement>(`button[data-codex-inspector-tab="${tab}"]`)?.focus();
-      }
-    }
-  });
-}
-
-function refreshRuntimeEditorCodexPanel(
-  ctrl: UIController,
-  scope: HTMLElement,
-  patch: { readonly navigation?: boolean; readonly entries?: boolean; readonly detail?: boolean; readonly detailContentOnly?: boolean; readonly resetDetail?: boolean } = {},
-): void {
-  const codex = scope.querySelector<HTMLElement>('[data-runtime-editor-codex]');
-  if (!codex) return;
-  const parts = renderRuntimeEditorCodexParts(
-    createUIContext(ctrl.game),
-    ctrl.runtimeEditorCodexState,
-    ctrl.runtimeEditorCodexInspectorTab,
-  );
-  ctrl.runtimeEditorCodexState = parts.state;
-  if (patch.navigation !== false && (patch.entries !== false || patch.navigation === true)) {
-    patchCodexPane(codex, 'mods', parts.navigationPane, ctrl.popovers);
-  }
-  if (patch.entries !== false) {
-    patchCodexPane(codex, 'entries', parts.entriesPane, ctrl.popovers);
-  } else {
-    syncRuntimeCodexEntrySelection(codex, parts.state.selectedEntryKey);
-  }
-  if (patch.detail !== false) {
-    patchCodexPane(codex, 'detail', parts.detailPane, ctrl.popovers, patch.resetDetail);
-  }
-  codex.dataset.codexMobilePane = parts.state.mobilePane;
-  codex.querySelectorAll<HTMLButtonElement>('button[data-codex-mobile-pane]').forEach(button => {
-    const active = button.dataset.codexMobilePane === parts.state.mobilePane;
-    button.classList.toggle('is-active', active);
-    if (!button.className) button.removeAttribute('class');
-    button.setAttribute('aria-selected', String(active));
-  });
-}
-
-function syncRuntimeCodexEntrySelection(scope: HTMLElement, selectedEntryKey: string | null): void {
-  const selectedButton = scope.querySelector<HTMLElement>('[data-codex-entry].is-selected');
-  if (selectedButton && selectedButton.dataset.codexEntry !== selectedEntryKey) {
-    selectedButton.classList.remove('is-selected');
-    selectedButton.setAttribute('aria-selected', 'false');
-  }
-
-  if (!selectedEntryKey) return;
-  const nextButton = [...scope.querySelectorAll<HTMLElement>('[data-codex-entry]')]
-    .find(button => button.dataset.codexEntry === selectedEntryKey);
-  if (!nextButton) return;
-  nextButton.classList.add('is-selected');
-  nextButton.setAttribute('aria-selected', 'true');
-}
-
-async function copyRuntimeCodexId(ctrl: UIController): Promise<void> {
-  const selected = getSelectedCodexEntry(getRuntimeEditorCodexView(createUIContext(ctrl.game)), ctrl.runtimeEditorCodexState);
-  if (!selected) return;
-  if (!navigator.clipboard?.writeText) {
-    ctrl.toast.show('当前环境不支持复制，请选中 ID 文本复制', 'info');
-    return;
-  }
-  try {
-    await navigator.clipboard.writeText(selected.fullId);
-    ctrl.toast.show('ID 已复制', 'success');
-  } catch {
-    ctrl.toast.show('复制失败，请选中 ID 文本复制', 'info');
-  }
-}
-
-async function copyRuntimeCodexRaw(ctrl: UIController): Promise<void> {
-  const runtimeView = getRuntimeEditorCodexView(createUIContext(ctrl.game));
-  const selected = getSelectedCodexEntry(runtimeView, ctrl.runtimeEditorCodexState);
-  if (!selected) {
-    ctrl.toast.show('当前没有选中的 Def', 'info');
-    return;
-  }
-
-  const detail = ctrl.game.runtimeContentBrowser.getDefinition({
-    definitionKind: selected.definitionKind,
-    fullId: selected.fullId === '<singleton>' ? null : selected.fullId,
-  });
-  if (!detail) {
-    ctrl.toast.show('当前 Def 已不在 Runtime 有效视图中', 'error');
-    return;
-  }
-
-  let rawJson: string;
-  try {
-    rawJson = JSON.stringify(detail.raw, null, 2);
-  } catch {
-    ctrl.toast.show('原始数据无法序列化', 'error');
-    return;
-  }
-
-  const writeText = typeof navigator !== 'undefined' ? navigator.clipboard?.writeText : undefined;
-  if (!writeText) {
-    ctrl.toast.show('当前环境不支持复制原始数据', 'info');
-    return;
-  }
-
-  try {
-    await writeText.call(navigator.clipboard, rawJson);
-    ctrl.toast.show('原始 JSON 已复制', 'success');
-  } catch {
-    ctrl.toast.show('复制失败，请检查剪贴板权限', 'error');
-  }
 }
 
 function launcherPosition(ctrl: UIController, launcher: HTMLElement, x: number, y: number): { x: number; y: number } {
@@ -1577,317 +1315,41 @@ function renderRuntimeInitDeletionImpact(ctrl: UIController, idName: string): st
   return `<section class="runtime-editor-delete-impact" aria-label="删除影响"><h5>删除影响预览</h5><ul><li><span>所属 Area</span><strong>${escapeHtml(areaText)}</strong></li><li><span>关联 Spot</span><strong>${escapeHtml(spotText)}（不会级联删除）</strong></li>${storyNames.length ? `<li><span>所属 Story</span><strong>${escapeHtml(storyNames.join('、'))}</strong></li>` : ''}<li><span>当前定位</span><strong>${escapeHtml(activeText)}</strong></li><li><span>per-Init 快照</span><strong>保留，不自动清理</strong></li></ul><p class="runtime-editor-warning">若仍有 Area 或 Story 归属于该 Init，需先解除对应引用才能删除。</p></section>`;
 }
 
-export function bindRuntimeDatapackEditorActions(ctrl: UIController, scope: ParentNode): void {
-  const isPanelScope = scope instanceof HTMLElement && scope.matches('.runtime-editor-panel');
-  if (isPanelScope && scope.dataset.runtimeEditorPersistenceBound !== '1') {
-    scope.dataset.runtimeEditorPersistenceBound = '1';
-    const captureDraft = (event: Event): void => {
-      if (event.target instanceof HTMLElement && event.target.matches('[data-runtime-editor-browser-search]')) return;
-      const editor = ctrl.panelState.runtimeDatapackEditor;
-      if (!editor) return;
-      if (scope.querySelector('[data-runtime-editor-mod-field]')) readRuntimeEditorModFields(ctrl, scope);
-      if (scope.querySelector('[data-runtime-editor-spot-form]')) stashSpotForm(ctrl, scope);
-      else if (scope.querySelector('[data-runtime-editor-definition-form]')) stashRuntimeDefinitionForm(ctrl, scope);
-      scheduleRuntimeEditorDraft(ctrl);
-    };
-    scope.addEventListener('input', captureDraft);
-    scope.addEventListener('change', captureDraft);
-  }
-  for (const button of scope.querySelectorAll<HTMLButtonElement>('[data-runtime-story-reference]')) {
-    const row = button.closest('.runtime-story-reference-field');
-    const field = row?.querySelector<HTMLInputElement | HTMLSelectElement>('[data-runtime-editor-field]');
-    if (!field) continue;
-    button.onclick = () => openRuntimeStoryReference(ctrl, field.getAttribute('aria-label') || 'Story', field);
-    const preview = row?.querySelector<HTMLElement>('[data-runtime-story-preview]');
-    if (!preview) continue;
-    const update = () => {
-      const ctx = createUIContext(ctrl.game);
-      const { stories, storyEntries } = ctx.game.registry;
-      const identity = resolveStoryIdentity({ kind: storyEntries.has(field.value) ? 'entry' : 'story', id: field.value }, stories, storyEntries);
-      preview.hidden = !identity;
-      preview.innerHTML = identity ? renderStoryIdentityPreview(ctx, identity) : '';
-    };
-    field.onchange = update;
-    update();
-  }
-  const defaultAreaInput = scope.querySelector<HTMLInputElement>('[data-runtime-editor-default-area-id-name]');
-  const initIdInput = scope.querySelector<HTMLInputElement>('[data-runtime-editor-field="idName"]');
-  defaultAreaInput?.addEventListener('input', () => {
-    const editor = ctrl.panelState.runtimeDatapackEditor;
-    if (!editor) return;
-    editor.formDraft = { ...(editor.formDraft ?? {}), __defaultAreaIdName: defaultAreaInput.value, __defaultAreaTouched: true };
-  });
-  initIdInput?.addEventListener('input', () => {
-    const editor = ctrl.panelState.runtimeDatapackEditor;
-    if (!editor || editor.formDraft?.__defaultAreaTouched === true || !defaultAreaInput) return;
-    defaultAreaInput.value = suggestedRuntimeDefaultAreaIdName(initIdInput.value);
-  });
-  scope.querySelector('[data-runtime-editor-panel-close]')?.addEventListener('click', () => {
-    flushRuntimeEditorDraft(ctrl);
-    ctrl.runtimeEditorPanelOpen = false;
-    ctrl.panelState.runtimeEditorPanelOpen = false;
-    clearSubDialogs();
-    syncRuntimeEditorPanel(ctrl);
-    ctrl.refreshWorkspace();
-  });
-  scope.querySelector('[data-runtime-editor-export]')?.addEventListener('click', () => {
-    void downloadRuntimeEditorPack(ctrl, scope);
-  });
-  scope.querySelector('[data-runtime-editor-open-working-files]')?.addEventListener('click', () => {
-    const packId = ctrl.panelState.runtimeDatapackEditor?.packRecordId;
-    if (packId) ctrl.openPackRecordEditor(packId);
-  });
-  scope.querySelector<HTMLSelectElement>('[data-runtime-editor-target-pack]')?.addEventListener('change', event => {
-    const target = event.currentTarget as HTMLSelectElement;
-    if (!target.value) return;
-    if (!ctrl.openPackRecordEditor(target.value)) {
-      target.value = ctrl.panelState.runtimeDatapackEditor?.packRecordId ?? '';
-    }
-  });
-  scope.querySelectorAll<HTMLElement>('[data-runtime-editor-surface]').forEach(button => {
-    button.addEventListener('click', () => {
-      const surface = button.dataset.runtimeEditorSurface as UIController['runtimeEditorSurface'] | undefined;
-      if (!surface) return;
-      if (surface === 'browser' && !ctrl.panelState.runtimeDatapackEditor?.enabled) return;
-      ctrl.runtimeEditorSurface = surface;
-      syncRuntimeEditorPanel(ctrl);
-    });
-  });
-  scope.querySelector('#runtime-editor-launch')?.addEventListener('click', event => {
-    if (ctrl.runtimeEditorLauncherOpen) {
-      ctrl.runtimeEditorLauncherOpen = false;
-      syncRuntimeEditorLauncher(ctrl);
-    } else withSurfaceStyles(ctrl, 'runtime', event.currentTarget as Element, () => openRuntimeEditorLauncher(ctrl));
-  });
-  scope.querySelectorAll<HTMLElement>('[data-runtime-editor-kind-tab]').forEach(tab => {
-    tab.addEventListener('click', () => {
-      const kind = tab.dataset.runtimeEditorKindTab as RuntimeEditorContentKind | undefined;
-      const editor = ctrl.panelState.runtimeDatapackEditor;
-      if (!kind || !editor) return;
-      const currentKind = editor.selectedContentKind;
-      if (currentKind === 'spots') stashSpotForm(ctrl, scope);
-      else stashRuntimeDefinitionForm(ctrl, scope);
-      editor.selectedContentKind = kind;
-      editor.selectedDefinitionId = null;
-      editor.selectedSpotId = null;
-      editor.activeSection = null;
-      editor.formDraft = null;
-      openRuntimeDatapackEditor(ctrl);
-    });
-  });
-  // 左侧 Switch：页互相隔离（只渲染当前页）；切页前先把本页值并入表单暂存。
-  scope.querySelectorAll<HTMLElement>('[data-runtime-editor-section-tab]').forEach(tab => {
-    tab.addEventListener('click', () => {
-      const id = tab.dataset.runtimeEditorSectionTab;
-      const editor = ctrl.panelState.runtimeDatapackEditor;
-      if (!id || !editor) return;
-      if (editor.selectedContentKind === 'spots') stashSpotForm(ctrl, scope);
-      else stashRuntimeDefinitionForm(ctrl, scope);
-      editor.activeSection = id;
-      if (editor.selectedContentKind === 'spots') openRuntimeSpotEditor(ctrl);
-      else openRuntimeDefinitionEditor(ctrl, editor.selectedContentKind);
-    });
-  });
-  scope.querySelector('[data-runtime-editor-close]')?.addEventListener('click', () => {
-    closeRuntimeEditingState(ctrl);
-  });
-  scope.querySelector('[data-runtime-editor-create]')?.addEventListener('click', () => {
-    const editor = ctrl.panelState.runtimeDatapackEditor;
-    if (!editor) return;
-    if (!runtimeEditorWriteSourceReady(ctrl, editor)) return;
-    const normalizedModName = readRuntimeEditorModFields(ctrl, scope);
-    setRuntimeEditorNotice(editor, normalizedModName ? `modName 含大写字母，已自动转为小写：${editor.modName}` : null);
-    const loaded = ctrl.game.registry.loadedModNames;
-    const host = ctrl.host.packs;
-    const currentRuntimeMod = host.getRuntimeMod?.();
-    if (!/^[a-z0-9-]+$/.test(editor.modName)) setRuntimeEditorError(editor, 'modName 只能包含小写字母、数字和连字符。');
-    else if (loaded.has(editor.modName) && currentRuntimeMod?.modName !== editor.modName) setRuntimeEditorError(editor, `modName 已被已加载数据包占用：${editor.modName}`);
-    else if (!editor.displayName) setRuntimeEditorError(editor, '请填写 Mod 显示名称。');
-    else if (ctrl.commands.setRuntimeModMetadata) {
-      const result = ctrl.commands.setRuntimeModMetadata({
-        modName: editor.modName,
-        displayName: editor.displayName,
-        version: editor.version,
-        author: editor.author,
-        description: editor.description,
-        ...(editor.packRecordId ? { targetPackRecordId: editor.packRecordId } : {}),
-      });
-      setRuntimeEditorError(editor, result.ok ? null : result.message);
-      if (!result.ok) {
-        openRuntimeEditorPanel(ctrl, 'mod');
-        syncRuntimeEditorCreateActions(ctrl);
-        return;
-      }
-    } else setRuntimeEditorError(editor, null);
-    ctrl.toast.show('Mod 信息已保存。', 'success');
-    // 重新渲染同一页面即可，不能把 Mod 设定保存自动转成 Spot 创建页。
-    openRuntimeEditorPanel(ctrl, 'mod');
-    syncRuntimeEditorCreateActions(ctrl);
-  });
-  scope.querySelector('[data-runtime-editor-create-spot]')?.addEventListener('click', () => {
-    const editor = ctrl.panelState.runtimeDatapackEditor;
-    if (!editor) return;
-    if (!editor.modName || !editor.displayName) {
-      setRuntimeEditorError(editor, '请先完成 Mod 元信息。');
-      openRuntimeDatapackEditor(ctrl);
-      syncRuntimeEditorCreateActions(ctrl);
-      return;
-    }
-    saveRuntimeSpotDraft(ctrl, scope);
-  });
-  scope.querySelectorAll<HTMLElement>('[data-runtime-editor-save-definition]').forEach(button => {
-    button.addEventListener('click', () => {
-      const editor = ctrl.panelState.runtimeDatapackEditor;
-      if (!editor) return;
-      saveRuntimeDefinitionDraft(ctrl, scope);
-    });
-  });
-  bindRuntimeCollectionActions(ctrl, scope);
-  bindRuntimeInitAreaActions(ctrl, scope);
-  bindRuntimeAreaTopologyActions(ctrl, scope);
-  scope.querySelector('[data-runtime-editor-apply]')?.addEventListener('click', () => {
-    const editor = ctrl.panelState.runtimeDatapackEditor;
-    if (!editor) return;
-    const applyingFromSpot = Boolean(scope.querySelector('[data-runtime-editor-spot-form]'));
-    // Spot 页按当前 Switch 分页渲染，idName 不一定存在于当前 DOM；
-    // 只要来源是 Spot 表单，就必须先汇总 formDraft，再直接应用。
-    if (applyingFromSpot) {
-      if (!saveRuntimeSpotDraft(ctrl, scope, false)) return;
-    } else if (scope.querySelector('[data-runtime-editor-definition-form]')) {
-      if (!saveRuntimeDefinitionDraft(ctrl, scope, false)) return;
-    }
-    applyRuntimeEditorDraft(ctrl, editor.selectedSpotId ? [editor.selectedSpotId] : undefined, applyingFromSpot ? 'spot' : 'datapack');
-  });
-  scope.querySelectorAll<HTMLElement>('[data-runtime-editor-definition-edit]').forEach(button => {
-    button.addEventListener('click', () => {
-      const editor = ctrl.panelState.runtimeDatapackEditor;
-      const kind = button.dataset.runtimeEditorKind as RuntimeEditorContentKind | undefined;
-      const idName = button.dataset.runtimeEditorDefinitionId;
-      if (!editor || !kind || !idName || !selectRuntimeEditorDefinition(editor, kind, idName)) return;
-      openRuntimeDefinitionEditor(ctrl, kind);
-    });
-  });
-  scope.querySelectorAll<HTMLElement>('[data-runtime-editor-definition-remove]').forEach(button => {
-    button.addEventListener('click', () => {
-      const kind = button.dataset.runtimeEditorKind as RuntimeEditorContentKind | undefined;
-      const idName = button.dataset.runtimeEditorDefinitionId;
-      if (!kind || kind === 'spots' || !idName) return;
-      openRuntimeDefinitionDeleteConfirm(ctrl, kind, idName);
-    });
-  });
-  scope.querySelectorAll<HTMLElement>('[data-runtime-editor-definition-restore]').forEach(button => {
-    button.addEventListener('click', () => {
-      const editor = ctrl.panelState.runtimeDatapackEditor;
-      const kind = button.dataset.runtimeEditorKind as RuntimeEditorContentKind | undefined;
-      const idName = button.dataset.runtimeEditorDefinitionId;
-      if (!editor || !kind || kind === 'spots' || !idName) return;
-      if (!restoreRuntimeEditorDefinition(editor, kind, idName)) return;
-      ctrl.toast.show(`已撤销删除 ${kind === 'inits' ? 'Init' : kind === 'areas' ? 'Area' : 'AreaMap'}：${idName}`, 'info');
-      openRuntimeDatapackEditor(ctrl);
-    });
-  });
-  scope.querySelectorAll<HTMLElement>('[data-runtime-editor-filter]').forEach(button => {
-    button.addEventListener('click', () => {
-      const editor = ctrl.panelState.runtimeDatapackEditor;
-      if (!editor) return;
-      setRuntimeEditorFilter(editor, (button.dataset.runtimeEditorFilter ?? 'all') as RuntimeEditorFilter);
-      if (ctrl.runtimeEditorSurface === 'browser') {
-        const panel = runtimeEditorPanelFor(scope);
-        panel?.querySelectorAll<HTMLElement>('[data-runtime-editor-filter]').forEach(item => item.classList.toggle('is-active', item === button));
-        if (panel) syncRuntimeEditorBrowserFilter(panel);
-      } else openRuntimeDatapackEditor(ctrl);
-    });
-  });
-  scope.querySelector<HTMLInputElement>('[data-runtime-editor-browser-search]')?.addEventListener('input', () => {
-    const panel = runtimeEditorPanelFor(scope);
-    if (panel) syncRuntimeEditorBrowserFilter(panel);
-  });
-  scope.querySelectorAll<HTMLElement>('[data-runtime-editor-entry-edit]').forEach(button => {
-    button.addEventListener('click', () => {
-      const editor = ctrl.panelState.runtimeDatapackEditor;
-      if (!editor) return;
-      const idName = button.dataset.runtimeEditorEntryEdit;
-      if (!idName || !selectRuntimeEditorSpot(editor, idName)) return;
-      openRuntimeSpotEditor(ctrl);
-    });
-  });
-  scope.querySelectorAll<HTMLElement>('[data-runtime-editor-entry-remove]').forEach(button => {
-    button.addEventListener('click', () => {
-      const editor = ctrl.panelState.runtimeDatapackEditor;
-      const idName = button.dataset.runtimeEditorEntryRemove;
-      if (!editor || !idName) return;
-      selectRuntimeEditorSpot(editor, idName);
-      openRuntimeSpotDeleteConfirm(ctrl, `${editor.modName}:spot:${idName}`);
-    });
-  });
-  scope.querySelectorAll<HTMLElement>('[data-runtime-editor-diagnostic]').forEach(item => {
-    const focusDiagnostic = (): void => {
-      const editor = ctrl.panelState.runtimeDatapackEditor;
-      if (!editor) return;
-      const key = item.dataset.runtimeEditorDiagnostic;
-      const sectionId = item.dataset.runtimeEditorDiagnosticSection;
-      const kind = (scope.querySelector<HTMLElement>('[data-runtime-editor-definition-form]')?.dataset.runtimeEditorContentKind ?? editor.selectedContentKind) as RuntimeEditorContentKind;
-      if (sectionId && editor.activeSection !== sectionId) {
-        if (kind === 'spots') stashSpotForm(ctrl, scope);
-        else stashRuntimeDefinitionForm(ctrl, scope);
-        editor.activeSection = sectionId;
-        if (kind === 'spots') openRuntimeSpotEditor(ctrl);
-        else openRuntimeDefinitionEditor(ctrl, kind);
-        return;
-      }
-      if (key) scope.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-runtime-editor-field="${key}"]`)?.focus();
-      const index = item.dataset.runtimeEditorDiagnosticPath?.match(/defaultAreas\[(\d+)\]/)?.[1];
-      if (index) scope.querySelector<HTMLElement>(`[data-runtime-init-area-row][data-runtime-init-area-index="${index}"] button`)?.focus();
-    };
-    item.addEventListener('click', focusDiagnostic);
-    item.addEventListener('keydown', event => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        focusDiagnostic();
-      }
-    });
-  });
-  scope.querySelector('[data-runtime-editor-delete-spot]')?.addEventListener('click', () => {
-    openRuntimeSpotDeleteConfirm(ctrl);
-  });
-  scope.querySelectorAll<HTMLElement>('[data-runtime-editor-delete-definition]').forEach(button => {
-    button.addEventListener('click', () => {
-      const editor = ctrl.panelState.runtimeDatapackEditor;
-      const kind = button.dataset.runtimeEditorDeleteDefinition as RuntimeEditorContentKind | undefined;
-      const idName = button.dataset.runtimeEditorDefinitionId ?? editor?.selectedDefinitionId;
-      if (!editor || !kind || kind === 'spots' || !idName) return;
-      openRuntimeDefinitionDeleteConfirm(ctrl, kind, idName);
-    });
-  });
-  scope.querySelector('[data-runtime-editor-new-spot]')?.addEventListener('click', () => {
-    const editor = ctrl.panelState.runtimeDatapackEditor;
-    if (!editor) return;
-    const areaId = editor.selectedAreaId ?? ctrl.game.getView().currentAreaId ?? [...ctrl.game.registry.areas.keys()][0];
-    if (!areaId) return;
-    prepareRuntimeEditorForNewSpot(editor, areaId);
-    openRuntimeSpotEditor(ctrl);
-  });
-  scope.querySelectorAll<HTMLElement>('[data-runtime-editor-new-definition]').forEach(button => {
-    button.addEventListener('click', () => {
-      const editor = ctrl.panelState.runtimeDatapackEditor;
-      const kind = button.dataset.runtimeEditorNewDefinition as RuntimeEditorContentKind | undefined;
-      if (!editor || !kind || kind === 'spots') return;
-      prepareRuntimeEditorForNewDefinition(editor, kind);
-      openRuntimeDefinitionEditor(ctrl, kind);
-    });
-  });
-  scope.querySelectorAll<HTMLElement>('[data-runtime-spot-edit]').forEach(button => {
-    button.addEventListener('click', () => {
-      withSurfaceStyles(ctrl, 'runtime', button, () => openLoadedRuntimeSpotEditor(ctrl, button.dataset.runtimeSpotEdit));
-    });
-  });
-  scope.querySelectorAll<HTMLElement>('[data-runtime-spot-delete]').forEach(button => {
-    button.addEventListener('click', () => {
-      withSurfaceStyles(ctrl, 'runtime', button, () => openRuntimeSpotDeleteConfirm(ctrl, button.dataset.runtimeSpotDelete));
-    });
-  });
-  scope.querySelector('[data-runtime-delete-preserve]')?.addEventListener('click', () => removeRuntimeSpot(ctrl, true));
-  scope.querySelector('[data-runtime-delete-clean]')?.addEventListener('click', () => removeRuntimeSpot(ctrl, false));
+export function bindRuntimeDatapackEditorActions(ctrl:UIController,scope:ParentNode):void{
+  const editor=()=>ctrl.panelState.runtimeDatapackEditor;
+  const readModFields=()=>readRuntimeEditorModFields(ctrl,scope);
+  const stashSpot=()=>stashSpotForm(ctrl,scope),stashDefinition=()=>stashRuntimeDefinitionForm(ctrl,scope);
+  const openEditor=()=>openRuntimeDatapackEditor(ctrl),openSpot=()=>openRuntimeSpotEditor(ctrl);
+  const openDefinition=(kind:RuntimeEditorContentKind)=>openRuntimeDefinitionEditor(ctrl,kind);
+  const saveSpot=(reopen?:boolean)=>saveRuntimeSpotDraft(ctrl,scope,reopen),saveDefinition=(reopen?:boolean)=>saveRuntimeDefinitionDraft(ctrl,scope,reopen);
+  const withStyles=(trigger:Element,open:()=>void)=>{withSurfaceStyles(ctrl,'runtime',trigger,open);};
+  const toast:import('../components/shared/toast').ToastService['show']=(...args)=>ctrl.toast.show(...args);
+  bindRuntimeDraftCapture({editor,readModFields,stashSpot,stashDefinition,scheduleDraft:()=>scheduleRuntimeEditorDraft(ctrl),
+    openReference:(label,field)=>openRuntimeStoryReference(ctrl,label,field),context:()=>createUIContext(ctrl.game)},scope);
+  bindRuntimeChromeActions({editor,flushDraft:()=>flushRuntimeEditorDraft(ctrl),closePanel:()=>{ctrl.runtimeEditorPanelOpen=false;ctrl.panelState.runtimeEditorPanelOpen=false;},
+    clearDialogs:clearSubDialogs,refreshPanel:()=>syncRuntimeEditorPanel(ctrl),refreshWorkspace:()=>ctrl.refreshWorkspace(),exportPack:()=>downloadRuntimeEditorPack(ctrl,scope),
+    openPack:id=>ctrl.openPackRecordEditor(id),setSurface:value=>{ctrl.runtimeEditorSurface=value;},launcherOpen:()=>ctrl.runtimeEditorLauncherOpen,
+    closeLauncher:()=>{ctrl.runtimeEditorLauncherOpen=false;},refreshLauncher:()=>syncRuntimeEditorLauncher(ctrl),
+    openLauncher:()=>openRuntimeEditorLauncher(ctrl),withStyles,stashSpot,stashDefinition,openEditor,openSpot,openDefinition,closeEditing:()=>closeRuntimeEditingState(ctrl)},scope);
+  bindRuntimeSubmitActions({editor,writeReady:value=>runtimeEditorWriteSourceReady(ctrl,value),readModFields,
+    loadedNames:()=>ctrl.game.registry.loadedModNames,runtimeMod:()=>ctrl.host.packs.getRuntimeMod?.(),
+    setMetadata:ctrl.commands.setRuntimeModMetadata?value=>ctrl.commands.setRuntimeModMetadata!(value):undefined,toast,
+    openMod:()=>openRuntimeEditorPanel(ctrl,'mod'),refreshCreate:()=>syncRuntimeEditorCreateActions(ctrl),openEditor,saveSpot,saveDefinition},scope);
+  bindRuntimeCollectionActions(ctrl,scope);
+  const worldForm:WorldFormPort={
+    editor,stashDefinition,initProblems:value=>runtimeEditorInitProblems(createUIContext(ctrl.game),value,value.formDraft??{}),
+    openDefinition,registryArea:id=>ctrl.game.registry.areas.get(id),authoringAreas:id=>(ctrl.authoringProjectIndex()?.candidates('areas',id)??[]).map(area=>({
+      duplicate:area.declaration.state==='duplicate',initId:(area.declaration.record.value as {initId?:unknown}|undefined)?.initId,
+    })),
+  };
+  bindRuntimeInitAreaActions(worldForm,scope);
+  bindRuntimeAreaTopologyActions(worldForm,scope);
+  bindRuntimeRowActions({editor,saveSpot,saveDefinition,apply:(ids,source)=>applyRuntimeEditorDraft(ctrl,ids,source),
+    openDefinition,confirmDefinitionDelete:(kind,id)=>openRuntimeDefinitionDeleteConfirm(ctrl,kind,id),toast,openEditor,
+    surface:()=>ctrl.runtimeEditorSurface,browserPanel:()=>runtimeEditorPanelFor(scope),filterBrowser:syncRuntimeEditorBrowserFilter,openSpot,
+    confirmSpotDelete:id=>openRuntimeSpotDeleteConfirm(ctrl,id),stashSpot,stashDefinition,
+    currentArea:()=>ctrl.game.getView().currentAreaId??[...ctrl.game.registry.areas.keys()][0],withStyles,
+    openLoadedSpot:id=>openLoadedRuntimeSpotEditor(ctrl,id),removeSpot:preserve=>removeRuntimeSpot(ctrl,preserve)},scope);
 }
 
 /**
@@ -1913,255 +1375,6 @@ function stashSpotForm(ctrl: UIController, scope: ParentNode): void {
   editor.formDraft = values;
 }
 
-function bindRuntimeInitAreaActions(ctrl: UIController, scope: ParentNode): void {
-  const editor = ctrl.panelState.runtimeDatapackEditor;
-  if (!editor || editor.selectedContentKind !== 'inits') return;
-  const picker = scope.querySelector<HTMLElement>('[data-runtime-init-area-picker]');
-  const input = picker?.querySelector<HTMLInputElement>('[data-runtime-init-area-query]');
-  const menu = picker?.querySelector<HTMLElement>('[data-runtime-init-area-options]');
-  const options = menu ? [...menu.querySelectorAll<HTMLButtonElement>('[data-runtime-init-area-option]')] : [];
-  let activeIndex = -1;
-  const closePicker = (): void => {
-    if (!menu || !input) return;
-    menu.hidden = true;
-    input.setAttribute('aria-expanded', 'false');
-    options.forEach(option => option.removeAttribute('aria-selected'));
-    activeIndex = -1;
-  };
-  const openPicker = (): void => {
-    if (!menu || !input) return;
-    const query = input.value.trim().toLocaleLowerCase();
-    let firstVisible = -1;
-    options.forEach((option, index) => {
-      const haystack = `${option.dataset.areaLabel ?? ''} ${option.dataset.areaId ?? ''}`.toLocaleLowerCase();
-      const visible = !query || haystack.includes(query);
-      option.hidden = !visible;
-      option.style.display = visible ? '' : 'none';
-      option.removeAttribute('aria-selected');
-      if (visible && !option.disabled && firstVisible < 0) firstVisible = index;
-    });
-    menu.hidden = false;
-    input.setAttribute('aria-expanded', 'true');
-    activeIndex = firstVisible;
-    if (activeIndex >= 0) options[activeIndex].setAttribute('aria-selected', 'true');
-  };
-  const chooseOption = (option: HTMLButtonElement | undefined): void => {
-    if (!option || !input || option.getAttribute('aria-disabled') === 'true') return;
-    input.value = option.dataset.areaLabel ?? option.dataset.areaId ?? '';
-    input.dataset.selectedAreaId = option.dataset.areaId ?? '';
-    closePicker();
-  };
-  input?.addEventListener('focus', openPicker);
-  input?.addEventListener('input', () => {
-    delete input.dataset.selectedAreaId;
-    openPicker();
-  });
-  input?.addEventListener('keydown', event => {
-    if (event.key === 'Escape') {
-      closePicker();
-      return;
-    }
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      openPicker();
-      const visible = options.filter(option => !option.hidden && !option.disabled);
-      if (visible.length === 0) return;
-      const current = activeIndex >= 0 ? options[activeIndex] : undefined;
-      const currentVisible = current && !current.hidden ? visible.indexOf(current) : -1;
-      const offset = event.key === 'ArrowDown' ? 1 : -1;
-      const next = Math.max(0, Math.min(visible.length - 1, currentVisible + offset));
-      activeIndex = options.indexOf(visible[next]);
-      options.forEach(option => option.removeAttribute('aria-selected'));
-      visible[next].setAttribute('aria-selected', 'true');
-      visible[next].scrollIntoView?.({ block: 'nearest' });
-      return;
-    }
-    if (event.key === 'Enter' && menu && !menu.hidden) {
-      event.preventDefault();
-      chooseOption(activeIndex >= 0 ? options[activeIndex] : options.find(option => !option.hidden && !option.disabled));
-    }
-  });
-  options.forEach(option => {
-    option.addEventListener('mousedown', event => event.preventDefault());
-    option.addEventListener('click', () => chooseOption(option));
-  });
-  input?.addEventListener('blur', () => setTimeout(() => {
-    if (!picker?.contains(document.activeElement)) closePicker();
-  }, 0));
-
-  scope.querySelector('[data-runtime-init-area-add]')?.addEventListener('click', () => {
-    stashRuntimeDefinitionForm(ctrl, scope);
-    const values = editor.formDraft ?? {};
-    const selectedId = input?.dataset.selectedAreaId ?? '';
-    const option = options.find(item => item.dataset.areaId === selectedId);
-    const areas = Array.isArray(values.defaultAreas) ? values.defaultAreas.map(item => String(item)) : [];
-    const initId = `${editor.modName}:init:${String(values.idName ?? '')}`;
-    if (!option || option.getAttribute('aria-disabled') === 'true') {
-      setRuntimeEditorError(editor, '请从候选列表中选择一个尚未加入的 Area。');
-    } else if (areas.includes(selectedId)) {
-      setRuntimeEditorError(editor, `默认区域不能重复：${selectedId}`);
-    } else if (option.dataset.areaInitId && option.dataset.areaInitId !== initId) {
-      setRuntimeEditorError(editor, `默认区域归属不一致：${selectedId} 属于 ${option.dataset.areaInitId}。`);
-      setRuntimeEditorProblems(editor, [{ code: 'wrong-owner', path: 'init.defaultAreas', sectionId: 'areas', message: `默认区域归属不一致：${selectedId} 属于 ${option.dataset.areaInitId}。` }]);
-    } else {
-      editor.formDraft = { ...values, defaultAreas: [...areas, selectedId] };
-      setRuntimeEditorError(editor, null);
-      setRuntimeEditorProblems(editor, runtimeEditorInitProblems(createUIContext(ctrl.game), editor, editor.formDraft));
-    }
-    openRuntimeDefinitionEditor(ctrl, 'inits');
-  });
-
-  const reorder = (index: number, delta: number): void => {
-    stashRuntimeDefinitionForm(ctrl, scope);
-    const values = editor.formDraft ?? {};
-    const areas = Array.isArray(values.defaultAreas) ? values.defaultAreas.map(item => String(item)) : [];
-    const target = index + delta;
-    if (index < 0 || target < 0 || target >= areas.length) return;
-    [areas[index], areas[target]] = [areas[target], areas[index]];
-    editor.formDraft = { ...values, defaultAreas: areas };
-    setRuntimeEditorError(editor, null);
-    setRuntimeEditorProblems(editor, runtimeEditorInitProblems(createUIContext(ctrl.game), editor, editor.formDraft));
-    openRuntimeDefinitionEditor(ctrl, 'inits');
-  };
-  scope.querySelectorAll<HTMLElement>('[data-runtime-init-area-up]').forEach(button => button.addEventListener('click', () => reorder(Number(button.dataset.runtimeInitAreaUp), -1)));
-  scope.querySelectorAll<HTMLElement>('[data-runtime-init-area-down]').forEach(button => button.addEventListener('click', () => reorder(Number(button.dataset.runtimeInitAreaDown), 1)));
-  scope.querySelectorAll<HTMLElement>('[data-runtime-init-area-remove]').forEach(button => button.addEventListener('click', () => {
-    stashRuntimeDefinitionForm(ctrl, scope);
-    const values = editor.formDraft ?? {};
-    const areas = Array.isArray(values.defaultAreas) ? values.defaultAreas.map(item => String(item)) : [];
-    const index = Number(button.dataset.runtimeInitAreaRemove);
-    if (!Number.isInteger(index) || index < 0 || index >= areas.length) return;
-    areas.splice(index, 1);
-    editor.formDraft = { ...values, defaultAreas: areas };
-    setRuntimeEditorError(editor, null);
-    setRuntimeEditorProblems(editor, runtimeEditorInitProblems(createUIContext(ctrl.game), editor, editor.formDraft));
-    openRuntimeDefinitionEditor(ctrl, 'inits');
-  }));
-}
-
-/** 集合的增删与条目子编辑：原型驱动；新增一类可变列表无需修改这里。 */
-function bindRuntimeAreaTopologyActions(ctrl: UIController, scope: ParentNode): void {
-  const picker = scope.querySelector<HTMLElement>('[data-runtime-area-topology-picker]');
-  const input = picker?.querySelector<HTMLInputElement>('[data-runtime-area-topology-area]');
-  const menu = picker?.querySelector<HTMLElement>('[data-runtime-area-topology-options]');
-  const options = menu ? [...menu.querySelectorAll<HTMLButtonElement>('[data-runtime-area-topology-option]')] : [];
-  const empty = menu?.querySelector<HTMLElement>('[data-runtime-area-topology-empty]');
-  let activeIndex = -1;
-  const closePicker = () => {
-    if (!menu || !input) return;
-    menu.hidden = true;
-    input.setAttribute('aria-expanded', 'false');
-    options.forEach(option => option.removeAttribute('aria-selected'));
-    activeIndex = -1;
-  };
-  const openPicker = () => {
-    if (!menu || !input) return;
-    const query = input.value.trim().toLocaleLowerCase();
-    let firstVisible = -1;
-    options.forEach((option, index) => {
-      const haystack = `${option.dataset.areaLabel ?? ''} ${option.dataset.areaId ?? ''}`.toLocaleLowerCase();
-      const visible = !query || haystack.includes(query);
-      option.hidden = !visible;
-      option.style.display = visible ? '' : 'none';
-      if (visible && firstVisible < 0) firstVisible = index;
-      option.removeAttribute('aria-selected');
-    });
-    menu.hidden = false;
-    input.setAttribute('aria-expanded', 'true');
-    if (empty) empty.hidden = firstVisible < 0;
-    activeIndex = firstVisible;
-    if (activeIndex >= 0) options[activeIndex].setAttribute('aria-selected', 'true');
-  };
-  const chooseOption = (option: HTMLButtonElement | undefined) => {
-    if (!option || option.disabled || !input) return;
-    input.value = option.dataset.areaId ?? '';
-    input.dataset.selectedAreaId = option.dataset.areaId ?? '';
-    closePicker();
-  };
-  input?.addEventListener('focus', openPicker);
-  input?.addEventListener('input', () => {
-    if (input.dataset.selectedAreaId && input.value !== input.dataset.selectedAreaId) delete input.dataset.selectedAreaId;
-    openPicker();
-  });
-  input?.addEventListener('keydown', event => {
-    if (event.key === 'Escape') {
-      closePicker();
-      return;
-    }
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      openPicker();
-      const direction = event.key === 'ArrowDown' ? 1 : -1;
-      const visible = options.filter(option => !option.hidden);
-      if (visible.length === 0) return;
-      const current = activeIndex >= 0 ? options[activeIndex] : undefined;
-      const next = Math.max(0, Math.min(visible.length - 1, Math.max(0, visible.indexOf(current!) + direction)));
-      activeIndex = options.indexOf(visible[next]);
-      options.forEach(option => option.removeAttribute('aria-selected'));
-      visible[next].setAttribute('aria-selected', 'true');
-      visible[next].scrollIntoView?.({ block: 'nearest' });
-      return;
-    }
-    if (event.key === 'Enter' && menu && !menu.hidden) {
-      event.preventDefault();
-      chooseOption(activeIndex >= 0 ? options[activeIndex] : options.find(option => !option.hidden));
-    }
-  });
-  options.forEach(option => {
-    option.addEventListener('mousedown', event => event.preventDefault());
-    option.addEventListener('click', () => chooseOption(option));
-  });
-  input?.addEventListener('blur', () => setTimeout(() => {
-    if (!picker?.contains(document.activeElement)) closePicker();
-  }, 0));
-  scope.querySelector('[data-runtime-area-topology-add]')?.addEventListener('click', () => {
-    const editor = ctrl.panelState.runtimeDatapackEditor;
-    if (!editor || editor.selectedContentKind !== 'areas') return;
-    stashRuntimeDefinitionForm(ctrl, scope);
-    const areaId = scope.querySelector<HTMLInputElement>('[data-runtime-area-topology-area]')?.value.trim() ?? '';
-    const type = scope.querySelector<HTMLSelectElement>('[data-runtime-area-topology-type]')?.value === 'twoWay' ? 'twoWay' : 'oneWay';
-    const topology = Array.isArray(editor.formDraft?.topology) ? [...editor.formDraft.topology as Array<{ areaId: string; type: 'oneWay' | 'twoWay' }>] : [];
-    if (!areaId) setRuntimeEditorError(editor, '请先搜索并选择一个 Area。');
-    else if (areaId === `${editor.modName}:area:${String(editor.formDraft?.idName ?? '')}`) setRuntimeEditorError(editor, '不能把当前 Area 连接到自身。');
-    else if (topology.some(item => item.areaId === areaId)) setRuntimeEditorError(editor, `拓扑中已经存在 Area：${areaId}`);
-    else {
-      const currentInitId = typeof editor.formDraft?.initId === 'string' ? editor.formDraft.initId : '';
-      const registryArea = ctrl.game.registry.areas.get(areaId);
-      const draftArea = editor.areas.find(area => `${editor.modName}:area:${area.idName}` === areaId);
-      const authoringAreas = ctrl.authoringProjectIndex()?.candidates('areas', areaId) ?? [];
-      if (authoringAreas.length > 1 || authoringAreas.some(area => area.declaration.state === 'duplicate')) {
-        setRuntimeEditorError(editor, `作者文件中存在多个 ${areaId} 声明，无法确定拓扑目标。`);
-      } else {
-        const authoringValue = authoringAreas[0]?.declaration.record.value as { initId?: unknown } | undefined;
-        const targetInitId = registryArea?.initId ?? draftArea?.initId
-          ?? (typeof authoringValue?.initId === 'string' ? authoringValue.initId : '');
-        if (currentInitId && targetInitId && currentInitId !== targetInitId) {
-        setRuntimeEditorError(editor, `拓扑连接必须属于同一 Init：当前为 ${currentInitId}，目标属于 ${targetInitId}。`);
-        } else {
-          topology.push({ areaId, type });
-          editor.formDraft = { ...editor.formDraft, topology };
-          setRuntimeEditorError(editor, null);
-        }
-      }
-    }
-    openRuntimeDefinitionEditor(ctrl, 'areas');
-  });
-  scope.querySelectorAll<HTMLElement>('[data-runtime-area-topology-remove]').forEach(button => {
-    button.addEventListener('click', () => {
-      const editor = ctrl.panelState.runtimeDatapackEditor;
-      if (!editor || editor.selectedContentKind !== 'areas') return;
-      stashRuntimeDefinitionForm(ctrl, scope);
-      const index = Number(button.dataset.runtimeAreaTopologyRemove);
-      const topology = Array.isArray(editor.formDraft?.topology) ? [...editor.formDraft.topology as Array<{ areaId: string; type: 'oneWay' | 'twoWay' }>] : [];
-      if (!Number.isInteger(index) || index < 0 || index >= topology.length) return;
-      topology.splice(index, 1);
-      editor.formDraft = { ...editor.formDraft, topology };
-      setRuntimeEditorError(editor, null);
-      openRuntimeDefinitionEditor(ctrl, 'areas');
-    });
-  });
-}
-
 function bindRuntimeCollectionActions(ctrl: UIController, scope: ParentNode): void {
   const context = (): ReturnType<typeof createUIContext> => createUIContext(ctrl.game);
   const dialogMode = scope instanceof HTMLElement && scope.classList.contains('runtime-subdialog') ? 'push' : 'replace';
@@ -2172,7 +1385,7 @@ function bindRuntimeCollectionActions(ctrl: UIController, scope: ParentNode): vo
     section.dataset.runtimeCollectionBound = '1';
 
     section.querySelectorAll<HTMLElement>('[data-runtime-collection-add]').forEach(button => {
-      button.addEventListener('click', () => {
+      bindRuntimeEditorEvent(button,'bindRuntimeCollectionActions:1','click', () => {
         const items = readCollection(section, prototype);
         items.push(prototype.createEmpty(context()) as never);
         replaceCollectionBlock(ctrl, scope, section, renderCollection(context(), prototype, items));
@@ -2180,7 +1393,7 @@ function bindRuntimeCollectionActions(ctrl: UIController, scope: ParentNode): vo
     });
 
     section.querySelectorAll<HTMLElement>('[data-runtime-collection-remove]').forEach(button => {
-      button.addEventListener('click', () => {
+      bindRuntimeEditorEvent(button,'bindRuntimeCollectionActions:2','click', () => {
         const row = button.closest<HTMLElement>('[data-runtime-collection-row]');
         const index = Number(row?.dataset.runtimeCollectionIndex ?? -1);
         const items = readCollection(section, prototype).filter((_item, i) => i !== index);
@@ -2189,7 +1402,7 @@ function bindRuntimeCollectionActions(ctrl: UIController, scope: ParentNode): vo
     });
 
     section.querySelectorAll<HTMLElement>('[data-runtime-collection-edit]').forEach(button => {
-      button.addEventListener('click', () => {
+      bindRuntimeEditorEvent(button,'bindRuntimeCollectionActions:3','click', () => {
         const row = button.closest<HTMLElement>('[data-runtime-collection-row]');
         const item = row ? collectionRowItem(row) : undefined;
         if (!row || item === undefined) return;

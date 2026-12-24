@@ -8,7 +8,7 @@ import { editableWorkingFile } from '../../data-services/datapack/working-copy';
 import { isAuthorControl } from '../../data-services/datapack/author-organization';
 import type { ItemDef } from '../../data-services/contracts/item';
 import { changeWorkingDefinitions, workingDefinitionFiles, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
-import type { UIController } from '../controller/controller';
+import type { EntitySources } from './entity-sources';
 import type { BrowseInstancePresentation, BrowseInstanceSeed } from './browse-instance-manager';
 import type { WorkbenchToolState } from './editor-browse-instances';
 
@@ -63,9 +63,9 @@ export interface EntityRow {
 // Keep one read snapshot per live source; mutable draft rows are always created separately.
 const sourceRecords = new WeakMap<object, PackCatalogRecord>();
 
-export function entityRows(ctrl: UIController, tables: DatapackListField[]) {
-  const query = ctrl.host.packs;
-  const index = ctrl.authoringProjectIndex();
+export function entityRows(ctrl: EntitySources, tables: DatapackListField[]) {
+  const query = ctrl.packs;
+  const index = ctrl.index();
   const rows: EntityRow[] = [];
   for (const pack of query.getRunningPackSources?.() ?? []) {
     const record = pack.packRecordId;
@@ -135,21 +135,21 @@ export function duplicateEntitySeed(state: WorkbenchToolState, presentation?: Br
   return presentation ? { ...duplicate, presentation: { ...presentation } } : duplicate;
 }
 
-export function resolveEntityDocument(ctrl: UIController, identity: EntityDocumentIdentity): EntityRow | undefined {
+export function resolveEntityDocument(ctrl: EntitySources, identity: EntityDocumentIdentity): EntityRow | undefined {
   const { record, table, key } = identity;
-  const query = ctrl.host.packs;
+  const query = ctrl.packs;
   const pack = query.getRunningPackSources?.().find(source => source.packRecordId === record);
   if (!pack) return;
   const info = query.getPackRecord?.(record);
   if (!info) return;
   const source = pack.name + ' · ' + pack.version + ' · ' + record;
   if (info.editingMode === 'editing') {
-    const copy = ctrl.workbenchContentRuntime?.workingCopies.get(record);
+    const copy = ctrl.runtime?.workingCopies.get(record);
     if (!copy) return;
     // Prefer the published exact index. During a write, resolve the declaration in
     // the current immutable file instead of transiently unmounting the active form
     // or projecting a row indexed for the preceding revision.
-    const result = ctrl.authoringProjectIndex()?.resolve({ recordId: record, table, key });
+    const result = ctrl.index()?.resolve({ recordId: record, table, key });
     if (result?.kind === 'ambiguous' && result.rows.some(row => row.revision === copy.revision)) return;
     if (result?.kind === 'unique' && result.row.revision === copy.revision) {
       const { declaration } = result.row;

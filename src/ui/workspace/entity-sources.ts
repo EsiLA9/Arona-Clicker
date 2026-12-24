@@ -1,0 +1,21 @@
+import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
+import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
+import type { WorkbenchContentRuntime } from './pack-working-files';
+import type { AuthorFileActions } from './author-file-actions';
+import type { EditorExplorerStateSnapshot } from './editor-explorer-service';
+import type { WorkbenchToolState } from './editor-browse-instances';
+import type { EntitySection } from './entity-routes';
+
+/** Data resolution cannot navigate or edit. Facts are re-read when the pack or working copy changes. */
+export interface EntitySources {
+  readonly packs:Partial<Pick<PackCatalogReadModel,'getPackRecord'|'getRunningPackRevision'|'getRunningPackSources'|'isPackInteractionBlocked'>>;
+  readonly runtime:WorkbenchContentRuntime|undefined;
+  index():AuthoringProjectIndex|undefined;
+}
+export interface EntityWorkbenchActions extends EntitySources {
+  readonly files:AuthorFileActions;
+  readonly loadingSources:boolean;
+  explorer(section:EntitySection):EditorExplorerStateSnapshot;
+  captureView():()=>boolean;
+  updateDocument(state:WorkbenchToolState):void;
+}

@@ -11,7 +11,7 @@ import { createWorkingDefinitionFile } from '../../data-services/datapack/workin
 import { clearCreationFeedback, showCreationFeedback } from './definition-creation-feedback';
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
 import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
-import type { UIController } from '../controller/controller';
+import type { EntityWorkbenchActions } from './entity-sources';
 import type { UIContext } from '../runtime/context';
 import { createEditorWorkspaceColumn } from './editor-workspace-frame';
 import { editorToolIcon } from './editor-workspace';
@@ -27,20 +27,20 @@ function splitRows(text: string): string[] {
   catch { return []; } // Invalid input is restored in the complete field editor.
 }
 
-type Host = () => UIController;
+type Host = () => EntityWorkbenchActions;
 type Open = (seed: ReturnType<typeof documentSeed>) => boolean;
 const icons = {economy:'apply', characters:'mode', rules:'check', operations:'play', presentation:'edit'} as const;
 
-export function entityPane(ctrl: UIController, ctx: UIContext, section: EntitySection, open: Open) {
+export function entityPane(ctrl: EntityWorkbenchActions, ctx: UIContext, section: EntitySection, open: Open) {
   const e = ctx.escapeHtml;
-  const state = ctrl.workbench.explorer.snapshot(section);
+  const state = ctrl.explorer(section);
   const channel = 'entities-' + section;
   const category = state.reveal ? '' : state.filters.category ?? '';
   const fields = entityFields.filter(x => x.section === section && documentFields[x.table as DatapackListField]);
   const rows = entityRows(ctrl, fields.map(f => f.table as DatapackListField));
   const packages = new Map(rows.map(r => [r.record,r.source]));
-  const packs = ctrl.host.packs.getRunningPackSources?.() ?? [];
-  const writable = packs.filter(p => ctrl.workbenchContentRuntime?.workingCopies.get(p.packRecordId)?.entityFileMod);
+  const packs = ctrl.packs.getRunningPackSources?.() ?? [];
+  const writable = packs.filter(p => ctrl.runtime?.workingCopies.get(p.packRecordId)?.entityFileMod);
   const create = section === 'economy' && writable.length ? `<details><summary>新建物品</summary>
     <label>目标包<select data-item-pack>${writable.map(p => `<option value="${e(p.packRecordId)}">${e(p.name)} · ${e(p.packRecordId)}</option>`).join('')}</select></label>
     <label>ID 后缀<input data-item-key data-creation-field="id" required></label><label>名称<input data-item-name data-creation-field="name" required></label><label>说明<textarea data-item-description data-creation-field="description" required></textarea></label>
@@ -84,8 +84,8 @@ export function entityPane(ctrl: UIController, ctx: UIContext, section: EntitySe
       presentation: {entityAddress:address, tooltip:[row.label,row.key,row.source].join(' · '),
         auxiliaryLabel: duplicate ? '重复' : packages.size > 1 ? row.record : undefined},
       select: () => {
-        if (!ctrl.openAuthorDeclaration(row.record,row.table,row.key)) {
-          ctrl.toast.show('目标不可用或重复，请刷新来源。','error');
+        if (!ctrl.files.openDeclaration(row.record,row.table,row.key)) {
+          ctrl.files.toast('目标不可用或重复，请刷新来源。','error');
         }
       },
     });
@@ -107,15 +107,15 @@ export function entityPane(ctrl: UIController, ctx: UIContext, section: EntitySe
       expandedOverrides:state.expandedOverrides, searchExpandedOverrides:state.searchExpandedOverrides,
       domainVisible:node => category !== 'characterVariants' || !context.has(node.placementKey),
       defaultExpanded:node => category === 'characterVariants' || node.placementKey === 'group:'+fields[0]?.table,
-    }, emptyMessage:ctrl.explorerSourcesPending ? '正在读取工作文件…' : '当前装载范围暂无内容。',noMatchMessage:'无匹配结果，请调整条件。'},
+    }, emptyMessage:ctrl.loadingSources ? '正在读取工作文件…' : '当前装载范围暂无内容。',noMatchMessage:'无匹配结果，请调整条件。'},
     mount(root: HTMLElement, controls: {signal: AbortSignal; setFilter(k:string,v:string):void}) {
       root.addEventListener('click', event => {
         if (!(event.target instanceof Element)) return;
         if (event.target.closest('[data-item-create]')) {
           const record = root.querySelector<HTMLSelectElement>('[data-item-pack]')!.value;
-          const copies = ctrl.workbenchContentRuntime?.workingCopies;
+          const copies = ctrl.runtime?.workingCopies;
           const copy = copies?.get(record);
-          const query = ctrl.host.packs;
+          const query = ctrl.packs;
           if (!copies || !copy?.entityFileMod || query.isPackInteractionBlocked?.()
             || !query.getRunningPackSources?.().some(p => p.packRecordId === record)) return;
           const key = copy.entityFileMod + ':item:' + root.querySelector<HTMLInputElement>('[data-item-key]')!.value.trim();
@@ -128,7 +128,7 @@ export function entityPane(ctrl: UIController, ctx: UIContext, section: EntitySe
           try {
             const next = createWorkingDefinitionFile(copies,copy,'items',value);
             open(documentSeed({record,source:record,key,label:name,table:'items'}));
-            void copies.flush(next).catch(error => ctrl.toast.show(e(String(error)),'error'));
+            void copies.flush(next).catch(error => ctrl.files.toast(e(String(error)),'error'));
           } catch (error) { showCreationFeedback(form, notice, error); }
           return;
         }
@@ -141,7 +141,7 @@ export function entityExplorers(host: Host, open: Open): WorkbenchExplorerRegist
   return (Object.keys(icons) as (keyof typeof icons)[]).filter(id =>
     entityFields.some(f => f.section === id && documentFields[f.table as DatapackListField])).map(id => ({
       id, name:entityRoutes[id].label, icon: editorToolIcon(icons[id]),
-      provider: ctx => ({pending:{},describe: () => singleTree(id, host().workbench.explorer.snapshot(id), entityPane(host(),ctx,id,open))}),
+      provider: ctx => ({pending:{},describe: () => singleTree(id, host().explorer(id), entityPane(host(),ctx,id,open))}),
     }));
 }
 
@@ -186,7 +186,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
     }
     return entry;
   };
-  type Writes = NonNullable<UIController['workbenchContentRuntime']>['workingCopies'];
+  type Writes = NonNullable<EntityWorkbenchActions['runtime']>['workingCopies'];
   const fenced = (copy: PackWorkingCopy): AuthorViewSaveResult => ({ kind:'fenced', copy,
     retryable:false, message:'这页的输入或作者来源已变化；仍保留现在的编辑，请重新发起保存。' });
   const submit = (draft: EntityDraft, writes: Writes, observer: AuthorViewSaveObserver,
@@ -218,28 +218,28 @@ export function entityTool(host: Host): WorkbenchToolProvider {
     create() { throw new Error('请从浏览树选择实体。'); },
     fileVersions(_ctx, state) {
       const ctrl = host();
-      const runtime = ctrl.workbenchContentRuntime;
+      const runtime = ctrl.runtime;
       const draft = state.tool as EntityDraft;
       const row = resolveEntityDocument(ctrl, draft.identity);
       const copy = row && runtime?.workingCopies.get(row.record);
       if (!runtime || !row?.path || !copy || row.revision !== copy.revision) return;
-      const revision = ctrl.host.packs.getRunningPackRevision?.();
-      const same = () => ctrl.workbenchContentRuntime === runtime && !ctrl.host.packs.isPackInteractionBlocked?.()
-        && ctrl.host.packs.getRunningPackRevision?.() === revision;
-      const contentId = contentIdForDeclaration(ctrl.host.packs.getPackRecord?.(row.record)?.manifest.modName ?? copy.entityFileMod,
+      const revision = ctrl.packs.getRunningPackRevision?.();
+      const same = () => ctrl.runtime === runtime && !ctrl.packs.isPackInteractionBlocked?.()
+        && ctrl.packs.getRunningPackRevision?.() === revision;
+      const contentId = contentIdForDeclaration(ctrl.packs.getPackRecord?.(row.record)?.manifest.modName ?? copy.entityFileMod,
         { table: row.table, key: row.key, value: row.value });
       if (!contentId) return;
       return { runtime, copy, path: row.path, isCurrent: same, contentId, contentValue: row.value,
         declarationRestoreBlocked: () => draft.inputs.size ? '请先保存或处理此标签尚未提交的实体字段。' : undefined,
         onChanged: next => {
           view(draft, runtime.workingCopies).accepted = next;
-          ctrl.refreshEntityDocument(state);
+          ctrl.updateDocument(state);
         } };
     },
     hasPendingInput: state => (state.tool as EntityDraft).inputs.size > 0,
     closePlan: state => {
       const draft = state.tool as EntityDraft;
-      const writes = host().workbenchContentRuntime?.workingCopies;
+      const writes = host().runtime?.workingCopies;
       if (!writes) return;
       const entry = view(draft, writes);
       const localInput = draft.inputs.size > 0;
@@ -258,8 +258,8 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const draft = state.tool as EntityDraft;
       const { identity } = draft;
       const e = ctx.escapeHtml;
-      const query = ctrl.host.packs;
-      const copies = ctrl.workbenchContentRuntime?.workingCopies;
+      const query = ctrl.packs;
+      const copies = ctrl.runtime?.workingCopies;
       const declaration = fileView?.declaration;
       const readOnly = declaration !== undefined && declaration.mode !== 'current';
       const owner = !readOnly && copies ? view(draft, copies) : undefined;
@@ -280,12 +280,12 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           queued = true;
           queueMicrotask(() => {
             queued = false;
-            if (!signal.aborted) ctrl.refreshEntityDocument(state);
+            if (!signal.aborted) ctrl.updateDocument(state);
           });
         });
         signal.addEventListener('abort', unbind, { once: true });
         const unbindSave = copies.subscribePersistence(identity.record, persisted => {
-          if (!signal.aborted && owner?.accepted === persisted && !draft.inputs.size) ctrl.refreshEntityDocument(state);
+          if (!signal.aborted && owner?.accepted === persisted && !draft.inputs.size) ctrl.updateDocument(state);
         });
         signal.addEventListener('abort', unbindSave, { once: true });
       };
@@ -318,7 +318,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         + '<button class="mini-action" data-entity-discard>放弃冲突输入</button></div>' : '';
       const form = renderEntityFields(ctx, row, editable, readOnly ? undefined : draft.inputs);
       const persistenceConflict = !readOnly && copies?.authorSaveState(identity.record) === 'conflict';
-      const index = readOnly ? undefined : ctrl.authoringProjectIndex();
+      const index = readOnly ? undefined : ctrl.index();
       const resolved = index?.resolve({recordId: row.record, table: row.table, key: row.key});
       const indexedDeclaration = resolved?.kind === 'unique' ? resolved.row.declaration : undefined;
       const links = indexedDeclaration && index?.references(indexedDeclaration);
@@ -375,8 +375,8 @@ export function entityTool(host: Host): WorkbenchToolProvider {
               const target = jumps[Number(event.target.closest<HTMLElement>('[data-entity-jump]')?.dataset.entityJump)];
               if (!target) return;
               const matches = entityRows(ctrl,[target.table]).filter(r => r.key === target.key);
-              if (matches.length !== 1) return ctrl.toast.show('来源缺失或有歧义。','error');
-              ctrl.openAuthorDeclaration(matches[0].record, target.table, target.key, matches[0].path, true);
+              if (matches.length !== 1) return ctrl.files.toast('来源缺失或有歧义。','error');
+              ctrl.files.openDeclaration(matches[0].record, target.table, target.key, matches[0].path, true);
             },{signal});
             return;
           }
@@ -400,7 +400,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             draft.message = message;
             const element = root.querySelector<HTMLElement>('[data-entity-status]');
             if (!signal.aborted && element?.isConnected) element.textContent = message;
-            else ctrl.refreshEntityDocument(state);
+            else ctrl.updateDocument(state);
           };
           const showSaveState = (receipt: AuthorViewSaveState) => {
             status(authorViewSaveLabel(receipt));
@@ -411,7 +411,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           const pendingCopy = owner?.accepted;
           if (owner && pendingCopy && !draft.inputs.size) {
             const epoch = draft.editEpoch;
-            const active = ctrl.captureActiveWorkbenchView();
+            const active = ctrl.captureView();
             const detach = owner.save.watchPending(pendingCopy, {
               current: () => !signal.aborted && active() && (fileView?.canWrite() ?? true) && draft.editEpoch === epoch && !draft.inputs.size,
               publish: showSaveState,
@@ -432,12 +432,12 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             status('尚未提交 · 当前标签的输入');
           },{signal});
           root.addEventListener('click',async event => {
-            const runtime = ctrl.workbenchContentRuntime;
+            const runtime = ctrl.runtime;
             if (!(event.target instanceof Element) || !runtime || !(fileView?.canWrite() ?? true)) return;
             if (!writable()) return status('来源不可用。');
             const latest = resolveEntityDocument(ctrl, identity);
             if (!latest?.path) return status('来源不可用。');
-            if (event.target.closest('[data-entity-file]')) return openPackWorkingFile(ctrl,runtime,identity.record,latest.path,writable);
+            if (event.target.closest('[data-entity-file]')) return openPackWorkingFile(ctrl.files,runtime,identity.record,latest.path,writable);
             const retain = event.target.closest('[data-entity-retain]');
             const discard = event.target.closest('[data-entity-discard]');
             if (retain || discard) {
@@ -450,12 +450,12 @@ export function entityTool(host: Host): WorkbenchToolProvider {
                 draft.inputs.delete(field);
                 if (retain) setEntityInput(draft, latest, field, input.text, currentCopy);
               }
-              ctrl.refreshEntityDocument(state);
+              ctrl.updateDocument(state);
               return;
             }
             if (!event.target.closest('[data-entity-save]') || copies?.authorSaveState(identity.record) === 'conflict') return;
             const editEpoch = draft.editEpoch;
-            const activeView = ctrl.captureActiveWorkbenchView();
+            const activeView = ctrl.captureView();
             const owned = () => activeView() && (fileView?.canWrite() ?? true) && draft.editEpoch === editEpoch;
             const current = () => owned() && !draft.inputs.size;
             try {

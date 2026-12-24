@@ -18,6 +18,7 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original bytes and keeps 
       import { writeResourceDefinition } from './src/data-services/datapack/resource-definition-working';
       import { writeZipArchive } from './src/data-services/archive/archive-writer';
       import { openPackWorkingFiles } from './src/ui/workspace/pack-working-files';
+      import { createAuthorFileActions } from './src/ui/controller/author-file-actions';
       import { ModalManager } from './src/ui/interaction/modal';
       import { workingFileText } from './src/data-services/datapack/working-copy';
       import { UIController } from './src/ui/controller/controller';
@@ -64,7 +65,7 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original bytes and keeps 
           const adoptionHead=await db.openAdoption().readHead();
           check(adoptionHead,'no durable adoption head');
           await db.commitAuthorFiles(id,{expected:one,files:[{path,expectedFileRevision:1,file:file(r2)}]});
-          const controls={modal,render(){},toast:{show(message){throw Error(message);}}};
+          const controls={modal,refresh(){},toast(message){throw Error(message);},preserveRuntimeDraft(){},blocked:()=>false,prepareNavigation:()=>()=>true,editorOpen:()=>false,markdownProvider:()=>undefined,openResource:()=>false,openDeclaration:()=>false};
           openPackWorkingFiles(controls,runtime,id);
           const select=await wait(()=>popup('[data-working-file]'),'raw file modal did not open');
           select.value=path;
@@ -337,7 +338,7 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original bytes and keeps 
           await find('[data-entity-field="name"]',n=>n?.value==='Second unsubmitted');
           check(!popup('[data-entity-retain]')&&!popup('[data-entity-discard]'),'unchanged neighbor acquired a false conflict');
 
-          openPackWorkingFiles(controller,runtime,id);
+          openPackWorkingFiles(createAuthorFileActions(controller),runtime,id);
           const files=await find('[data-working-file]');
           files.value=notes;
           files.dispatchEvent(new Event('change',{bubbles:true}));

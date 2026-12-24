@@ -4,16 +4,8 @@ import { entryConditionField } from './condition-fields';
 import { renderStructuredValue, valueAt, type ValuePath } from './structured-value';
 import { storyReferenceOptions, type StoryReferenceKind } from './property-options';
 
-export const entryOutcomeFields = [
-  'completionStrategy', 'completionReward', 'conditionalRewards', 'block', 'interruptible', 'leaveArea', 'blocksInteraction',
-  'travelToStartContext', 'revealTriggers', 'branchGuards', 'reactions', 'followUps',
-] as const;
-
-export type EntryOutcomeField = typeof entryOutcomeFields[number];
-
-export function isEntryOutcomeField(path: ValuePath): path is readonly [EntryOutcomeField, ...(string | number)[]] {
-  return entryOutcomeFields.includes(path[0] as EntryOutcomeField);
-}
+import { type EntryOutcomeField } from './entry-field-seeds';
+export { entryOutcomeFields,isEntryOutcomeField,type EntryOutcomeField } from './entry-field-seeds';
 
 export function entryOutcomeRow(field: EntryOutcomeField): Record<string, unknown> {
   const condition = { type: 'AND', conditions: [] };

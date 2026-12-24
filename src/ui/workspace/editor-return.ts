@@ -1,4 +1,4 @@
-import type { UIController } from '../controller/controller';
+import type { ResolvedTheme } from '../../engine/core/theme-runtime';
 import type { PanelState } from './panel-state';
 import type { WorkspaceLocation, WorkspaceNavigationState } from './workspace-router';
 
@@ -8,37 +8,51 @@ export interface EditorReturn {
   workspace: PanelState['workspace'];
   mapEntrySource: PanelState['mapEntrySource'];
   init: string | null;
-  serviceTheme: UIController['serviceThemeOverride'];
+  serviceTheme: ResolvedTheme|undefined;
 }
 
-export function captureEditorReturn(ctrl: UIController): EditorReturn {
-  const panel = ctrl.panelState;
-  return { location: ctrl.workspaceLocation(), navigation: panel.workspaceNavigation,
-    workspace: panel.workspace, mapEntrySource: panel.mapEntrySource, init: ctrl.game.state.activeInit, serviceTheme: ctrl.serviceThemeOverride };
+export interface EditorReturnActions {
+  readonly state:Pick<PanelState,'workspaceNavigation'|'workspace'|'mapEntrySource'|'service'|'leftTab'|'centerTab'|'rightTab'|'selectedVariantId'|'conversationVariantId'|'areaMapSession'>;
+  location():WorkspaceLocation;
+  activeInit():string|null;
+  currentTheme():ResolvedTheme|undefined;
+  setTheme(theme:ResolvedTheme|undefined):void;
+  owned(variant:string):boolean;
+  areaAvailable(area:string):boolean;
+  activeMap(run:string):boolean;
+  mapEntryAvailable(map:string):boolean;
+  activeOperation(run:string):boolean;
+  popTheme(theme:string):void;
 }
 
-export function discardEditorReturn(ctrl: UIController, saved?: EditorReturn): void {
+export function captureEditorReturn(ctrl: EditorReturnActions): EditorReturn {
+  const panel = ctrl.state;
+  return { location: ctrl.location(), navigation: panel.workspaceNavigation,
+    workspace: panel.workspace, mapEntrySource: panel.mapEntrySource, init: ctrl.activeInit(), serviceTheme: ctrl.currentTheme() };
+}
+
+export function discardEditorReturn(ctrl: EditorReturnActions, saved?: EditorReturn): void {
   const workspace = saved?.workspace;
   if (workspace?.type === 'shop') {
     workspace.session.clear();
-    ctrl.commands.popEphemeralTheme(workspace.themeId);
+    ctrl.popTheme(workspace.themeId);
   }
 }
 
-export function restoreEditorReturn(ctrl: UIController, saved?: EditorReturn): void {
-  const panel = ctrl.panelState;
+export function restoreEditorReturn(ctrl: EditorReturnActions, saved?: EditorReturn): void {
+  const panel = ctrl.state;
   const route = saved?.location.route;
   const target = route && typeof route !== 'string' ? route : { kind: 'game' as const };
-  const sameInit = saved?.init === ctrl.game.state.activeInit;
+  const sameInit = saved?.init === ctrl.activeInit();
   const valid = target.kind === 'service' || sameInit && (
     target.kind === 'game' || target.kind === 'contacts' || target.kind === 'story' || target.kind === 'shop'
-    || target.kind === 'character' && ctrl.game.rosterSystem.isOwned(ctrl.game.state, target.variantId)
-    || target.kind === 'area' && ctrl.game.world.areas.has(target.areaId)
-    || target.kind === 'map' && ctrl.game.mapRun.getSnapshot()?.runId === target.runId
-    || target.kind === 'map-entry' && ctrl.game.mapRun.getEntryView(target.mapId).reason !== 'map-not-found'
-    || target.kind === 'operation' && Boolean(ctrl.game.operationEntry.getView(target.runId))
+    || target.kind === 'character' && ctrl.owned(target.variantId)
+    || target.kind === 'area' && ctrl.areaAvailable(target.areaId)
+    || target.kind === 'map' && ctrl.activeMap(target.runId)
+    || target.kind === 'map-entry' && ctrl.mapEntryAvailable(target.mapId)
+    || target.kind === 'operation' && ctrl.activeOperation(target.runId)
     || target.kind === 'area-map' && panel.areaMapSession?.sessionId === target.sessionId);
-  ctrl.serviceThemeOverride = saved && target.kind === 'service' ? saved.serviceTheme : undefined;
+  ctrl.setTheme(saved && target.kind === 'service' ? saved.serviceTheme : undefined);
   if (saved && valid) {
     panel.workspace = saved.workspace;
     panel.workspaceNavigation = saved.navigation ?? { current: target };

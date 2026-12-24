@@ -1,4 +1,5 @@
-import { markdownProviderKey, markdownRequest } from './author-markdown-workbench';
+import { AuthorViewSave, authorViewSaveLabel } from './author-view-save';
+import { markdownRequest } from './author-markdown-workbench';
 import { AuthorFileVersionSelection, authorRawFileVersionAction, authorVersionButtons, type AuthorVersionDocument } from './author-file-versions';
 import { jsonSourceRange } from '../../data-services/authoring/json-source';
 import { createAuthorEditorHistory } from './author-editor-history';
@@ -12,25 +13,25 @@ import { readAuthorOrganization, type AuthorAddress } from '../../data-services/
 import { escapeHtml } from '../presentation/view-format';
 import { authorConflictControls, bindAuthorConflictControls } from './author-save-conflicts';
 import { showPackWorkState } from './pack-work-state';
-import type { UIController } from '../controller/controller';
+import type { AuthorFileActions } from './author-file-actions';
 
 export type WorkbenchContentRuntime = RuntimeWorkbenchPort;
 
-export function openPackWorkingFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, id: string,
+export function openPackWorkingFiles(ctrl: AuthorFileActions, runtime: WorkbenchContentRuntime, id: string,
   onOpen?: (copy: PackWorkingCopy) => void, canOpen: () => boolean = () => true): void {
   if (!canOpen()) return;
   const open = onOpen ?? (copy => openFiles(ctrl, runtime, copy, undefined, canOpen));
   if (runtime.canOpenAuthorFilePack?.(id)) {
     void runtime.openAuthoringWorkingView(id, canOpen).then(copy => {
       if (!canOpen()) return;
-      ctrl.render();
+      ctrl.refresh();
       if (canOpen()) open(copy);
     },
       error => {
         if (!canOpen()) return;
         const message = document.createElement('span');
         message.textContent = error instanceof Error ? error.message : String(error);
-        ctrl.toast.show(message.innerHTML, 'error');
+        ctrl.toast(message.innerHTML, 'error');
       });
     return;
   }
@@ -41,7 +42,7 @@ export function openPackWorkingFiles(ctrl: UIController, runtime: WorkbenchConte
     return;
   }
   if (runtime.legacyAuthoringRetired) {
-    ctrl.toast.show('作者文件存储不可用，请重新打开包库。', 'error');
+    ctrl.toast('作者文件存储不可用，请重新打开包库。', 'error');
     return;
   }
   const dialog = ctrl.modal.open({
@@ -52,12 +53,12 @@ export function openPackWorkingFiles(ctrl: UIController, runtime: WorkbenchConte
       const status = dialog.querySelector<HTMLElement>('[data-working-status]')!;
       const zip = action === 'zip' ? dialog.querySelector<HTMLInputElement>('[data-working-zip]')?.files?.[0] : undefined;
       if (action === 'zip' && !zip) { status.textContent = '请选择原始 ZIP。'; return; }
-      ctrl.preserveRuntimeDraftBeforeWorkingCopy(id);
+      ctrl.preserveRuntimeDraft(id);
       const buttons = [...dialog.querySelectorAll<HTMLButtonElement>('[data-modal-action]')];
       buttons.forEach(button => { button.disabled = true; });
       void runtime.openPackWorkingCopy(id, zip).then(copy => {
         if (dialog.isConnected && canOpen()) {
-          ctrl.render();
+          ctrl.refresh();
           open(copy);
         }
       }, error => {
@@ -68,20 +69,20 @@ export function openPackWorkingFiles(ctrl: UIController, runtime: WorkbenchConte
   });
 }
 
-export function openPackWorkingFile(ctrl: UIController, runtime: WorkbenchContentRuntime, id: string, path: string,
+export function openPackWorkingFile(ctrl: AuthorFileActions, runtime: WorkbenchContentRuntime, id: string, path: string,
   canOpen: () => boolean = () => true): void {
   openPackWorkingFiles(ctrl, runtime, id, copy => openFiles(ctrl, runtime, copy, path, canOpen), canOpen);
 }
 
 /** A report handoff may open only the exact file in the already verified copy. */
-export function openExactPackWorkingFile(ctrl: UIController, runtime: WorkbenchContentRuntime, copy: PackWorkingCopy,
+export function openExactPackWorkingFile(ctrl: AuthorFileActions, runtime: WorkbenchContentRuntime, copy: PackWorkingCopy,
   path: string, pointer: string | undefined, currentOwner: () => boolean): boolean {
   if (!currentOwner() || runtime.workingCopies.get(copy.recordId) !== copy || !copy.baseline.some(file => file.path === path)) return false;
   openFiles(ctrl, runtime, copy, path, currentOwner, { path, pointer });
   return true;
 }
 
-function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial: PackWorkingCopy, initialPath: string | undefined,
+function openFiles(ctrl: AuthorFileActions, runtime: WorkbenchContentRuntime, initial: PackWorkingCopy, initialPath: string | undefined,
   canEdit: () => boolean, source?: { path: string; pointer?: string }): void {
   const copies = runtime.workingCopies;
   const id = initial.recordId;
@@ -94,9 +95,23 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   let deferredFile = false;
   const versions = new AuthorFileVersionSelection();
   const editable = () => !versions.current() && canEdit();
-  const save = (): void => {
-    if (history.owns(copy)) return;
-    void copies.flush(copy).catch(() => {}); // The persistence subscriber reports the result for the active copy.
+  const viewSave=new AuthorViewSave(copies);
+  const save = (observe=true): void => {
+    const saving=copy;
+    if(history.owns(saving))return;
+    if(!observe){
+      if(!['saving','checking'].includes(viewSave.state(saving).kind))void copies.flush(saving).catch(()=>{});
+      return;
+    }
+    const path=select.value;
+    const current=()=>dialog.isConnected&&editable()&&select.value===path&&copy===saving&&copies.get(id)===saving;
+    const observer={current,publish:(state:ReturnType<typeof viewSave.state>)=>{
+      if(!current())return;
+      if(state.kind==='saved')showRevision();
+      else{statusRequest++;status.textContent=authorViewSaveLabel(state);}
+    }};
+    if(viewSave.state(saving).kind==='failed')void viewSave.retry(saving,observer);
+    else void viewSave.save(saving,observer);
   };
   const dialog = ctrl.modal.open({
     title: '数据包工作文件', appearance: 'editor', width: 960,
@@ -106,7 +121,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
       + '<textarea data-working-version-text readonly hidden aria-label="历史文件内容（只读）" rows="20" spellcheck="false" style="width:100%;font-family:monospace"></textarea>'
       + '<p data-working-version-text-status></p></section><div data-working-file-live>'
       + '<textarea data-working-text aria-label="文件内容" rows="20" spellcheck="false" style="width:100%;font-family:monospace"></textarea><p role="alert" data-working-text-error hidden></p><p role="status" data-working-status></p>'
-      + (authorFiles && ctrl.workbench?.isOpen && ctrl.workbench.tool(markdownProviderKey) ? '<button type="button" class="mini-action" data-workbench-open-markdown disabled>在工作台打开 Markdown</button>' : '')
+      + (authorFiles && ctrl.editorOpen() && ctrl.markdownProvider() ? '<button type="button" class="mini-action" data-workbench-open-markdown disabled>在工作台打开 Markdown</button>' : '')
       + (authorFiles ? '<details><summary>新建 Markdown</summary><label>包内路径<input type="text" data-working-markdown-path placeholder="notes/创作笔记.md" spellcheck="false"></label><button class="mini-action" data-modal-action="create-markdown">新建空文件</button></details>' : '')
       + (authorFiles && runtime.listAuthorSwitchRecovery ? '<details data-author-switch-drafts hidden><summary>切换前保留的草稿</summary><div data-author-switch-rows></div><p role="status" data-author-switch-status></p></details>' : '')
       + (authorFiles ? '<details data-author-groups hidden><summary>意群</summary><div data-author-group-fields></div><p role="status" data-author-group-status></p></details>' : '')
@@ -119,7 +134,8 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
       const reviewing = Boolean(versions.current());
       versions.clear();
       history.dispose(); unsubscribe(); unsubscribePersistence();
-      if (changed || !reviewing && !source) save();
+      if (changed || !reviewing && !source) save(false);
+      viewSave.dispose();
     },
     onAction: action => {
       if (versions.current()) return;
@@ -261,12 +277,12 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
       } }, reflectVersions);
   });
   const openMarkdown = dialog.querySelector<HTMLButtonElement>('[data-workbench-open-markdown]');
-  const markdownProvider = ctrl.workbench?.tool(markdownProviderKey);
+  const markdownProvider = ctrl.markdownProvider();
   const openInWorkbench = (record: string, path: string) => {
     const epoch = copies.authorSnapshot(record)?.root?.recordEpoch;
     if (!editable() || !dialog.isConnected || !epoch || !markdownProvider
-      || ctrl.workbench?.tool(markdownProviderKey) !== markdownProvider
-      || !ctrl.workbench.openResource(markdownRequest(record, epoch, path))) return false;
+      || ctrl.markdownProvider() !== markdownProvider
+      || !ctrl.openResource(markdownRequest(record, epoch, path))) return false;
     if (dialog.isConnected) ctrl.modal.close();
     return true;
   };
@@ -347,25 +363,25 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     showFile();
     return true;
   };
-  const loaded = (record: string) => !ctrl.packInteractionBlocked?.()
+  const loaded = (record: string) => !ctrl.blocked()
     && (runtime.getRunningPackSources?.().some(source => source.packRecordId === record) ?? false);
   let memberRequest = 0;
   const openMember = async (record: string, address: AuthorAddress): Promise<boolean> => {
     const request = ++memberRequest;
-    const currentNavigation = ctrl.prepareWorkbenchNavigation?.() ?? (() => true);
+    const currentNavigation = ctrl.prepareNavigation();
     const originPath = select.value;
     const current = () => currentNavigation() && request === memberRequest && select.value === originPath && dialog.isConnected && editable() && loaded(record);
     if (!current()) return false;
     if (!copies.authorSnapshot(record) && runtime.canOpenAuthorFilePack(record)) {
       await runtime.openAuthoringWorkingView(record, current);
     }
-    if (address.table && address.id && ctrl.workbench?.isOpen) {
+    if (address.table && address.id && ctrl.editorOpen()) {
       // A declaration bookmark follows its key after a move. Only ordinary file bookmarks require path continuity.
       const sourceCopy = copies.get(record);
       if (!sourceCopy) return false;
       await readWorkingProject(sourceCopy);
       if (!current() || copies.get(record) !== sourceCopy) return false;
-      if (!ctrl.openAuthorDeclaration(record, address.table, address.id, undefined, true)) return false;
+      if (!ctrl.openDeclaration(record, address.table, address.id, undefined, true)) return false;
       if (dialog.isConnected) ctrl.modal.close();
       return true;
     }
@@ -390,7 +406,8 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   const showRevision = (): void => {
     if (history.owns(copy)) return;
     const request = ++statusRequest;
-    void showPackWorkState(status, () => runtime.readPackWorkStates([id]), () => request === statusRequest);
+    const snapshot=copy,path=select.value;
+    void showPackWorkState(status, () => runtime.readPackWorkStates([id]), () => dialog.isConnected&&editable()&&copy===snapshot&&select.value===path&&request===statusRequest);
   };
   const showFile = (): void => {
     composing = unaccepted = deferredFile = false;
@@ -431,7 +448,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
       : copy.baseline.find(file => isWritable(file.path))?.path ?? copy.baseline[0].path;
   };
   const history = createAuthorEditorHistory(copies, id, {
-    current: expected => dialog.isConnected && canEdit() && (!expected || copies.get(id) === expected && copy === expected),
+    current: expected => dialog.isConnected && editable() && (!expected || copies.get(id) === expected && copy === expected),
     accept: (next, path) => {
       const selectedPath = select.value;
       const pathsChanged = copy.baseline !== next.baseline;
@@ -456,7 +473,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     reflectVersions();
   });
   const unsubscribePersistence = copies.subscribePersistence(id, (saved, error) => {
-    if (history.owns(copy) || copy !== saved) return;
+    if (history.owns(copy) || copy !== saved || !dialog.isConnected || !editable()) return;
     if (error) {
       statusRequest++;
       status.textContent = `保存失败：${String(error instanceof Error ? error.message : error)}`;

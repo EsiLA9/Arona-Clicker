@@ -252,3 +252,18 @@ export function openWorkingPoolDialog(modal: ModalManager, ctx: UIContext, trigg
   panel.addEventListener('change', update);
   return panel;
 }
+
+import type { WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
+import type { WorkingFieldInput } from '../../data-services/datapack/working-copy';
+
+/** Compute all changed pool fields from one captured editor result, including retained inputs. */
+export function planWorkingPoolFields(address:WorkingPoolAddress,pointer:string|undefined,openedFields:Record<string,unknown>,pending:readonly WorkingFieldInput[],next:Record<string,unknown>,editChildren:boolean,retain=false):WorkingDefinitionChange[] {
+  const {path,id}=address;
+      const fields = editChildren ? ['children', 'name', 'owner', 'tags', 'cooldownFrames'] : ['condition'];
+      const edits = fields.filter(field => JSON.stringify(next[field]) !== JSON.stringify(openedFields[field])
+        || pending.some(input => input.field === field)).map((field): WorkingDefinitionChange => ({
+          kind: 'field', field, table: 'passivePools', path, id, pointer: pointer,
+          raw: JSON.stringify(next[field] ?? null), unset: next[field] === undefined, unresolved: retain,
+        }));
+  return edits;
+}

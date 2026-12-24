@@ -8,13 +8,8 @@ export interface WorkingEntryFields {
   readonly entryInputs?: readonly WorkingFieldInput[];
 }
 
-export function workingEntryInput(entry: Record<string, unknown>, pending: readonly WorkingFieldInput[] | undefined, field: string): unknown {
-  const raw = pending?.find(input => input.field === field)?.raw;
-  if (raw !== undefined) {
-    try { return JSON.parse(raw); } catch { return raw; }
-  }
-  return entry[field];
-}
+import { workingEntryInput } from './entry-field-seeds';
+export { workingEntryInput } from './entry-field-seeds';
 
 export function renderWorkingEntrySelect(ctx: UIContext, field: string, label: string, value: unknown, disabled: string,
   options: readonly { value: string; label: string; disabled?: boolean }[], ref?: StoryReferenceKind): string {
