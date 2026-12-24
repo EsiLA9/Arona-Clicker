@@ -182,6 +182,8 @@ pnpm-debug.log*
 !/tests/ui/theme/next-surface-resolver.test.ts
 !/tests/ui/theme/next-game-local-paint.test.ts
 !/tests/ui/workspace/next-area-visual.test.ts
+!/tests/ui/workspace/next-visual-layer-paint.test.ts
+!/tests/ui/workspace/next-visual-layers.test.ts
 !/tests/ui/workspace/next-spot-portals.test.ts
 !/tests/ui/theme/theme-recipe-lab.test.ts
 !/tests/ui/theme/theme-switch-transaction.test.ts

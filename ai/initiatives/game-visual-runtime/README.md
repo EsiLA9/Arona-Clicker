@@ -53,10 +53,72 @@
 
 最小关系为「用户导航/命令 → 现有 GameReadModel/UIContext → NextAreaModel → 精确局部渲染 → NextAreaVisualRuntime」。正式游戏机制、保存与编辑器层不参与视觉等待。
 
-- 新用途：在 NextAreaModel.sources 提供 `{part,entity:{kind,id},candidates:[{picId,opacity}]}`；对应真实组件声明 `data-next-image-part`、`data-next-image-entity`（kind:id）、fallback 元素。只使用现有 Pic 声明，不可见的部位不绑定或请求。runtime 拥有已准备图片，模板不写 src，CSS 根据用途决定裁切及文字稳定底板。
+- 新用途：在 NextAreaModel.sources 提供该用途的 `NextVisualStack`（第二批已由单图候选升级为有序层列表，见下节）；对应真实组件声明 `data-next-image-part`、`data-next-image-entity`（kind:id）、fallback 元素。只使用现有 Pic 声明，不可见的部位不绑定或请求。runtime 拥有已准备图片，模板不写 src，CSS 根据用途决定裁切及文字稳定底板。
 - 独立局部主题：在真实组件声明 `data-next-visual-owner-kind/id/host`（例如 spot + base:spot:credit_printer + card）；由 game-page-theme 的 prepareNextLocalPaint/applyNextLocalPaint 计算相对页面根的覆盖。实体 Portal 用实际入口与 host，退出/来源消失清理。
 - 未来涟漪：Controller 的同 Play 挂载点创建 NextAreaVisualRuntime，hooks.before/after 收到同一次视觉提交的旧/新部位与真实触发点（若存在）。实际准备完成后同步写入，没有动画也成立；可在 hooks 中安排后续视觉演出，**不要替代既有游戏提交与导航，也不要在异步结束后覆盖业务 DOM**。离页 destroy/dispose 撤销。详见 0796。
 
 ### 人工体验路径
 
 `npm run dev` 后进入实际 `/game`（Vite 终端显示端口；通常 http://localhost:5173/game）。选择夏莱办公室，推进初始剧情至普通交流；色板工具明确选择 Next。点击左侧 Hero，右栏信用点制造机、通讯终端，回区域、回聊天；观察 HUD、栏框与周围按钮不跳动，并点击经典交流。同一局可前往夏莱资料室再返回，观察图片/设施更新且不会留下旧地点。试色、撤销、图鉴或实体浮层以及背包/地图等 Legacy 页返回，检查各自颜色和 Next 偏好。原生生产、升级与原有剧情门控仍应正常。
+## 第二批 · 固定组件内的多图层绘制（0798～0802）
+
+基线 7a8a0642。0791～0797 解决单部位的图片准备、局部颜色和三栏存续。本批修正其中把同一来源的多张图展平为备选图片的做法。玩家应同时看见校园、反光、纹理和花瓣。花瓣失败只少花瓣；主景失败时装饰不能被提拔为主景。单图内容继续工作。组件尺寸、布局和交互仍由游戏掌握。
+
+### 三种关系
+
+1. **部位选择来源。** 左封面、区域全景、设施插画分别选择一个适用的作者声明。保留原有用途优先级，不默认串接不同 Host 和全局背景。无声明的继承、明确留空及已选来源部分失败分开处理。
+2. **同一声明的有效层共同绘制。** 背景到前景有序合成，支持纯色、渐变、图片和显式空层。每层可以独立透明、定位、裁切、混合及更新。组合完成后再施加整组透明度。
+3. **单层内部才允许候选替代。** 候选只代表同一用途的备用素材。有单一引用就使用单一引用。现有数据没有声明备用关系时不凭数组位置猜测，不要求本批新增作者协议。保留 Pic 服务与现有就绪、重试和过期保护能力。
+
+### 一组贯穿五项任务的验收素材
+
+| 顺序（底到顶） | ID | 声明与识别点 | 动态检查 |
+| --- | --- | --- | --- |
+| 0 | paper | 实色底，四周有可见边缘 | 无图时仍能辨认 |
+| 1 | campus | 校园示例图，含高反差地标 | 只替换主景，其他层保持 |
+| 2 | light | 半透明渐变，方向清晰 | 调整透明度，不请求图片 |
+| 3 | grid | 可平铺的透明网格 | 改位置、重复与混合方式 |
+| 4 | petals | 有透明通道的前景，局部与网格重叠 | 增删、重排、迟到、失败 |
+
+使用仓库可用素材或自制确定性测试图形，经正式声明、Pic 查询和真实 Next 渲染链路展示，不污染默认包。另用两张重叠不透明色片验证组透明度。整组 50% 时，完全被上层挡住的底层不能在重叠处透出。测试覆盖至少一个无图或单图旧内容。
+
+### 执行与范围
+
+先记录 0802 基线，再依次完成下列任务。沿用现有 Play 页面与主题服务，不恢复全局扫描，不修改游戏逻辑、经典流、单 Click、编辑器、原型或 Gameplay B。无需本轮增加涟漪、粒子动画、图层编辑器、新存档或通用场景引擎。保留以后按层参与转换的身份与提交边界。对旧背景声明的实际表现差异给出样例，不能以 CSS 能绘制多个背景代替作者声明的端到端验收。
+
+每项补行为测试、施工记录、实际证据和未验项。测试按仓库约定用 npm test，临时证据归 .test-artifacts/。本批可连续施工至待验收。
+
+- [[ai/plan/task-0798-visual-layer-contract|Task 0798 · 明确绘制部位、图层栈与资源候选的语义]]
+- [[ai/plan/task-0799-visual-layer-resources|Task 0799 · 按图层身份管理图片就绪、失效与复用]]
+- [[ai/plan/task-0800-visual-layer-paint|Task 0800 · 在 AreaHero 与设施插画内合成多图层]]
+- [[ai/plan/task-0801-visual-layer-transition|Task 0801 · 接通图层差异更新与颜色联合切换]]
+- [[ai/plan/task-0802-visual-layer-proof|Task 0802 · 验证多层合成、动态切换与性能开销]]
+
+### 第二批实际接入与作者示例
+
+当前有效通路为 `NextAreaModel.sources: NextVisualStack[]`。每个 stack 只选择一个实际作者来源，保存该部位的有序图层及独立组透明，`next-visual-layers.ts` 复用已有声明编译。NextImageReadiness 只负责图片层，`next-visual-layer-paint.ts` 负责已准备的作者层组，NextAreaVisualRuntime 在真实场景生命周期内提交差异。新组件只须提供部位/实体/来源、固定裁切与空底；不增加 Schema、新路由、全局扫描、动画框架。旧单图片字段已经撤除。
+
+示例（替换为发行包里实际 Pic 声明 ID；与真实测试素材同一合法结构）：
+
+```json
+{
+  "presentation": {
+    "hosts": [
+      {
+        "id": "left.panel",
+        "opacity": 0.85,
+        "layers": [
+          {"id":"paper","kind":"solid","value":"#dce9f7"},
+          {"id":"campus","kind":"image","value":"demo:background(pic):campus","size":"cover","position":"center"},
+          {"id":"light","kind":"gradient","value":"linear-gradient(90deg, #ffffff99, #ffffff00)","opacity":0.4,"blendMode":"screen"},
+          {"id":"grid","kind":"image","value":"demo:overlay(pic):grid","size":"36px 36px","repeat":"repeat","opacity":0.24,"blendMode":"multiply"},
+          {"id":"petals","kind":"image","value":"demo:overlay(pic):petals","size":"cover","opacity":0.9,"rotation":8}
+        ],
+        "layerOrder": ["paper","campus","light","grid","petals"]
+      }
+    ]
+  }
+}
+```
+
+同栈的背景到底前排列，组透明覆盖合成结果；为中栏配置独立 `centerPanel.area.main` 或设施 `card`；缺省才继承对应源。省略层数组≠显式 []。指定空层不消除同栈其他有效层；缺图的装饰保持透明，不顶替主景。无素材照常中性降级，合法固定视口背景在组件内仅局部绘制。未来动效可读取同一视觉提交的 parts/layers/previousLayers/nextLayers，不能越过业务命令边界。

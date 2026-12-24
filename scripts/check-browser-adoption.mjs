@@ -277,8 +277,13 @@ try {
     const { runEditorThemeProof } = await import('./browser/editor-theme-proof.mjs');
     await runEditorThemeProof({ send, evaluate, wait, clickVisible, ready, watched });
   } else if (gameVisualResourceProof) {
-    const {runGameVisualResourceProof}=await import('./browser/game-visual-resource-proof.mjs');
-    await runGameVisualResourceProof({send,evaluate,wait,clickVisible,watched});
+    if(process.env.ARONA_VISUAL_LAYER_FIXTURE==='1'){
+      const {runGameVisualLayerProof}=await import('./browser/game-visual-layer-proof.mjs');
+      await runGameVisualLayerProof({send,evaluate,wait,clickVisible,watched});
+    }else{
+      const {runGameVisualResourceProof}=await import('./browser/game-visual-resource-proof.mjs');
+      await runGameVisualResourceProof({send,evaluate,wait,clickVisible,watched});
+    }
   } else if (gameVisualRuntimeProof) {
     const {runGameVisualRuntimeProof}=await import('./browser/game-visual-runtime-proof.mjs');
     await runGameVisualRuntimeProof({send,evaluate,wait,clickVisible,watched});

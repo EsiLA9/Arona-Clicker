@@ -4,6 +4,11 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0802-visual-layer-proof]] | 人工体验验收 |
+| [[ai/plan/task-0801-visual-layer-transition]] | 人工体验验收 |
+| [[ai/plan/task-0800-visual-layer-paint]] | 人工体验验收 |
+| [[ai/plan/task-0799-visual-layer-resources]] | 人工体验验收 |
+| [[ai/plan/task-0798-visual-layer-contract]] | 人工体验验收 |
 | [[ai/plan/task-0797-visual-runtime-proof]] | 人工体验验收 |
 | [[ai/plan/task-0796-visual-change-commit]] | 人工体验验收 |
 | [[ai/plan/task-0795-visual-play-shell]] | 人工体验验收 |

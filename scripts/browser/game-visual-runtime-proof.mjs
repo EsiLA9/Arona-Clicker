@@ -177,7 +177,7 @@ export async function runGameVisualRuntimeProof(api){
   }
   await screenshot('palette');
   await clickVisible('.theme-lab [data-close]');
-  for(let i=0;i<3;i++){
+  if(process.env.ARONA_VISUAL_CORE_ONLY!=='1')for(let i=0;i<3;i++){
     await measure('records-enter',()=>menu('records'),()=>expect('service','next'),i===0);
     await measure('records-return',()=>clickVisible('[data-service=game]'),()=>expect('game','next',main),i===0);
     await measure('bag-fallback',()=>clickVisible('[data-service=inventory]'),()=>expect('service','legacy'),i===0);

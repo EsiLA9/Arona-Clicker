@@ -24,9 +24,15 @@ export async function runGameVisualResourceProof(api){
     const dimensions=e=>e?.getBoundingClientRect().toJSON();
     const parts=Object.fromEntries(Array.from(document.querySelectorAll('[data-next-image-part]'),slot=>{
       const img=slot.querySelector('img[data-next-managed-image]');
+      // The new layer painter uses decoded-image receipt markers + actual CSS
+      // background-image. There is no presented IMG naturalWidth to invent.
+      const layers=Array.from(slot.querySelectorAll('[data-next-managed-layer][data-next-layer-pic][data-next-layer-url]'),node=>({
+        key:node.dataset.nextManagedLayer,pic:node.dataset.nextLayerPic,src:node.dataset.nextLayerUrl,
+        painted:getComputedStyle(node).backgroundImage!=='none',opacity:getComputedStyle(node).opacity
+      }));
+      if(img)layers.push({src:img.getAttribute('src'),painted:img.naturalWidth>0,naturalWidth:img.naturalWidth,naturalHeight:img.naturalHeight,opacity:img.style.opacity});
       return [slot.dataset.nextImagePart,{entity:slot.dataset.nextImageEntity,ready:slot.hasAttribute('data-next-image-ready'),
-        src:img?.getAttribute('src')??null,width:img?.naturalWidth??0,height:img?.naturalHeight??0,opacity:img?.style.opacity??null,
-        rect:dimensions(slot),placeholder:!!slot.querySelector('[data-next-image-placeholder]')}];
+        src:layers[0]?.src??null,layers,rect:dimensions(slot),placeholder:!!slot.querySelector('[data-next-image-placeholder]')}];
     }));
     const facilities=Object.fromEntries(Array.from(document.querySelectorAll('.next-area-facility'),row=>{
       const id=row.querySelector('[data-next-spot-focus]')?.dataset.nextSpotFocus;
@@ -42,7 +48,7 @@ export async function runGameVisualResourceProof(api){
     const image=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
     await writeFile(file,Buffer.from(image.data,'base64'));evidence.push({name,file,...state});return state;
   }
-  const readyPart=(part,src)=>wait(async()=>{const p=(await read()).parts[part];return p?.ready&&p.width>0&&(!src||p.src===src)&&p;},'image '+part+' not ready: '+src,5000);
+  const readyPart=(part,src)=>wait(async()=>{const p=(await read()).parts[part];return p?.ready&&p.layers.some(l=>l.painted&&(!src||l.src===src))&&p;},'image '+part+' not ready: '+src,5000);
   const emptyPart=part=>wait(async()=>{const p=(await read()).parts[part];return p&&!p.ready&&p.src===null&&p.placeholder&&p;},'image '+part+' not at fallback',5000);
   const mark=()=>evaluate(`window.__resourceProofMark={root:document.querySelector('[data-next-page-root]'),hud:document.querySelector('[data-next-game-hud]'),
     cover:document.querySelector('[data-next-image-part=area-cover]'),panorama:document.querySelector('[data-next-image-part=area-panorama]'),
@@ -133,7 +139,7 @@ export async function runGameVisualResourceProof(api){
   await wait(async()=> (await read()).area===library,'actual library travel');
   await sleep(1000);
   const afterExit=await screenshot('10-library-no-stale');
-  assert.ok(Object.values(afterExit.parts).every(p=>!p.src?.includes('exit-green')),'late previous area image leaked into library');
+  assert.ok(Object.values(afterExit.parts).every(p=>p.layers.every(l=>!l.src?.includes('exit-green'))),'late previous area image leaked into library');
   await clickVisible('[data-area='+JSON.stringify(main)+']');
   await wait(async()=> (await read()).area===main,'actual return to main');
   await register(primary,url('back-main-red'));

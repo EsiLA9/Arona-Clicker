@@ -44,7 +44,7 @@ export interface RenderPlan {
 const pos=(xy:readonly [number,number])=>xy.map(x=>x*100+'%').join(' ');
 const alpha=(c:Color,opacity:number)=>css({...c,a:c.a*opacity});
 const escapedUrl=(url:string)=>'url("'+url.replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'")';
-function paintImage(p:ResolvedPaint,opacity=1):string{
+export function paintImage(p:ResolvedPaint,opacity=1):string{
   if(p.kind==='empty')return 'none';
   if(p.kind==='solid'){const c=alpha(p.color,opacity);return 'linear-gradient('+c+', '+c+')';}
   if(p.kind==='image')return escapedUrl(p.url);
@@ -58,7 +58,7 @@ const protectionShadow=(plate:string)=>'inset 0 0 0 2px '+plate;
 const edgeProtection=protectionShadow('var(--next-surface-edge-plate)');
 const shapeFallbackStyles=(skew:number):Fields=>({...baseStyle,'z-index':'1','border-width':'inherit',
   'border-style':'inherit','border-color':'var(--next-surface-edge-ink)',transform:'skewX('+skew+'deg)'});
-function layerStyles(l:ResolvedLayer):Fields{
+export function layerStyles(l:ResolvedLayer):Fields{
   return {...baseStyle,
     'background-color':l.paint.kind==='solid'?css(l.paint.color):'transparent',
     'background-image':l.paint.kind==='solid'?'none':paintImage(l.paint),

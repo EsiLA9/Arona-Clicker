@@ -77,6 +77,27 @@ describe('mounted picture readiness',()=>{
       expect(session.snapshot().get('cover')?.ready?.url).toBe('/new-a.png');
     }finally{session.dispose();}
   });
+  it('shares independent layer requests with identical addresses, retires only removed consumers and supports explicitly controlled URL',async()=>{
+    const a=source({shared:'/layer.png'}),{session,jobs,changes}=setup();
+    try{
+      const one=ref('cover:layer-one','shared'),two=ref('cover:layer-two','shared'),direct=ref('spot:layer-direct','/explicit.png');
+      const initial=session.sync([one,two,direct],a.port);await flush();
+      expect(jobs.map(job=>job.url)).toEqual(['/layer.png','/explicit.png']);
+      session.sync([two,direct],a.port);
+      expect(jobs[0].signal.aborted).toBe(false);
+      const replacement=session.sync([one,two,direct],a.port);
+      expect(replacement.get(one.part)?.receipt).not.toBe(initial.get(one.part)?.receipt);
+      expect(replacement.get(two.part)?.receipt).toBe(initial.get(two.part)?.receipt);
+      expect(jobs).toHaveLength(2);
+      jobs[1].ok(true);jobs[0].ok(true);await flush();
+      expect(session.snapshot().get(one.part)?.ready?.url).toBe('/layer.png');
+      expect(session.snapshot().get(two.part)?.ready?.url).toBe('/layer.png');
+      expect(session.snapshot().get(direct.part)?.ready?.url).toBe('/explicit.png');
+      session.failPresented(one.part,initial.get(one.part)!.receipt,'/layer.png');
+      expect(session.snapshot().get(one.part)?.status).toBe('ready');
+      changes.mockClear();a.emit('unrelated');expect(changes).not.toHaveBeenCalled();
+    }finally{session.dispose();}
+  });
   it('handles bounded failures, invalid URLs, source replacement and no-event explicit refresh',async()=>{
     vi.useFakeTimers();
     const a=source({a:'/a.png',fallback:'/fallback.png',bad:'javascript:alert(1)'});

@@ -274,7 +274,6 @@
   color:var(--game-title);overflow:hidden;
 }
 .next-area-page .next-area-facility-symbol svg{width:100%;height:100%;max-width:56px;max-height:49px}
-.next-area-page .next-area-facility-symbol img{width:100%;height:100%;object-fit:contain}
 .next-area-page .next-area-facility-facts{min-width:0;flex:1;display:grid;gap:3px}
 .next-area-page .next-area-facility-title{display:flex;align-items:baseline;gap:7px;min-width:0;color:var(--game-title);font-size:15px;line-height:1.28;flex-wrap:wrap}
 .next-area-page .next-area-facility-title strong{min-width:0;overflow-wrap:anywhere;font-weight:700}
@@ -449,13 +448,13 @@
 }
 /* These are real paint surfaces. An authored picture is unknown backing;
    keep its caption on an opaque paired color without changing layout or image crop. */
-.next-area-page .next-area-hero:has(img.next-area-art) .next-area-hero-open > span {
+.next-area-page .next-area-hero:has([data-next-author-paint]) .next-area-hero-open > span {
   background:var(--game-hud-round);
   color:var(--game-hud-round-ink);
   box-shadow:0 0 10px 5px var(--game-hud-round);
   border-radius:4px;
 }
-.next-area-page .next-area-mast:has(img.next-area-art) .next-area-mast-caption {
+.next-area-page .next-area-mast:has([data-next-author-paint]) .next-area-mast-caption {
   background:var(--game-surface);
   color:var(--game-surface-ink);
   box-shadow:0 0 10px 5px var(--game-surface);
@@ -487,11 +486,22 @@
 .next-area-page .next-area-facility-actions .next-area-facility-price:not(:disabled)::before {
   background:var(--game-active);
 }
-/* Stable semantic image slots: the mounted visual owner controls only their image child. */
+/* Stable drawing slots: only the native visual runtime owns the inert author group. */
 .next-area-page .next-area-image-slot--area {
   position:absolute;inset:0;z-index:-2;pointer-events:none;overflow:hidden;
 }
 .next-area-page .next-area-image-slot--area .next-area-art {z-index:0}
-.next-area-page [data-next-image-part][data-next-image-ready] [data-next-image-placeholder] {display:none}
+.next-area-page [data-next-image-part]:is([data-next-author-paint],[data-next-author-cleared]) [data-next-image-placeholder] {display:none}
 .next-area-page .next-area-facility-symbol [data-next-image-placeholder] {display:grid;place-items:center;width:100%;height:100%}
-.next-area-page .next-area-facility-symbol[data-next-image-ready] [data-next-image-placeholder] {display:none}
+
+/* Composite exactly one author group over a fixed local base. No author layer
+   blends with the caption, surrounding components, or game background. */
+.next-area-page .next-area-facility-symbol.next-area-image-slot {position:relative;isolation:isolate}
+.next-area-page .next-area-image-slot:is([data-next-author-paint],[data-next-author-cleared]) {background:var(--game-surface)}
+.next-area-page .next-area-hero .next-area-image-slot:is([data-next-author-paint],[data-next-author-cleared]) {background:var(--game-hud-round)}
+.next-area-page [data-next-managed-stack] {
+  position:absolute;inset:0;overflow:hidden;isolation:isolate;border-radius:inherit;
+  pointer-events:none;z-index:0;
+}
+.next-area-page [data-next-managed-layer] {pointer-events:none}
+.next-area-page .next-area-facility-symbol:is([data-next-author-paint],[data-next-author-cleared]) [data-next-image-placeholder] {display:none}

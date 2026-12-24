@@ -121,7 +121,9 @@ export class NextImageReadiness {
   }
   private urls(source:NextVisualSource):NextReadyImage[]{
     return source.candidates.flatMap(candidate=>{
-      const url=this.source?.urlOf(candidate.picId);
+      // Existing Next image declarations also accept explicitly addressed browser resources.
+      const direct=/^(?:https?:|data:|blob:|file:|\/|\.\/|\.\.\/)/i.test(candidate.picId)?candidate.picId:undefined;
+      const url=this.source?.urlOf(candidate.picId)??direct;
       return safeImageUrl(url)?[{...candidate,url}]:[];
     });
   }

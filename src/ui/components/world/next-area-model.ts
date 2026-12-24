@@ -1,13 +1,10 @@
-import type { BackgroundLayerDef, ThemeDef } from '../../../engine/types/theme';
 import type { UIContext } from '../../runtime/context';
 import type { PanelState } from '../shared/app-shell';
 import { resolveEntityPresentation } from '../presentation/entity-presentation';
 import { getAreaReveal, getSpotReveal, getSpotYieldBreakdown } from '../tooltip/tooltip';
 import { getForegroundInteractionStatus } from '../../workspace/foreground-interaction';
 import { travelErrorText } from '../shared/errors';
-import { safeImageUrl } from '../../presentation/next-surfaces';
-import { isPicRef } from '../../../data-services/contracts/pic';
-import type { NextVisualSource, NextVisualCandidate } from './next-visual-image';
+import { buildNextVisualStacks,type NextVisualStack } from './next-visual-layers';
 
 import type { PaymentOptionView } from '../../../arona-clicker/services/economy/payment-service';
 import type { SpotPaymentAction } from '../../../arona-clicker/contracts/world/spot-query';
@@ -20,14 +17,14 @@ export interface NextSpotPurchase {
 }
 export interface NextAreaSpot {
   id: string; name: string; description: string; level?: number; status: string;
-  utilityKnown: boolean; owned: boolean; global?: boolean; image?: NextAreaImage;
+  utilityKnown: boolean; owned: boolean; global?: boolean;
   outputs?: readonly {resource:string;amount:number}[];
   purchase?: NextSpotPurchase;
 }
-export interface NextAreaImage { url: string; opacity: number }
+
 export interface NextAreaModel {
-  area?: { id: string; name: string; description: string; initName: string; utilityKnown:boolean; image?: NextAreaImage };
-  sources: NextVisualSource[];
+  area?: { id: string; name: string; description: string; initName: string; utilityKnown:boolean };
+  sources: NextVisualStack[];
   overviewAllowed: boolean;
   destinations: { id: string; name: string; current: boolean; locked: boolean; reason?: string; method?: string }[];
   spots: NextAreaSpot[];
@@ -37,37 +34,8 @@ export interface NextAreaModel {
   collectedMapBlocked?: boolean;
 }
 
-type ForegroundState = Pick<PanelState, 'conversationVariantId' | 'storyGate' | 'storyReplay' | 'workspace' | 'workspaceNavigation' | 'areaMapSession'>;
+type ForegroundState = Pick<PanelState, 'conversationVariantId' | 'storyGate' | 'storyReplay' | 'workspace' | 'workspaceNavigation' | 'areaMapSession'> & Partial<Pick<PanelState,'nextAreaSpotId'>>;
 
-function imageCandidates(layers: readonly BackgroundLayerDef[] | undefined, parentOpacity = 1): NextVisualCandidate[] {
-  if (!Number.isFinite(parentOpacity) || parentOpacity <= 0 || parentOpacity > 1) return [];
-  const candidates: NextVisualCandidate[] = [];
-  for (const layer of layers ?? []) {
-    if (layer.enabled === false || layer.kind !== 'image' || !isPicRef(layer.value)) continue;
-    const alpha = layer.opacity ?? 1;
-    if (!Number.isFinite(alpha) || alpha <= 0 || alpha > 1) continue;
-    candidates.push({picId: layer.value, opacity: alpha * parentOpacity});
-  }
-  return candidates;
-}
-
-/** The existing authored hosts determine candidates, never the component's geometry. */
-function illustration(theme: ThemeDef | null | undefined, kind: 'area' | 'spot', panorama=false): NextVisualCandidate[] {
-  if (!theme) return [];
-  const hosts=theme.presentation?.hosts;
-  const host = hosts?.find(h => h.id === (kind === 'spot' ? 'card' : 'left.panel'));
-  const authoredPanorama=panorama?hosts?.find(h=>h.id==='centerPanel.area.main'):undefined;
-  return [...imageCandidates(authoredPanorama?.layers,authoredPanorama?.opacity??1),
-    ...imageCandidates(host?.layers, host?.opacity ?? 1), ...imageCandidates(theme.background)];
-}
-
-function immediateImage(ctx: UIContext, candidates: readonly NextVisualCandidate[]): NextAreaImage | undefined {
-  for (const {picId,opacity} of candidates) {
-    const url = ctx.game.pics.urlOf(picId);
-    if (safeImageUrl(url)) return {url,opacity};
-  }
-  return undefined;
-}
 function gateText(reason: 'StoryBlocked' | 'ChoicePending' | 'ConfirmationPending' | 'Busy'): string {
   switch (reason) {
     case 'StoryBlocked': return '剧情进行中，无法移动';
@@ -89,19 +57,14 @@ export function buildNextAreaModel(ctx: UIContext, state: ForegroundState, optio
   const reveal = getAreaReveal(ctx, current);
   const presentation = reveal.nameKnown ? resolveEntityPresentation(ctx, 'area', current.id) : undefined;
   const known = reveal.nameKnown && reveal.utilityKnown;
-  const areaCandidates = known ? illustration(presentation ? presentation.theme : current.theme, 'area') : [];
-  const areaEntity = {kind:'area' as const,id:current.id};
-  result.sources.push(
-    {part:'area-cover',entity:areaEntity,candidates:areaCandidates},
-    {part:'area-panorama',entity:areaEntity,candidates:known?illustration(presentation?presentation.theme:current.theme,'area',true):[]},
-  );
+  const areaEntity={kind:'area' as const,id:current.id};
+  result.sources.push(...buildNextVisualStacks(ctx,areaEntity,known?(presentation?presentation.theme:current.theme):undefined));
   result.area = {
     id: current.id,
     name: reveal.nameKnown ? presentation?.name ?? current.name : '未知区域',
     description: known ? presentation?.description ?? current.description : '',
     utilityKnown:known,
     initName: ctx.nameOf('init', current.initId),
-    image: immediateImage(ctx, areaCandidates),
   };
   result.overviewAllowed = getForegroundInteractionStatus(game, state, 'openAreaOverview').allowed;
   if(wants('left')) {
@@ -150,8 +113,7 @@ export function buildNextAreaModel(ctx: UIContext, state: ForegroundState, optio
       : !owned && info.stage !== 'purchaseable' ? '尚未解锁' : !levelConditionMet ? '升级条件未满足'
         : options.some(option=>option.status==='available') ? undefined
           : options.some(option=>option.status==='insufficient') ? '支付材料不足' : '支付条件未满足';
-    const spotCandidates = utilityKnown ? illustration(display ? display.theme : spot.theme, 'spot') : [];
-    result.sources.push({part:'spot:'+spot.id,entity:{kind:'spot',id:spot.id},candidates:spotCandidates});
+    result.sources.push(...buildNextVisualStacks(ctx,{kind:'spot',id:spot.id},utilityKnown?(display?display.theme:spot.theme):undefined,state.nextAreaSpotId===id?'active':'default'));
     result.spots.push({
       id,
       name: nameKnown ? display?.name ?? spot.name : '未知设施',
@@ -159,7 +121,6 @@ export function buildNextAreaModel(ctx: UIContext, state: ForegroundState, optio
       level: utilityKnown ? level : undefined,
       status: (spot.global && utilityKnown ? '全局共享 · ' : '') + (atCap ? '已满级' : owned ? '已启用' : !utilityKnown ? '信息未揭示' : info.stage === 'purchaseable' ? '可解锁' : '尚未解锁'),
       utilityKnown, owned, global: utilityKnown && spot.global || undefined,
-      image: immediateImage(ctx, spotCandidates),
       outputs: utilityKnown ? getSpotYieldBreakdown(ctx,spot).outputs : undefined,
       purchase: utilityKnown && options.length ? {action,options,enabled,blockedReason} : undefined,
     });

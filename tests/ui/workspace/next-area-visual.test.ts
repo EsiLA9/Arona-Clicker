@@ -37,10 +37,11 @@ function fixture(){
   const before=vi.fn(),after=vi.fn();
   const session=new NextAreaVisualRuntime(page,{before,after},{load:(url,signal)=>new Promise(complete=>jobs.push({url,signal,complete}))});
   const update=(immediate=false,factsOnly=false)=>{const ctx=context();session.update(ctx,buildNextAreaModel(ctx,state),{immediate,factsOnly});return ctx;};
-  const image=(part='area-cover')=>page.querySelector<HTMLImageElement>('[data-next-image-part="'+part+'"] img[data-next-managed-image]');
-  const slot=(color:string,pic:string)=>{expect(game.mutations.setEntityThemeSlot('area:'+area,{kind:'custom',customTheme:theme(color,pic)})).toBe(true);};
+  const image=(part='area-cover',key?:string)=>[...page.querySelectorAll<HTMLElement>('[data-next-image-part="'+part+'"] [data-next-managed-layer][data-next-layer-kind="image"]')].find(node=>!key||node.dataset.nextManagedLayer===key)??null;
+  const custom=(declaration:ThemeDef)=>{expect(game.mutations.setEntityThemeSlot('area:'+area,{kind:'custom',customTheme:declaration})).toBe(true);};
+  const slot=(color:string,pic:string)=>custom(theme(color,pic));
   const dispose=()=>{session.dispose();game.dispose();root.remove();};
-  return {game,page,jobs,before,after,session,update,image,slot,register,dispose};
+  return {game,page,jobs,before,after,session,update,image,slot,custom,register,dispose};
 }
 describe('Next native color/image commit owns only visible presentation',()=>{
   it('holds coherent old same-entity paint while loading and commits both once; fact updates retain pending work, late target cannot overwrite it',async()=>{
@@ -50,8 +51,8 @@ describe('Next native color/image commit owns only visible presentation',()=>{
       expect(f.jobs.filter(x=>x.url==='/visual-a.png')).toHaveLength(1);
       f.jobs.find(x=>x.url==='/visual-a.png')!.complete(true);await flush();
       const img=f.image();
-      expect(img?.getAttribute('src')).toBe('/visual-a.png');
-      expect(f.image('area-panorama')?.getAttribute('src')).toBe('/visual-a.png');
+      expect(img?.getAttribute('data-next-layer-url')).toBe('/visual-a.png');
+      expect(f.image('area-panorama')?.getAttribute('data-next-layer-url')).toBe('/visual-a.png');
       const old=f.page.style.getPropertyValue(key);
       expect(old).toBe(buildNextPagePaint(initial)[key]);
       f.before.mockClear();f.after.mockClear();
@@ -62,15 +63,25 @@ describe('Next native color/image commit owns only visible presentation',()=>{
       expect(f.after).not.toHaveBeenCalled();
       const loading=f.jobs.find(x=>x.url==='/visual-b.png')!;
       expect(loading.signal.aborted).toBe(false);
-      // A real frame/production advance must not cancel preparation.
+      // Real economy/production commands do not wait for appearance.
       expect(f.game.tick()).toMatchObject({status:'committed'});
+      const printer='base:spot:credit_printer',credit='base:resource:credit';
+      f.game.mutations.changeResource(credit,100,'adjustment');
+      const level=f.game.state.spotLevels[printer];
+      const spent=f.game.statsService.getSnapshot().global.consumed[credit]??0;
+      const quote=f.game.spot.getPaymentOptions(printer,'upgrade').find(option=>option.status==='available')!;
+      expect(quote).toBeTruthy();
+      expect(f.game.spot.upgradeSpot(printer,quote.id)).toMatchObject({status:'committed'});
+      expect(f.game.state.spotLevels[printer]).toBe(level+1);
       f.update(false,true);expect(loading.signal.aborted).toBe(false);
       const fact=document.createElement('span');fact.textContent='settled 42';f.page.append(fact);
       loading.complete(true);await flush();
       expect(f.page.style.getPropertyValue(key)).toBe(buildNextPagePaint(target)[key]);
-      expect(f.image()?.getAttribute('src')).toBe('/visual-b.png');
-      expect(f.image('area-panorama')?.getAttribute('src')).toBe('/visual-b.png');
+      expect(f.image()?.getAttribute('data-next-layer-url')).toBe('/visual-b.png');
+      expect(f.image('area-panorama')?.getAttribute('data-next-layer-url')).toBe('/visual-b.png');
       expect(f.page.contains(fact)).toBe(true);
+      expect(f.game.state.spotLevels[printer]).toBe(level+1);
+      expect((f.game.statsService.getSnapshot().global.consumed[credit]??0)-spent).toBe(quote.resourceCosts[credit]);
       expect(f.before).toHaveBeenCalledTimes(1);expect(f.after).toHaveBeenCalledTimes(1);
       f.slot('#458334',picA);f.update();await flush();
       const oldJob=f.jobs.filter(x=>x.url==='/visual-a.png').at(-1)!;
@@ -78,7 +89,50 @@ describe('Next native color/image commit owns only visible presentation',()=>{
       const newest=f.jobs.filter(x=>x.url==='/visual-b.png').at(-1)!;
       newest.complete(true);await flush();oldJob.complete(true);await flush();
       expect(f.page.style.getPropertyValue(key)).toBe(buildNextPagePaint(final)[key]);
-      expect(f.image()?.getAttribute('src')).toBe('/visual-b.png');
+      expect(f.image()?.getAttribute('data-next-layer-url')).toBe('/visual-b.png');
+    }finally{f.dispose();}
+  });
+  it('keeps independent decoded layers across reorder, alpha edit, shared URL removal and a late changed sibling',async()=>{
+    const f=fixture();
+    const declaration=(order:string[],picture:string,alpha=.6,includeGrid=true):ThemeDef=>({
+      roleColors:{primary:{kind:'literal',hex:'#3672aa'}},
+      presentation:{hosts:[{id:'left.panel',opacity:.75,layerOrder:order,layers:[
+        {id:'paper',kind:'solid',value:'#f0e4c8'},
+        {id:'main',kind:'image',value:picture,opacity:alpha},
+        ...(includeGrid?[{id:'grid',kind:'image' as const,value:picA,opacity:.35,size:'32px 32px',repeat:'repeat'}]:[]),
+        {id:'light',kind:'gradient',value:'linear-gradient(90deg, #00000000, #ffffff40)'},
+      ]}]}
+    });
+    const cover=()=>f.page.querySelector<HTMLElement>('[data-next-image-part="area-cover"]')!;
+    const keys=()=>[...cover().querySelectorAll<HTMLElement>('[data-next-managed-layer]')];
+    const find=(id:string)=>keys().find(node=>node.dataset.nextManagedLayer?.includes('"'+id+'"'))!;
+    try{
+      f.custom(declaration(['paper','main','grid','light'],picA));f.update(true);await flush();
+      const shared=f.jobs.find(x=>x.url==='/visual-a.png')!;
+      expect(f.jobs.filter(x=>x.url==='/visual-a.png')).toHaveLength(1);
+      shared.complete(true);await flush();
+      expect(keys().map(node=>node.dataset.nextLayerKind)).toEqual(['solid','image','image','gradient']);
+      const main=find('main'),grid=find('grid'),paper=find('paper'),light=find('light');
+      const group=cover().querySelector<HTMLElement>('[data-next-managed-stack]')!;
+      expect(group.style.opacity).toBe('0.75');
+      f.custom(declaration(['paper','grid','light','main'],picA,.4));f.update();await flush();
+      expect(keys()).toEqual([paper,grid,light,main]);
+      expect(find('main').style.opacity).toBe('0.4');
+      expect(f.jobs.filter(x=>x.url==='/visual-a.png')).toHaveLength(1);
+      expect(cover().querySelector('[data-next-managed-stack]')).toBe(group);
+      f.custom(declaration(['paper','main','light'],picA,.4,false));f.update();await flush();
+      expect(keys()).toEqual([paper,main,light]);expect(grid.isConnected).toBe(false);
+      expect(f.jobs.filter(x=>x.url==='/visual-a.png')).toHaveLength(1);
+      f.custom(declaration(['paper','main','light'],picB,.4,false));f.update();await flush();
+      const changed=f.jobs.find(x=>x.url==='/visual-b.png')!;
+      expect(find('main')).toBe(main); // previous coherent group during wait
+      expect(f.game.tick()).toMatchObject({status:'committed'});
+      f.update(false,true);
+      changed.complete(true);await flush();
+      expect(keys()).toEqual([paper,main,light]);
+      expect(find('main').dataset.nextLayerUrl).toBe('/visual-b.png');
+      expect(cover().querySelector('[data-next-managed-stack]')).toBe(group);
+      expect(f.after.mock.calls.at(-1)![0].layers.length).toBeGreaterThan(0);
     }finally{f.dispose();}
   });
   it('bounds unresolved combined target, removes old art at deadline, and never commits to a retired shell',async()=>{
@@ -87,9 +141,13 @@ describe('Next native color/image commit owns only visible presentation',()=>{
     try{
       f.update(true);await flush();f.jobs.find(x=>x.url==='/visual-a.png')!.complete(true);await flush();
       const old=f.page.style.getPropertyValue(key);
-      f.slot('#ba2745',picB);const target=f.update();await flush();
+      f.slot('#ba2745',picB);f.update();await flush();
       expect(f.page.style.getPropertyValue(key)).toBe(old);
-      await vi.advanceTimersByTimeAsync(1200);
+      await vi.advanceTimersByTimeAsync(500);
+      f.slot('#6c32a8',picB);const target=f.update();await flush();
+      expect(f.page.style.getPropertyValue(key)).toBe(old);
+      // The superseding target has the existing deadline, not a fresh 1200ms.
+      await vi.advanceTimersByTimeAsync(700);
       expect(f.page.style.getPropertyValue(key)).toBe(buildNextPagePaint(target)[key]);
       expect(f.image()).toBeNull();
       f.register(picB,'/visual-late.png');await flush();

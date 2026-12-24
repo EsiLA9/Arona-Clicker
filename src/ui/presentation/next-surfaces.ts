@@ -65,7 +65,7 @@ export function safeImageUrl(url:string|undefined):url is string{
 const sizeValid=(s:string)=>/^(?:(?:cover|contain)|(?:auto|(?:0|[0-9]+(?:\.[0-9]+)?(?:%|px|rem|em|vh|vw)))(?: (?:auto|(?:0|[0-9]+(?:\.[0-9]+)?(?:%|px|rem|em|vh|vw))))?)$/.test(s);
 const radialSizeValid=(s:string)=>/^(?:closest-side|closest-corner|farthest-side|farthest-corner|[0-9]+(?:\.[0-9]+)?(?:%|px|rem|em)(?: [0-9]+(?:\.[0-9]+)?(?:%|px|rem|em))?)$/.test(s);
 type Diagnose=(code:string,path:string,refs?:readonly string[])=>void;
-function authoredLayers(base:Patch,state:Patch|undefined,issue:Diagnose):readonly (Layer&{id:string})[]{
+export function authoredLayers(base:Patch,state:Patch|undefined,issue:Diagnose):readonly (Layer&{id:string})[]{
   const qualify=(layers:readonly Layer[],path:string)=>{
     const identified=layers.map((l,i)=>({...l,id:l.id||('@'+path+'/'+i)}));
     const counts=new Map<string,number>();for(const l of identified)counts.set(l.id,(counts.get(l.id)??0)+1);
@@ -95,7 +95,7 @@ function authoredLayers(base:Patch,state:Patch|undefined,issue:Diagnose):readonl
   }
   return reorder(layers,state.order,'state.order');
 }
-function resolvePaint(p:Paint,resolve:(value:LayerColor,path:string)=>Color|undefined,resources:SurfaceResources,issue:Diagnose,path:string):ResolvedPaint|undefined{
+export function resolvePaint(p:Paint,resolve:(value:LayerColor,path:string)=>Color|undefined,resources:SurfaceResources,issue:Diagnose,path:string):ResolvedPaint|undefined{
   switch(p.kind){
     case 'empty':return {kind:'empty'};
     case 'solid':{const color=resolve(p.color,path+'.color');return color?{kind:'solid',color}:undefined;}
@@ -123,21 +123,26 @@ function resolvePaint(p:Paint,resolve:(value:LayerColor,path:string)=>Color|unde
     }
   }
 }
-function resolveLayer(l:Layer&{id:string},resolve:(value:LayerColor,path:string)=>Color|undefined,resources:SurfaceResources,issue:Diagnose):ResolvedLayer|undefined{
+/** Shared geometry validation independent of paint/URL readiness. */
+export function normalizeLayerGeometry(l:Layer,issue:Diagnose,path:string,defaultSize?:'cover'|'contain'):Omit<ResolvedLayer,'id'|'paint'>|undefined{
   if(l.enabled===false)return;
-  const path='layers.'+l.id;
   const opacity=l.opacity??1,rotation=l.rotation??0,scale=l.scale??1;
   const position=l.position??(l.paint.kind==='image'?l.paint.position:[.5,.5]);
   const repeat=l.repeat??'no-repeat',attachment=l.attachment??'scroll',blendMode=l.blendMode??'normal';
-  const size=l.size??(l.paint.kind==='image'?l.paint.fit:'cover');
+  const size=l.size??defaultSize??(l.paint.kind==='image'?l.paint.fit:'cover');
   if(!unit(opacity)||!Number.isFinite(rotation)||!Number.isFinite(scale)||scale<=0||!positionValid(position)||
     !normalRepeat.includes(repeat)||!attachments.includes(attachment)||!sizeValid(size)||!blends.includes(blendMode)){
     issue('invalid-layer-geometry',path);return;
   }
-  const paint=resolvePaint(l.paint,resolve,resources,issue,path+'.paint');
-  return paint?{ id:l.id,paint,opacity,scale,rotation,repeat,attachment,size,position:[...position],blendMode }:undefined;
+  return {opacity,scale,rotation,repeat,attachment,size,position:[...position],blendMode};
 }
-// CSS gradients interpolate premultiplied sRGB, matching the explicit interpolation mode used for rendering.
+function resolveLayer(l:Layer&{id:string},resolve:(value:LayerColor,path:string)=>Color|undefined,resources:SurfaceResources,issue:Diagnose):ResolvedLayer|undefined{
+  const path='layers.'+l.id;
+  const geometry=normalizeLayerGeometry(l,issue,path);
+  if(!geometry)return;
+  const paint=resolvePaint(l.paint,resolve,resources,issue,path+'.paint');
+  return paint?{id:l.id,paint,...geometry}:undefined;
+}// CSS gradients interpolate premultiplied sRGB, matching the explicit interpolation mode used for rendering.
 function halfway(a:Color,b:Color):Color{
   const alpha=(a.a+b.a)/2;
   if(alpha===0)return transparent;

@@ -31,10 +31,11 @@ describe('Next current area projection consumes the real game read model', () =>
       const url = 'https://example.invalid/office.png';
       const pictures = vi.spyOn(game.pics, 'urlOf').mockImplementation(ref => ref === 'base:background(pic):hoshino' ? url : undefined);
       const initial = buildNextAreaModel(createUIContext(game), state);
-      expect(initial.area).toMatchObject({ id: main, name: '夏莱主厅', image: { url, opacity: 0.38 } });
+      expect(initial.area).toMatchObject({ id: main, name: '夏莱主厅' });
       expect(initial.sources.filter(s=>s.part.startsWith('area-'))).toHaveLength(2);
-      expect(initial.sources.find(s=>s.part==='area-cover')?.candidates).toContainEqual({picId:'base:background(pic):hoshino',opacity:0.38});
-      expect(initial.sources.find(s=>s.part==='area-panorama')?.candidates).toEqual(initial.sources.find(s=>s.part==='area-cover')?.candidates);
+      expect(initial.sources.find(s=>s.part==='area-cover')?.layers).toContainEqual(expect.objectContaining({paint:expect.objectContaining({kind:'image',picId:'base:background(pic):hoshino'}),opacity:0.38}));
+      expect(pictures).not.toHaveBeenCalled();
+      expect(initial.sources.find(s=>s.part==='area-panorama')?.layers).toEqual(initial.sources.find(s=>s.part==='area-cover')?.layers);
       expect(initial.destinations).toContainEqual({ id: main, name: '夏莱主厅', current: true, locked: false });
       expect(initial.destinations.find(d => d.id === rooftop)).toMatchObject({ current: false, locked: false });
       expect(initial.spots.find(s => s.id === 'base:spot:credit_printer')).toMatchObject({ level: 1, owned: true });
@@ -46,7 +47,7 @@ describe('Next current area projection consumes the real game read model', () =>
       pictures.mockClear();
       const next = buildNextAreaModel(createUIContext(game), state);
       expect(next.area).toMatchObject({id: rooftop, name: '夏莱天台'});
-      expect(next.area?.image).toBeUndefined();
+      expect(next.sources.find(s=>s.part==='area-cover')?.layers.filter(l=>l.paint.kind==='image')).toEqual([]);
       expect(next.spots).toEqual([]);
       expect(next.destinations.filter(d => d.current).map(d => d.id)).toEqual([rooftop]);
       expect(next.map).toEqual({areaId: rooftop, blocked: false});
@@ -69,8 +70,7 @@ describe('Next current area projection consumes the real game read model', () =>
       expect(model.spots.some(s => s.id === field)).toBe(false);
       expect(model.spots.find(s => s.id === desk)).toMatchObject({name: '未知设施', description: '', utilityKnown: false, owned: false});
       expect(model.spots.find(s => s.id === desk)?.level).toBeUndefined();
-      expect(model.spots.find(s => s.id === desk)?.image).toBeUndefined();
-      expect(model.sources.find(s=>s.part==='spot:'+desk)?.candidates).toEqual([]);
+      expect(model.sources.find(s=>s.part==='spot:'+desk)?.layers).toEqual([]);
       expect(model.sources.some(s=>s.part==='spot:'+field)).toBe(false);
       expect(model.spots.find(s => s.id === desk)?.purchase).toBeUndefined();
       expect(model.spots.find(s => s.id === desk)?.outputs).toBeUndefined();
@@ -104,14 +104,11 @@ describe('Next current area projection consumes the real game read model', () =>
       const ctx=createUIContext(game);
       const first=buildNextAreaModel(ctx,state);
       const cover=first.sources.find(s=>s.part==='area-cover');
-      expect(cover?.candidates).toEqual([{picId:hoshino,opacity:.4},{picId:triangles,opacity:.7}]);
-      expect(first.area?.image).toEqual({url:'/safe.png',opacity:.7});
-      urls.mockImplementation(ref=>ref===hoshino?'/preferred.png':undefined);
-      expect(buildNextAreaModel(ctx,state).area?.image).toEqual({url:'/preferred.png',opacity:.4});
-      urls.mockReturnValue(undefined);
+      expect(cover).toMatchObject({hostId:'left.panel',opacity:.5,cleared:false,layers:[{paint:{kind:'image',picId:hoshino},opacity:.8}]});
+      expect(first.sources.find(s=>s.part==='area-panorama')?.layers).toEqual(cover?.layers);
+      expect(urls).not.toHaveBeenCalled();
       const missing=buildNextAreaModel(ctx,state,{parts:['right']});
-      expect(missing.area?.image).toBeUndefined();
-      expect(missing.sources.find(s=>s.part==='area-cover')?.candidates).toEqual(cover?.candidates);
+      expect(missing.sources.find(s=>s.part==='area-cover')?.layers).toEqual(cover?.layers);
       expect(missing.destinations).toEqual([]);
       expect(missing.stories).toEqual([]);
       expect(missing.map).toBeUndefined();
@@ -121,7 +118,7 @@ describe('Next current area projection consumes the real game read model', () =>
       const dedicated={...currentTheme,presentation:{hosts:[{id:'centerPanel.area.main',layers:[{kind:'image' as const,value:triangles,opacity:.8}]}]}};
       game.mutations.setEntityThemeSlot('area:'+main,{kind:'custom',customTheme:dedicated});
       const model=buildNextAreaModel(createUIContext(game),state);
-      expect(model.sources.find(s=>s.part==='area-panorama')?.candidates[0]).toEqual({picId:triangles,opacity:.8});
+      expect(model.sources.find(s=>s.part==='area-panorama')?.layers[0]).toMatchObject({paint:{kind:'image',picId:triangles},opacity:.8});
     }finally{game.dispose();}
   });
 });
