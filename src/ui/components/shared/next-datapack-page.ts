@@ -1,3 +1,4 @@
+import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner} from '../../workspace/next-scroll';
 import type { UIContext } from '../../runtime/context';
 import type { PanelState } from './app-shell';
 import type { NextPageRefresh } from '../../workspace/game-page-renderers';
@@ -99,7 +100,13 @@ export function renderNextDatapackPage(ctx:UIContext,state:PanelState):string{
     <aside class="next-area-column" data-next-motion-clip="pack-inspector"><header class="next-pack-inspector-bar">数据包详情</header>${right(ctx,m)}</aside>
     </div></main>`;
 }
-interface Binding {ctrl:UIController;life:AbortController;parts:Map<HTMLElement,AbortController>}
+const packPositions=createNextScrollMemory<PanelState>();
+const packScrollSelector='[data-next-pack-scroll]';
+function packPosition(node:HTMLElement):string{
+  const part=node.dataset.nextPackScroll;
+  return JSON.stringify([part,part==='right'?node.querySelector<HTMLElement>('[data-pack-work-state]')?.dataset.packWorkState??null:null]);
+}
+interface Binding {ctrl:UIController;life:AbortController;parts:Map<HTMLElement,AbortController>;positions:Map<string,number>}
 const mounts=new WeakMap<HTMLElement,Binding>();
 const markupByPart=new WeakMap<HTMLElement,string>();
 function current(root:HTMLElement,b:Binding){return !b.life.signal.aborted&&root.isConnected&&b.ctrl.root.contains(root)&&b.ctrl.panelState.service==='datapack';}
@@ -112,7 +119,7 @@ function filter(root:HTMLElement){
 }
 export function bindNextDatapackPage(root:HTMLElement,ctrl:UIController):()=>void{
   const prior=mounts.get(root);if(prior){prior.life.abort();for(const life of prior.parts.values())life.abort();prior.parts.clear();}
-  const b:Binding={ctrl,life:new AbortController(),parts:new Map()};mounts.set(root,b);
+  const b:Binding={ctrl,life:new AbortController(),parts:new Map(),positions:packPositions(ctrl.panelState,nextScrollOwner(ctrl.game))};mounts.set(root,b);
   const opts={signal:b.life.signal};
   for(const part of root.querySelectorAll<HTMLElement>('[data-next-pack-part]'))attach(root,b,part);
   root.addEventListener('input',event=>{
@@ -153,17 +160,19 @@ export function bindNextDatapackPage(root:HTMLElement,ctrl:UIController):()=>voi
     }
   },opts);
   filter(root);
-  return ()=>{b.life.abort();for(const life of b.parts.values())life.abort();b.parts.clear();if(mounts.get(root)===b)mounts.delete(root);};
+  restoreNextScrolls(root,b.positions,packPosition,packScrollSelector);
+  return ()=>{captureNextScrolls(root,b.positions,packPosition,packScrollSelector);b.life.abort();for(const life of b.parts.values())life.abort();b.parts.clear();if(mounts.get(root)===b)mounts.delete(root);};
 }
 function replacePart(root:HTMLElement,part:HTMLElement,markup:string,update:NextPageRefresh,b?:Binding){
   const box=root.ownerDocument.createElement('div');box.innerHTML=markup;const next=box.firstElementChild as HTMLElement;
   const canonical=next.outerHTML;if(markupByPart.get(part)===canonical)return;markupByPart.set(next,canonical);
   const sameRecord=part.dataset.nextPackPart!=='right'||part.querySelector<HTMLElement>('[data-pack-work-state]')?.dataset.packWorkState===next.querySelector<HTMLElement>('[data-pack-work-state]')?.dataset.packWorkState;
-  const focus=sameRecord?captureFocusWithin(part):null,scroll=new Map([...part.querySelectorAll<HTMLElement>('[data-next-pack-scroll]')].map(node=>[node.dataset.nextPackScroll,node.scrollTop]));
+  const focus=sameRecord?captureFocusWithin(part):null,scroll=b?.positions??new Map<string,number>();
+  captureNextScrolls(part,scroll,packPosition,packScrollSelector);
   const details=new Map([...part.querySelectorAll<HTMLDetailsElement>('details')].map(node=>[node.getAttributeNames().find(attr=>attr.startsWith('data-')),node.open]));
   b?.parts.get(part)?.abort();b?.parts.delete(part);update.beforeRemove(part);part.replaceWith(next);
   if(b)attach(root,b,next);
-  if(sameRecord)for(const node of next.querySelectorAll<HTMLElement>('[data-next-pack-scroll]')){const top=scroll.get(node.dataset.nextPackScroll);if(top!==undefined)node.scrollTop=top;}
+  restoreNextScrolls(next,scroll,packPosition,packScrollSelector,true);
   if(sameRecord)for(const node of next.querySelectorAll<HTMLDetailsElement>('details')){const key=node.getAttributeNames().find(attr=>attr.startsWith('data-'));if(key&&details.has(key))node.open=!!details.get(key);}
   restoreFocusWithin(next,focus);
 }

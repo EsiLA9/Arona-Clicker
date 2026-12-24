@@ -1,6 +1,6 @@
 # Task 0885 · 收拢滚动记录与页面位置恢复
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,10 +28,12 @@ controller/controller.ts 的 nextInventoryScroll、nextPlayResume 与系统服�
 
 ## 7. 工作项
 
-- [ ] 定义位置身份和恢复时机
-- [ ] 迁移普通栏位并收回专用缓存
-- [ ] 验证异步布局、主动滚动与跨局隔离
+- [x] 定义位置身份和恢复时机
+- [x] 迁移普通栏位并收回专用缓存
+- [x] 验证异步布局、主动滚动与跨局隔离
 
 ## 8. 施工记录
 
-待施工。
+建立 next-scroll.ts 的普通滚动捕获、恢复、owner 失效和临时位置内存；统一 Play、记录、故事目录、背包、设置、数据包、存档及 AreaMap 普通栏位，补齐临时返回同一商店/招募会话的位置。Controller 不再保存跨服务 DOM 滚动快照，背包原独立 top/detailTop 字段退出；导航不负责局部位置。语义键保留实际区域、对象、目录、分类及说明选择，背包改变筛选仍开启新的浏览位置，聊天跟尾/地图相机/编辑器未接管。延迟内容使用局部观察、图片 load 与下一次布局后应用，只在有足够高度时恢复；用户 wheel/触碰/滚动键/实际偏移改变及时取消，未得到足够高度的恢复在 4 秒后停止，以免无上限等待慢资源；允许下一次正常导航重新记忆位置。
+
+本机 TypeScript --noEmit 通过。初轮 7 套 36/36，覆盖 next-play-scene、next-area-page-integration、next-inventory-integration、next-records-browser-state、next-datapack-integration、next-settings-page、next-saves-page。补跑 next-story-workspace-directory、next-inventory-integration、next-shop-integration、next-gacha-integration 4 套 16/16；新增设置说明/分类与数据包选择的实际位置测试后，两套 13/13。新增同物品切换回位、真实跨轮清除、延迟布局与主动滚动拒绝迟到恢复、商店经设置回原处的实际断言。真实浏览器联合验收留 0887。

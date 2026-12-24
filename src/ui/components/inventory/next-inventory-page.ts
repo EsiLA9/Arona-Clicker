@@ -1,3 +1,4 @@
+import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner,takeNextScrollTop,restoreNextScrollTop} from '../../workspace/next-scroll';
 import type { UIContext } from '../../runtime/context';
 import type { PanelState } from '../shared/app-shell';
 import type { NextPageRefresh } from '../../workspace/game-page-renderers';
@@ -36,7 +37,7 @@ export function nextInventoryVisualModel(ctx:UIContext,state:PanelState):NextPag
   const {rows,selected}=project(ctx,state);return visual(ctx,rows,selected);
 }
 function renderLeft(ctx:UIContext,w:InventoryWorkspaceState,r:InventoryQueryResult){
-  return `<div class="next-inventory-scroll" data-next-motion-clip="inventory-filters"><div class="next-inventory-hero">${bag}<div><small>ITEM STORAGE</small><h2>背包</h2><span data-next-inventory-total>${r.counts.totalKinds} 种 · ${ctx.formatNumber(r.counts.totalCount)} 件</span></div></div>
+  return `<div class="next-inventory-scroll" data-next-inventory-filter-scroll data-next-motion-clip="inventory-filters"><div class="next-inventory-hero">${bag}<div><small>ITEM STORAGE</small><h2>背包</h2><span data-next-inventory-total>${r.counts.totalKinds} 种 · ${ctx.formatNumber(r.counts.totalCount)} 件</span></div></div>
     <div class="next-inventory-filters"><label>查找物品<input type="search" data-inventory-query value="${ctx.escapeHtml(w.query)}" placeholder="名称或 ID" autocomplete="off"></label>
       <div class="next-inventory-types">${Object.entries(types).map(([id,name])=>`<button type="button" class="next-area-small" data-inventory-type="${id}" aria-pressed="${w.typeFilter===id}"><span>${name}</span><small>${id==='all'?r.counts.totalKinds:r.counts.byType[id as keyof typeof r.counts.byType]}</small></button>`).join('')}</div>
       <details data-next-inventory-secondary><summary>更多筛选与排序</summary><div class="next-inventory-secondary">
@@ -97,15 +98,34 @@ export function renderNextInventoryPage(ctx:UIContext,state:PanelState):string{
      </div>
   </main>`;
 }
+const inventoryPositions=createNextScrollMemory<InventoryWorkspaceState>();
+const inventoryFold=new WeakMap<InventoryWorkspaceState,{owner:string;open:boolean}>();
+const inventoryScrollSelector='[data-next-inventory-filter-scroll],[data-next-inventory-scroll],[data-next-inventory-detail]';
+function inventoryPosition(node:HTMLElement):string{
+  if(node.hasAttribute('data-next-inventory-filter-scroll'))return 'filters';
+  if(node.hasAttribute('data-next-inventory-scroll'))return 'grid:'+node.closest<HTMLElement>('[data-next-inventory-page]')?.dataset.nextInventoryQueryKey;
+  return 'detail:'+(node.firstElementChild as HTMLElement|undefined)?.dataset.uiKey;
+}
+export function bindNextInventoryPositions(root:HTMLElement,w:InventoryWorkspaceState,owner:string):()=>void{
+  const positions=inventoryPositions(w,owner),filters=root.querySelector<HTMLDetailsElement>('[data-next-inventory-secondary]');
+  const previous=inventoryFold.get(w);if(filters&&previous?.owner===owner)filters.open=previous.open;
+  restoreNextScrolls(root,positions,inventoryPosition,inventoryScrollSelector);
+  return ()=>{
+    captureNextScrolls(root,positions,inventoryPosition,inventoryScrollSelector);
+    inventoryFold.set(w,{owner,open:root.querySelector<HTMLDetailsElement>('[data-next-inventory-secondary]')?.open??false});
+  };
+}
 const parse=(root:HTMLElement,html:string)=>{const box=root.ownerDocument.createElement('div');box.innerHTML=html;return box;};
 export function refreshNextInventoryPage(root:HTMLElement,ctx:UIContext,update:NextPageRefresh):NextPageVisualModel{
   const {workspace:w,rows:r,selected}=project(ctx,update.state);
   const left=root.querySelector<HTMLElement>('[data-next-inventory-left]')!;
   const fresh=parse(root,renderLeft(ctx,w,r));
   const live=left.firstElementChild as HTMLElement;
+  const leftTop=takeNextScrollTop(live);
   const open=live.querySelector<HTMLDetailsElement>('[data-next-inventory-secondary]')?.open??false;
   fresh.querySelector<HTMLDetailsElement>('[data-next-inventory-secondary]')!.open=open;
   patchEditorDOM(live,fresh.firstElementChild as HTMLElement,update.beforeRemove);
+  restoreNextScrollTop(live,leftTop);
   // The native checked property has a dirty flag after user input. The
   // attribute alone cannot restore the filter when clear resets its state.
   const owned=live.querySelector<HTMLInputElement>('[data-inventory-owned-only]');
@@ -119,7 +139,7 @@ export function refreshNextInventoryPage(root:HTMLElement,ctx:UIContext,update:N
   // On a genuine query change, begin reading the newly filtered result at the top.
   const viewport=scroll.getBoundingClientRect();
   const anchor=Array.from(grid.children).find(node=>node.getBoundingClientRect().bottom>viewport.top&&node instanceof HTMLElement&&!!node.dataset.inventoryItemId) as HTMLElement|undefined;
-  const offset=anchor?anchor.getBoundingClientRect().top-viewport.top:0,oldTop=scroll.scrollTop;
+  const offset=anchor?anchor.getBoundingClientRect().top-viewport.top:0,oldTop=takeNextScrollTop(scroll);
   const old=new Map(Array.from(grid.children,node=>[(node as HTMLElement).dataset.uiKey,node as HTMLElement]));
   // Fact-only updates never re-render unrelated cells or their illustrations.
   for(const [index,row] of r.rows.entries()){
@@ -138,13 +158,16 @@ export function refreshNextInventoryPage(root:HTMLElement,ctx:UIContext,update:N
     if(grid.firstElementChild!==empty)grid.insertBefore(empty,grid.firstElementChild);
   }
   for(const row of old.values()){update.beforeRemove(row);row.remove();}
-  if(changedQuery)scroll.scrollTop=0;
-  else if(anchor?.isConnected)scroll.scrollTop=scroll.scrollTop+(anchor.getBoundingClientRect().top-viewport.top)-offset;
-  else scroll.scrollTop=oldTop;
+  if(changedQuery)restoreNextScrollTop(scroll,0);
+  else if(anchor?.isConnected&&Math.abs(oldTop-scroll.scrollTop)<1)restoreNextScrollTop(scroll,scroll.scrollTop+(anchor.getBoundingClientRect().top-viewport.top)-offset);
+  else restoreNextScrollTop(scroll,oldTop);
   const detail=root.querySelector<HTMLElement>('[data-next-inventory-detail]')!,target=parse(root,renderDetail(ctx,w,selected)).firstElementChild as HTMLElement;
   const current=detail.firstElementChild as HTMLElement;
   const detailChanged=current.dataset.uiKey!==target.dataset.uiKey;
-  if(detailChanged){update.beforeRemove(current);current.replaceWith(target);detail.scrollTop=0;}
+  const positions=inventoryPositions(w,nextScrollOwner(ctx.game));
+  captureNextScrolls(detail,positions,inventoryPosition,'[data-next-inventory-detail]');
+  if(detailChanged){update.beforeRemove(current);current.replaceWith(target);}
   else patchUnit(current,target,update);
+  restoreNextScrolls(detail,positions,inventoryPosition,'[data-next-inventory-detail]',true);
   return visual(ctx,r,selected);
 }

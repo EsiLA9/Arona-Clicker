@@ -3,6 +3,7 @@ import type { AchievementViewItem } from '../../../arona-clicker/read-model/achi
 import type { CommerceHistoryEntry,CommerceLedgerRow } from '../../../arona-clicker/contracts/economy/commerce-history';
 import { groupRecordAchievements,recordCounts } from './service-workspace';
 import { renderNextGameHud } from './next-game-hud';
+import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner} from '../../workspace/next-scroll';
 import { patchEditorDOM } from '../../workspace/editor-dom';
 import { passiveCollectionGroups,groupCard } from '../inventory/collection';
 import { playerCharacterCollection,renderCurrentCharacterStats,renderHistoricalCharacterStats } from '../character/character-history';
@@ -19,11 +20,13 @@ type Category=keyof typeof categories;
 type Scope='all'|'current';
 type Browser={owner:string;category:Category;scopes:Partial<Record<Category,Scope>>;selected:Map<string,string>;variants:Map<string,string>;scroll:Map<string,number>};
 const memory=new WeakMap<UIContext['game'],Browser>();
+const scrollMemory=createNextScrollMemory<UIContext['game']>();
 const owner=(ctx:UIContext)=>ctx.game.state.progressId;
 function browser(ctx:UIContext):Browser{
   const id=owner(ctx),old=memory.get(ctx.game);
-  if(old?.owner===id)return old;
-  const value:Browser={owner:id,category:'overview',scopes:{},selected:new Map(),variants:new Map(),scroll:new Map()};
+  const scroll=scrollMemory(ctx.game,nextScrollOwner(ctx.game));
+  if(old?.owner===id){old.scroll=scroll;return old;}
+  const value:Browser={owner:id,category:'overview',scopes:{},selected:new Map(),variants:new Map(),scroll};
   memory.set(ctx.game,value);return value;
 }
 function scopeOf(b:Browser):Scope{return b.scopes[b.category]??'all';}
@@ -160,11 +163,15 @@ export function refreshNextRecordsSummary(root:ParentNode,ctx:UIContext):void{
 }
 const detailKey=(ctx:UIContext,b:Browser)=>JSON.stringify([key(ctx,b),b.selected.get(key(ctx,b))??null,b.category==='characters'?b.variants.get(b.selected.get(key(ctx,b))??'')??null:null]);
 const parts=['left','center','right'] as const;
-function capture(root:HTMLElement,b:Browser){
-  for(const name of parts){const node=root.querySelector<HTMLElement>('[data-next-records-part="'+name+'"]');if(node)b.scroll.set((name==='left'?'left':name==='right'?root.dataset.nextRecordsDetail:root.dataset.nextRecordsView)+':'+name,node.scrollTop);}
+function recordPositionKey(root:HTMLElement,node:HTMLElement):string{
+  const name=node.dataset.nextRecordsPart;
+  return (name==='left'?'left':name==='right'?root.dataset.nextRecordsDetail:root.dataset.nextRecordsView)+':'+name;
 }
-function restore(root:HTMLElement,b:Browser){
-  for(const name of parts){const node=root.querySelector<HTMLElement>('[data-next-records-part="'+name+'"]');if(node)node.scrollTop=b.scroll.get((name==='left'?'left':name==='right'?root.dataset.nextRecordsDetail:root.dataset.nextRecordsView)+':'+name)??0;}
+function capture(root:HTMLElement,b:Browser,names:readonly (typeof parts)[number][]=parts){
+  captureNextScrolls(root,b.scroll,node=>recordPositionKey(root,node),names.map(name=>'[data-next-records-part="'+name+'"]').join(','));
+}
+function restore(root:HTMLElement,b:Browser,names:readonly (typeof parts)[number][]=parts){
+  restoreNextScrolls(root,b.scroll,node=>recordPositionKey(root,node),names.map(name=>'[data-next-records-part="'+name+'"]').join(','),true);
 }
 export function refreshNextRecordsPage(root:HTMLElement,ctx:UIContext,beforeRemove:(node:HTMLElement)=>void):NextPageVisualModel{
   const b=browser(ctx),k=key(ctx,b),v=project(ctx,b),detail=detailKey(ctx,b),switched=root.dataset.nextRecordsView!==k,detailChanged=root.dataset.nextRecordsDetail!==detail;
@@ -200,5 +207,6 @@ export function bindNextRecordsActions(root:HTMLElement,getContext:()=>UIContext
     refresh();
   },{signal:life.signal});
   restore(root,b);
-  return ()=>{capture(root,b);life.abort();};
+  const mountedPositions={...b,scroll:b.scroll};
+  return ()=>{capture(root,mountedPositions);life.abort();};
 }

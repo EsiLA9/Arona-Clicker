@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import {createNextScrollMemory,takeNextScrollTop,restoreNextScrollTop} from '../../../src/ui/workspace/next-scroll';
 import { describe,expect,it,vi } from 'vitest';
 import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-instance';
 import { defaultDatapack } from '../../../src/arona-clicker/content/default-datapack';
@@ -60,6 +61,8 @@ describe('Next inventory formal integration',()=>{
       expect(host.querySelectorAll('[data-next-game-hud]')).toHaveLength(1);
       choose(note);q('[data-next-inventory-scroll]').scrollTop=211;
       q('[data-next-inventory-detail]').scrollTop=45;
+      choose(drink);expect(q('[data-next-inventory-detail]').scrollTop).toBe(0);
+      q('[data-next-inventory-detail]').scrollTop=23;choose(note);expect(q('[data-next-inventory-detail]').scrollTop).toBe(45);
       q<HTMLDetailsElement>('[data-next-inventory-secondary]').open=true;
       back();
       expect(resolveAppRoute(ui.panelState)).toEqual({kind:'area',areaId:main});expect(ui.panelState.nextAreaSpotId).toBe(printer);
@@ -120,4 +123,37 @@ describe('Next inventory formal integration',()=>{
       back();
     }finally{clean();}
   });
+});
+it('defers a plain scroll until content has enough height, then refuses late restoration after user input',async()=>{
+  const node=document.body.appendChild(document.createElement('div'));
+  let height=120;
+  Object.defineProperties(node,{clientHeight:{get:()=>120},scrollHeight:{get:()=>height}});
+  try{
+    restoreNextScrollTop(node,180);
+    expect(node.scrollTop).toBe(0);
+    expect(takeNextScrollTop(node)).toBe(180);
+    restoreNextScrollTop(node,180);
+    height=450;node.dispatchEvent(new Event('load'));
+    await vi.waitFor(()=>expect(node.scrollTop).toBe(180));
+    height=120;node.scrollTop=0;restoreNextScrollTop(node,180);
+    node.dispatchEvent(new WheelEvent('wheel',{deltaY:20}));node.scrollTop=35;
+    height=450;node.dispatchEvent(new Event('load'));
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(undefined))));
+    expect(node.scrollTop).toBe(35);
+    const positions=createNextScrollMemory<object>(),page={};
+    positions(page,'world-before').set('same-item',180);
+    expect(positions(page,'world-after').has('same-item')).toBe(false);
+  }finally{takeNextScrollTop(node);node.remove();}
+});
+
+it('does not restore old inventory offsets when the actual active world changes while its page is open',()=>{
+  const {game,ui,q,open,grant,choose,clean}=setup();
+  try{
+    grant(note);grant(drink);open();choose(note);
+    q('[data-next-inventory-scroll]').scrollTop=207;q('[data-next-inventory-detail]').scrollTop=64;
+    const next='base:init:theme_showcase';ui.commands.unlockInit(next);expect(ui.commands.startNewGame(next)).toBe(true);game.storyService.resetPlayback();ui.render();
+    expect(game.state.activeInit).toBe(next);
+    if(!ui.isNextInventoryPageMounted())open();
+    expect(q('[data-next-inventory-scroll]').scrollTop).toBe(0);expect(q('[data-next-inventory-detail]').scrollTop).toBe(0);
+  }finally{clean();}
 });

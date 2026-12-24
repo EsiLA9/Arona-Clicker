@@ -16,11 +16,11 @@ import { renderNextSavesPage,refreshNextSavesPage,nextSavesVisualModel } from '.
 import { bindNextSavesPage } from '../controller/next-saves-actions';
 import { refreshNextRecordsPage, renderNextRecordsPage,nextRecordsVisualModel,bindNextRecordsActions } from '../components/shared/next-records-page';
 import { refreshNextInventoryPage,renderNextInventoryPage,nextInventoryVisualModel } from '../components/inventory/next-inventory-page';
-import { renderNextAreaMapPage,refreshNextAreaMapPage,nextAreaMapVisualModel } from '../components/map/next-area-map-page';
+import { renderNextAreaMapPage,refreshNextAreaMapPage,nextAreaMapVisualModel,bindNextAreaMapPositions } from '../components/map/next-area-map-page';
 import { renderNextAreaPage } from '../components/world/next-area-page';
 import { refreshNextAreaPage } from './next-area-refresh';
-import { renderNextShopPage, refreshNextShopPage, nextShopVisualModel } from '../components/inventory/next-shop-page';
-import { renderNextGachaPage,refreshNextGachaPage,nextGachaVisualModel } from '../components/character/next-gacha-page';
+import { renderNextShopPage, refreshNextShopPage, nextShopVisualModel, bindNextShopPositions } from '../components/inventory/next-shop-page';
+import { renderNextGachaPage,refreshNextGachaPage,nextGachaVisualModel,bindNextGachaPositions } from '../components/character/next-gacha-page';
 import { LocalStorageAdapter, type StorageAdapter } from '../../data-services/persistence/storage-adapter';
 import type { NextPageVisualModel } from '../components/world/next-visual-layers';
 import type { NextPlayScene } from './next-play-scene';
@@ -82,9 +82,9 @@ const areaPage:NextGamePage={
 };
 /** Capability and implementation share the same declaration. Instance IDs never register pages. */
 export const gamePageRenderers: GamePageRegistry = {
-  'area-map':{render:renderNextAreaMapPage,refresh:refreshNextAreaMapPage,visualModel:nextAreaMapVisualModel,bind:(root,ctrl)=>ctrl.areaMaps.bindMountedNextPage(root),supports:(state,route)=>route.kind==='area-map'&&state.areaMapSession?.sessionId===route.sessionId},
-  gacha:{render:renderNextGachaPage,refresh:refreshNextGachaPage,visualModel:nextGachaVisualModel,bind:(root,ctrl)=>bindNextGachaActions(ctrl,root),supports:(state,route)=>route.kind==='gacha'&&state.nextGacha?.id===route.sessionId},
-  shop:{render:renderNextShopPage,refresh:refreshNextShopPage,visualModel:nextShopVisualModel,bind:(root,ctrl)=>bindNextShopActions(ctrl,root),supports:state=>state.workspace?.type==='shop'},
+  'area-map':{render:renderNextAreaMapPage,refresh:refreshNextAreaMapPage,visualModel:nextAreaMapVisualModel,bind:(root,ctrl,own)=>{own(bindNextAreaMapPositions(root,ctrl));return ctrl.areaMaps.bindMountedNextPage(root);},supports:(state,route)=>route.kind==='area-map'&&state.areaMapSession?.sessionId===route.sessionId},
+  gacha:{render:renderNextGachaPage,refresh:refreshNextGachaPage,visualModel:nextGachaVisualModel,bind:(root,ctrl,own)=>{own(bindNextGachaPositions(root,ctrl));return bindNextGachaActions(ctrl,root);},supports:(state,route)=>route.kind==='gacha'&&state.nextGacha?.id===route.sessionId},
+  shop:{render:renderNextShopPage,refresh:refreshNextShopPage,visualModel:nextShopVisualModel,bind:(root,ctrl,own)=>{own(bindNextShopPositions(root,ctrl));return bindNextShopActions(ctrl,root);},supports:state=>state.workspace?.type==='shop'},
   'service:inventory': {render:renderNextInventoryPage,refresh:refreshNextInventoryPage,visualModel:nextInventoryVisualModel,bind:(root,ctrl,_own,scope)=>bindNextInventoryPage(ctrl,root,scope.ownerKey)},
   'service:settings': {render:renderNextSettingsPage,refresh:refreshNextSettingsPage,bind:bindNextSettingsPage},
   'service:records': { render:renderNextRecordsPage,refresh:(root,ctx,update)=>refreshNextRecordsPage(root,ctx,update.beforeRemove),visualModel:nextRecordsVisualModel,bind:(root,ctrl)=>bindNextRecordsActions(root,()=>ctrl.createNextGamePageContext(),()=>ctrl.refreshMountedNextGamePage()) },

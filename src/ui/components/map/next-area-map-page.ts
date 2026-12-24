@@ -1,3 +1,6 @@
+import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner} from '../../workspace/next-scroll';
+import type {UIController} from '../../controller/controller';
+import type {AreaMapSession} from '../../workspace/area-map-session';
 import type { UIContext } from '../../runtime/context';
 import type { PanelState } from '../shared/app-shell';
 import type { NextPageRefresh } from '../../workspace/game-page-renderers';
@@ -61,4 +64,10 @@ export function refreshNextAreaMapPage(root:HTMLElement,ctx:UIContext,update:Nex
     if(!ok)throw Error('AreaMap viewport no longer belongs to its active session');
   }
   return visualModel(ctx,state,model);
+}
+const mapPositions=createNextScrollMemory<AreaMapSession>();
+export function bindNextAreaMapPositions(root:HTMLElement,ctrl:UIController):()=>void{
+  const session=ctrl.panelState.areaMapSession;if(!session)return ()=>{};
+  const positions=mapPositions(session,nextScrollOwner(ctrl.game));restoreNextScrolls(root,positions);
+  return ()=>captureNextScrolls(root,positions);
 }

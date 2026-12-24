@@ -113,9 +113,9 @@ describe('Next shop formal transactions',()=>{
       old.click();expect(game.getRecentCommerce()).toHaveLength(0);
       function basketIfPossible(){click('[data-next-shop-basket]');}
       // A system settings visit retains the still-valid shop session, unlike a deliberate bag leave.
-      add('energy-drink');click('[data-next-hud-menu-toggle]');click('[data-next-hud-menu] [data-service="settings"]');
+      add('energy-drink');q('[data-next-shop-grid-scroll]').scrollTop=95;click('[data-next-hud-menu-toggle]');click('[data-next-hud-menu] [data-service="settings"]');
       expect(host.querySelector('[data-next-settings-page]')).not.toBeNull();click('[data-next-game-hud] [data-service="game"]');
-      expect(ui.panelState.workspace).toBe(second);expect(second.session.lines()).not.toHaveLength(0);
+      expect(ui.panelState.workspace).toBe(second);expect(second.session.lines()).not.toHaveLength(0);expect(q('[data-next-shop-grid-scroll]').scrollTop).toBe(95);
       // HUD bag explicitly leaves the shop and disposes its basket and theme.
       click('[data-next-game-hud] [data-service="inventory"]');
       expect(second.session.lines()).toHaveLength(0);expect(host.querySelector('[data-next-shop-page]')).toBeNull();

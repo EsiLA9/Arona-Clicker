@@ -2,6 +2,7 @@ import type { UIContext } from '../../runtime/context';
 import type { PanelState } from '../shared/app-shell';
 import type { NextPageRefresh } from '../../workspace/game-page-renderers';
 import { renderNextGameHud } from '../shared/next-game-hud';
+import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner} from '../../workspace/next-scroll';
 import { updateRegion } from '../../workspace/next-region-patch';
 import type { UIController } from '../../controller/controller';
 import type { RuntimeUiReadModel } from '../../../arona-clicker/runtime/runtime-ui-read-model';
@@ -45,11 +46,24 @@ function renderMain(ctx:UIContext,state:PanelState){switch(section(state)){case 
 /** These samples reuse the actual page's paint and fixed native component shape. Inert markup has no game actions or global style. */
 function renderPreview(){return `<section class="next-settings-preview" data-next-settings-preview><h3>界面预览</h3><article class="next-settings-sample"><div class="next-settings-sample-heading"><span>今日工作</span><small>预览</small></div><div class="next-settings-sample-body"><div class="chat-bubble chat-bubble-npc"><p>老师，今天也请多关照。</p></div><div class="chat-bubble chat-bubble-player"><p>嗯，开始吧！</p></div><div class="next-settings-sample-action next-area-small" aria-hidden="true"><span>确认</span></div></div></article><p>使用当前页面的真实配色；预览内容不执行游戏操作。</p></section>`;}
 function renderInspector(ctx:UIContext,state:PanelState){const facts=environment(ctx,state),e=ctx.escapeHtml;if(section(state)==='appearance'){const [name,explanation]=descriptions[state.nextSettingsDetail??'renderer'];return `<div class="next-settings-heading"><small>关于此项</small><h2>${name}</h2><p>${explanation}</p></div><p class="next-settings-current-theme">当前主题：${e(themeName(ctx))}</p>${renderPreview()}`;}if(section(state)==='help')return '<div class="next-settings-heading"><h2>帮助</h2><p>从正式游戏帮助查看基础操作。当前页不会开启或重置游戏。</p></div>';return `<div class="next-settings-heading"><small>当前环境</small><h2>${labels[section(state)]}</h2></div><dl class="next-settings-facts"><div><dt>世界线</dt><dd>${e(title(ctx))}</dd></div><div><dt>本地进度</dt><dd>${e(facts.saveStatus)}</dd></div><div><dt>实际装载组合</dt><dd data-settings-running-packs>${e(facts.packStatus)}</dd>${facts.sources?.length?`<ul>${facts.sources.map(pack=>`<li>${e(pack.name)} <small>${e(pack.version)}${pack.temporary?' · 临时':''}</small></li>`).join('')}</ul>`:''}</div>${facts.draftStatus?`<div><dt>草案（尚未采用）</dt><dd>${e(facts.draftStatus)}</dd></div>`:''}<div><dt>界面偏好</dt><dd>Next</dd></div><div><dt>Base 版本</dt><dd>${e(facts.base?.version??'未知')}</dd></div></dl>${renderPreview()}`;}
-export function renderNextSettingsPage(ctx:UIContext,state:PanelState):string{return `<main class="next-area-page next-settings-page" data-next-settings-page>${renderNextGameHud('高级设置',{back:{label:'返回原处',attrs:'data-service="game" data-next-wave-navigation'}})}<div class="next-area-layout next-settings-layout"><aside class="next-area-column" data-next-motion-clip="settings-left"><div class="next-settings-scroll" data-ui-scroll-key="settings-left" data-next-settings-left>${renderNavigation(ctx,state)}</div></aside><section class="next-area-column" data-next-motion-clip="settings-main"><header class="next-settings-bar"><strong>设置</strong></header><div class="next-settings-scroll" data-ui-scroll-key="settings-center" data-next-settings-center>${renderMain(ctx,state)}</div></section><aside class="next-area-column" data-next-motion-clip="settings-right"><header class="next-settings-bar"><strong>说明与预览</strong></header><div class="next-settings-scroll" data-ui-scroll-key="settings-right" data-next-settings-right>${renderInspector(ctx,state)}</div></aside></div></main>`;}
+export function renderNextSettingsPage(ctx:UIContext,state:PanelState):string{return `<main class="next-area-page next-settings-page" data-next-settings-page data-next-settings-view="${section(state)}" data-next-settings-detail="${state.nextSettingsDetail??'renderer'}">${renderNextGameHud('高级设置',{back:{label:'返回原处',attrs:'data-service="game" data-next-wave-navigation'}})}<div class="next-area-layout next-settings-layout"><aside class="next-area-column" data-next-motion-clip="settings-left"><div class="next-settings-scroll" data-ui-scroll-key="settings-left" data-next-settings-left>${renderNavigation(ctx,state)}</div></aside><section class="next-area-column" data-next-motion-clip="settings-main"><header class="next-settings-bar"><strong>设置</strong></header><div class="next-settings-scroll" data-ui-scroll-key="settings-center" data-next-settings-center>${renderMain(ctx,state)}</div></section><aside class="next-area-column" data-next-motion-clip="settings-right"><header class="next-settings-bar"><strong>说明与预览</strong></header><div class="next-settings-scroll" data-ui-scroll-key="settings-right" data-next-settings-right>${renderInspector(ctx,state)}</div></aside></div></main>`;}
+const settingsPositions=createNextScrollMemory<PanelState>();
+function settingsPosition(node:HTMLElement):string{
+  const page=node.closest<HTMLElement>('[data-next-settings-page]');
+  const name=node.dataset.uiScrollKey!;
+  return JSON.stringify([name,name==='settings-left'?null:page?.dataset.nextSettingsView,name==='settings-right'&&page?.dataset.nextSettingsView==='appearance'?page.dataset.nextSettingsDetail:null]);
+}
 export function refreshNextSettingsPage(root:HTMLElement,ctx:UIContext,update:NextPageRefresh):void{
-  updateRegion(root.querySelector('[data-next-settings-left]'),renderNavigation(ctx,update.state),update);
-  updateRegion(root.querySelector('[data-next-settings-center]'),renderMain(ctx,update.state),update);
-  updateRegion(root.querySelector('[data-next-settings-right]'),renderInspector(ctx,update.state),update);
+  const positions=settingsPositions(update.state,nextScrollOwner(ctx.game));
+  const changed=root.dataset.nextSettingsView!==section(update.state);
+  const parts=changed?['left','center','right'] as const:update.parts??['left','center','right'] as const;
+  const selector=parts.map(part=>'[data-next-settings-'+part+']').join(',');
+  captureNextScrolls(root,positions,settingsPosition,selector);
+  root.dataset.nextSettingsView=section(update.state);root.dataset.nextSettingsDetail=update.state.nextSettingsDetail??'renderer';
+  if(parts.includes('left'))updateRegion(root.querySelector('[data-next-settings-left]'),renderNavigation(ctx,update.state),update,undefined,false,false);
+  if(parts.includes('center'))updateRegion(root.querySelector('[data-next-settings-center]'),renderMain(ctx,update.state),update,undefined,false,false);
+  if(parts.includes('right'))updateRegion(root.querySelector('[data-next-settings-right]'),renderInspector(ctx,update.state),update,undefined,false,false);
+  restoreNextScrolls(root,positions,settingsPosition,selector,true);
 }
 export function bindNextSettingsPage(root:HTMLElement,ctrl:UIController):()=>void{
   const click=(event:MouseEvent)=>{
@@ -66,5 +80,7 @@ export function bindNextSettingsPage(root:HTMLElement,ctrl:UIController):()=>voi
     ctrl.panelState.nextSettingsSection=id;
     ctrl.refreshMountedNextGamePage();
   };
-  root.addEventListener('click',click);return()=>root.removeEventListener('click',click);
+  const positions=settingsPositions(ctrl.panelState,nextScrollOwner(ctrl.game));
+  restoreNextScrolls(root,positions,settingsPosition);
+  root.addEventListener('click',click);return()=>{captureNextScrolls(root,positions,settingsPosition);root.removeEventListener('click',click);};
 }

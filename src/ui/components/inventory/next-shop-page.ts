@@ -1,3 +1,5 @@
+import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner} from '../../workspace/next-scroll';
+import type {UIController} from '../../controller/controller';
 import type { UIContext } from '../../runtime/context';
 import type { PanelState, ShopWorkspaceState } from '../shared/app-shell';
 import type { NextPageRefresh } from '../../workspace/game-page-renderers';
@@ -165,11 +167,22 @@ export function renderNextShopPage(ctx:UIContext,state:PanelState):string{
     </div>
   </main>`;
 }
+const shopPositions=createNextScrollMemory<ShopWorkspaceState>();
+const shopScrollSelector='.next-shop-left-body,[data-next-shop-grid-scroll],[data-next-shop-detail]';
+function shopPosition(node:HTMLElement):string{
+  return node.hasAttribute('data-next-shop-detail')?'detail:'+(node.firstElementChild as HTMLElement|undefined)?.dataset.uiKey:node.hasAttribute('data-next-shop-grid-scroll')?'grid':'left';
+}
+export function bindNextShopPositions(root:HTMLElement,ctrl:UIController):()=>void{
+  const w=ctrl.panelState.workspace;if(w?.type!=='shop')return ()=>{};
+  const positions=shopPositions(w,nextScrollOwner(ctrl.game));restoreNextScrolls(root,positions,shopPosition,shopScrollSelector);
+  return ()=>captureNextScrolls(root,positions,shopPosition,shopScrollSelector);
+}
 const parsed=(root:HTMLElement,markup:string)=>{const box=root.ownerDocument.createElement('div');box.innerHTML=markup;return box.firstElementChild as HTMLElement;};
 export function refreshNextShopPage(root:HTMLElement,ctx:UIContext,update:NextPageRefresh):NextPageVisualModel{
   const w=update.state.workspace;
   if(w?.type!=='shop')return {sources:[]};
-  const v=project(ctx,w);
+  const v=project(ctx,w),positions=shopPositions(w,nextScrollOwner(ctx.game));
+  captureNextScrolls(root,positions,shopPosition,shopScrollSelector);
   // Local painting may update a whole component, but never replaces the page,
   // its scroll owners, or unaffected keyed product tiles.
   for(const [selector,markup] of [
@@ -181,12 +194,13 @@ export function refreshNextShopPage(root:HTMLElement,ctx:UIContext,update:NextPa
     const parent=root.querySelector<HTMLElement>(selector),live=parent?.firstElementChild as HTMLElement|undefined;
     if(!parent||!live)continue;
     const target=parsed(root,markup());
-    if(live.dataset.uiKey!==target.dataset.uiKey){update.beforeRemove(live);live.replaceWith(target);parent.scrollTop=0;}
+    if(live.dataset.uiKey!==target.dataset.uiKey){update.beforeRemove(live);live.replaceWith(target);}
     else patchUnit(live,target,update);
   }
   const title=root.querySelector('[data-next-shop-heading]'),count=root.querySelector('[data-next-shop-count]');
   if(title)title.textContent=w.rightMode==='basket'?'购物篮':'商品详情';
   if(count)count.textContent=v.entries.length+' 项';
+  restoreNextScrolls(root,positions,shopPosition,shopScrollSelector,true);
   installNextShopOffer(root,w);
   return visuals(ctx,v);
 }

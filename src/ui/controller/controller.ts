@@ -211,7 +211,6 @@ interface NextReturnSource {
   areaMap:PanelState['areaMapSession'];
   gacha:PanelState['nextGacha'];
   selector?:{kind:import('../presentation/selector-theme').SelectorNodeKind;preview:string|null};
-  scrolls:Map<string,number>;
 }
 class NextGamePagePreparationError extends Error {
   constructor(cause:unknown){super('新页面无法打开：'+String(cause));}
@@ -1795,7 +1794,7 @@ export class UIController {
       // The failed bind may already have replaced the DOM, unlike render preparation.
       // Recreate the last working route. If even that bind fails, Legacy stays usable
       // for this frame only: never write a different browser preference.
-      this.nextServiceTrail.abort();this.nextSystemResume=undefined;
+      this.nextServiceTrail.abort();
       if(this.mountedPageNavigation)Object.assign(this.panelState,this.mountedPageNavigation);
       this.recoveringPage=true;
       try{
@@ -2523,7 +2522,7 @@ export class UIController {
     this.disposeShopWorkspace();
     this.disposeMapFlow();
     this.themeFloatOpen = false;
-    this.nextServiceTrail.clear();this.nextSystemResume=undefined;this.nextGachaReturn=undefined;this.panelState.nextSettingsSection=undefined;
+    this.nextServiceTrail.clear();this.nextGachaReturn=undefined;this.panelState.nextSettingsSection=undefined;
     resetSessionPanelImpl(this);
   }
 
@@ -4618,8 +4617,7 @@ hasUnsubmittedAuthorInput(): boolean {
     const selector=this.mountedSelector;
     return {owner:this.nextGameOwner(),navigation:navigation&&sameWorkspaceRoute(current,navigation.current)?navigation:createWorkspaceNavigation(current,navigation?.returnTo),position,
       workspace:this.panelState.workspace,areaMap:this.panelState.areaMapSession,gacha:this.panelState.nextGacha,
-      selector:selector?{kind:selector.currentKind,preview:selector.previewedInitId}:undefined,
-      scrolls:new Map([...this.root.querySelectorAll<HTMLElement>('[data-ui-scroll-key]')].map(el=>[el.dataset.uiScrollKey!,el.scrollTop]))};
+      selector:selector?{kind:selector.currentKind,preview:selector.previewedInitId}:undefined};
   }
   openNextSystemService(page:WorkspaceServicePage):boolean {
     const owner=this.nextGameOwner();
@@ -4659,7 +4657,7 @@ hasUnsubmittedAuthorInput(): boolean {
   }
   private restoreNextReturn(source:NextReturnSource,render=true):void{
     if(source.owner!==this.nextGameOwner()){
-      this.nextServiceTrail.clear();this.nextSystemResume=undefined;this.panelState.nextSettingsSection=undefined;
+      this.nextServiceTrail.clear();this.panelState.nextSettingsSection=undefined;
       this.navigateToService('game');if(render)this.render();return;
     }
     const location=source.position,route=source.navigation.current;
@@ -4677,13 +4675,12 @@ hasUnsubmittedAuthorInput(): boolean {
     this.panelState.selectedVariantId=location.selectedVariantId;this.panelState.conversationVariantId=location.conversationVariantId;
     this.panelState.nextAreaSpotId=valid.kind==='area'?location.nextAreaSpotId:undefined;
     this.panelState.nextAreaEnhancementId=location.nextAreaEnhancementId;
-    this.nextSystemResume={owner:source.owner,scrolls:source.scrolls};
     if(source.selector&&!isInvalid){
       const show=()=>{
         try{
           source.selector!.kind==='global-enh'?this.renderGlobalEnhancementSelect():source.selector!.preview?this.renderInitOverview(source.selector!.preview):this.renderInitSelect();
         }catch(error){
-          this.nextServiceTrail.abort();this.nextSystemResume=undefined;
+          this.nextServiceTrail.abort();
           if(this.mountedPageNavigation)Object.assign(this.panelState,this.mountedPageNavigation);
           this.toast.show(String(error),'error');
         }
@@ -4730,7 +4727,7 @@ hasUnsubmittedAuthorInput(): boolean {
   }
   navigateToService(service: NonNullable<PanelState['service']>, activateStorySpace = true): void {
     if (!this.workbench.leaveForNavigation()) return;
-    this.nextServiceTrail.clear();this.nextSystemResume=undefined;
+    this.nextServiceTrail.clear();
     this.nextGachaReturn=undefined;this.panelState.nextGacha=undefined;
     this.endEditorSession();
     this.areaMaps.release();
@@ -5136,7 +5133,6 @@ hasUnsubmittedAuthorInput(): boolean {
   private nextScreenOrigin?:{x:number;y:number;source:HTMLElement};
   private nextGachaReturn?:NextReturnSource;
   private readonly nextServiceTrail=new NextServiceTrail<NextReturnSource>();
-  private nextSystemResume?:Pick<NextReturnSource,'owner'|'scrolls'>;
   private nextPlayResume?:{scene:NextPlayScene;scrolls:Map<string,number>};
   get mountedSelector(){return this.pageHost.selector;}
   get gamePageRenderer(){return this.pageHost.renderer;}
@@ -5448,10 +5444,6 @@ hasUnsubmittedAuthorInput(): boolean {
         if(page.renderer==='next'&&page.implementation.bind){
           own(page.implementation.bind(nextRoot,this,own,nextScope));
         }
-        const resume=this.nextSystemResume;this.nextSystemResume=undefined;
-        if(resume?.owner===owner)for(const el of nextRoot.querySelectorAll<HTMLElement>('[data-ui-scroll-key]')){
-          const top=resume.scrolls.get(el.dataset.uiScrollKey!);if(top!==undefined)el.scrollTop=top;
-        }
       }
     });
     this.rememberMountedPageNavigation();
@@ -5463,7 +5455,7 @@ hasUnsubmittedAuthorInput(): boolean {
     this.mountedPageNavigation={service,workspace,workspaceNavigation,leftTab,centerTab,rightTab,selectedVariantId,conversationVariantId,nextAreaSpotId,nextGacha,areaMapSession,nextAreaEnhancementId,nextSettingsSection};
   }
   private failNextPagePreparation(error:unknown):never{
-    this.nextServiceTrail.abort();this.nextSystemResume=undefined;
+    this.nextServiceTrail.abort();
     // No previous DOM, columns or color pipeline have been replaced.
     if(this.mountedPageNavigation){Object.assign(this.panelState,this.mountedPageNavigation);this.surfaceRuntime.sync(this.panelState);this.surfaceRuntime.markMounted();}
     throw new NextGamePagePreparationError(error);

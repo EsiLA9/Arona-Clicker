@@ -37,6 +37,10 @@ it('separates actual runtime, whole successful composition and draft; filtering/
   click('[data-pack-select="'+first+'"]');
   expect(draft().revision).toBe(original);
   expect(q('[data-next-pack-part="right"]').textContent).toContain('next-proof');
+  q('[data-next-pack-scroll="right"]').scrollTop=72;
+  click('[data-pack-select="'+second+'"]');expect(q('[data-next-pack-scroll="right"]').scrollTop).toBe(0);
+  q('[data-next-pack-scroll="right"]').scrollTop=18;
+  click('[data-pack-select="'+first+'"]');expect(q('[data-next-pack-scroll="right"]').scrollTop).toBe(72);
   click('[data-pack-enabled-toggle="'+first+'"]');
   expect(draft().draftEnabledIds).toContain(first);
   expect(q('[data-pack-dropzone="enabled"] [data-pack-id="'+first+'"]')).toBeTruthy();

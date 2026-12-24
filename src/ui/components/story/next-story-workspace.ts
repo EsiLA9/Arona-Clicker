@@ -1,5 +1,5 @@
 import type { UIContext } from '../../runtime/context';
-import type { PanelState,StoryWorkspaceState,WorkspaceReturnContext } from '../shared/app-shell';
+import type { PanelState,WorkspaceReturnContext } from '../shared/app-shell';
 import type { WorkspaceRoute } from '../../workspace/workspace-router';
 import type { NextPageRefresh,NextPagePart } from '../../workspace/game-page-renderers';
 import type { UIController } from '../../controller/controller';
@@ -12,6 +12,7 @@ import { renderStoryGate } from './story-gate';
 import { renderChatContent } from '../../columns/chat-content';
 import { renderConversationBody } from '../character/contacts';
 import { resolveStoryPresentationSession } from '../../workspace/story-presentation-session';
+import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner} from '../../workspace/next-scroll';
 import { setText,updateRegion } from '../../workspace/next-region-patch';
 
 function projection(ctx:UIContext,state:PanelState){
@@ -105,28 +106,19 @@ export function renderNextStoryWorkspace(ctx:UIContext,state:PanelState,_route:W
     '<aside class="next-area-column" data-next-story-right data-next-motion-clip="story-right">'+right(ctx,v)+'</aside></div></main>';
 }
 // Keep only view position, keyed by the real source object and exact directory placement.
-const scrollMemory=new WeakMap<WorkspaceReturnContext,Map<string,number>>();
-function scrolls(w:StoryWorkspaceState):Map<string,number>{
-  let value=scrollMemory.get(w.returnContext);
-  if(!value){value=new Map();scrollMemory.set(w.returnContext,value);}
-  return value;
-}
-function capture(root:HTMLElement,map:Map<string,number>):void{
-  for(const node of root.querySelectorAll<HTMLElement>('.next-story-scroll[data-ui-scroll-key]'))map.set(node.dataset.uiScrollKey!,node.scrollTop);
-}
-function restore(root:HTMLElement,map:Map<string,number>):void{
-  for(const node of root.querySelectorAll<HTMLElement>('.next-story-scroll[data-ui-scroll-key]'))node.scrollTop=map.get(node.dataset.uiScrollKey!)??0;
-}
+const scrollMemory=createNextScrollMemory<WorkspaceReturnContext>();
+const scrollSelector='.next-story-scroll[data-ui-scroll-key]';
 export function bindNextStoryWorkspace(root:HTMLElement,ctrl:UIController):()=>void{
   const w=ctrl.panelState.workspace;
   if(w?.type!=='story')return ()=>{};
-  const map=scrolls(w);restore(root,map);
-  return ()=>capture(root,map);
+  const map=scrollMemory(w.returnContext,nextScrollOwner(ctrl.game));
+  restoreNextScrolls(root,map,undefined,scrollSelector,true);
+  return ()=>captureNextScrolls(root,map,undefined,scrollSelector);
 }
 export function refreshNextStoryWorkspace(root:HTMLElement,ctx:UIContext,update:NextPageRefresh):void{
   const v=projection(ctx,update.state);
   if(!v.w)return;
-  const map=scrolls(v.w);capture(root,map);
+  const map=scrollMemory(v.w.returnContext,nextScrollOwner(ctx.game));captureNextScrolls(root,map,undefined,scrollSelector);
   const identity=centerIdentity(v),changed=root.dataset.nextStoryCenterIdentity!==identity;
   const previousPane=root.querySelector('[data-next-story-center] .chat-pane');
   const parts=new Set<NextPagePart>(update.parts??['left','center','right']);
@@ -139,9 +131,9 @@ export function refreshNextStoryWorkspace(root:HTMLElement,ctx:UIContext,update:
     if(name==='center'&&host&&changed&&v.live){
       const next=root.ownerDocument.createElement('template');next.innerHTML=center(ctx,v);
       update.beforeRemove(host);host.replaceChildren(next.content);update.bindRegion(host);
-    }else updateRegion(host,name==='left'?left(ctx,v):name==='center'?center(ctx,v):right(ctx,v),update);
+    }else updateRegion(host,name==='left'?left(ctx,v):name==='center'?center(ctx,v):right(ctx,v),update,undefined,false,false);
   }
   root.dataset.nextStoryCenterIdentity=identity;
   setText(root.querySelector('[data-next-hud-title]'),'故事目录');
-  restore(root,map);
+  restoreNextScrolls(root,map,undefined,scrollSelector,true);
 }

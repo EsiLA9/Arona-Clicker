@@ -2,12 +2,9 @@ import type { PanelState } from '../components/shared/app-shell';
 import type { resolveStoryPresentationSession } from './story-presentation-session';
 import type { WorkspaceRoute } from './workspace-router';
 
-/** An actual run/content lifetime, not navigation and not an Area ID. */
-export function nextPlayOwnerKey(input:{
-  progressId?:string; worldProgressId?:string; activeInit?:string; generation:string; revision?:string|number;
-}):string{
-  return JSON.stringify([input.progressId??'',input.worldProgressId??'',input.activeInit??'',input.generation,input.revision??null]);
-}
+import {captureNextScrolls,restoreNextScrolls} from './next-scroll';
+export {nextPlayOwnerKey} from './next-scroll';
+
 export interface NextPlayScene {
   owner:string;
   areaId:string;
@@ -41,12 +38,9 @@ export function nextPlayScrollKey(scene:NextPlayScene,part:string):string{
   return JSON.stringify([scene.owner,scene.areaId,part,part==='next-area-detail'?scene.focusId:part==='next-contacts-right'?scene.selectedVariantId??'':'']);
 }
 
-export function captureNextPlayScrolls(root: ParentNode, scene: NextPlayScene, positions: Map<string,number>):void {
-  for (const node of root.querySelectorAll<HTMLElement>('[data-ui-scroll-key]'))
-    positions.set(nextPlayScrollKey(scene,node.dataset.uiScrollKey!),node.scrollTop);
+export function captureNextPlayScrolls(root:ParentNode,scene:NextPlayScene,positions:Map<string,number>):void{
+  captureNextScrolls(root,positions,node=>nextPlayScrollKey(scene,node.dataset.uiScrollKey!));
 }
-
-export function restoreNextPlayScrolls(root: ParentNode, scene: NextPlayScene, positions: ReadonlyMap<string,number>):void {
-  for (const node of root.querySelectorAll<HTMLElement>('[data-ui-scroll-key]'))
-    node.scrollTop=positions.get(nextPlayScrollKey(scene,node.dataset.uiScrollKey!))??0;
+export function restoreNextPlayScrolls(root:ParentNode,scene:NextPlayScene,positions:ReadonlyMap<string,number>):void{
+  restoreNextScrolls(root,positions,node=>nextPlayScrollKey(scene,node.dataset.uiScrollKey!),'[data-ui-scroll-key]',true);
 }

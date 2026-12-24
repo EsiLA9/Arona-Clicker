@@ -1,3 +1,5 @@
+import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner} from '../../workspace/next-scroll';
+import type {UIController} from '../../controller/controller';
 import type { UIContext } from '../../runtime/context';
 import type { PanelState } from '../shared/app-shell';
 import type { NextPageRefresh } from '../../workspace/game-page-renderers';
@@ -162,6 +164,18 @@ export function renderNextGachaPage(ctx:UIContext,state:PanelState):string{
   return `<main class="next-area-page next-gacha-page" data-next-gacha-page data-next-gacha-session="${ctx.escapeHtml(v.w.id)}">${renderNextGameHud('招募补给',{back:{label:'返回原处',attrs:'data-next-gacha-leave data-next-wave-navigation'}})}
   <div class="next-area-layout"><aside class="next-area-column next-gacha-scroll" data-next-gacha-left data-next-motion-clip="gacha-left">${renderLeft(ctx,v)}</aside><section class="next-area-column" data-next-gacha-center data-next-motion-clip="gacha-center"><header class="next-gacha-bar"><strong>卡池概述</strong></header>${renderCenter(ctx,v,quotes)}</section><aside class="next-area-column" data-next-motion-clip="gacha-right"><header class="next-gacha-bar"><strong>近期招募结果</strong></header><div class="next-gacha-scroll" data-next-gacha-results data-next-motion-clip="gacha-results">${renderResults(ctx,v)}</div></aside></div></main>`;
 }
+const gachaPositions=createNextScrollMemory<NextGachaPageState>();
+const gachaScrollSelector='[data-next-gacha-left],.next-gacha-overview,[data-next-gacha-results]';
+function gachaPosition(node:HTMLElement):string{
+  if(node.hasAttribute('data-next-gacha-left'))return 'left';
+  if(node.hasAttribute('data-next-gacha-results'))return 'results:'+(node.firstElementChild as HTMLElement|undefined)?.dataset.uiKey;
+  return 'pool:'+node.closest<HTMLElement>('[data-next-gacha-current]')?.dataset.nextGachaCurrent;
+}
+export function bindNextGachaPositions(root:HTMLElement,ctrl:UIController):()=>void{
+  const w=ctrl.panelState.nextGacha;if(!w)return ()=>{};
+  const positions=gachaPositions(w,nextScrollOwner(ctrl.game));restoreNextScrolls(root,positions,gachaPosition,gachaScrollSelector);
+  return ()=>captureNextScrolls(root,positions,gachaPosition,gachaScrollSelector);
+}
 function updatePart(root:HTMLElement,selector:string,child:string,markup:string,update:NextPageRefresh):void{
   const region=root.querySelector<HTMLElement>(selector);if(!region)return;
   const old=region.querySelector<HTMLElement>(child);
@@ -171,14 +185,17 @@ function updatePart(root:HTMLElement,selector:string,child:string,markup:string,
     if(prior)fresh.open=prior.open;
   }
   if(old&&old.dataset.uiKey===(next.firstElementChild as HTMLElement)?.dataset.uiKey)patchChild(region,next,child,update);
-  else if(old){update.beforeRemove(old);old.replaceWith(next.firstElementChild!);if(selector.includes('results'))region.scrollTop=0;}
+  else if(old){update.beforeRemove(old);old.replaceWith(next.firstElementChild!);}
   else region.append(next.firstElementChild!);
 }
 export function refreshNextGachaPage(root:HTMLElement,ctx:UIContext,update:NextPageRefresh):NextPageVisualModel{
   const v=project(ctx,update.state.nextGacha!),quotes=offers(ctx,v);v.w.displayedOffers=quotes;
+  const positions=gachaPositions(v.w,nextScrollOwner(ctx.game));
+  captureNextScrolls(root,positions,gachaPosition,gachaScrollSelector);
   updatePart(root,'[data-next-gacha-left]','.next-gacha-left-content',renderLeft(ctx,v),update);
   updatePart(root,'[data-next-gacha-center]','.next-gacha-center-body',renderCenter(ctx,v,quotes),update);
   updatePart(root,'[data-next-gacha-results]','.next-gacha-results-body',renderResults(ctx,v),update);
+  restoreNextScrolls(root,positions,gachaPosition,gachaScrollSelector,true);
   installNextGachaOffers(root,v.w);
   return visuals(ctx,v);
 }

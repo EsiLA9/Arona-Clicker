@@ -2,6 +2,7 @@ import type { NextPageRefresh } from './game-page-renderers';
 import { patchEditorDOM } from './editor-dom';
 import { captureFocusWithin,restoreFocusWithin } from '../interaction/focus';
 import { compareNextPlayScenes } from './next-play-scene';
+import {captureNextScrolls,restoreNextScrolls} from './next-scroll';
 
 export const setText=(node:Element|null,text:string)=>{if(node&&node.textContent!==text)node.textContent=text;};
 export const setAttr=(node:Element|null,name:string,value:string)=>{if(node&&node.getAttribute(name)!==value)node.setAttribute(name,value);};
@@ -54,19 +55,21 @@ export function patchChild(current:HTMLElement,next:HTMLElement,selector:string,
   if(!old||!target)return false;
   patchUnit(old,target,update);return true;
 }
-export function updateRegion(current:HTMLElement|null,markup:string,update:NextPageRefresh,patch?:(current:HTMLElement,next:HTMLElement,update:NextPageRefresh)=>boolean,resetScroll=false):void {
+export function updateRegion(current:HTMLElement|null,markup:string,update:NextPageRefresh,patch?:(current:HTMLElement,next:HTMLElement,update:NextPageRefresh)=>boolean,resetScroll=false,preserveLocalScroll=true):void {
   if(!current)return;
   const next=current.cloneNode(false) as HTMLElement;next.innerHTML=markup;
   const focus=captureFocusWithin(current);
   // Scene navigation owns restoration in Controller; temporary local patch
   // preservation must never copy a source route's scroll into the next owner.
   const sceneChanged=update.scene&&compareNextPlayScenes(update.previousScene,update.scene).sceneChanged;
-  const scrolls=sceneChanged?undefined:new Map(Array.from(current.querySelectorAll<HTMLElement>('[data-ui-scroll-key]'),node=>[node.dataset.uiScrollKey,node.scrollTop]));
+  const scrolls=sceneChanged||!preserveLocalScroll?undefined:new Map<string,number>();
+  if(scrolls)captureNextScrolls(current,scrolls);
   if(patch?.(current,next,update)){}
   else if(bindingShape(current)===bindingShape(next)&&sameSlots(current,next))patchRetained(current,next,update);
   else{update.beforeRemove(current);current.replaceChildren(...next.childNodes);update.bindRegion(current);}
-  for(const node of current.querySelectorAll<HTMLElement>('[data-ui-scroll-key]')){
-    const top=scrolls?(resetScroll?0:scrolls.get(node.dataset.uiScrollKey)):undefined;if(top!==undefined)node.scrollTop=top;
+  if(scrolls){
+    if(resetScroll)restoreNextScrolls(current,new Map(),undefined,undefined,true);
+    else restoreNextScrolls(current,scrolls);
   }
   restoreFocusWithin(current,focus);
 }

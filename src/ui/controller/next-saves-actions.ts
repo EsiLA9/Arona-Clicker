@@ -1,3 +1,4 @@
+import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner,takeNextScrollTop,restoreNextScrollTop} from '../workspace/next-scroll';
 import type {UIController} from './controller';
 import type {SavedProgressInspection,SavedProgressSummary} from '../../arona-clicker/runtime/saved-progress-summary';
 import {escapeHtml} from '../runtime/context';
@@ -8,8 +9,10 @@ import {sameDurableHead} from '../../data-services/datapack/adoption-store';
 
 /** One mounted save page. Actual formal write notifications are its only automatic
  * saved-summary refresh; no periodic reads of storage and no restore for preview. */
+const savesPositions=createNextScrollMemory<UIController>();
 export function bindNextSavesPage(ctrl:UIController,root:HTMLElement):()=>void{
-  const life=new AbortController(),port=ctrl.host.progress;
+  const life=new AbortController(),port=ctrl.host.progress,positions=savesPositions(ctrl,nextScrollOwner(ctrl.game));
+  restoreNextScrolls(root,positions);
   let previous:SavedProgressSummary|undefined,result:SavedProgressInspection|undefined;
   let busy=false,reading=false,requested=false,dialog:HTMLElement|undefined,stamp='';
   const alive=()=>!life.signal.aborted&&root.isConnected&&ctrl.root.contains(root);
@@ -40,7 +43,7 @@ export function bindNextSavesPage(ctrl:UIController,root:HTMLElement):()=>void{
     const nextStamp=JSON.stringify(view);
     if(stamp!==nextStamp){
       stamp=nextStamp;
-      for(const key of ['recent','list','detail'] as const){const target=field(key);if(!target)continue;const scroll=target.scrollTop;target.innerHTML=view[key];target.scrollTop=scroll;if(key==='detail')bindTopBarActions(ctrl,target);}
+      for(const key of ['recent','list','detail'] as const){const target=field(key);if(!target)continue;const scroll=takeNextScrollTop(target);target.innerHTML=view[key];restoreNextScrollTop(target,scroll);if(key==='detail')bindTopBarActions(ctrl,target);}
       field('count')!.textContent=view.count;field('write-status')!.textContent=view.writeStatus;
     }
     const saveButton=save();if(saveButton)saveButton.disabled=busy||!view.canSave;
@@ -100,5 +103,5 @@ export function bindNextSavesPage(ctrl:UIController,root:HTMLElement):()=>void{
   },{signal:life.signal});
   const off=port.onSavedProgressChange?.(()=>void refresh());
   void refresh();
-  return ()=>{life.abort();off?.();if(dialog?.isConnected)ctrl.modal.close();dialog=undefined;};
+  return ()=>{captureNextScrolls(root,positions);life.abort();off?.();if(dialog?.isConnected)ctrl.modal.close();dialog=undefined;};
 }

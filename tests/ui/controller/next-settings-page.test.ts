@@ -78,3 +78,15 @@ it('does not commit the staged source if a different screen wins the mount',()=>
   trail.stageBack();trail.commit('world-1',{kind:'selector'});expect(trail.active).toBe(true);
   trail.stageBack();trail.commit('world-2',{kind:'workspace',route:{kind:'game'}});expect(trail.active).toBe(false);
 });
+
+it('remembers plain settings positions by section and selected explanation',()=>withUi((ui)=>{
+  settings(ui);
+  const center=()=>ui.root.querySelector<HTMLElement>('[data-ui-scroll-key="settings-center"]')!;
+  const right=()=>ui.root.querySelector<HTMLElement>('[data-ui-scroll-key="settings-right"]')!;
+  center().scrollTop=91;click(ui,'[data-next-settings-section="appearance"]');expect(center().scrollTop).toBe(0);
+  center().scrollTop=45;click(ui,'[data-settings-help="theme"]');right().scrollTop=38;
+  click(ui,'[data-settings-help="renderer"]');expect(right().scrollTop).toBe(0);right().scrollTop=21;
+  click(ui,'[data-settings-help="theme"]');expect(right().scrollTop).toBe(38);
+  click(ui,'[data-next-settings-section="home"]');expect(center().scrollTop).toBe(91);
+  click(ui,'[data-next-settings-section="appearance"]');expect(center().scrollTop).toBe(45);expect(right().scrollTop).toBe(38);
+}));

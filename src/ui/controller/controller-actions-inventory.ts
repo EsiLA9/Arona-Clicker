@@ -8,6 +8,7 @@ import { actualCharges, commerceUnknown } from './commerce-feedback';
 import { enhPurchaseErrorText, travelErrorText, itemUseErrorText } from '../components/shared/errors';
 import { storyErrorText } from '../components/story/story';
 import type { UIController } from './controller';
+import { bindNextInventoryPositions } from '../components/inventory/next-inventory-page';
 import { createInventoryWorkspaceState, deriveInventoryRows, type InventoryWorkspaceState } from '../utilities/inventory-view';
 import { createUIContext } from '../runtime/context';
 import { formatEconomyAmount } from '../components/tooltip/economy-format';
@@ -280,27 +281,10 @@ export function bindNextInventoryActions(ctrl:UIController,root:HTMLElement):()=
   },opts);
   return ()=>life.abort();
 }
-/** The inventory page retains its UI reading position only for the same runtime owner.
- * Capture actual rendered selection, since route state may already change on unmount. */
-type InventoryPagePosition={owner:string;top:number;detailTop:number;selectedId:string|null;secondaryOpen:boolean};
-const inventoryPagePosition=new WeakMap<UIController,InventoryPagePosition>();
 export function bindNextInventoryPage(ctrl:UIController,root:HTMLElement,owner:string):()=>void{
-  const grid=()=>root.querySelector<HTMLElement>('[data-next-inventory-scroll]');
-  const detail=()=>root.querySelector<HTMLElement>('[data-next-inventory-detail]');
-  const filters=()=>root.querySelector<HTMLDetailsElement>('[data-next-inventory-secondary]');
-  const selection=()=>root.querySelector<HTMLElement>('[data-inventory-select][aria-pressed="true"]')?.dataset.inventorySelect??null;
-  const resume=inventoryPagePosition.get(ctrl);
-  if(resume?.owner===owner){
-    const gridNode=grid(),detailNode=detail(),filterNode=filters();
-    if(gridNode)gridNode.scrollTop=resume.top;
-    if(detailNode&&selection()===resume.selectedId)detailNode.scrollTop=resume.detailTop;
-    if(filterNode)filterNode.open=resume.secondaryOpen;
-  }
+  const positions=bindNextInventoryPositions(root,inventoryWorkspace(ctrl),owner);
   const dispose=bindNextInventoryActions(ctrl,root);
-  return ()=>{
-    inventoryPagePosition.set(ctrl,{owner,top:grid()?.scrollTop??0,detailTop:detail()?.scrollTop??0,selectedId:selection(),secondaryOpen:filters()?.open??false});
-    dispose();
-  };
+  return ()=>{positions();dispose();};
 }
 function bindInventoryWorkspaceActions(ctrl: UIController, scope: ParentNode): void {
   if(ctrl.isNextInventoryPageMounted())return;
