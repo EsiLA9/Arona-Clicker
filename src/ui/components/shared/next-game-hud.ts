@@ -1,0 +1,79 @@
+/** Reusable Next game HUD. Its buttons emit existing formal navigation actions;
+ * this component owns only the local menu and label presentation. */
+const SVG_PATHS = {
+  back: '<path d="M20 12H4L11 5M4 12L11 19"/>',
+  bag: '<path d="M4 21V10Q4 5 12 5T20 10V21ZM9 5V2H15V5M8 21V14H16V21M9 10H15"/>',
+  theme: '<path d="M12 3a9 9 0 0 0 0 18h1.5a2 2 0 0 0 1.4-3.4 1.6 1.6 0 0 1 1.1-2.7h2a3 3 0 0 0 3-3C21 7 17 3 12 3Z"/><circle cx="7.5" cy="9" r="1"/><circle cx="12" cy="6.5" r="1"/><circle cx="16.5" cy="9" r="1"/><circle cx="6.5" cy="14" r="1"/>',
+  menu: '<rect x="3.4" y="3.4" width="6.8" height="6.8" rx="1.5"/><rect x="13.8" y="3.4" width="6.8" height="6.8" rx="1.5"/><rect x="3.4" y="13.8" width="6.8" height="6.8" rx="1.5"/><path d="M14 17h7m-3.5-3.5v7"/>',
+  saves: '<path d="M4 3h13l4 4v14H3V3Zm3 0v7h10V3M7 21v-7h10v7"/>',
+  settings: '<path d="M9 4l1-2h4l1 2 3 1 2 0 2 4-2 2v3l2 2-2 4-3-1-2 1-1 2h-4l-1-2-3-1-2 1-2-4 2-2v-3L2 9l2-4 3 0Z M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/>',
+} as const;
+type Icon = keyof typeof SVG_PATHS;
+const icon = (name:Icon) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${SVG_PATHS[name]}</svg>`;
+const escapeText=(text:string)=>text.replace(/[&<>"']/g,value=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[value]!));
+const hudButton=(name:Icon,label:string,attrs:string,kind='icon') =>
+  `<button type="button" class="next-hud-${kind}" aria-label="${label}" ${attrs}>${icon(name)}<span class="next-hud-tip" data-next-hud-tip aria-hidden="true" hidden>${label}</span></button>`;
+
+export function renderNextGameHud(title:string):string {
+  return `<header class="next-game-hud" data-next-game-hud>
+    <div class="next-hud-brand">${hudButton('back','返回游戏','data-service="game"','round')}<h1>${escapeText(title)}</h1></div>
+    <nav class="next-hud-actions" aria-label="游戏功能">
+      ${hudButton('bag','背包','data-service="inventory"')}
+      ${hudButton('theme','主题','data-theme-lab')}
+      <div class="next-hud-menu-dock">
+        ${hudButton('menu','功能菜单','data-next-hud-menu-toggle aria-expanded="false" aria-controls="next-game-hud-menu"')}
+        <div class="next-hud-menu" id="next-game-hud-menu" data-next-hud-menu hidden>
+          <button type="button" data-service="saves">${icon('saves')}存档管理</button>
+          <button type="button" data-service="settings">${icon('settings')}设置</button>
+        </div>
+      </div>
+    </nav>
+  </header>`;
+}
+
+/** Bind for one mounted host. Pass a host-lifetime signal or call the returned disposer. */
+export function bindNextGameHud(scope:ParentNode,signal?:AbortSignal):()=>void {
+  const hud = scope instanceof HTMLElement && scope.matches('[data-next-game-hud]')
+    ? scope : scope.querySelector<HTMLElement>('[data-next-game-hud]');
+  const toggle = hud?.querySelector<HTMLButtonElement>('[data-next-hud-menu-toggle]');
+  const menu = hud?.querySelector<HTMLElement>('[data-next-hud-menu]');
+  if (!hud || !toggle || !menu || signal?.aborted) return ()=>{};
+  const life=new AbortController(),options={signal:life.signal};
+  const tips=[...hud.querySelectorAll<HTMLElement>('[data-next-hud-tip]')];
+  const hideTips=()=>tips.forEach(tip=>{tip.hidden=true;});
+  const setMenu=(open:boolean)=>{
+    hideTips();
+    menu.hidden=!open;
+    toggle.setAttribute('aria-expanded',String(open));
+  };
+  for (const tip of tips){
+    const button=tip.parentElement!;
+    const show=()=>{ hideTips(); if(menu.hidden)tip.hidden=false; };
+    button.addEventListener('pointerenter',show,options);
+    button.addEventListener('pointerleave',hideTips,options);
+    button.addEventListener('focus',()=>{if(button.matches(':focus-visible'))show();},options);
+    button.addEventListener('blur',hideTips,options);
+  }
+  hud.addEventListener('click',event=>{
+    hideTips();
+    const button=(event.target as Element).closest('button');
+    if(button===toggle)setMenu(menu.hidden);
+    else if(!menu.hidden)setMenu(false);
+  },{...options,capture:true});
+  hud.ownerDocument.addEventListener('pointerdown',event=>{
+    if(!menu.hidden && !menu.contains(event.target as Node) && !toggle.contains(event.target as Node))setMenu(false);
+  },{...options,capture:true});
+  hud.ownerDocument.addEventListener('keydown',event=>{
+    if(event.key!=='Escape')return;
+    hideTips();
+    if (!menu.hidden){
+      event.preventDefault();
+      setMenu(false);
+      toggle.focus({preventScroll:true});
+      hideTips();
+    }
+  },options);
+  const dispose=()=>{setMenu(false);life.abort();signal?.removeEventListener('abort',dispose);};
+  signal?.addEventListener('abort',dispose,{once:true});
+  return dispose;
+}

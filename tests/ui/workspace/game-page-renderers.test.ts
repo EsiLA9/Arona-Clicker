@@ -1,3 +1,7 @@
+// @vitest-environment happy-dom
+import { buildNextPagePaint, applyNextPagePaint, paintNextPagePortal } from '../../../src/ui/workspace/game-page-theme';
+import { resolveScheme } from '../../../src/engine/theme-next';
+import type { UIContext } from '../../../src/ui/runtime/context';
 import { describe, expect, it } from 'vitest';
 import { selectGamePage, type GamePageRegistry } from '../../../src/ui/workspace/game-page-renderers';
 import type { WorkspaceRoute } from '../../../src/ui/workspace/workspace-router';
@@ -23,4 +27,25 @@ describe('按解析路由选择实际游戏页面 renderer',()=>{
     expect(routes.map(route=>selectGamePage('next',route,registry).renderer)).toEqual(['next','legacy','next']);
     expect(selectGamePage('next',routes[0],{}).renderer).toBe('legacy');
   });
+});
+it('scopes semantic game paint and removes retired values without touching unrelated styles',()=>{
+  const ctx={next:{root:resolveScheme({})}} as unknown as UIContext;
+  const colors=buildNextPagePaint(ctx);
+  expect(colors['--game-paper']).toBeTruthy();
+  expect(colors['--game-title-emphasis']).toBe('rgba(255, 232, 63, 1)');
+  expect(Object.keys(colors).every(key=>key.startsWith('--game-'))).toBe(true);
+  const host=document.createElement('main');
+  host.style.setProperty('--game-retired','red');
+  host.style.setProperty('--unrelated','green');
+  applyNextPagePaint(host,colors);
+  expect(host.style.getPropertyValue('--game-retired')).toBe('');
+  expect(host.style.getPropertyValue('--unrelated')).toBe('green');
+  expect(host.style.getPropertyValue('--game-title')).toBe(colors['--game-title']);
+  const portal=document.createElement('div');
+  portal.className='app-modal';
+  const panel=portal.appendChild(document.createElement('section'));
+  expect(paintNextPagePortal(panel,colors,'service:records')).toBe(portal);
+  expect(portal.dataset.nextPagePortal).toBe('service:records');
+  expect(portal.style.getPropertyValue('--game-primary')).toBe(colors['--game-primary']);
+  expect(document.documentElement.style.getPropertyValue('--game-primary')).toBe('');
 });

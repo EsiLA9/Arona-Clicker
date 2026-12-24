@@ -87,7 +87,7 @@ export function bindTopBarActions(ctrl: UIController, scope: ParentNode = ctrl.r
     ctrl.renderInitOverview(ctrl.game.state.activeInit);
   });
   scope.querySelector('#collection-modal')?.addEventListener('click', event => {
-    withSurfaceStyles(ctrl, 'collection', event.currentTarget as Element, () => openCollectionModal(ctrl.modal,ctrl.game,ctrl.gamePageRenderer==='next'?panel=>ctrl.decorateGamePagePortal(panel):undefined));
+    withSurfaceStyles(ctrl, 'collection', event.currentTarget as Element, () => openCollectionModal(ctrl.modal,ctrl.game,ctrl.gamePagePortalDecorator()));
   });
   scope.querySelector('#theme-palette-btn')?.addEventListener('click', () => {
     ctrl.themeFloatOpen = !ctrl.themeFloatOpen;

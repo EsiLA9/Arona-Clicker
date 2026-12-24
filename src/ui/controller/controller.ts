@@ -2,9 +2,9 @@ import { NextThemeSession } from './next-theme-session';
 import type { Recipe, Slot } from '../../engine/theme-next';
 import { ThemeTool } from './theme-lab';
 import { withRecipePalette } from './theme-lab-draft';
-import { selectGamePage, type GamePageResolution, type GamePagePreference } from '../workspace/game-page-renderers';
+import { gamePageKey, selectGamePage, type GamePageResolution, type GamePagePreference } from '../workspace/game-page-renderers';
 import { applyNextPagePaint, buildNextPagePaint, paintNextPagePortal } from '../workspace/game-page-theme';
-import { refreshNextRecordsSummary } from '../components/shared/next-records-page';
+import { bindNextGameHud } from '../components/shared/next-game-hud';
 import { ConsumerThemeCache } from '../presentation/next-consumer-bindings';
 import { css } from '../../engine/theme-next/color';
 import { registerWorkbenchDocuments } from './workbench-documents';
@@ -194,6 +194,14 @@ import {
   type WorkspaceRoute,
 } from '../workspace/workspace-router';
 
+interface NextGamePageScope {
+  readonly cache:ConsumerThemeCache;
+  recipe?:Recipe;
+  palette?:readonly Slot[];
+  root?:HTMLElement;
+  portal?:HTMLElement;
+  disposeHud?:()=>void;
+}
 class NextGamePagePreparationError extends Error {
   constructor(cause:unknown){super('新页面无法打开：'+String(cause));}
 }
@@ -721,6 +729,7 @@ export class UIController {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.retireNextGamePage();
     this.themeTool.close();
     this.themeSession.dispose();
     this.workbench.invalidateIntent();
@@ -1458,12 +1467,12 @@ export class UIController {
     return ids.length > 0 && this.refreshColumnInstances(ids);
   }
 
-  private createPanelUIContext(page?:GamePageResolution, editorNext = this.nextTheme) {
+  private createPanelUIContext(page?:GamePageResolution, editorNext=this.nextTheme, nextScope?:NextGamePageScope) {
     const context = isReplayPresentationActive(this.panelState) ? this.panelState.storyReplay?.context : undefined;
     const area = context?.type === 'area' ? this.game.registry.areas.get(context.areaId) : undefined;
     const flow:import('../runtime/context').MapFlowReader = { entriesFor: (runId, view, ctx) => this.syncMapFlow(runId, view, ctx) };
     const view=area ? { currentAreaId: area.id, activeInit: area.initId } : undefined;
-    if(page?.renderer==='next')return this.createNextGamePageContext(undefined,flow,view);
+    if(page?.renderer==='next')return this.createNextGamePageContext(undefined,flow,view,nextScope);
     if(page && !editorNext)return createLegacyUIContext(this,undefined,flow,view);
     if(page && editorNext)return this.themeSession.context(undefined,undefined,flow,view);
     return createThemedUIContext(this,undefined,flow,view);
@@ -1549,12 +1558,13 @@ export class UIController {
     this.surfaceRuntime.sync(this.panelState);
     // The mounted independent page updates only settled facts and paint.
     const earlyPage=selectGamePage(this.gamePagePreference,resolveAppRoute(this.panelState));
-    if(!workbenchCommit && earlyPage.renderer==='next' && this.mountedGamePage?.renderer==='next'
-      && sameWorkspaceRoute(earlyPage.route,this.mountedGamePage.route) && this.root.querySelector('[data-game-page="records"]')){
+    if(!workbenchCommit&&this.sameMountedNextPage(earlyPage)&&earlyPage.renderer==='next'&&earlyPage.implementation.refresh){
       const ctx=this.createNextGamePageContext();
-      refreshNextRecordsSummary(this.root,ctx);refreshAchievementRows(this);this.applyMountedNextPageTheme(ctx);
-      if(!this.surfaceRuntime.isCurrent(this.surfaceRuntime.current()))this.surfaceRuntime.markMounted();
-      return;
+      if(this.refreshMountedNextGamePage(ctx)){
+        this.applyMountedNextPageTheme(ctx);
+        if(!this.surfaceRuntime.isCurrent(this.surfaceRuntime.current()))this.surfaceRuntime.markMounted();
+        return;
+      }
     }
     this.refreshStats.fullRenders += 1;
     if (this.panelState.workspace) this.refreshStats.workspaceRenders += 1;
@@ -1591,8 +1601,9 @@ export class UIController {
     const editorNext=(page.route.kind==='story-editor'||page.route.kind==='world-editor')&&this.editorNextPreference;
     if(page.renderer==='legacy'&&!editorNext)this.syncRuntimeTheme(true);
     this.ensureDatapackWorkspaceState();
+    const nextScope=this.nextScopeFor(page);
     let context:UIContext;
-    try{context=this.createPanelUIContext(page,editorNext);}
+    try{context=this.createPanelUIContext(page,editorNext,nextScope);}
     catch(error){if(page.renderer==='next')this.failNextPagePreparation(error);throw error;}
     if (!this.started && this.panelState.service === 'game' && !this.panelState.workspace && !this.workbench.isOpen && !this.storyEditor.isOpen() && !this.isWorldBrowserOpen()) {
       // activeInit 为空时，游戏页就是 Lobby/Init 选择页；服务页仍走通用 App Shell。
@@ -1607,17 +1618,26 @@ export class UIController {
     this.collectColumns(context);
     const editorWorkbenchProjection = this.workbench.isOpen ? this.createEditorWorkbenchProjection(context) : undefined;
     const explorerPackRevision = this.host.packs.getRunningPackRevision?.();
-    let markup:string;
-    try { markup=renderAppShell(context,this.panelState,this.activeEditorTheme(),editorWorkbenchProjection,page); }
-    catch(error){
+    const template = document.createElement('template');
+    let nextRoot:HTMLElement|undefined;
+    try{
+      template.innerHTML=renderAppShell(context,this.panelState,this.activeEditorTheme(),editorWorkbenchProjection,page);
+      if(page.renderer==='next'){
+        const root=template.content.firstElementChild;
+        if(!(root instanceof HTMLElement)||template.content.childElementCount!==1)throw Error('Next 页面必须提供一个独立根元素');
+        root.dataset.gamePageRenderer='next';
+        root.dataset.nextPageRoot='';
+        root.dataset.gamePageKey=gamePageKey(page.route);
+        applyNextPagePaint(root,buildNextPagePaint(context));
+        nextRoot=root;
+      }
+    }catch(error){
       if(page.renderer==='next'){
         this.columnFrames.clear();for(const [id,frame] of previousFrames)this.columnFrames.set(id,frame);
         this.failNextPagePreparation(error);
       }
       throw error;
     }
-    const template = document.createElement('template');
-    template.innerHTML = markup;
     const nextWorkbenchFrame = template.content.querySelector<HTMLElement>('[data-workspace-instance="editor-workbench"]');
     const mountedExplorer = this.columns.node('editor-workbench/editor-explorer');
     const candidateWorkbenchFrame = this.root.querySelector<HTMLElement>('[data-workspace-instance="editor-workbench"]');
@@ -1653,10 +1673,10 @@ export class UIController {
     }
     if (stagedExplorer && mountedExplorer) stagedExplorer.replaceWith(mountedExplorer);
     if (nextWorkbenchFrame && retainedWorkbenchFrame) nextWorkbenchFrame.replaceWith(retainedWorkbenchFrame);
-    this.prepareGamePageMount(page,editorNext);
+    this.prepareGamePageMount(page,editorNext,nextScope);
     this.columns.releaseWithin(this.root, workbenchCommit ? error => this.reportWorkbenchCleanup(error) : undefined);
     this.root.replaceChildren(template.content);
-    this.commitGamePageMount(page,editorNext);
+    this.commitGamePageMount(page,editorNext,nextScope,nextRoot);
     this.appliedWorkbenchChrome = editorWorkbenchProjection?.chrome;
     stagedWorkbench?.commit();
     workbenchCommit?.();
@@ -4839,13 +4859,26 @@ hasUnsubmittedAuthorInput(): boolean {
   private mountedGamePage?:GamePageResolution;
   private mountedPageNavigation?:Pick<PanelState,'service'|'workspace'|'workspaceNavigation'|'leftTab'|'centerTab'|'rightTab'|'selectedVariantId'|'conversationVariantId'>;
   private editorNextPreference=false;
-  private nextPageRecipe?:Recipe;
-  private nextPagePalette?:readonly Slot[];
-  private readonly nextPageCache=new ConsumerThemeCache();
+  private mountedNextPage?:NextGamePageScope;
   get gamePageRenderer(){return this.mountedGamePage?.renderer??'legacy';}
   get preferredNextTheme():boolean{return this.activeEditorTheme()?this.editorNextPreference:this.gamePagePreference==='next';}
-  createNextGamePageContext(selector?:UIContext['selectorThemePolicy'],flow?:UIContext['mapFlow'],view?:Parameters<typeof createUIContext>[5]):UIContext{
-    return createNextUIContext(this.game,withRecipePalette(this.themeSession.raw(undefined,true),this.nextPagePalette),selector,flow,view,this.nextPageRecipe,this.nextPageCache);
+  private sameMountedNextPage(page:GamePageResolution):boolean {
+    const old=this.mountedGamePage, scope=this.mountedNextPage;
+    return page.renderer==='next'&&old?.renderer==='next'&&old.implementation===page.implementation
+      &&sameWorkspaceRoute(old.route,page.route)&&Boolean(scope?.root&&this.root.contains(scope.root));
+  }
+  private nextScopeFor(page:GamePageResolution):NextGamePageScope|undefined{
+    return page.renderer==='next'?(this.sameMountedNextPage(page)?this.mountedNextPage:{cache:new ConsumerThemeCache()}):undefined;
+  }
+  createNextGamePageContext(selector?:UIContext['selectorThemePolicy'],flow?:UIContext['mapFlow'],view?:Parameters<typeof createUIContext>[5],scope=this.mountedNextPage):UIContext{
+    return createNextUIContext(this.game,withRecipePalette(this.themeSession.raw(undefined,true),scope?.palette),selector,flow,view,scope?.recipe,scope?.cache);
+  }
+  refreshMountedNextGamePage(ctx?:UIContext):boolean {
+    const scope=this.mountedNextPage, page=this.mountedGamePage;
+    if(page?.renderer!=='next'||!scope?.root||!this.root.contains(scope.root)||!page.implementation.refresh
+      ||!sameWorkspaceRoute(page.route,resolveAppRoute(this.panelState)))return false;
+    page.implementation.refresh(scope.root,ctx??this.createNextGamePageContext(),node=>this.popovers.dismissBeforeRootMutation(node));
+    return true;
   }
   private reflectGamePageMode():void{
     this.root.dataset.gamePageRenderer=this.gamePageRenderer;
@@ -4858,12 +4891,30 @@ hasUnsubmittedAuthorInput(): boolean {
       if(bar){const label=this.root.ownerDocument.createElement('small');label.className='game-page-fallback';label.dataset.gamePageFallback='';label.textContent='Legacy · 此页尚未迁移';bar.prepend(label);}
     }
   }
-  /** No mutation until detached markup (including its paint) was prepared. */
-  prepareGamePageMount(page:GamePageResolution,editorNext=false):void{
+  private closeNextPagePortal(scope:NextGamePageScope):void {
+    const panel=scope.portal?.querySelector('.modal-panel');
+    if(panel?.isConnected&&this.modal.owns(panel))this.modal.close();
+    scope.portal=undefined;
+  }
+  private retireNextGamePage():void {
+    const scope=this.mountedNextPage;
+    if(!scope)return;
+    scope.disposeHud?.();scope.disposeHud=undefined;
+    this.closeNextPagePortal(scope);
+    this.themeTool.retireGamePagePreview();
+    scope.cache.clear();
+    scope.recipe=undefined;scope.palette=undefined;
+    scope.root=undefined;
+    this.mountedNextPage=undefined;
+  }
+  /** No mutation until detached markup including its paint was prepared. */
+  prepareGamePageMount(page:GamePageResolution,editorNext=false,nextScope?:NextGamePageScope):void{
     if(this.nextTheme&&!editorNext){this.themeSession.stop();this.nextTheme=false;}
-    if(this.mountedGamePage?.renderer==='next'&&page.renderer!=='next'){
-      if(this.root.ownerDocument.querySelector('[data-next-page-portal="records"]'))this.modal.close();
-      this.nextPageRecipe=undefined;this.nextPagePalette=undefined;this.nextPageCache.clear();
+    const previous=this.mountedNextPage;
+    if(previous&&previous!==nextScope)this.retireNextGamePage();
+    else if(previous){
+      previous.disposeHud?.();previous.disposeHud=undefined;
+      this.closeNextPagePortal(previous);
     }
     if(page.renderer==='next'&&this.gamePageRenderer!=='next'){
       this.modal.close();
@@ -4873,8 +4924,10 @@ hasUnsubmittedAuthorInput(): boolean {
       doc.getElementById('ui-background-layer')?.remove();
     }
   }
-  commitGamePageMount(page:GamePageResolution,editorNext=false):void{
+  commitGamePageMount(page:GamePageResolution,editorNext=false,nextScope?:NextGamePageScope,nextRoot?:HTMLElement):void{
     this.mountedGamePage=page;this.nextTheme=editorNext;
+    this.mountedNextPage=nextScope;
+    if(nextScope&&nextRoot){nextScope.root=nextRoot;nextScope.disposeHud=bindNextGameHud(nextRoot);}
     const {service,workspace,workspaceNavigation,leftTab,centerTab,rightTab,selectedVariantId,conversationVariantId}=this.panelState;
     this.mountedPageNavigation={service,workspace,workspaceNavigation,leftTab,centerTab,rightTab,selectedVariantId,conversationVariantId};
     this.reflectGamePageMode();
@@ -4884,19 +4937,25 @@ hasUnsubmittedAuthorInput(): boolean {
     if(this.mountedPageNavigation){Object.assign(this.panelState,this.mountedPageNavigation);this.surfaceRuntime.sync(this.panelState);this.surfaceRuntime.markMounted();}
     throw new NextGamePagePreparationError(error);
   }
-  applyMountedNextPageTheme(context=this.createNextGamePageContext()):void{
-    const page=this.root.querySelector<HTMLElement>('[data-game-page-renderer="next"][data-game-page="records"]');
-    if(!page||this.gamePageRenderer!=='next')return;
-    const vars=buildNextPagePaint(context);
+  applyMountedNextPageTheme(context?:UIContext):void{
+    const scope=this.mountedNextPage,page=scope?.root;
+    if(!scope||!page||!this.root.contains(page)||this.gamePageRenderer!=='next')return;
+    const ctx=context??this.createNextGamePageContext();
+    const vars=buildNextPagePaint(ctx);
     applyNextPagePaint(page,vars);
-    for(const portal of this.root.ownerDocument.querySelectorAll<HTMLElement>('[data-next-page-portal="records"]'))applyNextPagePaint(portal,vars);
-    this.themeSource='Next · 记录页';
-    this.themeTool.publish(true,this.themeSource,css(context.next!.root.roles.primary.value),this.themeSession.raw(undefined,true),[],true);
+    if(scope.portal?.isConnected)applyNextPagePaint(scope.portal,vars);
+    else scope.portal=undefined;
+    this.themeSource='Next · '+(page.querySelector('h1')?.textContent??'游戏页面');
+    this.themeTool.publish(true,this.themeSource,css(ctx.next!.root.roles.primary.value),this.themeSession.raw(undefined,true),[],true);
   }
-  decorateGamePagePortal(panel:HTMLElement):void{
-    if(this.gamePageRenderer==='next')paintNextPagePortal(panel,buildNextPagePaint(this.createNextGamePageContext()));
+  gamePagePortalDecorator():((panel:HTMLElement)=>void)|undefined{
+    const scope=this.mountedNextPage, page=this.mountedGamePage;
+    if(!scope||page?.renderer!=='next')return;
+    return panel=>{
+      if(this.mountedNextPage!==scope||!scope.root||!this.root.contains(scope.root))return;
+      scope.portal=paintNextPagePortal(panel,buildNextPagePaint(this.createNextGamePageContext()),gamePageKey(page.route));
+    };
   }
-
   readonly themeTool = new ThemeTool();
   requestThemePipeline(next: boolean): void {
     if(this.destroyed||this.packInteractionBlocked())throw Error('当前无法切换管线');
@@ -4924,10 +4983,10 @@ hasUnsubmittedAuthorInput(): boolean {
   }
   requestThemeRecipe(recipe?: Recipe, palette?:readonly Slot[]):void {
     if(this.destroyed){if(recipe)throw Error('当前页面已关闭');return;}
-    if(this.gamePageRenderer==='next'){
-      const previous=[this.nextPageRecipe,this.nextPagePalette] as const;
-      this.nextPageRecipe=recipe;this.nextPagePalette=palette;
-      try{this.applyMountedNextPageTheme();}catch(error){[this.nextPageRecipe,this.nextPagePalette]=previous;throw error;}
+    if(this.mountedNextPage&&this.gamePageRenderer==='next'){
+      const scope=this.mountedNextPage, previous=[scope.recipe,scope.palette] as const;
+      scope.recipe=recipe;scope.palette=palette;
+      try{this.applyMountedNextPageTheme();}catch(error){[scope.recipe,scope.palette]=previous;throw error;}
       return;
     }
     if(!this.nextTheme){if(recipe)throw Error('当前页面不使用 Next 配色');return;}

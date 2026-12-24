@@ -4,6 +4,10 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0785-next-hud-proof]] | 人工体验验收 |
+| [[ai/plan/task-0784-next-page-hud]] | 人工体验验收 |
+| [[ai/plan/task-0783-next-page-handoff]] | 人工体验验收 |
+| [[ai/plan/task-0782-next-game-paint]] | 人工体验验收 |
 | [[ai/plan/task-0781-game-page-acceptance]] | 人工体验验收 |
 | [[ai/plan/task-0780-game-page-records]] | 人工体验验收 |
 | [[ai/plan/task-0779-game-page-paint]] | 人工体验验收 |

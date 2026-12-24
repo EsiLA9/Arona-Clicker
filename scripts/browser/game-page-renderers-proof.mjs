@@ -7,19 +7,20 @@ import {enterOffice} from './editor-theme-proof.mjs';
 export async function runGamePageRenderersProof(api) {
   const {send,evaluate,wait,clickVisible}=api;
   const evidence=[];
+  const hud='[data-next-game-hud]', bag=hud+' [data-service=inventory]', menuToggle=hud+' [data-next-hud-menu-toggle]', menu=hud+' [data-next-hud-menu]';
   const exists=selector=>evaluate('Boolean(document.querySelector('+JSON.stringify(selector)+'))');
   const settle=()=>evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
   const read=()=>evaluate(`(()=>{
     const app=document.querySelector('#app');
-    const root=document.querySelector('[data-game-page-renderer="next"][data-game-page="records"]:not(#app)');
+    const root=document.querySelector('[data-next-page-root][data-game-page="records"]');
     const rect=root?.getBoundingClientRect();
-    const recordVars=element=>element?Array.from(element.style).filter(key=>key.startsWith('--record-')).sort():[];
+    const gameVars=element=>element?Array.from(element.style).filter(key=>key.startsWith('--game-')).sort():[];
     return {renderer:app?.dataset.gamePageRenderer,preference:app?.dataset.gamePagePreference,
       page:app?.dataset.gamePage,recordsRoot:Boolean(root),globalScanner:document.documentElement.hasAttribute('data-theme-next'),
       count:document.querySelector('[data-records-character-count]')?.textContent?.trim(),
       counts:Object.fromEntries(Array.from(document.querySelectorAll("[data-records-count]"),el=>[el.dataset.recordsCount,el.textContent.trim()])),groups:document.querySelectorAll('[data-achievement-groups]').length,
-      portals:document.querySelectorAll('[data-next-page-portal=records]').length,
-      globalVars:recordVars(document.documentElement),appVars:recordVars(app),localVars:recordVars(root),
+      portals:document.querySelectorAll('[data-next-page-portal]').length,
+      globalVars:gameVars(document.documentElement),appVars:gameVars(app),localVars:gameVars(root),
       viewport:{width:innerWidth,height:innerHeight},rect:rect?{x:rect.x,y:rect.y,width:rect.width,height:rect.height}:null,
       scroll:{document:document.documentElement.scrollWidth,app:app?.scrollWidth},
       activeInit:__ui.game.state.activeInit};
@@ -62,25 +63,117 @@ export async function runGamePageRenderersProof(api) {
     await clickVisible('.theme-lab [data-close]');
     await settle();
   }
-  const route=name=>clickVisible('[data-service='+name+']');
+  const route=async name=>{
+    if((name==='saves'||name==='settings')&&await exists(hud)){
+      if(!await exists(menu+':not([hidden])'))await clickVisible(menuToggle);
+      return clickVisible(menu+' [data-service='+name+']');
+    }
+    return clickVisible('[data-service='+name+']');
+  };
+  const rectOf=selector=>evaluate('(()=>{const e=document.querySelector('+JSON.stringify(selector)+');if(!e)return null;const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom};})()');
+  const hudPaint=prototype=>evaluate(`(()=>{
+    const root=document.querySelector('${prototype?'.gameHud:not(.floating)':'[data-next-game-hud]'}');
+    const round=root.querySelector('${prototype?'.hudRound':'.next-hud-round'}'),heading=root.querySelector('h1'),symbol=round.querySelector('svg');
+    const icon=root.querySelector('${prototype?'.hudIcon':'.next-hud-icon'} svg'),r=round.getBoundingClientRect(),hr=root.getBoundingClientRect();
+    const rs=getComputedStyle(round),hs=getComputedStyle(heading),ss=getComputedStyle(symbol),is=getComputedStyle(icon);
+    return {rect:{x:r.x,y:r.y,width:r.width,height:r.height},offset:{x:r.x-hr.x,y:r.y-hr.y},
+      round:{background:rs.backgroundColor,border:rs.borderTopWidth,borderColor:rs.borderTopColor,radius:rs.borderRadius,shadow:rs.boxShadow,color:rs.color},
+      heading:hs.color,underline:getComputedStyle(heading,'::after').backgroundColor,
+      svg:{color:ss.color,stroke:ss.stroke},actionSvg:{color:is.color,stroke:is.stroke}};
+  })()`);
+  const luminance=color=>{
+    const m=/^rgba?\((\d+(?:\.\d+)?)[, ]+\s*(\d+(?:\.\d+)?)[, ]+\s*(\d+(?:\.\d+)?)(?:[, /]+\s*([\d.]+))?\)$/.exec(color);
+    assert.ok(m&&(!m[4]||Number(m[4])>.95),'not an opaque RGB color: '+color);
+    return .2126*Number(m[1])+.7152*Number(m[2])+.0722*Number(m[3]);
+  };
+  function assertHudPaint(paint){
+    assert.ok(Math.abs(paint.rect.width-49)<1&&Math.abs(paint.rect.height-49)<1,'round return control is not 49×49');
+    assert.equal(paint.round.border,'3px','round return lacks its 3px rim');
+    assert.equal(paint.round.radius,'50%','return control not circular');
+    assert.ok(luminance(paint.round.background)<130,'round return background is not dark');
+    assert.ok(luminance(paint.round.borderColor)>180,'round return rim is not light');
+    assert.notEqual(paint.round.shadow,'none','round return shadow missing');
+    assert.ok(luminance(paint.svg.color)>180,'round arrow not light');
+    assert.equal(paint.svg.color,paint.round.color,'round SVG does not inherit actual foreground');
+    assert.equal(paint.actionSvg.color,paint.heading,'HUD action icon color does not follow title');
+  }
+  const at=async selector=>{
+    const r=await rectOf(selector);assert.ok(r&&r.width>0&&r.height>0,'no visible geometry for '+selector);
+    return {x:r.x+r.width/2,y:r.y+r.height/2};
+  };
+  const move=async selector=>send('Input.dispatchMouseEvent',{type:'mouseMoved',...await at(selector)});
+  async function clickSvg(selector){
+    const point=await evaluate('(()=>{const button=document.querySelector('+JSON.stringify(selector)+');const r=button?.getBoundingClientRect();if(!r)return null;for(let y=Math.ceil(r.top);y<r.bottom;y++)for(let x=Math.ceil(r.left);x<r.right;x++){const hit=document.elementFromPoint(x+.5,y+.5);if(hit?.matches("svg path, svg rect, svg circle, svg line, svg polyline, svg polygon")&&button.contains(hit))return{x:x+.5,y:y+.5};}return null;})()');
+    assert.ok(point,'SVG hit target missing: '+selector);
+    await send('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
+    await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...point});
+    await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...point});
+  }
+  async function hoverProof(selector,label){
+    await move(selector);
+    const tipSelector=selector+' [data-next-hud-tip]:not([hidden])';
+    await wait(()=>exists(tipSelector),'missing hover hint '+label);
+    await settle();
+    const button=await rectOf(selector),tip=await rectOf(tipSelector);
+    const visible=await evaluate('Array.from(document.querySelectorAll("[data-next-hud-tip]:not([hidden])"),e=>e.textContent.trim())');
+    assert.deepEqual(visible,[label],'rapid hover left a stale hint');
+    assert.ok(Math.abs(button.width-40)<1&&Math.abs(button.height-39)<1,'HUD icon size');
+    assert.ok(tip.width>0&&tip.height>0&&tip.x>=0&&tip.right<=(await read()).viewport.width+1,'hint not visible/in viewport');
+    const expectedLeft=Math.min(Math.max(0,button.x+button.width/2-tip.width/2),(await read()).viewport.width-tip.width);
+    assert.ok(Math.abs(tip.x-expectedLeft)<8,'hint not centered under its button');
+    assert.ok(tip.y>=button.bottom-1&&tip.y-button.bottom<=16,'hint is not directly below its button');
+    const style=await evaluate('(()=>{const e=document.querySelector('+JSON.stringify(tipSelector)+');const s=getComputedStyle(e);return {radius:s.borderRadius,pointerEvents:s.pointerEvents,boxShadow:s.boxShadow};})()');
+    assert.equal(style.pointerEvents,'none','hint intercepts mouse input');
+    return {button,tip,visible,style};
+  }
   const returnGame=async()=>route('game');
   const enterRecords=async()=>{await route('settings');await route('records');};
 
+  const wide={width:1418,height:902,deviceScaleFactor:1,mobile:false};
+  await send('Emulation.setDeviceMetricsOverride',wide);
   await enterOffice(api);
   await screenshot('01-office-default',await expectPage('legacy','legacy'));
   await prefer('next');
   await screenshot('02-office-next-preference-fallback',await expectPage('legacy','next'));
   await enterRecords();
   const next=await expectPage('next','next',true);
-  for(const selector of ['[data-service=game]','[data-service=settings]','[data-service=saves]','[data-theme-lab]','#collection-modal'])assert.ok(await exists(selector),'missing action '+selector);
-  await screenshot('03-records-next',next);
+  for(const selector of ['[data-service=game]','[data-service=inventory]','[data-service=settings]','[data-service=saves]','[data-theme-lab]','#collection-modal',hud,menuToggle])assert.ok(await exists(selector),'missing action '+selector);
+  const defaultHud=await hudPaint(false);assertHudPaint(defaultHud);
+  await screenshot('03-records-next',{...next,hudPaint:defaultHud});
+  const hudRect=await rectOf(hud);
+  assert.ok(Math.abs(hudRect.height-55)<1,'HUD common topbar height');
+  const bagHover=await hoverProof(bag,'背包');
+  await screenshot('03c-records-hud-bag-hover',{...await read(),bagHover});
+  const menuHover=await hoverProof(menuToggle,'功能菜单');
+  await screenshot('03d-records-hud-menu-hover',{...await read(),menuHover});
+  await move(bag);await move(menuToggle);await move(bag);
+  await hoverProof(bag,'背包');
+  await clickSvg(menuToggle);
+  await wait(()=>exists(menu+':not([hidden])'),'HUD menu not opened by SVG click');
+  assert.equal(await evaluate('document.querySelector('+JSON.stringify(menuToggle)+').getAttribute("aria-expanded")'),'true');
+  assert.equal(await evaluate('document.querySelectorAll('+JSON.stringify(menu+':not([hidden])')+').length'),1,'multiple HUD menus');
+  assert.equal(await evaluate('document.querySelectorAll("[data-next-hud-tip]:not([hidden])").length'),0,'tooltip hovered over open menu');
+  await screenshot('03e-records-hud-menu-open',await read());
+  await clickVisible('.next-records-intro h2');
+  await wait(()=>exists(menu+'[hidden]'),'outside click did not dismiss HUD menu');
+  await evaluate("window.__hudTrustedClicks=[];document.addEventListener('click',e=>{const button=e.target.closest('[data-next-game-hud] [data-service=inventory]');if(button)window.__hudTrustedClicks.push({trusted:e.isTrusted,svg:e.target.matches('svg path,svg rect,svg circle,svg line,svg polyline,svg polygon')});},{capture:true,once:false})");
+  await clickSvg(bag);
+  await wait(()=>evaluate('__ui.panelState.service==="inventory"'),'HUD bag SVG did not navigate to actual inventory');
+  const inventory=await expectPage('legacy','next');
+  assert.deepEqual(await evaluate('window.__hudTrustedClicks'),[{trusted:true,svg:true}],'bag click was duplicated or not delivered through SVG');
+  await screenshot('03f-inventory-fallback',inventory);
+  await clickVisible('.inventory-trace [data-service=game]');
+  await screenshot('03g-inventory-back-game',await expectPage('legacy','next'));
+  await enterRecords();
+  const afterBag=await expectPage('next','next',true);
+  assert.deepEqual(afterBag.counts,next.counts,'inventory roundtrip changed records data');
   const paintShape=()=>evaluate(`(()=>{
     const main=document.querySelector('.next-records'), card=main.querySelector('.next-records-intro');
     const style=getComputedStyle(card), rect=card.getBoundingClientRect();
-    return {primary:main.style.getPropertyValue('--record-primary'),background:style.backgroundColor,
+    return {primary:main.style.getPropertyValue('--game-primary'),background:style.backgroundColor,
       shape:{radius:style.borderRadius,width:rect.width,height:rect.height,x:rect.x,y:rect.y}};
   })()`);
-  const beforePaint=await paintShape();
+  const beforePaint=await paintShape(),beforeHud=await hudPaint(false);assertHudPaint(beforeHud);
   await openTheme();
   await clickVisible('.theme-lab [data-recipe-open]');
   await clickVisible('.theme-lab [data-live-preview]');
@@ -89,21 +182,46 @@ export async function runGamePageRenderersProof(api) {
   await key('Home',36);await key('ArrowDown',40);await key('ArrowDown',40);await key('Enter',13);
   await wait(()=>evaluate("document.querySelector('.theme-lab [data-palette]')?.value==='yellow'"),'native palette selection did not reach yellow');
   await wait(async()=>{const current=await paintShape();return current.primary!==beforePaint.primary&&current.background!==beforePaint.background;},'Next page paint did not update');
-  const replacement=await paintShape();
+  const replacement=await paintShape(),yellowHud=await hudPaint(false);assertHudPaint(yellowHud);
+  assert.deepEqual(yellowHud.rect,beforeHud.rect,'palette changed round geometry');
+  assert.notEqual(yellowHud.round.background,beforeHud.round.background,'palette did not change round background');
+  assert.notEqual(yellowHud.heading,beforeHud.heading,'palette did not change HUD heading');
+  assert.notEqual(yellowHud.actionSvg.color,beforeHud.actionSvg.color,'palette did not change action SVG color');
   assert.deepEqual(replacement.shape,beforePaint.shape,'theme replacement changed card geometry');
-  await screenshot('03b-records-palette-yellow',{...(await expectPage('next','next',true)),beforePaint,replacement});
+  await screenshot('03b-records-palette-yellow',{...(await expectPage('next','next',true)),beforePaint,replacement,beforeHud,yellowHud});
+  // Move the independent experiment panel away rather than modifying game state, and open
+  // the real collection while the yellow draft is live. Its modal paint follows its owner.
+  const grip=await at('.theme-lab [data-grip]');
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',...grip});
+  await send('Input.dispatchMouseEvent',{type:'mousePressed',...grip,button:'left',buttons:1,clickCount:1});
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:48,y:grip.y,button:'left',buttons:1});
+  await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:48,y:grip.y,button:'left',buttons:0,clickCount:1});
+  await settle();
+  await clickVisible('#collection-modal');
+  await wait(()=>exists('[data-next-page-portal]'),'yellow collection portal not mounted');
+  const yellowPortal=await evaluate(`(()=>{
+    const root=document.querySelector('[data-next-page-portal]'),panel=root.querySelector('.modal-panel'),style=getComputedStyle(panel);
+    return {primary:root.style.getPropertyValue('--game-primary'),background:style.backgroundColor,ink:style.color,
+      paper:root.style.getPropertyValue('--game-paper'),paperInk:root.style.getPropertyValue('--game-paper-ink')};
+  })()`);
+  assert.equal(yellowPortal.primary,replacement.primary,'portal did not inherit the live yellow palette');
+  assert.equal(yellowPortal.background,replacement.background,'portal paper does not match its Next owner');
+  assert.ok(yellowPortal.ink&&yellowPortal.background!==yellowPortal.ink,'portal foreground did not render');
+  await screenshot('03h-records-collection-yellow',{...(await read()),yellowPortal});
+  await clickVisible('[data-next-page-portal] .modal-close');
+  await wait(async()=>!(await exists('[data-next-page-portal]')),'yellow collection portal did not close');
   await clickVisible('.theme-lab [data-close]');
   await wait(async()=> (await paintShape()).primary===beforePaint.primary,'closing recipe preview did not restore original colors');
   await clickVisible('#collection-modal');
-  await wait(()=>exists('[data-next-page-portal=records]'),'collection modal did not mount scoped portal');
+  await wait(()=>exists('[data-next-page-portal]'),'collection modal did not mount scoped portal');
   const portal=await read();
   assert.equal(portal.portals,1,'duplicate Next records portal');
   await screenshot('04-records-collection',portal);
-  await clickVisible('[data-next-page-portal=records] [data-collection-tab]:last-of-type');
-  assert.ok(await exists('[data-next-page-portal=records] [data-collection-character-list]'),'collection tab did not show character data');
-  await clickVisible('[data-next-page-portal=records] [data-collection-tab]:first-of-type');
-  await clickVisible('[data-next-page-portal=records] .modal-close');
-  await wait(async()=>!(await exists('[data-next-page-portal=records]')),'record portal not retired');
+  await clickVisible('[data-next-page-portal] [data-collection-tab]:last-of-type');
+  assert.ok(await exists('[data-next-page-portal] [data-collection-character-list]'),'collection tab did not show character data');
+  await clickVisible('[data-next-page-portal] [data-collection-tab]:first-of-type');
+  await clickVisible('[data-next-page-portal] .modal-close');
+  await wait(async()=>!(await exists('[data-next-page-portal]')),'record portal not retired');
   await expectPage('next','next',true);
 
   await send('Emulation.setDeviceMetricsOverride',{width:960,height:480,deviceScaleFactor:1,mobile:false});
@@ -117,7 +235,8 @@ export async function runGamePageRenderersProof(api) {
   const afterScroll=await evaluate("document.querySelector('[data-next-records-scroll]').scrollTop");
   assert.ok(afterScroll>beforeScroll,'records viewport did not scroll');
   await screenshot('05-records-narrow',{...narrow,beforeScroll,afterScroll});
-  await send('Emulation.clearDeviceMetricsOverride');
+  await hoverProof(menuToggle,'功能菜单');
+  await send('Emulation.setDeviceMetricsOverride',wide);
   await route('saves');
   await screenshot('06-saves-fallback',await expectPage('legacy','next'));
   await route('settings');
@@ -138,5 +257,33 @@ export async function runGamePageRenderersProof(api) {
   const last=await expectPage('legacy','next');
   assert.equal(last.activeInit,next.activeInit,'renderer navigation changed active game');
   await screenshot('10-office-return',last);
+  // Same Chrome viewport, production build's untouched Afterclass input. The
+  // runner uses a fresh profile, so the prototype has its own initial run.
+  assert.equal(api.watched.filter(row=>row.exceptionDetails).length,0,'formal page produced uncaught exceptions');
+  const prototypeUrl=await evaluate('location.origin+"/prototypes/afterclass/index.html"');
+  await send('Page.navigate',{url:prototypeUrl});
+  await wait(()=>exists('.gameHud:not(.floating)'),'Afterclass standard HUD not visible',10000);
+  await settle();
+  const prototypeState=await evaluate(`(()=>{
+    const hud=document.querySelector('.gameHud:not(.floating)'),r=hud.getBoundingClientRect();
+    return {url:location.href,viewport:{width:innerWidth,height:innerHeight},hud:{x:r.x,y:r.y,width:r.width,height:r.height},screen:hud.dataset.screen};
+  })()`);
+  assert.equal(prototypeState.viewport.width,wide.width);
+  assert.equal(prototypeState.viewport.height,wide.height);
+  assert.ok(Math.abs(prototypeState.hud.height-hudRect.height)<1,'prototype and production HUD heights differ');
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:wide.width/2,y:wide.height/2});
+  await settle();
+  const prototypeHud=await hudPaint(true);assertHudPaint(prototypeHud);
+  assert.ok(Math.abs(prototypeHud.offset.x-defaultHud.offset.x)<1&&Math.abs(prototypeHud.offset.y-defaultHud.offset.y)<1,'prototype and formal round control positions differ');
+  const comparison={formal:defaultHud,prototype:prototypeHud,formalImage:'.test-artifacts/game-page-renderers-03-records-next.png',prototypeImage:'.test-artifacts/game-page-renderers-11-prototype-hud.png'};
+  const capturePrototype=async name=>screenshot(name,{...prototypeState,comparison});
+  await capturePrototype('11-prototype-hud');
+  await move('.gameHud [data-act=bag]');
+  await capturePrototype('12-prototype-bag-hover');
+  await move('.gameHud [data-act=menu]');
+  await capturePrototype('13-prototype-menu-hover');
+  await clickSvg('.gameHud [data-act=menu]');
+  await wait(()=>exists('#hudMenu:not([hidden])'),'prototype menu did not open');
+  await capturePrototype('14-prototype-menu-open');
   await writeFile('.test-artifacts/game-page-renderers-proof.json',JSON.stringify(evidence,null,2));
 }

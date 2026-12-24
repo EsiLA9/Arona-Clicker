@@ -17,7 +17,7 @@ import { bindTopBarActions } from './controller-actions-topbar';
 import { bindThemeActions } from './controller-actions-theme';
 import { bindEntityPresentationActions } from './controller-actions-presentation';
 import { syncOuterBackground } from '../presentation/outer-background';
-import { selectGamePage } from '../workspace/game-page-renderers';
+import type { GamePageResolution } from '../workspace/game-page-renderers';
 
 /** Init 选择界面模式：由当前流程决定（新建 vs 重启/重选），替代从 activeInit 推断。 */
 export function initSelectMode(ctrl: UIController): InitSelectMode {
@@ -36,7 +36,8 @@ export function renderSelectorPage(ctrl: UIController, initialKind: SelectorNode
   const overview = ctrl.root.querySelector<HTMLElement>('[data-selector-init-overview]');
   const overviewInitId = initialKind === 'init' && overview && !overview.hidden
     ? ctrl.selectorPage.previewedInitId : null;
-  const page=selectGamePage(ctrl.gamePagePreference,{kind:'game'});
+  // The selector is not the in-world game route; it remains Legacy even when that route is later migrated.
+  const page:GamePageResolution={renderer:'legacy',preference:ctrl.gamePagePreference,route:{kind:'game'}};
   const context = createUIContext(
     ctrl.game,
     selectorBaseBackgroundView(ctrl),

@@ -1,0 +1,163 @@
+// @vitest-environment happy-dom
+import { expect, it, vi } from 'vitest';
+import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-instance';
+import { defaultDatapack } from '../../../src/arona-clicker/content/default-datapack';
+import { UIController } from '../../../src/ui/controller/controller';
+import { resolveAppRoute } from '../../../src/ui/components/shared/app-shell';
+import { gamePageRenderers, type GamePageKey, type NextGamePage } from '../../../src/ui/workspace/game-page-renderers';
+import '../../../src/ui/runtime/service-definitions';
+
+const records = {kind:'service',page:'records'} as const;
+const main = {kind:'area',areaId:'base:area:schale_main'} as const;
+const library = {kind:'area',areaId:'base:area:schale_library'} as const;
+const palette = [{id:'handoff-preview-primary',role:'primary' as const,color:{kind:'literal' as const,hex:'#b52840'}}];
+const primary = (root:HTMLElement)=>root.style.getPropertyValue('--game-primary');
+
+it('hands a real Next page across implementations, route parameters and Legacy without leaking previews or portals',async()=>{
+  const registry=gamePageRenderers as Partial<Record<GamePageKey,NextGamePage>>;
+  const original=registry.area;
+  const host=document.body.appendChild(document.createElement('main'));
+  const game=new GameInstance();
+  let ui:UIController|undefined;
+  let rejectArea=false;
+  registry.area={render(ctx,_state,route){
+    if(rejectArea)throw Error('controlled Next preparation failure');
+    if(route.kind!=='area')throw Error('unexpected route');
+    return '<section data-test-area="'+ctx.escapeHtml(route.areaId)+'"><h1>'+ctx.escapeHtml(ctx.nameOf('area',route.areaId))+'</h1></section>';
+  }};
+  try{
+    game.init([structuredClone(defaultDatapack)]);
+    game.inits.startNewGame('base:init:schale_office');
+    game.storyService.resetPlayback();
+    ui=new UIController(game,host);
+    ui.mount();ui.commands.stop();ui.render();
+    const ctrl=ui;
+    expect(ctrl.gamePageRenderer).toBe('legacy');
+    const page=(key:string)=>{
+      const node=host.querySelector<HTMLElement>('[data-next-page-root]');
+      expect(node?.dataset.gamePageKey).toBe(key);
+      expect(node?.dataset.gamePageRenderer).toBe('next');
+      expect(primary(node!)).not.toBe('');
+      return node!;
+    };
+    const enter=(route:typeof records|typeof main|typeof library)=>{
+      ctrl.enterWorkspaceRoute(route);
+      ctrl.render();
+    };
+    const collection=()=>{
+      host.querySelector<HTMLButtonElement>('#collection-modal')!.click();
+      const portal=document.querySelector<HTMLElement>('.app-modal[data-next-page-portal="service:records"]');
+      expect(portal).not.toBeNull();
+      return portal!;
+    };
+    const probe=document.createElement('div');
+    probe.className='app-modal';
+    const probePanel=probe.appendChild(document.createElement('div'));
+    probePanel.className='modal-panel';
+
+    // Real records page is mounted via the formal service selector.
+    ctrl.navigateToService('records');ctrl.render();
+    ctrl.requestThemePipeline(true);
+    const a=page('service:records'), base=primary(a), scroll=a.querySelector<HTMLElement>('[data-next-records-scroll]')!;
+    scroll.scrollTop=24;
+    ctrl.requestThemeRecipe(undefined,palette);
+    const preview=primary(a);
+    expect(page('service:records')).toBe(a);
+    expect(scroll.scrollTop).toBe(24);
+    expect(preview).not.toBe(base);
+    const aPortal=collection(), staleA=ctrl.gamePagePortalDecorator()!;
+    expect(primary(aPortal)).toBe(preview);
+    expect(ctrl.modal.isOpen()).toBe(true);
+
+    // Preparation fails before commit: page, route, preview and the actual collection portal survive.
+    rejectArea=true;enter(main);
+    expect(resolveAppRoute(ctrl.panelState)).toEqual(records);
+    expect(page('service:records')).toBe(a);
+    expect(primary(a)).toBe(preview);
+    expect(aPortal.isConnected).toBe(true);
+    expect(ctrl.modal.isOpen()).toBe(true);
+    expect(primary(aPortal)).toBe(preview);
+    rejectArea=false;
+
+    // This is another actual route, with a temporary implementation for the capability contract only.
+    enter(main);
+    const b=page('area');
+    expect(b.dataset.testArea).toBe(main.areaId);
+    expect(a.isConnected).toBe(false);
+    expect(aPortal.isConnected).toBe(false);
+    expect(ctrl.modal.isOpen()).toBe(false);
+    expect(primary(b)).toBe(base);
+    staleA(probePanel);
+    expect(probe.hasAttribute('data-next-page-portal')).toBe(false);
+    expect(primary(probe)).toBe('');
+
+    // The second page opts out of retained refresh. Same route rebuilds, preserving only its own preview.
+    ctrl.requestThemeRecipe(undefined,palette);
+    expect(primary(b)).toBe(preview);
+    ctrl.render();
+    const rebuiltB=page('area');
+    expect(rebuiltB).not.toBe(b);
+    expect(primary(rebuiltB)).toBe(preview);
+    const staleB=ctrl.gamePagePortalDecorator()!;
+    const bPanel=ctrl.modal.open({title:'Area contract',body:'<p>Temporary test portal</p>',
+      mount:candidate=>{staleB(candidate.panel);candidate.publish();}});
+    const bPortal=bPanel.closest<HTMLElement>('.app-modal')!;
+    expect(bPortal.dataset.nextPagePortal).toBe('area');
+    expect(primary(bPortal)).toBe(preview);
+
+    // Queue a real lab preview but navigate before its frame: it must never write to C.
+    ctrl.themeTool.open(ctrl);
+    const lab=ctrl.themeTool.panel!;
+    lab.querySelector<HTMLButtonElement>('[data-recipe-open]')!.click();
+    const live=lab.querySelector<HTMLInputElement>('[data-live-preview]')!;
+    live.click();
+    const select=lab.querySelector<HTMLSelectElement>('[data-palette]')!;
+    select.value='yellow';select.dispatchEvent(new Event('change'));
+    const recipe=vi.spyOn(ctrl,'requestThemeRecipe');
+    // Same renderer kind but different route parameter is a distinct appearance lifetime.
+    enter(library);
+    const c=page('area');
+    await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
+    expect(recipe.mock.calls.filter(([draft,slots])=>draft||slots)).toHaveLength(0);
+    recipe.mockRestore();
+    ctrl.themeTool.close();
+    expect(c.dataset.testArea).toBe(library.areaId);
+    expect(primary(c)).toBe(base);
+    expect(bPortal.isConnected).toBe(false);
+    staleB(probePanel);
+    expect(probe.hasAttribute('data-next-page-portal')).toBe(false);
+    expect(primary(probe)).toBe('');
+
+    // Back to records must not carry any temporary area or old records recipe.
+    enter(records);
+    const returned=page('service:records');
+    expect(returned).not.toBe(a);
+    expect(primary(returned)).toBe(base);
+
+    ctrl.requestThemeRecipe(undefined,palette);
+    const returnPortal=collection(), staleReturned=ctrl.gamePagePortalDecorator()!;
+    expect(primary(returnPortal)).toBe(preview);
+    ctrl.requestThemePipeline(false);
+    expect(ctrl.gamePageRenderer).toBe('legacy');
+    expect(host.querySelector('[data-next-page-root]')).toBeNull();
+    expect(returnPortal.isConnected).toBe(false);
+    expect(resolveAppRoute(ctrl.panelState)).toEqual(records);
+    staleReturned(probePanel);
+    expect(probe.hasAttribute('data-next-page-portal')).toBe(false);
+    ctrl.requestThemePipeline(true);
+    expect(primary(page('service:records'))).toBe(base);
+
+    // Actual unregistered service follows Legacy, while preferred Next survives its return.
+    ctrl.navigateToService('saves');ctrl.render();
+    expect(ctrl.gamePagePreference).toBe('next');
+    expect(ctrl.gamePageRenderer).toBe('legacy');
+    ctrl.navigateToService('records');ctrl.render();
+    expect(primary(page('service:records'))).toBe(base);
+  }finally{
+    ui?.destroy();
+    game.dispose();
+    host.remove();
+    if(original)registry.area=original;
+    else delete registry.area;
+  }
+});

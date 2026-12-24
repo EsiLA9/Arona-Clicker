@@ -5,7 +5,7 @@
 // ============================================================
 
 import type { SaveData } from '../../arona-clicker/contracts/runtime/save-data';
-import { createUIContext, formatNumber } from '../runtime/context';
+import { createUIContext } from '../runtime/context';
 import type { ChatEntry } from '../components/story/story';
 import { createWorkspaceNavigation } from '../workspace/workspace-router';
 
@@ -19,9 +19,7 @@ import {
   getStoryReveal,
 } from '../components/tooltip/tooltip';
 import type { UIController } from './controller';
-import { achievementShape, renderAchievementGroups } from '../components/shared/service-workspace';
-import { renderNextAchievementGroups } from '../components/shared/next-records-page';
-import { patchEditorDOM } from '../workspace/editor-dom';
+import { refreshRecordAchievementGroups, renderAchievementGroups } from '../components/shared/service-workspace';
 
 /** 揭示状态指纹：计算全部实体（Spot / Enhancement / Init / Area / Story）的当前揭示级别。 */
 export function computeRevealFingerprint(ctrl: UIController): string {
@@ -78,41 +76,15 @@ export function refreshRevealIfChanged(ctrl: UIController): void {
   }
 }
 
-/** Update only the mounted Records group, leaving the service shell and controls in place. */
+/** Update the owned Records projection, never a retired page. */
 export function refreshAchievementRows(ctrl: UIController): boolean {
-  if (!ctrl.started || ctrl.panelState.service !== 'records') return false;
-  const next=ctrl.root.querySelector('[data-game-page-renderer="next"][data-game-page="records"]');
-  const groups = ctrl.root.querySelector<HTMLElement>(next?'[data-game-page="records"] [data-achievement-groups]':'[data-workspace-frame="service-records"] [data-achievement-groups]');
-  if (!groups?.isConnected) return false;
-  const items = ctrl.game.getAchievementView();
-  if (groups.dataset.achievementShape !== achievementShape(ctrl.game.registry, items)) {
-    const active = groups.ownerDocument.activeElement;
-    const template = groups.ownerDocument.createElement('template');
-    template.innerHTML = (next?renderNextAchievementGroups:renderAchievementGroups)(createUIContext(ctrl.game),items);
-    patchEditorDOM(groups, template.content.firstElementChild as HTMLElement,
-      removed => ctrl.popovers.dismissBeforeRootMutation(removed));
-    if (active instanceof HTMLElement && active.isConnected && groups.contains(active)
-      && groups.ownerDocument.activeElement !== active) active.focus({ preventScroll:true });
-    return true;
-  }
-  const byId = new Map(items.map(item => [item.id, item]));
-  const set = (row: HTMLElement, selector: string, value: string) => {
-    const text = row.querySelector(selector)?.firstChild;
-    if (text?.nodeType === Node.TEXT_NODE && text.nodeValue !== value) text.nodeValue = value;
-  };
-  for (const row of groups.querySelectorAll<HTMLElement>('[data-achievement-id]')) {
-    const item = byId.get(row.dataset.achievementId ?? '');
-    if (!item) continue;
-    set(row, '[data-achievement-status]', item.completed ? '已完成' : '未完成');
-    if(next)row.querySelector('[data-achievement-status]')?.classList.toggle('is-achieved',item.completed);
-    if (!item.progress) continue;
-    set(row, '[data-achievement-progress-current]', formatNumber(item.progress.current));
-    set(row, '[data-achievement-progress-comparison]', item.progress.comparator === '>=' ? '≥' : '>');
-    set(row, '[data-achievement-progress-target]', formatNumber(item.progress.target));
-  }
-  return true;
+  if(!ctrl.started||ctrl.panelState.service!=='records')return false;
+  if(ctrl.gamePageRenderer==='next')return ctrl.refreshMountedNextGamePage();
+  return refreshRecordAchievementGroups(
+    ctrl.root.querySelector<HTMLElement>('[data-workspace-frame="service-records"] [data-achievement-groups]'),
+    createUIContext(ctrl.game),renderAchievementGroups,node=>ctrl.popovers.dismissBeforeRootMutation(node),
+  );
 }
-
 /**
  * 轻量刷新：每 Tick 只更新资源数字节点，不重建 #app DOM。
  * 这样聊天流等区域的滚动位置与交互不受 Tick 干扰。

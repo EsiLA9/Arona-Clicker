@@ -1,3 +1,4 @@
+import { patchEditorDOM } from '../../workspace/editor-dom';
 import { packSelectionHelp, renderPackWorkStatus } from '../../workspace/pack-work-state';
 import { collectedCharacterCount } from '../character/character-history';
 import { displayName } from '../../../engine/core/display-name';
@@ -258,4 +259,37 @@ export function createServiceWorkspaceFrame(ctx: UIContext, service: ServiceWork
 
 export function renderServiceWorkspace(ctx: UIContext, service: ServiceWorkspaceId, state: PanelState): string {
   return renderWorkspaceFrame(ctx, createServiceWorkspaceFrame(ctx, service, state));
+}
+
+/** Both record renderers patch the same retained achievement data; each supplies its own markup. */
+export function refreshRecordAchievementGroups(
+  groups:HTMLElement|null,ctx:UIContext,render:(ctx:UIContext,items:readonly AchievementViewItem[])=>string,
+  beforeRemove:(node:HTMLElement)=>void,
+):boolean {
+  if(!groups?.isConnected)return false;
+  const items=ctx.game.getAchievementView();
+  if(groups.dataset.achievementShape!==achievementShape(ctx.game.registry,items)){
+    const active=groups.ownerDocument.activeElement;
+    const template=groups.ownerDocument.createElement('template');
+    template.innerHTML=render(ctx,items);
+    patchEditorDOM(groups,template.content.firstElementChild as HTMLElement,beforeRemove);
+    if(active instanceof HTMLElement&&active.isConnected&&groups.contains(active)&&groups.ownerDocument.activeElement!==active)active.focus({preventScroll:true});
+    return true;
+  }
+  const byId=new Map(items.map(item=>[item.id,item]));
+  const set=(row:HTMLElement,selector:string,value:string)=>{
+    const text=row.querySelector(selector)?.firstChild;
+    if(text?.nodeType===Node.TEXT_NODE&&text.nodeValue!==value)text.nodeValue=value;
+  };
+  for(const row of groups.querySelectorAll<HTMLElement>('[data-achievement-id]')){
+    const item=byId.get(row.dataset.achievementId??'');
+    if(!item)continue;
+    set(row,'[data-achievement-status]',item.completed?'已完成':'未完成');
+    row.querySelector('[data-achievement-status]')?.classList.toggle('is-achieved',item.completed);
+    if(!item.progress)continue;
+    set(row,'[data-achievement-progress-current]',ctx.formatNumber(item.progress.current));
+    set(row,'[data-achievement-progress-comparison]',item.progress.comparator==='>='?'≥':'>');
+    set(row,'[data-achievement-progress-target]',ctx.formatNumber(item.progress.target));
+  }
+  return true;
 }

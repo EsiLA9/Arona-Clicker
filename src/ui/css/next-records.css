@@ -8,61 +8,25 @@
   min-height:0;
   min-width:0;
   overflow:hidden;
-  background:var(--record-canvas);
-  color:var(--record-canvas-ink);
+  background:var(--game-canvas);
+  color:var(--game-canvas-ink);
   font-size:14px;
 }
-.next-records-bar {
-  display:flex;
-  align-items:center;
-  flex-wrap:wrap;
-  justify-content:space-between;
-  gap:16px;
-  padding:12px clamp(16px,3vw,40px);
-  background:var(--record-panel);
-  color:var(--record-panel-ink);
-  border-bottom:1px solid var(--record-line);
-  box-shadow:0 3px 12px var(--record-shadow);
-  flex:none;
-  z-index:1;
-}
-.next-records-brand,.next-records-nav {
-  display:flex;
-  align-items:center;
-  flex-wrap:wrap;
-  gap:12px;
-}
-.next-records-brand h1,.next-records h2,.next-records h3,.next-records h4,.next-records p {
-  margin:0;
-  color:inherit;
-}
-.next-records-brand h1 {font-size:20px;line-height:1.35;font-weight:750}
-.next-records-brand small {color:var(--record-panel-muted);font-size:11px}
-.next-records :is(button,.next-records-back,.next-records-primary) {
-  background:var(--record-surface);
-  color:var(--record-surface-ink);
-  border:1px solid var(--record-line);
+.next-records h2,.next-records h3,.next-records h4,.next-records p {margin:0;color:inherit}
+.next-records-scroll button {
+  background:var(--game-surface);
+  color:var(--game-surface-ink);
+  border:1px solid var(--game-line);
   border-radius:8px;
   padding:7px 12px;
   min-height:34px;
   font:inherit;
   cursor:pointer;
 }
-.next-records button:hover:not(:disabled) {
-  background:var(--record-active);
-  color:var(--record-active-ink);
-}
-.next-records button:focus-visible,[data-next-page-portal="records"] button:focus-visible {
-  outline:2px solid var(--record-primary);
-  outline-offset:2px;
-}
-.next-records button:disabled{opacity:.65;cursor:default}
-.next-records .next-records-back{border-radius:50%;width:36px;height:36px;padding:0;font-size:20px}
-.next-records .next-records-primary,
-.next-records-nav button:is(.active,[aria-pressed="true"],[aria-current="page"]) {
-  background:var(--record-accent);
-  color:var(--record-accent-ink);
-}
+.next-records-scroll button:hover:not(:disabled){background:var(--game-active);color:var(--game-active-ink)}
+.next-records-scroll button:focus-visible,[data-next-page-portal] button:focus-visible{outline:2px solid var(--game-primary);outline-offset:2px}
+.next-records-scroll button:disabled{opacity:.65;cursor:default}
+.next-records-scroll .next-records-primary{background:var(--game-accent);color:var(--game-accent-ink)}
 .next-records-scroll {
   flex:1 1 auto;
   min-height:0;
@@ -71,7 +35,7 @@
   display:flex;
   flex-direction:column;
   gap:20px;
-  scrollbar-color:var(--record-line) transparent;
+  scrollbar-color:var(--game-line) transparent;
 }
 .next-records-scroll > * {
   width:min(100%,960px);
@@ -81,10 +45,10 @@
 .next-records-intro,.next-records-card {
   padding:clamp(16px,2.5vw,28px);
   border-radius:12px;
-  border:1px solid var(--record-line);
-  background:var(--record-panel);
-  color:var(--record-panel-ink);
-  box-shadow:0 5px 18px var(--record-shadow);
+  border:1px solid var(--game-line);
+  background:var(--game-paper);
+  color:var(--game-paper-ink);
+  box-shadow:0 5px 18px var(--game-shadow);
 }
 .next-records-intro {
   display:flex;
@@ -92,10 +56,10 @@
   gap:16px;
   align-items:center;
   justify-content:space-between;
-  border-inline-start:5px solid var(--record-primary);
+  border-inline-start:5px solid var(--game-primary);
 }
 .next-records-intro h2 {font-size:24px;margin-block:4px 6px}
-.next-records-intro :is(small,p) {color:var(--record-panel-muted)}
+.next-records-intro :is(small,p) {color:var(--game-paper-muted)}
 .next-records-heading {
   display:flex;
   align-items:baseline;
@@ -105,7 +69,7 @@
 .next-records-heading h2{font-size:18px}
 .next-records-heading h3{font-size:16px}
 .next-records-heading h4{font-size:14px}
-.next-records-heading small{color:var(--record-panel-muted)}
+.next-records-heading small{color:var(--game-paper-muted)}
 .next-records-stats {
   display:grid;
   grid-template-columns:repeat(auto-fit,minmax(128px,1fr));
@@ -115,88 +79,87 @@
 .next-records-stats > div,.next-records-group article {
   padding:14px;
   border-radius:8px;
-  background:var(--record-surface);
-  color:var(--record-surface-ink);
-  border:1px solid var(--record-line);
+  background:var(--game-surface);
+  color:var(--game-surface-ink);
+  border:1px solid var(--game-line);
 }
-.next-records-stats dt{color:var(--record-surface-muted);font-size:12px}
+.next-records-stats dt{color:var(--game-surface-muted);font-size:12px}
 .next-records-stats dd{margin:5px 0 0;font-size:24px;font-weight:750;font-variant-numeric:tabular-nums}
 .next-records-group{
   padding-top:20px;
   display:grid;
   gap:10px;
 }
-.next-records-group + .next-records-group{margin-top:12px;border-top:1px solid var(--record-line)}
-.next-records-group article p{margin-top:7px;color:var(--record-surface-muted)}
-.next-records-group article small{color:var(--record-surface-muted)}
+.next-records-group + .next-records-group{margin-top:12px;border-top:1px solid var(--game-line)}
+.next-records-group article p{margin-top:7px;color:var(--game-surface-muted)}
+.next-records-group article small{color:var(--game-surface-muted)}
 .next-records-status{
   display:inline-block;
   padding:3px 9px;
   border-radius:6px;
-  color:var(--record-active-ink);
-  background:var(--record-active);
+  color:var(--game-active-ink);
+  background:var(--game-active);
   white-space:nowrap;
   font-size:11px;
 }
 .next-records-status:is(.is-achieved,.is-done,[data-achievement-status="achieved"]){
-  color:var(--record-success-ink);
-  background:var(--record-success);
+  color:var(--game-success-ink);
+  background:var(--game-success);
 }
 
 /* The existing collection data/navigation has a Next skin only when opened by the records page. */
-.app-modal[data-next-page-portal="records"] .modal-overlay {background:var(--record-scrim)}
-.app-modal[data-next-page-portal="records"] .modal-panel {
-  background:var(--record-panel);
-  color:var(--record-panel-ink);
-  border-color:var(--record-line);
-  box-shadow:0 18px 52px var(--record-shadow);
+.app-modal[data-next-page-portal] .modal-overlay {background:var(--game-scrim)}
+.app-modal[data-next-page-portal] .modal-panel {
+  background:var(--game-paper);
+  color:var(--game-paper-ink);
+  border-color:var(--game-line);
+  box-shadow:0 18px 52px var(--game-shadow);
   border-radius:12px;
 }
-.app-modal[data-next-page-portal="records"] :is(.modal-head,.modal-body,.modal-foot) {
-  color:var(--record-panel-ink);
-  border-color:var(--record-line);
+.app-modal[data-next-page-portal] :is(.modal-head,.modal-body,.modal-foot) {
+  color:var(--game-paper-ink);
+  border-color:var(--game-line);
 }
-.app-modal[data-next-page-portal="records"] :is(.modal-close,.switch-tab) {
-  color:var(--record-surface-ink);
-  background:var(--record-surface);
-  border:1px solid var(--record-line);
+.app-modal[data-next-page-portal] :is(.modal-close,.switch-tab) {
+  color:var(--game-surface-ink);
+  background:var(--game-surface);
+  border:1px solid var(--game-line);
   border-radius:8px;
 }
-.app-modal[data-next-page-portal="records"] :is(.modal-close,.switch-tab):hover,
-html .app-modal[data-next-page-portal="records"] .switch-tab.active {
-  color:var(--record-active-ink);
-  background:var(--record-active);
-  border-color:var(--record-line);
+.app-modal[data-next-page-portal] :is(.modal-close,.switch-tab):hover,
+html .app-modal[data-next-page-portal] .switch-tab.active {
+  color:var(--game-active-ink);
+  background:var(--game-active);
+  border-color:var(--game-line);
 }
-.app-modal[data-next-page-portal="records"] :is(.coll-switch,.coll-summary,.coll-pool-head,.codex-palette) {border-color:var(--record-line)}
-.app-modal[data-next-page-portal="records"] :is(.coll-pool,.codex-color,.codex-equipment) {
-  background:var(--record-surface);
-  color:var(--record-surface-ink);
-  border:1px solid var(--record-line);
+.app-modal[data-next-page-portal] :is(.coll-switch,.coll-summary,.coll-pool-head,.codex-palette) {border-color:var(--game-line)}
+.app-modal[data-next-page-portal] :is(.coll-pool,.codex-color,.codex-equipment) {
+  background:var(--game-surface);
+  color:var(--game-surface-ink);
+  border:1px solid var(--game-line);
   border-radius:8px;
 }
-.app-modal[data-next-page-portal="records"] :is(.coll-name,.coll-count,.codex-color-title h3,.codex-equip-effects) {color:var(--record-surface-ink)}
-.app-modal[data-next-page-portal="records"] :is(.coll-meta,.index,.codex-color-id,.codex-color-desc,.codex-chip-label,.codex-equip-desc,.codex-equip-title small,.coll-entry.is-missed .coll-name,.coll-entry.is-missed .coll-mark) {color:var(--record-surface-muted)}
-.app-modal[data-next-page-portal="records"] :is(.codex-section-title,.codex-section-hint,.char-stats dt,.chat-empty) {color:var(--record-panel-muted)}
-.app-modal[data-next-page-portal="records"] :is(.char-stats dd,.coll-summary strong,.coll-summary .eyebrow) {color:var(--record-panel-ink)}
-.app-modal[data-next-page-portal="records"] .coll-entry:hover {background:none}
-.app-modal[data-next-page-portal="records"] :is(.coll-gate,.coll-entry.is-missed .coll-mark) {border-color:var(--record-line);color:var(--record-surface-ink)}
-.app-modal[data-next-page-portal="records"] :is(.coll-gate.is-open,.coll-entry.is-done .coll-mark) {background:var(--record-success);color:var(--record-success-ink);border-color:var(--record-success)}
-.app-modal[data-next-page-portal="records"] :is(.coll-gate.is-locked,.coll-gate.codex-auto) {background:var(--record-warning);color:var(--record-warning-ink);border-color:var(--record-warning)}
-.app-modal[data-next-page-portal="records"] .coll-gate.codex-defined {background:var(--record-active);color:var(--record-active-ink);border-color:var(--record-active)}
-.app-modal[data-next-page-portal="records"] .codex-color.is-active {border-color:var(--record-primary);box-shadow:none}
-.app-modal[data-next-page-portal="records"] :is(.codex-equipment.is-locked,.codex-color.is-locked) {opacity:1}
-.app-modal[data-next-page-portal="records"] :is(.equipment-avatar svg,.codex-chip-swatch,.codex-swatch) {box-shadow:inset 0 0 0 1px var(--record-line)}
-.next-records-mode {color:var(--record-panel-muted);font-weight:650;letter-spacing:.05em}
+.app-modal[data-next-page-portal] :is(.coll-name,.coll-count,.codex-color-title h3,.codex-equip-effects) {color:var(--game-surface-ink)}
+.app-modal[data-next-page-portal] :is(.coll-meta,.index,.codex-color-id,.codex-color-desc,.codex-chip-label,.codex-equip-desc,.codex-equip-title small,.coll-entry.is-missed .coll-name,.coll-entry.is-missed .coll-mark) {color:var(--game-surface-muted)}
+.app-modal[data-next-page-portal] :is(.codex-section-title,.codex-section-hint,.char-stats dt,.chat-empty) {color:var(--game-paper-muted)}
+.app-modal[data-next-page-portal] :is(.char-stats dd,.coll-summary strong,.coll-summary .eyebrow) {color:var(--game-paper-ink)}
+.app-modal[data-next-page-portal] .coll-entry:hover {background:none}
+.app-modal[data-next-page-portal] :is(.coll-gate,.coll-entry.is-missed .coll-mark) {border-color:var(--game-line);color:var(--game-surface-ink)}
+.app-modal[data-next-page-portal] :is(.coll-gate.is-open,.coll-entry.is-done .coll-mark) {background:var(--game-success);color:var(--game-success-ink);border-color:var(--game-success)}
+.app-modal[data-next-page-portal] :is(.coll-gate.is-locked,.coll-gate.codex-auto) {background:var(--game-warning);color:var(--game-warning-ink);border-color:var(--game-warning)}
+.app-modal[data-next-page-portal] .coll-gate.codex-defined {background:var(--game-active);color:var(--game-active-ink);border-color:var(--game-active)}
+.app-modal[data-next-page-portal] .codex-color.is-active {border-color:var(--game-primary);box-shadow:none}
+.app-modal[data-next-page-portal] :is(.codex-equipment.is-locked,.codex-color.is-locked) {opacity:1}
+.app-modal[data-next-page-portal] :is(.equipment-avatar svg,.codex-chip-swatch,.codex-swatch) {box-shadow:inset 0 0 0 1px var(--game-line)}
 .next-records .next-records-empty,.next-records .next-records-note {
   margin-top:14px;
   font-size:12px;
   line-height:1.65;
-  color:var(--record-panel-muted);
+  color:var(--game-paper-muted);
 }
-.app-modal[data-next-page-portal="records"] .modal-body :is(.codex-section-title,.codex-section-hint,.char-stats dt,.chat-empty) {
-  color:var(--record-panel-muted);
+.app-modal[data-next-page-portal] .modal-body :is(.codex-section-title,.codex-section-hint,.char-stats dt,.chat-empty) {
+  color:var(--game-paper-muted);
 }
-.app-modal[data-next-page-portal="records"] .modal-body :is(.coll-meta,.index,.codex-color-id,.codex-color-desc,.codex-chip-label,.codex-equip-desc,.codex-equip-title small,.coll-entry.is-missed .coll-name,.coll-entry.is-missed .coll-mark) {
-  color:var(--record-surface-muted);
+.app-modal[data-next-page-portal] .modal-body :is(.coll-meta,.index,.codex-color-id,.codex-color-desc,.codex-chip-label,.codex-equip-desc,.codex-equip-title small,.coll-entry.is-missed .coll-name,.coll-entry.is-missed .coll-mark) {
+  color:var(--game-surface-muted);
 }

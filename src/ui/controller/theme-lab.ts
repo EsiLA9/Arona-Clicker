@@ -116,6 +116,9 @@ export class ThemeTool {
     }
   }
 
+  /** Cancel the outgoing game's queued preview without restoring it onto the next owner. */
+  retireGamePagePreview():void {this.clearPreview(false);this.syncRecipeUI?.();}
+
   close() {
     this.clearPreview();
     if(this.comparisonFrame!==undefined) cancelAnimationFrame(this.comparisonFrame);

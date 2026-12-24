@@ -1,0 +1,147 @@
+/* Next game HUD, a native 55px game bar rather than a service workspace header. */
+.next-game-hud {
+  position:relative;
+  z-index:5;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex:0 0 55px;
+  height:55px;
+  min-height:55px;
+  min-width:0;
+  gap:1rem;
+  overflow:visible;
+  padding:0 1.65vw;
+  box-sizing:border-box;
+  color:var(--game-title);
+  background:
+    linear-gradient(110deg,var(--game-paper) 18%,var(--game-hud-start) 50%,transparent 82%,var(--game-paper)),
+    linear-gradient(120deg,var(--game-hud-end) 10%,var(--game-paper) 10% 90%,var(--game-hud-end) 90%);
+  border-bottom:1px solid var(--game-line);
+  box-shadow:0 2px 4px var(--game-hud-shadow);
+}
+.next-game-hud :is(.next-hud-brand,.next-hud-actions,.next-hud-round,.next-hud-icon) {
+  display:flex;
+  align-items:center;
+}
+.next-game-hud .next-hud-brand {
+  min-width:0;
+  gap:.78rem;
+}
+.next-game-hud .next-hud-brand h1 {
+  position:relative;
+  margin:0;
+  min-width:0;
+  font-size:clamp(20px,1.42vw,24px);
+  font-weight:750;
+  line-height:1.13;
+  letter-spacing:.05em;
+  color:var(--game-title);
+  white-space:nowrap;
+}
+.next-game-hud .next-hud-brand h1::after {
+  content:'';
+  position:absolute;
+  left:0;
+  bottom:-4px;
+  width:1.6em;
+  height:3px;
+  background:var(--game-title-emphasis);
+  transform:skewX(-13deg);
+}
+.next-game-hud .next-hud-actions {margin-left:auto;gap:.48rem;flex:none}
+.next-game-hud :where(.next-hud-round,.next-hud-icon,.next-hud-menu button) {
+  position:relative;
+  flex:none;
+  justify-content:center;
+  padding:0;
+  margin:0;
+  border:0;
+  border-radius:8px;
+  background:none;
+  color:var(--game-title);
+  font:inherit;
+  cursor:pointer;
+  box-shadow:none;
+  text-transform:none;
+}
+.next-game-hud .next-hud-round {
+  width:49px;
+  height:49px;
+  box-sizing:border-box;
+  border-radius:50%;
+  border:3px solid var(--game-paper);
+  background:var(--game-hud-round);
+  color:var(--game-hud-round-ink);
+  transform:translateY(8px);
+  box-shadow:0 2px 4px var(--game-hud-shadow);
+}
+.next-game-hud .next-hud-round:hover {background:var(--game-hud-round-hover);color:var(--game-hud-round-hover-ink)}
+.next-game-hud .next-hud-round:active {transform:translateY(9px)}
+.next-game-hud .next-hud-icon {
+  width:40px;
+  height:39px;
+  box-sizing:border-box;
+}
+.next-game-hud .next-hud-icon:is(:hover,[aria-expanded="true"]),.next-game-hud .next-hud-menu button:hover {
+  background:var(--game-hud-hover);
+  color:var(--game-hud-hover-ink);
+}
+.next-game-hud button:focus-visible {outline:2px solid var(--game-title);outline-offset:2px}
+.next-game-hud svg {display:block;flex:none;width:23px;height:23px}
+.next-game-hud .next-hud-round svg {width:25px;height:25px}
+.next-game-hud .next-hud-tip {
+  position:absolute;
+  z-index:8;
+  top:calc(100% + 6px);
+  left:50%;
+  transform:translateX(-50%);
+  padding:4px 8px;
+  border-radius:6px;
+  background:var(--game-hud-round);
+  color:var(--game-hud-round-ink);
+  box-shadow:0 2px 4px var(--game-hud-shadow);
+  font-size:11px;
+  font-weight:600;
+  line-height:1.35;
+  white-space:nowrap;
+  pointer-events:none;
+}
+.next-game-hud [hidden] {display:none!important}
+.next-game-hud .next-hud-menu-dock {position:relative}
+.next-game-hud .next-hud-menu {
+  position:absolute;
+  z-index:9;
+  right:0;
+  top:calc(100% + 8px);
+  display:grid;
+  gap:2px;
+  width:10.5rem;
+  padding:.3rem;
+  border:1px solid var(--game-line);
+  border-radius:8px;
+  background:var(--game-paper);
+  color:var(--game-paper-ink);
+  box-shadow:0 6px 20px var(--game-shadow);
+}
+.next-game-hud .next-hud-menu button {
+  display:flex;
+  align-items:center;
+  justify-content:flex-start;
+  gap:10px;
+  width:100%;
+  min-height:36px;
+  padding:.5rem .7rem;
+  color:var(--game-paper-ink);
+  font-size:13px;
+  font-weight:600;
+  text-align:left;
+}
+.next-game-hud .next-hud-menu svg{width:18px;height:18px}
+@media(max-width:460px){
+  .next-game-hud{padding-inline:12px;gap:6px}
+  .next-game-hud .next-hud-brand{gap:7px}
+  .next-game-hud .next-hud-brand h1{font-size:16px;letter-spacing:0}
+  .next-game-hud .next-hud-actions{gap:2px}
+  .next-game-hud .next-hud-icon{width:34px}
+}
