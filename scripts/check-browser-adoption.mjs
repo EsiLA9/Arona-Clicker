@@ -15,6 +15,7 @@
  * Use --proof-author-analysis for the effective cross-file Story/Entry relation proof.
  * Use --retire-intent-proof [--retire-editor | --retire-parked] for live Tick retirement in production.
  * Use --editor-theme for real editor theme selection, exit, re-entry and reload.
+ * Use --game-page-renderers-proof for actual player Next preference and Legacy route fallback.
  * Use --pack-adoption-ui for the ordinary data-pack application and restart confirmation.
  * This script launches its own localhost server and a fresh browser profile.
  */
@@ -40,6 +41,7 @@ const versionProofDev = process.argv.includes('--content-versions-proof-dev');
 const versionProof = versionProofDev || process.argv.includes('--content-versions-proof') || process.argv.includes('--proof-author-analysis');
 const retireProof = process.argv.includes('--retire-intent-proof');
 const packAdoptionUi = process.argv.includes('--pack-adoption-ui');
+const gamePageRenderersProof = process.argv.includes('--game-page-renderers-proof');
 const themeProof = ['control','cold','baseline'].find(mode=>process.argv.includes('--theme-'+mode));
 const nextTheme = process.argv.includes('--next-theme');
 const extraThemeProof = ['consumers','locations','author','adoption','real-hover','controls','scope','selector','sample','native','ownership-audit','ownership-scale','button-geometry'].find(name=>process.argv.includes('--theme-'+name));
@@ -48,7 +50,7 @@ const authorDev = process.argv.includes('--author-dev');
 const authorProduction = process.argv.includes('--author-production');
 const author = authorDev || authorProduction;
 const dev = themeProof || extraThemeProof || nextTheme || playground || areaDemo || characters || uiOwnership || storyReplayRoute || authorMove || officeDev || authorDev || versionProofDev;
-if ([themeProof, extraThemeProof, playground, areaDemo, characters, uiOwnership, storyReplayRoute, authorMove, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, editorTheme, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
+if ([themeProof, extraThemeProof, playground, areaDemo, characters, uiOwnership, storyReplayRoute, authorMove, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, gamePageRenderersProof, editorTheme, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
 if (!dev) await access('web-dist/src/ui/index.html');
 await mkdir('.test-artifacts', { recursive: true });
 const origin = 'http://127.0.0.1:' + port;
@@ -246,6 +248,9 @@ try {
   } else if (editorTheme) {
     const { runEditorThemeProof } = await import('./browser/editor-theme-proof.mjs');
     await runEditorThemeProof({ send, evaluate, wait, clickVisible, ready, watched });
+  } else if (gamePageRenderersProof) {
+    const { runGamePageRenderersProof } = await import('./browser/game-page-renderers-proof.mjs');
+    await runGamePageRenderersProof({ send, evaluate, wait, clickVisible, ready, watched });
   } else if (packAdoptionUi) {
     const { runAdoptionUiProof } = await import('./browser/adoption-ui-proof.mjs');
     await runAdoptionUiProof({ send, evaluate, wait, clickVisible, read, ready, watched }).catch(async error => {

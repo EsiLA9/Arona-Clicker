@@ -4,3 +4,8 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0781-game-page-acceptance]] | 人工体验验收 |
+| [[ai/plan/task-0780-game-page-records]] | 人工体验验收 |
+| [[ai/plan/task-0779-game-page-paint]] | 人工体验验收 |
+| [[ai/plan/task-0778-game-page-host]] | 人工体验验收 |
+| [[ai/plan/task-0777-game-page-resolution]] | 人工体验验收 |

@@ -44,8 +44,8 @@ export function restoreThemeFloat(ctrl: UIController): void {
  * 重建普通游戏页的单一主题选择：玩家选择优先；选择场景默认时使用当前 Area 的主题。
  * Init 主题只投影到外部 Init 选择页；通讯录学生对话会临时完整替代普通界面选择。
  */
-export function syncRuntimeTheme(ctrl: UIController): void {
-  if (ctrl.nextTheme || ctrl.activeEditorTheme()) return;
+export function syncRuntimeTheme(ctrl: UIController,forceLegacy=false): void {
+  if (ctrl.activeEditorTheme() || !forceLegacy&&(ctrl.nextTheme||ctrl.gamePageRenderer==='next')) return;
   const channel = ctrl.panelState.storyReplay;
   ctrl.commands.activateStoryPresentation(channel?.owner === ctrl.panelState.conversationVariantId && !channel.completed
     ? channel.replayId ?? channel.owner : ctrl.panelState.conversationVariantId);
@@ -83,6 +83,7 @@ export function clearInjectedThemeVars(style: CSSStyleDeclaration): void {
  * 运行时主题：当前唯一选中的主题完整提供界面内容。
  */
 export function applyTheme(ctrl: UIController, syncRuntime = true): void {
+  if(ctrl.gamePageRenderer==='next'){ctrl.applyMountedNextPageTheme();return;}
   if(ctrl.nextTheme){ctrl.themeSession.refresh();return;}
   const style=document.documentElement.style;
   clearInjectedThemeVars(style);
@@ -143,8 +144,10 @@ export function applyTheme(ctrl: UIController, syncRuntime = true): void {
 
 export function publishLegacyTheme(ctrl: UIController, resolved: ResolvedTheme): void {
   ctrl.themeSource = 'Legacy';
-  ctrl.themeTool.publish(false, resolved.layers.join(' · '),
-    resolved.tokens.primary ?? SYSTEM_DEFAULT_PRIMARY, ctrl.themeSession?.readScene(), []);
+  const preference=ctrl.preferredNextTheme;
+  ctrl.themeTool.publish(false, preference && !ctrl.activeEditorTheme()
+    ? 'Legacy · 本页尚未迁移（保留 Next 偏好）' : resolved.layers.join(' · '),
+    resolved.tokens.primary ?? SYSTEM_DEFAULT_PRIMARY, ctrl.themeSession?.readScene(), [], preference);
 }
 
 /** UI-only theme selection; the gameplay theme remains owned by ColorSystem. */
@@ -204,9 +207,16 @@ export function createThemedUIContext(ctrl: UIController, ...options: [
   selectorThemePolicy?: Parameters<typeof createUIContext>[3], mapFlow?: Parameters<typeof createUIContext>[4],
   viewOverride?: Parameters<typeof createUIContext>[5],
 ]): UIContext {
+  if(ctrl.gamePageRenderer==='next')return ctrl.createNextGamePageContext(...options);
   if(ctrl.nextTheme)return ctrl.themeSession.context(undefined,...options);
-  const { background, presentation } = themeProjection(ctrl);
-  return createUIContext(ctrl.game, background, presentation, ...options);
+  return createLegacyUIContext(ctrl,...options);
+}
+export function createLegacyUIContext(ctrl:UIController,...options:[
+  selectorThemePolicy?:Parameters<typeof createUIContext>[3],mapFlow?:Parameters<typeof createUIContext>[4],
+  viewOverride?:Parameters<typeof createUIContext>[5],
+]):UIContext{
+  const {background,presentation}=themeProjection(ctrl);
+  return createUIContext(ctrl.game,background,presentation,...options);
 }
 
 /** Init / GlobalEnh 选择页共享的全局基底视图，不继承离开前的 Init、Area、Student 或剧情临时层。 */
@@ -232,6 +242,7 @@ export function selectorBasePresentationView(ctrl: UIController) {
 }
 
 export function refreshPresentationHostElements(ctrl: UIController, hostIds?: readonly string[]): void {
+  if(ctrl.gamePageRenderer==='next'){ctrl.applyMountedNextPageTheme();return;}
   if(ctrl.nextTheme){ctrl.themeSession.refresh();return;}
   const context = createThemedUIContext(ctrl);
   refreshPresentationHostElementsIn(ctrl.root, context, hostIds);
@@ -249,6 +260,7 @@ export function refreshPresentationHostElementsIn(root: ParentNode, context: UIC
 
 /** 仅更新已存在的背景节点，不重建游戏主体 DOM。 */
 export function refreshBackgroundElements(ctrl: UIController, context = createThemedUIContext(ctrl)): void {
+  if(ctrl.gamePageRenderer==='next'){ctrl.applyMountedNextPageTheme();return;}
   if(ctrl.nextTheme){ctrl.themeSession.refresh();return;}
   syncOuterBackground(context.background);
   refreshPreviewLegacyTheme(ctrl.root,ctrl.storyEditor.state.preview?.projection??null,ctrl.game.pics);

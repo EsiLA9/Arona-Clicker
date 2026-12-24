@@ -23,3 +23,6 @@
 @import './background.css';
 @import './next-surfaces.css';
 @import './next-native-follow.css';
+@import './next-records.css';
+
+.game-page-fallback{white-space:nowrap;font-size:.72rem;opacity:.78}

@@ -110,7 +110,7 @@ export function refreshCharacterCollection(modal: ModalManager): void {
   refreshByOwner.get(modal)?.();
 }
 
-export function openCollectionModal(modal: ModalManager, game: GameReadModel): void {
+export function openCollectionModal(modal: ModalManager, game: GameReadModel, decorate?: (panel: HTMLElement) => void): void {
   const selection = initialCharacterSelection();
   const scope = 'collection-' + (++nextCollectionSurface);
   let tab: CollectionTab = 'stories';
@@ -118,6 +118,7 @@ export function openCollectionModal(modal: ModalManager, game: GameReadModel): v
     title:'图鉴 · 收集',
     body:renderCollectionModalBody(createUIContext(game),tab,selection,scope),
     width:640,
+    ...(decorate ? {mount: ({panel,publish}) => { decorate(panel); publish(); }} : {}),
     onClose:() => { refreshByOwner.delete(modal); },
   });
   const body = panel.querySelector<HTMLElement>('.modal-body')!;

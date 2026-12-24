@@ -30,7 +30,7 @@ function option(text:string, value:string) {
 export class ThemeTool {
   readonly state: ThemeToolState = {open:false, mode:'switch', selectedSceneId:'', previewEnabled:false};
   panel?: HTMLElement;
-  private current = {next:false, source:'', primary:''};
+  private current = {next:false, preferredNext:false, source:'', primary:''};
   private pending = false;
   private previousMode: Mode = 'switch';
   private observer?: ResizeObserver;
@@ -57,9 +57,9 @@ export class ThemeTool {
     };
   }
 
-  publish(next:boolean, source:string, primary:string, input?:SchemeInput, surfaces?:readonly LabSurfaceDiagnostic[]) {
-    const changed=this.current.next!==next || this.current.source!==source || this.current.primary!==primary;
-    this.current = {next, source, primary};
+  publish(next:boolean, source:string, primary:string, input?:SchemeInput, surfaces?:readonly LabSurfaceDiagnostic[], preferredNext=next) {
+    const changed=this.current.next!==next || this.current.preferredNext!==preferredNext || this.current.source!==source || this.current.primary!==primary;
+    this.current = {next, preferredNext, source, primary};
     if (input) this.rawInput=input;
     if(surfaces) this.surfaceDiagnostics=surfaces;
     if(changed && !this.pending) this.refresh();
@@ -74,9 +74,9 @@ export class ThemeTool {
   private refresh() {
     const panel=this.panel;
     if(!panel) return;
-    const {next,source,primary}=this.current;
+    const {preferredNext,source,primary}=this.current;
     for(const button of panel.querySelectorAll<HTMLButtonElement>('[data-pipeline]')) {
-      button.setAttribute('aria-pressed',String(next===(button.dataset.pipeline==='next')));
+      button.setAttribute('aria-pressed',String(preferredNext===(button.dataset.pipeline==='next')));
       button.disabled=this.pending;
     }
     panel.querySelector('[data-source]')!.textContent=source||'当前主题';
@@ -211,7 +211,7 @@ export class ThemeTool {
       segment.onclick=async()=>{
         if(this.pending || this.panel!==panel) return;
         const next=segment.dataset.pipeline==='next';
-        if(next===this.current.next) return;
+        if(next===this.current.preferredNext) return;
         const previous=this.current;
         this.pending=true;error.textContent='';this.refresh();
         try { await ctrl.requestThemePipeline(next); }

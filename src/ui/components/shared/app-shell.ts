@@ -6,6 +6,7 @@ import type { InventoryWorkspaceState } from '../../utilities/inventory-view';
 import type { DatapackWorkspaceState } from '../../workspace/datapack-workspace-state';
 import type { RuntimeDatapackEditorState } from '../../runtime-editor/state';
 import { renderWorkspace } from '../../workspace/workspace-renderer';
+import { selectGamePage, type GamePageResolution } from '../../workspace/game-page-renderers';
 import { resolveCurrentWorkspaceRoute, type WorkspaceLocation, type WorkspaceNavigationState, type WorkspaceRoute } from '../../workspace/workspace-router';
 
 export type { DatapackWorkspaceSection } from '../../../arona-clicker/services/runtime/datapack-workspace-view';
@@ -161,12 +162,8 @@ export interface OperationWorkspaceState {
 
 export type WorkspaceState = ShopWorkspaceState | CharacterWorkspaceState | ContactsWorkspaceState | StoryWorkspaceState | OperationWorkspaceState;
 
-export function renderAppShell(
-  ctx: UIContext,
-  state: PanelState,
-  editorTheme?: import('../../workspace/editor-workspace-appearance').EditorWorkspaceTheme,
-  editorWorkbenchProjection?: import('../../workspace/editor-workbench').EditorWorkbenchProjection,
-): string {
+/** Resolve once, before any page implementation or Legacy chrome is generated. */
+export function resolveAppRoute(state:PanelState): WorkspaceRoute {
   const workspace = state.workspace;
   const legacyWorkspace = workspace
     ? workspace.type === 'shop'
@@ -179,6 +176,14 @@ export function renderAppShell(
             ? { type: 'story' as const, sessionId: workspace.conversationOwner ?? undefined }
             : { type: 'operation' as const, runId: workspace.runId }
     : null;
-  const route = resolveCurrentWorkspaceRoute(state.workspaceNavigation, { service: state.service, workspace: legacyWorkspace });
-  return renderWorkspace(ctx, route, state, editorTheme, editorWorkbenchProjection);
+  return resolveCurrentWorkspaceRoute(state.workspaceNavigation, { service: state.service, workspace: legacyWorkspace });
+}
+
+export function renderAppShell(ctx: UIContext, state: PanelState,
+  editorTheme?: import('../../workspace/editor-workspace-appearance').EditorWorkspaceTheme,
+  editorWorkbenchProjection?: import('../../workspace/editor-workbench').EditorWorkbenchProjection,
+  page: GamePageResolution = selectGamePage('legacy',resolveAppRoute(state)),
+): string {
+  if(page.renderer==='next') return page.implementation.render(ctx,state,page.route);
+  return renderWorkspace(ctx,page.route,state,editorTheme,editorWorkbenchProjection,page.preference==='next');
 }

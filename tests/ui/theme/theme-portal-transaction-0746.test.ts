@@ -58,7 +58,9 @@ function realFixture(reach:'subtree'|'group'){
   game.mutations.changeResource('base:resource:credit',1000,'adjustment');game.mutations.setSpotLevel(spotId,1);
   game.mutations.addEnhancement('base:enhancement:user-theme-editor');
   const ctrl=new UIController(game,root);
-  ctrl.mount();ctrl.commands.stop();ctrl.render();ctrl.requestThemePipeline(true);
+  ctrl.mount();ctrl.commands.stop();ctrl.render();
+  // Explicit isolated scanner fixture: player page preference no longer mounts this old UI in Next.
+  ctrl.nextTheme=true;ctrl.themeSession.refresh();
   if(!root.querySelector(buttonQuery))root.querySelector<HTMLButtonElement>('[data-column-action="tools:spot"]')?.click();
   const opener=()=>root.querySelector<HTMLButtonElement>(buttonQuery)!;
   if(!opener())throw Error('production recruitment action missing');

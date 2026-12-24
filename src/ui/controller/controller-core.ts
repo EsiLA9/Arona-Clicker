@@ -20,6 +20,7 @@ import {
 } from '../components/tooltip/tooltip';
 import type { UIController } from './controller';
 import { achievementShape, renderAchievementGroups } from '../components/shared/service-workspace';
+import { renderNextAchievementGroups } from '../components/shared/next-records-page';
 import { patchEditorDOM } from '../workspace/editor-dom';
 
 /** 揭示状态指纹：计算全部实体（Spot / Enhancement / Init / Area / Story）的当前揭示级别。 */
@@ -80,13 +81,14 @@ export function refreshRevealIfChanged(ctrl: UIController): void {
 /** Update only the mounted Records group, leaving the service shell and controls in place. */
 export function refreshAchievementRows(ctrl: UIController): boolean {
   if (!ctrl.started || ctrl.panelState.service !== 'records') return false;
-  const groups = ctrl.root.querySelector<HTMLElement>('[data-workspace-frame="service-records"] [data-achievement-groups]');
+  const next=ctrl.root.querySelector('[data-game-page-renderer="next"][data-game-page="records"]');
+  const groups = ctrl.root.querySelector<HTMLElement>(next?'[data-game-page="records"] [data-achievement-groups]':'[data-workspace-frame="service-records"] [data-achievement-groups]');
   if (!groups?.isConnected) return false;
   const items = ctrl.game.getAchievementView();
   if (groups.dataset.achievementShape !== achievementShape(ctrl.game.registry, items)) {
     const active = groups.ownerDocument.activeElement;
     const template = groups.ownerDocument.createElement('template');
-    template.innerHTML = renderAchievementGroups(createUIContext(ctrl.game), items);
+    template.innerHTML = (next?renderNextAchievementGroups:renderAchievementGroups)(createUIContext(ctrl.game),items);
     patchEditorDOM(groups, template.content.firstElementChild as HTMLElement,
       removed => ctrl.popovers.dismissBeforeRootMutation(removed));
     if (active instanceof HTMLElement && active.isConnected && groups.contains(active)
@@ -102,6 +104,7 @@ export function refreshAchievementRows(ctrl: UIController): boolean {
     const item = byId.get(row.dataset.achievementId ?? '');
     if (!item) continue;
     set(row, '[data-achievement-status]', item.completed ? '已完成' : '未完成');
+    if(next)row.querySelector('[data-achievement-status]')?.classList.toggle('is-achieved',item.completed);
     if (!item.progress) continue;
     set(row, '[data-achievement-progress-current]', formatNumber(item.progress.current));
     set(row, '[data-achievement-progress-comparison]', item.progress.comparator === '>=' ? '≥' : '>');

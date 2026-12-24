@@ -17,6 +17,7 @@ import { bindTopBarActions } from './controller-actions-topbar';
 import { bindThemeActions } from './controller-actions-theme';
 import { bindEntityPresentationActions } from './controller-actions-presentation';
 import { syncOuterBackground } from '../presentation/outer-background';
+import { selectGamePage } from '../workspace/game-page-renderers';
 
 /** Init 选择界面模式：由当前流程决定（新建 vs 重启/重选），替代从 activeInit 推断。 */
 export function initSelectMode(ctrl: UIController): InitSelectMode {
@@ -35,7 +36,8 @@ export function renderSelectorPage(ctrl: UIController, initialKind: SelectorNode
   const overview = ctrl.root.querySelector<HTMLElement>('[data-selector-init-overview]');
   const overviewInitId = initialKind === 'init' && overview && !overview.hidden
     ? ctrl.selectorPage.previewedInitId : null;
-  const context = ctrl.nextTheme ? ctrl.themeSession.selectorContext({includeResumedArea:Boolean(ctrl.game.state.activeInit)}) : createUIContext(
+  const page=selectGamePage(ctrl.gamePagePreference,{kind:'game'});
+  const context = createUIContext(
     ctrl.game,
     selectorBaseBackgroundView(ctrl),
     selectorBasePresentationView(ctrl),
@@ -43,7 +45,7 @@ export function renderSelectorPage(ctrl: UIController, initialKind: SelectorNode
   );
   ctrl.popovers.dismissBeforeRootMutation();
   ctrl.selectorPage.reset();
-  ctrl.root.innerHTML = renderSelectorPageView(
+  const markup=renderSelectorPageView(
     context,
     initSelectMode(ctrl),
     ctrl.selectorPage.selectedInitId,
@@ -51,9 +53,12 @@ export function renderSelectorPage(ctrl: UIController, initialKind: SelectorNode
     showBackToGame(ctrl),
     initialKind,
   );
+  ctrl.prepareGamePageMount(page);
+  ctrl.root.innerHTML=markup;
+  ctrl.commitGamePageMount(page);
   // All selector entry paths share this mount. Bind handlers to the new root generation, not the outgoing one.
   ctrl.markSelectorMounted();
-  if(!ctrl.nextTheme)syncOuterBackground(context.background);
+  syncOuterBackground(context.background);
   // #app 重建后原锚点（如 Spot hover 的卡片）已脱离文档 → 关闭残留悬浮层
   ctrl.popovers.retainIfAnchored();
   // 选择页也需要 Hover 弹层（同一套事件委托，首次进入即绑定）

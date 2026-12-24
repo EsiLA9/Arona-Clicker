@@ -170,7 +170,7 @@ export function renderAchievementGroups(ctx: UIContext, items = ctx.game.getAchi
   return `<div data-achievement-groups data-achievement-shape="${escape(achievementShape(ctx.game.registry, items))}">${achievementGroupsContent(ctx, items)}</div>`;
 }
 
-function achievementGroupsContent(ctx: UIContext, items: readonly AchievementViewItem[]): string {
+export function groupRecordAchievements(items: readonly AchievementViewItem[]) {
   const groups = new Map<string, { initId: string; areaId: string; items: AchievementViewItem[] }>();
   for (const item of items) {
     const key = JSON.stringify([item.initId, item.areaId]);
@@ -181,7 +181,11 @@ function achievementGroupsContent(ctx: UIContext, items: readonly AchievementVie
     }
     group.items.push(item);
   }
+  return groups;
+}
 
+function achievementGroupsContent(ctx: UIContext, items: readonly AchievementViewItem[]): string {
+  const groups = groupRecordAchievements(items);
   if (groups.size === 0) {
     return `<section class="service-card" data-ui-key="achievements-empty" data-achievement-empty-state><div class="panel-heading"><h3>区域成就</h3></div><p data-achievement-empty>目前没有已发现的区域成就。到访相关区域后，成就会出现在这里。</p></section>`;
   }
@@ -203,14 +207,21 @@ function renderRecordsHeader(ctx: UIContext): string {
   return `<div class="service-heading"><div><span class="eyebrow">RECORDS WORKSPACE</span><h2>${serviceTitle('records')}</h2><p>统一查看已发现内容与统计口径；条目本身保持只读。</p></div><span class="service-status">当前世界线</span></div>`;
 }
 
-function renderRecordsMain(ctx: UIContext): string {
+/** Shared, real read-model numbers for both page renderers; no page-owned game state. */
+export function recordCounts(ctx: UIContext): readonly { id:string; label:string; value:number }[] {
   const registry = ctx.game.registry;
-  const counts = [
-    ['故事', registry.stories.size], ['设施', registry.spots.size], ['物品', registry.items.size],
+  return [
+    {id:'students',label:'已收录学生',value:collectedCharacterCount(ctx.game)},
+    {id:'stories',label:'故事',value:registry.stories.size},
+    {id:'spots',label:'设施',value:registry.spots.size},
+    {id:'items',label:'物品',value:registry.items.size},
   ];
+}
+function renderRecordsMain(ctx: UIContext): string {
+  const counts = recordCounts(ctx);
   return `
     <div class="service-actions"><button class="primary-button" id="collection-modal">打开完整图鉴</button></div>
-    <section class="service-card"><div class="panel-heading"><h3>内容总览</h3><span class="index">当前 Registry</span></div><div class="service-stat-grid"><div><strong data-records-character-count>${collectedCharacterCount(ctx.game)}</strong><span>已收录学生</span></div>${counts.map(([label, count]) => `<div><strong>${count}</strong><span>${label}</span></div>`).join('')}</div></section>
+    <section class="service-card"><div class="panel-heading"><h3>内容总览</h3><span class="index">当前 Registry</span></div><div class="service-stat-grid">${counts.map(({id,label,value}) => `<div><strong data-records-count="${id}"${id==='students'?' data-records-character-count':''}>${value}</strong><span>${label}</span></div>`).join('')}</div></section>
     ${renderAchievementGroups(ctx)}
     <section class="service-card"><h3>统计口径</h3><p>区域成就仅展示已发现目标；简单累计条件显示当前值与目标，组合条件保留线索。更完整的本世界线和全局统计将在分类页展示。</p></section>`;
 }
