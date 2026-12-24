@@ -35,3 +35,5 @@ controller/controller-events.ts 的 storyContextMoved 先比 replayId 就写入 
 ## 8. 施工记录
 
 隔离通道：触发必须与引擎当前 run 一致才接管；移动、文本和清理需同时匹配挂载通道及引擎 run；结束仅接受当前画面的 run，允许引擎刚释放，不可关闭继任者。无 replayId 的普通聊天仍使用原有语义。微任务和 startingReplay 暂存回送会再次检查。真实卡片建立的隔离通道上换 A→B，旧移动/清理/结束/触发均不影响 B；B 移动、普通提示和一次性输入保持可用。next-story-input-ownership、next-play-scene、next-play-motion 共 14/14 通过。
+
+补验：合法结束先清除此 run 的临时文本，再解除通道；聊天投影用已读到的当前快照核对 run，不重复读取整份聊天，也不把旧通知送到普通聊天。

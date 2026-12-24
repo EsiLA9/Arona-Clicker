@@ -132,4 +132,8 @@ it('accepts the engine-confirmed successor on a reused channel and refuses the p
   publish({type:'storyContextMoved',...data,owner:null,context:{type:'area',areaId:'base:area:schale_rooftop'}});
   expect(saved.context?.type).toBe('area');publish({type:'chatTextShown',owner:null,id:'ordinary',text:'普通展示'});
   expect(ctrl.panelState.chatTexts.some(t=>t.id==='ordinary')).toBe(true);
+  publish({type:'storyRunEnded',...data,owner:null,reason:'completed',isReplay:false});
+  expect(saved.chatTexts.some(t=>t.id==='live')).toBe(false);
+  expect(ctrl.panelState.storyReplay).toBeUndefined();
+  expect(ctrl.panelState.chatTexts.some(t=>t.id==='ordinary')).toBe(true);
 });

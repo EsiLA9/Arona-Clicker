@@ -229,6 +229,10 @@ export function bindEvents(ctrl: UIController): () => void {
   });
   on('storyRunEnded', event => {
     if (event.type !== 'storyRunEnded') return;
+    // Clear this run's overlays before dropping its channel; no second subscription
+    // can mistake a now-unmounted channel for the ordinary stream.
+    ctrl.chat.endRun(ctrl.panelState,event.owner,event.runId,event.replayId);
+    scheduleStoryMovementRefresh();
     const replay = ctrl.panelState.storyReplay;
     if (event.replayId && replay?.replayId === event.replayId && replay.runId === event.runId) {
       if (event.reason === 'replaced' && ctrl.game.story.getReplayPlaybackView(event.replayId)?.runId) return;
@@ -270,7 +274,7 @@ export function bindEvents(ctrl: UIController): () => void {
       playbackOwners.clear();
       for (const replayId of playbackReplays) {
         const replay = ctrl.panelState.storyReplay;
-        if (replay?.replayId === replayId) ctrl.chat.syncCurrentStory({ ...ctrl.panelState, conversationVariantId: replay.owner }, ctrl.game, replayId);
+        if (replay?.replayId===replayId) ctrl.chat.syncCurrentStory({ ...ctrl.panelState, conversationVariantId: replay.owner }, ctrl.game, replayId);
       }
       playbackReplays.clear();
       if (ctrl.started) ctrl.refreshObservedRegion('chat-playback', surface);
@@ -439,12 +443,6 @@ export function bindEvents(ctrl: UIController): () => void {
     }
     if (!title) return;
     ctrl.chat.showBanner(convId ?? '#global', title);
-  });
-  // Story 完结默认清理：结束后自动删除全部演出文本覆盖层（与 clearAllChatText 一致）
-  on('storyRunEnded', event => {
-    if (event.type !== 'storyRunEnded') return;
-    ctrl.chat.endRun(ctrl.panelState, event.owner, event.runId, event.replayId);
-    scheduleStoryMovementRefresh();
   });
   // 聊天流演出服务（Talklet）：显示演出专用文本（临时 id + 百分比坐标，可嵌入标准 Talklet）
   on('chatTextShown', event => {
