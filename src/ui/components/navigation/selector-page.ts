@@ -58,7 +58,7 @@ export function renderSelectorPage(
     ${renderNextGameHud('世界星图',{back:{label:'返回上一级',attrs:'data-selector-level-back data-next-wave-navigation '+(showBackToGame?'':'disabled')},noInventory:!showBackToGame,extraTools:ctx.saveExists&&!showBackToGame?'<button type="button" class="next-hud-icon" id="load-game-init" aria-label="读取存档">读取</button>':''})}
     <div class="selector-workspace">
       ${renderSelectorGraphWorkspace(ctx,graph,selection,themeKey)}
-      ${renderSelectorWorkbench(ctx,mode,selection,showBackToGame)}
+      <div class="next-selector-inspector">${renderSelectorWorkbench(ctx,mode,selection,showBackToGame)}</div>
       <section class="selector-init-overview" data-selector-init-overview hidden aria-label="世界线概览" aria-describedby="selector-init-description"></section>
     </div></main>`;
   return `

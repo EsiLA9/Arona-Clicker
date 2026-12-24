@@ -833,12 +833,12 @@ export function renderSelectorGraphWorkspace(
         <label for="selector-graph-zoom">图谱比例</label>
         <input id="selector-graph-zoom" type="range" min="40" max="220" step="1" value="100" data-selector-zoom-slider aria-label="图谱比例">
         <output class="selector-graph-zoom" data-selector-zoom-readout>100%</output>
-        <button type="button" class="selector-graph-reset" data-selector-zoom-reset title="复位视图">复位</button>
+        <button type="button" class="selector-graph-reset" data-selector-zoom-reset title="复位视图" aria-label="复位视图">${ctx.next?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>':'复位'}</button>
       </div>
-      <div class="selector-graph-meta">
+      ${ctx.next?'':`<div class="selector-graph-meta">
         <span class="selector-graph-summary" data-selector-graph-summary>${ctx.escapeHtml(view.summaryText)}</span>
         <span class="selector-graph-hint">拖动空白平移 · 滚轮缩放 · Tab 切换节点</span>
-      </div>
+      </div>`}
       ${renderCanvas(ctx, view, selected)}
     </section>`;
 }

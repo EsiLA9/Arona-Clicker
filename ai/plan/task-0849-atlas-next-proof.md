@@ -49,3 +49,10 @@
 游戏、星图、概览、返回 Contacts 的6组终版全部精确同坐标，宽屏共同主题/菜单中心1326.9375/1374.609375，右侧背包1279.265625；原长程的8个对照（含菜单与返回）也最大0，首轮探针位于标题容器而非内部文字，本终版明确修正为直接真实 span，避免误把空行当文字基线。实际菜单 hover 胶囊与展开无漂移。右背景资源由已有 Next 资源准备管理，无旧 target 泄漏。图面只换外围布局与视觉色，不改算法。
 
 手工路径：`/game` → Next 偏好 → 游戏左上圆形世界星图按钮 → 选中世界线卡 →「查看世界线」→ 独立概览；只有「开始一轮」/「返回原轮次」才正式进入。概览左上返回图，星图左上返回原游戏来源；Contacts 恢复实际原 route。参考实际长程 `.test-artifacts/game-atlas-after-wide-05-atlas.png`、`wide-06-overview.png`、`wide-08-other-overview.png`、`wide-04-game-atlas-mid.png`、`wide-09-atlas-game-mid.png` 与 `compact-06-overview.png`；终版 `.test-artifacts/game-atlas-contacts-return-wide-04-contacts-return.png` 与 compact 同名。真实往返 Contacts 样本为 roster 空态，选中学生与滚动恢复由实际 Controller Hoshino 4/4测试提供，不伪称 browser 已选角色。四组专项16/16、最终 Contacts 4/4，TypeScript 通过，架构边界及 Task manager check 均通过。危险重开取消、刻意注入进入失败和深层子图未在真实 Chrome 重跑，原正式机制不改。未动 prototypes、编辑器、Gameplay B 或用户正式存档。
+
+
+### 视觉精修补证
+
+负责人追加的视觉精修：Next 星图与概览共用 HUD 的左右两翼保持既有按钮、标题及工具组定位，中间露出原背景，圆角斜边约 45°；不改变导航、工具命令与图面几何。星图删除下方重复统计行，比例控件改为紧凑滑轨和 SVG 复位，右侧详情与折叠按钮共同垂直居中、插图和标题合为卡片头。概览改为单一正式信息面板，左侧展示原信息与原轮次操作，右侧保留场景背景，不拼接额外 Hover 数据或虚构图片；Legacy 保持原有表示。
+
+独立真实 Chrome 复验 `ARONA_ATLAS_STAGE=visual-polish`，1418×902、1280×720：HUD 各项最大位置差均 0px，文字基线分别 33.625/33.703125；透明 HUD 中部命中实际 selector page，旧图谱统计行不再展示。实际鼠标滚轮、拖动改变镜头（scale≈.8711）、滑轨选择至 1.3、复位准确回到 `translate(0 0) scale(1)`，详情折叠/展开保持原镜头及 HUD。报告 `.test-artifacts/game-atlas-visual-polish.json`，7 张真实截图（`game-atlas-visual-polish-wide-03-atlas.png`、`wide-04-overview.png`、`wide-02-collapsed.png`、`compact-03-atlas.png`、`compact-04-overview.png` 等）。实际浏览器退出码 0、无未捕获异常，目视确认布局。TypeScript 通过，四组专项回归 16/16 通过。原型、编辑器、Gameplay B 和后续任务均未改。

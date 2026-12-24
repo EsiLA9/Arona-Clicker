@@ -137,10 +137,10 @@ function detailHtml(ctx: UIContext, init: InitSummary, restarting: boolean): str
 
   const metaBits: string[] = [];
   if (init.nameKnown || init.unlocked) {
-    metaBits.push(`${init.areaCount} AREA`, `${init.spotCount} SPOT`);
-    if (!isFree && !init.unlocked) metaBits.push(`COST ${priceText}`);
+    metaBits.push(ctx.next?`区域 ${init.areaCount}`:`${init.areaCount} AREA`,ctx.next?`设施 ${init.spotCount}`:`${init.spotCount} SPOT`);
+    if (!isFree && !init.unlocked) metaBits.push(ctx.next?`解锁 ${priceText}`:`COST ${priceText}`);
   }
-  if (init.active) metaBits.push('ACTIVE WORLD LINE');
+  if (init.active && !ctx.next) metaBits.push('ACTIVE WORLD LINE');
 
   const action = (() => {
     if (init.unlocked) {
@@ -159,7 +159,7 @@ function detailHtml(ctx: UIContext, init: InitSummary, restarting: boolean): str
 
   return `
     <div class="selector-detail" data-selector-detail data-selector-theme-key="init:${init.id}" style="${ctx.escapeHtml(init.themeStyle)}">
-      <span class="eyebrow">WORLD LINE / TILT</span>
+      <span class="eyebrow">${ctx.next?'世界线信息':'WORLD LINE / TILT'}</span>
       <span class="selector-detail-figure">TILT ${ctx.escapeHtml(initTiltText(init))}</span>
       <p>${ctx.escapeHtml(desc)}</p>
       ${metaBits.length ? `<div class="selector-detail-meta">${metaBits.map(b => `<span>${ctx.escapeHtml(b)}</span>`).join('')}</div>` : ''}
