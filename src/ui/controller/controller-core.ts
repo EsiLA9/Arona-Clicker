@@ -109,6 +109,7 @@ export function refreshLight(ctrl: UIController): void {
   // Price/shortage/ability to buy are settled facts too. Refresh only the retained
   // Next right ledger at the existing 1 Hz UI cadence; chat and unchanged nodes remain.
   if (!areaMapActive && ctrl.isNextAreaPageMounted()) ctrl.refreshMountedNextGamePage(undefined, ctrl.panelState.workspaceNavigation?.current.kind==='area'?['right','center']:['right'],true);
+  if(ctrl.isNextInventoryPageMounted())ctrl.refreshMountedNextGamePage(undefined,undefined,true);
 }
 
 /**

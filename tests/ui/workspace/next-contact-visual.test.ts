@@ -5,7 +5,7 @@ import {defaultDatapack} from '../../../src/arona-clicker/content/default-datapa
 import {createNextUIContext} from '../../../src/ui/runtime/context';
 import {ConsumerThemeCache} from '../../../src/ui/presentation/next-consumer-bindings';
 import {withRecipePalette} from '../../../src/ui/controller/theme-lab-draft';
-import {buildNextVariantAvatarStack,buildNextVisualStacks,type NextVisualStack} from '../../../src/ui/components/world/next-visual-layers';
+import {buildNextVariantAvatarStack,buildNextVisualStacks,buildNextItemIconStack,type NextVisualStack} from '../../../src/ui/components/world/next-visual-layers';
 import {NextAreaVisualRuntime} from '../../../src/ui/workspace/next-area-visual';
 import {prepareNextLocalPaint,resolveNextLocalScheme} from '../../../src/ui/workspace/game-page-theme';
 import {characterFacts} from '../../../src/ui/presentation/character-facts';
@@ -20,8 +20,9 @@ const owner=(id:string)=>({kind:'variant' as const,id,hostId:'card'});
 const theme=(hex:string):ThemeDef=>({roleColors:{primary:{kind:'literal',hex}}});
 const color=(scheme:ReturnType<typeof resolveNextLocalScheme>)=>checked(serialize(scheme.roles.primary.value));
 const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
-function fixture(){
+function fixture(itemIcon=false){
   const game=new GameInstance(),pack=structuredClone(defaultDatapack);
+  if(itemIcon)pack.items.find(item=>item.id==='base:item:field_note')!.icon=pic;
   const template=pack.characterVariants!.find(v=>v.id==='Hoshino')!;
   for(const [id,hex,group] of [[a,'#b52840',undefined],[b,'#198041','base:colorgroup:shiroko-duotone'],[hidden,'#6a31a8',undefined]] as const){
     const variant={...structuredClone(template),id,name:id,displayName:id,isDefault:false,avatar:pic,colorGroupId:group,theme:theme(hex),
@@ -77,7 +78,7 @@ it('actual native roster and inspector avatar parts share one decode and release
     const slot=document.createElement('span');slot.dataset.nextImagePart=part;slot.dataset.nextImageEntity='variant:'+a;
     root.append(slot);return slot;
   };
-  const update=(sources:NextVisualStack[])=>runtime.update(context(),{sources,overviewAllowed:true,destinations:[],spots:[],stories:[]}, {immediate:true});
+  const update=(sources:NextVisualStack[])=>runtime.update(context(),{sources}, {immediate:true});
   try{
     game.mutations.acquireCharacter(a,'story');
     const list=append(left),profile=append(right),ctx=context();
@@ -126,4 +127,27 @@ it('targeted avatar replacement keeps the unrelated Variant receipt and ignores 
     expect(other.querySelector('[data-next-managed-layer]')).toBe(layer);
     expect(jobs).toHaveLength(1);
   }finally{runtime.dispose();game.dispose();root.remove();}
+});
+it('registered item icon enters the existing decoder once for the two real slots, and retired detail is ignored',async()=>{
+  const {game,context}=fixture(true),id='base:item:field_note',ctx=context();
+  const root=document.body.appendChild(document.createElement('main'));
+  const jobs:{url:string;signal:AbortSignal;finish:(success:boolean)=>void}[]=[];
+  const runtime=new NextAreaVisualRuntime(root,{}, {load:(url,signal)=>new Promise(finish=>jobs.push({url,signal,finish}))});
+  const append=(part:string)=>{
+    const slot=document.createElement('span');slot.dataset.nextImagePart=part;slot.dataset.nextImageEntity='item:'+id;
+    root.append(slot);return slot;
+  };
+  try {
+    const grid=append('inventory-grid:'+id),detail=append('inventory-detail:'+id);
+    const a=buildNextItemIconStack(ctx,id,grid.dataset.nextImagePart!)!,b=buildNextItemIconStack(ctx,id,detail.dataset.nextImagePart!)!;
+    expect(a.entity).toEqual({kind:'item',id});expect(a.layers[0].paint).toMatchObject({kind:'image',picId:pic,fit:'contain'});
+    expect(buildNextItemIconStack(ctx,'base:item:energy_drink','ordinary')).toBeUndefined();
+    runtime.update(ctx,{sources:[a,b]},{immediate:true});await flush();
+    expect(jobs).toHaveLength(1);expect(jobs[0].url).toBe('/test-contact-avatar.png');
+    detail.remove();runtime.update(ctx,{sources:[a]},{immediate:true});
+    expect(jobs[0].signal.aborted).toBe(false);
+    jobs[0].finish(true);await flush();
+    expect(grid.querySelector('[data-next-layer-pic]')?.getAttribute('data-next-layer-pic')).toBe(pic);
+    expect(detail.querySelector('[data-next-managed-layer]')).toBeNull();
+  }finally{runtime.dispose();root.remove();game.dispose();}
 });

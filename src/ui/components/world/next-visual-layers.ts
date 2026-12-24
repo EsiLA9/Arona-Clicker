@@ -13,7 +13,7 @@ export interface NextVisualLayer extends Omit<ResolvedLayer,'paint'|'id'> {
 }
 export interface NextVisualStack {
   part:string;
-  entity:{kind:'area'|'spot'|'enhancement'|'variant';id:string};
+  entity:{kind:'area'|'spot'|'enhancement'|'variant'|'item';id:string};
   source:string;
   hostId:string;
   opacity:number;
@@ -161,5 +161,22 @@ export function buildNextVariantAvatarStack(ctx:UIContext,id:string,part:string)
     opacity:1,cleared:false,issues:[],layers:[{
       key:'avatar',paint:{kind:'image',picId,fit:'cover',position:[.5,.5]},
       opacity:1,scale:1,rotation:0,repeat:'no-repeat',attachment:'scroll',size:'cover',position:[.5,.5],blendMode:'normal'
+    }]};
+}
+
+/** Minimal shared paint projection; independent pages need no Area or Spot facts. */
+export interface NextPageVisualModel {
+  sources:readonly NextVisualStack[];
+  visualVariantId?:string;
+}
+/** Items currently declare an icon, not a ThemeDef. Only a registered Pic is
+ * a paint source; an ordinary symbol stays in the component's fallback. */
+export function buildNextItemIconStack(ctx:UIContext,id:string,part:string):NextVisualStack|undefined {
+  const icon=ctx.game.registry.items.get(id)?.icon;
+  if(!icon||!isPicRef(icon)||!ctx.game.pics.defOf(icon))return;
+  return {part,entity:{kind:'item',id},source:'item.icon',hostId:'card',
+    opacity:1,cleared:false,issues:[],layers:[{
+      key:'icon',paint:{kind:'image',picId:icon,fit:'contain',position:[.5,.5]},
+      opacity:1,scale:1,rotation:0,repeat:'no-repeat',attachment:'scroll',size:'contain',position:[.5,.5],blendMode:'normal'
     }]};
 }

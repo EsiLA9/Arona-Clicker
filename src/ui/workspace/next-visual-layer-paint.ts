@@ -34,7 +34,8 @@ const visible=(paint:ResolvedPaint):paint is Exclude<ResolvedPaint,{kind:'empty'
 /** Capture exactly the scheme the stack uses before its joint commit. An image
  * readiness callback must reuse it, not read a newer live entity declaration. */
 export function resolveNextVisualLayerScheme(ctx:UIContext,stack:NextVisualStack):Scheme {
-  const scheme=resolveNextLocalScheme(ctx,{...stack.entity,hostId:stack.hostId});
+  const {kind,id}=stack.entity;
+  const scheme=kind==='item'?ctx.next!.root:resolveNextLocalScheme(ctx,{kind,id,hostId:stack.hostId});
   return stack.roles?applyRolePatch(scheme,stack.roles,scheme.slots,stack.hostId):scheme;
 }
 /** Resolve drawing values using the existing Next scheme and trusted paint compiler.

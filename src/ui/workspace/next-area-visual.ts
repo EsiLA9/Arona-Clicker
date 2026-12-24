@@ -1,7 +1,7 @@
 import type { UIContext } from '../runtime/context';
 import type { Scheme } from '../../engine/theme-next/types';
 import { NextImageReadiness, type NextImageState, type NextVisualSource } from '../components/world/next-visual-image';
-import type { NextAreaModel } from '../components/world/next-area-model';
+import type { NextPageVisualModel } from '../components/world/next-visual-layers';
 import type { NextVisualStack } from '../components/world/next-visual-layers';
 import { applyNextLocalPaint, applyNextPagePaint, buildNextPagePaint, prepareNextLocalPaint, type NextVisualColorOwner } from './game-page-theme';
 import { prepareNextVisualLayerPaint, nextVisualLayerPaintChanged, applyNextVisualLayerPaint, clearNextVisualLayerPaint,
@@ -92,7 +92,7 @@ export class NextAreaVisualRuntime {
     }
     return this.readiness.sync(requests,ctx.game.pics);
   }
-  update(ctx:UIContext,model?:NextAreaModel,options:{replaceSources?:boolean;immediate?:boolean;factsOnly?:boolean;origin?:{x:number;y:number}}={}):void{
+  update(ctx:UIContext,model?:NextPageVisualModel,options:{replaceSources?:boolean;immediate?:boolean;factsOnly?:boolean;origin?:{x:number;y:number}}={}):void{
     if(this.disposed)return;
     this.hooks.flushPendingPresentation?.();
     if(this.disposed)return;

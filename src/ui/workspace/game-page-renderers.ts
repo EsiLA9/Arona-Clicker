@@ -2,10 +2,11 @@ import type { UIContext } from '../runtime/context';
 import type { PanelState } from '../components/shared/app-shell';
 import type { WorkspaceRoute, WorkspaceServicePage } from './workspace-router';
 import { refreshNextRecordsPage, renderNextRecordsPage } from '../components/shared/next-records-page';
+import { refreshNextInventoryPage,renderNextInventoryPage,nextInventoryVisualModel } from '../components/inventory/next-inventory-page';
 import { renderNextAreaPage } from '../components/world/next-area-page';
 import { refreshNextAreaPage } from './next-area-refresh';
 import { LocalStorageAdapter, type StorageAdapter } from '../../data-services/persistence/storage-adapter';
-import type { NextAreaModel } from '../components/world/next-area-model';
+import type { NextPageVisualModel } from '../components/world/next-visual-layers';
 import type { NextPlayScene } from './next-play-scene';
 
 /** A player preference is not a mounted page or a color-engine session. */
@@ -41,7 +42,9 @@ export interface NextGamePage {
   /** A mixed legacy route can opt in for the states its real implementation covers. */
   supports?(state:PanelState,route:WorkspaceRoute):boolean;
   /** Only retained pages opt into refresh; the rest use the normal mount flow. */
-  refresh?(root:HTMLElement,ctx:UIContext,update:NextPageRefresh):void|NextAreaModel;
+  refresh?(root:HTMLElement,ctx:UIContext,update:NextPageRefresh):void|NextPageVisualModel;
+  /** Pages with real managed image slots share the same mounted paint lifetime. */
+  visualModel?(ctx:UIContext,state:PanelState):NextPageVisualModel;
 }
 export type GamePageRegistry = Readonly<Partial<Record<GamePageKey, NextGamePage>>>;
 export type GamePageResolution =
@@ -59,6 +62,7 @@ const areaPage:NextGamePage={
 };
 /** Capability and implementation share the same declaration. Instance IDs never register pages. */
 export const gamePageRenderers: GamePageRegistry = {
+  'service:inventory': {render:renderNextInventoryPage,refresh:refreshNextInventoryPage,visualModel:nextInventoryVisualModel},
   'service:records': { render:renderNextRecordsPage,refresh:(root,ctx,update)=>refreshNextRecordsPage(root,ctx,update.beforeRemove) },
   game:areaPage,
   area:areaPage,

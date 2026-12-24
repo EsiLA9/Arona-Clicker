@@ -196,7 +196,92 @@ function reorderInventoryItem(ctrl: UIController, fromId: string, toId: string):
   ctrl.render();
 }
 
+/** One formal consumable transaction, invoked by either authorized UI path. */
+function executeInventoryUse(ctrl:UIController,itemId:string):void {
+  const result=ctrl.commands.useItem(itemId);
+  if(result.status==='committed'){
+    const item=ctrl.game.registry.items.get(itemId);
+    ctrl.toast.show('已使用 <b>'+escapeHtml(item?.name??itemId)+'</b>'+(result.notificationWarnings.length?'；部分表现未显示':''),'success');
+  }else ctrl.toast.show(result.status==='indeterminate'?'无法确认使用结果，请重新打开游戏核对。':
+    '使用失败：'+(itemUseErrorText[result.reason]??result.reason),'error');
+  ctrl.render();
+}
+function canUseInventoryItem(ctrl:UIController,id:string):boolean {
+  const item=ctrl.game.registry.items.get(id);
+  return !!item&&item.type==='consumable'&&(ctrl.game.state.inventory[id]??0)>0&&
+    (!item.useCondition||ctrl.game.conditionSystem.evaluateGroup(item.useCondition,ctrl.game.state));
+}
+function confirmInventoryUse(ctrl:UIController,root:HTMLElement,id:string,opener:HTMLElement):void {
+  if(ctrl.modal.isOpen()||inventoryWorkspace(ctrl).selectedItemId!==id||!canUseInventoryItem(ctrl,id))return;
+  const item=ctrl.game.registry.items.get(id)!,surface=ctrl.getCurrentSurfaceToken(),owner=ctrl.game.getWorldGeneration();
+  let done=false;
+  ctrl.modal.open({title:'使用物品',body:'<p>确定使用 1 件 <strong>'+escapeHtml(item.name)+'</strong>？</p>',
+    footer:'<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="confirm-inventory-use">确认使用</button>',
+    returnFocus:()=>opener.isConnected?opener:null,
+    onAction:action=>{
+      if(action!=='confirm-inventory-use'||done)return;
+      done=true;
+      ctrl.modal.close();
+      if(!root.isConnected||!ctrl.isNextInventoryPageMounted()||!ctrl.isSurfaceCurrent(surface,false)||ctrl.game.getWorldGeneration()!==owner||
+        inventoryWorkspace(ctrl).selectedItemId!==id||!canUseInventoryItem(ctrl,id)){
+        ctrl.toast.show('物品或使用条件已变化，请重新确认。','info');ctrl.render();return;
+      }
+      executeInventoryUse(ctrl,id);
+    }
+  });
+}
+/** The mounted Next page owns one delegated listener set. Keyed cell changes
+ * never give actions another owner or require rebinding the whole page. */
+export function bindNextInventoryActions(ctrl:UIController,root:HTMLElement):()=>void {
+  const life=new AbortController(),opts={signal:life.signal};
+  const current=()=>root.isConnected&&ctrl.root.contains(root)&&ctrl.isNextInventoryPageMounted();
+  const select=(event:Event)=>event.target instanceof Element?event.target.closest<HTMLElement>('button,input,select'):null;
+  const valid=(el:HTMLElement|null):el is HTMLElement=>!!el&&current()&&root.contains(el)&&!el.matches(':disabled,[aria-disabled="true"]');
+  root.addEventListener('click',event=>{
+    const el=select(event);if(!valid(el)||ctrl.modal.isOpen())return;
+    const state=inventoryWorkspace(ctrl);
+    if(el.dataset.inventoryType){state.typeFilter=el.dataset.inventoryType as InventoryWorkspaceState['typeFilter'];ctrl.render();}
+    else if(el.dataset.inventorySelect){if(state.selectedItemId!==el.dataset.inventorySelect){state.selectedItemId=el.dataset.inventorySelect;ctrl.render();}}
+    else if(el.dataset.inventoryUse)confirmInventoryUse(ctrl,root,el.dataset.inventoryUse,el);
+    else if(el.hasAttribute('data-inventory-clear')){
+      state.typeFilter='all';state.rarityFilter='all';state.usabilityFilter='all';state.ownedOnly=true;state.query='';ctrl.render();
+    }else if(el.hasAttribute('data-inventory-sort-direction')){state.sortDirection=state.sortDirection==='asc'?'desc':'asc';ctrl.render();}
+    else if(el.hasAttribute('data-inventory-reset-order')){state.customOrder=[];state.sortMode='custom';state.sortDirection='asc';ctrl.render();}
+    else if(el.dataset.nextInventoryMove&&state.selectedItemId)moveInventoryItem(ctrl,state.selectedItemId,el.dataset.nextInventoryMove==='up'?'up':'down');
+  },opts);
+  root.addEventListener('input',event=>{
+    const input=select(event);if(!valid(input)||!(input instanceof HTMLInputElement)||!input.hasAttribute('data-inventory-query'))return;
+    const state=inventoryWorkspace(ctrl);if(state.query!==input.value){state.query=input.value;ctrl.render();}
+  },opts);
+  root.addEventListener('change',event=>{
+    const el=select(event);if(!valid(el))return;
+    const state=inventoryWorkspace(ctrl);
+    if(el instanceof HTMLInputElement&&el.hasAttribute('data-inventory-owned-only'))state.ownedOnly=el.checked;
+    else if(el instanceof HTMLSelectElement){
+      if(el.hasAttribute('data-inventory-rarity'))state.rarityFilter=el.value as InventoryWorkspaceState['rarityFilter'];
+      else if(el.hasAttribute('data-inventory-usability'))state.usabilityFilter=el.value as InventoryWorkspaceState['usabilityFilter'];
+      else if(el.hasAttribute('data-inventory-sort'))state.sortMode=el.value as InventoryWorkspaceState['sortMode'];
+      else return;
+    }else return;
+    ctrl.render();
+  },opts);
+  let dragging:string|undefined;
+  const dragRow=(event:Event)=>event.target instanceof Element?event.target.closest<HTMLElement>('[data-inventory-item-id]'):null;
+  root.addEventListener('dragstart',event=>{
+    const row=dragRow(event);if(!row||!current()||inventoryWorkspace(ctrl).sortMode!=='custom')return;
+    dragging=row.dataset.inventoryItemId;row.classList.add('is-dragging');
+    if(dragging&&event instanceof DragEvent)event.dataTransfer?.setData('text/plain',dragging);
+  },opts);
+  root.addEventListener('dragover',event=>{if(dragging&&dragRow(event)&&current())event.preventDefault();},opts);
+  root.addEventListener('dragend',()=>{dragging=undefined;root.querySelector('.is-dragging')?.classList.remove('is-dragging');},opts);
+  root.addEventListener('drop',event=>{
+    const target=dragRow(event)?.dataset.inventoryItemId;
+    if(dragging&&target&&current()){event.preventDefault();const source=dragging;dragging=undefined;reorderInventoryItem(ctrl,source,target);}
+  },opts);
+  return ()=>life.abort();
+}
 function bindInventoryWorkspaceActions(ctrl: UIController, scope: ParentNode): void {
+  if(ctrl.root.querySelector('[data-next-inventory-page]'))return;
   scope.querySelector('[data-open-inventory]')?.addEventListener('click', () => {
     if (ctrl.panelState.workspace) ctrl.disposeWorkspace();
     ctrl.navigateToService('inventory');

@@ -1,0 +1,18 @@
+/* Shared square game item visual, independent of buying/using semantics. */
+.next-item-grid{display:flex;flex-wrap:wrap;align-content:flex-start;align-items:flex-start;justify-content:flex-start;gap:10px}
+.next-item-tile{position:relative;width:104px;min-width:0;aspect-ratio:1;flex:0 0 104px;border-radius:9px;border:1px solid var(--game-line);box-sizing:border-box;background:var(--game-paper);box-shadow:0 2px 4px var(--game-shadow);overflow:hidden}
+.next-item-tile[data-item-rarity],.next-inventory-art[data-item-rarity]{--item-rarity:var(--game-line)}
+[data-item-rarity="rare"]{--item-rarity:#53a8e3!important}
+[data-item-rarity="epic"]{--item-rarity:#a479dc!important}
+[data-item-rarity="legendary"]{--item-rarity:#edb54e!important}
+.next-item-tile::before{content:"";position:absolute;inset:0 0 auto;height:5px;background:var(--item-rarity);pointer-events:none}
+.next-item-tile.is-selected{border:2px solid var(--game-primary);background:color-mix(in srgb,var(--game-primary) 10%,var(--game-paper));box-shadow:0 0 0 2px color-mix(in srgb,var(--game-primary) 24%,transparent)}
+.next-item-select{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;padding:6px 5px;width:100%;height:100%;border:0;background:none;color:var(--game-paper-ink);cursor:pointer;text-align:center;box-sizing:border-box}
+.next-item-select:focus-visible{outline:2px solid var(--game-accent);outline-offset:-4px}
+.next-item-art{position:relative;display:grid;place-items:center;overflow:hidden;isolation:isolate;width:52px;height:52px;flex:none;color:var(--game-primary);background:color-mix(in srgb,var(--game-primary) 7%,transparent);border-radius:9px}
+.next-item-art>[data-next-image-placeholder]{display:grid;place-items:center;width:100%;height:100%;font-size:28px}
+.next-item-art svg{width:37px;height:37px}
+.next-item-name{align-self:stretch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:650}
+.next-item-quantity{position:absolute;right:5px;top:8px;max-width:calc(100% - 10px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:5px;background:var(--game-hud-round);color:var(--game-hud-round-ink);font-size:10px;font-weight:750;padding:2px 5px;font-variant-numeric:tabular-nums;z-index:1}
+.next-item-tile.is-dragging{opacity:.45}
+@media(max-width:1100px){.next-item-tile{width:91px;flex-basis:91px}.next-item-grid{gap:8px}.next-item-art{width:43px;height:43px}}

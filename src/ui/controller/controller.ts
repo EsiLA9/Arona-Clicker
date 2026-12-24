@@ -138,7 +138,7 @@ import { bindContactsActions } from './controller-actions-contacts';
 import { bindThemeActions } from './controller-actions-theme';
 import { bindEntityPresentationActions } from './controller-actions-presentation';
 import { bindStoryActions } from './controller-actions-story';
-import { bindAreaTravelButton, bindInventoryActions } from './controller-actions-inventory';
+import { bindAreaTravelButton, bindInventoryActions,bindNextInventoryActions } from './controller-actions-inventory';
 import { bindVariantTrainingActions } from './controller-actions-variant-training';
 import { AreaMapController, AREA_MAP_REGION } from '../workspace/area-map-controller';
 import { bindOperationActions, disposeOperationActions, type OperationFocusTarget } from './controller-actions-operation';
@@ -620,6 +620,18 @@ export class UIController {
     this.host = createRuntimeUiHost(source);
     this.packConfiguration = packConfiguration ?? new PackConfigurationSession();
     this.commands = createGameCommands(source);
+    // Capture the visible source once. Navigation and game commands keep their
+    // synchronous contract; only the resulting screen projection is deferred.
+    root.addEventListener('click', event=>{
+      if(!event.isTrusted)return;
+      this.nextScreenOrigin=undefined;
+      const button=event.target instanceof Element?event.target.closest<HTMLButtonElement>('button[data-next-wave-navigation]'):null;
+      const source=button?.closest<HTMLElement>('[data-next-page-root],[data-next-selector-page]');
+      if(!button||!source||!root.contains(source)||button.disabled||button.getAttribute('aria-disabled')==='true'||event.detail===0)return;
+      const origin={x:event.clientX,y:event.clientY,source};
+      this.nextScreenOrigin=origin;
+      root.ownerDocument.defaultView?.setTimeout(()=>{if(this.nextScreenOrigin===origin)this.nextScreenOrigin=undefined;},0);
+    },{capture:true,signal:this.lifetime.signal});
     registerWorkbenchDocuments(this, {
       openStoryResource: (...args) => this.openStoryResource(...args),
       openDirectoryResource: (...args) => this.openDirectoryResource(...args),
@@ -753,6 +765,7 @@ export class UIController {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.screenMotion?.dispose();this.screenMotion=undefined;this.nextScreenOrigin=undefined;
     this.retireNextGamePage();
     this.nextPlayResume=undefined;
     this.themeTool.close();
@@ -1026,7 +1039,7 @@ export class UIController {
   /** 立即执行单个行为补丁；Tick 等高频路径使用它避免重建 DOM。 */
   applyUIBehavior(behavior: UIBehaviorId, key: string, reason: string, hostId?: string): UIUpdateApplyResult {
     // The pending scene callback will read the latest settled resource/spot facts.
-    if(this.mountedNextPage?.nativeScenePending&&!this.mountedNextPage.motion?.updating)return 'applied';
+    if(this.screenMotion?.pending||this.mountedNextPage?.nativeScenePending&&!this.mountedNextPage.motion?.updating)return 'applied';
     return this.updates.applyNow({ type: 'behavior', behavior, key, reason, hostId });
   }
 
@@ -1629,11 +1642,31 @@ export class UIController {
 
   /** 全量重建 #app DOM（供 controller-core / controller-modals 触发）。 */
   render(): void {
-    try { this.renderApp(); }
+    try {
+      if(this.destroyed||this.packInteractionBlocked()||this.screenMotion?.pending)return;
+      const page=this.resolveGamePage();
+      const cross=page.renderer==='next'&&(
+        this.mountedGamePage?.renderer==='next'&&!this.sameMountedNextPage(page)
+        || Boolean(this.root.querySelector('[data-next-selector-page]')));
+      if(cross&&this.projectNextNavigation(()=>this.render()))return;
+      this.renderApp();
+    }
     catch(error){
       if(!(error instanceof NextGamePagePreparationError))throw error;
       this.toast.show(error.message,'error');
     }
+  }
+
+  /** For explicit Next navigation between independent screen mounts. The
+   * app element outlives those mounts; the same native animator captures both.
+   * No overlay DOM or second actual page is created. */
+  projectNextNavigation(project:()=>void):boolean {
+    if(this.screenMotion?.updating)return false;
+    if(this.screenMotion?.pending)return true;
+    const origin=this.nextScreenOrigin;this.nextScreenOrigin=undefined;
+    if(!origin||!origin.source.isConnected||!this.root.contains(origin.source)||this.gamePagePreference!=='next'||this.destroyed||this.modal.isOpen())return false;
+    const motion=this.screenMotion??=new NextPlayMotion(this.root);
+    return motion.runWave(origin,project,()=>!this.destroyed&&this.gamePagePreference==='next'&&this.root.isConnected);
   }
 
   private renderApp(workbenchCommit?: () => void, retainStoryExplorer = false, verifyWorkbenchSource?: () => void): void {
@@ -1648,7 +1681,7 @@ export class UIController {
     if(!workbenchCommit&&this.sameMountedNextPage(earlyPage)&&earlyPage.renderer==='next'&&earlyPage.implementation.refresh){
       const ctx=this.createNextGamePageContext();
       if(this.refreshMountedNextGamePage(ctx)){
-        if(!isNextPlayPage(earlyPage))this.applyMountedNextPageTheme(ctx);
+        if(!isNextPlayPage(earlyPage)&&!this.mountedNextPage?.visual)this.applyMountedNextPageTheme(ctx);
         if(!this.mountedNextPage?.nativeScenePending&&!this.surfaceRuntime.isCurrent(this.surfaceRuntime.current()))this.surfaceRuntime.markMounted();
         return;
       }
@@ -4558,8 +4591,44 @@ hasUnsubmittedAuthorInput(): boolean {
   }
 
   /** 顶层服务路由切换：清除互斥 Workspace，避免 service + workspace 组合态残留。 */
+  /** Next inventory is a temporary UI page; the original formal owner is retained. */
+  openNextInventory():boolean {
+    if(this.gamePageRenderer!=='next')return false;
+    if(this.panelState.service==='inventory')return true;
+    const sourceRoute=this.currentWorkspaceRoute();
+    if(sourceRoute.kind!=='game'&&sourceRoute.kind!=='area'&&sourceRoute.kind!=='contacts'&&!(sourceRoute.kind==='service'&&sourceRoute.page==='records'))return false;
+    const location=this.workspaceLocation(),navigation=this.panelState.workspaceNavigation,workspace=this.panelState.workspace;
+    this.enterWorkspaceRoute({kind:'service',page:'inventory'});
+    if(this.panelState.workspaceNavigation?.current.kind!=='service'||this.panelState.workspaceNavigation.current.page!=='inventory')return true;
+    this.nextInventoryReturn={owner:this.nextGameOwner(),location,navigation,workspace};
+    this.panelState.workspace=undefined;
+    this.panelState.nextAreaSpotId=undefined;
+    this.render();
+    return true;
+  }
+  returnFromNextInventory():boolean {
+    if(this.panelState.service!=='inventory'||!this.nextInventoryReturn)return false;
+    const saved=this.nextInventoryReturn;this.nextInventoryReturn=undefined;
+    if(saved.owner!==this.nextGameOwner()){
+      this.navigateToService('game');this.render();return true;
+    }
+    const location=saved.location;
+    const route=normalizeWorkspaceRoute(location.route);
+    const validRoute:WorkspaceRoute=route.kind==='area'&&route.areaId!==this.game.getView().currentAreaId?{kind:'game'}:route;
+    this.panelState.workspace=saved.workspace;
+    this.panelState.workspaceNavigation=saved.navigation&&validRoute===route?saved.navigation:createWorkspaceNavigation(validRoute);
+    this.setWorkspaceRouteMirror(validRoute);
+    this.panelState.leftTab=location.leftTab;this.panelState.centerTab=location.centerTab;this.panelState.rightTab=location.rightTab;
+    this.panelState.selectedVariantId=location.selectedVariantId;this.panelState.conversationVariantId=location.conversationVariantId;
+    this.panelState.nextAreaSpotId=validRoute.kind==='area'?location.nextAreaSpotId:undefined;
+    this.panelState.nextAreaEnhancementId=location.nextAreaEnhancementId;
+    if(validRoute.kind==='game'||validRoute.kind==='area'||validRoute.kind==='contacts')this.commands.activateStorySpace(location.conversationVariantId);
+    this.render();return true;
+  }
+
   navigateToService(service: NonNullable<PanelState['service']>, activateStorySpace = true): void {
     if (!this.workbench.leaveForNavigation()) return;
+    this.nextInventoryReturn=undefined;
     this.endEditorSession();
     this.areaMaps.release();
     const route = routeFromLegacyState({ service, workspace: null });
@@ -4936,9 +5005,17 @@ hasUnsubmittedAuthorInput(): boolean {
   private mountedPageNavigation?:Pick<PanelState,'service'|'workspace'|'workspaceNavigation'|'leftTab'|'centerTab'|'rightTab'|'selectedVariantId'|'conversationVariantId'|'nextAreaSpotId'>;
   private editorNextPreference=false;
   private mountedNextPage?:NextGamePageScope;
+  private screenMotion?:NextPlayMotion;
+  private nextScreenOrigin?:{x:number;y:number;source:HTMLElement};
+  private nextInventoryReturn?:{owner:string;location:WorkspaceLocation;navigation:PanelState['workspaceNavigation'];workspace:PanelState['workspace']};
+  private nextInventoryScroll?:{owner:string;top:number;detailTop:number;selectedId:string|null;secondaryOpen:boolean};
   private nextPlayResume?:{scene:NextPlayScene;scrolls:Map<string,number>};
   get gamePageRenderer(){return this.mountedGamePage?.renderer??'legacy';}
   get preferredNextTheme():boolean{return this.activeEditorTheme()?this.editorNextPreference:this.gamePagePreference==='next';}
+  isNextInventoryPageMounted():boolean{
+    const host=this.mountedNextPage?.root;
+    return Boolean(host?.hasAttribute('data-next-inventory-page')&&this.root.contains(host));
+  }
   isNextAreaPageMounted():boolean {
     const host=this.mountedNextPage?.root;
     return Boolean(host?.hasAttribute('data-next-area-page')&&this.root.contains(host));
@@ -5073,7 +5150,7 @@ hasUnsubmittedAuthorInput(): boolean {
     const scope=this.mountedNextPage,page=this.resolveGamePage();
     if(page.renderer!=='next'||!scope?.root||!page.implementation.refresh||!this.sameMountedNextPage(page))return false;
     const play=isNextPlayPage(page);
-    if(play&&scope.nativeScenePending&&!scope.motion?.updating)return true;
+    if(this.screenMotion?.pending||play&&scope.nativeScenePending&&!scope.motion?.updating)return true;
     // A newer projection supersedes a still-uncommitted appearance-only frame.
     if(play&&scope.nativeAppearancePending&&!scope.motion?.updating)scope.motion?.cancel();
     try{
@@ -5181,6 +5258,11 @@ hasUnsubmittedAuthorInput(): boolean {
       if(root.dataset.gamePageKey!==gamePageKey(page.route))root.dataset.gamePageKey=gamePageKey(page.route);
       if((!factsOnly&&(!model?.visualVariantId||scene.chatOwner===model.visualVariantId))||changes?.sceneChanged)this.publishMountedNextTheme(context,root);
     }
+    if(!scene&&scope.visual){
+      scope.visual.update(context,model||undefined,{factsOnly});
+      scope.visualInitialized=true;
+      if(!factsOnly)this.publishMountedNextTheme(context,root);
+    }
     this.mountedGamePage=page;
     this.rememberMountedPageNavigation();
     this.reflectGamePageMode();
@@ -5234,6 +5316,12 @@ hasUnsubmittedAuthorInput(): boolean {
     this.closeNextPagePortal(scope);
     scope.motion?.dispose();scope.motion=undefined;
     scope.visual?.dispose();scope.visual=undefined;scope.visualInitialized=false;
+    if(scope.root?.hasAttribute('data-next-inventory-page')){
+      this.nextInventoryScroll={owner:scope.ownerKey,top:scope.root.querySelector<HTMLElement>('[data-next-inventory-scroll]')?.scrollTop??0,
+        detailTop:scope.root.querySelector<HTMLElement>('[data-next-inventory-detail]')?.scrollTop??0,
+        selectedId:this.panelState.inventoryWorkspace?.selectedItemId??null,
+        secondaryOpen:scope.root.querySelector<HTMLDetailsElement>('[data-next-inventory-secondary]')?.open??false};
+    }
     if(scope.root&&scope.scene){this.scroll.captureChat(scope.root);this.scroll.releaseChat(scope.root);}
     scope.scene=undefined;scope.scrolls.clear();
     this.themeTool.retireGamePagePreview();
@@ -5269,8 +5357,9 @@ hasUnsubmittedAuthorInput(): boolean {
     this.scroll.useChatOwner(owner);
     if(this.nextPlayResume&&this.nextPlayResume.scene.owner!==owner)this.nextPlayResume=undefined;
     if(nextScope&&nextRoot){
-      nextScope.root=nextRoot;nextScope.disposeHud=bindNextGameHud(nextRoot);nextScope.disposeAreaActions=this.bindNextAreaActions(nextRoot);
+      nextScope.root=nextRoot;nextScope.disposeHud=bindNextGameHud(nextRoot);
       if(isNextPlayPage(page)){
+        nextScope.disposeAreaActions=this.bindNextAreaActions(nextRoot);
         nextScope.scene=nextPlayScene(nextScope.ownerKey,this.game.getView().currentAreaId,page.route,this.panelState);
         const resume=this.nextPlayResume;
         this.nextPlayResume=undefined;
@@ -5302,6 +5391,18 @@ hasUnsubmittedAuthorInput(): boolean {
             return accepted;
           },
         });
+      }else if(page.renderer==='next'&&page.implementation.visualModel){
+        nextScope.visual=new NextAreaVisualRuntime(nextRoot,{paintPortal:ctx=>this.paintNextPortal(nextScope,ctx)});
+        if(nextRoot.hasAttribute('data-next-inventory-page')){
+          nextScope.disposeAreaActions=bindNextInventoryActions(this,nextRoot);
+          const resume=this.nextInventoryScroll;
+          if(resume&&resume.owner===owner){
+            const grid=nextRoot.querySelector<HTMLElement>('[data-next-inventory-scroll]'),detail=nextRoot.querySelector<HTMLElement>('[data-next-inventory-detail]'),filters=nextRoot.querySelector<HTMLDetailsElement>('[data-next-inventory-secondary]');
+            if(grid)grid.scrollTop=resume.top;
+            if(detail&&this.panelState.inventoryWorkspace?.selectedItemId===resume.selectedId)detail.scrollTop=resume.detailTop;
+            if(filters)filters.open=resume.secondaryOpen;
+          }
+        }
       }
     }
     this.rememberMountedPageNavigation();
@@ -5319,10 +5420,10 @@ hasUnsubmittedAuthorInput(): boolean {
   applyMountedNextPageTheme(context?:UIContext):void{
     const scope=this.mountedNextPage,page=scope?.root;
     if(!scope||!page||!this.root.contains(page)||this.gamePageRenderer!=='next')return;
-    if(scope.nativeScenePending&&!scope.motion?.updating)return;
+    if(this.screenMotion?.pending||scope.nativeScenePending&&!scope.motion?.updating)return;
     const ctx=context??this.createNextGamePageContext();
     if(scope.visual){
-      scope.visual.update(ctx,scope.visualInitialized?undefined:scope.scene?.mode==='contacts'?renderNextContactRegions(ctx,this.panelState,false).model:buildNextAreaModel(ctx,this.panelState,{parts:['right']}),{origin:scope.origin?.kind==='appearance'&&Date.now()<=scope.origin.expiresAt?scope.origin:undefined});
+      scope.visual.update(ctx,scope.visualInitialized?undefined:!scope.scene&&this.mountedGamePage?.renderer==='next'&&this.mountedGamePage.implementation.visualModel?this.mountedGamePage.implementation.visualModel(ctx,this.panelState):scope.scene?.mode==='contacts'?renderNextContactRegions(ctx,this.panelState,false).model:buildNextAreaModel(ctx,this.panelState,{parts:['right']}),{origin:scope.origin?.kind==='appearance'&&Date.now()<=scope.origin.expiresAt?scope.origin:undefined});
       scope.visualInitialized=true;
     }
     else {applyNextPagePaint(page,buildNextPagePaint(ctx));this.paintNextPortal(scope,ctx);}
@@ -5346,6 +5447,7 @@ hasUnsubmittedAuthorInput(): boolean {
   readonly themeTool = new ThemeTool();
   requestThemePipeline(next: boolean): void {
     if(this.destroyed||this.packInteractionBlocked())throw Error('当前无法切换管线');
+    this.screenMotion?.cancel();
     if(this.activeEditorTheme()){
       if(this.nextTheme===next)return;
       if(next){this.themeSession.refresh();this.nextTheme=true;this.editorNextPreference=true;}

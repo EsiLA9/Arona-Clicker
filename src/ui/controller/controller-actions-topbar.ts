@@ -34,6 +34,8 @@ function hasUnappliedDatapackDraft(ctrl: UIController): boolean {
 function navigateFromTopbar(ctrl: UIController, service: TopbarService, rightTab?: string): void {
   const switchService = () => {
     if (!ctrl.storyEditor.beforeLeave()) return;
+    if(service==='inventory'&&ctrl.openNextInventory())return;
+    if(service==='game'&&ctrl.returnFromNextInventory())return;
     if (ctrl.panelState.workspace) ctrl.disposeWorkspace();
     ctrl.navigateToService(service);
     if (rightTab) ctrl.panelState.rightTab = rightTab;

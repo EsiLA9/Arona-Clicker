@@ -18,14 +18,14 @@ const hudButton=(name:Icon,label:string,attrs:string,kind='icon') =>
 
 export function renderNextGameHud(title:string,options:{worldLines?:boolean}={}):string {
   return `<header class="next-game-hud" data-next-game-hud>
-    <div class="next-hud-brand">${options.worldLines?hudButton('graph','世界星图','data-topbar-action="world-lines"','round'):hudButton('back','返回游戏','data-service="game"','round')}<h1>${escapeText(title)}</h1></div>
+    <div class="next-hud-brand">${options.worldLines?hudButton('graph','世界星图','data-topbar-action="world-lines" data-next-wave-navigation','round'):hudButton('back','返回游戏','data-service="game" data-next-wave-navigation','round')}<h1>${escapeText(title)}</h1></div>
     <nav class="next-hud-actions" aria-label="游戏功能">
-      ${hudButton('bag','背包','data-service="inventory"')}
+      ${hudButton('bag','背包','data-service="inventory" data-next-wave-navigation')}
       ${hudButton('theme','主题','data-theme-lab')}
       <div class="next-hud-menu-dock">
         ${hudButton('menu','功能菜单','data-next-hud-menu-toggle aria-expanded="false" aria-controls="next-game-hud-menu"')}
         <div class="next-hud-menu" id="next-game-hud-menu" data-next-hud-menu hidden>
-          ${options.worldLines?`<button type="button" data-service="records">${icon('book')}图鉴与统计</button><button type="button" data-next-legacy-tool="character">学生</button><button type="button" data-next-legacy-tool="other">其他玩法</button>`:''}
+          ${options.worldLines?`<button type="button" data-service="records" data-next-wave-navigation>${icon('book')}图鉴与统计</button><button type="button" data-next-legacy-tool="character">学生</button><button type="button" data-next-legacy-tool="other">其他玩法</button>`:''}
           <button type="button" data-service="saves">${icon('saves')}存档管理</button>
           <button type="button" data-service="settings">${icon('settings')}设置</button>
         </div>
