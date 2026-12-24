@@ -1001,9 +1001,22 @@ async function exerciseMarkdown(Store: typeof IndexedDbPackSnapshotStore, Librar
     choose(path);
     await first.runtime.workingCopies.reconcileAuthorView(id);
     await first.runtime.workingCopies.flush(first.runtime.workingCopies.edit(id, path, remote));
+    const winner = await first.runtime.previewAuthorFilePack(id);
+    check(await winner.files.find(file => file.path === path)?.bytes.text() === remote, 'Concurrent winner was not saved');
     input(local);
-    await wait(() => status().includes('保存失败'), 'Concurrent save did not report a conflict');
-    check(String(text().value) === local, 'Concurrent save discarded local text');
+    try {
+      await wait(() => status().startsWith('保存冲突：')
+        && second.runtime.workingCopies.authorSaveState(id) === 'conflict', 'Concurrent save did not report a conflict');
+    } catch(error) {
+      throw new Error(String(error) + '; status=' + status() + '; state=' + second.runtime.workingCopies.authorSaveState(id)
+        + '; local=' + String(text().value));
+    }
+    const conflicted = await first.runtime.previewAuthorFilePack(id);
+    check(String(text().value) === local && second.runtime.workingCopies.get(id)?.changes[path] === local,
+      'Concurrent save discarded local text');
+    check(conflicted.root!.head === winner.root!.head
+      && await conflicted.files.find(file => file.path === path)?.bytes.text() === remote,
+      'A conflicted save altered the winning persisted revision or overwritten remote text');
     document.querySelector<HTMLButtonElement>('[data-author-reload]')!.click();
     await wait(() => {
       const conflict = document.querySelector('[data-author-conflict-results]')?.textContent ?? '';
@@ -1020,8 +1033,8 @@ async function exerciseMarkdown(Store: typeof IndexedDbPackSnapshotStore, Librar
     await wait(() => document.querySelector('[data-author-conflict-results]')?.textContent?.includes('已读取最新版本') ?? false,
       'Explicit conflict choice did not save');
     const saved = await second.runtime.previewAuthorFilePack(id);
-    check(await saved.files.find(file => file.path === path)?.bytes.text() === local,
-      'JSON-looking Markdown was merged as a structured document');
+    check(saved.root!.head > preDecision && await saved.files.find(file => file.path === path)?.bytes.text() === local,
+      'Explicit local choice did not save the entire Markdown to a new revision');
 
     const exported = await second.runtime.exportAuthorArchive(id, 'editing');
     const archive = await readArchive(new Blob([new Uint8Array(exported.bytes)]));
