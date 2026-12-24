@@ -370,7 +370,6 @@ export class FlowScroll {
     const state = this.stateFor(streamKey);
     const scrollbar = this.mountScrollbar(host);
     if (scrollbar) this.observeScrollbarContent(scrollbar);
-    if (!state.atBottom) return;
     if (typeof ResizeObserver === 'undefined' || typeof host.querySelectorAll !== 'function') return;
     const images = Array.from(host.querySelectorAll('img'));
     if (images.length === 0) return;

@@ -92,6 +92,40 @@ describe('Next area page actual mounted controller',()=>{
     } finally{clean();}
   });
 
+  it('keeps each Play scroll identity across tools and remounts, never carrying it into a new run with the same IDs',()=>{
+    const {game,host,ui,query,click,route,clean}=setup();
+    const recruit='base:spot:abydos_student_recruitment';
+    const focus=(id:string)=>click('[data-next-area-right] [data-next-spot-focus="'+id+'"]');
+    const detail=()=>query('[data-next-area-detail-scroll]');
+    const right=()=>query('[data-next-area-right-scroll]');
+    try{
+      focus(printer);detail().scrollTop=137;
+      focus(recruit);
+      const newFacility=detail().scrollTop;
+      detail().scrollTop=263;focus(printer);const printerBack=detail().scrollTop;
+      focus(recruit);const recruitBack=detail().scrollTop;
+      right().scrollTop=91;click('[data-next-area-right-tab="enh"]');
+      const newTab=right().scrollTop;
+      right().scrollTop=175;click('[data-next-area-right-tab="spot"]');const facilityTab=right().scrollTop;
+      click('[data-next-area-right-tab="enh"]');const enhancementTab=right().scrollTop;
+      ui.requestThemePipeline(false);
+      expect(ui.gamePageRenderer).toBe('legacy');
+      ui.requestThemePipeline(true);
+      expect(ui.gamePageRenderer).toBe('next');expect(route()).toEqual({kind:'area',areaId:main});
+      const legacyBack=detail().scrollTop, legacyTab=right().scrollTop;
+      detail().scrollTop=263;right().scrollTop=175;
+      const old=host.querySelector('[data-next-area-page]'),prior=game.state.worldProgressId;
+      // A real adopted game owner transition reuses the same content IDs but not the same scrolling state.
+      expect(game.inits.startNewGame('base:init:schale_office')).toBe(true);
+      expect(game.state.worldProgressId).not.toBe(prior);
+      game.storyService.resetPlayback();ui.render();
+      expect(host.querySelector('[data-next-area-page]')).not.toBe(old);
+      const newRunDetail=detail().scrollTop,newRunTab=right().scrollTop;
+      const actual={newFacility,printerBack,recruitBack,newTab,facilityTab,enhancementTab,legacyBack,legacyTab,newRunDetail,newRunTab};
+      console.info('PLAY_SCROLL_SAMPLE',JSON.stringify(actual));
+      expect(actual).toEqual({newFacility:0,printerBack:137,recruitBack:263,newTab:0,facilityTab:91,enhancementTab:175,legacyBack:263,legacyTab:175,newRunDetail:0,newRunTab:0});
+    }finally{clean();}
+  });
   it('travels through actual buttons, drops old facility focus and never carries facilities across areas',()=>{
     const {game,host,ui,route,query,click,page,clean}=setup();
     try{

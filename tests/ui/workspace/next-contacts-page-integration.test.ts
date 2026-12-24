@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-instance';
 import { defaultDatapack } from '../../../src/arona-clicker/content/default-datapack';
 import { UIController } from '../../../src/ui/controller/controller';
+import { bindContactsActions } from '../../../src/ui/controller/controller-actions-contacts';
 import { selectGamePage } from '../../../src/ui/workspace/game-page-renderers';
 import { resolveAppRoute } from '../../../src/ui/components/shared/app-shell';
 import '../../../src/ui/runtime/service-definitions';
@@ -48,6 +49,10 @@ describe('Next contacts actual Play',()=>{
       expect(root.querySelectorAll('[data-send]')).toHaveLength(1);
       const count=activate.mock.calls.length;first.click();expect(activate.mock.calls.length).toBe(count);
       expect(q('[data-select-variant="Hoshino"]')).toBe(first);
+      const contactScroll=()=>q('[data-ui-scroll-key="next-contacts-left"]');
+      const summaryScroll=()=>q('[data-ui-scroll-key="next-contacts-right"]');
+      contactScroll().scrollTop=77;
+      summaryScroll().scrollTop=133;
       const oldSend=q<HTMLButtonElement>('[data-chat-owner="Hoshino"] [data-send]');
       // A ready story may restrict switching: finish/clear the setup story while testing the UI owner boundary.
       game.storyService.resetPlayback();ui.refreshChatPanel();
@@ -57,11 +62,26 @@ describe('Next contacts actual Play',()=>{
       expect(q('[data-chat-owner]').dataset.chatOwner).toBe('Shiroko');
       expect(q('[data-select-variant="Hoshino"]')).toBe(first);
       expect(oldSend.isConnected).toBe(false);
+      expect(summaryScroll().scrollTop).toBe(0);
+      expect(contactScroll().scrollTop).toBe(77);
+      summaryScroll().scrollTop=249;
+      game.storyService.resetPlayback();ui.refreshChatPanel();
+      first.click();
+      expect(q('[data-next-contact-summary]').dataset.nextContactSummary).toBe('Hoshino');
+      expect(summaryScroll().scrollTop).toBe(133);
+      expect(contactScroll().scrollTop).toBe(77);
+      game.storyService.resetPlayback();ui.refreshChatPanel();
+      second.click();
+      expect(q('[data-next-contact-summary]').dataset.nextContactSummary).toBe('Shiroko');
+      expect(summaryScroll().scrollTop).toBe(249);
+      expect(contactScroll().scrollTop).toBe(77);
       game.storyService.resetPlayback();ui.refreshChatPanel();
       click('[data-next-character-inspect]');
       expect(ui.gamePageRenderer).toBe('legacy');
       click('[data-character-workspace-leave]');
       expect(ui.gamePageRenderer).toBe('next');expect(q('[data-next-contact-thread]').dataset.nextContactThread).toBe('Shiroko');
+      expect(summaryScroll().scrollTop).toBe(249);
+      expect(contactScroll().scrollTop).toBe(77);
       click('[data-contacts-workspace-leave]');
       expect(resolveAppRoute(ui.panelState)).toEqual({kind:'area',areaId:main});expect(ui.panelState.nextAreaSpotId).toBe(printer);expect(ui.panelState.rightTab).toBe('enh');
       expect(activate).toHaveBeenLastCalledWith(null,undefined);
@@ -94,6 +114,65 @@ describe('Next contacts actual Play',()=>{
       state.storyGate=null;ui.refreshPanels(['left','right']);
       click('[data-contacts-workspace-leave]');
       row.click();expect(resolveAppRoute(ui.panelState)).toEqual({kind:'game'});
+    }finally{clean();}
+  });
+});
+
+describe('Next contact incremental action binding',()=>{
+  it('binds inserted rows in an existing school once, including their descendants',()=>{
+    const {game,ui,root,q,click,clean}=setup();
+    try{
+      game.mutations.acquireCharacter('Hoshino','gacha');
+      click('[data-workspace-navigation="contacts"]');
+      const original=q<HTMLButtonElement>('[data-select-variant="Hoshino"]');
+      const group=original.parentElement;
+      const avatar=original.querySelector('.next-contact-avatar');
+      const roster=q('[data-next-contacts-roster]');
+      const select=vi.spyOn(ui,'selectContactsVariant');
+      game.mutations.acquireCharacter('Shiroko','gacha');
+      ui.render();
+      const added=q<HTMLButtonElement>('[data-select-variant="Shiroko"]');
+      expect(added.parentElement).toBe(group);
+      expect(group!.firstElementChild).toBe(added); // rarity order naturally moved the original row
+      expect(q('[data-next-contacts-roster]')).toBe(roster);
+      expect(q('[data-select-variant="Hoshino"]')).toBe(original);
+      expect(original.querySelector('.next-contact-avatar')).toBe(avatar);
+      added.click();
+      console.info('incremental contact baseline: selected actions',select.mock.calls.length,'owner',ui.panelState.conversationVariantId);
+      expect(select.mock.calls).toEqual([['Shiroko']]);
+      expect(ui.panelState.conversationVariantId).toBe('Shiroko');
+      game.storyService.resetPlayback();ui.refreshChatPanel();
+      original.querySelector<HTMLElement>('.next-contact-avatar')!.click();
+      expect(select.mock.calls).toEqual([['Shiroko'],['Hoshino']]);
+      game.storyService.resetPlayback();ui.refreshChatPanel();
+      added.querySelector<HTMLElement>('.next-contact-name')!.click();
+      expect(select.mock.calls).toEqual([['Shiroko'],['Hoshino'],['Shiroko']]);
+      const listener=vi.spyOn(added,'addEventListener');
+      bindContactsActions(ui,group!);bindContactsActions(ui,added);
+      expect(listener.mock.calls.filter(call=>call[0]==='click')).toHaveLength(0);
+      added.click();expect(select).toHaveBeenCalledTimes(3);
+      game.storyService.resetPlayback();ui.refreshChatPanel();
+      original.disabled=true;original.querySelector<HTMLElement>('.next-contact-name')!.click();
+      original.disabled=false;original.setAttribute('aria-disabled','true');original.click();
+      expect(select).toHaveBeenCalledTimes(3);original.removeAttribute('aria-disabled');
+      game.mutations.acquireCharacter('Yuuka','gacha');ui.render();
+      const other=q<HTMLButtonElement>('[data-select-variant="Yuuka"]');
+      expect(other.parentElement).not.toBe(group);other.click();expect(select).toHaveBeenLastCalledWith('Yuuka');
+      game.storyService.resetPlayback();ui.refreshChatPanel();
+      const reads=game.rosterSystem.contactGroups.bind(game.rosterSystem);
+      const groups=vi.spyOn(game.rosterSystem,'contactGroups').mockImplementation(state=>reads(state).map(g=>({...g,entries:g.entries.filter(row=>row.variant.id!=='Shiroko')})));
+      ui.render();expect(added.isConnected).toBe(false);
+      const before=select.mock.calls.length;added.click();expect(select).toHaveBeenCalledTimes(before);
+      groups.mockRestore();ui.render();const rebuilt=q<HTMLButtonElement>('[data-select-variant="Shiroko"]');
+      expect(rebuilt).not.toBe(added);rebuilt.click();expect(select).toHaveBeenCalledTimes(before+1);
+      expect(select).toHaveBeenLastCalledWith('Shiroko');
+      game.storyService.resetPlayback();ui.refreshChatPanel();
+      ui.panelState.storyGate={storyId:'pending',owner:null,mode:'replay'};
+      ui.refreshPanels(['left','right']);
+      const gated=q<HTMLButtonElement>('[data-select-variant="Hoshino"]');
+      expect(gated.disabled).toBe(true);
+      gated.querySelector<HTMLElement>('.next-contact-name')!.click();
+      expect(select).toHaveBeenCalledTimes(before+1);
     }finally{clean();}
   });
 });

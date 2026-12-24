@@ -43,17 +43,21 @@ function legacyWorkspaceScrollTargets(root: HTMLElement): Array<[string, HTMLEle
 }
 
 
-/** Next sidebar and detail scroll are local to their area identity, not a legacy column. */
-function nextWorkspaceScrollTargets(root:HTMLElement):Array<[string,HTMLElement]>{
-  return Array.from(root.querySelectorAll<HTMLElement>('[data-next-area-page] [data-ui-scroll-key]'),node=>{
-    const area=node.closest<HTMLElement>('[data-next-area-page]')?.dataset.nextAreaId??'';
-    return ['next:'+area+':'+node.dataset.uiScrollKey,node];
-  });
-}
+
 /** 面板与工作区滚动状态；聊天流委托 FlowScroll 处理。 */
 export class ScrollManager {
   /** 聊天流共享滚动能力（按真实宿主元素与流实例键工作）。 */
   private readonly flow = new FlowScroll();
+  private chatOwner?: string;
+
+  /** Retire positions and observations when the actual game session changes, not when a route changes. */
+  useChatOwner(owner: string): void {
+    if (this.chatOwner === owner) return;
+    this.chatOwner = owner;
+    this.pendingChatForceScroll = false;
+    this.lastChatCount.clear();
+    this.flow.reset();
+  }
   /** 下一次重建强制滚到底（从日志切回聊天等场景）。 */
   private pendingChatForceScroll = false;
   /** 上一次重建时的活跃流条目数（判断是否有新内容到达）。 */
@@ -65,6 +69,7 @@ export class ScrollManager {
 
   /** 会话重置：回到底部 + 清快照计数。 */
   reset(): void {
+    this.chatOwner = undefined;
     this.pendingChatForceScroll = false;
     this.lastChatCount.clear();
     this.panelScrollTop.clear();
@@ -141,7 +146,7 @@ export class ScrollManager {
     for (const column of root.querySelectorAll<HTMLElement>('[data-column-instance]')) {
       for (const [key, target] of workspaceColumnScrollTargets(column)) this.workspaceScrollTop.set(key, target.scrollTop);
     }
-    for (const [key, target] of [...legacyWorkspaceScrollTargets(root),...nextWorkspaceScrollTargets(root)]) this.workspaceScrollTop.set(key, target.scrollTop);
+    for (const [key, target] of legacyWorkspaceScrollTargets(root)) this.workspaceScrollTop.set(key, target.scrollTop);
   }
 
   restoreWorkspace(root: HTMLElement): void {
@@ -151,7 +156,7 @@ export class ScrollManager {
         if (scrollTop !== undefined) target.scrollTop = scrollTop;
       }
     }
-    for (const [key, target] of [...legacyWorkspaceScrollTargets(root),...nextWorkspaceScrollTargets(root)]) {
+    for (const [key, target] of legacyWorkspaceScrollTargets(root)) {
       const scrollTop = this.workspaceScrollTop.get(key);
       if (scrollTop !== undefined) target.scrollTop = scrollTop;
     }

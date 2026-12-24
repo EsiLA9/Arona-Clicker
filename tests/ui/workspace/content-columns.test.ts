@@ -12,6 +12,7 @@ import { WorkspaceColumns } from '../../../src/ui/workspace/workspace-columns';
 import { workspaceColumns } from '../../../src/ui/components/shared/workspace-frame';
 import { renderWorkspaceFrame } from '../../../src/ui/components/shared/workspace-frame';
 import { ScrollManager } from '../../../src/ui/interaction/scroll';
+import { FlowScroll } from '../../../src/ui/flow/flow-scroll';
 
 describe('content column composition', () => {
   let game: GameInstance;
@@ -122,6 +123,7 @@ describe('content column composition', () => {
       return host;
     };
     try {
+      scroll.useChatOwner('run-A');
       let first = flow('conversation:A', 10);
       expect(first.scrollTop).toBe(800);
       first.scrollTop = 125;
@@ -148,7 +150,55 @@ describe('content column composition', () => {
       expect(first.scrollTop).toBe(1400);
       scroll.captureChat(root);
       expect(flow('conversation:B', 12).scrollTop).toBe(275);
+      scroll.captureChat(root);
+      scroll.useChatOwner('run-A');
+      expect(flow('conversation:B', 12).scrollTop).toBe(275);
+      scroll.useChatOwner('run-B');
+      expect(flow('conversation:B', 12).scrollTop).toBe(1000);
     } finally { scroll.reset(); }
+  });
+  it('follows asynchronously grown images only while the reader is at the bottom, and releases observations', () => {
+    const flow = new FlowScroll();
+    const callbacks: Array<() => void> = [];
+    const disconnect = vi.fn();
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { callbacks.push(callback); }
+      observe() {}
+      disconnect() { disconnect(); }
+    });
+    let scrollListener: (() => void) | undefined;
+    const host = {
+      scrollTop: 0, scrollHeight: 1000, clientHeight: 200,
+      querySelectorAll: (selector: string) => selector === 'img' ? [document.createElement('img')] : [],
+      addEventListener: (_type: 'scroll', listener: () => void) => { scrollListener = listener; },
+      removeEventListener: () => { scrollListener = undefined; },
+    };
+    try {
+      flow.restore(host, { mode: 'anchor', initialFollow: true, follow: true });
+      flow.observe(host);
+      expect(host.scrollTop).toBe(800);
+      host.scrollHeight = 1200;
+      callbacks[0]();
+      expect(host.scrollTop).toBe(1000);
+      host.scrollTop = 150;
+      scrollListener!();
+      host.scrollHeight = 1400;
+      callbacks[0]();
+      expect(host.scrollTop).toBe(150);
+      flow.capture(host);
+      flow.observe(host);
+      host.scrollTop = 1200;
+      scrollListener!();
+      host.scrollHeight = 1600;
+      callbacks[1]();
+      expect(host.scrollTop).toBe(1400);
+      flow.release(host);
+      expect(disconnect).toHaveBeenCalledTimes(2);
+      expect(scrollListener).toBeUndefined();
+    } finally {
+      flow.reset();
+      vi.unstubAllGlobals();
+    }
   });
   it('restores a visible embedded chat stream when the Game activity tab is Log', () => {
     const ctx = createUIContext(game);

@@ -32,5 +32,15 @@ export function compareNextPlayScenes(previous:NextPlayScene|undefined,target:Ne
 }
 /** Separate side scroll per physical Area and the center overview/facility slots. */
 export function nextPlayScrollKey(scene:NextPlayScene,part:string):string{
-  return JSON.stringify([scene.areaId,part,part==='next-area-detail'?scene.focusId:part==='next-contacts-right'?scene.selectedVariantId??'':'']);
+  return JSON.stringify([scene.owner,scene.areaId,part,part==='next-area-detail'?scene.focusId:part==='next-contacts-right'?scene.selectedVariantId??'':'']);
+}
+
+export function captureNextPlayScrolls(root: ParentNode, scene: NextPlayScene, positions: Map<string,number>):void {
+  for (const node of root.querySelectorAll<HTMLElement>('[data-ui-scroll-key]'))
+    positions.set(nextPlayScrollKey(scene,node.dataset.uiScrollKey!),node.scrollTop);
+}
+
+export function restoreNextPlayScrolls(root: ParentNode, scene: NextPlayScene, positions: ReadonlyMap<string,number>):void {
+  for (const node of root.querySelectorAll<HTMLElement>('[data-ui-scroll-key]'))
+    node.scrollTop=positions.get(nextPlayScrollKey(scene,node.dataset.uiScrollKey!))??0;
 }

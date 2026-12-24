@@ -21,6 +21,7 @@ describe('Next Play: separate route, physical Area and owner',()=>{
     for(const key of [owner(2),owner(1,'run-b')]){
       const revived=nextPlayScene(key,'main',{kind:'game'},{conversationVariantId:null});
       expect(compareNextPlayScenes(initial,revived)).toMatchObject({sameOwner:false,areaChanged:true,chatChanged:true});
+      expect(nextPlayScrollKey(initial,'next-area-left')).not.toBe(nextPlayScrollKey(revived,'next-area-left'));
     }
   });
 });

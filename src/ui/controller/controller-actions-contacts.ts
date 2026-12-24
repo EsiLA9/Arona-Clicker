@@ -66,17 +66,33 @@ function pushReadyTop(ctrl: UIController, variantId: string,activate=true): void
   ctrl.commands.triggerAffectionPush(variantId);
 }
 
+const nextContactBindings = new WeakSet<HTMLElement>();
+
+/** Incremental roster patches may provide the button itself rather than its parent. */
+function contactTargets<T extends HTMLElement>(scope: ParentNode, selector: string): T[] {
+  const targets = [...scope.querySelectorAll<T>(selector)];
+  if(scope instanceof HTMLElement && scope.matches(selector) && scope.closest('[data-next-area-page]'))targets.unshift(scope as T);
+  return targets;
+}
+function bindNextContactOnce(button:HTMLElement):boolean {
+  if(nextContactBindings.has(button))return false;
+  nextContactBindings.add(button);return true;
+}
+function nextContactEnabled(ctrl:UIController,button:HTMLElement):boolean {
+  return button.isConnected&&ctrl.root.contains(button)&&!button.matches(':disabled,[aria-disabled="true"]');
+}
 /** 绑定通讯录 / 角色面板、招募入口与角色成长事件（render 后调用）。 */
 export function bindContactsActions(ctrl: UIController, scope: ParentNode = ctrl.root): void {
   // --- 通讯录 / 角色（Character 重构 UI） ---
-  scope.querySelectorAll<HTMLButtonElement>('[data-select-variant]').forEach(button => {
+  contactTargets<HTMLButtonElement>(scope,'[data-select-variant]').forEach(button => {
     const next=!!button.closest('[data-next-area-page]');
+    if(next&&!bindNextContactOnce(button))return;
     button.addEventListener('click', () => {
       const selectedVariantId = button.dataset.selectVariant;
       if (!selectedVariantId) return;
       if(next){
         const ctx=createUIContext(ctrl.game),w=ctrl.panelState.workspace;
-        if(!button.isConnected||w?.type!=='contacts'||!nextContactValid(ctx,selectedVariantId)||nextContactBlocked(ctx,ctrl.panelState)||ctrl.modal.isOpen())return;
+        if(!nextContactEnabled(ctrl,button)||w?.type!=='contacts'||!nextContactValid(ctx,selectedVariantId)||nextContactBlocked(ctx,ctrl.panelState)||ctrl.modal.isOpen())return;
         if(w.selectedVariantId===selectedVariantId&&w.conversationVariantId===selectedVariantId)return;
       }
       if (ctrl.panelState.workspace?.type === 'contacts') {
@@ -96,18 +112,22 @@ export function bindContactsActions(ctrl: UIController, scope: ParentNode = ctrl
       else ctrl.refreshPanels(['left', 'center', 'right']);
     });
   });
-  scope.querySelectorAll<HTMLElement>('[data-character-workspace-leave], [data-contacts-workspace-leave]').forEach(button => {
+  contactTargets<HTMLElement>(scope,'[data-character-workspace-leave], [data-contacts-workspace-leave]').forEach(button => {
     const next=!!button.closest('[data-next-area-page]');
+    if(next&&!bindNextContactOnce(button))return;
     button.addEventListener('click', () => {
-      if(next&&(!button.isConnected||nextContactBlocked(createUIContext(ctrl.game),ctrl.panelState)||ctrl.modal.isOpen()))return;
+      if(next&&(!nextContactEnabled(ctrl,button)||nextContactBlocked(createUIContext(ctrl.game),ctrl.panelState)||ctrl.modal.isOpen()))return;
       ctrl.disposeWorkspace();
     });
   });
-  scope.querySelectorAll<HTMLButtonElement>('[data-next-character-inspect]').forEach(button=>button.addEventListener('click',()=>{
-    const id=button.dataset.nextCharacterInspect,ctx=createUIContext(ctrl.game),w=ctrl.panelState.workspace;
-    if(!id||!button.isConnected||w?.type!=='contacts'||w.selectedVariantId!==id||!nextContactValid(ctx,id)||nextContactBlocked(ctx,ctrl.panelState)||ctrl.modal.isOpen())return;
-    ctrl.openCharacterWorkspace(id);ctrl.render();
-  }));
+  contactTargets<HTMLButtonElement>(scope,'[data-next-character-inspect]').forEach(button=>{
+    if(!bindNextContactOnce(button))return;
+    button.addEventListener('click',()=>{
+      const id=button.dataset.nextCharacterInspect,ctx=createUIContext(ctrl.game),w=ctrl.panelState.workspace;
+      if(!id||!nextContactEnabled(ctrl,button)||w?.type!=='contacts'||w.selectedVariantId!==id||!nextContactValid(ctx,id)||nextContactBlocked(ctx,ctrl.panelState)||ctrl.modal.isOpen())return;
+      ctrl.openCharacterWorkspace(id);ctrl.render();
+    });
+  });
   // 对话空间返回键：回到一般聊天（并取消左侧该学生的 active 选中态）
   scope.querySelector('[data-conversation-back]')?.addEventListener('click', () => {
     ctrl.commands.activateStorySpace(null);

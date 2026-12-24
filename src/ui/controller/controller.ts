@@ -4,7 +4,7 @@ import { ThemeTool } from './theme-lab';
 import { withRecipePalette } from './theme-lab-draft';
 import { gamePageKey, isNextPlayPage, selectGamePage, readGamePagePreference, rememberGamePagePreference, type GamePageResolution, type GamePagePreference, type NextPagePart } from '../workspace/game-page-renderers';
 import { applyNextPagePaint, buildNextPagePaint, buildNextEntityPaint, paintNextPagePortal, type NextVisualColorOwner } from '../workspace/game-page-theme';
-import { nextPlayOwnerKey, nextPlayScene, compareNextPlayScenes, nextPlayScrollKey, type NextPlayScene } from '../workspace/next-play-scene';
+import { nextPlayOwnerKey, nextPlayScene, compareNextPlayScenes, nextPlayScrollKey, captureNextPlayScrolls, restoreNextPlayScrolls, type NextPlayScene } from '../workspace/next-play-scene';
 import { NextAreaVisualRuntime } from '../workspace/next-area-visual';
 import { NextPlayMotion } from '../workspace/next-play-motion';
 import { renderNextContactRegions, nextContactValid } from '../components/character/next-contacts-page';
@@ -751,6 +751,7 @@ export class UIController {
     if (this.destroyed) return;
     this.destroyed = true;
     this.retireNextGamePage();
+    this.nextPlayResume=undefined;
     this.themeTool.close();
     this.themeSession.dispose();
     this.workbench.invalidateIntent();
@@ -4954,8 +4955,8 @@ hasUnsubmittedAuthorInput(): boolean {
     }
     const resume=this.nextPlayResume;
     if(resume&&(route.kind==='game'||route.kind==='area')){
-      if(resume.scene.owner!==this.nextGameOwner()||resume.scene.areaId!==areaId)this.nextPlayResume=undefined;
-      else if(route.kind==='area'&&!state.nextAreaSpotId&&resume.scene.mode==='area')state.nextAreaSpotId=resume.scene.focusId||undefined;
+      if(resume.scene.owner!==this.nextGameOwner())this.nextPlayResume=undefined;
+      else if(resume.scene.areaId===areaId&&route.kind==='area'&&!state.nextAreaSpotId&&resume.scene.mode==='area')state.nextAreaSpotId=resume.scene.focusId||undefined;
     }
     if(route.kind==='contacts'&&state.workspace?.type==='contacts'&&!state.storyReplay?.replayId){
       const ctx=createUIContext(this.game),w=state.workspace;
@@ -5090,8 +5091,7 @@ hasUnsubmittedAuthorInput(): boolean {
     const contactsModeChange=!!changes?.modeChanged&&(scene?.mode==='contacts'||previous?.mode==='contacts');
     const outgoing=(changes?.areaChanged||contactsModeChange)&&previous&&origin?scope.motion?.capture(origin):undefined;
     if(changes?.sceneChanged&&previous){
-      for(const node of root.querySelectorAll<HTMLElement>('[data-ui-scroll-key]'))
-        scope.scrolls.set(nextPlayScrollKey(previous,node.dataset.uiScrollKey!),node.scrollTop);
+      captureNextPlayScrolls(root,previous,scope.scrolls);
       if(previous.mode!=='area'&&(changes.modeChanged||changes.areaChanged||changes.chatChanged)){
         this.scroll.captureChat(root);this.scroll.releaseChat(root);
       }
@@ -5113,10 +5113,7 @@ hasUnsubmittedAuthorInput(): boolean {
     });
     if(scene){
       if(changes?.sceneChanged){
-        for(const node of root.querySelectorAll<HTMLElement>('[data-ui-scroll-key]')){
-          const key=nextPlayScrollKey(scene,node.dataset.uiScrollKey!);
-          node.scrollTop=scope.scrolls.get(key)??0;
-        }
+        restoreNextPlayScrolls(root,scene,scope.scrolls);
         if(newChat){
           this.scroll.restoreChat(root,{centerTab:this.panelState.centerTab,conversationVariantId:this.panelState.conversationVariantId,activeStreamLength:this.activeStream().length});
           this.scroll.observeChatStream(root);
@@ -5183,9 +5180,8 @@ hasUnsubmittedAuthorInput(): boolean {
   private retireNextGamePage():void {
     const scope=this.mountedNextPage;
     if(!scope)return;
-    if(this.gamePagePreference==='next'&&scope.scene&&scope.root){
-      for(const node of scope.root.querySelectorAll<HTMLElement>('[data-ui-scroll-key]'))
-        scope.scrolls.set(nextPlayScrollKey(scope.scene,node.dataset.uiScrollKey!),node.scrollTop);
+    if(scope.scene&&scope.root){
+      captureNextPlayScrolls(scope.root,scope.scene,scope.scrolls);
       this.nextPlayResume={scene:scope.scene,scrolls:new Map(scope.scrolls)};
     }
     scope.disposeHud?.();scope.disposeHud=undefined;scope.disposeAreaActions?.();scope.disposeAreaActions=undefined;
@@ -5206,6 +5202,7 @@ hasUnsubmittedAuthorInput(): boolean {
     const previous=this.mountedNextPage;
     if(previous&&previous!==nextScope)this.retireNextGamePage();
     else if(previous){
+      if(previous.root&&previous.scene)captureNextPlayScrolls(previous.root,previous.scene,previous.scrolls);
       previous.disposeHud?.();previous.disposeHud=undefined;previous.disposeAreaActions?.();previous.disposeAreaActions=undefined;
       this.closeNextPagePortal(previous);
       previous.motion?.dispose();previous.motion=undefined;
@@ -5222,17 +5219,19 @@ hasUnsubmittedAuthorInput(): boolean {
   commitGamePageMount(page:GamePageResolution,editorNext=false,nextScope?:NextGamePageScope,nextRoot?:HTMLElement):void{
     this.mountedGamePage=page;this.nextTheme=editorNext;
     this.mountedNextPage=nextScope;
+    const owner=nextScope?.ownerKey??this.nextGameOwner();
+    this.scroll.useChatOwner(owner);
+    if(this.nextPlayResume&&this.nextPlayResume.scene.owner!==owner)this.nextPlayResume=undefined;
     if(nextScope&&nextRoot){
       nextScope.root=nextRoot;nextScope.disposeHud=bindNextGameHud(nextRoot);nextScope.disposeAreaActions=this.bindNextAreaActions(nextRoot);
       if(isNextPlayPage(page)){
         nextScope.scene=nextPlayScene(nextScope.ownerKey,this.game.getView().currentAreaId,page.route,this.panelState);
         const resume=this.nextPlayResume;
         this.nextPlayResume=undefined;
-        if(resume&&resume.scene.owner===nextScope.scene.owner&&resume.scene.areaId===nextScope.scene.areaId){
+        if(resume&&resume.scene.owner===nextScope.scene.owner){
           for(const [key,value] of resume.scrolls)nextScope.scrolls.set(key,value);
-          for(const node of nextRoot.querySelectorAll<HTMLElement>('[data-ui-scroll-key]'))
-            node.scrollTop=nextScope.scrolls.get(nextPlayScrollKey(nextScope.scene,node.dataset.uiScrollKey!))??0;
         }
+        restoreNextPlayScrolls(nextRoot,nextScope.scene,nextScope.scrolls);
         nextScope.motion=new NextPlayMotion(nextRoot);
         let appearance:ReturnType<NextPlayMotion['capture']>;
         nextScope.visual=new NextAreaVisualRuntime(nextRoot,{

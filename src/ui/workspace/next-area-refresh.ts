@@ -130,14 +130,15 @@ function updateRegion(current:HTMLElement|null,markup:string,update:NextPageRefr
   if(!current)return;
   const next=current.cloneNode(false) as HTMLElement;next.innerHTML=markup;
   const focus=captureFocusWithin(current);
-  const scrolls=new Map(Array.from(current.querySelectorAll<HTMLElement>('[data-ui-scroll-key]'),node=>[node.dataset.uiScrollKey,node.scrollTop]));
+  const sceneChanged=update.scene&&compareNextPlayScenes(update.previousScene,update.scene).sceneChanged;
+  const scrolls=sceneChanged?undefined:new Map(Array.from(current.querySelectorAll<HTMLElement>('[data-ui-scroll-key]'),node=>[node.dataset.uiScrollKey,node.scrollTop]));
   if(current.hasAttribute('data-next-area-right')&&patchRightLedger(current,next,update)){}
   else if(patchContactRoster(current,next,update)){}
   else if(patchAreaSections(current,next,update)){}
   else if(bindingShape(current)===bindingShape(next)&&sameSlots(current,next))patchEditorDOM(current,next,update.beforeRemove);
   else{update.beforeRemove(current);current.replaceChildren(...next.childNodes);update.bindRegion(current);}
   for(const node of current.querySelectorAll<HTMLElement>('[data-ui-scroll-key]')){
-    const top=resetScroll?0:scrolls.get(node.dataset.uiScrollKey);if(top!==undefined)node.scrollTop=top;
+    const top=scrolls?(resetScroll?0:scrolls.get(node.dataset.uiScrollKey)):undefined;if(top!==undefined)node.scrollTop=top;
   }
   restoreFocusWithin(current,focus);
 }
