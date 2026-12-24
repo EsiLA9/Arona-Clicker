@@ -19,8 +19,15 @@ it('hands a real Next page across implementations, route parameters and Legacy w
   const host=document.body.appendChild(document.createElement('main'));
   const game=new GameInstance();
   let ui:UIController|undefined;
-  let rejectArea=false;
-  registry.area={render(ctx,_state,route){
+  let rejectArea=false,refuseBinding=false,abortedBindings=0;
+  registry.area={bind(root,_ctrl,own){
+    if(refuseBinding){
+      const released=()=>{abortedBindings++;};
+      own(released);
+      throw Error('controlled partial bind failure');
+    }
+    return ()=>{};
+  },render(ctx,_state,route){
     if(rejectArea)throw Error('controlled Next preparation failure');
     if(route.kind!=='area')throw Error('unexpected route');
     return '<section data-test-area="'+ctx.escapeHtml(route.areaId)+'"><h1>'+ctx.escapeHtml(ctx.nameOf('area',route.areaId))+'</h1></section>';
@@ -66,6 +73,13 @@ it('hands a real Next page across implementations, route parameters and Legacy w
     // Real records page is mounted via the formal service selector.
     ctrl.navigateToService('records');ctrl.render();
     ctrl.requestThemePipeline(true);
+    const oldBeforeBind=page('service:records');
+    refuseBinding=true;enter(main);
+    expect(abortedBindings).toBe(1);expect(resolveAppRoute(ctrl.panelState)).toEqual(records);
+    expect(page('service:records')).not.toBe(oldBeforeBind);expect(ctrl.gamePagePreference).toBe('next');
+    const menu=page('service:records').querySelector<HTMLButtonElement>('[data-next-hud-menu-toggle]')!;
+    menu.click();expect(menu.getAttribute('aria-expanded')).toBe('true');menu.click();
+    refuseBinding=false;
     const a=page('service:records'), base=primary(a), scroll=a.querySelector<HTMLElement>('[data-next-records-scroll]')!;
     scroll.scrollTop=24;
     ctrl.requestThemeRecipe(undefined,palette);
@@ -102,10 +116,12 @@ it('hands a real Next page across implementations, route parameters and Legacy w
     // The second page opts out of retained refresh. Same route rebuilds, preserving only its own preview.
     ctrl.requestThemeRecipe(undefined,palette);
     expect(primary(b)).toBe(preview);
+    const staleSameScope=ctrl.gamePagePortalDecorator()!;
     ctrl.render();
     const rebuiltB=page('area');
     expect(rebuiltB).not.toBe(b);
     expect(primary(rebuiltB)).toBe(preview);
+    staleSameScope(probePanel);expect(probe.hasAttribute('data-next-page-portal')).toBe(false);
     const staleB=ctrl.gamePagePortalDecorator()!;
     const bPanel=ctrl.modal.open({title:'Area contract',body:'<p>Temporary test portal</p>',
       mount:candidate=>{staleB(candidate.panel);candidate.publish();}});

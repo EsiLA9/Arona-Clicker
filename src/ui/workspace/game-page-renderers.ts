@@ -55,7 +55,7 @@ export interface NextGamePage {
   /** Pages with real managed image slots share the same mounted paint lifetime. */
   visualModel?(ctx:UIContext,state:PanelState):NextPageVisualModel;
   /** Bind local UI intents once, independent of managed image support. */
-  bind?(root:HTMLElement,controller:UIController):()=>void;
+  bind?(root:HTMLElement,controller:UIController,own:(dispose:()=>void)=>void):()=>void;
 }
 export type GamePageRegistry = Readonly<Partial<Record<GamePageKey, NextGamePage>>>;
 export type GamePageResolution =

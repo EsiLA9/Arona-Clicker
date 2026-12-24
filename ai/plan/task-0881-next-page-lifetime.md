@@ -1,6 +1,6 @@
 # Task 0881 · 统一页面挂载、交接与释放
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,10 +28,10 @@ controller/controller.ts 内 NextGamePageScope、prepareGamePageMount、commitGa
 
 ## 7. 工作项
 
-- [ ] 写出保留与销毁清单
-- [ ] 合并交接和释放并移除原重复分支
-- [ ] 验证失败清理、快速返回与重复销毁
+- [x] 写出保留与销毁清单
+- [x] 合并交接和释放并移除原重复分支
+- [x] 验证失败清理、快速返回与重复销毁
 
 ## 8. 施工记录
 
-待施工。
+宿主 NextPageHost 明确区分：局部刷新保留根与资源；同身份重挂只保留主题缓存、配方和位置；实现/owner 改变及销毁释放全部。单一 detach 处理域绑定、HUD、弹窗、过渡、图层；旧根的异步回调拿不到重挂后的同一 scope。准备错误保留原 DOM；绑定中途失败逆序释放已登记资源、恢复上一有效路由，必要时单次借 Legacy 重建，不回写偏好。真实 Controller 注入中途失败，确认仅释放一次、复建页 HUD 可点击；覆盖同页重挂/离开、过渡取消，next-game-page-handoff、records-update-wave、next-play-motion、next-area-page-integration 共 20/20 通过。

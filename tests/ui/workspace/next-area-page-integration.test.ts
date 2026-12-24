@@ -131,7 +131,7 @@ describe('Next area page actual mounted controller',()=>{
     const {game,ui,host,query,click,route,clean}=setup();
     try{
       const shell=query('[data-next-area-page]'),oldPane=query('.chat-pane');
-      const scope=(ui as unknown as {mountedNextPage:{motion:NextPlayMotion;origin?:{x:number;y:number;expiresAt:number;kind:'scene';mode:'contacts'|'chat';focusId:string}}}).mountedNextPage;
+      const scope=(ui as unknown as {pageHost:{scope:{motion:NextPlayMotion;origin?:{x:number;y:number;expiresAt:number;kind:'scene';mode:'contacts'|'chat';focusId:string}}}}).pageHost.scope;
       let callback:(()=>void)|undefined,valid:(()=>boolean)|undefined,updating=false;
       vi.spyOn(scope.motion,'updating','get').mockImplementation(()=>updating);
       const run=vi.spyOn(scope.motion,'runWave').mockImplementation((_origin,write,owns)=>{
