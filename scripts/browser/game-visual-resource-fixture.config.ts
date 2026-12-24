@@ -92,6 +92,20 @@ for(const entity of [fixture.areas!.find(a=>a.id==='base:area:schale_main')!, fi
  }
 }
 `:''}
+${process.env.ARONA_VISUAL_MOTION_FIXTURE==='1'?`
+for(const variant of [
+  {id:'base:area:schale_main',key:'main',primary:'#9c2436',bg:'#f0c7c9',panel:'#fde4d7',picture:'#d12242',second:'#fbbf6a'},
+  {id:'base:area:schale_library',key:'library',primary:'#146956',bg:'#b7e9d6',panel:'#d5f3e6',picture:'#1b9d87',second:'#4d5aa6'}
+]){
+  const picId='base:icon(pic):motion_fixture_'+variant.key;
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="640" height="220"><rect width="640" height="220" fill="'+variant.picture+'"/><path d="M320 0h320v220H320z" fill="'+variant.second+'"/><path d="M225 0h40v220h-40z" fill="white"/></svg>';
+  fixture.pics!.push({id:picId,src:'data:image/svg+xml;base64,'+btoa(svg),label:'Isolated motion contrast '+variant.key});
+  const area=fixture.areas!.find(a=>a.id===variant.id)!;
+  const theme={roleColors:{primary:{kind:'literal' as const,hex:variant.primary},bg:{kind:'literal' as const,hex:variant.bg},panel:{kind:'literal' as const,hex:variant.panel}},background:[{id:'motion-art',kind:'image' as const,value:picId,opacity:1,size:'cover',position:'center',repeat:'no-repeat'}]};
+  area.theme=theme;
+  if(area.presentation?.default)area.presentation.default.theme=theme;
+}
+`:''}
 export const defaultDatapack=fixture;`);
       }
       if(file.endsWith('/src/arona-clicker/runtime/runtime-ui-read-model.ts')){

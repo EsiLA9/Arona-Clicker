@@ -4,6 +4,23 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0820-contacts-play-proof]] | 补全施工规格 |
+| [[ai/plan/task-0819-contacts-student-panel]] | 补全施工规格 |
+| [[ai/plan/task-0818-contacts-thread]] | 补全施工规格 |
+| [[ai/plan/task-0817-contacts-roster]] | 补全施工规格 |
+| [[ai/plan/task-0816-contacts-play-scene]] | 补全施工规格 |
+| [[ai/plan/task-0815-contacts-coverage]] | 补全施工规格 |
+| [[ai/plan/task-0814-area-services-proof]] | 补全施工规格 |
+| [[ai/plan/task-0813-area-spot-inspector]] | 补全施工规格 |
+| [[ai/plan/task-0812-area-spot-gallery]] | 补全施工规格 |
+| [[ai/plan/task-0811-area-enh-actions]] | 补全施工规格 |
+| [[ai/plan/task-0810-area-enh-tab]] | 补全施工规格 |
+| [[ai/plan/task-0809-area-service-audit]] | 补全施工规格 |
+| [[ai/plan/task-0808-motion-proof]] | 人工体验验收 |
+| [[ai/plan/task-0807-motion-interrupt]] | 人工体验验收 |
+| [[ai/plan/task-0806-motion-ripple]] | 人工体验验收 |
+| [[ai/plan/task-0805-motion-boundary]] | 人工体验验收 |
+| [[ai/plan/task-0804-motion-audit]] | 人工体验验收 |
 | [[ai/plan/task-0803-visual-layer-position]] | 人工体验验收 |
 | [[ai/plan/task-0802-visual-layer-proof]] | 人工体验验收 |
 | [[ai/plan/task-0801-visual-layer-transition]] | 人工体验验收 |

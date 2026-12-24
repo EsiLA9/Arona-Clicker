@@ -277,6 +277,10 @@ try {
     const { runEditorThemeProof } = await import('./browser/editor-theme-proof.mjs');
     await runEditorThemeProof({ send, evaluate, wait, clickVisible, ready, watched });
   } else if (gameVisualResourceProof) {
+    if(process.env.ARONA_VISUAL_MOTION){
+      const {runGameMotionProof}=await import('./browser/game-motion-proof.mjs');
+      await runGameMotionProof({send,evaluate,wait,clickVisible,watched});
+    }else
     if(process.env.ARONA_VISUAL_LAYER_FIXTURE==='1'){
       const {runGameVisualLayerProof}=await import('./browser/game-visual-layer-proof.mjs');
       await runGameVisualLayerProof({send,evaluate,wait,clickVisible,watched});
@@ -285,8 +289,13 @@ try {
       await runGameVisualResourceProof({send,evaluate,wait,clickVisible,watched});
     }
   } else if (gameVisualRuntimeProof) {
-    const {runGameVisualRuntimeProof}=await import('./browser/game-visual-runtime-proof.mjs');
-    await runGameVisualRuntimeProof({send,evaluate,wait,clickVisible,watched});
+    if(process.env.ARONA_VISUAL_MOTION){
+      const {runGameMotionProof}=await import('./browser/game-motion-proof.mjs');
+      await runGameMotionProof({send,evaluate,wait,clickVisible,watched});
+    }else{
+      const {runGameVisualRuntimeProof}=await import('./browser/game-visual-runtime-proof.mjs');
+      await runGameVisualRuntimeProof({send,evaluate,wait,clickVisible,watched});
+    }
   } else if (gamePageRenderersProof) {
     const { runGamePageRenderersProof } = await import('./browser/game-page-renderers-proof.mjs');
     await runGamePageRenderersProof({ send, evaluate, wait, clickVisible, ready, readSave:read, restartBrowser, watched });

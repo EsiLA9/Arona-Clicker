@@ -6,6 +6,7 @@ import { gamePageKey, isNextPlayPage, selectGamePage, readGamePagePreference, re
 import { applyNextPagePaint, buildNextPagePaint, buildNextEntityPaint, paintNextPagePortal, type NextVisualColorOwner } from '../workspace/game-page-theme';
 import { nextPlayOwnerKey, nextPlayScene, compareNextPlayScenes, nextPlayScrollKey, type NextPlayScene } from '../workspace/next-play-scene';
 import { NextAreaVisualRuntime } from '../workspace/next-area-visual';
+import { NextPlayMotion } from '../workspace/next-play-motion';
 import { buildNextAreaModel } from '../components/world/next-area-model';
 import { bindNextGameHud } from '../components/shared/next-game-hud';
 import { ConsumerThemeCache } from '../presentation/next-consumer-bindings';
@@ -197,14 +198,20 @@ import {
   type WorkspaceRoute,
 } from '../workspace/workspace-router';
 
+/** A trusted pointer intent only survives until its actual target commits.
+ * It may cross the controller's batched refresh; it never drives a command. */
+type NextMotionIntent={x:number;y:number;expiresAt:number;kind:'travel'|'scene'|'appearance';
+  areaId?:string;mode?:'chat'|'area'|'contacts';focusId?:string};
 interface NextGamePageScope {
   readonly cache:ConsumerThemeCache;
   readonly ownerKey:string;
   readonly scrolls:Map<string,number>;
   scene?:NextPlayScene;
   visual?:NextAreaVisualRuntime;
+  motion?:NextPlayMotion;
+  sceneMotion?:boolean;
   visualInitialized?:boolean;
-  origin?:{x:number;y:number};
+  origin?:NextMotionIntent;
   portalOwner?:NextVisualColorOwner;
   portalOpener?:HTMLElement;
   recipe?:Recipe;
@@ -4980,10 +4987,19 @@ hasUnsubmittedAuthorInput(): boolean {
     };
     const capture=(event:MouseEvent)=>{
       const scope=this.mountedNextPage;
-      const target=event.target instanceof Element?event.target.closest('button[data-next-spot-focus],button[data-next-spot-back],button[data-area-workspace-open],button[data-area-workspace-leave],button[data-area]'):null;
-      if(!scope||scope.root!==root||!target||!event.isTrusted)return;
-      const origin={x:event.clientX,y:event.clientY};scope.origin=origin;
-      queueMicrotask(()=>{if(scope.origin===origin)scope.origin=undefined;});
+      if(!scope||scope.root!==root||!event.isTrusted)return;
+      scope.origin=undefined;
+      const target=event.target instanceof Element?event.target.closest<HTMLButtonElement>('button[data-next-spot-focus],button[data-next-spot-back],button[data-area-workspace-open],button[data-area-workspace-leave],button[data-area],button[data-workspace-navigation="contacts"],button[data-entity-presentation-select]'):null;
+      if(!target||target.disabled||target.getAttribute('aria-disabled')==='true'||event.detail===0)return;
+      const point={x:event.clientX,y:event.clientY,expiresAt:Date.now()+1500};
+      // The game batches visible updates after a command. Clear on the next
+      // actual pointer intent or matching scene commit, not the first microtask.
+      if(target.dataset.area)scope.origin={...point,kind:'travel',areaId:target.dataset.area};
+      else if(target.hasAttribute('data-entity-presentation-select'))scope.origin={...point,kind:'appearance'};
+      else{
+        const mode=target.dataset.workspaceNavigation==='contacts'?'contacts':target.hasAttribute('data-area-workspace-leave')?'chat':'area';
+        scope.origin={...point,kind:'scene',mode,focusId:target.dataset.nextSpotFocus??''};
+      }
     };
     root.addEventListener('click',capture,true);root.addEventListener('click',click);
     return ()=>{root.removeEventListener('click',capture,true);root.removeEventListener('click',click);};
@@ -5026,6 +5042,15 @@ hasUnsubmittedAuthorInput(): boolean {
     const scene=play?nextPlayScene(scope.ownerKey,this.game.getView().currentAreaId,page.route,this.panelState):undefined;
     const changes=scene?compareNextPlayScenes(previous,scene):undefined;
     const newChat=scene?.mode==='chat'&&!!(changes?.modeChanged||changes?.areaChanged||changes?.chatChanged);
+    // Capture the previous visual surfaces before ANY navigation markup changes.
+    // Do not let the visual commit capture an already-replaced Area.
+    if(changes?.sceneChanged)scope.motion?.cancel();
+    const intent=scope.origin&&Date.now()<=scope.origin.expiresAt?scope.origin:undefined;
+    const matched=scene&&intent&&(intent.kind==='travel'&&changes?.areaChanged&&scene.areaId===intent.areaId
+      ||intent.kind==='scene'&&scene.mode===intent.mode&&scene.focusId===intent.focusId);
+    const origin=changes?.sceneChanged?(matched?intent:undefined):intent?.kind==='appearance'?intent:undefined;
+    if(changes?.sceneChanged||!intent)scope.origin=undefined;
+    const outgoing=changes?.areaChanged&&previous&&origin?scope.motion?.capture(origin):undefined;
     if(changes?.sceneChanged&&previous){
       for(const node of root.querySelectorAll<HTMLElement>('[data-ui-scroll-key]'))
         scope.scrolls.set(nextPlayScrollKey(previous,node.dataset.uiScrollKey!),node.scrollTop);
@@ -5059,7 +5084,17 @@ hasUnsubmittedAuthorInput(): boolean {
         }
       }
       this.reconcileNextPortal(scope);
-      if(model){scope.visual?.update(context,model,{replaceSources:changes?.areaChanged,immediate:changes?.sceneChanged,origin:scope.origin,factsOnly});scope.visualInitialized=true;}
+      if(model){
+        scope.sceneMotion=!!changes?.sceneChanged;
+        try{scope.visual?.update(context,model,{replaceSources:changes?.areaChanged,immediate:changes?.sceneChanged,origin,factsOnly});scope.visualInitialized=true;}
+        finally{scope.sceneMotion=false;}
+      }
+      scope.motion?.reconcile();
+      if(outgoing)scope.motion?.playWave(outgoing);
+      else if(origin&&previous&&!changes?.areaChanged&&(changes?.modeChanged||changes?.focusChanged)){
+        const detail=root.querySelector<HTMLElement>('.next-area-detail-body')??root.querySelector<HTMLElement>('.next-area-chat-title');
+        if(detail)scope.motion?.playLocal(detail);
+      }
       scope.scene=scene;
       if(root.dataset.gamePageKey!==gamePageKey(page.route))root.dataset.gamePageKey=gamePageKey(page.route);
       if(!factsOnly||changes?.sceneChanged)this.publishMountedNextTheme(context,root);
@@ -5111,6 +5146,7 @@ hasUnsubmittedAuthorInput(): boolean {
     if(!scope)return;
     scope.disposeHud?.();scope.disposeHud=undefined;scope.disposeAreaActions?.();scope.disposeAreaActions=undefined;
     this.closeNextPagePortal(scope);
+    scope.motion?.dispose();scope.motion=undefined;
     scope.visual?.dispose();scope.visual=undefined;scope.visualInitialized=false;
     if(scope.root&&scope.scene){this.scroll.captureChat(scope.root);this.scroll.releaseChat(scope.root);}
     scope.scene=undefined;scope.scrolls.clear();
@@ -5128,6 +5164,7 @@ hasUnsubmittedAuthorInput(): boolean {
     else if(previous){
       previous.disposeHud?.();previous.disposeHud=undefined;previous.disposeAreaActions?.();previous.disposeAreaActions=undefined;
       this.closeNextPagePortal(previous);
+      previous.motion?.dispose();previous.motion=undefined;
       previous.visual?.dispose();previous.visual=undefined;previous.visualInitialized=false;previous.scene=undefined;
     }
     if(page.renderer==='next'&&this.gamePageRenderer!=='next'){
@@ -5145,7 +5182,25 @@ hasUnsubmittedAuthorInput(): boolean {
       nextScope.root=nextRoot;nextScope.disposeHud=bindNextGameHud(nextRoot);nextScope.disposeAreaActions=this.bindNextAreaActions(nextRoot);
       if(isNextPlayPage(page)){
         nextScope.scene=nextPlayScene(nextScope.ownerKey,this.game.getView().currentAreaId,page.route,this.panelState);
-        nextScope.visual=new NextAreaVisualRuntime(nextRoot,{paintPortal:ctx=>this.paintNextPortal(nextScope,ctx)});
+        nextScope.motion=new NextPlayMotion(nextRoot);
+        let appearance:ReturnType<NextPlayMotion['capture']>;
+        nextScope.visual=new NextAreaVisualRuntime(nextRoot,{
+          paintPortal:ctx=>this.paintNextPortal(nextScope,ctx),
+          before:change=>{
+            // Only deliberate presentation actions get an effect; image receipts
+            // and repeated data refresh without a click remain immediate.
+            if(!nextScope.sceneMotion&&!change.origin&&change.parts.includes('page-color'))nextScope.motion?.cancel();
+            appearance=!nextScope.sceneMotion&&change.origin&&change.parts.includes('page-color')
+              ?nextScope.motion?.capture(change.origin):undefined;
+          },
+          after:change=>{
+            if(appearance){
+              nextScope.motion?.playWave(appearance);
+              if(nextScope.origin===change.origin)nextScope.origin=undefined;
+            }else if(!nextScope.sceneMotion)nextScope.motion?.refreshArtwork(change.parts);
+            appearance=undefined;
+          },
+        });
       }
     }
     this.rememberMountedPageNavigation();
@@ -5165,7 +5220,8 @@ hasUnsubmittedAuthorInput(): boolean {
     if(!scope||!page||!this.root.contains(page)||this.gamePageRenderer!=='next')return;
     const ctx=context??this.createNextGamePageContext();
     if(scope.visual){
-      scope.visual.update(ctx,scope.visualInitialized?undefined:buildNextAreaModel(ctx,this.panelState,{parts:['right']}),{origin:scope.origin});
+      scope.visual.update(ctx,scope.visualInitialized?undefined:buildNextAreaModel(ctx,this.panelState,{parts:['right']}),{origin:scope.origin?.kind==='appearance'&&Date.now()<=scope.origin.expiresAt?scope.origin:undefined});
+      scope.motion?.reconcile();
       scope.visualInitialized=true;
     }
     else {applyNextPagePaint(page,buildNextPagePaint(ctx));this.paintNextPortal(scope,ctx);}

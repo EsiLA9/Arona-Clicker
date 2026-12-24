@@ -505,3 +505,31 @@
 }
 .next-area-page [data-next-managed-layer] {pointer-events:none}
 .next-area-page .next-area-facility-symbol:is([data-next-author-paint],[data-next-author-cleared]) [data-next-image-placeholder] {display:none}
+
+/* Play motion is paint-only and transient. The live tree still owns all hit
+   regions, text, focus and scrolling; no snapshots of application controls. */
+.next-area-page[data-next-motion-active="wave"] {position:relative;isolation:isolate}
+.next-area-page [data-next-motion-source],
+.next-area-page[data-next-motion-source] {
+  background:none!important;border-color:transparent!important;box-shadow:none!important;
+}
+.next-area-page :is(.next-area-hero,.next-area-mast)[data-next-motion-source]::after {content:none!important}
+.next-area-page [data-next-motion-source] > :is([data-next-managed-stack],[data-next-image-placeholder]) {visibility:hidden}
+.next-area-page [data-next-motion-overlay] {
+  position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none;isolation:isolate;
+}
+.next-area-page [data-next-motion-paint] {position:absolute;inset:0;pointer-events:none}
+.next-area-page [data-next-motion-piece] {
+  position:absolute;display:block;overflow:hidden;box-sizing:border-box;pointer-events:none;
+}
+.next-area-page .next-motion-art-group {
+  position:absolute;inset:0;overflow:hidden;isolation:isolate;border-radius:inherit;pointer-events:none;
+}
+.next-area-page .next-motion-art-layer {pointer-events:none}
+.next-area-page .next-motion-art-placeholder {
+  position:absolute;inset:0;width:100%;height:100%;display:grid;place-items:center;pointer-events:none;
+}
+.next-area-page .next-motion-art-placeholder svg {width:100%;height:100%}
+@media (prefers-reduced-motion:reduce) {
+  .next-area-page [data-next-motion-overlay] {display:none}
+}
