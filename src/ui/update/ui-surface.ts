@@ -24,6 +24,7 @@ export function surfaceKeyOf(state: PanelState): string {
   if (route.kind === 'service') return `service:${route.page}`;
   if (route.kind === 'game') return 'game';
   if (route.kind === 'shop') return ['shop', route.sessionId].join(':');
+  if (route.kind === 'gacha') return ['gacha',route.sessionId].join(':');
   if (route.kind === 'character') return ['character', route.variantId].join(':');
   if (route.kind === 'area') return ['area', route.areaId].join(':');
   if (route.kind === 'area-map') return ['area-map', route.sessionId].join(':');

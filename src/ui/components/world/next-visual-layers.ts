@@ -154,7 +154,17 @@ export function buildNextVisualStacks(ctx:UIContext,entity:Entity,theme:ThemeDef
  * Pic reference can enter shared image readiness. Never probe a hidden asset. */
 export function buildNextVariantAvatarStack(ctx:UIContext,id:string,part:string):NextVisualStack|undefined {
   const facts=characterFacts(ctx.game,{kind:'variant',id},'owned');
-  if(!facts||facts.avatarColors)return;
+  return facts?buildVariantAvatarStack(ctx,id,part,facts):undefined;
+}
+/** Only a currently drawable pool discloses a member's artwork. */
+export function buildNextDrawableAvatarStack(ctx:UIContext,poolId:string,id:string,part:string):NextVisualStack|undefined{
+  const pool=ctx.game.gachaService.getPool(poolId);
+  if(!pool||!ctx.game.availabilityService.drawableOf(pool,ctx.game.state).includes(id))return;
+  const facts=characterFacts(ctx.game,{kind:'variant',id},'scene');
+  return facts?buildVariantAvatarStack(ctx,id,part,facts):undefined;
+}
+function buildVariantAvatarStack(ctx:UIContext,id:string,part:string,facts:NonNullable<ReturnType<typeof characterFacts>>):NextVisualStack|undefined{
+  if(facts.avatarColors)return;
   const picId=ctx.game.rosterSystem.getVariant(id)?.avatar;
   if(!picId||(!isPicRef(picId)&&!(isDirectUrl(picId)&&safeImageUrl(picId))))return;
   return {part,entity:{kind:'variant',id},source:'variant.avatar',hostId:'card',

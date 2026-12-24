@@ -1,3 +1,4 @@
+import { submitGachaOffer } from './controller-gacha-feedback';
 import { createPaletteSlot, withUserPaletteView, paintFromLabel } from '../../engine/theme-next/palette-document';
 import { serialize } from '../../engine/theme-next/color';
 import { checked } from '../../engine/theme-next/types';
@@ -142,34 +143,17 @@ export function bindGachaButtons(ctrl: UIController, buttons: NodeListOf<HTMLBut
         return;
       }
       submitted = true;
-      const outcome = ctrl.commands.pullGacha({ accepted: offered.terms });
-      if (!current()) return;
-      if (outcome.status === 'rejected') {
-        ctrl.toast.show(escapeHtml(commerceRejected(ctx, '抽取', outcome.reason, outcome.detail?.quote.payment)), 'error');
-        if (host) {
-          if (spotId) openSpotGachaModal(ctrl, spotId, own ? 'own' : 'global',origin?.()??undefined);
+      const submission=submitGachaOffer(ctrl,ctx,offered,current);
+      if(!submission||!current())return;
+      const {outcome}=submission;
+      if(outcome.status==='rejected'){
+        if(host){
+          if(spotId)openSpotGachaModal(ctrl,spotId,own?'own':'global',origin?.()??undefined);
           else openGachaModal(ctrl);
-        } else ctrl.refreshPanels(['right']);
+        }else ctrl.refreshPanels(['right']);
         return;
       }
-      if (outcome.status === 'committed' && outcome.replayed) return;
-      const summary = outcome.status === 'committed' ? outcome.result : outcome.knownPrefix;
-      for (const r of summary?.results ?? []) {
-        const v = ctrl.game.rosterSystem.getVariant(r.variantId);
-        const member = r.duplicate ? `招募重复 · ${v?.displayName ?? r.variantId} → 碎片 +${r.shards}`
-          : `招募成功 · ${v?.displayName ?? r.variantId} 加入通讯录！`;
-        const bonuses = Object.entries(r.bonusResources).filter(([, amount]) => amount !== 0)
-          .map(([resource, amount]) => ctx.nameOf('resource', resource) + ' ' + (amount > 0 ? '+' : '') + amount);
-        ctrl.pushChat({ kind: 'reward', text: member + (bonuses.length ? ' · ' + bonuses.join('、') : '') });
-      }
-      const spent = actualCharges(ctx, summary?.results.flatMap(pull =>
-        pull.ledger.map(row => ({ account:row.account, debit:row.charged }))) ?? []);
-      const countLabel = `已确认 ${summary?.completed ?? 0}/${summary?.requested ?? count} 抽 · 实付 ${spent}`;
-      const stop = summary?.stop;
-      const message = outcome.status === 'indeterminate' ? countLabel + ' · ' + commerceUnknown(outcome)
-        : stop ? countLabel + ` · 第 ${stop.at} 抽停止：` + commerceReason(stop.reason)
-        : countLabel + (outcome.notificationWarnings.length ? ' · 部分表现未送达，招募已入账' : '');
-      ctrl.toast.show(escapeHtml(message), outcome.status === 'indeterminate' || stop ? 'info' : 'success');
+      if(outcome.status==='committed'&&outcome.replayed)return;
       if (host && ctrl.modal.owns(button) && !spotId) ctrl.modal.close();
       ctrl.refreshPanels(['left', 'center', 'right']);
       ctrl.refreshLight();

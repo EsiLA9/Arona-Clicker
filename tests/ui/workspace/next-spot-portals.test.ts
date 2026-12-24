@@ -20,7 +20,7 @@ it('Next facility portal resolves replacement only within the originating region
   expect(resolve()).toBeNull();
   expect(root.querySelector('[data-next-area-right] button')).toBeTruthy();
 });
-it('real Next payment and recruitment modal use facility palette and retain action origin',()=>{
+it('real Next payment portal retains origin while recruitment page uses facility palette and returns',()=>{
   const game=new GameInstance(),pack=structuredClone(defaultDatapack);
   const spot=pack.spots.find(row=>row.id===spotId)!;
   const theme={roleColors:{primary:{kind:'literal' as const,hex:'#b52840'}}};
@@ -49,10 +49,15 @@ it('real Next payment and recruitment modal use facility palette and retain acti
     };
     price.click();check('spot-payment',price);
     ui.modal.close();
-    gacha.click();check('spot-gacha',gacha);
-    ui.modal.close();
+    gacha.click();
+    const page=root.querySelector<HTMLElement>('[data-next-gacha-page]')!;
+    expect(page).toBeTruthy();expect(ui.modal.isOpen()).toBe(false);
+    expect(page.querySelector<HTMLElement>('[data-next-visual-owner-id="'+spotId+'"]')!.style.getPropertyValue(key)).toBe(expected);
+    page.querySelector<HTMLButtonElement>('[data-next-gacha-leave]')!.click();
+    expect(ui.panelState.nextAreaSpotId).toBe(spotId);
     const detailGacha=button(center,'data-open-spot-gacha');
-    detailGacha.click();check('spot-gacha',detailGacha);
-    expect(ui.modal.presentationOpener(document.querySelector('.app-modal')!)).not.toBe(gacha);
+    detailGacha.click();
+    expect(root.querySelector('[data-next-gacha-page]')).not.toBeNull();
+    expect(ui.modal.isOpen()).toBe(false);
   }finally{ui?.destroy();game.dispose();root.remove();}
 });

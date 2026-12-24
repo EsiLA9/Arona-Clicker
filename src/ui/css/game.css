@@ -28,6 +28,7 @@
 @import './next-area-page.css';
 @import './next-item-grid.css';
 @import './next-inventory-page.css';
+@import './next-gacha-page.css';
 @import './next-shop-page.css';
 
 .game-page-fallback{white-space:nowrap;font-size:.72rem;opacity:.78}

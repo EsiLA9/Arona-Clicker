@@ -1,0 +1,46 @@
+.next-gacha-page .next-gacha-scroll,.next-gacha-overview{min-width:0;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--game-line) transparent}
+.next-gacha-page .next-gacha-scroll{flex:1}
+.next-gacha-page .next-gacha-bar{display:flex;align-items:center;flex:0 0 46px;padding:0 18px;color:var(--game-title);background:var(--game-paper);border-bottom:1px solid var(--game-line);font-size:16px}
+.next-gacha-hero{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(135deg,var(--game-hud-round),color-mix(in srgb,var(--game-primary) 48%,var(--game-hud-round)));color:var(--game-hud-round-ink);min-height:136px}
+.next-gacha-cover{position:absolute;inset:0;opacity:.65;z-index:-1}
+.next-gacha-hero-copy{position:relative;min-height:136px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-end;padding:15px 16px;background:linear-gradient(90deg,color-mix(in srgb,var(--game-hud-round) 83%,transparent),transparent)}
+.next-gacha-hero-copy svg{position:absolute;right:15px;top:19px;width:48px;height:48px;opacity:.44}
+.next-gacha-hero-copy small{font-size:12px;opacity:.85}.next-gacha-hero-copy h2{font-size:22px;overflow-wrap:anywhere;max-width:90%;line-height:1.25}.next-gacha-hero-copy p{font-size:12px;opacity:.85}
+.next-gacha-switch{display:flex;gap:7px;padding:13px 12px 5px}.next-gacha-switch button{flex:1}
+.next-gacha-switch [aria-pressed=true]::before{background:var(--game-active)}.next-gacha-switch [aria-pressed=true]{color:var(--game-active-ink)}
+.next-gacha-pools{display:flex;flex-direction:column;gap:9px;padding:12px}
+.next-gacha-pool{display:flex;gap:10px;align-items:center;padding:9px;width:100%;min-width:0;text-align:left;background:var(--game-paper);color:var(--game-paper-ink);border:1px solid var(--game-line);border-radius:9px;box-shadow:0 2px 4px var(--game-shadow);cursor:pointer}
+.next-gacha-pool.is-selected{border-color:var(--game-primary);background:color-mix(in srgb,var(--game-primary) 10%,var(--game-paper));box-shadow:0 0 0 1px var(--game-primary)}
+.next-gacha-pool:disabled{cursor:not-allowed;opacity:.6}
+.next-gacha-pool>span:last-child{min-width:0;display:grid;gap:4px}.next-gacha-pool strong{font-size:13px;overflow-wrap:anywhere}.next-gacha-pool small{color:var(--game-paper-muted);font-size:11px}
+.next-gacha-pool>svg{width:40px;height:40px;color:var(--game-primary);flex:none}
+.next-gacha-avatar{width:46px;height:46px;position:relative;display:grid;place-items:center;flex:none;isolation:isolate;overflow:hidden;border-radius:10px;background:color-mix(in srgb,var(--game-primary) 12%,var(--game-paper));color:var(--game-title)}
+.next-gacha-avatar>svg{width:100%;height:100%}.next-gacha-avatar>[data-next-image-placeholder]{font-size:20px;font-weight:700}
+.next-gacha-center-body{min-height:0;flex:1;display:flex;flex-direction:column;gap:0;overflow:hidden}
+.next-gacha-overview{flex:1;padding:15px;display:flex;flex-direction:column;gap:13px}
+.next-gacha-poster{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(137deg,var(--game-hud-round) 0,color-mix(in srgb,var(--game-primary) 60%,var(--game-hud-round)) 58%,var(--game-primary));color:var(--game-hud-round-ink);border-radius:9px;box-shadow:0 2px 5px var(--game-shadow);min-height:270px;display:flex;flex-direction:column;justify-content:space-between;padding:20px;box-sizing:border-box}
+.next-gacha-poster::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(120deg,transparent 45%,#fff2 45% 46%,transparent 46% 66%,#fff3 66% 70%,transparent 70%);pointer-events:none}
+.next-gacha-poster-caption small{font-size:11px;letter-spacing:.13em;opacity:.8}.next-gacha-poster-caption h2{font-size:28px;line-height:1.15;overflow-wrap:anywhere}.next-gacha-poster-caption p{margin-top:6px;font-size:13px;opacity:.9;white-space:pre-line;overflow-wrap:anywhere}
+.next-gacha-poster-members{display:flex;align-items:flex-end;justify-content:flex-end;gap:11px;flex-wrap:wrap;margin-top:10px}
+.next-gacha-feature{display:grid;justify-items:center;gap:4px;font-size:12px;font-weight:650}.next-gacha-feature .next-gacha-avatar{width:clamp(85px,9vw,132px);height:clamp(85px,9vw,132px);border:2px solid #fff9;border-radius:15px;box-shadow:0 4px 15px #0003}.next-gacha-feature small{font-size:10px;color:var(--game-accent);font-weight:750}
+.next-gacha-feature .next-gacha-avatar>[data-next-image-placeholder]{font-size:40px}
+.next-gacha-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.next-gacha-stats>div{display:grid;gap:4px;padding:12px;border-radius:8px;background:var(--game-paper);border:1px solid var(--game-line)}
+.next-gacha-stats small{font-size:11px;color:var(--game-paper-muted)}.next-gacha-stats strong{color:var(--game-title);font-size:17px;font-variant-numeric:tabular-nums}
+.next-gacha-page details{border:1px solid var(--game-line);border-radius:8px;padding:9px;font-size:12px}
+.next-gacha-page summary{cursor:pointer;font-weight:650;color:var(--game-paper-ink)}
+.next-gacha-overview ul{padding-left:20px;columns:2;margin:8px 0}
+.next-gacha-action-dock{flex:0 0 auto;display:grid;grid-template-columns:1fr 1fr;padding:12px 15px;gap:10px;border-top:1px solid var(--game-line);background:color-mix(in srgb,var(--game-paper) 92%,var(--game-canvas))}
+.next-gacha-action-dock>p{grid-column:1/-1;font-size:11px;line-height:1.5;color:var(--game-paper-muted)}
+.next-gacha-price{display:grid;gap:4px;font-size:12px;min-width:0}
+.next-gacha-price>strong{color:var(--game-title);font-size:12px}
+.next-gacha-price>small{font-size:11px;overflow-wrap:anywhere;color:var(--game-paper-muted)}
+.next-gacha-price .next-gacha-denial{color:var(--game-paper-ink);background:color-mix(in srgb,var(--game-warning) 20%,var(--game-paper));padding:4px;border-radius:5px}
+.next-gacha-page .next-gacha-pull{min-height:42px;color:var(--game-accent-ink);font-size:14px}.next-gacha-page .next-gacha-pull::before{background:var(--game-accent)}
+.next-gacha-page .next-gacha-pull:disabled{color:var(--game-paper-muted)}.next-gacha-page .next-gacha-pull:disabled::before{background:var(--game-paper)}
+.next-gacha-results-body{display:grid;padding:13px;gap:10px}
+.next-gacha-batch{padding:11px;display:grid;gap:7px;border:1px solid var(--game-line);border-radius:8px;background:var(--game-paper);box-shadow:0 2px 4px var(--game-shadow);min-width:0}
+.next-gacha-batch header{display:grid;gap:2px}.next-gacha-batch header strong{color:var(--game-title);font-size:14px}.next-gacha-batch small,.next-gacha-batch p{font-size:11px;overflow-wrap:anywhere;color:var(--game-paper-muted)}
+.next-gacha-result-list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.next-gacha-result{display:flex;align-items:center;gap:8px;font-size:12px}.next-gacha-result div{min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
+.next-gacha-history-note,.next-gacha-empty{padding:14px;font-size:12px;line-height:1.6;color:var(--game-paper-muted)}

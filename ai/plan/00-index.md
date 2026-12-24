@@ -14,10 +14,10 @@
 | [[ai/plan/task-0842-area-map-next-target]] | 补全施工规格 |
 | [[ai/plan/task-0841-area-map-next-surface]] | 补全施工规格 |
 | [[ai/plan/task-0840-area-map-next-frame]] | 补全施工规格 |
-| [[ai/plan/task-0839-gacha-next-recent]] | 补全施工规格 |
-| [[ai/plan/task-0838-gacha-next-action]] | 补全施工规格 |
-| [[ai/plan/task-0837-gacha-next-pool]] | 补全施工规格 |
-| [[ai/plan/task-0836-gacha-next-entry]] | 补全施工规格 |
+| [[ai/plan/task-0839-gacha-next-recent]] | 人工体验验收 |
+| [[ai/plan/task-0838-gacha-next-action]] | 人工体验验收 |
+| [[ai/plan/task-0837-gacha-next-pool]] | 人工体验验收 |
+| [[ai/plan/task-0836-gacha-next-entry]] | 人工体验验收 |
 | [[ai/plan/task-0835-shop-next-checkout]] | 人工体验验收 |
 | [[ai/plan/task-0834-shop-next-cart]] | 人工体验验收 |
 | [[ai/plan/task-0833-shop-next-goods]] | 人工体验验收 |

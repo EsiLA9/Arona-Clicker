@@ -51,7 +51,7 @@ const editorTheme = nextTheme || process.argv.includes('--editor-theme');
 const authorDev = process.argv.includes('--author-dev');
 const authorProduction = process.argv.includes('--author-production');
 const author = authorDev || authorProduction;
-const dev = (gameVisualRuntimeProof && (process.env.ARONA_AREA_SERVICES_STAGE || process.env.ARONA_CONTACTS_STAGE || process.env.ARONA_FLOW_SCROLL_STAGE || process.env.ARONA_NATIVE_MOTION_STAGE || process.env.ARONA_RENDER_MANAGEMENT_STAGE || process.env.ARONA_INVENTORY_STAGE || process.env.ARONA_SHOP_STAGE)) || gameVisualResourceProof || themeProof || extraThemeProof || nextTheme || playground || areaDemo || characters || uiOwnership || storyReplayRoute || authorMove || officeDev || authorDev || versionProofDev;
+const dev = (gameVisualRuntimeProof && (process.env.ARONA_AREA_SERVICES_STAGE || process.env.ARONA_CONTACTS_STAGE || process.env.ARONA_FLOW_SCROLL_STAGE || process.env.ARONA_NATIVE_MOTION_STAGE || process.env.ARONA_RENDER_MANAGEMENT_STAGE || process.env.ARONA_INVENTORY_STAGE || process.env.ARONA_SHOP_STAGE || process.env.ARONA_GACHA_STAGE)) || gameVisualResourceProof || themeProof || extraThemeProof || nextTheme || playground || areaDemo || characters || uiOwnership || storyReplayRoute || authorMove || officeDev || authorDev || versionProofDev;
 if ([themeProof, extraThemeProof, playground, areaDemo, characters, uiOwnership, storyReplayRoute, authorMove, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, gamePageRenderersProof, gameVisualRuntimeProof, gameVisualResourceProof, editorTheme, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
 if (!dev) await access('web-dist/src/ui/index.html');
 await mkdir('.test-artifacts', { recursive: true });
@@ -288,7 +288,10 @@ try {
       await runGameVisualResourceProof({send,evaluate,wait,clickVisible,watched});
     }
   } else if (gameVisualRuntimeProof) {
-    if(process.env.ARONA_SHOP_STAGE){
+    if(process.env.ARONA_GACHA_STAGE){
+      const {runGameGachaProof}=await import('./browser/game-gacha-proof.mjs');
+      await runGameGachaProof({send,evaluate,wait,clickVisible,watched});
+    }else if(process.env.ARONA_SHOP_STAGE){
       const {runGameShopProof}=await import('./browser/game-shop-proof.mjs');
       await runGameShopProof({send,evaluate,wait,clickVisible,watched});
     }else if(process.env.ARONA_INVENTORY_STAGE){

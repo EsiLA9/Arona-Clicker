@@ -110,6 +110,7 @@ export function refreshLight(ctrl: UIController): void {
   // Next right ledger at the existing 1 Hz UI cadence; chat and unchanged nodes remain.
   if (!areaMapActive && ctrl.isNextAreaPageMounted()) ctrl.refreshMountedNextGamePage(undefined, ctrl.panelState.workspaceNavigation?.current.kind==='area'?['right','center']:['right'],true);
   if(ctrl.isNextInventoryPageMounted())ctrl.refreshMountedNextGamePage(undefined,undefined,true);
+  if(ctrl.isNextGachaPageMounted())ctrl.refreshMountedNextGamePage(undefined,undefined,true);
 }
 
 /**
@@ -130,6 +131,7 @@ export function resetSessionPanel(ctrl: UIController): void {
   ctrl.panelState.chatEntries = [];
   ctrl.panelState.chatTexts = [];
   ctrl.panelState.inventoryWorkspace = undefined;
+  ctrl.panelState.nextGacha = undefined;
   // 彻底重置会话级 UI 状态：退出对话空间、清空选中差分与各学生聊天流，
   // 避免新游戏 / 读档后残留上一会话的角色聊天记录或对话空间视图。
   ctrl.panelState.conversationVariantId = null;

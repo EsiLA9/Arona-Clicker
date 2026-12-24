@@ -298,7 +298,7 @@ export function bindEvents(ctrl: UIController): () => void {
       ctrl.popovers.refreshEconomyWhenChanged();
     }
     if(ctrl.started&&ctrl.isNextAreaPageMounted()&&(event.type==='areaEntered'||event.type==='initEntered'||event.type==='spotLevelChanged'))ctrl.scheduleRender();
-    if(ctrl.started&&(ctrl.isNextInventoryPageMounted()||ctrl.isNextShopPageMounted())&&['itemCollected','flagChanged','spotLevelChanged','areaEntered','storyCompleted','initEntered'].includes(event.type))ctrl.scheduleRender();
+    if(ctrl.started&&(ctrl.isNextInventoryPageMounted()||ctrl.isNextShopPageMounted()||ctrl.isNextGachaPageMounted())&&['itemCollected','flagChanged','spotLevelChanged','areaEntered','storyCompleted','initEntered'].includes(event.type))ctrl.scheduleRender();
     if (event.type === 'areaEntered' && ctrl.returnFromAreaWorkspace(event.areaId)) {
       ctrl.scheduleRender();
     }

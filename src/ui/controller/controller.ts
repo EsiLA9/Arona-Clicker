@@ -158,6 +158,7 @@ import { renderEnhancementCard, visibleEnhancementCardIds } from '../components/
 import { nextVisibleEnhancementIds } from '../components/world/next-area-enhancements';
 import { renderShopWorkspace } from '../components/inventory/shop';
 import { bindNextShopActions } from './controller-actions-shop';
+import { bindNextGachaActions } from './controller-actions-gacha';
 import { renderOperationWorkspace } from '../components/operation/operation-workspace';
 import { renderMapWorkspace } from '../components/map/map-workspace';
 import { renderMapEntryWorkspace } from '../components/map/map-entry-workspace';
@@ -3155,11 +3156,13 @@ export class UIController {
 
   /** 招募补给弹窗：卡池列表 + 抽取按钮（委托 controller-modals）。 */
   openGachaModal(): void {
+    if(this.openNextGacha())return;
     openGachaModalImpl(this);
   }
 
   /** Spot 招募弹窗：专有卡池 / 通用卡池 经 Switch 切换（委托 controller-modals）。 */
   openSpotGachaModal(spotId: string,opener?:HTMLElement): void {
+    if(this.openNextGacha(spotId,opener))return;
     openSpotGachaModalImpl(this,spotId,'own',opener);
   }
 
@@ -3189,7 +3192,7 @@ export class UIController {
 
   private currentWorkspaceRoute(): WorkspaceRoute {
     const savedRoute = this.panelState.workspaceNavigation?.current;
-    if (savedRoute?.kind === 'story-editor' || savedRoute?.kind === 'world-editor' || savedRoute?.kind === 'map' || savedRoute?.kind === 'area' || savedRoute?.kind === 'area-map' || savedRoute?.kind === 'map-entry') return savedRoute;
+    if (savedRoute?.kind === 'story-editor' || savedRoute?.kind === 'world-editor' || savedRoute?.kind === 'map' || savedRoute?.kind === 'area' || savedRoute?.kind === 'area-map' || savedRoute?.kind === 'map-entry' || savedRoute?.kind === 'gacha') return savedRoute;
     return routeFromLegacyState({ service: this.panelState.service, workspace: this.workspaceRouteRef() });
   }
 
@@ -4633,9 +4636,51 @@ hasUnsubmittedAuthorInput(): boolean {
     this.render();return true;
   }
 
+  /** Real recruitment is a temporary Next page, not a synthetic business area. */
+  openNextGacha(spotId?:string,opener?:HTMLElement):boolean{
+    if(this.gamePageRenderer!=='next')return false;
+    const source=this.currentWorkspaceRoute();
+    if(source.kind==='gacha')return true;
+    if(source.kind!=='game'&&source.kind!=='area'&&source.kind!=='contacts'&&!(source.kind==='service'&&source.page==='records'))return false;
+    if(this.modal.isOpen())return true;
+    const spot=spotId?this.game.world.spots.get(spotId):undefined;
+    if(spotId&&(!opener?.isConnected||!this.root.contains(opener)||opener.dataset.openSpotGacha!==spotId||
+      !spot||spot.areaId!==this.game.getView().currentAreaId||!getSpotReveal(createUIContext(this.game),spot).utilityKnown||
+      !this.game.spotFunctionalitySystem.hasFunctionality(spot,this.game.state,'gacha'))){
+      this.toast.show('招募入口已失效，请从当前设施重新打开。','info');return true;
+    }
+    const location=this.workspaceLocation(),navigation=this.panelState.workspaceNavigation,workspace=this.panelState.workspace;
+    const id=crypto.randomUUID();
+    this.enterWorkspaceRoute({kind:'gacha',sessionId:id});
+    if(this.panelState.workspaceNavigation?.current.kind!=='gacha')return true;
+    this.nextGachaReturn={owner:this.nextGameOwner(),location,navigation,workspace};
+    this.panelState.workspace=undefined;
+    this.panelState.nextAreaSpotId=undefined;
+    this.panelState.nextGacha={id,spotId,scope:spotId&&spot?.gachaPools?.length?'own':'global',poolId:null,recent:[],busy:false,uncertain:false};
+    this.render();return true;
+  }
+  returnFromNextGacha(render=true):boolean{
+    if(this.currentWorkspaceRoute().kind!=='gacha'||!this.panelState.nextGacha)return false;
+    const saved=this.nextGachaReturn;this.nextGachaReturn=undefined;this.panelState.nextGacha=undefined;
+    if(!saved||saved.owner!==this.nextGameOwner()){
+      this.navigateToService('game');if(render)this.render();return true;
+    }
+    const location=saved.location,route=normalizeWorkspaceRoute(location.route);
+    const valid:WorkspaceRoute=route.kind==='area'&&route.areaId!==this.game.getView().currentAreaId?{kind:'game'}:route;
+    this.panelState.workspace=saved.workspace;
+    this.panelState.workspaceNavigation=saved.navigation&&valid===route?saved.navigation:createWorkspaceNavigation(valid);
+    this.setWorkspaceRouteMirror(valid);
+    this.panelState.leftTab=location.leftTab;this.panelState.centerTab=location.centerTab;this.panelState.rightTab=location.rightTab;
+    this.panelState.selectedVariantId=location.selectedVariantId;this.panelState.conversationVariantId=location.conversationVariantId;
+    this.panelState.nextAreaSpotId=valid.kind==='area'?location.nextAreaSpotId:undefined;
+    this.panelState.nextAreaEnhancementId=location.nextAreaEnhancementId;
+    if(valid.kind==='game'||valid.kind==='area'||valid.kind==='contacts')this.commands.activateStorySpace(location.conversationVariantId);
+    if(render)this.render();return true;
+  }
   navigateToService(service: NonNullable<PanelState['service']>, activateStorySpace = true): void {
     if (!this.workbench.leaveForNavigation()) return;
     this.nextInventoryReturn=undefined;
+    this.nextGachaReturn=undefined;this.panelState.nextGacha=undefined;
     this.endEditorSession();
     this.areaMaps.release();
     const route = routeFromLegacyState({ service, workspace: null });
@@ -5009,16 +5054,21 @@ hasUnsubmittedAuthorInput(): boolean {
   /** Player preference, actually mounted page and independent editor experiment. */
   gamePagePreference:GamePagePreference=readGamePagePreference();
   private mountedGamePage?:GamePageResolution;
-  private mountedPageNavigation?:Pick<PanelState,'service'|'workspace'|'workspaceNavigation'|'leftTab'|'centerTab'|'rightTab'|'selectedVariantId'|'conversationVariantId'|'nextAreaSpotId'>;
+  private mountedPageNavigation?:Pick<PanelState,'service'|'workspace'|'workspaceNavigation'|'leftTab'|'centerTab'|'rightTab'|'selectedVariantId'|'conversationVariantId'|'nextAreaSpotId'|'nextGacha'>;
   private editorNextPreference=false;
   private mountedNextPage?:NextGamePageScope;
   private screenMotion?:NextPlayMotion;
   private nextScreenOrigin?:{x:number;y:number;source:HTMLElement};
+  private nextGachaReturn?:{owner:string;location:WorkspaceLocation;navigation:PanelState['workspaceNavigation'];workspace:PanelState['workspace']};
   private nextInventoryReturn?:{owner:string;location:WorkspaceLocation;navigation:PanelState['workspaceNavigation'];workspace:PanelState['workspace']};
   private nextInventoryScroll?:{owner:string;top:number;detailTop:number;selectedId:string|null;secondaryOpen:boolean};
   private nextPlayResume?:{scene:NextPlayScene;scrolls:Map<string,number>};
   get gamePageRenderer(){return this.mountedGamePage?.renderer??'legacy';}
   get preferredNextTheme():boolean{return this.activeEditorTheme()?this.editorNextPreference:this.gamePagePreference==='next';}
+  isNextGachaPageMounted():boolean{
+    const host=this.mountedNextPage?.root;
+    return Boolean(host?.hasAttribute('data-next-gacha-page')&&this.root.contains(host));
+  }
   isNextShopPageMounted():boolean {
     const host=this.mountedNextPage?.root;
     return Boolean(host?.hasAttribute('data-next-shop-page')&&this.root.contains(host));
@@ -5405,6 +5455,7 @@ hasUnsubmittedAuthorInput(): boolean {
       }else if(page.renderer==='next'&&page.implementation.visualModel){
         nextScope.visual=new NextAreaVisualRuntime(nextRoot,{paintPortal:ctx=>this.paintNextPortal(nextScope,ctx)});
         if(nextRoot.hasAttribute('data-next-shop-page'))nextScope.disposeAreaActions=bindNextShopActions(this,nextRoot);
+        if(nextRoot.hasAttribute('data-next-gacha-page'))nextScope.disposeAreaActions=bindNextGachaActions(this,nextRoot);
         if(nextRoot.hasAttribute('data-next-inventory-page')){
           nextScope.disposeAreaActions=bindNextInventoryActions(this,nextRoot);
           const resume=this.nextInventoryScroll;
@@ -5421,8 +5472,8 @@ hasUnsubmittedAuthorInput(): boolean {
     this.reflectGamePageMode();
   }
   private rememberMountedPageNavigation():void{
-    const {service,workspace,workspaceNavigation,leftTab,centerTab,rightTab,selectedVariantId,conversationVariantId,nextAreaSpotId}=this.panelState;
-    this.mountedPageNavigation={service,workspace,workspaceNavigation,leftTab,centerTab,rightTab,selectedVariantId,conversationVariantId,nextAreaSpotId};
+    const {service,workspace,workspaceNavigation,leftTab,centerTab,rightTab,selectedVariantId,conversationVariantId,nextAreaSpotId,nextGacha}=this.panelState;
+    this.mountedPageNavigation={service,workspace,workspaceNavigation,leftTab,centerTab,rightTab,selectedVariantId,conversationVariantId,nextAreaSpotId,nextGacha};
   }
   private failNextPagePreparation(error:unknown):never{
     // No previous DOM, columns or color pipeline have been replaced.
@@ -5472,6 +5523,7 @@ hasUnsubmittedAuthorInput(): boolean {
     }
     const previous=this.gamePagePreference, preference=next?'next':'legacy';
     if(previous===preference)return;
+    if(!next&&this.panelState.nextGacha)this.returnFromNextGacha(false);
     this.gamePagePreference=preference;
     const selector=Boolean(this.root.querySelector('.selector-shell'));
     const page=this.resolveGamePage(preference);

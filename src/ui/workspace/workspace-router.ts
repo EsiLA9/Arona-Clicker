@@ -6,6 +6,7 @@ export type WorkspaceRoute =
   | { kind: 'world-editor' }
   | { kind: 'service'; page: WorkspaceServicePage }
   | { kind: 'shop'; sessionId: string }
+  | { kind: 'gacha'; sessionId: string }
   | { kind: 'character'; variantId: string }
   | { kind: 'contacts' }
   | { kind: 'story'; sessionId?: string }
@@ -83,6 +84,7 @@ export function normalizeWorkspaceRoute(route: WorkspaceRoute | LegacyWorkspaceR
 export function workspaceRouteKey(route: WorkspaceRoute): string {
   if (route.kind === 'service') return `service:${route.page}`;
   if (route.kind === 'shop') return `shop:${route.sessionId}`;
+  if (route.kind === 'gacha') return `gacha:${route.sessionId}`;
   if (route.kind === 'character') return `character:${route.variantId}`;
   if (route.kind === 'story') return `story:${route.sessionId ?? ''}`;
   if (route.kind === 'area') return `area:${route.areaId}`;
@@ -133,7 +135,7 @@ export function resolveCurrentWorkspaceRoute(
   legacy: { service?: string; workspace?: WorkspaceRouteRef | null },
 ): WorkspaceRoute {
   const derived = routeFromLegacyState(legacy);
-  if ((navigation?.current.kind === 'story-editor' || navigation?.current.kind === 'world-editor' || navigation?.current.kind === 'map' || navigation?.current.kind === 'area' || navigation?.current.kind === 'area-map' || navigation?.current.kind === 'map-entry')
+  if ((navigation?.current.kind === 'story-editor' || navigation?.current.kind === 'world-editor' || navigation?.current.kind === 'map' || navigation?.current.kind === 'area' || navigation?.current.kind === 'area-map' || navigation?.current.kind === 'map-entry' || navigation?.current.kind === 'gacha')
     && (!legacy.service || legacy.service === 'game')
     && !legacy.workspace) return navigation.current;
   return navigation && sameWorkspaceRoute(navigation.current, derived) ? navigation.current : derived;

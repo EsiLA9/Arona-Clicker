@@ -3,6 +3,7 @@ import { ChatEntry, ChatTextEntry } from '../story/story';
 import type { ShopSession } from '../../controller/shop-session';
 import type { ShopConfirmation } from '../../../arona-clicker/contracts/economy/shop-query';
 import type { InventoryWorkspaceState } from '../../utilities/inventory-view';
+import type { NextGachaPageState } from '../character/next-gacha-page';
 import type { DatapackWorkspaceState } from '../../workspace/datapack-workspace-state';
 import type { RuntimeDatapackEditorState } from '../../runtime-editor/state';
 import { renderWorkspace } from '../../workspace/workspace-renderer';
@@ -64,6 +65,7 @@ export interface PanelState {
   /** Synchronous guard against duplicate MapRun start submissions. */
   mapEntrySubmitting?: boolean;
   inventoryWorkspace?: InventoryWorkspaceState;
+  nextGacha?: NextGachaPageState;
   leftTab: string;
   centerTab: string;
   rightTab: string;

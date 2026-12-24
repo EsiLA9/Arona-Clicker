@@ -6,6 +6,7 @@ import { refreshNextInventoryPage,renderNextInventoryPage,nextInventoryVisualMod
 import { renderNextAreaPage } from '../components/world/next-area-page';
 import { refreshNextAreaPage } from './next-area-refresh';
 import { renderNextShopPage, refreshNextShopPage, nextShopVisualModel } from '../components/inventory/next-shop-page';
+import { renderNextGachaPage,refreshNextGachaPage,nextGachaVisualModel } from '../components/character/next-gacha-page';
 import { LocalStorageAdapter, type StorageAdapter } from '../../data-services/persistence/storage-adapter';
 import type { NextPageVisualModel } from '../components/world/next-visual-layers';
 import type { NextPlayScene } from './next-play-scene';
@@ -63,6 +64,7 @@ const areaPage:NextGamePage={
 };
 /** Capability and implementation share the same declaration. Instance IDs never register pages. */
 export const gamePageRenderers: GamePageRegistry = {
+  gacha:{render:renderNextGachaPage,refresh:refreshNextGachaPage,visualModel:nextGachaVisualModel,supports:(state,route)=>route.kind==='gacha'&&state.nextGacha?.id===route.sessionId},
   shop:{render:renderNextShopPage,refresh:refreshNextShopPage,visualModel:nextShopVisualModel,supports:state=>state.workspace?.type==='shop'},
   'service:inventory': {render:renderNextInventoryPage,refresh:refreshNextInventoryPage,visualModel:nextInventoryVisualModel},
   'service:records': { render:renderNextRecordsPage,refresh:(root,ctx,update)=>refreshNextRecordsPage(root,ctx,update.beforeRemove) },
