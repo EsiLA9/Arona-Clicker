@@ -22,10 +22,13 @@ export interface SurfaceKey {
 export type SurfaceState = State | 'inactive';
 export type Linear = { readonly kind: 'linear'; readonly angle: number };
 export type Radial = { readonly kind: 'radial'; readonly center: readonly [number, number]; readonly shape?: 'circle' | 'ellipse'; readonly size?: string };
+/** Bare numbers remain normalized percentages; px are explicit local offsets. */
+export type PositionAxis = number | `${number}px`;
+export type LayerPosition = readonly [PositionAxis,PositionAxis];
 export type Paint =
   | { readonly kind: 'solid'; readonly color: LayerColor }
   | { readonly kind: 'gradient'; readonly geometry: Linear | Radial; readonly stops: readonly {readonly at: number; readonly color: LayerColor}[] }
-  | { readonly kind: 'image'; readonly picId: string; readonly fit: 'cover' | 'contain'; readonly position: readonly [number, number] }
+  | { readonly kind: 'image'; readonly picId: string; readonly fit: 'cover' | 'contain'; readonly position: LayerPosition }
   | { readonly kind: 'empty' };
 export interface Layer {
   /** Unique within the local declaration. A state patch may replace the base layer by the same ID. */
@@ -39,7 +42,7 @@ export interface Layer {
   readonly attachment?: 'scroll' | 'fixed' | 'local';
   readonly size?: string;
   readonly blendMode?: string;
-  readonly position?: readonly [number, number];
+  readonly position?: LayerPosition;
 }
 export interface Geometry {
   readonly shape?: 'rounded-rectangle' | 'rounded-parallelogram';

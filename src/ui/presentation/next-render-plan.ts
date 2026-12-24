@@ -3,7 +3,7 @@ import type { Color, Ink, Samples, Scheme } from '../../engine/theme-next/types'
 import type { PaintPart } from '../../engine/types/theme';
 import { chooseInk } from '../../engine/theme-next/foreground';
 import type { SurfaceOwnership } from './next-control-forest';
-import type { SurfaceKey } from '../../engine/theme-next/surface-contract';
+import type { LayerPosition, SurfaceKey } from '../../engine/theme-next/surface-contract';
 import { schemeThemeVars, surfaceThemeVars } from './next-theme-vars';
 import { bindThemeRules,paintVar,isSemanticThemeVariable,validateCssValue,validateThemeValue,type ThemeRuleBinding } from './next-theme-sheet';
 import { type ResolvedSurface, type ResolvedLayer, type ResolvedPaint, surfaceKeyId } from './next-surfaces';
@@ -41,7 +41,7 @@ export interface RenderPlan {
   readonly styles:Fields;
   readonly children:readonly DecorationPlan[];
 }
-const pos=(xy:readonly [number,number])=>xy.map(x=>x*100+'%').join(' ');
+const pos=(xy:LayerPosition)=>xy.map(x=>typeof x==='number'?x*100+'%':x).join(' ');
 const alpha=(c:Color,opacity:number)=>css({...c,a:c.a*opacity});
 const escapedUrl=(url:string)=>'url("'+url.replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'")';
 export function paintImage(p:ResolvedPaint,opacity=1):string{

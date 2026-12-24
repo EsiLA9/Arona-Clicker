@@ -98,3 +98,25 @@ it('explicit clear uses neutral base, absent/failed image keeps geometry, transl
     expect(slot.querySelector('[data-next-managed-stack]')).toBeNull();
   }finally{game.dispose();}
 });
+
+it('updates mixed-unit position without replacing the named picture or changing its scale origin',()=>{
+  const {game,ctx,stack}=fixture();
+  const slot=document.createElement('span');
+  try{
+    const photo=layer('photo',image('pic:photo'),{size:'100px 60px',position:[.5,'12px'],scale:1.2,rotation:4});
+    const ready=new Map([['photo',{picId:'pic:photo',url:'data:image/png;base64,AAAA'}]]);
+    const prepared=prepareNextVisualLayerPaint(ctx,stack([photo]),ready);
+    expect(prepared.layers[0].styles['background-position']).toBe('50% 12px');
+    expect(prepared.layers[0].styles['background-size']).toBe('100px 60px');
+    expect(prepared.layers[0].styles.transform).toBe('scale(1.2) rotate(4deg)');
+    applyNextVisualLayerPaint(slot,prepared);
+    const node=slot.querySelector<HTMLElement>('[data-next-managed-layer]')!;
+    const writes=vi.spyOn(node.style,'setProperty');
+    const changed=prepareNextVisualLayerPaint(ctx,stack([{...photo,position:['-2.5px',.75]}]),ready);
+    applyNextVisualLayerPaint(slot,changed);
+    expect(slot.querySelector('[data-next-managed-layer]')).toBe(node);
+    expect(writes.mock.calls).toEqual([['background-position','-2.5px 75%']]);
+    expect(node.dataset.nextLayerPic).toBe('pic:photo');
+    expect(node.dataset.nextLayerUrl).toBe(ready.get('photo')!.url);
+  }finally{game.dispose();}
+});

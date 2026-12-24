@@ -91,3 +91,26 @@ describe('native Play visual-stack contract uses the authored Next compiler',()=
     }finally{game.dispose();}
   });
 });
+it('keeps independent percent and pixel coordinates and resolves direction words on their own axes',()=>{
+  const {game,ctx}=setup();
+  try{
+    const cases:[string|undefined,unknown][]=[
+      [undefined,[.5,.5]],['25% 70%',[.25,.7]],['12px -4px',['12px','-4px']],
+      ['50% 12px',[.5,'12px']],['-2.5px 75%',['-2.5px',.75]],['12px',['12px',.5]],
+      ['top',[.5,0]],['bottom',[.5,1]],['left',[0,.5]],['right',[1,.5]],
+      ['top right',[1,0]],['right top',[1,0]],['center left',[0,.5]],['bottom center',[.5,1]],
+      ['12px top',['12px',0]],['left 75%',[0,.75]],[' +.5px  75% ',['0.5px',.75]]
+    ];
+    for(const [position,expected] of cases){
+      const [cover]=buildNextVisualStacks(ctx,area,{background:[pic('photo',undefined,{position})]});
+      expect(cover.layers[0]?.position,position).toEqual(expected);
+      expect(cover.layers[0]?.paint,position).toMatchObject({kind:'image',position:expected});
+      expect(cover.issues,position).toEqual([]);
+    }
+    for(const position of ['top bottom','left right','top 12px','12px left','10em 20%','Infinitypx','NaN%','calc(50% + 2px)','0% 0% 0%','12px; color:red']){
+      const [cover]=buildNextVisualStacks(ctx,area,{background:[pic('photo',undefined,{position})]});
+      expect(cover.layers,position).toEqual([]);
+      expect(cover.issues.some(issue=>issue.path.endsWith('/position')),position).toBe(true);
+    }
+  }finally{game.dispose();}
+});

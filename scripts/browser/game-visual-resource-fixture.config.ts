@@ -79,6 +79,8 @@ for(const entity of [fixture.areas!.find(a=>a.id==='base:area:schale_main')!, fi
  if(entity.presentation?.default){
    entity.presentation.default.theme=initial;
    entity.presentation.additions=[
+     {id:'layer-position',label:'Mixed position',override:{theme:{...initial,background:[{...layers[1],size:'100px 100px',position:'50% 12px'}]}}},
+     {id:'layer-position-moved',label:'Moved picture',override:{theme:{...initial,background:[{...layers[1],size:'100px 100px',position:'25% -4px'}]}}},
      {id:'layer-decorative',label:'Campus atmosphere',override:{theme:{...initial,background:decorative.map(layer=>({...layer}))}}},
      {id:'layer-half',label:'Half petals',override:{theme:{...initial,background:layers.map(layer=>layer.id==='petals'?{...layer,opacity:.5}:{...layer})}}},
      {id:'layer-recolor',label:'Local recolor',override:{theme:{...initial,roleColors:{primary:{kind:'literal',hex:'#b97d24'},accent:{kind:'literal',hex:'#b97d24'}},background:layers.map(layer=>layer.id==='petals'?{...layer,opacity:.5}:{...layer})}}},

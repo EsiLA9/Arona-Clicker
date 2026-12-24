@@ -4,6 +4,7 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0803-visual-layer-position]] | 人工体验验收 |
 | [[ai/plan/task-0802-visual-layer-proof]] | 人工体验验收 |
 | [[ai/plan/task-0801-visual-layer-transition]] | 人工体验验收 |
 | [[ai/plan/task-0800-visual-layer-paint]] | 人工体验验收 |

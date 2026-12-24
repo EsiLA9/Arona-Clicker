@@ -191,3 +191,13 @@ describe('0726 Next change-only rendering plans',()=>{
     clearPlan(host);expect(ink.style.backgroundColor).toBe('');host.remove();
   });
 });
+
+it('validates pixel geometry and serializes both direct and transformed backgrounds',()=>{
+  const photo:Layer={id:'mixed',paint:{kind:'image',picId:'photo',fit:'contain',position:[.5,'12px']},size:'100px 60px'};
+  const direct=resolveSurface(key('mixed'),undefined,spec('mixed',[photo]),'default',resources,theme());
+  expect(compilePlan(direct).styles['background-position']).toBe('50% 12px');
+  const transformed=resolveSurface(key('mixed'),undefined,spec('mixed',[{...photo,position:['-2.5px',.75],scale:1.2}]),'default',resources,theme());
+  expect(compilePlan(transformed).children[0].children[0].styles).toMatchObject({'background-position':'-2.5px 75%',transform:'scale(1.2) rotate(0deg)'});
+  const bad=resolveSurface(key('mixed'),undefined,spec('mixed',[{...photo,position:['Infinitypx' as `${number}px`,.5]}]),'default',resources,theme());
+  expect(bad.issues.map(i=>i.code)).toContain('invalid-layer-geometry');
+});

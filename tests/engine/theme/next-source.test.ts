@@ -219,3 +219,12 @@ test('complete source decision matrix preserves real location and an extension g
     writeFileSync('.test-artifacts/next-theme-source-matrix.json',JSON.stringify({format:'fields-index-v1',base:'base@'+adopted.version,extension:'proof@2.0.0',cases:matrix.length,fields,matrix:compact}));
   }
 });
+
+test('radial centers keep proportion-only geometry rather than adopting layer pixel offsets',()=>{
+  const owner={id:'scene',type:'area'};
+  const layers=(value:string)=>compileContentTheme({background:[{id:'light',kind:'gradient',value}]},owner,'position').spec.surfaces[0].base.layers??[];
+  expect(layers('radial-gradient(circle at 25% 70%, #ffffff, #000000)')[0]?.paint).toMatchObject({kind:'gradient',geometry:{kind:'radial',center:[.25,.7]}});
+  expect(layers('radial-gradient(circle at top, #ffffff, #000000)')[0]?.paint).toMatchObject({kind:'gradient',geometry:{kind:'radial',center:[.5,0]}});
+  expect(layers('radial-gradient(circle at 12px 50%, #ffffff, #000000)')).toHaveLength(0);
+  expect(layers('radial-gradient(circle at 120% 50%, #ffffff, #000000)')).toHaveLength(0);
+});

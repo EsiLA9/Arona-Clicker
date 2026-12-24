@@ -4,7 +4,7 @@ import { literal, over } from '../../engine/theme-next/color';
 import { resolvePaintColor } from '../../engine/theme-next/slots';
 import { applyRolePatch } from '../../engine/theme-next/scheme';
 import { chooseInk } from '../../engine/theme-next/foreground';
-import type { Decoration, Geometry, Layer, Linear, Paint, Patch, Radial, SurfaceKey, SurfaceSpec, SurfaceState } from '../../engine/theme-next/surface-contract';
+import type { Decoration, Geometry, Layer, LayerPosition, Linear, Paint, Patch, Radial, SurfaceKey, SurfaceSpec, SurfaceState } from '../../engine/theme-next/surface-contract';
 import type {ControlKind,SurfaceOwnership} from './next-control-forest';
 
 export type { SurfaceKey, SurfaceSpec, SurfaceState } from '../../engine/theme-next/surface-contract';
@@ -12,7 +12,7 @@ export type SurfaceResources = { readonly urlOf: (picId:string)=>string|undefine
 export type ResolvedPaint =
   | {readonly kind:'solid';readonly color:Color}
   | {readonly kind:'gradient';readonly geometry:Linear|Radial;readonly stops:readonly {readonly at:number;readonly color:Color}[]}
-  | {readonly kind:'image';readonly picId:string;readonly url:string;readonly fit:'cover'|'contain';readonly position:readonly [number,number]}
+  | {readonly kind:'image';readonly picId:string;readonly url:string;readonly fit:'cover'|'contain';readonly position:LayerPosition}
   | {readonly kind:'empty'};
 export interface ResolvedLayer {
   readonly id: string;
@@ -23,7 +23,7 @@ export interface ResolvedLayer {
   readonly repeat:NonNullable<Layer['repeat']>;
   readonly attachment:NonNullable<Layer['attachment']>;
   readonly size:string;
-  readonly position:readonly [number,number];
+  readonly position:LayerPosition;
   readonly blendMode:string;
 }
 export type ResolvedDecoration = Readonly<Required<Omit<Decoration,'color'>> & {color:Color}>;
@@ -54,7 +54,8 @@ function freeze<T>(v:T):T{
   if(v&&typeof v==='object'&&!Object.isFrozen(v)){Object.freeze(v);for(const child of Object.values(v))freeze(child);}
   return v;
 }
-const positionValid=(p:readonly number[])=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
+const positionValid=(p:LayerPosition)=>Array.isArray(p)&&p.length===2&&p.every(v=>
+  typeof v==='number'?Number.isFinite(v):typeof v==='string'&&/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?px$/.test(v)&&Number.isFinite(Number(v.slice(0,-2))));
 /** Only browser image URLs (not scripts, arbitrary file protocols or CSS syntax). */
 export function safeImageUrl(url:string|undefined):url is string{
   if(!url||/[\u0000-\u001f\u007f]/.test(url))return false;
@@ -101,7 +102,7 @@ export function resolvePaint(p:Paint,resolve:(value:LayerColor,path:string)=>Col
     case 'solid':{const color=resolve(p.color,path+'.color');return color?{kind:'solid',color}:undefined;}
     case 'gradient':{
       const g=p.geometry;
-      if((g.kind==='linear'&&!Number.isFinite(g.angle))||(g.kind==='radial'&&(!positionValid(g.center)||!g.center.every(unit)||g.size!=null&&!radialSizeValid(g.size)))){
+      if((g.kind==='linear'&&!Number.isFinite(g.angle))||(g.kind==='radial'&&(!Array.isArray(g.center)||g.center.length!==2||!g.center.every(unit)||g.size!=null&&!radialSizeValid(g.size)))){
         issue('invalid-gradient-geometry',path+'.geometry');return;
       }
       if(p.stops.length<2||p.stops.some((s,i)=>!unit(s.at)||i>0&&p.stops[i-1].at>s.at)){
@@ -127,7 +128,7 @@ export function resolvePaint(p:Paint,resolve:(value:LayerColor,path:string)=>Col
 export function normalizeLayerGeometry(l:Layer,issue:Diagnose,path:string,defaultSize?:'cover'|'contain'):Omit<ResolvedLayer,'id'|'paint'>|undefined{
   if(l.enabled===false)return;
   const opacity=l.opacity??1,rotation=l.rotation??0,scale=l.scale??1;
-  const position=l.position??(l.paint.kind==='image'?l.paint.position:[.5,.5]);
+  const position:LayerPosition=l.position??(l.paint.kind==='image'?l.paint.position:[.5,.5]);
   const repeat=l.repeat??'no-repeat',attachment=l.attachment??'scroll',blendMode=l.blendMode??'normal';
   const size=l.size??defaultSize??(l.paint.kind==='image'?l.paint.fit:'cover');
   if(!unit(opacity)||!Number.isFinite(rotation)||!Number.isFinite(scale)||scale<=0||!positionValid(position)||

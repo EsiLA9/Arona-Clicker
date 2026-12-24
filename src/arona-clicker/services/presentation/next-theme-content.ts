@@ -2,7 +2,7 @@
  * No solved theme, CSSOM or DOM is admitted here. */
 import { parseColor, toHex } from '../../../engine/core/color';
 import { roles, type GroupSpec, type Issue, type LayerColor, type PaintColor, type Role, type Slot, type ThemeSpec } from '../../../engine/theme-next/types';
-import type { Decoration, Layer, LocalThemeSource, Paint, Patch, SurfaceSpec, SurfaceState } from '../../../engine/theme-next/surface-contract';
+import type { Decoration, Layer, LayerPosition, PositionAxis, LocalThemeSource, Paint, Patch, SurfaceSpec, SurfaceState } from '../../../engine/theme-next/surface-contract';
 import type { BackgroundLayerDef, ComponentPlacementDef, PresentationDef, PresentationDecorationDef, PresentationHostDef, ThemeDef } from '../../../engine/types/theme';
 import type { ColorGroupDef } from '../../../data-services/contracts/color';
 import { isThemeReach, themeScopeIssues } from '../../../engine/theme-next/scope-document';
@@ -33,13 +33,27 @@ const literal=(s:string):PaintColor|undefined=>{
   const c=parseColor(s);
   return c?{kind:'literal',hex:toHex(c)+(c.a===1?'':Math.round(c.a*255).toString(16).padStart(2,'0'))}:undefined;
 };
-function position(value?:string):[number,number]|undefined {
-  if(!value||value==='center') return [.5,.5];
-  const words=value.split(/\s+/);
-  if(words.length===1) words.push('center');
-  const p=(word:string)=>word==='center'?.5:word==='left'||word==='top'?0:word==='right'||word==='bottom'?1:/^-?\d+(?:\.\d+)?%$/.test(word)?Number.parseFloat(word)/100:NaN;
-  const n=words.map(p);
-  return n.length===2&&n.every(Number.isFinite)?[n[0],n[1]]:undefined;
+function position(value?:string):LayerPosition|undefined {
+  const words=(value??'').trim().toLowerCase().split(/\s+/);
+  if(!words[0])return [.5,.5];
+  if(words.length>2)return;
+  const axis=(w:string)=>w==='left'||w==='right'?'x':w==='top'||w==='bottom'?'y':undefined;
+  const coordinate=(w:string):PositionAxis|undefined=>{
+    if(w==='center')return .5;
+    if(w==='left'||w==='top')return 0;
+    if(w==='right'||w==='bottom')return 1;
+    const match=/^([+-]?(?:\d+(?:\.\d+)?|\.\d+))(%|px)$/.exec(w);
+    if(!match)return;
+    const n=Number(match[1]);if(!Number.isFinite(n))return;
+    return match[2]==='px'?`${n}px`:n/100;
+  };
+  const [a,b]=words;const x=coordinate(a);
+  if(x===undefined)return;
+  if(b===undefined)return axis(a)==='y'?[.5,x]:[x,.5];
+  const y=coordinate(b);if(y===undefined)return;
+  if(axis(a)!=='y'&&axis(b)!=='x')return [x,y];
+  // Two keywords can change order; a length or percentage is always X then Y.
+  if((axis(a)||a==='center')&&(axis(b)||b==='center')&&axis(a)!=='x'&&axis(b)!=='y')return [y,x];
 }
 function parts(input:string):string[] {
   let depth=0,begin=0;const out:string[]=[];
@@ -74,9 +88,10 @@ function gradient(value:string):Paint|undefined {
     geometry={kind:'radial',center:[.5,.5]};
     if(!readStop(p[0])){
       const [descriptor,center]=p.shift()!.split(/\s+at\s+/);
-      const xy=position(center);if(!xy||xy.some(x=>x<0||x>1))return;
+      const [x,y]=position(center)??[];
+      if(typeof x!=='number'||typeof y!=='number'||x<0||x>1||y<0||y>1)return;
       const match=/^(?:(circle|ellipse)\s*)?(closest-side|closest-corner|farthest-side|farthest-corner)?$/.exec(descriptor.trim());
-      if(!match)return;geometry={kind:'radial',center:xy,shape:match[1] as 'circle'|'ellipse'|undefined,size:match[2]};
+      if(!match)return;geometry={kind:'radial',center:[x,y],shape:match[1] as 'circle'|'ellipse'|undefined,size:match[2]};
     }
   }
   const stops=p.map(readStop);if(stops.length<2||stops.some(s=>!s))return;

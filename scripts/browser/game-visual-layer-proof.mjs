@@ -53,6 +53,49 @@ export async function runGameVisualLayerProof(api){
     await new Promise(r=>setTimeout(r,250));
   }
   await clickVisible('[data-area-workspace-open]');
+  if(stage==='position'){
+    const key='area:base:area:schale_main';
+    const layer='[data-next-image-part="area-panorama"] [data-next-managed-layer][data-next-layer-pic="base:icon(pic):layer_fixture_campus"]';
+    const selector=JSON.stringify(layer);
+    const choose=async option=>{
+      assert.ok(await evaluate('__ui.commands.setEntityPresentationSelection('+JSON.stringify(key)+','+JSON.stringify(option)+')'));
+      await settle();
+    };
+    await choose('layer-position');
+    await wait(()=>evaluate('!!document.querySelector('+selector+')?.dataset.nextLayerPic'),'position layer ready');
+    // Only set the actual host geometry; remove captions/gradient overlay from the
+    // screenshot so the real painter's image bounds can be sampled directly.
+    await evaluate(`(()=>{
+      const css=document.createElement('style');css.id='__positionProof';
+      css.textContent='.next-area-page .next-area-mast{width:400px!important;height:150px!important;min-height:0!important;box-sizing:border-box!important;border:0!important;padding:0!important;border-radius:0!important}.next-area-page .next-area-mast::after,.next-area-page .next-area-mast-caption,.next-area-page .next-area-mast-tools{display:none!important}';
+      document.head.append(css);
+      const node=document.querySelector(${selector}), url=node.dataset.nextLayerUrl, decode=HTMLImageElement.prototype.decode;
+      window.__positionProof={node,url,decode,decodeCount:0};
+      HTMLImageElement.prototype.decode=function(...args){if(this.src===url)window.__positionProof.decodeCount++;return decode.apply(this,args)};
+    })()`);
+    const probe=async(name,width,x,y)=>{
+      await settle();
+      const receipt=await evaluate(`(()=>{const n=document.querySelector(${selector}),r=n.getBoundingClientRect().toJSON(),c=getComputedStyle(n);return{rect:r,position:c.backgroundPosition,size:c.backgroundSize,identity:n===window.__positionProof.node,urlUnchanged:n.dataset.nextLayerUrl===window.__positionProof.url,decodeCount:window.__positionProof.decodeCount,ready:n.closest('[data-next-image-part]').hasAttribute('data-next-image-ready')}})()`);
+      assert.ok(Math.abs(receipt.rect.width-width)<.1,'actual width was '+receipt.rect.width);
+      assert.equal(receipt.size,'100px 100px');assert.ok(receipt.ready&&receipt.identity&&receipt.urlUnchanged);
+      const file=base+'-'+name+'.png',image=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+      await writeFile(file,Buffer.from(image.data,'base64'),{flag:'wx'});
+      const {rect:r}=receipt;
+      const bounds=await evaluate(`(async()=>{const i=new Image();i.src='data:image/png;base64,${image.data}';await i.decode();const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;const g=c.getContext('2d');g.drawImage(i,0,0);const w=${Math.round(r.width)},h=${Math.round(r.height)},data=g.getImageData(${Math.round(r.x)},${Math.round(r.y)},w,h).data;let x0=w,y0=h,x1=-1,y1=-1;for(let y=0;y<h;y++)for(let x=0;x<w;x++){const p=(y*w+x)*4;if(data[p]>245&&data[p+1]<8&&data[p+2]<8){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)}}return{x0,y0,x1,y1}})()`);
+      assert.ok(Math.abs(bounds.x0-x)<=1&&Math.abs(bounds.y0-Math.max(y,0))<=1&&Math.abs(bounds.x1-(x+99))<=1&&Math.abs(bounds.y1-(y+99))<=1,'wrong painted bounds '+JSON.stringify(bounds));
+      evidence.push({name,file,...receipt,bounds});console.log('POSITION',name,JSON.stringify({...receipt,bounds}));
+    };
+    await probe('01-400px',400,150,12);
+    await evaluate(`document.querySelector('.next-area-mast').style.setProperty('width','500px','important')`);
+    await probe('02-500px',500,200,12);
+    await choose('layer-position-moved');await wait(()=>evaluate('getComputedStyle(document.querySelector('+selector+')).backgroundPosition==="25% -4px"'),'moved layer position');
+    await probe('03-moved',500,100,-4);
+    assert.equal(evidence.at(-1).decodeCount,0,'position change redecoded actual image');
+    await evaluate('HTMLImageElement.prototype.decode=window.__positionProof.decode;delete window.__positionProof;document.querySelector("#__positionProof").remove()');
+    assert.equal(api.watched.filter(r=>r.exceptionDetails).length,0,'uncaught exception');
+    await writeFile(base+'.json',JSON.stringify({stage,version:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),browser,viewport,fixture:'authored mixed position through real Next AreaHero; test CSS fixes only host geometry/visibility of captions; pixel bounds from Chrome PNG; actual layer ID and image decode retained',evidence},null,2),{flag:'wx'});
+    return;
+  }
   if(stage==='decorative'){
     // Actual authored selection through canonical commands; this fixture intentionally
     // has no corresponding player picker in Next yet.
