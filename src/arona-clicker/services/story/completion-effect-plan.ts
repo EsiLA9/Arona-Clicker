@@ -1,12 +1,18 @@
+import type { RewardItem } from './story-rewards';
+import type { StoryAward } from '../../types/story-state';
+import type { StoryNodePresentationData } from '../../../engine/contracts/story-node-snapshot';
+import type { EffectReceipt } from '../../../engine/contracts/effect-receipt';
 import type { Effect } from '../../../engine/types/expression';
 import type { Registry } from '../../../data-services/registry/registry';
-import { isDeferredStoryPresentationEffect } from './story-node-action-host';
+import { isDeferredStoryPresentationEffect } from './story-presentation-effect-policy';
 
 const numeric = new Set<Effect['op']>([
   'setResource', 'addResource', 'setSpotLevel', 'addSpotLevel', 'addItem', 'addAffectionExp', 'addExtra',
 ]);
 
-export function completionEffectKind(effect: Effect, registry: Registry): 'state' | 'presentation' | 'start' {
+export type CompletionEffectCatalog = Pick<Registry,'storyEntries'|'spots'|'enhancements'|'inits'|'items'|'characterVariants'|'areaMaps'>;
+
+export function completionEffectKind(effect: Effect, registry: CompletionEffectCatalog): 'state' | 'presentation' | 'start' {
   if (isDeferredStoryPresentationEffect(effect)) return 'presentation';
   if (effect.op === 'triggerStory') {
     if (!registry.storyEntries.has(effect.target)) throw new Error('CompletionStoryTargetMissing');
@@ -34,4 +40,47 @@ export function completionEffectKind(effect: Effect, registry: Registry): 'state
     }
   }
   return 'state';
+}
+
+/** All numeric amounts and targets are admitted before any award writes. */
+export function prepareCompletionEffects(items: readonly RewardItem[], registry: CompletionEffectCatalog, resolve: (effect: Effect) => Effect) {
+  return items.map(({ origin, effect }) => {
+    const readyEffect = numeric.has(effect.op) ? resolve(effect) : effect;
+    return { origin, effect:readyEffect, kind:completionEffectKind(readyEffect, registry) };
+  });
+}
+
+interface AwardExecution {
+  apply(effect: Effect): readonly EffectReceipt[];
+  requestStart(effect: Effect): { requestId: string } | { error: string };
+}
+
+/** Apply the admitted sequence in declaration order, preserving receipts and deferred display ids. */
+export function executeCompletionEffects(values: ReturnType<typeof prepareCompletionEffects>, historyId: string, port: AwardExecution): {
+  awards: StoryAward[]; data: StoryNodePresentationData;
+} {
+  const awards: StoryAward[] = [];
+  const receipts: StoryNodePresentationData['receipts'][number][] = [];
+  const presentation: StoryNodePresentationData['presentation'][number][] = [];
+  const order: StoryNodePresentationData['order'][number][] = [];
+  for (const [ordinal,row] of values.entries()) {
+    const { origin, effect } = row;
+    if (row.kind === 'presentation') {
+      order.push({kind:'presentation',index:presentation.length});
+      presentation.push(effect);
+      awards.push({ordinal,origin,op:effect.op,target:effect.target,result:{kind:'presentation',displayId:historyId + ':reward:' + ordinal}});
+    } else if (row.kind === 'start') {
+      const queued = port.requestStart(effect);
+      if ('error' in queued) throw new Error(queued.error);
+      awards.push({ordinal,origin,op:effect.op,target:effect.target,result:{kind:'requested',requestId:queued.requestId}});
+    } else {
+      const [executed] = port.apply(effect);
+      if (!executed) throw new Error('MissingStoryRewardEffectReceipt');
+      const receipt = { ...executed, effectIndex:ordinal };
+      order.push({kind:'receipt',index:receipts.length});
+      receipts.push(receipt);
+      awards.push({ordinal,origin,op:effect.op,target:effect.target,result:{kind:'effect',receipt}});
+    }
+  }
+  return { awards, data:{ receipts, presentation, order } };
 }

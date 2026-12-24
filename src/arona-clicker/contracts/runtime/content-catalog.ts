@@ -14,7 +14,7 @@ import type { ShopDef } from '../../../data-services/contracts/shop';
 import type { CharacterVariantDef } from '../../../data-services/contracts/character-variant';
 import type { PicDef } from '../../../data-services/contracts/pic';
 import type { OperationEventContentDef, StudentOperationProfileDef } from '../../../data-services/contracts/operation';
-import type { StoryDirectoryCatalog } from '../../content/story/story-directory';
+import type { StoryDirectoryCatalog } from '../story/story-directory-view';
 
 export interface CharacterCatalogEntry {
   readonly id: string;

@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
 import { defaultDatapack } from '../../src/arona-clicker/content/default-datapack';
 import { createGameCommands } from '../../src/arona-clicker/runtime/runtime-commands';
-import { and } from '../../src/engine/types';
+import { and, Expr, value } from '../../src/engine/types';
 import type { Effect } from '../../src/engine/types/expression';
 
 const games:GameInstance[] = [];
@@ -278,4 +278,29 @@ it('reopens a live child and settles each Entry once across a rejected parent en
   expect(next.command.continueStory(null,next.game.story.getPlaybackView(null).token!)).toMatchObject({settlement:{status:'committed'}});
   expect(next.game.state.resources).toMatchObject({[C_REWARD]:3,[P_REWARD]:7});
   expect(next.game.state.storyLog).toMatchObject([{entryId:C,settlementStoryId:CHILD},{entryId:P,rootStoryId:ROOT,settlementStoryId:ROOT}]);
+});
+
+
+it('freezes all award amounts before any write, preserves Flag and award order, and does not repeat on replay', () => {
+  vi.spyOn(console,'debug').mockImplementation(() => {});
+  const {game,commands} = start([
+    {op:'addResource',target:GOLD,value:7},
+    {op:'addResource',target:GOLD,value:Expr.val(value('res',{resource:GOLD}))},
+    {op:'setFlag',target:'completion-order-flag',value:'ready'},
+  ]);
+  const {ended,token} = reachEnd({game,commands});
+  expect(ended).toMatchObject({settlement:{status:'committed',result:{awards:[
+    {ordinal:0,origin:{kind:'first',index:0},result:{kind:'effect',receipt:{effectIndex:0,delta:7}}},
+    {ordinal:1,origin:{kind:'first',index:1},result:{kind:'effect',receipt:{effectIndex:1,delta:0}}},
+    {ordinal:2,origin:{kind:'first',index:2},result:{kind:'effect',receipt:{effectIndex:2,after:'ready'}}},
+  ]}}});
+  expect(game.state.resources[GOLD]).toBe(7);
+  expect(game.state.flags['completion-order-flag']).toBe('ready');
+  expect(commands.continueStory(null,token)).toMatchObject({settlement:{status:'committed',replayed:true}});
+  const replay = commands.replayStory(A,null);
+  if (!replay.success || !replay.replayId) throw Error('Replay unavailable');
+  expect(commands.continueReplayStory(replay.replayId, game.story.getReplayPlaybackView(replay.replayId)!.token!)).toMatchObject({success:true,finished:true});
+  expect(game.state.resources[GOLD]).toBe(7);
+  expect(game.state.flags['completion-order-flag']).toBe('ready');
+  expect(game.state.storyLog.filter(row=>row.entryId===A)).toHaveLength(1);
 });

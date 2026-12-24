@@ -1,3 +1,4 @@
+import { availableInInit, completedEntry } from './story-entry-facts';
 import type { Registry } from '../../../data-services/registry/registry';
 import type { StoryEntryDef, StoryEntryReaction } from '../../../data-services/contracts/story-entry';
 import type { TriggerDef } from '../../../engine/types/trigger';
@@ -26,7 +27,7 @@ export class StoryEntryReactionMount {
     this.unmountAll();
     this.currentInitId = initId;
     for (const entry of this.entries()) {
-      if (!this.isAvailableInInit(entry, initId)) continue;
+      if (!availableInInit(entry, initId)) continue;
       if (!this.hasCompletedEntry(entry.id)) continue;
       this.mountEntry(entry);
     }
@@ -43,7 +44,7 @@ export class StoryEntryReactionMount {
     this.groups.clear();
     const initId = this.currentInitId;
     if (!initId) return;
-    for (const entry of this.entries()) if (this.isAvailableInInit(entry,initId) && this.hasCompletedEntry(entry.id)) {
+    for (const entry of this.entries()) if (availableInInit(entry,initId) && this.hasCompletedEntry(entry.id)) {
       this.groups.add(`story-entry:${entry.id}`);
     }
   }
@@ -52,7 +53,7 @@ export class StoryEntryReactionMount {
     const initId = this.currentInitId;
     if (!initId) return;
     for (const entry of this.entries()) {
-      if (entry.id !== entryId || !this.isAvailableInInit(entry, initId)) continue;
+      if (entry.id !== entryId || !availableInInit(entry, initId)) continue;
       this.mountEntry(entry);
     }
   }
@@ -84,11 +85,7 @@ export class StoryEntryReactionMount {
   }
 
   private hasCompletedEntry(entryId: string): boolean {
-    return this.getState().storyLog.some(story => story.entryId === entryId);
-  }
-
-  private isAvailableInInit(entry: StoryEntryDef, initId: string): boolean {
-    return entry.availableInits.length === 0 || entry.availableInits.includes(initId);
+    return completedEntry(this.getState(), entryId);
   }
 
   private *entries(): Iterable<StoryEntryDef> {

@@ -1,12 +1,7 @@
 import type { Datapack } from '../contracts/datapack';
-import { characterStoryDirectoryId, isStoryHierarchy, parseCharacterStoryDirectoryId, type StoryDirectoryDef } from '../contracts/story-directory';
+import { characterStoryDirectoryId, isStoryHierarchy, parseCharacterStoryDirectoryId, type StoryDirectoryDef, type RegisteredStoryDirectory } from '../contracts/story-directory';
 import type { StoryEntryDef } from '../contracts/story-entry';
 import type { StoryDef } from '../contracts/story';
-
-export interface RegisteredStoryDirectory {
-  readonly definition: StoryDirectoryDef;
-  readonly modName: string;
-}
 
 export function preferStoryDirectoryDescription(candidate: StoryDirectoryDef, current?: StoryDirectoryDef): boolean {
   if (!current) return true;

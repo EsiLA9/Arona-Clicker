@@ -1,4 +1,4 @@
-import type { StoryDirectoryEntry, StoryDirectoryNode } from '../../arona-clicker/content/story/story-directory';
+import type { StoryDirectoryEntry, StoryDirectoryNode } from '../../arona-clicker/contracts/story/story-directory-view';
 import type { UIContext } from '../runtime/context';
 import { getStoryReveal } from '../components/tooltip/tooltip';
 import { renderStoryDescription, renderStoryDirectoryDetails } from '../components/story/story-directory-details';

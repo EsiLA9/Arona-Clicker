@@ -1,7 +1,7 @@
 import type { StarConfirmation, StarQuote, StarSettlement } from '../character/star-settlement';
 import type { SavedStamp, WorkingStamp } from '../../../data-services/datapack/author-save-contract';
 import type { PackReleaseReport } from '../../../data-services/datapack/pack-release';
-import type { StoryAuthoringPatch, StoryAuthoringResult, StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget, StoryIdentityChange } from './story-authoring';
+import type { StoryAuthoringPatch, StoryAuthoringResult, StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget, StoryIdentityChange, StoryPackSource, StoryPackContent } from './story-authoring';
 import type { AreaId, EntityThemeSlot, SpotId, ThemeOrderScope, VariantId } from '../../../engine/types/index';
 
 import type { MapRunCardRef } from '../map/map-cards';
@@ -107,17 +107,6 @@ export interface PackCatalogRecord {
     readonly selectedSlot: DatapackSelectionSlot;
     readonly runtimePackRecordId?: string;
   }
-
-export interface StoryPackSource {
-  readonly packRecordId: string;
-  readonly modName: string;
-  readonly dependencies: readonly string[];
-}
-export interface StoryPackContent {
-  readonly datapacks: readonly Datapack[];
-  readonly issues: readonly string[];
-  readonly images: readonly Pick<StoredPack, 'manifest' | 'images'>[];
-}
 
 export interface PackOrganizationStatus {
   readonly stage: 'waiting' | 'restoring' | 'registering' | 'validating' | 'loading' | 'ready' | 'failed';

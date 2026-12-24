@@ -1,3 +1,4 @@
+import pressTrace from '../../ai/initiatives/story-domain-decomposition/baseline/story-press.json';
 
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultDatapack } from '../../src/arona-clicker/content/default-datapack';
@@ -71,6 +72,12 @@ function reopen(checkpoint: unknown) {
 it('has independent repeatable words for the same node at two occurrences, two worlds and distinct draw ordinals', () => {
   const seed = 0x34e7f0d1;
   const first = storyPressUnit(seed, 'world-A', address('history-one', 2));
+  // Five actual draws from b1796308: retain addresses and bit-exact final numbers across extraction.
+  expect([
+    first, storyPressUnit(seed,'world-A',address('history-one',3)),
+    storyPressUnit(seed,'world-B',address('history-one',2)), storyPressUnit(seed,'world-A',address('history-two',2)),
+    storyPressUnit(seed,'world-A',address('history-one',2,1)),
+  ]).toEqual(pressTrace);
   expect(storyPressUnit(seed, 'world-A', address('history-one', 2))).toBe(first);
   expect(storyPressUnit(seed, 'world-A', address('history-one', 3))).not.toBe(first);
   expect(storyPressUnit(seed, 'world-B', address('history-one', 2))).not.toBe(first);

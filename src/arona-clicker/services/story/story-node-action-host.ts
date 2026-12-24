@@ -8,8 +8,8 @@ import type { EventBus } from '../../../engine/core/event-bus';
 import type { ConditionSystem } from '../../../engine/expression/condition-system';
 import type { EffectEngine } from '../../../engine/effect/effect-engine';
 import type { PlayerState } from '../../types/state';
-import type { StoryStartResult, TravelOutcome } from '../../contracts/runtime/results';
-import type { StoryService } from './story-service';
+import type { TravelOutcome } from '../../contracts/runtime/results';
+import { isDeferredStoryPresentationEffect } from './story-presentation-effect-policy';
 import type { StoryAction, StoryEntryRequest, StoryOverlayCommand, StoryPresentationCommand, StoryStateAction } from '../../../data-services/contracts/story-node-actions';
 import type { StoryNodeActionOutcome, StoryNodePlaybackHost, StoryNodeSource } from '../../contracts/runtime/story-node-playback';
 import type { StoryNodePresentationPort } from './story-node-presentation-host';
@@ -27,7 +27,8 @@ export interface StoryNodeActionHostOptions {
   readonly effectEngine: Pick<EffectEngine, 'applyEffects'> & Partial<Pick<EffectEngine, 'applyEffectsWithReceipts'>>;
   readonly conditionSystem: Pick<ConditionSystem, 'evaluateGroup'>;
   readonly getState: () => PlayerState;
-  readonly storyService: Pick<StoryService, 'getCurrentStoryId' | 'hasCompletedStory' | 'startStory' | 'startCardStory'>;
+  readonly currentEntryOf: (owner: string | null) => string | null;
+  readonly hasCompletedStory: (storyId: string) => boolean;
   readonly travelToArea: (areaId: string, source?: StoryNodeSource) => TravelOutcome;
   readonly eventBus: Pick<EventBus, 'emit'>;
   /** Optional lifecycle-aware route for StoryNode overlay and presentation commands. */
@@ -35,7 +36,7 @@ export interface StoryNodeActionHostOptions {
   /** Formal playback queues detached intents and applies them only at their presentation step. */
   readonly deferPresentation?: boolean;
   readonly getTitle?: (source: StoryNodeSource) => string | undefined;
-  readonly requestEntry?: (request: StoryEntryRequest, source: StoryNodeSource) => StoryNodeActionOutcome;
+  readonly requestEntry: (request: StoryEntryRequest, source: StoryNodeSource) => StoryNodeActionOutcome;
   readonly clearNode?: (target: {storyId:string;nodeId:string}, source: StoryNodeSource) => void;
 }
 
@@ -287,21 +288,6 @@ function toPresentationEffect(command: StoryPresentationCommand): Effect {
   }
 }
 
-/** Only run-owned visual effects may survive as deferred presentation instructions. */
-export function isDeferredStoryPresentationEffect(effect: Effect): boolean {
-  switch (effect.op) {
-    case 'showChatText': case 'clearIdChatFlow': case 'clearAllChatText': case 'clearAllChatFlow': case 'showOpeningTitle': return true;
-    case 'setTheme': {
-      if (!effect.value || typeof effect.value !== 'object' || Array.isArray(effect.value)) return false;
-      const scope = 'scope' in effect.value ? effect.value.scope : undefined;
-      return scope === undefined || scope === 'ephemeral';
-    }
-    case 'setEntityPresentation': return Boolean(effect.value && typeof effect.value === 'object' && 'lifetime' in effect.value && effect.value.lifetime === 'story');
-    // clearEntityPresentation can fall back to manual/area/init ownership, so it commits logically.
-    default: return false;
-  }
-}
-
 /** Execute a previously materialized intent through the same run-aware lifecycle host. */
 export function executeStoryPresentationEffect(options: Pick<StoryNodeActionHostOptions, 'presentation' | 'effectEngine'>, effect: Effect, source: StoryNodeSource): StoryNodeActionOutcome {
   if (!isDeferredStoryPresentationEffect(effect)) return rejected('PresentationEffectMustExecuteLogically');
@@ -373,7 +359,7 @@ function stateBatchGateError(options: StoryNodeActionHostOptions, effects: reado
 }
 
 function cursorGateError(options: StoryNodeActionHostOptions, request: StoryEntryRequest): string | undefined {
-  const id = options.storyService.getCurrentStoryId(request.owner);
+  const id = options.currentEntryOf(request.owner);
   if (!id) return undefined;
   const current = options.registry.storyEntries.get(id);
   if (!current) return undefined;
@@ -391,17 +377,10 @@ function executeEntryRequest(options: StoryNodeActionHostOptions, request: Story
     if (error) return rejected(error);
   }
   if (request.intent === 'ordinary' && !(storyEntryType(resolved.entry) === 'passive' && (resolved.entry.activation.kind === 'random' && resolved.entry.activation.repeatable))
-    && options.storyService.hasCompletedStory(resolved.storyId)) return rejected('EntryAlreadyCompleted');
+    && options.hasCompletedStory(resolved.storyId)) return rejected('EntryAlreadyCompleted');
   const cursorError = cursorGateError(options, request);
   if (cursorError) return rejected(cursorError);
-  if (options.requestEntry) return options.requestEntry(request, source);
-
-  let result: StoryStartResult;
-  if (request.intent === 'card') result = options.storyService.startCardStory(request.entryId, request.owner);
-  else result = options.storyService.startStory(request.entryId, request.entryType, request.owner,
-    request.intent === 'system' ? { force: true } : undefined);
-  if (!result.success) return rejected(`EntryStartFailed:${result.error}`);
-  return { status: request.owner === source.owner ? 'replaced' : 'applied' };
+  return options.requestEntry(request, source);
 }
 
 /** 将有限StoryAction接到既有服务；Entry静态预检与启动前资格复核分开执行。 */

@@ -1,5 +1,5 @@
 import { storyEntryType } from '../../../data-services/contracts/story-entry';
-import { isDeferredStoryPresentationEffect } from './story-node-action-host';
+import { isDeferredStoryPresentationEffect } from './story-presentation-effect-policy';
 import type { StoryNodeDocument } from '../../../data-services/contracts/story-node';
 import type { StoryCursorCollection, StoryCursorSnapshot } from '../../../engine/contracts/story-cursor';
 import type { StoryOutputContent, StoryPlaybackStep } from '../../../engine/contracts/story-playback-state';
@@ -14,7 +14,6 @@ export const STORY_PLAYBACK_MAX_PAYLOAD_BYTES = 4 * 1024 * 1024;
 export const STORY_PLAYBACK_MAX_DEFERRED_STARTS = 64;
 export const STORY_PLAYBACK_MAX_HANDOFFS = 64;
 const MAX_DOCUMENTS = 4096;
-const visualOps = new Set(['showChatText', 'clearIdChatFlow', 'clearAllChatText', 'clearAllChatFlow', 'setTheme', 'setEntityPresentation', 'clearEntityPresentation', 'showOpeningTitle']);
 const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 const nonEmpty = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 const integer = (value: unknown, minimum = 0): value is number => Number.isSafeInteger(value) && Number(value) >= minimum;
@@ -106,7 +105,7 @@ export function validateStoryPlaybackSteps(steps: readonly StoryPlaybackStep[]):
       if (Object.keys(step).some(key => !['kind', 'content'].includes(key))) return fail('StepKeys');
     } else if (step.kind === 'effect') {
       const effect = step.effect;
-      if (!record(effect) || !visualOps.has(String(effect.op)) || !isDeferredStoryPresentationEffect(effect as unknown as import('../../../engine/types/expression').Effect) || typeof effect.target !== 'string' || !('value' in effect)) return fail('VisualEffect');
+      if (!record(effect) || !isDeferredStoryPresentationEffect(effect as unknown as import('../../../engine/types/expression').Effect) || typeof effect.target !== 'string' || !('value' in effect)) return fail('VisualEffect');
       if (effect.op === 'setTheme' && (!record(effect.value) || effect.value.scope !== undefined && effect.value.scope !== 'ephemeral')) return fail('PersistentThemeStep');
       if (Object.keys(step).some(key => !['kind', 'effect'].includes(key))) return fail('StepKeys');
     } else return fail('StepKind');

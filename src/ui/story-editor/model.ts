@@ -35,7 +35,7 @@ export interface StoryDraft {
   sourceId: string | null;
   /** The chosen editing record owns new content independently of the current UI selection. */
   targetPackId?: string;
-  packSource?: import('../../arona-clicker/contracts/runtime/runtime').StoryPackSource & { label: string; digest?: string };
+  packSource?: import('../../arona-clicker/contracts/runtime/story-authoring').StoryPackSource & { label: string; digest?: string };
   /** The exact dependency view that produced an unmodified, read-only document. */
   viewSource?: string;
   entryOnly?: string;

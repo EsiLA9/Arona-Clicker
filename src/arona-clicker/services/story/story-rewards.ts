@@ -1,6 +1,6 @@
 import type { StoryEntryDef } from '../../../data-services/contracts/story-entry';
 import type { Registry } from '../../../data-services/registry/registry';
-import type { ConditionSystem } from '../../../engine/expression/condition-system';
+import { ConditionSystem } from '../../../engine/expression/condition-system';
 import type { Effect } from '../../../engine/types/expression';
 import type { PlayerState } from '../../types/state';
 import type { RewardOrigin } from '../../types/story-state';
@@ -34,7 +34,7 @@ export const edgeCooldownKey = (poolId: string, childKind: 'pool' | 'entry', chi
 
 export function recordPassiveFacts(
   mutations: Pick<StoryMutationPort,'setPassiveCooldowns'|'setStudentBlock'>,
-  registry: Registry, state: PlayerState, entry: StoryEntryDef, origin?: PassiveOrigin,
+  registry: Pick<Registry,'passivePools'>, state: PlayerState, entry: StoryEntryDef, origin?: PassiveOrigin,
 ): void {
   if (entry.activation.kind === 'active') return;
   const keys: string[] = [];
@@ -55,4 +55,19 @@ export function recordPassiveFacts(
     if (!owner) throw new Error('StoryStudentBlockRequiresOwner');
     mutations.setStudentBlock(owner, entry.id);
   }
+}
+
+/** Reward predicates still see this completed run's chain after its live cursor is removed. */
+export type RewardConditionReads = Pick<ConditionSystem,'tagIndex'|'statReader'|'storyRunChecker'|'extraReader'|'tagCountReader'|'affectionLevelReader'>;
+
+export function rewardConditionSystem(base: RewardConditionReads, visitedStoryIds: ReadonlySet<string>): ConditionSystem {
+  const scoped = new ConditionSystem();
+  scoped.setTagIndex(tag => base.tagIndex(tag));
+  scoped.setStatReader(dsl => base.statReader(dsl));
+  scoped.setStoryRunChecker(id => base.storyRunChecker(id));
+  scoped.setStoryChainChecker(id => visitedStoryIds.has(id));
+  scoped.setExtraReader(path => base.extraReader(path));
+  scoped.setTagCountReader(key => base.tagCountReader(key));
+  scoped.setAffectionLevelReader((id, state) => base.affectionLevelReader(id, state));
+  return scoped;
 }

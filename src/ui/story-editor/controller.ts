@@ -39,7 +39,7 @@ import { storyEntryType, type ActiveStoryEntry, type PassiveStoryEntry, type Sto
 import { emptyStoryAuthoring, STORY_AUTHORING_TABLES, validateStoryAuthoringShape } from '../../data-services/authoring/story-authoring';
 import { ordinaryClickButtonTextIssues, projectStoryDefinition } from '../../data-services/authoring/story-definition-projection';
 import { storyDirectoryReferences, type StoryDirectoryReference } from '../../data-services/authoring/story-directory-references';
-import type { StoryDirectoryDocument } from '../../arona-clicker/content/story/story-directory';
+import type { StoryDirectoryDocument } from '../../arona-clicker/contracts/story/story-directory-view';
 import { acceptEditorStoryRename, knownModStoryIds, planEditorStoryRename, storyEditingMod, storyEditingMods } from './identity';
 import { bindFlagTableNode, canBindFlagTableNode } from './flag-table-binding';
 import { copyStoryNode, pasteStoryNode, type StoryNodeClipboard } from './node-clipboard';
@@ -95,7 +95,8 @@ import { ImageStore } from '../../data-services/assets/image-store';
 import { PicService } from '../../data-services/assets/pic-service';
 import { cachedWorkingProject, readWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
-import type { PackCatalogEntry, PackCatalogReadModel, PackCatalogRecord, StoryPackSource } from '../../arona-clicker/contracts/runtime/runtime';
+import type { PackCatalogEntry, PackCatalogReadModel, PackCatalogRecord } from '../../arona-clicker/contracts/runtime/runtime';
+import type { StoryPackSource } from '../../arona-clicker/contracts/runtime/story-authoring';
 import type { ContentCatalogQueryPort } from '../../arona-clicker/contracts/runtime/content-catalog';
 import { createStoryExplorerState, parseStoryExplorerSource, runningStoryPacks, storyDatapackFromProject, storyExplorerSourceValue, storyPackCatalog, storyPackSource, storySourceGame,
   type StoryPackEntry, type StoryExplorerProjection } from './pack-source';

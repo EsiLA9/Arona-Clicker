@@ -1,3 +1,4 @@
+import { availableInInit } from './story-entry-facts';
 import type {
   StoryAuthoringResult, StoryPreviewCheck, StoryPreviewCheckItem, StoryPreviewDecision,
   StoryPreviewDecisions, StoryPreviewRequirement,
@@ -35,7 +36,7 @@ function inspectRequirement(node: Condition | ConditionGroup, system: ConditionS
 
 export function previewEntryCheck(entry: StoryEntryDef, system: ConditionSystem, state: PlayerState, title: string): StoryPreviewCheckItem | undefined {
   const children: StoryPreviewRequirement[] = [];
-  const initMet = !entry.availableInits.length || entry.availableInits.includes(state.activeInit);
+  const initMet = availableInInit(entry, state.activeInit);
   if (entry.availableInits.length) children.push({
     kind: 'requirement', met: initMet,
     text: `允许的 Init 为 ${entry.availableInits.join('、')}（当前 ${state.activeInit || '未进入 Init'}）`,

@@ -351,6 +351,11 @@ export async function runContentVersionsProof(harness) {
   await clickVisible(closePreview);
   assert.equal((await read()).adoptionId, first.adoptionId, 'preview adopted the candidate');
   assert.equal((await registry()).b, 'ENGINE-PROOF-B1');
+  if (process.argv.includes('--proof-preview-source')) {
+    assert.equal(watched.filter(event => event.exceptionDetails).length, 0);
+    console.log('Author preview played working B2, closed without replacing adopted B1 or its receipt; no uncaught exception.');
+    return;
+  }
 
   await edit(3, 2);
   // Open through the actual left directory after the entry/story/item relocated, not by physical address or JS tab dispatch.

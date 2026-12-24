@@ -1,3 +1,4 @@
+import { availableInInit } from './story-entry-facts';
 import { passivePoolUnit } from '../../../engine/core/seeded-random';
 import type { PassiveOrigin } from '../../../engine/contracts/story-playback-state';
 import { entryCooldownKey } from './story-rewards';
@@ -5,29 +6,36 @@ import type { PassiveStoryEntry, StoryEntryDef, BranchGuard } from '../../../dat
 import type { Registry } from '../../../data-services/registry/registry';
 import type { PlayerState } from '../../types/state';
 import type { ConditionSystem } from '../../../engine/expression/condition-system';
-import type { StoryCursorSnapshot } from '../../../engine/contracts/story-cursor';
 import type { StoryStartResult } from '../../contracts/runtime/results';
 import { PassivePoolSystem } from '../economy/passive-pool-system';
 
-export interface StoryEntrySelectionContext {
-  readonly registry: Registry;
-  readonly conditionSystem: ConditionSystem;
-  readonly passivePools: PassivePoolSystem;
+interface EntryReadFacts {
+  readonly conditionSystem: Pick<ConditionSystem, 'evaluateGroup'>;
   readonly getState: () => PlayerState;
   readonly hasCompletedStory: (storyId: string) => boolean;
   readonly getCurrentStoryId: (owner?: string | null) => string | null;
+}
+export interface AffectionSelectionFacts extends EntryReadFacts {
+  readonly entries: () => Iterable<PassiveStoryEntry>;
+  readonly conditionSystem: Pick<ConditionSystem, 'evaluateGroup' | 'affectionLevelReader'>;
+}
+export interface PassiveDrawFacts extends EntryReadFacts {
+  readonly passivePools: Pick<PassivePoolSystem, 'pickPath'>;
+}
+interface StartSelection {
   readonly startStory: (storyId: string, expectedType: 'active' | 'passive', owner?: string | null, opts?: { force?: boolean; skipConditions?: boolean; passiveOrigin?: PassiveOrigin }) => StoryStartResult;
 }
+export type StoryEntrySelectionContext = AffectionSelectionFacts & PassiveDrawFacts & StartSelection;
 
 /** Ready affection steps and tails, in their established priority order. */
-export function readyStepIds(ctx: StoryEntrySelectionContext, owner: string): string[] {
+export function readyStepIds(ctx: AffectionSelectionFacts, owner: string): string[] {
   const state = ctx.getState();
   const level = ctx.conditionSystem.affectionLevelReader(owner, state);
   const blocked = !!state.studentBlocks?.[owner];
   const activeEntryId = ctx.getCurrentStoryId(owner);
   const tails: string[] = [];
   const steps: { id: string; required: number }[] = [];
-  for (const entry of ctx.registry.passiveStories.values()) {
+  for (const entry of ctx.entries()) {
     if (entry.activation.kind !== 'affection') continue;
     if (!isReadyStep(ctx, entry, owner, level, blocked, activeEntryId)) continue;
     if (entry.activation.when.kind === 'after-story') tails.push(entry.id);
@@ -37,11 +45,11 @@ export function readyStepIds(ctx: StoryEntrySelectionContext, owner: string): st
   return [...tails, ...steps.map(step => step.id)];
 }
 
-export function pickAffectionStep(ctx: StoryEntrySelectionContext, owner: string): string | null {
+export function pickAffectionStep(ctx: AffectionSelectionFacts, owner: string): string | null {
   return readyStepIds(ctx, owner)[0] ?? null;
 }
 
-export function triggerAffectionPush(ctx: StoryEntrySelectionContext, owner: string): StoryStartResult {
+export function triggerAffectionPush(ctx: AffectionSelectionFacts & StartSelection, owner: string): StoryStartResult {
   if (ctx.getCurrentStoryId(owner) !== null) return { success: false, error: 'AlreadyActive' };
   const selectedId = pickAffectionStep(ctx, owner);
   if (!selectedId) return { success: false, error: 'NoAvailableStory' };
@@ -51,7 +59,7 @@ export function triggerAffectionPush(ctx: StoryEntrySelectionContext, owner: str
 type DrawFailure = Extract<StoryStartResult, { success: false }>;
 type PassiveDrawChoice = { selected: PassiveOrigin; world: string; cursor: number } | { failure: DrawFailure };
 
-export function selectPassiveDraw(ctx: StoryEntrySelectionContext, initId = ctx.getState().activeInit, owner?: string | null): PassiveDrawChoice {
+export function selectPassiveDraw(ctx: PassiveDrawFacts, initId = ctx.getState().activeInit, owner?: string | null): PassiveDrawChoice {
   const denied = (error: DrawFailure['error'], detail?: string): PassiveDrawChoice =>
     ({ failure: { success: false, error, ...(detail ? { detail } : {}) } });
   if (ctx.getCurrentStoryId(owner) !== null) return denied('AlreadyActive');
@@ -62,7 +70,7 @@ export function selectPassiveDraw(ctx: StoryEntrySelectionContext, initId = ctx.
   if (!Number.isSafeInteger(cursor) || cursor < 0 || cursor >= Number.MAX_SAFE_INTEGER) return denied('PlaybackFailed', 'PassiveDrawCursorExhausted');
   const selected = ctx.passivePools.pickPath(state, entry => {
     if (entry.activation.kind !== 'random' || entry.activation.weight <= 0) return false;
-    if (entry.availableInits.length > 0 && !entry.availableInits.includes(initId)) return false;
+    if (!availableInInit(entry, initId)) return false;
     if (entry.triggerCondition && !ctx.conditionSystem.evaluateGroup(entry.triggerCondition, state)) return false;
     if (!entry.activation.repeatable && ctx.hasCompletedStory(entry.storyId)) return false;
     return true;
@@ -76,16 +84,16 @@ export function selectPassiveDraw(ctx: StoryEntrySelectionContext, initId = ctx.
   return { selected, world, cursor };
 }
 
-export function selectTailPush(ctx:StoryEntrySelectionContext, owner:string, storyId:string):PassiveStoryEntry|undefined {
+export function selectTailPush(ctx:AffectionSelectionFacts, owner:string, storyId:string):PassiveStoryEntry|undefined {
   const state = ctx.getState();
   const level = ctx.conditionSystem.affectionLevelReader(owner,state);
   const blocked = !!state.studentBlocks?.[owner];
-  return [...ctx.registry.passiveStories.values()].find(entry=>entry.activation.kind === 'affection'
+  return [...ctx.entries()].find(entry=>entry.activation.kind === 'affection'
     && entry.activation.when.kind === 'after-story' && entry.activation.when.storyId === storyId
     && isReadyStep(ctx,entry,owner,level,blocked,null));
 }
 
-export function triggerTailPush(ctx: StoryEntrySelectionContext, owner: string, storyId: string): StoryStartResult {
+export function triggerTailPush(ctx: AffectionSelectionFacts & StartSelection, owner: string, storyId: string): StoryStartResult {
   if (ctx.getCurrentStoryId(owner) !== null) return { success: false, error: 'AlreadyActive' };
   const tail = selectTailPush(ctx,owner,storyId);
   if (!tail) return { success:false,error:'NoAvailableStory' };
@@ -93,7 +101,7 @@ export function triggerTailPush(ctx: StoryEntrySelectionContext, owner: string, 
 }
 
 function isReadyStep(
-  ctx: StoryEntrySelectionContext,
+  ctx: AffectionSelectionFacts,
   entry: PassiveStoryEntry,
   owner: string,
   level: number,
@@ -105,7 +113,7 @@ function isReadyStep(
   if (when.kind === 'after-story' ? !ctx.hasCompletedStory(when.storyId) : when.level > level) return false;
   if (ctx.hasCompletedStory(entry.storyId)) return false;
   const state = ctx.getState();
-  if (entry.availableInits.length > 0 && !entry.availableInits.includes(state.activeInit)) return false;
+  if (!availableInInit(entry, state.activeInit)) return false;
   if (entry.triggerCondition && !ctx.conditionSystem.evaluateGroup(entry.triggerCondition, state)) return false;
   const last = state.passiveCooldowns?.[entryCooldownKey(entry.id)];
   if (last !== undefined && entry.activation.cooldownFrames && state.totalFrames - last < entry.activation.cooldownFrames) return false;
@@ -113,28 +121,16 @@ function isReadyStep(
 }
 
 /** Replay branch guards use Talklet ordinals; Click and Operation nodes are not counted. */
-export function guardPrereqsMet(registry: Registry, state: PlayerState, guard: BranchGuard): boolean {
+export function guardPrereqsMet(registry: Pick<Registry, 'stories'>, state: PlayerState, guard: BranchGuard): boolean {
   return guard.prerequisites.every(prerequisite => guardPrerequisiteMet(registry, state, prerequisite));
 }
 
-export function guardPrerequisiteMet(registry: Registry, state: PlayerState, { storyId, talkletIndex }: BranchGuard['prerequisites'][number]): boolean {
+export function guardPrerequisiteMet(registry: Pick<Registry, 'stories'>, state: PlayerState, { storyId, talkletIndex }: BranchGuard['prerequisites'][number]): boolean {
   const log = state.storyReadLogs?.[storyId];
   if (!log) return false;
   if (talkletIndex !== -1) return log.readTalkletIndexes.includes(talkletIndex);
   const story = registry.stories.get(storyId);
   return Boolean(story?.nodes.filter(node => node.type === 'talklet').every((_, index) => log.readTalkletIndexes.includes(index)));
-}
-
-/** Determines whether a source owner has a valid checkpoint shape before replay restore. */
-export function isStoryCursorSnapshot(value: unknown): value is StoryCursorSnapshot {
-  if (!value || typeof value !== 'object') return false;
-  const snapshot = value as Partial<StoryCursorSnapshot>;
-  return !!snapshot.playback && snapshot.playback.format === 'story-nodes-v2' && !!snapshot.output
-    && typeof snapshot.isReplay === 'boolean'
-    && Number.isSafeInteger(snapshot.lastChoiceIndex)
-    && (snapshot.lastChoiceStoryId === null
-      || typeof snapshot.lastChoiceStoryId === 'string' && snapshot.lastChoiceStoryId.trim().length > 0)
-    && Array.isArray(snapshot.flags) && snapshot.flags.every(flag => typeof flag === 'string');
 }
 
 export function storyHasDisplayNodes(entry: StoryEntryDef, registry: Registry): boolean {

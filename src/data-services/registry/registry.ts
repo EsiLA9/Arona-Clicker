@@ -45,7 +45,8 @@ import type { SpotTagOverrideState as SpotTagOverride } from '../../engine/contr
 import { TagPath, tagDisplay, tagKey, parseTagRef, isTagRef, qualifyTagPath } from '../../engine/core/tag';
 import { getAtPath } from '../../engine/extra/extra-navigation';
 import { RegistryError, validateDatapack } from './registry-validate';
-import { validateStoryDirectories, validateStoryDirectoryPlacements, type RegisteredStoryDirectory } from './story-directory-validation';
+import { validateStoryDirectories, validateStoryDirectoryPlacements } from './story-directory-validation';
+import type { RegisteredStoryDirectory } from '../contracts/story-directory';
 import { effectiveDefMetadata } from '../contracts/common';
 import type { EffectiveDefMetadata, EffectiveResourceDefinition, ResourceWalletScope, ResolvedTagDef } from '../contracts/common';
 import type { AreaDef, InitDef, SpotDef } from '../contracts/world';

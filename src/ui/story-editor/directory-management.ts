@@ -3,7 +3,8 @@ import type { EditorExplorerNode } from '../workspace/editor-explorer-nodes';
 import { storyBrowseIdentity } from './workspace-session';
 import { storyDirectoryBrowseProviderKey, storyDirectoryResourceKey, storyDirectoryResourceRefId } from './directory-instance';
 import { renderEditorReviewFields } from '../workspace/editor-review';
-import { buildStoryDirectory, storyHierarchyNodeId, type StoryDirectoryCatalog, type StoryDirectoryDocument, type StoryDirectoryNode } from '../../arona-clicker/content/story/story-directory';
+import { buildStoryDirectory, storyHierarchyNodeId } from '../../arona-clicker/content/story/story-directory';
+import type { StoryDirectoryCatalog, StoryDirectoryDocument, StoryDirectoryNode } from '../../arona-clicker/contracts/story/story-directory-view';
 import type { StoryAuthoringResult } from '../../arona-clicker/contracts/runtime/story-authoring';
 import type { ContentCatalogQueryPort } from '../../arona-clicker/contracts/runtime/content-catalog';
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
@@ -19,7 +20,8 @@ import { buildEditorStoryDirectories } from './sidebar-tree';
 import { renderStoryDirectoryDetails } from '../components/story/story-directory-details';
 import { renderTabs } from '../components/shared/tabs';
 import { directoryStatus, mergeDirectoryDesigns } from './directory-status';
-import { preferStoryDirectoryDescription, type RegisteredStoryDirectory } from '../../data-services/registry/story-directory-validation';
+import { preferStoryDirectoryDescription } from '../../data-services/registry/story-directory-validation';
+import type { RegisteredStoryDirectory } from '../../data-services/contracts/story-directory';
 import { saveDirectoryPreview, type DirectoryPreviewIntent, type StoryDirectoryManagementState } from './directory-management-state';
 
 const directoryDesignFields = {

@@ -1,6 +1,6 @@
 export { defaultDatapack, DEFAULT_INIT_ID } from './default-datapack';
 export { baseStoryHierarchy } from './story/story-hierarchy';
-export type { StoryContentTable, StoryContentCategoryDef, StoryContentPartDef, StoryContentChapterDef, StoryContentItem } from './story/story-hierarchy';
+export type { StoryContentTable, StoryContentCategoryDef, StoryContentPartDef, StoryContentChapterDef, StoryContentItem } from '../contracts/story/story-hierarchy';
 export { RESOURCES } from './resources';
 export { baseItems } from './economy/items';
 export { baseAreas } from './world/areas';

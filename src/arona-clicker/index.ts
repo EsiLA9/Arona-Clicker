@@ -14,7 +14,7 @@ export type { SpotFunctionalityQueryPort } from '../engine/contracts/spot-functi
 export type { ContentCatalogQueryPort, CharacterCatalogEntry } from './contracts/runtime/content-catalog';
 export type { GameNumQueryPort } from '../engine/contracts/game-num-query';
 export { baseStoryHierarchy } from './content/story/story-hierarchy';
-export type { StoryContentTable, StoryContentCategoryDef, StoryContentPartDef, StoryContentChapterDef, StoryContentItem } from './content/story/story-hierarchy';
+export type { StoryContentTable, StoryContentCategoryDef, StoryContentPartDef, StoryContentChapterDef, StoryContentItem } from './contracts/story/story-hierarchy';
 export { defaultDatapack } from './content/default-datapack';
 export { RESOURCES } from './content/resources';
 export { Resource, Character, CharacterRarity, CharacterSchool } from './types/ids';

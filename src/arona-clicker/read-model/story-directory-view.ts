@@ -1,7 +1,8 @@
 import type { PlayerState } from '../types/state';
 import type { StoryEntryReadProgress, StoryDirectoryPath } from '../types/story-state';
 import type { StoryReplayStatus } from '../contracts/story/story-query';
-import { buildStoryDirectory, legacyStoryHierarchy, sortStoryDirectory, storyHierarchyNodeId, type StoryDirectoryCatalog, type StoryDirectoryEntry, type StoryDirectoryNode } from '../content/story/story-directory';
+import { buildStoryDirectory, legacyStoryHierarchy, sortStoryDirectory, storyHierarchyNodeId } from '../content/story/story-directory';
+import type { StoryDirectoryCatalog, StoryDirectoryEntry, StoryDirectoryNode } from '../contracts/story/story-directory-view';
 
 export function storyDirectoryPath(
   catalog: StoryDirectoryCatalog, initId: string, entryId: string,

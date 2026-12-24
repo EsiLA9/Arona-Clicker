@@ -21,7 +21,7 @@ import type { AreaMapDef } from '../contracts/area-map';
 import type { AreaDef, InitDef, SpotDef } from '../contracts/world';
 import type { PicDef } from '../contracts/pic';
 import type { EffectiveResourceDefinition, ResolvedTagDef } from '../contracts/common';
-import type { RegisteredStoryDirectory } from './story-directory-validation';
+import type { RegisteredStoryDirectory } from '../contracts/story-directory';
 import type { Character } from '../../engine/types/ids';
 import type { FuncletDef } from '../../engine/types/expression';
 import { extra } from '../../engine/def-factory/extra';

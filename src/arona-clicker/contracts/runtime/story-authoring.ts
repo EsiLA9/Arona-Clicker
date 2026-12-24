@@ -1,3 +1,5 @@
+import type { Datapack } from '../../../data-services/contracts/datapack';
+import type { StoredPack } from '../../../data-services/datapack/pack-record';
 import type { StoryAuthoringPatch, StoryAuthoringResult } from '../../../data-services/authoring/story-authoring';
 import type { StoryPresentationView } from './story-presentation';
 import type { StoryView, SendState } from './results';
@@ -60,3 +62,23 @@ export interface StoryAuthoringPreviewProjection {
 export type StoryAuthoringPreviewResult = { ok: true; preview: StoryAuthoringPreview; preparationNotice?: string } | { ok: false; message: string };
 /** Existing Entry ID, or a Story to play through a temporary isolated entry. */
 export type StoryAuthoringPreviewTarget = string | { readonly storyId: string };
+
+export interface StoryPackSource {
+  readonly packRecordId: string;
+  readonly modName: string;
+  readonly dependencies: readonly string[];
+}
+export interface StoryPackContent {
+  readonly datapacks: readonly Datapack[];
+  readonly issues: readonly string[];
+  readonly images: readonly Pick<StoredPack, 'manifest' | 'images'>[];
+}
+/** The working editor supplies revision/session liveness, never domain eligibility. */
+export interface TrackedStoryPreview {
+  readonly path:string;
+  readonly kind:'story'|'entry';
+  readonly id:string;
+  readonly current:()=>boolean;
+  readonly unsubmittedInput?:boolean;
+  readonly onRecordError?:(error:unknown)=>void;
+}

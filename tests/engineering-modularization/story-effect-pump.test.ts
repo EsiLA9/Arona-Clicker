@@ -1,3 +1,4 @@
+import { StoryEffectQueue } from '../../src/arona-clicker/services/story/story-effect-queue';
 import { afterEach, expect, it, vi } from 'vitest';
 import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
 import { GameWriteGate } from '../../src/arona-clicker/runtime/game-write-gate';
@@ -242,7 +243,7 @@ it('treats diagnostic eviction as history, never as another start authorization'
 
 it('stops after every remaining identity has been inspected and all are waiting', async () => {
   const game = await fixture();
-  const slices = vi.spyOn(game.storyService, 'processCommittedStarts');
+  const slices = vi.spyOn(StoryEffectQueue.prototype, 'processCommittedStarts');
   const attempts = vi.fn(() => { throw new Error('fixture-all-waiting'); });
   game.eventBus.on('storyTriggered', attempts);
   queue(game, 17);

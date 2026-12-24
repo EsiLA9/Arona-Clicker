@@ -1,4 +1,4 @@
-import type { StoryContentTable } from './story-hierarchy';
+import type { StoryContentTable } from '../../contracts/story/story-hierarchy';
 import type { StoryEntryDef } from '../../../data-services/contracts/story-entry';
 
 export const UNGROUPED_STORY_CHAPTER_ID = 'author-ungrouped';

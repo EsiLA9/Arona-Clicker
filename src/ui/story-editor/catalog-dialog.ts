@@ -1,6 +1,7 @@
 import { editorDirectoryClick, projectEditorExplorerTree, renderEditorExplorerTree, setEditorDirectoryExpanded } from '../workspace/editor-directory';
 import type { EditorExplorerNode } from '../workspace/editor-explorer-nodes';
-import { baseStoryHierarchy, type StoryContentItem } from '../../arona-clicker/content/story/story-hierarchy';
+import { baseStoryHierarchy } from '../../arona-clicker/content/story/story-hierarchy';
+import type { StoryContentItem } from '../../arona-clicker/contracts/story/story-hierarchy';
 import { storyEntryType, type StoryEntryCatalog, type StoryEntryDef } from '../../data-services/contracts/story-entry';
 import { STORY_CATALOG_ORDER_STEP, UNGROUPED_STORY_CHAPTER_ID, withAuthoredStoryCatalog } from '../../arona-clicker/content/story/authored-story-catalog';
 import type { ModalManager } from '../interaction/modal';

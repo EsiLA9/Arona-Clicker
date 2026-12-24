@@ -1,4 +1,5 @@
-import type { PackCatalogReadModel, StoryPackSource } from '../../arona-clicker/contracts/runtime/runtime';
+import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
+import type { StoryPackSource } from '../../arona-clicker/contracts/runtime/story-authoring';
 import type { ContentCatalogQueryPort } from '../../arona-clicker/contracts/runtime/content-catalog';
 import { cachedWorkingProject, readWorkingProject, type PackWorkingCopies, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { formatProjectDiagnostic } from '../../data-services/datapack/project-source';

@@ -1,5 +1,5 @@
 import { createGameCommands } from '../../src/arona-clicker/runtime/runtime-commands';
-import { StoryService } from '../../src/arona-clicker/services/story/story-service';
+import { StoryEffectQueue } from '../../src/arona-clicker/services/story/story-effect-queue';
 import { afterEach, expect, it, vi } from 'vitest';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { readFile } from 'node:fs/promises';
@@ -130,7 +130,7 @@ it('product boot from independent IDB connections restores a pending arrival and
   const applied = await live.game.applyWorkspaceConfiguration(chosen, true, { source: 'saved' });
   expect(applied, applied.message).toMatchObject({ ok: true });
   expect(live.game.inits.enterInit(init)).toBe(true);
-  const hold = vi.spyOn(StoryService.prototype, 'processCommittedStarts').mockReturnValueOnce(undefined);
+  const hold = vi.spyOn(StoryEffectQueue.prototype, 'processCommittedStarts').mockReturnValueOnce(undefined);
   expect(createGameCommands(live.game).travelToArea(area)).toMatchObject({ status: 'committed' });
   await Promise.resolve();
   const original = live.game.state.storyEffectStarts![0]!;

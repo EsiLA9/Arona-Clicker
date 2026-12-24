@@ -1,5 +1,5 @@
 import type { ContentCatalogQueryPort } from '../../arona-clicker/contracts/runtime/content-catalog';
-import type { StoryPackSource } from '../../arona-clicker/contracts/runtime/runtime';
+import type { StoryPackSource } from '../../arona-clicker/contracts/runtime/story-authoring';
 import type { StoryAuthoringPatch, StoryAuthoringPreview, StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget, StoryPreviewDecision } from '../../arona-clicker/contracts/runtime/story-authoring';
 import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { compileStoryAuthoring,hydrateStoryAuthoring } from './authoring-model';

@@ -1,7 +1,7 @@
 import type { AreaStoryDeliveryView, SendState, StoryView } from '../runtime/results';
 import type { StoryPresentationView } from '../runtime/story-presentation';
 import type { StoryEntryReadProgress } from '../../types/story-state';
-import type { StoryDirectoryNode } from '../../content/story/story-directory';
+import type { StoryDirectoryNode } from './story-directory-view';
 
 export interface StoryReplayStatus {
   readonly allowed: boolean;

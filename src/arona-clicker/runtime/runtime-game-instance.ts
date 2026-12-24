@@ -9,9 +9,8 @@ import { progressOwner } from '../state/progress-owner';
 import { TICK_INTERVAL_MS } from '../../engine/contracts/tick';
 import { openOfflineWindow, planOfflineWindow, sameOfflineBasis, type OfflinePolicy, type OfflineWindowPlan } from '../services/world/offline-window';
 import { createMapWorkspaceQuery } from '../services/map/projection/workspace-query';
-import { storyEntryType, type StoryEntryDef } from '../../data-services/contracts/story-entry';
-import { emptyStoryAuthoring, type StoryAuthoringPatch, type StoryAuthoringResult } from '../../data-services/authoring/story-authoring';
-import type { StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget } from '../contracts/runtime/story-authoring';
+import { type StoryAuthoringPatch, type StoryAuthoringResult } from '../../data-services/authoring/story-authoring';
+import type { StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget, StoryPackContent } from '../contracts/runtime/story-authoring';
 import type { Datapack } from '../../data-services/contracts/datapack';
 import { bindPreparedContent, prepareCompiledDatapacks, preparedDefinitionOrigin, type BoundDeclarationTable, type PreparedContent } from '../../data-services/datapack/content-build';
 // ============================================================
@@ -44,8 +43,7 @@ import type { TimedAffectorRequest } from '../../engine/contracts/timed-affector
 import { checkedFrame } from '../../engine/effect/timed-affector';
 import type { TravelOutcome, TravelResult } from '../contracts/runtime/results';
 import { StoryService } from '../services/story/story-service';
-import { previewEntryCheck, StoryPreviewConditions } from '../services/story/story-preview-conditions';
-import type { StoryOutputEntry } from '../../engine/contracts/story-playback-state';
+import { IsolatedStoryPreviewOwner } from '../services/story/isolated-story-preview';
 import { StoryNodePresentationHost } from '../services/story/story-node-presentation-host';
 import { SpotService } from '../services/world/spot-service';
 import { InitService } from '../services/world/init-service';
@@ -82,7 +80,7 @@ import { ImageStore } from '../../data-services/assets/image-store';
 import { hasExistenceGate } from '../../engine/visibility/reveal';
 import { Registry } from '../../data-services/registry/registry';
 import type { StoryDef } from '../../data-services/contracts/story';
-import type { StoryDefinitionRestoreResult, StoryDefinitionSaveResult, StoryPackContent } from '../contracts/runtime/runtime';
+import type { StoryDefinitionRestoreResult, StoryDefinitionSaveResult } from '../contracts/runtime/runtime';
 import { createRuntimeContentBrowser } from '../../data-services/registry/runtime-content-browser';
 import type { RuntimeContentBrowserQueryPort } from '../../data-services/contracts/runtime-content-browser';
 import type { WorldCatalogQueryPort } from '../contracts/world/world-catalog';
@@ -898,183 +896,17 @@ export class GameInstance {
     return this.previewStoryWithContent(patch, target);
   }
 
+  private readonly authoringPreviews = new IsolatedStoryPreviewOwner();
+
   previewStoryWithContent(patch: StoryAuthoringPatch, target: StoryAuthoringPreviewTarget, source?: StoryPackContent,
     onPrepared?: (entryId: string, storyId: string) => void, prepared?: PreparedContent): StoryAuthoringPreviewResult {
-    // The sandbox uses the runtime's enabled packs, while a draft may target an unapplied directory.
-    patch = { ...patch,
-      stories: patch.stories.map(({ directoryId, hierarchyString, ...story }) => story),
-      activeStories: patch.activeStories.map(({ directoryPlacements, ...entry }) => entry),
-      passiveStories: patch.passiveStories.map(({ directoryPlacements, ...entry }) => entry),
-    };
-    if (!source) {
-      const checked = this.validateStoryAuthoring(patch);
-      if (!checked.ok) return checked;
-    }
-    const sandbox = new GameInstance();
-    const unsubscribe: (() => void)[] = [];
-    const dispose = (): void => {
-      unsubscribe.forEach(remove => remove());
-      sandbox.dispose();
-    };
-    try {
-      const content = prepared ?? (source ? prepareCompiledDatapacks(source.datapacks) : this.boundContent);
-      if (!content) throw new Error('当前没有可试播的内容。');
-      sandbox.bindContent(content, { enterDefaultInit: false });
-      for (const pack of source?.images ?? []) sandbox.pics.register(pack.manifest.modName, pack.images);
-      if (!source) {
-        const snapshot = emptyStoryAuthoring();
-        snapshot.stories = [...this.registry.stories.values()];
-        snapshot.activeStories = [...this.registry.activeStories.values()];
-        snapshot.passiveStories = [...this.registry.passiveStories.values()];
-        snapshot.passivePools = [...this.registry.passivePools.values()];
-        const copied = sandbox.applyStoryAuthoring(snapshot); if (!copied.ok) throw new Error(copied.message);
-      }
-      const saved = this.captureSaveData();
-      // Live cursors may refer to another copy of the same Story.
-      saved.storyPlayback = sandbox.save().storyPlayback;
-      if (source && saved.playerState.activeInit && !sandbox.registry.inits.has(saved.playerState.activeInit)) {
-        const firstInit = sandbox.registry.inits.keys().next().value;
-        if (firstInit) sandbox.inits.startNewGame(firstInit);
-      } else sandbox.load(saved);
-      sandbox.storyService.resetPlayback();
-      const applied = sandbox.applyStoryAuthoring(patch); if (!applied.ok) throw new Error(applied.message);
-      const sourceEntry = typeof target === 'string' ? sandbox.registry.storyEntries.get(target) : undefined;
-      if (typeof target === 'string' && !sourceEntry) throw new Error('试播 Entry 已不存在，请重新选择。');
-      const storyId = sourceEntry?.storyId ?? (typeof target === 'string' ? undefined : target.storyId);
-      if (!storyId || !sandbox.registry.stories.has(storyId)) throw new Error('找不到要试播的 Story。');
-      let temporaryId = 'preview:activestory:body';
-      for (let suffix = 1; !sourceEntry && sandbox.registry.storyEntries.has(temporaryId); suffix += 1) {
-        temporaryId = `preview:activestory:body_${suffix}`;
-      }
-      const entry: StoryEntryDef = sourceEntry ? { ...sourceEntry, replayable: true } : {
-        id: temporaryId, storyId, replayable: true, availableInits: [],
-        triggerCondition: { type: 'AND' as const, conditions: [] }, activation: { kind: 'active' as const },
-      };
-      const entryId = entry.id;
-      sandbox.registry.saveStoryAuthoring({ ...emptyStoryAuthoring(), [storyEntryType(entry) === 'active' ? 'activeStories' : 'passiveStories']: [entry] });
-      const startScene = (storyId: string): import('../contracts/runtime/story-authoring').StoryAuthoringPreviewProjection['scene'] => {
-        const startContext = sandbox.registry.stories.get(storyId)?.startContext;
-        return startContext?.type === 'chara'
-          ? { type: 'chara', id: startContext.characterId }
-          : { type: 'area', id: startContext?.type === 'area' ? startContext.areaId : '' };
-      };
-      let scene = startScene(entry.storyId);
-      const projectScene = (next: typeof scene): void => {
-        sandbox.colorSystem.popSceneTheme('area'); sandbox.colorSystem.popSceneTheme('student');
-        const scope = next.type === 'area' ? 'area' as const : 'student' as const;
-        const entityKey = next.type === 'area' ? `area:${next.id}` : `variant:${next.id}`;
-        const entity = next.type === 'area' ? sandbox.registry.areas.get(next.id) : sandbox.registry.characterVariants.get(next.id);
-        const declaredTheme = entity && 'theme' in entity ? entity.theme : entity && 'colorGroupId' in entity && entity.colorGroupId ? { colorGroupId: entity.colorGroupId } : undefined;
-        const theme = sandbox.colorSystem.resolveEntityTheme(sandbox.state,entityKey,{declaredTheme}).theme;
-        if(theme) sandbox.colorSystem.pushSceneTheme({id:`story-authoring-scene:${entityKey}`,sourceId:`story-authoring-scene:${entityKey}`,scope,groupId:theme.colorGroupId as never,palette:theme.palette,tokens:theme.tokens,nodeOverrides:theme.nodes,background:theme.background,presentation:theme.presentation});
-        scene = { ...next };
-      };
-      const storyName = (id: string) => sandbox.registry.stories.get(id)?.name || id;
-      const entryTitle = entry.openingTitle || storyName(entry.storyId);
-      const decisions = new StoryPreviewConditions(entryId, entryTitle, storyName);
-      sandbox.storyService.useAuthoringPreview(decisions);
-      projectScene(scene);
-      let rootChannel: string | undefined;
-      let channel: string | undefined;
-      const scenes = new Map<string, typeof scene>();
-      const priorEntries = new Map<string, StoryOutputEntry>();
-      const selectChannel = (id: string, next: typeof scene): void => {
-        if (channel && channel !== id) {
-          const prior = sandbox.storyService.getReplayPlaybackView(channel);
-          for (const output of prior?.entries ?? []) {
-            if (output.performance?.layout?.mode !== 'positioned') priorEntries.set(output.id, output);
-          }
-        }
-        channel = id;
-        scenes.set(id, next);
-        projectScene(next);
-        sandbox.storyPresentation.activate(id);
-      };
-      const fromContext = (context: import('../../data-services/contracts/story-node').StoryStartContext): typeof scene =>
-        context.type === 'area' ? { type: 'area', id: context.areaId } : { type: 'chara', id: context.characterId };
-      unsubscribe.push(
-        sandbox.eventBus.observe('storyTriggered', event => {
-          if (!event.replayId || !event.isReplay) return;
-          const target = sandbox.registry.storyEntries.get(event.storyId);
-          selectChannel(event.replayId, event.context ? fromContext(event.context)
-            : scenes.get(event.replayId) ?? startScene(target?.storyId ?? entry.storyId));
-        }),
-        sandbox.eventBus.observe('storyRunEnded', event => {
-          if (event.replayId === channel && rootChannel && channel !== rootChannel) selectChannel(rootChannel, scenes.get(rootChannel) ?? startScene(entry.storyId));
-        }),
-        sandbox.eventBus.observe('storyContextMoved', event => {
-          if (channel && event.replayId === channel) selectChannel(channel, fromContext(event.context));
-        }),
-      );
-      const startPlayback = (): StoryAuthoringResult => {
-        const start = sandbox.storyService.replayStory(entryId);
-        if (!start.success || !start.replayId) return { ok: false, message: start.success ? '试播未创建通道' : start.detail ?? start.error };
-        rootChannel = start.replayId;
-        return { ok: true, message: '' };
-      };
-      // The engine has bound and organized the exact candidate. Conditions and the actual run are separate from preparation.
-      onPrepared?.(entryId, entry.storyId);
-      const entryCheck = previewEntryCheck(entry, sandbox.conditionSystem, sandbox.state, entryTitle);
-      if (entryCheck) decisions.pause({ kind: 'entry', entryId, storyId: entry.storyId, items: [entryCheck] }, adopted =>
-        adopted[entryId] ? startPlayback() : { ok: true, message: '入口资格未通过，试播未开播。' });
-      else {
-        const started = startPlayback();
-        if (!started.ok) throw new Error(started.message);
-      }
-      let closed = false;
-      return { ok: true, preview: {
-        getView: () => {
-          const view = !closed && channel ? sandbox.storyService.getReplayPlaybackView(channel) : null;
-          return view && priorEntries.size ? { ...view, entries: [...priorEntries.values(), ...view.entries.filter(output => !priorEntries.has(output.id))] } : view;
-        },
-        getStory: () => !closed && channel ? sandbox.storyService.getReplayStoryView(channel) : null,
-        getProjection: (visual = 'legacy') => {
-          if (closed) return null;
-          const view = channel ? sandbox.storyService.getReplayPlaybackView(channel) : null;
-          const revision=view?.revision??0;
-          const raw=visual==='next'?sandbox.colorSystem.selectThemeInput({
-            viewId:'author-preview:'+entryId,mode:'replay',initId:sandbox.state.activeInit??undefined,
-            areaId:scene.type==='area'?scene.id:undefined,characterId:scene.type==='chara'?scene.id:undefined,
-            owner:channel??null,contentRevision:entryId,sessionRevision:revision,
-          }):undefined;
-          const theme=visual==='legacy'?sandbox.colorSystem.runtime.resolve():undefined;
-          return {
-            revision,scene:{...scene},themeInput:raw,
-            theme:theme?{ tokens:{...theme.tokens},palette:[...theme.palette],background:theme.background.map(layer=>({...layer})) }
-              :{tokens:{},palette:[],background:[]},
-            presentation: sandbox.storyPresentation.snapshotForRun(view?.runId),
-          };
-        },
-        getSendState: () => !closed && channel && !decisions.pending
-          ? sandbox.storyService.getReplaySendState(channel) : { mode: 'idle', reason: 'noStory' },
-        getDecisions: () => sourceEntry ? decisions.getView() : { ...decisions.getView(), directStory: true },
-        decide: (id, choices) => closed ? { ok: false, message: '试播已关闭。' } : decisions.decide(id, choices),
-        advance: (optionId, expectedToken) => {
-          if (closed) return { ok: false, message: '试播已关闭。' };
-          if (decisions.pending) return { ok: false, message: '请先确认当前条件。' };
-          const view = channel ? sandbox.storyService.getReplayPlaybackView(channel) : null;
-          if (!channel || !view?.token) return { ok: false, message: '播放已结束或正在呈现。' };
-          if (expectedToken !== undefined && view.token !== expectedToken) return { ok: false, message: '该试播输入已失效。' };
-          decisions.message = undefined;
-          try {
-            const result = view.phase === 'input' ? sandbox.storyService.submitReplayStoryInput(channel, view.token, optionId)
-              : view.phase === 'continue' ? sandbox.storyService.continueReplayStory(channel, view.token)
-              : { success: sandbox.storyService.accelerateReplayStoryPresentation(channel, view.token), error: '请等待演出完成。' };
-            if (result.success) return { ok: true, message: '' };
-            const message = ('denialMessage' in result && result.denialMessage) || ('detail' in result && result.detail) || result.error;
-            return { ok: false, message };
-          } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) }; }
-        },
-        close: () => {
-          if (closed) return;
-          closed = true;
-          decisions.close();
-          scenes.clear();
-          priorEntries.clear();
-          dispose();
-        },
-      } };
-    } catch (error) { dispose(); return { ok: false, message: error instanceof Error ? error.message : String(error) }; }
+    return this.authoringPreviews.open({
+      validatePatch: patch => this.validateStoryAuthoring(patch),
+      snapshotAuthoring: () => ({ stories:[...this.registry.stories.values()], activeStories:[...this.registry.activeStories.values()],
+        passiveStories:[...this.registry.passiveStories.values()], passivePools:[...this.registry.passivePools.values()] }),
+      captureSaveData: () => this.captureSaveData(), boundContent: this.boundContent,
+      createSandbox: () => new GameInstance(),
+    }, patch, target, source, onPrepared, prepared);
   }
 
   saveStoryDefinition(story: StoryDef): StoryDefinitionSaveResult {
@@ -1349,6 +1181,7 @@ export class GameInstance {
       () => { if(this.sessionService)this.stop(); },
       () => this._variantTranslationService?.invalidatePreviews(),
       () => this.variantTrainingService?.reset(),
+      () => this.authoringPreviews.close(),
       () => this.storyService?.dispose(),
       () => this.#operationRuntimeOwner?.dispose(),
       () => { this.#mapRunOwner?.dispose(); this.#trainingScenario = null; },

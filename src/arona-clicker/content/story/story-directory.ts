@@ -1,49 +1,10 @@
-import { characterStoryDirectoryId, isStoryHierarchy, parseCharacterStoryDirectoryId, type StoryDirectoryDef } from '../../../data-services/contracts/story-directory';
-import type { StoryDef } from '../../../data-services/contracts/story';
+import { characterStoryDirectoryId, isStoryHierarchy, parseCharacterStoryDirectoryId, type StoryDirectoryDef, type RegisteredStoryDirectory } from '../../../data-services/contracts/story-directory';
 import type { StoryEntryDef } from '../../../data-services/contracts/story-entry';
-import { preferStoryDirectoryDescription, type RegisteredStoryDirectory } from '../../../data-services/registry/story-directory-validation';
-import type { StoryEntryReadProgress } from '../../types/story-state';
+import { preferStoryDirectoryDescription } from '../../../data-services/registry/story-directory-validation';
 import { withAuthoredStoryCatalog } from './authored-story-catalog';
-import { baseStoryHierarchy, type StoryContentItem } from './story-hierarchy';
-
-export type StoryDirectoryDocument = Pick<StoryDef, 'id' | 'initId' | 'name' | 'directoryId' | 'hierarchyString' | 'publicDescription'>;
-
-export interface StoryDirectoryCatalog {
-  readonly storyDirectories: ReadonlyMap<string, RegisteredStoryDirectory>;
-  readonly characters: ReadonlyMap<string, { displayName: string }>;
-  readonly stories: ReadonlyMap<string, StoryDirectoryDocument>;
-  readonly storyEntries: ReadonlyMap<string, StoryEntryDef>;
-  storyDirectoryCharacterOwner(id: string): string | undefined;
-  storyDirectoryContentOwner(id: string, kind?: 'story' | 'entry'): string | undefined;
-}
-
-export interface StoryDirectoryEntry {
-  readonly id: string;
-  readonly order?: number;
-  readonly title?: string;
-  readonly legacy?: StoryContentItem;
-  readonly historical?: true;
-  readonly progress?: StoryEntryReadProgress;
-  readonly canReplay?: boolean;
-}
-
-export interface StoryDirectoryNode {
-  readonly id: string;
-  readonly initId: string;
-  hierarchyString: string;
-  readonly parentId?: string;
-  readonly title: string;
-  readonly source: 'Manual' | 'AutoCreated' | 'History' | 'Unfiled' | 'Path';
-  readonly modName?: string;
-  readonly definition?: StoryDirectoryDef;
-  readonly hierarchyPrimary?: RegisteredStoryDirectory;
-  readonly order?: number;
-  readonly children: StoryDirectoryNode[];
-  readonly stories: StoryDirectoryDocument[];
-  readonly entries: StoryDirectoryEntry[];
-  read?: number;
-  completed?: number;
-}
+import { baseStoryHierarchy } from './story-hierarchy';
+import type { StoryContentItem } from '../../contracts/story/story-hierarchy';
+import type { StoryDirectoryCatalog, StoryDirectoryDocument, StoryDirectoryEntry, StoryDirectoryNode } from '../../contracts/story/story-directory-view';
 
 export function storyHierarchyNodeId(path: string): string {
   return `@hierarchy/${path}`;

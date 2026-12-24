@@ -1,3 +1,4 @@
+import { availableInInit, completedEntry } from './story-entry-facts';
 import type { StoryEntryDef, StoryFollowUp } from '../../../data-services/contracts/story-entry';
 import type { Registry } from '../../../data-services/registry/registry';
 import type { PlayerState } from '../../types/state';
@@ -60,7 +61,7 @@ export class StoryFollowUpMount {
     const diagnostics: StoryFollowUpDiagnostic[] = [];
     for (const entry of this.entries()) {
       const sourceCompleted = this.hasCompletedEntry(entry.id);
-      const initValid = currentInitId !== null && this.isAvailableInInit(entry, currentInitId);
+      const initValid = currentInitId !== null && availableInInit(entry, currentInitId);
       for (const followUp of entry.followUps ?? []) {
         const derivedId = this.derivedId(entry, followUp);
         const state: StoryFollowUpDiagnosticState = this.isFulfilled(derivedId)
@@ -86,7 +87,7 @@ export class StoryFollowUpMount {
     const initId = this.currentInitId;
     if (!initId) return;
     for (const entry of this.entries()) {
-      if (!this.isAvailableInInit(entry, initId) || !this.hasCompletedEntry(entry.id)) continue;
+      if (!availableInInit(entry, initId) || !this.hasCompletedEntry(entry.id)) continue;
       for (const followUp of entry.followUps ?? []) {
         const id = this.derivedId(entry, followUp);
         if (this.isFulfilled(id)) continue;
@@ -106,7 +107,7 @@ export class StoryFollowUpMount {
       const target = this.registry.storyEntries.get(followUp.outcome.storyEntryId);
       if (target?.activation.kind !== 'active') continue;
       const area = this.registry.areas.get(areaId);
-      if (!area || area.initId !== initId || !this.isAvailableInInit(target, initId)) continue;
+      if (!area || area.initId !== initId || !availableInInit(target, initId)) continue;
       const targetStory = this.registry.stories.get(target.storyId);
       if (!targetStory || targetStory.nodes.length === 0) continue;
       if (this.hasCompletedEntry(target.id)) {
@@ -144,11 +145,7 @@ export class StoryFollowUpMount {
   reconcileAfterDiscard(): void { this.reconcile(); }
 
   private hasCompletedEntry(entryId: string): boolean {
-    return this.getState().storyLog.some(story => story.entryId === entryId);
-  }
-
-  private isAvailableInInit(entry: StoryEntryDef, initId: string): boolean {
-    return entry.availableInits.length === 0 || entry.availableInits.includes(initId);
+    return completedEntry(this.getState(), entryId);
   }
 
   private derivedId(entry: StoryEntryDef, followUp: StoryFollowUp): string {

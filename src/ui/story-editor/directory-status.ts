@@ -1,5 +1,5 @@
-import type { StoryDirectoryNode } from '../../arona-clicker/content/story/story-directory';
-import type { RegisteredStoryDirectory } from '../../data-services/registry/story-directory-validation';
+import type { StoryDirectoryNode } from '../../arona-clicker/contracts/story/story-directory-view';
+import type { RegisteredStoryDirectory } from '../../data-services/contracts/story-directory';
 
 export function mergeDirectoryDesigns(
   scoped: ReadonlyMap<string, RegisteredStoryDirectory>,

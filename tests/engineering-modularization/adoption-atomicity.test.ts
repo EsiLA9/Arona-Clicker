@@ -782,6 +782,21 @@ it('organizes chosen declarations before schema and links, stamps the actual cur
 
     const restoredDraft = a.game.workingCopies.get(id)!;
     const recordedB3 = await a.store.readAuthorLastRunnable(id, story);
+    // Once the candidate is organized, publication/notification failure still owns a real
+    // detached reader; it must close even if the caller's error handler itself throws.
+    const failedPublication = vi.spyOn(a.library, 'recordAuthorLastRunnable').mockRejectedValueOnce(Error('fixture receipt failure'));
+    const released = vi.spyOn(GameInstance.prototype, 'dispose');
+    try {
+      const failedPreview = await a.game.createWorkingStoryAuthoringPreview(restoredDraft, entry.id, {
+        path:one.source.path,kind:'entry',id:entry.id,current:()=>true,
+        onRecordError:()=>{throw Error('fixture receipt notification failure');},
+      });
+      expect(failedPreview).toEqual({ok:false,message:'fixture receipt notification failure'});
+      expect(released).toHaveBeenCalledTimes(1);
+      expect(await a.store.readAuthorLastRunnable(id, story)).toEqual(recordedB3);
+      expect(a.game.workingCopies.get(id)).toBe(restoredDraft);
+      expect((await a.adoption.read())!.head.adoptionId).toBe(oldPlayer);
+    } finally { released.mockRestore(); failedPublication.mockRestore(); }
     let organized!: () => void, releaseReceipt!: () => void;
     const atPublication = new Promise<void>(resolve => { organized = resolve; });
     const allowReceipt = new Promise<void>(resolve => { releaseReceipt = resolve; });

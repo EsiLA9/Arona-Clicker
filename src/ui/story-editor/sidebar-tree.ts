@@ -1,5 +1,6 @@
 import type { EditorExplorerTreeDescription } from '../workspace/editor-explorer-column';
-import { buildStoryDirectory, legacyStoryHierarchy, type StoryDirectoryCatalog, type StoryDirectoryNode } from '../../arona-clicker/content/story/story-directory';
+import { buildStoryDirectory, legacyStoryHierarchy } from '../../arona-clicker/content/story/story-directory';
+import type { StoryDirectoryCatalog, StoryDirectoryNode } from '../../arona-clicker/contracts/story/story-directory-view';
 import { storyEntryType, type StoryEntryDef } from '../../data-services/contracts/story-entry';
 import type { UIContext } from '../runtime/context';
 import { editorLayout } from '../workspace/editor-workspace';

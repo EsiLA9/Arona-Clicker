@@ -66,3 +66,8 @@ export function parseCharacterStoryDirectoryId(id: string): { initId: string; ch
     return;
   }
 }
+
+export interface RegisteredStoryDirectory {
+  readonly definition: StoryDirectoryDef;
+  readonly modName: string;
+}

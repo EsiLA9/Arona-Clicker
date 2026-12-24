@@ -5,7 +5,7 @@ type DirectoryPanelState = Pick<PanelState, 'storyReplay' | 'studentChats' | 'ch
 import type { WorkspaceReturnContext } from '../../workspace/workspace-state';
 import type { WorkspaceRoute } from '../../workspace/workspace-router';
 import type { NextPageRefresh, NextPagePart } from '../../workspace/game-page-contracts';
-import type { StoryDirectoryNode,StoryDirectoryEntry } from '../../../arona-clicker/content/story/story-directory';
+import type { StoryDirectoryNode,StoryDirectoryEntry } from '../../../arona-clicker/contracts/story/story-directory-view';
 import { storyDirectoryTrail,storyDirectoryEntryDetails,renderStoryDirectoryEntryDetails,renderStoryDirectoryOverview } from '../../columns/story-navigation';
 import { renderNextGameHud } from '../shared/next-game-hud';
 import { renderStoryDescription } from './story-directory-details';
