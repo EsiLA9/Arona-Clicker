@@ -85,6 +85,18 @@ export function renderContactsTab(
       </div>`
     : '';
 
+
+  return `
+    <div class="contacts-pane">
+      ${emptyHtml}
+      ${groupHtml}
+
+      ${renderContactThemes(ctx)}
+    </div>`;
+}
+
+export function renderContactThemes(ctx: UIContext): string {
+  const { game } = ctx;
   // 主题切换：已解锁色彩组 swatch
   const ownedGroups = game.colorSystem.ownedGroups(game.state);
   const activeTheme = game.state.activeTheme ?? { kind: 'system' as const };
@@ -113,14 +125,7 @@ export function renderContactsTab(
     : '';
   const userTheme = `<div class="contact-themes user-theme-access"><h4 class="contact-school">用户自定义主题</h4><button class="theme-editor-entry ${game.userThemeService.capability().active ? 'is-available' : 'is-locked'}" data-open-user-theme>${game.userThemeService.capability().active ? (customTheme ? '编辑用户自定义' : '创建用户自定义') : '需要主题编辑权限'}<span>↗</span></button></div>`;
 
-  return `
-    <div class="contacts-pane">
-      ${emptyHtml}
-      ${groupHtml}
-
-      ${themeRow}
-      ${userTheme}
-    </div>`;
+  return themeRow + userTheme;
 }
 
 /** 未获得学生的锁定行（IM 式占位：头像 ? / 名 ??? / 预览提示）。 */
@@ -162,7 +167,7 @@ function renderContactRow(
 }
 
 /** 取聊天流最后一条可读文本作为列表预览（"收发人"感）。 */
-function lastPreview(chats: ChatEntry[]): string {
+export function lastPreview(chats: ChatEntry[]): string {
   for (let i = chats.length - 1; i >= 0; i--) {
     const e = chats[i];
     if (e.kind === 'talk' || e.kind === 'narration') {

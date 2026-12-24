@@ -10,23 +10,27 @@ export function nextPlayOwnerKey(input:{
 export interface NextPlayScene {
   owner:string;
   areaId:string;
-  mode:'chat'|'area';
+  mode:'chat'|'area'|'contacts';
+  selectedVariantId?:string;
   focusId:string;
   chatOwner:string;
+  chatChannel?:string;
 }
-export function nextPlayScene(owner:string,areaId:string|null|undefined,route:WorkspaceRoute,state:Pick<PanelState,'nextAreaSpotId'|'conversationVariantId'>):NextPlayScene{
-  const mode=route.kind==='area'?'area':'chat';
-  return {owner,areaId:areaId??'',mode,focusId:mode==='area'?state.nextAreaSpotId??'':'',chatOwner:state.conversationVariantId??''};
+export function nextPlayScene(owner:string,areaId:string|null|undefined,route:WorkspaceRoute,state:Pick<PanelState,'nextAreaSpotId'|'conversationVariantId'>&Partial<Pick<PanelState,'selectedVariantId'|'workspace'|'storyReplay'>>):NextPlayScene{
+  const mode=route.kind==='area'?'area':route.kind==='contacts'?'contacts':'chat';
+  const contacts=mode==='contacts'&&state.workspace?.type==='contacts'?state.workspace:undefined;
+  return {owner,areaId:areaId??'',mode,focusId:mode==='area'?state.nextAreaSpotId??'':'',chatOwner:contacts?contacts.conversationVariantId??'':state.conversationVariantId??'',chatChannel:mode==='contacts'&&state.storyReplay?.owner===contacts?.conversationVariantId?state.storyReplay?.replayId:undefined,selectedVariantId:mode==='contacts'?(contacts?contacts.selectedVariantId??'':state.selectedVariantId??''):undefined};
 }
 export function compareNextPlayScenes(previous:NextPlayScene|undefined,target:NextPlayScene){
   const sameOwner=previous?.owner===target.owner;
   const areaChanged=!sameOwner||previous?.areaId!==target.areaId;
   const modeChanged=!sameOwner||previous?.mode!==target.mode;
   const focusChanged=areaChanged||modeChanged||previous?.focusId!==target.focusId;
-  const chatChanged=!sameOwner||previous?.chatOwner!==target.chatOwner;
-  return {sameOwner,areaChanged,modeChanged,focusChanged,chatChanged,sceneChanged:areaChanged||modeChanged||focusChanged||chatChanged};
+  const chatChanged=!sameOwner||previous?.chatOwner!==target.chatOwner||previous?.chatChannel!==target.chatChannel;
+  const selectionChanged=previous?.selectedVariantId!==target.selectedVariantId;
+  return {sameOwner,areaChanged,modeChanged,focusChanged,chatChanged,selectionChanged,sceneChanged:areaChanged||modeChanged||focusChanged||chatChanged||selectionChanged};
 }
 /** Separate side scroll per physical Area and the center overview/facility slots. */
 export function nextPlayScrollKey(scene:NextPlayScene,part:string):string{
-  return JSON.stringify([scene.areaId,part,part==='next-area-detail'?scene.focusId:'']);
+  return JSON.stringify([scene.areaId,part,part==='next-area-detail'?scene.focusId:part==='next-contacts-right'?scene.selectedVariantId??'':'']);
 }

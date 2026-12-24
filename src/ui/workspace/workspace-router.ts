@@ -33,6 +33,10 @@ export interface WorkspaceLocation {
   rightTab: string;
   selectedVariantId: string | null;
   conversationVariantId: string | null;
+  nextAreaSpotId?: string;
+  nextAreaEnhancementId?: string;
+  areaReturn?: WorkspaceLocation;
+  contactsReturn?: WorkspaceLocation;
 }
 
 /** 当前路由与单层返回位置；不实现通用 history stack。 */

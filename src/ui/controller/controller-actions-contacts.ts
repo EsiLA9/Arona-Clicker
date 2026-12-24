@@ -6,6 +6,7 @@
 
 import type { StarQuote } from '../../arona-clicker/contracts/character/star-settlement';
 import type { UIController } from './controller';
+import { nextContactBlocked, nextContactValid } from '../components/character/next-contacts-page';
 import { GEAR_REASON_TEXT } from '../components/character/contacts';
 import { createUIContext, escapeHtml } from '../runtime/context';
 import { commerceLedgerFeedback, commerceRejected, commerceUnknown } from './commerce-feedback';
@@ -19,6 +20,7 @@ const breakthroughBindings = new WeakMap<HTMLButtonElement, {
 
 /** An ordinary cultivation click updates its existing values and the matching contact level only. */
 export function refreshCultivation(ctrl: UIController, variantId: string, feedback?: string): void {
+  if(ctrl.isNextAreaPageMounted()&&ctrl.panelState.workspace?.type==='contacts'){ctrl.refreshMountedNextGamePage(undefined,['left','right']);return;}
   const view = ctrl.game.rosterSystem.cultivationOf(ctrl.game.state, variantId);
   if (!view) return;
   const hosts = Array.from(ctrl.root.querySelectorAll<HTMLElement>('[data-character-cultivation]'))
@@ -56,8 +58,8 @@ function gearReasonText(reason?: string): string {
  * 打开对话空间即推：队列非空且无进行中演出时立即推送就绪队列顶
  * （§2 轴 B 进入即推 / §3 尾巴强制优先）。"正在输入"节奏由页级打字提示承担（§4）。
  */
-function pushReadyTop(ctrl: UIController, variantId: string): void {
-  ctrl.commands.activateStorySpace(variantId);
+function pushReadyTop(ctrl: UIController, variantId: string,activate=true): void {
+  if(activate)ctrl.commands.activateStorySpace(variantId);
   if (!ctrl.game.rosterSystem.isOwned(ctrl.game.state, variantId)) return;
   if (ctrl.game.getStoryView(variantId)) return; // 沙盒有进行中演出：直接恢复，不打断
   if (ctrl.game.story.readyStepCount(variantId) <= 0) return;
@@ -68,9 +70,15 @@ function pushReadyTop(ctrl: UIController, variantId: string): void {
 export function bindContactsActions(ctrl: UIController, scope: ParentNode = ctrl.root): void {
   // --- 通讯录 / 角色（Character 重构 UI） ---
   scope.querySelectorAll<HTMLButtonElement>('[data-select-variant]').forEach(button => {
+    const next=!!button.closest('[data-next-area-page]');
     button.addEventListener('click', () => {
       const selectedVariantId = button.dataset.selectVariant;
       if (!selectedVariantId) return;
+      if(next){
+        const ctx=createUIContext(ctrl.game),w=ctrl.panelState.workspace;
+        if(!button.isConnected||w?.type!=='contacts'||!nextContactValid(ctx,selectedVariantId)||nextContactBlocked(ctx,ctrl.panelState)||ctrl.modal.isOpen())return;
+        if(w.selectedVariantId===selectedVariantId&&w.conversationVariantId===selectedVariantId)return;
+      }
       if (ctrl.panelState.workspace?.type === 'contacts') {
         ctrl.selectContactsVariant(selectedVariantId);
       } else {
@@ -79,18 +87,27 @@ export function bindContactsActions(ctrl: UIController, scope: ParentNode = ctrl
         ctrl.panelState.rightTab = 'character';
       }
       ctrl.panelState.storyGate = null; // 换流后浮层失效（owner 已不属于当前流）
-      ctrl.scroll.forceToBottom();
+      if(!next)ctrl.scroll.forceToBottom();
       // 未读即推：队列非空时立即送达队列顶（打字节奏由剧情首条 talk 页承担）
       const variantId = ctrl.panelState.conversationVariantId;
-      if (variantId) pushReadyTop(ctrl, variantId);
+      if (variantId&&(!next||variantId===selectedVariantId)) pushReadyTop(ctrl, variantId,!next);
       if (ctrl.panelState.workspace?.type === 'contacts') ctrl.refreshPanels(['left', 'center', 'right']);
       else if (ctrl.panelState.workspace) ctrl.refreshWorkspace();
       else ctrl.refreshPanels(['left', 'center', 'right']);
     });
   });
   scope.querySelectorAll<HTMLElement>('[data-character-workspace-leave], [data-contacts-workspace-leave]').forEach(button => {
-    button.addEventListener('click', () => ctrl.disposeWorkspace());
+    const next=!!button.closest('[data-next-area-page]');
+    button.addEventListener('click', () => {
+      if(next&&(!button.isConnected||nextContactBlocked(createUIContext(ctrl.game),ctrl.panelState)||ctrl.modal.isOpen()))return;
+      ctrl.disposeWorkspace();
+    });
   });
+  scope.querySelectorAll<HTMLButtonElement>('[data-next-character-inspect]').forEach(button=>button.addEventListener('click',()=>{
+    const id=button.dataset.nextCharacterInspect,ctx=createUIContext(ctrl.game),w=ctrl.panelState.workspace;
+    if(!id||!button.isConnected||w?.type!=='contacts'||w.selectedVariantId!==id||!nextContactValid(ctx,id)||nextContactBlocked(ctx,ctrl.panelState)||ctrl.modal.isOpen())return;
+    ctrl.openCharacterWorkspace(id);ctrl.render();
+  }));
   // 对话空间返回键：回到一般聊天（并取消左侧该学生的 active 选中态）
   scope.querySelector('[data-conversation-back]')?.addEventListener('click', () => {
     ctrl.commands.activateStorySpace(null);

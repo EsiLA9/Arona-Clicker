@@ -180,8 +180,8 @@ export async function runGameAreaHeroProof(api, {screenshot,prefer,openTheme}) {
   await expect('game','next','next',main);
 
   await clickVisible('[data-workspace-navigation=contacts]');
-  await expect('contacts','legacy','next',main);
-  await screenshot('area-10-contacts-legacy',await state());
+  await expect('contacts','next','next',main);
+  await screenshot('area-10-contacts-next',await state());
   await clickVisible('[data-contacts-workspace-leave]');
   await expect('game','next','next',main);
 

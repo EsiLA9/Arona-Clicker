@@ -50,6 +50,7 @@ const areaPage:NextGamePage={
   render:renderNextAreaPage,
   refresh:refreshNextAreaPage,
   supports(state,route){
+    if(route.kind==='contacts')return state.workspace?.type==='contacts'&&(!state.storyReplay?.replayId||state.storyReplay.isReplay===false&&!!state.workspace.conversationVariantId&&state.storyReplay.owner===state.workspace.conversationVariantId);
     if(state.workspace||state.conversationVariantId||state.storyReplay?.replayId)return false;
     return route.kind==='area'||route.kind==='game'&&state.centerTab==='chat'&&(state.rightTab==='spot'||state.rightTab==='enh');
   },
@@ -59,9 +60,10 @@ export const gamePageRenderers: GamePageRegistry = {
   'service:records': { render:renderNextRecordsPage,refresh:(root,ctx,update)=>refreshNextRecordsPage(root,ctx,update.beforeRemove) },
   game:areaPage,
   area:areaPage,
+  contacts:areaPage,
 };
 export function isNextPlayPage(page:GamePageResolution):boolean{
-  return page.renderer==='next'&&page.implementation===areaPage&&(page.route.kind==='game'||page.route.kind==='area');
+  return page.renderer==='next'&&page.implementation===areaPage&&(page.route.kind==='game'||page.route.kind==='area'||page.route.kind==='contacts');
 }
 export function gamePageKey(route: WorkspaceRoute): GamePageKey {
   return route.kind === 'service' ? `service:${route.page}` : route.kind;

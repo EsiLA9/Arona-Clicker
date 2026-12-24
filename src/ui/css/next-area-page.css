@@ -597,3 +597,50 @@
 .next-area-page .next-area-enh-tools button{width:100%}
 .next-area-page .next-area-enh-art{position:relative;isolation:isolate;overflow:hidden;grid-column:1/-1;width:100%;height:72px;border-radius:5px;background:var(--game-surface)}
 .next-area-page .next-area-facility-tabs button[aria-selected="true"]:is(:hover,:focus-visible){color:var(--game-hud-round-ink)}
+/* Communications share the Play shell, with their own quiet warm identity. */
+.next-area-page .next-contact-hero{position:relative;isolation:isolate;min-height:145px;display:flex;align-items:flex-end;padding:18px;background:linear-gradient(125deg,#f9d5e8,#f6bcd7);color:#653451;overflow:hidden}
+.next-area-page .next-contact-hero-art{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.next-area-page .next-contact-hero h2{font-size:27px;letter-spacing:.03em;line-height:1.2}
+.next-area-page .next-contact-hero small{font-size:12px;font-weight:650;color:#865373}
+.next-area-page .next-contact-hero .next-area-small{--game-accent:#fff4f9;--game-accent-ink:#653451;--game-active:#f7aaca;--game-active-ink:#62314e}
+.next-area-page .next-contact-roster{padding:10px 12px 14px;display:flex;flex-direction:column;gap:12px}
+.next-area-page .next-contact-group h3{margin:6px 5px;color:var(--game-paper-muted);font-size:12px;font-weight:700}
+.next-area-page [data-next-contact-rows]{display:grid;gap:3px}
+.next-area-page .next-contact-row{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-width:0;min-height:64px;padding:8px;border:0;border-radius:7px;background:transparent;color:var(--game-paper-ink);font:inherit;text-align:left;cursor:pointer}
+.next-area-page .next-contact-row:hover:not(:disabled),.next-area-page .next-contact-row.is-selected{background:color-mix(in srgb,#ec91ba 20%,var(--game-paper));box-shadow:inset 3px 0 #e385b2}
+.next-area-page .next-contact-row:focus-visible{outline:2px solid var(--game-primary);outline-offset:-2px}
+.next-area-page .next-contact-row:disabled{opacity:.6;cursor:not-allowed}
+.next-area-page .next-contact-avatar{position:relative;isolation:isolate;overflow:hidden;flex:none;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;background:var(--game-surface);font-size:20px;font-weight:700;color:var(--game-surface-ink)}
+.next-area-page .next-contact-avatar svg{width:100%;height:100%}
+.next-area-page .next-contact-row-facts{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.next-area-page .next-contact-name{display:flex;align-items:baseline;gap:4px;flex-wrap:wrap}
+.next-area-page .next-contact-name strong{min-width:0;overflow-wrap:anywhere;font-size:14px}
+.next-area-page .next-contact-name small{font-size:11px;color:var(--game-paper-muted)}
+.next-area-page .next-contact-preview{font-size:12px;color:var(--game-paper-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.next-area-page .next-contact-badge{min-width:19px;height:19px;border-radius:12px;padding:1px 5px;background:#c73c67;color:white;font-size:10px;font-weight:700;display:grid;place-items:center}
+.next-area-page .next-contact-badge[hidden],.next-area-page .next-contact-blocked[hidden]{display:none}
+.next-area-page .next-contact-blocked{padding:8px 12px;font-size:12px;color:var(--game-warning-ink);background:var(--game-warning);margin:8px;border-radius:6px}
+.next-area-page .next-contact-themes{padding:11px 14px;border-top:1px solid var(--game-line);color:var(--game-paper-ink);font-size:12px}
+.next-area-page .next-contact-themes summary{cursor:pointer;font-weight:700;padding:5px 0}
+.next-area-page .next-contact-themes .contact-themes{padding:9px 0;border:0}
+.next-area-page .next-contact-themes .theme-swatches{display:flex;flex-wrap:wrap;gap:5px}
+.next-area-page .next-contact-thread-title svg{height:21px;width:21px;color:var(--game-link)}
+.next-area-page .next-contact-thread,.next-area-page .next-contact-thread>.character-workspace__conversation{display:flex;flex:1 1 auto;flex-direction:column;min-height:0;min-width:0;overflow:hidden;padding:0}
+.next-area-page .next-contact-thread .chat-pane{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+.next-area-page .next-contact-thread .chat-stream{min-height:0;flex:1 1 auto}
+.next-area-page .next-contact-empty{display:grid;justify-items:center;gap:10px;padding:24px 14px;color:var(--game-paper-muted);text-align:center;font-size:13px;line-height:1.6}
+.next-area-page .next-contact-empty strong{color:var(--game-paper-ink);font-size:16px}
+.next-area-page .next-contact-empty svg{width:45px;height:45px;color:#ce85a8}
+.next-area-page .next-contact-thread-empty{margin:auto;max-width:80%}
+.next-area-page .next-contact-profile{padding:14px 14px 20px;display:grid;gap:14px;color:var(--game-paper-ink)}
+.next-area-page .next-contact-profile-art{min-height:164px;background:linear-gradient(140deg,color-mix(in srgb,var(--game-primary) 18%,var(--game-paper)),var(--game-surface));display:grid;place-items:center;border-radius:8px}
+.next-area-page .next-contact-profile-art .next-contact-avatar{width:104px;height:104px;box-shadow:0 0 0 4px var(--game-paper),0 4px 14px var(--game-shadow);font-size:40px}
+.next-area-page .next-contact-profile-heading{display:grid;gap:5px}
+.next-area-page .next-contact-profile-heading h2{font-size:24px;overflow-wrap:anywhere}
+.next-area-page .next-contact-profile-heading small{color:var(--game-paper-muted);font-weight:600}
+.next-area-page .next-contact-profile-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.next-area-page .next-contact-profile-stats div{display:grid;gap:4px;padding:9px 7px;border:1px solid var(--game-line);border-radius:7px;background:var(--game-surface)}
+.next-area-page .next-contact-profile-stats span{font-size:11px;color:var(--game-surface-muted)}
+.next-area-page .next-contact-profile-stats strong{font-size:14px;color:var(--game-surface-ink)}
+.next-area-page .next-contact-bio{font-size:13px;line-height:1.7;white-space:pre-line;overflow-wrap:anywhere}
+.next-area-page .next-contact-inspect{justify-self:stretch;min-height:35px}

@@ -6,6 +6,7 @@ import type { SurfaceSpec } from '../../engine/theme-next/surface-contract';
 import type { ThemeInput } from '../../arona-clicker/services/presentation/next-theme-input';
 import type { ThemeDef } from '../../engine/types/theme';
 import { resolveEntityPresentation } from '../components/presentation/entity-presentation';
+import { characterFacts } from '../presentation/character-facts';
 import { getAreaReveal, getSpotReveal,getEnhancementReveal } from '../components/tooltip/tooltip-reveal';
 
 const white=literal('#ffffff'), navy=literal('#294561'), lemon=literal('#ffe83f');
@@ -65,7 +66,7 @@ export function buildNextPagePaint(ctx:UIContext):Paint {
   return buildNextSchemePaint(ctx.next.root);
 }
 export interface NextVisualColorOwner {
-  kind:'area'|'spot'|'enhancement'; id:string; hostId:string;
+  kind:'area'|'spot'|'enhancement'|'variant'; id:string; hostId:string;
 }
 
 /** Compare normalized color declarations, not background/geometry or a preview's
@@ -93,6 +94,24 @@ function knownOwnerTheme(ctx:UIContext,owner:NextVisualColorOwner):{known:boolea
     const selected=resolveEntityPresentation(ctx,'enhancement',owner.id);
     return {known:true,theme:selected?selected.theme??undefined:enh.theme};
   }
+  if(owner.kind==='variant'){
+    // The generic presentation resolver considers all variant entities visible;
+    // a player-owned contact must pass the same acquisition gate as its text.
+    if(!characterFacts(game,{kind:'variant',id:owner.id},'owned'))return {known:false};
+    const variant=game.rosterSystem.getVariant(owner.id),entry=game.rosterSystem.getOwned(game.state,owner.id);
+    if(!variant||!entry)return {known:false};
+    const key='variant:'+owner.id,slot=game.state.entityThemeSlots?.[key];
+    const groupFallback=variant.colorGroupId&&(!slot||slot.kind==='default')?{colorGroupId:variant.colorGroupId}:undefined;
+    const selected=resolveEntityPresentation(ctx,'variant',owner.id,{equippedEquipmentId:entry.colorEquipment});
+    if(selected)return {known:true,theme:selected.theme??groupFallback};
+    // Optional presentation port absent: do not guess explicitly selected
+    // custom/design slots. Real games resolve them through the port above.
+    if(slot?.kind==='custom'||slot?.kind==='design')return {known:true};
+    const equipment=entry.colorEquipment?game.colorEquipmentSystem.getDef(entry.colorEquipment):undefined;
+    const theme=equipment?(equipment.theme??{colorGroupId:equipment.colorGroupId})
+      :slot?.kind==='equipment'?undefined:variant.theme??groupFallback;
+    return {known:true,theme};
+  }
   const spot=game.world.spots.get(owner.id);
   if(!spot||spot.areaId!==view.currentAreaId)return {known:false};
   const reveal=getSpotReveal(ctx,spot);
@@ -116,7 +135,7 @@ export function resolveNextLocalScheme(ctx:UIContext,owner:NextVisualColorOwner)
     const raw=next.input as Partial<ThemeInput>;
     const original=raw.localContent?.spec??next.input.local;
     const originalGroup=raw.localContent?.group??(original?.groupId?next.input.groups.get(original.groupId):undefined);
-    const alreadyRoot=owner.kind==='area'&&
+    const alreadyRoot=(owner.kind==='area'||owner.kind==='variant'&&raw.display?.characterId===owner.id)&&
       declarationColors(compiled.spec,compiled.group)===declarationColors(original,originalGroup);
     const applies=owner.hostId!=='card.action'||compiled.spec.reach!=='self';
     if(!alreadyRoot&&applies)scheme=next.applyDeclaration(scheme,{id:compiled.spec.id,spec:compiled.spec,group:compiled.group,reach:compiled.spec.reach??'subtree'});

@@ -1,6 +1,6 @@
 # Task 0816 · 将通讯录纳入 Play 场景及返回关系
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,9 +28,11 @@ game-page-renderers.ts 的 areaPage.supports 当前排除 workspace 和 conversa
 
 ## 7. 工作项
 
-- [ ] 让 Area 左上角通讯录按钮打开 Next 三栏，并能回到原区域语境。
-- [ ] 核对第 6 节的可观察结果，记录证据及未覆盖情况。
+- [x] 让 Area 左上角通讯录按钮打开 Next 三栏，并能回到原区域语境。
+- [x] 核对第 6 节的可观察结果，记录证据及未覆盖情况。
 
 ## 8. 施工记录
 
-待施工。
+- gamePageRenderers 显式登记 contacts 并由实际 contacts workspace 支持，同一 Next Play 外壳保留 HUD/三栏。NextPlayScene 区分 chat/area/contacts、实际 owner、selectedVariantId、channel；真实孤立剧情 isReplay:false 且 owner 匹配才直接采用现有私聊 Flow，真正重读和不匹配/无 owner 的孤立 channel 继续 Legacy。
+- WorkspaceLocation 仅追加实际区域/强化焦点及明确 Area 返回、通讯录来源。角色工具退出恢复原通讯录返回信息，离开通讯录恢复原 AreaHero/Spot、右栏强化标签和原导航，正式 StorySpace 重新激活源 owner。位置失效按当前有效目标收敛。沿 0806 同一点击波切换 Area↔contacts，换学生只局部反馈。
+- 实际 GameInstance 集成测试中：空态进入/返回、两位学生选中、角色工具 Legacy 往返、原设施和强化标签恢复、普通聊天唯一 Send 均通过；同 Next 对象及左名单按钮存续。Chrome 空态、设施源、实际招募后列表、白子选择前后 5 个持久节点同一对象已实测。

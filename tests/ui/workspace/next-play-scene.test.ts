@@ -24,3 +24,16 @@ describe('Next Play: separate route, physical Area and owner',()=>{
     }
   });
 });
+
+it('separates selected Variant, actual private owner, real channel and side scroll',()=>{
+  const route={kind:'contacts'} as const;
+  const workspace={type:'contacts' as const,selectedVariantId:'same-name-A',conversationVariantId:'same-name-A',returnContext:{leftTab:'area',centerTab:'chat',rightTab:'spot',selectedVariantId:null,conversationVariantId:null}};
+  const first=nextPlayScene(owner(),'main',route,{conversationVariantId:'mirror',selectedVariantId:'mirror',workspace});
+  expect(first.chatOwner).toBe('same-name-A');
+  const second=nextPlayScene(owner(),'main',route,{conversationVariantId:null,workspace:{...workspace,selectedVariantId:'same-name-B',conversationVariantId:'same-name-B'}});
+  expect(compareNextPlayScenes(first,second)).toMatchObject({modeChanged:false,chatChanged:true,selectionChanged:true});
+  expect(nextPlayScrollKey(first,'next-contacts-left')).toBe(nextPlayScrollKey(second,'next-contacts-left'));
+  expect(nextPlayScrollKey(first,'next-contacts-right')).not.toBe(nextPlayScrollKey(second,'next-contacts-right'));
+  const channel=nextPlayScene(owner(),'main',route,{conversationVariantId:'same-name-A',workspace,storyReplay:{entryId:'story',owner:'same-name-A',replayId:'real-channel',isReplay:false,entries:[],chatTexts:[]}});
+  expect(compareNextPlayScenes(first,channel)).toMatchObject({modeChanged:false,chatChanged:true,selectionChanged:false});
+});

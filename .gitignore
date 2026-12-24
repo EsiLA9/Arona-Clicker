@@ -106,6 +106,8 @@
 !/tests/ui/workspace/next-play-scene.test.ts
 !/tests/ui/workspace/next-visual-image.test.ts
 !/tests/ui/workspace/next-area-page-integration.test.ts
+!/tests/ui/workspace/next-contacts-page-integration.test.ts
+!/tests/ui/workspace/next-contact-visual.test.ts
 !/tests/ui/workspace/editor-frame-geometry.test.ts
 !/tests/ui/workspace/entity-document-views.test.ts
 !/tests/ui/workspace/entity-document-close.test.ts

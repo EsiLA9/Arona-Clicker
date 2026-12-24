@@ -1,6 +1,6 @@
 # Task 0817 · 完成通讯录主图、联系人列表与未读提示
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,9 +28,11 @@
 
 ## 7. 工作项
 
-- [ ] 完成左栏通讯录主图与真实名单，能找到学生、识别未读并直接进入。
-- [ ] 核对第 6 节的可观察结果，记录证据及未覆盖情况。
+- [x] 完成左栏通讯录主图与真实名单，能找到学生、识别未读并直接进入。
+- [x] 核对第 6 节的可观察结果，记录证据及未覆盖情况。
 
 ## 8. 施工记录
 
-待施工。
+- 新 next-contacts-page.ts 的柔和粉色 hero 及明确返回按钮与左名单在同一圆角面板内。使用 contactGroups、characterFacts 的真实已获得/披露过滤与 Variant ID。未读徽标直接显示 readyStepCount（待交流/待送达），实际最后可读文本来自原流，未指定在线、人数及虚构学生。
+- 同名不同 Variant 用不同稳定 key。按学校/名单行同步变化，保留未改按钮及滚动；已有 SVG 装备/default group 优先、实际 Variant avatar Pic 使用既有 NextImageReadiness，缺/失败降级首字。两个位置复用相同 URL 原解码，不写入新资源加载器。主题色组和用户主题入口抽取为 contacts.ts 的 renderContactThemes，原 Legacy 与 Next 共用原权限判断、命令。
+- 实际 Chrome 正式联络点获得白子、星野、芹香，名单实际出现真实三人，白子 badge=1 与 actual ready=1 一致。选择后 badge 变为0，姓名高亮，其他角色不重挂；截图 game-contacts-*-03-roster.png、-04-shiroko.png。

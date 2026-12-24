@@ -5,6 +5,7 @@ import { isDirectUrl,isPicRef } from '../../../data-services/contracts/pic';
 import { compileContentTheme } from '../../../arona-clicker/services/presentation/next-theme-content';
 import { authoredLayers,normalizeLayerGeometry,safeImageUrl,type ResolvedLayer } from '../../presentation/next-surfaces';
 import type { UIContext } from '../../runtime/context';
+import { characterFacts } from '../../presentation/character-facts';
 
 export interface NextVisualLayer extends Omit<ResolvedLayer,'paint'|'id'> {
   key:string;
@@ -12,7 +13,7 @@ export interface NextVisualLayer extends Omit<ResolvedLayer,'paint'|'id'> {
 }
 export interface NextVisualStack {
   part:string;
-  entity:{kind:'area'|'spot'|'enhancement';id:string};
+  entity:{kind:'area'|'spot'|'enhancement'|'variant';id:string};
   source:string;
   hostId:string;
   opacity:number;
@@ -135,6 +136,7 @@ function resolveStack(part:string,entity:Entity,theme:ThemeDef|null|undefined,co
 /** Actual visible entity declaration, independently selected per component. No URL
  * query, decoding or DOM enters this projection. */
 export function buildNextVisualStacks(ctx:UIContext,entity:Entity,theme:ThemeDef|null|undefined,state:SurfaceState='default'):NextVisualStack[]{
+  if(entity.kind==='variant'&&!characterFacts(ctx.game,{kind:'variant',id:entity.id},'owned'))theme=undefined;
   const issues:Issue[]=[];
   const issue:Report=(code,path,refs=[])=>issues.push({code,ownerId:entity.id,path,refs});
   const raw=theme?qualifiedTheme(theme,issue):undefined;
@@ -145,4 +147,19 @@ export function buildNextVisualStacks(ctx:UIContext,entity:Entity,theme:ThemeDef
     [resolveStack('area-cover',entity,theme,compiled,['left.panel','global'],diagnostics,'default'),
      resolveStack('area-panorama',entity,theme,compiled,['centerPanel.area.main','left.panel','global'],diagnostics,'default')]:
     [resolveStack(entity.kind+':'+entity.id,entity,theme,compiled,['card','global'],diagnostics,state)];
+}
+
+/** A real owned Variant's avatar, independently addressed by its visible
+ * consumer. SVG composition colors take precedence; only a disclosed actual
+ * Pic reference can enter shared image readiness. Never probe a hidden asset. */
+export function buildNextVariantAvatarStack(ctx:UIContext,id:string,part:string):NextVisualStack|undefined {
+  const facts=characterFacts(ctx.game,{kind:'variant',id},'owned');
+  if(!facts||facts.avatarColors)return;
+  const picId=ctx.game.rosterSystem.getVariant(id)?.avatar;
+  if(!picId||(!isPicRef(picId)&&!(isDirectUrl(picId)&&safeImageUrl(picId))))return;
+  return {part,entity:{kind:'variant',id},source:'variant.avatar',hostId:'card',
+    opacity:1,cleared:false,issues:[],layers:[{
+      key:'avatar',paint:{kind:'image',picId,fit:'cover',position:[.5,.5]},
+      opacity:1,scale:1,rotation:0,repeat:'no-repeat',attachment:'scroll',size:'cover',position:[.5,.5],blendMode:'normal'
+    }]};
 }

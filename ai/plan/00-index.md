@@ -4,12 +4,12 @@
 
 | Task | 下一步 |
 | --- | --- |
-| [[ai/plan/task-0820-contacts-play-proof]] | 补全施工规格 |
-| [[ai/plan/task-0819-contacts-student-panel]] | 补全施工规格 |
-| [[ai/plan/task-0818-contacts-thread]] | 补全施工规格 |
-| [[ai/plan/task-0817-contacts-roster]] | 补全施工规格 |
-| [[ai/plan/task-0816-contacts-play-scene]] | 补全施工规格 |
-| [[ai/plan/task-0815-contacts-coverage]] | 补全施工规格 |
+| [[ai/plan/task-0820-contacts-play-proof]] | 人工体验验收 |
+| [[ai/plan/task-0819-contacts-student-panel]] | 人工体验验收 |
+| [[ai/plan/task-0818-contacts-thread]] | 人工体验验收 |
+| [[ai/plan/task-0817-contacts-roster]] | 人工体验验收 |
+| [[ai/plan/task-0816-contacts-play-scene]] | 人工体验验收 |
+| [[ai/plan/task-0815-contacts-coverage]] | 人工体验验收 |
 | [[ai/plan/task-0814-area-services-proof]] | 人工体验验收 |
 | [[ai/plan/task-0813-area-spot-inspector]] | 人工体验验收 |
 | [[ai/plan/task-0812-area-spot-gallery]] | 人工体验验收 |

@@ -9,7 +9,7 @@ const paintFields=[
   'border-top-width','border-top-style','border-top-color','border-right-width','border-right-style','border-right-color',
   'border-bottom-width','border-bottom-style','border-bottom-color','border-left-width','border-left-style','border-left-color','color'
 ];
-const paintSelector='[data-next-game-hud],[data-next-area-left],[data-next-area-center],[data-next-area-right],.next-area-hero,.next-area-mast,.next-area-chat-title,.chat-pane,.chat-stream,.next-area-facility-tabs,.resource-bar,.next-area-facility,.next-area-gallery-card,.next-area-enh-row,[data-next-image-part^="spot:"],[data-next-image-part^="spot-gallery:"],[data-next-image-part^="spot-detail:"],[data-next-image-part^="enhancement:"]';
+const paintSelector='[data-next-game-hud],[data-next-area-left],[data-next-area-center],[data-next-area-right],.next-area-hero,.next-area-mast,.next-area-chat-title,.chat-pane,.chat-stream,.next-area-facility-tabs,.resource-bar,.next-area-facility,.next-area-gallery-card,.next-area-enh-row,[data-next-image-part^="spot:"],[data-next-image-part^="spot-gallery:"],[data-next-image-part^="spot-detail:"],[data-next-image-part^="enhancement:"],.next-contact-hero,.next-contact-row,.next-contact-profile,[data-next-image-part^="contact-avatar:"],[data-next-image-part^="contact-summary-avatar:"]';
 const scrollSelector='[data-ui-scroll-key],[data-next-area-left],[data-next-area-center],[data-next-area-right]';
 const track=(r:DOMRect):Bounds=>({left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height});
 const overlap=(a:Bounds,b:Bounds):boolean=>Math.min(a.right,b.right)>Math.max(a.left,b.left)&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top);

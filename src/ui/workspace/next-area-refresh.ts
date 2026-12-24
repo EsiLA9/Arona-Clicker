@@ -1,3 +1,4 @@
+import { renderNextContactRegions } from '../components/character/next-contacts-page';
 import type { UIContext } from '../runtime/context';
 import type { NextPageRefresh, NextPagePart } from './game-page-renderers';
 import { renderNextAreaRegionsFromModel,renderFacilityRow,facilityFactShape,facilityPurchaseFacts,facilityOutput } from '../components/world/next-area-page';
@@ -102,12 +103,36 @@ function patchRightLedger(current:HTMLElement,next:HTMLElement,update:NextPageRe
   for(const row of existing.values()){update.beforeRemove(row);row.remove();}
   return true;
 }
+function patchContactRoster(current:HTMLElement,next:HTMLElement,update:NextPageRefresh):boolean{
+  const old=current.querySelector<HTMLElement>('[data-next-contacts-roster]'),fresh=next.querySelector<HTMLElement>('[data-next-contacts-roster]');
+  if(!old||!fresh)return false;
+  patchChild(current,next,'.next-contact-hero',update);
+  patchChild(current,next,'[data-next-contact-blocked]',update);
+  patchChild(current,next,'[data-next-contact-themes]',update);
+  const sync=(dest:HTMLElement,source:HTMLElement,group=false)=>{
+    const prior=new Map([...dest.children].map(n=>[(n as HTMLElement).dataset.uiKey,n as HTMLElement]));
+    for(const [i,item] of ([...source.children] as HTMLElement[]).entries()){
+      const key=item.dataset.uiKey,existing=prior.get(key);prior.delete(key);
+      let live=item;
+      if(existing){
+        const rows=group?existing.querySelector<HTMLElement>('[data-next-contact-rows]'):null;
+        const nextRows=group?item.querySelector<HTMLElement>('[data-next-contact-rows]'):null;
+        if(rows&&nextRows){sync(rows,nextRows);live=existing;}
+        else live=patchUnit(existing,item,update);
+      }else {dest.append(item);update.bindRegion(item);}
+      if(dest.children[i]!==live)dest.insertBefore(live,dest.children[i]??null);
+    }
+    for(const item of prior.values()){update.beforeRemove(item);item.remove();}
+  };
+  sync(old,fresh,true);return true;
+}
 function updateRegion(current:HTMLElement|null,markup:string,update:NextPageRefresh,resetScroll=false):void {
   if(!current)return;
   const next=current.cloneNode(false) as HTMLElement;next.innerHTML=markup;
   const focus=captureFocusWithin(current);
   const scrolls=new Map(Array.from(current.querySelectorAll<HTMLElement>('[data-ui-scroll-key]'),node=>[node.dataset.uiScrollKey,node.scrollTop]));
   if(current.hasAttribute('data-next-area-right')&&patchRightLedger(current,next,update)){}
+  else if(patchContactRoster(current,next,update)){}
   else if(patchAreaSections(current,next,update)){}
   else if(bindingShape(current)===bindingShape(next)&&sameSlots(current,next))patchEditorDOM(current,next,update.beforeRemove);
   else{update.beforeRemove(current);current.replaceChildren(...next.childNodes);update.bindRegion(current);}
@@ -206,6 +231,25 @@ function patchCenterFacts(root:HTMLElement,ctx:UIContext,model:NextAreaModel,upd
 }
 /** The classic chat owns its own updates; only mode/owner changes exchange the center subtree. */
 export function refreshNextAreaPage(root:HTMLElement,ctx:UIContext,update:NextPageRefresh):NextAreaModel {
+  if(update.route.kind==='contacts'){
+    const scene=update.scene,change=scene?compareNextPlayScenes(update.previousScene,scene):undefined;
+    const modeChanged=root.dataset.nextAreaMode!=='contacts';
+    const parts:NextPagePart[]=modeChanged?['left','center','right']:[...new Set<NextPagePart>([...(update.parts??['left','center','right']),...(change?.chatChanged||change?.selectionChanged?['left','center','right'] as const:[])])];
+    // The existing chat refresh owns the live stream; exchange the pane only on owner/channel entry.
+    const thread=root.querySelector<HTMLElement>('[data-next-contact-thread]');
+    const owner=update.state.workspace?.type==='contacts'?update.state.workspace.conversationVariantId??'':'';
+    const includeChat=modeChanged||update.includeChat===true||thread?.dataset.nextContactThread!==owner;
+    if(!includeChat&&parts.includes('center'))parts.splice(parts.indexOf('center'),1);
+    const fragments=renderNextContactRegions(ctx,update.state,includeChat,parts);
+    for(const part of parts){
+      const region=root.querySelector<HTMLElement>('[data-next-area-'+part+']');
+      if(part==='center'&&includeChat&&region){update.beforeRemove(region);region.innerHTML=fragments.center;update.bindRegion(region);}
+      else updateRegion(region,fragments[part],update);
+    }
+    setText(root.querySelector('[data-next-game-hud] h1'),'通讯录');
+    setAttr(root,'data-next-area-mode','contacts');setAttr(root,'data-next-area-id',fragments.areaId);setAttr(root,'data-next-area-focus','');
+    return fragments.model;
+  }
   const areaId=ctx.view.currentAreaId??'',mode=update.route.kind==='area'?'area':'chat',focusId=update.state.nextAreaSpotId??'';
   const change=update.scene?compareNextPlayScenes(update.previousScene,update.scene):undefined;
   const changedArea=change?.areaChanged??root.dataset.nextAreaId!==areaId;

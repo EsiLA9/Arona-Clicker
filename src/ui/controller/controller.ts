@@ -7,6 +7,7 @@ import { applyNextPagePaint, buildNextPagePaint, buildNextEntityPaint, paintNext
 import { nextPlayOwnerKey, nextPlayScene, compareNextPlayScenes, nextPlayScrollKey, type NextPlayScene } from '../workspace/next-play-scene';
 import { NextAreaVisualRuntime } from '../workspace/next-area-visual';
 import { NextPlayMotion } from '../workspace/next-play-motion';
+import { renderNextContactRegions, nextContactValid } from '../components/character/next-contacts-page';
 import { buildNextAreaModel } from '../components/world/next-area-model';
 import { bindNextGameHud } from '../components/shared/next-game-hud';
 import { ConsumerThemeCache } from '../presentation/next-consumer-bindings';
@@ -202,7 +203,7 @@ import {
 /** A trusted pointer intent only survives until its actual target commits.
  * It may cross the controller's batched refresh; it never drives a command. */
 type NextMotionIntent={x:number;y:number;expiresAt:number;kind:'travel'|'scene'|'appearance';
-  areaId?:string;mode?:'chat'|'area'|'contacts';focusId?:string};
+  areaId?:string;mode?:'chat'|'area'|'contacts';focusId?:string;selectedVariantId?:string};
 interface NextGamePageScope {
   readonly cache:ConsumerThemeCache;
   readonly ownerKey:string;
@@ -1072,6 +1073,7 @@ export class UIController {
 
   /** Refresh only the visible Character columns bound to this owner. */
   refreshCharacterColumns(variantId: string): boolean {
+    if(this.isNextAreaPageMounted()&&this.panelState.workspace?.type==='contacts')return this.refreshMountedNextGamePage(undefined,['left','right']);
     const entries = this.visibleColumnEntries('character').filter(({ root }) =>
       root.dataset.columnBinding === variantId && Boolean(root.querySelector('[data-character-owner]')));
     return entries.length > 0 && this.refreshSemanticColumns(entries, createThemedUIContext(this));
@@ -1182,6 +1184,7 @@ export class UIController {
     const kind = entityKey.slice(0, separator);
     const id = entityKey.slice(separator + 1);
     if(this.isNextAreaPageMounted()){
+      if(kind==='variant'&&this.panelState.workspace?.type==='contacts')return this.refreshMountedNextGamePage(undefined,['left','right']);
       if(kind==='area'){
         if(this.game.getView().currentAreaId===id)return this.refreshMountedNextGamePage(undefined,['left','center']);
         if(this.game.reachableAreaIds().includes(id))return this.refreshMountedNextGamePage(undefined,['left']);
@@ -1351,7 +1354,7 @@ export class UIController {
     const areaRoot=this.isNextAreaPageMounted()?this.mountedNextPage?.root:undefined;
     if(areaRoot){
       const hadChat=areaRoot.querySelector('[data-chat-owner]');
-      this.refreshMountedNextGamePage(undefined,['left','center']);
+      this.refreshMountedNextGamePage(undefined,this.panelState.workspace?.type==='contacts'?['left','center','right']:['left','center']);
       if(hadChat?.isConnected&&areaRoot.querySelector('[data-chat-owner]'))chatRoots.push({id:'next-game-chat',root:areaRoot});
     }
     if (!chatRoots.length) return;
@@ -3143,6 +3146,10 @@ export class UIController {
   workspaceLocation(): WorkspaceLocation {
     return {
       route: this.currentWorkspaceRoute(),
+      nextAreaSpotId:this.panelState.nextAreaSpotId,
+      nextAreaEnhancementId:this.panelState.nextAreaEnhancementId,
+      areaReturn:this.currentWorkspaceRoute().kind==='area'?this.panelState.workspaceNavigation?.returnTo:undefined,
+      contactsReturn:this.panelState.workspace?.type==='contacts'?this.panelState.workspace.returnContext:undefined,
       leftTab: this.panelState.leftTab,
       centerTab: this.panelState.centerTab,
       rightTab: this.panelState.rightTab,
@@ -4705,19 +4712,16 @@ hasUnsubmittedAuthorInput(): boolean {
     const targetNavigation = navigation.returnTo
       ? backWorkspaceNavigation(navigation)
       : { current: normalizeWorkspaceRoute(returnContext.route) };
-    const targetRoute = targetNavigation.current;
+    const savedRoute = targetNavigation.current;
+    const targetRoute:WorkspaceRoute = savedRoute.kind==='area'&&savedRoute.areaId!==this.game.getView().currentAreaId?{kind:'game'}:savedRoute;
     if (targetRoute.kind === 'contacts') {
       this.panelState.workspace = {
         type: 'contacts',
         selectedVariantId: returnContext.selectedVariantId,
         conversationVariantId: returnContext.conversationVariantId,
-        returnContext: {
-          route: { kind: 'game' },
-          leftTab: returnContext.leftTab,
-          centerTab: returnContext.centerTab,
-          rightTab: returnContext.rightTab,
-          selectedVariantId: returnContext.selectedVariantId,
-          conversationVariantId: returnContext.conversationVariantId,
+        returnContext: returnContext.contactsReturn??{
+          route:{kind:'game'},leftTab:'area',centerTab:'chat',rightTab:'spot',
+          selectedVariantId:null,conversationVariantId:null
         },
       };
       this.panelState.service = 'game';
@@ -4726,7 +4730,7 @@ hasUnsubmittedAuthorInput(): boolean {
       this.panelState.rightTab = 'character';
       this.panelState.selectedVariantId = returnContext.selectedVariantId;
       this.panelState.conversationVariantId = returnContext.conversationVariantId;
-      this.panelState.workspaceNavigation = createWorkspaceNavigation(targetRoute);
+      this.panelState.workspaceNavigation = createWorkspaceNavigation(targetRoute,this.panelState.workspace.returnContext);
     } else if (targetRoute.kind === 'story') {
       this.panelState.workspace = {
         type: 'story',
@@ -4760,26 +4764,19 @@ hasUnsubmittedAuthorInput(): boolean {
       this.panelState.selectedVariantId = returnContext.selectedVariantId;
       this.panelState.conversationVariantId = returnContext.conversationVariantId;
       this.panelState.service = targetRoute.kind === 'service' ? targetRoute.page : 'game';
-      this.panelState.workspaceNavigation = createWorkspaceNavigation(targetRoute);
+      this.panelState.workspaceNavigation = createWorkspaceNavigation(targetRoute,targetRoute.kind==='area'?returnContext.areaReturn:undefined);
+      this.panelState.nextAreaSpotId=targetRoute.kind==='area'?returnContext.nextAreaSpotId:undefined;
+      this.panelState.nextAreaEnhancementId=returnContext.nextAreaEnhancementId;
     }
     this.panelState.storyGate = null;
-    if (targetRoute.kind === 'game' || targetRoute.kind === 'contacts') this.commands.activateStorySpace(this.panelState.conversationVariantId);
-    this.refreshTheme();
+    if (targetRoute.kind === 'game' || targetRoute.kind === 'contacts' || targetRoute.kind==='area') this.commands.activateStorySpace(this.panelState.conversationVariantId);
+    if(!this.isNextAreaPageMounted()||!isNextPlayPage(this.resolveGamePage()))this.refreshTheme();
     this.render();
   }
 
   private createWorkspaceReturnContext(): WorkspaceReturnContext {
     const current = this.panelState.workspace;
-    if (current?.type === 'contacts') {
-      return {
-        route: { kind: 'contacts' },
-        leftTab: 'area',
-        centerTab: 'chat',
-        rightTab: 'character',
-        selectedVariantId: current.selectedVariantId,
-        conversationVariantId: current.conversationVariantId,
-      };
-    }
+    if (current?.type === 'contacts'||this.currentWorkspaceRoute().kind==='area') return this.workspaceLocation();
     if (current?.type === 'story') {
       return {
         route: { kind: 'story', sessionId: current.conversationOwner ?? undefined },
@@ -4833,12 +4830,12 @@ hasUnsubmittedAuthorInput(): boolean {
     const workspace = this.panelState.workspace?.type === 'contacts' && !this.panelState.storyReplay?.completed
       ? this.panelState.workspace
       : this.openContactsWorkspace(variantId, false);
-    this.commands.activateStorySpace(variantId);
     workspace.selectedVariantId = variantId;
     workspace.conversationVariantId = variantId;
     this.panelState.selectedVariantId = variantId;
     this.panelState.conversationVariantId = variantId;
     this.panelState.rightTab = 'character';
+    this.commands.activateStorySpace(variantId);
   }
 
   /** 进入正式 StoryWorkspace；owner 只作为对话 sandbox key。 */
@@ -4960,6 +4957,11 @@ hasUnsubmittedAuthorInput(): boolean {
       if(resume.scene.owner!==this.nextGameOwner()||resume.scene.areaId!==areaId)this.nextPlayResume=undefined;
       else if(route.kind==='area'&&!state.nextAreaSpotId&&resume.scene.mode==='area')state.nextAreaSpotId=resume.scene.focusId||undefined;
     }
+    if(route.kind==='contacts'&&state.workspace?.type==='contacts'&&!state.storyReplay?.replayId){
+      const ctx=createUIContext(this.game),w=state.workspace;
+      if(w.selectedVariantId&&!nextContactValid(ctx,w.selectedVariantId))w.selectedVariantId=state.selectedVariantId=null;
+      if(w.conversationVariantId&&!nextContactValid(ctx,w.conversationVariantId)){w.conversationVariantId=state.conversationVariantId=null;this.commands.activateStorySpace(null);}
+    }
     const spotId=state.nextAreaSpotId;
     if(spotId){
       const spot=this.game.world.spots.get(spotId);
@@ -5022,7 +5024,7 @@ hasUnsubmittedAuthorInput(): boolean {
       const scope=this.mountedNextPage;
       if(!scope||scope.root!==root||!event.isTrusted)return;
       scope.origin=undefined;
-      const target=event.target instanceof Element?event.target.closest<HTMLButtonElement>('button[data-next-spot-focus],button[data-next-spot-back],button[data-area-workspace-open],button[data-area-workspace-leave],button[data-area],button[data-workspace-navigation="contacts"],button[data-entity-presentation-select]'):null;
+      const target=event.target instanceof Element?event.target.closest<HTMLButtonElement>('button[data-next-spot-focus],button[data-next-spot-back],button[data-area-workspace-open],button[data-area-workspace-leave],button[data-area],button[data-workspace-navigation="contacts"],button[data-contacts-workspace-leave],button[data-select-variant],button[data-entity-presentation-select]'):null;
       if(!target||target.disabled||target.getAttribute('aria-disabled')==='true'||event.detail===0)return;
       const point={x:event.clientX,y:event.clientY,expiresAt:Date.now()+1500};
       // The game batches visible updates after a command. Clear on the next
@@ -5030,8 +5032,10 @@ hasUnsubmittedAuthorInput(): boolean {
       if(target.dataset.area)scope.origin={...point,kind:'travel',areaId:target.dataset.area};
       else if(target.hasAttribute('data-entity-presentation-select'))scope.origin={...point,kind:'appearance'};
       else{
-        const mode=target.dataset.workspaceNavigation==='contacts'?'contacts':target.hasAttribute('data-area-workspace-leave')?'chat':'area';
-        scope.origin={...point,kind:'scene',mode,focusId:target.dataset.nextSpotFocus??''};
+        const returning=target.hasAttribute('data-contacts-workspace-leave')&&this.panelState.workspace?.type==='contacts'?this.panelState.workspace.returnContext:undefined;
+        const returningArea=returning&&typeof returning.route==='object'&&returning.route.kind==='area';
+        const mode=target.dataset.workspaceNavigation==='contacts'||target.hasAttribute('data-select-variant')?'contacts':returning?returningArea?'area':'chat':target.hasAttribute('data-area-workspace-leave')?'chat':'area';
+        scope.origin={...point,kind:'scene',mode,focusId:returningArea?returning.nextAreaSpotId??'':target.dataset.nextSpotFocus??'',selectedVariantId:target.dataset.selectVariant};
       }
     };
     root.addEventListener('click',capture,true);root.addEventListener('click',click);
@@ -5074,20 +5078,21 @@ hasUnsubmittedAuthorInput(): boolean {
     const previous=scope.scene;
     const scene=play?nextPlayScene(scope.ownerKey,this.game.getView().currentAreaId,page.route,this.panelState):undefined;
     const changes=scene?compareNextPlayScenes(previous,scene):undefined;
-    const newChat=scene?.mode==='chat'&&!!(changes?.modeChanged||changes?.areaChanged||changes?.chatChanged);
+    const newChat=scene?.mode!=='area'&&!!(changes?.modeChanged||changes?.areaChanged||changes?.chatChanged);
     // Capture the previous visual surfaces before ANY navigation markup changes.
     // Do not let the visual commit capture an already-replaced Area.
     if(changes?.sceneChanged)scope.motion?.cancel();
     const intent=scope.origin&&Date.now()<=scope.origin.expiresAt?scope.origin:undefined;
     const matched=scene&&intent&&(intent.kind==='travel'&&changes?.areaChanged&&scene.areaId===intent.areaId
-      ||intent.kind==='scene'&&scene.mode===intent.mode&&scene.focusId===intent.focusId);
+      ||intent.kind==='scene'&&scene.mode===intent.mode&&scene.focusId===intent.focusId&&(!intent.selectedVariantId||intent.selectedVariantId===scene.selectedVariantId));
     const origin=changes?.sceneChanged?(matched?intent:undefined):intent?.kind==='appearance'?intent:undefined;
     if(changes?.sceneChanged||!intent)scope.origin=undefined;
-    const outgoing=changes?.areaChanged&&previous&&origin?scope.motion?.capture(origin):undefined;
+    const contactsModeChange=!!changes?.modeChanged&&(scene?.mode==='contacts'||previous?.mode==='contacts');
+    const outgoing=(changes?.areaChanged||contactsModeChange)&&previous&&origin?scope.motion?.capture(origin):undefined;
     if(changes?.sceneChanged&&previous){
       for(const node of root.querySelectorAll<HTMLElement>('[data-ui-scroll-key]'))
         scope.scrolls.set(nextPlayScrollKey(previous,node.dataset.uiScrollKey!),node.scrollTop);
-      if(previous.mode==='chat'&&(changes.modeChanged||changes.areaChanged||changes.chatChanged)){
+      if(previous.mode!=='area'&&(changes.modeChanged||changes.areaChanged||changes.chatChanged)){
         this.scroll.captureChat(root);this.scroll.releaseChat(root);
       }
       if(changes.areaChanged){
@@ -5101,7 +5106,7 @@ hasUnsubmittedAuthorInput(): boolean {
     if(newChat)this.syncStoryForPageRender();
     const context=ctx??this.createNextGamePageContext();
     const model=page.implementation.refresh!(root,context,{
-      state:this.panelState,route:page.route,parts:changes?.areaChanged||changes?.modeChanged?undefined:changes?.focusChanged?['center','right']:parts,
+      state:this.panelState,route:page.route,parts:changes?.areaChanged||changes?.modeChanged||changes?.chatChanged||changes?.selectionChanged?undefined:changes?.focusChanged?['center','right']:parts,
       previousScene:previous,scene,includeChat:newChat,factsOnly:factsOnly&&!changes?.sceneChanged,
       beforeRemove:node=>this.popovers.dismissBeforeRootMutation(node),
       bindRegion:node=>this.bindColumnActions(node),
@@ -5125,8 +5130,8 @@ hasUnsubmittedAuthorInput(): boolean {
       }
       scope.motion?.reconcile();
       if(outgoing)scope.motion?.playWave(outgoing);
-      else if(origin&&previous&&!changes?.areaChanged&&(changes?.modeChanged||changes?.focusChanged)){
-        const detail=root.querySelector<HTMLElement>('.next-area-detail-body')??root.querySelector<HTMLElement>('.next-area-chat-title');
+      else if(origin&&previous&&!changes?.areaChanged&&(changes?.modeChanged||changes?.focusChanged||changes?.chatChanged||changes?.selectionChanged)){
+        const detail=root.querySelector<HTMLElement>('.next-area-detail-body')??root.querySelector<HTMLElement>('.next-contact-profile')??root.querySelector<HTMLElement>('.next-area-chat-title');
         if(detail)scope.motion?.playLocal(detail);
       }
       scope.scene=scene;
@@ -5266,7 +5271,7 @@ hasUnsubmittedAuthorInput(): boolean {
     if(!scope||!page||!this.root.contains(page)||this.gamePageRenderer!=='next')return;
     const ctx=context??this.createNextGamePageContext();
     if(scope.visual){
-      scope.visual.update(ctx,scope.visualInitialized?undefined:buildNextAreaModel(ctx,this.panelState,{parts:['right']}),{origin:scope.origin?.kind==='appearance'&&Date.now()<=scope.origin.expiresAt?scope.origin:undefined});
+      scope.visual.update(ctx,scope.visualInitialized?undefined:scope.scene?.mode==='contacts'?renderNextContactRegions(ctx,this.panelState,false).model:buildNextAreaModel(ctx,this.panelState,{parts:['right']}),{origin:scope.origin?.kind==='appearance'&&Date.now()<=scope.origin.expiresAt?scope.origin:undefined});
       scope.motion?.reconcile();
       scope.visualInitialized=true;
     }

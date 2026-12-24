@@ -1,3 +1,4 @@
+import { renderNextContactRegions } from '../character/next-contacts-page';
 import type { UIContext } from '../../runtime/context';
 import type { PanelState } from '../shared/app-shell';
 import type { WorkspaceRoute } from '../../workspace/workspace-router';
@@ -206,10 +207,11 @@ function renderMiddle(ctx:UIContext,model:Model,state:PanelState,mode:'chat'|'ar
 }
 
 export interface NextAreaRegions {
-  model:Model;areaId:string;title:string;mode:'chat'|'area';left:string;center:string;right:string;
+  model:Model;areaId:string;title:string;mode:'chat'|'area'|'contacts';left:string;center:string;right:string;
 }
 /** Fragments for the host's selective update; chat fragment is never a second conversation implementation. */
 export function renderNextAreaRegions(ctx:UIContext,state:PanelState,route:WorkspaceRoute,includeChat=true,parts?:readonly NextPagePart[]):NextAreaRegions {
+  if(route.kind==='contacts')return renderNextContactRegions(ctx,state,includeChat,parts);
   return renderNextAreaRegionsFromModel(ctx,state,route,buildNextAreaModel(ctx,state,{parts}),includeChat,parts);
 }
 export function renderNextAreaRegionsFromModel(ctx:UIContext,state:PanelState,route:WorkspaceRoute,model:Model,includeChat=true,parts?:readonly NextPagePart[]):NextAreaRegions {
