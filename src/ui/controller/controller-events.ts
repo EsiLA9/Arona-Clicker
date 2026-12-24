@@ -276,8 +276,12 @@ export function bindEvents(ctrl: UIController): () => void {
       pendingResources.clear();
       ctrl.applyUIBehavior('resource.value', key, 'fact.resource');
       ctrl.applyUIBehavior('spot.click', '*', 'fact.click-availability');
-      if (ctrl.started && ctrl.game.reachableAreaIds().some(areaId => ctrl.game.world.areas.get(areaId)?.enterCondition)) {
-        ctrl.refreshCurrentAreaNav('resource-area-gates');
+      if (ctrl.started) {
+        const gates=ctrl.game.reachableAreaIds().some(areaId => ctrl.game.world.areas.get(areaId)?.enterCondition);
+        // Match the price/shortage projection to the same coalesced resource wave
+        // as its balance. The retained ledger patches only the affected rows.
+        if(ctrl.isNextAreaPageMounted())ctrl.refreshMountedNextGamePage(undefined,gates?['left','right']:['right']);
+        else if(gates)ctrl.refreshCurrentAreaNav('resource-area-gates');
       }
     });
   }

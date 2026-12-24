@@ -36,3 +36,7 @@
 - 复用正式 area 路由，PanelState.nextAreaSpotId 只是临时视图选择。图贴顶，左右两端的回聊天（聚焦时为返回区域）与校园地图分别同通讯录角钮高度和上边距；小按钮只斜切底板 7°，内容正立，描边跟随。
 - 右设施行的 Lv. 来自真实 spotLevels。点击只进入/切换中栏详情，详情复用 renderSpotCard 和实际设施操作。退回先去掉聚焦，再回聊天；切区、未揭示目标、故事占用不会让陈旧聚焦继续留在屏内。
 - Chrome 确认直接聚焦不购买、点正式升级实际提交信用点制造机 Lv.1→Lv.2、打开/关闭正式招募服务（未执行抽卡），再次聚焦和二级返回、地图及滚动稳定。与同视口真实原型比较后的截图见 game-page-renderers-area-04-detail.png、area-06-facility-owned.png、area-17-prototype-detail.png。
+
+### 体验反馈补修
+右栏改为原型的较大设施行，标题聚焦、真实支付和服务控制互相独立。复用正式设施服务动作投影及支付报价，单/多支付沿用原命令和确认窗。生产输出与可买/短缺随实际资源更新；右栏使用既有设施 ID 按行修补，不因其它设施揭示或支付短缺变化而整栏重绑。
+新增 tests/ui/workspace/next-area-facility.test.ts：真实 GameInstance 由 0 至 70 揭示其它设施、至 100 具备支付资格时，信用点制造机原按钮及流节点保持不变；单/多方案实际扣减验证。真实浏览器截图更新为 game-page-renderers-area-03b-facility-row-lv1.png、area-03c-facility-row-lv2.png 及 area-03d-facility-row-service.png（同前缀）。

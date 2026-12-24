@@ -2,17 +2,32 @@ import type { BackgroundLayerDef, ThemeDef } from '../../../engine/types/theme';
 import type { UIContext } from '../../runtime/context';
 import type { PanelState } from '../shared/app-shell';
 import { resolveEntityPresentation } from '../presentation/entity-presentation';
-import { getAreaReveal, getSpotReveal } from '../tooltip/tooltip';
+import { getAreaReveal, getSpotReveal, getSpotYieldBreakdown } from '../tooltip/tooltip';
 import { getForegroundInteractionStatus } from '../../workspace/foreground-interaction';
 import { travelErrorText } from '../shared/errors';
 import { safeImageUrl } from '../../presentation/next-surfaces';
 
+import type { PaymentOptionView } from '../../../arona-clicker/services/economy/payment-service';
+import type { SpotPaymentAction } from '../../../arona-clicker/contracts/world/spot-query';
+
+export interface NextSpotPurchase {
+  action: SpotPaymentAction;
+  options: readonly PaymentOptionView[];
+  enabled: boolean;
+  blockedReason?: string;
+}
+export interface NextAreaSpot {
+  id: string; name: string; description: string; level?: number; status: string;
+  utilityKnown: boolean; owned: boolean; global?: boolean; image?: NextAreaImage;
+  outputs?: readonly {resource:string;amount:number}[];
+  purchase?: NextSpotPurchase;
+}
 export interface NextAreaImage { url: string; opacity: number }
 export interface NextAreaModel {
   area?: { id: string; name: string; description: string; initName: string; image?: NextAreaImage };
   overviewAllowed: boolean;
   destinations: { id: string; name: string; current: boolean; locked: boolean; reason?: string; method?: string }[];
-  spots: { id: string; name: string; description: string; level?: number; status: string; utilityKnown: boolean; owned: boolean; global?: boolean; image?: NextAreaImage }[];
+  spots: NextAreaSpot[];
   stories: { id: string; title: string; blocked: boolean }[];
   map?: { areaId: string; blocked: boolean };
   collectedMapIndex?: number;
@@ -97,14 +112,31 @@ export function buildNextAreaModel(ctx: UIContext, state: ForegroundState): Next
     const utilityKnown = nameKnown && info.utilityKnown;
     const display = nameKnown ? resolveEntityPresentation(ctx, 'spot', id) : undefined;
     const owned = info.stage === 'owned';
+    const level = view.spotLevels[id] ?? 0;
+    const action: SpotPaymentAction = owned ? 'upgrade' : 'unlock';
+    const max = utilityKnown ? game.spot.getEffectiveMaxLevel(id) : undefined;
+    const atCap = utilityKnown && owned && max !== undefined && level >= max;
+    // One authoritative quote per row; no forward simulation or inferred unit cost.
+    const options = utilityKnown && !atCap ? game.spot.getPaymentOptions(id, action) : [];
+    const levelCondition = utilityKnown && owned ? spot.levelUpgrades?.find(row=>row.level===level+1)?.condition : undefined;
+    const levelConditionMet = !levelCondition || game.conditionSystem.evaluateGroup(levelCondition,game.state);
+    const enabled = result.overviewAllowed && levelConditionMet && (owned || info.stage === 'purchaseable')
+      && options.some(option => option.status === 'available');
+    // The formal command rechecks this existing authored level condition and quote.
+    const blockedReason = !result.overviewAllowed ? '请先完成当前剧情操作'
+      : !owned && info.stage !== 'purchaseable' ? '尚未解锁' : !levelConditionMet ? '升级条件未满足'
+        : options.some(option=>option.status==='available') ? undefined
+          : options.some(option=>option.status==='insufficient') ? '支付材料不足' : '支付条件未满足';
     result.spots.push({
       id,
       name: nameKnown ? display?.name ?? spot.name : '未知设施',
       description: utilityKnown ? display?.description ?? spot.description : '',
-      level: utilityKnown ? view.spotLevels[id] ?? 0 : undefined,
-      status: (spot.global && utilityKnown ? '全局共享 · ' : '') + (owned ? '已启用' : !utilityKnown ? '信息未揭示' : info.stage === 'purchaseable' ? '可解锁' : '尚未解锁'),
+      level: utilityKnown ? level : undefined,
+      status: (spot.global && utilityKnown ? '全局共享 · ' : '') + (atCap ? '已满级' : owned ? '已启用' : !utilityKnown ? '信息未揭示' : info.stage === 'purchaseable' ? '可解锁' : '尚未解锁'),
       utilityKnown, owned, global: utilityKnown && spot.global || undefined,
       image: utilityKnown ? illustration(ctx, display ? display.theme : spot.theme, 'spot') : undefined,
+      outputs: utilityKnown ? getSpotYieldBreakdown(ctx,spot).outputs : undefined,
+      purchase: utilityKnown && options.length ? {action,options,enabled,blockedReason} : undefined,
     });
   }
 

@@ -2,7 +2,7 @@ import { NextThemeSession } from './next-theme-session';
 import type { Recipe, Slot } from '../../engine/theme-next';
 import { ThemeTool } from './theme-lab';
 import { withRecipePalette } from './theme-lab-draft';
-import { gamePageKey, selectGamePage, type GamePageResolution, type GamePagePreference, type NextPagePart } from '../workspace/game-page-renderers';
+import { gamePageKey, selectGamePage, readGamePagePreference, rememberGamePagePreference, type GamePageResolution, type GamePagePreference, type NextPagePart } from '../workspace/game-page-renderers';
 import { applyNextPagePaint, buildNextPagePaint, paintNextPagePortal } from '../workspace/game-page-theme';
 import { bindNextGameHud } from '../components/shared/next-game-hud';
 import { ConsumerThemeCache } from '../presentation/next-consumer-bindings';
@@ -4887,7 +4887,7 @@ hasUnsubmittedAuthorInput(): boolean {
   openUserThemeEditor(): void { openUserThemeEditorImpl(this); }
 
   /** Player preference, actually mounted page and independent editor experiment. */
-  gamePagePreference:GamePagePreference='legacy';
+  gamePagePreference:GamePagePreference=readGamePagePreference();
   private mountedGamePage?:GamePageResolution;
   private mountedPageNavigation?:Pick<PanelState,'service'|'workspace'|'workspaceNavigation'|'leftTab'|'centerTab'|'rightTab'|'selectedVariantId'|'conversationVariantId'|'nextAreaSpotId'>;
   private editorNextPreference=false;
@@ -5078,6 +5078,7 @@ hasUnsubmittedAuthorInput(): boolean {
         publishLegacyTheme(this,selector?this.selectorPage.currentTheme()??uiTheme(this):uiTheme(this));
       }else this.renderApp();
     }catch(error){this.gamePagePreference=previous;this.reflectGamePageMode();throw error;}
+    rememberGamePagePreference(preference);
   }
   requestThemeRecipe(recipe?: Recipe, palette?:readonly Slot[]):void {
     if(this.destroyed){if(recipe)throw Error('当前页面已关闭');return;}

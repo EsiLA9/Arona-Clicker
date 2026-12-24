@@ -67,6 +67,8 @@ describe('Next current area projection consumes the real game read model', () =>
       expect(model.spots.find(s => s.id === desk)).toMatchObject({name: '未知设施', description: '', utilityKnown: false, owned: false});
       expect(model.spots.find(s => s.id === desk)?.level).toBeUndefined();
       expect(model.spots.find(s => s.id === desk)?.image).toBeUndefined();
+      expect(model.spots.find(s => s.id === desk)?.purchase).toBeUndefined();
+      expect(model.spots.find(s => s.id === desk)?.outputs).toBeUndefined();
       const gated = buildNextAreaModel(ctx, { ...state, storyGate: {storyId: 'base:activestory:schale_welcome', owner: null, mode: 'active'} });
       expect(gated.overviewAllowed).toBe(false);
       expect(gated.map?.blocked).toBe(true);

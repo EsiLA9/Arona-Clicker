@@ -84,6 +84,64 @@ export async function runGameAreaHeroProof(api, {screenshot,prefer,openTheme}) {
   if(probe.content>probe.height+1&&scrolled!==probe.top)assert.ok(Math.abs(retained.top-scrolled)<2,'normal tick displaced a user scroll');
   await screenshot('area-03-tick-retained',{...await state(),probe,scrolled,retained});
 
+  // The facility article is a view with independent action controls, not an
+  // oversized compound button. Read geometry and real economy quotes in situ.
+  const purchase='[data-next-area-right] [data-upgrade='+JSON.stringify(printer)+']';
+  const service='[data-next-area-right] [data-open-spot-gacha='+JSON.stringify(printer)+']';
+  const facilityEvidence=()=>evaluate(`(()=>{
+    const id='base:spot:credit_printer',level=__ui.game.state.spotLevels[id]??0;
+    const head=document.querySelector('[data-next-area-right] [data-next-spot-focus="'+id+'"]'),article=head.closest('article.next-area-facility');
+    const art=article.querySelector('.next-area-facility-symbol'),price=article.querySelector('[data-upgrade]'),
+      actions=article.querySelector('.next-area-facility-actions'),produce=article.querySelector('.next-area-facility-output');
+    const rect=e=>e?.getBoundingClientRect().toJSON();
+    return {article:rect(article),head:rect(head),art:rect(art),priceRect:rect(price),actions:rect(actions),
+      separate:head.tagName==='BUTTON'&&!head.contains(price)&&!price.contains(head)&&!article.querySelector('button button'),
+      level:article.querySelector('.next-area-facility-title b')?.textContent,productionText:produce?.textContent,
+      priceText:price.textContent,priceEnabled:!price.disabled,skew:getComputedStyle(price,'::before').transform,
+      radius:getComputedStyle(price,'::before').borderRadius,buttonTransform:getComputedStyle(price).transform,
+      output:__ui.game.gameNumSystem.evaluateSpotYields(id,__ui.game.state),
+      quote:__ui.game.spot.getPaymentOptions(id,level?'upgrade':'unlock'),
+      selected:head.getAttribute('aria-pressed'),levelValue:level};
+  })()`);
+  function assertFacility(row){
+    assert.ok(row.article.height>=95&&Math.abs(row.art.width-56)<1&&Math.abs(row.art.height-49)<1,'facility row/art geometry');
+    assert.ok(row.separate&&row.actions.y>=row.head.bottom-1&&row.priceRect.y>=row.actions.y-1,'purchase and title are not independent ordered regions');
+    assert.equal(row.level,'Lv.'+row.levelValue,'displayed level does not match real facility');
+    assert.ok(Math.abs(Number(row.skew.split(',')[2])+Math.tan(7*Math.PI/180))<.001,'facility purchase face is not right-skewed 7 degrees');
+    assert.ok(parseFloat(row.radius)>0&&row.buttonTransform==='none','price content is skewed or has no rounded face');
+    const quote=row.quote.find(q=>q.status==='available'||q.status==='insufficient');
+    assert.ok(quote,'formal payment quote unavailable');
+    for(const cost of quote.costs)assert.ok(row.priceText.includes(String(cost.required)),'missing real quote: '+JSON.stringify(cost));
+    const output=row.output['base:resource:credit'];
+    assert.ok(output>0&&row.productionText?.includes(String(output))&&row.productionText.includes('/t'),'displayed continuous output disagrees with real production');
+  }
+  if((await state()).level===0){
+    await clickVisible(purchase);
+    await wait(()=>evaluate('__ui.game.state.spotLevels['+JSON.stringify(printer)+']===1'),'right-side free printer unlock did not commit');
+    await expect('game','next','next',main);
+  }
+  assert.equal((await state()).level,1,'expected real basic printer at Lv.1');
+  const rowBefore=await facilityEvidence();assertFacility(rowBefore);
+  assert.equal(rowBefore.selected,'false');
+  await screenshot('area-03b-facility-row-lv1',{...await state(),rowBefore});
+  // Wait for the actual engine quote/visible button, not an invented balance.
+  await wait(()=>visible(purchase),'real production did not reach the next upgrade price',30000);
+  await clickVisible(purchase);
+  await wait(()=>evaluate('__ui.game.state.spotLevels['+JSON.stringify(printer)+']===2'),'right-side printer upgrade did not commit');
+  const afterUpgrade=await expect('game','next','next',main);
+  const rowAfter=await facilityEvidence();assertFacility(rowAfter);
+  assert.equal(rowAfter.selected,'false','buying implicitly selects the facility');
+  assert.ok(!await visible('[data-next-spot-back]'),'buying implicitly opened area detail');
+  assert.notDeepEqual(rowAfter.output,rowBefore.output,'real upgrade did not change production projection');
+  await screenshot('area-03c-facility-row-lv2',{...afterUpgrade,rowBefore,rowAfter});
+  await clickVisible(service);
+  await wait(()=>visible('.app-modal[data-modal-template="spot-gacha"] .modal-panel'),'right-side real recruitment service did not open');
+  await screenshot('area-03d-facility-row-service',await state());
+  await clickVisible('.app-modal[data-modal-template="spot-gacha"] .modal-close');
+  await wait(async()=>!await visible('.app-modal[data-modal-template="spot-gacha"]'),'service did not close');
+  await expect('game','next','next',main);
+  assert.equal((await facilityEvidence()).selected,'false','service implicitly focused its facility');
+
   await clickVisible(areaButton(main));
   await expect('area','next','next',main);
   const toolbar=await evaluate(`(()=>{const rect=s=>document.querySelector(s)?.getBoundingClientRect().toJSON();
@@ -102,22 +160,7 @@ export async function runGameAreaHeroProof(api, {screenshot,prefer,openTheme}) {
   assert.ok(await visible('.next-area-spot-detail [data-ui-spot-card='+JSON.stringify(printer)+']'),'wrong facility detail');
   assert.equal(viewed.level,old.level,'opening a facility implicitly bought it');
   await screenshot('area-05-facility-focus',viewed);
-  const purchase='[data-upgrade='+JSON.stringify(printer)+']';
-  assert.ok(viewed.level<=1,'fresh office unexpectedly starts above level 1');
-  if(viewed.level===1){
-    await wait(()=>evaluate("Number(document.querySelector('[data-resource=\"base:resource:credit\"]')?.textContent?.replaceAll(',',''))>=100"),'real production did not reach the next upgrade price',15000);
-  }
-  await clickVisible(purchase);
-  await wait(()=>evaluate('__ui.game.state.spotLevels['+JSON.stringify(printer)+']==='+String(viewed.level+1)),'real printer purchase/upgrade was not committed');
-  const owned=await state();
-  assert.equal(owned.level,viewed.level+1);
-  await screenshot('area-06-facility-owned',owned);
-  const service='[data-open-spot-gacha='+JSON.stringify(printer)+']';
-  await clickVisible(service);
-  await wait(()=>visible('.app-modal[data-modal-template="spot-gacha"] .modal-panel'),'real recruitment service did not open');
-  await screenshot('area-07-real-service',await state());
-  await clickVisible('.app-modal[data-modal-template="spot-gacha"] .modal-close');
-  await wait(async()=>!await visible('.app-modal[data-modal-template="spot-gacha"]'),'service did not close');
+  assert.equal(viewed.level,2,'facility focus changed purchased level');
   await clickVisible('[data-next-spot-back]');
   await expect('area','next','next',main);
   assert.ok(!await visible('[data-next-spot-back]'),'one back did not clear facility focus');

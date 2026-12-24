@@ -38,3 +38,7 @@ src/ui/workspace/game-page-renderers.ts 和 controller.ts 负责选择与挂载�
 - 已执行 TypeScript noEmit、架构边界检查、生产构建、真实 Chrome（独立临时浏览器配置）。浏览器脚本：`$env:ARONA_TEST_CHROME='C:\Program Files\Google\Chrome\Application\chrome.exe'; node scripts/check-browser-adoption.mjs --game-page-renderers-proof`。结果记录 .test-artifacts/game-page-renderers-proof.json，正式和原型均 1418×902；表明实际剧情/Click、升级、区域、地图、通讯录、主题试色复原和 Next/Legacy 路径均能完成。
 - 最终相关回归 82 套件、375/375 全通过（.test-artifacts/latest-summary.json 与 latest.log）。新数据与 UIController 5 项专项测试、原有 Next 跨页预览隔离测试也单独通过。正式/原型实际 Chrome 39 张截图。Task 检查通过；全仓文档仍有 193 项历史诊断，本批文件无新增。
 - 手工验收：见 Initiative README。未覆盖每条自制内容包/地图/私聊、长期生产与全部游戏功能；不宣称移动端完整适配或整仓全量回归。本次不施工新聊天模型、Click、涟漪、经济和原型。
+
+### 体验反馈补修
+使用既有本地偏好存储（acprogram.game-page-renderer.v1），只有明确选择且切换成功时保存，失败仍保留旧值；未迁移页回退不写偏好。真实浏览器以独立临时配置经正式存档页保存测试局：Legacy 存档页仍是 Next 偏好，刷新后实际 Next；真正退出旧 Chrome 进程再以同配置启动新进程，仍是 Next；显式选择 Legacy 后再次刷新保持 Legacy，再切回 Next。未访问用户正式浏览器数据。
+最终 Chrome 证明 45 张截图，见 .test-artifacts/game-page-renderers-proof.json、game-page-renderers-10a-saved-fallback.png、10b-next-reload.png、10c-next-browser-restart.png、10d-legacy-reload.png 等。包括真实报价、分离设施标题和购买按钮、正确 Lv.1→Lv.2、招募及回到原页面。已独立检查构建、TypeScript、架构、Task；相关回归 83 套件、378/378 通过，最终报告见最新 .test-artifacts/latest-summary.json。全仓文档仍是 193 条旧诊断。

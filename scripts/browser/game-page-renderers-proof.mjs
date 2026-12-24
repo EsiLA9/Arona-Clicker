@@ -16,7 +16,7 @@ export async function runGamePageRenderersProof(api) {
     const root=document.querySelector('[data-next-page-root][data-game-page="records"]');
     const rect=root?.getBoundingClientRect();
     const gameVars=element=>element?Array.from(element.style).filter(key=>key.startsWith('--game-')).sort():[];
-    return {renderer:app?.dataset.gamePageRenderer,preference:app?.dataset.gamePagePreference,
+    return {renderer:app?.dataset.gamePageRenderer,preference:app?.dataset.gamePagePreference,storedPreference:localStorage.getItem('acprogram.game-page-renderer.v1'),
       page:app?.dataset.gamePage,recordsRoot:Boolean(root),globalScanner:document.documentElement.hasAttribute('data-theme-next'),
       count:document.querySelector('[data-records-character-count]')?.textContent?.trim(),
       counts:Object.fromEntries(Array.from(document.querySelectorAll("[data-records-count]"),el=>[el.dataset.recordsCount,el.textContent.trim()])),groups:document.querySelectorAll('[data-achievement-groups]').length,
@@ -37,6 +37,7 @@ export async function runGamePageRenderersProof(api) {
     assert.deepEqual(state.globalVars,[],'records variables leaked onto html');
     assert.deepEqual(state.appVars,[],'records variables leaked onto #app');
     assert.equal(state.portals,0,'unexpected retained Next records portal');
+    if(preference==='next'||state.storedPreference!==null)assert.equal(state.storedPreference,preference,'actual page fallback rewrote the stored player preference');
     if(records){
       assert.equal(state.groups,1,'achievement projection repeated or missing');
       assert.ok(state.rect?.width>0&&Math.abs(state.rect.height-state.viewport.height)<2,'Next page root not visible');
@@ -259,6 +260,46 @@ export async function runGamePageRenderersProof(api) {
   const last=await expectPage('next','next');
   assert.equal(last.activeInit,next.activeInit,'renderer navigation changed active game');
   await screenshot('10-office-return',last);
+  // Browser preference is personal presentation state, not a save revision.
+  // The runner owns this profile exclusively; no localStorage writes from CDP.
+  const preferenceKey='acprogram.game-page-renderer.v1';
+  const savedPreference=()=>evaluate('localStorage.getItem('+JSON.stringify(preferenceKey)+')');
+  // Save the actual office progress through the normal service first. Refreshing
+  // an unsaved new game can legitimately return to the selector; the renderer
+  // preference remains independent of save data and must survive that too.
+  await route('saves');
+  await expectPage('legacy','next');
+  const previousSave=await api.readSave();
+  await clickVisible('#save-game');
+  const checkpoint=await wait(async()=>{const row=await api.readSave();return row.save>previousSave.save&&row.active===last.activeInit&&row;},'formal office save did not commit before reload',15000);
+  await screenshot('10a-saved-fallback',{...await read(),checkpoint});
+  async function reloadPreference(mode){
+    assert.equal(await savedPreference(),mode);
+    const previous=await evaluate('performance.timeOrigin');
+    await send('Page.reload',{ignoreCache:true});
+    await api.ready(previous);
+    await send('Emulation.setDeviceMetricsOverride',wide);
+    await settle();
+    const page=await expectPage(mode,mode).catch(async error=>{console.error('reload renderer',await read(),await evaluate('document.body.innerText.slice(0,1200)'));throw error;});
+    assert.equal(await savedPreference(),mode,'real reload forgot the selected renderer preference');
+    assert.equal(page.activeInit,last.activeInit,'reload did not restore the same formal game');
+    return {...page,stored:await savedPreference(),previousTimeOrigin:previous,timeOrigin:await evaluate('performance.timeOrigin')};
+  }
+  await screenshot('10b-next-reload',await reloadPreference('next'));
+  const restarted=await api.restartBrowser();
+  assert.ok(restarted.oldExited&&restarted.sameProfile&&restarted.oldPid!==restarted.newPid,'browser process restart was not proven');
+  await send('Emulation.setDeviceMetricsOverride',wide);
+  await settle();
+  const cold=await expectPage('next','next');
+  assert.equal(await savedPreference(),'next','fresh Chrome process did not retain Next preference');
+  assert.equal(cold.activeInit,last.activeInit,'cold boot did not restore the same formal game');
+  await screenshot('10c-next-browser-restart',{...cold,stored:await savedPreference(),restarted});
+  await prefer('legacy');
+  await screenshot('10d-legacy-reload',await reloadPreference('legacy'));
+  await prefer('next');
+  const restoredPreference=await expectPage('next','next');
+  assert.equal(await savedPreference(),'next');
+  await screenshot('10e-next-restored',{...restoredPreference,stored:await savedPreference()});
   // Same Chrome viewport, production build's untouched Afterclass input. The
   // runner uses a fresh profile, so the prototype has its own initial run.
   assert.equal(api.watched.filter(row=>row.exceptionDetails).length,0,'formal page produced uncaught exceptions');
@@ -268,7 +309,9 @@ export async function runGamePageRenderersProof(api) {
   await settle();
   const prototypeState=await evaluate(`(()=>{
     const hud=document.querySelector('.gameHud:not(.floating)'),r=hud.getBoundingClientRect();
-    return {url:location.href,viewport:{width:innerWidth,height:innerHeight},hud:{x:r.x,y:r.y,width:r.width,height:r.height},screen:hud.dataset.screen};
+    const rect=e=>e?.getBoundingClientRect().toJSON();
+    const facilities=Array.from(document.querySelectorAll('.spotRow'),row=>({id:row.dataset.spot,row:rect(row),head:rect(row.querySelector('.spotName')),art:rect(row.querySelector('.spotSymbol')),price:rect(row.querySelector('.spotPurchase'))}));
+    return {url:location.href,viewport:{width:innerWidth,height:innerHeight},hud:{x:r.x,y:r.y,width:r.width,height:r.height},screen:hud.dataset.screen,facilities};
   })()`);
   assert.equal(prototypeState.viewport.width,wide.width);
   assert.equal(prototypeState.viewport.height,wide.height);

@@ -43,3 +43,11 @@ dotAstra 按 0786 → 0790 连续施工，成套就绪才开放正式登记。�
 另有 area-03-tick-retained.png、area-06-facility-owned.png、area-07-real-service.png、area-13-library-travel.png、area-16b-live-palette.png（统一前缀 game-page-renderers-）。JSON 记录真实尺寸、路由、操作与节点保留证据。首轮观察发现整页滚动及详情高度不足，已在最终稿修正；三栏统一 812.28px 并保留经典流底部控件。正式内容的图片、人物、历史长度、设施数不对齐原型的演示脚本；不为外观复制虚构数据。
 
 人工验收前保留任务为待验收。prototypes/afterclass 与正式引擎/存档结构均未改动；没有引入新流、Click、涟漪或下一批玩法结构。
+
+## 体验反馈补修：渲染模式记忆与较大的设施条目
+
+- 游戏 Next/Legacy 是浏览器本地明确选择的偏好，使用既有 LocalStorageAdapter 保存（同一浏览器、同一站点地址），未选择时仍默认 Legacy。实际页面不支持 Next 时暂用 Legacy，但不会覆写偏好；关闭并重新打开浏览器不必重选。编辑器的独立试验模式、存档与游戏内容互不影响。
+- 设施从简单 62px 行改为原型的上下分区：图示与名称、真实 Lv.、实际产出在上；已有功能按钮与真实报价在下，价格区域和标题聚焦是独立按钮。未配置作者图片时使用中性设备图示，不复制原型虚构设施。只显示已经揭示的信息，购买、升级、招募等继续走正式操作与多支付方案确认。
+- 价格和资源显示在同一个变更批次更新，并保留旧 1 Hz 轻量刷新兜底。短缺变化、其他设施揭示不会更换无变化的按钮。真实 Chrome 同尺寸 1418×902 验证：信用点制造机一行 114.875px、图示 56×49、价格底板朝右斜切 7°，直接购买从 Lv.1 至 Lv.2 并停留在原聊天；独立招募入口正常，点击名称只进入区域设施详情。
+- 补修后浏览器截图：.test-artifacts/game-page-renderers-area-03b-facility-row-lv1.png、game-page-renderers-area-03c-facility-row-lv2.png、game-page-renderers-area-03d-facility-row-service.png（正式）；game-page-renderers-11-prototype-hud.png（真实原型，普通 Spot 行约 86–103px）。偏好证据为 game-page-renderers-10a-saved-fallback.png、10b-next-reload.png、10c-next-browser-restart.png、10d-legacy-reload.png，完整前缀均为 game-page-renderers-。
+- 本机用户直接刷新同一地址即可。别把浏览器换地址、清空站点数据或进入无迁移页时的正常 Legacy 回退误当作偏好丢失。未修改原型或存档格式。

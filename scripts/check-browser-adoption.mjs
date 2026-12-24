@@ -66,10 +66,14 @@ preview.stdout.on('data', raw => {
 });
 preview.once('error', error => { launchError = error; });
 preview.once('exit', exit => { launchError = new Error('The isolated preview exited with code ' + exit); });
-const chrome = spawn(browser, ['--headless','--disable-gpu','--no-first-run','--window-size=1440,1000',
-  '--remote-debugging-port=0','--remote-debugging-address=127.0.0.1', '--user-data-dir=' + profile, 'about:blank'],
-  { stdio: ['ignore','ignore','ignore'] });
-chrome.once('error', error => { launchError = error; });
+const launchChrome=()=>{
+  const process=spawn(browser, ['--headless','--disable-gpu','--no-first-run','--window-size=1440,1000',
+    '--remote-debugging-port=0','--remote-debugging-address=127.0.0.1', '--user-data-dir=' + profile, 'about:blank'],
+    { stdio: ['ignore','ignore','ignore'] });
+  process.once('error',error=>{launchError=error;});
+  return process;
+};
+let chrome=launchChrome();
 let ws;
 const wait = async (fn, error, timeout=40000) => {
   const started = performance.now();
@@ -96,7 +100,7 @@ try {
   const pending = new Map();
   let call = 0;
   let fileChooser;
-  ws.addEventListener('message', ({data}) => {
+  const receiveMessage=({data}) => {
     const message = JSON.parse(data);
     if (message.id) {
       const entry = pending.get(message.id); if (!entry) return;
@@ -113,7 +117,8 @@ try {
         void send('Page.handleJavaScriptDialog',{accept: dialogs > 1});
       }
     }
-  });
+  };
+  ws.addEventListener('message',receiveMessage);
   const send = (method, params={}) => new Promise((ok,reject) => {
     const id=++call;
     const timer = setTimeout(() => {
@@ -139,6 +144,27 @@ try {
       console.error('WATCHED', JSON.stringify(watched).slice(0,8000));
       throw error;
     }
+  };
+  // The preference proof must exercise a real process exit, not merely a reload
+  // or another tab. Keep only this runner's disposable user-data-dir.
+  const restartBrowser=async()=>{
+    const previous=chrome, oldPid=previous.pid;
+    assert.equal(pending.size,0,'outstanding CDP requests before browser restart');
+    ws.send(JSON.stringify({id:2147483646,method:'Browser.close'}));
+    await wait(()=>previous.exitCode!==null||previous.signalCode!==null,'old test Chrome did not exit',12000);
+    ws.close();
+    await rm(resolve(profile,'DevToolsActivePort'),{force:true});
+    chrome=launchChrome();
+    const port=(await wait(()=>readFile(resolve(profile,'DevToolsActivePort'),'utf8'),'reopened Chrome debugging not reached')).split('\n')[0];
+    const nextTab=await wait(async()=> (await (await fetch('http://127.0.0.1:'+port+'/json/list')).json()).find(row=>row.type==='page'),'reopened Chrome tab missing');
+    ws=new WebSocket(nextTab.webSocketDebuggerUrl);
+    await new Promise((done,fail)=>{ws.addEventListener('open',done,{once:true});ws.addEventListener('error',fail,{once:true});});
+    ws.addEventListener('message',receiveMessage);
+    await send('Runtime.enable');await send('Log.enable');await send('Page.enable');
+    await send('Page.navigate',{url:origin+'/game'});
+    await ready();
+    assert.notEqual(chrome.pid,oldPid,'browser process was not replaced');
+    return {oldPid,newPid:chrome.pid,oldExited:previous.exitCode!==null||previous.signalCode!==null,sameProfile:true};
   };
   const snapshot = `async () => {
     const db = await new Promise((yes,no) => {
@@ -250,7 +276,7 @@ try {
     await runEditorThemeProof({ send, evaluate, wait, clickVisible, ready, watched });
   } else if (gamePageRenderersProof) {
     const { runGamePageRenderersProof } = await import('./browser/game-page-renderers-proof.mjs');
-    await runGamePageRenderersProof({ send, evaluate, wait, clickVisible, ready, watched });
+    await runGamePageRenderersProof({ send, evaluate, wait, clickVisible, ready, readSave:read, restartBrowser, watched });
   } else if (packAdoptionUi) {
     const { runAdoptionUiProof } = await import('./browser/adoption-ui-proof.mjs');
     await runAdoptionUiProof({ send, evaluate, wait, clickVisible, read, ready, watched }).catch(async error => {

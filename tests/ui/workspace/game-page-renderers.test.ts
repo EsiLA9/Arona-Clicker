@@ -3,7 +3,7 @@ import { buildNextPagePaint, applyNextPagePaint, paintNextPagePortal } from '../
 import { resolveScheme } from '../../../src/engine/theme-next';
 import type { UIContext } from '../../../src/ui/runtime/context';
 import { describe, expect, it } from 'vitest';
-import { selectGamePage, type GamePageRegistry } from '../../../src/ui/workspace/game-page-renderers';
+import { gamePagePreferenceKey, readGamePagePreference, rememberGamePagePreference, selectGamePage, type GamePageRegistry } from '../../../src/ui/workspace/game-page-renderers';
 import type { WorkspaceRoute } from '../../../src/ui/workspace/workspace-router';
 
 describe('按解析路由选择实际游戏页面 renderer',()=>{
@@ -27,6 +27,26 @@ describe('按解析路由选择实际游戏页面 renderer',()=>{
     expect(routes.map(route=>selectGamePage('next',route,registry).renderer)).toEqual(['next','legacy','next']);
     expect(selectGamePage('next',routes[0],{}).renderer).toBe('legacy');
   });
+});
+it('remembers the requested renderer in browser storage and tolerates unavailable or invalid storage',()=>{
+  const get=()=>window.localStorage.getItem(gamePagePreferenceKey);
+  window.localStorage.removeItem(gamePagePreferenceKey);
+  try{
+    expect(readGamePagePreference()).toBe('legacy');
+    rememberGamePagePreference('next');
+    expect(get()).toBe('next');
+    expect(readGamePagePreference()).toBe('next');
+    const fallback=selectGamePage(readGamePagePreference(),{kind:'service',page:'saves'});
+    expect(fallback.renderer).toBe('legacy');
+    expect(get()).toBe('next');
+    rememberGamePagePreference('legacy');
+    expect(readGamePagePreference()).toBe('legacy');
+    expect(get()).toBe('legacy');
+    window.localStorage.setItem(gamePagePreferenceKey,'invalid');
+    expect(readGamePagePreference()).toBe('legacy');
+    expect(readGamePagePreference({get(){throw Error('storage unavailable');}})).toBe('legacy');
+    expect(()=>rememberGamePagePreference('next',{set(){throw Error('storage unavailable');}})).not.toThrow();
+  }finally{window.localStorage.removeItem(gamePagePreferenceKey);}
 });
 it('scopes semantic game paint and removes retired values without touching unrelated styles',()=>{
   const ctx={next:{root:resolveScheme({})}} as unknown as UIContext;

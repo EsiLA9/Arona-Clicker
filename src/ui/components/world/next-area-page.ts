@@ -4,8 +4,9 @@ import type { WorkspaceRoute } from '../../workspace/workspace-router';
 import { renderNextGameHud } from '../shared/next-game-hud';
 import { renderChatContent } from '../../columns/chat-content';
 import { renderResourceStrip } from '../shared/header';
-import { renderSpotCard } from '../shared/production';
-import { buildNextAreaModel } from './next-area-model';
+import { renderSpotCard, renderSpotServiceActions } from '../shared/production';
+import { buildNextAreaModel, type NextAreaSpot } from './next-area-model';
+import { formatEconomyAmount } from '../tooltip/economy-format';
 
 type Model = ReturnType<typeof buildNextAreaModel>;
 const paths = {
@@ -62,16 +63,48 @@ function renderLeft(ctx:UIContext,model:Model,mode:'chat'|'area'):string {
     </div>
   </div>`;
 }
+/** General device silhouette for a revealed facility without authored art; no ID-specific fiction. */
+const deviceArt='<svg class="next-area-device-art" viewBox="0 0 80 64" aria-hidden="true" focusable="false"><ellipse cx="40" cy="55" rx="34" ry="6" fill="currentColor" opacity=".13"/><g stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M8 26 49 12 72 24 32 39Z" fill="currentColor" opacity=".17"/><path d="M8 26V45L32 58V39L72 24V43L32 58Z" fill="currentColor" opacity=".34"/><path d="M19 28 40 32 62 24 42 20Z" fill="none"/><path d="M14 35 26 41v8l-12-7Z" fill="currentColor" opacity=".65"/><path d="M40 42 62 34m-22 13 22-8m-22 13 22-8" fill="none"/></g></svg>';
+
+function renderPurchase(ctx:UIContext,spot:NextAreaSpot):string {
+  const purchase=spot.purchase;
+  if(!purchase)return '';
+  const e=ctx.escapeHtml, action=purchase.action==='upgrade'?'升级':'获取';
+  const available=purchase.options.filter(option=>option.status==='available');
+  const quote=available.length===1?available[0]:purchase.options.length===1?purchase.options[0]:undefined;
+  const price=quote && quote.status!=='invalid'
+    ? quote.costs.length?quote.costs.map(cost=>formatEconomyAmount(cost.required)+' '+ctx.nameOf(cost.type,cost.id)).join(' · '):'免费'
+    : purchase.options.length>1?'选择支付方式':'查看支付方式';
+  const shortages=quote?.costs.filter(cost=>cost.missing>0)
+    .map(cost=>formatEconomyAmount(cost.missing)+' '+ctx.nameOf(cost.type,cost.id));
+  const detail=!purchase.enabled ? shortages?.length && purchase.blockedReason==='支付材料不足'
+    ? '还差 '+shortages.join(' · ') : purchase.blockedReason : undefined;
+  return `<div class="next-area-facility-purchase"><button type="button" class="next-area-small next-area-facility-price" data-upgrade="${e(spot.id)}" aria-label="${e(action+' · '+price)}"${disabled(!purchase.enabled)}><span>${e(action+' · '+price)}</span></button><small class="next-area-facility-shortage"${detail?'':' hidden'}>${e(detail??'')}</small></div>`;
+}
+
+function renderFacilityRow(ctx:UIContext,model:Model,state:PanelState,spot:NextAreaSpot):string {
+  const e=ctx.escapeHtml, definition=ctx.game.world.spots.get(spot.id);
+  const controls=definition&&spot.utilityKnown?renderSpotServiceActions(ctx,definition,true):undefined;
+  const links=[controls?.basic.trim(), controls?.operation, controls?.map].filter(Boolean).join('');
+  const price=renderPurchase(ctx,spot);
+  const output=spot.outputs?.length
+    ? '产出 '+spot.outputs.map(row=>ctx.formatNumber(row.amount)+' '+ctx.nameOf('resource',row.resource)+'/t').join(' · ')
+    : '';
+  const badge=links&&!spot.purchase&&!output?'<b class="next-area-facility-badge">公共服务</b>':'';
+  return `<article class="next-area-facility${spot.id===state.nextAreaSpotId?' is-selected':''}" data-ui-key="spot:${e(spot.id)}">
+    <button type="button" class="next-area-facility-head" data-next-spot-focus="${e(spot.id)}" aria-pressed="${spot.id===state.nextAreaSpotId}"${disabled(!model.overviewAllowed)}>
+      <span class="next-area-facility-symbol">${spot.image?.url?`<img src="${e(spot.image.url)}" alt="" draggable="false" style="opacity:${spot.image.opacity}">`:spot.utilityKnown?deviceArt:icon('lock')}</span>
+      <span class="next-area-facility-facts"><span class="next-area-facility-title"><strong>${e(spot.name)}</strong>${spot.level===undefined?'':`<b>Lv.${spot.level}</b>`}</span><small class="next-area-facility-output"${output?'':' hidden'}>${e(output)}</small><small>${e(spot.status)}</small></span>
+      ${icon('right')}
+    </button>
+    ${links||price||badge?`<div class="next-area-facility-actions">${links?`<fieldset class="next-area-facility-links"${disabled(!model.overviewAllowed)} aria-label="设施服务">${links}</fieldset>`:''}${price}${badge}</div>`:''}
+  </article>`;
+}
 function renderRight(ctx:UIContext,model:Model,state:PanelState):string {
-  const e=ctx.escapeHtml;
   return `<header class="next-area-facility-tabs"><strong>生产设施</strong><button type="button" data-next-legacy-tool="enh">强化</button></header>
     <div class="next-area-right-scroll" data-next-area-right-scroll data-ui-scroll-key="next-area-right">
       ${renderResourceStrip(ctx)}
-      <div class="next-area-facilities">${model.spots.map(spot=>`<button type="button" class="next-area-facility${spot.id===state.nextAreaSpotId?' is-selected':''}" data-ui-key="spot:${e(spot.id)}" data-next-spot-focus="${e(spot.id)}" aria-pressed="${spot.id===state.nextAreaSpotId}"${disabled(!model.overviewAllowed)}>
-        <span class="next-area-facility-symbol">${spot.image?.url?`<img src="${e(spot.image.url)}" alt="" draggable="false">`:icon('spot')}</span>
-        <span class="next-area-facility-facts"><span class="next-area-facility-title"><strong>${e(spot.name)}</strong>${spot.level===undefined?'':`<b>Lv.${spot.level}</b>`}</span><small>${e(spot.status)}</small></span>
-        ${icon('right')}
-      </button>`).join('')||'<p class="next-area-empty">当前没有已揭示的设施</p>'}</div>
+      <div class="next-area-facilities">${model.spots.map(spot=>renderFacilityRow(ctx,model,state,spot)).join('')||'<p class="next-area-empty">当前没有已揭示的设施</p>'}</div>
     </div>`;
 }
 function renderMiddle(ctx:UIContext,model:Model,state:PanelState,mode:'chat'|'area'):string {

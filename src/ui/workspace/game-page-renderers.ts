@@ -4,9 +4,21 @@ import type { WorkspaceRoute, WorkspaceServicePage } from './workspace-router';
 import { refreshNextRecordsPage, renderNextRecordsPage } from '../components/shared/next-records-page';
 import { renderNextAreaPage } from '../components/world/next-area-page';
 import { refreshNextAreaPage } from './next-area-refresh';
+import { LocalStorageAdapter, type StorageAdapter } from '../../data-services/persistence/storage-adapter';
 
 /** A player preference is not a mounted page or a color-engine session. */
 export type GamePagePreference = 'legacy' | 'next';
+export const gamePagePreferenceKey='acprogram.game-page-renderer.v1';
+const preferenceStorage=new LocalStorageAdapter();
+/** This browser's player choice, independent of a game's data and the current page capability. */
+export function readGamePagePreference(storage:Pick<StorageAdapter,'get'>=preferenceStorage):GamePagePreference{
+  try{return storage.get(gamePagePreferenceKey)==='next'?'next':'legacy';}
+  catch{return 'legacy';}
+}
+export function rememberGamePagePreference(preference:GamePagePreference,storage:Pick<StorageAdapter,'set'>=preferenceStorage):void{
+  try{storage.set(gamePagePreferenceKey,preference);}
+  catch{/* A blocked browser preference must never interrupt a working game page. */}
+}
 export type GamePageKey = Exclude<WorkspaceRoute['kind'], 'service'> | `service:${WorkspaceServicePage}`;
 export type NextPagePart = 'left' | 'center' | 'right';
 export interface NextPageRefresh {

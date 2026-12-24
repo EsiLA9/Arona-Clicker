@@ -15,6 +15,39 @@ function bindingShape(root:HTMLElement):string {
         .map(a=>[a.name,a.value]).sort():undefined];
   }));
 }
+/** An actual structure change retires only that unit and its direct action bindings. */
+function patchUnit(current:HTMLElement,next:HTMLElement,update:NextPageRefresh):HTMLElement{
+  if(current.isEqualNode(next))return current;
+  if(current.tagName===next.tagName&&bindingShape(current)===bindingShape(next)){
+    patchEditorDOM(current,next,update.beforeRemove);
+    return current;
+  }
+  update.beforeRemove(current);
+  current.replaceWith(next);
+  update.bindRegion(next);
+  return next;
+}
+/** An affordability/reveal change in one facility must not retire its neighbors. */
+function patchRightLedger(current:HTMLElement,next:HTMLElement,update:NextPageRefresh):boolean{
+  const list=current.querySelector<HTMLElement>('.next-area-facilities'), target=next.querySelector<HTMLElement>('.next-area-facilities');
+  const header=current.querySelector<HTMLElement>('.next-area-facility-tabs'), nextHeader=next.querySelector<HTMLElement>('.next-area-facility-tabs');
+  const resources=current.querySelector<HTMLElement>('.resource-bar'), nextResources=next.querySelector<HTMLElement>('.resource-bar');
+  if(!list||!target||!header||!nextHeader||!resources||!nextResources)return false;
+  patchUnit(header,nextHeader,update);
+  patchUnit(resources,nextResources,update);
+  const key=(node:HTMLElement)=>node.dataset.uiKey??'empty';
+  const existing=new Map([...list.children].map(node=>[key(node as HTMLElement),node as HTMLElement]));
+  for(const [index,row] of ([...target.children] as HTMLElement[]).entries()){
+    const id=key(row), old=existing.get(id);
+    existing.delete(id);
+    let live=row;
+    if(old)live=patchUnit(old,row,update);
+    else{list.append(row);update.bindRegion(row);}
+    if(list.children[index]!==live)list.insertBefore(live,list.children[index]??null);
+  }
+  for(const row of existing.values()){update.beforeRemove(row);row.remove();}
+  return true;
+}
 function updateRegion(current:HTMLElement|null,markup:string,update:NextPageRefresh,resetScroll=false):void {
   if(!current)return;
   const next=current.cloneNode(false) as HTMLElement;
@@ -22,7 +55,9 @@ function updateRegion(current:HTMLElement|null,markup:string,update:NextPageRefr
   if(current.isEqualNode(next))return;
   const focus=captureFocusWithin(current);
   const scrolls=new Map(Array.from(current.querySelectorAll<HTMLElement>('[data-ui-scroll-key]'),node=>[node.dataset.uiScrollKey,node.scrollTop]));
-  if(bindingShape(current)===bindingShape(next))patchEditorDOM(current,next,update.beforeRemove);
+  if(current.hasAttribute('data-next-area-right')&&patchRightLedger(current,next,update)){
+    // Each actual ledger row keeps its identity independently of the others.
+  }else if(bindingShape(current)===bindingShape(next))patchEditorDOM(current,next,update.beforeRemove);
   else{
     update.beforeRemove(current);
     current.replaceChildren(...next.childNodes);

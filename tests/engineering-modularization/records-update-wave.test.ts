@@ -1,11 +1,16 @@
 // @vitest-environment happy-dom
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
 import { defaultDatapack } from '../../src/arona-clicker/content/default-datapack';
 import type { AchievementViewItem } from '../../src/arona-clicker/read-model/achievement-view';
 import { UIController } from '../../src/ui/controller/controller';
 import '../../src/ui/runtime/service-definitions';
-import { gamePageRenderers } from '../../src/ui/workspace/game-page-renderers';
+import { gamePagePreferenceKey, gamePageRenderers } from '../../src/ui/workspace/game-page-renderers';
+
+// Each independent renderer scenario starts with a fresh browser preference;
+// the player choice now deliberately survives replacement of a UIController.
+beforeEach(()=>localStorage.removeItem(gamePagePreferenceKey));
+afterEach(()=>localStorage.removeItem(gamePagePreferenceKey));
 
 it.each(['legacy','next'] as const)('%s coalesces Records reads, preserves mounted rows, and fences old owners', async (mode) => {
   const game = new GameInstance();
@@ -93,12 +98,14 @@ it('a registered renderer failure leaves the old route, DOM and preference intac
       expect(root.firstElementChild).toBe(old);
       expect(ui.gamePageRenderer).toBe('legacy');
       expect(root.dataset.gamePagePreference).toBe('legacy');
+      expect(localStorage.getItem(gamePagePreferenceKey)).toBeNull();
       click('settings');
       const oldSettings=root.firstElementChild;
       ui.requestThemePipeline(true);
       click('records');
       expect(root.firstElementChild).toBe(oldSettings);
       expect(root.dataset.gamePagePreference).toBe('next');
+      expect(localStorage.getItem(gamePagePreferenceKey)).toBe('next');
       expect(ui.gamePageRenderer).toBe('legacy');
       expect(document.documentElement.hasAttribute('data-theme-next')).toBe(false);
     }finally{spy.mockRestore();}
@@ -114,5 +121,6 @@ it('a registered renderer failure leaves the old route, DOM and preference intac
     ui.requestThemePipeline(false);
     expect(ui.gamePageRenderer).toBe('legacy');
     expect(root.dataset.gamePagePreference).toBe('legacy');
+    expect(localStorage.getItem(gamePagePreferenceKey)).toBe('legacy');
   }finally{ui.destroy();game.dispose();root.remove();}
 });
