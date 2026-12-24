@@ -50,8 +50,10 @@ it('hands a real Next page across implementations, route parameters and Legacy w
       ctrl.enterWorkspaceRoute(route);
       ctrl.render();
     };
-    const collection=()=>{
-      host.querySelector<HTMLButtonElement>('#collection-modal')!.click();
+    const recordPortal=()=>{
+      // 0854 inlines the codex; exercise the actual modal lifetime contract rather than reintroduce that retired button.
+      const decorate=ctrl.gamePagePortalDecorator()!;
+      ctrl.modal.open({title:'Records contract',body:'<p>Temporary test portal</p>',mount:candidate=>{decorate(candidate.panel);candidate.publish();}});
       const portal=document.querySelector<HTMLElement>('.app-modal[data-next-page-portal="service:records"]');
       expect(portal).not.toBeNull();
       return portal!;
@@ -71,11 +73,11 @@ it('hands a real Next page across implementations, route parameters and Legacy w
     expect(page('service:records')).toBe(a);
     expect(scroll.scrollTop).toBe(24);
     expect(preview).not.toBe(base);
-    const aPortal=collection(), staleA=ctrl.gamePagePortalDecorator()!;
+    const aPortal=recordPortal(), staleA=ctrl.gamePagePortalDecorator()!;
     expect(primary(aPortal)).toBe(preview);
     expect(ctrl.modal.isOpen()).toBe(true);
 
-    // Preparation fails before commit: page, route, preview and the actual collection portal survive.
+    // Preparation fails before commit: page, route, preview and the owned records portal survive.
     rejectArea=true;enter(main);
     expect(resolveAppRoute(ctrl.panelState)).toEqual(records);
     expect(page('service:records')).toBe(a);
@@ -145,7 +147,7 @@ it('hands a real Next page across implementations, route parameters and Legacy w
     expect(primary(returned)).toBe(base);
 
     ctrl.requestThemeRecipe(undefined,palette);
-    const returnPortal=collection(), staleReturned=ctrl.gamePagePortalDecorator()!;
+    const returnPortal=recordPortal(), staleReturned=ctrl.gamePagePortalDecorator()!;
     expect(primary(returnPortal)).toBe(preview);
     ctrl.requestThemePipeline(false);
     expect(ctrl.gamePageRenderer).toBe('legacy');
@@ -157,10 +159,11 @@ it('hands a real Next page across implementations, route parameters and Legacy w
     ctrl.requestThemePipeline(true);
     expect(primary(page('service:records'))).toBe(base);
 
-    // Actual unregistered service follows Legacy, while preferred Next survives its return.
+    // 0865–0869 migrates saves too; it has its own Native paint lifetime.
     ctrl.navigateToService('saves');ctrl.render();
     expect(ctrl.gamePagePreference).toBe('next');
-    expect(ctrl.gamePageRenderer).toBe('legacy');
+    expect(ctrl.gamePageRenderer).toBe('next');
+    expect(primary(page('service:saves'))).toBe(base);
     ctrl.navigateToService('records');ctrl.render();
     expect(primary(page('service:records'))).toBe(base);
   }finally{

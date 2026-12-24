@@ -34,3 +34,6 @@ components/shared/next-game-hud.ts、css/next-game-hud.css 与 0849 提供对齐
 ## 8. 施工记录
 
 实际 Chrome 隔离 /game 运行通过（exit0、无未捕获异常），报告 `.test-artifacts/game-system-final.json`，20张真实PNG。1418×902/1280×720，游戏与设置/记录/数据包/存档，所有八组真实左圆钮、标题文字基线、右工具共同锚点最大差0 CSS px，无文档溢出、页面根唯一。真实保存r1→r2同一adoption；重置确认取消；修改包草案及检查不改变运行，明确确认放弃；实际本地0746 ZIP通过正式文件选择、导入确认；取消正式采用保留原adoption，后续确认r3、实际新实例含0746，原worldProgressId；真实读取r3回到原游戏。真实主题预览及模式切换见0853。只读/保存失败、失效复验正式26/26；真实设置及renderer9/9、记录11/11、包4/4、存档4/4（各合计方式不重复）。TypeScript、架构检查均通过。主要图 `game-system-final-01-settings.png`、02-records.png、06-packs.png、04-saved.png、09-adoption-review.png、14-compact-records.png、15-compact-saves.png、16-compact-packs.png（同前缀）。手工路径：/game → Next（现有主题工具或浏览器记忆）→ HUD 功能菜单设置 → 记录/数据包/存档各横卡 → 左上返回；存档也可由HUD直达。在存档页可查看当前/已保存、明确确认读档；数据包页只有实际预览确认后应用。未提供不存在的完整交易史、备份多槽、存档截图、跨环境迁移；无可用色彩组的浏览器不虚构用户主题，复杂拖拽/逐一坏包未逐项浏览器测试。这些边界不影响主入口，正式瞬时失败由实际回归覆盖。
+
+
+补跑旧 Next 页面交接与宿主生命周期两组17/17通过；只将旧测试中已经退役的记录弹窗替换为真实挂载通用 Modal、旧 saves fallback 断言换成其新原生页面，保留渲染失败、临时主题泄漏与旧 portal decorator 拒绝等原行为断言。
