@@ -84,13 +84,26 @@ export function bindEvents(ctrl: UIController): () => void {
       throw error;
     }
   };
-  const present = (event: { type: string }, apply: () => void): void => {
+  // PlaybackChanged is a wake-up: it reads the latest engine view. All other
+  // isolated presentation writes belong to a specific run, not just a channel.
+  const accepts=(event:{type:string;replayId?:string;runId?:string}):boolean=>{
+    const channel=event.replayId;
+    if(!channel||event.type==='storyPlaybackChanged')return true;
+    if(!event.runId)return false;
+    const current=ctrl.game.story.getReplayPlaybackView(channel)?.runId;
+    if(event.type==='storyTriggered')return current===event.runId;
+    const mounted=ctrl.panelState.storyReplay;
+    if(mounted?.replayId!==channel||mounted.runId!==event.runId)return false;
+    // On a legitimate end the engine may already have released the run.
+    return event.type==='storyRunEnded'?(!current||current===event.runId):current===event.runId;
+  };
+  const present = (event: { type: string;replayId?:string;runId?:string }, apply: () => void): void => {
     if (disposed) return;
     const queued = startingReplay.get(ctrl);
     const channel = 'replayId' in event ? event.replayId : undefined;
     if (queued && typeof channel === 'string' && channel !== ctrl.panelState.storyReplay?.replayId) {
-      queued.push({ channel, present: () => { if (!disposed) apply(); } });
-    } else apply();
+      queued.push({ channel, present: () => { if (!disposed&&accepts(event)) apply(); } });
+    } else if(accepts(event))apply();
   };
   const on: typeof ctrl.host.events.observe = (type, handler) =>
     subscribe(() => ctrl.host.events.observe(type, event => present(event, () => handler(event))));
@@ -111,10 +124,9 @@ export function bindEvents(ctrl: UIController): () => void {
   };
   // Presentation navigation that can call back into StoryService must not run
   // while notifying a just-committed domain mutation.
-  const activateStorySpace = (owner: string | null, channel: string): void => {
-    const runId = ctrl.game.story.getReplayPlaybackView(channel)?.runId;
+  const activateStorySpace = (owner: string | null, channel: string,runId?:string): void => {
     queueMicrotask(() => {
-      if (!disposed && runId && ctrl.game.story.getReplayPlaybackView(channel)?.runId === runId) {
+      if (!disposed && runId && ctrl.panelState.storyReplay?.replayId===channel && ctrl.panelState.storyReplay.runId===runId && ctrl.game.story.getReplayPlaybackView(channel)?.runId === runId) {
         ctrl.commands.activateStorySpace(owner, channel);
       }
     });
@@ -197,7 +209,7 @@ export function bindEvents(ctrl: UIController): () => void {
         replay.owner = context.type === 'chara' ? context.characterId : null;
       }
       routeToStoryContext(ctrl, context, !!event.replayId);
-      if (event.replayId) activateStorySpace(event.owner ?? null, event.replayId);
+      if (event.replayId) activateStorySpace(event.owner ?? null, event.replayId,event.runId);
       if (event.replayId && replay?.replayId === event.replayId && replay.isReplay !== false) ctrl.chat.push(ctrl.panelState, { kind: 'system', text: `演出场景：${storyContextLabel(ctrl, context)}` });
       ctrl.scheduleRender();
     }
@@ -211,7 +223,7 @@ export function bindEvents(ctrl: UIController): () => void {
       replay.owner = event.owner;
     }
     routeToStoryContext(ctrl, event.context, !!event.replayId);
-    if (event.replayId) activateStorySpace(event.owner ?? null, event.replayId);
+    if (event.replayId) activateStorySpace(event.owner ?? null, event.replayId,event.runId);
     if (event.replayId && ctrl.panelState.storyReplay?.isReplay !== false) ctrl.chat.push(ctrl.panelState, { kind: 'system', text: `演出移动：${storyContextLabel(ctrl, event.context)}` });
     ctrl.scheduleRender();
   });
@@ -237,7 +249,7 @@ export function bindEvents(ctrl: UIController): () => void {
       ctrl.scheduleRender();
       return;
     }
-    if (!replay?.runId || replay.runId !== event.runId) return;
+    if (replay?.replayId || !replay?.runId || replay.runId !== event.runId) return;
     if (event.reason === 'completed') {
       replay.completed = true;
       if (event.isReplay === true) ctrl.openStoryWorkspace({ selectedEntryId: replay.returnWorkspace?.selectedEntryId??replay.entryId, conversationOwner: replay.returnWorkspace?replay.returnWorkspace.conversationOwner:replay.owner, mode: 'overview', origin:replay.returnWorkspace });

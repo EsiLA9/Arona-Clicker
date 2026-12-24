@@ -104,3 +104,32 @@ it('real isolated choice advances only once; the other previously rendered optio
   expect(ordinary).not.toHaveBeenCalled();
   expect(game.story.getReplayPlaybackView(channel)?.token).not.toBe(token);
 });
+
+it('accepts the engine-confirmed successor on a reused channel and refuses the predecessor before any UI write',async()=>{
+  const {game,ctrl,q,open}=fixture();
+  open();q('[data-story-gate-confirm]').click();ctrl.flushUIUpdates();
+  await Promise.resolve();
+  const previous=ctrl.panelState.storyReplay!,ch=previous.replayId!,a=previous.runId!,b=a+'-successor';
+  const actual=game.story.getReplayPlaybackView(ch)!;
+  const original=game.story.getReplayPlaybackView.bind(game.story);
+  vi.spyOn(game.story,'getReplayPlaybackView').mockImplementation(id=>id===ch?{...actual,runId:b}:original(id));
+  const publish=game.eventBus.publishObservation.bind(game.eventBus);
+  const data={owner,runId:b,replayId:ch},context={type:'chara' as const,characterId:owner};
+  const channel=game.story.getActiveStoryChannel()!;
+  vi.spyOn(game.story,'getActiveStoryChannel').mockReturnValue({...channel,owner,context,runId:b});
+  publish({type:'storyTriggered',storyId:previous.entryId,isolated:true,isReplay:false,context,...data});
+  expect(ctrl.panelState.storyReplay?.runId).toBe(b);
+  ctrl.flushUIUpdates();await Promise.resolve();await Promise.resolve();
+  publish({type:'chatTextShown',id:'live',text:'保留新场文字',...data});
+  const saved=ctrl.panelState.storyReplay!,saveNav=ctrl.workspaceLocation(),activate=vi.spyOn(game.story,'activateOwner');
+  for(const type of ['chatTextClearedAll','chatFlowCleared'] as const)publish({type, ...data,runId:a});
+  publish({type:'storyContextMoved',...data,runId:a,owner:null,context:{type:'area',areaId:'base:area:schale_rooftop'}});
+  publish({type:'storyRunEnded',...data,runId:a,reason:'completed',isReplay:false});
+  publish({type:'storyTriggered',storyId:previous.entryId,isolated:true,context,...data,runId:a});
+  expect(ctrl.panelState.storyReplay).toBe(saved);expect(saved.context).toEqual(context);
+  expect(ctrl.workspaceLocation()).toEqual(saveNav);expect(saved.chatTexts.some(t=>t.id==='live')).toBe(true);
+  await Promise.resolve();expect(activate.mock.calls.filter(args=>args[0]===null&&args[1]===ch)).toHaveLength(0);
+  publish({type:'storyContextMoved',...data,owner:null,context:{type:'area',areaId:'base:area:schale_rooftop'}});
+  expect(saved.context?.type).toBe('area');publish({type:'chatTextShown',owner:null,id:'ordinary',text:'普通展示'});
+  expect(ctrl.panelState.chatTexts.some(t=>t.id==='ordinary')).toBe(true);
+});
