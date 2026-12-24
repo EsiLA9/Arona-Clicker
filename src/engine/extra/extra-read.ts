@@ -2,9 +2,9 @@
 // engine/extra-read.ts — Extra 宽松读取（缺失即默认，不抛错）
 // ============================================================
 
-import { ExtraPath, ExtraValue } from '../types';
+import type { ExtraPath, ExtraValue } from '../contracts/extra';
 import { isBool, isStr } from './extra-core';
-import { getAtPath } from './extra-path';
+import { getAtPath } from './extra-navigation';
 
 /** int/float → 数值；bool → 1/0；str/list/dict/缺失 → 0。 */
 export function toNumber(v: ExtraValue | undefined): number {

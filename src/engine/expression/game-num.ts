@@ -25,26 +25,23 @@ import { ValueSystem } from './value-system';
 import type { EngineWitness } from '../core/engine-witness';
 import { witnessNumber } from '../core/engine-witness';
 import type { WitnessWriter } from '../contracts/witness';
-import type { GameNum, GameNumEvalDeps } from './game-num-eval';
+import type { GameNum } from '../contracts/game-num-node';
+import type { GameNumEvalDeps } from './game-num-eval';
 import { evaluateGameNum } from './game-num-eval';
 import type { EntityRef } from './tag-effect';
 import type { ZoneNode } from './game-num-internal';
 import type { ProjectedZoneRow } from './game-num-tag';
 import {
-  applySpotDefinitionChange as applySpotDefinitionChangeImpl,
-  buildAll as buildAllImpl,
+  buildBaseGraph,
+  updateResourceOrder,
   buildZoneNode as buildZoneNodeImpl,
   clearGraph,
   rebuildZoneIndex as rebuildZoneIndexImpl,
 } from './game-num-build';
-import {
-  syncAffectorProjection,
-  markAllDirty,
-  markDirty,
-  markZoneDirty,
-} from './game-num-tag';
+import { syncAffectorProjection } from './game-num-tag';
+import { markAllDirty, markDirty, markZoneDirty } from './game-num-invalidation';
 
-export type { GameNum } from './game-num-eval';
+export type { GameNum } from '../contracts/game-num-node';
 
 type SpotDefinitionChangedEvent = Extract<GameEvent, { type: 'spotDefinitionChanged' }>;
 
@@ -159,9 +156,9 @@ export class GameNumSystem {
     syncAffectorProjection(this, instanceIds);
   }
 
-  /** Registry 已提交单个 Spot 后，定向替换其 GameNum 子树。 */
-  onSpotDefinitionChanged(event: SpotDefinitionChangedEvent): void {
-    if (!this.disposed) applySpotDefinitionChangeImpl(this, event);
+  /** Registry 已提交单个 Spot 后，重建整个数值图。 */
+  onSpotDefinitionChanged(_event: SpotDefinitionChangedEvent): void {
+    if (!this.disposed) this.rebuildGraph(this.state);
   }
 
   private evalDeps(): GameNumEvalDeps {
@@ -176,7 +173,13 @@ export class GameNumSystem {
   // ---------------- 构建（委托 ./game-num-build.ts） ----------------
 
   buildAll(state?: GameNumState): void {
-    if (!this.disposed) buildAllImpl(this, state);
+    if (!this.disposed) this.rebuildGraph(state);
+  }
+
+  private rebuildGraph(state?: GameNumState): void {
+    buildBaseGraph(this, state);
+    if (state) syncAffectorProjection(this);
+    updateResourceOrder(this);
   }
 
   buildZoneNode(scope: EntityRef, part: 'flat' | 'mul', resource?: string): ZoneNode {

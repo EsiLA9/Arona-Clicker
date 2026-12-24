@@ -2,7 +2,7 @@
 // engine/funclet-executor.ts — Funclet 执行器
 // ============================================================
 
-import { FuncletDef, FuncletCall } from '../types';
+import type { FuncletDef, FuncletCall } from '../contracts/expression';
 import type { ValueState } from '../contracts/state-query';
 import { ValueSystem } from './value-system';
 

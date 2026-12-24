@@ -15,7 +15,7 @@ import { preparePackImport } from '../../../src/data-services/datapack/pack-auth
 import type { ParsedPack } from '../../../src/data-services/datapack/pack-parser';
 import { IndexedDbPackSnapshotStore } from '../../../src/data-services/datapack/pack-storage';
 import { EventBus } from '../../../src/engine/core/event-bus';
-import { TICK_INTERVAL_MS } from '../../../src/engine/system/tick-system';
+import { TICK_INTERVAL_MS } from '../../../src/engine/contracts/tick';
 import { cond } from '../../../src/engine/types';
 import { activityFiles, coverFiles, EXPECTED, ID, mainFiles, parseFixture } from './fixture';
 

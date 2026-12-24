@@ -1,5 +1,8 @@
 import type { TimedAffectorTransition } from './timed-affector';
 
+// Offline estimates and the live clock use the same nominal frame duration.
+export const TICK_INTERVAL_MS = 1000;
+
 /** One actual credit operation on a resource account, not the contribution of any individual Spot. */
 export interface ProductionResult {
   readonly scope: 'resource';

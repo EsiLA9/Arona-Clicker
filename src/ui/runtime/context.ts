@@ -1,5 +1,5 @@
 import { makeConsumerTheme, type ConsumerTheme, type ThemeConsumerInput, type ConsumerThemeCache } from '../presentation/next-consumer-bindings';
-import type { Recipe } from '../../engine/theme-next/recipe-params';
+import type { Recipe } from '../../engine/theme-next/types';
 import { characterFacts } from '../presentation/character-facts';
 import type { GameView } from '../../arona-clicker/contracts/runtime/view';
 import type { GameReadModel } from '../../arona-clicker/contracts/index';

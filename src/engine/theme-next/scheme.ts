@@ -1,8 +1,8 @@
 import { SYSTEM_DEFAULT_PRIMARY,SYSTEM_DEFAULT_THEME_ID } from '../core/theme-defaults';
-import { deriveControls,deriveRoles,selectAnchors,type Anchor,type AnchorSelection } from './recipe';
-import { defaultRecipe,roleParameters,validateRecipe,type Recipe } from './recipe-params';
-import { resolvePaintColor,resolveSlots,type SlotResolution } from './slots';
-import { checked,roles,type Candidate,type Color,type Control,type Decision,type GroupSpec,type Issue,type Origin,
+import { deriveControls,deriveRoles,selectAnchors } from './recipe';
+import { defaultRecipe,roleParameters,validateRecipe } from './recipe-params';
+import { resolvePaintColor,resolveSlots } from './slots';
+import { checked,roles,type Recipe,type SlotResolution,type Anchor,type AnchorSelection,type Candidate,type Color,type Control,type Decision,type GroupSpec,type Issue,type Origin,
   type PaintColor,type Role,type Scheme,type SchemeInput,type Slot,type State,type ThemeSpec } from './types';
 
 type Tier=Origin['tier'];

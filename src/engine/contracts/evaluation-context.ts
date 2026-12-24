@@ -1,10 +1,15 @@
-import type { WitnessContribution } from './witness';
-import type { ResourceInput } from '../expression/resource-readers';
+import type { WitnessContribution, WitnessWriter } from './witness';
+import type { ResourceInput } from './resource-input';
 import type { ExtraPath, ExtraValue } from './extra';
 import type { AffectorInstance, AffectorPackDef, AffectorFlow } from './affector';
-import type { FuncletDef, ValueExpression } from '../types/expression';
+import type { FuncletDef, ValueExpression } from './expression';
 import type { TagPath } from '../core/tag';
-import type { SpotTagOverrideState } from './state-query';
+import type { SpotTagOverrideState, ValueState } from './state-query';
+
+/** Consumers of evaluated expressions need no constructor, setters or implementation. */
+export interface ValueExpressionReader {
+  evaluate(expr: ValueExpression, state: ValueState, writer?: WitnessWriter): number;
+}
 
 /** Value 求值所需的最小读取端口。实现可以来自 Runtime 或独立测试宿主。 */
 export interface ValueEvaluationContext {

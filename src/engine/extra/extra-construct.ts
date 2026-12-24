@@ -2,7 +2,7 @@
 // engine/extra-construct.ts — Extra 构造：fromJson / cloneExtra
 // ============================================================
 
-import { ExtraValue } from '../types';
+import type { ExtraValue } from '../contracts/extra';
 import { EXTRA_MAX_DEPTH, ExtraError, validateDictKey } from './extra-core';
 import { extra } from '../def-factory/extra';
 

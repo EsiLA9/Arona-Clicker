@@ -3,7 +3,8 @@
 // ============================================================
 
 import type { ExtraCompound } from './extra';
-import type { Condition, ConditionGroup, Effect } from './expression';
+import type { Condition, ConditionGroup } from '../contracts/expression';
+import type { Effect } from '../contracts/effect';
 
 export type { AffectorState, AffectorFlow, AffectorEffect, AffectorPackDef, AffectorPackRef, AffectorInstance, AffectorCapabilityGrant, ServiceCapabilityId, AreaConnectionDef, ActiveAreaConnection } from '../contracts/affector';
 

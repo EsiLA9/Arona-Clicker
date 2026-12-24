@@ -1,4 +1,4 @@
-import type { Effect } from '../types/expression';
+import type { Effect } from './effect';
 import type { StoryRunFlags } from './story-run-flags';
 
 /** Persisted Story output, independent of UI message IDs and mounted displays. */

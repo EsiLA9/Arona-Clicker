@@ -2,7 +2,7 @@ import {finiteStates,canPrecomputeFollow,compileNativeFollow} from './next-nativ
 import {BindingIssue,placementEdges} from './next-control-relations';
 import type { UIContext } from '../runtime/context';
 import type { Role, Scheme, GroupSpec, ThemeSpec, Samples, Color, Ink } from '../../engine/theme-next/types';
-import type { Recipe } from '../../engine/theme-next/recipe-params';
+import type { Recipe } from '../../engine/theme-next/types';
 import { applyRolePatch, resolveScheme } from '../../engine/theme-next/scheme';
 import { checked } from '../../engine/theme-next/types';
 import { literal, over, parseLiteral } from '../../engine/theme-next/color';

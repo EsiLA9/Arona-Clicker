@@ -4,8 +4,9 @@
 // once 缺省 true（引擎语义），无需显式声明。
 // ============================================================
 
-import type { ExtraCompound } from '../types/extra';
-import type { Condition, ConditionGroup, Effect } from '../types/expression';
+import type { ExtraCompound } from '../contracts/extra';
+import type { Condition, ConditionGroup } from '../contracts/expression';
+import type { Effect } from '../contracts/effect';
 import type { TriggerDef, TriggerEventDef } from '../types/trigger';
 
 export class TriggerBuilder {

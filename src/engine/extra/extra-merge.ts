@@ -2,11 +2,12 @@
 // engine/extra-merge.ts — Extra 合并与扁平键展开
 // ============================================================
 
-import { ExtraCompound, ExtraValue } from '../types';
+import type { ExtraCompound, ExtraValue } from '../contracts/extra';
 import { EXTRA_MAX_DEPTH, ExtraError, isDict } from './extra-core';
 import { extra } from '../def-factory/extra';
 import { cloneExtra } from './extra-construct';
-import { parseExtraPath, getAtPath, setAtPath } from './extra-path';
+import { parseExtraPath, getAtPath } from './extra-navigation';
+import { setAtPath } from './extra-path';
 
 /**
  * 深合并：source 覆盖 target 同名 key；dict 递归合并，list/标量整体替换。

@@ -4,10 +4,10 @@
 // 依赖登记/命中语义委托给共享的 ConditionDepIndex（ADR-002 rev2）。
 // ============================================================
 
-import { GameEvent } from '../types';
+import type { GameEvent } from '../types/events';
 import type { RevealRegistryContext } from '../contracts/reveal';
 import { ConditionDepIndex } from '../expression/condition-deps';
-import { EntityKind, EntityKey, DefWithTriggers } from './visibility-eval';
+import type { EntityKind, EntityKey, DefWithTriggers } from './visibility-eval';
 
 /** 反向依赖索引；输入 registry，输出按事件收集受影响实体的集合。 */
 export class VisibilityIndex {

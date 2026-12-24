@@ -1,6 +1,6 @@
 import type {UIController} from './controller';
 import type {NextGamePageScope} from '../workspace/next-page-host';
-import {resolveAppRoute} from '../components/shared/app-shell';
+import {resolveAppRoute} from '../workspace/app-route';
 import {createUIContext} from '../runtime/context';
 import {nextPlayScrollKey} from '../workspace/next-play-scene';
 import {nextVisibleEnhancementIds} from '../components/world/next-area-enhancements';

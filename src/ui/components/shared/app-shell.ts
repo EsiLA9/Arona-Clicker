@@ -7,8 +7,9 @@ import type { NextGachaPageState } from '../character/next-gacha-page';
 import type { DatapackWorkspaceState } from '../../workspace/datapack-workspace-state';
 import type { RuntimeDatapackEditorState } from '../../runtime-editor/state';
 import { renderWorkspace } from '../../workspace/workspace-renderer';
-import { selectGamePage, type GamePageResolution } from '../../workspace/game-page-renderers';
-import { resolveCurrentWorkspaceRoute, type WorkspaceLocation, type WorkspaceNavigationState, type WorkspaceRoute } from '../../workspace/workspace-router';
+import type { GamePageResolution } from '../../workspace/game-page-renderers';
+import { resolveAppRoute } from '../../workspace/app-route';
+import type { WorkspaceLocation, WorkspaceNavigationState } from '../../workspace/workspace-router';
 
 export type { DatapackWorkspaceSection } from '../../../arona-clicker/services/runtime/datapack-workspace-view';
 export type { DatapackWorkspaceState } from '../../workspace/datapack-workspace-state';
@@ -179,27 +180,10 @@ export interface OperationWorkspaceState {
 
 export type WorkspaceState = ShopWorkspaceState | CharacterWorkspaceState | ContactsWorkspaceState | StoryWorkspaceState | OperationWorkspaceState;
 
-/** Resolve once, before any page implementation or Legacy chrome is generated. */
-export function resolveAppRoute(state:PanelState): WorkspaceRoute {
-  const workspace = state.workspace;
-  const legacyWorkspace = workspace
-    ? workspace.type === 'shop'
-      ? { type: 'shop' as const, sessionId: `${workspace.spotId}:${workspace.shopId}` }
-      : workspace.type === 'character'
-        ? { type: 'character' as const, variantId: workspace.variantId }
-        : workspace.type === 'contacts'
-          ? { type: 'contacts' as const }
-          : workspace.type === 'story'
-            ? { type: 'story' as const, sessionId: workspace.conversationOwner ?? undefined }
-            : { type: 'operation' as const, runId: workspace.runId }
-    : null;
-  return resolveCurrentWorkspaceRoute(state.workspaceNavigation, { service: state.service, workspace: legacyWorkspace });
-}
-
 export function renderAppShell(ctx: UIContext, state: PanelState,
   editorTheme?: import('../../workspace/editor-workspace-appearance').EditorWorkspaceTheme,
   editorWorkbenchProjection?: import('../../workspace/editor-workbench').EditorWorkbenchProjection,
-  page: GamePageResolution = selectGamePage('legacy',resolveAppRoute(state)),
+  page: GamePageResolution = { renderer:'legacy', preference:'legacy', route:resolveAppRoute(state) },
 ): string {
   if(page.renderer==='next') return page.implementation.render(ctx,state,page.route);
   return renderWorkspace(ctx,page.route,state,editorTheme,editorWorkbenchProjection,page.preference==='next');

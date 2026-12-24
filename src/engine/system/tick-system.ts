@@ -1,11 +1,14 @@
 import type { WitnessWriter } from '../contracts/witness';
 import { type EngineWitness, witnessNumber } from '../core/engine-witness';
 import type { ProductionResult } from '../contracts/tick';
-import type { EventBus } from '../core/event-bus';
+import type { GameEvent } from '../types/events';
 import type { TickState } from '../contracts/state-query';
-import type { GameNumSystem } from '../expression/game-num';
-
-export const TICK_INTERVAL_MS = 1000;
+/** Only the scheduled resource order and a live read of that resource enter settlement. */
+export interface FrameYields {
+  getResources(): readonly string[];
+  evaluateResourceGain(resource: string, state: TickState, purpose: 'production', writer?: WitnessWriter): number;
+}
+type ProducedFact = Extract<GameEvent, { type: 'spotProduced' }>;
 
 export interface ProductionMutationPort {
   /** Credit exactly once through the active account and return the actual delta of this write. */
@@ -15,8 +18,8 @@ export interface ProductionMutationPort {
 /** This service settles production only; the host CommitContext owns frame count, phases and publication. */
 export class TickSystem {
   constructor(
-    private readonly eventBus: EventBus,
-    private readonly numbers: GameNumSystem,
+    private readonly eventBus: { emit(event: ProducedFact): void },
+    private readonly numbers: FrameYields,
     private readonly mutations: ProductionMutationPort,
     private readonly witness?: EngineWitness,
   ) {}

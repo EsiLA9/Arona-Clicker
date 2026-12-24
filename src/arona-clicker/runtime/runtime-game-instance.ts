@@ -4,7 +4,7 @@ import { captureAutomaticProductionRates, bindOfflineAccounts, compressOfflinePr
 import { verifyTemporaryWallets } from './checkpoint-resource-wallets';
 import { paymentRow, resourceAccount } from '../services/economy/payment-authorization';
 import { progressOwner } from '../state/progress-owner';
-import { TICK_INTERVAL_MS } from '../../engine/system/tick-system';
+import { TICK_INTERVAL_MS } from '../../engine/contracts/tick';
 import { openOfflineWindow, planOfflineWindow, sameOfflineBasis, type OfflinePolicy, type OfflineWindowPlan } from '../services/world/offline-window';
 import { createMapWorkspaceQuery } from '../services/map/projection/workspace-query';
 import { storyEntryType, type StoryEntryDef } from '../../data-services/contracts/story-entry';

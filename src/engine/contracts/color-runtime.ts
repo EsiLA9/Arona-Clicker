@@ -1,4 +1,4 @@
-import type { Effect } from '../types';
+import type { Effect } from './effect';
 
 /** 引擎效果反应器请求主题演出的最小能力。 */
 export interface ColorEffectPort {

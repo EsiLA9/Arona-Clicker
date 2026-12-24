@@ -5,7 +5,7 @@ import { defaultDatapack } from '../../../src/arona-clicker/content/default-data
 import { and, cond } from '../../../src/engine/types';
 import { UIController } from '../../../src/ui/controller/controller';
 import type { NextPlayMotion } from '../../../src/ui/workspace/next-play-motion';
-import { resolveAppRoute } from '../../../src/ui/components/shared/app-shell';
+import { resolveAppRoute } from '../../../src/ui/workspace/app-route';
 import '../../../src/ui/runtime/service-definitions';
 
 const main='base:area:schale_main';

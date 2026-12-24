@@ -3,7 +3,7 @@
 // 构造 ExtraValue tagged union（自 engine/extra/extra-core.ts 拆出）
 // ============================================================
 
-import type { ExtraCompound, ExtraValue } from '../types/extra';
+import type { ExtraCompound, ExtraValue } from '../contracts/extra';
 
 /** ExtraValue 便捷构造（数据包 TS 书写零负担）。 */
 export const extra = {

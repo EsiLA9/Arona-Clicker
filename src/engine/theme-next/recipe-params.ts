@@ -1,6 +1,6 @@
+import type { Recipe } from './types';
 /** All tunables are finite numbers; only this TS recipe is used for released themes. */
 import { fail,ok,type Result } from './types';
-export type Recipe = Readonly<{version:number;canvas:number;panel:number;chroma:number;step:number;textMin:number;controlMin:number;minStateDistance:number}>;
 export const defaultRecipe:Recipe=Object.freeze({version:1,canvas:.957,panel:.99,chroma:.032,step:.08,textMin:4.5,controlMin:3,minStateDistance:.035});
 export const recipeParameters={
   canvas:{min:0,max:1,step:.01,unit:'OKLCH L',purpose:'画布底色明度'},

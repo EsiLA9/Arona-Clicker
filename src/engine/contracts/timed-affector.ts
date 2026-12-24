@@ -1,4 +1,4 @@
-import type { AffectorFlowTarget, AffectorHostRef, AffectorSourceKey } from './affector';
+import type { AffectorFlowTarget, AffectorHostRef, AffectorSourceKey } from './affector-address';
 
 export type AffectorDuration = Readonly<{ kind: 'frames'; count: number } | { kind: 'indefinite' }>;
 export type AffectorStackPolicy = 'refresh' | 'replace' | 'independent';

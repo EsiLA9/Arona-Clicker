@@ -3,7 +3,7 @@
 // Extra 的拆分核心，供 construct/path/merge/read/validate 共用，避免循环依赖。
 // ============================================================
 
-import { ExtraCompound, ExtraValue } from '../types';
+import type { ExtraCompound, ExtraValue } from '../contracts/extra';
 
 /** 嵌套深度上限，防畸形数据打爆调用栈（设计文档 §3.3）。 */
 export const EXTRA_MAX_DEPTH = 32;

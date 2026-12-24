@@ -1,3 +1,4 @@
+import { resolveAppRoute } from '../workspace/app-route';
 import {NextPageHost,type NextGamePageScope} from '../workspace/next-page-host';
 import { currentStoryPresentation,resolveStoryPresentationSession } from '../workspace/story-presentation-session';
 import { NextThemeSession } from './next-theme-session';
@@ -73,7 +74,6 @@ import { createNextUIContext, createUIContext, type UIContext } from '../runtime
 import { createGameCommands, type GameCommandSource } from '../../arona-clicker/runtime/runtime-commands';
 import {
   renderAppShell,
-  resolveAppRoute,
   PanelState,
   type ContactsWorkspaceState,
   type OperationWorkspaceState,

@@ -3,7 +3,7 @@
 // ============================================================
 
 import type { Character, EnhancementId, AreaId, SpotId } from '../types/ids';
-import type { TagEffectRecord } from '../expression/tag-effect';
+import type { TagEffectRecord } from './zone';
 import type { TagPath } from '../core/tag';
 import type { ResourceBalanceView } from './resource';
 

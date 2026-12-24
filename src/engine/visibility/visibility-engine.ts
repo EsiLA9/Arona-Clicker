@@ -7,7 +7,8 @@
 // 本文件仅保留：快照持有 + 增量 dirty 标记 + 对外 API 编排。
 // ============================================================
 
-import { InitId, AreaId, SpotId, EnhancementId, GameEvent } from '../types';
+import type { InitId, AreaId, SpotId, EnhancementId } from '../types/ids';
+import type { GameEvent } from '../types/events';
 import type { VisibilitySnapshot } from '../contracts/reveal';
 import type { ConditionState } from '../contracts/state-query';
 import type { RevealRegistryContext } from '../contracts/reveal';

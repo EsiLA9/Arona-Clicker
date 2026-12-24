@@ -12,7 +12,8 @@ import { clickYieldIssue } from '../contracts/click-yield';
 
 import { Expr } from '../../engine/types';
 import { parseEntityId } from '../../engine/core/entity-id';
-import { describeEffectOperation } from '../../engine/contracts/effect-runtime';
+import { validateEffectList } from '../validation/datapack-effect-declarations';
+export { validateEffectList } from '../validation/datapack-effect-declarations';
 import type { Comparator, Condition, ConditionGroup, ConditionTarget, Effect } from '../../engine/types/expression';
 import type { RevealTarget } from '../../engine/contracts/reveal';
 import type { CostItem, PaymentOptionDef } from '../contracts/cost';
@@ -114,19 +115,6 @@ function validateCondition(value: unknown, path: string): AuthoringProblem | und
 }
 
 // --- 效果 ---
-
-export function validateEffectList(value: unknown, path: string): AuthoringProblem | undefined {
-  if (!Array.isArray(value)) return fail(path, '效果必须是数组');
-  for (let index = 0; index < value.length; index += 1) {
-    const item = value[index];
-    const itemPath = `${path}[${index}]`;
-    if (!isRecord(item)) return fail(itemPath, '效果必须是对象');
-    if (!describeEffectOperation(item.op)?.editor) return fail(`${itemPath}.op`, `不支持的效果 op：${String(item.op)}`);
-    if (typeof item.target !== 'string') return fail(`${itemPath}.target`, '效果 target 必须是字符串');
-    if (item.value === undefined || item.value === null) return fail(`${itemPath}.value`, '效果 value 不能为空');
-  }
-  return undefined;
-}
 
 // --- Spot 功能 ---
 

@@ -2,7 +2,7 @@
 // engine/dev-log.ts - Small runtime log for the early prototype UI
 // ============================================================
 
-import { GameEvent } from '../types';
+import type { GameEvent } from '../types/events';
 import type { TickResult } from '../contracts/tick';
 
 export type DevLogLevel = 'info' | 'success' | 'warning' | 'error';

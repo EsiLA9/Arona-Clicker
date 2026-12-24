@@ -9,7 +9,7 @@
 // AffectorEngine 条件索引（命中=定向 recheck）。
 // ============================================================
 
-import { GameEvent } from '../types';
+import type { GameEvent } from '../types/events';
 import { EventBus } from '../core/event-bus';
 
 export abstract class EventDrivenReactor {

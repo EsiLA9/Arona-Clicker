@@ -3,7 +3,7 @@
 // 构造 Condition / ConditionGroup（自 types/expression.ts 拆出）
 // ============================================================
 
-import type { Condition, ConditionGroup, Comparator, ConditionTarget } from '../types/expression';
+import type { Condition, ConditionGroup, Comparator, ConditionTarget } from '../contracts/expression';
 
 /** 单条条件。 */
 export const cond = (

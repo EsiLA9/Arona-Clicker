@@ -3,13 +3,8 @@
 // （build / tag 模块与宿主类之间共享，不对外）
 // ============================================================
 
-import type { GameNum } from './game-num-eval';
-
-export type { GameNum } from './game-num-eval';
-
-/** A single numerical zone at a particular part and optional output. */
-export type ZoneNode = GameNum & { kind: 'zone' };
-
+import type { ZoneNode } from '../contracts/game-num-node';
+export type { GameNum, ZoneNode } from '../contracts/game-num-node';
 
 export type ZonePart = ZoneNode['part'];
 

@@ -16,44 +16,20 @@
 
 import type { WitnessWriter } from '../contracts/witness';
 import { type WitnessCache, witnessNumber } from '../core/engine-witness';
-import { ValueExpression, AffectorFlow } from '../types';
+import type { ValueExpression } from '../contracts/expression';
+import type { AffectorFlow } from '../contracts/affector';
+import type { GameNum } from '../contracts/game-num-node';
+export type { ZoneBound, GNAttrs, GameNum } from '../contracts/game-num-node';
 import type { GameNumState } from '../contracts/state-query';
-import { ValueSystem } from './value-system';
+import type { ValueExpressionReader } from '../contracts/evaluation-context';
 import type { AffectorFlowTarget } from '../contracts/affector';
 import type { GameNumFlowSource } from '../contracts/evaluation-context';
 import type { GameNumRegistryContext } from '../contracts/evaluation-context';
 import { qualifyTagPath, TagPath } from '../core/tag';
 import { EntityRef, TagEffectRecord, zoneRoutesFor } from './tag-effect';
 
-/** 乘区上下限夹取区间（bound 记录合并结果，zone 求值时对 mul 结果夹取）。 */
-export interface ZoneBound {
-  min: number;
-  max: number;
-  source?: string;
-}
-
-export interface GNAttrs {
-  /** 节点级脏位：true 表示下次读取需重算。 */
-  dirty?: boolean;
-  /** 上次求值缓存（dirty===false 时有效）。 */
-  cached?: number;
-}
-
-/** GameNum 节点类型。
- * 组合算子：add/sub/mul（多叉，从左到右折叠）。
- * 叶子：const/expr/owned/affectorFlows/
- * zone（按作用目标聚合的 flat 区 / mul 区，求值统一走挂载投影 aggregateZone）。
- * 整棵树必须为无环图（节点仅持子节点引用，无反向引用）。 */
-export type GameNum =
-  | (GNAttrs & { id: string; kind: 'const'; value: number })
-  | (GNAttrs & { id: string; kind: 'expr'; expr: ValueExpression })
-  | (GNAttrs & { id: string; kind: 'add' | 'sub' | 'mul'; children: GameNum[] })
-  | (GNAttrs & { id: string; kind: 'owned'; spotId: string })
-  | (GNAttrs & { id: string; kind: 'affectorFlows'; resource: string; target: AffectorFlowTarget; lane: 'product' | 'extra' })
-  | (GNAttrs & { id: string; kind: 'zone'; scope: EntityRef; part: 'flat' | 'mul'; resource?: string });
-
 export interface GameNumEvalDeps {
-  valueSystem: ValueSystem;
+  valueSystem: ValueExpressionReader;
   registry: GameNumRegistryContext;
   affectorFlowSources: ReadonlyMap<string, ReadonlyMap<string, readonly GameNumFlowSource[]>>;
   zoneRows: ReadonlyMap<string, readonly TagEffectRecord[]>;
@@ -80,7 +56,7 @@ const entityTagsOf = (ref: EntityRef, deps: GameNumEvalDeps, state: GameNumState
 };
 
 /** 把 TagEffectRecord.value（number 或 const/expr 节点）解析为数值。 */
-function resolveRecordValue(v: number | GameNum | undefined, state: GameNumState, vs: ValueSystem, writer?: WitnessWriter): number {
+function resolveRecordValue(v: number | GameNum | undefined, state: GameNumState, vs: ValueExpressionReader, writer?: WitnessWriter): number {
   if (typeof v === 'number') return v;
   if (v && v.kind === 'const') return v.value;
   if (v && v.kind === 'expr') return vs.evaluate(v.expr, state, writer);
@@ -93,7 +69,7 @@ function aggregateZone(
   state: GameNumState,
   resource: string | undefined,
   part: 'flat' | 'mul',
-  vs: ValueSystem,
+  vs: ValueExpressionReader,
   writer?: WitnessWriter,
 ): number {
   if (part === 'flat') {
@@ -261,7 +237,7 @@ export function flowBucketKey(resource: string, target: AffectorFlowTarget, lane
   return JSON.stringify([resource, target.kind, target.kind === 'root' ? null : target.id, lane]);
 }
 
-export function resolveFlowValue(flow: AffectorFlow, state: GameNumState, valueSystem: ValueSystem, writer?: WitnessWriter): number {
+export function resolveFlowValue(flow: AffectorFlow, state: GameNumState, valueSystem: ValueExpressionReader, writer?: WitnessWriter): number {
   const value = flow.value;
   if (typeof value === 'number') return value;
   return valueSystem.evaluate(value, state, writer);

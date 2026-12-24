@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-instance';
 import { defaultDatapack } from '../../../src/arona-clicker/content/default-datapack';
 import { UIController } from '../../../src/ui/controller/controller';
-import { resolveAppRoute } from '../../../src/ui/components/shared/app-shell';
+import { resolveAppRoute } from '../../../src/ui/workspace/app-route';
 import { gamePageRenderers, type GamePageKey, type NextGamePage } from '../../../src/ui/workspace/game-page-renderers';
 import '../../../src/ui/runtime/service-definitions';
 

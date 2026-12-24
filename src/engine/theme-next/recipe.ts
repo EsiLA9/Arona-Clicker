@@ -1,10 +1,8 @@
+import type { Anchor, AnchorChoice, AnchorSelection, Recipe } from './types';
 import { distance,fromLch,toLch,literal } from './color';
 import { checked,type Color,type PaletteRole,type Role,type State } from './types';
-import { defaultRecipe,roleParameters,validateRecipe,type Recipe } from './recipe-params';
+import { defaultRecipe,roleParameters,validateRecipe } from './recipe-params';
 
-export type Anchor = Readonly<{id:string;value:Color;role?:PaletteRole;ownerId:string}>;
-export type AnchorChoice=Readonly<{anchor:Anchor;reason:string;rejected:readonly {id:string;reason:string}[]}>;
-export type AnchorSelection=Readonly<Record<'primary'|'secondary'|'highlight'|'accent'|'edge'|'shadow',AnchorChoice>>;
 function choose(primary:Anchor,candidates:readonly Anchor[],role:PaletteRole,used:readonly Anchor[],minimum:number):AnchorChoice{
   // Exact role can override closeness. Generic candidates must improve distance; identities break ties.
   const score=(a:Anchor)=>Math.min(...used.map(b=>checked(distance(a.value,b.value))));

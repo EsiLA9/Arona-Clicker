@@ -1,4 +1,4 @@
-import type { Effect, EffectOp } from '../types/expression';
+import type { Effect, EffectOp } from './effect';
 import type { EffectReceiptValue } from './effect-receipt';
 
 type NumericEffect = 'finite' | 'integer' | 'nonnegative' | 'nonnegative-integer';

@@ -1,6 +1,6 @@
 # Task 0897 · 接入架构检查和增量约束
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -30,11 +30,16 @@
 
 ## 7. 工作项
 
-- [ ] 核对入口、状态所有者、主责路径和行为对照。
-- [ ] 把 0889 的分析接到已有命令，区分产品、测试与原型图。
-- [ ] 运行 npm run check:architecture 与相应测试。
-- [ ] 回写验证、文件去向、保留理由与未验项。
+- [x] 核对入口、状态所有者、主责路径和行为对照。
+- [x] 把 0889 的分析接到已有命令，区分产品、测试与原型图。
+- [x] 运行 npm run check:architecture 与相应测试。
+- [x] 回写验证、文件去向、保留理由与未验项。
 
 ## 8. 施工记录
 
-待施工。
+已完成接入与自测，待负责人验收。
+
+- 原 scripts/check-architecture-boundaries.mjs 的 Engine/Data Services、工作台、Map Projection、UI 端口和 rawGame AST 保护保留；叠加 scripts/architecture/ratchet.mjs 使用真实解析边、来源行和稳定指纹，不依赖产品实现。删除已经不存在的 engine/image 两旧转发豁免；与 0889 的完整历史基准分离的 scripts/architecture/ratchet-baseline.json 保存现存旧边。
+- 值 SCC 一律阻断。在 b1796308 隔离基准直接调用 evaluateRatchet，恰好报告两条已知 value 循环并输出完整来源行路径，说明恢复原始环不能因历史基准而放行。当前施工工作树（935 产品文件、20 混合 SCC、0 值 SCC）npm run check:architecture 实际通过；额外警示 UI 混合环变化与大文件，未把警告当作行为失败。程序集和声明不被误判为值环。
+- 运行 npm test -- tests/tooling/architecture-atlas.test.ts --maxWorkers=1（1 文件/3 用例通过）；运行 npm run report:architecture -- --compare ai/initiatives/architecture-foundation/baseline/atlas.json.gz --prune-ratchet，混合环旧指纹 640→543，14 条后续产品域旧反向引用豁免尚未消除。新的 Engine 反向边禁止复发。该显式命令只收缩旧豁免，不接受新增边；后续工程组每组完成后应再次执行。
+- 未验项：全仓后续迁移尚未发生，混合 SCC 先作为复核提示；剩余旧反向边移出后需继续收缩基线，最终由 0958–0962 确定整体目标。

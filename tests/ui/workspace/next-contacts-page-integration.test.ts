@@ -5,7 +5,7 @@ import { defaultDatapack } from '../../../src/arona-clicker/content/default-data
 import { UIController } from '../../../src/ui/controller/controller';
 import { bindContactsActions } from '../../../src/ui/controller/controller-actions-contacts';
 import { selectGamePage } from '../../../src/ui/workspace/game-page-renderers';
-import { resolveAppRoute } from '../../../src/ui/components/shared/app-shell';
+import { resolveAppRoute } from '../../../src/ui/workspace/app-route';
 import '../../../src/ui/runtime/service-definitions';
 const printer='base:spot:credit_printer', main='base:area:schale_main';
 function setup(){

@@ -9,7 +9,7 @@ import {Expr,value} from '../../../src/engine/types';
 import {UIController} from '../../../src/ui/controller/controller';
 import {createUIContext} from '../../../src/ui/runtime/context';
 import {renderNextShopPage} from '../../../src/ui/components/inventory/next-shop-page';
-import {resolveAppRoute} from '../../../src/ui/components/shared/app-shell';
+import {resolveAppRoute} from '../../../src/ui/workspace/app-route';
 import '../../../src/ui/runtime/service-definitions';
 
 const spot='base:spot:abydos_cafe',other='base:spot:theme_showcase_b',shop='base:shop:abydos-cafe';

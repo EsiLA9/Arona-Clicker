@@ -1,19 +1,12 @@
-import type { ConditionGroup, Effect, ValueExpression } from '../types/expression';
+import type { ConditionGroup, ValueExpression } from './expression';
+import type { Effect } from './effect';
 import type { AreaId } from '../types/ids';
-import type { ZoneModifierDecl } from '../expression/tag-effect';
+import type { ZoneModifierDecl } from './zone';
 import type { ExtraCompound } from './extra';
 
 export type AffectorState = 'Latent' | 'Active';
-export type AffectorWorldRef = Readonly<{ kind: 'lobby' } | { kind: 'init'; initId: string }>;
-export type AffectorOwnerScope = AffectorWorldRef | Readonly<{ kind: 'account' }>;
-export type AffectorSourceKey = Readonly<{
-  ownerScope: AffectorOwnerScope;
-  family: string;
-  owner: readonly string[];
-  grantKey: string;
-}>;
-export type AffectorHostRef = Readonly<{ kind: string; id: string }>;
-export type AffectorFlowTarget = Readonly<{ kind: 'root' } | { kind: 'spot' | 'area' | 'init'; id: string }>;
+export type { AffectorWorldRef, AffectorOwnerScope, AffectorSourceKey, AffectorHostRef, AffectorFlowTarget } from './affector-address';
+import type { AffectorWorldRef, AffectorSourceKey, AffectorHostRef, AffectorFlowTarget } from './affector-address';
 
 declare const mountIdentity: unique symbol;
 export type MountId = string & { readonly [mountIdentity]: true };

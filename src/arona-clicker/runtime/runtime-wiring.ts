@@ -295,8 +295,18 @@ export function wireGameInstance(
   });
   g.mutations.setResourceInvalidator(resource => g.gameNumSystem.onResourceChanged(resource));
   // The numeric system installs the synchronous Affector projection sink.
-  g.tickSystem = new TickSystem(g.eventBus, g.gameNumSystem, g.mutations, g.engineWitness);
-  g.triggerSystem = new TriggerSystem(g.eventBus, g.conditionSystem, g.effectEngine, g.engineWitness);
+  g.tickSystem = new TickSystem(
+    { emit: g.eventBus.emit.bind(g.eventBus) },
+    { getResources: g.gameNumSystem.getResources.bind(g.gameNumSystem),
+      evaluateResourceGain: g.gameNumSystem.evaluateResourceGain.bind(g.gameNumSystem) },
+    { produceResource: g.mutations.produceResource.bind(g.mutations) },
+    g.engineWitness,
+  );
+  g.triggerSystem = new TriggerSystem(g.eventBus,
+    { evaluateExpr: g.conditionSystem.evaluateExpr.bind(g.conditionSystem) },
+    { applyEffects: g.effectEngine.applyEffects.bind(g.effectEngine) },
+    g.engineWitness,
+  );
   g.mutations.commandCommit.addParticipant(() => {
     const draft = g.triggerSystem.beginRegistrationDraft();
     return { install: draft.commit, discard: draft.rollback };

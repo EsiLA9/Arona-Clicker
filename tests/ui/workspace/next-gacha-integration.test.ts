@@ -4,7 +4,7 @@ import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-in
 import { defaultDatapack } from '../../../src/arona-clicker/content/default-datapack';
 import { Resource } from '../../../src/arona-clicker/types/ids';
 import { UIController } from '../../../src/ui/controller/controller';
-import { resolveAppRoute } from '../../../src/ui/components/shared/app-shell';
+import { resolveAppRoute } from '../../../src/ui/workspace/app-route';
 import { recentGachaBatches,nextGachaShownOffer,type GachaVisitBatch } from '../../../src/ui/components/character/next-gacha-page';
 import '../../../src/ui/runtime/service-definitions';
 const printer='base:spot:credit_printer',area='base:area:schale_main',regular='base:gachapool:regular',swim='base:gachapool:swimsuit-up';

@@ -1,7 +1,7 @@
 import type { TickResult } from '../contracts/tick';
 import type { StatsContext } from '../contracts/stats';
 import type { AffectorState } from '../contracts/affector';
-import type { Effect } from './expression';
+import type { Effect } from '../contracts/effect';
 import type { ChatTextKind, ChatTextStyle } from '../contracts/chat-presentation';
 import type { Character } from './ids';
 import type { ExtraPath, ExtraValue } from './extra';

@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import { fileURLToPath } from 'node:url';
+import { buildAtlas } from './architecture/atlas.mjs';
+import { evaluateRatchet, describe } from './architecture/ratchet.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const engineRoot = path.join(root, 'src', 'engine');
@@ -13,12 +15,6 @@ const forbiddenRoots = [
   path.join(root, 'src', 'arona-clicker'),
   path.join(root, 'src', 'data-services'),
 ];
-// 迁移期允许少量旧入口作为兼容转发层；转发层本身不得被新代码继续扩散。
-const compatibilityShims = new Set([
-  path.join(engineRoot, 'image', 'image-store.ts'),
-  path.join(engineRoot, 'image', 'resolve.ts'),
-]);
-
 function listTypeScriptFiles(directory) {
   const files = [];
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
@@ -45,7 +41,7 @@ for (const filePath of sources) {
     if (!specifier.startsWith('.')) continue;
     const resolved = path.resolve(path.dirname(filePath), specifier.replace(/\.tsx?$/, ''));
     const target = forbidden.find(directory => isWithin(resolved, directory));
-    if (target && !(label === 'src/engine' && compatibilityShims.has(filePath))) {
+    if (target) {
       violations.push({
         file: path.relative(root, filePath),
         import: specifier,
@@ -122,6 +118,14 @@ function checkUiGameSurface(file) {
 }
 for (const file of listTypeScriptFiles(uiRoot)) checkUiGameSurface(file);
 
+// Keep existing checks; augment regex-era checks with compiler resolution + static SCC guard.
+const atlas = buildAtlas(root);
+const baseline = JSON.parse(fs.readFileSync(path.join(root, 'scripts', 'architecture', 'ratchet-baseline.json'), 'utf8'));
+const ratchet = evaluateRatchet(atlas, baseline);
+for (const item of ratchet.warnings) console.warn('Architecture review: ' + describe(item));
+for (const item of ratchet.violations) console.error('Architecture ratchet: ' + describe(item));
+if (ratchet.violations.length) process.exitCode = 1;
+
 if (violations.length > 0) {
   console.error('Architecture boundary violations:');
   for (const violation of violations) {
@@ -130,4 +134,5 @@ if (violations.length > 0) {
   process.exit(1);
 }
 
+if (process.exitCode) process.exit(process.exitCode);
 console.log('Architecture boundary check passed: Engine, Data Services, Workbench tools, Map projections and UI game ports.');

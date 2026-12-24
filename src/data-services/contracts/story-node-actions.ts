@@ -16,7 +16,7 @@ import type {
   ValueExpression,
 } from '../../engine/types/expression';
 import type { EntityPresentationKey } from './entity-presentation';
-import type { StoryContent, StoryPresentation } from './story-node';
+import type { StoryContent, StoryPresentation } from './story-content';
 import type { StoryFlagValue } from '../../engine/contracts/story-run-flags';
 import type { WorldInformationTargetRef } from '../../engine/contracts/world-information';
 

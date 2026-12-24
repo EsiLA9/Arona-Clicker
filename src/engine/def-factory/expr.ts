@@ -3,7 +3,7 @@
 // 构造 Value / ValueExpression（自 types/expression.ts 拆出）
 // ============================================================
 
-import type { Value, ValueSource, ValueExpression } from '../types/expression';
+import type { Value, ValueSource, ValueExpression } from '../contracts/expression';
 
 /** 构造 Value 引用（source + params）。 */
 export const value = (source: ValueSource, params: Record<string, string | number> = {}): Value => ({

@@ -5,7 +5,9 @@ import { rejected } from '../../src/arona-clicker/contracts/runtime/command-outc
 import { ready } from '../../src/arona-clicker/runtime/command-commit';
 import { Resource } from '../../src/arona-clicker/types/ids';
 import { collect, setParent } from '../../src/engine/expression/game-num-build';
-import type { GameNum } from '../../src/engine/expression/game-num';
+import { GameNumSystem, type GameNum } from '../../src/engine/expression/game-num';
+import { AffectorEngine } from '../../src/engine/effect/affector-engine';
+import { EventBus } from '../../src/engine/core/event-bus';
 import { ANY_RESOURCE_INPUT, ResourceReaders, type ResourceInput } from '../../src/engine/expression/resource-readers';
 import { Expr, value } from '../../src/engine/types';
 import type { AffectorBindRequest, MountId } from '../../src/engine/contracts/affector';
@@ -329,4 +331,64 @@ it('0573 neither invalidates nor publishes for equal assignments or increments t
     expect(rule).not.toHaveBeenCalled();
     expect(observe).not.toHaveBeenCalled();
   } finally { off(); unrule(); }
+});
+
+it('0891 preserves no-state construction, dynamic flow attachment, projection replacement and sorted rebuilds', () => {
+  vi.spyOn(console,'debug').mockImplementation(() => {});
+  const game=start();
+  // Generic engine has no product-owned validation for privately mounted resources.
+  const affector=new AffectorEngine(game.conditionSystem,game.mutations,new EventBus());
+  affector.setState(game.state);
+  const g=new GameNumSystem({valueSystem:game.valueSystem,registry:game.registry,affectorEngine:affector});
+  try {
+    g.buildAll(game.state);
+    const out='test:resource:flow-only', early='test:resource:aaa-flow', oldOrder=g.getResources();
+    game.mutations.setResource(INPUT,3);
+    const mount=(resource:string,owner:string,factor:number)=>affector.mount({
+      source:{family:'test-coupon',owner:[owner],grantKey:'flow',ownerScope:{kind:'account'}},
+      host:{kind:'spot',id:SPOT},
+      rule:{id:'test:affector:flow',entries:[{id:'flow',effects:[],flows:[{
+        resource,target:{kind:'spot',id:SPOT},value:Expr.mul(resourceValue(INPUT),Expr.const(factor)),
+      }]}]},
+    });
+    const before=g.evaluateSpotYield(SPOT,game.state);
+    const a=mount(out,'flow-a',2);
+    expect(g.getResources()).toEqual([...oldOrder,out]);
+    expect(g.evaluateResourceGain(out,game.state)).toBe(6);
+    expect(g.evaluateSpotYield(SPOT,game.state)).toBe(before+6);
+    const b=mount(early,'flow-b',1);
+    expect(g.getResources()).toEqual([...oldOrder,early,out]);
+    expect(oldOrder.includes(out)).toBe(false);
+    expect(g.evaluateSpotYield(SPOT,game.state)).toBe(before+9);
+    g.onAffectorInstancesChanged([a.instanceId,a.instanceId,b.instanceId]);
+    game.mutations.setResource(INPUT,4);
+    g.onResourceChanged(INPUT);
+    expect(g.evaluateResourceGain(out,game.state)).toBe(8);
+    expect(g.evaluateResourceGain(early,game.state)).toBe(4);
+    expect(g.evaluateSpotYield(SPOT,game.state)).toBe(before+12);
+    const readers:GameNum[]=[];
+    g.nodeReaders.visit(INPUT,node=>readers.push(node));
+    expect(readers).toHaveLength(2);
+    const order=g.getResources();
+    g.buildAll();
+    expect(g.getResources()).toEqual(order);
+    expect(g.flowNodesByInstance.size).toBe(0);
+    expect(g.affectorFlowSources.size).toBe(0);
+    expect(g.evaluateResourceGain(out,game.state)).toBe(0);
+    g.buildAll(game.state);
+    expect(g.getResources()).toEqual(order);
+    expect(g.evaluateResourceGain(out,game.state)).toBe(8);
+    expect(g.evaluateSpotYield(SPOT,game.state)).toBe(before+12);
+    affector.unmount(a.instanceId);
+    expect(g.evaluateResourceGain(out,game.state)).toBe(0);
+    expect(g.evaluateSpotYield(SPOT,game.state)).toBe(before+4);
+    affector.unmount(b.instanceId);
+    const remaining:GameNum[]=[];
+    g.nodeReaders.visit(INPUT,node=>remaining.push(node));
+    expect(remaining).toEqual([]);
+    expect(g.evaluateSpotYield(SPOT,game.state)).toBe(before);
+    g.buildAll(game.state);
+    expect(g.getResources()).toEqual(oldOrder);
+    expect(g.evaluateSpotYield(SPOT,game.state)).toBe(before);
+  } finally {g.dispose();affector.dispose();}
 });

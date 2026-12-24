@@ -1,4 +1,4 @@
-import type { ConditionGroup, ValueExpression } from '../types';
+import type { ConditionGroup, ValueExpression } from './expression';
 import type { FunctionalityState } from './state-query';
 
 export interface SpotFunctionalityView {

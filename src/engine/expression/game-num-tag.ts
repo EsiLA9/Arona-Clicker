@@ -6,7 +6,9 @@ import { zoneReaderKey, type GameNum } from './game-num-internal';
 import type { ResourceInput } from './resource-readers';
 import { tagKey } from '../core/tag';
 import { entityZoneRoute, tagZoneRoute, type TagEffectRecord, type ZoneModifierDecl } from './tag-effect';
-import { attachAffectorFlow, exprResourceDepsOf } from './game-num-build';
+import { attachAffectorFlow } from './game-num-build';
+import { exprResourceDepsOf } from './expression-resource-deps';
+import { markDirty, markZoneDirty } from './game-num-invalidation';
 import { flowBucketKey } from './game-num-eval';
 
 type FlowNode = Extract<GameNum, { kind: 'affectorFlows' }>;
@@ -134,25 +136,3 @@ export function syncAffectorProjection(system: GameNumSystem, changedIds?: reado
 }
 
 function compareKey(a: string, b: string): number { return a < b ? -1 : a > b ? 1 : 0; }
-
-export function markZoneDirty(system: GameNumSystem, readerKey: string): void {
-  for (const node of system.zoneIndex.get(readerKey) ?? []) markDirty(system, node);
-}
-
-export function markAllDirty(system: GameNumSystem): void {
-  for (const node of system.allNodes) {
-    node.dirty = true;
-    node.cached = undefined;
-  }
-}
-
-export function markDirty(system: GameNumSystem, node: GameNum): void {
-  const stack: GameNum[] = [node];
-  while (stack.length) {
-    const next = stack.pop()!;
-    if (next.dirty === true) continue;
-    next.dirty = true;
-    next.cached = undefined;
-    for (const parent of system.parents.get(next) ?? []) stack.push(parent);
-  }
-}

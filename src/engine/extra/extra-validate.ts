@@ -2,7 +2,7 @@
 // engine/extra-validate.ts — Extra 校验（收集错误，不抛错）
 // ============================================================
 
-import { ExtraValue } from '../types';
+import type { ExtraValue } from '../contracts/extra';
 import { EXTRA_MAX_DEPTH, ExtraError, validateDictKey } from './extra-core';
 
 /**

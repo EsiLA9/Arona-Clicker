@@ -1,6 +1,6 @@
 // SessionService schedules frames. Formal save recovery, not a paused timer, consumes elapsed time.
 import type { DevLog } from '../core/dev-log';
-import { TICK_INTERVAL_MS } from '../system/tick-system';
+import { TICK_INTERVAL_MS } from '../contracts/tick';
 
 type ScheduledFrame = { status: 'committed' } | { status: 'rejected' | 'indeterminate'; reason: string };
 

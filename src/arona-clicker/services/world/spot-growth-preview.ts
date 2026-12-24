@@ -2,7 +2,7 @@ import type { ValueExpression } from '../../../engine/contracts/expression';
 import type { Registry } from '../../../data-services/registry/registry';
 import type { PaymentOptionDef } from '../../../data-services/contracts/cost';
 import type { SpotDef } from '../../../data-services/contracts/world';
-import { TICK_INTERVAL_MS } from '../../../engine/system/tick-system';
+import { TICK_INTERVAL_MS } from '../../../engine/contracts/tick';
 import type { GameNumQueryPort } from '../../../engine/contracts/game-num-query';
 import type { ValueSystem } from '../../../engine/expression/value-system';
 import type { PlayerState } from '../../types/state';

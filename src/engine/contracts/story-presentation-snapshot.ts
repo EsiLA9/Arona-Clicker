@@ -1,5 +1,5 @@
 import type { ChatTextEffectValue } from './chat-presentation';
-import type { ThemeEffectValue } from '../types/expression';
+import type { ThemeEffectValue } from './effect';
 
 /** Request identity used by an active Entry invitation card. */
 export interface StoryPresentationCardRequest {

@@ -1,5 +1,5 @@
 import type { WitnessFact } from '../contracts/witness';
-import type { GameEvent } from '../types';
+import type { GameEvent } from '../types/events';
 import type { EngineEventShape, EventOf } from '../contracts/event';
 
 export type EventBusHandler<TEvent extends EngineEventShape = GameEvent> = (event: TEvent) => void;

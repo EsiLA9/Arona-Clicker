@@ -1,6 +1,5 @@
-/** The wildcard is not a valid resource ID (even in standalone fixtures). */
-export const ANY_RESOURCE_INPUT = Symbol('any resource input');
-export type ResourceInput = string | typeof ANY_RESOURCE_INPUT;
+import { ANY_RESOURCE_INPUT, type ResourceInput } from '../contracts/resource-input';
+export { ANY_RESOURCE_INPUT, type ResourceInput } from '../contracts/resource-input';
 
 /** 按生效贡献计数。同一读取方可同时直接依赖资源并通过 funclet 订阅通配输入。 */
 export class ResourceReaders<T> {

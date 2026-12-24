@@ -5,7 +5,7 @@ import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-in
 import { defaultDatapack } from '../../../src/arona-clicker/content/default-datapack';
 import { and,cond } from '../../../src/engine/types';
 import { UIController } from '../../../src/ui/controller/controller';
-import { resolveAppRoute } from '../../../src/ui/components/shared/app-shell';
+import { resolveAppRoute } from '../../../src/ui/workspace/app-route';
 import '../../../src/ui/runtime/service-definitions';
 const main='base:area:schale_main',printer='base:spot:credit_printer',drink='base:item:energy_drink',note='base:item:field_note',blocked='base:item:premium_drink',credit='base:resource:credit';
 function setup(){

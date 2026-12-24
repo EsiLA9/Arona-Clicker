@@ -1,6 +1,6 @@
+import type { SlotResolution } from './types';
 import { parseLiteral } from './color';
 import { fail,ok,type Color,type Issue,type PaintColor,type Result,type Slot } from './types';
-export type SlotResolution = Readonly<{values:ReadonlyMap<string,Color>;results:ReadonlyMap<string,Result<Color>>;issues:readonly Issue[]}>;
 /** Resolve within one owner's declaration only; repeated IDs invalidate all entries of that ID. */
 export function resolveSlots(palette:readonly Slot[],ownerId:string):SlotResolution{
   const index=new Map<string,Slot>(), duplicates=new Set<string>();

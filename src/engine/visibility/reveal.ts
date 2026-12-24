@@ -12,7 +12,8 @@
 // 有多个 Trigger = 任一满足即揭示（OR）。
 // ============================================================
 
-import { Condition, ConditionGroup, RevealTrigger } from '../types';
+import type { Condition, ConditionGroup } from '../contracts/expression';
+import type { RevealTrigger } from '../types/reveal';
 
 /** 取 revealTriggers 中负责「存在性」（实体是否出现）的 Trigger 列表。 */
 export function existenceTriggers(triggers?: readonly RevealTrigger[]): RevealTrigger[] {

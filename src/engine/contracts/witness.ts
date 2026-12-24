@@ -1,4 +1,4 @@
-import type { AffectorFlowTarget, AffectorHostRef, AffectorSourceKey } from './affector';
+import type { AffectorFlowTarget, AffectorHostRef, AffectorSourceKey } from './affector-address';
 
 export type WitnessFocus =
   | Readonly<{ kind: 'resource'; resource: string }>

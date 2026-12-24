@@ -1,4 +1,4 @@
-import type { Condition, ConditionGroup } from '../types/expression';
+import type { Condition, ConditionGroup } from './expression';
 
 export type RevealStage =
   | 'invisible'

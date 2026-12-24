@@ -6,7 +6,10 @@
 // 挂靠与命中语义，替代各自的每帧/每 Tick 全量重估。
 // ============================================================
 
-import { Condition, ConditionGroup, GameEvent } from '../types';
+import type { Condition, ConditionGroup } from '../contracts/expression';
+import type { GameEvent } from '../types/events';
+import type { ExtraPath } from '../contracts/extra';
+import { extraPathMayAffect } from '../extra/extra-navigation';
 import { parseTagId, tagKey } from '../core/tag';
 
 /** stat 目标依赖的非每帧事件集合（宽依赖；statChanged 事件上线后可收窄）。 */
@@ -66,13 +69,6 @@ export function eventEntityKeyOf(e: GameEvent): string | undefined {
   }
 }
 
-// a 是否为 b 的前缀（含相等）
-function isPrefix(a: string[], b: string[]): boolean {
-  if (a.length > b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
-}
-
 /**
  * 条件 → 依赖方 反向索引。
  * register 可对同一 key 叠加多条条件（跨 entry/多 gate）；unregister 摘除该 key 全部依赖。
@@ -80,7 +76,7 @@ function isPrefix(a: string[], b: string[]): boolean {
  */
 export class ConditionDepIndex<K> {
   private byEvent = new Map<GameEvent['type'], Map<string, Set<K>>>();
-  private extraDeps = new Map<string, { path: string[]; deps: Set<K> }>();
+  private extraDeps = new Map<string, { path: ExtraPath; deps: Set<K> }>();
   private tagDeps = new Map<string, Set<K>>();
   private statDeps = new Set<K>();
   private handles = new Map<K, DependencyHandle<K>[]>();
@@ -122,9 +118,9 @@ export class ConditionDepIndex<K> {
     }
 
     if (event.type === 'extraChanged') {
-      const p = event.path as unknown as string[];
+      const p = event.path;
       for (const { path, deps } of this.extraDeps.values()) {
-        if (isPrefix(path, p) || isPrefix(p, path)) {
+        if (extraPathMayAffect(path, p)) {
           for (const k of deps) hit.add(k);
         }
       }
@@ -186,8 +182,8 @@ export class ConditionDepIndex<K> {
         return false;
       }
       case 'extra': {
-        const pk = JSON.stringify(leaf.key as unknown as string[]);
-        const entry = this.extraDeps.get(pk) ?? { path: [...leaf.key as unknown as string[]], deps: new Set<K>() };
+        const pk = JSON.stringify(leaf.key);
+        const entry = this.extraDeps.get(pk) ?? { path: leaf.key, deps: new Set<K>() };
         entry.deps.add(key);
         this.extraDeps.set(pk, entry);
         this.addHandle(key, { kind: 'extra', key: pk });

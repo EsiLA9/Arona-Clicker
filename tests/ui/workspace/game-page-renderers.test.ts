@@ -8,6 +8,9 @@ import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-in
 import { defaultDatapack } from '../../../src/arona-clicker/content/default-datapack';
 import { UIController } from '../../../src/ui/controller/controller';
 import '../../../src/ui/runtime/service-definitions';
+import { renderAppShell, type PanelState } from '../../../src/ui/components/shared/app-shell';
+import { resolveAppRoute } from '../../../src/ui/workspace/app-route';
+import { createUIContext } from '../../../src/ui/runtime/context';
 import type { WorkspaceRoute } from '../../../src/ui/workspace/workspace-router';
 
 describe('按解析路由选择实际游戏页面 renderer',()=>{
@@ -103,5 +106,25 @@ it.each([[false,false],[true,false],[false,true],[true,true]])('mounts independe
   } finally {
     ctrl?.destroy();game.dispose();root.remove();localStorage.removeItem(gamePagePreferenceKey);
     registry['service:records']=original;
+  }
+});
+
+it('renders the same resolved Legacy page by default, without adopting a Next preference',()=>{
+  const root=document.body.appendChild(document.createElement('main')),game=new GameInstance();
+  let ctrl:UIController|undefined;
+  try{
+    localStorage.setItem(gamePagePreferenceKey,'next');
+    game.init([structuredClone(defaultDatapack)]);game.inits.startNewGame('base:init:schale_office');game.storyService.resetPlayback();
+    ctrl=new UIController(game,root);
+    const state=ctrl.panelState;
+    const ctx=createUIContext(game);
+    const route=resolveAppRoute(state);
+    expect(renderAppShell(ctx,state)).toBe(renderAppShell(ctx,state,undefined,undefined,selectGamePage('legacy',route)));
+    expect(resolveAppRoute({...state,service:'records',workspaceNavigation:{current:{kind:'area',areaId:'a'}}})).toEqual({kind:'service',page:'records'});
+    expect(resolveAppRoute({...state,service:'game',workspaceNavigation:{current:{kind:'area',areaId:'a'}}})).toEqual({kind:'area',areaId:'a'});
+    const operation:PanelState={...state,service:'game',workspaceNavigation:{current:{kind:'area',areaId:'a'}},workspace:{type:'operation',runId:'r',returnContext:{leftTab:'',centerTab:'',rightTab:'',selectedVariantId:null,conversationVariantId:null}}};
+    expect(resolveAppRoute(operation)).toEqual({kind:'operation',runId:'r'});
+  } finally {
+    ctrl?.destroy();game.dispose();root.remove();localStorage.removeItem(gamePagePreferenceKey);
   }
 });

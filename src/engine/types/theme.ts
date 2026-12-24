@@ -1,5 +1,6 @@
-import type { PaletteSpecV2, PaintColor, Role } from '../theme-next/types';
-import type { Condition } from './expression';
+import type { PaletteSpecV2, PaintColor, Role, ThemeNodeName, ThemeReach } from '../contracts/theme-palette';
+export type { ThemeNodeName, ThemeReach } from '../contracts/theme-palette';
+import type { Condition } from '../contracts/expression';
 import type { ColorGroupId } from './character';
 
 // ============================================================
@@ -13,10 +14,6 @@ export type ActiveThemeSelection =
   | { kind: 'system' }
   | { kind: 'color-group'; id: ColorGroupId }
   | { kind: 'custom'; id: string };
-export type ThemeNodeName =
-  | 'primary' | 'primaryStrong' | 'bg' | 'bgAlt' | 'panel' | 'panelLight'
-  | 'text' | 'muted' | 'line' | 'active' | 'highlight'
-  | 'success' | 'warning' | 'danger' | 'accent' | 'playerBubble' | 'npcBubble';
 
 export type BackgroundLayerKind = 'empty' | 'solid' | 'gradient' | 'image';
 export type PresentationTextColorMode = 'auto' | 'light' | 'dark';
@@ -146,7 +143,6 @@ export interface ComponentPlacementDef {
 }
 
 /** Color propagation and product-owned paint permissions are independent of CSS and layout. */
-export type ThemeReach = 'self' | 'group' | 'subtree';
 export interface HostPalette {
   /** @label 局部配色传播范围；未填时仅本控件。 */
   reach?: ThemeReach;

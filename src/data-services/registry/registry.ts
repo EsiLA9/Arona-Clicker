@@ -1,3 +1,5 @@
+import { createRegistryTables } from './registry-tables';
+import { createRegistryTableSteps, type TableStep } from './registry-table-steps';
 import { mergeStoryRows, validateStoryAuthoringShape, type StoryAuthoringPatch } from '../authoring/story-authoring';
 import type { AchievementDef, Datapack, MilestoneDef, MilestoneListenerDef } from '../contracts/datapack';
 import type { CharacterData } from '../contracts/character-data';
@@ -13,7 +15,6 @@ import type { StoryDef } from '../contracts/story';
 import type { ActiveStoryEntry, PassiveStoryEntry } from '../contracts/story-entry';
 import type { StoryEntryDef } from '../contracts/story-entry';
 import type { CharacterPersistConfig, CharacterPersistScope } from '../contracts/character-persist';
-import { GachaMode } from '../contracts/gacha-pool';
 import type { GachaPoolDef } from '../contracts/gacha-pool';
 import type { ColorEquipmentDef, ColorGroupDef, ThemeDesignDef } from '../contracts/color';
 import type { FavoriteItemDef, GearConfigDef, GearDef, TraitDef, UniqueWeaponDef } from '../contracts/character-progression-def';
@@ -33,28 +34,22 @@ import type { AreaMapDef } from '../contracts/area-map';
 import { validateAreaMapReferences, validateAreaMapShapes } from './area-map-validation';
 import { prepareStoryDefinition } from './registry-story-mutation';
 import { validateStoryContinuations } from '../validation/story-continuations';
-import { stripLegacyStoryReplies } from '../authoring/story-definition-projection';
 // ============================================================
 // data-services/registry.ts — 注册表 (Datapack 编译、校验、合并)
 // ============================================================
 
-import {
-  FuncletDef,
-  Character,
-  ExtraCompound,
-  ExtraPath,
-  ExtraValue,
-} from '../../engine/types';
+import type { FuncletDef } from '../../engine/types/expression';
+import type { Character } from '../../engine/types/ids';
+import type { ExtraCompound, ExtraPath, ExtraValue } from '../../engine/types/extra';
 import type { SpotTagOverrideState as SpotTagOverride } from '../../engine/contracts/state-query';
-import { TagPath, tagDisplay, tagKey, parseTagRef, isTagRef, qualifyTagPath, tagRef } from '../../engine/core/tag';
-import { expandFlatKeys, extra, getAtPath, mergeExtra } from '../../engine/extra/index';
+import { TagPath, tagDisplay, tagKey, parseTagRef, isTagRef, qualifyTagPath } from '../../engine/core/tag';
+import { getAtPath } from '../../engine/extra/extra-navigation';
 import { RegistryError, validateDatapack } from './registry-validate';
 import { validateStoryDirectories, validateStoryDirectoryPlacements, type RegisteredStoryDirectory } from './story-directory-validation';
 import { effectiveDefMetadata } from '../contracts/common';
 import type { EffectiveDefMetadata, EffectiveResourceDefinition, ResourceWalletScope, ResolvedTagDef } from '../contracts/common';
 import type { AreaDef, InitDef, SpotDef } from '../contracts/world';
 import type { PicDef, PicKind } from '../contracts/pic';
-import { parsePicId } from '../contracts/pic';
 import { parseEntityId } from '../../engine/core/entity-id';
 import type { RegistrySpotMutation, RegistrySpotMutationReceipt } from './registry-spot-mutation';
 import type {
@@ -79,16 +74,6 @@ export type {
   RegistryInitMutationReceipt,
 } from './registry-world-mutation';
 
-/** 数据包表合并/清空步骤：merge 与 clear 共用的单一表清单（docs-824/08 T6）。 */
-interface TableStep {
-  /** 表名（清单可读性记录）。 */
-  readonly table: string;
-  /** 合并一个数据包的该表（含表专属索引/校验）。 */
-  merge(dp: Datapack): void;
-  /** 清空该表及其专属索引。 */
-  clear(): void;
-}
-
 export interface RegistryBuildLocations {
   readonly initIds: ReadonlySet<string>;
   readonly areaIds: ReadonlySet<string>;
@@ -100,462 +85,16 @@ export class Registry {
    * merge/clear 自动同步，不再各自手写清单。
    */
   private readonly tableSteps: readonly TableStep[];
-  private readonly data = {
-    // 主存储
-    _inits: new Map<string, InitDef>(),
-    _areas: new Map<string, AreaDef>(),
-    _spots: new Map<string, SpotDef>(),
-    _maps: new Map<string, GameplayMapDef>(),
-    _areaMaps: new Map<string, AreaMapDef>(),
-    _areaMapSourceModNames: new Map<string, string>(),
-    _suspendedSpots: new Map<string, { spot: SpotDef; ownerModName: string }>(),
-    _initSourceModNames: new Map<string, string>(),
-    _areaSourceModNames: new Map<string, string>(),
-    _spotSourceModNames: new Map<string, string>(),
-    _spotTagModNames: new Map<string, string>(),
-    _tagOwnerModNames: new Map<string, string>(),
-    _enhancements: new Map<string, EnhancementDef>(),
-    _stories: new Map<string, StoryDef>(),
-    _storyDirectories: new Map<string, RegisteredStoryDirectory>(),
-    _storyDirectoryContentMods: new Map<string, string>(),
-    _storyDirectoryEntryMods: new Map<string, string>(),
-    _storyDirectoryCharacterMods: new Map<string, string>(),
-    /**
-     * 剧情入口注册表：id 为对外故事 id；演出经 entry.storyId 重定向到 _stories。
-     * 含主线 / 支线 / 羁绊剧情入口（原 KizunaStoryEntry 已并入）。
-     */
-    _activeStories: new Map<string, ActiveStoryEntry>(),
-    /** 随机闲聊入口注册表：id 为对外故事 id；演出经 entry.storyId 重定向到 _stories。 */
-    _passiveStories: new Map<string, PassiveStoryEntry>(),
-    _passivePools: new Map<string, PassivePoolDef>(),
-    _items: new Map<string, ItemDef>(),
-    _dropTables: new Map<string, DropTableDef>(),
-    _milestones: new Map<string, MilestoneDef>(),
-    _milestoneListeners: new Map<string, MilestoneListenerDef>(),
-    _achievements: new Map<string, AchievementDef>(),
-    _funcletDefs: new Map<string, FuncletDef>(),
-    _characters: new Map<Character, CharacterData>(),
-    /** Character 重构表（docs-818/12-character-rework.md §2）。 */
-    _characterVariants: new Map<string, CharacterVariantDef>(),
-    _characterVariantSourceModNames: new Map<string, string>(),
-    _cultivateCurves: new Map<string, CultivateCurveDef>(),
-    /** 角色养成声明表（A 段只声明，无消费）。 */
-    _favoriteItems: new Map<string, FavoriteItemDef>(),
-    _uniqueWeapons: new Map<string, UniqueWeaponDef>(),
-    _traits: new Map<string, TraitDef>(),
-    /** 装备类型线表（GearId → Def）。 */
-    _gears: new Map<string, GearDef>(),
-    /** 装备成长全局配置（多包覆盖合并）。 */
-    _gearConfig: undefined as GearConfigDef | undefined,
-    _gachaPools: new Map<string, GachaPoolDef>(),
-    _shops: new Map<string, ShopDef>(),
-    _colorGroups: new Map<string, ColorGroupDef>(),
-    _colorEquipments: new Map<string, ColorEquipmentDef>(),
-    _themeDesigns: new Map<string, ThemeDesignDef>(),
-    _operationEvents: new Map<string, OperationEventContentDef>(),
-    _operationLocations: new Map<string, OperationLocationDef>(),
-    _operationActions: new Map<string, OperationActionDef>(),
-    _studentOperationProfiles: new Map<string, StudentOperationProfileDef>(),
-    _operationStrategyProfiles: new Map<string, OperationStrategyProfileDef>(),
-    _operationCardPools: new Map<string, OperationCardPoolDef>(),
-    /** 三层归属声明；缺省值见 characterScopeOf。 */
-    _characterPersistConfig: undefined as CharacterPersistConfig | undefined,
-    /** 好感数值配置（部分覆盖合并；缺省字段用引擎内置阶梯，见 system/affection-system.ts）。 */
-    _affectionConfig: undefined as AffectionConfigDef | undefined,
-    /** 资源条显示条目：resourceId → 显示配置（标签、可选策略、排序）。 */
-    _resourceDefinitions: new Map<string, EffectiveResourceDefinition>(),
-    _resourceDefinitionSourceModNames: new Map<string, string>(),
-    /** 标签表现定义：路径串（如 'office' / 'office/defense'）→ 名称、简介。 */
-    _tagDefs: new Map<string, ResolvedTagDef>(),
-    _tagDefSources: new Map<string, string>(),
-    _loadedModNames: new Set<string>(['base']),
-    /** 图片资产表：完整索引（`mod:type(pic):id`）→ Def。 */
-    _pics: new Map<string, PicDef>(),
-    /** 图片类别索引：typeName → 完整索引集合（由 id 中段推导）。 */
-    _picsByKind: new Map<string, Set<string>>(),
-    /** Chara 资料表：原型 id → 声明。 */
-    _charaProfiles: new Map<Character, CharaProfileDef>(),
-    /** Extra 全局常量树：多个数据包 extras 常量表深合并结果（见 docs/13 §5.3）。 */
-    _extras: extra.dict({}),
-
-    // 关系索引
-    _areasByInit: new Map<string, string[]>(),
-    _spotsByArea: new Map<string, string[]>(),
-    /** 层级标签 → 拥有该标签（或其前缀匹配）的 Spot。key 为路径串（含所有前缀展开）。 */
-    _spotsByTag: new Map<string, Set<string>>(),
-    currentPackModName: 'base',
-    _themeDeclarationSources: new Map<string,{modName:string;version:string}>(),
-    _spotMutationRevision: 0,
-  };
+  private readonly data = createRegistryTables();
 
   constructor() {
-    this.tableSteps = [
-      {
-        table: 'inits',
-        merge: dp => {
-          for (const init of dp.inits) {
-            this.data._inits.set(init.id, init);
-            this.data._initSourceModNames.set(init.id, this.data.currentPackModName);
-          }
-        },
-        clear: () => { this.data._inits.clear(); this.data._initSourceModNames.clear(); },
-      },
-      {
-        table: 'areas',
-        merge: dp => {
-          for (const area of dp.areas) {
-            const previous = this.data._areas.get(area.id);
-            if (previous?.initId !== area.initId) {
-              if (previous) this.removeAreaFromIndex(previous);
-              this.addAreaToIndex(area);
-            }
-            this.data._areas.set(area.id, area);
-            this.data._areaSourceModNames.set(area.id, this.data.currentPackModName);
-          }
-        },
-        clear: () => { this.data._areas.clear(); this.data._areaSourceModNames.clear(); this.data._areasByInit.clear(); },
-      },
-      {
-        table: 'spots',
-        merge: dp => {
-          for (const spot of dp.spots) {
-            const previous = this.data._spots.get(spot.id);
-            if (previous) {
-              this.removeSpotFromIndexes(previous, this.data._spotSourceModNames.get(spot.id) ?? this.data.currentPackModName);
-            }
-            this.data._suspendedSpots.delete(spot.id);
-            this.data._spots.set(spot.id, spot);
-            this.data._spotSourceModNames.set(spot.id, this.data.currentPackModName);
-            this.data._spotTagModNames.set(spot.id, this.data.currentPackModName);
-            // 层级标签索引：把每个声明标签的所有前缀都登记（父含子）
-            this.addSpotToIndexes(spot, this.data.currentPackModName);
-          }
-        },
-        clear: () => {
-          this.data._spots.clear();
-          this.data._suspendedSpots.clear();
-          this.data._spotSourceModNames.clear();
-          this.data._spotsByArea.clear();
-          this.data._spotsByTag.clear();
-          this.data._spotTagModNames.clear();
-          this.data._spotMutationRevision = 0;
-        },
-      },
-      {
-        table: 'enhancements',
-        merge: dp => { for (const enh of dp.enhancements) this.data._enhancements.set(enh.id, enh); },
-        clear: () => this.data._enhancements.clear(),
-      },
-      {
-        table: 'stories',
-        merge: dp => { for (const story of dp.stories) { const candidate = structuredClone(story); this.data._stories.set(story.id, stripLegacyStoryReplies(candidate) ? candidate : story); } },
-        clear: () => this.data._stories.clear(),
-      },
-      {
-        table: 'storyDirectories',
-        merge: dp => {
-          for (const definition of dp.storyDirectories ?? []) this.data._storyDirectories.set(definition.id, { definition, modName: this.data.currentPackModName });
-          for (const row of dp.stories) this.data._storyDirectoryContentMods.set(row.id, this.data.currentPackModName);
-          for (const row of [...dp.activeStories, ...dp.passiveStories]) this.data._storyDirectoryEntryMods.set(row.id, this.data.currentPackModName);
-          for (const character of dp.characters ?? []) if (!this.data._storyDirectoryCharacterMods.has(character.id)) this.data._storyDirectoryCharacterMods.set(character.id, this.data.currentPackModName);
-        },
-        clear: () => {
-          this.data._storyDirectories.clear();
-          this.data._storyDirectoryContentMods.clear();
-          this.data._storyDirectoryEntryMods.clear();
-          this.data._storyDirectoryCharacterMods.clear();
-        },
-      },
-      {
-        table: 'activeStories',
-        merge: dp => { for (const entry of dp.activeStories) this.data._activeStories.set(entry.id, entry); },
-        clear: () => this.data._activeStories.clear(),
-      },
-      {
-        table: 'passiveStories',
-        merge: dp => { for (const entry of dp.passiveStories) this.data._passiveStories.set(entry.id, entry); },
-        clear: () => this.data._passiveStories.clear(),
-      },
-      {
-        table: 'passivePools',
-        merge: dp => { for (const pool of dp.passivePools ?? []) this.data._passivePools.set(pool.id, pool); },
-        clear: () => this.data._passivePools.clear(),
-      },
-      {
-        table: 'items',
-        merge: dp => { for (const item of dp.items) this.data._items.set(item.id, item); },
-        clear: () => this.data._items.clear(),
-      },
-      {
-        table: 'dropTables',
-        merge: dp => {
-          if (dp.dropTables) for (const table of dp.dropTables) this.data._dropTables.set(table.id, table);
-        },
-        clear: () => this.data._dropTables.clear(),
-      },
-      {
-        table: 'milestones',
-        merge: dp => { for (const milestone of dp.milestones ?? []) this.data._milestones.set(milestone.id, milestone); },
-        clear: () => this.data._milestones.clear(),
-      },
-      {
-        table: 'milestoneListeners',
-        merge: dp => { for (const listener of dp.milestoneListeners ?? []) this.data._milestoneListeners.set(listener.id, listener); },
-        clear: () => this.data._milestoneListeners.clear(),
-      },
-      {
-        table: 'achievements',
-        merge: dp => { for (const achievement of dp.achievements ?? []) this.data._achievements.set(achievement.id, achievement); },
-        clear: () => this.data._achievements.clear(),
-      },
-      {
-        table: 'funcletDefs',
-        merge: dp => {
-          if (dp.funcletDefs) for (const fd of dp.funcletDefs) this.data._funcletDefs.set(fd.id, fd);
-        },
-        clear: () => this.data._funcletDefs.clear(),
-      },
-      {
-        table: 'characters',
-        merge: dp => {
-          if (dp.characters) for (const ch of dp.characters) this.data._characters.set(ch.id, ch);
-        },
-        clear: () => this.data._characters.clear(),
-      },
-      {
-        table: 'characterVariants',
-        merge: dp => {
-          if (dp.characterVariants) for (const v of dp.characterVariants) {
-            this.data._characterVariants.set(v.id, v);
-            this.data._characterVariantSourceModNames.set(v.id, this.data.currentPackModName);
-          }
-        },
-        clear: () => { this.data._characterVariants.clear(); this.data._characterVariantSourceModNames.clear(); },
-      },
-      {
-        table: 'cultivateCurves',
-        merge: dp => {
-          if (dp.cultivateCurves) for (const c of dp.cultivateCurves) this.data._cultivateCurves.set(c.id, c);
-        },
-        clear: () => this.data._cultivateCurves.clear(),
-      },
-      {
-        table: 'favoriteItems',
-        merge: dp => {
-          if (dp.favoriteItems) for (const f of dp.favoriteItems) this.data._favoriteItems.set(f.id, f);
-        },
-        clear: () => this.data._favoriteItems.clear(),
-      },
-      {
-        table: 'uniqueWeapons',
-        merge: dp => {
-          if (dp.uniqueWeapons) for (const w of dp.uniqueWeapons) this.data._uniqueWeapons.set(w.id, w);
-        },
-        clear: () => this.data._uniqueWeapons.clear(),
-      },
-      {
-        table: 'traits',
-        merge: dp => {
-          if (dp.traits) for (const t of dp.traits) this.data._traits.set(t.id, t);
-        },
-        clear: () => this.data._traits.clear(),
-      },
-      {
-        table: 'gears',
-        merge: dp => {
-          if (dp.gears) for (const g of dp.gears) this.data._gears.set(g.id, g);
-        },
-        clear: () => this.data._gears.clear(),
-      },
-      {
-        table: 'gearConfig',
-        merge: dp => {
-          if (!dp.gearConfig) return;
-          this.data._gearConfig = { ...this.data._gearConfig, ...dp.gearConfig };
-        },
-        clear: () => { this.data._gearConfig = undefined; },
-      },
-      {
-        table: 'gachaPools',
-        merge: dp => {
-          if (!dp.gachaPools) return;
-          const knownModes = new Set<string>(Object.values(GachaMode));
-          for (const pool of dp.gachaPools) {
-            if (!knownModes.has(pool.mode)) {
-              throw new RegistryError(
-                `卡池 ${pool.id} 的抽取模式 "${pool.mode}" 未在引擎注册（GachaMode 为代码定义，不可由数据包扩展）`,
-              );
-            }
-            this.data._gachaPools.set(pool.id, pool);
-          }
-        },
-        clear: () => this.data._gachaPools.clear(),
-      },
-      {
-        table: 'shops',
-        merge: dp => { for (const shop of dp.shops ?? []) this.data._shops.set(shop.id, shop); },
-        clear: () => this.data._shops.clear(),
-      },
-      {
-        table: 'colorGroups',
-        merge: dp => {
-          if (dp.colorGroups) for (const g of dp.colorGroups) this.data._colorGroups.set(g.id, g);
-        },
-        clear: () => this.data._colorGroups.clear(),
-      },
-      {
-        table: 'colorEquipments',
-        merge: dp => {
-          if (dp.colorEquipments) for (const e of dp.colorEquipments) this.data._colorEquipments.set(e.id, e);
-        },
-        clear: () => this.data._colorEquipments.clear(),
-      },
-      {
-        table: 'themeDesigns',
-        merge: dp => {
-          if (dp.themeDesigns) for (const d of dp.themeDesigns) this.data._themeDesigns.set(d.id, d);
-        },
-        clear: () => this.data._themeDesigns.clear(),
-      },
-      {
-        table: 'maps',
-        merge: dp => { if (dp.maps) for (const map of dp.maps) this.data._maps.set(map.id, map); },
-        clear: () => this.data._maps.clear(),
-      },
-      {
-        table: 'areaMaps',
-        merge: dp => {
-          for (const map of dp.areaMaps ?? []) {
-            this.data._areaMaps.set(map.id, map);
-            this.data._areaMapSourceModNames.set(map.id, this.data.currentPackModName);
-          }
-        },
-        clear: () => { this.data._areaMaps.clear(); this.data._areaMapSourceModNames.clear(); },
-      },
-      {
-        table: 'operationEvents',
-        merge: dp => { if (dp.operationEvents) for (const event of dp.operationEvents) this.data._operationEvents.set(event.id, event); },
-        clear: () => this.data._operationEvents.clear(),
-      },
-      {
-        table: 'operationLocations',
-        merge: dp => { if (dp.operationLocations) for (const location of dp.operationLocations) this.data._operationLocations.set(location.id, location); },
-        clear: () => this.data._operationLocations.clear(),
-      },
-      {
-        table: 'operationActions',
-        merge: dp => { if (dp.operationActions) for (const action of dp.operationActions) this.data._operationActions.set(action.id, action); },
-        clear: () => this.data._operationActions.clear(),
-      },
-      {
-        table: 'studentOperationProfiles',
-        merge: dp => {
-          if (dp.studentOperationProfiles) {
-            for (const profile of dp.studentOperationProfiles) this.data._studentOperationProfiles.set(profile.id, profile);
-          }
-        },
-        clear: () => this.data._studentOperationProfiles.clear(),
-      },
-      {
-        table: 'operationStrategyProfiles',
-        merge: dp => { if (dp.operationStrategyProfiles) for (const profile of dp.operationStrategyProfiles) this.data._operationStrategyProfiles.set(profile.id, profile); },
-        clear: () => this.data._operationStrategyProfiles.clear(),
-      },
-      {
-        table: 'operationCardPools',
-        merge: dp => { if (dp.operationCardPools) for (const pool of dp.operationCardPools) this.data._operationCardPools.set(pool.id, pool); },
-        clear: () => this.data._operationCardPools.clear(),
-      },
-      {
-        table: 'characterPersistConfig',
-        merge: dp => {
-          if (!dp.characterPersistConfig) return;
-          for (const [key, scope] of Object.entries(dp.characterPersistConfig)) {
-            if (scope !== undefined && !Registry.PERSIST_SCOPES.has(scope)) {
-              throw new RegistryError(`characterPersistConfig.${key} 非法值 "${scope}"（应为 global | init）`);
-            }
-          }
-          this.data._characterPersistConfig = { ...this.data._characterPersistConfig, ...dp.characterPersistConfig };
-        },
-        clear: () => { this.data._characterPersistConfig = undefined; },
-      },
-      {
-        table: 'affectionConfig',
-        merge: dp => {
-          if (!dp.affectionConfig) return;
-          const cfg = dp.affectionConfig;
-          for (const key of ['expBeyond', 'maxLevel'] as const) {
-            const v = cfg[key];
-            if (v !== undefined && (!Number.isFinite(v) || v < 0)) {
-              throw new RegistryError(`affectionConfig.${key} 非法值 "${v}"（应为非负数）`);
-            }
-          }
-          if (cfg.expCurve?.some(v => !Number.isFinite(v) || v <= 0)) {
-            throw new RegistryError('affectionConfig.expCurve 含非法值（应为正数阶梯）');
-          }
-          if (cfg.defaultLevelCapByStar?.some(v => !Number.isFinite(v) || v <= 0)) {
-            throw new RegistryError('affectionConfig.defaultLevelCapByStar 含非法值（应为正数上限）');
-          }
-          this.data._affectionConfig = { ...this.data._affectionConfig, ...cfg };
-        },
-        clear: () => { this.data._affectionConfig = undefined; },
-      },
-      {
-        table: 'resourceDefinitions',
-        merge: dp => {
-          if (dp.resourceDefinitions) for (const rd of dp.resourceDefinitions) {
-            this.data._resourceDefinitions.set(rd.resourceId, Object.freeze({ ...rd, wallet: rd.wallet ?? 'InitRun' }));
-            this.data._resourceDefinitionSourceModNames.set(rd.resourceId, this.data.currentPackModName);
-          }
-        },
-        clear: () => { this.data._resourceDefinitions.clear(); this.data._resourceDefinitionSourceModNames.clear(); },
-      },
-      {
-        table: 'tags',
-        merge: dp => {
-          if (dp.tags) for (const t of dp.tags) {
-            const parsedId = parseTagRef(t.id);
-            const resolvedId = tagRef(parsedId?.modName ?? this.data.currentPackModName, parsedId?.path ?? [t.id]);
-            const parsedParent = t.parent ? parseTagRef(t.parent) : undefined;
-            const resolvedParent = parsedParent ? tagRef(parsedParent.modName, parsedParent.path) : undefined;
-            const { parent: _parent, ...tagWithoutParent } = t;
-            void _parent;
-            this.data._tagDefs.set(resolvedId, { ...tagWithoutParent, id: resolvedId, ...(resolvedParent ? { parent: resolvedParent } : {}) });
-          }
-          this.rebuildSpotTagIndex();
-        },
-          clear: () => { this.data._tagDefs.clear(); this.data._tagDefSources.clear(); },
-      },
-      {
-        table: 'pics',
-        merge: dp => {
-          if (!dp.pics) return;
-          for (const p of dp.pics) {
-            this.data._pics.set(p.id, p);
-            const parsed = parsePicId(p.id);
-            if (!parsed) continue; // 非法 id 由 registry-validate 加载期拦截；此处防御
-            if (!this.data._picsByKind.has(parsed.type)) this.data._picsByKind.set(parsed.type, new Set());
-            this.data._picsByKind.get(parsed.type)!.add(p.id);
-          }
-        },
-        clear: () => { this.data._pics.clear(); this.data._picsByKind.clear(); },
-      },
-      {
-        table: 'charaProfiles',
-        merge: dp => {
-          if (dp.charaProfiles) for (const cp of dp.charaProfiles) this.data._charaProfiles.set(cp.id, cp);
-        },
-        clear: () => this.data._charaProfiles.clear(),
-      },
-      {
-        // Extra 常量表：扁平键展开为树后深合并进全局树（后加载覆盖同路径叶子）
-        table: 'extras',
-        merge: dp => {
-          if (dp.extras) this.data._extras = mergeExtra(this.data._extras, expandFlatKeys(dp.extras));
-        },
-        clear: () => { this.data._extras = extra.dict({}); },
-      },
-    ];
+    this.tableSteps = createRegistryTableSteps(this.data, {
+      addAreaToIndex: area => this.addAreaToIndex(area),
+      removeAreaFromIndex: area => this.removeAreaFromIndex(area),
+      addSpotToIndexes: (spot, owner) => this.addSpotToIndexes(spot, owner),
+      removeSpotFromIndexes: (spot, owner) => this.removeSpotFromIndexes(spot, owner),
+      rebuildSpotTagIndex: () => this.rebuildSpotTagIndex(),
+    });
   }
 
   // 只读访问器
@@ -1075,7 +614,6 @@ export class Registry {
   get affectionConfig(): AffectionConfigDef | undefined { return this.data._affectionConfig; }
 
   /** CharacterPersistScope 合法值（加载期 fail-fast 校验用）。 */
-  private static readonly PERSIST_SCOPES: ReadonlySet<string> = new Set(['global', 'init']);
   /** 归属缺省：收集类资产 global，已读记录随世界线。 */
   private static readonly PERSIST_DEFAULTS: Record<'roster' | 'gacha' | 'equips' | 'chatRead', CharacterPersistScope> = {
     roster: 'global',

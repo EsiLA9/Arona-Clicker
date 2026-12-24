@@ -10,11 +10,12 @@
 import type { WitnessWriter } from '../contracts/witness';
 import { witnessNumber } from '../core/engine-witness';
 import { readLocalResourceAmount, type ReadResourceAmount } from '../contracts/resource';
-import { Condition, ConditionGroup, ConditionTarget, Comparator, ExtraPath, ExtraValue } from '../types';
+import type { Condition, ConditionGroup, ConditionTarget, Comparator } from '../contracts/expression';
+import type { ExtraPath, ExtraValue } from '../contracts/extra';
 import type { ConditionState } from '../contracts/state-query';
 import type { ConditionEvaluationContext } from '../contracts/evaluation-context';
 import { parseTagId, TagPath } from '../core/tag';
-import { toNumber } from '../extra/index';
+import { toNumber } from '../extra/extra-read';
 
 /** 单个 target 的求值器：从状态与注入依赖读取 actual 数值。 */
 type TargetEvaluator = (sys: ConditionSystem, cond: Condition, state: ConditionState) => number;

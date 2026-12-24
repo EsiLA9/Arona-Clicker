@@ -1,6 +1,6 @@
 // ============================================================
 // engine/expression/game-num-build.ts — GameNumSystem 树构建
-// 从 game-num.ts 拆出：buildAll / buildResourceGain（显式四级层级树）
+// 从 game-num.ts 拆出：buildBaseGraph / buildResourceGain（显式四级层级树）
 //   / buildZoneNode / rebuildZoneIndex / registerZoneNode
 //   / attachAffectorFlow / scopeTags / setParent / collect
 //
@@ -16,18 +16,14 @@
 // spotFull / areaFull / initFull 为层级视图节点，额外项经 Extra 节点进入上级。
 // ============================================================
 
-import type { Value, ValueExpression } from '../types';
-import type { GameEvent } from '../types/index';
 import type { GameNumState } from '../contracts/state-query';
 import type { AffectorFlow, AffectorFlowTarget } from '../contracts/affector';
 import type { GameNumSystem } from './game-num';
 import { zoneReaderKey, type GameNum, type ZoneNode } from './game-num-internal';
 import { qualifyTagPath, TagPath } from '../core/tag';
 import { EntityRef, zoneRoutesFor } from './tag-effect';
-import { markDirty, syncAffectorProjection } from './game-num-tag';
-import { ANY_RESOURCE_INPUT, type ResourceInput } from './resource-readers';
-
-type SpotDefinitionChangedEvent = Extract<GameEvent, { type: 'spotDefinitionChanged' }>;
+import { markDirty } from './game-num-invalidation';
+import { exprResourceDepsOf } from './expression-resource-deps';
 
 // ---- 构建 ----
 
@@ -56,7 +52,7 @@ export function clearGraph(system: GameNumSystem): void {
   zoneNodeMaps.delete(system);
 }
 
-export function buildAll(system: GameNumSystem, state?: GameNumState): void {
+export function buildBaseGraph(system: GameNumSystem, state?: GameNumState): void {
   clearGraph(system);
   system.state = state;
   const resourceSet = new Set<string>();
@@ -78,11 +74,9 @@ export function buildAll(system: GameNumSystem, state?: GameNumState): void {
     system.gains.set(res, buildResourceGain(system, res));
   }
   rebuildSpotSubtreeIndex(system);
-  if (state) syncAffectorProjection(system);
-  updateResourceOrder(system);
 }
 
-function updateResourceOrder(system: GameNumSystem): void {
+export function updateResourceOrder(system: GameNumSystem): void {
   const declared = [...(system.registry.resourceDefinitions?.keys() ?? [])];
   const known = new Set(declared);
   const extras = [...system.gains.keys()].filter(id => !known.has(id)).sort();
@@ -369,11 +363,6 @@ export function rebuildZoneIndex(system: GameNumSystem, state?: GameNumState): v
   for (const n of system.zoneNodes) registerZoneNode(system, n, state);
 }
 
-/** A structural content change invalidates the graph; resource writes never enter this path. */
-export function applySpotDefinitionChange(system: GameNumSystem, _event: SpotDefinitionChangedEvent): void {
-  buildAll(system, system.state);
-}
-
 function appendChild(system: GameNumSystem, parent: GameNum, child: GameNum): void {
   if (parent.kind !== 'add' || parent.children.includes(child)) return;
   parent.children.push(child);
@@ -423,46 +412,4 @@ export function collect(system: GameNumSystem, node: GameNum): void {
   if (node.kind === 'expr') system.nodeReaders.update(node, exprResourceDepsOf(node.expr), 1);
   const kids: GameNum[] = node.kind === 'add' || node.kind === 'sub' || node.kind === 'mul' ? node.children : [];
   for (const c of kids) collect(system, c);
-}
-
-// ---- 内部：表达式输入资源提取 ----
-
-/** Resource IDs are canonical account inputs. Unknown Funclet dependencies remain conservative. */
-function valueResourceDeps(val: Value, out: Set<ResourceInput>): void {
-  // shortcut: funclets invalidate on any resource change until their dependencies are indexed.
-  if (val.source === 'funclet') out.add(ANY_RESOURCE_INPUT);
-  if (val.source !== 'res') return;
-  const id = String(val.params.resource ?? '');
-  if (id) out.add(id);
-}
-
-/** ValueExpression 的资源依赖（类型化遍历，funclet 参数为字面量不展开其 calc）。 */
-function exprResourceDeps(expr: ValueExpression, out: Set<ResourceInput>): void {
-  switch (expr.type) {
-    case 'const':
-      return;
-    case 'value':
-      valueResourceDeps(expr.value, out);
-      return;
-    case 'floor':
-    case 'ceil':
-    case 'round':
-      exprResourceDeps(expr.expr, out);
-      return;
-    case 'clamp':
-      exprResourceDeps(expr.expr, out);
-      exprResourceDeps(expr.min, out);
-      exprResourceDeps(expr.max, out);
-      return;
-    default:
-      exprResourceDeps(expr.left, out);
-      exprResourceDeps(expr.right, out);
-  }
-}
-
-/** ValueExpression 的资源依赖集合（区记录 / flows 动态值登记定向失效用）。 */
-export function exprResourceDepsOf(expr: ValueExpression): Set<ResourceInput> {
-  const out = new Set<ResourceInput>();
-  exprResourceDeps(expr, out);
-  return out;
 }

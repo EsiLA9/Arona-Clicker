@@ -3,7 +3,7 @@
 // base 数据揭示递进的标准门槛：credit 持有量 / credit 累计流入。
 // ============================================================
 
-import type { RevealTarget, RevealTrigger } from '../types/reveal';
+import type { RevealTarget, RevealTrigger } from '../contracts/reveal';
 import { cond, and } from './condition';
 
 /** 「全局累计流入达到 N 信用点」的统计 DSL key（揭示递进的标准门槛）。 */

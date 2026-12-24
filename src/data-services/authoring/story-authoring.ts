@@ -2,7 +2,7 @@ import { validateStoryEntryActivation } from '../validation/story-entry';
 import { isStoryCardGradient } from '../validation/story-card-gradient';
 import { storyEntryType } from '../contracts/story-entry';
 import { projectStoryDefinition } from './story-definition-projection';
-import { validateEffectList } from './content-policy-dsl';
+import { validateEffectList } from '../validation/datapack-effect-declarations';
 import type { Datapack } from '../contracts/datapack';
 import type { StoryDef } from '../contracts/story';
 import type { ActiveStoryEntry, PassiveStoryEntry } from '../contracts/story-entry';

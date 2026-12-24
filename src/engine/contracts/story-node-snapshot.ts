@@ -1,6 +1,6 @@
 import type { StoryRunFlags } from './story-run-flags';
 import type { EffectReceipt } from './effect-receipt';
-import type { Effect } from '../types/expression';
+import type { Effect } from './effect';
 
 /** 已提交动作的固定结果与尚待安装的表现意图，不含独立执行游标。 */
 export interface StoryNodePresentationData {

@@ -4,11 +4,11 @@
 // ============================================================
 
 import type { TagPath } from '../core/tag';
-import type { ExtraCompound } from '../types/extra';
-import type { ConditionGroup, Effect, ValueExpression } from '../types/expression';
-import type { AffectorCapabilityGrant, AffectorEffect, AffectorPackDef, AffectorFlow, ServiceCapabilityId, AreaConnectionDef } from '../types/trigger';
-import type { AffectorGraphGrant } from '../contracts/affector';
-import type { TagEffectCategory, ZoneModifierDecl } from '../expression/tag-effect';
+import type { ExtraCompound } from '../contracts/extra';
+import type { ConditionGroup, ValueExpression } from '../contracts/expression';
+import type { Effect } from '../contracts/effect';
+import type { AffectorCapabilityGrant, AffectorEffect, AffectorPackDef, AffectorFlow, ServiceCapabilityId, AreaConnectionDef, AffectorGraphGrant } from '../contracts/affector';
+import type { TagEffectCategory, ZoneModifierDecl } from '../contracts/zone';
 
 export class AffectorPackBuilder {
   private readonly _id: string;

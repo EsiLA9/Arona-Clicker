@@ -9,11 +9,12 @@
 
 import type { WitnessWriter } from '../contracts/witness';
 import { witnessNumber } from '../core/engine-witness';
-import { ValueExpression, Value, ValueSource, FuncletDef, ExtraPath, ExtraValue } from '../types';
+import type { ValueExpression, Value, ValueSource, FuncletDef } from '../contracts/expression';
+import type { ExtraPath, ExtraValue } from '../contracts/extra';
 import type { ValueState } from '../contracts/state-query';
 import { readLocalResourceAmount, type ReadResourceAmount } from '../contracts/resource';
 import type { ValueEvaluationContext } from '../contracts/evaluation-context';
-import { toNumber } from '../extra/index';
+import { toNumber } from '../extra/extra-read';
 
 /** 二元算子表（div 有除零保护，clamp 三操作数，均走显式分支）。 */
 const BINARY_OPS = {

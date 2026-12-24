@@ -1,10 +1,12 @@
 import type { WitnessWriter } from '../contracts/witness';
 import { type EngineWitness, witnessNumber } from '../core/engine-witness';
-import type { TriggerDef, GameEvent, TriggerEventDef, TriggerEventKind } from '../types';
+import type { TriggerDef, TriggerEventDef, TriggerEventKind } from '../types/trigger';
+import type { GameEvent } from '../types/events';
+import type { Condition, ConditionGroup } from '../contracts/expression';
+import type { Effect } from '../contracts/effect';
+import type { EffectExecutionContext } from '../contracts/effect-runtime';
 import type { TriggerState } from '../contracts/state-query';
 import { EventBus } from '../core/event-bus';
-import { ConditionSystem } from '../expression/condition-system';
-import { EffectEngine } from './effect-engine';
 import { stableSerialize } from '../core/anonymous-id';
 
 export const GLOBAL_TRIGGER_GROUP = 'global';
@@ -133,8 +135,8 @@ export class TriggerSystem {
 
   constructor(
     private readonly bus: EventBus,
-    private readonly conditions: ConditionSystem,
-    private readonly effects: EffectEngine,
+    private readonly conditions: { evaluateExpr(condition: Condition | ConditionGroup, state: TriggerState, witness?: WitnessWriter): boolean },
+    private readonly effects: { applyEffects(effects: readonly Effect[], context: EffectExecutionContext, witness?: WitnessWriter): void },
     private readonly witness?: EngineWitness,
   ) {
     this.unsubscribe = [...new Set(Object.values(ON_KIND_TO_EVENT))].map(type =>
