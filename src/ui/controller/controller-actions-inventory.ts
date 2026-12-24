@@ -280,8 +280,30 @@ export function bindNextInventoryActions(ctrl:UIController,root:HTMLElement):()=
   },opts);
   return ()=>life.abort();
 }
+/** The inventory page retains its UI reading position only for the same runtime owner.
+ * Capture actual rendered selection, since route state may already change on unmount. */
+type InventoryPagePosition={owner:string;top:number;detailTop:number;selectedId:string|null;secondaryOpen:boolean};
+const inventoryPagePosition=new WeakMap<UIController,InventoryPagePosition>();
+export function bindNextInventoryPage(ctrl:UIController,root:HTMLElement,owner:string):()=>void{
+  const grid=()=>root.querySelector<HTMLElement>('[data-next-inventory-scroll]');
+  const detail=()=>root.querySelector<HTMLElement>('[data-next-inventory-detail]');
+  const filters=()=>root.querySelector<HTMLDetailsElement>('[data-next-inventory-secondary]');
+  const selection=()=>root.querySelector<HTMLElement>('[data-inventory-select][aria-pressed="true"]')?.dataset.inventorySelect??null;
+  const resume=inventoryPagePosition.get(ctrl);
+  if(resume?.owner===owner){
+    const gridNode=grid(),detailNode=detail(),filterNode=filters();
+    if(gridNode)gridNode.scrollTop=resume.top;
+    if(detailNode&&selection()===resume.selectedId)detailNode.scrollTop=resume.detailTop;
+    if(filterNode)filterNode.open=resume.secondaryOpen;
+  }
+  const dispose=bindNextInventoryActions(ctrl,root);
+  return ()=>{
+    inventoryPagePosition.set(ctrl,{owner,top:grid()?.scrollTop??0,detailTop:detail()?.scrollTop??0,selectedId:selection(),secondaryOpen:filters()?.open??false});
+    dispose();
+  };
+}
 function bindInventoryWorkspaceActions(ctrl: UIController, scope: ParentNode): void {
-  if(ctrl.root.querySelector('[data-next-inventory-page]'))return;
+  if(ctrl.isNextInventoryPageMounted())return;
   scope.querySelector('[data-open-inventory]')?.addEventListener('click', () => {
     if (ctrl.panelState.workspace) ctrl.disposeWorkspace();
     ctrl.navigateToService('inventory');

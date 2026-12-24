@@ -3,7 +3,11 @@ import { buildNextPagePaint, applyNextPagePaint, paintNextPagePortal } from '../
 import { resolveScheme } from '../../../src/engine/theme-next';
 import type { UIContext } from '../../../src/ui/runtime/context';
 import { describe, expect, it } from 'vitest';
-import { gamePagePreferenceKey, readGamePagePreference, rememberGamePagePreference, selectGamePage, type GamePageRegistry } from '../../../src/ui/workspace/game-page-renderers';
+import { gamePagePreferenceKey, readGamePagePreference, rememberGamePagePreference, selectGamePage, type GamePageRegistry, gamePageRenderers, type NextGamePage } from '../../../src/ui/workspace/game-page-renderers';
+import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-instance';
+import { defaultDatapack } from '../../../src/arona-clicker/content/default-datapack';
+import { UIController } from '../../../src/ui/controller/controller';
+import '../../../src/ui/runtime/service-definitions';
 import type { WorkspaceRoute } from '../../../src/ui/workspace/workspace-router';
 
 describe('按解析路由选择实际游戏页面 renderer',()=>{
@@ -68,4 +72,36 @@ it('scopes semantic game paint and removes retired values without touching unrel
   expect(portal.dataset.nextPagePortal).toBe('service:records');
   expect(portal.style.getPropertyValue('--game-primary')).toBe(colors['--game-primary']);
   expect(document.documentElement.style.getPropertyValue('--game-primary')).toBe('');
+});
+it.each([[false,false],[true,false],[false,true],[true,true]])('mounts independent bind=%s visual=%s capabilities without duplicate consumers', (binding,visual)=>{
+  const registry=gamePageRenderers as {['service:records']?:NextGamePage};
+  const original=registry['service:records'];
+  const root=document.body.appendChild(document.createElement('main')),game=new GameInstance();
+  let bound=0,disposed=0,clicks=0,projects=0,ctrl:UIController|undefined;
+  registry['service:records']={
+    render:()=>'<main><h1>Capability test</h1><button data-probe>probe</button></main>',
+    ...(binding?{bind(node:HTMLElement){
+      bound++;const action=()=>clicks++;node.addEventListener('click',action);
+      return ()=>{disposed++;node.removeEventListener('click',action);};
+    }}:{}),
+    ...(visual?{visualModel(){projects++;return {sources:[]};}}:{})
+  };
+  try{
+    localStorage.setItem(gamePagePreferenceKey,'next');
+    game.init([structuredClone(defaultDatapack)]);game.inits.startNewGame('base:init:schale_office');game.storyService.resetPlayback();
+    ctrl=new UIController(game,root);ctrl.mount();ctrl.commands.stop();
+    ctrl.navigateToService('records');ctrl.render();
+    const first=root.querySelector<HTMLButtonElement>('[data-probe]')!;
+    expect(first).toBeTruthy();first.click();
+    expect(bound).toBe(binding?1:0);expect(clicks).toBe(binding?1:0);expect(projects).toBe(visual?1:0);
+    ctrl.render();
+    expect(disposed).toBe(binding?1:0);expect(bound).toBe(binding?2:0);
+    first.click();
+    const second=root.querySelector<HTMLButtonElement>('[data-probe]')!;expect(second).not.toBe(first);second.click();
+    expect(clicks).toBe(binding?2:0);expect(projects).toBe(visual?2:0);
+    ctrl.requestThemePipeline(false);expect(disposed).toBe(binding?2:0);
+  } finally {
+    ctrl?.destroy();game.dispose();root.remove();localStorage.removeItem(gamePagePreferenceKey);
+    registry['service:records']=original;
+  }
 });

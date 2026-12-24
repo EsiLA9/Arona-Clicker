@@ -25,7 +25,7 @@ export class AreaMapController {
   private suppressUntil = 0;
   private painted = '';
   constructor(private readonly ctrl: UIController) {}
-  private get nextMounted():boolean{return this.ctrl.gamePageRenderer==='next'&&!!this.ctrl.root.querySelector('[data-next-area-map-page]');}
+  private get nextMounted():boolean{return this.ctrl.isNextPageMounted('area-map');}
   private get session(): AreaMapSession | undefined { return this.ctrl.panelState.areaMapSession; }
   private owns(session: AreaMapSession): boolean {
     return this.ctrl.game.getWorldGeneration() === session.runtimeGeneration;
@@ -219,6 +219,15 @@ export class AreaMapController {
     }
     if (this.session) { this.apply(); this.bindViewport(); }
     else { this.releaseCamera?.(); this.releaseCamera = null; this.viewport = null; }
+  }
+  /** Camera belongs to the physical page. Global map-entry delegation stays on the app root. */
+  bindMountedNextPage(root:HTMLElement):()=>void {
+    this.bindViewport();
+    return ()=>{
+      if(this.viewport&&root.contains(this.viewport)){
+        this.releaseCamera?.();this.releaseCamera=null;this.viewport=null;
+      }
+    };
   }
   private bindViewport(): void {
     const svg = this.ctrl.root.querySelector<SVGSVGElement>('[data-area-map-viewport]');

@@ -49,14 +49,14 @@ export class NextPageHost{
   scope?:NextGamePageScope;
   private disposers:Array<()=>void>=[];
   constructor(private readonly hooks:ReleaseHooks){}
-  matches(page:GamePageResolution,owner:string,parent:HTMLElement,area:string|null|undefined):boolean{
+  matches(page:GamePageResolution,owner:string,parent:HTMLElement):boolean{
     const old=this.page,s=this.scope,root=s?.root;
     return page.renderer==='next'&&old?.renderer==='next'&&old.implementation===page.implementation&&s?.ownerKey===owner&&!!root&&parent.contains(root)
-      &&(isNextPlayPage(page)&&isNextPlayPage(old)||sameWorkspaceRoute(old.route,page.route)&&(!root.hasAttribute('data-next-area-page')||root.dataset.nextAreaId===area));
+      &&(isNextPlayPage(page)&&isNextPlayPage(old)||sameWorkspaceRoute(old.route,page.route));
   }
-  forPage(page:GamePageResolution,owner:string,parent:HTMLElement,area:string|null|undefined):NextGamePageScope|undefined{
+  forPage(page:GamePageResolution,owner:string,parent:HTMLElement):NextGamePageScope|undefined{
     if(page.renderer!=='next')return;
-    return this.matches(page,owner,parent,area)?this.scope:{ownerKey:owner,cache:new ConsumerThemeCache(),scrolls:new Map()};
+    return this.matches(page,owner,parent)?this.scope:{ownerKey:owner,cache:new ConsumerThemeCache(),scrolls:new Map()};
   }
   isCurrent(scope:NextGamePageScope,root:HTMLElement|undefined):boolean{
     return this.scope===scope&&scope.root===root&&!!root?.isConnected;

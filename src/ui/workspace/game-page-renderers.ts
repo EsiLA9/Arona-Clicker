@@ -1,6 +1,13 @@
 import { renderNextStoryWorkspace,refreshNextStoryWorkspace,bindNextStoryWorkspace } from '../components/story/next-story-workspace';
 import type { UIContext } from '../runtime/context';
 import type { UIController } from '../controller/controller';
+import type { NextGamePageScope } from './next-page-host';
+import { bindNextAreaActions } from '../controller/controller-actions-next-area';
+import { bindNextShopActions } from '../controller/controller-actions-shop';
+import { bindNextGachaActions } from '../controller/controller-actions-gacha';
+import { bindNextInventoryPage } from '../controller/controller-actions-inventory';
+import { buildNextAreaModel } from '../components/world/next-area-model';
+import { renderNextContactRegions } from '../components/character/next-contacts-page';
 import { renderNextSettingsPage,refreshNextSettingsPage,bindNextSettingsPage } from '../components/settings/next-settings-page';
 import type { PanelState } from '../components/shared/app-shell';
 import type { WorkspaceRoute, WorkspaceServicePage } from './workspace-router';
@@ -55,7 +62,7 @@ export interface NextGamePage {
   /** Pages with real managed image slots share the same mounted paint lifetime. */
   visualModel?(ctx:UIContext,state:PanelState):NextPageVisualModel;
   /** Bind local UI intents once, independent of managed image support. */
-  bind?(root:HTMLElement,controller:UIController,own:(dispose:()=>void)=>void):()=>void;
+  bind?(root:HTMLElement,controller:UIController,own:(dispose:()=>void)=>void,scope:NextGamePageScope):()=>void;
 }
 export type GamePageRegistry = Readonly<Partial<Record<GamePageKey, NextGamePage>>>;
 export type GamePageResolution =
@@ -65,6 +72,8 @@ export type GamePageResolution =
 const areaPage:NextGamePage={
   render:renderNextAreaPage,
   refresh:refreshNextAreaPage,
+  bind:(root,ctrl,_own,scope)=>bindNextAreaActions(ctrl,root,scope),
+  visualModel:(ctx,state)=>state.workspace?.type==='contacts'?renderNextContactRegions(ctx,state,false).model:buildNextAreaModel(ctx,state,{parts:['right']}),
   supports(state,route){
     if(route.kind==='contacts')return state.workspace?.type==='contacts';
     if(state.workspace||state.conversationVariantId)return false;
@@ -73,10 +82,10 @@ const areaPage:NextGamePage={
 };
 /** Capability and implementation share the same declaration. Instance IDs never register pages. */
 export const gamePageRenderers: GamePageRegistry = {
-  'area-map':{render:renderNextAreaMapPage,refresh:refreshNextAreaMapPage,visualModel:nextAreaMapVisualModel,supports:(state,route)=>route.kind==='area-map'&&state.areaMapSession?.sessionId===route.sessionId},
-  gacha:{render:renderNextGachaPage,refresh:refreshNextGachaPage,visualModel:nextGachaVisualModel,supports:(state,route)=>route.kind==='gacha'&&state.nextGacha?.id===route.sessionId},
-  shop:{render:renderNextShopPage,refresh:refreshNextShopPage,visualModel:nextShopVisualModel,supports:state=>state.workspace?.type==='shop'},
-  'service:inventory': {render:renderNextInventoryPage,refresh:refreshNextInventoryPage,visualModel:nextInventoryVisualModel},
+  'area-map':{render:renderNextAreaMapPage,refresh:refreshNextAreaMapPage,visualModel:nextAreaMapVisualModel,bind:(root,ctrl)=>ctrl.areaMaps.bindMountedNextPage(root),supports:(state,route)=>route.kind==='area-map'&&state.areaMapSession?.sessionId===route.sessionId},
+  gacha:{render:renderNextGachaPage,refresh:refreshNextGachaPage,visualModel:nextGachaVisualModel,bind:(root,ctrl)=>bindNextGachaActions(ctrl,root),supports:(state,route)=>route.kind==='gacha'&&state.nextGacha?.id===route.sessionId},
+  shop:{render:renderNextShopPage,refresh:refreshNextShopPage,visualModel:nextShopVisualModel,bind:(root,ctrl)=>bindNextShopActions(ctrl,root),supports:state=>state.workspace?.type==='shop'},
+  'service:inventory': {render:renderNextInventoryPage,refresh:refreshNextInventoryPage,visualModel:nextInventoryVisualModel,bind:(root,ctrl,_own,scope)=>bindNextInventoryPage(ctrl,root,scope.ownerKey)},
   'service:settings': {render:renderNextSettingsPage,refresh:refreshNextSettingsPage,bind:bindNextSettingsPage},
   'service:records': { render:renderNextRecordsPage,refresh:(root,ctx,update)=>refreshNextRecordsPage(root,ctx,update.beforeRemove),visualModel:nextRecordsVisualModel,bind:(root,ctrl)=>bindNextRecordsActions(root,()=>ctrl.createNextGamePageContext(),()=>ctrl.refreshMountedNextGamePage()) },
   'service:datapack':{render:renderNextDatapackPage,refresh:refreshNextDatapackPage,bind:bindNextDatapackPage},
