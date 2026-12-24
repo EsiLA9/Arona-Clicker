@@ -3,8 +3,9 @@ import {measurePageAction} from '../pipeline-measure';
 import { expect,it,vi } from 'vitest';
 import { createAppRuntimeWithLibrary,loadDefaultDatapack } from '../../../src/app/runtime-bootstrap';
 import { UIController } from '../../../src/ui/controller/controller';
-import { gamePagePreferenceKey } from '../../../src/ui/workspace/game-page-renderers';
+import { gamePageRenderers,gamePagePreferenceKey,type NextGamePage } from '../../../src/ui/workspace/game-page-renderers';
 import '../../../src/ui/runtime/service-definitions';
+import {NextServiceTrail,createWorkspaceNavigation,type WorkspaceServicePage} from '../../../src/ui/workspace/workspace-router';
 
 const init='base:init:schale_office';
 function click(ui:UIController,selector:string){const el=ui.root.querySelector<HTMLButtonElement>(selector);expect(el,selector+" | "+ui.root.firstElementChild?.outerHTML.slice(0,380)).not.toBeNull();el!.click();return el!;}
@@ -31,3 +32,49 @@ it('shows actual running packs separately from a retained draft and current save
 it('executes the real renderer preference and selects explanations without switching game',()=>withUi((ui,game)=>{settings(ui);click(ui,'[data-next-settings-section="appearance"]');measurePageAction('settings-help',ui.root,()=>click(ui,'[data-settings-help="theme"]'));expect(ui.root.querySelector('[data-next-settings-right]')?.textContent).toContain('色彩组');const owned=ui.game.colorSystem.ownedGroups(ui.game.state);expect(ui.root.querySelectorAll('[data-next-settings-page] [data-activate-group]').length).toBe(owned.length+1);click(ui,'[data-settings-pipeline="legacy"]');expect(ui.gamePagePreference).toBe('legacy');expect(localStorage.getItem(gamePagePreferenceKey)).toBe('legacy');ui.requestThemePipeline(true);expect(ui.gamePagePreference).toBe('next');expect(localStorage.getItem(gamePagePreferenceKey)).toBe('next');expect(game.state.activeInit).toBe('');expect(ui.root.querySelector('[data-settings-pipeline="next"]')?.getAttribute('aria-pressed')).toBe('true');}));
 
 it('system children restore the source classification, scrolling and original play route, not the game home',()=>withUi((ui,game)=>{ui.selectorPage.select({kind:'init',entityId:init});click(ui,`[data-init-purchase="${init}"]`);click(ui,`[data-init="${init}"]:not([data-init-confirm])`);click(ui,`[data-init="${init}"][data-init-confirm]`);settings(ui);const scroller=ui.root.querySelector<HTMLElement>('[data-ui-scroll-key="settings-right"]')!;scroller.scrollTop=64;click(ui,'[data-next-settings-home] [data-service="records"]');expect(ui.panelState.service).toBe('records');click(ui,'[data-next-records-category="groups"]');click(ui,'.next-hud-round');expect(ui.panelState.service).toBe('settings');expect(ui.root.querySelector<HTMLElement>('[data-ui-scroll-key="settings-right"]')?.scrollTop).toBe(64);click(ui,'[data-next-settings-home] [data-service="records"]');expect(ui.root.querySelector('[data-next-records-category="groups"]')?.getAttribute('aria-pressed')).toBe('true');click(ui,'.next-hud-round');click(ui,'.next-hud-round');expect(ui.panelState.service).toBe('game');expect(game.state.activeInit).toBe(init);}));
+
+it('deduplicates services, makes inventory a real nested service and leaves no extra layer after detached preparation fails',()=>withUi((ui,game)=>{
+  ui.selectorPage.select({kind:'init',entityId:init});click(ui,'[data-init-purchase="'+init+'"]');click(ui,'[data-init="'+init+'"]:not([data-init-confirm])');click(ui,'[data-init="'+init+'"][data-init-confirm]');
+  game.storyService.resetPlayback();ui.render();
+  const area=ui.root.querySelector<HTMLButtonElement>('[data-area-workspace-open]');expect(area).not.toBeNull();area!.click();
+  expect(ui.panelState.workspaceNavigation?.current.kind).toBe('area');
+  settings(ui);
+  const registry=gamePageRenderers as Record<string,NextGamePage>,original=registry['service:saves'];
+  registry['service:saves']={...original,render(){throw Error('test: detached render rejected');}};
+  try{click(ui,'[data-next-settings-home] [data-service="saves"]');expect(ui.panelState.service).toBe('settings');}
+  finally{registry['service:saves']=original;}
+  click(ui,'[data-next-settings-home] [data-service="saves"]');expect(ui.panelState.service).toBe('saves');
+  click(ui,'[data-next-game-hud] [data-service="inventory"]');expect(ui.panelState.service).toBe('inventory');
+  expect(ui.openNextSystemService('inventory')).toBe(true);
+  click(ui,'[data-next-game-hud] [data-service="game"]');expect(ui.panelState.service).toBe('saves');
+  // Selecting an already-visited service unwinds that service rather than duplicating it.
+  click(ui,'[data-next-hud-menu-toggle]');click(ui,'[data-next-hud-menu] [data-service="settings"]');
+  expect(ui.panelState.service).toBe('settings');
+  click(ui,'[data-next-game-hud] [data-service="game"]');
+  expect(ui.panelState.workspaceNavigation?.current.kind).toBe('area');
+  expect(game.state.activeInit).toBe(init);
+}));
+
+it('does not restore the previous world location after the owner has changed while a service is open',()=>withUi((ui,game)=>{
+  ui.selectorPage.select({kind:'init',entityId:init});click(ui,'[data-init-purchase="'+init+'"]');click(ui,'[data-init="'+init+'"]:not([data-init-confirm])');click(ui,'[data-init="'+init+'"][data-init-confirm]');
+  game.storyService.resetPlayback();ui.render();
+  const area=ui.root.querySelector<HTMLButtonElement>('[data-area-workspace-open]');expect(area).not.toBeNull();area!.click();expect(ui.panelState.workspaceNavigation?.current.kind).toBe('area');settings(ui);
+  const next='base:init:theme_showcase';
+  ui.commands.unlockInit(next);expect(ui.commands.startNewGame(next)).toBe(true);
+  ui.render();
+  expect(ui.nextSystemReturnService()).toBeUndefined();
+  if(ui.panelState.service!=='game')click(ui,'[data-next-game-hud] [data-service="game"]');
+  expect(ui.panelState.service).toBe('game');expect(game.state.activeInit).toBe(next);
+  expect(ui.panelState.workspaceNavigation?.current.kind).not.toBe('area');
+}));
+
+it('does not commit the staged source if a different screen wins the mount',()=>{
+  const trail=new NextServiceTrail<{navigation:ReturnType<typeof createWorkspaceNavigation>}>();
+  const origin={navigation:createWorkspaceNavigation({kind:'game'})};
+  const mounted=(page:WorkspaceServicePage)=>({kind:'workspace' as const,route:{kind:'service' as const,page}});
+  trail.useOwner('world-1');trail.stageOpen('settings',origin);
+  trail.commit('world-1',mounted('saves'));expect(trail.active).toBe(false);
+  trail.stageOpen('settings',origin);trail.commit('world-1',mounted('settings'));expect(trail.active).toBe(true);
+  trail.stageBack();trail.commit('world-1',{kind:'selector'});expect(trail.active).toBe(true);
+  trail.stageBack();trail.commit('world-2',{kind:'workspace',route:{kind:'game'}});expect(trail.active).toBe(false);
+});

@@ -191,22 +191,25 @@ import {
   backWorkspaceNavigation,
   createWorkspaceNavigation,
   enterWorkspaceNavigation,
+  NextServiceTrail,
   normalizeWorkspaceRoute,
   replaceWorkspaceNavigation,
   routeFromLegacyState,
+  sameWorkspaceRoute,
   type WorkspaceRouteRef,
   type WorkspaceLocation,
   type WorkspaceRoute,
   type WorkspaceServicePage,
 } from '../workspace/workspace-router';
 
-type NextSystemPage=Exclude<WorkspaceServicePage,'inventory'>;
-interface NextSystemSource {
+interface NextReturnSource {
   owner:string;
-  location:WorkspaceLocation;
-  navigation:PanelState['workspaceNavigation'];
+  // Navigation owns the route/returnTo; position carries no competing route.
+  navigation:NonNullable<PanelState['workspaceNavigation']>;
+  position:Omit<WorkspaceLocation,'route'|'areaReturn'|'contactsReturn'>;
   workspace:PanelState['workspace'];
   areaMap:PanelState['areaMapSession'];
+  gacha:PanelState['nextGacha'];
   selector?:{kind:import('../presentation/selector-theme').SelectorNodeKind;preview:string|null};
   scrolls:Map<string,number>;
 }
@@ -1792,6 +1795,7 @@ export class UIController {
       // The failed bind may already have replaced the DOM, unlike render preparation.
       // Recreate the last working route. If even that bind fails, Legacy stays usable
       // for this frame only: never write a different browser preference.
+      this.nextServiceTrail.abort();this.nextSystemResume=undefined;
       if(this.mountedPageNavigation)Object.assign(this.panelState,this.mountedPageNavigation);
       this.recoveringPage=true;
       try{
@@ -2519,7 +2523,7 @@ export class UIController {
     this.disposeShopWorkspace();
     this.disposeMapFlow();
     this.themeFloatOpen = false;
-    this.nextSystemSources=[];this.nextSystemResume=undefined;this.panelState.nextSettingsSection=undefined;
+    this.nextServiceTrail.clear();this.nextSystemResume=undefined;this.nextGachaReturn=undefined;this.panelState.nextSettingsSection=undefined;
     resetSessionPanelImpl(this);
   }
 
@@ -4605,95 +4609,92 @@ hasUnsubmittedAuthorInput(): boolean {
     if (route.kind !== 'service') this.serviceThemeOverride = undefined;
   }
 
-  /** System services are temporary views, not a switch of the active game/session.
-   * Keep at most one return source per system page. Only a real leave restores it. */
-  openNextSystemService(page:NextSystemPage):boolean {
-    if(this.gamePagePreference!=='next'&&!this.nextSystemSources.length)return false;
+  /** Temporary system pages share one deduplicated return trail. Business
+   * workspace state remains suspended, not disposed by a navigation gesture. */
+  private captureNextReturn():NextReturnSource{
+    const {route,areaReturn,contactsReturn,...position}=this.workspaceLocation();
+    const current=normalizeWorkspaceRoute(route);
+    const navigation=this.panelState.workspaceNavigation;
+    const selector=this.mountedSelector;
+    return {owner:this.nextGameOwner(),navigation:navigation&&sameWorkspaceRoute(current,navigation.current)?navigation:createWorkspaceNavigation(current,navigation?.returnTo),position,
+      workspace:this.panelState.workspace,areaMap:this.panelState.areaMapSession,gacha:this.panelState.nextGacha,
+      selector:selector?{kind:selector.currentKind,preview:selector.previewedInitId}:undefined,
+      scrolls:new Map([...this.root.querySelectorAll<HTMLElement>('[data-ui-scroll-key]')].map(el=>[el.dataset.uiScrollKey!,el.scrollTop]))};
+  }
+  openNextSystemService(page:WorkspaceServicePage):boolean {
+    const owner=this.nextGameOwner();
+    this.nextServiceTrail.useOwner(owner);
+    if(page==='inventory'&&this.gamePageRenderer!=='next'&&!this.nextServiceTrail.active)return false;
+    if(this.gamePagePreference!=='next'&&!this.nextServiceTrail.active)return false;
+    if(this.nextServiceTrail.transitioning||this.packInteractionBlocked()||this.screenMotion?.pending)return true;
     const current=this.currentWorkspaceRoute();
     if(current.kind==='service'&&current.page===page)return true;
-    if(this.nextSystemSources.some(source=>source.owner!==this.nextGameOwner()))this.nextSystemSources=[];
+    // The shop/gacha/map dedicated bag action still follows its existing explicit-leave contract.
+    if(page==='inventory'&&current.kind!=='game'&&current.kind!=='area'&&current.kind!=='contacts'&&current.kind!=='service')return false;
     if(!this.workbench.leaveForNavigation())return true;
     this.endEditorSession();
-    const priorIndex=this.nextSystemSources.findIndex(source=>{
-      const route=normalizeWorkspaceRoute(source.location.route);return route.kind==='service'&&route.page===page;
-    });
-    if(priorIndex>=0){const source=this.nextSystemSources[priorIndex];this.nextSystemSources.splice(priorIndex);this.restoreNextSystemSource(source);return true;}
-    const selector=this.mountedSelector?.renderer==='next'?{kind:this.selectorPage.currentKind,preview:this.selectorPage.previewedInitId}:undefined;
-    const scrolls=new Map([...this.root.querySelectorAll<HTMLElement>('[data-ui-scroll-key]')].map(el=>[el.dataset.uiScrollKey!,el.scrollTop]));
-    this.nextSystemSources.push({owner:this.nextGameOwner(),location:this.workspaceLocation(),navigation:this.panelState.workspaceNavigation,workspace:this.panelState.workspace,areaMap:this.panelState.areaMapSession,selector,scrolls});
+    const previous=this.nextServiceTrail.stageOpen(page,this.captureNextReturn());
+    if(previous){this.restoreNextReturn(previous);return true;}
     if(page==='settings'&&current.kind!=='service')this.panelState.nextSettingsSection='home';
     this.panelState.workspace=undefined;
     this.panelState.nextAreaSpotId=undefined;
+    this.panelState.areaMapSession=undefined;
+    this.panelState.nextGacha=undefined;
     this.panelState.workspaceNavigation=createWorkspaceNavigation({kind:'service',page});
     this.setWorkspaceRouteMirror({kind:'service',page});
     this.render();return true;
   }
-  nextSystemReturnService():string|undefined{
-    const source=this.nextSystemSources.at(-1);const route=source&&normalizeWorkspaceRoute(source.location.route);
-    return route?.kind==='service'?route.page:undefined;
+  nextSystemReturnService():WorkspaceServicePage|undefined{
+    this.nextServiceTrail.useOwner(this.nextGameOwner());
+    return this.nextServiceTrail.returnService;
   }
   returnFromNextSystemService():boolean{
-    const current=this.currentWorkspaceRoute();
-    if(current.kind!=='service'||current.page==='inventory'||!this.nextSystemSources.length)return false;
-    this.restoreNextSystemSource(this.nextSystemSources.pop()!);return true;
+    const owner=this.nextGameOwner();
+    this.nextServiceTrail.useOwner(owner);
+    if(this.currentWorkspaceRoute().kind!=='service')return false;
+    if(this.nextServiceTrail.transitioning||this.packInteractionBlocked()||this.screenMotion?.pending)return true;
+    const saved=this.nextServiceTrail.stageBack();
+    if(!saved)return false;
+    this.restoreNextReturn(saved);return true;
   }
-  private restoreNextSystemSource(source:NextSystemSource):void{
+  private restoreNextReturn(source:NextReturnSource,render=true):void{
     if(source.owner!==this.nextGameOwner()){
-      this.nextSystemSources=[];this.nextSystemResume=undefined;this.panelState.nextSettingsSection=undefined;
-      this.navigateToService('game');this.render();return;
+      this.nextServiceTrail.clear();this.nextSystemResume=undefined;this.panelState.nextSettingsSection=undefined;
+      this.navigateToService('game');if(render)this.render();return;
     }
-    const location=source.location, route=normalizeWorkspaceRoute(location.route);
-    const valid:WorkspaceRoute=route.kind==='area'&&route.areaId!==this.game.getView().currentAreaId?{kind:'game'}:route;
-    this.panelState.workspace=valid===route?source.workspace:undefined;
+    const location=source.position,route=source.navigation.current;
+    const isInvalid=route.kind==='area'&&route.areaId!==this.game.getView().currentAreaId
+      ||route.kind==='area-map'&&(!source.areaMap||source.areaMap.sessionId!==route.sessionId||source.areaMap.originAreaId!==this.game.getView().currentAreaId)
+      ||route.kind==='gacha'&&source.gacha?.id!==route.sessionId;
+    if(isInvalid)this.nextServiceTrail.clear();
+    const valid:WorkspaceRoute=isInvalid?{kind:'game'}:route;
+    this.panelState.workspace=isInvalid?undefined:source.workspace;
     this.panelState.areaMapSession=valid.kind==='area-map'?source.areaMap:undefined;
-    this.panelState.workspaceNavigation=source.navigation&&valid===route?source.navigation:createWorkspaceNavigation(valid);
+    this.panelState.nextGacha=valid.kind==='gacha'?source.gacha:undefined;
+    this.panelState.workspaceNavigation=isInvalid?createWorkspaceNavigation(valid):source.navigation;
     this.setWorkspaceRouteMirror(valid);
     this.panelState.leftTab=location.leftTab;this.panelState.centerTab=location.centerTab;this.panelState.rightTab=location.rightTab;
     this.panelState.selectedVariantId=location.selectedVariantId;this.panelState.conversationVariantId=location.conversationVariantId;
     this.panelState.nextAreaSpotId=valid.kind==='area'?location.nextAreaSpotId:undefined;
     this.panelState.nextAreaEnhancementId=location.nextAreaEnhancementId;
     this.nextSystemResume={owner:source.owner,scrolls:source.scrolls};
-    if(source.selector){
-      const show=()=>source.selector!.kind==='global-enh'?this.renderGlobalEnhancementSelect():source.selector!.preview?this.renderInitOverview(source.selector!.preview):this.renderInitSelect();
-      if(!this.projectNextNavigation(show))show();return;
+    if(source.selector&&!isInvalid){
+      const show=()=>{
+        try{
+          source.selector!.kind==='global-enh'?this.renderGlobalEnhancementSelect():source.selector!.preview?this.renderInitOverview(source.selector!.preview):this.renderInitSelect();
+        }catch(error){
+          this.nextServiceTrail.abort();this.nextSystemResume=undefined;
+          if(this.mountedPageNavigation)Object.assign(this.panelState,this.mountedPageNavigation);
+          this.toast.show(String(error),'error');
+        }
+      };
+      if(render&&!this.projectNextNavigation(show))show();return;
     }
-    if(valid.kind==='game'||valid.kind==='area'||valid.kind==='contacts'){const session=resolveStoryPresentationSession(this.game,this.panelState,location.conversationVariantId);if(session.kind!=='unavailable')this.commands.activateStorySpace(location.conversationVariantId,session.replayId);}
-    this.render();
-  }
-  /** 顶层服务路由切换：清除互斥 Workspace，避免 service + workspace 组合态残留。 */
-  /** Next inventory is a temporary UI page; the original formal owner is retained. */
-  openNextInventory():boolean {
-    if(this.gamePageRenderer!=='next')return false;
-    if(this.panelState.service==='inventory')return true;
-    const sourceRoute=this.currentWorkspaceRoute();
-    if(sourceRoute.kind!=='game'&&sourceRoute.kind!=='area'&&sourceRoute.kind!=='contacts'&&sourceRoute.kind!=='service')return false;
-    const location=this.workspaceLocation(),navigation=this.panelState.workspaceNavigation,workspace=this.panelState.workspace;
-    this.enterWorkspaceRoute({kind:'service',page:'inventory'});
-    if(this.panelState.workspaceNavigation?.current.kind!=='service'||this.panelState.workspaceNavigation.current.page!=='inventory')return true;
-    this.nextInventoryReturn={owner:this.nextGameOwner(),location,navigation,workspace};
-    this.panelState.workspace=undefined;
-    this.panelState.nextAreaSpotId=undefined;
-    this.render();
-    return true;
-  }
-  returnFromNextInventory():boolean {
-    if(this.panelState.service!=='inventory'||!this.nextInventoryReturn)return false;
-    const saved=this.nextInventoryReturn;this.nextInventoryReturn=undefined;
-    if(saved.owner!==this.nextGameOwner()){
-      this.navigateToService('game');this.render();return true;
+    if(valid.kind==='game'||valid.kind==='area'||valid.kind==='contacts'){
+      const session=resolveStoryPresentationSession(this.game,this.panelState,location.conversationVariantId);
+      if(session.kind!=='unavailable')this.commands.activateStorySpace(location.conversationVariantId,session.replayId);
     }
-    const location=saved.location;
-    const route=normalizeWorkspaceRoute(location.route);
-    const validRoute:WorkspaceRoute=route.kind==='area'&&route.areaId!==this.game.getView().currentAreaId?{kind:'game'}:route;
-    this.panelState.workspace=saved.workspace;
-    this.panelState.workspaceNavigation=saved.navigation&&validRoute===route?saved.navigation:createWorkspaceNavigation(validRoute);
-    this.setWorkspaceRouteMirror(validRoute);
-    this.panelState.leftTab=location.leftTab;this.panelState.centerTab=location.centerTab;this.panelState.rightTab=location.rightTab;
-    this.panelState.selectedVariantId=location.selectedVariantId;this.panelState.conversationVariantId=location.conversationVariantId;
-    this.panelState.nextAreaSpotId=validRoute.kind==='area'?location.nextAreaSpotId:undefined;
-    this.panelState.nextAreaEnhancementId=location.nextAreaEnhancementId;
-    if(validRoute.kind==='game'||validRoute.kind==='area'||validRoute.kind==='contacts'){const session=resolveStoryPresentationSession(this.game,this.panelState,location.conversationVariantId);if(session.kind!=='unavailable')this.commands.activateStorySpace(location.conversationVariantId,session.replayId);}
-    this.render();return true;
+    if(render)this.render();
   }
 
   /** Real recruitment is a temporary Next page, not a synthetic business area. */
@@ -4709,11 +4710,11 @@ hasUnsubmittedAuthorInput(): boolean {
       !this.game.spotFunctionalitySystem.hasFunctionality(spot,this.game.state,'gacha'))){
       this.toast.show('招募入口已失效，请从当前设施重新打开。','info');return true;
     }
-    const location=this.workspaceLocation(),navigation=this.panelState.workspaceNavigation,workspace=this.panelState.workspace;
+    const returnSource=this.captureNextReturn();
     const id=crypto.randomUUID();
     this.enterWorkspaceRoute({kind:'gacha',sessionId:id});
     if(this.panelState.workspaceNavigation?.current.kind!=='gacha')return true;
-    this.nextGachaReturn={owner:this.nextGameOwner(),location,navigation,workspace};
+    this.nextGachaReturn=returnSource;
     this.panelState.workspace=undefined;
     this.panelState.nextAreaSpotId=undefined;
     this.panelState.nextGacha={id,spotId,scope:spotId&&spot?.gachaPools?.length?'own':'global',poolId:null,recent:[],busy:false,uncertain:false};
@@ -4725,22 +4726,11 @@ hasUnsubmittedAuthorInput(): boolean {
     if(!saved||saved.owner!==this.nextGameOwner()){
       this.navigateToService('game');if(render)this.render();return true;
     }
-    const location=saved.location,route=normalizeWorkspaceRoute(location.route);
-    const valid:WorkspaceRoute=route.kind==='area'&&route.areaId!==this.game.getView().currentAreaId?{kind:'game'}:route;
-    this.panelState.workspace=saved.workspace;
-    this.panelState.workspaceNavigation=saved.navigation&&valid===route?saved.navigation:createWorkspaceNavigation(valid);
-    this.setWorkspaceRouteMirror(valid);
-    this.panelState.leftTab=location.leftTab;this.panelState.centerTab=location.centerTab;this.panelState.rightTab=location.rightTab;
-    this.panelState.selectedVariantId=location.selectedVariantId;this.panelState.conversationVariantId=location.conversationVariantId;
-    this.panelState.nextAreaSpotId=valid.kind==='area'?location.nextAreaSpotId:undefined;
-    this.panelState.nextAreaEnhancementId=location.nextAreaEnhancementId;
-    if(valid.kind==='game'||valid.kind==='area'||valid.kind==='contacts'){const session=resolveStoryPresentationSession(this.game,this.panelState,location.conversationVariantId);if(session.kind!=='unavailable')this.commands.activateStorySpace(location.conversationVariantId,session.replayId);}
-    if(render)this.render();return true;
+    this.restoreNextReturn(saved,render);return true;
   }
   navigateToService(service: NonNullable<PanelState['service']>, activateStorySpace = true): void {
     if (!this.workbench.leaveForNavigation()) return;
-    this.nextSystemSources=[];this.nextSystemResume=undefined;
-    this.nextInventoryReturn=undefined;
+    this.nextServiceTrail.clear();this.nextSystemResume=undefined;
     this.nextGachaReturn=undefined;this.panelState.nextGacha=undefined;
     this.endEditorSession();
     this.areaMaps.release();
@@ -5140,15 +5130,13 @@ hasUnsubmittedAuthorInput(): boolean {
     retirePreview:()=>this.themeTool.retireGamePagePreview(),
   });
   private recoveringPage=false;
-  private mountedPageNavigation?:Pick<PanelState,'service'|'workspace'|'workspaceNavigation'|'leftTab'|'centerTab'|'rightTab'|'selectedVariantId'|'conversationVariantId'|'nextAreaSpotId'|'nextGacha'>;
+  private mountedPageNavigation?:Pick<PanelState,'service'|'workspace'|'workspaceNavigation'|'leftTab'|'centerTab'|'rightTab'|'selectedVariantId'|'conversationVariantId'|'nextAreaSpotId'|'nextGacha'|'areaMapSession'|'nextAreaEnhancementId'|'nextSettingsSection'>;
   private editorNextPreference=false;
   private screenMotion?:NextPlayMotion;
   private nextScreenOrigin?:{x:number;y:number;source:HTMLElement};
-  private nextGachaReturn?:{owner:string;location:WorkspaceLocation;navigation:PanelState['workspaceNavigation'];workspace:PanelState['workspace']};
-  private nextInventoryReturn?:{owner:string;location:WorkspaceLocation;navigation:PanelState['workspaceNavigation'];workspace:PanelState['workspace']};
-  /** A small trail only for the four system pages (not general game history). */
-  private nextSystemSources:NextSystemSource[]=[];
-  private nextSystemResume?:Pick<NextSystemSource,'owner'|'scrolls'>;
+  private nextGachaReturn?:NextReturnSource;
+  private readonly nextServiceTrail=new NextServiceTrail<NextReturnSource>();
+  private nextSystemResume?:Pick<NextReturnSource,'owner'|'scrolls'>;
   private nextPlayResume?:{scene:NextPlayScene;scrolls:Map<string,number>};
   get mountedSelector(){return this.pageHost.selector;}
   get gamePageRenderer(){return this.pageHost.renderer;}
@@ -5470,10 +5458,12 @@ hasUnsubmittedAuthorInput(): boolean {
     this.reflectGamePageMode();
   }
   private rememberMountedPageNavigation():void{
-    const {service,workspace,workspaceNavigation,leftTab,centerTab,rightTab,selectedVariantId,conversationVariantId,nextAreaSpotId,nextGacha}=this.panelState;
-    this.mountedPageNavigation={service,workspace,workspaceNavigation,leftTab,centerTab,rightTab,selectedVariantId,conversationVariantId,nextAreaSpotId,nextGacha};
+    this.nextServiceTrail.commit(this.nextGameOwner(),this.mountedSelector?{kind:'selector'}:{kind:'workspace',route:this.pageHost.page?.route??this.currentWorkspaceRoute()});
+    const {service,workspace,workspaceNavigation,leftTab,centerTab,rightTab,selectedVariantId,conversationVariantId,nextAreaSpotId,nextGacha,areaMapSession,nextAreaEnhancementId,nextSettingsSection}=this.panelState;
+    this.mountedPageNavigation={service,workspace,workspaceNavigation,leftTab,centerTab,rightTab,selectedVariantId,conversationVariantId,nextAreaSpotId,nextGacha,areaMapSession,nextAreaEnhancementId,nextSettingsSection};
   }
   private failNextPagePreparation(error:unknown):never{
+    this.nextServiceTrail.abort();this.nextSystemResume=undefined;
     // No previous DOM, columns or color pipeline have been replaced.
     if(this.mountedPageNavigation){Object.assign(this.panelState,this.mountedPageNavigation);this.surfaceRuntime.sync(this.panelState);this.surfaceRuntime.markMounted();}
     throw new NextGamePagePreparationError(error);

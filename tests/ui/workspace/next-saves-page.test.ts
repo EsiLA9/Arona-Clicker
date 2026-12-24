@@ -129,6 +129,9 @@ it('visits the actual associated pack combination, keeps an unapplied draft and 
     toggle.click();
     expect(root.querySelector('[data-pack-list="enabled"] [data-pack-enabled-toggle="'+candidate+'"]')).not.toBeNull();
     click('[data-next-game-hud] [data-service="game"]');
+    click('.app-modal .modal-close',document);
+    expect(root.querySelector('[data-next-datapack-page]')).not.toBeNull();
+    click('[data-next-game-hud] [data-service="game"]');
     const keep=q<HTMLButtonElement>('[data-modal-action="keep-pack-draft"]',document);
     keep.click();
     await vi.waitFor(()=>expect(q('[data-saves-list] [data-saves-record]').dataset.savesRecord).toBe(record),{timeout:5000});

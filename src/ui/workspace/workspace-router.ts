@@ -140,3 +140,41 @@ export function resolveCurrentWorkspaceRoute(
     && !legacy.workspace) return navigation.current;
   return navigation && sameWorkspaceRoute(navigation.current, derived) ? navigation.current : derived;
 }
+
+/** Temporary service views are a bounded, deduplicated trail over ordinary
+ * single-return workspaces. A plan is committed only by a mounted page. */
+type NextServiceDestination={kind:'workspace';route:WorkspaceRoute}|{kind:'selector'};
+export class NextServiceTrail<T extends {navigation:WorkspaceNavigationState;selector?:unknown}> {
+  private owner?:string;
+  private sources:readonly T[]=[];
+  private pending?:{sources:readonly T[];target:NextServiceDestination};
+  private destination(source:T):NextServiceDestination{return source.selector?{kind:'selector'}:{kind:'workspace',route:source.navigation.current};}
+  useOwner(owner:string):void{
+    if(this.owner===owner)return;
+    this.clear();this.owner=owner;
+  }
+  get active():boolean{return this.sources.length>0;}
+  get transitioning():boolean{return this.pending!==undefined;}
+  get returnService():WorkspaceServicePage|undefined{
+    const route=this.sources.at(-1)?.navigation.current;
+    return route?.kind==='service'?route.page:undefined;
+  }
+  stageOpen(page:WorkspaceServicePage,source:T):T|undefined{
+    const index=this.sources.findIndex(({navigation:{current}})=>current.kind==='service'&&current.page===page);
+    if(index>=0){const saved=this.sources[index];this.pending={sources:this.sources.slice(0,index),target:this.destination(saved)};return saved;}
+    this.pending={sources:[...this.sources,source],target:{kind:'workspace',route:{kind:'service',page}}};return undefined;
+  }
+  stageBack():T|undefined{
+    if(!this.sources.length)return;
+    const saved=this.sources.at(-1)!;this.pending={sources:this.sources.slice(0,-1),target:this.destination(saved)};return saved;
+  }
+  commit(owner:string,mounted:NextServiceDestination):void{
+    this.useOwner(owner);
+    const pending=this.pending;this.pending=undefined;
+    if(!pending||pending.target.kind!==mounted.kind)return;
+    if(pending.target.kind==='workspace'&&mounted.kind==='workspace'&&!sameWorkspaceRoute(pending.target.route,mounted.route))return;
+    this.sources=pending.sources;
+  }
+  abort():void{this.pending=undefined;}
+  clear():void{this.sources=[];this.pending=undefined;}
+}
