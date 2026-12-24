@@ -65,7 +65,9 @@ const assertShell=async(name)=>{
   const [left,center]=panes,hero=left.querySelector('.heroWrap'),side=left.querySelector('.side')
   const boxes=panes.map(el=>{const r=el.getBoundingClientRect(),c=getComputedStyle(el);return {top:r.top,bottom:r.bottom,radii:[c.borderTopLeftRadius,c.borderTopRightRadius,c.borderBottomRightRadius,c.borderBottomLeftRadius],shadow:c.boxShadow}})
   const area=center.matches('[data-middle=area]'),scroll=center.querySelector('#areaScroll'),scene=center.querySelector('.areaMast')
-  return {boxes,gap:hero&&side?side.getBoundingClientRect().top-hero.getBoundingClientRect().bottom:null,
+  const corner=hero?.querySelector('.corner'),tools=[...center.querySelectorAll('.areaMastTools button')],cr=corner?.getBoundingClientRect(),hr=hero?.getBoundingClientRect(),sr=scene?.getBoundingClientRect(),tr=tools.map(el=>el.getBoundingClientRect())
+  const alignment=area&&cr&&hr&&sr&&tr.length===2?{top:tr.map(r=>r.top-cr.top),height:tr.map(r=>r.height-cr.height),width:tr.map(r=>r.width-cr.width),inset:[tr[0].left-sr.left-(hr.right-cr.right),sr.right-tr[1].right-(hr.right-cr.right)]}:null
+  return {boxes,gap:hero&&side?side.getBoundingClientRect().top-hero.getBoundingClientRect().bottom:null,alignment,
   area,head:area?{first:scroll?.firstElementChild===scene,title:!!center.querySelector('.chatTitle'),sceneTop:scene?.getBoundingClientRect().top,centerTop:center.getBoundingClientRect().top}:null}
  })()`)
  assert.ok(p,name+' three shell panes')
@@ -73,7 +75,10 @@ const assertShell=async(name)=>{
  assert.ok(p.boxes[0].radii.every(r=>parseFloat(r)>0),name+' rounded shell')
  assert.ok(p.boxes[0].shadow!=='none',name+' unified shell shadow exists')
  assert.ok(p.gap!==null&&Math.abs(p.gap)<=1.5,name+' Hero and list joined, gap '+p.gap)
- if(p.area){assert.ok(p.head.first&&!p.head.title&&Math.abs(p.head.sceneTop-p.head.centerTop)<=2,name+' area artwork first, directly joined to shell')}
+ if(p.area){
+  assert.ok(p.head.first&&!p.head.title&&Math.abs(p.head.sceneTop-p.head.centerTop)<=2,name+' area artwork first, directly joined to shell')
+  assert.ok(p.alignment&&Object.values(p.alignment).flat().every(v=>Math.abs(v)<=1),name+' shared AreaHero top, size and symmetrical image insets: '+JSON.stringify(p.alignment))
+ }
 }
 const frames=async(name,cols=3)=>{
  for(const [x,y] of [[1366,768],[1600,900],[1920,1080]]){
@@ -224,17 +229,31 @@ const runDirect=async()=>{
  await see('按下开关');assert.ok(!(await state()).w[0].facts.includes('radio'));await click('.storyPress');assert.ok(!(await state()).w[0].facts.includes('radio'),'尾击连按不穿透确认');await delay(310);await click('.storyPress');assert.ok((await state()).w[0].facts.includes('radio'))
  await send('Emulation.setEmulatedMedia',{features:[]});receipts.push(prefix+' · 减少动态效果时自行修复的尾击不代玩家确认')
 }
+const heroAlignment=async()=>{
+ await fresh();await a('detail')
+ for(const [width,height] of [[1366,768],[1600,900],[1920,1080]]){
+  await size(width,height);await assertShell(prefix+' hero '+width);await snap(prefix+'-hero-aligned-'+width)
+  await click('.areaMastTools [data-act=localmap]');await see('校园地图');assert.ok(await evaluate("!!document.querySelector('.campusCanvas')"))
+  await a('cancelMap');await assertShell(prefix+' hero ret '+width)
+  await click('.areaMastTools [data-act=detail]');assert.equal((await state()).w[0].mode,'chat')
+  await a('detail')
+  await a('spot:desk');await assertShell(prefix+' facility hero '+width);await snap(prefix+'-facility-hero-aligned-'+width)
+  await click('.areaMastTools [data-act=facilityBack]');assert.ok(await evaluate("!!document.querySelector('#areaScroll')&&!document.querySelector('.facilityDetail')"))
+ }
+ receipts.push(prefix+' · AreaHero 与通讯录共享按钮高度、宽度、顶部对齐和左右内距；三个视口真实进入地图、返回聊天/设施均成功')
+}
 try {
- if(process.argv.includes('--sample')){await fresh();await snap('sample-chat-1600');await a('menu');await snap('sample-menu-1600');await a('menu');await a('switch');await snap('sample-contacts-1600')}
+ if(process.argv.includes('--hero-only')){await heroAlignment()}
+ else if(process.argv.includes('--sample')){await fresh();await snap('sample-chat-1600');await a('menu');await snap('sample-menu-1600');await a('menu');await a('switch');await snap('sample-contacts-1600')}
  else if(!process.argv.includes('--offline-only')){await comparable();await runStory();await runEconomy();await runDirect();await stressHud()}
  if(!process.argv.includes('--sample')&&!process.argv.includes('--online-only')){
   offline=true;prefix='offline'
   const i=requests.length
   await send('Network.setBlockedURLs',{urls:['http://*','https://*']})
   // A browser blocked from HTTP(S) verifies the single-file artifact independently.
-  await runStory();await runEconomy();await runDirect()
+  if(process.argv.includes('--hero-only'))await heroAlignment();else{await runStory();await runEconomy();await runDirect()}
   assert.deepEqual(requests.slice(i).filter(u=>/^https?:/.test(u)),[],'offline page requested network assets')
-  receipts.push('file:// 独立存储，HTTP(S) 已禁用，无任何 HTTP(S) 资源请求，两条完整游玩路线加尾击确认')
+  receipts.push(process.argv.includes('--hero-only')?'file:// 三区域尺寸与入口交互，HTTP(S) 零请求':'file:// 独立存储，HTTP(S) 已禁用，无任何 HTTP(S) 资源请求，两条完整游玩路线加尾击确认')
  }
 }catch(error){await snap(prefix+'-FAILURE').catch(()=>{});console.error(await evaluate('document.body.innerText.slice(0,4000)').catch(()=>''));throw error}finally{
  await writeFile(join(out,process.argv.includes('--sample')?'sample-result.json':'phase4-playthrough.json'),JSON.stringify({browser:await send('Browser.getVersion'),origin,receipts,errors,requests},null,2))

@@ -4,6 +4,7 @@
   --scene-navy:var(--navy);--scene-muted:var(--slate);--scene-paper:var(--paper);
   --scene-fog:var(--mist);--scene-blue:var(--sky);--scene-cyan:var(--cyan);--scene-yellow:var(--lemon);
   --scene-border:#cfdee7;--scene-shadow:0 2px 4px #48617c20;
+  --hero-control-inset:.52rem;--hero-control-height:2.1rem;--hero-control-width:6.25rem;
 }
 .locationArt{opacity:.94;pointer-events:none}
 .heroWrap .locationArt{mask-image:linear-gradient(90deg,transparent 3%,#000 66%);opacity:.83}
@@ -117,16 +118,26 @@
 .right .goal button{background:#e9f4fa;border-radius:5px;color:#2b6587;margin-top:.27rem}
 
 .areaMast{
-  min-height:9.25rem;padding:1.32rem 1.45rem;
+  min-height:9.25rem;padding:calc(var(--hero-control-inset) + var(--hero-control-height) + .75rem) 1.45rem 1.32rem;
   background:linear-gradient(120deg,#eaf6ff,#d1e9f2);color:var(--scene-navy);
 }
 .areaMast h2{font-size:1.7rem;line-height:1.2;margin:.32rem 0 .45rem}
 .areaMast p{max-width:58%;font-size:.89rem;line-height:1.6;font-weight:550}
 .areaMast small{font-family:inherit;letter-spacing:.08em;color:#355971}
-.areaMast button{
-  position:static;border-radius:6px;background:#fffffff0;color:#254b65;padding:.37rem .60rem;min-height:2rem
+/* One inset and hit-area size for the three entrances, regardless of label length.
+   The AreaHero tools sit on the picture, not in an extra toolbar. */
+.heroWrap .corner,.areaMast .areaMastTools button{
+  width:var(--hero-control-width);height:var(--hero-control-height);min-height:0;
+  padding:0 .35rem;gap:.32rem;font-size:.82rem;font-weight:700;white-space:nowrap;
 }
-.areaMastTools{display:flex;align-items:center;justify-content:space-between;gap:.65rem;margin-bottom:.75rem}
+.heroWrap .corner{top:var(--hero-control-inset);right:var(--hero-control-inset)}
+.areaMast .areaMastTools button{
+  position:relative;inset:auto;flex:none;border-radius:5px;background:transparent;color:#254b65
+}
+.areaMastTools{
+  position:absolute;inset:var(--hero-control-inset) var(--hero-control-inset) auto;
+  display:flex;align-items:center;justify-content:space-between;gap:.52rem
+}
 #areaScroll{flex:1}
 .spaceBody .quickServices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem;align-items:stretch}
 .areaServiceCard{
