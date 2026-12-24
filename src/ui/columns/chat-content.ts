@@ -40,7 +40,7 @@ export function renderChatContent(
   // 开幕横幅 / 入口确认浮层同层叠加（横幅在下、浮层在上）。
   return `
     <div class="chat-pane" data-chat-owner=""${replayId ? ` data-story-replay-id="${ctx.escapeHtml(replayId)}"` : ''}>
-      <div class="chat-stream" ${FLOW_HOST_KEY_ATTRIBUTE}="chat:global" ${FLOW_STREAM_KEY_ATTRIBUTE}="chat:global" role="log" aria-label="聊天信息">
+      <div class="chat-stream" data-next-motion-clip="flow" ${FLOW_HOST_KEY_ATTRIBUTE}="chat:global" ${FLOW_STREAM_KEY_ATTRIBUTE}="chat:global" role="log" aria-label="聊天信息">
         ${history}
         ${positioned?'':current}
         ${launcher}

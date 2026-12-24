@@ -92,3 +92,38 @@ it('actual native roster and inspector avatar parts share one decode and release
     expect(list.hasAttribute('data-next-image-ready')).toBe(true);
   }finally{runtime.dispose();game.dispose();root.remove();}
 });
+
+it('targeted avatar replacement keeps the unrelated Variant receipt and ignores its own retired layer',async()=>{
+  const {game,context}=fixture();
+  const root=document.body.appendChild(document.createElement('main'));
+  const jobs:{url:string;signal:AbortSignal;finish:(success:boolean)=>void}[]=[];
+  const runtime=new NextAreaVisualRuntime(root,{}, {load:(url,signal)=>new Promise(finish=>jobs.push({url,signal,finish}))});
+  const append=(part:string,id:string)=>{
+    const slot=document.createElement('span');slot.dataset.nextImagePart=part;slot.dataset.nextImageEntity='variant:'+id;
+    root.append(slot);return slot;
+  };
+  try{
+    game.mutations.acquireCharacter(a,'story');game.mutations.acquireCharacter(hidden,'story');
+    const otherPart='contact-avatar:'+hidden;
+    const list=append(left,a),other=append(otherPart,hidden),ctx=context();
+    const model={sources:[buildNextVariantAvatarStack(ctx,a,left)!,buildNextVariantAvatarStack(ctx,hidden,otherPart)!],
+      overviewAllowed:true,destinations:[],spots:[],stories:[]};
+    runtime.update(ctx,model,{immediate:true});await flush();
+    expect(jobs).toHaveLength(1);
+    const equipment='base:colorequipment:schale-badge';
+    game.mutations.collectEquipment(equipment);
+    expect(game.mutations.equipEquipment(a,equipment).ok).toBe(true);
+    expect(buildNextVariantAvatarStack(context(),a,left)).toBeUndefined();
+    list.remove(); // the actual next row uses its generated SVG instead
+    runtime.update(context(),{...model,sources:[],visualVariantId:a},{immediate:true});
+    expect(jobs[0].signal.aborted).toBe(false);
+    jobs[0].finish(true);await flush();
+    expect(list.querySelector('[data-next-managed-layer]')).toBeNull();
+    expect(other.hasAttribute('data-next-image-ready')).toBe(true);
+    const layer=other.querySelector('[data-next-managed-layer]');
+    expect(layer).not.toBeNull();
+    runtime.update(context(),{...model,sources:[],visualVariantId:a},{immediate:true});
+    expect(other.querySelector('[data-next-managed-layer]')).toBe(layer);
+    expect(jobs).toHaveLength(1);
+  }finally{runtime.dispose();game.dispose();root.remove();}
+});

@@ -267,7 +267,7 @@ function renderConversationFlow(
 
   return `
     <div class="chat-pane" data-chat-owner="${ctx.escapeHtml(variantId)}"${replayId ? ` data-story-replay-id="${ctx.escapeHtml(replayId)}"` : ''}>
-      <div class="chat-stream conversation-stream" ${FLOW_HOST_KEY_ATTRIBUTE}="conversation:${ctx.escapeHtml(variantId)}" ${FLOW_STREAM_KEY_ATTRIBUTE}="conversation:${ctx.escapeHtml(variantId)}" role="log" aria-label="对话信息">
+      <div class="chat-stream conversation-stream" data-next-motion-clip="flow" ${FLOW_HOST_KEY_ATTRIBUTE}="conversation:${ctx.escapeHtml(variantId)}" ${FLOW_STREAM_KEY_ATTRIBUTE}="conversation:${ctx.escapeHtml(variantId)}" role="log" aria-label="对话信息">
         ${renderChatHistory(entries, ctx)}
         ${positioned?'':current}
       </div>

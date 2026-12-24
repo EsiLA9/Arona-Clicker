@@ -330,7 +330,7 @@ export function bindEvents(ctrl: UIController): () => void {
   on('entityThemeChanged', event => {
     if(event.type==='entityThemeChanged'){
       if(ctrl.nextTheme)ctrl.themeSession.invalidateEntity(event.entityKey);
-      if(ctrl.isNextAreaPageMounted()&&(event.entityKey.startsWith('area:')||event.entityKey.startsWith('spot:'))&&ctrl.refreshEntityPresentation(event.entityKey))return;
+      if(ctrl.isNextAreaPageMounted()&&(event.entityKey.startsWith('area:')||event.entityKey.startsWith('spot:')||event.entityKey.startsWith('variant:')&&ctrl.panelState.workspace?.type==='contacts')&&ctrl.refreshEntityPresentation(event.entityKey))return;
     }
     ctrl.scheduleRender();
   });
@@ -389,7 +389,8 @@ export function bindEvents(ctrl: UIController): () => void {
       kind: 'reward',
       text: `与 ${name} 的羁绊提升至 Lv.${event.after}`,
     });
-    if (ctrl.started && ctrl.panelState.conversationVariantId === event.variantId) ctrl.refreshChatPanel();
+    if (ctrl.started && ctrl.panelState.conversationVariantId === event.variantId) ctrl.refreshChatPanel(event.variantId);
+    else if(ctrl.started&&ctrl.isNextAreaPageMounted()&&ctrl.panelState.workspace?.type==='contacts')ctrl.refreshCharacterColumns(event.variantId);
   });
   // 聊天流演出服务（Talklet）：清理全部聊天内容
   on('chatFlowCleared', event => {

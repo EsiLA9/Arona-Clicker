@@ -86,7 +86,7 @@ function renderRow(ctx:UIContext,state:PanelState,id:string,stack:NextVisualStac
     ${feedback?`<p class="next-area-enh-feedback" role="status">${e(feedback)}</p>`:''}
     ${reveal.utilityKnown?renderEntityPresentationOptions(ctx,'enhancement',id):''}
   </div>`;
-  return `<article class="next-area-enh-row" data-ui-key="enh:${e(id)}" data-next-enhancement-row="${e(id)}" ${reveal.utilityKnown&&reveal.nameKnown?`data-next-visual-owner-kind="enhancement" data-next-visual-owner-id="${e(id)}" data-next-visual-owner-host="card"`:''}>
+  return `<article class="next-area-enh-row" data-ui-key="enh:${e(id)}" data-next-motion-piece="ledger-enh:${e(id)}" data-next-enhancement-row="${e(id)}" ${reveal.utilityKnown&&reveal.nameKnown?`data-next-visual-owner-kind="enhancement" data-next-visual-owner-id="${e(id)}" data-next-visual-owner-host="card"`:''}>
     <button type="button" class="next-area-enh-head" data-next-enhancement-open="${e(id)}" aria-expanded="${open}">
       ${stack&&stack.source!=='none'&&stack.layers.length?`<span class="next-area-enh-art next-area-image-slot" data-next-image-part="enhancement:${e(id)}" data-next-image-entity="enhancement:${e(id)}" data-next-image-fallback="none" aria-hidden="true"></span>`:''}<strong>${e(name)}</strong><span class="next-area-enh-status">${e(status)}</span><small>${e(description||effect||(reveal.utilityKnown?'效果详见详情':'信息未揭示'))}</small>
       <span class="next-area-enh-price">${owned?'已激活':e(price)}</span><svg viewBox="0 0 24 24" aria-hidden="true" height="16" width="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5l7 7-7 7"/></svg>

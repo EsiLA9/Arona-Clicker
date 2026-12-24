@@ -139,6 +139,8 @@ function renderAvatar(ctx: UIContext, avatar: string | undefined, identity: Retu
 export interface RenderChatEntryOptions {
   /** 条落实例键：共享滚动与 DOM 协调据此定位条目。 */
   readonly instanceKey?: string;
+  /** Classic history may animate a complete, keyed message; other Flow clients remain root paint. */
+  readonly motionPiece?: boolean;
   /** 同人连发分组接续：隐藏头像与名称。 */
   readonly hideIdentity?: boolean;
   /** 内联样式覆写（演出覆盖层复用气泡外观时使用）。 */
@@ -158,7 +160,7 @@ function markAttributes(ctx: UIContext, marks: FlowMarks | undefined): string {
   for (const [name, value] of Object.entries(marks)) {
     if (!FLOW_MARK_NAME.test(name)) continue;
     // Typed card renderers own these; generic marks must not mint bindings or entries.
-    if (isReservedCardMark(name)) continue;
+    if (isReservedCardMark(name) || name.toLowerCase().startsWith('data-next-motion-')) continue;
     if (value === true) parts.push(` ${name}`);
     else if (value !== '') parts.push(` ${name}="${ctx.escapeHtml(value)}"`);
   }
@@ -166,8 +168,8 @@ function markAttributes(ctx: UIContext, marks: FlowMarks | undefined): string {
 }
 
 /** 条目根元素的全部标记：实例键 + 调用方语义标记。 */
-function entryAttributes(ctx: UIContext, entry: FlowContent, instanceKey: string | undefined): string {
-  return `${entryKeyAttribute(ctx, instanceKey)}${markAttributes(ctx, entry.marks)}`;
+function entryAttributes(ctx: UIContext, entry: FlowContent, options: RenderChatEntryOptions): string {
+  return `${entryKeyAttribute(ctx, options.instanceKey)}${options.motionPiece && options.instanceKey ? ' data-next-motion-piece=""' : ''}${markAttributes(ctx, entry.marks)}`;
 }
 
 /**
@@ -192,7 +194,7 @@ function renderBubbleContent(ctx: UIContext, entry: FlowContent): string {
 /** 对话气泡：左侧圆形头像（NPC）/ 右侧（玩家），对侧上部名字 + 下部小箭头气泡。
  *  hideIdentity（§4 连发分组）：同人连发中非首条不渲染头像与名称，以不可见头像占位保持气泡缩进对齐。 */
 export function renderTalk(ctx: UIContext, entry: FlowContent, options: RenderChatEntryOptions = {}): string {
-  const { instanceKey, hideIdentity = false, inlineStyle } = options;
+  const { hideIdentity = false, inlineStyle } = options;
   const identity = resolveStorySpeaker(ctx.game, entry);
   const name = ctx.escapeHtml(identity.name);
   const isRight = (entry.side ?? (entry.isPlayer ? 'right' : 'left')) === 'right';
@@ -213,7 +215,7 @@ export function renderTalk(ctx: UIContext, entry: FlowContent, options: RenderCh
     : hideIdentity
       ? '<span class="chat-avatar chat-avatar-ghost" aria-hidden="true"></span>'
       : renderAvatar(ctx, entry.avatar, identity);
-  return `<div class="chat-talk chat-talk-${isRight ? 'player' : 'npc'}"${identity.variantId ? ` data-story-speaker-variant="${ctx.escapeHtml(identity.variantId)}"` : ''}${entryAttributes(ctx, entry, instanceKey)}>${avatar}${main}</div>`;
+  return `<div class="chat-talk chat-talk-${isRight ? 'player' : 'npc'}"${identity.variantId ? ` data-story-speaker-variant="${ctx.escapeHtml(identity.variantId)}"` : ''}${entryAttributes(ctx, entry, options)}>${avatar}${main}</div>`;
 }
 
 /** 聊天气泡内嵌图片：pic ref / 直连 URL 经 getPicUrl 解析；解析失败返回空串（不渲染）。 */
@@ -254,7 +256,7 @@ function narrationVisualAttributes(ctx:UIContext,style?:ChatTextEntry['style']):
 
 function renderNarration(ctx: UIContext, entry: FlowContent, options: RenderChatEntryOptions = {}): string {
   const align = entry.align ?? 'center';
-  return `<div class="chat-narration chat-narration-${align}"${entryAttributes(ctx, entry, options.instanceKey)}><span class="chat-narration-text" data-next-host-id="narration"${narrationVisualAttributes(ctx,options.authorStyle)} data-next-ink="body"${options.inlineStyle?` style="${options.inlineStyle}"`:''}>${ctx.escapeHtml(entry.text)}</span></div>`;
+  return `<div class="chat-narration chat-narration-${align}"${entryAttributes(ctx, entry, options)}><span class="chat-narration-text" data-next-host-id="narration"${narrationVisualAttributes(ctx,options.authorStyle)} data-next-ink="body"${options.inlineStyle?` style="${options.inlineStyle}"`:''}>${ctx.escapeHtml(entry.text)}</span></div>`;
 }
 
 /** Choice 选项卡：运行态只显示当前候选，编辑预览与已完成记录保留各自的选项。 */
@@ -333,7 +335,7 @@ export function renderStoryClickPreview(ctx: UIContext, interaction: StoryClickI
 /** "正在输入"气泡：复用 talk 气泡骨架（头像/名字/侧向），正文为 send-dots 节奏点（§4 页级打字提示）。
  *  hideIdentity（连发分组接续）：不渲染头像与名称，仅显示气泡内节奏点。 */
 function renderTyping(ctx: UIContext, entry: FlowContent, options: RenderChatEntryOptions = {}): string {
-  const { instanceKey, hideIdentity = false } = options;
+  const { hideIdentity = false } = options;
   const identity = resolveStorySpeaker(ctx.game, entry);
   const name = ctx.escapeHtml(identity.name);
   const isRight = (entry.side ?? (entry.isPlayer ? 'right' : 'left')) === 'right';
@@ -345,7 +347,7 @@ function renderTyping(ctx: UIContext, entry: FlowContent, options: RenderChatEnt
     : hideIdentity
       ? '<span class="chat-avatar chat-avatar-ghost" aria-hidden="true"></span>'
       : renderAvatar(ctx, entry.avatar, identity);
-  return `<div class="chat-talk chat-talk-${isRight ? 'player' : 'npc'}"${identity.variantId ? ` data-story-speaker-variant="${ctx.escapeHtml(identity.variantId)}"` : ''}${entryAttributes(ctx, entry, instanceKey)}>${avatar}${main}</div>`;
+  return `<div class="chat-talk chat-talk-${isRight ? 'player' : 'npc'}"${identity.variantId ? ` data-story-speaker-variant="${ctx.escapeHtml(identity.variantId)}"` : ''}${entryAttributes(ctx, entry, options)}>${avatar}${main}</div>`;
 }
 
 /** 连发分组判定（§4）：相邻两条均为简单 chat（talk/typing）且同人同侧——
@@ -382,7 +384,7 @@ function renderMapTalklet(ctx: UIContext, entry: FlowContent, options: RenderCha
     <small>${ctx.escapeHtml(node.stateLabel)}</small>
   </li>`).join('');
   const mapName = ctx.escapeHtml(overview.mapName);
-  return `<section class="map-talklet"${entryAttributes(ctx, entry, options.instanceKey)} role="group" aria-label="地图地点：${mapName}">
+  return `<section class="map-talklet"${entryAttributes(ctx, entry, options)} role="group" aria-label="地图地点：${mapName}">
     <header class="map-talklet__header"><span>地图</span><strong>${mapName}</strong></header>
     <ol class="map-talklet__route" aria-label="地图地点顺序">${nodes}</ol>
   </section>`;
@@ -410,7 +412,7 @@ function renderMapCards(ctx: UIContext, entry: FlowContent, options: RenderChatE
     },
     placement: { hostId, slotId: `card:${card.objectKey}` },
   })).join('');
-  return `<section class="flow-map-cards"${entryAttributes(ctx, entry, options.instanceKey)} role="group" aria-label="关联卡牌">
+  return `<section class="flow-map-cards"${entryAttributes(ctx, entry, options)} role="group" aria-label="关联卡牌">
     <header class="flow-map-cards__header"><span>卡牌</span><strong>关联卡牌</strong></header>
     <div class="flow-map-cards__list"${mapCardHostAttributes(value => ctx.escapeHtml(value), hostId)}>${faces}</div>
   </section>`;
@@ -460,16 +462,16 @@ export function renderChatEntry(
     const authorStyle=resolvedNodeStyle(performance);
     const inline=overlayInlineStyle(authorStyle);
     const alignment=entry.align&&['left','center','right'].includes(entry.align)?entry.align:undefined;
-    if (performance.template && performance.template!=='message' && ['default','title','badge','note'].includes(performance.template)) return renderOverlayText(ctx,{id:'node',text:entry.text,x:0,y:0,align:'left',timestamp:0,kind:performance.template},`${inline}${alignment?`;text-align:${alignment}`:''}`).replace(/^<([a-z0-9-]+)/,(_match,tag)=>`<${tag}${entryAttributes(ctx,entry,options.instanceKey)}`);
+    if (performance.template && performance.template!=='message' && ['default','title','badge','note'].includes(performance.template)) return renderOverlayText(ctx,{id:'node',text:entry.text,x:0,y:0,align:'left',timestamp:0,kind:performance.template},`${inline}${alignment?`;text-align:${alignment}`:''}`).replace(/^<([a-z0-9-]+)/,(_match,tag)=>`<${tag}${entryAttributes(ctx,entry,options)}`);
     const body=renderChatEntry(ctx,content,{...options,inlineStyle:inline,authorStyle});
     return entry.choice ? renderStoryClickAppearance(body,performance) : body;
   }
-  if (entry.choice) return `<div class="chat-current"${entryAttributes(ctx, entry, options.instanceKey)}>${renderChoiceCard(ctx, entry.choice.options, [], entry.align ?? 'right', undefined, false, undefined, entry.choice.selectedOptionId)}</div>`;
+  if (entry.choice) return `<div class="chat-current"${entryAttributes(ctx, entry, options)}>${renderChoiceCard(ctx, entry.choice.options, [], entry.align ?? 'right', undefined, false, undefined, entry.choice.selectedOptionId)}</div>`;
   if (entry.mapCards?.length) return renderMapCards(ctx, entry, options);
   if (entry.kind === 'map') return renderMapTalklet(ctx, entry, options);
   if (entry.kind === 'narration') return renderNarration(ctx, entry, options);
   if (entry.kind === 'typing') return renderTyping(ctx, entry, options);
-  const attributes = entryAttributes(ctx, entry, options.instanceKey);
+  const attributes = entryAttributes(ctx, entry, options);
   if (entry.kind === 'system') {
     return `<div class="chat-bubble chat-system"${attributes}><span class="chat-kind">SYSTEM</span><p>${ctx.escapeHtml(entry.text)}</p></div>`;
   }
@@ -493,6 +495,7 @@ export function renderChatHistory(entries: ChatEntry[], ctx: UIContext): string 
       prev = entry;
       return renderChatEntry(ctx, chatEntryToFlowContent(entry), {
         instanceKey: chatInstanceKey(entry.id),
+        motionPiece: true,
         hideIdentity,
       });
     })

@@ -6,9 +6,10 @@ import {createNextUIContext} from '../../../src/ui/runtime/context';
 import {ConsumerThemeCache} from '../../../src/ui/presentation/next-consumer-bindings';
 import {buildNextAreaModel} from '../../../src/ui/components/world/next-area-model';
 import {renderNextAreaPage} from '../../../src/ui/components/world/next-area-page';
+import {renderChatEntry} from '../../../src/ui/components/story/story';
 import type {PanelState} from '../../../src/ui/components/shared/app-shell';
 import type {ThemeDef} from '../../../src/engine/types/theme';
-import {NextAreaVisualRuntime} from '../../../src/ui/workspace/next-area-visual';
+import {NextAreaVisualRuntime,type NextVisualHooks} from '../../../src/ui/workspace/next-area-visual';
 import {buildNextPagePaint} from '../../../src/ui/workspace/game-page-theme';
 import {zipPathOf,isZipPicSrc} from '../../../src/data-services/contracts/pic';
 
@@ -18,7 +19,7 @@ const theme=(color:string,picId:string):ThemeDef=>({roleColors:{primary:{kind:'l
   background:[{kind:'image',value:picId,opacity:.65}]});
 const key='--game-primary';
 const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
-function fixture(){
+function fixture(extraHooks:Partial<NextVisualHooks>={}){
   const game=new GameInstance(),pack=structuredClone(defaultDatapack);
   const original=pack.areas.find(a=>a.id===area)!;
   original.theme=theme('#3672aa',picA);
@@ -35,14 +36,56 @@ function fixture(){
   const page=root.firstElementChild as HTMLElement;
   const jobs:{url:string,signal:AbortSignal,complete:(ok:boolean)=>void}[]=[];
   const before=vi.fn(),after=vi.fn();
-  const session=new NextAreaVisualRuntime(page,{before,after},{load:(url,signal)=>new Promise(complete=>jobs.push({url,signal,complete}))});
+  const session=new NextAreaVisualRuntime(page,{...extraHooks,before,after},{load:(url,signal)=>new Promise(complete=>jobs.push({url,signal,complete}))});
   const update=(immediate=false,factsOnly=false)=>{const ctx=context();session.update(ctx,buildNextAreaModel(ctx,state),{immediate,factsOnly});return ctx;};
   const image=(part='area-cover',key?:string)=>[...page.querySelectorAll<HTMLElement>('[data-next-image-part="'+part+'"] [data-next-managed-layer][data-next-layer-kind="image"]')].find(node=>!key||node.dataset.nextManagedLayer===key)??null;
   const custom=(declaration:ThemeDef)=>{expect(game.mutations.setEntityThemeSlot('area:'+area,{kind:'custom',customTheme:declaration})).toBe(true);};
   const slot=(color:string,pic:string)=>custom(theme(color,pic));
   const dispose=()=>{session.dispose();game.dispose();root.remove();};
-  return {game,page,jobs,before,after,session,update,image,slot,custom,register,dispose};
+  return {game,page,context,jobs,before,after,session,update,image,slot,custom,register,dispose};
 }
+describe('Next explicit complete motion pieces',()=>{
+  it('declares complete real widgets by physical location and identity, not their decorations or internal actions',()=>{
+    const f=fixture();
+    try{
+      const printer='base:spot:credit_printer';
+      const ledger=f.page.querySelector('[data-next-motion-piece="ledger-spot:'+printer+'"]');
+      const gallery=f.page.querySelector('[data-next-motion-piece="gallery-spot:'+printer+'"]');
+      expect(ledger?.tagName).toBe('ARTICLE');expect(gallery?.tagName).toBe('ARTICLE');
+      expect(ledger?.querySelector('[data-next-spot-focus]')).not.toBeNull();
+      expect(gallery?.querySelector('[data-next-image-part]')).not.toBeNull();
+      expect(f.page.querySelectorAll('[data-next-motion-piece] [data-next-motion-piece]')).toHaveLength(0);
+      expect(f.page.querySelectorAll('.next-area-column[data-next-motion-clip]')).toHaveLength(3);
+      expect(f.page.querySelector('.next-area-mast')?.hasAttribute('data-next-motion-piece')).toBe(false);
+      const root=document.createElement('div'),ctx=f.context();
+      root.innerHTML=renderNextAreaPage(ctx,{...state,rightTab:'enh'},{kind:'area',areaId:area});
+      const enh=[...root.querySelectorAll('[data-next-enhancement-row]')];
+      expect(enh.length).toBeGreaterThan(0);
+      expect(enh.every(row=>row.tagName==='ARTICLE'&&row.getAttribute('data-next-motion-piece')==='ledger-enh:'+row.getAttribute('data-next-enhancement-row'))).toBe(true);
+      const entries=[{id:31,timestamp:31,kind:'talk' as const,text:'Complete message',isPlayer:true},{id:32,timestamp:32,kind:'narration' as const,text:'Complete narration'}];
+      root.innerHTML=renderNextAreaPage(ctx,{...state,chatEntries:entries},{kind:'game'});
+      const messages=[...root.querySelectorAll('[data-next-motion-clip="flow"] [data-next-motion-piece]')];
+      expect(messages.map(node=>node.getAttribute('data-flow-entry-key'))).toEqual(['chat:31','chat:32']);
+      expect(messages[0].querySelector('.chat-bubble')).not.toBeNull();
+      expect(root.querySelector('[data-send]')?.hasAttribute('data-next-motion-piece')).toBe(false);
+      f.game.mutations.acquireCharacter('Hoshino','gacha');
+      root.innerHTML=renderNextAreaPage(f.context(),{...state,studentChats:{Hoshino:entries},workspace:{
+        type:'contacts',selectedVariantId:'Hoshino',conversationVariantId:'Hoshino',returnContext:{
+          route:{kind:'game'},leftTab:'area',centerTab:'chat',rightTab:'spot',selectedVariantId:null,conversationVariantId:null
+        }
+      }},{kind:'contacts'});
+      const contact=root.querySelector('[data-next-motion-piece="contact-row:Hoshino"]');
+      const summary=root.querySelector('[data-next-motion-piece="contact-summary:Hoshino"]');
+      expect(contact?.tagName).toBe('BUTTON');expect(contact?.querySelector('.next-contact-avatar')).not.toBeNull();
+      expect(summary?.tagName).toBe('ARTICLE');expect(summary?.querySelector('[data-next-character-inspect]')).not.toBeNull();
+      expect(root.querySelectorAll('[data-next-motion-piece] [data-next-motion-piece]')).toHaveLength(0);
+      expect(root.querySelector('[data-next-motion-clip="flow"]')?.getAttribute('data-flow-stream-key')).toBe('conversation:Hoshino');
+      expect(root.querySelectorAll('[data-next-motion-clip="flow"] [data-next-motion-piece]')).toHaveLength(2);
+      root.innerHTML=renderChatEntry(ctx,{kind:'narration',text:'ordinary Flow',marks:{'data-next-motion-piece':'forged'}},{instanceKey:'map:test'});
+      expect(root.querySelector('[data-next-motion-piece]')).toBeNull();
+    }finally{f.dispose();}
+  });
+});
 describe('Next native color/image commit owns only visible presentation',()=>{
   it('holds coherent old same-entity paint while loading and commits both once; fact updates retain pending work, late target cannot overwrite it',async()=>{
     const f=fixture();
@@ -90,6 +133,40 @@ describe('Next native color/image commit owns only visible presentation',()=>{
       newest.complete(true);await flush();oldJob.complete(true);await flush();
       expect(f.page.style.getPropertyValue(key)).toBe(buildNextPagePaint(final)[key]);
       expect(f.image()?.getAttribute('data-next-layer-url')).toBe('/visual-b.png');
+    }finally{f.dispose();}
+  });
+  it('holds a ready color/image change until its native projection callback and never submits it twice',async()=>{
+    let pending:(()=>void)|undefined;
+    const flushPendingPresentation=()=>{const apply=pending;pending=undefined;apply?.();};
+    const deferCommit=vi.fn((change:Parameters<NonNullable<NextVisualHooks['deferCommit']>>[0],apply:()=>void)=>{
+      if(!change.origin||!change.parts.includes('page-color'))return false;
+      pending=apply;return true;
+    });
+    const f=fixture({deferCommit,flushPendingPresentation});
+    try{
+      f.update(true);await flush();f.jobs.find(job=>job.url==='/visual-a.png')!.complete(true);await flush();
+      const old=f.page.style.getPropertyValue(key),img=f.image();
+      f.before.mockClear();f.after.mockClear();
+      f.slot('#ba2745',picB);
+      const ctx=f.context();
+      f.session.update(ctx,buildNextAreaModel(ctx,state),{origin:{x:50,y:90}});
+      await flush();
+      const loading=f.jobs.find(job=>job.url==='/visual-b.png')!;
+      expect(f.page.style.getPropertyValue(key)).toBe(old);expect(f.image()).toBe(img);
+      loading.complete(true);await flush();
+      expect(pending).toBeTypeOf('function');
+      expect(f.page.style.getPropertyValue(key)).toBe(old);expect(f.image()).toBe(img);
+      expect(f.before).not.toHaveBeenCalled();expect(f.after).not.toHaveBeenCalled();
+      const apply=pending!;
+      flushPendingPresentation();apply();
+      expect(f.page.style.getPropertyValue(key)).toBe(buildNextPagePaint(ctx)[key]);
+      expect(f.image()?.getAttribute('data-next-layer-url')).toBe('/visual-b.png');
+      expect(f.before).toHaveBeenCalledTimes(1);expect(f.after).toHaveBeenCalledTimes(1);
+      // A newer paint uses the finished target, not an abandoned late write.
+      f.slot('#5c3388',picB);const newer=f.update();
+      expect(f.page.style.getPropertyValue(key)).toBe(buildNextPagePaint(newer)[key]);
+      apply();
+      expect(f.page.style.getPropertyValue(key)).toBe(buildNextPagePaint(newer)[key]);
     }finally{f.dispose();}
   });
   it('keeps independent decoded layers across reorder, alpha edit, shared URL removal and a late changed sibling',async()=>{

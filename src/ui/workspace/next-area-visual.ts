@@ -17,6 +17,10 @@ export interface NextVisualCommit {
   layers:readonly string[];previousLayers:readonly string[];nextLayers:readonly string[];origin?:{x:number;y:number};
 }
 export interface NextVisualHooks {
+  /** Finish a still-pending visual-only transition before evaluating a newer image/paint commit. */
+  flushPendingPresentation?():void;
+  /** An accepted transition owns this exact write, not a notification after it. */
+  deferCommit?(change:NextVisualCommit,apply:()=>void):boolean;
   before?(change:NextVisualCommit):void;
   after?(change:NextVisualCommit):void;
   paintPortal?(ctx:UIContext):void;
@@ -29,19 +33,20 @@ function colorOwner(node:HTMLElement):NextVisualColorOwner|undefined{
   const kind=node.dataset.nextVisualOwnerKind,id=node.dataset.nextVisualOwnerId,hostId=node.dataset.nextVisualOwnerHost;
   return (kind==='area'||kind==='spot'||kind==='enhancement'||kind==='variant')&&id&&hostId?{kind,id,hostId}:undefined;
 }
-function prepare(root:HTMLElement,ctx:UIContext,stacks:ReadonlyMap<string,NextVisualStack>):PaintPlan{
+function prepare(root:HTMLElement,ctx:UIContext,stacks:ReadonlyMap<string,NextVisualStack>,previous?:PaintPlan,targetVariantId?:string):PaintPlan{
   const page=buildNextPagePaint(ctx),local=new Map<HTMLElement,Paint>(),colors=new Map<string,Paint>(),schemes=new Map<string,Scheme>();
   for(const node of root.querySelectorAll<HTMLElement>('[data-next-visual-owner-kind]')){
     const owner=colorOwner(node);
     if(owner){
-      const paint=prepareNextLocalPaint(ctx,owner);local.set(node,paint);
+      const retained=targetVariantId&&previous?.root===page&&!(owner.kind==='variant'&&owner.id===targetVariantId)?previous.local.get(node):undefined;
+      const paint=retained??prepareNextLocalPaint(ctx,owner);local.set(node,paint);
       colors.set('color:'+owner.kind+':'+owner.id+':'+owner.hostId,paint);
     }
   }
   // Capture the intended scheme now. A later Pic event must not resolve
   // colors against a new live entity declaration before its joint commit.
   for(const [part,stack] of stacks)if(!stack.cleared&&stack.layers.some(layer=>layer.paint.kind==='solid'||layer.paint.kind==='gradient'))
-    schemes.set(part,resolveNextVisualLayerScheme(ctx,stack));
+    schemes.set(part,targetVariantId&&previous?.root===page&&!(stack.entity.kind==='variant'&&stack.entity.id===targetVariantId)?previous.schemes.get(part)??resolveNextVisualLayerScheme(ctx,stack):resolveNextVisualLayerScheme(ctx,stack));
   const parts=[...new Set(['page-color',...colors.keys(),...imageSlots(root).map(node=>node.dataset.nextImagePart!)])];
   return {root:page,local,colors,schemes,parts,areaId:ctx.view.currentAreaId??'',signature:JSON.stringify([page,[...colors]])};
 }
@@ -89,8 +94,14 @@ export class NextAreaVisualRuntime {
   }
   update(ctx:UIContext,model?:NextAreaModel,options:{replaceSources?:boolean;immediate?:boolean;factsOnly?:boolean;origin?:{x:number;y:number}}={}):void{
     if(this.disposed)return;
+    this.hooks.flushPendingPresentation?.();
+    if(this.disposed)return;
     this.latestCtx=ctx;
     if(options.replaceSources)this.stacks.clear();
+    const target=model?.visualVariantId;
+    // Partial projections replace only their authoritative Variant's sources.
+    if(target)for(const [part,stack] of this.stacks)
+      if(stack.entity.kind==='variant'&&stack.entity.id===target)this.stacks.delete(part);
     if(model)for(const source of model.sources)this.stacks.set(source.part,source);
     const slots=imageSlots(this.root);
     const visible=new Map(slots.map(n=>[n.dataset.nextImagePart!,n.dataset.nextImageEntity!]));
@@ -106,7 +117,7 @@ export class NextAreaVisualRuntime {
     // Numeric-only refreshes keep both business controls and decor unchanged.
     if(options.factsOnly&&!this.pending&&!slotChanged&&!changed.size&&sameDeclarations&&this.committed?.root===buildNextPagePaint(ctx)
       &&nodes.length===this.committed.local.size&&nodes.every(node=>this.committed!.local.has(node)))return;
-    const plan=prepare(this.root,ctx,this.stacks);
+    const plan=prepare(this.root,ctx,this.stacks,this.pending?undefined:this.committed,target);
     const immediate=options.immediate||!this.committed||this.committed.areaId!==plan.areaId;
     const targetChanged=this.committed?.signature!==plan.signature||!sameDeclarations;
     // Concurrent image layers share one bounded visual opportunity. A new
@@ -130,6 +141,8 @@ export class NextAreaVisualRuntime {
     this.commit(plan,ctx,states,[...visible.keys()],options.origin);
   }
   private onImages(keys:readonly string[]):void{
+    if(this.disposed||!this.latestCtx)return;
+    this.hooks.flushPendingPresentation?.();
     if(this.disposed||!this.latestCtx)return;
     const states=this.readiness.snapshot();
     this.receipts=new Map([...states].map(([key,state])=>[key,state.receipt]));
@@ -188,18 +201,25 @@ export class NextAreaVisualRuntime {
     const affected=[...new Set([...(rootChanged?['page-color']:[]),...changedColors,...changedParts])];
     const change:NextVisualCommit={parts:affected,previousParts:previous?.parts??[],nextParts:plan.parts,
       layers,previousLayers:[...oldLayers.keys()],nextLayers:[...newLayers.keys()],origin};
-    if(affected.length)this.hooks.before?.(change);
-    if(previous!==plan){
-      applyNextPagePaint(this.root,plan.root);
-      for(const [node,paint] of plan.local)if(this.root.contains(node))applyNextLocalPaint(node,paint);
-      this.hooks.paintPortal?.(ctx);
-    }
-    for(const slot of slots){
-      const part=slot.dataset.nextImagePart!;
-      if(frames.has(part))applyNextVisualLayerPaint(slot,frames.get(part));
-    }
-    this.painted=nextPainted;this.committed=plan;this.committedStamps=new Map(this.stamps);
-    if(affected.length)this.hooks.after?.(change);
+    let applied=false;
+    const apply=()=>{
+      if(applied||this.disposed)return;
+      applied=true;
+      if(affected.length)this.hooks.before?.(change);
+      if(previous!==plan){
+        applyNextPagePaint(this.root,plan.root);
+        for(const [node,paint] of plan.local)if(this.root.contains(node))applyNextLocalPaint(node,paint);
+        this.hooks.paintPortal?.(ctx);
+      }
+      for(const slot of slots){
+        const part=slot.dataset.nextImagePart!;
+        if(this.root.contains(slot)&&frames.has(part))applyNextVisualLayerPaint(slot,frames.get(part));
+      }
+      this.painted=nextPainted;this.committed=plan;this.committedStamps=new Map(this.stamps);
+      if(affected.length)this.hooks.after?.(change);
+    };
+    if(affected.length&&this.hooks.deferCommit?.(change,apply))return;
+    apply();
   }
   dispose():void{
     if(this.disposed)return;

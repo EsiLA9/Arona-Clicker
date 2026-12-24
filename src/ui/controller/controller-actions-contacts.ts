@@ -20,7 +20,7 @@ const breakthroughBindings = new WeakMap<HTMLButtonElement, {
 
 /** An ordinary cultivation click updates its existing values and the matching contact level only. */
 export function refreshCultivation(ctrl: UIController, variantId: string, feedback?: string): void {
-  if(ctrl.isNextAreaPageMounted()&&ctrl.panelState.workspace?.type==='contacts'){ctrl.refreshMountedNextGamePage(undefined,['left','right']);return;}
+  if(ctrl.isNextAreaPageMounted()&&ctrl.panelState.workspace?.type==='contacts'){ctrl.refreshCharacterColumns(variantId);return;}
   const view = ctrl.game.rosterSystem.cultivationOf(ctrl.game.state, variantId);
   if (!view) return;
   const hosts = Array.from(ctrl.root.querySelectorAll<HTMLElement>('[data-character-cultivation]'))

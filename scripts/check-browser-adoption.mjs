@@ -51,7 +51,7 @@ const editorTheme = nextTheme || process.argv.includes('--editor-theme');
 const authorDev = process.argv.includes('--author-dev');
 const authorProduction = process.argv.includes('--author-production');
 const author = authorDev || authorProduction;
-const dev = (gameVisualRuntimeProof && (process.env.ARONA_AREA_SERVICES_STAGE || process.env.ARONA_CONTACTS_STAGE || process.env.ARONA_FLOW_SCROLL_STAGE)) || gameVisualResourceProof || themeProof || extraThemeProof || nextTheme || playground || areaDemo || characters || uiOwnership || storyReplayRoute || authorMove || officeDev || authorDev || versionProofDev;
+const dev = (gameVisualRuntimeProof && (process.env.ARONA_AREA_SERVICES_STAGE || process.env.ARONA_CONTACTS_STAGE || process.env.ARONA_FLOW_SCROLL_STAGE || process.env.ARONA_NATIVE_MOTION_STAGE || process.env.ARONA_RENDER_MANAGEMENT_STAGE)) || gameVisualResourceProof || themeProof || extraThemeProof || nextTheme || playground || areaDemo || characters || uiOwnership || storyReplayRoute || authorMove || officeDev || authorDev || versionProofDev;
 if ([themeProof, extraThemeProof, playground, areaDemo, characters, uiOwnership, storyReplayRoute, authorMove, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, gamePageRenderersProof, gameVisualRuntimeProof, gameVisualResourceProof, editorTheme, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
 if (!dev) await access('web-dist/src/ui/index.html');
 await mkdir('.test-artifacts', { recursive: true });
@@ -277,11 +277,10 @@ try {
     const { runEditorThemeProof } = await import('./browser/editor-theme-proof.mjs');
     await runEditorThemeProof({ send, evaluate, wait, clickVisible, ready, watched });
   } else if (gameVisualResourceProof) {
-    if(process.env.ARONA_VISUAL_MOTION){
-      const {runGameMotionProof}=await import('./browser/game-motion-proof.mjs');
-      await runGameMotionProof({send,evaluate,wait,clickVisible,watched});
-    }else
-    if(process.env.ARONA_VISUAL_LAYER_FIXTURE==='1'){
+    if(process.env.ARONA_NATIVE_MOTION_STAGE){
+      const {runGameNativeMotionProof}=await import('./browser/game-native-motion-proof.mjs');
+      await runGameNativeMotionProof({send,evaluate,wait,clickVisible,watched});
+    }else if(process.env.ARONA_VISUAL_LAYER_FIXTURE==='1'){
       const {runGameVisualLayerProof}=await import('./browser/game-visual-layer-proof.mjs');
       await runGameVisualLayerProof({send,evaluate,wait,clickVisible,watched});
     }else{
@@ -289,7 +288,14 @@ try {
       await runGameVisualResourceProof({send,evaluate,wait,clickVisible,watched});
     }
   } else if (gameVisualRuntimeProof) {
-    if(process.env.ARONA_FLOW_SCROLL_STAGE){
+    if(process.env.ARONA_RENDER_MANAGEMENT_STAGE){
+      const {runGameRenderManagementProof}=await import('./browser/game-render-management-proof.mjs');
+      await runGameRenderManagementProof({send,evaluate,wait,clickVisible,watched});
+    }else
+    if(process.env.ARONA_NATIVE_MOTION_STAGE){
+      const {runGameNativeMotionProof}=await import('./browser/game-native-motion-proof.mjs');
+      await runGameNativeMotionProof({send,evaluate,wait,clickVisible,watched});
+    }else if(process.env.ARONA_FLOW_SCROLL_STAGE){
       const {runGameFlowScrollProof}=await import('./browser/game-flow-scroll-proof.mjs');
       await runGameFlowScrollProof({send,evaluate,wait,clickVisible,watched,ready,readSave:read});
     }else if(process.env.ARONA_CONTACTS_STAGE){
@@ -298,9 +304,6 @@ try {
     }else if(process.env.ARONA_AREA_SERVICES_STAGE){
       const {runGameAreaServicesProof}=await import('./browser/game-area-services-proof.mjs');
       await runGameAreaServicesProof({send,evaluate,wait,clickVisible,watched});
-    }else if(process.env.ARONA_VISUAL_MOTION){
-      const {runGameMotionProof}=await import('./browser/game-motion-proof.mjs');
-      await runGameMotionProof({send,evaluate,wait,clickVisible,watched});
     }else{
       const {runGameVisualRuntimeProof}=await import('./browser/game-visual-runtime-proof.mjs');
       await runGameVisualRuntimeProof({send,evaluate,wait,clickVisible,watched});

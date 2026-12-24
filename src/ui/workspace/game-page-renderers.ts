@@ -28,6 +28,8 @@ export interface NextPageRefresh {
   route:WorkspaceRoute;
   parts?:readonly NextPagePart[];
   factsOnly?:boolean;
+  /** Known character fact or presentation notification, not a scene change. */
+  targetVariantId?:string;
   previousScene?:NextPlayScene;
   scene?:NextPlayScene;
   includeChat?:boolean;

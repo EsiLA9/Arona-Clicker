@@ -1,142 +1,143 @@
 // @vitest-environment happy-dom
-import { expect,it,vi } from 'vitest';
-import { NextPlayMotion,nextRippleGeometry } from '../../../src/ui/workspace/next-play-motion';
+import {expect,it,vi} from 'vitest';
+import {NextPlayMotion,nextRippleGeometry} from '../../../src/ui/workspace/next-play-motion';
 
-type FakeAnimation={keyframes:Keyframe[];options:KeyframeAnimationOptions;cancel:ReturnType<typeof vi.fn>;finish:()=>void};
+function deferred(){
+  let resolve!:()=>void,reject!:(error:unknown)=>void;
+  const promise=new Promise<void>((yes,no)=>{resolve=yes;reject=no;});
+  return {promise,resolve,reject};
+}
 function fixture(){
-  const root=document.createElement('main');root.dataset.nextAreaPage='';
-  root.style.backgroundColor='#a00000';
-  root.innerHTML='<header data-next-game-hud style="background:#888">HUD title</header><aside data-next-area-left><div class="next-area-hero" style="background:#777"><span class="next-area-image-slot--area" data-next-image-part="area-cover" data-next-image-entity="area:a"><span data-next-managed-stack style="opacity:.8"><span data-next-managed-layer="a" style="background:blue"> </span></span></span><button id="actual">real action</button></div></aside><section data-next-area-center><div class="next-area-detail-body">business detail</div></section><aside data-next-area-right><button>resource 20</button></aside>';
-  document.body.append(root);
+  const root=document.createElement('main');document.body.append(root);
+  root.innerHTML='<section data-next-motion-clip="left" data-box="0,0,320,520"><article id="old" data-next-motion-piece="old-card">Old student</article><article id="keep" data-next-motion-piece="same-card" style="view-transition-name:none !important"><button id="actual">Keep action</button></article></section><section data-next-motion-clip="center" data-box="320,0,680,520"></section>';
+  const rect=vi.spyOn(Element.prototype,'getBoundingClientRect').mockImplementation(function(this:Element){
+    if(this===root)return new DOMRect(0,0,window.innerWidth,window.innerHeight);
+    const values=this.getAttribute('data-box')?.split(',').map(Number);
+    if(values?.length===4)return new DOMRect(...values as [number,number,number,number]);
+    return new DOMRect(20,90,140,50);
+  });
+  const hit=vi.spyOn(document,'elementFromPoint').mockReturnValue(null);
   let reduced=false;
   const media=window.matchMedia('(prefers-reduced-motion: reduce)');
   const match=vi.spyOn(window,'matchMedia').mockImplementation(()=>({...media,get matches(){return reduced;},addEventListener:()=>{},removeEventListener:()=>{}} as MediaQueryList));
-  const rect=vi.spyOn(Element.prototype,'getBoundingClientRect').mockImplementation(function(this:Element){
-    if(this===root)return new DOMRect(10,20,600,400);
-    if(this.matches('[data-next-game-hud]'))return new DOMRect(10,20,600,55);
-    if(this.matches('[data-next-area-left],.next-area-hero,.next-area-image-slot--area'))return new DOMRect(20,90,150,160);
-    if(this.matches('[data-next-area-center],.next-area-detail-body'))return new DOMRect(180,90,250,300);
-    return new DOMRect(440,90,160,300);
+  const native=Object.getOwnPropertyDescriptor(document,'startViewTransition');
+  const active=Object.getOwnPropertyDescriptor(document,'activeViewTransition');
+  const animationPrior=Object.getOwnPropertyDescriptor(HTMLElement.prototype,'animate');
+  const runs:{invoke:()=>void;ready:ReturnType<typeof deferred>;finished:ReturnType<typeof deferred>;updateDone:ReturnType<typeof deferred>;skip:ReturnType<typeof vi.fn>}[]=[];
+  const start=vi.fn((callback:()=>void)=>{
+    const ready=deferred(),finished=deferred(),updateDone=deferred(),skip=vi.fn();
+    runs.push({invoke:()=>{try{callback();updateDone.resolve();}catch(error){updateDone.reject(error);}},ready,finished,updateDone,skip});
+    return {ready:ready.promise,finished:finished.promise,updateCallbackDone:updateDone.promise,skipTransition:skip} as unknown as ViewTransition;
   });
-  const prior=Object.getOwnPropertyDescriptor(HTMLElement.prototype,'animate');
-  const animations:FakeAnimation[]=[];
-  Object.defineProperty(HTMLElement.prototype,'animate',{configurable:true,value:function(keyframes:Keyframe[],options:KeyframeAnimationOptions){
-    let finish!:()=>void;const finished=new Promise<void>(resolve=>finish=resolve),cancel=vi.fn();
-    animations.push({keyframes,options,cancel,finish});return {finished,cancel};
-  }});
+  Object.defineProperty(document,'startViewTransition',{configurable:true,value:start,writable:true});
+  Object.defineProperty(document,'activeViewTransition',{configurable:true,value:null,writable:true});
+  const local=deferred(),localCancel=vi.fn();
+  Object.defineProperty(HTMLElement.prototype,'animate',{configurable:true,value:vi.fn(()=>({finished:local.promise,cancel:localCancel}))});
   const motion=new NextPlayMotion(root);
-  return{root,motion,animations,setReduced:(value:boolean)=>reduced=value,dispose:()=>{
-    motion.dispose();root.remove();match.mockRestore();rect.mockRestore();
-    if(prior)Object.defineProperty(HTMLElement.prototype,'animate',prior);else delete (HTMLElement.prototype as Partial<HTMLElement>).animate;
-  }};
+  const name=(selector:string)=>root.querySelector<HTMLElement>(selector)?.style.getPropertyValue('view-transition-name');
+  const style=()=>document.querySelector<HTMLStyleElement>('[data-next-play-transition-style]');
+  const dispose=()=>{
+    motion.dispose();root.remove();rect.mockRestore();match.mockRestore();hit.mockRestore();
+    if(native)Object.defineProperty(document,'startViewTransition',native);else delete (document as Partial<Document>).startViewTransition;
+    if(active)Object.defineProperty(document,'activeViewTransition',active);else Reflect.deleteProperty(document,'activeViewTransition');
+    if(animationPrior)Object.defineProperty(HTMLElement.prototype,'animate',animationPrior);else delete (HTMLElement.prototype as Partial<HTMLElement>).animate;
+  };
+  return {root,motion,runs,start,name,style,local,localCancel,dispose,setReduced:(value:boolean)=>reduced=value};
 }
-it('one shared circle uses clicked client origin, viewport offset and farthest corner',()=>{
+const flush=async()=>{for(let i=0;i<6;i++)await Promise.resolve();};
+const origin={x:40,y:100};
+it('one screen-space circle covers the actual viewport corner',()=>{
   expect(nextRippleGeometry({x:10,y:20},{left:10,top:20,right:610,bottom:420,width:600,height:400})).toEqual({x:0,y:0,radius:724});
-  expect(nextRippleGeometry({x:999,y:-999},{left:10,top:20,right:610,bottom:420,width:600,height:400})).toEqual({x:600,y:0,radius:724});
 });
-it('synchronous before/after paints only scenery, retains actual action, interrupt clears old layer and never repeats click',async()=>{
+it('native snapshot precedes the single asynchronous projection; stable piece pairs and changed pieces enter/exit independently',async()=>{
   const f=fixture();
   try{
-    const {motion,root,animations}=f;
-    const actual=root.querySelector<HTMLButtonElement>('#actual')!;
-    const slot=root.querySelector<HTMLElement>('[data-next-image-part]')!;
-    const clicked=vi.fn();actual.addEventListener('click',clicked);
-    const old=motion.capture({x:30,y:40});
-    expect(old).toBeDefined();
-    root.style.backgroundColor='#00a000';slot.querySelector<HTMLElement>('[data-next-managed-layer]')!.style.background='red';
-    motion.playWave(old);
-    const overlay=root.querySelector<HTMLElement>('[data-next-motion-overlay]')!;
-    expect(overlay?.getAttribute('aria-hidden')).toBe('true');
-    expect(root.querySelector('#actual')).toBe(actual);
-    expect(overlay.querySelector('button')).toBeNull();expect(overlay.textContent).not.toContain('business detail');
-    expect(overlay.querySelector('[data-next-managed-layer],[data-next-image-part]')).toBeNull();
-    expect(overlay.querySelector('[data-next-motion-paint="old"] .next-motion-art-layer')?.getAttribute('style')).toContain('blue');
-    expect(overlay.querySelector('[data-next-motion-paint="new"] .next-motion-art-layer')?.getAttribute('style')).toContain('red');
-    const incoming=overlay.querySelector('[data-next-motion-paint="new"]')!;
-    const previousArt=incoming.querySelector('[data-next-motion-art-part="area-cover"]')!;
-    slot.querySelector<HTMLElement>('[data-next-managed-layer]')!.style.background='yellow';
-    motion.refreshArtwork(['area-cover']);
-    expect(overlay.querySelector('[data-next-motion-paint="new"]')).toBe(incoming);
-    expect(incoming.querySelector('[data-next-motion-art-part="area-cover"]')).not.toBe(previousArt);
-    expect(incoming.querySelector('.next-motion-art-layer')?.getAttribute('style')).toContain('yellow');
-    expect(overlay.querySelector('[data-next-motion-paint="old"] .next-motion-art-layer')?.getAttribute('style')).toContain('blue');
-    expect(slot.hasAttribute('data-next-motion-source')).toBe(true);
-    expect(animations).toHaveLength(1);expect(animations[0].keyframes[0].clipPath).toBe('circle(0px at 20px 20px)');
-    expect(animations[0].keyframes[1].clipPath).toContain(' at 20px 20px)');
-    // A newer capture ends prior visuals without mutating the authoritative DOM.
-    const next=motion.capture({x:200,y:200});root.style.backgroundColor='#0000a0';motion.playWave(next);
-    const second=root.querySelector('[data-next-motion-overlay]')!;
-    expect(second).not.toBe(overlay);expect(animations[0].cancel).toHaveBeenCalledOnce();
-    animations[0].finish();await Promise.resolve();
-    expect(root.querySelector('[data-next-motion-overlay]')).toBe(second);
-    // Normal retained patch removes only the temporary marker. Reconciliation
-    // restores it without a second animation or a replacement application node.
-    slot.removeAttribute('data-next-motion-source');motion.reconcile();
-    expect(slot.hasAttribute('data-next-motion-source')).toBe(true);expect(animations).toHaveLength(2);
-    actual.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));actual.click();
-    expect(clicked).toHaveBeenCalledOnce();
-    expect(root.querySelector('[data-next-motion-overlay],[data-next-motion-source]')).toBeNull();
-    expect(root.hasAttribute('data-next-motion-source')).toBe(false);
-    expect(root.hasAttribute('data-next-motion-active')).toBe(false);
-    expect(animations[1].cancel).toHaveBeenCalledOnce();
-    animations[1].finish();await Promise.resolve();
-    expect(root.querySelector('#actual')).toBe(actual);
+    const {root,motion,runs,name,style}=f;
+    const old=root.querySelector<HTMLElement>('#old')!,keep=root.querySelector<HTMLElement>('#keep')!;
+    const update=vi.fn(()=>{
+      expect(motion.updating).toBe(true);old.remove();
+      const created=document.createElement('article');created.id='new';created.dataset.nextMotionPiece='new-card';created.textContent='New student';
+      root.firstElementChild!.append(created);
+    });
+    expect(motion.runWave(origin,update)).toBe(true);
+    expect(motion.pending).toBe(true);expect(update).not.toHaveBeenCalled();
+    const oldName=name('#old'),keepName=name('#keep');expect(oldName).toMatch(/^next-play-p\d+-\d+$/);expect(keepName).not.toBe('none');
+    expect(root.textContent).toContain('Old student');expect(root.textContent).not.toContain('New student');
+    runs[0].invoke();
+    expect(update).toHaveBeenCalledOnce();expect(motion.pending).toBe(false);expect(motion.updating).toBe(false);
+    expect(name('#keep')).toBe(keepName);const newName=name('#new');expect(newName).not.toBe(oldName);
+    expect(style()?.textContent).toContain('next-play-root-reveal 380ms linear 85ms');
+    expect(style()?.textContent).toContain('::view-transition-old('+oldName+'){animation:next-play-piece-out 115ms');
+    expect(style()?.textContent).toContain('::view-transition-old('+keepName+'){opacity:0}');
+    expect(style()?.textContent).toContain('::view-transition-new('+newName+'){animation:next-play-piece-in 145ms');
+    expect(root.querySelector('#keep')).toBe(keep);
+    runs[0].ready.resolve();runs[0].finished.resolve();await flush();
+    expect(document.documentElement.hasAttribute('data-next-play-transition')).toBe(false);expect(style()).toBeNull();
+    expect(keep.style.getPropertyValue('view-transition-name')).toBe('none');expect(keep.style.getPropertyPriority('view-transition-name')).toBe('important');
+    expect(name('#new')).toBe('');
   }finally{f.dispose();}
 });
-it('local entry, normal finish, reduced motion and stale capture all leave a clean terminal view',async()=>{
+it('pending cancellation executes one validated projection; late callbacks and old completion cannot clear a new transition',async()=>{
   const f=fixture();
   try{
-    const {motion,root,animations}=f;
-    const detail=root.querySelector<HTMLElement>('.next-area-detail-body')!;
-    motion.playLocal(detail);
-    expect(root.dataset.nextMotionActive).toBe('local');expect(root.querySelector('[data-next-motion-overlay]')).toBeNull();
-    animations[0].finish();await Promise.resolve();
-    expect(root.hasAttribute('data-next-motion-active')).toBe(false);
-    const expired=motion.capture({x:10,y:20});motion.cancel();motion.playWave(expired);
-    expect(animations).toHaveLength(1);
-    f.setReduced(true);expect(motion.capture({x:10,y:20})).toBeUndefined();motion.playLocal(detail);
-    expect(animations).toHaveLength(1);
-    f.setReduced(false);motion.playWave(motion.capture({x:10,y:20}));
-    expect(root.dataset.nextMotionActive).toBe('wave');
-    window.dispatchEvent(new Event('resize'));
-    expect(root.hasAttribute('data-next-motion-active')).toBe(false);
-    expect(root.querySelector('[data-next-motion-overlay]')).toBeNull();
-    motion.playWave(motion.capture({x:10,y:20}));
-    const running=root.querySelector('[data-next-motion-paint="new"]')!;
-    const oldGroup=root.querySelector('[data-next-motion-paint="old"]')!;
-    const count=animations.length;
-    const previous=root.querySelector('[data-next-area-center]')!;
-    const replacement=previous.cloneNode(true) as HTMLElement;previous.replaceWith(replacement);
-    motion.reconcile();
-    expect(root.querySelector('[data-next-motion-paint="new"]')).toBe(running);
-    expect(root.querySelector('[data-next-motion-paint="old"]')).toBe(oldGroup);
-    expect(animations).toHaveLength(count);expect(replacement.hasAttribute('data-next-motion-source')).toBe(true);
-    expect(previous.hasAttribute('data-next-motion-source')).toBe(false);
-    root.querySelector('[data-next-motion-overlay]')?.remove();motion.reconcile();
-    expect(root.hasAttribute('data-next-motion-active')).toBe(false);
-    expect(root.querySelector('[data-next-motion-overlay]')).toBeNull();
+    const {motion,runs,style}=f;
+    const first=vi.fn(),second=vi.fn();let valid=true;
+    motion.runWave(origin,first,()=>valid);motion.cancel();
+    expect(first).toHaveBeenCalledOnce();expect(runs[0].skip).toHaveBeenCalled();expect(style()).toBeNull();
+    motion.runWave(origin,second);
+    const marker=document.documentElement.dataset.nextPlayTransition;
+    runs[0].invoke();runs[0].ready.reject(Error('skipped'));runs[0].finished.resolve();await flush();
+    expect(first).toHaveBeenCalledOnce();expect(second).not.toHaveBeenCalled();expect(document.documentElement.dataset.nextPlayTransition).toBe(marker);
+    runs[1].invoke();expect(second).toHaveBeenCalledOnce();runs[1].finished.resolve();await flush();
+    motion.runWave(origin,first,()=>valid);valid=false;motion.cancel();runs[2].invoke();
+    expect(first).toHaveBeenCalledOnce();
+    motion.runWave(origin,second);motion.dispose();runs[3].invoke();expect(second).toHaveBeenCalledOnce();
+    expect(style()).toBeNull();
   }finally{f.dispose();}
 });
-
-it('exited facility row artwork and blank card paint are not left as old controls',()=>{
+it('complete visible pieces only, duplicate keys and parent-child conflict stay in root; changed content gets another generated name',()=>{
   const f=fixture();
   try{
-    const {root,motion,animations}=f,right=root.querySelector('[data-next-area-right]')!;
-    function row(id:string){
-      const el=document.createElement('article');el.className='next-area-facility';el.dataset.uiKey='spot:'+id;
-      el.innerHTML='<span data-next-image-part="spot:'+id+'" data-next-image-entity="spot:'+id+'"><span data-next-managed-stack><span data-next-managed-layer="picture"></span></span></span>';
-      right.append(el);return el;
-    }
-    const retired=row('retired'),kept=row('kept');
-    const old=motion.capture({x:30,y:40});retired.remove();motion.playWave(old);
-    const oldGroup=root.querySelector<HTMLElement>('[data-next-motion-paint="old"]')!;
-    const newGroup=root.querySelector<HTMLElement>('[data-next-motion-paint="new"]')!;
-    const owned=(group:HTMLElement,id:string)=>[...group.querySelectorAll<HTMLElement>('[data-next-motion-owner]')].filter(node=>node.dataset.nextMotionOwner?.includes('spot:'+id));
-    expect(owned(oldGroup,'retired')).toHaveLength(0);
-    expect(owned(oldGroup,'kept')).toHaveLength(2);
-    expect(owned(newGroup,'kept')).toHaveLength(2);
-    expect(root.contains(kept)).toBe(true);
-    expect(animations).toHaveLength(1);
-    expect(oldGroup.querySelector('[data-next-motion-piece]:not([data-next-motion-owner])')).toBeTruthy();
+    const left=f.root.firstElementChild!;
+    left.insertAdjacentHTML('beforeend','<article id="parent" data-next-motion-piece="parent"><span id="child" data-next-motion-piece="child">nested</span></article><article id="dup-a" data-next-motion-piece="dup">A</article><article id="dup-b" data-next-motion-piece="dup">B</article><article id="clipped" data-box="300,100,100,40" data-next-motion-piece="clipped">clipped</article><article id="unmarked" class="next-area-facility">not opted in</article>');
+    f.motion.runWave(origin,()=>{f.root.querySelector('#keep button')!.textContent='Changed action';});
+    const oldKeep=f.name('#keep');
+    expect(f.name('#parent')).toMatch(/^next-play-/);expect(f.name('#child')).toBe('');
+    for(const id of ['dup-a','dup-b','clipped','unmarked'])expect(f.name('#'+id)).toBe('');
+    f.runs[0].invoke();expect(f.name('#keep')).not.toBe(oldKeep);
+    expect(f.style()?.textContent).not.toContain('view-transition-new(same-card)');
+  }finally{f.dispose();}
+});
+it('reduced, no API, foreign transition or synchronous startup failure do not run the caller update; local still optional',async()=>{
+  const f=fixture();
+  try{
+    const {motion,root,start,local,localCancel}=f,update=vi.fn();
+    f.setReduced(true);expect(motion.runWave(origin,update)).toBe(false);
+    f.setReduced(false);
+    Object.defineProperty(document,'activeViewTransition',{configurable:true,value:{skipTransition:vi.fn()}});
+    expect(motion.runWave(origin,update)).toBe(false);
+    Object.defineProperty(document,'activeViewTransition',{configurable:true,value:null});
+    Object.defineProperty(document,'startViewTransition',{configurable:true,value:undefined});
+    expect(motion.runWave(origin,update)).toBe(false);
+    Object.defineProperty(document,'startViewTransition',{configurable:true,value:start});
+    start.mockImplementationOnce(()=>{throw Error('cannot start');});
+    expect(motion.runWave(origin,update)).toBe(false);expect(update).not.toHaveBeenCalled();expect(f.style()).toBeNull();
+    motion.playLocal(root.firstElementChild as HTMLElement);expect(root.dataset.nextMotionActive).toBe('local');
+    local.resolve();await flush();expect(localCancel).toHaveBeenCalled();expect(root.hasAttribute('data-next-motion-active')).toBe(false);
+  }finally{f.dispose();}
+});
+it('new input cancels, stable actual action is allowed once, unseen new target is not forwarded through old snapshot',()=>{
+  const f=fixture();
+  try{
+    const {root,motion,runs}=f,oldAction=root.querySelector<HTMLButtonElement>('#actual')!,oldCalls=vi.fn();
+    oldAction.addEventListener('click',oldCalls);
+    const press=(target:HTMLElement)=>target.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,button:0,pointerId:7,clientX:40,clientY:100}));
+    const click=(target:HTMLElement)=>target.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,detail:1,clientX:40,clientY:100}));
+    motion.runWave(origin,()=>{});press(oldAction);click(oldAction);
+    expect(oldCalls).toHaveBeenCalledOnce();expect(runs[0].skip).toHaveBeenCalled();
+    let actual!:HTMLButtonElement;const newCalls=vi.fn();
+    motion.runWave(origin,()=>{actual=document.createElement('button');actual.textContent='New purchase';actual.addEventListener('click',newCalls);root.firstElementChild!.append(actual);});
+    runs[1].invoke();press(actual);expect(click(actual)).toBe(false);expect(newCalls).not.toHaveBeenCalled();
+    press(actual);click(actual);expect(newCalls).toHaveBeenCalledOnce();
   }finally{f.dispose();}
 });

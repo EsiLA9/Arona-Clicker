@@ -26,6 +26,8 @@ export interface NextAreaSpot {
 export interface NextAreaModel {
   area?: { id: string; name: string; description: string; initName: string; utilityKnown:boolean };
   sources: NextVisualStack[];
+  /** Present only if a targeted contact projection succeeded. */
+  visualVariantId?: string;
   overviewAllowed: boolean;
   destinations: { id: string; name: string; current: boolean; locked: boolean; reason?: string; method?: string }[];
   spots: NextAreaSpot[];

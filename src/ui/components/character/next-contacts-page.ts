@@ -30,11 +30,30 @@ function avatar(ctx:UIContext,id:string,facts:Facts,part:string,sources:NextArea
   sources.push(stack);
   return '<span class="next-contact-avatar next-area-image-slot" data-next-image-part="'+e(part)+'" data-next-image-entity="variant:'+e(id)+'" data-next-image-fallback="initial">'+fallback+'</span>';
 }
+export function renderNextContactRow(ctx:UIContext,state:PanelState,variant:NonNullable<ReturnType<UIContext['game']['rosterSystem']['getVariant']>>,entry:NonNullable<ReturnType<UIContext['game']['rosterSystem']['getOwned']>>,facts:Facts,blocked:string,sources:NextAreaModel['sources']):string{
+  const e=ctx.escapeHtml,workspace=state.workspace?.type==='contacts'?state.workspace:undefined;
+  const selected=workspace?.selectedVariantId,owner=workspace?.conversationVariantId;
+    const unread=state.getUnread?.(variant.id)??0, active=selected===variant.id;
+    return '<button type="button" class="next-contact-row'+(active?' is-selected':'')+'" data-ui-key="variant:'+e(variant.id)+'" data-next-motion-piece="contact-row:'+e(variant.id)+'" data-contact-rarity="'+e(variant.rarity)+'" data-select-variant="'+e(variant.id)+'" aria-pressed="'+active+'"'+(blocked&&owner!==variant.id?' disabled':'')+'>'+avatar(ctx,variant.id,facts,'contact-avatar:'+variant.id,sources,44)+'<span class="next-contact-row-facts"><span class="next-contact-name"><strong>'+e(facts.name)+'</strong><small data-contact-level="'+e(variant.id)+'">Lv.'+entry.level+'</small></span><small class="next-contact-preview">'+e(lastPreview(state.studentChats[variant.id]??[]))+'</small></span><span class="next-contact-badge" data-next-contact-unread="'+unread+'" '+(!unread?'hidden':'')+' title="待送达的交流 '+unread+' 条" aria-label="待送达的交流 '+unread+' 条">'+(unread>99?'99+':unread)+'</span></button>';
+}
+export function renderNextContactSummary(ctx:UIContext,selected:string|null,selectedFacts:Facts|undefined,blocked:string,sources:NextAreaModel['sources']):string{
+  const e=ctx.escapeHtml;
+  let body='<div class="next-contact-empty" data-next-contact-summary=""><strong>尚未选择学生</strong><p>从通讯录选择一名学生后，在这里查看其资料。</p></div>';
+  if(selected&&selectedFacts){
+    const variant=ctx.game.rosterSystem.getVariant(selected)!;
+    const info=ctx.game.rosterSystem.cultivationOf(ctx.game.state,selected);
+    const ownerAttr='data-next-visual-owner-kind="variant" data-next-visual-owner-id="'+e(selected)+'" data-next-visual-owner-host="card"';
+    body='<article class="next-contact-profile" data-next-contact-summary="'+e(selected)+'" data-next-motion-piece="contact-summary:'+e(selected)+'" '+ownerAttr+' data-character-owner="'+e(selected)+'"><div class="next-contact-profile-art">'+avatar(ctx,selected,selectedFacts,'contact-summary-avatar:'+selected,sources,104)+'</div><div class="next-contact-profile-heading"><small>'+e(variant.school)+'</small><h2>'+e(selectedFacts.name)+'</h2></div>'+
+      (info?'<div class="next-contact-profile-stats"><div><span>等级</span><strong>Lv.'+info.level+'</strong></div><div><span>好感</span><strong>Lv.'+info.affectionLevel+'</strong></div><div><span>星级</span><strong>★ '+info.stars+'</strong></div></div>':'')+
+      (selectedFacts.description||variant.description?'<p class="next-contact-bio">'+e(selectedFacts.description??variant.description)+'</p>':'')+'<button class="next-area-small next-contact-inspect" type="button" data-next-character-inspect="'+e(selected)+'"'+(blocked?' disabled':'')+'><span>角色资料 · 培养与装备 ›</span></button></article>';
+  }
+  return body;
+}
 export function renderNextContactRegions(ctx:UIContext,state:PanelState,includeChat=true,parts?:readonly NextPagePart[]){
   const e=ctx.escapeHtml, workspace=state.workspace?.type==='contacts'?state.workspace:undefined;
   const selected=workspace?.selectedVariantId??null, owner=workspace?.conversationVariantId??null;
-  const ownerFacts=owner?characterFacts(ctx.game,{kind:'variant',id:owner},'owned'):undefined;
-  const selectedFacts=selected?characterFacts(ctx.game,{kind:'variant',id:selected},'owned'):undefined;
+  const ownerFacts=(!parts||parts.includes('center'))&&includeChat&&owner?characterFacts(ctx.game,{kind:'variant',id:owner},'owned'):undefined;
+  const selectedFacts=(!parts||parts.includes('right'))&&selected?characterFacts(ctx.game,{kind:'variant',id:selected},'owned'):undefined;
   const blocked=nextContactBlocked(ctx,state), wants=(part:NextPagePart)=>!parts||parts.includes(part);
   const model:NextAreaModel={sources:[],overviewAllowed:!blocked,destinations:[],spots:[],stories:[]};
   const groups=!wants('left')?[]:ctx.game.rosterSystem.contactGroups(ctx.game.state).map(group=>({...group,entries:group.entries.flatMap(({variant,entry})=>{
@@ -42,20 +61,11 @@ export function renderNextContactRegions(ctx:UIContext,state:PanelState,includeC
     return facts&&entry?[{variant,entry,facts}]:[];
   })})).filter(g=>g.entries.length);
   const rows=wants('left')?groups.map(group=>'<section class="next-contact-group" data-ui-key="school:'+e(group.school)+'"><h3>'+e(group.school)+'</h3><div data-next-contact-rows>'+group.entries.map(({variant,entry,facts})=>{
-    const unread=state.getUnread?.(variant.id)??0, active=selected===variant.id;
-    return '<button type="button" class="next-contact-row'+(active?' is-selected':'')+'" data-ui-key="variant:'+e(variant.id)+'" data-select-variant="'+e(variant.id)+'" aria-pressed="'+active+'"'+(blocked&&owner!==variant.id?' disabled':'')+'>'+avatar(ctx,variant.id,facts,'contact-avatar:'+variant.id,model.sources,44)+'<span class="next-contact-row-facts"><span class="next-contact-name"><strong>'+e(facts.name)+'</strong><small data-contact-level="'+e(variant.id)+'">Lv.'+entry.level+'</small></span><small class="next-contact-preview">'+e(lastPreview(state.studentChats[variant.id]??[]))+'</small></span><span class="next-contact-badge" data-next-contact-unread="'+unread+'" '+(!unread?'hidden':'')+' title="待送达的交流 '+unread+' 条" aria-label="待送达的交流 '+unread+' 条">'+(unread>99?'99+':unread)+'</span></button>';
+    return renderNextContactRow(ctx,state,variant,entry,facts,blocked,model.sources);
   }).join('')+'</div></section>').join(''):'';
-  const left=wants('left')?'<div class="next-area-left-scroll next-contacts-left-scroll" data-ui-scroll-key="next-contacts-left"><div class="next-contact-hero">'+hero+'<div><small>学生联络</small><h2>通讯录</h2></div><div class="next-area-corner"><button type="button" class="next-area-small" data-contacts-workspace-leave'+(blocked?' disabled':'')+'><span>'+back+'返回区域</span></button></div></div><div class="next-contact-roster" data-next-contacts-roster>'+ (rows||'<div class="next-contact-empty" data-ui-key="empty">'+mail+'<strong>通讯录暂时为空</strong><p>前往区域中的联络或招募设施，获得新的学生。</p></div>')+'</div><p class="next-contact-blocked" data-next-contact-blocked'+(!blocked?' hidden':'')+'>'+e(blocked)+'</p><details class="next-contact-themes"><summary>主题与外观</summary><div data-next-contact-themes>'+renderContactThemes(ctx)+'</div></details></div>':'';
+  const left=wants('left')?'<div class="next-area-left-scroll next-contacts-left-scroll" data-ui-scroll-key="next-contacts-left" data-next-motion-clip="contacts-left-list"><div class="next-contact-hero">'+hero+'<div><small>学生联络</small><h2>通讯录</h2></div><div class="next-area-corner"><button type="button" class="next-area-small" data-contacts-workspace-leave'+(blocked?' disabled':'')+'><span>'+back+'返回区域</span></button></div></div><div class="next-contact-roster" data-next-contacts-roster>'+ (rows||'<div class="next-contact-empty" data-ui-key="empty">'+mail+'<strong>通讯录暂时为空</strong><p>前往区域中的联络或招募设施，获得新的学生。</p></div>')+'</div><p class="next-contact-blocked" data-next-contact-blocked'+(!blocked?' hidden':'')+'>'+e(blocked)+'</p><details class="next-contact-themes"><summary>主题与外观</summary><div data-next-contact-themes>'+renderContactThemes(ctx)+'</div></details></div>':'';
   const replay=state.storyReplay?.owner===owner&&state.storyReplay.replayId?state.storyReplay:undefined;
   const center=wants('center')&&includeChat?'<div class="next-area-chat-title next-contact-thread-title">'+mail+'<strong>'+e(ownerFacts?.name??'私人会话')+'</strong><small>'+(ownerFacts?'对话空间':'选择学生')+'</small></div><div class="next-contact-thread" data-next-contact-thread="'+e(ownerFacts?owner??'':'')+'">'+(owner&&ownerFacts?renderConversationBody(ctx,owner,replay?replay.entries:state.studentChats[owner]??[],replay?replay.chatTexts:state.studentChatTexts[owner]??[],replay?.replayId?ctx.game.story.getReplaySendState(replay.replayId):ctx.game.story.getSendState(owner),state.sendGate,state.storyGate?.owner===owner?state.storyGate:null,state.openingBanner,false,replay?.replayId):'<div class="next-contact-empty next-contact-thread-empty">'+mail+'<strong>这里是你的私人会话</strong><p>从左侧选择一名学生，查看交流内容。</p></div>')+'</div>':'';
-  let body='<div class="next-contact-empty" data-next-contact-summary=""><strong>尚未选择学生</strong><p>从通讯录选择一名学生后，在这里查看其资料。</p></div>';
-  if(wants('right')&&selected&&selectedFacts){
-    const variant=ctx.game.rosterSystem.getVariant(selected)!;
-    const info=ctx.game.rosterSystem.cultivationOf(ctx.game.state,selected);
-    const ownerAttr='data-next-visual-owner-kind="variant" data-next-visual-owner-id="'+e(selected)+'" data-next-visual-owner-host="card"';
-    body='<article class="next-contact-profile" data-next-contact-summary="'+e(selected)+'" '+ownerAttr+' data-character-owner="'+e(selected)+'"><div class="next-contact-profile-art">'+avatar(ctx,selected,selectedFacts,'contact-summary-avatar:'+selected,model.sources,104)+'</div><div class="next-contact-profile-heading"><small>'+e(variant.school)+'</small><h2>'+e(selectedFacts.name)+'</h2></div>'+
-      (info?'<div class="next-contact-profile-stats"><div><span>等级</span><strong>Lv.'+info.level+'</strong></div><div><span>好感</span><strong>Lv.'+info.affectionLevel+'</strong></div><div><span>星级</span><strong>★ '+info.stars+'</strong></div></div>':'')+
-      (selectedFacts.description||variant.description?'<p class="next-contact-bio">'+e(selectedFacts.description??variant.description)+'</p>':'')+'<button class="next-area-small next-contact-inspect" type="button" data-next-character-inspect="'+e(selected)+'"'+(blocked?' disabled':'')+'><span>角色资料 · 培养与装备 ›</span></button></article>';
-  }
-  return {model,areaId:ctx.view.currentAreaId??'',title:'通讯录',mode:'contacts' as const,left,center,right:wants('right')?'<header class="next-area-facility-tabs"><strong>学生资料</strong></header><div class="next-area-right-scroll" data-ui-scroll-key="next-contacts-right">'+body+'</div>':''};
+  const body=wants('right')?renderNextContactSummary(ctx,selected,selectedFacts,blocked,model.sources):'';
+  return {model,areaId:ctx.view.currentAreaId??'',title:'通讯录',mode:'contacts' as const,left,center,right:wants('right')?'<header class="next-area-facility-tabs"><strong>学生资料</strong></header><div class="next-area-right-scroll" data-ui-scroll-key="next-contacts-right" data-next-motion-clip="contacts-right-list">'+body+'</div>':''};
 }

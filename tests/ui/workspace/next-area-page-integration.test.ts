@@ -4,6 +4,7 @@ import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-in
 import { defaultDatapack } from '../../../src/arona-clicker/content/default-datapack';
 import { and, cond } from '../../../src/engine/types';
 import { UIController } from '../../../src/ui/controller/controller';
+import type { NextPlayMotion } from '../../../src/ui/workspace/next-play-motion';
 import { resolveAppRoute } from '../../../src/ui/components/shared/app-shell';
 import '../../../src/ui/runtime/service-definitions';
 
@@ -124,6 +125,42 @@ describe('Next area page actual mounted controller',()=>{
       const actual={newFacility,printerBack,recruitBack,newTab,facilityTab,enhancementTab,legacyBack,legacyTab,newRunDetail,newRunTab};
       console.info('PLAY_SCROLL_SAMPLE',JSON.stringify(actual));
       expect(actual).toEqual({newFacility:0,printerBack:137,recruitBack:263,newTab:0,facilityTab:91,enhancementTab:175,legacyBack:263,legacyTab:175,newRunDetail:0,newRunTab:0});
+    }finally{clean();}
+  });
+  it('defers only the visual scene, coalesces incoming facts, then projects the latest owner exactly once',()=>{
+    const {game,ui,host,query,click,route,clean}=setup();
+    try{
+      const shell=query('[data-next-area-page]'),oldPane=query('.chat-pane');
+      const scope=(ui as unknown as {mountedNextPage:{motion:NextPlayMotion;origin?:{x:number;y:number;expiresAt:number;kind:'scene';mode:'contacts'|'chat';focusId:string}}}).mountedNextPage;
+      let callback:(()=>void)|undefined,valid:(()=>boolean)|undefined,updating=false;
+      vi.spyOn(scope.motion,'updating','get').mockImplementation(()=>updating);
+      const run=vi.spyOn(scope.motion,'runWave').mockImplementation((_origin,write,owns)=>{
+        callback=write;valid=owns;return true;
+      });
+      const open=vi.spyOn(ui,'openContactsWorkspace');
+      scope.origin={x:70,y:120,expiresAt:Date.now()+1000,kind:'scene',mode:'contacts',focusId:''};
+      click('[data-workspace-navigation="contacts"]');
+      expect(open).toHaveBeenCalledTimes(1);expect(run).toHaveBeenCalledTimes(1);
+      expect(route().kind).toBe('contacts');expect(shell.dataset.nextAreaMode).toBe('chat');
+      expect(query('.chat-pane')).toBe(oldPane);
+      // A real in-flight refresh must not write the new scene before old native capture.
+      game.mutations.acquireCharacter('Hoshino','gacha');
+      ui.refreshPanels(['left','center','right']);ui.refreshChatPanel();
+      expect(shell.dataset.nextAreaMode).toBe('chat');expect(query('.chat-pane')).toBe(oldPane);
+      expect(valid?.()).toBe(true);
+      updating=true;callback!();updating=false;
+      expect(open).toHaveBeenCalledTimes(1);expect(query('[data-next-area-page]')).toBe(shell);
+      expect(shell.dataset.nextAreaMode).toBe('contacts');expect(oldPane.isConnected).toBe(false);
+      expect(query('[data-select-variant="Hoshino"]')).toBeTruthy();
+      expect(host.querySelectorAll('[data-send]')).toHaveLength(0);
+      // A late callback for a retired owner must not replace the next real page.
+      scope.origin={x:70,y:120,expiresAt:Date.now()+1000,kind:'scene',mode:'chat',focusId:''};
+      click('[data-contacts-workspace-leave]');expect(run).toHaveBeenCalledTimes(2);
+      const late=callback!,owns=valid!;
+      ui.navigateToService('records');ui.render();
+      expect(route().kind).toBe('service');expect(owns()).toBe(false);
+      updating=true;late();updating=false;
+      expect(route().kind).toBe('service');expect(host.querySelector('[data-game-page="records"]')).not.toBeNull();
     }finally{clean();}
   });
   it('travels through actual buttons, drops old facility focus and never carries facilities across areas',()=>{

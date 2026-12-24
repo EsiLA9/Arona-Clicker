@@ -212,6 +212,9 @@ interface NextGamePageScope {
   visual?:NextAreaVisualRuntime;
   motion?:NextPlayMotion;
   sceneMotion?:boolean;
+  nativeScenePending?:boolean;
+  nativeChatDirty?:boolean;
+  nativeAppearancePending?:boolean;
   visualInitialized?:boolean;
   origin?:NextMotionIntent;
   portalOwner?:NextVisualColorOwner;
@@ -1022,6 +1025,8 @@ export class UIController {
 
   /** 立即执行单个行为补丁；Tick 等高频路径使用它避免重建 DOM。 */
   applyUIBehavior(behavior: UIBehaviorId, key: string, reason: string, hostId?: string): UIUpdateApplyResult {
+    // The pending scene callback will read the latest settled resource/spot facts.
+    if(this.mountedNextPage?.nativeScenePending&&!this.mountedNextPage.motion?.updating)return 'applied';
     return this.updates.applyNow({ type: 'behavior', behavior, key, reason, hostId });
   }
 
@@ -1074,7 +1079,7 @@ export class UIController {
 
   /** Refresh only the visible Character columns bound to this owner. */
   refreshCharacterColumns(variantId: string): boolean {
-    if(this.isNextAreaPageMounted()&&this.panelState.workspace?.type==='contacts')return this.refreshMountedNextGamePage(undefined,['left','right']);
+    if(this.isNextAreaPageMounted()&&this.panelState.workspace?.type==='contacts')return this.refreshMountedNextGamePage(undefined,['left','right'],false,variantId);
     const entries = this.visibleColumnEntries('character').filter(({ root }) =>
       root.dataset.columnBinding === variantId && Boolean(root.querySelector('[data-character-owner]')));
     return entries.length > 0 && this.refreshSemanticColumns(entries, createThemedUIContext(this));
@@ -1185,7 +1190,7 @@ export class UIController {
     const kind = entityKey.slice(0, separator);
     const id = entityKey.slice(separator + 1);
     if(this.isNextAreaPageMounted()){
-      if(kind==='variant'&&this.panelState.workspace?.type==='contacts')return this.refreshMountedNextGamePage(undefined,['left','right']);
+      if(kind==='variant'&&this.panelState.workspace?.type==='contacts')return this.refreshMountedNextGamePage(undefined,['left','right'],false,id);
       if(kind==='area'){
         if(this.game.getView().currentAreaId===id)return this.refreshMountedNextGamePage(undefined,['left','center']);
         if(this.game.reachableAreaIds().includes(id))return this.refreshMountedNextGamePage(undefined,['left']);
@@ -1313,12 +1318,16 @@ export class UIController {
     this.panelState.openingBanner=this.chat.activeBanner(this.panelState,activeReplay?.replayId);
     this.scheduleRewardChats();
   }
-  refreshChatPanel(): void {
+  refreshChatPanel(targetVariantId?:string): void {
     if (this.destroyed) return;
     this.restoreStoryChannel();
     this.reconcileNextAreaNavigation();
     if(this.started&&this.isNextAreaPageMounted()&&!this.sameMountedNextPage(this.resolveGamePage())){
       this.scheduleRender();return;
+    }
+    const pendingScene=this.mountedNextPage;
+    if(pendingScene?.nativeScenePending&&!pendingScene.motion?.updating){
+      pendingScene.nativeChatDirty=true;return;
     }
     if (this.storyEditor.isOpen() && !this.columns.ids().some(id => {
       const root = this.columns.node(id);
@@ -1355,7 +1364,7 @@ export class UIController {
     const areaRoot=this.isNextAreaPageMounted()?this.mountedNextPage?.root:undefined;
     if(areaRoot){
       const hadChat=areaRoot.querySelector('[data-chat-owner]');
-      this.refreshMountedNextGamePage(undefined,this.panelState.workspace?.type==='contacts'?['left','center','right']:['left','center']);
+      this.refreshMountedNextGamePage(undefined,this.panelState.workspace?.type==='contacts'?['left','center','right']:['left','center'],false,targetVariantId);
       if(hadChat?.isConnected&&areaRoot.querySelector('[data-chat-owner]'))chatRoots.push({id:'next-game-chat',root:areaRoot});
     }
     if (!chatRoots.length) return;
@@ -1640,7 +1649,7 @@ export class UIController {
       const ctx=this.createNextGamePageContext();
       if(this.refreshMountedNextGamePage(ctx)){
         if(!isNextPlayPage(earlyPage))this.applyMountedNextPageTheme(ctx);
-        if(!this.surfaceRuntime.isCurrent(this.surfaceRuntime.current()))this.surfaceRuntime.markMounted();
+        if(!this.mountedNextPage?.nativeScenePending&&!this.surfaceRuntime.isCurrent(this.surfaceRuntime.current()))this.surfaceRuntime.markMounted();
         return;
       }
     }
@@ -5059,12 +5068,55 @@ hasUnsubmittedAuthorInput(): boolean {
   createNextGamePageContext(selector?:UIContext['selectorThemePolicy'],flow?:UIContext['mapFlow'],view?:Parameters<typeof createUIContext>[5],scope=this.mountedNextPage):UIContext{
     return createNextUIContext(this.game,withRecipePalette(this.themeSession.raw(undefined,true),scope?.palette),selector,flow,view,scope?.recipe,scope?.cache);
   }
-  refreshMountedNextGamePage(ctx?:UIContext,parts?:readonly NextPagePart[],factsOnly=false):boolean {
+  refreshMountedNextGamePage(ctx?:UIContext,parts?:readonly NextPagePart[],factsOnly=false,targetVariantId?:string):boolean {
     this.reconcileNextAreaNavigation();
     const scope=this.mountedNextPage,page=this.resolveGamePage();
     if(page.renderer!=='next'||!scope?.root||!page.implementation.refresh||!this.sameMountedNextPage(page))return false;
     const play=isNextPlayPage(page);
-    try{return this.projectMountedNextPage(scope,page,ctx,parts,factsOnly);}
+    if(play&&scope.nativeScenePending&&!scope.motion?.updating)return true;
+    // A newer projection supersedes a still-uncommitted appearance-only frame.
+    if(play&&scope.nativeAppearancePending&&!scope.motion?.updating)scope.motion?.cancel();
+    try{
+      if(play&&scope.scene&&scope.motion&&!scope.motion.updating&&!this.modal.isOpen()){
+        const previous=scope.scene;
+        const target=nextPlayScene(scope.ownerKey,this.game.getView().currentAreaId,page.route,this.panelState);
+        const changes=compareNextPlayScenes(previous,target);
+        const intent=scope.origin&&Date.now()<=scope.origin.expiresAt?scope.origin:undefined;
+        const matched=intent&&(intent.kind==='travel'&&changes.areaChanged&&target.areaId===intent.areaId
+          ||intent.kind==='scene'&&target.mode===intent.mode&&target.focusId===intent.focusId&&(!intent.selectedVariantId||intent.selectedVariantId===target.selectedVariantId));
+        const contactsModeChange=changes.modeChanged&&(target.mode==='contacts'||previous.mode==='contacts');
+        if(intent&&matched&&(changes.areaChanged||contactsModeChange)){
+          scope.origin=undefined;
+          scope.nativeScenePending=true;
+          const alive=()=>!this.destroyed&&this.mountedNextPage===scope&&Boolean(scope.root?.isConnected);
+          const valid=()=>alive()&&this.sameMountedNextPage(this.resolveGamePage());
+          const perform=()=>{
+            scope.nativeScenePending=false;
+            if(!valid()){if(!this.destroyed)this.scheduleRender();return;}
+            const latest=this.resolveGamePage();
+            if(latest.renderer!=='next'||!isNextPlayPage(latest))return;
+            const actual=nextPlayScene(scope.ownerKey,this.game.getView().currentAreaId,latest.route,this.panelState);
+            // The captured old scene is still valid, but a newer target may
+            // supersede the original navigation. Commit the latest once, without old animation.
+            if(compareNextPlayScenes(target,actual).sceneChanged)scope.motion?.cancel();
+            const dirty=scope.nativeChatDirty;
+            scope.nativeChatDirty=false;
+            try{
+              const chatReplaced=actual.mode!=='area'&&(previous.mode!==actual.mode||previous.areaId!==actual.areaId||previous.chatOwner!==actual.chatOwner||previous.chatChannel!==actual.chatChannel);
+              if(dirty&&!chatReplaced)this.syncStoryForPageRender();
+              this.projectMountedNextPage(scope,latest);
+              if(dirty&&!chatReplaced&&actual.mode!=='area')this.refreshChatPanel();
+            }catch(error){
+              console.warn('Next Play retained refresh failed; rebuilding the current scene',error);
+              this.retireNextGamePage();this.scheduleRender();
+            }
+          };
+          if(scope.motion.runWave(intent,perform,alive))return true;
+          scope.nativeScenePending=false;
+        }
+      }
+      return this.projectMountedNextPage(scope,page,ctx,parts,factsOnly,targetVariantId);
+    }
     catch(error){
       if(!play)throw error;
       // A failed retained projection is no authority for the next scene. The
@@ -5074,22 +5126,18 @@ hasUnsubmittedAuthorInput(): boolean {
       return false;
     }
   }
-  private projectMountedNextPage(scope:NextGamePageScope,page:Extract<GamePageResolution,{renderer:'next'}>,ctx?:UIContext,parts?:readonly NextPagePart[],factsOnly=false):boolean{
+  private projectMountedNextPage(scope:NextGamePageScope,page:Extract<GamePageResolution,{renderer:'next'}>,ctx?:UIContext,parts?:readonly NextPagePart[],factsOnly=false,targetVariantId?:string):boolean{
     const root=scope.root!,play=isNextPlayPage(page);
     const previous=scope.scene;
     const scene=play?nextPlayScene(scope.ownerKey,this.game.getView().currentAreaId,page.route,this.panelState):undefined;
     const changes=scene?compareNextPlayScenes(previous,scene):undefined;
     const newChat=scene?.mode!=='area'&&!!(changes?.modeChanged||changes?.areaChanged||changes?.chatChanged);
-    // Capture the previous visual surfaces before ANY navigation markup changes.
-    // Do not let the visual commit capture an already-replaced Area.
-    if(changes?.sceneChanged)scope.motion?.cancel();
+    if(changes?.sceneChanged&&!scope.motion?.updating)scope.motion?.cancel();
     const intent=scope.origin&&Date.now()<=scope.origin.expiresAt?scope.origin:undefined;
     const matched=scene&&intent&&(intent.kind==='travel'&&changes?.areaChanged&&scene.areaId===intent.areaId
       ||intent.kind==='scene'&&scene.mode===intent.mode&&scene.focusId===intent.focusId&&(!intent.selectedVariantId||intent.selectedVariantId===scene.selectedVariantId));
     const origin=changes?.sceneChanged?(matched?intent:undefined):intent?.kind==='appearance'?intent:undefined;
     if(changes?.sceneChanged||!intent)scope.origin=undefined;
-    const contactsModeChange=!!changes?.modeChanged&&(scene?.mode==='contacts'||previous?.mode==='contacts');
-    const outgoing=(changes?.areaChanged||contactsModeChange)&&previous&&origin?scope.motion?.capture(origin):undefined;
     if(changes?.sceneChanged&&previous){
       captureNextPlayScrolls(root,previous,scope.scrolls);
       if(previous.mode!=='area'&&(changes.modeChanged||changes.areaChanged||changes.chatChanged)){
@@ -5107,7 +5155,7 @@ hasUnsubmittedAuthorInput(): boolean {
     const context=ctx??this.createNextGamePageContext();
     const model=page.implementation.refresh!(root,context,{
       state:this.panelState,route:page.route,parts:changes?.areaChanged||changes?.modeChanged||changes?.chatChanged||changes?.selectionChanged?undefined:changes?.focusChanged?['center','right']:parts,
-      previousScene:previous,scene,includeChat:newChat,factsOnly:factsOnly&&!changes?.sceneChanged,
+      previousScene:previous,scene,includeChat:newChat,factsOnly:factsOnly&&!changes?.sceneChanged,targetVariantId:changes?.sceneChanged?undefined:targetVariantId,
       beforeRemove:node=>this.popovers.dismissBeforeRootMutation(node),
       bindRegion:node=>this.bindColumnActions(node),
     });
@@ -5125,15 +5173,13 @@ hasUnsubmittedAuthorInput(): boolean {
         try{scope.visual?.update(context,model,{replaceSources:changes?.areaChanged,immediate:changes?.sceneChanged,origin,factsOnly});scope.visualInitialized=true;}
         finally{scope.sceneMotion=false;}
       }
-      scope.motion?.reconcile();
-      if(outgoing)scope.motion?.playWave(outgoing);
-      else if(origin&&previous&&!changes?.areaChanged&&(changes?.modeChanged||changes?.focusChanged||changes?.chatChanged||changes?.selectionChanged)){
+      if(!scope.motion?.updating&&origin&&previous&&!changes?.areaChanged&&(changes?.modeChanged||changes?.focusChanged||changes?.chatChanged||changes?.selectionChanged)){
         const detail=root.querySelector<HTMLElement>('.next-area-detail-body')??root.querySelector<HTMLElement>('.next-contact-profile')??root.querySelector<HTMLElement>('.next-area-chat-title');
         if(detail)scope.motion?.playLocal(detail);
       }
       scope.scene=scene;
       if(root.dataset.gamePageKey!==gamePageKey(page.route))root.dataset.gamePageKey=gamePageKey(page.route);
-      if(!factsOnly||changes?.sceneChanged)this.publishMountedNextTheme(context,root);
+      if((!factsOnly&&(!model?.visualVariantId||scene.chatOwner===model.visualVariantId))||changes?.sceneChanged)this.publishMountedNextTheme(context,root);
     }
     this.mountedGamePage=page;
     this.rememberMountedPageNavigation();
@@ -5233,22 +5279,27 @@ hasUnsubmittedAuthorInput(): boolean {
         }
         restoreNextPlayScrolls(nextRoot,nextScope.scene,nextScope.scrolls);
         nextScope.motion=new NextPlayMotion(nextRoot);
-        let appearance:ReturnType<NextPlayMotion['capture']>;
         nextScope.visual=new NextAreaVisualRuntime(nextRoot,{
           paintPortal:ctx=>this.paintNextPortal(nextScope,ctx),
-          before:change=>{
-            // Only deliberate presentation actions get an effect; image receipts
-            // and repeated data refresh without a click remain immediate.
-            if(!nextScope.sceneMotion&&!change.origin&&change.parts.includes('page-color'))nextScope.motion?.cancel();
-            appearance=!nextScope.sceneMotion&&change.origin&&change.parts.includes('page-color')
-              ?nextScope.motion?.capture(change.origin):undefined;
+          flushPendingPresentation:()=>{
+            if(nextScope.nativeAppearancePending&&!nextScope.motion?.updating)nextScope.motion?.cancel();
           },
-          after:change=>{
-            if(appearance){
-              nextScope.motion?.playWave(appearance);
-              if(nextScope.origin===change.origin)nextScope.origin=undefined;
-            }else if(!nextScope.sceneMotion)nextScope.motion?.refreshArtwork(change.parts);
-            appearance=undefined;
+          deferCommit:(change,apply)=>{
+            const motion=nextScope.motion,origin=change.origin;
+            if(!motion||motion.updating||nextScope.sceneMotion||nextScope.nativeScenePending||!change.parts.includes('page-color'))return false;
+            if(!origin||nextScope.origin!==origin||this.modal.isOpen()){
+              motion.cancel();return false;
+            }
+            nextScope.origin=undefined;
+            nextScope.nativeAppearancePending=true;
+            const alive=()=>!this.destroyed&&this.mountedNextPage===nextScope&&Boolean(nextScope.root?.isConnected);
+            const valid=()=>alive()&&this.sameMountedNextPage(this.resolveGamePage());
+            const accepted=motion.runWave(origin,()=>{
+              nextScope.nativeAppearancePending=false;
+              if(valid())apply();
+            },alive);
+            if(!accepted)nextScope.nativeAppearancePending=false;
+            return accepted;
           },
         });
       }
@@ -5268,10 +5319,10 @@ hasUnsubmittedAuthorInput(): boolean {
   applyMountedNextPageTheme(context?:UIContext):void{
     const scope=this.mountedNextPage,page=scope?.root;
     if(!scope||!page||!this.root.contains(page)||this.gamePageRenderer!=='next')return;
+    if(scope.nativeScenePending&&!scope.motion?.updating)return;
     const ctx=context??this.createNextGamePageContext();
     if(scope.visual){
       scope.visual.update(ctx,scope.visualInitialized?undefined:scope.scene?.mode==='contacts'?renderNextContactRegions(ctx,this.panelState,false).model:buildNextAreaModel(ctx,this.panelState,{parts:['right']}),{origin:scope.origin?.kind==='appearance'&&Date.now()<=scope.origin.expiresAt?scope.origin:undefined});
-      scope.motion?.reconcile();
       scope.visualInitialized=true;
     }
     else {applyNextPagePaint(page,buildNextPagePaint(ctx));this.paintNextPortal(scope,ctx);}

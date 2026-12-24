@@ -4,6 +4,13 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0827-play-native-ripple]] | 人工体验验收 |
+| [[ai/plan/task-0826-play-render-proof]] | 人工体验验收 |
+| [[ai/plan/task-0825-contacts-targeted-refresh]] | 人工体验验收 |
+| [[ai/plan/task-0824-play-region-refresh]] | 人工体验验收 |
+| [[ai/plan/task-0823-play-motion-parts]] | 人工体验验收 |
+| [[ai/plan/task-0822-play-action-binding]] | 人工体验验收 |
+| [[ai/plan/task-0821-play-scroll-ownership]] | 人工体验验收 |
 | [[ai/plan/task-0820-contacts-play-proof]] | 人工体验验收 |
 | [[ai/plan/task-0819-contacts-student-panel]] | 人工体验验收 |
 | [[ai/plan/task-0818-contacts-thread]] | 人工体验验收 |
