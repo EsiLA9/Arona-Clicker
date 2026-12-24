@@ -48,6 +48,8 @@ export interface PanelState {
   storyEditor?: import('../../story-editor/model').StoryEditorState;
   /** UI-only facility focus within the Next Area detail. */
   nextAreaSpotId?:string;
+  nextAreaEnhancementId?:string;
+  nextAreaEnhancementFeedback?:{id:string;text:string};
   /** UI-only navigation session; never included in PlayerState or save data. */
   areaMapSession?: import('../../workspace/area-map-session').AreaMapSession;
   /** 当前顶层服务工作区；game = 正常游玩三栏。 */

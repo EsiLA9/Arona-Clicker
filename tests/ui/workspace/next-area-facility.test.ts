@@ -6,6 +6,7 @@ import { UIController } from '../../../src/ui/controller/controller';
 import { createUIContext } from '../../../src/ui/runtime/context';
 import { buildNextAreaModel } from '../../../src/ui/components/world/next-area-model';
 import '../../../src/ui/runtime/service-definitions';
+import {formatEconomyAmount} from '../../../src/ui/components/tooltip/economy-format';
 
 const printer='base:spot:credit_printer', credit='base:resource:credit';
 it.each([false,true])('Next facility row price uses formal quote; focus never purchases; multiple=%s',multiple=>{
@@ -69,6 +70,10 @@ it.each([false,true])('Next facility row price uses formal quote; focus never pu
     // This upgrade can trigger an actual +10 reward; use consumed statistics rather than net balance.
     expect(game.statsService.getSnapshot().global.consumed[credit]-spent).toBe(multiple?75:100);
     expect(q<HTMLButtonElement>(priceSelector).textContent).toContain('200');
+    q<HTMLButtonElement>('[data-next-spot-back]').click();
+    const gallery=q<HTMLElement>('[data-ui-key="gallery:'+printer+'"]');
+    expect(gallery.querySelector('[data-next-spot-level]')?.textContent).toBe('Lv.'+(level+1));
+    expect(gallery.querySelector('[data-next-gallery-output]')?.textContent).toContain(formatEconomyAmount(game.gameNumSystem.evaluateSpotYields(printer,game.state)[credit]));
 
     const gated=buildNextAreaModel(createUIContext(game),{...ui.panelState,storyGate:{storyId:'base:activestory:schale_welcome',owner:null,mode:'active'}});
     expect(gated.spots.find(s=>s.id===printer)?.purchase?.enabled).toBe(false);

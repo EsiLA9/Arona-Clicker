@@ -51,7 +51,7 @@ const areaPage:NextGamePage={
   refresh:refreshNextAreaPage,
   supports(state,route){
     if(state.workspace||state.conversationVariantId||state.storyReplay?.replayId)return false;
-    return route.kind==='area'||route.kind==='game'&&state.centerTab==='chat'&&state.rightTab==='spot';
+    return route.kind==='area'||route.kind==='game'&&state.centerTab==='chat'&&(state.rightTab==='spot'||state.rightTab==='enh');
   },
 };
 /** Capability and implementation share the same declaration. Instance IDs never register pages. */

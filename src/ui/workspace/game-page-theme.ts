@@ -6,7 +6,7 @@ import type { SurfaceSpec } from '../../engine/theme-next/surface-contract';
 import type { ThemeInput } from '../../arona-clicker/services/presentation/next-theme-input';
 import type { ThemeDef } from '../../engine/types/theme';
 import { resolveEntityPresentation } from '../components/presentation/entity-presentation';
-import { getAreaReveal, getSpotReveal } from '../components/tooltip/tooltip-reveal';
+import { getAreaReveal, getSpotReveal,getEnhancementReveal } from '../components/tooltip/tooltip-reveal';
 
 const white=literal('#ffffff'), navy=literal('#294561'), lemon=literal('#ffe83f');
 
@@ -65,7 +65,7 @@ export function buildNextPagePaint(ctx:UIContext):Paint {
   return buildNextSchemePaint(ctx.next.root);
 }
 export interface NextVisualColorOwner {
-  kind:'area'|'spot'; id:string; hostId:string;
+  kind:'area'|'spot'|'enhancement'; id:string; hostId:string;
 }
 
 /** Compare normalized color declarations, not background/geometry or a preview's
@@ -83,6 +83,15 @@ function knownOwnerTheme(ctx:UIContext,owner:NextVisualColorOwner):{known:boolea
     if(!reveal.nameKnown||!reveal.utilityKnown)return {known:false};
     const selected=resolveEntityPresentation(ctx,'area',owner.id);
     return {known:true,theme:selected?selected.theme??undefined:area.theme};
+  }
+  if(owner.kind==='enhancement'){
+    const enh=game.registry.enhancements.get(owner.id);
+    const att=enh?.attachment;
+    if(!enh||att?.kind==='global'||att?.kind==='area'&&att.areaId!==view.currentAreaId||att?.kind==='init'&&att.initId!==view.activeInit)return {known:false};
+    const reveal=getEnhancementReveal(ctx,enh);
+    if(reveal.stage==='invisible'||!reveal.nameKnown||!reveal.utilityKnown)return {known:false};
+    const selected=resolveEntityPresentation(ctx,'enhancement',owner.id);
+    return {known:true,theme:selected?selected.theme??undefined:enh.theme};
   }
   const spot=game.world.spots.get(owner.id);
   if(!spot||spot.areaId!==view.currentAreaId)return {known:false};

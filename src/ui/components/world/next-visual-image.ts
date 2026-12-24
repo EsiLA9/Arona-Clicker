@@ -4,7 +4,7 @@ import { safeImageUrl } from '../../presentation/next-surfaces';
 export interface NextVisualCandidate {picId:string;opacity:number}
 export interface NextVisualSource {
   part:string;
-  entity:{kind:'area'|'spot';id:string};
+  entity:{kind:'area'|'spot'|'enhancement';id:string};
   candidates:readonly NextVisualCandidate[];
 }
 export interface NextReadyImage extends NextVisualCandidate {url:string}

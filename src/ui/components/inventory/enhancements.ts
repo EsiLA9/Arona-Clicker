@@ -152,7 +152,7 @@ export function renderEnhancementManager(ctx: UIContext): string {
         <div class="mini-card-foot">
           <span class="mini-yield" data-next-ink="muted">${ctx.escapeHtml(multiplier || '—')} · ${ctx.escapeHtml(attachLabel(ctx, enh))}</span>
           <div class="mini-actions">
-            <button class="mini-action presentation-host-target" data-theme-host-id="card.action"${hostIntentAttributes('mini-action')} data-next-control-reentry="true" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-remove-enh="${enh.id}" title="从当前游戏移除该强化">${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content" data-next-ink="body">移除</span></button>
+            <button class="mini-action presentation-host-target" data-theme-host-id="card.action"${hostIntentAttributes('mini-action')} data-next-control-reentry="true" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-remove-enh="${ctx.escapeHtml(enh.id)}" ${enh.irreversible?'disabled':''} title="${enh.irreversible?'不可撤回':'从当前游戏移除该强化'}">${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content" data-next-ink="body">${enh.irreversible?'不可撤回':'移除'}</span></button>
           </div>
         </div>
       </article>`;

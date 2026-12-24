@@ -5,6 +5,7 @@ import { getAreaReveal, getSpotReveal, getSpotYieldBreakdown } from '../tooltip/
 import { getForegroundInteractionStatus } from '../../workspace/foreground-interaction';
 import { travelErrorText } from '../shared/errors';
 import { buildNextVisualStacks,type NextVisualStack } from './next-visual-layers';
+import { nextEnhancementVisuals } from './next-area-enhancements';
 
 import type { PaymentOptionView } from '../../../arona-clicker/services/economy/payment-service';
 import type { SpotPaymentAction } from '../../../arona-clicker/contracts/world/spot-query';
@@ -34,7 +35,7 @@ export interface NextAreaModel {
   collectedMapBlocked?: boolean;
 }
 
-type ForegroundState = Pick<PanelState, 'conversationVariantId' | 'storyGate' | 'storyReplay' | 'workspace' | 'workspaceNavigation' | 'areaMapSession'> & Partial<Pick<PanelState,'nextAreaSpotId'>>;
+type ForegroundState = Pick<PanelState, 'conversationVariantId' | 'storyGate' | 'storyReplay' | 'workspace' | 'workspaceNavigation' | 'areaMapSession'> & Partial<Pick<PanelState,'nextAreaSpotId'|'rightTab'>>;
 
 function gateText(reason: 'StoryBlocked' | 'ChoicePending' | 'ConfirmationPending' | 'Busy'): string {
   switch (reason) {
@@ -113,7 +114,9 @@ export function buildNextAreaModel(ctx: UIContext, state: ForegroundState, optio
       : !owned && info.stage !== 'purchaseable' ? '尚未解锁' : !levelConditionMet ? '升级条件未满足'
         : options.some(option=>option.status==='available') ? undefined
           : options.some(option=>option.status==='insufficient') ? '支付材料不足' : '支付条件未满足';
-    result.sources.push(...buildNextVisualStacks(ctx,{kind:'spot',id:spot.id},utilityKnown?(display?display.theme:spot.theme):undefined,state.nextAreaSpotId===id?'active':'default'));
+    const stacks=buildNextVisualStacks(ctx,{kind:'spot',id:spot.id},utilityKnown?(display?display.theme:spot.theme):undefined,state.nextAreaSpotId===id?'active':'default');
+    result.sources.push(...stacks);
+    if(wants('center')&&(!state.nextAreaSpotId||state.nextAreaSpotId===spot.id))for(const stack of stacks)result.sources.push({...stack,part:(state.nextAreaSpotId?'spot-detail:':'spot-gallery:')+spot.id});
     result.spots.push({
       id,
       name: nameKnown ? display?.name ?? spot.name : '未知设施',
@@ -143,5 +146,6 @@ export function buildNextAreaModel(ctx: UIContext, state: ForegroundState, optio
       if (index >= 0) { result.collectedMapIndex = index; result.collectedMapBlocked = mapBlocked; }
     }
   }
+  if(wants('right')&&state.rightTab==='enh')result.sources.push(...nextEnhancementVisuals(ctx));
   return result;
 }

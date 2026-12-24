@@ -31,3 +31,9 @@
 复用 UIContext、正式查询与 Controller 命令，保留经典流和单个 Click。遵循现有 UI 约定、frontend-design 和项目测试流程。不改原型、编辑器、Gameplay B 或存档结构，不重新实现业务。保持 Legacy 显式选择及未迁移页面回退。未覆盖的功能须留可达路径。
 
 任务按编号连续施工，中间版本保留可运行入口。每项按影响运行 npm test 相关回归并填写施工记录；每组结束从真实 /game 操作并给出截图、复现路径、剩余回退和未验项。临时证据放 .test-artifacts/。修复阻断后交负责人体验，不要求每个 Task 重跑全套。
+
+## 施工与人工验收
+
+正式实现已进入待人工验收。入口：`npm run dev` → `/game` → 夏莱普通聊天切到 Next；右栏切强化，查看缺口/支付/已购管理和全局选择（原服务返回），左 AreaHero 进入当前设施图册，任意卡身打开共同 Spot 详情，查看真实收益、等级、条件及服务，再返回列表和聊天。切资料室或空天台确认归属。完整入口与信息来源见 [[ai/initiatives/next-area-services/services]]。
+
+实际 Chrome 十四阶段 + 选中 hover 对照见 `.test-artifacts/game-area-services-final.json/.log` 与同前缀 15 张 PNG。首次 7 套 27/27；关键修订后正式 npm test 3 套 11/11，TypeScript --noEmit 通过。原强化管理/全局选择、招募、未迁移服务继续走既有入口；本轮没有触及原型、编辑器、Gameplay B 或存档，也未对每个未迁移服务/设备逐项进行真实浏览器验收。

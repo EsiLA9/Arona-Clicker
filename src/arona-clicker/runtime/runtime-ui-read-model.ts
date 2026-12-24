@@ -181,7 +181,7 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
       return catalogTableKeys.has(table) && source.registry[table as typeof definitionTables[number]].has(key);
     },
     ...methods(() => source, 'getView', 'getAchievementView', 'availableAreaIds', 'reachableAreaIds', 'getAreaTravelStatus',
-      'getStoryView', 'getDevLogs', 'getOperationObservations', 'getOperationObservation', 'getRecentCommerce'),
+      'getStoryView', 'getDevLogs', 'getOperationObservations', 'getOperationObservation', 'getRecentCommerce', 'getEnhancementPurchaseQuote'),
     areaMap: methods(() => source.areaMap, 'getCollectedMapEntries', 'getAreaInfo', 'getEntryView', 'getView', 'getNodeView'),
     runtimeContentBrowser: methods(() => source.runtimeContentBrowser, 'getView', 'listDefinitions', 'getDefinition',
       'getReferences', 'getEntityRelations', 'getResourceRelations'),

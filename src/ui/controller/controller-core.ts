@@ -108,7 +108,7 @@ export function refreshLight(ctrl: UIController): void {
   ctrl.applyUIBehavior('spot.click', '*', 'tick.click-availability');
   // Price/shortage/ability to buy are settled facts too. Refresh only the retained
   // Next right ledger at the existing 1 Hz UI cadence; chat and unchanged nodes remain.
-  if (!areaMapActive && ctrl.isNextAreaPageMounted()) ctrl.refreshMountedNextGamePage(undefined, ctrl.panelState.nextAreaSpotId?['right','center']:['right'],true);
+  if (!areaMapActive && ctrl.isNextAreaPageMounted()) ctrl.refreshMountedNextGamePage(undefined, ctrl.panelState.workspaceNavigation?.current.kind==='area'?['right','center']:['right'],true);
 }
 
 /**
@@ -120,6 +120,7 @@ export function resetSessionPanel(ctrl: UIController): void {
   ctrl.areaMaps.release();
   ctrl.endEditorSession();
   ctrl.panelState.nextAreaSpotId=undefined;
+  ctrl.panelState.nextAreaEnhancementId=undefined;ctrl.panelState.nextAreaEnhancementFeedback=undefined;
   ctrl.panelState.workspaceNavigation = createWorkspaceNavigation();
   ctrl.panelState.leftTab = 'area';
   ctrl.panelState.centerTab = 'chat';

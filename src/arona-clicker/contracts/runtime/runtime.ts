@@ -437,6 +437,7 @@ export interface GameReadModel {
   readonly userThemeService: Pick<UserThemeService, 'get' | 'capability'>;
   readonly story: StoryQueryPort;
   readonly spot: SpotQueryPort;
+  getEnhancementPurchaseQuote(enhancementId:string): import('../economy/payment').PaymentAuthorization|null;
   /** Read-only Gameplay B projection; excludes EventRun and all mutation commands. */
   readonly operationEntry: OperationViewQuery;
   /** Detached read-only MapRun and current Encounter projection. */

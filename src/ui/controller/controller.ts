@@ -154,6 +154,7 @@ import { renderConversationBody } from '../components/character/contacts';
 import { renderSpotCard } from '../components/shared/production';
 import { getSpotReveal } from '../components/tooltip/tooltip';
 import { renderEnhancementCard, visibleEnhancementCardIds } from '../components/inventory/enhancements';
+import { nextVisibleEnhancementIds } from '../components/world/next-area-enhancements';
 import { renderShopWorkspace } from '../components/inventory/shop';
 import { renderOperationWorkspace } from '../components/operation/operation-workspace';
 import { renderMapWorkspace } from '../components/map/map-workspace';
@@ -1144,6 +1145,7 @@ export class UIController {
 
   /** 将强化卡片按元素刷新；可见卡片集合变化时回退右 Panel。 */
   refreshCurrentEnhancementCards(reason: string): boolean {
+    if(this.isNextAreaPageMounted())return this.refreshMountedNextGamePage(undefined,['right','center'],true);
     const currentInit = this.game.getView().activeInit;
     const columns = this.visibleColumnEntries('enhancements');
     if (!columns.length) return false;
@@ -1185,9 +1187,10 @@ export class UIController {
         if(this.game.reachableAreaIds().includes(id))return this.refreshMountedNextGamePage(undefined,['left']);
         return true;
       }
+      if(kind==='enhancement')return this.refreshMountedNextGamePage(undefined,['right']);
       if(kind==='spot'){
         if(this.game.world.spots.get(id)?.areaId!==this.game.getView().currentAreaId)return true;
-        return this.refreshMountedNextGamePage(undefined,this.panelState.nextAreaSpotId===id?['right','center']:['right']);
+        return this.refreshMountedNextGamePage(undefined,['right','center']);
       }
     }
     const workspace = this.panelState.workspace;
@@ -4630,7 +4633,7 @@ hasUnsubmittedAuthorInput(): boolean {
     if (returnLocation) {
       this.panelState.leftTab = returnLocation.leftTab;
       this.panelState.centerTab = returnLocation.centerTab;
-      this.panelState.rightTab = returnLocation.rightTab;
+      if(!this.isNextAreaPageMounted()||!['spot','enh'].includes(this.panelState.rightTab))this.panelState.rightTab = returnLocation.rightTab;
       this.panelState.selectedVariantId = returnLocation.selectedVariantId;
       this.panelState.conversationVariantId = returnLocation.conversationVariantId;
     }
@@ -4926,6 +4929,7 @@ hasUnsubmittedAuthorInput(): boolean {
   private mountedPageNavigation?:Pick<PanelState,'service'|'workspace'|'workspaceNavigation'|'leftTab'|'centerTab'|'rightTab'|'selectedVariantId'|'conversationVariantId'|'nextAreaSpotId'>;
   private editorNextPreference=false;
   private mountedNextPage?:NextGamePageScope;
+  private nextPlayResume?:{scene:NextPlayScene;scrolls:Map<string,number>};
   get gamePageRenderer(){return this.mountedGamePage?.renderer??'legacy';}
   get preferredNextTheme():boolean{return this.activeEditorTheme()?this.editorNextPreference:this.gamePagePreference==='next';}
   isNextAreaPageMounted():boolean {
@@ -4947,6 +4951,15 @@ hasUnsubmittedAuthorInput(): boolean {
         return;
       }
     }
+    if((route.kind==='game'||route.kind==='area')&&state.nextAreaEnhancementId&&
+      !nextVisibleEnhancementIds(createUIContext(this.game)).includes(state.nextAreaEnhancementId)){
+      state.nextAreaEnhancementId=undefined;state.nextAreaEnhancementFeedback=undefined;
+    }
+    const resume=this.nextPlayResume;
+    if(resume&&(route.kind==='game'||route.kind==='area')){
+      if(resume.scene.owner!==this.nextGameOwner()||resume.scene.areaId!==areaId)this.nextPlayResume=undefined;
+      else if(route.kind==='area'&&!state.nextAreaSpotId&&resume.scene.mode==='area')state.nextAreaSpotId=resume.scene.focusId||undefined;
+    }
     const spotId=state.nextAreaSpotId;
     if(spotId){
       const spot=this.game.world.spots.get(spotId);
@@ -4958,9 +4971,29 @@ hasUnsubmittedAuthorInput(): boolean {
   private bindNextAreaActions(root:HTMLElement):()=>void {
     if(!root.hasAttribute('data-next-area-page'))return ()=>{};
     const click=(event:MouseEvent)=>{
-      const el=event.target instanceof Element?event.target.closest<HTMLButtonElement>('button[data-next-spot-focus],button[data-next-spot-back],button[data-workspace-navigation="contacts"],button[data-next-legacy-tool]'):null;
+      const el=event.target instanceof Element?event.target.closest<HTMLButtonElement>('button[data-next-spot-focus],button[data-next-spot-back],button[data-workspace-navigation="contacts"],button[data-next-legacy-tool],button[data-next-area-right-tab],button[data-next-enhancement-open]'):null;
       if(!el||!root.contains(el)||!el.isConnected||el.disabled||el.getAttribute('aria-disabled')==='true')return;
       const route=resolveAppRoute(this.panelState);
+      if(el.dataset.nextAreaRightTab){
+        const tab=el.dataset.nextAreaRightTab,scope=this.mountedNextPage;
+        if((tab!=='spot'&&tab!=='enh')||this.panelState.rightTab===tab)return;
+        const scroll=root.querySelector<HTMLElement>('[data-next-area-right-scroll]');
+        if(scope?.scene&&scroll)scope.scrolls.set(nextPlayScrollKey(scope.scene,scroll.dataset.uiScrollKey!),scroll.scrollTop);
+        this.panelState.rightTab=tab;
+        this.refreshMountedNextGamePage(undefined,['right']);
+        const updated=root.querySelector<HTMLElement>('[data-next-area-right-scroll]');
+        if(updated&&scope?.scene)updated.scrollTop=scope.scrolls.get(nextPlayScrollKey(scope.scene,updated.dataset.uiScrollKey!))??0;
+        scope?.motion?.playLocal(updated);return;
+      }
+      if(el.dataset.nextEnhancementOpen){
+        const id=el.dataset.nextEnhancementOpen;
+        if(this.panelState.rightTab!=='enh'||!nextVisibleEnhancementIds(createUIContext(this.game)).includes(id))return;
+        this.panelState.nextAreaEnhancementId=this.panelState.nextAreaEnhancementId===id?undefined:id;
+        this.panelState.nextAreaEnhancementFeedback=undefined;
+        this.refreshMountedNextGamePage(undefined,['right']);
+        this.mountedNextPage?.motion?.playLocal(root.querySelector<HTMLElement>('[data-next-enhancement-detail]'));
+        return;
+      }
       if(el.hasAttribute('data-next-spot-back')){
         if(route.kind==='area'&&this.panelState.nextAreaSpotId){this.panelState.nextAreaSpotId=undefined;this.render();}
         return;
@@ -4969,7 +5002,7 @@ hasUnsubmittedAuthorInput(): boolean {
         if(route.kind==='area')this.returnFromAreaWorkspace();
         const tool=el.dataset.nextLegacyTool;
         if(tool==='log')this.panelState.centerTab='log';
-        else if(['enh','character','other'].includes(tool))this.panelState.rightTab=tool;
+        else if(['character','other'].includes(tool))this.panelState.rightTab=tool;
         else return;
         this.render();return;
       }
@@ -5058,6 +5091,7 @@ hasUnsubmittedAuthorInput(): boolean {
         this.scroll.captureChat(root);this.scroll.releaseChat(root);
       }
       if(changes.areaChanged){
+        this.panelState.nextAreaEnhancementId=undefined;this.panelState.nextAreaEnhancementFeedback=undefined;
         this.closeNextPagePortal(scope);
         this.themeTool.retireGamePagePreview();
         scope.recipe=undefined;scope.palette=undefined;scope.cache.clear();
@@ -5144,6 +5178,11 @@ hasUnsubmittedAuthorInput(): boolean {
   private retireNextGamePage():void {
     const scope=this.mountedNextPage;
     if(!scope)return;
+    if(this.gamePagePreference==='next'&&scope.scene&&scope.root){
+      for(const node of scope.root.querySelectorAll<HTMLElement>('[data-ui-scroll-key]'))
+        scope.scrolls.set(nextPlayScrollKey(scope.scene,node.dataset.uiScrollKey!),node.scrollTop);
+      this.nextPlayResume={scene:scope.scene,scrolls:new Map(scope.scrolls)};
+    }
     scope.disposeHud?.();scope.disposeHud=undefined;scope.disposeAreaActions?.();scope.disposeAreaActions=undefined;
     this.closeNextPagePortal(scope);
     scope.motion?.dispose();scope.motion=undefined;
@@ -5182,6 +5221,13 @@ hasUnsubmittedAuthorInput(): boolean {
       nextScope.root=nextRoot;nextScope.disposeHud=bindNextGameHud(nextRoot);nextScope.disposeAreaActions=this.bindNextAreaActions(nextRoot);
       if(isNextPlayPage(page)){
         nextScope.scene=nextPlayScene(nextScope.ownerKey,this.game.getView().currentAreaId,page.route,this.panelState);
+        const resume=this.nextPlayResume;
+        this.nextPlayResume=undefined;
+        if(resume&&resume.scene.owner===nextScope.scene.owner&&resume.scene.areaId===nextScope.scene.areaId){
+          for(const [key,value] of resume.scrolls)nextScope.scrolls.set(key,value);
+          for(const node of nextRoot.querySelectorAll<HTMLElement>('[data-ui-scroll-key]'))
+            node.scrollTop=nextScope.scrolls.get(nextPlayScrollKey(nextScope.scene,node.dataset.uiScrollKey!))??0;
+        }
         nextScope.motion=new NextPlayMotion(nextRoot);
         let appearance:ReturnType<NextPlayMotion['capture']>;
         nextScope.visual=new NextAreaVisualRuntime(nextRoot,{

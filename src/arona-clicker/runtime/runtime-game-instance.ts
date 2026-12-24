@@ -833,6 +833,7 @@ export class GameInstance {
   get items(): ItemService { return this.itemService; }
   /** 强化门面：购买 / 移除 / 诊断。 */
   get enhancements(): EnhancementService { return this.enhancementService; }
+  getEnhancementPurchaseQuote(id:string){return this.enhancementService.getPurchaseQuote(id);}
   /** Chara 头像-人名对门面。 */
   get charaProfiles(): CharaProfileService { return this.charaProfileService; }
   /** 图片资产门面。 */

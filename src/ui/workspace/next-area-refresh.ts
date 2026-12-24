@@ -64,18 +64,38 @@ function patchAreaSections(current:HTMLElement,next:HTMLElement,update:NextPageR
   }
   return false;
 }
+function patchEnhancementRow(old:HTMLElement,row:HTMLElement,update:NextPageRefresh):HTMLElement{
+  const head=old.querySelector<HTMLElement>('.next-area-enh-head'),nextHead=row.querySelector<HTMLElement>('.next-area-enh-head');
+  if(!head||!nextHead)return patchUnit(old,row,update);
+  for(const attr of ['data-next-visual-owner-kind','data-next-visual-owner-id','data-next-visual-owner-host']){
+    if(old.getAttribute(attr)!==row.getAttribute(attr))return patchUnit(old,row,update);
+  }
+  patchUnit(head,nextHead,update);
+  const detail=old.querySelector<HTMLElement>('.next-area-enhancement-detail'),target=row.querySelector<HTMLElement>('.next-area-enhancement-detail');
+  if(detail&&target)patchUnit(detail,target,update);
+  else if(detail){update.beforeRemove(detail);detail.remove();}
+  else if(target){old.append(target);update.bindRegion(target);}
+  return old;
+}
 function patchRightLedger(current:HTMLElement,next:HTMLElement,update:NextPageRefresh):boolean{
-  const list=current.querySelector<HTMLElement>('.next-area-facilities'), target=next.querySelector<HTMLElement>('.next-area-facilities');
+  const list=current.querySelector<HTMLElement>('.next-area-facilities,.next-area-enhancements'), target=next.querySelector<HTMLElement>('.next-area-facilities,.next-area-enhancements');
   const header=current.querySelector<HTMLElement>('.next-area-facility-tabs'), nextHeader=next.querySelector<HTMLElement>('.next-area-facility-tabs');
   const resources=current.querySelector<HTMLElement>('.resource-bar'), nextResources=next.querySelector<HTMLElement>('.resource-bar');
-  if(!list||!target||!header||!nextHeader||!resources||!nextResources)return false;
+  const scroll=current.querySelector<HTMLElement>('[data-next-area-right-scroll]'),nextScroll=next.querySelector<HTMLElement>('[data-next-area-right-scroll]');
+  if(!list||!target||!header||!nextHeader||!resources||!nextResources||!scroll||!nextScroll)return false;
   patchUnit(header,nextHeader,update);patchUnit(resources,nextResources,update);
+  scroll.dataset.uiScrollKey=nextScroll.dataset.uiScrollKey;
+  const tools=scroll.querySelector<HTMLElement>('.next-area-enh-tools'),nextTools=nextScroll.querySelector<HTMLElement>('.next-area-enh-tools');
+  if(tools&&nextTools)patchUnit(tools,nextTools,update);
+  else if(tools){update.beforeRemove(tools);tools.remove();}
+  else if(nextTools){scroll.append(nextTools);update.bindRegion(nextTools);}
+  if(list.className!==target.className){update.beforeRemove(list);list.replaceWith(target);update.bindRegion(target);return true;}
   const key=(node:HTMLElement)=>node.dataset.uiKey??'empty';
   const existing=new Map([...list.children].map(node=>[key(node as HTMLElement),node as HTMLElement]));
   for(const [index,row] of ([...target.children] as HTMLElement[]).entries()){
     const id=key(row), old=existing.get(id);existing.delete(id);
     let live=row;
-    if(old)live=patchUnit(old,row,update);
+    if(old)live=row.matches('.next-area-enh-row')?patchEnhancementRow(old,row,update):patchUnit(old,row,update);
     else{list.append(row);update.bindRegion(row);}
     if(list.children[index]!==live)list.insertBefore(live,list.children[index]??null);
   }
@@ -175,16 +195,7 @@ function patchCenterFacts(root:HTMLElement,ctx:UIContext,model:NextAreaModel,upd
   if(expectedMap!==undefined?(mapButtons.length!==1||(mapButtons[0].dataset.areaMapOpen??mapButtons[0].dataset.areaMapOpenCollected)!==expectedMap):mapButtons.length!==0)return false;
   setDisabled(mapButtons[0],model.map?.blocked??!!model.collectedMapBlocked);
   const spot=model.spots.find(s=>s.id===update.state.nextAreaSpotId);
-  if(spot){
-    const detail=center.querySelector<HTMLElement>('.next-area-spot-detail');
-    if(!detail||detail.dataset.nextDetailShape!==facilityFactShape(ctx,spot)||detail.querySelector('[data-map-entry-open],[data-operation-entry]'))return false;
-    const card=detail.querySelector<HTMLElement>('[data-ui-spot-card]');
-    if(!card)return false;
-    setText(card.querySelector('.mini-card-title'),spot.name);
-    if(spot.owned&&spot.level!==undefined)setText(card.querySelector('.mini-status'),'Lv.'+spot.level);
-    if(spot.utilityKnown)setText(card.querySelector('.mini-yield'),facilityOutput(ctx,spot)||'产出 无持续产出');
-    return true;
-  }
+  if(spot)return false; // detailed growth uses the formal read-only preview and scoped patch
   const services=[...center.querySelectorAll<HTMLButtonElement>('[data-next-spot-focus]')];
   const stories=[...center.querySelectorAll<HTMLButtonElement>('[data-area-story-accept]')];
   if(services.length!==model.spots.length||services.some((b,i)=>b.dataset.nextSpotFocus!==model.spots[i].id)

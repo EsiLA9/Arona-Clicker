@@ -190,12 +190,15 @@ export function openEnhancementManager(ctrl: UIController): void {
     // 弹窗位于 body（不在 #app 内），此处动态绑定移除按钮
     modal.querySelectorAll<HTMLButtonElement>('[data-remove-enh]').forEach(btn => {
       btn.addEventListener('click', () => {
+        if(btn.disabled||!btn.isConnected)return;
         const enhId = btn.dataset.removeEnh!;
         const removed = ctrl.commands.removeEnhancement(enhId);
         if (removed) {
+          if(ctrl.panelState.nextAreaEnhancementFeedback?.id===enhId)ctrl.panelState.nextAreaEnhancementFeedback=undefined;
           const enh = ctrl.game.registry.enhancements.get(enhId);
           ctrl.toast.show(`已移除强化 <b>${enh?.name ?? enhId}</b>`, 'info');
         }
+        else ctrl.toast.show('无法移除该强化（不可撤回或当前状态已变化）','error');
         render(); // 刷新弹窗内容
       });
     });

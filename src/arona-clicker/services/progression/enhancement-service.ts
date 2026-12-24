@@ -35,6 +35,20 @@ export interface EnhancementServiceOptions {
 export class EnhancementService {
   constructor(private readonly opts: EnhancementServiceOptions) {}
 
+  /** Same wallet and decimal authorization as purchase, without consumption. */
+  getPurchaseQuote(enhancementId:EnhancementId): PaymentAuthorization|null {
+    const definition=this.opts.registry.enhancements.get(enhancementId);
+    if(!definition)return null;
+    try{return this.quotePayment(definition,this.opts.getState());}
+    catch{return null;}
+  }
+  private quotePayment(definition:NonNullable<ReturnType<Registry['enhancements']['get']>>,state:PlayerState):PaymentAuthorization{
+    const rows = (definition.price ?? []).map((row, index) => paymentRow({
+      account: resourceAccount(this.opts.registry, row.resourceId), lineId: `enhancement.price.${index}`, quantity: 1,
+      origin: 'price', flow: 'debit',
+    }, row.amount));
+    return this.opts.mutations.authorizePayment(rows,state);
+  }
   /**
    * 购买并激活一个 Enhancement（可达性层）。
    * 前置校验：存在 → 可见 → 解锁条件满足 → 资源充足 → 未重复获得。
@@ -49,11 +63,7 @@ export class EnhancementService {
         if (state.unlockedEnhancements.includes(enhancementId)) return deny('AlreadyOwned');
         if (!this.opts.getVisibility().enhancements[enhancementId]) return deny('NotVisible');
         if (!unlockMet(definition.revealTriggers, condition => this.opts.conditionSystem.evaluateExpr(condition, state))) return deny('ConditionNotMet');
-        const rows = (definition.price ?? []).map((row, index) => paymentRow({
-          account: resourceAccount(this.opts.registry, row.resourceId), lineId: `enhancement.price.${index}`, quantity: 1,
-          origin: 'price', flow: 'debit',
-        }, row.amount));
-        const payment = this.opts.mutations.authorizePayment(rows, state);
+        const payment = this.quotePayment(definition,state);
         if (!payment.payable) return deny('InsufficientResource');
         this.opts.mutations.applyAuthorizedPayment(payment);
         if (!this.opts.mutations.addEnhancement(enhancementId)) throw new Error('EnhancementGrantConflict');

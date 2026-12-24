@@ -12,7 +12,7 @@ export interface NextVisualLayer extends Omit<ResolvedLayer,'paint'|'id'> {
 }
 export interface NextVisualStack {
   part:string;
-  entity:{kind:'area'|'spot';id:string};
+  entity:{kind:'area'|'spot'|'enhancement';id:string};
   source:string;
   hostId:string;
   opacity:number;
@@ -111,7 +111,7 @@ function resolveStack(part:string,entity:Entity,theme:ThemeDef|null|undefined,co
   const ordered=authoredLayers(surface.base,patch,issue);
   const layers:NextVisualLayer[]=[];
   for(const layer of ordered){
-    const geometry=normalizeLayerGeometry(layer,issue,source+'/'+layer.id,entity.kind==='spot'?'contain':'cover');
+    const geometry=normalizeLayerGeometry(layer,issue,source+'/'+layer.id,entity.kind==='area'?'cover':'contain');
     if(!geometry||geometry.opacity===0)continue;
     const paint=layer.paint;
     if(paint.kind==='image'&&!isPicRef(paint.picId)&&!(isDirectUrl(paint.picId)&&safeImageUrl(paint.picId))){
@@ -144,5 +144,5 @@ export function buildNextVisualStacks(ctx:UIContext,entity:Entity,theme:ThemeDef
   return entity.kind==='area'?
     [resolveStack('area-cover',entity,theme,compiled,['left.panel','global'],diagnostics,'default'),
      resolveStack('area-panorama',entity,theme,compiled,['centerPanel.area.main','left.panel','global'],diagnostics,'default')]:
-    [resolveStack('spot:'+entity.id,entity,theme,compiled,['card','global'],diagnostics,state)];
+    [resolveStack(entity.kind+':'+entity.id,entity,theme,compiled,['card','global'],diagnostics,state)];
 }

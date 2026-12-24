@@ -5,9 +5,15 @@ import type { NextPagePart } from '../../workspace/game-page-renderers';
 import { renderNextGameHud } from '../shared/next-game-hud';
 import { renderChatContent } from '../../columns/chat-content';
 import { renderResourceStrip } from '../shared/header';
-import { renderSpotCard, renderSpotServiceActions } from '../shared/production';
+import { renderSpotServiceActions } from '../shared/production';
 import { buildNextAreaModel, type NextAreaSpot } from './next-area-model';
+import { renderNextAreaEnhancements } from './next-area-enhancements';
 import { formatEconomyAmount } from '../tooltip/economy-format';
+import { getSpotReveal,conditionMet,describeCondition } from '../tooltip/tooltip';
+import { renderGrowth } from '../tooltip/spot-growth-detail';
+import { unlockCondition,existenceCondition } from '../../../engine/visibility/reveal';
+import { buildConditionView,renderConditionTree } from '../../presentation/condition-presentation';
+import { renderEntityPresentationOptions } from '../presentation/entity-presentation';
 
 type Model = ReturnType<typeof buildNextAreaModel>;
 const paths = {
@@ -90,7 +96,7 @@ function renderPurchase(ctx:UIContext,spot:NextAreaSpot):string {
   return `<div class="next-area-facility-purchase"><button type="button" class="next-area-small next-area-facility-price" data-upgrade="${e(spot.id)}" aria-label="${e(facts.text)}"${disabled(!facts.enabled)}><span>${e(facts.text)}</span></button><small class="next-area-facility-shortage"${facts.detail?'':' hidden'}>${e(facts.detail??'')}</small></div>`;
 }
 export function facilityOutput(ctx:UIContext,spot:NextAreaSpot):string {
-  return spot.outputs?.length?'产出 '+spot.outputs.map(row=>ctx.formatNumber(row.amount)+' '+ctx.nameOf('resource',row.resource)+'/t').join(' · '):'';
+  return spot.outputs?.length?'产出 '+spot.outputs.map(row=>formatEconomyAmount(row.amount)+' '+ctx.nameOf('resource',row.resource)+'/t').join(' · '):'';
 }
 /** A service structure can change on unlock/conditions, independently of price. */
 export function facilityServiceStamp(ctx:UIContext,spot:NextAreaSpot):string {
@@ -119,18 +125,74 @@ export function renderFacilityRow(ctx:UIContext,model:Model,state:PanelState,spo
   </article>`;
 }
 function renderRight(ctx:UIContext,model:Model,state:PanelState):string {
-  return `<header class="next-area-facility-tabs"><strong>生产设施</strong><button type="button" data-next-legacy-tool="enh">强化</button></header>
-    <div class="next-area-right-scroll" data-next-area-right-scroll data-ui-scroll-key="next-area-right">
+  const enh=state.rightTab==='enh';
+  return `<header class="next-area-facility-tabs" role="tablist" aria-label="区域服务"><button type="button" role="tab" data-next-area-right-tab="spot" aria-selected="${!enh}">生产设施</button><button type="button" role="tab" data-next-area-right-tab="enh" aria-selected="${enh}">强化</button></header>
+    <div class="next-area-right-scroll" data-next-area-right-scroll data-ui-scroll-key="${enh?'next-area-right-enh':'next-area-right'}">
       ${renderResourceStrip(ctx)}
-      <div class="next-area-facilities">${model.spots.map(spot=>renderFacilityRow(ctx,model,state,spot)).join('')||'<p class="next-area-empty">当前没有已揭示的设施</p>'}</div>
+      ${enh?renderNextAreaEnhancements(ctx,state,model.sources):`<div class="next-area-facilities">${model.spots.map(spot=>renderFacilityRow(ctx,model,state,spot)).join('')||'<p class="next-area-empty">当前没有已揭示的设施</p>'}</div>`}
     </div>`;
+}
+function spotIllustration(ctx:UIContext,spot:NextAreaSpot,part:'spot-gallery'|'spot-detail'):string{
+  const e=ctx.escapeHtml;
+  return `<span class="next-area-spot-art next-area-image-slot" data-next-image-part="${part}:${e(spot.id)}" data-next-image-entity="spot:${e(spot.id)}" data-next-image-fallback="${spot.utilityKnown?'device':'locked'}" aria-hidden="true"><span data-next-image-placeholder>${spot.utilityKnown?deviceArt:icon('lock')}</span></span>`;
+}
+function renderSpotGallery(ctx:UIContext,model:Model):string{
+  const e=ctx.escapeHtml;
+  return `<h3>这里的设施</h3><div class="next-area-spot-gallery">${model.spots.map(spot=>{
+    const output=facilityOutput(ctx,spot);
+    return `<article class="next-area-gallery-card" data-ui-key="gallery:${e(spot.id)}" ${visualOwner(ctx,'spot',spot.utilityKnown?spot.id:'','card')}>
+      <button type="button" class="next-area-gallery-open" data-next-spot-focus="${e(spot.id)}"${disabled(!model.overviewAllowed)}>
+        ${spotIllustration(ctx,spot,'spot-gallery')}
+        <span class="next-area-gallery-copy"><span class="next-area-gallery-title"><strong data-next-spot-name>${e(spot.name)}</strong>${spot.level===undefined?'':`<b data-next-spot-level>Lv.${spot.level}</b>`}</span>
+        <small class="next-area-gallery-desc">${e(spot.description||(spot.utilityKnown?'区域服务':'效用尚未揭示'))}</small>
+        <span class="next-area-gallery-bottom"><span data-next-gallery-output>${e(output||spot.status)}</span><span class="next-area-gallery-arrow">详情 ${icon('right')}</span></span></span>
+      </button>
+    </article>`;
+  }).join('')||'<p class="next-area-empty">这里目前没有已揭示的设施。</p>'}</div>`;
+}
+function renderSpotInspector(ctx:UIContext,model:Model,spot:NextAreaSpot):string{
+  const e=ctx.escapeHtml,def=ctx.game.world.spots.get(spot.id);
+  if(!def)return '<p class="next-area-empty">该设施已不存在。</p>';
+  const reveal=getSpotReveal(ctx,def);
+  const preview=spot.utilityKnown?ctx.game.spot.getGrowthPreview(spot.id):null;
+  const max=spot.utilityKnown?ctx.game.spot.getEffectiveMaxLevel(spot.id):undefined;
+  const services=spot.utilityKnown?renderSpotServiceActions(ctx,def,true):undefined;
+  const links=[services?.basic.trim(),services?.operation,services?.map].filter(Boolean).join('');
+  const condition=reveal.conditionKnown?renderConditionTree(buildConditionView(unlockCondition(def.revealTriggers)??existenceCondition(def.revealTriggers),{
+    nameOf:ctx.nameOf,formatNumber:ctx.formatNumber,style:'ui',evaluate:c=>conditionMet(c,ctx.game)
+  }),e,true):'';
+  const functionality=spot.utilityKnown?ctx.game.spotFunctionalitySystem.functionalitiesOf(def,ctx.game.state):[];
+  const rules=new Map<string,number>();
+  for(const fn of functionality.filter(fn=>fn.kind==='linearYield')){
+    const line='每级基础产出 '+formatEconomyAmount(fn.amountPerLevel??0)+' '+ctx.nameOf('resource',fn.resource??'')
+      +(fn.condition?' · '+describeCondition(fn.condition,ctx.nameOf):'');
+    rules.set(line,(rules.get(line)??0)+1);
+  }
+  const passiveRules=[...rules].map(([line,count])=>`<li>${e(line)}${count>1?' · '+count+' 条规则':''}</li>`).join('');
+  const tags=spot.utilityKnown?ctx.world.effectiveSpotTags(spot.id,ctx.game.state.spotTagOverrides):[];
+  const output=facilityOutput(ctx,spot);
+  return `<div class="next-area-spot-detail next-area-inspector" data-next-detail-id="${e(spot.id)}" data-next-detail-shape="${e(facilityFactShape(ctx,spot))}" ${visualOwner(ctx,'spot',spot.utilityKnown?spot.id:'','card')}>
+    <header class="next-area-inspector-head">
+      ${spotIllustration(ctx,spot,'spot-detail')}<div><small>区域设施 · ${e(spot.status)}</small><h2>${e(spot.name)} ${spot.level===undefined?'':`<b>Lv.${spot.level}</b>`}</h2>
+      ${spot.description?`<p>${e(spot.description)}</p>`:''}<strong class="next-area-inspector-output">${e(output||(spot.utilityKnown?'无持续产出':'效用尚未揭示'))}</strong></div>
+    </header>
+    <div class="next-area-inspector-actions">${renderPurchase(ctx,spot)}${links?`<fieldset class="next-area-facility-links"${disabled(!model.overviewAllowed)}>${links}</fieldset>`:''}</div>
+    ${max!==undefined?`<div class="next-area-inspector-line"><span>有效等级上限</span><strong>Lv.${max}</strong></div>`:''}
+    ${condition?`<section class="next-area-inspector-section"><h3>获取条件</h3>${condition}</section>`:''}
+    ${spot.utilityKnown?`<section class="next-area-inspector-section"><h3>实际持续产出</h3>
+      ${spot.outputs?.length?spot.outputs.map(row=>`<div class="next-area-inspector-line"><span>${e(ctx.nameOf('resource',row.resource))}</span><strong>${e(formatEconomyAmount(row.amount))} / Tick</strong></div>`).join(''):'<p>该设施没有持续产出，可查看其提供的服务。</p>'}
+      ${passiveRules?`<h4>已知生产规则</h4><ul>${passiveRules}</ul>`:''}</section>`:''}
+    ${preview?`<section class="next-area-inspector-section next-area-growth"><h3>成长与费用</h3>${renderGrowth(ctx,preview)}</section>`:''}
+    ${tags.length?`<section class="next-area-inspector-section"><h3>设施标签</h3>${tags.map(tag=>`<div class="next-area-inspector-line"><span>${e(ctx.world.tagNameForSpotTag?.(spot.id,tag)??ctx.world.tagName(tag))}</span><small>${e(ctx.world.tagDescriptionForSpotTag?.(spot.id,tag)??ctx.world.tagDescription(tag)??'')}</small></div>`).join('')}</section>`:''}
+    ${spot.utilityKnown?renderEntityPresentationOptions(ctx,'spot',spot.id):''}
+  </div>`;
 }
 function renderMiddle(ctx:UIContext,model:Model,state:PanelState,mode:'chat'|'area'):string {
   const e=ctx.escapeHtml,a=model.area,title=a?.name??'当前区域';
   if(mode==='chat')return `<div class="next-area-chat-title">${icon('chat')}<strong data-next-area-chat-title>${e(title)}</strong><small>区域会话</small>${button('会话记录','list','data-next-legacy-tool="log"')}</div>
     ${renderChatContent(ctx,state.chatEntries,state.chatTexts,ctx.game.story.getSendState(),state.sendGate??null,state.storyGate??null,state.openingBanner??null)}`;
   const spot=model.spots.find(row=>row.id===state.nextAreaSpotId);
-  const services=model.spots.length?`<h3>这里的设施</h3><div class="next-area-service-row">${model.spots.map(s=>button(e(s.name),'spot',`data-next-spot-focus="${e(s.id)}"`,!model.overviewAllowed)).join('')}</div>`:'';
+  const services=renderSpotGallery(ctx,model);
   const stories=model.stories.length?`<h3>待接取故事</h3><div class="next-area-stories">${model.stories.map(story=>`<div class="next-area-story"><strong>${e(story.title)}</strong>${button('接取','chat',`data-area-story-accept="${e(story.id)}"`,story.blocked)}</div>`).join('')}</div>`:'<p class="next-area-empty">这个区域目前没有待接取的故事。</p>';
   return `<div class="next-area-detail-scroll" data-next-area-detail-scroll data-ui-scroll-key="next-area-detail">
     <div class="next-area-mast" ${visualOwner(ctx,'area',a?.utilityKnown?a.id:'','centerPanel.area.main')}>${areaArt(ctx,a?.utilityKnown?a.id:'','area-panorama')}
@@ -138,7 +200,7 @@ function renderMiddle(ctx:UIContext,model:Model,state:PanelState,mode:'chat'|'ar
       <div class="next-area-mast-caption"><small>${e(a?.initName??'区域')}　/　区域手册</small><h2>${e(title)}</h2>${a?.description?`<p>${e(a.description)}</p>`:''}</div>
     </div>
     <div class="next-area-detail-body">${spot
-      ? `<div class="next-area-spot-detail" data-next-detail-shape="${e(facilityFactShape(ctx,spot))}" ${visualOwner(ctx,'spot',spot.utilityKnown?spot.id:'','card')}>${renderSpotCard(ctx,spot.id,false)||'<p class="next-area-empty">该设施暂无可展示内容。</p>'}</div>`
+      ? renderSpotInspector(ctx,model,spot)
       : services+stories}</div>
   </div>`;
 }

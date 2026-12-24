@@ -447,6 +447,11 @@ export function bindInventoryActions(ctrl: UIController, scope: ParentNode = ctr
           : `购买失败：${result.detail ? enhPurchaseErrorText[result.detail] : '请核对是否仍可购买'}`,
         result.status === 'indeterminate' ? 'info' : 'error');
       }
+      if(ctrl.isNextAreaPageMounted()&&ctrl.panelState.nextAreaEnhancementId===enhId){
+        ctrl.panelState.nextAreaEnhancementFeedback={id:enhId,text:result.status==='committed'
+          ?'已获得 · 实付 '+actualCharges(createUIContext(ctrl.game),result.result.payment)
+          :result.status==='indeterminate'?commerceUnknown(result):'购买失败：'+(result.detail?enhPurchaseErrorText[result.detail]:'请核对当前状态')};
+      }
       if (!ctrl.refreshCurrentEnhancementCards('enhancement-purchase') && !ctrl.refreshColumnContaining(button)) ctrl.refreshPanels(['right']);
     });
   });

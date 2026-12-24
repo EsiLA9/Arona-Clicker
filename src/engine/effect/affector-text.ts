@@ -10,8 +10,9 @@
 // 引擎层不耦合具体显示名服务。
 // ============================================================
 
-import type { Effect, ValueExpression, Value, ExtraValue, AffectorFlow } from '../types';
-import type { ConditionGroup } from '../types/expression';
+import type { Effect, ValueExpression, Value, ExtraValue } from '../types';
+import type { ZoneModifierDecl } from '../expression/tag-effect';
+import type { AffectorEffect } from '../contracts/affector';
 import type { ChatTextEffectValue } from '../contracts/chat-presentation';
 
 export type NameResolver = (type: string, id: string) => string;
@@ -165,17 +166,36 @@ export function describeEffect(effect: Effect, nameOf: NameResolver): string {
 /** 条件 → 文本（由调用方注入，引擎层不复制条件文案逻辑）。 */
 export interface DescribeOptions {
   /** 条件描述器（如 tooltip 的 describeCondition）。缺省 = 不展示条件前缀。 */
+  tagName?: (tag:import('../core/tag').TagPath)=>string;
   describeCondition?: (condition: import('../types').ConditionGroup) => string;
 }
 
+/** A Zone declaration is a real installed modifier, not an immediate Effect.
+ * Keep its scope, resource restriction and kind rather than pretending an empty
+ * effects array means no behavior. */
+export function describeZoneModifier(mod:ZoneModifierDecl,nameOf:NameResolver,opts:DescribeOptions={}):string{
+  const kinds={spot:'设施',area:'区域',init:'世界线',enhancement:'强化',global:'全局'} as const;
+  const target=mod.target.kind==='tag'?(opts.tagName?.(mod.target.tag)??mod.target.tag.join(' / '))+' 标签'
+    :mod.target.ref.kind==='global'?'全局':mod.target.ref.id==='*'?'全部'+kinds[mod.target.ref.kind]:nameOf(mod.target.ref.kind,mod.target.ref.id);
+  const scope=target+(mod.resource?' · '+nameOf('resource',mod.resource):'')+' 产出';
+  const value=typeof mod.value==='number'?String(mod.value):describeValueExpression(mod.value,nameOf);
+  switch(mod.category){
+    case 'flat':return scope+' 固定加成 '+value;
+    case 'mul':return scope+' ×'+value;
+    case 'custom':return scope+' 独立倍率 ×'+value;
+    case 'bound':return scope+' 限制 '+(mod.min!==undefined?'下限 '+mod.min:'')+(mod.min!==undefined&&mod.max!==undefined?' · ':'')+(mod.max!==undefined?'上限 '+mod.max:'');
+  }
+}
 /** Affector entry → 「【条件】效果1；效果2；每 Tick 资源 +v」。 */
 export function describeAffectorEntry(
-  entry: { condition?: ConditionGroup; effects: Effect[]; flows?: AffectorFlow[] },
+  entry: Pick<AffectorEffect,'condition'|'effects'|'flows'|'zoneModifiers'|'perTickEffects'>,
   nameOf: NameResolver,
   opts: DescribeOptions = {},
 ): string {
   const body = [
     ...entry.effects.map(effect => describeEffect(effect, nameOf)),
+    ...(entry.perTickEffects??[]).map(effect=>'每 Tick '+describeEffect(effect,nameOf)),
+    ...(entry.zoneModifiers??[]).map(mod=>describeZoneModifier(mod,nameOf,opts)),
     ...(entry.flows ?? []).map(flow =>
       `每 Tick ${nameOf('resource', flow.resource)} +${typeof flow.value === 'number' ? String(flow.value) : describeValueExpression(flow.value, nameOf)}`,
     ),
@@ -186,7 +206,7 @@ export function describeAffectorEntry(
 
 /** Affector pack → 每 entry 一行文本。 */
 export function describeAffectorPack(
-  pack: { entries: { id: string; condition?: ConditionGroup; effects: Effect[]; flows?: AffectorFlow[] }[] },
+  pack: { entries: Pick<AffectorEffect,'id'|'condition'|'effects'|'flows'|'zoneModifiers'|'perTickEffects'>[] },
   nameOf: NameResolver,
   opts: DescribeOptions = {},
 ): string[] {

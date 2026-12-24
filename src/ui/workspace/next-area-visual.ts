@@ -27,7 +27,7 @@ const signature=(stack:NextVisualStack)=>JSON.stringify([stack.entity,stack.sour
 const equalStamps=(a:ReadonlyMap<string,string>,b:ReadonlyMap<string,string>)=>a.size===b.size&&[...a].every(([key,value])=>b.get(key)===value);
 function colorOwner(node:HTMLElement):NextVisualColorOwner|undefined{
   const kind=node.dataset.nextVisualOwnerKind,id=node.dataset.nextVisualOwnerId,hostId=node.dataset.nextVisualOwnerHost;
-  return (kind==='area'||kind==='spot')&&id&&hostId?{kind,id,hostId}:undefined;
+  return (kind==='area'||kind==='spot'||kind==='enhancement')&&id&&hostId?{kind,id,hostId}:undefined;
 }
 function prepare(root:HTMLElement,ctx:UIContext,stacks:ReadonlyMap<string,NextVisualStack>):PaintPlan{
   const page=buildNextPagePaint(ctx),local=new Map<HTMLElement,Paint>(),colors=new Map<string,Paint>(),schemes=new Map<string,Scheme>();
