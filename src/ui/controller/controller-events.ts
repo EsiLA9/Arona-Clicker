@@ -258,7 +258,7 @@ export function bindEvents(ctrl: UIController): () => void {
         // Match the price/shortage projection to the same coalesced resource wave
         // as its balance. The retained ledger patches only the affected rows.
         if(ctrl.isNextPlayPageMounted())ctrl.refreshMountedNextGamePage(undefined,gates?['left','right']:['right'],true);
-        else if(ctrl.isNextPageMounted('shop'))ctrl.requestShopWorkspaceRefresh(['centerPanel.shop.catalog','rightPanel.shop.settlement'],'fact.shop-balance');
+        else if(ctrl.isNextPageMounted('shop'))ctrl.shopPage.refreshFacts('fact.shop-balance');
         else if(gates)ctrl.refreshCurrentAreaNav('resource-area-gates');
       }
     });

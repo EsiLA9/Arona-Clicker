@@ -7,7 +7,7 @@ import { Resource } from '../../src/arona-clicker/types/ids';
 import { Expr, value } from '../../src/engine/types';
 import { UIController } from '../../src/ui/controller/controller';
 import { renderShopWorkspace } from '../../src/ui/components/inventory/shop';
-import { ShopSession } from '../../src/ui/controller/shop-session';
+import { ShopSession } from '../../src/ui/pages/shop-session';
 import { createUIContext } from '../../src/ui/runtime/context';
 
 const controllers: { game: GameInstance; ui: UIController }[] = [];

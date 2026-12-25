@@ -3,10 +3,10 @@ import type { ModalManager } from '../interaction/modal';
 import type { GameCommands } from '../../arona-clicker/contracts/runtime/runtime';
 import type { ShopQueryPort } from '../../arona-clicker/contracts/economy/shop-query';
 import type { ToastLevel } from '../components/shared/toast';
-import type { CommerceLabels } from './commerce-feedback';
+import type { CommerceLabels } from '../controller/commerce-feedback';
 import type { ShopWorkspaceState } from '../workspace/workspace-state';
 import { escapeHtml } from '../runtime/context';
-import { commerceLedgerFeedback, commerceRejected, commerceUnknown } from './commerce-feedback';
+import { commerceLedgerFeedback, commerceRejected, commerceUnknown } from '../controller/commerce-feedback';
 import { installNextShopOffer, nextShopShownOffer } from '../components/inventory/next-shop-page';
 
 export interface ShopActionPort {
@@ -21,36 +21,37 @@ export interface ShopActionPort {
   flush():void;
   leave():void;
 }
-const hosts=['leftPanel.shop.feed','centerPanel.shop.catalog','rightPanel.shop.settlement'] as const;
+export const SHOP_REGION_HOST_IDS=['leftPanel.shop.feed','centerPanel.shop.catalog','rightPanel.shop.settlement'] as const;
 type Offer=NonNullable<ShopWorkspaceState['displayedOffer']>;
 /** A rendered offer owns exactly one explicit submission. No view re-quotes on click. */
 export function settleShownShopOffer(ctrl:ShopActionPort,w:ShopWorkspaceState,shown:Offer,owned:()=>boolean):void{
   if(w.checkoutSubmitting||w.checkoutUnconfirmed||shown.revision!==w.session.revision||!owned())return;
   const ctx=ctrl.labels();
+  const entries=ctrl.getShop(w.shopId)?.entries;
   w.checkoutSubmitting=true;
   try{
     const result=ctrl.checkout(shown.confirmation);
-    if(!owned())return;
+    // Formal settlement belongs to the original visit, not the DOM that submitted it.
+    // A synchronous observation may already have retired the originating root.
     if(result.status!=='committed'){
       if(shown.revision!==w.session.revision)return;
       const message=result.status==='indeterminate'?commerceUnknown(result):commerceRejected(ctx,'结算',result.reason,result.detail?.quote.payment);
       if(result.status==='indeterminate')w.checkoutUnconfirmed=message;
       w.feed.push({kind:'error',text:message});
-      ctrl.toast(escapeHtml(message),result.status==='indeterminate'?'info':'error');
+      if(owned())ctrl.toast(escapeHtml(message),result.status==='indeterminate'?'info':'error');
       return;
     }
     if(result.replayed)return;
     if(w.session.revision===shown.revision)w.session.clear();
-    const entries=ctrl.getShop(result.result.shopId)?.entries;
     const lines=result.result.lines.map(line=>`${entries?.find(entry=>entry.id===line.entryId)?.name??line.entryId} ×${line.quantity}`+
       (line.remaining===null?'':`（余量 ${line.remaining}）`));
     const warning=result.notificationWarnings.length?' · 部分表现未送达，交易已入账':'';
     const message=['购买完成',...lines,commerceLedgerFeedback(ctx,result.result.ledger)].join(' · ')+warning;
     w.feed.push({kind:'checkout',text:message});
-    ctrl.toast(escapeHtml(message),'success');
+    if(owned())ctrl.toast(escapeHtml(message),'success');
   }finally{
     w.checkoutSubmitting=false;
-    if(owned())try{ctrl.requestRefresh(hosts,'shop.checkout');ctrl.flush();}
+    if(owned())try{ctrl.requestRefresh(SHOP_REGION_HOST_IDS,'shop.checkout');ctrl.flush();}
     catch(error){ctrl.toast('交易结果已记录，但页面更新失败，请重新打开商店查看：'+escapeHtml(String(error)),'error');}
   }
 }
@@ -63,7 +64,7 @@ export function bindNextShopActions(ctrl:ShopActionPort,root:HTMLElement):()=>vo
   const owned=()=>!life.signal.aborted&&root.isConnected&&ctrl.root.contains(root)&&ctrl.currentShop()===w;
   const refresh=(reason:string)=>{
     if(!owned())return;
-    ctrl.requestRefresh(hosts,reason);
+    ctrl.requestRefresh(SHOP_REGION_HOST_IDS,reason);
     ctrl.flush();
   };
   const bad=()=>ctrl.toast('请输入 1 到 999 的整数件数。','error');

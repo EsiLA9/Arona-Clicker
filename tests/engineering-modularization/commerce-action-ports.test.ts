@@ -4,8 +4,8 @@ import {GameInstance} from '../../src/arona-clicker/runtime/runtime-game-instanc
 import {createGameCommands} from '../../src/arona-clicker/runtime/runtime-commands';
 import {defaultDatapack} from '../../src/arona-clicker/content/default-datapack';
 import {Resource} from '../../src/arona-clicker/types/ids';
-import {settleShownShopOffer,type ShopActionPort} from '../../src/ui/controller/controller-actions-shop';
-import {ShopSession} from '../../src/ui/controller/shop-session';
+import {settleShownShopOffer,type ShopActionPort} from '../../src/ui/pages/shop-actions';
+import {ShopSession} from '../../src/ui/pages/shop-session';
 import type {ShopWorkspaceState} from '../../src/ui/workspace/workspace-state';
 import {bindVariantTrainingActions,type VariantTrainingActionPort} from '../../src/ui/controller/controller-actions-variant-training';
 
@@ -39,6 +39,16 @@ it('consumes the original quote and never a stale cart revision without a UICont
     expect(checkout).toHaveBeenCalledTimes(1);expect(checkout).toHaveBeenCalledWith(live.confirmation);
     expect(game.state.inventory['base:item:energy_drink']).toBe(2);
     expect(session.lines()).toEqual([]);expect(w.feed[0].kind).toBe('checkout');expect(refresh).toHaveBeenCalledTimes(1);
+    session.setQuantity('energy-drink',1);
+    const late=offer();let mounted=true;
+    checkout.mockImplementationOnce(confirmation=>{const result=commands.checkoutShop(confirmation);mounted=false;return result;});
+    settleShownShopOffer(ports,w,late,()=>mounted);
+    expect(game.state.inventory['base:item:energy_drink']).toBe(3);
+    expect(session.lines()).toEqual([]);expect(w.feed).toHaveLength(2);expect(w.feed[1].kind).toBe('checkout');
+    expect(refresh).toHaveBeenCalledTimes(1);expect(toast).toHaveBeenCalledTimes(1);
+    mounted=true;settleShownShopOffer(ports,w,late,()=>mounted);
+    expect(checkout).toHaveBeenCalledTimes(2);
+
   }finally{game.dispose();}
 });
 

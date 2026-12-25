@@ -1,4 +1,4 @@
-import type { ShopSession } from '../controller/shop-session';
+import type { ShopSession } from '../pages/shop-session';
 import type { ShopConfirmation } from '../../arona-clicker/contracts/economy/shop-query';
 import type { ChatEntry, ChatTextEntry } from '../flow/flow-entry';
 import type { WorkspaceLocation } from './workspace-router';

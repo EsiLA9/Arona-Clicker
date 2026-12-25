@@ -1,17 +1,19 @@
+import { InventoryPageOwner } from '../pages/inventory';
+import { ShopPageOwner } from '../pages/shop';
 import { EditorApplication } from '../editor-application/application';
 
 import type { SelectorMountIdentity, SelectorNodeKind } from '../navigation/selector-contracts';
 import { NavigationCommit } from '../workspace/navigation-commit';
 import { resetPanelSessionState } from '../workspace/panel-state';
 import { refreshRecordAchievementGroups,renderAchievementGroups } from '../components/shared/service-workspace';
-import { type ShopActionPort } from "./controller-actions-shop";
+
 import { type GachaActionPort } from "./controller-actions-gacha";
 import { type GachaOfferPort } from "./controller-gacha-feedback";
 import { type VariantTrainingActionPort } from "./controller-actions-variant-training";
-import { type InventoryActionPort } from "./controller-actions-inventory";
+
 import { type AreaActionPort } from "./controller-actions-area";
 import { type SpotActionPort } from "./controller-actions-spot";
-import { createInventoryWorkspaceState } from "../utilities/inventory-view";
+
 import { type StoryActionPort } from "./controller-actions-story";
 import { runConfirmedStoryReplay } from "./story-replay-delivery";
 import { type ContactActionPort } from "./controller-actions-contacts";
@@ -19,7 +21,7 @@ import { bindContactsActions } from "./controller-actions-contacts";
 import { type GrowthActionPort } from "./controller-actions-growth";
 import { bindGrowthActions } from "./controller-actions-growth";
 import { bindCommerceEntries } from "./controller-actions-gacha";
-import { bindLegacyShopActions } from "./controller-actions-shop";
+
 import { nextContactBlocked } from "../components/character/next-contacts-page";
 import { patchCharacterCultivation } from "../components/character/character-cultivation";
 import { type AreaMapHost } from "../workspace/area-map-controller";
@@ -35,16 +37,16 @@ import { runtimeEditorHasUnsavedChanges } from "../runtime-editor/state";
 import { openAuthorDiagnosticReview } from "../workspace/author-diagnostic-review";
 import { type NextPageBindings } from "../workspace/game-page-contracts";
 import { bindNextAreaActions } from "./controller-actions-next-area";
-import { bindNextShopActions } from "./controller-actions-shop";
+
 import { bindNextGachaActions } from "./controller-actions-gacha";
-import { bindNextInventoryPage } from "./controller-actions-inventory";
+
 import { bindNextStoryWorkspace } from "../components/story/next-story-workspace";
 import { bindNextSettingsPage } from "../components/settings/next-settings-page";
 import { bindNextDatapackPage } from "../components/shared/next-datapack-page";
 import { bindNextSavesPage } from "./next-saves-actions";
 import { bindNextRecordsActions } from "../components/shared/next-records-page";
 import { bindNextAreaMapPositions } from "../components/map/next-area-map-page";
-import { bindNextShopPositions } from "../components/inventory/next-shop-page";
+
 import { bindNextGachaPositions } from "../components/character/next-gacha-page";
 
 
@@ -119,7 +121,7 @@ import { ModalManager } from '../interaction/modal';
 import { PopoverManager } from '../interaction/popovers';
 import { ChatStream } from '../presentation/chat-stream';
 import { ScrollManager } from '../interaction/scroll';
-import { workspaceColumnScrollTargets } from '../interaction/workspace-scroll';
+
 import { WorkspaceColumns, type ColumnToken } from '../workspace/workspace-columns';
 
 import { renderWorkspaceFrame, workspaceColumns, workspaceScope, columnInstanceId } from '../components/shared/workspace-frame';
@@ -143,7 +145,6 @@ import {
   type CommercePortalHost,
   openGachaModal as openGachaModalImpl,
   openSpotGachaModal as openSpotGachaModalImpl,
-  openSpotShopModal as openSpotShopModalImpl,
   bindGachaButtons as bindGachaButtonsImpl,
   openEnhancementManager as openEnhancementManagerImpl,
 } from './controller-modals';
@@ -163,7 +164,7 @@ import { bindTopBarActions,navigateFromTopbar,type TopbarActionPort } from './co
 import { bindThemeActions, type ThemeActionHost } from './controller-actions-theme';
 import { bindEntityPresentationActions, createEntityPresentationActions } from './controller-actions-presentation';
 import { bindStoryActions } from './controller-actions-story';
-import { bindInventoryActions } from './controller-actions-inventory';
+
 import { bindAreaActions, bindAreaTravelButton } from './controller-actions-area';
 import { bindSpotActions } from './controller-actions-spot';
 import { bindVariantTrainingActions } from './controller-actions-variant-training';
@@ -184,7 +185,7 @@ import { renderSpotCard } from '../components/shared/production';
 import { getSpotReveal } from '../components/tooltip/tooltip';
 import { renderEnhancementCard, visibleEnhancementCardIds } from '../components/inventory/enhancements';
 import { nextVisibleEnhancementIds } from '../components/world/next-area-enhancements';
-import { renderShopWorkspace } from '../components/inventory/shop';
+
 import { renderOperationWorkspace } from '../components/operation/operation-workspace';
 import { renderMapWorkspace } from '../components/map/map-workspace';
 import { renderMapEntryWorkspace } from '../components/map/map-entry-workspace';
@@ -222,11 +223,6 @@ import {
 } from '../workspace/workspace-router';
 
 
-const SHOP_REGION_HOST_IDS = [
-  'leftPanel.shop.feed',
-  'centerPanel.shop.catalog',
-  'rightPanel.shop.settlement',
-] as const;
 const OPERATION_WORKSPACE_REGION_HOST_ID = 'workspace.operation';
 const MAP_ENTRY_WORKSPACE_REGION_HOST_ID = 'workspace.map-entry';
 const MAP_WORKSPACE_REGION_HOST_ID = 'workspace.map';
@@ -380,18 +376,32 @@ const packPositions=createNextScrollMemory<object>();
 
 export class UIController {
   // Local composition roots: only scoped leaf ports leave the controller.
-  createShopActions():ShopActionPort {
-    const ctrl=this;
-  return {
-    root:ctrl.root, currentShop:()=>ctrl.panelState.workspace?.type==='shop'?ctrl.panelState.workspace:undefined,
-    labels:()=>({nameOf:createUIContext(ctrl.game).nameOf}),
-    checkout:confirmation=>ctrl.commands.checkoutShop(confirmation),
-    getShop:id=>ctrl.game.shopService.getShop(id),
-    availability:(shop,spot,entry)=>ctrl.game.shopService.availability(shop,spot,entry),
-    toast:(...args)=>ctrl.toast.show(...args), requestRefresh:(...args)=>ctrl.requestShopWorkspaceRefresh(...args),
-    flush:()=>ctrl.flushUIUpdates(), leave:()=>ctrl.disposeShopWorkspace(),
-  };
-}
+  readonly shopPage=this.createShopPage();
+  private createShopPage():ShopPageOwner{
+    const owner=this;
+    return new ShopPageOwner({
+      get root(){return owner.root;},read:()=>owner.game,
+      currentShop:()=>owner.panelState.workspace?.type==='shop'?owner.panelState.workspace:undefined,
+      checkout:confirmation=>owner.commands.checkoutShop(confirmation),labels:()=>({nameOf:createUIContext(owner.game).nameOf}),
+      toast:(...args)=>owner.toast.show(...args),flush:()=>owner.flushUIUpdates(),leave:()=>owner.disposeWorkspace(),
+      surface:()=>owner.getCurrentSurfaceToken(),current:token=>owner.isSurfaceCurrent(token),
+      modal:{open:options=>owner.modal.open(options),close:()=>owner.modal.close()},
+      mounted:()=>owner.isNextPageMounted('shop'),refreshNext:parts=>{owner.refreshMountedNextGamePage(undefined,parts);},
+      enqueue:update=>owner.requestUIUpdate(update),context:()=>createThemedUIContext(owner.themeProjectionHost()),
+      collectColumns:ctx=>owner.collectColumns(ctx),beforeRemove:node=>owner.popovers.dismissBeforeRootMutation(node),
+      bindShared:node=>{owner.bindCharacterCommerceActions(node);bindEntityPresentationActions(createEntityPresentationActions(owner),node);},
+      adopted:ctx=>{const frame=owner.columnFrames.get('shop');if(frame)owner.columns.adopt(owner.root,ctx,frame);
+        owner.refreshStats.regionRefreshes++;owner.publishRefreshStats();owner.applyTheme(false);},
+      openHost:()=>({
+        game:owner.game,commands:{pushEphemeralTheme:layer=>owner.commands.pushEphemeralTheme(layer),popEphemeralTheme:id=>owner.commands.popEphemeralTheme(id)},
+        undoOnFailure:undo=>owner.undoOnNavigationFailure(undo),gamePageRenderer:owner.gamePageRenderer,
+        isShopActive:()=>owner.shopPage.active,disposeShopWorkspace:()=>owner.disposeWorkspace(),
+        workspaceLocation:()=>owner.workspaceLocation(),enterWorkspaceRoute:route=>owner.enterWorkspaceRoute(route),
+        installWorkspace:workspace=>{workspace.returnContext=owner.panelState.workspaceNavigation?.returnTo??workspace.returnContext;owner.panelState.workspace=workspace;},
+        refreshTheme:()=>owner.refreshTheme(),render:()=>owner.render(),
+      }),
+    });
+  }
 
   createGachaOfferActions():GachaOfferPort {
     const ctrl=this;
@@ -421,27 +431,19 @@ export class UIController {
     toast:(...args)=>ctrl.toast.show(...args)};
 }
 
-  createInventoryActions():InventoryActionPort {
-    const ctrl=this;
-  return {
-    root:ctrl.root,
-    workspace:()=>ctrl.panelState.inventoryWorkspace??=createInventoryWorkspaceState(),
-    items:()=>ctrl.game.registry.items,inventory:()=>ctrl.game.getView().inventory,
-    itemVisible:id=>ctrl.game.getView().visibility.items[id]!==false,
-    canUse:id=>{
-      const item=ctrl.game.registry.items.get(id);
-      return !!item&&item.type==='consumable'&&(ctrl.game.state.inventory[id]??0)>0&&
-        (!item.useCondition||ctrl.game.conditionSystem.evaluateGroup(item.useCondition,ctrl.game.state));
-    },
-    useItem:id=>ctrl.commands.useItem(id),
-    modal:{isOpen:()=>ctrl.modal.isOpen(),open:options=>ctrl.modal.open(options),close:()=>ctrl.modal.close()},
-    surface:()=>ctrl.getCurrentSurfaceToken(),isCurrent:token=>ctrl.isSurfaceCurrent(token,false),
-    worldGeneration:()=>ctrl.game.getWorldGeneration(),mounted:()=>ctrl.isNextPageMounted('service:inventory'),
-    openInventory:()=>{if(ctrl.panelState.workspace)ctrl.disposeWorkspace();ctrl.navigateToService('inventory');ctrl.render();},
-    toast:(...args)=>ctrl.toast.show(...args),render:()=>ctrl.render(),
-    refreshItemColumn:button=>{if(!ctrl.refreshColumnContaining(button))ctrl.refreshPanels(['right']);},
-  };
-}
+  readonly inventoryPage=this.createInventoryPage();
+  private createInventoryPage():InventoryPageOwner{
+    const owner=this;
+    return new InventoryPageOwner({
+      get root(){return owner.root;},state:()=>owner.panelState,read:()=>owner.game,useItem:id=>owner.commands.useItem(id),
+      modal:{isOpen:()=>owner.modal.isOpen(),open:options=>owner.modal.open(options),close:()=>owner.modal.close()},
+      surface:()=>owner.getCurrentSurfaceToken(),current:token=>owner.isSurfaceCurrent(token,false),
+      mounted:()=>owner.isNextPageMounted('service:inventory'),
+      open:()=>{if(owner.panelState.workspace)owner.disposeWorkspace();owner.navigateToService('inventory');owner.render();},
+      toast:(...args)=>owner.toast.show(...args),render:()=>owner.render(),
+      refreshLegacyColumn:button=>{if(!owner.refreshColumnContaining(button))owner.refreshPanels(['right']);},
+    });
+  }
 
   createAreaActions():AreaActionPort {
     const ctrl=this;
@@ -605,8 +607,7 @@ export class UIController {
   bindGrowthActions(ctrl.createGrowthActions(),scope);
   bindCommerceEntries({openGacha:()=>ctrl.openGachaModal(),openSpotGacha:(id,button)=>ctrl.openSpotGachaModal(id,button),
     openSpotShop:id=>ctrl.openSpotShopModal(id),bindLegacyPulls:buttons=>ctrl.bindGachaButtons(buttons)},scope);
-  bindLegacyShopActions({...ctrl.createShopActions(),surface:()=>ctrl.getCurrentSurfaceToken(),
-    isCurrent:token=>ctrl.isSurfaceCurrent(token),modal:{open:options=>ctrl.modal.open(options),close:()=>ctrl.modal.close()}},scope);
+  ctrl.shopPage.bindLegacy(scope);
 }
 
   createAreaMapHost():AreaMapHost {
@@ -639,7 +640,7 @@ export class UIController {
   refreshNext:(parts,factsOnly)=>c.refreshMountedNextGamePage(undefined,parts,factsOnly),
   reconcileLegacy:(session,allowed)=>reconcileAreaMapDOM(c.root,createUIContext(c.game),c.panelState,session,c.popovers,allowed),
   renderLeft:()=>renderAreaNavigationContent(createUIContext(c.game),c.panelState),
-  bindLeft:element=>{bindInventoryActions(c.createInventoryActions(),element);bindAreaActions(c.createAreaActions(),element);bindSpotActions(c.createSpotActions(),element);bindEntityPresentationActions(createEntityPresentationActions(c),element);},
+  bindLeft:element=>{c.inventoryPage.bindLegacy(element);bindAreaActions(c.createAreaActions(),element);bindSpotActions(c.createSpotActions(),element);bindEntityPresentationActions(createEntityPresentationActions(c),element);},
   dismiss:node=>c.popovers.dismissBeforeRootMutation(node),retain:()=>c.popovers.retainIfAnchored(),
   withStyles:(trigger,open)=>withSurfaceStyles(c,'area-map',trigger,open),pushTravel:notice=>{c.pendingTravelChats.push(notice);}};
 }
@@ -780,8 +781,8 @@ export class UIController {
     },root,scope),
     areaMap:(root,own)=>{own(bindNextAreaMapPositions(root,ctrl.panelState.areaMapSession,nextScrollOwner(ctrl.game)));return ctrl.areaMaps.bindMountedNextPage(root);},
     gacha:(root,own)=>{own(bindNextGachaPositions(root,ctrl.panelState.nextGacha,nextScrollOwner(ctrl.game)));return bindNextGachaActions(ctrl.createGachaActions(),root);},
-    shop:(root,own)=>{own(bindNextShopPositions(root,ctrl.panelState.workspace?.type==='shop'?ctrl.panelState.workspace:undefined,nextScrollOwner(ctrl.game)));return bindNextShopActions(ctrl.createShopActions(),root);},
-    inventory:root=>bindNextInventoryPage(ctrl.createInventoryActions(),root,scope.ownerKey),
+    shop:(root,own)=>ctrl.shopPage.mount(root,nextScrollOwner(ctrl.game),own),
+    inventory:root=>ctrl.inventoryPage.mount(root,scope.ownerKey),
     settings:root=>bindNextSettingsPage(root,{
       state:ctrl.panelState,owner:nextScrollOwner(ctrl.game),
       changeRenderer:next=>ctrl.requestThemePipeline(next),
@@ -1244,10 +1245,7 @@ export class UIController {
     this.revealFingerprint = fp;
     // 揭示变化只影响区域/故事列表与右侧设施/强化列表；顶部栏和聊天流保持不动。
     if (this.panelState.workspace?.type === 'shop') {
-      this.requestShopWorkspaceRefresh([
-        'centerPanel.shop.catalog',
-        'rightPanel.shop.settlement',
-      ], 'reveal-changed');
+      this.shopPage.refreshFacts('reveal-changed');
     }
     // 左侧区域导航、右侧设施/强化卡片在集合未变化时只替换单元素，
     // 这样其它卡片的 hover / tooltip 不会因揭示状态更新而被打断。
@@ -1655,21 +1653,6 @@ export class UIController {
     this.updates.flushNow();
   }
 
-  /** 请求 Shop 三栏中的指定区域更新；不跨越 workspace 根节点。 */
-  requestShopWorkspaceRefresh(hostIds: readonly string[], reason: string): void {
-    if (this.panelState.workspace?.type !== 'shop') return;
-    if(this.isNextPageMounted('shop')){
-      const parts=hostIds.filter(id=>SHOP_REGION_HOST_IDS.includes(id as typeof SHOP_REGION_HOST_IDS[number]))
-        .map(id=>id.startsWith('left')?'left' as const:id.startsWith('center')?'center' as const:'right' as const);
-      if(parts.length)this.refreshMountedNextGamePage(undefined,parts);
-      return;
-    }
-    for (const hostId of [...new Set(hostIds)]) {
-      if (!SHOP_REGION_HOST_IDS.includes(hostId as typeof SHOP_REGION_HOST_IDS[number])) continue;
-      this.requestUIUpdate({ type: 'region', destination: { kind: 'host' }, hostId, reason });
-    }
-  }
-
   /** 开发检查用刷新计数；只返回快照，不参与界面逻辑。 */
   getRefreshStats(): UIRefreshStats {
     return { ...this.refreshStats };
@@ -1767,8 +1750,7 @@ export class UIController {
     }
     // Shop retains its transaction-specific batch renderer; ordinary columns share one path.
     if (this.panelState.workspace?.type === 'shop') {
-      const hostIds = panels.map(panel => `${panel}Panel.shop.${panel === 'left' ? 'feed' : panel === 'center' ? 'catalog' : 'settlement'}`);
-      this.requestShopWorkspaceRefresh(hostIds, 'refresh-panels');
+      this.shopPage.refreshParts(panels,'refresh-panels');
       this.flushUIUpdates();
       return;
     }
@@ -1788,7 +1770,7 @@ export class UIController {
     bindThemeActions(this.themeActionHost(), root);
     bindEntityPresentationActions(createEntityPresentationActions(this), root);
     bindStoryActions(this.createStoryActions(), root);
-    bindInventoryActions(this.createInventoryActions(), root); bindAreaActions(this.createAreaActions(), root); bindSpotActions(this.createSpotActions(), root);
+    this.inventoryPage.bindLegacy(root); bindAreaActions(this.createAreaActions(), root); bindSpotActions(this.createSpotActions(), root);
     bindSaveActions(this.saveActionPorts(), root);
   }
 
@@ -2268,8 +2250,8 @@ export class UIController {
     executor.region(update=>!this.panelState.workspace&&this.panelState.service==='game'&&update.hostId==='centerPanel.chat',()=>{
       this.refreshChatPanel();return regionReceipt(true);
     });
-    executor.region(update=>this.panelState.workspace?.type==='shop'&&SHOP_REGION_HOST_IDS.includes(update.hostId as typeof SHOP_REGION_HOST_IDS[number]),update=>{
-      const applied=this.refreshShopRegions([update.hostId]);
+    executor.region(update=>this.shopPage.handlesRegion(update.hostId),update=>{
+      const applied=this.shopPage.refreshLegacyRegions([update.hostId]);
       return {outcome:applied?'applied':'not-found',reason:applied?undefined:'region-host-missing'};
     });
     return executor;
@@ -2291,7 +2273,7 @@ export class UIController {
       beforeReplace:node=>this.popovers.dismissBeforeRootMutation(node),bind:replacement=>{
         const enhancement=marker==='[data-ui-enhancement-card]';
         if(enhancement)this.bindCharacterCommerceActions(replacement);
-        bindInventoryActions(this.createInventoryActions(),replacement);bindAreaActions(this.createAreaActions(),replacement);bindSpotActions(this.createSpotActions(),replacement);
+        this.inventoryPage.bindLegacy(replacement);bindAreaActions(this.createAreaActions(),replacement);bindSpotActions(this.createSpotActions(),replacement);
         if(!enhancement)this.bindCharacterCommerceActions(replacement);
         bindEntityPresentationActions(createEntityPresentationActions(this),replacement);return true;
       },after:()=>this.applyTheme(false)});
@@ -2313,48 +2295,6 @@ export class UIController {
         if(!(replacement instanceof HTMLButtonElement))return false;
         bindAreaTravelButton(this.createAreaActions(),replacement);return true;
       },after:()=>{}});
-  }
-
-  private refreshShopRegions(hostIds: readonly string[]): boolean {
-    const workspace = this.panelState.workspace;
-    if (workspace?.type !== 'shop') return false;
-    const uniqueHostIds = [...new Set(hostIds)].filter(hostId =>
-      SHOP_REGION_HOST_IDS.includes(hostId as typeof SHOP_REGION_HOST_IDS[number]),
-    );
-    if (uniqueHostIds.length === 0) return false;
-
-    const context = createThemedUIContext(this.themeProjectionHost());
-    this.collectColumns(context);
-    const template = document.createElement('template');
-    template.innerHTML = renderShopWorkspace(context, workspace).trim();
-    let replaced = 0;
-    for (const hostId of uniqueHostIds) {
-      const current = this.findThemeHost(this.root, hostId);
-      const next = this.findThemeHost(template.content, hostId);
-      if (!current || !next) continue;
-      const scrollPositions = new Map([...workspaceColumnScrollTargets(current)].map(([key, element]) => [key, element.scrollTop]));
-      const focusSnapshot = captureFocusWithin(current);
-      this.popovers.dismissBeforeRootMutation(current);
-      current.outerHTML = next.outerHTML;
-      const replacement = this.findThemeHost(this.root, hostId);
-      if (replacement) {
-        this.bindCharacterCommerceActions(replacement);
-        bindEntityPresentationActions(createEntityPresentationActions(this), replacement);
-        for (const [key, element] of workspaceColumnScrollTargets(replacement)) {
-          const scrollTop = scrollPositions.get(key);
-          if (scrollTop !== undefined) element.scrollTop = scrollTop;
-        }
-        restoreFocusWithin(replacement, focusSnapshot);
-      }
-      replaced += 1;
-    }
-    if (replaced === 0) return false;
-    const shopFrame = this.columnFrames.get('shop');
-    if (shopFrame) this.columns.adopt(this.root, context, shopFrame);
-    this.refreshStats.regionRefreshes += 1;
-    this.publishRefreshStats();
-    this.applyTheme(false);
-    return replaced === uniqueHostIds.length;
   }
 
   private refreshOperationWorkspaceRegion(): boolean {
@@ -2536,11 +2476,6 @@ export class UIController {
     this.mapFeedScroll.reset();
   }
 
-  private findThemeHost(root: ParentNode, hostId: string): HTMLElement | null {
-    return [...root.querySelectorAll<HTMLElement>('[data-theme-host-id]')]
-      .find(node => node.dataset.themeHostId === hostId) ?? null;
-  }
-
   /** 同步运行时主题层（player/area/student）到当前状态：须在生成依赖它的 UI 之前调用（委托 controller-theme）。 */
   private syncRuntimeTheme(forceLegacy=false): void {
     syncRuntimeThemeImpl(this.themeProjectionHost(),forceLegacy);
@@ -2638,7 +2573,7 @@ export class UIController {
   }
 
   resetSessionPanel(): void {
-    this.disposeShopWorkspace();
+    this.disposeWorkspace();
     this.disposeMapFlow();
     this.themeFloatOpen = false;
     this.nextServiceTrail.clear();this.nextGachaReturn=undefined;this.panelState.nextSettingsSection=undefined;
@@ -2757,7 +2692,7 @@ export class UIController {
     bindThemeActions(this.themeActionHost());
     bindEntityPresentationActions(createEntityPresentationActions(this));
     bindStoryActions(this.createStoryActions());
-    bindInventoryActions(this.createInventoryActions()); bindAreaActions(this.createAreaActions()); bindSpotActions(this.createSpotActions());
+    this.inventoryPage.bindLegacy(); bindAreaActions(this.createAreaActions()); bindSpotActions(this.createSpotActions());
     bindVariantTrainingActions(this.createVariantTrainingActions());
     bindSaveActions(this.saveActionPorts(), this.root);
     bindOperationActions(this.gameplayBActionHost ??= this.createGameplayBActionHost());
@@ -2861,9 +2796,6 @@ export class UIController {
     openEnhancementManagerImpl(this.commercePortalHost());
   }
 
-  disposeShopWorkspace(): void {
-    this.disposeWorkspace();
-  }
 
   private currentWorkspaceRoute(): WorkspaceRoute {
     return currentWorkspaceRoute(this.panelState);
@@ -3597,15 +3529,7 @@ export class UIController {
     return true;
   }
 
-  openSpotShopModal(spotId: string): void {
-    openSpotShopModalImpl({
-      game:this.game,commands:{pushEphemeralTheme:layer=>this.commands.pushEphemeralTheme(layer),popEphemeralTheme:id=>this.commands.popEphemeralTheme(id)},undoOnFailure:undo=>this.undoOnNavigationFailure(undo),gamePageRenderer:this.gamePageRenderer,
-      isShopActive:()=>this.panelState.workspace?.type==='shop',disposeShopWorkspace:()=>this.disposeShopWorkspace(),
-      workspaceLocation:()=>this.workspaceLocation(),enterWorkspaceRoute:route=>this.enterWorkspaceRoute(route),
-      installWorkspace:workspace=>{workspace.returnContext=this.panelState.workspaceNavigation?.returnTo??workspace.returnContext;this.panelState.workspace=workspace;},
-      refreshTheme:()=>this.refreshTheme(),render:()=>this.render(),
-    }, spotId);
-  }
+  openSpotShopModal(spotId:string):void{this.shopPage.open(spotId);}
 
   /** The controller owns portal creation, styles and shared load cancellation. */
   topbarActionHost():TopbarActionPort {

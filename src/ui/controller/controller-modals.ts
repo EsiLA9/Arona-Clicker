@@ -2,14 +2,11 @@ import { submitGachaOffer, type GachaOfferPort } from './controller-gacha-feedba
 import { actualCharges, commerceRejected } from './commerce-feedback';
 import { escapeHtml } from '../presentation/view-format';
 import { renderGachaBody, renderSpotGachaBody } from '../components/character/contacts';
-import { ShopSession } from './shop-session';
-import type { ShopWorkspaceState } from '../workspace/workspace-state';
 import { renderEnhancementManager } from '../components/inventory/enhancements';
 import type { GameReadModel,GameCommands } from '../../arona-clicker/contracts/runtime/runtime';
 import type { UIContext } from '../runtime/context-contracts';
 import type { ModalOptions,ModalCandidate } from '../interaction/modal';
 import type { ToastLevel } from '../components/shared/toast';
-import type { WorkspaceLocation,WorkspaceRoute } from '../workspace/workspace-router';
 
 export interface CommercePortalHost {
   readonly root:HTMLElement;
@@ -28,19 +25,7 @@ export interface CommercePortalHost {
   clearEnhancementFeedback(id:string):void;
   render():void;
 }
-export interface ShopOpenHost {
-  readonly game:Pick<GameReadModel,'world'|'state'|'spotFunctionalitySystem'|'shopService'|'conditionSystem'|'getView'>;
-  readonly commands:Pick<GameCommands,'pushEphemeralTheme'|'popEphemeralTheme'>;
-  undoOnFailure(action:()=>void):void;
-  readonly gamePageRenderer:'next'|'legacy';
-  isShopActive():boolean;
-  disposeShopWorkspace():void;
-  workspaceLocation():WorkspaceLocation;
-  enterWorkspaceRoute(route:Extract<WorkspaceRoute,{kind:'shop'}>):boolean;
-  installWorkspace(workspace:ShopWorkspaceState):void;
-  refreshTheme():void;
-  render():void;
-}
+
 import { nextSpotPortalOrigin } from './next-spot-portal-origin';
 
 /** 招募补给弹窗：卡池列表 + 抽取按钮（结果经 chat/toast 反馈）。 */
@@ -170,43 +155,4 @@ export function openEnhancementManager(ctrl: CommercePortalHost): void {
     });
   };
   render();
-}
-
-/** Spot Shop：进入三栏 workspace；Session 与主题由 controller 状态管理。 */
-export function openSpotShopModal(ctrl: ShopOpenHost, spotId: string): void {
-  const spot = ctrl.game.world.spots.get(spotId);
-  const functionality = spot && ctrl.game.spotFunctionalitySystem.functionalitiesOf(spot, ctrl.game.state)
-    .find(fn => fn.kind === 'shop' && fn.shopId);
-  if (!spot || spot.areaId!==ctrl.game.getView().currentAreaId || !functionality?.shopId) return;
-  const shop = ctrl.game.shopService.getShop(functionality.shopId);
-  if(!shop||shop.condition&&!ctrl.game.conditionSystem.evaluateGroup(shop.condition,ctrl.game.state))return;
-  if (ctrl.isShopActive()) ctrl.disposeShopWorkspace();
-  const returnContext = ctrl.workspaceLocation();
-  const sessionId = `${spotId}:${functionality.shopId}`;
-  if(!ctrl.enterWorkspaceRoute({ kind: 'shop', sessionId }))return;
-  const themeId = `shop-workspace:${spotId}:${functionality.shopId}`;
-  if (shop?.theme) {
-    ctrl.commands.pushEphemeralTheme({
-      id: themeId,
-      owner: `workspace:shop:${spotId}:${functionality.shopId}`,
-      scope: 'ephemeral',
-      groupId: shop.theme.colorGroupId,
-      palette: shop.theme.palette,
-      tokens: shop.theme.tokens,
-      nodeOverrides: shop.theme.nodes,
-      background: shop.theme.background,
-      presentation: shop.theme.presentation,
-    });
-    ctrl.undoOnFailure(()=>ctrl.commands.popEphemeralTheme(themeId));
-    // A native page transition captures the existing picture before painting the shop.
-    if(ctrl.gamePageRenderer!=='next')ctrl.refreshTheme();
-  }
-  const workspace: ShopWorkspaceState = {
-    type: 'shop', spotId, shopId: functionality.shopId!, session: new ShopSession(),
-    feed: [{ kind: 'enter', text: `进入 ${shop?.name ?? '商店'}。` }],
-    returnContext,
-    themeId,
-  };
-  ctrl.installWorkspace(workspace);
-  ctrl.render();
 }
