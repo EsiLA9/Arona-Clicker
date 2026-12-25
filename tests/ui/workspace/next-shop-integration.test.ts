@@ -9,6 +9,8 @@ import {Expr,value} from '../../../src/engine/types';
 import {UIController} from '../../../src/ui/controller/controller';
 import {createUIContext} from '../../../src/ui/runtime/context';
 import {renderNextShopPage} from '../../../src/ui/components/inventory/next-shop-page';
+import {gamePageRenderers} from '../../../src/ui/workspace/game-page-renderers';
+import type {GamePageKey,NextGamePage} from '../../../src/ui/workspace/game-page-contracts';
 import {resolveAppRoute} from '../../../src/ui/workspace/app-route';
 import '../../../src/ui/runtime/service-definitions';
 
@@ -121,6 +123,22 @@ describe('Next shop formal transactions',()=>{
       expect(second.session.lines()).toHaveLength(0);expect(host.querySelector('[data-next-shop-page]')).toBeNull();
       expect(q('[data-next-inventory-page]')).toBeTruthy();
     }finally{clean();}
+  });
+  it('retains the actual basket on rejected target preparation and releases it once on retry',()=>{
+    const {game,ui,host,q,click,open,add,workspace,clean}=setup();
+    const renderers=gamePageRenderers as Partial<Record<GamePageKey,NextGamePage>>,bag=renderers['service:inventory']!;
+    try {
+      const visit=open();add('energy-drink');const clear=vi.spyOn(visit.session,'clear');
+      const shopRoot=q('[data-next-shop-page]'),sourceHistory=structuredClone(ui.panelState.workspaceNavigation);
+      renderers['service:inventory']={...bag,render:()=>{throw Error('test: bag cannot mount');}};
+      click('[data-next-game-hud] [data-service="inventory"]');
+      expect(workspace()).toBe(visit);expect(visit.session.lines()).toEqual([{entryId:'energy-drink',quantity:1}]);
+      expect(q('[data-next-shop-page]')).toBe(shopRoot);expect(ui.panelState.workspaceNavigation).toEqual(sourceHistory);
+      expect(clear).not.toHaveBeenCalled();expect(host.querySelector('[data-next-inventory-page]')).toBeNull();
+      renderers['service:inventory']=bag;click('[data-next-game-hud] [data-service="inventory"]');
+      expect(q('[data-next-inventory-page]')).toBeTruthy();expect(clear).toHaveBeenCalledOnce();
+      expect(visit.session.lines()).toEqual([]);expect(game.getRecentCommerce()).toHaveLength(0);
+    }finally{renderers['service:inventory']=bag;clean();}
   });
   it('opens the second physical shop in another actual world and keeps the Area facility focus on return',()=>{
     const {game,ui,host,q,click,workspace,add,clean}=setup();

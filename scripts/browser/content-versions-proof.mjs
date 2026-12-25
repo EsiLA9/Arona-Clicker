@@ -113,7 +113,12 @@ export async function runContentVersionsProof(harness) {
   const tabId = () => evaluate('__ui.editor.browseInstances.activeId');
   const visibleText = (selector, text, failure) => wait(async () => (await inspect(selector))?.includes(text), failure ?? 'missing ' + text);
   const entryTitle = '[data-editor-key="working-entry-title"]';
-  const openStoryWorkbench = () => clickVisible('#story-editor-launch');
+  // A reload may restore the workbench itself, including the last pack tab.
+  // In that case use its actual Story rail instead of looking for a game HUD button.
+  const openStoryWorkbench = async () => {
+    if (await inspect('[data-editor-workspace-rail]', 'isConnected')) await clickVisible(rail('story'));
+    else await clickVisible('#story-editor-launch');
+  };
   const rail = type => '[data-editor-workspace-rail] [data-editor-work-type=' + JSON.stringify(type) + ']';
   const treeOpen = async (label, expectedTitle = label, needle = label) => {
     await type(query, needle);

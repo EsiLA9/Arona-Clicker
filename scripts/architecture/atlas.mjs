@@ -105,7 +105,10 @@ function analyzeSource(source) {
 
 function readConfig(root, file) {
   const config = ts.findConfigFile(path.dirname(file), ts.sys.fileExists, 'tsconfig.json') ?? path.join(root, 'tsconfig.json');
-  return config.startsWith(root + path.sep) && fs.existsSync(config) ? config : null;
+  // TS returns config paths with '/' on Windows; compare using the host path rules.
+  const relative = path.relative(root, config);
+  return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative)
+    && fs.existsSync(config) ? path.resolve(config) : null;
 }
 
 /** SCCs are calculated on real, normalized module paths; parallel statements remain available as evidence. */

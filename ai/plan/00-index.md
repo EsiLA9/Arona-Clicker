@@ -6,8 +6,8 @@
 
 | Task | 下一步 |
 | --- | --- |
-| [[ai/plan/task-1000-workspace-departure]] | 统一工作区离开裁定 |
-| [[ai/plan/task-1001-replay-confirmation]] | 迁移回放断言 |
-| [[ai/plan/task-1002-partial-host-cleanup]] | 修复部分构造清理 |
+| [[ai/plan/task-1000-workspace-departure]] | 已修复，待负责人体验 |
+| [[ai/plan/task-1001-replay-confirmation]] | 真实入口与错误注入已验证 |
+| [[ai/plan/task-1002-partial-host-cleanup]] | 同根重挂载与真实错误日志已验证 |
 | [[ai/plan/task-0998-extension-proof]] | 同一修复基线执行五项实验 |
 | [[ai/plan/task-0999-controller-handoff]] | 最终回归与交接 |
