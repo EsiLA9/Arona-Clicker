@@ -59,6 +59,10 @@ const findHost=(root:ParentNode,id:string)=>[...root.querySelectorAll<HTMLElemen
  * the formal payment command remains the only settlement authority. */
 export class ShopPageOwner {
   constructor(private readonly port:ShopPagePort){}
+  stageClose(workspace:NonNullable<ReturnType<ShopPagePort['currentShop']>>,after:(action:()=>void)=>void):void {
+    const commands=this.port.openHost().commands;
+    after(()=>{workspace.session.clear();commands.popEphemeralTheme(workspace.themeId);});
+  }
   private actions():ShopActionPort {
     const p=this.port;
     return {root:p.root,currentShop:p.currentShop,labels:p.labels,checkout:p.checkout,

@@ -59,6 +59,18 @@ interface StoryPagePort {
  * still owns runs, rewards, input authority and saved playback. */
 export class StoryPageOwner {
   constructor(private readonly port:StoryPagePort){}
+  mayCloseWorkspace():boolean {
+    const replay=this.port.state().storyReplay;
+    if(!replay||replay.completed)return true;
+    if(replay.isReplay===true&&replay.replayId)this.port.commands.cancelReplayStory(replay.replayId);
+    return false;
+  }
+  stageCompletedReplay():void {
+    const state=this.port.state(),replay=state.storyReplay;
+    if(!replay?.completed)return;
+    state.storyReplay=undefined;
+    if(replay.replayId){const id=replay.replayId;this.port.afterMount(()=>this.port.commands.cancelReplayStory(id));}
+  }
   registerRegions(executor:UIUpdateExecutor):void{
     executor.region(update=>update.hostId==='workspace.observations.chat-playback',()=>{this.port.refreshChatPanel();return {outcome:'applied'};});
     executor.region(update=>!this.port.state().workspace&&this.port.state().service==='game'&&update.hostId==='centerPanel.chat',()=>{this.port.refreshChatPanel();return regionReceipt(true);});
