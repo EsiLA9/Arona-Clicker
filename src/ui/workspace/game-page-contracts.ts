@@ -1,3 +1,4 @@
+import type {GameEvent} from '../../engine/types/events';
 import type { UIContext } from '../runtime/context-contracts';
 import type { PanelState } from './panel-state';
 import type { WorkspaceRoute, WorkspaceServicePage } from './workspace-router';
@@ -40,6 +41,9 @@ export interface NextGamePage {
   owner?:NextPageOwnerKey;
   /** Optional special mounting behavior receives only its own local binder. */
   bind?(root:HTMLElement,mount:PageMount,own:OwnPageResource):()=>void;
+  /** Static invalidation needs of this implementation; absent means no page refresh. */
+  readonly refreshFacts?:readonly GameEvent['type'][];
+  readonly tickRefresh?:'all'|((route:WorkspaceRoute)=>readonly NextPagePart[]);
   /** Shared Play implementations can retain their mounted owner across route changes. */
   playPage?:boolean;
 }

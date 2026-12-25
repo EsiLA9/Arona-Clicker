@@ -9,17 +9,52 @@ import { characterFacts } from '../presentation/character-facts';
 // ============================================================
 
 import { createUIContext } from '../runtime/context';
-import type { UIController } from './controller';
+import type {RuntimeUiReadModel} from '../../arona-clicker/contracts/runtime/ui-read-model';
+import type {createRuntimeUiHost} from '../../arona-clicker/runtime/runtime-ui-host';
+import type {GameEvent} from '../../engine/types/events';
+import type {PanelState} from '../workspace/panel-state';
+import type {GamePageKey,NextPagePart} from '../workspace/game-page-contracts';
+import type {UIBehaviorId} from '../update/ui-update-types';
+import type {ModalManager} from '../interaction/modal';
+import type {PopoverManager} from '../interaction/popovers';
+import type {OwnedNotice} from '../presentation/chat-surface-coordinator';
+import type {ChatStream} from '../presentation/chat-stream';
+import type {NextThemeSession} from './next-theme-session';
+import type {AreaPageOwner} from '../pages/area';
+import type {CharacterPageOwner} from '../pages/contacts';
+import type {ShopPageOwner} from '../pages/shop';
+import type {StoryPageOwner} from '../pages/story';
+import type {RecordsPageOwner} from '../pages/records';
+
+export interface UiObservationPort{
+  readonly game:RuntimeUiReadModel;readonly events:ReturnType<typeof createRuntimeUiHost>['events'];
+  readonly root:HTMLElement;readonly started:boolean;readonly nextTheme:boolean;readonly panelState:PanelState;
+  readonly modal:ModalManager;readonly popovers:Pick<PopoverManager,'refreshEconomyWhenChanged'>;
+  readonly chat:Pick<ChatStream,'activeChatTexts'|'clearAll'|'clearAllTexts'|'pushToVariant'|'showBanner'|'pushChatText'|'clearChatText'>;
+  readonly pendingRewardChats:OwnedNotice[];readonly pendingTravelChats:OwnedNotice[];
+  readonly themeSession:Pick<NextThemeSession,'invalidateEntity'>;
+  readonly areaPage:Pick<AreaPageOwner,'storyRefresh'>;readonly characterPage:Pick<CharacterPageOwner,'cultivationChanged'>;
+  readonly storyPage:Pick<StoryPageOwner,'present'|'bindLifecycle'>;readonly shopPage:Pick<ShopPageOwner,'refreshFacts'>;
+  readonly recordsPage:Pick<RecordsPageOwner,'requestAchievementRefresh'>;
+  applyUIBehavior(behavior:UIBehaviorId,key:string,reason:string):unknown;
+  isNextPageMounted(...keys:readonly GamePageKey[]):boolean;isNextPlayPageMounted():boolean;
+  nextPageNeedsFactRefresh(type:GameEvent['type']):boolean;
+  refreshMountedNextGamePage(ctx:undefined,parts?:readonly NextPagePart[],factsOnly?:boolean):boolean;
+  refreshCurrentAreaNav(reason:string):boolean;refreshCharacterColumns(id:string):boolean;
+  refreshChatPanel(id?:string):void;refreshEntityPresentation(key:string):boolean;
+  refreshLogPanel(force?:boolean):void;refreshPanels(parts:NextPagePart[]):void;refreshRevealIfChanged():void;
+  returnFromAreaWorkspace(areaId?:string):boolean;isContentRefreshBatchActive():boolean;scheduleRender():void;
+}
 
 
 /** EventBus 订阅实现；经 UIController.bindEvents() 持有对应释放函数。 */
-export function bindEvents(ctrl: UIController): () => void {
+export function bindEvents(ctrl: UiObservationPort): () => void {
   const subscriptions=new UiEventSubscriptions();
   const subscribe=(register:()=>()=>void)=>subscriptions.subscribe(register);
   const present=(event:{type:string;replayId?:string;runId?:string},apply:()=>void):void=>
     ctrl.storyPage.present(event,()=>!subscriptions.disposed,apply);
-  const on: typeof ctrl.host.events.observe = (type, handler) =>
-    subscribe(() => ctrl.host.events.observe(type, event => present(event, () => handler(event))));
+  const on: typeof ctrl.events.observe = (type, handler) =>
+    subscribe(() => ctrl.events.observe(type, event => present(event, () => handler(event))));
   let characterCollectionQueued = false;
   const refreshCharacterCollectionOnce = () => {
     if (characterCollectionQueued) return;
@@ -64,7 +99,7 @@ export function bindEvents(ctrl: UIController): () => void {
 
   // EventBus 广播 → 揭示条件判断 → 变化则反射到 UI（无需玩家交互才刷新）
   const bindFactObservation=()=>{
-  subscribe(() => ctrl.host.events.observeAny(event => present(event, () => {
+  subscribe(() => ctrl.events.observeAny(event => present(event, () => {
     if (event.type === 'storyPlaybackChanged') return;
     if (event.type === 'resourceChanged') {
       queueResourceDisplay(event.resource);
@@ -73,8 +108,7 @@ export function bindEvents(ctrl: UIController): () => void {
       || event.type === 'itemCollected' || event.type === 'affectorRuntimeChanged' || event.type === 'areaEntered') {
       ctrl.popovers.refreshEconomyWhenChanged();
     }
-    if(ctrl.started&&ctrl.isNextPlayPageMounted()&&(event.type==='areaEntered'||event.type==='initEntered'||event.type==='spotLevelChanged'))ctrl.scheduleRender();
-    if(ctrl.started&&ctrl.isNextPageMounted('service:inventory','shop','gacha')&&['itemCollected','flagChanged','spotLevelChanged','areaEntered','storyCompleted','initEntered'].includes(event.type))ctrl.scheduleRender();
+    if(ctrl.started&&ctrl.nextPageNeedsFactRefresh(event.type))ctrl.scheduleRender();
     if (event.type === 'areaEntered' && ctrl.returnFromAreaWorkspace(event.areaId)) {
       ctrl.scheduleRender();
     }

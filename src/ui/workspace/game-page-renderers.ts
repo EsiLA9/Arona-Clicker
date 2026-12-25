@@ -14,11 +14,14 @@ import { renderNextGachaPage,refreshNextGachaPage,nextGachaVisualModel } from '.
 
 import type { NextGamePage, GamePageRegistry } from './game-page-contracts';
 
+const collectionFacts=['itemCollected','flagChanged','spotLevelChanged','areaEntered','storyCompleted','initEntered'] as const;
 const areaPage:NextGamePage={
   render:renderNextAreaPage,
   refresh:refreshNextAreaPage,
   owner:'area',
   playPage:true,
+  refreshFacts:['areaEntered','initEntered','spotLevelChanged'],
+  tickRefresh:route=>route.kind==='area'?['right','center']:['right'],
   visualModel:(ctx,state)=>state.workspace?.type==='contacts'?renderNextContactRegions(ctx,state,false).model:buildNextAreaModel(ctx,state,{parts:['right']}),
   supports(state,route){
     if(route.kind==='contacts')return state.workspace?.type==='contacts';
@@ -29,13 +32,13 @@ const areaPage:NextGamePage={
 /** Capability and implementation share the same declaration. Instance IDs never register pages. */
 export const gamePageRenderers: GamePageRegistry = {
   'area-map':{render:renderNextAreaMapPage,refresh:refreshNextAreaMapPage,visualModel:nextAreaMapVisualModel,owner:'area-map',supports:(state,route)=>route.kind==='area-map'&&state.areaMapSession?.sessionId===route.sessionId},
-  gacha:{render:renderNextGachaPage,refresh:refreshNextGachaPage,visualModel:nextGachaVisualModel,owner:'gacha',supports:(state,route)=>route.kind==='gacha'&&state.nextGacha?.id===route.sessionId},
-  shop:{render:renderNextShopPage,refresh:refreshNextShopPage,visualModel:nextShopVisualModel,owner:'shop',supports:state=>state.workspace?.type==='shop'},
-  'service:inventory': {render:renderNextInventoryPage,refresh:refreshNextInventoryPage,visualModel:nextInventoryVisualModel,owner:'service:inventory'},
+  gacha:{render:renderNextGachaPage,refresh:refreshNextGachaPage,visualModel:nextGachaVisualModel,refreshFacts:collectionFacts,tickRefresh:'all',owner:'gacha',supports:(state,route)=>route.kind==='gacha'&&state.nextGacha?.id===route.sessionId},
+  shop:{render:renderNextShopPage,refresh:refreshNextShopPage,visualModel:nextShopVisualModel,refreshFacts:collectionFacts,owner:'shop',supports:state=>state.workspace?.type==='shop'},
+  'service:inventory': {render:renderNextInventoryPage,refresh:refreshNextInventoryPage,visualModel:nextInventoryVisualModel,refreshFacts:collectionFacts,tickRefresh:'all',owner:'service:inventory'},
   'service:settings': {render:renderNextSettingsPage,refresh:refreshNextSettingsPage,owner:'service:settings'},
   'service:records': { render:renderNextRecordsPage,refresh:refreshNextRecordsPage,visualModel:nextRecordsVisualModel,owner:'service:records' },
   'service:datapack':{render:renderNextDatapackPage,refresh:refreshNextDatapackPage,owner:'service:datapack'},
-  'service:saves':{render:renderNextSavesPage,refresh:refreshNextSavesPage,visualModel:nextSavesVisualModel,owner:'service:saves'},
+  'service:saves':{render:renderNextSavesPage,refresh:refreshNextSavesPage,visualModel:nextSavesVisualModel,tickRefresh:'all',owner:'service:saves'},
   story:{render:renderNextStoryWorkspace,refresh:refreshNextStoryWorkspace,owner:'story',supports:state=>state.workspace?.type==='story'},
   game:areaPage,
   area:areaPage,

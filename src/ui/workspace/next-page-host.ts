@@ -1,3 +1,4 @@
+import type {GameEvent} from '../../engine/types/events';
 import {ConsumerThemeCache} from '../presentation/next-consumer-bindings';
 import type {Recipe,Slot} from '../../engine/theme-next';
 import {NextPlayMotion} from './next-play-motion';
@@ -104,6 +105,16 @@ export class NextPageHost{
   get page(){return this.mounted?.kind==='workspace'?this.mounted.page:undefined;}
   get scope(){return this.mounted?.kind==='workspace'?this.mounted.scope:undefined;}
   get selector(){return this.mounted?.kind==='selector'?this.mounted.identity:undefined;}
+  refreshesFact(type:GameEvent['type'],parent:HTMLElement):boolean{
+    const page=this.page,root=this.scope?.root;
+    return page?.renderer==='next'&&!!root&&parent.contains(root)&&Boolean(page.implementation.refreshFacts?.includes(type));
+  }
+  tickRefresh(parent:HTMLElement){
+    const page=this.page,root=this.scope?.root;
+    if(page?.renderer!=='next'||!root||!parent.contains(root))return undefined;
+    const refresh=page.implementation.tickRefresh;
+    return typeof refresh==='function'?refresh(page.route):refresh;
+  }
   get renderer(){return this.selector?.renderer??this.page?.renderer??'legacy';}
   updatePage(page:GamePageResolution):void{if(this.mounted?.kind==='workspace')this.mounted.page=page;}
   private disposers:Array<()=>void>=[];

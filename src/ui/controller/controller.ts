@@ -823,7 +823,17 @@ export class UIController {
 
   /** 统一持有事件订阅，包括不使用 mount() 的开发／测试会话。 */
   bindEvents(): void {
-    this.lifetime.bind(()=>bindEvents(this));
+    const c=this;
+    this.lifetime.bind(()=>bindEvents({
+      game:c.game,events:c.host.events,root:c.root,get started(){return c.started;},get nextTheme(){return c.nextTheme;},get panelState(){return c.panelState;},
+      modal:c.modal,popovers:c.popovers,chat:c.chat,get pendingRewardChats(){return c.pendingRewardChats;},get pendingTravelChats(){return c.pendingTravelChats;},
+      themeSession:c.themeSession,areaPage:c.areaPage,characterPage:c.characterPage,storyPage:c.storyPage,shopPage:c.shopPage,recordsPage:c.recordsPage,
+      applyUIBehavior:(...args)=>c.applyUIBehavior(...args),isNextPageMounted:(...keys)=>c.isNextPageMounted(...keys),isNextPlayPageMounted:()=>c.isNextPlayPageMounted(),
+      nextPageNeedsFactRefresh:type=>c.pageHost.refreshesFact(type,c.root),refreshMountedNextGamePage:(...args)=>c.refreshMountedNextGamePage(...args),
+      refreshCurrentAreaNav:reason=>c.refreshCurrentAreaNav(reason),refreshCharacterColumns:id=>c.refreshCharacterColumns(id),refreshChatPanel:id=>c.refreshChatPanel(id),
+      refreshEntityPresentation:key=>c.refreshEntityPresentation(key),refreshLogPanel:force=>c.refreshLogPanel(force),refreshPanels:parts=>c.refreshPanels(parts),
+      refreshRevealIfChanged:()=>c.refreshRevealIfChanged(),returnFromAreaWorkspace:id=>c.returnFromAreaWorkspace(id),isContentRefreshBatchActive:()=>c.isContentRefreshBatchActive(),scheduleRender:()=>c.scheduleRender(),
+    }));
   }
 
   /** Resources acquired by the app bootstrap for this controller, not the borrowed Runtime. */
@@ -981,9 +991,8 @@ export class UIController {
   this.applyUIBehavior('spot.click', '*', 'tick.click-availability');
   // Price/shortage/ability to buy are settled facts too. Refresh only the retained
   // Next right ledger at the existing 1 Hz UI cadence; chat and unchanged nodes remain.
-  if (!areaMapActive && this.isNextPlayPageMounted()) this.refreshMountedNextGamePage(undefined, this.panelState.workspaceNavigation?.current.kind==='area'?['right','center']:['right'],true);
-  if(this.isNextPageMounted('service:inventory','gacha'))this.refreshMountedNextGamePage(undefined,undefined,true);
-  if(this.panelState.service==='saves'&&this.gamePageRenderer==='next')this.refreshMountedNextGamePage(undefined,undefined,true);
+  const tick=!areaMapActive&&this.pageHost.tickRefresh(this.root);
+  if(tick)this.refreshMountedNextGamePage(undefined,tick==='all'?undefined:tick,true);
   }
 
   refreshLight(): void {

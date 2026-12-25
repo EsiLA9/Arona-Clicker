@@ -3,7 +3,9 @@ import type { GameReadModel } from '../../../src/arona-clicker/contracts/index';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ToastService } from '../../../src/ui/components/shared/toast';
 import { bindEvents } from '../../../src/ui/controller/controller-events';
-import type { UIController } from '../../../src/ui/controller/controller';
+import type { UiObservationPort } from '../../../src/ui/controller/controller-events';
+import { AreaPageOwner } from '../../../src/ui/pages/area';
+import { StoryPageOwner } from '../../../src/ui/pages/story';
 import { ModalManager } from '../../../src/ui/interaction/modal';
 import { PopoverManager } from '../../../src/ui/interaction/popovers';
 
@@ -128,12 +130,12 @@ it.each(['observe', 'observeAny'])('rolls back subscriptions and queued callback
   const surface = { key: 'game', generation: 1, host: Symbol('partial-mount') };
   const attemptedProjection = vi.fn();
   const readSurface = vi.fn(() => surface);
+  const game={story:{isBlockingMovement:hit}};
   const ctrl = {
-    game: { story: { isBlockingMovement: hit } },
-    host: { events: { observe, observeAny() { throw new Error('registration broke'); } } },
-    getCurrentSurfaceToken: readSurface,
-    refreshObservedRegion: attemptedProjection,
-  } as unknown as UIController;
+    game,events:{observe,observeAny(){throw new Error('registration broke');}},
+    areaPage:new AreaPageOwner({read:()=>game,getCurrentSurfaceToken:readSurface,refreshObservedArea:attemptedProjection} as unknown as ConstructorParameters<typeof AreaPageOwner>[0]),
+    storyPage:new StoryPageOwner({} as ConstructorParameters<typeof StoryPageOwner>[0]),
+  } as unknown as UiObservationPort;
   expect(() => bindEvents(ctrl)).toThrow('registration broke');
   expect(active.size).toBe(0);
   expect(readSurface).toHaveBeenCalledTimes(1); // work was queued before registration failed
