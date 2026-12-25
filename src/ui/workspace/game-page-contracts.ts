@@ -7,22 +7,9 @@ import type { NextPlayScene } from './next-play-scene-contract';
 /** The player choice is independent of mounted page capability and theme lifetime. */
 export type GamePagePreference = 'legacy' | 'next';
 export type OwnPageResource = (dispose:()=>void)=>void;
-type PageMount = (root:HTMLElement,own:OwnPageResource)=>()=>void;
-
-/** A mounting table, not a command/query service locator. The assembly side closes
- * over each consumer's own capabilities and the exact mounted scope. */
-export interface NextPageBindings {
-  area:PageMount;
-  areaMap:PageMount;
-  gacha:PageMount;
-  shop:PageMount;
-  inventory:PageMount;
-  settings:PageMount;
-  records:PageMount;
-  datapack:PageMount;
-  saves:PageMount;
-  story:PageMount;
-}
+export type PageMount = (root:HTMLElement,own:OwnPageResource)=>()=>void;
+/** Only the requested local owner is supplied to a page mount. */
+export type NextPageOwnerKey = 'area'|'area-map'|'gacha'|'shop'|'service:inventory'|'service:settings'|'service:records'|'service:datapack'|'service:saves'|'story';
 
 export type GamePageKey = Exclude<WorkspaceRoute['kind'], 'service'> | `service:${WorkspaceServicePage}`;
 export type NextPagePart = 'left' | 'center' | 'right';
@@ -49,8 +36,10 @@ export interface NextGamePage {
   refresh?(root:HTMLElement,ctx:UIContext,update:NextPageRefresh):void|NextPageVisualModel;
   /** Pages with real managed image slots share the same mounted paint lifetime. */
   visualModel?(ctx:UIContext,state:PanelState):NextPageVisualModel;
-  /** Bind local UI intents once, independent of managed image support. */
-  bind?(root:HTMLElement,bindings:NextPageBindings,own:OwnPageResource):()=>void;
+  /** This declaration names exactly one mounted owner, or no owner for read-only content. */
+  owner?:NextPageOwnerKey;
+  /** Optional special mounting behavior receives only its own local binder. */
+  bind?(root:HTMLElement,mount:PageMount,own:OwnPageResource):()=>void;
   /** Shared Play implementations can retain their mounted owner across route changes. */
   playPage?:boolean;
 }

@@ -1,3 +1,6 @@
+import { GachaPageOwner } from '../pages/gacha';
+import { createNextPageMounts } from '../pages/assembly';
+import { bindRegisteredPage } from '../pages/mount-registry';
 import { InventoryPageOwner } from '../pages/inventory';
 import { ShopPageOwner } from '../pages/shop';
 import { EditorApplication } from '../editor-application/application';
@@ -7,8 +10,6 @@ import { NavigationCommit } from '../workspace/navigation-commit';
 import { resetPanelSessionState } from '../workspace/panel-state';
 import { refreshRecordAchievementGroups,renderAchievementGroups } from '../components/shared/service-workspace';
 
-import { type GachaActionPort } from "./controller-actions-gacha";
-import { type GachaOfferPort } from "./controller-gacha-feedback";
 import { type VariantTrainingActionPort } from "./controller-actions-variant-training";
 
 import { type AreaActionPort } from "./controller-actions-area";
@@ -20,7 +21,7 @@ import { type ContactActionPort } from "./controller-actions-contacts";
 import { bindContactsActions } from "./controller-actions-contacts";
 import { type GrowthActionPort } from "./controller-actions-growth";
 import { bindGrowthActions } from "./controller-actions-growth";
-import { bindCommerceEntries } from "./controller-actions-gacha";
+import { bindCommerceEntries } from "../pages/gacha-actions";
 
 import { nextContactBlocked } from "../components/character/next-contacts-page";
 import { patchCharacterCultivation } from "../components/character/character-cultivation";
@@ -35,20 +36,6 @@ import { type DatapackBindingPorts } from "./controller-actions-datapack";
 import { nextScrollOwner, createNextScrollMemory } from "../workspace/next-scroll";
 import { runtimeEditorHasUnsavedChanges } from "../runtime-editor/state";
 import { openAuthorDiagnosticReview } from "../workspace/author-diagnostic-review";
-import { type NextPageBindings } from "../workspace/game-page-contracts";
-import { bindNextAreaActions } from "./controller-actions-next-area";
-
-import { bindNextGachaActions } from "./controller-actions-gacha";
-
-import { bindNextStoryWorkspace } from "../components/story/next-story-workspace";
-import { bindNextSettingsPage } from "../components/settings/next-settings-page";
-import { bindNextDatapackPage } from "../components/shared/next-datapack-page";
-import { bindNextSavesPage } from "./next-saves-actions";
-import { bindNextRecordsActions } from "../components/shared/next-records-page";
-import { bindNextAreaMapPositions } from "../components/map/next-area-map-page";
-
-import { bindNextGachaPositions } from "../components/character/next-gacha-page";
-
 
 import { bindRuntimeDatapackEditorActions,syncRuntimeEditorCreateActions } from '../runtime-editor/actions';
 import { openCollectionModal } from '../components/inventory/collection-modal';
@@ -403,21 +390,19 @@ export class UIController {
     });
   }
 
-  createGachaOfferActions():GachaOfferPort {
+  readonly gachaPage=this.createGachaPage();
+  private createGachaPage():GachaPageOwner {
     const ctrl=this;
-  return {pull:confirmation=>ctrl.commands.pullGacha(confirmation),
-    variantName:id=>ctrl.game.rosterSystem.getVariant(id)?.displayName,
-    toast:(...args)=>ctrl.toast.show(...args), pushChat:entry=>ctrl.pushChat(entry)};
-}
-
-  createGachaActions():GachaActionPort {
-    const ctrl=this;
-  return {...ctrl.createGachaOfferActions(),root:ctrl.root,currentVisit:()=>ctrl.panelState.nextGacha,
-    surface:()=>ctrl.getCurrentSurfaceToken(),isCurrent:token=>ctrl.isSurfaceCurrent(token,false),
-    mounted:()=>ctrl.isNextPageMounted('gacha'),modalOpen:()=>ctrl.modal.isOpen(),
-    leave:()=>ctrl.returnFromNextGacha(),render:()=>ctrl.render(),
-    labels:()=>({nameOf:createUIContext(ctrl.game).nameOf}),worldProgressId:()=>ctrl.game.state.worldProgressId??null};
-}
+    return new GachaPageOwner({
+      get root(){return ctrl.root;},read:()=>ctrl.game,state:()=>ctrl.panelState,
+      pull:confirmation=>ctrl.commands.pullGacha(confirmation),pushChat:entry=>ctrl.pushChat(entry),toast:(...args)=>ctrl.toast.show(...args),
+      surface:()=>ctrl.getCurrentSurfaceToken(),current:token=>ctrl.isSurfaceCurrent(token,false),mounted:()=>ctrl.isNextPageMounted('gacha'),
+      modalOpen:()=>ctrl.modal.isOpen(),renderer:()=>ctrl.gamePageRenderer,route:()=>ctrl.committedWorkspaceRoute(),
+      captureReturn:()=>ctrl.captureNextReturn(),enter:route=>ctrl.enterWorkspaceRoute(route),begin:()=>ctrl.stageNavigation(),
+      afterMount:action=>ctrl.afterNavigationMount(action),owner:()=>ctrl.nextGameOwner(),game:()=>{ctrl.navigateToService('game');},
+      restore:(source,render)=>ctrl.restoreNextReturn(source,render),render:()=>ctrl.render(),
+    });
+  }
 
   createVariantTrainingActions():VariantTrainingActionPort {
     const ctrl=this;
@@ -765,36 +750,34 @@ export class UIController {
       navigateToWorldEntity:(ref:WorldEntityRef,source?:string)=>this.editor.navigateToWorldEntity(ref,source)};
   }
 
-  createNextPageBindings(scope:NextGamePageScope):NextPageBindings {
+  private readonly pageMounts=this.createPageMounts();
+  private createPageMounts(){
     const ctrl=this;
-  return {
-    area:root=>bindNextAreaActions({
-      state:ctrl.panelState,route:()=>ctrl.committedWorkspaceRoute(),
-      refreshRight:()=>ctrl.refreshMountedNextGamePage(undefined,['right']),
-      visibleEnhancements:()=>nextVisibleEnhancementIds(createUIContext(ctrl.game)),
-      returnFromArea:()=>ctrl.returnFromAreaWorkspace(),
-      canOpenArea:()=>getForegroundInteractionStatus(ctrl.game,ctrl.panelState,'openAreaOverview',{confirmation:ctrl.modal.isOpen()}).allowed,
-      openStory:()=>!!ctrl.openStoryWorkspace(),openContacts:()=>!!ctrl.openContactsWorkspace(),
-      visibleSpot:id=>{const areaId=ctrl.game.getView().currentAreaId,spot=ctrl.game.world.spots.get(id);
-        return areaId&&spot&&spot.areaId===areaId&&getSpotReveal(createUIContext(ctrl.game),spot).stage!=='invisible'?{id:spot.id,areaId}:null;},
-      enterArea:areaId=>ctrl.enterWorkspaceRoute({kind:'area',areaId}),render:()=>ctrl.render(),
-    },root,scope),
-    areaMap:(root,own)=>{own(bindNextAreaMapPositions(root,ctrl.panelState.areaMapSession,nextScrollOwner(ctrl.game)));return ctrl.areaMaps.bindMountedNextPage(root);},
-    gacha:(root,own)=>{own(bindNextGachaPositions(root,ctrl.panelState.nextGacha,nextScrollOwner(ctrl.game)));return bindNextGachaActions(ctrl.createGachaActions(),root);},
-    shop:(root,own)=>ctrl.shopPage.mount(root,nextScrollOwner(ctrl.game),own),
-    inventory:root=>ctrl.inventoryPage.mount(root,scope.ownerKey),
-    settings:root=>bindNextSettingsPage(root,{
-      state:ctrl.panelState,owner:nextScrollOwner(ctrl.game),
-      changeRenderer:next=>ctrl.requestThemePipeline(next),
-      report:error=>{ctrl.toast.show(String(error),'error');},
-      refresh:(parts,reason)=>{ctrl.refreshMountedNextGamePage(undefined,parts,false,undefined,reason);},
-    }),
-    records:root=>bindNextRecordsActions(root,()=>ctrl.createNextGamePageContext(),(parts,reason)=>ctrl.refreshMountedNextGamePage(undefined,parts,false,undefined,reason)),
-    datapack:root=>bindNextDatapackPage(root,ctrl.nextDatapackPorts()),
-    saves:root=>bindNextSavesPage(ctrl.nextSavesPorts(target=>bindTopBarActions(ctrl.topbarActionHost(),target)),root),
-    story:root=>bindNextStoryWorkspace(root,ctrl.panelState.workspace?.type==='story'?ctrl.panelState.workspace.returnContext:undefined,nextScrollOwner(ctrl.game)),
-  };
-}
+    return createNextPageMounts({
+      get inventory(){return ctrl.inventoryPage;},get shop(){return ctrl.shopPage;},get areaMap(){return ctrl.areaMaps;},
+      scrollOwner:()=>nextScrollOwner(ctrl.game),areaMapSession:()=>ctrl.panelState.areaMapSession,
+      areaIntents:()=>({
+        state:ctrl.panelState,route:()=>ctrl.committedWorkspaceRoute(),
+        refreshRight:()=>ctrl.refreshMountedNextGamePage(undefined,['right']),
+        visibleEnhancements:()=>nextVisibleEnhancementIds(createUIContext(ctrl.game)),
+        returnFromArea:()=>ctrl.returnFromAreaWorkspace(),
+        canOpenArea:()=>getForegroundInteractionStatus(ctrl.game,ctrl.panelState,'openAreaOverview',{confirmation:ctrl.modal.isOpen()}).allowed,
+        openStory:()=>!!ctrl.openStoryWorkspace(),openContacts:()=>!!ctrl.openContactsWorkspace(),
+        visibleSpot:id=>{const areaId=ctrl.game.getView().currentAreaId,spot=ctrl.game.world.spots.get(id);
+          return areaId&&spot&&spot.areaId===areaId&&getSpotReveal(createUIContext(ctrl.game),spot).stage!=='invisible'?{id:spot.id,areaId}:null;},
+        enterArea:areaId=>ctrl.enterWorkspaceRoute({kind:'area',areaId}),render:()=>ctrl.render(),
+      }),
+      get gacha(){return ctrl.gachaPage;},
+      settings:()=>({
+        state:ctrl.panelState,owner:nextScrollOwner(ctrl.game),changeRenderer:next=>ctrl.requestThemePipeline(next),
+        report:error=>{ctrl.toast.show(String(error),'error');},refresh:(parts,reason)=>{ctrl.refreshMountedNextGamePage(undefined,parts,false,undefined,reason);},
+      }),
+      recordsContext:()=>ctrl.createNextGamePageContext(),
+      refreshRecords:(parts,reason)=>{ctrl.refreshMountedNextGamePage(undefined,parts,false,undefined,reason);},
+      datapack:()=>ctrl.nextDatapackPorts(),saves:()=>ctrl.nextSavesPorts(target=>bindTopBarActions(ctrl.topbarActionHost(),target)),
+      storySource:()=>ctrl.panelState.workspace?.type==='story'?ctrl.panelState.workspace.returnContext:undefined,
+    });
+  }
 
   /** UI 写操作的能力边界；迁移期由 AronaClickerRuntime 直接实现。 */
   readonly commands: GameCommands;
@@ -2562,7 +2545,7 @@ export class UIController {
    * 都回到一致的默认页面（左=区域、中=聊天、右=Spot），聊天流清空。
    */
   private resetSessionProjection():void {
-    this.nextServiceTrail.clear();this.nextGachaReturn=undefined;this.pageHost.discardResume();
+    this.nextServiceTrail.clear();this.gachaPage.clearReturn();this.pageHost.discardResume();
     if(this.pendingNavigation){const pending=this.pendingNavigation;this.navigationCommit.take();if(pending.details.editor)this.editor.workbench.commitNavigationLeave(error=>this.editor.editorView.reportWorkbenchCleanup(error));}
     if (this.panelState.storyReplay?.replayId) this.commands.cancelReplayStory(this.panelState.storyReplay.replayId);
   this.areaMaps.release();
@@ -2576,7 +2559,7 @@ export class UIController {
     this.disposeWorkspace();
     this.disposeMapFlow();
     this.themeFloatOpen = false;
-    this.nextServiceTrail.clear();this.nextGachaReturn=undefined;this.panelState.nextSettingsSection=undefined;
+    this.nextServiceTrail.clear();this.gachaPage.clearReturn();this.panelState.nextSettingsSection=undefined;
     this.resetSessionProjection();
   }
 
@@ -2763,7 +2746,7 @@ export class UIController {
         closeIfOriginLost:()=>this.modal.closeIfOriginLost(),
       },
       toast:{show:(message,level)=>this.toast.show(message,level)},
-      commands:{removeEnhancement:id=>this.commands.removeEnhancement(id)},gachaOffer:this.createGachaOfferActions(),
+      commands:{removeEnhancement:id=>this.commands.removeEnhancement(id)},gachaOffer:this.gachaPage.offerActions(),
       get nextTheme(){return owner.nextTheme;},mountEditorPortal:candidate=>this.themeSession.mountPortal(candidate),
       pagePortal:owner=>this.gamePagePortalDecorator(owner),
       currentSurface:()=>{const token=this.getCurrentSurfaceToken();return ()=>this.isSurfaceCurrent(token);},
@@ -2908,7 +2891,7 @@ export class UIController {
     if(this.pendingNavigation)return;
     const session=this.editor.workbench.session;
     const pending=this.navigationCommit.begin(this.panelState,this.nextGameOwner(),{
-      editor:!!session,restore:restoreEditor,theme:this.serviceThemeOverride,sourceRoot:this.root.firstElementChild,surface:this.surfaceRuntime.checkpoint(),sourceSelector:this.mountedSelector,gachaReturn:this.nextGachaReturn,
+      editor:!!session,restore:restoreEditor,theme:this.serviceThemeOverride,sourceRoot:this.root.firstElementChild,surface:this.surfaceRuntime.checkpoint(),sourceSelector:this.mountedSelector,gachaReturn:this.gachaPage.returnSource(),
     });
     if(!session)return;
     this.editor.editorView.captureActiveWorkbenchScroll();
@@ -2948,7 +2931,7 @@ export class UIController {
     const pending=this.navigationCommit.cancel(this.panelState);
     if(!pending)return false;
     this.serviceThemeOverride=pending.details.theme;
-    this.nextGachaReturn=pending.details.gachaReturn;
+    this.gachaPage.restoreSource(pending.details.gachaReturn);
     if(pending.details.sourceRoot&&this.root.contains(pending.details.sourceRoot))this.surfaceRuntime.restore(pending.details.surface);
     if(pending.details.editor)this.editor.workbench.cancelNavigationLeave();
     for(const undo of pending.undo.reverse())try{undo();}catch(error){this.editor.editorView.reportWorkbenchCleanup(error);}
@@ -3124,7 +3107,7 @@ export class UIController {
     this.panelState.workspace=undefined;
     this.panelState.nextAreaSpotId=undefined;
     this.panelState.areaMapSession=undefined;
-    this.panelState.nextGacha=undefined;
+    this.gachaPage.clearVisit();
     this.panelState.workspaceNavigation=createWorkspaceNavigation({kind:'service',page});
     this.setWorkspaceRouteMirror({kind:'service',page});
     if(this.pendingNavigation)this.pendingNavigation.target={kind:'service',page};
@@ -3173,43 +3156,14 @@ export class UIController {
     if(render)this.render();
   }
 
-  /** Real recruitment is a temporary Next page, not a synthetic business area. */
-  openNextGacha(spotId?:string,opener?:HTMLElement):boolean{
-    if(this.gamePageRenderer!=='next')return false;
-    const source=this.committedWorkspaceRoute();
-    if(source.kind==='gacha')return true;
-    if(source.kind!=='game'&&source.kind!=='area'&&source.kind!=='contacts'&&!(source.kind==='service'&&source.page==='records'))return false;
-    if(this.modal.isOpen())return true;
-    const spot=spotId?this.game.world.spots.get(spotId):undefined;
-    if(spotId&&(!opener?.isConnected||!this.root.contains(opener)||opener.dataset.openSpotGacha!==spotId||
-      !spot||spot.areaId!==this.game.getView().currentAreaId||!getSpotReveal(createUIContext(this.game),spot).utilityKnown||
-      !this.game.spotFunctionalitySystem.hasFunctionality(spot,this.game.state,'gacha'))){
-      this.toast.show('招募入口已失效，请从当前设施重新打开。','info');return true;
-    }
-    const returnSource=this.captureNextReturn();
-    const id=crypto.randomUUID();
-    if(!this.enterWorkspaceRoute({kind:'gacha',sessionId:id}))return true;
-    this.nextGachaReturn=returnSource;
-    this.panelState.workspace=undefined;
-    this.panelState.nextAreaSpotId=undefined;
-    this.panelState.nextGacha={id,spotId,scope:spotId&&spot?.gachaPools?.length?'own':'global',poolId:null,recent:[],busy:false,uncertain:false};
-    this.render();return true;
-  }
-  returnFromNextGacha(render=true):boolean{
-    if(this.committedWorkspaceRoute().kind!=='gacha'||!this.panelState.nextGacha)return false;
-    this.stageNavigation();
-    const saved=this.nextGachaReturn;this.afterNavigationMount(()=>{this.nextGachaReturn=undefined;});this.panelState.nextGacha=undefined;
-    if(!saved||saved.owner!==this.nextGameOwner()){
-      this.navigateToService('game');if(render)this.render();return true;
-    }
-    this.restoreNextReturn(saved,render);return true;
-  }
+  openNextGacha(spotId?:string,opener?:HTMLElement):boolean{return this.gachaPage.open(spotId,opener);}
+  returnFromNextGacha(render=true):boolean{return this.gachaPage.back(render);}
   navigateToService(service: NonNullable<PanelState['service']>, activateStorySpace = true): boolean {
     this.supersedePendingNavigation();
     if (!this.editor.workbench.leaveForNavigation()) return false;
     this.stageNavigation();
-    this.afterNavigationMount(()=>{this.nextServiceTrail.clear();this.nextGachaReturn=undefined;});
-    this.panelState.nextGacha=undefined;
+    this.afterNavigationMount(()=>{this.nextServiceTrail.clear();this.gachaPage.clearReturn();});
+    this.gachaPage.clearVisit();
     if(this.panelState.areaMapSession){const release=this.areaMaps.stageNavigationClose();if(release)this.afterNavigationMount(release);}
     if(this.mapFlow){const source=this.mapFlow;this.afterNavigationMount(()=>{if(this.mapFlow===source)this.disposeMapFlow();});}
     const route = routeFromLegacyState({ service, workspace: null });
@@ -3626,7 +3580,6 @@ export class UIController {
   private editorNextPreference=false;
   private screenMotion?:NextPlayMotion;
   private nextScreenOrigin?:{x:number;y:number;source:HTMLElement};
-  private nextGachaReturn?:NextReturnSource;
   private readonly nextServiceTrail=new NextServiceTrail<NextReturnSource>();
   get mountedSelector(){return this.pageHost.selector;}
   get gamePageRenderer(){return this.pageHost.renderer;}
@@ -3779,7 +3732,7 @@ export class UIController {
       alive:()=>!this.destroyed,
       currentPage:()=>this.sameMountedNextPage(this.resolveGamePage()),
       bindPage:(scope,root,page,own)=>{
-        if(page.implementation.bind)own(page.implementation.bind(root,this.createNextPageBindings(scope),own));
+        bindRegisteredPage(page.implementation,this.pageMounts,scope,root,own);
       },
     });
     this.reflectGamePageMode();

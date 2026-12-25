@@ -101,3 +101,25 @@ describe('Next gacha actual UI',()=>{
     }finally{clean();}
   });
 });
+it('records a committed batch on the original visit after its root is retired',()=>{
+  const {game,ui,global,funds,pull,clean}=setup();
+  try{
+    funds(120);global();
+    const visit=ui.panelState.nextGacha!;
+    const original=game.gachaService.pull.bind(game.gachaService);
+    const command=vi.spyOn(game.gachaService,'pull').mockImplementationOnce((...args)=>{
+      const result=original(...args);
+      expect(ui.returnFromNextGacha()).toBe(true);
+      return result;
+    });
+    pull(1);
+    expect(command).toHaveBeenCalledTimes(1);
+    expect(ui.panelState.nextGacha).toBeUndefined();
+    expect(visit.recent).toHaveLength(1);
+    expect(visit.recent[0].results).toHaveLength(1);
+    expect(game.gachaService.countersOf(regular).pulls).toBe(1);
+    global();
+    expect(ui.panelState.nextGacha).not.toBe(visit);
+    expect(game.gachaService.countersOf(regular).pulls).toBe(1);
+  }finally{clean();}
+});
