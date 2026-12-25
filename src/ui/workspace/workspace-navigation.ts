@@ -4,6 +4,14 @@ import { backWorkspaceNavigation, createWorkspaceNavigation, enterWorkspaceNavig
 /** Route and return are pure UI state operations. The application owns external
  * release/activation/render effects, with no product read/write port here. */
 export type NavigationState = Pick<PanelState,'service'|'workspace'|'workspaceNavigation'|'nextAreaSpotId'|'nextAreaEnhancementId'|'leftTab'|'centerTab'|'rightTab'|'selectedVariantId'|'conversationVariantId'|'areaMapSession'|'nextGacha'|'mapEntrySource'|'storyNavPath'|'storyGate'>;
+/** UI-only data required to restore a previously accepted view. Domain receipts
+ * and formal state are never rolled back as part of a page change. */
+export type NavigationProjection = NavigationState & Pick<PanelState,'storyReplay'|'nextSettingsSection'|'nextAreaEnhancementFeedback'>;
+export function captureNavigationProjection(state:PanelState):NavigationProjection {
+  const {service,workspace,workspaceNavigation,nextAreaSpotId,nextAreaEnhancementId,leftTab,centerTab,rightTab,selectedVariantId,conversationVariantId,areaMapSession,nextGacha,mapEntrySource,storyNavPath,storyGate,storyReplay,nextSettingsSection,nextAreaEnhancementFeedback}=state;
+  return {service,workspace,workspaceNavigation,nextAreaSpotId,nextAreaEnhancementId,leftTab,centerTab,rightTab,selectedVariantId,conversationVariantId,areaMapSession,nextGacha,mapEntrySource,storyNavPath,storyGate,storyReplay,nextSettingsSection,nextAreaEnhancementFeedback};
+}
+
 export interface NextReturnSource {
   owner:string;
   // Navigation owns the route/returnTo; position carries no competing route.

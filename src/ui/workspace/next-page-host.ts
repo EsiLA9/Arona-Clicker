@@ -7,6 +7,7 @@ import type {NextVisualColorOwner} from './game-page-theme';
 import { isNextPlayPage } from './game-page-policy';
 import type { GamePageResolution, GamePagePreference, OwnPageResource } from './game-page-contracts';
 import type { PanelState } from './panel-state';
+import { captureNavigationProjection, type NavigationProjection } from './workspace-navigation';
 import type { UIContext } from '../runtime/context-contracts';
 import { captureNextPlayScrolls, restoreNextPlayScrolls } from './next-play-scene';
 import { bindNextGameHud } from '../components/shared/next-game-hud';
@@ -54,9 +55,6 @@ export class NextGamePagePreparationError extends Error {
   constructor(cause:unknown){super('新页面无法打开：'+String(cause));}
 }
 
-type MountedNavigation = Pick<PanelState,
-  'service'|'workspace'|'workspaceNavigation'|'leftTab'|'centerTab'|'rightTab'|'selectedVariantId'|
-  'conversationVariantId'|'nextAreaSpotId'|'nextGacha'|'areaMapSession'|'nextAreaEnhancementId'|'nextSettingsSection'>;
 interface WorkspaceMountPorts {
   currentOwner():string;
   useChatOwner(owner:string):void;
@@ -77,29 +75,27 @@ type MountedRecord=
   |{kind:'selector';identity:SelectorMountIdentity;root:HTMLElement};
 export class NextPageHost{
   private mounted?:MountedRecord;
-  private mountedNavigation?:MountedNavigation;
+  private mountedNavigation?:NavigationProjection;
   private recovering=false;
   private playResume?:{scene:NextPlayScene;scrolls:Map<string,number>};
   get resume(){return this.playResume;}
   discardResume():void{this.playResume=undefined;}
   rememberNavigation(state:PanelState):void{
-    const {service,workspace,workspaceNavigation,leftTab,centerTab,rightTab,selectedVariantId,conversationVariantId,nextAreaSpotId,nextGacha,areaMapSession,nextAreaEnhancementId,nextSettingsSection}=state;
-    this.mountedNavigation={service,workspace,workspaceNavigation,leftTab,centerTab,rightTab,selectedVariantId,conversationVariantId,nextAreaSpotId,nextGacha,areaMapSession,nextAreaEnhancementId,nextSettingsSection};
+    this.mountedNavigation=captureNavigationProjection(state);
   }
   restoreNavigation(state:PanelState):boolean{
     if(!this.mountedNavigation)return false;
     Object.assign(state,this.mountedNavigation);return true;
   }
-  failPreparation(error:unknown,state:PanelState,abort:()=>void,syncMountedSurface:()=>void):never{
-    abort();
-    if(this.restoreNavigation(state))syncMountedSurface();
+  failPreparation(error:unknown,state:PanelState,abort:()=>boolean|void,syncMountedSurface:()=>void):never{
+    if(abort()===true||this.restoreNavigation(state))syncMountedSurface();
     throw new NextGamePagePreparationError(error);
   }
   /** Bind failure may follow DOM replacement: restore prior accepted navigation,
    * remount it, and if recovery cannot mount Next, fallback for this frame only. */
-  recoverFailedMount(error:unknown,page:GamePageResolution,state:PanelState,abort:()=>void,recover:(legacy:boolean)=>void):never{
+  recoverFailedMount(error:unknown,page:GamePageResolution,state:PanelState,abort:()=>boolean|void,recover:(legacy:boolean)=>void):never{
     if(page.renderer!=='next'||this.recovering)throw error;
-    abort();this.restoreNavigation(state);
+    if(abort()!==true)this.restoreNavigation(state);
     this.recovering=true;
     try{try{recover(false);}catch{recover(true);}}
     finally{this.recovering=false;}

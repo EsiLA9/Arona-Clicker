@@ -5,12 +5,11 @@ import { bindOverlayDrag } from '../interaction/overlay-drag';
 export type TopbarService='game'|'settings'|'inventory'|'datapack'|'saves'|'records';
 
 export interface TopbarNavigationPort {
-  beforeLeave():boolean;
   openNextSystemService(service:Exclude<TopbarService,'game'>):boolean;
   returnFromNextSystemService():boolean;
   hasWorkspace():boolean;
   disposeWorkspace():void;
-  navigateToService(service:TopbarService):void;
+  navigateToService(service:TopbarService):boolean;
   setRightTab(tab:string):void;
   render():void;
   nextSystemReturnService():string|undefined;
@@ -23,11 +22,10 @@ export interface TopbarNavigationPort {
 /** Shared service decision; render and workspace ownership are callbacks from the mounted application. */
 export function navigateFromTopbar(ctrl:TopbarNavigationPort,service:TopbarService,rightTab?:string):void{
   const switchService=()=>{
-    if(!ctrl.beforeLeave())return;
     if(service!=='game'&&ctrl.openNextSystemService(service))return;
     if(service==='game'&&ctrl.returnFromNextSystemService())return;
     if(ctrl.hasWorkspace())ctrl.disposeWorkspace();
-    ctrl.navigateToService(service);
+    if(!ctrl.navigateToService(service))return;
     if(rightTab)ctrl.setRightTab(rightTab);
     ctrl.render();
   };

@@ -30,12 +30,13 @@ export interface CommercePortalHost {
 }
 export interface ShopOpenHost {
   readonly game:Pick<GameReadModel,'world'|'state'|'spotFunctionalitySystem'|'shopService'|'conditionSystem'|'getView'>;
-  readonly commands:Pick<GameCommands,'pushEphemeralTheme'>;
+  readonly commands:Pick<GameCommands,'pushEphemeralTheme'|'popEphemeralTheme'>;
+  undoOnFailure(action:()=>void):void;
   readonly gamePageRenderer:'next'|'legacy';
   isShopActive():boolean;
   disposeShopWorkspace():void;
   workspaceLocation():WorkspaceLocation;
-  enterWorkspaceRoute(route:Extract<WorkspaceRoute,{kind:'shop'}>):void;
+  enterWorkspaceRoute(route:Extract<WorkspaceRoute,{kind:'shop'}>):boolean;
   installWorkspace(workspace:ShopWorkspaceState):void;
   refreshTheme():void;
   render():void;
@@ -182,7 +183,7 @@ export function openSpotShopModal(ctrl: ShopOpenHost, spotId: string): void {
   if (ctrl.isShopActive()) ctrl.disposeShopWorkspace();
   const returnContext = ctrl.workspaceLocation();
   const sessionId = `${spotId}:${functionality.shopId}`;
-  ctrl.enterWorkspaceRoute({ kind: 'shop', sessionId });
+  if(!ctrl.enterWorkspaceRoute({ kind: 'shop', sessionId }))return;
   const themeId = `shop-workspace:${spotId}:${functionality.shopId}`;
   if (shop?.theme) {
     ctrl.commands.pushEphemeralTheme({
@@ -196,6 +197,7 @@ export function openSpotShopModal(ctrl: ShopOpenHost, spotId: string): void {
       background: shop.theme.background,
       presentation: shop.theme.presentation,
     });
+    ctrl.undoOnFailure(()=>ctrl.commands.popEphemeralTheme(themeId));
     // A native page transition captures the existing picture before painting the shop.
     if(ctrl.gamePageRenderer!=='next')ctrl.refreshTheme();
   }

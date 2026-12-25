@@ -54,6 +54,7 @@ export class UISurfaceRuntime {
   private readonly host = Symbol('ui-surface-host');
   private key: string;
   private generation = 0;
+  private issuedGeneration = 0;
   private mounted: UISurfaceToken | null = null;
 
   constructor(initialState: SurfaceState) {
@@ -64,10 +65,19 @@ export class UISurfaceRuntime {
     const nextKey = surfaceKeyOf(state);
     if (nextKey !== this.key) {
       this.key = nextKey;
-      this.generation += 1;
+      this.generation = ++this.issuedGeneration;
       this.mounted = null;
     }
     return this.current();
+  }
+
+  /** A failed detached projection may keep the exact source DOM and its original
+   * listeners. Restore that mount receipt without ever reissuing a candidate token. */
+  checkpoint():{key:string;generation:number;mounted:UISurfaceToken|null}{
+    return {key:this.key,generation:this.generation,mounted:this.mounted};
+  }
+  restore(checkpoint:ReturnType<UISurfaceRuntime['checkpoint']>):void{
+    this.key=checkpoint.key;this.generation=checkpoint.generation;this.mounted=checkpoint.mounted;
   }
 
   current(): UISurfaceToken {
@@ -75,7 +85,7 @@ export class UISurfaceRuntime {
   }
 
   markMounted(): UISurfaceToken {
-    if (this.mounted && this.mounted.key === this.key) this.generation += 1;
+    if (this.mounted && this.mounted.key === this.key) this.generation = ++this.issuedGeneration;
     this.mounted = this.current();
     return this.current();
   }

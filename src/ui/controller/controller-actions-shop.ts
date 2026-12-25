@@ -50,7 +50,8 @@ export function settleShownShopOffer(ctrl:ShopActionPort,w:ShopWorkspaceState,sh
     ctrl.toast(escapeHtml(message),'success');
   }finally{
     w.checkoutSubmitting=false;
-    if(owned()){ctrl.requestRefresh(hosts,'shop.checkout');ctrl.flush();}
+    if(owned())try{ctrl.requestRefresh(hosts,'shop.checkout');ctrl.flush();}
+    catch(error){ctrl.toast('交易结果已记录，但页面更新失败，请重新打开商店查看：'+escapeHtml(String(error)),'error');}
   }
 }
 

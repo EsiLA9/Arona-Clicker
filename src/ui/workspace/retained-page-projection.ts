@@ -157,8 +157,8 @@ function projectMountedPage(host:NextPageHost,ports:PageProjectionPorts,scope:Ne
       if(!factsOnly)ports.publishTheme(context,root);
     }
     host.updatePage(page);
-    ports.recordMount();
     if(changes?.sceneChanged)ports.syncSurface();
+    ports.recordMount();
     ports.retainAnchors();
     return true;
   }

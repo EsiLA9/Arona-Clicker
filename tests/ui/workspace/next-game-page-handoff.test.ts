@@ -208,7 +208,7 @@ it('owns the accepted navigation checkpoint and cleans a partial mount before fa
     pageHost.mount(old,pageHost.forPage(old,'owner',parent),root,own=>own(()=>released++));
     pageHost.rememberNavigation(panel);
     panel.service='game';panel.workspaceNavigation={current:main};
-    expect(()=>pageHost.failPreparation(Error('detached'),panel,()=>aborts++,()=>synced++)).toThrow(NextGamePagePreparationError);
+    expect(()=>pageHost.failPreparation(Error('detached'),panel,()=>{aborts++;},()=>synced++)).toThrow(NextGamePagePreparationError);
     expect(pageHost.page).toBe(old);
     expect(root.isConnected).toBe(true);expect(released).toBe(0);expect(panel.service).toBe('records');expect(synced).toBe(1);
     panel.service='game';panel.workspaceNavigation={current:main};
@@ -218,7 +218,7 @@ it('owns the accepted navigation checkpoint and cleans a partial mount before fa
     expect(()=>pageHost.mount(candidate,next,root,own=>{own(()=>partial++);throw Error('partial');})).toThrow('partial');
     expect(partial).toBe(1);expect(pageHost.page).toBeUndefined();
     const attempts:boolean[]=[];
-    expect(()=>pageHost.recoverFailedMount(Error('partial'),candidate,panel,()=>aborts++,legacy=>{
+    expect(()=>pageHost.recoverFailedMount(Error('partial'),candidate,panel,()=>{aborts++;},legacy=>{
       attempts.push(legacy);
       expect(panel.service).toBe('records');expect(panel.workspaceNavigation?.current).toEqual(records);
       if(!legacy)throw Error('cannot remount Next');

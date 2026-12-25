@@ -164,7 +164,7 @@ export function bindEvents(ctrl: UIController): () => void {
         replay.owner = context.type === 'chara' ? context.characterId : null;
       }
       if (!routeToStoryContext(ctrl, context, !!event.replayId)) return;
-      if (event.replayId) activateStorySpace(event.owner ?? null, event.replayId,event.runId);
+      if (event.replayId) ctrl.afterNavigationMount(()=>activateStorySpace(event.owner ?? null, event.replayId!,event.runId));
       if (event.replayId && replay?.replayId === event.replayId && replay.isReplay !== false) ctrl.chat.push(ctrl.panelState, { kind: 'system', text: `演出场景：${storyContextLabel(ctrl, context)}` });
       ctrl.scheduleRender();
     }
@@ -178,7 +178,7 @@ export function bindEvents(ctrl: UIController): () => void {
       replay.owner = event.owner;
     }
     if (!routeToStoryContext(ctrl, event.context, !!event.replayId)) return;
-    if (event.replayId) activateStorySpace(event.owner ?? null, event.replayId,event.runId);
+    if (event.replayId) ctrl.afterNavigationMount(()=>activateStorySpace(event.owner ?? null, event.replayId!,event.runId));
     if (event.replayId && ctrl.panelState.storyReplay?.isReplay !== false) ctrl.chat.push(ctrl.panelState, { kind: 'system', text: `演出移动：${storyContextLabel(ctrl, event.context)}` });
     ctrl.scheduleRender();
   });

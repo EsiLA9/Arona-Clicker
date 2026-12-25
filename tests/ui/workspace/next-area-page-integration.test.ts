@@ -8,6 +8,8 @@ import type { NextPlayMotion } from '../../../src/ui/workspace/next-play-motion'
 import { resolveAppRoute } from '../../../src/ui/workspace/app-route';
 import '../../../src/ui/runtime/service-definitions';
 import { newStory } from '../../../src/ui/story-editor/model';
+import { gamePageRenderers } from '../../../src/ui/workspace/game-page-renderers';
+import type { GamePageKey, NextGamePage } from '../../../src/ui/workspace/game-page-contracts';
 
 const main='base:area:schale_main';
 const library='base:area:schale_library';
@@ -493,6 +495,125 @@ it('a real legacy draft validation failure refuses departure without losing its 
     expect(leave).not.toHaveBeenCalled();
     draft.document={...draft.document,id:'test:story:fixed'};
     expect(ui.openContactsWorkspace(null,false)).toBeDefined();
+    expect(leave).not.toHaveBeenCalled();
+    ui.render();
     expect(leave).toHaveBeenCalledOnce();
   }finally{vi.restoreAllMocks();clean();}
+});
+
+it.each(['prepare','bind'] as const)('restores the editor and leaves its document usable after target %s fails',failure=>{
+  localStorage.removeItem('arona-clicker.workbench-descriptions');
+  const {ui,host,clean}=setup();
+  const registry=gamePageRenderers as Partial<Record<GamePageKey,NextGamePage>>;
+  const original=registry['service:inventory']!;
+  try{
+    ui.openStoryEditor(true);
+    const draft=newStory(ui.storyEditor.state,'probe');
+    const source=ui.browseInstances.active;
+    expect(source?.providerKey).toBe('story');
+    const navigation=ui.panelState.workspaceNavigation;
+    const documentState=ui.storyEditor.state;
+    const leave=vi.spyOn(ui.storyEditor,'commitWorkbenchLeave');
+    const partial=vi.fn();
+    registry['service:inventory']={...original,
+      render:(...args)=>{if(failure==='prepare')throw Error('injected target preparation');return original.render(...args);},
+      bind:(_root,_ports,own)=>{own(partial);throw Error('injected target binding');},
+    };
+    expect(ui.navigateToService('inventory')).toBe(true);
+    expect(leave).not.toHaveBeenCalled();
+    ui.render();
+    expect(ui.workbench.isOpen).toBe(true);
+    expect(ui.browseInstances.active?.id).toBe(source?.id);
+    expect(ui.panelState.workspaceNavigation).toEqual(navigation);
+    expect(ui.storyEditor.state.drafts).toEqual(documentState.drafts);
+    expect(ui.storyEditor.state.drafts).toContain(draft);
+    expect(host.querySelector('[data-editor-workspace]')).not.toBeNull();
+    expect(leave).not.toHaveBeenCalled();
+    if(failure==='bind')expect(partial).toHaveBeenCalledOnce();
+    registry['service:inventory']=original;
+    expect(ui.navigateToService('inventory')).toBe(true);
+    ui.render();
+    expect(ui.workbench.isOpen).toBe(false);
+    expect(leave).toHaveBeenCalledOnce();
+    expect(host.querySelector('[data-game-page-key="service:inventory"]')).not.toBeNull();
+  }finally{
+    registry['service:inventory']=original;
+    vi.restoreAllMocks();clean();
+  }
+});
+
+it('keeps an Area map observation and original camera on candidate failure, closes exactly once on retry',()=>{
+  const {ui,game,query,click,clean}=setup();
+  const registry=gamePageRenderers as Partial<Record<GamePageKey,NextGamePage>>;
+  const original=registry['service:inventory']!;
+  try{
+    click('[data-area-map-open="'+main+'"]');
+    const source=ui.panelState.areaMapSession!,map=query('[data-next-area-map-page]'),token=ui.getCurrentSurfaceToken();
+    const close=vi.spyOn(game,'closeAreaMapSession');
+    registry['service:inventory']={...original,render:()=>{throw Error('controlled preparation error');}};
+    ui.enterWorkspaceRoute({kind:'service',page:'inventory'});ui.render();
+    expect(ui.panelState.areaMapSession).toBe(source);
+    expect(query('[data-next-area-map-page]')).toBe(map);
+    expect(ui.isSurfaceCurrent(token)).toBe(true);
+    expect(close).not.toHaveBeenCalled();
+    registry['service:inventory']=original;
+    ui.enterWorkspaceRoute({kind:'service',page:'inventory'});ui.render();
+    expect(ui.panelState.areaMapSession).toBeUndefined();
+    expect(close).toHaveBeenCalledOnce();
+  }finally{registry['service:inventory']=original;vi.restoreAllMocks();clean();}
+});
+
+it('drops target-specific notification when a native candidate is superseded before capture',()=>{
+  const {ui,game,host,query,click,clean}=setup();
+  try{
+    const scope=(ui as unknown as {pageHost:{scope:{motion:NextPlayMotion;origin?:{x:number;y:number;expiresAt:number;kind:'scene';mode:'contacts';focusId:string}}}}).pageHost.scope;
+    let late:(()=>void)|undefined,valid:(()=>boolean)|undefined;
+    vi.spyOn(scope.motion,'runWave').mockImplementation((_origin,write,owns)=>{late=write;valid=owns;return true;});
+    const activation=vi.spyOn(game.storyService,'activateOwner');
+    scope.origin={x:70,y:120,expiresAt:Date.now()+1000,kind:'scene',mode:'contacts',focusId:''};
+    click('[data-workspace-navigation="contacts"]');
+    expect(late).toBeDefined();
+    expect(activation).not.toHaveBeenCalled();
+    ui.navigateToService('records');ui.render();
+    expect(query('[data-game-page="records"]')).toBeTruthy();
+    expect(activation).not.toHaveBeenCalled();
+    expect(valid?.()).toBe(false);
+    late!();
+    expect(host.querySelector('[data-game-page="records"]')).not.toBeNull();
+    expect(activation).not.toHaveBeenCalled();
+  }finally{vi.restoreAllMocks();clean();}
+});
+
+it('direct unmounted B then C restores A history and only publishes the latest notification',()=>{
+ const {game,ui,route,clean}=setup();
+ try{
+  game.mutations.acquireCharacter('Hoshino','gacha');game.mutations.acquireCharacter('Shiroko','gacha');
+  const activation=vi.spyOn(game.storyService,'activateOwner');
+  ui.openContactsWorkspace('Hoshino');
+  ui.openContactsWorkspace('Shiroko');
+  expect(activation).not.toHaveBeenCalled();
+  ui.render();
+  expect(route().kind).toBe('contacts');
+  expect(ui.panelState.workspaceNavigation?.returnTo?.route).toEqual({kind:'game'});
+  expect(activation).toHaveBeenCalledTimes(1);
+  expect(activation).toHaveBeenCalledWith('Shiroko',undefined);
+ }finally{vi.restoreAllMocks();clean();}
+});
+
+it.each(['prepare','bind'] as const)('cannot accept a selector after its %s fails',failure=>{
+ const {ui,query,clean}=setup();
+ try{
+  const source=query('[data-next-area-page]'),token=ui.getCurrentSurfaceToken();
+  const fail=failure==='prepare'
+    ?vi.spyOn(ui.selectorPage,'prepareMount').mockImplementationOnce(()=>{throw Error('selector preparation failed');})
+    :vi.spyOn(ui.selectorPage,'bindStage').mockImplementationOnce(()=>{throw Error('selector binding failed');});
+  ui.renderInitSelect();
+  expect(ui.mountedSelector).toBeUndefined();
+  expect(query('[data-next-area-page]')).toBeTruthy();
+  if(failure==='prepare'){expect(query('[data-next-area-page]')).toBe(source);expect(ui.isSurfaceCurrent(token)).toBe(true);}
+  expect(ui.gamePagePreference).toBe('next');
+  fail.mockRestore();
+  ui.renderInitSelect();
+  expect(ui.mountedSelector?.currentKind).toBe('init');
+ }finally{vi.restoreAllMocks();clean();}
 });

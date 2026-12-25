@@ -31,6 +31,7 @@ export function showBackToGame(ctrl: UIController): boolean {
 
 /** 全量渲染选择页（Init / GlobalEnhancement 节点图）。initialKind 决定初始聚焦的节点类型。 */
 export function renderSelectorPage(ctrl: UIController, initialKind: SelectorNodeKind = 'init'): void {
+  if(!ctrl.beginSelectorNavigation(initialKind))return;
   ctrl.syncOfflineFeedback();
   // 离开世界线后的概览不能被已排队的主题 / 结构刷新重新展开成星图。
   const overviewInitId=initialKind==='init'?ctrl.mountedSelector?.previewedInitId??null:null;
@@ -67,6 +68,7 @@ export function renderSelectorPage(ctrl: UIController, initialKind: SelectorNode
   };
   try{mount(preferred);}
   catch(error){
+    if(ctrl.recoverSelectorNavigation(error,replaced))return;
     // Detached preparation never changed the old page. After an actual failed
     // binding, recover a real Legacy selector without writing the preference.
     if(!replaced||preferred!=='next')throw error;

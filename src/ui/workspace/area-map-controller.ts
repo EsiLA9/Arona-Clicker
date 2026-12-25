@@ -31,7 +31,11 @@ export interface AreaMapHost {
   isNextPlayPageMounted():boolean;
   packInteractionBlocked():boolean;
   workspaceLocation():WorkspaceLocation;
-  enterWorkspaceRoute(route:WorkspaceRoute):void;
+  enterWorkspaceRoute(route:WorkspaceRoute):boolean;
+  beginNavigation():void;
+  abortNavigation():void;
+  afterNavigationMount(action:()=>void):void;
+  undoOnFailure(action:()=>void):void;
   render():void;
   scheduleRender():void;
   flushUIUpdates():void;
@@ -75,32 +79,52 @@ export class AreaMapController {
     const fromNextArea=route.kind==='area'&&route.areaId===state.currentAreaId&&c.isNextPlayPageMounted();
     if(!c.started||(!fromGame&&!fromNextArea)||c.panelState.hasWorkspace()||!this.allowed('openAreaMap'))return;
     if (state.currentAreaId !== areaId || !state.activeInit) return;
+    const id=`area-map-${++sequence}`;
+    if(!c.enterWorkspaceRoute({kind:'area-map',sessionId:id}))return;
     const opened = c.commands.openAreaMapFromArea(areaId);
-    if (!opened.success) return;
+    if (!opened.success) {c.abortNavigation();return;}
     const view = c.areaMap.getView(opened.mapId);
-    if (!view) return;
-    c.panelState.areaMapSession = createAreaMapSession(`area-map-${++sequence}`, state.activeInit, areaId, view, c.generation());
-    c.enterWorkspaceRoute({ kind: 'area-map', sessionId: this.session!.sessionId });
+    if (!view) {c.commands.closeAreaMapSession();c.abortNavigation();return;}
+    c.panelState.areaMapSession = createAreaMapSession(id, state.activeInit, areaId, view, c.generation());
+    const generation=c.generation();
+    c.undoOnFailure(()=>{if(c.generation()===generation)c.commands.closeAreaMapSession();});
     c.render();
   }
 
   openCollected(index: number): void {
     const c = this.ctrl, state = c.locationFacts();
     if (this.session || !c.started || !state.currentAreaId || !state.activeInit || !this.allowed('openAreaMap')) return;
+    const id=`area-map-${++sequence}`;
+    if(!c.enterWorkspaceRoute({kind:'area-map',sessionId:id}))return;
     const opened = c.commands.openCollectedAreaMap(index);
-    const view = opened.success ? c.areaMap.getView(opened.mapId) : null;
-    if (!view) return;
-    c.panelState.areaMapSession = createAreaMapSession(`area-map-${++sequence}`, state.activeInit, state.currentAreaId, view, c.generation());
-    c.enterWorkspaceRoute({ kind: 'area-map', sessionId: this.session!.sessionId });
+    if(!opened.success){c.abortNavigation();return;}
+    const view = c.areaMap.getView(opened.mapId);
+    if (!view) {c.commands.closeAreaMapSession();c.abortNavigation();return;}
+    c.panelState.areaMapSession = createAreaMapSession(id, state.activeInit, state.currentAreaId, view, c.generation());
+    const generation=c.generation();
+    c.undoOnFailure(()=>{if(c.generation()===generation)c.commands.closeAreaMapSession();});
     c.render();
   }
 
   close(render = true): void {
     const c = this.ctrl, session = this.session;
     if (!session) return;
+    if(render)c.beginNavigation();
+    const release=this.stageNavigationClose();
+    if(release){if(render)c.afterNavigationMount(release);else release();}
+    if (render) {
+      c.render();
+      ([...c.root.querySelectorAll<HTMLButtonElement>('[data-area-map-open]')].find(button => button.dataset.areaMapOpen === session.originAreaId)??c.root.querySelector<HTMLButtonElement>('[data-area-map-open-collected]'))?.focus();
+    }
+  }
+
+  /** Builds the return position without closing the formal observation session.
+   * A confirmed page change releases it; a failed candidate restores its UI reference. */
+  stageNavigationClose(): (()=>void)|undefined {
+    const c=this.ctrl, session=this.session;
+    if(!session)return;
     const navigation = c.panelState.workspaceNavigation;
-    if (this.owns(session) && !c.packInteractionBlocked()) c.commands.closeAreaMapSession();
-    this.release();
+    c.panelState.areaMapSession=undefined;
     if (navigation?.current.kind === 'area-map') {
       const location = navigation.returnTo;
       c.panelState.clearWorkspace();
@@ -115,10 +139,10 @@ export class AreaMapController {
         c.panelState.conversationVariantId = location.conversationVariantId;
       }
     }
-    if (render) {
-      c.render();
-      ([...c.root.querySelectorAll<HTMLButtonElement>('[data-area-map-open]')].find(button => button.dataset.areaMapOpen === session.originAreaId)??c.root.querySelector<HTMLButtonElement>('[data-area-map-open-collected]'))?.focus();
-    }
+    return ()=>{
+      if(this.owns(session)&&!c.packInteractionBlocked()&&!this.session)c.commands.closeAreaMapSession();
+      if(!this.session)this.release();
+    };
   }
 
   release(): void {
@@ -292,7 +316,8 @@ export class AreaMapController {
       const c=this.ctrl,s=this.session,spot=c.spot(spotButton.dataset.nextMapSpot??'');
       if(!s||!this.nextMounted||!spotButton.isConnected||spotButton.disabled||!this.allowed('openAreaMap')
         ||c.locationFacts().currentAreaId!==s.originAreaId||!spot||spot.areaId!==s.originAreaId||!c.spotVisible(spot.id))return;
-      this.close(false);
+      c.beginNavigation();
+      const release=this.stageNavigationClose();if(release)c.afterNavigationMount(release);
       if(normalizeWorkspaceRoute(c.workspaceLocation().route).kind!=='area')c.enterWorkspaceRoute({kind:'area',areaId:spot.areaId});
       if(normalizeWorkspaceRoute(c.workspaceLocation().route).kind==='area'){c.panelState.nextAreaSpotId=spot.id;c.render();}
       return;

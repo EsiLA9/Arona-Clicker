@@ -241,12 +241,30 @@ export class EditorWorkbench {
     return active && provider?.beforeLeave ? provider.beforeLeave(active) : { ok: true, value: undefined };
   }
 
+  /** Leave validation may persist a draft, but does not retire the current document. */
   leaveForNavigation(): boolean {
-    const active = this.browseInstances.active;
-    if (!this.current || !active || active.kind === 'tool') return true;
-    if (!this.prepareActiveLeave().ok) return false;
-    this.document(active.providerKey)?.didLeave?.(active);
-    return true;
+    if (this.departing) return true;
+    return this.prepareActiveLeave().ok;
+  }
+
+  private departing?: { active?: BrowseInstance<EditorBrowseInstanceState>; provider?: WorkbenchDocumentProvider };
+
+  /** Only projection hides the workbench while the target is being built. Its live
+   * document, save session and owning resources survive until acknowledgement. */
+  stageNavigationLeave(): void {
+    if (!this.current || this.departing) return;
+    const active=this.browseInstances.active;
+    this.departing={active,provider:active&&active.kind!=='tool'?this.document(active.providerKey):undefined};
+  }
+
+  cancelNavigationLeave(): void { this.departing=undefined; }
+
+  commitNavigationLeave(report: (error:unknown)=>void): void {
+    const leaving=this.departing;
+    this.departing=undefined;
+    if (leaving?.active) {
+      try { leaving.provider?.didLeave?.(leaving.active); } catch (error) { report(error); }
+    }
   }
 
   /** Host staging is synchronous. Only the mount acknowledgement publishes side effects. */
@@ -853,9 +871,9 @@ export class EditorWorkbench {
       : this.document(instance.providerKey)?.closePlan?.(instance);
   }
 
-  get session(): EditorWorkbenchExternalSession | undefined { return this.current; }
-  get isOpen(): boolean { return Boolean(this.current); }
-  get activeTheme(): EditorWorkspaceTheme | undefined { return this.current?.theme; }
+  get session(): EditorWorkbenchExternalSession | undefined { return this.departing ? undefined : this.current; }
+  get isOpen(): boolean { return Boolean(this.session); }
+  get activeTheme(): EditorWorkspaceTheme | undefined { return this.session?.theme; }
 
   rail(): readonly EditorWorkspaceRailItem[] {
     return createEditorWorkbenchRail(this.activeExplorerType, this.explorers.size ? this.explorers.values() : editorExplorerTypes,
@@ -937,6 +955,7 @@ export class EditorWorkbench {
   leave(): EditorWorkbenchExternalSession | undefined {
     const session = this.current;
     this.current = undefined;
+    this.departing = undefined;
     this.projectedActive = undefined;
     this.fileVersionSelection.clear();
     this.replaceDeclarationControls(undefined);

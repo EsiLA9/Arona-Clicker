@@ -146,3 +146,25 @@ describe('Next shop formal transactions',()=>{
   });
 
 });
+
+it('a committed purchase cannot be repeated when the subsequent view update fails',()=>{
+  const {game,ui,q,open,add,basket,clean}=setup();
+  try{
+    const w=open();add('energy-drink');basket();
+    const checkout=q<HTMLButtonElement>('[data-next-shop-checkout]');
+    const original=ui.refreshMountedNextGamePage.bind(ui);
+    const fail=vi.spyOn(ui,'refreshMountedNextGamePage').mockImplementationOnce(()=>{throw Error('injected receipt projection failure');});
+    // Listener exceptions are reported by the DOM; a failed view is not a failed command.
+    try{checkout.click();}catch{}
+    expect(game.getRecentCommerce()).toHaveLength(1);
+    const balance=game.getView().resources[Resource.Credit];
+    expect(w.session.lines()).toHaveLength(0);
+    expect(fail).toHaveBeenCalled();
+    fail.mockRestore();
+    checkout.click();
+    expect(game.getRecentCommerce()).toHaveLength(1);
+    expect(game.getView().resources[Resource.Credit]).toBe(balance);
+    original();
+    expect(q('[data-next-shop-page]')).toBeTruthy();
+  }finally{clean();}
+});

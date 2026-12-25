@@ -36,10 +36,10 @@
 | [[ai/plan/task-0970-route-intents]] | 区分跨页转换与页内选择 |
 | [[ai/plan/task-0969-route-current]] | 建立唯一已提交路由并迁移读写双方 |
 | [[ai/plan/task-0968-route-inventory]] | 盘点跳转写点并固定行为矩阵 |
-| [[ai/plan/task-0967-navigation-proof]] | 贯通拒绝、失败、恢复和成功四条路径 |
-| [[ai/plan/task-0966-navigation-races]] | 拦截迟到导航与重复输入 |
-| [[ai/plan/task-0965-mount-acceptance]] | 让普通工作区与服务页共用挂载确认 |
-| [[ai/plan/task-0964-leave-lifecycle]] | 分开离开检查与最终释放 |
+| [[ai/plan/task-0967-navigation-proof]] | 负责人验收：见 navigation-commit 验证与 Task 记录 |
+| [[ai/plan/task-0966-navigation-races]] | 负责人验收：见 navigation-commit 验证与 Task 记录 |
+| [[ai/plan/task-0965-mount-acceptance]] | 负责人验收：见 navigation-commit 验证与 Task 记录 |
+| [[ai/plan/task-0964-leave-lifecycle]] | 负责人验收：见 navigation-commit 验证与 Task 记录 |
 | [[ai/plan/task-0963-veto-workspace]] | 负责人验收：拒绝红测与四套集成 29/29，见 Task 记录 |
 | [[ai/plan/task-0962-architecture-handoff]] | 负责人验收：见 architecture-convergence 证据 |
 | [[ai/plan/task-0961-architecture-regression]] | 负责人验收：见 architecture-convergence 证据 |
