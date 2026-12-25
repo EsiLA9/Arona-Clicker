@@ -231,3 +231,13 @@ it('bounds update observations and does not expose stored diagnostic objects',()
   snapshot[0].reason='mutated';
   expect(log.snapshot()[0].reason).toBe('1');
 });
+
+it('preserves ordered gain presentation while coalescing re-readable balances',()=>{
+  const fixture=setup();
+  const request=(behavior:'resource.gain'|'resource.value',reason:string)=>fixture.dispatcher.request({type:'behavior',behavior,key:'credit',reason});
+  request('resource.gain','first');request('resource.value','balance-1');
+  request('resource.gain','second');request('resource.value','balance-2');
+  fixture.dispatcher.flushNow();
+  expect(fixture.applied.map(x=>x.reason)).toEqual(['first','balance-2','second']);
+  expect(fixture.merged).toEqual([['balance-1','duplicate']]);
+});

@@ -149,14 +149,14 @@ import { renderSpotCard } from '../components/shared/production';
 import { getSpotReveal } from '../components/tooltip/tooltip';
 import { renderEnhancementCard } from '../components/inventory/enhancements';
 
-import { createDefaultUIBehaviorRegistry, createUIBehaviorQueries, type UIBehaviorRegistry } from '../update/ui-behaviors';
+
 import { CodexReadingSession } from '../runtime-editor/codex/reading-session';
 import { UISurfaceRuntime, type UISurfaceToken } from '../update/ui-surface';
 import { currentWorkspaceRoute, captureWorkspaceLocation, enterNavigation, replaceNavigation, returnFromMapEntry, returnFromAreaWorkspace, restoreClosedWorkspace, type NextReturnSource } from '../workspace/workspace-navigation';
-import { UIUpdateExecutor, UIUpdateObservations, regionReceipt, type UIRefreshObservation } from '../update/ui-update-executor';
+import { UIUpdateExecutor, regionReceipt, type UIRefreshObservation } from '../update/ui-update-executor';
 
-import { UIUpdateDispatcher, type UIUpdateSink } from '../update/ui-update-dispatcher';
-import type { UIBehaviorId, UIElementTarget, UIUpdate, UIUpdateApplyResult, UIUpdateDropReason, UIUpdateMergeReason, UIUpdateRequest } from '../update/ui-update-types';
+
+import type { UIBehaviorId, UIElementTarget, UIUpdate, UIUpdateApplyResult, UIUpdateRequest } from '../update/ui-update-types';
 import {
 } from '../workspace/datapack-workspace-state';
 import { flushRuntimeEditorDraft, openRuntimeEditingPack, prepareRuntimeEditorRecovery, runtimeEditorRecoveryItems } from '../runtime-editor/actions';
@@ -184,20 +184,6 @@ function elementMatchesMarkup(current: HTMLElement, html: string): boolean {
   return currentComparable.isEqualNode(nextComparable);
 }
 
-export interface UIRefreshStats {
-  fullRenders: number;
-  panelRefreshes: number;
-  lightRefreshes: number;
-  themeApplications: number;
-  workspaceRenders: number;
-  regionRefreshes: number;
-  elementRefreshes: number;
-  elementMisses: number;
-  behaviorPatches: number;
-  behaviorMisses: number;
-  droppedUpdates: number;
-}
-
 export type { UIRefreshObservation } from '../update/ui-update-executor';
 
 import {RecordsPageOwner} from '../pages/records';
@@ -205,7 +191,62 @@ import {SavesPageOwner} from '../pages/saves';
 import {DatapackPageOwner} from '../pages/datapack';
 import {SystemNavigation} from '../pages/system-navigation';
 
+import {UIUpdateRuntime,type UIRefreshStats} from '../update/ui-update-runtime';
+export type {UIRefreshStats} from '../update/ui-update-runtime';
 export class UIController {
+  private readonly updateRuntime:UIUpdateRuntime;
+  private registerUpdates(executor:UIUpdateExecutor):void{
+    const column=(update:Extract<UIUpdate,{type:'element'}>)=>update.destination.kind==='column'?update.destination.instanceId:undefined;
+    executor.element('spot.card',update=>this.refreshSpotCard(update.key,column(update)));
+    executor.element('enhancement.card',update=>this.refreshEnhancementCard(update.key,column(update)));
+    executor.element('area.nav',update=>this.refreshAreaNavItem(update.key,column(update)));
+    executor.region(update=>update.hostId===STORY_EDITOR_REGION,()=>{
+      let applied=this.editor.storyEditor.refresh(createThemedUIContext(this.themeProjectionHost()));
+      const recovery=!applied&&this.editor.storyEditor.isOpen();
+      if(recovery){this.render();applied=true;}
+      if(applied){this.updateRuntime.add('regionRefreshes', 1);this.applyTheme(false);}
+      return {outcome:applied?'applied':'not-found',reason:recovery?'story-editor-shell-recovery':undefined,publish:true};
+    });
+    executor.region(update=>update.destination.kind==='column',update=>{
+      if(update.destination.kind!=='column')return {outcome:'unsupported'};
+      const {instanceId,columnToken}=update.destination;
+      const applied=this.refreshColumnInstances([instanceId],columnToken);
+      return {outcome:applied?'applied':'not-found',reason:applied?undefined:'column-target-missing'};
+    });
+    executor.region(update=>update.hostId.startsWith('workspace.observations.'),update=>{
+      if(update.hostId==='workspace.observations.chat-playback')this.refreshChatPanel();
+      else if(update.hostId==='workspace.observations.area-navigation')this.refreshPanels(['left']);
+      else if(update.hostId==='workspace.observations.achievement-records'){
+        if(!this.recordsPage.refreshAchievementRows())return {outcome:'not-found',record:false};
+      }else return {outcome:'unsupported',record:false};
+      return {outcome:'applied'};
+    });
+    executor.region(update=>update.hostId.startsWith('workspace.editor-data.'),update=>{
+      if(!this.editor.workbench.isOpen)return {outcome:'not-found',record:false};
+      if(update.hostId==='workspace.editor-data.pack-status')this.editor.refreshWorkbenchPackStatus();
+      else if(update.hostId==='workspace.editor-data.content-change')this.editor.refreshWorkbenchData(false);
+      else if(update.hostId.startsWith('workspace.editor-data.record.')){
+        this.editor.refreshWorkbenchData(false,update.hostId.slice('workspace.editor-data.record.'.length));
+        if(update.reason==='author-source-ready'&&this.editor.storyEditor.isOpen())this.editor.storyEditor.requestRefresh();
+      }else return {outcome:'unsupported',record:false};
+      return {outcome:'applied'};
+    });
+    executor.region(update=>update.hostId===AREA_MAP_REGION,()=>{
+      const applied=this.areaMaps.apply();
+      if(!applied&&this.panelState.areaMapSession)this.render();
+      return regionReceipt(applied,applied?undefined:'area-map-root-recovery');
+    });
+    this.gameplayPage.registerRegions(executor);
+    executor.region(update=>!this.panelState.workspace&&this.panelState.service==='game'&&update.hostId==='centerPanel.chat',()=>{
+      this.refreshChatPanel();return regionReceipt(true);
+    });
+    executor.region(update=>this.shopPage.handlesRegion(update.hostId),update=>{
+      const applied=this.shopPage.refreshLegacyRegions([update.hostId]);
+      return {outcome:applied?'applied':'not-found',reason:applied?undefined:'region-host-missing'};
+    });
+
+  }
+
 
   private readonly renderHost=this.createRenderHost();
   private createRenderHost():WorkspaceRenderHost {
@@ -226,7 +267,7 @@ export class UIController {
       workbenchOpen:()=>c.editor.workbench.isOpen,workbenchProjection:ctx=>c.editor.workbench.isOpen?c.editor.createEditorWorkbenchProjection(ctx):undefined,
       workbenchCleanup:error=>c.editor.editorView.reportWorkbenchCleanup(error),publishWorkbenchChrome:chrome=>c.editor.editorView.publishChrome(chrome),
       packRevision:()=>c.host.packs.getRunningPackRevision?.(),markPackRevision:revision=>c.editor.markPackRevision(revision),
-      collectColumns:ctx=>c.collectColumns(ctx),countRender:workspace=>{c.refreshStats.fullRenders++;if(workspace)c.refreshStats.workspaceRenders++;c.publishRefreshStats();},rememberLogHead:()=>{c.lastLogEntryId=c.game.getDevLogs()[0]?.id??0;},
+      collectColumns:ctx=>c.collectColumns(ctx),countRender:workspace=>{c.updateRuntime.add('fullRenders');if(workspace)c.updateRuntime.add('workspaceRenders');c.updateRuntime.publish();},rememberLogHead:()=>{c.lastLogEntryId=c.game.getDevLogs()[0]?.id??0;},
       bindActions:()=>c.bindActions(),bindPageOwners:()=>c.areaMaps.bind(),rememberMountedPageNavigation:()=>c.rememberMountedPageNavigation(),
       streamLength:()=>c.activeStream().length,restorePageFocus:()=>c.gameplayPage.restoreFocus(),
       reconcileMounted:(workspace=true)=>{if(workspace)c.revealFingerprint=c.computeRevealFingerprint();c.gameplayPage.reconcile();},
@@ -319,7 +360,7 @@ export class UIController {
       collectColumns:ctx=>owner.collectColumns(ctx),beforeRemove:node=>owner.popovers.dismissBeforeRootMutation(node),
       bindShared:node=>{owner.bindCharacterCommerceActions(node);bindEntityPresentationActions(createEntityPresentationActions(owner),node);},
       adopted:ctx=>{const frame=owner.columnFrames.get('shop');if(frame)owner.columns.adopt(owner.root,ctx,frame);
-        owner.refreshStats.regionRefreshes++;owner.publishRefreshStats();owner.applyTheme(false);},
+        owner.updateRuntime.add('regionRefreshes');owner.updateRuntime.publish();owner.applyTheme(false);},
       openHost:()=>({
         game:owner.game,commands:{pushEphemeralTheme:layer=>owner.commands.pushEphemeralTheme(layer),popEphemeralTheme:id=>owner.commands.popEphemeralTheme(id)},
         undoOnFailure:undo=>owner.undoOnNavigationFailure(undo),gamePageRenderer:owner.gamePageRenderer,
@@ -565,20 +606,6 @@ export class UIController {
 
   /** @internal Runtime Editor 批量提交期间暂缓揭示驱动的 UI 刷新。 */
   private contentRefreshBatchDepth = 0;
-  private refreshStats: UIRefreshStats = {
-    fullRenders: 0,
-    panelRefreshes: 0,
-    lightRefreshes: 0,
-    themeApplications: 0,
-    workspaceRenders: 0,
-    regionRefreshes: 0,
-    elementRefreshes: 0,
-    elementMisses: 0,
-    behaviorPatches: 0,
-    behaviorMisses: 0,
-    droppedUpdates: 0,
-  };
-  private readonly refreshObservations = new UIUpdateObservations();
   private lastLogEntryId = -1;
   /** @internal 主题浮窗：跨 render 全量重建 #app 保留其开关键与位置（供 controller-theme / controller-actions-topbar 读写）。 */
   themeFloatOpen = false;
@@ -669,10 +696,6 @@ export class UIController {
   readonly io: ImportExportService;
   /** 当前逻辑 Surface 的稳定身份与挂载代数。 */
   readonly surfaceRuntime: UISurfaceRuntime;
-  /** DOM 行为补丁注册表；只负责已挂载节点的最小更新。 */
-  readonly uiBehaviors: UIBehaviorRegistry;
-  /** UI 更新请求的去重、优先级与过期丢弃边界。 */
-  readonly updates: UIUpdateDispatcher;
 
   readonly packConfiguration: PackConfigurationSession;
   private readonly disconnectLocalPackConfiguration?: () => void;
@@ -728,16 +751,12 @@ export class UIController {
 
     this.gameplayPage=this.createGameplayPage();
     this.surfaceRuntime = new UISurfaceRuntime(this.panelState);
-    this.uiBehaviors = createDefaultUIBehaviorRegistry();
-    const updateSink: UIUpdateSink = {
-      getCurrentSurfaceToken: () => this.getCurrentSurfaceToken(),
-      isSurfaceCurrent: (token, requireMounted) => this.isSurfaceCurrent(token, requireMounted),
-      isColumnCurrent: token => this.columns.isCurrent(token) && this.columns.node(token.instanceId)?.isConnected === true,
-      apply: update => this.applyUIUpdate(update),
-      onDrop: (update, reason) => this.onDroppedUIUpdate(update, reason),
-      onMerge: (update, reason: UIUpdateMergeReason) => this.refreshObservations.record(update, 'merged', reason),
-    };
-    this.updates = new UIUpdateDispatcher(updateSink);
+    this.updateRuntime=new UIUpdateRuntime({
+      root:this.root,game:this.game,blocked:()=>this.packInteractionBlocked(),render:()=>this.render(),
+      getCurrentSurfaceToken:()=>this.getCurrentSurfaceToken(),isSurfaceCurrent:(token,mounted)=>this.isSurfaceCurrent(token,mounted),
+      isColumnCurrent:token=>this.columns.isCurrent(token)&&this.columns.node(token.instanceId)?.isConnected===true,
+      register:executor=>this.registerUpdates(executor),
+    });
     // 未读计数（对话空间语义）：通讯录角色行气泡 = 该学生就绪队列条数（尾巴 + 台阶）
     this.panelState.getUnread = (variantId: string) =>
       this.game.rosterSystem.isOwned(this.game.state, variantId)
@@ -837,7 +856,7 @@ export class UIController {
       ()=>this.themeTool.close(),
       ()=>this.themeSession.dispose(),
       ()=>this.editor?.workbench.invalidateIntent(),
-      ()=>this.updates?.dispose(),
+      ()=>this.updateRuntime?.dispose(),
     ]);
     this.lifetime.abort();
     this.chatSurface?.dispose();
@@ -965,8 +984,8 @@ export class UIController {
 
   refreshLight(): void {
     this.recordsPage.requestAchievementRefresh(true);
-    this.refreshStats.lightRefreshes += 1;
-    this.publishRefreshStats();
+    this.updateRuntime.add('lightRefreshes', 1);
+    this.updateRuntime.publish();
     this.refreshLightProjection();
   }
 
@@ -990,12 +1009,12 @@ export class UIController {
 
   /** 请求一次行为/区域/结构更新；同一事件循环内会自动合并。 */
   requestUIUpdate(request: UIUpdateRequest): void {
-    this.updates.request(request);
+    this.updateRuntime.request(request);
   }
 
   /** These observation consumers project settled data without an independent DOM write path. */
   refreshObservedRegion(region: 'chat-playback' | 'area-navigation', token?: UISurfaceToken): void {
-    this.updates.applyNow({ type: 'region', destination: { kind: 'host' }, token,
+    this.updateRuntime.applyNow({ type: 'region', destination: { kind: 'host' }, token,
       hostId: 'workspace.observations.' + region, reason: region });
   }
 
@@ -1004,7 +1023,7 @@ export class UIController {
   applyUIBehavior(behavior: UIBehaviorId, key: string, reason: string, hostId?: string): UIUpdateApplyResult {
     // The pending scene callback will read the latest settled resource/spot facts.
     if(this.screenMotion?.pending||this.pageHost.scope?.nativeScenePending&&!this.pageHost.scope.motion?.updating)return 'applied';
-    return this.updates.applyNow({ type: 'behavior', behavior, key, reason, hostId });
+    return this.updateRuntime.applyNow({ type: 'behavior', behavior, key, reason, hostId });
   }
 
   /** 立即执行单个元素级更新；内容揭示变化使用它替换单张 Spot 卡片。 */
@@ -1012,7 +1031,7 @@ export class UIController {
     const destination = instanceId === undefined
       ? { kind: 'host' } as const
       : { kind: 'column', instanceId, columnToken: this.columns.token(instanceId) } as const;
-    return this.updates.applyNow({ type: 'element', target, key, reason, hostId, destination });
+    return this.updateRuntime.applyNow({ type: 'element', target, key, reason, hostId, destination });
   }
 
   /** Runtime Editor 批量提交开始：事件仍可广播，但揭示 UI 不在批次中间重复刷新。 */
@@ -1110,17 +1129,17 @@ export class UIController {
 
   /** Shop 交互需要在动作返回前保持同步可见，同时仍通过统一 dispatcher 执行。 */
   flushUIUpdates(): void {
-    this.updates.flushNow();
+    this.updateRuntime.flushNow();
   }
 
   /** 开发检查用刷新计数；只返回快照，不参与界面逻辑。 */
   getRefreshStats(): UIRefreshStats {
-    return { ...this.refreshStats };
+    return this.updateRuntime.snapshot()
   }
 
   /** 最近的 UI 更新观测，供开发诊断使用；不代表浏览器 Layout / Paint 成本。 */
   getRefreshObservations(): UIRefreshObservation[] {
-    return this.refreshObservations.snapshot();
+    return this.updateRuntime.observationSnapshot();
   }
 
   /** 同步当前聊天门控状态后，仅刷新中心聊天面板。 */
@@ -1362,9 +1381,9 @@ export class UIController {
     this.scroll.restoreChat(this.root, { centerTab: this.panelState.centerTab, conversationVariantId: this.panelState.conversationVariantId, activeStreamLength: this.activeStream().length });
     this.scroll.observeChatStream(this.root);
     if (!this.surfaceRuntime.isCurrent(this.surfaceRuntime.current())) this.surfaceRuntime.markMounted();
-    this.refreshStats.regionRefreshes += targets.length;
-    this.refreshStats.panelRefreshes += 1;
-    this.publishRefreshStats();
+    this.updateRuntime.add('regionRefreshes', targets.length);
+    this.updateRuntime.add('panelRefreshes', 1);
+    this.updateRuntime.publish();
     this.applyTheme(false);
     return true;
   }
@@ -1402,8 +1421,8 @@ export class UIController {
    * 激活主题 → CSS 变量注入：场景栈合并 + 语义层展开（委托 controller-theme）。
    */
   private applyTheme(syncRuntime = true): void {
-    this.refreshStats.themeApplications += 1;
-    this.publishRefreshStats();
+    this.updateRuntime.add('themeApplications', 1);
+    this.updateRuntime.publish();
     applyThemeImpl(this.themeProjectionHost(), syncRuntime);
   }
 
@@ -1452,96 +1471,6 @@ export class UIController {
 
   withDatapackSurface(surface: 'runtime', trigger: Element, open: () => void): void {
     withSurfaceStyles(this, surface, trigger, open);
-  }
-
-  private publishRefreshStats(): void {
-    // Counters are observations, not repaint requests. Do not notify DOM observers for an unchanged value.
-    const publish=(key:string,count:number)=>{ const value=String(count); if(this.root.dataset[key]!==value)this.root.dataset[key]=value; };
-    publish('uiRefreshFull',this.refreshStats.fullRenders);
-    publish('uiRefreshPanels',this.refreshStats.panelRefreshes);
-    publish('uiRefreshLight',this.refreshStats.lightRefreshes);
-    publish('uiRefreshTheme',this.refreshStats.themeApplications);
-    publish('uiRefreshWorkspace',this.refreshStats.workspaceRenders);
-    publish('uiRefreshRegion',this.refreshStats.regionRefreshes);
-    publish('uiRefreshElement',this.refreshStats.elementRefreshes);
-    publish('uiRefreshElementMiss',this.refreshStats.elementMisses);
-    publish('uiRefreshBehavior',this.refreshStats.behaviorPatches);
-    publish('uiRefreshBehaviorMiss',this.refreshStats.behaviorMisses);
-    publish('uiRefreshDropped',this.refreshStats.droppedUpdates);
-  }
-
-  private updateExecutor?: UIUpdateExecutor;
-
-  /** Explicit destination wiring; the executor observes writes, the existing dispatcher owns waves. */
-  private createUpdateExecutor(): UIUpdateExecutor {
-    const queries=createUIBehaviorQueries(this.game);
-    const executor=new UIUpdateExecutor({
-      blocked:()=>this.packInteractionBlocked(),
-      behavior:update=>this.uiBehaviors.apply(update.behavior,{queries,root:this.root,token:update.token,key:update.key}),
-      structure:()=>this.render(),
-      metric:metric=>{this.refreshStats[metric]+=1;},
-      publish:()=>this.publishRefreshStats(),
-      observe:(update,outcome,reason)=>this.refreshObservations.record(update,outcome,reason),
-    });
-    const column=(update:Extract<UIUpdate,{type:'element'}>)=>update.destination.kind==='column'?update.destination.instanceId:undefined;
-    executor.element('spot.card',update=>this.refreshSpotCard(update.key,column(update)));
-    executor.element('enhancement.card',update=>this.refreshEnhancementCard(update.key,column(update)));
-    executor.element('area.nav',update=>this.refreshAreaNavItem(update.key,column(update)));
-    executor.region(update=>update.hostId===STORY_EDITOR_REGION,()=>{
-      let applied=this.editor.storyEditor.refresh(createThemedUIContext(this.themeProjectionHost()));
-      const recovery=!applied&&this.editor.storyEditor.isOpen();
-      if(recovery){this.render();applied=true;}
-      if(applied){this.refreshStats.regionRefreshes+=1;this.applyTheme(false);}
-      return {outcome:applied?'applied':'not-found',reason:recovery?'story-editor-shell-recovery':undefined,publish:true};
-    });
-    executor.region(update=>update.destination.kind==='column',update=>{
-      if(update.destination.kind!=='column')return {outcome:'unsupported'};
-      const {instanceId,columnToken}=update.destination;
-      const applied=this.refreshColumnInstances([instanceId],columnToken);
-      return {outcome:applied?'applied':'not-found',reason:applied?undefined:'column-target-missing'};
-    });
-    executor.region(update=>update.hostId.startsWith('workspace.observations.'),update=>{
-      if(update.hostId==='workspace.observations.chat-playback')this.refreshChatPanel();
-      else if(update.hostId==='workspace.observations.area-navigation')this.refreshPanels(['left']);
-      else if(update.hostId==='workspace.observations.achievement-records'){
-        if(!this.recordsPage.refreshAchievementRows())return {outcome:'not-found',record:false};
-      }else return {outcome:'unsupported',record:false};
-      return {outcome:'applied'};
-    });
-    executor.region(update=>update.hostId.startsWith('workspace.editor-data.'),update=>{
-      if(!this.editor.workbench.isOpen)return {outcome:'not-found',record:false};
-      if(update.hostId==='workspace.editor-data.pack-status')this.editor.refreshWorkbenchPackStatus();
-      else if(update.hostId==='workspace.editor-data.content-change')this.editor.refreshWorkbenchData(false);
-      else if(update.hostId.startsWith('workspace.editor-data.record.')){
-        this.editor.refreshWorkbenchData(false,update.hostId.slice('workspace.editor-data.record.'.length));
-        if(update.reason==='author-source-ready'&&this.editor.storyEditor.isOpen())this.editor.storyEditor.requestRefresh();
-      }else return {outcome:'unsupported',record:false};
-      return {outcome:'applied'};
-    });
-    executor.region(update=>update.hostId===AREA_MAP_REGION,()=>{
-      const applied=this.areaMaps.apply();
-      if(!applied&&this.panelState.areaMapSession)this.render();
-      return regionReceipt(applied,applied?undefined:'area-map-root-recovery');
-    });
-    this.gameplayPage.registerRegions(executor);
-    executor.region(update=>!this.panelState.workspace&&this.panelState.service==='game'&&update.hostId==='centerPanel.chat',()=>{
-      this.refreshChatPanel();return regionReceipt(true);
-    });
-    executor.region(update=>this.shopPage.handlesRegion(update.hostId),update=>{
-      const applied=this.shopPage.refreshLegacyRegions([update.hostId]);
-      return {outcome:applied?'applied':'not-found',reason:applied?undefined:'region-host-missing'};
-    });
-    return executor;
-  }
-
-  private applyUIUpdate(update: UIUpdate): UIUpdateApplyResult {
-    return (this.updateExecutor??=this.createUpdateExecutor()).apply(update);
-  }
-
-  private onDroppedUIUpdate(update: UIUpdate, reason: UIUpdateDropReason): void {
-    this.refreshStats.droppedUpdates += 1;
-    // A rejected update must not touch even the live root's diagnostic attributes.
-    this.refreshObservations.record(update, 'dropped', reason);
   }
 
   private repaintCard(id:string,instanceId:string|undefined,marker:string,key:(node:HTMLElement)=>string|undefined,markup:()=>string):boolean {

@@ -69,7 +69,7 @@ function coverage(higher: Structure | Region, lower: UIUpdate): UIUpdateMergeRea
 
 export class UIUpdateDispatcher {
   // Intern opaque owners only for this pending wave; JSON keys preserve ordering and boundaries.
-  private readonly pending = new Map<string, UIUpdate>();
+  private readonly pending = new Map<string | symbol, UIUpdate>();
   private readonly owners = new Map<symbol, number>();
   private scheduled: symbol | undefined;
   private flushing = false;
@@ -90,7 +90,9 @@ export class UIUpdateDispatcher {
     if (!this.validate(update)) return;
     const destination = update.type === 'region' || update.type === 'element' ? update.destination : undefined;
     const columnOwner = destination?.kind === 'column' ? destination.columnToken?.owner : undefined;
-    const id = JSON.stringify([this.ownerKey(update.token.host), this.ownerKey(columnOwner), updateIdentity(update)]);
+    // Gain pulses describe one-shot presentation, not a latest-value invalidation.
+    const id = update.type === 'behavior' && update.behavior === 'resource.gain'
+      ? Symbol('gain-pulse') : JSON.stringify([this.ownerKey(update.token.host), this.ownerKey(columnOwner), updateIdentity(update)]);
     const previous = this.pending.get(id);
     this.pending.set(id, update);
     if (previous) this.sink.onMerge?.(previous, 'duplicate');
