@@ -47,7 +47,7 @@ function cardSymbol(kind:string):string{
 }
 
 /** Same face works in the hand, replacement chooser and cultivation projection. No rules inferred from names. */
-export function renderTripCardFace(ctx:UIContext,card:Pick<FieldTripCard,'name'|'kind'|'cost'|'gain'|'description'|'source'|'level'|'effect'|'effectText'>,target='',effectLabel=''):string{
+export function renderTripCardFace(ctx:UIContext,card:Pick<FieldTripCard,'name'|'kind'|'cost'|'gain'|'description'|'source'|'effect'|'effectText'>,target='',effectLabel=''):string{
   const {escapeHtml:e}=ctx;
   return `<span class="trip-card-face trip-card--${card.kind}"><span class="trip-card-band"><small>${card.kind==='skill'?'技能':card.kind==='intent'?'意图':card.kind==='wait'?'待命':'行动'}</small></span><span class="trip-card-art">${cardSymbol(card.kind)}</span><strong class="trip-card-name">${e(card.name)}</strong><span class="trip-card-cost">${card.cost?'-'+card.cost:card.gain?'+'+card.gain:'0'} 技力</span>${effectLabel||card.effectText||card.effect?`<span class="trip-card-effect">${e(effectLabel||card.effectText?.split(' / ')[0]||card.effect!)}</span>`:''}<small class="trip-card-target">${target}</small></span>`;
 }
@@ -101,7 +101,7 @@ function runControls(run:FieldTripRun){
 export function renderFieldTripRun(ctx:UIContext,run:FieldTripRun,includeFlow=true):string{
   const e=ctx.escapeHtml;
   return `<main class="next-area-page trip-page" data-field-trip-page data-trip-run-id="${e(run.runId)}" data-trip-revision="${run.revision}">
-    ${renderNextGameHud(run.locationName,{back:{label:'返回入口',attrs:'data-trip-return'},noInventory:true,extraTools:button('播片','data-trip-motion-toggle aria-pressed="true"')})}
+    ${renderNextGameHud(run.locationName,{back:{label:'返回入口',attrs:'data-trip-return'},minimal:true,extraTools:button('播片','data-trip-motion-toggle aria-pressed="true"')})}
     <div class="next-area-layout trip-layout">
       <aside class="next-area-column trip-side" data-next-motion-clip="trip-party" data-map-region-key="party-column"><header class="trip-bar"><strong>调查队</strong><small>TEAM</small></header><div class="trip-side-scroll" data-trip-party data-ui-scroll-key="trip-party">${renderTripActors(ctx,run,'party')}</div></aside>
       <section class="next-area-column trip-center" data-next-motion-clip="trip-flow" data-map-region-key="center-column"><header class="trip-bar trip-objective" data-trip-objective><div><strong>${e(run.sceneName)}</strong><small>${e(run.objective)}</small></div><span>第 ${run.round} 轮</span></header>
@@ -132,7 +132,7 @@ export function renderFieldTripEntry(ctx:UIContext,state:PanelState,mapId:string
   const map=ctx.game.registry.maps.get(mapId);
   const name=map?.name??'废墟调查';
   return `<main class="next-area-page trip-page trip-entry" data-field-trip-entry data-trip-map-id="${ctx.escapeHtml(mapId)}">
-    ${renderNextGameHud(name,{back:{label:'返回设施',attrs:'data-map-entry-leave'},noInventory:true})}
+    ${renderNextGameHud(name,{back:{label:'返回设施',attrs:'data-map-entry-leave'},minimal:true})}
     <div class="next-area-layout trip-layout trip-entry-layout">
       <section class="next-area-column trip-side"><header class="trip-bar"><strong>学生</strong><small>${own?'继续原队伍':'选择 1–3 人'}</small></header><div class="trip-side-scroll" data-trip-seat-list>${partyRows(ctx,party,selected,!!own)||'<p class="trip-empty">没有可出发的学生。</p>'}</div></section>
       <section class="next-area-column trip-center"><div class="trip-entry-banner"><div class="trip-entry-insignia" aria-hidden="true">${icon('enemy')}</div><small>FIELD INVESTIGATION</small><h2>${ctx.escapeHtml(name)}</h2><p>${ctx.escapeHtml(map?.entryInfo?.description??'挑选学生，调查通道并发现沿途物品。')}</p></div><div class="trip-entry-info" data-trip-entry-info><h3>行动准备</h3><p>学生自行准备手牌。您可随时改指或换牌，再用 Click 确认本轮行动。</p><p>所有随行物品与临时状态仅在本次旅程内有效。</p>${another?'<p role="status">已有另一场调查正在进行。</p>':''}${held.length?'<p role="status">有一次旧版调查无法继续。您可以保留存档，也可以确认结束旧旅程。</p>':''}</div><div class="trip-controls" data-trip-entry-controls>${held.length?button('结束旧旅程','data-trip-end-held'):own?button('继续调查','data-trip-resume',true):button('出发','data-trip-start',true,!selected.length||!!another)}</div></section>

@@ -17,12 +17,12 @@ const escapeText=(text:string)=>text.replace(/[&<>"']/g,value=>({'&':'&amp;','<'
 const hudButton=(name:Icon,label:string,attrs:string,kind='icon') =>
   `<button type="button" class="next-hud-${kind}" aria-label="${label}" ${attrs}>${icon(name)}<span class="next-hud-tip" data-next-hud-tip aria-hidden="true" hidden>${label}</span></button>`;
 
-export function renderNextGameHud(title:string,options:{worldLines?:boolean;back?:{label:string;attrs:string};noInventory?:boolean;extraTools?:string}={}):string {
+export function renderNextGameHud(title:string,options:{worldLines?:boolean;back?:{label:string;attrs:string};noInventory?:boolean;extraTools?:string;minimal?:boolean}={}):string {
   return `<header class="next-game-hud" data-next-game-hud>
     <div class="next-hud-brand">${options.worldLines?hudButton('graph','世界星图','data-topbar-action="world-lines" data-next-wave-navigation','round'):hudButton('back',options.back?.label??'返回游戏',options.back?.attrs??'data-service="game" data-next-wave-navigation','round')}<h1><span data-next-hud-title>${escapeText(title)}</span></h1></div>
     <nav class="next-hud-actions" aria-label="游戏功能">
-      ${options.extraTools??''}${options.noInventory?'':hudButton('bag','背包','data-service="inventory" data-next-wave-navigation')}
-      ${hudButton('theme','主题','data-theme-lab')}
+      ${options.extraTools??''}${options.minimal||options.noInventory?'':hudButton('bag','背包','data-service="inventory" data-next-wave-navigation')}
+      ${options.minimal?'':`${hudButton('theme','主题','data-theme-lab')}
       <div class="next-hud-menu-dock">
         ${hudButton('menu','功能菜单','data-next-hud-menu-toggle aria-expanded="false" aria-controls="next-game-hud-menu"')}
         <div class="next-hud-menu" id="next-game-hud-menu" data-next-hud-menu hidden>
@@ -30,7 +30,7 @@ export function renderNextGameHud(title:string,options:{worldLines?:boolean;back
           <button type="button" data-service="saves" data-next-wave-navigation>${icon('saves')}存档管理</button>
           <button type="button" data-service="settings" data-next-wave-navigation>${icon('settings')}设置</button>
         </div>
-      </div>
+      </div>`}
     </nav>
   </header>`;
 }

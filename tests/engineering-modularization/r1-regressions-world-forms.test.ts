@@ -213,7 +213,7 @@ it('authors Spot payment options and upgrades, preserving rejected values and pu
   const resourceId = 'base:resource:credit';
   const originalCost = { type: 'resource', resourceId, amount: { type: 'const', value: 10 } };
   const initial = [{ id: 'buy', costs: [originalCost] }];
-  const untouched = { id: 'base:flow:untouched', kind: 'variantTrainingEntry' };
+  const untouched = { id: 'base:flow:untouched', kind: 'gacha' };
   const flow = { id: 'base:flow:working_output', kind: 'flow', resource: resourceId, amount: { type: 'const', value: 5 }, requiresOwned: false };
   const upgrade = { level: 2, paymentOptions: [{ id: 'standard', costs: [] }], effects: [] };
   const configured = changeWorkingDefinitions(game.workingCopies, edit.id, copy.revision, [

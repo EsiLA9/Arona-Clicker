@@ -64,6 +64,8 @@ it('real Spot departure, three rounds preserve the same flow root/first message,
       // A second click while the first receipt is being performed skips display only.
       click('[data-trip-click]');
       expect(game.mapRun.getFieldTrip()).toEqual(settled);
+      // A generic retained-page refresh may occur during normal ticks or formatting updates.
+      ui.render();
       expect(q('[data-field-trip-page]')).toBe(page);
       expect(q('[data-trip-flow]')).toBe(flow);
       expect(q('[data-flow-entry-key]')).toBe(first);

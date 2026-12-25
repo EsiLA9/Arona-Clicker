@@ -132,3 +132,17 @@ it('uses the real Spot ownership policy before departure: visible alone is not p
  expect(commands.unlockSpot(GAMEPLAY_B_MAP_SPOT_ID)).toMatchObject({status:'committed'});
  expect(commands.startFieldTrip(GAMEPLAY_B_MAP_SPOT_ID,RUINS_TRIP_ENTRY,['shiroko'])).toMatchObject({status:'committed'});
 });
+
+it('projects the requested owned Variant for cultivation without adding duplicate Character seats to departure',()=>{
+ const {game,query}=make();
+ expect(query.getFieldTripParty(RUINS_TRIP_ID,'HoshinoSwimsuit')).toEqual([]);
+ game.mutations.acquireCharacter('Hoshino','event');
+ game.mutations.acquireCharacter('HoshinoSwimsuit','event');
+ const defaultSeat=query.getFieldTripParty(RUINS_TRIP_ID).filter(row=>row.characterId==='hoshino');
+ expect(defaultSeat.map(row=>row.variantId)).toEqual(['Hoshino']);
+ const focused=query.getFieldTripParty(RUINS_TRIP_ID,'HoshinoSwimsuit');
+ expect(focused).toHaveLength(1);
+ expect(focused[0]).toMatchObject({variantId:'HoshinoSwimsuit',characterId:'hoshino',sources:{strike:'固有'}});
+ expect(focused[0].cards).toContain('strike');
+ expect(query.getFieldTripParty(RUINS_TRIP_ID).filter(row=>row.characterId==='hoshino')).toEqual(defaultSeat);
+});

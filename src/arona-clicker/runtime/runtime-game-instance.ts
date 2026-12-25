@@ -275,7 +275,7 @@ export class GameInstance {
     this.replaceMapRunOwner();
     this._mapRunQuery=Object.freeze<MapRunQuery>({
       getFieldTrip:runId=>this.#mapRunOwner.getFieldTrip(runId),
-      getFieldTripParty:mapId=>this.getFieldTripParty(mapId),
+      getFieldTripParty:(mapId,variantId)=>this.getFieldTripParty(mapId,variantId),
       getHeldFieldTrip:()=>this.getHeldFieldTrip(),
     });
     this.initService.bindWorldSessions({
@@ -331,12 +331,12 @@ export class GameInstance {
     previous?.dispose();
   }
 
-  private getFieldTripParty(mapId?:string):FieldTripSeat[] {
+  private getFieldTripParty(mapId?:string,requestedVariantId?:string):FieldTripSeat[] {
     const definition=(mapId ? this.#mapContentResolver.resolveFieldTrip(mapId):[...this.registry.maps.values()].find(row=>row.fieldTrip))?.fieldTrip;
     const state=this._state;
     const unlocked=new Set(this.characterSystem.getUnlocked(state).map(character=>character.id));
     const seen=new Set<string>(),party:FieldTripSeat[]=[];
-    for(const variantId of Object.keys(state.roster??{}).sort()){
+    for(const variantId of requestedVariantId?[requestedVariantId]:Object.keys(state.roster??{}).sort()){
       const variant=this.rosterSystem.getVariant(variantId),progress=this.rosterSystem.getOwned(state,variantId);
       if(!variant||!progress||!unlocked.has(variant.proto)||seen.has(variant.proto))continue;
       const characterId=variant.proto;

@@ -190,7 +190,7 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
     // the full journey log twice on successive UI queries.
     mapRun:Object.freeze<RuntimeUiReadModel['mapRun']>({
       getFieldTrip:runId=>source.mapRun.getFieldTrip(runId),
-      getFieldTripParty:mapId=>source.mapRun.getFieldTripParty(mapId),
+      getFieldTripParty:(mapId,variantId)=>source.mapRun.getFieldTripParty(mapId,variantId),
       getHeldFieldTrip:()=>source.mapRun.getHeldFieldTrip(),
     }),
   });

@@ -132,8 +132,7 @@ it('keeps old development and nested formal commands tied to their issuing owner
   expect(oldThemeEdit.ok).toBe(true);
   if (!oldThemeEdit.ok) throw new Error(oldThemeEdit.message);
   const originalVersion = oldThemeEdit.value.source.version;
-  const training = ctrl.commands.variantTraining;
-  const unboundNested = training.preview;
+  const unboundNested = oldThemeEditor.preview;
   const dev = game.openDevelopmentCommands();
   const grant = dev.grantResource;
   const credit = 'base:resource:credit';
@@ -144,12 +143,12 @@ it('keeps old development and nested formal commands tied to their issuing owner
   try {
     await entered.promise;
     expect(() => grant(credit, 7)).toThrow();
-    expect(() => unboundNested('normal')).toThrow();
+    expect(() => unboundNested(oldThemeEdit.value.sessionId)).toThrow();
     expect(oldRead.resources[credit]).toBe(before);
   } finally { gate.resolve(); }
   expect(await next).toMatchObject({ ok: true });
   expect(() => grant(credit, 7)).toThrow();
-  expect(() => unboundNested('normal')).toThrow();
+  expect(() => unboundNested(oldThemeEdit.value.sessionId)).toThrow();
   expect(oldRead.resources[credit]).toBe(before);
   expect(ctrl.game.state.activeInit).toBe('');
   expect(ctrl.commands.enterInit(DEFAULT_INIT_ID)).toBe(true);

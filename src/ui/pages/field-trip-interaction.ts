@@ -435,7 +435,7 @@ export class FieldTripInteraction {
     const panel=this.mounted&&child(this.mounted,'[data-trip-swap]');if(!panel)return;
     const ctx=this.port.context(),e=ctx.escapeHtml;
     this.swapCard={runId:run.runId,revision:run.revision,cardId:card.id};
-    panel.innerHTML=`<header>选择普通牌 <button type="button" data-trip-swap-cancel>×</button></header><p>当前行动：${e(card.name)} · 换牌不会消耗技力</p><div class="trip-swap-list">${card.replacements.map(choice=>`<button type="button" data-trip-swap-choice="${e(choice.actionId)}" title="${e(choice.description)}">${renderTripCardFace(ctx,{...choice,kind:'normal',level:card.level},choice.waste?'可能无收益':'可使用')}</button>`).join('')}</div>`;
+    panel.innerHTML=`<header>选择普通牌 <button type="button" data-trip-swap-cancel>×</button></header><p>当前行动：${e(card.name)} · 换牌不会消耗技力</p><div class="trip-swap-list">${card.replacements.map(choice=>`<button type="button" data-trip-swap-choice="${e(choice.actionId)}" title="${e(choice.description)}">${renderTripCardFace(ctx,{...choice,kind:'normal'},choice.waste?'可能无收益':'可使用')}</button>`).join('')}</div>`;
     panel.hidden=false;
     child(this.mounted!,'[data-trip-click]')?.setAttribute('disabled','');
   }

@@ -8,8 +8,7 @@ export interface AppRouteInput {
     | { type:'shop'; spotId:string; shopId:string }
     | { type:'character'; variantId:string }
     | { type:'contacts' }
-    | { type:'story'; conversationOwner:string|null }
-    | { type:'operation'; runId:string };
+    | { type:'story'; conversationOwner:string|null };
 }
 
 /** Resolve once, before any page implementation or Legacy chrome is generated. */
@@ -23,9 +22,7 @@ export function resolveAppRoute(state:AppRouteInput): WorkspaceRoute {
         ? { type: 'character' as const, variantId: workspace.variantId }
         : workspace.type === 'contacts'
           ? { type: 'contacts' as const }
-          : workspace.type === 'story'
-            ? { type: 'story' as const, sessionId: workspace.conversationOwner ?? undefined }
-            : { type: 'operation' as const, runId: workspace.runId }
+          : { type: 'story' as const, sessionId: workspace.conversationOwner ?? undefined }
     : null;
   return resolveCurrentWorkspaceRoute(state.workspaceNavigation, { service: state.service, workspace: legacyWorkspace });
 }
