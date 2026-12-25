@@ -29,14 +29,14 @@ it('opens the real runtime Codex, filters, retains reading across close and deni
   const root=document.body.appendChild(document.createElement('main')),ui=new UIController(game,root);
   const enter=(input:HTMLInputElement,text:string)=>{input.value=text;input.dispatchEvent(new Event('input',{bubbles:true}));};
   try{
-    openRuntimeEditorPanel(ui,'codex');
+    openRuntimeEditorPanel(ui.runtimeEditor,'codex');
     const panel=document.querySelector<HTMLElement>('.runtime-editor-panel')!;
     const input=panel.querySelector<HTMLInputElement>('[data-codex-query]')!;expect(input).not.toBeNull();
-    enter(input,'base');expect(ui.codexReading.state.query).toBe('base');
-    syncRuntimeEditorPanel(ui);const current=panel.querySelector<HTMLInputElement>('[data-codex-query]')!;
-    enter(current,'area');expect(ui.codexReading.state.query).toBe('area');
+    enter(input,'base');expect(ui.runtimeEditor.codexReading.state.query).toBe('base');
+    syncRuntimeEditorPanel(ui.runtimeEditor);const current=panel.querySelector<HTMLInputElement>('[data-codex-query]')!;
+    enter(current,'area');expect(ui.runtimeEditor.codexReading.state.query).toBe('area');
     panel.querySelector<HTMLButtonElement>('[data-runtime-editor-panel-close]')!.click();
-    expect(document.querySelector('.runtime-editor-panel')).toBeNull();enter(current,'stale');expect(ui.codexReading.state.query).toBe('area');
-    openRuntimeEditorPanel(ui,'codex');expect(document.querySelector<HTMLInputElement>('[data-codex-query]')?.value).toBe('area');
-  }finally{ui.runtimeEditorPanelOpen=false;syncRuntimeEditorPanel(ui);ui.destroy();game.dispose();root.remove();}
+    expect(document.querySelector('.runtime-editor-panel')).toBeNull();enter(current,'stale');expect(ui.runtimeEditor.codexReading.state.query).toBe('area');
+    openRuntimeEditorPanel(ui.runtimeEditor,'codex');expect(document.querySelector<HTMLInputElement>('[data-codex-query]')?.value).toBe('area');
+  }finally{ui.runtimeEditor.runtimeEditorPanelOpen=false;syncRuntimeEditorPanel(ui.runtimeEditor);ui.destroy();game.dispose();root.remove();}
 });

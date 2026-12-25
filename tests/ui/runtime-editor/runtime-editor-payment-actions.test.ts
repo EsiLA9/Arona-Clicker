@@ -54,8 +54,8 @@ describe('Runtime Editor 支付方案嵌套编辑', () => {
       body: renderRuntimeSpotForm(createUIContext(game), { runtimeDatapackEditor: editor } as any),
       footer: '<button class="modal-close">关闭</button>',
     });
-    bindRuntimeDatapackEditorActions(controller, document.querySelector('.app-modal')!);
-    bindRuntimeDatapackEditorActions(controller, document.querySelector('.app-modal')!);
+    bindRuntimeDatapackEditorActions(controller.runtimeEditor, document.querySelector('.app-modal')!);
+    bindRuntimeDatapackEditorActions(controller.runtimeEditor, document.querySelector('.app-modal')!);
 
     document.querySelector<HTMLButtonElement>('[data-runtime-collection="payment-options"] [data-runtime-collection-edit]')!.click();
     const optionDialog = document.querySelector<HTMLElement>('.runtime-subdialog')!;
@@ -93,7 +93,7 @@ describe('Runtime Editor 支付方案嵌套编辑', () => {
       body: renderRuntimeSpotForm(createUIContext(game), { runtimeDatapackEditor: editor } as any),
       footer: '<button class="modal-close">关闭</button>',
     });
-    bindRuntimeDatapackEditorActions(controller, document.querySelector('.app-modal')!);
+    bindRuntimeDatapackEditorActions(controller.runtimeEditor, document.querySelector('.app-modal')!);
 
     document.querySelector<HTMLButtonElement>('[data-runtime-collection="payment-options"] [data-runtime-collection-edit]')!.click();
     let optionDialog = document.querySelector<HTMLElement>('.runtime-subdialog')!;
@@ -172,8 +172,8 @@ describe('Runtime Editor 支付方案嵌套编辑', () => {
       body: renderRuntimeSpotForm(createUIContext(runtime), { runtimeDatapackEditor: editor } as any),
       footer: '<button class="modal-close">关闭</button>',
     });
-    bindRuntimeDatapackEditorActions(spotController, document.querySelector('.app-modal')!);
-    bindRuntimeDatapackEditorActions(spotController, document.querySelector('.app-modal')!);
+    bindRuntimeDatapackEditorActions(spotController.runtimeEditor, document.querySelector('.app-modal')!);
+    bindRuntimeDatapackEditorActions(spotController.runtimeEditor, document.querySelector('.app-modal')!);
 
     document.querySelector<HTMLButtonElement>('[data-runtime-editor-apply]')!.click();
 
