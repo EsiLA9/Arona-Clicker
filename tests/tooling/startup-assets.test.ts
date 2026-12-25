@@ -54,7 +54,7 @@ describe('startup asset delivery', () => {
     for (const [name, selector] of [
       ['story-editor', '.story-editor-list-content'],
       ['runtime-editor', '.runtime-editor-codex__search'],
-      ['field-trip', '.field-trip'],
+      ['field-trip', '.trip-page'],
       ['area-map', '.area-map-viewport'],
       ['user-theme-editor', '.theme-layer-manager'],
       // Next can recolor this component before its layout stylesheet is requested.

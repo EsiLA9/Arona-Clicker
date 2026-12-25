@@ -5,7 +5,7 @@ import type { RuntimeUiReadModel } from '../../arona-clicker/contracts/runtime/u
 import type { PanelState, MapEntrySourceBinding } from '../workspace/panel-state';
 import type { WorkspaceRoute } from '../workspace/workspace-router';
 import type { UIContext } from '../runtime/context';
-import { createWorkspaceNavigation } from '../workspace/workspace-router';
+import { createWorkspaceNavigation,backWorkspaceNavigation } from '../workspace/workspace-router';
 import { returnFromMapEntry, returnFromRoute } from '../workspace/workspace-navigation';
 import type { ModalManager } from '../interaction/modal';
 import type { PopoverManager } from '../interaction/popovers';
@@ -34,11 +34,10 @@ export class GameplayBPageOwner {
         aimFieldTrip:(...args)=>port.commands.aimFieldTrip(...args),
         swapFieldTrip:(...args)=>port.commands.swapFieldTrip(...args),
         advanceFieldTrip:(...args)=>port.commands.advanceFieldTrip(...args),
-        abandonFieldTrip:(...args)=>port.commands.abandonFieldTrip(...args),
         endHeldFieldTrip:()=>port.commands.endHeldFieldTrip(),
       },route:()=>port.currentWorkspaceRoute(),entryAvailable:id=>this.isMapEntrySourceAvailable(id),
       replaceRoute:r=>port.replaceWorkspaceRoute(r),permitRoute:r=>port.permitWorkspaceRoute(r),commitPermittedRoute:r=>{port.applyWorkspaceRoute(r,true);port.setNavigationTarget(r);},
-      back:id=>this.returnFromMapWorkspace(id),entry:(id,map)=>this.returnMapToEntry(id,map),render:()=>port.render(),
+      finish:id=>this.finishTrip(id),entry:(id,map)=>this.returnMapToEntry(id,map),render:()=>port.render(),
       beforeRemove:node=>port.popovers.dismissBeforeRootMutation(node),
       notify:text=>port.toast.show(text,'info'),
       confirmAbandon:action=>this.confirm('结束调查？','将结束本次旅程，随行物品和局内进度不会计入长期资产。','确认撤离',action),
@@ -73,19 +72,34 @@ export class GameplayBPageOwner {
     return this.port.replaceWorkspaceRoute({kind:'map-entry',mapId});
   }
   returnFromMapEntry():boolean{
-    if(this.port.currentWorkspaceRoute().kind!=='map-entry')return false;
+    const route=this.port.currentWorkspaceRoute();
+    if(route.kind!=='map-entry')return false;
+    const navigation=this.port.state().workspaceNavigation??createWorkspaceNavigation(route);
+    if(!this.port.permitWorkspaceRoute(backWorkspaceNavigation(navigation).current))return false;
     this.port.stageNavigation();
     const target=returnFromMapEntry(this.port.state());
     if(!target)return false;
     this.port.setWorkspaceRouteMirror(target);return true;
   }
-  returnFromMapWorkspace(runId:string):boolean{
+  private finishTrip(runId:string):boolean{
+    const route=this.port.currentWorkspaceRoute();
+    if(route.kind!=='map'||route.runId!==runId||!this.port.read().mapRun.getFieldTrip(runId))return false;
+    const navigation=this.port.state().workspaceNavigation??createWorkspaceNavigation(route);
+    if(!this.port.permitWorkspaceRoute(backWorkspaceNavigation(navigation).current))return false;
+    const result=this.port.commands.abandonFieldTrip(runId);
+    if(result.status!=='committed'){
+      this.port.toast.show('调查尚未结束，原进度仍保留。','info');return false;
+    }
+    return this.returnFromMapWorkspace(runId,true);
+  }
+  returnFromMapWorkspace(runId:string,alreadyPermitted=false):boolean{
     const route=this.port.currentWorkspaceRoute();
     if(route.kind!=='map'||route.runId!==runId)return false;
-    this.trip.capturePosition();
     const state=this.port.state(),navigation=state.workspaceNavigation??createWorkspaceNavigation(route);
+    if(!alreadyPermitted&&!this.port.permitWorkspaceRoute(backWorkspaceNavigation(navigation).current))return false;
+    this.trip.capturePosition();
     this.port.stageNavigation();
-    this.port.setWorkspaceRouteMirror(returnFromRoute(state,navigation));return true;
+    this.port.setWorkspaceRouteMirror(returnFromRoute(state,navigation));state.mapEntrySource=undefined;return true;
   }
   requestMapEntryWorkspaceRefresh(_reason?:string):void{
     if(this.port.currentWorkspaceRoute().kind!=='map-entry')return;

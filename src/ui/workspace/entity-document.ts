@@ -276,7 +276,7 @@ export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' |
       throw new Error(field+' 在当前档案中不存在。');
     }
   }
-  if (table === 'maps' || table === 'areaMaps') validateEdges(value);
+  if (table === 'areaMaps') validateEdges(value);
   const edits: WorkingDefinitionChange[] = [...draft.inputs].map(([field, input]) => {
     const asText = typeof match.value[field] === 'string';
     return { kind: 'field', table, path, id: key, pointer: match.pointer, field,

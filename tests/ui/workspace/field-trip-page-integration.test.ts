@@ -9,13 +9,17 @@ import {UIController} from '../../../src/ui/controller/controller';
 import {resolveAppRoute} from '../../../src/ui/workspace/app-route';
 import '../../../src/ui/runtime/service-definitions';
 
-function setup(){
+function setup(short=false){
   const game=new GameInstance();
   const pack=structuredClone(gameplayBMapDatapack);
   // Keep a real first scene alive for at least three rounds; no UI fixture or fake command service.
   const map=pack.maps!.find(m=>m.id===RUINS_TRIP_ID)!;
   const gate=map.fieldTrip!.locations[0].scenes[0].units[0].unit!;
   (gate as {hp:number}).hp=1000;
+  if(short){
+    const scene=map.fieldTrip!.locations[0].scenes[0];
+    (scene.goal as {limit:number}).limit=1;
+  }
   game.init([structuredClone(defaultDatapack),pack],{enterDefaultInit:false});
   expect(game.inits.startNewGame('base:init:schale_office')).toBe(true);
   game.storyService.resetPlayback();
@@ -156,5 +160,30 @@ it('the existing character details can enter shared cultivation, show actual sou
     click('[data-character-pane="story"]');
     expect(ui.panelState.workspace?.type).toBe('character');
     expect(cardMarkup.isConnected).toBe(false);
+  }finally{clean();}
+});
+
+it('terminal return first obtains navigation permission, clears only this journey, and permits a new departure',()=>{
+  const {game,ui,click,go,clean}=setup(true);
+  try{
+    const opened=go();vi.spyOn(window,'matchMedia').mockReturnValue({matches:true} as MediaQueryList);
+    click('[data-trip-click]');
+    const terminal=game.mapRun.getFieldTrip()!;
+    expect(terminal.phase).toBe('lost');
+    const reject=vi.spyOn(ui.editor.workbench,'leaveForNavigation').mockReturnValue(false);
+    click('[data-trip-click]');
+    expect(game.mapRun.getFieldTrip()).toEqual(terminal);
+    expect(resolveAppRoute(ui.panelState)).toEqual({kind:'map',runId:opened.runId});
+    reject.mockRestore();
+    click('[data-trip-click]');
+    expect(game.mapRun.getFieldTrip()).toBeNull();
+    expect(game.save().mapRun).toBeUndefined();
+    expect(resolveAppRoute(ui.panelState)).toEqual({kind:'area',areaId:'base:area:schale_main'});
+    click(`[data-map-entry-open="${RUINS_TRIP_ID}"]`);
+    click('[data-trip-start]');
+    const second=game.mapRun.getFieldTrip()!;
+    expect(second.runId).not.toBe(opened.runId);
+    expect(second.items).toEqual([]);expect(second.round).toBe(1);
+    expect(second.hand.every(card=>!terminal.hand.some(old=>old.id===card.id))).toBe(true);
   }finally{clean();}
 });

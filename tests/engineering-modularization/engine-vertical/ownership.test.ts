@@ -214,7 +214,7 @@ it('Q2 prepared reuse: the same approved definitions power two isolated live own
     queuedTick(); // Deliberately run the callback captured from A's actual interval after disposal.
     const oldCredit = a.state.resources[ID.X];
     expect(() => a.mutations.changeResource(ID.X,1000)).toThrow('GameWriteOwnerRevoked');
-    expect(a.startFieldTrip(ID.activitySpot,ID.activityEntry,['shiroko'])).toThrow();
+    expect(a.startFieldTrip(ID.activitySpot,ID.activityEntry,['shiroko'])).toMatchObject({status:'rejected'});
     expect(a.state.resources[ID.X]).toBe(oldCredit);
     vi.advanceTimersByTime(TICK_INTERVAL_MS);
     await Promise.resolve();

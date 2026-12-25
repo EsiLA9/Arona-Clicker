@@ -23,7 +23,10 @@ function fixture(withMap = false, mutate?: (pack: Datapack) => void, options?: G
   games.push(game);
   const base = structuredClone(defaultDatapack);
   mutate?.(base);
-  game.init([base, ...(withMap ? [structuredClone(gameplayBMapDatapack)] : [])], { enterDefaultInit: false });
+  const tripPack=structuredClone(gameplayBMapDatapack);
+  // A freely available route entry keeps this test about missing run rules, not dangling purchased Spot state.
+  for(const spot of tripPack.spots)for(const fn of spot.functionalities??[])if(fn.kind==='mapEntry')fn.requiresOwned=false;
+  game.init([base, ...(withMap ? [tripPack] : [])], { enterDefaultInit: false });
   return game;
 }
 afterEach(() => { for (const game of games.splice(0)) game.dispose(); vi.restoreAllMocks(); });
@@ -110,7 +113,6 @@ describe('0567 v5 actual isolated GameInstance', () => {
       live.mutations.acquireCharacter(variant.id, 'story');
     }
     live.storyService.resetPlayback();
-    createGameCommands(live).unlockSpot(GAMEPLAY_B_MAP_SPOT_ID);
     const departure=live.startFieldTrip(GAMEPLAY_B_MAP_SPOT_ID,RUINS_TRIP_ENTRY,['shiroko','serika']);
     if(departure.status!=='committed') throw Error(JSON.stringify(departure));
     const run=departure.result;
@@ -276,7 +278,6 @@ describe('0567 v5 actual isolated GameInstance', () => {
       live.mutations.acquireCharacter(variant.id, 'story');
     }
     live.storyService.resetPlayback();
-    createGameCommands(live).unlockSpot(GAMEPLAY_B_MAP_SPOT_ID);
     const departure=live.startFieldTrip(GAMEPLAY_B_MAP_SPOT_ID,RUINS_TRIP_ENTRY,['shiroko','serika']);
     if(departure.status!=='committed')throw Error(JSON.stringify(departure));
     const run=departure.result;

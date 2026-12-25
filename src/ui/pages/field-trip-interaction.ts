@@ -7,7 +7,7 @@ import { renderFlowEntries } from '../flow/flow-render';
 import { patchMapDOM } from '../workspace/map-dom-updates';
 import { renderFieldTripEntry, renderFieldTripRun, renderTripCardFace, tripPartySelection, tripFlowEntries } from '../components/map/field-trip-page';
 import type { WorkspaceRoute } from '../workspace/workspace-router';
-type Commands=Pick<GameCommands,'startFieldTrip'|'aimFieldTrip'|'swapFieldTrip'|'advanceFieldTrip'|'abandonFieldTrip'|'endHeldFieldTrip'>;
+type Commands=Pick<GameCommands,'startFieldTrip'|'aimFieldTrip'|'swapFieldTrip'|'advanceFieldTrip'|'endHeldFieldTrip'>;
 type Notice=(text:string)=>void;
 const MOUNT='[data-field-trip-page],[data-field-trip-entry]';
 const mountedTrips=new WeakMap<HTMLElement,FieldTripInteraction>();
@@ -47,7 +47,7 @@ interface TripPagePort {
   root:HTMLElement;context():UIContext;state():PanelState;commands:Commands;
   route():WorkspaceRoute;entryAvailable(id:string):boolean;
   replaceRoute(route:WorkspaceRoute):boolean;permitRoute(route:WorkspaceRoute):boolean;commitPermittedRoute(route:WorkspaceRoute):void;
-  back(runId:string):boolean;entry(runId:string,mapId:string):boolean;render():void;
+  finish(runId:string):boolean;entry(runId:string,mapId:string):boolean;render():void;
   beforeRemove(range:HTMLElement):void;notify:Notice;confirmAbandon(action:()=>void):void;confirmHeld(action:()=>void):void;
 }
 interface AimDrag {
@@ -77,7 +77,10 @@ export class FieldTripInteraction {
   reconcile():void{
     const next=child(this.port.root,MOUNT);
     if(next===this.mounted)return;
+    const previousRun=this.mounted?.dataset.tripRunId;
     this.release();
+    // Completed/abandoned journeys must not accumulate old scroll owners.
+    if(previousRun&&!this.port.context().game.mapRun.getFieldTrip(previousRun))this.scroll.reset();
     if(!next)return;
     this.mounted=next;mountedTrips.set(next,this);
     this.life=new AbortController();
@@ -208,7 +211,7 @@ export class FieldTripInteraction {
       const state=this.port.state(),ctx=this.port.context();
       if(target.hasAttribute('data-trip-select')){
         const existing=ctx.game.mapRun.getFieldTrip();
-        if(existing?.status==='inProgress'&&existing.mapId===mapId)return;
+        if(existing?.mapId===mapId)return;
         const party=ctx.game.mapRun.getFieldTripParty(mapId),id=target.dataset.tripSelect!;
         if(!party.some(row=>row.characterId===id))return;
         const ids=tripPartySelection(state,mapId,party);
@@ -231,7 +234,7 @@ export class FieldTripInteraction {
       try{
         if(target.hasAttribute('data-trip-resume')){
           const run=ctx.game.mapRun.getFieldTrip();
-          if(!run||run.mapId!==mapId||run.status!=='inProgress')return;
+          if(!run||run.mapId!==mapId)return;
           if(this.port.replaceRoute({kind:'map',runId:run.runId}))this.port.render();
           return;
         }
@@ -249,14 +252,12 @@ export class FieldTripInteraction {
     const run=this.activeRun();
     if(!run)return;
     if(target.matches('[data-trip-motion-toggle]')){this.motion=!this.motion;try{localStorage.setItem('acprogram.trip-motion.v1',this.motion?'on':'off');}catch{}this.updateMotionLabel();return;}
-    if(target.matches('[data-trip-return]')){this.finishPlayback();if(run.status==='inProgress'){this.port.entry(run.runId,run.mapId)&&this.port.render();}else this.port.back(run.runId)&&this.port.render();return;}
+    if(target.matches('[data-trip-return]')){this.finishPlayback();if(run.status==='inProgress'){this.port.entry(run.runId,run.mapId)&&this.port.render();}else this.port.finish(run.runId)&&this.port.render();return;}
     if(this.busy){if(target.matches('[data-trip-click]'))this.finishPlayback();return;}
     if(target.matches('[data-trip-abandon]')){
       this.port.confirmAbandon(()=>{
         const latest=this.activeRun();if(!latest||latest.runId!==run.runId)return;
-        const result=this.port.commands.abandonFieldTrip(run.runId);
-        if(result.status==='committed'){this.port.back(run.runId)&&this.port.render();}
-        else this.port.notify('未能撤离，本次调查已保留。');
+        if(this.port.finish(run.runId))this.port.render();
       });
       return;
     }
@@ -281,7 +282,7 @@ export class FieldTripInteraction {
     }
     if(target.hasAttribute('data-trip-click')){
       this.closeSwap();this.collapse();
-      if(run.phase==='won'||run.phase==='lost'){this.port.back(run.runId)&&this.port.render();return;}
+      if(run.phase==='won'||run.phase==='lost'){this.port.finish(run.runId)&&this.port.render();return;}
       this.advance(run);return;
     }
     this.collapse();
