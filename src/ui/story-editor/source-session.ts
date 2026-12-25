@@ -80,6 +80,10 @@ export class StorySourceSession {
     this.releaseWorkingSource();
     this.owner=undefined;this.clearProjectionIdentity();
   }
+  observesCurrentRecord(recordId:string):boolean {
+    const lease=this.subscription;
+    return Boolean(lease&&lease.packRecordId===recordId&&lease.session===this.ports.session()&&lease.copies===this.ports.copies());
+  }
   observeWorkingSource(packRecordId:string):void{
     this.reconcileLifetime();
     const session=this.ports.session(),copies=this.ports.copies();

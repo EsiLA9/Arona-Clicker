@@ -403,7 +403,7 @@ it('opens working files only for the running pack record without changing the ru
     expect(openAuthoring).not.toHaveBeenCalledWith(unopened.id);
     ctrl.editor.storyEditor.state.sourceSelection = `pack:${edit.id}`;
     ctrl.editor.storyEditor.state.targetPackId = edit.id;
-    (ctrl.editor.storyEditor as unknown as { syncSource(force: boolean): void }).syncSource(true);
+    ctrl.editor.storyEditor.documentSession.syncSource(true);
     await vi.waitFor(() => expect(ctrl.editor.storyEditor.state.sourceRegistry?.stories.has(fileOnlyStory.id)).toBe(true));
     await vi.waitFor(() => expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: fileOnlyStory.id }, `pack:${edit.id}`),
       JSON.stringify({ warning: ctrl.editor.storyEditor.state.sourceWarning, options: ctrl.editor.storyEditor.state.sourceOptions,
@@ -425,12 +425,12 @@ it('opens working files only for the running pack record without changing the ru
     ctrl.editor.storyEditor.state.copyStoryId = copyId;
     const copyAction = document.createElement('button');
     copyAction.setAttribute('data-authoring-copy', '');
-    (ctrl.editor.storyEditor as unknown as { authoringClick(target: HTMLElement): void }).authoringClick(copyAction);
+    (ctrl.editor.storyEditor as unknown as { authoringFields: import('../../src/ui/story-editor/authoring-fields').StoryAuthoringFields }).authoringFields.authoringClick(copyAction);
     await vi.waitFor(() => expect(workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories'])
       .flatMap(file => file.rows).some(row => row.id === copyId)).toBe(true));
     await vi.waitFor(() => expect(workingCopyModule.cachedWorkingProject(game.workingCopies.get(edit.id)!)?.status).toBe('complete'));
     const beforeCancel = workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows).map(row => row.id);
-    (ctrl.editor.storyEditor as unknown as { changeStoryId(): void }).changeStoryId();
+    (ctrl.editor.storyEditor as unknown as { identityActions: import('../../src/ui/story-editor/identity-actions').StoryIdentityActions }).identityActions.changeStoryId();
     document.querySelector<HTMLButtonElement>('.app-modal .modal-close')!.click();
     expect(workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows).map(row => row.id)).toEqual(beforeCancel);
     const renameTargetId = ctrl.editor.storyEditor.state.target?.id;
@@ -442,7 +442,7 @@ it('opens working files only for the running pack record without changing the ru
       { kind: 'add', path: renameEntryFile.path, table: 'activeStories', id: renameReference.id, value: renameReference },
     ]);
     await workingCopyModule.readWorkingProject(game.workingCopies.get(edit.id)!);
-    (ctrl.editor.storyEditor as unknown as { changeStoryId(): void }).changeStoryId();
+    (ctrl.editor.storyEditor as unknown as { identityActions: import('../../src/ui/story-editor/identity-actions').StoryIdentityActions }).identityActions.changeStoryId();
     const renameId = document.querySelector<HTMLInputElement>('[data-story-new-id]')!;
     renameId.value = 'renamed_0459';
     renameId.dispatchEvent(new Event('input', { bubbles: true }));

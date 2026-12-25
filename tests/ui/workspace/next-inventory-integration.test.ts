@@ -30,7 +30,7 @@ function setup(){
 describe('Next inventory formal integration',()=>{
   it('commits the independent Next screen only inside one native update boundary',()=>{
     const {host,ui,q,open,clean}=setup();
-    const internals=ui as unknown as {screenMotion?:{pending:boolean;updating:boolean;runWave:(origin:unknown,project:()=>void)=>boolean;dispose:()=>void;cancel:()=>void};nextScreenOrigin?:{x:number;y:number;source:HTMLElement}};
+    const internals=(ui as unknown as {screenTransition:{screenMotion?:{pending:boolean;updating:boolean;runWave:(origin:unknown,project:()=>void)=>boolean;dispose:()=>void;cancel:()=>void};nextScreenOrigin?:{x:number;y:number;source:HTMLElement}}}).screenTransition;
     try{
       const source=q('[data-next-area-page]');
       let commit:(()=>void)|undefined;

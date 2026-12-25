@@ -155,9 +155,13 @@ export class StoryDocumentSession {
   get authorViewWritable(): boolean { return this.authorFileView?.canWrite() ?? true; }
 
   private visitGeneration=0;
+  visitGuard():()=>boolean {
+    const visit=this.visitGeneration,session=this.port.workbench.session;
+    return ()=>this.visitGeneration===visit&&this.port.workbench.session===session;
+  }
   authorViewGuard(): () => boolean {
-    const generation=this.authorFileView?.generation,visit=this.visitGeneration,session=this.port.workbench.session;
-    return ()=>this.visitGeneration===visit&&this.port.workbench.session===session&&this.authorFileView?.generation===generation&&this.authorViewWritable;
+    const generation=this.authorFileView?.generation,visit=this.visitGuard();
+    return ()=>visit()&&this.authorFileView?.generation===generation&&this.authorViewWritable;
   }
 
   workingTargetSource() {

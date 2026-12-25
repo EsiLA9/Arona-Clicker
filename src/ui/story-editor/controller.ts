@@ -1,3 +1,5 @@
+import { StoryDocumentProjection } from './document-projection';
+import { prepareStoryWorkingPreview } from './preview-preparation';
 import { StoryDirectoryTools } from './directory-tools';
 import { StoryEntryActions } from './entry-actions';
 import { StoryIdentityActions } from './identity-actions';
@@ -9,7 +11,7 @@ import { StoryRegionBindings } from './region-binding';
 import { StoryNodeInteractions } from './binding-node-interactions';
 import { writeThemeContentValue } from './binding-inspector';
 import type { WorkingNodeBinding } from './binding-contracts';
-import { AuthorStoryAnalysisSession } from './author-story-analysis-session';
+
 import { StoryFlagInspector } from './flag-inspector';
 import { StoryPropertyInspector, parsePropertyPath, acceptsWorkingInspectorProperty, editStoryPropertyInDraft, editChoiceCondition } from './property-inspector';
 
@@ -20,7 +22,7 @@ import { StoryPreviewSession, type StoryPreviewHost } from './preview-session';
 import { copyPaletteSlot, createPaletteSlot } from '../../engine/theme-next/palette-document';
 import { referenceFields, resolveReference } from '../workspace/author-reference';
 
-import { authorViewSaveLabel, type AuthorViewSaveResult } from '../workspace/author-view-save';
+import { type AuthorViewSaveResult } from '../workspace/author-view-save';
 import type { AuthorWorkbenchClosePlan } from '../workspace/author-workbench-close';
 
 import { type NaviRow } from '../workspace/author-navi';
@@ -29,16 +31,15 @@ import { prepareLinkedStoryAttachment, type SelectedStoryReference } from './lin
 import { openLinkedStoryNavi } from './linked-story-navi';
 import { searchStorySubject, storySearchToken, type StorySearchSubject } from '../workspace/story-search';
 import type { StoryDef } from '../../data-services/contracts/story';
-import { storyDraftContains, storyRecoveryItems } from './recovery-tree';
+import { storyDraftContains } from './recovery-tree';
 import { editorRecoveryNodes, type EditorRecoveryItem } from '../workspace/editor-recovery-tree';
 import { openPackWorkingFile } from '../workspace/pack-working-files';
 import type { AuthorFileVersionTarget, AuthorFileView } from '../workspace/author-file-versions';
-import { bindAuthorConflictControls } from '../workspace/author-save-conflicts';
+
 import { runtimePackAvailable, runtimePackId } from '../workspace/runtime-pack-source';
 
 import { storyEntryType, type StoryEntryDef } from '../../data-services/contracts/story-entry';
 import { emptyStoryAuthoring, STORY_AUTHORING_TABLES } from '../../data-services/authoring/story-authoring';
-import { ordinaryClickButtonTextIssues, projectStoryDefinition } from '../../data-services/authoring/story-definition-projection';
 
 import { knownModStoryIds, storyEditingMod, storyEditingMods } from './identity';
 
@@ -50,7 +51,7 @@ import { storyCardStyle } from './target-view';
 import { storyDirectoryBrowseProviderKey, type StoryDirectoryBrowseState } from './directory-instance';
 
 import { conditionReferenceChoices } from './condition-reference-navi';
-import { isWorkingReferenceNamespace, storyReferenceDocuments } from './property-options';
+import { storyReferenceDocuments } from './property-options';
 import { resolveStoryIdentity } from '../components/story/story-identity';
 
 import { openReferenceNavi, prepareReferenceNavi, referenceChoices, type ReferenceField } from './reference-navi';
@@ -64,15 +65,13 @@ import { StoryInlineTextEditor } from './inline-text';
 
 import { currentAuthoringDraft, storyEditorTargetKey, storyEntries, suspendedStoryDraft, type StoryDraft, type StoryEditorState, type StoryEditorTarget } from './model';
 
-import { workingPoolLinks } from './working-pool-editor';
-
 import { storyReferenceOptions } from './property-options';
 
-import { openLegacyDraftReview, workingDefinitionButton } from '../workspace/pack-working-definitions';
+import { openLegacyDraftReview } from '../workspace/pack-working-definitions';
 import { changeWorkingDefinitions, restoreWorkingDefinitions, type WorkingDefinition } from '../../data-services/datapack/working-definitions';
 
 import { valueAt, type ValuePath } from './structured-value';
-import type { StoryAuthoringPreviewTarget } from '../../arona-clicker/contracts/runtime/story-authoring';
+
 import type { StoryEditorHost } from './host';
 
 import type { UIContext } from '../runtime/context';
@@ -80,12 +79,10 @@ import { createUIContext, createNextUIContext } from '../runtime/context';
 import { appendNode, composer, createStoryEditorState, createStoryTalklet, currentDraft, currentNode, deleteNode, isGeneratedStoryNodeId, moveNode, renameStoryChoiceOptionId, renameStoryNodeId, storyDefinitionFromDraft, suggestStoryNodeId, type StoryDraftNode } from './model';
 import { StoryDraftPersistence } from './persistence';
 
-import { cachedWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
-import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
-import type { PackCatalogEntry, PackCatalogRecord } from '../../arona-clicker/contracts/runtime/runtime';
+import { cachedWorkingProject } from '../../data-services/datapack/working-copy';
 
 import { createStoryExplorerState, parseStoryExplorerSource, storyDatapackFromProject, storyExplorerSourceValue, storyPackCatalog, storyPackSource, storySourceGame, type StoryExplorerProjection } from './pack-source';
-import { createStoryEditorBusinessColumns, describeStoryEditorExplorer, storyEditorBusinessChrome, storySenders } from './view';
+import { describeStoryEditorExplorer, storySenders } from './view';
 import { editorLayout, editorWorkspaceViewAttributes, isEditorWorkspaceSlotVisible, setEditorWorkspaceView, type EditorWorkspaceView } from '../workspace/editor-workspace';
 import { createStoryBrowseInstanceSeed, createStoryTargetBrowseSeed, storyBrowseIdentity, editorPanels, storyEditorEdges, storyWorkType, type EditorScroll, type StoryBrowseInstance, type StoryBrowseInstanceState, type StoryInstanceScroll } from './workspace-session';
 import type { EditorBrowseInstanceState } from '../workspace/editor-browse-instances';
@@ -116,11 +113,20 @@ export const STORY_EDITOR_REGION = 'workspace.story-editor';
 
 /** Draft owner; explicit Runtime saves go through GameCommands, never playback. */
 export class StoryEditorController {
+  private readonly projectionSession=this.createProjectionSession();
+  private createProjectionSession():StoryDocumentProjection{
+    const c=this;
+    return new StoryDocumentProjection({get documents(){return c.documentSession;},game:c.ctrl.game,browseInstances:c.ctrl.browseInstances,runtime:()=>c.ctrl.workbenchContentRuntime,
+      index:()=>c.ctrl.authoringProjectIndex(),workingProjects:()=>c.ctrl.authorStoryWorkingProjects(),legacyRetired:()=>c.ctrl.legacyAuthoringRetired,alive:()=>!c.disposed,open:()=>c.isOpen(),advanced:()=>c.advanced,get explorer(){return c.explorer;},get explorerState(){return c.explorerState;},
+      parkInput:()=>c.inlineText.park(),bindCurrent:(root,canWrite)=>c.bind(root,canWrite),bindHistorical:(...args)=>c.bindReadOnlyDocument(...args),inspectorBack:()=>c.action('info'),
+      refresh:()=>c.requestRefresh(),refreshFile:()=>c.ctrl.refreshWorkbenchFileView(),renderDirectory:()=>c.ctrl.render(),storySearchScope:()=>c.storySearchScope()});
+  }
+
   readonly directoryTools=this.createDirectoryTools();
   private createDirectoryTools():StoryDirectoryTools{
     const c=this;
     return new StoryDirectoryTools({get documents(){return c.documentSession;},authorFiles:c.authorFiles,game:c.ctrl.game,workbench:c.ctrl.workbench,browseInstances:c.ctrl.browseInstances,modal:c.ctrl.modal,toast:c.ctrl.toast,popovers:c.ctrl.popovers,root:c.ctrl.root,runtime:()=>c.ctrl.workbenchContentRuntime,
-      sourceKey:()=>c.directoryExplorerSourceKey(),sourceProjection:source=>c.syncStoryExplorerSource(source),context:()=>c.editorContext(),themedContext:()=>c.ctrl.themedContext(),nextTheme:()=>c.ctrl.nextTheme,
+      sourceKey:()=>c.directoryExplorerSourceKey(),sourceProjection:source=>c.projectionSession.syncStoryExplorerSource(source),context:()=>c.editorContext(),themedContext:()=>c.ctrl.themedContext(),nextTheme:()=>c.ctrl.nextTheme,
       dispatch:request=>c.ctrl.dispatchEditorResource(request),openDirectory:resource=>c.ctrl.openStoryDirectoryResource(resource),openDocument:(target,source)=>c.openFromExplorer(target,source),render:()=>c.ctrl.render(),refreshHistorical:()=>c.ctrl.refreshWorkbenchFileView(),refreshStory:()=>c.requestRefresh(),storyOpen:()=>c.isOpen(),writeBlocked:()=>c.writeBlocked,
       get dialog(){return c.editorDialog;},set dialog(value){c.editorDialog=value;},closeDialog:()=>c.closeEditorDialog()});
   }
@@ -129,7 +135,7 @@ export class StoryEditorController {
   private createEntryActions():StoryEntryActions {
     const c=this;
     return new StoryEntryActions({get documents(){return c.documentSession;},game:c.ctrl.game,workbench:c.ctrl.workbench,runtime:()=>c.ctrl.workbenchContentRuntime,
-      modal:c.ctrl.modal,toast:c.ctrl.toast,popovers:c.ctrl.popovers,context:()=>c.editorContext(),index:()=>c.authoringProjectIndex,projectIndex:()=>c.ctrl.authoringProjectIndex(),open:()=>c.isOpen(),writeBlocked:()=>c.writeBlocked,refresh:()=>c.requestRefresh(),
+      modal:c.ctrl.modal,toast:c.ctrl.toast,popovers:c.ctrl.popovers,context:()=>c.editorContext(),index:()=>c.projectionSession.authoringProjectIndex,projectIndex:()=>c.ctrl.authoringProjectIndex(),open:()=>c.isOpen(),writeBlocked:()=>c.writeBlocked,refresh:()=>c.requestRefresh(),
       get dialog(){return c.editorDialog;},set dialog(value){c.editorDialog=value;},reviewChange:(...args)=>c.reviewWorkingDeclaration(...args)});
   }
   private reviewWorkingDeclaration(...args:Parameters<typeof reviewWorkingDeclarationChange> extends [unknown,...infer Rest]?Rest:never):void{
@@ -169,7 +175,7 @@ export class StoryEditorController {
       closeActivePreview:()=>{if(c.previewSession.active)c.closeAuthoringPreview();},
       resetFocus:()=>{c.revealNodeId=null;c.pendingFocus=undefined;c.focusName=false;},
       resetRestoreFocus:()=>{c.explorer.takeFocusRequest('story');c.flagInspector.discardReveal();c.revealNodeId=null;c.pendingFocus=undefined;c.focusName=false;},
-      refresh:()=>c.requestRefresh(),refreshSourceProjection:()=>c.refreshWorkingSourceProjection(),
+      refresh:()=>c.requestRefresh(),refreshSourceProjection:()=>c.projectionSession.refreshWorkingSourceProjection(),
     });
   }
 
@@ -178,12 +184,6 @@ export class StoryEditorController {
   readonly explorerState = createStoryExplorerState();
   private get browseInstances() { return this.ctrl.browseInstances; }
   private get explorer() { return this.ctrl.workbench.explorer; }
-  private storyExplorerCatalog?: { key: string; copy?: PackWorkingCopy; project?: ReturnType<typeof cachedWorkingProject>;
-    projection?: ReturnType<StoryDocumentSession['readScopedSource']> };
-  private cachedExplorerProjection?: StoryExplorerProjection;
-  private authoringProjectIndex?: AuthoringProjectIndex;
-  private readonly recoveryMetadata = new Map<string, { digest: string; datapack: Pick<PackCatalogRecord['datapack'],
-    'inits' | 'storyDirectories' | 'activeStories' | 'passiveStories'> }>();
   private disposed = false;
   private readonly nodeMenu = new StoryNodeContextMenu();
   private revealNodeId: string | null = null;
@@ -203,7 +203,7 @@ export class StoryEditorController {
   /** Node-relative property path JSON to focus after the next refresh; set by issue location. */
   private pendingFocus?: string | null;
   private readonly propertyInspector = new StoryPropertyInspector({
-    state:this.state,context:()=>({...this.editorContext(),authoringProjectIndex:this.authoringProjectIndex}),
+    state:this.state,context:()=>({...this.editorContext(),authoringProjectIndex:this.projectionSession.authoringProjectIndex}),
     mutateWorkingNode:(mutate,accepts,options)=>this.mutateWorkingNode(mutate,accepts,options),
   });
   private readonly previewSession = new StoryPreviewSession(this.previewHost());
@@ -227,23 +227,13 @@ export class StoryEditorController {
       () => requiredFlagOptions(this.state,storyRelationsForView(this.editorContext(), this.state)));
   }
   releaseWorkingSource(alsoReleaseSave=true):void{return this.documentSession.releaseWorkingSource(alsoReleaseSave);}
-  private refreshWorkingSourceProjection(): void {
-    this.storyExplorerCatalog = undefined;
-    if (this.documentSession.packQuery.isPackInteractionBlocked?.()) return;
-    if (this.isOpen()) {
-      this.documentSession.syncSource(true);
-      this.requestRefresh();
-    } else if (!this.disposed && this.ctrl.browseInstances.active?.providerKey === storyDirectoryBrowseProviderKey) {
-      this.ctrl.render();
-    }
-  }
   private editorContext(): UIContext {
     const game=this.editorGame;
     if (!this.ctrl.nextTheme) return createUIContext(game);
     const themed=this.ctrl.themedContext();
     return themed.next ? createNextUIContext(game,themed.next.input,undefined,undefined,undefined,themed.next.root.recipe,themed.next.cache) : themed;
   }
-  private get editorGame() { return storySourceGame(this.ctrl.game, { ...this.state, authoringProjectIndex: this.authoringProjectIndex }); }
+  private get editorGame() { return storySourceGame(this.ctrl.game, { ...this.state, authoringProjectIndex: this.projectionSession.authoringProjectIndex }); }
   private get advanced() { return editorLayout.state.mode === 'advanced'; }
   private get explorerSnapshot() { return this.explorer.snapshot('story'); }
   private queryChannel(): string { return this.explorerState.auxiliaryTool === 'senders' ? 'senders' : !this.advanced && this.explorer.filter('story', 'kind') === 'entries' ? 'entries' : 'stories'; }
@@ -261,7 +251,7 @@ export class StoryEditorController {
         const active = this.browseInstances.active;
         const hintedSource = parseStoryExplorerSource(this.directoryExplorerSourceKey());
         const source = hintedSource?.kind === 'draft' && this.advanced ? this.explorerState.source : hintedSource ?? this.explorerState.source;
-        const description = describeStoryEditorExplorer(ctx, this.state, this.explorerState, this.syncStoryExplorerSource(source), this.explorerSnapshot,
+        const description = describeStoryEditorExplorer(ctx, this.state, this.explorerState, this.projectionSession.syncStoryExplorerSource(source), this.explorerSnapshot,
           this.isOpen() && active?.providerKey === storyWorkType,
           active?.providerKey === storyWorkType || active?.providerKey === storyDirectoryBrowseProviderKey
             ? this.activeRecoveryIdentity()?.resourceKey ?? active.resourceKey : undefined,
@@ -303,142 +293,11 @@ export class StoryEditorController {
     if (!target || !source.startsWith('draft:')) return;
     return { resourceKey: storyBrowseIdentity(target, source).resourceKey, sourceKey: source };
   }
-
-  prepareWorkbenchPresentation(): void {
-    this.authoringProjectIndex = this.ctrl.authoringProjectIndex();
-    if (this.state.target) this.documentSession.syncBrowseInstanceIdentity();
-  }
-
-  private readonly authorStoryAnalysisSession = new AuthorStoryAnalysisSession({
-    session:recordId=>{
-      const runtime=this.ctrl.workbenchContentRuntime,session=runtime?.getAuthorContentSession?.();
-      return runtime&&session&&runtime.workingCopies.isAuthorView(recordId)&&this.documentSession.packSource(recordId)?session:undefined;
-    },generation:()=>this.documentSession.packQuery.getRunningPackRevision?.(),
-    working:()=>this.ctrl.authorStoryWorkingProjects(),running:()=>this.documentSession.packQuery.getRunningPackSources?.()??[],
-    editable:()=>{const runtime=this.ctrl.workbenchContentRuntime,catalog=this.documentSession.packQuery.getPackCatalog?.();
-      return id=>runtime?.workingCopies.isAuthorView(id)||catalog?.entries.some(entry=>(entry.packRecordId??entry.id)===id&&entry.editingMode==='editing');},
-    fixed:(row,dependencies)=>this.documentSession.packQuery.getStoryPackSources?.(this.documentSession.packSource(row.packRecordId)??{packRecordId:row.packRecordId,modName:row.modName,label:row.name,dependencies},'prototype').datapacks.find(data=>(data.modName??'base')===row.modName),
-    live:()=>this.isOpen()&&!this.disposed,refresh:()=>this.ctrl.refreshWorkbenchFileView(),
-  });
-  authorRelations(recordId:string):AuthorStoryAnalysis|undefined {return this.authorStoryAnalysisSession.read(recordId);}
-  releaseAuthorAnalysis():void {this.authorStoryAnalysisSession.release();this.state.authorRelations=undefined;}
-  refreshAuthorAnalysis(recordId?:string):boolean {return this.authorStoryAnalysisSession.invalidate(recordId);}
-  private historicalBrowse?: { generation: number; state: StoryEditorState };
-
-  businessProjection(ctx: UIContext, versionView?: AuthorFileView): EditorWorkbenchBusinessProjection {
-    this.documentSession.authorFileView = versionView;
-    const declaration = versionView?.declaration;
-    const historical = !this.state.preview && declaration && declaration.mode !== 'current' ? declaration : undefined;
-    let rendered = this.state;
-    if (historical && versionView) {
-      this.inlineText.park();
-      if (this.historicalBrowse?.generation !== versionView.generation) {
-        const state = createStoryEditorState();
-        state.historical = state.storageBlocked = true;
-        state.readOnlyReason = '历史版本只读';
-        state.target = this.state.target;
-        state.sourceSelection = this.state.sourceSelection;
-        state.entryEditorTab = this.state.entryEditorTab;
-        state.storyInspectorTab = this.state.storyInspectorTab;
-        state.inspectorView = this.state.inspectorView;
-        state.selectedNodeId = this.state.selectedNodeId;
-        this.historicalBrowse = { generation: versionView.generation, state };
-      }
-      rendered = this.historicalBrowse.state;
-      rendered.error = declaration?.unavailable?.message ?? this.state.error;
-    } else if (!this.state.preview) this.historicalBrowse = undefined;
-    ctx = { ...ctx, authoringProjectIndex: this.authoringProjectIndex, historicalAuthorFile: historical ? versionView : undefined };
-    const instances = this.browseInstances.snapshot();
-    const sourceCopy = this.documentSession.workingTargetSource();
-    const working = this.documentSession.readWorkingTarget(sourceCopy);
-    rendered.authorRelations = this.state.authorRelations = sourceCopy && !this.state.preview
-      ? this.authorRelations(sourceCopy.copy.recordId) : undefined;
-    const workingSave = !historical && sourceCopy && this.documentSession.saveLease(sourceCopy)?.lease.state(sourceCopy.copy);
-    const selected = historical?.value;
-    const fields = historical ? selected && typeof selected === 'object' && !Array.isArray(selected)
-      ? selected as Record<string, unknown> : undefined : working?.row.value;
-    const draft = currentAuthoringDraft(this.state);
-    const projection = sourceCopy?.kind === 'story' && fields
-      ? projectStoryDefinition(fields, undefined, { allowEmptyButtonText: true }) : undefined;
-    const workingNodes = Array.isArray(fields?.nodes) ? fields.nodes : [];
-    const workingIssues = sourceCopy?.kind === 'story' ? [
-      ...ordinaryClickButtonTextIssues(fields),
-      ...(projection && !projection.ok ? projection.issues.map(issue => {
-        const index = Number(issue.path.match(/^nodes\[(\d+)\]/)?.[1]);
-        const node = Number.isInteger(index) ? workingNodes[index] as { id?: unknown } | undefined : undefined;
-        return { ...issue, ...(typeof node?.id === 'string' ? { nodeId: node.id } : {}) };
-      }) : []),
-    ] : undefined;
-    const poolContext = working?.kind === 'entry'
-      ? this.state.entryPoolContext?.entryId === working.id ? this.state.entryPoolContext : this.state.entryPoolContext = { entryId: working.id, poolKeys: [] }
-      : undefined;
-    const pools = !historical && working && poolContext
-      ? workingPoolLinks(this.authoringProjectIndex, working.copies, working.id, poolContext.poolKeys, this.state.storageBlocked) : [];
-    const view = sourceCopy && { pools, name: typeof fields?.name === 'string' ? fields.name : sourceCopy.id,
-      publicDescription: typeof fields?.publicDescription === 'string' ? fields.publicDescription : undefined,
-      openingTitle: typeof fields?.openingTitle === 'string' ? fields.openingTitle : undefined,
-      saveLabel: workingSave ? authorViewSaveLabel(workingSave) : undefined,
-      triggerCondition: sourceCopy.kind === 'entry' ? fields?.triggerCondition : undefined,
-      triggerConditionLocked: Boolean(working?.hasPending('triggerCondition')),
-      entry: sourceCopy.kind === 'entry' ? fields : undefined,
-      entryInputs: !historical && working?.kind === 'entry' ? working.copy.fieldInputs?.filter(input => input.table === working.row.table
-        && input.path === working.path && input.id === working.row.id) : undefined,
-      issues: workingIssues,
-      // Authoring must retain incomplete physical nodes that runtime projection intentionally omits.
-      document: projection?.ok ? { ...projection.story, nodes: structuredClone(workingNodes) as StoryDraft['document']['nodes'] }
-        : sourceCopy?.kind === 'story' && fields && Array.isArray(fields.nodes) ? structuredClone(fields) as StoryDraft['document'] : undefined,
-      located: Boolean(historical ? fields : working), entityFile: Boolean(working?.copy.entityFileMod),
-      bodyLocked: Boolean(historical || working?.hasPending('nodes')),
-      startContextLocked: Boolean(historical || working?.hasPending('startContext')),
-      deleteLocked: Boolean(historical || working?.hasPending('stages')) };
-    if (historical && rendered.selectedNodeId && !view?.document?.nodes.some(node => node.id === rendered.selectedNodeId)) {
-      rendered.selectedNodeId = null;
-      rendered.inspectorView = 'story';
-    }
-    const projectedColumns = createStoryEditorBusinessColumns(ctx, rendered, view).map(column => ({ ...column,
-      bindingKey: column.slot === 'right' && sourceCopy ? `${column.bindingKey}:working:${sourceCopy.copy.recordId}:${sourceCopy.kind}:${sourceCopy.id}` : column.bindingKey,
-      onBack: column.key === 'editor-inspector' ? () => {
-        if (historical) rendered.inspectorView = 'story'; else this.action('info');
-        this.requestRefresh();
-      } : column.onBack,
-      bind: (root: HTMLElement) => {
-        if (historical && versionView) return this.bindReadOnlyDocument(root, versionView, rendered, view?.document);
-        const dispose = this.bind(root, this.state.preview && declaration?.mode !== 'current'
-          ? () => Boolean(this.state.preview) : this.documentSession.authorViewGuard());
-        const fileBinding = sourceCopy?.copy.entityFileMod && column.slot === 'center' ? new AbortController() : undefined;
-        if (fileBinding && sourceCopy) {
-          const revision = this.documentSession.packQuery.getRunningPackRevision?.();
-          const canWrite = this.documentSession.authorViewGuard();
-          bindAuthorConflictControls(root, sourceCopy.copies, sourceCopy.copy.recordId, fileBinding.signal,
-            () => canWrite() && runtimePackAvailable(this.documentSession.packQuery, sourceCopy.copy.recordId, revision));
-        }
-        const editsInColumn = column.slot === (sourceCopy?.kind === 'entry' ? 'center' : 'right');
-        const unsubscribe = editsInColumn && sourceCopy?.copies.subscribe(sourceCopy.copy.recordId, () => {
-          if (root.isConnected && this.isOpen()) this.requestRefresh();
-        });
-        return () => { fileBinding?.abort(); if (unsubscribe) unsubscribe(); dispose?.(); };
-      },
-    }));
-    const previewLeft = this.state.preview ? projectedColumns.find(column => column.slot === 'left') : undefined;
-    const cursor = this.isOpen() ? this.documentSession.activeBrowseInstance.state.storySearch : undefined;
-    const visibleHit = !historical && !this.state.preview && cursor && this.explorer.query('story', cursor.channel).trim() === cursor.query
-      && this.storySearchScope() === cursor.scope ? cursor : undefined;
-    const target = this.state.target;
-    const source = this.state.sourceSelection;
-    const packId = source?.startsWith('pack:') ? source.slice(5) : target && !source ? draft?.targetPackId : undefined;
-    const edit = !historical && target && packId ? workingDefinitionButton(ctx, packId,
-      target.kind === 'story' ? 'stories' : 'entry', draft?.sourceId && target.kind === 'story' ? draft.sourceId : target.id) : '';
-    const organization = !historical && target?.kind === 'story' && packId && runtimePackAvailable(this.documentSession.packQuery, packId)
-      && this.ctrl.workbenchContentRuntime?.workingCopies.isAuthorView(packId)
-      ? '<button type="button" class="mini-action" data-editor-action="open-story-materials">资料关联</button>' : '';
-    return { columns: projectedColumns.filter(column => column !== previewLeft).map(column => column.slot === 'center' && !previewLeft
-      ? { ...column, ...(edit || organization ? { footer: `${edit}${organization}${column.footer ?? ''}` } : {}),
-        ...(visibleHit ? { content: `<p class="editor-author-hint" data-editor-key="current-story-search" data-story-search-current role="status"
-          ${visibleHit.hit.nodeId ? `data-story-search-node="${ctx.escapeHtml(visibleHit.hit.nodeId)}"` : ''}>命中 ${visibleHit.index + 1} / ${visibleHit.total}
-          · ${ctx.escapeHtml(visibleHit.hit.excerpt)}</p>${column.content ?? ''}` } : {}) } : column),
-      ...(previewLeft ? { temporaryLeftColumn: { column: previewLeft } } : {}),
-      ...storyEditorBusinessChrome(ctx, rendered, instances, view) };
-  }
+  prepareWorkbenchPresentation():void{return this.projectionSession.prepareWorkbenchPresentation();}
+  authorRelations(recordId:string):AuthorStoryAnalysis|undefined{return this.projectionSession.authorRelations(recordId);}
+  releaseAuthorAnalysis():void{return this.projectionSession.releaseAuthorAnalysis();}
+  refreshAuthorAnalysis(recordId?:string):boolean{return this.projectionSession.refreshAuthorAnalysis(recordId);}
+  businessProjection(ctx: UIContext,versionView?: AuthorFileView):EditorWorkbenchBusinessProjection{return this.projectionSession.businessProjection(ctx,versionView);}
 
   private browseDocumentClick(root: HTMLElement, event: Event, state: StoryEditorState): boolean {
     if (!(event.target instanceof Element) || !root.contains(event.target)) return false;
@@ -524,7 +383,7 @@ export class StoryEditorController {
     // Use the scene actually displayed, including a historical start or move.
     const { sceneKind, sceneId } = card.dataset;
     if (!sceneId) return;
-    const target = storyEditorSceneTarget({ ...this.editorContext(), authoringProjectIndex: this.authoringProjectIndex },
+    const target = storyEditorSceneTarget({ ...this.editorContext(), authoringProjectIndex: this.projectionSession.authoringProjectIndex },
       sceneKind === 'area' ? { type: 'area', areaId: sceneId } : { type: 'chara', characterId: sceneId });
     if (!target) return;
     if (event.type === 'auxclick') {
@@ -543,7 +402,7 @@ export class StoryEditorController {
   // of a card or a command. Never install mutable editor listeners on this view.
   private bindReadOnlyDocument(root: HTMLElement, view: AuthorFileView, state: StoryEditorState,
     document: StoryDraft['document'] | undefined) {
-    const active = () => this.historicalBrowse?.state === state && this.documentSession.authorFileView?.generation === view.generation
+    const active = () => this.projectionSession.historicalBrowse?.state === state && this.documentSession.authorFileView?.generation === view.generation
       && this.documentSession.authorFileView.declaration?.choice === view.declaration?.choice && this.isOpen() && !this.state.preview;
     const abort = new AbortController();
     const browseOnly = (event: Event) => {
@@ -773,130 +632,7 @@ export class StoryEditorController {
       }
     }
   }
-
-  private readRecoveryMetadata(draft: StoryDraft, record: PackCatalogEntry | undefined) {
-    const digest = draft.packSource?.digest;
-    if (!draft.packSource || !digest || digest !== record?.contentDigest) return undefined;
-    const packId = draft.packSource.packRecordId;
-    const cached = this.recoveryMetadata.get(packId);
-    if (cached?.digest === digest) return cached.datapack;
-    const source = this.documentSession.packQuery.getPackRecord?.(packId)?.datapack;
-    if (!source) return undefined;
-    const { inits, storyDirectories, activeStories, passiveStories } = source;
-    const datapack = { inits, storyDirectories, activeStories, passiveStories };
-    this.recoveryMetadata.set(packId, { digest, datapack });
-    return datapack;
-  }
-
-  recoveryItems(): EditorRecoveryItem[] {
-    if (this.ctrl.legacyAuthoringRetired) return [];
-    if (!this.documentSession.hasRuntimePackSources) return [];
-    this.documentSession.loadDraftPersistence();
-    const bank = new Map([...(this.state.parkedDrafts ?? []), ...this.state.drafts]
-      .filter(draft => draft.persisted || draft.dirty).map(draft => [draft.draftId, draft]));
-    if (!bank.size) { this.recoveryMetadata.clear(); return []; }
-    const entries = new Map(this.documentSession.packQuery.getPackCatalog?.().entries.map(entry => [entry.packRecordId ?? entry.id, entry]));
-    const registry = this.ctrl.game.registry;
-    const items: EditorRecoveryItem[] = [];
-    const projectedPacks = new Set<string>();
-    for (const draft of bank.values()) {
-      const packId = draft.packSource?.packRecordId ?? draft.targetPackId;
-      const entry = packId ? entries.get(packId) : undefined;
-      const mod = draft.packSource?.modName ?? entry?.modName;
-      const loaded = mod && runtimePackId(this.documentSession.packQuery, mod) === packId;
-      if (loaded && this.documentSession.draftMatchesRecord(draft, entry)) continue;
-      if (packId) projectedPacks.add(packId);
-      const packLabel = entry ? storyPackSource(entry).label : draft.packSource?.label ?? packId ?? '来源不明';
-      const metadata = loaded ? this.readRecoveryMetadata(draft, entry) : undefined;
-      items.push(...storyRecoveryItems(draft, { group: packId && !loaded ? 'unloaded' : 'other', packId, packLabel }, {
-        initName: id => (loaded && registry.initOwnerOf?.(id) === mod ? registry.inits.get(id)?.name : undefined)
-          || metadata?.inits.find(init => init.id === id)?.name || id,
-        directoryPath: (id, initId) => {
-          const directory = registry.storyDirectories.get(id);
-          const row = metadata?.storyDirectories?.find(item => item.id === id)
-            ?? (loaded && directory?.modName === mod ? directory?.definition : undefined);
-          return row?.initId === initId ? row?.hierarchyString : undefined;
-        },
-        sourceEntry: metadata ? id => metadata.activeStories.find(row => row.id === id) ?? metadata.passiveStories.find(row => row.id === id) : undefined,
-      }));
-    }
-    for (const packId of this.recoveryMetadata.keys()) if (!projectedPacks.has(packId)) this.recoveryMetadata.delete(packId);
-    return items;
-  }
-
-  private syncStoryExplorerSource(source = this.explorerState.source): StoryExplorerProjection {
-    this.documentSession.loadDraftPersistence();
-    this.authoringProjectIndex = this.ctrl.authoringProjectIndex();
-    const bank = [...this.state.drafts, ...(this.state.parkedDrafts ?? [])];
-    const catalog = this.documentSession.packQuery.getPackCatalog?.();
-    const loaded = this.documentSession.storyPackEntries();
-    const packs = new Map(loaded.map(entry => [entry.packRecordId ?? entry.id, entry]));
-    const sourceOptions: StoryExplorerProjection['sourceOptions'][number][] = loaded.map(entry => {
-      const id = entry.packRecordId ?? entry.id;
-      const temporary = entry.temporary ?? !catalog?.panes?.some(pane => pane.runtimePackRecordId === id);
-      return { value: `pack:${id}`, group: 'packs' as const,
-        label: `${storyPackSource(entry).label} · ${temporary ? '临时载入' : '已应用'}` };
-    });
-    if (!this.advanced) {
-      for (const draft of bank) {
-        if ((!draft.dirty && !draft.persisted) || this.documentSession.draftMatchesRecord(draft, packs.get(draft.packSource?.packRecordId ?? ''))) continue;
-        sourceOptions.push({ value: `draft:${draft.draftId}`, group: 'drafts',
-          label: `${draft.document.name || draft.document.id} · ${draft.packSource?.label ?? draft.document.id}` });
-      }
-    }
-
-    const pack = source.kind === 'pack' ? packs.get(source.packId) : undefined;
-    const recovery = source.kind === 'draft' ? bank.find(draft => draft.draftId === source.draftId && (draft.dirty || draft.persisted)) : undefined;
-    const available = source.kind === 'runtime' || Boolean(pack) || Boolean(recovery);
-    if (!available) sourceOptions.push({ value: storyExplorerSourceValue(source), group: source.kind === 'pack' ? 'packs' : 'drafts',
-      label: source.kind === 'pack' ? `不可用数据包 · ${source.packId}` : `不可用草稿 · ${source.draftId}` });
-    const selectedPackSource = pack ? storyPackSource(pack) : recovery?.packSource;
-    const copy = selectedPackSource && this.ctrl.workbenchContentRuntime?.workingCopies.get(selectedPackSource.packRecordId);
-    const project = copy && cachedWorkingProject(copy);
-    const catalogSignature = JSON.stringify(loaded.map(entry => [entry.packRecordId ?? entry.id, entry.contentDigest]));
-    const key = JSON.stringify([storyExplorerSourceValue(source), selectedPackSource?.digest, copy?.revision, catalogSignature, this.documentSession.packQuery.getRunningPackRevision?.(),
-      bank.map(draft => [draft.draftId, draft.dirty, draft.persisted, draft.packSource?.digest])]);
-    if (source.kind === 'runtime') this.storyExplorerCatalog = undefined;
-    else if (available && (this.storyExplorerCatalog?.key !== key || this.storyExplorerCatalog?.copy !== copy
-      || this.storyExplorerCatalog?.project !== project)) this.storyExplorerCatalog = {
-      key, copy, project, projection: selectedPackSource ? this.documentSession.readScopedSource(selectedPackSource, 'effective') : undefined,
-    };
-    const live = this.ctrl.game.registry;
-    const drafts = !available ? [] : recovery ? [recovery] : bank.filter(draft => {
-      if (!this.documentSession.hasRuntimePackSources) return source.kind === 'runtime';
-      if (!draft.dirty && !draft.persisted) return false;
-      const packId = draft.packSource?.packRecordId;
-      if (!packId || draft.draftId === this.state.suspendedDraftId || !this.documentSession.draftMatchesRecord(draft, packs.get(packId))) return false;
-      if (source.kind === 'pack') return source.packId === packId;
-      const id = draft.entryOnly ?? draft.sourceId ?? draft.document.id;
-      const owner = live.storyDirectoryContentOwner(id, draft.entryOnly ? 'entry' : 'story');
-      return !owner || runtimePackId(this.documentSession.packQuery, owner) === packId;
-    });
-    const projection = !available || source.kind === 'runtime' ? undefined : this.storyExplorerCatalog?.projection;
-    const dependencyHints = source.kind === 'pack' ? this.documentSession.packQuery.getPackCatalog?.().dependencies
-      .filter(item => item.packId === source.packId && item.status !== 'enabled') ?? [] : [];
-    const referenceIssues = (this.authoringProjectIndex?.referenceDiagnostics() ?? []).filter(item =>
-      (source.kind !== 'pack' || item.recordId === source.packId)
-      && (item.reference.status !== 'missing' || isWorkingReferenceNamespace({ authoringProjectIndex: this.authoringProjectIndex }, item.reference.value)
-        || !item.reference.targetKinds?.some(kind => this.ctrl.game.hasRuntimeDefinition(kind, item.reference.value))));
-    const duplicateDefinitions = source.kind === 'pack'
-      ? (this.authoringProjectIndex?.search('') ?? []).filter(item => item.recordId === source.packId && item.declaration.state === 'duplicate') : [];
-    const authoringDiagnostics = [
-      ...dependencyHints.map(item => `${item.dependency}：${item.status === 'missing' ? '依赖包缺失' : '依赖包未启用'}`),
-      ...referenceIssues.map(item => `${item.declaration.record.source.path}：${item.declaration.record.table}.${item.declaration.key ?? item.declaration.record.occurrenceId} 的 ${item.reference.relation} 引用为 ${item.reference.status}`),
-      ...duplicateDefinitions.map(item => `${item.declaration.record.source.path}：${item.declaration.record.table}.${item.declaration.key ?? item.declaration.record.occurrenceId} ID 重复`),
-    ];
-    const sourceWarning = !available ? source.kind === 'pack'
-      ? '该目录数据包来源已卸载。请重新载入该包，或切换到其他来源。'
-      : '该目录草稿来源已不存在。请选择可用的目录来源。'
-      : [projection?.sourceWarning, ...authoringDiagnostics].filter(Boolean).join('；') || undefined;
-    this.cachedExplorerProjection = { source, sourceOptions, drafts,
-      sourceRegistry: projection?.sourceRegistry, sourcePics: projection?.sourcePics, sourceWarning,
-      authoringProjectIndex: this.authoringProjectIndex,
-      sourceMod: pack?.modName ?? recovery?.packSource?.modName,
-      runtimeScope: 'runtime', available };
-    return this.cachedExplorerProjection;
-  }
+  recoveryItems():EditorRecoveryItem[]{return this.projectionSession.recoveryItems();}
   private browseStory(key: string, openInstance = false): void {
     const id = this.state.drafts.find(draft => draft.draftId === key)?.document.id ?? (key.startsWith('source:') ? key.slice(7) : undefined);
     if (!id) return;
@@ -911,7 +647,7 @@ export class StoryEditorController {
     if (target.kind !== 'story' && target.kind !== 'entry') return;
     const normalized = parseStoryExplorerSource(source);
     if (!normalized) return;
-    const projection = this.syncStoryExplorerSource(normalized);
+    const projection = this.projectionSession.syncStoryExplorerSource(normalized);
     if (this.canOpenFromExplorer(target, projection)) return this.storyBrowseSeed(target, source, projection);
   }
   private canOpenFromExplorer(target: StoryEditorTarget, projection: StoryExplorerProjection): boolean {
@@ -936,7 +672,7 @@ export class StoryEditorController {
   openFromExplorer(target: StoryEditorTarget, source = storyExplorerSourceValue(this.explorerState.source)): boolean {
     const normalizedSource = parseStoryExplorerSource(source);
     if (!normalizedSource) return false;
-    const projection = this.syncStoryExplorerSource(normalizedSource);
+    const projection = this.projectionSession.syncStoryExplorerSource(normalizedSource);
     if (this.isOpen()) {
       if (!this.canOpenFromExplorer(target, projection)) return false;
       const previous = storyEditorTargetKey(this.state);
@@ -963,7 +699,7 @@ export class StoryEditorController {
     const source = request.sourceKey ?? storyExplorerSourceValue(this.explorerState.source);
     const normalized = parseStoryExplorerSource(source);
     if (!normalized) return false;
-    const projection = this.syncStoryExplorerSource(normalized);
+    const projection = this.projectionSession.syncStoryExplorerSource(normalized);
     const seed = this.storyBrowseSeed(target, source, projection);
     const expected = seed.resourceKey;
     if (!expected || expected !== request.resource.resourceKey
@@ -1053,7 +789,7 @@ export class StoryEditorController {
       resource: { providerKey: storyWorkType, resourceKey: seed.resourceKey, kind: target.kind, id: target.id } });
   }
   private storyBrowseSeed(target: StoryEditorTarget, source: string,
-    projection = this.syncStoryExplorerSource(parseStoryExplorerSource(source) ?? this.explorerState.source)): ReturnType<typeof createStoryTargetBrowseSeed> {
+    projection = this.projectionSession.syncStoryExplorerSource(parseStoryExplorerSource(source) ?? this.explorerState.source)): ReturnType<typeof createStoryTargetBrowseSeed> {
     const drafts = projection.drafts;
     const registry = projection.sourceRegistry ?? this.ctrl.game.registry;
     const draft = target.kind === 'story'
@@ -1131,7 +867,7 @@ export class StoryEditorController {
     }
     this.documentSession.bindBrowseInputs(this.documentSession.activeBrowseInstance.state);
     this.documentSession.syncSource(true);
-    this.syncStoryExplorerSource();
+    this.projectionSession.syncStoryExplorerSource();
     if (enteringWorkbench) this.ctrl.workbench.activeExplorerType = 'story';
     this.ctrl.render();
     if (this.browseInstances.active?.target?.view === 'blank') this.ctrl.workbench.saveDescriptions();
@@ -1308,7 +1044,7 @@ export class StoryEditorController {
     const host = shell?.querySelector<HTMLElement>('[data-editor-workspace-frame-host]');
     if (!shell || !host) return false;
     this.documentSession.syncSource();
-    this.syncStoryExplorerSource();
+    this.projectionSession.syncStoryExplorerSource();
     if (this.state.target) this.documentSession.activeBrowseInstance.state.unavailable = false;
     const draft = currentDraft(this.state);
     if (draft) hydrateStoryAuthoring(draft, this.documentSession.registry);
@@ -1772,9 +1508,9 @@ export class StoryEditorController {
 
   private previewHost():StoryPreviewHost{
     return {
-      state:()=>this.state,historicalState:()=>this.historicalBrowse?.state,registry:()=>this.documentSession.registry,
+      state:()=>this.state,historicalState:()=>this.projectionSession.historicalBrowse?.state,registry:()=>this.documentSession.registry,
       isOpen:()=>this.isOpen(),writable:()=>this.documentSession.authorViewWritable,finishInput:()=>this.inlineText.finish(),
-      workingTarget:()=>this.documentSession.workingTargetSource(),workingEntryExists:()=>this.documentSession.readWorkingTarget()?.kind==='entry',prepareWorking:(copy,target)=>this.prepareWorkingPreview(copy,target),
+      workingTarget:()=>this.documentSession.workingTargetSource(),workingEntryExists:()=>this.documentSession.readWorkingTarget()?.kind==='entry',prepareWorking:(copy,target)=>prepareStoryWorkingPreview({documents:this.documentSession,runtime:()=>this.ctrl.workbenchContentRuntime,open:()=>this.isOpen(),recordError:()=>this.ctrl.toast.show('引擎已组织此稿，但无法记录可运行版本。','error')},copy,target),
       prototypeSource:draft=>this.documentSession.prototypePackSource(draft),packSource:id=>this.documentSession.packSource(id),
       runningPackId:mod=>this.documentSession.packQuery.getRunningStoryPackId?.(mod),
       startPrototype:(patch,target,source)=>source?this.ctrl.commands.createStoryAuthoringPreview(patch,target,source):this.ctrl.commands.createStoryAuthoringPreview(patch,target),
@@ -1787,29 +1523,6 @@ export class StoryEditorController {
       },
       visual:()=>this.ctrl.nextTheme?'next':'legacy',refresh:()=>this.requestRefresh(),
     };
-  }
-
-  /** Source owner supplies the frozen-content request and a revision/session lease;
-   * StoryPreviewSession alone owns pending execution and resource publication. */
-  private prepareWorkingPreview(copy:PackWorkingCopy,target:StoryAuthoringPreviewTarget){
-    const canWrite=this.documentSession.authorViewGuard(),version=this.documentSession.authorFileView;
-    const canPreview=()=>canWrite()||Boolean(version?.declaration?.choice
-      &&version.generation===this.documentSession.authorFileView?.generation&&version.declaration.choice===this.documentSession.authorFileView.declaration?.choice);
-    if(!canPreview())return;
-    const runtime=this.ctrl.workbenchContentRuntime;
-    if(!runtime)return;
-    const browse=this.documentSession.activeBrowseInstance,source=this.documentSession.readWorkingTarget(),authorSession=runtime.workingCopies.workingStamp(copy);
-    const sameView=()=>{
-      if(!canPreview()||!this.isOpen()||this.documentSession.activeBrowseInstance.id!==browse.id||this.documentSession.activeBrowseInstance.state!==browse.state)return false;
-      const live=this.documentSession.workingTargetSource();
-      if(!live||live.copy.recordId!==copy.recordId||live.id!==source?.id||live.kind!==source?.kind)return false;
-      const session=runtime.workingCopies.workingStamp(live.copy);
-      return session?.recordEpoch===authorSession?.recordEpoch&&session?.sessionId===authorSession?.sessionId;
-    };
-    return {sameView,start:(current:()=>boolean)=>runtime.createWorkingStoryAuthoringPreview(copy,target,source&&{
-      path:source.path,kind:source.kind,id:source.id,current,
-      onRecordError:()=>this.ctrl.toast.show('引擎已组织此稿，但无法记录可运行版本。','error'),
-    })};
   }
   private closeAuthoringPreview():void{this.previewSession.close();}
   executePreviewCommand(action:'preview'|'close-preview',target:HTMLElement):void{
@@ -1861,10 +1574,10 @@ export class StoryEditorController {
   }
   private prepareReferenceControls(root: ParentNode): void {
     const readOnly = !this.documentSession.authorViewWritable;
-    const ctx = { ...this.editorContext(), authoringProjectIndex: this.authoringProjectIndex };
+    const ctx = { ...this.editorContext(), authoringProjectIndex: this.projectionSession.authoringProjectIndex };
     const stories = storyReferenceDocuments(ctx, this.state);
     const entries = storyEntries(this.state, ctx.game.registry.storyEntries);
-    const linked = root.querySelector('[data-linked-story-attachment]') ? this.readSelectedStoryReference(this.authoringProjectIndex) : undefined;
+    const linked = root.querySelector('[data-linked-story-attachment]') ? this.readSelectedStoryReference(this.projectionSession.authoringProjectIndex) : undefined;
     prepareReferenceNavi(root, target => this.documentSession.hasTarget(target), {
       ctx, resolve: target => resolveStoryIdentity(target, stories, entries),
       linkedStoryDraft: this.linkedStoryInput?.current() ? this.linkedStoryInput.input : undefined,
@@ -1874,7 +1587,7 @@ export class StoryEditorController {
     if (linked) prepareLinkedStoryAttachment(root, ctx, linked);
   }
 
-  private readSelectedStoryReference(index: StoryEditorController['authoringProjectIndex']): SelectedStoryReference {
+  private readSelectedStoryReference(index: StoryDocumentProjection['authoringProjectIndex']): SelectedStoryReference {
     const working = this.documentSession.readWorkingTarget();
     if (working?.kind !== 'entry') return { status: 'pending', id: '' };
     const declaration = this.documentSession.authorFileView?.declaration;
@@ -1950,7 +1663,7 @@ export class StoryEditorController {
       this.openWorkingEntryStoryNavi(field, anchor, live, query);
       return;
     }
-    const ctx = { ...this.editorContext(), authoringProjectIndex: this.authoringProjectIndex };
+    const ctx = { ...this.editorContext(), authoringProjectIndex: this.projectionSession.authoringProjectIndex };
     this.selectionNaviOpen = true;
     const fieldChoices = new Set(referenceChoices(field).filter(row => !row.disabled).map(row => row.value));
     const storyRows = kind === 'story' ? conditionReferenceChoices(ctx, this.state, kind, [])
@@ -2190,7 +1903,7 @@ export class StoryEditorController {
   private editChoiceCondition(trigger:HTMLButtonElement):void{
     const identity=(working:ReturnType<StoryDocumentSession['readWorkingTarget']>)=>working?{recordId:working.copy.recordId,path:working.path,rowId:working.row.id}:undefined;
     const panel=editChoiceCondition({
-      state:this.state,modal:this.ctrl.modal,context:()=>({...this.editorContext(),authoringProjectIndex:this.authoringProjectIndex}),
+      state:this.state,modal:this.ctrl.modal,context:()=>({...this.editorContext(),authoringProjectIndex:this.projectionSession.authoringProjectIndex}),
       writeBlocked:()=>this.writeBlocked,isOpen:()=>this.isOpen(),
       selection:element=>{const working=this.documentSession.readWorkingTarget();return {working:identity(working),fileNode:this.selectedWorkingNode(element,working)};},
       currentWorking:()=>identity(this.documentSession.readWorkingTarget()),
