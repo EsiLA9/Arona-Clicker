@@ -126,6 +126,19 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
       button(first).click();
       await flushUntil(() => expect(button(first).getAttribute('aria-pressed')).toBe('true'));
       expect(root.querySelector('[data-editor-workspace]')?.hasAttribute('data-author-file-history')).toBe(true);
+      // Bypass the region's DOM event guard and call the actual property/identity owners.
+      // The selected author version must itself deny writes, not merely disabled inputs.
+      const fieldOwner=controller.editor.storyEditor as unknown as {authoringFields: import('../../src/ui/story-editor/authoring-fields').StoryAuthoringFields;identityActions: import('../../src/ui/story-editor/identity-actions').StoryIdentityActions};
+      const copyBefore=game.workingCopies.get(record);
+      const bankBefore=JSON.stringify(controller.editor.storyEditor.state.drafts);
+      const direct=document.createElement('button');direct.setAttribute('data-authoring-copy','');
+      const input=document.createElement('input');input.setAttribute('data-authoring-copy-id','');input.value='base:story:must_not_write';
+      expect(fieldOwner.authoringFields.authoringInput(input,'change')).toBe(false);
+      fieldOwner.authoringFields.authoringClick(direct);
+      fieldOwner.identityActions.changeStoryId(direct);
+      expect(game.workingCopies.get(record)).toBe(copyBefore);
+      expect(JSON.stringify(controller.editor.storyEditor.state.drafts)).toBe(bankBefore);
+      expect(controller.modal.isOpen()).toBe(false);
       expect((await has('[data-editor-start-context]')).textContent).toBe(areaName('base:area:abydos_campus'));
       await click('[data-editor-node]');
       expect((await has('[data-story-body-node]') as HTMLTextAreaElement).readOnly).toBe(true);
