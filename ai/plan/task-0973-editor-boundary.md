@@ -1,6 +1,6 @@
 # Task 0973 · 建立编辑器应用入口并切断控制器互引
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -30,10 +30,10 @@ Story、World 均能进入退出。给出迁移前后依赖路径，消除该回
 
 ## 7. 工作项
 
-- [ ] 从实际消费者核对上述入口、状态归属和对应测试。
-- [ ] 使游戏打开编辑器无需了解工具实现，核查实际接线及旧路径去向。
-- [ ] 执行第六节对照，记录结果、差异和未验项。
+- [x] 从实际消费者核对上述入口、状态归属和对应测试。
+- [x] 使游戏打开编辑器无需了解工具实现，核查实际接线及旧路径去向。
+- [x] 执行第六节对照，记录结果、差异和未验项。
 
 ## 8. 施工记录
 
-待施工。
+EditorApplication 创建工作台、工具及文档注册；StoryEditorHost 不再引用 UIController，实际依赖检查不再报告原 controller→workbench-documents→story-editor→controller 混合环。迁移真实消费者及测试入口。 见 [[ai/initiatives/editor-application/verification]]。

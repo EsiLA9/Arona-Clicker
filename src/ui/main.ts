@@ -275,7 +275,7 @@ ${contentDetails()}`);
         currentWitnessDeclaration: (table, key) => game.currentWitnessDeclaration(table, key),
         previewAuthorFilePack: recordId => game.previewAuthorFilePack(recordId),
       }, {document:controller.root.ownerDocument,author:()=>controller.workbenchContentRuntime,
-        openExact:(author,copy,path,pointer,current)=>openExactPackWorkingFile(controller.createAuthorFileActions(),author,copy,path,pointer,current)}));
+        openExact:(author,copy,path,pointer,current)=>openExactPackWorkingFile(controller.editor.createAuthorFileActions(),author,copy,path,pointer,current)}));
       const devUI = window.__devUI = createDevNavigation(controller.developmentNavigationPort());
       const follow = async (request: unknown) => {
         if (request === undefined) return;
@@ -297,7 +297,7 @@ ${contentDetails()}`);
         await follow(request);
       }
     }
-    if (resumeSurface) controller.restoreStartupSurface();
+    if (resumeSurface) controller.editor.restoreStartupSurface();
     await nextPaint();
     document.querySelector('#startup-shell')?.remove();
     window.__startupShell?.finish();

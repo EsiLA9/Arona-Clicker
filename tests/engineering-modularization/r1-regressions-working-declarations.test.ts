@@ -45,7 +45,7 @@ it('reads physical definitions from a damaged multi-file working revision and re
   const revision = broken.revision;
   const runningName = game.registry.spots.get(spot.id)!.name;
   try {
-    openPackWorkingDefinitions(ctrl.createAuthorFileActions(), game, edit.id, 'spots');
+    openPackWorkingDefinitions(ctrl.editor.createAuthorFileActions(), game, edit.id, 'spots');
     await vi.waitFor(() => expect(document.querySelector('[data-working-definition-list] option[value="0"]')).not.toBeNull());
     const option = document.querySelector<HTMLOptionElement>('[data-working-definition-list] option[value="0"]')!;
     expect(option.dataset).toMatchObject({ recordId: edit.id, revision: String(revision), path: 'world/spots.json',
@@ -144,7 +144,7 @@ it('resolves same-field JSON and form-input conflicts with explicit choices', as
     await vi.waitFor(() => expect(document.querySelector('[data-working-field="maxLevel"]')).not.toBeNull());
   };
   try {
-    openPackWorkingDefinitions(ctrl.createAuthorFileActions(), game, edit.id, 'spots', spot.id);
+    openPackWorkingDefinitions(ctrl.editor.createAuthorFileActions(), game, edit.id, 'spots', spot.id);
     await selectSpot();
     const invalid = document.querySelector<HTMLTextAreaElement>('[data-working-field="maxLevel"]')!;
     invalid.value = '-';
@@ -259,7 +259,7 @@ it('auto-saves edits from the working-file text editor without waiting for blur'
   const root = document.body.appendChild(document.createElement('div'));
   const ctrl = new UIController(game, root, undefined, configuration);
   try {
-    openPackWorkingFiles(ctrl.createAuthorFileActions(), game, edit.id);
+    openPackWorkingFiles(ctrl.editor.createAuthorFileActions(), game, edit.id);
     const text = document.querySelector<HTMLTextAreaElement>('[data-working-text]')!;
     const documentValue = JSON.parse(text.value);
     documentValue.spots[0].name = 'JSON 自动保存验收';
@@ -364,20 +364,20 @@ it('opens working files only for the running pack record without changing the ru
   try {
     vi.spyOn(game, 'canOpenAuthorFilePack').mockReturnValue(true);
     const openAuthoring = vi.spyOn(game, 'openAuthoringWorkingView');
-    expect(ctrl.openWorldResource({ kind: 'init', id: 'base:init:schale_office' }, true)).toBe(true);
+    expect(ctrl.editor.openWorldResource({ kind: 'init', id: 'base:init:schale_office' }, true)).toBe(true);
     const query = root.querySelector<HTMLInputElement>('[data-editor-explorer-query="default"]')!;
     query.value = fileOnlySpot.id;
     query.dispatchEvent(new Event('input', { bubbles: true }));
     await vi.waitFor(() => expect(root.querySelector(
       `[data-world-tree] li[data-editor-highlight-resource="spot:${fileOnlySpot.id}"][data-editor-highlight-source="pack:${edit.id}"] [data-editor-explorer-action="open"]`)).not.toBeNull());
     expect(root.querySelector(`[data-world-tree] [data-editor-highlight-source="pack:${secondEdit.id}"]`)).toBeNull();
-    expect(ctrl.openWorldResource({ kind: 'spot', id: fileOnlySpot.id }, true, `pack:${secondEdit.id}`)).toBe(false);
+    expect(ctrl.editor.openWorldResource({ kind: 'spot', id: fileOnlySpot.id }, true, `pack:${secondEdit.id}`)).toBe(false);
     expect(openAuthoring).not.toHaveBeenCalledWith(unopened.id);
     ctrl.flushUIUpdates();
     root.querySelector<HTMLButtonElement>(
       `[data-world-tree] li[data-editor-highlight-resource="spot:${fileOnlySpot.id}"][data-editor-highlight-source="pack:${edit.id}"] [data-editor-explorer-action="open"]`)!.click();
-    await vi.waitFor(() => expect(ctrl.activeWorldBrowseInstance()?.state.provider.target?.id).toBe(fileOnlySpot.id));
-    expect(ctrl.activeWorldBrowseInstance()?.state.provider.packRecordId).toBe(edit.id);
+    await vi.waitFor(() => expect(ctrl.editor.activeWorldBrowseInstance()?.state.provider.target?.id).toBe(fileOnlySpot.id));
+    expect(ctrl.editor.activeWorldBrowseInstance()?.state.provider.packRecordId).toBe(edit.id);
     expect(root.querySelector('[data-world-detail]')!.textContent).toContain('只在作者文件中的 Spot');
     const baseSourceFile = workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['spots']).find(file => file.rows.some(row => row.id === fileOnlySpot.id))!;
     changeWorkingDefinitions(game.workingCopies, edit.id, game.workingCopies.get(edit.id)!.revision, [
@@ -394,46 +394,46 @@ it('opens working files only for the running pack record without changing the ru
     expect(game.registry.spots.has(fileOnlySpot.id)).toBe(false);
     expect(game.getRunningPackId('base')).toBe(edit.id);
     expect(game.getAppliedWorkingRevision(edit.id)).toBeUndefined();
-    ctrl.storyEditor.open();
-    await vi.waitFor(() => expect(ctrl.storyEditor.isOpen()).toBe(true));
-    expect(ctrl.storyEditor.state.sourceOptions?.map(option => option.value)).not.toContain(`pack:${secondEdit.id}`);
-    expect(ctrl.authoringProjectIndex()?.declarationsForRecord(secondEdit.id)).toEqual([]);
-    expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: fileOnlyStory.id }, `pack:${secondEdit.id}`)).toBe(false);
-    expect(ctrl.openStoryDirectoryResource({ sourceKey: `pack:${secondEdit.id}`, initId: fileOnlyDirectory.initId, logicalDirectoryKey: '' })).toBe(false);
+    ctrl.editor.storyEditor.open();
+    await vi.waitFor(() => expect(ctrl.editor.storyEditor.isOpen()).toBe(true));
+    expect(ctrl.editor.storyEditor.state.sourceOptions?.map(option => option.value)).not.toContain(`pack:${secondEdit.id}`);
+    expect(ctrl.editor.authoringProjectIndex()?.declarationsForRecord(secondEdit.id)).toEqual([]);
+    expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: fileOnlyStory.id }, `pack:${secondEdit.id}`)).toBe(false);
+    expect(ctrl.editor.openStoryDirectoryResource({ sourceKey: `pack:${secondEdit.id}`, initId: fileOnlyDirectory.initId, logicalDirectoryKey: '' })).toBe(false);
     expect(openAuthoring).not.toHaveBeenCalledWith(unopened.id);
-    ctrl.storyEditor.state.sourceSelection = `pack:${edit.id}`;
-    ctrl.storyEditor.state.targetPackId = edit.id;
-    (ctrl.storyEditor as unknown as { syncSource(force: boolean): void }).syncSource(true);
-    await vi.waitFor(() => expect(ctrl.storyEditor.state.sourceRegistry?.stories.has(fileOnlyStory.id)).toBe(true));
-    await vi.waitFor(() => expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: fileOnlyStory.id }, `pack:${edit.id}`),
-      JSON.stringify({ warning: ctrl.storyEditor.state.sourceWarning, options: ctrl.storyEditor.state.sourceOptions,
-        target: ctrl.storyEditor.state.target, selection: ctrl.storyEditor.state.sourceSelection,
-        error: ctrl.storyEditor.state.error, hasSourceStory: ctrl.storyEditor.state.sourceRegistry?.stories.has(fileOnlyStory.id) })).toBe(true));
-    expect(ctrl.storyEditor.state.target).toEqual({ kind: 'story', id: fileOnlyStory.id });
+    ctrl.editor.storyEditor.state.sourceSelection = `pack:${edit.id}`;
+    ctrl.editor.storyEditor.state.targetPackId = edit.id;
+    (ctrl.editor.storyEditor as unknown as { syncSource(force: boolean): void }).syncSource(true);
+    await vi.waitFor(() => expect(ctrl.editor.storyEditor.state.sourceRegistry?.stories.has(fileOnlyStory.id)).toBe(true));
+    await vi.waitFor(() => expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: fileOnlyStory.id }, `pack:${edit.id}`),
+      JSON.stringify({ warning: ctrl.editor.storyEditor.state.sourceWarning, options: ctrl.editor.storyEditor.state.sourceOptions,
+        target: ctrl.editor.storyEditor.state.target, selection: ctrl.editor.storyEditor.state.sourceSelection,
+        error: ctrl.editor.storyEditor.state.error, hasSourceStory: ctrl.editor.storyEditor.state.sourceRegistry?.stories.has(fileOnlyStory.id) })).toBe(true));
+    expect(ctrl.editor.storyEditor.state.target).toEqual({ kind: 'story', id: fileOnlyStory.id });
     expect(game.registry.stories.has(fileOnlyStory.id)).toBe(false);
-    (ctrl.storyEditor as unknown as { action(action: string): void }).action('new');
+    (ctrl.editor.storyEditor as unknown as { action(action: string): void }).action('new');
     expect(document.querySelector('[data-story-new-file]')).not.toBeNull();
     document.querySelector<HTMLButtonElement>('[data-modal-action="create-story-in-mod"]')!.click();
     let createdStoryId = '';
     await vi.waitFor(() => {
-      const target = ctrl.storyEditor.state.target;
+      const target = ctrl.editor.storyEditor.state.target;
       if (target?.kind === 'story' && target.id !== fileOnlyStory.id) createdStoryId = target.id;
       expect(workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows)
         .some(row => row.id === createdStoryId && createdStoryId.startsWith('base:story:story_'))).toBe(true);
     });
     const copyId = 'base:story:copied_0459';
-    ctrl.storyEditor.state.copyStoryId = copyId;
+    ctrl.editor.storyEditor.state.copyStoryId = copyId;
     const copyAction = document.createElement('button');
     copyAction.setAttribute('data-authoring-copy', '');
-    (ctrl.storyEditor as unknown as { authoringClick(target: HTMLElement): void }).authoringClick(copyAction);
+    (ctrl.editor.storyEditor as unknown as { authoringClick(target: HTMLElement): void }).authoringClick(copyAction);
     await vi.waitFor(() => expect(workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories'])
       .flatMap(file => file.rows).some(row => row.id === copyId)).toBe(true));
     await vi.waitFor(() => expect(workingCopyModule.cachedWorkingProject(game.workingCopies.get(edit.id)!)?.status).toBe('complete'));
     const beforeCancel = workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows).map(row => row.id);
-    (ctrl.storyEditor as unknown as { changeStoryId(): void }).changeStoryId();
+    (ctrl.editor.storyEditor as unknown as { changeStoryId(): void }).changeStoryId();
     document.querySelector<HTMLButtonElement>('.app-modal .modal-close')!.click();
     expect(workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows).map(row => row.id)).toEqual(beforeCancel);
-    const renameTargetId = ctrl.storyEditor.state.target?.id;
+    const renameTargetId = ctrl.editor.storyEditor.state.target?.id;
     expect(renameTargetId).toBeTruthy();
     const renameCopy = game.workingCopies.get(edit.id)!;
     const renameEntryFile = workingDefinitionFiles(renameCopy, ['activeStories']).find(file => Array.isArray(file.document.activeStories))!;
@@ -442,7 +442,7 @@ it('opens working files only for the running pack record without changing the ru
       { kind: 'add', path: renameEntryFile.path, table: 'activeStories', id: renameReference.id, value: renameReference },
     ]);
     await workingCopyModule.readWorkingProject(game.workingCopies.get(edit.id)!);
-    (ctrl.storyEditor as unknown as { changeStoryId(): void }).changeStoryId();
+    (ctrl.editor.storyEditor as unknown as { changeStoryId(): void }).changeStoryId();
     const renameId = document.querySelector<HTMLInputElement>('[data-story-new-id]')!;
     renameId.value = 'renamed_0459';
     renameId.dispatchEvent(new Event('input', { bubbles: true }));
@@ -452,8 +452,8 @@ it('opens working files only for the running pack record without changing the ru
       .flatMap(file => file.rows).some(row => row.id === 'base:story:renamed_0459'), JSON.stringify({
         error: document.querySelector('[data-story-identity-error]')?.textContent,
         preview: document.querySelector('[data-story-rename-preview]')?.textContent,
-        target: ctrl.storyEditor.state.target, readOnly: ctrl.storyEditor.state.readOnlyReason,
-        source: ctrl.storyEditor.state.sourceSelection,
+        target: ctrl.editor.storyEditor.state.target, readOnly: ctrl.editor.storyEditor.state.readOnlyReason,
+        source: ctrl.editor.storyEditor.state.sourceSelection,
       })).toBe(true));
     expect(game.workingCopies.get(edit.id)!.revision).toBe(beforeRenameRevision + 1);
     expect(workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['activeStories', 'passiveStories']).flatMap(file => file.rows)
@@ -461,17 +461,17 @@ it('opens working files only for the running pack record without changing the ru
     expect(Object.keys(game.workingCopies.get(edit.id)!.changes)).toEqual(expect.arrayContaining(['story/entries.json', 'story/stories.json']));
     expect(workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows)
       .some(row => row.id === copyId)).toBe(false);
-    expect(ctrl.storyEditor.state.target).toEqual({ kind: 'story', id: 'base:story:renamed_0459' });
+    expect(ctrl.editor.storyEditor.state.target).toEqual({ kind: 'story', id: 'base:story:renamed_0459' });
     expect(workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows)
       .some(row => row.id === fileOnlyStory.id)).toBe(true);
     expect(game.registry.stories.has('base:story:renamed_0459')).toBe(false);
-    expect(ctrl.storyEditor.openFromExplorer({ kind: 'entry', id: fileOnlyEntry.id }, `pack:${edit.id}`)).toBe(true);
+    expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'entry', id: fileOnlyEntry.id }, `pack:${edit.id}`)).toBe(true);
     expect(game.registry.storyEntries.has(fileOnlyEntry.id)).toBe(false);
-    expect(ctrl.openStoryDirectoryResource({ sourceKey: `pack:${edit.id}`, initId: fileOnlyDirectory.initId, logicalDirectoryKey: '' })).toBe(true);
-    expect((ctrl.browseInstances.active!.state as StoryDirectoryBrowseState).management.resource.sourceKey).toBe(`pack:${edit.id}`);
+    expect(ctrl.editor.openStoryDirectoryResource({ sourceKey: `pack:${edit.id}`, initId: fileOnlyDirectory.initId, logicalDirectoryKey: '' })).toBe(true);
+    expect((ctrl.editor.browseInstances.active!.state as StoryDirectoryBrowseState).management.resource.sourceKey).toBe(`pack:${edit.id}`);
     loadEditingPack(game, library, edit.id, base.id);
-    expect(ctrl.authoringProjectIndex()).toBeUndefined();
-    expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: fileOnlyStory.id }, `pack:${edit.id}`)).toBe(false);
+    expect(ctrl.editor.authoringProjectIndex()).toBeUndefined();
+    expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: fileOnlyStory.id }, `pack:${edit.id}`)).toBe(false);
     expect(game.workingCopies.owns(edit.id)).toBe(true);
   } finally { ctrl.destroy(); game.dispose(); }
 }, 20_000);

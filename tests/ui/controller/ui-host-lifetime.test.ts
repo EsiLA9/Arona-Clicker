@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { EditorApplication } from '../../../src/ui/editor-application/application';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createAppRuntimeWithLibrary, loadDefaultDatapack } from '../../../src/app/runtime-bootstrap';
 import { UIController } from '../../../src/ui/controller/controller';
@@ -147,29 +148,29 @@ it('keeps another editor session and the runtime checkpoint when one host exits,
   const left = controllerFor(game), right = controllerFor(game);
   left.mount(); right.mount();
   const acquire = vi.spyOn(game, 'acquireWorkspaceAuthoring');
-  left.openWorldBrowser(true); right.openWorldBrowser(true);
-  expect(left.workbench.isOpen && right.workbench.isOpen).toBe(true);
+  left.editor.openWorldBrowser(true); right.editor.openWorldBrowser(true);
+  expect(left.editor.workbench.isOpen && right.editor.workbench.isOpen).toBe(true);
   expect(acquire).toHaveBeenCalledTimes(2);
   const survivingShell = right.root.querySelector('[data-editor-workspace]');
   returnToGame(left);
-  expect(left.workbench.isOpen).toBe(false);
+  expect(left.editor.workbench.isOpen).toBe(false);
   expect(left.root.querySelector('[data-editor-workspace]')).toBeNull();
-  expect(right.workbench.isOpen).toBe(true);
+  expect(right.editor.workbench.isOpen).toBe(true);
   expect(right.root.querySelector('[data-editor-workspace]')).toBe(survivingShell);
   left.destroy();
   returnToGame(right);
-  expect(right.workbench.isOpen).toBe(false);
+  expect(right.editor.workbench.isOpen).toBe(false);
   expect(right.root.querySelector('[data-workspace-frame="game"]')).not.toBeNull();
 });
 
 it('returns to a read-only session without requiring an adoption port', async () => {
   const game = await fixture(false);
   const ctrl = controllerFor(game);
-  ctrl.mount(); ctrl.openWorldBrowser(true);
+  ctrl.mount(); ctrl.editor.openWorldBrowser(true);
   expect(ctrl.host.adoption).toBeUndefined();
   const adopt = vi.spyOn(game, 'applyWorkspaceConfiguration');
   returnToGame(ctrl);
-  expect(ctrl.workbench.isOpen).toBe(false);
+  expect(ctrl.editor.workbench.isOpen).toBe(false);
   expect(adopt).not.toHaveBeenCalled();
   expect(ctrl.root.querySelector('[data-workspace-frame="game"]')).not.toBeNull();
 });
@@ -183,7 +184,7 @@ it('does not restore a modal, notice, shell or inert flag from an exit result af
   const apply = vi.spyOn(game, 'applyWorkspaceConfiguration').mockImplementation(() => new Promise((_, reject) => { rejectApply = reject; }));
   const left = controllerFor(game), right = controllerFor(game);
   left.mount(); right.mount();
-  left.openWorldBrowser(true); right.openWorldBrowser(true);
+  left.editor.openWorldBrowser(true); right.editor.openWorldBrowser(true);
   const draft = left.packConfiguration.read()!;
   expect(left.packConfiguration.move(draft.revision, game.getPackCatalog().entries, pendingPack, true, 1)).toBe('moved');
   left.openWorkspaceAdoption(true);
@@ -197,7 +198,7 @@ it('does not restore a modal, notice, shell or inert flag from an exit result af
   await vi.waitFor(() => expect(left.root.inert).toBe(false));
   await Promise.resolve();
   expect(left.root.childElementCount).toBe(0);
-  expect(right.workbench.isOpen).toBe(true);
+  expect(right.editor.workbench.isOpen).toBe(true);
   expect(document.body.textContent).not.toContain('old exit failure');
 });
 
@@ -208,8 +209,8 @@ it.each(['back', 'destroy', 'paused'])('preserves the surviving player driver wh
   if (mode === 'paused') game.stop(); else game.start();
   const running = game.running;
   expect(running).toBe(mode !== 'paused');
-  author.openWorldBrowser(true);
-  expect(author.workbench.isOpen).toBe(true);
+  author.editor.openWorldBrowser(true);
+  expect(author.editor.workbench.isOpen).toBe(true);
   expect(game.running).toBe(false);
   const before = game.state.totalFrames;
   if (mode === 'back') returnToGame(author); else author.destroy();
@@ -224,13 +225,13 @@ it('waits for the last editor and honors a deliberate driver stop during authori
   const game = await fixture();
   const player = controllerFor(game), first = controllerFor(game), second = controllerFor(game);
   player.mount(); first.mount(); second.mount(); game.start();
-  first.openWorldBrowser(true); second.openWorldBrowser(true);
+  first.editor.openWorldBrowser(true); second.editor.openWorldBrowser(true);
   expect(game.running).toBe(false);
   first.destroy(); first.destroy();
   expect(game.running).toBe(false);
   returnToGame(second);
   expect(game.running).toBe(true);
-  second.openWorldBrowser(true);
+  second.editor.openWorldBrowser(true);
   game.stop();
   returnToGame(second);
   expect(game.running).toBe(false);
@@ -241,7 +242,7 @@ it('retires the game before the production shutdown callback releases authoring'
   const game = await fixture();
   const player = controllerFor(game), author = controllerFor(game);
   player.mount(); author.mount(); game.start();
-  author.openWorldBrowser(true);
+  author.editor.openWorldBrowser(true);
   const oldDriver = vi.spyOn(game.sessionService, 'start');
   expect(game.running).toBe(false);
   game.dispose(() => {
@@ -262,7 +263,7 @@ it.each([false, true])('authorizing a candidate (new test = %s) only restores th
   player.mount(); author.mount(); game.start();
   const original = game.instanceId;
   const oldDriver = vi.spyOn(game.sessionService, 'start');
-  author.openWorldBrowser(true);
+  author.editor.openWorldBrowser(true);
   const applied = await game.applyWorkspaceConfiguration(game.getPackConfiguration(), startNewTest);
   expect(applied.ok, applied.message).toBe(true);
   expect(game.instanceId).not.toBe(original);
@@ -296,7 +297,7 @@ it('unwinds a partial subscription registration before a retry on that same live
 it('cleans an early constructor attachment failure and allows the next host on the same root',async()=>{
   const game=await fixture(false);
   const root=document.body.appendChild(document.createElement('main'));roots.push(root);
-  const install=vi.spyOn(UIController.prototype,'installAuthorMarkdown').mockImplementationOnce(()=>{throw new Error('early attach failure');});
+  const install=vi.spyOn(EditorApplication.prototype,'installAuthorMarkdown').mockImplementationOnce(()=>{throw new Error('early attach failure');});
   expect(()=>new UIController(game,root)).toThrow('early attach failure');
   install.mockRestore();
   const ctrl=controllerFor(game,root);

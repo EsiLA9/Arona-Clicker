@@ -79,7 +79,7 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
     editorLayout.setMode('advanced');
     editorLayout.setView('three');
     const controller = ctrl = new UIController(game, root, undefined, configuration);
-    controller.openWorldBrowser(true);
+    controller.editor.openWorldBrowser(true);
     const has = (selector: string) => vi.waitFor(() => {
       controller.flushUIUpdates();
       const el = document.querySelector<HTMLElement>(selector);
@@ -112,13 +112,13 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
       const first = kind === 'story-baseline-first' ? 'baseline' : 'trial';
       const other = first === 'baseline' ? 'trial' : 'baseline';
       const observed = holdSource(other === 'trial' ? 'lastRunnable' : 'baseline', 'stories');
-      expect(controller.openAuthorDeclaration(record, 'stories', storyId)).toBe(true);
+      expect(controller.editor.openAuthorDeclaration(record, 'stories', storyId)).toBe(true);
       await flushUntil(() => expect(observed).toHaveBeenCalledOnce());
       await flushUntil(() => expect(button(first)?.disabled, button(first)?.title).toBe(false));
       expect(button(other).disabled).toBe(true);
       expect(button('current').getAttribute('aria-pressed')).toBe('true');
       const areaName = (id: string) => {
-        const area = controller.authoringProjectIndex()!.resolveReference(record, ['areas'], id);
+        const area = controller.editor.authoringProjectIndex()!.resolveReference(record, ['areas'], id);
         if (area.kind !== 'unique') throw new Error('Expected an indexed area');
         return '起始于' + area.row.declaration.name;
       };
@@ -141,7 +141,7 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
     }
     if (kind === 'story-readiness-retry') {
       const calls = holdSource('baseline', 'stories', true);
-      expect(controller.openAuthorDeclaration(record, 'stories', storyId)).toBe(true);
+      expect(controller.editor.openAuthorDeclaration(record, 'stories', storyId)).toBe(true);
       await flushUntil(() => expect(calls).toHaveBeenCalledOnce());
       await flushUntil(() => expect(button('trial')?.disabled, button('trial')?.title).toBe(false));
       await click('[data-editor-node]');
@@ -154,8 +154,8 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
       const viewport = input.closest('.workspace-column__body')!;
       expect(viewport).not.toBeNull();
       viewport.scrollTop = 51;
-      const project = vi.spyOn(controller, 'createEditorWorkbenchProjection');
-      const refresh = vi.spyOn(controller.storyEditor, 'refresh');
+      const project = vi.spyOn(controller.editor, 'createEditorWorkbenchProjection');
+      const refresh = vi.spyOn(controller.editor.storyEditor, 'refresh');
       const assertPreserved = () => {
         expect(root.querySelector('[data-story-working-node-body]')).toBe(input);
         expect(document.activeElement).toBe(input);
@@ -184,10 +184,10 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
       return;
     }
     if (kind === 'restart') {
-      expect(controller.openAuthorDeclaration(record, 'stories', storyId)).toBe(true);
+      expect(controller.editor.openAuthorDeclaration(record, 'stories', storyId)).toBe(true);
       await has(ribbon);
-      const selected = controller.browseInstances.activeId;
-      const ids = controller.browseInstances.snapshot().instances.map(row => row.id);
+      const selected = controller.editor.browseInstances.activeId;
+      const ids = controller.editor.browseInstances.snapshot().instances.map(row => row.id);
       controller.destroy();
       const next = createAppRuntimeWithLibrary();
       try {
@@ -196,20 +196,20 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
         next.game.applyEnabledPacks();
         expect(next.game.getRunningPackId('base')).toBe(record);
         const restored = ctrl = new UIController(next.game, root, undefined, next.configuration);
-        restored.restoreStartupSurface();
+        restored.editor.restoreStartupSurface();
         await vi.waitFor(() => {
           restored.flushUIUpdates();
-          expect(restored.browseInstances.activeId).toBe(selected);
-          expect(restored.browseInstances.snapshot().instances.map(row => row.id)).toEqual(ids);
-          expect(restored.storyEditor.state.sourceSelection).toBe('pack:'+record);
-          expect(restored.storyEditor.state.target?.id).toBe(storyId);
+          expect(restored.editor.browseInstances.activeId).toBe(selected);
+          expect(restored.editor.browseInstances.snapshot().instances.map(row => row.id)).toEqual(ids);
+          expect(restored.editor.storyEditor.state.sourceSelection).toBe('pack:'+record);
+          expect(restored.editor.storyEditor.state.target?.id).toBe(storyId);
           expect(root.querySelector(ribbon)).not.toBeNull();
         }, { timeout: 4000 });
       } finally { ctrl.destroy(); next.game.dispose(); }
       return;
     }
     if (kind === 'story-scene') {
-      expect(controller.openAuthorDeclaration(record, 'stories', storyId)).toBe(true);
+      expect(controller.editor.openAuthorDeclaration(record, 'stories', storyId)).toBe(true);
       await has(ribbon);
       const apply = vi.spyOn(controller.activeEditorTheme()!, 'applyEditorTheme');
       for (const mode of ['baseline','trial','current']) {
@@ -224,7 +224,7 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
         await has(selector + '[aria-pressed="true"]');
         const card = await has('[data-editor-start-context]');
         const areaId = mode === 'current' ? 'base:area:abydos_pool' : 'base:area:abydos_campus';
-        const area = controller.authoringProjectIndex()!.resolveReference(record, ['areas'], areaId);
+        const area = controller.editor.authoringProjectIndex()!.resolveReference(record, ['areas'], areaId);
         if (area.kind !== 'unique') throw new Error('Expected an indexed area');
         const { name, record: source } = area.row.declaration;
         expect(card.textContent).toBe('起始于' + name);
@@ -234,7 +234,7 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
         card.querySelector('h2')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
         expect(apply).toHaveBeenCalledTimes(1);
         expect(apply).toHaveBeenCalledWith({ kind: 'scene', label: name, theme: (source.value as {theme?: unknown}).theme ?? {} });
-        const jump = vi.spyOn(controller, 'openAuthorDeclaration').mockReturnValue(true);
+        const jump = vi.spyOn(controller.editor, 'openAuthorDeclaration').mockReturnValue(true);
         card.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, button: 1 }));
         expect(jump).toHaveBeenCalledWith(record, 'areas', areaId);
         jump.mockRestore();
@@ -244,12 +244,12 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
       return;
     }
     if (kind === 'settings') {
-      expect(controller.setActiveEditorExplorer('datapacks')).toBe(true);
+      expect(controller.editor.setActiveEditorExplorer('datapacks')).toBe(true);
       await click('[data-config-name="gearConfig"][data-config-pack="'+record+'"]');
       await has('[data-setting-value]');
       expect(root.querySelector<HTMLTextAreaElement>('[data-setting-value]')?.value).toContain('expItems');
     } else {
-      expect(controller.openStoryDirectoryResource({
+      expect(controller.editor.openStoryDirectoryResource({
         sourceKey: 'pack:'+record, initId: 'base:init:schale_office', logicalDirectoryKey: ''
       })).toBe(true);
       expect(root.querySelector(ribbon)).toBeNull(); // Aggregate has no precise file.
@@ -277,9 +277,9 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
         held.release();
         return;
       }
-      const directory = vi.spyOn(controller.storyEditor as unknown as { buildDirectoryManagement: (state: unknown) => unknown }, 'buildDirectoryManagement');
+      const directory = vi.spyOn(controller.editor.storyEditor as unknown as { buildDirectoryManagement: (state: unknown) => unknown }, 'buildDirectoryManagement');
       try {
-        controller.createEditorWorkbenchProjection(createUIContext(controller.game));
+        controller.editor.createEditorWorkbenchProjection(createUIContext(controller.game));
         expect(directory).toHaveBeenCalledTimes(1);
       } finally { directory.mockRestore(); }
     }

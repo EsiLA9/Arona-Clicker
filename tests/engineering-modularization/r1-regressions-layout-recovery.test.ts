@@ -47,14 +47,14 @@ it('persists unfinished definition fields, guards revisions and does not overwri
 
 it('commits tab location with its Explorer and keeps the mounted workbench on a miss or stale click', () => {
   const { game, controller, root, click } = app();
-  const internal = controller as unknown as {
+  const internal = controller.editor as unknown as {
     activeWorldTarget: (...args: unknown[]) => { resourceKey: string };
   };
   try {
-    controller.openWorldBrowser(true);
-    const world = controller.browseInstances.active!;
+    controller.editor.openWorldBrowser(true);
+    const world = controller.editor.browseInstances.active!;
     click('[data-editor-work-type="pack-management"]');
-    const pack = controller.browseInstances.active!;
+    const pack = controller.editor.browseInstances.active!;
     click('[data-editor-work-type="story"]');
     const shell = root.querySelector('[data-editor-workspace]');
     const center = controller.columns.node('editor-workbench/pack-management-center');
@@ -67,38 +67,38 @@ it('commits tab location with its Explorer and keeps the mounted workbench on a 
     const worldTab = root.querySelector(`[data-editor-tab="${world.id}"]`);
     const unavailable = vi.spyOn(internal, 'activeWorldTarget').mockReturnValue({ resourceKey: 'missing:test' });
     click(logo);
-    expect(controller.browseInstances.active).toBe(pack);
-    expect(controller.workbench.activeExplorerType).toBe('story');
+    expect(controller.editor.browseInstances.active).toBe(pack);
+    expect(controller.editor.workbench.activeExplorerType).toBe('story');
     expect(controller.columns.node('editor-workbench/editor-explorer')).toBe(explorer);
     expect(controller.columns.node('editor-workbench/pack-management-center')).toBe(center);
     expect(root.querySelector('[data-editor-workspace]')).toBe(shell);
     unavailable.mockRestore();
 
     click(opener);
-    expect(controller.browseInstances.active).toBe(pack);
+    expect(controller.editor.browseInstances.active).toBe(pack);
     expect(historical().disabled).toBe(true);
-    controller.setActiveEditorExplorer('datapacks');
-    expect(controller.workbench.activeExplorerType).toBe('datapacks');
+    controller.editor.setActiveEditorExplorer('datapacks');
+    expect(controller.editor.workbench.activeExplorerType).toBe('datapacks');
 
     click(logo);
-    expect(controller.browseInstances.activeId).toBe(world.id);
-    expect(controller.workbench.activeExplorerType).toBe('world');
+    expect(controller.editor.browseInstances.activeId).toBe(world.id);
+    expect(controller.editor.workbench.activeExplorerType).toBe('world');
     expect(document.activeElement?.matches('[data-editor-placement-select][aria-pressed="true"]')).toBe(true);
     expect(root.querySelector('[data-editor-workspace]')).toBe(shell);
     expect(historical().disabled).toBe(false);
     historical().click();
-    expect(controller.browseInstances.activeId).toBe(pack.id);
-    expect(controller.workbench.activeExplorerType).toBe('datapacks');
+    expect(controller.editor.browseInstances.activeId).toBe(pack.id);
+    expect(controller.editor.workbench.activeExplorerType).toBe('datapacks');
     expect(historical().disabled).toBe(true);
     click(logo);
     click(`[data-editor-workspace-action="activate"][data-editor-instance="${pack.id}"]`);
-    expect(controller.workbench.activeExplorerType).toBe('world');
-    expect(controller.browseInstances.activeId).toBe(pack.id);
+    expect(controller.editor.workbench.activeExplorerType).toBe('world');
+    expect(controller.editor.browseInstances.activeId).toBe(pack.id);
     expect(root.querySelector('[data-editor-workspace]')).toBe(shell);
     expect(root.querySelector(`[data-editor-tab="${world.id}"]`)).toBe(worldTab);
     click(byPath);
-    expect(controller.browseInstances.activeId).toBe(world.id);
-    expect(controller.workbench.activeExplorerType).toBe('datapacks');
+    expect(controller.editor.browseInstances.activeId).toBe(world.id);
+    expect(controller.editor.workbench.activeExplorerType).toBe('datapacks');
     expect(document.activeElement?.matches('[data-editor-placement-select][aria-pressed="true"]')).toBe(true);
     expect(root.querySelector('[data-editor-workspace]')).toBe(shell);
   } finally {
@@ -111,7 +111,7 @@ it('commits tab location with its Explorer and keeps the mounted workbench on a 
 it('locates a child behind a folded World branch without turning that path into an expansion preference', async () => {
   const { game, controller, root, click } = app();
   const selector = '[data-editor-explorer-pane]';
-  const explorer = controller.workbench.explorer;
+  const explorer = controller.editor.workbench.explorer;
   const layout = '[data-editor-workspace-view-select]';
   const locate = '[data-current="true"] [data-editor-location="type"]';
   const back = '[data-editor-workspace-action="return-location"]';
@@ -122,7 +122,7 @@ it('locates a child behind a folded World branch without turning that path into 
     game.setPackEnabled('workbench-locate-acceptance', true);
     game.applyEnabledPacks();
     controller.render();
-    expect(controller.openWorldResource({ kind: 'spot', id: 'addition-test:spot:scanner' }, true)).toBe(true);
+    expect(controller.editor.openWorldResource({ kind: 'spot', id: 'addition-test:spot:scanner' }, true)).toBe(true);
     const pane = root.querySelector<HTMLElement>(selector)!;
     const child = pane.querySelector<HTMLElement>('[data-active-resource="true"]')!;
     const parent = child.parentElement!.closest('li')!;
@@ -182,8 +182,8 @@ it('restores the previous successor order after a reused tool fails to mount', (
   const { game, controller, click, root } = app();
   const management = '[data-editor-work-type="pack-management"]';
   try {
-    controller.openWorldBrowser(true);
-    const instances = controller.browseInstances;
+    controller.editor.openWorldBrowser(true);
+    const instances = controller.editor.browseInstances;
     const document = instances.active!;
     click(management);
     const tool = instances.active!;
@@ -197,9 +197,9 @@ it('restores the previous successor order after a reused tool fails to mount', (
     const before = instances.captureActivity();
     expect(instances.lastActiveExcept(document.id)).toBe(alternate.value.id);
 
-    const project = controller.workbench.projectTool.bind(controller.workbench);
+    const project = controller.editor.workbench.projectTool.bind(controller.editor.workbench);
     const brokenMount = vi.fn(() => { throw new Error('tool mount failed'); });
-    vi.spyOn(controller.workbench, 'projectTool').mockImplementation((context, instance) => {
+    vi.spyOn(controller.editor.workbench, 'projectTool').mockImplementation((context, instance) => {
       const toolView = project(context, instance);
       return toolView && { ...toolView, columns: toolView.columns.map(column => ({ ...column, bind: brokenMount })) };
     });
@@ -229,20 +229,20 @@ it('keeps the scanner mount live when the second target column fails and can the
     controller.render();
     const oldShell = root.firstElementChild;
     const oldRoute = controller.panelState.workspaceNavigation;
-    const createProjection = controller.createEditorWorkbenchProjection.bind(controller);
-    const initialFailure = vi.spyOn(controller, 'createEditorWorkbenchProjection').mockImplementation(context => {
+    const createProjection = controller.editor.createEditorWorkbenchProjection.bind(controller.editor);
+    const initialFailure = vi.spyOn(controller.editor, 'createEditorWorkbenchProjection').mockImplementation(context => {
       const next = createProjection(context);
       return { ...next, frame: { ...next.frame, columns: next.frame.columns.map(column => column.slot === 'center'
         ? { ...column, bind: () => { throw new Error('initial mount failed'); } } : column) } };
     });
-    expect(controller.openWorldResource(scanner, true)).toBe(false);
-    expect(controller.workbench.isOpen).toBe(false);
+    expect(controller.editor.openWorldResource(scanner, true)).toBe(false);
+    expect(controller.editor.workbench.isOpen).toBe(false);
     expect(controller.panelState.workspaceNavigation).toBe(oldRoute);
-    expect(controller.browseInstances.snapshot().instances).toHaveLength(0);
+    expect(controller.editor.browseInstances.snapshot().instances).toHaveLength(0);
     expect(root.firstElementChild).toBe(oldShell);
     initialFailure.mockRestore();
-    expect(controller.openWorldResource(scanner, true)).toBe(true);
-    const instances = controller.browseInstances;
+    expect(controller.editor.openWorldResource(scanner, true)).toBe(true);
+    const instances = controller.editor.browseInstances;
     const original = instances.active!;
     const originalFrame = root.querySelector<HTMLElement>('[data-workspace-instance="editor-workbench"]')!;
     const search = originalFrame.querySelector<HTMLInputElement>('[data-editor-key="world-search"]')!;
@@ -256,9 +256,9 @@ it('keeps the scanner mount live when the second target column fails and can the
     const oldTabs = instances.snapshot().instances;
     const cleanup = vi.fn();
     const abort = vi.fn();
-    const nested = vi.fn(() => controller.openWorldResource(scanner));
-    const project = controller.workbench.projectTool.bind(controller.workbench);
-    const injection = vi.spyOn(controller.workbench, 'projectTool').mockImplementation((context, instance) => {
+    const nested = vi.fn(() => controller.editor.openWorldResource(scanner));
+    const project = controller.editor.workbench.projectTool.bind(controller.editor.workbench);
+    const injection = vi.spyOn(controller.editor.workbench, 'projectTool').mockImplementation((context, instance) => {
       const result = project(context, instance);
       if (!result) return result;
       return { ...result, columns: result.columns.map(column => ({
@@ -292,8 +292,8 @@ it('keeps the scanner mount live when the second target column fails and can the
     const tool = instances.active!;
     expect(tool.kind).toBe('tool');
     const toolFrame = root.querySelector('[data-workspace-instance="editor-workbench"]');
-    const projection = controller.createEditorWorkbenchProjection.bind(controller);
-    const successorFailure = vi.spyOn(controller, 'createEditorWorkbenchProjection').mockImplementation(context => {
+    const projection = controller.editor.createEditorWorkbenchProjection.bind(controller.editor);
+    const successorFailure = vi.spyOn(controller.editor, 'createEditorWorkbenchProjection').mockImplementation(context => {
       const next = projection(context);
       if (instances.activeId !== original.id) return next;
       return { ...next, frame: { ...next.frame, columns: next.frame.columns.map(column => column.slot === 'center'
@@ -314,7 +314,7 @@ it('keeps the scanner mount live when the second target column fails and can the
     const treeScroll = root.querySelector('[data-world-tree]')!.closest<HTMLElement>('[data-scroll-key]')!;
     treeScroll.scrollTop = 48;
     controller.closeEditorWorkspace();
-    expect(controller.openWorldResource(scanner, true)).toBe(true);
+    expect(controller.editor.openWorldResource(scanner, true)).toBe(true);
     expect(root.querySelector('[data-world-tree]')!.closest<HTMLElement>('[data-scroll-key]')!.scrollTop).toBe(48);
   } finally {
     controller.destroy();

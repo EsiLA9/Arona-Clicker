@@ -18,7 +18,7 @@ describe('header brand background text color', () => {
     style = document.createElement('style'); style.textContent = readFileSync('src/ui/css/layout.css', 'utf8'); document.head.append(style);
     game = new GameInstance(); game.init([baseDatapack]);
     const root = document.querySelector<HTMLElement>('#app')!;
-    ctrl = new UIController(game, root); ctrl.render(); ctrl.storyEditor.open(); ctrl.flushUIUpdates();
+    ctrl = new UIController(game, root); ctrl.render(); ctrl.editor.storyEditor.open(); ctrl.flushUIUpdates();
     const brand = root.querySelector<HTMLElement>('.brand-lockup')!;
     const title = brand.querySelector('h1')!;
     for (const [background, semantic, expected] of [

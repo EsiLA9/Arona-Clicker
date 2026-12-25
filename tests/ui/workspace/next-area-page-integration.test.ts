@@ -433,7 +433,7 @@ describe('workspace navigation veto',()=>{
           navigation:state.workspaceNavigation
         };
         const activate=vi.spyOn(game.storyService,'activateOwner');
-        const veto=vi.spyOn(ui.workbench,'leaveForNavigation').mockReturnValue(false);
+        const veto=vi.spyOn(ui.editor.workbench,'leaveForNavigation').mockReturnValue(false);
         if(target==='contacts')ui.openContactsWorkspace(undefined,false);
         if(target==='story')ui.openStoryWorkspace();
         if(target==='operation')ui.openOperationWorkspace('run');
@@ -461,7 +461,7 @@ it('refuses replacement and preserves completed replay and unstarted operation c
     ui.panelState.storyReplay=replay;
     const cancel=vi.spyOn(game.storyService,'cancelReplayStory');
     const lazy=vi.fn(()=> 'run');
-    const veto=vi.spyOn(ui.workbench,'leaveForNavigation').mockReturnValue(false);
+    const veto=vi.spyOn(ui.editor.workbench,'leaveForNavigation').mockReturnValue(false);
     expect(ui.openContactsWorkspace(null)).toBeUndefined();
     expect(ui.openOperationWorkspace(lazy)).toBeUndefined();
     expect(ui.replaceWorkspaceRoute({kind:'game'})).toBe(false);
@@ -479,17 +479,17 @@ it('refuses replacement and preserves completed replay and unstarted operation c
 it('a real legacy draft validation failure refuses departure without losing its active document',()=>{
   const {ui,host,clean}=setup();
   try{
-    ui.openStoryEditor(true);
-    const draft=newStory(ui.storyEditor.state,'test');
+    ui.editor.openStoryEditor(true);
+    const draft=newStory(ui.editor.storyEditor.state,'test');
     draft.document={...draft.document,id:''};
     draft.dirty=true;
-    const doc=ui.browseInstances.active;
+    const doc=ui.editor.browseInstances.active;
     const source=ui.panelState.workspaceNavigation;
     const oldRoot=host.firstElementChild;
-    const leave=vi.spyOn(ui.storyEditor,'commitWorkbenchLeave');
+    const leave=vi.spyOn(ui.editor.storyEditor,'commitWorkbenchLeave');
     expect(ui.openContactsWorkspace(null,false)).toBeUndefined();
-    expect(ui.storyEditor.state.error).toContain('草稿基本结构或节点身份无效');
-    expect(ui.browseInstances.active).toBe(doc);
+    expect(ui.editor.storyEditor.state.error).toContain('草稿基本结构或节点身份无效');
+    expect(ui.editor.browseInstances.active).toBe(doc);
     expect(ui.panelState.workspaceNavigation).toBe(source);
     expect(host.firstElementChild).toBe(oldRoot);
     expect(leave).not.toHaveBeenCalled();
@@ -507,13 +507,13 @@ it.each(['prepare','bind'] as const)('restores the editor and leaves its documen
   const registry=gamePageRenderers as Partial<Record<GamePageKey,NextGamePage>>;
   const original=registry['service:inventory']!;
   try{
-    ui.openStoryEditor(true);
-    const draft=newStory(ui.storyEditor.state,'probe');
-    const source=ui.browseInstances.active;
+    ui.editor.openStoryEditor(true);
+    const draft=newStory(ui.editor.storyEditor.state,'probe');
+    const source=ui.editor.browseInstances.active;
     expect(source?.providerKey).toBe('story');
     const navigation=ui.panelState.workspaceNavigation;
-    const documentState=ui.storyEditor.state;
-    const leave=vi.spyOn(ui.storyEditor,'commitWorkbenchLeave');
+    const documentState=ui.editor.storyEditor.state;
+    const leave=vi.spyOn(ui.editor.storyEditor,'commitWorkbenchLeave');
     const partial=vi.fn();
     registry['service:inventory']={...original,
       render:(...args)=>{if(failure==='prepare')throw Error('injected target preparation');return original.render(...args);},
@@ -522,18 +522,18 @@ it.each(['prepare','bind'] as const)('restores the editor and leaves its documen
     expect(ui.navigateToService('inventory')).toBe(true);
     expect(leave).not.toHaveBeenCalled();
     ui.render();
-    expect(ui.workbench.isOpen).toBe(true);
-    expect(ui.browseInstances.active?.id).toBe(source?.id);
+    expect(ui.editor.workbench.isOpen).toBe(true);
+    expect(ui.editor.browseInstances.active?.id).toBe(source?.id);
     expect(ui.panelState.workspaceNavigation).toEqual(navigation);
-    expect(ui.storyEditor.state.drafts).toEqual(documentState.drafts);
-    expect(ui.storyEditor.state.drafts).toContain(draft);
+    expect(ui.editor.storyEditor.state.drafts).toEqual(documentState.drafts);
+    expect(ui.editor.storyEditor.state.drafts).toContain(draft);
     expect(host.querySelector('[data-editor-workspace]')).not.toBeNull();
     expect(leave).not.toHaveBeenCalled();
     if(failure==='bind')expect(partial).toHaveBeenCalledOnce();
     registry['service:inventory']=original;
     expect(ui.navigateToService('inventory')).toBe(true);
     ui.render();
-    expect(ui.workbench.isOpen).toBe(false);
+    expect(ui.editor.workbench.isOpen).toBe(false);
     expect(leave).toHaveBeenCalledOnce();
     expect(host.querySelector('[data-game-page-key="service:inventory"]')).not.toBeNull();
   }finally{

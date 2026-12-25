@@ -56,7 +56,7 @@ it('edits Area and Entry conditions through the same tree and source-specific fi
   };
   try {
     ctrl.enterInit('base:init:schale_office'); game.tick();
-    await vi.waitFor(() => expect(ctrl.openWorldResource({ kind: 'area', id: area.id }, true, `pack:${edit.id}`)).toBe(true));
+    await vi.waitFor(() => expect(ctrl.editor.openWorldResource({ kind: 'area', id: area.id }, true, `pack:${edit.id}`)).toBe(true));
     click('[data-working-condition="enterCondition"]');
     changeOperator();
     click('[data-condition-select="1"]', document);
@@ -74,7 +74,7 @@ it('edits Area and Entry conditions through the same tree and source-specific fi
     game.workingCopies.undo(edit.id);
     expect(workingValue('areas', area.id, 'enterCondition')).toEqual(original);
 
-    expect(ctrl.storyEditor.openFromExplorer({ kind: 'entry', id: entry.id }, `pack:${edit.id}`)).toBe(true);
+    expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'entry', id: entry.id }, `pack:${edit.id}`)).toBe(true);
     ctrl.flushUIUpdates();
     click('[data-column-action="story-editor-entry-tab:gates"]');
     click('[data-working-condition="triggerCondition"]');
@@ -129,13 +129,13 @@ it('writes Entry activation, replay and identity commands to the owned declarati
   const row = (key: string, table?: string) => workingDefinitionFiles(latest(), ['activeStories', 'passiveStories'])
     .flatMap(file => file.rows.map(row => ({ ...row, path: file.path }))).find(row => row.id === key && (!table || table === row.table));
   const open = async (kind: 'story' | 'entry', id: string) => {
-    await vi.waitFor(() => expect(ctrl.storyEditor.openFromExplorer({ kind, id }, `pack:${edit.id}`)).toBe(true));
+    await vi.waitFor(() => expect(ctrl.editor.storyEditor.openFromExplorer({ kind, id }, `pack:${edit.id}`)).toBe(true));
     await vi.waitFor(() => {
       ctrl.flushUIUpdates();
       const pages = [...root.querySelectorAll<HTMLElement>('[data-editor-entry-page], [data-working-entry-id]')]
         .map(element => element.dataset.workingEntryId ?? element.dataset.editorEntryPage);
       expect(root.querySelector(kind === 'entry' ? `[data-working-entry-id="${id}"]` : '[data-editor-start-context]'),
-        JSON.stringify({ kind, id, target: ctrl.storyEditor.state.target, pages,
+        JSON.stringify({ kind, id, target: ctrl.editor.storyEditor.state.target, pages,
           status: root.querySelector('.story-editor-center')?.textContent?.slice(0, 400) })).not.toBeNull();
     });
   };
@@ -217,7 +217,7 @@ it('writes Entry activation, replay and identity commands to the owned declarati
     set(document.querySelector<HTMLInputElement>('[data-working-entry-new-name]'), 'renamed_working_activation');
     click('[data-modal-action="confirm-working-entry-identity"]', document);
     const renamed = 'base:activestory:renamed_working_activation';
-    await vi.waitFor(() => { ctrl.flushUIUpdates(); expect(ctrl.storyEditor.state.target?.id).toBe(renamed); });
+    await vi.waitFor(() => { ctrl.flushUIUpdates(); expect(ctrl.editor.storyEditor.state.target?.id).toBe(renamed); });
     expect(row(id)).toBeUndefined();
     expect(row(renamed)?.path).toBe('story/passive.json');
     click('[data-working-entry-action="delete"]');
@@ -231,7 +231,7 @@ it('writes Entry activation, replay and identity commands to the owned declarati
     set(document.querySelector<HTMLInputElement>('[data-working-entry-new-name]'), 'created_working_activation');
     click('[data-modal-action="create-working-entry"]', document);
     const created = 'base:activestory:created_working_activation';
-    await vi.waitFor(() => { ctrl.flushUIUpdates(); expect(ctrl.storyEditor.state.target?.id).toBe(created); });
+    await vi.waitFor(() => { ctrl.flushUIUpdates(); expect(ctrl.editor.storyEditor.state.target?.id).toBe(created); });
     expect(row(created, 'activeStories')?.value).toMatchObject({ storyId: story.id, activation: { kind: 'active' } });
     expect(game.registry.storyEntries.has(created)).toBe(false);
     await game.workingCopies.flush(latest());
@@ -284,7 +284,7 @@ it('keeps Entry reward and follow-up edits, their rejected raw inputs, and undo 
   };
   try {
     ctrl.enterInit('base:init:schale_office'); game.tick();
-    expect(ctrl.storyEditor.openFromExplorer({ kind: 'entry', id: entry.id }, `pack:${edit.id}`)).toBe(true);
+    expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'entry', id: entry.id }, `pack:${edit.id}`)).toBe(true);
     ctrl.flushUIUpdates();
     click('[data-column-action="story-editor-entry-tab:rewards"]');
     click('[data-working-list="completionReward.first"]');
@@ -331,14 +331,14 @@ it('keeps Entry reward and follow-up edits, their rejected raw inputs, and undo 
     expect(latest().fieldInputs?.some(input => input.field === 'followUps')).toBe(false);
     const advancedMode = root.querySelector<HTMLButtonElement>('[data-editor-workspace-action="mode"]');
     if (advancedMode?.textContent?.includes('高级模式')) { advancedMode.click(); ctrl.flushUIUpdates(); }
-    const firstTab = ctrl.browseInstances.activeId;
+    const firstTab = ctrl.editor.browseInstances.activeId;
     await workingCopyModule.readWorkingProject(latest());
-    await vi.waitFor(() => expect(ctrl.storyEditor.openFromExplorer({ kind: 'entry', id: nextEntry.id }, `pack:${edit.id}`)).toBe(true));
-    expect(ctrl.browseInstances.activeId).not.toBe(firstTab);
+    await vi.waitFor(() => expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'entry', id: nextEntry.id }, `pack:${edit.id}`)).toBe(true));
+    expect(ctrl.editor.browseInstances.activeId).not.toBe(firstTab);
     game.workingCopies.undo(edit.id); ctrl.flushUIUpdates();
     expect(row().followUps).toEqual([]);
     await workingCopyModule.readWorkingProject(latest());
-    await vi.waitFor(() => expect(ctrl.storyEditor.openFromExplorer({ kind: 'entry', id: entry.id }, `pack:${edit.id}`)).toBe(true));
+    await vi.waitFor(() => expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'entry', id: entry.id }, `pack:${edit.id}`)).toBe(true));
     ctrl.flushUIUpdates();
     click('[data-column-action="story-editor-entry-tab:gates"]');
     expect(root.querySelector('[data-entry-outcome-input="followUps"]')?.textContent).toContain('outcome.storyEntryId');
@@ -406,13 +406,13 @@ it('updates only the selected pool declaration and retains its attachment while 
   });
   try {
     ctrl.enterInit('base:init:schale_office'); game.tick();
-    expect(ctrl.storyEditor.openFromExplorer({ kind: 'entry', id }, `pack:${edit.id}`)).toBe(true);
+    expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'entry', id }, `pack:${edit.id}`)).toBe(true);
     ctrl.flushUIUpdates();
     click('[data-column-action="story-editor-entry-tab:gates"]');
     expect((await poolButton(a.recordId)).closest('details')?.textContent).toContain('作者池 A');
     expect([...root.querySelectorAll<HTMLElement>('[data-working-pool]')]
       .some(node => node.dataset.workingPool === JSON.stringify([b.recordId, 'story/pools.json', poolId]))).toBe(false);
-    expect(ctrl.authoringProjectIndex()?.declarationsForRecord(b.recordId)).toEqual([]);
+    expect(ctrl.editor.authoringProjectIndex()?.declarationsForRecord(b.recordId)).toEqual([]);
     (await poolButton(a.recordId)).click();
     click('[data-pool-child="1"] [data-pool-edit="up"]', document);
     set('[data-pool-child="1"] [data-pool-field="weight"]', '-');

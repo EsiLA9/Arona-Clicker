@@ -56,8 +56,8 @@ it('refreshes an observed Entry’s potential calls, reverse links and Flag tabl
     await game.workingCopies.flush(seeded);
     game.retireLegacyAuthoring();
     ctrl = new UIController(game,root,undefined,configuration);
-    ctrl.openStoryEditor(true);
-    await vi.waitFor(() => expect(ctrl!.openAuthorDeclaration(record, 'activeStories', a)).toBe(true), {timeout:4000});
+    ctrl.editor.openStoryEditor(true);
+    await vi.waitFor(() => expect(ctrl!.editor.openAuthorDeclaration(record, 'activeStories', a)).toBe(true), {timeout:4000});
     const left = ctrl.columns.node('editor-workbench/editor-explorer');
     const inspect = () => {
       ctrl!.flushUIUpdates();
@@ -69,13 +69,13 @@ it('refreshes an observed Entry’s potential calls, reverse links and Flag tabl
       };
     };
     await vi.waitFor(() => expect(inspect()).toMatchObject({ outgoing:expect.stringContaining(c), incoming:[x], flags:expect.stringContaining('before-flag') }), {timeout:4000});
-    const active = ctrl.browseInstances.activeId;
+    const active = ctrl.editor.browseInstances.activeId;
     const form = root.querySelector('[data-working-entry-field="storyId"]');
     const accepted = game.workingCopies.writeFrom(game.workingCopies.get(record)!, [{ path:unseen, text:external(d,'after-flag',y) }]);
     expect(game.workingCopies.get(record)).toBe(accepted);
     await vi.waitFor(() => expect(inspect()).toMatchObject({ outgoing:expect.stringContaining(d), incoming:[y], flags:expect.stringContaining('after-flag') }), {timeout:4000});
     expect(inspect().outgoing).not.toContain(c);
-    expect(ctrl.browseInstances.activeId).toBe(active);
+    expect(ctrl.editor.browseInstances.activeId).toBe(active);
     expect(ctrl.columns.node('editor-workbench/editor-explorer')).toBe(left);
     expect(root.querySelector('[data-working-entry-field="storyId"]')).toBe(form);
   } finally {

@@ -10,7 +10,7 @@ it('registers a composed Explorer and a Tool without Workbench business branches
   game.applyEnabledPacks();
   const root = document.body.appendChild(document.createElement('div'));
   const controller = new UIController(game, root, undefined, configuration);
-  const host = controller.workbench;
+  const host = controller.editor.workbench;
   const click = (selector: string) => {
     const control = root.querySelector<HTMLButtonElement>(selector);
     expect(control, selector).not.toBeNull();
@@ -40,31 +40,31 @@ it('registers a composed Explorer and a Tool without Workbench business branches
       bind: (node, signal) => { node.addEventListener('click', handled, { signal }); },
     })] }) });
   try {
-    controller.openWorldBrowser(true);
-    const world = controller.browseInstances.active!;
+    controller.editor.openWorldBrowser(true);
+    const world = controller.editor.browseInstances.active!;
     click('[data-editor-work-type="phases"]');
     expect(root.querySelector('[data-editor-placement-key="first"]')).not.toBeNull();
     click('[data-test-phase]');
     expect(root.querySelector('[data-editor-placement-key="first"]')).toBeNull();
     expect(root.querySelector('[data-editor-placement-key="second"]')).not.toBeNull();
-    expect(controller.browseInstances.active).toBe(world);
+    expect(controller.editor.browseInstances.active).toBe(world);
     click('[data-editor-work-type="world"]');
     expect(releases).toHaveBeenCalledOnce();
     click('[data-editor-work-type="phases"]');
     expect(root.querySelector('[data-editor-placement-key="first"]')).toBeNull();
     click('[data-editor-work-type="test-inspection"]');
-    const tool = controller.browseInstances.active!;
+    const tool = controller.editor.browseInstances.active!;
     const ribbon = root.querySelector<HTMLButtonElement>('[data-editor-key="test-ribbon"]')!;
     expect(host.guardRibbonCommand(ribbon)).toBe(true);
     const staleRibbon = ribbon.cloneNode(true) as HTMLButtonElement;
     const oldButton = root.querySelector<HTMLButtonElement>('[data-test-inspect]')!;
     oldButton.click();
     expect(handled).toHaveBeenCalledOnce();
-    expect(controller.activateEditorBrowseInstance(world.id)).toBe(true);
+    expect(controller.editor.activateEditorBrowseInstance(world.id)).toBe(true);
     oldButton.click();
     expect(handled).toHaveBeenCalledOnce();
     expect(host.guardRibbonCommand(ribbon)).toBe(false);
-    expect(controller.activateEditorBrowseInstance(tool.id)).toBe(true);
+    expect(controller.editor.activateEditorBrowseInstance(tool.id)).toBe(true);
     click('[data-test-inspect]');
     expect(handled).toHaveBeenCalledTimes(2);
     const currentRibbon = root.querySelector<HTMLButtonElement>('[data-editor-key="test-ribbon"]')!;
@@ -85,14 +85,14 @@ it('registers a composed Explorer and a Tool without Workbench business branches
       throw new Error('deliberate uncommitted installation');
     }, () => false, () => {}, () => {})).toThrow(/uncommitted/);
     expect(host.guardRibbonCommand(currentRibbon)).toBe(true);
-    expect(controller.dispatchEditorResource({ origin: 'external', resource: {
+    expect(controller.editor.dispatchEditorResource({ origin: 'external', resource: {
       providerKey: 'removed-or-unregistered', kind: 'init', id: 'base:init:schale_office', resourceKey: 'init:base:init:schale_office',
     } })).toBe(false);
-    expect(controller.browseInstances.active?.id).toBe(tool.id);
+    expect(controller.editor.browseInstances.active?.id).toBe(tool.id);
     click(`[data-editor-workspace-action="close"][data-editor-instance="${tool.id}"]`);
     expect(dispose).toHaveBeenCalledOnce();
     click('[data-editor-work-type="test-inspection"]');
-    expect(controller.browseInstances.active?.providerKey).toBe('test-inspection');
+    expect(controller.editor.browseInstances.active?.providerKey).toBe('test-inspection');
   } finally { controller.destroy(); game.dispose(); root.remove(); }
   expect(dispose).toHaveBeenCalledTimes(2);
 });
@@ -102,10 +102,10 @@ it('owns document preparation, rollback, reuse, duplicate and retirement without
   game.applyEnabledPacks();
   const root = document.body.appendChild(document.createElement('div'));
   const ctrl = new UIController(game, root, undefined, configuration);
-  const wb = ctrl.workbench;
+  const wb = ctrl.editor.workbench;
   let blocked = false, broken = false;
   const dispose = vi.fn(), rollback = vi.fn(), run = vi.fn();
-  const open = (key: string, duplicate = false) => ctrl.openWorkbenchDocument({
+  const open = (key: string, duplicate = false) => ctrl.editor.openWorkbenchDocument({
     providerKey: 'probe', resourceKey: key, reuseKey: key,
     state: { tool: {} }, presentation: { title: key },
   }, duplicate);
@@ -124,7 +124,7 @@ it('owns document preparation, rollback, reuse, duplicate and retirement without
     },
   });
   try {
-    ctrl.openWorldBrowser(true);
+    ctrl.editor.openWorldBrowser(true);
     expect(open('a')).toBe(true);
     const original = wb.browseInstances.active!;
     expect(open('a')).toBe(true);
@@ -162,15 +162,15 @@ it('owns document preparation, rollback, reuse, duplicate and retirement without
     copyField.value = 'other';
     copyField.focus();
     copyField.setSelectionRange(1, 3);
-    expect(ctrl.activateEditorBrowseInstance(original.id)).toBe(true);
-    expect(ctrl.activateEditorBrowseInstance(copy)).toBe(true);
+    expect(ctrl.editor.activateEditorBrowseInstance(original.id)).toBe(true);
+    expect(ctrl.editor.activateEditorBrowseInstance(copy)).toBe(true);
     expect(document.activeElement).toBe(root.querySelector('[data-probe]'));
     expect((document.activeElement as HTMLInputElement).selectionStart).toBe(1);
     expect((document.activeElement as HTMLInputElement).selectionEnd).toBe(3);
     expect(copy).not.toBe(original.id);
     expect(wb.guardRibbonCommand(command)).toBe(false);
-    ctrl.closeEditorBrowseInstance(copy);
-    ctrl.closeEditorBrowseInstance(original.id);
+    ctrl.editor.closeEditorBrowseInstance(copy);
+    ctrl.editor.closeEditorBrowseInstance(original.id);
     expect(dispose).toHaveBeenCalledTimes(3);
     expect(registration.release()).toBe(true);
     expect(open('a')).toBe(false);
@@ -182,7 +182,7 @@ it('rejects an unacknowledged mount and ignores its late commit', () => {
   game.applyEnabledPacks();
   const root = document.body.appendChild(document.createElement('div'));
   const ctrl = new UIController(game, root, undefined, configuration);
-  const wb = ctrl.workbench;
+  const wb = ctrl.editor.workbench;
   const undo = vi.fn(), restore = vi.fn(), committed = vi.fn();
   let late!: () => void;
   try {
@@ -210,26 +210,62 @@ it('keeps missing records over two launches and retries the same tab after provi
     const root = document.body.appendChild(document.createElement('div'));
     const ctrl = new UIController(game, root, undefined, configuration);
     try {
-      ctrl.openStoryEditor(true);
+      ctrl.editor.openStoryEditor(true);
       if (attempt === 3) {
-        expect(ctrl.browseInstances.active).toBeUndefined();
+        expect(ctrl.editor.browseInstances.active).toBeUndefined();
         continue;
       }
-      expect(ctrl.workbench.pendingResource()?.target).toEqual(tab.target);
+      expect(ctrl.editor.workbench.pendingResource()?.target).toEqual(tab.target);
       const retry = () => root.querySelector<HTMLButtonElement>('[data-editor-workspace-action="retry-resource"]')!.click();
       retry();
-      expect(ctrl.browseInstances.activeId).toBe(tab.id);
+      expect(ctrl.editor.browseInstances.activeId).toBe(tab.id);
       if (attempt === 2) {
-        ctrl.workbench.registerDocument({
+        ctrl.editor.workbench.registerDocument({
           id: 'offline',
           restoreRecord: ([id]) => id !== 'source-a' ? undefined : ({ providerKey: 'offline', target: tab.target, state: { tool: {} }, presentation: { title: 'ready' } }),
           project: () => ({ columns: [], status: '', canDuplicate: false }),
         });
         retry();
-        await vi.waitFor(() => expect(ctrl.browseInstances.active).toMatchObject({ id: tab.id, providerKey: 'offline' }));
-        expect(ctrl.closeEditorBrowseInstance(tab.id)).toBe(true);
+        await vi.waitFor(() => expect(ctrl.editor.browseInstances.active).toMatchObject({ id: tab.id, providerKey: 'offline' }));
+        expect(ctrl.editor.closeEditorBrowseInstance(tab.id)).toBe(true);
       }
     } finally { ctrl.destroy(); root.remove(); game.dispose(); }
   }
   localStorage.removeItem(key);
+});
+
+it('opens a minimal read-only editor tool and returns to the same game without lifecycle stubs', () => {
+  const {game,configuration}=createAppRuntimeWithLibrary();
+  game.applyEnabledPacks();
+  expect(game.inits.enterInit('base:init:schale_office')).toBe(true);
+  const root=document.body.appendChild(document.createElement('main'));
+  const ctrl=new UIController(game,root,undefined,configuration);
+  const editor=ctrl.editor;
+  const registration=editor.workbench.registerTool({
+    id:'readonly-probe',name:'只读信息',icon:'',create:()=>({tool:{}}),
+    project:ctx=>({status:'',canDuplicate:false,columns:[createEditorWorkspaceColumn(ctx,{
+      slot:'center',key:'editor-content',bindingKey:'readonly-probe',title:'只读信息',
+      workspaceOwner:'editor-workbench',hostId:'readonly-probe',themeScope:'center.editor',
+      content:'<p data-readonly-probe>只读检查</p>',
+    })]}),
+  });
+  try{
+    ctrl.mount();
+    const area=game.getView().currentAreaId;
+    editor.openWorldBrowser(true);
+    for(let i=0;i<2;i++){
+      const button=root.querySelector<HTMLButtonElement>('[data-editor-work-type="readonly-probe"]')!;
+      expect(button).not.toBeNull();button.click();
+      expect(root.querySelector('[data-readonly-probe]')?.textContent).toBe('只读检查');
+      const tab=editor.browseInstances.activeId!;
+      expect(editor.closeEditorBrowseInstance(tab)).toBe(true);
+      expect(root.querySelector('[data-readonly-probe]')).toBeNull();
+    }
+    expect(registration.release()).toBe(true);
+    ctrl.closeEditorWorkspace();
+    // Session-only Runtime has no unsubmitted work, so ordinary exit is immediate.
+    expect(editor.workbench.isOpen).toBe(false);
+    expect(game.getView().currentAreaId).toBe(area);
+    expect(root.querySelector('[data-readonly-probe]')).toBeNull();
+  }finally{ctrl.destroy();game.dispose();root.remove();}
 });

@@ -36,7 +36,7 @@ it('mounts a pack-scoped review in the shared workbench and drops an obsolete ow
     const second = (await game.createEmptyAuthorEditingPack({ modId: 'two', versionId: '1' })).packRecordId!;
     expect(first && second).toBeTruthy();
     ctrl = new UIController(game, root);
-    ctrl.openStoryEditor(true);
+    ctrl.editor.openStoryEditor(true);
     const select = () => root.querySelector<HTMLSelectElement>('[data-author-maintenance-pack]')!;
     const click = (selector: string) => {
       const button = root.querySelector<HTMLButtonElement>(selector);
@@ -44,15 +44,15 @@ it('mounts a pack-scoped review in the shared workbench and drops an obsolete ow
       button!.click();
     };
     const choose = (id: string) => { select().value = id; select().dispatchEvent(new Event('change', { bubbles: true })); };
-    const previous = ctrl.browseInstances.active!.id;
+    const previous = ctrl.editor.browseInstances.active!.id;
     const previousView = editorLayout.state.view;
-    const explorer = ctrl.workbench.activeExplorerType;
+    const explorer = ctrl.editor.workbench.activeExplorerType;
     click('[data-editor-workspace-rail] [data-editor-work-type="author-maintenance"]');
-    expect(ctrl.browseInstances.active?.providerKey).toBe('author-maintenance');
+    expect(ctrl.editor.browseInstances.active?.providerKey).toBe('author-maintenance');
     expect(select().options).toHaveLength(3);
     expect(root.querySelector<HTMLElement>('[data-editor-workspace]')?.dataset.editorWorkspaceView).toBe('browse');
     expect(editorLayout.state.view).toBe(previousView);
-    expect(ctrl.workbench.activeExplorerType).toBe(explorer);
+    expect(ctrl.editor.workbench.activeExplorerType).toBe(explorer);
     expect(root.querySelectorAll('[data-column-instance="editor-workbench/editor-explorer"]')).toHaveLength(1);
     choose(first);
     await vi.waitFor(() => expect(mounted.at(-1)?.id).toBe(first));
@@ -63,18 +63,18 @@ it('mounts a pack-scoped review in the shared workbench and drops an obsolete ow
     const secondMount = mounted.at(-1)!;
     expect(firstMount.dispose).toHaveBeenCalledOnce();
     expect(firstMount.current()).toBe(false);
-    const home = ctrl.browseInstances.active!.id;
-    expect(ctrl.activateEditorBrowseInstance(previous)).toBe(true);
+    const home = ctrl.editor.browseInstances.active!.id;
+    expect(ctrl.editor.activateEditorBrowseInstance(previous)).toBe(true);
     expect(secondMount.dispose).toHaveBeenCalledOnce();
     expect(secondMount.current()).toBe(false);
-    expect(ctrl.activateEditorBrowseInstance(home)).toBe(true);
+    expect(ctrl.editor.activateEditorBrowseInstance(home)).toBe(true);
     await vi.waitFor(() => expect(mounted.at(-1)).not.toBe(secondMount));
     expect(select().value).toBe(second);
 
     click('[data-editor-workspace-rail] [data-editor-work-type="pack-management"]');
     click('[data-pack-select="' + first + '"]');
     click('[data-pack-diagnostic-review="' + first + '"]');
-    expect(ctrl.browseInstances.active?.target).toMatchObject({ kind: 'author-maintenance', view: 'record', id: first });
+    expect(ctrl.editor.browseInstances.active?.target).toMatchObject({ kind: 'author-maintenance', view: 'record', id: first });
     await vi.waitFor(() => expect(mounted.at(-1)?.id).toBe(first));
     expect(select().value).toBe(first);
     expect(ctrl.modal.isOpen()).toBe(false);

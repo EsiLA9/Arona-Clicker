@@ -28,7 +28,7 @@ it('uses two real entity tabs for one declaration, preserves foreground input on
     await game.openPackWorkingCopy(edit.id);
     controller = new UIController(game, root, undefined, configuration);
     controller.enterInit('base:init:schale_office');
-    controller.openStoryEditor(true);
+    controller.editor.openStoryEditor(true);
     const ctrl = controller;
     const item = base.datapack.items!.find(row => typeof row.name === 'string')!;
     const name = () => root.querySelector<HTMLInputElement | HTMLTextAreaElement>('[data-entity-field="name"]')!;
@@ -45,11 +45,11 @@ it('uses two real entity tabs for one declaration, preserves foreground input on
       return field;
     };
 
-    await vi.waitFor(() => expect(ctrl.openAuthorDeclaration(edit.id, 'items', item.id)).toBe(true));
+    await vi.waitFor(() => expect(ctrl.editor.openAuthorDeclaration(edit.id, 'items', item.id)).toBe(true));
     await vi.waitFor(() => expect(name()?.value).toBe(item.name));
-    const first = ctrl.browseInstances.active!;
+    const first = ctrl.editor.browseInstances.active!;
     click('[data-editor-workspace-action="duplicate"]');
-    const second = ctrl.browseInstances.active!;
+    const second = ctrl.editor.browseInstances.active!;
     expect(second.id).not.toBe(first.id);
     expect(second.resourceKey).toBe(first.resourceKey);
     const input = type('只属于第二个标签');
@@ -57,7 +57,7 @@ it('uses two real entity tabs for one declaration, preserves foreground input on
     expect(document.activeElement).toBe(input);
     expect(name().value).toBe('只属于第二个标签');
     click('[data-editor-workspace-action="duplicate"]');
-    const third = ctrl.browseInstances.active!;
+    const third = ctrl.editor.browseInstances.active!;
     expect(third.id).not.toBe(second.id);
     expect(name().value).toBe(item.name);
     type('第三个标签提交');
@@ -75,9 +75,9 @@ it('uses two real entity tabs for one declaration, preserves foreground input on
     // These two publications happen without giving the render queue a chance to see
     // a missing row, while the unfinished view is in the background.
     type('旧声明的未提交输入');
-    expect(ctrl.activateEditorBrowseInstance(third.id)).toBe(true);
+    expect(ctrl.editor.activateEditorBrowseInstance(third.id)).toBe(true);
     const identity = { recordId: edit.id, table: 'items', key: item.id } as const;
-    const resolved = ctrl.authoringProjectIndex()!.resolve(identity);
+    const resolved = ctrl.editor.authoringProjectIndex()!.resolve(identity);
     if (resolved.kind !== 'unique') throw new Error('test declaration must be unique');
     const path = resolved.row.declaration.record.source.path;
     const original = game.workingCopies.get(edit.id)!;
@@ -89,7 +89,7 @@ it('uses two real entity tabs for one declaration, preserves foreground input on
     const removed = game.workingCopies.writeFrom(original, [{ path, text: JSON.stringify(missing) }]);
     const recreated = game.workingCopies.writeFrom(removed, [{ path, text: JSON.stringify(replacement) }]);
     await game.workingCopies.flush(recreated);
-    expect(ctrl.activateEditorBrowseInstance(second.id)).toBe(true);
+    expect(ctrl.editor.activateEditorBrowseInstance(second.id)).toBe(true);
     await vi.waitFor(() => {
       expect(root.querySelector('[data-entity-conflict]')?.textContent).toContain('声明连续性不能证实');
       expect(name()?.value).toBe('旧声明的未提交输入');
@@ -103,7 +103,7 @@ it('uses two real entity tabs for one declaration, preserves foreground input on
     // Unlike the previous two raw writes, this single synchronous publication leaves
     // the path, ID and edited field unchanged. Only the structural operation tells them apart.
     type('单次替换前旧输入');
-    expect(ctrl.activateEditorBrowseInstance(third.id)).toBe(true);
+    expect(ctrl.editor.activateEditorBrowseInstance(third.id)).toBe(true);
     const live = game.workingCopies.get(edit.id)!;
     const declaration = JSON.parse(workingFileText(live, file)).items.find((row: { id: string }) => row.id === item.id);
     const substituted = changeWorkingDefinitions(game.workingCopies, edit.id, live.revision, [{
@@ -111,7 +111,7 @@ it('uses two real entity tabs for one declaration, preserves foreground input on
       value: { ...declaration, description: '单次替换产生的另一声明' },
     }]);
     await game.workingCopies.flush(substituted);
-    expect(ctrl.activateEditorBrowseInstance(second.id)).toBe(true);
+    expect(ctrl.editor.activateEditorBrowseInstance(second.id)).toBe(true);
     await vi.waitFor(() => expect(root.querySelector('[data-entity-conflict]')?.textContent).toContain('声明连续性不能证实'));
     expect(name().value).toBe('单次替换前旧输入');
     expect(root.querySelector('[data-entity-retain]')).toBeNull();

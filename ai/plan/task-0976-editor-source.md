@@ -1,6 +1,6 @@
 # Task 0976 · 迁移作者来源与运行内容采用通知
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -30,10 +30,10 @@ controller/controller.ts 的 worldAuthoringSources、controller/workbench-docume
 
 ## 7. 工作项
 
-- [ ] 从实际消费者核对上述入口、状态归属和对应测试。
-- [ ] 分开作者文件、工作稿和正式实例的管理权，核查实际接线及旧路径去向。
-- [ ] 执行第六节对照，记录结果、差异和未验项。
+- [x] 从实际消费者核对上述入口、状态归属和对应测试。
+- [x] 分开作者文件、工作稿和正式实例的管理权，核查实际接线及旧路径去向。
+- [x] 执行第六节对照，记录结果、差异和未验项。
 
 ## 8. 施工记录
 
-待施工。
+WorkbenchAuthorSources 拥有不可变 ProjectRead、来源订阅、精确 revision 索引及失效释放；原始保存会话及三版本持有者不改变。真实三版本及 adoption 回执测试通过。 见 [[ai/initiatives/editor-application/verification]]。

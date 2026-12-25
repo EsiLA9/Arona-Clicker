@@ -984,8 +984,8 @@ async function exerciseMarkdown(Store: typeof IndexedDbPackSnapshotStore, Librar
     const root = document.body.appendChild(document.createElement('main'));
     const controller = new Controller(second.runtime, root);
     try {
-      controller.openWorldBrowser(true);
-      openFiles(controller.createAuthorFileActions(), second.runtime, id);
+      controller.editor.openWorldBrowser(true);
+      openFiles(controller.editor.createAuthorFileActions(), second.runtime, id);
       await wait(() => Boolean(select()), 'Workbench raw source did not open');
       choose(invalid);
       document.querySelector<HTMLButtonElement>('[data-workbench-open-markdown]')!.click();
@@ -1372,24 +1372,24 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
         target.value = value;
         target.dispatchEvent(new Event('input', { bubbles: true }));
       };
-      controller.openWorldBrowser(true);
-      openFiles(controller.createAuthorFileActions(), owner.runtime, importedId);
+      controller.editor.openWorldBrowser(true);
+      openFiles(controller.editor.createAuthorFileActions(), owner.runtime, importedId);
       await wait(() => Boolean(get(launchSelector)), 'Markdown launch was missing from real work files');
       choose(to);
       get<HTMLButtonElement>(launchSelector).click();
       await wait(() => get<HTMLTextAreaElement>(textSelector)?.value === browserBody, 'Markdown source did not open in a real tab');
-      const mdTabs = () => controller.browseInstances.snapshot().instances.filter(tab => tab.providerKey === 'author-markdown');
-      const first = controller.browseInstances.active!;
-      const oldOpen = controller.workbench.tool('author-markdown')!.open!;
+      const mdTabs = () => controller.editor.browseInstances.snapshot().instances.filter(tab => tab.providerKey === 'author-markdown');
+      const first = controller.editor.browseInstances.active!;
+      const oldOpen = controller.editor.workbench.tool('author-markdown')!.open!;
       const id = first.resourceKey!;
       const request = { origin: 'instance-link', sourceKey: 'pack:' + importedId, declarationPath: to,
         resource: { providerKey: 'author-markdown', kind: 'markdown', resourceKey: id, id } } as const;
       updateMarkdown(browserBody + '\nTab A');
       check((get<HTMLButtonElement>('[data-editor-workspace-action="duplicate"]').click(), mdTabs().length === 2), 'Cannot duplicate authored Markdown');
-      const second = controller.browseInstances.active!;
+      const second = controller.editor.browseInstances.active!;
       check(get<HTMLTextAreaElement>(textSelector).value === browserBody, 'Duplicate reused another view buffer');
       updateMarkdown(browserBody + '\nTab B');
-      check(controller.activateEditorBrowseInstance(first.id) && get<HTMLTextAreaElement>(textSelector).value.endsWith('Tab A'),
+      check(controller.editor.activateEditorBrowseInstance(first.id) && get<HTMLTextAreaElement>(textSelector).value.endsWith('Tab A'),
         'Switching Markdown tabs exchanged unsubmitted input');
       const writes = owner.runtime.workingCopies;
       const originalSaveAction = writes.saveAction.bind(writes);
@@ -1400,7 +1400,7 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       try {
         get<HTMLButtonElement>('[data-markdown-save]').click();
         await wait(() => submissions === 1, 'Markdown save never reached its author action');
-        check(controller.activateEditorBrowseInstance(second.id) && controller.activateEditorBrowseInstance(first.id),
+        check(controller.editor.activateEditorBrowseInstance(second.id) && controller.editor.activateEditorBrowseInstance(first.id),
           'Markdown could not switch away and back during the accepted write');
         get<HTMLButtonElement>('[data-markdown-save]').click();
         check(submissions === 1, 'Returning to Markdown resubmitted the exact accepted write');
@@ -1409,7 +1409,7 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       } finally { release(); writes.saveAction = originalSaveAction; }
       const savedMarkdown = await owner.runtime.previewAuthorFilePack(importedId);
       check((await savedMarkdown.files.find(file => file.path === to)?.bytes.text())?.endsWith('Tab A'), 'Markdown did not persist its exact source');
-      check(controller.activateEditorBrowseInstance(second.id), 'Cannot return to duplicate Markdown');
+      check(controller.editor.activateEditorBrowseInstance(second.id), 'Cannot return to duplicate Markdown');
       await wait(() => get<HTMLTextAreaElement>(textSelector)?.readOnly, 'Stale Markdown draft was not fenced');
       check(get<HTMLTextAreaElement>(textSelector).value.endsWith('Tab B'), 'Conflict destroyed the original local draft');
       const closeTab = (tab: typeof first) => get<HTMLButtonElement>(
@@ -1417,7 +1417,7 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       closeTab(second);
       get<HTMLButtonElement>('[data-modal-action="cancel-close"]').click();
       check(mdTabs().length === 2 && get<HTMLTextAreaElement>(textSelector).value.endsWith('Tab B')
-        && !controller.authorMarkdownRegistration.release(), 'Cancel close lost draft or allowed live withdrawal');
+        && !controller.editor.authorMarkdownRegistration.release(), 'Cancel close lost draft or allowed live withdrawal');
       closeTab(second);
       get<HTMLButtonElement>('[data-modal-action="save-view"]').click();
       await wait(() => Boolean(get('[data-author-close-status]')?.textContent?.includes('不能覆盖')), 'Conflicting save-and-close was not visibly rejected');
@@ -1427,21 +1427,21 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       const restoredRoot = document.body.appendChild(document.createElement('main'));
       const restored = new Controller(owner.runtime, restoredRoot);
       try {
-        restored.openWorldBrowser(true);
+        restored.editor.openWorldBrowser(true);
         await wait(() => restoredRoot.querySelector<HTMLTextAreaElement>(textSelector)?.value?.endsWith('Tab A') === true,
           'Restored Markdown did not open the exact persisted resource');
       } finally { restored.destroy(); restoredRoot.remove(); }
-      check(controller.activateEditorBrowseInstance(first.id), 'Cannot return to first Markdown view');
+      check(controller.editor.activateEditorBrowseInstance(first.id), 'Cannot return to first Markdown view');
       updateMarkdown(browserBody);
       get<HTMLButtonElement>('[data-markdown-save]').click();
       await wait(() => Boolean(get('[data-markdown-status]')?.textContent?.includes('已保存')), 'Could not restore test fixture content');
       closeTab(first);
       check(!mdTabs().length, 'Closing Markdown did not dispose its instances');
-      openFiles(controller.createAuthorFileActions(), owner.runtime, importedId);
+      openFiles(controller.editor.createAuthorFileActions(), owner.runtime, importedId);
       await wait(() => Boolean(get(launchSelector)), 'Could not capture old Markdown launcher');
       choose(to);
       const oldLauncher = get<HTMLButtonElement>(launchSelector);
-      check(controller.authorMarkdownRegistration.release(), 'Could not withdraw the closed Markdown Provider');
+      check(controller.editor.authorMarkdownRegistration.release(), 'Could not withdraw the closed Markdown Provider');
       oldLauncher.click();
       check(!mdTabs().length && controller.modal.isOpen(), 'Retired launcher reopened the Markdown tool');
       controller.modal.close();
@@ -1449,35 +1449,35 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       const absentRoot = document.body.appendChild(document.createElement('main'));
       const absent = new Controller(owner.runtime, absentRoot);
       try {
-        check(absent.authorMarkdownRegistration.release(), 'Cannot configure absent Provider in real host');
-        absent.openWorldBrowser(true);
-        check(!absent.browseInstances.snapshot().instances.some(tab => tab.providerKey === 'author-markdown')
-          && !absent.workbench.openResource(request), 'Withdrawn Provider restored a ghost tab');
-        openFiles(absent.createAuthorFileActions(), owner.runtime, importedId);
+        check(absent.editor.authorMarkdownRegistration.release(), 'Cannot configure absent Provider in real host');
+        absent.editor.openWorldBrowser(true);
+        check(!absent.editor.browseInstances.snapshot().instances.some(tab => tab.providerKey === 'author-markdown')
+          && !absent.editor.workbench.openResource(request), 'Withdrawn Provider restored a ghost tab');
+        openFiles(absent.editor.createAuthorFileActions(), owner.runtime, importedId);
         await wait(() => Boolean(get('[data-working-file]')), 'Intentional raw recovery stopped after withdrawal');
         choose(to);
         check(!get(launchSelector) && get<HTMLTextAreaElement>('[data-working-text]').value === browserBody,
           'Raw recovery became unavailable or kept a retired shortcut');
         absent.modal.close();
       } finally { absent.destroy(); absentRoot.remove(); }
-      const replacement = controller.installAuthorMarkdown();
+      const replacement = controller.editor.installAuthorMarkdown();
       check(!oldOpen(request) && !mdTabs().length && replacement.release(), 'Retired scoped callback gained rights after reinstall');
-      controller.storyEditor.preferAdvancedWorkspace();
-      await wait(() => controller.storyEditor.openFromExplorer({ kind: 'story', id: storyId }, 'pack:' + importedId),
+      controller.editor.storyEditor.preferAdvancedWorkspace();
+      await wait(() => controller.editor.storyEditor.openFromExplorer({ kind: 'story', id: storyId }, 'pack:' + importedId),
         'Story editor could not open the reimported Story');
       await wait(() => Boolean(root.querySelector('[data-editor-action="open-story-materials"]')), 'Story lacked its material entry');
       root.querySelector<HTMLButtonElement>('[data-editor-action="open-story-materials"]')!.click();
       await wait(() => get('[data-org-action="open"]')?.dataset.orgValue === to, 'Story entry did not resolve the saved Markdown');
-      const storyTab = controller.browseInstances.active!.id;
+      const storyTab = controller.editor.browseInstances.active!.id;
       const bookmark = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[data-author-bookmarks] button')]
         .find(button => button.textContent === label);
       await wait(() => Boolean(bookmark('收藏 抵达')), 'Story did not offer a bookmark');
       bookmark('收藏 抵达')!.click();
       await wait(() => Boolean(bookmark('抵达')), 'Bookmark was not saved');
       bookmark('抵达')!.click();
-      await wait(() => !controller.modal.isOpen() && controller.browseInstances.active?.id === storyTab,
+      await wait(() => !controller.modal.isOpen() && controller.editor.browseInstances.active?.id === storyTab,
         'Bookmark did not reuse the open Story tab');
-      openFiles(controller.createAuthorFileActions(), owner.runtime, importedId);
+      openFiles(controller.editor.createAuthorFileActions(), owner.runtime, importedId);
       await wait(() => Boolean(get('[data-group-select]')), 'The opened project did not show its saved groups');
       select('[data-group-stage-filter]', JSON.stringify('校对'));
       action('group-search');
@@ -1495,9 +1495,9 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       groupResult.click();
       await wait(() => groupPath() === group && !groupSearch.open, 'Group search did not choose from the new stage');
       action('group-open');
-      await wait(() => !controller.modal.isOpen() && controller.browseInstances.active?.id === storyTab,
+      await wait(() => !controller.modal.isOpen() && controller.editor.browseInstances.active?.id === storyTab,
         'Group member did not reuse the same Story tab');
-      check(controller.openAuthorDeclaration(importedId, 'activeStories', entryId), 'Entry could not open from its record');
+      check(controller.editor.openAuthorDeclaration(importedId, 'activeStories', entryId), 'Entry could not open from its record');
       const navi = '[data-reference-control]:has([data-working-entry-field="storyId"]) [data-reference-navi]';
       await wait(() => Boolean(root.querySelector(navi) && get('[data-linked-story-query]')), 'Entry lacked its Story picker');
       const naviButton = root.querySelector<HTMLButtonElement>(navi)!;
@@ -1540,13 +1540,13 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       const editedEntry = await json(await owner.runtime.previewAuthorFilePack(importedId), entryPath);
       check(editedEntry.activeStories[0].storyId === alternativeId, 'The saved entry retained its old Story');
       controller.modal.close();
-      openFiles(controller.createAuthorFileActions(), owner.runtime, companionId);
+      openFiles(controller.editor.createAuthorFileActions(), owner.runtime, companionId);
       await wait(() => Boolean(get('[data-working-file]')), 'Companion working files did not open');
       choose(unaffected);
       await wait(() => Boolean(bookmark('收藏 ' + unaffected)), 'Companion note did not offer a bookmark');
       bookmark('收藏 ' + unaffected)!.click();
       controller.modal.close();
-      openFiles(controller.createAuthorFileActions(), owner.runtime, importedId);
+      openFiles(controller.editor.createAuthorFileActions(), owner.runtime, importedId);
       await wait(() => Boolean(bookmark(unaffected)), 'The other loaded record was not reachable from bookmarks');
       bookmark(unaffected)!.click();
       await wait(() => get<HTMLTextAreaElement>('[data-working-text]')?.value === '另一包的同路径资料',
@@ -1585,7 +1585,7 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       const saveCompanion = async (change: Parameters<typeof copies.write>[2][number]) =>
         copies.flush(copies.write(companionId, copies.get(companionId)!.revision, [change]));
       await saveCompanion({ path: movedAgain, text: '原资料续写' });
-      openFiles(controller.createAuthorFileActions(), owner.runtime, importedId);
+      openFiles(controller.editor.createAuthorFileActions(), owner.runtime, importedId);
       await wait(() => Boolean(bookmark(movedAgain)), 'Editing a note invalidated its bookmark');
       bookmark(movedAgain)!.click();
       await wait(() => get<HTMLTextAreaElement>('[data-working-text]')?.value === '原资料续写',
@@ -1593,12 +1593,12 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       controller.modal.close();
       await saveCompanion({ path: movedAgain, text: null });
       await saveCompanion({ path: movedAgain, create: true, text: '原资料续写' });
-      openFiles(controller.createAuthorFileActions(), owner.runtime, importedId);
+      openFiles(controller.editor.createAuthorFileActions(), owner.runtime, importedId);
       await wait(() => Boolean(get('[data-author-bookmarks]')?.textContent?.includes(movedAgain + '（已失效）')),
         'The old bookmark was not marked missing after deletion and same-path recreation');
       check(!bookmark(movedAgain), 'The old bookmark would open the replacement with identical text');
       controller.modal.close();
-      openFiles(controller.createAuthorFileActions(), owner.runtime, companionId);
+      openFiles(controller.editor.createAuthorFileActions(), owner.runtime, companionId);
       await wait(() => Boolean(get('[data-working-file]')), 'Could not reopen the companion file view');
       choose(movedAgain);
       await wait(() => Boolean(bookmark('收藏 ' + movedAgain)), 'The replacement could not be bookmarked separately');
@@ -1606,11 +1606,11 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       await wait(() => Boolean(bookmark(movedAgain)), 'The replacement bookmark did not become usable');
       controller.modal.close();
       const itemPath = 'items/supply.json';
-      await wait(() => controller.openAuthorDeclaration(importedId, 'items', itemId, itemPath),
+      await wait(() => controller.editor.openAuthorDeclaration(importedId, 'items', itemId, itemPath),
         'Saved item could not open from the source-qualified workbench target');
-      const itemTab = controller.browseInstances.active!.id;
-      check(controller.setActiveEditorExplorer('world') && controller.locateActiveEditorResource('type')
-        && controller.workbench.activeExplorerType === 'economy' && controller.browseInstances.active?.id === itemTab,
+      const itemTab = controller.editor.browseInstances.active!.id;
+      check(controller.editor.setActiveEditorExplorer('world') && controller.editor.locateActiveEditorResource('type')
+        && controller.editor.workbench.activeExplorerType === 'economy' && controller.editor.browseInstances.active?.id === itemTab,
       'Locating an editable item changed its instance or failed to reveal the economy row');
       const stack = root.querySelector<HTMLInputElement>('[data-entity-field="maxStack"]')!;
       const saveItem = root.querySelector<HTMLButtonElement>('[data-entity-save]')!;
@@ -1645,7 +1645,7 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
         && document.activeElement === itemKey,
         'Creating a duplicate item did not report the duplicate ID');
       check(owner.runtime.workingCopies.get(importedId)!.revision === savedItemRevision
-        && controller.browseInstances.active?.id === itemTab && itemName.value === '重复新增草稿',
+        && controller.editor.browseInstances.active?.id === itemTab && itemName.value === '重复新增草稿',
         'A duplicate item consumed the draft, replaced the tab, or changed the working revision');
       check(owner.runtime.registry.storyEntries.get(entryId)?.storyId === storyId,
         'Saving the author reference prematurely changed the running Entry');
@@ -1673,11 +1673,11 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
         && installed.runtime.registry.storyEntries.get(entryId)?.storyId === alternativeId
         && installed.runtime.registry.items.get(itemId)?.maxStack === 12,
         'The ordinary release did not run with the new Story reference and item: ' + releaseRun.message);
-      check(controller.setActiveEditorExplorer('datapacks'), 'Could not open package settings explorer');
+      check(controller.editor.setActiveEditorExplorer('datapacks'), 'Could not open package settings explorer');
       const setting = () => root.querySelector<HTMLButtonElement>('[data-config-name="extras"][data-config-pack="' + importedId + '"]');
       check(setting(), 'The imported editing record lacked its package settings');
       setting()!.click();
-      const settingTab = controller.browseInstances.active!.id;
+      const settingTab = controller.editor.browseInstances.active!.id;
       const settingValue = () => root.querySelector<HTMLTextAreaElement>('[data-setting-value]')!;
       const initialSetting = settingValue().value;
       settingValue().value = '{"unsaved":true}';
@@ -1688,15 +1688,15 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       try {
         window.confirm = () => false;
         closeSetting();
-        check(controller.browseInstances.active?.id === settingTab && settingValue().value === '{"unsaved":true}',
+        check(controller.editor.browseInstances.active?.id === settingTab && settingValue().value === '{"unsaved":true}',
           'Cancelling did not preserve the package settings draft');
         window.confirm = () => true;
         closeSetting();
-        check(!controller.browseInstances.get(settingTab), 'Discarding did not close the settings tab');
+        check(!controller.editor.browseInstances.get(settingTab), 'Discarding did not close the settings tab');
         setting()!.click();
         check(settingValue().value === initialSetting, 'Discarded settings leaked into the next tab');
       } finally { window.confirm = confirmClose; }
-      check(controller.openAuthorDeclaration(importedId, 'activeStories', entryId), 'Could not reopen Entry before scope change');
+      check(controller.editor.openAuthorDeclaration(importedId, 'activeStories', entryId), 'Could not reopen Entry before scope change');
       await wait(() => Boolean(root.querySelector(navi)), 'Entry did not restore its Story picker');
       typeStory(storyId);
       const stale = [...document.querySelectorAll<HTMLButtonElement>('[data-author-navi-dropdown] [role=option]')]
@@ -1709,7 +1709,7 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       stale.click();
       check((await json(await owner.runtime.previewAuthorFilePack(importedId), entryPath)).activeStories[0].storyId === alternativeId,
         'An old Story result wrote into a disabled Entry');
-      openFiles(controller.createAuthorFileActions(), owner.runtime, companionId);
+      openFiles(controller.editor.createAuthorFileActions(), owner.runtime, companionId);
       await wait(() => Boolean(get('[data-author-bookmarks]')?.textContent?.includes('抵达（未装载）')),
         'A disabled bookmark was not retained with its source state');
       check(!bookmark('抵达'), 'A disabled bookmark remained actionable');
@@ -1735,7 +1735,7 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       const restartRoot = document.body.appendChild(document.createElement('main'));
       const reopened = new Controller(restarted.runtime, restartRoot);
       try {
-        openFiles(reopened.createAuthorFileActions(), restarted.runtime, companionId);
+        openFiles(reopened.editor.createAuthorFileActions(), restarted.runtime, companionId);
         await wait(() => Boolean(bookmark(movedAgain) && bookmark('抵达')), 'Bookmarks did not return in a fresh runtime after re-enable');
         bookmark(movedAgain)!.click();
         await wait(() => get<HTMLTextAreaElement>('[data-working-text]')?.value === '原资料续写',

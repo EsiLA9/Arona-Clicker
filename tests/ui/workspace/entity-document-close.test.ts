@@ -43,7 +43,7 @@ it('makes cancel, discard and save-close local to the exact view while IDB is de
     await game.openAuthoringWorkingView(record);
     const ctrl = ui = new UIController(game, root, undefined, configuration);
     ctrl.enterInit('base:init:schale_office');
-    ctrl.openStoryEditor(true);
+    ctrl.editor.openStoryEditor(true);
 
     const click = (selector: string, from: ParentNode = root) => {
       const button = from.querySelector<HTMLButtonElement>(selector);
@@ -67,18 +67,18 @@ it('makes cancel, discard and save-close local to the exact view while IDB is de
       return JSON.parse(await files.find(file => file.path === path)!.bytes.text()).items.find((row: { id: string }) => row.id === item.id);
     };
 
-    await vi.waitFor(() => expect(ctrl.openAuthorDeclaration(record, 'items', item.id)).toBe(true));
+    await vi.waitFor(() => expect(ctrl.editor.openAuthorDeclaration(record, 'items', item.id)).toBe(true));
     await vi.waitFor(() => expect(field('name')?.value).toBe(item.name));
-    const first = ctrl.browseInstances.active!;
+    const first = ctrl.editor.browseInstances.active!;
     type('description', '另一个标签的未提交输入');
     click('[data-editor-workspace-action="duplicate"]');
-    const second = ctrl.browseInstances.active!;
+    const second = ctrl.editor.browseInstances.active!;
     const beforeInvalid = game.workingCopies.get(record)!;
     type('maxStack', '-2');
     closeView(second.id);
     choose('save-view');
     await vi.waitFor(() => expect(status('[data-author-close-status]', document)).toContain('正整数'));
-    expect(ctrl.browseInstances.activeId).toBe(second.id);
+    expect(ctrl.editor.browseInstances.activeId).toBe(second.id);
     expect(game.workingCopies.get(record)).toBe(beforeInvalid);
     expect(field('maxStack').value).toBe('-2');
     choose('cancel-close');
@@ -86,17 +86,17 @@ it('makes cancel, discard and save-close local to the exact view while IDB is de
     type('name', '将要取消的视图输入');
     closeView(second.id);
     choose('cancel-close');
-    expect(ctrl.browseInstances.activeId).toBe(second.id);
+    expect(ctrl.editor.browseInstances.activeId).toBe(second.id);
     expect(field('name').value).toBe('将要取消的视图输入');
     closeView(second.id);
     choose('discard-view');
-    expect(ctrl.browseInstances.get(second.id)).toBeUndefined();
-    expect(ctrl.browseInstances.activeId).toBe(first.id);
+    expect(ctrl.editor.browseInstances.get(second.id)).toBeUndefined();
+    expect(ctrl.editor.browseInstances.activeId).toBe(first.id);
     expect(field('description').value).toBe('另一个标签的未提交输入');
     expect((await row()).name).toBe(item.name);
 
     click('[data-editor-workspace-action="duplicate"]');
-    const third = ctrl.browseInstances.active!;
+    const third = ctrl.editor.browseInstances.active!;
     const realCommit = store.commitAuthorAction.bind(store);
     const calls = vi.spyOn(store, 'commitAuthorAction')
       .mockImplementationOnce(async () => { await r2.waiting; throw new DOMException('quota', 'QuotaExceededError'); })
@@ -107,7 +107,7 @@ it('makes cancel, discard and save-close local to the exact view while IDB is de
     choose('save-view');
     choose('save-view');
     await vi.waitFor(() => expect(calls).toHaveBeenCalledTimes(1));
-    expect(ctrl.browseInstances.activeId).toBe(third.id);
+    expect(ctrl.editor.browseInstances.activeId).toBe(third.id);
     expect((await row()).name).toBe(item.name);
     choose('cancel-close');
     type('name', '更晚的本地修改');
@@ -118,11 +118,11 @@ it('makes cancel, discard and save-close local to the exact view while IDB is de
     closeView(third.id);
     choose('save-view');
     await vi.waitFor(() => expect(calls).toHaveBeenCalledTimes(2));
-    expect(ctrl.browseInstances.get(third.id)).toBeTruthy();
+    expect(ctrl.editor.browseInstances.get(third.id)).toBeTruthy();
     expect((await row()).name).toBe(item.name);
     r3.release();
-    await vi.waitFor(() => expect(ctrl.browseInstances.get(third.id)).toBeUndefined());
-    expect(ctrl.browseInstances.activeId).toBe(first.id);
+    await vi.waitFor(() => expect(ctrl.editor.browseInstances.get(third.id)).toBeUndefined());
+    expect(ctrl.editor.browseInstances.activeId).toBe(first.id);
     expect(field('description').value).toBe('另一个标签的未提交输入');
     expect((await row()).name).toBe('更晚的本地修改');
     expect((await row()).description).toBe(item.description);
@@ -130,7 +130,7 @@ it('makes cancel, discard and save-close local to the exact view while IDB is de
     await vi.waitFor(() => expect(field('name')?.value).toBe('更晚的本地修改'));
     expect(status('[data-entity-status]')).not.toContain('已保存');
     expect(calls).toHaveBeenCalledTimes(2);
-    const fourth = ctrl.browseInstances.active!;
+    const fourth = ctrl.editor.browseInstances.active!;
     calls.mockImplementationOnce(async (id, batch) => { await reattach.waiting; return realCommit(id, batch); });
     type('name', '取消等待后仍是同一次提交');
     closeView(fourth.id);
@@ -138,7 +138,7 @@ it('makes cancel, discard and save-close local to the exact view while IDB is de
     await vi.waitFor(() => expect(calls).toHaveBeenCalledTimes(3));
     choose('cancel-close');
     click(`[data-editor-workspace-action="activate"][data-editor-instance="${first.id}"]`);
-    expect(ctrl.browseInstances.activeId).toBe(first.id);
+    expect(ctrl.editor.browseInstances.activeId).toBe(first.id);
     expect(field('description').value).toBe('另一个标签的未提交输入');
     click(`[data-editor-workspace-action="activate"][data-editor-instance="${fourth.id}"]`);
     closeView(fourth.id);
@@ -147,22 +147,22 @@ it('makes cancel, discard and save-close local to the exact view while IDB is de
     expect(calls).toHaveBeenCalledTimes(3);
     expect((await row()).name).toBe('更晚的本地修改');
     reattach.release();
-    await vi.waitFor(() => expect(ctrl.browseInstances.get(fourth.id)).toBeUndefined());
+    await vi.waitFor(() => expect(ctrl.editor.browseInstances.get(fourth.id)).toBeUndefined());
     expect((await row()).name).toBe('取消等待后仍是同一次提交');
     expect(calls).toHaveBeenCalledTimes(3);
 
     // No second save is required just to display the outcome of the existing work.
     click('[data-editor-workspace-action="duplicate"]');
-    const fifth = ctrl.browseInstances.active!;
+    const fifth = ctrl.editor.browseInstances.active!;
     calls.mockImplementationOnce(async (id, batch) => { await remount.waiting; return realCommit(id, batch); });
     type('name', '换回原标签后显示正式回执');
     click('[data-entity-save]');
     await vi.waitFor(() => expect(calls).toHaveBeenCalledTimes(4));
     await vi.waitFor(() => expect(status('[data-entity-status]')).toContain('正在保存'));
     click(`[data-editor-workspace-action="activate"][data-editor-instance="${first.id}"]`);
-    expect(ctrl.browseInstances.activeId).toBe(first.id);
+    expect(ctrl.editor.browseInstances.activeId).toBe(first.id);
     click(`[data-editor-workspace-action="activate"][data-editor-instance="${fifth.id}"]`);
-    expect(ctrl.browseInstances.activeId).toBe(fifth.id);
+    expect(ctrl.editor.browseInstances.activeId).toBe(fifth.id);
     await vi.waitFor(() => expect(status('[data-entity-status]')).toContain('正在保存'));
     expect((await row()).name).toBe('取消等待后仍是同一次提交');
     remount.release();

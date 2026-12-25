@@ -24,10 +24,10 @@ it('opens the selected editing pack report from pack details and after switching
     editorLayout.setMode('advanced');
     const query = vi.spyOn(game, 'openWorkingContentQuery');
     ctrl = new UIController(game, root, undefined, configuration);
-    ctrl.openWorldBrowser(true);
+    ctrl.editor.openWorldBrowser(true);
     const report = async (id: string) => {
       ctrl!.flushUIUpdates();
-      expect(ctrl!.browseInstances.active?.target).toMatchObject({ view: 'record', id });
+      expect(ctrl!.editor.browseInstances.active?.target).toMatchObject({ view: 'record', id });
       await vi.waitFor(() => {
         ctrl!.flushUIUpdates();
         expect(root.querySelector<HTMLSelectElement>('[data-author-maintenance-pack]')?.value).toBe(id);

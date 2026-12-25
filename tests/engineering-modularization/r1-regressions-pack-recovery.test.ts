@@ -97,7 +97,7 @@ it('rejects the uncommitted configuration while retaining the newer draft and ke
     controller.modal.close();
     controller.render();
     expect(root.textContent).toContain('第二次正式采用存储不可用');
-    controller.openWorldBrowser(true);
+    controller.editor.openWorldBrowser(true);
     await click('[data-editor-work-type="pack-management"]');
     expect(root.querySelector('.editor-pack-footer [role="status"]')?.textContent).not.toContain('第二次正式采用存储不可用');
     expect(root.querySelector('.editor-pack-footer details')?.textContent).toContain('第二次正式采用存储不可用');
@@ -194,69 +194,69 @@ it('opens, replaces and restores the workbench blank through the Story and datap
   let second: ReturnType<typeof app> | undefined;
   let reopened: ReturnType<typeof app> | undefined;
   try {
-    first.controller.openWorldBrowser(true);
+    first.controller.editor.openWorldBrowser(true);
     first.click(management);
-    const blank = first.controller.browseInstances.active!;
+    const blank = first.controller.editor.browseInstances.active!;
     expect(blank.target).toEqual({ view: 'blank', kind: 'pack-management' });
     first.click(selection);
     first.click(management);
-    expect(first.controller.browseInstances.active).toBe(blank);
+    expect(first.controller.editor.browseInstances.active).toBe(blank);
     first.click(storyRail);
-    expect(first.controller.browseInstances.active).toBe(blank);
+    expect(first.controller.editor.browseInstances.active).toBe(blank);
     first.click(storyHome);
-    expect(first.controller.browseInstances.active).toMatchObject({ id: blank.id, target: { view: 'blank', kind: 'story' } });
-    expect(first.controller.storyEditor.state.target).toBeNull();
+    expect(first.controller.editor.browseInstances.active).toMatchObject({ id: blank.id, target: { view: 'blank', kind: 'story' } });
+    expect(first.controller.editor.storyEditor.state.target).toBeNull();
     const story = { kind: 'story' as const, id: runtimeDocument.id };
-    expect(first.controller.storyEditor.openFromExplorer(story, '')).toBe(true);
-    expect(first.controller.browseInstances.active).toMatchObject({ id: blank.id, providerKey: 'story' });
-    expect(first.controller.browseInstances.active?.target).toBeUndefined();
+    expect(first.controller.editor.storyEditor.openFromExplorer(story, '')).toBe(true);
+    expect(first.controller.editor.browseInstances.active).toMatchObject({ id: blank.id, providerKey: 'story' });
+    expect(first.controller.editor.browseInstances.active?.target).toBeUndefined();
 
     first.click(management);
-    const home = first.controller.browseInstances.active!;
+    const home = first.controller.editor.browseInstances.active!;
     expect(home.id).not.toBe(blank.id);
-    expect(first.controller.storyEditor.openFromExplorer(story, '')).toBe(true);
-    expect(first.controller.browseInstances.activeId).toBe(blank.id);
-    expect(first.controller.browseInstances.get(home.id)).toBe(home);
+    expect(first.controller.editor.storyEditor.openFromExplorer(story, '')).toBe(true);
+    expect(first.controller.editor.browseInstances.activeId).toBe(blank.id);
+    expect(first.controller.editor.browseInstances.get(home.id)).toBe(home);
     first.click(management);
     first.click(selection);
-    const project = first.controller.workbench.projectTool.bind(first.controller.workbench);
-    const mountFailure = vi.spyOn(first.controller.workbench, 'projectTool').mockImplementation((ctx, instance) => {
+    const project = first.controller.editor.workbench.projectTool.bind(first.controller.editor.workbench);
+    const mountFailure = vi.spyOn(first.controller.editor.workbench, 'projectTool').mockImplementation((ctx, instance) => {
       const view = project(ctx, instance);
       return instance?.target?.view === 'record' && view
         ? { ...view, columns: view.columns.map(column => ({ ...column, bind: () => { throw new Error('detail mount refused'); } })) }
         : view;
     });
     first.click(pin);
-    expect(first.controller.browseInstances.active).toBe(home);
+    expect(first.controller.editor.browseInstances.active).toBe(home);
     expect(first.root.querySelector(pin)).not.toBeNull();
     mountFailure.mockRestore();
     first.click(pin);
-    expect(first.controller.browseInstances.active).toMatchObject({ id: home.id, target: { view: 'record', kind: 'pack-management' } });
+    expect(first.controller.editor.browseInstances.active).toMatchObject({ id: home.id, target: { view: 'record', kind: 'pack-management' } });
     expect(first.root.querySelector('[data-pack-work-state]')).not.toBeNull();
 
     first.click(management);
-    const spare = first.controller.browseInstances.active!;
+    const spare = first.controller.editor.browseInstances.active!;
     first.click(selection);
     first.click(pin);
-    expect(first.controller.browseInstances.activeId).toBe(home.id);
-    expect(first.controller.browseInstances.get(spare.id)).toBe(spare);
+    expect(first.controller.editor.browseInstances.activeId).toBe(home.id);
+    expect(first.controller.editor.browseInstances.get(spare.id)).toBe(spare);
     const spotId = [...first.game.registry.spots.keys()][0]!;
-    expect(first.controller.openWorldResource({ kind: 'spot', id: spotId })).toBe(true);
-    expect(first.controller.browseInstances.activeId).not.toBe(home.id);
-    expect(first.controller.browseInstances.get(home.id)?.target?.view).toBe('record');
-    expect(first.controller.browseInstances.get(spare.id)).toBe(spare);
-    const savedIds = first.controller.browseInstances.snapshot().instances.map(row => row.id);
+    expect(first.controller.editor.openWorldResource({ kind: 'spot', id: spotId })).toBe(true);
+    expect(first.controller.editor.browseInstances.activeId).not.toBe(home.id);
+    expect(first.controller.editor.browseInstances.get(home.id)?.target?.view).toBe('record');
+    expect(first.controller.editor.browseInstances.get(spare.id)).toBe(spare);
+    const savedIds = first.controller.editor.browseInstances.snapshot().instances.map(row => row.id);
     first.click(tab(spare.id));
     first.click('[data-datapack-mode="development"]');
     first.controller.destroy();
     first.root.remove();
 
     second = app();
-    second.controller.openStoryEditor(true);
-    const snapshot = second.controller.browseInstances.snapshot();
+    second.controller.editor.openStoryEditor(true);
+    const snapshot = second.controller.editor.browseInstances.snapshot();
     expect(snapshot.instances.map(record => record.id)).toEqual(savedIds);
     expect(snapshot.activeBrowseInstanceId).toBe(spare.id);
-    expect(second.controller.activePackManagementSelection()).toMatchObject({ mode: 'classic', selectedPackId: null });
+    expect(second.controller.editor.activePackManagementSelection()).toMatchObject({ mode: 'classic', selectedPackId: null });
     second.click(tab(home.id));
     expect(second.root.querySelector('[data-pack-work-state]')).not.toBeNull();
     const catalog = second.game.getPackCatalog();
@@ -265,7 +265,7 @@ it('opens, replaces and restores the workbench blank through the Story and datap
     });
     second.controller.render();
     expect(second.root.textContent).toContain('该数据包记录已从包库移除或暂不可用');
-    expect(second.controller.browseInstances.activeId).toBe(home.id);
+    expect(second.controller.editor.browseInstances.activeId).toBe(home.id);
     missing.mockRestore();
     for (const id of savedIds.filter(id => id !== home.id && id !== spare.id)) {
       second.click(`[data-editor-workspace-action="close"][data-editor-instance="${id}"]`);
@@ -273,12 +273,12 @@ it('opens, replaces and restores the workbench blank through the Story and datap
     second.click(tab(spare.id));
     second.click(storyRail);
     second.click(storyHome);
-    expect(second.controller.browseInstances.active).toMatchObject({ id: spare.id, target: { view: 'blank', kind: 'story' } });
-    second.controller.browseInstances.openTarget({
+    expect(second.controller.editor.browseInstances.active).toMatchObject({ id: spare.id, target: { view: 'blank', kind: 'story' } });
+    second.controller.editor.browseInstances.openTarget({
       providerKey: 'search', reuseKey: 'conditions', state: { tool: {} },
       target: { view: 'query', kind: 'search' }, presentation: { title: '查询' },
     }, () => ({ ok: true, value: undefined }));
-    second.controller.workbench.saveDescriptions();
+    second.controller.editor.workbench.saveDescriptions();
     const descriptors = JSON.parse(localStorage.getItem('arona-clicker.workbench-descriptions')!);
     expect(descriptors.tabs.map((tab: { id: string }) => tab.id)).toEqual([home.id]);
     expect(descriptors.activeId).toBe(home.id);
@@ -286,9 +286,9 @@ it('opens, replaces and restores the workbench blank through the Story and datap
     second.controller.destroy();
     second.root.remove();
     reopened = app();
-    reopened.controller.openStoryEditor(true);
-    expect(reopened.controller.workbench.isOpen).toBe(true);
-    expect(reopened.controller.browseInstances.snapshot().instances).toEqual([]);
+    reopened.controller.editor.openStoryEditor(true);
+    expect(reopened.controller.editor.workbench.isOpen).toBe(true);
+    expect(reopened.controller.editor.browseInstances.snapshot().instances).toEqual([]);
   } finally {
     reopened?.controller.destroy();
     reopened?.game.dispose();
@@ -304,21 +304,21 @@ it('keeps the active Story and ordered World tabs on exit and after restarting t
   let next: ReturnType<typeof app> | undefined;
   try {
     const ctrl = first.controller;
-    ctrl.openWorldBrowser(true);
+    ctrl.editor.openWorldBrowser(true);
     const area = [...first.game.registry.areas.keys()][0]!;
-    expect(ctrl.openWorldResource({kind:'area', id:area})).toBe(true);
-    const areaTab = ctrl.browseInstances.activeId!;
-    expect(ctrl.workbench.duplicateActive()).toBe(true);
-    expect(ctrl.browseInstances.activeId).not.toBe(areaTab);
+    expect(ctrl.editor.openWorldResource({kind:'area', id:area})).toBe(true);
+    const areaTab = ctrl.editor.browseInstances.activeId!;
+    expect(ctrl.editor.workbench.duplicateActive()).toBe(true);
+    expect(ctrl.editor.browseInstances.activeId).not.toBe(areaTab);
     const story = {kind:'story' as const, id:'base:story:abydos_daily_committee'};
-    expect(ctrl.storyEditor.openFromExplorer(story, '')).toBe(true);
-    const ids = ctrl.browseInstances.snapshot().instances.map(row => row.id);
-    const selected = ctrl.browseInstances.activeId;
+    expect(ctrl.editor.storyEditor.openFromExplorer(story, '')).toBe(true);
+    const ids = ctrl.editor.browseInstances.snapshot().instances.map(row => row.id);
+    const selected = ctrl.editor.browseInstances.activeId;
     ctrl.closeEditorWorkspace();
-    expect(ctrl.workbench.isOpen).toBe(false);
-    ctrl.openWorldBrowser(true);
-    expect(ctrl.browseInstances.activeId).toBe(selected);
-    expect(ctrl.storyEditor.state.target).toMatchObject(story);
+    expect(ctrl.editor.workbench.isOpen).toBe(false);
+    ctrl.editor.openWorldBrowser(true);
+    expect(ctrl.editor.browseInstances.activeId).toBe(selected);
+    expect(ctrl.editor.storyEditor.state.target).toMatchObject(story);
     ctrl.destroy();
     first.root.remove();
     const key = 'arona-clicker.workbench-descriptions';
@@ -326,25 +326,25 @@ it('keeps the active Story and ordered World tabs on exit and after restarting t
     stored.tabs.unshift({id:'browse:missing',target:{view:'record',kind:'story',id:JSON.stringify(['pack:missing','story',story.id,''])}});
     localStorage.setItem(key, JSON.stringify(stored));
     next = app();
-    next.controller.restoreStartupSurface();
-    expect(next.controller.workbench.isOpen).toBe(true);
-    expect(next.controller.browseInstances.snapshot().instances.map(row => row.id)).toEqual(['browse:missing', ...ids]);
-    expect(next.controller.browseInstances.snapshot().instances[0].providerKey).toBe('workbench-unavailable');
-    expect(next.controller.browseInstances.activeId).toBe(selected);
-    expect(next.controller.storyEditor.state.target).toMatchObject(story);
+    next.controller.editor.restoreStartupSurface();
+    expect(next.controller.editor.workbench.isOpen).toBe(true);
+    expect(next.controller.editor.browseInstances.snapshot().instances.map(row => row.id)).toEqual(['browse:missing', ...ids]);
+    expect(next.controller.editor.browseInstances.snapshot().instances[0].providerKey).toBe('workbench-unavailable');
+    expect(next.controller.editor.browseInstances.activeId).toBe(selected);
+    expect(next.controller.editor.storyEditor.state.target).toMatchObject(story);
     expect(next.root.querySelector('[data-editor-start-context]')?.textContent).toContain('阿比多斯旧校舍');
-    expect(next.controller.activateEditorBrowseInstance(areaTab)).toBe(true);
-    expect(next.controller.activeWorldBrowseInstance()?.state.provider.target?.id).toBe(area);
+    expect(next.controller.editor.activateEditorBrowseInstance(areaTab)).toBe(true);
+    expect(next.controller.editor.activeWorldBrowseInstance()?.state.provider.target?.id).toBe(area);
     next.controller.closeEditorWorkspace();
-    expect(next.controller.workbench.isOpen).toBe(false);
+    expect(next.controller.editor.workbench.isOpen).toBe(false);
     next.controller.destroy();
     next.root.remove();
     next.game.dispose();
     next = app();
-    next.controller.restoreStartupSurface();
-    expect(next.controller.workbench.isOpen).toBe(false);
-    next.controller.openStoryEditor(true);
-    expect(next.controller.browseInstances.activeId).toBe(areaTab);
+    next.controller.editor.restoreStartupSurface();
+    expect(next.controller.editor.workbench.isOpen).toBe(false);
+    next.controller.editor.openStoryEditor(true);
+    expect(next.controller.editor.browseInstances.activeId).toBe(areaTab);
   } finally {
     for (const item of [first,next]) { item?.controller.destroy(); item?.root.remove(); item?.game.dispose(); }
   }

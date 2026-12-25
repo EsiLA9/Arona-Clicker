@@ -76,13 +76,13 @@ it('returns without adoption, preflights without a write, and adopts saved bytes
   await p.game.workingCopies.flush(p.change('已保存 r1', true));
   expect((await p.store.readAuthorPack(p.id))?.head).toBe(1);
   expect(p.game.registry.items.get(itemId)).toBeUndefined();
-  p.ctrl.openWorldBrowser(true);
+  p.ctrl.editor.openWorldBrowser(true);
   p.ctrl.closeEditorWorkspace();
   await action('return-current-workspace');
-  expect(p.ctrl.workbench.isOpen).toBe(false);
+  expect(p.ctrl.editor.workbench.isOpen).toBe(false);
   expect(await p.adoption.readHead()).toEqual(before);
   expect(p.game.instanceId).toBe(owner);
-  p.ctrl.openWorldBrowser(true);
+  p.ctrl.editor.openWorldBrowser(true);
   p.ctrl.openWorkspaceAdoption();
   const options = document.querySelector<HTMLDetailsElement>('[data-pack-application-options]')!;
   expect(options.open).toBe(false);
@@ -94,7 +94,7 @@ it('returns without adoption, preflights without a write, and adopts saved bytes
   expect(p.game.instanceId).toBe(owner);
   await action('apply-datapack');
   await vi.waitFor(() => expect(p.game.registry.items.get(itemId)?.name).toBe('已保存 r1'));
-  expect(p.ctrl.workbench.isOpen).toBe(true);
+  expect(p.ctrl.editor.workbench.isOpen).toBe(true);
   expect(p.game.getAppliedWorkingRevision(p.id)).toBe(1);
   expect((await p.store.readAuthorPack(p.id))?.head).toBe(1);
   const after = await p.adoption.readHead();
@@ -106,7 +106,7 @@ it('rejects a prior saved-choice ticket rather than substituting newer saved fil
   const p = await authoredProduct();
   const before = await p.adoption.readHead();
   await p.game.workingCopies.flush(p.change('确认中的 r1', true));
-  p.ctrl.openWorldBrowser(true);
+  p.ctrl.editor.openWorldBrowser(true);
   p.ctrl.openWorkspaceAdoption(true);
   await vi.waitFor(() => expect(document.querySelector('[data-pack-application-states]')?.textContent).toContain('已保存，游戏还没用上'));
   await p.game.workingCopies.flush(p.change('不同的 r2'));
@@ -114,13 +114,13 @@ it('rejects a prior saved-choice ticket rather than substituting newer saved fil
   await vi.waitFor(() => expect(document.querySelector('[data-workbench-apply-detail]')?.textContent).toContain('选定的已保存文件已经改变'));
   expect(document.querySelector<HTMLDetailsElement>('[data-workbench-revisions]')?.open).toBe(false);
   expect(document.querySelector('[data-workbench-apply-failure]')?.textContent).not.toContain('选定的已保存文件已经改变');
-  expect(p.ctrl.workbench.isOpen).toBe(true);
+  expect(p.ctrl.editor.workbench.isOpen).toBe(true);
   expect(await p.adoption.readHead()).toEqual(before);
   expect(p.game.registry.items.get(itemId)).toBeUndefined();
   expect((await p.store.readAuthorPack(p.id))?.head).toBe(2);
   await action('review-adoption');
   await action('apply-datapack');
-  await vi.waitFor(() => expect(p.ctrl.workbench.isOpen).toBe(false));
+  await vi.waitFor(() => expect(p.ctrl.editor.workbench.isOpen).toBe(false));
   expect(p.game.registry.items.get(itemId)?.name).toBe('不同的 r2');
 }, 15_000);
 
@@ -157,9 +157,9 @@ it('does not offer saving or replacing progress while an editor still owns unsub
   const p = await authoredProduct();
   const before = await p.adoption.readHead();
   await p.game.workingCopies.flush(p.change('已保存、可以应用', true));
-  p.ctrl.openWorldBrowser(true);
+  p.ctrl.editor.openWorldBrowser(true);
   // The provider's unsubmitted input is distinct from any accepted file write.
-  vi.spyOn(p.ctrl, 'hasUnsubmittedAuthorInput').mockReturnValue(true);
+  vi.spyOn(p.ctrl.editor, 'hasUnsubmittedAuthorInput').mockReturnValue(true);
   p.ctrl.openWorkspaceAdoption();
   const button = (name: string) => document.querySelector<HTMLButtonElement>('[data-modal-action="' + name + '"]');
   await vi.waitFor(() => expect(button('apply-datapack')?.disabled).toBe(false));
@@ -172,6 +172,6 @@ it('does not offer saving or replacing progress while an editor still owns unsub
   expect(await p.adoption.readHead()).toEqual(before);
   await action('apply-datapack');
   await vi.waitFor(() => expect(p.game.registry.items.get(itemId)?.name).toBe('已保存、可以应用'));
-  expect(p.ctrl.workbench.isOpen).toBe(true);
+  expect(p.ctrl.editor.workbench.isOpen).toBe(true);
   expect((await p.store.readAuthorPack(p.id))?.head).toBe(1);
 }, 15_000);

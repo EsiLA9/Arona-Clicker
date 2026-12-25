@@ -76,12 +76,12 @@ it('opens an ordinary Entity under a logical key and keeps unsubmitted fields se
   const mounts: AbortController[] = [];
   try {
     const item = f.base.datapack.items!.find(row => typeof row.name === 'string')!;
-    f.ctrl.openWorldBrowser(true);
-    await vi.waitFor(() => expect(f.ctrl.openAuthorDeclaration(f.record, 'items', item.id)).toBe(true));
-    const instance = f.ctrl.browseInstances.active!;
+    f.ctrl.editor.openWorldBrowser(true);
+    await vi.waitFor(() => expect(f.ctrl.editor.openAuthorDeclaration(f.record, 'items', item.id)).toBe(true));
+    const instance = f.ctrl.editor.browseInstances.active!;
     const state = instance.state as Parameters<ReturnType<typeof entityTool>['project']>[1];
     const draft = state.tool as EntityDraft;
-    const provider = entityTool(() => f.ctrl.createEntityWorkbenchActions());
+    const provider = entityTool(() => f.ctrl.editor.createEntityWorkbenchActions());
     const target = provider.fileVersions!(f.ctx, state)!;
     expect(target.contentId).toEqual({ mod: 'base', type: 'items', id: item.id });
     const mount = (fileView?: AuthorFileView) => {
@@ -136,10 +136,10 @@ it('uses resourceId for ordinary Entity identity and never falls back to the cur
   const f = await fixture();
   try {
     const resource = f.base.datapack.resourceDefinitions!.find(row => row.resourceId.startsWith('base:'))!;
-    f.ctrl.openWorldBrowser(true);
-    await vi.waitFor(() => expect(f.ctrl.openAuthorDeclaration(f.record, 'resourceDefinitions', resource.resourceId)).toBe(true));
-    const provider = entityTool(() => f.ctrl.createEntityWorkbenchActions());
-    const state = f.ctrl.browseInstances.active!.state as Parameters<typeof provider.project>[1];
+    f.ctrl.editor.openWorldBrowser(true);
+    await vi.waitFor(() => expect(f.ctrl.editor.openAuthorDeclaration(f.record, 'resourceDefinitions', resource.resourceId)).toBe(true));
+    const provider = entityTool(() => f.ctrl.editor.createEntityWorkbenchActions());
+    const state = f.ctrl.editor.browseInstances.active!.state as Parameters<typeof provider.project>[1];
     const target = provider.fileVersions!(f.ctx, state)!;
     expect(target.contentId).toEqual({ mod: 'base', type: 'resourceDefinitions', id: resource.resourceId });
     const view: AuthorFileView = { generation: 6, canWrite: () => false, declaration: {

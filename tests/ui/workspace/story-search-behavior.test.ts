@@ -66,7 +66,7 @@ it('cycles live authored Story matches on repeated row clicks, returns through t
     await update([first.id, second.id]);
     ctrl = new UIController(game, root, undefined, configuration);
     ctrl.enterInit('base:init:schale_office');
-    ctrl.openStoryEditor(true);
+    ctrl.editor.openStoryEditor(true);
     const controller = ctrl;
     const sourceControl = await vi.waitFor(() => {
       const select = root.querySelector<HTMLSelectElement>('[data-editor-explorer-control="source"]');
@@ -92,11 +92,11 @@ it('cycles live authored Story matches on repeated row clicks, returns through t
     const toast = vi.spyOn(controller.toast, 'show');
     control()!.click();
     await vi.waitFor(() => expect(current()?.dataset.storySearchNode).toBe(first.id));
-    const tab = controller.browseInstances.active!.id;
+    const tab = controller.editor.browseInstances.active!.id;
     const keyedRow = control()!.closest('li');
     control()!.click();
     await vi.waitFor(() => expect(current()?.dataset.storySearchNode).toBe(second.id));
-    expect(controller.browseInstances.active?.id).toBe(tab);
+    expect(controller.editor.browseInstances.active?.id).toBe(tab);
     expect(control()?.closest('li')).toBe(keyedRow);
     control()!.click();
     await vi.waitFor(() => expect(current()?.dataset.storySearchNode).toBe(first.id));

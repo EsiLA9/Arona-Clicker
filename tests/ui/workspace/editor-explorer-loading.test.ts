@@ -117,12 +117,12 @@ it('retries a real editable pack through one rail click and preserves the active
       return new Promise((_resolve, reject) => { fail = () => reject(new Error('controlled storage fault')); });
     });
     controller = new UIController(game, root, undefined, configuration);
-    controller.openWorldBrowser(true);
-    const world = controller.browseInstances.active;
+    controller.editor.openWorldBrowser(true);
+    const world = controller.editor.browseInstances.active;
     const rail = (type: string) => root.querySelector<HTMLButtonElement>(`[data-editor-work-type="${type}"]`)!;
     rail('characters').click();
-    expect(controller.workbench.activeExplorerType).toBe('characters');
-    expect(controller.browseInstances.active).toBe(world);
+    expect(controller.editor.workbench.activeExplorerType).toBe('characters');
+    expect(controller.editor.browseInstances.active).toBe(world);
     expect(root.querySelector('[data-editor-explorer-pane="pending"]')).toBeTruthy();
     await vi.waitFor(() => expect(fail).toBeTypeOf('function'));
     fail();
@@ -142,7 +142,7 @@ it('retries a real editable pack through one rail click and preserves the active
     });
     expect(attempts).toBe(2);
     expect(root.querySelector('[data-editor-explorer-retry]')).toBeNull();
-    expect(controller.browseInstances.active?.id).toBe(world?.id);
+    expect(controller.editor.browseInstances.active?.id).toBe(world?.id);
     expect(root.querySelectorAll('.editor-directory-scroll-body')).toHaveLength(1);
   } finally {
     controller?.destroy();

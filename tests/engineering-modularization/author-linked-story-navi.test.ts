@@ -45,9 +45,9 @@ it('uses Entry’s single Story chooser and quick search without changing its le
     await game.workingCopies.flush(seeded);
     game.retireLegacyAuthoring();
     const ctrl = controller = new UIController(game, root, undefined, configuration);
-    ctrl.openStoryEditor(true);
-    await vi.waitFor(() => expect(ctrl.openAuthorDeclaration(record, 'stories', original.storyId)).toBe(true), { timeout: 3000 });
-    const explorer = ctrl.workbench.explorer;
+    ctrl.editor.openStoryEditor(true);
+    await vi.waitFor(() => expect(ctrl.editor.openAuthorDeclaration(record, 'stories', original.storyId)).toBe(true), { timeout: 3000 });
+    const explorer = ctrl.editor.workbench.explorer;
     const originalLeft = ctrl.columns.node('editor-workbench/editor-explorer')!;
     const leftSearch = await vi.waitFor(() => {
       const input = originalLeft.querySelector<HTMLInputElement>('[data-editor-explorer-query]');
@@ -57,10 +57,10 @@ it('uses Entry’s single Story chooser and quick search without changing its le
     leftSearch.value = '应该保持的左栏搜索';
     leftSearch.dispatchEvent(new Event('input', { bubbles: true }));
     ctrl.flushUIUpdates();
-    await vi.waitFor(() => expect(ctrl.authoringProjectIndex()?.resolve({ recordId: record, table: 'stories', key: ids[1] }).kind).toBe('unique'), { timeout: 3000 });
-    const session = ctrl.storyEditor as unknown as { readWorkingTarget(): { kind:string; id:string } | undefined };
+    await vi.waitFor(() => expect(ctrl.editor.authoringProjectIndex()?.resolve({ recordId: record, table: 'stories', key: ids[1] }).kind).toBe('unique'), { timeout: 3000 });
+    const session = ctrl.editor.storyEditor as unknown as { readWorkingTarget(): { kind:string; id:string } | undefined };
     await vi.waitFor(() => {
-      if (session.readWorkingTarget()?.id !== original.id) expect(ctrl.openAuthorDeclaration(record, 'activeStories', original.id)).toBe(true);
+      if (session.readWorkingTarget()?.id !== original.id) expect(ctrl.editor.openAuthorDeclaration(record, 'activeStories', original.id)).toBe(true);
       ctrl.flushUIUpdates();
       expect(session.readWorkingTarget()).toMatchObject({ kind:'entry', id:original.id });
     }, { timeout: 3000 });
@@ -68,7 +68,7 @@ it('uses Entry’s single Story chooser and quick search without changing its le
     const layout = root.querySelector<HTMLElement>('[data-editor-workspace]')!.dataset.editorWorkspaceView;
     const side = () => { const state = explorer.snapshot('story'); return [state.queries, state.expandedOverrides, state.searchExpandedOverrides, state.selectedPlacementKey]; };
     const leftBefore = side();
-    const active = ctrl.browseInstances.activeId;
+    const active = ctrl.editor.browseInstances.activeId;
     const field = () => root.querySelector<HTMLSelectElement>('[data-working-entry-field="storyId"]')!;
     const trigger = () => field().closest('[data-reference-control]')!.querySelector<HTMLButtonElement>('[data-reference-navi]')!;
     const open = () => {
@@ -170,7 +170,7 @@ it('uses Entry’s single Story chooser and quick search without changing its le
     await readWorkingProject(changed);
     await vi.waitFor(() => {
       ctrl.flushUIUpdates();
-      const result = ctrl.authoringProjectIndex()?.resolve({ recordId: record, table: 'stories', key: ids[1] });
+      const result = ctrl.editor.authoringProjectIndex()?.resolve({ recordId: record, table: 'stories', key: ids[1] });
       expect(result?.kind === 'unique' && result.row.declaration.record.value).toMatchObject({ publicDescription: '来源后来修改' });
     });
 
@@ -183,7 +183,7 @@ it('uses Entry’s single Story chooser and quick search without changing its le
     const final = game.workingCopies.get(record)!;
     expect(final.revision).toBe(changed.revision + 1);
     expect(workingEntityFiles(final, ['activeStories'], original.id)[0].rows.find(row => row.id === original.id)?.value.storyId).toBe(ids[1]);
-    expect(ctrl.browseInstances.activeId).toBe(active);
+    expect(ctrl.editor.browseInstances.activeId).toBe(active);
     expect(ctrl.columns.node('editor-workbench/editor-explorer')).toBe(left);
     expect(root.querySelector<HTMLElement>('[data-editor-workspace]')!.dataset.editorWorkspaceView).toBe(layout);
     expect(side()).toEqual(leftBefore);

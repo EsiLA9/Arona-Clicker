@@ -30,8 +30,8 @@ it('preserves old drafts, package records and Registry when a working copy takes
   const savedStoryEnvelope = { version: 1, currentId: savedStoryRow.draftId, drafts: [savedStoryRow] };
   try {
     localStorage.setItem(STORY_EDITOR_STORAGE_KEY, JSON.stringify(savedStoryEnvelope));
-    controller.storyEditor.recoveryItems();
-    const storyDraft = controller.storyEditor.state.drafts[0];
+    controller.editor.storyEditor.recoveryItems();
+    const storyDraft = controller.editor.storyEditor.state.drafts[0];
     expect(storyDraft).toBeDefined();
     controller.panelState.runtimeDatapackEditor = runtimeDraft;
     expect(controller.runtimeEditorPersistence.flush(runtimeDraft).ok).toBe(true);
@@ -54,7 +54,7 @@ it('preserves old drafts, package records and Registry when a working copy takes
 
     storyDraft.document = { ...storyDraft.document, name: 'tentative legacy Story edit' };
     storyDraft.dirty = true;
-    expect(controller.storyEditor.save(true, false)).toBe(false);
+    expect(controller.editor.storyEditor.save(true, false)).toBe(false);
     const envelope = JSON.parse(localStorage.getItem(STORY_EDITOR_STORAGE_KEY)!);
     expect(envelope.drafts).toEqual([savedStoryRow]);
     expect(envelope.recoveryDrafts).toBeUndefined();
@@ -100,8 +100,8 @@ it('establishes Directory working files before exposing the package authoring co
     expect(await game.applyWorkspaceConfiguration({ ...plan, enabledIds: plan.enabledIds.map(id => id === base.id ? editing.id : id) }, true))
       .toMatchObject({ ok: true });
     expect(game.getRunningPackId('base')).toBe(editing.id);
-    controller.openWorldBrowser(true);
-    expect(controller.openStoryDirectoryResource({ sourceKey: `pack:${editing.id}`, initId,
+    controller.editor.openWorldBrowser(true);
+    expect(controller.editor.openStoryDirectoryResource({ sourceKey: `pack:${editing.id}`, initId,
       logicalDirectoryKey: '', ownerModName: 'base' })).toBe(true);
     const setup = root.querySelector<HTMLButtonElement>('[data-directory-setup-pack]');
     expect(setup?.dataset.directorySetupPack).toBe(editing.id);

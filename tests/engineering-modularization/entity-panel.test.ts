@@ -12,23 +12,23 @@ it('opens a read-only item through the rail and preserves the active tab on expl
   const root = document.body.appendChild(document.createElement('div'));
   const ctrl = new UIController(game,root,undefined,configuration);
   try {
-    ctrl.openWorldBrowser(true);
-    const before = ctrl.browseInstances.active;
-    expect(ctrl.setActiveEditorExplorer('economy')).toBe(true);
-    expect(ctrl.browseInstances.active).toBe(before);
+    ctrl.editor.openWorldBrowser(true);
+    const before = ctrl.editor.browseInstances.active;
+    expect(ctrl.editor.setActiveEditorExplorer('economy')).toBe(true);
+    expect(ctrl.editor.browseInstances.active).toBe(before);
     expect(root.querySelector('[data-editor-work-type="entity-document"]')).toBeNull();
     const item = root.querySelector<HTMLButtonElement>('[data-entity-open]');
     expect(item).toBeTruthy();
     item!.click();
-    expect(ctrl.browseInstances.active?.providerKey).toBe('entity-document');
+    expect(ctrl.editor.browseInstances.active?.providerKey).toBe('entity-document');
     expect(root.querySelector<HTMLTextAreaElement>('[data-entity-field="name"]')?.readOnly).toBe(true);
-    expect(ctrl.setActiveEditorExplorer('world')).toBe(true);
-    expect(ctrl.browseInstances.active?.providerKey).toBe('entity-document');
-    expect(ctrl.locateActiveEditorResource('type')).toBe(true);
-    expect(ctrl.workbench.activeExplorerType).toBe('economy');
+    expect(ctrl.editor.setActiveEditorExplorer('world')).toBe(true);
+    expect(ctrl.editor.browseInstances.active?.providerKey).toBe('entity-document');
+    expect(ctrl.editor.locateActiveEditorResource('type')).toBe(true);
+    expect(ctrl.editor.workbench.activeExplorerType).toBe('economy');
     for (const type of ['characters','rules','operations','presentation','datapacks','story','world']) {
-      expect(ctrl.setActiveEditorExplorer(type)).toBe(true);
-      expect(ctrl.browseInstances.active?.providerKey).toBe('entity-document');
+      expect(ctrl.editor.setActiveEditorExplorer(type)).toBe(true);
+      expect(ctrl.editor.browseInstances.active?.providerKey).toBe('entity-document');
     }
   } finally {ctrl.destroy();game.dispose();root.remove();}
 });
@@ -56,16 +56,16 @@ it('preserves unsaved entity input when closing a background tab is cancelled', 
     const value = base.datapack.items!.find(item => item.id === 'base:item:energy_drink')!;
     const controller = ctrl = new UIController(game, root, undefined, configuration);
     const toast = vi.spyOn(controller.toast, 'show');
-    controller.openWorldBrowser(true);
-    const background = controller.browseInstances.active!.id;
+    controller.editor.openWorldBrowser(true);
+    const background = controller.editor.browseInstances.active!.id;
     const path = await vi.waitFor(() => {
-      const result = controller.authoringProjectIndex()?.resolve({ recordId: record, table: 'items', key: value.id });
+      const result = controller.editor.authoringProjectIndex()?.resolve({ recordId: record, table: 'items', key: value.id });
       if (result?.kind !== 'unique') throw new Error('Archived item is not indexed in its editing package');
       return result.row.declaration.record.source.path;
     });
-    expect(controller.openAuthorDeclaration(record, 'items', value.id, 'other.json')).toBe(false);
-    expect(controller.openAuthorDeclaration(record, 'items', value.id, path), JSON.stringify(toast.mock.calls)).toBe(true);
-    const id = controller.browseInstances.active!.id;
+    expect(controller.editor.openAuthorDeclaration(record, 'items', value.id, 'other.json')).toBe(false);
+    expect(controller.editor.openAuthorDeclaration(record, 'items', value.id, path), JSON.stringify(toast.mock.calls)).toBe(true);
+    const id = controller.editor.browseInstances.active!.id;
     const button = (action: string) => root.querySelector<HTMLButtonElement>(
       `[data-editor-instance="${id}"][data-editor-workspace-action="${action}"]`)!;
     const name = () => root.querySelector<HTMLTextAreaElement>('[data-entity-field="name"]')!;
@@ -78,25 +78,25 @@ it('preserves unsaved entity input when closing a background tab is cancelled', 
         const error = root.querySelector('.editor-explorer-empty')?.textContent;
         expect(root.querySelector('.explorer-category'), type+' '+error+' '+JSON.stringify(toast.mock.calls)).toBeTruthy();
       });
-      expect(controller.workbench.activeExplorerType).toBe(type);
-      expect(controller.browseInstances.active?.id).toBe(id);
+      expect(controller.editor.workbench.activeExplorerType).toBe(type);
+      expect(controller.editor.browseInstances.active?.id).toBe(id);
       expect(name().value).toBe('unsaved content');
     }
     root.querySelector<HTMLButtonElement>(
       `[data-editor-instance="${background}"][data-editor-workspace-action="activate"]`)!.click();
-    expect(controller.browseInstances.active?.id).toBe(background);
+    expect(controller.editor.browseInstances.active?.id).toBe(background);
     button('close').click();
     expect(document.querySelector('[data-author-close-status]')).toBeTruthy();
     document.querySelector<HTMLButtonElement>('[data-modal-action="cancel-close"]')!.click();
     expect(document.querySelector('[data-author-close-status]')).toBeNull();
-    expect(controller.browseInstances.active?.id).toBe(background);
+    expect(controller.editor.browseInstances.active?.id).toBe(background);
     button('activate').click();
     expect(name().value).toBe('unsaved content');
-    expect(controller.activateEditorBrowseInstance(background)).toBe(true);
+    expect(controller.editor.activateEditorBrowseInstance(background)).toBe(true);
     button('close').click();
     document.querySelector<HTMLButtonElement>('[data-modal-action="discard-view"]')!.click();
-    expect(controller.browseInstances.get(id)).toBeUndefined();
-    expect(controller.openAuthorDeclaration(record, 'items', value.id, path)).toBe(true);
+    expect(controller.editor.browseInstances.get(id)).toBeUndefined();
+    expect(controller.editor.openAuthorDeclaration(record, 'items', value.id, path)).toBe(true);
     expect(name().value).toBe(value.name);
   } finally {
     ctrl?.destroy();
@@ -116,7 +116,7 @@ it('opens linked items, IAS areas, colors and pictures through their workbench i
   const root = document.body.appendChild(document.createElement('div'));
   const ctrl = new UIController(game, root, undefined, configuration);
   const open = (record: string, table: string, key: string) => {
-    expect(ctrl.openAuthorDeclaration(record, table, key)).toBe(true);
+    expect(ctrl.editor.openAuthorDeclaration(record, table, key)).toBe(true);
   };
   const jump = (key: string) => {
     const link = [...root.querySelectorAll<HTMLButtonElement>('[data-entity-jump]')].find(node => node.textContent?.endsWith(' · ' + key));
@@ -124,29 +124,29 @@ it('opens linked items, IAS areas, colors and pictures through their workbench i
     link!.click();
   };
   try {
-    ctrl.openWorldBrowser(true);
+    ctrl.editor.openWorldBrowser(true);
     open(base, 'shops', 'base:shop:abydos-cafe');
     jump('base:item:energy_drink');
-    const item = ctrl.browseInstances.active;
+    const item = ctrl.editor.browseInstances.active;
     expect(item?.resourceKey).toBe(JSON.stringify([base, 'items', 'base:item:energy_drink']));
-    expect(ctrl.locateActiveEditorResource('type')).toBe(true);
-    expect(ctrl.workbench.activeExplorerType).toBe('economy');
-    expect(ctrl.browseInstances.active?.id).toBe(item?.id);
+    expect(ctrl.editor.locateActiveEditorResource('type')).toBe(true);
+    expect(ctrl.editor.workbench.activeExplorerType).toBe('economy');
+    expect(ctrl.editor.browseInstances.active?.id).toBe(item?.id);
 
     open(demo, 'achievements', 'area-achievement-demo:achievement:steady-credit');
     jump('area-achievement-demo:milestone-listener:steady-credit');
     jump('area-achievement-demo:area:supply-station');
-    expect(ctrl.activeWorldBrowseInstance()?.state.provider.target?.id).toBe('area-achievement-demo:area:supply-station');
-    expect(ctrl.workbench.activeExplorerType).toBe('world');
-    expect(ctrl.returnWorkbenchLocation()).toBe(true);
-    expect(ctrl.browseInstances.active?.resourceKey).toBe(JSON.stringify([demo, 'milestoneListeners', 'area-achievement-demo:milestone-listener:steady-credit']));
+    expect(ctrl.editor.activeWorldBrowseInstance()?.state.provider.target?.id).toBe('area-achievement-demo:area:supply-station');
+    expect(ctrl.editor.workbench.activeExplorerType).toBe('world');
+    expect(ctrl.editor.returnWorkbenchLocation()).toBe(true);
+    expect(ctrl.editor.browseInstances.active?.resourceKey).toBe(JSON.stringify([demo, 'milestoneListeners', 'area-achievement-demo:milestone-listener:steady-credit']));
 
     open(base, 'characterVariants', 'Shiroko');
     jump('base:colorgroup:shiroko-duotone');
-    expect(ctrl.browseInstances.active?.resourceKey).toBe(JSON.stringify([base, 'colorGroups', 'base:colorgroup:shiroko-duotone']));
+    expect(ctrl.editor.browseInstances.active?.resourceKey).toBe(JSON.stringify([base, 'colorGroups', 'base:colorgroup:shiroko-duotone']));
     open(base, 'characterVariants', 'Hoshino');
     jump('base:avatar(pic):hoshino');
-    expect(ctrl.browseInstances.active?.resourceKey).toBe(JSON.stringify([base, 'pics', 'base:avatar(pic):hoshino']));
+    expect(ctrl.editor.browseInstances.active?.resourceKey).toBe(JSON.stringify([base, 'pics', 'base:avatar(pic):hoshino']));
   } finally {
     ctrl.destroy();
     game.dispose();
@@ -160,17 +160,17 @@ it('projects every Rail category into one stable tree and keeps navigation separ
   const root = document.body.appendChild(document.createElement('div'));
   const ctrl = new UIController(game,root,undefined,configuration);
   try {
-    ctrl.openWorldBrowser(true);
-    const active = ctrl.browseInstances.active;
+    ctrl.editor.openWorldBrowser(true);
+    const active = ctrl.editor.browseInstances.active;
     const press = (type:string) => root.querySelector<HTMLButtonElement>(`[data-editor-work-type="${type}"]`)!.click();
     press('characters');
-    expect(ctrl.workbench.activeExplorerType).toBe('characters');
+    expect(ctrl.editor.workbench.activeExplorerType).toBe('characters');
     expect(root.querySelector('[data-editor-explorer-pane="pending"]')).not.toBeNull();
     press('rules');
-    expect(ctrl.workbench.activeExplorerType).toBe('rules');
+    expect(ctrl.editor.workbench.activeExplorerType).toBe('rules');
     for (const type of ['economy','characters','rules','operations','presentation','datapacks','story','world']) {
       root.querySelector<HTMLButtonElement>(`[data-editor-work-type="${type}"]`)!.click();
-      expect(ctrl.workbench.activeExplorerType).toBe(type);
+      expect(ctrl.editor.workbench.activeExplorerType).toBe(type);
       const host = root.querySelector<HTMLElement>('[data-column-instance="editor-workbench/editor-explorer"]')!;
       await vi.waitFor(() => expect(host.querySelector('.explorer-category')).toBeTruthy());
       const select = host.querySelector<HTMLSelectElement>('.explorer-category')!;
@@ -183,7 +183,7 @@ it('projects every Rail category into one stable tree and keeps navigation separ
         expect(host.querySelector('[data-editor-explorer-query]')).toBe(query);
         expect(host.querySelector('.editor-directory-tree')).toBe(tree);
         expect([...host.querySelectorAll('.editor-directory-tree')].filter(t => !t.parentElement!.closest('.editor-directory-tree'))).toHaveLength(1);
-        expect(ctrl.browseInstances.active).toBe(active);
+        expect(ctrl.editor.browseInstances.active).toBe(active);
       };
       const choose = (value:string) => {
         select.value = value;
@@ -199,7 +199,7 @@ it('projects every Rail category into one stable tree and keeps navigation separ
       }
       for (const option of Array.from(select.options, o=>o.value)) choose(option);
       choose('');
-      const reads = vi.spyOn(ctrl, 'authoringProjectIndex');
+      const reads = vi.spyOn(ctrl.editor, 'authoringProjectIndex');
       query.value = 'zzzz-no-match-0529';
       query.dispatchEvent(new Event('input',{bubbles:true}));
       stable();
@@ -227,7 +227,7 @@ it('fills an editing Rail once its project is ready, including variants under an
   const root = document.body.appendChild(document.createElement('div'));
   const ctrl = new UIController(game,root,undefined,configuration);
   try {
-    ctrl.openWorldBrowser(true);
+    ctrl.editor.openWorldBrowser(true);
     const loaded = [{...pack, packRecordId:record}];
     vi.spyOn(game,'getRunningPackSources').mockReturnValue(loaded);
     const read = vi.spyOn(game,'getPackRecord').mockReturnValue({...info,editingMode:'editing',packRecordId:record});
@@ -235,11 +235,11 @@ it('fills an editing Rail once its project is ready, including variants under an
       declaration:{key,name:key,record:{table,source:{path:key+'.json'},value:{id:key,proto}}}});
     const rows = [declaration('characters','arona'),declaration('characterVariants','default','arona'),
       declaration('characterVariants','unassigned','missing')];
-    const index = vi.spyOn(ctrl,'authoringProjectIndex').mockReturnValue(Object.assign(Object.create(null),{
+    const index = vi.spyOn(ctrl.editor,'authoringProjectIndex').mockReturnValue(Object.assign(Object.create(null),{
       declarationsForRecord:()=>rows,
     }));
     root.querySelector<HTMLButtonElement>('[data-editor-work-type="characters"]')!.click();
-    expect(ctrl.workbench.activeExplorerType).toBe('characters');
+    expect(ctrl.editor.workbench.activeExplorerType).toBe('characters');
     expect(index).not.toHaveBeenCalled();
     const find = (table:string,key:string) => [...root.querySelectorAll<HTMLElement>('[data-entity-open]')]
       .find(item=>item.dataset.entityOpen===JSON.stringify([record,table,key]));

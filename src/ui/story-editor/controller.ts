@@ -84,11 +84,10 @@ import type { RuntimeWorkingCopyPort } from '../../arona-clicker/runtime/runtime
 import type { StoryDirectoryDef, StoryEntryDirectoryPlacement } from '../../data-services/contracts/story-directory';
 import { presetValue, readStructuredInput, setValueAt, valueAt, type ValuePath } from './structured-value';
 import type { StoryAuthoringPatch, StoryAuthoringPreview, StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget, StoryPreviewDecision } from '../../arona-clicker/contracts/runtime/story-authoring';
-import type { UIController } from '../controller/controller';
+import type { StoryEditorHost } from './host';
 import type { PanelState } from '../workspace/panel-state';
 import type { UIContext } from '../runtime/context';
 import { createUIContext, createNextUIContext } from '../runtime/context';
-import { createThemedUIContext } from '../controller/controller-theme';
 import { appendNode, bindStoryNodeToChoiceOption, bindStoryNodeToFlagReader, canBindStoryNodeToChoiceOption, canBindStoryNodeToFlagReader, composer, createStoryEditorState, createStoryTalklet, currentDraft, currentNode, deleteNode, editNode, editNodeFlag, isGeneratedStoryNodeId, moveNode, moveNodeToInsertionPoint, newStory, renameStory, renameStoryChoiceOptionId, renameStoryLocalFlag, renameStoryNodeId, selectStory, setInsertionPoint, storyDefinitionFromDraft, suggestStoryNodeId, unbindStoryNodeFromChoiceOption, type StoryDraftDocument, type StoryDraftNode } from './model';
 import { StoryDraftPersistence } from './persistence';
 import { ImageStore } from '../../data-services/assets/image-store';
@@ -199,7 +198,7 @@ export class StoryEditorController {
   private readonly requiredFlagDropdown: RequiredFlagDropdown;
   private readonly inlineText: StoryInlineTextEditor;
   private readonly unbindWorkspace: () => void;
-  constructor(private readonly ctrl: UIController, private readonly authorFiles:AuthorFileActions, readonly persistence = new StoryDraftPersistence()) {
+  constructor(private readonly ctrl: StoryEditorHost, private readonly authorFiles:AuthorFileActions, readonly persistence = new StoryDraftPersistence()) {
     this.unbindWorkspace = this.bindWorkspace();
     this.inlineText = new StoryInlineTextEditor(ctrl.root, ctrl.game, () => this.isOpen() ? currentDraft(this.state) : undefined,
       () => this.writeBlocked, nodeId => {
@@ -272,7 +271,7 @@ export class StoryEditorController {
   private editorContext(): UIContext {
     const game=this.editorGame;
     if (!this.ctrl.nextTheme) return createUIContext(game);
-    const themed=createThemedUIContext(this.ctrl.themeProjectionHost());
+    const themed=this.ctrl.themedContext();
     return themed.next ? createNextUIContext(game,themed.next.input,undefined,undefined,undefined,themed.next.root.recipe,themed.next.cache) : themed;
   }
   private get editorGame() { return storySourceGame(this.ctrl.game, { ...this.state, authoringProjectIndex: this.authoringProjectIndex }); }
@@ -2329,7 +2328,7 @@ export class StoryEditorController {
       documentClick:{state,requestRefresh,appRoot:this.ctrl.root,
         browseDocumentClick:(...args)=>this.browseDocumentClick(...args),
         beforeLeave:()=>this.beforeLeave(),
-        openPackManager:()=>{this.ctrl.navigateToService('datapack');this.ctrl.render();},
+        openPackManager:()=>{this.ctrl.openPackManager();},
         copyRecovery:trigger=>this.copyRecovery(trigger),reviewRecoveryDraft:()=>this.reviewRecoveryDraft(),
         editingMods:()=>storyEditingMods(this.ctrl.game),packSource:id=>this.packSource(id),selectSource:value=>this.selectSource(value)},
       inspectorGuard:{get writeBlocked(){return self.writeBlocked;},selectedWorkingNode:target=>this.selectedWorkingNode(target),
@@ -3540,7 +3539,7 @@ export class StoryEditorController {
       ? parseStoryExplorerSource(state.archiveTarget.sourceKey) : undefined;
     const archiveProjection = archiveSource ? this.syncStoryExplorerSource(archiveSource) : sourceProjection;
     const sourceGame=storySourceGame(this.ctrl.game,sourceProjection);
-    const input=this.ctrl.nextTheme?createThemedUIContext(this.ctrl.themeProjectionHost()).next?.input:undefined;
+    const input=this.ctrl.nextTheme?this.ctrl.themedContext().next?.input:undefined;
     const ctx=input?createNextUIContext(sourceGame,input):createUIContext(sourceGame);
     const registry = ctx.game.registry;
     const directoryDrafts = [...new Map([...sourceProjection.drafts, ...archiveProjection.drafts].map(draft => [draft.draftId, draft])).values()];

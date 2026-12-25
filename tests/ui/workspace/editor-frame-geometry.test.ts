@@ -119,9 +119,9 @@ it('keeps file-backed Story tabs independent while sharing accepted workbench ch
     const story = [...game.registry.stories.values()].find(row => row.nodes.some(node => node.type === 'talklet'))!;
     controller = new UIController(game, root, undefined, configuration);
     controller.enterInit('base:init:schale_office');
-    controller.openStoryEditor(true);
+    controller.editor.openStoryEditor(true);
     const ctrl = controller;
-    await vi.waitFor(() => expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true));
+    await vi.waitFor(() => expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true));
     const info = root.querySelector<HTMLButtonElement>('[data-editor-action="info"]');
     expect(info).not.toBeNull();
     info!.click();
@@ -134,7 +134,7 @@ it('keeps file-backed Story tabs independent while sharing accepted workbench ch
     const center = root.querySelector('.story-editor-center');
     field.focus();
     const name = field.value;
-    ctrl.storyEditor.requestRefresh();
+    ctrl.editor.storyEditor.requestRefresh();
     ctrl.flushUIUpdates();
     expect(root.querySelector('.story-editor-center')).toBe(center);
     expect(root.querySelector('[data-story-working-field="name"]')).toBe(field);
@@ -150,11 +150,11 @@ it('keeps file-backed Story tabs independent while sharing accepted workbench ch
     expect(firstSender).toBeTruthy();
     expect(secondSender).toBeTruthy();
     expect(firstSender).not.toBe(secondSender);
-    const first = ctrl.browseInstances.active!;
-    const firstSelection = ctrl.storyEditor.state.selectedNodeId;
+    const first = ctrl.editor.browseInstances.active!;
+    const firstSelection = ctrl.editor.storyEditor.state.selectedNodeId;
     selectSender(firstSender);
     root.querySelector<HTMLButtonElement>('[data-editor-workspace-action="duplicate"]')!.click();
-    const second = ctrl.browseInstances.active!;
+    const second = ctrl.editor.browseInstances.active!;
     expect(second.id).not.toBe(first.id);
     expect(second.resourceKey).toBe(first.resourceKey);
     selectSender(secondSender);
@@ -170,11 +170,11 @@ it('keeps file-backed Story tabs independent while sharing accepted workbench ch
     await vi.waitFor(() => expect(game.workingCopies.get(edit.id)!.revision).toBeGreaterThan(revision));
     ctrl.flushUIUpdates();
     expect(document.activeElement?.getAttribute('data-story-working-field')).toBe('name');
-    expect(ctrl.activateEditorBrowseInstance(first.id)).toBe(true);
+    expect(ctrl.editor.activateEditorBrowseInstance(first.id)).toBe(true);
     await vi.waitFor(() => expect(root.querySelector<HTMLInputElement>('[data-story-working-field="name"]')?.value).toBe(name + ' · 共享修订'));
     expect(sender().value).toBe(firstSender);
-    expect(ctrl.storyEditor.state.selectedNodeId).toBe(firstSelection);
-    expect(ctrl.activateEditorBrowseInstance(second.id)).toBe(true);
+    expect(ctrl.editor.storyEditor.state.selectedNodeId).toBe(firstSelection);
+    expect(ctrl.editor.activateEditorBrowseInstance(second.id)).toBe(true);
     expect(sender().value).toBe(secondSender);
   } finally {
     controller?.destroy();

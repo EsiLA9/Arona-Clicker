@@ -68,7 +68,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     expect(game.state.activeInit).toBe('base:init:schale_office');
     game.tick();
     const beforeTesting = game.state.totalFrames;
-    expect(ctrl.openWorldResource({ kind: 'spot', id: spot.id }, true)).toBe(true);
+    expect(ctrl.editor.openWorldResource({ kind: 'spot', id: spot.id }, true)).toBe(true);
     click('[data-working-definitions]');
     click('[data-modal-action="generated"]', document);
     await vi.waitFor(() => expect(document.querySelector('[data-working-field="name"]')).not.toBeNull());
@@ -80,9 +80,9 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     await vi.waitFor(() => expect(game.workingCopies.savedRevision(edit.id)).toBe(1));
     expect(game.registry.spots.get(spot.id)?.name).toBe(spot.name);
     expect(game.openEditingPack(edit.id).ok).toBe(false);
-    expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`),
-      JSON.stringify({ active: ctrl.browseInstances.active?.providerKey, storyTarget: ctrl.storyEditor.state.target,
-        source: ctrl.storyEditor.state.sourceSelection, warning: ctrl.storyEditor.state.sourceWarning })).toBe(true);
+    expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`),
+      JSON.stringify({ active: ctrl.editor.browseInstances.active?.providerKey, storyTarget: ctrl.editor.storyEditor.state.target,
+        source: ctrl.editor.storyEditor.state.sourceSelection, warning: ctrl.editor.storyEditor.state.sourceWarning })).toBe(true);
     click('[data-editor-action="info"]');
     ctrl.flushUIUpdates();
     const storyName = root.querySelector<HTMLInputElement>('[data-story-working-field="name"]')!;
@@ -97,7 +97,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     await vi.waitFor(() => expect(document.querySelector('[data-modal-action="use-previous"]')).not.toBeNull());
     expect(document.querySelector('[data-workbench-apply-failure]')?.textContent).toContain('文件没能全部保存');
     expect(document.querySelector('[data-workbench-apply-detail]')?.textContent).toContain('工作文件存储不可用');
-    expect(ctrl.workbench.isOpen).toBe(true);
+    expect(ctrl.editor.workbench.isOpen).toBe(true);
     expect(game.workingCopies.savedRevision(edit.id)).toBe(1);
     expect(game.registry.stories.get(story.id)?.name).toBe(story.name);
     failWorkingSave = false;
@@ -111,7 +111,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     const selected = ctrl.packConfiguration.read()!;
     expect(ctrl.packConfiguration.swap(selected.revision, game.getPackCatalog().entries, base.id, edit.id)).toBe('swapped');
     click(confirmSaved, document);
-    expect(ctrl.workbench.isOpen).toBe(true);
+    expect(ctrl.editor.workbench.isOpen).toBe(true);
     expect(game.getRunningPackRevision()).toBe(beforeApply);
     expect(document.body.textContent).toContain('数据包选择或编辑内容刚刚变了');
     ctrl.packConfiguration.reset(game.getPackCatalog().entries, library.configuration());
@@ -119,7 +119,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     const extra = library.createEditingPack(base.id, undefined, 'disabled-during-adoption').pack;
     expect(library.configuration().enabledIds).not.toContain(extra.id);
     click(confirmSaved, document);
-    await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
+    await vi.waitFor(() => expect(ctrl.editor.workbench.isOpen).toBe(false));
     expect(library.configuration().order).toContain(extra.id);
     expect(library.configuration().enabledIds).not.toContain(extra.id);
     expect((await game.readPackWorkStates([edit.id]))[0]).toMatchObject({ savedRevision: 2, runningRevision: 2 });
@@ -131,7 +131,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     expect(game.state.totalFrames).toBe(beforeTesting);
     const unchanged = game.getRunningPackRevision();
 
-    ctrl.openWorldBrowser(true);
+    ctrl.editor.openWorldBrowser(true);
     click('[data-editor-work-type="pack-management"]');
     click(`[data-pack-select="${edit.id}"]`);
     click('[data-pack-working-files]');
@@ -159,7 +159,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
 
     const invalid = game.workingCopies.edit(edit.id, 'spots/spots.json', '{');
     await game.workingCopies.flush(invalid);
-    ctrl.openWorldBrowser(true);
+    ctrl.editor.openWorldBrowser(true);
     await adoptAndReturn();
     await vi.waitFor(() => expect(document.querySelector('[data-modal-action="use-previous"]')).not.toBeNull());
     expect(document.querySelector('[data-workbench-apply-failure]')?.textContent).toContain('没通过内容检查');
@@ -189,7 +189,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     const newTestCopy = game.workingCopies.edit(edit.id, 'spots/spots.json', second.changes['spots/spots.json']);
     await game.workingCopies.flush(newTestCopy);
     const load = vi.spyOn(GameInstance.prototype, 'load').mockImplementationOnce(() => { throw new Error('测试会话回执不可恢复'); });
-    ctrl.openWorldBrowser(true);
+    ctrl.editor.openWorldBrowser(true);
     await adoptAndReturn();
     await vi.waitFor(() => expect(document.querySelector('[data-workbench-apply-failure]')?.textContent).toContain('不能接着当前进度'));
     expect(document.querySelector('[data-workbench-apply-detail]')?.textContent).toContain('测试会话回执不可恢复');
@@ -198,7 +198,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     const priorLoads = load.mock.calls.length;
     expect(await game.applyWorkspaceConfiguration(library.configuration(), true)).toMatchObject({ ok: true });
     ctrl.closeEditorWorkspace();
-    await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
+    await vi.waitFor(() => expect(ctrl.editor.workbench.isOpen).toBe(false));
     expect(load).toHaveBeenCalledTimes(priorLoads);
     load.mockRestore();
     expect(game.getAppliedWorkingRevision(edit.id)).toBe(newTestCopy.revision);
@@ -215,8 +215,8 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     expect(resultBaseOnly).toContain('1 个包');
     if (process.env.ACPROGRAM_WORKBENCH_TIMINGS) console.info('Workbench timing samples', { resultWithGameplay, resultBaseOnly });
 
-    ctrl.openWorldBrowser(true);
-    expect(ctrl.openStoryDirectoryResource({ sourceKey: `pack:${edit.id}`, initId: 'base:init:schale_office', logicalDirectoryKey: '' })).toBe(true);
+    ctrl.editor.openWorldBrowser(true);
+    expect(ctrl.editor.openStoryDirectoryResource({ sourceKey: `pack:${edit.id}`, initId: 'base:init:schale_office', logicalDirectoryKey: '' })).toBe(true);
     click('[data-directory-create="new"]');
     click('[data-modal-action="pack:0"]', document);
     const directoryId = root.querySelector<HTMLInputElement>('[data-directory-field="id"]')!;
@@ -243,7 +243,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
       .toContainEqual(expect.objectContaining({ id: workingDirectoryId, value: expect.objectContaining({ description: directoryDescription.value }) }));
     expect(game.getPackRecord(edit.id)?.datapack.storyDirectories?.some(row => row.id === workingDirectoryId)).not.toBe(true);
     expect(game.registry.storyDirectories.has(workingDirectoryId)).toBe(false);
-    await vi.waitFor(() => expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true));
+    await vi.waitFor(() => expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true));
     const canvasNode = `[data-editor-node="${storyNode.id}"]`;
     click(canvasNode);
     ctrl.flushUIUpdates();
@@ -253,8 +253,8 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     const pendingStory = changeWorkingDefinitions(game.workingCopies, edit.id, storyCopy.revision, [{ ...nodeField, raw: '[' }]);
     ctrl.flushUIUpdates();
     expect(root.querySelector<HTMLTextAreaElement>('[data-story-body-node]')?.readOnly,
-      JSON.stringify({ target: ctrl.storyEditor.state.target, selection: ctrl.storyEditor.state.sourceSelection,
-        warning: ctrl.storyEditor.state.sourceWarning, readonly: ctrl.storyEditor.state.readOnlyReason })).toBe(true);
+      JSON.stringify({ target: ctrl.editor.storyEditor.state.target, selection: ctrl.editor.storyEditor.state.sourceSelection,
+        warning: ctrl.editor.storyEditor.state.sourceWarning, readonly: ctrl.editor.storyEditor.state.readOnlyReason })).toBe(true);
     expect(root.querySelector('[data-story-working-node-body]')).toBeNull();
     expect(pendingStory.fieldInputs).toContainEqual(expect.objectContaining({ field: 'nodes', raw: '[' }));
     changeWorkingDefinitions(game.workingCopies, edit.id, pendingStory.revision, [
@@ -353,9 +353,9 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     expect(ordinaryClickButtonTextIssues(workingStory())).toContainEqual(expect.objectContaining({ nodeId: newClick.id }));
     newClickText.value = '修正后的新按钮';
     newClickText.dispatchEvent(new Event('input', { bubbles: true }));
-    const archive = ctrl.storyEditor.directoryArchiveRequest();
+    const archive = ctrl.editor.storyEditor.directoryArchiveRequest();
     expect(archive?.target.targetPackId).toBe(edit.id);
-    expect(ctrl.openStoryDirectoryResource(archive!.resource, archive!.target)).toBe(true);
+    expect(ctrl.editor.openStoryDirectoryResource(archive!.resource, archive!.target)).toBe(true);
     const hierarchy = root.querySelector<HTMLInputElement>('[data-directory-field="placement-hierarchy"]')!;
     expect(hierarchy).not.toBeNull();
     hierarchy.value = '工作目录/归档测试';
@@ -396,7 +396,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     click('[data-directory-action="place-path"]');
     click('[data-directory-action="confirm-archive"]');
     const entry = [...game.registry.storyEntries.values()].find(row => row.storyId.startsWith('base:'))!;
-    expect(ctrl.storyEditor.openFromExplorer({ kind: 'entry', id: entry.id }, `pack:${edit.id}`)).toBe(true);
+    expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'entry', id: entry.id }, `pack:${edit.id}`)).toBe(true);
     ctrl.flushUIUpdates();
     const title = root.querySelector<HTMLInputElement>('[data-story-working-field="openingTitle"]')!;
     expect(title).not.toBeNull();
@@ -413,14 +413,14 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     title.dispatchEvent(new Event('input', { bubbles: true }));
     expect(game.registry.storyEntries.get(entry.id)?.openingTitle).toBe(entry.openingTitle);
     await adoptAndReturn();
-    await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
+    await vi.waitFor(() => expect(ctrl.editor.workbench.isOpen).toBe(false));
     expect(game.registry.storyDirectories.get(workingDirectoryId)?.definition.description).toBe(directoryDescription.value);
     expect(game.registry.stories.get(story.id)?.hierarchyString).toBe('工作目录/归档测试');
     expect(game.registry.stories.get(story.id)?.nodes.find(node => node.id === storyNode.id))
       .toEqual({ ...storyNode, content: { ...storyNode.content, text: body.value } });
     expect(game.registry.storyEntries.get(entry.id)?.openingTitle).toBe(title.value);
 
-    expect(ctrl.openWorldResource({ kind: 'spot', id: spot.id }, true)).toBe(true);
+    expect(ctrl.editor.openWorldResource({ kind: 'spot', id: spot.id }, true)).toBe(true);
     const maxLevel = root.querySelector<HTMLInputElement>('[data-ias-working-field="maxLevel"]')!;
     const originalLevel = game.registry.spots.get(spot.id)?.maxLevel;
     expect(maxLevel).not.toBeNull();
@@ -439,10 +439,10 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     expect(JSON.parse(retainedTags?.raw ?? '[]')).toContain('editor/');
     await adoptAndReturn();
     await vi.waitFor(() => expect(document.querySelector('[data-modal-action="use-previous"]')).not.toBeNull());
-    expect(ctrl.workbench.isOpen).toBe(true);
+    expect(ctrl.editor.workbench.isOpen).toBe(true);
     expect(game.registry.spots.get(spot.id)?.maxLevel).toBe(originalLevel);
     click('[data-modal-action="use-previous"]', document);
-    expect(ctrl.openWorldResource({ kind: 'spot', id: spot.id }, true)).toBe(true);
+    expect(ctrl.editor.openWorldResource({ kind: 'spot', id: spot.id }, true)).toBe(true);
     const restoredLevel = root.querySelector<HTMLInputElement>('[data-ias-working-field="maxLevel"]')!;
     expect(restoredLevel.value).toBe('-');
     const restoredTag = tagFields().at(-1)!;
@@ -452,13 +452,13 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     restoredLevel.value = '99';
     restoredLevel.dispatchEvent(new Event('input', { bubbles: true }));
     await adoptAndReturn();
-    await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
+    await vi.waitFor(() => expect(ctrl.editor.workbench.isOpen).toBe(false));
     expect(game.registry.spots.get(spot.id)?.maxLevel).toBe(99);
     expect(game.registry.spots.get(spot.id)?.tags).toContainEqual(['editor', 'workbench']);
 
     const area = [...game.registry.areas.values()].find(item => item.defaultSpots.length > 1)!;
     const [firstDefault, ...otherDefaults] = area.defaultSpots;
-    expect(ctrl.openWorldResource({ kind: 'area', id: area.id }, true)).toBe(true);
+    expect(ctrl.editor.openWorldResource({ kind: 'area', id: area.id }, true)).toBe(true);
     click('[data-ias-remove-default="0"]');
     const workingArea = () => workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['areas'])
       .flatMap(item => item.rows).find(row => row.id === area.id)!.value;
@@ -470,7 +470,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     expect(workingArea().defaultSpots).toEqual([...otherDefaults, firstDefault]);
     expect(game.registry.areas.get(area.id)?.defaultSpots).toEqual(area.defaultSpots);
     await adoptAndReturn();
-    await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
+    await vi.waitFor(() => expect(ctrl.editor.workbench.isOpen).toBe(false));
     expect(game.registry.areas.get(area.id)?.defaultSpots).toEqual([...otherDefaults, firstDefault]);
     expect(storedPackContentDigest(library.getPack(base.id)!)).toBe(baseFileInput);
     expect(storedPackContentDigest(library.getPack(edit.id)!)).toBe(editingBaseline);
@@ -574,10 +574,10 @@ it('saves the Directory sibling order across two source files as one revision an
   const root = document.body.appendChild(document.createElement('div'));
   let ctrl = new UIController(game, root, undefined, configuration);
   const openDirectory = () => {
-    ctrl.openWorldBrowser(true);
+    ctrl.editor.openWorldBrowser(true);
     const runtimeStory = [...game.registry.stories.values()][0];
-    expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: runtimeStory.id }, '')).toBe(true);
-    expect(ctrl.openStoryDirectoryResource({ sourceKey: `pack:${edit.id}`, initId, logicalDirectoryKey: '', ownerModName: 'base' })).toBe(true);
+    expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: runtimeStory.id }, '')).toBe(true);
+    expect(ctrl.editor.openStoryDirectoryResource({ sourceKey: `pack:${edit.id}`, initId, logicalDirectoryKey: '', ownerModName: 'base' })).toBe(true);
   };
   const click = async (selector: string) => {
     await vi.waitFor(() => expect(root.querySelector(selector), selector).not.toBeNull());
@@ -654,7 +654,7 @@ it('keeps generic definition add, remove, and ID edits bound to their selected w
   const addedId = spot.id + ':added';
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
   try {
-    openPackWorkingDefinitions(ctrl.createAuthorFileActions(), game, edit.id, 'spots', spot.id);
+    openPackWorkingDefinitions(ctrl.editor.createAuthorFileActions(), game, edit.id, 'spots', spot.id);
     await vi.waitFor(() => expect(document.querySelector<HTMLOptionElement>(`[data-working-definition-list] option[data-id="${spot.id}"]`)).not.toBeNull());
     const idField = document.querySelector<HTMLInputElement>('[data-working-field="id"]')!;
     idField.value = renamedId;

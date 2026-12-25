@@ -14,7 +14,7 @@ it('restores the applied scene after leaving and restarting without persisting a
   const first = app();
   try {
     const ctrl = first.controller;
-    ctrl.openStoryEditor(true);
+    ctrl.editor.openStoryEditor(true);
     const player = ctrl.game.colorSystem.runtimeTheme().tokens.primary;
     const theme = ctrl.activeEditorTheme()!;
     theme.applyEditorTheme({ kind: 'scene', theme: { tokens: { primary: '#384abc' } }, label: '校园' });
@@ -22,12 +22,12 @@ it('restores the applied scene after leaving and restarting without persisting a
     expect(theme.resolve().tokens.primary).toBe('#ab3210');
     ctrl.closeEditorWorkspace();
     expect(ctrl.game.colorSystem.runtimeTheme().tokens.primary).toBe(player);
-    ctrl.openStoryEditor(true);
+    ctrl.editor.openStoryEditor(true);
     expect(ctrl.activeEditorTheme()!.resolve().tokens.primary).toBe('#384abc');
   } finally { first.controller.destroy(); first.root.remove(); first.game.dispose(); }
   const next = app();
   try {
-    next.controller.openStoryEditor(true);
+    next.controller.editor.openStoryEditor(true);
     expect(next.controller.activeEditorTheme()).toMatchObject({ selection: 'scene', label: '校园' });
     expect(next.controller.activeEditorTheme()!.resolve().tokens.primary).toBe('#384abc');
   } finally { next.controller.destroy(); next.root.remove(); next.game.dispose(); }

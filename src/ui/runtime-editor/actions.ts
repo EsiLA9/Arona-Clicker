@@ -1338,7 +1338,7 @@ export function bindRuntimeDatapackEditorActions(ctrl:UIController,scope:ParentN
   bindRuntimeCollectionActions(ctrl,scope);
   const worldForm:WorldFormPort={
     editor,stashDefinition,initProblems:value=>runtimeEditorInitProblems(createUIContext(ctrl.game),value,value.formDraft??{}),
-    openDefinition,registryArea:id=>ctrl.game.registry.areas.get(id),authoringAreas:id=>(ctrl.authoringProjectIndex()?.candidates('areas',id)??[]).map(area=>({
+    openDefinition,registryArea:id=>ctrl.game.registry.areas.get(id),authoringAreas:id=>(ctrl.editor.authoringProjectIndex()?.candidates('areas',id)??[]).map(area=>({
       duplicate:area.declaration.state==='duplicate',initId:(area.declaration.record.value as {initId?:unknown}|undefined)?.initId,
     })),
   };

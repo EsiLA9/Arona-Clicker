@@ -61,7 +61,7 @@ it('shares Effect lists and resource selection across Story, Init and Spot worki
   const save = () => click('[data-modal-action="commit-working-list"]', document);
   try {
     ctrl.enterInit('base:init:schale_office'); game.tick();
-    await vi.waitFor(() => expect(ctrl.openWorldResource({ kind: 'init', id: init.id }, true, `pack:${edit.id}`)).toBe(true));
+    await vi.waitFor(() => expect(ctrl.editor.openWorldResource({ kind: 'init', id: init.id }, true, `pack:${edit.id}`)).toBe(true));
     openList('["purchaseCost"]');
     const resource = field('resourceId')!.value;
     expect(resource).toBe('base:resource:credit');
@@ -74,7 +74,7 @@ it('shares Effect lists and resource selection across Story, Init and Spot worki
     expect(value('inits', init.id, 'purchaseCost')).toEqual([{ resourceId: resource, amount: 12 }]);
     expect(latest().fieldInputs ?? []).toEqual([]);
 
-    await vi.waitFor(() => expect(ctrl.openWorldResource({ kind: 'spot', id: spot.id }, true, `pack:${edit.id}`)).toBe(true));
+    await vi.waitFor(() => expect(ctrl.editor.openWorldResource({ kind: 'spot', id: spot.id }, true, `pack:${edit.id}`)).toBe(true));
     openList('["levelUpgrades",0,"paymentOptions",0,"costs"]');
     click('[data-working-list-action="add"]', document);
     set('resourceId', resource);
@@ -92,7 +92,7 @@ it('shares Effect lists and resource selection across Story, Init and Spot worki
     expect(value('spots', spot.id, 'levelUpgrades')).toMatchObject([{ effects: upgrade.effects,
       paymentOptions: [{ costs: [{ amount: expression }] }] }]);
 
-    expect(ctrl.storyEditor.openFromExplorer({ kind: 'entry', id: entry.id }, `pack:${edit.id}`)).toBe(true);
+    expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'entry', id: entry.id }, `pack:${edit.id}`)).toBe(true);
     ctrl.flushUIUpdates();
     click('[data-column-action="story-editor-entry-tab:rewards"]');
     openList('completionReward.first');
@@ -158,10 +158,10 @@ it('edits Click press, Choice and source-owned entry cards in the selected Story
   };
   try {
     ctrl.enterInit('base:init:schale_office'); game.tick();
-    expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
+    expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
     ctrl.flushUIUpdates();
     click('[data-editor-action="add-working-click"]');
-    const clickId = ctrl.storyEditor.state.selectedNodeId!;
+    const clickId = ctrl.editor.storyEditor.state.selectedNodeId!;
     const nodes = () => definition().nodes as { id: string; requiresFlag?: string; interaction?: Record<string, unknown> }[];
     const interaction = () => nodes().find(node => node.id === clickId)!.interaction!;
     set(field('storyPropertyPath', ['interaction', 'press', 'rand']), '-');
@@ -320,7 +320,7 @@ it('edits Story presentation in working files and pins the sandbox to the launch
   };
   try {
     ctrl.enterInit('base:init:schale_office'); game.tick();
-    expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
+    expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
     ctrl.flushUIUpdates();
     click('[data-editor-start-context]');
     set(root.querySelector<HTMLSelectElement>('[data-editor-field="story-context-type"]'), 'chara');
@@ -390,17 +390,17 @@ it('edits Story presentation in working files and pins the sandbox to the launch
     expect(placed.performance.layout.y).toBeCloseTo(0.1);
 
     const shellBeforePreview = root.querySelector<HTMLElement>('[data-editor-workspace]')!;
-    const beforePreview = ctrl.browseInstances.activeId;
-    const explorerBeforePreview = ctrl.workbench.activeExplorerType;
+    const beforePreview = ctrl.editor.browseInstances.activeId;
+    const explorerBeforePreview = ctrl.editor.workbench.activeExplorerType;
     click('[data-authoring-action="preview"][data-editor-key="quick-preview"]');
     changeWorkingDefinitions(game.workingCopies, edit.id, latest().revision, [
       { kind: 'field', field: 'startContext', path: file.path, table: 'stories', id: story.id, raw: JSON.stringify(story.startContext) },
     ]);
     await vi.waitFor(() => {
-      expect(ctrl.storyEditor.state.preview?.projection?.scene, ctrl.storyEditor.state.error ?? undefined)
+      expect(ctrl.editor.storyEditor.state.preview?.projection?.scene, ctrl.editor.storyEditor.state.error ?? undefined)
         .toEqual({ type: 'chara', id: variant.id });
     });
-    expect(ctrl.storyEditor.state.preview?.playback?.entries.find(entry => entry.text === '第一版演出')?.performance?.layout)
+    expect(ctrl.editor.storyEditor.state.preview?.playback?.entries.find(entry => entry.text === '第一版演出')?.performance?.layout)
       .toMatchObject({ mode: 'positioned', x: placed.performance.layout.x, y: placed.performance.layout.y });
     expect(game.registry.stories.has(story.id)).toBe(false);
     expect(game.registry.characterVariants.has(variant.id)).toBe(false);
@@ -408,10 +408,10 @@ it('edits Story presentation in working files and pins the sandbox to the launch
     click('[data-authoring-action="close-preview"]');
     expect(root.querySelector('[data-editor-workspace]')).toBe(shellBeforePreview);
     expect(shellBeforePreview.dataset.editorWorkspaceTemporary).toBe('false');
-    expect(ctrl.browseInstances.activeId).toBe(beforePreview);
-    expect(ctrl.workbench.activeExplorerType).toBe(explorerBeforePreview);
+    expect(ctrl.editor.browseInstances.activeId).toBe(beforePreview);
+    expect(ctrl.editor.workbench.activeExplorerType).toBe(explorerBeforePreview);
     click('[data-editor-action="add-working-click"]');
-    const clickId = ctrl.storyEditor.state.selectedNodeId;
+    const clickId = ctrl.editor.storyEditor.state.selectedNodeId;
     set(property(['appearance', 'style', 'background']), 'false');
     const clickNode = (definition().nodes as { id: string }[]).find(item => item.id === clickId);
     expect(clickNode).toMatchObject({ appearance: { style: { background: false } } });
@@ -468,22 +468,22 @@ it('inserts and switches Story travel nodes using unapplied file targets', async
   };
   try {
     ctrl.enterInit('base:init:schale_office'); game.tick();
-    expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
+    expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
     ctrl.flushUIUpdates();
     click('[data-editor-action="add-working-transfer"]');
-    const transferId = ctrl.storyEditor.state.selectedNodeId!;
+    const transferId = ctrl.editor.storyEditor.state.selectedNodeId!;
     await select(['transfer', 'storyId'], targetStory.id);
     await select(['transfer', 'mode'], 'insert');
     expect(definition().nodes).toContainEqual({ id: transferId, type: 'transfer', transfer: { storyId: targetStory.id, mode: 'insert' } });
     await vi.waitFor(() => expect(root.querySelector(`[data-editor-node="${transferId}"] [data-editor-target-source]`)?.textContent)
       .toContain(targetStory.name));
     click(`[data-editor-node="${transferId}"] [data-editor-target-source]`);
-    expect(ctrl.storyEditor.state.target?.id).toBe(targetStory.id);
-    expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
+    expect(ctrl.editor.storyEditor.state.target?.id).toBe(targetStory.id);
+    expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
     ctrl.flushUIUpdates();
 
     click('[data-editor-action="add-working-moveToArea"]');
-    const moveId = ctrl.storyEditor.state.selectedNodeId!;
+    const moveId = ctrl.editor.storyEditor.state.selectedNodeId!;
     await select(['areaId'], targetArea.id);
     expect(root.querySelector(`[data-editor-node="${moveId}"]`)?.textContent).toContain(targetArea.name);
     click('[data-column-action="story-editor-node-type:moveToCharaspace"]');
@@ -496,7 +496,7 @@ it('inserts and switches Story travel nodes using unapplied file targets', async
     expect(definition().nodes).toContainEqual({ id: moveId, type: 'moveToArea', areaId: targetArea.id });
     ctrl.flushUIUpdates();
     click('[data-editor-action="add-working-moveToCharaspace"]');
-    const charaId = ctrl.storyEditor.state.selectedNodeId!;
+    const charaId = ctrl.editor.storyEditor.state.selectedNodeId!;
     await select(['characterId'], targetVariant.id);
     expect(definition().nodes).toContainEqual({ id: charaId, type: 'moveToCharaspace', characterId: targetVariant.id });
 
@@ -504,7 +504,7 @@ it('inserts and switches Story travel nodes using unapplied file targets', async
       { kind: 'remove', path: content.path, table: 'stories', id: targetStory.id },
     ]);
     await workingCopyModule.readWorkingProject(removed);
-    await vi.waitFor(() => expect(ctrl.authoringProjectIndex()?.referenceDiagnostics()).toContainEqual(expect.objectContaining({
+    await vi.waitFor(() => expect(ctrl.editor.authoringProjectIndex()?.referenceDiagnostics()).toContainEqual(expect.objectContaining({
       recordId: edit.id, reference: expect.objectContaining({ value: targetStory.id,
         source: expect.objectContaining({ source: expect.objectContaining({ path: content.path, documentPointer: expect.stringMatching(/\/transfer\/storyId$/) }) }) }),
     })));
@@ -546,20 +546,20 @@ it('edits Story Operation actions and ordered state effects directly in the sele
   try {
     ctrl.enterInit('base:init:schale_office'); game.tick();
     const spot = [...game.registry.spots.values()][0]!;
-    expect(ctrl.openWorldResource({ kind: 'spot', id: spot.id }, true)).toBe(true);
+    expect(ctrl.editor.openWorldResource({ kind: 'spot', id: spot.id }, true)).toBe(true);
     click('[data-working-definitions]');
     click('[data-modal-action="generated"]', document);
     await vi.waitFor(() => expect(document.querySelector('[data-working-field="name"]')).not.toBeNull());
     ctrl.modal.close();
     const story = [...game.registry.stories.values()].find(row => row.nodes.some(node => node.type === 'talklet'))!;
     const originalStages = structuredClone(story.stages);
-    expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
+    expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
     ctrl.flushUIUpdates();
-    await vi.waitFor(() => expect(ctrl.storyEditor.state.sourceWarning).not.toBe('正在读取当前工作文件。'));
+    await vi.waitFor(() => expect(ctrl.editor.storyEditor.state.sourceWarning).not.toBe('正在读取当前工作文件。'));
     click('[data-editor-action="info"]'); ctrl.flushUIUpdates();
     click('[data-editor-action="add-working-operation"]');
     ctrl.flushUIUpdates();
-    const operationId = ctrl.storyEditor.state.selectedNodeId!;
+    const operationId = ctrl.editor.storyEditor.state.selectedNodeId!;
     await workingCopyModule.readWorkingProject(game.workingCopies.get(edit.id)!);
     ctrl.flushUIUpdates();
     let row = workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows).find(item => item.id === story.id)!;
@@ -599,8 +599,8 @@ it('edits Story Operation actions and ordered state effects directly in the sele
     expect(currentActionKind).not.toBeUndefined();
     const addEffects = [...root.querySelectorAll<HTMLButtonElement>('[data-story-row-action="add"]')]
       .find(button => button.dataset.storyRowPath === '["action","effects"]')!;
-    expect(addEffects.disabled, JSON.stringify({ working: Boolean(game.workingCopies.get(edit.id)), storageBlocked: ctrl.storyEditor.state.storageBlocked,
-      selected: ctrl.storyEditor.state.selectedNodeId, path: addEffects.dataset.storyRowPath })).toBe(false);
+    expect(addEffects.disabled, JSON.stringify({ working: Boolean(game.workingCopies.get(edit.id)), storageBlocked: ctrl.editor.storyEditor.state.storageBlocked,
+      selected: ctrl.editor.storyEditor.state.selectedNodeId, path: addEffects.dataset.storyRowPath })).toBe(false);
     addEffects.click(); ctrl.flushUIUpdates();
     row = workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows).find(item => item.id === story.id)!;
     workingStory = row.value as unknown as typeof story;

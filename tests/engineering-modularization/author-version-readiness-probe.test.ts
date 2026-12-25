@@ -54,7 +54,7 @@ probe.each([0, 160])('version interaction probe (+%s Story declarations)', async
     const storyDeclarations = projectBefore.definitions.filter(row => row.table === 'stories').length;
     editorLayout.setMode('advanced');
     const ctrl = controller = new UIController(game, root, undefined, configuration);
-    ctrl.openWorldBrowser(true);
+    ctrl.editor.openWorldBrowser(true);
     let sample = () => {};
     const button = (mode: string) => root.querySelector<HTMLButtonElement>('[data-author-version="' + mode + '"]');
     const until = async (predicate: () => boolean, label: string) => {
@@ -67,7 +67,7 @@ probe.each([0, 160])('version interaction probe (+%s Story declarations)', async
       } while (performance.now() < limit);
       throw new Error('Probe did not reach ' + label);
     };
-    await until(() => ctrl.authoringProjectIndex()?.resolveReference(record, ['stories'], storyId).kind === 'unique',
+    await until(() => ctrl.editor.authoringProjectIndex()?.resolveReference(record, ['stories'], storyId).kind === 'unique',
       'author project index before declaration navigation');
     const calls: Record<AuthorContentMode, number> = { baseline: 0, lastRunnable: 0, current: 0 };
     const original = AuthorContentSources.prototype.read;
@@ -81,7 +81,7 @@ probe.each([0, 160])('version interaction probe (+%s Story declarations)', async
       return result;
     });
     const project = vi.spyOn(projectSource, 'readProject');
-    const projection = vi.spyOn(ctrl, 'createEditorWorkbenchProjection');
+    const projection = vi.spyOn(ctrl.editor, 'createEditorWorkbenchProjection');
     const mounts = vi.spyOn(ctrl.columns, 'mount');
     const report = () => ({ reads: { ...calls }, projectParses: project.mock.calls.length,
       projections: projection.mock.calls.length, mounts: mounts.mock.calls.length });
@@ -92,7 +92,7 @@ probe.each([0, 160])('version interaction probe (+%s Story declarations)', async
     sample = () => {
       for (const mode of ['baseline', 'trial', 'current']) if (enabled(mode)) elapsed[mode] ??= Math.round(performance.now() - probeStarted);
     };
-    expect(ctrl.openAuthorDeclaration(record, 'stories', storyId)).toBe(true);
+    expect(ctrl.editor.openAuthorDeclaration(record, 'stories', storyId)).toBe(true);
     await until(() => returned.baseline !== undefined, 'baseline source resolution');
     // Drain work notified by the baseline promise, but leave trial gated.
     await setImmediate();

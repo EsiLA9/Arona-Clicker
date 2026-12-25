@@ -42,3 +42,9 @@ export class UiSessionLifetime {
     return [...this.bootstrap.splice(0).reverse(),()=>subscriptions?.()];
   }
 }
+
+export function releaseUiResources(releases: ReadonlyArray<() => void>): void {
+  for (const release of releases) {
+    try { release(); } catch (error) { console.error('界面资源释放失败', error); }
+  }
+}

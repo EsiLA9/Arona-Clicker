@@ -48,9 +48,9 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
     game.retireLegacyAuthoring();
 
     const controller = ctrl = new UIController(game, root, undefined, configuration);
-    controller.storyEditor.preferAdvancedWorkspace();
-    controller.openStoryEditor(true);
-    await vi.waitFor(() => expect(controller.openAuthorDeclaration(record, 'stories', sid)).toBe(true));
+    controller.editor.storyEditor.preferAdvancedWorkspace();
+    controller.editor.openStoryEditor(true);
+    await vi.waitFor(() => expect(controller.editor.openAuthorDeclaration(record, 'stories', sid)).toBe(true));
     const info = await vi.waitFor(() => {
       controller.flushUIUpdates();
       const button = root.querySelector<HTMLButtonElement>('[data-editor-action="info"]');
@@ -89,7 +89,7 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
     save(); save();
     expect(commit).toHaveBeenCalledTimes(1);
     expect(status()).toContain('正在保存');
-    const sidView = controller.browseInstances.activeId;
+    const sidView = controller.editor.browseInstances.activeId;
     const closeStory = () => root.querySelector<HTMLButtonElement>(`[data-editor-workspace-action="close"][data-editor-instance="${sidView}"]` )!.click();
     const choose = (action: string) => document.querySelector<HTMLButtonElement>(`[data-modal-action="${action}"]`)!.click();
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -97,7 +97,7 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
       choose('save-view');
       await vi.waitFor(() => expect(document.querySelector('[data-author-close-status]')?.textContent).toContain('正在保存'));
       choose('cancel-close');
-      expect(controller.browseInstances.activeId).toBe(sidView);
+      expect(controller.editor.browseInstances.activeId).toBe(sidView);
     }
     expect(commit).toHaveBeenCalledTimes(1);
     set('name', '后输入 Story 内容');
@@ -144,7 +144,7 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
     });
     expect(commit).toHaveBeenCalledTimes(1);
     expect(game.workingCopies.get(record)).toBe(r3);
-    await vi.waitFor(() => expect(controller.openAuthorDeclaration(record, 'activeStories', eid)).toBe(true));
+    await vi.waitFor(() => expect(controller.editor.openAuthorDeclaration(record, 'activeStories', eid)).toBe(true));
     await vi.waitFor(() => expect(field('openingTitle')).not.toBeNull());
     const originalEntryTitle = field('openingTitle').value;
     expect(originalEntryTitle).not.toBe('Entry 最新开幕标题');
