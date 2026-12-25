@@ -1,5 +1,7 @@
 # 0960 · 典型变更成本：三个真实延伸实验
 
+> **历史测量，不是当前文件表。** 原始测量版本、数据和结论均未改。第 1003～1027 批将部分路径退役；这些路径使用 Git 的 `提交:路径` 记法。复制到 `git show` 后可读取退役前共同基线的源码（不代表该版本就是当年的测量版本）。当前去向见 [[ai/initiatives/afterclass-playback/retirement|退役台账]]。
+
 ## 结论
 
 三个不同领域的实际新功能，在隔离的原版 b1796308 和第八组工作树（组前 9bc9a98d；取样时并行修改尚未全部结束）均执行了真正的生产入口和状态断言。**不是**将模拟函数通过测试等同于玩家入口；实验修改只存在于临时复制的源码，不交付这些三个未请求的正式功能。工作树唯一因实验产生的正式改动是把两个相同 HP snapshot 判定收敛为原规则的 `requiresPartyHpSnapshot`（下文说明）。
@@ -32,7 +34,7 @@
 
 ## 实验 3：新增作者 Map 单位目标偏好 highestCurrentHp
 
-实际需求：在已有 Party/Enemy 目标偏好中临时添加「当前 HP 绝对值最大」（非比例），对 Party target 若没有真实 HP snapshot 仍拒绝，避免 fallback 假值。两边均改合同 `src/data-services/contracts/gameplay-map.ts`、纯计算 `gameplay-b-target-selection.ts`、真实声明验证（原 `registry/registry-validate.ts` 1598 行，现 `validation/gameplay-map-action-catalog.ts` 195 行）。原版还必须在长 `gameplay-b-action-preview-resolver.ts`（932行）两处增加 HP snapshot 的拒绝；新拆分之初两份 Party/Enemy 投影中仍有同义 guard，真实收敛为 `gameplay-b-target-selection.ts:requiresPartyHpSnapshot`，双方调用。**正式产品仅保留同义 guard（仍只选最高 missing ratio），新 highestCurrentHp 没有留下。** 因此实验最终只触及三份手写文件，无需改两个投影或 AG1/Grouped/正式 Map owner。两边均在隔离复制树使用原 schema generator --write（生成器不是另一份业务规则；两个 schema 含新增枚举值，日志同为48字段/1238图节点）。若真的交付新规则，还要在必要时更新作者帮助/资源说明；本试验只验证 authored payload / runtime path 而非实际产品 UI 全链扩展。
+实际需求：在已有 Party/Enemy 目标偏好中临时添加「当前 HP 绝对值最大」（非比例），对 Party target 若没有真实 HP snapshot 仍拒绝，避免 fallback 假值。两边均改合同 `fd244af8:src/data-services/contracts/gameplay-map.ts`、纯计算 `gameplay-b-target-selection.ts`、真实声明验证（原 `registry/registry-validate.ts` 1598 行，现 `validation/gameplay-map-action-catalog.ts` 195 行）。原版还必须在长 `gameplay-b-action-preview-resolver.ts`（932行）两处增加 HP snapshot 的拒绝；新拆分之初两份 Party/Enemy 投影中仍有同义 guard，真实收敛为 `gameplay-b-target-selection.ts:requiresPartyHpSnapshot`，双方调用。**正式产品仅保留同义 guard（仍只选最高 missing ratio），新 highestCurrentHp 没有留下。** 因此实验最终只触及三份手写文件，无需改两个投影或 AG1/Grouped/正式 Map owner。两边均在隔离复制树使用原 schema generator --write（生成器不是另一份业务规则；两个 schema 含新增枚举值，日志同为48字段/1238图节点）。若真的交付新规则，还要在必要时更新作者帮助/资源说明；本试验只验证 authored payload / runtime path 而非实际产品 UI 全链扩展。
 
 测试通过真实 `Registry.load` 注册实际 Map，真实 `MapRunService.start/previewActions/commitEncounterRound`：白子3/10、芹香8/10，新友方治疗与敌方攻击都选择芹香；缺少真实 HP projection 拒绝，重复预览不改状态，AG-1 顺序执行治疗与攻击后芹香8HP，回执两个 target 均精确为芹香。原版和组末样本各 1/1；两边 schema generator 均 exit0。原型不是孤立比较函数：真实运行和作者声明接受均验证。
 

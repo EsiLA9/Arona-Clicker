@@ -1,5 +1,7 @@
 # 0958 · 残余结构审理与归宿
 
+> **历史测量，不是当前文件表。** 原始测量版本、数据和结论均未改。第 1003～1027 批将部分路径退役；这些路径使用 Git 的 `提交:路径` 记法。复制到 `git show` 后可读取退役前共同基线的源码（不代表该版本就是当年的测量版本）。当前去向见 [[ai/initiatives/afterclass-playback/retirement|退役台账]]。
+
 ## 口径与复跑
 
 基准 b1796308 的静态 atlas 保持不变。第八组起点 9bc9a98d；初次完整残余审计对应 d047973b，发现的真实全套回归随后在 24f720a5 修复。生产代码冻结于 24f720a5；随后测试提交 586b7aca 仅强化原生 Markdown 保存冲突证据（远端获胜版本未被覆盖、本地稿保留、显式选择写新修订）。真实 Git diff 确认 src 与 24f720a5 完全相同，测试变更唯一为 author-pack-indexeddb.test.ts +17/-4 行，不是产品新功能。全仓 TS 图及 tests 精确位置按 586b7aca 复扫，未跟踪 TS 文件为空。tracked 非 TS 计数以 586b7aca Git 树为准。机器行号、函数跨度、直接引用边及相似项以这次最终复扫覆盖，保持前两次审计的原始记录，不把早先 d047 或纯 24f 的测试行号当作最终位置。以下机器清单记录**全仓** TS 家族（产品 / 测试 / 原型 / 工具，声明与完整图仍由 atlas 记录）、每项异常的准确路径与 AST 行号；其数值会随整组后续接线变化。最终组验收以同一工作树最后一次扫描为准，不把静态数字视为玩家行为验收。
@@ -56,9 +58,9 @@ node scripts/architecture/render-residuals.mjs .test-artifacts/architecture/resi
 - 9 文件，UI；UI 同域类型/绑定反向边：继续把消费端 view / action ports 定义移向真实 owner；不引入值回路。 路径：`src/ui/story-editor/author-story-analysis.ts:6` → `src/ui/story-editor/relations-model.ts:5` → `src/ui/story-editor/model.ts:90` → `src/ui/story-editor/author-story-analysis.ts`。全成员：`src/ui/story-editor/author-story-analysis.ts`、`src/ui/story-editor/flag-catalog.ts`、`src/ui/story-editor/flag-fields.ts`、`src/ui/story-editor/local-flag-navi.ts`、`src/ui/story-editor/model.ts`、`src/ui/story-editor/property-model.ts`、`src/ui/story-editor/property-options.ts`、`src/ui/story-editor/relations-model.ts`、`src/ui/story-editor/structured-value.ts`。
 - 7 文件，UI；UI 同域类型/绑定反向边：继续把消费端 view / action ports 定义移向真实 owner；不引入值回路。 路径：`src/ui/presentation/host-visual-intent.ts:3` → `src/ui/presentation/next-control-forest.ts:1` → `src/ui/presentation/next-control-relations.ts:3` → `src/ui/presentation/host-visual-intent.ts`。全成员：`src/ui/presentation/host-visual-intent.ts`、`src/ui/presentation/next-consumer-bindings.ts`、`src/ui/presentation/next-control-forest.ts`、`src/ui/presentation/next-control-relations.ts`、`src/ui/presentation/next-native-follow.ts`、`src/ui/presentation/next-render-plan.ts`、`src/ui/presentation/next-surfaces.ts`。
 - 6 文件，UI；UI 同域类型/绑定反向边：继续把消费端 view / action ports 定义移向真实 owner；不引入值回路。 路径：`src/ui/controller/controller-events.ts:12` → `src/ui/controller/controller.ts:188` → `src/ui/controller/controller-events.ts`。全成员：`src/ui/controller/controller-events.ts`、`src/ui/controller/controller-panels.ts`、`src/ui/controller/controller.ts`、`src/ui/controller/workbench-documents.ts`、`src/ui/runtime-editor/actions.ts`、`src/ui/story-editor/controller.ts`。
-- 4 文件，Product；稳定 DTO 类型交叉：拆共同叶依据是实际共用数据，独立契约不靠重导出掩藏。 路径：`src/arona-clicker/contracts/character/variant-training-scenario.ts:2` → `src/arona-clicker/contracts/character/variant-training.ts:2` → `src/arona-clicker/contracts/map/map-run.ts:698` → `src/arona-clicker/contracts/character/variant-training-scenario.ts`。全成员：`src/arona-clicker/contracts/character/variant-training-scenario.ts`、`src/arona-clicker/contracts/character/variant-training.ts`、`src/arona-clicker/contracts/map/map-relations.ts`、`src/arona-clicker/contracts/map/map-run.ts`。
-- 4 文件，Product；稳定 DTO 类型交叉：拆共同叶依据是实际共用数据，独立契约不靠重导出掩藏。 路径：`src/arona-clicker/contracts/operation/operation-beat.ts:2` → `src/arona-clicker/contracts/operation/operation.ts:6` → `src/arona-clicker/contracts/operation/operation-beat.ts`。全成员：`src/arona-clicker/contracts/operation/operation-beat.ts`、`src/arona-clicker/contracts/operation/operation-resolution.ts`、`src/arona-clicker/contracts/operation/operation-scene-action.ts`、`src/arona-clicker/contracts/operation/operation.ts`。
-- 4 文件，Product；产品同域组合/领域类型交叉：核对真实消费者与装配责任；保持唯一状态归属。 路径：`src/arona-clicker/contracts/operation/operation-view.ts:305` → `src/arona-clicker/services/operation/operation-entry-service.ts:19` → `src/arona-clicker/contracts/operation/operation-view.ts`。全成员：`src/arona-clicker/contracts/operation/operation-view.ts`、`src/arona-clicker/services/operation/operation-entry-service.ts`、`src/arona-clicker/services/operation/operation-runtime-service.ts`、`src/arona-clicker/services/operation/operation-view-projector.ts`。
+- 4 文件，Product；稳定 DTO 类型交叉：拆共同叶依据是实际共用数据，独立契约不靠重导出掩藏。 路径：`src/arona-clicker/contracts/character/variant-training-scenario.ts:2` → `src/arona-clicker/contracts/character/variant-training.ts:2` → `src/arona-clicker/contracts/map/map-run.ts:698` → `fd244af8:src/arona-clicker/contracts/character/variant-training-scenario.ts`。全成员：`fd244af8:src/arona-clicker/contracts/character/variant-training-scenario.ts`、`fd244af8:src/arona-clicker/contracts/character/variant-training.ts`、`fd244af8:src/arona-clicker/contracts/map/map-relations.ts`、`fd244af8:src/arona-clicker/contracts/map/map-run.ts`。
+- 4 文件，Product；稳定 DTO 类型交叉：拆共同叶依据是实际共用数据，独立契约不靠重导出掩藏。 路径：`src/arona-clicker/contracts/operation/operation-beat.ts:2` → `src/arona-clicker/contracts/operation/operation.ts:6` → `fd244af8:src/arona-clicker/contracts/operation/operation-beat.ts`。全成员：`fd244af8:src/arona-clicker/contracts/operation/operation-beat.ts`、`fd244af8:src/arona-clicker/contracts/operation/operation-resolution.ts`、`fd244af8:src/arona-clicker/contracts/operation/operation-scene-action.ts`、`fd244af8:src/arona-clicker/contracts/operation/operation.ts`。
+- 4 文件，Product；产品同域组合/领域类型交叉：核对真实消费者与装配责任；保持唯一状态归属。 路径：`src/arona-clicker/contracts/operation/operation-view.ts:305` → `src/arona-clicker/services/operation/operation-entry-service.ts:19` → `fd244af8:src/arona-clicker/contracts/operation/operation-view.ts`。全成员：`fd244af8:src/arona-clicker/contracts/operation/operation-view.ts`、`fd244af8:src/arona-clicker/services/operation/operation-entry-service.ts`、`fd244af8:src/arona-clicker/services/operation/operation-runtime-service.ts`、`fd244af8:src/arona-clicker/services/operation/operation-view-projector.ts`。
 - 3 文件，Product；产品同域组合/领域类型交叉：核对真实消费者与装配责任；保持唯一状态归属。 路径：`src/arona-clicker/runtime/runtime-game-instance.ts:78` → `src/arona-clicker/runtime/runtime-wiring.ts:10` → `src/arona-clicker/runtime/runtime-game-instance.ts`。全成员：`src/arona-clicker/runtime/runtime-game-instance.ts`、`src/arona-clicker/runtime/runtime-options.ts`、`src/arona-clicker/runtime/runtime-wiring.ts`。
 - 3 文件，Product；产品同域组合/领域类型交叉：核对真实消费者与装配责任；保持唯一状态归属。 路径：`src/arona-clicker/state/character-history.ts:3` → `src/arona-clicker/types/state.ts:2` → `src/arona-clicker/state/character-history.ts`。全成员：`src/arona-clicker/state/character-history.ts`、`src/arona-clicker/state/progress-owner.ts`、`src/arona-clicker/types/state.ts`。
 - 3 文件，Engine；引擎同域相互类型依赖：权威数值/效果定义留同域叶；避免 engine 向 product。 路径：`src/engine/expression/game-num-build.ts:21` → `src/engine/expression/game-num.ts:34` → `src/engine/expression/game-num-build.ts`。全成员：`src/engine/expression/game-num-build.ts`、`src/engine/expression/game-num-tag.ts`、`src/engine/expression/game-num.ts`。
@@ -82,17 +84,17 @@ node scripts/architecture/render-residuals.mjs .test-artifacts/architecture/resi
 | test | 2240 | `tests/engineering-modularization/author-pack-indexeddb.test.ts` | 独立回归 fixture / oracle；保留跨域场景；可按测试主题审读 |
 | product | 1771 | `src/arona-clicker/services/story/story-service.ts` | 单会话/调度 façade；继续独立续接路由、scene 与查询 |
 | product | 1682 | `src/ui/runtime-editor/actions.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
-| product | 1557 | `src/arona-clicker/services/operation/operation-resolution-planner.ts` | 独立 plan 总文件；已有阶段提取，逐行为进一步分片 |
+| product | 1557 | `fd244af8:src/arona-clicker/services/operation/operation-resolution-planner.ts` | 独立 plan 总文件；已有阶段提取，逐行为进一步分片 |
 | product | 1533 | `src/arona-clicker/runtime/runtime-game-instance.ts` | 稳定实例装配，查询与业务协调余项待按 owner 往下迁 |
 | product | 1517 | `src/arona-clicker/state/state-mutation-service.ts` | 唯一事务写入；内部经济/状态事实分域，保留单 owner |
 | product | 1389 | `src/arona-clicker/content/gameplay-b/gameplay-b-map-datapack.ts` | 内容编制/基准定义；数据体积独立审理，不伪拆算法 |
 | product | 1283 | `src/data-services/registry/registry.ts` | 内容中心目录+有效来源；窄查阅，高扇入合理，继续域内变异分片 |
-| product | 1258 | `src/ui/components/map/map-workspace.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
-| product | 1107 | `src/ui/components/operation/operation-workspace.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
+| product | 1258 | `fd244af8:src/ui/components/map/map-workspace.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
+| product | 1107 | `fd244af8:src/ui/components/operation/operation-workspace.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
 | product | 1100 | `src/arona-clicker/services/map/map-run-service.ts` | 唯一 map slot/token；已抽算法，草稿/入口继续小片治理 |
-| product | 1078 | `src/ui/flow/map-flow-model.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
+| product | 1078 | `fd244af8:src/ui/flow/map-flow-model.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
 | product | 1068 | `src/ui/controller/user-theme-dialog.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
-| product | 1039 | `src/arona-clicker/services/operation/operation-definition-validation.ts` | 领域服务；按一同变化的理由拆算法、查询与 transaction adapter |
+| product | 1039 | `fd244af8:src/arona-clicker/services/operation/operation-definition-validation.ts` | 领域服务；按一同变化的理由拆算法、查询与 transaction adapter |
 | product | 1027 | `src/ui/runtime-editor/view.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
 | product | 985 | `src/data-services/datapack/working-copy.ts` | 工作稿/CAS owner；继续读源/文件 I/O 分域 |
 | product | 974 | `src/ui/workspace/editor-workbench.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
@@ -100,17 +102,17 @@ node scripts/architecture/render-residuals.mjs .test-artifacts/architecture/resi
 | product | 941 | `src/engine/effect/affector-engine.ts` | 引擎基础/通用规则；保持纯 leaf，不反向 product/UI；按系统步骤分片 |
 | product | 920 | `src/ui/components/navigation/selector-graph.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
 | product | 874 | `src/ui/story-editor/model.ts` | 作者交叉 model 中心；继续读图/草稿结构边界 |
-| product | 871 | `src/data-services/registry/operation-content-validation.ts` | 目录/独立 validation；共享纯校验但保留独立拒绝证据 |
+| product | 871 | `fd244af8:src/data-services/registry/operation-content-validation.ts` | 目录/独立 validation；共享纯校验但保留独立拒绝证据 |
 | product | 830 | `src/data-services/datapack/package-library.ts` | 作者源/有效包/持久化；以 CAS、revision、IO 与投影边界治理 |
 | product | 826 | `src/ui/navigation/selector-page.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
-| product | 816 | `src/arona-clicker/services/operation/operation-view-projector.ts` | 领域服务；按一同变化的理由拆算法、查询与 transaction adapter |
-| product | 815 | `src/arona-clicker/services/map/map-encounter-statuses.ts` | 领域服务；按一同变化的理由拆算法、查询与 transaction adapter |
+| product | 816 | `fd244af8:src/arona-clicker/services/operation/operation-view-projector.ts` | 领域服务；按一同变化的理由拆算法、查询与 transaction adapter |
+| product | 815 | `fd244af8:src/arona-clicker/services/map/map-encounter-statuses.ts` | 领域服务；按一同变化的理由拆算法、查询与 transaction adapter |
 | test | 779 | `tests/engineering-modularization/engine-vertical/product.test.ts` | 独立回归 fixture / oracle；保留跨域场景；可按测试主题审读 |
 | product | 742 | `src/arona-clicker/services/world/init-service.ts` | 领域服务；按一同变化的理由拆算法、查询与 transaction adapter |
 | product | 722 | `src/arona-clicker/services/progression/color-system.ts` | 领域服务；按一同变化的理由拆算法、查询与 transaction adapter |
-| product | 720 | `src/arona-clicker/contracts/map/map-run.ts` | 稳定定义/DTO；高入合理，确保不反向引用实现、不借大对象 |
+| product | 720 | `fd244af8:src/arona-clicker/contracts/map/map-run.ts` | 稳定定义/DTO；高入合理，确保不反向引用实现、不借大对象 |
 | product | 713 | `src/data-services/datapack/pack-manager.ts` | 作者源/有效包/持久化；以 CAS、revision、IO 与投影边界治理 |
-| product | 708 | `src/data-services/validation/gameplay-map-effect-context.ts` | 目录/独立 validation；共享纯校验但保留独立拒绝证据 |
+| product | 708 | `fd244af8:src/data-services/validation/gameplay-map-effect-context.ts` | 目录/独立 validation；共享纯校验但保留独立拒绝证据 |
 | product | 705 | `src/ui/runtime-editor/state.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
 | product | 692 | `src/ui/workspace/editor-workspace.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
 | test | 687 | `tests/engineering-modularization/r1-regressions-file-persistence.test.ts` | 独立回归 fixture / oracle；保留跨域场景；可按测试主题审读 |
@@ -120,12 +122,12 @@ node scripts/architecture/render-residuals.mjs .test-artifacts/architecture/resi
 | product | 661 | `src/data-services/registry/runtime-content-browser.ts` | 目录/独立 validation；共享纯校验但保留独立拒绝证据 |
 | product | 650 | `src/ui/presentation/next-render-plan.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
 | product | 638 | `src/ui/story-editor/property-fields.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
-| product | 631 | `src/arona-clicker/services/operation/operation-plan-preparation.ts` | 领域服务；按一同变化的理由拆算法、查询与 transaction adapter |
+| product | 631 | `fd244af8:src/arona-clicker/services/operation/operation-plan-preparation.ts` | 领域服务；按一同变化的理由拆算法、查询与 transaction adapter |
 | product | 631 | `src/data-services/datapack/pack-storage.ts` | 作者源/有效包/持久化；以 CAS、revision、IO 与投影边界治理 |
 | product | 630 | `src/ui/components/story/story.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
-| product | 616 | `src/arona-clicker/services/map/gameplay-b-hand-resolver.ts` | 领域服务；按一同变化的理由拆算法、查询与 transaction adapter |
+| product | 616 | `fd244af8:src/arona-clicker/services/map/gameplay-b-hand-resolver.ts` | 领域服务；按一同变化的理由拆算法、查询与 transaction adapter |
 | product | 613 | `src/ui/runtime-editor/collection-prototypes.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
-| product | 610 | `src/arona-clicker/contracts/map/map-effects.ts` | 稳定定义/DTO；高入合理，确保不反向引用实现、不借大对象 |
+| product | 610 | `fd244af8:src/arona-clicker/contracts/map/map-effects.ts` | 稳定定义/DTO；高入合理，确保不反向引用实现、不借大对象 |
 | product | 610 | `src/engine/core/theme-runtime.ts` | 引擎基础/通用规则；保持纯 leaf，不反向 product/UI；按系统步骤分片 |
 | product | 600 | `src/data-services/authoring/content-policy-dsl.ts` | 支撑模块；逐真实消费者审查，避免移动指标 |
 
@@ -139,9 +141,9 @@ node scripts/architecture/render-residuals.mjs .test-artifacts/architecture/resi
 | `src/arona-clicker/content/default-datapack.ts` | 74 | 0 | 76 | 1 | 内容编制/基准定义；数据体积独立审理，不伪拆算法 |
 | `src/arona-clicker/content/index.ts` | 0 | 38 | 0 | 39 | 公开 barrel；禁止内部反向走 barrel 或再聚合实现 |
 | `src/arona-clicker/contracts/index.ts` | 0 | 1 | 31 | 30 | 稳定定义/DTO；高入合理，确保不反向引用实现、不借大对象 |
-| `src/arona-clicker/contracts/map/map-effects.ts` | 0 | 0 | 34 | 5 | 稳定定义/DTO；高入合理，确保不反向引用实现、不借大对象 |
-| `src/arona-clicker/contracts/map/map-run.ts` | 3 | 0 | 62 | 5 | 稳定定义/DTO；高入合理，确保不反向引用实现、不借大对象 |
-| `src/arona-clicker/contracts/operation/operation.ts` | 11 | 0 | 39 | 9 | 稳定定义/DTO；高入合理，确保不反向引用实现、不借大对象 |
+| `fd244af8:src/arona-clicker/contracts/map/map-effects.ts` | 0 | 0 | 34 | 5 | 稳定定义/DTO；高入合理，确保不反向引用实现、不借大对象 |
+| `fd244af8:src/arona-clicker/contracts/map/map-run.ts` | 3 | 0 | 62 | 5 | 稳定定义/DTO；高入合理，确保不反向引用实现、不借大对象 |
+| `fd244af8:src/arona-clicker/contracts/operation/operation.ts` | 11 | 0 | 39 | 9 | 稳定定义/DTO；高入合理，确保不反向引用实现、不借大对象 |
 | `src/arona-clicker/contracts/runtime/command-outcome.ts` | 18 | 0 | 32 | 1 | 稳定定义/DTO；高入合理，确保不反向引用实现、不借大对象 |
 | `src/arona-clicker/contracts/runtime/game-read-model.ts` | 0 | 0 | 4 | 34 | 稳定定义/DTO；高入合理，确保不反向引用实现、不借大对象 |
 | `src/arona-clicker/contracts/runtime/results.ts` | 0 | 0 | 36 | 6 | 稳定定义/DTO；高入合理，确保不反向引用实现、不借大对象 |
@@ -153,7 +155,7 @@ node scripts/architecture/render-residuals.mjs .test-artifacts/architecture/resi
 | `src/arona-clicker/runtime/runtime-wiring.ts` | 2 | 58 | 3 | 64 | 高扇出合法装配根；不承载领域算法 |
 | `src/arona-clicker/runtime/runtime.ts` | 17 | 45 | 22 | 69 | 应用采用/恢复/作者协调；独立持久化与作者租约路由 |
 | `src/arona-clicker/services/index.ts` | 0 | 28 | 0 | 28 | 公开 barrel；禁止内部反向走 barrel 或再聚合实现 |
-| `src/arona-clicker/services/map/map-run-model.ts` | 21 | 0 | 30 | 4 | 领域服务；按一同变化的理由拆算法、查询与 transaction adapter |
+| `fd244af8:src/arona-clicker/services/map/map-run-model.ts` | 21 | 0 | 30 | 4 | 领域服务；按一同变化的理由拆算法、查询与 transaction adapter |
 | `src/arona-clicker/services/story/story-service.ts` | 7 | 23 | 10 | 46 | 单会话/调度 façade；继续独立续接路由、scene 与查询 |
 | `src/arona-clicker/services/world/init-service.ts` | 5 | 22 | 9 | 40 | 领域服务；按一同变化的理由拆算法、查询与 transaction adapter |
 | `src/arona-clicker/state/state-mutation-service.ts` | 3 | 19 | 7 | 42 | 唯一事务写入；内部经济/状态事实分域，保留单 owner |
@@ -163,7 +165,7 @@ node scripts/architecture/render-residuals.mjs .test-artifacts/architecture/resi
 | `src/data-services/archive/archive-writer.ts` | 34 | 0 | 34 | 0 | 支撑模块；逐真实消费者审查，避免移动指标 |
 | `src/data-services/contracts/color.ts` | 0 | 0 | 32 | 5 | 稳定定义/DTO；高入合理，确保不反向引用实现、不借大对象 |
 | `src/data-services/contracts/datapack.ts` | 0 | 0 | 54 | 26 | 稳定定义/DTO；高入合理，确保不反向引用实现、不借大对象 |
-| `src/data-services/contracts/gameplay-map.ts` | 0 | 0 | 70 | 3 | 稳定定义/DTO；高入合理，确保不反向引用实现、不借大对象 |
+| `fd244af8:src/data-services/contracts/gameplay-map.ts` | 0 | 0 | 70 | 3 | 稳定定义/DTO；高入合理，确保不反向引用实现、不借大对象 |
 | `src/data-services/contracts/story-entry.ts` | 24 | 0 | 73 | 8 | 稳定定义/DTO；高入合理，确保不反向引用实现、不借大对象 |
 | `src/data-services/contracts/story.ts` | 0 | 0 | 51 | 1 | 稳定定义/DTO；高入合理，确保不反向引用实现、不借大对象 |
 | `src/data-services/contracts/world.ts` | 0 | 0 | 50 | 14 | 稳定定义/DTO；高入合理，确保不反向引用实现、不借大对象 |
@@ -355,7 +357,7 @@ node scripts/architecture/render-residuals.mjs .test-artifacts/architecture/resi
 
 | 扩展名 | src 文件数 | 字节数 | 文本≥600 行路径 |
 | --- | --- | --- | --- |
-| css | 52 | 584396 | `src/ui/css/editor-workspace.css` (606)；`src/ui/css/layout.css` (992)；`src/ui/css/map-workspace.css` (1716)；`src/ui/css/modal.css` (890)；`src/ui/css/next-area-page.css` (640)；`src/ui/css/runtime-editor.css` (1930)；`src/ui/css/selectors.css` (945)；`src/ui/css/story-editor.css` (733)；`src/ui/runtime-editor/codex/codex.css` (1121) |
+| css | 52 | 584396 | `src/ui/css/editor-workspace.css` (606)；`src/ui/css/layout.css` (992)；`fd244af8:src/ui/css/map-workspace.css` (1716)；`src/ui/css/modal.css` (890)；`src/ui/css/next-area-page.css` (640)；`src/ui/css/runtime-editor.css` (1930)；`src/ui/css/selectors.css` (945)；`src/ui/css/story-editor.css` (733)；`src/ui/runtime-editor/codex/codex.css` (1121) |
 | html | 1 | 25527 | 无 |
 | json | 6 | 877903 | `src/arona-clicker/content/base-pack/content.json` (20612)；`src/data-services/authoring/schema/current.gen.json` (14737)；`src/ui/development/area-map-demo/content.json` (692) |
 | png | 2 | 1477775 | 无 |

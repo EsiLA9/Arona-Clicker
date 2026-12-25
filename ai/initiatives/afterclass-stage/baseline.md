@@ -28,5 +28,5 @@
 
 - `src/ui/components/shared/production.ts` 同时调用 renderOperationSpotFunctions / renderMapEntryFunctions，并承担 VariantTraining 按钮。新入口仍从 Spot 的 `mapEntry` 声明开始，延用条件、剧情阻塞和所在区域约束；不能把开发命令当作正式入口。
 - `src/ui/workspace/game-page-renderers.ts` 的基线注册包含 area、contacts、area-map、shop、gacha、story 与设置等，但无 map、map-entry、operation。这三个玩法宿主从 `workspace-renderer.ts` 的 Legacy 分支渲染。因此“玩家偏好 Next”并不等于旧玩法已经使用 Next。
-- 基线 `src/ui/main.ts` 只在 Vite DEV 且 URL 带 `?devConsole=gameplay-b` 时加载旧快速测试入口；旧 `scripts/browser/gameplay-b-input-proof.mjs` 先由该开发台注入角色、打开 map:minimal-battle，再走真实鼠标手势。它不能作为新路线的正式入口验收。在真实浏览器可用时，应从 `/game` 进入 Schale Office，购入 0 成本终端、通过正常开场剧情，再由终端打开准备页。若为测试临时提供角色，明确区分准备阶段和产品命令。
+- 基线 `src/ui/main.ts` 只在 Vite DEV 且 URL 带 `?devConsole=gameplay-b` 时加载旧快速测试入口；旧 `fd244af8:scripts/browser/gameplay-b-input-proof.mjs` 先由该开发台注入角色、打开 map:minimal-battle，再走真实鼠标手势。它不能作为新路线的正式入口验收。在真实浏览器可用时，应从 `/game` 进入 Schale Office，购入 0 成本终端、通过正常开场剧情，再由终端打开准备页。若为测试临时提供角色，明确区分准备阶段和产品命令。
 - 旧 MapRun 和 Operation 两个运行所有者共 104 个 service/map、service/operation 下的文件（包括投影、指令、适配与纯算法）；仅删除 UI 菜单不足以退役。1025/1027 应由消费者向内审理。仍被普通成长/世界/存档拥有者消费的机制不得按路径机械整删。

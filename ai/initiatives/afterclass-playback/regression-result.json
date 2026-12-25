@@ -1,0 +1,35 @@
+{
+  "generatedAt": "2026-12-25T17:01:56.838Z",
+  "status": "passed",
+  "exitCode": 0,
+  "signal": null,
+  "heapOutOfMemory": false,
+  "testFiles": {
+    "total": 251,
+    "passed": 246,
+    "failed": 0,
+    "skipped": 5,
+    "unreported": 0
+  },
+  "tests": {
+    "total": 1236,
+    "passed": 1225,
+    "failed": 0,
+    "skipped": 11,
+    "unreported": 0
+  },
+  "errors": 0,
+  "failures": [],
+  "omittedFailureCount": 0,
+  "fullLog": ".test-artifacts/latest.log",
+  "candidateCommit": "0a005886abe44802bef26f82c7204a3f0d7c067a",
+  "command": "npm test -- --silent",
+  "durationSeconds": 415.66,
+  "docs": {
+    "baseline": 275,
+    "candidate": 245,
+    "new": 0,
+    "resolved": 30
+  },
+  "nativeBrowserEvidence": false
+}
