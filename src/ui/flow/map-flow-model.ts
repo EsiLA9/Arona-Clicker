@@ -60,7 +60,7 @@ export function mapLocationChoices(
   port: MapFlowTextPort,
   streamKey: string,
 ): FlowMapLocations | null {
-  if (view.run.status !== 'inProgress' || view.run.activeEncounterNodeId !== null
+  if (view.run.status !== 'inProgress' || view.run.activeEncounter !== null
     || view.run.activeActivity !== null || view.activities.some(activity => !activity.completed)) return null;
   const fromNodeId = view.run.currentNodeId;
   const entryInstanceKey = mapInstanceKey('move-choices', fromNodeId);

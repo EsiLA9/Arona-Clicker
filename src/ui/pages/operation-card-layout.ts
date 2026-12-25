@@ -1,5 +1,5 @@
 import type { GameplayBActionHost } from './gameplay-b-action-port';
-import { operationCurrentCardPoint, operationAlternativeCardPlan } from './operation-card-layout-plan';
+import { operationCurrentCardPoint, operationAlternativeCardPlan } from '../controller/operation-card-layout-plan';
 
 const disposedLayouts=new WeakSet<GameplayBActionHost>();
 interface PreparedLayerFrame {

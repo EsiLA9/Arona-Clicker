@@ -4,7 +4,7 @@ import { bindOperationCardHoverOverlay, disposeOperationCardHoverOverlay } from 
 import { bindCardTargetGestures, disposeCardGestures } from './operation-card-gestures';
 import { observePreparedCardLayout, disposePreparedCardLayout } from './operation-card-layout';
 import { handleOperationClick } from './operation-click-actions';
-import { handleMapClick } from './controller-actions-map';
+import { handleMapClick } from './map-actions';
 const actionBindings=new WeakMap<GameplayBActionHost,AbortController>();
 export function disposeOperationActions(ctrl:GameplayBActionHost):void {
   const abort=actionBindings.get(ctrl);if(!abort)return;
