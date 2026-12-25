@@ -1,0 +1,54 @@
+import { resolveTripCardSources } from '../../src/arona-clicker/content/gameplay-b/field-trip-sources';
+import { describe, expect, it } from 'vitest';
+import { ruinsFieldTrip, ruinsFieldTripMap, RUINS_TRIP_ID } from '../../src/arona-clicker/content/gameplay-b/ruins-field-trip';
+import { gameplayBMapDatapack, GAMEPLAY_B_MAP_SPOT_ID } from '../../src/arona-clicker/content/gameplay-b/gameplay-b-map-datapack';
+import { validateDatapack } from '../../src/data-services/registry/registry-validate';
+import { validateFieldTrip } from '../../src/data-services/validation/field-trip';
+
+const characterIds = new Set(ruinsFieldTripMap.partyCharacterIds);
+const verify = (value:unknown) => validateFieldTrip(value,'ruins',characterIds);
+
+describe('正式废墟调查声明', () => {
+  it('默认数据包从旧地图终端只开放一条废墟调查，并通过正式验证', () => {
+    const terminal = gameplayBMapDatapack.spots.find(spot=>spot.id===GAMEPLAY_B_MAP_SPOT_ID)!;
+    expect(terminal.functionalities?.filter(fn=>fn.kind==='mapEntry').map(fn=>fn.mapId)).toEqual([RUINS_TRIP_ID]);
+    expect(gameplayBMapDatapack.maps?.find(map=>map.id===RUINS_TRIP_ID)?.fieldTrip).toEqual(ruinsFieldTrip);
+    expect(()=>validateDatapack({...gameplayBMapDatapack,maps:[ruinsFieldTripMap]}, {
+      characterIds, areaIds:new Set(['base:area:schale_main']),
+    })).not.toThrow();
+  });
+  it('声明目标指向当前场景的有状态对象',()=>{
+    const next=structuredClone(ruinsFieldTrip);
+    const first=next.locations[0].scenes[0];
+    const broken={...next,locations:[{...next.locations[0],scenes:[{...first,goal:{...first.goal,targets:['other-scene']}},...next.locations[0].scenes.slice(1)]},...next.locations.slice(1)]};
+    expect(()=>verify(broken)).toThrow('locations[0].scenes[0].goal.targets');
+  });
+  it('未知行为不能由引擎猜测；错误路径指向牌中动作',()=>{
+    const next=structuredClone(ruinsFieldTrip);
+    const broken={...next,cards:[{...next.cards[0],actions:[{type:'sideQuest',target:'selected'}]},...next.cards.slice(1)]};
+    expect(()=>verify(broken)).toThrow('cards[0].actions[0].type');
+  });
+  it('奖励不能引用账户背包或任意外部物品',()=>{
+    const next=structuredClone(ruinsFieldTrip);
+    const first=next.locations[0].scenes[0], [gate,crate]=first.units;
+    const broken={...next,locations:[{...next.locations[0],scenes:[{...first,units:[gate,{...crate,finds:[{id:'base:item:credit',count:1}]}]},...next.locations[0].scenes.slice(1)]},...next.locations.slice(1)]};
+    expect(()=>verify(broken)).toThrow('locations[0].scenes[0].units[1].finds[0].id');
+  });
+});
+
+describe('牌来源',()=>{
+  it('固有与已装备的同一张牌合并；移除装备保留其他来源',()=>{
+    const equipped=resolveTripCardSources(ruinsFieldTrip,{characterId:'shiroko',learnedSkillIds:[],equippedGear:[
+      {id:'base:gear:defense-vest',name:'防御装备'},
+      {id:'base:gear:attack-hat',name:'攻击装备'},
+    ]});
+    const unequipped=resolveTripCardSources(ruinsFieldTrip,{characterId:'shiroko',learnedSkillIds:[],equippedGear:[]});
+    expect(equipped.cards.filter(id=>id==='cover')).toEqual(['cover']);
+    expect(equipped.sources.cover).toBe('固有 / 装备 · 防御装备');
+    expect(unequipped.sources.cover).toBe('固有');
+    expect(equipped.cards).toContain('quick-shot');
+    expect(unequipped.cards).not.toContain('quick-shot');
+    expect(unequipped.cards).toContain('aim-shot');
+    expect(unequipped.cards).not.toContain('deep-inspect');
+  });
+});

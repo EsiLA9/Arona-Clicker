@@ -1,9 +1,12 @@
+import type { FieldTripDef } from './field-trip';
 import type { Character } from '../../engine/types/ids';
 import type { TagRef } from '../../engine/core/tag';
 import type { GameplayMapEffectProgramDef, GameplayMapEncounterLocalsDef, GameplayMapEffectConditionDef } from './gameplay-map-effects';
 
 /** Static Gameplay B map content. Node, edge, and action IDs are local to this map. */
 export interface GameplayMapDef {
+  /** Sequential Gameplay-B encounter route. Legacy graph fields retire with the old execution path. */
+  readonly fieldTrip?: FieldTripDef;
   /** Stable three-part Datapack identity using the `map` entity type. */
   readonly id: string;
   /** Player-facing map name. */

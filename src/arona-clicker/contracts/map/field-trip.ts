@@ -1,0 +1,38 @@
+import type { TripEffectKind, TripFinish, TripOutcome, TripUnitKind, TripUnitDef } from '../../../data-services/contracts/field-trip';
+
+/** A seat is resolved from owned students on departure, not a reference to mutable global stats. */
+export interface FieldTripSeat {
+  characterId:string; variantId:string; name:string; portrait?:string; level?:number;
+  cards?:readonly string[]; sources?:Readonly<Record<string,string>>; stats?:readonly number[];
+}
+export interface FieldTripActor {
+  id:string; specId:string; side:'party'|'opponent'; kind:TripUnitKind|'scenery'; name:string; description?:string; portrait?:string;
+  meter:string; energy:string; hp:number; maxHp:number; sCost:number; capacity:number; regen:number;
+  speed:number; defense:number; shield:number; weakness:number; retired:boolean;
+  finish:TripFinish; receives:TripEffectKind[]; trait?:TripUnitDef['trait']; traitUsed:boolean;
+}
+export interface FieldTripChoice {
+  actionId:string; name:string; description:string; cost:number; gain:number; targets:string[]; waste:boolean; source:string;
+}
+export interface FieldTripCard {
+  id:string; ownerId:string; actionId:string; name:string; description:string; kind:'normal'|'skill'|'intent'|'wait';
+  cost:number; gain:number; effect?:TripEffectKind; source:string; level?:number; priority:number; speed:number;
+  targetId:string|null; targets:string[]; retarget:boolean; replacements:FieldTripChoice[];
+}
+export interface FieldTripFlow {id:string; text:string; speaker?:string}
+export interface TripReading {hp:number;sCost:number; shield:number;weakness:number;retired:boolean}
+export interface FieldTripActionStep {
+  cardId:string; ownerId:string; targetId?:string; name:string; text:string; flowId:string; status:'executed'|'standby'|'skipped';
+  changes:{id:string;before:TripReading;after:TripReading}[]; finds?:{id:string;name:string;count:number}[]; retired?:string[];
+}
+export interface FieldTripRoundReceipt {
+  revision:number; sceneId:string; round:number; steps:FieldTripActionStep[]; outcome?:TripOutcome;
+}
+export interface FieldTripRun {
+  version:1; runId:string; mapId:string; party:FieldTripSeat[]; seed:number; rngCursor:number; revision:number; step:number;
+  status:'inProgress'|'success'|'failure'; phase:'ready'|'continue'|'won'|'lost';
+  locationId:string; locationName:string; sceneId:string; sceneName:string; objective:string; round:number;
+  actors:FieldTripActor[]; hand:FieldTripCard[]; flow:FieldTripFlow[]; lastRound:FieldTripRoundReceipt|null;
+  items:{id:string;name:string;count:number}[]; finds:string[]; outcomes:{sceneId:string;outcome:TripOutcome}[];
+  exerciseReturn?:{id:string;hp:number;sCost:number}[];
+}

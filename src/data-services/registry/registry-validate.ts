@@ -1,3 +1,4 @@
+import { validateFieldTrip } from '../validation/field-trip';
 import { RegistryError } from '../validation/registry-error';
 import { isRecord } from '../validation/plain-record';
 import { validateMapTopologies, validateMapRunContent } from '../validation/gameplay-map-definition';
@@ -291,6 +292,10 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
   checkEntityIds(dp.spots, 'spot', 'Spot');
   checkEntityIds(dp.maps, 'map', 'Map');
   checkExpectedEntityType(dp.maps, 'map', 'Map');
+  const fieldTripCharacters = new Set([...(context.characterIds ?? []), ...(dp.characters ?? []).map(character=>character.id)]);
+  for (const map of dp.maps ?? []) if (map.fieldTrip !== undefined) {
+    validateFieldTrip(map.fieldTrip, `Map "${map.id}" fieldTrip`, fieldTripCharacters);
+  }
   validateMapTopologies(dp.maps);
   validateMapRunContent(
     dp.maps,

@@ -1,0 +1,69 @@
+import type {FieldTripDef,TripUnitDef,TripEffectKind,TripUnitKind,TripFinish} from '../../../data-services/contracts/field-trip';
+import type {FieldTripRun,FieldTripSeat,FieldTripActor} from '../../contracts/map/field-trip';
+import {dealHand,guardRevision,sceneAt} from './field-trip-hand';
+import {addLine,findItems,grantTrait,resolveFieldRound} from './field-trip-round';
+export {chooseFieldTripTarget,chooseFieldTripCard} from './field-trip-hand';
+export {checkFieldTripSave} from './field-trip-save';
+
+const kindDefaults:Record<TripUnitKind,[string,string,TripFinish,TripEffectKind[]]>={
+  student:['生命','技力','击退',['伤害','护盾','治疗量']],enemy:['耐久','能量','击退',['伤害','观察力']],
+  openable:['阻碍','机关余力','打开',['伤害','调查力','观察力']],information:['待查信息','处理余力','查明',['调查力','观察力']],
+  doubt:['疑虑','回应余力','释疑',['说服力','观察力']],exercise:['训练目标','专注','恢复满',['伤害','调查力','观察力','说服力']]
+};
+function makeActor(s:TripUnitDef|undefined,id:string,specId:string,name:string,side:FieldTripActor['side']):FieldTripActor{
+  const k=s?.kind??'openable',[meter,energy,finish,receives]=kindDefaults[k];
+  return {id,specId,name,side,kind:s?.kind??'scenery',hp:s?.hp??0,maxHp:s?.hp??0,sCost:s?.sCost??0,capacity:s?.capacity??s?.sCost??0,
+    meter:s?.meter??meter,energy:s?.energy??energy,finish:s?.finish??finish,receives:[...s?.receives??receives],regen:s?.regen??0,
+    defense:s?.defense??0,speed:s?.speed??6,shield:0,weakness:0,retired:false,trait:s?.trait,traitUsed:false};
+}
+function enter(def:FieldTripDef,r:FieldTripRun,first:boolean):void{
+  const s=sceneAt(def,r),party=r.actors.filter(a=>a.side==='party');
+  for(const a of party){const saved=r.exerciseReturn?.find(b=>b.id===a.id);
+    if(saved){a.hp=saved.hp;a.sCost=saved.sCost;a.retired=a.hp===0;}
+    a.shield=a.weakness=0;a.traitUsed=false;
+  }
+  if(s.exercise){r.exerciseReturn=party.map(a=>({id:a.id,hp:a.hp,sCost:a.sCost}));
+    for(const a of party)if(!a.retired){a.hp=a.maxHp;a.sCost=Math.min(a.capacity,def.party.unit.sCost??0);}
+  }else delete r.exerciseReturn;
+  const objects=s.units.map(d=>({...makeActor(d.unit,JSON.stringify([s.id,d.id]),d.id,d.name,'opponent'),description:d.description}));
+  r.actors=party.concat(objects);r.objective=s.objective;r.sceneName=s.name;r.round=1;r.hand=[];addLine(r,s.line,party.find(a=>!a.retired)?.name);
+  const found=findItems(r,def,JSON.stringify([s.id]),s.finds);for(const f of found)addLine(r,'发现「'+f.name+'」 ×'+f.count);
+  if(s.entryBenefit&&r.outcomes.some(o=>o.sceneId===s.entryBenefit!.after&&o.outcome==='success')){
+    const t=objects.find(o=>o.specId===s.entryBenefit!.target);
+    if(t){t.hp=Math.max(1,t.hp-s.entryBenefit.reduce);addLine(r,s.entryBenefit.text);}
+  }
+  for(const a of r.actors){
+    if(!first&&a.side==='party'&&!s.exercise&&!a.retired)a.sCost=Math.min(a.capacity,a.sCost+a.regen);
+    const msg=grantTrait(a,'enter');if(msg)addLine(r,a.name+'：'+msg);
+  }
+  if(s.goal.kind==='end'){r.status='success';r.phase='won';return;}
+  r.phase='ready';dealHand(def,r);
+}
+export function beginFieldTrip(def:FieldTripDef,mapId:string,runId:string,party:readonly FieldTripSeat[],seed:number):FieldTripRun {
+  if(!mapId||!runId||!Number.isSafeInteger(seed)||seed<0||seed>0xffff_ffff||party.length<1||party.length>3||
+    party.some(s=>!s.characterId||!s.variantId||!s.name)||new Set(party.map(p=>p.characterId)).size!==party.length)throw Error('请选择一至三名不同的已拥有学生。');
+  const loc=def.locations[0],s=loc?.scenes[0];if(!s)throw Error('这条路线没有可进入的地点。');
+  const r:FieldTripRun={version:1,mapId,runId,party:structuredClone([...party]),seed,rngCursor:0,revision:0,step:0,status:'inProgress',phase:'ready',
+    locationId:loc.id,locationName:loc.name,sceneId:s.id,sceneName:s.name,objective:s.objective,round:1,actors:[],hand:[],items:[],flow:[],lastRound:null,finds:[],outcomes:[]};
+  r.actors=party.map(p=>({...makeActor(def.party.unit,'party:'+p.characterId,p.characterId,p.name,'party'),portrait:p.portrait}));
+  enter(def,r,true);return r;
+}
+export function advanceFieldTrip(def:FieldTripDef,run:FieldTripRun,revision:number):FieldTripRun{
+  guardRevision(run,revision);
+  const r=structuredClone(run),s=sceneAt(def,r);
+  if(r.phase==='continue'){
+    const li=def.locations.findIndex(l=>l.id===r.locationId),loc=def.locations[li],si=loc.scenes.findIndex(x=>x.id===r.sceneId);
+    const nextLoc=si+1<loc.scenes.length?loc:def.locations[li+1],next=nextLoc===loc?loc.scenes[si+1]:nextLoc?.scenes[0];
+    if(!next)throw Error('路线末端缺少结束场景。');
+    r.locationId=nextLoc.id;r.locationName=nextLoc.name;r.sceneId=next.id;r.lastRound=null;r.revision++;r.step++;
+    enter(def,r,false);return r;
+  }
+  const result=resolveFieldRound(r,s,def);r.lastRound=result;r.step++;r.revision++;
+  if(result.outcome){r.outcomes.push({sceneId:s.id,outcome:result.outcome});
+    const branch=s.successBranch,alternative=branch&&r.actors.some(a=>a.side==='opponent'&&a.specId===branch.target&&a.retired);
+    addLine(r,(result.outcome==='success'?(alternative?branch.text:s.success):result.outcome==='timeout'?s.timeout:s.failure)
+        ??(result.outcome==='success'?'可以继续前进。':result.outcome==='timeout'?'时间到了，队伍从旁边通过。':'调查队退出了现场。'));
+    r.phase=result.outcome==='failure'?'lost':'continue';if(r.phase==='lost')r.status='failure';r.hand=[];
+  }else{r.round++; for(const a of r.actors)if(!a.retired)a.sCost=Math.min(a.capacity,a.sCost+a.regen);dealHand(def,r);}
+  return r;
+}
