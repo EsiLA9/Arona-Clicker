@@ -1,0 +1,169 @@
+diff --git a/src/ui/components/inventory/inventory-workspace.ts b/src/ui/components/inventory/inventory-workspace.ts
+index 6a76837..22a034f 100644
+--- a/src/ui/components/inventory/inventory-workspace.ts
++++ b/src/ui/components/inventory/inventory-workspace.ts
+@@ -65,6 +65,7 @@ function renderNavigation(ctx: UIContext, state: InventoryWorkspaceState, rows:
+       </div></div>
+       <label class="inventory-select-field"><span class="eyebrow">稀有度</span><select data-inventory-rarity>${(['all', 'common', 'rare', 'epic', 'legendary'] as const).map(value => `<option value="${value}" ${state.rarityFilter === value ? 'selected' : ''}>${value === 'all' ? '全部' : RARITY_LABELS[value]}</option>`).join('')}</select></label>
+       <label class="inventory-select-field"><span class="eyebrow">使用状态</span><select data-inventory-usability>${(['all', 'usable', 'unusable'] as const).map(value => `<option value="${value}" ${state.usabilityFilter === value ? 'selected' : ''}>${value === 'all' ? '全部' : value === 'usable' ? '可使用' : '当前不可用'}</option>`).join('')}</select></label>
++      <label class="inventory-owned-toggle"><input type="checkbox" data-inventory-duplicates-only ${state.duplicatesOnly?'checked':''}><span>At least two</span></label>
+       <label class="inventory-owned-toggle"><input type="checkbox" data-inventory-owned-only ${state.ownedOnly ? 'checked' : ''}><span>仅显示已持有</span></label>
+       <button type="button" class="toolbar-button inventory-clear-button" data-inventory-clear>清除筛选</button>
+     </div>`;
+diff --git a/src/ui/components/inventory/next-inventory-page.ts b/src/ui/components/inventory/next-inventory-page.ts
+index d404ff3..81a2337 100644
+--- a/src/ui/components/inventory/next-inventory-page.ts
++++ b/src/ui/components/inventory/next-inventory-page.ts
+@@ -45,6 +45,7 @@ function renderLeft(ctx:UIContext,w:InventoryWorkspaceState,r:InventoryQueryResu
+       <details data-next-inventory-secondary><summary>更多筛选与排序</summary><div class="next-inventory-secondary">
+         <label>品质<select data-inventory-rarity>${selectOptions(rarities,w.rarityFilter)}</select></label>
+         <label>使用状态<select data-inventory-usability>${selectOptions(usability,w.usabilityFilter)}</select></label>
++        <label class="next-inventory-check"><input type="checkbox" data-inventory-duplicates-only ${w.duplicatesOnly?'checked':''}> At least two</label>
+         <label class="next-inventory-check"><input type="checkbox" data-inventory-owned-only ${w.ownedOnly?'checked':''}> 仅显示持有物品</label>
+         <label>排序<select data-inventory-sort>${selectOptions(sorts,w.sortMode)}</select></label>
+         <div class="next-inventory-inline"><button type="button" class="next-area-small" data-inventory-sort-direction><span>${w.sortDirection==='asc'?'升序 ↑':'降序 ↓'}</span></button><button type="button" class="next-area-small" data-inventory-reset-order><span>恢复排序</span></button></div>
+@@ -88,7 +89,7 @@ function renderDetail(ctx:UIContext,w:InventoryWorkspaceState,row?:InventoryRow)
+      ${w.sortMode==='custom'?'<div class="next-inventory-inline"><button type="button" class="next-area-small" data-next-inventory-move="up"><span>向前移</span></button><button type="button" class="next-area-small" data-next-inventory-move="down"><span>向后移</span></button></div>':''}
+     </article>`;
+ }
+-const queryKey=(w:InventoryWorkspaceState)=>JSON.stringify([w.query,w.typeFilter,w.rarityFilter,w.usabilityFilter,w.ownedOnly]);
++const queryKey=(w:InventoryWorkspaceState)=>JSON.stringify([w.query,w.typeFilter,w.rarityFilter,w.usabilityFilter,w.ownedOnly,w.duplicatesOnly]);
+ export function renderNextInventoryPage(ctx:UIContext,state:InventoryPageState):string{
+   const {workspace:w,rows:r,selected}=project(ctx,state);
+   return `<main class="next-area-page next-inventory-page" data-next-inventory-page data-next-inventory-query-key="${ctx.escapeHtml(queryKey(w))}">
+@@ -132,6 +133,8 @@ export function refreshNextInventoryPage(root:HTMLElement,ctx:UIContext,update:N
+   // attribute alone cannot restore the filter when clear resets its state.
+   const owned=live.querySelector<HTMLInputElement>('[data-inventory-owned-only]');
+   if(owned&&owned.checked!==w.ownedOnly)owned.checked=w.ownedOnly;
++  const duplicates=live.querySelector<HTMLInputElement>('[data-inventory-duplicates-only]');
++  if(duplicates&&duplicates.checked!==w.duplicatesOnly)duplicates.checked=w.duplicatesOnly;
+   const result=root.querySelector('[data-next-inventory-result]')!,resultText=r.counts.resultKinds+' 种 · '+ctx.formatNumber(r.counts.resultCount)+' 件';
+   if(result.textContent!==resultText)result.textContent=resultText;
+   const scroll=root.querySelector<HTMLElement>('[data-next-inventory-scroll]')!,grid=root.querySelector<HTMLElement>('[data-next-inventory-grid]')!;
+diff --git a/src/ui/pages/inventory-actions.ts b/src/ui/pages/inventory-actions.ts
+index b9689dc..4915fab 100644
+--- a/src/ui/pages/inventory-actions.ts
++++ b/src/ui/pages/inventory-actions.ts
+@@ -38,6 +38,7 @@ function inventoryOrder(ctrl: InventoryActionPort, state: InventoryWorkspaceStat
+     rarityFilter: 'all',
+     usabilityFilter: 'all',
+     ownedOnly: false,
++    duplicatesOnly: false,
+     query: '',
+     sortMode: 'name',
+     sortDirection: 'asc',
+@@ -123,7 +124,7 @@ export function bindNextInventoryActions(ctrl:InventoryActionPort,root:HTMLEleme
+     else if(el.dataset.inventorySelect){if(state.selectedItemId!==el.dataset.inventorySelect){state.selectedItemId=el.dataset.inventorySelect;ctrl.render();}}
+     else if(el.dataset.inventoryUse)confirmInventoryUse(ctrl,root,el.dataset.inventoryUse,el);
+     else if(el.hasAttribute('data-inventory-clear')){
+-      state.typeFilter='all';state.rarityFilter='all';state.usabilityFilter='all';state.ownedOnly=true;state.query='';ctrl.render();
++      state.typeFilter='all';state.rarityFilter='all';state.usabilityFilter='all';state.ownedOnly=true;state.duplicatesOnly=false;state.query='';ctrl.render();
+     }else if(el.hasAttribute('data-inventory-sort-direction')){state.sortDirection=state.sortDirection==='asc'?'desc':'asc';ctrl.render();}
+     else if(el.hasAttribute('data-inventory-reset-order')){state.customOrder=[];state.sortMode='custom';state.sortDirection='asc';ctrl.render();}
+     else if(el.dataset.nextInventoryMove&&state.selectedItemId)moveInventoryItem(ctrl,state.selectedItemId,el.dataset.nextInventoryMove==='up'?'up':'down');
+@@ -136,6 +137,7 @@ export function bindNextInventoryActions(ctrl:InventoryActionPort,root:HTMLEleme
+     const el=select(event);if(!valid(el))return;
+     const state=inventoryWorkspace(ctrl);
+     if(el instanceof HTMLInputElement&&el.hasAttribute('data-inventory-owned-only'))state.ownedOnly=el.checked;
++    else if(el instanceof HTMLInputElement&&el.hasAttribute('data-inventory-duplicates-only'))state.duplicatesOnly=el.checked;
+     else if(el instanceof HTMLSelectElement){
+       if(el.hasAttribute('data-inventory-rarity'))state.rarityFilter=el.value as InventoryWorkspaceState['rarityFilter'];
+       else if(el.hasAttribute('data-inventory-usability'))state.usabilityFilter=el.value as InventoryWorkspaceState['usabilityFilter'];
+@@ -187,6 +189,11 @@ function bindInventoryWorkspaceActions(ctrl: InventoryActionPort, scope: ParentN
+     inventoryWorkspace(ctrl).selectedItemId = null;
+     ctrl.render();
+   });
++  scope.querySelector<HTMLInputElement>('[data-inventory-duplicates-only]')?.addEventListener('change', event => {
++    inventoryWorkspace(ctrl).duplicatesOnly=(event.currentTarget as HTMLInputElement).checked;
++    inventoryWorkspace(ctrl).selectedItemId=null;
++    ctrl.render();
++  });
+   scope.querySelector<HTMLInputElement>('[data-inventory-owned-only]')?.addEventListener('change', event => {
+     inventoryWorkspace(ctrl).ownedOnly = (event.currentTarget as HTMLInputElement).checked;
+     inventoryWorkspace(ctrl).selectedItemId = null;
+@@ -208,6 +215,7 @@ function bindInventoryWorkspaceActions(ctrl: InventoryActionPort, scope: ParentN
+     state.rarityFilter = 'all';
+     state.usabilityFilter = 'all';
+     state.ownedOnly = true;
++    state.duplicatesOnly = false;
+     state.query = '';
+     state.selectedItemId = null;
+     ctrl.render();
+diff --git a/src/ui/utilities/inventory-view.ts b/src/ui/utilities/inventory-view.ts
+index 402c8f3..d9f7bba 100644
+--- a/src/ui/utilities/inventory-view.ts
++++ b/src/ui/utilities/inventory-view.ts
+@@ -10,6 +10,7 @@ export interface InventoryWorkspaceState {
+   rarityFilter: InventoryRarityFilter;
+   usabilityFilter: InventoryUsabilityFilter;
+   ownedOnly: boolean;
++  duplicatesOnly: boolean;
+   query: string;
+   sortMode: InventorySortMode;
+   sortDirection: 'asc' | 'desc';
+@@ -51,6 +52,7 @@ export function createInventoryWorkspaceState(): InventoryWorkspaceState {
+     rarityFilter: 'all',
+     usabilityFilter: 'all',
+     ownedOnly: true,
++    duplicatesOnly: false,
+     query: '',
+     sortMode: 'custom',
+     sortDirection: 'asc',
+@@ -118,6 +120,7 @@ export function deriveInventoryRows(
+ 
+   const query = options.query.trim().toLocaleLowerCase();
+   const rows = allRows.filter(row => {
++    if (options.duplicatesOnly && row.count < 2) return false;
+     if (options.typeFilter !== 'all' && row.type !== options.typeFilter) return false;
+     if (options.rarityFilter !== 'all' && row.rarity !== options.rarityFilter) return false;
+     if (options.usabilityFilter === 'usable' && !row.usable) return false;
+diff --git a/tests/ui/workspace/extension-inventory-filter.test.ts b/tests/ui/workspace/extension-inventory-filter.test.ts
+new file mode 100644
+index 0000000..5d55d19
+--- /dev/null
++++ b/tests/ui/workspace/extension-inventory-filter.test.ts
+@@ -0,0 +1,44 @@
++// @vitest-environment happy-dom
++import {expect,it} from 'vitest';
++import {GameInstance} from '../../../src/arona-clicker/runtime/runtime-game-instance';
++import {defaultDatapack} from '../../../src/arona-clicker/content/default-datapack';
++import {UIController} from '../../../src/ui/controller/controller';
++import '../../../src/ui/runtime/service-definitions';
++
++const drink='base:item:energy_drink',note='base:item:field_note';
++it('selects and clears the duplicate filter in Next, reprojects committed item changes and preserves it in Legacy',()=>{
++  localStorage.clear();
++  const game=new GameInstance();game.init([structuredClone(defaultDatapack)]);
++  game.inits.startNewGame('base:init:schale_office');game.storyService.resetPlayback();
++  const host=document.body.appendChild(document.createElement('main')),ui=new UIController(game,host);
++  const q=<T extends HTMLElement=HTMLElement>(selector:string)=>{const result=host.querySelector<T>(selector);expect(result,selector).not.toBeNull();return result!;};
++  const grant=(id:string)=>expect(game.items.giveItem(id,1)).toMatchObject({status:'committed'});
++  const cell=(id:string)=>host.querySelector('[data-inventory-item-id="'+id+'"]');
++  try{
++    ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
++    // Use a known clean count without bypassing the engine's real item commands.
++    grant(drink);grant(drink);grant(note);
++    expect(game.state.inventory[drink]).toBe(2);expect(game.state.inventory[note]).toBe(1);
++    q('[data-next-game-hud] [data-service="inventory"]').click();
++    q<HTMLDetailsElement>('[data-next-inventory-secondary]').open=true;
++    const duplicate=q<HTMLInputElement>('[data-inventory-duplicates-only]');
++    expect(cell(drink)).not.toBeNull();expect(cell(note)).not.toBeNull();
++    duplicate.click();expect(duplicate.checked).toBe(true);
++    expect(cell(drink)).not.toBeNull();expect(cell(note)).toBeNull();
++    grant(note);ui.render();expect(game.state.inventory[note]).toBe(2);expect(cell(note)).not.toBeNull();
++    q('[data-inventory-select="'+drink+'"]').click();
++    q('[data-inventory-use="'+drink+'"]').click();
++    document.querySelector<HTMLElement>('[data-modal-action="confirm-inventory-use"]')!.click();
++    expect(game.state.inventory[drink]).toBe(1);expect(cell(drink)).toBeNull();
++    expect(ui.panelState.inventoryWorkspace?.duplicatesOnly).toBe(true);
++    q('[data-next-inventory-left] [data-inventory-clear]').click();
++    expect(q<HTMLInputElement>('[data-inventory-duplicates-only]')).toBe(duplicate);
++    expect(duplicate.checked).toBe(false);expect(cell(drink)).not.toBeNull();
++    duplicate.click();ui.requestThemePipeline(false);ui.navigateToService('inventory');ui.render();
++    expect(q<HTMLInputElement>('[data-inventory-duplicates-only]').checked).toBe(true);
++    expect(cell(drink)).toBeNull();
++    q('[data-inventory-clear]').click();
++    expect(q<HTMLInputElement>('[data-inventory-duplicates-only]').checked).toBe(false);
++    expect(cell(drink)).not.toBeNull();
++  }finally{ui.destroy();game.dispose();host.remove();localStorage.clear();}
++});

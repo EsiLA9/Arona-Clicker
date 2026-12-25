@@ -54,6 +54,7 @@
 !/prototypes/afterclass/index.html
 !/prototypes/afterclass/*.ts
 !/prototypes/afterclass/style.css
+!/prototypes/afterclass/attributes.css
 /tests/*
 !/tests/setup.ts
 !/tests/data/

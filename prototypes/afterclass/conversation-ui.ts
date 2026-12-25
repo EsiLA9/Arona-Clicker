@@ -13,8 +13,8 @@ export function isContinuation(m:Msg,previous:Msg|undefined){
 export function renderMessage(m:Msg,index:number,all:Msg[],w:World,b:number){
  const j=m.who,me=j===3,continued=isContinuation(m,all[index-1])
  let html=''
- if(m.kind==='action'||m.kind==='area'||m.kind==='notice'){
-  html='<div class="notice">'+i(m.kind==='area'?'pin':m.kind==='action'?'star':'check')+esc(m.text)+'</div>'
+ if(m.kind==='action'||m.kind==='area'||m.kind==='notice'||m.kind==='find'){
+  html='<div class="notice">'+i(m.kind==='area'?'pin':m.kind==='action'?'star':m.kind==='find'?'bag':'check')+esc(m.text)+'</div>'
  }else if(m.kind==='summary'){
   html=button('summary',i('star')+esc(m.text)+i('right'),'slip')
  }else{
@@ -72,7 +72,10 @@ export function renderStoryInput(w:World,b:number){
  }
  if(p.beat.choices)return renderWaiting()
  const mark=actionMark(p.t.id,p.s.node)
- return button('press:'+p.token,'<span class="storyActor">'+i(symbols[mark])+'<small>'+esc(names[p.t.who])+'</small></span><span class="storyVerb">'+esc(p.beat.button??'继续')+'</span><span class="storyCount"'+(p.s.total===1?' hidden':'')+'><span class="storyMarks '+mark+'" aria-hidden="true">'+marks(p.s.total,p.s.done)+'</span><b class="tally">'+p.s.done+' / '+p.s.total+'</b></span><span class="inputMeter" style="width:'+(p.s.done/p.s.total*100)+'%"></span>','primary storyPress')
+ return clickControl('press:'+p.token,names[p.t.who],p.beat.button??'继续',mark,p.s.total,p.s.done)
+}
+export function clickControl(act:string,actor:string,verb:string,mark:Mark,total=1,done=0){
+ return button(act,'<span class="storyActor">'+i(symbols[mark])+'<small>'+esc(actor)+'</small></span><span class="storyVerb">'+esc(verb)+'</span><span class="storyCount"'+(total===1?' hidden':'')+'><span class="storyMarks '+mark+'" aria-hidden="true">'+marks(total,done)+'</span><b class="tally">'+done+' / '+total+'</b></span><span class="inputMeter" style="width:'+(done/total*100)+'%"></span>','primary storyPress')
 }
 export function updateStoryInput(el:HTMLElement,w:World){
  const p=prompt(w)

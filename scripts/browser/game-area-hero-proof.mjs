@@ -19,7 +19,7 @@ export async function runGameAreaHeroProof(api, {screenshot,prefer,openTheme}) {
       level:__ui.game.state.spotLevels['base:spot:credit_printer']??0,
       blocked:__ui.game.story.isBlockingMovement(),portal:document.querySelectorAll('[data-next-page-portal]').length,
       chat:!!document.querySelector('.chat-pane .chat-stream')||!!document.querySelector('.chat-stream'),
-      controls:document.querySelectorAll('[data-send]').length,areaPage:!!root?.querySelector('[data-next-area-page]')||!!root?.matches('[data-next-area-page]')};
+      controls:document.querySelectorAll('[data-send]').length,mapPage:!!root?.querySelector('[data-next-area-map-page]')||!!root?.matches('[data-next-area-map-page]'),areaPage:!!root?.querySelector('[data-next-area-page]')||!!root?.matches('[data-next-area-page]')};
   })()`);
   const expect=async (kind,renderer='next',preference='next',area)=>{
     await wait(async()=>{const s=await state();return s.route.kind===kind&&s.renderer===renderer&&s.preference===preference&&(!area||s.area===area);},
@@ -28,7 +28,7 @@ export async function runGameAreaHeroProof(api, {screenshot,prefer,openTheme}) {
     const s=await state();
     assert.equal(await evaluate('document.documentElement.hasAttribute("data-theme-next")'),false,'global Next scanner leaked into pages');
     if(renderer==='next'){
-      assert.ok(s.areaPage,'Next game/area page did not mount its own renderer');
+      assert.ok(kind==='area-map'?s.mapPage:s.areaPage,'Next page did not mount its own renderer: '+kind);
       assert.ok(Math.abs(s.pageHeight-s.viewport.height)<2,'area renderer does not fill the viewport');
       assert.ok(s.document.height<=s.viewport.height+1&&s.document.width<=s.viewport.width+1,'area renderer makes the document scroll');
       assert.equal(s.columns.length,3);
@@ -148,11 +148,13 @@ export async function runGameAreaHeroProof(api, {screenshot,prefer,openTheme}) {
   await clickVisible(areaButton(main));
   await expect('area','next','next',main);
   const toolbar=await evaluate(`(()=>{const rect=s=>document.querySelector(s)?.getBoundingClientRect().toJSON();
-    return {contacts:rect('[data-workspace-navigation=contacts]'),back:rect('[data-area-workspace-leave]'),map:rect('[data-next-area-center] [data-area-map-open]'),column:rect('[data-next-area-center]'),
+    return {contacts:rect('[data-workspace-navigation=contacts]'),back:rect('[data-area-workspace-leave]'),map:rect('[data-next-area-center] [data-area-map-open]'),column:rect('[data-next-area-center]'),mast:rect('.next-area-mast'),
       skew:getComputedStyle(document.querySelector('[data-area-workspace-leave]'),'::before').transform};})()`);
   assert.ok(Math.abs(toolbar.back.top-toolbar.contacts.top)<1&&Math.abs(toolbar.map.top-toolbar.contacts.top)<1,'Area mast actions do not align with contacts');
   assert.ok(Math.abs(toolbar.back.height-toolbar.contacts.height)<1&&Math.abs(toolbar.map.height-toolbar.contacts.height)<1,'Area mast actions have different height');
-  assert.ok(toolbar.back.left-toolbar.column.left<15&&toolbar.column.right-toolbar.map.right<15,'Area mast actions are not paired at the opposite corners');
+  // Mast is inside the scrolling center column, whose scrollbar can occupy real width.
+  const leftInset=toolbar.back.left-toolbar.mast.left,rightInset=toolbar.mast.right-toolbar.map.right;
+  assert.ok(Math.abs(leftInset-10)<1&&Math.abs(rightInset-10)<1&&Math.abs(leftInset-rightInset)<1,'Area mast actions are not paired at opposite mast corners: '+JSON.stringify({leftInset,rightInset,toolbar}));
   assert.ok(Math.abs(Number(toolbar.skew.split(',')[2])+Math.tan(7*Math.PI/180))<.001,'Area mast button is not right-slanted 7 degrees');
   await screenshot('area-04-detail',{...await state(),toolbar});
   // Names focus, never purchase. Test actual purchase separately.
@@ -160,7 +162,7 @@ export async function runGameAreaHeroProof(api, {screenshot,prefer,openTheme}) {
   await focus(printer);
   await wait(()=>visible('[data-next-spot-back]'),'facility focus did not expand the area detail');
   const viewed=await expect('area','next','next',main);
-  assert.ok(await visible('.next-area-spot-detail [data-ui-spot-card='+JSON.stringify(printer)+']'),'wrong facility detail');
+  assert.ok(await visible('.next-area-spot-detail[data-next-detail-id='+JSON.stringify(printer)+']'),'wrong facility detail');
   assert.equal(viewed.level,old.level,'opening a facility implicitly bought it');
   await screenshot('area-05-facility-focus',viewed);
   assert.equal(viewed.level,2,'facility focus changed purchased level');
@@ -192,14 +194,14 @@ export async function runGameAreaHeroProof(api, {screenshot,prefer,openTheme}) {
   await expect('area','next','next',main);
   const map='[data-area-map-open='+JSON.stringify(main)+']';
   await clickVisible(map);
-  await expect('area-map','legacy','next',main);
+  await expect('area-map','next','next',main);
   await screenshot('area-11-real-map',await state());
   await clickVisible('[data-area-map-action=close]');
   await wait(async()=>{const s=await state();return s.renderer==='next'&&s.area===main&&s.route.kind!=='area-map';},'closing map did not restore source');
   await screenshot('area-12-map-return',await state());
   if((await state()).route.kind==='game')await clickVisible(areaButton(main));
   await clickVisible(map);
-  await expect('area-map','legacy','next',main);
+  await expect('area-map','next','next',main);
   await clickVisible('[data-area-map-node=schale_library] .area-map-node__point');
   await clickVisible('[data-area-map-action=travel][data-area-map-travel-node=schale_library]');
   await wait(async()=>{const s=await state();return s.renderer==='next'&&s.area===library&&s.route.kind!=='area-map';},'map travel to library did not commit');

@@ -1,0 +1,204 @@
+diff --git a/src/ui/story-editor/view.ts b/src/ui/story-editor/view.ts
+--- a/src/ui/story-editor/view.ts
++++ b/src/ui/story-editor/view.ts
+@@ -267,6 +267,7 @@
+   readonly pools?: readonly WorkingPoolView[];
+   readonly name: string;
+   readonly publicDescription?: string;
++  readonly extra?: unknown;
+   readonly openingTitle?: string;
+   readonly saveLabel?: string;
+   readonly triggerCondition?: unknown;
+@@ -314,6 +315,7 @@
+     ${working ? `<label class="editor-author-property">公开简介<textarea data-editor-key="working-description" data-story-working-field="publicDescription"${!working.located || state.storageBlocked ? ' readonly' : ''}>${e(working.publicDescription ?? '')}</textarea></label>`
+       : renderPublicDescriptionField(ctx, draft, '$document', ['publicDescription'], draft.document.publicDescription, readOnly,
+         '同 Mod 的关联入口未填写简介时，可在入口可见且名称已揭示后使用这段简介。')}
++    ${working ? `<label class="editor-author-property">Extra (JSON dict)<textarea data-editor-key="working-extra" data-story-working-field="extra"${!working.located || state.storageBlocked ? ' readonly' : ''}>${e(working.extra === undefined ? '' : JSON.stringify(working.extra, null, 2))}</textarea></label>` : ''}
+     <label>所属世界线<select data-editor-key="story-init" data-editor-field="story-init"${(state.storageBlocked || Boolean(state.readOnlyReason)) ? ' disabled' : ''}>
+       <option value=""${draft.document.initId ? '' : ' selected'}>其他</option>
+       ${draft.document.initId && !ctx.game.registry.inits.has(draft.document.initId) ? `<option value="${e(draft.document.initId)}" selected>${e(draft.document.initId)}（未载入）</option>` : ''}
+diff --git a/src/ui/story-editor/document-projection.ts b/src/ui/story-editor/document-projection.ts
+--- a/src/ui/story-editor/document-projection.ts
++++ b/src/ui/story-editor/document-projection.ts
+@@ -136,6 +136,7 @@
+       ? workingPoolLinks(this.authoringProjectIndex, working.copies, working.id, poolContext.poolKeys, this.state.storageBlocked) : [];
+     const view = sourceCopy && { pools, name: typeof fields?.name === 'string' ? fields.name : sourceCopy.id,
+       publicDescription: typeof fields?.publicDescription === 'string' ? fields.publicDescription : undefined,
++      extra: fields?.extra,
+       openingTitle: typeof fields?.openingTitle === 'string' ? fields.openingTitle : undefined,
+       saveLabel: workingSave ? authorViewSaveLabel(workingSave) : undefined,
+       triggerCondition: sourceCopy.kind === 'entry' ? fields?.triggerCondition : undefined,
+diff --git a/src/ui/story-editor/binding-document.ts b/src/ui/story-editor/binding-document.ts
+--- a/src/ui/story-editor/binding-document.ts
++++ b/src/ui/story-editor/binding-document.ts
+@@ -1,4 +1,5 @@
+ import type { StoryDraft, StoryEditorState } from './model';
++import { createStoryProjectionReader } from '../../data-services/authoring/story-projection-reader';
+ import { currentAuthoringDraft, composer } from './model';
+ import { storyNodeBodyPath } from './property-model';
+ import { valueAt,setValueAt } from './structured-value';
+@@ -124,6 +125,29 @@
+         return true;
+       }
+       const field = target.dataset.storyWorkingField;
++      if (field === 'extra') {
++        if (event.type !== 'change') return true;
++        const working = ports.readWorkingTarget();
++        if (!working || working.row.table !== 'stories' || ports.state.storageBlocked) return true;
++        const { copies, copy, path, row } = working;
++        try {
++          const raw = target.value.trim();
++          if (raw) {
++            const value = JSON.parse(raw);
++            const fail = (path: string, message: string): never => { throw new Error(path + ': ' + message); };
++            if (value?.t !== 'dict') fail('extra', 'Story Extra requires a dict');
++            createStoryProjectionReader(value, undefined, fail).extraValue(value, 'extra');
++          }
++          ports.noteInput();
++          ports.changeWorkingDefinitions(copies, copy.recordId, copy.revision, [{
++            kind: 'field', table: row.table, path, id: row.id, field, raw, unset: !raw,
++          }]);
++        } catch (error) {
++          ports.report(error);
++          target.value = row.value.extra === undefined ? '' : JSON.stringify(row.value.extra, null, 2);
++        }
++        return true;
++      }
+       const nodeId = target.hasAttribute('data-story-working-node-body') ? target.dataset.storyBodyNode : undefined;
+       if (nodeId || field === 'name' || field === 'publicDescription' || field === 'openingTitle') {
+         ports.noteInput();
+diff --git a/tests/engineering-modularization/0998-story-extra-property.test.ts b/tests/engineering-modularization/0998-story-extra-property.test.ts
+new file mode 100644
+--- /dev/null
++++ b/tests/engineering-modularization/0998-story-extra-property.test.ts
+@@ -0,0 +1,130 @@
++// @vitest-environment happy-dom
++import 'fake-indexeddb/auto';
++import { Blob as NodeBlob } from 'node:buffer';
++import { IDBFactory } from 'fake-indexeddb';
++import { expect, it, vi } from 'vitest';
++import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
++import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
++import { readWorkingProject } from '../../src/data-services/datapack/working-copy';
++import { editorLayout } from '../../src/ui/workspace/editor-workspace';
++import { UIController } from '../../src/ui/controller/controller';
++
++it('edits existing Story Extra through the real author view with validation and version isolation', async () => {
++  vi.stubGlobal('Blob', NodeBlob);
++  const factory = new IDBFactory();
++  const store = new IndexedDbPackSnapshotStore('story-extra-proof', undefined, undefined, factory);
++  const peer = new IndexedDbPackSnapshotStore('story-extra-proof', undefined, undefined, factory);
++  const { game, library, configuration } = createAppRuntimeWithLibrary();
++  const root = document.body.appendChild(document.createElement('main'));
++  const old = editorLayout.state;
++  let ctrl: UIController | undefined;
++  try {
++    await game.restorePackManager(store);
++    await game.workingCopies.restore(store);
++    game.applyEnabledPacks();
++    const base = game.getRunningPackId('base')!;
++    const fork = await game.createAuthorEditingPack(base, 'story-extra-proof');
++    expect(fork.ok, fork.message).toBe(true);
++    const record = fork.packRecordId!;
++    const selected = await game.applyWorkspaceConfiguration({
++      enabledIds: library.configuration().enabledIds.map(id => id === base ? record : id),
++      order: library.configuration().order,
++    }, true);
++    expect(selected.ok, selected.message).toBe(true);
++    const initial = await game.openAuthoringWorkingView(record);
++    const project = await readWorkingProject(initial);
++    expect(project.status).toBe('complete');
++    const story = project.definitions.find(row => row.table === 'stories')!;
++    const sid = (story.value as { id: string }).id;
++    game.retireLegacyAuthoring();
++
++    const controller = ctrl = new UIController(game, root, undefined, configuration);
++    controller.editor.storyEditor.preferAdvancedWorkspace();
++    controller.editor.openStoryEditor(true);
++    await vi.waitFor(() => expect(controller.editor.openAuthorDeclaration(record, 'stories', sid)).toBe(true));
++    const info = await vi.waitFor(() => {
++      controller.flushUIUpdates();
++      const button = root.querySelector<HTMLButtonElement>('[data-editor-action="info"]');
++      expect(button).not.toBeNull();
++      return button!;
++    });
++    info.click();
++    controller.flushUIUpdates();
++    const field = (name: string) => root.querySelector<HTMLInputElement>('[data-story-working-field="' + name + '"]')!;
++    const status = () => root.querySelector('[data-story-author-save-status]')?.textContent ?? '';
++    const set = (name: string, value: string) => {
++      const input = field(name);
++      expect(input).not.toBeNull();
++      input.value = value;
++      input.dispatchEvent(new Event('change', { bubbles: true }));
++      controller.flushUIUpdates();
++    };
++    const save = () => {
++      const ribbon = root.querySelector<HTMLButtonElement>('.editor-workspace__ribbon [data-editor-action="save"], [data-editor-action="save"]');
++      expect(ribbon?.disabled).toBe(false);
++      ribbon!.click();
++      controller.flushUIUpdates();
++    };
++
++    await vi.waitFor(() => expect(field('extra')).not.toBeNull());
++    const originalExtra = field('extra').value;
++    const valid = { t: 'dict', v: { proof: { t: 'str', v: '0998-property-proof' } } };
++    set('extra', JSON.stringify(valid));
++    expect(JSON.parse(field('extra').value)).toEqual(valid);
++    const accepted = game.workingCopies.get(record)!;
++    const ticket = game.workingCopies.actionTicket(accepted)!;
++    save();
++    expect(await ticket.result).toMatchObject({ status: 'saved' });
++    const durable = (await peer.pinAuthorFiles([record])).get(record)!;
++    expect(await durable.files.find(file => file.path === story.source.path)!.bytes.text()).toContain('0998-property-proof');
++    for (const invalid of ['{', '{"t":"str","v":"not-a-dict"}', '{"t":"dict","v":{"wrong":{"t":"int","v":1.5}}}']) {
++      set('extra', invalid);
++      expect(game.workingCopies.get(record)).toBe(accepted);
++      expect(JSON.parse(field('extra').value)).toEqual(valid);
++    }
++    const oldField = field('extra');
++    for (const mode of ['baseline', 'trial']) {
++      const button = await vi.waitFor(() => {
++        controller.flushUIUpdates();
++        const node = root.querySelector<HTMLButtonElement>('[data-author-version="' + mode + '"]');
++        expect(node?.disabled).toBe(false);
++        return node!;
++      }, {timeout: 5000});
++      button.click();
++      await vi.waitFor(() => {
++        controller.flushUIUpdates();
++        expect(field('extra')?.readOnly).toBe(true);
++        expect(field('extra').value).toBe(originalExtra);
++      }, {timeout:5000});
++      field('extra').value = '{"t":"dict","v":{}}';
++      field('extra').dispatchEvent(new Event('change', {bubbles:true}));
++      oldField.dispatchEvent(new Event('change', {bubbles:true}));
++      expect(game.workingCopies.get(record)).toBe(accepted);
++    }
++    root.querySelector<HTMLButtonElement>('[data-author-version="current"]')!.click();
++    await vi.waitFor(() => {
++      controller.flushUIUpdates();
++      expect(field('extra')?.readOnly).toBe(false);
++      expect(JSON.parse(field('extra').value)).toEqual(valid);
++    });
++    set('extra', '');
++    const cleared = game.workingCopies.get(record)!;
++    expect(cleared.revision).toBeGreaterThan(accepted.revision);
++    expect(field('extra').value).toBe('');
++    save();
++    expect(await game.workingCopies.actionTicket(cleared)!.result).toMatchObject({status:'saved'});
++    const finalFiles = (await peer.pinAuthorFiles([record])).get(record)!;
++    expect(await finalFiles.files.find(file => file.path === story.source.path)!.bytes.text()).not.toContain('0998-property-proof');
++  } finally {
++    ctrl?.destroy();
++    game.dispose();
++    root.remove();
++    editorLayout.setMode(old.mode);
++    editorLayout.setView(old.view);
++    localStorage.clear();
++    await peer.close();
++    await store.close();
++    vi.restoreAllMocks();
++    vi.unstubAllGlobals();
++  }
++}, 30_000);

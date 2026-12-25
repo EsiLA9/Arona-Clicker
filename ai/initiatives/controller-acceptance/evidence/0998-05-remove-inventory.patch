@@ -1,0 +1,1051 @@
+diff --git a/scripts/browser/game-inventory-proof.mjs b/scripts/browser/game-inventory-proof.mjs
+index 219fd775..67506700 100644
+--- a/scripts/browser/game-inventory-proof.mjs
++++ b/scripts/browser/game-inventory-proof.mjs
+@@ -15,35 +15,27 @@ export async function runGameInventoryProof(api){
+   const clean=()=>wait(()=>evaluate('!document.documentElement.dataset.nextPlayTransition && !document.querySelector("[data-next-motion-active]")'),'page transition cleanup',3500);
+   const available=s=>evaluate('Array.from(document.querySelectorAll('+q(s)+')).some(n=>!n.matches(":disabled,[aria-disabled=true]")&&n.checkVisibility()&&n.getBoundingClientRect().width>0)');
+   const state=()=>evaluate(`(()=>{const d=document,q=s=>d.querySelector(s),game=__ui.game,view=game.getView(),app=q('#app'),root=q('[data-next-page-root]'),grid=q('[data-next-inventory-grid]'),rows=[...d.querySelectorAll('[data-inventory-select]')],picked=rows.find(e=>e.matches('[aria-pressed=true],[aria-selected=true],.is-selected')||e.closest('[aria-selected=true],.is-selected')),scroll=q('[data-next-inventory-scroll]')??(grid&&[grid,...(function*(n){while(n.parentElement){n=n.parentElement;yield n}})(grid)].find(e=>e.scrollHeight>e.clientHeight+5&&['auto','scroll'].includes(getComputedStyle(e).overflowY)));return{route:__ui.workspaceLocation().route,renderer:app?.dataset.gamePageRenderer,preference:app?.dataset.gamePagePreference,area:view.currentAreaId,frames:game.state.totalFrames,count:view.inventory[${q(drink)}]??0,credit:view.resources['base:resource:credit']??0,blocked:game.story.isBlockingMovement(),sendMode:game.story.getSendState().mode,query:q('[data-inventory-query]')?.value,queryFocused:d.activeElement===q('[data-inventory-query]'),owned:q('[data-inventory-owned-only]')?.checked,selected:picked?.dataset.inventorySelect,rows:rows.map(e=>{const r=(e.closest('[data-inventory-item-id]')??e).getBoundingClientRect();return{id:e.dataset.inventorySelect,x:r.x,y:r.y,w:r.width,h:r.height}}),grid:grid&&{display:getComputedStyle(grid).display,wrap:getComputedStyle(grid).flexWrap,rect:grid.getBoundingClientRect().toJSON()},scroll:scroll&&{top:scroll.scrollTop,max:scroll.scrollHeight-scroll.clientHeight,rect:scroll.getBoundingClientRect().toJSON()},rootCount:d.querySelectorAll('[data-next-page-root]').length,inventoryRoot:!!q('[data-next-inventory-page]'),viewport:[innerWidth,innerHeight],document:[d.documentElement.scrollWidth,d.documentElement.scrollHeight],use:[...d.querySelectorAll('[data-inventory-use]')].map(e=>({id:e.dataset.inventoryUse,disabled:e.disabled,text:e.innerText})),retained:window.__inventoryNodes&&window.__inventoryNodes.map(e=>e.isConnected),mode:root?.dataset.gamePageKey}})()`);
+-  const expect=async(renderer='next')=>wait(async()=>{const s=await state();return s.route.kind==='service'&&s.route.page==='inventory'&&s.renderer===renderer&&(renderer!=='next'||s.inventoryRoot)&&s},'actual inventory '+renderer,12000);
++  const expectFallback=()=>wait(async()=>{const s=await state();return s.route.kind==='service'&&s.route.page==='inventory'&&s.renderer==='legacy'&&s.preference==='next'&&await available('[data-inventory-list]')},'actual Legacy fallback');
+   async function capture(name){await clean();await settle();const s=await state(),file=prefix+'-'+name+'.png';await writeFile(file,Buffer.from((await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false})).data,'base64'),{flag:'wx'});evidence.push({name,file,...s});console.log('INVENTORY',name,JSON.stringify({...s,rows:s.rows.length}));return s}
+   async function prefer(mode){if(!await available('[data-theme-lab]'))await clickVisible('#theme-palette-btn');await clickVisible('[data-theme-lab]');await clickVisible('.theme-lab [data-pipeline='+mode+']');await clickVisible('.theme-lab [data-close]');await clean();}
+-  const goGame=async()=>{await clickVisible('[data-next-game-hud] [data-service=game]');await wait(()=>evaluate('__ui.workspaceLocation().route.kind!=="service"'),'return from inventory');await clean()};
++  const goGame=async()=>{await clickVisible('.inventory-trace [data-service=game]');await wait(()=>evaluate('__ui.workspaceLocation().route.kind!=="service"'),'return from bag');await clean();};
+   await send('Emulation.setDeviceMetricsOverride',short?compact:wide);await enterOffice(api);await prefer('next');
+   for(let i=0;i<120;i++){const s=await state();if(!s.blocked&&s.count>0&&await available('[data-area-workspace-open]'))break;for(const c of ['[data-story-choice]:not([disabled])','[data-send]:not([disabled])']){if(!await available(c))continue;if(c.includes('data-send')&&s.sendMode==='idle')break;await clickVisible(c);break;}await new Promise(r=>setTimeout(r,250));}
+   const start=await state();assert.ok(start.count>0&&!start.blocked,'ordinary welcome did not supply usable energy drink');
+-  await clickVisible(bag);await expect();
+-  if(!short){await wait(()=>evaluate('document.getAnimations().some(a=>a.animationName==="next-play-root-reveal")'),'native cross-host bag opening',3500);
+-  const motion=await evaluate(`(()=>{const a=document.getAnimations().filter(a=>a.animationName?.startsWith('next-play-'));window.__inventoryProofMotion=a;a.forEach(x=>{x.pause();x.currentTime=250});return{root:a.filter(x=>x.animationName==='next-play-root-reveal').length,old:a.filter(x=>x.animationName==='next-play-piece-out').length,new:a.filter(x=>x.animationName==='next-play-piece-in').length,marker:document.documentElement.dataset.nextPlayTransition}})()`);
+-  assert.equal(motion.root,1);const midfile=prefix+'-00-wave.png';await writeFile(midfile,Buffer.from((await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false})).data,'base64'),{flag:'wx'});evidence.push({name:'native-bag-mid-frame',file:midfile,motion});await evaluate('window.__inventoryProofMotion.forEach(a=>a.play())');}await clean();
+-  let owned=await capture('01-owned');assert.equal(owned.owned,true);assert.equal(owned.rootCount,1);assert.equal(owned.inventoryRoot,true);assert.ok(owned.rows.some(r=>r.id===drink));
+-  const toggleOwned=async()=>{if(!await available('[data-inventory-owned-only]'))await clickVisible('[data-next-inventory-secondary] > summary');await clickVisible('[data-inventory-owned-only]')}; await toggleOwned();const all=await capture('02-all-grid');assert.equal(all.owned,false);assert.ok(all.rows.length>owned.rows.length,'all definitions should expand the real list');assert.equal(all.grid.display,'flex');assert.equal(all.grid.wrap,'wrap');assert.ok(new Set(all.rows.map(r=>Math.round(r.y))).size>1,'actual tiles did not wrap');assert.ok(all.rows.every(r=>Math.abs(r.w-r.h)<=2),'non-square item tiles');
+-  if(!short)await send('Emulation.setDeviceMetricsOverride',compact);const smaller=short?all:await capture('03-compact-grid');assert.ok(smaller.document[0]<=smaller.viewport[0]+1&&smaller.document[1]<=smaller.viewport[1]+1,'grid expands viewport');assert.ok(new Set(smaller.rows.map(r=>Math.round(r.y))).size>1);
+-  // Real text-entry maintains focus across each character, not a synthetic input event.
+-  await clickVisible('[data-inventory-query]');for(const ch of ['z','z','z','!']){await send('Input.insertText',{text:ch});await settle();assert.ok((await state()).queryFocused,'focus lost while searching')};
+-  const none=await capture('04-empty-query');assert.equal(none.rows.length,0);assert.equal(none.query,'zzz!');
+-    await clickVisible('[data-inventory-clear]');await wait(async()=>{const s=await state();return s.owned&&s.query===''&&s.rows.length===owned.rows.length},'clear filter state',5000);await toggleOwned();await wait(async()=>{const s=await state();return !s.owned&&s.rows.length===all.rows.length},'unowned filter reset',5000);
+-  const realMaterial=await evaluate(`(()=>{const g=document.querySelector('[data-next-inventory-scroll]').getBoundingClientRect();return [...document.querySelectorAll('[data-inventory-select]')].find(e=>{const r=e.getBoundingClientRect();return __ui.game.registry.items.get(e.dataset.inventorySelect)?.type==='material'&&r.top>=g.top&&r.bottom<=g.bottom})?.dataset.inventorySelect})()`);assert.ok(realMaterial,'no actual material tile visible');await clickVisible(select(realMaterial));await wait(async()=> (await state()).selected===realMaterial,'actual material selection');const mat=await capture('05-material');assert.equal(mat.selected,realMaterial);assert.ok(!mat.use.some(x=>x.id===realMaterial&&!x.disabled),'nonconsumable usable');
+-  await clickVisible(select(drink));await wait(async()=> (await state()).selected===drink,'real drink selected');const before=await capture('06-drink');assert.equal(before.selected,drink);assert.equal(before.count,start.count,'selection must not consume');
+-  await evaluate('window.__inventoryNodes=[...document.querySelectorAll("[data-inventory-select]")]');await wait(()=>evaluate('__ui.game.state.totalFrames>'+before.frames),'natural tick',12000);const tick=await state();assert.equal(tick.retained.filter(Boolean).length,before.rows.length,'ordinary tick replaced inventory nodes');evidence.push({name:'natural-tick-identity',...tick});
+-  await clickVisible(use(drink));let after=await state();
+-  // Some items require a separate confirmation; never invent a response when no confirmation appears.
+-  if(after.count===before.count){const confirm='[data-modal-action="confirm-inventory-use"]';await wait(()=>available(confirm),'actual confirm dialog');await clickVisible(confirm)}
+-  after=await wait(async()=>{const s=await state();return s.count===before.count-1&&s},'real inventory use receipt',10000);after=await capture('07-used');assert.equal(after.count,before.count-1);assert.ok(after.credit>=tick.credit+25,'actual consumable reward not visible');
+-  // Restore an actual long-list position and selection, then return through Area.
+-  if(after.scroll?.max>40){const {rect,top,max}=after.scroll;await send('Input.dispatchMouseEvent',{type:'mouseWheel',x:rect.x+rect.width/2,y:rect.y+rect.height/2,deltaX:0,deltaY:Math.min(175,max)-top});await new Promise(r=>setTimeout(r,230));}
+-  const leaving=await capture('08-before-return');await goGame();await clickVisible(bag);await expect();const reenter=await capture('09-return');assert.equal(reenter.owned,leaving.owned);assert.equal(reenter.selected,leaving.selected);if(leaving.scroll)assert.ok(Math.abs((reenter.scroll?.top??0)-leaving.scroll.top)<=2,'lost grid scroll');
+-  await prefer('legacy');await expect('legacy');const legacy=await capture('10-legacy');assert.equal(legacy.count,after.count);await prefer('next');await expect();const resumed=await capture('11-next-restored');assert.equal(resumed.count,after.count);assert.equal(resumed.rootCount,1);await goGame();
+-  assert.equal(api.watched.filter(r=>r.exceptionDetails).length,0,'uncaught exception');
+-  await writeFile(prefix+'.json',JSON.stringify({stage,browser,version:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),method:'disposable actual Base /game, welcome reward only, real click/text/wheel, no injected inventory',verdict:{owned:owned.rows.length,all:all.rows.length,compact:smaller.rows.length,drink:[before.count,after.count],credit:[tick.credit,after.credit],retained:tick.retained.length,scroll:[leaving.scroll?.top,reenter.scroll?.top]},evidence},null,2),{flag:'wx'});
++  await clickVisible(bag);await expectFallback();
++
++  const owned=await capture('01-fallback');
++  assert.equal(owned.renderer,'legacy');assert.equal(owned.preference,'next');assert.equal(owned.inventoryRoot,false);
++  assert.ok(owned.rows.some(r=>r.id===drink));
++  await clickVisible('[data-inventory-owned-only]');const all=await capture('02-all-list');
++  assert.equal(all.owned,false);assert.ok(all.rows.length>owned.rows.length);
++  await clickVisible('[data-inventory-query]');await send('Input.insertText',{text:'zzz!'});await settle();
++  assert.equal((await state()).rows.length,0);await clickVisible('[data-inventory-clear]');
++  await clickVisible(select(drink));const before=await capture('03-selected');assert.equal(before.count,start.count);
++  await clickVisible(use(drink));await wait(async()=>{const s=await state();return s.count===before.count-1},'actual Legacy use receipt');
++  const after=await capture('04-used');assert.ok(after.credit>=before.credit+25);
++  await goGame();const returned=await capture('05-return');assert.equal(returned.preference,'next');assert.equal(returned.renderer,'next');
++  await clickVisible(bag);await expectFallback();const reopened=await capture('06-reopened');assert.equal(reopened.count,after.count);
++  await goGame();assert.equal(api.watched.filter(r=>r.exceptionDetails).length,0,'uncaught exception');
++  await writeFile(prefix+'.json',JSON.stringify({stage,browser,method:'real Base welcome reward, Next HUD opening Legacy bag, real filter/use/return, preserved Next preference',evidence},null,2),{flag:'wx'});
+ }
+diff --git a/scripts/browser/game-shop-proof.mjs b/scripts/browser/game-shop-proof.mjs
+index 4ba44445..b8b2d318 100644
+--- a/scripts/browser/game-shop-proof.mjs
++++ b/scripts/browser/game-shop-proof.mjs
+@@ -52,7 +52,7 @@ export async function runGameShopProof(api){
+    await clickVisible('[data-next-game-hud] [data-next-shop-leave]');await expect('area');const back=await snap('07-source-return');assert.equal(back.area,area);assert.equal(back.focus,spot);await clickVisible('[data-next-area-right] [data-open-spot-shop='+q(spot)+']');await expect('shop');const again=await snap('08-reopen');assert.equal(again.workspace.lines.length,0);assert.equal(again.workspace.shop,shop);assert.equal(again.workspace.spot,spot);
+    assert.equal(api.watched.filter(r=>r.exceptionDetails).length,0,'uncaught exception');await writeFile(prefix+'.json',JSON.stringify({stage,browser,viewport,version:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),method:'real Base Theme Showcase source closure and reopening; prior after stage verified real checkout',evidence,verdict:{returnedFocus:back.focus,reopened:again.workspace.shop,cart:again.workspace.lines.length}},null,2),{flag:'wx'});return;
+  }
+- const tile=id=>'[data-next-shop-select='+q(id)+']';await clickVisible(tile('energy-drink'));await wait(()=>available('[data-next-shop-add]'),'energy detail action');const detail=await snap('02-energy-detail');assert.equal(detail.workspace.lines.length,0,'select must not add implicitly');await clickVisible('[data-next-shop-add]');await wait(async()=> (await state()).workspace.lines.some(x=>x.entryId==='energy-drink'&&x.quantity===1),'real basket add');
++ const tile=id=>'[data-next-shop-select='+q(id)+']';await clickVisible(tile('energy-drink'));await wait(()=>available('[data-next-shop-add]'),'energy detail action');const detail=await snap('02-energy-detail');const styling=await evaluate(`(()=>{const q=s=>getComputedStyle(document.querySelector(s));return{overflow:q('[data-next-shop-grid-scroll]').overflowY,padding:q('[data-next-shop-grid-scroll]').paddingTop,detail:q('.next-shop-detail').display,art:q('.next-shop-art').minHeight,heading:q('.next-shop-heading').display}})()`);assert.deepEqual(styling,{overflow:'auto',padding:'16px',detail:'grid',art:'144px',heading:'grid'},'removed inventory stylesheet must not alter adjacent shop');assert.equal(detail.workspace.lines.length,0,'select must not add implicitly');await clickVisible('[data-next-shop-add]');await wait(async()=> (await state()).workspace.lines.some(x=>x.entryId==='energy-drink'&&x.quantity===1),'real basket add');
+  // Natural income lets both the normal and premium line eventually become purchasable.
+  await wait(async()=>{const s=await state();return s.credit>=105&&s},'natural showcase funding for premium and ordinary goods',110000);
+  await clickVisible(tile('premium-drink'));await wait(()=>available('[data-next-shop-add]'),'premium product now purchasable',8000);await clickVisible('[data-next-shop-add]');await wait(async()=> (await state()).workspace.lines.length===2,'two real lines');
+diff --git a/src/ui/components/inventory/next-inventory-page.ts b/src/ui/components/inventory/next-inventory-page.ts
+deleted file mode 100644
+index d404ff3d..00000000
+--- a/src/ui/components/inventory/next-inventory-page.ts
++++ /dev/null
+@@ -1,175 +0,0 @@
+-import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner,takeNextScrollTop,restoreNextScrollTop} from '../../workspace/next-scroll';
+-import type { UIContext } from '../../runtime/context';
+-import type { PanelState } from '../../workspace/panel-state';
+-type InventoryPageState = Pick<PanelState, 'inventoryWorkspace'>;
+-
+-import type { NextPageRefresh } from '../../workspace/game-page-contracts';
+-import { renderNextGameHud } from '../shared/next-game-hud';
+-import { createInventoryWorkspaceState,deriveInventoryRows,type InventoryWorkspaceState,type InventoryQueryResult,type InventoryRow } from '../../utilities/inventory-view';
+-import { renderNextItemArt,renderNextItemTile } from './next-item-grid';
+-import { buildNextItemIconStack,type NextPageVisualModel,type NextVisualStack } from '../world/next-visual-layers';
+-import { describeEffect } from '../../../engine/effect/affector-text';
+-import { patchEditorDOM } from '../../workspace/editor-dom';
+-import { patchUnit } from '../../workspace/next-region-patch';
+-
+-const types={all:'全部',consumable:'消耗品',material:'材料',key:'关键道具'} as const;
+-const rarities={all:'全部',common:'普通',rare:'稀有',epic:'史诗',legendary:'传说'} as const;
+-const usability={all:'全部',usable:'可使用',unusable:'当前不可用'} as const;
+-const sorts={custom:'自定义顺序',name:'名称',type:'种类',rarity:'稀有度',count:'持有数量',stack:'堆叠占用'} as const;
+-const bag='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 21V10Q4 4 12 4t8 6v11ZM9 4V2h6v2M9 14h6v4H9z"/></svg>';
+-const selectOptions=(labels:Readonly<Record<string,string>>,selected:string)=>Object.entries(labels).map(([id,name])=>'<option value="'+id+'"'+(id===selected?' selected':'')+'>'+name+'</option>').join('');
+-
+-function project(ctx:UIContext,state:InventoryPageState){
+-  const workspace=state.inventoryWorkspace??=createInventoryWorkspaceState();
+-  const rows=deriveInventoryRows(ctx.game.registry.items,ctx.view.inventory,workspace,
+-    id=>ctx.view.visibility.items[id]!==false,
+-    (item,count)=>item.type==='consumable'&&count>0&&(!item.useCondition||ctx.game.conditionSystem.evaluateGroup(item.useCondition,ctx.game.state)));
+-  const selected=rows.rows.find(row=>row.id===workspace.selectedItemId)??rows.rows[0];
+-  workspace.selectedItemId=selected?.id??null;
+-  return {workspace,rows,selected};
+-}
+-function artPart(id:string,detail=false){return (detail?'inventory-detail:':'inventory-grid:')+id;}
+-function visual(ctx:UIContext,rows:InventoryQueryResult,selected?:InventoryRow):NextPageVisualModel{
+-  const sources:NextVisualStack[]=[];
+-  for(const row of rows.rows){const stack=buildNextItemIconStack(ctx,row.id,artPart(row.id));if(stack)sources.push(stack);}
+-  if(selected){const stack=buildNextItemIconStack(ctx,selected.id,artPart(selected.id,true));if(stack)sources.push(stack);}
+-  return {sources};
+-}
+-export function nextInventoryVisualModel(ctx:UIContext,state:InventoryPageState):NextPageVisualModel{
+-  const {rows,selected}=project(ctx,state);return visual(ctx,rows,selected);
+-}
+-function renderLeft(ctx:UIContext,w:InventoryWorkspaceState,r:InventoryQueryResult){
+-  return `<div class="next-inventory-scroll" data-next-inventory-filter-scroll data-next-motion-clip="inventory-filters"><div class="next-inventory-hero">${bag}<div><small>ITEM STORAGE</small><h2>背包</h2><span data-next-inventory-total>${r.counts.totalKinds} 种 · ${ctx.formatNumber(r.counts.totalCount)} 件</span></div></div>
+-    <div class="next-inventory-filters"><label>查找物品<input type="search" data-inventory-query value="${ctx.escapeHtml(w.query)}" placeholder="名称或 ID" autocomplete="off"></label>
+-      <div class="next-inventory-types">${Object.entries(types).map(([id,name])=>`<button type="button" class="next-area-small" data-inventory-type="${id}" aria-pressed="${w.typeFilter===id}"><span>${name}</span><small>${id==='all'?r.counts.totalKinds:r.counts.byType[id as keyof typeof r.counts.byType]}</small></button>`).join('')}</div>
+-      <details data-next-inventory-secondary><summary>更多筛选与排序</summary><div class="next-inventory-secondary">
+-        <label>品质<select data-inventory-rarity>${selectOptions(rarities,w.rarityFilter)}</select></label>
+-        <label>使用状态<select data-inventory-usability>${selectOptions(usability,w.usabilityFilter)}</select></label>
+-        <label class="next-inventory-check"><input type="checkbox" data-inventory-owned-only ${w.ownedOnly?'checked':''}> 仅显示持有物品</label>
+-        <label>排序<select data-inventory-sort>${selectOptions(sorts,w.sortMode)}</select></label>
+-        <div class="next-inventory-inline"><button type="button" class="next-area-small" data-inventory-sort-direction><span>${w.sortDirection==='asc'?'升序 ↑':'降序 ↓'}</span></button><button type="button" class="next-area-small" data-inventory-reset-order><span>恢复排序</span></button></div>
+-      </div></details><button type="button" class="next-area-small" data-inventory-clear><span>清除筛选</span></button>
+-    </div></div>`;
+-}
+-function tileStamp(w:InventoryWorkspaceState,row:InventoryRow):string{
+-  return JSON.stringify([row.name,row.rarity,row.count,row.item?.icon,w.selectedItemId===row.id,w.sortMode==='custom']);
+-}
+-function renderTile(ctx:UIContext,w:InventoryWorkspaceState,row:InventoryRow):string{
+-  const e=ctx.escapeHtml;
+-  return renderNextItemTile(ctx,{
+-    key:'item:'+row.id, name:row.name, rarity:row.rarity,quantity:ctx.formatNumber(row.count), selected:w.selectedItemId===row.id,
+-    art:renderNextItemArt(ctx,row.item,artPart(row.id)),pieceId:'inventory-item:'+row.id,
+-    actionAttrs:'data-inventory-select="'+e(row.id)+'"',ownerAttrs:'data-inventory-item-id="'+e(row.id)+'" data-next-inventory-stamp="'+e(tileStamp(w,row))+'"',draggable:w.sortMode==='custom'
+-  });
+-}
+-function emptyGrid(r:InventoryQueryResult):string{
+-  return `<div class="next-inventory-empty" data-ui-key="empty"><h3>${r.allRows.length?'没有符合条件的物品':'背包目前为空'}</h3><p>${r.allRows.length?'调整筛选后继续查看。':'获得物品后会显示在这里。'}</p><button type="button" class="next-area-small" data-inventory-clear><span>清除筛选</span></button></div>`;
+-}
+-function renderGrid(ctx:UIContext,w:InventoryWorkspaceState,r:InventoryQueryResult){
+-  return r.rows.map(row=>renderTile(ctx,w,row)).join('')||emptyGrid(r);
+-}
+-function reason(row:InventoryRow):string{
+-  if(!row.item)return '物品定义缺失';
+-  if(row.type!=='consumable')return '这类物品无需直接使用';
+-  if(row.count<1)return '当前没有持有';
+-  return row.usable?'':'使用条件未满足';
+-}
+-function renderDetail(ctx:UIContext,w:InventoryWorkspaceState,row?:InventoryRow){
+-  if(!row)return '<div class="next-inventory-empty"><h3>尚未选择物品</h3><p>选择物品方格，查看它的说明与可用操作。</p></div>';
+-  const e=ctx.escapeHtml,item=row.item,why=reason(row);
+-  const effects=item?.useEffects??[];
+-  return `<article class="next-inventory-detail" data-ui-key="item-detail:${e(row.id)}" data-next-motion-piece="inventory-detail:${e(row.id)}">
+-     <div class="next-inventory-art" data-item-rarity="${e(row.rarity??'unknown')}">${renderNextItemArt(ctx,item,artPart(row.id,true))}</div>
+-     <div class="next-inventory-heading"><small>${row.rarity?rarities[row.rarity]:'未定义'} · ${row.type?types[row.type]:'未知物品'}</small><h2>${e(row.name)}</h2><strong>持有 <span data-next-inventory-owned>${ctx.formatNumber(row.count)}</span>${row.maxStack!==null?' / '+ctx.formatNumber(row.maxStack):''}</strong></div>
+-     <p>${e(row.description)}</p>
+-     ${effects.length?`<section><h3>使用效果</h3><ul>${effects.map(effect=>'<li>'+e(describeEffect(effect,ctx.nameOf))+'</li>').join('')}</ul></section>`:''}
+-     ${item?.sellPrice?`<small>参考售价：${ctx.formatNumber(item.sellPrice.amount)} ${e(ctx.nameOf('resource',item.sellPrice.resourceId))}</small>`:''}
+-     <div class="next-inventory-use"><button type="button" class="next-area-small next-inventory-use-button" data-inventory-use="${e(row.id)}"${row.usable?'':' disabled'}><span>使用 1 件</span></button>${why?'<small>'+e(why)+'</small>':''}</div>
+-     ${w.sortMode==='custom'?'<div class="next-inventory-inline"><button type="button" class="next-area-small" data-next-inventory-move="up"><span>向前移</span></button><button type="button" class="next-area-small" data-next-inventory-move="down"><span>向后移</span></button></div>':''}
+-    </article>`;
+-}
+-const queryKey=(w:InventoryWorkspaceState)=>JSON.stringify([w.query,w.typeFilter,w.rarityFilter,w.usabilityFilter,w.ownedOnly]);
+-export function renderNextInventoryPage(ctx:UIContext,state:InventoryPageState):string{
+-  const {workspace:w,rows:r,selected}=project(ctx,state);
+-  return `<main class="next-area-page next-inventory-page" data-next-inventory-page data-next-inventory-query-key="${ctx.escapeHtml(queryKey(w))}">
+-     ${renderNextGameHud('背包')}
+-     <div class="next-area-layout next-inventory-layout">
+-       <aside class="next-area-column" data-next-inventory-left data-next-motion-clip="inventory-left">${renderLeft(ctx,w,r)}</aside>
+-       <section class="next-area-column" data-next-inventory-center data-next-motion-clip="inventory-center"><header class="next-inventory-bar"><strong>物品库</strong><small data-next-inventory-result>${r.counts.resultKinds} 种 · ${ctx.formatNumber(r.counts.resultCount)} 件</small></header><div class="next-inventory-grid-scroll" data-next-inventory-scroll data-next-motion-clip="inventory-grid"><div class="next-item-grid" data-next-inventory-grid>${renderGrid(ctx,w,r)}</div></div></section>
+-       <aside class="next-area-column" data-next-inventory-right data-next-motion-clip="inventory-right"><header class="next-inventory-bar"><strong>物品详情</strong></header><div class="next-inventory-scroll next-inventory-inspector" data-next-inventory-detail data-next-motion-clip="inventory-detail">${renderDetail(ctx,w,selected)}</div></aside>
+-     </div>
+-  </main>`;
+-}
+-const inventoryPositions=createNextScrollMemory<InventoryWorkspaceState>();
+-const inventoryFold=new WeakMap<InventoryWorkspaceState,{owner:string;open:boolean}>();
+-const inventoryScrollSelector='[data-next-inventory-filter-scroll],[data-next-inventory-scroll],[data-next-inventory-detail]';
+-function inventoryPosition(node:HTMLElement):string{
+-  if(node.hasAttribute('data-next-inventory-filter-scroll'))return 'filters';
+-  if(node.hasAttribute('data-next-inventory-scroll'))return 'grid:'+node.closest<HTMLElement>('[data-next-inventory-page]')?.dataset.nextInventoryQueryKey;
+-  return 'detail:'+(node.firstElementChild as HTMLElement|undefined)?.dataset.uiKey;
+-}
+-export function bindNextInventoryPositions(root:HTMLElement,w:InventoryWorkspaceState,owner:string):()=>void{
+-  const positions=inventoryPositions(w,owner),filters=root.querySelector<HTMLDetailsElement>('[data-next-inventory-secondary]');
+-  const previous=inventoryFold.get(w);if(filters&&previous?.owner===owner)filters.open=previous.open;
+-  restoreNextScrolls(root,positions,inventoryPosition,inventoryScrollSelector);
+-  return ()=>{
+-    captureNextScrolls(root,positions,inventoryPosition,inventoryScrollSelector);
+-    inventoryFold.set(w,{owner,open:root.querySelector<HTMLDetailsElement>('[data-next-inventory-secondary]')?.open??false});
+-  };
+-}
+-const parse=(root:HTMLElement,html:string)=>{const box=root.ownerDocument.createElement('div');box.innerHTML=html;return box;};
+-export function refreshNextInventoryPage(root:HTMLElement,ctx:UIContext,update:NextPageRefresh):NextPageVisualModel{
+-  const {workspace:w,rows:r,selected}=project(ctx,update.state);
+-  const left=root.querySelector<HTMLElement>('[data-next-inventory-left]')!;
+-  const fresh=parse(root,renderLeft(ctx,w,r));
+-  const live=left.firstElementChild as HTMLElement;
+-  const leftTop=takeNextScrollTop(live);
+-  const open=live.querySelector<HTMLDetailsElement>('[data-next-inventory-secondary]')?.open??false;
+-  fresh.querySelector<HTMLDetailsElement>('[data-next-inventory-secondary]')!.open=open;
+-  patchEditorDOM(live,fresh.firstElementChild as HTMLElement,update.beforeRemove);
+-  restoreNextScrollTop(live,leftTop);
+-  // The native checked property has a dirty flag after user input. The
+-  // attribute alone cannot restore the filter when clear resets its state.
+-  const owned=live.querySelector<HTMLInputElement>('[data-inventory-owned-only]');
+-  if(owned&&owned.checked!==w.ownedOnly)owned.checked=w.ownedOnly;
+-  const result=root.querySelector('[data-next-inventory-result]')!,resultText=r.counts.resultKinds+' 种 · '+ctx.formatNumber(r.counts.resultCount)+' 件';
+-  if(result.textContent!==resultText)result.textContent=resultText;
+-  const scroll=root.querySelector<HTMLElement>('[data-next-inventory-scroll]')!,grid=root.querySelector<HTMLElement>('[data-next-inventory-grid]')!;
+-  const changedQuery=root.dataset.nextInventoryQueryKey!==queryKey(w);
+-  root.dataset.nextInventoryQueryKey=queryKey(w);
+-  // Keep the first visible cell's identity and its viewport-relative offset.
+-  // On a genuine query change, begin reading the newly filtered result at the top.
+-  const viewport=scroll.getBoundingClientRect();
+-  const anchor=Array.from(grid.children).find(node=>node.getBoundingClientRect().bottom>viewport.top&&node instanceof HTMLElement&&!!node.dataset.inventoryItemId) as HTMLElement|undefined;
+-  const offset=anchor?anchor.getBoundingClientRect().top-viewport.top:0,oldTop=takeNextScrollTop(scroll);
+-  const old=new Map(Array.from(grid.children,node=>[(node as HTMLElement).dataset.uiKey,node as HTMLElement]));
+-  // Fact-only updates never re-render unrelated cells or their illustrations.
+-  for(const [index,row] of r.rows.entries()){
+-    const key='item:'+row.id,prior=old.get(key);old.delete(key);
+-    let cell=prior;
+-    if(!cell||cell.dataset.nextInventoryStamp!==tileStamp(w,row)){
+-      const target=parse(root,renderTile(ctx,w,row)).firstElementChild as HTMLElement;
+-      cell=prior?patchUnit(prior,target,update):target;
+-    }
+-    if(grid.children[index]!==cell)grid.insertBefore(cell,grid.children[index]??null);
+-  }
+-  if(!r.rows.length){
+-    const prior=old.get('empty');old.delete('empty');
+-    const target=parse(root,emptyGrid(r)).firstElementChild as HTMLElement;
+-    const empty=prior?patchUnit(prior,target,update):target;
+-    if(grid.firstElementChild!==empty)grid.insertBefore(empty,grid.firstElementChild);
+-  }
+-  for(const row of old.values()){update.beforeRemove(row);row.remove();}
+-  if(changedQuery)restoreNextScrollTop(scroll,0);
+-  else if(anchor?.isConnected&&Math.abs(oldTop-scroll.scrollTop)<1)restoreNextScrollTop(scroll,scroll.scrollTop+(anchor.getBoundingClientRect().top-viewport.top)-offset);
+-  else restoreNextScrollTop(scroll,oldTop);
+-  const detail=root.querySelector<HTMLElement>('[data-next-inventory-detail]')!,target=parse(root,renderDetail(ctx,w,selected)).firstElementChild as HTMLElement;
+-  const current=detail.firstElementChild as HTMLElement;
+-  const detailChanged=current.dataset.uiKey!==target.dataset.uiKey;
+-  const positions=inventoryPositions(w,nextScrollOwner(ctx.game));
+-  captureNextScrolls(detail,positions,inventoryPosition,'[data-next-inventory-detail]');
+-  if(detailChanged){update.beforeRemove(current);current.replaceWith(target);}
+-  else patchUnit(current,target,update);
+-  restoreNextScrolls(detail,positions,inventoryPosition,'[data-next-inventory-detail]',true);
+-  return visual(ctx,r,selected);
+-}
+\ No newline at end of file
+diff --git a/src/ui/components/inventory/next-shop-page.ts b/src/ui/components/inventory/next-shop-page.ts
+index 94b2cd2b..e547e4a1 100644
+--- a/src/ui/components/inventory/next-shop-page.ts
++++ b/src/ui/components/inventory/next-shop-page.ts
+@@ -109,7 +109,7 @@ function renderCatalog(ctx:UIContext,v:ShopView):string{
+     const rows=v.entries.filter(row=>(row.entry.sectionId??'')===id);
+     return rows.length?`<section class="next-shop-section" data-ui-key="section:${e(id)}">${name?`<header><h3>${e(name)}</h3>${description?`<small>${e(description)}</small>`:''}</header>`:''}<div class="next-item-grid">${rows.map(row=>renderTile(ctx,v,row)).join('')}</div></section>`:'';
+   };
+-  return `<div class="next-shop-catalog" data-ui-key="shop-catalog">${(v.shop?.sections??[]).map(row=>section(row.id,row.name,row.description)).join('')+section('')||'<div class="next-inventory-empty"><h3>暂无可见商品</h3><p>请核对设施与商店的开放情况。</p></div>'}</div>`;
++  return `<div class="next-shop-catalog" data-ui-key="shop-catalog">${(v.shop?.sections??[]).map(row=>section(row.id,row.name,row.description)).join('')+section('')||'<div class="next-shop-catalog-empty"><h3>暂无可见商品</h3><p>请核对设施与商店的开放情况。</p></div>'}</div>`;
+ }
+ function renderDetail(ctx:UIContext,v:ShopView):string{
+   const row=v.selected,e=ctx.escapeHtml;
+@@ -117,9 +117,9 @@ function renderDetail(ctx:UIContext,v:ShopView):string{
+   const item=row.entry.offer.type==='item'?ctx.game.registry.items.get(row.entry.offer.itemId):undefined,offer=row.entry.offer;
+   const contents=offer.type==='item'?ctx.formatNumber(offer.amount)+' × '+ctx.nameOf('item',offer.itemId):ctx.nameOf('resource',offer.resourceId)+' · 按实际报价交付';
+   const held=offer.type==='item'?'持有 '+ctx.formatNumber(ctx.view.inventory[offer.itemId]??0):'余额 '+ctx.formatNumber(ctx.view.resources[offer.resourceId]??0);
+-  return `<article class="next-inventory-detail next-shop-detail" data-ui-key="shop-detail:${e(row.entry.id)}" data-next-motion-piece="shop-detail:${e(row.entry.id)}">
+-    <div class="next-inventory-art" data-item-rarity="${e(item?.rarity??'unknown')}">${offer.type==='item'?renderNextItemArt(ctx,item,part(row.entry,true)):resourceArt}</div>
+-    <div class="next-inventory-heading"><small>${e(status(row)+' · '+remaining(row))}</small><h2>${e(row.entry.name)}</h2><strong>${e(held)}</strong></div>
++  return `<article class="next-shop-detail" data-ui-key="shop-detail:${e(row.entry.id)}" data-next-motion-piece="shop-detail:${e(row.entry.id)}">
++    <div class="next-shop-art" data-item-rarity="${e(item?.rarity??'unknown')}">${offer.type==='item'?renderNextItemArt(ctx,item,part(row.entry,true)):resourceArt}</div>
++    <div class="next-shop-heading"><small>${e(status(row)+' · '+remaining(row))}</small><h2>${e(row.entry.name)}</h2><strong>${e(held)}</strong></div>
+     ${row.entry.description||item?.description?`<p>${e(row.entry.description??item?.description??'')}</p>`:''}
+     <section><small>每份内容</small><strong>${e(contents)}</strong><small>每份价格</small><strong data-next-shop-unit-price>${e(priceText(ctx,row))}</strong>${row.entry.purchase?.maxPerCheckout?`<small>单次最多 ${row.entry.purchase.maxPerCheckout} 份</small>`:''}</section>
+     <label class="next-shop-quantity">购买份数<input type="number" inputmode="numeric" min="1" max="999" step="1" data-next-shop-quantity value="${v.w.detailQuantity??1}"></label>
+@@ -164,7 +164,7 @@ export function renderNextShopPage(ctx:UIContext,state:ShopPageState):string{
+     ${renderNextGameHud(v.shop?.name??'商店',{back:{label:'返回区域',attrs:'data-next-shop-leave data-next-wave-navigation'}})}
+     <div class="next-area-layout next-shop-layout">
+       <aside class="next-area-column next-shop-left" data-next-shop-left data-next-motion-clip="shop-left">${renderHero(ctx,v)}</aside>
+-      <section class="next-area-column" data-next-motion-clip="shop-center"><header class="next-shop-bar"><strong>商品目录</strong><small data-next-shop-count>${v.entries.length} 项</small></header><div class="next-inventory-grid-scroll" data-next-shop-grid-scroll data-next-motion-clip="shop-grid">${renderCatalog(ctx,v)}</div></section>
++      <section class="next-area-column" data-next-motion-clip="shop-center"><header class="next-shop-bar"><strong>商品目录</strong><small data-next-shop-count>${v.entries.length} 项</small></header><div class="next-shop-grid-scroll" data-next-shop-grid-scroll data-next-motion-clip="shop-grid">${renderCatalog(ctx,v)}</div></section>
+       <aside class="next-area-column" data-next-motion-clip="shop-right"><header class="next-shop-bar"><strong data-next-shop-heading>${v.w.rightMode==='basket'?'购物篮':'商品详情'}</strong></header><div class="next-shop-inspector" data-next-shop-detail data-next-motion-clip="shop-detail">${renderInspector(ctx,v)}</div><footer class="next-shop-footer" data-next-shop-footer>${renderFooter(ctx,v)}</footer></aside>
+     </div>
+   </main>`;
+diff --git a/src/ui/controller/controller.ts b/src/ui/controller/controller.ts
+index 1fca7c1e..7368ca4a 100644
+--- a/src/ui/controller/controller.ts
++++ b/src/ui/controller/controller.ts
+@@ -455,9 +455,6 @@ export class UIController {
+     const owner=this;
+     return new InventoryPageOwner({
+       get root(){return owner.root;},state:()=>owner.panelState,read:()=>owner.game,useItem:id=>owner.commands.useItem(id),
+-      modal:{isOpen:()=>owner.modal.isOpen(),open:options=>owner.modal.open(options),close:()=>owner.modal.close()},
+-      surface:()=>owner.getCurrentSurfaceToken(),current:token=>owner.isSurfaceCurrent(token,false),
+-      mounted:()=>owner.isNextPageMounted('service:inventory'),
+       open:()=>{if(owner.navigation.leaveWorkspaceForService('inventory'))owner.render();},
+       toast:(...args)=>owner.toast.show(...args),render:()=>owner.render(),
+       refreshLegacyColumn:button=>{if(!owner.refreshColumnContaining(button))owner.refreshPanels(['right']);},
+@@ -549,7 +546,7 @@ export class UIController {
+   private createPageMounts(){
+     const ctrl=this;
+     return createNextPageMounts({
+-      get inventory(){return ctrl.inventoryPage;},get shop(){return ctrl.shopPage;},get area(){return ctrl.areaPage;},
++      get shop(){return ctrl.shopPage;},get area(){return ctrl.areaPage;},
+       scrollOwner:()=>nextScrollOwner(ctrl.game),
+       get gacha(){return ctrl.gachaPage;},
+       settings:()=>({
+diff --git a/src/ui/css/game.css b/src/ui/css/game.css
+index 85851ba9..6cc51542 100644
+--- a/src/ui/css/game.css
++++ b/src/ui/css/game.css
+@@ -30,7 +30,6 @@
+ @import './next-selector-page.css';
+ @import './next-area-map-page.css';
+ @import './next-item-grid.css';
+-@import './next-inventory-page.css';
+ @import './next-gacha-page.css';
+ @import './next-shop-page.css';
+ @import './next-settings-page.css';
+diff --git a/src/ui/css/next-inventory-page.css b/src/ui/css/next-inventory-page.css
+deleted file mode 100644
+index 64535033..00000000
+--- a/src/ui/css/next-inventory-page.css
++++ /dev/null
+@@ -1,40 +0,0 @@
+-.next-inventory-page .next-inventory-scroll,.next-inventory-grid-scroll{flex:1 1 auto;min-width:0;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--game-line) transparent}
+-.next-inventory-page .next-inventory-hero{display:flex;align-items:center;gap:14px;padding:18px 16px;background:linear-gradient(135deg,var(--game-hud-round),color-mix(in srgb,var(--game-primary) 45%,var(--game-hud-round)));color:var(--game-hud-round-ink);min-height:98px;box-sizing:border-box}
+-.next-inventory-hero svg{width:40px;height:40px;flex:none;opacity:.85}
+-.next-inventory-hero small{font-size:10px;letter-spacing:.08em;opacity:.8}.next-inventory-hero h2{font-size:23px;font-weight:760;line-height:1.2}.next-inventory-hero span{font-size:12px}
+-.next-inventory-page .next-inventory-filters{padding:15px;display:flex;flex-direction:column;gap:13px}
+-.next-inventory-filters label{font-size:12px;font-weight:650;display:grid;gap:5px;color:var(--game-paper-muted)}
+-.next-inventory-filters input[type="search"],.next-inventory-filters select{width:100%;min-width:0;box-sizing:border-box;padding:8px 9px;border-radius:7px;border:1px solid var(--game-line);background:var(--game-paper);color:var(--game-paper-ink);font:inherit}
+-.next-inventory-filters input:focus-visible,.next-inventory-filters select:focus-visible{outline:2px solid var(--game-primary);outline-offset:1px}
+-.next-inventory-types{display:grid;gap:6px}
+-.next-inventory-page .next-inventory-types .next-area-small{min-height:37px;display:flex;gap:6px;justify-content:space-between;padding-inline:12px;width:100%}
+-.next-inventory-types small{position:relative;font-size:11px;font-variant-numeric:tabular-nums;opacity:.75}
+-.next-inventory-types .next-area-small[aria-pressed=true]{color:var(--game-active-ink)}
+-.next-inventory-types .next-area-small[aria-pressed=true]::before{background:var(--game-active)}
+-.next-inventory-page details{border:1px solid var(--game-line);border-radius:8px;overflow:hidden;font-size:12px}
+-.next-inventory-page details summary{cursor:pointer;padding:10px;user-select:none;font-weight:650}
+-.next-inventory-secondary{display:grid;gap:10px;padding:10px;border-top:1px solid var(--game-line)}
+-.next-inventory-secondary .next-inventory-check{display:flex;gap:7px;align-items:center}
+-.next-inventory-inline{display:flex;flex-wrap:wrap;gap:6px}
+-.next-inventory-page .next-inventory-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 16px;background:var(--game-paper);color:var(--game-title);border-bottom:1px solid var(--game-line);flex:0 0 46px}
+-.next-inventory-bar strong{font-size:16px}.next-inventory-bar small{font-size:12px;color:var(--game-paper-muted);font-variant-numeric:tabular-nums}
+-.next-inventory-grid-scroll{padding:16px;background:color-mix(in srgb,var(--game-paper) 93%,var(--game-canvas))}
+-.next-inventory-empty{padding:18px;display:grid;gap:10px;place-items:start;line-height:1.6;color:var(--game-paper-muted)}
+-.next-inventory-empty h3{font-size:15px;color:var(--game-paper-ink)}
+-.next-inventory-inspector{padding:15px}
+-.next-inventory-detail{display:grid;gap:12px;font-size:13px;line-height:1.6;color:var(--game-paper-ink)}
+-.next-inventory-art{position:relative;display:grid;place-items:center;border-radius:9px;background:linear-gradient(150deg,color-mix(in srgb,var(--item-rarity) 20%,var(--game-paper)),var(--game-paper));min-height:144px;overflow:hidden;border-top:5px solid var(--item-rarity)}
+-.next-inventory-art .next-item-art{height:112px;width:112px;background:none}
+-.next-inventory-art .next-item-art>[data-next-image-placeholder]{font-size:62px}
+-.next-inventory-art .next-item-art svg{width:74px;height:74px}
+-.next-inventory-heading{display:grid;gap:4px}
+-.next-inventory-heading h2{font-size:20px;line-height:1.3;overflow-wrap:anywhere}.next-inventory-heading small,.next-inventory-detail small{color:var(--game-paper-muted)}
+-.next-inventory-heading strong{font-size:13px;font-variant-numeric:tabular-nums;color:var(--game-title)}
+-.next-inventory-detail p{white-space:pre-line;overflow-wrap:anywhere}
+-.next-inventory-detail section{padding:12px;border-radius:8px;background:color-mix(in srgb,var(--game-primary) 7%,var(--game-paper));border:1px solid var(--game-line)}
+-.next-inventory-detail ul{padding-left:18px;margin:4px 0 0}
+-.next-inventory-use{display:grid;gap:5px;justify-items:stretch}
+-.next-inventory-page .next-inventory-use-button{min-height:38px;color:var(--game-accent-ink)}
+-.next-inventory-page .next-inventory-use-button::before{background:var(--game-accent)}
+-.next-inventory-page .next-inventory-use-button:disabled{color:var(--game-paper-muted)}
+-.next-inventory-page .next-inventory-use-button:disabled::before{background:var(--game-paper)}
+\ No newline at end of file
+diff --git a/src/ui/css/next-item-grid.css b/src/ui/css/next-item-grid.css
+index 4c4db67a..9586e1e7 100644
+--- a/src/ui/css/next-item-grid.css
++++ b/src/ui/css/next-item-grid.css
+@@ -1,7 +1,7 @@
+ /* Shared square game item visual, independent of buying/using semantics. */
+ .next-item-grid{display:flex;flex-wrap:wrap;align-content:flex-start;align-items:flex-start;justify-content:flex-start;gap:10px}
+ .next-item-tile{position:relative;width:104px;min-width:0;aspect-ratio:1;flex:0 0 104px;border-radius:9px;border:1px solid var(--game-line);box-sizing:border-box;background:var(--game-paper);box-shadow:0 2px 4px var(--game-shadow);overflow:hidden}
+-.next-item-tile[data-item-rarity],.next-inventory-art[data-item-rarity]{--item-rarity:var(--game-line)}
++.next-item-tile[data-item-rarity]{--item-rarity:var(--game-line)}
+ [data-item-rarity="rare"]{--item-rarity:#53a8e3!important}
+ [data-item-rarity="epic"]{--item-rarity:#a479dc!important}
+ [data-item-rarity="legendary"]{--item-rarity:#edb54e!important}
+diff --git a/src/ui/css/next-shop-page.css b/src/ui/css/next-shop-page.css
+index fbd97a79..5867be5b 100644
+--- a/src/ui/css/next-shop-page.css
++++ b/src/ui/css/next-shop-page.css
+@@ -1,3 +1,19 @@
++.next-shop-art[data-item-rarity]{--item-rarity:var(--game-line)}
++.next-shop-grid-scroll{flex:1 1 auto;min-width:0;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--game-line) transparent}
++.next-shop-grid-scroll{padding:16px;background:color-mix(in srgb,var(--game-paper) 93%,var(--game-canvas))}
++.next-shop-catalog-empty{padding:18px;display:grid;gap:10px;place-items:start;line-height:1.6;color:var(--game-paper-muted)}
++.next-shop-catalog-empty h3{font-size:15px;color:var(--game-paper-ink)}
++.next-shop-detail{display:grid;gap:12px;font-size:13px;line-height:1.6;color:var(--game-paper-ink)}
++.next-shop-art{position:relative;display:grid;place-items:center;border-radius:9px;background:linear-gradient(150deg,color-mix(in srgb,var(--item-rarity) 20%,var(--game-paper)),var(--game-paper));min-height:144px;overflow:hidden;border-top:5px solid var(--item-rarity)}
++.next-shop-art .next-item-art{height:112px;width:112px;background:none}
++.next-shop-art .next-item-art>[data-next-image-placeholder]{font-size:62px}
++.next-shop-art .next-item-art svg{width:74px;height:74px}
++.next-shop-heading{display:grid;gap:4px}
++.next-shop-heading h2{font-size:20px;line-height:1.3;overflow-wrap:anywhere}.next-shop-heading small,.next-shop-detail small{color:var(--game-paper-muted)}
++.next-shop-heading strong{font-size:13px;font-variant-numeric:tabular-nums;color:var(--game-title)}
++.next-shop-detail p{white-space:pre-line;overflow-wrap:anywhere}
++.next-shop-detail section{padding:12px;border-radius:8px;background:color-mix(in srgb,var(--game-primary) 7%,var(--game-paper));border:1px solid var(--game-line)}
++.next-shop-detail ul{padding-left:18px;margin:4px 0 0}
+ .next-shop-page .next-shop-left-body{display:flex;flex-direction:column;flex:1;min-height:0;overflow:auto}
+ .next-shop-page .next-shop-hero{min-height:clamp(140px,12vw,206px);flex:none}
+ .next-shop-left-continuation{flex:1;min-height:180px;padding:18px 16px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;background:linear-gradient(155deg,color-mix(in srgb,var(--game-primary) 10%,var(--game-paper)),var(--game-paper) 70%);color:var(--game-paper-ink)}
+diff --git a/src/ui/pages/assembly.ts b/src/ui/pages/assembly.ts
+index c62287e0..40ba1f8d 100644
+--- a/src/ui/pages/assembly.ts
++++ b/src/ui/pages/assembly.ts
+@@ -1,7 +1,6 @@
+ import type { UIContext } from '../runtime/context';
+ import type { NextPagePart, NextPageRefresh } from '../workspace/game-page-contracts';
+ import type { PageMountRegistry } from './mount-registry';
+-import type { InventoryPageOwner } from './inventory';
+ import type { ShopPageOwner } from './shop';
+ import type { AreaPageOwner } from './area';
+ import type { GachaPageOwner } from './gacha';
+@@ -12,7 +11,6 @@ import type {SavesPageOwner} from './saves';
+ import type { StoryPageOwner } from './story';
+ 
+ interface NextPageAssemblyPort {
+-  inventory:InventoryPageOwner;
+   shop:ShopPageOwner;
+   area:AreaPageOwner;
+   scrollOwner():string;
+@@ -32,7 +30,6 @@ export function createNextPageMounts(p:NextPageAssemblyPort):PageMountRegistry {
+     'area-map':(_scope,root,own)=>p.area.mountMap(root,p.scrollOwner(),own),
+     gacha:(_scope,root,own)=>p.gacha.mount(root,p.scrollOwner(),own),
+     shop:(_scope,root,own)=>p.shop.mount(root,p.scrollOwner(),own),
+-    'service:inventory':(scope,root)=>p.inventory.mount(root,scope.ownerKey),
+     'service:settings':(_scope,root)=>bindNextSettingsPage(root,p.settings()),
+     'service:records':(_scope,root)=>p.records.mount(root),
+     'service:datapack':(_scope,root)=>p.datapack.mount(root),
+diff --git a/src/ui/pages/inventory-actions.ts b/src/ui/pages/inventory-actions.ts
+index b9689dc0..0af2f15f 100644
+--- a/src/ui/pages/inventory-actions.ts
++++ b/src/ui/pages/inventory-actions.ts
+@@ -1,10 +1,7 @@
+ import { itemUseErrorText } from '../components/shared/errors';
+ import type { GameCommands } from '../../arona-clicker/contracts/runtime/runtime';
+ import type { ItemDef } from '../../data-services/contracts/item';
+-import type { UISurfaceToken } from '../update/ui-surface';
+ import type { ToastLevel } from '../components/shared/toast';
+-import type { ModalManager } from '../interaction/modal';
+-import { escapeHtml } from '../runtime/context';
+ 
+ export interface InventoryActionPort {
+   readonly root:HTMLElement;
+@@ -12,19 +9,12 @@ export interface InventoryActionPort {
+   items():ReadonlyMap<string,ItemDef>;
+   inventory():Readonly<Record<string,number>>;
+   itemVisible(id:string):boolean;
+-  canUse(id:string):boolean;
+   useItem:GameCommands['useItem'];
+-  readonly modal:Pick<ModalManager,'isOpen'|'open'|'close'>;
+-  surface():UISurfaceToken;
+-  isCurrent(token:UISurfaceToken):boolean;
+-  worldGeneration():string;
+-  mounted():boolean;
+   openInventory():void;
+   toast(text:string,level?:ToastLevel):void;
+   render():void;
+   refreshItemColumn(button:HTMLElement):void;
+ }
+-import { bindNextInventoryPositions } from '../components/inventory/next-inventory-page';
+ import { deriveInventoryRows, type InventoryWorkspaceState } from '../utilities/inventory-view';
+ 
+ function inventoryWorkspace(ctrl: InventoryActionPort): InventoryWorkspaceState {
+@@ -77,95 +67,7 @@ function reorderInventoryItem(ctrl: InventoryActionPort, fromId: string, toId: s
+   ctrl.render();
+ }
+ 
+-/** One formal consumable transaction, invoked by either authorized UI path. */
+-function executeInventoryUse(ctrl:InventoryActionPort,itemId:string):void {
+-  const result=ctrl.useItem(itemId);
+-  if(result.status==='committed'){
+-    const item=ctrl.items().get(itemId);
+-    ctrl.toast('已使用 <b>'+escapeHtml(item?.name??itemId)+'</b>'+(result.notificationWarnings.length?'；部分表现未显示':''),'success');
+-  }else ctrl.toast(result.status==='indeterminate'?'无法确认使用结果，请重新打开游戏核对。':
+-    '使用失败：'+(itemUseErrorText[result.reason]??result.reason),'error');
+-  ctrl.render();
+-}
+-function canUseInventoryItem(ctrl:InventoryActionPort,id:string):boolean {
+-  return ctrl.canUse(id);
+-}
+-function confirmInventoryUse(ctrl:InventoryActionPort,root:HTMLElement,id:string,opener:HTMLElement):void {
+-  if(ctrl.modal.isOpen()||inventoryWorkspace(ctrl).selectedItemId!==id||!canUseInventoryItem(ctrl,id))return;
+-  const item=ctrl.items().get(id)!,surface=ctrl.surface(),owner=ctrl.worldGeneration();
+-  let done=false;
+-  ctrl.modal.open({title:'使用物品',body:'<p>确定使用 1 件 <strong>'+escapeHtml(item.name)+'</strong>？</p>',
+-    footer:'<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="confirm-inventory-use">确认使用</button>',
+-    returnFocus:()=>opener.isConnected?opener:null,
+-    onAction:action=>{
+-      if(action!=='confirm-inventory-use'||done)return;
+-      done=true;
+-      ctrl.modal.close();
+-      if(!root.isConnected||!ctrl.mounted()||!ctrl.isCurrent(surface)||ctrl.worldGeneration()!==owner||
+-        inventoryWorkspace(ctrl).selectedItemId!==id||!canUseInventoryItem(ctrl,id)){
+-        ctrl.toast('物品或使用条件已变化，请重新确认。','info');ctrl.render();return;
+-      }
+-      executeInventoryUse(ctrl,id);
+-    }
+-  });
+-}
+-/** The mounted Next page owns one delegated listener set. Keyed cell changes
+- * never give actions another owner or require rebinding the whole page. */
+-export function bindNextInventoryActions(ctrl:InventoryActionPort,root:HTMLElement):()=>void {
+-  const life=new AbortController(),opts={signal:life.signal};
+-  const current=()=>root.isConnected&&ctrl.root.contains(root)&&ctrl.mounted();
+-  const select=(event:Event)=>event.target instanceof Element?event.target.closest<HTMLElement>('button,input,select'):null;
+-  const valid=(el:HTMLElement|null):el is HTMLElement=>!!el&&current()&&root.contains(el)&&!el.matches(':disabled,[aria-disabled="true"]');
+-  root.addEventListener('click',event=>{
+-    const el=select(event);if(!valid(el)||ctrl.modal.isOpen())return;
+-    const state=inventoryWorkspace(ctrl);
+-    if(el.dataset.inventoryType){state.typeFilter=el.dataset.inventoryType as InventoryWorkspaceState['typeFilter'];ctrl.render();}
+-    else if(el.dataset.inventorySelect){if(state.selectedItemId!==el.dataset.inventorySelect){state.selectedItemId=el.dataset.inventorySelect;ctrl.render();}}
+-    else if(el.dataset.inventoryUse)confirmInventoryUse(ctrl,root,el.dataset.inventoryUse,el);
+-    else if(el.hasAttribute('data-inventory-clear')){
+-      state.typeFilter='all';state.rarityFilter='all';state.usabilityFilter='all';state.ownedOnly=true;state.query='';ctrl.render();
+-    }else if(el.hasAttribute('data-inventory-sort-direction')){state.sortDirection=state.sortDirection==='asc'?'desc':'asc';ctrl.render();}
+-    else if(el.hasAttribute('data-inventory-reset-order')){state.customOrder=[];state.sortMode='custom';state.sortDirection='asc';ctrl.render();}
+-    else if(el.dataset.nextInventoryMove&&state.selectedItemId)moveInventoryItem(ctrl,state.selectedItemId,el.dataset.nextInventoryMove==='up'?'up':'down');
+-  },opts);
+-  root.addEventListener('input',event=>{
+-    const input=select(event);if(!valid(input)||!(input instanceof HTMLInputElement)||!input.hasAttribute('data-inventory-query'))return;
+-    const state=inventoryWorkspace(ctrl);if(state.query!==input.value){state.query=input.value;ctrl.render();}
+-  },opts);
+-  root.addEventListener('change',event=>{
+-    const el=select(event);if(!valid(el))return;
+-    const state=inventoryWorkspace(ctrl);
+-    if(el instanceof HTMLInputElement&&el.hasAttribute('data-inventory-owned-only'))state.ownedOnly=el.checked;
+-    else if(el instanceof HTMLSelectElement){
+-      if(el.hasAttribute('data-inventory-rarity'))state.rarityFilter=el.value as InventoryWorkspaceState['rarityFilter'];
+-      else if(el.hasAttribute('data-inventory-usability'))state.usabilityFilter=el.value as InventoryWorkspaceState['usabilityFilter'];
+-      else if(el.hasAttribute('data-inventory-sort'))state.sortMode=el.value as InventoryWorkspaceState['sortMode'];
+-      else return;
+-    }else return;
+-    ctrl.render();
+-  },opts);
+-  let dragging:string|undefined;
+-  const dragRow=(event:Event)=>event.target instanceof Element?event.target.closest<HTMLElement>('[data-inventory-item-id]'):null;
+-  root.addEventListener('dragstart',event=>{
+-    const row=dragRow(event);if(!row||!current()||inventoryWorkspace(ctrl).sortMode!=='custom')return;
+-    dragging=row.dataset.inventoryItemId;row.classList.add('is-dragging');
+-    if(dragging&&event instanceof DragEvent)event.dataTransfer?.setData('text/plain',dragging);
+-  },opts);
+-  root.addEventListener('dragover',event=>{if(dragging&&dragRow(event)&&current())event.preventDefault();},opts);
+-  root.addEventListener('dragend',()=>{dragging=undefined;root.querySelector('.is-dragging')?.classList.remove('is-dragging');},opts);
+-  root.addEventListener('drop',event=>{
+-    const target=dragRow(event)?.dataset.inventoryItemId;
+-    if(dragging&&target&&current()){event.preventDefault();const source=dragging;dragging=undefined;reorderInventoryItem(ctrl,source,target);}
+-  },opts);
+-  return ()=>life.abort();
+-}
+-export function bindNextInventoryPage(ctrl:InventoryActionPort,root:HTMLElement,owner:string):()=>void{
+-  const positions=bindNextInventoryPositions(root,inventoryWorkspace(ctrl),owner);
+-  const dispose=bindNextInventoryActions(ctrl,root);
+-  return ()=>{positions();dispose();};
+-}
+ function bindInventoryWorkspaceActions(ctrl: InventoryActionPort, scope: ParentNode): void {
+-  if(ctrl.mounted())return;
+   scope.querySelector('[data-open-inventory]')?.addEventListener('click', () => {
+     ctrl.openInventory();
+   });
+diff --git a/src/ui/pages/inventory.ts b/src/ui/pages/inventory.ts
+index 4f5cdf2f..ce27228c 100644
+--- a/src/ui/pages/inventory.ts
++++ b/src/ui/pages/inventory.ts
+@@ -1,28 +1,22 @@
+ import type { RuntimeUiReadModel } from '../../arona-clicker/contracts/runtime/ui-read-model';
+ import type { GameCommands } from '../../arona-clicker/contracts/runtime/runtime';
+ import type { ToastService } from '../components/shared/toast';
+-import type { UISurfaceToken } from '../update/ui-surface';
+ import type { PanelState } from '../workspace/panel-state';
+ import { createInventoryWorkspaceState } from '../utilities/inventory-view';
+-import { bindInventoryActions, bindNextInventoryPage, type InventoryActionPort } from './inventory-actions';
++import { bindInventoryActions, type InventoryActionPort } from './inventory-actions';
+ 
+ interface InventoryPagePort {
+   root:HTMLElement;
+   state():Pick<PanelState,'inventoryWorkspace'>;
+-  read():Pick<RuntimeUiReadModel,'registry'|'getView'|'state'|'conditionSystem'|'getWorldGeneration'>;
++  read():Pick<RuntimeUiReadModel,'registry'|'getView'>;
+   useItem:GameCommands['useItem'];
+-  modal:InventoryActionPort['modal'];
+   toast:ToastService['show'];
+-  surface():UISurfaceToken;
+-  current(token:UISurfaceToken):boolean;
+-  mounted():boolean;
+   open():void;
+   render():void;
+   refreshLegacyColumn(button:HTMLElement):void;
+ }
+ 
+-/** The same browsing state and item command are used by both renderers.
+- * The owner alone decides eligibility, initial local selection and interaction. */
++/** Owns Legacy inventory browsing state and the real item command. */
+ export class InventoryPageOwner {
+   constructor(private readonly port:InventoryPagePort){}
+   private actions():InventoryActionPort {
+@@ -32,16 +26,9 @@ export class InventoryPageOwner {
+       workspace:()=>{const state=p.state();return state.inventoryWorkspace??=createInventoryWorkspaceState();},
+       items:()=>p.read().registry.items,inventory:()=>p.read().getView().inventory,
+       itemVisible:id=>p.read().getView().visibility.items[id]!==false,
+-      canUse:id=>{
+-        const game=p.read(),item=game.registry.items.get(id);
+-        return !!item&&item.type==='consumable'&&(game.state.inventory[id]??0)>0&&
+-          (!item.useCondition||game.conditionSystem.evaluateGroup(item.useCondition,game.state));
+-      },
+-      useItem:id=>p.useItem(id),modal:p.modal,surface:p.surface,isCurrent:p.current,
+-      worldGeneration:()=>p.read().getWorldGeneration(),mounted:p.mounted,
++      useItem:id=>p.useItem(id),
+       openInventory:p.open,toast:p.toast,render:p.render,refreshItemColumn:p.refreshLegacyColumn,
+     };
+   }
+   bindLegacy(root?:ParentNode):void{bindInventoryActions(this.actions(),root);}
+-  mount(root:HTMLElement,owner:string):()=>void{return bindNextInventoryPage(this.actions(),root,owner);}
+ }
+diff --git a/src/ui/workspace/game-page-contracts.ts b/src/ui/workspace/game-page-contracts.ts
+index 2c092f87..dc245423 100644
+--- a/src/ui/workspace/game-page-contracts.ts
++++ b/src/ui/workspace/game-page-contracts.ts
+@@ -10,7 +10,7 @@ export type GamePagePreference = 'legacy' | 'next';
+ export type OwnPageResource = (dispose:()=>void)=>void;
+ export type PageMount = (root:HTMLElement,own:OwnPageResource)=>()=>void;
+ /** Only the requested local owner is supplied to a page mount. */
+-export type NextPageOwnerKey = 'area'|'area-map'|'gacha'|'shop'|'service:inventory'|'service:settings'|'service:records'|'service:datapack'|'service:saves'|'story';
++export type NextPageOwnerKey = 'area'|'area-map'|'gacha'|'shop'|'service:settings'|'service:records'|'service:datapack'|'service:saves'|'story';
+ 
+ export type GamePageKey = Exclude<WorkspaceRoute['kind'], 'service'> | `service:${WorkspaceServicePage}`;
+ export type NextPagePart = 'left' | 'center' | 'right';
+diff --git a/src/ui/workspace/game-page-renderers.ts b/src/ui/workspace/game-page-renderers.ts
+index 569ba948..35e13483 100644
+--- a/src/ui/workspace/game-page-renderers.ts
++++ b/src/ui/workspace/game-page-renderers.ts
+@@ -5,7 +5,6 @@ import { renderNextSettingsPage,refreshNextSettingsPage } from '../components/se
+ import { renderNextDatapackPage,refreshNextDatapackPage } from '../components/shared/next-datapack-page';
+ import { renderNextSavesPage,refreshNextSavesPage,nextSavesVisualModel } from '../components/shared/next-saves-page';
+ import { refreshNextRecordsPage, renderNextRecordsPage,nextRecordsVisualModel } from '../components/shared/next-records-page';
+-import { refreshNextInventoryPage,renderNextInventoryPage,nextInventoryVisualModel } from '../components/inventory/next-inventory-page';
+ import { renderNextAreaMapPage,refreshNextAreaMapPage,nextAreaMapVisualModel } from '../components/map/next-area-map-page';
+ import { renderNextAreaPage } from '../components/world/next-area-page';
+ import { refreshNextAreaPage } from './next-area-refresh';
+@@ -34,7 +33,6 @@ export const gamePageRenderers: GamePageRegistry = {
+   'area-map':{render:renderNextAreaMapPage,refresh:refreshNextAreaMapPage,visualModel:nextAreaMapVisualModel,owner:'area-map',supports:(state,route)=>route.kind==='area-map'&&state.areaMapSession?.sessionId===route.sessionId},
+   gacha:{render:renderNextGachaPage,refresh:refreshNextGachaPage,visualModel:nextGachaVisualModel,refreshFacts:collectionFacts,tickRefresh:'all',owner:'gacha',supports:(state,route)=>route.kind==='gacha'&&state.nextGacha?.id===route.sessionId},
+   shop:{render:renderNextShopPage,refresh:refreshNextShopPage,visualModel:nextShopVisualModel,refreshFacts:collectionFacts,owner:'shop',supports:state=>state.workspace?.type==='shop'},
+-  'service:inventory': {render:renderNextInventoryPage,refresh:refreshNextInventoryPage,visualModel:nextInventoryVisualModel,refreshFacts:collectionFacts,tickRefresh:'all',owner:'service:inventory'},
+   'service:settings': {render:renderNextSettingsPage,refresh:refreshNextSettingsPage,owner:'service:settings'},
+   'service:records': { render:renderNextRecordsPage,refresh:refreshNextRecordsPage,visualModel:nextRecordsVisualModel,owner:'service:records' },
+   'service:datapack':{render:renderNextDatapackPage,refresh:refreshNextDatapackPage,owner:'service:datapack'},
+diff --git a/tests/ui/workspace/inventory-fallback-integration.test.ts b/tests/ui/workspace/inventory-fallback-integration.test.ts
+new file mode 100644
+index 00000000..dd4af58c
+--- /dev/null
++++ b/tests/ui/workspace/inventory-fallback-integration.test.ts
+@@ -0,0 +1,88 @@
++// @vitest-environment happy-dom
++import {createNextScrollMemory,takeNextScrollTop,restoreNextScrollTop} from '../../../src/ui/workspace/next-scroll';
++import { describe,expect,it,vi } from 'vitest';
++import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-instance';
++import { defaultDatapack } from '../../../src/arona-clicker/content/default-datapack';
++import { and,cond } from '../../../src/engine/types';
++import { UIController } from '../../../src/ui/controller/controller';
++import { resolveAppRoute } from '../../../src/ui/workspace/app-route';
++import '../../../src/ui/runtime/service-definitions';
++const printer='base:spot:credit_printer',drink='base:item:energy_drink',note='base:item:field_note',blocked='base:item:premium_drink',credit='base:resource:credit';
++function setup(){
++  localStorage.clear();
++  const game=new GameInstance(),pack=structuredClone(defaultDatapack);
++  pack.items.find(item=>item.id===blocked)!.useCondition=and(cond('resource',credit,'>=',1000000));
++  pack.items.find(item=>item.id===note)!.icon='base:background(pic):hoshino';
++  game.init([pack]);game.inits.startNewGame('base:init:schale_office');game.storyService.resetPlayback();
++  const host=document.body.appendChild(document.createElement('main')),ui=new UIController(game,host);
++  ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
++  const q=<T extends HTMLElement=HTMLElement>(selector:string)=>{const node=host.querySelector<T>(selector);expect(node,selector).not.toBeNull();return node!;};
++  const click=(selector:string)=>q<HTMLButtonElement>(selector).click();
++  const open=()=>click('[data-next-game-hud] [data-service="inventory"]');
++  const back=()=>click('[data-next-game-hud] [data-service="game"]');
++  const use=(id:string)=>click('[data-inventory-use="'+id+'"]');
++  const choose=(id:string)=>click('[data-inventory-select="'+id+'"]');
++  const grant=(id:string,n=1)=>expect(game.items.giveItem(id,n)).toMatchObject({status:'committed'});
++  const confirm=()=>{const button=document.querySelector<HTMLButtonElement>('[data-modal-action="confirm-inventory-use"]');expect(button).not.toBeNull();button!.click();};
++  const clean=()=>{ui.destroy();game.dispose();host.remove();localStorage.clear();};
++  return {game,host,ui,q,click,open,back,use,choose,grant,confirm,clean};
++}
++describe('Legacy inventory with Next renderer removed',()=>{
++  it('opens the real bag from Next HUD, keeps preference, executes one existing command, and returns',()=>{
++    const {game,host,ui,q,click,open,grant,choose,use,clean}=setup();
++    try {
++      grant(drink,2);grant(note);grant(blocked);
++      click('[data-next-area-right] [data-next-spot-focus="'+printer+'"]');
++      click('[data-next-area-right-tab="enh"]');
++      const source=resolveAppRoute(ui.panelState);
++      open();
++      expect(resolveAppRoute(ui.panelState)).toEqual({kind:'service',page:'inventory'});
++      expect(ui.gamePageRenderer).toBe('legacy');expect(ui.gamePagePreference).toBe('next');
++      expect(host.querySelector('[data-next-inventory-page]')).toBeNull();
++      expect(q('[data-inventory-list]')).toBeTruthy();
++      choose(note);expect(q<HTMLButtonElement>('[data-inventory-use="'+note+'"]').disabled).toBe(true);
++      choose(blocked);expect(q<HTMLButtonElement>('[data-inventory-use="'+blocked+'"]').disabled).toBe(true);
++      choose(drink);
++      const command=vi.spyOn(game.items,'useItem'),balance=game.getView().resources[credit]??0;
++      use(drink);expect(command).toHaveBeenCalledTimes(1);expect(game.state.inventory[drink]).toBe(1);
++      expect(game.getView().resources[credit]).toBe(balance+25);
++      click('.inventory-trace [data-service="game"]');
++      expect(resolveAppRoute(ui.panelState)).toEqual(source);
++      expect(ui.gamePageRenderer).toBe('next');expect(ui.gamePagePreference).toBe('next');
++      expect(ui.panelState.nextAreaSpotId).toBe(printer);expect(ui.panelState.rightTab).toBe('enh');
++      open();expect(q('[data-inventory-list]')).toBeTruthy();expect(ui.panelState.inventoryWorkspace?.selectedItemId).toBe(drink);
++    }finally{clean();}
++  });
++  it('temporarily visits the fallback from records without losing its return source',()=>{
++    const {ui,q,click,open,clean}=setup();
++    try{
++      ui.navigateToService('records');ui.render();
++      expect(q('.next-records')).toBeTruthy();
++      open();expect(q('[data-inventory-list]')).toBeTruthy();
++      click('.inventory-trace [data-service="game"]');
++      expect(resolveAppRoute(ui.panelState)).toEqual({kind:'service',page:'records'});
++      expect(q('.next-records')).toBeTruthy();
++    }finally{clean();}
++  });
++});
++it('defers a plain scroll until content has enough height, then refuses late restoration after user input',async()=>{
++  const node=document.body.appendChild(document.createElement('div'));
++  let height=120;
++  Object.defineProperties(node,{clientHeight:{get:()=>120},scrollHeight:{get:()=>height}});
++  try{
++    restoreNextScrollTop(node,180);
++    expect(node.scrollTop).toBe(0);
++    expect(takeNextScrollTop(node)).toBe(180);
++    restoreNextScrollTop(node,180);
++    height=450;node.dispatchEvent(new Event('load'));
++    await vi.waitFor(()=>expect(node.scrollTop).toBe(180));
++    height=120;node.scrollTop=0;restoreNextScrollTop(node,180);
++    node.dispatchEvent(new WheelEvent('wheel',{deltaY:20}));node.scrollTop=35;
++    height=450;node.dispatchEvent(new Event('load'));
++    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(undefined))));
++    expect(node.scrollTop).toBe(35);
++    const positions=createNextScrollMemory<object>(),page={};
++    positions(page,'world-before').set('same-item',180);
++    expect(positions(page,'world-after').has('same-item')).toBe(false);
++  }finally{takeNextScrollTop(node);node.remove();}
++});
+diff --git a/tests/ui/workspace/next-area-page-integration.test.ts b/tests/ui/workspace/next-area-page-integration.test.ts
+index 6fe27413..3f1737de 100644
+--- a/tests/ui/workspace/next-area-page-integration.test.ts
++++ b/tests/ui/workspace/next-area-page-integration.test.ts
+@@ -505,7 +505,7 @@ it.each(['prepare','bind'] as const)('restores the editor and leaves its documen
+   localStorage.removeItem('arona-clicker.workbench-descriptions');
+   const {ui,host,clean}=setup();
+   const registry=gamePageRenderers as Partial<Record<GamePageKey,NextGamePage>>;
+-  const original=registry['service:inventory']!;
++  const original=registry['service:records']!;
+   try{
+     ui.editor.openStoryEditor(true);
+     const draft=newStory(ui.editor.storyEditor.state,'probe');
+@@ -515,11 +515,11 @@ it.each(['prepare','bind'] as const)('restores the editor and leaves its documen
+     const documentState=ui.editor.storyEditor.state;
+     const leave=vi.spyOn(ui.editor.storyEditor,'commitWorkbenchLeave');
+     const partial=vi.fn();
+-    registry['service:inventory']={...original,
++    registry['service:records']={...original,
+       render:(...args)=>{if(failure==='prepare')throw Error('injected target preparation');return original.render(...args);},
+       bind:(_root,_ports,own)=>{own(partial);throw Error('injected target binding');},
+     };
+-    expect(ui.navigateToService('inventory')).toBe(true);
++    expect(ui.navigateToService('records')).toBe(true);
+     expect(leave).not.toHaveBeenCalled();
+     ui.render();
+     expect(ui.editor.workbench.isOpen).toBe(true);
+@@ -530,14 +530,14 @@ it.each(['prepare','bind'] as const)('restores the editor and leaves its documen
+     expect(host.querySelector('[data-editor-workspace]')).not.toBeNull();
+     expect(leave).not.toHaveBeenCalled();
+     if(failure==='bind')expect(partial).toHaveBeenCalledOnce();
+-    registry['service:inventory']=original;
+-    expect(ui.navigateToService('inventory')).toBe(true);
++    registry['service:records']=original;
++    expect(ui.navigateToService('records')).toBe(true);
+     ui.render();
+     expect(ui.editor.workbench.isOpen).toBe(false);
+     expect(leave).toHaveBeenCalledOnce();
+-    expect(host.querySelector('[data-game-page-key="service:inventory"]')).not.toBeNull();
++    expect(host.querySelector('[data-game-page-key="service:records"]')).not.toBeNull();
+   }finally{
+-    registry['service:inventory']=original;
++    registry['service:records']=original;
+     vi.restoreAllMocks();clean();
+   }
+ });
+@@ -545,22 +545,22 @@ it.each(['prepare','bind'] as const)('restores the editor and leaves its documen
+ it('keeps an Area map observation and original camera on candidate failure, closes exactly once on retry',()=>{
+   const {ui,game,query,click,clean}=setup();
+   const registry=gamePageRenderers as Partial<Record<GamePageKey,NextGamePage>>;
+-  const original=registry['service:inventory']!;
++  const original=registry['service:records']!;
+   try{
+     click('[data-area-map-open="'+main+'"]');
+     const source=ui.panelState.areaMapSession!,map=query('[data-next-area-map-page]'),token=ui.getCurrentSurfaceToken();
+     const close=vi.spyOn(game,'closeAreaMapSession');
+-    registry['service:inventory']={...original,render:()=>{throw Error('controlled preparation error');}};
+-    ui.enterWorkspaceRoute({kind:'service',page:'inventory'});ui.render();
++    registry['service:records']={...original,render:()=>{throw Error('controlled preparation error');}};
++    ui.enterWorkspaceRoute({kind:'service',page:'records'});ui.render();
+     expect(ui.panelState.areaMapSession).toBe(source);
+     expect(query('[data-next-area-map-page]')).toBe(map);
+     expect(ui.isSurfaceCurrent(token)).toBe(true);
+     expect(close).not.toHaveBeenCalled();
+-    registry['service:inventory']=original;
+-    ui.enterWorkspaceRoute({kind:'service',page:'inventory'});ui.render();
++    registry['service:records']=original;
++    ui.enterWorkspaceRoute({kind:'service',page:'records'});ui.render();
+     expect(ui.panelState.areaMapSession).toBeUndefined();
+     expect(close).toHaveBeenCalledOnce();
+-  }finally{registry['service:inventory']=original;vi.restoreAllMocks();clean();}
++  }finally{registry['service:records']=original;vi.restoreAllMocks();clean();}
+ });
+ 
+ it('drops target-specific notification when a native candidate is superseded before capture',()=>{
+@@ -623,12 +623,12 @@ it('a failed return from a temporary service keeps its source and can retry',()=
+  const registry=gamePageRenderers as Partial<Record<GamePageKey,NextGamePage>>;
+  const original=registry.game!;
+  try{
+-  expect(ui.systemNavigation.openNextSystemService('inventory')).toBe(true);
+-  const source=query('[data-next-inventory-page]');
++  expect(ui.systemNavigation.openNextSystemService('records')).toBe(true);
++  const source=query('.next-records');
+   registry.game={...original,render:()=>{throw Error('return projection failed');}};
+   expect(ui.systemNavigation.returnFromNextSystemService()).toBe(true);
+-  expect(ui.committedWorkspaceRoute()).toEqual({kind:'service',page:'inventory'});
+-  expect(query('[data-next-inventory-page]')).toBe(source);
++  expect(ui.committedWorkspaceRoute()).toEqual({kind:'service',page:'records'});
++  expect(query('.next-records')).toBe(source);
+   registry.game=original;
+   expect(ui.systemNavigation.returnFromNextSystemService()).toBe(true);
+   expect(ui.committedWorkspaceRoute()).toEqual({kind:'game'});
+diff --git a/tests/ui/workspace/next-inventory-integration.test.ts b/tests/ui/workspace/next-inventory-integration.test.ts
+deleted file mode 100644
+index c937a8fb..00000000
+--- a/tests/ui/workspace/next-inventory-integration.test.ts
++++ /dev/null
+@@ -1,161 +0,0 @@
+-// @vitest-environment happy-dom
+-import {createNextScrollMemory,takeNextScrollTop,restoreNextScrollTop} from '../../../src/ui/workspace/next-scroll';
+-import { describe,expect,it,vi } from 'vitest';
+-import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-instance';
+-import { defaultDatapack } from '../../../src/arona-clicker/content/default-datapack';
+-import { and,cond } from '../../../src/engine/types';
+-import { UIController } from '../../../src/ui/controller/controller';
+-import { resolveAppRoute } from '../../../src/ui/workspace/app-route';
+-import '../../../src/ui/runtime/service-definitions';
+-const main='base:area:schale_main',printer='base:spot:credit_printer',drink='base:item:energy_drink',note='base:item:field_note',blocked='base:item:premium_drink',credit='base:resource:credit';
+-function setup(){
+-  localStorage.clear();
+-  const game=new GameInstance(),pack=structuredClone(defaultDatapack);
+-  pack.items.find(item=>item.id===blocked)!.useCondition=and(cond('resource',credit,'>=',1000000));
+-  pack.items.find(item=>item.id===note)!.icon='base:background(pic):hoshino';
+-  game.init([pack]);game.inits.startNewGame('base:init:schale_office');game.storyService.resetPlayback();
+-  const host=document.body.appendChild(document.createElement('main')),ui=new UIController(game,host);
+-  ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
+-  const q=<T extends HTMLElement=HTMLElement>(selector:string)=>{const node=host.querySelector<T>(selector);expect(node,selector).not.toBeNull();return node!;};
+-  const click=(selector:string)=>q<HTMLButtonElement>(selector).click();
+-  const open=()=>click('[data-next-game-hud] [data-service="inventory"]');
+-  const back=()=>click('[data-next-game-hud] [data-service="game"]');
+-  const use=(id:string)=>click('[data-inventory-use="'+id+'"]');
+-  const choose=(id:string)=>click('[data-inventory-select="'+id+'"]');
+-  const grant=(id:string,n=1)=>expect(game.items.giveItem(id,n)).toMatchObject({status:'committed'});
+-  const confirm=()=>{const button=document.querySelector<HTMLButtonElement>('[data-modal-action="confirm-inventory-use"]');expect(button).not.toBeNull();button!.click();};
+-  const clean=()=>{ui.destroy();game.dispose();host.remove();localStorage.clear();};
+-  return {game,host,ui,q,click,open,back,use,choose,grant,confirm,clean};
+-}
+-describe('Next inventory formal integration',()=>{
+-  it('commits the independent Next screen only inside one native update boundary',()=>{
+-    const {host,ui,q,open,clean}=setup();
+-    const internals=(ui as unknown as {screenTransition:{screenMotion?:{pending:boolean;updating:boolean;runWave:(origin:unknown,project:()=>void)=>boolean;dispose:()=>void;cancel:()=>void};nextScreenOrigin?:{x:number;y:number;source:HTMLElement}}}).screenTransition;
+-    try{
+-      const source=q('[data-next-area-page]');
+-      let commit:(()=>void)|undefined;
+-      const motion={pending:false,updating:false,runWave:vi.fn((_origin:unknown,project:()=>void)=>{motion.pending=true;commit=project;return true;}),dispose:()=>{},cancel:()=>{}};
+-      internals.screenMotion=motion;internals.nextScreenOrigin={x:100,y:80,source};
+-      open();
+-      expect(resolveAppRoute(ui.panelState)).toEqual({kind:'service',page:'inventory'});
+-      expect(motion.runWave).toHaveBeenCalledTimes(1);
+-      expect(host.querySelector('[data-next-area-page]')).toBe(source);
+-      expect(host.querySelector('[data-next-inventory-page]')).toBeNull();
+-      ui.render();
+-      expect(host.querySelector('[data-next-area-page]')).toBe(source);
+-      motion.pending=false;motion.updating=true;commit!();motion.updating=false;
+-      expect(source.isConnected).toBe(false);
+-      expect(q('[data-next-inventory-page]')).toBeTruthy();
+-      expect(motion.runWave).toHaveBeenCalledTimes(1);
+-    }finally{clean();}
+-  });
+-  it('keeps a focused Area source and an independent records origin, with one HUD and retained inventory scroll/select',()=>{
+-    const {game,host,ui,q,click,open,back,grant,choose,clean}=setup();
+-    try{
+-      grant(drink);grant(note);
+-      click('[data-next-area-right] [data-next-spot-focus="'+printer+'"]');
+-      click('[data-next-area-right-tab="enh"]');
+-      q('[data-next-area-right-scroll]').scrollTop=87;
+-      open();expect(resolveAppRoute(ui.panelState)).toEqual({kind:'service',page:'inventory'});
+-      expect(q('[data-next-inventory-page]')).toBeTruthy();
+-      expect(host.querySelectorAll('[data-next-game-hud]')).toHaveLength(1);
+-      choose(note);q('[data-next-inventory-scroll]').scrollTop=211;
+-      q('[data-next-inventory-detail]').scrollTop=45;
+-      choose(drink);expect(q('[data-next-inventory-detail]').scrollTop).toBe(0);
+-      q('[data-next-inventory-detail]').scrollTop=23;choose(note);expect(q('[data-next-inventory-detail]').scrollTop).toBe(45);
+-      q<HTMLDetailsElement>('[data-next-inventory-secondary]').open=true;
+-      back();
+-      expect(resolveAppRoute(ui.panelState)).toEqual({kind:'area',areaId:main});expect(ui.panelState.nextAreaSpotId).toBe(printer);
+-      expect(ui.panelState.rightTab).toBe('enh');expect(q('[data-next-area-right-scroll]').scrollTop).toBe(87);
+-      open();expect(ui.panelState.inventoryWorkspace?.selectedItemId).toBe(note);
+-      expect(q('[data-next-inventory-scroll]').scrollTop).toBe(211);
+-      expect(q('[data-next-inventory-detail]').scrollTop).toBe(45);
+-      expect(q<HTMLDetailsElement>('[data-next-inventory-secondary]').open).toBe(true);
+-      back();ui.navigateToService('records');ui.render();
+-      open();back();
+-      expect(resolveAppRoute(ui.panelState)).toEqual({kind:'service',page:'records'});
+-      expect(host.querySelectorAll('[data-next-game-hud]')).toHaveLength(1);
+-      ui.requestThemePipeline(false);ui.navigateToService('inventory');ui.render();
+-      expect(ui.gamePageRenderer).toBe('legacy');expect(host.querySelector('[data-next-inventory-page]')).toBeNull();
+-      expect(host.querySelector('[data-inventory-list]')).not.toBeNull();
+-    }finally{clean();}
+-  });
+-  it('keeps keyed cells, caret, item ownership and a real single consumable command',()=>{
+-    const {game,host,ui,q,open,back,grant,choose,use,confirm,clean}=setup();
+-    try{
+-      grant(drink,2);grant(note);grant(blocked);
+-      open();const page=q('[data-next-inventory-page]'),navigation=ui.panelState.workspaceNavigation;
+-      const noteCell=q('[data-inventory-item-id="'+note+'"]');
+-      const picture=noteCell.querySelector('[data-next-image-entity="item:'+note+'"]');
+-      expect(picture).not.toBeNull();
+-      choose(note);expect(q<HTMLButtonElement>('[data-inventory-use="'+note+'"]').disabled).toBe(true);
+-      choose(blocked);expect(q<HTMLButtonElement>('[data-inventory-use="'+blocked+'"]').disabled).toBe(true);
+-      choose(drink);
+-      const before=game.state.inventory[drink],balance=game.getView().resources[credit]??0;
+-      expect(before).toBe(2);
+-      const command=vi.spyOn(game.items,'useItem');
+-      choose(drink);expect(command).not.toHaveBeenCalled();
+-      expect(ui.panelState.workspaceNavigation).toBe(navigation);
+-      use(drink);expect(game.state.inventory[drink]).toBe(2);confirm();
+-      expect(command).toHaveBeenCalledTimes(1);expect(game.state.inventory[drink]).toBe(1);
+-      expect(game.getView().resources[credit]).toBe(balance+25);
+-      expect(q('[data-next-inventory-page]')).toBe(page);expect(q('[data-inventory-item-id="'+note+'"]')).toBe(noteCell);
+-      expect(noteCell.querySelector('[data-next-image-entity="item:'+note+'"]')).toBe(picture);
+-      const search=q<HTMLInputElement>('[data-inventory-query]');
+-      search.focus();search.value='energy';search.setSelectionRange(3,3);search.dispatchEvent(new Event('input',{bubbles:true}));
+-      expect(q('[data-inventory-query]')).toBe(search);expect(document.activeElement).toBe(search);expect(search.selectionStart).toBe(3);
+-      expect(ui.panelState.inventoryWorkspace?.selectedItemId).toBe(drink);
+-      expect(ui.panelState.workspaceNavigation).toBe(navigation);
+-      use(drink);confirm();expect(command).toHaveBeenCalledTimes(2);expect(game.state.inventory[drink]??0).toBe(0);
+-      expect(host.querySelector('[data-inventory-select="'+drink+'"]')).toBeNull();expect(ui.panelState.inventoryWorkspace?.selectedItemId).toBeNull();
+-      q<HTMLButtonElement>('[data-next-inventory-grid] [data-inventory-clear]').click();
+-      expect(ui.panelState.inventoryWorkspace?.query).toBe('');
+-      const owned=q<HTMLInputElement>('[data-inventory-owned-only]');
+-      expect(owned.checked).toBe(true);owned.click();
+-      expect(ui.panelState.inventoryWorkspace?.ownedOnly).toBe(false);expect(owned.checked).toBe(false);
+-      search.value='zzzz!';search.dispatchEvent(new Event('input',{bubbles:true}));
+-      q<HTMLButtonElement>('[data-next-inventory-grid] [data-inventory-clear]').click();
+-      expect(ui.panelState.inventoryWorkspace?.ownedOnly).toBe(true);
+-      expect(q('[data-inventory-owned-only]')).toBe(owned);expect(owned.checked).toBe(true);
+-      expect(search.value).toBe('');choose(blocked);
+-      game.mutations.changeResource(credit,1000000,'adjustment');ui.render();
+-      expect(q<HTMLButtonElement>('[data-inventory-use="'+blocked+'"]').disabled).toBe(false);
+-      use(blocked);game.mutations.changeResource(credit,-1000000,'adjustment');confirm();
+-      expect(command).toHaveBeenCalledTimes(2);expect(game.state.inventory[blocked]).toBe(1);
+-      back();
+-    }finally{clean();}
+-  });
+-});
+-it('defers a plain scroll until content has enough height, then refuses late restoration after user input',async()=>{
+-  const node=document.body.appendChild(document.createElement('div'));
+-  let height=120;
+-  Object.defineProperties(node,{clientHeight:{get:()=>120},scrollHeight:{get:()=>height}});
+-  try{
+-    restoreNextScrollTop(node,180);
+-    expect(node.scrollTop).toBe(0);
+-    expect(takeNextScrollTop(node)).toBe(180);
+-    restoreNextScrollTop(node,180);
+-    height=450;node.dispatchEvent(new Event('load'));
+-    await vi.waitFor(()=>expect(node.scrollTop).toBe(180));
+-    height=120;node.scrollTop=0;restoreNextScrollTop(node,180);
+-    node.dispatchEvent(new WheelEvent('wheel',{deltaY:20}));node.scrollTop=35;
+-    height=450;node.dispatchEvent(new Event('load'));
+-    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(undefined))));
+-    expect(node.scrollTop).toBe(35);
+-    const positions=createNextScrollMemory<object>(),page={};
+-    positions(page,'world-before').set('same-item',180);
+-    expect(positions(page,'world-after').has('same-item')).toBe(false);
+-  }finally{takeNextScrollTop(node);node.remove();}
+-});
+-
+-it('does not restore old inventory offsets when the actual active world changes while its page is open',()=>{
+-  const {game,ui,q,open,grant,choose,clean}=setup();
+-  try{
+-    grant(note);grant(drink);open();choose(note);
+-    q('[data-next-inventory-scroll]').scrollTop=207;q('[data-next-inventory-detail]').scrollTop=64;
+-    const next='base:init:theme_showcase';ui.commands.unlockInit(next);expect(ui.commands.startNewGame(next)).toBe(true);game.storyService.resetPlayback();ui.render();
+-    expect(game.state.activeInit).toBe(next);
+-    if(!ui.isNextPageMounted('service:inventory'))open();
+-    expect(q('[data-next-inventory-scroll]').scrollTop).toBe(0);expect(q('[data-next-inventory-detail]').scrollTop).toBe(0);
+-  }finally{clean();}
+-});
+diff --git a/tests/ui/workspace/next-shop-integration.test.ts b/tests/ui/workspace/next-shop-integration.test.ts
+index 6d4401dc..a2c535ea 100644
+--- a/tests/ui/workspace/next-shop-integration.test.ts
++++ b/tests/ui/workspace/next-shop-integration.test.ts
+@@ -9,8 +9,7 @@ import {Expr,value} from '../../../src/engine/types';
+ import {UIController} from '../../../src/ui/controller/controller';
+ import {createUIContext} from '../../../src/ui/runtime/context';
+ import {renderNextShopPage} from '../../../src/ui/components/inventory/next-shop-page';
+-import {gamePageRenderers} from '../../../src/ui/workspace/game-page-renderers';
+-import type {GamePageKey,NextGamePage} from '../../../src/ui/workspace/game-page-contracts';
++import * as legacyInventory from '../../../src/ui/components/inventory/inventory-workspace';
+ import {resolveAppRoute} from '../../../src/ui/workspace/app-route';
+ import '../../../src/ui/runtime/service-definitions';
+ 
+@@ -121,24 +120,23 @@ describe('Next shop formal transactions',()=>{
+       // HUD bag explicitly leaves the shop and disposes its basket and theme.
+       click('[data-next-game-hud] [data-service="inventory"]');
+       expect(second.session.lines()).toHaveLength(0);expect(host.querySelector('[data-next-shop-page]')).toBeNull();
+-      expect(q('[data-next-inventory-page]')).toBeTruthy();
++      expect(q('[data-inventory-list]')).toBeTruthy();
+     }finally{clean();}
+   });
+   it('retains the actual basket on rejected target preparation and releases it once on retry',()=>{
+     const {game,ui,host,q,click,open,add,workspace,clean}=setup();
+-    const renderers=gamePageRenderers as Partial<Record<GamePageKey,NextGamePage>>,bag=renderers['service:inventory']!;
+     try {
+       const visit=open();add('energy-drink');const clear=vi.spyOn(visit.session,'clear');
+       const shopRoot=q('[data-next-shop-page]'),sourceHistory=structuredClone(ui.panelState.workspaceNavigation);
+-      renderers['service:inventory']={...bag,render:()=>{throw Error('test: bag cannot mount');}};
++      const fail=vi.spyOn(legacyInventory,'createInventoryWorkspaceFrame').mockImplementationOnce(()=>{throw Error('test: Legacy bag cannot mount');});
+       click('[data-next-game-hud] [data-service="inventory"]');
+       expect(workspace()).toBe(visit);expect(visit.session.lines()).toEqual([{entryId:'energy-drink',quantity:1}]);
+       expect(q('[data-next-shop-page]')).toBe(shopRoot);expect(ui.panelState.workspaceNavigation).toEqual(sourceHistory);
+-      expect(clear).not.toHaveBeenCalled();expect(host.querySelector('[data-next-inventory-page]')).toBeNull();
+-      renderers['service:inventory']=bag;click('[data-next-game-hud] [data-service="inventory"]');
+-      expect(q('[data-next-inventory-page]')).toBeTruthy();expect(clear).toHaveBeenCalledOnce();
++      expect(clear).not.toHaveBeenCalled();expect(host.querySelector('[data-inventory-list]')).toBeNull();
++      fail.mockRestore();click('[data-next-game-hud] [data-service="inventory"]');
++      expect(q('[data-inventory-list]')).toBeTruthy();expect(clear).toHaveBeenCalledOnce();
+       expect(visit.session.lines()).toEqual([]);expect(game.getRecentCommerce()).toHaveLength(0);
+-    }finally{renderers['service:inventory']=bag;clean();}
++    }finally{clean();}
+   });
+   it('opens the second physical shop in another actual world and keeps the Area facility focus on return',()=>{
+     const {game,ui,host,q,click,workspace,add,clean}=setup();

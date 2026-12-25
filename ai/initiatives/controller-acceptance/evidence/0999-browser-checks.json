@@ -1,0 +1,241 @@
+{
+  "note": "Compact index of actual native observations on the first repaired build; final owner checks are documented in verification.md. Numeric results are copied from the browser run when available.",
+  "scenarios": [
+    {
+      "scenario": "game-area-map",
+      "source": ".test-artifacts/game-area-map-0999-local.json",
+      "testedRevision": "87745db97f02ded305e943d12f116a6d42145fc4",
+      "browser": "Chrome/159.0.8154.113",
+      "actions": [
+        "01-map",
+        "02-wheel-drag",
+        "03-library-preview",
+        "04-second-preview",
+        "04b-unavailable",
+        "05-resized",
+        "06-palette",
+        "07-source-return",
+        "08-reopen-fresh",
+        "09-legacy-map",
+        "10-legacy-pointer",
+        "11-before-travel",
+        "12-arrival"
+      ],
+      "verdict": {
+        "oneWheel": true,
+        "nativeDrag": true,
+        "retainedAfterSelectionResizeTickTheme": true,
+        "returnedFocus": "base:spot:credit_printer",
+        "freshSession": "area-map-2",
+        "legacySameMap": "base:area-map:schale_office",
+        "actualTravel": [
+          "base:area:schale_main",
+          "base:area:schale_library"
+        ],
+        "unavailableNode": "schale_main"
+      },
+      "uncaughtExceptions": null
+    },
+    {
+      "scenario": "game-contacts",
+      "source": ".test-artifacts/game-contacts-0999-local.json",
+      "testedRevision": "87745db97f02ded305e943d12f116a6d42145fc4",
+      "browser": "Chrome/159.0.8154.113",
+      "actions": [
+        "01-empty",
+        "02-area-source",
+        "03-roster",
+        "04-shiroko",
+        "04b-shiroko-gate",
+        "05-serika",
+        "06-character-tool",
+        "07-contact-restored",
+        "08-original-area-restored",
+        "area-overview-roundtrip"
+      ],
+      "verdict": null,
+      "uncaughtExceptions": null
+    },
+    {
+      "scenario": "game-settings",
+      "source": ".test-artifacts/game-settings-0999-local.json",
+      "testedRevision": "87745db97f02ded305e943d12f116a6d42145fc4",
+      "browser": "Chrome/159.0.8154.113",
+      "actions": [
+        "01-home",
+        "02-help",
+        "03-appearance",
+        "05-temporary-draft",
+        "06-draft-closed",
+        "08-legacy",
+        "09-next",
+        "10-records",
+        "11-records-return",
+        "12-saves",
+        "13-saves-return",
+        "14-compact-appearance",
+        "15-game-return"
+      ],
+      "verdict": {
+        "realOwnedTheme": null,
+        "realThemeAvailable": false,
+        "temporaryPalette": [
+          "rgba(59, 158, 255, 1)",
+          "rgba(226, 173, 63, 1)",
+          "rgba(59, 158, 255, 1)"
+        ],
+        "preview": [
+          {
+            "primary": "rgba(59, 158, 255, 1)",
+            "color": "rgb(17, 30, 44)",
+            "background": "rgba(0, 0, 0, 0)"
+          },
+          {
+            "primary": "rgba(226, 173, 63, 1)",
+            "color": "rgb(36, 27, 10)",
+            "background": "rgba(0, 0, 0, 0)"
+          },
+          {
+            "primary": "rgba(59, 158, 255, 1)",
+            "color": "rgb(17, 30, 44)",
+            "background": "rgba(0, 0, 0, 0)"
+          }
+        ],
+        "preference": [
+          "legacy",
+          "next"
+        ],
+        "records": "next",
+        "sameRun": true
+      },
+      "uncaughtExceptions": null
+    },
+    {
+      "scenario": "game-shop",
+      "source": ".test-artifacts/game-shop-0999-local.json",
+      "testedRevision": "87745db97f02ded305e943d12f116a6d42145fc4",
+      "browser": "Chrome/159.0.8154.113",
+      "actions": [
+        "native-shop-wave",
+        "01-shop",
+        "02-energy-detail",
+        "03-two-line-basket",
+        "04-settled",
+        "05-legacy",
+        "06-next-restored",
+        "07-source-return",
+        "08-reopen"
+      ],
+      "verdict": {
+        "cost": 105,
+        "receipt": "operation:f017c26d-7500-4e16-a531-43573781ded4:42",
+        "drink": [
+          0,
+          1
+        ],
+        "premium": [
+          0,
+          1
+        ],
+        "lines": [
+          {
+            "entryId": "energy-drink",
+            "quantity": 1,
+            "purchasedBefore": 0,
+            "purchasedAfter": 1,
+            "remaining": 2
+          },
+          {
+            "entryId": "premium-drink",
+            "quantity": 1,
+            "purchasedBefore": 0,
+            "purchasedAfter": 1,
+            "remaining": 0
+          }
+        ],
+        "returnedFocus": "base:spot:theme_showcase_b"
+      },
+      "uncaughtExceptions": null
+    },
+    {
+      "scenario": "game-story",
+      "source": ".test-artifacts/game-story-0999-local.json",
+      "testedRevision": "87745db97f02ded305e943d12f116a6d42145fc4",
+      "browser": "Chrome/159.0.8154.113",
+      "actions": [
+        "01-invite",
+        "02-confirm-gate",
+        "03-formal-area",
+        "04-choice",
+        "05-child-settled",
+        "05-source-return",
+        "06-formal-result",
+        "07-directory",
+        "08-reread-gate",
+        "09-reread-active",
+        "10-reread-result",
+        "11-legacy-explicit",
+        "12-next-restored"
+      ],
+      "verdict": {
+        "formalActiveCompleted": true,
+        "formalInvitationCompleted": true,
+        "sourceReturned": true,
+        "replayCompleted": true,
+        "scope": "ordinary Base only; other context/layout/replacement cases require independent real test fixture",
+        "sameRun": true,
+        "actionCount": 36
+      },
+      "uncaughtExceptions": null
+    },
+    {
+      "scenario": "game-system",
+      "source": ".test-artifacts/game-system-0999-local.json",
+      "testedRevision": "87745db97f02ded305e943d12f116a6d42145fc4",
+      "browser": "Chrome/159.0.8154.113",
+      "actions": [
+        "00-game",
+        "01-settings",
+        "02-records",
+        "category-achievements",
+        "02-achievements",
+        "category-groups",
+        "category-equipments",
+        "category-characters",
+        "02-characters",
+        "category-stories",
+        "category-commerce",
+        "03-saves",
+        "04-saved",
+        "05-reset-canceled",
+        "06-packs",
+        "07-draft-only",
+        "draft-validation",
+        "08-import-draft",
+        "09-adoption-review",
+        "10-adoption-cancel",
+        "11-adopted",
+        "12-compact-game",
+        "13-compact-settings",
+        "14-compact-records",
+        "15-compact-saves",
+        "16-compact-packs",
+        "17-loaded"
+      ],
+      "verdict": {
+        "adoption": [
+          "04e5c04e-9687-4a87-9b8d-a54e00aa0c33",
+          "b2d16088-f897-40bb-a873-f0ca4dfd3d17"
+        ],
+        "save": [
+          1,
+          2,
+          3
+        ],
+        "sameRun": true,
+        "geometryMax": 0
+      },
+      "uncaughtExceptions": null
+    }
+  ]
+}

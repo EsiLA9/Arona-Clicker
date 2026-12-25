@@ -5,7 +5,7 @@ export type Service={id:string;label:string;reason?:string;source?:string}
 export type Spot={id:SpotId;name:string;icon:string;blurb:string;production?:number;index?:number;level?:number;services:Service[]}
 export function spots(w:World,b:number,area=w.area):Spot[]{
  const list:Spot[]=area===0?[
- {id:'terminal',name:'通讯终端',icon:'mail',blurb:'公共线路一直开着。收信，或替这次值班签退。',services:[{id:'contacts',label:'通讯录'},{id:'park',label:'撤离世界线'},...(!w.machines[0]?[{id:'collect',label:b?'领备用电':'取备用校样'}]:[])]},
+ {id:'terminal',name:'通讯终端',icon:'mail',blurb:'公共线路一直开着。收信，或替这次值班签退。',services:[{id:'contacts',label:'通讯录'},{id:'ruins',label:'废墟调查'},{id:'park',label:'撤离世界线'},...(!w.machines[0]?[{id:'collect',label:b?'领备用电':'取备用校样'}]:[])]},
  {id:'desk',name:b?'应急电台':'校刊编辑台',icon:b?'mic':'paper',blurb:b?'一边给电池充电，一边照看今天的广播。':'从滚筒里抽出第一张校样，油墨还没有干。',index:0,production:1,services:[{id:'story',label:active(w)?'继续故事':'听听动静',reason:(w.area===0&& !active(w)&&!candidates(w,b).length)?'今天的故事都听过了':undefined},{id:'collect',label:b?'收集备用电':'领取校样'},...(w.facts.includes('radio')?[{id:'tune',label:'收听试播'}]:[])]},
  {id:'press',name:facilities[b][1],icon:'gear',blurb:'为忙不过来的日子多留一份余量。',index:1,production:6,services:[]},
  {id:'roll',name:facilities[b][2],icon:'bolt',blurb:'大批量生产用的后援设备。',index:2,production:25,services:[]}

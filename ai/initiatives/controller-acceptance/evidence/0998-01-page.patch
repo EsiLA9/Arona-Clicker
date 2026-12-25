@@ -1,0 +1,103 @@
+diff --git a/src/ui/components/settings/next-settings-page.ts b/src/ui/components/settings/next-settings-page.ts
+index e574602..9ee4722 100644
+--- a/src/ui/components/settings/next-settings-page.ts
++++ b/src/ui/components/settings/next-settings-page.ts
+@@ -27,7 +27,7 @@ function environment(ctx:UIContext,state:SettingsPageState){
+   const base=sources?.find(item=>item.modName==='base');
+   return {read,sources,packStatus,draftStatus,saveStatus,base};
+ }
+-function renderHome(ctx:UIContext,state:SettingsPageState,facts=environment(ctx,state)){const e=ctx.escapeHtml;return `<div class="next-settings-home" data-next-settings-home><div class="next-settings-heading"><small>本地服务</small><h2>继续你的游戏</h2><p>管理进度、游戏内容和已有记录。</p></div><div class="next-settings-entry-grid">${serviceCard('saves','存档管理',e(facts.saveStatus),'data-service="saves" data-next-wave-navigation',true)}${serviceCard('datapack','数据包管理',e(facts.packStatus+(facts.draftStatus?` · ${facts.draftStatus}`:``)),'data-service="datapack" data-next-wave-navigation',true)}${serviceCard('records','记录与图鉴','查看已经发现的内容','data-service="records" data-next-wave-navigation')}${serviceCard('appearance','外观','调整界面和主题','data-next-settings-section="appearance"')}${facts.read.packEditing?.canCreate?serviceCard('editor','高级编辑器','打开已有世界编辑器','id="world-editor-launch"'):''}</div></div>`;}
++function renderHome(ctx:UIContext,state:SettingsPageState,facts=environment(ctx,state)){const e=ctx.escapeHtml;return `<div class="next-settings-home" data-next-settings-home><div class="next-settings-heading"><small>本地服务</small><h2>继续你的游戏</h2><p>管理进度、游戏内容和已有记录。</p></div><div class="next-settings-entry-grid">${serviceCard('saves','存档管理',e(facts.saveStatus),'data-service="saves" data-next-wave-navigation',true)}${serviceCard('datapack','数据包管理',e(facts.packStatus+(facts.draftStatus?` · ${facts.draftStatus}`:``)),'data-service="datapack" data-next-wave-navigation',true)}${serviceCard('records','记录与图鉴','查看已经发现的内容','data-service="records" data-next-wave-navigation')}${serviceCard('records','Supplies','Read the current supplies snapshot','data-service="supplies" data-next-wave-navigation')}${serviceCard('appearance','外观','调整界面和主题','data-next-settings-section="appearance"')}${facts.read.packEditing?.canCreate?serviceCard('editor','高级编辑器','打开已有世界编辑器','id="world-editor-launch"'):''}</div></div>`;}
+ function optionRow(id:NextSettingsDetail,label:string,value:string,controls:string){return `<section class="next-settings-option"><button type="button" class="next-settings-option-label" data-settings-help="${id}"><strong>${label}</strong><small>${value}</small></button><div class="next-settings-option-controls">${controls}</div></section>`;}
+ function themeName(ctx:UIContext){const active=ctx.game.state.activeTheme;if(active?.kind==='color-group')return ctx.game.colorSystem.getGroup(active.id)?.name??'当前色彩组';if(active?.kind==='custom')return ctx.game.state.customThemes?.[active.id]?.name??'自定义主题';return '随当前场景';}
+ function renderAppearance(ctx:UIContext){
+diff --git a/src/ui/components/shared/next-supplies-page.ts b/src/ui/components/shared/next-supplies-page.ts
+new file mode 100644
+index 0000000..2ba0bde
+--- /dev/null
++++ b/src/ui/components/shared/next-supplies-page.ts
+@@ -0,0 +1,10 @@
++import type {UIContext} from '../../runtime/context';
++import {renderNextGameHud} from './next-game-hud';
++
++/** Read-only entry snapshot; no page-local listeners or lifetime hooks. */
++export function renderNextSuppliesPage(ctx:UIContext):string {
++  const total=Object.values(ctx.view.inventory).reduce((sum,count)=>sum+count,0);
++  return `<main class="next-area-page" data-next-supplies-page>${renderNextGameHud('Supplies')}
++    <section class="next-area-column"><h2>Supplies on entry</h2><p data-supplies-total>${total}</p></section>
++  </main>`;
++}
+diff --git a/src/ui/workspace/game-page-renderers.ts b/src/ui/workspace/game-page-renderers.ts
+index 569ba94..55c2fca 100644
+--- a/src/ui/workspace/game-page-renderers.ts
++++ b/src/ui/workspace/game-page-renderers.ts
+@@ -1,3 +1,4 @@
++import { renderNextSuppliesPage } from '../components/shared/next-supplies-page';
+ import { renderNextStoryWorkspace,refreshNextStoryWorkspace } from '../components/story/next-story-workspace';
+ import { buildNextAreaModel } from '../components/world/next-area-model';
+ import { renderNextContactRegions } from '../components/character/next-contacts-page';
+@@ -34,6 +35,7 @@ export const gamePageRenderers: GamePageRegistry = {
+   'area-map':{render:renderNextAreaMapPage,refresh:refreshNextAreaMapPage,visualModel:nextAreaMapVisualModel,owner:'area-map',supports:(state,route)=>route.kind==='area-map'&&state.areaMapSession?.sessionId===route.sessionId},
+   gacha:{render:renderNextGachaPage,refresh:refreshNextGachaPage,visualModel:nextGachaVisualModel,refreshFacts:collectionFacts,tickRefresh:'all',owner:'gacha',supports:(state,route)=>route.kind==='gacha'&&state.nextGacha?.id===route.sessionId},
+   shop:{render:renderNextShopPage,refresh:refreshNextShopPage,visualModel:nextShopVisualModel,refreshFacts:collectionFacts,owner:'shop',supports:state=>state.workspace?.type==='shop'},
++  'service:supplies':{render:renderNextSuppliesPage},
+   'service:inventory': {render:renderNextInventoryPage,refresh:refreshNextInventoryPage,visualModel:nextInventoryVisualModel,refreshFacts:collectionFacts,tickRefresh:'all',owner:'service:inventory'},
+   'service:settings': {render:renderNextSettingsPage,refresh:refreshNextSettingsPage,owner:'service:settings'},
+   'service:records': { render:renderNextRecordsPage,refresh:refreshNextRecordsPage,visualModel:nextRecordsVisualModel,owner:'service:records' },
+diff --git a/src/ui/workspace/workspace-router.ts b/src/ui/workspace/workspace-router.ts
+index 038645a..c0bc070 100644
+--- a/src/ui/workspace/workspace-router.ts
++++ b/src/ui/workspace/workspace-router.ts
+@@ -1,4 +1,4 @@
+-export const WORKSPACE_SERVICE_PAGES = ['settings','inventory','datapack','saves','records'] as const;
++export const WORKSPACE_SERVICE_PAGES = ['settings','inventory','datapack','saves','records','supplies'] as const;
+ export type WorkspaceServicePage = typeof WORKSPACE_SERVICE_PAGES[number];
+ 
+ export type WorkspaceRoute =
+diff --git a/tests/ui/workspace/extension-supplies.test.ts b/tests/ui/workspace/extension-supplies.test.ts
+new file mode 100644
+index 0000000..6e01cbc
+--- /dev/null
++++ b/tests/ui/workspace/extension-supplies.test.ts
+@@ -0,0 +1,41 @@
++// @vitest-environment happy-dom
++import {it,expect} from 'vitest';
++import {GameInstance} from '../../../src/arona-clicker/runtime/runtime-game-instance';
++import {defaultDatapack} from '../../../src/arona-clicker/content/default-datapack';
++import {UIController} from '../../../src/ui/controller/controller';
++import {resolveAppRoute} from '../../../src/ui/workspace/app-route';
++import {gamePageRenderers} from '../../../src/ui/workspace/game-page-renderers';
++import '../../../src/ui/runtime/service-definitions';
++
++it('opens an unowned Next page, returns through its real HUD, and reenters with current game facts',()=>{
++  localStorage.clear();
++  const game=new GameInstance();game.init([structuredClone(defaultDatapack)]);
++  game.inits.startNewGame('base:init:schale_office');game.storyService.resetPlayback();
++  const host=document.body.appendChild(document.createElement('main')),ui=new UIController(game,host);
++  const q=(selector:string)=>{const result=host.querySelector<HTMLElement>(selector);expect(result,selector).not.toBeNull();return result!;};
++  try{
++    ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
++    q('[data-next-hud-menu-toggle]').click();
++    q('[data-next-hud-menu] [data-service="settings"]').click();
++    const open=()=>q('[data-next-settings-home] [data-service="supplies"]').click();
++    const back=()=>q('[data-next-game-hud] [data-service="game"]').click();
++    const total=()=>Object.values(game.getView().inventory).reduce((sum,n)=>sum+n,0);
++    const expected=total();
++    open();
++    expect(resolveAppRoute(ui.panelState)).toEqual({kind:'service',page:'supplies'});
++    expect(gamePageRenderers['service:supplies']).not.toHaveProperty('owner');
++    expect(gamePageRenderers['service:supplies']).not.toHaveProperty('bind');
++    const page=q('[data-next-supplies-page]');
++    expect(q('[data-supplies-total]').textContent).toBe(String(expected));
++    expect(host.querySelectorAll('[data-next-game-hud]')).toHaveLength(1);
++    const stale=q('[data-next-game-hud] [data-service="game"]');
++    back();expect(page.isConnected).toBe(false);
++    expect(resolveAppRoute(ui.panelState)).toEqual({kind:'service',page:'settings'});
++    expect(game.items.giveItem('base:item:energy_drink',2)).toMatchObject({status:'committed'});
++    expect(total()).toBe(expected+2);
++    open();expect(q('[data-next-supplies-page]')).not.toBe(page);
++    expect(q('[data-supplies-total]').textContent).toBe(String(expected+2));
++    stale.click();expect(q('[data-next-supplies-page]')).toBeTruthy();
++    back();back();expect(q('[data-next-area-page]')).toBeTruthy();
++  }finally{ui.destroy();game.dispose();host.remove();localStorage.clear();}
++});

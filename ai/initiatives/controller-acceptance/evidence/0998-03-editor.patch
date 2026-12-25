@@ -1,0 +1,119 @@
+diff --git a/src/ui/editor-application/application.ts b/src/ui/editor-application/application.ts
+--- a/src/ui/editor-application/application.ts
++++ b/src/ui/editor-application/application.ts
+@@ -1,3 +1,4 @@
++import { packCatalogMonitor } from '../workspace/pack-catalog-monitor';
+ import {type UIUpdateExecutor} from '../update/ui-update-executor';
+ import {STORY_EDITOR_REGION} from '../story-editor/controller';
+ import { EditorNavigation } from "./navigation";
+@@ -208,7 +209,7 @@
+ 
+   private readonly entityEditor=this.createEntityWorkbenchActions();
+ 
+-  readonly workbench: EditorWorkbench = new EditorWorkbench([settingsTool(() => this.entityEditor), createAuthorMaintenanceTool(() => ({
++  readonly workbench: EditorWorkbench = new EditorWorkbench([packCatalogMonitor(() => this.platform.host.packs), settingsTool(() => this.entityEditor), createAuthorMaintenanceTool(() => ({
+     entries:()=>this.platform.host.packs.getPackCatalog?.().entries??[],
+     active:state=>this.browseInstances.active?.state===state,
+     canOpenFiles:()=>Boolean(this.platform.workbenchContentRuntime),
+diff --git a/src/ui/workspace/pack-catalog-monitor.ts b/src/ui/workspace/pack-catalog-monitor.ts
+new file mode 100644
+--- /dev/null
++++ b/src/ui/workspace/pack-catalog-monitor.ts
+@@ -0,0 +1,26 @@
++import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
++import { createEditorWorkspaceColumn } from './editor-workspace-frame';
++import type { WorkbenchToolProvider } from './editor-workbench';
++
++export function packCatalogMonitor(packs: () => PackCatalogReadModel): WorkbenchToolProvider {
++  const id = 'pack-catalog-monitor';
++  const count = () => String(packs().getPackCatalog().entries.length);
++  return {
++    id, name: 'Pack Catalog Monitor', icon: '', create: () => ({ tool: {} }),
++    project: ctx => ({ status: '', canDuplicate: false, columns: [createEditorWorkspaceColumn(ctx, {
++      slot: 'center', key: 'editor-content', bindingKey: id, title: 'Pack Catalog Monitor',
++      workspaceOwner: 'editor-workbench', hostId: id, themeScope: 'center.editor',
++      content: '<p>Pack records: <output data-pack-monitor-count>' + count() + '</output></p>',
++      bind(root, signal) {
++        const refresh = () => {
++          if (signal.aborted) return;
++          const output = root.querySelector('[data-pack-monitor-count]');
++          if (output) output.textContent = count();
++        };
++        const unsubscribe = packs().subscribePackLibrary?.(refresh);
++        refresh();
++        return { afterContentUpdate: refresh, dispose: () => unsubscribe?.() };
++      },
++    })] }),
++  };
++}
+diff --git a/tests/engineering-modularization/0998-pack-catalog-monitor.test.ts b/tests/engineering-modularization/0998-pack-catalog-monitor.test.ts
+new file mode 100644
+--- /dev/null
++++ b/tests/engineering-modularization/0998-pack-catalog-monitor.test.ts
+@@ -0,0 +1,66 @@
++// @vitest-environment happy-dom
++import { expect, it, vi } from 'vitest';
++import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
++import { UIController } from '../../src/ui/controller/controller';
++import '../../src/ui/runtime/service-definitions';
++
++it('opens the production catalog monitor, switches and closes with a real catalog subscription', () => {
++  const { game, library, configuration } = createAppRuntimeWithLibrary();
++  game.applyEnabledPacks();
++  const root = document.body.appendChild(document.createElement('main'));
++  const subscriptions = new Set<() => void>();
++  const subscribe = library.subscribe.bind(library);
++  const spy = vi.spyOn(library, 'subscribe').mockImplementation(listener => {
++    const stop = subscribe(listener);
++    subscriptions.add(listener);
++    return () => { subscriptions.delete(listener); stop(); };
++  });
++  const ctrl = new UIController(game, root, undefined, configuration);
++  const editor = ctrl.editor;
++  function click(selector: string) {
++    const button = root.querySelector<HTMLButtonElement>(selector);
++    expect(button, selector).not.toBeNull();
++    button!.click();
++    ctrl.flushUIUpdates();
++  }
++  const output = () => root.querySelector<HTMLOutputElement>('[data-pack-monitor-count]');
++  const add = (n: number) => expect(game.createEmptyEditingPack({ modId: 'testmonitor' + n, versionId: '1' }).ok).toBe(true);
++  try {
++    ctrl.mount();
++    editor.openWorldBrowser(true);
++    const world = editor.browseInstances.activeId!;
++    const starting = new Set(subscriptions);
++    click('[data-editor-work-type="pack-catalog-monitor"]');
++    const monitor = editor.browseInstances.activeId!;
++    expect(output()?.value).toBe(String(game.getPackCatalog().entries.length));
++    const monitorListeners = [...subscriptions].filter(listener => !starting.has(listener));
++    expect(monitorListeners).toHaveLength(1);
++    const initialCount = Number(output()?.value);
++    add(1);
++    expect(Number(output()?.value)).toBe(initialCount + 1);
++    expect(subscriptions.has(monitorListeners[0])).toBe(true);
++    expect(editor.activateEditorBrowseInstance(world)).toBe(true);
++    expect(output()).toBeNull();
++    expect(subscriptions.has(monitorListeners[0])).toBe(false);
++    add(2);
++    expect(editor.activateEditorBrowseInstance(monitor)).toBe(true);
++    expect(Number(output()?.value)).toBe(initialCount + 2);
++    const currentListener = [...subscriptions].filter(listener => !starting.has(listener));
++    expect(currentListener).toHaveLength(1);
++    expect(currentListener[0]).not.toBe(monitorListeners[0]);
++    click('[data-editor-workspace-action="close"][data-editor-instance="' + monitor + '"]');
++    expect(output()).toBeNull();
++    expect(subscriptions.has(currentListener[0])).toBe(false);
++    add(3);
++    click('[data-editor-work-type="pack-catalog-monitor"]');
++    expect(Number(output()?.value)).toBe(initialCount + 3);
++    expect([...subscriptions].filter(listener => !starting.has(listener))).toHaveLength(1);
++  } finally {
++    ctrl.destroy();
++    expect(subscriptions.size).toBe(0);
++    game.dispose();
++    root.remove();
++    spy.mockRestore();
++    localStorage.clear();
++  }
++});

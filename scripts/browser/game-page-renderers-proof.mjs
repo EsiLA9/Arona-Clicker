@@ -8,6 +8,7 @@ import {runGameAreaHeroProof} from './game-area-hero-proof.mjs';
 export async function runGamePageRenderersProof(api) {
   const {send,evaluate,wait,clickVisible}=api;
   const evidence=[];
+  let legacyCollectionFailure;
   const hud='[data-next-game-hud]', bag=hud+' [data-service=inventory]', menuToggle=hud+' [data-next-hud-menu-toggle]', menu=hud+' [data-next-hud-menu]';
   const exists=selector=>evaluate('Boolean(document.querySelector('+JSON.stringify(selector)+'))');
   const settle=()=>evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
@@ -20,6 +21,11 @@ export async function runGamePageRenderersProof(api) {
       page:app?.dataset.gamePage,recordsRoot:Boolean(root),globalScanner:document.documentElement.hasAttribute('data-theme-next'),
       count:document.querySelector('[data-records-character-count]')?.textContent?.trim(),
       counts:Object.fromEntries(Array.from(document.querySelectorAll("[data-records-count]"),el=>[el.dataset.recordsCount,el.textContent.trim()])),groups:document.querySelectorAll('[data-achievement-groups]').length,
+      category:root?.querySelector('[data-next-records-part="left"] [data-next-records-category][aria-pressed=true]')?.dataset.nextRecordsCategory,
+      scope:root?.querySelector('[data-next-records-scope][aria-pressed=true]')?.dataset.nextRecordsScope,
+      achievements:Array.from(document.querySelectorAll('[data-achievement-groups] [data-achievement-id]'),el=>el.dataset.achievementId).sort(),
+      modelAchievements:__ui.game.getAchievementView().map(x=>x.id).sort(),
+      achievementEmpty:document.querySelectorAll('[data-achievement-groups] [data-achievement-empty]').length,
       portals:document.querySelectorAll('[data-next-page-portal]').length,
       globalVars:gameVars(document.documentElement),appVars:gameVars(app),localVars:gameVars(root),
       viewport:{width:innerWidth,height:innerHeight},rect:rect?{x:rect.x,y:rect.y,width:rect.width,height:rect.height}:null,
@@ -39,7 +45,13 @@ export async function runGamePageRenderersProof(api) {
     assert.equal(state.portals,0,'unexpected retained Next records portal');
     if(preference==='next'||state.storedPreference!==null)assert.equal(state.storedPreference,preference,'actual page fallback rewrote the stored player preference');
     if(records){
-      assert.equal(state.groups,1,'achievement projection repeated or missing');
+      assert.ok(state.category,'missing active Records category');
+      assert.equal(state.groups,state.category==='achievements'?1:0,'achievement projection repeated or mounted outside its category');
+      if(state.category==='achievements'&&state.scope==='all'){
+        assert.deepEqual(state.achievements,state.modelAchievements,'achievement rows differ from real discovered read model');
+        assert.equal(new Set(state.achievements).size,state.achievements.length,'duplicate achievement rows');
+        assert.equal(state.achievementEmpty,state.modelAchievements.length?0:1,'wrong achievement empty state');
+      }
       assert.ok(state.rect?.width>0&&Math.abs(state.rect.height-state.viewport.height)<2,'Next page root not visible');
       assert.ok(state.localVars.length>0,'Next page has no scoped paint variables');
       assert.ok(await exists('[data-next-records-scroll]'),'missing owned records scroll surface');
@@ -51,6 +63,7 @@ export async function runGamePageRenderersProof(api) {
     const image=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
     await writeFile(path,Buffer.from(image.data,'base64'));
     evidence.push({name,path,...state});
+    await writeFile('.test-artifacts/game-page-renderers-proof.partial.json',JSON.stringify(evidence,null,2));
     console.log('PAGE RENDERER',name,JSON.stringify(state));
   }
   async function openTheme(){
@@ -88,12 +101,12 @@ export async function runGamePageRenderersProof(api) {
     assert.ok(m&&(!m[4]||Number(m[4])>.95),'not an opaque RGB color: '+color);
     return .2126*Number(m[1])+.7152*Number(m[2])+.0722*Number(m[3]);
   };
-  function assertHudPaint(paint){
+  function assertHudPaint(paint,prototype=false){
     assert.ok(Math.abs(paint.rect.width-49)<1&&Math.abs(paint.rect.height-49)<1,'round return control is not 49×49');
-    assert.equal(paint.round.border,'3px','round return lacks its 3px rim');
+    assert.equal(paint.round.border,prototype?'3px':'0px','round return border differs from its renderer design: '+JSON.stringify(paint));
     assert.equal(paint.round.radius,'50%','return control not circular');
     assert.ok(luminance(paint.round.background)<130,'round return background is not dark');
-    assert.ok(luminance(paint.round.borderColor)>180,'round return rim is not light');
+    if(prototype)assert.ok(luminance(paint.round.borderColor)>180,'prototype round return rim is not light');
     assert.notEqual(paint.round.shadow,'none','round return shadow missing');
     assert.ok(luminance(paint.svg.color)>180,'round arrow not light');
     assert.equal(paint.svg.color,paint.round.color,'round SVG does not inherit actual foreground');
@@ -129,7 +142,21 @@ export async function runGamePageRenderersProof(api) {
     return {button,tip,visible,style};
   }
   const returnGame=async()=>route('game');
-  const enterRecords=async()=>{await route('settings');await route('records');};
+  const enterRecords=async()=>{await route('settings');await clickVisible('[data-next-settings-home] [data-service=records]');};
+  const category=async name=>{
+    const selector='[data-next-records-part="left"] [data-next-records-category='+name+']';
+    if((await read()).category!==name)await clickVisible(selector);
+    await wait(async()=> (await read()).category===name,'Records category '+name+' did not activate');
+    return expectPage('next','next',true);
+  };
+  const proveAchievements=async name=>{
+    await category('achievements');
+    if((await read()).scope!=='all')await clickVisible('[data-next-records-scope=all]');
+    const actual=await expectPage('next','next',true);
+    assert.equal(actual.scope,'all');
+    await screenshot(name,actual);
+    return actual;
+  };
 
   const wide={width:1418,height:902,deviceScaleFactor:1,mobile:false};
   await send('Emulation.setDeviceMetricsOverride',wide);
@@ -139,8 +166,10 @@ export async function runGamePageRenderersProof(api) {
   await screenshot('02-office-next',await expectPage('next','next'));
   await runGameAreaHeroProof(api,{screenshot,prefer,openTheme});
   await enterRecords();
-  const next=await expectPage('next','next',true);
-  for(const selector of ['[data-service=game]','[data-service=inventory]','[data-service=settings]','[data-service=saves]','[data-theme-lab]','#collection-modal',hud,menuToggle])assert.ok(await exists(selector),'missing action '+selector);
+  const next=await category('overview');
+  const nextAchievements=await proveAchievements('03a-records-achievements');
+  await category('overview');
+  for(const selector of ['[data-service=game]','[data-service=inventory]','[data-service=settings]','[data-service=saves]','[data-theme-lab]',hud,menuToggle])assert.ok(await exists(selector),'missing action '+selector);
   const defaultHud=await hudPaint(false);assertHudPaint(defaultHud);
   await screenshot('03-records-next',{...next,hudPaint:defaultHud});
   const hudRect=await rectOf(hud);
@@ -157,21 +186,22 @@ export async function runGamePageRenderersProof(api) {
   assert.equal(await evaluate('document.querySelectorAll('+JSON.stringify(menu+':not([hidden])')+').length'),1,'multiple HUD menus');
   assert.equal(await evaluate('document.querySelectorAll("[data-next-hud-tip]:not([hidden])").length'),0,'tooltip hovered over open menu');
   await screenshot('03e-records-hud-menu-open',await read());
-  await clickVisible('.next-records-intro h2');
+  await clickVisible('[data-next-records-heading]');
   await wait(()=>exists(menu+'[hidden]'),'outside click did not dismiss HUD menu');
   await evaluate("window.__hudTrustedClicks=[];document.addEventListener('click',e=>{const button=e.target.closest('[data-next-game-hud] [data-service=inventory]');if(button)window.__hudTrustedClicks.push({trusted:e.isTrusted,svg:e.target.matches('svg path,svg rect,svg circle,svg line,svg polyline,svg polygon')});},{capture:true,once:false})");
   await clickSvg(bag);
   await wait(()=>evaluate('__ui.panelState.service==="inventory"'),'HUD bag SVG did not navigate to actual inventory');
-  const inventory=await expectPage('legacy','next');
+  const inventory=await expectPage('next','next');
+  assert.ok(await exists('[data-next-inventory-page]'),'native inventory did not mount');
   assert.deepEqual(await evaluate('window.__hudTrustedClicks'),[{trusted:true,svg:true}],'bag click was duplicated or not delivered through SVG');
-  await screenshot('03f-inventory-fallback',inventory);
-  await clickVisible('.inventory-trace [data-service=game]');
+  await screenshot('03f-inventory-next',inventory);
+  await clickVisible(hud+' .next-hud-round[data-service=game]');
   await screenshot('03g-inventory-back-game',await expectPage('next','next'));
   await enterRecords();
-  const afterBag=await expectPage('next','next',true);
+  const afterBag=await category('overview');
   assert.deepEqual(afterBag.counts,next.counts,'inventory roundtrip changed records data');
   const paintShape=()=>evaluate(`(()=>{
-    const main=document.querySelector('.next-records'), card=main.querySelector('.next-records-intro');
+    const main=document.querySelector('.next-records'), card=main.querySelector('[data-next-records-scroll] .next-records-card [data-records-count=students]')?.closest('.next-records-card');
     const style=getComputedStyle(card), rect=card.getBoundingClientRect();
     return {primary:main.style.getPropertyValue('--game-primary'),background:style.backgroundColor,
       shape:{radius:style.borderRadius,width:rect.width,height:rect.height,x:rect.x,y:rect.y}};
@@ -192,40 +222,14 @@ export async function runGamePageRenderersProof(api) {
   assert.notEqual(yellowHud.actionSvg.color,beforeHud.actionSvg.color,'palette did not change action SVG color');
   assert.deepEqual(replacement.shape,beforePaint.shape,'theme replacement changed card geometry');
   await screenshot('03b-records-palette-yellow',{...(await expectPage('next','next',true)),beforePaint,replacement,beforeHud,yellowHud});
-  // Move the independent experiment panel away rather than modifying game state, and open
-  // the real collection while the yellow draft is live. Its modal paint follows its owner.
-  const grip=await at('.theme-lab [data-grip]');
-  await send('Input.dispatchMouseEvent',{type:'mouseMoved',...grip});
-  await send('Input.dispatchMouseEvent',{type:'mousePressed',...grip,button:'left',buttons:1,clickCount:1});
-  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:48,y:grip.y,button:'left',buttons:1});
-  await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:48,y:grip.y,button:'left',buttons:0,clickCount:1});
-  await settle();
-  await clickVisible('#collection-modal');
-  await wait(()=>exists('[data-next-page-portal]'),'yellow collection portal not mounted');
-  const yellowPortal=await evaluate(`(()=>{
-    const root=document.querySelector('[data-next-page-portal]'),panel=root.querySelector('.modal-panel'),style=getComputedStyle(panel);
-    return {primary:root.style.getPropertyValue('--game-primary'),background:style.backgroundColor,ink:style.color,
-      paper:root.style.getPropertyValue('--game-paper'),paperInk:root.style.getPropertyValue('--game-paper-ink')};
-  })()`);
-  assert.equal(yellowPortal.primary,replacement.primary,'portal did not inherit the live yellow palette');
-  assert.equal(yellowPortal.background,replacement.background,'portal paper does not match its Next owner');
-  assert.ok(yellowPortal.ink&&yellowPortal.background!==yellowPortal.ink,'portal foreground did not render');
-  await screenshot('03h-records-collection-yellow',{...(await read()),yellowPortal});
-  await clickVisible('[data-next-page-portal] .modal-close');
-  await wait(async()=>!(await exists('[data-next-page-portal]')),'yellow collection portal did not close');
   await clickVisible('.theme-lab [data-close]');
   await wait(async()=> (await paintShape()).primary===beforePaint.primary,'closing recipe preview did not restore original colors');
-  await clickVisible('#collection-modal');
-  await wait(()=>exists('[data-next-page-portal]'),'collection modal did not mount scoped portal');
-  const portal=await read();
-  assert.equal(portal.portals,1,'duplicate Next records portal');
-  await screenshot('04-records-collection',portal);
-  await clickVisible('[data-next-page-portal] [data-collection-tab]:last-of-type');
-  assert.ok(await exists('[data-next-page-portal] [data-collection-character-list]'),'collection tab did not show character data');
-  await clickVisible('[data-next-page-portal] [data-collection-tab]:first-of-type');
-  await clickVisible('[data-next-page-portal] .modal-close');
-  await wait(async()=>!(await exists('[data-next-page-portal]')),'record portal not retired');
-  await expectPage('next','next',true);
+  await category('characters');
+  assert.ok(await exists('[data-next-records-part=center]'),'owned character listing surface missing');
+  await screenshot('04-records-characters',await read());
+  const afterCategories=await proveAchievements('04a-records-achievements-return');
+  assert.deepEqual(afterCategories.achievements,nextAchievements.achievements,'collection category navigation changed achievements');
+  await category('overview');
 
   await send('Emulation.setDeviceMetricsOverride',{width:960,height:480,deviceScaleFactor:1,mobile:false});
   await settle();
@@ -241,19 +245,74 @@ export async function runGamePageRenderersProof(api) {
   await hoverProof(menuToggle,'功能菜单');
   await send('Emulation.setDeviceMetricsOverride',wide);
   await route('saves');
-  await screenshot('06-saves-fallback',await expectPage('legacy','next'));
-  await route('settings');
-  await route('records');
-  const nextAgain=await expectPage('next','next',true);
+  await screenshot('06-saves-next',await expectPage('next','next'));
+  assert.ok(await exists('[data-saves-action=save]'),'native save page missing');
+  // Next Records now uses native categories, so use the actual Next Saves
+  // confirmation to prove that mounted modal paint follows its owner.
+  await openTheme();
+  await clickVisible('.theme-lab [data-recipe-open]');
+  await clickVisible('.theme-lab [data-live-preview]');
+  await clickVisible('.theme-lab [data-palette]');
+  await key('Home',36);await key('ArrowDown',40);await key('ArrowDown',40);await key('Enter',13);
+  await wait(()=>evaluate("document.querySelector('.theme-lab [data-palette]')?.value==='yellow'"),'save owner yellow draft');
+  await wait(()=>evaluate("document.querySelector('[data-next-page-root]').style.getPropertyValue('--game-primary')!=="+JSON.stringify(beforePaint.primary)),'save owner palette did not change');
+  const grip=await at('.theme-lab [data-grip]');
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',...grip});
+  await send('Input.dispatchMouseEvent',{type:'mousePressed',...grip,button:'left',buttons:1,clickCount:1});
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:48,y:grip.y,button:'left',buttons:1});
+  await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:48,y:grip.y,button:'left',buttons:0,clickCount:1});
+  await wait(()=>evaluate("!!document.querySelector('[data-saves-action=reset]:not([disabled])')"),'save confirmation source available');
+  await clickVisible('[data-saves-action=reset]');
+  await wait(()=>exists('[data-next-page-portal] [data-modal-action=saves-confirm]'),'Next saves scoped confirmation did not mount');
+  const yellowPortal=await evaluate(`(()=>{
+    const root=document.querySelector('[data-next-page-root]'),portal=document.querySelector('[data-next-page-portal]'),panel=portal.querySelector('.modal-panel');
+    const read=e=>Object.fromEntries(['primary','paper','paper-ink'].map(k=>[k,e.style.getPropertyValue('--game-'+k)]));
+    return {owner:read(root),portal:read(portal),background:getComputedStyle(panel).backgroundColor,ink:getComputedStyle(panel).color};
+  })()`);
+  assert.deepEqual(yellowPortal.portal,yellowPortal.owner,'Next confirmation portal did not follow its owner palette');
+  assert.ok(yellowPortal.ink&&yellowPortal.background!==yellowPortal.ink,'portal foreground did not render');
+  assert.equal((await read()).portals,1,'duplicate saves portal');
+  await screenshot('06a-saves-confirmation-yellow',{...await read(),yellowPortal});
+  await clickVisible('[data-next-page-portal] .modal-close');
+  await wait(async()=>!(await exists('[data-next-page-portal]')),'saves portal did not retire');
+  await clickVisible('.theme-lab [data-close]');
+
+  await enterRecords();
+  const nextAgain=await category('overview');
   assert.equal(nextAgain.count,next.count,'returning records changed collection data');
   await screenshot('07-records-return',nextAgain);
   await prefer('legacy');
   const legacy=await expectPage('legacy','legacy');
-  assert.deepEqual(legacy.counts,next.counts,'Legacy records and Next records disagree');
+  assert.deepEqual(legacy.counts,Object.fromEntries(Object.entries(next.counts).filter(([k])=>['students','stories','spots','items'].includes(k))),'Legacy records and Next records disagree');
+  assert.deepEqual(legacy.achievements,nextAchievements.achievements,'Legacy and Next achievement rows differ');
   assert.equal(legacy.groups,1);
   await screenshot('08-records-legacy',legacy);
+  // Legacy still advertises the collection modal. Preserve its failure as a
+  // hard failure, but finish the remaining independent renderer checks.
+  const {result:collectionButton}=await send('Runtime.evaluate',{expression:"document.querySelector('#collection-modal')"});
+  const collectionListeners=await send('DOMDebugger.getEventListeners',{objectId:collectionButton.objectId});
+  await send('Runtime.releaseObject',{objectId:collectionButton.objectId});
+  await evaluate("window.__legacyCollectionClicks=[];document.addEventListener('click',event=>{if(event.target.closest('#collection-modal'))window.__legacyCollectionClicks.push({trusted:event.isTrusted,target:event.target.outerHTML})},true)");
+  try{
+    await clickVisible('#collection-modal');
+    await wait(()=>exists('[data-collection-tab]'),'Legacy collection modal did not mount',10000);
+    await clickVisible('[data-collection-tab=characters]');
+    assert.ok(await exists('[data-collection-character-list]'),'Legacy collection tab did not show character data');
+    await clickVisible('.modal-close');
+    await wait(async()=>!(await exists('[data-collection-tab]')),'Legacy collection modal did not close');
+  }catch(error){
+    legacyCollectionFailure={error:String(error),listeners:collectionListeners.listeners.map(({type,useCapture,passive,once,scriptId,lineNumber})=>({type,useCapture,passive,once,scriptId,lineNumber})),
+      dom:await evaluate(`(()=>({clicks:window.__legacyCollectionClicks,button:document.querySelector('#collection-modal')?.outerHTML,
+        route:__ui.workspaceLocation().route,modals:[...document.querySelectorAll('.app-modal')].map(x=>x.innerText),toasts:[...document.querySelectorAll('.toast-message')].map(x=>x.innerText)}))()`),
+      exceptions:api.watched.filter(row=>row.exceptionDetails)};
+    await screenshot('08a-legacy-collection-failure',{...await read(),legacyCollectionFailure});
+    if(await exists('.app-modal .modal-close'))await clickVisible('.app-modal .modal-close');
+  }
   await prefer('next');
-  const restored=await expectPage('next','next',true);
+  const restored=await category('overview');
+  const restoredAchievements=await proveAchievements('09a-records-next-achievements');
+  assert.deepEqual(restoredAchievements.achievements,nextAchievements.achievements);
+  await category('overview');
   assert.equal(restored.count,next.count);
   await screenshot('09-records-next-again',restored);
   await returnGame();
@@ -268,11 +327,12 @@ export async function runGamePageRenderersProof(api) {
   // an unsaved new game can legitimately return to the selector; the renderer
   // preference remains independent of save data and must survive that too.
   await route('saves');
-  await expectPage('legacy','next');
+  await expectPage('next','next');
+  await wait(()=>evaluate('!document.querySelector("[data-saves-action=save]")?.disabled'),'native save enabled');
   const previousSave=await api.readSave();
-  await clickVisible('#save-game');
+  await clickVisible('[data-saves-action=save]');
   const checkpoint=await wait(async()=>{const row=await api.readSave();return row.save>previousSave.save&&row.active===last.activeInit&&row;},'formal office save did not commit before reload',15000);
-  await screenshot('10a-saved-fallback',{...await read(),checkpoint});
+  await screenshot('10a-saved-next',{...await read(),checkpoint});
   async function reloadPreference(mode){
     assert.equal(await savedPreference(),mode);
     const previous=await evaluate('performance.timeOrigin');
@@ -318,7 +378,7 @@ export async function runGamePageRenderersProof(api) {
   assert.ok(Math.abs(prototypeState.hud.height-hudRect.height)<1,'prototype and production HUD heights differ');
   await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:wide.width/2,y:wide.height/2});
   await settle();
-  const prototypeHud=await hudPaint(true);assertHudPaint(prototypeHud);
+  const prototypeHud=await hudPaint(true);assertHudPaint(prototypeHud,true);
   assert.ok(Math.abs(prototypeHud.offset.x-defaultHud.offset.x)<1&&Math.abs(prototypeHud.offset.y-defaultHud.offset.y)<1,'prototype and formal round control positions differ');
   const comparison={formal:defaultHud,prototype:prototypeHud,formalImage:'.test-artifacts/game-page-renderers-03-records-next.png',prototypeImage:'.test-artifacts/game-page-renderers-11-prototype-hud.png'};
   const capturePrototype=async name=>screenshot(name,{...prototypeState,comparison});
@@ -338,4 +398,5 @@ export async function runGamePageRenderersProof(api) {
   await new Promise(resolve=>setTimeout(resolve,1500)); // capture the actual settled ripple destination, not an intermediate frame
   await screenshot('area-17-prototype-detail',{url:prototypeUrl,viewport:wide,area:true});
   await writeFile('.test-artifacts/game-page-renderers-proof.json',JSON.stringify(evidence,null,2));
+  assert.equal(legacyCollectionFailure,undefined,'Legacy collection workflow failed: '+JSON.stringify(legacyCollectionFailure));
 }

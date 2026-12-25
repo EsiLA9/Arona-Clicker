@@ -1,0 +1,74 @@
+import {expect,it,vi,afterEach} from 'vitest'
+import {mountTraining} from './training'
+
+afterEach(()=>vi.unstubAllGlobals())
+it('combines sources, previews upgrades and preserves teaching after unequipping',()=>{
+  const storage=new Map<string,string>()
+  vi.stubGlobal('localStorage',{getItem:(k:string)=>storage.get(k)??null,setItem:(k:string,v:string)=>storage.set(k,v)})
+  function open(student=0){
+    document.body.innerHTML='<section class="modal"></section>'
+    mountTraining(document.querySelector('section')!,0,student,s=>s)
+  }
+  const get=(s:string)=>document.querySelector<HTMLElement>(s)!
+  const click=(s:string)=>get(s).click()
+  const teach=(s:string)=>{
+    const select=get('.teach select') as HTMLSelectElement
+    select.value=s
+    select.dispatchEvent(new Event('change'))
+    click('.teach button')
+  }
+  open()
+  click('#gearEdit button')
+  teach('瞄准射击')
+  teach('精确射击')
+  expect(document.querySelectorAll('[data-card="瞄准射击"]')).toHaveLength(1)
+  const input=get('[aria-label="感知"]') as HTMLInputElement
+  input.value='700'
+  input.dispatchEvent(new Event('input',{bubbles:true}))
+  expect(get('[data-card="精确射击"]').textContent).toContain('精确狙击')
+  expect(get('[data-card="瞄准射击"] b').textContent).toBe('B')
+  const tile=get('[data-card="精确射击"]')
+  expect(tile.dataset.stat).toBe('3')
+  expect(tile.querySelector('.minorTrait')?.textContent).toBe('灵巧')
+  expect(get('[data-card="瞄准射击"] .minorTrait')).toBeNull()
+  tile.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}))
+  expect(Array.from(document.querySelectorAll('label.related'),row=>row.getAttribute('data-stat'))).toEqual(['2','3'])
+  const secondary=get('[aria-label="灵巧"]') as HTMLInputElement
+  secondary.value='100'
+  secondary.dispatchEvent(new Event('input',{bubbles:true}))
+  expect(get('[data-card="精确射击"] b').textContent).toBe('SS')
+  const skin=get('.skinSelect') as HTMLSelectElement
+  const before=Array.from(storage)
+  for(const [value,title,item] of [['校园辩论','直击要害','专题资料集'],['校园棒球','本垒直送','外野手套'],['标准','精确狙击','狙击步枪']]){
+    skin.value=value
+    skin.dispatchEvent(new Event('change'))
+    expect(get('[data-card="精确射击"]').textContent).toContain(title)
+    expect(get('#gearList').textContent).toContain(item)
+    expect(get('[data-card="精确射击"] b').textContent).toBe('SS')
+    expect(Array.from(storage)).toEqual(before)
+  }
+  click('[data-remove]')
+  expect(get('[data-card="精确射击"]').textContent).toContain('缺少 远射')
+  open(1)
+  expect(get('[data-card="精确射击"]')).toBeNull()
+  open()
+  expect(get('[data-card="精确射击"] b').textContent).toBe('B')
+  click('[data-forget="精确射击"]')
+  expect(get('[data-card="精确射击"]')).toBeNull()
+})
+
+it('shows the effective grade on normal and skill bands, respecting caps',()=>{
+  vi.stubGlobal('localStorage',{getItem:()=>null,setItem:vi.fn()})
+  document.body.innerHTML='<section></section>'
+  mountTraining(document.querySelector('section')!,0,0,s=>s)
+  document.querySelector<HTMLButtonElement>('#gearEdit button')!.click()
+  const stat=document.querySelector<HTMLInputElement>('[aria-label="感知"]')!
+  const band=(name:string)=>document.querySelector<HTMLElement>('[data-card="'+name+'"] .cardBand')!.dataset.grade
+  for(const [i,grade] of ['F','E','D','C','B','A','S','SS','SSS'].entries()){
+    stat.value=String(i*100)
+    stat.dispatchEvent(new Event('input',{bubbles:true}))
+    expect(band('观察周围')).toBe(grade)
+    expect(band('弱点狙击')).toBe(grade)
+    expect(band('瞄准射击')).toBe(i>4?'B':grade)
+  }
+})

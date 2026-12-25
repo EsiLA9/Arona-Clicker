@@ -11,3 +11,28 @@
 | [[ai/plan/task-1002-partial-host-cleanup]] | 同根重挂载与真实错误日志已验证 |
 | [[ai/plan/task-0998-extension-proof]] | 同一修复基线执行五项实验 |
 | [[ai/plan/task-0999-controller-handoff]] | 最终回归与交接 |
+| [[ai/plan/task-1003-entry-proof]] | 盘点旧链引用与可删范围 |
+| [[ai/plan/task-1004-stage-read]] | 把 MapRun 收为单一旅程实例 |
+| [[ai/plan/task-1005-departure]] | 从一个 Spot 直接出发与返回 |
+| [[ai/plan/task-1006-three-pane]] | 让真实遭遇进入 Next 三栏主画面 |
+| [[ai/plan/task-1007-flow-click]] | 复用剧情流与唯一 Click |
+| [[ai/plan/task-1008-actor-rows]] | 镜像实体与真实资源条 |
+| [[ai/plan/task-1009-compact-hand]] | 晴空图鉴小牌与持牌排列 |
+| [[ai/plan/task-1010-card-detail]] | 原槽位展开与回收 |
+| [[ai/plan/task-1011-buff-hints]] | 姓名旁只呈现护盾与弱点 |
+| [[ai/plan/task-1012-training-link]] | 培养页和实战共用牌面语言 |
+| [[ai/plan/task-1013-legal-targets]] | 统一合法目标与悬停提示 |
+| [[ai/plan/task-1014-aim-drag]] | 独立拖拽、导向与落点反馈 |
+| [[ai/plan/task-1015-swap-click]] | 把普通牌拖到 Click 换牌 |
+| [[ai/plan/task-1016-draft-budget]] | 移除多层指挥草稿与预算 |
+| [[ai/plan/task-1017-commit-once]] | 单次提交与有序结果 |
+| [[ai/plan/task-1018-round-policy]] | 统一轮序、随机决策与保底 |
+| [[ai/plan/task-1019-effect-terms]] | 五种行为与两种状态 |
+| [[ai/plan/task-1020-ruins-route]] | 用小型正式定义交付废墟短线 |
+| [[ai/plan/task-1021-finds-outcome]] | 随行物品与简短终局 |
+| [[ai/plan/task-1022-resume-run]] | 新局恢复与旧进度隔离 |
+| [[ai/plan/task-1023-playback-clock]] | 按提交回执顺序呈现 |
+| [[ai/plan/task-1024-flight-toggle]] | 顶部栏双模式与行动特效 |
+| [[ai/plan/task-1025-local-refresh]] | 删除旧执行链与多余 UI |
+| [[ai/plan/task-1026-visual-proof]] | 宽屏视觉与鼠标体验验收 |
+| [[ai/plan/task-1027-night-handoff]] | 单链回归与退役交接 |

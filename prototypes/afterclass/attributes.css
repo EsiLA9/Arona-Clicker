@@ -1,0 +1,294 @@
+.attributeConsole { color:var(--ink); font-variant-numeric:tabular-nums }
+.attributeConsole small { display:block; color:var(--gray); font-weight:600 }
+.gradeScale { display:grid; grid-template-columns:repeat(9,1fr); margin:1rem 0; background:#e5eff5; border-radius:8px; padding:.55rem 0; text-align:center; font-weight:900 }
+[data-grade] { --band:#566372; --bandEnd:#566372; --bandInk:white }
+[data-grade="F"] { --band:#66727c; --bandEnd:#525e69 }
+[data-grade="E"] { --band:#527489; --bandEnd:#37586e }
+[data-grade="D"] { --band:#267b62; --bandEnd:#13604c }
+[data-grade="C"] { --band:#007d99; --bandEnd:#006681 }
+[data-grade="B"] { --band:#2472c9; --bandEnd:#174398 }
+[data-grade="A"] { --band:#8951cf; --bandEnd:#55289e }
+[data-grade="S"] { --band:#ffe995; --bandEnd:#ffba42; --bandInk:#442e10 }
+[data-grade="SS"] { --band:#ffb4cb; --bandEnd:#ff8197; --bandInk:#551637 }
+[data-grade="SSS"] { --band:#8cecff; --bandEnd:#ffdb73; --bandInk:#302550; --foil:linear-gradient(110deg,var(--band),#e7bbff 40%,#ffbada 66%,var(--bandEnd)); }
+.gradeScale [data-grade]::before { content:""; display:block; height:.32rem; margin:0 .1rem .2rem; border-radius:3px; background:var(--foil,linear-gradient(110deg,var(--band),var(--bandEnd))) }
+.attributeConsole label { display:grid; grid-template-columns:auto 1fr 3rem 6rem; gap:.65rem; align-items:center; padding:.42rem 0; font-weight:800 }
+.traitTrack { background:#dceaf1; border-radius:4px; overflow:hidden }
+.traitTrack span { display:block; height:.65rem; background:#00b9f2 }
+.attributeConsole b { text-align:center; background:#294561; color:white; border-radius:6px; padding:.25rem 0 }
+.attributeConsole .highRank b { color:#ffe83f }
+.attributeConsole input { width:100%; min-width:0; padding:.45rem; border:1px solid #b5ccdc; border-radius:6px; color:inherit; font:inherit; text-align:right; box-sizing:border-box }
+.attributeConsole input:invalid { border-color:#fa512c }
+.attributeConsole [role=status] { margin-top:.65rem; text-align:center }
+
+.training { display:flex; flex-direction:column; flex:1; min-height:0; color:#294561 }
+.training .layout.trainingGrid { grid-template-columns:minmax(205px,22fr) minmax(335px,50fr) minmax(280px,28fr); overflow:auto; padding-bottom:.45rem }
+.training .trainingNote { margin:0 1.65vw .6rem }
+.training .cardShelf { display:flex; flex-direction:column; overflow:hidden }
+.cardShelf>* { flex:none }
+.trainingGrid .cardShelf #groups { flex:1; min-height:0; overflow:auto; scrollbar-width:thin; padding:.3rem; container-type:inline-size; display:grid; grid-template-columns:repeat(auto-fill,minmax(145px,1fr)); gap:.8rem; align-content:start; grid-auto-flow:dense }
+.cardSet { display:grid; gap:.6rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,138px),1fr)); align-content:start }
+.cardSet h4 { grid-column:1/-1; margin:.4rem 0 0; font-size:.82rem; color:#465c79 }
+@container (min-width:305px) { .cardSet:is([data-size="2"],[data-size="3"]) { grid-column:span 2 } }
+@container (min-width:465px) { .cardSet[data-size="3"] { grid-column:span 3 } }
+[data-stat="0"] { --accent:#08765e; --tint:#d7f7eb; --glow:#51d4ad }
+[data-stat="1"] { --accent:#bc3846; --tint:#ffe2e2; --glow:#ff8082 }
+[data-stat="2"] { --accent:#975300; --tint:#fff0ce; --glow:#ffb533 }
+[data-stat="3"] { --accent:#076fa3; --tint:#d9f2ff; --glow:#44bdf6 }
+[data-stat="4"] { --accent:#7043b3; --tint:#eee4ff; --glow:#b094ff }
+[data-stat="5"] { --accent:#ac357b; --tint:#ffe3f2; --glow:#ff87c7 }
+.traitKey { color:#465c79; padding:0 .25rem .25rem }
+.traitChip { display:inline-flex; gap:.25em; align-items:center; border-radius:4px; font-weight:800; background:var(--tint); color:var(--accent); padding:.08em .35em; white-space:nowrap }
+.traitChip::before { content:""; width:.5em; height:.5em; background:var(--accent); transform:rotate(45deg); margin-right:.1em }
+.actionTile .traitChip { color:white; background:var(--accent) }
+.actionTile .traitChip::before { background:white }
+.actionTile .minorTrait { background:var(--tint); color:var(--accent); margin-left:.3em }
+.actionTile .minorTrait::before { background:var(--accent) }
+.actionTile .traitArt { position:relative; display:flex; overflow:hidden }
+.traitArt i { position:absolute; right:-8%; top:0; width:26%; height:100%; transform:skewX(-24deg); background:var(--glow); border-left:3px solid #ffffffab; opacity:.8 }
+.attributeConsole .traitTrack { background:var(--tint) }
+.attributeConsole .traitTrack span { background:var(--glow); border-bottom:2px solid var(--accent) }
+.cardArt { width:100%; height:5.5rem; color:var(--accent); background:var(--tint) }
+.actionTile .cardBand { display:flex; align-items:center; gap:.2rem; color:var(--bandInk); padding:.28rem .6rem; font-weight:800;
+  background:linear-gradient(115deg,transparent 55%,#fff2 55% 63%,transparent 63% 66%,#fff2 66% 68%,transparent 68%),
+    var(--foil,linear-gradient(110deg,var(--band),var(--bandEnd))) }
+.cardBand span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0 }
+.cardBand b { margin-left:auto; flex:none; letter-spacing:.03em }
+.actionTile.rare .cardBand::before { content:""; width:.52rem; height:.52rem; background:#ffe83f; box-shadow:0 0 0 1.5px #294561; transform:rotate(45deg); margin:0 .2rem 0 .08rem; flex:none }
+.actionTile.rare .cardArt { background:#233f5d; color:var(--glow) }
+.actionTile { background:white; border:1px solid #2945611a }
+.training .actionTile.rare { background:#294561 }
+.training .actionTile footer { background:#29456108 }
+.training .attributeConsole .primary { width:100%; padding:.72rem }
+.trainingGrid section { background:white; border-radius:9px; padding:1rem; overflow:auto; scrollbar-width:thin; min-width:0 }
+.trainingGrid h3 { margin:0 0 1rem; display:flex; align-items:center; justify-content:space-between; border-bottom:3px solid #ffe83f; padding-bottom:.5rem }
+.trainingGrid h3 small,.trainingNote { font-size:.85rem; color:#465c79 }
+.trainingNote { margin-top:.7rem; overflow-wrap:anywhere }
+.trainingGrid select,#gearEdit input { box-sizing:border-box; font:inherit; color:inherit; background:#f8fbfd; border:1px solid #c3d8e6; border-radius:6px; padding:.45rem; width:100%; min-width:0 }
+#gearEdit { display:grid; gap:.55rem; margin-bottom:1rem }
+#gearEdit label { font-size:.85rem; font-weight:700 }
+#gearEdit input { margin-top:.22rem; font-weight:500 }
+#gearEdit button,.teach button { padding:.55rem .9rem; background:#ffe83f; font-weight:800; white-space:nowrap; border-radius:7px }
+.trainingGrid button:hover { box-shadow:0 0 0 2px #46bcf3 }
+.trainingGrid button:disabled { opacity:.48 }
+#gearList article { padding:.85rem; border-radius:8px; margin-bottom:.55rem; background:linear-gradient(115deg,#e2f5ff,#f7fbfd); overflow-wrap:anywhere }
+#gearList small { display:block; margin-top:.3rem }
+#gearList button,.actionTile button { float:right; font-size:.8rem; padding:.15rem .35rem; background:#fff; color:#356589; font-weight:700 }
+.teach,.filters { display:flex; gap:.6rem; margin-bottom:.65rem }
+.filters select { font-size:.85rem; font-weight:700 }
+.actionTile { border-radius:8px; overflow:hidden; background:linear-gradient(130deg,#e0f6ff 0 60%,#eef9ff 60%); display:flex; flex-direction:column; font-size:.82rem; line-height:1.5; overflow-wrap:anywhere; box-shadow:0 2px 5px #29456120 }
+.actionTile.rare { background:linear-gradient(130deg,#294561 0 60%,#345576 60%); color:white }
+.actionTile b { float:right; font-style:italic; font-size:1rem; line-height:1.2 }
+.actionTile strong { padding:.5rem .65rem 0; font-size:1.05rem }
+.actionTile .cardText { padding:.2rem .65rem; flex:1 }
+.actionTile small,.actionTile footer { padding:.45rem .65rem; font-size:.75rem }
+.actionTile footer { background:#ffffff26; border-top:1px solid #7face64a }
+.actionTile em { display:block; font-style:normal }
+.actionTile.missing em { background:#ffe4db; color:#a03413; width:fit-content; padding:0 .3rem; border-radius:4px; font-weight:bold }
+.studentStamp { display:flex; gap:.7rem; align-items:center; padding:.65rem; margin-bottom:1rem; background:#294561; color:white; border-radius:8px }
+.studentStamp .face { width:4rem; height:4rem; border-radius:50% }
+.studentStamp strong { font-size:1.25rem }
+.studentStamp small { color:#ffe83f; margin-left:auto }
+.training .attributeConsole label { grid-template-columns:auto 1fr 2.6rem 5rem; gap:.4rem }
+.training .gradeScale { font-size:.8rem }
+.trainingGrid .related { outline:2px solid var(--accent,#00b9f2); outline-offset:1px }
+
+.tripInvite,.tripObject { display:flex; align-items:center; gap:.8rem; width:100%; padding:.85rem; text-align:left; justify-content:flex-start; font-weight:700 }
+.tripInvite { cursor:pointer; background:#e5eff5; margin:.4rem 0; border-radius:8px }
+.tripInvite input { accent-color:#008ac8; width:1.15rem; height:1.15rem }
+.tripInvite .face,.traveller .face { width:3.2rem; height:3.2rem; border-radius:50%; flex:none }
+.layout .expedition { display:grid; grid-template-rows:auto minmax(0,1fr); padding:0; background:#f8fbfd; overflow:hidden }
+.expedition h3 { margin:0; background:#294561; color:white; padding:1rem }
+.expedition .side { padding:.85rem; overflow:auto }
+.traveller,.tripObject { margin-bottom:.8rem; background:white; box-shadow:0 2px 8px #29456118; border-radius:8px }
+.expedition small { display:block; margin-top:.35rem; color:#465c79; font-size:.86rem; line-height:1.55 }
+.traveller em,.tripTags span { background:#d5f3ff; border-radius:5px; color:#17618e; font-size:.8rem; padding:.18rem .4rem; font-style:normal }
+.tripTags { display:flex; gap:.35rem; margin:.8rem 0; flex-wrap:wrap }
+.tripObject .i { color:#00a8e1; width:2rem; height:2rem }
+
+.cardShelf h3 { gap:.6rem; flex-wrap:wrap }
+.cardSizes { margin-left:auto; display:flex; background:#e5eff5; padding:3px; border-radius:7px }
+.cardSizes button { padding:.3rem .7rem; font-size:.83rem; font-weight:800; border-radius:5px }
+.cardSizes button[aria-pressed=true] { background:#294561; color:#ffe83f }
+.training[data-card-size=small] .cardShelf #groups {
+  display:grid; grid-template-columns:repeat(auto-fill,minmax(116px,1fr)); gap:8px;
+}
+[data-card-size=small] .cardSet { gap:6px; grid-template-columns:repeat(auto-fit,minmax(114px,1fr)) }
+@container (min-width:240px) {
+  [data-card-size=small] .cardSet:is([data-size="2"],[data-size="3"]) { grid-column:span 2 }
+}
+@container (min-width:364px) {
+  [data-card-size=small] .cardSet[data-size="3"] { grid-column:span 3 }
+}
+[data-card-size=small] .cardSet h4 { font-size:.76rem; margin-top:.2rem }
+[data-card-size=small] .actionTile .cardArt { height:2.5rem }
+[data-card-size=small] .cardBand span,[data-card-size=small] .actionTile .cardText { display:none }
+[data-card-size=small] .actionTile .cardBand { padding:.15rem .4rem; font-size:.75rem }
+[data-card-size=small] .actionTile strong { padding:.2rem .4rem 0; font-size:.91rem; cursor:help }
+[data-card-size=small] .actionTile small,[data-card-size=small] .actionTile footer { padding:.18rem .4rem; font-size:.73rem }
+[data-card-size=small] .actionTile footer { margin-top:auto }
+[data-card-size=small] .actionTile button { font-size:.73rem; padding:0 .2rem }
+
+.expedition .tripFace { display:flex; align-items:center; gap:.65rem; padding:.45rem .7rem; border-radius:8px }
+.expedition .tripFace .face { width:2.5rem; height:2.5rem }
+.expedition .tripObject { margin:0; box-shadow:none }
+.tripCard[data-move=true] { cursor:grab; touch-action:none }
+.aimArrow { position:fixed; inset:0; width:100vw; height:100vh; pointer-events:none; z-index:100; color:#00a9eb; filter:drop-shadow(0 2px 3px #123e6750) }
+.aimArrow.locked { color:#ef9c08 }
+.aimArrow :is(.aimTrackHalo,.aimTrack) { opacity:0 }
+
+.expedition .aimConfirmed { outline:2px solid #dba110; outline-offset:1px; animation:tripTargetPulse .65s ease-out }
+@keyframes tripTargetPulse { from { box-shadow:0 0 0 2px #ffe83fbb } to { box-shadow:0 0 0 9px #ffe83f00 } }
+.tripDropReceipt { position:fixed; z-index:96; display:grid; gap:1px; width:max-content; max-width:min(15rem,calc(100vw - 16px)); padding:.38rem .6rem; border:1px solid #e2c361; border-radius:7px; background:#fffbeb; color:#80571f; font-size:.75rem; line-height:1.3; pointer-events:none; box-shadow:0 3px 10px #29456133; animation:tripReceipt .85s both }
+.tripDropReceipt strong { color:#6e4f1c; font-size:.82rem }
+@keyframes tripReceipt { 0% { opacity:0; transform:translateY(5px) } 14%,76% { opacity:1; transform:translateY(0) } 100% { opacity:0; transform:translateY(-4px) } }
+.expedition .aimLegal { outline:2px dashed #00abe2; outline-offset:1px }
+.expedition .aimSource { box-shadow:0 0 0 3px #1479b8 }
+.expedition .aimHit { outline:3px solid #ffbe14; outline-offset:1px; box-shadow:0 0 0 5px #fff0ac }
+.expedition h3:has(.skinSelect) { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; justify-content:space-between; padding:.7rem }
+.expedition .skinSelect,.trainingGrid .filters .skinSelect { border:0; border-radius:6px; padding:.4rem; background:#ffe83f; color:#294561; font-size:.86rem; font-weight:800; cursor:pointer }
+
+.cardNumbers { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.15rem; padding:.2rem .55rem; font-size:.78rem; font-weight:800; font-variant-numeric:tabular-nums }
+[data-card-size=small] .cardNumbers { font-size:.72rem; padding:.12rem .4rem }
+.cardNumbers span:last-child { color:#086f98 }
+.rare .cardNumbers span:last-child { color:#ffe83f }
+
+.layout:has(> .expedition) { grid-template-columns:minmax(244px,21fr) minmax(0,51fr) minmax(232px,25fr) }
+.expedition .side { display:block; scrollbar-width:thin; padding-inline:10px }
+.expedition .traveller { position:relative; margin-bottom:1.15rem }
+.expedition .traveller:has(.tripStack) { margin-bottom:128px }
+.expedition .tripFace { padding:.65rem .7rem 1.4rem; background:linear-gradient(115deg,#fff 66%,#e0f1fb) }
+.expedition .tripFace .face { width:clamp(38px,3.3vw,58px); height:auto }
+.tripVitals { flex:1; min-width:0 }
+.tripMeter { display:grid; grid-template-columns:auto 1fr auto; gap:5px; align-items:center; margin-top:3px; font:700 11px/1.15 system-ui; font-variant-numeric:tabular-nums; color:#38536d }
+.tripMeter i { display:block; background:#233e57; height:7px; border-radius:3px; overflow:hidden }
+.tripMeter i i { background:#29c8a2 }
+.tripMeter:last-child i i { background:#3baef5 }
+.expedition .tripObject:has(+.tripStack) { padding-bottom:1.45rem }
+.tripStack { pointer-events:none; position:absolute; z-index:1; top:calc(100% - 13px); right:5px; display:flex; gap:5px }
+.right .tripStack { left:5px; right:auto }
+.tripCard { pointer-events:auto; box-sizing:border-box; flex:none; position:relative; width:98px; height:120px; display:grid; grid-template-rows:21px 34px 23px 19px 21px; line-height:1; margin:0; background:white; border-radius:7px; border:1px solid #b4cde0; box-shadow:0 3px 6px #28496929; overflow:hidden; color:#264762; cursor:zoom-in; user-select:none; --trip-tilt:4deg; --trip-open-tilt:2.4deg; --trip-open-hover-tilt:-1.5deg; transform:rotate(var(--trip-tilt)); transform-origin:center bottom; transition:transform .14s ease-out }
+.tripCardSlot { position:relative; width:98px; height:120px; flex:none; pointer-events:none }
+.tripCardSlot:first-child:not(:only-child)>.tripCard,.right .tripCard { --trip-tilt:-4deg; --trip-open-tilt:-2.4deg; --trip-open-hover-tilt:1.5deg; transform:rotate(var(--trip-tilt)) }
+.tripCard[data-stat=""] { --accent:#b65148; --tint:#ffece4 }
+.tripCard .cardBand { padding:0 6px; font-size:11px }
+.tripCard .cardBand b { font-size:14px }
+.tripCard .cardArt { height:34px }
+.tripCard.rare { background:#294561; color:white; border-color:#ffda45 }
+.tripCard>strong,.tripCard .tripTarget { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:0 6px }
+.tripCard>strong { font-size:13px; line-height:23px }
+.tripEffect { display:flex; justify-content:space-between; align-items:center; padding:0 6px; font-size:11px; font-weight:750; color:var(--accent); font-variant-numeric:tabular-nums }
+.tripEffect span { color:#076fa3 }
+.tripEffect .tripEffectText { color:inherit; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.tripNameRow { display:flex; align-items:center; min-width:0; gap:4px; line-height:1.25 }
+.tripName { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.expedition.right .tripNameRow { justify-content:flex-end }
+.tripBuffs { display:inline-flex; align-items:center; flex:none; gap:3px }
+.tripBuffBadge { display:inline-flex; align-items:center; justify-content:center; gap:2px; min-width:17px; min-height:17px; padding:2px 4px; border-radius:4px; font:800 10px/1 system-ui; color:#227c82; background:#d8f4ee; outline-offset:2px; cursor:help; white-space:nowrap }
+.tripBuffBadge .i { width:12px; height:12px; flex:none }
+.tripBuffBadge[data-trip-buff=weakness] { background:#ffebd8; color:#b86424 }
+.tripBuffBadge[data-trip-buff=trait] { background:#e0edfb; color:#4271a6 }
+ .tripBuffBadge:is(:hover,:focus-visible) { outline:1px solid currentColor }
+.tripBuffHint { position:fixed; z-index:4; width:max-content; max-width:min(15rem,calc(100vw - 16px)); padding:.55rem .7rem; border-radius:8px; border:1px solid #b6d4e5; background:#fff; color:#294561; box-shadow:0 4px 14px #193b6033; pointer-events:none; font-size:.78rem; line-height:1.5; text-align:left; overflow-wrap:break-word }
+.tripBuffHint strong { display:block; color:#294561; font-size:.86rem; margin-bottom:2px }
+.rare .tripEffect { color:var(--glow) }
+.rare .tripEffect span { color:#ffe83f }
+.rare .tripEffect .tripEffectText { color:inherit }
+.tripCard .tripTarget { font-weight:600; font-size:11px; line-height:21px; background:#eaf3f9; color:#365677 }
+.tripCard .tripTarget::before { content:'◎ '; opacity:.72 }
+.tripCard.aimSource { transform:scale(1.065); z-index:2 }
+.tripCard.aimDragging { opacity:.8 }
+.tripCard.tripDragGhost { position:fixed; pointer-events:none; z-index:101; transform:rotate(var(--trip-tilt)); transform-origin:center; transition:none; box-shadow:0 8px 18px #29456152; margin:0; will-change:auto }
+.tripCard.tripDragGhost.aimTargetLocked { opacity:.48 }
+.gameHud .hudMotionToggle { display:flex; align-items:center; gap:.4rem; padding:.35rem .62rem; border:1px solid #cbdce7; background:#fff; border-radius:7px; color:#536e87; font-size:.78rem; font-weight:750 }
+.hudMotionToggle .i { width:1.1rem; height:1.1rem }
+.hudMotionToggle b { min-width:1.5rem; border-radius:4px; padding:.15rem .25rem; color:#57748c; background:#e8eef3; text-align:center }
+.gameHud .hudMotionToggle[aria-pressed=true] { border-color:#addbee; color:#126b9b; background:#e9f8ff }
+.hudMotionToggle[aria-pressed=true] b { background:#46bcf3; color:#fff }
+.tripPlaying .tripCard { pointer-events:none }
+.tripPlaying .tripMeter i i { transition:width .17s ease-out }
+.tripCard.tripPlayed { visibility:hidden; pointer-events:none }
+.tripCard.tripCardFading { animation:tripCardFade var(--trip-step-ms,155ms) ease-in both }
+.tripCard.tripPlayCard { position:fixed; z-index:102; pointer-events:none; transform-origin:center; animation:tripCardFlight var(--trip-step-ms,290ms) ease-in-out both; box-shadow:0 6px 22px #274d7760 }
+@keyframes tripCardFade { to { opacity:0; transform:translateY(-4px) scale(.76) } }
+@keyframes tripCardFlight { 0% { opacity:1; transform:rotate(var(--trip-tilt)) } 64% { opacity:1; transform:translate(calc(var(--trip-flight-x)*.72),calc(var(--trip-flight-y)*.72 - 12px)) rotate(0deg) scale(.88) } 100% { opacity:0; transform:translate(var(--trip-flight-x),var(--trip-flight-y)) rotate(0deg) scale(.38) } }
+.tripCard.tripInterrupted::after { content:'打断'; position:absolute; inset:42% 0 auto; padding:.22rem; background:#ba5146e8; color:#fff; text-align:center; font-size:12px; font-weight:800 }
+.tripFace[data-finished] .face { opacity:.72 }
+.tripFace.tripFinishedNow { animation:tripFinish .45s ease-out }
+@keyframes tripFinish { 0% { opacity:1; transform:scale(1) } 35% { opacity:.58; transform:scale(.965) } 100% { opacity:1; transform:scale(1) } }
+.chat article.find .notice { color:#16846b; font-weight:800 }
+.chat article.tripReveal { animation:tripReveal .32s ease-out both }
+.tripItemsButton.tripFound b { animation:tripFind .48s ease-out }
+@keyframes tripReveal { from { opacity:0; transform:translateY(7px) scale(.98) } to { opacity:1; transform:translateY(0) scale(1) } }
+@keyframes tripFind { 0% { transform:scale(1) } 40% { transform:scale(1.28); background:#ffe83f } 100% { transform:scale(1) } }
+.expedition .tripFace { position:relative }
+.tripRoundImpact { position:absolute; z-index:3; top:3px; left:50%; display:grid; text-align:center; width:max-content; max-width:calc(100% - 12px); padding:.25rem .55rem; gap:1px; border:1px solid currentColor; border-radius:7px; font:800 .78rem/1.3 system-ui; background:#fff; color:#167db2; box-shadow:0 4px 10px #29456125; pointer-events:none; animation:tripImpact .9s both }
+.tripRoundImpact[data-tone=loss] { color:#b7652d }
+.tripRoundImpact[data-tone=gain] { color:#16846b }
+.tripRoundImpact[data-tone=buff] { color:#7853aa }
+@keyframes tripImpact { 0% { opacity:0; transform:translate(-50%,8px) } 15%,75% { opacity:1; transform:translate(-50%,-3px) } 100% { opacity:0; transform:translate(-50%,-12px) } }
+.tripCardSlot:has(>.tripCard.aimSource) { z-index:2 }
+.tripStack:has(.tripCard[data-expanded=true]) { z-index:90 }
+.tripCard[data-expanded=true] { position:fixed; display:flex; flex-direction:column; width:min(218px,calc(100vw - 36px)); height:auto; max-height:calc(100dvh - 36px); overflow:auto; scrollbar-width:thin; transform:rotate(var(--trip-open-tilt)); transform-origin:center; z-index:91; line-height:1.45; font-size:14px; border:2px solid #fff; box-shadow:0 8px 22px #142f5260; transition:transform .16s ease-out,box-shadow .16s ease-out }
+.tripCard[data-expanded=true]:is(:hover,.aimSource) { transform:rotate(var(--trip-open-hover-tilt)); box-shadow:0 12px 28px #142f5260 }
+.tripCard[data-expanded=true].rare { border-color:#ffe83f }
+.tripCard[data-expanded=true] .cardBand { padding:.35rem .6rem; font-size:.84rem }
+.tripCard[data-expanded=true] .cardBand b { font-size:1rem }
+.tripCard[data-expanded=true] .cardArt { height:6rem; flex:none }
+.tripCard[data-expanded=true] > strong { padding:.5rem .65rem 0; overflow:visible; white-space:normal; font-size:1.05rem; line-height:1.4 }
+.tripCard[data-expanded=true] .cardText { padding:.3rem .65rem; font-size:.86rem; flex:none }
+.tripCard[data-expanded=true] .cardNumbers { padding:.4rem .65rem; font-size:.81rem }
+.tripCard[data-expanded=true] footer { background:#e6f2fa; color:#294561; font-size:.8rem; padding:.45rem .65rem }
+.tripLargeTarget { display:flex; justify-content:space-between; gap:4px; align-items:center }
+.tripCard[data-expanded=true] .tripTarget { background:transparent; white-space:normal; overflow:visible; font-size:.8rem; line-height:1.35; padding:0 }
+.tripCard[data-expanded=true] .tripEffect { padding:0; margin:.3rem 0; font-size:.8rem }
+.tripCard[data-expanded=true] .tripEffectText { white-space:normal; overflow:visible }
+.tripTargetHint { color:#496781; font-size:.73rem; line-height:1.45 }
+@media (prefers-reduced-motion:reduce) {
+  .tripCard,.tripCard[data-expanded=true] { transition:none }
+  .expedition .aimConfirmed,.tripDropReceipt,.tripRoundImpact,.tripCard.tripCardFading,.tripCard.tripPlayCard,.tripFace.tripFinishedNow,.chat article.tripReveal,.tripItemsButton.tripFound b { animation:none }
+  .tripRoundImpact { transform:translateX(-50%) }
+}
+.chat .storyPress.dropReady { outline:2px dashed #2775ac; outline-offset:3px }
+.chat .storyPress.dropReady .storyVerb { font-size:0 }
+.chat .storyPress.dropReady .storyVerb::after { content:'拖到这里换牌'; font-size:1rem }
+.chat .storyPress.dropOver .storyVerb::after { content:'松开选择普通牌' }
+.chat .storyPress.dropOver { outline-style:solid; background:#85e4ff; box-shadow:0 0 16px #31c0ff66 }
+.shade:has(.swapChoices,.tripItems) { background:#193b602e; backdrop-filter:none; align-items:end; padding-bottom:10vh }
+.modal:has(.swapChoices,.tripItems) { width:fit-content; max-width:94vw; padding:1.2rem 1.5rem }
+.modal:has(.swapChoices,.tripItems) h2 { font-size:1.12rem; margin:0 2rem 1rem 0 }
+.swapChoices { display:flex; flex-wrap:wrap; gap:10px; justify-content:center }
+.swapChoices .actionTile { width:142px; height:auto; padding:0; gap:0; align-items:stretch; text-align:left; background:white; color:#294561; border:2px solid #c9deeb; transition:transform .14s }
+.swapChoices .actionTile:disabled { opacity:.7; border-color:#84b6cd }
+.swapChoices .actionTile:is(:hover,:focus-visible):enabled { transform:translateY(-4px); border-color:#00b9f2 }
+.swapChoices .cardArt { height:58px }
+.swapChoices .cardNumbers { padding:.4rem .65rem; display:flex; justify-content:space-between; color:var(--accent) }
+.swapChoices footer { background:var(--tint); flex:1 }
+.swapChoices footer small { display:block; padding:0; color:#983c24 }
+
+.tripSupplies { display:flex; align-items:center; gap:.6rem; padding:.65rem .85rem; margin:.65rem 0; border:1px solid #d0e3ec; border-radius:7px; color:#294561; cursor:pointer }
+.tripSupplies input { width:1.05rem; height:1.05rem; accent-color:#008ac8; flex:none }
+.tripSupplies .i { margin-right:.35rem; color:#167db2 }
+.tripSupplies small { display:block; margin:.2rem 0 0; color:#557592 }
+.chat .actions .tripItemsButton { padding:0 .58rem; gap:.35rem; color:#294561; border:1px solid #d0e3ec }
+.tripItemsButton .i { color:#167db2; width:1.25rem; height:1.25rem }
+.tripItemsButton b { padding:.06rem .32rem; min-width:1.3rem; text-align:center; border-radius:5px; background:#d5f3ff; color:#17618e; font-size:.78rem }
+.tripItemList { display:flex; flex-wrap:wrap; gap:10px; justify-content:center }
+.tripItem { width:142px; position:relative; display:flex; flex-direction:column; gap:.25rem; overflow:hidden; padding:0 0 .65rem; border:2px solid #c9deeb; border-radius:7px; color:#294561 }
+.tripItemArt { display:grid; place-items:center; height:76px; background:linear-gradient(142deg,#e5f3fc,#f6fbfd) }
+.tripItemArt .item { width:66px; height:66px }
+.tripItemCount { position:absolute; top:6px; right:6px; background:#294561; color:#fff; border-radius:5px; padding:.05rem .38rem; font-size:.78rem }
+.tripItem strong,.tripItem small { padding:0 .65rem }
+.tripItem strong { color:#294561; font-size:.91rem }
+.tripItem small { color:#557592; line-height:1.45; font-size:.74rem }
+.tripItems .tripItemsEmpty { min-width:13rem; text-align:center; margin:.7rem 0; color:#557592 }
+@media(max-width:720px){.chat .actions .tripItemsButton span{display:none}}
+
+.expedition.right .tripFace { flex-direction:row-reverse; background:linear-gradient(245deg,#fff 66%,#e0f1fb) }
+.expedition.right .tripVitals { text-align:right }
+.expedition .tripPropFace { display:grid; place-items:center; aspect-ratio:1; background:#d8eef8; color:#2879b1; overflow:hidden }
+.tripPropFace .i { width:68%; height:68% }
+.tripPropFace .item { width:96%; height:96% }
+.tripFace[data-opened=true] .tripPropFace { background:#e0f2ec; color:#4c927c }
+.expedition.right .tripMeter > span:first-child { order:2 }
+.expedition.right .tripMeter > i { order:1; transform:scaleX(-1) }

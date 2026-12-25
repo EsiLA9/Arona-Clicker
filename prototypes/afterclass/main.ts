@@ -1,5 +1,18 @@
+import {attachAiming} from './aiming'
+import {attachTripBuffHints} from './trip-buffs'
+let detachAiming:(()=>void)|undefined,detachBuffHints:(()=>void)|undefined,clearRoundImpacts:(()=>void)|undefined,roundPlayback:(()=>void)|undefined
+import {Trip,routeLength,showTripImpacts,actionImpacts,type TripImpact} from './trip'
+import {playTripRound} from './trip-motion'
+import {demoCarry,tripItems} from './trip-items'
+import type {Skin} from './skins'
+let trip:Trip|null=null
+let cardMotion=true
+const tripMotionKey='afterclass.trip-card-motion.v1'
+try{cardMotion=localStorage.getItem(tripMotionKey)!=='off'}catch{}
+let training=false
 import {act,topics,roles,start,visit,park,restart,settle,estimate,restore,key,oldKey,status,rate,worlds,places,units,names} from './engine'
 import {begin,prompt,advance,active,candidates,tale} from './stories'
+import { mountTraining } from './training'
 import {spots,identify,offered} from './spots'
 import {avatar,item,icon as i,skyline} from './art'
 import {locationArt,facilityRow,protocolFeature,areaServices,facilityDetail,updateFacilityPrices} from './scene-ui'
@@ -27,7 +40,7 @@ const primary=(a:string,t:string)=>btn(a,t+i('arrow'),'primary')
 let timer=0
 function say(t:string){if(!t)return;$('toast').textContent=t;$('toast').className='show';clearTimeout(timer);timer=window.setTimeout(()=>$('toast').className='',2200)}
 function save(){if(!offline&&!broken)try{localStorage.setItem(key,JSON.stringify(g))}catch{offline=true;say('存储不可用：本次仅在当前页面保留')}}
-function stream(){const w=W();return w.contacts?w.chats[w.student]:w}
+function stream(){if(trip)return trip;const w=W();return w.contacts?w.chats[w.student]:w}
 function hero(){
  const w=W(),count=w.chats.reduce((v,c)=>v+c.unread,0)
  const social=w.contacts&&!campus,label=social?'返回区域':'通讯录'
@@ -50,7 +63,7 @@ function roster(){
 function profile(){
  const b=B(),w=W(),n=w.student,c=w.chats[n],v=Number(c.reply>=0)+Number(c.photo===3)+Number((n===0&&w.trained)||w.facts.includes('bond:'+n))
  return `<aside class="right panel dossier tone${n}"><div class="portrait">${skyline}<small>学生档案　/　0${n+1}</small>${avatar(n)}<b>${names[n]}</b><span>${!n&&b?'电台值守':roles[n]}</span></div>
- <div class="facts"><h3>学生档案</h3><p>${bio[n][b]}</p>
+ <div class="facts">${btn('attributes',i('star')+'学生培养','secondary')}<h3>学生档案</h3><p>${bio[n][b]}</p>
  <dl><dt>所属世界</dt><dd>${worlds[b]}</dd><dt>常去地点</dt><dd>${places[n===1?1:0]}</dd>
  <dt>默契</dt><dd class="bond">${'♥'.repeat(v)+'♡'.repeat(3-v)}</dd></dl>
  <h3>相处记录</h3>${c.photo===3?'<small class="collected">'+i('star')+' 已收录纪念贴纸</small>':''}<p>${c.reply<0?'她在等你的回复。':topics[b][n][c.reply][1]}</p>
@@ -83,7 +96,7 @@ function actionRow(){
  return '<div class="actions">'+(w.area===0?btn('toggle',i(story?'mail':'chat')+(story?'区域委托':'区域日常'),'secondary'):'')+
  (story?renderStoryInput(w,B()):w.step===5&&!w.answer?renderWaiting():w.step===5?primary('begin','在广播室待一会儿'):primary(w.step<0?'take':'job:'+w.step,status(w,B())))+'</div>'
 }
-function chat(){return '<section class="chat panel"><div class="chatTitle">'+i('chat')+'<b>'+places[W().area]+'</b><span>区域会话</span>'+btn('history',i('list'),'','会话记录')+'</div><div id="flow" role="log">'+W().messages.map((m,j,all)=>renderMessage(m,j,all,W(),B())).join('')+((W().work||W().area===1)?renderStoryChoices(W()):renderLegacyChoices(W()))+'</div><div id="unread"></div>'+actionRow()+'</section>'}
+function chat(){const messages=stream().messages;return '<section class="chat panel"><div class="chatTitle">'+i('chat')+'<b>'+(trip?.scene.name??places[W().area])+'</b><span>'+(trip?'废墟调查':'区域会话')+'</span>'+btn('history',i('list'),'','会话记录')+'</div><div id="flow" role="log">'+messages.map((m,j,all)=>renderMessage(m,j,all,W(),B())).join('')+(trip?'':(W().work||W().area===1)?renderStoryChoices(W()):renderLegacyChoices(W()))+'</div><div id="unread"></div>'+(trip?'<div class="actions">'+trip.input()+'</div>':actionRow())+'</section>'}
 const about=(b:number,j:number)=>[ ['校样在窗台上一张张晾干。隔壁的广播还没有散场。','校刊从这里送出去。风每翻一页，千禾就得追上一步。'],['校园停课，广播室留下了一盏值班灯。','站牌那头还有人等车，停课通知需要一点电。'] ][b][j]
 function right(){
  const b=B(),w=W()
@@ -107,6 +120,8 @@ function campusCenter(){const w=W(),c=campus!
 function campusRight(){const w=W(),b=B(),c=campus!,j=c.pick,local=j===w.area
  return '<aside class="panel right mapFacts"><small>地点预览　/　0'+(j+1)+'</small><h2>'+places[j]+'</h2><strong>'+i(local?'aim':'pin')+(local?'当前所在地':'可达 · 经过连廊')+'</strong><p>'+about(b,j)+'</p><h3>到场服务</h3>'+spots(w,b,j).filter(s=>s.services.length).map(s=>'<div class="mapSpot">'+i(s.icon)+'<span><b>'+s.name+'</b><small>'+s.services.map(k=>k.label).join(' · ')+'</small></span></div>').join('')+(j===1?'<p class="quiet">'+(w.protocol?'远程联络已接通。':'远程撤离：需先取得远程联络协议。')+'</p>':'')+'<div class="mapAction">'+(c.invite&&j===1&&w.invited&&!w.chats[0].arrived?primary('meet','确认赴约'):'')+(c.invite&&j===1&&w.invited&&!w.chats[0].arrived?btn(local?'localServices':'travel',local?'查看本地服务':'仅前往，不赴约','secondary'):primary(local?'localServices':'travel',local?'查看本地服务':'前往'+places[j]))+btn('cancelMap','取消预览','secondary')+'</div></aside>'}
 function hudView():HudView{
+ if(training)return {screen:'training',title:names[W().student]+' · 学生培养',sub:'学生档案',left:'hudBack',leftLabel:'返回通讯录',float:false,line:g.line,resource:units[B()],menu:[]}
+ if(trip)return {screen:'trip',title:trip.title,sub:'废墟调查',left:'hudBack',leftLabel:'结束调查',float:false,line:g.line,resource:units[B()],menu:[],cardMotion}
  const running=g.line!==null,w=running?W():null,b=g.line??g.preview,isOverview=previewOnLine||(!running&&g.outside==='overview'),screen=star?'atlas':isOverview?'overview':!running?'lobby':campus?'campus':w!.contacts?'contacts':(w!.mode==='area'||selectedFacility())?'area':'chat'
  const title=screen==='atlas'?'世界星图':screen==='overview'?worlds[g.preview]:screen==='lobby'?'线外大厅':screen==='campus'?'校园地图':screen==='contacts'?'通讯录':screen==='area'?places[w!.area]:worlds[b]
  const left=star?'home':['chat','lobby'].includes(screen)?'atlas':'hudBack'
@@ -117,7 +132,7 @@ let lastHud=''
 function setMenu(on:boolean,focus=false){const m=$('hudMenu'),t=document.querySelector<HTMLButtonElement>('.menuDock [data-act=menu]');if(!m||!t)return;m.hidden=!on;t.setAttribute('aria-expanded',String(on));if(focus)(on?m.querySelector('button'):t)?.focus()}
 function renderHud(){const app=$('app'),v=hudView(),s=JSON.stringify(v)
  if(!document.getElementById('playSurface'))app.innerHTML='<div id="playSurface"></div>'
- if(s!==lastHud){const h=app.querySelector('header');if(h)h.outerHTML=hudHTML(v);else app.insertAdjacentHTML('afterbegin',hudHTML(v));lastHud=s}
+ if(s!==lastHud){const h=app.querySelector('header.gameHud');if(h)h.outerHTML=hudHTML(v);else app.insertAdjacentHTML('afterbegin',hudHTML(v));lastHud=s}
  app.dataset.scene=v.screen
 }
 let previewOnLine=false
@@ -152,6 +167,10 @@ function remember(){
  * A future ripple may read the transition event without owning navigation. */
 let previousContext=''
 function render(){
+ roundPlayback?.();roundPlayback=undefined
+ detachAiming?.();detachAiming=undefined
+ detachBuffHints?.();detachBuffHints=undefined
+ clearRoundImpacts?.();clearRoundImpacts=undefined
  if(!$('playSurface'))$('app').innerHTML='<div id="playSurface"></div>'
  const surface=$('playSurface'),before=topology(surface),oldContext=previousContext
  const planTransition=(context:string,next:RegionPlan)=>{
@@ -160,24 +179,34 @@ function render(){
   if(changed)surface.dispatchEvent(new CustomEvent('afterclass:before-transition',{bubbles:true,detail}))
   return ()=>{previousContext=context;if(changed)surface.dispatchEvent(new CustomEvent('afterclass:transition',{bubbles:true,detail}))}
  }
+ if(training){
+  const context='training:'+B()+':'+W().student
+  const publish=planTransition(context,region('space',context))
+  renderHud()
+  if(paintSurface(surface,'<div class="training"></div>',context)){
+   mountTraining(surface.firstElementChild as HTMLElement,B(),W().student,esc)
+  }
+  scrollLeft=scrollMiddle=scrollRight=''
+  publish();return
+ }
  if(outside()){
   const context=star?'atlas:'+(atlas.inSubmap()?'local':'world'):g.line===null&&g.outside==='lobby'?'lobby':'overview:'+g.preview
   const publish=planTransition(context,region('space',context));document.body.classList.toggle('b',g.line===1);renderHud();const changed=paintSurface(surface,star?atlas.mapView(g):context==='lobby'?lobby():overview(),context)
   scrollLeft=scrollMiddle=scrollRight='';if(star&&changed)atlas.wireMap();update();publish();return
  }
- const w=W(),b=B(),social=w.contacts&&!campus,s=selectedFacility(),inArea=!campus&&!social&&(w.mode==='area'||!!s)
+ const w=W(),b=B(),social=w.contacts&&!campus,s=selectedFacility(),inArea=!trip&&!campus&&!social&&(w.mode==='area'||!!s)
  const world='world:'+b,zone=world+':area:'+w.area,student=world+':student:'+w.student
- const l=social?roster():left(),m=campus?campusCenter():social?personal():inArea?areaSpace():chat(),r=campus?campusRight():social?profile():right()
- const lc=social?world+':roster':zone+':navigation',mc=campus?world+':campus':social?student+':chat':inArea?zone+(s?':facility:'+s.id:':guide'):zone+':chat',rc=campus?world+':map:'+campus.pick:social?student+':profile':zone+(w.tab?':enhancements':':facilities')
+ const l=trip?trip.left():social?roster():left(),m=campus?campusCenter():social?personal():inArea?areaSpace():chat(),r=trip?trip.right():campus?campusRight():social?profile():right()
+ const lc=trip?world+':team':social?world+':roster':zone+':navigation',mc=trip?world+':ruins':campus?world+':campus':social?student+':chat':inArea?zone+(s?':facility:'+s.id:':guide'):zone+':chat',rc=trip?world+':objects:'+trip.index:campus?world+':map:'+campus.pick:social?student+':profile':zone+(w.tab?':enhancements':':facilities')
  const lp=[region('hero',lc),region('navigation',lc)]
  const mp=campus?[region('title',mc),region('map',mc)]:inArea?[region('area-scroll',zone,[region('mast',zone),region('body',mc)])]:[region('title',mc),region('flow',mc),region('unread',mc),region('actions',mc)]
- const rp:RegionPlan[]=campus?[region('map-kicker',rc),region('map-title',rc),region('map-status',rc),region('map-about',rc),region('map-services-title',rc),...spots(w,b,campus.pick).filter(s=>s.services.length).map(s=>region('map-service:'+s.id,rc)),...(campus.pick===1?[region('map-note',rc)]:[]),region('map-actions',rc)]:social?[region('portrait',rc),region('facts',rc)]:[region('tabs',world),region('economy',world),...(w.tab?[region('enhancement',rc)]:[...(spots(w,b).some(s=>s.index!==undefined)?[region('batch',zone)]:[]),...spots(w,b).map(s=>region('facility:'+s.id,zone+':'+s.id))]),region('goal',world,[region('goal-title',world),region('goal-count',world),region('goal-meter',world),region('goal-action',world+':'+(w.posted?'person0':w.area?'post':'area1'))])]
+ const rp:RegionPlan[]=trip?[region('heading',rc),region('objects',rc)]:campus?[region('map-kicker',rc),region('map-title',rc),region('map-status',rc),region('map-about',rc),region('map-services-title',rc),...spots(w,b,campus.pick).filter(s=>s.services.length).map(s=>region('map-service:'+s.id,rc)),...(campus.pick===1?[region('map-note',rc)]:[]),region('map-actions',rc)]:social?[region('portrait',rc),region('facts',rc)]:[region('tabs',world),region('economy',world),...(w.tab?[region('enhancement',rc)]:[...(spots(w,b).some(s=>s.index!==undefined)?[region('batch',zone)]:[]),...spots(w,b).map(s=>region('facility:'+s.id,zone+':'+s.id))]),region('goal',world,[region('goal-title',world),region('goal-count',world),region('goal-meter',world),region('goal-action',world+':'+(w.posted?'person0':w.area?'post':'area1'))])]
  const publish=planTransition(mc,region('space','play',[region('left','left',lp),region('center','center',mp),region('right','right',rp)]));document.body.classList.toggle('b',g.line===1);renderHud()
- if(!surface.querySelector('.layout:not(.lobby)')){surface.innerHTML='<div class="layout" data-view-slot="space" data-view-key="play"><aside></aside><section></section><aside></aside></div>';scrollLeft=scrollMiddle=scrollRight=''}
+ if(!surface.querySelector('.layout:not(.lobby):not(.trainingGrid)')){surface.innerHTML='<div class="layout" data-view-slot="space" data-view-key="play"><aside></aside><section></section><aside></aside></div>';scrollLeft=scrollMiddle=scrollRight=''}
  const layout=surface.querySelector('.layout')!,newMiddle=m!==scrollMiddle||layout.children[1].getAttribute('data-view-context')!==mc
  if(l!==scrollLeft||layout.children[0].getAttribute('data-view-context')!==lc){
   paintPane(layout.children[0],l,'left',lc,lp);scrollLeft=l
-  const side=layout.querySelector<HTMLElement>('.side');if(side)side.scrollTop=paneScroll.get(lc)??(social?0:w.leftScroll)
+  const side=layout.querySelector<HTMLElement>('.side');if(side)side.scrollTop=paneScroll.get(lc)??(social||trip?0:w.leftScroll)
  }
  if(newMiddle){paintPane(layout.children[1],m,'center',mc,mp);scrollMiddle=m}
  if(r!==scrollRight||layout.children[2].getAttribute('data-view-context')!==rc){
@@ -186,6 +215,31 @@ function render(){
  }
  if(newMiddle&&$('areaScroll'))$('areaScroll').scrollTop=s&&facilityFocus?facilityFocus.scroll:w.areaScroll
  const f=$('flow');if(newMiddle&&f){const v=stream();f.scrollTop=v.anchor<0?f.scrollHeight:(f.querySelector<HTMLElement>('article[data-idx="'+v.anchor+'"]')?.offsetTop||0)+v.offset;f.onscroll=()=>{if(f===$('flow')){anchor();save()}};anchor()}
+ const run=trip
+ if(run){
+   detachBuffHints=attachTripBuffHints(layout as HTMLElement)
+   const picker=layout.querySelector<HTMLSelectElement>('.skinSelect')!
+   picker.onchange=()=>{
+     if(trip!==run||roundPlayback)return
+     run.skin=picker.value as Skin
+     const sides=Array.from(layout.querySelectorAll<HTMLElement>('.expedition .side'))
+     const offsets=sides.map(s=>s.scrollTop)
+     render()
+     layout.querySelectorAll<HTMLElement>('.expedition .side').forEach((s,i)=>s.scrollTop=offsets[i])
+   }
+ }
+ if(run&&!run.resolved&&!run.end)detachAiming=attachAiming(layout as HTMLElement,run.mounted,(id,target)=>{
+   if(run!==trip||!run.retarget(id,target))return false
+   const card=run.mounted.find(c=>c.id===id)!
+   const tile=layout.querySelector<HTMLElement>('[data-aim="'+id+'"]')!
+   tile.querySelector('.tripTarget')!.textContent=run.shortTarget(card)
+   tile.querySelector('.tripEffectText')!.textContent=run.effectText(card)
+   return run.effectText(card)
+ },(id,expanded)=>run.cardContent(id,expanded),{
+   element:layout.querySelector<HTMLElement>('.storyPress')!,
+   accept:id=>!modal&&run.canSwap(id),
+   drop:id=>{if(run===trip&&!modal&&run.canSwap(id))open('swap:'+id)}
+ })
  update();publish()
 }
 let dialogTrigger=''
@@ -197,7 +251,22 @@ function close(restoreFocus=false){
  if(was)dialogTrigger=''
 }
 function open(id:string){if(!modal){const t=document.activeElement as HTMLElement;dialogTrigger=t?.closest<HTMLElement>('[data-act]')?.dataset.act??''}modal=id;let title='',body=''
- if(id==='restart'){const b=g.preview;title='彻底重开「'+worlds[b]+'」？';body='<p>只清除这条线的本轮库存、设备、人物和故事记录。不自动进入，也不改变另一条线或已经开启的全局联络簿。</p>'+btn('cancel','保留本轮','secondary')+primary('confirmRestart:'+b,'确认重开这一轮')}
+ if(id==='trip-items'&&trip){
+   title='调查持有物 · '+trip.itemCount+' 件'
+   body=trip.inventoryTray()
+ }
+ else if(id.startsWith('swap:')&&trip){
+   const slot=id.slice(5)
+   const owner=trip.mounted.find(c=>c.id===slot)!.owner
+   title=trip.entities.get(owner)+' · 更换普通牌'
+   body=trip.swapTray(slot)
+ }
+ else if(id==='ruins'){
+   title='废墟调查 · 选择同行学生'
+   body='<p>选择 1 至 3 人，沿途经过'+routeLength+'处地点。离开或刷新将结束本次调查。</p>'+names.map((name,j)=>'<label class="tripInvite"><input type="checkbox" checked value="'+j+'">'+avatar(j)+name+'</label>').join('')+'<label class="tripSupplies"><input type="checkbox" data-trip-carry checked><span>'+i('bag')+'携带补给 <small>'+demoCarry.map(({id,count})=>tripItems[id].name+' ×'+count).join('、')+'</small></span></label>'+primary('depart','出发')
+ }
+
+ else if(id==='restart'){const b=g.preview;title='彻底重开「'+worlds[b]+'」？';body='<p>只清除这条线的本轮库存、设备、人物和故事记录。不自动进入，也不改变另一条线或已经开启的全局联络簿。</p>'+btn('cancel','保留本轮','secondary')+primary('confirmRestart:'+b,'确认重开这一轮')}
  else if(id==='broken'){title='无法读取试玩记录';body='<p>原记录不会被覆盖。你可以暂时用一份空白进度试玩。</p>'+primary('temp','保留原档，仅本页试玩')}
  else if(id==='ledger'){title='共用联络簿';body=g.w.map((w,b)=>'<h3>'+worlds[b]+'</h3><p>'+places[w.area]+'　·　'+(w.posted?'已完成交付':'还有一次校门口交付')+'</p>').join('')}
  else{const w=W(),b=B(),gift=b?'值班本':'校样'
@@ -218,10 +287,84 @@ function playAir(){stopAir();const card=document.querySelector('.aircheck');if(!
  card.classList.add('onAir')
  try{audio=new AudioContext();const ctx=audio;void ctx.resume().catch(()=>{});[523.25,659.25,783.99].forEach((hz,j)=>{const tone=ctx.createOscillator(),gain=ctx.createGain(),t=ctx.currentTime+.025+j*.18;tone.type='sine';tone.frequency.value=hz;gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(.045,t+.025);gain.gain.exponentialRampToValueAtTime(.0001,t+.26);tone.connect(gain);gain.connect(ctx.destination);tone.start(t);tone.stop(t+.28)})}catch{/* 字幕保留，无音频设备仍可读 */}
  airTimer=window.setTimeout(stopAir,1050)}
+function revealTripMessages(from:number){
+ const f=$('flow');if(!f)return
+ f.querySelectorAll<HTMLElement>('article[data-idx]').forEach(row=>{
+   if(Number(row.dataset.idx)>=from)row.classList.add('tripReveal')
+ })
+}
+function advanceTrip(run:Trip){
+ const from=run.messages.length,items=run.itemCount
+ detachAiming?.();detachAiming=undefined
+ detachBuffHints?.();detachBuffHints=undefined
+ clearRoundImpacts?.();clearRoundImpacts=undefined
+ const playback=run.advance()
+ if(!playback||matchMedia('(prefers-reduced-motion: reduce)').matches){
+   render();revealTripMessages(from)
+   if(run.itemCount>items)document.querySelector('.tripItemsButton')?.classList.add('tripFound')
+   if(playback){
+     const latest=new Map<string,TripImpact>()
+     for(const step of playback.steps)for(const impact of actionImpacts(step))latest.set(impact.id,impact)
+     if(latest.size)clearRoundImpacts=showTripImpacts($('playSurface'),Array.from(latest.values()))
+   }
+   return
+ }
+ const f=$('flow'),surface=$('playSurface'),bag=surface.querySelector<HTMLElement>('.tripItemsButton')!
+ let cursor=playback.start,shownItems=playback.initialItems
+ const reveal=(end:number,count:number)=>{
+   for(;cursor<end;cursor++){
+     f.insertAdjacentHTML('beforeend',renderMessage(run.messages[cursor],cursor,run.messages,W(),B()))
+     f.lastElementChild?.classList.add('tripReveal')
+   }
+   if(run.anchor<0)f.scrollTop=f.scrollHeight
+   if(count!==shownItems){
+     bag.querySelector('b')!.textContent=String(count)
+     bag.setAttribute('aria-label','持有物，共 '+count+' 件')
+     bag.classList.remove('tripFound');void bag.offsetWidth;bag.classList.add('tripFound')
+     shownItems=count
+   }
+ }
+ roundPlayback=playTripRound(surface,playback,()=>cardMotion,reveal,()=>{
+   roundPlayback=undefined
+   if(trip===run)render()
+ })
+}
 function change(a:string){if(a==='replay'){playAir();return}stopAir()
  if(a==='close'||a==='cancel'){close(true);return}
  if(a==='temp'){g=start();facilityFocus=null;paneScroll.clear();offline=true;broken=false;close();render();return}
  if(broken)return
+ if(training){
+   if(a==='hudBack'){training=false;render()}
+   return
+ }
+ if(a==='depart'&&modal==='ruins'){
+   const ids=Array.from(document.querySelectorAll<HTMLInputElement>('.tripInvite input:checked'),x=>Number(x.value))
+   if(!ids.length)return say('请至少选择一位学生')
+   const carried=document.querySelector<HTMLInputElement>('[data-trip-carry]')?.checked?demoCarry:[]
+   try{trip=new Trip(B(),ids,undefined,carried)}catch{return say('无法读取学生培养记录')}
+   close();render();return
+ }
+ if(trip){
+   if(a==='trip-motion'){cardMotion=!cardMotion;try{localStorage.setItem(tripMotionKey,cardMotion?'on':'off')}catch{}renderHud();return}
+   if(a==='hudBack'){trip=null;close();render();return}
+   if(roundPlayback)return
+   if(a===trip.token&&trip.end){trip=null;close();render();return}
+   if(a.startsWith('swap:')&&modal.startsWith('swap:')){
+     const changed=trip.swap(modal.slice(5),a.slice(5))
+     close()
+     if(changed)render()
+     return
+   }
+   if(a===trip.token){advanceTrip(trip);return}
+   if(a==='history'||a==='trip-items'){open(a);return}
+   if(a==='latest'||a.startsWith('jump')){
+     close()
+     const f=$('flow'),row=f.querySelector<HTMLElement>('article[data-idx="'+a.slice(4)+'"]')
+     f.scrollTop=row?row.offsetTop-10:f.scrollHeight
+     anchor();return
+   }
+   return
+ }
  if(a==='menu'){const m=$('hudMenu');if(m)setMenu(m.hidden);return}
  setMenu(false)
  if(a==='hudBack'){
@@ -236,6 +379,7 @@ function change(a:string){if(a==='replay'){playAir();return}stopAir()
  if(a.startsWith('svc:')){
   const [,line,area,s,k]=a.split(':')
   if(outside()||campus||Number(line)!==g.line||Number(area)!==W().area||!offered(W(),B(),s,k))return
+  if(k==='ruins'){remember();open('ruins');return}
   if(k==='map'){remember();campus={b:B(),pick:W().area,invite:false};close();render();return}
   a=({contacts:'contacts',park:'park',story:'begin',post:W().posted?'board':'post'} as Record<string,string>)[k]??k
  }
@@ -245,6 +389,7 @@ function change(a:string){if(a==='replay'){playAir();return}stopAir()
   remember();close();if(facilityFocus?.id!==s.id)facilityFocus={line:B(),area:W().area,id:s.id,scroll:0}
   render();return
  }
+ if(a==='attributes'&&!outside()&&!campus&&W().contacts){remember();training=true;render();return}
  if(a==='facilityBack'){remember();facilityFocus=null;close();render();return}
  if(/^(person\d|history$|bag$|store$|use$|summary$|record$|sample$|resource$|stamps$|board$|restart$|ledger$)/.test(a)){if(!outside())remember();open(a);return}
  if(a==='atlas'){if(!outside())remember();close();star=true;atlas.resetMap(g.line??g.preview);render();return}
@@ -336,19 +481,19 @@ document.addEventListener('click',e=>{const t=e.target as Element;if(!t.closest(
  navigateWithRipple(a,origin,()=>change(a))})
 document.addEventListener('keydown',e=>{
  if(e.key==='Tab'&&modal){
-  const buttons=Array.from($('overlay').querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
+  const buttons=Array.from($('overlay').querySelectorAll<HTMLElement>('button:not(:disabled),select,input'))
   if(!buttons.length)return
   const first=buttons[0],last=buttons[buttons.length-1]
   if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}
   return
  }
  if(e.key!=='Escape'||broken)return;if(modal)close(true);else if($('hudMenu')&&!$('hudMenu').hidden)setMenu(false,true);else{
-  const a=star?'home':campus?'cancelMap':previewOnLine||g.line!==null&&(W().contacts||W().mode==='area'||selectedFacility())?'hudBack':''
+  const a=trip?'hudBack':star?'home':campus?'cancelMap':previewOnLine||g.line!==null&&(W().contacts||W().mode==='area'||selectedFacility())?'hudBack':''
   if(a){const r=document.activeElement?.getBoundingClientRect(),origin=r&&r.width?{x:r.left+r.width/2,y:r.top+r.height/2}:{x:innerWidth/2,y:innerHeight/2};navigateWithRipple(a,origin,()=>change(a))}
  }})
 function settleLive(){if(g.line!==null)return settle(W());return 0}
 function resume(){const gain=settleLive();save();update();if(gain)say('离开期间到账 '+num(gain))}
-document.addEventListener('visibilitychange',()=>{if(document.hidden){settleLive();remember();save()}else resume()})
-window.addEventListener('pagehide',()=>{stopAir();settleLive();remember();save()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(roundPlayback)render();settleLive();remember();save()}else resume()})
+window.addEventListener('pagehide',()=>{roundPlayback?.();roundPlayback=undefined;stopAir();settleLive();remember();save()})
 setInterval(()=>{if(!document.hidden){const gain=settleLive();if(gain)save();update()}},500)
 render();if(broken)open('broken');else{resume();if(fromOld)say('已另存新版进度；旧记录和原始存档均保留')}

@@ -24,7 +24,8 @@ export function avatar(n:number){
  const [hair,dark,light,eye,bg]=[
  ['#91dffc','#4c86c3','#dbfbff','#187dbe','#d8f6ff'],
  ['#ffbaca','#c0769a','#fff1e6','#9f5391','#ffe6eb'],
- ['#727db9','#39487e','#abb7ef','#17a9b7','#e1e5ff']][n]
+ ['#727db9','#39487e','#abb7ef','#17a9b7','#e1e5ff'],
+ ['#bc998c','#624957','#fff2d7','#437b73','#ffeaca']][n]
  return `<svg class="face" viewBox="0 0 100 100">
  <rect width="100" height="100" fill="${bg}"/>
  <path d="M0 74L100 12V46L0 95" fill="white" opacity=".55"/>
@@ -65,5 +66,21 @@ export function item(j:number){
  <path d="M22 35L18 6 52 15 57 41Z" fill="white"/><path d="M25 15L46 21M26 22L48 28" stroke="#8fcaff" stroke-width="3"/>
  <path d="M18 53L38 61 30 72 6 64Z" fill="white"/><circle cx="68" cy="41" r="3.2" fill="#ffed72"/>
  ${j?`<path d="M48 30L61 22 73 26 60 34Z" fill="${c}"/>`:''}`}
+ </svg>`
+}
+
+export function droneAvatar(heavy:boolean){
+ const trim=heavy?'#405772':'#7592ac'
+ return `<svg class="face" viewBox="0 0 100 100" aria-hidden="true">
+ <rect width="100" height="100" fill="#dcecf7"/>
+ <path d="M0 74L100 12V46L0 95" fill="white" opacity=".6"/>
+ <g fill="none" stroke="#324b65" stroke-width="5" stroke-linecap="round">
+ <path d="M14 28v14l24 12m48-26v14L62 54M35 66l-7 16m37-16 7 16"/>
+ <path d="M2 27h26m44 0h26" stroke="${trim}" stroke-width="7"/>
+ </g>
+ <path d="M15 45l15-16h40l15 16-7 25-17 8H39l-17-8Z" fill="${trim}" stroke="#294561" stroke-width="3"/>
+ <path d="M18 45l13-14h38l13 14-15 5H33Z" fill="${heavy?'#93aec5':'#fff'}"/>
+ <rect x="25" y="45" width="50" height="23" rx="11" fill="#1c344e"/>
+ <circle cx="50" cy="56" r="9" fill="#ff7687"/><circle cx="47" cy="53" r="4" fill="#fff"/>
  </svg>`
 }
