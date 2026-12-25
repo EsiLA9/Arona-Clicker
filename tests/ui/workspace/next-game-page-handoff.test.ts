@@ -229,3 +229,35 @@ it('owns the accepted navigation checkpoint and cleans a partial mount before fa
     expect(partial).toBe(1);expect(released).toBe(1);
   }finally{pageHost.retire();parent.remove();}
 });
+
+import { mountWorkspacePage } from '../../../src/ui/workspace/page-mount-transaction';
+import { WorkspaceColumns } from '../../../src/ui/workspace/workspace-columns';
+import { renderWorkspaceFrame } from '../../../src/ui/components/shared/workspace-frame';
+import { createUIContext } from '../../../src/ui/runtime/context';
+import type { WorkspaceFrameSpec } from '../../../src/ui/workspace/workspace-frame-contracts';
+
+it('discards real prepared workbench bindings if host admission fails, leaving the previous root and token usable',()=>{
+  const game=new GameInstance();game.init([defaultDatapack]);game.inits.startNewGame('base:init:schale_office');
+  const root=document.body.appendChild(document.createElement('main')),columns=new WorkspaceColumns(),ctx=createUIContext(game);
+  const action=vi.fn(),release=vi.fn(),commit=vi.fn();
+  const old:WorkspaceFrameSpec={id:'editor-workbench',columns:[{key:'body',hostId:'body',content:'<button data-old>old</button>',actions:{'[data-old]':action}}]};
+  const next:WorkspaceFrameSpec={id:'editor-workbench',columns:[{key:'body',hostId:'body',content:'<button data-new>new</button>',bind:()=>release}]};
+  const frames=new Map([[next.id,next]]),previousFrames=new Map([[old.id,old]]);
+  try{
+    columns.mount(root,ctx,old);
+    const mounted=columns.node('editor-workbench/body')!,token=columns.token('editor-workbench/body')!;
+    expect(()=>mountWorkspacePage({
+      root,context:ctx,page:{renderer:'legacy',preference:'legacy',route:{kind:'story-editor'}},frames,previousFrames,columns,
+      workbench:{open:true,retainExplorer:false,commit,reportCleanup:error=>{throw error;},beforeCommit:()=>{},refreshExplorer:()=>{}},
+      renderMarkup:()=>renderWorkspaceFrame(ctx,next),failPreparation:error=>{throw error;},
+      prepareMount:()=>{throw Error('host admission failed');},commitMount:()=>{throw Error('unexpected commit');},
+      recoverMount:error=>{throw error;},publishWorkbenchChrome:()=>{},
+    })).toThrow('host admission failed');
+    expect(release).toHaveBeenCalledTimes(1);expect(commit).not.toHaveBeenCalled();
+    expect(frames.get(old.id)).toBe(old);
+    expect(columns.node('editor-workbench/body')).toBe(mounted);
+    expect(columns.isCurrent(token)).toBe(true);expect(root.querySelector('[data-new]')).toBeNull();
+    mounted.querySelector<HTMLButtonElement>('[data-old]')!.click();
+    expect(action).toHaveBeenCalledTimes(1);
+  }finally{columns.dispose();root.remove();game.dispose();}
+});

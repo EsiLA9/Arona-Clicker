@@ -1,10 +1,11 @@
 import { GameplayBPageOwner } from '../pages/gameplay-b';
+import {WorkspaceRenderHost} from '../workspace/render-host';
 import { AreaPageOwner } from '../pages/area';
 import { StoryPageOwner,type OpenStoryWorkspaceOptions } from '../pages/story';
 import { ContactsPageOwner,CharacterPageOwner } from '../pages/contacts';
 import { GachaPageOwner } from '../pages/gacha';
 import { createNextPageMounts } from '../pages/assembly';
-import { bindRegisteredPage } from '../pages/mount-registry';
+
 import { InventoryPageOwner } from '../pages/inventory';
 import { ShopPageOwner } from '../pages/shop';
 import { EditorApplication } from '../editor-application/application';
@@ -24,13 +25,13 @@ import { bindRuntimeDatapackEditorActions,syncRuntimeEditorCreateActions } from 
 import { openCollectionModal } from '../components/inventory/collection-modal';
 
 import { openUserThemeEditor as openUserThemeEditorImpl } from './user-theme-dialog';
-import { mountWorkspacePage } from '../workspace/page-mount-transaction';
+
 import { repaintRegionRows, type RegionRefreshPort } from '../workspace/player-region-refresh';
 import { ChatSurfaceCoordinator } from '../presentation/chat-surface-coordinator';
 import { syncEditorThemeControls } from './editor-theme-controls';
 import { prepareServicePageFacts } from '../workspace/system-page-state';
 import { UiSessionLifetime, releaseUiResources } from './ui-session-lifetime';
-import { gamePageRenderers } from '../workspace/game-page-renderers';
+
 import { createPanelState } from '../workspace/panel-state';
 import { resolveAppRoute } from '../workspace/app-route';
 import {NextPageHost,NextGamePagePreparationError,type NextGamePageScope} from '../workspace/next-page-host';
@@ -39,7 +40,7 @@ import { NextThemeSession, type NextThemeSessionHost } from './next-theme-sessio
 import type { Recipe, Slot } from '../../engine/theme-next';
 import { ThemeTool } from './theme-lab';
 import { withRecipePalette } from './theme-lab-draft';
-import { gamePageKey, isNextPlayPage, selectGamePage } from '../workspace/game-page-policy';
+import { gamePageKey, isNextPlayPage } from '../workspace/game-page-policy';
 import { readGamePagePreference, rememberGamePagePreference } from '../workspace/game-page-preference';
 import type { GamePageResolution, GamePagePreference, NextPageRefresh, NextPagePart } from '../workspace/game-page-contracts';
 import { NextPagePortals, applyMountedPageAppearance } from '../workspace/next-page-appearance';
@@ -59,8 +60,6 @@ import { bindDatapackActions } from './controller-actions-datapack';
 import { EditorWorkspaceTheme } from '../workspace/editor-workspace-appearance';
 
 import { type WorldEntityRef } from '../runtime-editor/world-browser';
-
-import { refreshEditorExplorerColumn } from '../workspace/editor-explorer-column';
 
 import { editorLayout } from '../workspace/editor-workspace';
 
@@ -102,7 +101,7 @@ import { openPackWorkingFiles, type WorkbenchContentRuntime } from '../workspace
 
 import { hasDatapackWorkspaceChanges } from '../workspace/datapack-workspace-state';
 import { SelectorPage } from '../navigation/selector-page';
-import type { SelectorMountPlan } from '../navigation/selector-contracts';
+
 import { ImportExportService } from '../utilities/import-export';
 import {
   computeRevealFingerprint,
@@ -129,7 +128,7 @@ import {
   type SelectorApplicationPort,
 } from '../navigation/selector-application';
 import { bindEvents } from './controller-events';
-import { type ThemeProjectionHost, refreshPresentationHostElements, applyTheme as applyThemeImpl, clearInjectedThemeVars, createLegacyUIContext, createThemedUIContext, publishLegacyTheme, restoreThemeFloat as restoreThemeFloatImpl, selectorBaseBackgroundView, selectorBasePresentationView, syncRuntimeTheme as syncRuntimeThemeImpl, uiTheme } from './controller-theme';
+import { type ThemeProjectionHost, refreshPresentationHostElements, applyTheme as applyThemeImpl, createLegacyUIContext, createThemedUIContext, publishLegacyTheme, restoreThemeFloat as restoreThemeFloatImpl, selectorBaseBackgroundView, selectorBasePresentationView, syncRuntimeTheme as syncRuntimeThemeImpl, uiTheme } from './controller-theme';
 
 import { bindTopBarActions,navigateFromTopbar,type TopbarActionPort } from './controller-actions-topbar';
 import { bindThemeActions, type ThemeActionHost } from './controller-actions-theme';
@@ -207,6 +206,35 @@ import {DatapackPageOwner} from '../pages/datapack';
 import {SystemNavigation} from '../pages/system-navigation';
 
 export class UIController {
+
+  private readonly renderHost=this.createRenderHost();
+  private createRenderHost():WorkspaceRenderHost {
+    const c=this;
+    return new WorkspaceRenderHost({
+      get root(){return c.root;},get panelState(){return c.panelState;},get pageHost(){return c.pageHost;},get columns(){return c.columns;},get columnFrames(){return c.columnFrames;},get scroll(){return c.scroll;},get surfaceRuntime(){return c.surfaceRuntime;},get popovers(){return c.popovers;},get modal(){return c.modal;},get toast(){return c.toast;},
+      preference:()=>c.gamePagePreference,started:()=>c.started,destroyed:()=>c.destroyed,packInteractionBlocked:()=>c.packInteractionBlocked(),motionPending:()=>Boolean(c.screenMotion?.pending),
+      nextGameOwner:()=>c.nextGameOwner(),sourceRoot:()=>c.pendingNavigation?.details.sourceRoot,cancelNavigation:()=>c.cancelNavigation(),abortServiceReturn:()=>c.systemNavigation.abort(),
+      reconcileNavigation:workbench=>{if(c.pendingNavigation&&c.pendingNavigation.owner!==c.nextGameOwner())c.discardObsoleteNavigation();c.sealNavigation();c.syncOfflineFeedback();c.restoreStoryChannel();if(!workbench)c.areaMaps.beforeRender();c.reconcileNextAreaNavigation();c.sealNavigation();},
+      beforeRebuild:workbench=>{if(!workbench&&!c.editor.storyEditor.isOpen())c.chatSurfaceCoordinator.sync();c.gameplayPage.reconcileEntry();},
+      projectNextNavigation:f=>c.projectNextNavigation(f),createNextGamePageContext:()=>c.createNextGamePageContext(),refreshMountedNextGamePage:ctx=>c.refreshMountedNextGamePage(ctx),
+      createPanelUIContext:(page,theme,scope)=>c.createPanelUIContext(page,theme,scope),preparePageState:(page,reason)=>c.preparePageState(page,reason),
+      editorNext:page=>(page.route.kind==='story-editor'||page.route.kind==='world-editor')&&c.editorNextPreference,
+      setEditorThemeActive:value=>{c.nextTheme=value;},handoffEditorTheme:keep=>{if(c.nextTheme&&!keep){c.themeSession.stop();c.nextTheme=false;}},
+      activeEditorTheme:()=>c.activeEditorTheme(),syncRuntimeTheme:legacy=>c.syncRuntimeTheme(legacy),applyTheme:sync=>c.applyTheme(sync),applyMountedNextPageTheme:ctx=>c.applyMountedNextPageTheme(ctx),restoreThemeFloat:()=>c.restoreThemeFloat(),reflectGamePageMode:()=>c.reflectGamePageMode(),
+      shouldRenderLobby:()=>!c.started&&c.panelState.service==='game'&&!c.panelState.workspace&&!c.editor.workbench.isOpen&&!c.editor.storyEditor.isOpen()&&!c.editor.isWorldBrowserOpen(),
+      renderLobby:()=>renderInitSelectImpl(c.selectorApplication),prepareLegacyEditorState:()=>{c.panelState.runtimeEditorPanelOpen=c.runtimeEditorPanelOpen;},
+      workbenchOpen:()=>c.editor.workbench.isOpen,workbenchProjection:ctx=>c.editor.workbench.isOpen?c.editor.createEditorWorkbenchProjection(ctx):undefined,
+      workbenchCleanup:error=>c.editor.editorView.reportWorkbenchCleanup(error),publishWorkbenchChrome:chrome=>c.editor.editorView.publishChrome(chrome),
+      packRevision:()=>c.host.packs.getRunningPackRevision?.(),markPackRevision:revision=>c.editor.markPackRevision(revision),
+      collectColumns:ctx=>c.collectColumns(ctx),countRender:workspace=>{c.refreshStats.fullRenders++;if(workspace)c.refreshStats.workspaceRenders++;c.publishRefreshStats();},rememberLogHead:()=>{c.lastLogEntryId=c.game.getDevLogs()[0]?.id??0;},
+      bindActions:()=>c.bindActions(),bindPageOwners:()=>c.areaMaps.bind(),rememberMountedPageNavigation:()=>c.rememberMountedPageNavigation(),
+      streamLength:()=>c.activeStream().length,restorePageFocus:()=>c.gameplayPage.restoreFocus(),
+      reconcileMounted:(workspace=true)=>{if(workspace)c.revealFingerprint=c.computeRevealFingerprint();c.gameplayPage.reconcile();},
+      beginSelectorMount:(plan,root)=>c.selectorPage.beginMount(plan,root),releaseSelector:()=>c.selectorPage.releaseMounted(),
+      sceneForPage:(page,owner)=>c.sceneForPage(page,owner),paintPortal:(scope,ctx)=>c.pagePortals.paint(scope,ctx),pageMounts:()=>c.pageMounts,
+    });
+  }
+  render():void{this.renderHost.render();}
   private readonly selectorApplication=this.createSelectorApplication();
   private createSelectorApplication():SelectorApplicationPort{
     const c=this;
@@ -215,8 +243,8 @@ export class UIController {
       get gamePagePreference(){return c.gamePagePreference;},get mountedSelector(){return c.mountedSelector;},get selectorPage(){return c.selectorPage;},
       get commands(){return c.commands;},get toast(){return c.toast;},get popovers(){return c.popovers;},get signal(){return c.lifetime.signal;},
       legacyContext:()=>createUIContext(c.game,selectorBaseBackgroundView(c.themeProjectionHost()),selectorBasePresentationView(c.themeProjectionHost()),{includeResumedArea:Boolean(c.game.state.activeInit)}),
-      beginSelectorNavigation:k=>c.beginSelectorNavigation(k),syncOfflineFeedback:()=>c.syncOfflineFeedback(),preparePageMount:r=>c.preparePageMount(r),
-      commitSelectorMount:(plan,root,bind)=>c.commitSelectorMount(plan,root,bind),markSelectorMounted:()=>c.markSelectorMounted(),
+      beginSelectorNavigation:k=>c.beginSelectorNavigation(k),syncOfflineFeedback:()=>c.syncOfflineFeedback(),preparePageMount:r=>c.renderHost.preparePageMount(r),
+      commitSelectorMount:(plan,root,bind)=>c.renderHost.commitSelectorMount(plan,root,bind),markSelectorMounted:()=>c.markSelectorMounted(),
       bindShell:()=>{bindTopBarActions(c.topbarActionHost());bindThemeActions(c.themeActionHost());bindEntityPresentationActions(createEntityPresentationActions(c));},
       recoverSelectorNavigation:(error,replaced)=>c.recoverSelectorNavigation(error,replaced),
       enterInit:id=>c.enterInit(id),parkInit:()=>c.parkInit(),previewRetireInitRun:id=>c.previewRetireInitRun(id),
@@ -688,7 +716,7 @@ export class UIController {
       recoveryItems:()=>runtimeEditorRecoveryItems(this),prepareRecovery:request=>prepareRuntimeEditorRecovery(this,request),
       createPanelUIContext:()=>this.createPanelUIContext(),themedContext:()=>createThemedUIContext(this.themeProjectionHost()),
       withStoryStyles:(trigger,open)=>withSurfaceStyles(this,'story',trigger,open),
-      render:()=>this.render(),renderApp:(...args)=>this.renderApp(...args),requestUIUpdate:request=>this.requestUIUpdate(request),
+      render:()=>this.render(),renderApp:(...args)=>this.renderHost.renderApp(...args),requestUIUpdate:request=>this.requestUIUpdate(request),
       flushUIUpdates:()=>this.flushUIUpdates(),applyTheme:sync=>this.applyTheme(sync),refreshTheme:()=>this.refreshTheme(),
       toggleThemeFloat:()=>{this.themeFloatOpen=!this.themeFloatOpen;this.restoreThemeFloat();},
       openPackManager:()=>{this.navigateToService('datapack');this.render();},
@@ -1103,7 +1131,7 @@ export class UIController {
     if (this.destroyed) return;
     this.restoreStoryChannel();
     this.reconcileNextAreaNavigation();
-    if(this.started&&this.isNextPlayPageMounted()&&!this.sameMountedNextPage(this.resolveGamePage())){
+    if(this.started&&this.isNextPlayPageMounted()&&!this.renderHost.sameMountedNextPage(this.renderHost.resolveGamePage())){
       this.scheduleRender();return;
     }
     const pendingScene=this.pageHost.scope;
@@ -1161,9 +1189,9 @@ export class UIController {
     if (this.areaMaps.refresh(true)) return;
     this.reconcileNextAreaNavigation();
     if(this.started){
-      const desired=this.resolveGamePage();
+      const desired=this.renderHost.resolveGamePage();
       const next=desired.renderer==='next';
-      if(next!== (this.gamePageRenderer==='next')||next&&!this.sameMountedNextPage(desired)){
+      if(next!== (this.gamePageRenderer==='next')||next&&!this.renderHost.sameMountedNextPage(desired)){
         this.render();return;
       }
       if(next&&(desired.route.kind==='service'||desired.route.kind==='story')&&this.refreshMountedNextGamePage(undefined,panels))return;
@@ -1266,7 +1294,7 @@ export class UIController {
   }
 
   private createPanelUIContext(page?:GamePageResolution, editorNext=this.nextTheme, nextScope?:NextGamePageScope) {
-    const displayRoute=page?.route??this.resolveGamePage().route;
+    const displayRoute=page?.route??this.renderHost.resolveGamePage().route;
     const displaysStory=displayRoute.kind==='game'||displayRoute.kind==='area'||displayRoute.kind==='contacts'||displayRoute.kind==='story';
     const context = isReplayPresentationActive(this.panelState) && displaysStory ? (page?.renderer==='next'?currentStoryPresentation(this.game,this.panelState).context:this.panelState.storyReplay?.context) : undefined;
     const area = context?.type === 'area' ? this.game.registry.areas.get(context.areaId) : undefined;
@@ -1341,34 +1369,6 @@ export class UIController {
     return true;
   }
 
-  /** 全量重建 #app DOM（供 controller-core / controller-modals 触发）。 */
-  render(): void {
-    try {
-      if(this.destroyed||this.packInteractionBlocked()||this.screenMotion?.pending)return;
-      const page=this.resolveGamePage();
-      const cross=page.renderer==='next'&&(
-        this.pageHost.page?.renderer==='next'&&!this.sameMountedNextPage(page)
-        || this.mountedSelector?.renderer==='next');
-      if(cross&&this.projectNextNavigation(()=>this.render()))return;
-      this.renderApp();
-    }
-    catch(error){
-      const source=this.pendingNavigation?.details.sourceRoot;
-      if(this.cancelNavigation()){
-        this.systemNavigation.abort();
-        this.surfaceRuntime.sync(this.panelState);
-        if(source&&!this.root.contains(source)){
-          this.pageHost.retire();
-          try{this.renderApp();}catch(recovery){this.toast.show('原页面恢复失败：'+String(recovery),'error');}
-        }else if(!this.surfaceRuntime.isCurrent(this.surfaceRuntime.current()))this.surfaceRuntime.markMounted();
-        this.toast.show('新页面无法打开：'+String(error),'error');
-        return;
-      }
-      if(!(error instanceof NextGamePagePreparationError))throw error;
-      this.toast.show(error.message,'error');
-    }
-  }
-
   /** For explicit Next navigation between independent screen mounts. The
    * app element outlives those mounts; the same native animator captures both.
    * No overlay DOM or second actual page is created. */
@@ -1388,108 +1388,6 @@ export class UIController {
       }
       project();
     },()=>!this.destroyed&&owner===this.nextGameOwner()&&this.gamePagePreference==='next'&&this.root.isConnected);
-  }
-
-  private renderApp(workbenchCommit?: () => void, retainStoryExplorer = false, verifyWorkbenchSource?: () => void,legacyRecovery=false): void {
-    if (this.destroyed || this.packInteractionBlocked()) return;
-    if(this.pendingNavigation&&this.pendingNavigation.owner!==this.nextGameOwner())this.discardObsoleteNavigation();
-    this.sealNavigation();
-    this.syncOfflineFeedback();
-    this.restoreStoryChannel();
-    if (!workbenchCommit) this.areaMaps.beforeRender();
-    this.reconcileNextAreaNavigation();
-    this.sealNavigation();
-    this.surfaceRuntime.sync(this.panelState);
-    // The mounted independent page updates only settled facts and paint.
-    const earlyPage=this.resolveGamePage(legacyRecovery?'legacy':this.gamePagePreference);
-    if(!workbenchCommit&&this.sameMountedNextPage(earlyPage)&&earlyPage.renderer==='next'&&earlyPage.implementation.refresh){
-      const ctx=this.createNextGamePageContext();
-      if(this.refreshMountedNextGamePage(ctx)){
-        if(!isNextPlayPage(earlyPage)&&!this.pageHost.scope?.visual)this.applyMountedNextPageTheme(ctx);
-        if(!this.pageHost.scope?.nativeScenePending&&!this.surfaceRuntime.isCurrent(this.surfaceRuntime.current()))this.surfaceRuntime.markMounted();
-        return;
-      }
-    }
-    this.refreshStats.fullRenders += 1;
-    if (this.panelState.workspace) this.refreshStats.workspaceRenders += 1;
-    this.publishRefreshStats();
-    // 交互触发重建前处理 hover 弹层：锚点被重建移除才关闭；
-    // body 级弹窗（如图鉴）内的锚点不受 #app 重建影响，浮层保留
-    this.popovers.retainIfAnchored();
-    // Authoring renders do not deliver or advance the player's story stream.
-    if (!workbenchCommit && !this.editor.storyEditor.isOpen()) {
-      this.chatSurfaceCoordinator.sync();
-    }
-    this.gameplayPage.reconcileEntry();
-    // DOM 重建前先捕获各面板滚动位置（条件变化触发的揭示刷新不得把列表拽回顶层）
-    this.scroll.capturePanel(this.root);
-    this.scroll.captureWorkspace(this.root);
-    if (!workbenchCommit) this.popovers.dismissBeforeRootMutation();
-    // 聊天流滚动状态单独按比例捕获（跨流恢复）
-    this.scroll.captureChat(this.root);
-    // 先同步运行时主题层再生成 DOM：层级优先级色胶囊等依赖运行时层状态的 UI
-    // 若晚于 DOM 生成（applyTheme 内），会读到上一帧的层 → 换色后落后一拍
-    const page=this.resolveGamePage(legacyRecovery?'legacy':this.gamePagePreference);
-    const editorNext=(page.route.kind==='story-editor'||page.route.kind==='world-editor')&&this.editorNextPreference;
-    if(page.renderer==='legacy'&&!editorNext)this.syncRuntimeTheme(true);
-    this.preparePageState(page);
-    const nextScope=this.nextScopeFor(page);
-    let context:UIContext;
-    try{context=this.createPanelUIContext(page,editorNext,nextScope);}
-    catch(error){if(page.renderer==='next')this.failNextPagePreparation(error);throw error;}
-    if (!this.started && this.panelState.service === 'game' && !this.panelState.workspace && !this.editor.workbench.isOpen && !this.editor.storyEditor.isOpen() && !this.editor.isWorldBrowserOpen()) {
-      // activeInit 为空时，游戏页就是 Lobby/Init 选择页；服务页仍走通用 App Shell。
-      this.columns.releaseWithin(this.root);
-      renderInitSelectImpl(this.selectorApplication);
-      this.gameplayPage.reconcile();
-      return;
-    }
-    this.panelState.runtimeEditorPanelOpen = this.runtimeEditorPanelOpen;
-    const previousFrames=new Map(this.columnFrames);
-    this.collectColumns(context);
-    const editorWorkbenchProjection = this.editor.workbench.isOpen ? this.editor.createEditorWorkbenchProjection(context) : undefined;
-    const explorerPackRevision = this.host.packs.getRunningPackRevision?.();
-    mountWorkspacePage({
-      root:this.root,context,page,frames:this.columnFrames,previousFrames,columns:this.columns,
-      workbench:{
-        open:this.editor.workbench.isOpen,commit:workbenchCommit,verify:verifyWorkbenchSource,retainExplorer:retainStoryExplorer,
-        reportCleanup:error=>this.editor.editorView.reportWorkbenchCleanup(error),
-        beforeCommit:()=>this.popovers.dismissBeforeRootMutation(),
-        refreshExplorer:root=>refreshEditorExplorerColumn(root,false),
-      },
-      renderMarkup:()=>renderAppShell(context,this.panelState,this.activeEditorTheme(),editorWorkbenchProjection,page),
-      failPreparation:error=>this.failNextPagePreparation(error),
-      prepareMount:()=>this.preparePageMount(page.renderer,editorNext,nextScope),
-      commitMount:root=>this.commitGamePageMount(page,editorNext,nextScope,root),
-      recoverMount:error=>this.pageHost.recoverFailedMount(error,page,this.panelState,()=>{this.systemNavigation.abort();return this.cancelNavigation();},
-        legacy=>this.renderApp(undefined,false,undefined,legacy)),
-      publishWorkbenchChrome:()=>this.editor.editorView.publishChrome(editorWorkbenchProjection?.chrome),
-    });
-    this.editor.markPackRevision(explorerPackRevision);
-    this.surfaceRuntime.markMounted();
-    this.lastLogEntryId = this.game.getDevLogs()[0]?.id ?? 0;
-    this.popovers.bind();
-    this.bindActions();
-    this.areaMaps.bind();
-    this.rememberMountedPageNavigation();
-    this.scroll.restoreChat(this.root, {
-      centerTab: this.panelState.centerTab,
-      conversationVariantId: this.panelState.conversationVariantId,
-      activeStreamLength: this.activeStream().length,
-    });
-    // 贴底时观察流尺寸：最新条目里的图片异步加载撑开后自动再滚到底
-    this.scroll.observeChatStream(this.root);
-    this.scroll.restorePanel(this.root);
-    this.scroll.restoreWorkspace(this.root);
-    this.gameplayPage.restoreFocus();
-
-    if(page.renderer==='next')this.applyMountedNextPageTheme(context);
-    else this.applyTheme(false);
-    // 主题浮窗跨 render 重建存活（开关 + 位置）
-    this.restoreThemeFloat();
-    // 同步揭示指纹，避免下一次事件重复重建
-    this.revealFingerprint = this.computeRevealFingerprint();
-    this.gameplayPage.reconcile();
   }
 
   /**
@@ -1711,7 +1609,7 @@ export class UIController {
           if(source.currentKind==='global-enh')this.renderGlobalEnhancementSelect();
           else if(source.previewedInitId)this.renderInitOverview(source.previewedInitId);
           else this.renderInitSelect();
-        }else this.renderApp();
+        }else this.renderHost.renderApp();
       }catch(recovery){this.toast.show('原页面恢复失败：'+String(recovery),'error');}
       finally{this.recoveringSelector=false;}
     }
@@ -2485,23 +2383,9 @@ export class UIController {
     const {page,scope}=this.pageHost;
     return !!page&&isNextPlayPage(page)&&!!scope?.root&&this.root.contains(scope.root);
   }
-  private resolveGamePage(preference=this.gamePagePreference):GamePageResolution{
-    const route=resolveAppRoute(this.panelState);
-    if(!this.started&&route.kind==='game')return {renderer:'legacy',preference,route};
-    return selectGamePage(preference,route,gamePageRenderers,this.panelState);
-  }
-
-  private sameMountedNextPage(page:GamePageResolution):boolean {
-    if(page.renderer!=='next')return false;
-    return this.pageHost.matches(page,this.nextGameOwner(),this.root);
-  }
   private nextGameOwner():string{
     const {progressId,worldProgressId,activeInit}=this.game.state;
     return nextPlayOwnerKey({progressId,worldProgressId,activeInit,generation:this.game.getWorldGeneration(),revision:this.host.packs.getRunningPackRevision?.()});
-  }
-  private nextScopeFor(page:GamePageResolution):NextGamePageScope|undefined{
-    if(page.renderer!=='next')return;
-    return this.pageHost.forPage(page,this.nextGameOwner(),this.root);
   }
   createNextGamePageContext(selector?:UIContext['selectorThemePolicy'],flow?:UIContext['mapFlow'],view?:Parameters<typeof createUIContext>[5],scope=this.pageHost.scope):UIContext{
     if(!scope&&this.mountedSelector?.renderer==='next')return this.selectorPage.currentNextContext();
@@ -2515,8 +2399,8 @@ export class UIController {
   /** Stable callbacks; retained facts refresh never allocates a new host or port table. */
   private readonly retainedPagePorts:PageProjectionPorts={
       state:this.panelState,
-      resolvePage:()=>this.resolveGamePage(),
-      matches:page=>this.sameMountedNextPage(page),
+      resolvePage:()=>this.renderHost.resolveGamePage(),
+      matches:page=>this.renderHost.sameMountedNextPage(page),
       screenPending:()=>!!this.screenMotion?.pending,
       modalOpen:()=>this.modal.isOpen(),
       alive:()=>!this.destroyed,
@@ -2565,41 +2449,6 @@ export class UIController {
     const spot=this.game.world.spots.get(id);
     return !!spot&&spot.areaId===this.game.getView().currentAreaId&&getSpotReveal(createUIContext(this.game),spot).stage!=='invisible';
   });
-  /** No mutation until detached markup including its paint was prepared. */
-  commitSelectorMount(plan:SelectorMountPlan,root:HTMLElement,bind:()=>void):void{
-    this.nextTheme=false;
-    const identity=this.selectorPage.beginMount(plan,root);
-    this.pageHost.mountSelector(identity,root,()=>this.selectorPage.releaseMounted(),bind);
-    this.rememberMountedPageNavigation();
-    this.reflectGamePageMode();
-  }
-  preparePageMount(renderer:GamePagePreference,editorNext=false,nextScope?:NextGamePageScope):void{
-    this.pageHost.prepareWorkspaceMount(this.root,renderer,nextScope,{
-      handoffEditorTheme:()=>{if(this.nextTheme&&!editorNext){this.themeSession.stop();this.nextTheme=false;}},
-      closeModal:()=>this.modal.close(),
-      clearLegacyPaint:doc=>{
-        clearInjectedThemeVars(doc.documentElement.style);
-        doc.documentElement.removeAttribute('data-theme-next');
-        doc.getElementById('ui-background-layer')?.remove();
-      },
-    });
-  }
-  private commitGamePageMount(page:GamePageResolution,editorNext=false,nextScope?:NextGamePageScope,nextRoot?:HTMLElement):void{
-    this.nextTheme=editorNext;
-    this.pageHost.commitWorkspaceMount(page,nextScope,nextRoot,{
-      currentOwner:()=>this.nextGameOwner(),
-      useChatOwner:owner=>this.scroll.useChatOwner(owner),
-      sceneFor:(page,owner)=>this.sceneForPage(page,owner),
-      paintPortal:(scope,ctx)=>this.pagePortals.paint(scope,ctx),
-      modalOpen:()=>this.modal.isOpen(),
-      alive:()=>!this.destroyed,
-      currentPage:()=>this.sameMountedNextPage(this.resolveGamePage()),
-      bindPage:(scope,root,page,own)=>{
-        bindRegisteredPage(page.implementation,this.pageMounts,scope,root,own);
-      },
-    });
-    this.reflectGamePageMode();
-  }
   private sceneForPage(page:GamePageResolution,owner:string):NextPlayScene{
     return nextPlayScene(owner,this.game.getView().currentAreaId,page.route,this.panelState,currentStoryPresentation(this.game,this.panelState));
   }
@@ -2609,11 +2458,6 @@ export class UIController {
     this.systemNavigation.commit(this.nextGameOwner(),this.mountedSelector?{kind:'selector'}:{kind:'workspace',route:this.pageHost.page?.route??this.currentWorkspaceRoute()});
     this.pageHost.rememberNavigation(this.panelState);
     this.commitNavigation();
-  }
-  private failNextPagePreparation(error:unknown):never{
-    return this.pageHost.failPreparation(error,this.panelState,()=>{this.systemNavigation.abort();return this.cancelNavigation();},()=>{
-      this.surfaceRuntime.sync(this.panelState);if(!this.surfaceRuntime.isCurrent(this.surfaceRuntime.current()))this.surfaceRuntime.markMounted();
-    });
   }
   applyMountedNextPageTheme(context?:UIContext):void{
     if(this.mountedSelector?.renderer==='next'){this.selectorPage.repaintTheme();return;}
@@ -2682,13 +2526,13 @@ export class UIController {
     if(!next&&this.panelState.nextGacha)this.returnFromNextGacha(false);
     this.gamePagePreference=preference;
     const selector=!!this.mountedSelector;
-    const page=this.resolveGamePage(preference);
+    const page=this.renderHost.resolveGamePage(preference);
     try{
       if(selector){if(this.selectorPage.currentKind==='global-enh')this.renderGlobalEnhancementSelect();else this.renderInitSelect();}
       else if(page.renderer==='legacy'&&this.gamePageRenderer==='legacy'){
         this.reflectGamePageMode();
         publishLegacyTheme(this.themeProjectionHost(),selector?this.selectorPage.currentTheme()??uiTheme(this.themeProjectionHost()):uiTheme(this.themeProjectionHost()));
-      }else this.renderApp();
+      }else this.renderHost.renderApp();
     }catch(error){this.gamePagePreference=previous;this.reflectGamePageMode();throw error;}
     if(!rememberGamePagePreference(preference))this.toast.show('当前界面已切换，但浏览器未能记住此偏好。','info');
   }

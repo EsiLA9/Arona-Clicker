@@ -87,17 +87,24 @@ export function mountWorkspacePage(ports:PageMountPorts):void{
         throw error;
       }
     }
-    if (stagedExplorer && mountedExplorer) stagedExplorer.replaceWith(mountedExplorer);
-    if (nextWorkbenchFrame && retainedWorkbenchFrame) nextWorkbenchFrame.replaceWith(retainedWorkbenchFrame);
-    ports.prepareMount();
-    ports.columns.releaseWithin(ports.root, ports.workbench.commit ? error => ports.workbench.reportCleanup(error) : undefined);
-    ports.root.replaceChildren(template.content);
-    try{ports.commitMount(nextRoot);}
-    catch(error){
-      ports.recoverMount(error);
+    let replaced=false;
+    try {
+      // Complete the handoff admission before taking any node from the active
+      // workbench. Every prepared candidate column has an explicit discard path.
+      ports.prepareMount();
+      if (stagedExplorer && mountedExplorer) stagedExplorer.replaceWith(mountedExplorer);
+      if (nextWorkbenchFrame && retainedWorkbenchFrame) nextWorkbenchFrame.replaceWith(retainedWorkbenchFrame);
+      ports.columns.releaseWithin(ports.root, ports.workbench.commit ? error => ports.workbench.reportCleanup(error) : undefined);
+      ports.root.replaceChildren(template.content);replaced=true;
+      try{ports.commitMount(nextRoot);}
+      catch(error){ports.recoverMount(error);}
+      ports.publishWorkbenchChrome();
+      stagedWorkbench?.commit();
+    } catch(error) {
+      stagedWorkbench?.discard();
+      if(!replaced){ports.frames.clear();for(const [id,frame] of ports.previousFrames)ports.frames.set(id,frame);}
+      throw error;
     }
-    ports.publishWorkbenchChrome();
-    stagedWorkbench?.commit();
     ports.workbench.commit?.();
     if (workbenchFrame) {
       const host = ports.root.querySelector<HTMLElement>('[data-editor-workspace-frame-host]');
