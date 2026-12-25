@@ -11,6 +11,7 @@ import type { CommerceDecisionWindow } from '../economy/commerce-decision-window
 import type { CommandCommitPort, CommandOutcome, CommandPreparation } from '../../contracts/runtime/command-outcome';
 import { ready, type CommandDecision } from '../../runtime/command-commit';
 import { readResourceAmount } from '../../state/resource-balances';
+import { isRetiredBaseSpotHolding } from '../../state/retired-spot-holdings';
 // ============================================================
 // arona-clicker/services/init-service.ts — 世界线生命周期 / 区域移动 / 重启
 //
@@ -343,6 +344,7 @@ export class InitService {
       if (ownedInThisInit.has(spotId)) continue;
       const spotDef = this.opts.registry.spots.get(spotId);
       if (spotDef?.global) continue;
+      if (!spotDef && isRetiredBaseSpotHolding(spotId, initId, state.spotLevels[spotId])) continue;
       delete state.spotLevels[spotId];
     }
 

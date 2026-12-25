@@ -126,9 +126,12 @@ it('renders the same resolved Legacy page by default, without adopting a Next pr
     expect(renderAppShell(ctx,state)).toBe(renderAppShell(ctx,state,undefined,undefined,selectGamePage('legacy',route,gamePageRenderers)));
     expect(resolveAppRoute({...state,service:'records',workspaceNavigation:{current:{kind:'area',areaId:'a'}}})).toEqual({kind:'area',areaId:'a'});
     expect(resolveAppRoute({...state,service:'game',workspaceNavigation:{current:{kind:'area',areaId:'a'}}})).toEqual({kind:'area',areaId:'a'});
-    const operation:PanelState={...state,service:'game',workspaceNavigation:{current:{kind:'area',areaId:'a'}},workspace:{type:'operation',runId:'r',returnContext:{leftTab:'',centerTab:'',rightTab:'',selectedVariantId:null,conversationVariantId:null}}};
-    expect(resolveAppRoute(operation)).toEqual({kind:'area',areaId:'a'});
-    expect(resolveAppRoute({...operation,workspaceNavigation:undefined})).toEqual({kind:'operation',runId:'r'});
+    // The field trip lives exclusively in the committed navigation route, not a
+    // second mutable workspace. A legacy contact workspace must not override it.
+    const trip:PanelState={...state,service:'game',workspaceNavigation:{current:{kind:'map',runId:'r'}},workspace:{type:'contacts',selectedVariantId:null,conversationVariantId:null,returnContext:{leftTab:'',centerTab:'',rightTab:'',selectedVariantId:null,conversationVariantId:null}}};
+    expect(resolveAppRoute(trip)).toEqual({kind:'map',runId:'r'});
+    expect(resolveAppRoute({...trip,workspaceNavigation:undefined})).toEqual({kind:'contacts'});
+    expect(resolveAppRoute({...trip,workspace:undefined,workspaceNavigation:undefined})).toEqual({kind:'game'});
   } finally {
     ctrl?.destroy();game.dispose();root.remove();localStorage.removeItem(gamePagePreferenceKey);
   }

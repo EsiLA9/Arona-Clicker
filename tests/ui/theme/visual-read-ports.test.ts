@@ -3,7 +3,9 @@ import { expect,it,vi } from 'vitest';
 import { formatNumber,escapeHtml } from '../../../src/ui/presentation/view-format';
 import { renderEntityThemeOptions } from '../../../src/ui/components/presentation/entity-theme-options';
 import { renderRegionDecoration, renderUIHost, type HostPresentationContext } from '../../../src/ui/presentation/presentation-service';
-import { renderMapSceneCompletionTooltip } from '../../../src/ui/components/tooltip/tooltip-detail-map-run';
+import { renderFieldTripPage } from '../../../src/ui/components/map/field-trip-page';
+import type { UIContext } from '../../../src/ui/runtime/context';
+import type { PanelState } from '../../../src/ui/workspace/panel-state';
 import { bindThemeActions,type ThemeActionHost } from '../../../src/ui/controller/controller-actions-theme';
 import { bindEntityPresentationActions,type EntityPresentationActionHost } from '../../../src/ui/controller/controller-actions-presentation';
 
@@ -20,7 +22,12 @@ it('renders pure visual templates and an unmounted map fallback with no applicat
   const next=renderUIHost({...host,next:{}},{hostId:'test',content:'content',surface:'panel'});
   expect(next).not.toContain('--presentation-corner-radius');
   expect(renderEntityThemeOptions({escapeHtml},'x',[])).toContain('entity-design-options');
-  expect(renderMapSceneCompletionTooltip({escapeHtml,formatNumber,nameOf:(_,id)=>id,game:{mapRun:{getWorkspaceView:()=>null}}},'missing')).toBe('');
+  const getFieldTrip=vi.fn(()=>undefined);
+  const fallback=renderFieldTripPage({game:{mapRun:{getFieldTrip}}} as unknown as UIContext,{} as PanelState,{kind:'map',runId:'missing'});
+  expect(getFieldTrip).toHaveBeenCalledWith('missing');
+  expect(fallback).toContain('本次旅程已结束或无法继续');
+  expect(fallback).toContain('data-service="game"');
+  expect(fallback).not.toContain('data-trip-click');
 });
 
 it('binds theme actions without an application controller; editor denial does not mutate player state',()=>{

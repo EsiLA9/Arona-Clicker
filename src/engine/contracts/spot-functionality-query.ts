@@ -12,7 +12,6 @@ export interface SpotFunctionalityView {
   readonly startLevel?: number;
   readonly productionLane?: 'product' | 'extra';
   readonly shopId?: string;
-  readonly operationEventId?: string;
   readonly mapId?: string;
   /** Authored Map Entry button text; falls back to the built-in label when omitted. */
   readonly mapEntryLabel?: string;

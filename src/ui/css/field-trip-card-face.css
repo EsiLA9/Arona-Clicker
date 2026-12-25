@@ -1,0 +1,25 @@
+/* Shared card face and owned-student study view. The encounter layout loads on demand. */
+.trip-card-face {position:relative;display:grid;grid-template-rows:17px 32px minmax(16px,auto) 13px minmax(0,auto) 12px;align-items:center;min-width:0;height:100%;overflow:hidden;border-radius:7px;border:1px solid #a8c3d7;background:linear-gradient(150deg,#f9fcff,#e2f0f8 70%,#f7fbfe);box-shadow:0 4px 8px #16304b30;text-align:center; font-size:11px}
+.trip-card-band {display:flex;align-items:center;justify-content:space-between;height:17px;padding:0 5px;background:#6d9ebd;color:white;font-size:10px;font-weight:900}
+.trip-card--skill .trip-card-band{background:#7976c2}
+.trip-card--intent .trip-card-band{background:#d77b64}
+.trip-card--wait .trip-card-band{background:#899ca8}
+.trip-card-art {color:#659fca;align-self:center;justify-self:center}
+.trip-card-art svg{width:30px;height:30px}
+.trip-card-name {padding:1px 3px;font-weight:900;line-height:1.1;overflow-wrap:anywhere}
+.trip-card-cost {font-weight:700;line-height:1;font-variant-numeric:tabular-nums;color:#267fa6}
+.trip-card-target{padding:0 4px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.2}
+.trip-card-effect{font-size:10px;font-weight:700;line-height:1.1;color:#42647c}
+/* Same card face is intentionally reused in the owned-student study page. */
+.trip-browse{display:grid;gap:12px;padding:8px 14px 16px}
+.trip-browse > p{font-size:12px;line-height:1.6;color:var(--ink-on-panel)}
+.trip-browse h4{margin:4px 0 0;font-weight:800}
+.trip-browse h4 small{margin-left:5px;font-weight:normal}
+.trip-browse-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));align-items:start;gap:14px}
+.trip-browse-tile{position:relative;min-width:0;max-width:170px}
+.trip-browse-tile summary{list-style:none;cursor:pointer;display:block;height:126px;width:100px}
+.trip-browse-tile summary::-webkit-details-marker{display:none}
+.trip-browse-tile[open]{grid-column:span 2;max-width:270px;border:1px solid var(--line);border-radius:7px;padding:8px}
+.trip-browse-tile[open] summary{width:100%;height:142px}
+.trip-browse-description{display:grid;gap:6px;line-height:1.4;font-size:12px;margin-top:8px}
+.trip-browse-description p{margin:0}

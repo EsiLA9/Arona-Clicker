@@ -7,9 +7,11 @@ import {gameplayBMapDatapack,GAMEPLAY_B_MAP_SPOT_ID} from '../../../src/arona-cl
 import {RUINS_TRIP_ID} from '../../../src/arona-clicker/content/gameplay-b/ruins-field-trip';
 import {UIController} from '../../../src/ui/controller/controller';
 import {resolveAppRoute} from '../../../src/ui/workspace/app-route';
+import type {SurfaceStyleLoader} from '../../../src/ui/utilities/surface-styles';
+import {RUINS_TRIP_ENTRY} from '../../../src/arona-clicker/content/gameplay-b/ruins-field-trip';
 import '../../../src/ui/runtime/service-definitions';
 
-function setup(short=false){
+function setup(short=false,loader?:SurfaceStyleLoader){
   const game=new GameInstance();
   const pack=structuredClone(gameplayBMapDatapack);
   // Keep a real first scene alive for at least three rounds; no UI fixture or fake command service.
@@ -28,7 +30,7 @@ function setup(short=false){
   game.mutations.acquireCharacter('Shiroko','event');
   game.mutations.acquireCharacter('Serika','event');
   const root=document.body.appendChild(document.createElement('div'));
-  const ui=new UIController(game,root);
+  const ui=new UIController(game,root,loader);
   ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
   const q=<T extends HTMLElement=HTMLElement>(selector:string)=>{const node=root.querySelector<T>(selector);expect(node,selector).not.toBeNull();return node!;};
   const click=(selector:string)=>q<HTMLButtonElement>(selector).click();
@@ -90,7 +92,7 @@ it('real Spot departure, three rounds preserve the same flow root/first message,
 });
 
 it('large card keeps its slot, hover is read-only, legal drag and swap cancellation use only current-hand writes',()=>{
-  const {game,root,q,click,go,clean}=setup();
+  const {game,root,ui,q,click,go,clean}=setup();
   try{
     const before=go();
     const card=before.hand.find(row=>row.replacements.length>0)!;
@@ -134,6 +136,11 @@ it('large card keeps its slot, hover is read-only, legal drag and swap cancellat
       hit.mockReturnValue(targetNode);
       cardNode.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:2,clientX:12,clientY:12}));
       cardNode.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerId:2,clientX:48,clientY:48}));
+      const ghost=document.querySelector('.trip-ghost');
+      expect(ghost).not.toBeNull();
+      game.tick();ui.render();
+      expect(document.querySelector('.trip-ghost')).toBe(ghost);
+      expect(game.mapRun.getFieldTrip()?.revision).toBe(current.revision);
       cardNode.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:2,clientX:48,clientY:48}));
       const aimed=game.mapRun.getFieldTrip()!;
       expect(aimed.hand.find(row=>row.id===other.id)?.targetId).toBe(targetId);
@@ -186,4 +193,38 @@ it('terminal return first obtains navigation permission, clears only this journe
     expect(second.items).toEqual([]);expect(second.round).toBe(1);
     expect(second.hand.every(card=>!terminal.hand.some(old=>old.id===card.id))).toBe(true);
   }finally{clean();}
+});
+
+it('loads one lazy encounter surface before the Spot route, and a programmatic cold mount retains its root while loading',async()=>{
+  let ready=false,finish!:()=>void;
+  const pending=new Promise<void>(resolve=>{finish=()=>{ready=true;resolve();};});
+  const loader:SurfaceStyleLoader=vi.fn(surface=>surface==='field-trip'&&!ready?pending:undefined);
+  const h=setup(false,loader);
+  try{
+    h.click('[data-next-spot-focus="'+GAMEPLAY_B_MAP_SPOT_ID+'"]');
+    h.click(`[data-map-entry-open="${RUINS_TRIP_ID}"]`);
+    expect(resolveAppRoute(h.ui.panelState).kind).toBe('area');
+    expect(h.root.querySelector('[data-field-trip-entry]')).toBeNull();
+    finish();await pending;await Promise.resolve();
+    expect(resolveAppRoute(h.ui.panelState).kind).toBe('map-entry');
+    expect(h.q('[data-field-trip-entry]').hasAttribute('data-trip-style-loading')).toBe(false);
+    expect(loader).toHaveBeenCalledWith('field-trip');
+  }finally{h.clean();}
+  let resolveCold!:()=>void;
+  const cold=new Promise<void>(resolve=>{resolveCold=resolve;});
+  const c=setup(false,surface=>surface==='field-trip'?cold:undefined);
+  try{
+    expect(c.ui.gameplayPage.enterMapEntry({mapId:RUINS_TRIP_ID,spotId:GAMEPLAY_B_MAP_SPOT_ID,functionalityId:RUINS_TRIP_ENTRY})).toBe(true);
+    c.ui.render();
+    const root=c.q('[data-field-trip-entry]');
+    expect(root.hasAttribute('data-trip-style-loading')).toBe(true);
+    c.click('[data-trip-start]');
+    expect(c.game.mapRun.getFieldTrip()).toBeNull();
+    resolveCold();await cold;await Promise.resolve();
+    expect(c.q('[data-field-trip-entry]')).toBe(root);
+    expect(root.hasAttribute('data-trip-style-loading')).toBe(false);
+    expect(c.root.querySelector('[data-trip-style-status]')).toBeNull();
+    c.click('[data-trip-start]');
+    expect(c.game.mapRun.getFieldTrip()).not.toBeNull();
+  }finally{c.clean();}
 });

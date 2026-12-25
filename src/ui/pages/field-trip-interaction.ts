@@ -44,7 +44,7 @@ function drawGuide(guide:SVGSVGElement,x:number,y:number,u:number,v:number):void
   guide.querySelector('.front')?.setAttribute('d',marks.join(' '));
 }
 interface TripPagePort {
-  root:HTMLElement;context():UIContext;state():PanelState;commands:Commands;
+  root:HTMLElement;loadStyles():Promise<void>|undefined;worldGeneration():string;context():UIContext;state():PanelState;commands:Commands;
   route():WorkspaceRoute;entryAvailable(id:string):boolean;
   replaceRoute(route:WorkspaceRoute):boolean;permitRoute(route:WorkspaceRoute):boolean;commitPermittedRoute(route:WorkspaceRoute):void;
   finish(runId:string):boolean;entry(runId:string,mapId:string):boolean;render():void;
@@ -97,8 +97,34 @@ export class FieldTripInteraction {
     next.ownerDocument.defaultView?.addEventListener('resize',()=>this.repositionExpanded(),options);
     next.ownerDocument.defaultView?.addEventListener('blur',()=>this.cancelAim(),options);
     this.updateMotionLabel();
-    const feed=child(next,'[data-trip-flow]');
-    if(feed)this.scroll.restore(feed,{mode:'anchor',streamKey:next.dataset.tripRunId,initialFollow:true});
+    this.prepareStyle(next);
+  }
+  /** A normal Spot click waits on the single lazy surface before navigation.
+   * Programmatic restoration may mount directly; reveal that same root once
+   * styles arrive, not by replacing the page or replaying route commands. */
+  private prepareStyle(root:HTMLElement):void{
+    const live=()=>this.mounted===root&&root.isConnected&&!this.life?.signal.aborted;
+    const finish=()=>{
+      if(!live())return;
+      root.removeAttribute('data-trip-style-loading');root.removeAttribute('aria-busy');
+      child(root,'[data-trip-style-status]')?.remove();
+      const feed=child(root,'[data-trip-flow]');
+      if(feed)this.scroll.restore(feed,{mode:'anchor',streamKey:root.dataset.tripRunId,initialFollow:true});
+    };
+    const wait=this.port.loadStyles();
+    if(!wait){finish();return;}
+    root.setAttribute('data-trip-style-loading','');root.setAttribute('aria-busy','true');
+    let status=child(root,'[data-trip-style-status]');
+    if(!status){status=root.ownerDocument.createElement('div');status.setAttribute('data-trip-style-status','');status.setAttribute('role','status');root.append(status);}
+    status.textContent='正在装载调查界面…';
+    void wait.then(finish,()=>{
+      if(!live()||!status)return;
+      root.removeAttribute('aria-busy');
+      status.textContent='调查界面暂未加载。';
+      const retry=root.ownerDocument.createElement('button');retry.type='button';retry.textContent='重试';
+      retry.addEventListener('click',()=>this.prepareStyle(root),{once:true,signal:this.life?.signal});
+      status.append(retry);
+    });
   }
 
   capturePosition():void{
@@ -136,6 +162,9 @@ export class FieldTripInteraction {
     }
     const run=ctx.game.mapRun.getFieldTrip(root.dataset.tripRunId);
     if(!run)return false;
+    // This is a detached MapRun snapshot; ordinary world ticks do not
+    // alter local actors or the prepared plan. Preserve active gestures.
+    if(root.dataset.tripRevision===String(run.revision))return true;
     this.present(run);
     return true;
   }
@@ -198,6 +227,7 @@ export class FieldTripInteraction {
         this.commitAim(run,card,to);return;
       }
     }
+    if(root?.hasAttribute('data-trip-style-loading')&&target?.closest('.trip-layout'))return;
     if(!root||!target||!root.contains(target)){
       if(!this.aim&&!this.busy)this.collapse();
       return;
@@ -223,8 +253,15 @@ export class FieldTripInteraction {
         this.port.notify('请先完成当前对话，并确认设施可用。');return;
       }
       if(target.hasAttribute('data-trip-end-held')){
+        const binding=state.mapEntrySource;
+        const world=this.port.worldGeneration();
+        const heldKey=(game:UIContext['game'])=>JSON.stringify(game.mapRun.getHeldFieldTrip().map(item=>[item.domain,item.key]).sort());
+        const held=heldKey(ctx.game);
+        if(!binding||held==='[]')return;
         this.port.confirmHeld(()=>{
-          if(this.port.route().kind!=='map-entry'||!this.port.entryAvailable(mapId))return;
+          const latestRoute=this.port.route(),latest=this.port.context().game;
+          if(this.mounted!==root||!root.isConnected||latestRoute.kind!=='map-entry'||latestRoute.mapId!==mapId
+            ||this.port.state().mapEntrySource!==binding||this.port.worldGeneration()!==world||heldKey(latest)!==held||!this.port.entryAvailable(mapId))return;
           const result=this.port.commands.endHeldFieldTrip();
           if(result.status==='committed')this.refresh();
           else this.port.notify('旧进度未被清除。');

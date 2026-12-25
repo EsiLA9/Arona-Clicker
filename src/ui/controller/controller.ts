@@ -555,7 +555,7 @@ export class UIController {
     const c=this;
     return new GameplayBPageOwner({
       get root(){return c.root;},state:()=>c.panelState,read:()=>c.game,
-      get commands(){return c.commands;},get modal(){return c.modal;},get popovers(){return c.popovers;},get toast(){return c.toast;},
+      get commands(){return c.commands;},get modal(){return c.modal;},get popovers(){return c.popovers;},get toast(){return c.toast;},get loadSurfaceStyles(){return c.loadSurfaceStyles;},surface:()=>c.getCurrentSurfaceToken(),currentSurface:token=>c.isSurfaceCurrent(token,false),
       context:()=>c.createPanelUIContext(),render:()=>c.render(),
       stageNavigation:()=>c.navigation.stageNavigation(),afterNavigationMount:f=>c.afterNavigationMount(f),
       enterWorkspaceRoute:r=>c.enterWorkspaceRoute(r),replaceWorkspaceRoute:r=>c.replaceWorkspaceRoute(r),

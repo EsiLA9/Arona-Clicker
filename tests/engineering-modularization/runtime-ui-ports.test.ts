@@ -189,3 +189,14 @@ it('keeps old development and nested formal commands tied to their issuing owner
   expect(newDevelopment.grantResource(credit, 2)).toBe(starting + 2);
   expect(ctrl.game.state.resources[credit]).toBe(starting + 2);
 });
+
+it('keeps the normal facility upgrade receipt and observation on the application surface after retiring the old Operation game',()=>{
+  const runtime=createAppRuntime();loadDefaultDatapack(runtime);
+  const ctrl=createUi(runtime);expect(ctrl.commands.enterInit(DEFAULT_INIT_ID)).toBe(true);
+  const spotId='base:spot:credit_printer';
+  const result=ctrl.commands.upgradeSpot(spotId);
+  expect(['committed','rejected']).toContain(result.status);
+  const seen=runtime.getOperationObservations({limit:1})[0];
+  expect(seen?.operation).toMatchObject({kind:'spot-upgrade',spotId});
+  expect(seen?.result.success).toBe(result.status==='committed' && result.result.success);
+});

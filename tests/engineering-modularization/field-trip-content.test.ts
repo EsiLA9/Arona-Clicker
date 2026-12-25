@@ -23,6 +23,15 @@ describe('正式废墟调查声明', () => {
     const broken={...next,locations:[{...next.locations[0],scenes:[{...first,goal:{...first.goal,targets:['other-scene']}},...next.locations[0].scenes.slice(1)]},...next.locations.slice(1)]};
     expect(()=>verify(broken)).toThrow('locations[0].scenes[0].goal.targets');
   });
+  it('全队退场的软败退仅能由有临时状态恢复的演习场景使用',()=>{
+    const next=structuredClone(ruinsFieldTrip);
+    const first=next.locations[0].scenes[0];
+    const route=(exercise:boolean)=>({...next,locations:[{...next.locations[0],scenes:[
+      {...first,exercise,goal:{...first.goal,defeat:'timeout'}},...next.locations[0].scenes.slice(1)
+    ]},...next.locations.slice(1)]});
+    expect(()=>verify(route(false))).toThrow('locations[0].scenes[0].goal.defeat');
+    expect(()=>verify(route(true))).not.toThrow();
+  });
   it('未知行为不能由引擎猜测；错误路径指向牌中动作',()=>{
     const next=structuredClone(ruinsFieldTrip);
     const broken={...next,cards:[{...next.cards[0],actions:[{type:'sideQuest',target:'selected'}]},...next.cards.slice(1)]};

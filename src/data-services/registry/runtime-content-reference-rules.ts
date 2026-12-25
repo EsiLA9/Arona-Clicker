@@ -286,8 +286,8 @@ function idFieldName(path: string): string {
   return segments[segments.length - 1]?.toLowerCase() ?? '';
 }
 
-function isOperationField(path: string): boolean {
-  return /(?:operationevent|action|location|actor|track|fact|position|scene|battle|mission)ids?$/.test(idFieldName(path));
+function isLocalActionAddress(path: string): boolean {
+  return /(?:action|location|actor|track|fact|position|scene|battle|mission)ids?$/.test(idFieldName(path));
 }
 
 function isIdLikeField(path: string): boolean {
@@ -545,7 +545,7 @@ export function collectDefinitionReferences(
     if (isRecord(node) && node.t === 'str' && typeof node.v === 'string' && segments.includes('extra') && isQualifiedId(node.v)) {
       add(`${path}.v`, node.v, 'Extra 扩展候选', undefined, 'candidate', undefined, undefined, 'inferred');
     } else if (typeof node === 'string' && isQualifiedId(node) && isIdLikeField(path) && !declaredPaths.has(path)
-      && !isOperationField(path) && !declarationOrGraphAddress) {
+      && !isLocalActionAddress(path) && !declarationOrGraphAddress) {
       add(path, node, '未知扩展候选', undefined, 'candidate', undefined, undefined, 'inferred');
     }
   });

@@ -168,7 +168,10 @@ export function validateFieldTrip(value:unknown,path:string,knownCharacterIds:Re
         const goal=record(s.goal,gPath,['kind','targets','limit','timeout','any','defeat']);
         references(goal.targets,metered,gPath+'.targets',1);
         int(goal.limit,gPath+'.limit',1);oneOf(goal.timeout,['timeout','failure'],gPath+'.timeout');
-        if(goal.defeat!==undefined)oneOf(goal.defeat,['timeout'],gPath+'.defeat');
+        if(goal.defeat!==undefined){
+          oneOf(goal.defeat,['timeout'],gPath+'.defeat');
+          if(s.exercise!==true)fail(gPath+'.defeat','软败退仅适用于演习场景；实战全队退场必须失败');
+        }
         if(goal.any!==undefined)bool(goal.any,gPath+'.any');
       }else if(kind==='rest'){
         const goal=record(s.goal,gPath,['kind','limit']);int(goal.limit,gPath+'.limit',1);

@@ -47,16 +47,6 @@
 .trip-actor--opponent .trip-card {transform:rotate(3deg)}
 .trip-card-slot:nth-child(2) .trip-card {transform:rotate(3deg)}
 .trip-card:hover {transform:rotate(0deg)}
-.trip-card-face {position:relative;display:grid;grid-template-rows:17px 37px minmax(18px,auto) 14px auto;align-items:center;min-width:0;height:100%;overflow:hidden;border-radius:7px;border:1px solid #a8c3d7;background:linear-gradient(150deg,#f9fcff,#e2f0f8 70%,#f7fbfe);box-shadow:0 4px 8px #16304b30;text-align:center; font-size:11px}
-.trip-card-band {display:flex;align-items:center;justify-content:space-between;height:17px;padding:0 5px;background:#6d9ebd;color:white;font-size:10px;font-weight:900}
-.trip-card--skill .trip-card-band{background:#7976c2}
-.trip-card--intent .trip-card-band{background:#d77b64}
-.trip-card--wait .trip-card-band{background:#899ca8}
-.trip-card-art {color:#659fca;align-self:center;justify-self:center}
-.trip-card-art svg{width:30px;height:30px}
-.trip-card-name {padding:1px 3px;font-weight:900;line-height:1.1;overflow-wrap:anywhere}
-.trip-card-cost {font-weight:700;line-height:1;font-variant-numeric:tabular-nums;color:#267fa6}
-.trip-card-target{padding:0 4px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.2}
 .trip-card-detail {display:none}
 .trip-card-slot[data-expanded=true]{z-index:20}
 .trip-card-slot[data-expanded=true] .trip-card {position:fixed;inset:auto;width:218px;height:auto;min-height:240px;max-height:calc(100dvh - 24px);overflow:auto;transform:rotate(-1deg);background:#f5faff;border:1px solid #b6d2e3;border-radius:7px;box-shadow:0 8px 25px #213b5a45}
@@ -104,20 +94,5 @@
 
 .trip-guide-hover{opacity:.72}
 .trip-page .flow-scroll-region{flex:1 1 auto;min-height:0}
-.trip-card-face {grid-template-rows:17px 32px minmax(16px,auto) 13px minmax(0,auto) 12px}
-.trip-card-effect{font-size:10px;font-weight:700;line-height:1.1;color:#42647c}
 .trip-page .trip-buff{position:relative}
-/* Same card face is intentionally reused in the owned-student study page. */
-.trip-browse{display:grid;gap:12px;padding:8px 14px 16px}
-.trip-browse > p{font-size:12px;line-height:1.6;color:var(--ink-on-panel)}
-.trip-browse h4{margin:4px 0 0;font-weight:800}
-.trip-browse h4 small{margin-left:5px;font-weight:normal}
-.trip-browse-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));align-items:start;gap:14px}
-.trip-browse-tile{position:relative;min-width:0;max-width:170px}
-.trip-browse-tile summary{list-style:none;cursor:pointer;display:block;height:126px;width:100px}
-.trip-browse-tile summary::-webkit-details-marker{display:none}
-.trip-browse-tile[open]{grid-column:span 2;max-width:270px;border:1px solid var(--line);border-radius:7px;padding:8px}
-.trip-browse-tile[open] summary{width:100%;height:142px}
-.trip-browse-description{display:grid;gap:6px;line-height:1.4;font-size:12px;margin-top:8px}
-.trip-browse-description p{margin:0}
 .trip-buff-float{position:fixed;z-index:1501;pointer-events:none;padding:7px 9px;border-radius:5px;background:#223b51;color:#fff;font:12px/1.4 sans-serif;max-width:180px;box-shadow:0 4px 10px #223b5140}

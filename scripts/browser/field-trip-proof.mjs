@@ -99,6 +99,14 @@ export async function runFieldTripProof({send,evaluate,wait,clickVisible,watched
     if(control){await press(control);await release(control);}await pause(160);
   }
   assert.equal(await evaluate('__ui.game.story.isBlockingInteraction()'),false,'opening remains blocked');
+  // Choose the target renderer before using its Spot selection controls.
+  if(!await visible('[data-theme-lab]')){
+    if(await visible('#theme-palette-btn'))await native('#theme-palette-btn');
+    else if(await visible('[data-next-hud-menu-toggle]'))await native('[data-next-hud-menu-toggle]');
+  }
+  await native('[data-theme-lab]');
+  await native('.theme-lab [data-pipeline=next]');
+  await native('.theme-lab [data-close]');
   const recruit=attr('data-upgrade',RECRUIT),terminal=attr('data-upgrade',TERMINAL),mapEntry=attr('data-map-entry-open',MAP);
   const showSpot=async(id,selector)=>{
     if(!await visible(selector)&&await visible(attr('data-next-spot-focus',id)))await native(attr('data-next-spot-focus',id));
@@ -110,13 +118,6 @@ export async function runFieldTripProof({send,evaluate,wait,clickVisible,watched
     if((await evaluate(`__ui.game.state.spotLevels[${JSON.stringify(TERMINAL)}]??0`))===0){await showSpot(TERMINAL,terminal);await native(terminal);}
     await showSpot(TERMINAL,mapEntry);
   }
-  if(!await visible('[data-theme-lab]')){
-    if(await visible('#theme-palette-btn'))await native('#theme-palette-btn');
-    else if(await visible('[data-next-hud-menu-toggle]'))await native('[data-next-hud-menu-toggle]');
-  }
-  await native('[data-theme-lab]');
-  await native('.theme-lab [data-pipeline=next]');
-  await native('.theme-lab [data-close]');
   await showSpot(TERMINAL,mapEntry);
   await snap('01-office-next');
   await native(mapEntry);

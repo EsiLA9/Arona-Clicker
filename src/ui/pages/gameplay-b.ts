@@ -1,3 +1,5 @@
+import {withSurfaceStyles,type SurfaceStyleLoader} from '../utilities/surface-styles';
+import type {UISurfaceToken} from '../update/ui-surface';
 import { FieldTripInteraction } from './field-trip-interaction';
 import { getSpotReveal } from '../components/tooltip/tooltip';
 import type { GameCommands } from '../../arona-clicker/contracts/runtime/runtime';
@@ -14,6 +16,7 @@ import type { ToastService } from '../components/shared/toast';
 interface GameplayBPagePort {
   root:HTMLElement;state():PanelState;read():RuntimeUiReadModel;
   commands:Pick<GameCommands,'startFieldTrip'|'aimFieldTrip'|'swapFieldTrip'|'advanceFieldTrip'|'abandonFieldTrip'|'endHeldFieldTrip'>;
+  readonly loadSurfaceStyles?:SurfaceStyleLoader;surface():UISurfaceToken;currentSurface(token:UISurfaceToken):boolean;
   context():UIContext;modal:ModalManager;popovers:PopoverManager;toast:ToastService;
   render():void;stageNavigation():void;afterNavigationMount(action:()=>void):void;
   enterWorkspaceRoute(route:WorkspaceRoute):boolean;replaceWorkspaceRoute(route:WorkspaceRoute):boolean;
@@ -29,7 +32,7 @@ export class GameplayBPageOwner {
   private bound=false;
   constructor(private readonly port:GameplayBPagePort){
     this.trip=new FieldTripInteraction({
-      root:port.root, context:()=>port.context(),state:()=>port.state(),commands:{
+      root:port.root, loadStyles:()=>port.loadSurfaceStyles?.('field-trip'),worldGeneration:()=>port.read().getWorldGeneration(), context:()=>port.context(),state:()=>port.state(),commands:{
         startFieldTrip:(...args)=>port.commands.startFieldTrip(...args),
         aimFieldTrip:(...args)=>port.commands.aimFieldTrip(...args),
         swapFieldTrip:(...args)=>port.commands.swapFieldTrip(...args),
@@ -128,7 +131,12 @@ export class GameplayBPageOwner {
         if(button.dataset.mapEntryOpen!==source.mapId||!this.available(source))return;
         const route=this.port.currentWorkspaceRoute();
         if(route.kind==='map-entry'&&route.mapId===source.mapId)return;
-        if(this.enterMapEntry(source))this.port.render();
+        const origin=this.port.surface();
+        withSurfaceStyles(this.port,'field-trip',button,()=>{
+          const live=this.port.state();
+          if(live.workspace||live.service!=='game'||live.sendGate||live.storyGate||live.openingBanner||this.port.modal.isOpen()||this.port.read().story.isBlockingInteraction()||!this.available(source))return;
+          if(this.enterMapEntry(source))this.port.render();
+        },()=>this.port.currentSurface(origin));
       },{signal:this.life.signal});
     }
     this.trip.reconcile();

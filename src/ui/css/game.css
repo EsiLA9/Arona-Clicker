@@ -26,7 +26,7 @@
 @import './next-records.css';
 @import './next-game-hud.css';
 @import './next-area-page.css';
-@import './field-trip.css';
+@import './field-trip-card-face.css';
 @import './next-story-workspace.css';
 @import './next-selector-page.css';
 @import './next-area-map-page.css';
@@ -39,3 +39,7 @@
 @import './next-saves-page.css';
 
 .game-page-fallback{white-space:nowrap;font-size:.72rem;opacity:.78}
+
+/* A direct/cold workspace navigation can mount before its lazy surface arrives. */
+[data-trip-style-loading] > .trip-layout{display:none}
+[data-trip-style-status]{flex:1;display:flex;align-items:center;justify-content:center;gap:12px;padding:18px;color:var(--game-paper-ink)}

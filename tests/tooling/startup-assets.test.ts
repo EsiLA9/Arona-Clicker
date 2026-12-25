@@ -51,6 +51,13 @@ describe('startup asset delivery', () => {
     expect(css.indexOf('--muted-on-panel')).toBeLessThan(css.indexOf('.console-background-layer'));
     expect(css).not.toMatch(/import ["']\/src\/ui\/css\//);
     const entries = await getModule('/src/ui/utilities/surface-styles.ts');
+    // Shared owned-student card faces are startup UI; the encounter layout and gestures are one lazy surface.
+    expect(css).toContain('.trip-card-face');
+    expect(css).toContain('.trip-browse-grid');
+    expect(css).not.toContain('.trip-page');
+    expect(entries.match(/import\("\/src\/ui\/css\/field-trip\.css"\)/g)).toHaveLength(1);
+    expect(entries).not.toContain('map-workspace.css');
+    expect(entries).not.toContain('operation.css');
     for (const [name, selector] of [
       ['story-editor', '.story-editor-list-content'],
       ['runtime-editor', '.runtime-editor-codex__search'],

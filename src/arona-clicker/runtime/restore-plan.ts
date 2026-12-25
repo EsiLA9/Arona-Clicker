@@ -16,6 +16,7 @@ import type {
 } from '../contracts/runtime/save-checkpoint';
 import { verifyCheckpointWallet, type CheckpointWalletDefinitions } from './checkpoint-resource-wallets';
 import { at, rejectInput } from './checkpoint-json';
+import { isRetiredBaseSpotHolding } from '../state/retired-spot-holdings';
 import { checkpointIssue, decodeSaveCheckpoint, type CheckpointIssue } from './current-save-codec';
 
 export type RestoreIntent =
@@ -99,6 +100,9 @@ function ownsDefinitions(
   verifyCheckpointWallet(holdings.resources, world === null ? 'Global' : 'InitRun', definitions, at(path, 'resources'));
   for (const spotId of Object.keys(holdings.spotLevels)) {
     const spot = definitions.spots.get(spotId);
+    // A known retired, world-owned historical holding retains its identity
+    // but does not restore a definition, functionality, or arbitrary unknown IDs.
+    if (!spot && isRetiredBaseSpotHolding(spotId, world?.initId, holdings.spotLevels[spotId])) continue;
     const area = spot ? definitions.areas.get(spot.areaId) : undefined;
     if (!spot || Boolean(spot.global) !== (scope === 'global') || world !== null && area?.initId !== world.initId) {
       rejectInput('spot-scope', at(path, spotId), 'The saved facility does not belong to this account/world.');

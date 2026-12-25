@@ -14,9 +14,17 @@ function rows() {
     stories: [{ id: storyId, initId, name: 'Welcome', startContext: { type: 'area', areaId }, stages: {}, nodes: [], directoryId: dirId }],
     activeStories: [{ id: entryId, storyId, activation: { kind: 'active' }, availableInits: [initId], triggerCondition: { type: 'AND', conditions: [] } }],
     characters: [{ id: 'student', name: 'Student', displayName: 'Student', school: 'Demo', rarity: '1', description: '' }],
-    maps: [{ id: mapId, name: 'Walk', resumeVersion: 1, executionContractId: 'AG-1', startNodeId: 'a', exitNodeIds: ['b'],
-      nodes: [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }], edges: [{ fromNodeId: 'a', toNodeId: 'b' }],
-      partyCharacterIds: ['student'], initialPartyHp: [{ characterId: 'student', initialHp: 1, maxHp: 1 }], initialPlayerCost: 0 }],
+    maps: [{ id: mapId, name: 'Walk', resumeVersion: 1,
+      fieldTrip: {
+        party: { unit: { kind: 'student', hp: 1, sCost: 0, capacity: 6 }, cardIds: ['prepare'] },
+        cards: [{ id: 'prepare', name: 'Prepare', kind: 'normal', characterIds: ['student'],
+          target: { kind: 'owner', retarget: false }, cost: 0,
+          actions: [{ type: 'recover', target: 'self', resource: 'sCost', amount: 1 }] }],
+        locations: [{ id: 'town', name: 'Town', scenes: [
+          { id: 'a', name: 'A', objective: 'Prepare', line: 'Prepare.', themes: [], units: [], goal: { kind: 'rest', limit: 1 } },
+          { id: 'b', name: 'B', objective: 'Return', line: 'Done.', themes: [], units: [], goal: { kind: 'end' } },
+        ] }],
+      } }],
     items: [{ id: itemId, name: 'Key', description: '', rarity: 'common', type: 'key', maxStack: 1 }],
     pics: [{ id: picId, src: 'zip:assets/town.svg' }],
     storyDirectories: [{ id: dirId, initId, title: 'Town', coverPicId: picId }],
@@ -54,19 +62,19 @@ test('fragment → static declaration validation → registry index installation
 test('keeps fail-first declaration diagnostics, including duplicates before map and story checks', () => {
   const invalid = rows();
   invalid.items.push({ ...invalid.items[0] });
-  invalid.maps[0].startNodeId = 'missing';
+  invalid.maps[0].fieldTrip.party.cardIds = ['missing'];
   invalid.activeStories[0].storyId = 'demo:story:missing';
   let error = firstError(() => validateDatapack(pack(invalid)));
   expect(error).toBeInstanceOf(RegistryError);
   expect(error.message).toBe('Duplicate item id: "demo:item:key"');
   invalid.items.pop();
   error = firstError(() => validateDatapack(pack(invalid)));
-  expect(error.message).toBe('Map "demo:map:walk" references unknown start Node "missing"');
-  invalid.maps[0].startNodeId = 'a';
-  invalid.maps[0].partyCharacterIds = ['missing'];
+  expect(error.message).toBe('Map "demo:map:walk".fieldTrip.party.cardIds 未定义 ID missing');
+  invalid.maps[0].fieldTrip.party.cardIds = ['prepare'];
+  invalid.maps[0].fieldTrip.cards[0].characterIds = ['missing'];
   error = firstError(() => validateDatapack(pack(invalid)));
-  expect(error.message).toBe('Map "demo:map:walk" references unknown Character "missing"');
-  invalid.maps[0].partyCharacterIds = ['student'];
+  expect(error.message).toBe('Map "demo:map:walk".fieldTrip.cards[0].characterIds 未定义 ID missing');
+  invalid.maps[0].fieldTrip.cards[0].characterIds = ['student'];
   error = firstError(() => validateDatapack(pack(invalid)));
   expect(error.message).toBe('Story entry "demo:activestory:welcome" references unknown story: "demo:story:missing"');
 });

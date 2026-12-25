@@ -26,7 +26,7 @@ it('opens a read-only item through the rail and preserves the active tab on expl
     expect(ctrl.editor.browseInstances.active?.providerKey).toBe('entity-document');
     expect(ctrl.editor.locateActiveEditorResource('type')).toBe(true);
     expect(ctrl.editor.workbench.activeExplorerType).toBe('economy');
-    for (const type of ['characters','rules','operations','presentation','datapacks','story','world']) {
+    for (const type of ['characters','rules','presentation','datapacks','story','world']) {
       expect(ctrl.editor.setActiveEditorExplorer(type)).toBe(true);
       expect(ctrl.editor.browseInstances.active?.providerKey).toBe('entity-document');
     }
@@ -168,7 +168,7 @@ it('projects every Rail category into one stable tree and keeps navigation separ
     expect(root.querySelector('[data-editor-explorer-pane="pending"]')).not.toBeNull();
     press('rules');
     expect(ctrl.editor.workbench.activeExplorerType).toBe('rules');
-    for (const type of ['economy','characters','rules','operations','presentation','datapacks','story','world']) {
+    for (const type of ['economy','characters','rules','presentation','datapacks','story','world']) {
       root.querySelector<HTMLButtonElement>(`[data-editor-work-type="${type}"]`)!.click();
       expect(ctrl.editor.workbench.activeExplorerType).toBe(type);
       const host = root.querySelector<HTMLElement>('[data-column-instance="editor-workbench/editor-explorer"]')!;

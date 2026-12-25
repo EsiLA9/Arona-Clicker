@@ -147,6 +147,9 @@ export abstract class RuntimeGameSurface {
   getOperationObservation(...args: Parameters<GameInstance['getOperationObservation']>): ReturnType<GameInstance['getOperationObservation']> {
     return this.currentGame.getOperationObservation(...args);
   }
+  recordOperationObservation(...args: Parameters<GameInstance['recordOperationObservation']>): ReturnType<GameInstance['recordOperationObservation']> {
+    return this.writableGame.recordOperationObservation(...args);
+  }
   getView(...args: Parameters<GameInstance['getView']>): ReturnType<GameInstance['getView']> {
     return this.currentGame.getView(...args);
   }
