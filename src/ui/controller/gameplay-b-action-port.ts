@@ -35,7 +35,7 @@ export interface GameplayBActionHost {
  returnFromMapWorkspace(runId:string):boolean;
  returnMapToEntry(runId:string,mapId:string):boolean;
  replaceWorkspaceRoute(route:WorkspaceRoute):void;
- openOperationWorkspace(runId:string):unknown;
+ openOperationWorkspace(runId:string|(()=>string)):unknown;
  toggleMapOverview(runId:string):boolean;
  requestMapWorkspaceRefresh(runId:string,force?:boolean):void;
  requestOperationWorkspaceRefresh(view:OperationView|null,focus:OperationFocusTarget|null,notice?:string|null):void;

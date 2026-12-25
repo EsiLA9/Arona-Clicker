@@ -7,6 +7,7 @@ import { UIController } from '../../../src/ui/controller/controller';
 import type { NextPlayMotion } from '../../../src/ui/workspace/next-play-motion';
 import { resolveAppRoute } from '../../../src/ui/workspace/app-route';
 import '../../../src/ui/runtime/service-definitions';
+import { newStory } from '../../../src/ui/story-editor/model';
 
 const main='base:area:schale_main';
 const library='base:area:schale_library';
@@ -416,4 +417,82 @@ describe('Next area page actual mounted controller',()=>{
       expect(query('.next-area-spot-gallery [data-next-spot-focus="'+printer+'"]')).not.toBeNull();
     }finally{clean();}
   });
+});
+describe('workspace navigation veto',()=>{
+  it.each(['contacts','story','operation','character','select-contact'] as const)(
+    'preserves the accepted workspace, controls and command counts when %s is refused', target=>{
+      const {game,ui,host,route,clean}=setup();
+      try{
+        const sourceRoot=host.firstElementChild;
+        const state=ui.panelState;
+        const before={
+          route:route(),workspace:state.workspace,tabs:[state.leftTab,state.centerTab,state.rightTab],
+          selected:state.selectedVariantId,owner:state.conversationVariantId,gate:state.storyGate,
+          navigation:state.workspaceNavigation
+        };
+        const activate=vi.spyOn(game.storyService,'activateOwner');
+        const veto=vi.spyOn(ui.workbench,'leaveForNavigation').mockReturnValue(false);
+        if(target==='contacts')ui.openContactsWorkspace(undefined,false);
+        if(target==='story')ui.openStoryWorkspace();
+        if(target==='operation')ui.openOperationWorkspace('run');
+        if(target==='character')ui.openCharacterWorkspace('Hoshino');
+        if(target==='select-contact')ui.selectContactsVariant('Hoshino');
+        expect(veto).toHaveBeenCalledTimes(1);
+        expect({
+          route:route(),workspace:state.workspace,tabs:[state.leftTab,state.centerTab,state.rightTab],
+          selected:state.selectedVariantId,owner:state.conversationVariantId,gate:state.storyGate,
+          navigation:state.workspaceNavigation
+        }).toEqual(before);
+        expect(activate).not.toHaveBeenCalled();
+        expect(host.firstElementChild).toBe(sourceRoot);
+      }finally{vi.restoreAllMocks();clean();}
+    });
+});
+
+it('refuses replacement and preserves completed replay and unstarted operation command',()=>{
+  const {ui,game,route,clean}=setup();
+  try{
+    ui.openContactsWorkspace('Hoshino',false);ui.render();
+    const source=ui.panelState.workspace;
+    const history=ui.panelState.workspaceNavigation;
+    const replay={entryId:'probe',owner:null,replayId:'completed-probe',completed:true,entries:[],chatTexts:[]};
+    ui.panelState.storyReplay=replay;
+    const cancel=vi.spyOn(game.storyService,'cancelReplayStory');
+    const lazy=vi.fn(()=> 'run');
+    const veto=vi.spyOn(ui.workbench,'leaveForNavigation').mockReturnValue(false);
+    expect(ui.openContactsWorkspace(null)).toBeUndefined();
+    expect(ui.openOperationWorkspace(lazy)).toBeUndefined();
+    expect(ui.replaceWorkspaceRoute({kind:'game'})).toBe(false);
+    expect(ui.panelState.workspace).toBe(source);
+    expect(ui.panelState.workspaceNavigation).toBe(history);
+    expect(ui.panelState.storyReplay).toBe(replay);
+    expect(cancel).not.toHaveBeenCalled();
+    expect(lazy).not.toHaveBeenCalled();
+    veto.mockRestore();
+    expect(ui.openContactsWorkspace(null,false)).toBeDefined();
+    expect(route().kind).toBe('contacts');
+  }finally{vi.restoreAllMocks();clean();}
+});
+
+it('a real legacy draft validation failure refuses departure without losing its active document',()=>{
+  const {ui,host,clean}=setup();
+  try{
+    ui.openStoryEditor(true);
+    const draft=newStory(ui.storyEditor.state,'test');
+    draft.document={...draft.document,id:''};
+    draft.dirty=true;
+    const doc=ui.browseInstances.active;
+    const source=ui.panelState.workspaceNavigation;
+    const oldRoot=host.firstElementChild;
+    const leave=vi.spyOn(ui.storyEditor,'commitWorkbenchLeave');
+    expect(ui.openContactsWorkspace(null,false)).toBeUndefined();
+    expect(ui.storyEditor.state.error).toContain('草稿基本结构或节点身份无效');
+    expect(ui.browseInstances.active).toBe(doc);
+    expect(ui.panelState.workspaceNavigation).toBe(source);
+    expect(host.firstElementChild).toBe(oldRoot);
+    expect(leave).not.toHaveBeenCalled();
+    draft.document={...draft.document,id:'test:story:fixed'};
+    expect(ui.openContactsWorkspace(null,false)).toBeDefined();
+    expect(leave).toHaveBeenCalledOnce();
+  }finally{vi.restoreAllMocks();clean();}
 });

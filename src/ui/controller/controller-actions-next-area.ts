@@ -11,10 +11,10 @@ export interface NextAreaIntentPort {
   visibleEnhancements():readonly string[];
   returnFromArea():void;
   canOpenArea():boolean;
-  openStory():void;
-  openContacts():void;
+  openStory():boolean;
+  openContacts():boolean;
   visibleSpot(id:string):{id:string;areaId:string}|null;
-  enterArea(areaId:string):void;
+  enterArea(areaId:string):boolean;
   render():void;
 }
 export function bindNextAreaActions(ctrl:NextAreaIntentPort,root:HTMLElement,scope:NextGamePageScope):()=>void {
@@ -55,9 +55,9 @@ export function bindNextAreaActions(ctrl:NextAreaIntentPort,root:HTMLElement,sco
       ctrl.render();return;
     }
     if(!ctrl.canOpenArea())return;
-    if(el.dataset.workspaceNavigation==='story'){ctrl.openStory();ctrl.render();return;}
+    if(el.dataset.workspaceNavigation==='story'){if(ctrl.openStory())ctrl.render();return;}
     if(el.dataset.workspaceNavigation==='contacts'){
-      ctrl.openContacts();ctrl.render();return;
+      if(ctrl.openContacts())ctrl.render();return;
     }
     const spot=ctrl.visibleSpot(el.dataset.nextSpotFocus??'');
     if(!spot)return;

@@ -10,8 +10,7 @@ function startSample(ctrl: GameplayBActionHost, eventId: string, characterIds: r
   if (characterIds.length === 0 || characterIds.some(id => typeof id !== 'string' || id.trim().length === 0)
     || new Set(characterIds).size !== characterIds.length) return;
   try {
-    const run = ctrl.commands.operation.start(eventId, [...characterIds]);
-    ctrl.openOperationWorkspace(run.runId);
+    if(!ctrl.openOperationWorkspace(()=>ctrl.commands.operation.start(eventId,[...characterIds]).runId))return;
     // Route identity changes once; renderWorkspace reads the newly started OperationView once.
     ctrl.render();
     updateCostPreview(ctrl, operationWorkspaceHost(ctrl.root));
@@ -27,7 +26,7 @@ export function enterOperationEvent(ctrl: GameplayBActionHost, eventId: string, 
   if (!entry) return;
   const current = ctrl.game.operationEntry.getView();
   if (!restart && current?.eventId === eventId) {
-    ctrl.openOperationWorkspace(current.runId);
+    if(!ctrl.openOperationWorkspace(current.runId))return;
     ctrl.render();
     updateCostPreview(ctrl, operationWorkspaceHost(ctrl.root));
     return;
@@ -227,7 +226,7 @@ function handleOperationEntryClick(ctrl:GameplayBActionHost,target:HTMLElement):
       const current = ctrl.game.operationEntry.getView();
       if (!current || current.runId !== runId || current.eventId !== eventId) return;
       const focusWasOnResume = document.activeElement === target;
-      ctrl.openOperationWorkspace(current.runId);
+      if(!ctrl.openOperationWorkspace(current.runId))return;
       ctrl.render();
       updateCostPreview(ctrl, operationWorkspaceHost(ctrl.root));
       if (focusWasOnResume) ctrl.root.querySelector<HTMLButtonElement>('[data-operation-back]')?.focus({ preventScroll: true });

@@ -43,7 +43,7 @@ export interface StoryActionPort {
     'continueReplayStory'|'submitReplayStoryInput'|'accelerateReplayStoryPresentation'> & {recordUiDiagnostic(...args:Parameters<GameCommands['recordUiDiagnostic']>):void};
   confirmReplay(storyId:string,owner?:string|null):StoryStartResult;
   disposeWorkspace():void;
-  openStoryWorkspace(options?:{selectedEntryId?:string|null;conversationOwner?:string|null;mode?:StoryWorkspaceState['mode']}):void;
+  openStoryWorkspace(options?:{selectedEntryId?:string|null;conversationOwner?:string|null;mode?:StoryWorkspaceState['mode']}):boolean;
   refreshPanels(panels:Array<'left'|'center'|'right'>):void;
   refreshChatPanel():void;
   flushUIUpdates():void;
@@ -144,7 +144,7 @@ export function bindStoryActions(ctrl: StoryActionPort, scope: ParentNode = ctrl
       const startContext = entry ? ctrl.startContext(entry.storyId) : undefined;
       const owner = startContext?.type === 'chara' ? startContext.characterId : null;
       if (ctrl.workspace()?.type === 'story') {
-        ctrl.openStoryWorkspace({ selectedEntryId: storyId, conversationOwner: owner, mode: 'overview' });
+        if(!ctrl.openStoryWorkspace({ selectedEntryId: storyId, conversationOwner: owner, mode: 'overview' }))return;
       }
       ctrl.gate.set({ storyId, owner, mode: 'replay' });
       ctrl.render();
@@ -214,7 +214,7 @@ export function bindStoryActions(ctrl: StoryActionPort, scope: ParentNode = ctrl
     });
   });
   function browseDirectory(path: string[]): void {
-    if (ctrl.workspace()?.type !== 'story') ctrl.openStoryWorkspace();
+    if (ctrl.workspace()?.type !== 'story'&&!ctrl.openStoryWorkspace())return;
     const workspace = ctrl.workspace();
     if (workspace?.type !== 'story') return;
     workspace.navPath = path;
@@ -265,7 +265,7 @@ export function bindStoryActions(ctrl: StoryActionPort, scope: ParentNode = ctrl
   nodes<HTMLButtonElement>('[data-story-archive]').forEach(button => {
     bindStoryClick(button, () => {
       if(!directoryLive(button)||ctrl.hasActiveReplay())return;
-      if (ctrl.workspace()?.type !== 'story') ctrl.openStoryWorkspace();
+      if (ctrl.workspace()?.type !== 'story'&&!ctrl.openStoryWorkspace())return;
       const workspace = ctrl.workspace();
       if (workspace?.type !== 'story') return;
       workspace.subroute = 'archive';

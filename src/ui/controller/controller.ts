@@ -584,7 +584,7 @@ export class UIController {
       accelerateReplayStoryPresentation:(...args)=>ctrl.commands.accelerateReplayStoryPresentation(...args),
     },
     confirmReplay:(id,owner)=>runConfirmedStoryReplay(ctrl,()=>ctrl.deliverPendingRewardsBeforeStory(),()=>ctrl.commands.replayStory(id,owner)),
-    disposeWorkspace:()=>ctrl.disposeWorkspace(),openStoryWorkspace:options=>{ctrl.openStoryWorkspace(options);},
+    disposeWorkspace:()=>ctrl.disposeWorkspace(),openStoryWorkspace:options=>!!ctrl.openStoryWorkspace(options),
     refreshPanels:panels=>ctrl.refreshPanels(panels),refreshChatPanel:()=>ctrl.refreshChatPanel(),
     flushUIUpdates:()=>ctrl.flushUIUpdates(),deliverPendingRewardsBeforeStory:()=>ctrl.deliverPendingRewardsBeforeStory(),
     render:()=>ctrl.render(),toast:(...args)=>ctrl.toast.show(...args),
@@ -843,7 +843,7 @@ export class UIController {
       visibleEnhancements:()=>nextVisibleEnhancementIds(createUIContext(ctrl.game)),
       returnFromArea:()=>ctrl.returnFromAreaWorkspace(),
       canOpenArea:()=>getForegroundInteractionStatus(ctrl.game,ctrl.panelState,'openAreaOverview',{confirmation:ctrl.modal.isOpen()}).allowed,
-      openStory:()=>ctrl.openStoryWorkspace(),openContacts:()=>ctrl.openContactsWorkspace(),
+      openStory:()=>!!ctrl.openStoryWorkspace(),openContacts:()=>!!ctrl.openContactsWorkspace(),
       visibleSpot:id=>{const areaId=ctrl.game.getView().currentAreaId,spot=ctrl.game.world.spots.get(id);
         return areaId&&spot&&spot.areaId===areaId&&getSpotReveal(createUIContext(ctrl.game),spot).stage!=='invisible'?{id:spot.id,areaId}:null;},
       enterArea:areaId=>ctrl.enterWorkspaceRoute({kind:'area',areaId}),render:()=>ctrl.render(),
@@ -1908,8 +1908,8 @@ export class UIController {
           if (!Object.prototype.hasOwnProperty.call(column.actions ?? {}, selector)) actions[selector] = action;
         };
         if (column.definitionId === 'area-navigation') {
-          bindDefault('[data-workspace-navigation="contacts"]', () => { this.openContactsWorkspace(); this.render(); });
-          bindDefault('[data-workspace-navigation="story"]', () => { this.openStoryWorkspace(); this.render(); });
+          bindDefault('[data-workspace-navigation="contacts"]', () => { if(this.openContactsWorkspace()) this.render(); });
+          bindDefault('[data-workspace-navigation="story"]', () => { if(this.openStoryWorkspace()) this.render(); });
         }
         if (frame.id === 'game' && (column.key ?? '') === 'activity') {
           bindDefault('[data-column-action="activity:chat"]', () => {
@@ -4783,8 +4783,7 @@ hasUnsubmittedAuthorInput(): boolean {
     }
     const returnSource=this.captureNextReturn();
     const id=crypto.randomUUID();
-    this.enterWorkspaceRoute({kind:'gacha',sessionId:id});
-    if(this.panelState.workspaceNavigation?.current.kind!=='gacha')return true;
+    if(!this.enterWorkspaceRoute({kind:'gacha',sessionId:id}))return true;
     this.nextGachaReturn=returnSource;
     this.panelState.workspace=undefined;
     this.panelState.nextAreaSpotId=undefined;
@@ -4799,8 +4798,8 @@ hasUnsubmittedAuthorInput(): boolean {
     }
     this.restoreNextReturn(saved,render);return true;
   }
-  navigateToService(service: NonNullable<PanelState['service']>, activateStorySpace = true): void {
-    if (!this.workbench.leaveForNavigation()) return;
+  navigateToService(service: NonNullable<PanelState['service']>, activateStorySpace = true): boolean {
+    if (!this.workbench.leaveForNavigation()) return false;
     this.nextServiceTrail.clear();
     this.nextGachaReturn=undefined;this.panelState.nextGacha=undefined;
     this.endEditorSession();
@@ -4815,16 +4814,32 @@ hasUnsubmittedAuthorInput(): boolean {
     this.panelState.service = service;
     this.panelState.workspaceNavigation = createWorkspaceNavigation(route);
     if (service === 'game' && activateStorySpace) this.commands.activateStorySpace(this.panelState.conversationVariantId);
+    return true;
   }
 
   /** 进入新的 Workspace，并记录一个可选的单层返回位置。 */
-  enterWorkspaceRoute(route: WorkspaceRoute): void {
-    if (route.kind !== 'story-editor' && route.kind !== 'world-editor') {
-      if (!this.workbench.leaveForNavigation()) return;
-      this.endEditorSession();
+  enterWorkspaceRoute(route: WorkspaceRoute): boolean {
+    if (!this.permitWorkspaceRoute(route)) return false;
+    this.applyWorkspaceRoute(route, false);
+    return true;
+  }
+
+  /** Permission and mutation are kept separate so a command that supplies a new
+   * route identity cannot run before the source permits departure. */
+  private permitWorkspaceRoute(route: WorkspaceRoute): boolean {
+    return route.kind === 'story-editor' || route.kind === 'world-editor' || this.workbench.leaveForNavigation();
+  }
+
+  private applyWorkspaceRoute(route: WorkspaceRoute, replace: boolean): void {
+    if (route.kind !== 'story-editor' && route.kind !== 'world-editor') this.endEditorSession();
+    if (replace) {
+      if (route.kind !== 'area-map' && this.panelState.areaMapSession) this.areaMaps.close(false);
+      replaceNavigation(this.panelState,route);
+      this.setWorkspaceRouteMirror(route);
+    } else {
+      this.releaseWorkspaceForRoute(route, this.panelState.workspaceNavigation?.current);
+      this.installWorkspaceRoute(route);
     }
-    this.releaseWorkspaceForRoute(route, this.panelState.workspaceNavigation?.current);
-    this.installWorkspaceRoute(route);
   }
 
   private releaseWorkspaceForRoute(route: WorkspaceRoute, previousRoute?: WorkspaceRoute): void {
@@ -4895,14 +4910,10 @@ hasUnsubmittedAuthorInput(): boolean {
   }
 
   /** 在当前 Workspace 内替换轻量定位，不新增返回层。 */
-  replaceWorkspaceRoute(route: WorkspaceRoute): void {
-    if (route.kind !== 'story-editor' && route.kind !== 'world-editor') {
-      if (!this.workbench.leaveForNavigation()) return;
-      this.endEditorSession();
-    }
-    if (route.kind !== 'area-map' && this.panelState.areaMapSession) this.areaMaps.close(false);
-    replaceNavigation(this.panelState,route);
-    this.setWorkspaceRouteMirror(route);
+  replaceWorkspaceRoute(route: WorkspaceRoute): boolean {
+    if (!this.permitWorkspaceRoute(route)) return false;
+    this.applyWorkspaceRoute(route, true);
+    return true;
   }
 
   /** 退出当前临时工作区并恢复进入前的游戏面板。 */
@@ -4955,11 +4966,7 @@ hasUnsubmittedAuthorInput(): boolean {
   }
 
   /** 进入正式 ContactsWorkspace；不选择学生也是合法状态。 */
-  openContactsWorkspace(selectedVariantId?: string | null, activateStorySpace = true): ContactsWorkspaceState {
-    if (this.panelState.storyReplay?.completed) {
-      if (this.panelState.storyReplay.replayId) this.commands.cancelReplayStory(this.panelState.storyReplay.replayId);
-      this.panelState.storyReplay = undefined;
-    }
+  openContactsWorkspace(selectedVariantId?: string | null, activateStorySpace = true): ContactsWorkspaceState | undefined {
     const current = this.panelState.workspace?.type === 'contacts' ? this.panelState.workspace : undefined;
     const selected = selectedVariantId === undefined ? current?.selectedVariantId ?? null : selectedVariantId;
     const conversation = selectedVariantId === undefined ? current?.conversationVariantId ?? null : selectedVariantId;
@@ -4969,8 +4976,11 @@ hasUnsubmittedAuthorInput(): boolean {
       conversationVariantId: conversation,
       returnContext: current?.returnContext ?? this.createWorkspaceReturnContext(),
     };
-    if (current) this.replaceWorkspaceRoute({ kind: 'contacts' });
-    else this.enterWorkspaceRoute({ kind: 'contacts' });
+    if (!(current ? this.replaceWorkspaceRoute({ kind: 'contacts' }) : this.enterWorkspaceRoute({ kind: 'contacts' }))) return;
+    if (this.panelState.storyReplay?.completed) {
+      if (this.panelState.storyReplay.replayId) this.commands.cancelReplayStory(this.panelState.storyReplay.replayId);
+      this.panelState.storyReplay = undefined;
+    }
     this.panelState.workspace = workspace;
     this.panelState.leftTab = 'area';
     this.panelState.centerTab = 'chat';
@@ -4983,16 +4993,18 @@ hasUnsubmittedAuthorInput(): boolean {
   }
 
   /** Contacts 内部选择学生；不会把页面升级为 CharacterWorkspace。 */
-  selectContactsVariant(variantId: string): void {
+  selectContactsVariant(variantId: string): boolean {
     const workspace = this.panelState.workspace?.type === 'contacts' && !this.panelState.storyReplay?.completed
       ? this.panelState.workspace
       : this.openContactsWorkspace(variantId, false);
+    if (!workspace) return false;
     workspace.selectedVariantId = variantId;
     workspace.conversationVariantId = variantId;
     this.panelState.selectedVariantId = variantId;
     this.panelState.conversationVariantId = variantId;
     this.panelState.rightTab = 'character';
     this.commands.activateStorySpace(variantId);
+    return true;
   }
 
   /** 进入正式 StoryWorkspace；owner 只作为对话 sandbox key。 */
@@ -5001,7 +5013,7 @@ hasUnsubmittedAuthorInput(): boolean {
     conversationOwner?: string | null;
     mode?: StoryWorkspaceState['mode'];
     origin?: StoryWorkspaceState;
-  } = {}): StoryWorkspaceState {
+  } = {}): StoryWorkspaceState | undefined {
     const current = options.origin??(this.panelState.workspace?.type === 'story' ? this.panelState.workspace : undefined);
     const owner = options.conversationOwner === undefined
       ? current?.conversationOwner ?? null
@@ -5017,10 +5029,11 @@ hasUnsubmittedAuthorInput(): boolean {
       returnContext: current?.returnContext ?? this.createWorkspaceReturnContext(),
     };
     if(options.origin){
+      if (!this.permitWorkspaceRoute({kind:'story',sessionId:owner??undefined})) return;
       this.panelState.workspaceNavigation=createWorkspaceNavigation({kind:'story',sessionId:owner??undefined},options.origin.returnContext);
       this.panelState.service='game';
-    }else if (current) this.replaceWorkspaceRoute({ kind: 'story', sessionId: owner ?? undefined });
-    else this.enterWorkspaceRoute({ kind: 'story', sessionId: owner ?? undefined });
+    } else if (!(current ? this.replaceWorkspaceRoute({ kind: 'story', sessionId: owner ?? undefined })
+      : this.enterWorkspaceRoute({ kind: 'story', sessionId: owner ?? undefined }))) return;
     this.panelState.workspace = workspace;
     this.panelState.leftTab = 'area';
     this.panelState.centerTab = 'chat';
@@ -5032,15 +5045,17 @@ hasUnsubmittedAuthorInput(): boolean {
   }
 
   /** 进入独立 Operation Surface；只保存稳定 Run ID 和返回位置，不复制 Runtime View。 */
-  openOperationWorkspace(runId: string): OperationWorkspaceState {
+  openOperationWorkspace(run: string | (() => string)): OperationWorkspaceState | undefined {
+    // The lazy command supplies an ID only after departure was allowed.
+    if (!this.permitWorkspaceRoute({kind:'operation',runId:typeof run==='string'?run:''})) return;
+    const runId=typeof run==='string'?run:run();
     const current = this.panelState.workspace?.type === 'operation' ? this.panelState.workspace : undefined;
     const workspace: OperationWorkspaceState = {
       type: 'operation',
       runId,
       returnContext: current?.returnContext ?? this.createWorkspaceReturnContext(),
     };
-    if (current) this.replaceWorkspaceRoute({ kind: 'operation', runId });
-    else this.enterWorkspaceRoute({ kind: 'operation', runId });
+    this.applyWorkspaceRoute({ kind: 'operation', runId }, !!current);
     this.panelState.workspace = workspace;
     this.panelState.service = 'game';
     this.panelState.leftTab = 'area';
@@ -5052,7 +5067,7 @@ hasUnsubmittedAuthorInput(): boolean {
   }
 
   /** 进入角色服务工作区；角色列表、故事流与成长面板由该工作区统一接管。 */
-  openCharacterWorkspace(variantId: string): void {
+  openCharacterWorkspace(variantId: string): boolean {
     const current = this.panelState.workspace;
     const returnContext = current?.type === 'character'
       ? current.returnContext
@@ -5063,8 +5078,8 @@ hasUnsubmittedAuthorInput(): boolean {
           selectedVariantId: this.panelState.selectedVariantId,
           conversationVariantId: this.panelState.conversationVariantId,
         };
-    if (current?.type === 'character') this.replaceWorkspaceRoute({ kind: 'character', variantId });
-    else this.enterWorkspaceRoute({ kind: 'character', variantId });
+    if (!(current?.type === 'character' ? this.replaceWorkspaceRoute({ kind: 'character', variantId })
+      : this.enterWorkspaceRoute({ kind: 'character', variantId }))) return false;
     this.panelState.workspace = {
       type: 'character',
       variantId,
@@ -5073,6 +5088,7 @@ hasUnsubmittedAuthorInput(): boolean {
     };
     this.panelState.selectedVariantId = variantId;
     this.panelState.conversationVariantId = variantId;
+    return true;
   }
 
   openSpotShopModal(spotId: string): void {

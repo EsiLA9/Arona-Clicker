@@ -13,8 +13,8 @@ export interface ContactActionPort {
   isOwned(id:string):boolean;
   hasStory(id:string):boolean;
   readyStepCount(id:string):number;
-  selectContactsVariant(id:string):void;
-  openCharacterWorkspace(id:string):void;
+  selectContactsVariant(id:string):boolean;
+  openCharacterWorkspace(id:string):boolean;
   disposeWorkspace():void;
   forceToBottom():void;
   refreshPanels(panels:Array<'left'|'center'|'right'>):void;
@@ -64,9 +64,9 @@ export function bindContactsActions(ctrl: ContactActionPort, scope: ParentNode =
         if(w.selectedVariantId===selectedVariantId&&w.conversationVariantId===selectedVariantId)return;
       }
       if (ctrl.state.workspace?.type === 'contacts') {
-        ctrl.selectContactsVariant(selectedVariantId);
+        if(!ctrl.selectContactsVariant(selectedVariantId))return;
       } else {
-        ctrl.openCharacterWorkspace(selectedVariantId);
+        if(!ctrl.openCharacterWorkspace(selectedVariantId))return;
         ctrl.state.leftTab = 'contacts';
         ctrl.state.rightTab = 'character';
       }
@@ -93,7 +93,7 @@ export function bindContactsActions(ctrl: ContactActionPort, scope: ParentNode =
     button.addEventListener('click',()=>{
       const id=button.dataset.nextCharacterInspect,w=ctrl.state.workspace;
       if(!id||!nextContactEnabled(ctrl,button)||w?.type!=='contacts'||w.selectedVariantId!==id||!ctrl.valid(id)||ctrl.blocked()||ctrl.modalOpen())return;
-      ctrl.openCharacterWorkspace(id);ctrl.render();
+      if(ctrl.openCharacterWorkspace(id))ctrl.render();
     });
   });
   // 对话空间返回键：回到一般聊天（并取消左侧该学生的 active 选中态）

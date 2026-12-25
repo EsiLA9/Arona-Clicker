@@ -40,7 +40,7 @@
 | [[ai/plan/task-0966-navigation-races]] | 拦截迟到导航与重复输入 |
 | [[ai/plan/task-0965-mount-acceptance]] | 让普通工作区与服务页共用挂载确认 |
 | [[ai/plan/task-0964-leave-lifecycle]] | 分开离开检查与最终释放 |
-| [[ai/plan/task-0963-veto-workspace]] | 修复导航被拒后工作区仍被改写 |
+| [[ai/plan/task-0963-veto-workspace]] | 负责人验收：拒绝红测与四套集成 29/29，见 Task 记录 |
 | [[ai/plan/task-0962-architecture-handoff]] | 负责人验收：见 architecture-convergence 证据 |
 | [[ai/plan/task-0961-architecture-regression]] | 负责人验收：见 architecture-convergence 证据 |
 | [[ai/plan/task-0960-architecture-change-cost]] | 负责人验收：见 architecture-convergence 证据 |

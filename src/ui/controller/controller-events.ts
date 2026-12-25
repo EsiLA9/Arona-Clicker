@@ -15,17 +15,15 @@ import type { StoryStartContext } from '../../data-services/contracts/story-node
 
 import { deferReplayPresentation } from './story-replay-delivery';
 
-export function routeToStoryContext(ctrl: UIController, context: StoryStartContext, isolated = false): void {
-  if (context.type === 'chara') {
-    ctrl.openContactsWorkspace(context.characterId, !isolated);
-    return;
-  }
-  ctrl.navigateToService('game', !isolated);
+export function routeToStoryContext(ctrl: UIController, context: StoryStartContext, isolated = false): boolean {
+  if (context.type === 'chara') return !!ctrl.openContactsWorkspace(context.characterId, !isolated);
+  if (!ctrl.navigateToService('game', !isolated))return false;
   ctrl.panelState.leftTab = 'area';
   ctrl.panelState.centerTab = 'chat';
   ctrl.panelState.rightTab = 'spot';
   ctrl.panelState.selectedVariantId = null;
   ctrl.panelState.conversationVariantId = null;
+  return true;
 }
 
 function storyContextLabel(ctrl: UIController, context: StoryStartContext): string {
@@ -165,7 +163,7 @@ export function bindEvents(ctrl: UIController): () => void {
         replay.context = context;
         replay.owner = context.type === 'chara' ? context.characterId : null;
       }
-      routeToStoryContext(ctrl, context, !!event.replayId);
+      if (!routeToStoryContext(ctrl, context, !!event.replayId)) return;
       if (event.replayId) activateStorySpace(event.owner ?? null, event.replayId,event.runId);
       if (event.replayId && replay?.replayId === event.replayId && replay.isReplay !== false) ctrl.chat.push(ctrl.panelState, { kind: 'system', text: `演出场景：${storyContextLabel(ctrl, context)}` });
       ctrl.scheduleRender();
@@ -179,7 +177,7 @@ export function bindEvents(ctrl: UIController): () => void {
       replay.context = event.context;
       replay.owner = event.owner;
     }
-    routeToStoryContext(ctrl, event.context, !!event.replayId);
+    if (!routeToStoryContext(ctrl, event.context, !!event.replayId)) return;
     if (event.replayId) activateStorySpace(event.owner ?? null, event.replayId,event.runId);
     if (event.replayId && ctrl.panelState.storyReplay?.isReplay !== false) ctrl.chat.push(ctrl.panelState, { kind: 'system', text: `演出移动：${storyContextLabel(ctrl, event.context)}` });
     ctrl.scheduleRender();
