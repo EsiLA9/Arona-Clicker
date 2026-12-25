@@ -170,3 +170,34 @@ it('keeps an accepted write alive when its Next page is left, without posting fe
     expect(toast).not.toHaveBeenCalledWith('存档已保存','success');
   }finally{clean();}
 },60_000);
+
+it.each(['load','reset'] as const)('replaces a formal session without sending old replay or return navigation to the new game on %s',async action=>{
+  const {ui,game,root,click,open,clean}=await setup(true);
+  try{
+    const oldStory=game.story;
+    const cancel=vi.spyOn(Object.getPrototypeOf(oldStory),'cancelReplayStory');
+    const activate=vi.spyOn(Object.getPrototypeOf(oldStory),'activateOwner');
+    const mayClose=vi.spyOn(ui.storyPage,'mayCloseWorkspace');
+    expect(ui.commands.replayStory('base:activestory:schale_welcome',null).success).toBe(true);
+    ui.flushUIUpdates();ui.render();
+    const replay=ui.panelState.storyReplay!;
+    expect(replay.replayId).toBeTruthy();
+    expect(replay.completed).not.toBe(true);
+    expect(oldStory.getReplayPlaybackView(replay.replayId!)?.runId).toBe(replay.runId);
+    await open();
+    expect(ui.panelState.storyReplay).toBe(replay);
+    cancel.mockClear();activate.mockClear();mayClose.mockClear();
+    click('[data-saves-action="'+action+'"]');
+    click('[data-modal-action="saves-confirm"]',document);
+    await vi.waitFor(()=>expect(root.querySelector('[data-next-saves-page]')).toBeNull(),{timeout:5000});
+    const newStory=game.story;
+    expect(newStory).not.toBe(oldStory);
+    expect(mayClose).not.toHaveBeenCalled();
+    expect(cancel.mock.calls.filter((_args,i)=>cancel.mock.contexts[i]===newStory)).toEqual([]);
+    expect(activate.mock.calls.filter((_args,i)=>activate.mock.contexts[i]===newStory)).toEqual([]);
+    expect(ui.panelState.storyReplay).toBeUndefined();
+    expect(ui.committedWorkspaceRoute()).toEqual({kind:'game'});
+    expect(game.state.activeInit).toBe(action==='load'?DEFAULT_INIT_ID:'');
+    expect(root.querySelector('.selector-shell')!==null).toBe(action==='reset');
+  }finally{clean();}
+},60_000);

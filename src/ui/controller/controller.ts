@@ -359,8 +359,8 @@ export class UIController {
       get modal(){return c.modal;},get toast(){return c.toast;},get packConfiguration(){return c.packConfiguration;},
       getCurrentSurfaceToken:()=>c.getCurrentSurfaceToken(),isSurfaceCurrent:(surface,mounted)=>c.isSurfaceCurrent(surface,mounted),
       collectPresentation:()=>c.withHistories({chatHistories:undefined} as Pick<SaveData,'chatHistories'>),
-      acceptRestored:data=>{c.resetSessionPanel();if(data.presentation)c.restoreHistories(data.presentation);c.started=Boolean(c.game.state.activeInit);c.navigateToService('game');},
-      resetTemporary:()=>{c.commands.reset();},acceptReset:()=>{if(c.panelState.workspace)c.disposeWorkspace();c.started=false;c.navigateToService('game');c.toast.show('已彻底重置，回到世界线选择','info');c.themeFloatOpen=false;c.renderInitSelect();},
+      acceptRestored:data=>{c.resetSessionPanel();if(data.presentation)c.restoreHistories(data.presentation);c.started=Boolean(c.game.state.activeInit);c.navigateToService('game',false);},
+      resetTemporary:()=>{c.commands.reset();},acceptReset:()=>{c.resetSessionPanel();c.started=false;c.navigateToService('game',false);c.toast.show('已彻底重置，回到世界线选择','info');c.themeFloatOpen=false;c.renderInitSelect();},
       recordSuccess:message=>c.commands.recordUiDiagnostic(message,{source:'save',level:'success'}),render:()=>c.render(),
       decoratePortal:dialog=>{c.gamePagePortalDecorator()?.(dialog);},bindDetailActions:target=>bindTopBarActions(c.topbarActionHost(),target),
     });
@@ -1275,22 +1275,27 @@ export class UIController {
    * 重置会话 UI：三种进入世界线的方式（新游戏 / 保存式重启 / 不保存式重启 / 读档）
    * 都回到一致的默认页面（左=区域、中=聊天、右=Spot），聊天流清空。
    */
-  private resetSessionProjection():void {
+  private resetSessionProjection(replaySourceOwner?:string):void {
     this.systemNavigation.clear();this.gachaPage.clearReturn();this.pageHost.discardResume();
     this.navigation.abandonForSessionReset();
-    if (this.panelState.storyReplay?.replayId) this.commands.cancelReplayStory(this.panelState.storyReplay.replayId);
-  this.areaMaps.release();
-  this.endEditorSession();
-  resetPanelSessionState(this.panelState);
-  this.chat.reset();
-  this.scroll.reset();
+    // Re-entering an already active run can keep its replay alive. Loading a
+    // save or resetting the game must never send an old replay ID to a new owner.
+    const replay=this.panelState.storyReplay;
+    if(replaySourceOwner===this.nextGameOwner() && replay?.replayId &&
+       this.game.story.getReplayPlaybackView(replay.replayId)?.runId===replay.runId) {
+      this.commands.cancelReplayStory(replay.replayId);
+    }
+    this.areaMaps.release();
+    this.endEditorSession();
+    resetPanelSessionState(this.panelState);
+    this.chat.reset();
+    this.scroll.reset();
   }
 
   resetSessionPanel(): void {
-    this.disposeWorkspace();
     this.gameplayPage.disposeMapFlow();
     this.themeFloatOpen = false;
-    this.systemNavigation.clear();this.gachaPage.clearReturn();this.panelState.nextSettingsSection=undefined;
+    this.panelState.nextSettingsSection=undefined;
     this.resetSessionProjection();
   }
 
@@ -1312,6 +1317,7 @@ export class UIController {
 
   /** Enters the chosen run (creating it only if absent), without erasing account facts. */
   enterInit(initId: string): void | Promise<void> {
+    const replaySourceOwner=this.nextGameOwner();
     this.themeFloatOpen = false;
     const finish = (entered: boolean) => {
       if (this.destroyed) return;
@@ -1322,7 +1328,7 @@ export class UIController {
       this.started = true;
       this.navigateToService('game');
       this.commands.start();
-      this.resetSessionProjection();
+      this.resetSessionProjection(replaySourceOwner);
       const name = createUIContext(this.game).escapeHtml(this.game.world.inits.get(initId)?.name ?? initId);
       this.toast.show(`已进入 <b>${name}</b>`, 'success');
       this.render();

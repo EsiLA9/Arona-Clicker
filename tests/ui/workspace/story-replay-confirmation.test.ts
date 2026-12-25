@@ -155,6 +155,17 @@ it('requests one cancellation for an unfinished replay, stays until its event, a
   expect(ctrl.committedWorkspaceRoute()).toEqual({kind:'service',page:'inventory'});
 });
 
+it('retires a still-live replay when re-entering the same in-memory run',async()=>{
+  const {game,ctrl,click}=setup('Hoshino');
+  click('[data-story-gate-confirm]');ctrl.flushUIUpdates();
+  const id=ctrl.panelState.storyReplay!.replayId!;
+  expect(game.story.getReplayPlaybackView(id)?.runId).toBe(ctrl.panelState.storyReplay!.runId);
+  const cancel=vi.spyOn(game.story,'cancelReplayStory');
+  await ctrl.enterInit(init);
+  expect(cancel).toHaveBeenCalledTimes(1);expect(cancel).toHaveBeenCalledWith(id);
+  expect(ctrl.panelState.storyReplay).toBeUndefined();
+});
+
 it('opens the dedicated Legacy bag once without mounting an intermediate return page',()=>{
   const {ctrl,root}=setup();
   const mayClose=vi.spyOn(ctrl.storyPage,'mayCloseWorkspace'),render=vi.spyOn(ctrl,'render');

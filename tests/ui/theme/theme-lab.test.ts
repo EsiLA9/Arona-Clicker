@@ -11,7 +11,8 @@ it('keeps a single session tool and reports a failed switch without changing sel
     expect(document.querySelectorAll('body > aside.theme-lab')).toHaveLength(1);
     const lab = document.querySelector('aside.theme-lab')!;
     const next = lab.querySelector<HTMLButtonElement>('[data-pipeline="next"]')!;
-    const request = vi.spyOn(controller, 'requestThemePipeline').mockImplementationOnce(() => {
+    // The mounted lab asks its appearance owner, not the controller convenience method.
+    const request = vi.spyOn(controller.appearance, 'requestThemePipeline').mockImplementationOnce(() => {
       expect(next.disabled).toBe(true);
       next.click();
       throw Error('fixture failure');
