@@ -1,8 +1,5 @@
 {
   "title": "Next 系统服务联调与验收",
-  "state": "active",
-  "tasks": [
-    "task-0870",
-    "task-0871"
-  ]
+  "state": "retired",
+  "tasks": []
 }

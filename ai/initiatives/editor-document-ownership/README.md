@@ -18,11 +18,11 @@
 
 | 任务 | 交付目标 |
 | --- | --- |
-| [[ai/plan/task-0992-document-state|0992 · 迁移文档身份、版本与选区恢复]] | 让 Story 文档独立拥有浏览与工作稿状态 |
-| [[ai/plan/task-0993-document-inspector|0993 · 拆解属性操作与作者点击分发]] | 使增加一种 Story 属性无需修改中心分发 |
-| [[ai/plan/task-0994-document-catalog|0994 · 独立 Story 与 Entry 目录操作]] | 让目录管理与文档内容编辑分别演进 |
-| [[ai/plan/task-0995-document-projection|0995 · 隔离业务投影、分析与预览刷新]] | 让当前文档变化只触发相关面板和预览更新 |
-| [[ai/plan/task-0996-world-authoring|0996 · 拆解 Runtime Editor 操作并收束文档控制器]] | 消除完整 Controller 在 World、物品弹窗、保存与试玩间传递 |
+| 0992 · 迁移文档身份、版本与选区恢复 | 让 Story 文档独立拥有浏览与工作稿状态 |
+| 0993 · 拆解属性操作与作者点击分发 | 使增加一种 Story 属性无需修改中心分发 |
+| 0994 · 独立 Story 与 Entry 目录操作 | 让目录管理与文档内容编辑分别演进 |
+| 0995 · 隔离业务投影、分析与预览刷新 | 让当前文档变化只触发相关面板和预览更新 |
+| 0996 · 拆解 Runtime Editor 操作并收束文档控制器 | 消除完整 Controller 在 World、物品弹窗、保存与试玩间传递 |
 
 ## 组末验证
 

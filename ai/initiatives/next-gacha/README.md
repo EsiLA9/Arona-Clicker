@@ -6,10 +6,10 @@
 
 ## 施工顺序
 
-- [[ai/plan/task-0836-gacha-next-entry|0836 · 抽取入口与抽取点身份]]
-- [[ai/plan/task-0837-gacha-next-pool|0837 · 卡池选择与中栏概述]]
-- [[ai/plan/task-0838-gacha-next-action|0838 · 抽取交互与真实回执]]
-- [[ai/plan/task-0839-gacha-next-recent|0839 · 近期抽取记录与往返验收]]
+- 0836 · 抽取入口与抽取点身份
+- 0837 · 卡池选择与中栏概述
+- 0838 · 抽取交互与真实回执
+- 0839 · 近期抽取记录与往返验收
 
 ## 给 6.2 的共同约定
 

@@ -1,12 +1,5 @@
 {
   "title": "Next 通讯录、私人会话与学生侧栏",
-  "state": "active",
-  "tasks": [
-    "task-0815",
-    "task-0816",
-    "task-0817",
-    "task-0818",
-    "task-0819",
-    "task-0820"
-  ]
+  "state": "retired",
+  "tasks": []
 }

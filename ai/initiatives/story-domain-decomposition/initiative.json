@@ -1,13 +1,5 @@
 {
   "title": "剧情领域、演出会话与恢复",
-  "state": "active",
-  "tasks": [
-    "task-0940",
-    "task-0941",
-    "task-0942",
-    "task-0943",
-    "task-0944",
-    "task-0945",
-    "task-0946"
-  ]
+  "state": "retired",
+  "tasks": []
 }

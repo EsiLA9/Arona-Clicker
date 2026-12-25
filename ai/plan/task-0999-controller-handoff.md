@@ -8,7 +8,7 @@
 
 ## 2. 当前实现
 
-routes.md、ownership.md、changes.md 与前六组测试共同构成验收依据。
+route-authority/routes.md、本组 ownership.md 和 0998 交付的 changes.md 与相关回归共同构成验收依据。
 
 ## 3. 目标设计
 
@@ -21,6 +21,8 @@ routes.md、ownership.md、changes.md 与前六组测试共同构成验收依据
 交接对齐最终产品版本。逐项列出四项扩展与第五项删除的结论、隔离方式和证据位置。将顶部栏拒绝后无 Legacy 绕行、正式采用后展示失败、业务会话重挂载、最小页面无空钩子列入验收。区分强制拒绝的自动化与实际可达的编辑器校验失败。未能真实触发的场景标明原因与剩余风险。
 
 ## 5. 依赖与施工边界
+
+以 [[ai/initiatives/controller-closeout/README|1000～1002]] 及 0998 修复后的最终版本验收。核对 22f08fc0 的浏览器探针确实运行。显式检查 Legacy 工作区拒绝、回放次数和构造失败清理日志。补齐本组 verification.md，列明实际执行、失败、跳过与未验项。
 
 顺序接续 0998，以实际消费的成果为前置。遵循 [[ai/initiatives/controller-acceptance/README|本组设计]] 与 [[ai/initiatives/navigation-commit/runbook|连续施工总纲]]。对比 b037535d 与实际开工版本、最终版本，分别说明期间其他变更。验证期间发现本轮问题直接回到对应模块修复并重测。保留失败证据，负责人体验验收单列。
 

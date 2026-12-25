@@ -1,17 +1,5 @@
 {
   "title": "地图、作战、校验与交互分片",
-  "state": "active",
-  "tasks": [
-    "task-0947",
-    "task-0948",
-    "task-0949",
-    "task-0950",
-    "task-0951",
-    "task-0952",
-    "task-0953",
-    "task-0954",
-    "task-0955",
-    "task-0956",
-    "task-0957"
-  ]
+  "state": "retired",
+  "tasks": []
 }

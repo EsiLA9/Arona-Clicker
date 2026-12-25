@@ -1,13 +1,5 @@
 {
   "title": "Next 剧情演出与羁绊全流程兼容",
-  "state": "active",
-  "tasks": [
-    "task-0872",
-    "task-0873",
-    "task-0874",
-    "task-0875",
-    "task-0876",
-    "task-0877",
-    "task-0878"
-  ]
+  "state": "retired",
+  "tasks": []
 }

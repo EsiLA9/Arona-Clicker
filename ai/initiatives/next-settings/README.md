@@ -8,10 +8,10 @@
 
 ## 施工顺序
 
-- [[ai/plan/task-0850-settings-next-host|0850 · 高级设置入口与三栏导航]]
-- [[ai/plan/task-0851-settings-next-home|0851 · 服务首页与运行状态卡片]]
-- [[ai/plan/task-0852-settings-next-options|0852 · 设置分组与真实控件]]
-- [[ai/plan/task-0853-settings-next-preview|0853 · 主题预览与设置往返验收]]
+- 0850 · 高级设置入口与三栏导航
+- 0851 · 服务首页与运行状态卡片
+- 0852 · 设置分组与真实控件
+- 0853 · 主题预览与设置往返验收
 
 ## 6.2 施工约定
 

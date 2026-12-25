@@ -16,14 +16,14 @@
 
 ## 模块切片
 
-- [[ai/plan/task-0947-map-boundary|0947 · 地图定义、运行所有权与快照契约]]
-- [[ai/plan/task-0948-map-resolvers|0948 · 拆出两种遭遇算法与显式分派]]
-- [[ai/plan/task-0949-map-planning|0949 · 遭遇解析、效果推演与提交计划]]
-- [[ai/plan/task-0950-map-restore|0950 · 遭遇、回执和地图快照恢复]]
-- [[ai/plan/task-0951-map-validation|0951 · 回执校验阶段与独立复核]]
-- [[ai/plan/task-0952-map-progress|0952 · 地图商店、进度、投影与门面]]
-- [[ai/plan/task-0953-operation-boundary|0953 · 作战内容、准入与准备]]
-- [[ai/plan/task-0954-operation-transition|0954 · 作战阶段、决策与路线提交]]
-- [[ai/plan/task-0955-operation-restore|0955 · 作战恢复校验与只读表现]]
-- [[ai/plan/task-0956-operation-actions|0956 · 地图和作战点击命令分派]]
-- [[ai/plan/task-0957-operation-gestures|0957 · 手势、卡片布局与作战 UI 归属]]
+- 0947 · 地图定义、运行所有权与快照契约
+- 0948 · 拆出两种遭遇算法与显式分派
+- 0949 · 遭遇解析、效果推演与提交计划
+- 0950 · 遭遇、回执和地图快照恢复
+- 0951 · 回执校验阶段与独立复核
+- 0952 · 地图商店、进度、投影与门面
+- 0953 · 作战内容、准入与准备
+- 0954 · 作战阶段、决策与路线提交
+- 0955 · 作战恢复校验与只读表现
+- 0956 · 地图和作战点击命令分派
+- 0957 · 手势、卡片布局与作战 UI 归属

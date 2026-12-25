@@ -41,13 +41,13 @@
 
 ## 施工入口
 
-- [[ai/plan/task-0791-visual-resource-sources|Task 0791 · 按组件用途解析 Area 与 Spot 图片来源]]
-- [[ai/plan/task-0792-visual-image-readiness|Task 0792 · 处理图片就绪、资源迟到和局部失效]]
-- [[ai/plan/task-0793-visual-local-colors|Task 0793 · 建立页面、实体与浮层的局部配色规则]]
-- [[ai/plan/task-0794-visual-scene-identity|Task 0794 · 区分路由、游戏场景与区域内容身份]]
-- [[ai/plan/task-0795-visual-play-shell|Task 0795 · 保持三栏挂载并接通经典流与设施局部刷新]]
-- [[ai/plan/task-0796-visual-change-commit|Task 0796 · 协调颜色与图片提交并处理连续切换]]
-- [[ai/plan/task-0797-visual-runtime-proof|Task 0797 · 验证动态资源、节点存续与刷新开销]]
+- Task 0791 · 按组件用途解析 Area 与 Spot 图片来源
+- Task 0792 · 处理图片就绪、资源迟到和局部失效
+- Task 0793 · 建立页面、实体与浮层的局部配色规则
+- Task 0794 · 区分路由、游戏场景与区域内容身份
+- Task 0795 · 保持三栏挂载并接通经典流与设施局部刷新
+- Task 0796 · 协调颜色与图片提交并处理连续切换
+- Task 0797 · 验证动态资源、节点存续与刷新开销
 
 ## 实现接入说明
 
@@ -88,11 +88,11 @@
 
 每项补行为测试、施工记录、实际证据和未验项。测试按仓库约定用 npm test，临时证据归 .test-artifacts/。本批可连续施工至待验收。
 
-- [[ai/plan/task-0798-visual-layer-contract|Task 0798 · 明确绘制部位、图层栈与资源候选的语义]]
-- [[ai/plan/task-0799-visual-layer-resources|Task 0799 · 按图层身份管理图片就绪、失效与复用]]
-- [[ai/plan/task-0800-visual-layer-paint|Task 0800 · 在 AreaHero 与设施插画内合成多图层]]
-- [[ai/plan/task-0801-visual-layer-transition|Task 0801 · 接通图层差异更新与颜色联合切换]]
-- [[ai/plan/task-0802-visual-layer-proof|Task 0802 · 验证多层合成、动态切换与性能开销]]
+- Task 0798 · 明确绘制部位、图层栈与资源候选的语义
+- Task 0799 · 按图层身份管理图片就绪、失效与复用
+- Task 0800 · 在 AreaHero 与设施插画内合成多图层
+- Task 0801 · 接通图层差异更新与颜色联合切换
+- Task 0802 · 验证多层合成、动态切换与性能开销
 
 ### 第二批实际接入与作者示例
 
@@ -125,4 +125,4 @@
 
 ## 收尾 · 图层位置
 
-[[ai/plan/task-0803-visual-layer-position|0803]] 允许在组件内部混用百分比与像素，例如 50% 12px 表示水平居中、距顶部 12px。修正方向词，沿用现有尺寸、缩放和裁切规则。实际接入只修改共用位置解析、几何校验和输出；例如 `50% 12px`、`-2.5px 75%`、`top` 和 `right top`。百分比按容器和图像尺寸差定位，px 为相对左上角的固定偏移。径向渐变中心不扩展为像素。详见 0803 的专项浏览器证据及复验命令。
+0803 允许在组件内部混用百分比与像素，例如 50% 12px 表示水平居中、距顶部 12px。修正方向词，沿用现有尺寸、缩放和裁切规则。实际接入只修改共用位置解析、几何校验和输出；例如 `50% 12px`、`-2.5px 75%`、`top` 和 `right top`。百分比按容器和图像尺寸差定位，px 为相对左上角的固定偏移。径向渐变中心不扩展为像素。详见 0803 的专项浏览器证据及复验命令。

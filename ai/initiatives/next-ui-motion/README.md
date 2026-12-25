@@ -15,11 +15,11 @@
 
 ## 施工顺序
 
-- [[ai/plan/task-0804-motion-audit|0804 · 实查 Next 组件、Hover 信息与 Legacy 回退路径]]
-- [[ai/plan/task-0805-motion-boundary|0805 · 统一组件绘制、存续与动作反馈边界]]
-- [[ai/plan/task-0806-motion-ripple|0806 · 接通点击源涟漪与局部进退场]]
-- [[ai/plan/task-0807-motion-interrupt|0807 · 处理连续操作、过期画面与无动效路径]]
-- [[ai/plan/task-0808-motion-proof|0808 · 用真实 Area 切换验收组件一致性]]
+- 0804 · 实查 Next 组件、Hover 信息与 Legacy 回退路径
+- 0805 · 统一组件绘制、存续与动作反馈边界
+- 0806 · 接通点击源涟漪与局部进退场
+- 0807 · 处理连续操作、过期画面与无动效路径
+- 0808 · 用真实 Area 切换验收组件一致性
 
 ## 本批共同约定
 

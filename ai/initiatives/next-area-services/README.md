@@ -15,12 +15,12 @@
 
 ## 施工顺序
 
-- [[ai/plan/task-0809-area-service-audit|0809 · 核对设施与强化的真实动作和信息去向]]
-- [[ai/plan/task-0810-area-enh-tab|0810 · 将右栏强化接入常驻 Play 三栏]]
-- [[ai/plan/task-0811-area-enh-actions|0811 · 完成强化详情、购买与管理往返]]
-- [[ai/plan/task-0812-area-spot-gallery|0812 · 把这里的设施改为区域大卡片组]]
-- [[ai/plan/task-0813-area-spot-inspector|0813 · 统一 Spot 详情并迁出悬停长信息]]
-- [[ai/plan/task-0814-area-services-proof|0814 · 验收设施、强化与真实服务往返]]
+- 0809 · 核对设施与强化的真实动作和信息去向
+- 0810 · 将右栏强化接入常驻 Play 三栏
+- 0811 · 完成强化详情、购买与管理往返
+- 0812 · 把这里的设施改为区域大卡片组
+- 0813 · 统一 Spot 详情并迁出悬停长信息
+- 0814 · 验收设施、强化与真实服务往返
 
 ## 本批共同约定
 

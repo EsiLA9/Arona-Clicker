@@ -1,11 +1,5 @@
 {
   "title": "文档、属性操作与作者工具自治",
-  "state": "active",
-  "tasks": [
-    "task-0992",
-    "task-0993",
-    "task-0994",
-    "task-0995",
-    "task-0996"
-  ]
+  "state": "retired",
+  "tasks": []
 }

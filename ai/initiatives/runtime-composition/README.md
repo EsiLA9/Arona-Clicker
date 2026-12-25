@@ -16,16 +16,16 @@
 
 ## 模块切片
 
-- [[ai/plan/task-0927-runtime-surface|0927 · 运行时公开面、契约与只读投影]]
-- [[ai/plan/task-0928-game-composition|0928 · GameInstance 装配与服务依赖]]
-- [[ai/plan/task-0929-runtime-ownership|0929 · Runtime 门面、实例拥有权与世界切换]]
-- [[ai/plan/task-0930-runtime-adopt|0930 · 数据包采用与候选实例交接]]
-- [[ai/plan/task-0931-runtime-restore|0931 · 存档编解码、检查点与恢复]]
-- [[ai/plan/task-0932-runtime-write|0932 · 状态写入、命令提交与回执]]
-- [[ai/plan/task-0933-pack-library|0933 · 包库、来源与持久化适配]]
-- [[ai/plan/task-0934-pack-build|0934 · 内容构建、增量更新与装载]]
-- [[ai/plan/task-0935-author-sources|0935 · 作者工程、引用与版本查询]]
-- [[ai/plan/task-0936-world-domain|0936 · 世界线、区域与信息揭示]]
-- [[ai/plan/task-0937-economy-domain|0937 · 生产、支付、交易与离线收益]]
-- [[ai/plan/task-0938-character-domain|0938 · 角色、成长、装备与结算]]
-- [[ai/plan/task-0939-content-boundary|0939 · 正式内容、定义工厂与主题服务]]
+- 0927 · 运行时公开面、契约与只读投影
+- 0928 · GameInstance 装配与服务依赖
+- 0929 · Runtime 门面、实例拥有权与世界切换
+- 0930 · 数据包采用与候选实例交接
+- 0931 · 存档编解码、检查点与恢复
+- 0932 · 状态写入、命令提交与回执
+- 0933 · 包库、来源与持久化适配
+- 0934 · 内容构建、增量更新与装载
+- 0935 · 作者工程、引用与版本查询
+- 0936 · 世界线、区域与信息揭示
+- 0937 · 生产、支付、交易与离线收益
+- 0938 · 角色、成长、装备与结算
+- 0939 · 正式内容、定义工厂与主题服务

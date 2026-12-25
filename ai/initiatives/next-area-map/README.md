@@ -6,10 +6,10 @@
 
 ## 施工顺序
 
-- [[ai/plan/task-0840-area-map-next-frame|0840 · 地图三栏与当前区域服务]]
-- [[ai/plan/task-0841-area-map-next-surface|0841 · 原地图视口接入中栏]]
-- [[ai/plan/task-0842-area-map-next-target|0842 · 目标区域概述与前往]]
-- [[ai/plan/task-0843-area-map-next-return|0843 · 地图返回与视口稳定验收]]
+- 0840 · 地图三栏与当前区域服务
+- 0841 · 原地图视口接入中栏
+- 0842 · 目标区域概述与前往
+- 0843 · 地图返回与视口稳定验收
 
 ## 给 6.2 的共同约定
 

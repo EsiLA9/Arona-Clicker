@@ -1,19 +1,5 @@
 {
   "title": "Next 游戏动态视觉与资源管理基础",
-  "state": "active",
-  "tasks": [
-    "task-0791",
-    "task-0792",
-    "task-0793",
-    "task-0794",
-    "task-0795",
-    "task-0796",
-    "task-0797",
-    "task-0798",
-    "task-0799",
-    "task-0800",
-    "task-0801",
-    "task-0802",
-    "task-0803"
-  ]
+  "state": "retired",
+  "tasks": []
 }

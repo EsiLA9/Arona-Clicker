@@ -16,14 +16,14 @@
 
 ## 模块切片
 
-- [[ai/plan/task-0916-editor-host|0916 · 编辑器宿主与工作台接入]]
-- [[ai/plan/task-0917-editor-navigation|0917 · 工具导航、目录与浏览实例]]
-- [[ai/plan/task-0918-editor-documents|0918 · 文档身份、版本、历史与保存]]
-- [[ai/plan/task-0919-story-editor-session|0919 · 故事编辑会话与编辑源生命周期]]
-- [[ai/plan/task-0920-story-editor-bind|0920 · 拆解故事编辑器事件绑定]]
-- [[ai/plan/task-0921-story-editor-tree|0921 · 故事目录、关系与引用导航]]
-- [[ai/plan/task-0922-story-editor-model|0922 · Entry、文档、节点与编辑命令]]
-- [[ai/plan/task-0923-story-editor-inspector|0923 · 条件、Flag 与属性检查器]]
-- [[ai/plan/task-0924-story-editor-preview|0924 · 演出预览与编辑器门面收尾]]
-- [[ai/plan/task-0925-runtime-editor-actions|0925 · 运行时编辑器动作按领域接管]]
-- [[ai/plan/task-0926-world-editor|0926 · 世界、图鉴与实体编辑能力]]
+- 0916 · 编辑器宿主与工作台接入
+- 0917 · 工具导航、目录与浏览实例
+- 0918 · 文档身份、版本、历史与保存
+- 0919 · 故事编辑会话与编辑源生命周期
+- 0920 · 拆解故事编辑器事件绑定
+- 0921 · 故事目录、关系与引用导航
+- 0922 · Entry、文档、节点与编辑命令
+- 0923 · 条件、Flag 与属性检查器
+- 0924 · 演出预览与编辑器门面收尾
+- 0925 · 运行时编辑器动作按领域接管
+- 0926 · 世界、图鉴与实体编辑能力

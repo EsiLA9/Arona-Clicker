@@ -8,11 +8,11 @@
 
 ## 施工顺序
 
-- [[ai/plan/task-0854-records-next-layout|0854 · 记录三栏与范围切换]]
-- [[ai/plan/task-0855-records-next-achievements|0855 · 总览与区域成就详情]]
-- [[ai/plan/task-0856-records-next-codex|0856 · 内嵌闲聊、色彩组、装备和角色图鉴]]
-- [[ai/plan/task-0857-records-next-history|0857 · 交易记录与近期动态]]
-- [[ai/plan/task-0858-records-next-refresh|0858 · 记录刷新与浏览恢复验收]]
+- 0854 · 记录三栏与范围切换
+- 0855 · 总览与区域成就详情
+- 0856 · 内嵌闲聊、色彩组、装备和角色图鉴
+- 0857 · 交易记录与近期动态
+- 0858 · 记录刷新与浏览恢复验收
 
 ## 6.2 施工约定
 

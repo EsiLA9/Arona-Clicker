@@ -8,11 +8,11 @@
 
 ## 施工顺序
 
-- [[ai/plan/task-0865-saves-next-sources|0865 · 核实存档来源与可用行为]]
-- [[ai/plan/task-0866-saves-next-current|0866 · 当前进度与最近存档]]
-- [[ai/plan/task-0867-saves-next-list|0867 · 全部存档序列与详情]]
-- [[ai/plan/task-0868-saves-next-actions|0868 · 保存、读取与重置确认]]
-- [[ai/plan/task-0869-saves-next-check|0869 · 存档环境差异与恢复验收]]
+- 0865 · 核实存档来源与可用行为
+- 0866 · 当前进度与最近存档
+- 0867 · 全部存档序列与详情
+- 0868 · 保存、读取与重置确认
+- 0869 · 存档环境差异与恢复验收
 
 ## 6.2 施工约定
 

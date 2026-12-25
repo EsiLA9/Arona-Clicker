@@ -1,11 +1,5 @@
 {
   "title": "Next 记录与图鉴",
-  "state": "active",
-  "tasks": [
-    "task-0854",
-    "task-0855",
-    "task-0856",
-    "task-0857",
-    "task-0858"
-  ]
+  "state": "retired",
+  "tasks": []
 }

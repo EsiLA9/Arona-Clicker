@@ -16,12 +16,12 @@
 
 ## 模块切片
 
-- [[ai/plan/task-0889-ts-atlas|0889 · 全仓 TS 清单、依赖基线与可复跑审计]]
-- [[ai/plan/task-0890-shell-direction|0890 · 应用外壳与页面选择解除值环]]
-- [[ai/plan/task-0891-num-direction|0891 · GameNum 构建、投影与失效解除值环]]
-- [[ai/plan/task-0892-engine-contracts|0892 · Engine 协议与工厂的反向引用]]
-- [[ai/plan/task-0893-engine-evaluation|0893 · 表达式、Extra 与读取依赖分层]]
-- [[ai/plan/task-0894-engine-execution|0894 · 效果、事件、可见性与 Tick 边界]]
-- [[ai/plan/task-0895-engine-design|0895 · 主题计算与统计基础能力]]
-- [[ai/plan/task-0896-data-contracts|0896 · 数据声明、Registry 与验证职责]]
-- [[ai/plan/task-0897-boundary-ratchet|0897 · 接入架构检查和增量约束]]
+- 0889 · 全仓 TS 清单、依赖基线与可复跑审计
+- 0890 · 应用外壳与页面选择解除值环
+- 0891 · GameNum 构建、投影与失效解除值环
+- 0892 · Engine 协议与工厂的反向引用
+- 0893 · 表达式、Extra 与读取依赖分层
+- 0894 · 效果、事件、可见性与 Tick 边界
+- 0895 · 主题计算与统计基础能力
+- 0896 · 数据声明、Registry 与验证职责
+- 0897 · 接入架构检查和增量约束

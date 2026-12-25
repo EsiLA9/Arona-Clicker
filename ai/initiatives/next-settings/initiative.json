@@ -1,10 +1,5 @@
 {
   "title": "Next 高级设置与系统服务入口",
-  "state": "active",
-  "tasks": [
-    "task-0850",
-    "task-0851",
-    "task-0852",
-    "task-0853"
-  ]
+  "state": "retired",
+  "tasks": []
 }

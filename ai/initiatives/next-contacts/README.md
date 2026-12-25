@@ -16,12 +16,12 @@
 
 ## 施工顺序
 
-- [[ai/plan/task-0815-contacts-coverage|0815 · 核对通讯录、会话所有者与跨页入口]]
-- [[ai/plan/task-0816-contacts-play-scene|0816 · 将通讯录纳入 Play 场景及返回关系]]
-- [[ai/plan/task-0817-contacts-roster|0817 · 完成通讯录主图、联系人列表与未读提示]]
-- [[ai/plan/task-0818-contacts-thread|0818 · 复用经典流接通私人会话与阅读状态]]
-- [[ai/plan/task-0819-contacts-student-panel|0819 · 接通学生摘要、个人操作与详情跳转]]
-- [[ai/plan/task-0820-contacts-play-proof|0820 · 验收通讯录连续切换与跨工具恢复]]
+- 0815 · 核对通讯录、会话所有者与跨页入口
+- 0816 · 将通讯录纳入 Play 场景及返回关系
+- 0817 · 完成通讯录主图、联系人列表与未读提示
+- 0818 · 复用经典流接通私人会话与阅读状态
+- 0819 · 接通学生摘要、个人操作与详情跳转
+- 0820 · 验收通讯录连续切换与跨工具恢复
 
 ## 本批共同约定
 
@@ -39,4 +39,4 @@
 
 在当前学生右栏选择「角色资料 · 培养与装备」，进入已有角色页（Legacy），其返回恢复当前私聊及 Next 偏好；左上返回会恢复原区域详情、设施聚焦、强化与滚动。主题与外观仍在通讯录左栏下方折叠入口。整个正式 Play 外壳不因 Area 与 contacts 的模式或学生切换重挂；同样的圆形波前仅在 Area↔通讯录来源明确的实际点击中使用，选人局部反馈，业务消息和资源更新不重播。
 
-真实 Chrome 证据在 `.test-artifacts/game-contacts-final.json` 与同前缀9张截图（含羁绊确认）。类型检查、4套13/13 与最终5套31/31 均通过。更多可复用入口及边界见 [[ai/initiatives/next-contacts/coverage|源码覆盖清单]] 和 [[ai/plan/task-0820-contacts-play-proof|0820 验收记录]]。本轮暂不迁移独立角色页、真正重读、未支持的实际 channel、Gameplay B、编辑器和原型。
+真实 Chrome 证据在 `.test-artifacts/game-contacts-final.json` 与同前缀9张截图（含羁绊确认）。类型检查、4套13/13 与最终5套31/31 均通过。更多可复用入口及边界见 [[ai/initiatives/next-contacts/coverage|源码覆盖清单]] 和 0820 验收记录。本轮暂不迁移独立角色页、真正重读、未支持的实际 channel、Gameplay B、编辑器和原型。

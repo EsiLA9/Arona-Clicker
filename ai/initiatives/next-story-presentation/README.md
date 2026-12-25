@@ -27,10 +27,10 @@ replayId 用于定位隔离通道，不能单独判定重读。runId、当前输
 
 ## 施工顺序
 
-- [[ai/plan/task-0872-story-next-audit|0872 · 剧情入口、演出通道与回退复现]]
-- [[ai/plan/task-0873-story-next-session|0873 · 统一剧情会话识别与页面分流]]
-- [[ai/plan/task-0874-story-next-area|0874 · Area 独立演出与场景聊天流]]
-- [[ai/plan/task-0875-story-next-contacts|0875 · 羁绊剧情与跨学生、跨区域演出]]
-- [[ai/plan/task-0876-story-next-input|0876 · 剧情卡片、确认与演出输入]]
-- [[ai/plan/task-0877-story-next-workspace|0877 · 故事工作区、重读与原路返回]]
-- [[ai/plan/task-0878-story-next-proof|0878 · 全剧情路径兼容与存续验收]]
+- 0872 · 剧情入口、演出通道与回退复现
+- 0873 · 统一剧情会话识别与页面分流
+- 0874 · Area 独立演出与场景聊天流
+- 0875 · 羁绊剧情与跨学生、跨区域演出
+- 0876 · 剧情卡片、确认与演出输入
+- 0877 · 故事工作区、重读与原路返回
+- 0878 · 全剧情路径兼容与存续验收

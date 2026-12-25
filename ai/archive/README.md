@@ -54,3 +54,9 @@ npm run archive:docs -- read ai/plan/task-0776-demo-art-review.md
 git show ed64c401:ai/plan/task-0502-workbench-blank-instance.md
 git show ed64c401:ai/plan/task-0517-workbench-interaction-reflection.md
 ```
+
+## 2026-12-25 UI 与控制器阶段封存
+
+基准 22f08fc0。0777～0997 共 221 项按原待验收状态保存，不代签验收。正式正文沿用 ai/plan 原路径，task-membership.json 保留所属专题。33 组退役，留存原位的设计说明、测试基准及脚本依赖继续可读。0998、0999 保持活动，先执行 1000～1002。批次含旧索引、34 组原始说明及清单、导航总纲与逐文件 SHA-256。
+
+运行 `npm run archive:docs -- read ai/archive/inbox/2026-12-25-ui/inventory.json` 查询包内位置。

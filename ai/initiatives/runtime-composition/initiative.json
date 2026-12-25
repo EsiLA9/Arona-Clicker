@@ -1,19 +1,5 @@
 {
   "title": "产品装配、运行生命周期与数据服务",
-  "state": "active",
-  "tasks": [
-    "task-0927",
-    "task-0928",
-    "task-0929",
-    "task-0930",
-    "task-0931",
-    "task-0932",
-    "task-0933",
-    "task-0934",
-    "task-0935",
-    "task-0936",
-    "task-0937",
-    "task-0938",
-    "task-0939"
-  ]
+  "state": "retired",
+  "tasks": []
 }

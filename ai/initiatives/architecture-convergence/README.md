@@ -16,11 +16,11 @@
 
 ## 模块切片
 
-- [[ai/plan/task-0958-architecture-residuals|0958 · 清查残余依赖环与整对象转交]]
-- [[ai/plan/task-0959-architecture-coverage|0959 · 全量文件对账与外围 TS 边界]]
-- [[ai/plan/task-0960-architecture-change-cost|0960 · 典型变更成本与独立模块验证]]
-- [[ai/plan/task-0961-architecture-regression|0961 · 跨领域行为、性能与发布回归]]
-- [[ai/plan/task-0962-architecture-handoff|0962 · 固化规则、基线和负责人验收报告]]
+- 0958 · 清查残余依赖环与整对象转交
+- 0959 · 全量文件对账与外围 TS 边界
+- 0960 · 典型变更成本与独立模块验证
+- 0961 · 跨领域行为、性能与发布回归
+- 0962 · 固化规则、基线和负责人验收报告
 
 ## 实际交付入口
 

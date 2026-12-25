@@ -8,12 +8,12 @@
 
 ## 施工顺序
 
-- [[ai/plan/task-0859-packs-next-snapshot|0859 · 运行组合与最近成功组合]]
-- [[ai/plan/task-0860-packs-next-import|0860 · 载入数据包与库刷新]]
-- [[ai/plan/task-0861-packs-next-order|0861 · 经典双栏启用与排序]]
-- [[ai/plan/task-0862-packs-next-inspector|0862 · 包详情与受限操作]]
-- [[ai/plan/task-0863-packs-next-validation|0863 · 草案校验与问题定位]]
-- [[ai/plan/task-0864-packs-next-adoption|0864 · 正式应用与失败恢复验收]]
+- 0859 · 运行组合与最近成功组合
+- 0860 · 载入数据包与库刷新
+- 0861 · 经典双栏启用与排序
+- 0862 · 包详情与受限操作
+- 0863 · 草案校验与问题定位
+- 0864 · 正式应用与失败恢复验收
 
 ## 6.2 施工约定
 

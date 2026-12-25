@@ -1,15 +1,5 @@
 {
   "title": "游戏界面迁移第一阶段：按页面选择 Next 与 Legacy",
-  "state": "active",
-  "tasks": [
-    "task-0777",
-    "task-0778",
-    "task-0779",
-    "task-0780",
-    "task-0781",
-    "task-0782",
-    "task-0783",
-    "task-0784",
-    "task-0785"
-  ]
+  "state": "retired",
+  "tasks": []
 }

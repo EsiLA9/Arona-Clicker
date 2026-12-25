@@ -16,11 +16,11 @@
 
 ## 模块切片
 
-- [[ai/plan/task-0898-panel-contracts|0898 · PanelState 与工作区状态归属]]
-- [[ai/plan/task-0899-page-contracts|0899 · 页面契约、策略与具体注册分离]]
-- [[ai/plan/task-0900-view-context|0900 · UIContext、查询与展示基础契约]]
-- [[ai/plan/task-0901-ui-host-ports|0901 · 盘点控制器消费者并建立窄能力试点]]
-- [[ai/plan/task-0902-commerce-ports|0902 · 物品、商店、抽卡与成长动作收口]]
-- [[ai/plan/task-0903-story-ports|0903 · 剧情、聊天、通讯录动作契约]]
-- [[ai/plan/task-0904-service-ports|0904 · 系统页与存档操作端口]]
-- [[ai/plan/task-0905-visual-ports|0905 · 视觉、主题与提示消费边界]]
+- 0898 · PanelState 与工作区状态归属
+- 0899 · 页面契约、策略与具体注册分离
+- 0900 · UIContext、查询与展示基础契约
+- 0901 · 盘点控制器消费者并建立窄能力试点
+- 0902 · 物品、商店、抽卡与成长动作收口
+- 0903 · 剧情、聊天、通讯录动作契约
+- 0904 · 系统页与存档操作端口
+- 0905 · 视觉、主题与提示消费边界

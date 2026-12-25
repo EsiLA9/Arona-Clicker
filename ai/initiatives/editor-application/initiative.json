@@ -1,11 +1,5 @@
 {
   "title": "编辑器应用与游戏外壳分治",
-  "state": "active",
-  "tasks": [
-    "task-0973",
-    "task-0974",
-    "task-0975",
-    "task-0976",
-    "task-0977"
-  ]
+  "state": "retired",
+  "tasks": []
 }

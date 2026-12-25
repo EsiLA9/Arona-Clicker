@@ -1,16 +1,5 @@
 {
   "title": "玩家 UI 应用控制与表现模块拆解",
-  "state": "active",
-  "tasks": [
-    "task-0906",
-    "task-0907",
-    "task-0908",
-    "task-0909",
-    "task-0910",
-    "task-0911",
-    "task-0912",
-    "task-0913",
-    "task-0914",
-    "task-0915"
-  ]
+  "state": "retired",
+  "tasks": []
 }

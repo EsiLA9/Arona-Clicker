@@ -1,12 +1,5 @@
 {
   "title": "Next 数据包管理",
-  "state": "active",
-  "tasks": [
-    "task-0859",
-    "task-0860",
-    "task-0861",
-    "task-0862",
-    "task-0863",
-    "task-0864"
-  ]
+  "state": "retired",
+  "tasks": []
 }

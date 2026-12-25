@@ -1,12 +1,5 @@
 {
   "title": "Next Area 强化、设施大卡与 Spot 详情",
-  "state": "active",
-  "tasks": [
-    "task-0809",
-    "task-0810",
-    "task-0811",
-    "task-0812",
-    "task-0813",
-    "task-0814"
-  ]
+  "state": "retired",
+  "tasks": []
 }

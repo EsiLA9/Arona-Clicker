@@ -1,6 +1,6 @@
 # 页面导航与控制器重构 · 连续施工总纲
 
-本轮从 [[ai/plan/task-0963-veto-workspace|0963]] 开始，按下表推进。任务登记与执行授权分开。获得施工授权后自主调查、设计、接线、删除被替代职责并验证。最终留给负责人体验验收。
+本轮从 0963 开始，按下表推进。任务登记与执行授权分开。获得施工授权后自主调查、设计、接线、删除被替代职责并验证。最终留给负责人体验验收。
 
 | 顺序 | 任务 | 预期成果 |
 | --- | --- | --- |
@@ -11,6 +11,9 @@
 | 5 | 0987～0991 | [[ai/initiatives/render-host-ownership/README|渲染宿主、更新调度与应用外壳]] |
 | 6 | 0992～0996 | [[ai/initiatives/editor-document-ownership/README|文档、属性操作与作者工具自治]] |
 | 7 | 0997～0999 | [[ai/initiatives/controller-acceptance/README|控制器重构的独立验收与交接]] |
+
+
+0963～0997 已封存。以下为原施工约定。当前执行顺序见 [[ai/initiatives/controller-closeout/README|收尾组]]。
 
 ## 为什么再做一轮
 

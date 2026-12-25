@@ -35,7 +35,9 @@
 
 ## 5. 依赖与施工边界
 
-顺序接续 0997，以实际消费的成果为前置。遵循 [[ai/initiatives/controller-acceptance/README|本组设计]] 与 [[ai/initiatives/navigation-commit/runbook|连续施工总纲]]。对比 b037535d 与实际开工版本、最终版本，分别说明期间其他变更。验证期间发现本轮问题直接回到对应模块修复并重测。保留失败证据，负责人体验验收单列。
+先完成 [[ai/initiatives/controller-closeout/README|1000～1002]]。核对 f77907e7 已有改动，不能以服务类型可扩展替代五项实测。以修复后版本为共同基准，复核本组 ownership.md 并将新旧差异写入 changes.md。
+
+顺序接续 1002，沿用 0997 的结构审计，以实际消费的成果为前置。遵循 [[ai/initiatives/controller-acceptance/README|本组设计]] 与 [[ai/initiatives/navigation-commit/runbook|连续施工总纲]]。对比 b037535d 与实际开工版本、最终版本，分别说明期间其他变更。验证期间发现本轮问题直接回到对应模块修复并重测。保留失败证据，负责人体验验收单列。
 
 ## 6. 验收标准
 
