@@ -53,7 +53,7 @@ it('deduplicates services, makes inventory a real nested service and leaves no e
   finally{registry['service:saves']=original;}
   click(ui,'[data-next-settings-home] [data-service="saves"]');expect(ui.panelState.service).toBe('saves');
   click(ui,'[data-next-game-hud] [data-service="inventory"]');expect(ui.panelState.service).toBe('inventory');
-  expect(ui.openNextSystemService('inventory')).toBe(true);
+  expect(ui.systemNavigation.openNextSystemService('inventory')).toBe(true);
   click(ui,'[data-next-game-hud] [data-service="game"]');expect(ui.panelState.service).toBe('saves');
   // Selecting an already-visited service unwinds that service rather than duplicating it.
   click(ui,'[data-next-hud-menu-toggle]');click(ui,'[data-next-hud-menu] [data-service="settings"]');
@@ -181,7 +181,7 @@ it('mounts an independently registered service projection, binds once and dispos
   try{
     click(ui,'[data-next-settings-home] [data-service="records"]');
     const action=click(ui,'[data-probe-command]');expect(bound).toBe(1);expect(clicks).toBe(1);
-    expect(ui.openNextSystemService('settings')).toBe(true);expect(ui.root.querySelector('[data-next-settings-page]')).not.toBeNull();
+    expect(ui.systemNavigation.openNextSystemService('settings')).toBe(true);expect(ui.root.querySelector('[data-next-settings-page]')).not.toBeNull();
     action.click();expect(clicks).toBe(1);expect(disposed).toBe(1);
   }finally{registry['service:records']=saved;}
 }));

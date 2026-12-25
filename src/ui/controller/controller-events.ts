@@ -85,7 +85,7 @@ export function bindEvents(ctrl: UIController): () => void {
       || event.type === 'areaDefinitionChanged' || event.type === 'initDefinitionChanged' || event.type === 'storyCompleted'
       || event.type === 'spotLevelChanged') {
       // Read committed facts after the synchronous event stack, including nested milestone effects.
-      ctrl.requestAchievementRefresh();
+      ctrl.recordsPage.requestAchievementRefresh();
     }
     // 生产类高频事件由 refreshLight 覆盖数值，不参与揭示评估
     if (event.type === 'tick' || event.type === 'spotProduced') return;

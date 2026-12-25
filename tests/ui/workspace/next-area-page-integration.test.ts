@@ -623,14 +623,14 @@ it('a failed return from a temporary service keeps its source and can retry',()=
  const registry=gamePageRenderers as Partial<Record<GamePageKey,NextGamePage>>;
  const original=registry.game!;
  try{
-  expect(ui.openNextSystemService('inventory')).toBe(true);
+  expect(ui.systemNavigation.openNextSystemService('inventory')).toBe(true);
   const source=query('[data-next-inventory-page]');
   registry.game={...original,render:()=>{throw Error('return projection failed');}};
-  expect(ui.returnFromNextSystemService()).toBe(true);
+  expect(ui.systemNavigation.returnFromNextSystemService()).toBe(true);
   expect(ui.committedWorkspaceRoute()).toEqual({kind:'service',page:'inventory'});
   expect(query('[data-next-inventory-page]')).toBe(source);
   registry.game=original;
-  expect(ui.returnFromNextSystemService()).toBe(true);
+  expect(ui.systemNavigation.returnFromNextSystemService()).toBe(true);
   expect(ui.committedWorkspaceRoute()).toEqual({kind:'game'});
   expect(query('[data-next-area-page]')).toBeTruthy();
  }finally{registry.game=original;clean();}

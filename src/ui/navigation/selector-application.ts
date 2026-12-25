@@ -1,45 +1,51 @@
-// ============================================================
-// ui/controller-panels.ts — UI 控制器：面板桥接
-// 从 controller.ts 拆出：initSelectMode / renderSelectorPage /
-//   bindDetailActions / bindSelectorCommonActions
-// ============================================================
-
 import { enhPurchaseErrorText } from '../components/shared/errors';
-import { actualCharges, commerceLedgerFeedback, commerceRejected, commerceUnknown } from './commerce-feedback';
+import { actualCharges, commerceLedgerFeedback, commerceRejected, commerceUnknown } from '../controller/commerce-feedback';
 import { createUIContext, escapeHtml } from '../runtime/context';
-import { selectorBaseBackgroundView, selectorBasePresentationView } from './controller-theme';
 import { renderSelectorPage as renderSelectorPageView } from '../components/navigation/selector-page';
 import type { InitSelectMode } from '../components/world/init-select';
 import type { SelectorNodeKind } from '../navigation/selector-contracts';
-import { handleLoad } from './controller-save';
-import type { UIController } from './controller';
-import { bindTopBarActions } from './controller-actions-topbar';
-import { bindThemeActions } from './controller-actions-theme';
-import { bindEntityPresentationActions, createEntityPresentationActions } from './controller-actions-presentation';
+import type { GameCommands } from '../../arona-clicker/contracts';
+import type { RuntimeUiReadModel } from '../../arona-clicker/contracts/runtime/ui-read-model';
+import type { SelectorPage } from './selector-page';
+import type { SelectorMountIdentity,SelectorMountPlan } from './selector-contracts';
+import type { UIContext } from '../runtime/context';
+import type { UISurfaceToken } from '../update/ui-surface';
+import type { ToastService } from '../components/shared/toast';
+import type { PopoverManager } from '../interaction/popovers';
+export interface SelectorApplicationPort{
+  root:HTMLElement;game:RuntimeUiReadModel;started:boolean;gamePagePreference:GamePagePreference;
+  mountedSelector?:SelectorMountIdentity;selectorPage:SelectorPage;
+  commands:Pick<GameCommands,'quoteInit'|'purchaseInit'|'purchaseEnhancement'|'removeEnhancement'>;
+  toast:ToastService;popovers:PopoverManager;signal:AbortSignal;
+  legacyContext():UIContext;beginSelectorNavigation(kind:SelectorNodeKind):boolean;
+  syncOfflineFeedback():void;preparePageMount(renderer:GamePagePreference):void;
+  commitSelectorMount(plan:SelectorMountPlan,root:HTMLElement,bind:()=>void):void;
+  markSelectorMounted():void;bindShell():void;recoverSelectorNavigation(error:unknown,replaced:boolean):boolean;
+  enterInit(id:string):void|Promise<void>;parkInit():void;previewRetireInitRun(id:string):void;
+  getCurrentSurfaceToken():UISurfaceToken;isSurfaceCurrent(token:UISurfaceToken):boolean;
+  render():void;load():Promise<void>;
+}
 import { syncOuterBackground } from '../presentation/outer-background';
 import type { GamePagePreference } from '../workspace/game-page-contracts';
 
 /** Init 选择界面模式：由当前流程决定（新建 vs 重启/重选），替代从 activeInit 推断。 */
-export function initSelectMode(ctrl: UIController): InitSelectMode {
+export function initSelectMode(ctrl: SelectorApplicationPort): InitSelectMode {
   return ctrl.game.state.activeInit || Object.keys(ctrl.game.state.initSnapshots ?? {}).length ? 'restart' : 'new';
 }
 
 /** 选择页是否提供「返回游戏」：游戏进行中（started）从面板进入时保留逃生口。 */
-export function showBackToGame(ctrl: UIController): boolean {
+export function showBackToGame(ctrl: SelectorApplicationPort): boolean {
   return ctrl.started && !!ctrl.game.state.activeInit;
 }
 
 /** 全量渲染选择页（Init / GlobalEnhancement 节点图）。initialKind 决定初始聚焦的节点类型。 */
-export function renderSelectorPage(ctrl: UIController, initialKind: SelectorNodeKind = 'init'): void {
+export function renderSelectorPage(ctrl: SelectorApplicationPort, initialKind: SelectorNodeKind = 'init'): void {
   if(!ctrl.beginSelectorNavigation(initialKind))return;
   ctrl.syncOfflineFeedback();
   // 离开世界线后的概览不能被已排队的主题 / 结构刷新重新展开成星图。
   const overviewInitId=initialKind==='init'?ctrl.mountedSelector?.previewedInitId??null:null;
   const preferred=ctrl.gamePagePreference;
-  const legacyContext=createUIContext(
-    ctrl.game,selectorBaseBackgroundView(ctrl.themeProjectionHost()),selectorBasePresentationView(ctrl.themeProjectionHost()),
-    {includeResumedArea:Boolean(ctrl.game.state.activeInit)},
-  );
+  const legacyContext=ctrl.legacyContext();
   const back=showBackToGame(ctrl);
   let replaced=false;
   const mount=(renderer:GamePagePreference)=>{
@@ -60,9 +66,7 @@ export function renderSelectorPage(ctrl: UIController, initialKind: SelectorNode
       ctrl.popovers.retainIfAnchored();
       ctrl.popovers.bind();
       ctrl.selectorPage.bindStage();
-      bindTopBarActions(ctrl.topbarActionHost());
-      bindThemeActions(ctrl.themeActionHost());
-      bindEntityPresentationActions(createEntityPresentationActions(ctrl));
+      ctrl.bindShell();
       if(overviewInitId)ctrl.selectorPage.openInitOverview(overviewInitId,{animate:false});
     });
   };
@@ -79,24 +83,25 @@ export function renderSelectorPage(ctrl: UIController, initialKind: SelectorNode
 }
 
 /** 全量渲染选择页（默认聚焦世界线节点）。 */
-export function renderInitSelect(ctrl: UIController): void {
+export function renderInitSelect(ctrl: SelectorApplicationPort): void {
   renderSelectorPage(ctrl, 'init');
 }
 
 /** 全量渲染选择页（默认聚焦全局强化节点，mid-game 热插拔入口）。 */
-export function renderGlobalEnhancementSelect(ctrl: UIController): void {
+export function renderGlobalEnhancementSelect(ctrl: SelectorApplicationPort): void {
   renderSelectorPage(ctrl, 'global-enh');
 }
 
 const initActionButtons = new WeakSet<HTMLButtonElement>();
 
 /** 绑定世界线详情 CTA：先预览，再确认进入；工作台与中转页局部刷新后补绑。 */
-export function bindDetailActions(ctrl: UIController): void {
+export function bindDetailActions(ctrl: SelectorApplicationPort): void {
   // 详情 CTA 只打开概览；确认按钮才进入（新游戏 / 恢复）。
   ctrl.root.querySelectorAll<HTMLButtonElement>('[data-init]').forEach(button => {
     if (initActionButtons.has(button)) return;
     initActionButtons.add(button);
     button.addEventListener('click', () => {
+      if(!button.isConnected||!ctrl.mountedSelector)return;
       const initId = button.dataset.init!;
       if (!button.hasAttribute('data-init-confirm')) {
         ctrl.selectorPage.openInitOverview(initId);
@@ -170,7 +175,7 @@ export function bindDetailActions(ctrl: UIController): void {
 }
 
 /** 绑定全局强化节点详情 CTA（购买 / 停用）。工作台局部刷新后需重绑。 */
-export function bindGlobalEnhancementDetailActions(ctrl: UIController): void {
+export function bindGlobalEnhancementDetailActions(ctrl: SelectorApplicationPort): void {
   // 购买全局强化
   ctrl.root.querySelectorAll<HTMLButtonElement>('[data-global-enh-purchase]').forEach(button => {
     button.addEventListener('click', () => {
@@ -199,6 +204,7 @@ export function bindGlobalEnhancementDetailActions(ctrl: UIController): void {
   // 停用（热插拔移除）全局强化
   ctrl.root.querySelectorAll<HTMLButtonElement>('[data-global-enh-deactivate]').forEach(button => {
     button.addEventListener('click', () => {
+      if(!button.isConnected||!ctrl.mountedSelector)return;
       const enhId = button.dataset.globalEnhDeactivate!;
       const removed = ctrl.commands.removeEnhancement(enhId);
       if (!removed) {
@@ -218,9 +224,10 @@ export function bindGlobalEnhancementDetailActions(ctrl: UIController): void {
 const selectorCommonRoots = new WeakSet<HTMLElement>();
 
 /** 在稳定 root 委托读档 / 返回游戏，工作台局部替换后无需重绑顶栏。 */
-export function bindSelectorCommonActions(ctrl: UIController): void {
+export function bindSelectorCommonActions(ctrl: SelectorApplicationPort): void {
   if (selectorCommonRoots.has(ctrl.root)) return;
   selectorCommonRoots.add(ctrl.root);
+  ctrl.signal.addEventListener('abort',()=>selectorCommonRoots.delete(ctrl.root),{once:true});
   ctrl.root.addEventListener('click', event => {
     const target = event.target as Element | null;
     if (!ctrl.mountedSelector||!target?.closest('.selector-shell')) return;
@@ -229,6 +236,6 @@ export function bindSelectorCommonActions(ctrl: UIController): void {
       return;
     }
     if (!target.closest('#load-game-init')) return;
-    void handleLoad(ctrl.saveActionPorts());
-  });
+    void ctrl.load();
+  },{signal:ctrl.signal});
 }

@@ -6,9 +6,9 @@ import type { ShopPageOwner } from './shop';
 import type { AreaPageOwner } from './area';
 import type { GachaPageOwner } from './gacha';
 import { bindNextSettingsPage,type NextSettingsMountPort } from '../components/settings/next-settings-page';
-import { bindNextRecordsActions } from '../components/shared/next-records-page';
-import { bindNextDatapackPage,type NextDatapackPorts } from '../components/shared/next-datapack-page';
-import { bindNextSavesPage,type NextSavesPorts } from '../controller/next-saves-actions';
+import type {RecordsPageOwner} from './records';
+import type {DatapackPageOwner} from './datapack';
+import type {SavesPageOwner} from './saves';
 import type { StoryPageOwner } from './story';
 
 interface NextPageAssemblyPort {
@@ -18,10 +18,9 @@ interface NextPageAssemblyPort {
   scrollOwner():string;
   gacha:GachaPageOwner;
   settings():NextSettingsMountPort;
-  recordsContext():UIContext;
-  refreshRecords(parts?:readonly NextPagePart[],reason?:NextPageRefresh['reason']):void;
-  datapack():NextDatapackPorts;
-  saves():NextSavesPorts;
+  records:RecordsPageOwner;
+  datapack:DatapackPageOwner;
+  saves:SavesPageOwner;
   story:StoryPageOwner;
 }
 
@@ -35,9 +34,9 @@ export function createNextPageMounts(p:NextPageAssemblyPort):PageMountRegistry {
     shop:(_scope,root,own)=>p.shop.mount(root,p.scrollOwner(),own),
     'service:inventory':(scope,root)=>p.inventory.mount(root,scope.ownerKey),
     'service:settings':(_scope,root)=>bindNextSettingsPage(root,p.settings()),
-    'service:records':(_scope,root)=>bindNextRecordsActions(root,p.recordsContext,p.refreshRecords),
-    'service:datapack':(_scope,root)=>bindNextDatapackPage(root,p.datapack()),
-    'service:saves':(_scope,root)=>bindNextSavesPage(p.saves(),root),
+    'service:records':(_scope,root)=>p.records.mount(root),
+    'service:datapack':(_scope,root)=>p.datapack.mount(root),
+    'service:saves':(_scope,root)=>p.saves.mount(root),
     story:(_scope,root)=>p.story.mount(root,p.scrollOwner()),
   };
 }
