@@ -4,6 +4,43 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0999-controller-handoff]] | 综合回归与负责人验收入口 |
+| [[ai/plan/task-0998-extension-proof]] | 实际演练四类扩展与删除 |
+| [[ai/plan/task-0997-ownership-review]] | 复算依赖并检查职责是否真正迁出 |
+| [[ai/plan/task-0996-world-authoring]] | 拆解 Runtime Editor 操作并收束文档控制器 |
+| [[ai/plan/task-0995-document-projection]] | 隔离业务投影、分析与预览刷新 |
+| [[ai/plan/task-0994-document-catalog]] | 独立 Story 与 Entry 目录操作 |
+| [[ai/plan/task-0993-document-inspector]] | 拆解属性操作与作者点击分发 |
+| [[ai/plan/task-0992-document-state]] | 迁移文档身份、版本与选区恢复 |
+| [[ai/plan/task-0991-application-shell]] | 清退 UIController 的残余页面知识 |
+| [[ai/plan/task-0990-shell-motion]] | 统一 HUD、主题资源与原生涟漪释放 |
+| [[ai/plan/task-0989-region-owner]] | 将栏目、聊天与局部修补交给活动页面 |
+| [[ai/plan/task-0988-render-schedule]] | 独立更新调度与失效合并 |
+| [[ai/plan/task-0987-host-mount]] | 收回页面构造、绑定和卸载 |
+| [[ai/plan/task-0986-services-owner]] | 迁移系统服务、星图和启动选择入口 |
+| [[ai/plan/task-0985-play-owner]] | 隔离地图与 Gameplay B 的页面生命周期 |
+| [[ai/plan/task-0984-area-owner]] | 让 Area 管理设施、聊天和区域地图 |
+| [[ai/plan/task-0983-story-owner]] | 隔离正式剧情、羁绊和回放展示 |
+| [[ai/plan/task-0982-contacts-owner]] | 迁移通讯录、角色详情与选人 |
+| [[ai/plan/task-0981-gacha-owner]] | 接管抽卡选择、反馈和结果恢复 |
+| [[ai/plan/task-0980-page-registration]] | 收敛页面声明和渲染选择 |
+| [[ai/plan/task-0979-shop-owner]] | 让商店页面和交易会话各自负责 |
+| [[ai/plan/task-0978-inventory-owner]] | 用背包打通第一条页面自治路径 |
+| [[ai/plan/task-0977-editor-detach]] | 清退游戏侧编辑器装配并实测新增工具 |
+| [[ai/plan/task-0976-editor-source]] | 迁移作者来源与运行内容采用通知 |
+| [[ai/plan/task-0975-editor-transition]] | 让工作台独立管理工具切换与浏览恢复 |
+| [[ai/plan/task-0974-editor-host]] | 迁出工作台安装与区域绑定 |
+| [[ai/plan/task-0973-editor-boundary]] | 建立编辑器应用入口并切断控制器互引 |
+| [[ai/plan/task-0972-route-reset]] | 隔离世界线、实例与渲染器切换 |
+| [[ai/plan/task-0971-return-policy]] | 统一返回来源与局部历史的边界 |
+| [[ai/plan/task-0970-route-intents]] | 区分跨页转换与页内选择 |
+| [[ai/plan/task-0969-route-current]] | 建立唯一已提交路由并迁移读写双方 |
+| [[ai/plan/task-0968-route-inventory]] | 盘点跳转写点并固定行为矩阵 |
+| [[ai/plan/task-0967-navigation-proof]] | 贯通拒绝、失败、恢复和成功四条路径 |
+| [[ai/plan/task-0966-navigation-races]] | 拦截迟到导航与重复输入 |
+| [[ai/plan/task-0965-mount-acceptance]] | 让普通工作区与服务页共用挂载确认 |
+| [[ai/plan/task-0964-leave-lifecycle]] | 分开离开检查与最终释放 |
+| [[ai/plan/task-0963-veto-workspace]] | 修复导航被拒后工作区仍被改写 |
 | [[ai/plan/task-0962-architecture-handoff]] | 负责人验收：见 architecture-convergence 证据 |
 | [[ai/plan/task-0961-architecture-regression]] | 负责人验收：见 architecture-convergence 证据 |
 | [[ai/plan/task-0960-architecture-change-cost]] | 负责人验收：见 architecture-convergence 证据 |
