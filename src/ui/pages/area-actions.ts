@@ -22,7 +22,7 @@ export interface AreaActionPort {
   pushTravel(notice:{text:string;owner:string|null;timestamp:number;afterStoryOutput:ChatEntry['afterStoryOutput']}):void;
   refreshPanels(parts:Array<'left'|'center'|'right'>):void;
   refreshChatPanel():void;
-  enterWorkspaceRoute(route:Extract<WorkspaceRoute,{kind:'area'}>):void;
+  enterWorkspaceRoute(route:Extract<WorkspaceRoute,{kind:'area'}>):boolean;
   returnFromAreaWorkspace():boolean;
   returnFromAreaWorkspaceForStory(owner:string|null):boolean;
   render():void;
@@ -65,8 +65,7 @@ export function bindAreaActions(ctrl:AreaActionPort,scope:ParentNode=ctrl.root):
       if (!areaId || ctrl.currentAreaId() !== areaId) return;
       const currentRoute = ctrl.state.workspaceNavigation?.current;
       if (currentRoute?.kind === 'area' && currentRoute.areaId === areaId) return;
-      ctrl.enterWorkspaceRoute({ kind: 'area', areaId });
-      ctrl.render();
+      if(ctrl.enterWorkspaceRoute({ kind: 'area', areaId }))ctrl.render();
     });
   });
   scope.querySelectorAll<HTMLButtonElement>('[data-area-workspace-leave]').forEach(button => {

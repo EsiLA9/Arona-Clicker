@@ -140,7 +140,7 @@ describe('Next area page actual mounted controller',()=>{
       const run=vi.spyOn(scope.motion,'runWave').mockImplementation((_origin,write,owns)=>{
         callback=write;valid=owns;return true;
       });
-      const open=vi.spyOn(ui,'openContactsWorkspace');
+      const open=vi.spyOn(ui.contactsPage,'open');
       scope.origin={x:70,y:120,expiresAt:Date.now()+1000,kind:'scene',mode:'contacts',focusId:''};
       click('[data-workspace-navigation="contacts"]');
       expect(open).toHaveBeenCalledTimes(1);expect(run).toHaveBeenCalledTimes(1);

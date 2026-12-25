@@ -1,12 +1,9 @@
 import type { UIContext } from '../runtime/context';
 import type { NextPagePart, NextPageRefresh } from '../workspace/game-page-contracts';
-import type { AreaMapSession } from '../workspace/area-map-session';
-import type { AreaMapController } from '../workspace/area-map-controller';
 import type { PageMountRegistry } from './mount-registry';
 import type { InventoryPageOwner } from './inventory';
 import type { ShopPageOwner } from './shop';
-import { bindNextAreaActions,type NextAreaIntentPort } from '../controller/controller-actions-next-area';
-import { bindNextAreaMapPositions } from '../components/map/next-area-map-page';
+import type { AreaPageOwner } from './area';
 import type { GachaPageOwner } from './gacha';
 import { bindNextSettingsPage,type NextSettingsMountPort } from '../components/settings/next-settings-page';
 import { bindNextRecordsActions } from '../components/shared/next-records-page';
@@ -17,10 +14,8 @@ import type { StoryPageOwner } from './story';
 interface NextPageAssemblyPort {
   inventory:InventoryPageOwner;
   shop:ShopPageOwner;
-  areaMap:AreaMapController;
+  area:AreaPageOwner;
   scrollOwner():string;
-  areaIntents():NextAreaIntentPort;
-  areaMapSession():AreaMapSession|undefined;
   gacha:GachaPageOwner;
   settings():NextSettingsMountPort;
   recordsContext():UIContext;
@@ -34,8 +29,8 @@ interface NextPageAssemblyPort {
  * request facilities from another page. */
 export function createNextPageMounts(p:NextPageAssemblyPort):PageMountRegistry {
   return {
-    area:(scope,root)=>bindNextAreaActions(p.areaIntents(),root,scope),
-    'area-map':(_scope,root,own)=>{own(bindNextAreaMapPositions(root,p.areaMapSession(),p.scrollOwner()));return p.areaMap.bindMountedNextPage(root);},
+    area:(scope,root)=>p.area.mount(scope,root),
+    'area-map':(_scope,root,own)=>p.area.mountMap(root,p.scrollOwner(),own),
     gacha:(_scope,root,own)=>p.gacha.mount(root,p.scrollOwner(),own),
     shop:(_scope,root,own)=>p.shop.mount(root,p.scrollOwner(),own),
     'service:inventory':(scope,root)=>p.inventory.mount(root,scope.ownerKey),

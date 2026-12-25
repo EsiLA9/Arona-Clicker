@@ -5,11 +5,11 @@ import type { ModalManager } from '../interaction/modal';
 import type { PanelState } from '../workspace/panel-state';
 import type { PlayerState } from '../../arona-clicker/types/state';
 import type { PaymentOptionView } from '../../arona-clicker/services/economy/payment-service';
-import type { CommerceLabels } from './commerce-feedback';
-import { actualCharges, commerceUnknown } from './commerce-feedback';
+import type { CommerceLabels } from '../controller/commerce-feedback';
+import { actualCharges, commerceUnknown } from '../controller/commerce-feedback';
 import { enhPurchaseErrorText } from '../components/shared/errors';
 import { formatEconomyAmount } from '../components/tooltip/economy-format';
-import { nextSpotPortalOrigin } from './next-spot-portal-origin';
+import { nextSpotPortalOrigin } from '../controller/next-spot-portal-origin';
 
 export interface SpotActionPort {
   readonly root:HTMLElement;

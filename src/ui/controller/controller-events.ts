@@ -35,47 +35,7 @@ export function bindEvents(ctrl: UIController): () => void {
       refreshCharacterCollection(ctrl.modal);
     });
   };
-  let storyMovementRefreshQueued = false;
-  let areaStoryQuickRefreshQueued = false;
-  let storyMovementBlocked = ctrl.game.story.isBlockingMovement();
-  const scheduleAreaStoryQuickRefresh = (): void => {
-    if (areaStoryQuickRefreshQueued) return;
-    areaStoryQuickRefreshQueued = true;
-    const surface = ctrl.getCurrentSurfaceToken();
-    queueMicrotask(() => {
-      if (subscriptions.disposed) return;
-      areaStoryQuickRefreshQueued = false;
-      const route = ctrl.panelState.workspaceNavigation?.current;
-      const areaId = ctrl.game.getView().currentAreaId;
-      if(ctrl.started&&ctrl.isNextPlayPageMounted()){
-        ctrl.refreshObservedRegion('area-navigation',surface);return;
-      }
-      if (!ctrl.started || ctrl.panelState.service !== 'game' || ctrl.panelState.workspace
-        || (route?.kind ?? 'game') !== 'game' || !areaId) return;
-      const column = ctrl.root.querySelector<HTMLElement>('[data-column-definition="area-navigation"]');
-      if (!column) return;
-      const expected = ctrl.game.story.getAreaStoryDeliveries(areaId).slice(0, 5).map(delivery => delivery.id ?? delivery.entryId);
-      const actual = [...column.querySelectorAll<HTMLButtonElement>('[data-area-story-quick-enter]')]
-        .map(button => button.dataset.areaStoryQuickEnter ?? '');
-      if (column.dataset.columnBinding !== areaId || expected.length !== actual.length
-        || expected.some((entryId, index) => entryId !== actual[index])) ctrl.refreshObservedRegion('area-navigation', surface);
-    });
-  };
-  // Story 状态事件可能在同一同步结算里成对重入（旧 run replaced → 新 run triggered，
-  // 或完成后即时推送尾巴）。等领域同步栈结束后读取最终锁状态，只在可见门控变化时更新左栏。
-  const scheduleStoryMovementRefresh = (): void => {
-    if (storyMovementRefreshQueued) return;
-    storyMovementRefreshQueued = true;
-    const surface = ctrl.getCurrentSurfaceToken();
-    queueMicrotask(() => {
-      if (subscriptions.disposed) return;
-      storyMovementRefreshQueued = false;
-      const next = ctrl.game.story.isBlockingMovement();
-      if (next === storyMovementBlocked) return;
-      storyMovementBlocked = next;
-      if (ctrl.started) ctrl.refreshObservedRegion('area-navigation', surface);
-    });
-  };
+  const {scheduleAreaStoryQuickRefresh,scheduleStoryMovementRefresh}=ctrl.areaPage.storyRefresh(()=>!subscriptions.disposed);
   subscribe(()=>ctrl.storyPage.bindLifecycle(on,()=>!subscriptions.disposed,scheduleStoryMovementRefresh));
 
   const pendingResources = new Set<string>();
