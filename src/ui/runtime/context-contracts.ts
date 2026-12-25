@@ -20,14 +20,6 @@ export interface PresentationHostStateResult {
  * 不含写入口（mutations / 各命令门面 / 生命周期 / 存档）。
  * 写操作一律由 controller 层经 GameCommands 发起（架构纪律 #4）。
  */
-/**
- * Map 工作区的 UI 临时信息流：Controller 持有真正的 Run 级流实例，
- * 缺失时渲染层只使用 detached View 的基线（无查询与会话观察）。
- */
-export interface MapFlowReader {
-  entriesFor(runId: string, view: import('../../arona-clicker/contracts/runtime/runtime').MapRunWorkspaceView, ctx: UIContext): readonly import('../flow/flow-entry').FlowEntry[];
-}
-
 export interface UIContext extends ViewFormatting {
   next?: ConsumerTheme;
   previewThemeInput?:ThemeConsumerInput;
@@ -41,8 +33,6 @@ export interface UIContext extends ViewFormatting {
   world: GameReadModel['world'];
   view: GameView;
   saveExists: boolean;
-  /** 仅 Map 工作区渲染使用；其他调用方保持缺省。 */
-  mapFlow?: MapFlowReader;
   background: BackgroundView;
   presentation: PresentationView;
   /** 选择页主题投影策略；撤离到重选页时不把运行快照中的当前 Area 叠到 Init 预览上。 */

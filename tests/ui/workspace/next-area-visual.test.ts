@@ -31,7 +31,7 @@ function fixture(extraHooks:Partial<NextVisualHooks>={}){
   }
   register(picA,'/visual-a.png');register(picB,'/visual-b.png');
   const cache=new ConsumerThemeCache();
-  const context=()=>createNextUIContext(game,game.colorSystem.selectThemeInput({viewId:'visual-test',mode:'game',contentRevision:'1',sessionRevision:1}),undefined,undefined,undefined,undefined,cache);
+  const context=()=>createNextUIContext(game,game.colorSystem.selectThemeInput({viewId:'visual-test',mode:'game',contentRevision:'1',sessionRevision:1}),undefined,undefined,undefined,cache);
   const root=document.createElement('div');root.innerHTML=renderNextAreaPage(context(),state,{kind:'area',areaId:area});document.body.append(root);
   const page=root.firstElementChild as HTMLElement;
   const jobs:{url:string,signal:AbortSignal,complete:(ok:boolean)=>void}[]=[];

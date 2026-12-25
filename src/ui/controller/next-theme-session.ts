@@ -17,7 +17,7 @@ import {evaluateControlPatch,nativeStateOnly} from '../presentation/next-control
 import {withRecipePalette, type LabSurfaceDiagnostic} from './theme-lab-draft';
 
 export type ThemeSelector={kind:'init'|'global-enh';id?:string;resumed?:boolean;variant?:string;sceneOnly?:boolean};
-type ContextArgs=[selector?:UIContext['selectorThemePolicy'],map?:UIContext['mapFlow'],override?:Parameters<typeof createNextUIContext>[4]];
+type ContextArgs=[selector?:UIContext['selectorThemePolicy'],override?:Parameters<typeof createNextUIContext>[3]];
 
 /** Theme session owns paint, caches, revision and observers; host supplies current facts and portal ownership. */
 export interface NextThemeSessionHost {
@@ -143,7 +143,7 @@ export class NextThemeSession {
   }
   private prepare(staged?:ModalCandidate,raw=this.readScene()){
     const c=this.host,doc=c.root.ownerDocument, input=withRecipePalette(raw,this.palette);
-    const ctx=createNextUIContext(c.game,input,undefined,undefined,undefined,this.recipe,this.cache), next=ctx.next!;
+    const ctx=createNextUIContext(c.game,input,undefined,undefined,this.recipe,this.cache), next=ctx.next!;
     ctx.previewThemeInput=c.previewInput();
     const diag:LabSurfaceDiagnostic[]=[];
     this.canvas=Array.from(doc.body.children).find(el=>el.id==='ui-background-layer') as HTMLElement|undefined;
@@ -212,7 +212,7 @@ export class NextThemeSession {
     return ids;
   }
   private local(raw:ThemeInput,stamp:{value:string;preview:string},changed:Set<string>,staged?:ModalCandidate){
-    const c=this.host,doc=c.root.ownerDocument,ctx=createNextUIContext(c.game,withRecipePalette(raw,this.palette),undefined,undefined,undefined,this.recipe,this.cache);
+    const c=this.host,doc=c.root.ownerDocument,ctx=createNextUIContext(c.game,withRecipePalette(raw,this.palette),undefined,undefined,this.recipe,this.cache);
     ctx.previewThemeInput=c.previewInput();
     const add=new Map<HTMLElement,ThemePlacement>(),gone=new Set<HTMLElement>(),forced=new Set(this.anchorChanges);
     const seed=(b?:ConsumerBinding)=>{if(b)add.set(b.host,b.placement);};

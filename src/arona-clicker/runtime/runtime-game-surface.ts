@@ -51,7 +51,6 @@ export abstract class RuntimeGameSurface {
         const {duplicate, shards} = game.mutations.acquireCharacter(id, 'story');
         return {duplicate, shards};
       },
-      training: game.variantTraining,
     });
   }
 
@@ -97,10 +96,8 @@ export abstract class RuntimeGameSurface {
   get picService(): GameInstance['picService'] { return this.currentGame.picService; }
   get userThemeService(): GameInstance['userThemeService'] { return this.currentGame.userThemeService; }
   get shopService(): GameInstance['shopService'] { return this.currentGame.shopService; }
-  get operationEntry(): GameInstance['operationEntry'] { return this.currentGame.operationEntry; }
   get mapRun(): GameInstance['mapRun'] { return this.currentGame.mapRun; }
   get variantTranslation(): GameInstance['variantTranslation'] { return this.currentGame.variantTranslation; }
-  get variantTraining(): GameInstance['variantTraining'] { return this.currentGame.variantTraining; }
   get state(): GameInstance['state'] { return this.currentGame.state; }
   getEnhancementPurchaseQuote(id:string){return this.currentGame.getEnhancementPurchaseQuote(id);}
   getRecentCommerce(): ReturnType<GameInstance['getRecentCommerce']> { return this.currentGame.getRecentCommerce(); }
@@ -120,74 +117,12 @@ export abstract class RuntimeGameSurface {
   clearTagResidueByMod(...args: Parameters<GameInstance['clearTagResidueByMod']>): ReturnType<GameInstance['clearTagResidueByMod']> {
     return this.writableGame.clearTagResidueByMod(...args);
   }
-  enterVariantTraining(...args: Parameters<GameInstance['enterVariantTraining']>): ReturnType<GameInstance['enterVariantTraining']> {
-    return this.writableGame.enterVariantTraining(...args);
-  }
   startFieldTrip(...args: Parameters<GameInstance['startFieldTrip']>): ReturnType<GameInstance['startFieldTrip']> { return this.writableGame.startFieldTrip(...args); }
   aimFieldTrip(...args: Parameters<GameInstance['aimFieldTrip']>): ReturnType<GameInstance['aimFieldTrip']> { return this.writableGame.aimFieldTrip(...args); }
   swapFieldTrip(...args: Parameters<GameInstance['swapFieldTrip']>): ReturnType<GameInstance['swapFieldTrip']> { return this.writableGame.swapFieldTrip(...args); }
   advanceFieldTrip(...args: Parameters<GameInstance['advanceFieldTrip']>): ReturnType<GameInstance['advanceFieldTrip']> { return this.writableGame.advanceFieldTrip(...args); }
   abandonFieldTrip(...args: Parameters<GameInstance['abandonFieldTrip']>): ReturnType<GameInstance['abandonFieldTrip']> { return this.writableGame.abandonFieldTrip(...args); }
-  startMap(...args: Parameters<GameInstance['startMap']>): ReturnType<GameInstance['startMap']> {
-    return this.writableGame.startMap(...args);
-  }
-  restartMap(...args: Parameters<GameInstance['restartMap']>): ReturnType<GameInstance['restartMap']> {
-    return this.writableGame.restartMap(...args);
-  }
-  abandonMap(...args: Parameters<GameInstance['abandonMap']>): ReturnType<GameInstance['abandonMap']> {
-    return this.writableGame.abandonMap(...args);
-  }
-  moveMap(...args: Parameters<GameInstance['moveMap']>): ReturnType<GameInstance['moveMap']> {
-    return this.writableGame.moveMap(...args);
-  }
-  completeMapEncounter(...args: Parameters<GameInstance['completeMapEncounter']>): ReturnType<GameInstance['completeMapEncounter']> {
-    return this.writableGame.completeMapEncounter(...args);
-  }
-  purchaseMapShopOffer(...args: Parameters<GameInstance['purchaseMapShopOffer']>): ReturnType<GameInstance['purchaseMapShopOffer']> {
-    return this.writableGame.purchaseMapShopOffer(...args);
-  }
-  leaveMapShop(...args: Parameters<GameInstance['leaveMapShop']>): ReturnType<GameInstance['leaveMapShop']> {
-    return this.writableGame.leaveMapShop(...args);
-  }
-  swapMapPreparedAction(...args: Parameters<GameInstance['swapMapPreparedAction']>): ReturnType<GameInstance['swapMapPreparedAction']> {
-    return this.writableGame.swapMapPreparedAction(...args);
-  }
-  issueMapPlayerCommand(...args: Parameters<GameInstance['issueMapPlayerCommand']>): ReturnType<GameInstance['issueMapPlayerCommand']> {
-    return this.writableGame.issueMapPlayerCommand(...args);
-  }
-  setMapPreparedTarget(...args: Parameters<GameInstance['setMapPreparedTarget']>): ReturnType<GameInstance['setMapPreparedTarget']> {
-    return this.writableGame.setMapPreparedTarget(...args);
-  }
-  setMapPreparedEnemyTarget(...args: Parameters<GameInstance['setMapPreparedEnemyTarget']>): ReturnType<GameInstance['setMapPreparedEnemyTarget']> {
-    return this.writableGame.setMapPreparedEnemyTarget(...args);
-  }
-  setMapPreparedCardTarget(...args: Parameters<GameInstance['setMapPreparedCardTarget']>): ReturnType<GameInstance['setMapPreparedCardTarget']> {
-    return this.writableGame.setMapPreparedCardTarget(...args);
-  }
-  setMapPreparedAdditionalTarget(...args: Parameters<GameInstance['setMapPreparedAdditionalTarget']>): ReturnType<GameInstance['setMapPreparedAdditionalTarget']> {
-    return this.writableGame.setMapPreparedAdditionalTarget(...args);
-  }
-  clearMapActionOverride(...args: Parameters<GameInstance['clearMapActionOverride']>): ReturnType<GameInstance['clearMapActionOverride']> {
-    return this.writableGame.clearMapActionOverride(...args);
-  }
-  setMapAbilityDraft(...args: Parameters<GameInstance['setMapAbilityDraft']>): ReturnType<GameInstance['setMapAbilityDraft']> {
-    return this.writableGame.setMapAbilityDraft(...args);
-  }
-  setMapItemDraft(...args: Parameters<GameInstance['setMapItemDraft']>): ReturnType<GameInstance['setMapItemDraft']> {
-    return this.writableGame.setMapItemDraft(...args);
-  }
-  setMapAbilityAdditionalTarget(...args: Parameters<GameInstance['setMapAbilityAdditionalTarget']>): ReturnType<GameInstance['setMapAbilityAdditionalTarget']> {
-    return this.writableGame.setMapAbilityAdditionalTarget(...args);
-  }
-  setMapItemAdditionalTarget(...args: Parameters<GameInstance['setMapItemAdditionalTarget']>): ReturnType<GameInstance['setMapItemAdditionalTarget']> {
-    return this.writableGame.setMapItemAdditionalTarget(...args);
-  }
-  previewMapEncounterSources(...args: Parameters<GameInstance['previewMapEncounterSources']>): ReturnType<GameInstance['previewMapEncounterSources']> {
-    return this.writableGame.previewMapEncounterSources(...args);
-  }
-  commitMapEncounterRound(...args: Parameters<GameInstance['commitMapEncounterRound']>): ReturnType<GameInstance['commitMapEncounterRound']> {
-    return this.writableGame.commitMapEncounterRound(...args);
-  }
+  endHeldFieldTrip(): ReturnType<GameInstance['endHeldFieldTrip']> { return this.writableGame.endHeldFieldTrip(); }
   getDevLogs(...args: Parameters<GameInstance['getDevLogs']>): ReturnType<GameInstance['getDevLogs']> {
     return this.currentGame.getDevLogs(...args);
   }
@@ -211,9 +146,6 @@ export abstract class RuntimeGameSurface {
   }
   getOperationObservation(...args: Parameters<GameInstance['getOperationObservation']>): ReturnType<GameInstance['getOperationObservation']> {
     return this.currentGame.getOperationObservation(...args);
-  }
-  recordOperationObservation(...args: Parameters<GameInstance['recordOperationObservation']>): ReturnType<GameInstance['recordOperationObservation']> {
-    return this.writableGame.recordOperationObservation(...args);
   }
   getView(...args: Parameters<GameInstance['getView']>): ReturnType<GameInstance['getView']> {
     return this.currentGame.getView(...args);

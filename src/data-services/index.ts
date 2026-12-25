@@ -18,22 +18,10 @@ export { FolderPackSource, ZipPackSource } from './datapack/source';
 export type { Datapack } from './contracts/datapack';
 export type { AreaMapId, AreaMapNodeId, AreaMapDef, AreaMapNodeDef, AreaMapNodeAction, AreaMapEdgeDef } from './contracts/area-map';
 export type {
-  GameplayEncounterEnemyDef,
-  GameplayEncounterItemActionDef,
-  GameplayEncounterCompletionDef,
-  GameplayEncounterDef,
-  GameplayEncounterParticipantDef,
-  GameplayEncounterActionCandidateDef,
-  GameplayMapActionDef,
-  GameplayMapActionResourceCostDef,
-  GameplayMapActionTargetDef,
-  GameplayMapDef,
-  GameplayMapEdgeDef,
-  GameplayMapInitialActorResourceDef,
-  GameplayMapInitialPartyHpDef,
-  GameplayMapInitialTeamResourceDef,
-  GameplayMapNodeDef,
-} from './contracts/gameplay-map';
+  FieldTripMapDef, FieldTripDef, TripLocationDef, TripSceneDef, TripSceneUnitDef,
+  TripUnitDef, TripUnitKind, TripGoal, TripOutcome, TripCardDef, TripTargetDef,
+  TripActionDef, TripEffectKind, TripBuffKind, TripItemDef, TripItemStack, TripFinish,
+} from './contracts/field-trip';
 export type { TagRef } from '../engine/core/tag';
 export { isTagRef, parseTagRef, tagRef } from '../engine/core/tag';
 export type { CharacterData } from './contracts/character-data';

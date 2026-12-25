@@ -42,15 +42,13 @@ export function createNextPageMounts(p:NextPageAssemblyPort):PageMountRegistry {
 }
 
 import type {WorkspaceState} from '../workspace/workspace-state';
-import type {GameplayBPageOwner} from './gameplay-b';
 /** Only pages with an actual departure operation participate. No hooks for a
  * plain page or an independent rendering implementation. */
-export function createWorkspaceDeparture(p:{story:StoryPageOwner;gameplay:GameplayBPageOwner;shop:ShopPageOwner}) {
+export function createWorkspaceDeparture(p:{story:StoryPageOwner;shop:ShopPageOwner}) {
   return {
     mayClose(workspace:WorkspaceState):boolean{return workspace.type!=='story'||p.story.mayCloseWorkspace();},
     stageClose(workspace:WorkspaceState,after:(action:()=>void)=>void):void{
       if(workspace.type==='story')p.story.stageCompletedReplay();
-      else if(workspace.type==='operation')after(()=>p.gameplay.leavingOperation(workspace.runId));
       else if(workspace.type==='shop')p.shop.stageClose(workspace,after);
     },
   };

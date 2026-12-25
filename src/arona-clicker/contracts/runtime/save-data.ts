@@ -4,7 +4,6 @@ import type { PersistedStats } from '../../../engine/contracts/stats';
 import type { StoryCursorCollection } from '../../../engine/contracts/story-cursor';
 import type { PlayerState } from '../../types/state';
 import type { TagOverrideResidue } from '../../state/tag-residue';
-import type { OperationRunSaveSnapshot } from '../operation/operation-save';
 import type { MapCheckpoint } from './field-trip-checkpoint';
 
 /** AronaClicker 产品存档 DTO；数据服务只负责将其作为 JSON 文档保存。 */
@@ -22,7 +21,7 @@ export interface SaveData {
   /** 当前 Registry 不识别的动态 Tag 覆盖；原样保留，供重新启用 mod 后复活。 */
   retained?: TagOverrideResidue;
   /** Optional bounded Gameplay B checkpoint; trusted content is rebuilt from the current Registry. */
-  operationRun?: OperationRunSaveSnapshot;
+  operationRun?: unknown; // historical import rejection only
   /** Optional active MapRun checkpoint; content is rebuilt from the current Registry. */
   mapRun?: MapCheckpoint;
 }

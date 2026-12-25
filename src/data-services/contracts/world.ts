@@ -122,13 +122,9 @@ export interface SpotFunctionalityDef {
   /** 默认 true；为 false 时可在未持有 Spot 时纳入可用功能列表。 */
   requiresOwned?: boolean;
   condition?: ConditionGroup;
-  /** operationEntry 指向旧 Operation Event；mapEntry 单独指向新 Map。 */
-  /** `variantTrainingEntry` always opens the built-in Variant training scene; it accepts no scene ID or custom payload. */
-  kind: 'flow' | 'linearYield' | 'clickYield' | 'parkInit' | 'retireInitRun' | 'gacha' | 'shop' | 'operationEntry' | 'mapEntry' | 'variantTrainingEntry';
+  kind: 'flow' | 'linearYield' | 'clickYield' | 'parkInit' | 'retireInitRun' | 'gacha' | 'shop' | 'mapEntry';
   /** @ref shops */
   shopId?: ShopId;
-  /** operationEntry 的目标关卡；阵容、标题与准入状态由行动入口查询提供。 @ref operationEvents */
-  operationEventId?: string;
   /** mapEntry 的目标地图。 @ref maps */
   mapId?: string;
   /**

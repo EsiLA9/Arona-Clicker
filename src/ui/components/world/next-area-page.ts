@@ -113,7 +113,7 @@ export function facilityFactShape(ctx:UIContext,spot:NextAreaSpot):string {
 export function renderFacilityRow(ctx:UIContext,model:Model,state:Pick<PanelState,'nextAreaSpotId'>,spot:NextAreaSpot,detailsOnly=false):string {
   const e=ctx.escapeHtml, definition=ctx.game.world.spots.get(spot.id);
   const controls=!detailsOnly&&definition&&spot.utilityKnown?renderSpotServiceActions(ctx,definition,true):undefined;
-  const links=[controls?.basic.trim(), controls?.operation, controls?.map].filter(Boolean).join('');
+  const links=[controls?.basic.trim(), controls?.map].filter(Boolean).join('');
   const price=detailsOnly?'':renderPurchase(ctx,spot);
   const output=facilityOutput(ctx,spot);
   const badge=links&&!spot.purchase&&!output?'<b class="next-area-facility-badge">公共服务</b>':'';
@@ -159,7 +159,7 @@ function renderSpotInspector(ctx:UIContext,model:Model,spot:NextAreaSpot):string
   const preview=spot.utilityKnown?ctx.game.spot.getGrowthPreview(spot.id):null;
   const max=spot.utilityKnown?ctx.game.spot.getEffectiveMaxLevel(spot.id):undefined;
   const services=spot.utilityKnown?renderSpotServiceActions(ctx,def,true):undefined;
-  const links=[services?.basic.trim(),services?.operation,services?.map].filter(Boolean).join('');
+  const links=[services?.basic.trim(),services?.map].filter(Boolean).join('');
   const condition=reveal.conditionKnown?renderConditionTree(buildConditionView(unlockCondition(def.revealTriggers)??existenceCondition(def.revealTriggers),{
     nameOf:ctx.nameOf,formatNumber:ctx.formatNumber,style:'ui',evaluate:c=>conditionMet(c,ctx.game)
   }),e,true):'';

@@ -3,6 +3,7 @@
  * Prepare with `npm ci` and `npm run build`, then set ARONA_TEST_CHROME to a native
  * Chrome/Chromium executable and run from the repository root. Use --legacy
  * to exercise refusal, explicit cutover, and preservation of synthetic old data.
+ * Use --field-trip-proof for the new formal Next gameplay-B route and real native-pointer/save proof.
  * Use --playground for the developer-only memory session and real grant button.
  * Use --author-move for the isolated author maintenance/move workflow.
  * Use --proof-story-replay-route for replay rejection and navigation on the mounted player UI.
@@ -30,8 +31,9 @@ const port = Number(process.env.ARONA_TEST_PORT ?? '34619');
 const browser = process.env.ARONA_TEST_CHROME;
 if (!browser) throw new Error('Set ARONA_TEST_CHROME to Chrome or Chromium.');
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid ARONA_TEST_PORT.');
-const gameplayBInputProof=process.argv.includes('--gameplay-b-input-proof');
-const playground = process.argv.includes('--playground') || gameplayBInputProof;
+const fieldTripProof=process.argv.includes('--field-trip-proof');
+if(process.argv.includes('--gameplay-b-input-proof'))throw Error('The legacy AG-1 browser proof was retired. Use --field-trip-proof for the formal Next ruins route.');
+const playground = process.argv.includes('--playground');
 const areaDemo = process.argv.includes('--area-demo');
 const characters = process.argv.includes('--characters');
 const uiOwnership = process.argv.includes('--ui-ownership');
@@ -56,7 +58,7 @@ const author = authorDev || authorProduction;
 const builtGame=process.argv.includes('--built-game');
 if(builtGame && !gameVisualRuntimeProof)throw Error('--built-game requires a normal --game-visual-runtime-proof scenario');
 const dev = (!builtGame && gameVisualRuntimeProof && (process.env.ARONA_AREA_SERVICES_STAGE || process.env.ARONA_CONTACTS_STAGE || process.env.ARONA_FLOW_SCROLL_STAGE || process.env.ARONA_NATIVE_MOTION_STAGE || process.env.ARONA_RENDER_MANAGEMENT_STAGE || process.env.ARONA_INVENTORY_STAGE || process.env.ARONA_SHOP_STAGE || process.env.ARONA_GACHA_STAGE || process.env.ARONA_AREA_MAP_STAGE || process.env.ARONA_ATLAS_STAGE || process.env.ARONA_SETTINGS_STAGE || process.env.ARONA_SYSTEM_STAGE || process.env.ARONA_STORY_STAGE)) || gameVisualResourceProof || themeProof || extraThemeProof || nextTheme || playground || areaDemo || characters || uiOwnership || storyReplayRoute || authorMove || officeDev || authorDev || versionProofDev;
-if ([themeProof, extraThemeProof, playground, areaDemo, characters, uiOwnership, storyReplayRoute, authorMove, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, gamePageRenderersProof, gameVisualRuntimeProof, gameVisualResourceProof, editorTheme, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
+if ([themeProof, extraThemeProof, playground, areaDemo, characters, uiOwnership, storyReplayRoute, authorMove, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, gamePageRenderersProof, gameVisualRuntimeProof, gameVisualResourceProof, editorTheme, fieldTripProof, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
 if (!dev) await access('web-dist/src/ui/index.html');
 await mkdir('.test-artifacts', { recursive: true });
 const origin = 'http://127.0.0.1:' + port;
@@ -1049,9 +1051,9 @@ try {
     assert.equal(uncaughtExceptions,0);
     console.log(JSON.stringify({entry:url, grants:3, variants:2, trained, switchedTo:'HoshinoSwimsuit',
       switchedLevel:'Lv.1', rememberedAfterBack:true, uncaughtExceptions },null,2));
-  } else if(gameplayBInputProof){
-    const {runGameplayBInputProof}=await import('./browser/gameplay-b-input-proof.mjs');
-    await runGameplayBInputProof({send,evaluate,wait,clickVisible,watched}).catch(async error=>{console.error('GAMEPLAY B PAGE:',await evaluate('document.body.innerText.slice(-7000)').catch(String));throw error;});
+  } else if(fieldTripProof){
+    const {runFieldTripProof}=await import('./browser/field-trip-proof.mjs');
+    await runFieldTripProof({send,evaluate,wait,clickVisible,watched,ready,readSave:read}).catch(async error=>{console.error('FIELD TRIP PAGE:',await evaluate('document.body.innerText.slice(-7000)').catch(String));throw error;});
   } else if (playground) {
     assert.equal(await evaluate('Boolean(__ui.workbenchContentRuntime)'), false);
     const databaseNames = () => evaluate('(async () => (await indexedDB.databases()).map(row => row.name))()');

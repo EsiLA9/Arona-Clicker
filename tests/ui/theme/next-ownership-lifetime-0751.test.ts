@@ -24,7 +24,7 @@ function fixture(){
  const input:ThemeInput={display:{viewId:session.viewId,mode:'game',contentRevision:'a',sessionRevision:0},sourceKind:'test',groups:new Map(),issues:[],fieldMaps:[],components:[]};
  vi.spyOn(session,'readScene').mockImplementation(()=>input);session.refresh();
  destroy.push(()=>{session.dispose();root.remove();canvas.remove();document.documentElement.removeAttribute('data-theme-next');});
- const full=()=>collectNextConsumerPlans(root,createNextUIContext(game,input,undefined,undefined,undefined,undefined,new ConsumerThemeCache()),undefined,{root:document.documentElement,canvas,placements:[
+ const full=()=>collectNextConsumerPlans(root,createNextUIContext(game,input,undefined,undefined,undefined,new ConsumerThemeCache()),undefined,{root:document.documentElement,canvas,placements:[
   {host:document.documentElement,hostId:'global',instanceId:'root',intent:'scope',kind:'root',independent:true},
   {host:canvas,hostId:'global',instanceId:'canvas',intent:'canvas',kind:'root',logicalParent:document.documentElement}]});
  function compare(){

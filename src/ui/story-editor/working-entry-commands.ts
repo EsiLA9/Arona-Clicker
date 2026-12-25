@@ -1,5 +1,4 @@
 import { matchesDefinitionTable } from '../../data-services/authoring/definition-catalog';
-import { collectOperationReferences } from '../../data-services/registry/runtime-content-operation-references';
 import { collectDefinitionReferences } from '../../data-services/registry/runtime-content-reference-rules';
 import type { ReferenceEntry } from '../../data-services/registry/runtime-content-reference-types';
 import { readWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
@@ -38,7 +37,7 @@ export async function workingEntryReferenceBlockers(copies: ReadonlyMap<string, 
   }
   const blockers: string[] = [];
   for (const entry of entries) {
-    for (const ref of [...collectDefinitionReferences(entry.ref, entry.value, entries), ...collectOperationReferences(entry.ref, entry.value, entries)]) {
+    for (const ref of collectDefinitionReferences(entry.ref, entry.value, entries)) {
       if (ref.value !== id || !ref.targetKinds?.some(kind => matchesDefinitionTable(kind, table))) continue;
       if (change && ref.targetKinds.some(kind => matchesDefinitionTable(kind, change.table))
         && (entry.ref.definitionKind !== 'passivePools' || change.activation === 'random')) continue;

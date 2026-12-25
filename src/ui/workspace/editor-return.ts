@@ -23,7 +23,6 @@ export interface EditorReturnActions {
   areaAvailable(area:string):boolean;
   activeMap(run:string):boolean;
   mapEntryAvailable(map:string):boolean;
-  activeOperation(run:string):boolean;
   popTheme(theme:string):void;
 }
 
@@ -52,7 +51,6 @@ export function restoreEditorReturn(ctrl: EditorReturnActions, saved?: EditorRet
     || target.kind === 'area' && ctrl.areaAvailable(target.areaId)
     || target.kind === 'map' && ctrl.activeMap(target.runId)
     || target.kind === 'map-entry' && ctrl.mapEntryAvailable(target.mapId)
-    || target.kind === 'operation' && ctrl.activeOperation(target.runId)
     || target.kind === 'area-map' && panel.areaMapSession?.sessionId === target.sessionId));
   ctrl.setTheme(saved && target.kind === 'service' ? saved.serviceTheme : undefined);
   if (saved && valid) {

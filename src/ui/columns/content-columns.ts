@@ -64,11 +64,11 @@ export function createContactsColumn(ctx: UIContext, binding: ContactsColumnBind
     content: `<div class="${ctx.escapeHtml(binding.bodyClassName ?? 'contacts-workspace__list')}" data-scroll-owner="content-region">` + renderContactsTab(ctx, binding.selectedVariantId, binding.chats, binding.getUnread) + '</div>' };
 }
 
-export interface CharacterColumnBinding extends ColumnAppearance { variantId: string | null }
+export interface CharacterColumnBinding extends ColumnAppearance { variantId: string | null; showGear?:boolean }
 export function createCharacterColumn(ctx: UIContext, binding: CharacterColumnBinding): SemanticColumnSpec {
   const refreshBinding = { ...binding, appearance: binding.appearance ? { ...binding.appearance } : undefined, actions: binding.actions ? { ...binding.actions } : undefined };
   return { key: binding.key ?? 'character', definitionId: 'character', bindingKey: binding.variantId ?? '', slot: 'right', hostId: 'rightPanel.character', themeScope: 'right.character', surface: 'panel', scroll: 'content',
     ...binding.appearance, header: heading(ctx, binding, 'right'), onBack: binding.onBack, ...actions(binding),
     semanticRefresh: nextCtx => createCharacterColumn(nextCtx, refreshBinding),
-    content: `<div class="${ctx.escapeHtml(binding.bodyClassName ?? 'contacts-workspace__inspector')}" data-scroll-owner="content-region" data-character-owner="${ctx.escapeHtml(binding.variantId ?? '')}">${renderCharacterPanel(ctx, binding.variantId)}</div>` };
+    content: `<div class="${ctx.escapeHtml(binding.bodyClassName ?? 'contacts-workspace__inspector')}" data-scroll-owner="content-region" data-character-owner="${ctx.escapeHtml(binding.variantId ?? '')}">${renderCharacterPanel(ctx, binding.variantId, binding.showGear!==false)}</div>` };
 }

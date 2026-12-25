@@ -22,7 +22,6 @@ import {createWorkspaceDeparture} from '../pages/assembly';
 import { resetPanelSessionState } from '../workspace/panel-state';
 
 
-import { type VariantTrainingActionPort } from "./controller-actions-variant-training";
 
 import { bindCommerceEntries } from "../pages/gacha-actions";
 
@@ -129,14 +128,12 @@ import { bindTopBarActions,navigateFromTopbar,type TopbarActionPort } from './co
 import { bindThemeActions } from './controller-actions-theme';
 import { bindEntityPresentationActions, createEntityPresentationActions } from './controller-actions-presentation';
 
-import { bindVariantTrainingActions } from './controller-actions-variant-training';
 
 
 import type { GameCommands } from '../../arona-clicker/contracts/index';
 
 import { connectPackConfiguration } from '../../app/pack-configuration';
 
-import { getSpotReveal } from '../components/tooltip/tooltip';
 
 
 import { UISurfaceRuntime, type UISurfaceToken } from '../update/ui-surface';
@@ -200,7 +197,7 @@ export class UIController {
       selector:()=>c.mountedSelector,selectorTheme:()=>c.selectorPage.currentTheme(),theme:()=>c.serviceThemeOverride,setTheme:theme=>{c.serviceThemeOverride=theme;},nextTheme:()=>c.nextTheme,renderer:()=>c.gamePageRenderer,
       editor:{session:()=>c.editor.workbench.session,captureScroll:()=>c.editor.editorView.captureActiveWorkbenchScroll(),stage:()=>c.editor.workbench.stageNavigationLeave(),cancel:()=>c.editor.workbench.cancelNavigationLeave(),commit:()=>c.editor.workbench.commitNavigationLeave(error=>c.editor.editorView.reportWorkbenchCleanup(error)),report:error=>c.editor.editorView.reportWorkbenchCleanup(error),mayLeave:()=>c.editor.workbench.leaveForNavigation(),end:(...args)=>c.endEditorSession(...args),returnActions:()=>c.editorVisit.editorReturnActions()},
       get gacha(){return c.gachaPage;},get system(){return c.systemNavigation;},area:{stageClose:()=>c.areaMaps.stageNavigationClose()},get gameplay(){return c.gameplayPage;},get story(){return c.storyPage;},
-      departure:createWorkspaceDeparture({get story(){return c.storyPage;},get gameplay(){return c.gameplayPage;},get shop(){return c.shopPage;}}),
+      departure:createWorkspaceDeparture({get story(){return c.storyPage;},get shop(){return c.shopPage;}}),
       popTheme:id=>{c.commands.popEphemeralTheme(id);},activateStory:owner=>{c.commands.activateStorySpace(owner);},currentArea:()=>c.game.getView().currentAreaId,
       refreshTheme:()=>c.refreshTheme(),render:()=>c.render(),report:(message,kind)=>c.toast.show(message,kind),
     });
@@ -210,7 +207,7 @@ export class UIController {
   private registerUpdates(executor:UIUpdateExecutor):void{
     // Editor-specific region wins over its column destination; the remaining
     // explicit page registrations are disjoint.
-    for(const owner of [this.editor,this.columnHost,this.areaPage,this.storyPage,this.recordsPage,this.gameplayPage,this.shopPage])owner.registerRegions(executor);
+    for(const owner of [this.editor,this.columnHost,this.areaPage,this.storyPage,this.recordsPage,this.shopPage])owner.registerRegions(executor);
   }
 
 
@@ -230,7 +227,7 @@ export class UIController {
     return new AppearanceRuntime({
       get root(){return c.root;},get game(){return c.game;},get panelState(){return c.panelState;},get pageHost(){return c.pageHost;},get selectorPage(){return c.selectorPage;},
       get commands(){return c.commands;},get modal(){return c.modal;},get toast(){return c.toast;},
-      flow:{entriesFor:(id,view,ctx)=>c.gameplayPage.syncMapFlow(id,view,ctx)},activeEditorTheme:()=>c.activeEditorTheme(),
+      activeEditorTheme:()=>c.activeEditorTheme(),
       previewProjection:()=>c.editor.storyEditor.state.preview?.projection??null,contentRevision:()=>c.host.packs.getRunningPackRevision?.(),
       alive:()=>!c.destroyed,packInteractionBlocked:()=>c.packInteractionBlocked(),motionPending:()=>Boolean(c.screenTransition.pending),cancelMotion:()=>c.screenTransition.cancel(),
       beforeClassic:()=>{if(c.panelState.nextGacha)c.gachaPage.back(false);},
@@ -321,7 +318,7 @@ export class UIController {
       refreshBeforePanels:()=>{if(c.mountedSelector?.renderer==='next'){c.selectorPage.refreshWorkbench();return true;}return c.editor.refreshPanelsBefore()||c.areaPage.refreshPanelsBefore();},
       refreshPartsOwner:panels=>c.shopPage.refreshPanels(panels),refreshColumnsForPanels:panels=>c.columnHost.refreshColumnsForPanels(panels),
       reconcilePageState:()=>c.areaPage.reconcileNextAreaNavigation(),refreshRetainedParts:panels=>c.refreshMountedNextGamePage(undefined,panels),refreshChat:()=>c.refreshChatPanel(),
-      streamLength:()=>c.activeStream().length,restorePageFocus:()=>c.gameplayPage.restoreFocus(),
+      streamLength:()=>c.activeStream().length,restorePageFocus:()=>{},
       reconcileMounted:(workspace=true)=>{if(workspace)c.revealFingerprint=c.computeRevealFingerprint();c.gameplayPage.reconcile();},
       beginSelectorMount:(plan,root)=>c.selectorPage.beginMount(plan,root),releaseSelector:()=>c.selectorPage.releaseMounted(),
       sceneForPage:(page,owner)=>c.sceneForPage(page,owner),paintPortal:(scope,ctx)=>c.pagePortals.paint(scope,ctx),pageMounts:()=>c.pageMounts,
@@ -438,17 +435,6 @@ export class UIController {
     });
   }
 
-  createVariantTrainingActions():VariantTrainingActionPort {
-    const ctrl=this;
-  return {root:ctrl.root,withStyles:(button,open)=>withSurfaceStyles(ctrl,'map',button,open),
-    spot:id=>ctrl.game.world.spots.get(id),currentAreaId:()=>ctrl.game.getView().currentAreaId,
-    utilityKnown:spot=>getSpotReveal(createUIContext(ctrl.game),spot).utilityKnown,
-    functionalities:spot=>ctrl.game.spotFunctionalitySystem.functionalitiesOf(spot,ctrl.game.state),
-    conditionMet:condition=>ctrl.game.conditionSystem.evaluateGroup(condition,ctrl.game.state),
-    enter:(spotId,functionalityId)=>ctrl.commands.enterVariantTraining(spotId,functionalityId),
-    showMap:runId=>{ctrl.panelState.mapEntrySource=undefined;ctrl.enterWorkspaceRoute({kind:'map',runId});ctrl.render();},
-    toast:(...args)=>ctrl.toast.show(...args)};
-}
 
   readonly inventoryPage=this.createInventoryPage();
   private createInventoryPage():InventoryPageOwner{
@@ -568,22 +554,15 @@ export class UIController {
   private createGameplayPage():GameplayBPageOwner {
     const c=this;
     return new GameplayBPageOwner({
-      get root(){return c.root;}, state:()=>c.panelState,read:()=>c.game,
-      get commands(){return c.commands;},get loadSurfaceStyles(){return c.loadSurfaceStyles;},
-      get modal(){return c.modal;},get popovers(){return c.popovers;},get toast(){return c.toast;},
-      context:flow=>createThemedUIContext(c.themeProjectionHost(),undefined,flow),
-      render:()=>c.render(),applyTheme:sync=>c.applyTheme(sync),
-      requestUIUpdate:req=>c.requestUIUpdate(req),flushUIUpdates:()=>c.flushUIUpdates(),
-      getCurrentSurfaceToken:()=>c.getCurrentSurfaceToken(),isSurfaceCurrent:token=>c.isSurfaceCurrent(token),
-      stageNavigation:()=>c.navigation.stageNavigation(),afterNavigationMount:f=>c.afterNavigationMount(f),supersedePendingNavigation:()=>c.navigation.supersedePendingNavigation(),
+      get root(){return c.root;},state:()=>c.panelState,read:()=>c.game,
+      get commands(){return c.commands;},get modal(){return c.modal;},get popovers(){return c.popovers;},get toast(){return c.toast;},
+      context:()=>c.createPanelUIContext(),render:()=>c.render(),
+      stageNavigation:()=>c.navigation.stageNavigation(),afterNavigationMount:f=>c.afterNavigationMount(f),
       enterWorkspaceRoute:r=>c.enterWorkspaceRoute(r),replaceWorkspaceRoute:r=>c.replaceWorkspaceRoute(r),
-      permitWorkspaceRoute:r=>c.navigation.permitWorkspaceRoute(r),applyWorkspaceRoute:(r,replace)=>c.navigation.applyWorkspaceRoute(r,replace),
+      permitWorkspaceRoute:r=>c.navigation.permitWorkspaceRoute(r),applyWorkspaceRoute:(r,replace)=>c.navigation.applyWorkspaceRoute(r,replace),setNavigationTarget:r=>c.navigation.setTarget(r),
       currentWorkspaceRoute:()=>c.currentWorkspaceRoute(),setWorkspaceRouteMirror:r=>c.navigation.setWorkspaceRouteMirror(r),
-      setNavigationTarget:r=>{c.navigation.setTarget(r);},
-      disposeWorkspace:()=>c.disposeWorkspace(),createWorkspaceReturnContext:()=>c.navigation.createWorkspaceReturnContext(),
     });
   }
-  openOperationWorkspace(run:string|(()=>string)){return this.gameplayPage.openOperationWorkspace(run);}
   readonly areaPage=this.createAreaPage();
   get areaMaps(){return this.areaPage.maps;}
   private createAreaPage():AreaPageOwner{
@@ -1413,7 +1392,6 @@ export class UIController {
     bindEntityPresentationActions(createEntityPresentationActions(this));
     this.storyPage.bind(this.root);
     this.inventoryPage.bindLegacy(); this.areaPage.bind();
-    bindVariantTrainingActions(this.createVariantTrainingActions());
     this.savesPage.bind(this.root);
     this.gameplayPage.bind();
   }

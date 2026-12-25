@@ -227,19 +227,8 @@ ${contentDetails()}`);
     }, `已完成游戏内容校验，正在挂载大厅与交互组件。\n${contentDetails()}\n等待首个画面显示后进入游戏。`);
 
     if (gameplayBQuickTestConsoleEnabled) {
-      const [{ applyGameplayBQuickTestMapOperations, mountGameplayBQuickTestConsole }] = await Promise.all([
-        import('./development/gameplay-b-quick-test-console'), loadSurfaceStyles('map'),
-      ]);
-      controller.ownBootstrapCleanup(mountGameplayBQuickTestConsole(() => game.openDevelopmentCommands(), controller.game.mapRun, () => controller.render(), (mapId, operations) => {
-        const run = controller.commands.startMap(mapId);
-        controller.replaceWorkspaceRoute({ kind: 'map', runId: run.runId });
-        const summary = applyGameplayBQuickTestMapOperations(game.mapRun, controller.commands, run.runId, operations);
-        controller.render();
-        return summary;
-      }, () => {
-        controller.enterInit('base:init:schale_office');
-        return game.state.activeInit === 'base:init:schale_office';
-      }));
+      const { mountGameplayBQuickTestConsole } = await import('./development/gameplay-b-quick-test-console');
+      controller.ownBootstrapCleanup(mountGameplayBQuickTestConsole(() => game.openDevelopmentCommands(), () => controller.render()));
       document.body.dataset.gameplayBQuickTest = 'map';
       document.title = `${document.title} · Gameplay B quick test`;
     }

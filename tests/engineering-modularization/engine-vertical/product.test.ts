@@ -123,7 +123,7 @@ it('0576 product: r1/r2/r3 produce 10/13/17; edits, export, refusal and reopen n
     expect(a.game.state.resources[ID.C]).toBe(15);
     const originalA = actualSpot(a,EXPECTED.r1.name,record,COVER_SPOT);
     // Warm the user-facing Map resolver before changing any package.
-    expect(a.game.mapRun.getEntryView(ID.map).name).toBe(EXPECTED.r1.name+'路线');
+    expect(a.game.registry.maps.get(ID.map)?.name).toBe(EXPECTED.r1.name+'路线');
     const originalB = actualSpot(b,EXPECTED.M.name,mainB);
     const r1Query = a.game.openAppliedContentQuery()!;
     const bQuery = b.game.openAppliedContentQuery()!;
@@ -180,7 +180,7 @@ it('0576 product: r1/r2/r3 produce 10/13/17; edits, export, refusal and reopen n
       const changed = await a.game.applySavedConfiguration(adoptedA,[r2],false);
       expect(changed.ok,changed.message).toBe(true);
       appliedR2 = actualSpot(a,EXPECTED.r2.name,record,COVER_SPOT);
-      expect(a.game.mapRun.getEntryView(ID.map).name).toBe(EXPECTED.r2.name+'路线');
+      expect(a.game.registry.maps.get(ID.map)?.name).toBe(EXPECTED.r2.name+'路线');
       expect(appliedR2.adoptionId).not.toBe(originalA.adoptionId);
       // Internal read-cost probe; public consumers use only the installed query.
       expect(a.game['activeBuildReport']?.reads.find(row => row.recordId === record)?.source).toMatchObject({decodes:1});
@@ -217,7 +217,7 @@ it('0576 product: r1/r2/r3 produce 10/13/17; edits, export, refusal and reopen n
     expect(moved.ok,moved.message).toBe(true);
     const appliedR3 = actualSpot(a,EXPECTED.r3.name,record,MOVED_SPOT);
     expect(a.game['activeBuildReport']?.reads.find(row => row.recordId === record)?.source).toMatchObject({decodes:2});
-    expect(a.game.mapRun.getEntryView(ID.map).name).toBe(EXPECTED.r3.name+'路线');
+    expect(a.game.registry.maps.get(ID.map)?.name).toBe(EXPECTED.r3.name+'路线');
     expect(produce(a)).toBe(17);
     expect(a.game.state.resources[ID.X]).toBe(40);
     expect(a.game.state.resources[ID.Q]).toBe(1);
@@ -249,7 +249,7 @@ it('0576 product: r1/r2/r3 produce 10/13/17; edits, export, refusal and reopen n
     const baseOnly = await cold.game.applySavedConfiguration(plan(cold,mainA),[],false);
     expect(baseOnly.ok,baseOnly.message).toBe(true);
     actualSpot(cold,EXPECTED.M.name,mainA);
-    expect(cold.game.mapRun.getEntryView(ID.map).name).toBe(EXPECTED.M.name+'路线');
+    expect(cold.game.registry.maps.get(ID.map)?.name).toBe(EXPECTED.M.name+'路线');
     expect(produce(cold)).toBe(10);
     expect(cold.game.state.resources[ID.X]).toBe(50);
     expect(cold.game.state.resources[ID.Q]).toBe(1);
@@ -423,61 +423,28 @@ it.each([false,true])('0576 product: full quote, first reward and timed restore 
   } finally { for (const item of opened.reverse()) await close(item); }
 },35_000);
 
-it('0576 product: same adopted Map and Operation continue from real saved progress and the original random cursor', async () => {
-  const factory = new IDBFactory();
-  const opened: Product[] = [];
+it('0576 product: the adopted field trip resumes from real saved progress and the original random cursor', async () => {
+  const factory=new IDBFactory(), opened:Product[]=[];
   try {
-    const fresh = await open(factory,'vertical-activity');
-    opened.push(fresh);
-    const main = await importZip(fresh,mainFiles());
-    const extras = await importZip(fresh,activityFiles());
-    const adoption = await fresh.game.applySavedConfiguration(plan(fresh,main,extras),[],true);
-    expect(adoption.ok,adoption.message).toBe(true);
-    expect(fresh.command.startNewGame(ID.init)).toBe(true);
-    const initialMap = fresh.command.startMap(ID.optionalMap);
-    expect(initialMap.party).toEqual([{characterId:'shiroko',variantId:'Shiroko'}]);
-    expect(initialMap.currentNodeId).toBe('entry');
-    const desk = fresh.command.moveMap(initialMap.runId,'desk',initialMap.step);
-    const definitions = fresh.game.operationEntry.getLaunchEntries();
-    expect(definitions).toEqual(expect.arrayContaining([expect.objectContaining({eventId:ID.operation})]));
-    const initial = fresh.game.operationEntry.start(ID.operation,['shiroko']);
-    expect(initial.currentLocationId).toBe(ID.room);
-    const commitOne = {runId:initial.runId,planVersion:initial.planVersion,
-      selections:[{sceneActionId:'record',targetActorIds:[]}],cards:[]};
-    const accepted = fresh.game.operationEntry.commitSceneActionBatch(commitOne);
-    expect(fresh.game.operationEntry.commitSceneActionBatch({...commitOne,purchases:[]})).toMatchObject({
-      operationId:accepted.operationId,replayed:true,
-    });
-    expect(() => fresh.game.operationEntry.commitSceneActionBatch({...commitOne,
-      selections:[{sceneActionId:'copy-alt',targetActorIds:[]}],
-    })).toThrow('StepConflict');
-    const progressed = fresh.game.operationEntry.getSnapshot()!;
-    expect(progressed.eventState.tracks).toEqual({log:1});
-    expect(progressed.playerRouteState.playerCost).toBe(1);
-    expect(progressed.resolutions).toHaveLength(1);
-    await fresh.game.persistProgress();
-    const current = applied(fresh).adoptionId;
-    await close(fresh);
-    const cold = await open(factory,'vertical-activity',false);
-    opened.push(cold);
-    expect(cold.started).toBe('restored');
-    expect(applied(cold).adoptionId).toBe(current);
-    expect(cold.game.mapRun.getSnapshot()).toEqual(desk);
-    expect(cold.game.operationEntry.getSnapshot()).toEqual(progressed);
-    expect(cold.game.operationEntry.commitSceneActionBatch(commitOne)).toMatchObject({
-      operationId:accepted.operationId,replayed:true,
-    });
-    expect(cold.game.operationEntry.getSnapshot()).toEqual(progressed);
-    const end = cold.command.moveMap(initialMap.runId,'exit',desk.step);
-    expect(end.currentNodeId).toBe('exit');
-    cold.game.operationEntry.commitSceneActionBatch({...commitOne,planVersion:progressed.planVersion});
-    const continued = cold.game.operationEntry.getSnapshot()!;
-    expect(continued.eventState.tracks).toEqual({log:2});
-    expect(continued.playerRouteState.playerCost).toBe(0);
-    expect(continued.resolutions).toHaveLength(2);
-    expect(continued.random).toEqual(progressed.random);
+    const fresh=await open(factory,'vertical-activity');opened.push(fresh);
+    const main=await importZip(fresh,mainFiles()), extras=await importZip(fresh,activityFiles());
+    const adoption=await fresh.game.applySavedConfiguration(plan(fresh,main,extras),[],true);
+    expect(adoption.ok,adoption.message).toBe(true);expect(fresh.command.startNewGame(ID.init)).toBe(true);
+    const initial=committed(fresh.command.startFieldTrip(ID.activitySpot,ID.activityEntry,['shiroko'])).result;
+    expect(initial.party.map(({characterId,variantId})=>({characterId,variantId}))).toEqual([{characterId:'shiroko',variantId:'Shiroko'}]);
+    const accepted=committed(fresh.command.advanceFieldTrip(initial.runId,initial.revision));
+    const progressed=accepted.result;
+    expect(fresh.command.advanceFieldTrip(initial.runId,initial.revision)).toMatchObject({status:'committed',operationId:accepted.operationId,replayed:true});
+    expect(fresh.game.mapRun.getFieldTrip()).toEqual(progressed);
+    await fresh.game.persistProgress();const current=applied(fresh).adoptionId;await close(fresh);
+    const cold=await open(factory,'vertical-activity',false);opened.push(cold);
+    expect(cold.started).toBe('restored');expect(applied(cold).adoptionId).toBe(current);
+    expect(cold.game.mapRun.getFieldTrip()).toEqual(progressed);
+    expect(cold.command.advanceFieldTrip(initial.runId,initial.revision)).toMatchObject({status:'committed',operationId:accepted.operationId,replayed:true});
+    const continued=committed(cold.command.advanceFieldTrip(progressed.runId,progressed.revision)).result;
+    expect(continued.round).toBe(progressed.round+1);expect(continued.seed).toBe(progressed.seed);
     expect(cold.game.state.resources[ID.C]).toBe(15);
-  } finally { for (const item of opened.reverse()) await close(item); }
+  } finally { for(const item of opened.reverse()) await close(item); }
 },35_000);
 
 it('0576 product: optional authored map parks on withdrawal, refuses a lookalike, and resumes exact origin after a cold reopen', async () => {
@@ -492,15 +459,15 @@ it('0576 product: optional authored map parks on withdrawal, refuses a lookalike
     const adopted = await fresh.game.applySavedConfiguration(plan(fresh,main,original),[],true);
     expect(adopted.ok,adopted.message).toBe(true);
     expect(fresh.command.startNewGame(ID.init)).toBe(true);
-    const first = fresh.command.startMap(ID.optionalMap);
-    const before = fresh.command.moveMap(first.runId,'desk',first.step);
+    const first=committed(fresh.command.startFieldTrip(ID.activitySpot,ID.activityEntry,['shiroko'])).result;
+    const before=committed(fresh.command.advanceFieldTrip(first.runId,first.revision)).result;
     await fresh.game.persistProgress();
     const prior = currentWorld((await fresh.db.read())!.progress.checkpoint);
     const active = prior.map;
     expect(active.kind).toBe('active');
     const removed = await fresh.game.applySavedConfiguration(plan(fresh,main),[],false);
     expect(removed.ok,removed.message).toBe(true);
-    expect(fresh.game.mapRun.getSnapshot()).toBeNull();
+    expect(fresh.game.mapRun.getFieldTrip()).toBeNull();
     const absent = (await fresh.db.read())!;
     expect(fresh.game.getDevLogs().some(row => row.level === 'warning' && row.message.includes('已保留暂停的地图活动'))).toBe(true);
     const held = currentWorld(absent.progress.checkpoint);
@@ -510,25 +477,25 @@ it('0576 product: optional authored map parks on withdrawal, refuses a lookalike
     const cold = await open(factory,'vertical-parked-map',false);
     opened.push(cold);
     expect(cold.started).toBe('restored');
-    expect(cold.game.mapRun.getSnapshot()).toBeNull();
+    expect(cold.game.mapRun.getFieldTrip()).toBeNull();
     expect(await cold.db.read()).toEqual(absent);
     const reopenedInstance = cold.game.instanceId;
     await cold.game.restoreProgress();
     expect(cold.game.instanceId).not.toBe(reopenedInstance);
     expect(cold.game.getDevLogs().some(row => row.level === 'warning' && row.details?.includes(ID.optionalMap))).toBe(true);
-    expect(cold.game.mapRun.getSnapshot()).toBeNull();
+    expect(cold.game.mapRun.getFieldTrip()).toBeNull();
     expect(await cold.db.read()).toEqual(absent);
     const lookalike = await cold.game.applySavedConfiguration(plan(cold,main,wrongOrigin),[],false);
     expect(lookalike.ok,lookalike.message).toBe(true);
-    expect(cold.game.mapRun.getSnapshot()).toBeNull();
+    expect(cold.game.mapRun.getFieldTrip()).toBeNull();
     expect(currentWorld((await cold.db.read())!.progress.checkpoint).map)
       .toEqual({kind:'held',reason:'changed-content',material:active});
     const recovered = await cold.game.applySavedConfiguration(plan(cold,main,original),[],false);
     expect(recovered.ok,recovered.message).toBe(true);
-    expect(cold.game.mapRun.getSnapshot()).toEqual(before);
+    expect(cold.game.mapRun.getFieldTrip()).toEqual(before);
     expect(currentWorld((await cold.db.read())!.progress.checkpoint).map).toEqual(active);
     expect(cold.game.state.resources[ID.C]).toBe(15);
-    expect(cold.command.moveMap(first.runId,'exit',before.step).currentNodeId).toBe('exit');
+    expect(committed(cold.command.advanceFieldTrip(first.runId,before.revision)).result.revision).toBe(before.revision+1);
   } finally { for (const item of opened.reverse()) await close(item); }
 },35_000);
 
@@ -562,73 +529,28 @@ it('publishes restored Story presentation without starting the paused world cloc
   }
 },35_000);
 
-it('0576 product: an authored terminal Operation with unpaid obligations blocks source withdrawal and cold claim is exact-once', async () => {
-  const factory = new IDBFactory();
-  const opened: Product[] = [];
-  try {
-    const a = await open(factory,'vertical-terminal-operation');
-    opened.push(a);
-    const main = await importZip(a,mainFiles());
-    const activity = await importZip(a,activityFiles(false,true));
+it('0576 terminal field trip keeps its accepted receipt across cold restore without granting account rewards', async () => {
+  const factory=new IDBFactory(), opened:Product[]=[];
+  try{
+    const a=await open(factory,'vertical-terminal-trip');opened.push(a);
+    const main=await importZip(a,mainFiles()),activity=await importZip(a,activityFiles());
     expect(await a.game.applySavedConfiguration(plan(a,main,activity),[],true)).toMatchObject({ok:true});
     expect(a.command.startNewGame(ID.init)).toBe(true);
-    const initial = a.game.operationEntry.start(ID.operation,['shiroko']);
-    const step = (version: number, sceneActionId = 'record') => ({
-      runId:initial.runId,planVersion:version,selections:[{sceneActionId,targetActorIds:[]}],
-    });
-    const first = step(initial.planVersion);
-    expect(a.game.operationEntry.claimOutcomeReward({runId:initial.runId,planVersion:initial.planVersion})).toMatchObject({status:'rejected',reason:'NotTerminal'});
-    a.game.operationEntry.commitSceneActionBatch(first);
-    a.game.operationEntry.commitSceneActionBatch(step(initial.planVersion+1));
-    const last = step(initial.planVersion+2);
-    const result = a.game.operationEntry.commitSceneActionBatch(last);
-    const terminal = a.game.operationEntry.getSnapshot()!;
-    expect(terminal).toMatchObject({status:'success',eventState:{tracks:{log:3}},playerRouteState:{playerCost:0},rewardClaim:null});
-    expect(() => a.game.operationEntry.commitSceneActionBatch(first)).toThrow('StepExpired');
-    expect(() => a.game.operationEntry.commitSceneActionBatch(step(last.planVersion,'copy-alt'))).toThrow('StepConflict');
-    await a.game.persistProgress();
-    const prior = (await a.db.read())!;
-    expect(currentWorld(prior.progress.checkpoint).operation).toMatchObject({kind:'terminal',data:{run:{rewardClaim:null,lastAccepted:{operationId:result.operationId}}}});
-    const beforeCredit = a.game.state.resources[ID.operationReward] ?? 0;
-    const refusal = await a.game.applySavedConfiguration(plan(a,main),[],false);
-    expect(refusal.ok).toBe(false);
-    expect(await a.db.read()).toEqual(prior);
-    expect(a.game.operationEntry.getSnapshot()).toEqual(terminal);
-    expect(a.game.state.resources[ID.operationReward] ?? 0).toBe(beforeCredit);
-    await close(a);
-    const cold = await open(factory,'vertical-terminal-operation',false);
-    opened.push(cold);
-    expect(cold.started).toBe('restored');
-    expect(cold.game.operationEntry.commitSceneActionBatch(last)).toMatchObject({operationId:result.operationId,replayed:true});
-    expect(cold.game.operationEntry.getSnapshot()).toEqual(terminal);
-    const claim = {runId:terminal.runId,planVersion:terminal.planVersion};
-    const credits: [number,number][] = [];
-    const stop = cold.game.eventBus.observe('resourceChanged',e => {
-      if (e.resource === ID.operationReward) credits.push([e.oldValue,e.newValue]);
-    });
-    const won = committed(cold.game.operationEntry.claimOutcomeReward(claim));
-    expect(won.result).toMatchObject({terminalKind:'success',award:{rawBefore:beforeCredit,rawAfter:beforeCredit+7}});
-    expect(cold.game.operationEntry.claimOutcomeReward(claim)).toMatchObject({status:'committed',operationId:won.operationId,replayed:true});
-    expect(cold.game.operationEntry.claimOutcomeReward({...claim,planVersion:claim.planVersion+1})).toMatchObject({
-      status:'rejected',reason:'AlreadyClaimed',detail:{operationId:won.operationId},
-    });
-    stop();
-    expect(credits).toEqual([[beforeCredit,beforeCredit+7]]);
-    await cold.game.persistProgress();
-    expect(currentWorld((await cold.db.read())!.progress.checkpoint).operation).toMatchObject({
-      kind:'terminal',data:{run:{rewardClaim:{operationId:won.operationId}}},
-    });
-    await close(cold);
-    const paid = await open(factory,'vertical-terminal-operation',false);
-    opened.push(paid);
-    expect(paid.started).toBe('restored');
-    expect(paid.game.operationEntry.claimOutcomeReward(claim)).toMatchObject({status:'committed',operationId:won.operationId,replayed:true});
-    expect(paid.game.state.resources[ID.operationReward]).toBe(beforeCredit+7);
-    expect(paid.game.state.resources[ID.C]).toBe(15);
-  } finally { for (const item of opened.reverse()) await close(item); }
+    const entry=committed(a.command.startFieldTrip(ID.activitySpot,ID.activityEntry,['shiroko'])).result;
+    let run=entry, prior=entry, accepted:ReturnType<typeof a.command.advanceFieldTrip>|undefined;
+    const before=a.game.state.resources['base:resource:credit']??0;
+    for(let i=0;i<4;i++){prior=run;accepted=a.command.advanceFieldTrip(prior.runId,prior.revision);run=committed(accepted).result;}
+    expect(run.status).toBe('success');
+    await a.game.persistProgress();await close(a);
+    const cold=await open(factory,'vertical-terminal-trip',false);opened.push(cold);
+    expect(cold.started).toBe('restored');expect(cold.game.mapRun.getFieldTrip()).toEqual(run);
+    expect(cold.command.advanceFieldTrip(prior.runId,prior.revision)).toMatchObject({status:'committed',operationId:committed(accepted!).operationId,replayed:true});
+    expect(cold.game.state.resources['base:resource:credit']??0).toBe(before);
+    expect(cold.game.state.resources[ID.C]).toBe(15);
+  }finally{for(const item of opened.reverse())await close(item)}
 },35_000);
 
-it('0576 P5: runs one uninterrupted world through payment, timed gain, Operation hold, cover adoption and withdrawal', async () => {
+it('0576 P5: runs one uninterrupted world through payment, timed gain, MapRun hold, cover adoption and withdrawal', async () => {
   const factory = new IDBFactory();
   const opened: Product[] = [];
   try {
@@ -638,7 +560,7 @@ it('0576 P5: runs one uninterrupted world through payment, timed gain, Operation
     opened.push(b);
     const mainA = await importZip(a,mainFiles({authorVoucher:true}));
     const mainB = await importZip(b,mainFiles());
-    const v = await importZip(a,activityFiles(false,true));
+    const v = await importZip(a,activityFiles());
     const zipO = await importZip(a,coverFiles('r3'));
     const authored = await a.game.createAuthorEditingPack(zipO);
     expect(authored.ok).toBe(true);
@@ -665,32 +587,26 @@ it('0576 P5: runs one uninterrupted world through payment, timed gain, Operation
     expect(before.effects.rows).toMatchObject([{remainingFrames:1}]);
 
     expect(await a.game.applySavedConfiguration(plan(a,mainA,v),[],false)).toMatchObject({ok:true});
-    const started = a.game.operationEntry.start(ID.operation,['shiroko']);
-    const request = {runId:started.runId,planVersion:started.planVersion,selections:[{sceneActionId:'record',targetActorIds:[]}]};
-    const stored = a.game.operationEntry.commitSceneActionBatch(request);
-    const activeRun = a.game.operationEntry.getSnapshot()!;
+    const started=committed(a.command.startFieldTrip(ID.activitySpot,ID.activityEntry,['shiroko'])).result;
+    const stored=committed(a.command.advanceFieldTrip(started.runId,started.revision));
+    const activeRun=stored.result;
     await a.game.persistProgress();
-    const active = currentWorld((await a.db.read())!.progress.checkpoint).operation;
+    const active=currentWorld((await a.db.read())!.progress.checkpoint).map;
     expect(active.kind).toBe('active');
     expect(await a.game.applySavedConfiguration(plan(a,mainA),[],false)).toMatchObject({ok:true});
-    expect(a.game.operationEntry.getSnapshot()).toBeNull();
-    expect(currentWorld((await a.db.read())!.progress.checkpoint).operation).toEqual({kind:'held',reason:'missing-content',material:active});
-    const later = await a.game.advance(3);
+    expect(a.game.mapRun.getFieldTrip()).toBeNull();
+    expect(currentWorld((await a.db.read())!.progress.checkpoint).map).toEqual({kind:'held',reason:'missing-content',material:active});
+    const later=await a.game.advance(3);
     expect(later.totals).toContainEqual({resource:ID.X,actual:35});
     expect(ledger(a)).toEqual([5,65,7,1,0]);
-    expect(a.game.operationEntry.getSnapshot()).toBeNull();
-
+    expect(a.game.mapRun.getFieldTrip()).toBeNull();
     expect(await a.game.applySavedConfiguration(plan(a,mainA,v),[],false)).toMatchObject({ok:true});
-    expect(a.game.operationEntry.getSnapshot()).toEqual(activeRun);
-    expect(a.game.operationEntry.commitSceneActionBatch(request)).toMatchObject({operationId:stored.operationId,replayed:true});
-    for (const offset of [1,2]) a.game.operationEntry.commitSceneActionBatch({...request,planVersion:request.planVersion+offset});
-    const done = a.game.operationEntry.getSnapshot()!;
-    expect(done).toMatchObject({status:'success',eventState:{tracks:{log:3}},random:activeRun.random});
-    const claim = {runId:done.runId,planVersion:done.planVersion};
-    const credit = committed(a.game.operationEntry.claimOutcomeReward(claim));
-    expect(credit.result.award.rawAfter).toBe(credit.result.award.rawBefore+7);
+    expect(a.game.mapRun.getFieldTrip()).toEqual(activeRun);
+    expect(a.command.advanceFieldTrip(started.runId,started.revision)).toMatchObject({status:'committed',operationId:stored.operationId,replayed:true});
+    let done=activeRun;
+    for(let i=0;i<3;i++)done=committed(a.command.advanceFieldTrip(done.runId,done.revision)).result;
+    expect(done.status).toBe('success');
     expect(ledger(a)).toEqual([5,65,7,1,0]);
-
     expect(await a.game.applySavedConfiguration(plan(a,mainA,v,o),[r3],false)).toMatchObject({ok:true});
     expect(actualSpot(a,EXPECTED.r3.name,o,MOVED_SPOT).adoptionId).not.toBe(originalB.adoptionId);
     expect(production(a)).toBe(17);
@@ -706,7 +622,7 @@ it('0576 P5: runs one uninterrupted world through payment, timed gain, Operation
     const final = currentWorld((await a.db.read())!.progress.checkpoint);
     expect(final.worldProgressId).toBe(before.worldProgressId);
     expect(final.effects.rows).toEqual([]);
-    expect(final.operation).toMatchObject({kind:'terminal',data:{run:{rewardClaim:{operationId:credit.operationId}}}});
+    expect(final.map).toMatchObject({kind:'terminal',data:{run:{status:'success'}}});
   } finally { for (const item of opened.reverse()) await close(item); }
 },35_000);
 

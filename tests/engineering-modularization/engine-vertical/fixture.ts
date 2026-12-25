@@ -1,5 +1,5 @@
 import { jsonArchiveEntry, writeZipArchive, type ArchiveEntry } from '../../../src/data-services/archive/archive-writer';
-import type { GameplayMapDef } from '../../../src/data-services/contracts/gameplay-map';
+import type { FieldTripMapDef } from '../../../src/data-services/contracts/field-trip';
 import type { Datapack } from '../../../src/data-services/contracts/datapack';
 import type { StoryDef } from '../../../src/data-services/contracts/story';
 import type { ActiveStoryEntry } from '../../../src/data-services/contracts/story-entry';
@@ -16,8 +16,7 @@ const V = 'vertical-activity';
 export const ID = {
   M: M + '@1', O: O + '@1', V: V + '@1',
   map: M + ':map:walk', optionalMap: V + ':map:side-desk',
-  operation: V + ':operation-event:relay', operationReward:'base:resource:credit', room: V + ':operation-location:relay',
-  turn: V + ':operation-action:record', profile: V + ':student-operation-profile:shiroko',
+  activitySpot: V + ':spot:expedition', activityEntry: 'depart',
   init: M + ':init:archive', area: M + ':area:reading-room', J: M + ':init:reserve',
   spot: M + ':spot:sorter', X: M + ':resource:paper', C: M + ':resource:stamp',
   P: M + ':resource:first-letter', Q: M + ':resource:production-mark',
@@ -84,13 +83,17 @@ function packFiles(modName: string, documents: readonly [string, Partial<Datapac
   ];
 }
 
-function map(id: string, name: string, initialPlayerCost: number): GameplayMapDef {
+function map(id: string, name: string, startingEnergy: number): FieldTripMapDef {
   return {
-    id, name, executionContractId:'AG-1', resumeVersion:1,
-    startNodeId:'entry', exitNodeIds:['exit'], partyCharacterIds:['shiroko'],
-    initialPartyHp:[{characterId:'shiroko',initialHp:10,maxHp:10}], initialPlayerCost,
-    nodes:[{id:'entry',title:'进门'},{id:'desk',title:'随手翻阅'},{id:'exit',title:'离开'}],
-    edges:[{fromNodeId:'entry',toNodeId:'desk'},{fromNodeId:'desk',toNodeId:'exit'}],
+    id, name, resumeVersion: 1,
+    fieldTrip: {
+      party: { unit: {kind:'student',hp:12,sCost:startingEnergy,capacity:6}, cardIds:['prepare'] },
+      cards:[{id:'prepare',name:'准备',kind:'normal',target:{kind:'owner',retarget:false},cost:0,actions:[{type:'recover',target:'self',resource:'sCost',amount:1}]}],
+      locations:[{id:'archive',name:'交接档案',scenes:[
+        {id:'entry',name:'进门',objective:'整理三轮',line:'开始整理。',themes:[],units:[],goal:{kind:'rest',limit:3}},
+        {id:'exit',name:'结束',objective:'返回',line:'档案整理完毕。',themes:[],units:[],goal:{kind:'end'}},
+      ]}],
+    },
   };
 }
 
@@ -149,37 +152,11 @@ export function coverFiles(edition: 'r1'|'r2'|'r3'|'invalid' = 'r1'): ArchiveEnt
   ], {dependencies:[M],fill:'#7bc7ff',includeDraft:true});
 }
 
-export function activityFiles(wrongOrigin = false, withTerminalReward = false): ArchiveEntry[] {
+export function activityFiles(wrongOrigin = false): ArchiveEntry[] {
   return packFiles(V, [
-    ['world/optional-walk.json', {maps:[map(ID.optionalMap,'交接路线',wrongOrigin ? 4 : 3)]}],
-    ['activity/relay.json', {operationEvents:[{
-      id:ID.operation, title:'交接档案', description:'依序登记接收的档案。',
-      initId:ID.init, resumeVersion:1, locationIds:[ID.room], initialLocationId:ID.room, maxLocationVisits:2,
-      tracks:[{id:'log',initial:0,min:0,max:3}], factIds:[], knownFactIds:[], itemIds:[], heldItemIds:[],
-      actors:[{id:'desk',type:'environment',hp:{initial:1,min:0,max:1}},
-        {id:'assistant',type:'student',hp:{initial:5,min:0,max:5}}],
-      participants:[{actorId:'desk',kind:'environment',candidateActionIds:[]},
-        {actorId:'assistant',kind:'student',profileId:ID.profile}],
-      playerRouteState:{playerCost:withTerminalReward ? 3 : 2}, randomSeed:572,
-      ...(withTerminalReward && {
-        objectives:[{id:'finish',description:'整个交接任务需要三次登记',kind:'primary' as const,
-          predicate:{kind:'track' as const,trackId:'log',operator:'gte' as const,value:3}}],
-        rewards:{success:{kind:'resource' as const,resourceId:ID.operationReward,amount:7}},
-      }),
-    }]}],
-    ['activity/venue.json',{operationLocations:[{
-      id:ID.room, stage:'scene',enabledActionIds:[],combinationRules:[], routeEdges:[],
-      objectives:[{id:'work',description:'记录三份档案',kind:'primary',predicate:{kind:'track',trackId:'log',operator:'gte',value:3}}],
-      actionMode:'global',sceneActions:['record','copy-alt'].map(id => ({
-        id,actionId:ID.turn,scope:'global' as const,playerCost:1,performerPolicy:'none' as const,
-      })),
-    }]}],
-    ['activity/student.json',{studentOperationProfiles:[{
-      id:ID.profile,characterId:'shiroko',candidateActionIds:[],actionPriorityIds:[],capabilityIds:[],reasonIds:[],
-    }]}],
-    ['activity/actions.json',{operationActions:[{
-      id:ID.turn,title:'登记一次',allowedParticipantKinds:['environment'],requiredCapabilityIds:[],reasonIds:[],tagIds:[],
-      target:{kind:'none'},effects:[{kind:'eventTrackDelta',trackId:'log',amount:wrongOrigin ? 2 : 1}],
+    ['world/optional-walk.json', {maps:[map(ID.optionalMap,'交接路线',wrongOrigin ? 4 : 3)],spots:[{
+      id:ID.activitySpot,areaId:ID.area,name:'交接任务',description:'走完后返回阅卷台。',tags:[],purchaseOptions:[],
+      functionalities:[{id:ID.activityEntry,kind:'mapEntry',mapId:ID.optionalMap,requiresOwned:false}],
     }]}],
   ],{dependencies:[M],fill:'#5e888f',version:wrongOrigin ? '2' : '1'});
 }

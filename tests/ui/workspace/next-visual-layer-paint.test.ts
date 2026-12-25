@@ -16,7 +16,7 @@ function fixture(){
   const game=new GameInstance();game.init([structuredClone(defaultDatapack)]);game.inits.startNewGame('base:init:schale_office');
   game.storyService.resetPlayback();
   const input=game.colorSystem.selectThemeInput({viewId:'test-layer-paint',mode:'game',contentRevision:'1',sessionRevision:1});
-  const ctx=createNextUIContext(game,input,undefined,undefined,undefined,undefined,new ConsumerThemeCache());
+  const ctx=createNextUIContext(game,input,undefined,undefined,undefined,new ConsumerThemeCache());
   const stack=(layers:NextVisualLayer[],extra:Partial<NextVisualStack>={}):NextVisualStack=>({
     part:'area-cover',entity:{kind:'area',id:areaId},source:'cover',hostId:'left.panel',opacity:.5,cleared:false,layers,issues:[],...extra,
   });

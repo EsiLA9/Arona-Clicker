@@ -19,17 +19,9 @@ import type { GachaPoolDef } from '../contracts/gacha-pool';
 import type { ColorEquipmentDef, ColorGroupDef, ThemeDesignDef } from '../contracts/color';
 import type { FavoriteItemDef, GearConfigDef, GearDef, TraitDef, UniqueWeaponDef } from '../contracts/character-progression-def';
 import type { ShopDef } from '../contracts/shop';
-import type {
-  OperationActionDef,
-  OperationCardPoolDef,
-  OperationEventContentDef,
-  OperationLocationDef,
-  OperationStrategyProfileDef,
-  StudentOperationProfileDef,
-} from '../contracts/operation';
 import type { PaymentOptionDef } from '../contracts/cost';
 import type { EntityPresentationDef } from '../contracts/entity-presentation';
-import type { GameplayMapDef } from '../contracts/gameplay-map';
+import type { FieldTripMapDef } from '../contracts/field-trip';
 import type { AreaMapDef } from '../contracts/area-map';
 import { validateAreaMapReferences, validateAreaMapShapes } from './area-map-validation';
 import { prepareStoryDefinition } from './registry-story-mutation';
@@ -570,7 +562,7 @@ export class Registry {
   get gachaPools(): ReadonlyMap<string, GachaPoolDef> { return this.data._gachaPools; }
   get shops(): ReadonlyMap<string, ShopDef> { return this.data._shops; }
   /** Gameplay B Map definitions (MapId → Def). */
-  get maps(): ReadonlyMap<string, GameplayMapDef> { return this.data._maps; }
+  get maps(): ReadonlyMap<string, FieldTripMapDef> { return this.data._maps; }
   get areaMaps(): ReadonlyMap<string, AreaMapDef> { return this.data._areaMaps; }
 
   /** Finalize after all enabled packs are loaded; load/validate alone only prove local shape. */
@@ -605,12 +597,6 @@ export class Registry {
   get colorEquipments(): ReadonlyMap<string, ColorEquipmentDef> { return this.data._colorEquipments; }
   /** 实体配色设计表（DesignId → Def）。 */
   get themeDesigns(): ReadonlyMap<string, ThemeDesignDef> { return this.data._themeDesigns; }
-  get operationEvents(): ReadonlyMap<string, OperationEventContentDef> { return this.data._operationEvents; }
-  get operationLocations(): ReadonlyMap<string, OperationLocationDef> { return this.data._operationLocations; }
-  get operationActions(): ReadonlyMap<string, OperationActionDef> { return this.data._operationActions; }
-  get studentOperationProfiles(): ReadonlyMap<string, StudentOperationProfileDef> { return this.data._studentOperationProfiles; }
-  get operationStrategyProfiles(): ReadonlyMap<string, OperationStrategyProfileDef> { return this.data._operationStrategyProfiles; }
-  get operationCardPools(): ReadonlyMap<string, OperationCardPoolDef> { return this.data._operationCardPools; }
   /** 好感数值配置（数据包声明；未声明返回 undefined = 引擎内置阶梯）。 */
   get affectionConfig(): AffectionConfigDef | undefined { return this.data._affectionConfig; }
 
@@ -780,7 +766,6 @@ export class Registry {
           throw new RegistryError(`Spot ${spot.id} 的 shop Function ${functionality.id} 引用了未定义的 Shop "${functionality.shopId ?? ''}"`);
         }
       }
-      this.validateSpotOperationEntryRefs(spot);
       this.validateSpotMapEntryRefs(spot);
     }
     for (const shop of this.data._shops.values()) {
@@ -1066,16 +1051,7 @@ export class Registry {
       initIds: new Set(this.data._inits.keys()),
       areaIds: new Set(this.data._areas.keys()),
     });
-    this.validateSpotOperationEntryRefs(spot);
     this.validateSpotMapEntryRefs(spot);
-  }
-
-  private validateSpotOperationEntryRefs(spot: SpotDef): void {
-    for (const fn of spot.functionalities ?? []) {
-      if (fn.kind === 'operationEntry' && (!fn.operationEventId || !this.data._operationEvents.has(fn.operationEventId))) {
-        throw new RegistryError(`Spot ${spot.id} 的 operationEntry Function ${fn.id} 引用了未定义的 OperationEvent "${fn.operationEventId ?? ''}"`);
-      }
-    }
   }
 
   private validateSpotMapEntryRefs(spot: SpotDef): void {
@@ -1235,11 +1211,6 @@ export class Registry {
       itemTypes: new Map(Array.from(this.data._items, ([id, item]) => [id, item.type] as const)),
       gearIds:new Set(this.gears.keys()),
       skillIds:new Set([...this.characterVariants.values()].flatMap(variant=>(variant.progression?.skills??[]).map(skill=>skill.id))),
-      locations: this.data._operationLocations,
-      actions: this.data._operationActions,
-      profiles: this.data._studentOperationProfiles,
-      strategyProfiles: this.data._operationStrategyProfiles,
-      cardPools: this.data._operationCardPools,
     });
   }
 

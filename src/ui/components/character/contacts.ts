@@ -282,7 +282,7 @@ function renderConversationFlow(
 }
 
 /** 右栏：角色培养面板。 */
-export function renderCharacterPanel(ctx: UIContext, variantId: string | null): string {
+export function renderCharacterPanel(ctx: UIContext, variantId: string | null, showGear=true): string {
   if (!variantId || !ctx.game.rosterSystem.isOwned(ctx.game.state, variantId)) {
     return '<div class="char-panel-empty"><p>未选择学生。</p></div>';
   }
@@ -294,7 +294,7 @@ export function renderCharacterPanel(ctx: UIContext, variantId: string | null): 
   const entry = game.rosterSystem.getOwned(game.state, variantId)!;
 
   const gearView = game.gearSystem.viewOf(game.state, variantId);
-  const gearHtml = gearView.length
+  const gearHtml = showGear && gearView.length
     ? `<h4>装备</h4><div class="gear-slots">${gearView.map(slot => renderGearSlotCard(ctx, variantId, slot)).join('')}</div>`
     : '';
 
@@ -373,7 +373,7 @@ function renderEquipmentOption(ctx: UIContext, def: import('../../../data-servic
  * 装备槽卡片（三态）：空槽显示装配消耗；已装配显示等级/经验与经验材料；
  * 满级显示升 tier 消耗。BA 本体无取下，故不渲染卸下按钮。
  */
-function renderGearSlotCard(ctx: UIContext, variantId: string, slot: GearSlotView): string {
+export function renderGearSlotCard(ctx: UIContext, variantId: string, slot: GearSlotView): string {
   const title = `${GEAR_KIND_LABEL[slot.kind] ?? slot.kind} · ${ctx.escapeHtml(slot.gearName)}`;
   const variantAttr = ctx.escapeHtml(variantId);
   if (!slot.equipped) {

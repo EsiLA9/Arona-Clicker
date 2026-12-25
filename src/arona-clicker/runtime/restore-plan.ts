@@ -226,7 +226,7 @@ function prepareSession<P>(
   if (availability.kind === 'matching' && verdict.status === 'prepared') {
     return { slot: material, plan: Object.freeze({ kind: 'prepared', data: verdict.data }) };
   }
-  if (availability.kind !== 'matching' && verdict.status === 'isolated') {
+  if (verdict.status === 'isolated' && (availability.kind !== 'matching'||material.data.format==='map-run-v2')) {
     const reason = availability.kind === 'missing' ? 'missing-content' : 'changed-content';
     holds.push(Object.freeze({ domain, initId: world.initId, worldProgressId: world.worldProgressId, key: material.binding.key, reason }));
     return { slot: Object.freeze({ kind: 'held', reason, material }), plan: Object.freeze({ kind: 'held' }) };

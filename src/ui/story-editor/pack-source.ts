@@ -122,8 +122,6 @@ export function storyPackCatalog(packs: readonly Datapack[]): ContentCatalogQuer
     pics: index(pack => pack.pics, id),
     gachaPools: index(pack => pack.gachaPools, id),
     shops: index(pack => pack.shops, id),
-    operationEvents: index(pack => pack.operationEvents, id),
-    studentOperationProfiles: index(pack => pack.studentOperationProfiles, id),
     colorGroups: index(pack => pack.colorGroups, id),
     themeDesigns: index(pack => pack.themeDesigns, id),
     colorEquipments: index(pack => pack.colorEquipments, id),

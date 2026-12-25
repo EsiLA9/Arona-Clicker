@@ -16,7 +16,7 @@ import type { StoryAuthoringPreviewProjection } from '../../arona-clicker/contra
 import type { ThemeInput } from '../../arona-clicker/contracts/presentation/theme-input';
 import type { LabSurfaceDiagnostic } from './theme-lab-draft';
 
-type ContextArgs=[selectorThemePolicy?:Parameters<typeof createUIContext>[3],mapFlow?:Parameters<typeof createUIContext>[4],viewOverride?:Parameters<typeof createUIContext>[5]];
+type ContextArgs=[selectorThemePolicy?:Parameters<typeof createUIContext>[3],viewOverride?:Parameters<typeof createUIContext>[4]];
 interface EditorThemeProjection {
   readonly controlSelection:{readonly selection:'initial'|'scene'|'color-group'|'custom';readonly groupId?:string;readonly label:string;readonly hasCustom:boolean};
   resolve():ResolvedTheme;
@@ -237,16 +237,16 @@ export function presentationView(ctrl: ThemeProjectionHost) {
 }
 
 export function createThemedUIContext(ctrl: ThemeProjectionHost, ...options: [
-  selectorThemePolicy?: Parameters<typeof createUIContext>[3], mapFlow?: Parameters<typeof createUIContext>[4],
-  viewOverride?: Parameters<typeof createUIContext>[5],
+  selectorThemePolicy?: Parameters<typeof createUIContext>[3],
+  viewOverride?: Parameters<typeof createUIContext>[4],
 ]): UIContext {
   if(ctrl.gamePageRenderer==='next')return ctrl.createNextGamePageContext(...options);
   if(ctrl.nextTheme)return ctrl.themeSession.context(undefined,...options);
   return createLegacyUIContext(ctrl,...options);
 }
 export function createLegacyUIContext(ctrl:ThemeProjectionHost,...options:[
-  selectorThemePolicy?:Parameters<typeof createUIContext>[3],mapFlow?:Parameters<typeof createUIContext>[4],
-  viewOverride?:Parameters<typeof createUIContext>[5],
+  selectorThemePolicy?:Parameters<typeof createUIContext>[3],
+  viewOverride?:Parameters<typeof createUIContext>[4],
 ]):UIContext{
   const {background,presentation}=themeProjection(ctrl);
   return createUIContext(ctrl.game,background,presentation,...options);

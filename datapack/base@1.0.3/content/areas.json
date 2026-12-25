@@ -8,8 +8,7 @@
       "defaultSpots": [
         "base:spot:credit_printer",
         "base:spot:comms_terminal",
-        "base:spot:data_wiper",
-        "base:spot:variant_training"
+        "base:spot:data_wiper"
       ],
       "adjacentAreaIds": [
         "base:area:schale_library",

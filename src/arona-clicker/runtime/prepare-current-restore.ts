@@ -11,17 +11,16 @@ import { canIsolateSavedSession,domainCheck,readCheckpointStats,readCheckpointSt
 import { rejectInput } from './checkpoint-json';
 import { planRestore,type RestoreIntent } from './restore-plan';
 
-interface RestoreDomainPorts<MapPlan,OperationPlan> {
+interface RestoreDomainPorts<MapPlan> {
  registry:Registry;
  validateCursors:StoryService['validateCursors'];
  prepareMap(data:unknown,key:string,proposed:PlayerState):MapPlan;
- prepareOperation(data:unknown,init:string):OperationPlan;
  prepareTimedRestore:AffectorEngine['prepareTimedRestore'];
 }
 
 /** Domain validation against proposed facts only. The instance alone issues and installs the result. */
-export function prepareCurrentRestoreDomains<MapPlan,OperationPlan>(input:unknown,basis:SaveBasis,intent:RestoreIntent,
- lookup:SessionBindingLookup,ports:RestoreDomainPorts<MapPlan,OperationPlan>){
+export function prepareCurrentRestoreDomains<MapPlan>(input:unknown,basis:SaveBasis,intent:RestoreIntent,
+ lookup:SessionBindingLookup,ports:RestoreDomainPorts<MapPlan>){
     const trustedLive = intent.kind === 'adopt-continue' && isLiveCheckpointCapture(input);
     const mayHold = (world: WorldCheckpoint, domain: 'map' | 'operation') =>
       trustedLive || (intent.kind === 'startup' || intent.kind === 'committed') && world[domain].kind === 'held';
@@ -40,6 +39,12 @@ export function prepareCurrentRestoreDomains<MapPlan,OperationPlan>(input:unknow
       map: {
         lookup: key => lookup('map', key),
         prepare: (material, world, availability) => {
+          // v2 journeys belong to the retired map engine. Preserve their sealed data,
+          // even on first startup; do not construct old execution.
+          if(material.data.format==='map-run-v2') {
+            const verified=domainCheck(()=>verifySessionEnvelope('map',material));
+            return verified.status==='rejected'?verified:{status:'isolated' as const};
+          }
           if (availability.kind !== 'matching' && mayHold(world, 'map') && canIsolateSavedSession('map', material)) {
             return { status: 'isolated' as const };
           }
@@ -52,17 +57,13 @@ export function prepareCurrentRestoreDomains<MapPlan,OperationPlan>(input:unknow
         },
       },
       operation: {
-        lookup: key => lookup('operation', key),
-        prepare: (material, world, availability) => {
-          if (availability.kind !== 'matching' && mayHold(world, 'operation') && canIsolateSavedSession('operation', material)) {
-            return { status: 'isolated' as const };
-          }
-          return domainCheck(() => {
-            verifySessionEnvelope('operation', material);
-            if (availability.kind !== 'matching') rejectInput('session-unproven', '$.worlds.operation',
-              'The saved Operation cannot be verified against the selected rules.');
-            return ports.prepareOperation(material.data, world.initId);
-          });
+        lookup: () => null,
+        prepare: (material):{status:'isolated'}|{status:'rejected';issue:import('./current-save-codec').CheckpointIssue} => {
+          const verified=domainCheck(()=>verifySessionEnvelope('operation',material));
+          if(verified.status==='rejected')return verified;
+          // Preserve terminal claims as well: their material stays inert until
+          // the player explicitly ends the old session. No reward is replayed.
+          return {status:'isolated' as const};
         },
       },
       effects: world => domainCheck(() => {

@@ -1,5 +1,4 @@
-import type { GameplayMapDef } from '../../../data-services/contracts/gameplay-map';
-import type { FieldTripDef, TripCardDef, TripSceneDef, TripUnitDef, TripGoal, TripSceneUnitDef } from '../../../data-services/contracts/field-trip';
+import type { FieldTripDef, FieldTripMapDef, TripCardDef, TripSceneDef, TripUnitDef, TripGoal, TripSceneUnitDef } from '../../../data-services/contracts/field-trip';
 
 export const RUINS_TRIP_ID = 'gameplay-b:map:ruins-field-trip';
 export const RUINS_TRIP_ENTRY = 'ruins-trip-entry';
@@ -28,7 +27,7 @@ const cards: readonly TripCardDef[] = [
 ];
 const targets = (ids:readonly string[],limit:number,timeout:'timeout'|'failure'='timeout',any=false):TripGoal => ({kind:'targets',targets:ids,limit,timeout,any});
 const drone = (id:string,name:string,hp:number,trait?:TripUnitDef['trait']): TripSceneUnitDef => ({
- id,name,description:'警戒设施，锁定后射击。',unit:{kind:'enemy',hp,sCost:3,capacity:6,regen:1,speed:7,defense:0,trait},cardIds:['drone-shot','lock-on','disrupt'],
+ id,name,description:'警戒设施，锁定后射击。',unit:{kind:'enemy',hp,sCost:3,capacity:6,regen:1,speed:7,defense:0,...(trait?{trait}:{})},cardIds:['drone-shot','lock-on','disrupt'],
 });
 const scenes:readonly TripSceneDef[] = [
   { id:'entrance',name:'废墟入口',objective:'打开铁门',line:'老师，车辙一直通到门里。我们先打开铁门，想取货箱里的东西也可以一起处理。',
@@ -62,7 +61,7 @@ const scenes:readonly TripSceneDef[] = [
     themes:[],goal:{kind:'end'},units:[{id:'exit',name:'运输站出口',description:'已抵达。'}]},
 ];
 export const ruinsFieldTrip:FieldTripDef = {
-  party:{unit:{kind:'student',hp:23,sCost:3,capacity:10,regen:1,defense:2,speed:7},cardIds:cards.filter(card=>card.kind!=='intent').map(card=>card.id)},
+  party:{stats:[400,400,400,400,400,400],unit:{kind:'student',hp:23,sCost:3,capacity:10,regen:1,defense:2,speed:7},cardIds:cards.filter(card=>card.kind!=='intent').map(card=>card.id)},
   cards,
   items:[
     {id:'maintenance-part',name:'维修零件',description:'从废墟入口的货箱获得。'},
@@ -76,11 +75,7 @@ export const ruinsFieldTrip:FieldTripDef = {
     {id:'exit',name:'运输站',scenes:scenes.slice(5)},
   ],
 };
-// The legacy map shape remains at the loading boundary while the old runtime is removed.
-// No legacy encounter/action data describes this route.
-export const ruinsFieldTripMap: GameplayMapDef = {
+export const ruinsFieldTripMap: FieldTripMapDef = {
   id:RUINS_TRIP_ID,name:'废墟调查',entryInfo:{description:'前往废墟调查，开启铁门，查明终端记录并安全撤离。',tips:['选择 1–3 名已拥有的学生出发。','通过一次 Click 确认当轮行动；货箱和储物柜是可选发现。']},
-  resumeVersion:1,executionContractId:'AG-1',startNodeId:'entry',exitNodeIds:['entry'],partyCharacterIds:['arona','shiroko','hoshino','serika','yuuka','mika','iori','miyako'],
-  initialPartyHp:['arona','shiroko','hoshino','serika','yuuka','mika','iori','miyako'].map(characterId=>({characterId,initialHp:23,maxHp:23})),
-  initialPlayerCost:0,nodes:[{id:'entry',title:'废墟调查'}],edges:[],fieldTrip:ruinsFieldTrip,
+  resumeVersion:1,fieldTrip:ruinsFieldTrip,
 };

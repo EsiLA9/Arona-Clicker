@@ -172,6 +172,18 @@ export class CharacterPageOwner {
       labels:()=>({nameOf:createUIContext(p.read()).nameOf}),commands:p.commands,
       surface:p.surface,isCurrent:p.current,toast:p.toast,refreshCharacterColumns:id=>this.refresh(id),refreshPanels:p.refreshPanels};
   }
-  bind(root:ParentNode):void{bindGrowthActions(this.actions(),root);}
+  private readonly trainingBindings=new WeakSet<HTMLElement>();
+  bind(root:ParentNode):void{
+    bindGrowthActions(this.actions(),root);
+    root.querySelectorAll<HTMLElement>('[data-character-pane]').forEach(button=>{
+      if(this.trainingBindings.has(button))return;
+      this.trainingBindings.add(button);
+      button.addEventListener('click',()=>{
+        const w=this.port.state().workspace,mode=button.dataset.characterPane;
+        if(!button.isConnected||w?.type!=='character'||(mode!=='story'&&mode!=='training'))return;
+        w.mode=mode;this.port.render();
+      });
+    });
+  }
   cultivationChanged(id:string):void{refreshCultivation(this.actions(),id);}
 }

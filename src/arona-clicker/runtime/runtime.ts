@@ -189,7 +189,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
 
   attachAdoptionStorage(store: IndexedDbPackSnapshotStore, readLocalPicture?: ReadLocalPicture): void {
     if (this.adoption || this.activeDatapacks.length) throw new Error('采用存储只能在启动时配置一次。');
-    if (this.gameOptions.operationContentResolver || this.gameOptions.variantTranslationContentResolver) {
+    if (this.gameOptions.variantTranslationContentResolver) {
       throw new Error('自定义内容读取器尚未提供固定可恢复的材料，请使用临时会话。');
     }
     this.adoption = store.openAdoption<SaveCheckpoint>();
@@ -491,13 +491,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     try {
       const game = candidate.owner.game;
       const proof = await bindSaveProof({
-        maps: game.registry.maps,
-        operationEvents: game.registry.operationEvents,
-        operationLocations: game.registry.operationLocations,
-        operationActions: game.registry.operationActions,
-        studentOperationProfiles: game.registry.studentOperationProfiles,
-        operationStrategyProfiles: game.registry.operationStrategyProfiles,
-        operationCardPools: game.registry.operationCardPools
+        maps: game.registry.maps
       }, (...args) => game.bindCurrentCheckpointRules(...args), saved.head.identity, build.report, saved.head.sources);
       const plan = restoreCheckpoint((...args) => game.prepareCurrentRestore(...args), (...args) => game.installCurrentRestore(...args), proof, saved.progress.checkpoint,
         startup ? { kind: 'startup', sampledNow: startupAt, policy: this.gameOptions.offlinePolicy } : { kind: 'committed' });
@@ -1931,13 +1925,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       }
       const candidateProof = identity
         ? await bindSaveProof({
-        maps: candidateGame.registry.maps,
-        operationEvents: candidateGame.registry.operationEvents,
-        operationLocations: candidateGame.registry.operationLocations,
-        operationActions: candidateGame.registry.operationActions,
-        studentOperationProfiles: candidateGame.registry.studentOperationProfiles,
-        operationStrategyProfiles: candidateGame.registry.operationStrategyProfiles,
-        operationCardPools: candidateGame.registry.operationCardPools
+        maps: candidateGame.registry.maps
       }, (...args) => candidateGame.bindCurrentCheckpointRules(...args), identity, report, sourceVector) : undefined;
       const boundAt = performance.now();
       const recordWarning = await this.recordPreparedAuthorDeclarations(declarations, () => !this.destroyed && !this.authorityLost

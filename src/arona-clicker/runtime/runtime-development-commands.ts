@@ -1,5 +1,4 @@
 import type { DevelopmentCommands } from '../contracts/runtime/development-commands';
-import type { VariantTrainingPort } from '../contracts/character/variant-training';
 
 interface GrantCatalog {
   readonly loadedModNames: ReadonlySet<string>;
@@ -21,7 +20,6 @@ interface DevelopmentOwnerPorts {
   grantResource: DevelopmentCommands['grantResource'];
   raiseSpotLevel: DevelopmentCommands['raiseSpotLevel'];
   grantCharacter: DevelopmentCommands['grantCharacter'];
-  readonly training: VariantTrainingPort;
 }
 
 /** Do not hand the playground StateMutationService or a reference to the game. */
@@ -32,7 +30,6 @@ export function bindDevelopmentCommands(ports: DevelopmentOwnerPorts): Developme
     if (ports.quarantined()) throw new Error('当前游戏有未决操作，请先恢复。');
     return work();
   };
-  const training = ports.training;
   return Object.freeze<DevelopmentCommands>({
     currentAreaContext: ports.currentAreaContext,
     hasCharacter: ports.hasCharacter,
@@ -73,13 +70,6 @@ export function bindDevelopmentCommands(ports: DevelopmentOwnerPorts): Developme
     }),
     raiseSpotLevel: id => run(() => ports.raiseSpotLevel(id)),
     grantCharacter: id => run(() => ports.grantCharacter(id)),
-    variantTraining: Object.freeze({
-      getView: () => training.getView(),
-      preview: (...args: Parameters<typeof training.preview>) => run(() => training.preview(...args)),
-      start: (...args: Parameters<typeof training.start>) => run(() => training.start(...args)),
-      commitRound: (...args: Parameters<typeof training.commitRound>) => run(() => training.commitRound(...args)),
-      save: () => run(() => training.save()),
-      load: (...args: Parameters<typeof training.load>) => run(() => training.load(...args)),
-    }),
+
   });
 }

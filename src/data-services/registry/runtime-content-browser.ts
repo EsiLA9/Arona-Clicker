@@ -18,7 +18,6 @@ import type {
   RuntimeDefinitionRef,
 } from '../contracts/runtime-content-browser';
 import { collectDefinitionReferences } from './runtime-content-reference-rules';
-import { collectOperationReferences } from './runtime-content-operation-references';
 import type { ReferenceRequest } from './runtime-content-reference-types';
 interface GetterSnapshot {
   readonly kind: string;
@@ -532,7 +531,6 @@ function buildSnapshot(
     }
     const requests = [
       ...collectDefinitionReferences(ref, entry.rawValue, referenceEntries),
-      ...collectOperationReferences(ref, entry.rawValue, referenceEntries),
     ];
     const unique = new Map(requests.map(request => [
       `${request.path}\u0000${request.value}\u0000${request.scope}\u0000${request.context ? refKey(request.context) : ''}`, request,

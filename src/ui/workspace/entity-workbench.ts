@@ -327,8 +327,8 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const targets: [string,DatapackListField][] = [
         ['listenerId','milestoneListeners'],['milestoneId','milestones'],['areaId','areas'],
         ['curve','cultivateCurves'],['proto','characters'],['colorGroupId','colorGroups'],
-        ['characterId','characters'],['initialLocationId','operationLocations'],['initId','inits'],
-        ['avatar','pics'],['strategyProfileId','operationStrategyProfiles'],
+        ['characterId','characters'],['initId','inits'],
+        ['avatar','pics'],
       ];
       const jumps = targets.flatMap(([field,table]) => typeof row.value[field] === 'string'
         ? [{table,key:String(row.value[field])}] : []);
@@ -342,7 +342,6 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       if (Array.isArray(row.value.entries)) for (const entry of row.value.entries) {
         const item = entry?.itemId ?? entry?.offer?.itemId;
         if (typeof item === 'string') jumps.push({table:'items',key:item});
-        if (typeof entry?.actionId === 'string') jumps.push({table:'operationActions',key:entry.actionId});
       }
       if (Array.isArray(row.value.avatars)) for (const avatar of row.value.avatars) {
         if (typeof avatar?.pic === 'string') jumps.push({table:'pics',key:avatar.pic});

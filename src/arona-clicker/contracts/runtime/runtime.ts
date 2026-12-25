@@ -5,7 +5,6 @@ import type { PackReleaseReport } from '../../../data-services/datapack/pack-rel
 import type { StoryAuthoringPatch, StoryAuthoringResult, StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget, StoryIdentityChange, StoryPackSource, StoryPackContent } from './story-authoring';
 import type { AreaId, EntityThemeSlot, SpotId, ThemeOrderScope, VariantId } from '../../../engine/types/index';
 
-import type { MapRunCardRef } from '../map/map-cards';
 import type { InitSettlement, InitPurchaseDenial, InitQuote, InitConfirmation } from '../world/init-purchase';
 import type { RunRetirementPreview, RunRetirementResult } from '../../services/world/init-service';
 import type { ShopCheckoutResult, ShopConfirmation } from '../economy/shop-query';
@@ -28,7 +27,6 @@ import type { StoryRunFlags } from '../../../engine/contracts/story-run-flags';
 
 import type { AreaMapOpenResult } from '../world/area-map-query';
 
-import type { VariantTrainingPort } from '../character/variant-training';
 
 import type { DatapackIdentity, DatapackSelectionSlot, EditingMode, PackConfigurationDraft, PackDependencyStatus, PackSourceKind, RuntimeApplyPlan, StoredPack } from '../../../data-services/datapack/pack-manager';
 
@@ -42,9 +40,7 @@ import type { Datapack } from '../../../data-services/contracts/datapack';
 import type { ConfigurationPersistenceState, MetadataWriteResult } from '../../../data-services/datapack/package-library';
 
 import type { SpotActionOutcome } from './results';
-import type { OperationViewQuery } from '../operation/operation-view';
 
-import type { MapRun, MapRunEncounterCommitCommand, MapRunEncounterDraftToken, MapRunEncounterSourcePreview, MapRunEncounterSourceTarget, MapRunShopDraftToken } from '../map/map-run';
 
 import type { PackManifestColor } from '../../../data-services/datapack/manifest';
 import type { ThemeContentEditorService } from '../../services/presentation/theme-content-editor-service';
@@ -375,16 +371,12 @@ export interface RuntimeModApplyResult {
 }
 
 export type { GameReadModel } from './game-read-model';
-export type { MapEncounterStatusView, MapEncounterQueryView, MapWorkspaceNodeView, MapWorkspaceEdgeConditionView, MapWorkspaceEdgeView, MapWorkspaceMapView, MapWorkspaceActivityView, MapWorkspaceShopOfferView, MapWorkspaceShopView, MapWorkspaceActionView, MapWorkspacePreparedActionView, MapWorkspacePreparedEnemyActionView, MapWorkspacePlayerCommandOptionView, MapWorkspaceCommitPreviewView, MapWorkspaceExecutionSequenceEntryView, MapWorkspaceActionSettlementView, MapWorkspaceEnemyActionSettlementView, MapWorkspaceRecentCommitView, MapRunEncounterWorkspaceView, MapRunActiveWorkspaceView, MapRunSuccessWorkspaceView, MapRunFailureWorkspaceView, MapRunWorkspaceView, MapRunQuery } from './map-run-query';
+export type { MapRunQuery } from './map-run-query';
 
 export type StoryDefinitionSaveResult = { ok: true; storyId: string; operation: 'create' | 'replace' } | { ok: false; message: string };
 export type StoryDefinitionRestoreResult = { ok: true; storyId: string; operation: 'restore' | 'remove' } | { ok: false; message: string };
 
 export interface GameCommands {
-  /** EventRun commands; formal views use the separate OperationViewQuery. */
-  readonly operation: Pick<import('../../services/operation/operation-entry-service').OperationEntryFacade,
-    'start' | 'reviseIntervention' | 'clearIntervention' | 'commitBeat' | 'commitSceneActionBatch'
-    | 'commitStagedSceneActionBatch' | 'clearSceneActionBatchDraft' | 'transitionRoute' | 'claimOutcomeReward'>;
   recordUiDiagnostic: DevLog['record'];
   dumpEnhancementDebug(): void;
   acquireWorkspaceAuthoring(): () => void;
@@ -404,9 +396,6 @@ export interface GameCommands {
   saveStoryDefinition(story: StoryDef, packRecordId?: string): StoryDefinitionSaveResult;
   /** Restore the loaded source definition, or remove a Story created only in the current Registry. */
   restoreStoryDefinition(storyId: string, packRecordId?: string): StoryDefinitionRestoreResult;
-  readonly variantTraining: VariantTrainingPort;
-  /** Validate the Spot and enter/resume the fixed three-battle translated scenario. */
-  enterVariantTraining(spotId: string, functionalityId: string): MapRun;
   travelToArea(areaId: AreaId): import('./results').TravelOutcome;
   openAreaMapFromArea(areaId: string): AreaMapOpenResult;
   openCollectedAreaMap(index: number): AreaMapOpenResult;
@@ -433,26 +422,7 @@ export interface GameCommands {
   swapFieldTrip(runId:string,revision:number,cardId:string,actionId:string):CommandOutcome<FieldTripRun>;
   advanceFieldTrip(runId:string,revision:number):CommandOutcome<FieldTripRun>;
   abandonFieldTrip(runId:string):CommandOutcome<null>;
-  startMap(mapId: string): MapRun;
-  restartMap(runId: string): MapRun;
-  abandonMap(runId: string): void;
-  moveMap(runId: string, targetNodeId: string, expectedStep:number): MapRun;
-  completeMapEncounter(runId: string, expectedStep:number, draft:MapRunEncounterDraftToken): MapRun;
-  purchaseMapShopOffer(runId: string, offerId: string, requestId: string, draft: MapRunShopDraftToken): MapRun;
-  leaveMapShop(runId: string, draft: MapRunShopDraftToken): MapRun;
-  swapMapPreparedAction(runId: string, characterId: string, actionId: string, draft: MapRunEncounterDraftToken): MapRun;
-  issueMapPlayerCommand(runId: string, characterId: string, actionId: string, draft: MapRunEncounterDraftToken): MapRun;
-  setMapPreparedTarget(runId: string, characterId: string, targetCharacterId: string | null, draft: MapRunEncounterDraftToken): MapRun;
-  setMapPreparedEnemyTarget(runId: string, characterId: string, targetEnemyId: string | null, draft: MapRunEncounterDraftToken): MapRun;
-  setMapPreparedCardTarget(runId: string, characterId: string, target: MapRunCardRef | null, draft: MapRunEncounterDraftToken): MapRun;
-  setMapPreparedAdditionalTarget(runId: string, characterId: string, target: MapRunEncounterSourceTarget | null, draft: MapRunEncounterDraftToken): MapRun;
-  clearMapActionOverride(runId: string, characterId: string, draft: MapRunEncounterDraftToken): MapRun;
-  setMapAbilityDraft(runId: string, actionId: string | null, target: MapRunEncounterSourceTarget | null, draft: MapRunEncounterDraftToken): MapRun;
-  setMapItemDraft(runId: string, itemId: string | null, target: MapRunEncounterSourceTarget | null, draft: MapRunEncounterDraftToken): MapRun;
-  setMapAbilityAdditionalTarget(runId: string, target: MapRunEncounterSourceTarget | null, draft: MapRunEncounterDraftToken): MapRun;
-  setMapItemAdditionalTarget(runId: string, target: MapRunEncounterSourceTarget | null, draft: MapRunEncounterDraftToken): MapRun;
-  previewMapEncounterSources(runId: string): MapRunEncounterSourcePreview | null;
-  commitMapEncounterRound(command: MapRunEncounterCommitCommand): CommandOutcome<MapRun>;
+  endHeldFieldTrip():CommandOutcome<null>;
   advanceStory(choiceIndex?: number | string, owner?: string | null, token?: string): StoryAdvanceResult;
   clickSend(owner?: string | null, token?: string): SendResult;
   continueStory(owner: string | null, token: string): StoryAdvanceResult;

@@ -1,93 +1,51 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { defaultDatapack } from '../../src/arona-clicker/content/default-datapack';
-import { gameplayBShieldExampleMap } from '../../src/arona-clicker/content/gameplay-b/gameplay-b-map-datapack';
-import type { OperationRunStartInput } from '../../src/arona-clicker/contracts/operation/operation';
+import { ruinsFieldTripMap as map } from '../../src/arona-clicker/content/gameplay-b/ruins-field-trip';
 import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
 import { MapRunService } from '../../src/arona-clicker/services/map/map-run-service';
-import { OperationRuntimeService } from '../../src/arona-clicker/services/operation/operation-runtime-service';
 
-const map = gameplayBShieldExampleMap;
 const party = [
-  { characterId: 'shiroko', variantId: 'test-shiroko' },
-  { characterId: 'serika', variantId: 'test-serika' },
+  { characterId: 'shiroko', variantId: 'test-shiroko', name:'白子' },
+  { characterId: 'serika', variantId: 'test-serika', name:'芹香' },
 ];
-const makeMap = () => new MapRunService(
-  { resolve: id => id === map.id ? map : null },
-  id => party.find(member => member.variantId === id)?.characterId,
-);
-
-const operation = {
-  eventDefinition: {
-    id: 'test:operation:recover', initId: 'base:init:schale_office', resumeVersion: 1,
-    initialLocationId: 'std', maxLocationVisits: 2, playerRouteState: { playerCost: 0 },
-    tracks: [{ id: 'progress', initial: 0, min: 0, max: 2 }], factIds: [], knownFactIds: [], itemIds: [], heldItemIds: [],
-    actors: [{ id: 'world', type: 'environment', hp: { initial: 1, min: 0, max: 1 } }],
-    locations: [{
-      id: 'std', stage: 'scene', enabledActionIds: [], combinationRules: [], routeEdges: [],
-      objectives: [{
-        id: 'work', description: '未到终局', kind: 'primary',
-        predicate: { kind: 'track', trackId: 'progress', operator: 'gte', value: 1 },
-      }],
-    }],
-  },
-  actors: [{ actorId: 'world', participantKind: 'environment', candidateActionIds: [] }],
-  actionDefinitions: [], studentSkillRules: [],
-} satisfies OperationRunStartInput;
+const makeMap = () => new MapRunService({ resolveFieldTrip: id => id === map.id ? map : null });
 
 describe('0567 domain preflight on real owners', () => {
-  it('verifies real map state without allocating IDs, replacing owners or spending RNG', () => {
+  it('verifies a detached field trip without replacing owners or spending hand RNG', () => {
     const live = makeMap();
-    const first = live.start(map.id, party);
-    const saved = live.createSaveSnapshot()!;
+    const first = live.prepareFieldTripStart(map.id,party);
+    expect(first.preflight()).toBe(true);
+    first.install();
+    const saved = live.createFieldTripSave()!;
     const candidate = makeMap();
-    const futureId = 'map-run-' + globalThis.crypto.randomUUID();
-    const speculated = candidate.prepareRestoreSnapshot({ ...saved, run: { ...saved.run, runId: futureId } });
-    expect(speculated.status).toBe('prepared');
+    const futureId='map-run-'+globalThis.crypto.randomUUID();
+    // Start/restore plans are provisional and do not mutate the owner.
     const other = makeMap();
-    expect(other.start(map.id, party).runId).not.toBe(first.runId);
-    expect(candidate.getSnapshot()).toBeNull();
-    expect(live.getSnapshot()).toEqual(first);
+    expect(other.prepareFieldTripStart(map.id,party).result.runId).not.toBe(first.result.runId);
+    expect(candidate.getFieldTrip()).toBeNull();
+    expect(live.getFieldTrip()).toEqual(first.result);
 
-    const whileInEncounter = live.move(first.runId,'practice',first.step);
-    expect(whileInEncounter.activeEncounter).not.toBeNull();
-    const nextSaved = live.createSaveSnapshot()!;
-    const failed = candidate.prepareRestoreSnapshot({
-      ...nextSaved, run: { ...nextSaved.run, currentNodeId: 'does-not-exist' },
-    });
-    expect(failed).toMatchObject({ status: 'rejected', reason: 'invalid-run' });
-    expect(live.createSaveSnapshot()).toEqual(nextSaved);
-    const ready = candidate.prepareRestoreSnapshot(nextSaved);
-    expect(ready.status).toBe('prepared');
-    if (ready.status !== 'prepared') return;
-    expect(makeMap().installPreparedRestore(ready.plan)).toMatchObject({ status: 'rejected' });
-    expect(candidate.installPreparedRestore(ready.plan)).toMatchObject({ status: 'restored', runId: first.runId });
-    expect(candidate.getSnapshot()).toEqual(whileInEncounter);
-    expect(candidate.installPreparedRestore(ready.plan)).toMatchObject({ status: 'rejected' });
-  });
+    const advanced=live.prepareFieldTripAdvance(first.result.runId,first.result.revision,futureId);
+    expect(advanced.preflight()).toBe(true);
+    advanced.install();
+    const nextSaved=live.createFieldTripSave()!;
+    expect(()=>candidate.prepareFieldTripRestore({
+      ...nextSaved,run:{...nextSaved.run,sceneId:'does-not-exist'},
+    })).toThrow();
+    expect(candidate.getFieldTrip()).toBeNull();
+    expect(live.createFieldTripSave()).toEqual(nextSaved);
 
-  it('restores actual operation state without starting or resolving another action', () => {
-    const live = new OperationRuntimeService();
-    const first = live.start(operation);
-    expect(first.status).toBe('inProgress');
-    const saved = live.createSaveSnapshot()!;
-    const candidate = new OperationRuntimeService();
-    const observed = vi.fn();
-    candidate.subscribe(observed);
-    const futureId = 'operation-run-' + globalThis.crypto.randomUUID();
-    candidate.prepareRestoreSnapshot({ ...saved, run: { ...saved.run, runId: futureId } }, operation);
-    const other = new OperationRuntimeService();
-    expect(other.start(operation).runId).not.toBe(first.runId);
-    expect(candidate.getSnapshot()).toBeNull();
-    expect(() => candidate.prepareRestoreSnapshot({
-      ...saved, run: { ...saved.run, currentLocationId: 'missing-location' },
-    }, operation)).toThrow();
-    expect(live.getSnapshot()).toEqual(first);
-    const prepared = candidate.prepareRestoreSnapshot(saved, operation);
-    expect(() => other.installPreparedRestore(prepared)).toThrow();
-    expect(candidate.installPreparedRestore(prepared)).toEqual(first);
-    expect(observed).not.toHaveBeenCalled();
-    candidate.reset();
-    expect(() => candidate.installPreparedRestore(prepared)).toThrow();
+    const prepared=candidate.prepareFieldTripRestore(nextSaved);
+    expect(prepared.preflight()).toBe(true);
+    expect(candidate.getFieldTrip()).toBeNull();
+    prepared.install();
+    expect(candidate.getFieldTrip()).toEqual(advanced.result);
+    expect(candidate.createFieldTripSave()).toEqual(nextSaved);
+    expect(prepared.preflight()).toBe(false);
+    const stale=makeMap();
+    const stalePlan=stale.prepareFieldTripRestore(saved);
+    stale.dispose();
+    expect(stalePlan.preflight()).toBe(false);
   });
 
   it('rejects a real active Story whose source is missing or changed before touching the live game', () => {

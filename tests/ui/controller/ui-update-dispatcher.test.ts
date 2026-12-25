@@ -183,7 +183,6 @@ describe('UI update dispatcher', () => {
 });
 
 import { UIUpdateExecutor, UIUpdateObservations } from '../../../src/ui/update/ui-update-executor';
-import { updateMapEntry, updateMapRegion } from '../../../src/ui/update/map-region-updates';
 
 it('dispatches actual executor receipts without merging failed higher-region writes',()=>{
   const f=setup();
@@ -204,21 +203,6 @@ it('dispatches actual executor receipts without merging failed higher-region wri
   expect(f.merged).toEqual([]);
 });
 
-it('reports distinct map recovery reasons and clears only stale pending map state',()=>{
-  const effects:string[]=[];
-  const entry={route:()=>({kind:'map-entry' as const,mapId:'m'}),isAvailable:()=>false,
-    back:()=>effects.push('back'),refresh:()=>{effects.push('local');return true;},render:()=>effects.push('render')};
-  expect(updateMapEntry(entry)).toMatchObject({outcome:'applied',reason:'map-entry-source-invalid-restored-game'});
-  expect(effects).toEqual(['back','render']);
-  effects.length=0;
-  const map={route:()=>({kind:'map' as const,runId:'r'}),pendingRun:()=> 'old',clearPending:()=>effects.push('clear'),
-    refresh:()=>{effects.push('local');return false;},encounter:()=> 'missing',render:()=>effects.push('render')};
-  expect(updateMapRegion(map,true)).toMatchObject({outcome:'applied',reason:'map-encounter-missing-workspace-recovery'});
-  expect(effects).toEqual(['clear','render']);
-  effects.length=0;
-  expect(updateMapRegion({...map,encounter:()=>null},true)).toMatchObject({outcome:'applied',metric:'regionRefreshes'});
-  expect(effects).toEqual([]);
-});
 
 it('bounds update observations and does not expose stored diagnostic objects',()=>{
   const f=setup();

@@ -1,0 +1,158 @@
+// @vitest-environment happy-dom
+import {expect,it,vi} from 'vitest';
+import {GameInstance} from '../../../src/arona-clicker/runtime/runtime-game-instance';
+import {createGameCommands} from '../../../src/arona-clicker/runtime/runtime-commands';
+import {defaultDatapack} from '../../../src/arona-clicker/content/default-datapack';
+import {gameplayBMapDatapack,GAMEPLAY_B_MAP_SPOT_ID} from '../../../src/arona-clicker/content/gameplay-b/gameplay-b-map-datapack';
+import {RUINS_TRIP_ID} from '../../../src/arona-clicker/content/gameplay-b/ruins-field-trip';
+import {UIController} from '../../../src/ui/controller/controller';
+import {resolveAppRoute} from '../../../src/ui/workspace/app-route';
+import '../../../src/ui/runtime/service-definitions';
+
+function setup(){
+  const game=new GameInstance();
+  const pack=structuredClone(gameplayBMapDatapack);
+  // Keep a real first scene alive for at least three rounds; no UI fixture or fake command service.
+  const map=pack.maps!.find(m=>m.id===RUINS_TRIP_ID)!;
+  const gate=map.fieldTrip!.locations[0].scenes[0].units[0].unit!;
+  (gate as {hp:number}).hp=1000;
+  game.init([structuredClone(defaultDatapack),pack],{enterDefaultInit:false});
+  expect(game.inits.startNewGame('base:init:schale_office')).toBe(true);
+  game.storyService.resetPlayback();
+  const commands=createGameCommands(game);
+  commands.unlockSpot(GAMEPLAY_B_MAP_SPOT_ID);
+  game.mutations.acquireCharacter('Shiroko','event');
+  game.mutations.acquireCharacter('Serika','event');
+  const root=document.body.appendChild(document.createElement('div'));
+  const ui=new UIController(game,root);
+  ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
+  const q=<T extends HTMLElement=HTMLElement>(selector:string)=>{const node=root.querySelector<T>(selector);expect(node,selector).not.toBeNull();return node!;};
+  const click=(selector:string)=>q<HTMLButtonElement>(selector).click();
+  const all=<T extends HTMLElement=HTMLElement>(selector:string)=>[...root.querySelectorAll<T>(selector)];
+  const go=()=>{
+    click('[data-next-spot-focus="'+GAMEPLAY_B_MAP_SPOT_ID+'"]');
+    click('[data-map-entry-open="'+RUINS_TRIP_ID+'"]');
+    expect(resolveAppRoute(ui.panelState)).toEqual({kind:'map-entry',mapId:RUINS_TRIP_ID});
+    expect(game.mapRun.getFieldTrip()).toBeNull();
+    click('[data-trip-start]');
+    const run=game.mapRun.getFieldTrip()!;
+    expect(run).toBeTruthy();expect(resolveAppRoute(ui.panelState)).toEqual({kind:'map',runId:run.runId});
+    expect(q('[data-field-trip-page]').querySelectorAll('.trip-layout > .next-area-column')).toHaveLength(3);
+    return run;
+  };
+  return {game,root,ui,q,all,click,go,clean:()=>{ui.destroy();game.dispose();root.remove();localStorage.clear();vi.restoreAllMocks();}};
+}
+
+it('real Spot departure, three rounds preserve the same flow root/first message, skip never issues another command, return retains current journey',()=>{
+  const {game,ui,q,all,click,go,clean}=setup();
+  try{
+    const opened=go(),page=q('[data-field-trip-page]'),flow=q('[data-trip-flow]'),first=q('[data-flow-entry-key]');
+    expect(all('[data-trip-click]')).toHaveLength(1);
+    // Isolate UI playback from browser animation timers; rendering still uses real committed receipts.
+    vi.spyOn(window,'matchMedia').mockReturnValue({matches:false} as MediaQueryList);
+    // Happy DOM does not calculate layout; supply scroll geometry only, not game state.
+    Object.defineProperty(flow,'clientHeight',{configurable:true,value:100});
+    Object.defineProperty(flow,'scrollHeight',{configurable:true,get:()=>200+flow.querySelectorAll('[data-flow-entry-key]').length*60});
+    vi.spyOn(flow,'getBoundingClientRect').mockReturnValue({top:0,bottom:100} as DOMRect);
+    vi.spyOn(first,'getBoundingClientRect').mockImplementation(()=>({top:-flow.scrollTop,bottom:60-flow.scrollTop} as DOMRect));
+    flow.scrollTop=42;
+    for(let n=0;n<3;n++){
+      const old=game.mapRun.getFieldTrip()!;
+      click('[data-trip-click]');
+      const settled=game.mapRun.getFieldTrip()!;
+      expect(settled.revision).toBe(old.revision+1);
+      // A second click while the first receipt is being performed skips display only.
+      click('[data-trip-click]');
+      expect(game.mapRun.getFieldTrip()).toEqual(settled);
+      expect(q('[data-field-trip-page]')).toBe(page);
+      expect(q('[data-trip-flow]')).toBe(flow);
+      expect(q('[data-flow-entry-key]')).toBe(first);
+      expect(flow.scrollTop).toBe(42);
+      const keys=all('[data-flow-entry-key]').map(el=>el.dataset.flowEntryKey);
+      expect(new Set(keys).size).toBe(keys.length);
+    }
+    expect(game.mapRun.getFieldTrip()!.round).toBeGreaterThan(opened.round);
+    const snapshot=game.mapRun.getFieldTrip()!;
+    click('[data-trip-return]');
+    expect(resolveAppRoute(ui.panelState)).toEqual({kind:'map-entry',mapId:RUINS_TRIP_ID});
+    expect(game.mapRun.getFieldTrip()).toEqual(snapshot);
+    click('[data-trip-resume]');
+    expect(game.mapRun.getFieldTrip()).toEqual(snapshot);
+    click('[data-trip-return]');click('[data-map-entry-leave]');
+    expect(resolveAppRoute(ui.panelState)).toEqual({kind:'area',areaId:'base:area:schale_main'});
+  }finally{clean();}
+});
+
+it('large card keeps its slot, hover is read-only, legal drag and swap cancellation use only current-hand writes',()=>{
+  const {game,root,q,click,go,clean}=setup();
+  try{
+    const before=go();
+    const card=before.hand.find(row=>row.replacements.length>0)!;
+    expect(card).toBeTruthy();
+    const findCard=()=>[...root.querySelectorAll<HTMLElement>('[data-trip-card]')].find(el=>el.dataset.tripCard===card.id)!;
+    const button=findCard();const slot=button.parentElement!;
+    button.click();
+    expect(slot.dataset.expanded).toBe('true');expect(findCard()).toBe(button);
+    button.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerId:1}));
+    expect(game.mapRun.getFieldTrip()).toEqual(before);
+    const dock=q('[data-trip-click]');
+    const hit=vi.spyOn(document,'elementFromPoint').mockReturnValue(dock);
+    button.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:1,clientX:10,clientY:10}));
+    button.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerId:1,clientX:30,clientY:30}));
+    button.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:1,clientX:30,clientY:30}));
+    expect(q('[data-trip-swap]').hidden).toBe(false);
+    expect(game.mapRun.getFieldTrip()).toEqual(before);
+    // Drag's synthetic click cannot be mistaken for the choose or advance command.
+    vi.spyOn(performance,'now').mockReturnValue(1000000000);
+    click('[data-trip-swap-cancel]');
+    expect(q('[data-trip-swap]').hidden).toBe(true);
+    expect(game.mapRun.getFieldTrip()).toEqual(before);
+    // Drop again and select an actual alternative. No settlement, charge or random redraw occurs.
+    hit.mockReturnValue(dock);
+    button.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:3,clientX:10,clientY:10}));
+    button.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerId:3,clientX:30,clientY:30}));
+    button.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:3,clientX:30,clientY:30}));
+    vi.spyOn(performance,'now').mockReturnValue(1000001000);
+    const option=q<HTMLButtonElement>('[data-trip-swap-choice]');
+    const actionId=option.dataset.tripSwapChoice;option.click();
+    const current=game.mapRun.getFieldTrip()!;
+    expect(current.hand.find(row=>row.id===card.id)?.actionId).toBe(actionId);
+    expect(current.round).toBe(before.round);expect(current.actors).toEqual(before.actors);
+    expect(current.rngCursor).toBe(before.rngCursor);
+    const other=current.hand.find(row=>row.retarget&&row.targets.length>1);
+    expect(other).toBeTruthy();
+    if(other){
+      const cardNode=[...root.querySelectorAll<HTMLElement>('[data-trip-card]')].find(el=>el.dataset.tripCard===other.id)!;
+      const targetId=other.targets.find(id=>id!==other.targetId)!;
+      const targetNode=[...root.querySelectorAll<HTMLElement>('[data-trip-actor],[data-trip-card]')].find(el=>(el.dataset.tripActor??el.dataset.tripCard)===targetId)!;
+      hit.mockReturnValue(targetNode);
+      cardNode.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:2,clientX:12,clientY:12}));
+      cardNode.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerId:2,clientX:48,clientY:48}));
+      cardNode.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:2,clientX:48,clientY:48}));
+      const aimed=game.mapRun.getFieldTrip()!;
+      expect(aimed.hand.find(row=>row.id===other.id)?.targetId).toBe(targetId);
+      expect(aimed.round).toBe(current.round);
+      expect(aimed.actors).toEqual(current.actors);
+      expect(aimed.rngCursor).toBe(current.rngCursor);
+      expect(document.querySelector('.trip-ghost,.trip-guide')).toBeNull();
+    }
+  }finally{clean();}
+});
+
+it('the existing character details can enter shared cultivation, show actual source cards, and return to story',()=>{
+  const {game,ui,q,click,clean}=setup();
+  try{
+    expect(ui.openCharacterWorkspace('Shiroko')).toBe(true);ui.render();
+    click('[data-character-pane="training"]');
+    const seat=game.mapRun.getFieldTripParty(RUINS_TRIP_ID).find(row=>row.variantId==='Shiroko')!;
+    const cardMarkup=q('.trip-browse');
+    expect(cardMarkup.querySelectorAll('.trip-browse-tile').length).toBe(seat.cards!.length);
+    expect(cardMarkup.textContent).toContain('普通行动');
+    expect(cardMarkup.querySelectorAll('.trip-card-face .trip-card-effect').length).toBeGreaterThan(0);
+    expect(q('[data-character-owner="Shiroko"] .gear-slots')).toBeTruthy();
+    expect(q('[data-character-cultivation="Shiroko"]')).toBeTruthy();
+    click('[data-character-pane="story"]');
+    expect(ui.panelState.workspace?.type).toBe('character');
+    expect(cardMarkup.isConnected).toBe(false);
+  }finally{clean();}
+});

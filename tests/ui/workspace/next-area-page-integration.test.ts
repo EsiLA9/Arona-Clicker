@@ -2,6 +2,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-instance';
 import { defaultDatapack } from '../../../src/arona-clicker/content/default-datapack';
+import {gameplayBMapDatapack,GAMEPLAY_B_MAP_SPOT_ID} from '../../../src/arona-clicker/content/gameplay-b/gameplay-b-map-datapack';
+import {RUINS_TRIP_ID,RUINS_TRIP_ENTRY} from '../../../src/arona-clicker/content/gameplay-b/ruins-field-trip';
 import { and, cond } from '../../../src/engine/types';
 import { UIController } from '../../../src/ui/controller/controller';
 import type { NextPlayMotion } from '../../../src/ui/workspace/next-play-motion';
@@ -17,11 +19,11 @@ const rooftop='base:area:schale_rooftop';
 const printer='base:spot:credit_printer';
 const archive='base:spot:archive';
 
-function setup(locked=false) {
+function setup(locked=false,withTrip=false) {
   const game=new GameInstance();
   const pack=structuredClone(defaultDatapack);
   if(locked)pack.areas.find(a=>a.id===library)!.enterCondition=and(cond('resource','base:resource:credit','>=',1000000));
-  game.init([pack]);
+  game.init(withTrip?[pack,structuredClone(gameplayBMapDatapack)]:[pack]);
   game.inits.startNewGame('base:init:schale_office');
   // Isolate the page contract from the initial story; browser proof exercises real progression.
   game.storyService.resetPlayback();
@@ -421,10 +423,14 @@ describe('Next area page actual mounted controller',()=>{
   });
 });
 describe('workspace navigation veto',()=>{
-  it.each(['contacts','story','operation','character','select-contact'] as const)(
+  it.each(['contacts','story','map-entry','character','select-contact'] as const)(
     'preserves the accepted workspace, controls and command counts when %s is refused', target=>{
-      const {game,ui,host,route,clean}=setup();
+      const {game,ui,host,route,clean,click}=setup(false,target==='map-entry');
       try{
+        if(target==='map-entry'){
+          ui.commands.unlockSpot(GAMEPLAY_B_MAP_SPOT_ID);ui.render();
+          click('[data-next-spot-focus="'+GAMEPLAY_B_MAP_SPOT_ID+'"]');
+        }
         const sourceRoot=host.firstElementChild;
         const state=ui.panelState;
         const before={
@@ -436,7 +442,7 @@ describe('workspace navigation veto',()=>{
         const veto=vi.spyOn(ui.editor.workbench,'leaveForNavigation').mockReturnValue(false);
         if(target==='contacts')ui.openContactsWorkspace(undefined,false);
         if(target==='story')ui.openStoryWorkspace();
-        if(target==='operation')ui.openOperationWorkspace('run');
+        if(target==='map-entry')click(`[data-map-entry-open="${RUINS_TRIP_ID}"]`);
         if(target==='character')ui.openCharacterWorkspace('Hoshino');
         if(target==='select-contact')ui.selectContactsVariant('Hoshino');
         expect(veto).toHaveBeenCalledTimes(1);
@@ -451,19 +457,20 @@ describe('workspace navigation veto',()=>{
     });
 });
 
-it('refuses replacement and preserves completed replay and unstarted operation command',()=>{
-  const {ui,game,route,clean}=setup();
+it('refuses replacement and preserves completed replay and unstarted map command',()=>{
+  const {ui,game,route,clean}=setup(false,true);
   try{
+    ui.commands.unlockSpot(GAMEPLAY_B_MAP_SPOT_ID);
     ui.openContactsWorkspace('Hoshino',false);ui.render();
     const source=ui.panelState.workspace;
     const history=ui.panelState.workspaceNavigation;
     const replay={entryId:'probe',owner:null,replayId:'completed-probe',completed:true,entries:[],chatTexts:[]};
     ui.panelState.storyReplay=replay;
     const cancel=vi.spyOn(game.storyService,'cancelReplayStory');
-    const lazy=vi.fn(()=> 'run');
+    const lazy=vi.spyOn(game,'startFieldTrip');
     const veto=vi.spyOn(ui.editor.workbench,'leaveForNavigation').mockReturnValue(false);
     expect(ui.openContactsWorkspace(null)).toBeUndefined();
-    expect(ui.openOperationWorkspace(lazy)).toBeUndefined();
+    expect(ui.gameplayPage.enterMapEntry({spotId:GAMEPLAY_B_MAP_SPOT_ID,functionalityId:RUINS_TRIP_ENTRY,mapId:RUINS_TRIP_ID})).toBe(false);
     expect(ui.replaceWorkspaceRoute({kind:'game'})).toBe(false);
     expect(ui.panelState.workspace).toBe(source);
     expect(ui.panelState.workspaceNavigation).toBe(history);

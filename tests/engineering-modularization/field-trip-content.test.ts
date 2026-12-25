@@ -5,7 +5,7 @@ import { gameplayBMapDatapack, GAMEPLAY_B_MAP_SPOT_ID } from '../../src/arona-cl
 import { validateDatapack } from '../../src/data-services/registry/registry-validate';
 import { validateFieldTrip } from '../../src/data-services/validation/field-trip';
 
-const characterIds = new Set(ruinsFieldTripMap.partyCharacterIds);
+const characterIds = new Set(['arona','shiroko','hoshino','serika','yuuka','mika','iori','miyako']);
 const verify = (value:unknown) => validateFieldTrip(value,'ruins',characterIds);
 
 describe('正式废墟调查声明', () => {

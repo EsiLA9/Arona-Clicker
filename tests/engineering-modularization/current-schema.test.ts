@@ -60,19 +60,21 @@ describe('0575 current serialized author structure', () => {
       .rejects.toMatchObject({diagnostics:expect.arrayContaining([expect.objectContaining({path:'good.json',documentPointer:'/spots/0/baseCapacity',code:'shape.unknown-field',blocks:'package'})])});
   });
 
-it('locks the current author scheduler union and rejects missing or retired Map contracts at JSON pointers',async()=>{
-  const maps=gameplayBMapDatapack.maps!;
-  expect(maps.length).toBeGreaterThan(0);
-  expect(checkCurrentFragment({maps})).toEqual([]);
-  const {executionContractId:_explicit,...missing}=maps[0];
+it('accepts the current sequential route ZIP without legacy graph fields and rejects retired fields at the true author path',async()=>{
+  const map=gameplayBMapDatapack.maps![0];
+  const {id,name,resumeVersion,entryInfo,fieldTrip}=map;
+  const route={id,name,resumeVersion,entryInfo,fieldTrip};
   const material = (value:unknown) => writeZipArchive({entries:[
-    jsonArchiveEntry('datapack.json',{formatVersion:2,definitions:['maps.json'],modName:'route',name:'Route',version:'1'}),
+    jsonArchiveEntry('datapack.json',{formatVersion:2,definitions:['maps.json'],modName:'gameplay-b',name:'Route',version:'1'}),
     jsonArchiveEntry('maps.json',{maps:[value]}),
   ]});
-  await expect(parsePackFromZipBuffer(await material(missing))).rejects.toMatchObject({diagnostics:expect.arrayContaining([
-    expect.objectContaining({path:'maps.json',documentPointer:'/maps/0/executionContractId',code:'shape.missing-field'}),
+  expect(checkCurrentFragment({maps:[route]})).toEqual([]);
+  await expect(parsePackFromZipBuffer(await material(route))).resolves.toMatchObject({ignoredCount:0});
+  await expect(parsePackFromZipBuffer(await material({...route,executionContractId:'AG-1'}))).rejects.toMatchObject({diagnostics:expect.arrayContaining([
+    expect.objectContaining({path:'maps.json',documentPointer:'/maps/0/executionContractId',code:'shape.unknown-field'}),
   ])});
-  await expect(parsePackFromZipBuffer(await material({...missing,executionContractId:'E1-COMPAT-1'}))).rejects.toMatchObject({
-    diagnostics:expect.arrayContaining([expect.objectContaining({path:'maps.json',documentPointer:'/maps/0/executionContractId',code:'shape.variant'})]),
-  });
+  const {fieldTrip:_required,...missing}=route;
+  await expect(parsePackFromZipBuffer(await material(missing))).rejects.toMatchObject({diagnostics:expect.arrayContaining([
+    expect.objectContaining({path:'maps.json',documentPointer:'/maps/0/fieldTrip',code:'shape.missing-field'}),
+  ])});
 });

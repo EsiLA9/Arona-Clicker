@@ -54,9 +54,7 @@ describe('startup asset delivery', () => {
     for (const [name, selector] of [
       ['story-editor', '.story-editor-list-content'],
       ['runtime-editor', '.runtime-editor-codex__search'],
-      ['operation-workspace', '.workspace-frame--operation'],
-      ['map-entry-workspace', '.map-entry-workspace__primary'],
-      ['map-workspace', '.map-workspace__feed'],
+      ['field-trip', '.field-trip'],
       ['area-map', '.area-map-viewport'],
       ['user-theme-editor', '.theme-layer-manager'],
       // Next can recolor this component before its layout stylesheet is requested.
@@ -67,12 +65,10 @@ describe('startup asset delivery', () => {
       expect(entries).toContain(`import("/src/ui/css/${name}.css")`);
       expect(await getModule(`/src/ui/css/${name}.css?import`)).toContain(selector);
     }
-    for (const file of ['map-entry-workspace', 'map-workspace', 'area-map-workspace']) {
+    for (const file of ['field-trip-page', 'area-map-workspace']) {
       expect(await getModule(`/src/ui/components/map/${file}.ts`)).not.toMatch(/import ["']\/src\/ui\/css\//);
     }
     expect(css).not.toContain('.variant-training-panel');
-    expect(await getModule('/src/ui/components/character/variant-training-panel.ts'))
-      .toContain('import "/src/ui/css/variant-training.css"');
   }, 30000);
 
   it('uses the pre-bundled JSZip in both archive readers and the shared writer', async () => {

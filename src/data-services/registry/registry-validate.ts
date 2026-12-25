@@ -1,8 +1,6 @@
-import { validateFieldTrip } from '../validation/field-trip';
+import { validateFieldTripMap } from '../validation/field-trip';
 import { RegistryError } from '../validation/registry-error';
 import { isRecord } from '../validation/plain-record';
-import { validateMapTopologies, validateMapRunContent } from '../validation/gameplay-map-definition';
-import { validateMapActionContent } from '../validation/gameplay-map-action-definition';
 import { validateCommandEffects, validateMilestoneListenerEffects } from '../validation/datapack-effect-declarations';
 import { validateStoryDeclarations, type StoryDeclarationReferences } from '../validation/story-declarations';
 
@@ -10,7 +8,7 @@ export { RegistryError };
 
 import { findClickYieldIssue } from '../contracts/click-yield';
 import type { AchievementDef, Datapack, MilestoneListenerDef } from '../contracts/datapack';
-import { validateOperationDatapackContent, type OperationContentValidationContext } from './operation-content-validation';
+import { retiredGameplayField } from '../validation/retired-gameplay';
 // ============================================================
 // data-services/registry-validate.ts — 数据包静态校验（纯函数）
 // 从 registry.ts 拆出：只读检查 Datapack，不触碰注册表实例状态。
@@ -134,7 +132,9 @@ function checkEntityPresentation(items: Array<{ id: string; presentation?: Entit
 }
 
 /** 校验数据包；非法即抛 RegistryError。 */
-export interface DatapackValidationContext extends OperationContentValidationContext, StoryDeclarationReferences {
+export interface DatapackValidationContext extends StoryDeclarationReferences {
+  readonly initIds?:ReadonlySet<string>;
+  readonly characterIds?:ReadonlySet<string>;
   readonly gearIds?:ReadonlySet<string>;
   readonly skillIds?:ReadonlySet<string>;
   readonly itemTypes?: ReadonlyMap<string, ItemDef['type']>;
@@ -148,6 +148,11 @@ export interface DatapackValidationContext extends OperationContentValidationCon
 }
 
 export function validateDatapack(dp: Datapack, context: DatapackValidationContext = {}): void {
+  const retired=retiredGameplayField(dp);
+  if(retired) throw new RegistryError('已退役的 Gameplay B 声明：'+retired+'，请使用 maps.fieldTrip。');
+  for(const spot of dp.spots??[]) for(const [index,fn] of (spot.functionalities??[]).entries()){
+    if(['operationEntry','variantTrainingEntry'].includes(fn.kind)) throw new RegistryError(`Spot "${spot.id}" functionalities[${index}].kind 已退役：${fn.kind}`);
+  }
   validateAreaMapShapes(dp.areaMaps, message => { throw new RegistryError(`[${dp.modName ?? dp.name}] ${message}`); });
   for (const area of dp.areas ?? []) {
     if (area.quickPassage !== undefined && typeof area.quickPassage !== 'boolean') throw new RegistryError(`Area "${area.id}" quickPassage 必须是布尔值`);
@@ -181,12 +186,6 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
   if (dp.shops) checkDup(dp.shops, 'shop');
   if (dp.dropTables) checkDup(dp.dropTables, 'drop table');
   if (dp.milestones) checkDup(dp.milestones, 'milestone');
-  if (dp.operationEvents) checkDup(dp.operationEvents, 'operation event');
-  if (dp.operationLocations) checkDup(dp.operationLocations, 'operation location');
-  if (dp.operationActions) checkDup(dp.operationActions, 'operation action');
-  if (dp.studentOperationProfiles) checkDup(dp.studentOperationProfiles, 'student operation profile');
-  if (dp.operationStrategyProfiles) checkDup(dp.operationStrategyProfiles, 'operation strategy profile');
-  if (dp.operationCardPools) checkDup(dp.operationCardPools, 'operation card pool');
   if (dp.milestoneListeners) checkDup(dp.milestoneListeners, 'milestone listener');
   if (dp.achievements) checkDup(dp.achievements, 'achievement');
   if (dp.funcletDefs) checkDup(dp.funcletDefs, 'funclet');
@@ -295,47 +294,16 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
   checkEntityIds(dp.maps, 'map', 'Map');
   checkExpectedEntityType(dp.maps, 'map', 'Map');
   const fieldTripCharacters = new Set([...(context.characterIds ?? []), ...(dp.characters ?? []).map(character=>character.id)]);
-  for (const map of dp.maps ?? []) if (map.fieldTrip !== undefined) {
-    validateFieldTrip(map.fieldTrip, `Map "${map.id}" fieldTrip`, fieldTripCharacters,
+  for (const map of dp.maps ?? []) {
+    validateFieldTripMap(map, `Map "${map.id}"`, fieldTripCharacters,
       new Set([...(context.gearIds??[]), ...(dp.gears??[]).map(gear=>gear.id)]),
       new Set([...(context.skillIds??[]), ...(dp.characterVariants??[]).flatMap(variant=>(variant.progression?.skills??[]).map(skill=>skill.id))]));
   }
-  validateMapTopologies(dp.maps);
-  validateMapRunContent(
-    dp.maps,
-    new Set([
-      ...(context.characterIds ?? []),
-      ...(dp.characters ?? []).map(character => character.id),
-    ]),
-  );
-  validateMapActionContent(
-    dp.maps,
-    new Set([
-      ...(context.characterIds ?? []),
-      ...(dp.characters ?? []).map(character => character.id),
-    ]),
-    new Map([
-      ...(context.itemTypes ?? []),
-      ...(dp.items ?? []).map(item => [item.id, item.type] as const),
-    ]),
-  );
   checkEntityIds(dp.enhancements, 'enhancement', 'Enhancement');
   checkEntityIds(dp.items, 'item', 'Item');
   checkEntityIds(dp.shops, 'shop', 'Shop');
   checkEntityIds(dp.dropTables, 'droptable', 'Drop table');
   checkEntityIds(dp.milestones, 'milestone', 'Milestone');
-  checkEntityIds(dp.operationEvents, 'operation-event', 'Operation Event');
-  checkEntityIds(dp.operationLocations, 'operation-location', 'Operation Location');
-  checkEntityIds(dp.operationActions, 'operation-action', 'Operation Action');
-  checkEntityIds(dp.studentOperationProfiles, 'student-operation-profile', 'StudentOperationProfile');
-  checkEntityIds(dp.operationStrategyProfiles, 'operation-strategy-profile', 'OperationStrategyProfile');
-  checkEntityIds(dp.operationCardPools, 'operation-card-pool', 'OperationCardPool');
-  checkExpectedEntityType(dp.operationEvents, 'operation-event', 'Operation Event');
-  checkExpectedEntityType(dp.operationLocations, 'operation-location', 'Operation Location');
-  checkExpectedEntityType(dp.operationActions, 'operation-action', 'Operation Action');
-  checkExpectedEntityType(dp.studentOperationProfiles, 'student-operation-profile', 'StudentOperationProfile');
-  checkExpectedEntityType(dp.operationStrategyProfiles, 'operation-strategy-profile', 'OperationStrategyProfile');
-  checkExpectedEntityType(dp.operationCardPools, 'operation-card-pool', 'OperationCardPool');
   for (const milestone of dp.milestones ?? []) {
     if (parseEntityId(milestone.id)?.type !== 'milestone') {
       throw new RegistryError(`Milestone id "${milestone.id}" 的 typeName 段须为 "milestone"`);
@@ -522,10 +490,6 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
       }
       throw e;
     }
-  }
-  const operationIssues = validateOperationDatapackContent(dp, context);
-  if (operationIssues.length > 0) {
-    throw new RegistryError(operationIssues.join('\n'));
   }
 }
 

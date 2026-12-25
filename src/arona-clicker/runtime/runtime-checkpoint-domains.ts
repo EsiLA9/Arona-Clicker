@@ -4,8 +4,7 @@ import { STORY_START_CHAIN_LIMIT, STORY_START_QUEUE_BYTES, STORY_START_QUEUE_LIM
 import type { StoryCursorCollection, StoryCursorSnapshot } from '../../engine/contracts/story-cursor';
 import { FLOW_COUNTERS, type PersistedStats } from '../../engine/contracts/stats';
 import type { Json, JsonObject, SessionBinding, SessionDomain, SessionSlot, WorldCheckpoint } from '../contracts/runtime/save-checkpoint';
-import type { MapCheckpoint } from '../contracts/runtime/field-trip-checkpoint';
-import type { OperationRunSaveSnapshot } from '../contracts/operation/operation-save';
+import type { FieldTripCheckpoint } from '../contracts/runtime/field-trip-checkpoint';
 import { STORY_PRESS_RANDOM_ALGORITHM } from '../services/story/story-press-random';
 import { edgeCooldownKey, entryCooldownKey, poolCooldownKey } from '../services/story/story-rewards';
 import type { PlayerState } from '../types/state';
@@ -270,28 +269,12 @@ export function readCheckpointStory(world: WorldCheckpoint,
   return facts;
 }
 
-export function sealSession(
-  domain: 'map', raw: MapCheckpoint | null, readBinding: SessionBindingLookup,
-): SessionSlot;
-export function sealSession(
-  domain: 'operation', raw: OperationRunSaveSnapshot | null, readBinding: SessionBindingLookup,
-): SessionSlot;
-export function sealSession(
-  domain: SessionDomain, raw: MapCheckpoint | OperationRunSaveSnapshot | null, readBinding: SessionBindingLookup,
-): SessionSlot {
-  if (raw === null) return EMPTY_SESSION;
-  const key = 'mapId' in raw ? raw.mapId : raw.eventId;
-  const binding = readBinding(domain, key);
-  if (!binding || binding.declaredVersion !== raw.resumeVersion) {
-    return rejectInput('session-source', '$.worlds.' + domain, 'No exact selected rule binding is available for ' + key);
-  }
-  // Public MapRun contains one explicitly non-enumerable derived getter; the
-  // save owner projects its own enumerable, detached data without calling it.
-  const run = domain === 'map' ? { ...raw.run } : raw.run;
-  const saved = record(readCheckpointJson({ ...raw, run }, 'capture'), '$.worlds.' + domain);
-  const status = 'status' in raw.run ? raw.run.status : null;
-  const kind = status !== null && status !== 'inProgress' ? 'terminal' : 'active';
-  return Object.freeze({ kind, binding, data: saved });
+export function sealSession(domain:'map',raw:FieldTripCheckpoint|null,readBinding:SessionBindingLookup):SessionSlot {
+  if(raw===null)return EMPTY_SESSION;
+  const binding=readBinding(domain,raw.mapId);
+  if(!binding||binding.declaredVersion!==raw.resumeVersion)return rejectInput('session-source','$.worlds.map','No exact selected rule binding is available for '+raw.mapId);
+  const saved=record(readCheckpointJson(raw,'capture'),'$.worlds.map');
+  return Object.freeze({kind:raw.run.status==='inProgress'?'active':'terminal',binding,data:saved});
 }
 
 export function verifySessionEnvelope(domain: SessionDomain, material: Exclude<SessionSlot, { kind: 'empty' | 'held' }>): void {
@@ -312,41 +295,12 @@ export function verifySessionEnvelope(domain: SessionDomain, material: Exclude<S
   if (material.data.format !== expected && !(domain==='map' && material.data.format==='map-run-v3')) rejectInput('session-format', path, 'Expected a current ' + domain + ' checkpoint.');
 }
 
-/**
- * Called only for a trusted committed capture (or a previously checked,
- * integrity-protected slot). Never park a terminal outcome that may still
- * owe a player-owned award; a hold cannot silently take away that authority.
- */
-export function canIsolateSavedSession(domain: SessionDomain,
-  material: Exclude<SessionSlot, { kind: 'empty' | 'held' }>): boolean {
-  const verdict = domainCheck(() => {
-    verifySessionEnvelope(domain, material);
-    const row = record(material.data.run, '$.worlds.' + domain);
-    if (material.kind === 'active') return domain !== 'operation' || row.rewardClaim === null;
-    if(domain==='map'&&material.data.format==='map-run-v3') return true; // no account grants in this route
-    const path = '$.worlds.' + domain + '.run';
-    const accepted = record(row.lastAccepted, at(path, 'lastAccepted'));
-    if (accepted.runId !== row.runId || typeof accepted.operationId !== 'string' || !accepted.operationId) return false;
-    // Maps do not have an independently claimable reward in this runtime.
-    if (domain === 'map') return accepted.afterStep === row.step;
-    if (accepted.afterStep !== row.planVersion) return false;
-    // An Operation can stay inert if it lost, or if its outcome and actual
-    // player account grant were already committed. Never hide a pending award.
-    if (row.status === 'failure') return row.rewardClaim === null;
-    const claim = record(row.rewardClaim, at(path, 'rewardClaim'));
-    const receipt = record(accepted.receipt, at(path, 'lastAccepted'));
-    const input = list(accepted.input, at(path, 'lastAccepted'));
-    if (receipt.kind !== 'claim' || input.length !== 1 || input[0] !== 'claim'
-        || claim.runId !== row.runId || claim.eventId !== row.eventId || claim.terminalKind !== row.status
-        || claim.basePlanVersion !== accepted.baseStep || claim.resultingPlanVersion !== accepted.afterStep
-        || claim.operationId !== accepted.operationId) return false;
-    const award = record(claim.award, at(path, 'rewardClaim'));
-    const account = record(award.account, at(path, 'rewardClaim'));
-    return account.kind === 'resource' && (account.scope === 'init' || account.scope === 'global')
-      && typeof account.id === 'string' && account.id.length > 0 && typeof award.rawBefore === 'number'
-      && typeof award.rawAfter === 'number' && award.capacityExceeded === false;
-  });
-  return verdict.status === 'prepared' && verdict.data;
+ /** A current journey never issues an account-owned award. If its content
+ * has changed, its valid sealed envelope may be preserved without execution. */
+export function canIsolateSavedSession(domain:SessionDomain,material:Exclude<SessionSlot,{kind:'empty'|'held'}>):boolean{
+  if(domain!=='map'||material.data.format!=='map-run-v3')return false;
+  const checked=domainCheck(()=>verifySessionEnvelope(domain,material));
+  return checked.status==='prepared';
 }
 
 export function readCurrentWorldTiming(state: Partial<Pick<PlayerState, 'passiveCooldowns' | 'studentBlocks'>>):

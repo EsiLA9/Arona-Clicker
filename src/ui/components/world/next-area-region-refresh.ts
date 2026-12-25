@@ -77,7 +77,7 @@ function patchResources(root:HTMLElement,ctx:UIContext):void{
 function patchFacilityFacts(row:HTMLElement,ctx:UIContext,model:NextAreaModel,spot:NextAreaSpot,focus:string):boolean{
   if(row.dataset.nextFacilityShape!==facilityFactShape(ctx,spot))return false;
   // Map/operation controls carry a dynamic plan or admission result; use original projection.
-  if(row.querySelector('[data-map-entry-open],[data-operation-entry]'))return false;
+  if(row.querySelector('[data-map-entry-open]'))return false;
   if(row.classList.contains('is-selected')!==(focus===spot.id))row.classList.toggle('is-selected',focus===spot.id);
   const head=row.querySelector<HTMLButtonElement>('[data-next-spot-focus]');
   if(head){setDisabled(head,!model.overviewAllowed);setAttr(head,'aria-pressed',String(focus===spot.id));}

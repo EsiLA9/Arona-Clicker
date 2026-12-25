@@ -21,7 +21,6 @@ export function surfaceKeyOf(state: SurfaceState): string {
   if (route.kind === 'area-map') return ['area-map', route.sessionId].join(':');
   if (route.kind === 'map') return ['map', route.runId].join(':');
   if (route.kind === 'map-entry') return ['map-entry', route.mapId].join(':');
-  if (route.kind === 'operation') return ['operation', route.runId].join(':');
   if (route.kind === 'contacts' && workspace?.type === 'contacts') {
     return ['contacts', workspace.selectedVariantId ?? '', workspace.conversationVariantId ?? ''].join(':');
   }

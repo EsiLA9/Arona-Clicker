@@ -54,8 +54,8 @@ export class EditorVisit {
       state:this.port.state,location:()=>captureWorkspaceLocation(this.port.state),activeInit:()=>this.port.game.state.activeInit,owner:()=>this.port.owner(),
       currentTheme:()=>this.port.theme(),setTheme:theme=>{this.port.setTheme(theme);},
       owned:id=>this.port.game.rosterSystem.isOwned(this.port.game.state,id),areaAvailable:id=>this.port.game.world.areas.has(id),
-      activeMap:id=>this.port.game.mapRun.getSnapshot()?.runId===id,mapEntryAvailable:id=>this.port.game.mapRun.getEntryView(id).reason!=='map-not-found',
-      activeOperation:id=>Boolean(this.port.game.operationEntry.getView(id)),popTheme:id=>{this.port.commands.popEphemeralTheme(id);},
+      activeMap:id=>Boolean(this.port.game.mapRun.getFieldTrip(id)),mapEntryAvailable:id=>this.port.game.registry.maps.has(id),
+      popTheme:id=>{this.port.commands.popEphemeralTheme(id);},
     };
   }
 

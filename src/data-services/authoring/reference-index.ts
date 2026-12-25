@@ -2,7 +2,6 @@ import { isFrozenDocument } from '../datapack/source-snapshot';
 import { projectRecord } from '../datapack/project-value';
 import { type ProjectDiagnostic, type SourcePoint } from '../datapack/project-contract';
 import { collectDefinitionReferences } from '../registry/runtime-content-reference-rules';
-import { collectOperationReferences } from '../registry/runtime-content-operation-references';
 import type { ReferenceEntry, ReferenceRequest, ReferenceSubject } from '../registry/runtime-content-reference-types';
 import { matchesDefinitionTable, type CatalogDeclaration, type DeclarationRef, type DefinitionCatalog } from './definition-catalog';
 import { validateStoryEntryActivation } from '../validation/story-entry';
@@ -96,7 +95,6 @@ export function createReferenceIndex(catalog: DefinitionCatalog, effective?: Rea
     const requests = [
       ...definitionRequests(ref, value, (kind, id) => inputsByKindAndId.get(JSON.stringify([kind, id])) ?? [])
         .filter(request => !declared.has(request.path) && matchesAreaMapAction(entry, request)),
-      ...collectOperationReferences(ref, value, context),
       ...additional,
     ];
     return requests.map(request => {

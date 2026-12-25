@@ -259,49 +259,6 @@
       }
     },
     {
-      "id": "base:spot:variant_training",
-      "areaId": "base:area:schale_main",
-      "name": "转译演练场",
-      "description": "在这里检查当前持有角色与场景切片的转译差异，并进行短回合实战演练。",
-      "tags": [
-        [
-          "office"
-        ],
-        [
-          "combat"
-        ]
-      ],
-      "purchaseOptions": [
-        {
-          "id": "purchase",
-          "label": "购买",
-          "costs": [
-            {
-              "type": "resource",
-              "resourceId": "base:resource:credit",
-              "amount": {
-                "type": "const",
-                "value": 0
-              }
-            }
-          ]
-        }
-      ],
-      "maxLevel": 1,
-      "functionalities": [
-        {
-          "id": "base:funclet:variant_training_entry",
-          "kind": "variantTrainingEntry"
-        }
-      ],
-      "presentation": {
-        "default": {
-          "name": "转译演练场",
-          "description": "在这里检查当前持有角色与场景切片的转译差异，并进行短回合实战演练。"
-        }
-      }
-    },
-    {
       "id": "base:spot:data_wiper",
       "areaId": "base:area:schale_main",
       "name": "数据清除装置",

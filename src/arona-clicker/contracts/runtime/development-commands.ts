@@ -1,4 +1,3 @@
-import type { VariantTrainingPort } from '../character/variant-training';
 
 export type DevelopmentGrantLookup =
   | { readonly kind: 'resource' | 'character' | 'spot'; readonly id: string; readonly label: string }
@@ -13,5 +12,4 @@ export interface DevelopmentCommands {
   grantResource(id: string, amount: number): number;
   raiseSpotLevel(id: string): number;
   grantCharacter(id: string): { duplicate: boolean; shards: number };
-  readonly variantTraining: VariantTrainingPort;
 }

@@ -39,16 +39,8 @@ import type { CharacterPersistConfig } from './character-persist';
 import type { GachaPoolDef } from './gacha-pool';
 import type { ShopDef } from './shop';
 import type { FavoriteItemDef, GearConfigDef, GearDef, TraitDef, UniqueWeaponDef } from './character-progression-def';
-import type { GameplayMapDef } from './gameplay-map';
+import type { FieldTripMapDef } from './field-trip';
 import type { AreaMapDef } from './area-map';
-import type {
-  OperationActionDef,
-  OperationCardPoolDef,
-  OperationEventContentDef,
-  OperationLocationDef,
-  OperationStrategyProfileDef,
-  StudentOperationProfileDef,
-} from './operation';
 
 // --- Datapack 汇总 ---
 
@@ -85,22 +77,10 @@ export interface Datapack {
   inits: InitDef[];
   areas: AreaDef[];
   spots: SpotDef[];
-  /** Gameplay B maps with embedded nodes, edges and optional encounters. */
-  maps?: GameplayMapDef[];
+  /** Gameplay B maps with ordered locations and finite encounters. */
+  maps?: FieldTripMapDef[];
   /** 独立的区域节点导航图，不承载 Gameplay B 局内状态。 */
   areaMaps?: AreaMapDef[];
-  /** Gameplay B Event definitions; locations/actions/profiles are resolved by stable IDs. */
-  operationEvents?: OperationEventContentDef[];
-  /** Reusable Gameplay B Event locations. */
-  operationLocations?: OperationLocationDef[];
-  /** Reusable Gameplay B actions; wrappers never duplicate target/effect rules. */
-  operationActions?: OperationActionDef[];
-  /** Character-specific Gameplay B autonomy profiles. */
-  studentOperationProfiles?: StudentOperationProfileDef[];
-  /** Reusable Strategy tag biases for Operation Character Hands. */
-  operationStrategyProfiles?: OperationStrategyProfileDef[];
-  /** Reusable weighted Operation Action sources. */
-  operationCardPools?: OperationCardPoolDef[];
   enhancements: EnhancementDef[];
   /** 主线 / 支线 / 羁绊剧情入口。 */
   activeStories: ActiveStoryEntry[];

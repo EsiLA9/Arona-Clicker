@@ -13,7 +13,6 @@ import { renderInitDetail } from './tooltip-detail-init';
 import { renderItemDetail } from './tooltip-detail-item';
 import { renderResourceDetail } from './tooltip-detail-resource';
 import { renderPoolDetail, renderPassiveEntryDetail } from './tooltip-detail-codex';
-import { renderMapSceneCompletionTooltip } from './tooltip-detail-map-run';
 
 // ---- re-export 兼容层（保持 `./components/tooltip` 导入路径不变） ----
 
@@ -72,8 +71,6 @@ export function getTooltipContent(ctx: TooltipReadContext, key: string): string 
       const pool = ctx.game.registry.passivePools.get(id);
       return pool ? renderPoolDetail(ctx, pool) : '';
     }
-    case 'map-scene-end':
-      return renderMapSceneCompletionTooltip(ctx, id);
     default:
       return '';
   }

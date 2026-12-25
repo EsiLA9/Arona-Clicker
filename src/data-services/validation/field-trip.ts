@@ -126,7 +126,12 @@ export function validateFieldTrip(value:unknown,path:string,knownCharacterIds:Re
       str(trait.name,path+'.trait.name');oneOf(trait.when,['enter','hit'],path+'.trait.when');oneOf(trait.buff,buffs,path+'.trait.buff');int(trait.amount,path+'.trait.amount',1);
     }
   };
-  const party=record(trip.party,path+'.party',['unit','cardIds']);
+  const party=record(trip.party,path+'.party',['unit','cardIds','stats']);
+  if(party.stats!==undefined){
+    const values=rows(party.stats,path+'.party.stats',6);
+    if(values.length!==6)fail(path+'.party.stats','需要六维属性');
+    for(const [i,value] of values.entries())int(value,path+'.party.stats['+i+']');
+  }
   checkUnit(party.unit,path+'.party.unit',true);
   references(party.cardIds,playerIds,path+'.party.cardIds',1);
   const locationIds=new Set<string>(),priorScenes=new Set<string>();
@@ -184,4 +189,15 @@ export function validateFieldTrip(value:unknown,path:string,knownCharacterIds:Re
     }
   }
   if(!ended)fail(path+'.locations','最后必须为结束场景');
+}
+
+export function validateFieldTripMap(value:unknown,path:string,characterIds:ReadonlySet<string>,gearIds?:ReadonlySet<string>,skillIds?:ReadonlySet<string>):void{
+  const map=record(value,path,['id','name','resumeVersion','entryInfo','fieldTrip']);
+  str(map.id,path+'.id');str(map.name,path+'.name');int(map.resumeVersion,path+'.resumeVersion',1);
+  if(map.entryInfo!==undefined){
+    const info=record(map.entryInfo,path+'.entryInfo',['description','tips']);
+    optionalString(info.description,path+'.entryInfo.description');
+    if(info.tips!==undefined)strings(info.tips,path+'.entryInfo.tips');
+  }
+  validateFieldTrip(map.fieldTrip,path+'.fieldTrip',characterIds,gearIds,skillIds);
 }

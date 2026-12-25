@@ -34,7 +34,7 @@ function setup(siblings=10){
     ]}};
   vi.spyOn(session,'readScene').mockImplementation(()=>input);
   const get=(id:string)=>root.querySelector<HTMLElement>('#'+id)!;
-  const full=()=>collectNextConsumerPlans(root,createNextUIContext(game,input,undefined,undefined,undefined,undefined,new ConsumerThemeCache()),undefined,{
+  const full=()=>collectNextConsumerPlans(root,createNextUIContext(game,input,undefined,undefined,undefined,new ConsumerThemeCache()),undefined,{
     root:document.documentElement,canvas,placements:[
       {host:document.documentElement,hostId:'global',instanceId:'root',intent:'scope',independent:true},
       {host:canvas,hostId:'global',instanceId:'canvas',intent:'canvas',logicalParent:document.documentElement}]});

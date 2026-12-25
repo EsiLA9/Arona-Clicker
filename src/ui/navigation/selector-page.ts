@@ -159,7 +159,7 @@ export class SelectorPage {
   private nextContext(kind:SelectorNodeKind,id:string|undefined,overview:boolean,preparing=false):UIContext{
     const raw=this.host.nextThemeInput(kind,id,overview);
     return createNextUIContext(this.host.game,withRecipePalette(raw,preparing?undefined:this.palette),
-      {includeResumedArea:!overview},undefined,undefined,preparing?undefined:this.recipe,preparing?undefined:this.colorCache);
+      {includeResumedArea:!overview},undefined,preparing?undefined:this.recipe,preparing?undefined:this.colorCache);
   }
   initialContext(plan:SelectorMountPlan,legacyContext:UIContext):UIContext{
     return plan.renderer==='next'?this.nextContext(plan.selection?.kind??plan.initialKind,plan.selection?.entityId,false,true):legacyContext;

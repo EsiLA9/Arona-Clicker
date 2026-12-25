@@ -143,8 +143,7 @@ function assertReleased(game: GameInstance) {
   expect(game.gameNumSystem.parents.size).toBe(0);
   expect(game.gameNumSystem.affectorFlowSources.size).toBe(0);
   expect(game.imageStore.size).toBe(0);
-  expect(game.mapRun.getSnapshot()).toBeNull();
-  expect(game.operationEntry.getSnapshot()).toBeNull();
+  expect(game.mapRun.getFieldTrip()).toBeNull();
 }
 
 it('Q2 prepared reuse: the same approved definitions power two isolated live owners; disposing one stops only its work', async () => {
@@ -171,8 +170,7 @@ it('Q2 prepared reuse: the same approved definitions power two isolated live own
       expect(owner.triggerSystem.has(ID.productionRule)).toBe(true);
       expect(owner.imageStore.size).toBeGreaterThan(0);
       expect(owner.gameNumSystem.parents.size).toBeGreaterThan(0);
-      expect(owner.startMap(ID.optionalMap).currentNodeId).toBe('entry');
-      expect(owner.operationEntry.start(ID.operation,['shiroko']).currentLocationId).toBe(ID.room);
+      expect(owner.startFieldTrip(ID.activitySpot,ID.activityEntry,['shiroko'])).toMatchObject({status:'committed',result:{sceneId:'entry'}});
     }
     const aCommand = createGameCommands(a), bCommand = createGameCommands(b);
     expect(a.state.worldProgressId).not.toBe(b.state.worldProgressId);
@@ -182,7 +180,7 @@ it('Q2 prepared reuse: the same approved definitions power two isolated live own
     const aFacts = vi.fn(), bFacts = vi.fn();
     a.eventBus.observe('resourceChanged',e => { if (e.resource === ID.X) aFacts(e); });
     b.eventBus.observe('resourceChanged',e => { if (e.resource === ID.X) bFacts(e); });
-    const bMap = b.mapRun.getSnapshot(), bOperation = b.operationEntry.getSnapshot();
+    const bMap = b.mapRun.getFieldTrip();
     const source = { ownerScope:{kind:'init',initId:ID.init}, family:'trigger', owner:['global',ID.voucherRule], grantKey:'voucher' } as const;
     expect(a.queueTimedAffector({ source,rule:ID.voucher,host:{kind:'spot',id:ID.spot},target:{kind:'spot',id:ID.spot},
       terms:{grantKey:'voucher',stackGroup:'voucher',policy:'independent',duration:{kind:'frames',count:3},binding:'independentOfOwner'},
@@ -216,15 +214,14 @@ it('Q2 prepared reuse: the same approved definitions power two isolated live own
     queuedTick(); // Deliberately run the callback captured from A's actual interval after disposal.
     const oldCredit = a.state.resources[ID.X];
     expect(() => a.mutations.changeResource(ID.X,1000)).toThrow('GameWriteOwnerRevoked');
-    expect(() => a.startMap(ID.optionalMap)).toThrow();
+    expect(a.startFieldTrip(ID.activitySpot,ID.activityEntry,['shiroko'])).toThrow();
     expect(a.state.resources[ID.X]).toBe(oldCredit);
     vi.advanceTimersByTime(TICK_INTERVAL_MS);
     await Promise.resolve();
     expect([a.state.resources[ID.X],b.state.resources[ID.X]]).toEqual([15,20]);
     expect([aFacts.mock.calls.length,bFacts.mock.calls.length]).toEqual([1,2]);
     expect([learned(a),learned(b)]).toEqual([false,true]);
-    expect(b.mapRun.getSnapshot()).toEqual(bMap);
-    expect(b.operationEntry.getSnapshot()).toEqual(bOperation);
+    expect(b.mapRun.getFieldTrip()).toEqual(bMap);
     expect(b.triggerSystem.has(ID.productionRule)).toBe(true);
     expect(b.imageStore.size).toBeGreaterThan(0);
     b.dispose();
@@ -238,34 +235,27 @@ it('Q2 Map retirement empties terminal state and invalidates a prepared restore 
   const map = datapack.maps?.find(row => row.id === ID.optionalMap);
   if (!map) throw new Error('Q2 fixture has no authored Map');
   const recorded = vi.fn();
-  const service = () => new MapRunService({resolve:id=>id===map.id ? map : null},id=>id==='Shiroko' ? 'shiroko' : undefined,recorded);
+  const service = () => new MapRunService({resolveFieldTrip:id=>id===map.id?map:null});
   const author = service(), pending = service(), alive = service();
-  const team = [{characterId:'shiroko',variantId:'Shiroko'}];
-  const start = author.start(ID.optionalMap,team);
-  const desk = author.move(start.runId,'desk',start.step);
-  const exit = author.move(start.runId,'exit',desk.step);
-  expect(exit.status).toBe('success');
-  const receipt = author.getResult(exit.runId)!;
-  expect(receipt.outcome).toBe('success');
-  const checkpoint = author.createSaveSnapshot();
-  const plan = pending.prepareRestoreSnapshot(checkpoint);
-  if (plan.status !== 'prepared') throw new Error('No valid pending Map plan: ' + JSON.stringify(plan));
-  const count = recorded.mock.calls.length;
-  pending.dispose();
-  author.dispose();
-  author.dispose();
-  expect(recorded).toHaveBeenCalledTimes(count);
-  expect(author.getResult(exit.runId)).toBeNull();
-  expect(author.createSaveSnapshot()).toBeNull();
-  expect(receipt.outcome).toBe('success'); // immutable receipt already delivered to a caller
-  expect(pending.installPreparedRestore(plan.plan)).toMatchObject({status:'rejected',reason:'stale-plan'});
-  expect(pending.prepareRestoreSnapshot(checkpoint)).toMatchObject({status:'rejected',reason:'stale-plan'});
-  expect(pending.createSaveSnapshot()).toBeNull();
-  expect(() => pending.start(ID.optionalMap,team)).toThrow('MapRunOwnerDisposed');
-  expect(alive.restoreSaveSnapshot(checkpoint)).toMatchObject({status:'restored',runId:exit.runId});
-  expect(alive.getResult(exit.runId)).toEqual(receipt);
-  expect(recorded).toHaveBeenCalledTimes(count);
-  alive.dispose();
+  const team = [{characterId:'shiroko',variantId:'Shiroko',name:'白子'}];
+  const start = author.prepareFieldTripStart(ID.optionalMap,team);
+  expect(start.preflight()).toBe(true);start.install();
+  for(let i=0;i<4;i++){const run=author.getFieldTrip()!;const turn=author.prepareFieldTripAdvance(run.runId,run.revision,'stop:'+i);turn.install();}
+  const receipt=author.getFieldTrip()!;
+  expect(receipt.status).toBe('success');
+  const checkpoint=author.createFieldTripSave()!;
+  const plan=pending.prepareFieldTripRestore(checkpoint);
+  expect(plan.preflight()).toBe(true);
+  pending.dispose();author.dispose();author.dispose();
+  expect(recorded).not.toHaveBeenCalled();
+  expect(author.getFieldTrip()).toBeNull();expect(author.createFieldTripSave()).toBeNull();
+  expect(receipt.status).toBe('success');
+  expect(plan.preflight()).toBe(false);
+  expect(() => pending.prepareFieldTripRestore(checkpoint)).toThrow();
+  expect(() => pending.prepareFieldTripStart(ID.optionalMap,team)).toThrow();
+  const restore=alive.prepareFieldTripRestore(checkpoint);
+  expect(restore.preflight()).toBe(true);restore.install();
+  expect(alive.getFieldTrip()).toEqual(receipt);alive.dispose();
 });
 
 function observeOwnership() {
@@ -335,9 +325,8 @@ it('Q2 long-lived hosts: cover -> refuse -> withdraw -> save -> cold reopen, wit
   const bActivity = await add(b,activityFiles());
   await adopt(b,[bMain,bActivity],true);
   expect(b.command.startNewGame(ID.init)).toBe(true);
-  b.command.startMap(ID.optionalMap);
-  b.game.operationEntry.start(ID.operation,['shiroko']);
-  const bMap = b.game.mapRun.getSnapshot(), bOperation = b.game.operationEntry.getSnapshot();
+  expect(b.command.startFieldTrip(ID.activitySpot,ID.activityEntry,['shiroko'])).toMatchObject({status:'committed'});
+  const bMap = b.game.mapRun.getFieldTrip();
   const bHead = (await b.db.read())!.head;
   const bQuery = b.game.openAppliedContentQuery()!;
   const bOwner = census.current(b);
@@ -353,8 +342,9 @@ it('Q2 long-lived hosts: cover -> refuse -> withdraw -> save -> cold reopen, wit
   const base = [aMain,aActivity];
   await adopt(a,base,true);
   expect(a.command.startNewGame(ID.init)).toBe(true);
-  const aMap = a.command.startMap(ID.optionalMap);
-  const aOperation = a.game.operationEntry.start(ID.operation,['shiroko']);
+  const departure = a.command.startFieldTrip(ID.activitySpot,ID.activityEntry,['shiroko']);
+  if(departure.status!=='committed') throw Error(JSON.stringify(departure));
+  const aMap=departure.result;
   const worldId = a.game.state.worldProgressId;
   const bNotices = vi.fn();
   const stopB = b.game.eventBus.observe('resourceChanged',event => { if (event.resource === ID.X) bNotices(event); });
@@ -388,9 +378,8 @@ it('Q2 long-lived hosts: cover -> refuse -> withdraw -> save -> cold reopen, wit
         expect(hostNamed).not.toHaveBeenCalled();
         expect(hostAny).not.toHaveBeenCalled();
         expect(query.effective({table:'spots',key:ID.spot})).toMatchObject({status:'stale'});
-        expect(a.game.mapRun.getEntryView(ID.map).name).toBe(EXPECTED.r2.name+'路线');
-        expect(a.game.mapRun.getSnapshot()).toEqual(aMap);
-        expect(a.game.operationEntry.getSnapshot()).toEqual(aOperation);
+        expect(a.game.registry.maps.get(ID.map)?.name).toBe(EXPECTED.r2.name+'路线');
+        expect(a.game.mapRun.getFieldTrip()).toEqual(aMap);
 
         const covered = await a.db.read();
         const failed = await a.game.applySavedConfiguration(plan(a,...base,broken),[],false);
@@ -408,13 +397,12 @@ it('Q2 long-lived hosts: cover -> refuse -> withdraw -> save -> cold reopen, wit
         expect(b.game.state.resources[ID.C]).toBe(0);
         expect(b.game.openAppliedContentQuery()).toBe(bQuery);
         expect(bQuery.effective({table:'spots',key:ID.spot})).toMatchObject({status:'ok',value:{row:{recordId:bMain}}});
-        expect(b.game.mapRun.getSnapshot()).toEqual(bMap);
-        expect(b.game.operationEntry.getSnapshot()).toEqual(bOperation);
+        expect(b.game.mapRun.getFieldTrip()).toEqual(bMap);
         expect((await b.db.read())!.head).toEqual(bHead);
       } finally { offNamed(); offAny(); }
 
       await adopt(a,base);
-      expect(a.game.mapRun.getEntryView(ID.map).name).toBe(EXPECTED.M.name+'路线');
+      expect(a.game.registry.maps.get(ID.map)?.name).toBe(EXPECTED.M.name+'路线');
       expect(produce(a.command)).toBe(10);
       expect(a.game.state.resources[ID.X]).toBe((n+1)*23);
       expect(a.game.state.resources[ID.Q] ?? 0).toBe(n === 0 ? 0 : 1);
@@ -428,8 +416,7 @@ it('Q2 long-lived hosts: cover -> refuse -> withdraw -> save -> cold reopen, wit
       a = await open(factory,'q2-kept-A',true);
       expect(await a.db.read()).toEqual(last);
       expect(a.game.state.resources[ID.X]).toBe((n+1)*23);
-      expect(a.game.mapRun.getSnapshot()).toEqual(aMap);
-      expect(a.game.operationEntry.getSnapshot()).toEqual(aOperation);
+      expect(a.game.mapRun.getFieldTrip()).toEqual(aMap);
       expect(a.game.running).toBe(false);
       expect(census.current(b)).toBe(bOwner);
       expect(census.relayRows.filter(x=>x.opened!==x.stopped)).toHaveLength(2);

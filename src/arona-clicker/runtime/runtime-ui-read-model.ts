@@ -132,7 +132,7 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
         catalogSource = live;
         const entries = tableProperties(live, 'inits', 'areas', 'areaMaps', 'maps', 'spots', 'enhancements', 'funcletDefs', 'stories',
             'activeStories', 'passiveStories', 'passivePools', 'items', 'characters', 'characterVariants', 'pics', 'gachaPools',
-            'shops', 'operationEvents', 'studentOperationProfiles', 'colorGroups', 'themeDesigns', 'colorEquipments',
+            'shops', 'colorGroups', 'themeDesigns', 'colorEquipments',
             'storyEntries', 'resourceDefinitions', 'storyDirectories');
         const withMethods = Object.assign(entries, methods(() => live, 'initOwnerOf', 'areaOwnerOf', 'spotOwnerOf', 'characterVariantOwnerOf',
           'spotsOfArea', 'storyDirectoryCharacterOwner', 'storyDirectoryContentOwner'));
@@ -186,8 +186,12 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
       'getReplaySendState', 'getAreaStoryDeliveries', 'hasCompletedStory', 'getStoryReplayStatus', 'getStoryDirectory', 'readyStepCount',
       'getSendState', 'getCurrentStoryView', 'isBlockingInteraction', 'isBlockingMovement'),
     spot: methods(() => source.spot, 'getEffectiveMaxLevel', 'getPaymentOptions', 'getGrowthPreview'),
-    operationEntry: methods(() => source.operationEntry, 'getView', 'getAdmissionSummary', 'getLaunchEntries', 'previewSceneActionBatch'),
-    mapRun: methods(() => source.mapRun, 'getFieldTrip','getFieldTripParty','getEntryView', 'getCards', 'resolveCardReference', 'previewReplacement', 'getSnapshot',
-      'getResult', 'getFailureResult', 'getCurrentEncounter', 'getWorkspaceView', 'getFailureWorkspaceView', 'previewSources'),
+    // These read paths already return detached receipts/arrays. Do not clone
+    // the full journey log twice on successive UI queries.
+    mapRun:Object.freeze<RuntimeUiReadModel['mapRun']>({
+      getFieldTrip:runId=>source.mapRun.getFieldTrip(runId),
+      getFieldTripParty:mapId=>source.mapRun.getFieldTripParty(mapId),
+      getHeldFieldTrip:()=>source.mapRun.getHeldFieldTrip(),
+    }),
   });
 }

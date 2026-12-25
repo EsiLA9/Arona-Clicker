@@ -15,8 +15,7 @@ import type { GachaPoolDef } from '../contracts/gacha-pool';
 import type { ColorEquipmentDef, ColorGroupDef, ThemeDesignDef } from '../contracts/color';
 import type { FavoriteItemDef, GearConfigDef, GearDef, TraitDef, UniqueWeaponDef } from '../contracts/character-progression-def';
 import type { ShopDef } from '../contracts/shop';
-import type { OperationActionDef, OperationCardPoolDef, OperationEventContentDef, OperationLocationDef, OperationStrategyProfileDef, StudentOperationProfileDef } from '../contracts/operation';
-import type { GameplayMapDef } from '../contracts/gameplay-map';
+import type { FieldTripMapDef } from '../contracts/field-trip';
 import type { AreaMapDef } from '../contracts/area-map';
 import type { AreaDef, InitDef, SpotDef } from '../contracts/world';
 import type { PicDef } from '../contracts/pic';
@@ -33,7 +32,7 @@ export function createRegistryTables() {
     _inits: new Map<string, InitDef>(),
     _areas: new Map<string, AreaDef>(),
     _spots: new Map<string, SpotDef>(),
-    _maps: new Map<string, GameplayMapDef>(),
+    _maps: new Map<string, FieldTripMapDef>(),
     _areaMaps: new Map<string, AreaMapDef>(),
     _areaMapSourceModNames: new Map<string, string>(),
     _suspendedSpots: new Map<string, { spot: SpotDef; ownerModName: string }>(),
@@ -80,12 +79,6 @@ export function createRegistryTables() {
     _colorGroups: new Map<string, ColorGroupDef>(),
     _colorEquipments: new Map<string, ColorEquipmentDef>(),
     _themeDesigns: new Map<string, ThemeDesignDef>(),
-    _operationEvents: new Map<string, OperationEventContentDef>(),
-    _operationLocations: new Map<string, OperationLocationDef>(),
-    _operationActions: new Map<string, OperationActionDef>(),
-    _studentOperationProfiles: new Map<string, StudentOperationProfileDef>(),
-    _operationStrategyProfiles: new Map<string, OperationStrategyProfileDef>(),
-    _operationCardPools: new Map<string, OperationCardPoolDef>(),
     /** 三层归属声明；缺省值见 characterScopeOf。 */
     _characterPersistConfig: undefined as CharacterPersistConfig | undefined,
     /** 好感数值配置（部分覆盖合并；缺省字段用引擎内置阶梯，见 system/affection-system.ts）。 */

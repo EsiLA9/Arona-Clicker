@@ -27,12 +27,12 @@ import type { ModalManager } from '../interaction/modal';
 import type { ToastService } from '../components/shared/toast';
 import type { EditorWorkspaceTheme } from './editor-workspace-appearance';
 import type { UserThemeDialogHost } from '../controller/user-theme-dialog';
-import type { UIContext,MapFlowReader } from '../runtime/context';
+import type { UIContext } from '../runtime/context';
 interface AppearancePort{
   root:HTMLElement;game:RuntimeUiReadModel;panelState:PanelState;pageHost:NextPageHost;
   selectorPage:Pick<SelectorPage,'currentTheme'|'currentNextContext'|'requestThemeRecipe'|'currentKind'|'selectedNode'|'previewedInitId'|'repaintTheme'|'refreshTopbarPresentation'>;
   commands:ThemeProjectionHost['commands']&ThemeActionHost['commands']&UserThemeDialogHost['commands'];
-  modal:ModalManager;toast:ToastService;flow:MapFlowReader;activeEditorTheme():EditorWorkspaceTheme|undefined;
+  modal:ModalManager;toast:ToastService;activeEditorTheme():EditorWorkspaceTheme|undefined;
   previewProjection():ReturnType<ThemeProjectionHost['previewProjection']>;contentRevision():number|undefined;
   alive():boolean;packInteractionBlocked():boolean;motionPending():boolean;cancelMotion():void;beforeClassic():void;
   resolvePage(preference?:GamePagePreference):GamePageResolution;renderApp():void;render():void;scheduleRender():void;
@@ -66,12 +66,11 @@ serviceThemeOverride: ReturnType<SelectorPage['currentTheme']> = undefined;
     const displaysStory=displayRoute.kind==='game'||displayRoute.kind==='area'||displayRoute.kind==='contacts'||displayRoute.kind==='story';
     const context = isReplayPresentationActive(this.panelState) && displaysStory ? (page?.renderer==='next'?currentStoryPresentation(this.game,this.panelState).context:this.panelState.storyReplay?.context) : undefined;
     const area = context?.type === 'area' ? this.game.registry.areas.get(context.areaId) : undefined;
-    const flow:import('../runtime/context').MapFlowReader = { entriesFor: (runId, view, ctx) => this.port.flow.entriesFor(runId,view,ctx) };
     const view=area ? { currentAreaId: area.id, activeInit: area.initId } : undefined;
-    if(page?.renderer==='next')return this.createNextGamePageContext(undefined,flow,view,nextScope);
-    if(page && !editorNext)return createLegacyUIContext(this.themeProjectionHost(),undefined,flow,view);
-    if(page && editorNext)return this.themeSession.context(undefined,undefined,flow,view);
-    return createThemedUIContext(this.themeProjectionHost(),undefined,flow,view);
+    if(page?.renderer==='next')return this.createNextGamePageContext(undefined,view,nextScope);
+    if(page && !editorNext)return createLegacyUIContext(this.themeProjectionHost(),undefined,view);
+    if(page && editorNext)return this.themeSession.context(undefined,undefined,view);
+    return createThemedUIContext(this.themeProjectionHost(),undefined,view);
   }
 
  restoreThemeFloat(): void {
@@ -131,14 +130,14 @@ gamePagePreference:GamePagePreference=readGamePagePreference();
 
 get preferredNextTheme():boolean{return this.activeEditorTheme()?this.editorNextPreference:this.gamePagePreference==='next';}
 
-createNextGamePageContext(selector?:UIContext['selectorThemePolicy'],flow?:UIContext['mapFlow'],view?:Parameters<typeof createUIContext>[5],scope=this.pageHost.scope):UIContext{
+createNextGamePageContext(selector?:UIContext['selectorThemePolicy'],view?:Parameters<typeof createUIContext>[4],scope=this.pageHost.scope):UIContext{
     if(!scope&&this.mountedSelector?.renderer==='next')return this.selectorPage.currentNextContext();
     const route=resolveAppRoute(this.panelState);
     const displaysStory=route.kind==='game'||route.kind==='area'||route.kind==='contacts'||route.kind==='story';
     const session=displaysStory&&this.panelState.storyReplay?currentStoryPresentation(this.game,this.panelState):undefined;
     const scene=session?.context?.type==='area'&&!this.panelState.storyReplay?.completed?this.game.registry.areas.get(session.context.areaId):undefined;
     const display=scene?{currentAreaId:scene.id,activeInit:scene.initId}:undefined;
-    return createNextUIContext(this.game,withRecipePalette(this.themeSession.raw(undefined,true),scope?.palette),selector,flow,view??display,scope?.recipe,scope?.cache);
+    return createNextUIContext(this.game,withRecipePalette(this.themeSession.raw(undefined,true),scope?.palette),selector,view??display,scope?.recipe,scope?.cache);
   }
 
  reflectGamePageMode():void{

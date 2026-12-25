@@ -49,7 +49,7 @@ it('gives the actual controller neither game service methods nor aliases of nest
   expect(ctrl.game).not.toHaveProperty('mutations');
   expect(ctrl.game).not.toHaveProperty('openDevelopmentCommands');
   expect(ctrl.game).not.toHaveProperty('eventBus.emit');
-  expect(ctrl.game.operationEntry).not.toHaveProperty('start');
+  expect(ctrl.game.mapRun).not.toHaveProperty('prepareFieldTripStart');
   expect(ctrl.game.colorSystem).not.toHaveProperty('pushEphemeralTheme');
   expect(ctrl.game.story).not.toHaveProperty('startActiveStory');
   expect(ctrl.game.userThemeService).not.toHaveProperty('apply');
@@ -82,7 +82,7 @@ it('executes the real playground control through its own issued commands and ref
   const credit = 'base:resource:credit';
   const initial = game.state.resources[credit] ?? 0;
   const issued = vi.spyOn(game, 'openDevelopmentCommands');
-  mountGameplayBQuickTestConsole(() => game.openDevelopmentCommands(), ctrl.game.mapRun);
+  mountGameplayBQuickTestConsole(() => game.openDevelopmentCommands());
   const input = document.querySelector<HTMLTextAreaElement>('#gameplay-b-test-console-command')!;
   input.value = 'getValue base:resource:credit 17';
   document.querySelector<HTMLButtonElement>('[data-test-console-run]')!.click();

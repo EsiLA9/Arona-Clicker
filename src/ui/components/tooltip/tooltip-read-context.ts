@@ -33,7 +33,6 @@ export type InitTooltipContext = TooltipFormatting & InitRevealContext & EntityP
   & View<'activeInit'> & World<'areas'|'areasOfInit'|'spotsOfArea'>;
 export type ItemTooltipContext = RevealTextContext & View<'inventory'>;
 export type CodexTooltipContext = TooltipFormatting & Read<'registry'|'state'>;
-export type MapTooltipContext = TooltipFormatting & { game: { mapRun: Pick<GameReadModel['mapRun'],'getWorkspaceView'> } };
 export type TooltipReadContext = ResourceTooltipContext & SpotTooltipContext & EnhancementTooltipContext
-  & AreaTooltipContext & InitTooltipContext & ItemTooltipContext & CodexTooltipContext & MapTooltipContext
+  & AreaTooltipContext & InitTooltipContext & ItemTooltipContext & CodexTooltipContext
   & World<'spots'|'inits'|'areas'>;

@@ -1,3 +1,4 @@
+import { retiredGameplayField } from '../validation/retired-gameplay';
 import type { Datapack } from '../contracts/datapack';
 import { validateStoryEntryActivation } from '../validation/story-entry';
 import type { AffectionConfigDef } from '../contracts/affection-config';
@@ -28,8 +29,6 @@ import type { AchievementDef, MilestoneListenerDef } from '../contracts/datapack
 
 export const DATAPACK_LIST_FIELDS = [
   'inits', 'areas', 'spots', 'maps', 'areaMaps',
-  'operationEvents', 'operationLocations', 'operationActions',
-  'studentOperationProfiles', 'operationStrategyProfiles', 'operationCardPools',
   'enhancements', 'activeStories', 'passiveStories', 'stories', 'storyDirectories',
   'items', 'dropTables', 'affectorPacks', 'triggerDefs', 'milestones', 'milestoneListeners', 'achievements', 'funcletDefs', 'characters',
   'resourceDefinitions', 'pics', 'charaProfiles', 'passivePools',
@@ -80,6 +79,8 @@ export function parseFragmentValue(path: string, raw: unknown): DatapackFragment
     throw new FragmentParseError('顶层是数组，无法推断所属字段。请改写为对象分片，例如 {"spots": [...]}，或完整 Datapack 对象。', path);
   }
   if (raw === null || typeof raw !== 'object') throw new FragmentParseError('顶层既非对象也非数组，无法构造成 Datapack。', path);
+  const retired = retiredGameplayField(raw);
+  if(retired) throw new FragmentParseError('已退役的 Gameplay B 声明：'+retired+'；请使用 maps.fieldTrip。',path);
   const fragment: DatapackFragment = { lists: {}, singletons: {} };
   let recognized = false;
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
@@ -151,12 +152,6 @@ export function mergeFragments(fragments: readonly DatapackFragment[]): Datapack
   if (lists.dropTables) datapack.dropTables = lists.dropTables as DropTableDef[];
   if (lists.maps) datapack.maps = lists.maps as Datapack['maps'];
   if (lists.areaMaps) datapack.areaMaps = lists.areaMaps as Datapack['areaMaps'];
-  if (lists.operationEvents) datapack.operationEvents = lists.operationEvents as Datapack['operationEvents'];
-  if (lists.operationLocations) datapack.operationLocations = lists.operationLocations as Datapack['operationLocations'];
-  if (lists.operationActions) datapack.operationActions = lists.operationActions as Datapack['operationActions'];
-  if (lists.studentOperationProfiles) datapack.studentOperationProfiles = lists.studentOperationProfiles as Datapack['studentOperationProfiles'];
-  if (lists.operationStrategyProfiles) datapack.operationStrategyProfiles = lists.operationStrategyProfiles as Datapack['operationStrategyProfiles'];
-  if (lists.operationCardPools) datapack.operationCardPools = lists.operationCardPools as Datapack['operationCardPools'];
   if (lists.affectorPacks) datapack.affectorPacks = lists.affectorPacks as AffectorPackDef[];
   if (lists.triggerDefs) datapack.triggerDefs = lists.triggerDefs as TriggerDef[];
   if (lists.milestones) datapack.milestones = lists.milestones as Datapack['milestones'];

@@ -272,40 +272,6 @@ export function createRegistryTableSteps(data: RegistryTables, indexes: WorldInd
         clear: () => { data._areaMaps.clear(); data._areaMapSourceModNames.clear(); },
       },
       {
-        table: 'operationEvents',
-        merge: dp => { if (dp.operationEvents) for (const event of dp.operationEvents) data._operationEvents.set(event.id, event); },
-        clear: () => data._operationEvents.clear(),
-      },
-      {
-        table: 'operationLocations',
-        merge: dp => { if (dp.operationLocations) for (const location of dp.operationLocations) data._operationLocations.set(location.id, location); },
-        clear: () => data._operationLocations.clear(),
-      },
-      {
-        table: 'operationActions',
-        merge: dp => { if (dp.operationActions) for (const action of dp.operationActions) data._operationActions.set(action.id, action); },
-        clear: () => data._operationActions.clear(),
-      },
-      {
-        table: 'studentOperationProfiles',
-        merge: dp => {
-          if (dp.studentOperationProfiles) {
-            for (const profile of dp.studentOperationProfiles) data._studentOperationProfiles.set(profile.id, profile);
-          }
-        },
-        clear: () => data._studentOperationProfiles.clear(),
-      },
-      {
-        table: 'operationStrategyProfiles',
-        merge: dp => { if (dp.operationStrategyProfiles) for (const profile of dp.operationStrategyProfiles) data._operationStrategyProfiles.set(profile.id, profile); },
-        clear: () => data._operationStrategyProfiles.clear(),
-      },
-      {
-        table: 'operationCardPools',
-        merge: dp => { if (dp.operationCardPools) for (const pool of dp.operationCardPools) data._operationCardPools.set(pool.id, pool); },
-        clear: () => data._operationCardPools.clear(),
-      },
-      {
         table: 'characterPersistConfig',
         merge: dp => {
           if (!dp.characterPersistConfig) return;

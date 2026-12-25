@@ -1,7 +1,5 @@
 import { VariantTranslationService } from '../services/character/variant-translation-service';
-import { VariantTrainingService } from '../services/character/variant-training-service';
 import type { VariantTranslationContentResolver,VariantTranslationPort } from '../contracts/character/variant-translation';
-import type { VariantTrainingPort } from '../contracts/character/variant-training';
 import type { PlayerState } from '../types/state';
 
 interface RuntimeVariantDependencies {
@@ -19,20 +17,11 @@ export function createRuntimeVariantBindings(deps:RuntimeVariantDependencies){
     getVariant:id=>{const variant=deps.getVariant(id);return variant?{id:variant.id,proto:variant.proto}:undefined;},
   });
   try{
-    const training=new VariantTrainingService({getState:deps.getState,getVariant:deps.getVariant});
     const translationPort=Object.freeze<VariantTranslationPort>({
       preview:request=>deps.authorize(()=>translation.preview(request)),
       confirm:token=>deps.authorize(()=>translation.confirm(token)),
       restore:snapshot=>deps.authorize(()=>translation.restore(snapshot)),
     });
-    const trainingPort=Object.freeze<VariantTrainingPort>({
-      getView:()=>training.getView(),
-      preview:source=>deps.authorize(()=>training.preview(source)),
-      start:token=>deps.authorize(()=>training.start(token)),
-      commitRound:version=>deps.authorize(()=>training.commitRound(version)),
-      save:()=>training.save(),
-      load:checkpoint=>deps.authorize(()=>training.load(checkpoint)),
-    });
-    return {translation,training,translationPort,trainingPort};
+    return {translation,translationPort};
   }catch(error){translation.invalidatePreviews();throw error;}
 }

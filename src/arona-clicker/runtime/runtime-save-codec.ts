@@ -11,7 +11,6 @@ export function buildSaveData(ctx: SaveBuildContext): SaveData {
   const tagOverrides = splitTagOverrides(allTagOverrides, ctx.activeModNames ?? new Set(['base']));
   const allTagEffects = mergeTagEffects(ctx.state.tagEffects, ctx.retainedTagResidue);
   const tagEffects = splitTagEffects(allTagEffects, ctx.activeModNames ?? new Set(['base']));
-  const operationRun = ctx.operationRun?.() ?? null;
   const mapRun = ctx.mapRun?.() ?? null;
   return {
     version: GAME_SAVE_VERSION,
@@ -20,7 +19,6 @@ export function buildSaveData(ctx: SaveBuildContext): SaveData {
     visibility: JSON.parse(JSON.stringify(ctx.visibility())),
     storyPlayback: structuredClone(storyPlayback),
     ...(timedEffects ? { timedEffects } : {}),
-    ...(operationRun ? { operationRun } : {}),
     ...(mapRun ? { mapRun: JSON.parse(JSON.stringify(mapRun)) as typeof mapRun } : {}),
     stats: ctx.persistedStats(),
     retained: { ...tagOverrides.residue, ...(Object.keys(tagEffects.residue).length ? { tagEffects: tagEffects.residue } : {}) },

@@ -34,7 +34,7 @@ function fixture(itemIcon=false){
   const cache=new ConsumerThemeCache();
   const context=(characterId?:string,preview=false)=>{
     const raw=game.colorSystem.selectThemeInput({viewId:'next-contact-visual',mode:'game',characterId,contentRevision:'1',sessionRevision:1});
-    return createNextUIContext(game,preview?withRecipePalette(raw,[{id:'test-recipe',role:'primary',color:{kind:'literal',hex:'#c29121'}}]):raw,undefined,undefined,undefined,undefined,cache);
+    return createNextUIContext(game,preview?withRecipePalette(raw,[{id:'test-recipe',role:'primary',color:{kind:'literal',hex:'#c29121'}}]):raw,undefined,undefined,undefined,cache);
   };
   return {game,context};
 }

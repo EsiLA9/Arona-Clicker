@@ -101,6 +101,8 @@
 !/tests/ui/theme/theme-independence.test.ts
 !/tests/ui/workspace/
 /tests/ui/workspace/*
+!/tests/ui/workspace/field-trip-page-integration.test.ts
+!/tests/ui/workspace/field-trip-stock-route.test.ts
 !/tests/ui/workspace/content-columns.test.ts
 !/tests/ui/workspace/game-page-renderers.test.ts
 !/tests/ui/workspace/panel-state.test.ts

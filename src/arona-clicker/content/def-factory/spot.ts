@@ -68,15 +68,9 @@ export class SpotBuilder {
   retireInitRun(id: string): this { this._functionalities.push({ id, kind: 'retireInitRun' }); return this; }
   gacha(id: string): this { this._functionalities.push({ id, kind: 'gacha' }); return this; }
   shop(id: string, shopId: ShopId): this { this._functionalities.push({ id, kind: 'shop', shopId }); return this; }
-  operationEntry(id: string, operationEventId: string): this { this._functionalities.push({ id, kind: 'operationEntry', operationEventId }); return this; }
   /** 地图入口；`label` 是可选的按钮文案，例如“进入废弃走廊战斗”。 */
   mapEntry(id: string, mapId: string, label?: string): this {
     this._functionalities.push({ id, kind: 'mapEntry', mapId, ...(label === undefined ? {} : { mapEntryLabel: label }) });
-    return this;
-  }
-  /** 固定的内置 Variant 转译演练场入口，无可配置目标或额外参数。 */
-  variantTrainingEntry(id: string): this {
-    this._functionalities.push({ id, kind: 'variantTrainingEntry' });
     return this;
   }
   gachaPools(...poolIds: GachaPoolId[]): this { this._gachaPools.push(...poolIds); return this; }

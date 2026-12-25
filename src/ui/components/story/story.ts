@@ -7,9 +7,6 @@ import { renderAvatarSvg } from '../../presentation/avatar-renderer';
 import { renderHostDecoration } from '../../presentation/presentation-service';
 import type { FlowContent, FlowMarks, ChatEntry, ChatTextEntry } from '../../flow/flow-entry';
 import { FLOW_ENTRY_KEY_ATTRIBUTE, FLOW_MARK_NAME, chatEntryToFlowContent, chatInstanceKey } from '../../flow/flow-entry';
-import { isReservedCardMark, mapCardAttachmentAttributes, mapCardHostAttributes } from '../../cards/card-host';
-import { renderAttachedCardFace } from '../../cards/card-face';
-import { renderMapActionCardButton, stableMapActionCardAngle } from '../../cards/action-card';
 import type { StoryClickInteraction } from '../../../data-services/contracts/story-node';
 import { storyPerformanceIssues } from '../../../data-services/validation/story-performance';
 
@@ -91,7 +88,7 @@ function markAttributes(ctx: UIContext, marks: FlowMarks | undefined): string {
   for (const [name, value] of Object.entries(marks)) {
     if (!FLOW_MARK_NAME.test(name)) continue;
     // Typed card renderers own these; generic marks must not mint bindings or entries.
-    if (isReservedCardMark(name) || name.toLowerCase().startsWith('data-next-motion-')) continue;
+    if (/^data-(?:map-|trip-|next-motion-)/i.test(name)) continue;
     if (value === true) parts.push(` ${name}`);
     else if (value !== '') parts.push(` ${name}="${ctx.escapeHtml(value)}"`);
   }
@@ -137,7 +134,6 @@ export function renderTalk(ctx: UIContext, entry: FlowContent, options: RenderCh
       ${authoredStoryBackground(options.authorStyle) ? '' : renderHostDecoration(ctx, 'bubble')}
       ${image}
       ${renderBubbleContent(ctx, entry)}
-      ${renderMapLocations(ctx, entry, options)}
     </div>`;
   const nameLine = hideIdentity ? '' : `<div class="chat-name">${name}</div>`;
   const main = `<div class="chat-talk-main">${nameLine}${bubble}</div>`;
@@ -297,91 +293,6 @@ function sameChainGroup(a: ChatEntry | undefined, b: ChatEntry): boolean {
     && !!a.noAvatar === !!b.noAvatar;
 }
 
-/** Gameplay B 地图 Talklet：轻量包装下按路线顺序展示地点胶囊。 */
-function renderMapTalklet(ctx: UIContext, entry: FlowContent, options: RenderChatEntryOptions = {}): string {
-  const overview = entry.mapOverview;
-  if (!overview?.nodes.length) {
-    return renderNarration(ctx, {
-      ...entry,
-      kind: 'narration',
-      text: '当前地图地点信息暂不可读取。',
-      align: 'center',
-    }, options);
-  }
-
-  const nodes = overview.nodes.map((node, index) => `<li class="map-talklet__node" data-map-node-state="${node.state}"${node.state === 'current' ? ' aria-current="location"' : ''}>
-    <span class="map-talklet__index" aria-hidden="true">${index + 1}</span>
-    <strong>${ctx.escapeHtml(node.title)}</strong>
-    <small>${ctx.escapeHtml(node.stateLabel)}</small>
-  </li>`).join('');
-  const mapName = ctx.escapeHtml(overview.mapName);
-  return `<section class="map-talklet"${entryAttributes(ctx, entry, options)} role="group" aria-label="地图地点：${mapName}">
-    <header class="map-talklet__header"><span>地图</span><strong>${mapName}</strong></header>
-    <ol class="map-talklet__route" aria-label="地图地点顺序">${nodes}</ol>
-  </section>`;
-}
-
-/** Flow 附着卡牌：复用真实卡牌绑定，只读查看并可作为合法目标。 */
-function renderMapCards(ctx: UIContext, entry: FlowContent, options: RenderChatEntryOptions = {}): string {
-  const cards = entry.mapCards ?? [];
-  const hostId = options.instanceKey ?? `flow-map-cards:${cards.map(card => card.objectKey).join('|')}`;
-  const faces = cards.map(card => renderAttachedCardFace(value => ctx.escapeHtml(value), {
-    face: {
-      title: card.actionName,
-      subtitle: card.ownerName,
-      description: card.description,
-      meta: card.scost === undefined ? undefined : `sCost ${ctx.formatNumber(card.scost)}`,
-      stateLabel: card.stateLabel,
-      tabIndex: 0,
-    },
-    binding: {
-      instanceKey: card.instanceKey,
-      usage: 'live',
-      objectKey: card.objectKey,
-      ...(card.relationKey ? { relationKey: card.relationKey } : {}),
-      entries: card.entries,
-    },
-    placement: { hostId, slotId: `card:${card.objectKey}` },
-  })).join('');
-  return `<section class="flow-map-cards"${entryAttributes(ctx, entry, options)} role="group" aria-label="关联卡牌">
-    <header class="flow-map-cards__header"><span>卡牌</span><strong>关联卡牌</strong></header>
-    <div class="flow-map-cards__list"${mapCardHostAttributes(value => ctx.escapeHtml(value), hostId)}>${faces}</div>
-  </section>`;
-}
-
-/** Current MapRun node choices: distinct from Encounter cards and read-only map overview. */
-function renderMapLocations(ctx: UIContext, entry: FlowContent, options: RenderChatEntryOptions = {}): string {
-  const choices = entry.mapLocations;
-  if (!choices?.locations.length) return '';
-  const hostId = options.instanceKey
-    ?? `flow-map-locations:${choices.runId}:${choices.mapId}:${choices.fromNodeId}`;
-  const faces = choices.locations.map(location => {
-    const attributes = mapCardAttachmentAttributes(value => ctx.escapeHtml(value), {
-      instanceKey: location.instanceKey,
-      usage: 'live',
-      objectKey: location.objectKey,
-      entries: location.selectable ? ['selectLocation'] : [],
-    }, { hostId, slotId: `location:${location.ref.nodeId}` })
-      + ` data-map-location-node-id="${ctx.escapeHtml(location.ref.nodeId)}"`
-      + ` data-map-location-selectable="${location.selectable}"`
-      + ` aria-pressed="false" aria-disabled="${!location.selectable}"`
-      + ` aria-label="${ctx.escapeHtml(`${location.title}。${location.unavailableReason ?? location.stateLabel}`)}"`
-      + ` style="--map-card-angle:${stableMapActionCardAngle(location.instanceKey)}"`;
-    return renderMapActionCardButton(value => ctx.escapeHtml(value), {
-      className: 'flow-map-location-card',
-      attributes,
-      title: location.title,
-      subtitle: location.stateLabel,
-      description: location.description,
-      disabled: !location.selectable,
-    });
-  }).join('');
-  return `<div class="flow-map-locations__landing"${mapCardHostAttributes(value => ctx.escapeHtml(value), hostId, choices.hostLayout)}
-      data-map-location-choices data-map-base-step="${choices.baseStep}" data-map-run-id="${ctx.escapeHtml(choices.runId)}"
-      data-map-map-id="${ctx.escapeHtml(choices.mapId)}" data-map-from-node="${ctx.escapeHtml(choices.fromNodeId)}"
-      role="group" aria-label="可达地点">${faces}</div>`;
-}
-
 /** 普通 Chat、Story 与 Gameplay B Map 共用这一处条目种类分派。 */
 export function renderChatEntry(
   ctx: UIContext,
@@ -398,8 +309,6 @@ export function renderChatEntry(
     return entry.choice ? renderStoryClickAppearance(body,performance) : body;
   }
   if (entry.choice) return `<div class="chat-current"${entryAttributes(ctx, entry, options)}>${renderChoiceCard(ctx, entry.choice.options, [], entry.align ?? 'right', undefined, false, undefined, entry.choice.selectedOptionId)}</div>`;
-  if (entry.mapCards?.length) return renderMapCards(ctx, entry, options);
-  if (entry.kind === 'map') return renderMapTalklet(ctx, entry, options);
   if (entry.kind === 'narration') return renderNarration(ctx, entry, options);
   if (entry.kind === 'typing') return renderTyping(ctx, entry, options);
   const attributes = entryAttributes(ctx, entry, options);

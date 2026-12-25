@@ -1,6 +1,6 @@
 import type { FuncletDef } from '../../../engine/types/expression';
 import type { AreaDef, InitDef, SpotDef } from '../../../data-services/contracts/world';
-import type { GameplayMapDef } from '../../../data-services/contracts/gameplay-map';
+import type { FieldTripMapDef } from '../../../data-services/contracts/field-trip';
 import type { AreaMapDef } from '../../../data-services/contracts/area-map';
 import type { ResourceDefinition } from '../../../data-services/contracts/common';
 import type { ItemDef } from '../../../data-services/contracts/item';
@@ -14,7 +14,6 @@ import type { TagPath } from '../../../engine/core/tag';
 import type { ShopDef } from '../../../data-services/contracts/shop';
 import type { CharacterVariantDef } from '../../../data-services/contracts/character-variant';
 import type { PicDef } from '../../../data-services/contracts/pic';
-import type { OperationEventContentDef, StudentOperationProfileDef } from '../../../data-services/contracts/operation';
 import type { StoryDirectoryCatalog } from '../story/story-directory-view';
 
 export interface CharacterCatalogEntry {
@@ -27,7 +26,7 @@ export interface ContentCatalogQueryPort extends StoryDirectoryCatalog {
   readonly inits: ReadonlyMap<string, InitDef>;
   readonly areas: ReadonlyMap<string, AreaDef>;
   readonly areaMaps: ReadonlyMap<string, AreaMapDef>;
-  readonly maps: ReadonlyMap<string, GameplayMapDef>;
+  readonly maps: ReadonlyMap<string, FieldTripMapDef>;
   readonly spots: ReadonlyMap<string, SpotDef>;
   initOwnerOf?(id: string): string | undefined;
   areaOwnerOf?(id: string): string | undefined;
@@ -45,8 +44,6 @@ export interface ContentCatalogQueryPort extends StoryDirectoryCatalog {
   readonly pics: ReadonlyMap<string, PicDef>;
   readonly gachaPools: ReadonlyMap<string, GachaPoolDef>;
   readonly shops: ReadonlyMap<string, ShopDef>;
-  readonly operationEvents: ReadonlyMap<string, OperationEventContentDef>;
-  readonly studentOperationProfiles: ReadonlyMap<string, StudentOperationProfileDef>;
   readonly colorGroups: ReadonlyMap<string, ColorGroupDef>;
   readonly themeDesigns: ReadonlyMap<string, ThemeDesignDef>;
   readonly colorEquipments: ReadonlyMap<string, ColorEquipmentDef>;

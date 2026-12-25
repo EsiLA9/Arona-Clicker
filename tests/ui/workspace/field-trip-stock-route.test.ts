@@ -1,0 +1,70 @@
+// @vitest-environment happy-dom
+import {expect,it,vi} from 'vitest';
+import {GameInstance} from '../../../src/arona-clicker/runtime/runtime-game-instance';
+import {defaultDatapack} from '../../../src/arona-clicker/content/default-datapack';
+import {gameplayBMapDatapack,GAMEPLAY_B_MAP_SPOT_ID} from '../../../src/arona-clicker/content/gameplay-b/gameplay-b-map-datapack';
+import {RUINS_TRIP_ID} from '../../../src/arona-clicker/content/gameplay-b/ruins-field-trip';
+import {UIController} from '../../../src/ui/controller/controller';
+import {resolveAppRoute} from '../../../src/ui/workspace/app-route';
+import '../../../src/ui/runtime/service-definitions';
+
+/**
+ * Stock user path after the welcome dialogue, without a modified map,
+ * injected roster, virtual coordinates, old quick-console or custom rules.
+ * Happy DOM only: this proves dispatch/state/identity, not screen geometry.
+ */
+it('free Base recruitment and the actual terminal supply a real three-student Next trip through the ordinary player controls',async()=>{
+  const game=new GameInstance();
+  const root=document.body.appendChild(document.createElement('div'));
+  let ui:UIController|undefined;
+  try{
+    game.init([structuredClone(defaultDatapack),structuredClone(gameplayBMapDatapack)],{enterDefaultInit:false});
+    expect(game.inits.startNewGame('base:init:schale_office')).toBe(true);
+    // This test begins at the end of the unrelated opening story.
+    game.storyService.resetPlayback();
+    ui=new UIController(game,root);ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
+    const q=(selector:string)=>{
+      const node=root.querySelector<HTMLElement>(selector);
+      expect(node,selector).not.toBeNull();
+      return node!;
+    };
+    const click=(selector:string)=>q(selector).click();
+    const recruit='base:spot:abydos_student_recruitment';
+    expect(game.state.roster?.Hoshino).toBeUndefined();
+    expect(game.state.roster?.Serika).toBeUndefined();
+    expect(game.state.roster?.Shiroko).toBeUndefined();
+    click('[data-next-spot-focus="'+recruit+'"]');
+    click('[data-upgrade="'+recruit+'"]');
+    expect(Object.keys(game.state.roster??{})).toEqual(expect.arrayContaining(['Hoshino','Serika','Shiroko']));
+    expect(game.mapRun.getFieldTrip()).toBeNull();
+    click('[data-next-spot-focus="'+GAMEPLAY_B_MAP_SPOT_ID+'"]');
+    click('[data-upgrade="'+GAMEPLAY_B_MAP_SPOT_ID+'"]');
+    expect(game.state.spotLevels[GAMEPLAY_B_MAP_SPOT_ID]).toBeGreaterThan(0);
+    const mapButton='[data-map-entry-open="'+RUINS_TRIP_ID+'"]';
+    for(let attempt=0;attempt<30&&!root.querySelector(mapButton);attempt++)await new Promise(resolve=>setTimeout(resolve,20));
+    if(!root.querySelector(mapButton))throw Error(JSON.stringify({
+      route:resolveAppRoute(ui.panelState),source:ui.panelState.nextAreaSpotId,
+      blocked:game.storyService.isBlockingInteraction(),spot:game.registry.spots.get(GAMEPLAY_B_MAP_SPOT_ID),
+      text:root.innerText.slice(-1600)
+    }));
+    click(mapButton);
+    expect(resolveAppRoute(ui.panelState)).toEqual({kind:'map-entry',mapId:RUINS_TRIP_ID});
+    expect(game.mapRun.getFieldTrip()).toBeNull();
+    expect(root.querySelectorAll('[data-trip-seat-list] [data-trip-select][aria-pressed="true"]')).toHaveLength(3);
+    click('[data-trip-start]');
+    const run=game.mapRun.getFieldTrip()!;
+    expect(run.party.map(seat=>seat.characterId)).toEqual(expect.arrayContaining(['hoshino','serika','shiroko']));
+    expect(run.party).toHaveLength(3);
+    expect(resolveAppRoute(ui.panelState)).toEqual({kind:'map',runId:run.runId});
+    expect(q('[data-field-trip-page]').querySelectorAll('.trip-layout>.next-area-column')).toHaveLength(3);
+    expect(root.querySelectorAll('[data-trip-click]')).toHaveLength(1);
+    expect(run.actors.find(actor=>actor.specId==='gate')?.hp).toBe(10);
+    expect(run.actors.find(actor=>actor.specId==='crate')?.hp).toBe(6);
+    // No fake time or simulated battle is used by the UI; skip merely finishes the presentation.
+    vi.spyOn(window,'matchMedia').mockReturnValue({matches:true} as MediaQueryList);
+    const flow=q('[data-trip-flow]');
+    click('[data-trip-click]');
+    expect(game.mapRun.getFieldTrip()?.step).toBe(run.step+1);
+    expect(q('[data-trip-flow]')).toBe(flow);
+  }finally{ui?.destroy();game.dispose();root.remove();localStorage.clear();vi.restoreAllMocks();}
+});

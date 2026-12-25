@@ -6,8 +6,6 @@ export function createRegistryMapContentResolver(
   registry: Pick<Registry, 'maps'>,
 ): MapContentResolver {
   return Object.freeze({
-    resolve(mapId: string) {
-      return registry.maps.get(mapId) ?? null;
-    },
+    resolveFieldTrip(mapId: string) { return registry.maps.get(mapId) ?? null; },
   });
 }

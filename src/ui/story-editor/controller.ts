@@ -231,7 +231,7 @@ export class StoryEditorController {
     const game=this.editorGame;
     if (!this.ctrl.nextTheme) return createUIContext(game);
     const themed=this.ctrl.themedContext();
-    return themed.next ? createNextUIContext(game,themed.next.input,undefined,undefined,undefined,themed.next.root.recipe,themed.next.cache) : themed;
+    return themed.next ? createNextUIContext(game,themed.next.input,undefined,undefined,themed.next.root.recipe,themed.next.cache) : themed;
   }
   private get editorGame() { return storySourceGame(this.ctrl.game, { ...this.state, authoringProjectIndex: this.projectionSession.authoringProjectIndex }); }
   private get advanced() { return editorLayout.state.mode === 'advanced'; }

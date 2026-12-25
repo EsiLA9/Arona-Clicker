@@ -7,7 +7,6 @@ import {Resource} from '../../src/arona-clicker/types/ids';
 import {settleShownShopOffer,type ShopActionPort} from '../../src/ui/pages/shop-actions';
 import {ShopSession} from '../../src/ui/pages/shop-session';
 import type {ShopWorkspaceState} from '../../src/ui/workspace/workspace-state';
-import {bindVariantTrainingActions,type VariantTrainingActionPort} from '../../src/ui/controller/controller-actions-variant-training';
 
 it('consumes the original quote and never a stale cart revision without a UIController',()=>{
   const game=new GameInstance();
@@ -50,22 +49,4 @@ it('consumes the original quote and never a stale cart revision without a UICont
     expect(checkout).toHaveBeenCalledTimes(2);
 
   }finally{game.dispose();}
-});
-
-it('rejects unavailable training before command and preserves one delegated handler when re-bound',()=>{
-  const root=document.body.appendChild(document.createElement('div'));
-  root.innerHTML='<button data-open-variant-training="x" data-variant-training-functionality="f">enter</button>';
-  const button=root.querySelector('button')!;
-  const spot=defaultDatapack.spots[0],enter=vi.fn(()=>({runId:'r'})),showMap=vi.fn(),toast=vi.fn();
-  let current=false;
-  const port:VariantTrainingActionPort={root,withStyles:(_button,open)=>open(),spot:()=>spot,
-    currentAreaId:()=>current?spot.areaId:'unknown',utilityKnown:()=>true,conditionMet:()=>true,
-    functionalities:()=>[{id:'f',kind:'variantTrainingEntry'}],enter,showMap,toast};
-  try{
-    bindVariantTrainingActions(port);button.click();expect(enter).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenLastCalledWith('请先回到演练场所在区域。','error');
-    current=true;
-    bindVariantTrainingActions({...port});button.click();
-    expect(enter).toHaveBeenCalledTimes(1);expect(showMap).toHaveBeenCalledWith('r');
-  }finally{root.remove();}
 });

@@ -14,7 +14,6 @@ export type WorkspaceRoute =
   | { kind: 'area'; areaId: string }
   | { kind: 'area-map'; sessionId: string }
   | { kind: 'map-entry'; mapId: string }
-  | { kind: 'operation'; runId: string }
   | { kind: 'map'; runId: string };
 
 export type LegacyWorkspaceRoute = 'game' | 'contacts' | 'story' | 'shop' | 'character' | 'service';
@@ -25,7 +24,7 @@ export interface LegacyWorkspaceRef {
   variantId?: string;
 }
 
-export type WorkspaceRouteRef = LegacyWorkspaceRef | { type: 'operation'; runId: string };
+export type WorkspaceRouteRef = LegacyWorkspaceRef;
 
 /** 单层返回位置：只保存可恢复的 UI 位置，不携带 Workspace 内部业务状态。 */
 export interface WorkspaceLocation {
@@ -56,7 +55,6 @@ export function routeFromLegacyState(input: { service?: string; workspace?: Work
   if (input.service && input.service !== 'game') return routeForService(input.service);
   const workspace = input.workspace;
   if (!workspace) return { kind: 'game' };
-  if (workspace.type === 'operation') return { kind: 'operation', runId: workspace.runId };
   if (workspace.type === 'shop') return { kind: 'shop', sessionId: workspace.sessionId ?? '' };
   if (workspace.type === 'character') return { kind: 'character', variantId: workspace.variantId ?? '' };
   if (workspace.type === 'contacts') return { kind: 'contacts' };
@@ -83,7 +81,6 @@ export function workspaceRouteKey(route: WorkspaceRoute): string {
   if (route.kind === 'area') return `area:${route.areaId}`;
   if (route.kind === 'area-map') return `area-map:${route.sessionId}`;
   if (route.kind === 'map-entry') return `map-entry:${route.mapId}`;
-  if (route.kind === 'operation') return `operation:${route.runId}`;
   if (route.kind === 'map') return `map:${route.runId}`;
   return route.kind;
 }

@@ -1,10 +1,8 @@
 import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 import type { MapContentResolver } from '../contracts/map/map-content-resolver';
-import type { OperationContentResolver } from '../contracts/operation/operation-content-resolver';
 import type { SessionBinding, SessionDomain } from '../contracts/runtime/save-checkpoint';
 
-const bindingTables = ['maps', 'operationEvents', 'operationLocations', 'operationActions',
-  'studentOperationProfiles', 'operationStrategyProfiles', 'operationCardPools'] as const;
+const bindingTables = ['maps'] as const;
 type BindingTable = (typeof bindingTables)[number];
 const isBindingTable = (value: string): value is BindingTable => (bindingTables as readonly string[]).includes(value);
 export type ReadBindingOrigin = (table: BindingTable, key: string) => string | null;
@@ -66,7 +64,7 @@ async function bind(
 export async function buildMapRestoreBinding(
   id: string, map: MapContentResolver, input: BindingInput,
 ): Promise<SessionBinding | null> {
-  const found = map.resolveFieldTrip?.(id)??map.resolve(id);
+  const found = map.resolveFieldTrip(id);
   if (!found) return null;
   if (found.id !== id) throw new Error('Map resolver substituted: ' + id);
   // A Map declaration is a closed snapshot of its authored nodes, ordering,
@@ -74,40 +72,12 @@ export async function buildMapRestoreBinding(
   return bind(input, { table: 'maps', key: id, value: found }, found.resumeVersion, found, []);
 }
 
-export async function buildOperationRestoreBinding(
-  id: string, operations: OperationContentResolver, input: BindingInput,
-): Promise<SessionBinding | null> {
-  const found = operations.resolve(id);
-  if (!found) return null;
-  if (found.eventDefinition.id !== id) throw new Error('Operation resolver substituted: ' + id);
-  const dependencies: Reference[] = [];
-  const append = <T extends { id: string }>(table: BindingTable, rows: readonly T[]) => {
-    for (const value of rows) dependencies.push({ table, key: value.id, value });
-  };
-  append('operationLocations', found.eventDefinition.locations);
-  append('operationActions', found.actionDefinitions);
-  append('studentOperationProfiles', found.studentProfiles);
-  append('operationStrategyProfiles', found.operationStrategyProfiles ?? []);
-  append('operationCardPools', found.operationCardPools ?? []);
-  // Preserve resolver ordering as well as individual dependency origins. The
-  // same set of actions arranged differently is not the same turn decision.
-  return bind(input, { table: 'operationEvents', key: id, value: found.eventDefinition },
-    found.eventDefinition.resumeVersion ?? 0, found, dependencies);
-}
-
 /** Digest material once, before the host's write barrier. Reads afterward are synchronous. */
 export async function buildSessionRestoreBindings(options: BindingInput & {
   readonly map: MapContentResolver;
   readonly mapIds: Iterable<string>;
-  readonly operation: OperationContentResolver;
-  readonly operationIds: Iterable<string>;
-}): Promise<(domain: SessionDomain, key: string) => SessionBinding | null> {
-  const [maps, operations] = await Promise.all([
-    Promise.all([...new Set(options.mapIds)].map(async key =>
-      [key, await buildMapRestoreBinding(key, options.map, options)] as const)),
-    Promise.all([...new Set(options.operationIds)].map(async key =>
-      [key, await buildOperationRestoreBinding(key, options.operation, options)] as const)),
-  ]);
-  const values = { map: new Map(maps), operation: new Map(operations) };
-  return (domain, key) => values[domain].get(key) ?? null;
+ } ):Promise<(domain: SessionDomain, key:string)=>SessionBinding|null> {
+  const maps = new Map(await Promise.all([...new Set(options.mapIds)].map(async key=>
+    [key,await buildMapRestoreBinding(key,options.map,options)] as const)));
+  return (domain,key)=>domain==='map'?(maps.get(key)??null):null;
 }

@@ -17,15 +17,13 @@ import { createShopWorkspaceFrame } from '../components/inventory/shop';
 import { createCharacterWorkspaceFrame } from '../components/character/character-workspace';
 import { createContactsWorkspaceFrame } from '../components/character/contacts-workspace';
 import { createStoryWorkspaceFrame } from '../components/story/story-workspace';
-import { renderOperationWorkspace } from '../components/operation/operation-workspace';
-import { renderMapWorkspace } from '../components/map/map-workspace';
 import { createSettingsWorkspaceFrame } from '../components/settings/settings-workspace';
 import { createInventoryWorkspaceFrame } from '../components/inventory/inventory-workspace';
 import { renderWorkspaceFrame } from '../components/shared/workspace-frame';
 import type { WorkspaceFrameSpec } from './workspace-frame-contracts';
 import { createAreaWorkspaceFrame } from '../components/world/area-workspace';
 import { renderAreaMapWorkspace } from '../components/map/area-map-workspace';
-import { renderMapEntryWorkspace } from '../components/map/map-entry-workspace';
+import { renderFieldTripPage } from '../components/map/field-trip-page';
 import type { PanelState } from './panel-state';
 import type { WorkspaceRoute } from './workspace-router';
 import type { EditorWorkbenchProjection } from './editor-workbench';
@@ -105,7 +103,7 @@ function ordinaryWorkspaceFrame(ctx:UIContext,route:WorkspaceRoute,state:PanelSt
   if(route.kind==='character'&&state.workspace?.type==='character')return {frame:createCharacterWorkspaceFrame(ctx,state.workspace,state),footerNote:'CHARACTER SERVICE · WORKSPACE'};
   if(route.kind==='contacts'&&state.workspace?.type==='contacts')return {frame:createContactsWorkspaceFrame(ctx,state.workspace,state),footerNote:'CONTACTS SERVICE · WORKSPACE'};
   if(route.kind==='story'&&state.workspace?.type==='story')return {frame:createStoryWorkspaceFrame(ctx,state.workspace,state),footerNote:'STORY SERVICE · WORKSPACE'};
-  if(route.kind==='story-editor'||route.kind==='world-editor'||route.kind==='map'||route.kind==='map-entry'||route.kind==='operation'||route.kind==='area-map'&&state.areaMapSession?.sessionId===route.sessionId)return;
+  if(route.kind==='story-editor'||route.kind==='world-editor'||route.kind==='map'||route.kind==='map-entry'||route.kind==='area-map'&&state.areaMapSession?.sessionId===route.sessionId)return;
   return {frame:createGameWorkspaceFrame(ctx,state),footerNote:'TS-HTML ENGINE · NO NETWORK'};
 }
 export function collectWorkspaceFrames(ctx:UIContext,route:WorkspaceRoute,state:PanelState):void{
@@ -127,29 +125,15 @@ function renderWorkspaceBody(ctx: UIContext, route: WorkspaceRoute, state: Panel
   if (route.kind === 'area-map' && state.areaMapSession?.sessionId === route.sessionId) {
     return { body: renderAreaMapWorkspace(ctx, state.areaMapSession, state), footerNote: '区域地图' };
   }
-  if(route.kind==='map-entry'){
-    const entryView=ctx.game.mapRun.getEntryView(route.mapId);
-    return {body:renderMapEntryWorkspace(ctx,route.mapId,entryView,state),footerNote:'地图探索 · 行前准备'};
-  }
   const regular=ordinaryWorkspaceFrame(ctx,route,state);
   if(regular)return {body:renderWorkspaceFrame(ctx,regular.frame),footerNote:regular.footerNote};
-  if (route.kind === 'operation') {
-    const workspace = state.workspace?.type === 'operation' && state.workspace.runId === route.runId
-      ? state.workspace
-      : null;
-    const operationView = workspace ? ctx.game.operationEntry.getView(route.runId) : null;
-    return { body: renderOperationWorkspace(ctx, operationView), footerNote: '游乐园试玩 · 本地行动记录' };
-  }
-  if (route.kind === 'map') {
-    const mapView = ctx.game.mapRun.getWorkspaceView(route.runId);
-    return { body: renderMapWorkspace(ctx, route.runId, mapView), footerNote: '地图探索 · 当前进度' };
-  }
   return { body: renderWorkspaceFrame(ctx,createGameWorkspaceFrame(ctx,state)), footerNote: 'TS-HTML ENGINE · NO NETWORK' };
 }
 
 export function renderWorkspace(ctx: UIContext, route: WorkspaceRoute, state: PanelState,
   editorTheme?: import('./editor-workspace-appearance').EditorWorkspaceTheme,
   editorWorkbenchProjection?: EditorWorkbenchProjection, preferredNext = false): string {
+  if(route.kind==='map'||route.kind==='map-entry')return renderFieldTripPage(ctx,state,route);
   const rendered = renderWorkspaceBody(ctx, route, state, editorWorkbenchProjection);
   return `
     <main class="console-shell">

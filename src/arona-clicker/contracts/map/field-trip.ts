@@ -1,4 +1,4 @@
-import type { TripEffectKind, TripFinish, TripOutcome, TripUnitKind, TripUnitDef } from '../../../data-services/contracts/field-trip';
+import type { TripEffectKind, TripFinish, TripOutcome, TripUnitKind, TripUnitDef, TripActionDef } from '../../../data-services/contracts/field-trip';
 
 /** A seat is resolved from owned students on departure, not a reference to mutable global stats. */
 export interface FieldTripSeat {
@@ -12,11 +12,11 @@ export interface FieldTripActor {
   finish:TripFinish; receives:TripEffectKind[]; trait?:TripUnitDef['trait']; traitUsed:boolean;
 }
 export interface FieldTripChoice {
-  actionId:string; name:string; description:string; cost:number; gain:number; targets:string[]; waste:boolean; source:string;
+  actionId:string; name:string; description:string; cost:number; gain:number; targets:string[]; waste:boolean; source:string; effectText?:string;
 }
 export interface FieldTripCard {
   id:string; ownerId:string; actionId:string; name:string; description:string; kind:'normal'|'skill'|'intent'|'wait';
-  cost:number; gain:number; effect?:TripEffectKind; source:string; level?:number; priority:number; speed:number;
+  cost:number; gain:number; effect?:TripEffectKind; effectText?:string; source:string; level?:number; priority:number; speed:number;
   targetId:string|null; targets:string[]; retarget:boolean; replacements:FieldTripChoice[];
 }
 export interface FieldTripFlow {id:string; text:string; speaker?:string}
@@ -35,4 +35,17 @@ export interface FieldTripRun {
   actors:FieldTripActor[]; hand:FieldTripCard[]; flow:FieldTripFlow[]; lastRound:FieldTripRoundReceipt|null;
   items:{id:string;name:string;count:number}[]; finds:string[]; outcomes:{sceneId:string;outcome:TripOutcome}[];
   exerciseReturn?:{id:string;hp:number;sCost:number}[];
+}
+
+/** Nominal card effects from actual authored actions. Final amounts remain a receipt fact. */
+export function fieldTripEffectText(actions:readonly TripActionDef[]):string {
+  return actions.map(action=>{
+    switch(action.type){
+      case 'damage':return '伤害 '+action.amount;
+      case 'reduce':return action.effect+' '+action.amount;
+      case 'recover':return (action.resource==='hp'?'恢复生命 ':'恢复技力 ')+action.amount;
+      case 'applyBuff':return (action.buff==='shield'?'护盾 ':'弱点 ')+action.amount;
+      case 'controlAction':return '打断行动';
+    }
+  }).join(' / ');
 }

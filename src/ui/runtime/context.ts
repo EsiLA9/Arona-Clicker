@@ -1,5 +1,5 @@
-import type { UIContext, MapFlowReader, PresentationHostStateResult } from './context-contracts';
-export type { UIContext, MapFlowReader, PresentationHostStateResult } from './context-contracts';
+import type { UIContext, PresentationHostStateResult } from './context-contracts';
+export type { UIContext, PresentationHostStateResult } from './context-contracts';
 import { formatNumber, escapeHtml, formatTime } from '../presentation/view-format';
 export { formatNumber, escapeHtml } from '../presentation/view-format';
 import { makeConsumerTheme, type ThemeConsumerInput, type ConsumerThemeCache } from '../presentation/next-consumer-bindings';
@@ -33,7 +33,7 @@ const emptyPresentation: PresentationView = {
 };
 
 function commonUIContext(game:GameReadModel,background:BackgroundView|undefined,presentation:PresentationView|undefined,
-  selectorThemePolicy?:UIContext['selectorThemePolicy'],mapFlow?:MapFlowReader,viewOverride?:Partial<GameView>):
+  selectorThemePolicy?:UIContext['selectorThemePolicy'],viewOverride?:Partial<GameView>):
   Omit<UIContext,'backgroundForHost'|'presentationHostState'|'textColorModeForHost'|'hoverTextColorModeForHost'> {
   return {
     game,
@@ -50,7 +50,6 @@ function commonUIContext(game:GameReadModel,background:BackgroundView|undefined,
     background: background ?? { layers: [] },
     presentation: presentation ?? emptyPresentation,
     selectorThemePolicy,
-    mapFlow,
     entityPresentation: game.entityPresentation,
   };
 }
@@ -60,7 +59,6 @@ export function createUIContext(
   background?: BackgroundView,
   presentation?: PresentationView,
   selectorThemePolicy?: UIContext['selectorThemePolicy'],
-  mapFlow?: MapFlowReader,
   viewOverride?: Partial<GameView>,
 ): UIContext {
   const presentationView = presentation ?? emptyPresentation;
@@ -127,7 +125,7 @@ export function createUIContext(
     return concrete('auto', 'auto');
   };
   const context: UIContext = {
-    ...commonUIContext(game,background,presentation,selectorThemePolicy,mapFlow,viewOverride),
+    ...commonUIContext(game,background,presentation,selectorThemePolicy,viewOverride),
     backgroundForHost: (hostId, inheritGlobal = false, state: PresentationHostState = 'default') => {
       const globalLayers = (background ?? { layers: [] }).layers;
       const resolvedHostId = resolveHostId(hostId);
@@ -170,10 +168,10 @@ export function createUIContext(
  * empty compatibility values preserve neutral template shape while all paint,
  * geometry and foreground calls route to the new surface graph. */
 export function createNextUIContext(game:GameReadModel,input:ThemeConsumerInput,
-  selectorThemePolicy?:UIContext['selectorThemePolicy'],mapFlow?:MapFlowReader,
+  selectorThemePolicy?:UIContext['selectorThemePolicy'],
   viewOverride?:Partial<GameView>,recipe?:Recipe,cache?:ConsumerThemeCache):UIContext {
   const ctx:UIContext={
-    ...commonUIContext(game,{next:true,layers:[]},undefined,selectorThemePolicy,mapFlow,viewOverride),
+    ...commonUIContext(game,{next:true,layers:[]},undefined,selectorThemePolicy,viewOverride),
     backgroundForHost:()=>({next:true,layers:[]}),
     presentationHostState:()=>({background:{next:true,layers:[]},ink:null,textColorMode:'auto',source:'auto'}),
     textColorModeForHost:()=> 'auto',hoverTextColorModeForHost:()=> 'auto'

@@ -8,7 +8,7 @@ import { valueAt } from '../story-editor/structured-value';
 
 const functionKinds = [
   ['flow', '固定产出'], ['clickYield', '点击采集'], ['linearYield', '线性产出'], ['parkInit', '停放世界线'], ['retireInitRun', '彻底重开本轮'],
-  ['gacha', '招募'], ['shop', '商店'], ['mapEntry', '玩法地图'], ['variantTrainingEntry', '角色培养'],
+  ['gacha', '招募'], ['shop', '商店'], ['mapEntry', '玩法地图'],
 ] as const;
 type FunctionKind = typeof functionKinds[number][0];
 type SpotReference = 'resource' | 'shops' | 'maps' | 'gachaPools';
@@ -31,7 +31,7 @@ export function spotReferenceOptions(ctx: UIContext, table: SpotReference) {
 
 export function switchedSpotFunction(row: Record<string, unknown>, kind: FunctionKind): Record<string, unknown> {
   const next = { ...row, kind } as Record<string, unknown>;
-  for (const key of ['resource', 'amount', 'amountPerLevel', 'startLevel', 'shopId', 'operationEventId', 'mapId', 'mapEntryLabel', 'productionLane']) delete next[key];
+  for (const key of ['resource', 'amount', 'amountPerLevel', 'startLevel', 'shopId', 'mapId', 'mapEntryLabel', 'productionLane']) delete next[key];
   if (kind === 'flow' || kind === 'clickYield') { next.resource = row.resource ?? ''; next.amount = 1; }
   if (kind === 'linearYield') { next.resource = row.resource ?? ''; next.amountPerLevel = 1; }
   if (kind === 'shop') next.shopId = '';
@@ -102,7 +102,7 @@ export function renderWorkingSpotFunctions(ctx: UIContext, functions: unknown, p
       ${rows.map((row, index) => {
         const id = valueAt(row, ['id']), kind = valueAt(row, ['kind']);
         return `<fieldset data-spot-function-row="${index}" data-editor-key="spot-function:${e(String(id))}:${index}"><legend>${e(String(id ?? '新功能'))}</legend>
-          <label>类型<select data-spot-function-field="kind"${historicalReference ? ' disabled' : ''}>${options(functionKinds.filter(([value]) => value !== 'variantTrainingEntry' || value === kind).map(([value, label]) => ({ value, label })), kind)}</select></label>
+          <label>类型<select data-spot-function-field="kind"${historicalReference ? ' disabled' : ''}>${options(functionKinds.map(([value, label]) => ({ value, label })), kind)}</select></label>
           <label>持有要求<select data-spot-function-field="requiresOwned"${historicalReference ? ' disabled' : ''}><option value="">默认</option>
             <option value="true"${valueAt(row, ['requiresOwned']) === true ? ' selected' : ''}>需要持有</option>
             <option value="false"${valueAt(row, ['requiresOwned']) === false ? ' selected' : ''}>无需持有</option></select></label>

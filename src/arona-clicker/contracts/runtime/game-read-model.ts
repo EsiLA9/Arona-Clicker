@@ -27,8 +27,6 @@ import type { ShopQueryPort } from '../economy/shop-query';
 import type { EntityPresentationQueryPort } from '../presentation/entity-presentation-query';
 import type { AchievementViewItem } from './achievement-query';
 import type { OperationObservation } from '../operation/operation-observation';
-import type { OperationViewQuery } from '../operation/operation-view';
-import type { MapRun } from '../map/map-run';
 import type { MapRunQuery } from './map-run-query';
 import type { UserThemeState } from '../../types/user-theme';
 
@@ -68,7 +66,6 @@ export interface GameReadModel {
   readonly spot: SpotQueryPort;
   getEnhancementPurchaseQuote(enhancementId:string): import('../economy/payment').PaymentAuthorization|null;
   /** Read-only Gameplay B projection; excludes EventRun and all mutation commands. */
-  readonly operationEntry: OperationViewQuery;
   /** Detached read-only MapRun and current Encounter projection. */
   readonly mapRun: MapRunQuery;
   /** Latest settled display per commerce kind; never grants permission to replay a confirmation. */

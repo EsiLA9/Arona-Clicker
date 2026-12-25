@@ -36,7 +36,7 @@ function fixture(){
   const context=(revision='1',preview=false)=>{
     const raw=game.colorSystem.selectThemeInput({viewId:'local-paint-test',mode:'game',contentRevision:revision,sessionRevision:1});
     const input=preview?withRecipePalette(raw,[{id:'lab-test',role:'primary',color:{kind:'literal',hex:'#c29121'}}]):raw;
-    return createNextUIContext(game,input,undefined,undefined,undefined,undefined,cache);
+    return createNextUIContext(game,input,undefined,undefined,undefined,cache);
   };
   return {game,cache,context};
 }

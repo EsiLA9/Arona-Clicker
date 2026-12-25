@@ -7,8 +7,7 @@ import type { ConditionState } from '../../../engine/contracts/state-query';
 import type { EntityPresentationQueryPort } from '../presentation/entity-presentation-query';
 
 export const definitionTables = [
-  'inits', 'areas', 'spots', 'maps', 'areaMaps', 'operationEvents', 'operationLocations', 'operationActions',
-  'studentOperationProfiles', 'operationStrategyProfiles', 'operationCardPools', 'enhancements', 'activeStories',
+  'inits', 'areas', 'spots', 'maps', 'areaMaps', 'enhancements', 'activeStories',
   'passiveStories', 'stories', 'storyDirectories', 'items', 'dropTables', 'milestones', 'milestoneListeners',
   'achievements', 'funcletDefs', 'characters', 'resourceDefinitions', 'pics', 'charaProfiles', 'passivePools',
   'characterVariants', 'cultivateCurves', 'colorGroups', 'colorEquipments', 'themeDesigns', 'favoriteItems',

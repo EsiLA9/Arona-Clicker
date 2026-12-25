@@ -11,7 +11,6 @@ import type { CaptureCheckpointResult, CheckpointIssue } from './current-save-co
 import type { RestoreIntent } from './restore-plan';
 import type { AdoptionSource } from '../../data-services/datapack/adoption-store';
 import { createRegistryMapContentResolver } from '../services/map/registry-map-content-resolver';
-import { createRegistryOperationContentResolver } from '../services/operation/registry-operation-content-resolver';
 import { buildSessionRestoreBindings, readSelectedOrigins } from './session-restore-bindings';
 
 export type DetachedPresentation = Pick<SaveData, 'chatHistories'>;
@@ -22,8 +21,7 @@ export interface BoundSaveProof {
   readonly bindingOf: SessionBindingReader;
 }
 
-export type SaveProofCatalog = Parameters<typeof createRegistryMapContentResolver>[0]
-  & Parameters<typeof createRegistryOperationContentResolver>[0];
+export type SaveProofCatalog = Parameters<typeof createRegistryMapContentResolver>[0];
 type BindCheckpointRules = (basis: SaveBasis, binding: SessionBindingReader) => void;
 type CaptureCheckpoint = (basis: SaveBasis, clock: SaveClock, binding: SessionBindingReader) => CaptureCheckpointResult;
 type PrepareCheckpoint<P> = (checkpoint: unknown, basis: SaveBasis, intent: RestoreIntent, binding: SessionBindingReader) =>
@@ -34,10 +32,8 @@ export async function bindSaveProof(catalog: SaveProofCatalog, bindRules: BindCh
   if (!report.index) throw new Error('当前采用缺少有效来源报告。');
   const epochs = new Map(selected.flatMap(row => row.recordEpoch ? [[row.recordId, row.recordEpoch] as const] : []));
   const map = createRegistryMapContentResolver(catalog);
-  const operation = createRegistryOperationContentResolver(catalog);
   const bindingOf = await buildSessionRestoreBindings({ ruleVersion: basis.ruleVersion, digest: adoptionDigest,
-    originOf: readSelectedOrigins(report.index, epochs), map, mapIds: catalog.maps.keys(),
-    operation, operationIds: operation.listEventIds?.() ?? catalog.operationEvents.keys() });
+    originOf: readSelectedOrigins(report.index, epochs), map, mapIds: catalog.maps.keys() });
   bindRules(basis, bindingOf);
   return { basis, bindingOf };
 }

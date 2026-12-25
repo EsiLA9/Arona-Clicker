@@ -1,5 +1,4 @@
-import { validateOperationDatapackContent } from '../../src/data-services/registry/operation-content-validation';
-import type { Datapack } from '../../src/data-services/contracts/datapack';
+import { ruinsFieldTripMap } from '../../src/arona-clicker/content/gameplay-b/ruins-field-trip';
 import { writeResourceDefinition } from '../../src/data-services/datapack/resource-definition-working';
 import { readFileSync } from 'node:fs';
 import { it,expect } from 'vitest';
@@ -11,29 +10,13 @@ it('rejects dangling edges by local row',()=> {
   expect(()=>validateEdges({nodes:[{id:'a'}],edges:[{fromNodeId:'a',toNodeId:'b'}]})).toThrow('第 1 条边');
 });
 const samples: Partial<Record<DatapackListField, Record<string,unknown>>> = {
-  maps:{id:'demo:map:entry',name:'Entry',startNodeId:'a',nodes:[{id:'a'}],edges:[]},
+  maps:JSON.parse(JSON.stringify(ruinsFieldTripMap)),
   storyDirectories:{id:'demo:story-hierarchy:one',title:'One',initId:'base:init:schale_office'},
-  operationEvents:{id:'event',title:'Demo',initId:'init',resumeVersion:1,locationIds:['place'],initialLocationId:'place',
-    maxLocationVisits:3,tracks:[],factIds:[],knownFactIds:[],itemIds:[],heldItemIds:[],actors:[],participants:[],playerRouteState:{playerCost:0}},
-  operationLocations:{id:'place',stage:'combat',maxBeats:3,enabledActionIds:['act'],combinationRules:[],routeEdges:[]},
-  operationActions:{id:'act',title:'Action',allowedParticipantKinds:['student'],requiredCapabilityIds:[],reasonIds:[],tagIds:[],target:{kind:'none'},effects:[]},
-  studentOperationProfiles:{id:'student',characterId:'arona',candidateActionIds:['act'],actionPriorityIds:['act'],capabilityIds:[],reasonIds:[],strategyProfileId:'policy'},
-  operationStrategyProfiles:{id:'policy',biases:[{tagId:'tag',biasBps:10}]},
-  operationCardPools:{id:'pool',entries:[{actionId:'act',weight:1}]},
   funcletDefs:{id:'demo:funclet:f',description:'f',params:[],calc:1},
   favoriteItems:{id:'demo:favorite:a',name:'A',owner:'Arona',stages:[]},
   uniqueWeapons:{id:'demo:unique:b',name:'B',owner:'Arona',stars:[]},
   traits:{id:'demo:trait:c',name:'C',effects:[]},
 };
-it('checks the six operation tables as one set and rejects broken links',()=>{
-  const pack = Object.fromEntries(Object.entries(samples).filter(([k])=>/operation/i.test(k)).map(([k,v])=>[k,[structuredClone(v)]])) as unknown as Datapack;
-  const check=()=>validateOperationDatapackContent(pack,{characterIds:new Set(['arona']),initIds:new Set(['init'])});
-  expect(check()).toEqual([]);
-  Object.assign(pack.operationEvents![0],{initialLocationId:'missing'});
-  Object.assign(pack.studentOperationProfiles![0],{candidateActionIds:['missing']});
-  expect(check().join(' ')).toMatch(/initialLocationId/);
-  expect(check().join(' ')).toMatch(/candidateActionIds/);
-});
 it('creates a resource file without synthetic id and rejects duplicate keys',async()=>{
   const copies=new PackWorkingCopies();
   const source={kind:'generated-from-record' as const,archiveAvailable:false};
@@ -58,15 +41,13 @@ it.each(tables)('round trips %s using the source fragment without changing sibli
   const expected = JSON.parse(file.content);
   const value = structuredClone(expected[table][0]);
   const special: Partial<Record<DatapackListField,string>> = {
-    operationStrategyProfiles:'biases', operationCardPools:'entries', milestones:'condition',
+    milestones:'condition',
     milestoneListeners:'then', triggerDefs:'once', affectorPacks:'entries',charaProfiles:'names',
   };
   const field = legacy[table] ?? special[table] ?? documentFields[table]!.split(' ')
     .find(k => typeof value[k] === 'string' || typeof value[k] === 'number')!;
   const replacement: Record<string,()=>unknown> = {
-    biases:()=>[{tagId:'tag',biasBps:30}],
-    entries:()=>table==='operationCardPools' ? [{actionId:'act',weight:2}] :
-      [{...value.entries[0],id:'base:affector:edited'},...value.entries.slice(1)],
+    entries:()=>[{...value.entries[0],id:'base:affector:edited'},...value.entries.slice(1)],
     stage:()=> 'scene',
     condition:()=>({...value.condition,value:7}),
     then:()=>[{...value.then[0],value:4}],

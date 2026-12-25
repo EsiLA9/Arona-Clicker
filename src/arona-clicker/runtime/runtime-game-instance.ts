@@ -1,17 +1,16 @@
+import {OperationObservationStore} from '../services/operation/operation-observation';
+import type {OperationObservation,OperationObservationInput} from '../contracts/operation/operation-observation';
 import { resolveTripCardSources } from '../content/gameplay-b/field-trip-sources';
 import type { FieldTripRun,FieldTripSeat } from '../contracts/map/field-trip';
-import { createMapEntryQuery } from '../services/map/projection/map-entry';
 import { prepareCurrentRestoreDomains } from './prepare-current-restore';
 import { createRuntimeVariantBindings } from './runtime-variant-binding';
 import { readResourceAt } from '../state/resource-balances';
 import type { OfflineActivation, OfflineSettlementReceipt } from '../contracts/runtime/offline-production';
 import { captureAutomaticProductionRates, bindOfflineAccounts, compressOfflineProduction } from '../services/world/offline-production';
 import { verifyTemporaryWallets } from './checkpoint-resource-wallets';
-import { paymentRow, resourceAccount } from '../services/economy/payment-authorization';
 import { progressOwner } from '../state/progress-owner';
 import { TICK_INTERVAL_MS } from '../../engine/contracts/tick';
 import { openOfflineWindow, planOfflineWindow, sameOfflineBasis, type OfflinePolicy, type OfflineWindowPlan } from '../services/world/offline-window';
-import { createMapWorkspaceQuery } from '../services/map/projection/workspace-query';
 import { type StoryAuthoringPatch, type StoryAuthoringResult } from '../../data-services/authoring/story-authoring';
 import type { StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget, StoryPackContent } from '../contracts/runtime/story-authoring';
 import type { Datapack } from '../../data-services/contracts/datapack';
@@ -58,19 +57,8 @@ import { buildGameView } from '../read-model/game-view-builder';
 import { areaInformationKnown } from '../services/world/area-travel-routes';
 import { buildAchievementView } from '../read-model/achievement-view';
 import type { AchievementViewItem } from '../read-model/achievement-view';
-import { OperationObservationStore } from '../services/operation/operation-observation';
-import type { OperationObservation, OperationObservationInput } from '../contracts/operation/operation-observation';
-import type { MapEntryPartyMemberView } from '../contracts/map/map-entry';
-import type { MapRun, MapRunEncounterCommitCommand, MapRunEncounterDraftToken, MapRunPartyMember, MapRunEncounterSourcePreview, MapRunEncounterSourceTarget, MapRunShopDraftToken } from '../contracts/map/map-run';
 import type { MapRunQuery } from '../contracts/runtime/runtime';
-import { OperationRuntimeService, type PreparedOperationRestore } from '../services/operation/operation-runtime-service';
-import { createOperationEntry } from '../services/operation/operation-entry-service';
-import type { OperationEntryFacade, OperationRecovery } from '../services/operation/operation-entry-service';
-import type { OperationContentResolver } from '../contracts/operation/operation-content-resolver';
-import { createRegistryOperationContentResolver } from '../services/operation/registry-operation-content-resolver';
 import { MapRunService } from '../services/map/map-run-service';
-import { MapRunError, type PreparedMapRunRestore } from '../services/map/map-run-model';
-import type { MapRunCardRef } from '../contracts/map/map-cards';
 import { createRegistryMapContentResolver } from '../services/map/registry-map-content-resolver';
 import type { MapContentResolver } from '../contracts/map/map-content-resolver';
 import { createDefaultState as createDefaultPlayerState } from '../state/state-factory';
@@ -107,13 +95,6 @@ import { TriggerSystem } from '../../engine/effect/trigger-system';
 import { CharacterSystem } from '../services/character/character-system';
 import { RosterSystem } from '../services/character/roster-system';
 import { VariantTranslationService } from '../services/character/variant-translation-service';
-import { VariantTrainingService } from '../services/character/variant-training-service';
-import { variantTrainingContent } from '../content/gameplay-b/variant-training-content';
-import { VARIANT_TRAINING_SCENARIO_MAP_ID, VARIANT_TRAINING_SCENARIO_TEMPLATE_VERSION } from '../content/gameplay-b/variant-training-scenario';
-import {
-  prepareVariantTrainingScenario, restoreVariantTrainingScenario, createVariantTrainingScenarioSaveSnapshot,
-} from '../services/character/variant-training-scenario';
-import type { VariantTrainingPort } from '../contracts/character/variant-training';
 import type { VariantTranslationPort } from '../contracts/character/variant-translation';
 import { CharacterAvailabilityService } from '../services/character/character-availability';
 import { ColorSystem } from '../services/progression/color-system';
@@ -151,12 +132,10 @@ import { captureStoryFacts, EMPTY_SESSION, EMPTY_TIMED_EFFECTS, readCheckpointSt
 import { mergeTagOverrides, splitTagOverrides } from '../state/tag-residue';
 
 type MapRestoreInstall = Readonly<{
-  owner: MapRunService; resolver: MapContentResolver; plan: PreparedMapRunRestore | null;
-  fieldProof?:ReturnType<MapRunService['prepareFieldTripRestore']>;
-  training: ReturnType<typeof restoreVariantTrainingScenario> | null;
+  owner:MapRunService;resolver:MapContentResolver;fieldProof:ReturnType<MapRunService['prepareFieldTripRestore']>;
 }>;
-export type RuntimeCurrentRestorePlan = RestorePlan<SavedStoryFacts, MapRestoreInstall, PreparedOperationRestore, TimedAffectorRestorePlan>;
-export type RuntimeCurrentRestoreResult = RestoreResult<SavedStoryFacts, MapRestoreInstall, PreparedOperationRestore, TimedAffectorRestorePlan>;
+export type RuntimeCurrentRestorePlan = RestorePlan<SavedStoryFacts, MapRestoreInstall, unknown, TimedAffectorRestorePlan>;
+export type RuntimeCurrentRestoreResult = RestoreResult<SavedStoryFacts, MapRestoreInstall, unknown, TimedAffectorRestorePlan>;
 export type { SaveData };
 
 export interface RuntimeInitOptions {
@@ -231,35 +210,25 @@ export class GameInstance {
   readonly userThemeService!: UserThemeService;
   /** Spot 商店交易门面。 */
   readonly shopService!: ShopService;
-  /** Gameplay B 的 ID-only 入场与 detached read-only Run 快照入口。 */
-  private _operationEntry!: OperationEntryFacade;
-  #operationRecovery!: OperationRecovery;
-  #operationResolver: OperationContentResolver;
   #checkpointRules?: SessionBindingLookup;
   #issuedCurrentRestore?: RuntimeCurrentRestorePlan;
   #installedCurrentRestore = false;
   /** Only detached domain material may survive outside its live owner. */
   #currentSessionFacts = new Map<string, Pick<WorldCheckpoint, 'map' | 'operation'>>();
-  get operationEntry(): OperationEntryFacade { return this._operationEntry; }
   /** Read-only MapRun query; its owner remains private to this GameInstance. */
   private _mapRunQuery!: MapRunQuery;
   get mapRun(): MapRunQuery { return this._mapRunQuery; }
   /** Unified, read-only Variant source resolution and Gameplay B translation preparation. */
   readonly variantTranslation!: VariantTranslationPort;
   private _variantTranslationService!: VariantTranslationService;
-  /** Memory-only dedicated training owner, separate from the normal MapRun. */
-  readonly variantTraining: VariantTrainingPort;
-  private readonly variantTrainingService: VariantTrainingService;
 
   // 运行时状态
   private _state!: PlayerState;
-  #operationRuntimeOwner!: OperationRuntimeService;
   #mapRunOwner!: MapRunService;
   #mapContentResolver!: MapContentResolver;
-  #trainingScenario: ReturnType<typeof prepareVariantTrainingScenario> | null = null;
   private _tagResidue: TagOverrideResidue = { spotTagOverrides: {} };
-  private runtimeAreaTopology: readonly RuntimeAreaTopologyConnection[] = [];
   private readonly operationObservationStore = new OperationObservationStore();
+  private runtimeAreaTopology: readonly RuntimeAreaTopologyConnection[] = [];
   private readWitnessHost?: () => Pick<WitnessScope, 'generation' | 'contentRevision' | 'adoptionId' | 'reportId'>;
   private resolveWitnessSource?: (table: string, key: string) => WitnessDeclaration | undefined;
   readonly engineWitness = new EngineWitness(() => {
@@ -299,55 +268,22 @@ export class GameInstance {
     });
     this.variantTranslation=variants.translationPort;
     this._variantTranslationService=variants.translation;
-    this.variantTrainingService=variants.training;
-    this.variantTraining=variants.trainingPort;
     this.eventBus.on('initEntered',()=>{
       this.engineWitness.stop();
-      variants.translation.invalidatePreviews();variants.training.reset();
+      variants.translation.invalidatePreviews();
     });
     this.replaceMapRunOwner();
-    this._mapRunQuery = createMapWorkspaceQuery(() => ({
-      owner: this.#mapRunOwner,
-      resolve: id => this.#mapContentResolver.resolve(id),
-      itemName: id => this.registry.items.get(id)?.name,
-      readItem: id => {
-        const item = this.registry.items.get(id);
-        if (!item) return undefined;
-        let useConditionSatisfied = true;
-        try {
-          if (item.useCondition) useConditionSatisfied = this.conditionSystem.evaluateGroup(item.useCondition, this._state);
-        } catch {
-          useConditionSatisfied = false;
-        }
-        return {
-          name: item.name, description: item.description, consumable: item.type === 'consumable',
-          inventoryCount: this._state.inventory[id] ?? 0, useConditionSatisfied,
-        };
-      },
-    }), createMapEntryQuery({
-      resolve: key => this.#mapContentResolver.resolve(key),
-      partyAdmission: members => this.resolveMapPartyAdmission(members),
-      activeRun: () => this.#mapRunOwner.getSnapshot(),
-      entry: key => this.#mapRunOwner.getEntrySnapshot(key),
-      admittedMember: (character, variant) => this.projectMapEntryPartyMember(character, variant, 'admitted'),
-    }),(mapId)=>this.getFieldTripParty(mapId));
-    // Resolver data is trusted constructor input; AC ownership queries always come from this instance.
-    const registryOperations = createRegistryOperationContentResolver(this.registry);
-    const customOperations = options.operationContentResolver;
-    this.#operationResolver = customOperations ? {
-      resolve: eventId => customOperations.resolve(eventId) ?? registryOperations.resolve(eventId),
-      listEventIds: () => [...new Set([
-        ...(customOperations.listEventIds?.() ?? []), ...(registryOperations.listEventIds?.() ?? []),
-      ])],
-    } : registryOperations;
-    this.installOperationOwner(this.newOperationOwner());
+    this._mapRunQuery=Object.freeze<MapRunQuery>({
+      getFieldTrip:runId=>this.#mapRunOwner.getFieldTrip(runId),
+      getFieldTripParty:mapId=>this.getFieldTripParty(mapId),
+      getHeldFieldTrip:()=>this.getHeldFieldTrip(),
+    });
     this.initService.bindWorldSessions({
       preparePark: state => this.prepareParkedSessions(state),
       prepareResume: proposed => this.prepareResumedSessions(proposed),
       retireActive: () => {
         this.replaceMapRunOwner();
-        this.#operationRuntimeOwner.reset();
-        this.operationObservationStore.clear();
+
       },
       discard: progressId => {
         if (progressId) this.#currentSessionFacts.delete(progressId);
@@ -383,124 +319,38 @@ export class GameInstance {
     return result.removed;
   }
 
-  private newOperationOwner() {
-    const owner = new OperationRuntimeService(() => this.mutations.commandCommit.markProgressChanged());
-    return { owner, ...createOperationEntry({
-      characterSystem: this.characterSystem, rosterSystem: this.rosterSystem,
-      getState: () => this._state,
-      resolveStudentPresentation: (characterId, variantId) => {
-        const profile = this.charaProfileService.characterProfile(characterId);
-        const variant = this.rosterSystem.getVariant(variantId);
-        return {
-          displayName: profile.name || variant?.displayName || characterId,
-          avatarRef: profile.avatar ?? this.picService.urlOf(variant?.avatar) ?? null,
-        };
-      },
-      commandCommit:this.mutations.commandCommit,
-      applyReward: reward => {
-        if (!this.registry.resourceDefinitions.has(reward.resourceId)) throw new Error('OperationRewardResourceMissing');
-        const account = resourceAccount(this.registry, reward.resourceId);
-        const row = paymentRow({lineId:'operation.reward',account,quantity:1,origin:'reward',flow:'grant'},reward.amount);
-        const authorization = this.mutations.authorizePayment([row], this.mutations.stateForRules());
-        if (!authorization.payable) throw new Error('OperationRewardAccountNotWritable');
-        this.mutations.applyAuthorizedPayment(authorization);
-        return authorization.accounts[0]!;
-      },
-      resolver: this.#operationResolver,
-      owner,
-    }) };
+  private newMapRunOwner():{owner:MapRunService;resolver:MapContentResolver}{
+    const resolver=createRegistryMapContentResolver(this.registry);
+    return {owner:new MapRunService(resolver),resolver};
   }
-
-  private installOperationOwner(slot: ReturnType<GameInstance['newOperationOwner']>): void {
-    this.#operationRuntimeOwner = slot.owner;
-    this._operationEntry = slot.facade;
-    this.#operationRecovery = slot.recovery;
-  }
-
-  private newMapRunOwner(readTraining: () => ReturnType<typeof restoreVariantTrainingScenario> | null):
-    { owner: MapRunService; resolver: MapContentResolver } {
-    const registered = createRegistryMapContentResolver(this.registry);
-    const resolver: MapContentResolver = {
-      resolveFieldTrip:id=>registered.resolveFieldTrip?.(id)??null,
-      resolve: id => id === VARIANT_TRAINING_SCENARIO_MAP_ID
-        ? readTraining()?.definition ?? null : registered.resolve(id),
-    };
-    const owner = new MapRunService(resolver, variantId => this.registry.characterVariants.get(variantId)?.proto,
-      ()=>this.mutations.commandCommit.markProgressChanged());
-    return { owner, resolver };
-  }
-
-  private replaceMapRunOwner(): void {
-    const previous = this.#mapRunOwner;
-    const { owner, resolver } = this.newMapRunOwner(() => this.#trainingScenario);
-    this.#trainingScenario = null;
-    this.#mapContentResolver = resolver;
-    this.#mapRunOwner = owner;
+  private replaceMapRunOwner():void{
+    const previous=this.#mapRunOwner;
+    const {owner,resolver}=this.newMapRunOwner();
+    this.#mapContentResolver=resolver;
+    this.#mapRunOwner=owner;
     previous?.dispose();
   }
 
-  private createTrainingTranslation(state?: PlayerState): VariantTranslationService {
-    return new VariantTranslationService({
-      content: variantTrainingContent, getState: () => state ?? this._state,
-      getVariant: id => this.registry.characterVariants.get(id),
-    });
-  }
-
-  /** Explicit domain entry: the UI supplies an entry identity, never builds or attributes. */
-  enterVariantTraining(spotId: string, functionalityId: string): MapRun {
-    const state = this._state;
-    const spot = this.registry.spots.get(spotId);
-    if (!state.activeInit || !spot || spot.areaId !== state.currentAreaId
-      || !this.world.areasOfInit(state.activeInit).includes(spot.areaId)
-      || !this.world.spotsOfArea(spot.areaId).includes(spotId)) {
-      throw new Error('请从当前世界线的演练场进入。');
-    }
-    const owned = (state.spotLevels[spotId] ?? 0) > 0;
-    const reveal = spot.revealTriggers ?? [];
-    const met = (target: 'existence' | 'utility'): boolean => {
-      const triggers = reveal.filter(trigger => trigger.reveal === target);
-      return triggers.length === 0 || triggers.some(trigger => !trigger.condition
-        || this.conditionSystem.evaluateExpr(trigger.condition, state));
-    };
-    if (!owned && (!met('existence') || !met('utility'))) throw new Error('演练场功能尚未解锁。');
-    const functionality = this.spotFunctionalitySystem.functionalitiesOf(spot, state)
-      .find(fn => fn.id === functionalityId && fn.kind === 'variantTrainingEntry');
-    if (!functionality) throw new Error('这个演练场入口当前不可用。');
-    const current = this.#mapRunOwner.getSnapshot();
-    if (current) {
-      if (current.mapId !== VARIANT_TRAINING_SCENARIO_MAP_ID || !this.#trainingScenario) {
-        throw new Error('请先完成或放弃当前地图，再进入演练场。');
-      }
-      return current;
-    }
-    if (!this.rosterSystem.getOwned(state, 'Hoshino')) {
-      throw new Error('请先从阿比多斯联络点领取星野，再进入演练场。');
-    }
-    const scenario = prepareVariantTrainingScenario({ activeInit: state.activeInit, translation: this.createTrainingTranslation() });
-    this.#trainingScenario = scenario;
-    try {
-      const started = this.#mapRunOwner.start(scenario.definition.id, [{ characterId: 'hoshino', variantId: 'Hoshino' }]);
-      return this.#mapRunOwner.move(started.runId, 'battle-owned',started.step);
-    } catch (error) {
-      this.replaceMapRunOwner();
-      throw error;
-    }
-  }
-
   private getFieldTripParty(mapId?:string):FieldTripSeat[] {
-    const definition=(mapId ? this.#mapContentResolver.resolveFieldTrip?.(mapId):[...this.registry.maps.values()].find(row=>row.fieldTrip))?.fieldTrip;
-    const characters=[...this.characterSystem.getUnlocked(this._state)].map(character=>character.id);
-    return this.resolveMapPartyAdmission(characters).flatMap(member=> {
-      if(member.admission!=='admitted'||!member.variantId) return [];
-      const progress=this.rosterSystem.getOwned(this._state,member.variantId);
-      const level=progress?.level;
-      const equipment=this.gearSystem.viewOf(this._state,member.variantId).filter(row=>row.equipped).map(row=>({id:row.gearId,name:row.gearName}));
-      const learnedSkillIds=Object.entries(progress?.skills??{}).filter(([,skill])=>skill.level>0).map(([id])=>id);
-      const sources=definition?resolveTripCardSources(definition,{characterId:member.characterId,equippedGear:equipment,learnedSkillIds}):{};
-      return [{characterId:member.characterId,variantId:member.variantId,name:member.displayName,
-        ...(member.avatarRef?{portrait:member.avatarRef}:{}),...(level===undefined?{}:{level}),...sources}];
-    });
+    const definition=(mapId ? this.#mapContentResolver.resolveFieldTrip(mapId):[...this.registry.maps.values()].find(row=>row.fieldTrip))?.fieldTrip;
+    const state=this._state;
+    const unlocked=new Set(this.characterSystem.getUnlocked(state).map(character=>character.id));
+    const seen=new Set<string>(),party:FieldTripSeat[]=[];
+    for(const variantId of Object.keys(state.roster??{}).sort()){
+      const variant=this.rosterSystem.getVariant(variantId),progress=this.rosterSystem.getOwned(state,variantId);
+      if(!variant||!progress||!unlocked.has(variant.proto)||seen.has(variant.proto))continue;
+      const characterId=variant.proto;
+      seen.add(characterId);
+      const profile=this.charaProfileService.characterProfile(characterId);
+      const portrait=profile.avatar??this.picService.urlOf(variant.avatar);
+      const equipment=this.gearSystem.viewOf(state,variantId).filter(row=>row.equipped).map(row=>({id:row.gearId,name:row.gearName}));
+      const learnedSkillIds=Object.entries(progress.skills??{}).filter(([,skill])=>skill.level>0).map(([id])=>id);
+      const sources=definition?resolveTripCardSources(definition,{characterId,equippedGear:equipment,learnedSkillIds}):{};
+      party.push({characterId,variantId,name:profile.name||variant.displayName||characterId,...(portrait?{portrait}:{}),level:progress.level,...sources});
+    }
+    return party;
   }
+
 
   private prepareFieldTripWrite<T>(kind:string,prepare:(owner:MapRunService,operationId:string)=>{result:T;preflight():boolean;install():void}):CommandOutcome<T>{
     const owner=this.#mapRunOwner;
@@ -513,9 +363,34 @@ export class GameInstance {
     });
   }
 
+  private getHeldFieldTrip():readonly {domain:'map'|'operation';key:string}[] {
+    const facts=this.#currentSessionFacts.get(this._state.worldProgressId??'');
+    return (['map','operation'] as const).flatMap(domain=>{
+      const slot=facts?.[domain];
+      return slot?.kind==='held'?[{domain,key:slot.material.binding.key}]:[];
+    });
+  }
+  /** Confirmation ends only the current world's retired session, never its player facts. */
+  endHeldFieldTrip():CommandOutcome<null>{
+    const worldId=this._state.worldProgressId;
+    const facts=this.#currentSessionFacts.get(worldId??'');
+    return this.mutations.commandCommit.execute<null>('map.end-old-session',context=>{
+      if(!worldId||!facts||!this.getHeldFieldTrip().length)return rejected('denied','没有等待处理的旧旅程。');
+      context.stageOwner({
+        preflight:()=>this._state.worldProgressId===worldId&&this.#currentSessionFacts.get(worldId)===facts,
+        install:()=>this.#currentSessionFacts.set(worldId,{
+          map:facts.map.kind==='held'?EMPTY_SESSION:facts.map,
+          operation:facts.operation.kind==='held'?EMPTY_SESSION:facts.operation,
+        })
+      });
+      return ready(null);
+    });
+  }
+
   startFieldTrip(spotId:string,functionalityId:string,characterIds:readonly string[]):CommandOutcome<FieldTripRun>{
     return this.prepareFieldTripWrite('map.depart',owner=>{
       const state=this._state;
+      if(this.getHeldFieldTrip().length)throw new Error('旧旅程仍保留，请确认结束旧旅程后再出发。');
       if(!state.activeInit||this.storyService.isBlockingInteraction()) throw new Error('当前不能出发。');
       const spot=this.registry.spots.get(spotId);
       if(!spot||spot.areaId!==state.currentAreaId||!this.world.spotsOfArea(spot.areaId).includes(spotId)) throw new Error('请从当前设施出发。');
@@ -551,222 +426,6 @@ export class GameInstance {
   }
   abandonFieldTrip(runId:string):CommandOutcome<null>{
     return this.prepareFieldTripWrite('map.leave',owner=>owner.prepareFieldTripAbandon(runId));
-  }
-
-  /** Starts a MapRun through the GameCommands adapter. */
-  startMap(mapId: string): MapRun {
-    if (mapId === VARIANT_TRAINING_SCENARIO_MAP_ID) throw new Error('请从演练场入口开始这张地图。');
-    const definition = this.#mapContentResolver.resolve(mapId);
-    if (!definition) return this.#mapRunOwner.start(mapId, []);
-    const admittedParty = this.admitMapParty(mapId, definition.partyCharacterIds);
-    const run = this.#mapRunOwner.start(mapId, admittedParty);
-    this.#trainingScenario = null;
-    return run;
-  }
-
-  /** Restarts the matching MapRun from its Map start using the same admitted party. */
-  restartMap(runId: string): MapRun {
-    const run = this.#mapRunOwner.restart(runId);
-    return run.mapId === VARIANT_TRAINING_SCENARIO_MAP_ID ? this.#mapRunOwner.move(run.runId, 'battle-owned',run.step) : run;
-  }
-
-  /** Discards the matching active MapRun without changing Persistent PlayerState. */
-  abandonMap(runId: string): void {
-    this.#mapRunOwner.abandon(runId);
-    this.#trainingScenario = null;
-  }
-
-  /** Resolves the Map's fixed party against current ownership without writing PlayerState. */
-  private admitMapParty(mapId: string, characterIds: readonly string[]): MapRunPartyMember[] {
-    const diagnostics: string[] = [];
-    const party = this.resolveMapPartyAdmission(characterIds);
-    for (const member of party) {
-      if (member.admission === 'character-locked') {
-        diagnostics.push(`Map "${mapId}" party Character "${member.characterId}" is not currently owned or unlocked`);
-      } else if (member.admission === 'variant-unavailable') {
-        diagnostics.push(`Map "${mapId}" party Character "${member.characterId}" has no owned registered Variant`);
-      }
-    }
-    if (diagnostics.length > 0) throw new MapRunError(diagnostics);
-    return party.map(member => ({ characterId: member.characterId, variantId: member.variantId! }));
-  }
-
-  private resolveMapPartyAdmission(characterIds: readonly string[]): MapEntryPartyMemberView[] {
-    const currentState = this._state;
-    const unlockedCharacterIds = new Set(this.characterSystem.getUnlocked(currentState).map(character => character.id));
-    const variantIdByCharacter = new Map<string, string>();
-    for (const variantId of Object.keys(currentState.roster ?? {}).sort()) {
-      if (!this.rosterSystem.getOwned(currentState, variantId)) continue;
-      const variant = this.rosterSystem.getVariant(variantId);
-      if (!variant || typeof variant.proto !== 'string' || variant.proto.trim().length === 0
-        || variantIdByCharacter.has(variant.proto)) continue;
-      variantIdByCharacter.set(variant.proto, variant.id);
-    }
-    return characterIds.map(characterId => {
-      if (!unlockedCharacterIds.has(characterId)) {
-        return this.projectMapEntryPartyMember(characterId, null, 'character-locked');
-      }
-      const variantId = variantIdByCharacter.get(characterId);
-      if (!variantId) return this.projectMapEntryPartyMember(characterId, null, 'variant-unavailable');
-      return this.projectMapEntryPartyMember(characterId, variantId, 'admitted');
-    });
-  }
-
-  private projectMapEntryPartyMember(
-    characterId: string,
-    variantId: string | null,
-    admission: MapEntryPartyMemberView['admission'],
-  ): MapEntryPartyMemberView {
-    const profile = this.charaProfileService.characterProfile(characterId);
-    const variant = variantId ? this.rosterSystem.getVariant(variantId) : null;
-    return Object.freeze({
-      characterId,
-      variantId,
-      displayName: profile.name || variant?.displayName || characterId,
-      avatarRef: profile.avatar ?? this.picService.urlOf(variant?.avatar) ?? null,
-      admission,
-    });
-  }
-
-  /** Moves to a directed adjacent Node through the GameCommands adapter. */
-  moveMap(runId: string, targetNodeId: string, expectedStep:number): MapRun {
-    return this.#mapRunOwner.move(runId,targetNodeId,expectedStep);
-  }
-
-  /** Completes only the active Encounter's declared manual action. */
-  completeMapEncounter(runId: string, expectedStep:number, draft:MapRunEncounterDraftToken): MapRun {
-    return this.#mapRunOwner.completeEncounter(runId,expectedStep,draft);
-  }
-
-  /** Buys one Shop offer through the sole MapRun Owner with request-level idempotency. */
-  purchaseMapShopOffer(runId: string, offerId: string, requestId: string, draft: MapRunShopDraftToken): MapRun {
-    return this.#mapRunOwner.purchaseShopOffer(runId, offerId, requestId, draft);
-  }
-
-  /** Leaves the active Shop and advances the Node's fixed activity order. */
-  leaveMapShop(runId: string, draft: MapRunShopDraftToken): MapRun {
-    return this.#mapRunOwner.leaveShop(runId, draft);
-  }
-
-  swapMapPreparedAction(
-    runId: string,
-    characterId: string,
-    actionId: string,
-    draft: MapRunEncounterDraftToken,
-  ): MapRun {
-    return this.#mapRunOwner.swapPreparedAction(runId, characterId, actionId, draft);
-  }
-
-  issueMapPlayerCommand(
-    runId: string,
-    characterId: string,
-    actionId: string,
-    draft: MapRunEncounterDraftToken,
-  ): MapRun {
-    return this.#mapRunOwner.issuePlayerCommand(runId, characterId, actionId, draft);
-  }
-
-  setMapPreparedTarget(
-    runId: string,
-    characterId: string,
-    targetCharacterId: string | null,
-    draft: MapRunEncounterDraftToken,
-  ): MapRun {
-    return this.#mapRunOwner.setPreparedTarget(runId, characterId, targetCharacterId, draft);
-  }
-
-  setMapPreparedEnemyTarget(
-    runId: string,
-    characterId: string,
-    targetEnemyId: string | null,
-    draft: MapRunEncounterDraftToken,
-  ): MapRun {
-    return this.#mapRunOwner.setPreparedEnemyTarget(runId, characterId, targetEnemyId, draft);
-  }
-
-  setMapPreparedCardTarget(runId: string, characterId: string, target: MapRunCardRef | null,
-    draft: MapRunEncounterDraftToken): MapRun {
-    return this.#mapRunOwner.setPreparedCardTarget(runId, characterId, target, draft);
-  }
-
-  setMapPreparedAdditionalTarget(runId: string, characterId: string, target: MapRunEncounterSourceTarget | null,
-    draft: MapRunEncounterDraftToken): MapRun {
-    return this.#mapRunOwner.setPreparedAdditionalTarget(runId, characterId, target, draft);
-  }
-
-  clearMapActionOverride(runId: string, characterId: string, draft: MapRunEncounterDraftToken): MapRun {
-    return this.#mapRunOwner.clearActionOverride(runId, characterId, draft);
-  }
-
-  setMapAbilityDraft(
-    runId: string,
-    actionId: string | null,
-    target: MapRunEncounterSourceTarget | null,
-    draft: MapRunEncounterDraftToken,
-  ): MapRun {
-    return this.#mapRunOwner.setAbilityDraft(runId, actionId, target, draft);
-  }
-
-  setMapItemDraft(
-    runId: string,
-    itemId: string | null,
-    target: MapRunEncounterSourceTarget | null,
-    draft: MapRunEncounterDraftToken,
-  ): MapRun {
-    return this.#mapRunOwner.setItemDraft(runId, itemId, target, draft);
-  }
-
-  setMapAbilityAdditionalTarget(runId: string, target: MapRunEncounterSourceTarget | null,
-    draft: MapRunEncounterDraftToken): MapRun {
-    return this.#mapRunOwner.setAbilityAdditionalTarget(runId, target, draft);
-  }
-
-  setMapItemAdditionalTarget(runId: string, target: MapRunEncounterSourceTarget | null,
-    draft: MapRunEncounterDraftToken): MapRun {
-    return this.#mapRunOwner.setItemAdditionalTarget(runId, target, draft);
-  }
-
-  previewMapEncounterSources(runId: string): MapRunEncounterSourcePreview | null {
-    return this.mapRun.previewSources(runId);
-  }
-
-  /** Commits one complete Encounter round through the sole MapRun Owner. */
-  commitMapEncounterRound(command: MapRunEncounterCommitCommand): CommandOutcome<MapRun> {
-    const commit = this.mutations.commandCommit;
-    const owner = this.#mapRunOwner;
-    let replayed:MapRun|undefined;
-    const outcome = commit.execute<MapRun>('map.encounter', context => {
-      let prepared:ReturnType<MapRunService['prepareEncounterRoundCommit']>;
-      try { prepared = owner.prepareEncounterRoundCommit(command,context.operationId); }
-      catch (error) {
-        if (error instanceof MapRunError) return rejected(error.reason ? 'conflict' : 'denied', error.reason ?? error.message);
-        throw error;
-      }
-      if (prepared.replayed) {
-        replayed = prepared.snapshot;
-        return rejected('conflict','AlreadyCommitted');
-      }
-      if (prepared.itemId !== null) {
-        const item = this.registry.items.get(prepared.itemId);
-        if (!item || item.type !== 'consumable') return rejected('denied','MapItemNotConsumable');
-        if (item.useCondition && !this.conditionSystem.evaluateGroup(item.useCondition,this.mutations.stateForRules())) {
-          return rejected('denied','MapItemConditionChanged');
-        }
-        if (!this.mutations.consumeMapRunItem(prepared.itemId)) return rejected('denied','MapItemUnavailable');
-      }
-      context.stageOwner({
-        preflight:()=>owner === this.#mapRunOwner && owner.canInstallPreparedEncounterCommit(prepared),
-        install:()=>owner.installPreparedEncounterCommit(prepared),
-      });
-      return ready(prepared.snapshot);
-    });
-    if (outcome.status === 'rejected' && outcome.reason === 'AlreadyCommitted' && replayed?.lastAccepted) {
-      const operationId = replayed.lastAccepted.operationId;
-      const record = commit.lookup(operationId);
-      return Object.freeze({status:'committed',operationId,result:replayed,replayed:true,
-        notificationWarnings:record.state === 'committed' ? record.warnings : []});
-    }
-    return outcome;
   }
 
   /** 剧情门面：story flow 统一入口（startStory / advanceStory / clickSend 等）。 */
@@ -805,15 +464,9 @@ export class GameInstance {
 
   getDevLogs(): readonly DevLogEntry[] { return this.devLog.getEntries(); }
   clearDevLogs(): void { this.devLog.clear(); }
-  getOperationObservations(options?: { readonly limit?: number }): readonly OperationObservation[] {
-    return this.operationObservationStore.list(options?.limit);
-  }
-  getOperationObservation(captureId: string): OperationObservation | null {
-    return this.operationObservationStore.get(captureId);
-  }
-  recordOperationObservation(input: OperationObservationInput): OperationObservation {
-    return this.operationObservationStore.capture(input);
-  }
+  getOperationObservations(options?: { readonly limit?: number }):readonly OperationObservation[]{return this.operationObservationStore.list(options?.limit);}
+  getOperationObservation(captureId:string):OperationObservation|null{return this.operationObservationStore.get(captureId);}
+  recordOperationObservation(input:OperationObservationInput):OperationObservation{return this.operationObservationStore.capture(input);}
 
   /** 强制重算可见性快照（服务/门面共用）。 */
   private refreshVisibility(): void {
@@ -1141,11 +794,9 @@ export class GameInstance {
     const resources = [
       () => { if(this.sessionService)this.stop(); },
       () => this._variantTranslationService?.invalidatePreviews(),
-      () => this.variantTrainingService?.reset(),
       () => this.authoringPreviews.close(),
       () => this.storyService?.dispose(),
-      () => this.#operationRuntimeOwner?.dispose(),
-      () => { this.#mapRunOwner?.dispose(); this.#trainingScenario = null; },
+      () => this.#mapRunOwner?.dispose(),
       () => this.gameNumSystem?.dispose(),
       () => this.affectorEngine?.dispose(),
       () => this.triggerSystem?.dispose(),
@@ -1301,14 +952,10 @@ export class GameInstance {
   private readActiveSessions(state: Readonly<PlayerState>, lookup: SessionBindingLookup):
     Pick<WorldCheckpoint, 'map' | 'operation'> {
     const previous = this.#currentSessionFacts.get(state.worldProgressId ?? '');
-    const rawMap = this.#mapRunOwner.createSaveSnapshot();
-    const map = rawMap?.mapId === VARIANT_TRAINING_SCENARIO_MAP_ID && this.#trainingScenario
-      ? createVariantTrainingScenarioSaveSnapshot(this.#trainingScenario.binding, rawMap) : rawMap;
-    const operation = this._operationEntry.createSaveSnapshot();
+    const map=this.#mapRunOwner.createFieldTripSave();
     return {
-      map: this.#mapRunOwner.createFieldTripSave() ? sealSession('map', this.#mapRunOwner.createFieldTripSave(), lookup) : map ? sealSession('map', map, lookup) : previous?.map.kind === 'held' ? previous.map : EMPTY_SESSION,
-      operation: operation ? sealSession('operation', operation, lookup)
-        : previous?.operation.kind === 'held' ? previous.operation : EMPTY_SESSION,
+      map:map?sealSession('map',map,lookup):previous?.map.kind==='held'?previous.map:EMPTY_SESSION,
+      operation:previous?.operation.kind==='held'?previous.operation:EMPTY_SESSION,
     };
   }
 
@@ -1326,25 +973,13 @@ export class GameInstance {
     const facts = this.#currentSessionFacts.get(id);
     if (!facts) return () => {};
     let map: MapRestoreInstall | undefined;
-    let operation: { owner: ReturnType<GameInstance['newOperationOwner']>; proof: PreparedOperationRestore } | undefined;
     if (facts.map.kind === 'active' || facts.map.kind === 'terminal') {
       const binding = lookup('map', facts.map.binding.key);
       if (!binding || !equalSessionBinding(facts.map.binding, binding)) throw new Error('ParkedMapBindingChanged');
       map = this.prepareBoundMapSession(facts.map.data, facts.map.binding.key, proposed);
     }
-    if (facts.operation.kind === 'active' || facts.operation.kind === 'terminal') {
-      const binding = lookup('operation', facts.operation.binding.key);
-      if (!binding || !equalSessionBinding(facts.operation.binding, binding)) throw new Error('ParkedOperationBindingChanged');
-      const owner = this.newOperationOwner();
-      const proof = this.prepareBoundOperationSession(facts.operation.data, proposed.activeInit, owner.recovery);
-      operation = { owner, proof };
-    }
     return () => {
       if (map) this.installBoundMapSession(map);
-      if (operation) {
-        if (operation.owner.recovery.install(operation.proof).status !== 'restored') throw new Error('ParkedOperationInstallRejected');
-        this.installOperationOwner(operation.owner);
-      }
       // Once active, live owners are the only source of their progress. Only a held record remains detached.
       this.#currentSessionFacts.set(id, {
         map: facts.map.kind === 'held' ? facts.map : EMPTY_SESSION,
@@ -1354,54 +989,24 @@ export class GameInstance {
   }
 
   private prepareBoundMapSession(data: unknown, key: string, proposed: PlayerState): MapRestoreInstall {
-    if ((data as {format?:unknown}).format==='map-run-v3') {
-      const owner=this.newMapRunOwner(()=>null);
-      try {
-        const proof=owner.owner.prepareFieldTripRestore(data);
-        // checkFieldTripSave verifies route-local identities; admission here checks actual account ownership.
-        const raw=data as import('../contracts/runtime/field-trip-checkpoint').FieldTripCheckpoint;
-        if(raw.run.party.some(seat=>!this.rosterSystem.getOwned(proposed,seat.variantId)||
-          this.registry.characterVariants.get(seat.variantId)?.proto!==seat.characterId))throw new Error('旅程队伍不再属于当前账号。');
-        return {...owner,training:null,plan:null,fieldProof:proof};
-      }catch(error){return rejectInput('map-restore','$.worlds.map',error instanceof Error?error.message:String(error));}
-    }
-    const scenario = (data as { scenario?: unknown }).scenario;
-    const training = key === VARIANT_TRAINING_SCENARIO_MAP_ID
-      ? restoreVariantTrainingScenario(scenario, data, this.createTrainingTranslation(proposed), proposed.activeInit)
-      : null;
-    const owner = this.newMapRunOwner(() => this.#mapRunOwner === owner.owner ? this.#trainingScenario : training);
-    const result = owner.owner.prepareRestoreSnapshot(data);
-    if (result.status !== 'prepared') return rejectInput('map-restore', '$.worlds.map',
-      result.status === 'rejected' ? result.diagnostics.join('; ') : 'MapRun is absent.');
-    return { ...owner, training, plan: result.plan };
+    const owner=this.newMapRunOwner();
+    try{
+      const fieldProof=owner.owner.prepareFieldTripRestore(data);
+      const raw=data as import('../contracts/runtime/field-trip-checkpoint').FieldTripCheckpoint;
+      if(raw.mapId!==key||raw.run.party.some(seat=>!this.rosterSystem.getOwned(proposed,seat.variantId)||
+        this.registry.characterVariants.get(seat.variantId)?.proto!==seat.characterId))throw new Error('旅程队伍不再属于当前账号。');
+      return {...owner,fieldProof};
+    }catch(error){return rejectInput('map-restore','$.worlds.map',error instanceof Error?error.message:String(error));}
   }
-
-  private installBoundMapSession(slot: MapRestoreInstall): void {
-    if(slot.fieldProof) {
-      if(!slot.fieldProof.preflight())throw new Error('MapRestoreInstallationRejected');
-      slot.fieldProof.install();
-    }else if (!slot.plan || slot.owner.installPreparedRestore(slot.plan).status === 'rejected') throw new Error('MapRestoreInstallationRejected');
-    const previous = this.#mapRunOwner;
-    this.#trainingScenario = slot.training;
-    this.#mapContentResolver = slot.resolver;
-    this.#mapRunOwner = slot.owner;
-    if (previous !== slot.owner) previous.dispose();
+  private installBoundMapSession(slot:MapRestoreInstall):void{
+    if(!slot.fieldProof.preflight())throw new Error('MapRestoreInstallationRejected');
+    slot.fieldProof.install();
+    const previous=this.#mapRunOwner;
+    this.#mapContentResolver=slot.resolver;
+    this.#mapRunOwner=slot.owner;
+    if(previous!==slot.owner)previous.dispose();
   }
-
-  private prepareBoundOperationSession(data: unknown, init: string, owner: OperationRecovery): PreparedOperationRestore {
-    const result = owner.prepare(data, init);
-    if (result.status !== 'prepared') return rejectInput('operation-restore', '$.worlds.operation',
-      result.status === 'rejected' ? result.diagnostics.join('; ') : 'Operation session is absent.');
-    return result.plan;
-  }
-
-  private currentBindingLookup(basis: SaveBasis, read: SessionBindingLookup): SessionBindingLookup {
-    return (domain, key) => domain === 'map' && key === VARIANT_TRAINING_SCENARIO_MAP_ID ? {
-      key, logicalOrigin: 'builtin:variant-training', declaredVersion: VARIANT_TRAINING_SCENARIO_TEMPLATE_VERSION,
-      rulesDigest: basis.ruleVersion + '/variant-training/' + VARIANT_TRAINING_SCENARIO_TEMPLATE_VERSION,
-      dependencies: {},
-    } : read(domain, key);
-  }
+  private currentBindingLookup(_basis:SaveBasis,read:SessionBindingLookup):SessionBindingLookup{return (domain,key)=>domain==='map'?read(domain,key):null;}
 
   /** Existing owner checks run against proposed facts. Only a fresh candidate can issue this plan. */
   prepareCurrentRestore(input: unknown, basis: SaveBasis, intent: RestoreIntent,
@@ -1415,7 +1020,6 @@ export class GameInstance {
       registry:this.registry,
       validateCursors:(cursor,facts)=>this.storyService.validateCursors(cursor,facts),
       prepareMap:(data,key,proposed)=>this.prepareBoundMapSession(data,key,proposed),
-      prepareOperation:(data,init)=>this.prepareBoundOperationSession(data,init,this.#operationRecovery),
       prepareTimedRestore:(...args)=>this.affectorEngine.prepareTimedRestore(...args),
     });
     if (result.status === 'ready') this.#issuedCurrentRestore = result.plan;
@@ -1466,8 +1070,6 @@ export class GameInstance {
     if (next.selectedWorld) {
       const selected = plans.get(next.selectedWorld.worldProgressId)!;
       if (selected.map.kind === 'prepared') this.installBoundMapSession(selected.map.data);
-      if (selected.operation.kind === 'prepared'
-          && this.#operationRecovery.install(selected.operation.data).status !== 'restored') throw new Error('OperationRestoreInstallationRejected');
       this.initService.mountInitTriggers(next.selectedWorld.initId);
       this.storyService.restoreCursors(selected.story.storyCursors);
       this.affectorEngine.restoreTimedEffects(selected.effects);
@@ -1479,33 +1081,6 @@ export class GameInstance {
 
 
 
-
-  private restoreMainMap(snapshot: SaveData['mapRun']): import('../contracts/map/map-run').MapRunRestoreResult {
-    if(snapshot?.format==='map-run-v3'){
-      try{
-        const proof=this.#mapRunOwner.prepareFieldTripRestore(snapshot);
-        if(!proof.preflight()||snapshot.run.party.some(seat=>!this.rosterSystem.getOwned(this._state,seat.variantId)||
-          this.registry.characterVariants.get(seat.variantId)?.proto!==seat.characterId))throw new Error('旅程队伍已变化。');
-        proof.install();
-        return {status:'restored',mapId:snapshot.mapId,runId:snapshot.run.runId};
-      }catch(error){return {status:'rejected',mapId:snapshot.mapId,reason:'invalid-run',diagnostics:[error instanceof Error?error.message:String(error)]};}
-    }
-    if (!snapshot?.scenario && snapshot?.mapId !== VARIANT_TRAINING_SCENARIO_MAP_ID) {
-      return this.#mapRunOwner.restoreSaveSnapshot(snapshot);
-    }
-    try {
-      this.#trainingScenario = restoreVariantTrainingScenario(
-        snapshot?.scenario, snapshot, this.createTrainingTranslation(), this._state.activeInit,
-      );
-      const result = this.#mapRunOwner.restoreSaveSnapshot(snapshot);
-      if (result.status === 'rejected') this.replaceMapRunOwner();
-      return result;
-    } catch (error) {
-      this.replaceMapRunOwner();
-      return { status: 'rejected', mapId: snapshot?.mapId ?? null, reason: 'invalid-snapshot',
-        diagnostics: [error instanceof Error ? error.message : String(error)] };
-    }
-  }
 
   /** 导出存档数据 */
   save(): SaveData {
@@ -1520,6 +1095,11 @@ export class GameInstance {
   }
 
   captureSaveData(): SaveData {
+    // The old flat SaveData cannot represent a held world slot. Require the
+    // v5 WorldCheckpoint path or an explicit decision rather than losing it.
+    if([...this.#currentSessionFacts.values()].some(facts=>facts.map.kind==='held'||facts.operation.kind==='held')){
+      throw new Error('旧旅程尚未处理；请使用正式存档或先确认结束旧旅程。');
+    }
     verifyTemporaryWallets(this._state, this.registry);
     return this.saveCodec({
       state: this._state,
@@ -1529,25 +1109,21 @@ export class GameInstance {
       persistedStats: () => this.statsService.getPersistable(),
       activeModNames: this.registry.loadedModNames,
       retainedTagResidue: this._tagResidue,
-      operationRun: () => this._operationEntry.createSaveSnapshot(),
-      mapRun: () => {
-        const trip=this.#mapRunOwner.createFieldTripSave();
-        if(trip)return trip;
-        const snapshot = this.#mapRunOwner.createSaveSnapshot();
-        return snapshot?.mapId === VARIANT_TRAINING_SCENARIO_MAP_ID && this.#trainingScenario
-          ? createVariantTrainingScenarioSaveSnapshot(this.#trainingScenario.binding, snapshot) : snapshot;
-      },
+      mapRun:()=>this.#mapRunOwner.createFieldTripSave(),
     });
   }
 
   /** 从存档数据恢复 */
-  load(saveData: SaveData, options?: { strictResume?: boolean }): void {
+  load(saveData: SaveData, _options?: { strictResume?: boolean }): void {
+    if(saveData.operationRun||saveData.mapRun&&saveData.mapRun.format!=='map-run-v3')throw new Error('旧旅程无法继续；已保留原存档，请确认仅结束旧旅程后再导入。');
+    // A detached owner checks IDs, hand and actual player ownership before the
+    // live instance is touched. No partial load or reroll on a bad trip.
+    const trip=saveData.mapRun?this.prepareBoundMapSession(saveData.mapRun,saveData.mapRun.mapId,saveData.playerState):undefined;
     restoreFromSave({
       beforeInstall: () => {
         this._variantTranslationService.invalidatePreviews();
-        this.variantTrainingService.reset();
+
         this.operationObservationStore.clear();
-        this.#operationRuntimeOwner.reset();
         this.replaceMapRunOwner();
       },
       registry: this.registry,
@@ -1569,33 +1145,15 @@ export class GameInstance {
       },
       setTagResidue: residue => { this._tagResidue = residue; },
     }, saveData);
-    const mapResume = this.restoreMainMap(saveData.mapRun);
-    if (mapResume.status === 'rejected') {
-      if (options?.strictResume) throw new Error(`无法恢复地图 ${mapResume.mapId}：${mapResume.diagnostics.join('；')}`);
-      this.devLog.record('地图续局未恢复，可重新进入地图', {
-        source: 'map-run',
-        level: 'warning',
-        details: mapResume.diagnostics.join('; '),
-      });
-    }
-    const operationResume = this._operationEntry.restoreSaveSnapshot(saveData.operationRun);
-    if (operationResume.status === 'rejected') {
-      if (options?.strictResume) throw new Error(`无法恢复玩法 B ${operationResume.eventId}：${operationResume.diagnostics.join('；')}`);
-      this.devLog.record('玩法 B 续局未恢复，可重新开始事件', {
-        source: 'operation',
-        level: 'warning',
-        details: operationResume.diagnostics.join('; '),
-      });
-    }
+    if(trip)this.installBoundMapSession(trip);
   }
 
   /** 重置为默认状态 */
   reset(): void {
     this.#currentSessionFacts.clear();
-    this._variantTranslationService.invalidatePreviews();
-    this.variantTrainingService.reset();
     this.operationObservationStore.clear();
-    this.#operationRuntimeOwner.reset();
+    this._variantTranslationService.invalidatePreviews();
+
     this.replaceMapRunOwner();
     this._tagResidue = { spotTagOverrides: {} };
     resetRuntime({

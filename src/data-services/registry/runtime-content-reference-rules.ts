@@ -27,6 +27,10 @@ const FIELD_RULES: Readonly<Record<string, readonly Rule[]>> = {
     [/^\$\.reveal\.[^.]+\.condition(?:\.conditions\[\d+\])*(?:\.key)?$/, '地图信息条件', ['resources', 'areas', 'areaMaps', 'stories', 'storyEntries']],
     [/^\$\.nodes\[\d+\]\.reveal\.[^.]+\.condition(?:\.conditions\[\d+\])*(?:\.key)?$/, '节点信息条件', ['resources', 'areas', 'areaMaps', 'stories', 'storyEntries']],
   ],
+  maps: [
+    [/^\$\.fieldTrip\.cards\[\d+\]\.characterIds\[\d+\]$/, '角色固有行为牌来源', ['characters']],
+    [/^\$\.fieldTrip\.cards\[\d+\]\.gearIds\[\d+\]$/, '行为牌装备来源', ['gears']],
+  ],
   enhancements: [
     [/^\$\.price\[\d+\]\.resourceId$/, '强化价格资源', ['resourceDefinitions']],
     [/^\$\.affectorPackIds\[\d+\]$/, 'Affector Pack', ['affectorPacks']],
@@ -309,7 +313,6 @@ export function collectDefinitionReferences(
   value: unknown,
   entries: readonly ReferenceEntry[] | ((kind: string, id: string) => readonly ReferenceEntry[]),
 ): readonly ReferenceRequest[] {
-  if (source.definitionKind.toLowerCase().includes('operation')) return [];
 
   const requests: ReferenceRequest[] = [];
   const declaredPaths = new Set<string>();
@@ -431,9 +434,6 @@ export function collectDefinitionReferences(
     }
     if ((kind === 'spots' || kind === 'enhancements') && path.endsWith('.shopId') && isRecord(parent) && parent.kind === 'shop') {
       add(path, node, '目标商店', ['shops']);
-    }
-    if (kind === 'spots' && path.startsWith('$.functionalities[') && path.endsWith('.operationEventId') && isRecord(parent) && parent.kind === 'operationEntry') {
-      add(path, node, '设施关卡入口', ['operationEvents']);
     }
     if (kind === 'spots' && path.startsWith('$.functionalities[') && path.endsWith('.mapId') && isRecord(parent) && parent.kind === 'mapEntry') {
       add(path, node, '设施出发路线', ['maps']);

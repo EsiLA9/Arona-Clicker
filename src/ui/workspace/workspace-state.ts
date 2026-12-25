@@ -32,6 +32,7 @@ export interface ShopWorkspaceState {
 
 export interface CharacterWorkspaceState {
   type: 'character';
+  mode?:'story'|'training';
   variantId: string;
   conversationVariantId: string | null;
   returnContext: ShopReturnContext;
@@ -70,10 +71,5 @@ export interface StoryReplayState {
   chatTexts: ChatTextEntry[];
 }
 
-export interface OperationWorkspaceState {
-  type: 'operation';
-  runId: string;
-  returnContext: WorkspaceReturnContext;
-}
 
-export type WorkspaceState = ShopWorkspaceState | CharacterWorkspaceState | ContactsWorkspaceState | StoryWorkspaceState | OperationWorkspaceState;
+export type WorkspaceState = ShopWorkspaceState | CharacterWorkspaceState | ContactsWorkspaceState | StoryWorkspaceState;

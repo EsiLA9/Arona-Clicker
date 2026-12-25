@@ -16,11 +16,9 @@
     "src/data-services/contracts/drop-table.ts",
     "src/data-services/contracts/enhancement.ts",
     "src/data-services/contracts/entity-presentation.ts",
+    "src/data-services/contracts/field-trip.ts",
     "src/data-services/contracts/gacha-pool.ts",
-    "src/data-services/contracts/gameplay-map-effects.ts",
-    "src/data-services/contracts/gameplay-map.ts",
     "src/data-services/contracts/item.ts",
-    "src/data-services/contracts/operation.ts",
     "src/data-services/contracts/passive-pool.ts",
     "src/data-services/contracts/pic.ts",
     "src/data-services/contracts/shop.ts",
@@ -51,8 +49,8 @@
     "src/engine/types/trigger.ts"
   ],
   "manifest": 0,
-  "currentManifest": 1236,
-  "fragment": 1235,
+  "currentManifest": 928,
+  "fragment": 927,
   "roots": {
     "achievements": {
       "node": 11,
@@ -125,54 +123,54 @@
       "required": true
     },
     "extras": {
-      "node": 547,
+      "node": 545,
       "required": false,
       "help": "Extra 全局常量表（扁平键 → 节点值）：加载时展开为树并合并进 Registry.extras。\n键即 ExtraPath（如 'meta/author'）、/ 分隔、禁空段；与各 Def 的 extra 字段、\n运行时 PlayerState.extras 构成三层合并视图（见 docs/13 §5.3）。"
     },
     "favoriteItems": {
-      "node": 548,
+      "node": 546,
       "required": false,
       "help": "爱用品表"
     },
     "funcletDefs": {
-      "node": 553,
+      "node": 551,
       "required": true
     },
     "gachaPools": {
-      "node": 560,
+      "node": 558,
       "required": false,
       "help": "卡池表"
     },
     "gearConfig": {
-      "node": 568,
+      "node": 566,
       "required": false,
       "help": "装备成长全局配置（经验材料换算与通用升级消耗）"
     },
     "gears": {
-      "node": 572,
+      "node": 570,
       "required": false,
       "help": "装备类型线表（GearId → Def）"
     },
     "inits": {
-      "node": 578,
+      "node": 576,
       "required": true
     },
     "items": {
-      "node": 582,
+      "node": 580,
       "required": true
     },
     "maps": {
-      "node": 591,
+      "node": 589,
       "required": false,
-      "help": "Gameplay B maps with embedded nodes, edges and optional encounters."
+      "help": "Gameplay B maps with ordered locations and finite encounters."
     },
     "milestoneListeners": {
-      "node": 876,
+      "node": 684,
       "required": false,
       "help": "按 Area 首访准入的里程碑监听声明。"
     },
     "milestones": {
-      "node": 878,
+      "node": 686,
       "required": false,
       "help": "持久里程碑定义。"
     },
@@ -185,94 +183,64 @@
       "node": 7,
       "required": true
     },
-    "operationActions": {
-      "node": 880,
-      "required": false,
-      "help": "Reusable Gameplay B actions; wrappers never duplicate target/effect rules."
-    },
-    "operationCardPools": {
-      "node": 922,
-      "required": false,
-      "help": "Reusable weighted Operation Action sources."
-    },
-    "operationEvents": {
-      "node": 926,
-      "required": false,
-      "help": "Gameplay B Event definitions; locations/actions/profiles are resolved by stable IDs."
-    },
-    "operationLocations": {
-      "node": 970,
-      "required": false,
-      "help": "Reusable Gameplay B Event locations."
-    },
-    "operationStrategyProfiles": {
-      "node": 993,
-      "required": false,
-      "help": "Reusable Strategy tag biases for Operation Character Hands."
-    },
     "passivePools": {
-      "node": 997,
+      "node": 688,
       "required": false,
       "help": "被动闲聊池（可选）：树状抽选结构。未声明时全部 entry 进入引擎默认根池。"
     },
     "passiveStories": {
-      "node": 1001,
+      "node": 692,
       "required": true,
       "help": "随机闲聊入口：当无剧情进行时，按权重随机抽取。"
     },
     "pics": {
-      "node": 1013,
+      "node": 705,
       "required": false,
       "help": "图片资产表：`mod:type(pic):id` 三段式索引 → URL / zip 包内图片"
     },
     "resourceDefinitions": {
-      "node": 1021,
+      "node": 713,
       "required": false
     },
     "shops": {
-      "node": 1029,
+      "node": 721,
       "required": false,
       "help": "Spot 商店表"
     },
     "spots": {
-      "node": 1060,
+      "node": 752,
       "required": true
     },
     "stories": {
-      "node": 1068,
+      "node": 760,
       "required": true
     },
     "storyDirectories": {
-      "node": 1217,
+      "node": 911,
       "required": false,
       "help": "Explicit Init directory structure and Mod-owned automatic directory presentation."
     },
-    "studentOperationProfiles": {
-      "node": 1222,
-      "required": false,
-      "help": "Character-specific Gameplay B autonomy profiles."
-    },
     "tags": {
-      "node": 1224,
+      "node": 916,
       "required": false,
       "help": "标签表现定义（可选）：为层级 Tag 提供名称、简介等辅助表现，未定义的 Tag 回退路径串。"
     },
     "themeDesigns": {
-      "node": 1226,
+      "node": 918,
       "required": false,
       "help": "实体配色设计表（Area / 学生差分的可解锁命名主题）"
     },
     "traits": {
-      "node": 1229,
+      "node": 921,
       "required": false,
       "help": "特性表"
     },
     "triggerDefs": {
-      "node": 580,
+      "node": 578,
       "required": false
     },
     "uniqueWeapons": {
-      "node": 1231,
+      "node": 923,
       "required": false,
       "help": "专武表"
     },
@@ -5431,11 +5399,11 @@
           "required": false
         },
         "affectorPackIds": {
-          "node": 540,
+          "node": 538,
           "required": false
         },
         "attachment": {
-          "node": 541,
+          "node": 539,
           "required": false
         },
         "autoApply": {
@@ -5475,7 +5443,7 @@
           "required": false
         },
         "price": {
-          "node": 545,
+          "node": 543,
           "required": false
         },
         "revealTriggers": {
@@ -5522,8 +5490,7 @@
         },
         "kind": {
           "node": 530,
-          "required": true,
-          "help": "`variantTrainingEntry` always opens the built-in Variant training scene; it accepts no scene ID or custom payload."
+          "required": true
         },
         "mapEntryLabel": {
           "node": 1,
@@ -5534,11 +5501,6 @@
           "node": 1,
           "required": false,
           "help": "mapEntry 的目标地图。"
-        },
-        "operationEventId": {
-          "node": 1,
-          "required": false,
-          "help": "operationEntry 的目标关卡；阵容、标题与准入状态由行动入口查询提供。"
         },
         "productionLane": {
           "node": 293,
@@ -5586,9 +5548,7 @@
         534,
         535,
         536,
-        537,
-        538,
-        539
+        537
       ]
     },
     {
@@ -5617,15 +5577,7 @@
     },
     {
       "kind": "literal",
-      "value": "operationEntry"
-    },
-    {
-      "kind": "literal",
       "value": "mapEntry"
-    },
-    {
-      "kind": "literal",
-      "value": "variantTrainingEntry"
     },
     {
       "kind": "array",
@@ -5634,9 +5586,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        542,
-        543,
-        544
+        540,
+        541,
+        542
       ],
       "discriminator": "kind"
     },
@@ -5677,7 +5629,7 @@
     },
     {
       "kind": "array",
-      "element": 546
+      "element": 544
     },
     {
       "kind": "object",
@@ -5700,7 +5652,7 @@
     },
     {
       "kind": "array",
-      "element": 549
+      "element": 547
     },
     {
       "kind": "object",
@@ -5726,20 +5678,20 @@
           "required": true
         },
         "stages": {
-          "node": 550,
+          "node": 548,
           "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 551
+      "element": 549
     },
     {
       "kind": "object",
       "fields": {
         "cost": {
-          "node": 552,
+          "node": 550,
           "required": false
         },
         "effects": {
@@ -5764,7 +5716,7 @@
     },
     {
       "kind": "array",
-      "element": 554
+      "element": 552
     },
     {
       "kind": "object",
@@ -5787,14 +5739,14 @@
           "required": true
         },
         "params": {
-          "node": 555,
+          "node": 553,
           "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 556
+      "element": 554
     },
     {
       "kind": "object",
@@ -5804,7 +5756,7 @@
           "required": true
         },
         "type": {
-          "node": 557,
+          "node": 555,
           "required": true
         }
       }
@@ -5812,8 +5764,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        558,
-        559
+        556,
+        557
       ]
     },
     {
@@ -5826,7 +5778,7 @@
     },
     {
       "kind": "array",
-      "element": 561
+      "element": 559
     },
     {
       "kind": "object",
@@ -5848,7 +5800,7 @@
           "required": false
         },
         "dupRewards": {
-          "node": 562,
+          "node": 560,
           "required": false
         },
         "featured": {
@@ -5864,7 +5816,7 @@
           "required": true
         },
         "mode": {
-          "node": 564,
+          "node": 562,
           "required": true
         },
         "name": {
@@ -5872,11 +5824,11 @@
           "required": true
         },
         "pity": {
-          "node": 565,
+          "node": 563,
           "required": false
         },
         "rates": {
-          "node": 566,
+          "node": 564,
           "required": true
         }
       }
@@ -5885,7 +5837,7 @@
       "kind": "object",
       "fields": {
         "bonusResources": {
-          "node": 563,
+          "node": 561,
           "required": false
         },
         "shards": {
@@ -5918,7 +5870,7 @@
     },
     {
       "kind": "array",
-      "element": 567
+      "element": 565
     },
     {
       "kind": "object",
@@ -5937,18 +5889,18 @@
       "kind": "object",
       "fields": {
         "expItems": {
-          "node": 569,
+          "node": 567,
           "required": true
         },
         "levelCost": {
-          "node": 571,
+          "node": 569,
           "required": false
         }
       }
     },
     {
       "kind": "array",
-      "element": 570
+      "element": 568
     },
     {
       "kind": "object",
@@ -5978,7 +5930,7 @@
     },
     {
       "kind": "array",
-      "element": 573
+      "element": 571
     },
     {
       "kind": "object",
@@ -6004,14 +5956,14 @@
           "required": true
         },
         "tiers": {
-          "node": 574,
+          "node": 572,
           "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 575
+      "element": 573
     },
     {
       "kind": "object",
@@ -6045,14 +5997,14 @@
           "required": true
         },
         "upgradeCost": {
-          "node": 576,
+          "node": 574,
           "required": false
         }
       }
     },
     {
       "kind": "array",
-      "element": 577
+      "element": 575
     },
     {
       "kind": "object",
@@ -6069,7 +6021,7 @@
     },
     {
       "kind": "array",
-      "element": 579
+      "element": 577
     },
     {
       "kind": "object",
@@ -6103,7 +6055,7 @@
           "required": false
         },
         "purchaseCost": {
-          "node": 545,
+          "node": 543,
           "required": false
         },
         "revealTriggers": {
@@ -6123,7 +6075,7 @@
           "required": false
         },
         "triggers": {
-          "node": 580,
+          "node": 578,
           "required": false
         },
         "worldTilt": {
@@ -6138,7 +6090,7 @@
     },
     {
       "kind": "array",
-      "element": 581
+      "element": 579
     },
     {
       "kind": "object",
@@ -6177,13 +6129,13 @@
     },
     {
       "kind": "array",
-      "element": 583
+      "element": 581
     },
     {
       "kind": "object",
       "fields": {
         "affectorPackIds": {
-          "node": 540,
+          "node": 538,
           "required": false
         },
         "description": {
@@ -6215,7 +6167,7 @@
           "required": false
         },
         "rarity": {
-          "node": 584,
+          "node": 582,
           "required": true
         },
         "revealTriggers": {
@@ -6223,11 +6175,11 @@
           "required": false
         },
         "sellPrice": {
-          "node": 586,
+          "node": 584,
           "required": false
         },
         "type": {
-          "node": 587,
+          "node": 585,
           "required": true
         },
         "useCondition": {
@@ -6246,7 +6198,7 @@
         501,
         502,
         503,
-        585
+        583
       ]
     },
     {
@@ -6256,15 +6208,15 @@
     {
       "kind": "sum",
       "alternatives": [
-        546
+        544
       ]
     },
     {
       "kind": "sum",
       "alternatives": [
-        588,
-        589,
-        590
+        586,
+        587,
+        588
       ]
     },
     {
@@ -6281,330 +6233,177 @@
     },
     {
       "kind": "array",
-      "element": 592
+      "element": 590
+    },
+    {
+      "kind": "object",
+      "fields": {
+        "entryInfo": {
+          "node": 591,
+          "required": false
+        },
+        "fieldTrip": {
+          "node": 593,
+          "required": true
+        },
+        "id": {
+          "node": 7,
+          "required": true
+        },
+        "name": {
+          "node": 7,
+          "required": true
+        },
+        "resumeVersion": {
+          "node": 4,
+          "required": true
+        }
+      }
+    },
+    {
+      "kind": "object",
+      "fields": {
+        "description": {
+          "node": 1,
+          "required": false
+        },
+        "tips": {
+          "node": 592,
+          "required": false
+        }
+      }
+    },
+    {
+      "kind": "array",
+      "element": 7
+    },
+    {
+      "kind": "object",
+      "fields": {
+        "cards": {
+          "node": 594,
+          "required": true
+        },
+        "items": {
+          "node": 643,
+          "required": false
+        },
+        "locations": {
+          "node": 645,
+          "required": true
+        },
+        "party": {
+          "node": 681,
+          "required": true
+        }
+      }
+    },
+    {
+      "kind": "array",
+      "element": 595
     },
     {
       "kind": "object",
       "fields": {
         "actions": {
-          "node": 593,
-          "required": false,
-          "help": "Map-local reusable actions; omitted when every encounter is Wait-only."
+          "node": 596,
+          "required": true
         },
-        "candidatePools": {
-          "node": 783,
-          "required": false,
-          "help": "Ordered Map-local candidate pools shared by Character and Enemy candidate sources."
+        "characterIds": {
+          "node": 592,
+          "required": false
         },
-        "edges": {
-          "node": 795,
-          "required": true,
-          "help": "Directed adjacency between local node IDs."
-        },
-        "entryInfo": {
-          "node": 802,
-          "required": false,
-          "help": "Optional plain-text information shown before starting or resuming this map."
-        },
-        "executionContractId": {
-          "node": 804,
-          "required": true,
-          "help": "Authored scheduling semantics, required even when a Map has no callable Encounter."
-        },
-        "exitNodeIds": {
-          "node": 764,
-          "required": true,
-          "help": "Local IDs of nodes that end the MapRun when reached."
-        },
-        "id": {
-          "node": 7,
-          "required": true,
-          "help": "Stable three-part Datapack identity using the `map` entity type."
-        },
-        "initialActorResources": {
-          "node": 807,
-          "required": false,
-          "help": "Per-character MapRun resource balances; all undeclared values start at 0."
-        },
-        "initialPartyHp": {
-          "node": 809,
-          "required": true,
-          "help": "Explicit MapRun-local starting HP and cap for every fixed party member."
-        },
-        "initialPlayerCost": {
+        "cost": {
           "node": 4,
-          "required": true,
-          "help": "Explicit PlayerCost balance assigned when a new MapRun starts."
-        },
-        "initialTeamResources": {
-          "node": 811,
-          "required": false,
-          "help": "Shared MapRun resource balances; all undeclared values start at 0."
-        },
-        "mapRunFacts": {
-          "node": 813,
-          "required": false,
-          "help": "Optional MapRun-local facts initialized for each new run and retained\nacross Encounters and Nodes. They may gate static candidate Pools and\nEdges, but do not affect Encounter locals or external AC / Story state."
-        },
-        "name": {
-          "node": 7,
-          "required": true,
-          "help": "Player-facing map name."
-        },
-        "nodes": {
-          "node": 818,
-          "required": true,
-          "help": "Nodes embedded in this map."
-        },
-        "partyAgility": {
-          "node": 853,
-          "required": false,
-          "help": "Optional frozen AG-1 Character agility supplements; omitted party members contribute zero."
-        },
-        "partyCharacterIds": {
-          "node": 764,
-          "required": true,
-          "help": "Fixed Character IDs admitted to every Encounter in a new MapRun."
-        },
-        "resumeVersion": {
-          "node": 4,
-          "required": true,
-          "help": "Author-maintained compatibility version for MapRun resume. Raise this when\nchanging any action, encounter participant, tendency, target, cost, effect,\nMapRun Fact, candidate Pool or Edge gate, initial HP, or initial resource\nrule that can affect an active run."
-        },
-        "startNodeId": {
-          "node": 7,
-          "required": true,
-          "help": "Local ID of the node where a new MapRun begins."
-        },
-        "statuses": {
-          "node": 854,
-          "required": false,
-          "help": "Map-local finite Status definitions that Actions may apply inside an Encounter."
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 594
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "additionalTarget": {
-          "node": 595,
-          "required": false,
-          "help": "Optional AG-1 secondary unit target domain; authoring contract only."
-        },
-        "agility": {
-          "node": 598,
-          "required": false,
-          "help": "Optional AG-1 base and cap for this Action's execution agility; both values are required together."
-        },
-        "costs": {
-          "node": 599,
-          "required": false,
-          "help": "Optional resource balances consumed before applying effects."
+          "required": true
         },
         "description": {
           "node": 1,
-          "required": false,
-          "help": "Optional player-facing action explanation."
+          "required": false
         },
-        "effectProgram": {
-          "node": 604,
-          "required": false,
-          "help": "Optional finite E1-E4 program. Registry validates its syntax and source context before use."
+        "effect": {
+          "node": 619,
+          "required": false
         },
-        "eligibleCharacterIds": {
-          "node": 764,
-          "required": true,
-          "help": "Fixed Map party members allowed to perform this Character action; use [] when no Character may use it."
+        "gain": {
+          "node": 29,
+          "required": false
+        },
+        "gearIds": {
+          "node": 592,
+          "required": false
         },
         "id": {
           "node": 7,
-          "required": true,
-          "help": "Stable only within the owning map."
+          "required": true
+        },
+        "innate": {
+          "node": 33,
+          "required": false,
+          "help": "Each declared source grants this same local card; no duplicate cards are created."
+        },
+        "kind": {
+          "node": 624,
+          "required": true
         },
         "name": {
           "node": 7,
-          "required": true,
-          "help": "Player-facing action name."
+          "required": true
         },
-        "tags": {
-          "node": 765,
-          "required": false,
-          "help": "Static classification tags; each value must be a complete cross-Datapack TagRef."
+        "priority": {
+          "node": 29,
+          "required": false
+        },
+        "skillIds": {
+          "node": 592,
+          "required": false
+        },
+        "speed": {
+          "node": 29,
+          "required": false
         },
         "target": {
-          "node": 766,
-          "required": true,
-          "help": "The only target rule used by this action."
+          "node": 627,
+          "required": true
         },
-        "tendencyRole": {
-          "node": 781,
-          "required": false,
-          "help": "Optional explicit combat use for finite Encounter tendency adjustments.\nRole conditions are evaluated from the candidate actor's side; omitted\nActions use only the candidate's base tendencyWeight."
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        596,
-        597
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "partyCharacter"
-    },
-    {
-      "kind": "literal",
-      "value": "enemy"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "base": {
-          "node": 4,
-          "required": true,
-          "help": "Non-negative safe integer base speed."
-        },
-        "max": {
-          "node": 4,
-          "required": true,
-          "help": "Non-negative safe integer maximum speed; must be at least `base`."
+        "themes": {
+          "node": 592,
+          "required": false
         }
       }
     },
     {
       "kind": "array",
-      "element": 600
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "amount": {
-          "node": 4,
-          "required": true,
-          "help": "Positive safe integer amount to consume."
-        },
-        "resourceId": {
-          "node": 7,
-          "required": true,
-          "help": "Resource key; an undeclared starting balance is 0."
-        },
-        "scope": {
-          "node": 601,
-          "required": true,
-          "help": "`actor` charges the performer; `team` charges its side's pool (MapRun-local for Character, Encounter-local for Enemy)."
-        }
-      }
+      "element": 597
     },
     {
       "kind": "sum",
       "alternatives": [
+        598,
         602,
-        603
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "actor"
-    },
-    {
-      "kind": "literal",
-      "value": "team"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "prepare": {
-          "node": 605,
-          "required": false,
-          "help": "Fixed sCost reductions applied before the round is planned."
-        },
-        "resolve": {
-          "node": 608,
-          "required": false,
-          "help": "Ordered effects evaluated for this source."
-        },
-        "triggers": {
-          "node": 754,
-          "required": false,
-          "help": "Ordered Map-local reactions to closed actual-result events in this Program."
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 606
+        607,
+        612,
+        617
+      ],
+      "discriminator": "type"
     },
     {
       "kind": "object",
       "fields": {
         "amount": {
           "node": 4,
-          "required": true,
-          "help": "Positive safe-integer discount; stacked discounts are clamped at zero cost."
-        },
-        "op": {
-          "node": 607,
-          "required": true,
-          "help": "Add a fixed discount to the currently selected legal CardRef's Actor sCost before resolution."
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "discountSCost"
-    },
-    {
-      "kind": "array",
-      "element": 609
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        610,
-        658,
-        660,
-        662,
-        665,
-        668,
-        670,
-        672,
-        674,
-        676,
-        678,
-        683,
-        685,
-        719,
-        722,
-        724,
-        726
-      ],
-      "discriminator": "op"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "amount": {
-          "node": 611,
-          "required": true,
-          "help": "Positive safe integer or a restricted Value expression yielding a non-negative safe integer."
-        },
-        "op": {
-          "node": 643,
           "required": true
         },
-        "repeat": {
-          "node": 644,
-          "required": false,
-          "help": "Number of consecutive hits per selected unit; omitted means one."
+        "pierce": {
+          "node": 29,
+          "required": false
         },
         "target": {
-          "node": 645,
+          "node": 599,
+          "required": true
+        },
+        "type": {
+          "node": 601,
           "required": true
         }
       }
@@ -6612,40 +6411,35 @@
     {
       "kind": "sum",
       "alternatives": [
-        4,
-        612,
-        613,
-        621,
-        623,
-        631,
-        633,
-        636,
-        640,
-        641
+        401,
+        600
       ]
     },
     {
-      "kind": "object",
-      "fields": {
-        "kind": {
-          "node": 359,
-          "required": true
-        },
-        "value": {
-          "node": 4,
-          "required": true
-        }
-      }
+      "kind": "literal",
+      "value": "selected"
+    },
+    {
+      "kind": "literal",
+      "value": "damage"
     },
     {
       "kind": "object",
       "fields": {
-        "kind": {
-          "node": 614,
+        "amount": {
+          "node": 4,
           "required": true
         },
-        "unit": {
-          "node": 618,
+        "effect": {
+          "node": 603,
+          "required": true
+        },
+        "target": {
+          "node": 599,
+          "required": true
+        },
+        "type": {
+          "node": 606,
           "required": true
         }
       }
@@ -6653,9 +6447,48 @@
     {
       "kind": "sum",
       "alternatives": [
-        615,
-        616,
-        617
+        604,
+        605
+      ]
+    },
+    {
+      "kind": "literal",
+      "value": "调查力"
+    },
+    {
+      "kind": "literal",
+      "value": "说服力"
+    },
+    {
+      "kind": "literal",
+      "value": "reduce"
+    },
+    {
+      "kind": "object",
+      "fields": {
+        "amount": {
+          "node": 4,
+          "required": true
+        },
+        "resource": {
+          "node": 608,
+          "required": true
+        },
+        "target": {
+          "node": 599,
+          "required": true
+        },
+        "type": {
+          "node": 611,
+          "required": true
+        }
+      }
+    },
+    {
+      "kind": "sum",
+      "alternatives": [
+        609,
+        610
       ]
     },
     {
@@ -6664,1704 +6497,195 @@
     },
     {
       "kind": "literal",
-      "value": "hpCap"
+      "value": "sCost"
     },
     {
       "kind": "literal",
-      "value": "missingHp"
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        363,
-        619,
-        620
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "source"
-    },
-    {
-      "kind": "literal",
-      "value": "target"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "counterId": {
-          "node": 7,
-          "required": true
-        },
-        "kind": {
-          "node": 622,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "counter"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "account": {
-          "node": 624,
-          "required": true
-        },
-        "kind": {
-          "node": 630,
-          "required": true
-        },
-        "resourceId": {
-          "node": 7,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        625,
-        626,
-        627,
-        628,
-        629
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "sourceActor"
-    },
-    {
-      "kind": "literal",
-      "value": "primaryActor"
-    },
-    {
-      "kind": "literal",
-      "value": "sourceTeam"
-    },
-    {
-      "kind": "literal",
-      "value": "additionalActor"
-    },
-    {
-      "kind": "literal",
-      "value": "loopTargetActor"
-    },
-    {
-      "kind": "literal",
-      "value": "resourceBalance"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "counterId": {
-          "node": 7,
-          "required": true
-        },
-        "kind": {
-          "node": 632,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "mapRunCounter"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "kind": {
-          "node": 634,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        86,
-        635
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "targetCount"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "kind": {
-          "node": 637,
-          "required": true
-        },
-        "left": {
-          "node": 639,
-          "required": true
-        },
-        "right": {
-          "node": 639,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        90,
-        91,
-        92,
-        94,
-        95,
-        638
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "divFloor"
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        612,
-        613,
-        621,
-        623,
-        631,
-        633,
-        636,
-        640,
-        641
-      ],
-      "discriminator": "kind"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "kind": {
-          "node": 88,
-          "required": true
-        },
-        "max": {
-          "node": 639,
-          "required": true
-        },
-        "min": {
-          "node": 639,
-          "required": true
-        },
-        "value": {
-          "node": 639,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "kind": {
-          "node": 642,
-          "required": true
-        },
-        "value": {
-          "node": 639,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "abs"
-    },
-    {
-      "kind": "literal",
-      "value": "damage"
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        4,
-        612,
-        613,
-        621,
-        623,
-        631,
-        633,
-        636,
-        640,
-        641
-      ]
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        363,
-        646
-      ]
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "set": {
-          "node": 647,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "filter": {
-          "node": 648,
-          "required": false
-        },
-        "limit": {
-          "node": 29,
-          "required": false,
-          "help": "Truncate after filtering/sorting. Omission rejects sets larger than 32."
-        },
-        "order": {
-          "node": 651,
-          "required": false
-        },
-        "side": {
-          "node": 656,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        649,
-        650
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "living"
-    },
-    {
-      "kind": "literal",
-      "value": "all"
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        652,
-        653,
-        654,
-        655
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "definition"
-    },
-    {
-      "kind": "literal",
-      "value": "hpRatioAscending"
-    },
-    {
-      "kind": "literal",
-      "value": "hpRatioDescending"
-    },
-    {
-      "kind": "literal",
-      "value": "random"
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        597,
-        657
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "party"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "amount": {
-          "node": 611,
-          "required": true,
-          "help": "Positive safe integer or a restricted Value expression yielding a non-negative safe integer."
-        },
-        "op": {
-          "node": 659,
-          "required": true
-        },
-        "repeat": {
-          "node": 644,
-          "required": false,
-          "help": "Number of consecutive hits per selected unit; omitted means one."
-        },
-        "target": {
-          "node": 645,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "heal"
+      "value": "recover"
     },
     {
       "kind": "object",
       "fields": {
         "amount": {
           "node": 4,
-          "required": true,
-          "help": "Positive safe integer HP amount, clamped to the target's max HP."
+          "required": true
         },
-        "op": {
-          "node": 661,
+        "buff": {
+          "node": 613,
           "required": true
         },
         "target": {
-          "node": 363,
-          "required": true,
-          "help": "Revive is limited to one selected Party Character primary target."
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "revive"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "delta": {
-          "node": 4,
-          "required": true,
-          "help": "Non-zero signed safe integer; ordinary changes do not revive zero-HP units."
-        },
-        "op": {
-          "node": 663,
+          "node": 599,
           "required": true
         },
-        "target": {
-          "node": 664,
-          "required": true,
-          "help": "source or the source's already resolved primary unit."
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "hpChange"
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        363,
-        619
-      ]
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "account": {
-          "node": 666,
-          "required": true,
-          "help": "Source, primary, additional, loopTarget, or source-side Team account."
-        },
-        "delta": {
-          "node": 4,
-          "required": true,
-          "help": "Non-zero signed safe integer."
-        },
-        "op": {
-          "node": 667,
+        "type": {
+          "node": 616,
           "required": true
-        },
-        "resourceId": {
-          "node": 7,
-          "required": true,
-          "help": "Non-empty Map-local resource key; Registry later binds the declared balance."
         }
       }
     },
     {
       "kind": "sum",
       "alternatives": [
-        625,
-        626,
-        627,
-        628,
-        629
+        614,
+        615
       ]
     },
     {
       "kind": "literal",
-      "value": "resourceChange"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "counterId": {
-          "node": 7,
-          "required": true,
-          "help": "Name of a Counter declared in this Encounter."
-        },
-        "delta": {
-          "node": 4,
-          "required": true,
-          "help": "Non-zero signed safe integer; result is clamped to declared min/max."
-        },
-        "op": {
-          "node": 669,
-          "required": true
-        }
-      }
+      "value": "shield"
     },
     {
       "kind": "literal",
-      "value": "counterAdd"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "flagId": {
-          "node": 7,
-          "required": true,
-          "help": "Name of a Flag declared in this Encounter."
-        },
-        "op": {
-          "node": 671,
-          "required": true
-        },
-        "value": {
-          "node": 105,
-          "required": true,
-          "help": "New boolean value."
-        }
-      }
+      "value": "weakness"
     },
     {
       "kind": "literal",
-      "value": "flagSet"
+      "value": "applyBuff"
     },
     {
       "kind": "object",
       "fields": {
-        "durationRounds": {
-          "node": 4,
-          "required": true,
-          "help": "Positive safe integer duration measured in successful Encounter rounds."
-        },
-        "op": {
-          "node": 673,
-          "required": true
-        },
-        "stacks": {
-          "node": 4,
-          "required": true,
-          "help": "Positive safe integer number of layers, at most the Status maxStacks."
-        },
-        "statusId": {
-          "node": 7,
-          "required": true,
-          "help": "ID of a Status declared by the owning Map."
-        },
         "target": {
-          "node": 664,
-          "required": true,
-          "help": "The acting unit or its already resolved primary unit."
+          "node": 599,
+          "required": true
+        },
+        "type": {
+          "node": 618,
+          "required": true
         }
       }
     },
     {
       "kind": "literal",
-      "value": "statusApply"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "op": {
-          "node": 675,
-          "required": true
-        },
-        "statusId": {
-          "node": 7,
-          "required": true,
-          "help": "ID of a Status declared by the owning Map."
-        },
-        "target": {
-          "node": 664,
-          "required": true,
-          "help": "The acting unit or its already resolved primary unit."
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "statusRemove"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "op": {
-          "node": 677,
-          "required": true
-        },
-        "stacks": {
-          "node": 4,
-          "required": true,
-          "help": "Positive safe-integer number of layers to consume, up to 99."
-        },
-        "statusId": {
-          "node": 7,
-          "required": true,
-          "help": "ID of a Status declared by the owning Map."
-        },
-        "target": {
-          "node": 664,
-          "required": true,
-          "help": "The acting unit or its already resolved primary unit; never a loop target."
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "statusConsume"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "category": {
-          "node": 679,
-          "required": true,
-          "help": "Match only Status definitions explicitly assigned this category."
-        },
-        "op": {
-          "node": 682,
-          "required": true
-        },
-        "target": {
-          "node": 664,
-          "required": true,
-          "help": "The acting unit or its already resolved primary unit; never a loop, Team, CardRef or additional target."
-        }
-      }
+      "value": "controlAction"
     },
     {
       "kind": "sum",
       "alternatives": [
-        680,
-        681
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "harmful"
-    },
-    {
-      "kind": "literal",
-      "value": "beneficial"
-    },
-    {
-      "kind": "literal",
-      "value": "statusRemoveCategory"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "amount": {
-          "node": 611,
-          "required": true,
-          "help": "Positive safe integer or a restricted Value expression yielding a positive safe integer."
-        },
-        "op": {
-          "node": 684,
-          "required": true
-        },
-        "target": {
-          "node": 664,
-          "required": true,
-          "help": "The acting unit or its already resolved primary unit; no TargetSet or CardRef targets."
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "shieldAdd"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "condition": {
-          "node": 686,
-          "required": true,
-          "help": "Evaluated against current planned HP/locals at this position."
-        },
-        "else": {
-          "node": 608,
-          "required": false,
-          "help": "Optional branch when the condition is false."
-        },
-        "op": {
-          "node": 717,
-          "required": true
-        },
-        "then": {
-          "node": 718,
-          "required": true,
-          "help": "Required branch when the condition is true."
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        687,
-        691,
-        693,
-        697,
-        701,
-        710,
-        711,
-        712,
-        713,
-        715
-      ],
-      "discriminator": "kind"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "conditions": {
-          "node": 688,
-          "required": true,
-          "help": "Non-empty child conditions; all children are statically checked."
-        },
-        "kind": {
-          "node": 689,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 686
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        650,
-        690
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "any"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "condition": {
-          "node": 686,
-          "required": true
-        },
-        "kind": {
-          "node": 692,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "not"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "kind": {
-          "node": 694,
-          "required": true
-        },
-        "target": {
-          "node": 664,
-          "required": true,
-          "help": "source or the source's already resolved primary unit."
-        },
-        "value": {
-          "node": 4,
-          "required": true,
-          "help": "Non-negative safe-integer HP threshold."
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        695,
-        696
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "hpAtLeast"
-    },
-    {
-      "kind": "literal",
-      "value": "hpAtMost"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "denominator": {
-          "node": 4,
-          "required": true,
-          "help": "Positive safe integer."
-        },
-        "kind": {
-          "node": 698,
-          "required": true
-        },
-        "numerator": {
-          "node": 4,
-          "required": true,
-          "help": "Non-negative safe integer no greater than denominator."
-        },
-        "target": {
-          "node": 664,
-          "required": true,
-          "help": "source or the source's already resolved primary unit."
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        699,
-        700
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "hpRatioAtLeast"
-    },
-    {
-      "kind": "literal",
-      "value": "hpRatioAtMost"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "comparison": {
-          "node": 702,
-          "required": true,
-          "help": "Inclusive or strict numeric comparison."
-        },
-        "kind": {
-          "node": 708,
-          "required": true
-        },
-        "side": {
-          "node": 657,
-          "required": true,
-          "help": "V1 exposes only the Party's prepared source set."
-        },
-        "tag": {
-          "node": 709,
-          "required": true,
-          "help": "Complete TagRef; a source counts once if any declared tag matches this TagRef."
-        },
-        "value": {
-          "node": 4,
-          "required": true,
-          "help": "Non-negative safe-integer threshold."
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        703,
-        704,
-        705,
-        706,
-        707
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "eq"
-    },
-    {
-      "kind": "literal",
-      "value": "lt"
-    },
-    {
-      "kind": "literal",
-      "value": "lte"
-    },
-    {
-      "kind": "literal",
-      "value": "gt"
-    },
-    {
-      "kind": "literal",
-      "value": "gte"
-    },
-    {
-      "kind": "literal",
-      "value": "preparedTagCount"
-    },
-    {
-      "kind": "string"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "comparison": {
-          "node": 702,
-          "required": true,
-          "help": "Inclusive or strict numeric comparison."
-        },
-        "counterId": {
-          "node": 7,
-          "required": true,
-          "help": "Name of a Counter declared in this Encounter."
-        },
-        "kind": {
-          "node": 622,
-          "required": true
-        },
-        "value": {
-          "node": 4,
-          "required": true,
-          "help": "Safe-integer value to compare."
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "flagId": {
-          "node": 7,
-          "required": true,
-          "help": "Name of a Flag declared in this Encounter."
-        },
-        "kind": {
-          "node": 209,
-          "required": true
-        },
-        "value": {
-          "node": 105,
-          "required": true,
-          "help": "Expected boolean value."
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "comparison": {
-          "node": 702,
-          "required": true
-        },
-        "counterId": {
-          "node": 7,
-          "required": true
-        },
-        "kind": {
-          "node": 632,
-          "required": true
-        },
-        "value": {
-          "node": 4,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "flagId": {
-          "node": 7,
-          "required": true
-        },
-        "kind": {
-          "node": 714,
-          "required": true
-        },
-        "value": {
-          "node": 105,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "mapRunFlag"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "account": {
-          "node": 624,
-          "required": true
-        },
-        "kind": {
-          "node": 716,
-          "required": true
-        },
-        "resourceId": {
-          "node": 7,
-          "required": true
-        },
-        "value": {
-          "node": 4,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "resourceAtLeast"
-    },
-    {
-      "kind": "literal",
-      "value": "when"
-    },
-    {
-      "kind": "array",
-      "element": 609
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "body": {
-          "node": 720,
-          "required": true
-        },
-        "op": {
-          "node": 753,
-          "required": true
-        },
-        "targetSet": {
-          "node": 647,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 721
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        610,
-        658,
-        662,
-        665,
-        668,
-        670,
-        672,
-        674,
-        676,
-        678,
-        685,
-        719,
-        722,
-        724,
-        726,
-        729,
-        740,
-        742,
-        743,
-        744,
-        752
-      ],
-      "discriminator": "op"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "counterId": {
-          "node": 7,
-          "required": true
-        },
-        "delta": {
-          "node": 4,
-          "required": true
-        },
-        "op": {
-          "node": 723,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "mapRunCounterAdd"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "flagId": {
-          "node": 7,
-          "required": true
-        },
-        "op": {
-          "node": 725,
-          "required": true
-        },
-        "value": {
-          "node": 105,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "mapRunFlagSet"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "delta": {
-          "node": 4,
-          "required": true
-        },
-        "op": {
-          "node": 727,
-          "required": true
-        },
-        "operation": {
-          "node": 90,
-          "required": true
-        },
-        "path": {
-          "node": 728,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "cardEffectModifier"
-    },
-    {
-      "kind": "literal",
-      "value": "resolve[0].amount"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "amount": {
-          "node": 730,
-          "required": true
-        },
-        "op": {
-          "node": 738,
-          "required": true
-        },
-        "repeat": {
-          "node": 739,
-          "required": false
-        },
-        "target": {
-          "node": 645,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        4,
-        612,
-        613,
-        621,
-        623,
-        631,
-        633,
-        636,
-        640,
-        641,
-        731,
-        734,
-        736,
-        737
-      ]
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "kind": {
-          "node": 614,
-          "required": true
-        },
-        "unit": {
-          "node": 732,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        363,
-        619,
+        604,
+        605,
         620,
-        733
+        621,
+        622,
+        623
       ]
     },
     {
       "kind": "literal",
-      "value": "loopTarget"
+      "value": "伤害"
+    },
+    {
+      "kind": "literal",
+      "value": "护盾"
+    },
+    {
+      "kind": "literal",
+      "value": "治疗量"
+    },
+    {
+      "kind": "literal",
+      "value": "观察力"
+    },
+    {
+      "kind": "sum",
+      "alternatives": [
+        447,
+        625,
+        626
+      ]
+    },
+    {
+      "kind": "literal",
+      "value": "skill"
+    },
+    {
+      "kind": "literal",
+      "value": "intent"
     },
     {
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 637,
+          "node": 628,
           "required": true
         },
-        "left": {
-          "node": 735,
-          "required": true
-        },
-        "right": {
-          "node": 735,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        612,
-        613,
-        621,
-        623,
-        631,
-        633,
-        636,
-        640,
-        641,
-        731,
-        734,
-        736,
-        737
-      ],
-      "discriminator": "kind"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "kind": {
-          "node": 88,
-          "required": true
-        },
-        "max": {
-          "node": 735,
-          "required": true
-        },
-        "min": {
-          "node": 735,
-          "required": true
-        },
-        "value": {
-          "node": 735,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "kind": {
-          "node": 642,
-          "required": true
-        },
-        "value": {
-          "node": 735,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        643,
-        659
-      ]
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        4,
-        612,
-        613,
-        621,
-        623,
-        631,
-        633,
-        636,
-        640,
-        641,
-        731,
-        734,
-        736,
-        737
-      ]
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "delta": {
-          "node": 4,
-          "required": true
-        },
-        "op": {
-          "node": 663,
-          "required": true
-        },
-        "target": {
-          "node": 741,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        363,
-        619,
-        733
-      ]
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "amount": {
-          "node": 730,
-          "required": true
-        },
-        "op": {
-          "node": 684,
-          "required": true
-        },
-        "target": {
-          "node": 664,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "durationRounds": {
-          "node": 4,
-          "required": true
-        },
-        "op": {
-          "node": 673,
-          "required": true
-        },
-        "stacks": {
-          "node": 4,
-          "required": true
-        },
-        "statusId": {
-          "node": 7,
-          "required": true
-        },
-        "target": {
-          "node": 741,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "condition": {
-          "node": 745,
-          "required": true
-        },
-        "else": {
-          "node": 751,
+        "kinds": {
+          "node": 632,
           "required": false
         },
-        "op": {
-          "node": 717,
+        "retarget": {
+          "node": 105,
           "required": true
-        },
-        "then": {
-          "node": 720,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        687,
-        691,
-        693,
-        697,
-        701,
-        710,
-        711,
-        712,
-        713,
-        715,
-        746,
-        747,
-        748,
-        750
-      ],
-      "discriminator": "kind"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "kind": {
-          "node": 694,
-          "required": true
-        },
-        "target": {
-          "node": 741,
-          "required": true
-        },
-        "value": {
-          "node": 4,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "denominator": {
-          "node": 4,
-          "required": true
-        },
-        "kind": {
-          "node": 698,
-          "required": true
-        },
-        "numerator": {
-          "node": 4,
-          "required": true
-        },
-        "target": {
-          "node": 741,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "conditions": {
-          "node": 749,
-          "required": true
-        },
-        "kind": {
-          "node": 689,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 745
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "condition": {
-          "node": 745,
-          "required": true
-        },
-        "kind": {
-          "node": 692,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        720
-      ]
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "body": {
-          "node": 720,
-          "required": true
-        },
-        "op": {
-          "node": 753,
-          "required": true
-        },
-        "targetSet": {
-          "node": 647,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "forTargets"
-    },
-    {
-      "kind": "array",
-      "element": 755
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        756,
-        761
-      ]
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "effect": {
-          "node": 757,
-          "required": true,
-          "help": "A positive resource reward for the event's primary Actor."
-        },
-        "event": {
-          "node": 758,
-          "required": true,
-          "help": "Actual HP restoration or actual HP loss on this primary Actor."
-        },
-        "id": {
-          "node": 7,
-          "required": true,
-          "help": "Map-local trigger identifier, unique within this Program."
-        },
-        "minimumActualAmount": {
-          "node": 29,
-          "required": false,
-          "help": "Optional positive threshold compared with final actual HP change, after clamping/reduction/Shield."
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "account": {
-          "node": 626,
-          "required": true
-        },
-        "delta": {
-          "node": 4,
-          "required": true
-        },
-        "op": {
-          "node": 667,
-          "required": true
-        },
-        "resourceId": {
-          "node": 7,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        759,
-        760
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "healApplied"
-    },
-    {
-      "kind": "literal",
-      "value": "damageApplied"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "effect": {
-          "node": 762,
-          "required": true,
-          "help": "A positive resource reward for the Party Actor that dealt the defeating hit."
-        },
-        "event": {
-          "node": 763,
-          "required": true,
-          "help": "One direct Party primary hit moves an Enemy from positive HP to zero."
-        },
-        "id": {
-          "node": 7,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "account": {
-          "node": 625,
-          "required": true
-        },
-        "delta": {
-          "node": 4,
-          "required": true
-        },
-        "op": {
-          "node": 667,
-          "required": true
-        },
-        "resourceId": {
-          "node": 7,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "enemyDefeated"
-    },
-    {
-      "kind": "array",
-      "element": 7
-    },
-    {
-      "kind": "array",
-      "element": 709
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        767,
-        768,
-        769,
-        774,
-        775
-      ],
-      "discriminator": "kind"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "kind": {
-          "node": 450,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "kind": {
-          "node": 401,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "includeDefeated": {
-          "node": 33,
-          "required": false,
-          "help": "Include downed Party members in the primary target set; AG-1 Revive is the intended use."
-        },
-        "kind": {
-          "node": 596,
-          "required": true
-        },
-        "preference": {
-          "node": 770,
-          "required": false,
-          "help": "Optional legal-target preference; absent means the first Map party member."
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        771,
-        772,
-        773
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "stableOrder"
-    },
-    {
-      "kind": "literal",
-      "value": "lowestHpRatio"
-    },
-    {
-      "kind": "literal",
-      "value": "highestMissingHpRatio"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "kind": {
-          "node": 597,
-          "required": true
-        },
-        "preference": {
-          "node": 770,
-          "required": false,
-          "help": "Optional legal-target preference; absent means the first Encounter Enemy."
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "kind": {
-          "node": 776,
-          "required": true
-        },
-        "preference": {
-          "node": 777,
-          "required": false,
-          "help": "Cards support stable logical catalog order only."
         },
         "side": {
-          "node": 778,
-          "required": true,
-          "help": "Relative to the source: self means its owner's cards; ally includes self."
+          "node": 639,
+          "required": false
         }
       }
-    },
-    {
-      "kind": "literal",
-      "value": "card"
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        771
-      ]
     },
     {
       "kind": "sum",
       "alternatives": [
         401,
-        690,
-        779,
-        780
+        629,
+        630,
+        631
+      ]
+    },
+    {
+      "kind": "literal",
+      "value": "owner"
+    },
+    {
+      "kind": "literal",
+      "value": "otherActor"
+    },
+    {
+      "kind": "literal",
+      "value": "otherCard"
+    },
+    {
+      "kind": "array",
+      "element": 633
+    },
+    {
+      "kind": "sum",
+      "alternatives": [
+        129,
+        634,
+        635,
+        636,
+        637,
+        638
+      ]
+    },
+    {
+      "kind": "literal",
+      "value": "enemy"
+    },
+    {
+      "kind": "literal",
+      "value": "openable"
+    },
+    {
+      "kind": "literal",
+      "value": "information"
+    },
+    {
+      "kind": "literal",
+      "value": "doubt"
+    },
+    {
+      "kind": "literal",
+      "value": "exercise"
+    },
+    {
+      "kind": "sum",
+      "alternatives": [
+        640,
+        641,
+        642
       ]
     },
     {
@@ -8373,1305 +6697,516 @@
       "value": "opponent"
     },
     {
-      "kind": "sum",
-      "alternatives": [
-        486,
-        487,
-        782
-      ]
-    },
-    {
       "kind": "literal",
-      "value": "recovery"
+      "value": "any"
     },
     {
       "kind": "array",
-      "element": 784
+      "element": 644
     },
     {
       "kind": "object",
       "fields": {
-        "entries": {
-          "node": 785,
-          "required": true,
-          "help": "Ordered weighted Action, Tag, or nested-pool entries."
-        },
-        "gate": {
-          "node": 792,
-          "required": false,
-          "help": "Optional single MapRun Fact condition controlling whether this Pool contributes candidates."
+        "description": {
+          "node": 7,
+          "required": true
         },
         "id": {
           "node": 7,
-          "required": true,
-          "help": "Stable only within the owning Map."
+          "required": true
+        },
+        "name": {
+          "node": 7,
+          "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 786
+      "element": 646
+    },
+    {
+      "kind": "object",
+      "fields": {
+        "id": {
+          "node": 7,
+          "required": true
+        },
+        "name": {
+          "node": 7,
+          "required": true
+        },
+        "scenes": {
+          "node": 647,
+          "required": true
+        }
+      }
+    },
+    {
+      "kind": "array",
+      "element": 648
+    },
+    {
+      "kind": "object",
+      "fields": {
+        "entryBenefit": {
+          "node": 649,
+          "required": false
+        },
+        "exercise": {
+          "node": 33,
+          "required": false
+        },
+        "failure": {
+          "node": 1,
+          "required": false
+        },
+        "finds": {
+          "node": 650,
+          "required": false
+        },
+        "goal": {
+          "node": 652,
+          "required": true
+        },
+        "id": {
+          "node": 7,
+          "required": true
+        },
+        "line": {
+          "node": 7,
+          "required": true
+        },
+        "name": {
+          "node": 7,
+          "required": true
+        },
+        "objective": {
+          "node": 7,
+          "required": true
+        },
+        "success": {
+          "node": 1,
+          "required": false
+        },
+        "successBranch": {
+          "node": 664,
+          "required": false
+        },
+        "themes": {
+          "node": 656,
+          "required": true
+        },
+        "timeout": {
+          "node": 1,
+          "required": false
+        },
+        "units": {
+          "node": 665,
+          "required": true
+        }
+      }
+    },
+    {
+      "kind": "object",
+      "fields": {
+        "after": {
+          "node": 7,
+          "required": true
+        },
+        "reduce": {
+          "node": 4,
+          "required": true
+        },
+        "target": {
+          "node": 7,
+          "required": true
+        },
+        "text": {
+          "node": 7,
+          "required": true
+        }
+      }
+    },
+    {
+      "kind": "array",
+      "element": 651
+    },
+    {
+      "kind": "object",
+      "fields": {
+        "count": {
+          "node": 4,
+          "required": true
+        },
+        "id": {
+          "node": 7,
+          "required": true
+        }
+      }
     },
     {
       "kind": "sum",
       "alternatives": [
-        787,
-        789,
-        790
+        653,
+        660,
+        662
       ],
       "discriminator": "kind"
     },
     {
       "kind": "object",
       "fields": {
-        "actionId": {
-          "node": 7,
-          "required": true
+        "any": {
+          "node": 33,
+          "required": false
+        },
+        "defeat": {
+          "node": 654,
+          "required": false
         },
         "kind": {
-          "node": 788,
+          "node": 655,
           "required": true
         },
-        "weight": {
+        "limit": {
           "node": 4,
+          "required": true
+        },
+        "targets": {
+          "node": 656,
+          "required": true
+        },
+        "timeout": {
+          "node": 657,
           "required": true
         }
       }
     },
     {
       "kind": "literal",
-      "value": "action"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "kind": {
-          "node": 305,
-          "required": true
-        },
-        "tag": {
-          "node": 709,
-          "required": true
-        },
-        "weight": {
-          "node": 4,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "kind": {
-          "node": 791,
-          "required": true
-        },
-        "poolId": {
-          "node": 7,
-          "required": true
-        },
-        "weight": {
-          "node": 4,
-          "required": true
-        }
-      }
+      "value": "timeout"
     },
     {
       "kind": "literal",
-      "value": "pool"
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        793,
-        794
-      ],
-      "discriminator": "kind"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "comparison": {
-          "node": 702,
-          "required": true
-        },
-        "counterId": {
-          "node": 7,
-          "required": true
-        },
-        "kind": {
-          "node": 622,
-          "required": true,
-          "help": "Compare one declared MapRun Counter with a fixed safe integer."
-        },
-        "value": {
-          "node": 4,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "flagId": {
-          "node": 7,
-          "required": true
-        },
-        "kind": {
-          "node": 209,
-          "required": true,
-          "help": "Compare one declared MapRun Flag with a fixed boolean."
-        },
-        "value": {
-          "node": 105,
-          "required": true
-        }
-      }
+      "value": "targets"
     },
     {
       "kind": "array",
-      "element": 796
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "condition": {
-          "node": 797,
-          "required": false,
-          "help": "Optional read-only, non-consuming gate. The Runtime rejects movement when\nthe condition is unsatisfied; the UI only mirrors that decision."
-        },
-        "fromNodeId": {
-          "node": 7,
-          "required": true,
-          "help": "Local ID of the edge's source node."
-        },
-        "toNodeId": {
-          "node": 7,
-          "required": true,
-          "help": "Local ID of the edge's destination node."
-        }
-      }
+      "element": 7
     },
     {
       "kind": "sum",
       "alternatives": [
-        798,
-        800,
-        801
-      ],
-      "discriminator": "kind"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "amount": {
-          "node": 4,
-          "required": true,
-          "help": "Positive safe integer threshold."
-        },
-        "kind": {
-          "node": 799,
-          "required": true,
-          "help": "Requires a shared MapRun Team resource balance to reach `amount`."
-        },
-        "resourceId": {
-          "node": 7,
-          "required": true,
-          "help": "MapRun-local Team resource key; reading it never consumes balance."
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "teamResourceAtLeast"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "comparison": {
-          "node": 702,
-          "required": true
-        },
-        "counterId": {
-          "node": 7,
-          "required": true
-        },
-        "kind": {
-          "node": 622,
-          "required": true,
-          "help": "Compares one declared MapRun Counter with a fixed safe integer."
-        },
-        "value": {
-          "node": 4,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "flagId": {
-          "node": 7,
-          "required": true
-        },
-        "kind": {
-          "node": 209,
-          "required": true,
-          "help": "Compares one declared MapRun Flag with a fixed boolean."
-        },
-        "value": {
-          "node": 105,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "description": {
-          "node": 1,
-          "required": false,
-          "help": "Short map introduction; this field is presentation-only."
-        },
-        "tips": {
-          "node": 803,
-          "required": false,
-          "help": "Short author-written hints; these do not affect map rules."
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        764
-      ]
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        805,
-        806
+        658,
+        659
       ]
     },
     {
       "kind": "literal",
-      "value": "E1-GROUPED-1"
+      "value": "timeout"
     },
     {
       "kind": "literal",
-      "value": "AG-1"
-    },
-    {
-      "kind": "array",
-      "element": 808
+      "value": "failure"
     },
     {
       "kind": "object",
       "fields": {
-        "characterId": {
-          "node": 7,
-          "required": true,
-          "help": "Fixed Map party character whose resource starts at `value`."
+        "kind": {
+          "node": 661,
+          "required": true
         },
-        "resourceId": {
-          "node": 7,
-          "required": true,
-          "help": "MapRun-local resource key."
-        },
-        "value": {
+        "limit": {
           "node": 4,
-          "required": true,
-          "help": "Initial non-negative safe integer balance."
+          "required": true
+        }
+      }
+    },
+    {
+      "kind": "literal",
+      "value": "rest"
+    },
+    {
+      "kind": "object",
+      "fields": {
+        "kind": {
+          "node": 663,
+          "required": true
+        }
+      }
+    },
+    {
+      "kind": "literal",
+      "value": "end"
+    },
+    {
+      "kind": "object",
+      "fields": {
+        "target": {
+          "node": 7,
+          "required": true
+        },
+        "text": {
+          "node": 7,
+          "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 810
+      "element": 666
     },
     {
       "kind": "object",
       "fields": {
-        "characterId": {
-          "node": 7,
-          "required": true,
-          "help": "Fixed Map party member whose local HP starts at `initialHp`."
+        "cardIds": {
+          "node": 592,
+          "required": false
         },
-        "initialHp": {
-          "node": 4,
-          "required": true,
-          "help": "Starting HP, in the inclusive range 1..maxHp."
-        },
-        "maxHp": {
-          "node": 4,
-          "required": true,
-          "help": "Positive safe integer cap for this member's MapRun-local HP."
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 812
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "resourceId": {
-          "node": 7,
-          "required": true,
-          "help": "MapRun-local resource key."
-        },
-        "value": {
-          "node": 4,
-          "required": true,
-          "help": "Initial non-negative safe integer balance."
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "counters": {
-          "node": 814,
-          "required": false,
-          "help": "MapRun-local safe-integer Counters; IDs share a namespace with `flags`."
-        },
-        "flags": {
-          "node": 816,
-          "required": false,
-          "help": "MapRun-local boolean Flags; IDs share a namespace with `counters`."
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 815
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "id": {
-          "node": 7,
-          "required": true,
-          "help": "Stable non-empty identifier within this Map's MapRun Fact namespace."
-        },
-        "initial": {
-          "node": 4,
-          "required": true,
-          "help": "Initial safe-integer value, inclusive within `min` and `max`."
-        },
-        "max": {
-          "node": 4,
-          "required": true,
-          "help": "Inclusive safe-integer upper bound."
-        },
-        "min": {
-          "node": 4,
-          "required": true,
-          "help": "Inclusive safe-integer lower bound."
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 817
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "id": {
-          "node": 7,
-          "required": true,
-          "help": "Stable non-empty identifier within this Map's MapRun Fact namespace."
-        },
-        "initial": {
-          "node": 105,
-          "required": true,
-          "help": "Initial value; must be a boolean."
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 819
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "activities": {
-          "node": 820,
-          "required": false,
-          "help": "Optional fixed-order activities. The node runs only one activity at a time\nand advances automatically; players never choose the order."
+        "complete": {
+          "node": 1,
+          "required": false
         },
         "description": {
-          "node": 1,
-          "required": false,
-          "help": "Optional player-facing node description."
+          "node": 7,
+          "required": true
         },
-        "encounter": {
-          "node": 822,
-          "required": false,
-          "help": "Optional single encounter attached to this node. Mutually exclusive with\n`activities`; a single-encounter Node never needs an activity list."
+        "finds": {
+          "node": 650,
+          "required": false
         },
         "id": {
           "node": 7,
-          "required": true,
-          "help": "Stable only within the owning map."
+          "required": true
         },
-        "partySetup": {
-          "node": 850,
-          "required": false,
-          "help": "Optional stage baseline applied on the first legal entry to this Node.\nSetup is scoped to this Node and does not flow to later Nodes; each combat\nNode that needs stage-specific values must declare its own setup. Map-level\nstarting fields remain the fallback for Nodes without a setup.\nEntering a new setup Node clears the previous Encounter Commit receipt;\nlater Commit requests must target the new stage."
-        },
-        "title": {
+        "name": {
           "node": 7,
-          "required": true,
-          "help": "Player-facing node name."
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 821
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "encounter": {
-          "node": 822,
-          "required": false,
-          "help": "Encounter content for battle, rest, or manually completed activities."
+          "required": true
         },
-        "id": {
-          "node": 7,
-          "required": true,
-          "help": "Stable only within the owning Node."
-        },
-        "shop": {
-          "node": 842,
-          "required": false,
-          "help": "Shop content; mutually exclusive with `encounter`."
-        },
-        "title": {
-          "node": 1,
-          "required": false,
-          "help": "Optional player-facing activity label; falls back to the encounter / shop title."
+        "unit": {
+          "node": 667,
+          "required": false
         }
       }
     },
     {
       "kind": "object",
       "fields": {
-        "abilityActionIds": {
-          "node": 803,
-          "required": false,
-          "help": "Map-local Actions exposed as actorless Player Abilities."
-        },
-        "completion": {
-          "node": 823,
-          "required": false,
-          "help": "When present, exposes one legal manual completion action."
-        },
-        "description": {
-          "node": 1,
-          "required": false,
-          "help": "Optional player-facing encounter description."
-        },
-        "enemies": {
-          "node": 826,
-          "required": false,
-          "help": "Encounter-local battle roster. A non-empty roster makes this a Battle and\ndisables manual completion; omit the field for a non-battle Encounter."
-        },
-        "initialEnemyTeamResources": {
-          "node": 830,
-          "required": false,
-          "help": "Encounter-local shared resource balances for Enemy actions; starts at 0 when omitted."
-        },
-        "itemActions": {
-          "node": 832,
-          "required": false,
-          "help": "Encounter-local mapping from one Consumable Item to a Map-local Action."
-        },
-        "locals": {
-          "node": 834,
-          "required": false,
-          "help": "Encounter-local bounded Counter and Flag declarations used by E1 programs."
-        },
-        "participants": {
-          "node": 839,
-          "required": false,
-          "help": "Characters that can draw actions here. Omitted participants and empty action\nlists are legal and produce Wait; no fallback candidate is inserted."
-        },
-        "rounds": {
+        "capacity": {
           "node": 29,
-          "required": false,
-          "help": "Finite committed-round count for a non-battle Encounter (Rest). The\nEncounter ends after this many rounds; ignored for Battle Encounters."
+          "required": false
         },
-        "title": {
-          "node": 7,
-          "required": true,
-          "help": "Player-facing encounter name."
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        824,
-        825
-      ],
-      "discriminator": "kind"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "kind": {
-          "node": 135,
-          "required": true
-        },
-        "label": {
-          "node": 7,
-          "required": true,
-          "help": "Player-facing label for the completion action."
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "condition": {
-          "node": 686,
-          "required": true,
-          "help": "Restricted HP/Counter/Flag condition checked after all legal sources finish."
-        },
-        "kind": {
-          "node": 165,
-          "required": true
-        },
-        "label": {
-          "node": 7,
-          "required": true,
-          "help": "Player-facing label for this completion rule."
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 827
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "actions": {
-          "node": 828,
-          "required": false,
-          "help": "Weighted autonomous Action candidates; omitted or empty means this Enemy waits."
-        },
-        "agility": {
+        "defense": {
           "node": 29,
-          "required": false,
-          "help": "Optional non-negative safe integer AG-1 agility supplement; omitted means zero."
+          "required": false
         },
-        "candidatePoolIds": {
-          "node": 803,
-          "required": false,
-          "help": "Additional ordered Map-local candidate pools merged after direct Actions."
-        },
-        "id": {
-          "node": 7,
-          "required": true,
-          "help": "Stable ID unique within this Encounter."
-        },
-        "initialHp": {
-          "node": 4,
-          "required": true,
-          "help": "Starting HP, in the inclusive range 1..maxHp."
-        },
-        "initialResources": {
-          "node": 830,
-          "required": false,
-          "help": "Encounter-local Actor balances for this Enemy; undeclared resources start at 0."
-        },
-        "maxHp": {
-          "node": 4,
-          "required": true,
-          "help": "Positive safe integer cap for this Enemy's Encounter-local HP."
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 829
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "actionId": {
-          "node": 7,
-          "required": true,
-          "help": "ID of an action defined in the owning Map."
-        },
-        "tendencyWeight": {
-          "node": 4,
-          "required": true,
-          "help": "Positive safe integer Tendency weight for this combatant."
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 831
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "resourceId": {
-          "node": 7,
-          "required": true,
-          "help": "Encounter-local resource key."
-        },
-        "value": {
-          "node": 4,
-          "required": true,
-          "help": "Initial non-negative safe integer balance."
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 833
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "actionId": {
-          "node": 7,
-          "required": true,
-          "help": "Map-local Action supplying this Item's battle target and effects."
-        },
-        "itemId": {
-          "node": 7,
-          "required": true,
-          "help": "Existing ItemDef identity; Registry requires a Consumable."
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "counters": {
-          "node": 835,
-          "required": false,
-          "help": "Encounter Counter declarations; combined with flags they are limited to 64."
-        },
-        "flags": {
-          "node": 837,
-          "required": false,
-          "help": "Encounter Flag declarations; combined with counters they are limited to 64."
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 836
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "id": {
-          "node": 7,
-          "required": true,
-          "help": "Encounter-local identifier; Counter and Flag names share one namespace."
-        },
-        "initial": {
-          "node": 4,
-          "required": true,
-          "help": "Initial safe-integer value, within the inclusive min/max bounds."
-        },
-        "max": {
-          "node": 4,
-          "required": true,
-          "help": "Inclusive safe-integer upper bound."
-        },
-        "min": {
-          "node": 4,
-          "required": true,
-          "help": "Inclusive safe-integer lower bound; may be negative."
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 838
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "id": {
-          "node": 7,
-          "required": true,
-          "help": "Encounter-local identifier; Counter and Flag names share one namespace."
-        },
-        "initial": {
-          "node": 105,
-          "required": true,
-          "help": "Initial boolean value."
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 840
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "actions": {
-          "node": 841,
-          "required": true,
-          "help": "Candidate actions and positive integer Tendency weights. An empty list is\nlegal and leaves this participant with Wait for the encounter."
-        },
-        "candidatePoolIds": {
-          "node": 803,
-          "required": false,
-          "help": "Additional ordered Map-local candidate pools merged after direct Actions."
-        },
-        "characterId": {
-          "node": 7,
-          "required": true,
-          "help": "Character must belong to the owning Map's fixed party."
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 829
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "description": {
+        "energy": {
           "node": 1,
-          "required": false,
-          "help": "Optional player-facing shop description."
+          "required": false
         },
-        "offers": {
-          "node": 843,
-          "required": true,
-          "help": "Offers the player may purchase in any order before leaving."
+        "finish": {
+          "node": 668,
+          "required": false
         },
-        "title": {
+        "hp": {
+          "node": 4,
+          "required": true
+        },
+        "kind": {
+          "node": 633,
+          "required": true
+        },
+        "meter": {
           "node": 1,
-          "required": false,
-          "help": "Optional player-facing shop title."
+          "required": false
+        },
+        "receives": {
+          "node": 675,
+          "required": false
+        },
+        "regen": {
+          "node": 29,
+          "required": false
+        },
+        "sCost": {
+          "node": 29,
+          "required": false
+        },
+        "speed": {
+          "node": 29,
+          "required": false
+        },
+        "trait": {
+          "node": 677,
+          "required": false
         }
       }
     },
     {
-      "kind": "array",
-      "element": 844
+      "kind": "sum",
+      "alternatives": [
+        669,
+        670,
+        671,
+        672,
+        673,
+        674
+      ]
     },
     {
-      "kind": "object",
-      "fields": {
-        "costs": {
-          "node": 845,
-          "required": false,
-          "help": "Shared Team resources charged atomically before any effect applies."
-        },
-        "description": {
-          "node": 1,
-          "required": false,
-          "help": "Optional player-facing offer description."
-        },
-        "effects": {
-          "node": 847,
-          "required": false,
-          "help": "Shared Team resources granted by the same atomic exchange."
-        },
-        "heal": {
-          "node": 849,
-          "required": false,
-          "help": "Optional bounded HP restoration applied to one fixed party member."
-        },
-        "id": {
-          "node": 7,
-          "required": true,
-          "help": "Stable only within the owning shop."
-        },
-        "name": {
-          "node": 7,
-          "required": true,
-          "help": "Player-facing offer name."
-        }
-      }
+      "kind": "literal",
+      "value": "击杀"
+    },
+    {
+      "kind": "literal",
+      "value": "击退"
+    },
+    {
+      "kind": "literal",
+      "value": "恢复满"
+    },
+    {
+      "kind": "literal",
+      "value": "打开"
+    },
+    {
+      "kind": "literal",
+      "value": "查明"
+    },
+    {
+      "kind": "literal",
+      "value": "释疑"
     },
     {
       "kind": "array",
-      "element": 846
+      "element": 676
+    },
+    {
+      "kind": "sum",
+      "alternatives": [
+        604,
+        605,
+        620,
+        621,
+        622,
+        623
+      ]
     },
     {
       "kind": "object",
       "fields": {
         "amount": {
           "node": 4,
-          "required": true,
-          "help": "Positive safe integer amount to consume."
+          "required": true
         },
-        "resourceId": {
-          "node": 7,
-          "required": true,
-          "help": "MapRun-local Team resource key."
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 848
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "amount": {
-          "node": 4,
-          "required": true,
-          "help": "Non-zero safe integer delta; negative removes balance."
-        },
-        "resourceId": {
-          "node": 7,
-          "required": true,
-          "help": "MapRun-local Team resource key."
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "amount": {
-          "node": 4,
-          "required": true,
-          "help": "Positive safe integer HP amount; the applied delta is clamped to `maxHp`."
-        },
-        "characterId": {
-          "node": 7,
-          "required": true,
-          "help": "Fixed Map party member whose MapRun-local HP is restored."
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "initialActorResources": {
-          "node": 807,
-          "required": false,
-          "help": "Starting MapRun-local Actor resources; undeclared Action resources start at zero."
-        },
-        "initialPartyHp": {
-          "node": 809,
-          "required": true,
-          "help": "Starting HP and cap for every fixed party member at this stage."
-        },
-        "initialPlayerCost": {
-          "node": 4,
-          "required": true,
-          "help": "PlayerCost balance assigned when this stage begins."
-        },
-        "initialTeamResources": {
-          "node": 811,
-          "required": false,
-          "help": "Starting MapRun-local Team resources; undeclared Action resources start at zero."
-        },
-        "partyAgility": {
-          "node": 851,
-          "required": true,
-          "help": "AG-1 agility supplements for every fixed party member at this stage."
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 852
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "agility": {
-          "node": 4,
-          "required": true,
-          "help": "Non-negative safe integer added to each of the Character's Action base values before the Action cap."
-        },
-        "characterId": {
-          "node": 7,
-          "required": true,
-          "help": "Fixed Map party member receiving this supplement."
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        851
-      ]
-    },
-    {
-      "kind": "array",
-      "element": 855
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        856,
-        864,
-        868,
-        872
-      ],
-      "discriminator": "kind"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "category": {
-          "node": 857,
-          "required": false,
-          "help": "Optional Map-local cleanse category; omitted Statuses are not matched by category removal."
-        },
-        "description": {
-          "node": 1,
-          "required": false,
-          "help": "Optional player-facing explanation."
-        },
-        "hpPerStack": {
-          "node": 4,
-          "required": true,
-          "help": "Positive HP applied per layer at the round-end tick."
-        },
-        "id": {
-          "node": 7,
-          "required": true,
-          "help": "Stable local identifier referenced by `statusApply`."
-        },
-        "kind": {
-          "node": 858,
-          "required": true,
-          "help": "Burn deals HP damage per layer at round-end."
-        },
-        "lifetime": {
-          "node": 859,
-          "required": false,
-          "help": "Defaults to Encounter; MapRun Statuses persist between Encounter activities for one Run."
-        },
-        "maxStacks": {
-          "node": 4,
-          "required": true,
-          "help": "Maximum active layers for one holder and source identity."
+        "buff": {
+          "node": 613,
+          "required": true
         },
         "name": {
           "node": 7,
-          "required": true,
-          "help": "Player-facing Status name."
+          "required": true
         },
-        "onDamageTaken": {
-          "node": 862,
-          "required": false,
-          "help": "Positive resource granted to the holder after each direct Hit removes HP."
-        },
-        "onExpire": {
-          "node": 863,
-          "required": false,
-          "help": "Optional one-time positive resource reward to the holder on natural round-end expiry."
+        "when": {
+          "node": 678,
+          "required": true
         }
       }
     },
     {
       "kind": "sum",
       "alternatives": [
-        680,
-        681
+        679,
+        680
       ]
     },
     {
       "kind": "literal",
-      "value": "burn"
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        860,
-        861
-      ]
+      "value": "enter"
     },
     {
       "kind": "literal",
-      "value": "encounter"
-    },
-    {
-      "kind": "literal",
-      "value": "mapRun"
+      "value": "hit"
     },
     {
       "kind": "object",
       "fields": {
-        "delta": {
-          "node": 4,
+        "cardIds": {
+          "node": 656,
           "required": true
         },
-        "resourceId": {
-          "node": 7,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "delta": {
-          "node": 4,
-          "required": true
-        },
-        "resourceId": {
-          "node": 7,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "category": {
-          "node": 857,
-          "required": false
-        },
-        "description": {
-          "node": 1,
-          "required": false
-        },
-        "hpPerStack": {
-          "node": 4,
-          "required": true
-        },
-        "id": {
-          "node": 7,
-          "required": true
-        },
-        "kind": {
-          "node": 865,
-          "required": true,
-          "help": "Regen restores HP per layer at round-end."
-        },
-        "lifetime": {
-          "node": 859,
+        "stats": {
+          "node": 682,
           "required": false,
-          "help": "Defaults to Encounter; MapRun Statuses persist between Encounter activities for one Run."
+          "help": "Optional route-local six dimension basis; never writes the player's persistent attributes."
         },
-        "maxStacks": {
-          "node": 4,
-          "required": true
-        },
-        "name": {
-          "node": 7,
-          "required": true
-        },
-        "onDamageTaken": {
-          "node": 866,
-          "required": false
-        },
-        "onExpire": {
-          "node": 867,
-          "required": false,
-          "help": "Optional one-time positive resource reward to the holder on natural round-end expiry."
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "regen"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "delta": {
-          "node": 4,
-          "required": true
-        },
-        "resourceId": {
-          "node": 7,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "delta": {
-          "node": 4,
-          "required": true
-        },
-        "resourceId": {
-          "node": 7,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "category": {
-          "node": 681,
-          "required": true,
-          "help": "Damage-reduction Statuses are explicitly beneficial."
-        },
-        "damageReductionPerStack": {
-          "node": 4,
-          "required": true,
-          "help": "Positive safe integer damage reduction per active layer."
-        },
-        "description": {
-          "node": 1,
-          "required": false
-        },
-        "id": {
-          "node": 7,
-          "required": true
-        },
-        "kind": {
-          "node": 869,
-          "required": true,
-          "help": "Reduce each incoming damage request per active layer."
-        },
-        "lifetime": {
-          "node": 859,
-          "required": false,
-          "help": "Defaults to Encounter; MapRun Statuses persist between Encounter activities for one Run."
-        },
-        "maxStacks": {
-          "node": 4,
-          "required": true
-        },
-        "name": {
-          "node": 7,
-          "required": true
-        },
-        "onDamageTaken": {
-          "node": 870,
-          "required": false
-        },
-        "onExpire": {
-          "node": 871,
-          "required": false,
-          "help": "Optional one-time positive resource reward to the holder on natural round-end expiry."
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "damageReduction"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "delta": {
-          "node": 4,
-          "required": true
-        },
-        "resourceId": {
-          "node": 7,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "delta": {
-          "node": 4,
-          "required": true
-        },
-        "resourceId": {
-          "node": 7,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "category": {
-          "node": 681,
-          "required": true,
-          "help": "Damage protection is a beneficial, finite one-time hit charge."
-        },
-        "description": {
-          "node": 1,
-          "required": false
-        },
-        "id": {
-          "node": 7,
-          "required": true
-        },
-        "kind": {
-          "node": 873,
-          "required": true,
-          "help": "Consume one layer to fully block one positive AG-1 damage hit."
-        },
-        "lifetime": {
-          "node": 859,
-          "required": false,
-          "help": "Defaults to Encounter; MapRun Statuses persist between Encounter activities for one Run."
-        },
-        "maxStacks": {
-          "node": 4,
-          "required": true,
-          "help": "Maximum active protection charges for one holder and source identity."
-        },
-        "name": {
-          "node": 7,
-          "required": true
-        },
-        "onDamageTaken": {
-          "node": 874,
-          "required": false
-        },
-        "onExpire": {
-          "node": 875,
-          "required": false,
-          "help": "Optional one-time positive resource reward to the holder on natural round-end expiry."
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "damageProtection"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "delta": {
-          "node": 4,
-          "required": true
-        },
-        "resourceId": {
-          "node": 7,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "delta": {
-          "node": 4,
-          "required": true
-        },
-        "resourceId": {
-          "node": 7,
+        "unit": {
+          "node": 683,
           "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 877
+      "element": 4
+    },
+    {
+      "kind": "object",
+      "fields": {
+        "capacity": {
+          "node": 29,
+          "required": false
+        },
+        "defense": {
+          "node": 29,
+          "required": false
+        },
+        "energy": {
+          "node": 1,
+          "required": false
+        },
+        "finish": {
+          "node": 668,
+          "required": false
+        },
+        "hp": {
+          "node": 4,
+          "required": true
+        },
+        "kind": {
+          "node": 633,
+          "required": true
+        },
+        "meter": {
+          "node": 1,
+          "required": false
+        },
+        "receives": {
+          "node": 675,
+          "required": false
+        },
+        "regen": {
+          "node": 29,
+          "required": false
+        },
+        "sCost": {
+          "node": 29,
+          "required": false
+        },
+        "speed": {
+          "node": 29,
+          "required": false
+        },
+        "trait": {
+          "node": 677,
+          "required": false
+        }
+      }
+    },
+    {
+      "kind": "array",
+      "element": 685
     },
     {
       "kind": "object",
@@ -9696,7 +7231,7 @@
     },
     {
       "kind": "array",
-      "element": 879
+      "element": 687
     },
     {
       "kind": "object",
@@ -9715,1504 +7250,13 @@
     },
     {
       "kind": "array",
-      "element": 881
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "allowedParticipantKinds": {
-          "node": 882,
-          "required": true
-        },
-        "cardCondition": {
-          "node": 885,
-          "required": false,
-          "help": "Additional finite legality filter for Character Hand candidates."
-        },
-        "cost": {
-          "node": 886,
-          "required": false
-        },
-        "description": {
-          "node": 1,
-          "required": false
-        },
-        "effects": {
-          "node": 887,
-          "required": true
-        },
-        "id": {
-          "node": 7,
-          "required": true
-        },
-        "reasonIds": {
-          "node": 764,
-          "required": true
-        },
-        "requiredCapabilityIds": {
-          "node": 764,
-          "required": true
-        },
-        "strategyTagIds": {
-          "node": 803,
-          "required": false,
-          "help": "Open Operation-local preference tags; deliberately separate from Combination tagIds."
-        },
-        "tagIds": {
-          "node": 764,
-          "required": true
-        },
-        "target": {
-          "node": 913,
-          "required": true
-        },
-        "title": {
-          "node": 7,
-          "required": true,
-          "help": "Author-facing canonical name used when no Scene wrapper overrides it."
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 883
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        129,
-        780,
-        884
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "environment"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "activityIds": {
-          "node": 803,
-          "required": false
-        },
-        "forbiddenFactIds": {
-          "node": 803,
-          "required": false
-        },
-        "positionIds": {
-          "node": 803,
-          "required": false
-        },
-        "requiredFactIds": {
-          "node": 803,
-          "required": false
-        },
-        "sceneIds": {
-          "node": 803,
-          "required": false
-        },
-        "weaponIds": {
-          "node": 803,
-          "required": false
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "amount": {
-          "node": 4,
-          "required": true
-        },
-        "resourceId": {
-          "node": 7,
-          "required": true
-        },
-        "scope": {
-          "node": 601,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 888
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        889,
-        892,
-        894,
-        896,
-        901,
-        903,
-        908
-      ],
-      "discriminator": "kind"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "amount": {
-          "node": 4,
-          "required": true
-        },
-        "kind": {
-          "node": 890,
-          "required": true
-        },
-        "recipient": {
-          "node": 891,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "actorHpDelta"
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        602,
-        620
-      ]
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "amount": {
-          "node": 4,
-          "required": true
-        },
-        "kind": {
-          "node": 893,
-          "required": true
-        },
-        "recipient": {
-          "node": 891,
-          "required": true
-        },
-        "resourceId": {
-          "node": 7,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "actorResourceDelta"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "kind": {
-          "node": 895,
-          "required": true
-        },
-        "positionId": {
-          "node": 7,
-          "required": true
-        },
-        "recipient": {
-          "node": 891,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "actorPosition"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "amount": {
-          "node": 4,
-          "required": true
-        },
-        "kind": {
-          "node": 897,
-          "required": true
-        },
-        "recipient": {
-          "node": 898,
-          "required": true
-        },
-        "resourceId": {
-          "node": 7,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "teamResourceDelta"
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        899,
-        900
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "actorTeam"
-    },
-    {
-      "kind": "literal",
-      "value": "targetTeam"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "amount": {
-          "node": 4,
-          "required": true
-        },
-        "kind": {
-          "node": 902,
-          "required": true
-        },
-        "trackId": {
-          "node": 7,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "eventTrackDelta"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "factId": {
-          "node": 7,
-          "required": true
-        },
-        "kind": {
-          "node": 904,
-          "required": true
-        },
-        "op": {
-          "node": 905,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "eventFact"
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        906,
-        907
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "reveal"
-    },
-    {
-      "kind": "literal",
-      "value": "forget"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "itemId": {
-          "node": 7,
-          "required": true
-        },
-        "kind": {
-          "node": 909,
-          "required": true
-        },
-        "op": {
-          "node": 910,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "heldItem"
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        911,
-        912
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "grant"
-    },
-    {
-      "kind": "literal",
-      "value": "remove"
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        914,
-        915
-      ],
-      "discriminator": "kind"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "kind": {
-          "node": 450,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "allowedActorIds": {
-          "node": 803,
-          "required": false,
-          "help": "When present, only these exact Event Actor IDs can be selected."
-        },
-        "allowedActorTypes": {
-          "node": 803,
-          "required": false,
-          "help": "When present, the target's declared Event Actor type must match one of these strings."
-        },
-        "allowedPositionIds": {
-          "node": 803,
-          "required": false,
-          "help": "When present, the target's current Run position must match one of these IDs."
-        },
-        "kind": {
-          "node": 602,
-          "required": true
-        },
-        "relation": {
-          "node": 916,
-          "required": true
-        },
-        "selectionMode": {
-          "node": 919,
-          "required": false,
-          "help": "Omitted means select. all-eligible is supported by Scene batches, not combat Beats."
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        401,
-        690,
-        917,
-        918
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "sameTeam"
-    },
-    {
-      "kind": "literal",
-      "value": "otherTeam"
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        920,
-        921
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "select"
-    },
-    {
-      "kind": "literal",
-      "value": "all-eligible"
-    },
-    {
-      "kind": "array",
-      "element": 923
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "entries": {
-          "node": 924,
-          "required": true
-        },
-        "id": {
-          "node": 7,
-          "required": true
-        },
-        "selector": {
-          "node": 885,
-          "required": false
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 925
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "actionId": {
-          "node": 7,
-          "required": true
-        },
-        "weight": {
-          "node": 4,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 927
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "actors": {
-          "node": 928,
-          "required": true
-        },
-        "cardPoolIds": {
-          "node": 803,
-          "required": false,
-          "help": "Pools available to every student in this Event."
-        },
-        "characterHandSize": {
-          "node": 29,
-          "required": false,
-          "help": "Per-student hand size; defaults to 3 and is validated in [1, 10]."
-        },
-        "description": {
-          "node": 1,
-          "required": false,
-          "help": "Concise event introduction for a generic Operation entry and its workspace opening."
-        },
-        "factIds": {
-          "node": 764,
-          "required": true
-        },
-        "hardFailureConditions": {
-          "node": 932,
-          "required": false
-        },
-        "heldItemIds": {
-          "node": 764,
-          "required": true
-        },
-        "id": {
-          "node": 7,
-          "required": true
-        },
-        "initId": {
-          "node": 7,
-          "required": true,
-          "help": "Owning AC worldline; v1 exposes the event from this Init."
-        },
-        "initialLocationId": {
-          "node": 7,
-          "required": true
-        },
-        "itemIds": {
-          "node": 764,
-          "required": true
-        },
-        "knownFactIds": {
-          "node": 764,
-          "required": true
-        },
-        "locationIds": {
-          "node": 764,
-          "required": true
-        },
-        "maxLocationVisits": {
-          "node": 4,
-          "required": true
-        },
-        "objectives": {
-          "node": 944,
-          "required": false
-        },
-        "partialOutcomes": {
-          "node": 932,
-          "required": false
-        },
-        "participants": {
-          "node": 947,
-          "required": true
-        },
-        "playerRouteState": {
-          "node": 952,
-          "required": true
-        },
-        "playerSceneDeck": {
-          "node": 953,
-          "required": false
-        },
-        "randomSeed": {
-          "node": 29,
-          "required": false
-        },
-        "resumeVersion": {
-          "node": 4,
-          "required": true,
-          "help": "Explicit author-maintained compatibility version for Save/Resume."
-        },
-        "rewards": {
-          "node": 962,
-          "required": false,
-          "help": "Only success and partial-success resource grants are supported in V1."
-        },
-        "studentSkillRules": {
-          "node": 964,
-          "required": false
-        },
-        "teams": {
-          "node": 966,
-          "required": false
-        },
-        "title": {
-          "node": 1,
-          "required": false,
-          "help": "Short player-facing name for a generic Operation entry and its workspace heading."
-        },
-        "tracks": {
-          "node": 968,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 929
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "avatarRef": {
-          "node": 1,
-          "required": false
-        },
-        "description": {
-          "node": 1,
-          "required": false
-        },
-        "displayName": {
-          "node": 1,
-          "required": false,
-          "help": "Detached card copy for opponent/environment actors; student copy comes from the admitted Variant."
-        },
-        "hp": {
-          "node": 930,
-          "required": true
-        },
-        "id": {
-          "node": 7,
-          "required": true
-        },
-        "positionId": {
-          "node": 1,
-          "required": false,
-          "help": "Operation-local current actor facts used by card pool selectors."
-        },
-        "resources": {
-          "node": 931,
-          "required": false
-        },
-        "targetPriorityActorIds": {
-          "node": 803,
-          "required": false
-        },
-        "teamId": {
-          "node": 1,
-          "required": false
-        },
-        "type": {
-          "node": 7,
-          "required": true
-        },
-        "weaponId": {
-          "node": 1,
-          "required": false,
-          "help": "Operation-local weapon fact used by card pool selectors."
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "initial": {
-          "node": 4,
-          "required": true
-        },
-        "max": {
-          "node": 4,
-          "required": true
-        },
-        "min": {
-          "node": 4,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {},
-      "stringIndex": 930
-    },
-    {
-      "kind": "array",
-      "element": 933
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "description": {
-          "node": 7,
-          "required": true
-        },
-        "id": {
-          "node": 7,
-          "required": true
-        },
-        "predicate": {
-          "node": 934,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        935,
-        939,
-        941
-      ],
-      "discriminator": "kind"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "kind": {
-          "node": 936,
-          "required": true
-        },
-        "operator": {
-          "node": 937,
-          "required": true
-        },
-        "trackId": {
-          "node": 7,
-          "required": true
-        },
-        "value": {
-          "node": 4,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "track"
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        703,
-        704,
-        705,
-        706,
-        707,
-        938
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "neq"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "factId": {
-          "node": 7,
-          "required": true
-        },
-        "kind": {
-          "node": 940,
-          "required": true
-        },
-        "present": {
-          "node": 105,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "literal",
-      "value": "knownFact"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "kind": {
-          "node": 689,
-          "required": true
-        },
-        "terms": {
-          "node": 942,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 943
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        935,
-        939
-      ],
-      "discriminator": "kind"
-    },
-    {
-      "kind": "array",
-      "element": 945
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "description": {
-          "node": 7,
-          "required": true
-        },
-        "id": {
-          "node": 7,
-          "required": true
-        },
-        "kind": {
-          "node": 946,
-          "required": true
-        },
-        "predicate": {
-          "node": 934,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        363,
-        366
-      ]
-    },
-    {
-      "kind": "array",
-      "element": 948
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        949,
-        950
-      ],
-      "discriminator": "kind"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "actorId": {
-          "node": 7,
-          "required": true
-        },
-        "kind": {
-          "node": 129,
-          "required": true
-        },
-        "profileId": {
-          "node": 1,
-          "required": false
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "actorId": {
-          "node": 7,
-          "required": true
-        },
-        "candidateActionIds": {
-          "node": 764,
-          "required": true
-        },
-        "factionId": {
-          "node": 1,
-          "required": false
-        },
-        "kind": {
-          "node": 951,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        780,
-        884
-      ]
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "playerCost": {
-          "node": 4,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "cards": {
-          "node": 954,
-          "required": true
-        },
-        "initialDraw": {
-          "node": 4,
-          "required": true
-        },
-        "locationEntryDraw": {
-          "node": 4,
-          "required": true
-        },
-        "maxHandSize": {
-          "node": 4,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 955
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "actionId": {
-          "node": 7,
-          "required": true
-        },
-        "copies": {
-          "node": 4,
-          "required": true
-        },
-        "description": {
-          "node": 1,
-          "required": false
-        },
-        "id": {
-          "node": 7,
-          "required": true,
-          "help": "Local card-definition ID, unique within the Event deck."
-        },
-        "performerPolicy": {
-          "node": 956,
-          "required": false,
-          "help": "selected-student requires a student; none is actorless; optional-student allows either an actorless use or a qualified student."
-        },
-        "playerCost": {
-          "node": 4,
-          "required": true
-        },
-        "selectionPolicy": {
-          "node": 959,
-          "required": false,
-          "help": "required cards are optional player choices; fixed cards auto-join every Scene batch."
-        },
-        "timing": {
-          "node": 961,
-          "required": true
-        },
-        "title": {
-          "node": 1,
-          "required": false
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        450,
-        957,
-        958
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "selected-student"
-    },
-    {
-      "kind": "literal",
-      "value": "optional-student"
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        118,
-        960
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "required"
-    },
-    {
-      "kind": "literal",
-      "value": "scene"
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "partialSuccess": {
-          "node": 963,
-          "required": false
-        },
-        "success": {
-          "node": 963,
-          "required": false
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "amount": {
-          "node": 4,
-          "required": true
-        },
-        "kind": {
-          "node": 208,
-          "required": true
-        },
-        "resourceId": {
-          "node": 7,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 965
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "chanceBps": {
-          "node": 4,
-          "required": true
-        },
-        "effects": {
-          "node": 887,
-          "required": true
-        },
-        "id": {
-          "node": 7,
-          "required": true
-        },
-        "triggerActionIds": {
-          "node": 764,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 967
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "id": {
-          "node": 7,
-          "required": true
-        },
-        "resources": {
-          "node": 931,
-          "required": false
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 969
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "id": {
-          "node": 7,
-          "required": true
-        },
-        "initial": {
-          "node": 4,
-          "required": true
-        },
-        "max": {
-          "node": 4,
-          "required": true
-        },
-        "min": {
-          "node": 4,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 971
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "actionMode": {
-          "node": 972,
-          "required": false
-        },
-        "activityId": {
-          "node": 1,
-          "required": false
-        },
-        "cardPoolIds": {
-          "node": 803,
-          "required": false
-        },
-        "combinationRules": {
-          "node": 974,
-          "required": true
-        },
-        "costGain": {
-          "node": 29,
-          "required": false
-        },
-        "enabledActionIds": {
-          "node": 764,
-          "required": true
-        },
-        "failureConditions": {
-          "node": 932,
-          "required": false
-        },
-        "id": {
-          "node": 7,
-          "required": true
-        },
-        "interactionSceneId": {
-          "node": 1,
-          "required": false,
-          "help": "Optional finite interaction context for CardPool and Action selectors."
-        },
-        "maxBeats": {
-          "node": 29,
-          "required": false
-        },
-        "maxCarryCost": {
-          "node": 29,
-          "required": false
-        },
-        "maxVisits": {
-          "node": 29,
-          "required": false,
-          "help": "Optional per-Location visit ceiling, checked before a route enters this Location."
-        },
-        "objectives": {
-          "node": 944,
-          "required": false
-        },
-        "partialOutcomes": {
-          "node": 932,
-          "required": false
-        },
-        "purchaseOffers": {
-          "node": 980,
-          "required": false,
-          "help": "Purchase offers for the Location's implicit Scene."
-        },
-        "routeEdges": {
-          "node": 982,
-          "required": true
-        },
-        "sceneActionBatches": {
-          "node": 29,
-          "required": false
-        },
-        "sceneActionChoice": {
-          "node": 984,
-          "required": false,
-          "help": "Choice contract for the Location's implicit Scene."
-        },
-        "sceneActions": {
-          "node": 985,
-          "required": false
-        },
-        "scenes": {
-          "node": 988,
-          "required": false,
-          "help": "Ordered Scene definitions. Omitted content projects one implicit Location-local Scene."
-        },
-        "stage": {
-          "node": 991,
-          "required": true,
-          "help": "Declares the active gameplay stage; Runtime projects this without UI inference."
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        311,
-        973
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "individual"
-    },
-    {
-      "kind": "array",
-      "element": 975
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "effects": {
-          "node": 887,
-          "required": true
-        },
-        "id": {
-          "node": 7,
-          "required": true
-        },
-        "inputTagIds": {
-          "node": 976,
-          "required": true
-        },
-        "priority": {
-          "node": 4,
-          "required": true
-        },
-        "targetMatch": {
-          "node": 977,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "tuple",
-      "elements": [
-        7,
-        7
-      ],
-      "minimum": 2
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        978,
-        979
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "same-target"
-    },
-    {
-      "kind": "literal",
-      "value": "no-target"
-    },
-    {
-      "kind": "array",
-      "element": 981
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "actionId": {
-          "node": 7,
-          "required": true,
-          "help": "Existing actorless Operation Action that grants this offer's result."
-        },
-        "description": {
-          "node": 1,
-          "required": false
-        },
-        "id": {
-          "node": 7,
-          "required": true,
-          "help": "Local to the owning Location or Scene."
-        },
-        "playerCost": {
-          "node": 4,
-          "required": true
-        },
-        "purchaseFactId": {
-          "node": 7,
-          "required": true,
-          "help": "Event fact revealed on purchase; the Run keeps it as the one-purchase guard."
-        },
-        "title": {
-          "node": 1,
-          "required": false
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 983
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "anyOfHeldItemIds": {
-          "node": 803,
-          "required": false,
-          "help": "The route is available when the player holds at least one of these Event items."
-        },
-        "consumeRequiredHeldItem": {
-          "node": 33,
-          "required": false
-        },
-        "description": {
-          "node": 7,
-          "required": true
-        },
-        "id": {
-          "node": 7,
-          "required": true
-        },
-        "label": {
-          "node": 7,
-          "required": true
-        },
-        "requiredHeldItemId": {
-          "node": 1,
-          "required": false
-        },
-        "targetLocationId": {
-          "node": 7,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "candidateSceneActionIds": {
-          "node": 764,
-          "required": true,
-          "help": "Candidate SceneAction IDs; each candidate can be selected once."
-        },
-        "chooseExactly": {
-          "node": 4,
-          "required": true,
-          "help": "The batch must include exactly this many candidates."
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 986
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "actionId": {
-          "node": 7,
-          "required": true
-        },
-        "description": {
-          "node": 1,
-          "required": false
-        },
-        "id": {
-          "node": 7,
-          "required": true
-        },
-        "performerPolicy": {
-          "node": 956,
-          "required": false,
-          "help": "selected-student requires a student; none is actorless; optional-student allows either an actorless use or a qualified student."
-        },
-        "playerCost": {
-          "node": 4,
-          "required": true
-        },
-        "scope": {
-          "node": 987,
-          "required": true
-        },
-        "selectionPolicy": {
-          "node": 959,
-          "required": false,
-          "help": "Fixed actions are auto-included and cannot be deselected."
-        },
-        "title": {
-          "node": 1,
-          "required": false
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        311,
-        973
-      ]
-    },
-    {
-      "kind": "array",
-      "element": 989
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "actionMode": {
-          "node": 972,
-          "required": false,
-          "help": "Scene-scoped noncombat offer sources."
-        },
-        "autoCharacterActions": {
-          "node": 33,
-          "required": false,
-          "help": "When true, living friendly Characters receive deterministic automatic plans in each Scene batch."
-        },
-        "completion": {
-          "node": 990,
-          "required": false,
-          "help": "A single boolean condition; Runtime records completion only after a successful commit."
-        },
-        "description": {
-          "node": 1,
-          "required": false
-        },
-        "enabledActionIds": {
-          "node": 803,
-          "required": false,
-          "help": "Optional tactical Action subset; omitted scenes inherit the Location's enabled actions."
-        },
-        "id": {
-          "node": 7,
-          "required": true,
-          "help": "Stable only within the parent Location; full identity is Event/Location/Scene."
-        },
-        "purchaseOffers": {
-          "node": 980,
-          "required": false,
-          "help": "Optional temporary one-time offers settled in the same SceneAction batch."
-        },
-        "sceneActionBatches": {
-          "node": 29,
-          "required": false
-        },
-        "sceneActionChoice": {
-          "node": 984,
-          "required": false,
-          "help": "Optional exact M-of-N choice among required Global SceneAction offers in this Scene."
-        },
-        "sceneActions": {
-          "node": 985,
-          "required": false
-        },
-        "title": {
-          "node": 7,
-          "required": true,
-          "help": "Inline player-facing copy; no separate presentation Registry is required."
-        }
-      }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        935,
-        939,
-        941
-      ],
-      "discriminator": "kind"
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        961,
-        992
-      ]
-    },
-    {
-      "kind": "literal",
-      "value": "combat"
-    },
-    {
-      "kind": "array",
-      "element": 994
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "biases": {
-          "node": 995,
-          "required": true
-        },
-        "id": {
-          "node": 7,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 996
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "biasBps": {
-          "node": 4,
-          "required": true
-        },
-        "tagId": {
-          "node": 7,
-          "required": true
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 998
+      "element": 689
     },
     {
       "kind": "object",
       "fields": {
         "children": {
-          "node": 999,
+          "node": 690,
           "required": true
         },
         "condition": {
@@ -11243,7 +7287,7 @@
     },
     {
       "kind": "array",
-      "element": 1000
+      "element": 691
     },
     {
       "kind": "object",
@@ -11264,20 +7308,20 @@
     },
     {
       "kind": "array",
-      "element": 1002
+      "element": 693
     },
     {
       "kind": "sum",
       "alternatives": [
-        1003,
-        1005
+        694,
+        697
       ]
     },
     {
       "kind": "object",
       "fields": {
         "activation": {
-          "node": 1004,
+          "node": 695,
           "required": true
         },
         "availableInits": {
@@ -11400,7 +7444,7 @@
           "required": false
         },
         "kind": {
-          "node": 655,
+          "node": 696,
           "required": true
         },
         "repeatable": {
@@ -11414,10 +7458,14 @@
       }
     },
     {
+      "kind": "literal",
+      "value": "random"
+    },
+    {
       "kind": "object",
       "fields": {
         "activation": {
-          "node": 1006,
+          "node": 698,
           "required": true
         },
         "availableInits": {
@@ -11540,11 +7588,11 @@
           "required": false
         },
         "kind": {
-          "node": 1007,
+          "node": 699,
           "required": true
         },
         "when": {
-          "node": 1008,
+          "node": 700,
           "required": true
         }
       }
@@ -11556,8 +7604,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        1009,
-        1011
+        701,
+        703
       ],
       "discriminator": "kind"
     },
@@ -11565,7 +7613,7 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 1010,
+          "node": 702,
           "required": true
         },
         "level": {
@@ -11582,7 +7630,7 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 1012,
+          "node": 704,
           "required": true
         },
         "storyId": {
@@ -11597,7 +7645,7 @@
     },
     {
       "kind": "array",
-      "element": 1014
+      "element": 706
     },
     {
       "kind": "object",
@@ -11611,7 +7659,7 @@
           "required": false
         },
         "focalPoint": {
-          "node": 1015,
+          "node": 707,
           "required": false
         },
         "id": {
@@ -11627,7 +7675,7 @@
           "required": false
         },
         "role": {
-          "node": 1016,
+          "node": 708,
           "required": false
         },
         "src": {
@@ -11658,10 +7706,10 @@
       "alternatives": [
         416,
         417,
-        1017,
-        1018,
-        1019,
-        1020
+        709,
+        710,
+        711,
+        712
       ]
     },
     {
@@ -11682,7 +7730,7 @@
     },
     {
       "kind": "array",
-      "element": 1022
+      "element": 714
     },
     {
       "kind": "object",
@@ -11704,11 +7752,11 @@
           "required": true
         },
         "showWhen": {
-          "node": 1023,
+          "node": 715,
           "required": false
         },
         "wallet": {
-          "node": 1026,
+          "node": 718,
           "required": false
         }
       }
@@ -11716,8 +7764,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        1024,
-        1025
+        716,
+        717
       ]
     },
     {
@@ -11731,8 +7779,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        1027,
-        1028
+        719,
+        720
       ]
     },
     {
@@ -11745,7 +7793,7 @@
     },
     {
       "kind": "array",
-      "element": 1030
+      "element": 722
     },
     {
       "kind": "object",
@@ -11759,7 +7807,7 @@
           "required": false
         },
         "entries": {
-          "node": 1031,
+          "node": 723,
           "required": true
         },
         "extra": {
@@ -11775,7 +7823,7 @@
           "required": true
         },
         "sections": {
-          "node": 1058,
+          "node": 750,
           "required": false
         },
         "theme": {
@@ -11786,7 +7834,7 @@
     },
     {
       "kind": "array",
-      "element": 1032
+      "element": 724
     },
     {
       "kind": "object",
@@ -11813,7 +7861,7 @@
           "required": true
         },
         "offer": {
-          "node": 1033,
+          "node": 725,
           "required": true
         },
         "onPurchase": {
@@ -11822,11 +7870,11 @@
           "help": "仅允许在 transaction-safe 子集内的 Effect；P2 负责编译与拒绝。"
         },
         "price": {
-          "node": 1036,
+          "node": 728,
           "required": true
         },
         "purchase": {
-          "node": 1041,
+          "node": 733,
           "required": false
         },
         "revealTriggers": {
@@ -11838,11 +7886,11 @@
           "required": false
         },
         "stock": {
-          "node": 1048,
+          "node": 740,
           "required": false
         },
         "visibility": {
-          "node": 1055,
+          "node": 747,
           "required": false,
           "help": "未满足发现/展示条件时隐藏；否则保留卡片并显示锁定原因。"
         }
@@ -11851,8 +7899,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        1034,
-        1035
+        726,
+        727
       ],
       "discriminator": "type"
     },
@@ -11894,7 +7942,7 @@
       "kind": "object",
       "fields": {
         "unitCosts": {
-          "node": 1037,
+          "node": 729,
           "required": true,
           "help": "每件商品的支付物；checkout 按 quantity 乘算并聚合。"
         }
@@ -11902,13 +7950,13 @@
     },
     {
       "kind": "array",
-      "element": 1038
+      "element": 730
     },
     {
       "kind": "sum",
       "alternatives": [
-        1039,
-        1040
+        731,
+        732
       ],
       "discriminator": "type"
     },
@@ -11958,11 +8006,11 @@
           "required": false
         },
         "quantity": {
-          "node": 1042,
+          "node": 734,
           "required": false
         },
         "scope": {
-          "node": 1045,
+          "node": 737,
           "required": false
         }
       }
@@ -11970,8 +8018,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        1043,
-        1044
+        735,
+        736
       ]
     },
     {
@@ -11986,11 +8034,11 @@
       "kind": "object",
       "fields": {
         "lifetime": {
-          "node": 1046,
+          "node": 738,
           "required": true
         },
         "owner": {
-          "node": 1047,
+          "node": 739,
           "required": true
         }
       }
@@ -12012,9 +8060,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        1049,
-        1051,
-        1053
+        741,
+        743,
+        745
       ],
       "discriminator": "type"
     },
@@ -12022,7 +8070,7 @@
       "kind": "object",
       "fields": {
         "type": {
-          "node": 1050,
+          "node": 742,
           "required": true
         }
       }
@@ -12035,7 +8083,7 @@
       "kind": "object",
       "fields": {
         "type": {
-          "node": 1052,
+          "node": 744,
           "required": true
         }
       }
@@ -12052,7 +8100,7 @@
           "required": true
         },
         "type": {
-          "node": 1054,
+          "node": 746,
           "required": true
         }
       }
@@ -12064,8 +8112,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        1056,
-        1057
+        748,
+        749
       ]
     },
     {
@@ -12078,7 +8126,7 @@
     },
     {
       "kind": "array",
-      "element": 1059
+      "element": 751
     },
     {
       "kind": "object",
@@ -12103,7 +8151,7 @@
     },
     {
       "kind": "array",
-      "element": 1061
+      "element": 753
     },
     {
       "kind": "object",
@@ -12145,7 +8193,7 @@
           "required": true
         },
         "levelUpgrades": {
-          "node": 1062,
+          "node": 754,
           "required": false
         },
         "maxLevel": {
@@ -12153,7 +8201,7 @@
           "required": false
         },
         "metadata": {
-          "node": 1066,
+          "node": 758,
           "required": false,
           "help": "创建 / 修改时间；历史内容可缺省，由 Registry 查询层按极早值处理。"
         },
@@ -12166,7 +8214,7 @@
           "required": false
         },
         "purchaseOptions": {
-          "node": 1064,
+          "node": 756,
           "required": true,
           "help": "Spot 解锁支付方案；多个方案之间为 OR，同一方案的 costs 为 AND。"
         },
@@ -12175,7 +8223,7 @@
           "required": false
         },
         "tags": {
-          "node": 1067,
+          "node": 759,
           "required": true
         },
         "theme": {
@@ -12186,7 +8234,7 @@
     },
     {
       "kind": "array",
-      "element": 1063
+      "element": 755
     },
     {
       "kind": "object",
@@ -12204,7 +8252,7 @@
           "required": true
         },
         "paymentOptions": {
-          "node": 1064,
+          "node": 756,
           "required": true,
           "help": "该等级的支付方案；多个方案之间为 OR，同一方案的 costs 为 AND。"
         }
@@ -12212,7 +8260,7 @@
     },
     {
       "kind": "array",
-      "element": 1065
+      "element": 757
     },
     {
       "kind": "object",
@@ -12223,7 +8271,7 @@
           "help": "方案可用条件；余额/库存仍在 checkout 时独立检查。"
         },
         "costs": {
-          "node": 1037,
+          "node": 729,
           "required": true,
           "help": "同时支付的资源/物品列表。"
         },
@@ -12258,7 +8306,7 @@
     },
     {
       "kind": "array",
-      "element": 1069
+      "element": 761
     },
     {
       "kind": "object",
@@ -12299,7 +8347,7 @@
           "help": "作者可读名称。"
         },
         "nodes": {
-          "node": 1070,
+          "node": 762,
           "required": true,
           "help": "按执行顺序排列的顶层节点。"
         },
@@ -12309,12 +8357,12 @@
           "help": "玩家可见入口的同 Mod 正文简介回退。支持多行纯文本。"
         },
         "stages": {
-          "node": 1209,
+          "node": 903,
           "required": true,
           "help": "旧阶段兼容元数据；可继续保存，但不参与播放与节点顺序校验。"
         },
         "startContext": {
-          "node": 1213,
+          "node": 907,
           "required": true,
           "help": "起始对话空间由故事本体声明，不从 Active/Passive Entry 推断。"
         }
@@ -12322,17 +8370,17 @@
     },
     {
       "kind": "array",
-      "element": 1071
+      "element": 763
     },
     {
       "kind": "sum",
       "alternatives": [
-        1072,
-        1096,
-        1118,
-        1199,
-        1205,
-        1207
+        764,
+        788,
+        811,
+        893,
+        899,
+        901
       ],
       "discriminator": "type"
     },
@@ -12340,12 +8388,12 @@
       "kind": "object",
       "fields": {
         "appearance": {
-          "node": 1073,
+          "node": 765,
           "required": false,
           "help": "流内与定位展示共用的外观。"
         },
         "content": {
-          "node": 1080,
+          "node": 772,
           "required": true,
           "help": "对话或旁白内容。"
         },
@@ -12355,16 +8403,16 @@
           "help": "在当前 StoryNodeDocument 内唯一的节点身份。"
         },
         "pacing": {
-          "node": 1083,
+          "node": 775,
           "required": false
         },
         "performance": {
-          "node": 1084,
+          "node": 776,
           "required": false,
           "help": "定位与时间编排。"
         },
         "presentation": {
-          "node": 1074,
+          "node": 766,
           "required": false
         },
         "requiresFlag": {
@@ -12378,7 +8426,7 @@
           "help": "旧阶段兼容 ID；不会控制相邻 Click 或节点顺序。"
         },
         "type": {
-          "node": 1095,
+          "node": 787,
           "required": true,
           "help": "顶层节点类型，固定为 talklet。"
         }
@@ -12388,7 +8436,7 @@
       "kind": "object",
       "fields": {
         "presentation": {
-          "node": 1074,
+          "node": 766,
           "required": false
         },
         "style": {
@@ -12396,7 +8444,7 @@
           "required": false
         },
         "template": {
-          "node": 1078,
+          "node": 770,
           "required": false
         }
       }
@@ -12415,7 +8463,7 @@
           "help": "可选头像资源标识。"
         },
         "avatarMode": {
-          "node": 1075,
+          "node": 767,
           "required": false,
           "help": "头像显示策略。"
         },
@@ -12430,8 +8478,8 @@
       "kind": "sum",
       "alternatives": [
         391,
-        1076,
-        1077
+        768,
+        769
       ]
     },
     {
@@ -12449,7 +8497,7 @@
         144,
         145,
         146,
-        1079
+        771
       ]
     },
     {
@@ -12459,8 +8507,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        1081,
-        1082
+        773,
+        774
       ],
       "discriminator": "kind"
     },
@@ -12533,11 +8581,11 @@
       "kind": "object",
       "fields": {
         "layout": {
-          "node": 1085,
+          "node": 777,
           "required": false
         },
         "pacing": {
-          "node": 1083,
+          "node": 775,
           "required": false
         },
         "style": {
@@ -12545,7 +8593,7 @@
           "required": false
         },
         "template": {
-          "node": 1078,
+          "node": 770,
           "required": false
         }
       }
@@ -12553,8 +8601,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        1086,
-        1087
+        778,
+        779
       ]
     },
     {
@@ -12575,16 +8623,16 @@
           "help": "旧式定位的横向锚点，只在缺省 anchor 时使用。"
         },
         "anchor": {
-          "node": 1088,
+          "node": 780,
           "required": false,
           "help": "九宫格基准。X/Y 是向右、向上为正的偏移。"
         },
         "mode": {
-          "node": 1093,
+          "node": 785,
           "required": true
         },
         "unit": {
-          "node": 1094,
+          "node": 786,
           "required": false,
           "help": "默认 percent，按窗格宽高计算比例。px 使用 CSS 像素。"
         },
@@ -12602,11 +8650,11 @@
       "kind": "object",
       "fields": {
         "x": {
-          "node": 1089,
+          "node": 781,
           "required": true
         },
         "y": {
-          "node": 1090,
+          "node": 782,
           "required": true
         }
       }
@@ -12623,8 +8671,8 @@
       "kind": "sum",
       "alternatives": [
         139,
-        1091,
-        1092
+        783,
+        784
       ]
     },
     {
@@ -12654,7 +8702,7 @@
       "kind": "object",
       "fields": {
         "appearance": {
-          "node": 1097,
+          "node": 789,
           "required": false,
           "help": "交互局部样式与定位；不提供正文文本模板。"
         },
@@ -12664,12 +8712,12 @@
           "help": "在当前 StoryNodeDocument 内唯一的节点身份。"
         },
         "interaction": {
-          "node": 1098,
+          "node": 790,
           "required": true,
           "help": "本次输入的明确形式。"
         },
         "performance": {
-          "node": 1117,
+          "node": 810,
           "required": false
         },
         "requiresFlag": {
@@ -12701,11 +8749,11 @@
     {
       "kind": "sum",
       "alternatives": [
-        1099,
-        1102,
-        1106,
-        1113,
-        1115
+        791,
+        794,
+        798,
+        806,
+        808
       ],
       "discriminator": "kind"
     },
@@ -12713,12 +8761,12 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 1100,
+          "node": 792,
           "required": true,
           "help": "交互类型，固定为单按钮。"
         },
         "press": {
-          "node": 1101,
+          "node": 793,
           "required": false,
           "help": "可选基础与随机按击工作量。"
         },
@@ -12752,12 +8800,12 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 1103,
+          "node": 795,
           "required": true,
           "help": "交互类型，固定为一组互斥候选。"
         },
         "options": {
-          "node": 1104,
+          "node": 796,
           "required": true,
           "help": "候选项；每个选项是本 Click 内独立分支。"
         }
@@ -12769,7 +8817,7 @@
     },
     {
       "kind": "array",
-      "element": 1105
+      "element": 797
     },
     {
       "kind": "object",
@@ -12780,7 +8828,7 @@
           "help": "稳定候选身份。"
         },
         "marks": {
-          "node": 803,
+          "node": 592,
           "required": false,
           "help": "选择成功后设置为 true；本组其他选项声明的标记会先清除。"
         },
@@ -12805,12 +8853,12 @@
       "kind": "object",
       "fields": {
         "card": {
-          "node": 1107,
+          "node": 799,
           "required": true,
           "help": "入口卡片的显示与目标声明。"
         },
         "kind": {
-          "node": 1112,
+          "node": 805,
           "required": true,
           "help": "交互类型，固定为入口卡片。"
         }
@@ -12828,12 +8876,12 @@
           "required": false
         },
         "continuation": {
-          "node": 1108,
+          "node": 800,
           "required": false,
           "help": "Optional parent cursor: the target runs as a child and returns here after completion."
         },
         "request": {
-          "node": 1109,
+          "node": 801,
           "required": true
         },
         "title": {
@@ -12850,7 +8898,7 @@
           "required": false
         },
         "returnFlags": {
-          "node": 803,
+          "node": 592,
           "required": false
         }
       }
@@ -12867,19 +8915,23 @@
           "required": true
         },
         "intent": {
-          "node": 776,
+          "node": 802,
           "required": true
         },
         "owner": {
-          "node": 1110,
+          "node": 803,
           "required": true
         }
       }
     },
     {
+      "kind": "literal",
+      "value": "card"
+    },
+    {
       "kind": "sum",
       "alternatives": [
-        1111,
+        804,
         7
       ]
     },
@@ -12899,7 +8951,7 @@
           "help": "空白时沿用羁绊入口默认文案。"
         },
         "kind": {
-          "node": 1114,
+          "node": 807,
           "required": true
         }
       }
@@ -12921,7 +8973,7 @@
           "help": "空白时沿用地点续播默认文案。"
         },
         "kind": {
-          "node": 1116,
+          "node": 809,
           "required": true
         }
       }
@@ -12934,7 +8986,7 @@
       "kind": "object",
       "fields": {
         "layout": {
-          "node": 1085,
+          "node": 777,
           "required": false
         },
         "style": {
@@ -12947,7 +8999,7 @@
       "kind": "object",
       "fields": {
         "action": {
-          "node": 1119,
+          "node": 812,
           "required": true,
           "help": "到达该节点时执行的行为载荷。"
         },
@@ -12962,7 +9014,7 @@
           "help": "本次 Entry 局部表必须存在此键才执行；仅一个名称，不比较值。建议 StoryName-flagid，不强制前缀。"
         },
         "type": {
-          "node": 1198,
+          "node": 892,
           "required": true,
           "help": "顶层节点类型，固定为 operation。"
         }
@@ -12971,14 +9023,14 @@
     {
       "kind": "sum",
       "alternatives": [
-        1120,
-        1126,
-        1127,
-        1129,
-        1152,
-        1154,
-        1169,
-        1189
+        813,
+        819,
+        821,
+        823,
+        846,
+        848,
+        863,
+        883
       ],
       "discriminator": "kind"
     },
@@ -12986,7 +9038,7 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 1121,
+          "node": 814,
           "required": true
         },
         "name": {
@@ -12994,11 +9046,11 @@
           "required": true
         },
         "op": {
-          "node": 1122,
+          "node": 815,
           "required": true
         },
         "value": {
-          "node": 1123,
+          "node": 816,
           "required": true
         }
       }
@@ -13014,29 +9066,29 @@
     {
       "kind": "sum",
       "alternatives": [
-        1111,
+        804,
         7,
         4,
         34,
         35,
-        1124,
-        1125
+        817,
+        818
       ]
     },
     {
       "kind": "array",
-      "element": 1123
+      "element": 816
     },
     {
       "kind": "object",
       "fields": {},
-      "stringIndex": 1123
+      "stringIndex": 816
     },
     {
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 1121,
+          "node": 814,
           "required": true
         },
         "name": {
@@ -13044,16 +9096,20 @@
           "required": true
         },
         "op": {
-          "node": 912,
+          "node": 820,
           "required": true
         }
       }
     },
     {
+      "kind": "literal",
+      "value": "remove"
+    },
+    {
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 1128,
+          "node": 822,
           "required": true
         },
         "nodeId": {
@@ -13074,37 +9130,37 @@
       "kind": "object",
       "fields": {
         "effects": {
-          "node": 1130,
+          "node": 824,
           "required": true
         },
         "kind": {
-          "node": 1151,
+          "node": 845,
           "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 1131
+      "element": 825
     },
     {
       "kind": "sum",
       "alternatives": [
-        1132,
-        1134,
-        1135,
-        1136,
-        1137,
-        1138,
-        1139,
-        1140,
-        1141,
-        1143,
-        1145,
-        1147,
-        1148,
-        1149,
-        1150
+        826,
+        828,
+        829,
+        830,
+        831,
+        832,
+        833,
+        834,
+        835,
+        837,
+        839,
+        841,
+        842,
+        843,
+        844
       ],
       "discriminator": "op"
     },
@@ -13112,7 +9168,7 @@
       "kind": "object",
       "fields": {
         "amount": {
-          "node": 1133,
+          "node": 827,
           "required": true
         },
         "op": {
@@ -13140,7 +9196,7 @@
       "kind": "object",
       "fields": {
         "amount": {
-          "node": 1133,
+          "node": 827,
           "required": true
         },
         "op": {
@@ -13157,7 +9213,7 @@
       "kind": "object",
       "fields": {
         "amount": {
-          "node": 1133,
+          "node": 827,
           "required": true
         },
         "op": {
@@ -13174,7 +9230,7 @@
       "kind": "object",
       "fields": {
         "amount": {
-          "node": 1133,
+          "node": 827,
           "required": true
         },
         "op": {
@@ -13204,7 +9260,7 @@
       "kind": "object",
       "fields": {
         "amount": {
-          "node": 1133,
+          "node": 827,
           "required": true
         },
         "itemId": {
@@ -13251,7 +9307,7 @@
           "required": true
         },
         "target": {
-          "node": 1142,
+          "node": 836,
           "required": true
         }
       }
@@ -13276,7 +9332,7 @@
           "required": true
         },
         "value": {
-          "node": 1144,
+          "node": 838,
           "required": true
         }
       }
@@ -13307,7 +9363,7 @@
           "required": true
         },
         "value": {
-          "node": 1146,
+          "node": 840,
           "required": true
         }
       }
@@ -13336,7 +9392,7 @@
       "kind": "object",
       "fields": {
         "amount": {
-          "node": 1133,
+          "node": 827,
           "required": true,
           "help": "只对整数与浮点 Extra 有效的增量。"
         },
@@ -13383,7 +9439,7 @@
       "kind": "object",
       "fields": {
         "amount": {
-          "node": 1133,
+          "node": 827,
           "required": true,
           "help": "好感经验增量。"
         },
@@ -13410,7 +9466,7 @@
           "required": true
         },
         "kind": {
-          "node": 1153,
+          "node": 847,
           "required": true
         },
         "notice": {
@@ -13427,11 +9483,11 @@
       "kind": "object",
       "fields": {
         "command": {
-          "node": 1155,
+          "node": 849,
           "required": true
         },
         "kind": {
-          "node": 1018,
+          "node": 710,
           "required": true
         }
       }
@@ -13439,10 +9495,10 @@
     {
       "kind": "sum",
       "alternatives": [
-        1156,
-        1163,
-        1165,
-        1167
+        850,
+        857,
+        859,
+        861
       ],
       "discriminator": "command"
     },
@@ -13454,11 +9510,11 @@
           "required": false
         },
         "command": {
-          "node": 1077,
+          "node": 769,
           "required": true
         },
         "content": {
-          "node": 1157,
+          "node": 851,
           "required": true
         },
         "id": {
@@ -13480,9 +9536,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        1158,
-        1161,
-        1162
+        852,
+        855,
+        856
       ],
       "discriminator": "kind"
     },
@@ -13490,7 +9546,7 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 1159,
+          "node": 853,
           "required": true
         },
         "style": {
@@ -13498,7 +9554,7 @@
           "required": false
         },
         "template": {
-          "node": 1160,
+          "node": 854,
           "required": false
         },
         "text": {
@@ -13524,15 +9580,15 @@
       "kind": "object",
       "fields": {
         "content": {
-          "node": 1080,
+          "node": 772,
           "required": true
         },
         "kind": {
-          "node": 1079,
+          "node": 771,
           "required": true
         },
         "presentation": {
-          "node": 1074,
+          "node": 766,
           "required": false
         },
         "style": {
@@ -13545,11 +9601,11 @@
       "kind": "object",
       "fields": {
         "card": {
-          "node": 1107,
+          "node": 799,
           "required": true
         },
         "kind": {
-          "node": 1112,
+          "node": 805,
           "required": true
         }
       }
@@ -13558,7 +9614,7 @@
       "kind": "object",
       "fields": {
         "command": {
-          "node": 1164,
+          "node": 858,
           "required": true
         },
         "id": {
@@ -13576,7 +9632,7 @@
       "kind": "object",
       "fields": {
         "command": {
-          "node": 1166,
+          "node": 860,
           "required": true
         }
       }
@@ -13589,7 +9645,7 @@
       "kind": "object",
       "fields": {
         "command": {
-          "node": 1168,
+          "node": 862,
           "required": true
         }
       }
@@ -13602,11 +9658,11 @@
       "kind": "object",
       "fields": {
         "command": {
-          "node": 1170,
+          "node": 864,
           "required": true
         },
         "kind": {
-          "node": 1188,
+          "node": 882,
           "required": true
         }
       }
@@ -13614,10 +9670,10 @@
     {
       "kind": "sum",
       "alternatives": [
-        1171,
-        1180,
-        1185,
-        1186
+        865,
+        874,
+        879,
+        880
       ],
       "discriminator": "command"
     },
@@ -13625,11 +9681,11 @@
       "kind": "object",
       "fields": {
         "command": {
-          "node": 1172,
+          "node": 866,
           "required": true
         },
         "value": {
-          "node": 1173,
+          "node": 867,
           "required": true,
           "help": "保留主题复合参数，并按 scope 明确实体槽。"
         }
@@ -13642,9 +9698,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        1174,
-        1176,
-        1178
+        868,
+        870,
+        872
       ]
     },
     {
@@ -13675,7 +9731,7 @@
           "help": "有序主题色列表（最多六个）。"
         },
         "scope": {
-          "node": 1175,
+          "node": 869,
           "required": false
         },
         "tokens": {
@@ -13705,7 +9761,7 @@
           "help": "引用 ColorGroupDef id；缺省仅用 tokens 覆盖。"
         },
         "entityKey": {
-          "node": 1177,
+          "node": 871,
           "required": true
         },
         "nodes": {
@@ -13746,7 +9802,7 @@
           "help": "引用 ColorGroupDef id；缺省仅用 tokens 覆盖。"
         },
         "entityKey": {
-          "node": 1179,
+          "node": 873,
           "required": true
         },
         "nodes": {
@@ -13793,7 +9849,7 @@
           "required": true
         },
         "target": {
-          "node": 1181,
+          "node": 875,
           "required": true
         }
       }
@@ -13801,11 +9857,11 @@
     {
       "kind": "sum",
       "alternatives": [
-        1177,
-        1179,
-        1182,
-        1183,
-        1184
+        871,
+        873,
+        876,
+        877,
+        878
       ]
     },
     {
@@ -13829,7 +9885,7 @@
           "required": true
         },
         "target": {
-          "node": 1181,
+          "node": 875,
           "required": true
         }
       }
@@ -13838,7 +9894,7 @@
       "kind": "object",
       "fields": {
         "command": {
-          "node": 1187,
+          "node": 881,
           "required": true
         },
         "title": {
@@ -13860,11 +9916,11 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 1190,
+          "node": 884,
           "required": true
         },
         "request": {
-          "node": 1191,
+          "node": 885,
           "required": true
         }
       }
@@ -13876,9 +9932,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        1192,
-        1109,
-        1196
+        886,
+        801,
+        890
       ]
     },
     {
@@ -13893,11 +9949,11 @@
           "required": true
         },
         "intent": {
-          "node": 1193,
+          "node": 887,
           "required": true
         },
         "owner": {
-          "node": 1110,
+          "node": 803,
           "required": true,
           "help": "null 明确表示全局游标；字符串表示对应角色的聊天游标。"
         }
@@ -13906,8 +9962,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        1194,
-        1195
+        888,
+        889
       ]
     },
     {
@@ -13926,15 +9982,15 @@
           "required": true
         },
         "entryType": {
-          "node": 1197,
+          "node": 891,
           "required": true
         },
         "intent": {
-          "node": 1193,
+          "node": 887,
           "required": true
         },
         "owner": {
-          "node": 1110,
+          "node": 803,
           "required": true
         }
       }
@@ -13961,12 +10017,12 @@
           "help": "本次 Entry 局部表必须存在此键才执行；仅一个名称，不比较值。建议 StoryName-flagid，不强制前缀。"
         },
         "transfer": {
-          "node": 1200,
+          "node": 894,
           "required": true,
           "help": "goto 或 insert 控制流意图。"
         },
         "type": {
-          "node": 1204,
+          "node": 898,
           "required": true,
           "help": "顶层节点类型，固定为 transfer。"
         }
@@ -13976,7 +10032,7 @@
       "kind": "object",
       "fields": {
         "mode": {
-          "node": 1201,
+          "node": 895,
           "required": true
         },
         "storyId": {
@@ -13988,8 +10044,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        1202,
-        1203
+        896,
+        897
       ]
     },
     {
@@ -14022,7 +10078,7 @@
           "help": "本次 Entry 局部表必须存在此键才执行；仅一个名称，不比较值。建议 StoryName-flagid，不强制前缀。"
         },
         "type": {
-          "node": 1206,
+          "node": 900,
           "required": true
         }
       }
@@ -14049,7 +10105,7 @@
           "help": "本次 Entry 局部表必须存在此键才执行；仅一个名称，不比较值。建议 StoryName-flagid，不强制前缀。"
         },
         "type": {
-          "node": 1208,
+          "node": 902,
           "required": true
         }
       }
@@ -14061,13 +10117,13 @@
     {
       "kind": "object",
       "fields": {},
-      "stringIndex": 1210
+      "stringIndex": 904
     },
     {
       "kind": "object",
       "fields": {
         "advance": {
-          "node": 1211,
+          "node": 905,
           "required": true,
           "help": "历史标记；当前播放器不按 auto/input 分组。"
         }
@@ -14077,7 +10133,7 @@
       "kind": "sum",
       "alternatives": [
         391,
-        1212
+        906
       ]
     },
     {
@@ -14087,8 +10143,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        1214,
-        1215
+        908,
+        909
       ],
       "discriminator": "type"
     },
@@ -14113,7 +10169,7 @@
           "required": true
         },
         "type": {
-          "node": 1216,
+          "node": 910,
           "required": true
         }
       }
@@ -14124,7 +10180,7 @@
     },
     {
       "kind": "array",
-      "element": 1218
+      "element": 912
     },
     {
       "kind": "object",
@@ -14175,7 +10231,7 @@
           "help": "Parent directory ID. Omit for a top-level manual directory."
         },
         "primary": {
-          "node": 1219,
+          "node": 913,
           "required": false,
           "help": "Explicit primary presentation at this path, or use the path's default appearance."
         },
@@ -14199,8 +10255,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        1220,
-        1221
+        914,
+        915
       ]
     },
     {
@@ -14213,54 +10269,7 @@
     },
     {
       "kind": "array",
-      "element": 1223
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "actionPriorityIds": {
-          "node": 764,
-          "required": true
-        },
-        "candidateActionIds": {
-          "node": 764,
-          "required": true
-        },
-        "capabilityIds": {
-          "node": 764,
-          "required": true
-        },
-        "cardPoolIds": {
-          "node": 803,
-          "required": false,
-          "help": "Character-specific pools, merged with Event and Location pools."
-        },
-        "characterId": {
-          "node": 7,
-          "required": true
-        },
-        "id": {
-          "node": 7,
-          "required": true
-        },
-        "randomSkillRuleId": {
-          "node": 1,
-          "required": false
-        },
-        "reasonIds": {
-          "node": 764,
-          "required": true
-        },
-        "strategyProfileId": {
-          "node": 1,
-          "required": false,
-          "help": "Optional role preference; omitted legacy profiles use neutral bias."
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 1225
+      "element": 917
     },
     {
       "kind": "object",
@@ -14285,7 +10294,7 @@
     },
     {
       "kind": "array",
-      "element": 1227
+      "element": 919
     },
     {
       "kind": "object",
@@ -14307,7 +10316,7 @@
           "required": true
         },
         "theme": {
-          "node": 1228,
+          "node": 920,
           "required": true
         },
         "unlock": {
@@ -14367,7 +10376,7 @@
     },
     {
       "kind": "array",
-      "element": 1230
+      "element": 922
     },
     {
       "kind": "object",
@@ -14404,7 +10413,7 @@
     },
     {
       "kind": "array",
-      "element": 1232
+      "element": 924
     },
     {
       "kind": "object",
@@ -14430,20 +10439,20 @@
           "required": true
         },
         "stars": {
-          "node": 1233,
+          "node": 925,
           "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 1234
+      "element": 926
     },
     {
       "kind": "object",
       "fields": {
         "cost": {
-          "node": 552,
+          "node": 550,
           "required": false
         },
         "effects": {
@@ -14530,54 +10539,54 @@
           "required": false
         },
         "extras": {
-          "node": 547,
+          "node": 545,
           "required": false,
           "help": "Extra 全局常量表（扁平键 → 节点值）：加载时展开为树并合并进 Registry.extras。\n键即 ExtraPath（如 'meta/author'）、/ 分隔、禁空段；与各 Def 的 extra 字段、\n运行时 PlayerState.extras 构成三层合并视图（见 docs/13 §5.3）。"
         },
         "favoriteItems": {
-          "node": 548,
+          "node": 546,
           "required": false,
           "help": "爱用品表"
         },
         "funcletDefs": {
-          "node": 553,
+          "node": 551,
           "required": false
         },
         "gachaPools": {
-          "node": 560,
+          "node": 558,
           "required": false,
           "help": "卡池表"
         },
         "gearConfig": {
-          "node": 568,
+          "node": 566,
           "required": false,
           "help": "装备成长全局配置（经验材料换算与通用升级消耗）"
         },
         "gears": {
-          "node": 572,
+          "node": 570,
           "required": false,
           "help": "装备类型线表（GearId → Def）"
         },
         "inits": {
-          "node": 578,
+          "node": 576,
           "required": false
         },
         "items": {
-          "node": 582,
+          "node": 580,
           "required": false
         },
         "maps": {
-          "node": 591,
+          "node": 589,
           "required": false,
-          "help": "Gameplay B maps with embedded nodes, edges and optional encounters."
+          "help": "Gameplay B maps with ordered locations and finite encounters."
         },
         "milestoneListeners": {
-          "node": 876,
+          "node": 684,
           "required": false,
           "help": "按 Area 首访准入的里程碑监听声明。"
         },
         "milestones": {
-          "node": 878,
+          "node": 686,
           "required": false,
           "help": "持久里程碑定义。"
         },
@@ -14590,94 +10599,64 @@
           "node": 7,
           "required": false
         },
-        "operationActions": {
-          "node": 880,
-          "required": false,
-          "help": "Reusable Gameplay B actions; wrappers never duplicate target/effect rules."
-        },
-        "operationCardPools": {
-          "node": 922,
-          "required": false,
-          "help": "Reusable weighted Operation Action sources."
-        },
-        "operationEvents": {
-          "node": 926,
-          "required": false,
-          "help": "Gameplay B Event definitions; locations/actions/profiles are resolved by stable IDs."
-        },
-        "operationLocations": {
-          "node": 970,
-          "required": false,
-          "help": "Reusable Gameplay B Event locations."
-        },
-        "operationStrategyProfiles": {
-          "node": 993,
-          "required": false,
-          "help": "Reusable Strategy tag biases for Operation Character Hands."
-        },
         "passivePools": {
-          "node": 997,
+          "node": 688,
           "required": false,
           "help": "被动闲聊池（可选）：树状抽选结构。未声明时全部 entry 进入引擎默认根池。"
         },
         "passiveStories": {
-          "node": 1001,
+          "node": 692,
           "required": false,
           "help": "随机闲聊入口：当无剧情进行时，按权重随机抽取。"
         },
         "pics": {
-          "node": 1013,
+          "node": 705,
           "required": false,
           "help": "图片资产表：`mod:type(pic):id` 三段式索引 → URL / zip 包内图片"
         },
         "resourceDefinitions": {
-          "node": 1021,
+          "node": 713,
           "required": false
         },
         "shops": {
-          "node": 1029,
+          "node": 721,
           "required": false,
           "help": "Spot 商店表"
         },
         "spots": {
-          "node": 1060,
+          "node": 752,
           "required": false
         },
         "stories": {
-          "node": 1068,
+          "node": 760,
           "required": false
         },
         "storyDirectories": {
-          "node": 1217,
+          "node": 911,
           "required": false,
           "help": "Explicit Init directory structure and Mod-owned automatic directory presentation."
         },
-        "studentOperationProfiles": {
-          "node": 1222,
-          "required": false,
-          "help": "Character-specific Gameplay B autonomy profiles."
-        },
         "tags": {
-          "node": 1224,
+          "node": 916,
           "required": false,
           "help": "标签表现定义（可选）：为层级 Tag 提供名称、简介等辅助表现，未定义的 Tag 回退路径串。"
         },
         "themeDesigns": {
-          "node": 1226,
+          "node": 918,
           "required": false,
           "help": "实体配色设计表（Area / 学生差分的可解锁命名主题）"
         },
         "traits": {
-          "node": 1229,
+          "node": 921,
           "required": false,
           "help": "特性表"
         },
         "triggerDefs": {
-          "node": 580,
+          "node": 578,
           "required": false
         },
         "uniqueWeapons": {
-          "node": 1231,
+          "node": 923,
           "required": false,
           "help": "专武表"
         },

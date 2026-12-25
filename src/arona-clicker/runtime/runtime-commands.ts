@@ -1,10 +1,9 @@
+import type { OperationObservation, OperationObservationInput } from '../contracts/operation/operation-observation';
 import type { FieldTripRun } from '../contracts/map/field-trip';
 import type { StoryAuthoringPatch, StoryAuthoringResult, StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget, StoryIdentityChange, StoryPackSource } from '../contracts/runtime/story-authoring';
 import type { GameCommands } from '../contracts/index';
 import type { StoryDef } from '../../data-services/contracts/story';
 import type { StoryDefinitionRestoreResult, StoryDefinitionSaveResult } from '../contracts/runtime/runtime';
-import type { VariantTrainingPort } from '../contracts/character/variant-training';
-import type { MapRunCardRef } from '../contracts/map/map-cards';
 import type { UiMutationPort } from '../contracts/runtime/mutation';
 import { rejected, type CommandCommitPort, type CommandOutcome } from '../contracts/runtime/command-outcome';
 import type { AreaId } from '../../engine/types/index';
@@ -17,15 +16,6 @@ import type { RuntimeDefinitionEditorCommands } from '../contracts/runtime/runti
 import type { RuntimeModDraft, RuntimeModApplyResult } from '../contracts/runtime/runtime';
 import type { PlayerState } from '../types/state';
 import type { DevLogEntry } from '../../engine/core/dev-log';
-import type { OperationObservation, OperationObservationInput } from '../contracts/operation/operation-observation';
-import type {
-  MapRun,
-  MapRunEncounterCommitCommand,
-  MapRunEncounterDraftToken,
-  MapRunEncounterSourcePreview,
-  MapRunEncounterSourceTarget,
-  MapRunShopDraftToken,
-} from '../contracts/map/map-run';
 
 export interface GameCommandSource {
   readonly devLog:{record:GameCommands['recordUiDiagnostic']};
@@ -39,7 +29,6 @@ export interface GameCommandSource {
   readonly userThemeService:{
     apply:GameCommands['applyUserTheme'];beginEdit:GameCommands['beginUserThemeEdit'];discard:GameCommands['discardUserThemeEdit'];
   };
-  readonly operationEntry:GameCommands['operation'];
   acquireWorkspaceAuthoring():()=>void;
   /** Only on the concrete host; it binds a nested command to this owner, not the next. */
   captureUiOwner?(): () => void;
@@ -52,36 +41,15 @@ export interface GameCommandSource {
   renameStoryInPack?(packRecordId: string, change: StoryIdentityChange): StoryAuthoringResult;
   saveStoryDefinition(story: StoryDef, packRecordId?: string): StoryDefinitionSaveResult;
   restoreStoryDefinition(storyId: string, packRecordId?: string): StoryDefinitionRestoreResult;
-  readonly variantTraining: VariantTrainingPort;
-  enterVariantTraining(spotId: string, functionalityId: string): MapRun;
   readonly state: Readonly<PlayerState>;
   getDevLogs(): readonly DevLogEntry[];
-  recordOperationObservation(input: OperationObservationInput): OperationObservation;
+  recordOperationObservation(input:OperationObservationInput):OperationObservation;
   startFieldTrip(spotId:string,functionalityId:string,characterIds:readonly string[]):CommandOutcome<FieldTripRun>;
   aimFieldTrip(runId:string,revision:number,cardId:string,targetId:string):CommandOutcome<FieldTripRun>;
   swapFieldTrip(runId:string,revision:number,cardId:string,actionId:string):CommandOutcome<FieldTripRun>;
   advanceFieldTrip(runId:string,revision:number):CommandOutcome<FieldTripRun>;
   abandonFieldTrip(runId:string):CommandOutcome<null>;
-  startMap(mapId: string): MapRun;
-  restartMap(runId: string): MapRun;
-  abandonMap(runId: string): void;
-  moveMap(runId: string, targetNodeId: string, expectedStep:number): MapRun;
-  completeMapEncounter(runId: string, expectedStep:number, draft:MapRunEncounterDraftToken): MapRun;
-  purchaseMapShopOffer(runId: string, offerId: string, requestId: string, draft: MapRunShopDraftToken): MapRun;
-  leaveMapShop(runId: string, draft: MapRunShopDraftToken): MapRun;
-  swapMapPreparedAction(runId: string, characterId: string, actionId: string, draft: MapRunEncounterDraftToken): MapRun;
-  issueMapPlayerCommand(runId: string, characterId: string, actionId: string, draft: MapRunEncounterDraftToken): MapRun;
-  setMapPreparedTarget(runId: string, characterId: string, targetCharacterId: string | null, draft: MapRunEncounterDraftToken): MapRun;
-  setMapPreparedEnemyTarget(runId: string, characterId: string, targetEnemyId: string | null, draft: MapRunEncounterDraftToken): MapRun;
-  setMapPreparedCardTarget(runId: string, characterId: string, target: MapRunCardRef | null, draft: MapRunEncounterDraftToken): MapRun;
-  setMapPreparedAdditionalTarget(runId: string, characterId: string, target: MapRunEncounterSourceTarget | null, draft: MapRunEncounterDraftToken): MapRun;
-  clearMapActionOverride(runId: string, characterId: string, draft: MapRunEncounterDraftToken): MapRun;
-  setMapAbilityDraft(runId: string, actionId: string | null, target: MapRunEncounterSourceTarget | null, draft: MapRunEncounterDraftToken): MapRun;
-  setMapItemDraft(runId: string, itemId: string | null, target: MapRunEncounterSourceTarget | null, draft: MapRunEncounterDraftToken): MapRun;
-  setMapAbilityAdditionalTarget(runId: string, target: MapRunEncounterSourceTarget | null, draft: MapRunEncounterDraftToken): MapRun;
-  setMapItemAdditionalTarget(runId: string, target: MapRunEncounterSourceTarget | null, draft: MapRunEncounterDraftToken): MapRun;
-  previewMapEncounterSources(runId: string): MapRunEncounterSourcePreview | null;
-  commitMapEncounterRound(command: MapRunEncounterCommitCommand): CommandOutcome<MapRun>;
+  endHeldFieldTrip():CommandOutcome<null>;
   readonly themeContentEditor?:GameCommands['themeContentEditor'];
   travelToArea(areaId: AreaId): TravelOutcome;
   openAreaMapFromArea(areaId: string): AreaMapOpenResult;
@@ -151,10 +119,6 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     return Object.freeze(bound);
   }
   const commands: GameCommands = {
-    get operation() {
-      return guardNested(game.operationEntry, ['start', 'reviseIntervention', 'clearIntervention', 'commitBeat', 'commitSceneActionBatch',
-        'commitStagedSceneActionBatch', 'clearSceneActionBatchDraft', 'transitionRoute', 'claimOutcomeReward']);
-    },
     recordUiDiagnostic: (...args) => game.devLog.record(...args),
     dumpEnhancementDebug: () => game.enhancements.dumpEnhancementDebug(),
     acquireWorkspaceAuthoring: () => game.acquireWorkspaceAuthoring(),
@@ -173,8 +137,6 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     ...(game.renameStoryInPack ? { renameStoryInPack: (id: string, change: StoryIdentityChange) => game.renameStoryInPack!(id, change) } : {}),
     saveStoryDefinition: (story, packId) => game.saveStoryDefinition(story, packId),
     restoreStoryDefinition: (storyId, packId) => game.restoreStoryDefinition(storyId, packId),
-    get variantTraining() { return guardNested(game.variantTraining, ['getView', 'preview', 'start', 'commitRound', 'save', 'load']); },
-    enterVariantTraining: (spotId, functionalityId) => game.enterVariantTraining(spotId, functionalityId),
     travelToArea: areaId => hostAvailable() ? game.travelToArea(areaId) : rejected('unavailable', 'GameWriteUnavailable'),
     openAreaMapFromArea: areaId => game.openAreaMapFromArea(areaId),
     openCollectedAreaMap: index => game.openCollectedAreaMap(index),
@@ -201,33 +163,7 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     swapFieldTrip:(...args)=>hostAvailable()? game.swapFieldTrip(...args):rejected('unavailable','GameWriteUnavailable'),
     advanceFieldTrip:(...args)=>hostAvailable()? game.advanceFieldTrip(...args):rejected('unavailable','GameWriteUnavailable'),
     abandonFieldTrip:(...args)=>hostAvailable()? game.abandonFieldTrip(...args):rejected('unavailable','GameWriteUnavailable'),
-    startMap: mapId => game.startMap(mapId),
-    restartMap: runId => game.restartMap(runId),
-    abandonMap: runId => game.abandonMap(runId),
-    moveMap: (runId,targetNodeId,expectedStep) => game.moveMap(runId,targetNodeId,expectedStep),
-    completeMapEncounter: (runId,expectedStep,draft) => game.completeMapEncounter(runId,expectedStep,draft),
-    purchaseMapShopOffer: (runId, offerId, requestId, draft) =>
-      game.purchaseMapShopOffer(runId, offerId, requestId, draft),
-    leaveMapShop: (runId, draft) => game.leaveMapShop(runId, draft),
-    swapMapPreparedAction: (runId, characterId, actionId, draft) =>
-      game.swapMapPreparedAction(runId, characterId, actionId, draft),
-    issueMapPlayerCommand: (runId, characterId, actionId, draft) =>
-      game.issueMapPlayerCommand(runId, characterId, actionId, draft),
-    setMapPreparedTarget: (runId, characterId, targetCharacterId, draft) =>
-      game.setMapPreparedTarget(runId, characterId, targetCharacterId, draft),
-    setMapPreparedEnemyTarget: (runId, characterId, targetEnemyId, draft) =>
-      game.setMapPreparedEnemyTarget(runId, characterId, targetEnemyId, draft),
-    setMapPreparedCardTarget: (runId, characterId, target, draft) =>
-      game.setMapPreparedCardTarget(runId, characterId, target, draft),
-    setMapPreparedAdditionalTarget: (runId, characterId, target, draft) =>
-      game.setMapPreparedAdditionalTarget(runId, characterId, target, draft),
-    clearMapActionOverride: (runId, characterId, draft) => game.clearMapActionOverride(runId, characterId, draft),
-    setMapAbilityDraft: (runId, actionId, target, draft) => game.setMapAbilityDraft(runId, actionId, target, draft),
-    setMapItemDraft: (runId, itemId, target, draft) => game.setMapItemDraft(runId, itemId, target, draft),
-    setMapAbilityAdditionalTarget: (runId, target, draft) => game.setMapAbilityAdditionalTarget(runId, target, draft),
-    setMapItemAdditionalTarget: (runId, target, draft) => game.setMapItemAdditionalTarget(runId, target, draft),
-    previewMapEncounterSources: runId => game.previewMapEncounterSources(runId),
-    commitMapEncounterRound: command => game.commitMapEncounterRound(command),
+    endHeldFieldTrip:()=>hostAvailable()?game.endHeldFieldTrip():rejected('unavailable','GameWriteUnavailable'),
     advanceStory: (choiceIndex, owner, token) => game.story.advanceStory(choiceIndex, owner, token),
     clickSend: (owner, token) => game.story.clickSend(owner, token),
     continueStory: (owner, token) => game.story.continueStory(owner, token),
@@ -319,7 +255,7 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     },
   };
   const alreadyBound: ReadonlySet<keyof GameCommands> = new Set([
-    'validateStoryAuthoring', 'lookupCommand', 'previewMapEncounterSources', 'quoteInit',
+    'validateStoryAuthoring', 'lookupCommand', 'quoteInit',
     'purchaseInit', 'checkoutShop', 'pullGacha', 'quoteStar', 'breakthroughStar',
     // These operate on presentation projections or diagnostics, not player progress.
     'recordUiDiagnostic', 'activateStoryPresentation', 'syncSelectedTheme', 'popEphemeralTheme',

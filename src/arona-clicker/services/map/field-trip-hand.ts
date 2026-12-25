@@ -1,3 +1,4 @@
+import { fieldTripEffectText } from '../../contracts/map/field-trip';
 import type { FieldTripDef, TripCardDef, TripSceneDef } from '../../../data-services/contracts/field-trip';
 import type { FieldTripActor, FieldTripCard, FieldTripRun, FieldTripSeat } from '../../contracts/map/field-trip';
 import { sampleMapWordBelow } from './map-hand-random';
@@ -34,13 +35,13 @@ function sourceOf(seat:FieldTripSeat|undefined,c:TripCardDef):string {
   return seat?.sources?.[c.id]??(c.kind==='intent'?'场景意图':'出发携带');
 }
 export function cardFor(r:FieldTripRun,slot:FieldTripCard,actor:FieldTripActor,c:TripCardDef,seat?:FieldTripSeat):FieldTripCard {
-  return {...slot,actionId:c.id,kind:c.kind,name:c.name,description:c.description??'',cost:c.cost,gain:c.gain??0,effect:c.effect,
+  return {...slot,actionId:c.id,kind:c.kind,name:c.name,description:c.description??'',cost:c.cost,gain:c.gain??0,effect:c.effect,effectText:fieldTripEffectText(c.actions),
     source:sourceOf(seat,c),priority:c.priority??0,speed:c.speed??actor.speed,
     retarget:c.target.retarget&&actor.side==='party',targets:targets(r,actor,slot.id,c),targetId:null,replacements:[]};
 }
 function emptySlot(r:FieldTripRun,a:FieldTripActor,index:number,rest:boolean):FieldTripCard {
   return {id:JSON.stringify([r.runId,r.sceneId,r.round,a.id,index]),ownerId:a.id,actionId:rest?'@rest':'@wait',kind:'wait',
-    name:rest?'休整':'待命',description:rest?'回复 3 点生命和 1 点技力。':'恢复 1 点技力。',cost:0,gain:1,source:'自主行动',priority:0,speed:a.speed,
+    name:rest?'休整':'待命',description:rest?'回复 3 点生命和 1 点技力。':'恢复 1 点技力。',cost:0,gain:1,effectText:rest?'恢复生命 3 / 恢复技力 1':'恢复技力 1',source:'自主行动',priority:0,speed:a.speed,
     targets:[a.id],targetId:a.id,retarget:false,replacements:[]};
 }
 function choices(def:FieldTripDef,r:FieldTripRun,slot:FieldTripCard):void {
@@ -53,7 +54,7 @@ function choices(def:FieldTripDef,r:FieldTripRun,slot:FieldTripCard):void {
     if(!allowed.length)return [];
     // Legal does not necessarily mean productive: e.g. healing a healthy ally.
     const waste=allowed.every(id=>{const a=r.actors.find(x=>x.id===id);return !!a&&c.actions.every(op=>op.type==='recover'&&(op.resource==='hp'?a.hp===a.maxHp:a.sCost===a.capacity));});
-    return [{actionId:c.id,name:c.name,description:c.description??'',cost:c.cost,gain:c.gain??0,targets:allowed,waste,source:sourceOf(seat,c)}];
+    return [{actionId:c.id,name:c.name,description:c.description??'',cost:c.cost,gain:c.gain??0,targets:allowed,waste,effectText:fieldTripEffectText(c.actions),source:sourceOf(seat,c)}];
   });
 }
 export function dealHand(def:FieldTripDef,r:FieldTripRun):void {
