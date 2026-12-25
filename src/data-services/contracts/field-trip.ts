@@ -97,5 +97,19 @@ export interface FieldTripDef {
   readonly locations:readonly TripLocationDef[];
   readonly cards:readonly TripCardDef[];
   readonly items?:readonly TripItemDef[];
-  readonly party:{readonly unit:TripUnitDef;readonly cardIds:readonly string[]};
+  readonly party:{
+    readonly unit:TripUnitDef;
+    readonly cardIds:readonly string[];
+    /** Optional route-local six dimension basis; never writes the player's persistent attributes. */
+    readonly stats?:readonly number[];
+  };
+}
+
+/** The authored maps declaration for sequential Gameplay B. */
+export interface FieldTripMapDef {
+  readonly id:string;
+  readonly name:string;
+  readonly resumeVersion:number;
+  readonly entryInfo?:{readonly description?:string;readonly tips?:readonly string[]};
+  readonly fieldTrip:FieldTripDef;
 }

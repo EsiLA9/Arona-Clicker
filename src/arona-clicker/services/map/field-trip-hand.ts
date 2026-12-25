@@ -25,7 +25,7 @@ export function targets(r:FieldTripRun,owner:FieldTripActor,slotId:string,card:T
   if(card.target.kind==='otherCard')return r.hand.filter(x=>x.id!==slotId&&x.ownerId!==owner.id&&allowedSide(owner,r.actors.find(a=>a.id===x.ownerId)!,card)).map(x=>x.id);
   return r.actors.filter(a=>a.id!==owner.id&&allowedSide(owner,a,card)).map(a=>a.id);
 }
-function partyCards(def:FieldTripDef,s:TripSceneDef,seat:FieldTripSeat):TripCardDef[]{
+export function partyCards(def:FieldTripDef,s:TripSceneDef,seat:FieldTripSeat):TripCardDef[]{
   const known=new Set(seat.cards??def.cards.filter(c=>def.party.cardIds.includes(c.id)&&(c.innate===true||!c.characterIds&&!c.gearIds&&!c.skillIds||c.characterIds?.includes(seat.characterId))).map(c=>c.id));
   return def.cards.filter(c=>known.has(c.id)
     && (!c.themes?.length||c.themes.some(t=>s.themes.includes(t))));
@@ -35,7 +35,7 @@ function sourceOf(seat:FieldTripSeat|undefined,c:TripCardDef):string {
 }
 export function cardFor(r:FieldTripRun,slot:FieldTripCard,actor:FieldTripActor,c:TripCardDef,seat?:FieldTripSeat):FieldTripCard {
   return {...slot,actionId:c.id,kind:c.kind,name:c.name,description:c.description??'',cost:c.cost,gain:c.gain??0,effect:c.effect,
-    level:seat?.level,source:sourceOf(seat,c),priority:c.priority??0,speed:c.speed??actor.speed,
+    source:sourceOf(seat,c),priority:c.priority??0,speed:c.speed??actor.speed,
     retarget:c.target.retarget&&actor.side==='party',targets:targets(r,actor,slot.id,c),targetId:null,replacements:[]};
 }
 function emptySlot(r:FieldTripRun,a:FieldTripActor,index:number,rest:boolean):FieldTripCard {
@@ -87,7 +87,7 @@ export function dealHand(def:FieldTripDef,r:FieldTripRun):void {
     if(c){
       card.targets=targets(r,a,card.id,c);
       if(!card.targets.includes(card.targetId??''))card.targetId=pick(r,card.targets)??null;
-      if(!card.targetId){r.hand[i]=emptySlot(r,a,0,scene.goal.kind==='rest');continue;}
+      if(!card.targetId){r.hand[i]={...emptySlot(r,a,0,scene.goal.kind==='rest'),id:card.id};continue;}
     }
     choices(def,r,card);
   }

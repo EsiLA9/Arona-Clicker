@@ -82,7 +82,8 @@ export function resolveFieldRound(r:FieldTripRun,s:TripSceneDef,def:FieldTripDef
         const items=findItems(r,def,JSON.stringify([s.id,a.specId]),obj?.finds);
         if(items.length){(step.finds??=[]).push(...items);notes.push(...items.map(i=>'发现「'+i.name+'」 ×'+i.count));}}
     }
-    step.text=user.name+' · '+c.name+(target&&target!==user?' → '+target.name:'')+'：'+notes.join('，');
+    const recipient=actor(step.targetId);
+    step.text=user.name+' · '+c.name+(recipient&&recipient!==user?' → '+recipient.name:'')+'：'+notes.join('，');
     step.flowId=addLine(r,step.text);result.steps.push(step);
     if(!r.actors.some(a=>a.side==='party'&&!a.retired))break;
   }

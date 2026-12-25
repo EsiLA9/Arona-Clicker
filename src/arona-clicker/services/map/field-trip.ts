@@ -5,6 +5,16 @@ import {addLine,findItems,grantTrait,resolveFieldRound} from './field-trip-round
 export {chooseFieldTripTarget,chooseFieldTripCard} from './field-trip-hand';
 export {checkFieldTripSave} from './field-trip-save';
 
+// Local encounter values only. This never mutates VariantProgression or a saved character.
+export function fieldTripStats(values:readonly number[]) {
+  if(values.length!==6||values.some(v=>!Number.isSafeInteger(v)||v<0))throw Error('出发六维属性必须包含六个非负整数。');
+  const [body,strength,dex,sense,mind,social]=values.map(v=>Math.min(8,Math.floor(v/100)));
+  const pair=(a:number,b:number)=>Math.round((2*a+b)/3);
+  return {hp:[14,16,18,20,23,26,30,34,39][body],defense:[0,0,1,1,2,2,3,4,5][pair(body,strength)],
+    speed:[3,4,5,6,7,8,9,10,12][pair(dex,sense)],capacity:[6,7,8,9,10,11,12,14,16][pair(mind,body)],
+    sCost:[1,1,2,2,3,3,4,4,5][social],regen:[1,1,1,1,1,2,2,2,3][pair(mind,sense)]};
+}
+
 const kindDefaults:Record<TripUnitKind,[string,string,TripFinish,TripEffectKind[]]>={
   student:['生命','技力','击退',['伤害','护盾','治疗量']],enemy:['耐久','能量','击退',['伤害','观察力']],
   openable:['阻碍','机关余力','打开',['伤害','调查力','观察力']],information:['待查信息','处理余力','查明',['调查力','观察力']],
@@ -23,7 +33,8 @@ function enter(def:FieldTripDef,r:FieldTripRun,first:boolean):void{
     a.shield=a.weakness=0;a.traitUsed=false;
   }
   if(s.exercise){r.exerciseReturn=party.map(a=>({id:a.id,hp:a.hp,sCost:a.sCost}));
-    for(const a of party)if(!a.retired){a.hp=a.maxHp;a.sCost=Math.min(a.capacity,def.party.unit.sCost??0);}
+    for(const a of party)if(!a.retired){a.hp=a.maxHp;const stats=r.party.find(p=>p.characterId===a.specId)?.stats??def.party.stats;
+      a.sCost=Math.min(a.capacity,stats?fieldTripStats(stats).sCost:def.party.unit.sCost??0);}
   }else delete r.exerciseReturn;
   const objects=s.units.map(d=>({...makeActor(d.unit,JSON.stringify([s.id,d.id]),d.id,d.name,'opponent'),description:d.description}));
   r.actors=party.concat(objects);r.objective=s.objective;r.sceneName=s.name;r.round=1;r.hand=[];addLine(r,s.line,party.find(a=>!a.retired)?.name);
@@ -45,7 +56,11 @@ export function beginFieldTrip(def:FieldTripDef,mapId:string,runId:string,party:
   const loc=def.locations[0],s=loc?.scenes[0];if(!s)throw Error('这条路线没有可进入的地点。');
   const r:FieldTripRun={version:1,mapId,runId,party:structuredClone([...party]),seed,rngCursor:0,revision:0,step:0,status:'inProgress',phase:'ready',
     locationId:loc.id,locationName:loc.name,sceneId:s.id,sceneName:s.name,objective:s.objective,round:1,actors:[],hand:[],items:[],flow:[],lastRound:null,finds:[],outcomes:[]};
-  r.actors=party.map(p=>({...makeActor(def.party.unit,'party:'+p.characterId,p.characterId,p.name,'party'),portrait:p.portrait}));
+  r.actors=party.map(p=>{
+    const stats=p.stats??def.party.stats;
+    const unit=stats?{...def.party.unit,...fieldTripStats(stats)}:def.party.unit;
+    return {...makeActor(unit,'party:'+p.characterId,p.characterId,p.name,'party'),portrait:p.portrait};
+  });
   enter(def,r,true);return r;
 }
 export function advanceFieldTrip(def:FieldTripDef,run:FieldTripRun,revision:number):FieldTripRun{

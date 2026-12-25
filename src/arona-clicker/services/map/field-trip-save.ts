@@ -1,6 +1,6 @@
 import type { FieldTripDef } from '../../../data-services/contracts/field-trip';
 import type { FieldTripRun } from '../../contracts/map/field-trip';
-import { sceneAt, targets } from './field-trip-hand';
+import { partyCards, sceneAt, targets } from './field-trip-hand';
 
 const whole=(v:unknown,lo=0,hi=Number.MAX_SAFE_INTEGER)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=lo&&v<=hi;
 const text=(v:unknown):v is string=>typeof v==='string'&&v.length>0;
@@ -18,6 +18,7 @@ export function checkFieldTripSave(def:FieldTripDef,raw:unknown):FieldTripRun {
   const s=sceneAt(def,r);const loc=def.locations.find(l=>l.id===r.locationId)!;
   valid(r.phase!=='won'||s.goal.kind==='end','end');r.sceneName=s.name;r.locationName=loc.name;r.objective=s.objective;
   valid(Array.isArray(r.party)&&r.party.length>0&&r.party.length<=3&&r.party.every(p=>p&&text(p.characterId)&&text(p.variantId)&&text(p.name))&&unique(r.party.map(p=>p.characterId)),'party');
+  valid(r.party.every(p=>p.cards===undefined||Array.isArray(p.cards)&&unique(p.cards)&&p.cards.every(id=>def.cards.some(c=>c.id===id&&c.kind!=='intent'))),'party.cards');
   valid(Array.isArray(r.actors)&&r.actors.length===r.party.length+s.units.length&&unique(r.actors.map(a=>a.id)),'actors');
   for(const a of r.actors){
     const party=a.side==='party',seat=r.party.find(p=>p.characterId===a.specId);
@@ -32,7 +33,12 @@ export function checkFieldTripSave(def:FieldTripDef,raw:unknown):FieldTripRun {
     const a=r.actors.find(u=>u.id===c.ownerId),d=actionDefs.get(c.actionId);
     valid(a&&!a.retired&&typeof c.id==='string'&&[0,1].some(i=>c.id===JSON.stringify([r.runId,r.sceneId,r.round,a.id,i])),'hand.owner/slot');
     valid(d||c.kind==='wait'&&(c.actionId==='@wait'||c.actionId==='@rest'),'hand.'+c.id+'.actionId');
-    if(d){valid(d.kind===c.kind&&d.cost===c.cost&&(d.gain??0)===c.gain,'hand.'+c.id+'.cost');}
+    if(d){
+      const eligible=a.side==='party'?partyCards(def,s,r.party.find(p=>p.characterId===a.specId)!).some(x=>x.id===d.id)
+        :s.units.find(u=>u.id===a.specId)?.cardIds?.includes(d.id);
+      valid(eligible&&d.kind===c.kind&&d.cost===c.cost&&(d.gain??0)===c.gain,'hand.'+c.id+'.source/cost');
+      valid(c.retarget===(d.target.retarget&&a.side==='party')&&c.priority===(d.priority??0)&&c.speed===(d.speed??a.speed),'hand.'+c.id+'.plan');
+    }else valid(c.cost===0&&c.gain===1&&c.retarget===false&&c.ownerId===c.targetId,'hand.wait');
     const allowed=d?targets(r,a,c.id,d):[a.id];
     valid(c.targetId&&allowed.includes(c.targetId)&&Array.isArray(c.targets)&&c.targets.length===allowed.length&&allowed.every(t=>c.targets.includes(t)),'hand.'+c.id+'.target');
     valid(Array.isArray(c.replacements)&&c.replacements.every(x=>actionDefs.has(x.actionId)),'hand.replacements');
