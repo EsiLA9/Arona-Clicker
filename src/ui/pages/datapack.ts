@@ -11,7 +11,7 @@ import type {ToastService} from '../components/shared/toast';
 import type {PackConfigurationSession} from '../../arona-clicker/services/runtime/pack-configuration-session';
 import type {ImportExportService} from '../utilities/import-export';
 import type {createRuntimeUiHost} from '../../arona-clicker/runtime/runtime-ui-host';
-import type {DatapackWorkspaceSelection} from '../workspace/datapack-workspace-state';
+import {hasDatapackWorkspaceChanges,type DatapackWorkspaceSelection} from '../workspace/datapack-workspace-state';
 interface DatapackPagePort{
   root:HTMLElement;state():PanelState;owner():string;
   packs:ReturnType<typeof createRuntimeUiHost>['packs'];packConfiguration:PackConfigurationSession;
@@ -28,6 +28,7 @@ interface DatapackPagePort{
 export class DatapackPageOwner{
   private readonly positions=createNextScrollMemory<object>();
   constructor(private readonly port:DatapackPagePort){}
+  hasUnappliedDraft():boolean{const draft=this.port.state().datapackWorkspace;return Boolean(draft&&hasDatapackWorkspaceChanges(draft,this.port.packs.getPackConfiguration?.()));}
   mount(root:HTMLElement):()=>void{return bindNextDatapackPage(root,this.nextDatapackPorts());}
   bind(root:ParentNode):void{bindDatapackActions(this.datapackBindingPorts(),root);}
 datapackBindingPorts():DatapackBindingPorts {

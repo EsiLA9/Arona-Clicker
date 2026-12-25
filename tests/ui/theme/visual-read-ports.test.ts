@@ -28,12 +28,13 @@ it('binds theme actions without an application controller; editor denial does no
   root.innerHTML='<button data-theme-lab></button><button data-theme-float-close></button><button data-open-user-theme></button><button data-activate-group="blue"></button><button data-activate-custom-theme="custom"></button>';
   const close=vi.fn();root.querySelector<HTMLButtonElement>('[data-theme-float-close]')!.onclick=close;
   const editor=vi.fn<ThemeActionHost['applyEditorTheme']>().mockReturnValue(undefined);
+  let allowed=true;
   const host:ThemeActionHost={
-    root,commands:{activateTheme:vi.fn(()=>true),activateCustomTheme:vi.fn(()=>true),setEntityThemeSlot:vi.fn(()=>true)},
+    root,ownsAction:element=>allowed && root.contains(element),commands:{activateTheme:vi.fn(()=>true),activateCustomTheme:vi.fn(()=>true),setEntityThemeSlot:vi.fn(()=>true)},
     toast:{show:vi.fn()},openLab:vi.fn(),requestUserTheme:vi.fn(),applyEditorTheme:editor,
     refreshTheme:vi.fn(),clearServiceTheme:vi.fn(),scheduleRender:vi.fn()
   };
-  bindThemeActions(host);
+  bindThemeActions(host);bindThemeActions(host);
   const click=(selector:string)=>root.querySelector<HTMLButtonElement>(selector)!.click();
   click('[data-theme-lab]');expect(close).toHaveBeenCalledOnce();expect(host.openLab).toHaveBeenCalledOnce();
   click('[data-open-user-theme]');expect(host.requestUserTheme).toHaveBeenCalledWith(root.querySelector('[data-open-user-theme]'));
@@ -41,6 +42,7 @@ it('binds theme actions without an application controller; editor denial does no
   editor.mockReturnValue(true);click('[data-activate-group]');expect(host.refreshTheme).toHaveBeenCalledOnce();
   editor.mockReturnValue(undefined);click('[data-activate-custom-theme]');expect(host.commands.activateCustomTheme).toHaveBeenCalledWith('custom');
   expect(host.clearServiceTheme).toHaveBeenCalledOnce();expect(host.scheduleRender).toHaveBeenCalledOnce();
+  allowed=false;click('[data-activate-custom-theme]');click('[data-theme-lab]');expect(host.openLab).toHaveBeenCalledOnce();expect(host.scheduleRender).toHaveBeenCalledOnce();
 });
 
 it('invalid or rejected entity presentation selection never schedules a refresh',()=>{

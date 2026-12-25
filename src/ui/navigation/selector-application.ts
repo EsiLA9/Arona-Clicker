@@ -28,6 +28,17 @@ export interface SelectorApplicationPort{
 import { syncOuterBackground } from '../presentation/outer-background';
 import type { GamePagePreference } from '../workspace/game-page-contracts';
 
+/** The atlas entry policy belongs to selection, not to the HUD. */
+export function openWorldLines(ctrl:SelectorApplicationPort,visit:{mayLeave():boolean;closeLegacyWorkspace():void;project(render:()=>void):boolean;overview(id:string):void}):void {
+  const init=ctrl.game.state.activeInit;
+  if(!init||!visit.mayLeave())return;
+  visit.closeLegacyWorkspace();
+  if(ctrl.gamePagePreference==='next'){
+    ctrl.selectorPage.restoreInitSelection(init);
+    if(!visit.project(()=>renderInitSelect(ctrl)))renderInitSelect(ctrl);
+  }else visit.overview(init);
+}
+
 /** Init 选择界面模式：由当前流程决定（新建 vs 重启/重选），替代从 activeInit 推断。 */
 export function initSelectMode(ctrl: SelectorApplicationPort): InitSelectMode {
   return ctrl.game.state.activeInit || Object.keys(ctrl.game.state.initSnapshots ?? {}).length ? 'restart' : 'new';
