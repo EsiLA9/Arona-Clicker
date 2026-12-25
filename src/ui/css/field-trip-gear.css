@@ -1,0 +1,44 @@
+/* Fixed Gear definitions, presented like the Afterclass training panel, only on Next. */
+.trip-gear-console {
+  --gear-paper:var(--game-paper,#fff);
+  --gear-ink:var(--game-paper-ink,#294561);
+  --gear-muted:var(--game-paper-muted,#557592);
+  --gear-line:var(--game-line,#c3d8e6);
+  --gear-tint:color-mix(in srgb,#46bcf3 13%,var(--gear-paper));
+  display:grid;gap:16px;color:var(--gear-ink);font:600 .85rem/1.5 system-ui;padding:4px 10px 14px;
+}
+.trip-gear-console :is(.trip-gear-config,.trip-gear-list)>header{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:10px;padding:0 2px 6px;border-bottom:3px solid #ffe83f;font-size:15px}
+.trip-gear-console header small{color:var(--gear-muted);font-size:.76rem;font-weight:650}
+.trip-gear-choice{margin:0 0 8px;border:1px solid var(--gear-line);border-radius:7px;overflow:hidden;background:var(--gear-paper)}
+.trip-gear-choice[open]{border-color:#70c3e8}
+.trip-gear-summary{display:flex;align-items:center;gap:6px;padding:8px 6px;cursor:pointer;list-style:none;min-width:0}
+.trip-gear-summary::-webkit-details-marker{display:none}
+.trip-gear-summary::after{content:'›';font-size:18px;color:var(--gear-muted);margin-left:2px}
+.trip-gear-choice[open]>.trip-gear-summary::after{transform:rotate(90deg)}
+.trip-gear-choice[open]>.trip-gear-summary{background:var(--gear-tint)}
+.trip-gear-icon{flex:0 0 38px;width:38px;height:38px;display:grid;place-items:center;border-radius:7px;background:#e1f1fa;color:#257aa8}
+.trip-gear-icon svg{width:27px;height:27px}
+.trip-gear-icon[data-gear-kind=attack]{background:#ffeddb;color:#ae6519}
+.trip-gear-icon[data-gear-kind=special]{background:#eae0fa;color:#7950b7}
+.trip-gear-summary>span:nth-child(2){flex:1;min-width:0}
+.trip-gear-summary small,.trip-gear-summary strong,.trip-gear-owned small,.trip-gear-owned strong{display:block;overflow-wrap:anywhere}
+.trip-gear-summary small,.trip-gear-owned small{color:var(--gear-muted);font-size:.72rem}
+.trip-gear-slot-status{font-size:.67rem;font-weight:800;color:#1478a7;padding:2px 4px;border-radius:4px;background:#d5f3ff;max-width:64px;line-height:1.3;text-align:center;flex:none}
+.trip-gear-edit{padding:8px 9px 10px}
+.trip-gear-desc{margin:0 0 8px;line-height:1.45;color:var(--gear-muted)}
+.trip-gear-links small{display:block;font-size:.74rem;color:var(--gear-muted);margin-bottom:4px}
+.trip-gear-links>div{display:flex;gap:4px;flex-wrap:wrap}
+.trip-gear-links b{padding:2px 6px;border-radius:5px;background:#d5f3ff;color:#17618e;font-size:.75rem}
+.trip-gear-edit .gear-slot{padding:8px 0 0;border:0;background:none;border-radius:0}
+.trip-gear-edit .gear-slot-head{display:none}
+.trip-gear-edit .gear-slot-level{color:var(--gear-ink)}
+.trip-gear-edit .gear-slot-empty small,.trip-gear-edit .gear-reason,.trip-gear-edit .gear-slot-level small{color:var(--gear-muted)}
+.trip-gear-edit .gear-slot .primary-button{padding:.45rem .65rem;border:0;border-radius:7px;min-height:32px;background:#ffe83f;color:#294561;font-weight:850;font-size:.82rem;box-shadow:none;cursor:pointer}
+.trip-gear-edit .gear-exp-bar{background:var(--gear-line);border-radius:4px}
+.trip-gear-edit .gear-exp-bar span{background:#46bcf3}
+.trip-gear-edit .gear-material{padding:4px 6px;border-radius:5px;color:var(--gear-ink);border-color:var(--gear-line);background:var(--gear-tint)}
+.trip-gear-console :is(button,summary):focus-visible{outline:2px solid #46bcf3;outline-offset:-1px}
+.trip-gear-owned{display:flex;align-items:flex-start;gap:8px;padding:9px;margin-bottom:7px;border:1px solid var(--gear-line);border-radius:8px;background:linear-gradient(115deg,var(--gear-tint),var(--gear-paper))}
+.trip-gear-owned div{min-width:0;flex:1}
+.trip-gear-owned small{margin-top:3px}
+.trip-gear-empty{color:var(--gear-muted);font-size:.8rem;text-align:center;margin:14px 0}

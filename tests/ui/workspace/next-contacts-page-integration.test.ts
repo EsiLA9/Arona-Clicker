@@ -78,7 +78,9 @@ describe('Next contacts actual Play',()=>{
       expect(contactScroll().scrollTop).toBe(77);
       game.storyService.resetPlayback();ui.refreshChatPanel();
       click('[data-next-character-inspect]');
-      expect(ui.gamePageRenderer).toBe('legacy');
+      expect(ui.gamePageRenderer).toBe('next');
+      expect(resolveAppRoute(ui.panelState)).toEqual({kind:'character',variantId:'Shiroko'});
+      expect(q('[data-next-training-page]').querySelectorAll('.training-layout>.next-area-column')).toHaveLength(3);
       click('[data-character-workspace-leave]');
       expect(ui.gamePageRenderer).toBe('next');expect(q('[data-next-contact-thread]').dataset.nextContactThread).toBe('Shiroko');
       expect(summaryScroll().scrollTop).toBe(249);

@@ -2,6 +2,7 @@ import { refreshMountedFieldTrip } from '../pages/field-trip-interaction';
 import { renderFieldTripPage } from '../components/map/field-trip-page';
 import { renderNextStoryWorkspace,refreshNextStoryWorkspace } from '../components/story/next-story-workspace';
 import { buildNextAreaModel } from '../components/world/next-area-model';
+import { renderNextTrainingPage,refreshNextTrainingPage } from '../components/character/next-training-page';
 import { renderNextContactRegions } from '../components/character/next-contacts-page';
 import { renderNextSettingsPage,refreshNextSettingsPage } from '../components/settings/next-settings-page';
 import { renderNextDatapackPage,refreshNextDatapackPage } from '../components/shared/next-datapack-page';
@@ -47,4 +48,5 @@ export const gamePageRenderers: GamePageRegistry = {
   game:areaPage,
   area:areaPage,
   contacts:areaPage,
+  character:{render:renderNextTrainingPage,refresh:refreshNextTrainingPage,supports:(state,route)=>route.kind==='character'&&state.workspace?.type==='character'&&state.workspace.mode==='training'},
 };

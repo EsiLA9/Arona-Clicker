@@ -153,12 +153,12 @@ export class CharacterPageOwner {
     };
     const route={kind:'character',variantId} as const;
     if(!(current?.type==='character'?p.replace(route):p.enter(route)))return false;
-    state.workspace={type:'character',variantId,conversationVariantId:variantId,returnContext:state.workspaceNavigation?.returnTo??returnContext};
+    state.workspace={type:'character',variantId,conversationVariantId:variantId,returnContext:state.workspaceNavigation?.returnTo??returnContext, ...(current?.type==='contacts'&&p.isNextPlay()?{mode:'training' as const}:{})};
     state.selectedVariantId=variantId;state.conversationVariantId=variantId;return true;
   }
   private nextContacts():boolean{return this.port.isNextPlay()&&this.port.state().workspace?.type==='contacts';}
   refresh(id:string):boolean {
-    if(this.nextContacts())return this.port.refreshNext(id);
+    if(this.nextContacts()||this.port.root.querySelector<HTMLElement>('[data-next-training-page]')?.dataset.characterVariant===id)return this.port.refreshNext(id);
     const entries=this.port.visibleCharacterColumns().filter(({root})=>root.dataset.columnBinding===id&&!!root.querySelector('[data-character-owner]'));
     return entries.length>0&&this.port.refreshColumns(entries);
   }

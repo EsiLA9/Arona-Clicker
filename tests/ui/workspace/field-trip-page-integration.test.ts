@@ -159,6 +159,19 @@ it('the existing character details can enter shared cultivation, show actual sou
     click('[data-character-pane="training"]');
     const seat=game.mapRun.getFieldTripParty(RUINS_TRIP_ID).find(row=>row.variantId==='Shiroko')!;
     const cardMarkup=q('.trip-browse');
+    const training=q('[data-next-training-page]');
+    expect(ui.gamePageRenderer).toBe('next');
+    expect(training.querySelectorAll('.training-layout>.next-area-column')).toHaveLength(3);
+    expect(training.querySelectorAll('.training-attribute-list [data-stat]')).toHaveLength(6);
+    expect(training.textContent).toContain('本次路线的基础模板');
+    const filter=q<HTMLSelectElement>('[data-training-kind-filter]');
+    const size=q<HTMLInputElement>('input[name="training-card-size"][value="large"]');
+    filter.value='skill';size.checked=true;
+    ui.render();
+    expect(q('[data-next-training-page]')).toBe(training);
+    expect(q('[data-training-kind-filter]')).toBe(filter);
+    expect(filter.value).toBe('skill');
+    expect(size.checked).toBe(true);
     expect(cardMarkup.querySelectorAll('.trip-browse-tile').length).toBe(seat.cards!.length);
     expect(cardMarkup.textContent).toContain('普通行动');
     expect(cardMarkup.querySelectorAll('.trip-card-face .trip-card-effect').length).toBeGreaterThan(0);
@@ -227,4 +240,33 @@ it('loads one lazy encounter surface before the Spot route, and a programmatic c
     c.click('[data-trip-start]');
     expect(c.game.mapRun.getFieldTrip()).not.toBeNull();
   }finally{c.clean();}
+});
+
+it('Next training uses actual gear slots, charges real materials and the departure reads the equipped card source',()=>{
+  const {game,ui,q,click,clean}=setup();
+  try{
+    const variantId='Shiroko',slot=game.gearSystem.viewOf(game.state,variantId).find(row=>row.gearId==='base:gear:attack-hat')!;
+    expect(slot).toBeTruthy();expect(slot.equipped).toBe(false);
+    const seat=()=>game.mapRun.getFieldTripParty(RUINS_TRIP_ID,variantId).find(row=>row.variantId===variantId)!;
+    expect(seat().cards).not.toContain('quick-shot');
+    for(const line of slot.equipCost)game.mutations.addItem(line.itemId,line.amount);
+    expect(ui.openCharacterWorkspace(variantId)).toBe(true);ui.render();
+    click('[data-character-pane="training"]');
+    const gear=()=>q('.trip-gear-console');
+    expect(gear().querySelectorAll('.trip-gear-choice')).toHaveLength(game.gearSystem.slotsOf(variantId).length);
+    expect(gear().textContent).toContain('装配后提供行动来源');
+    const detail=gear().querySelector<HTMLDetailsElement>('[data-ui-key="gear:'+slot.slotIndex+'"]')!;
+    detail.open=true;
+    const equip=gear().querySelector<HTMLButtonElement>('[data-gear-equip="'+slot.slotIndex+'"]')!;
+    expect(equip.disabled).toBe(false);
+    const costs=slot.equipCost.map(line=>[line.itemId,game.state.inventory[line.itemId]??0,line.amount] as const);
+    equip.click();
+    expect(game.gearSystem.viewOf(game.state,variantId).find(row=>row.slotIndex===slot.slotIndex)?.equipped).toBe(true);
+    for(const [id,owned,amount] of costs)expect(game.state.inventory[id]??0).toBe(owned-amount);
+    expect(gear().querySelector('.trip-gear-owned')?.textContent).toContain(slot.gearName);
+    expect(gear().querySelector<HTMLDetailsElement>('[data-ui-key="gear:'+slot.slotIndex+'"]')?.open).toBe(true);
+    expect(seat().cards).toContain('quick-shot');
+    expect(seat().sources?.['quick-shot']).toContain(slot.gearName);
+    expect(q('.trip-browse').textContent).toContain('快速射击');
+  }finally{clean();}
 });
