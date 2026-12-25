@@ -51,6 +51,12 @@ it('free Base recruitment and the actual terminal supply a real three-student Ne
     expect(resolveAppRoute(ui.panelState)).toEqual({kind:'map-entry',mapId:RUINS_TRIP_ID});
     expect(game.mapRun.getFieldTrip()).toBeNull();
     expect(root.querySelectorAll('[data-trip-seat-list] [data-trip-select][aria-pressed="true"]')).toHaveLength(3);
+    const roster=q('[data-trip-seat-list]'),summary=q('[data-trip-selected-list]');
+    expect(summary.querySelector('button')).toBeNull();
+    const first=roster.querySelector<HTMLButtonElement>('[data-trip-select]')!;
+    first.click();expect(q('[data-trip-selected-count]').textContent).toBe('2/3');
+    expect(q('[data-trip-seat-list]')).toBe(roster);
+    first.click();expect(q('[data-trip-selected-count]').textContent).toBe('3/3');
     click('[data-trip-start]');
     const run=game.mapRun.getFieldTrip()!;
     expect(run.party.map(seat=>seat.characterId)).toEqual(expect.arrayContaining(['hoshino','serika','shiroko']));
@@ -63,6 +69,17 @@ it('free Base recruitment and the actual terminal supply a real three-student Ne
     // No fake time or simulated battle is used by the UI; skip merely finishes the presentation.
     vi.spyOn(window,'matchMedia').mockReturnValue({matches:true} as MediaQueryList);
     const flow=q('[data-trip-flow]');
+    const speaker=run.party.find(x=>x.name===run.flow[0].speaker)!;
+    expect(q('[data-flow-entry-key]').dataset.storySpeakerVariant).toBe(speaker.variantId);
+    if(speaker.portrait)expect(q('[data-flow-entry-key] .chat-avatar img').getAttribute('src')).toBe(speaker.portrait);
+    expect(q('.trip-tags').textContent).toContain('探索');
+    expect(q('.trip-scene').textContent).toContain('打开铁门');
+    expect(q('[data-trip-card] .trip-card-art svg')).toBeTruthy();
+    expect(q('[data-trip-items]').hidden).toBe(true);
+    click('[data-trip-items-toggle]');expect(q('[data-trip-items]').hidden).toBe(false);
+    expect(q('[data-trip-items-toggle]').getAttribute('aria-expanded')).toBe('true');
+    click('[data-trip-items-close]');expect(q('[data-trip-items]').hidden).toBe(true);
+    expect(game.mapRun.getFieldTrip()).toEqual(run);
     click('[data-trip-click]');
     expect(game.mapRun.getFieldTrip()?.step).toBe(run.step+1);
     expect(q('[data-trip-flow]')).toBe(flow);

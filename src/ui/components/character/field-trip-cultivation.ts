@@ -12,7 +12,7 @@ export function renderFieldTripCultivation(ctx:UIContext,variantId:string):strin
   if(!seat)return '<p>此形态当前未持有或不可培养；其他角色服务保持原样。</p>';
   const cards=map.fieldTrip.cards.filter(card=>seat.cards?.includes(card.id));
   const groups=[{kind:'normal',name:'普通行动'},{kind:'skill',name:'技能行动'}] as const;
-  return `<section class="trip-browse"><p>这里显示当前形态自己拥有的行动来源。出发依学生选择，同一学生不会重复编入，实际卡牌以出发形态为准。普通行动按现场主题和合法目标选择，技能需要足够技力。</p>${groups.map(group=>{
+  return `<section class="trip-browse"><p>当前形态的可用行动 · 点击卡牌查看来源、效果与适用场景。</p>${groups.map(group=>{
     const rows=cards.filter(card=>card.kind===group.kind);
     return `<h4>${group.name} <small>${rows.length}</small></h4><div class="trip-browse-grid">${rows.map(card=>{
       const source=seat.sources?.[card.id]??'已声明来源';

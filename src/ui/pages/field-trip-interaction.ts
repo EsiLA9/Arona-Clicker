@@ -21,27 +21,93 @@ const sourceSlot=(card:HTMLElement|null)=>card?.closest<HTMLElement>('.trip-card
 function animationPreference(){
   try{return localStorage.getItem('acprogram.trip-motion.v1')!=='off';}catch{return true;}
 }
-/** The guide is only screen geometry; every landing still obtains its own formal validation. */
+/** Only screen geometry; landing still obtains formal validation. */
+type Point={x:number;y:number};
+type Frame=Point&{w:number;h:number;angle:number};
+type Curve=[Point,Point,Point,Point];
+const GUIDE_RADIUS=14;
+function visualTarget(node:HTMLElement):HTMLElement{
+  return child(node,'.trip-actor-body')??node;
+}
+function frame(node:HTMLElement):Frame{
+  node=visualTarget(node);
+  const r=node.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+  const transform=node.ownerDocument.defaultView?.getComputedStyle(node).transform;
+  if(transform?.startsWith('matrix(')&&node.offsetWidth&&node.offsetHeight){
+    const [a,b,c,d]=transform.slice(7,-1).split(',').map(Number);
+    return {x,y,w:node.offsetWidth*Math.hypot(a,b),h:node.offsetHeight*Math.hypot(c,d),angle:Math.atan2(b,a)};
+  }
+  return {x,y,w:r.width,h:r.height,angle:0};
+}
+function edge(f:Frame,dx:number,dy:number,gap=0):Point{
+  const c=Math.cos(f.angle),s=Math.sin(f.angle);
+  const u=dx*c+dy*s,v=-dx*s+dy*c;
+  const reach=Math.min(f.w/2/Math.max(Math.abs(u),1e-9),f.h/2/Math.max(Math.abs(v),1e-9))+gap;
+  return {x:f.x+dx*reach,y:f.y+dy*reach};
+}
+function guideCurve(a:Frame,b:Frame,locked:boolean):Curve|null{
+  if(![a.x,a.y,b.x,b.y].every(Number.isFinite))return null;
+  if(locked){
+    const sameSide=(a.x<innerWidth/2)===(b.x<innerWidth/2);
+    const side=sameSide?(a.x<innerWidth/2?1:-1):(b.x>=a.x?1:-1),endSide=sameSide?side:-side;
+    const start=edge(a,side,0,GUIDE_RADIUS),end=edge(b,endSide,0,GUIDE_RADIUS);
+    const span=Math.hypot(end.x-start.x,end.y-start.y);
+    const reach=sameSide?Math.min(115,36+span*.2):Math.min(320,span*.36);
+    const lift=sameSide?0:Math.min(64,span*.09,Math.max(0,Math.min(start.y,end.y)-20));
+    return [start,{x:start.x+side*reach,y:start.y-lift},{x:end.x+endSide*reach,y:end.y-lift},end];
+  }
+  const dx=b.x-a.x,dy=b.y-a.y,span=Math.hypot(dx,dy);
+  if(!span)return null;
+  const ux=dx/span,uy=dy/span,start=edge(a,ux,uy),end=edge(b,-ux,-uy);
+  const gap=(end.x-start.x)*ux+(end.y-start.y)*uy;
+  if(gap<=2*GUIDE_RADIUS)return null;
+  const p={x:start.x+ux*GUIDE_RADIUS,y:start.y+uy*GUIDE_RADIUS};
+  const q={x:end.x-ux*GUIDE_RADIUS,y:end.y-uy*GUIDE_RADIUS};
+  const length=gap-2*GUIDE_RADIUS,reach=length/3,sag=Math.min(36,length*.13)*Math.abs(ux);
+  return [p,{x:p.x+ux*reach,y:p.y+uy*reach+sag},{x:q.x-ux*reach,y:q.y-uy*reach+sag},q];
+}
+function sampleCurve([a,b,c,d]:Curve,t:number):Point{
+  const u=1-t,axis=(k:'x'|'y')=>u*u*u*a[k]+3*u*u*t*b[k]+3*u*t*t*c[k]+t*t*t*d[k];
+  return {x:axis('x'),y:axis('y')};
+}
+type GuidePaint=(phase:number)=>void;
+const guidePaints=new WeakMap<SVGSVGElement,GuidePaint>();
 function createGuide(doc:Document,hover=false):SVGSVGElement {
   const guide=doc.createElementNS('http://www.w3.org/2000/svg','svg');
   guide.setAttribute('class','trip-guide'+(hover?' trip-guide-hover':''));
-  guide.innerHTML='<path class="track"/><path class="back"/><path class="front"/>';
+  guide.setAttribute('aria-hidden','true');
+  guide.innerHTML='<path class="back"/><path class="front"/>';
   doc.body.append(guide);
+  const window=doc.defaultView;
+  if(window&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+    const tick=(time:number)=>{if(!guide.isConnected)return;guidePaints.get(guide)?.((time*.075)%23);window.requestAnimationFrame(tick);};
+    window.requestAnimationFrame(tick);
+  }
   return guide;
 }
-function drawGuide(guide:SVGSVGElement,x:number,y:number,u:number,v:number):void {
-  const qx=(x+u)/2,qy=(y+v)/2-25;
-  guide.querySelector('.track')?.setAttribute('d',`M${x} ${y} Q${qx} ${qy} ${u} ${v}`);
-  const count=Math.max(1,Math.floor(Math.hypot(u-x,v-y)/15)),marks:string[]=[];
-  for(let i=1;i<=count;i++){
-    const t=i/(count+1),a=1-t;
-    const px=a*a*x+2*a*t*qx+t*t*u,py=a*a*y+2*a*t*qy+t*t*v;
-    const dx=a*(qx-x)+t*(u-qx),dy=a*(qy-y)+t*(v-qy);
-    const distance=Math.hypot(dx,dy)||1,tx=dx/distance,ty=dy/distance,nx=-ty,ny=tx;
-    marks.push(`M${px-5*tx+6*nx} ${py-5*ty+6*ny} L${px+3*tx} ${py+3*ty} L${px-5*tx-6*nx} ${py-5*ty-6*ny}`);
-  }
-  guide.querySelector('.back')?.setAttribute('d',marks.join(' '));
-  guide.querySelector('.front')?.setAttribute('d',marks.join(' '));
+function drawGuide(guide:SVGSVGElement,a:Frame,b:Frame,locked:boolean):void {
+  const curve=guideCurve(a,b,locked);
+  guide.classList.toggle('trip-guide-locked',locked);
+  const points=curve?Array.from({length:33},(_,i)=>sampleCurve(curve,i/32)):[];
+  const distances=[0];
+  for(let i=1;i<points.length;i++)distances.push(distances[i-1]+Math.hypot(points[i].x-points[i-1].x,points[i].y-points[i-1].y));
+  const front=guide.querySelector('.front'),back=guide.querySelector('.back');
+  const paint:GuidePaint=phase=>{
+    const marks:string[]=[],length=distances.at(-1)??0;
+    let index=1;
+    for(let at=phase+1;at<length-1;at+=23){
+      while(index<distances.length-1&&distances[index]<at)index++;
+      const start=points[index-1],end=points[index],distance=distances[index]-distances[index-1];
+      if(!distance)continue;
+      const t=(at-distances[index-1])/distance,ux=(end.x-start.x)/distance,uy=(end.y-start.y)/distance;
+      const x=start.x+t*(end.x-start.x),y=start.y+t*(end.y-start.y);
+      const scale=Math.min(1,(at+2)/7,(length-at+2)/7),dx=6*scale,dy=8*scale;
+      if(scale<.35)continue;
+      marks.push(`M${x-ux*dx-uy*dy} ${y-uy*dx+ux*dy} L${x+ux*dx} ${y+uy*dx} L${x-ux*dx+uy*dy} ${y-uy*dx-ux*dy}`);
+    }
+    const path=marks.join(' ');front?.setAttribute('d',path);back?.setAttribute('d',path);
+  };
+  guidePaints.set(guide,paint);paint((performance.now()*.075)%23);
 }
 interface TripPagePort {
   root:HTMLElement;loadStyles():Promise<void>|undefined;worldGeneration():string;context():UIContext;state():PanelState;commands:Commands;
@@ -52,7 +118,7 @@ interface TripPagePort {
 }
 interface AimDrag {
   pointerId:number;x:number;y:number;origin:HTMLElement;card:FieldTripCard;revision:number;runId:string;
-  ghost?:HTMLElement;guide?:SVGSVGElement;destination?:string;swap?:boolean;
+  ghost?:HTMLElement;guide?:SVGSVGElement;ghostSide?:number;destination?:string;swap?:boolean;
 }
 interface Playback { generation:number; final:FieldTripRun; cancel:()=>void; }
 
@@ -189,7 +255,7 @@ export class FieldTripInteraction {
     const selectors=['[data-next-hud-title]','[data-trip-objective]','[data-trip-party]','[data-trip-opponents]','[data-trip-item-list]','[data-trip-controls]'];
     this.patch(root,renderFieldTripRun(ctx,run,false),selectors);
     if(changedFlow){
-      const entries=tripFlowEntries(run);
+      const entries=tripFlowEntries(ctx,run);
       // A normal round only appends; a genuinely replaced history still reconciles by persisted entry identity.
       if(oldKeys.every((key,index)=>entries[index]?.instanceKey===key)){
         feed.insertAdjacentHTML('beforeend',renderFlowEntries(ctx,entries.slice(oldKeys.length)));
@@ -203,6 +269,8 @@ export class FieldTripInteraction {
     for(const {node,top} of scrollPositions)if(node?.isConnected)node.scrollTop=top;
     if(changedFlow&&feed.isConnected)this.scroll.restore(feed,{mode:'anchor',streamKey:run.runId,follow:true});
     this.updateMotionLabel();
+    const items=child(root,'[data-trip-items]');
+    child(root,'[data-trip-controls] [data-trip-items-toggle]')?.setAttribute('aria-expanded',String(!!items&&!items.hidden));
     if(this.selectedCard&&!run.hand.some(card=>card.id===this.selectedCard))this.selectedCard=null;
     if(this.selectedCard)this.expand(this.selectedCard);
     if(this.swapCard && (this.swapCard.revision!==run.revision||this.swapCard.runId!==run.runId))this.closeSwap();
@@ -227,7 +295,7 @@ export class FieldTripInteraction {
         this.commitAim(run,card,to);return;
       }
     }
-    if(root?.hasAttribute('data-trip-style-loading')&&target?.closest('.trip-layout'))return;
+    if(root?.hasAttribute('data-trip-style-loading')&&target?.closest('.trip-layout,.trip-briefing-stage'))return;
     if(!root||!target||!root.contains(target)){
       if(!this.aim&&!this.busy)this.collapse();
       return;
@@ -298,9 +366,12 @@ export class FieldTripInteraction {
       });
       return;
     }
-    if(target.matches('[data-trip-items-toggle]')){
+    if(target.matches('[data-trip-items-toggle],[data-trip-items-close]')){
       const panel=child(root,'[data-trip-items]')!;
-      panel.hidden=!panel.hidden;child(root,'[data-trip-controls] [data-trip-items-toggle]')?.setAttribute('aria-expanded',String(!panel.hidden));return;
+      const open=target.matches('[data-trip-items-toggle]')&&panel.hidden;
+      if(open){this.closeSwap();this.collapse();this.clearTargets();}
+      panel.hidden=!open;
+      child(root,'[data-trip-controls] [data-trip-items-toggle]')?.setAttribute('aria-expanded',String(open));return;
     }
     if(target.hasAttribute('data-trip-swap-cancel')){this.closeSwap();return;}
     if(target.hasAttribute('data-trip-swap-choice')){
@@ -340,11 +411,15 @@ export class FieldTripInteraction {
     if(!this.selectedCard||!this.mounted)return;
     const card=selection(this.mounted,'tripCard',this.selectedCard),slot=sourceSlot(card);
     if(!card||!slot)return;
-    const rect=slot.getBoundingClientRect(),right=!!slot.closest('.trip-actor--opponent');
-    const x=Math.min(innerWidth-230,Math.max(8,right?rect.right-218:rect.left));
-    // Positioning in the viewport allows detail to escape scroll clipping without a second card DOM.
-    const y=Math.max(8,Math.min(rect.top,innerHeight-12-card.offsetHeight));
-    card.style.left=x+'px';card.style.top=y+'px';
+    const r=slot.getBoundingClientRect(),pane=slot.closest('.trip-side-scroll')?.getBoundingClientRect();
+    if(pane?.width&&(r.bottom<pane.top||r.top>pane.bottom||r.right<pane.left||r.left>pane.right)){this.collapse();return;}
+    // Position within the full rotated envelope, anchored at the compact slot.
+    const w=card.offsetWidth||218,h=card.offsetHeight||245,tilt=2.4*Math.PI/180;
+    const outerW=w*Math.cos(tilt)+h*Math.sin(tilt),outerH=h*Math.cos(tilt)+w*Math.sin(tilt);
+    const fit=(anchor:number,extent:number,limit:number)=>extent+16>limit?limit/2:Math.min(Math.max(anchor,8+extent/2),limit-8-extent/2);
+    const ratio=window.devicePixelRatio||1,align=(v:number)=>Math.round(v*ratio)/ratio;
+    card.style.left=align(fit(r.left+r.width/2,outerW,innerWidth)-w/2)+'px';
+    card.style.top=align(fit(r.top+r.height/2,outerH,innerHeight)-h/2)+'px';
   }
   private collapse():void{
     if(this.selectedCard&&this.mounted){
@@ -361,7 +436,10 @@ export class FieldTripInteraction {
     if(buff&&!buff.contains(event.relatedTarget as Node|null)){
       this.clearBuffTip();
       const tip=buff.ownerDocument.createElement('div');
-      tip.className='trip-buff-float';tip.textContent=buff.dataset.tripBuffTip??'';
+      tip.className='trip-buff-float';
+      const [title,...details]=(buff.dataset.tripBuffTip??'').split(' · ');
+      const strong=buff.ownerDocument.createElement('strong');strong.textContent=title;tip.append(strong);
+      if(details.length)tip.append(details.join(' · '));
       const rect=buff.getBoundingClientRect();buff.ownerDocument.body.append(tip);
       tip.style.left=Math.max(8,Math.min(rect.left,innerWidth-tip.offsetWidth-8))+'px';tip.style.top=Math.min(rect.bottom+7,innerHeight-tip.offsetHeight-8)+'px';
       this.buffTip=tip;
@@ -388,9 +466,7 @@ export class FieldTripInteraction {
     if(!root||!id||id===card.id||id===card.ownerId)return;
     const target=selection(root,'tripActor',id)??selection(root,'tripCard',id);
     if(!target)return;
-    const a=source.getBoundingClientRect(),b=target.getBoundingClientRect();
-    const x=a.left+a.width/2,y=a.top+a.height/2,u=b.left+b.width/2,v=b.top+b.height/2;
-    const guide=createGuide(root.ownerDocument,true);drawGuide(guide,x,y,u,v);this.hoverGuide=guide;
+    const guide=createGuide(root.ownerDocument,true);drawGuide(guide,frame(source),frame(target),true);this.hoverGuide=guide;
   }
   private showTargets(card:FieldTripCard,hit?:string):void{
     const root=this.mounted;if(!root)return;
@@ -413,15 +489,21 @@ export class FieldTripInteraction {
     if(!drag||!root||drag.pointerId!==event.pointerId)return;
     if(!drag.ghost&&Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<6)return;
     if(!drag.ghost){
-      this.expand(drag.card.id);
+      if(this.selectedCard!==drag.card.id)this.collapse();
       const ghost=root.ownerDocument.createElement('div');ghost.className='trip-ghost';
+      ghost.setAttribute('aria-hidden','true');
+      const tilt=root.ownerDocument.defaultView?.getComputedStyle(drag.origin).getPropertyValue('--trip-tilt');
+      if(tilt?.trim())ghost.style.setProperty('--trip-tilt',tilt);
       ghost.innerHTML=drag.origin.querySelector('.trip-card-face')?.outerHTML??'';
-      root.ownerDocument.body.append(ghost);drag.ghost=ghost;
+      root.ownerDocument.body.append(ghost);drag.ghost=ghost;drag.ghostSide=drag.x<innerWidth/2?1:-1;
       drag.origin.style.opacity='.8';
       drag.guide=createGuide(root.ownerDocument);
     }
     event.preventDefault();
-    drag.ghost.style.left=event.clientX-46+'px';drag.ghost.style.top=event.clientY-61+'px';
+    const clamp=(v:number,size:number,limit:number)=>Math.min(Math.max(8,v),Math.max(8,limit-size-8));
+    const w=drag.ghost.offsetWidth||98,h=drag.ghost.offsetHeight||120;
+    drag.ghost.style.left=clamp(drag.ghostSide===1?event.clientX+13:event.clientX-13-w,w,innerWidth)+'px';
+    drag.ghost.style.top=clamp(event.clientY-h/2,h,innerHeight)+'px';
     const underneath=root.ownerDocument.elementFromPoint(event.clientX,event.clientY);
     const target=underneath?.closest<HTMLElement>('[data-trip-actor],[data-trip-card]');
     const id=target?.dataset.tripCard??target?.dataset.tripActor;
@@ -429,12 +511,11 @@ export class FieldTripInteraction {
     drag.swap=!!underneath?.closest('[data-trip-click]')&&drag.card.replacements.length>0;
     this.showTargets(drag.card,drag.destination);
     child(root,'[data-trip-click]')?.setAttribute('data-swap-hit',String(drag.swap));
-    const source=(sourceSlot(drag.origin)??drag.origin).getBoundingClientRect(),sx=source.left+source.width/2,sy=source.top+source.height/2;
-    const hit=drag.destination?selection(root,'tripActor',drag.destination)??selection(root,'tripCard',drag.destination):null;
-    const rect=hit?.getBoundingClientRect(),ex=rect?rect.left+rect.width/2:event.clientX,ey=rect?rect.top+rect.height/2:event.clientY;
+    const hit=drag.swap?child(root,'[data-trip-click]'):drag.destination?selection(root,'tripActor',drag.destination)??selection(root,'tripCard',drag.destination):null;
+    drag.ghost.classList.toggle('trip-ghost-locked',!!hit);
     const hidden=drag.destination===drag.card.ownerId||drag.destination===drag.card.id;
     drag.guide!.style.display=hidden?'none':'';
-    drawGuide(drag.guide!,sx,sy,ex,ey);
+    if(!hidden)drawGuide(drag.guide!,frame(drag.origin),frame(hit??drag.ghost),!!hit);
   }
   private pointerUp(event:PointerEvent):void{
     const drag=this.aim;if(!drag||event.pointerId!==drag.pointerId)return;
@@ -446,7 +527,7 @@ export class FieldTripInteraction {
     if(!current||current.runId!==drag.runId||current.revision!==drag.revision)return;
     const card=current.hand.find(c=>c.id===drag.card.id);
     if(!card)return;
-    if(swap&&card.replacements.length){this.openSwap(current,card);return;}
+    if(swap&&card.replacements.length){this.collapse();this.openSwap(current,card);return;}
     if(id&&card.retarget&&card.targets.includes(id))this.commitAim(current,card,id);
   }
   private commitAim(run:FieldTripRun,card:FieldTripCard,id:string):void{
@@ -466,14 +547,18 @@ export class FieldTripInteraction {
     const root=this.mounted;if(!root)return;
     const target=selection(root,'tripActor',id)??selection(root,'tripCard',id);
     if(!target)return;
-    target.classList.add('trip-feedback');
-    target.addEventListener('animationend',()=>target.classList.remove('trip-feedback'),{once:true});
+    const surface=visualTarget(target);
+    surface.classList.add('trip-feedback');
+    surface.addEventListener('animationend',()=>surface.classList.remove('trip-feedback'),{once:true});
   }
   private openSwap(run:FieldTripRun,card:FieldTripCard):void{
     const panel=this.mounted&&child(this.mounted,'[data-trip-swap]');if(!panel)return;
     const ctx=this.port.context(),e=ctx.escapeHtml;
     this.swapCard={runId:run.runId,revision:run.revision,cardId:card.id};
-    panel.innerHTML=`<header>选择普通牌 <button type="button" data-trip-swap-cancel>×</button></header><p>当前行动：${e(card.name)} · 换牌不会消耗技力</p><div class="trip-swap-list">${card.replacements.map(choice=>`<button type="button" data-trip-swap-choice="${e(choice.actionId)}" title="${e(choice.description)}">${renderTripCardFace(ctx,{...choice,kind:'normal'},choice.waste?'可能无收益':'可使用')}</button>`).join('')}</div>`;
+    const items=child(this.mounted!,'[data-trip-items]');if(items)items.hidden=true;
+    child(this.mounted!,'[data-trip-controls] [data-trip-items-toggle]')?.setAttribute('aria-expanded','false');
+    const definitions=ctx.game.registry.maps.get(run.mapId)?.fieldTrip?.cards??[];
+    panel.innerHTML=`<header>选择普通牌 <button type="button" data-trip-swap-cancel aria-label="关闭">×</button></header><p>当前行动：${e(card.name)} · 换牌不会消耗技力</p><div class="trip-swap-list">${card.replacements.map(choice=>`<button type="button" data-trip-swap-choice="${e(choice.actionId)}" title="${e(choice.description)}">${renderTripCardFace(ctx,{...choice,kind:'normal',effect:definitions.find(def=>def.id===choice.actionId)?.effect},choice.waste?'可能无收益':'可使用')}</button>`).join('')}</div>`;
     panel.hidden=false;
     child(this.mounted!,'[data-trip-click]')?.setAttribute('disabled','');
   }
@@ -521,15 +606,16 @@ export class FieldTripInteraction {
       if(index>=steps.length){this.finishPlayback();return;}
       const step=steps[index],origin=selection(root,'tripCard',step.cardId);
       const target=step.targetId?selection(root,'tripActor',step.targetId)??selection(root,'tripCard',step.targetId):null;
-      const duration=reduced?0:this.motion?220:100;
-      const rect=origin?.getBoundingClientRect(),dest=target?.getBoundingClientRect();
-      if(this.motion&&rect&&dest&&step.status==='executed'&&step.ownerId!==step.targetId&&duration>0){
-        const ghost=root.ownerDocument.createElement('div');ghost.className='trip-ghost';ghost.innerHTML=origin!.querySelector('.trip-card-face')?.outerHTML??'';
+      const duration=reduced?0:this.motion?290:155;
+      const rect=origin?.getBoundingClientRect(),dest=target?visualTarget(target).getBoundingClientRect():undefined;
+      if(this.motion&&rect&&dest&&step.status==='executed'&&step.ownerId!==step.targetId&&step.cardId!==step.targetId&&duration>0){
+        const ghost=root.ownerDocument.createElement('div');ghost.className='trip-ghost trip-flight';ghost.setAttribute('aria-hidden','true');ghost.innerHTML=origin!.querySelector('.trip-card-face')?.outerHTML??'';
         ghost.style.left=rect.left+'px';ghost.style.top=rect.top+'px';
         root.ownerDocument.body.append(ghost);ghosts.add(ghost);
-        try{const anim=ghost.animate([{opacity:1},{transform:`translate(${dest.left+dest.width/2-rect.left-46}px,${dest.top+dest.height/2-rect.top-61}px) scale(.62)`,opacity:0}],{duration,easing:'ease-in',fill:'forwards'});clips.add(anim);void anim.finished.catch(()=>{});}catch{}
+        const dx=dest.left+dest.width/2-rect.left-49,dy=dest.top+dest.height/2-rect.top-60;
+        try{const anim=ghost.animate([{opacity:1},{offset:.64,transform:`translate(${dx*.72}px,${dy*.72-12}px) rotate(0deg) scale(.88)`,opacity:1},{transform:`translate(${dx}px,${dy}px) rotate(0deg) scale(.38)`,opacity:0}],{duration,easing:'ease-in-out',fill:'forwards'});clips.add(anim);void anim.finished.catch(()=>{});}catch{}
       }
-      if(origin&&duration>0)try{const anim=origin.animate([{opacity:1},{opacity:0}],{duration:Math.min(duration,130),fill:'forwards'});clips.add(anim);void anim.finished.catch(()=>{});}catch{}
+      if(origin&&duration>0)try{const anim=origin.animate([{opacity:1},{opacity:0,transform:'translateY(-4px) scale(.76)'}],{duration:Math.min(duration,155),fill:'forwards'});clips.add(anim);void anim.finished.catch(()=>{});}catch{}
       timer=window.setTimeout(()=>{
         if(cancelled())return;
         ghosts.forEach(node=>node.remove());ghosts.clear();
@@ -542,8 +628,41 @@ export class FieldTripInteraction {
         // Present only observed values; next hand and unmentioned outcome remain unrevealed until final.
         this.present(displayed);
         const control=child(root,'[data-trip-click]');if(control)control.textContent='跳过演出';
-        for(const change of step.changes)this.feedback(change.id);
-        perform(index+1);
+        // Labels describe only the actual committed differences. No damage estimate
+        // or target preview enters the result presentation.
+        for(const change of step.changes){
+          const actor=displayed.actors.find(a=>a.id===change.id),surface=selection(root,'tripActor',change.id);
+          if(!actor||!surface)continue;
+          this.feedback(change.id);
+          const differences=[
+            [actor.meter,change.after.hp-change.before.hp],
+            [actor.energy,change.after.sCost-change.before.sCost],
+            ['护盾',change.after.shield-change.before.shield],
+            ['弱点',change.after.weakness-change.before.weakness],
+          ] as const;
+          const impact=root.ownerDocument.createElement('div');impact.className='trip-impact';impact.setAttribute('aria-hidden','true');
+          for(const [label,delta] of differences){
+            if(!delta)continue;
+            const line=root.ownerDocument.createElement('span');line.textContent=label+' '+(delta>0?'+':'')+delta;
+            line.dataset.tone=delta>0?'gain':'loss';impact.append(line);
+          }
+          if(change.after.retired&&!change.before.retired){
+            const line=root.ownerDocument.createElement('strong');line.textContent='已结束行动';impact.append(line);
+          }
+          if(impact.childElementCount){visualTarget(surface).append(impact);ghosts.add(impact);}
+        }
+        if(step.finds?.length){
+          const control=child(root,'[data-trip-items-toggle]');
+          if(control){
+            const label=root.ownerDocument.createElement('div');label.className='trip-found';label.setAttribute('aria-hidden','true');
+            label.textContent=step.finds.map(item=>item.name+' +'+item.count).join('、');
+            control.append(label);ghosts.add(label);
+          }
+        }
+        timer=window.setTimeout(()=>{
+          ghosts.forEach(node=>node.remove());ghosts.clear();
+          perform(index+1);
+        },this.motion?280:145);
       },duration);
     };
     perform(0);

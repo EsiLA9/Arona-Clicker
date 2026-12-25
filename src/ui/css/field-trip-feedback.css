@@ -1,0 +1,20 @@
+/* Temporary, receipt-driven visuals. These never supply or own gameplay state. */
+.trip-guide{color:#00a9eb;filter:drop-shadow(0 2px 3px #123e6750)}
+.trip-guide.trip-guide-locked:not(.trip-guide-hover){color:#ef9c08}
+.trip-guide .track{display:none}
+.trip-guide .back{stroke:white;stroke-width:8;stroke-linejoin:round;stroke-linecap:round}
+.trip-guide .front{stroke:currentColor;stroke-width:5;stroke-linejoin:round;stroke-linecap:round;animation:none}
+.trip-ghost{width:98px;height:120px;transform:rotate(var(--trip-tilt,4deg));transform-origin:center;opacity:1;filter:drop-shadow(0 8px 18px #29456152)}
+.trip-ghost.trip-ghost-locked{opacity:.48}
+.trip-actor[data-target-state]{outline:none}
+.trip-actor[data-target-state=legal]>.trip-actor-body,.trip-card[data-target-state=legal]{outline:2px dashed #00abe2;outline-offset:1px}
+.trip-actor[data-target-state=current]>.trip-actor-body,.trip-card[data-target-state=current],.trip-actor[data-target-state=hit]>.trip-actor-body,.trip-card[data-target-state=hit]{outline:3px solid #ffbe14;outline-offset:1px;box-shadow:0 0 0 5px #fff0ac}
+.trip-actor-body{position:relative}
+.trip-impact,.trip-found{position:absolute;z-index:8;left:50%;top:0;display:grid;gap:2px;text-align:center;width:max-content;max-width:calc(100% - 8px);padding:4px 9px;border:1px solid #c5dce9;border-radius:7px;background:#fff;color:#167db2;font:800 12px/1.35 system-ui;pointer-events:none;box-shadow:0 4px 10px #29456125;animation:trip-impact-in .27s both}
+.trip-impact [data-tone=gain],.trip-found{color:#16846b}
+.trip-impact [data-tone=loss]{color:#b7652d}
+.trip-found{top:auto;bottom:calc(100% + 5px);max-width:230px;white-space:normal}
+@keyframes trip-impact-in{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,-3px)}}
+.trip-buff-float{background:#fff;color:#294561;border:1px solid #b6d4e5;border-radius:8px;width:max-content;max-width:min(240px,calc(100vw - 16px));padding:8px 10px;font:12px/1.5 system-ui;box-shadow:0 4px 14px #193b6033}
+.trip-buff-float strong{display:block;font-size:13px;margin-bottom:2px}
+@media(prefers-reduced-motion:reduce){.trip-impact,.trip-found{animation:none;transform:translateX(-50%)}}
