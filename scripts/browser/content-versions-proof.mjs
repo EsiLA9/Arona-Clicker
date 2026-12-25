@@ -110,7 +110,7 @@ export async function runContentVersionsProof(harness) {
     await press('Enter', 13);
     await wait(async () => await inspect(selector, 'value') === expected, 'selection did not apply: ' + expected);
   };
-  const tabId = () => evaluate('__ui.browseInstances.activeId');
+  const tabId = () => evaluate('__ui.editor.browseInstances.activeId');
   const visibleText = (selector, text, failure) => wait(async () => (await inspect(selector))?.includes(text), failure ?? 'missing ' + text);
   const entryTitle = '[data-editor-key="working-entry-title"]';
   const openStoryWorkbench = () => clickVisible('#story-editor-launch');

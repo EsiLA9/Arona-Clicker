@@ -139,7 +139,7 @@ export async function runThemeAuthorProof({send,evaluate,wait,clickVisible,ready
     const path=(name)=>panel+' [data-theme-content-path='+quote(JSON.stringify(name))+']';
     const slot=path(['paletteV2','entries',0,'color']);
     await wait(()=>exists(slot),'author slot controls missing');
-    const authorSession=()=>evaluate('__ui.storyEditor.state.themeContentEdit?.session.sessionId');
+    const authorSession=()=>evaluate('__ui.editor.storyEditor.state.themeContentEdit?.session.sessionId');
     const draftId=await authorSession();
     const firstValue=await field(slot);
     const editValue='#427db9';

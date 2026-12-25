@@ -409,7 +409,7 @@ try {
     await clickVisible(parent);
     assert.equal(await readExpansion(), 'false');
     const memory = () => evaluate(`(() => { const { expandedOverrides, searchExpandedOverrides } =
-      __ui.workbench.explorer.snapshot('world'); return { expandedOverrides, searchExpandedOverrides }; })()`);
+      __ui.editor.workbench.explorer.snapshot('world'); return { expandedOverrides, searchExpandedOverrides }; })()`);
     const beforeLocate = await memory();
     await send('Emulation.setDeviceMetricsOverride', { width:680, height:800, deviceScaleFactor:1, mobile:false });
     await clickVisible(locateMenu);
@@ -428,13 +428,13 @@ try {
 
     await clickVisible(locateMenu);
     await clickVisible(menu + ' [data-editor-location="path"]');
-    assert.equal(await evaluate('__ui.workbench.activeExplorerType'), 'datapacks');
+    assert.equal(await evaluate('__ui.editor.workbench.activeExplorerType'), 'datapacks');
     assert.equal(await evaluate("Boolean(document.activeElement.closest('[data-editor-reveal-target]'))"), true);
     await clickVisible(backToLocation);
-    assert.equal(await evaluate('__ui.workbench.activeExplorerType'), 'world');
+    assert.equal(await evaluate('__ui.editor.workbench.activeExplorerType'), 'world');
     assert.equal(await readExpansion(), 'false');
     assert.deepEqual(await memory(), beforeLocate);
-    assert.equal(await evaluate("Boolean(__ui.workbench.explorer.snapshot('datapacks').reveal)"), false);
+    assert.equal(await evaluate("Boolean(__ui.editor.workbench.explorer.snapshot('datapacks').reveal)"), false);
     await clickVisible(back);
     await leave();
     const plain = await read();
@@ -625,7 +625,7 @@ try {
     await clickVisible('#story-editor-launch');
     await wait(() => evaluate(`!!__ui.authoringProjectIndex()?.resolve({ recordId:${JSON.stringify(seeded.id)}, table:'stories',
       key:${JSON.stringify(navi.b)} }).row`), 'the exact author index has not settled');
-    await wait(() => evaluate(`__ui.openAuthorDeclaration(${JSON.stringify(seeded.id)}, 'activeStories', ${JSON.stringify(navi.id)},
+    await wait(() => evaluate(`__ui.editor.openAuthorDeclaration(${JSON.stringify(seeded.id)}, 'activeStories', ${JSON.stringify(navi.id)},
       'story/native-linked-navi.json')`), 'the actual author Entry fixture did not open');
     const docTools = '.story-editor-document-controls';
     const more = docTools + ' .story-editor-document-tools';
@@ -647,7 +647,7 @@ try {
     const quick = '[data-author-navi-dropdown]';
     const dialog = 'dialog[data-linked-story-navi][open]';
     const sideMemory = () => evaluate(`JSON.stringify((() => {
-      const side=__ui.workbench.explorer.snapshot('story');
+      const side=__ui.editor.workbench.explorer.snapshot('story');
       return [side.queries,side.expandedOverrides,side.searchExpandedOverrides,document.querySelector('[data-editor-workspace]').dataset.editorWorkspaceView];
     })())`);
     const leftBefore = await sideMemory();
@@ -748,8 +748,8 @@ try {
       'the dependent Story did not appear in the saved reference field');
     await wait(async () => (await shownStory()) === navi.fixed, 'the attachment did not show the confirmed Base dependency');
     await clickVisible(card);
-    await wait(() => evaluate(`__ui.storyEditor.state.target?.id === ${JSON.stringify(navi.fixed)}
-      && __ui.storyEditor.state.sourceSelection === 'pack:' + __ui.host.packs.getRunningPackId('base')`),
+    await wait(() => evaluate(`__ui.editor.storyEditor.state.target?.id === ${JSON.stringify(navi.fixed)}
+      && __ui.editor.storyEditor.state.sourceSelection === 'pack:' + __ui.host.packs.getRunningPackId('base')`),
       'the Story attachment did not open the exact Base source');
     assert.equal(await savedHead(), navi.saved + 2);
     assert.equal((await read()).adoptionId, healed.adoptionId);
@@ -829,7 +829,7 @@ try {
         'Ribbon density grip did not switch to ' + density);
     };
     const versionHead = await savedHead();
-    await wait(() => evaluate(`__ui.openAuthorDeclaration(${JSON.stringify(seeded.id)},'items','native-author:item:material',${JSON.stringify(seeded.path)})`),
+    await wait(() => evaluate(`__ui.editor.openAuthorDeclaration(${JSON.stringify(seeded.id)},'items','native-author:item:material',${JSON.stringify(seeded.path)})`),
       'the actual authored Item did not open');
     assert.deepEqual(await ribbonControls(), [...versionControls, ...coreControls]);
     await wait(async () => await inspect(version('baseline'), "hasAttribute('data-author-version-unavailable')") && !await inspect(version('trial'), 'disabled'),
@@ -838,7 +838,7 @@ try {
     await wait(() => evaluate(`Boolean(document.querySelector(${JSON.stringify(reviewRoot)}))`),
       'The standalone maintenance left rail no longer enters the tool');
     assert.deepEqual(await ribbonControls(), coreControls);
-    await wait(() => evaluate(`__ui.openAuthorDeclaration(${JSON.stringify(seeded.id)},'stories',${JSON.stringify(navi.a)},'story/native-linked-navi.json')`),
+    await wait(() => evaluate(`__ui.editor.openAuthorDeclaration(${JSON.stringify(seeded.id)},'stories',${JSON.stringify(navi.a)},'story/native-linked-navi.json')`),
       'the actual authored Story did not open');
     assert.deepEqual(await ribbonControls(), normalRibbon, 'Story Ribbon should only have switches/versions');
     const mode = ribbon + ' [data-editor-workspace-action="mode"]';
@@ -933,17 +933,17 @@ try {
     assert.ok(chosenEntry, 'The relocated Story trial-entry selector failed to choose an actual entry');
     assert.equal(await evaluate(`document.querySelector('${more}').open`), true);
     await clickVisible(ribbon + ' [data-authoring-action="preview"]');
-    await wait(() => evaluate(`__ui.storyEditor.state.preview?.decisions.entryId === ${JSON.stringify(chosenEntry)}`),
+    await wait(() => evaluate(`__ui.editor.storyEditor.state.preview?.decisions.entryId === ${JSON.stringify(chosenEntry)}`),
       'The Story Ribbon did not start preview from the locally selected entry');
     assert.deepEqual(await ribbonControls(), ['close-preview', 'theme', 'mode']);
-    await evaluate('window.previewBeforeRestart = __ui.storyEditor.preview');
+    await evaluate('window.previewBeforeRestart = __ui.editor.storyEditor.state.preview');
     await clickVisible('.story-preview-route-actions [data-authoring-action="restart-preview"]');
-    await wait(() => evaluate(`__ui.storyEditor.preview !== window.previewBeforeRestart
-      && __ui.storyEditor.state.preview?.decisions.entryId === ${JSON.stringify(chosenEntry)}`),
+    await wait(() => evaluate(`__ui.editor.storyEditor.state.preview !== window.previewBeforeRestart
+      && __ui.editor.storyEditor.state.preview?.decisions.entryId === ${JSON.stringify(chosenEntry)}`),
       'Restarting inside the preview pane did not open a new session for the chosen entry');
     await evaluate('delete window.previewBeforeRestart');
     await clickVisible(ribbon + ' [data-authoring-action="close-preview"]');
-    await wait(() => evaluate('!__ui.storyEditor.state.preview'), 'The simplified Ribbon did not leave Story playback');
+    await wait(() => evaluate('!__ui.editor.storyEditor.state.preview'), 'The simplified Ribbon did not leave Story playback');
     assert.deepEqual(await ribbonControls(), normalRibbon);
     assert.equal(await savedHead(), versionHead);
     assert.equal((await read()).adoptionId, healed.adoptionId);
