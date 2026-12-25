@@ -1,6 +1,6 @@
 # Task 0971 · 统一返回来源与局部历史的边界
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -30,10 +30,10 @@ controller/controller.ts 的 returnFromNextGacha、restoreNextReturn、mapEntryS
 
 ## 7. 工作项
 
-- [ ] 从实际消费者核对上述入口、状态归属和对应测试。
-- [ ] 收回抽卡、地图和服务页散落的返回判定，核查实际接线及旧路径去向。
-- [ ] 执行第六节对照，记录结果、差异和未验项。
+- [x] 从实际消费者核对上述入口、状态归属和对应测试。
+- [x] 收回抽卡、地图和服务页散落的返回判定，核查实际接线及旧路径去向。
+- [x] 执行第六节对照，记录结果、差异和未验项。
 
 ## 8. 施工记录
 
-待施工。
+returnContext 由同一 navigation.returnTo 派生；Story 恢复写回来源，临时服务返回失败不清除来源并可重试。局部选择仍归原页面。 见 [[ai/initiatives/route-authority/verification]]；跨应用宿主的最终浏览器验收留 0999。

@@ -119,13 +119,14 @@ export function createPanelState(): PanelState {
 }
 
 /** Reset the same session data in place. Host release, replay cancellation and
- * editor lifecycle precede this; the caller owns service navigation/preferences. */
+ * editor lifecycle precede this; a replacement instance starts at the game route, independently of renderer preference. */
 export function resetPanelSessionState(state: PanelState): void {
   const defaults = createPanelState();
   Object.assign(state, {
     nextAreaSpotId: undefined,
     nextAreaEnhancementId: undefined,
     nextAreaEnhancementFeedback: undefined,
+    service:defaults.service,
     workspaceNavigation: defaults.workspaceNavigation,
     leftTab: defaults.leftTab,
     centerTab: defaults.centerTab,

@@ -14,6 +14,7 @@ export interface AppRouteInput {
 
 /** Resolve once, before any page implementation or Legacy chrome is generated. */
 export function resolveAppRoute(state:AppRouteInput): WorkspaceRoute {
+  if(state.workspaceNavigation)return state.workspaceNavigation.current;
   const workspace = state.workspace;
   const legacyWorkspace = workspace
     ? workspace.type === 'shop'

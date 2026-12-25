@@ -1,7 +1,7 @@
 import type { PanelState } from '../workspace/panel-state';
 type SurfaceState = Pick<PanelState, 'workspace' | 'workspaceNavigation' | 'service'>;
 
-import { resolveCurrentWorkspaceRoute } from '../workspace/workspace-router';
+import { resolveAppRoute } from '../workspace/app-route';
 
 export interface UISurfaceToken {
   readonly host: symbol;
@@ -11,18 +11,7 @@ export interface UISurfaceToken {
 
 export function surfaceKeyOf(state: SurfaceState): string {
   const workspace = state.workspace;
-  const legacyWorkspace = workspace
-    ? workspace.type === 'shop'
-      ? { type: 'shop' as const, sessionId: `${workspace.spotId}:${workspace.shopId}` }
-      : workspace.type === 'character'
-        ? { type: 'character' as const, variantId: workspace.variantId }
-        : workspace.type === 'contacts'
-          ? { type: 'contacts' as const }
-          : workspace.type === 'story'
-            ? { type: 'story' as const, sessionId: workspace.conversationOwner ?? undefined }
-            : { type: 'operation' as const, runId: workspace.runId }
-    : null;
-  const route = resolveCurrentWorkspaceRoute(state.workspaceNavigation, { service: state.service, workspace: legacyWorkspace });
+  const route=resolveAppRoute(state);
   if (route.kind === 'service') return `service:${route.page}`;
   if (route.kind === 'game') return 'game';
   if (route.kind === 'shop') return ['shop', route.sessionId].join(':');

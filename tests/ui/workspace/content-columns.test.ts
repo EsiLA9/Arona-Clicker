@@ -288,7 +288,7 @@ describe('content column composition', () => {
     ctrl.refreshRuntimeSpotContent('embedded-runtime-refresh');
     expect(apply).toHaveBeenCalledWith('spot.card', spotId, 'embedded-runtime-refresh', 'rightPanel.spot', 'embedded-facilities/preview');
 
-    ctrl.panelState.service = 'records';
+    ctrl.navigateToService('records');ctrl.render();
     expect(ctrl.refreshEntityPresentation(`spot:${spotId}`, 'embedded-entity-refresh')).toBe(true);
     expect(apply).toHaveBeenCalledWith('spot.card', spotId, 'embedded-entity-refresh', 'rightPanel.spot', 'embedded-facilities/preview');
   });
@@ -358,7 +358,7 @@ describe('content column composition', () => {
     const instance = ctrl.columns.node('embedded-enhancements/preview')!;
     const enhancementId = instance.querySelector<HTMLElement>('[data-ui-enhancement-card]')!.dataset.uiEnhancementCard!;
     ctrl.panelState.rightTab = 'other';
-    ctrl.panelState.service = 'records';
+    ctrl.navigateToService('records');ctrl.render();
     const apply = vi.spyOn(ctrl, 'applyUIElement').mockReturnValue('applied');
 
     expect(ctrl.refreshCurrentEnhancementCards('embedded-enhancement-refresh')).toBe(true);

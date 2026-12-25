@@ -61,8 +61,7 @@ export function bindNextAreaActions(ctrl:NextAreaIntentPort,root:HTMLElement,sco
     }
     const spot=ctrl.visibleSpot(el.dataset.nextSpotFocus??'');
     if(!spot)return;
-    if(route.kind!=='area')ctrl.enterArea(spot.areaId);
-    if(ctrl.route().kind!=='area')return;
+    if(route.kind!=='area'&&!ctrl.enterArea(spot.areaId))return;
     if(ctrl.state.nextAreaSpotId===spot.id)return;
     ctrl.state.nextAreaSpotId=spot.id;
     ctrl.render();

@@ -134,11 +134,9 @@ export function resolveCurrentWorkspaceRoute(
   navigation: WorkspaceNavigationState | undefined,
   legacy: { service?: string; workspace?: WorkspaceRouteRef | null },
 ): WorkspaceRoute {
-  const derived = routeFromLegacyState(legacy);
-  if ((navigation?.current.kind === 'story-editor' || navigation?.current.kind === 'world-editor' || navigation?.current.kind === 'map' || navigation?.current.kind === 'area' || navigation?.current.kind === 'area-map' || navigation?.current.kind === 'map-entry' || navigation?.current.kind === 'gacha')
-    && (!legacy.service || legacy.service === 'game')
-    && !legacy.workspace) return navigation.current;
-  return navigation && sameWorkspaceRoute(navigation.current, derived) ? navigation.current : derived;
+  // Compatibility input is converted only when there is no navigation record.
+  // The presence of a leftover view/session or stale service label cannot override it.
+  return navigation?.current ?? routeFromLegacyState(legacy);
 }
 
 /** Temporary service views are a bounded, deduplicated trail over ordinary

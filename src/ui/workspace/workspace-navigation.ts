@@ -1,5 +1,6 @@
 import type { PanelState } from './panel-state';
-import { backWorkspaceNavigation, createWorkspaceNavigation, enterWorkspaceNavigation, normalizeWorkspaceRoute, replaceWorkspaceNavigation, routeFromLegacyState, sameWorkspaceRoute, type WorkspaceLocation, type WorkspaceNavigationState, type WorkspaceRoute, type WorkspaceRouteRef } from './workspace-router';
+import { resolveAppRoute } from './app-route';
+import { backWorkspaceNavigation, createWorkspaceNavigation, enterWorkspaceNavigation, normalizeWorkspaceRoute, replaceWorkspaceNavigation, type WorkspaceLocation, type WorkspaceNavigationState, type WorkspaceRoute } from './workspace-router';
 
 /** Route and return are pure UI state operations. The application owns external
  * release/activation/render effects, with no product read/write port here. */
@@ -22,21 +23,9 @@ export interface NextReturnSource {
   gacha:PanelState['nextGacha'];
   selector?:{kind:import('../navigation/selector-contracts').SelectorNodeKind;preview:string|null};
 }
-function workspaceRouteRef(state:NavigationState): WorkspaceRouteRef | null {
-    const workspace = state.workspace;
-    if (!workspace) return null;
-    if (workspace.type === 'shop') return { type: 'shop', sessionId: `${workspace.spotId}:${workspace.shopId}` };
-    if (workspace.type === 'character') return { type: 'character', variantId: workspace.variantId };
-    if (workspace.type === 'contacts') return { type: 'contacts' };
-    if (workspace.type === 'story') return { type: 'story', sessionId: workspace.conversationOwner ?? undefined };
-    return { type: 'operation', runId: workspace.runId };
-  }
-
 export function currentWorkspaceRoute(state:NavigationState): WorkspaceRoute {
-    const savedRoute = state.workspaceNavigation?.current;
-    if (savedRoute?.kind === 'story-editor' || savedRoute?.kind === 'world-editor' || savedRoute?.kind === 'map' || savedRoute?.kind === 'area' || savedRoute?.kind === 'area-map' || savedRoute?.kind === 'map-entry' || savedRoute?.kind === 'gacha') return savedRoute;
-    return routeFromLegacyState({ service: state.service, workspace: workspaceRouteRef(state) });
-  }
+  return resolveAppRoute(state);
+}
 
 export function captureWorkspaceLocation(state:NavigationState): WorkspaceLocation {
     return {
@@ -65,7 +54,7 @@ export function replaceNavigation(state:NavigationState,route:WorkspaceRoute):vo
 export function captureNextReturnSource(state:NavigationState,owner:string,selector?:NextReturnSource['selector']):NextReturnSource {
   const {route,areaReturn,contactsReturn,...position}=captureWorkspaceLocation(state);
   const current=normalizeWorkspaceRoute(route),navigation=state.workspaceNavigation;
-  return {owner,navigation:navigation&&sameWorkspaceRoute(current,navigation.current)?navigation:createWorkspaceNavigation(current,navigation?.returnTo),position,
+  return {owner,navigation:navigation??createWorkspaceNavigation(current),position,
     workspace:state.workspace,areaMap:state.areaMapSession,gacha:state.nextGacha,selector};
 }
 function restorePosition(state:NavigationState,location:NextReturnSource['position'],preserveRight=false):void {
@@ -163,7 +152,7 @@ export function restoreClosedWorkspace(state:NavigationState,workspace:NonNullab
       state.storyNavPath = [];
       state.selectedVariantId = returnContext.selectedVariantId;
       state.conversationVariantId = targetRoute.sessionId ?? null;
-      state.workspaceNavigation = createWorkspaceNavigation(targetRoute);
+      state.workspaceNavigation = createWorkspaceNavigation(targetRoute,state.workspace.returnContext);
     } else {
       state.workspace = undefined;
       state.leftTab = returnContext.leftTab;

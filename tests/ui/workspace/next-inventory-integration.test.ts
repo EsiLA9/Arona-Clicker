@@ -84,7 +84,7 @@ describe('Next inventory formal integration',()=>{
     const {game,host,ui,q,open,back,grant,choose,use,confirm,clean}=setup();
     try{
       grant(drink,2);grant(note);grant(blocked);
-      open();const page=q('[data-next-inventory-page]');
+      open();const page=q('[data-next-inventory-page]'),navigation=ui.panelState.workspaceNavigation;
       const noteCell=q('[data-inventory-item-id="'+note+'"]');
       const picture=noteCell.querySelector('[data-next-image-entity="item:'+note+'"]');
       expect(picture).not.toBeNull();
@@ -95,6 +95,7 @@ describe('Next inventory formal integration',()=>{
       expect(before).toBe(2);
       const command=vi.spyOn(game.items,'useItem');
       choose(drink);expect(command).not.toHaveBeenCalled();
+      expect(ui.panelState.workspaceNavigation).toBe(navigation);
       use(drink);expect(game.state.inventory[drink]).toBe(2);confirm();
       expect(command).toHaveBeenCalledTimes(1);expect(game.state.inventory[drink]).toBe(1);
       expect(game.getView().resources[credit]).toBe(balance+25);
@@ -104,6 +105,7 @@ describe('Next inventory formal integration',()=>{
       search.focus();search.value='energy';search.setSelectionRange(3,3);search.dispatchEvent(new Event('input',{bubbles:true}));
       expect(q('[data-inventory-query]')).toBe(search);expect(document.activeElement).toBe(search);expect(search.selectionStart).toBe(3);
       expect(ui.panelState.inventoryWorkspace?.selectedItemId).toBe(drink);
+      expect(ui.panelState.workspaceNavigation).toBe(navigation);
       use(drink);confirm();expect(command).toHaveBeenCalledTimes(2);expect(game.state.inventory[drink]??0).toBe(0);
       expect(host.querySelector('[data-inventory-select="'+drink+'"]')).toBeNull();expect(ui.panelState.inventoryWorkspace?.selectedItemId).toBeNull();
       q<HTMLButtonElement>('[data-next-inventory-grid] [data-inventory-clear]').click();

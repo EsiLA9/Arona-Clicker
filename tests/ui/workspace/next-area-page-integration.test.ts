@@ -144,7 +144,7 @@ describe('Next area page actual mounted controller',()=>{
       scope.origin={x:70,y:120,expiresAt:Date.now()+1000,kind:'scene',mode:'contacts',focusId:''};
       click('[data-workspace-navigation="contacts"]');
       expect(open).toHaveBeenCalledTimes(1);expect(run).toHaveBeenCalledTimes(1);
-      expect(route().kind).toBe('contacts');expect(shell.dataset.nextAreaMode).toBe('chat');
+      expect(route().kind).toBe('contacts');expect(ui.committedWorkspaceRoute().kind).toBe('game');expect(shell.dataset.nextAreaMode).toBe('chat');
       expect(query('.chat-pane')).toBe(oldPane);
       // A real in-flight refresh must not write the new scene before old native capture.
       game.mutations.acquireCharacter('Hoshino','gacha');
@@ -153,7 +153,7 @@ describe('Next area page actual mounted controller',()=>{
       expect(valid?.()).toBe(true);
       updating=true;callback!();updating=false;
       expect(open).toHaveBeenCalledTimes(1);expect(query('[data-next-area-page]')).toBe(shell);
-      expect(shell.dataset.nextAreaMode).toBe('contacts');expect(oldPane.isConnected).toBe(false);
+      expect(shell.dataset.nextAreaMode).toBe('contacts');expect(ui.committedWorkspaceRoute().kind).toBe('contacts');expect(oldPane.isConnected).toBe(false);
       expect(query('[data-select-variant="Hoshino"]')).toBeTruthy();
       expect(host.querySelectorAll('[data-send]')).toHaveLength(0);
       // A late callback for a retired owner must not replace the next real page.
@@ -616,4 +616,22 @@ it.each(['prepare','bind'] as const)('cannot accept a selector after its %s fail
   ui.renderInitSelect();
   expect(ui.mountedSelector?.currentKind).toBe('init');
  }finally{vi.restoreAllMocks();clean();}
+});
+
+it('a failed return from a temporary service keeps its source and can retry',()=>{
+ const {ui,query,clean}=setup();
+ const registry=gamePageRenderers as Partial<Record<GamePageKey,NextGamePage>>;
+ const original=registry.game!;
+ try{
+  expect(ui.openNextSystemService('inventory')).toBe(true);
+  const source=query('[data-next-inventory-page]');
+  registry.game={...original,render:()=>{throw Error('return projection failed');}};
+  expect(ui.returnFromNextSystemService()).toBe(true);
+  expect(ui.committedWorkspaceRoute()).toEqual({kind:'service',page:'inventory'});
+  expect(query('[data-next-inventory-page]')).toBe(source);
+  registry.game=original;
+  expect(ui.returnFromNextSystemService()).toBe(true);
+  expect(ui.committedWorkspaceRoute()).toEqual({kind:'game'});
+  expect(query('[data-next-area-page]')).toBeTruthy();
+ }finally{registry.game=original;clean();}
 });

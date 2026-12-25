@@ -1,6 +1,6 @@
 # Task 0969 · 建立唯一已提交路由并迁移读写双方
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -30,10 +30,10 @@ workspace/app-route.ts、workspace/workspace-navigation.ts、workspace/workspace
 
 ## 7. 工作项
 
-- [ ] 从实际消费者核对上述入口、状态归属和对应测试。
-- [ ] 使当前页无需在业务字段冲突时重新猜测，核查实际接线及旧路径去向。
-- [ ] 执行第六节对照，记录结果、差异和未验项。
+- [x] 从实际消费者核对上述入口、状态归属和对应测试。
+- [x] 使当前页无需在业务字段冲突时重新猜测，核查实际接线及旧路径去向。
+- [x] 执行第六节对照，记录结果、差异和未验项。
 
 ## 8. 施工记录
 
-待施工。
+NavigationCommit 持有候选及原提交来源；正常路由解析优先唯一 workspaceNavigation.current，过期 service/workspace 不覆盖已声明身份。候选投影和正常读者区分；Next Area 命令查正式来源。 见 [[ai/initiatives/route-authority/verification]]；跨应用宿主的最终浏览器验收留 0999。

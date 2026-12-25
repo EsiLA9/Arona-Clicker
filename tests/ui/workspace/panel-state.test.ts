@@ -17,7 +17,7 @@ describe('DOM-independent player panel composition', () => {
     expect(resolveAppRoute(second)).toEqual({kind:'game'});
     expect([second.leftTab,second.centerTab,second.rightTab]).toEqual(['area','chat','spot']);
   });
-  it('resets transient work, replay and gate state in place while retaining owner callbacks and caller-owned service choice', () => {
+  it('resets transient work, replay and gate state in place while retaining owner callbacks and resetting the instance route', () => {
     const state = createPanelState();
     state.getUnread = () => 3;
     state.service = 'saves';
@@ -34,7 +34,7 @@ describe('DOM-independent player panel composition', () => {
     const unread = state.getUnread;
     resetPanelSessionState(state);
     expect(state.getUnread).toBe(unread);
-    expect(state.service).toBe('saves');
+    expect(state.service).toBe('game');
     expect(state.workspaceNavigation).toEqual({current:{kind:'game'}});
     expect([state.leftTab,state.centerTab,state.rightTab]).toEqual(['area','chat','spot']);
     expect([state.selectedVariantId,state.conversationVariantId]).toEqual([null,null]);

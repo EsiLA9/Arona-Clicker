@@ -124,10 +124,11 @@ it('renders the same resolved Legacy page by default, without adopting a Next pr
     const ctx=createUIContext(game);
     const route=resolveAppRoute(state);
     expect(renderAppShell(ctx,state)).toBe(renderAppShell(ctx,state,undefined,undefined,selectGamePage('legacy',route,gamePageRenderers)));
-    expect(resolveAppRoute({...state,service:'records',workspaceNavigation:{current:{kind:'area',areaId:'a'}}})).toEqual({kind:'service',page:'records'});
+    expect(resolveAppRoute({...state,service:'records',workspaceNavigation:{current:{kind:'area',areaId:'a'}}})).toEqual({kind:'area',areaId:'a'});
     expect(resolveAppRoute({...state,service:'game',workspaceNavigation:{current:{kind:'area',areaId:'a'}}})).toEqual({kind:'area',areaId:'a'});
     const operation:PanelState={...state,service:'game',workspaceNavigation:{current:{kind:'area',areaId:'a'}},workspace:{type:'operation',runId:'r',returnContext:{leftTab:'',centerTab:'',rightTab:'',selectedVariantId:null,conversationVariantId:null}}};
-    expect(resolveAppRoute(operation)).toEqual({kind:'operation',runId:'r'});
+    expect(resolveAppRoute(operation)).toEqual({kind:'area',areaId:'a'});
+    expect(resolveAppRoute({...operation,workspaceNavigation:undefined})).toEqual({kind:'operation',runId:'r'});
   } finally {
     ctrl?.destroy();game.dispose();root.remove();localStorage.removeItem(gamePagePreferenceKey);
   }

@@ -1,6 +1,5 @@
-import { sameWorkspaceRoute } from '../workspace/workspace-router';
 import type { SelectorMountIdentity, SelectorNodeKind } from '../navigation/selector-contracts';
-import { captureNavigationProjection, type NavigationProjection } from '../workspace/workspace-navigation';
+import { NavigationCommit } from '../workspace/navigation-commit';
 import { resetPanelSessionState } from '../workspace/panel-state';
 import { refreshRecordAchievementGroups,renderAchievementGroups } from '../components/shared/service-workspace';
 import { type ShopActionPort } from "./controller-actions-shop";
@@ -843,7 +842,7 @@ export class UIController {
     const ctrl=this;
   return {
     area:root=>bindNextAreaActions({
-      state:ctrl.panelState,route:()=>resolveAppRoute(ctrl.panelState),
+      state:ctrl.panelState,route:()=>ctrl.committedWorkspaceRoute(),
       refreshRight:()=>ctrl.refreshMountedNextGamePage(undefined,['right']),
       visibleEnhancements:()=>nextVisibleEnhancementIds(createUIContext(ctrl.game)),
       returnFromArea:()=>ctrl.returnFromAreaWorkspace(),
@@ -2051,7 +2050,7 @@ export class UIController {
       this.renderApp();
     }
     catch(error){
-      const source=this.pendingNavigation?.sourceRoot;
+      const source=this.pendingNavigation?.details.sourceRoot;
       if(this.cancelNavigation()){
         this.nextServiceTrail.abort();
         this.surfaceRuntime.sync(this.panelState);
@@ -2673,7 +2672,7 @@ export class UIController {
   recoverSelectorNavigation(error:unknown,replaced:boolean):boolean {
     const pending=this.pendingNavigation;
     if(!pending||this.recoveringSelector)return false;
-    const source=pending.sourceSelector;
+    const source=pending.details.sourceSelector;
     this.nextServiceTrail.abort();
     this.cancelNavigation();
     if(replaced){
@@ -2736,7 +2735,8 @@ export class UIController {
    * 都回到一致的默认页面（左=区域、中=聊天、右=Spot），聊天流清空。
    */
   private resetSessionProjection():void {
-    if(this.pendingNavigation){const pending=this.pendingNavigation;this.pendingNavigation=undefined;++this.navigationIntent;if(pending.editor)this.workbench.commitNavigationLeave(error=>this.reportWorkbenchCleanup(error));}
+    this.nextServiceTrail.clear();this.nextGachaReturn=undefined;this.pageHost.discardResume();
+    if(this.pendingNavigation){const pending=this.pendingNavigation;this.navigationCommit.take();if(pending.details.editor)this.workbench.commitNavigationLeave(error=>this.reportWorkbenchCleanup(error));}
     if (this.panelState.storyReplay?.replayId) this.commands.cancelReplayStory(this.panelState.storyReplay.replayId);
   this.areaMaps.release();
   this.endEditorSession();
@@ -3385,7 +3385,7 @@ export class UIController {
 
   private editorReturnActions():import('../workspace/editor-return').EditorReturnActions {
     return {
-      state:this.panelState,location:()=>this.workspaceLocation(),activeInit:()=>this.game.state.activeInit,
+      state:this.panelState,location:()=>this.workspaceLocation(),activeInit:()=>this.game.state.activeInit,owner:()=>this.nextGameOwner(),
       currentTheme:()=>this.serviceThemeOverride,setTheme:theme=>{this.serviceThemeOverride=theme;},
       owned:id=>this.game.rosterSystem.isOwned(this.game.state,id),areaAvailable:id=>this.game.world.areas.has(id),
       activeMap:id=>this.game.mapRun.getSnapshot()?.runId===id,mapEntryAvailable:id=>this.game.mapRun.getEntryView(id).reason!=='map-not-found',
@@ -3456,20 +3456,28 @@ export class UIController {
     });
   }
 
-  private navigationIntent=0;
-  private pendingNavigation?: {
-    id:number; owner:string; editor:boolean; restore:boolean; theme:ReturnType<SelectorPage['currentTheme']>;
-    source:NavigationProjection; sourceRoot:Element|null; surface:ReturnType<UISurfaceRuntime['checkpoint']>; target?:WorkspaceRoute; selectorTarget?:SelectorNodeKind; sourceSelector?:SelectorMountIdentity; gachaReturn:NextReturnSource|undefined; after:Array<()=>void>; undo:Array<()=>void>;
-  };
+  readonly navigationCommit=new NavigationCommit<{
+    editor:boolean;restore:boolean;theme:ReturnType<SelectorPage['currentTheme']>;
+    sourceRoot:Element|null;surface:ReturnType<UISurfaceRuntime['checkpoint']>;
+    sourceSelector?:SelectorMountIdentity;gachaReturn:NextReturnSource|undefined;
+  }>();
+  private get pendingNavigation(){return this.navigationCommit.pending;}
+
+  /** The mounted source remains the public identity until the candidate is accepted.
+   * Rendering explicitly uses the candidate's PanelState projection. */
+  committedWorkspaceRoute():WorkspaceRoute{
+    if(this.pendingNavigation&&this.pendingNavigation.owner!==this.nextGameOwner())return currentWorkspaceRoute(this.panelState);
+    return this.navigationCommit.current(this.panelState);
+  }
 
   /** Source resources remain owned by the accepted page while a candidate is built. */
   private stageNavigation(restoreEditor=false): void {
     if(this.pendingNavigation&&this.pendingNavigation.owner!==this.nextGameOwner())this.discardObsoleteNavigation();
     if(this.pendingNavigation)return;
     const session=this.workbench.session;
-    const pending:NonNullable<UIController['pendingNavigation']>=this.pendingNavigation={
-      id:++this.navigationIntent,owner:this.nextGameOwner(),editor:!!session,restore:restoreEditor,theme:this.serviceThemeOverride,source:captureNavigationProjection(this.panelState),sourceRoot:this.root.firstElementChild,surface:this.surfaceRuntime.checkpoint(),sourceSelector:this.mountedSelector,gachaReturn:this.nextGachaReturn,after:[],undo:[],
-    };
+    const pending=this.navigationCommit.begin(this.panelState,this.nextGameOwner(),{
+      editor:!!session,restore:restoreEditor,theme:this.serviceThemeOverride,sourceRoot:this.root.firstElementChild,surface:this.surfaceRuntime.checkpoint(),sourceSelector:this.mountedSelector,gachaReturn:this.nextGachaReturn,
+    });
     if(!session)return;
     this.captureActiveWorkbenchScroll();
     this.workbench.stageNavigationLeave();
@@ -3481,8 +3489,8 @@ export class UIController {
     if(!pending)return;
     if(pending.owner!==this.nextGameOwner()){
       // The adopted game is authoritative. Never recover the previous instance's UI.
-      this.pendingNavigation=undefined;
-      if(pending.editor){
+      this.navigationCommit.take();
+      if(pending.details.editor){
         this.workbench.commitNavigationLeave(error=>this.reportWorkbenchCleanup(error));
         this.endEditorSession();
       }
@@ -3505,15 +3513,12 @@ export class UIController {
   }
 
   private cancelNavigation(): boolean {
-    const pending=this.pendingNavigation;
+    const pending=this.navigationCommit.cancel(this.panelState);
     if(!pending)return false;
-    this.pendingNavigation=undefined;
-    ++this.navigationIntent;
-    Object.assign(this.panelState,pending.source);
-    this.serviceThemeOverride=pending.theme;
-    this.nextGachaReturn=pending.gachaReturn;
-    if(pending.sourceRoot&&this.root.contains(pending.sourceRoot))this.surfaceRuntime.restore(pending.surface);
-    if(pending.editor)this.workbench.cancelNavigationLeave();
+    this.serviceThemeOverride=pending.details.theme;
+    this.nextGachaReturn=pending.details.gachaReturn;
+    if(pending.details.sourceRoot&&this.root.contains(pending.details.sourceRoot))this.surfaceRuntime.restore(pending.details.surface);
+    if(pending.details.editor)this.workbench.cancelNavigationLeave();
     for(const undo of pending.undo.reverse())try{undo();}catch(error){this.reportWorkbenchCleanup(error);}
     return true;
   }
@@ -3522,10 +3527,10 @@ export class UIController {
     const pending=this.pendingNavigation;
     if(!pending)return;
     if(pending.owner!==this.nextGameOwner()){this.discardObsoleteNavigation();return;}
-    this.pendingNavigation=undefined;
-    if(pending.editor){
+    this.navigationCommit.take();
+    if(pending.details.editor){
       this.workbench.commitNavigationLeave(error=>this.reportWorkbenchCleanup(error));
-      this.endEditorSession(false,pending.restore);
+      this.endEditorSession(false,pending.details.restore);
     }
     for(const action of pending.after)try{action();}catch(error){this.toast.show('页面已打开，但通知或收尾发生错误：'+String(error),'error');}
   }
@@ -4847,7 +4852,7 @@ hasUnsubmittedAuthorInput(): boolean {
     if(page==='inventory'&&this.gamePageRenderer!=='next'&&!this.nextServiceTrail.active)return false;
     if(this.gamePagePreference!=='next'&&!this.nextServiceTrail.active)return false;
     if(this.nextServiceTrail.transitioning||this.packInteractionBlocked()||this.screenMotion?.pending)return true;
-    const current=this.currentWorkspaceRoute();
+    const current=this.committedWorkspaceRoute();
     if(current.kind==='service'&&current.page===page)return true;
     // The shop/gacha/map dedicated bag action still follows its existing explicit-leave contract.
     if(page==='inventory'&&current.kind!=='game'&&current.kind!=='area'&&current.kind!=='contacts'&&current.kind!=='service')return false;
@@ -4872,7 +4877,7 @@ hasUnsubmittedAuthorInput(): boolean {
   returnFromNextSystemService():boolean{
     const owner=this.nextGameOwner();
     this.nextServiceTrail.useOwner(owner);
-    if(this.currentWorkspaceRoute().kind!=='service')return false;
+    if(this.committedWorkspaceRoute().kind!=='service')return false;
     if(this.nextServiceTrail.transitioning||this.packInteractionBlocked()||this.screenMotion?.pending)return true;
     const saved=this.nextServiceTrail.stageBack();
     if(!saved)return false;
@@ -4886,7 +4891,7 @@ hasUnsubmittedAuthorInput(): boolean {
     this.stageNavigation();
     const location=source.position;
     const {valid,isInvalid}=restoreNextReturnSource(this.panelState,source,this.game.getView().currentAreaId);
-    if(isInvalid)this.nextServiceTrail.clear();
+    if(isInvalid)this.afterNavigationMount(()=>this.nextServiceTrail.clear());
     this.setWorkspaceRouteMirror(valid);
     if(this.pendingNavigation)this.pendingNavigation.target=valid;
     if(source.selector&&!isInvalid){
@@ -4911,7 +4916,7 @@ hasUnsubmittedAuthorInput(): boolean {
   /** Real recruitment is a temporary Next page, not a synthetic business area. */
   openNextGacha(spotId?:string,opener?:HTMLElement):boolean{
     if(this.gamePageRenderer!=='next')return false;
-    const source=this.currentWorkspaceRoute();
+    const source=this.committedWorkspaceRoute();
     if(source.kind==='gacha')return true;
     if(source.kind!=='game'&&source.kind!=='area'&&source.kind!=='contacts'&&!(source.kind==='service'&&source.page==='records'))return false;
     if(this.modal.isOpen())return true;
@@ -4931,7 +4936,7 @@ hasUnsubmittedAuthorInput(): boolean {
     this.render();return true;
   }
   returnFromNextGacha(render=true):boolean{
-    if(this.currentWorkspaceRoute().kind!=='gacha'||!this.panelState.nextGacha)return false;
+    if(this.committedWorkspaceRoute().kind!=='gacha'||!this.panelState.nextGacha)return false;
     this.stageNavigation();
     const saved=this.nextGachaReturn;this.afterNavigationMount(()=>{this.nextGachaReturn=undefined;});this.panelState.nextGacha=undefined;
     if(!saved||saved.owner!==this.nextGameOwner()){
@@ -4976,7 +4981,7 @@ hasUnsubmittedAuthorInput(): boolean {
   }
 
   private sealNavigation():void{
-    if(this.pendingNavigation)this.pendingNavigation.target=currentWorkspaceRoute(this.panelState);
+    this.navigationCommit.seal(this.panelState);
   }
 
   private permitWorkspaceRoute(route: WorkspaceRoute): boolean {
@@ -5145,6 +5150,7 @@ hasUnsubmittedAuthorInput(): boolean {
       this.panelState.storyReplay = undefined;
       if(id)this.afterNavigationMount(()=>this.commands.cancelReplayStory(id));
     }
+    workspace.returnContext=this.panelState.workspaceNavigation?.returnTo??workspace.returnContext;
     this.panelState.workspace = workspace;
     this.panelState.leftTab = 'area';
     this.panelState.centerTab = 'chat';
@@ -5200,6 +5206,7 @@ hasUnsubmittedAuthorInput(): boolean {
       this.panelState.service='game';
     } else if (!(current ? this.replaceWorkspaceRoute({ kind: 'story', sessionId: owner ?? undefined })
       : this.enterWorkspaceRoute({ kind: 'story', sessionId: owner ?? undefined }))) return;
+    workspace.returnContext=this.panelState.workspaceNavigation?.returnTo??workspace.returnContext;
     this.panelState.workspace = workspace;
     this.panelState.leftTab = 'area';
     this.panelState.centerTab = 'chat';
@@ -5225,6 +5232,7 @@ hasUnsubmittedAuthorInput(): boolean {
     };
     this.applyWorkspaceRoute({ kind: 'operation', runId }, !!current);
     if(this.pendingNavigation)this.pendingNavigation.target={kind:'operation',runId};
+    workspace.returnContext=this.panelState.workspaceNavigation?.returnTo??workspace.returnContext;
     this.panelState.workspace = workspace;
     this.panelState.service = 'game';
     this.panelState.leftTab = 'area';
@@ -5254,7 +5262,7 @@ hasUnsubmittedAuthorInput(): boolean {
       type: 'character',
       variantId,
       conversationVariantId: variantId,
-      returnContext,
+      returnContext:this.panelState.workspaceNavigation?.returnTo??returnContext,
     };
     this.panelState.selectedVariantId = variantId;
     this.panelState.conversationVariantId = variantId;
@@ -5266,7 +5274,7 @@ hasUnsubmittedAuthorInput(): boolean {
       game:this.game,commands:{pushEphemeralTheme:layer=>this.commands.pushEphemeralTheme(layer),popEphemeralTheme:id=>this.commands.popEphemeralTheme(id)},undoOnFailure:undo=>this.undoOnNavigationFailure(undo),gamePageRenderer:this.gamePageRenderer,
       isShopActive:()=>this.panelState.workspace?.type==='shop',disposeShopWorkspace:()=>this.disposeShopWorkspace(),
       workspaceLocation:()=>this.workspaceLocation(),enterWorkspaceRoute:route=>this.enterWorkspaceRoute(route),
-      installWorkspace:workspace=>{this.panelState.workspace=workspace;},
+      installWorkspace:workspace=>{workspace.returnContext=this.panelState.workspaceNavigation?.returnTo??workspace.returnContext;this.panelState.workspace=workspace;},
       refreshTheme:()=>this.refreshTheme(),render:()=>this.render(),
     }, spotId);
   }
@@ -5528,14 +5536,8 @@ hasUnsubmittedAuthorInput(): boolean {
     return nextPlayScene(owner,this.game.getView().currentAreaId,page.route,this.panelState,currentStoryPresentation(this.game,this.panelState));
   }
   private rememberMountedPageNavigation():void{
-    const pending=this.pendingNavigation;
-    if(pending){
-      if(pending.owner!==this.nextGameOwner())throw new NextGamePagePreparationError('页面所属运行实例已变更');
-      if(pending.selectorTarget){
-        if(this.mountedSelector?.currentKind!==pending.selectorTarget)throw new NextGamePagePreparationError('选择页挂载目标不符');
-      }else if(pending.target&&(!this.pageHost.page||!sameWorkspaceRoute(pending.target,this.pageHost.page.route)))
-        throw new NextGamePagePreparationError('挂载页面目标不符');
-    }
+    try{this.navigationCommit.verify(this.nextGameOwner(),this.pageHost.page?.route,this.mountedSelector);}
+    catch(error){throw new NextGamePagePreparationError(error);}
     this.nextServiceTrail.commit(this.nextGameOwner(),this.mountedSelector?{kind:'selector'}:{kind:'workspace',route:this.pageHost.page?.route??this.currentWorkspaceRoute()});
     this.pageHost.rememberNavigation(this.panelState);
     this.commitNavigation();
