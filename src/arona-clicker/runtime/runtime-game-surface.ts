@@ -123,6 +123,11 @@ export abstract class RuntimeGameSurface {
   enterVariantTraining(...args: Parameters<GameInstance['enterVariantTraining']>): ReturnType<GameInstance['enterVariantTraining']> {
     return this.writableGame.enterVariantTraining(...args);
   }
+  startFieldTrip(...args: Parameters<GameInstance['startFieldTrip']>): ReturnType<GameInstance['startFieldTrip']> { return this.writableGame.startFieldTrip(...args); }
+  aimFieldTrip(...args: Parameters<GameInstance['aimFieldTrip']>): ReturnType<GameInstance['aimFieldTrip']> { return this.writableGame.aimFieldTrip(...args); }
+  swapFieldTrip(...args: Parameters<GameInstance['swapFieldTrip']>): ReturnType<GameInstance['swapFieldTrip']> { return this.writableGame.swapFieldTrip(...args); }
+  advanceFieldTrip(...args: Parameters<GameInstance['advanceFieldTrip']>): ReturnType<GameInstance['advanceFieldTrip']> { return this.writableGame.advanceFieldTrip(...args); }
+  abandonFieldTrip(...args: Parameters<GameInstance['abandonFieldTrip']>): ReturnType<GameInstance['abandonFieldTrip']> { return this.writableGame.abandonFieldTrip(...args); }
   startMap(...args: Parameters<GameInstance['startMap']>): ReturnType<GameInstance['startMap']> {
     return this.writableGame.startMap(...args);
   }

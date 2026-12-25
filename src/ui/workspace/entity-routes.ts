@@ -20,9 +20,6 @@ export const entityRoutes = {
   rules: { label: '规则', fields: {
     enhancements: '强化', triggerDefs: '触发器', affectorPacks: '效果包', funcletDefs: '函数', milestones: '里程碑', milestoneListeners: '监听', achievements: '成就',
   } },
-  operations: { label: '行动', fields: {
-    operationEvents: '事件', operationLocations: '行动地点', operationActions: '动作', studentOperationProfiles: '学生档案', operationStrategyProfiles: '策略', operationCardPools: '卡池',
-  } },
   presentation: { label: '表现', fields: {
     pics: '图片', resourceDefinitions: '资源定义', tags: '标签', colorGroups: '配色组', colorEquipments: '配色装备', themeDesigns: '主题',
   } },

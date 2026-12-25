@@ -1,3 +1,4 @@
+import type { FieldTripRun } from '../map/field-trip';
 import type { StarConfirmation, StarQuote, StarSettlement } from '../character/star-settlement';
 import type { SavedStamp, WorkingStamp } from '../../../data-services/datapack/author-save-contract';
 import type { PackReleaseReport } from '../../../data-services/datapack/pack-release';
@@ -427,6 +428,11 @@ export interface GameCommands {
   triggerPassiveStory(initId?: string, owner?: string | null): StoryStartResult;
   triggerAffectionPush(owner: string): StoryStartResult;
   triggerTailPush(owner: string, storyId: string): StoryStartResult;
+  startFieldTrip(spotId:string,functionalityId:string,characterIds:readonly string[]):CommandOutcome<FieldTripRun>;
+  aimFieldTrip(runId:string,revision:number,cardId:string,targetId:string):CommandOutcome<FieldTripRun>;
+  swapFieldTrip(runId:string,revision:number,cardId:string,actionId:string):CommandOutcome<FieldTripRun>;
+  advanceFieldTrip(runId:string,revision:number):CommandOutcome<FieldTripRun>;
+  abandonFieldTrip(runId:string):CommandOutcome<null>;
   startMap(mapId: string): MapRun;
   restartMap(runId: string): MapRun;
   abandonMap(runId: string): void;

@@ -1,3 +1,7 @@
+import type { FieldTripRun, FieldTripSeat } from '../../contracts/map/field-trip';
+import type { FieldTripDef } from '../../../data-services/contracts/field-trip';
+import { beginFieldTrip, chooseFieldTripTarget, chooseFieldTripCard, advanceFieldTrip, checkFieldTripSave } from './field-trip';
+import type { FieldTripCheckpoint, FieldTripAccepted } from '../../contracts/runtime/field-trip-checkpoint';
 import { assembleEncounterCommit } from './map-encounter-commit-assembly';
 import { planNodeMove, successResultFor } from './map-run-progression';
 import { planShopPurchase, planShopDeparture, checkShopToken } from './map-run-shop';
@@ -81,6 +85,73 @@ import { restoreRunState } from './map-run-restore';
 /** Owns at most one active MapRun and never writes Persistent PlayerState. */
 export class MapRunService {
   private slot: MapRunSlot | null = null;
+  private fieldTrip: {readonly definition:FieldTripDef;readonly resumeVersion:number;readonly run:FieldTripRun;readonly accepted?:FieldTripAccepted} | null = null;
+
+  getFieldTrip(runId?:string):FieldTripRun|null {
+    const trip=this.fieldTrip?.run;
+    return trip && (runId===undefined || trip.runId===runId) ? structuredClone(trip) : null;
+  }
+
+  /** Make a detached write with one identity check. The caller installs it through CommandCommit. */
+  prepareFieldTripStart(mapId:string, party:readonly FieldTripSeat[]) {
+    if (this.closed || this.fieldTrip || this.slot?.run.status==='inProgress') throw new MapRunError(['已有旅程，请先返回或结束它。']);
+    const map=this.resolver.resolveFieldTrip?.(mapId);
+    if (!map?.fieldTrip || !Number.isSafeInteger(map.resumeVersion) || map.resumeVersion<1) throw new MapRunError(['旅程内容不可用。']);
+    const seed=globalThis.crypto.getRandomValues(new Uint32Array(1))[0]!;
+    const run=beginFieldTrip(map.fieldTrip,mapId,'map-run-'+globalThis.crypto.randomUUID(),party,seed);
+    const slot=this.slot;
+    return {result:structuredClone(run),preflight:()=>!this.closed&&!this.fieldTrip&&this.slot===slot,
+      install:()=>{this.fieldTrip={definition:map.fieldTrip!,resumeVersion:map.resumeVersion,run};this.slot=null;this.terminalSlot=null;this.result=null;this.failureResult=null;this.restoreRecipient={};}};
+  }
+
+  prepareFieldTripChange(runId:string,change:(definition:FieldTripDef,run:FieldTripRun)=>FieldTripRun,accepted?:FieldTripAccepted) {
+    const current=this.fieldTrip;
+    if (this.closed||!current||current.run.runId!==runId) throw new MapRunError(['旅程已变化，请刷新。']);
+    const run=change(current.definition,current.run);
+    return {result:structuredClone(run),preflight:()=>!this.closed&&this.fieldTrip===current,
+      install:()=>{this.fieldTrip={...current,run,accepted};}};
+  }
+
+  prepareFieldTripAim(runId:string,revision:number,cardId:string,targetId:string) {
+    return this.prepareFieldTripChange(runId,(def,run)=>chooseFieldTripTarget(def,run,revision,cardId,targetId));
+  }
+  prepareFieldTripSwap(runId:string,revision:number,cardId:string,actionId:string) {
+    return this.prepareFieldTripChange(runId,(def,run)=>chooseFieldTripCard(def,run,revision,cardId,actionId));
+  }
+  replayFieldTripAdvance(runId:string,revision:number) {
+    const current=this.fieldTrip;
+    return current?.run.runId===runId && current.accepted?.revision===revision
+      ? {result:structuredClone(current.run),operationId:current.accepted.operationId} : null;
+  }
+  prepareFieldTripAdvance(runId:string,revision:number,operationId:string) {
+    return this.prepareFieldTripChange(runId,(def,run)=>advanceFieldTrip(def,run,revision),{revision,operationId});
+  }
+  prepareFieldTripAbandon(runId:string) {
+    const current=this.fieldTrip;
+    if (this.closed||!current||current.run.runId!==runId) throw new MapRunError(['旅程已变化。']);
+    return {result:null,preflight:()=>!this.closed&&this.fieldTrip===current,install:()=>{this.fieldTrip=null;this.restoreRecipient={};}};
+  }
+  createFieldTripSave():FieldTripCheckpoint|null {
+    const current=this.fieldTrip;
+    return current ? structuredClone({format:'map-run-v3',mapId:current.run.mapId,resumeVersion:current.resumeVersion,
+      run:current.run,...(current.accepted?{accepted:current.accepted}:{})}) : null;
+  }
+  prepareFieldTripRestore(value:unknown) {
+    if(this.closed||this.fieldTrip||this.slot||this.terminalSlot) throw new MapRunError(['旅程所有者并非空闲。']);
+    if(!value||typeof value!=='object') throw new MapRunError(['旅程存档无效。']);
+    const raw=value as FieldTripCheckpoint;
+    const map=this.resolver.resolveFieldTrip?.(raw.mapId);
+    if(raw.format!=='map-run-v3'||!map?.fieldTrip||raw.resumeVersion!==map.resumeVersion)
+      throw new MapRunError(['旅程内容版本不匹配，不能继续旧旅程。']);
+    const run=checkFieldTripSave(map.fieldTrip,raw.run);
+    if(run.mapId!==map.id) throw new MapRunError(['旅程身份不匹配。']);
+    const accepted=raw.accepted;
+    if(accepted && (!Number.isSafeInteger(accepted.revision)||accepted.revision<0||accepted.revision+1!==run.revision||typeof accepted.operationId!=='string'||!accepted.operationId))
+      throw new MapRunError(['旅程回执无效。']);
+    const recipient=this.restoreRecipient;
+    return {preflight:()=>!this.closed&&!this.fieldTrip&&!this.slot&&!this.terminalSlot&&recipient===this.restoreRecipient,
+      install:()=>{this.fieldTrip={definition:map.fieldTrip!,resumeVersion:map.resumeVersion,run,accepted};this.restoreRecipient={};}};
+  }
   private result: MapRunSuccessResult | null = null;
   private failureResult: MapRunFailureResult | null = null;
   private terminalSlot: MapRunSlot | null = null;
@@ -100,6 +171,7 @@ export class MapRunService {
     this.closed = true;
     this.restoreRecipient = {};
     this.slot = null;
+    this.fieldTrip = null;
     this.terminalSlot = null;
     this.result = null;
     this.failureResult = null;
@@ -108,7 +180,7 @@ export class MapRunService {
 
   start(mapId: string, admittedParty: readonly MapRunPartyMember[]): MapRun {
     if (this.closed) throw new MapRunError(['MapRunOwnerDisposed']);
-    if (this.slot?.run.status === 'inProgress') {
+    if (this.fieldTrip || this.slot?.run.status === 'inProgress') {
       throw new MapRunError(['a MapRun is already in progress']);
     }
     const definition = this.resolver.resolve(mapId);

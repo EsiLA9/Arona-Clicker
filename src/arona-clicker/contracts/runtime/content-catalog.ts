@@ -1,5 +1,6 @@
 import type { FuncletDef } from '../../../engine/types/expression';
 import type { AreaDef, InitDef, SpotDef } from '../../../data-services/contracts/world';
+import type { GameplayMapDef } from '../../../data-services/contracts/gameplay-map';
 import type { AreaMapDef } from '../../../data-services/contracts/area-map';
 import type { ResourceDefinition } from '../../../data-services/contracts/common';
 import type { ItemDef } from '../../../data-services/contracts/item';
@@ -26,6 +27,7 @@ export interface ContentCatalogQueryPort extends StoryDirectoryCatalog {
   readonly inits: ReadonlyMap<string, InitDef>;
   readonly areas: ReadonlyMap<string, AreaDef>;
   readonly areaMaps: ReadonlyMap<string, AreaMapDef>;
+  readonly maps: ReadonlyMap<string, GameplayMapDef>;
   readonly spots: ReadonlyMap<string, SpotDef>;
   initOwnerOf?(id: string): string | undefined;
   areaOwnerOf?(id: string): string | undefined;

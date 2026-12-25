@@ -66,7 +66,7 @@ async function bind(
 export async function buildMapRestoreBinding(
   id: string, map: MapContentResolver, input: BindingInput,
 ): Promise<SessionBinding | null> {
-  const found = map.resolve(id);
+  const found = map.resolveFieldTrip?.(id)??map.resolve(id);
   if (!found) return null;
   if (found.id !== id) throw new Error('Map resolver substituted: ' + id);
   // A Map declaration is a closed snapshot of its authored nodes, ordering,

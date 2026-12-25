@@ -1233,6 +1233,8 @@ export class Registry {
       achievements: this.data._achievements,
       characterIds: new Set<string>(this.data._characters.keys()),
       itemTypes: new Map(Array.from(this.data._items, ([id, item]) => [id, item.type] as const)),
+      gearIds:new Set(this.gears.keys()),
+      skillIds:new Set([...this.characterVariants.values()].flatMap(variant=>(variant.progression?.skills??[]).map(skill=>skill.id))),
       locations: this.data._operationLocations,
       actions: this.data._operationActions,
       profiles: this.data._studentOperationProfiles,

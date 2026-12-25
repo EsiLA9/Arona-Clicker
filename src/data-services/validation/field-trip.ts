@@ -47,7 +47,7 @@ function references(value:unknown,ids:ReadonlySet<string>,path:string,min=0):str
   for(const ref of refs) if(!ids.has(ref))fail(path,'未定义 ID '+ref);
   return refs;
 }
-export function validateFieldTrip(value:unknown,path:string,knownCharacterIds:ReadonlySet<string>):void{
+export function validateFieldTrip(value:unknown,path:string,knownCharacterIds:ReadonlySet<string>,knownGearIds?:ReadonlySet<string>,knownSkillIds?:ReadonlySet<string>):void{
   const trip=record(value,path,['party','cards','locations','items']);
   const cardIds=new Set<string>(),playerIds=new Set<string>(),intentIds=new Set<string>();
   const itemIds=new Set<string>();
@@ -63,8 +63,8 @@ export function validateFieldTrip(value:unknown,path:string,knownCharacterIds:Re
     int(c.cost,at+'.cost');
     for(const key of ['gain','speed','priority'])if(c[key]!==undefined)int(c[key],at+'.'+key);
     if(c.characterIds!==undefined)references(c.characterIds,knownCharacterIds,at+'.characterIds',1);
-    if(c.gearIds!==undefined)strings(c.gearIds,at+'.gearIds',1);
-    if(c.skillIds!==undefined)strings(c.skillIds,at+'.skillIds',1);
+    if(c.gearIds!==undefined)(knownGearIds?references(c.gearIds,knownGearIds,at+'.gearIds',1):strings(c.gearIds,at+'.gearIds',1));
+    if(c.skillIds!==undefined)(knownSkillIds?references(c.skillIds,knownSkillIds,at+'.skillIds',1):strings(c.skillIds,at+'.skillIds',1));
     if(c.innate!==undefined)bool(c.innate,at+'.innate');
     const t=record(c.target,at+'.target',['kind','side','kinds','retarget']);
     const target=oneOf(t.kind,['owner','self','otherActor','otherCard'],at+'.target.kind');

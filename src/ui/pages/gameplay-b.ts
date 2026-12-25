@@ -1,3 +1,4 @@
+import { FieldTripInteraction } from './field-trip-interaction';
 import { createUIContext, UIContext } from "../runtime/context";
 
 import type { OperationWorkspaceState } from "../workspace/workspace-state";
@@ -34,7 +35,7 @@ import type { ToastService } from '../components/shared/toast';
 import type { UISurfaceToken } from '../update/ui-surface';
 interface GameplayBPagePort {
   root:HTMLElement;state():PanelState;read():RuntimeUiReadModel;
-  commands:GameplayBCommands&Pick<GameCommands,'moveMap'|'setMapPreparedCardTarget'>;
+  commands:GameplayBCommands&Pick<GameCommands,'moveMap'|'setMapPreparedCardTarget'|'startFieldTrip'|'aimFieldTrip'|'swapFieldTrip'|'advanceFieldTrip'|'abandonFieldTrip'>;
   loadSurfaceStyles?:SurfaceStyleLoader;modal:ModalManager;popovers:PopoverManager;toast:ToastService;
   context(flow?:UIContext['mapFlow']):UIContext;
   render():void;applyTheme(sync:boolean):void;
@@ -183,6 +184,7 @@ private mapFlow: { readonly runId: string; readonly model: MapFlowModel } | null
 private readonly mapFeedScroll = new FlowScroll();
 
 private readonly mapRelations: MapRelationInteraction;
+private readonly trip: FieldTripInteraction;
 
 requestOperationWorkspaceRefresh(
     view: OperationView | null,
@@ -257,6 +259,7 @@ commitMapLocationFromFlow(intent: MapLocationSelectionIntent): { readonly moved:
   }
 
 requestMapWorkspaceRefresh(runId: string, forceWorkspace = false): void {
+    if(this.trip.refresh())return;
     const route = this.port.state().workspaceNavigation?.current;
     if (route?.kind === 'map-entry') {
       this.requestMapEntryWorkspaceRefresh('map-run-change');
@@ -283,6 +286,7 @@ requestMapWorkspaceRefresh(runId: string, forceWorkspace = false): void {
   }
 
 requestMapEntryWorkspaceRefresh(reason: string): void {
+    if(this.trip.refresh())return;
     const route = this.port.state().workspaceNavigation?.current;
     if (this.port.state().workspace || this.port.state().service !== 'game' || route?.kind !== 'map-entry') return;
     this.port.requestUIUpdate({ type: 'region', destination: { kind: 'host' }, hostId: MAP_ENTRY_WORKSPACE_REGION_HOST_ID, reason });
@@ -543,7 +547,7 @@ enterMapEntry(source: MapEntrySourceBinding): void {
 returnMapToEntry(runId: string, mapId: string): boolean {
     const navigation = this.port.state().workspaceNavigation ?? createWorkspaceNavigation(this.port.currentWorkspaceRoute());
     if (navigation.current.kind !== 'map' || navigation.current.runId !== runId) return false;
-    const run = this.port.read().mapRun.getSnapshot();
+    const run = this.port.read().mapRun.getFieldTrip(runId)??this.port.read().mapRun.getSnapshot();
     if (!run || run.runId !== runId || run.status !== 'inProgress' || run.mapId !== mapId) return false;
     if(!this.port.replaceWorkspaceRoute({ kind: 'map-entry', mapId }))return false;
     this.port.afterNavigationMount(()=>{this.disposeMapFlow();this.pendingMapRefreshRunId=null;});
@@ -595,6 +599,21 @@ openOperationWorkspace(run: string | (() => string)): OperationWorkspaceState | 
   }
 
   constructor(private readonly port:GameplayBPagePort){
+    this.trip = new FieldTripInteraction({
+      root:port.root,context:()=>port.context(),state:()=>port.state(),commands:{
+        startFieldTrip:(...args)=>port.commands.startFieldTrip(...args),
+        aimFieldTrip:(...args)=>port.commands.aimFieldTrip(...args),
+        swapFieldTrip:(...args)=>port.commands.swapFieldTrip(...args),
+        advanceFieldTrip:(...args)=>port.commands.advanceFieldTrip(...args),
+        abandonFieldTrip:(...args)=>port.commands.abandonFieldTrip(...args),
+      },route:()=>port.currentWorkspaceRoute(),entryAvailable:id=>this.isMapEntrySourceAvailable(id),
+      replaceRoute:r=>port.replaceWorkspaceRoute(r),permitRoute:r=>port.permitWorkspaceRoute(r),
+      back:id=>this.returnFromMapWorkspace(id),entry:(id,map)=>this.returnMapToEntry(id,map),render:()=>port.render(),
+      beforeRemove:node=>port.popovers.dismissBeforeRootMutation(node),
+      notify:text=>port.toast.show(text,'info'),
+      confirmAbandon:action=>port.modal.open({title:'结束调查？',body:'<p>将结束本次旅程，随行物品和局内进度不会计入长期资产。</p>',footer:'<button type="button" class="modal-close">继续调查</button><button type="button" class="primary-button" data-modal-action="trip-abandon">确认撤离</button>',onAction:id=>{if(id==='trip-abandon'){port.modal.close();action();}}})
+    });
+
     this.mapRelations = new MapRelationInteraction({
       root:port.root,
       query: runId => {
@@ -652,10 +671,10 @@ openOperationWorkspace(run: string | (() => string)): OperationWorkspaceState | 
     });
 
   }
-  bind():void{bindOperationActions(this.gameplayBActionHost??=this.createGameplayBActionHost());}
-  reconcile():void{this.mapRelations.reconcile();}
-  dispose():void{this.mapRelations.dispose();if(this.gameplayBActionHost)disposeOperationActions(this.gameplayBActionHost);this.disposeMapFlow();}
-  stageRelease():void{if(this.mapFlow){const source=this.mapFlow;this.port.afterNavigationMount(()=>{if(this.mapFlow===source)this.disposeMapFlow();});}}
+  bind():void{bindOperationActions(this.gameplayBActionHost??=this.createGameplayBActionHost());this.trip.reconcile();}
+  reconcile():void{this.trip.reconcile();this.mapRelations.reconcile();}
+  dispose():void{this.trip.dispose();this.mapRelations.dispose();if(this.gameplayBActionHost)disposeOperationActions(this.gameplayBActionHost);this.disposeMapFlow();}
+  stageRelease():void{this.port.afterNavigationMount(()=>this.trip.reconcile());if(this.mapFlow){const source=this.mapFlow;this.port.afterNavigationMount(()=>{if(this.mapFlow===source)this.disposeMapFlow();});}}
   leavingOperation(runId:string):void{this.operationFocusAfterRender={eventId:this.port.read().operationEntry.getView(runId)?.eventId??null};}
   refreshVariantPresentation(reason:string):boolean{
     const route=this.port.state().workspaceNavigation?.current;

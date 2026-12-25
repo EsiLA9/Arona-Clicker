@@ -1,3 +1,4 @@
+import { renderFieldTripPage } from '../components/map/field-trip-page';
 import { renderNextStoryWorkspace,refreshNextStoryWorkspace } from '../components/story/next-story-workspace';
 import { buildNextAreaModel } from '../components/world/next-area-model';
 import { renderNextContactRegions } from '../components/character/next-contacts-page';
@@ -31,6 +32,8 @@ const areaPage:NextGamePage={
 };
 /** Capability and implementation share the same declaration. Instance IDs never register pages. */
 export const gamePageRenderers: GamePageRegistry = {
+  'map-entry':{render:renderFieldTripPage},
+  map:{render:renderFieldTripPage},
   'area-map':{render:renderNextAreaMapPage,refresh:refreshNextAreaMapPage,visualModel:nextAreaMapVisualModel,owner:'area-map',supports:(state,route)=>route.kind==='area-map'&&state.areaMapSession?.sessionId===route.sessionId},
   gacha:{render:renderNextGachaPage,refresh:refreshNextGachaPage,visualModel:nextGachaVisualModel,refreshFacts:collectionFacts,tickRefresh:'all',owner:'gacha',supports:(state,route)=>route.kind==='gacha'&&state.nextGacha?.id===route.sessionId},
   shop:{render:renderNextShopPage,refresh:refreshNextShopPage,visualModel:nextShopVisualModel,refreshFacts:collectionFacts,owner:'shop',supports:state=>state.workspace?.type==='shop'},

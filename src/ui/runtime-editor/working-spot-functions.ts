@@ -8,10 +8,10 @@ import { valueAt } from '../story-editor/structured-value';
 
 const functionKinds = [
   ['flow', '固定产出'], ['clickYield', '点击采集'], ['linearYield', '线性产出'], ['parkInit', '停放世界线'], ['retireInitRun', '彻底重开本轮'],
-  ['gacha', '招募'], ['shop', '商店'], ['operationEntry', '行动入口'], ['mapEntry', '玩法地图'], ['variantTrainingEntry', '角色培养'],
+  ['gacha', '招募'], ['shop', '商店'], ['mapEntry', '玩法地图'], ['variantTrainingEntry', '角色培养'],
 ] as const;
 type FunctionKind = typeof functionKinds[number][0];
-type SpotReference = 'resource' | 'shops' | 'operationEvents' | 'gachaPools';
+type SpotReference = 'resource' | 'shops' | 'maps' | 'gachaPools';
 
 export function spotFunctionKind(value: unknown): value is FunctionKind { return functionKinds.some(([key]) => value === key); }
 
@@ -35,11 +35,11 @@ export function switchedSpotFunction(row: Record<string, unknown>, kind: Functio
   if (kind === 'flow' || kind === 'clickYield') { next.resource = row.resource ?? ''; next.amount = 1; }
   if (kind === 'linearYield') { next.resource = row.resource ?? ''; next.amountPerLevel = 1; }
   if (kind === 'shop') next.shopId = '';
-  if (kind === 'operationEntry') next.operationEventId = '';
+  if (kind === 'mapEntry') next.mapId = '';
   return next;
 }
 
-const fieldReferences: Readonly<Record<string, SpotReference>> = { resource: 'resource', shopId: 'shops', operationEventId: 'operationEvents' };
+const fieldReferences: Readonly<Record<string, SpotReference>> = { resource: 'resource', shopId: 'shops', mapId: 'maps' };
 
 export function spotFunctionIssue(ctx: UIContext, value: unknown): string | undefined {
   if (value === undefined) return;
@@ -52,7 +52,7 @@ export function spotFunctionIssue(ctx: UIContext, value: unknown): string | unde
     ids.add(id);
     if (!spotFunctionKind(kind)) return `${prefix}.kind：功能类型无效。`;
     const required = kind === 'flow' || kind === 'linearYield' || kind === 'clickYield' ? 'resource'
-      : kind === 'shop' ? 'shopId' : kind === 'operationEntry' ? 'operationEventId' : undefined;
+      : kind === 'shop' ? 'shopId' : kind === 'mapEntry' ? 'mapId' : undefined;
     if (required && !spotReferenceOptions(ctx, fieldReferences[required]).some(option => option.value === valueAt(row, [required]) && !option.disabled)) {
       return `${prefix}.${required}：请选择可用引用。`;
     }
@@ -102,7 +102,7 @@ export function renderWorkingSpotFunctions(ctx: UIContext, functions: unknown, p
       ${rows.map((row, index) => {
         const id = valueAt(row, ['id']), kind = valueAt(row, ['kind']);
         return `<fieldset data-spot-function-row="${index}" data-editor-key="spot-function:${e(String(id))}:${index}"><legend>${e(String(id ?? '新功能'))}</legend>
-          <label>类型<select data-spot-function-field="kind"${historicalReference ? ' disabled' : ''}>${options(functionKinds.filter(([value]) => !['mapEntry', 'variantTrainingEntry'].includes(value) || value === kind).map(([value, label]) => ({ value, label })), kind)}</select></label>
+          <label>类型<select data-spot-function-field="kind"${historicalReference ? ' disabled' : ''}>${options(functionKinds.filter(([value]) => value !== 'variantTrainingEntry' || value === kind).map(([value, label]) => ({ value, label })), kind)}</select></label>
           <label>持有要求<select data-spot-function-field="requiresOwned"${historicalReference ? ' disabled' : ''}><option value="">默认</option>
             <option value="true"${valueAt(row, ['requiresOwned']) === true ? ' selected' : ''}>需要持有</option>
             <option value="false"${valueAt(row, ['requiresOwned']) === false ? ' selected' : ''}>无需持有</option></select></label>
@@ -112,10 +112,7 @@ export function renderWorkingSpotFunctions(ctx: UIContext, functions: unknown, p
           ${kind === 'linearYield' ? input('每级产出', 'amountPerLevel', valueAt(row, ['amountPerLevel']), true)
             + input('起算等级', 'startLevel', valueAt(row, ['startLevel']), true) : ''}
           ${kind === 'shop' ? reference('商店', 'shopId', row) : ''}
-          ${kind === 'operationEntry' ? reference('行动事件', 'operationEventId', row) : ''}
-          ${kind === 'mapEntry' ? historicalReference
-            ? `<div>玩法地图：${historicalReference(['maps'], String(valueAt(row, ['mapId']) ?? ''))}</div>`
-            : `<p>玩法地图：${e(String(valueAt(row, ['mapId']) ?? ''))}。可在 JSON 文件中编辑。</p>` : ''}
+          ${kind === 'mapEntry' ? reference('出发路线', 'mapId', row) + input('入口名称（可选）', 'mapEntryLabel', valueAt(row, ['mapEntryLabel'])) : ''}
           ${renderWorkingConditionField(ctx, `spotFunction:${index}`, '功能条件', valueAt(row, ['condition']), { optional: true, readOnly: Boolean(historicalReference) })}
           ${order('function', index, rows.length)}</fieldset>`;
       }).join('')}

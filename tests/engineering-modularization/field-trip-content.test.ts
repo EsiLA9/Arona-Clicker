@@ -14,7 +14,7 @@ describe('正式废墟调查声明', () => {
     expect(terminal.functionalities?.filter(fn=>fn.kind==='mapEntry').map(fn=>fn.mapId)).toEqual([RUINS_TRIP_ID]);
     expect(gameplayBMapDatapack.maps?.find(map=>map.id===RUINS_TRIP_ID)?.fieldTrip).toEqual(ruinsFieldTrip);
     expect(()=>validateDatapack({...gameplayBMapDatapack,maps:[ruinsFieldTripMap]}, {
-      characterIds, areaIds:new Set(['base:area:schale_main']),
+      characterIds, gearIds:new Set(['base:gear:defense-vest','base:gear:attack-hat']), areaIds:new Set(['base:area:schale_main']),
     })).not.toThrow();
   });
   it('声明目标指向当前场景的有状态对象',()=>{

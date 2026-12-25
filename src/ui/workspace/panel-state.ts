@@ -53,6 +53,7 @@ export interface PanelState {
   mapEntrySource?: MapEntrySourceBinding;
   /** Synchronous guard against duplicate MapRun start submissions. */
   mapEntrySubmitting?: boolean;
+  fieldTripPartySelection?: {mapId:string;characterIds:readonly string[]};
   inventoryWorkspace?: InventoryWorkspaceState;
   nextGacha?: NextGachaPageState;
   nextSettingsSection?:NextSettingsSection;

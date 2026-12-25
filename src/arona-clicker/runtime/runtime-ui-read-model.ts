@@ -130,7 +130,7 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
       const live = source.registry;
       if (live !== catalogSource) {
         catalogSource = live;
-        const entries = tableProperties(live, 'inits', 'areas', 'areaMaps', 'spots', 'enhancements', 'funcletDefs', 'stories',
+        const entries = tableProperties(live, 'inits', 'areas', 'areaMaps', 'maps', 'spots', 'enhancements', 'funcletDefs', 'stories',
             'activeStories', 'passiveStories', 'passivePools', 'items', 'characters', 'characterVariants', 'pics', 'gachaPools',
             'shops', 'operationEvents', 'studentOperationProfiles', 'colorGroups', 'themeDesigns', 'colorEquipments',
             'storyEntries', 'resourceDefinitions', 'storyDirectories');
@@ -187,7 +187,7 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
       'getSendState', 'getCurrentStoryView', 'isBlockingInteraction', 'isBlockingMovement'),
     spot: methods(() => source.spot, 'getEffectiveMaxLevel', 'getPaymentOptions', 'getGrowthPreview'),
     operationEntry: methods(() => source.operationEntry, 'getView', 'getAdmissionSummary', 'getLaunchEntries', 'previewSceneActionBatch'),
-    mapRun: methods(() => source.mapRun, 'getEntryView', 'getCards', 'resolveCardReference', 'previewReplacement', 'getSnapshot',
+    mapRun: methods(() => source.mapRun, 'getFieldTrip','getFieldTripParty','getEntryView', 'getCards', 'resolveCardReference', 'previewReplacement', 'getSnapshot',
       'getResult', 'getFailureResult', 'getCurrentEncounter', 'getWorkspaceView', 'getFailureWorkspaceView', 'previewSources'),
   });
 }

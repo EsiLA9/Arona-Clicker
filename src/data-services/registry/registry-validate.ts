@@ -135,6 +135,8 @@ function checkEntityPresentation(items: Array<{ id: string; presentation?: Entit
 
 /** 校验数据包；非法即抛 RegistryError。 */
 export interface DatapackValidationContext extends OperationContentValidationContext, StoryDeclarationReferences {
+  readonly gearIds?:ReadonlySet<string>;
+  readonly skillIds?:ReadonlySet<string>;
   readonly itemTypes?: ReadonlyMap<string, ItemDef['type']>;
   readonly areaIds?: ReadonlySet<string>;
   /** A strict prepared build validates membership and ownership after all selected definitions merge. */
@@ -294,7 +296,9 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
   checkExpectedEntityType(dp.maps, 'map', 'Map');
   const fieldTripCharacters = new Set([...(context.characterIds ?? []), ...(dp.characters ?? []).map(character=>character.id)]);
   for (const map of dp.maps ?? []) if (map.fieldTrip !== undefined) {
-    validateFieldTrip(map.fieldTrip, `Map "${map.id}" fieldTrip`, fieldTripCharacters);
+    validateFieldTrip(map.fieldTrip, `Map "${map.id}" fieldTrip`, fieldTripCharacters,
+      new Set([...(context.gearIds??[]), ...(dp.gears??[]).map(gear=>gear.id)]),
+      new Set([...(context.skillIds??[]), ...(dp.characterVariants??[]).flatMap(variant=>(variant.progression?.skills??[]).map(skill=>skill.id))]));
   }
   validateMapTopologies(dp.maps);
   validateMapRunContent(

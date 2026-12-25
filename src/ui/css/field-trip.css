@@ -1,0 +1,105 @@
+/* Field-trip follows the fixed Next three-column visual vocabulary. No extra outer cards. */
+.trip-page .trip-layout { grid-template-columns:minmax(244px,22fr) minmax(0,52fr) minmax(244px,26fr); }
+.trip-page .trip-center { position:relative; min-height:0; }
+.trip-page .trip-bar { display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 15px 11px;border-bottom:1px solid var(--game-line);min-height:58px; flex:none; }
+.trip-page .trip-bar strong {font-size:17px;line-height:1.3; overflow-wrap:anywhere}
+.trip-page .trip-bar small {font-size:11px;letter-spacing:.06em;color:var(--game-muted)}
+.trip-page .trip-objective { min-height:65px; }
+.trip-page .trip-objective small {display:block;margin-top:5px;letter-spacing:0}
+.trip-page .trip-objective span {border-radius:5px;background:var(--game-canvas);padding:6px 9px;flex:none;font-size:12px}
+.trip-page .trip-side {overflow:visible}
+.trip-page .trip-side-scroll {padding:15px 11px 20px;flex:1; min-height:0;overflow:auto;scrollbar-width:thin; scrollbar-color:var(--game-line) transparent}
+.trip-page .trip-feed { flex:1 1 auto;min-height:0; overflow:auto;padding:16px 22px; scrollbar-width:thin; }
+.trip-page .trip-controls { flex:none;display:grid;grid-template-columns:minmax(76px,1fr) minmax(0,2.8fr) minmax(64px,1fr);gap:12px;padding:12px 15px;border-top:1px solid var(--game-line);background:var(--game-paper);z-index:3;align-items:center }
+.trip-page .trip-controls [data-trip-click] {height:45px;font-size:20px;letter-spacing:.05em;font-weight:900}
+.trip-page .trip-button {font:inherit;color:var(--game-paper-ink);background:none;border:0;position:relative;isolation:isolate;padding:6px 14px;min-height:32px;font-weight:700;cursor:pointer}
+.trip-page .trip-button::before {content:'';position:absolute;inset:0;z-index:-1;background:var(--game-canvas);border:1px solid var(--game-line);border-radius:5px;transform:skewX(-7deg)}
+.trip-page .trip-button:hover::before,.trip-page .trip-button[aria-pressed=true]::before { background:var(--game-active);border-color:var(--game-active) }
+.trip-page .trip-button:hover,.trip-page .trip-button[aria-pressed=true] {color:var(--game-active-ink)}
+.trip-page .trip-primary::before {background:#ffec57;border-color:#efd949}
+.trip-page .trip-primary {color:#243a4d}
+.trip-page button:disabled {opacity:.5;cursor:not-allowed}
+.trip-page .trip-actor { position:relative;padding:8px 0;margin:0 0 20px;border-bottom:1px solid var(--game-line);min-width:0 }
+.trip-page .trip-actor-body {display:flex;gap:8px;align-items:flex-start}
+.trip-page .trip-actor--opponent .trip-actor-body {flex-direction:row-reverse}
+.trip-page .trip-actor--opponent .trip-actor-main{text-align:right}
+.trip-page .trip-actor--opponent .trip-actor-name {justify-content:flex-end}
+.trip-page .trip-face {position:relative;width:48px;height:52px;flex:none;border:1px solid var(--game-line);border-radius:7px;overflow:hidden;background:var(--game-canvas);color:var(--game-title)}
+.trip-page .trip-face img {width:100%;height:100%;object-fit:cover;position:absolute;inset:0;z-index:2}
+.trip-page .trip-face svg {display:block;fill:currentColor;width:27px;margin:8px auto}
+.trip-page .trip-face-alt {position:absolute;inset:auto 3px 0;text-align:center;font-size:10px;line-height:13px}
+.trip-page .trip-actor-main {flex:1;min-width:0}
+.trip-page .trip-actor-name {display:flex;gap:5px;align-items:center;flex-wrap:wrap;font-size:15px}
+.trip-page .trip-actor-name strong {overflow-wrap:anywhere;min-width:0}
+.trip-page .trip-actor-desc {font-size:11px;color:var(--game-muted);line-height:1.3;margin:3px 0}
+.trip-page .trip-meter {display:grid;grid-template-columns:auto minmax(24px,1fr) auto;align-items:center;gap:4px;margin-top:5px;font-size:10px;font-variant-numeric:tabular-nums}
+.trip-page .trip-meter-track {height:7px;background:var(--game-canvas);border-radius:3px;overflow:hidden;display:flex}
+.trip-page .trip-meter-track i {display:block;height:100%;background:#6cba87;border-radius:3px;transition:width .18s ease}
+.trip-page .trip-meter--energy .trip-meter-track i{background:#51b7e0}
+.trip-page .trip-buff {background:#e6f6ff;color:#2083af;border-radius:4px;padding:2px 4px;font-size:10px;cursor:help}
+.trip-page .trip-buff--weakness {background:#fff0d9;color:#a36516}
+.trip-page .trip-retired {display:block;text-align:center;font-size:11px;color:var(--game-muted);margin:5px}
+.trip-page .trip-actor[data-retired=true] .trip-actor-body {opacity:.5}
+.trip-page .trip-hand {display:flex;align-items:flex-start;justify-content:flex-end;gap:9px;padding:12px 3px 3px;min-height:0}
+.trip-page .trip-actor--opponent .trip-hand {justify-content:flex-start}
+.trip-card-slot { position:relative;flex:0 0 92px;width:92px;height:122px; z-index:1; }
+.trip-card { position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;background:none;cursor:pointer;color:#253f58;text-align:left;font:inherit;transform:rotate(-3deg);transform-origin:50% 70%;transition:transform .14s ease; touch-action:none; }
+.trip-actor--opponent .trip-card {transform:rotate(3deg)}
+.trip-card-slot:nth-child(2) .trip-card {transform:rotate(3deg)}
+.trip-card:hover {transform:rotate(0deg)}
+.trip-card-face {position:relative;display:grid;grid-template-rows:17px 37px minmax(18px,auto) 14px auto;align-items:center;min-width:0;height:100%;overflow:hidden;border-radius:7px;border:1px solid #a8c3d7;background:linear-gradient(150deg,#f9fcff,#e2f0f8 70%,#f7fbfe);box-shadow:0 4px 8px #16304b30;text-align:center; font-size:11px}
+.trip-card-band {display:flex;align-items:center;justify-content:space-between;height:17px;padding:0 5px;background:#6d9ebd;color:white;font-size:10px;font-weight:900}
+.trip-card--skill .trip-card-band{background:#7976c2}
+.trip-card--intent .trip-card-band{background:#d77b64}
+.trip-card--wait .trip-card-band{background:#899ca8}
+.trip-card-art {color:#659fca;align-self:center;justify-self:center}
+.trip-card-art svg{width:30px;height:30px}
+.trip-card-name {padding:1px 3px;font-weight:900;line-height:1.1;overflow-wrap:anywhere}
+.trip-card-cost {font-weight:700;line-height:1;font-variant-numeric:tabular-nums;color:#267fa6}
+.trip-card-target{padding:0 4px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.2}
+.trip-card-detail {display:none}
+.trip-card-slot[data-expanded=true]{z-index:20}
+.trip-card-slot[data-expanded=true] .trip-card {position:fixed;inset:auto;width:218px;height:auto;min-height:240px;max-height:calc(100dvh - 24px);overflow:auto;transform:rotate(-1deg);background:#f5faff;border:1px solid #b6d2e3;border-radius:7px;box-shadow:0 8px 25px #213b5a45}
+.trip-card-slot[data-expanded=true] .trip-card:hover {transform:rotate(2deg)}
+.trip-actor--opponent .trip-card-slot[data-expanded=true] .trip-card {right:auto;transform:rotate(1deg)}
+.trip-actor--opponent .trip-card-slot[data-expanded=true] .trip-card:hover {transform:rotate(-2deg)}
+.trip-card-slot[data-expanded=true] .trip-card-face {height:142px;box-shadow:none;border:0;border-radius:7px}
+.trip-card-slot[data-expanded=true] .trip-card-detail {display:grid;gap:6px;padding:10px;text-align:left;font-size:12px;color:#253f58;line-height:1.5}
+.trip-card-detail small{font-size:11px;color:#55778c}
+.trip-page [data-target-state="legal"]{outline:2px solid #43bceb;outline-offset:3px;border-radius:7px}
+.trip-page [data-target-state="current"]{outline:2px solid #f7cd43;outline-offset:3px;border-radius:7px}
+.trip-page [data-target-state="hit"]{outline:3px solid #e8ac35;outline-offset:3px;border-radius:7px}
+.trip-ghost{position:fixed;pointer-events:none;z-index:1500;width:92px;height:122px;opacity:.9;transform:rotate(-5deg);filter:drop-shadow(0 8px 15px #18314f4d)}
+.trip-guide {position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1499;overflow:visible}
+.trip-guide .back{stroke:#eaf8ff;stroke-width:11;fill:none}
+.trip-guide .front{stroke:#3bbcea;stroke-width:7;stroke-dasharray:5 7;fill:none;animation:trip-shift .32s linear infinite}
+@keyframes trip-shift{to{stroke-dashoffset:-24}}
+.trip-item-popup,.trip-swap-popup{position:absolute;bottom:76px;left:14px;right:14px;z-index:5;padding:14px;border:1px solid var(--game-line);border-radius:8px;background:var(--game-paper);box-shadow:0 8px 22px #1f3b5b35;max-height:58%;overflow:auto}
+.trip-item-popup header,.trip-swap-popup header{display:flex;justify-content:space-between;align-items:center;font-weight:800}
+.trip-item-popup ul{list-style:none;padding:0;margin:10px 0 0}
+.trip-item-popup li{display:flex;align-items:center;gap:8px;padding:5px}
+.trip-item-popup li svg{width:22px;fill:currentColor}
+.trip-item-popup li label{margin-left:auto}
+.trip-swap-list{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px}
+.trip-swap-list button{width:115px;height:138px;padding:0;border:0;background:none;cursor:pointer}
+.trip-page .trip-empty{padding:16px;color:var(--game-muted);font-size:13px}
+.trip-page .trip-seat{display:flex;gap:10px;align-items:center;width:100%;text-align:left;margin-bottom:8px;padding:8px;background:var(--game-paper);border:1px solid var(--game-line);border-radius:7px;color:var(--game-paper-ink);font:inherit;cursor:pointer}
+.trip-page .trip-seat[aria-pressed=true]{background:var(--game-canvas);border-color:var(--game-title)}
+.trip-seat strong,.trip-seat small{display:block}
+.trip-seat i{margin-left:auto;font-style:normal;color:var(--game-title);font-weight:900}
+.trip-entry .trip-entry-banner {background:linear-gradient(140deg,var(--game-title),#385573 85%);color:#fff;padding:42px 30px 32px;min-height:180px;display:grid;gap:8px}
+.trip-entry .trip-entry-insignia svg{width:60px;height:60px;fill:#dff3ff;opacity:.8}
+.trip-entry .trip-entry-banner small{letter-spacing:.11em;font-size:12px}
+.trip-entry .trip-entry-banner h2{font-size:29px}
+.trip-entry .trip-entry-info{padding:20px;display:grid;gap:12px;flex:1;align-content:start;overflow:auto}
+.trip-entry .trip-controls{display:flex;justify-content:flex-end}
+.trip-entry .trip-controls button{width:min(40%,250px);height:44px}
+.trip-feedback{animation:trip-feedback .5s ease both}
+@keyframes trip-feedback{0%,100%{filter:none}50%{filter:drop-shadow(0 0 5px #ffd942);transform:translateY(-2px)}}
+@media(prefers-reduced-motion:reduce){.trip-page *, .trip-guide .front {animation-duration:.01ms!important;transition-duration:.01ms!important}}
+.trip-page [data-trip-click][data-swap-hit=true]::before{background:#8fe3fa;border-color:#3eb2d5}
+.trip-page [data-trip-click][data-swap-hit=true] > span{font-size:0}
+.trip-page [data-trip-click][data-swap-hit=true] > span::after{content:'松开 · 选择普通牌';font-size:17px;color:#1f4c65}
+
+.trip-guide-hover{opacity:.72}
+.trip-page .flow-scroll-region{flex:1 1 auto;min-height:0}

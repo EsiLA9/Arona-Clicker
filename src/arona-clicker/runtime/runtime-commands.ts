@@ -1,3 +1,4 @@
+import type { FieldTripRun } from '../contracts/map/field-trip';
 import type { StoryAuthoringPatch, StoryAuthoringResult, StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget, StoryIdentityChange, StoryPackSource } from '../contracts/runtime/story-authoring';
 import type { GameCommands } from '../contracts/index';
 import type { StoryDef } from '../../data-services/contracts/story';
@@ -56,6 +57,11 @@ export interface GameCommandSource {
   readonly state: Readonly<PlayerState>;
   getDevLogs(): readonly DevLogEntry[];
   recordOperationObservation(input: OperationObservationInput): OperationObservation;
+  startFieldTrip(spotId:string,functionalityId:string,characterIds:readonly string[]):CommandOutcome<FieldTripRun>;
+  aimFieldTrip(runId:string,revision:number,cardId:string,targetId:string):CommandOutcome<FieldTripRun>;
+  swapFieldTrip(runId:string,revision:number,cardId:string,actionId:string):CommandOutcome<FieldTripRun>;
+  advanceFieldTrip(runId:string,revision:number):CommandOutcome<FieldTripRun>;
+  abandonFieldTrip(runId:string):CommandOutcome<null>;
   startMap(mapId: string): MapRun;
   restartMap(runId: string): MapRun;
   abandonMap(runId: string): void;
@@ -190,6 +196,11 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     triggerPassiveStory: (initId, owner) => game.story.triggerPassiveStory(initId, owner),
     triggerAffectionPush: owner => game.story.triggerAffectionPush(owner),
     triggerTailPush: (owner, storyId) => game.story.triggerTailPush(owner, storyId),
+    startFieldTrip:(...args)=>hostAvailable()? game.startFieldTrip(...args):rejected('unavailable','GameWriteUnavailable'),
+    aimFieldTrip:(...args)=>hostAvailable()? game.aimFieldTrip(...args):rejected('unavailable','GameWriteUnavailable'),
+    swapFieldTrip:(...args)=>hostAvailable()? game.swapFieldTrip(...args):rejected('unavailable','GameWriteUnavailable'),
+    advanceFieldTrip:(...args)=>hostAvailable()? game.advanceFieldTrip(...args):rejected('unavailable','GameWriteUnavailable'),
+    abandonFieldTrip:(...args)=>hostAvailable()? game.abandonFieldTrip(...args):rejected('unavailable','GameWriteUnavailable'),
     startMap: mapId => game.startMap(mapId),
     restartMap: runId => game.restartMap(runId),
     abandonMap: runId => game.abandonMap(runId),

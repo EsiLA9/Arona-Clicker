@@ -435,6 +435,9 @@ export function collectDefinitionReferences(
     if (kind === 'spots' && path.startsWith('$.functionalities[') && path.endsWith('.operationEventId') && isRecord(parent) && parent.kind === 'operationEntry') {
       add(path, node, '设施关卡入口', ['operationEvents']);
     }
+    if (kind === 'spots' && path.startsWith('$.functionalities[') && path.endsWith('.mapId') && isRecord(parent) && parent.kind === 'mapEntry') {
+      add(path, node, '设施出发路线', ['maps']);
+    }
     if (kind === 'enhancements' && isRecord(parent) && parentPath === '$.attachment') {
       if (parent.kind === 'area' && path === '$.attachment.areaId') add(path, node, '强化挂靠 Area', ['areas']);
       if (parent.kind === 'init' && path === '$.attachment.initId') add(path, node, '强化挂靠 Init', ['inits']);

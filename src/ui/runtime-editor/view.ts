@@ -128,7 +128,7 @@ export function getRuntimeEditorCodexView(ctx: UIContext): RuntimeContentBrowser
     if (entry.ref.fullId === null) return codexKindLabel(entry.ref.definitionKind);
     if (entry.label !== entry.ref.fullId) return entry.label;
     const relationship = ['activeStories', 'passiveStories'].includes(entry.ref.definitionKind)
-      ? ['storyId', 'stories'] : entry.ref.definitionKind === 'studentOperationProfiles' ? ['characterId', 'characters'] : null;
+      ? ['storyId', 'stories'] : null;
     if (!relationship) return entry.label;
     const raw = ctx.game.runtimeContentBrowser.getDefinition(entry.ref)?.raw;
     const id = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Readonly<Record<string, unknown>>)[relationship[0]] : undefined;

@@ -1,3 +1,4 @@
+import { ruinsFieldTripMap, RUINS_TRIP_ENTRY } from './ruins-field-trip';
 import type { Datapack } from '../../../data-services/contracts/datapack';
 import type { GameplayMapDef } from '../../../data-services/contracts/gameplay-map';
 import { spot } from '../def-factory/spot';
@@ -1191,7 +1192,7 @@ export const gameplayBAutonomousTargetBattleDefinition: GameplayMapDef = {
 
 const mapSpot = spot(GAMEPLAY_B_MAP_SPOT_ID, 'base:area:schale_main')
   .name('地图终端')
-  .desc('进入 Gameplay B 地图，沿节点路线探索并处理遭遇。')
+  .desc('选择学生前往废墟调查。')
   .cost(0)
   .maxLevel(1)
   .tags(tagPath('tactical'), tagPath('office'))
@@ -1207,178 +1208,10 @@ export const gameplayBMapDatapack: Datapack = {
     ...mapSpot,
     functionalities: [
       ...(mapSpot.functionalities ?? []),
-      {
-        id: 'field-investigation-map',
-        kind: 'mapEntry',
-        mapId: gameplayBMapDefinition.id,
-        mapEntryLabel: '进入现场调查路线',
-      },
-      {
-        id: 'minimal-battle-map',
-        kind: 'mapEntry',
-        mapId: gameplayBMinimalBattleDefinition.id,
-        mapEntryLabel: '进入极简战斗演练',
-      },
-      {
-        id: 'scost-training-map',
-        kind: 'mapEntry',
-        mapId: gameplayBScostTrainingDefinition.id,
-        mapEntryLabel: '进入卡牌协同演练',
-      },
-      {
-        id: 'linear-battle-map',
-        kind: 'mapEntry',
-        mapId: gameplayBLinearBattleDefinition.id,
-        mapEntryLabel: '进入废弃走廊战斗',
-      },
-      {
-        id: 'activity-hall-map',
-        kind: 'mapEntry',
-        mapId: gameplayBActivityHallDefinition.id,
-        mapEntryLabel: '进入废弃活动室',
-      },
-      {
-        id: 'forked-route-map',
-        kind: 'mapEntry',
-        mapId: gameplayBForkedRouteDefinition.id,
-        mapEntryLabel: '进入分叉调查路线',
-      },
-      {
-        id: 'continuous-conditional-map',
-        kind: 'mapEntry',
-        mapId: gameplayBContinuousConditionalDefinition.id,
-        mapEntryLabel: '进入连续调查与员工通道',
-      },
-      {
-        id: 'autonomous-target-battle-map',
-        kind: 'mapEntry',
-        mapId: gameplayBAutonomousTargetBattleDefinition.id,
-        mapEntryLabel: '进入自主目标战斗演练',
-      },
-      {
-        id: 'effect-program-example-map',
-        kind: 'mapEntry',
-        mapId: gameplayBEffectProgramExampleMap.id,
-        mapEntryLabel: '进入效果程序作者示例',
-      },
-      {
-        id: 'status-example-map',
-        kind: 'mapEntry',
-        mapId: gameplayBStatusExampleMap.id,
-        mapEntryLabel: '进入状态原语演练',
-      },
-      {
-        id: 'prepared-tag-combo-example-map',
-        kind: 'mapEntry',
-        mapId: gameplayBPreparedTagComboExampleMap.id,
-        mapEntryLabel: '进入爆破连携演练',
-      },
-      {
-        id: 'fact-gated-pool-example-map',
-        kind: 'mapEntry',
-        mapId: gameplayBFactGatedPoolExampleMap.id,
-        mapEntryLabel: '进入事实门控候选池示例',
-      },
-      {
-        id: 'card-modifier-example-map',
-        kind: 'mapEntry',
-        mapId: gameplayBCardModifierExampleMap.id,
-        mapEntryLabel: '进入卡牌效果修正演练',
-      },
-      {
-        id: 'shield-example-map',
-        kind: 'mapEntry',
-        mapId: gameplayBShieldExampleMap.id,
-        mapEntryLabel: '进入友方护盾演练',
-      },
-      {
-        id: 'revive-example-map',
-        kind: 'mapEntry',
-        mapId: gameplayBReviveExampleMap.id,
-        mapEntryLabel: '进入复苏原语演练',
-      },
-      {
-        id: 'damage-reduction-example-map',
-        kind: 'mapEntry',
-        mapId: gameplayBDamageReductionExampleMap.id,
-        mapEntryLabel: '进入防御减伤演练',
-      },
-      {
-        id: 'heal-applied-resource-example-map',
-        kind: 'mapEntry',
-        mapId: gameplayBHealAppliedResourceExampleMap.id,
-        mapEntryLabel: '进入受治资源回馈演练',
-      },
-      {
-        id: 'damage-applied-resource-example-map',
-        kind: 'mapEntry',
-        mapId: gameplayBDamageAppliedResourceExampleMap.id,
-        mapEntryLabel: '进入受伤资源回馈演练',
-      },
-      {
-        id: 'actual-amount-threshold-example-map',
-        kind: 'mapEntry',
-        mapId: gameplayBActualAmountThresholdExampleMap.id,
-        mapEntryLabel: '进入实际变化阈值演练',
-      },
-      {
-        id: 'enemy-defeated-reward-example-map',
-        kind: 'mapEntry',
-        mapId: gameplayBEnemyDefeatedRewardExampleMap.id,
-        mapEntryLabel: '进入单体击杀回馈演练',
-      },
-      {
-        id: 'status-expiry-reward-example-map',
-        kind: 'mapEntry',
-        mapId: gameplayBStatusExpiryRewardExampleMap.id,
-        mapEntryLabel: '进入 Status 自然到期回馈演练',
-      },
-      {
-        id: 'status-damage-reward-example-map',
-        kind: 'mapEntry',
-        mapId: gameplayBStatusDamageRewardExampleMap.id,
-        mapEntryLabel: '进入 Status 受伤回馈演练',
-      },
-      {
-        id: 'damage-protection-example-map',
-        kind: 'mapEntry',
-        mapId: gameplayBDamageProtectionExampleMap.id,
-        mapEntryLabel: '进入一次性受击保护演练',
-      },
-      {
-        id: 'maprun-status-example-map',
-        kind: 'mapEntry',
-        mapId: gameplayBMapRunStatusExampleMap.id,
-        mapEntryLabel: '进入跨遭遇状态演练',
-      },
+      { id: RUINS_TRIP_ENTRY, kind: 'mapEntry', mapId: ruinsFieldTripMap.id, mapEntryLabel: '出发 · 废墟调查' },
     ],
   }],
-  maps: [
-    gameplayBMapDefinition,
-    gameplayBMinimalBattleDefinition,
-    gameplayBScostTrainingDefinition,
-    gameplayBLinearBattleDefinition,
-    gameplayBActivityHallDefinition,
-    gameplayBForkedRouteDefinition,
-    gameplayBContinuousConditionalDefinition,
-    gameplayBAutonomousTargetBattleDefinition,
-    gameplayBEffectProgramExampleMap,
-    gameplayBStatusExampleMap,
-    gameplayBPreparedTagComboExampleMap,
-    gameplayBFactGatedPoolExampleMap,
-    gameplayBCardModifierExampleMap,
-    gameplayBShieldExampleMap,
-    gameplayBReviveExampleMap,
-    gameplayBDamageReductionExampleMap,
-    gameplayBHealAppliedResourceExampleMap,
-    gameplayBDamageAppliedResourceExampleMap,
-    gameplayBActualAmountThresholdExampleMap,
-    gameplayBEnemyDefeatedRewardExampleMap,
-    gameplayBStatusExpiryRewardExampleMap,
-    gameplayBDamageProtectionExampleMap,
-    gameplayBMapRunStatusExampleMap,
-    gameplayBStatusDamageRewardExampleMap,
-  ],
+  maps: [ruinsFieldTripMap],
   enhancements: [],
   activeStories: [],
   passiveStories: [],

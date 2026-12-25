@@ -1,3 +1,5 @@
+import { resolveTripCardSources } from '../content/gameplay-b/field-trip-sources';
+import type { FieldTripRun,FieldTripSeat } from '../contracts/map/field-trip';
 import { createMapEntryQuery } from '../services/map/projection/map-entry';
 import { prepareCurrentRestoreDomains } from './prepare-current-restore';
 import { createRuntimeVariantBindings } from './runtime-variant-binding';
@@ -149,7 +151,8 @@ import { captureStoryFacts, EMPTY_SESSION, EMPTY_TIMED_EFFECTS, readCheckpointSt
 import { mergeTagOverrides, splitTagOverrides } from '../state/tag-residue';
 
 type MapRestoreInstall = Readonly<{
-  owner: MapRunService; resolver: MapContentResolver; plan: PreparedMapRunRestore;
+  owner: MapRunService; resolver: MapContentResolver; plan: PreparedMapRunRestore | null;
+  fieldProof?:ReturnType<MapRunService['prepareFieldTripRestore']>;
   training: ReturnType<typeof restoreVariantTrainingScenario> | null;
 }>;
 export type RuntimeCurrentRestorePlan = RestorePlan<SavedStoryFacts, MapRestoreInstall, PreparedOperationRestore, TimedAffectorRestorePlan>;
@@ -327,7 +330,7 @@ export class GameInstance {
       activeRun: () => this.#mapRunOwner.getSnapshot(),
       entry: key => this.#mapRunOwner.getEntrySnapshot(key),
       admittedMember: (character, variant) => this.projectMapEntryPartyMember(character, variant, 'admitted'),
-    }));
+    }),(mapId)=>this.getFieldTripParty(mapId));
     // Resolver data is trusted constructor input; AC ownership queries always come from this instance.
     const registryOperations = createRegistryOperationContentResolver(this.registry);
     const customOperations = options.operationContentResolver;
@@ -418,6 +421,7 @@ export class GameInstance {
     { owner: MapRunService; resolver: MapContentResolver } {
     const registered = createRegistryMapContentResolver(this.registry);
     const resolver: MapContentResolver = {
+      resolveFieldTrip:id=>registered.resolveFieldTrip?.(id)??null,
       resolve: id => id === VARIANT_TRAINING_SCENARIO_MAP_ID
         ? readTraining()?.definition ?? null : registered.resolve(id),
     };
@@ -481,6 +485,72 @@ export class GameInstance {
       this.replaceMapRunOwner();
       throw error;
     }
+  }
+
+  private getFieldTripParty(mapId?:string):FieldTripSeat[] {
+    const definition=(mapId ? this.#mapContentResolver.resolveFieldTrip?.(mapId):[...this.registry.maps.values()].find(row=>row.fieldTrip))?.fieldTrip;
+    const characters=[...this.characterSystem.getUnlocked(this._state)].map(character=>character.id);
+    return this.resolveMapPartyAdmission(characters).flatMap(member=> {
+      if(member.admission!=='admitted'||!member.variantId) return [];
+      const progress=this.rosterSystem.getOwned(this._state,member.variantId);
+      const level=progress?.level;
+      const equipment=this.gearSystem.viewOf(this._state,member.variantId).filter(row=>row.equipped).map(row=>({id:row.gearId,name:row.gearName}));
+      const learnedSkillIds=Object.entries(progress?.skills??{}).filter(([,skill])=>skill.level>0).map(([id])=>id);
+      const sources=definition?resolveTripCardSources(definition,{characterId:member.characterId,equippedGear:equipment,learnedSkillIds}):{};
+      return [{characterId:member.characterId,variantId:member.variantId,name:member.displayName,
+        ...(member.avatarRef?{portrait:member.avatarRef}:{}),...(level===undefined?{}:{level}),...sources}];
+    });
+  }
+
+  private prepareFieldTripWrite<T>(kind:string,prepare:(owner:MapRunService,operationId:string)=>{result:T;preflight():boolean;install():void}):CommandOutcome<T>{
+    const owner=this.#mapRunOwner;
+    return this.mutations.commandCommit.execute<T>(kind,context=>{
+      let write:ReturnType<typeof prepare>;
+      try{write=prepare(owner,context.operationId);}
+      catch(error){return rejected('denied',error instanceof Error?error.message:String(error));}
+      context.stageOwner({preflight:()=>owner===this.#mapRunOwner&&write.preflight(),install:()=>write.install()});
+      return ready(write.result);
+    });
+  }
+
+  startFieldTrip(spotId:string,functionalityId:string,characterIds:readonly string[]):CommandOutcome<FieldTripRun>{
+    return this.prepareFieldTripWrite('map.depart',owner=>{
+      const state=this._state;
+      if(!state.activeInit||this.storyService.isBlockingInteraction()) throw new Error('当前不能出发。');
+      const spot=this.registry.spots.get(spotId);
+      if(!spot||spot.areaId!==state.currentAreaId||!this.world.spotsOfArea(spot.areaId).includes(spotId)) throw new Error('请从当前设施出发。');
+      const owned=(state.spotLevels[spotId]??0)>0;
+      const met=(target:'existence'|'utility')=>{
+        const reveal=(spot.revealTriggers??[]).filter(trigger=>trigger.reveal===target);
+        return !reveal.length||reveal.some(trigger=>!trigger.condition||this.conditionSystem.evaluateExpr(trigger.condition,state));
+      };
+      if(!owned&&(!met('existence')||!met('utility')))throw new Error('设施尚未解锁。');
+      const entry=this.spotFunctionalitySystem.functionalitiesOf(spot,state).find(fn=>fn.id===functionalityId&&fn.kind==='mapEntry'&&fn.mapId);
+      if(!entry?.mapId||entry.condition&&!this.conditionSystem.evaluateGroup(entry.condition,state))throw new Error('旅程入口不可用。');
+      if(!Array.isArray(characterIds)||characterIds.length<1||characterIds.length>3||new Set(characterIds).size!==characterIds.length)throw new Error('请选择一至三位不同学生。');
+      const candidates=this.getFieldTripParty(entry.mapId);
+      const party=characterIds.map(id=>candidates.find(member=>member.characterId===id));
+      if(party.some(member=>!member))throw new Error('队伍包含尚未拥有的学生。');
+      return owner.prepareFieldTripStart(entry.mapId,party as FieldTripSeat[]);
+    });
+  }
+  aimFieldTrip(runId:string,revision:number,cardId:string,targetId:string):CommandOutcome<FieldTripRun>{
+    return this.prepareFieldTripWrite('map.aim',owner=>owner.prepareFieldTripAim(runId,revision,cardId,targetId));
+  }
+  swapFieldTrip(runId:string,revision:number,cardId:string,actionId:string):CommandOutcome<FieldTripRun>{
+    return this.prepareFieldTripWrite('map.swap',owner=>owner.prepareFieldTripSwap(runId,revision,cardId,actionId));
+  }
+  advanceFieldTrip(runId:string,revision:number):CommandOutcome<FieldTripRun>{
+    const commit=this.mutations.commandCommit;
+    const replay=this.#mapRunOwner.replayFieldTripAdvance(runId,revision);
+    if(replay){
+      const record=commit.lookup(replay.operationId);
+      return Object.freeze({status:'committed',replayed:true,...replay,notificationWarnings:record.state==='committed'?record.warnings:[]});
+    }
+    return this.prepareFieldTripWrite('map.advance',(owner,id)=>owner.prepareFieldTripAdvance(runId,revision,id));
+  }
+  abandonFieldTrip(runId:string):CommandOutcome<null>{
+    return this.prepareFieldTripWrite('map.leave',owner=>owner.prepareFieldTripAbandon(runId));
   }
 
   /** Starts a MapRun through the GameCommands adapter. */
@@ -1236,7 +1306,7 @@ export class GameInstance {
       ? createVariantTrainingScenarioSaveSnapshot(this.#trainingScenario.binding, rawMap) : rawMap;
     const operation = this._operationEntry.createSaveSnapshot();
     return {
-      map: map ? sealSession('map', map, lookup) : previous?.map.kind === 'held' ? previous.map : EMPTY_SESSION,
+      map: this.#mapRunOwner.createFieldTripSave() ? sealSession('map', this.#mapRunOwner.createFieldTripSave(), lookup) : map ? sealSession('map', map, lookup) : previous?.map.kind === 'held' ? previous.map : EMPTY_SESSION,
       operation: operation ? sealSession('operation', operation, lookup)
         : previous?.operation.kind === 'held' ? previous.operation : EMPTY_SESSION,
     };
@@ -1284,6 +1354,17 @@ export class GameInstance {
   }
 
   private prepareBoundMapSession(data: unknown, key: string, proposed: PlayerState): MapRestoreInstall {
+    if ((data as {format?:unknown}).format==='map-run-v3') {
+      const owner=this.newMapRunOwner(()=>null);
+      try {
+        const proof=owner.owner.prepareFieldTripRestore(data);
+        // checkFieldTripSave verifies route-local identities; admission here checks actual account ownership.
+        const raw=data as import('../contracts/runtime/field-trip-checkpoint').FieldTripCheckpoint;
+        if(raw.run.party.some(seat=>!this.rosterSystem.getOwned(proposed,seat.variantId)||
+          this.registry.characterVariants.get(seat.variantId)?.proto!==seat.characterId))throw new Error('旅程队伍不再属于当前账号。');
+        return {...owner,training:null,plan:null,fieldProof:proof};
+      }catch(error){return rejectInput('map-restore','$.worlds.map',error instanceof Error?error.message:String(error));}
+    }
     const scenario = (data as { scenario?: unknown }).scenario;
     const training = key === VARIANT_TRAINING_SCENARIO_MAP_ID
       ? restoreVariantTrainingScenario(scenario, data, this.createTrainingTranslation(proposed), proposed.activeInit)
@@ -1296,7 +1377,10 @@ export class GameInstance {
   }
 
   private installBoundMapSession(slot: MapRestoreInstall): void {
-    if (slot.owner.installPreparedRestore(slot.plan).status === 'rejected') throw new Error('MapRestoreInstallationRejected');
+    if(slot.fieldProof) {
+      if(!slot.fieldProof.preflight())throw new Error('MapRestoreInstallationRejected');
+      slot.fieldProof.install();
+    }else if (!slot.plan || slot.owner.installPreparedRestore(slot.plan).status === 'rejected') throw new Error('MapRestoreInstallationRejected');
     const previous = this.#mapRunOwner;
     this.#trainingScenario = slot.training;
     this.#mapContentResolver = slot.resolver;
@@ -1397,6 +1481,15 @@ export class GameInstance {
 
 
   private restoreMainMap(snapshot: SaveData['mapRun']): import('../contracts/map/map-run').MapRunRestoreResult {
+    if(snapshot?.format==='map-run-v3'){
+      try{
+        const proof=this.#mapRunOwner.prepareFieldTripRestore(snapshot);
+        if(!proof.preflight()||snapshot.run.party.some(seat=>!this.rosterSystem.getOwned(this._state,seat.variantId)||
+          this.registry.characterVariants.get(seat.variantId)?.proto!==seat.characterId))throw new Error('旅程队伍已变化。');
+        proof.install();
+        return {status:'restored',mapId:snapshot.mapId,runId:snapshot.run.runId};
+      }catch(error){return {status:'rejected',mapId:snapshot.mapId,reason:'invalid-run',diagnostics:[error instanceof Error?error.message:String(error)]};}
+    }
     if (!snapshot?.scenario && snapshot?.mapId !== VARIANT_TRAINING_SCENARIO_MAP_ID) {
       return this.#mapRunOwner.restoreSaveSnapshot(snapshot);
     }
@@ -1438,6 +1531,8 @@ export class GameInstance {
       retainedTagResidue: this._tagResidue,
       operationRun: () => this._operationEntry.createSaveSnapshot(),
       mapRun: () => {
+        const trip=this.#mapRunOwner.createFieldTripSave();
+        if(trip)return trip;
         const snapshot = this.#mapRunOwner.createSaveSnapshot();
         return snapshot?.mapId === VARIANT_TRAINING_SCENARIO_MAP_ID && this.#trainingScenario
           ? createVariantTrainingScenarioSaveSnapshot(this.#trainingScenario.binding, snapshot) : snapshot;

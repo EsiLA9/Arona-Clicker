@@ -6,7 +6,7 @@ import type { PlayerState } from '../../types/state';
 import type { SaveData } from './save-data';
 import type { TagOverrideResidue } from '../../state/tag-residue';
 import type { OperationRunSaveSnapshot } from '../operation/operation-save';
-import type { MapRunSaveSnapshot } from '../map/map-run';
+import type { MapCheckpoint } from './field-trip-checkpoint';
 
 /** AronaClicker Runtime 组装存档 DTO 所需的产品上下文。 */
 export interface SaveBuildContext {
@@ -18,7 +18,7 @@ export interface SaveBuildContext {
   activeModNames?: ReadonlySet<string>;
   retainedTagResidue?: TagOverrideResidue;
   operationRun?: () => OperationRunSaveSnapshot | null;
-  mapRun?: () => MapRunSaveSnapshot | null;
+  mapRun?: () => MapCheckpoint | null;
 }
 
 export type SaveCodec = (ctx: SaveBuildContext) => SaveData;

@@ -65,8 +65,9 @@ export interface SpotFunctionalityDraft {
   readonly startLevel?: number;
   /** shop：商店引用。 */
   readonly shopId?: string;
-  /** operationEntry：该按钮唯一的目标关卡引用。 */
-  readonly operationEventId?: string;
+  /** mapEntry：该按钮唯一的出发路线引用。 */
+  readonly mapId?: string;
+  readonly mapEntryLabel?: string;
   readonly condition?: ConditionGroup;
 }
 

@@ -83,35 +83,7 @@ const KIND_FIELDS: Readonly<Record<string, readonly [string, string][]>> = {
   dropTables: [['maxRolls', '最大抽取次数']],
   triggerDefs: [['once', '一次性触发']],
   funcletDefs: [['description', '规则描述']],
-  operationEvents: [
-    ['initId', '所属 Init'], ['initialLocationId', '初始位置'], ['resumeVersion', '存档兼容版本'],
-    ['maxLocationVisits', '位置访问总上限'], ['characterHandSize', '角色手牌上限'],
-    ['locationIds', '关卡位置'], ['tracks', '行动轨道'], ['actors', '参与角色'],
-    ['participants', '参战席位'], ['objectives', '行动目标'],
-    ['playerRouteState', '路线资源设置'], ['rewards', '结果奖励'],
-  ],
-  operationLocations: [
-    ['stage', '阶段'], ['interactionSceneId', '互动场景'], ['activityId', '活动'],
-    ['actionMode', '行动模式'], ['sceneActionBatches', '场景行动批次'],
-    ['costGain', '行动力变化'], ['maxCarryCost', '行动力携带上限'],
-    ['maxBeats', '战斗回合上限'], ['maxVisits', '访问上限'],
-    ['enabledActionIds', '可用行动'], ['routeEdges', '路线出口'], ['scenes', '场景'],
-    ['combinationRules', '组合规则'], ['sceneActions', '场景行动'],
-    ['sceneActionChoice', '场景行动选择'], ['purchaseOffers', '购买选项'],
-    ['objectives', '行动目标'], ['partialOutcomes', '部分成功条件'], ['failureConditions', '失败条件'],
-  ],
-  operationActions: [
-    ['allowedParticipantKinds', '适用参与者'], ['requiredCapabilityIds', '要求能力'],
-    ['reasonIds', '使用理由'], ['tagIds', '行动标签'], ['strategyTagIds', '策略标签'],
-    ['cardCondition', '卡牌条件'], ['cost', '行动费用'], ['target', '作用目标'], ['effects', '效果'],
-  ],
-  studentOperationProfiles: [
-    ['characterId', '角色'], ['strategyProfileId', '策略偏好'], ['randomSkillRuleId', '随机技能规则'],
-    ['candidateActionIds', '候选行动'], ['actionPriorityIds', '行动优先级'],
-    ['capabilityIds', '能力'], ['reasonIds', '使用理由'], ['cardPoolIds', '卡池'],
-  ],
-  operationStrategyProfiles: [['biases', '偏好权重']],
-  operationCardPools: [['selector', '适用条件'], ['entries', '行动权重']],
+  maps: [['name', '路线名称'], ['resumeVersion', '存档版本'], ['fieldTrip.locations', '按顺序访问的位置']],
 };
 
 const KIND_COUNTS: Readonly<Record<string, readonly [string, string][]>> = {
@@ -152,8 +124,7 @@ export const DEFINITION_PROFILE_KINDS: readonly string[] = Object.freeze([
   'gears', 'gearConfig', 'gachaPools', 'shops', 'colorGroups', 'colorEquipments',
   'themeDesigns', 'affectionConfig', 'resourceDefinitions', 'tagDefs', 'pics', 'charaProfiles',
   'extras', 'affectorPacks', 'triggerDefs',
-  'operationEvents', 'operationLocations', 'operationActions', 'studentOperationProfiles',
-  'operationStrategyProfiles', 'operationCardPools',
+  'maps',
 ]);
 
 const PROFILE_KIND_SET = new Set(DEFINITION_PROFILE_KINDS);

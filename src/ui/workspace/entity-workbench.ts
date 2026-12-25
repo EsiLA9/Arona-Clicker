@@ -29,7 +29,7 @@ function splitRows(text: string): string[] {
 
 type Host = () => EntityWorkbenchActions;
 type Open = (seed: ReturnType<typeof documentSeed>) => boolean;
-const icons = {economy:'apply', characters:'mode', rules:'check', operations:'play', presentation:'edit'} as const;
+const icons = {economy:'apply', characters:'mode', rules:'check', presentation:'edit'} as const;
 
 export function entityPane(ctrl: EntityWorkbenchActions, ctx: UIContext, section: EntitySection, open: Open) {
   const e = ctx.escapeHtml;

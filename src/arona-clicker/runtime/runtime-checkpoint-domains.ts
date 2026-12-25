@@ -4,7 +4,7 @@ import { STORY_START_CHAIN_LIMIT, STORY_START_QUEUE_BYTES, STORY_START_QUEUE_LIM
 import type { StoryCursorCollection, StoryCursorSnapshot } from '../../engine/contracts/story-cursor';
 import { FLOW_COUNTERS, type PersistedStats } from '../../engine/contracts/stats';
 import type { Json, JsonObject, SessionBinding, SessionDomain, SessionSlot, WorldCheckpoint } from '../contracts/runtime/save-checkpoint';
-import type { MapRunSaveSnapshot } from '../contracts/map/map-run';
+import type { MapCheckpoint } from '../contracts/runtime/field-trip-checkpoint';
 import type { OperationRunSaveSnapshot } from '../contracts/operation/operation-save';
 import { STORY_PRESS_RANDOM_ALGORITHM } from '../services/story/story-press-random';
 import { edgeCooldownKey, entryCooldownKey, poolCooldownKey } from '../services/story/story-rewards';
@@ -271,13 +271,13 @@ export function readCheckpointStory(world: WorldCheckpoint,
 }
 
 export function sealSession(
-  domain: 'map', raw: MapRunSaveSnapshot | null, readBinding: SessionBindingLookup,
+  domain: 'map', raw: MapCheckpoint | null, readBinding: SessionBindingLookup,
 ): SessionSlot;
 export function sealSession(
   domain: 'operation', raw: OperationRunSaveSnapshot | null, readBinding: SessionBindingLookup,
 ): SessionSlot;
 export function sealSession(
-  domain: SessionDomain, raw: MapRunSaveSnapshot | OperationRunSaveSnapshot | null, readBinding: SessionBindingLookup,
+  domain: SessionDomain, raw: MapCheckpoint | OperationRunSaveSnapshot | null, readBinding: SessionBindingLookup,
 ): SessionSlot {
   if (raw === null) return EMPTY_SESSION;
   const key = 'mapId' in raw ? raw.mapId : raw.eventId;
@@ -309,7 +309,7 @@ export function verifySessionEnvelope(domain: SessionDomain, material: Exclude<S
     rejectInput('session-status', path, 'Saved slot status disagrees with its domain state.');
   }
   const expected = domain === 'map' ? 'map-run-v2' : 'operation-run-v2';
-  if (material.data.format !== expected) rejectInput('session-format', path, 'Expected a current ' + domain + ' checkpoint.');
+  if (material.data.format !== expected && !(domain==='map' && material.data.format==='map-run-v3')) rejectInput('session-format', path, 'Expected a current ' + domain + ' checkpoint.');
 }
 
 /**
@@ -323,6 +323,7 @@ export function canIsolateSavedSession(domain: SessionDomain,
     verifySessionEnvelope(domain, material);
     const row = record(material.data.run, '$.worlds.' + domain);
     if (material.kind === 'active') return domain !== 'operation' || row.rewardClaim === null;
+    if(domain==='map'&&material.data.format==='map-run-v3') return true; // no account grants in this route
     const path = '$.worlds.' + domain + '.run';
     const accepted = record(row.lastAccepted, at(path, 'lastAccepted'));
     if (accepted.runId !== row.runId || typeof accepted.operationId !== 'string' || !accepted.operationId) return false;

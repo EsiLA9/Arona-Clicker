@@ -18,7 +18,7 @@ import { projectFailure } from './result-view';
 import { projectMapNode } from './view-helpers';
 
 interface MapProjectionContext {
-  owner: Pick<MapRunQuery, 'getCards' | 'resolveCardReference' | 'getResult' | 'getFailureResult'> & {
+  owner: Pick<MapRunQuery, 'getFieldTrip' | 'getCards' | 'resolveCardReference' | 'getResult' | 'getFailureResult'> & {
     getSnapshot(expectedRunId?: string): MapRun | null;
     previewActions(runId: string): GameplayBActionPreview | null;
     previewEncounterCommit(runId: string): MapRunEncounterCommitPreview | null;
@@ -34,9 +34,12 @@ interface MapProjectionContext {
 export function createMapWorkspaceQuery(
   read: () => MapProjectionContext,
   getEntryView: (mapId: string) => MapEntryView,
+  getFieldTripParty:MapRunQuery['getFieldTripParty']=()=>[],
 ): MapRunQuery {
   return Object.freeze({
     getEntryView,
+    getFieldTrip:(runId?:string)=>read().owner.getFieldTrip(runId),
+    getFieldTripParty,
     getCards: (runId: string) => read().owner.getCards(runId),
     resolveCardReference: (ref: MapRunCardRef) => read().owner.resolveCardReference(ref),
     getSnapshot: () => read().owner.getSnapshot(),

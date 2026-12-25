@@ -43,7 +43,7 @@ const CONDITION_TARGETS: readonly ConditionTarget[] = [
 
 const REVEAL_TARGETS: readonly RevealTarget[] = ['existence', 'name', 'condition', 'utility', 'unlock'];
 
-const FUNCTIONALITY_KINDS: readonly SpotFunctionalityKind[] = ['flow', 'linearYield', 'clickYield', 'parkInit', 'retireInitRun', 'gacha', 'shop', 'operationEntry', 'variantTrainingEntry'];
+const FUNCTIONALITY_KINDS: readonly SpotFunctionalityKind[] = ['flow', 'linearYield', 'clickYield', 'parkInit', 'retireInitRun', 'gacha', 'shop', 'mapEntry', 'variantTrainingEntry'];
 
 const FUNCTIONALITY_ID_PATTERN = /^[a-z0-9_-]+$/;
 const PAYMENT_OPTION_ID_PATTERN = /^[a-z0-9_-]+$/;
@@ -51,7 +51,7 @@ const PAYMENT_OPTION_KEYS = ['id', 'label', 'condition', 'costs'];
 const PAYMENT_COST_KEYS = ['type', 'resourceId', 'itemId', 'amount'];
 
 /** 功能草稿允许的键：未列出的键一律 fail closed，避免静默写入引擎 Def。 */
-const FUNCTIONALITY_DRAFT_KEYS = ['id', 'kind', 'requiresOwned', 'resource', 'amount', 'amountPerLevel', 'startLevel', 'shopId', 'operationEventId', 'condition'];
+const FUNCTIONALITY_DRAFT_KEYS = ['id', 'kind', 'requiresOwned', 'resource', 'amount', 'amountPerLevel', 'startLevel', 'shopId', 'mapId', 'mapEntryLabel', 'condition'];
 
 function fail(path: string, message: string): AuthoringProblem {
   return { code: 'invalid-field', path, message };
@@ -175,13 +175,16 @@ export function validateFunctionalityList(
         return fail(`${itemPath}.shopId`, `商店未注册：${item.shopId}`);
       }
     }
-    if (kind === 'operationEntry') {
-      if (typeof item.operationEventId !== 'string' || parseEntityId(item.operationEventId)?.type !== 'operation-event') {
-        return fail(`${itemPath}.operationEventId`, '行动入口必须选择一个完整的关卡 ID');
+    if (kind === 'mapEntry') {
+      if (typeof item.mapId !== 'string' || parseEntityId(item.mapId)?.type !== 'map') {
+        return fail(`${itemPath}.mapId`, '出发入口必须选择一个完整的路线 ID');
+      }
+      if (item.mapEntryLabel !== undefined && (typeof item.mapEntryLabel !== 'string' || !item.mapEntryLabel.trim())) {
+        return fail(`${itemPath}.mapEntryLabel`, '入口名称必须是非空字符串');
       }
     }
     if (kind === 'variantTrainingEntry'
-      && ['resource', 'amount', 'amountPerLevel', 'startLevel', 'shopId', 'operationEventId']
+      && ['resource', 'amount', 'amountPerLevel', 'startLevel', 'shopId', 'mapId', 'mapEntryLabel']
         .some(key => item[key] !== undefined)) {
       return fail(itemPath, '内置 Variant 演练场入口不接受目标或额外参数');
     }
@@ -223,8 +226,8 @@ export function encodeFunctionalityList(value: unknown): SpotFunctionalityDef[] 
         };
       case 'shop':
         return { ...base, kind: 'shop', shopId: draft.shopId };
-      case 'operationEntry':
-        return { ...base, kind: 'operationEntry', operationEventId: draft.operationEventId };
+      case 'mapEntry':
+        return { ...base, kind: 'mapEntry', mapId: draft.mapId, ...(draft.mapEntryLabel ? { mapEntryLabel: draft.mapEntryLabel } : {}) };
       case 'variantTrainingEntry':
         return { ...base, kind: 'variantTrainingEntry' };
       default:
@@ -530,9 +533,9 @@ function toFunctionalityDraft(functionality: SpotFunctionalityDef, index: number
       return functionality.shopId
         ? { id, kind: 'shop', shopId: functionality.shopId, ...ownership, ...condition }
         : undefined;
-    case 'operationEntry':
-      return functionality.operationEventId
-        ? { id, kind: 'operationEntry', operationEventId: functionality.operationEventId, ...ownership, ...condition }
+    case 'mapEntry':
+      return functionality.mapId
+        ? { id, kind: 'mapEntry', mapId: functionality.mapId, ...(functionality.mapEntryLabel ? { mapEntryLabel: functionality.mapEntryLabel } : {}), ...ownership, ...condition }
         : undefined;
     case 'parkInit':
     case 'retireInitRun':
@@ -546,7 +549,8 @@ function toFunctionalityDraft(functionality: SpotFunctionalityDef, index: number
 
 /** 引擎功能 id → 编辑器局部键：已知前缀剥离，其余回退为稳定占位键。 */
 function localFunctionalityId(engineId: string, index: number, kind: SpotFunctionalityKind): string {
-  const prefix = kind === 'variantTrainingEntry' ? 'runtime:variantTrainingEntry:'
+  const prefix = kind === 'mapEntry' ? 'runtime:mapEntry:'
+    : kind === 'variantTrainingEntry' ? 'runtime:variantTrainingEntry:'
     : kind === 'clickYield' ? 'runtime:clickYield:' : 'runtime:resource:';
   const raw = engineId.startsWith(prefix) ? engineId.slice(prefix.length) : '';
   return FUNCTIONALITY_ID_PATTERN.test(raw) ? raw : `legacy-${index + 1}`;

@@ -112,6 +112,7 @@ export function storyPackCatalog(packs: readonly Datapack[]): ContentCatalogQuer
     inits: index(pack => pack.inits, id),
     areas: index(pack => pack.areas, id),
     areaMaps: index(pack => pack.areaMaps, id),
+    maps: index(pack => pack.maps, id),
     spots: index(pack => pack.spots, id),
     enhancements: index(pack => pack.enhancements, id),
     funcletDefs: index(pack => pack.funcletDefs, id),

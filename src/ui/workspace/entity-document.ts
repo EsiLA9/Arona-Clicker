@@ -18,7 +18,7 @@ export const documentFields: Partial<Record<DatapackListField, string>> = {
   gachaPools: 'name currency costPerPull rates members featured pity dupRewards',
   passivePools: 'name children tags owner cooldownFrames condition',
   areaMaps: 'name nodes edges collection openCondition',
-  maps: 'name startNodeId nodes edges encounters entryInfo',
+  maps: 'name resumeVersion entryInfo fieldTrip',
   characters: 'name displayName school rarity description',
   characterVariants: 'name proto isDefault curve progression colorGroupId',
   charaProfiles: 'activeName activeAvatar names avatars',
@@ -34,12 +34,6 @@ export const documentFields: Partial<Record<DatapackListField, string>> = {
   milestones: 'condition',
   milestoneListeners: 'milestoneId areaId then',
   achievements: 'title clue rewardDescription listenerId',
-  operationEvents: 'title initId resumeVersion initialLocationId locationIds tracks objectives cardPoolIds',
-  operationLocations: 'stage enabledActionIds scenes routeEdges',
-  operationActions: 'title allowedParticipantKinds requiredCapabilityIds effects target',
-  studentOperationProfiles: 'characterId candidateActionIds actionPriorityIds strategyProfileId',
-  operationStrategyProfiles: 'biases',
-  operationCardPools: 'entries selector',
   pics: 'label src',
   resourceDefinitions: 'wallet label order detailLabel showWhen',
   tags: 'name parent description',
@@ -270,9 +264,6 @@ export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' |
     if (draft.inputs.has('maxStack') && (!Number.isSafeInteger(value.maxStack) || Number(value.maxStack) < 1)) {
       throw new Error('物品最大堆叠应为正整数。');
     }
-  }
-  if (table === 'operationEvents' && (!Array.isArray(value.locationIds) || !value.locationIds.includes(value.initialLocationId))) {
-    throw new Error('首地点必须属于当前事件的地点列表。');
   }
   if (table === 'funcletDefs' && Array.isArray(value.params)
     && new Set(value.params.map(p => p?.name)).size !== value.params.length) throw new Error('函数参数重名。');

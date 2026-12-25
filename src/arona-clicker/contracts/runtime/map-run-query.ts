@@ -1,3 +1,4 @@
+import type { FieldTripRun, FieldTripSeat } from '../map/field-trip';
 import type { MapActionRelation, MapDeclaredEffectSummary } from '../map/map-relations';
 import type { MapRunCardInstance, MapRunCardRef } from '../map/map-cards';
 import type { MapEntryView } from '../map/map-entry';
@@ -338,6 +339,9 @@ export type MapRunWorkspaceView = MapRunActiveWorkspaceView | MapRunSuccessWorks
 
 /** Read-only facade over the GameInstance-owned MapRunService. */
 export interface MapRunQuery {
+  getFieldTrip(runId?:string):FieldTripRun|null;
+  getFieldTripParty(mapId?:string):readonly FieldTripSeat[];
+
   /** Detached, read-only preview for the explicit pre-entry / re-entry workspace. */
   getEntryView(mapId: string): MapEntryView;
   getCards(runId: string): readonly MapRunCardInstance[];
