@@ -243,12 +243,12 @@ describe('content column composition', () => {
     const ctx = createUIContext(game);
     const selectContacts = vi.fn();
     const internals = ctrl as unknown as { collectColumns(ctx: UIContext): void; columnFrames: Map<string, object> };
-    internals.collectColumns(ctx);
+    ctrl.columnHost.collectColumns(ctx);
     renderWorkspaceFrame(ctx, { id: 'embedded-area-navigation', columns: [createAreaNavigationColumn(ctx, ctrl.panelState, {
       heading: '<h2>Area tools</h2><button data-workspace-navigation="contacts">Contacts</button>',
       actions: { '[data-workspace-navigation="contacts"]': selectContacts },
     })] });
-    ctrl.columns.mount(root, ctx, internals.columnFrames.get('embedded-area-navigation') as never);
+    ctrl.columns.mount(root, ctx, ctrl.columnHost.columnFrames.get('embedded-area-navigation') as never);
     expect(root.querySelector('.workspace-column__header h2')?.textContent).toBe('Area tools');
     root.querySelector<HTMLButtonElement>('[data-workspace-navigation="contacts"]')!.click();
     expect(selectContacts).toHaveBeenCalledTimes(1);
@@ -414,9 +414,9 @@ describe('content column composition', () => {
     const ctx = createUIContext(game);
     const hostClear = vi.fn();
     const internals = ctrl as unknown as { collectColumns(ctx: UIContext): void; columnFrames: Map<string, object> };
-    internals.collectColumns(ctx);
+    ctrl.columnHost.collectColumns(ctx);
     renderWorkspaceFrame(ctx, { id: 'custom-log', columns: [createLogColumn(ctx, { actions: { '[data-action="clear-log"]': hostClear } })] });
-    const frame = internals.columnFrames.get('custom-log') as never;
+    const frame = ctrl.columnHost.columnFrames.get('custom-log') as never;
     const host = document.createElement('div'); document.body.append(host);
     ctrl.columns.mount(host, ctx, frame);
     host.querySelector<HTMLButtonElement>('[data-action="clear-log"]')!.click();

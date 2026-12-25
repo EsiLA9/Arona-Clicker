@@ -26,6 +26,7 @@ interface ContactsPagePort extends NavigationPort {
   afterMount(action:()=>void):void;
   modalOpen():boolean;
   openCharacter(id:string):boolean;
+  isNextPlay():boolean;refreshNext(id:string):boolean;refreshColumn(id:string):boolean;
   disposeWorkspace():void;
   forceToBottom():void;
   refreshPanels(panels:Array<'left'|'center'|'right'>):void;
@@ -37,6 +38,18 @@ interface ContactsPagePort extends NavigationPort {
  * Only crossing a page boundary uses the application's navigation history. */
 export class ContactsPageOwner {
   constructor(private readonly port:ContactsPagePort){}
+  activeVariantPresentation(id:string):boolean|undefined{
+    const p=this.port,w=p.state().workspace;
+    if(w?.type!=='contacts')return;
+    if(p.isNextPlay())return p.refreshNext(id);
+    if(w.selectedVariantId===id||w.conversationVariantId===id){p.render();return true;}
+  }
+  refreshVisibleRow(id:string):void{
+    const p=this.port,contact=[...p.root.querySelectorAll<HTMLElement>('.contact-row[data-select-variant]')].find(row=>row.dataset.selectVariant===id);
+    const column=contact?.closest<HTMLElement>('[data-column-instance]')?.dataset.columnInstance;
+    if(column)p.refreshColumn(column);
+  }
+
   open(selectedVariantId?:string|null,activateStorySpace=true):ContactsWorkspaceState|undefined {
     const p=this.port;p.supersede();const state=p.state();
     const current=state.workspace?.type==='contacts'?state.workspace:undefined;
@@ -106,6 +119,7 @@ export class ContactsPageOwner {
 }
 
 interface CharacterPagePort extends NavigationPort {
+  render():void;
   root:HTMLElement;
   read():RuntimeUiReadModel;
   commands:GrowthActionPort['commands'];
@@ -123,6 +137,14 @@ interface CharacterPagePort extends NavigationPort {
  * selection/return source when ordinary training values refresh. */
 export class CharacterPageOwner {
   constructor(private readonly port:CharacterPagePort){}
+  activeVariantPresentation(id:string):boolean|undefined{
+    const w=this.port.state().workspace;if(w?.type==='character'&&w.variantId===id){this.port.render();return true;}
+  }
+  refreshVisiblePresentation(id:string):void{
+    const p=this.port,state=p.state();
+    if(!this.refresh(id)&&state.rightTab==='character'&&state.selectedVariantId===id)p.refreshPanels(['right']);
+  }
+
   open(variantId:string):boolean {
     const p=this.port;p.supersede();const state=p.state(),current=state.workspace;
     const returnContext=current?.type==='character'?current.returnContext:{

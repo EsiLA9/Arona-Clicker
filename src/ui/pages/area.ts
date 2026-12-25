@@ -1,3 +1,12 @@
+import { renderAreaNavItem } from '../columns';
+import { renderSpotCard } from '../components/shared/production';
+import { renderEnhancementCard } from '../components/inventory/enhancements';
+import { isReplayPresentationActive } from '../workspace/foreground-interaction';
+import { repaintRegionRows } from '../workspace/player-region-refresh';
+import { AREA_MAP_REGION } from '../workspace/area-map-controller';
+import { regionReceipt,type UIUpdateExecutor } from '../update/ui-update-executor';
+import type { UIUpdate } from '../update/ui-update-types';
+import type { WorkspaceFrameSpec,WorkspaceColumnSpec } from '../workspace/workspace-frame-contracts';
 import { type AreaActionPort } from "./area-actions";
 import { type SpotActionPort } from "./spot-actions";
 import { type AreaMapHost } from "../workspace/area-map-controller";
@@ -53,6 +62,22 @@ interface AreaPagePort {
   refreshSemanticColumns(entries:Array<{id:string;root:HTMLElement}>,ctx:UIContext):boolean;
   applyUIElement(target:UIElementTarget,key:string,reason:string,hostId?:string,instanceId?:string):UIUpdateApplyResult;
   refreshObservedArea(surface:UISurfaceToken):void;
+  columnNode(id:string):HTMLElement|undefined;bindCommerce(root:HTMLElement):void;applyTheme():void;panelContext():UIContext;
+}
+
+function elementMatchesMarkup(current: HTMLElement, html: string): boolean {
+  const template = document.createElement('template');
+  template.innerHTML = html.trim();
+  const next = template.content.firstElementChild;
+  if (!next) return false;
+  const currentComparable = current.cloneNode(true) as HTMLElement;
+  const nextComparable = next.cloneNode(true) as HTMLElement;
+  for (const node of [currentComparable, nextComparable]) {
+    node.querySelectorAll<HTMLElement>('[data-theme-hover-text-mode]').forEach(element => {
+      element.removeAttribute('data-theme-hover-text-mode');
+    });
+  }
+  return currentComparable.isEqualNode(nextComparable);
 }
 
 /** Area owns modes, facility focus, local projections and the map visit; the game retains the actual travel command. */
@@ -60,6 +85,81 @@ export class AreaPageOwner {
   constructor(private readonly port:AreaPagePort){}
 
   readonly maps=new AreaMapController(this.createAreaMapHost());
+  refreshPanelsBefore():boolean{return this.maps.refresh(true);}
+  registerRegions(executor:UIUpdateExecutor):void{
+    const column=(update:Extract<UIUpdate,{type:'element'}>)=>update.destination.kind==='column'?update.destination.instanceId:undefined;
+    executor.element('spot.card',update=>this.refreshSpotCard(update.key,column(update)));
+    executor.element('enhancement.card',update=>this.refreshEnhancementCard(update.key,column(update)));
+    executor.element('area.nav',update=>this.refreshAreaNavItem(update.key,column(update)));
+    executor.region(update=>update.hostId==='workspace.observations.area-navigation',()=>{this.port.refreshPanels(['left']);return {outcome:'applied'};});
+    executor.region(update=>update.hostId===AREA_MAP_REGION,()=>{
+      const applied=this.maps.apply();
+      if(!applied&&this.port.state().areaMapSession)this.port.render();
+      return regionReceipt(applied,applied?undefined:'area-map-root-recovery');
+    });
+  }
+  decorateColumn(frame:WorkspaceFrameSpec,column:WorkspaceColumnSpec):WorkspaceColumnSpec{
+        const actions = { ...column.actions };
+        const bindDefault = (selector: string, action: (element: HTMLElement, event: MouseEvent) => void): void => {
+          if (!Object.prototype.hasOwnProperty.call(column.actions ?? {}, selector)) actions[selector] = action;
+        };
+        if (column.definitionId === 'area-navigation') {
+          bindDefault('[data-workspace-navigation="contacts"]', () => { if(this.port.openContacts()) this.port.render(); });
+          bindDefault('[data-workspace-navigation="story"]', () => { if(this.port.openStory()) this.port.render(); });
+        }
+        if (frame.id === 'game' && (column.key ?? '') === 'activity') {
+          bindDefault('[data-column-action="activity:chat"]', () => {
+            const wasChat = this.port.state().centerTab === 'chat';
+            this.port.state().centerTab = 'chat';
+            if (!wasChat) this.port.forceToBottom();
+            this.port.refreshPanels(['center']);
+          });
+          bindDefault('[data-column-action="activity:log"]', () => {
+            this.port.state().centerTab = 'log';
+            this.port.refreshPanels(['center']);
+          });
+        }
+        if (frame.id === 'game' && (column.key ?? '') === 'tools') {
+          for (const tab of ['spot', 'character', 'enh', 'other']) {
+            bindDefault(`[data-column-action="tools:${tab}"]`, () => {
+              this.port.state().rightTab = tab;
+              this.port.refreshPanels(['right']);
+            });
+          }
+        }
+        return { ...column, actions };
+  }
+  private repaintCard(id:string,instanceId:string|undefined,marker:string,key:(node:HTMLElement)=>string|undefined,markup:()=>string):boolean {
+    const roots=instanceId?[this.port.columnNode(instanceId)].filter((root):root is HTMLElement=>!!root):[this.port.root];
+    return repaintRegionRows({roots,fallbackRoot:this.port.root,selector:marker,key,id,markup,matches:elementMatchesMarkup,
+      beforeReplace:node=>this.port.popovers.dismissBeforeRootMutation(node),bind:replacement=>{
+        const enhancement=marker==='[data-ui-enhancement-card]';
+        if(enhancement)this.port.bindCommerce(replacement);
+        this.port.bindInventory(replacement);this.bind(replacement);
+        if(!enhancement)this.port.bindCommerce(replacement);
+        this.port.bindEntityPresentation(replacement);return true;
+      },after:()=>this.port.applyTheme()});
+  }
+  private refreshSpotCard(spotId:string,instanceId?:string):boolean {
+    return this.repaintCard(spotId,instanceId,'[data-ui-spot-card]',node=>node.dataset.uiSpotCard,
+      ()=>renderSpotCard(this.port.context(),spotId));
+  }
+  private refreshEnhancementCard(enhancementId:string,instanceId?:string):boolean {
+    return this.repaintCard(enhancementId,instanceId,'[data-ui-enhancement-card]',node=>node.dataset.uiEnhancementCard,
+      ()=>renderEnhancementCard(this.port.context(),enhancementId));
+  }
+  private refreshAreaNavItem(key:string,instanceId?:string):boolean {
+    const separator=key.indexOf(':');if(separator<=0||key.slice(0,separator)!=='reachable')return false;
+    const areaId=key.slice(separator+1),roots=instanceId?[this.port.columnNode(instanceId)].filter((root):root is HTMLElement=>!!root):[this.port.root];
+    return repaintRegionRows({roots,fallbackRoot:this.port.root,selector:'[data-ui-area-nav]',key:node=>node.dataset.uiAreaNav,id:key,
+      markup:()=>renderAreaNavItem(this.port.panelContext(),areaId,isReplayPresentationActive(this.port.state())),matches:elementMatchesMarkup,
+      beforeReplace:node=>this.port.popovers.dismissBeforeRootMutation(node),bind:replacement=>{
+        if(!(replacement instanceof HTMLButtonElement))return false;
+        this.bindTravelButton(replacement);return true;
+      },after:()=>{}});
+  }
+
+
   storyRefresh(live:()=>boolean){
     const p=this.port;
     let storyMovementRefreshQueued = false;

@@ -1,3 +1,5 @@
+import {type UIUpdateExecutor} from '../update/ui-update-executor';
+import {STORY_EDITOR_REGION} from '../story-editor/controller';
 import { EditorNavigation } from "./navigation";
 import { EditorWorkbenchView } from "./workbench-view";
 import { WorkbenchAuthorSources } from "./author-sources";
@@ -108,6 +110,30 @@ export interface EditorApplicationPlatform {
 /** Composition point for author tools and documents. All local navigation,
  * mounted resources and source reads have their own owners. */
 export class EditorApplication {
+  refreshPanelsBefore():boolean{
+    if(!this.storyEditor.isOpen())return false;
+    this.storyEditor.requestRefresh();this.platform.flushUIUpdates();return true;
+  }
+  registerRegions(executor:UIUpdateExecutor):void{
+    executor.region(update=>update.hostId===STORY_EDITOR_REGION,()=>{
+      let applied=this.storyEditor.refresh(this.platform.themedContext());
+      const recovery=!applied&&this.storyEditor.isOpen();
+      if(recovery){this.platform.render();applied=true;}
+      if(applied)this.platform.applyTheme(false);
+      return {outcome:applied?'applied':'not-found',metric:applied?'regionRefreshes':undefined,reason:recovery?'story-editor-shell-recovery':undefined,publish:true};
+    });
+    executor.region(update=>update.hostId.startsWith('workspace.editor-data.'),update=>{
+      if(!this.workbench.isOpen)return {outcome:'not-found',record:false};
+      if(update.hostId==='workspace.editor-data.pack-status')this.refreshWorkbenchPackStatus();
+      else if(update.hostId==='workspace.editor-data.content-change')this.refreshWorkbenchData(false);
+      else if(update.hostId.startsWith('workspace.editor-data.record.')){
+        this.refreshWorkbenchData(false,update.hostId.slice('workspace.editor-data.record.'.length));
+        if(update.reason==='author-source-ready'&&this.storyEditor.isOpen())this.storyEditor.requestRefresh();
+      }else return {outcome:'unsupported',record:false};
+      return {outcome:'applied'};
+    });
+  }
+
   readonly authorMarkdownRegistration:ReturnType<EditorApplication['installAuthorMarkdown']>;
   constructor(private readonly platform:EditorApplicationPlatform){
     try {

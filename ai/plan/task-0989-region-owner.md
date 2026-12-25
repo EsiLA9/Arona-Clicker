@@ -1,6 +1,6 @@
 # Task 0989 · 将栏目、聊天与局部修补交给活动页面
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -30,10 +30,10 @@ controller/controller.ts 的 refreshPanels、refreshColumnInstances、refreshEnt
 
 ## 7. 工作项
 
-- [ ] 从实际消费者核对上述入口、状态归属和对应测试。
-- [ ] 清除总控对商店、Map 和作战区域的具体认识，核查实际接线及旧路径去向。
-- [ ] 执行第六节对照，记录结果、差异和未验项。
+- [x] 从实际消费者核对上述入口、状态归属和对应测试。
+- [x] 清除总控对商店、Map 和作战区域的具体认识，核查实际接线及旧路径去向。
+- [x] 执行第六节对照，记录结果、差异和未验项。
 
 ## 8. 施工记录
 
-待施工。
+WorkspaceColumnHost 实际持有栏目及 frame、局部更新、语义绑定、日志阅读位置；普通 Legacy 全量与局部共享一次 frame 投影，局部不再生成完整 shell/HUD/footer/所有列的 HTML 包装。Area/Story/Shop/Records/Gameplay B/Editor 各自登记实际局部区域；保留编辑器优先 destination 及 dispatcher 的身份校验。Area 持有 Spot/Enhancement/导航行更新与经典 tabs，日志默认动作由栏目 host 保留。Variant 表现按 Contacts/Character/Story/Map 分域处理。首轮 8 套78/80，2 个测试仍调用已迁移的旧 collectColumns，改为真实 ColumnHost 后加上定向通讯录、Area、shop、Story、Map 联合重跑6套58/58，类型通过；实际局部节点/滚动保持及旧地图事件回归通过。

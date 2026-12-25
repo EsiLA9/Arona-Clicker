@@ -1,3 +1,4 @@
+import {regionReceipt,type UIUpdateExecutor} from '../update/ui-update-executor';
 import type { RuntimeUiReadModel } from '../../arona-clicker/contracts/runtime/ui-read-model';
 import type { GameCommands } from '../../arona-clicker/contracts/runtime/runtime';
 import type { createRuntimeUiHost } from '../../arona-clicker/runtime/runtime-ui-host';
@@ -58,6 +59,17 @@ interface StoryPagePort {
  * still owns runs, rewards, input authority and saved playback. */
 export class StoryPageOwner {
   constructor(private readonly port:StoryPagePort){}
+  registerRegions(executor:UIUpdateExecutor):void{
+    executor.region(update=>update.hostId==='workspace.observations.chat-playback',()=>{this.port.refreshChatPanel();return {outcome:'applied'};});
+    executor.region(update=>!this.port.state().workspace&&this.port.state().service==='game'&&update.hostId==='centerPanel.chat',()=>{this.port.refreshChatPanel();return regionReceipt(true);});
+  }
+
+  activeVariantPresentation(id:string):boolean|undefined{
+    const w=this.port.state().workspace;if(w?.type==='story'&&w.conversationOwner===id){this.port.render();return true;}
+  }
+  refreshVisibleSpeaker(id:string):void{
+    const p=this.port;if(p.state().conversationVariantId===id||[...p.root.querySelectorAll<HTMLElement>('[data-story-speaker-variant]')].some(row=>row.dataset.storySpeakerVariant===id))p.refreshChatPanel();
+  }
   open(options:OpenStoryWorkspaceOptions={}):StoryWorkspaceState|undefined {
     const p=this.port;p.supersede();const state=p.state();
     const current=options.origin??(state.workspace?.type==='story'?state.workspace:undefined);

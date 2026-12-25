@@ -25,6 +25,7 @@ import type { NextPlayScene } from '../workspace/next-play-scene-contract';
 import type { PageMountRegistry } from '../pages/mount-registry';
 import type { NextPageRefresh } from '../workspace/game-page-contracts';
 import type { EditorWorkbenchProjection } from '../workspace/editor-workbench';
+type Part='left'|'center'|'right';
 interface WorkspaceRenderPort {
   root:HTMLElement;panelState:PanelState;pageHost:NextPageHost;columns:WorkspaceColumns;columnFrames:Map<string,WorkspaceFrameSpec>;
   scroll:ScrollManager;surfaceRuntime:UISurfaceRuntime;popovers:PopoverManager;modal:ModalManager;toast:ToastService;
@@ -43,6 +44,8 @@ interface WorkspaceRenderPort {
   packRevision():number|undefined;markPackRevision(revision:number|undefined):void;
   collectColumns(ctx:UIContext):void;countRender(workspace:boolean):void;rememberLogHead():void;
   bindActions():void;bindPageOwners():void;rememberMountedPageNavigation():void;
+  refreshBeforePanels():boolean;refreshPartsOwner(panels:Part[]):boolean;refreshColumnsForPanels(panels:Part[]):boolean;
+  reconcilePageState():void;refreshRetainedParts(panels:Part[]):boolean;refreshChat():void;
   streamLength():number;restorePageFocus():void;reconcileMounted(workspace?:boolean):void;
   beginSelectorMount(plan:SelectorMountPlan,root:HTMLElement):SelectorMountIdentity;releaseSelector():void;
   sceneForPage(page:GamePageResolution,owner:string):NextPlayScene;paintPortal(scope:NextGamePageScope,ctx:UIContext):void;pageMounts():PageMountRegistry;
@@ -61,6 +64,28 @@ export class WorkspaceRenderHost{
   private get popovers(){return this.port.popovers;}
   private get modal(){return this.port.modal;}
   private get toast(){return this.port.toast;}
+  /** Owners may consume a panel refresh; the common host checks the actual
+   * renderer/identity and falls back to structural rendering only if needed. */
+  refreshPanels(panels:Part[]):void{
+    const p=this.port;
+    if(p.destroyed()||!panels.length||p.refreshBeforePanels())return;
+    p.reconcilePageState();
+    if(p.started()){
+      const desired=this.resolveGamePage(),next=desired.renderer==='next';
+      if(next!==(this.pageHost.renderer==='next')||next&&!this.sameMountedNextPage(desired)){this.render();return;}
+      if(p.refreshPartsOwner(panels))return;
+      if(next&&desired.implementation.refresh){
+        const hadChat=this.pageHost.scope?.root?.querySelector('[data-chat-owner]');
+        if(p.refreshRetainedParts(panels)){
+          if(panels.includes('center')&&hadChat?.isConnected&&this.pageHost.scope?.root?.querySelector('[data-chat-owner]'))p.refreshChat();
+          return;
+        }
+        this.render();return;
+      }
+    }else if(p.refreshPartsOwner(panels))return;
+    if(!p.refreshColumnsForPanels(panels))this.render();
+  }
+
 render(): void {
     try {
       if(this.port.destroyed()||this.port.packInteractionBlocked()||this.port.motionPending())return;

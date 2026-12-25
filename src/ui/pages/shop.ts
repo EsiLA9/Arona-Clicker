@@ -1,3 +1,4 @@
+import type { UIUpdateExecutor } from '../update/ui-update-executor';
 import type { GameReadModel, GameCommands } from '../../arona-clicker/contracts/runtime/runtime';
 import type { ToastService } from '../components/shared/toast';
 import type { UISurfaceToken } from '../update/ui-surface';
@@ -73,6 +74,16 @@ export class ShopPageOwner {
   mount(root:HTMLElement,owner:string,own:OwnPageResource):()=>void {
     own(bindNextShopPositions(root,this.port.currentShop(),owner));
     return bindNextShopActions(this.actions(),root);
+  }
+  registerRegions(executor:UIUpdateExecutor):void{
+    executor.region(update=>this.handlesRegion(update.hostId),update=>{
+      const applied=this.refreshLegacyRegions([update.hostId]);
+      return {outcome:applied?'applied':'not-found',reason:applied?undefined:'region-host-missing'};
+    });
+  }
+  refreshPanels(parts:readonly NextPagePart[]):boolean{
+    if(!this.active)return false;
+    this.refreshParts(parts,'refresh-panels');this.port.flush();return true;
   }
   handlesRegion(id:string):boolean{return this.active&&isShopRegion(id);}
   refreshFacts(reason:string):void{this.request(SHOP_REGION_HOST_IDS.slice(1),reason);}

@@ -657,6 +657,12 @@ openOperationWorkspace(run: string | (() => string)): OperationWorkspaceState | 
   dispose():void{this.mapRelations.dispose();if(this.gameplayBActionHost)disposeOperationActions(this.gameplayBActionHost);this.disposeMapFlow();}
   stageRelease():void{if(this.mapFlow){const source=this.mapFlow;this.port.afterNavigationMount(()=>{if(this.mapFlow===source)this.disposeMapFlow();});}}
   leavingOperation(runId:string):void{this.operationFocusAfterRender={eventId:this.port.read().operationEntry.getView(runId)?.eventId??null};}
+  refreshVariantPresentation(reason:string):boolean{
+    const route=this.port.state().workspaceNavigation?.current;
+    if(route?.kind==='map'){this.requestMapWorkspaceRefresh(route.runId,true);return true;}
+    if(route?.kind==='map-entry'){this.requestMapEntryWorkspaceRefresh(reason);return true;}
+    return false;
+  }
   reconcileEntry():void{const route=this.port.state().workspaceNavigation?.current;if(route?.kind==='map-entry'&&!this.isMapEntrySourceAvailable(route.mapId))this.returnFromMapEntry();}
 
 }
