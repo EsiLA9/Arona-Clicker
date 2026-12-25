@@ -110,6 +110,18 @@ export class ApplicationNavigation {
   navigateToService(service: NonNullable<PanelState['service']>, activateStorySpace = true): boolean {
     this.supersedePendingNavigation();
     if (!this.port.editor.mayLeave()) return false;
+    return this.prepareService(service,activateStorySpace);
+  }
+
+  /** A player-requested replacement, unlike a Story redirect or a temporary
+   * Next overlay, must pass the source's explicit close decision. */
+  leaveWorkspaceForService(service:NonNullable<PanelState['service']>):boolean {
+    this.supersedePendingNavigation();
+    if(!this.port.editor.mayLeave()||!this.stageWorkspaceDeparture())return false;
+    return this.prepareService(service,true);
+  }
+
+  private prepareService(service:NonNullable<PanelState['service']>,activateStorySpace:boolean):boolean {
     this.stageNavigation();
     this.afterNavigationMount(()=>{this.port.system.clear();this.port.gacha.clearReturn();});
     this.port.gacha.clearVisit();
@@ -182,13 +194,22 @@ export class ApplicationNavigation {
     return true;
   }
 
-  disposeWorkspace(): void {
-    const workspace = this.port.state.workspace;
-    if (!workspace) return;
-    if(!this.port.departure.mayClose(workspace))return;
+  /** Restore the return position in the candidate only. No intermediate mount,
+   * activation or history entry. A replay cancellation is not permission to leave. */
+  stageWorkspaceDeparture(): boolean {
+    const workspace=this.port.state.workspace;
+    if(!workspace)return true;
+    if(!this.port.departure.mayClose(workspace))return false;
     this.stageNavigation();
     this.port.departure.stageClose(workspace,action=>this.afterNavigationMount(action));
-    const targetRoute=restoreClosedWorkspace(this.port.state,workspace,this.port.currentArea());
+    restoreClosedWorkspace(this.port.state,workspace,this.port.currentArea());
+    return true;
+  }
+
+  disposeWorkspace(): void {
+    if(!this.port.state.workspace||!this.stageWorkspaceDeparture())return;
+    const targetRoute=currentWorkspaceRoute(this.port.state);
+    this.setTarget(targetRoute);
     if (targetRoute.kind === 'game' || targetRoute.kind === 'contacts' || targetRoute.kind==='area') {const owner=this.port.state.conversationVariantId;this.afterNavigationMount(()=>this.port.activateStory(owner));}
     if(this.port.renderer()!=='next')this.port.refreshTheme();
     this.port.render();

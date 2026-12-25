@@ -107,15 +107,62 @@ it('routes a real accepted replay once and returns to the Story overview on comp
 
 
 it('routes an accepted character replay once to the exact conversation owner', () => {
-  const { ctrl, root, click } = setup('Hoshino');
-  const navigate = vi.spyOn(ctrl, 'openContactsWorkspace');
+  const { ctrl, game, root, click } = setup('Hoshino');
+  const navigate = vi.spyOn(ctrl.contactsPage, 'open');
+  const activate = vi.spyOn(game.story, 'activateOwner');
   click('[data-story-gate-confirm]');
   ctrl.flushUIUpdates();
   expect(navigate).toHaveBeenCalledTimes(1);
   expect(navigate).toHaveBeenCalledWith('Hoshino', false);
   const replayId = ctrl.panelState.storyReplay?.replayId;
   expect(replayId).toBeTruthy();
+  expect(game.story.getReplayPlaybackView(replayId!)?.runId).toBe(ctrl.panelState.storyReplay?.runId);
+  expect(ctrl.committedWorkspaceRoute()).toEqual({kind:'contacts'});
+  expect(ctrl.panelState.workspace).toMatchObject({type:'contacts',selectedVariantId:'Hoshino',conversationVariantId:'Hoshino'});
+  expect(activate.mock.calls.filter(([id,channel])=>id==='Hoshino'&&!channel)).toHaveLength(0);
   expect(root.querySelector('[data-chat-owner="Hoshino"][data-story-replay-id="' + replayId + '"]')).not.toBeNull();
+});
+
+it.each(['settings','inventory','atlas'] as const)('keeps the mounted Legacy Story when it refuses departure to %s',target=>{
+  const {ctrl,game,root,before,click}=setup();
+  const original=root.firstElementChild,route=ctrl.committedWorkspaceRoute(),trail=ctrl.panelState.workspaceNavigation;
+  const mayClose=vi.spyOn(ctrl.storyPage,'mayCloseWorkspace').mockReturnValue(false);
+  const render=vi.spyOn(ctrl,'render'),activate=vi.spyOn(game.story,'activateOwner');
+  if(target==='atlas')ctrl.topbarActionHost().openWorldLines();
+  else ctrl.topbarActionHost().navigate(target);
+  expect(mayClose).toHaveBeenCalledTimes(1);
+  expect(ctrl.committedWorkspaceRoute()).toEqual(route);
+  expect(ctrl.panelState.workspaceNavigation).toBe(trail);
+  expect(ctrl.panelState.workspace).toBe(before);
+  expect(root.firstElementChild).toBe(original);
+  expect(render).not.toHaveBeenCalled();expect(activate).not.toHaveBeenCalled();
+  click('.story-gate-cancel');
+  expect(root.querySelector('[data-story-gate]')).toBeNull();
+});
+
+it('requests one cancellation for an unfinished replay, stays until its event, and does not auto-open the bag',async()=>{
+  const {ctrl,game,click}=setup('Hoshino');
+  click('[data-story-gate-confirm]');ctrl.flushUIUpdates();
+  const replay=ctrl.panelState.storyReplay!;
+  expect(game.story.getReplayPlaybackView(replay.replayId!)?.runId).toBe(replay.runId);
+  ctrl.openStoryWorkspace();ctrl.render();
+  const cancel=vi.spyOn(game.story,'cancelReplayStory');
+  ctrl.topbarActionHost().navigate('inventory');await Promise.resolve();ctrl.flushUIUpdates();
+  expect(cancel).toHaveBeenCalledTimes(1);expect(cancel).toHaveBeenCalledWith(replay.replayId);
+  expect(ctrl.committedWorkspaceRoute().kind).toBe('story');
+  expect(ctrl.panelState.storyReplay).toBeUndefined();
+  ctrl.topbarActionHost().navigate('inventory');
+  expect(ctrl.committedWorkspaceRoute()).toEqual({kind:'service',page:'inventory'});
+});
+
+it('opens the dedicated Legacy bag once without mounting an intermediate return page',()=>{
+  const {ctrl,root}=setup();
+  const mayClose=vi.spyOn(ctrl.storyPage,'mayCloseWorkspace'),render=vi.spyOn(ctrl,'render');
+  // Mount the same dedicated inventory control as the Legacy side panel.
+  const button=document.createElement('button');button.dataset.openInventory='';root.append(button);
+  ctrl.inventoryPage.bindLegacy(root);button.click();
+  expect(mayClose).toHaveBeenCalledTimes(1);expect(render).toHaveBeenCalledTimes(1);
+  expect(ctrl.committedWorkspaceRoute()).toEqual({kind:'service',page:'inventory'});
 });
 
 it('0874 actual Base Shiroko card stays Next for a formal area story channel',()=>{

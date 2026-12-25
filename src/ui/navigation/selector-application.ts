@@ -29,10 +29,9 @@ import { syncOuterBackground } from '../presentation/outer-background';
 import type { GamePagePreference } from '../workspace/game-page-contracts';
 
 /** The atlas entry policy belongs to selection, not to the HUD. */
-export function openWorldLines(ctrl:SelectorApplicationPort,visit:{mayLeave():boolean;closeLegacyWorkspace():void;project(render:()=>void):boolean;overview(id:string):void}):void {
+export function openWorldLines(ctrl:SelectorApplicationPort,visit:{prepare():boolean;project(render:()=>void):boolean;overview(id:string):void}):void {
   const init=ctrl.game.state.activeInit;
-  if(!init||!visit.mayLeave())return;
-  visit.closeLegacyWorkspace();
+  if(!init||!visit.prepare())return;
   if(ctrl.gamePagePreference==='next'){
     ctrl.selectorPage.restoreInitSelection(init);
     if(!visit.project(()=>renderInitSelect(ctrl)))renderInitSelect(ctrl);

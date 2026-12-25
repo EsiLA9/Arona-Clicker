@@ -50,7 +50,7 @@ export function createWorkspaceDeparture(p:{story:StoryPageOwner;gameplay:Gamepl
     mayClose(workspace:WorkspaceState):boolean{return workspace.type!=='story'||p.story.mayCloseWorkspace();},
     stageClose(workspace:WorkspaceState,after:(action:()=>void)=>void):void{
       if(workspace.type==='story')p.story.stageCompletedReplay();
-      else if(workspace.type==='operation')p.gameplay.leavingOperation(workspace.runId);
+      else if(workspace.type==='operation')after(()=>p.gameplay.leavingOperation(workspace.runId));
       else if(workspace.type==='shop')p.shop.stageClose(workspace,after);
     },
   };

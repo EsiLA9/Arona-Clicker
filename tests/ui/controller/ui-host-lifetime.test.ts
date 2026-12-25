@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { ModalManager } from '../../../src/ui/interaction/modal';
 import { EditorApplication } from '../../../src/ui/editor-application/application';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createAppRuntimeWithLibrary, loadDefaultDatapack } from '../../../src/app/runtime-bootstrap';
@@ -298,9 +299,26 @@ it('cleans an early constructor attachment failure and allows the next host on t
   const game=await fixture(false);
   const root=document.body.appendChild(document.createElement('main'));roots.push(root);
   const install=vi.spyOn(EditorApplication.prototype,'installAuthorMarkdown').mockImplementationOnce(()=>{throw new Error('early attach failure');});
+  const error=vi.spyOn(console,'error').mockImplementation(()=>{});
   expect(()=>new UIController(game,root)).toThrow('early attach failure');
+  expect(error).not.toHaveBeenCalled();
   install.mockRestore();
   const ctrl=controllerFor(game,root);
   ctrl.mount();
   expect(root.childElementCount).toBeGreaterThan(0);
+});
+
+it('reports a real cleanup fault once, finishes later cleanups and preserves the constructor error',async()=>{
+  const game=await fixture(false),root=document.body.appendChild(document.createElement('main'));roots.push(root);
+  root.append(document.createElement('aside'));
+  const failure=new Error('construction interrupted'),cleanupFailure=new Error('modal cleanup failed');
+  vi.spyOn(EditorApplication.prototype,'installAuthorMarkdown').mockImplementationOnce(()=>{throw failure;});
+  const dispose=ModalManager.prototype.dispose;
+  vi.spyOn(ModalManager.prototype,'dispose').mockImplementationOnce(function(this:ModalManager){dispose.call(this);throw cleanupFailure;});
+  const logged=vi.spyOn(console,'error').mockImplementation(()=>{});
+  let thrown:unknown;try{new UIController(game,root);}catch(error){thrown=error;}
+  expect(thrown).toBe(failure);
+  expect(logged.mock.calls).toEqual([['界面资源释放失败',cleanupFailure]]);
+  expect(root.childElementCount).toBe(0);
+  const replacement=controllerFor(game,root);replacement.mount();expect(root.childElementCount).toBeGreaterThan(0);
 });

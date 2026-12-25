@@ -9,9 +9,7 @@ export interface TopbarNavigationPort {
   captureCurrent():()=>boolean;
   openNextSystemService(service:Exclude<TopbarService,'game'>):boolean;
   returnFromNextSystemService():boolean;
-  hasWorkspace():boolean;
-  disposeWorkspace():void;
-  navigateToService(service:TopbarService):boolean;
+  leaveWorkspaceForService(service:TopbarService):boolean;
   setRightTab(tab:string):void;
   render():void;
   nextSystemReturnService():string|undefined;
@@ -26,8 +24,7 @@ export function navigateFromTopbar(ctrl:TopbarNavigationPort,service:TopbarServi
   const switchService=()=>{
     if(service!=='game'&&ctrl.openNextSystemService(service))return;
     if(service==='game'&&ctrl.returnFromNextSystemService())return;
-    if(ctrl.hasWorkspace())ctrl.disposeWorkspace();
-    if(!ctrl.navigateToService(service))return;
+    if(!ctrl.leaveWorkspaceForService(service))return;
     if(rightTab)ctrl.setRightTab(rightTab);
     ctrl.render();
   };
