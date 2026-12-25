@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-instance';
 import { defaultDatapack } from '../../../src/arona-clicker/content/default-datapack';
 import { UIController } from '../../../src/ui/controller/controller';
-import { bindContactsActions } from '../../../src/ui/controller/controller-actions-contacts';
+import { bindContactsActions } from '../../../src/ui/pages/contacts-actions';
 import { selectGamePage } from '../../../src/ui/workspace/game-page-policy';
 import { resolveAppRoute } from '../../../src/ui/workspace/app-route';
 import '../../../src/ui/runtime/service-definitions';
@@ -160,7 +160,7 @@ describe('Next contact incremental action binding',()=>{
       const group=original.parentElement;
       const avatar=original.querySelector('.next-contact-avatar');
       const roster=q('[data-next-contacts-roster]');
-      const select=vi.spyOn(ui,'selectContactsVariant');
+      const select=vi.spyOn(ui.contactsPage,'select');
       game.mutations.acquireCharacter('Shiroko','gacha');
       ui.render();
       const added=q<HTMLButtonElement>('[data-select-variant="Shiroko"]');
@@ -180,7 +180,7 @@ describe('Next contact incremental action binding',()=>{
       added.querySelector<HTMLElement>('.next-contact-name')!.click();
       expect(select.mock.calls).toEqual([['Shiroko'],['Hoshino'],['Shiroko']]);
       const listener=vi.spyOn(added,'addEventListener');
-      bindContactsActions(ui.createContactActions(),group!);bindContactsActions(ui.createContactActions(),added);
+      bindContactsActions(ui.contactsPage.actions(),group!);bindContactsActions(ui.contactsPage.actions(),added);
       expect(listener.mock.calls.filter(call=>call[0]==='click')).toHaveLength(0);
       added.click();expect(select).toHaveBeenCalledTimes(3);
       game.storyService.resetPlayback();ui.refreshChatPanel();

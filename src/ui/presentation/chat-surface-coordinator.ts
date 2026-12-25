@@ -115,7 +115,7 @@ export function restoreFormalStoryChannel(port:{
   current():PanelState['storyReplay'];
   channel:StoryQueryPort['getActiveStoryChannel'];
   set(value:NonNullable<PanelState['storyReplay']>):void;
-  route(context:NonNullable<NonNullable<PanelState['storyReplay']>['context']>):void;
+  route(context:NonNullable<NonNullable<PanelState['storyReplay']>['context']>):boolean|void;
   activate(owner:string|null,replayId:string):void;
 }):void {
   const prior=port.current();
@@ -123,7 +123,7 @@ export function restoreFormalStoryChannel(port:{
   const channel=port.channel();
   if(!channel||prior?.replayId===channel.replayId&&prior.runId===channel.runId)return;
   const owner=channel.context.type==='chara'?channel.context.characterId:null;
+  if(port.route(channel.context)===false)return;
   port.set({...channel,owner,isReplay:false,entries:[],chatTexts:[]});
-  port.route(channel.context);
   port.activate(channel.owner,channel.replayId);
 }

@@ -3,7 +3,7 @@
 export class UiEventSubscriptions {
   private released=false;
   private readonly subscriptions:Array<()=>void>=[];
-  constructor(private readonly clear:()=>void){}
+  constructor(private readonly clear?:()=>void){}
   get disposed():boolean{return this.released;}
   subscribe(register:()=>()=>void):()=>void{
     try{
@@ -24,7 +24,7 @@ export class UiEventSubscriptions {
     for(const release of this.subscriptions.splice(0).reverse()){
       try{release();}catch(error){errors.push(error);}
     }
-    this.clear();
+    this.clear?.();
     if(errors.length)throw Object.assign(new Error('Failed to release UI event subscriptions'),{errors});
   }
 }

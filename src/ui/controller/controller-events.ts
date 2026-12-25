@@ -10,55 +10,14 @@ import { characterFacts } from '../presentation/character-facts';
 
 import { createUIContext } from '../runtime/context';
 import type { UIController } from './controller';
-import { refreshCultivation } from './controller-actions-growth';
-import type { StoryStartContext } from '../../data-services/contracts/story-node';
 
-import { deferReplayPresentation } from './story-replay-delivery';
-
-export function routeToStoryContext(ctrl: UIController, context: StoryStartContext, isolated = false): boolean {
-  if (context.type === 'chara') return !!ctrl.openContactsWorkspace(context.characterId, !isolated);
-  if (!ctrl.navigateToService('game', !isolated))return false;
-  ctrl.panelState.leftTab = 'area';
-  ctrl.panelState.centerTab = 'chat';
-  ctrl.panelState.rightTab = 'spot';
-  ctrl.panelState.selectedVariantId = null;
-  ctrl.panelState.conversationVariantId = null;
-  return true;
-}
-
-function storyContextLabel(ctrl: UIController, context: StoryStartContext): string {
-  return context.type === 'area'
-    ? `Area · ${ctrl.game.registry.areas.get(context.areaId)?.name ?? context.areaId}`
-    : `通讯录 · ${characterFacts(ctrl.game, { kind: 'variant', id: context.characterId }, 'scene')?.name ?? '学生'}`;
-}
 
 /** EventBus 订阅实现；经 UIController.bindEvents() 持有对应释放函数。 */
 export function bindEvents(ctrl: UIController): () => void {
-  const playbackOwners = new Set<string | null>();
-  const playbackReplays = new Set<string>();
-  const subscriptions=new UiEventSubscriptions(()=>{
-    playbackOwners.clear();playbackReplays.clear();
-  });
+  const subscriptions=new UiEventSubscriptions();
   const subscribe=(register:()=>()=>void)=>subscriptions.subscribe(register);
-  // PlaybackChanged is a wake-up: it reads the latest engine view. All other
-  // isolated presentation writes belong to a specific run, not just a channel.
-  const accepts=(event:{type:string;replayId?:string;runId?:string}):boolean=>{
-    const channel=event.replayId;
-    if(!channel||event.type==='storyPlaybackChanged')return true;
-    if(!event.runId)return false;
-    const current=ctrl.game.story.getReplayPlaybackView(channel)?.runId;
-    if(event.type==='storyTriggered')return current===event.runId;
-    const mounted=ctrl.panelState.storyReplay;
-    if(mounted?.replayId!==channel||mounted.runId!==event.runId)return false;
-    // On a legitimate end the engine may already have released the run.
-    return event.type==='storyRunEnded'?(!current||current===event.runId):current===event.runId;
-  };
-  const present = (event: { type: string;replayId?:string;runId?:string }, apply: () => void): void => {
-    if (subscriptions.disposed) return;
-    const channel = 'replayId' in event ? event.replayId : undefined;
-    if (channel && deferReplayPresentation(ctrl,channel,ctrl.panelState.storyReplay?.replayId,()=>{if(!subscriptions.disposed&&accepts(event))apply();}))return;
-    if(accepts(event))apply();
-  };
+  const present=(event:{type:string;replayId?:string;runId?:string},apply:()=>void):void=>
+    ctrl.storyPage.present(event,()=>!subscriptions.disposed,apply);
   const on: typeof ctrl.host.events.observe = (type, handler) =>
     subscribe(() => ctrl.host.events.observe(type, event => present(event, () => handler(event))));
   let characterCollectionQueued = false;
@@ -76,25 +35,8 @@ export function bindEvents(ctrl: UIController): () => void {
       refreshCharacterCollection(ctrl.modal);
     });
   };
-  // Presentation navigation that can call back into StoryService must not run
-  // while notifying a just-committed domain mutation.
-  const activateStorySpace = (owner: string | null, channel: string,runId?:string): void => {
-    queueMicrotask(() => {
-      if (!subscriptions.disposed && runId && ctrl.panelState.storyReplay?.replayId===channel && ctrl.panelState.storyReplay.runId===runId && ctrl.game.story.getReplayPlaybackView(channel)?.runId === runId) {
-        ctrl.commands.activateStorySpace(owner, channel);
-      }
-    });
-  };
-  const closeStorySpace = (channel: string, runId?: string): void => {
-    queueMicrotask(() => {
-      if (subscriptions.disposed) return;
-      const current = ctrl.game.story.getReplayPlaybackView(channel);
-      if (current && (!current.runId || current.runId === runId)) ctrl.commands.cancelReplayStory(channel);
-    });
-  };
   let storyMovementRefreshQueued = false;
   let areaStoryQuickRefreshQueued = false;
-  let playbackRefreshQueued = false;
   let storyMovementBlocked = ctrl.game.story.isBlockingMovement();
   const scheduleAreaStoryQuickRefresh = (): void => {
     if (areaStoryQuickRefreshQueued) return;
@@ -134,111 +76,7 @@ export function bindEvents(ctrl: UIController): () => void {
       if (ctrl.started) ctrl.refreshObservedRegion('area-navigation', surface);
     });
   };
-  const bindStoryLifecycle=()=>{
-  on('storyTriggered', event => { if (event.type === 'storyTriggered' && !event.replayId) scheduleStoryMovementRefresh(); });
-  on('storyTriggered', event => {
-    if (event.type !== 'storyTriggered') return;
-    if (!event.replayId && ctrl.panelState.storyReplay?.completed) {
-      if (ctrl.panelState.storyReplay.replayId) closeStorySpace(ctrl.panelState.storyReplay.replayId, ctrl.panelState.storyReplay.runId);
-      ctrl.panelState.storyReplay = undefined;
-    }
-    const entry = ctrl.game.registry.storyEntries.get(event.storyId);
-    const context = event.context ?? (entry ? ctrl.game.registry.stories.get(entry.storyId)?.startContext : undefined);
-    if (event.isolated && event.replayId) {
-      const previous = ctrl.panelState.storyReplay;
-      if (previous?.completed && previous.replayId && previous.replayId !== event.replayId) {
-        closeStorySpace(previous.replayId, previous.runId);
-      }
-      const returnWorkspace=previous?.replayId===event.replayId?previous.returnWorkspace:
-        event.isReplay===true&&ctrl.panelState.workspace?.type==='story'?ctrl.panelState.workspace:undefined;
-      ctrl.panelState.storyReplay = { entryId: event.storyId, owner: event.owner ?? null, context, replayId: event.replayId, runId: event.runId, isReplay: event.isReplay, returnWorkspace, entries: [], chatTexts: [] };
-    }
-    const replay = ctrl.panelState.storyReplay;
-    if (event.replayId && replay?.entryId === event.storyId && replay.owner === (event.owner ?? null)) {
-      replay.replayId = event.replayId;
-      replay.runId = event.runId;
-    }
-    if (context && (event.replayId || entry?.travelToStartContext)) {
-      if (event.replayId && replay?.replayId === event.replayId) {
-        replay.context = context;
-        replay.owner = context.type === 'chara' ? context.characterId : null;
-      }
-      if (!routeToStoryContext(ctrl, context, !!event.replayId)) return;
-      if (event.replayId) ctrl.afterNavigationMount(()=>activateStorySpace(event.owner ?? null, event.replayId!,event.runId));
-      if (event.replayId && replay?.replayId === event.replayId && replay.isReplay !== false) ctrl.chat.push(ctrl.panelState, { kind: 'system', text: `演出场景：${storyContextLabel(ctrl, context)}` });
-      ctrl.scheduleRender();
-    }
-  });
-  on('storyContextMoved', event => {
-    if (event.type !== 'storyContextMoved') return;
-    if (event.replayId) {
-      const replay = ctrl.panelState.storyReplay;
-      if (!replay || replay.replayId !== event.replayId) return;
-      replay.context = event.context;
-      replay.owner = event.owner;
-    }
-    if (!routeToStoryContext(ctrl, event.context, !!event.replayId)) return;
-    if (event.replayId) ctrl.afterNavigationMount(()=>activateStorySpace(event.owner ?? null, event.replayId!,event.runId));
-    if (event.replayId && ctrl.panelState.storyReplay?.isReplay !== false) ctrl.chat.push(ctrl.panelState, { kind: 'system', text: `演出移动：${storyContextLabel(ctrl, event.context)}` });
-    ctrl.scheduleRender();
-  });
-  on('storyRunEnded', event => {
-    if (event.type !== 'storyRunEnded') return;
-    // Clear this run's overlays before dropping its channel; no second subscription
-    // can mistake a now-unmounted channel for the ordinary stream.
-    ctrl.chat.endRun(ctrl.panelState,event.owner,event.runId,event.replayId);
-    scheduleStoryMovementRefresh();
-    const replay = ctrl.panelState.storyReplay;
-    if (event.replayId && replay?.replayId === event.replayId && replay.runId === event.runId) {
-      if (event.reason === 'replaced' && ctrl.game.story.getReplayPlaybackView(event.replayId)?.runId) return;
-      if (event.isReplay === false) {
-        ctrl.panelState.storyReplay = undefined;
-        closeStorySpace(event.replayId, event.runId);
-        ctrl.scheduleRender();
-        return;
-      }
-      if (event.reason === 'completed') {
-        replay.completed = true;
-        if (event.isReplay === true) ctrl.openStoryWorkspace({ selectedEntryId: replay.returnWorkspace?.selectedEntryId??replay.entryId, conversationOwner: replay.returnWorkspace?replay.returnWorkspace.conversationOwner:replay.owner, mode: 'overview', origin:replay.returnWorkspace });
-      } else {
-        closeStorySpace(event.replayId, event.runId);
-        ctrl.panelState.storyReplay = undefined;
-        if(event.isReplay===true&&replay.returnWorkspace)ctrl.openStoryWorkspace({selectedEntryId:replay.returnWorkspace.selectedEntryId,conversationOwner:replay.returnWorkspace.conversationOwner, mode:'overview',origin:replay.returnWorkspace});
-      }
-      ctrl.scheduleRender();
-      return;
-    }
-    if (replay?.replayId || !replay?.runId || replay.runId !== event.runId) return;
-    if (event.reason === 'completed') {
-      replay.completed = true;
-      if (event.isReplay === true) ctrl.openStoryWorkspace({ selectedEntryId: replay.returnWorkspace?.selectedEntryId??replay.entryId, conversationOwner: replay.returnWorkspace?replay.returnWorkspace.conversationOwner:replay.owner, mode: 'overview', origin:replay.returnWorkspace });
-    } else ctrl.panelState.storyReplay = undefined;
-    ctrl.scheduleRender();
-  });
-  on('storyPlaybackChanged', event => {
-    if (event.type !== 'storyPlaybackChanged') return;
-    if (event.replayId) playbackReplays.add(event.replayId);
-    else playbackOwners.add(event.owner);
-    if (playbackRefreshQueued) return;
-    playbackRefreshQueued = true;
-    const surface = ctrl.getCurrentSurfaceToken();
-    queueMicrotask(() => {
-      if (subscriptions.disposed) return;
-      playbackRefreshQueued = false;
-      for (const owner of playbackOwners) ctrl.chat.syncCurrentStory({ ...ctrl.panelState, conversationVariantId: owner }, ctrl.game);
-      playbackOwners.clear();
-      for (const replayId of playbackReplays) {
-        const replay = ctrl.panelState.storyReplay;
-        if (replay?.replayId===replayId) ctrl.chat.syncCurrentStory({ ...ctrl.panelState, conversationVariantId: replay.owner }, ctrl.game, replayId);
-      }
-      playbackReplays.clear();
-      if (ctrl.started) ctrl.refreshObservedRegion('chat-playback', surface);
-      scheduleStoryMovementRefresh();
-    });
-  });
-
-  };
-  bindStoryLifecycle();
+  subscribe(()=>ctrl.storyPage.bindLifecycle(on,()=>!subscriptions.disposed,scheduleStoryMovementRefresh));
 
   const pendingResources = new Set<string>();
   let resourcesQueued = false;
@@ -357,13 +195,13 @@ export function bindEvents(ctrl: UIController): () => void {
   });
   on('characterAcquired', event => {
     if (event.type !== 'characterAcquired') return;
-    refreshCultivation(ctrl.createGrowthActions(),event.variantId);
+    ctrl.characterPage.cultivationChanged(event.variantId);
     refreshCharacterCollectionOnce();
   });
   // 好感跨级 → 该角色对话空间聊天流 reward 风格提示行（第一迭代唯一升级播报）
   on('characterProgressChanged', event => {
     if (event.type !== 'characterProgressChanged') return;
-    refreshCultivation(ctrl.createGrowthActions(), event.variantId);
+    ctrl.characterPage.cultivationChanged(event.variantId);
     refreshCharacterCollectionOnce();
     if (event.domain !== 'affection') return;
     if (!((event.after ?? 0) > (event.before ?? 0))) return;

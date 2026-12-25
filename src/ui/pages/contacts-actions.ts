@@ -6,13 +6,11 @@ type ContactWorkspace=ContactsWorkspaceState|StoryWorkspaceState|{readonly type:
 export interface ContactActionPort {
   readonly root:HTMLElement;
   readonly state:Pick<PanelState,'leftTab'|'centerTab'|'rightTab'|'conversationVariantId'|'selectedVariantId'|'storyGate'> & {readonly workspace?:ContactWorkspace};
-  readonly commands:Pick<GameCommands,'activateStorySpace'|'triggerAffectionPush'|'markChatRead'>;
+  readonly commands:Pick<GameCommands,'activateStorySpace'|'markChatRead'>;
   modalOpen():boolean;
   valid(id:string):boolean;
   blocked():boolean;
-  isOwned(id:string):boolean;
-  hasStory(id:string):boolean;
-  readyStepCount(id:string):number;
+  deliverSelection(id:string,activate:boolean):void;
   selectContactsVariant(id:string):boolean;
   openCharacterWorkspace(id:string):boolean;
   disposeWorkspace():void;
@@ -20,18 +18,6 @@ export interface ContactActionPort {
   refreshPanels(panels:Array<'left'|'center'|'right'>):void;
   refreshWorkspace():void;
   render():void;
-}
-
-/**
- * 打开对话空间即推：队列非空且无进行中演出时立即推送就绪队列顶
- * （§2 轴 B 进入即推 / §3 尾巴强制优先）。"正在输入"节奏由页级打字提示承担（§4）。
- */
-function pushReadyTop(ctrl: ContactActionPort, variantId: string,activate=true): void {
-  if(activate)ctrl.commands.activateStorySpace(variantId);
-  if (!ctrl.isOwned(variantId)) return;
-  if (ctrl.hasStory(variantId)) return; // 沙盒有进行中演出：直接恢复，不打断
-  if (ctrl.readyStepCount(variantId) <= 0) return;
-  ctrl.commands.triggerAffectionPush(variantId);
 }
 
 const nextContactBindings = new WeakSet<HTMLElement>();
@@ -63,7 +49,8 @@ export function bindContactsActions(ctrl: ContactActionPort, scope: ParentNode =
         if(!nextContactEnabled(ctrl,button)||w?.type!=='contacts'||!ctrl.valid(selectedVariantId)||ctrl.blocked()||ctrl.modalOpen())return;
         if(w.selectedVariantId===selectedVariantId&&w.conversationVariantId===selectedVariantId)return;
       }
-      if (ctrl.state.workspace?.type === 'contacts') {
+      const fromContacts=ctrl.state.workspace?.type==='contacts';
+      if (fromContacts) {
         if(!ctrl.selectContactsVariant(selectedVariantId))return;
       } else {
         if(!ctrl.openCharacterWorkspace(selectedVariantId))return;
@@ -74,7 +61,7 @@ export function bindContactsActions(ctrl: ContactActionPort, scope: ParentNode =
       if(!next)ctrl.forceToBottom();
       // 未读即推：队列非空时立即送达队列顶（打字节奏由剧情首条 talk 页承担）
       const variantId = ctrl.state.conversationVariantId;
-      if (variantId&&(!next||variantId===selectedVariantId)) pushReadyTop(ctrl, variantId,!next);
+      if (variantId&&(!next||variantId===selectedVariantId)) ctrl.deliverSelection(variantId,!fromContacts);
       if (ctrl.state.workspace?.type === 'contacts') ctrl.refreshPanels(['left', 'center', 'right']);
       else if (ctrl.state.workspace) ctrl.refreshWorkspace();
       else ctrl.refreshPanels(['left', 'center', 'right']);

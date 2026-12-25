@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest';
-import { bindStoryActions, type StoryActionPort } from '../../../src/ui/controller/controller-actions-story';
+import { bindStoryActions, type StoryActionPort } from '../../../src/ui/pages/story-actions';
 import { bindSaveActions, type SaveActionPorts } from '../../../src/ui/controller/controller-save';
 
 it('never turns an obsolete rendered story advance into an idle business start', () => {

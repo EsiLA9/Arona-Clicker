@@ -3,10 +3,10 @@ import type { StarQuote } from '../../arona-clicker/contracts/character/star-set
 import type { CharacterCultivationView } from '../../arona-clicker/contracts/character/roster-query';
 import type { UISurfaceToken } from '../update/ui-surface';
 import type { ToastLevel } from '../components/shared/toast';
-import type { CommerceLabels } from './commerce-feedback';
+import type { CommerceLabels } from '../controller/commerce-feedback';
 import { GEAR_REASON_TEXT } from '../components/character/contacts';
 import { escapeHtml } from '../runtime/context';
-import { commerceLedgerFeedback, commerceRejected, commerceUnknown } from './commerce-feedback';
+import { commerceLedgerFeedback, commerceRejected, commerceUnknown } from '../controller/commerce-feedback';
 
 export interface GrowthActionPort {
   readonly root:HTMLElement;

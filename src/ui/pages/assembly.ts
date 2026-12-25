@@ -1,7 +1,6 @@
 import type { UIContext } from '../runtime/context';
 import type { NextPagePart, NextPageRefresh } from '../workspace/game-page-contracts';
 import type { AreaMapSession } from '../workspace/area-map-session';
-import type { WorkspaceLocation } from '../workspace/workspace-router';
 import type { AreaMapController } from '../workspace/area-map-controller';
 import type { PageMountRegistry } from './mount-registry';
 import type { InventoryPageOwner } from './inventory';
@@ -13,7 +12,7 @@ import { bindNextSettingsPage,type NextSettingsMountPort } from '../components/s
 import { bindNextRecordsActions } from '../components/shared/next-records-page';
 import { bindNextDatapackPage,type NextDatapackPorts } from '../components/shared/next-datapack-page';
 import { bindNextSavesPage,type NextSavesPorts } from '../controller/next-saves-actions';
-import { bindNextStoryWorkspace } from '../components/story/next-story-workspace';
+import type { StoryPageOwner } from './story';
 
 interface NextPageAssemblyPort {
   inventory:InventoryPageOwner;
@@ -28,7 +27,7 @@ interface NextPageAssemblyPort {
   refreshRecords(parts?:readonly NextPagePart[],reason?:NextPageRefresh['reason']):void;
   datapack():NextDatapackPorts;
   saves():NextSavesPorts;
-  storySource():WorkspaceLocation|undefined;
+  story:StoryPageOwner;
 }
 
 /** Static composition. The mounted owner never receives this table or can
@@ -44,6 +43,6 @@ export function createNextPageMounts(p:NextPageAssemblyPort):PageMountRegistry {
     'service:records':(_scope,root)=>bindNextRecordsActions(root,p.recordsContext,p.refreshRecords),
     'service:datapack':(_scope,root)=>bindNextDatapackPage(root,p.datapack()),
     'service:saves':(_scope,root)=>bindNextSavesPage(p.saves(),root),
-    story:(_scope,root)=>bindNextStoryWorkspace(root,p.storySource(),p.scrollOwner()),
+    story:(_scope,root)=>p.story.mount(root,p.scrollOwner()),
   };
 }

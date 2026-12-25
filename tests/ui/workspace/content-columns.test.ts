@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-instance';
 import { baseDatapack } from '../../../src/data/test-datapack';
 import { UIController } from '../../../src/ui/controller/controller';
-import { bindStoryActions } from '../../../src/ui/controller/controller-actions-story';
+import { bindStoryActions } from '../../../src/ui/pages/story-actions';
 import { createUIContext } from '../../../src/ui/runtime/context';
 import type { UIContext } from '../../../src/ui/runtime/context';
 import { createAreaNavigationColumn, createChatColumn, createContactsColumn, createCharacterColumn, createEnhancementsColumn, createFacilitiesColumn, createInventoryEffectsColumn, createLogColumn } from '../../../src/ui/columns/index';
@@ -63,7 +63,7 @@ describe('content column composition', () => {
       createChatColumn(ctx, { key: 'a', owner: null, entries: [], sendState: { mode: 'idle', reason: 'noStory' } }),
       createChatColumn(ctx, { key: 'b', owner: 'Hoshino', entries: [], sendState: { mode: 'idle', reason: 'noStory' } }),
     ] });
-    bindStoryActions(ctrl.createStoryActions(), root);
+    bindStoryActions(ctrl.storyPage.actions(), root);
     ctrl.panelState.conversationVariantId = 'unrelated';
     root.querySelector<HTMLButtonElement>('[data-column-key="b"] [data-send]')!.click();
     expect(command).toHaveBeenLastCalledWith('Hoshino', undefined);
