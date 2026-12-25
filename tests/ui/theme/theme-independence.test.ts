@@ -20,8 +20,8 @@ it('rejects a missing guard and leaves shared group access untouched', () => {
   expect(guardTransform('src/engine/core/color.ts','',true)).toBeUndefined();
 });
 
-it('sets the pipeline before UIController construction completes, only in the proof transform', () => {
-  const path='src/ui/controller/controller.ts';
+it('sets the pipeline at the actual AppearanceRuntime owner before UIController construction completes, only in the proof transform', () => {
+  const path='src/ui/workspace/appearance-runtime.ts';
   const source=readFileSync(path,'utf8');
   expect(source).not.toContain('__themeGuard');
   for (const cold of [true,false]) {

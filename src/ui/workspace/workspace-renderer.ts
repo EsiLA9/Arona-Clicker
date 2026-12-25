@@ -95,7 +95,11 @@ function ordinaryWorkspaceFrame(ctx:UIContext,route:WorkspaceRoute,state:PanelSt
   if(route.kind==='service'){
     if(route.page==='settings')return {frame:createSettingsWorkspaceFrame(ctx,state),footerNote:'SETTINGS WORKSPACE · LOCAL SERVICES'};
     if(route.page==='inventory')return {frame:createInventoryWorkspaceFrame(ctx,state),footerNote:'INVENTORY WORKSPACE · LOCAL SORTING'};
-    return {frame:createServiceWorkspaceFrame(ctx,route.page,state),footerNote:'服务工作区 · 只读视图'};
+    if(route.page==='datapack'||route.page==='saves'||route.page==='records')return {frame:createServiceWorkspaceFrame(ctx,route.page,state),footerNote:'服务工作区 · 只读视图'};
+    // A Next-only service does not inherit an unrelated Legacy service as fallback.
+    return {frame:{id:'service-unavailable',columns:[{key:'center',slot:'center',width:'minmax(0,1fr)',workspaceOwner:'service-unavailable',
+      hostId:'centerPanel.service.unavailable',themeScope:'center.service.unavailable',surface:'panel',className:'service-column service-main',
+      header:'<strong>当前服务</strong>',content:'<p>此服务暂未提供旧版界面。可切换新版界面继续，或返回游戏。</p><button type="button" class="toolbar-button" data-service="game">返回游戏</button>'}]},footerNote:'当前渲染方式不支持该服务'};
   }
   if(route.kind==='shop'&&state.workspace?.type==='shop')return {frame:createShopWorkspaceFrame(ctx,state.workspace),footerNote:'SPOT FUNCTION · SHOP WORKSPACE'};
   if(route.kind==='character'&&state.workspace?.type==='character')return {frame:createCharacterWorkspaceFrame(ctx,state.workspace,state),footerNote:'CHARACTER SERVICE · WORKSPACE'};

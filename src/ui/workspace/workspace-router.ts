@@ -1,4 +1,5 @@
-export type WorkspaceServicePage = 'settings' | 'inventory' | 'datapack' | 'saves' | 'records';
+export const WORKSPACE_SERVICE_PAGES = ['settings','inventory','datapack','saves','records'] as const;
+export type WorkspaceServicePage = typeof WORKSPACE_SERVICE_PAGES[number];
 
 export type WorkspaceRoute =
   | { kind: 'game' }
@@ -47,16 +48,8 @@ export interface WorkspaceNavigationState {
 }
 
 export function routeForService(service: string | undefined): WorkspaceRoute {
-  switch (service) {
-    case 'settings':
-    case 'inventory':
-    case 'datapack':
-    case 'saves':
-    case 'records':
-      return { kind: 'service', page: service };
-    default:
-      return { kind: 'game' };
-  }
+  const page=WORKSPACE_SERVICE_PAGES.find(id=>id===service);
+  return page?{kind:'service',page}:{kind:'game'};
 }
 
 export function routeFromLegacyState(input: { service?: string; workspace?: WorkspaceRouteRef | null }): WorkspaceRoute {

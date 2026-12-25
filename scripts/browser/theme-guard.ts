@@ -21,6 +21,7 @@ export const blocked: Record<string, string[]> = {
     'EditorWorkspaceTheme.project','EditorWorkspaceTheme.buildViews','EditorWorkspaceTheme.resolveLayer','EditorWorkspaceTheme.themeTree'],
 };
 const controller = 'src/ui/controller/controller.ts';
+const appearance = 'src/ui/workspace/appearance-runtime.ts';
 const pathOf = (file:string) => relative(process.cwd(),file).replace(/\\/g,'/');
 
 function symbolName(node:ts.Node) {
@@ -45,8 +46,8 @@ export function instrument(path:string, code:string, cold:boolean) {
       edits.push({start,end:start,text:'globalThis.__themeGuard.hit('+JSON.stringify(name)+',this);'});
       expected.delete(name);
     }
-    if (path===controller && ts.isPropertyDeclaration(node) && ts.isClassDeclaration(node.parent)
-      && node.parent.name?.text==='UIController' && node.name.getText()==='nextTheme' && node.initializer) {
+    if (path===appearance && ts.isPropertyDeclaration(node) && ts.isClassDeclaration(node.parent)
+      && node.parent.name?.text==='AppearanceRuntime' && node.name.getText()==='nextTheme' && node.initializer) {
       if (node.initializer.kind!==ts.SyntaxKind.FalseKeyword) throw Error('Legacy default changed');
       injected = true;
       edits.push({start:node.initializer.getStart(),end:node.initializer.end,
@@ -55,13 +56,13 @@ export function instrument(path:string, code:string, cold:boolean) {
     ts.forEachChild(node,visit);
   }
   visit(file);
-  if (expected.size || (path===controller && !injected)) throw Error('Missing guard: '+path+' '+[...expected]);
+  if (expected.size || (path===appearance && !injected)) throw Error('Missing guard: '+path+' '+[...expected]);
   for (const edit of edits.reverse()) code=code.slice(0,edit.start)+edit.text+code.slice(edit.end);
   return code;
 }
 
 export function validateManifest() {
-  for (const path of [...Object.keys(blocked),controller]) instrument(path,readFileSync(path,'utf8'),true);
+  for (const path of [...Object.keys(blocked),appearance]) instrument(path,readFileSync(path,'utf8'),true);
 }
 
 // Follow actual symbol references across aliases and barrels. A shared module does not grant
@@ -86,7 +87,7 @@ export function traceNext() {
       if (!path.startsWith('src/') || node.getSourceFile().isDeclarationFile) return;
       const name=symbolName(node);
       // Both UI modes send this request. Its Legacy branch is deliberately reachable.
-      if (path===controller && name==='UIController.requestThemePipeline') return;
+      if (path===controller && name==='UIController.requestThemePipeline'||path===appearance && name==='AppearanceRuntime.requestThemePipeline') return;
       if (name && blocked[path]?.includes(name)) { paths.push([...chain,path+'#'+name]); return; }
       function scan(child:ts.Node) {
         if (ts.isImportDeclaration(child) || ts.isTypeNode(child) || ts.isInterfaceDeclaration(child)) return;
@@ -114,5 +115,5 @@ export function traceNext() {
 
 export function guardTransform(id:string, code:string, cold:boolean) {
   const path=pathOf(id.split('?')[0]);
-  if ((path.startsWith('src/') && path.endsWith('.ts') && code.includes('class NextPipeline')) || path===controller || Object.prototype.hasOwnProperty.call(blocked,path)) return instrument(path,code,cold);
+  if ((path.startsWith('src/') && path.endsWith('.ts') && code.includes('class NextPipeline')) || path===appearance || Object.prototype.hasOwnProperty.call(blocked,path)) return instrument(path,code,cold);
 }

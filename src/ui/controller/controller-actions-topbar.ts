@@ -2,7 +2,8 @@
 import type { ModalOptions } from '../interaction/modal';
 import { bindOverlayDrag } from '../interaction/overlay-drag';
 
-export type TopbarService='game'|'settings'|'inventory'|'datapack'|'saves'|'records';
+import type {WorkspaceServicePage} from '../workspace/workspace-router';
+export type TopbarService='game'|WorkspaceServicePage;
 
 export interface TopbarNavigationPort {
   captureCurrent():()=>boolean;

@@ -4,7 +4,7 @@ import type { DatapackWorkspaceState } from '../../arona-clicker/services/runtim
 import type { RuntimeDatapackEditorState } from '../runtime-editor/state';
 import type { NextGachaPageState, NextSettingsSection, NextSettingsDetail } from './page-local-state';
 import type { WorkspaceState, StoryReplayState } from './workspace-state';
-import { createWorkspaceNavigation, type WorkspaceNavigationState } from './workspace-router';
+import { createWorkspaceNavigation, type WorkspaceNavigationState, type WorkspaceServicePage } from './workspace-router';
 
 export interface MapEntrySourceBinding {
   readonly spotId: string;
@@ -43,7 +43,7 @@ export interface PanelState {
   /** UI-only navigation session; never included in PlayerState or save data. */
   areaMapSession?: import('./area-map-session').AreaMapSession;
   /** 当前顶层服务工作区；game = 正常游玩三栏。 */
-  service?: 'game' | 'settings' | 'inventory' | 'datapack' | 'saves' | 'records';
+  service?: 'game' | WorkspaceServicePage;
   datapackWorkspace?: DatapackWorkspaceState;
   runtimeDatapackEditor?: RuntimeDatapackEditorState;
   /** Runtime Editor 面板是否实际打开；仅用于服务页表现当前编辑目标。 */
