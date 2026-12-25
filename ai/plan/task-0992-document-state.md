@@ -1,6 +1,6 @@
 # Task 0992 · 迁移文档身份、版本与选区恢复
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -30,10 +30,12 @@ story-editor/controller.ts 的 restoreBrowseInstance、reviewWorkingStoryFile �
 
 ## 7. 工作项
 
-- [ ] 从实际消费者核对上述入口、状态归属和对应测试。
-- [ ] 让 Story 文档独立拥有浏览与工作稿状态，核查实际接线及旧路径去向。
-- [ ] 执行第六节对照，记录结果、差异和未验项。
+- [x] 从实际消费者核对上述入口、状态归属和对应测试。
+- [x] 让 Story 文档独立拥有浏览与工作稿状态，核查实际接线及旧路径去向。
+- [x] 执行第六节对照，记录结果、差异和未验项。
 
 ## 8. 施工记录
 
-待施工。
+`StoryDocumentSession` 实际持有原文档 bank、每个 browse instance 的 source/选区/滚动/访问历史，以及原 `StorySourceSession` / `StoryWorkingDocumentSaveSession`；原控制器不再维护第二份这些成员。工作台的 AuthorFileView 仍负责三态与可写权，文档用独立访问代次限制旧操作。项目读取以 session/store/record/active instance/epoch 复合身份确认。重复经过同一 browse ID 时旧读取可以完成内容缓存，但不能发布给新访问；新增独立反例。工作文件读取还会校验已带的 recordId 与真实包归属。
+
+原 4690 行 StoryEditorController 降至 3987 行；新文档拥有者约 816 行，包括原有恢复、保存、历史路径，不是同体积转发类。历史选择、作者来源、保存、版本、关联选项、恢复 golden、工作台注册及源寿命 8 套件 39/39；随后并行测试日志相互覆盖时链接测试一度失败，隔离复验 1/1（真实 UI 选择/取消/迟到确认）。类型与边界检查。最终真实三态浏览器仍列 0999。

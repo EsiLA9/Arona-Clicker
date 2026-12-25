@@ -78,6 +78,25 @@ it('deduplicates pending reads and does not publish a late result for the prior 
   }finally{f.session.releaseWorkingSource();read.mockRestore();}
 });
 
+it('returning to the same browse identity cannot revive a read accepted before leaving',async()=>{
+  const f=sourceFixture();
+  let old!:(value:ProjectRead)=>void,current!:(value:ProjectRead)=>void;
+  const read=vi.spyOn(working,'readWorkingProject').mockImplementationOnce(()=>new Promise(resolve=>{old=resolve;}))
+    .mockImplementationOnce(()=>new Promise(resolve=>{current=resolve;}));
+  try{
+    f.session.observeWorkingSource('same-record');
+    f.session.readScopedSource(source,'effective');
+    f.session.advanceVisit(); // a different document; same logical key later returns
+    f.session.advanceVisit();
+    f.session.readScopedSource(source,'effective');
+    expect(read).toHaveBeenCalledTimes(2);
+    old({} as ProjectRead);await Promise.resolve();
+    expect(f.refresh).not.toHaveBeenCalled();
+    current({} as ProjectRead);await Promise.resolve();
+    expect(f.refresh).toHaveBeenCalledOnce();
+  }finally{f.session.releaseSession();read.mockRestore();}
+});
+
 it('retires a previous binding on the same root without discarding its new owner or bypassing a write fence',()=>{
   const root=document.body.appendChild(document.createElement('main'));
   const button=root.appendChild(document.createElement('button'));

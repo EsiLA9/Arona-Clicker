@@ -58,7 +58,7 @@ it('uses Entry’s single Story chooser and quick search without changing its le
     leftSearch.dispatchEvent(new Event('input', { bubbles: true }));
     ctrl.flushUIUpdates();
     await vi.waitFor(() => expect(ctrl.editor.authoringProjectIndex()?.resolve({ recordId: record, table: 'stories', key: ids[1] }).kind).toBe('unique'), { timeout: 3000 });
-    const session = ctrl.editor.storyEditor as unknown as { readWorkingTarget(): { kind:string; id:string } | undefined };
+    const session = ctrl.editor.storyEditor.documentSession;
     await vi.waitFor(() => {
       if (session.readWorkingTarget()?.id !== original.id) expect(ctrl.editor.openAuthorDeclaration(record, 'activeStories', original.id)).toBe(true);
       ctrl.flushUIUpdates();

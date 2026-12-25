@@ -68,6 +68,13 @@ export class StorySourceSession {
     this.projectedWorkingCopy=undefined;this.projectedWorkingProject=undefined;
     this.liveRegistry=undefined;this.livePackRevision=undefined;this.packCatalogSignature=undefined;
   }
+  /** An older read may still fill the immutable copy cache, but it cannot
+   * publish to a later visit, including a return to the same browse ID. */
+  advanceVisit():void {
+    this.epoch++;
+    this.projectedWorkingCopy=undefined;
+    this.projectedWorkingProject=undefined;
+  }
   /** End the actual workbench lifetime without discarding the shared author draft. */
   releaseSession():void{
     this.releaseWorkingSource();
