@@ -1,6 +1,6 @@
 # Task 0994 · 独立 Story 与 Entry 目录操作
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -30,10 +30,12 @@ story-editor/controller.ts 的 buildDirectoryManagement、editEntryCatalog 同�
 
 ## 7. 工作项
 
-- [ ] 从实际消费者核对上述入口、状态归属和对应测试。
-- [ ] 让目录管理与文档内容编辑分别演进，核查实际接线及旧路径去向。
-- [ ] 执行第六节对照，记录结果、差异和未验项。
+- [x] 从实际消费者核对上述入口、状态归属和对应测试。
+- [x] 让目录管理与文档内容编辑分别演进，核查实际接线及旧路径去向。
+- [x] 执行第六节对照，记录结果、差异和未验项。
 
 ## 8. 施工记录
 
-待施工。
+实际目录实例的创建、三版本投影、统一 `createStoryDirectoryManagement` 树、归档/移动/目录验证、Entry catalog 及目录身份同步迁入 `StoryDirectoryTools`。正式 Workbench provider、Ribbon 和打开文档消费者直接调用工具所有者，不保留旧总控转发入口。沿原 author copy 写入与事务/撤销；历史投影无管理写绑定。目录引用解析的异步读取按 workbench session、活动 browse、resource 和 copy 归属合并；离开后读结果可留缓存而不能重绘新页。
+
+StoryEditorController 2910→2378。首轮 7 套件 35/37，两个失败为原测试 spy 已删除的 buildDirectoryManagement；修订为真实 DirectoryTools 调用后 2 套件 11/11。实际 World/Story 自动保存、采用后回游和精确重启、跨两个文件目录顺序的一次修订和一次撤销等业务通过。TypeScript、架构、diff 通过。

@@ -20,8 +20,7 @@ export function registerWorkbenchDocuments(ctrl: {
   storyEditor:Pick<StoryEditorController,'state'|'executePreviewCommand'|'isOpen'|'beforeLeave'|'activateWorkbenchWorkingSource'|
     'commitWorkbenchLeave'|'releaseWorkingSource'|'releaseAuthorAnalysis'|'clearClosedView'|'resolveNavigationTarget'|
     'workingFileVersionTarget'|'prepareManagedBrowseActivation'|'prepareWorkbenchPresentation'|'businessProjection'|
-    'workspaceBack'|'duplicateActiveResource'|'workingClosePlan'|'activeRecoveryIdentity'|'createDirectoryBrowseSeed'|
-    'prepareDirectoryProjection'|'directoryFileVersionTarget'>;
+    'workspaceBack'|'duplicateActiveResource'|'workingClosePlan'|'activeRecoveryIdentity'|'directoryTools'>;
   runtime():WorkbenchContentRuntime|undefined;
   enterEditorRoute(kind:'story-editor'|'world-editor'):boolean;
   closeEditorWorkspace():void;
@@ -120,16 +119,16 @@ export function registerWorkbenchDocuments(ctrl: {
     },
     restoreRecord: ([sourceKey, initId, logicalDirectoryKey, owner]) => {
       if (initId && typeof logicalDirectoryKey === 'string' && parseStoryExplorerSource(sourceKey)) {
-        return ctrl.storyEditor.createDirectoryBrowseSeed({ sourceKey, initId, logicalDirectoryKey, ownerModName: owner || undefined });
+        return ctrl.storyEditor.directoryTools.createDirectoryBrowseSeed({ sourceKey, initId, logicalDirectoryKey, ownerModName: owner || undefined });
       }
     },
     prepare: target => {
       const directory = (target as BrowseInstance<StoryDirectoryBrowseState>).state;
       if (directory.unavailable || !directory.management.resource.initId) throw unavailable();
     },
-    prepareVersionProjection: (ctx, target) => ctrl.storyEditor.prepareDirectoryProjection(ctx, target as BrowseInstance<StoryDirectoryBrowseState>),
-    project: (ctx, target, _slots, view) => ctrl.storyEditor.prepareDirectoryProjection(ctx, target as BrowseInstance<StoryDirectoryBrowseState>).project(view),
-    fileVersions: (_ctx, target) => ctrl.storyEditor.directoryFileVersionTarget(target as BrowseInstance<StoryDirectoryBrowseState>),
+    prepareVersionProjection: (ctx, target) => ctrl.storyEditor.directoryTools.prepareDirectoryProjection(ctx, target as BrowseInstance<StoryDirectoryBrowseState>),
+    project: (ctx, target, _slots, view) => ctrl.storyEditor.directoryTools.prepareDirectoryProjection(ctx, target as BrowseInstance<StoryDirectoryBrowseState>).project(view),
+    fileVersions: (_ctx, target) => ctrl.storyEditor.directoryTools.directoryFileVersionTarget(target as BrowseInstance<StoryDirectoryBrowseState>),
     back: target => { ctrl.closeEditorBrowseInstance(target.id); },
     locate: active => active.resourceKey ? { type: 'story', resourceKey: active.resourceKey,
       sourceKey: (active.state as StoryDirectoryBrowseState).management.resource.sourceKey } : undefined,

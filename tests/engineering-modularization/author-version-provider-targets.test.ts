@@ -290,7 +290,7 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
         held.release();
         return;
       }
-      const directory = vi.spyOn(controller.editor.storyEditor as unknown as { buildDirectoryManagement: (state: unknown) => unknown }, 'buildDirectoryManagement');
+      const directory = vi.spyOn(controller.editor.storyEditor.directoryTools, 'buildDirectoryManagement');
       try {
         controller.editor.createEditorWorkbenchProjection(createUIContext(controller.game));
         expect(directory).toHaveBeenCalledTimes(1);

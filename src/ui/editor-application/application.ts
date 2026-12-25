@@ -506,7 +506,7 @@ export class EditorApplication {
       const query = this.platform.host.packs;
       if ((query.getRunningPackId || query.getRunningStoryPackId) && !runtimePackId(query, resource.ownerModName)) return false;
     }
-    const seed = this.storyEditor.createDirectoryBrowseSeed(resource, archiveTarget);
+    const seed = this.storyEditor.directoryTools.createDirectoryBrowseSeed(resource, archiveTarget);
     if (!seed) return false;
     return this.editorNavigation.transitionWorkbench((rollback, prepareLeave) => {
       const opened = this.browseInstances.openTarget(seed, candidate => {

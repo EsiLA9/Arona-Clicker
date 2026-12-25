@@ -353,7 +353,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     expect(ordinaryClickButtonTextIssues(workingStory())).toContainEqual(expect.objectContaining({ nodeId: newClick.id }));
     newClickText.value = '修正后的新按钮';
     newClickText.dispatchEvent(new Event('input', { bubbles: true }));
-    const archive = ctrl.editor.storyEditor.directoryArchiveRequest();
+    const archive = ctrl.editor.storyEditor.directoryTools.directoryArchiveRequest();
     expect(archive?.target.targetPackId).toBe(edit.id);
     expect(ctrl.editor.openStoryDirectoryResource(archive!.resource, archive!.target)).toBe(true);
     const hierarchy = root.querySelector<HTMLInputElement>('[data-directory-field="placement-hierarchy"]')!;

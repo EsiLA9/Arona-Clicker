@@ -157,9 +157,9 @@ export class EditorWorkbenchView {
         openPackWorkingDefinitions(this.port.createAuthorFileActions(),runtime,recordId,table,id,available);
       },
       directory:action=>{
-        if(action==='browse')this.port.openStoryDirectoryResource(this.port.storyEditor.directoryRootResource());
+        if(action==='browse')this.port.openStoryDirectoryResource(this.port.storyEditor.directoryTools.directoryRootResource());
         else{
-          const request=this.port.storyEditor.directoryArchiveRequest();
+          const request=this.port.storyEditor.directoryTools.directoryArchiveRequest();
           if(!request||!this.port.openStoryDirectoryResource(request.resource,request.target))this.port.toast.show('无法归档当前文档；目录内容与文档草稿均已保留。','error');
         }
       },
