@@ -262,18 +262,38 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     // These operate on presentation projections or diagnostics, not player progress.
     'recordUiDiagnostic', 'activateStoryPresentation', 'syncSelectedTheme', 'popEphemeralTheme',
   ]);
+  const reportedOutcomes:ReadonlySet<keyof GameCommands>=new Set([
+    'travelToArea','startFieldTrip','aimFieldTrip','moveFieldTripSeat','swapFieldTrip','advanceFieldTrip',
+    'abandonFieldTrip','endHeldFieldTrip','useItem','purchaseEnhancement','unlockSpot','upgradeSpot',
+    'purchaseInit','collectSpotResource','checkoutShop','pullGacha','breakthroughStar',
+  ]);
+  const report=(name:keyof GameCommands,result:unknown)=>{
+    if(!reportedOutcomes.has(name)||!result||typeof result!=='object'||!('status' in result))return;
+    const outcome=result as import('../contracts/runtime/command-outcome').CommandOutcome<unknown>;
+    try{
+      if(outcome.status==='indeterminate')game.devLog.record('操作结果未能确认',{source:'command',level:'error',details:`${name} · ${outcome.operationId} · ${outcome.reason}`});
+      else if(outcome.status==='rejected'&&outcome.category==='rule-fault')game.devLog.record('游戏规则执行失败',{source:'command',level:'error',details:`${name} · ${outcome.reason} · ${outcome.diagnostic?.message??''}`});
+      else if(outcome.status==='committed'&&!outcome.replayed&&outcome.notificationWarnings.length)
+        game.devLog.record('操作已完成，但表现送达失败',{source:'command',level:'error',
+          details:`${name} · ${outcome.operationId} · ${outcome.notificationWarnings.map(row=>row.observer+': '+row.message).join('；')}`});
+    }catch{/* Diagnostic delivery cannot change an authoritative outcome. */}
+  };
   for (const name of Object.keys(commands) as (keyof GameCommands)[]) {
     const property = Object.getOwnPropertyDescriptor(commands, name);
-    if (alreadyBound.has(name) || typeof property?.value !== 'function') continue;
+    if (typeof property?.value !== 'function' || alreadyBound.has(name)&&!reportedOutcomes.has(name)) continue;
     const call = property.value as (...args: unknown[]) => unknown;
     Object.defineProperty(commands, name, {
       ...property,
       value: (...args: unknown[]) => {
-        game.assertCommandAvailable?.();
-        const guard = game.mutations.commandCommit;
-        if (guard.isBusy) throw new Error('CommandBusy');
-        if (guard.isQuarantined && name !== 'stop' && name !== 'load' && name !== 'reset') throw new Error('CommandStateQuarantined');
-        return call(...args);
+        if(!alreadyBound.has(name)){
+          game.assertCommandAvailable?.();
+          const guard = game.mutations.commandCommit;
+          if (guard.isBusy) throw new Error('CommandBusy');
+          if (guard.isQuarantined && name !== 'stop' && name !== 'load' && name !== 'reset') throw new Error('CommandStateQuarantined');
+        }
+        const result=call(...args);
+        report(name,result);
+        return result;
       },
     });
   }

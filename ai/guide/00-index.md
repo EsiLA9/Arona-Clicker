@@ -12,13 +12,13 @@
 | GALHCG 知识编写、维护与复核 | 获对应授权后读 [[ai/guide/galhcg-writing-guide]] |
 | 领域未知、跨领域或正式施工时选择 Read Set | [[ai/guide/task-read-set-routing]]；已知领域从 [[AGENTS]] 直接进入下方领域包 |
 | 架构、Schema、测试和文档维护约定 | [[ai/guide/conventions/00-index]] |
-| 通用 UI 设计；游戏内 UI 的数据、刷新与施工补充；已有风格入口 | Agent 的 `frontend-design` skill；[[ai/guide/frontend-design-project-overlay]]；[[ui-style/00-index]] |
+| 游戏 UI 设计、刷新与风格复用 | [[ai/guide/frontend-design-project-overlay]]；[[ui-style/00-index]] |
 | 玩法心智模型与作者示例 | [[ai/guide/project-abstract]]、[[ai/guide/examples/00-index]] |
 
 ## 上下文包
 
 - [[ai/guide/context-packs/character]]：角色、招募、培养、好感与装备。
-- [[ai/guide/context-packs/datapack-schema]]：Datapack、Registry、Schema 与独立编辑器协议。
+- [[ai/guide/context-packs/datapack-schema]]：Datapack、Registry、Schema 与游戏内高级编辑器。
 - [[ai/guide/context-packs/production]]：生产、GameNum、Affector、Effect 与 Trigger。
 - [[ai/guide/context-packs/ui-presentation]]：游戏内 UI、主题、表现与刷新。
 - [[ai/guide/context-packs/world-lifecycle]]：世界线、Init、Spot、Lobby 与存档。

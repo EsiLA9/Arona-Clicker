@@ -139,6 +139,7 @@ export interface EditorWorkbenchCompositionContext<TState = unknown> {
   readonly explorers: readonly Pick<WorkbenchExplorerRegistration, 'id' | 'name' | 'icon'>[];
   readonly tools?: readonly Pick<WorkbenchToolProvider, 'id' | 'name' | 'icon'>[];
   readonly explorerState: EditorExplorerStateSnapshot;
+  readonly typeLocatorProviders?: ReadonlySet<string>;
   readonly browseInstances: BrowseInstanceSnapshot<TState>;
   readonly layout: Readonly<EditorLayoutState>;
 }
@@ -167,6 +168,7 @@ export function createEditorWorkbenchChrome(context: EditorWorkbenchCompositionC
       typeLabel: instance.presentation.typeLabel, label: instance.presentation.title,
       icon: instance.presentation.icon, status: instance.presentation.status,
       active: instance.id === context.browseInstances.activeBrowseInstanceId,
+      typeLocatable: instance.target?.view !== 'blank' && Boolean(context.typeLocatorProviders?.has(instance.providerKey)),
       ...(instance.kind === 'tool' || instance.target?.view === 'blank' ? { locatable: false } : {}),
     })),
     canDuplicate: business?.canDuplicate ?? false,
@@ -716,7 +718,7 @@ export class EditorWorkbench {
             address, owner: token, label: '切回当前', ariaLabel: '将 ' + name + ' 切回当前编辑' }) + '</div>';
       }).join('') + '</div>';
     return { id: 'selected-versions', label: '已选版本', items: [
-      { kind: 'popover', id: 'ribbon-choices-toggle', icon: 'pack', label: '已选版本 · ' + choices.length, target },
+      { kind: 'popover', id: 'ribbon-choices-toggle', icon: 'pack', size: 'prominent', label: '已选版本 · ' + choices.length, target },
       { kind: 'slot', id: 'selected-versions', html: list },
     ] };
   }
@@ -885,6 +887,7 @@ export class EditorWorkbench {
       activeExplorerType: this.activeExplorerType, explorers: this.explorers.size ? [...this.explorers.values()] : editorExplorerTypes,
       tools: [...this.tools.values()].filter(tool => !tool.documentOnly), explorerState: this.explorer.snapshot(this.activeExplorerType),
       browseInstances: this.browseInstances.snapshot(), layout: editorLayout.state,
+      typeLocatorProviders: new Set([...this.documents.values(), ...this.tools.values()].filter(provider => provider.locate).map(provider => provider.id)),
     };
   }
 

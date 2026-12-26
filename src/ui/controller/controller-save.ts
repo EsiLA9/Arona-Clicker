@@ -1,8 +1,7 @@
-import type { SaveData } from '../../arona-clicker/contracts/runtime/save-data';
-import type { RestoredProgressReceipt,RuntimeProgressPort } from '../../arona-clicker/contracts/runtime/progress-port';
+import type { ProgressPresentation,RestoredProgressReceipt,RuntimeProgressPort } from '../../arona-clicker/contracts/runtime/progress-port';
 import type { ToastService } from '../components/shared/toast';
 
-type Presentation=Pick<SaveData,'chatHistories'>;
+type Presentation=ProgressPresentation;
 export type LoadedProgress=RestoredProgressReceipt;
 export interface SaveActionPorts {
   readonly progress:Pick<RuntimeProgressPort,'hasPersistentSession'> & Partial<Pick<RuntimeProgressPort,'persistProgress'|'restoreProgress'|'resetSavedProgress'>>;
@@ -13,6 +12,7 @@ export interface SaveActionPorts {
   resetTemporary():void;
   acceptReset():void;
   recordSuccess(message:string):void;
+  reportProblem?(error:unknown):void;
   render():void;
   focusAfterRestore():void;
   contains(node:Node):boolean;
@@ -21,6 +21,15 @@ export interface SaveActionPorts {
 import type {DurableHead} from '../../data-services/datapack/adoption-store';
 
 const pending = new WeakMap<SaveActionPorts, object>();
+function saveFailure(ctrl:SaveActionPorts,error:unknown,action:string):void{
+  const reason=error instanceof Error?error.message:String(error);
+  // These are ordinary actionable refusals, not engine faults.
+  if(/^(临时会话|这是临时会话|此会话|没有当前|没有可以重置|当前有未采用|存档在确认期间|本窗口保存凭据|保存请求属于|本窗口的游戏版本|游戏正在切换|游戏授权已变化)/.test(reason)){
+    ctrl.toast.show(reason,'error');return;
+  }
+  ctrl.reportProblem?.(error);
+  ctrl.toast.show(action+'结果待核对，请重新打开存档页查看。','error');
+}
 
 function begin(ctrl: SaveActionPorts, reset = false) {
   if (pending.has(ctrl)) return;
@@ -46,7 +55,7 @@ export async function handleSave(ctrl: SaveActionPorts): Promise<void> {
     ctrl.toast.show('存档已保存', 'success');
   } catch (error) {
     if (!action.current()) return;
-    ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error');
+    saveFailure(ctrl,error,'保存');
   } finally { action.finish(); }
   ctrl.render();
 }
@@ -70,7 +79,7 @@ export async function handleLoad(ctrl: SaveActionPorts,selected?:DurableHead): P
     restored = true;
   } catch (error) {
     if (!action.current()) return;
-    ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error');
+    saveFailure(ctrl,error,'读取');
   } finally { action.finish(); }
   ctrl.render();
   if (restored) ctrl.focusAfterRestore();
@@ -87,7 +96,7 @@ export async function handleResetSavedGame(ctrl: SaveActionPorts,selected?:Durab
       if (port.hasPersistentSession && port.resetSavedProgress) await port.resetSavedProgress(selected);
       else ctrl.resetTemporary();
     } catch (error) {
-      if (action.current()) ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error');
+      if (action.current()) saveFailure(ctrl,error,'重置');
       return;
     }
     // The accepted reset can finish after this view closes. Only its feedback and navigation are scoped here.

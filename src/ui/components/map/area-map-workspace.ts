@@ -26,18 +26,49 @@ export function areaMapTravelLabel(node?: AreaMapNodeView): string {
       : node?.travelMethod === 'mapDirect' ? '导览直达' : '尝试前往';
 }
 
+type SymbolId=NonNullable<AreaMapNodeView['appearance']['symbol']>;
+// Flat primitives on a 24-unit grid keep the interactive anchor stable during refresh.
+const glyphs:Record<Exclude<SymbolId,'circle'>,string>={
+  diamond:'M12 1 23 12 12 23 1 12Z',
+  square:'M5 2H19Q22 2 22 5V19Q22 22 19 22H5Q2 22 2 19V5Q2 2 5 2Z',
+  star:'M12 1 15 8 23 9 17 15 19 22 12 18 5 22 7 15 1 9 9 8Z',
+  pin:'M12 23S3 15 3 10A9 9 0 1 1 21 10Q21 15 12 23ZM15 10A3 3 0 1 1 9 10A3 3 0 1 1 15 10Z',
+  home:'M2 11 12 2 22 11H20V22H15V14H9V22H4V11Z',
+  school:'M2 22V10H7V7L12 3 17 7V10H22V22ZM7 10V22M17 10V22M10 22V16H14V22M12 3V1H17M12 8V10H14M4.5 14V15M19.5 14V15',
+  book:'M12 6Q7 2 2 4V20Q7 18 12 22Q17 18 22 20V4Q17 2 12 6V22M5 9L9 10M15 10L19 9',
+  shop:'M2 10 5 3H19L22 10Q22 16 17 12Q12 16 7 12Q2 16 2 10ZM4 14V22H20V14M10 22V16H14V22M7 12L9 3M17 12L15 3',
+  gate:'M3 22V11A9 9 0 0 1 21 11V22H17V11A5 5 0 0 0 7 11V22ZM10 15H15M13 13L15 15 13 17',
+  flag:'M5 22V2Q9 0 13 3T22 3L19 8 22 13Q17 15 13 13T5 13M2 22H9',
+  train:'M4 16V5Q4 2 8 2H16Q20 2 20 5V16Q20 19 17 19H7Q4 19 4 16ZM4 6H20M4 12H20M12 6V12M8 16H9M15 16H16M8 19L5 23M16 19L19 23',
+};
+
+function outerRadius({size=32,ring}:AreaMapNodeView['appearance']):number{
+  return size/2+(ring?.style==='none'?0:(ring?.gap??10)+(ring?.width??1.5));
+}
+
 export function renderAreaMapNode(ctx: UIContext, session: AreaMapSession, node: AreaMapNodeView): string {
   const esc = ctx.escapeHtml;
   const icon = node.appearance.iconPicId ? ctx.game.pics.urlOf(node.appearance.iconPicId) : undefined;
+  const {kind,symbol=kind==='portal'?'gate':kind==='landmark'?'pin':'circle',size=32,ring,shadow}=node.appearance;
+  const radius=size/2, width=ring?.width??1.5;
+  const dashed=(ring?.style??(kind==='portal'?'dashed':'solid'))==='dashed';
+  const outer=outerRadius(node.appearance);
+  const bottom=shadow?(shadow.offsetY??radius)+(shadow.height??size*.32)/2:0;
+  const core=icon
+    ? `<image href="${esc(icon)}" x="${-radius}" y="${-radius}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid meet" />`
+    : symbol==='circle'? `<circle class="area-map-node__point" r="${radius}" />`
+    : `<path class="area-map-node__point" transform="scale(${size/24}) translate(-12 -12)" d="${glyphs[symbol]}" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round" />`;
   return `<g class="area-map-node area-map-node--${node.appearance.kind}" data-area-map-node="${esc(node.id)}"
       data-area-map-id="${esc(session.currentMapId)}" data-area-map-revision="${session.revision}"
       transform="translate(${node.position.x} ${node.position.y})" role="button" tabindex="0"
       aria-label="${esc(node.name)}" aria-pressed="${session.selectedNodeId === node.id}" data-available="${node.ready}" data-current="${!!node.current}">
     <title>${esc([node.name, node.description, node.ready ? '' : areaMapReason(node.reason)].filter(Boolean).join(' · '))}</title>
-    <circle class="area-map-node__ring" r="28" />
-    <circle class="area-map-node__point" r="16" />
-    ${icon ? `<image href="${esc(icon)}" x="-12" y="-12" width="24" height="24" pointer-events="none" />` : ''}
-    <text class="area-map-node__name" y="49" text-anchor="middle">${esc(node.name)}</text>
+    ${shadow?`<ellipse class="area-map-node__shadow" pointer-events="none" cx="${shadow.offsetX??0}" cy="${shadow.offsetY??radius}" rx="${(shadow.width??size*1.25)/2}" ry="${(shadow.height??size*.32)/2}" fill="${esc(shadow.color??'#29456138')}"/>`:''}
+    <circle class="area-map-node__hit" fill="transparent" r="${Math.max(28,outer)}" />
+    ${ring?.style==='none'?'':`<circle class="area-map-node__ring" r="${outer-width/2}" stroke="${esc(ring?.color??'var(--muted-on-panel)')}" stroke-width="${width}" stroke-dasharray="${dashed?'5 5':'none'}" />`}
+    ${core}
+    <circle class="area-map-node__focus" r="${outer+3}" pointer-events="none" />
+    <text class="area-map-node__name" y="${Math.max(49,outer+21,bottom+18)}" text-anchor="middle">${esc(node.name)}</text>
   </g>`;
 }
 
@@ -46,8 +77,10 @@ export function renderAreaMapEdges(session: AreaMapSession): string {
   return session.view.edges.map(edge => {
     const from = nodes.get(edge.fromNodeId)!, to = nodes.get(edge.toNodeId)!;
     const dx = to.position.x - from.position.x, dy = to.position.y - from.position.y;
-    const length = Math.hypot(dx, dy) || 1, inset = Math.min(22, length / 3);
-    return `<line data-area-map-edge="${edge.fromNodeId}:${edge.toNodeId}" x1="${from.position.x + dx / length * inset}" y1="${from.position.y + dy / length * inset}" x2="${to.position.x - dx / length * inset}" y2="${to.position.y - dy / length * inset}" ${edge.directed ? `marker-end="url(#area-map-arrow-${session.sessionId})"` : ''} />`;
+    const length = Math.hypot(dx, dy) || 1;
+    const start=outerRadius(from.appearance)+4,end=outerRadius(to.appearance)+4;
+    if(start+end>=length)return '';
+    return `<line data-area-map-edge="${edge.fromNodeId}:${edge.toNodeId}" x1="${from.position.x + dx / length * start}" y1="${from.position.y + dy / length * start}" x2="${to.position.x - dx / length * end}" y2="${to.position.y - dy / length * end}" ${edge.directed ? `marker-end="url(#area-map-arrow-${session.sessionId})"` : ''} />`;
   }).join('');
 }
 

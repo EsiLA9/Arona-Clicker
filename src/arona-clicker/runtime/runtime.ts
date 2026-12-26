@@ -3,6 +3,7 @@ import { publishPreparedAdoption } from './publish-prepared-adoption';
 import { switchOwnedWorld } from './runtime-world-transition';
 import { prepareAdoptionWorking } from './prepare-adoption-working';
 import { readCommittedRestore, retiredCommittedReason, saveCommittedProgress, verifyCommittedIntegrity } from './committed-progress';
+import { prepareDevelopmentBundleRefresh } from './development-bundle-refresh';
 import { RuntimeOwnership, type OwnedGame, type CandidateGame } from './runtime-ownership';
 import type { AuthorEditorFileSource, AuthorEditorFileVersion } from '../contracts/runtime/author-file-version';
 import type { OfflineActivation, OwnedOfflineActivation } from '../contracts/runtime/offline-production';
@@ -78,6 +79,8 @@ export interface AronaClickerRuntimeOptions extends GameInstanceOptions {
   packageLibrary?: PackageLibrary;
   offlineNow?: () => number;
   offlinePolicy?: OfflinePolicy;
+  /** Only the local development launcher opts into refreshing adopted default bundles. */
+  refreshLocalBundles?: boolean;
 }
 
 type WorkspaceApplySource = { readonly source: 'save' | 'saved'; readonly selected?: readonly SavedStamp[] };
@@ -439,13 +442,18 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     catch (error) { console.warn('[AronaClicker] 未通知到其他窗口：', error); }
   }
 
-  async bootAdoptedSession(): Promise<'new' | 'restored' | { kind: 'rebuilt-retired'; previous: DurableHead; bundledOnly?: true }> {
+  async bootAdoptedSession(): Promise<'new' | 'restored' | { kind: 'rebuilt-retired'; previous: DurableHead; bundledOnly?: true }
+    | { kind: 'refreshed-local'; previous: DurableHead; preservedProgress: boolean }> {
     const store = this.adoption;
     if (!store || this.destroyed) throw new Error('采用存储不可用，不能开始正式会话。');
     let saved = await store.read();
+    if (saved && this.gameOptions.refreshLocalBundles) {
+      const refresh = await prepareDevelopmentBundleRefresh(saved,this.packageLibrary.listPacks(),this.readAdoptedPicture);
+      if (refresh) return this.refreshLocalAdoptedGame(saved,refresh,this.sampleWorldClock());
+    }
     // Retired declarations in a sealed v5 adoption cannot be linked by the current engine either.
     // Rebuild only recognized retirements and archive the original in the same commit.
-    const retired = saved && retiredCommittedReason(saved);
+    const retired = saved && retiredCommittedReason(saved, this.packageLibrary.listPacks());
     if (saved && retired) {
       await this.verifyCommittedIntegrity(saved);
       if (await adoptionDigest(saved.material.inputs) !== saved.head.identity.materialDigest) {
@@ -490,6 +498,71 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const current = await store.read();
       if (!current) throw error;
       return (await this.restoreCommittedGame(current, startupAt)).kind;
+    }
+  }
+
+  /** Create a new sealed adoption from current bundled material, keeping the previous
+   * author's actual adopted revision and the independently saved next-start selection. */
+  private async refreshLocalAdoptedGame(
+    saved: NonNullable<Awaited<ReturnType<AdoptionStore<SaveCheckpoint>['read']>>>,
+    refresh: NonNullable<Awaited<ReturnType<typeof prepareDevelopmentBundleRefresh>>>, startupAt: number,
+  ): Promise<{kind:'refreshed-local';previous:DurableHead;preservedProgress:boolean}> {
+    const { build, frozen, identity, selection, sources, refreshFixedSources } = refresh;
+    const records = frozen.map(input => input.record);
+    const candidate = this.stageGame(build.content,records.map(pack=>pack.datapack),records,{kind:'lobby'});
+    const previous = durableHead(saved)!;
+    const directoryRevision = this.packageLibrary.currentDirectoryRevision;
+    let committed = false;
+    try {
+      const game = candidate.owner.game;
+      const proof = await bindSaveProof({maps:game.registry.maps},
+        (...args)=>game.bindCurrentCheckpointRules(...args),identity,build.report,sources);
+      const prepared = game.prepareCurrentRestore(saved.progress.checkpoint,proof.basis,
+        {kind:'adopt-continue',source:saved.head.identity},proof.bindingOf);
+      const preservedProgress = prepared.status === 'ready';
+      if (prepared.status === 'ready') game.installCurrentRestore(prepared.plan);
+      const presentation = preservedProgress ? refresh.presentation : undefined;
+      const clock = this.clockFor(Boolean(game.state.activeInit),
+        preservedProgress && saved.progress.checkpoint.clock.mode==='running',
+        preservedProgress?Math.max(startupAt,saved.progress.checkpoint.clock.savedAt):startupAt);
+      const checkpoint = currentCheckpoint((...args)=>game.captureCurrentCheckpoint(...args),proof,clock);
+      const progressDigest = await progressIntegrity(checkpoint,presentation);
+      const adoptionId = crypto.randomUUID(),operationId=crypto.randomUUID();
+      const heading = {adoptionId,operationId,selection,ordered:records.map(pack=>pack.id),sources,identity};
+      const requestDigest=await adoptionDigest({previous,heading,refreshFixedSources,progressDigest,preservedProgress});
+      if(this.destroyed||this.authorityLost||candidate.expected!==this.active)throw new Error('内置数据包刷新申请已退出。');
+      this.durableOperation=true;
+      const {receipt,replay}=await this.adoption!.adopt({
+        expected:previous,directoryRevision,directory:{...this.packageLibrary.configuration(),packs:this.packageLibrary.listPacks()},
+        head:heading,operationId,requestDigest,material:{adoptionId,inputs:frozen},
+        checkpoint,progressDigest,presentation,refreshFixedSources,
+        ...(!preservedProgress?{retainPrevious:true as const}:{}),
+      });
+      committed=true;
+      if(replay)throw new Error('本地内置刷新已提交，请重新打开。');
+      this.activateGame(candidate);
+      this.noteAdoptedHead({...heading,format:'ac-adoption-1',directoryRevisionAtCommit:receipt.directoryRevision});
+      this.activeSaveProof=proof;
+      this.lastPersistedClock=clock;
+      this.publishContentReport(build.report,sources);
+      this.progressCommitted(receipt.after);
+      this.restoredProgress=this.currentPresentation=presentation;
+      this.coldShouldRun=clock.mode==='running';
+      if(prepared.status==='ready'){
+        this.reportRestoreHolds(prepared.plan.holds);
+        // The earlier offline window was calculated for different content.
+        if(game.state.activeInit)this.rememberOfflineActivation({kind:'none',reason:'changed-content'});
+      }
+      this.devLog.record(preservedProgress?'开发阶段 · 已使用当前内置数据包继续原进度。':'开发阶段 · 内置数据包已刷新，旧进度不兼容，已归档并重新开始。',
+        {source:'save',level:'info',details:refreshFixedSources.map(row=>row.currentId).join('、')
+          +(prepared.status==='rejected'?' · '+prepared.issue.path+'：'+prepared.issue.message:'')});
+      return {kind:'refreshed-local',previous,preservedProgress};
+    }catch(error){
+      if(committed)this.loseAuthority();
+      throw error;
+    }finally{
+      this.durableOperation=false;
+      this.discardGame(candidate);
     }
   }
 
@@ -2005,7 +2078,10 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         };
         const requestDigest = await adoptionDigest({ source, startNewTest, oldProgress, identity, plan, sourceVector, protectedDrafts,
           ...(retainPrevious ? { retainPrevious: true } : {}) });
-        const presentation = startNewTest ? undefined : this.currentPresentation;
+        // Continuing an edited game can retain detached chat histories, but a
+        // view location only describes the adoption in which it was captured.
+        const presentation = !startNewTest && this.currentPresentation?.chatHistories!==undefined
+          ? {chatHistories:this.currentPresentation.chatHistories} : undefined;
         const progressDigest = await progressIntegrity(checkpoint, presentation);
         this.durableOperation = true;
         try {
@@ -2581,7 +2657,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
             if (this.workspaceEditors) this.workspaceEditors.versions.sourcesChanged(keys);
             else this.authorContentSources?.invalidateLastRunnable(keys);
           }
-          catch (error) { this.devLog.record('上次可运行记录已保存，但编辑器通知失败。', { source: 'datapack', level: 'warning',
+          catch (error) { this.devLog.record('上次可运行记录已保存，但编辑器通知失败。', { source: 'datapack', level: 'error',
             details: error instanceof Error ? error.message : String(error) }); }
         }
         return;
@@ -2590,7 +2666,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       throw new Error('作者来源或既有成功凭据已变化。');
     } catch (error) {
       if (!current()) return;
-      this.devLog.record('引擎已组织此候选，但未保存上次可运行记录。', { source: 'datapack', level: 'warning',
+      this.devLog.record('引擎已组织此候选，但未保存上次可运行记录。', { source: 'datapack', level: 'error',
         details: error instanceof Error ? error.message : String(error) });
       return '引擎预备成功，但上次可运行记录未更新。';
     }

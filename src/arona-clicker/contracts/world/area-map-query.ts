@@ -1,4 +1,4 @@
-import type { AreaMapNodeAction } from '../../../data-services/contracts/area-map';
+import type { AreaMapNodeAction, AreaMapNodeDef } from '../../../data-services/contracts/area-map';
 import type { Condition, ConditionGroup } from '../../../engine/types/expression';
 import type { TravelError } from '../runtime/results';
 
@@ -14,7 +14,7 @@ export interface AreaMapNodeView extends AreaMapRevealView {
   readonly name: string;
   readonly description?: string;
   readonly position: Readonly<{ x: number; y: number }>;
-  readonly appearance: Readonly<{ kind: 'point' | 'landmark' | 'portal'; iconPicId?: string }>;
+  readonly appearance: Readonly<NonNullable<AreaMapNodeDef['appearance']> & {kind:'point'|'landmark'|'portal'}>;
   readonly actionKind: AreaMapNodeAction['kind'];
   /** Null when the target is hidden or missing. No hidden target IDs/content are exposed. */
   readonly action: AreaMapNodeAction | null;

@@ -76,7 +76,7 @@ it('preserves unsaved entity input when closing a background tab is cancelled', 
       root.querySelector<HTMLButtonElement>(`[data-editor-work-type="${type}"]`)!.click();
       await vi.waitFor(() => {
         const error = root.querySelector('.editor-explorer-empty')?.textContent;
-        expect(root.querySelector('.explorer-category'), type+' '+error+' '+JSON.stringify(toast.mock.calls)).toBeTruthy();
+        expect(root.querySelector('[data-editor-explorer-tree-only]'), type+' '+error+' '+JSON.stringify(toast.mock.calls)).toBeTruthy();
       });
       expect(controller.editor.workbench.activeExplorerType).toBe(type);
       expect(controller.editor.browseInstances.active?.id).toBe(id);
@@ -172,24 +172,19 @@ it('projects every Rail category into one stable tree and keeps navigation separ
       root.querySelector<HTMLButtonElement>(`[data-editor-work-type="${type}"]`)!.click();
       expect(ctrl.editor.workbench.activeExplorerType).toBe(type);
       const host = root.querySelector<HTMLElement>('[data-column-instance="editor-workbench/editor-explorer"]')!;
-      await vi.waitFor(() => expect(host.querySelector('.explorer-category')).toBeTruthy());
-      const select = host.querySelector<HTMLSelectElement>('.explorer-category')!;
-      const query = host.querySelector<HTMLInputElement>('[data-editor-explorer-query]')!;
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-editor-explorer-tree-only]')).toBeTruthy();
+        expect(host.querySelector('[data-editor-explorer-pane="pending"]')).toBeNull();
+      });
       const viewport = host.querySelector('.editor-directory-scroll-body');
       const tree = host.querySelector('.editor-directory-tree');
       const stable = () => {
         expect(host.querySelectorAll('.editor-directory-scroll-body')).toHaveLength(1);
         expect(host.querySelector('.editor-directory-scroll-body')).toBe(viewport);
-        expect(host.querySelector('[data-editor-explorer-query]')).toBe(query);
+        expect(host.querySelector('[data-editor-explorer-query],.explorer-category,.editor-explorer-filters')).toBeNull();
         expect(host.querySelector('.editor-directory-tree')).toBe(tree);
         expect([...host.querySelectorAll('.editor-directory-tree')].filter(t => !t.parentElement!.closest('.editor-directory-tree'))).toHaveLength(1);
         expect(ctrl.editor.browseInstances.active).toBe(active);
-      };
-      const choose = (value:string) => {
-        select.value = value;
-        select.dispatchEvent(new Event('change',{bubbles:true}));
-        expect(select.value).toBe(value);
-        stable();
       };
       if (type === 'characters') {
         const address = JSON.stringify([game.getRunningPackId('base'),'characters','arona']);
@@ -197,23 +192,19 @@ it('projects every Rail category into one stable tree and keeps navigation separ
         expect(row?.closest('li')?.querySelector('[data-editor-expand]')).toBeTruthy();
         expect(row?.closest('li')?.querySelector('ul [data-entity-open]')).toBeTruthy();
       }
-      for (const option of Array.from(select.options, o=>o.value)) choose(option);
-      choose('');
-      const reads = vi.spyOn(ctrl.editor, 'authoringProjectIndex');
-      query.value = 'zzzz-no-match-0529';
-      query.dispatchEvent(new Event('input',{bubbles:true}));
-      stable();
-      expect(tree!.children.length).toBe(0);
-      expect(reads).not.toHaveBeenCalled();
-      reads.mockRestore();
-      if (type === 'economy') {
-        choose('dropTables');
-        expect(query.value).toBe('zzzz-no-match-0529');
-        query.value = '';
-        query.dispatchEvent(new Event('input',{bubbles:true}));
-        stable();
-        expect(tree!.querySelectorAll('[data-entity-open]')).toHaveLength(5);
+      const rowCount = tree!.querySelectorAll('li').length;
+      const toggle = tree!.querySelector<HTMLButtonElement>('[data-editor-expand]');
+      if (toggle) {
+        const expanded = toggle.getAttribute('aria-expanded');
+        toggle.click();
+        expect(toggle.getAttribute('aria-expanded')).not.toBe(expanded);
+        toggle.click();
       }
+      stable();
+      ctrl.editor.workbench.explorer.setQuery(type as Parameters<typeof ctrl.editor.workbench.explorer.setQuery>[0], 'default', 'zzzz-no-match-0529');
+      ctrl.flushUIUpdates();
+      expect(tree!.querySelectorAll('li').length).toBe(rowCount);
+
     }
   } finally { ctrl.destroy(); game.dispose(); root.remove(); }
 });
@@ -247,9 +238,9 @@ it('fills an editing Rail once its project is ready, including variants under an
     expect(find('characters','arona')!.closest('li')!.contains(find('characterVariants','default')!)).toBe(true);
     expect(find('characterVariants','unassigned')).toBeTruthy();
     const reads = read.mock.calls.length;
-    const input = root.querySelector<HTMLInputElement>('[data-editor-explorer-query]')!;
-    input.value = 'default';
-    input.dispatchEvent(new Event('input',{bubbles:true}));
+    expect(root.querySelector('[data-editor-explorer-query]')).toBeNull();
+    const variant = find('characterVariants','default');
+    expect(variant).toBeTruthy();
     expect(find('characterVariants','default')).toBeTruthy();
     expect(read).toHaveBeenCalledTimes(reads);
   } finally { ctrl.destroy(); game.dispose(); root.remove(); }

@@ -1,5 +1,6 @@
 import {tripCardCopy,tripWord} from '../../contracts/map/field-trip-presentation';
 import { fieldTripEffectText } from '../../contracts/map/field-trip';
+import {tripCardRank,tripRankedActions} from '../../contracts/map/field-trip-rank';
 import type { FieldTripDef, TripCardDef, TripSceneDef } from '../../../data-services/contracts/field-trip';
 import type { FieldTripActor, FieldTripCard, FieldTripRun, FieldTripSeat,TripFormationRow } from '../../contracts/map/field-trip';
 import { sampleMapWordBelow } from './map-hand-random';
@@ -35,8 +36,9 @@ export function partyCards(def:FieldTripDef,s:TripSceneDef,seat:FieldTripSeat):T
 function sourceOf(seat:FieldTripSeat|undefined,c:TripCardDef):string {
   return seat?.sources?.[c.id]??(c.kind==='intent'?'场景意图':'出发携带');
 }
-export function cardFor(r:FieldTripRun,slot:FieldTripCard,actor:FieldTripActor,c:TripCardDef,seat?:FieldTripSeat):FieldTripCard {
-  return {...slot,actionId:c.id,kind:c.kind,...tripCardCopy(r.skin,c.name,c.description),cost:c.cost,gain:c.gain??0,effect:c.effect,effectText:fieldTripEffectText(c.actions,r.skin,actor),
+export function cardFor(def:FieldTripDef,r:FieldTripRun,slot:FieldTripCard,actor:FieldTripActor,c:TripCardDef,seat?:FieldTripSeat):FieldTripCard {
+  const rank=tripCardRank(c,seat?.stats??def.party.stats);
+  return {...slot,actionId:c.id,kind:c.kind,...tripCardCopy(r.skin,c.name,c.description),cost:c.cost,gain:c.gain??0,effect:c.effect,effectText:fieldTripEffectText(tripRankedActions(c,rank.index),r.skin,actor),
     source:sourceOf(seat,c),priority:c.priority??0,speed:c.speed??actor.speed,
     retarget:c.target.retarget&&actor.side==='party',targets:targets(r,actor,slot.id,c),targetId:null,replacements:[]};
 }
@@ -59,8 +61,9 @@ export function replacementChoices(def:FieldTripDef,r:FieldTripRun,slot:FieldTri
   .flatMap(c=>{
     const allowed=targets(r,actor,slot.id,c);
     if(!allowed.length)return [];
-    const waste=allowed.every(id=>{const a=r.actors.find(x=>x.id===id);return !!a&&c.actions.every(op=>op.type==='recover'&&(op.resource==='hp'?a.hp===a.maxHp:a.sCost===a.capacity));});
-    return [{actionId:c.id,...tripCardCopy(r.skin,c.name,c.description),cost:c.cost,gain:c.gain??0,targets:allowed,waste,effectText:fieldTripEffectText(c.actions,r.skin,actor),source:sourceOf(seat,c)}];
+    const actions=tripRankedActions(c,tripCardRank(c,seat.stats??def.party.stats).index);
+    const waste=allowed.every(id=>{const a=r.actors.find(x=>x.id===id);return !!a&&actions.every(op=>op.type==='recover'&&(op.resource==='hp'?a.hp===a.maxHp:a.sCost===a.capacity));});
+    return [{actionId:c.id,...tripCardCopy(r.skin,c.name,c.description),cost:c.cost,gain:c.gain??0,targets:allowed,waste,effectText:fieldTripEffectText(actions,r.skin,actor),source:sourceOf(seat,c)}];
   });
 }
 /** Reconcile without drawing anything. Each invalid slot can become wait or
@@ -106,7 +109,7 @@ export function dealHand(def:FieldTripDef,r:FieldTripRun):void {
     const reserved=isSkill?r.hand.find(x=>x.ownerId===a.id)?.cost??0:0;
     const eligible=pool.filter(c=> c.cost<=a.sCost-reserved && targets(r,a,slot.id,c).length);
     const selected=pick(r,eligible);
-    if(selected){const card=cardFor(r,slot,a,selected,seat);card.targetId=pick(r,card.targets)??null;r.hand[i]=card;}
+    if(selected){const card=cardFor(def,r,slot,a,selected,seat);card.targetId=pick(r,card.targets)??null;r.hand[i]=card;}
     else if(isSkill){slot.targetId=null;} // nonexistent skill is not a second standby
   }
   r.hand=r.hand.filter(c=>c.targetId!==null);
@@ -138,7 +141,7 @@ export function chooseFieldTripCard(def:FieldTripDef,r:FieldTripRun,revision:num
   const d=seat&&partyCards(def,sceneAt(def,r),seat).find(x=>x.kind==='normal'&&x.id===action);
   if(!old||!a||!normalSlot(r,a,old)||a.side!=='party'||!d)throw Error('只有本轮自己的普通牌可以更换。');
   if(old.actionId===action)return r;
-  const card=cardFor(r,old,a,d,seat);if(!card.targets.length)throw Error('没有适合这张牌的对象。');
+  const card=cardFor(def,r,old,a,d,seat);if(!card.targets.length)throw Error('没有适合这张牌的对象。');
   const next=structuredClone(r);card.targetId=card.targets.includes(old.targetId??'')?old.targetId:card.targets[0];
   next.hand[i]=card;reconcileHand(def,next);next.revision++;return next;
 }

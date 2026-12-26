@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createAppRuntimeWithLibrary } from '../../../src/app/runtime-bootstrap';
 import { UIController } from '../../../src/ui/controller/controller';
 import { createDevNavigation, devNavigationRequestFromHash, devNavigationRequestFromSearch } from '../../../src/ui/development/dev-navigation';
+import { setEditorWorkspaceView } from '../../../src/ui/workspace/editor-workspace';
 import type { SurfaceStyleLoader } from '../../../src/ui/utilities/surface-styles';
 import '../../../src/ui/runtime/service-definitions';
 
@@ -107,9 +108,8 @@ it('returns across World, Story, and Entry with exact original label, query, unf
   const explorer = controller.editor.workbench.explorer;
   explorer.setQuery('world', 'world', 'unrelated filter');
   explorer.setExpanded('world', 'existing-open', true);
-  const view = root.querySelector<HTMLSelectElement>('[data-editor-workspace-view-select]')!;
-  view.value = 'focus';
-  view.dispatchEvent(new Event('change', { bubbles: true }));
+  expect(root.querySelector('[data-editor-workspace-view-select]')).toBeNull();
+  setEditorWorkspaceView(root.querySelector<HTMLElement>('[data-editor-workspace]')!, ['left','right'], 'focus');
   const story = [...controller.game.registry.stories.values()][0]!;
   const entry = [...controller.game.registry.storyEntries.values()][0]!;
   expect(await nav.navigate({ page: 'story-editor', target: { kind: 'story', id: story.id }, source: '' })).toMatchObject({ ok: true });

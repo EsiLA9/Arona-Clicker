@@ -96,7 +96,7 @@ export function bindNextSavesPage(ctrl:NextSavesPorts,root:HTMLElement):()=>void
     const title=action==='load'?'读取存档':temporary?'重置临时会话':'彻底重置正式进度';
     const body=action==='load'?'<p>即将读取 <strong>'+escapeHtml(savedTitle(selected!))+'</strong> 的正式存档。当前现场未保存的变化会被覆盖。</p>'
       :temporary?'<p>此操作将清空本次临时进度，不写入正式存档。</p>':'<p>此操作将清空当前正式进度并返回世界线选择，已有数据包仍保留。不是删除一张普通卡片，无法撤销。</p>';
-    dialog=ctrl.modal.open({title,body,footer:'<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="saves-confirm">'+(action==='load'?'确认读取':'确认重置')+'</button>',
+    dialog=ctrl.modal.open({title,body,mount:({panel,publish})=>{ctrl.decoratePortal(panel);publish();},footer:'<button type="button" class="modal-close">取消</button><button type="button" class="primary-button'+(action==='reset'?' primary-button--danger':'')+'" data-modal-action="saves-confirm">'+(action==='load'?'确认读取':'确认重置')+'</button>',
       onAction:event=>{
         if(event!=='saves-confirm'||!dialog?.isConnected||!alive()||busy)return;
         const owned=dialog;dialog=undefined;ctrl.modal.close();
@@ -106,7 +106,6 @@ export function bindNextSavesPage(ctrl:NextSavesPorts,root:HTMLElement):()=>void
         }
         void perform(action,selected);
       }});
-    ctrl.decoratePortal(dialog);
   }
   root.addEventListener('click',e=>{
     const target=e.target instanceof Element?e.target.closest<HTMLButtonElement>('button[data-saves-action],button[data-saves-select]'):null;

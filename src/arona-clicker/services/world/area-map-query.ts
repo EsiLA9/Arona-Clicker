@@ -1,3 +1,4 @@
+import {baseMapArtwork} from '../../content/base-map-artwork';
 import type { AreaMapNodeAction, AreaMapNodeDef } from '../../../data-services/contracts/area-map';
 import type { Registry } from '../../../data-services/registry/registry';
 import type { PlayerState } from '../../types/state';
@@ -125,6 +126,9 @@ export class AreaMapQuery implements AreaMapQueryPort {
   private projectNode(mapId: string, node: AreaMapNodeDef, travelStatus: (areaId: string) => TravelResult): AreaMapNodeView {
     const registry = this.context.registry();
     const info = this.nodeInfo(mapId, node.id);
+    // Older published base maps have no appearance. Never replace explicit author choices.
+    const art = node.appearance ?? (mapId==='base:area-map:schale_office' && node.action?.kind==='attemptAreaTravel'
+      && node.action.areaId==='base:area:'+node.id ? baseMapArtwork(node.id,node.id==='schale_main') : undefined);
     const action: AreaMapNodeAction = node.action ?? { kind: 'inspect' };
     const target = action.kind === 'openMap' ? registry.areaMaps.get(action.mapId)
       : action.kind === 'attemptAreaTravel' ? registry.areas.get(action.areaId) : undefined;
@@ -155,7 +159,7 @@ export class AreaMapQuery implements AreaMapQueryPort {
       ...(info.utilityKnown && (node.description || targetVisible && targetInfo?.utilityKnown && target?.description)
         ? { description: node.description ?? target!.description } : {}),
       position: { ...node.position },
-      appearance: { kind: node.appearance?.kind ?? 'point', ...(info.utilityKnown && node.appearance?.iconPicId ? { iconPicId: node.appearance.iconPicId } : {}) },
+      appearance: { ...(info.utilityKnown ? structuredClone(art) : {}), kind: node.appearance?.kind ?? 'point' },
       actionKind: action.kind, action: targetVisible ? { ...action } : null, ready,
       ...(action.kind === 'attemptAreaTravel' && targetVisible ? {
         current: this.context.state().currentAreaId === action.areaId,

@@ -16,7 +16,7 @@ const mapSpot = spot(GAMEPLAY_B_MAP_SPOT_ID, 'base:area:schale_main')
 export const gameplayBMapDatapack: Datapack = {
   modName: 'gameplay-b',
   name: 'Gameplay B Map',
-  version: '1.0.0',
+  version: '1.0.1',
   inits: [],
   areas: [],
   spots: [{

@@ -4,7 +4,7 @@
 .trip-guide .track{display:none}
 .trip-guide .back{stroke:white;stroke-width:8;stroke-linejoin:round;stroke-linecap:round}
 .trip-guide .front{stroke:currentColor;stroke-width:5;stroke-linejoin:round;stroke-linecap:round;animation:none}
-.trip-ghost{width:98px;height:120px;transform:rotate(var(--trip-tilt,4deg));transform-origin:center;opacity:1;filter:drop-shadow(0 8px 18px #29456152)}
+.trip-ghost{width:98px;height:120px;transform:rotate(var(--trip-tilt,4deg));transform-origin:center;opacity:1;border-radius:7px;box-shadow:0 8px 18px #29456152}
 .trip-ghost.trip-ghost-locked{opacity:.48}
 .trip-actor[data-target-state]{outline:none}
 .trip-actor[data-target-state=legal]>.trip-actor-body,.trip-card[data-target-state=legal]{outline:2px dashed #00abe2;outline-offset:1px}

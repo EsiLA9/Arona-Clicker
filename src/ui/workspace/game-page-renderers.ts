@@ -1,3 +1,4 @@
+import {bindTrainingShelf} from '../components/character/training-shelf';
 import { refreshMountedFieldTrip } from '../pages/field-trip-interaction';
 import { renderFieldTripPage } from '../components/map/field-trip-page';
 import { renderNextStoryWorkspace,refreshNextStoryWorkspace } from '../components/story/next-story-workspace';
@@ -24,7 +25,7 @@ const areaPage:NextGamePage={
   owner:'area',
   playPage:true,
   refreshFacts:['areaEntered','initEntered','spotLevelChanged'],
-  tickRefresh:route=>route.kind==='area'?['right','center']:['right'],
+  tickRefresh:route=>route.kind==='contacts'?undefined:route.kind==='area'?['right','center']:['right'],
   visualModel:(ctx,state)=>state.workspace?.type==='contacts'?renderNextContactRegions(ctx,state,false).model:buildNextAreaModel(ctx,state,{parts:['right']}),
   supports(state,route){
     if(route.kind==='contacts')return state.workspace?.type==='contacts';
@@ -48,5 +49,5 @@ export const gamePageRenderers: GamePageRegistry = {
   game:areaPage,
   area:areaPage,
   contacts:areaPage,
-  character:{render:renderNextTrainingPage,refresh:refreshNextTrainingPage,visualModel:()=>({sources:[]}),supports:(state,route)=>route.kind==='character'&&state.workspace?.type==='character'&&state.workspace.variantId===route.variantId},
+  character:{render:renderNextTrainingPage,bind:bindTrainingShelf,refresh:refreshNextTrainingPage,visualModel:()=>({sources:[]}),supports:(state,route)=>route.kind==='character'&&state.workspace?.type==='character'&&state.workspace.variantId===route.variantId},
 };

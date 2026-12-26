@@ -76,13 +76,13 @@ Talklet 的发出方选择写入 `content.characterId`，默认名称与头像�
 
 Talklet / Click 正文支持在编辑流中双击原位编辑。对话与旁白写入 content.text，Click 按钮、入口卡标题 / 按钮与接续按钮各写原字段；Choice 按选项的稳定属性 key 独立写入，不套用共用正文赋值。输入实时更新作者草稿，正文类字段复用 `editStoryNodeBody()`，属性表单随既有区域刷新同步；编辑文本子树由浏览器持有，避免刷新移动光标或打断组合输入。点击外部、保存与离开结束编辑，Esc 仅恢复本次目标字段及对应正文缓存，粘贴只写纯文本。切换目标、节点 / 分支失效或存储只读时不继续回填；活动会话不进入本地持久化、Story 定义或游戏状态。入口为 `story-editor/inline-text.ts`，回归为 `tests/ui/story/story-editor-inline-text.test.ts`。
 
-一次进入到退出由 UIController 持有同一主题与原返回点。从星图进入时取聚焦主题完整投影，从游戏和服务页进入时取当前有效主题。切换实体、实例或工作类型沿用已提交主题。退出后恢复目的地的主题。下次进入时重新采样「打开时主题」，再恢复本机上次显式应用的编辑器主题。高级编辑器的布局则由 `editorLayout` 单一持有并跨 Story、StoryEntry、World 共享；Classic/Advanced、三栏／双栏／专注、栏宽和 Ribbon 密度统一保存，不随工作类型或实例切换。旧分工作类型偏好迁移规则见 [[workspace-columns-and-layout]]。
+一次进入到退出由 UIController 持有同一主题与原返回点。默认使用独立的组件样册 Theme（画布 #EAF1F6、白色面板、强调文本 #336C9E、选中色 #E2F3FC），而不继承游戏场景。切换实体、实例或工作类型沿用已提交主题。退出后恢复目的地的主题。下次进入时从编辑器默认 Theme 开始，并恢复本机上次显式应用的编辑器主题。高级编辑器的布局则由 `editorLayout` 单一持有并跨 Story、StoryEntry、World 共享；工作区视图由应用管理，栏宽和 Ribbon 密度统一保存，不随工作类型或实例切换。旧分工作类型偏好迁移规则见 [[workspace-columns-and-layout]]。
 
 「需要局部标记」输入在 focus / click 时展开就地自定义下拉，保留独立 Navi 作为来源浏览入口，不触发原生 datalist。候选由 `required-flag-dropdown.ts` 沿反向 Story Transfer 查找调用上下文，再汇总同一 Entry / Story 转移链中实际写入或声明回传的名称；不列出全局标记、只读 / 仅移除名称或其他 Entry 的私有标记，循环去重。首次打开字段为空或已有文本时均视为全满足；继续输入后按名称不区分大小写筛选，满足项保持实色，未满足项稍浅且仍可选择，不隐藏或禁用。下拉行按名称 key 保留，筛选只改变样式；选择前重新核对候选，点击外部、失焦至范围外、切换文档或离开编辑器关闭。该清单仍是潜在调用范围，不保证某次运行已写入对应键。验证见 `tests/ui/story/story-editor-required-flag-dropdown.test.ts`。
 
 局部标记字段旁提供独立 Navi 选择入口，覆盖 requiresFlag、Operation / Button / Choice 的局部标记名称，以及结构化 localFlag.name / returnFlags 项。`local-flag-navi.ts` 复用 ModalManager，按名称、来源 ID、节点 ID 与用途搜索；搜索只隐藏 / 显示已挂载候选，选择只填回原字段，查看来源单独进入既有 Story / Entry 导航。非回传字段禁止选择其他 Entry 内部标记，returnFlags 允许从已获取信息中挑选内部名称。取消恢复原字段焦点，字段失效时拒绝回填；切换故事或离开编辑器清理 Navi。选择写入动作的名称仅赋值，不触发手写名称时的级联重命名。名称分配、可绑定提供方与级联改名只访问合同中的局部标记字段及精确的休眠分支缓存；普通 localFlag.value / Extra JSON 不参与，Overlay EntryCard 的显式 returnFlags 则按真实回传声明处理。参考独立 Editor Navi 的候选 / 来源分离职责，不依赖其 EditorModel、表索引或事件总线。行为见 `tests/ui/story/story-editor-flag-navi.test.ts`。
 
-经典顶栏与高级 Ribbon「工作区 → 主题」打开同一个浮窗，沿用 Registry 色组与编辑器自定义表单。Story 场景卡片双击、应用色组或确认自定义主题统一提交外观意图。单击场景卡片或世界目录只浏览内容。临时预览结束恢复已提交主题。变量、背景和表现宿主原位更新。浏览器本地的 `acprogram.editor-theme.v1` 记住色组 ID 或场景主题定义与名称，并单独保留已确认的自定义主题。切回「打开时主题」会取消固定选择，保留自定义主题。预览不写入偏好，编辑器选择不改玩家主题或数据包。必需颜色缺项用浅色基础角色补齐；解析或投影失败时整份应用浅色纯色默认主题、清理旧背景并提示一次，直到下次显式应用成功。实现见 `workspace/editor-workspace-appearance.ts`、`controller-theme.ts`、`controller-actions-theme.ts` 和 `controller-modals.ts`；回归见 `tests/ui/theme/editor-theme-memory.test.ts` 与 `tests/ui/theme/header-brand-color.test.ts`。
+经典顶栏与高级 Ribbon「工作区 → 主题」打开同一个浮窗，沿用 Registry 色组与编辑器自定义表单。Story 场景卡片双击、应用色组或确认自定义主题统一提交外观意图。单击场景卡片或世界目录只浏览内容。临时预览结束恢复已提交主题。变量、背景和表现宿主原位更新。浏览器本地的 `acprogram.editor-theme.v1` 记住色组 ID 或场景主题定义与名称，并单独保留已确认的自定义主题。切回「编辑器默认」会取消固定选择，保留自定义主题。预览不写入偏好，编辑器选择不改玩家主题或数据包。必需颜色缺项用浅色基础角色补齐；解析或投影失败时整份应用浅色纯色默认主题、清理旧背景并提示一次，直到下次显式应用成功。实现见 `workspace/editor-workspace-appearance.ts`、`controller-theme.ts`、`controller-actions-theme.ts` 和 `controller-modals.ts`；回归见 `tests/ui/theme/editor-theme-memory.test.ts` 与 `tests/ui/theme/header-brand-color.test.ts`。
 
 StoryDef 的 Flag 页与 Entry 信息栏提供派生的 Flag 表，区分 Entry 局部标记与持久全局标记，逐项列出读 / 写 / 移除 / 回传声明、所属作用域与来源路径；Story 来源可定位作者节点。Story 自动沿 goto / insert 和结果转移收集所有潜在分支；跨 Entry 的信息需通过「获取 Entry flag 信息」确认，可拒绝或重新选择。确认以调用位置、目标 Entry 及稳定节点 / 动作行身份保存在草稿侧 `flagImports`，换序与重载保留，不进入 StoryDef / Registry。Entry 清单完整遍历潜在调用集，不受某个 Story 的获取选择影响。内部子 Entry 局部名称单列，不作为父 Story 的局部候选；父侧只提供本链名称与明确的 returnFlags 声明。局部 / 全局输入提供自由输入的名称候选，修改不改变运行时作用域或白名单。Extra 值与休眠编辑分支不参与收集，循环去重、缺失目标显式提示；清单不保证到达节点时标记已存在。实现为 `flag-catalog.ts` / `flag-catalog-view.ts`，测试见 `tests/ui/story/story-editor-flag-catalog.test.ts` 与 workspace 用例。
 
@@ -94,7 +94,7 @@ Story 属性右栏提供直接「调用表」与「被调用表」；Entry 右�
 
 中栏顶部提供故事浏览的后退 / 前进，左栏选故事、新建及 Transfer 目标跳转共用一份最多 50 步的会话内历史。返回恢复节点选择、插入空位和中 / 右栏滚动；未发送正文仍按草稿保留。后退后打开另一故事会截断前进记录，删除后已不存在的目标在回溯时跳过。切换前保存失败则留在当前故事。历史不进入草稿持久化、StoryDef 或玩家存档。独立 Transfer 及右栏转移属性显示 goto / insert、目标名称和 ID；节点流中的转移主体只选择 StoryNode 并查看属性，只有右侧独立目标小卡片打开作者文档，优先使用本地草稿。缺失目标保留 ID 并禁用跳转，目标小卡片与 Entry 导航共用稳定深色样式。Click 的 StoryEntry 卡片导航见下文。入口为 `transfer-view.ts`、`controller.ts`，行为见 `tests/ui/story/story-editor-workspace.test.ts`。
 
-游戏顶栏右侧的“Story 编辑器”打开独立 `story-editor` Workspace，大厅未进入 Init 时也可用。左栏在当前游戏、已载入的数据包和保留草稿之间选择来源，并沿 Init 和已有目录并列显示 Story 与 Entry。包来源取加载器当前运行的准确记录，包库中的未应用版本和仅更改了选择的槽位不会进入候选。已卸载来源的草稿可继续查阅，重新载入其编辑态来源后才可恢复写入。搜索与筛选默认折叠，支持名称、完整 ID、世界线和内容类型。跨世界线适用且没有明确位置的 Entry 在默认视图中集中显示一次，具体世界线筛选继续按适用范围查询。中栏按 `nodes` 顺序呈现作者节点并在固定底部输入。右栏显示当前节点或 Story 的属性。三栏沿用共享顶部和独立滚动。
+游戏顶栏右侧的“Story 编辑器”打开独立 `story-editor` Workspace，大厅未进入 Init 时也可用。左栏沿 Init 和已有目录并列显示 Story 与 Entry，保留已载入作者内容及可定位的草稿来源。包来源取加载器当前运行的准确记录，包库中的未应用版本和仅更改了选择的槽位不会进入候选。已卸载来源的草稿可继续查阅，重新载入其编辑态来源后才可恢复写入。正式左栏暂不展示搜索、筛选和来源切换控件；公共查询服务仍支持名称、完整 ID、世界线和内容类型。跨世界线适用且没有明确位置的 Entry 在默认视图中集中显示一次，具体世界线筛选继续按适用范围查询。中栏按 `nodes` 顺序呈现作者节点并在固定底部输入。右栏显示当前节点或 Story 的属性。三栏沿用共享顶部和独立滚动。
 
 编辑器按每个 Init 下的「角色故事」和已载入角色建立自动目录，目录暂时为空也保留。左栏的目录行提供「管理」，中栏展示子目录、正文和入口，右栏展示目录资料与归档操作。资料保存写入所属编辑态 Mod，归档确认写入当前内容草稿。玩家目录仍按既有公开与阅读进度规则展示。
 
@@ -153,7 +153,7 @@ Story 编辑器在左栏「管理」打开目录工作区。中栏列出当前�
 
 既有 `StoryEntry.catalog` 继续保留分类、篇章、章节、顺序及旧编排工具，供旧 Mod 编辑和兼容展示；新的按 Init 位置优先。旧 `extra.v.storyCatalog` 导入时仍转为 `catalog`。运行时将各来源合入同一目录投影，见 [[story-and-effects]]。
 
-`createStoryAuthoringPreview()` 使用选定来源、候选内容和玩家快照创建隔离 GameInstance。当前游戏来源采用正在运行的 Registry，包来源使用已载入的对应包快照及已载入依赖。试播以前述内容叠加当前草稿，并在来源或依赖缺失时提示先到数据包管理应用。保留草稿在原版本载入前仍可查阅。Story 正文栏提供「试播」，工具包可记住试播入口。没有关联 Entry 或选择「直接试播正文」时使用临时入口，StoryEntry 页以当前入口开播。独立三栏显示路线、聊天与演出、条件记录。「从头试播」从原目标启动并清除本轮决定。关闭后恢复原编辑目标、页签、滚动及入口焦点，释放浮层、订阅、定时器与隔离运行。
+`createStoryAuthoringPreview()` 使用选定来源、候选内容和玩家快照创建隔离 GameInstance。当前游戏来源采用正在运行的 Registry，包来源使用已载入的对应包快照及已载入依赖。试播以前述内容叠加当前草稿，并在来源或依赖缺失时提示先到数据包管理应用。保留草稿在原版本载入前仍可查阅。Story Ribbon 提供「试播」，工具包可记住试播入口。没有关联 Entry 或选择「直接试播正文」时使用临时入口，StoryEntry 页以当前入口开播。独立三栏显示路线、聊天与演出、条件记录。「从头试播」从原目标启动并清除本轮决定。关闭后恢复原编辑目标、页签、滚动及入口焦点，释放浮层、订阅、定时器与隔离运行。
 
 试播在根／子 Entry 资格、Choice 候选筛选与重读转移守卫处等待作者确认。单个局部标记存在性由播放器直接判断。同一个 Choice 的复杂条件按候选合并显示，全部真实不可用时也能在跳过前暂停。Hover 显示暂停时的真实条件树，条件记录同时保留采用结果。作者的决定绑定本次等待点，继续从原游标执行，并在 Choice 显示与输入校验间共享已确定的候选。配置的 Choice marks 仍由实际选项输入写入。试播沿现有重读规则处理持久效果与奖励，待决状态和覆盖值只存在于隔离实例。实现入口为 `story-preview-conditions.ts`、`story-node-player.ts`、`story-service.ts` 与 `preview-view.ts`。
 
@@ -230,7 +230,7 @@ window.__devUI.current();
 
 `navigate()` 接受 `{ page: 'game' }`、`{ page: 'story-editor', target?, source? }`、`{ page: 'world-editor', target? }`。导航到 Game 是明确切换到普通游戏页；高级编辑器的“退出编辑器”则执行正式退出门禁并恢复进入编辑器前的返回位置。二者不共用新建历史栈。忙碌时新请求以 `busy` 拒绝，不并发切换。目标无效、样式准备失败、业务门禁拒绝或宿主未就绪时返回结构化失败码；协调器恢复此前路由，Story/World 目标自身失败时保留既有会话。已通过门禁完成的合法持久化写入不回滚。正常浏览导航不显式保存存档或草稿。
 
-URL 形式为 `/game?devPage=story-editor&kind=story&id=base%3Astory%3Aschale_welcome`，Entry 使用 `kind=entry`，World 使用 `devPage=world-editor&kind=init|area|spot&id=...`；`/game` 重定向保留 query。`devPage=game` 明确导航到普通游戏页面。重复、缺失或不匹配参数会作为无效请求处理。开发 Mode/View 覆盖当前返回 `unsupported-layout-override`，不写入 `EditorLayoutService` 的基础偏好；通过正式布局控件修改布局会按正常命令提交偏好。
+URL 形式为 `/game?devPage=story-editor&kind=story&id=base%3Astory%3Aschale_welcome`，Entry 使用 `kind=entry`，World 使用 `devPage=world-editor&kind=init|area|spot&id=...`；`/game` 重定向保留 query。`devPage=game` 明确导航到普通游戏页面。重复、缺失或不匹配参数会作为无效请求处理。开发 Mode/View 覆盖当前返回 `unsupported-layout-override`，不写入 `EditorLayoutService` 的基础偏好；保留程序化视图调整及分隔线交互，Ribbon 不再承载布局预设。
 
 实现入口为 `src/ui/development/dev-navigation.ts` 与 `src/ui/main.ts`，路由 query 保留见 `vite.config.ts`，定向回归见本地 `tests/ui/development/dev-navigation.test.ts`。生产构建不注册该 API；本接口只服务本地开发导航，不是通用 RPC 或平行 Router。
 

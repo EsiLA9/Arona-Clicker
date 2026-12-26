@@ -3,26 +3,33 @@ import { parsePackManifest } from '../../data-services/datapack/manifest';
 import { PackageLibrary } from '../../data-services/datapack/package-library';
 import type { StoredPack } from '../../data-services/datapack/pack-manager';
 import type { PackSnapshotStore } from '../../data-services/datapack/pack-storage';
+import type { Datapack } from '../../data-services/contracts/datapack';
 import { defaultDatapack } from './default-datapack';
 import bundledBaseManifest from './base-pack/datapack.json';
 import { gameplayBMapDatapack } from './gameplay-b/gameplay-b-map-datapack';
 
-export function createProductPackageLibrary(store?: PackSnapshotStore, onPersistenceError?: (error: unknown) => void): PackageLibrary {
+export function createProductPackageLibrary(store?: PackSnapshotStore, onPersistenceError?: (error: unknown) => void, localBase?: Datapack): PackageLibrary {
+  const gameplay=createBundledGameplayBMapPack();
   return new PackageLibrary({
     store,
     onPersistenceError,
-    bundled: [createBundledBasePack(), createBundledGameplayBMapPack()],
-    enabledBundleIds: ['gameplay-b@1.0.0'],
+    bundled: [createBundledBasePack(localBase), gameplay],
+    enabledBundleIds: [gameplay.id],
     retiredBundleIds: ['gameplay-b-strategy-park@1.0.0'],
   });
 }
 
-function createBundledBasePack(): StoredPack {
-  const id = `${bundledBaseManifest.modName}@${bundledBaseManifest.version}`;
+function createBundledBasePack(localBase?: Datapack): StoredPack {
+  // Same detached JSON and declaration order used by the Base export script.
+  const datapack:Datapack = localBase ? JSON.parse(JSON.stringify({...localBase,modName:'base'})) : defaultDatapack;
+  const manifest = parsePackManifest(localBase
+    ? {...bundledBaseManifest,name:datapack.name,version:datapack.version,order:declarationOrder(datapack)}
+    : bundledBaseManifest);
+  const id = `${manifest.modName}@${manifest.version}`;
   return {
     id,
-    manifest: parsePackManifest(bundledBaseManifest),
-    datapack: defaultDatapack,
+    manifest,
+    datapack,
     images: [],
     sourceKind: 'bundle',
     importedAt: 0,
@@ -30,9 +37,10 @@ function createBundledBasePack(): StoredPack {
 }
 
 function createBundledGameplayBMapPack(): StoredPack {
+  const id=`${gameplayBMapDatapack.modName}@${gameplayBMapDatapack.version}`;
   return {
-    id: 'gameplay-b@1.0.0',
-    packRecordId: 'gameplay-b@1.0.0',
+    id,
+    packRecordId: id,
     manifest: {
       formatVersion: 2, definitions: ['content.json'], order: declarationOrder(gameplayBMapDatapack),
       modName: gameplayBMapDatapack.modName!,

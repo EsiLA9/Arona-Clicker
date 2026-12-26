@@ -18,13 +18,16 @@ function patchNode(current: Element, next: Element, overlays: Overlays): void {
   attributes(current, next);
   const children = [...current.children];
   const retained = new Set<Element>();
-  for (const desired of [...next.children]) {
+  for (const [index,desired] of [...next.children].entries()) {
     const key = `${desired.tagName}:${desired.getAttribute('class') ?? ''}`;
     const child = children.find(item => !retained.has(item) && `${item.tagName}:${item.getAttribute('class') ?? ''}` === key);
     if (child) {
       retained.add(child); attributes(child, desired);
       if (child.textContent !== desired.textContent) child.textContent = desired.textContent;
-    } else current.append(desired);
+    }
+    // Insert newly enabled shadows behind the artwork, even on a live definition change.
+    const layer=child??desired;
+    if(current.children[index]!==layer)current.insertBefore(layer,current.children[index]??null);
   }
   for (const child of children) if (!retained.has(child)) { overlays.dismissBeforeRootMutation(child); child.remove(); }
 }

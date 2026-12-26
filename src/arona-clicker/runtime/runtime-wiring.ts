@@ -364,7 +364,7 @@ function wireStoryAndWorld(g:Pick<GameInstanceMutable,'affectorEngine' | 'areaMa
     captureStartPermit: () => g.captureWritePermit(),
     assertWriteAuthorized: () => g.assertWriteAuthorized(),
     prepareStartArea: (context, areaId) => g.initService.prepareTravel(context, areaId, {}),
-    diagnostic: (message, detail) => g.devLog.record(message, { source: 'story', level: 'warning', details: detail }),
+    diagnostic: (message, detail) => g.devLog.record(message, { source: 'story', level: 'error', details: detail }),
     travelToArea: (areaId, source, updateScene) => g.initService.travelToStoryArea(areaId, source, updateScene),
   });
   const storyEntryReactions = new StoryEntryReactionMount(
@@ -389,7 +389,7 @@ function wireStoryAndWorld(g:Pick<GameInstanceMutable,'affectorEngine' | 'areaMa
       queueMicrotask(() => {
         try { permit(); } catch { return; }
         try { deliver(); }
-        catch (error) { g.devLog.record('到达后的可选剧情未能交付', { source: 'story', level: 'warning',
+        catch (error) { g.devLog.record('到达后的可选剧情未能交付', { source: 'story', level: 'error',
           details: error instanceof Error ? error.message : String(error) }); }
       });
     },

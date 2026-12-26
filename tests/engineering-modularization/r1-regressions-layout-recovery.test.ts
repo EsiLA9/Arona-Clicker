@@ -5,6 +5,7 @@ import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
 import { parsePackFromZipBuffer } from '../../src/data-services/datapack/pack-parser';
 import { type PackWorkingCopy } from '../../src/data-services/datapack/working-copy';
 import { changeWorkingDefinitions, restoreWorkingDefinitions, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
+import { setEditorWorkspaceView, type EditorWorkspaceView } from '../../src/ui/workspace/editor-workspace';
 import { app, openSingleFileFixture } from './r1-regressions-fixture';
 
 it('persists unfinished definition fields, guards revisions and does not overwrite files during legacy recovery', async () => {
@@ -59,14 +60,14 @@ it('commits tab location with its Explorer and keeps the mounted workbench on a 
     const shell = root.querySelector('[data-editor-workspace]');
     const center = controller.columns.node('editor-workbench/pack-management-center');
     const explorer = controller.columns.node('editor-workbench/editor-explorer');
-    const logo = `[data-editor-workspace-action="locate-instance"][data-editor-location="type"][data-editor-instance="${world.id}"]`;
+    const logo = `[data-editor-workspace-action="activate"][data-editor-location="type"][data-editor-instance="${world.id}"]`;
     const byPath = `[data-editor-workspace-action="locate-instance"][data-editor-location="path"][data-editor-instance="${world.id}"]`;
-    const opener = `[data-editor-tab="${world.id}"] [data-editor-locate-menu]`;
     const historical = () => root.querySelector<HTMLButtonElement>('[data-editor-workspace-action="return-location"]')!;
-    expect(root.querySelector(byPath)?.textContent).toContain('数据包路径');
+    expect(root.querySelector(byPath)?.getAttribute('title')).toContain('数据包路径');
+    expect(root.querySelector('[data-editor-locate-menu]')).toBeNull();
     const worldTab = root.querySelector(`[data-editor-tab="${world.id}"]`);
     const unavailable = vi.spyOn(internal, 'activeWorldTarget').mockReturnValue({ resourceKey: 'missing:test' });
-    click(logo);
+    click(byPath);
     expect(controller.editor.browseInstances.active).toBe(pack);
     expect(controller.editor.workbench.activeExplorerType).toBe('story');
     expect(controller.columns.node('editor-workbench/editor-explorer')).toBe(explorer);
@@ -74,7 +75,6 @@ it('commits tab location with its Explorer and keeps the mounted workbench on a 
     expect(root.querySelector('[data-editor-workspace]')).toBe(shell);
     unavailable.mockRestore();
 
-    click(opener);
     expect(controller.editor.browseInstances.active).toBe(pack);
     expect(historical().disabled).toBe(true);
     controller.editor.setActiveEditorExplorer('datapacks');
@@ -112,7 +112,6 @@ it('locates a child behind a folded World branch without turning that path into 
   const { game, controller, root, click } = app();
   const selector = '[data-editor-explorer-pane]';
   const explorer = controller.editor.workbench.explorer;
-  const layout = '[data-editor-workspace-view-select]';
   const locate = '[data-current="true"] [data-editor-location="type"]';
   const back = '[data-editor-workspace-action="return-location"]';
   const world = 'world';
@@ -133,24 +132,20 @@ it('locates a child behind a folded World branch without turning that path into 
     expand().click();
     expect(expand().getAttribute('aria-expanded')).toBe('false');
     expect(explorer.snapshot(world).expandedOverrides[key]).toBe(false);
-    const search = pane.querySelector<HTMLInputElement>('[data-editor-explorer-query]')!;
-    search.value = 'scanner';
-    search.dispatchEvent(new Event('input', { bubbles: true }));
-    if (expand().getAttribute('aria-expanded') === 'true') expand().click();
+    expect(pane.querySelector('[data-editor-explorer-query]')).toBeNull();
+    explorer.setQuery(world, 'default', 'scanner');
+    explorer.setExpanded(world, key, false, 'search');
     expect(explorer.snapshot(world).searchExpandedOverrides[key]).toBe(false);
     const prior = explorer.snapshot(world);
     const port = root.querySelector<HTMLElement>(selector + ' [data-scroll-key]')!;
     port.scrollTop = 42;
 
-    const change = (value: string) => {
-      const select = root.querySelector<HTMLSelectElement>(layout)!;
-      select.value = value;
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    };
+    const change = (value: EditorWorkspaceView) =>
+      setEditorWorkspaceView(root.querySelector<HTMLElement>('[data-editor-workspace]')!, ['left','right'], value);
     change('focus');
     change('three');
     expect(root.querySelector(selector)).toBe(pane);
-    expect(explorer.query(world, search.dataset.editorExplorerQuery!)).toBe('scanner');
+    expect(explorer.query(world, 'default')).toBe('scanner');
     expect(port.scrollTop).toBe(42);
     expect(expand().getAttribute('aria-expanded')).toBe('false');
 
@@ -161,7 +156,7 @@ it('locates a child behind a folded World branch without turning that path into 
     expect(explorer.snapshot(world).searchExpandedOverrides).toEqual(prior.searchExpandedOverrides);
     click(back);
     expect(expand().getAttribute('aria-expanded')).toBe('false');
-    expect(explorer.query(world, search.dataset.editorExplorerQuery!)).toBe('scanner');
+    expect(explorer.query(world, 'default')).toBe('scanner');
     expect(explorer.snapshot(world).reveal).toBeUndefined();
     expect(root.querySelector<HTMLElement>(selector + ' [data-scroll-key]')!.scrollTop).toBe(42);
 
@@ -245,7 +240,7 @@ it('keeps the scanner mount live when the second target column fails and can the
     const instances = controller.editor.browseInstances;
     const original = instances.active!;
     const originalFrame = root.querySelector<HTMLElement>('[data-workspace-instance="editor-workbench"]')!;
-    const search = originalFrame.querySelector<HTMLInputElement>('[data-editor-key="world-search"]')!;
+    const search = originalFrame.querySelector<HTMLButtonElement>('[data-active-resource] > .editor-directory-heading > [data-editor-placement-select]')!;
     const tree = originalFrame.querySelector<HTMLElement>('[data-world-tree]')!;
     const oldClick = vi.fn();
     originalFrame.addEventListener('workbench-check', oldClick);
@@ -308,7 +303,7 @@ it('keeps the scanner mount live when the second target column fails and can the
     expect(instances.active).toBe(original);
     expect(instances.get(tool.id)).toBeUndefined();
     expect(root.querySelector('[data-world-detail]')?.textContent).toContain(scanner.id);
-    expect(document.activeElement).toBe(root.querySelector('[data-editor-key="world-search"]'));
+    expect(document.activeElement).toBe(root.querySelector('[data-active-resource] > .editor-directory-heading > [data-editor-placement-select]'));
     expect(game.getRunningPackRevision()).toBe(revision);
 
     const treeScroll = root.querySelector('[data-world-tree]')!.closest<HTMLElement>('[data-scroll-key]')!;

@@ -19,6 +19,8 @@
 
 TypeScript Base 文件夹导出通过 `scripts/export-base-datapack.mjs` 读取作者源，写入 `datapack.json`、图片资源和 `content/` 下的分片；`metadata.json` 保存 name/version，每个 Datapack 顶层字段各有一个 JSON fragment。`parsePack()` 会把这些文件合并为同一 Datapack。Runtime 静态 bundle 仍由 `scripts/sync-base-datapack-bundle.mjs` 生成到 `base-pack/content.json`，与面向包目录的多文件导出分开维护。
 
+开发阶段的 Vite 启动暂时直接采用当前 TypeScript Base 源与内置 Gameplay B 声明，不依赖手工重新导出。已采用的可信内置包内容或本地图片变化时，用当前内容重新严检；其他已采用包仍读取原封存版本，下一次启动选择及作者文件不变。兼容的进度保留，不兼容的旧进度与采用材料同事务归档并回到世界线选择。新旧规则不混算离线收益。正式构建仍读取发行 JSON 并恢复封存采用。
+
 ## 包库目录与作者文件存储
 
 `/game` 使用 `arona-clicker` IndexedDB schema v3。目录快照保存在 `pack-snapshots/current`，包含包记录、顺序、启用选择、上次正式应用产物和 `directoryRevision`。写入事务比较调用方的目录修订，成功才递增。旧目录快照没有修订时按 r0 读。其他窗口已先提交时，该次目录写入失败，重新打开可核对当前目录。

@@ -283,7 +283,7 @@ export class EditorApplication {
     ensureDatapackWorkspaceState:()=>app.platform.ensureDatapackWorkspaceState(),requestWorkbenchProjection:kind=>app.requestWorkbenchProjection(kind),
     activeWorldTarget:ctx=>app.activeWorldTarget(ctx),activeDatapackTarget:ctx=>app.activeDatapackTarget(ctx),
     activePackManagementSelection:()=>app.activePackManagementSelection(),packManagementEntries:()=>app.packManagementEntries(),
-    activateEditorBrowseInstance:id=>app.editorNavigation.activateEditorBrowseInstance(id),closeEditorBrowseInstance:id=>app.editorNavigation.closeEditorBrowseInstance(id),
+    activateEditorBrowseInstance:(id,focusType)=>app.editorNavigation.activateEditorBrowseInstance(id,focusType),closeEditorBrowseInstance:id=>app.editorNavigation.closeEditorBrowseInstance(id),
     locateWorkbenchInstance:(...args)=>app.editorNavigation.locateWorkbenchInstance(...args),locateActiveEditorResource:where=>app.editorNavigation.locateActiveEditorResource(where),
     transitionWorkbench:(...args)=>app.editorNavigation.transitionWorkbench(...args),resolveWorkbenchSources:(...args)=>app.editorNavigation.resolveWorkbenchSources(...args),
     workbenchDescriptionSeed:target=>app.workbenchDescriptionSeed(target),prepareWorkbenchTarget:(...args)=>app.editorNavigation.prepareWorkbenchTarget(...args),

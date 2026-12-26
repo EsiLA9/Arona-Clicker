@@ -4,9 +4,8 @@
   --muted-on-panel:var(--game-paper-muted);--line:var(--game-line);
   --cyan:var(--game-primary);--panel-content-padding:14px;
 }
-.next-area-map-page .next-map-local{padding:12px}
-.next-area-map-page .next-map-local>small{display:block;color:var(--game-paper-muted);margin:2px 0 10px;font-size:12px}
-.next-area-map-page .next-map-local h3{margin:8px 0 6px}
+.next-area-map-page .next-map-local{padding:0 12px 16px}
+.next-area-map-page .next-map-local h3{margin:4px 4px 10px;font-size:12px;color:var(--game-paper-muted);font-weight:700}
 .next-area-map-page .next-map-local .next-area-facilities{padding:0;gap:7px}
 .next-area-map-page .next-map-viewport-panel{position:relative;background:var(--game-paper)}
 .next-area-map-page .area-map-toolbar{flex:0 0 auto;align-items:center;gap:5px}

@@ -16,7 +16,7 @@ interface SystemNavigationPort{
   clearGachaVisit():void;navigateToService(service:NonNullable<PanelState['service']>):boolean;
   render():void;renderInitSelect():void;renderGlobalEnhancementSelect():void;renderInitOverview(id:string):void;
   projectNextNavigation(show:()=>void):boolean;restoreNavigation():void;
-  activateStorySpace:GameCommands['activateStorySpace'];toast:ToastService;
+  activateStorySpace:GameCommands['activateStorySpace'];toast:ToastService;reportProblem?(error:unknown):void;
 }
 /** One owner-qualified temporary service trail; restoring a selector does not mount a second independent route. */
 export class SystemNavigation{
@@ -87,7 +87,7 @@ restoreNextReturn(source:NextReturnSource,render=true):void{
         }catch(error){
           this.nextServiceTrail.abort();
           if(!this.port.cancelNavigation())this.port.restoreNavigation();
-          this.port.toast.show(String(error),'error');
+          this.port.reportProblem?.(error);this.port.toast.show('暂时无法返回该页面。','error');
         }
       };
       if(render&&!this.port.projectNextNavigation(show))show();return;

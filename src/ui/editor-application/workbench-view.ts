@@ -59,7 +59,7 @@ interface EditorViewPort {
   activeDatapackTarget(ctx:UIContext):{resourceKey:string;sourceKey?:string}|undefined;
   activePackManagementSelection():DatapackWorkspaceSelection|undefined;
   packManagementEntries():readonly PackCatalogEntry[];
-  activateEditorBrowseInstance(id:string):boolean;
+  activateEditorBrowseInstance(id:string,focusType?:boolean):boolean;
   closeEditorBrowseInstance(id:string):boolean;
   locateWorkbenchInstance(id:BrowseInstanceId,destination:'type'|'path'):boolean;
   locateActiveEditorResource(destination:'type'|'path'):boolean;
@@ -132,7 +132,7 @@ export class EditorWorkbenchView {
         };
       },
       closeInstance:id=>{this.port.closeEditorBrowseInstance(id);},
-      activateInstance:id=>{this.port.activateEditorBrowseInstance(id);},
+      activateInstance:(id,focusType)=>{this.port.activateEditorBrowseInstance(id,focusType);},
       hasPending:()=>Boolean(this.port.workbench.pendingResource()),
       pendingAction:action=>{
         const pending=this.port.workbench.pendingResource();

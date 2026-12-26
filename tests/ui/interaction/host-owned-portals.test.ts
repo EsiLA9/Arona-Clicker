@@ -2,6 +2,10 @@
 import type { GameReadModel } from '../../../src/arona-clicker/contracts/index';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ToastService } from '../../../src/ui/components/shared/toast';
+import { DebugToast } from '../../../src/ui/components/shared/debug-toast';
+import { DevLog } from '../../../src/engine/core/dev-log';
+import { EventBus } from '../../../src/engine/core/event-bus';
+import { createRuntimeUiHost } from '../../../src/arona-clicker/runtime/runtime-ui-host';
 import { bindEvents } from '../../../src/ui/controller/controller-events';
 import type { UiObservationPort } from '../../../src/ui/controller/controller-events';
 import { AreaPageOwner } from '../../../src/ui/pages/area';
@@ -78,38 +82,67 @@ it('uses Escape only for the newest visible modal, not every body host', () => {
   expect(b.modal.isOpen()).toBe(false);
 });
 
-it('releases only its toast portal and rejects late work after disposal', () => {
+it('releases only its own notice portal and rejects late work after disposal',()=>{
   vi.useFakeTimers();
-  const a = new ToastService(), b = new ToastService();
-  const action = vi.fn();
-  try {
-    const pending = a.showProgress('A progress');
+  const a=new ToastService('editor'),b=new ToastService('debug');
+  try{
+    const pending=a.showProgress('A progress');
     a.show('A temporary');
-    a.showAction('shared-key', 'A action', 'Go', action);
-    b.showAction('shared-key', 'B action', 'Go', action);
-    const [portalA, portalB] = document.querySelectorAll('.toast-layer');
-    const [stackA, stackB] = [portalA, portalB].map(portal => portal.querySelector('.toast-stack')!);
+    b.showProgress('B progress');
+    const [portalA,portalB]=document.querySelectorAll('.toast-layer');
+    const [stackA,stackB]=[portalA,portalB].map(portal=>portal.querySelector('.toast-stack')!);
     expect(stackA.id).not.toBe(stackB.id);
     expect(portalA.querySelector('.toast-collapse')?.getAttribute('aria-controls')).toBe(stackA.id);
     expect(portalB.querySelector('.toast-collapse')?.getAttribute('aria-controls')).toBe(stackB.id);
-    const staleButton = stackA.querySelector<HTMLButtonElement>('.toast-action button')!;
-    a.dispose();
-    staleButton.click();
-    pending.update(1, 2);
-    pending.finish('Too late', 'success');
-    a.show('No resurrection');
-    a.showAction('late', 'No resurrection', 'Go', action);
-    a.showProgress('No resurrection').finish('Too late', 'error');
+    a.dispose();pending.update(1,2);pending.finish('Too late','success');
+    a.show('No resurrection');a.showProgress('No resurrection').finish('Too late','error');
     expect(vi.getTimerCount()).toBe(0);
-    expect(action).not.toHaveBeenCalled();
     expect(document.querySelectorAll('.toast-layer')).toHaveLength(1);
-    expect(portalB.textContent).toContain('B action');
-    stackB.querySelector<HTMLButtonElement>('.toast-action button')!.click();
-    expect(action).toHaveBeenCalledTimes(1);
-  } finally {
-    a.dispose();
-    b.dispose();
-  }
+    expect(portalB.textContent).toContain('B progress');
+  }finally{a.dispose();b.dispose();}
+});
+it('deduplicates passive broadcasts, preserves independent receipts, and withdraws an old world',()=>{
+  vi.useFakeTimers();
+  let owner='world-a';
+  const notice=new ToastService('broadcast',()=>owner);
+  try{
+    notice.show('升级完成','success');notice.show('升级完成','success');
+    const root=document.querySelector('.toast-layer--broadcast')!;
+    expect(root.querySelectorAll('.toast-message')).toHaveLength(1);
+    expect(root.querySelector('button')).toBeNull();
+    const dismiss=notice.showScoped('离线结算');notice.showScoped('离线结算');
+    expect(root.querySelectorAll('.toast-message')).toHaveLength(3);
+    dismiss();expect(root.querySelectorAll('.toast-message')).toHaveLength(2);
+    owner='world-b';notice.show('已进入新世界');
+    expect(root.textContent).toBe('已进入新世界');
+    vi.advanceTimersByTime(3700);
+    expect(root.querySelectorAll('.toast-message')).toHaveLength(0);
+  }finally{notice.dispose();}
+});
+
+it('only projects real new diagnostics in development, with no replay or old game stack',()=>{
+  vi.useFakeTimers();
+  let log=new DevLog();
+  const eventBus=new EventBus();
+  const host=createRuntimeUiHost({get devLog(){return log;},eventBus});
+  const dev=new DebugToast(true),production=new DebugToast(false);
+  try{
+    log.record('普通升级',{level:'success'});log.record('正常暂停',{level:'warning'});
+    production.refresh(host.diagnostics);dev.refresh(host.diagnostics);
+    expect(document.querySelector('.toast-layer--debug')).toBeNull();
+    log.record('真实写入异常',{level:'error',source:'save',details:'operation-id'});
+    dev.refresh(host.diagnostics);dev.refresh(host.diagnostics);
+    expect(document.querySelectorAll('.toast-layer--debug .toast-message')).toHaveLength(1);
+    expect(document.querySelector('.toast-layer--debug')?.textContent).toContain('operation-id');
+    eventBus.observe('storyPlaybackChanged',()=>{throw new Error('paint-fault');});
+    eventBus.publishObservation({type:'storyPlaybackChanged',owner:null});
+    dev.refresh(host.diagnostics);
+    expect(document.querySelector('.toast-layer--debug')?.textContent).toContain('paint-fault');
+    log=new DevLog();log.record('新世界的问题',{level:'error'});
+    dev.refresh(host.diagnostics);
+    expect(document.querySelector('.toast-layer--debug')?.textContent).not.toContain('operation-id');
+    expect(document.querySelector('.toast-layer--debug')?.textContent).toContain('新世界的问题');
+  }finally{dev.dispose();production.dispose();}
 });
 
 it.each(['observe', 'observeAny'])('rolls back subscriptions and queued callbacks if %s fails', async (failure) => {

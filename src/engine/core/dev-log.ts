@@ -172,6 +172,16 @@ export class DevLog {
     return this.entries.map(entry => ({ ...entry }));
   }
 
+  /** New actual failures from this log, without copying ordinary tick/receipt rows. */
+  readProblems(after: number): {through:number;entries:readonly DevLogEntry[]} {
+    const entries:DevLogEntry[]=[];
+    if(after<this.nextId-1)for(const entry of this.entries){
+      if(entry.id<=after)break;
+      if(entry.level==='error')entries.push({...entry});
+    }
+    return {through:this.nextId-1,entries:entries.reverse()};
+  }
+
   clear(): void {
     this.entries = [];
   }

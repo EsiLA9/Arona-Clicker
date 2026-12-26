@@ -27,7 +27,7 @@ import { renderChatEntry, renderStoryClickPreview } from '../components/story/st
 import { workspaceColumns } from '../components/shared/workspace-frame';
 import type { WorkspaceColumnSpec } from '../workspace/workspace-frame-contracts';
 import { renderWorkspaceTitlebar } from '../components/shared/workspace-titlebar';
-import type { EditorRibbonGroup } from '../workspace/editor-ribbon';
+import { editorToolIcon, type EditorRibbonGroup } from '../workspace/editor-ribbon';
 import { storyEditingMods } from './identity';
 import type { EditorWorkbenchBusinessChrome, EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
 import type { StoryEntryDef } from '../../data-services/contracts/story-entry';
@@ -422,8 +422,8 @@ function advancedDocumentControls(ctx: UIContext, state: StoryEditorState,
   commands: ReturnType<typeof editorDocumentCommands>, working?: StoryWorkingView): string {
   const draft = state.target?.kind === 'story' ? currentAuthoringDraft(state) : undefined;
   const previewEntry = draft ? renderStoryPreviewEntrySelect(ctx, state, draft) : '';
-  return `<div class="editor-author-actions story-editor-actions--tools story-editor-document-controls" role="group" aria-label="当前文档">${state.historical ? commands.preview : commands.save}
-    ${authorFileActions(state, working, previewEntry + commands.check + commands.pack + commands.apply + commands.rename + commands.removeDraft)}</div>`;
+  return `<div class="editor-author-actions story-editor-actions--tools story-editor-document-controls" role="group" aria-label="当前文档">${state.historical ? '' : commands.save}
+    ${authorFileActions(state, working, previewEntry + commands.pack + commands.apply + commands.rename + commands.removeDraft)}</div>`;
 }
 
 function editorInsertCommands(editable: boolean): string {
@@ -434,10 +434,18 @@ function editorInsertCommands(editable: boolean): string {
 
 function storyRibbonTools(state: StoryEditorState, actions: StoryDocumentActions): readonly EditorRibbonGroup[] {
   if (!state.preview && !actions.preview.visible) return [];
-  return [{ id: 'story-preview', label: '试播', items: [state.preview
-    ? { kind: 'authoring', id: 'ribbon:close-preview', icon: 'stop', label: '退出试播', action: 'close-preview' }
-    : { kind: 'authoring', id: 'quick-preview', icon: 'play', label: '试播', action: 'preview',
-      disabled: Boolean(actions.preview.disabledReason), title: actions.preview.disabledReason }] }];
+  return [{ id: 'story-preview', label: state.preview ? '试播控制' : '剧情工具', items: state.preview
+    ? [
+      { kind: 'authoring', id: 'ribbon:restart-preview', icon: 'restart', size: 'prominent', label: '从头试播', action: 'restart-preview' },
+      { kind: 'authoring', id: 'ribbon:close-preview', icon: 'stop', size: 'prominent', label: '退出试播', action: 'close-preview' },
+    ] : [
+      { kind: 'authoring', id: 'quick-preview', icon: 'play', size: 'prominent', label: '试播', action: 'preview',
+        disabled: Boolean(actions.preview.disabledReason), title: actions.preview.disabledReason },
+      ...(!state.historical && actions.check.visible ? [{
+        kind: 'authoring', id: 'ribbon:check-story', icon: 'check', size: 'prominent', label: '检查内容', action: 'check',
+        disabled: Boolean(actions.check.disabledReason), title: actions.check.disabledReason,
+      } as const] : []),
+    ] }];
 }
 
 export function storyEditorBusinessChrome(ctx: UIContext, state: StoryEditorState,
@@ -520,7 +528,8 @@ export function describeStoryEditorExplorer(ctx: UIContext, state: StoryEditorSt
       key: 'sidebar-stories', title: '故事目录', className: 'story-editor-sidebar-pane', hidden: isSenderMode,
       scrollKey: 'stories', listKey: 'story-list', listClass: 'story-editor-list',
       tools: `
-        ${button('new', advanced ? '新建 Story' : '新建', state.storageBlocked || Boolean(newReason), false, newReason && e(newReason))}<button type="button" class="mini-action" data-editor-directory="browse">目录</button>
+        ${advanced ? `<button type="button" class="mini-action editor-explorer-icon-action" data-editor-action="new" aria-label="新建 Story" title="${e(newReason ?? '新建 Story')}"${state.storageBlocked || newReason ? ' disabled' : ''}>${editorToolIcon('new')}</button>`
+          : button('new', '新建', state.storageBlocked || Boolean(newReason), false, newReason && e(newReason))}<button type="button" class="mini-action editor-explorer-icon-action" data-editor-directory="browse" title="目录管理" aria-label="目录管理">${editorToolIcon('open')}</button>
         ${draft && editorLayout.state.mode !== 'advanced' ? `<details class="story-editor-sidebar-ops" data-editor-key="sidebar-draft-actions"><summary class="mini-action" aria-label="草稿操作" title="草稿操作">⋯</summary>
           <div class="editor-author-actions">${button('rename', '重命名', state.storageBlocked || Boolean(state.readOnlyReason))}${button('delete-draft', '删除草稿', state.storageBlocked || Boolean(state.readOnlyReason) || !draft.persisted && !draft.dirty, true)}</div></details>` : ''}
       `,

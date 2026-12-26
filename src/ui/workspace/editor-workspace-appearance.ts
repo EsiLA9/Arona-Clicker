@@ -15,6 +15,21 @@ import type { ColorGroupDef } from '../../data-services/contracts/color';
 import type { ThemeDef } from '../../engine/types/theme';
 import { LocalStorageAdapter } from '../../data-services/persistence/storage-adapter';
 
+// The advanced workbench has its own paper palette; opening it is not a
+// preview of the player's current area. Canvas, lines and secondary ink are
+// sampled from prototypes/gallery/shared.css; main ink and selection use
+// the owner's approved swatches. Emit normal Next roles, not CSS overrides.
+const paint = (hex: string) => ({ kind: 'literal' as const, hex });
+const catalogueTheme: ThemeDef = {
+  roleColors: {
+    bg: paint('#EAF1F6'), bgAlt: paint('#EAF1F6'), panel: paint('#FFFFFF'), panelLight: paint('#FFFFFF'),
+    text: paint('#336C9E'), primary: paint('#006B91'), primaryStrong: paint('#005476'),
+    accent: paint('#006B91'), active: paint('#E2F3FC'), muted: paint('#536B81'),
+    line: paint('#D3DFE9'), edge: paint('#B6C9D9'), icon: paint('#336C9E'),
+    danger: paint('#AD3247'), success: paint('#137365'), warning: paint('#99571C'),
+  },
+};
+
 const themeKey = 'acprogram.editor-theme.v1';
 const storage = new LocalStorageAdapter();
 
@@ -39,17 +54,15 @@ export type EditorThemeIntent =
 export class EditorWorkspaceTheme {
   selection: 'initial' | 'scene' | 'color-group' | 'custom' = 'initial';
   groupId?: string;
-  label = '打开时主题';
+  label = '编辑器默认';
   custom?: UserThemeDraft;
   get controlSelection() {
     return { selection: this.selection, groupId: this.groupId, label: this.label, hasCustom: Boolean(this.custom) } as const;
   }
 
-  private readonly rawInitial: ThemeDef;
   private rawCommitted: ThemeDef;
   private rawPreview?: ThemeDef;
   private committedOptions: CompileOptions;
-  private readonly initialOptions: CompileOptions;
   private previewOptions?: CompileOptions;
   private previewGroup?: ColorGroupDef;
   private rawRevision = 0;
@@ -59,10 +72,9 @@ export class EditorWorkspaceTheme {
   private readonly ownerId = crypto.randomUUID();
   private restoring = true;
 
-  constructor(private readonly game: GameReadModel, initialRaw: ThemeDef = {}, initialOptions: CompileOptions = {}) {
-    this.rawInitial = this.rawCommitted = structuredClone(initialRaw);
-    this.committedOptions = structuredClone(initialOptions);
-    this.initialOptions = structuredClone(initialOptions);
+  constructor(private readonly game: GameReadModel) {
+    this.rawCommitted = structuredClone(catalogueTheme);
+    this.committedOptions = {};
     this.restorePreference();
     this.restoring = false;
   }
@@ -190,10 +202,10 @@ export class EditorWorkspaceTheme {
   selectGroup(id: string | null): boolean {
     if (!id) {
       this.remember();
-      this.setRawCommit(this.rawInitial, this.initialOptions);
+      this.setRawCommit(catalogueTheme);
       this.selection = 'initial';
       this.groupId = undefined;
-      this.label = '打开时主题';
+      this.label = '编辑器默认';
       return true;
     }
     const group = this.game.registry.colorGroups.get(id);

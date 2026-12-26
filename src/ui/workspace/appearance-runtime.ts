@@ -33,6 +33,7 @@ interface AppearancePort{
   commands:ThemeProjectionHost['commands']&ThemeActionHost['commands']&UserThemeDialogHost['commands'];
   modal:ModalManager;toast:ToastService;activeEditorTheme():EditorWorkspaceTheme|undefined;
   previewProjection():ReturnType<ThemeProjectionHost['previewProjection']>;contentRevision():number|undefined;
+  reportProblem?(message:string):void;
   alive():boolean;motionPending():boolean;render():void;scheduleRender():void;
   withThemeStyles(trigger:Element,open:()=>void):void;countTheme():void;ownsAction(element:Element):boolean;
 }
@@ -126,7 +127,7 @@ createNextGamePageContext(selector?:UIContext['selectorThemePolicy'],view?:Param
   }
 
 readonly pagePortals=new NextPagePortals({
-    owns:target=>this.modal.owns(target),close:()=>this.modal.close(),
+    owns:target=>this.modal.owns(target),close:()=>this.modal.closeForNavigation(),
     presentationOpener:target=>this.modal.presentationOpener(target),
   },id=>{
     const spot=this.game.world.spots.get(id);
@@ -227,7 +228,7 @@ private nextThemeHost():NextThemeSessionHost {
       tool:{panel:()=>this.themeTool.panel,checkpoint:()=>this.themeTool.checkpoint(),
         publish:(source,primary,input,diagnostics)=>this.themeTool.publish(source,primary,input,diagnostics)},
       getSource:()=>this.themeSource,setSource:source=>{this.themeSource=source;},
-      reportError:message=>this.toast.show(message,'error'),
+      reportError:message=>{this.port.reportProblem?.(message);this.toast.show('主题显示遇到问题，请重新打开当前界面。','error');},
     };
   }
 

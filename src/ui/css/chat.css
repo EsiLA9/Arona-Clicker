@@ -204,7 +204,7 @@
 }
 
 .chat-bubble {
-   font-family: '方正兰亭圆简体_中';
+   font-family: '方正兰亭圆简体_中', var(--font-ui);
    position: relative;
    padding: 6px 10px;
    border-radius: 8px;
@@ -313,7 +313,7 @@
 .chat-kind {
    display: inline-block;
    color: var(--cyan);
-   font: 500 9px 'DM Mono', monospace;
+   font: 500 9px var(--font-mono);
    letter-spacing: .08em;
 }
 
@@ -419,8 +419,15 @@
 
 .choice-option:disabled {
    color: var(--muted-on-panel);
-   opacity: .55;
+   opacity: .78;
    cursor: not-allowed;
+}
+
+/* Historical choices are read-only, not unreadable. The actual selected
+   option remains clear without becoming a live button again. */
+.choice-option:disabled:has(.choice-option-locked) {
+   opacity: 1;
+   cursor: default;
 }
 
 .choice-option:disabled:hover {
@@ -436,8 +443,12 @@
 
 .choice-option-locked {
    color: var(--muted-on-panel);
-   font: 9px 'DM Mono', monospace;
-   letter-spacing: .06em;
+   flex: 0 0 auto;
+   font-family: inherit;
+   font-size: 12px;
+   font-weight: 650;
+   line-height: 1.35;
+   letter-spacing: 0;
 }
 
 @media (max-width: 620px) {

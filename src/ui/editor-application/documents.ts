@@ -17,7 +17,7 @@ type OpenResource = (request: EditorResourceOpenRequest) => boolean;
 
 export function registerWorkbenchDocuments(ctrl: {
   workbench:Pick<EditorWorkbench,'registerDocument'|'browseInstances'>;
-  storyEditor:Pick<StoryEditorController,'state'|'executePreviewCommand'|'isOpen'|'beforeLeave'|'activateWorkbenchWorkingSource'|
+  storyEditor:Pick<StoryEditorController,'state'|'executeRibbonCommand'|'isOpen'|'beforeLeave'|'activateWorkbenchWorkingSource'|
     'commitWorkbenchLeave'|'releaseWorkingSource'|'releaseAuthorAnalysis'|'clearClosedView'|'resolveNavigationTarget'|
     'workingFileVersionTarget'|'prepareManagedBrowseActivation'|'prepareWorkbenchPresentation'|'businessProjection'|
     'workspaceBack'|'duplicateActiveResource'|'workingClosePlan'|'activeRecoveryIdentity'|'directoryTools'>;
@@ -37,8 +37,8 @@ export function registerWorkbenchDocuments(ctrl: {
 }) {
   const unavailable = () => new Error('无法准备工作台目标。');
   ctrl.workbench.registerDocument({
-    commands: new Map((['preview', 'close-preview'] as const).map(action =>
-      [action, (trigger: HTMLButtonElement) => ctrl.storyEditor.executePreviewCommand(action, trigger)] as const)),
+    commands: new Map((['preview', 'close-preview', 'restart-preview', 'check'] as const).map(action =>
+      [action, (trigger: HTMLButtonElement) => ctrl.storyEditor.executeRibbonCommand(action, trigger)] as const)),
     id: 'story', open: request => ports.openStoryResource(request),
     beforeLeave: () => ctrl.storyEditor.isOpen() && !ctrl.storyEditor.beforeLeave(false)
       ? { ok: false, message: '当前剧情草稿未能保存。' } : { ok: true, value: undefined },

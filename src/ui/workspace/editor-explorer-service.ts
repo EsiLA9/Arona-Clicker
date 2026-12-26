@@ -20,6 +20,13 @@ export interface EditorExplorerStateSnapshot {
   readonly reveal?: { readonly resourceKey: string; readonly placementKey?: string; readonly sourceKey?: string };
 }
 
+/** Directory-only presentation does not let an invisible query hide content.
+ * Keep the real search state intact so other consumers can use the same service. */
+export function unfilteredExplorerState(state: EditorExplorerStateSnapshot): EditorExplorerStateSnapshot {
+  return { ...state, queries: {}, filters: {}, filterPanels: {}, searchExpandedOverrides: {},
+    searchExpandedPlacementKeys: [], searchAggregated: [], recentQueries: {} };
+}
+
 interface MutableExplorerState {
   queries: Map<string, string>;
   filters: Map<string, string>;

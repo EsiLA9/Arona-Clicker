@@ -52,6 +52,7 @@ export class RosterSystem implements RosterQueryPort {
       affectionExpToNext: Number.isFinite(nextAffectionExp) ? nextAffectionExp : null,
       canInteract: affectionLevel < affectionLevelCap,
       stars: entry.stars,
+      starCap: Math.max(entry.stars,curve.starMax),
       shards: state.fragments?.[variantId] ?? 0,
       starCost: breakthrough.cost ?? null,
       canBreakthrough: breakthrough.ok,

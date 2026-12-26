@@ -3,12 +3,13 @@ import { AronaClickerRuntime, type AronaClickerRuntimeOptions } from '../arona-c
 import { createProductPackageLibrary } from '../arona-clicker/content/package-library';
 import { PackConfigurationSession } from '../arona-clicker/services/runtime/pack-configuration-session';
 import { connectPackConfiguration } from './pack-configuration';
+import type { Datapack } from '../data-services/contracts/datapack';
 
-export function createAppRuntimeWithLibrary(options: AronaClickerRuntimeOptions = {}) {
+export function createAppRuntimeWithLibrary(options: AronaClickerRuntimeOptions = {}, localBase?: Datapack) {
   const library = options.packageLibrary ?? createProductPackageLibrary(options.packStore, error => {
     game.devLog.record(`包库快照保存失败：${error instanceof Error ? error.message : String(error)}`,
       { source: 'datapack', level: 'error' });
-  });
+  },localBase);
   const game = createAppRuntime({ ...options, packageLibrary: library });
   const configuration = new PackConfigurationSession();
   try {

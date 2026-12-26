@@ -132,7 +132,7 @@ function executeSpotPayment(ctrl: SpotActionPort, spotId: string, action: SpotPa
     const result = outcome.result;
     const summary = 'newLevel' in result ? `<b>${spotName}</b> 已升级至 Lv.${result.newLevel}` : `已解锁 <b>${spotName}</b>`;
     // This receipt proves the facility state, not an amount or a full commerce ledger.
-    ctrl.toast(summary + (outcome.notificationWarnings.length ? ' · 部分表现未送达，设施已更新' : ''), 'success');
+    ctrl.toast(summary, 'success');
     // A purchased level can unlock an area without changing its revealed name or existence.
     // Do not rely on the throttled broad reveal sweep to update this existing route.
     ctrl.refreshCurrentAreaNav('spot-growth-payment');
@@ -166,7 +166,7 @@ function spotPaymentErrorText(error: string): string {
       PaymentOptionNotFound: '支付方式不存在或已失效',
       InvalidPayment: '支付方式定义无效',
   };
-  return errorText[error] ?? error;
+  return errorText[error] ?? '当前设施暂时无法操作';
 }
 
 export function bindSpotActions(ctrl:SpotActionPort,scope:ParentNode=ctrl.root):void {
@@ -181,17 +181,16 @@ export function bindSpotActions(ctrl:SpotActionPort,scope:ParentNode=ctrl.root):
         if (result.replayed) return;
         const enh = ctrl.enhancementName(result.result.enhancementId);
         ctrl.toast(escapeHtml(`已获得强化 ${enh ?? result.result.enhancementId} · 实付 `
-          + actualCharges(ctrl.labelContext(), result.result.payment)
-          + (result.notificationWarnings.length ? '；部分表现未显示' : '')), 'success');
+          + actualCharges(ctrl.labelContext(), result.result.payment)), 'success');
       } else {
         ctrl.toast(result.status === 'indeterminate' ? escapeHtml(commerceUnknown(result))
-          : `购买失败：${result.detail ? enhPurchaseErrorText[result.detail] : '请核对是否仍可购买'}`,
+          : `购买失败：${(result.detail && enhPurchaseErrorText[result.detail]) || '请核对是否仍可购买'}`,
         result.status === 'indeterminate' ? 'info' : 'error');
       }
       if(ctrl.isNextPlayPageMounted()&&ctrl.state.nextAreaEnhancementId===enhId){
         ctrl.state.nextAreaEnhancementFeedback={id:enhId,text:result.status==='committed'
           ?'已获得 · 实付 '+actualCharges(ctrl.labelContext(),result.result.payment)
-          :result.status==='indeterminate'?commerceUnknown(result):'购买失败：'+(result.detail?enhPurchaseErrorText[result.detail]:'请核对当前状态')};
+          :result.status==='indeterminate'?commerceUnknown(result):'购买失败：'+((result.detail&&enhPurchaseErrorText[result.detail])||'请核对当前状态')};
       }
       if (!ctrl.refreshCurrentEnhancementCards('enhancement-purchase')) ctrl.refreshPanels(['right']);
     });

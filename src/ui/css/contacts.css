@@ -25,7 +25,7 @@
 .contact-school {
    margin: 4px 0 2px;
    color: var(--muted-on-panel);
-   font: 700 10px 'DM Mono', monospace;
+   font: 700 10px var(--font-mono);
    letter-spacing: .08em;
 }
 
@@ -58,7 +58,7 @@
 .contacts-empty-title {
    margin: 0;
    color: var(--ink-on-panel);
-   font: 600 13px 'DM Mono', monospace;
+   font: 600 13px var(--font-mono);
    letter-spacing: .04em;
 }
 
@@ -159,7 +159,7 @@
    margin-left: auto;
    flex: 0 0 auto;
    color: var(--muted-on-panel);
-   font: 9px 'DM Mono', monospace;
+   font: 9px var(--font-mono);
    letter-spacing: .04em;
 }
 
@@ -189,7 +189,7 @@
    border-radius: 9px;
    background: var(--cyan);
    color: #04121a;
-   font: 700 9px 'DM Mono', monospace;
+   font: 700 9px var(--font-mono);
    box-shadow: 0 0 0 2px var(--panel);
    pointer-events: none;
 }

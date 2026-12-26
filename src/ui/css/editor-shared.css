@@ -111,6 +111,11 @@ html[data-editor-next-colors] :is(.editor-workspace,.app-modal,.runtime-subdialo
   color: var(--ui-button-text-active,var(--ink-on-active));
   border-color: var(--ui-button-line-active,var(--line));
 }
+/* Ribbon text is neutral; only the active choice takes the themed control ink.
+   Its SVGs carry the accent before a choice is active. */
+html[data-editor-next-colors] .editor-workspace__ribbon .editor-workspace__tool:not([aria-pressed="true"]):not(.mini-action--danger):not(:disabled):hover {
+  color: var(--editor-ribbon-ink);
+}
 html[data-editor-next-colors] :is(.editor-workspace,.app-modal,.runtime-subdialog-panel) :is(.editor-workspace__tool,.mini-action,.ui-control,.switch-tab,input,textarea,select):focus-visible:not(:where(.story-editor-preview-stage *)) { outline-color: var(--cyan); }
 html[data-editor-next-colors] :is(.editor-workspace,.app-modal,.runtime-subdialog-panel) :is(.mini-action,.switch-tab,.ui-control):disabled:not(:where(.story-editor-preview-stage *)) {
   background-color: var(--ui-button-bg-disabled,var(--panel));

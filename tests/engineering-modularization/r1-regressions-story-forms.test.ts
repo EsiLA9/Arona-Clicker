@@ -413,6 +413,10 @@ it('edits Story presentation in working files and pins the sandbox to the launch
       return stage;
     });
     expect(document.documentElement.hasAttribute('data-editor-next-colors')).toBe(true);
+    expect(root.querySelectorAll('[data-authoring-action="restart-preview"]')).toHaveLength(1);
+    expect(root.querySelector('.editor-workspace__ribbon [data-authoring-action="restart-preview"]')).toBeTruthy();
+    click('.editor-workspace__ribbon [data-authoring-action="restart-preview"]');
+    await vi.waitFor(()=>{ctrl.flushUIUpdates();expect(ctrl.editor.storyEditor.state.preview?.projection?.scene).toBeTruthy();});
     click('[data-authoring-action="close-preview"]');
     await vi.waitFor(()=>{ctrl.flushUIUpdates();expect(ctrl.themeSession.receipt(previewStage)).toBeUndefined();});
     expect(root.querySelector('[data-editor-workspace]')).toBe(shellBeforePreview);

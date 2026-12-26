@@ -80,6 +80,8 @@ export interface AdoptionWrite<Checkpoint> {
   readonly presentation?: unknown;
   readonly protectedDrafts?: readonly AuthorSwitchDraftStamp[];
   readonly retainPrevious?: true;
+  /** Development-only refresh replaces already adopted fixed bundles, not author revisions or directory choices. */
+  readonly refreshFixedSources?: readonly { previousId: string; currentId: string }[];
 }
 
 export class AdoptionConflict extends Error {
@@ -307,7 +309,8 @@ export class AdoptionStore<Checkpoint> {
   }
 
   async adopt(write: AdoptionWrite<Checkpoint>): Promise<{ receipt: AdoptReceipt; replay: boolean }> {
-    const nextDirectoryRevision = nextRevision(write.directoryRevision);
+    const refresh = write.refreshFixedSources;
+    const nextDirectoryRevision = refresh ? write.directoryRevision : nextRevision(write.directoryRevision);
     const nextSaveRevision = nextRevision(write.expected?.saveRevision ?? 0);
     const nextHead: AdoptionHead = { ...write.head, format: CURRENT_ADOPTION_FORMAT,
       directoryRevisionAtCommit: nextDirectoryRevision };
@@ -319,7 +322,7 @@ export class AdoptionStore<Checkpoint> {
       ...(write.presentation === undefined ? {} : { presentation: write.presentation }) };
     assertSnapshot(nextHead, write.material, nextProgress);
     // All JSON encoding, cryptographic hashing and game preparation are outside the IDB short write region.
-    const nextDirectory = JSON.stringify({ ...write.directory, directoryRevision: nextDirectoryRevision });
+    const nextDirectory = refresh ? undefined : JSON.stringify({ ...write.directory, directoryRevision: nextDirectoryRevision });
     const receipt: AdoptReceipt = {
       operationId: write.operationId, requestDigest: write.requestDigest, directoryRevision: nextDirectoryRevision,
       after: { adoptionId: nextHead.adoptionId, saveRevision: nextSaveRevision }, materialDigest: nextHead.identity.materialDigest,
@@ -333,15 +336,47 @@ export class AdoptionStore<Checkpoint> {
         if (old.requestDigest !== write.requestDigest) throw new Error('同一采用操作号不能用于不同请求。');
         return { receipt: old, replay: true };
       }
-      const { snapshot } = await this.verifySelection(tx, write.expected, write.directoryRevision, nextHead.sources,
+      const freshIds = refresh && new Set(refresh.map(row => row.currentId));
+      const { snapshot, directory } = await this.verifySelection(tx, write.expected, write.directoryRevision,
+        freshIds ? nextHead.sources.filter(source => freshIds.has(source.recordId)) : nextHead.sources,
         write.protectedDrafts ?? [], write.directory);
+      if (refresh) {
+        if (!snapshot || !directory || !refresh.length || freshIds!.size !== refresh.length
+          || new Set(refresh.map(row => row.previousId)).size !== refresh.length
+          || snapshot.head.sources.length !== nextHead.sources.length
+          || new Set(nextHead.ordered).size !== nextHead.ordered.length) throw new Error('本地内置刷新缺少原采用依据。');
+        const replacements = new Map(refresh.map(row => [row.previousId, row.currentId]));
+        for (const [index, original] of snapshot.head.sources.entries()) {
+          const currentId = replacements.get(original.recordId) ?? original.recordId;
+          const nextIndex = nextHead.sources.findIndex(source => source.recordId === currentId);
+          const next = nextHead.sources[nextIndex];
+          const previousInput = snapshot.material.inputs[index];
+          const nextInput = write.material.inputs[nextIndex];
+          if (!next || !nextInput) throw new Error('本地内置刷新遗漏原采用来源。');
+          if (replacements.has(original.recordId)) {
+            const record = directory.packs.find(pack => pack.id === currentId);
+            if (original.kind !== 'fixed' || next.kind !== 'fixed' || original.recordEpoch || next.recordEpoch
+              || previousInput.record.sourceKind !== 'bundle' || previousInput.record.authorFiles || record?.sourceKind !== 'bundle'
+              || nextInput.record.sourceKind !== 'bundle' || record.authorFiles || nextInput.record.authorFiles
+              || record.manifest.modName !== previousInput.record.manifest.modName
+              || nextInput.record.contentDigest !== record.contentDigest) {
+              throw new Error('本地内置刷新不能替换外部来源或作者文件。');
+            }
+            replacements.delete(original.recordId);
+          } else if (canonicalAdoptionJson(original) !== canonicalAdoptionJson(next)
+            || canonicalAdoptionJson(previousInput) !== canonicalAdoptionJson(nextInput)) {
+            throw new Error('本地内置刷新不得重新采用其他数据包。');
+          }
+        }
+        if (replacements.size) throw new Error('本地内置刷新指向非当前采用来源。');
+      }
       if (write.retainPrevious) {
         if (!snapshot) throw new Error('没有可归档的原游戏会话，未切换版本。');
         // Preserve the head, its exact material, and its latest checkpoint together.
         // The old receipt remains at its original key.
         tx.objectStore(adoptionStores.material).add(snapshot, ['retired', snapshot.head.adoptionId]);
       }
-      tx.objectStore(this.directoryStore).put(nextDirectory, this.directoryKey);
+      if (nextDirectory !== undefined) tx.objectStore(this.directoryStore).put(nextDirectory, this.directoryKey);
       tx.objectStore(adoptionStores.material).put(write.material, 'current');
       tx.objectStore(adoptionStores.progress).put(nextProgress, 'current');
       tx.objectStore(adoptionStores.head).put(nextHead, 'current');

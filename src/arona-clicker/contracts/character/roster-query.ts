@@ -19,6 +19,7 @@ export interface CharacterCultivationView {
   readonly affectionExpToNext: number | null;
   readonly canInteract: boolean;
   readonly stars: number;
+  readonly starCap: number;
   readonly shards: number;
   readonly starCost: number | null;
   readonly canBreakthrough: boolean;

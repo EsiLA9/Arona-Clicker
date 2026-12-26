@@ -1,28 +1,17 @@
-/* The encounter, replacement chooser and owned-card collection share the
- * Afterclass composition. Local effect colours carry card identity, while the
- * surrounding page and panels retain the live Next theme. */
+/* A card has one vivid rank band, an illustrated attribute field, a tinted
+ * paper body, and a calm target band. Size and motion belong to its owner. */
 .trip-card-face {
-  --trip-accent:#526d86;
-  --trip-tint:#e7f1f7;
-  --trip-glow:#a7c4d8;
-  --trip-paper:#fff;
-  --trip-ink:#294561;
-  display:grid;
-  position:relative;
-  box-sizing:border-box;
-  grid-template-rows:21px 34px minmax(0,1fr) 19px 21px;
-  min-width:0;
-  height:100%;
-  width:100%;
-  overflow:hidden;
-  border-radius:7px;
-  border:1px solid #b4cde0;
-  background:var(--trip-paper);
-  color:var(--trip-ink);
-  text-align:left;
-  font:inherit;
-  font-size:11px;
-  line-height:1;
+  --trip-accent:#526d86;--trip-tint:#e7f1f7;--trip-glow:#a7c4d8;
+  --trip-paper:var(--game-paper,#fff);--trip-ink:var(--game-paper-ink,#294561);
+  --trip-muted:var(--game-paper-muted,#526b83);
+  --trip-info:color-mix(in srgb,var(--trip-paper) 91%,var(--trip-ink));
+  --rank-tone:var(--trip-glow);--band-start:color-mix(in srgb,var(--trip-accent) 70%,#294561);
+  --band-end:color-mix(in srgb,var(--trip-accent) 45%,#294561);--band-ink:#fff;
+  --card-inset:6px;--card-head:20px;--card-art:32px;
+  display:flex;flex-direction:column;position:relative;box-sizing:border-box;
+  min-width:0;height:100%;width:100%;overflow:hidden;border-radius:7px;
+  border:1px solid color-mix(in srgb,var(--trip-paper) 71%,var(--trip-ink));background:var(--trip-paper);color:var(--trip-ink);
+  text-align:left;font:inherit;font-size:11px;line-height:1.2;
   box-shadow:0 3px 6px #28496929;
 }
 .trip-card-face[data-trip-art=damage] {--trip-accent:#bc3846;--trip-tint:#ffe2e2;--trip-glow:#ff8082}
@@ -33,63 +22,176 @@
 .trip-card-face[data-trip-art=persuade] {--trip-accent:#7043b3;--trip-tint:#eee4ff;--trip-glow:#b094ff}
 .trip-card-face[data-trip-art=energy] {--trip-accent:#087f96;--trip-tint:#d8f6fb;--trip-glow:#54d6ee}
 .trip-card-face[data-trip-art=interrupt] {--trip-accent:#b65148;--trip-tint:#ffece4;--trip-glow:#ff9290}
-.trip-card-band {
-  display:flex;
-  height:100%;
-  align-items:center;
-  justify-content:space-between;
-  gap:4px;
-  min-width:0;
-  padding:0 6px;
-  background:linear-gradient(115deg,transparent 55%,#fff2 55% 63%,transparent 63% 66%,#fff2 66% 68%,transparent 68%),linear-gradient(110deg,var(--trip-accent),color-mix(in srgb,var(--trip-accent),var(--trip-glow) 25%));
-  color:#fff;
-  font-weight:800;
-}
-.trip-card-band small { font:inherit; white-space:nowrap; }
-.trip-card-band b {margin-left:auto;white-space:nowrap;font-size:12px;font-style:italic;letter-spacing:.03em}
-.trip-card--skill {
-  --trip-paper:#294561;
-  --trip-ink:#fff;
-  border-color:#ffda45;
-}
-.trip-card--skill .trip-card-band {
-  background:linear-gradient(115deg,transparent 55%,#fff2 55% 63%,transparent 63% 66%,#fff2 66% 68%,transparent 68%),linear-gradient(110deg,#345576,color-mix(in srgb,var(--trip-accent),#294561 48%));
-}
-.trip-card--skill .trip-card-band::before {content:"";width:8px;height:8px;background:#ffe83f;box-shadow:0 0 0 1.5px #294561;transform:rotate(45deg);margin:0 2px;flex:none}
-.trip-card-art { display:flex; overflow:hidden; min-height:0; width:100%; background:var(--trip-tint);color:var(--trip-accent); }
-.trip-card-art svg {display:block;width:100%;height:100%;min-width:0}
-.trip-card--skill .trip-card-art {background:#233f5d;color:var(--trip-glow)}
-.trip-card-name {display:block;padding:0 6px;align-self:center;font-size:13px;font-weight:850;line-height:1.2;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.trip-card-numbers {display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;padding:0 6px;font-size:11px;font-weight:750;color:var(--trip-accent);font-variant-numeric:tabular-nums}
-.trip-card-effect {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.2}
-.trip-card-cost {white-space:nowrap;flex:none;color:#076fa3}
-.trip-card--skill .trip-card-numbers {color:var(--trip-glow)}
-.trip-card--skill .trip-card-cost {color:#ffe83f}
-.trip-card-target {display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px;line-height:21px;font-size:10px;font-weight:650;color:#365677;background:#eaf3f9}
-.trip-card-target:not(:empty)::before {content:'◎ ';opacity:.72}
-.trip-card-slot[data-expanded=true] .trip-card-face,
-.trip-swap-list .trip-card-face,
-.trip-browse-tile[open] .trip-card-face {height:auto;grid-template-rows:28px 96px auto auto auto}
-.trip-card-slot[data-expanded=true] .trip-card-name,
-.trip-swap-list .trip-card-name,
-.trip-browse-tile[open] .trip-card-name {white-space:normal;overflow:visible;overflow-wrap:anywhere;padding:8px 10px 2px;font-size:15px;line-height:1.35}
-.trip-card-slot[data-expanded=true] .trip-card-numbers,
-.trip-swap-list .trip-card-numbers,
-.trip-browse-tile[open] .trip-card-numbers {padding:6px 10px;font-size:12px}
-.trip-card-slot[data-expanded=true] .trip-card-effect,
-.trip-swap-list .trip-card-effect,
-.trip-browse-tile[open] .trip-card-effect {white-space:normal;overflow:visible;overflow-wrap:anywhere}
-.trip-card-slot[data-expanded=true] .trip-card-target,
-.trip-swap-list .trip-card-target,
-.trip-browse-tile[open] .trip-card-target {white-space:normal;overflow:visible;overflow-wrap:anywhere;padding:4px 10px;font-size:11px;line-height:1.4}
-.trip-card-slot[data-expanded=true] .trip-card-band,
-.trip-swap-list .trip-card-band,
-.trip-browse-tile[open] .trip-card-band {padding:0 10px;font-size:12px}
-.trip-swap-list .trip-card-face {height:100%;grid-template-rows:26px 58px minmax(20px,auto) minmax(20px,auto) auto}
-.trip-swap-list .trip-card-name {padding:6px 6px 2px}
-.trip-swap-list .trip-card-numbers {padding:4px 6px}
-.trip-swap-list .trip-card-target {padding:4px 6px}
 
+/* Stable attribute hues and articulated grade bands. Rank hue and attribute
+ * hue also lightly wash the paper body; its ink comes from the Next theme. */
+.trip-card-face[data-grade=F],.training-grade-scale [data-grade=F]{--grade:#a1aeb9;--rank-tone:#a1aeb9;--band-start:#66727c;--band-end:#525e69;--band-ink:#ffffff}
+.trip-card-face[data-grade=E],.training-grade-scale [data-grade=E]{--grade:#9cc1d5;--rank-tone:#9cc1d5;--band-start:#527489;--band-end:#37586e;--band-ink:#ffffff}
+.trip-card-face[data-grade=D],.training-grade-scale [data-grade=D]{--grade:#9ae5c7;--rank-tone:#9ae5c7;--band-start:#267b62;--band-end:#13604c;--band-ink:#ffffff}
+.trip-card-face[data-grade=C],.training-grade-scale [data-grade=C]{--grade:#8edcf8;--rank-tone:#8edcf8;--band-start:#007d99;--band-end:#006681;--band-ink:#ffffff}
+.trip-card-face[data-grade=B],.training-grade-scale [data-grade=B]{--grade:#86b3ff;--rank-tone:#86b3ff;--band-start:#2472c9;--band-end:#174398;--band-ink:#ffffff}
+.trip-card-face[data-grade=A],.training-grade-scale [data-grade=A]{--grade:#bca2f6;--rank-tone:#bca2f6;--band-start:#8951cf;--band-end:#55289e;--band-ink:#ffffff}
+.trip-card-face[data-grade=S],.training-grade-scale [data-grade=S]{--grade:#ffce6d;--rank-tone:#ffce6d;--band-start:#f6d47a;--band-end:#e9aa35;--band-ink:#402b0b}
+.trip-card-face[data-grade=SS],.training-grade-scale [data-grade=SS]{--grade:#ff97b9;--rank-tone:#ff97b9;--band-start:#f7a9c3;--band-end:#e47a9a;--band-ink:#4d1931}
+.trip-card-face[data-grade=SSS],.training-grade-scale [data-grade=SSS]{--grade:linear-gradient(110deg,#8cecff,#e7bbff 40%,#ffbada 66%,#ffdb73);--rank-tone:#d5adf1;--rank-foil:linear-gradient(110deg,#83dce8,#d3adee 40%,#f3a8cf 66%,#f4c65c);--band-ink:#302550}
+.trip-card-face[data-stat="0"],:is(.trip-card-face,.training-attribute-list) [data-stat="0"]{--stat:#08765e;--stat-tint:#d7f7eb;--stat-glow:#51d4ad}
+.trip-card-face[data-stat="1"],:is(.trip-card-face,.training-attribute-list) [data-stat="1"]{--stat:#bc3846;--stat-tint:#ffe2e2;--stat-glow:#ff8082}
+.trip-card-face[data-stat="2"],:is(.trip-card-face,.training-attribute-list) [data-stat="2"]{--stat:#975300;--stat-tint:#fff0ce;--stat-glow:#ffb533}
+.trip-card-face[data-stat="3"],:is(.trip-card-face,.training-attribute-list) [data-stat="3"]{--stat:#076fa3;--stat-tint:#d9f2ff;--stat-glow:#44bdf6}
+.trip-card-face[data-stat="4"],:is(.trip-card-face,.training-attribute-list) [data-stat="4"]{--stat:#7043b3;--stat-tint:#eee4ff;--stat-glow:#b094ff}
+.trip-card-face[data-stat="5"],:is(.trip-card-face,.training-attribute-list) [data-stat="5"]{--stat:#ac357b;--stat-tint:#ffe3f2;--stat-glow:#ff87c7}
+.trip-card-face[data-secondary="0"]{--secondary:#51d4ad}
+.trip-card-face[data-secondary="1"]{--secondary:#ff8082}
+.trip-card-face[data-secondary="2"]{--secondary:#ffb533}
+.trip-card-face[data-secondary="3"]{--secondary:#44bdf6}
+.trip-card-face[data-secondary="4"]{--secondary:#b094ff}
+.trip-card-face[data-secondary="5"]{--secondary:#ff87c7}
+.trip-card-band {
+  display:flex;align-items:center;gap:4px;box-sizing:border-box;
+  height:var(--card-head);flex:none;padding:0 var(--card-inset);
+  background:linear-gradient(115deg,transparent 52%,#fff2 52% 61%,transparent 61% 65%,#fff2 65% 68%,transparent 68%),
+    var(--rank-foil,linear-gradient(110deg,var(--band-start),var(--band-end)));
+  color:var(--band-ink);font-weight:800;
+}
+.trip-card-band small{font:inherit;white-space:nowrap}
+.trip-card-band b {
+  margin-left:auto;flex:none;min-width:18px;text-align:right;white-space:nowrap;
+  padding:2px 0;color:inherit;font:italic 900 14px/1 system-ui,sans-serif;letter-spacing:.02em;
+}
+.trip-card-band b:empty{display:none}
+.trip-card--skill{border-color:#cdb145}
+.trip-card--skill .trip-card-band {
+  background:linear-gradient(115deg,transparent 48%,#1c36572c 48% 64%,#fff4 64% 68%,transparent 68%),
+    var(--rank-foil,linear-gradient(110deg,var(--band-start),var(--band-end)));
+}
+.trip-card--skill .trip-card-band::before{content:"";width:7px;height:7px;background:#ffe83f;box-shadow:0 0 0 1px #665523;transform:rotate(45deg);margin:0 2px 0 0;flex:none}
+.trip-card--intent{--band-start:#657995;--band-end:#3d5069}
+.trip-card--wait{--band-start:#748e96;--band-end:#44636c}
+.trip-card-art {
+  position:relative;display:flex;flex:none;height:var(--card-art);overflow:hidden;
+  width:100%;background:var(--trip-tint);color:var(--trip-accent);
+}
+.trip-card-art svg{display:block;width:100%;height:100%;min-width:0}
+.trip-card--skill .trip-card-art{background:#233f5d;color:var(--trip-glow)}
+.trip-card-face[data-stat]:not([data-stat=""]) .trip-card-art{
+  color:var(--stat);background:
+    linear-gradient(116deg,transparent 66%,#ffffff90 66% 69%,var(--secondary,var(--stat-glow)) 69% 81%,transparent 81%),
+    linear-gradient(135deg,var(--stat-tint),#fff 128%);
+}
+.trip-card--skill[data-stat]:not([data-stat=""]) .trip-card-art{
+  color:var(--stat-glow);background:linear-gradient(116deg,#203854 65%,#ffffff42 65% 68%,var(--secondary,var(--stat)) 68% 80%,#294561 80%);
+}
+.training-fusion{position:absolute;inset:auto 0 0;height:4px;display:flex;overflow:hidden;pointer-events:none;box-shadow:0 -1px 0 #ffffffa0}
+.training-fusion>i{flex:var(--fusion-weight) 1 0;min-width:0;background:linear-gradient(160deg,var(--stat-glow),var(--stat));box-shadow:inset -1px 0 #ffffff75}
+.trip-card-body {
+  display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0;
+  background:
+    linear-gradient(145deg,transparent 0 67%,color-mix(in srgb,var(--stat-glow,var(--trip-glow)) 4%,transparent) 67% 68%,transparent 68% 73%,color-mix(in srgb,var(--stat-glow,var(--trip-glow)) 5%,transparent) 73% 100%),
+    linear-gradient(145deg,color-mix(in srgb,var(--trip-paper) 95%,var(--rank-tone)),var(--trip-paper) 64%,color-mix(in srgb,var(--trip-paper) 95%,var(--stat-glow,var(--trip-glow))));
+}
+.trip-card-heading{
+  display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;flex:none;min-width:0;
+  padding:3px var(--card-inset) 0;
+}
+.trip-card-name{
+  display:block;flex:none;min-width:0;max-width:100%;padding:0;
+  font-size:13px;font-weight:850;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.trip-card-numbers{
+  display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:19px;min-width:0;flex:none;
+  padding:1px var(--card-inset);box-sizing:border-box;font-size:11px;font-weight:750;
+  color:color-mix(in srgb,var(--trip-ink) 85%,var(--trip-accent));font-variant-numeric:tabular-nums;
+}
+.trip-card-effect{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.25}
+.trip-card-cost{white-space:nowrap;flex:none;color:var(--trip-ink)}
+.trip-card-info{
+  display:flex;align-items:center;flex:none;min-width:0;min-height:20px;box-sizing:border-box;
+  padding:3px var(--card-inset);background:var(--trip-info);color:var(--trip-ink);text-align:left;
+}
+.trip-card-context{display:flex;align-items:baseline;min-width:0;gap:4px;line-height:1.3}
+.trip-card-context small{min-width:0;margin:0;font-size:10px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trip-card-target,.trip-card-live-target{flex:1}
+.trip-card-context:has(.trip-card-live-target) .trip-card-target{display:none}
+.trip-card-context:has(.trip-card-live-target) .trip-card-target::after{content:' ·';font-weight:500}
+.trip-card-extra,.trip-card-detail,.preview-copy,.training-provenance,.preview-source{display:none}
+.trip-card-choice-note{font-size:12px;line-height:1.3;color:var(--trip-muted);padding:3px var(--card-inset)}
+/* At small size the whole attribute group is a tiny set of lozenges. Its
+ * own flex item never compresses the card title. At larger sizes the same
+ * marks reveal names, then weights and the weighted total. */
+.training-affinity{
+  display:flex;flex:none;max-width:100%;margin-inline-start:auto;align-items:center;
+  justify-content:flex-end;gap:2px;flex-wrap:wrap;min-width:0;
+}
+.training-affinity-parts{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:inherit;max-width:100%;min-width:0}
+.training-affinity-parts>span{
+  display:inline-flex;box-sizing:border-box;align-items:center;gap:3px;
+  width:6px;height:6px;padding:0;background:var(--stat-glow);border-radius:2px;
+  color:var(--stat);box-shadow:inset 0 0 0 1px var(--stat);
+  font-size:0;font-weight:800;white-space:nowrap;
+}
+.training-affinity :is(i,b){display:none}
+.training-affinity i{font-style:normal;font-weight:600}
+.training-affinity b{
+  align-items:center;gap:3px;border-radius:4px;padding:2px 5px;
+  background:var(--trip-info);color:var(--trip-ink);white-space:nowrap;
+}
+.training-affinity b::before{content:'综合';font-size:11px;opacity:.8}
+.training-affinity:empty{display:none!important}
+:is(.trip-card-slot[data-expanded=true],.trip-browse-tile[open],.trip-swap-list,.training-zoom,.training-card-shelf:has(input[value=large]:checked) .training-card) .training-affinity-parts>span{
+  width:auto;height:auto;min-height:13px;padding:2px 4px;background:var(--stat-tint);
+  color:var(--stat);box-shadow:none;border-radius:4px;font-size:10px;
+}
+:is(.trip-card-slot[data-expanded=true],.trip-browse-tile[open],.trip-swap-list,.training-zoom,.training-card-shelf:has(input[value=large]:checked) .training-card) .training-affinity-parts>span:first-child{
+  background:var(--stat);color:white;
+}
+:is(.trip-card-slot[data-expanded=true],.trip-browse-tile[open],.training-zoom) .training-affinity-parts>span{
+  gap:3px;padding:3px 5px;font-size:12px;
+}
+:is(.trip-card-slot[data-expanded=true],.trip-browse-tile[open],.training-zoom) .training-affinity{
+  flex-direction:column;align-items:flex-end;gap:3px;
+}
+:is(.trip-card-slot[data-expanded=true],.trip-browse-tile[open],.training-zoom) .training-affinity :is(i,b){display:inline-flex;font-size:12px}
+:is(.trip-card-slot[data-expanded=true],.trip-browse-tile[open],.training-zoom) .training-affinity b{
+  background:none;padding:0 2px;line-height:1.25;color:var(--trip-ink)
+}
+
+.trip-card-slot[data-expanded=true] .trip-card-face,
+.trip-browse-tile[open] .trip-card-face {
+  --card-head:30px;--card-art:90px;--card-inset:10px;height:auto;aspect-ratio:7/10;
+}
+.trip-card-slot[data-expanded=true] .trip-card-face{box-shadow:none;border-radius:8px;aspect-ratio:auto;min-height:310px}
+.trip-card-slot[data-expanded=true] .trip-card-band b,.trip-browse-tile[open] .trip-card-band b{font-size:18px;padding:3px 6px}
+.trip-card-slot[data-expanded=true] .trip-card-name,.trip-browse-tile[open] .trip-card-name {
+  white-space:normal;overflow:visible;overflow-wrap:anywhere;font-size:17px;
+}
+.trip-card-slot[data-expanded=true] .trip-card-numbers,.trip-browse-tile[open] .trip-card-numbers{
+  padding-block:5px;font-size:13px;min-height:26px;
+}
+.trip-card-slot[data-expanded=true] .trip-card-effect,.trip-browse-tile[open] .trip-card-effect{
+  white-space:normal;overflow:visible;overflow-wrap:anywhere;
+}
+.trip-card-slot[data-expanded=true] .trip-card-heading,.trip-browse-tile[open] .trip-card-heading{padding-block:8px 2px;gap:4px 6px}
+.trip-card-slot[data-expanded=true] .training-fusion{height:8px}
+.trip-card-slot[data-expanded=true] .trip-card-detail{
+  display:block;padding:6px var(--card-inset) 9px;font-size:12px;line-height:1.55;overflow-wrap:anywhere;
+}
+.trip-card-slot[data-expanded=true] .trip-card-info{padding-block:7px;gap:5px}
+.trip-card-slot[data-expanded=true] .trip-card-context{flex-wrap:wrap}
+.trip-card-slot[data-expanded=true] .trip-card-context small{
+  font-size:12px;max-width:none;white-space:normal;overflow:visible;overflow-wrap:anywhere
+}
+.trip-card-slot[data-expanded=true] .trip-card-context .trip-card-target{display:block}
+.trip-card-slot[data-expanded=true] .trip-card-live-target{display:block}
+.trip-card-slot[data-expanded=true] .trip-card-extra{display:grid;gap:3px;margin-top:auto;padding:4px var(--card-inset) 8px}
+.trip-card-extra small{font-size:11px;color:var(--trip-muted);line-height:1.4}
+
+.trip-swap-list .trip-card-face{--card-head:24px;--card-art:58px;--card-inset:8px;min-height:158px}
+.trip-swap-list .trip-card-name{white-space:normal;overflow-wrap:anywhere;font-size:14px}
+.trip-swap-list .trip-card-numbers{font-size:12px}
+.trip-swap-list .trip-card-effect{white-space:normal;overflow-wrap:anywhere}
+.trip-swap-list .trip-card-info{padding-block:5px}
+.trip-swap-list .trip-card-context{flex-wrap:wrap}
+.trip-swap-list .trip-card-context small{max-width:none;white-space:normal;overflow:visible}
 /* Same face in the study page; opening a card exposes its existing data,
  * not a second mock training system. */
 .trip-browse{display:grid;gap:12px;padding:12px 14px 18px}

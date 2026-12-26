@@ -148,7 +148,7 @@ it('retries a retired save with bundled packs when the enabled base@dev2 still d
   const selected = {...draft, enabledIds:draft.enabledIds.map(key=>key===base.id?id:key)};
   await startup.library.acceptPreparedConfiguration(selected,startup.library.recordsForConfiguration(selected));
   expect(await startup.game.bootAdoptedSession()).toMatchObject({kind:'rebuilt-retired', bundledOnly:true});
-  expect((await startup.disk.read())!.head.ordered).toEqual(['base@1.0.3','gameplay-b@1.0.0']);
+  expect((await startup.disk.read())!.head.ordered).toEqual(['base@1.0.3','gameplay-b@1.0.1']);
   expect(startup.library.getPack(id)).toBeDefined();
   expect(await startup.disk.readRetired(original.head.adoptionId)).toEqual(original);
   expect(await (await open()).game.bootAdoptedSession()).toBe('restored');

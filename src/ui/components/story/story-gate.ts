@@ -83,15 +83,17 @@ export function renderStoryGate(ctx: UIContext, gate: StoryGateState): string {
       <div class="story-gate-card" role="dialog" aria-modal="true" aria-labelledby="${titleId}" tabindex="-1">
         <div class="story-gate-head">
           <span class="story-gate-label">${label}</span>
-          <button class="story-gate-close" data-story-gate-cancel aria-label="关闭" title="关闭">×</button>
+          <button class="story-gate-close" data-story-gate-cancel aria-label="关闭" title="关闭"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
         </div>
         <div class="story-gate-body">
           ${avatarBlock}
           <div class="story-gate-band"><span id="${titleId}">${renderStoryIdentityInline(ctx, gateEntry ? 'entry' : 'story', title)}</span></div>
           ${rewardBlock}
-          <button class="story-gate-confirm" data-story-gate-confirm>${confirmText}</button>
-          <button class="story-gate-cancel" data-story-gate-cancel>取消</button>
         </div>
+        <footer class="story-gate-foot">
+          <button class="story-gate-cancel" data-story-gate-cancel>取消</button>
+          <button class="story-gate-confirm" data-story-gate-confirm>${confirmText}</button>
+        </footer>
       </div>
     </div>`;
 }

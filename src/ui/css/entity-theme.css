@@ -205,7 +205,7 @@
 
 .char-proto {
    color: var(--muted);
-   font: 9px 'DM Mono', monospace;
+   font: 9px var(--font-mono);
    letter-spacing: .06em;
 }
 
@@ -267,7 +267,7 @@
 .char-panel h4 {
    margin: 8px 0 2px;
    color: var(--muted);
-   font: 700 10px 'DM Mono', monospace;
+   font: 700 10px var(--font-mono);
    letter-spacing: .08em;
 }
 
@@ -330,7 +330,7 @@
 
 .gacha-pool h4 small {
    color: var(--muted);
-   font: 9px 'DM Mono', monospace;
+   font: 9px var(--font-mono);
 }
 
 .gacha-members {

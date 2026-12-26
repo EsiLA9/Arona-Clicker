@@ -349,3 +349,23 @@ it('remembers only a true cross-placement move and restores its temporary reveal
   restoreEditorLocationExplorer(history.current()!,service,()=>{});
   expect(service.snapshot('world').selectedPlacementKey).toBe('later-place');
 });
+
+it('uses the same transparent arrow at every folder and centers the management gear in a separate icon slot', () => {
+  const positions: EditorExplorerNode[] = [
+    {...node('init',undefined,true),presentation:{kind:'init'},actions:[{id:'manage',label:'管理',icon:'gear'}]},
+    {...node('area','init',true),presentation:{kind:'area'}},
+    {...node('spot','area',true),presentation:{kind:'spot'}},
+    {...node('leaf','spot'),presentation:{kind:'story'}},
+  ];
+  const root = document.createElement('div');
+  root.innerHTML = renderEditorExplorerTree({escapeHtml:value=>String(value)}, projectEditorExplorerTree(positions,{query:''}));
+  const arrows = [...root.querySelectorAll('[data-editor-expand] svg')];
+  expect(arrows).toHaveLength(3);
+  expect(new Set(arrows.map(svg => svg.outerHTML)).size).toBe(1);
+  expect(arrows[0].getAttribute('viewBox')).toBe('0 0 24 24');
+  expect(root.querySelectorAll('.editor-directory-row > .editor-entity-icon')).toHaveLength(4);
+  const gear = root.querySelector('.editor-directory-manage svg')!;
+  expect(gear.getAttribute('viewBox')).toBe('0 0 24 24');
+  expect(gear.querySelector('circle')?.getAttribute('cx')).toBe('12');
+  expect(gear.querySelector('circle')?.getAttribute('cy')).toBe('12');
+});

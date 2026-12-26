@@ -90,6 +90,8 @@ import type { EditorWorkbenchBusinessProjection } from '../workspace/editor-work
 import { type EditorResourceOpenRequest } from '../workspace/editor-resource-request';
 import { buildStoryExplorerNodes, sidebarInitIds } from './sidebar-tree';
 import { refreshEditorDirectoryScrollbars } from '../workspace/editor-directory-scroll';
+import { editorToolIcon } from '../workspace/editor-ribbon';
+import { unfilteredExplorerState } from '../workspace/editor-explorer-service';
 import { editorExplorerScroll, refreshEditorExplorerColumn, type EditorExplorerProvider } from '../workspace/editor-explorer-column';
 import { storyEditorSceneTarget } from './scene-view';
 import { patchEditorDOM } from '../workspace/editor-dom';
@@ -244,14 +246,14 @@ export class StoryEditorController {
     if (source) this.explorerState.source = source;
   }
   explorerProvider(ctx: UIContext): EditorExplorerProvider {
-    const home = '<button type="button" class="mini-action" data-editor-workspace-action="story-home">打开故事首页</button>';
+    const home = '<button type="button" class="mini-action editor-explorer-icon-action" data-editor-workspace-action="story-home" title="打开故事首页" aria-label="打开故事首页">' + editorToolIcon('mode') + '</button>';
     return {
       pending: {tools:home,className:'story-editor-column story-editor-left'},
       describe: () => {
         const active = this.browseInstances.active;
         const hintedSource = parseStoryExplorerSource(this.directoryExplorerSourceKey());
         const source = hintedSource?.kind === 'draft' && this.advanced ? this.explorerState.source : hintedSource ?? this.explorerState.source;
-        const description = describeStoryEditorExplorer(ctx, this.state, this.explorerState, this.projectionSession.syncStoryExplorerSource(source), this.explorerSnapshot,
+        const description = describeStoryEditorExplorer(ctx, this.state, this.explorerState, this.projectionSession.syncStoryExplorerSource(source), this.advanced ? unfilteredExplorerState(this.explorerSnapshot) : this.explorerSnapshot,
           this.isOpen() && active?.providerKey === storyWorkType,
           active?.providerKey === storyWorkType || active?.providerKey === storyDirectoryBrowseProviderKey
             ? this.activeRecoveryIdentity()?.resourceKey ?? active.resourceKey : undefined,
@@ -1525,7 +1527,17 @@ export class StoryEditorController {
     };
   }
   private closeAuthoringPreview():void{this.previewSession.close();}
-  executePreviewCommand(action:'preview'|'close-preview',target:HTMLElement):void{
+  executeRibbonCommand(action:'preview'|'close-preview'|'restart-preview'|'check',target:HTMLElement):void{
+    if(!this.isOpen())return;
+    if(action==='restart-preview'){
+      if(this.state.preview){this.previewSession.restart();this.requestRefresh();}
+      return;
+    }
+    if(action==='check'){
+      if(!this.state.preview)this.authoringFields.authoringClick(target);
+      this.requestRefresh();
+      return;
+    }
     this.previewSession.execute(action,target);
   }
   private editStoryProperty(target: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement): void {

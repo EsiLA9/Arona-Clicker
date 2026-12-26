@@ -117,6 +117,7 @@ interface CharacterPagePort extends NavigationPort {
   current(token:UISurfaceToken):boolean;
   toast:GrowthActionPort['toast'];
   isNextPlay():boolean;
+  rememberView():void;
   openConversation(id:string):void;
   refreshNext(id:string):boolean;
   refreshPanels:GrowthActionPort['refreshPanels'];
@@ -168,8 +169,8 @@ export class CharacterPageOwner {
       this.trainingBindings.add(button);
       button.addEventListener('click',()=>{
         const page=button.closest<HTMLElement>('[data-next-training-page]');
-        const id=page?.dataset.characterVariant;
-        if(!page||!id)return;
+        const id=page?.dataset.characterVariant,workspace=this.port.state().workspace;
+        if(!button.isConnected||!page||!id||workspace?.type!=='character'||workspace.variantId!==id)return;
         const open=button.getAttribute('aria-pressed')!=='true';
         if(open){
           const game=this.port.read(), stats=game.statsService.characterStatistics('global',{kind:'variant',id});
@@ -178,6 +179,8 @@ export class CharacterPageOwner {
         button.setAttribute('aria-pressed',String(open));
         button.title=open?'返回培养':'成长历史';
         button.setAttribute('aria-label',button.title);
+        workspace.history=open;
+        this.port.rememberView();
       });
     });
     root.querySelectorAll<HTMLElement>('[data-character-story]').forEach(button=>{

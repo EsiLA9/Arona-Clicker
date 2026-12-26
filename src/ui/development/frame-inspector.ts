@@ -36,7 +36,13 @@ export function mountFrameInspector(parent: HTMLElement, port: WitnessPort): () 
   const root = parent.ownerDocument.createElement('details');
   root.dataset.frameInspector = '';
   root.className = 'developer-frame-inspector';
-  root.innerHTML = '<summary>开发 · 真实帧检查</summary><form><label>资源 ID <input name="resource" value="base:resource:credit"></label> <label>设施 ID（可选） <input name="spot"></label> <label>触发规则 ID（可选） <input name="rule"></label> <button>开始采集</button> <button type="button" data-witness-stop>停止</button></form><p role="status"></p><ol data-witness-records></ol><section aria-label="已固定的真实证据"></section>';
+  root.innerHTML = `<summary title="展开或收起真实帧检查，不停止采集">
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="3"/><path d="M5.5 11h2.6l1.8-4 2.3 6 1.8-3h1"/></svg>
+    <span>真实帧检查</span><small class="frame-inspector-live">采集</small>
+    <svg class="frame-inspector-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m4 10 4-4 4 4"/></svg>
+  </summary><div class="frame-inspector-content">
+    <form><label>资源 ID <input name="resource" value="base:resource:credit"></label> <label>设施 ID（可选） <input name="spot"></label> <label>触发规则 ID（可选） <input name="rule"></label> <button>开始采集</button> <button type="button" data-witness-stop>停止</button></form><p role="status"></p><ol data-witness-records></ol><section aria-label="已固定的真实证据"></section>
+  </div>`;
   parent.append(root);
   const form = root.querySelector('form')!;
   const status = root.querySelector('[role=status]')!;
@@ -47,13 +53,18 @@ export function mountFrameInspector(parent: HTMLElement, port: WitnessPort): () 
   let timer: ReturnType<typeof setInterval> | undefined;
   let shown = '';
   let pinned: WitnessRecord | undefined;
+  let visibilityEpoch = 0;
   const rowNodes = new Map<number, HTMLElement>();
   const outcomes = { committed:'已提交', 'read-only':'只读', 'rejected-attempt':'尝试被拒绝（未入账）', indeterminate:'结果待核对' };
-  const stop = () => {
+  const pausePolling = () => {
     if (timer !== undefined) clearInterval(timer);
     timer = undefined;
+  };
+  const stop = () => {
+    pausePolling();
     if (capture) port.stop(capture);
     capture = undefined;
+    delete root.dataset.capturing;
     list.replaceChildren();
     rowNodes.clear();
     shown = '';
@@ -85,12 +96,16 @@ export function mountFrameInspector(parent: HTMLElement, port: WitnessPort): () 
         line.append(address);
         if (where.kind === 'file') {
           const result = root.ownerDocument.createElement('small');
+          let check = 0;
           line.append(button('核对并打开作者原文', () => {
-            const current = () => !abort.signal.aborted && root.open && pinned === row;
+            const attempt = ++check, visible = visibilityEpoch;
+            const attached = () => !abort.signal.aborted && pinned === row && check === attempt;
+            const current = () => attached() && root.open && visibilityEpoch === visible;
+            const finish = (message: string) => {
+              if (attached()) result.textContent = current() ? message : '本次核对已取消，请重新核对。';
+            };
             result.textContent = '正在核对当前作者修订…';
-            void port.openSource(source, row.scope, current).then(message => {
-              if (current()) result.textContent = message;
-            }, error => { if (current()) result.textContent = String(error); });
+            void port.openSource(source, row.scope, current).then(finish, error => finish(String(error)));
           }), result);
         }
       }
@@ -99,7 +114,7 @@ export function mountFrameInspector(parent: HTMLElement, port: WitnessPort): () 
   };
   const refresh = () => {
     const owner = capture;
-    if (!owner) return;
+    if (!owner || !root.open) return;
     const response = port.list(owner);
     if (response.status !== 'ok') {
       stop();
@@ -132,6 +147,11 @@ export function mountFrameInspector(parent: HTMLElement, port: WitnessPort): () 
       list.append(line);
     }
   };
+  const resumePolling = () => {
+    if (!capture || !root.open || timer !== undefined) return;
+    refresh();
+    if (capture) timer = setInterval(refresh, 400);
+  };
   form.addEventListener('submit', event => {
     event.preventDefault();
     stop();
@@ -142,14 +162,15 @@ export function mountFrameInspector(parent: HTMLElement, port: WitnessPort): () 
     if (resource) targets.push(spot ? { kind:'spot', spot, resource } : { kind:'resource', resource });
     if (rule) targets.push({ kind:'rule', rule });
     if (!targets.length) { status.textContent = '请输入资源或触发规则 ID。'; return; }
-    try { capture = port.start({ targets, maxRecords: 32 }); refresh(); if (capture) timer = setInterval(refresh, 400); }
+    try { capture = port.start({ targets, maxRecords: 32 }); root.dataset.capturing = ''; resumePolling(); }
     catch (error) { stop(); status.textContent = String(error); }
   }, { signal: abort.signal });
   root.querySelector('[data-witness-stop]')!.addEventListener('click', () => {
-    stop(); status.textContent = '采集已关闭；已固定证据在关闭面板前可查。';
+    stop(); status.textContent = '采集已停止；已固定的证据仍可查看。';
   }, { signal: abort.signal });
   root.addEventListener('toggle', () => {
-    if (!root.open) { stop(); pinned = undefined; detail.replaceChildren(); status.textContent = ''; }
+    if (root.open) resumePolling();
+    else { visibilityEpoch++; pausePolling(); }
   }, { signal: abort.signal });
   return () => { stop(); pinned = undefined; abort.abort(); root.remove(); };
 }

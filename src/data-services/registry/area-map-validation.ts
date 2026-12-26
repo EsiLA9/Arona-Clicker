@@ -1,4 +1,4 @@
-import type { AreaMapDef } from '../contracts/area-map';
+import { areaMapSymbols, type AreaMapDef } from '../contracts/area-map';
 import type { AreaDef } from '../contracts/world';
 import { parseEntityId } from '../../engine/core/entity-id';
 import { parsePicId } from '../contracts/pic';
@@ -7,6 +7,29 @@ import { isWorldCondition, validateWorldReveal } from './world-reveal-validation
 type Fail = (message: string) => never;
 const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
+
+function validateArt(art:Record<string,unknown>,path:string,fail:Fail):void {
+  const number=(value:unknown,key:string,min:number)=>{
+    if(value!==undefined&&(typeof value!=='number'||!Number.isFinite(value)||value<min))fail(`${path}.${key} 数值非法`);
+  };
+  number(art.size,'size',Number.MIN_VALUE);
+  if(art.symbol!==undefined&&!areaMapSymbols.some(id=>id===art.symbol))fail(path+'.symbol 未知图形');
+  for(const key of ['shadow','ring']){
+    const part=art[key];
+    if(part===undefined)continue;
+    if(!record(part))fail(path+'.'+key+' 必须是对象');
+    if(part.color!==undefined&&(typeof part.color!=='string'||!/^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(part.color)))fail(path+'.'+key+'.color 必须是十六进制颜色');
+    number(part.width,key+'.width',Number.MIN_VALUE);
+    if(key==='shadow'){
+      number(part.height,'shadow.height',Number.MIN_VALUE);
+      number(part.offsetX,'shadow.offsetX',-Infinity);
+      number(part.offsetY,'shadow.offsetY',-Infinity);
+    }else{
+      number(part.gap,'ring.gap',0);
+      if(part.style!==undefined&&part.style!=='solid'&&part.style!=='dashed'&&part.style!=='none')fail(path+'.ring.style 非法');
+    }
+  }
+}
 
 /** Per-pack shape validation deliberately does not resolve external references. */
 export function validateAreaMapShapes(input: unknown, fail: Fail): void {
@@ -47,6 +70,7 @@ export function validateAreaMapShapes(input: unknown, fail: Fail): void {
       condition(node.actionCondition, `${at}.actionCondition`);
       if (node.appearance !== undefined) {
         if (!record(node.appearance)) fail(`${at}.appearance 非法`);
+        validateArt(node.appearance,`${at}.appearance`,fail);
         if (node.appearance.kind !== undefined && !['point', 'landmark', 'portal'].includes(String(node.appearance.kind))) fail(`${at}.appearance.kind 非法`);
         if (node.appearance.iconPicId !== undefined && (typeof node.appearance.iconPicId !== 'string' || !parsePicId(node.appearance.iconPicId))) fail(`${at}.appearance.iconPicId 必须是完整 Pic ID`);
       }

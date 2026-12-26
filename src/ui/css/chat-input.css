@@ -22,7 +22,7 @@
 }
 
 .send-bubble {
-   font-family: '方正兰亭圆简体';
+   font-family: '方正兰亭圆简体', var(--font-ui);
    font-size: 1.2rem;
    display: flex;
    align-items: center;
@@ -137,7 +137,7 @@
    z-index: 1;
    margin-left: auto;
    flex: 0 0 auto;
-   font: 500 10px 'DM Mono', monospace;
+   font: 500 10px var(--font-mono);
    color: var(--ink-on-player-bubble, var(--ac-playerBubbleText, #ffffff));
    background: rgba(255, 255, 255, .18);
    border: 1px solid rgba(255, 255, 255, .35);

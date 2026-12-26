@@ -2,7 +2,7 @@
 scope: ai-protocol
 authority: project-overlay
 read_when:
-  - 设计或重塑游戏内 UI，使用 Agent 的 frontend-design skill
+  - 设计或重塑游戏内 UI
   - 审查风格复用、DOM 刷新、scroll / click 连续性或装饰性结构
 avoid_when:
   - 追溯已弃用的独立 /editor UI
@@ -14,19 +14,9 @@ related_modules:
 
 # ai/guide/frontend-design-project-overlay — 游戏 UI 项目补充
 
-> 本文回答：使用 Agent 的 `frontend-design` skill 时，ACProgram 游戏 UI 还需遵守哪些项目边界。
+适用于 `src/ui/` 的游戏界面和 `/game` 高级编辑器。目标视口和输入方式见 [[AGENTS]]。
 
-## 适用范围与权威
-
-适用 `src/ui/` 游戏 UI，包含 `/game` 高级编辑器。独立 `/editor` 已弃用。
-
-当前游戏内前端施工以桌面宽屏为目标；无需考虑窄屏或移动端适配，也不要求对这些视口做验收。仅当具体任务明确提出时再处理窄屏。
-
-已有控件的小幅 CSS 修正沿用当前视觉样式，直接读选择器和用处，改后看差异即可。结构草图、刷新分析和专题文档用于涉及结构或交互的工作。验证按 [[ai/guide/conventions/testing]] 选取。
-
-通用复用原则、风格目录维护、新视觉方向确认、装饰约束、结构草图和交互连续性要求统一由 Agent 的 `frontend-design` skill 维护，本文只补充项目约束。
-
-项目视觉约定与复用入口见 [[ui-style/00-index]]；机制、架构和刷新事实见 [[docs/docs-830/00-INDEX|00-INDEX]]，共享结构变化更新对应 Wiki 页。
+从 [[ui-style/00-index]] 选择对应视觉语言，优先复用当前组件、主题和交互方式。设计或重塑界面时使用可用的 `frontend-design` 辅助设计。缺少该工具时，依据项目约定与现有界面继续。共享结构变化同步对应 Wiki 页。
 
 ## 圆角矩形与强调色
 
@@ -45,16 +35,10 @@ related_modules:
 - 批量 mutation 提交完成后，通过已有更新机制合并为一个 UI 收敛点。
 - DOM 替换经过统一 mutation range 生命周期：替换前关闭受影响范围内的 popover，替换后校验锚点连接状态；范围外浮层保持不受影响。
 
-在 skill 要求的结构与更新说明中，非纯样式修正还需明确：
-
-- 新增 wrapper / 节点数量及职责。
-- 对应的项目刷新类型与目标；使用 `structure` 的触发条件，以及目标缺失时的回退范围。
-- click 后必须保持 identity 的节点与受影响 popover 的生命周期处理入口。
-
-无法确定稳定节点、刷新范围和回退条件的方案不能视为可施工设计。
+改动 DOM 结构或刷新路径时，核对新增节点的数量和职责、刷新目标、触发 `structure` 的条件与目标缺失时的回退范围。验证点击后应保留的节点身份、滚动、焦点和浮层生命周期。
 
 ## 项目验收入口
 
-刷新证据使用已有 `data-ui-refresh-*` 诊断属性、`UIRefreshObservation`、`npm run ui:callgraph` 和相关 `tests/ui/`，核对实际范围、节点数量与刷新次数是否符合施工说明。
+按需选用已有 `data-ui-refresh-*` 诊断属性、`UIRefreshObservation`、`npm run ui:callgraph` 和相关 `tests/ui/`，核对实际范围、节点数量与刷新次数是否符合预期。
 
-测试选择遵守 [[ai/guide/conventions/testing]]；UI 定向测试、类型检查与浏览器验收的任务路由见 [[ai/guide/context-packs/ui-presentation]]。
+按 [[ai/guide/conventions/testing]] 选择定向测试和浏览器验收。

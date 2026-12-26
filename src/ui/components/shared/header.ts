@@ -225,7 +225,7 @@ export function renderHeader(ctx: UIContext, options: HeaderRenderOptions = {}):
       ?? '#888'
     : undefined;
   const palette = `
-        <button class="theme-swatch default ${(editor ? editor.selection === 'initial' : activeTheme.kind === 'system') ? 'active' : ''}" data-activate-group="" aria-pressed="${editor ? editor.selection === 'initial' : activeTheme.kind === 'system'}" title="${editor ? '恢复打开编辑器时的主题' : '使用当前场景主题'}">${editor ? '打开时主题' : '当前场景'}</button>
+        <button class="theme-swatch default ${(editor ? editor.selection === 'initial' : activeTheme.kind === 'system') ? 'active' : ''}" data-activate-group="" aria-pressed="${editor ? editor.selection === 'initial' : activeTheme.kind === 'system'}" title="${editor ? '恢复编辑器默认配色' : '使用当前场景主题'}">${editor ? '编辑器默认' : '当前场景'}</button>
         ${ownedGroups.map(g => {
           const primary = game.colorSystem.themeSwatchColor({ colorGroupId: g.id }) ?? '#888';
           const active = (editor ? editor.selection === 'color-group' && editor.groupId === g.id : activeTheme.kind === 'color-group' && activeTheme.id === g.id) ? 'active' : '';

@@ -29,7 +29,7 @@
 .next-saves-page .next-saves-card{border:2px solid var(--game-primary);border-radius:10px;background:var(--game-paper);color:var(--game-paper-ink);display:grid;grid-template-columns:minmax(100px,37%) minmax(0,1fr) auto;align-items:stretch;gap:15px;padding:0 14px 0 0;text-align:left;width:100%;min-height:155px;overflow:hidden;box-shadow:0 4px 14px var(--game-shadow)}
 .next-saves-page .next-saves-card:focus-visible,.next-saves-page .next-saves-recent:focus-visible{outline:2px solid var(--game-title);outline-offset:2px}
 .next-saves-page .next-saves-card-text{display:flex;flex-direction:column;gap:7px;justify-content:center;padding:12px 0;min-width:0}
-.next-saves-page .next-saves-card-text small{font-size:10px;color:var(--game-paper-muted)}
+.next-saves-page .next-saves-card-text small{font-size:12px;line-height:1.35;color:var(--game-paper-muted)}
 .next-saves-page .next-saves-card-text strong{font-size:clamp(16px,1.4vw,24px);color:var(--game-title);line-height:1.2;overflow-wrap:anywhere}
 .next-saves-page .next-saves-card-text span{font-size:12px;overflow-wrap:anywhere}
 .next-saves-page .next-saves-chevron{font-size:24px;align-self:center}

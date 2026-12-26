@@ -8,7 +8,7 @@ import { patchMapDOM } from '../workspace/map-dom-updates';
 import {renderFieldTripEntry,tripPartySelection,tripRearSelection} from '../components/map/field-trip-entry';
 import {tripWord} from '../../arona-clicker/contracts/map/field-trip-presentation';
 import {fieldTripExits} from '../../arona-clicker/contracts/map/field-trip';
-import { renderFieldTripRun, renderTripCardFace, tripFlowEntries } from '../components/map/field-trip-page';
+import { renderFieldTripRun, renderTripCardFace, tripFlowEntries,tripRunCardAppearance } from '../components/map/field-trip-page';
 import type { WorkspaceRoute } from '../workspace/workspace-router';
 type Commands=Pick<GameCommands,'startFieldTrip'|'aimFieldTrip'|'moveFieldTripSeat'|'swapFieldTrip'|'advanceFieldTrip'|'endHeldFieldTrip'>;
 type Notice=(text:string)=>void;
@@ -21,6 +21,18 @@ export function refreshMountedFieldTrip(root:HTMLElement):void {
 const child=<T extends HTMLElement=HTMLElement>(root:ParentNode,selector:string)=>root.querySelector<T>(selector);
 const selection=(root:ParentNode,key:'tripActor'|'tripCard',id:string)=>Array.from(root.querySelectorAll<HTMLElement>(key==='tripActor'?'[data-trip-actor]':'[data-trip-card]')).find(el=>el.dataset[key]===id)??null;
 const sourceSlot=(card:HTMLElement|null)=>card?.closest<HTMLElement>('.trip-card-slot')??null;
+/** The flying/dragged copy leaves the page's local theme scope. Keep the
+ * same three native paper tokens; the rank/attribute colours remain CSS. */
+function cloneTripCardFace(source:HTMLElement,ghost:HTMLElement){
+  const face=source.querySelector<HTMLElement>('.trip-card-face');
+  if(!face)return;
+  ghost.innerHTML=face.outerHTML;
+  const style=source.ownerDocument.defaultView?.getComputedStyle(face);
+  for(const key of ['--game-paper','--game-paper-ink','--game-paper-muted']){
+    const value=style?.getPropertyValue(key).trim();
+    if(value)ghost.style.setProperty(key,value);
+  }
+}
 function animationPreference(){
   try{return localStorage.getItem('acprogram.trip-motion.v1')!=='off';}catch{return true;}
 }
@@ -524,7 +536,7 @@ export class FieldTripInteraction {
       ghost.setAttribute('aria-hidden','true');
       const tilt=root.ownerDocument.defaultView?.getComputedStyle(drag.origin).getPropertyValue('--trip-tilt');
       if(tilt?.trim())ghost.style.setProperty('--trip-tilt',tilt);
-      ghost.innerHTML=drag.origin.querySelector('.trip-card-face')?.outerHTML??'';
+      cloneTripCardFace(drag.origin,ghost);
       root.ownerDocument.body.append(ghost);drag.ghost=ghost;drag.ghostSide=drag.x<innerWidth/2?1:-1;
       drag.origin.style.opacity='.8';
       drag.guide=createGuide(root.ownerDocument);
@@ -588,7 +600,10 @@ export class FieldTripInteraction {
     const items=child(this.mounted!,'[data-trip-items]');if(items)items.hidden=true;
     child(this.mounted!,'[data-trip-controls] [data-trip-items-toggle]')?.setAttribute('aria-expanded','false');
     const definitions=ctx.game.registry.maps.get(run.mapId)?.fieldTrip?.cards??[];
-    panel.innerHTML=`<header>选择普通牌 <button type="button" data-trip-swap-cancel aria-label="关闭">×</button></header><p>当前行动：${e(card.name)} · 换牌不会消耗${tripWord(run.skin,'技力')}</p><div class="trip-swap-list">${card.replacements.map(choice=>`<button type="button" data-trip-swap-choice="${e(choice.actionId)}" title="${e(choice.description)}">${renderTripCardFace(ctx,{...choice,kind:'normal',effect:definitions.find(def=>def.id===choice.actionId)?.effect},choice.waste?'可能无收益':'可使用','',run.skin)}</button>`).join('')}</div>`;
+    panel.innerHTML=`<header>选择普通牌 <button type="button" data-trip-swap-cancel aria-label="关闭">×</button></header><p>当前行动：${e(card.name)} · 换牌不会消耗${tripWord(run.skin,'技力')}</p><div class="trip-swap-list">${card.replacements.map(choice=>{
+      const appearance=tripRunCardAppearance(ctx,run,card.ownerId,choice.actionId);
+      return `<button type="button" data-trip-swap-choice="${e(choice.actionId)}" title="${e(choice.description)}">${renderTripCardFace(ctx,{...choice,kind:'normal',effect:definitions.find(def=>def.id===choice.actionId)?.effect},appearance.target,'',run.skin,{...appearance,detail:`<small class="trip-card-choice-note">${choice.waste?'可能无收益':'可使用'}</small>`})}</button>`;
+    }).join('')}</div>`;
     panel.hidden=false;
     child(this.mounted!,'[data-trip-click]')?.setAttribute('disabled','');
   }
@@ -651,7 +666,7 @@ export class FieldTripInteraction {
       const duration=reduced?0:this.motion?290:155;
       const rect=origin?.getBoundingClientRect(),dest=target?visualTarget(target).getBoundingClientRect():undefined;
       if(this.motion&&rect&&dest&&step.status==='executed'&&step.ownerId!==step.targetId&&step.cardId!==step.targetId&&duration>0){
-        const ghost=root.ownerDocument.createElement('div');ghost.className='trip-ghost trip-flight';ghost.setAttribute('aria-hidden','true');ghost.innerHTML=origin!.querySelector('.trip-card-face')?.outerHTML??'';
+        const ghost=root.ownerDocument.createElement('div');ghost.className='trip-ghost trip-flight';ghost.setAttribute('aria-hidden','true');cloneTripCardFace(origin!,ghost);
         ghost.style.left=rect.left+'px';ghost.style.top=rect.top+'px';
         root.ownerDocument.body.append(ghost);ghosts.add(ghost);
         const dx=dest.left+dest.width/2-rect.left-49,dy=dest.top+dest.height/2-rect.top-60;

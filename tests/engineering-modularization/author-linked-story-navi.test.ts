@@ -49,13 +49,13 @@ it('uses Entry’s single Story chooser and quick search without changing its le
     await vi.waitFor(() => expect(ctrl.editor.openAuthorDeclaration(record, 'stories', original.storyId)).toBe(true), { timeout: 3000 });
     const explorer = ctrl.editor.workbench.explorer;
     const originalLeft = ctrl.columns.node('editor-workbench/editor-explorer')!;
-    const leftSearch = await vi.waitFor(() => {
-      const input = originalLeft.querySelector<HTMLInputElement>('[data-editor-explorer-query]');
-      expect(input).not.toBeNull();
-      return input!;
+    const leftRow = await vi.waitFor(() => {
+      const row = originalLeft.querySelector<HTMLButtonElement>('[data-editor-placement-select]');
+      expect(row).not.toBeNull();
+      return row!;
     }, { timeout: 3000 });
-    leftSearch.value = '应该保持的左栏搜索';
-    leftSearch.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(originalLeft.querySelector('[data-editor-explorer-query]')).toBeNull();
+    explorer.setQuery('story', 'stories', '应该保持的左栏搜索');
     ctrl.flushUIUpdates();
     await vi.waitFor(() => expect(ctrl.editor.authoringProjectIndex()?.resolve({ recordId: record, table: 'stories', key: ids[1] }).kind).toBe('unique'), { timeout: 3000 });
     const session = ctrl.editor.storyEditor.documentSession;
@@ -128,7 +128,7 @@ it('uses Entry’s single Story chooser and quick search without changing its le
     expect(popup()?.querySelectorAll('[role=option]')).toHaveLength(0);
     key(unknown, 'Enter');
     expect(game.workingCopies.get(record)).toBe(seeded);
-    leftSearch.focus();
+    leftRow.focus();
     expect(popup()).toBeNull();
     expect(quickInput().value).toBe(committed);
 

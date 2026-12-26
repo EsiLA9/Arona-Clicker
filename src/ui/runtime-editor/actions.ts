@@ -728,9 +728,6 @@ export function syncRuntimeAreaCreateAction(ctrl: RuntimeEditorHost): void {
 }
 
 export function syncRuntimeEditorCreateActions(ctrl: RuntimeEditorHost): void {
-  ctrl.toast.removeAction('runtime-init-create');
-  ctrl.toast.removeAction('runtime-area-create');
-  ctrl.toast.removeAction('runtime-spot-create');
   syncRuntimeEditorLauncher(ctrl);
   syncRuntimeEditorPanel(ctrl);
 }

@@ -80,9 +80,9 @@ function executeInventoryUse(ctrl:InventoryActionPort,itemId:string):void {
   const result=ctrl.useItem(itemId);
   if(result.status==='committed'){
     const item=ctrl.items().get(itemId);
-    ctrl.toast('已使用 <b>'+escapeHtml(item?.name??itemId)+'</b>'+(result.notificationWarnings.length?'；部分表现未显示':''),'success');
+    ctrl.toast('已使用 <b>'+escapeHtml(item?.name??itemId)+'</b>' ,'success');
   }else ctrl.toast(result.status==='indeterminate'?'无法确认使用结果，请重新打开游戏核对。':
-    '使用失败：'+(itemUseErrorText[result.reason]??result.reason),'error');
+    '使用失败：'+(itemUseErrorText[result.reason]??'当前物品暂不可使用'),'error');
   ctrl.render();
 }
 function canUseInventoryItem(ctrl:InventoryActionPort,id:string):boolean {

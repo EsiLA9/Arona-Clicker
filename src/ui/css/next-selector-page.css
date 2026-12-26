@@ -57,7 +57,7 @@
 .next-selector-page [data-next-selector-banner]{position:absolute;inset:0;z-index:-2;background:linear-gradient(127deg,var(--game-primary),var(--game-hud-round));background-position:50% 40%;background-size:cover;background-repeat:no-repeat;pointer-events:none}
 .next-selector-page .selector-workbench-head::before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(0deg,var(--game-hud-round) 8%,color-mix(in srgb,var(--game-hud-round) 85%,transparent) 42%,color-mix(in srgb,var(--game-hud-round) 18%,transparent) 100%)}
 .next-selector-page .selector-workbench-heading{gap:6px}
-.next-selector-page .selector-workbench-head .eyebrow,.next-selector-page .selector-workbench-kind{color:var(--game-hud-round-ink);opacity:.86;font-family:inherit;font-size:11px;line-height:1.3;font-weight:600;letter-spacing:0}
+.next-selector-page .selector-workbench-head .eyebrow,.next-selector-page .selector-workbench-kind{color:var(--game-hud-round-ink);opacity:.86;font-family:inherit;font-size:12px;line-height:1.35;font-weight:600;letter-spacing:0}
 .next-selector-page .selector-workbench-title{color:var(--game-hud-round-ink);font-size:clamp(18px,1.36vw,23px);font-weight:750;line-height:1.28;white-space:normal;overflow-wrap:anywhere}
 .next-selector-page .selector-workbench-icon{width:37px;height:37px;background:color-mix(in srgb,var(--game-paper) 22%,transparent);color:var(--game-hud-round-ink);border:1px solid color-mix(in srgb,var(--game-paper) 42%,transparent)}
 .next-selector-page .selector-workbench-icon path{fill:none;stroke:currentColor}
@@ -66,7 +66,7 @@
 .next-selector-page .selector-detail{background:none;box-shadow:none;padding:0;gap:12px;color:var(--game-paper-ink)}
 .next-selector-page .selector-detail p{color:var(--game-paper-ink);font-size:13px;line-height:1.65}
 .next-selector-page .selector-detail-figure{font-size:13px;color:var(--game-title);letter-spacing:.045em}
-.next-selector-page .selector-detail .eyebrow{color:var(--game-paper-muted);font-family:inherit;font-size:11px;line-height:1.2;font-weight:650;letter-spacing:0}
+.next-selector-page .selector-detail .eyebrow{color:var(--game-paper-muted);font-family:inherit;font-size:12px;line-height:1.35;font-weight:650;letter-spacing:0}
 .next-selector-page .selector-detail-meta{gap:7px}
 .next-selector-page .selector-detail-meta span{border:0;padding:6px 9px;border-radius:6px;background:var(--game-surface);color:var(--game-surface-ink);font-family:inherit;font-size:12px;line-height:1.3;font-weight:650;letter-spacing:0}
 .next-selector-page .selector-detail-note{color:var(--game-paper-muted)!important;font-size:11px!important}

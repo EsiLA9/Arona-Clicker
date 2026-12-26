@@ -38,8 +38,8 @@ export type RuntimeWorkbenchPort = Partial<Pick<AronaClickerRuntime, 'getRunning
 type IoKeys = 'registerParsedPack' | 'registerZipSource' | 'registerEditableArchive';
 type AdoptionKeys = 'applySavedConfiguration' | 'applyWorkspaceConfiguration' | 'preflightSavedConfiguration';
 type HostSource = {
-  readonly eventBus: Pick<EventBus, 'observe' | 'observeAny'>;
-  readonly devLog: Pick<DevLog, 'record' | 'export'>;
+  readonly eventBus: Pick<EventBus, 'observe' | 'observeAny'> & Partial<Pick<EventBus,'getObservationFailures'>>;
+  readonly devLog: Pick<DevLog, 'record' | 'export'> & Partial<Pick<DevLog,'readProblems'>>;
 };
 type OptionalHost = Partial<Pick<PackCatalogReadModel, typeof catalogKeys[number]> & Pick<PackCatalogCommands, typeof packKeys[number]>
   & Pick<AronaClickerRuntime, WorkbenchKeys | IoKeys | AdoptionKeys | 'workingCopies'> & RuntimeProgressPort>;
@@ -97,5 +97,19 @@ export function createRuntimeUiHost(source: RuntimeUiHostSource) {
     observe: (type, handler, options) => source.eventBus.observe(type, handler, options),
     observeAny: (handler, options) => source.eventBus.observeAny(handler, options),
   });
-  return Object.freeze({ packs, author, adoption, progress, files, events, get legacyAuthoringRetired() { return Boolean(source.legacyAuthoringRetired); } });
+  // Runtime changes its active GameInstance while this host remains mounted.
+  // Read only new problem rows; preserve the underlying bounded log/observation history.
+  let diagnosticOwner:HostSource['devLog']|undefined,through=0;
+  let lastFailure:ReturnType<EventBus['getObservationFailures']>[number]|undefined;
+  const diagnostics=()=>{
+    const log=source.devLog,changed=diagnosticOwner!==log;
+    if(changed){diagnosticOwner=log;through=0;}
+    const problems=log.readProblems?.(through);
+    through=problems?.through??through;
+    const failures=source.eventBus.getObservationFailures?.()??[];
+    const from=lastFailure?failures.indexOf(lastFailure)+1:0;
+    if(failures.length)lastFailure=failures[failures.length-1];
+    return {changed,entries:problems?.entries??[],failures:failures.slice(from)};
+  };
+  return Object.freeze({ packs, author, adoption, progress, files, events, diagnostics, get legacyAuthoringRetired() { return Boolean(source.legacyAuthoringRetired); } });
 }

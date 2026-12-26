@@ -55,6 +55,11 @@ export interface TripCardDef {
   readonly gain?: number;
   readonly effect?: TripEffectKind;
   readonly actions: readonly TripActionDef[];
+  /** Six attribute weights; optionally scale one non-energy numeric action by grade F…SSS. */
+  readonly rank?: {
+    readonly weights: readonly number[];
+    readonly scale?: {readonly actionIndex:number; readonly amounts:readonly number[]};
+  };
   readonly priority?: number;
   readonly speed?: number;
   /** Each declared source grants this same local card; no duplicate cards are created. */

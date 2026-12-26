@@ -268,7 +268,7 @@ describe('0572: controlled engine profile after isolated install', () => {
       installSyncHooks(meter, new Map());
       const fresh = await open(true);
       const plan = fresh.library.configuration();
-      expect(plan.order).toEqual(['base@1.0.3', 'gameplay-b@1.0.0']);
+      expect(plan.order).toEqual(['base@1.0.3', 'gameplay-b@1.0.1']);
       expect(await meter.phase('adopt', () => fresh.game.bootAdoptedSession())).toBe('new');
       assertInstalled(fresh, 'adopt');
       const official = fresh.game.registry;

@@ -12,6 +12,30 @@ afterEach(() => {
   localStorage.removeItem('acprogram.resume-advanced-editor');
 });
 
+it('opens the catalogue palette, resets back to it and never changes the game theme', () => {
+  const { controller, root, game } = app();
+  try {
+    const gameColor = controller.game.colorSystem.runtimeTheme().tokens.primary;
+    controller.editor.openStoryEditor(true);
+    const theme = controller.activeEditorTheme()!;
+    const check = () => {
+      controller.refreshTheme();
+      const vars = controller.themeSession.receipt(document.documentElement)?.plan?.vars;
+      for (const [token, hex] of Object.entries({
+        '--canvas':'#EAF1F6', '--panel':'#FFFFFF', '--panel-light':'#FFFFFF',
+        '--ink-on-panel':'#336C9E', '--ui-button-bg-active':'#E2F3FC',
+        '--muted-on-panel':'#536B81', '--line':'#D3DFE9',
+      })) expect(vars?.[token], token).toBe(css(literal(hex)));
+    };
+    check();
+    theme.selectDefinition({ tokens: { primary:'#7f1f67' } }, '其他配色');
+    theme.selectGroup(null);
+    check();
+    controller.closeEditorWorkspace();
+    expect(controller.game.colorSystem.runtimeTheme().tokens.primary).toBe(gameColor);
+  } finally { controller.destroy(); root.remove(); game.dispose(); }
+});
+
 it('restores the applied scene after leaving and restarting without persisting a preview', () => {
   const first = app();
   try {
@@ -36,7 +60,7 @@ it('restores the applied scene after leaving and restarting without persisting a
   } finally { next.controller.destroy(); next.root.remove(); next.game.dispose(); }
 });
 
-it('keeps the custom slot across group selection, failed changes and reset to opening theme', () => {
+it('keeps the custom slot across group selection, failed changes and reset to editor default', () => {
   const { controller, root, game } = app();
   try {
     const open = () => new EditorWorkspaceTheme(controller.game);

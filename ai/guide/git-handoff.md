@@ -6,21 +6,14 @@
 
 ## 本机日常
 
-以下用 PowerShell 7，在仓库根执行，每步遇错即停。先看暂存、未暂存及未跟踪文件。接收方也要检查忽略的本地资料，重要文件另存仓库外。
+以下命令在仓库根用 PowerShell 7 执行。失败时暂停依赖该结果的步骤，排查后继续。日常施工检查暂存、未暂存和未跟踪文件，只提交本次改动。接力前另查忽略文件，保护重要资料。
 
 ```powershell
 git status --short --branch
 git diff
 git diff --cached
-# 有改动先按归属提交，或暂存本地现场并记下 stash ID
-git stash push -u -m '临时保护接力前工作'  # 仅在确有改动时执行
-git stash list
-```
 
-暂存的工作不会进入 bundle。回到原工作目录后用 `git stash apply --index 'stash@{0}'` 恢复对应条目，确认编号、差异和冲突后再决定是否删除。施工前恢复需要交付的修改。
-
-```powershell
-git switch main
+if ((git branch --show-current) -ne 'main') { throw '核对当前工作目录与分支' }
 git add -p
 # 新文件用 git add -- 具体路径
 git diff --cached --check && git diff --cached --stat
@@ -29,6 +22,8 @@ git rev-parse HEAD
 ```
 
 ## 双向交接
+
+交接要求干净工作区。未提交内容不会进入 Bundle，先按归属处理。仅在获准暂存现场时使用 `git stash push -u`，记录确切条目与提交号。恢复前核对条目，再用 `git stash apply --index <记录的提交号>`，检查差异和冲突后决定是否清理。
 
 本机发出时先向云端核对上次保留的完整 HEAD。首次或缺失基线时发完整的 main 历史，用仓库外的新文件名，避免覆盖旧包。
 

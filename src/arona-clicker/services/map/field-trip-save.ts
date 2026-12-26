@@ -1,6 +1,7 @@
 import type { FieldTripDef } from '../../../data-services/contracts/field-trip';
 import type { FieldTripRun } from '../../contracts/map/field-trip';
-import { fieldTripExits } from '../../contracts/map/field-trip';
+import { fieldTripExits,fieldTripEffectText } from '../../contracts/map/field-trip';
+import {tripCardRank,tripRankedActions} from '../../contracts/map/field-trip-rank';
 import { normalSlot,partyCards,replacementChoices,sceneAt,targets } from './field-trip-hand';
 
 const whole=(v:unknown,lo=0,hi=Number.MAX_SAFE_INTEGER)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=lo&&v<=hi;
@@ -20,6 +21,7 @@ export function checkFieldTripSave(def:FieldTripDef,raw:unknown):FieldTripRun {
   valid(r.phase!=='won'||s.goal.kind==='end','end');r.sceneName=s.name;r.locationName=loc.name;r.objective=s.objective;valid(r.skin===s.skin,'scene.skin');
   valid(Array.isArray(r.party)&&r.party.length>0&&r.party.length<=3&&r.party.every(p=>p&&text(p.characterId)&&text(p.variantId)&&text(p.name))&&unique(r.party.map(p=>p.characterId)),'party');
   valid(r.party.every(p=>p.row==='front'||p.row==='back'),'party.row');
+  valid(r.party.every(p=>p.stats===undefined||Array.isArray(p.stats)&&p.stats.length===6&&p.stats.every(n=>whole(n))),'party.stats');
   valid(r.party.every(p=>p.cards===undefined||Array.isArray(p.cards)&&unique(p.cards)&&p.cards.every(id=>def.cards.some(c=>c.id===id&&c.kind!=='intent'))),'party.cards');
   valid(Array.isArray(r.actors)&&r.actors.length===r.party.length+s.units.length&&unique(r.actors.map(a=>a.id)),'actors');
   for(const a of r.actors){
@@ -40,6 +42,8 @@ export function checkFieldTripSave(def:FieldTripDef,raw:unknown):FieldTripRun {
         :s.units.find(u=>u.id===a.specId)?.cardIds?.includes(d.id);
       valid(eligible&&(normalSlot(r,a,c)?d.kind!=='skill':a.side==='party'&&d.kind==='skill')&&d.kind===c.kind&&d.cost===c.cost&&(d.gain??0)===c.gain,'hand.'+c.id+'.source/cost');
       valid(c.retarget===(d.target.retarget&&a.side==='party')&&c.priority===(d.priority??0)&&c.speed===(d.speed??a.speed),'hand.'+c.id+'.plan');
+      const stats=r.party.find(p=>a.side==='party'&&p.characterId===a.specId)?.stats??def.party.stats;
+      c.effectText=fieldTripEffectText(tripRankedActions(d,tripCardRank(d,stats).index),r.skin,a);
     }else valid(c.cost===0&&c.gain===(c.actionId==='@inactive'?0:1)&&c.retarget===false&&c.ownerId===c.targetId,'hand.wait');
     const allowed=d?targets(r,a,c.id,d):[a.id];
     valid(c.targetId&&allowed.includes(c.targetId)&&Array.isArray(c.targets)&&c.targets.length===allowed.length&&allowed.every(t=>c.targets.includes(t)),'hand.'+c.id+'.target');

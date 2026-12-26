@@ -13,7 +13,7 @@ interface SavesPagePort {
   modal:ModalManager;toast:ToastService;packConfiguration:Pick<PackConfigurationSession,'read'>;
   getCurrentSurfaceToken():UISurfaceToken;isSurfaceCurrent(surface:UISurfaceToken,mounted?:boolean):boolean;
   collectPresentation():ReturnType<SaveActionPorts['collectPresentation']>;acceptRestored(data:LoadedProgress):void;
-  resetTemporary():void;acceptReset():void;recordSuccess(message:string):void;render():void;
+  resetTemporary():void;acceptReset():void;recordSuccess(message:string):void;reportProblem?(error:unknown):void;render():void;
   decoratePortal(dialog:HTMLElement):void;bindDetailActions(target:HTMLElement):void;
 }
 /** Pending save/load ownership is stable across page repaints, but not across application adoption. */
@@ -44,7 +44,7 @@ saveActionPorts():SaveActionPorts {
     acceptRestored:data=>ctrl.port.acceptRestored(data),
     resetTemporary:()=>{ctrl.port.resetTemporary();},
     acceptReset:()=>ctrl.port.acceptReset(),
-    recordSuccess:message=>ctrl.port.recordSuccess(message),
+    recordSuccess:message=>ctrl.port.recordSuccess(message),reportProblem:error=>ctrl.port.reportProblem?.(error),
     render:()=>ctrl.port.render(),
     focusAfterRestore(){
       const doc=ctrl.port.root.ownerDocument;

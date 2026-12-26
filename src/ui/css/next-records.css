@@ -35,26 +35,27 @@
 .next-records .codex-color-id{display:none}
 .next-records .char-stats{margin:0}
 .next-records .next-records-empty,.next-records .next-records-note{font-size:12px;line-height:1.6;color:var(--game-paper-muted)}
-/* The existing collection data/navigation has a Next skin only when opened by the records page. */
+/* Specialized old collection controls may still consume the portal palette.
+   The common game modal now owns its own shell, including header/action inks. */
 .app-modal[data-next-page-portal] .modal-overlay {background:var(--game-scrim)}
-.app-modal[data-next-page-portal] .modal-panel {
+.app-modal[data-next-page-portal] .modal-panel:not(.game-modal-panel) {
   background:var(--game-paper);
   color:var(--game-paper-ink);
   border-color:var(--game-line);
   box-shadow:0 18px 52px var(--game-shadow);
   border-radius:12px;
 }
-.app-modal[data-next-page-portal] :is(.modal-head,.modal-body,.modal-foot) {
+.app-modal[data-next-page-portal] .modal-panel:not(.game-modal-panel) :is(.modal-head,.modal-body,.modal-foot) {
   color:var(--game-paper-ink);
   border-color:var(--game-line);
 }
-.app-modal[data-next-page-portal] :is(.modal-close,.switch-tab) {
+.app-modal[data-next-page-portal] :is(.modal-panel:not(.game-modal-panel) .modal-close,.switch-tab) {
   color:var(--game-surface-ink);
   background:var(--game-surface);
   border:1px solid var(--game-line);
   border-radius:8px;
 }
-.app-modal[data-next-page-portal] :is(.modal-close,.switch-tab):hover,
+.app-modal[data-next-page-portal] :is(.modal-panel:not(.game-modal-panel) .modal-close,.switch-tab):hover,
 html .app-modal[data-next-page-portal] .switch-tab.active {
   color:var(--game-active-ink);
   background:var(--game-active);

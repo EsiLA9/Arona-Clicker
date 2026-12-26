@@ -161,22 +161,23 @@ export class AreaMapController {
       const view = opened.success ? c.areaMap.getView(opened.mapId) : null;
       if (!view) { this.close(false); return; }
       openAreaMap(s, view, true);
+      this.syncObservedMaps();
     }
   }
 
-  /** Returns whether this refresh belongs to the map (even if it just closed). */
+  /** Update the watch list on navigation only. Fact observers can refresh during command delivery. */
   private syncObservedMaps(): void {
     const session = this.session;
     if (session && this.owns(session) && !this.ctrl.packInteractionBlocked()) this.ctrl.commands.observeAreaMapSession([...session.history.map(item => item.mapId), session.currentMapId]);
   }
 
+  /** Returns whether this refresh belongs to the map (even if it just closed). */
   refresh(force = false): boolean {
     const before = this.session;
     if (!before) return false;
     if (before.submitting) return true;
     this.beforeRender();
     if (!this.session) { this.ctrl.scheduleRender(); return true; }
-    this.syncObservedMaps();
     const s = this.session;
     const fingerprint = `${s.revision}:${s.selectedNodeId}:${s.submitting}:${this.allowed('attemptAreaTravel')}:${JSON.stringify(s.feedback)}:${JSON.stringify(this.ctrl.areaMap.getCollectedMapEntries())}`;
     if(this.nextMounted&&fingerprint===this.painted&&!force){
@@ -304,6 +305,7 @@ export class AreaMapController {
       const target = opened?.success ? this.ctrl.areaMap.getView(opened.mapId) : null;
       if (target) openAreaMap(s, target);
       else s.feedback = { mapId: s.currentMapId, nodeId: node.id, text: areaMapReason(opened && !opened.success ? opened.error : node.reason ?? 'Unavailable') };
+      this.syncObservedMaps();
     }
     this.refresh(true); this.ctrl.flushUIUpdates();
   }

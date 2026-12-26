@@ -52,8 +52,8 @@ export function commerceRejected(ctx: Labels, action: string, reason: string, pa
   return `未${action}：${commerceReason(reason)}${difference ? ' · ' + difference : ''}`;
 }
 
-export function commerceUnknown(operation: Pick<Extract<CommandOutcome<unknown>, { status: 'indeterminate' }>, 'operationId'>): string {
-  return `结算结果待核对，请勿重复提交（${operation.operationId}）`;
+export function commerceUnknown(_operation: Pick<Extract<CommandOutcome<unknown>, { status: 'indeterminate' }>, 'operationId'>): string {
+  return '结算结果待核对，请勿重复提交。';
 }
 
 export function actualCharges(ctx: Labels, rows: readonly { account: Account; debit: Amount }[]): string {

@@ -59,10 +59,10 @@ export function switchOwnedWorld(ownership:RuntimeOwnership,old:OwnedGame,proof:
         host.beginObservation();
         try {
           for (const warning of host.publishObservation(event)) {
-            preparedGame.devLog.record('世界线已切换，但通知失败', { source: 'init', level: 'warning', details: warning.message });
+            preparedGame.devLog.record('世界线已切换，但通知失败', { source: 'init', level: 'error', details: warning.message });
           }
         } catch (error) {
-          preparedGame.devLog.record('世界线已切换，但通知失败', { source: 'init', level: 'warning',
+          preparedGame.devLog.record('世界线已切换，但通知失败', { source: 'init', level: 'error',
             details: error instanceof Error ? error.message : String(error) });
         } finally { host.endObservation(); }
       }
@@ -88,13 +88,13 @@ export function switchOwnedWorld(ownership:RuntimeOwnership,old:OwnedGame,proof:
         ownership.setWriteBarrier(false);
         if (!exchanged && ownership.current === old && (wasPresenting || wasRunning)) {
           try { old.game.resumeAfterAuthoring(wasRunning); }
-          catch (error) { old.game.devLog.record('原局保留，但未能恢复时钟或演出', { source: 'init', level: 'warning',
+          catch (error) { old.game.devLog.record('原局保留，但未能恢复时钟或演出', { source: 'init', level: 'error',
             details: error instanceof Error ? error.message : String(error) }); }
         }
       }
       if (stillNeedsPresentation && nextSelection && !host.authorityLost() && !host.destroyed()) {
         try { ownership.current.game.resumeAfterAuthoring(wasRunning); }
-        catch (error) { ownership.current.game.devLog.record('世界线已切换，但演出恢复失败', { source: 'init', level: 'warning',
+        catch (error) { ownership.current.game.devLog.record('世界线已切换，但演出恢复失败', { source: 'init', level: 'error',
           details: error instanceof Error ? error.message : String(error) }); }
       }
     };

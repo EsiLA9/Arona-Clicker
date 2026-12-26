@@ -315,11 +315,16 @@ export class EditorNavigation {
     }, true, undefined, location);
   }
 
-  activateEditorBrowseInstance(id: string): boolean {
+  activateEditorBrowseInstance(id: string, focusType = false): boolean {
     if (this.port.workbench.transitionInProgress) return false;
     const browseId = id as BrowseInstanceId;
     const target = this.port.browseInstances.get(browseId);
     if (!target) return false;
+    // A tab opens even when its placement has temporarily disappeared (e.g.
+    // an author save is pending). The explicit path icon stays strict.
+    if (focusType && !this.port.packInteractionBlocked()) {
+      return this.locateWorkbenchInstance(browseId, 'type', true);
+    }
     if (this.port.browseInstances.activeId === browseId) return true;
     return this.transitionWorkbench((rollback, prepareLeave) => {
       const leaving = prepareLeave();
@@ -355,14 +360,14 @@ export class EditorNavigation {
     return this.port.workbench.activePlacement(ctx);
   }
 
-  locateWorkbenchInstance(id: BrowseInstanceId, destination: 'type' | 'path'): boolean {
+  locateWorkbenchInstance(id: BrowseInstanceId, destination: 'type' | 'path', allowMissing = false): boolean {
     const switching = this.port.browseInstances.activeId !== id;
     const origin = this.captureWorkbenchNavigation();
-    return this.commitEditorPlacement(switching ? id : undefined, () => this.activeEditorPlacement(destination), origin);
+    return this.commitEditorPlacement(switching ? id : undefined, () => this.activeEditorPlacement(destination), origin, allowMissing);
   }
 
   private prepareWorkbenchLocation(target: EditorWorkbenchPlacement | undefined, location: WorkbenchLocation,
-    rollback: (undo: () => void) => void): void {
+    rollback: (undo: () => void) => void, allowMissing = false): void {
     if (target) {
       const { type, resourceKey, placement, sourceKey } = target;
       const explorer = this.port.workbench.explorer;
@@ -380,13 +385,15 @@ export class EditorNavigation {
         explorer.reveal(type, resourceKey, column.revealedPlacement, sourceKey);
         return;
       }
+      if (allowMissing) explorer.restore(type, previous);
     }
+    if (allowMissing) return;
     location.missing = true;
     throw new Error('当前资源在该导航中没有可定位的位置。');
   }
 
   private commitEditorPlacement(activate: BrowseInstanceId | undefined, resolve: () => EditorWorkbenchPlacement | undefined,
-    origin: EditorLocation | undefined): boolean {
+    origin: EditorLocation | undefined, allowMissing = false): boolean {
     const shell = this.port.root.querySelector<HTMLElement>('[data-editor-workspace]');
     if (!shell || shell.dataset.editorWorkspaceTemporary === 'true' || this.port.packInteractionBlocked()) return false;
     const location: WorkbenchLocation = {};
@@ -400,8 +407,9 @@ export class EditorNavigation {
         });
         if (!opened.ok) throw new Error(opened.message);
       }
-      this.prepareWorkbenchLocation(resolve(), location, rollback);
+      this.prepareWorkbenchLocation(resolve(), location, rollback, allowMissing);
     }, !activate, undefined, location);
+    if (committed && allowMissing && !location.target) return true;
     const moved = committed && this.revealWorkbenchLocation(location);
     if (moved) this.rememberWorkbenchMove(origin, location);
     return moved;

@@ -29,6 +29,11 @@
    切勿在此写 var(--ac-*, …) —— 那层逻辑已收归主题树。 */
 :root {
    color-scheme: light;
+   /* Bundled Latin faces have no CJK glyphs. Explicit sans fallback also
+      protects the localized text in intentional monospaced roles. */
+   --font-cjk: "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC";
+   --font-ui: Manrope, var(--font-cjk), system-ui, sans-serif;
+   --font-mono: "DM Mono", Consolas, var(--font-cjk), monospace;
    --ink: #1e2a38;
    --ink-strong: color-mix(in srgb, #1e2a38, #000 18%);
    --muted: #64748b;
@@ -76,7 +81,7 @@ html {
 body {
    margin: 0;
    min-width: 320px;
-   font-family: Manrope, sans-serif;
+   font-family: var(--font-ui);
 }
 
 #app {
@@ -89,3 +94,4 @@ body {
 button {
    font: inherit;
 }
+:where(input, select, textarea) { font-family: inherit; }

@@ -5,7 +5,7 @@ import type { EditorResourceOpenRequest } from './editor-resource-request';
 import type { UIContext } from '../runtime/context';
 import { patchEditorDOM } from './editor-dom';
 import type { EditorExplorerType } from './editor-workbench';
-import type { EditorExplorerService, EditorExplorerStateSnapshot } from './editor-explorer-service';
+import { unfilteredExplorerState, type EditorExplorerService, type EditorExplorerStateSnapshot } from './editor-explorer-service';
 import { bindEditorDirectoryScrollbars, refreshEditorDirectoryScrollbars, renderEditorDirectoryScroll } from './editor-directory-scroll';
 import { projectEditorExplorerTree, renderEditorDirectoryTools, renderEditorExplorerSearch, renderEditorExplorerTree } from './editor-directory';
 import { createEditorWorkspaceColumn } from './editor-workspace-frame';
@@ -69,6 +69,8 @@ export interface ExplorerPane {
 }
 
 export interface EditorExplorerDescription {
+  /** Hide the filter/search surface without retiring its query/projection contract. */
+  treeOnly?: boolean;
   title: string;
   categories?: { value: string; options: readonly ExplorerOption[] };
   views?: { id: string; value: string; options: readonly ExplorerOption[]; actionPrefix?: string };
@@ -97,6 +99,7 @@ export interface EditorExplorerProvider {
 export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerType, spec: EditorExplorerDescription, state: EditorExplorerStateSnapshot, cacheFor?: (pane: string) => EditorExplorerStructureCache) {
   const e = ctx.escapeHtml;
   let revealedPlacement: string | undefined;
+  if (spec.treeOnly) state = unfilteredExplorerState(state);
   const select = (control: ExplorerSelect, name: string) => {
     const options = control.groups.flatMap(group => group.options);
     return `<label class="${name === 'source' ? 'editor-explorer-source' : ''}">${e(control.label)}
@@ -112,7 +115,9 @@ export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
   const views = spec.views;
   const selectedView = views?.options.find(option => option.value === views.value);
   const nextView = views?.options[(views.options.findIndex(option => option === selectedView) + 1) % views.options.length];
-  const titleActions = spec.categories && spec.categories.options.length > 1
+  const titleActions = spec.treeOnly
+    ? spec.panes.find(pane => !pane.hidden)?.tools
+    : spec.categories && spec.categories.options.length > 1
     ? `<select class="explorer-category" aria-label="浏览种类" data-editor-explorer-control="category">${spec.categories.options.map(option =>
       `<option value="${e(option.value)}"${option.value === spec.categories!.value ? ' selected' : ''}>${e(option.label)}</option>`).join('')}</select>`
     : views && selectedView && nextView ? `<div class="editor-explorer-view" role="group" aria-label="左栏视图">
@@ -153,6 +158,14 @@ export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
     const content = tree && pane.tree
       ? renderEditorExplorerTree(ctx, tree, tree.emptyReason === 'no-items' ? pane.tree.emptyMessage : pane.tree.noMatchMessage)
       : pane.list ?? '';
+    if (spec.treeOnly) {
+      return `<section class="editor-explorer-pane explorer-single" data-editor-explorer-pane="${e(pane.key)}" data-editor-key="single-pane"
+        aria-label="${e(pane.title)}"${pane.hidden ? ' hidden' : ''}>
+        ${pane.controls ?? ''}
+        ${renderEditorDirectoryScroll(ctx,pane.scrollKey,pane.listKey,pane.listClass ?? '',pane.navigationAttribute
+          ? `<nav ${pane.navigationAttribute} aria-label="${e(pane.title)}">${content}</nav>` : content)}
+      </section>`;
+    }
     if (spec.categories) {
       const source = spec.source && spec.source.groups.flatMap(g => g.options).length > 1 ? select(spec.source,'source') : '';
       const count = activeFacets.length + (source && spec.source?.value ? 1 : 0);
@@ -194,7 +207,7 @@ export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
   return { ...createEditorWorkspaceColumn(ctx, { key: 'editor-explorer', slot: 'left', title: spec.title, titleActions,
     leaveAction: spec.leaveAction, className: spec.className, bindingKey: `${type}-explorer`, workspaceOwner: 'editor-workbench',
     hostId: 'editor-explorer', themeScope: 'left.editor', scroll: 'content',
-    content: `<div class="editor-explorer-content ${spec.contentClass ?? ''}">${!spec.categories && spec.source ? select(spec.source, 'source') : ''}
+    content: `<div class="editor-explorer-content ${spec.contentClass ?? ''}"${spec.treeOnly ? ' data-editor-explorer-tree-only' : ''}>${!spec.treeOnly && !spec.categories && spec.source ? select(spec.source, 'source') : ''}
       ${spec.sourceWarning ? `<p class="editor-author-hint" role="status">${e(spec.sourceWarning)}</p>` : ''}${spec.loadNotice ? `<div class="editor-author-hint" data-editor-explorer-load-notice role="${spec.loadNotice.status === 'failed' ? 'alert' : 'status'}"><span>${e(spec.loadNotice.message)}</span>${spec.loadNotice.status === 'failed' ? '<button type="button" class="mini-action" data-editor-explorer-retry>重试</button>' : ''}</div>` : ''}${panes}</div>` }), revealedPlacement };
 }
 
@@ -237,7 +250,7 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
   provider: EditorExplorerProvider, pendingTitle?: string) {
   // Rail transitions commit the destination first. Explicit locate/open callers need the real nodes immediately.
   let description: EditorExplorerDescription = pendingTitle ? {
-    title: pendingTitle, className:provider.pending?.className, panes:[{tools:provider.pending?.tools,key:'pending',title:pendingTitle,scrollKey:'pending',listKey:'resource-list',
+    title: pendingTitle, treeOnly: true, className:provider.pending?.className, panes:[{tools:provider.pending?.tools,key:'pending',title:pendingTitle,scrollKey:'pending',listKey:'resource-list',
       tree:{positions:[],options:{},emptyMessage:'正在读取目录…',noMatchMessage:''}}],
   } : provider.describe();
   const structures = new Map<string, EditorExplorerStructureCache>();
@@ -374,9 +387,9 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
         return paneKey && key && tree ? cacheFor(paneKey).resolve(tree.positions).byKey.get(key) : undefined;
       },
       open: request => {
-        const pane = description.panes.find(pane => !pane.hidden && pane.tree?.semanticHits && pane.search
+        const pane = !description.treeOnly && description.panes.find(pane => !pane.hidden && pane.tree?.semanticHits && pane.search
           && cacheFor(pane.key).resolve(pane.tree.positions).byKey.has(request.placementKey ?? ''));
-        const channel = pane?.search?.channel;
+        const channel = pane ? pane.search?.channel : undefined;
         const query = channel && service.query(type, channel).trim();
         const scoped = channel && query ? { ...request, search: { query, channel } } : request;
         const opened = (provider.canOpen?.(scoped) ?? true) && (provider.openResource?.(scoped) ?? false);
@@ -404,6 +417,7 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
       if (!control) return;
       const paneKey = target.closest<HTMLElement>('[data-editor-explorer-pane]')?.dataset.editorExplorerPane;
       const pane = description.panes.find(candidate => candidate.key === paneKey);
+      if (description.treeOnly && control !== 'view') return;
       if (control === 'category' && description.categories) {
         const value = target.value;
         if (!description.categories.options.some(o => o.value === value)) return;

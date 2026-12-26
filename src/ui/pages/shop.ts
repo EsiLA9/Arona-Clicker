@@ -26,7 +26,7 @@ interface ShopPagePort {
   currentShop():ShopWorkspaceState|undefined;
   checkout:GameCommands['checkoutShop'];
   labels:ShopActionPort['labels'];
-  toast:ToastService['show'];
+  toast:ToastService['show'];reportProblem?(error:unknown):void;
   flush():void;
   leave():void;
   mounted():boolean;
@@ -49,7 +49,7 @@ export class ShopPageOwner {
     return {root:p.root,currentShop:p.currentShop,labels:p.labels,checkout:p.checkout,
       getShop:id=>p.read().shopService.getShop(id),
       availability:(shop,spot,entry)=>p.read().shopService.availability(shop,spot,entry),
-      toast:p.toast,requestRefresh:(ids,reason)=>this.request(ids,reason),flush:p.flush,leave:p.leave};
+      toast:p.toast,reportProblem:p.reportProblem,requestRefresh:(ids,reason)=>this.request(ids,reason),flush:p.flush,leave:p.leave};
   }
   get active():boolean{return !!this.port.currentShop();}
   open(spotId:string):void{openSpotShop(this.port.openHost(),spotId);}

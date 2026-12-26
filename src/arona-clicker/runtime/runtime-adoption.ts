@@ -6,14 +6,14 @@ import { isZipPicSrc, parsePicId } from '../../data-services/contracts/pic';
 import type { AdoptionIdentity } from '../../data-services/datapack/adoption-store';
 
 import type { SaveBasis, SaveCheckpoint, SaveClock, SessionBinding, SessionDomain } from '../contracts/runtime/save-checkpoint';
-import type { SaveData } from '../contracts/runtime/save-data';
+import type { ProgressPresentation } from '../contracts/runtime/progress-port';
 import type { CaptureCheckpointResult, CheckpointIssue } from './current-save-codec';
 import type { RestoreIntent } from './restore-plan';
 import type { AdoptionSource } from '../../data-services/datapack/adoption-store';
 import { createRegistryMapContentResolver } from '../services/map/registry-map-content-resolver';
 import { buildSessionRestoreBindings, readSelectedOrigins } from './session-restore-bindings';
 
-export type DetachedPresentation = Pick<SaveData, 'chatHistories'>;
+export type DetachedPresentation = ProgressPresentation;
 export type SessionBindingReader = (domain: SessionDomain, key: string) => SessionBinding | null;
 
 export interface BoundSaveProof {
@@ -58,13 +58,17 @@ export function progressIntegrity(checkpoint: SaveCheckpoint, presentation?: unk
 
 export function detachedPresentation(value: unknown): DetachedPresentation | undefined {
   if (!value || typeof value !== 'object') return undefined;
-  const { chatHistories } = value as DetachedPresentation;
-  if (chatHistories === undefined) return undefined;
-  if (!chatHistories || typeof chatHistories !== 'object' || Array.isArray(chatHistories)
-    || Object.values(chatHistories).some(events => !Array.isArray(events))) {
+  const { chatHistories,uiLocation } = value as DetachedPresentation;
+  if (chatHistories !== undefined && (!chatHistories || typeof chatHistories !== 'object' || Array.isArray(chatHistories)
+    || Object.values(chatHistories).some(events => !Array.isArray(events)))) {
     throw new Error('会话附属记录格式无效。');
   }
-  return { chatHistories: structuredClone(chatHistories) };
+  // The hint is presentation metadata, not a condition of valid game recovery.
+  const location=uiLocation && typeof uiLocation==='object' && !Array.isArray(uiLocation)
+    ? structuredClone(uiLocation) : undefined;
+  if(chatHistories===undefined&&location===undefined)return undefined;
+  return {...(chatHistories===undefined?{}:{chatHistories:structuredClone(chatHistories)}),
+    ...(location===undefined?{}:{uiLocation:location})};
 }
 
 export type BuildReport = ReturnType<typeof buildContent>['report'];

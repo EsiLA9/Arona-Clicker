@@ -12,8 +12,9 @@ beforeEach(()=>{localStorage.clear();vi.stubGlobal('crypto',webcrypto);vi.stubGl
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();localStorage.clear();});
 async function setup(formal:boolean){
   const product=createAppRuntimeWithLibrary(),game=product.game;
+  const database=new IDBFactory() as unknown as globalThis.IDBFactory;
   if(formal){
-    const store=IndexedDbPackSnapshotStore.openGameLibrary('0865-ui',new IDBFactory() as unknown as globalThis.IDBFactory);
+    const store=IndexedDbPackSnapshotStore.openGameLibrary('0865-ui',database);
     await product.library.restore(store);
     game.attachAdoptionStorage(store,async path=>'data:image/'+(path.endsWith('.png')?'png':'svg+xml')+';base64,'+(await readFile('.'+path)).toString('base64'));
     await game.bootAdoptedSession();
@@ -33,7 +34,7 @@ async function setup(formal:boolean){
     await vi.waitFor(()=>expect(q('[data-saves-count]').textContent).not.toBe('正在检查'),{timeout:5000});
   }
   const clean=()=>{ui.destroy();game.dispose();root.remove();};
-  return {ui,game,root,q,click,open,clean};
+  return {ui,game,root,q,click,open,clean,database};
 }
 
 it('one real saved record stays distinct from live progress and reacts to real automatic/manual writes',async()=>{
@@ -201,3 +202,145 @@ it.each(['load','reset'] as const)('replaces a formal session without sending ol
     expect(root.querySelector('.selector-shell')!==null).toBe(action==='reset');
   }finally{clean();}
 },60_000);
+
+it('manual save and load remember only the last accepted player page, target, student and history',async()=>{
+  const {ui,game,root,q,click,open,clean}=await setup(true);
+  const areaId='base:area:schale_main',spotId='base:spot:credit_printer';
+  const waitRoute=(kind:string)=>vi.waitFor(()=>expect(ui.committedWorkspaceRoute().kind).toBe(kind),{timeout:5000});
+  const saveAndReturn=async()=>{
+    await open();
+    const revision=(await game.inspectSavedProgress()).summary!.identity.saveRevision;
+    await vi.waitFor(()=>expect(q<HTMLButtonElement>('[data-saves-action="save"]').disabled).toBe(false));
+    click('[data-saves-action="save"]');
+    await vi.waitFor(async()=>expect((await game.inspectSavedProgress()).summary!.identity.saveRevision).toBeGreaterThan(revision),{timeout:5000});
+    await vi.waitFor(()=>expect(q<HTMLButtonElement>('[data-saves-action="save"]').disabled).toBe(false),{timeout:5000});
+    click('[data-service="game"]');
+    await vi.waitFor(()=>expect(root.querySelector('[data-next-saves-page]')).toBeNull(),{timeout:5000});
+  };
+  const load=async()=>{
+    await open();
+    await vi.waitFor(()=>expect(q<HTMLButtonElement>('[data-saves-action="load"]').disabled).toBe(false));
+    click('[data-saves-action="load"]');click('[data-modal-action="saves-confirm"]',document);
+    await vi.waitFor(()=>expect(root.querySelector('[data-next-saves-page]')).toBeNull(),{timeout:5000});
+  };
+  try{
+    const ownership=()=>[game.state.progressId,game.state.worldProgressId,game.state.activeInit,game.state.currentAreaId];
+    const owner=ownership();
+    // Actual in-column switch and save service: the saved location is the play
+    // surface beneath the service, never the "saves" page.
+    click('[data-next-area-right-tab="enh"]');await saveAndReturn();
+    click('[data-area-workspace-open]');await waitRoute('area');
+    await load();await waitRoute('game');
+    expect(ui.panelState.rightTab).toBe('enh');expect(ownership()).toEqual(owner);
+
+    click('[data-next-area-right-tab="spot"]');click('[data-area-workspace-open]');await waitRoute('area');
+    await saveAndReturn();
+    click('[data-area-workspace-leave]');await waitRoute('game');
+    await load();await waitRoute('area');
+    expect(ui.committedWorkspaceRoute()).toEqual({kind:'area',areaId});
+    expect(ui.panelState.nextAreaSpotId).toBeUndefined();
+
+    click('[data-next-spot-focus="'+spotId+'"]');await vi.waitFor(()=>expect(ui.panelState.nextAreaSpotId).toBe(spotId));
+    await saveAndReturn();
+    click('[data-next-spot-back]');click('[data-area-workspace-leave]');await waitRoute('game');
+    await load();await waitRoute('area');expect(ui.panelState.nextAreaSpotId).toBe(spotId);
+    click('[data-next-spot-back]');await waitRoute('area');
+    expect(ui.panelState.nextAreaSpotId).toBeUndefined();
+    click('[data-area-workspace-leave]');await waitRoute('game');
+
+    // A facility opened directly from the flow has a different back intent.
+    click('[data-next-spot-focus="'+spotId+'"]');await waitRoute('area');
+    await saveAndReturn();click('[data-next-spot-back]');await waitRoute('game');
+    await load();await waitRoute('area');expect(ui.panelState.nextAreaSpotId).toBe(spotId);
+    click('[data-next-spot-back]');await waitRoute('game');
+
+    // Ordinary recruitment then actual contact and training entry.
+    const recruit='base:spot:abydos_student_recruitment';
+    click('[data-next-spot-focus="'+recruit+'"]');click('[data-upgrade="'+recruit+'"]');
+    expect(game.state.roster?.Shiroko).toBeDefined();
+    click('[data-next-spot-back]');await waitRoute('game');
+    click('[data-area-workspace-open]');await waitRoute('area');
+    click('[data-workspace-navigation="contacts"]');await waitRoute('contacts');
+    click('[data-select-variant="Shiroko"]');
+    game.storyService.resetPlayback();ui.refreshChatPanel();
+    await saveAndReturn();
+    click('[data-contacts-workspace-leave]');await waitRoute('area');
+    await load();await waitRoute('contacts');
+    expect(ui.panelState.workspace).toMatchObject({type:'contacts',conversationVariantId:'Shiroko',selectedVariantId:'Shiroko'});
+    click('[data-next-character-inspect="Shiroko"]');await waitRoute('character');
+    click('[data-training-history-toggle]');
+    expect(q('[data-training-history-toggle]').getAttribute('aria-pressed')).toBe('true');
+    await saveAndReturn();
+    click('[data-character-workspace-leave]');await waitRoute('contacts');
+    await load();await waitRoute('character');
+    expect(q('[data-next-training-page]').dataset.characterVariant).toBe('Shiroko');
+    expect(q('[data-training-history-toggle]').getAttribute('aria-pressed')).toBe('true');
+    expect(q('.training-zoom').hidden).toBe(true); // no transient card preview is restored
+    expect(ownership()).toEqual(owner);
+    click('[data-character-workspace-leave]');await waitRoute('contacts');
+    expect(ui.panelState.workspace).toMatchObject({type:'contacts',selectedVariantId:'Shiroko'});
+    click('[data-contacts-workspace-leave]');await waitRoute('area');
+    // An obsolete/forged optional location never stops valid domain recovery.
+    const present=ui.collectSavePresentation(),memory=present.uiLocation as {page:string;area:Record<string,unknown>};
+    await game.persistProgress({...present,uiLocation:{...memory,page:'area',area:{...memory.area,mode:'area',focus:{kind:'spot',id:'missing'}}}});
+    await load();await waitRoute('game');expect(ownership()).toEqual(owner);
+    // A pre-feature presentation/store record has no UI metadata.
+    await game.persistProgress({chatHistories:{global:[]}});
+    await load();await waitRoute('game');
+    expect(ui.panelState.nextAreaSpotId).toBeUndefined();expect(ownership()).toEqual(owner);
+  }finally{clean();}
+},60_000);
+
+it('cold boot restores the verified contact/character position before the first player mount',async()=>{
+  const {ui,game,root,q,click,database,clean}=await setup(true);
+  let cold:ReturnType<typeof createAppRuntimeWithLibrary>['game']|undefined,controller:UIController|undefined;
+  let coldRoot:HTMLElement|undefined;
+  try{
+    const recruit='base:spot:abydos_student_recruitment';
+    click('[data-next-spot-focus="'+recruit+'"]');click('[data-upgrade="'+recruit+'"]');
+    click('[data-next-spot-back]');click('[data-workspace-navigation="contacts"]');
+    click('[data-select-variant="Shiroko"]');game.storyService.resetPlayback();ui.refreshChatPanel();
+    click('[data-next-character-inspect="Shiroko"]');click('[data-training-history-toggle]');
+    expect(q('[data-next-training-page]')).toBeTruthy();
+    const owner=game.state.worldProgressId;
+    // This is the exact collection used by main.ts's 30s / visibility saves.
+    await game.persistProgress(ui.collectSavePresentation());
+    clean();
+    const reopened=createAppRuntimeWithLibrary();cold=reopened.game;
+    const store=IndexedDbPackSnapshotStore.openGameLibrary('0865-ui',database);
+    await reopened.library.restore(store);cold.attachAdoptionStorage(store);
+    expect(await cold.bootAdoptedSession()).toBe('restored');
+    expect(cold.state.worldProgressId).toBe(owner);
+    coldRoot=document.body.appendChild(document.createElement('main'));
+    controller=new UIController(cold,coldRoot,undefined,reopened.configuration);
+    expect(controller.mount(cold.consumeBootPresentation())).toBe(true);
+    expect(controller.committedWorkspaceRoute()).toEqual({kind:'character',variantId:'Shiroko'});
+    expect(coldRoot.querySelector('[data-training-history-toggle]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(coldRoot.querySelector('[data-saves-action]')).toBeNull();
+  }finally{controller?.destroy();cold?.dispose();coldRoot?.remove();if(root.isConnected)clean();}
+},60_000);
+
+it('retains an active confirmation on settled fact refresh, retires it only on accepted page change',async()=>{
+  const {ui,game,root,q,click,open,clean}=await setup(true);
+  try{
+    await open();
+    const load=vi.spyOn(game,'restoreProgress');
+    click('[data-saves-action="load"]');
+    const modal=q<HTMLElement>('.game-modal-panel',document.body);
+    expect(modal.closest('[data-next-page-portal]')).not.toBeNull();
+    const confirm=q<HTMLButtonElement>('[data-modal-action="saves-confirm"]',modal);
+    ui.refreshLight();ui.render();
+    expect(modal.isConnected).toBe(true);
+    expect(load).not.toHaveBeenCalled();
+    expect(ui.navigateToService('game')).toBe(true);ui.render();
+    expect(modal.isConnected).toBe(false);
+    confirm.click();expect(load).not.toHaveBeenCalled();
+    // Actual game issue and normal receipt use different surfaces.
+    ui.toast.show('升级完成','success');
+    game.devLog.record('测试的自动保存异常',{level:'error',source:'save',details:'INTERNAL-ID'});
+    ui.refreshLight();
+    expect(q('.toast-layer--broadcast',document.body).textContent).toContain('升级完成');
+    expect(q('.toast-layer--broadcast',document.body).textContent).not.toContain('INTERNAL-ID');
+    expect(q('.toast-layer--debug',document.body).textContent).toContain('INTERNAL-ID');
+  }finally{clean();}
+});

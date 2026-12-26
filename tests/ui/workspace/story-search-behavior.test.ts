@@ -31,7 +31,7 @@ it('separates exact reference fields from display text and keeps equal resource 
   expect(naviResults(rows, 'story', 'ref:' + reference).map(row => row.source)).toEqual(['pack:a']);
 });
 
-it('cycles live authored Story matches on repeated row clicks, returns through the same toast, and invalidates after editing or clearing', async () => {
+it('cycles live authored Story matches via the retained request contract and invalidates after editing', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
   const store = { load: async () => null, save: async () => {}, clear: async () => {},
     loadWorkingCopies: async () => [], saveWorkingCopy: async () => {} };
@@ -68,51 +68,34 @@ it('cycles live authored Story matches on repeated row clicks, returns through t
     ctrl.enterInit('base:init:schale_office');
     ctrl.editor.openStoryEditor(true);
     const controller = ctrl;
-    const sourceControl = await vi.waitFor(() => {
-      const select = root.querySelector<HTMLSelectElement>('[data-editor-explorer-control="source"]');
-      expect(select).not.toBeNull();
-      return select!;
+    await vi.waitFor(() => expect(root.querySelector('[data-editor-explorer-tree-only] .editor-directory-tree')).toBeTruthy());
+    expect(root.querySelector('[data-editor-explorer-control="source"],[data-editor-explorer-query]')).toBeNull();
+    const service = controller.editor.workbench.explorer;
+    const type = (value: string) => service.setQuery('story','stories',value);
+    const openResult = () => controller.editor.storyEditor.openResourceRequest({
+      origin: 'explorer-placement',
+      resource: { providerKey:'story',kind:'story',id:story.id,resourceKey:JSON.stringify(['story',story.id,'pack:'+edit.id]) },
+      sourceKey:'pack:'+edit.id,search:{channel:'stories',query:needle},
     });
-    sourceControl.value = `pack:${edit.id}`;
-    sourceControl.dispatchEvent(new Event('change', { bubbles: true }));
-
-    const search = () => root.querySelector<HTMLInputElement>('[data-editor-explorer-query="stories"]')!;
-    const type = (value: string) => {
-      const field = search();
-      field.value = value;
-      field.dispatchEvent(new Event('input', { bubbles: true }));
-    };
-    const control = () => [...root.querySelectorAll<HTMLButtonElement>('[data-editor-placement-select]')].find(button =>
-      button.closest('li')?.getAttribute('data-editor-highlight-resource') === JSON.stringify(['story', story.id, 'pack:' + edit.id]));
     const current = () => root.querySelector<HTMLElement>('[data-story-search-current]');
     type(needle);
-    await vi.waitFor(() => expect(control()).toBeTruthy());
-    search().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    expect(root.querySelector('[data-editor-search-history]')?.textContent).toContain(needle);
-    const toast = vi.spyOn(controller.toast, 'show');
-    control()!.click();
+    service.rememberQuery('story','stories');
+    expect(service.snapshot('story').recentQueries?.stories).toContain(needle);
+    expect(openResult()).toBe(true);
     await vi.waitFor(() => expect(current()?.dataset.storySearchNode).toBe(first.id));
     const tab = controller.editor.browseInstances.active!.id;
-    const keyedRow = control()!.closest('li');
-    control()!.click();
+    expect(openResult()).toBe(true);
     await vi.waitFor(() => expect(current()?.dataset.storySearchNode).toBe(second.id));
     expect(controller.editor.browseInstances.active?.id).toBe(tab);
-    expect(control()?.closest('li')).toBe(keyedRow);
-    control()!.click();
+    expect(openResult()).toBe(true);
     await vi.waitFor(() => expect(current()?.dataset.storySearchNode).toBe(first.id));
-    expect(toast.mock.calls.filter(([label]) => String(label).includes('回到第一处'))).toHaveLength(1);
 
     await update([third.id]);
-    await vi.waitFor(() => expect(control()?.closest('li')?.querySelector('[data-editor-search-hit-count]')?.textContent).toContain('1'));
-    control()!.click();
+    expect(openResult()).toBe(true);
     await vi.waitFor(() => expect(current()?.dataset.storySearchNode).toBe(third.id));
-    type('快速不存在');
     type('');
-    await vi.waitFor(() => expect(root.querySelector('[data-story-search-current]')).toBeNull());
-    const history = root.querySelector<HTMLSelectElement>('[data-editor-search-history]')!;
-    history.value = needle;
-    history.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(search().value).toBe(needle);
+    expect(service.query('story','stories')).toBe('');
+    expect(root.querySelector('[data-editor-search-history]')).toBeNull();
     expect(root.querySelectorAll('.editor-directory-scroll-body')).toHaveLength(1);
   } finally {
     ctrl?.destroy(); game.dispose(); root.remove();

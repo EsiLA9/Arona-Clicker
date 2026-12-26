@@ -20,14 +20,12 @@ import type {ToastService} from '../components/shared/toast';
 
 import type {WorkbenchContentRuntime} from '../workspace/pack-working-files';
 import type {SurfaceStyleLoader} from '../utilities/surface-styles';
-import type {AppearanceRuntime} from '../workspace/appearance-runtime';
 interface EditorVisitPort {
   state:PanelState;root:HTMLElement;game:RuntimeUiReadModel;host:Pick<ReturnType<typeof createRuntimeUiHost>,'packs'|'author'|'adoption'>;
   commands:Pick<GameCommands,'acquireWorkspaceAuthoring'|'popEphemeralTheme'>;packConfiguration:PackConfigurationSession;modal:ModalManager;toast:ToastService;
   editor:Pick<EditorApplication,'workbench'|'storyEditor'|'editorNavigation'|'editorView'|'authorSources'|'releaseSources'|'hasUnsubmittedAuthorInput'|'packHasLocalInput'>;
   navigation:Pick<ApplicationNavigation,'stageNavigation'|'installWorkspaceRoute'|'navigateToService'|'enterWorkspaceRoute'>;
   owner():string;
-  entryTheme():ReturnType<AppearanceRuntime['themeSession']['readScene']>;
   loadSurfaceStyles?:SurfaceStyleLoader;alive():boolean;packInteractionBlocked():boolean;authorRuntime():WorkbenchContentRuntime|undefined;
   reconcileSources():void;render():void;stopStarted():void;resetProjection():void;clearInitSelection():void;
 }
@@ -79,8 +77,7 @@ export class EditorVisit {
       this.port.state.workspaceNavigation = replaceWorkspaceNavigation(navigation, route);
     } else {
       const returnTo = captureEditorReturn(this.editorReturnActions());
-      const entryTheme = this.port.entryTheme();
-      const theme = new EditorWorkspaceTheme(this.port.game, entryTheme.definition, entryTheme.override);
+      const theme = new EditorWorkspaceTheme(this.port.game);
       if (deferCleanup) this.port.navigation.installWorkspaceRoute(route);
       else this.port.navigation.enterWorkspaceRoute(route);
       if (!this.port.editor.workbench.enter({ theme, returnTo })) return false;

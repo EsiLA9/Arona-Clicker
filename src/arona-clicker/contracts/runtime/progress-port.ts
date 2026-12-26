@@ -25,8 +25,11 @@ export interface SavedProgressInspection{
   readonly changedDuringRead?:boolean;
   readonly lastSaveError?:string;
 }
+/** Detached view hints belong to the same verified progress revision, never
+ * the player's domain state. UI consumers validate their own optional hint. */
+export type ProgressPresentation=Pick<SaveData,'chatHistories'> & {readonly uiLocation?:unknown};
 export interface RestoredProgressReceipt {
-  readonly presentation?:Pick<SaveData,'chatHistories'>;
+  readonly presentation?:ProgressPresentation;
   readonly holds:readonly {readonly domain:SessionDomain;readonly reason:'missing-content'|'changed-content'}[];
 }
 /** The one adopted progress slot, exposed separately from game commands. */
@@ -34,7 +37,7 @@ export interface RuntimeProgressPort {
   readonly hasPersistentSession:boolean;
   inspectSavedProgress():Promise<SavedProgressInspection>;
   onSavedProgressChange(observer:()=>void):()=>void;
-  persistProgress(presented?:Pick<SaveData,'chatHistories'>):Promise<void>;
+  persistProgress(presented?:ProgressPresentation):Promise<void>;
   restoreProgress(selected?:DurableHead):Promise<RestoredProgressReceipt>;
   resetSavedProgress(selected?:DurableHead):Promise<void>;
 }

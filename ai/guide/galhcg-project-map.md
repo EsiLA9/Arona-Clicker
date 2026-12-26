@@ -19,9 +19,9 @@ GALHCG 为开发者和 Agent 提供共享的工程知识与源码导航。当前
 
 ## 识别项目
 
-- GALHCG 显示名为 **AronaClicker**，本机登记 ID 为 `aronaclicker`，登记根是实际的 `ACProgram` 仓库目录。开始新调查时用真实绝对工作目录调用 `graph_project(workspace_path=...)`，核对返回的根，后续显式传实际返回的 `project_id`。跨工作树或客户端时重新核对登记。
-- 旧项目图已经退役。若返回 `unregistered_workspace`，检查工作目录、服务连接和新库登记。若返回 `unknown_project`，重新用工作目录识别项目。工具缺失、未登记或图暂无覆盖时，沿 [[ai/guide/task-read-set-routing]] 进入 Wiki、领域包和当前源码，并说明具体缺口。
-- 需要在新环境接入时，在接入授权范围内使用 GALHCG 安装环境的 `project-preview-mcp project list` 和 `project-preview-mcp project add --id aronaclicker --root '<ACProgram 绝对路径>' --name AronaClicker` 检查和登记。MCP 客户端通过 stdio 运行该安装环境的 `project-preview-mcp`。CLI、MCP 和审阅台使用同一数据目录，默认是 `~/.galhcg-codegraph`，显式配置时核对 `--data-dir` 或 `GALHCG_DATA_DIR`。已能匹配项目时沿用该登记。
+- GALHCG 显示名为 **AronaClicker**，本机登记 ID 为 `aronaclicker`。首次查图或工作目录变化时用真实绝对工作目录调用 `graph_project(workspace_path=...)`，核对返回的根，后续显式传实际返回的 `project_id`。跨工作树或客户端时重新核对登记。
+- 若返回 `unregistered_workspace`，检查工作目录、服务连接和新库登记。若返回 `unknown_project`，重新用工作目录识别项目。工具缺失、未登记或图暂无覆盖时，沿 [[ai/guide/task-read-set-routing]] 进入 Wiki、领域包和当前源码，缺口影响结论时说明。
+- 需要在新环境接入时，在接入授权范围内使用 GALHCG 安装环境的 `project-preview-mcp project list` 和 `project-preview-mcp project add --id aronaclicker --root '<AronaClicker 绝对路径>' --name AronaClicker` 检查和登记。MCP 客户端通过 stdio 运行该安装环境的 `project-preview-mcp`。CLI、MCP 和审阅台使用同一数据目录，默认是 `~/.galhcg-codegraph`，显式配置时核对 `--data-dir` 或 `GALHCG_DATA_DIR`。已能匹配项目时沿用该登记。
 
 ## 从问题查到源码
 

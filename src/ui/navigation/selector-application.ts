@@ -158,9 +158,8 @@ export function bindDetailActions(ctrl: SelectorApplicationPort): void {
       }
       if (result.replayed) return;
       const init = ctrl.game.world.inits.get(result.result.initId);
-      const warning = result.notificationWarnings.length ? ' · 部分表现未送达，交易已入账' : '';
       ctrl.toast.show(escapeHtml(`已解锁世界线 ${init?.name ?? result.result.initId} · `
-        + commerceLedgerFeedback(ctx, result.result.ledger) + warning), 'success');
+        + commerceLedgerFeedback(ctx, result.result.ledger)), 'success');
       // 解锁后局部刷新：仅同步该节点；若它正被选中则同步刷新工作台 CTA
       ctrl.selectorPage.refreshInitNode(initId);
       if (ctrl.selectorPage.selectedNode?.kind === 'init' && ctrl.selectorPage.selectedNode.entityId === initId) {
@@ -189,7 +188,7 @@ export function bindGlobalEnhancementDetailActions(ctrl: SelectorApplicationPort
       const enh = ctrl.game.registry.enhancements.get(result.result.enhancementId);
       ctrl.toast.show(escapeHtml(`已获得全局强化 ${enh?.name ?? result.result.enhancementId} · 实付 `
         + actualCharges(createUIContext(ctrl.game), result.result.payment)
-        + (result.notificationWarnings.length ? '；部分表现未显示' : '')), 'success');
+        ), 'success');
       ctrl.selectorPage.refreshEnhNode(enhId);
       if (ctrl.selectorPage.selectedNode?.kind === 'global-enh' && ctrl.selectorPage.selectedNode.entityId === enhId) {
         ctrl.selectorPage.refreshWorkbench();

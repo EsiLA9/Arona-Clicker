@@ -75,7 +75,7 @@ html[data-theme-next] .panel-tabs-region:has(> [data-next-decoration='["@stroke"
    padding: 6px 14px;
    background: transparent;
    color: var(--muted-on-panel);
-   font: 500 11px '方正兰亭圆简体_中粗', monospace;
+   font: 500 11px '方正兰亭圆简体_中粗', var(--font-ui);
    letter-spacing: .04em;
    cursor: pointer;
    border-radius: 9px;

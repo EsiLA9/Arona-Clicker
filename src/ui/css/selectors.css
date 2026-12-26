@@ -56,7 +56,7 @@
    background: color-mix(in srgb, var(--theme-node-panel, var(--panel)) 92%, transparent);
    box-shadow: var(--panel-shadow);
    color: var(--ink-on-panel, var(--ink));
-   font: 600 12px Manrope, '方正兰亭圆简体_中', sans-serif;
+   font: 600 12px Manrope, '方正兰亭圆简体_中', var(--font-cjk), sans-serif;
    cursor: pointer;
    transition: border-color .15s, background-color .15s, color .15s;
 }
@@ -88,7 +88,7 @@
    background: color-mix(in srgb, var(--theme-node-panel, var(--panel)) 92%, transparent);
    box-shadow: var(--panel-shadow);
    color: var(--muted-on-panel, var(--muted));
-   font: 500 9px 'DM Mono', monospace;
+   font: 500 9px var(--font-mono);
    letter-spacing: .06em;
    pointer-events: auto;
 }
@@ -118,7 +118,7 @@
    border-radius: 999px;
    background: transparent;
    color: var(--muted-on-panel, var(--muted));
-   font: 500 9px 'DM Mono', monospace;
+   font: 500 9px var(--font-mono);
    letter-spacing: .06em;
    cursor: pointer;
 }
@@ -351,7 +351,7 @@
 
 .selector-node-glyph {
    fill: var(--orange, #d9922f);
-   font: 700 22px 'DM Mono', monospace;
+   font: 700 22px var(--font-mono);
    opacity: 0;
    pointer-events: none;
    user-select: none;
@@ -359,7 +359,7 @@
 
 .selector-node-label {
    fill: currentColor;
-   font-family: Manrope, '方正兰亭圆简体_中', sans-serif;
+   font-family: Manrope, '方正兰亭圆简体_中', var(--font-cjk), sans-serif;
    font-size: 12px;
    font-weight: 600;
    stroke: none;
@@ -564,7 +564,7 @@
 .selector-workbench-title {
    overflow: hidden;
    color: var(--ink-on-panel, var(--ink));
-   font-family: Manrope, '方正兰亭圆简体_中', sans-serif;
+   font-family: Manrope, '方正兰亭圆简体_中', var(--font-cjk), sans-serif;
    font-size: 16px;
    font-weight: 700;
    letter-spacing: -.01em;
@@ -574,7 +574,7 @@
 
 .selector-workbench-kind {
    color: var(--muted-on-panel, var(--muted));
-   font: 500 8px 'DM Mono', monospace;
+   font: 500 8px var(--font-mono);
    letter-spacing: .1em;
 }
 
@@ -586,7 +586,7 @@
    border: 1px solid var(--theme-node-line, var(--line));
    border-radius: 999px;
    color: var(--muted-on-panel, var(--muted));
-   font: 500 8px 'DM Mono', monospace;
+   font: 500 8px var(--font-mono);
    letter-spacing: .06em;
    text-overflow: ellipsis;
    white-space: nowrap;
@@ -659,13 +659,13 @@
 
 .selector-detail-figure {
    color: var(--theme-node-primary, var(--cyan));
-   font: 500 12px 'DM Mono', monospace;
+   font: 500 12px var(--font-mono);
    letter-spacing: .1em;
 }
 
 .selector-detail h2 {
    margin: 0;
-   font-family: '方正兰亭圆简体_中', sans-serif;
+   font-family: '方正兰亭圆简体_中', var(--font-cjk), sans-serif;
    font-size: clamp(22px, 2vw, 30px);
    letter-spacing: -.045em;
    line-height: 1.15;
@@ -689,7 +689,7 @@
    border: 1px solid var(--theme-node-line, var(--line));
    border-radius: 6px;
    color: var(--muted-on-panel, var(--muted));
-   font: 500 9px 'DM Mono', monospace;
+   font: 500 9px var(--font-mono);
    letter-spacing: .06em;
 }
 
@@ -706,7 +706,7 @@
 
 .selector-detail-lock {
    color: var(--muted-on-panel, var(--muted));
-   font: 500 10px 'DM Mono', monospace;
+   font: 500 10px var(--font-mono);
    letter-spacing: .08em;
 }
 

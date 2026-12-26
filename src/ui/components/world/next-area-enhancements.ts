@@ -175,7 +175,7 @@ export function renderNextEnhancementManager(ctx:UIContext):string{
         ...(entry.areaTransitNetworks??[]).map(network=>`${network.name} · ${network.areaIds.map(id=>ctx.nameOf('area',id)).join('、')}`),
       ];
     });
-    return `<article class="next-enhancement-overview-row"><div><strong>${e(source)}</strong><small>${e(instance.packId.split(':').at(-1)??instance.packId)} · ${instance.activeEntryIds.length} 项生效</small>${lines.length?`<ul>${lines.map(line=>`<li>${e(line)}</li>`).join('')}</ul>`:''}</div><span class="next-enhancement-active">生效中</span></article>`;
+    return `<article class="next-enhancement-overview-row"><div><strong>${e(source)}</strong><small>${instance.activeEntryIds.length} 项生效</small>${lines.length?`<ul>${lines.map(line=>`<li>${e(line)}</li>`).join('')}</ul>`:''}</div><span class="next-enhancement-active">生效中</span></article>`;
   }).join('');
   return `<div class="next-enhancement-overview"><section><h3>已获得强化 · ${owned.length}</h3><p>包含本轮所有区域和设施的强化。移除可撤回强化后，其持续效果不再生效。</p>${ownedRows||'<p>本轮尚未获得区域或设施强化。</p>'}</section><section><h3>当前生效效果 · ${ctx.view.activeAffectors.length}</h3>${active||'<p>当前没有生效中的附加效果。</p>'}</section></div>`;
 }

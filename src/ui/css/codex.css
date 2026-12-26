@@ -16,7 +16,7 @@
 
 .coll-summary strong {
    color: var(--cyan);
-   font: 700 16px 'DM Mono', monospace;
+   font: 700 16px var(--font-mono);
 }
 
 .coll-tree {
@@ -47,13 +47,13 @@
 .coll-pool-head .index {
    margin-left: auto;
    color: var(--muted-on-panel-light);
-   font: 10px 'DM Mono', monospace;
+   font: 10px var(--font-mono);
 }
 
 .coll-gate {
    border: 1px solid var(--line);
    padding: 2px 8px;
-   font: 500 9px 'DM Mono', monospace;
+   font: 500 9px var(--font-mono);
    letter-spacing: .06em;
    border-radius: 8px;
    color: var(--muted-on-panel-light);
@@ -97,7 +97,7 @@
    width: 16px;
    height: 16px;
    border-radius: 50%;
-   font: 700 9px 'DM Mono', monospace;
+   font: 700 9px var(--font-mono);
 }
 
 .coll-entry.is-done .coll-mark {
@@ -120,12 +120,12 @@
 
 .coll-meta {
    color: var(--muted-on-panel-light);
-   font: 9px 'DM Mono', monospace;
+   font: 9px var(--font-mono);
 }
 
 .coll-count {
    color: var(--cyan);
-   font: 500 10px 'DM Mono', monospace;
+   font: 500 10px var(--font-mono);
 }
 
 .coll-count.coll-new {
@@ -147,7 +147,7 @@
    color: var(--muted-on-panel-light);
    margin: 0 0 6px;
    text-transform: uppercase;
-   font-family: 'DM Mono', monospace;
+   font-family: var(--font-mono);
 }
 
 .codex-section-hint {
@@ -215,7 +215,7 @@
 
 .codex-color-id {
    color: var(--muted-on-panel-light);
-   font: 9px 'DM Mono', monospace;
+   font: 9px var(--font-mono);
 }
 
 .codex-badges {
@@ -274,7 +274,7 @@
 }
 
 .codex-chip-label {
-   font: 9px 'DM Mono', monospace;
+   font: 9px var(--font-mono);
    color: var(--muted-on-panel-light);
    letter-spacing: .04em;
 }

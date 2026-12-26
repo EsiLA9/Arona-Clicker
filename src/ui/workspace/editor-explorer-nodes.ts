@@ -27,7 +27,7 @@ export interface EditorExplorerNodeAction {
 export interface EditorExplorerNode {
   readonly placementKey: string;
   readonly parentKey?: string;
-  readonly folder?: { readonly mount?: 'on-expand'; readonly toggleIconType?: string };
+  readonly folder?: { readonly mount?: 'on-expand'; readonly iconKind?: string };
   readonly resource?: EditorResourceRef;
   readonly resourceActionLabel?: string;
   readonly openDisabledReason?: string;

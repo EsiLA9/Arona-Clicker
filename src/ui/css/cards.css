@@ -74,7 +74,7 @@
 .mini-status {
    color: var(--card-accent);
    font-size: 0.7em;
-   font-family: 'DM Mono','方正兰亭圆简体';
+   font-family: 'DM Mono','方正兰亭圆简体', var(--font-ui);
    letter-spacing: .04em;
    white-space: nowrap;
    flex-shrink: 0;
@@ -101,7 +101,7 @@ html[data-theme-next] .mini-card > p {
 
 .mini-yield {
    color: var(--card-accent);
-   font: 500 10px 'DM Mono', monospace;
+   font: 500 10px var(--font-mono);
 }
 
 /* 旧按钮规则保留兼容（新卡片统一走 .mini-action） */
@@ -216,7 +216,7 @@ html[data-theme-next] .mini-action:not([data-ui-host-intent="mini-action"]):disa
 
 .inventory-list li b {
    color: var(--cyan);
-   font: 500 12px 'DM Mono', monospace;
+   font: 500 12px var(--font-mono);
 }
 
 .inventory-list .empty {
@@ -266,7 +266,7 @@ html[data-theme-next] .mini-action:not([data-ui-host-intent="mini-action"]):disa
 
 .trace-value {
    color: var(--lime);
-   font: 10px 'DM Mono', monospace;
+   font: 10px var(--font-mono);
 }
 
 .trace-empty {
@@ -297,7 +297,7 @@ html[data-theme-next] .mini-action:not([data-ui-host-intent="mini-action"]):disa
    display: block;
    margin-top: 6px;
    color: var(--muted-on-panel);
-   font: 9px 'DM Mono', monospace;
+   font: 9px var(--font-mono);
    font-weight: 400;
 }
 
@@ -367,7 +367,7 @@ html[data-theme-next] .mini-action:not([data-ui-host-intent="mini-action"]):disa
    gap: 6px;
    margin-bottom: 4px;
    color: var(--cyan);
-   font: 9px 'DM Mono', monospace;
+   font: 9px var(--font-mono);
 }
 
 .log-meta b {
@@ -402,7 +402,7 @@ html[data-theme-next] .mini-action:not([data-ui-host-intent="mini-action"]):disa
    justify-content: space-between;
    margin-top: 20px;
    color: var(--muted);
-   font: 9px 'DM Mono', monospace;
+   font: 9px var(--font-mono);
    letter-spacing: .08em;
 }
 

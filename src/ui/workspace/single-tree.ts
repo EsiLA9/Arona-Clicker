@@ -1,5 +1,5 @@
 import type { EditorExplorerDescription, ExplorerPane } from './editor-explorer-column';
-import type { EditorExplorerStateSnapshot } from './editor-explorer-service';
+import { unfilteredExplorerState, type EditorExplorerStateSnapshot } from './editor-explorer-service';
 import type { EditorExplorerNode } from './editor-explorer-nodes';
 import type { EntitySection } from './entity-routes';
 
@@ -12,6 +12,7 @@ const primary: Partial<Record<EntitySection,string>> = {
 export function singleTree(type: EntitySection, state: EditorExplorerStateSnapshot,
   extra: { pane: ExplorerPane; choices: {value: string; label: string}[] },
   base?: EditorExplorerDescription): EditorExplorerDescription {
+  state = unfilteredExplorerState(state);
   const main = base?.panes[0];
   const sender = base?.panes.find(p => p.key === 'sidebar-senders');
   const options = [{value:'',label:'全部'}];
@@ -19,7 +20,7 @@ export function singleTree(type: EntitySection, state: EditorExplorerStateSnapsh
   if (type === 'story') options.push({value:'stories',label:'Story'}, {value:'entries',label:'Entry'});
   options.push(...extra.choices);
   if (sender) options.push({value:'senders',label:'发出方'});
-  const requested = state.reveal ? '' : base?.views?.value === 'senders' ? 'senders' : state.filters.category;
+  const requested = state.reveal ? '' : base?.views?.value === 'senders' ? 'senders' : '';
   const value = options.find(o => o.value === requested)?.value ?? '';
   const onlyExtra = !main || extra.choices.some(o => o.value === value);
   const sending = value === 'senders' && !!sender;
@@ -50,11 +51,11 @@ export function singleTree(type: EntitySection, state: EditorExplorerStateSnapsh
   const scrollKey = main?.scrollKey ?? pane.scrollKey;
   const sourceKey = source?.value || (facets.some(f => f.key === 'record') && state.filters.record) || '';
   return {
-    title: base?.title ?? pane.title, leaveAction:base?.leaveAction, className:base?.className,
+    title: sending ? pane.title : base?.title ?? pane.title, treeOnly: true, leaveAction:base?.leaveAction, className:base?.className,
     contentClass:base?.contentClass, categories:{value,options}, source,
     sourceWarning:source ? base?.sourceWarning : undefined,
     panes:[{
-      ...pane, hidden:false, key:main?.key ?? pane.key, navigationAttribute:main?.navigationAttribute,
+      ...pane, hidden:false, tools: sending ? '<button type="button" class="mini-action" data-editor-explorer-control="view" value="directory">返回目录</button>' : pane.tools, key:main?.key ?? pane.key, navigationAttribute:main?.navigationAttribute,
       scrollKey: value || sourceKey ? JSON.stringify([scrollKey,value,sourceKey]) : scrollKey,
       listKey:'resource-list', search, list:undefined,
       filters: facets.length || source ? {id:type+'-conditions',facets} : undefined,

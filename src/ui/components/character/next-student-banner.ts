@@ -6,6 +6,13 @@ export const profileSky=`<svg viewBox="0 0 260 120" preserveAspectRatio="xMaxYMa
  <path d="M213 80L260 69M213 91L260 80M213 102L260 92M111 102L165 88M111 112L165 99M176 70L189 66M176 81L189 77M176 92L189 88" stroke="var(--game-primary,#87c8fd)" stroke-width="6" stroke-dasharray="9 3"/>
  <path d="M0 110L260 0M145 0L70 120" stroke="#fff" opacity=".3"/>
  <path fill="white" d="M226 9L229 18 238 21 229 24 226 33 223 24 214 21 223 18ZM138 23l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z"/></svg>`;
+/** Same five-point geometry for earned and unearned stars; the curve supplies capacity. */
+export function studentStars(stars:number,maximum=stars):string{
+  const count=Math.max(stars,maximum),label='星级 '+stars+(count>0?' / '+count:'');
+  const star=(filled:boolean)=>'<svg viewBox="0 0 24 24" aria-hidden="true" class="'+(filled?'is-earned':'is-empty')+'"><path d="M12 2.4 14.82 8.12 21.13 9.04 16.57 13.49 17.65 19.78 12 16.81 6.35 19.78 7.43 13.49 2.87 9.04 9.18 8.12Z" stroke-linejoin="round" stroke-width="1.5"/></svg>';
+  const content=count>7?star(stars>0)+'<small>'+stars+' / '+count+'</small>':count>0?Array.from({length:count},(_,i)=>star(i<stars)).join(''):'<small>0</small>';
+  return '<strong class="next-contact-stars" role="img" aria-label="'+label+'" title="'+label+'">'+content+'</strong>';
+}
 export function affectionBadge(level:number):string{
   const label='好感等级 '+level;
   return `<span class="next-contact-affection" role="img" aria-label="${label}" title="${label}">

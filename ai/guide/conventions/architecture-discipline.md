@@ -1,4 +1,4 @@
-# 05-conventions/architecture-discipline — 架构边界
+# ai/guide/conventions/architecture-discipline — 架构边界
 
 > 本文回答：功能跨层实现时，应保持哪些稳定的依赖与状态边界。
 
@@ -11,11 +11,9 @@
 - UI 组件消费 `GameReadModel` / `UIContext`；用户命令经 Controller 与 `GameCommands` 进入产品 Runtime。
 - 新状态字段先确定 global、per-Init snapshot 或 per-Init current 的生命周期归属。
 - 基础 `src/data-services/` 不反向依赖 UI、产品内容、测试数据或旧存档实现。
-- 存档结构改动不编写迁移兼容层；由项目明确执行清档策略。
+- 存档结构改动不编写迁移兼容层；按项目清档策略处理版本不兼容。实际删除用户存档需要对应授权。
 
-## 当前实现边界待核对
-
-`src/engine/system/tick-system.ts` 对 `state.totalFrames` 有直接写入。该计数与产品业务状态写入口的关系需要按状态类型、Port 契约与测试单独裁定；不能只根据“单一写入口”口号推导其已是批准例外或违规。
+帧数由 `src/arona-clicker/state/state-mutation-service.ts` 的 `enterFrame` 在工作稿内推进。`src/engine/system/tick-system.ts` 的 `settleSequential` 校验当前帧并结算生产。
 
 ## 检查入口
 
@@ -24,7 +22,7 @@
 
 系统职责和 Runtime 组合见 [[system-composition]]。
 
-## 维护入口（0889～0962）
+## 变更时核对的行为
 
 - 玩家界面改**显示内容**先看页面 renderer、局部刷新与返回位置；改**玩家动作**从页面实际绑定追到窄命令。不要把整个 UIController 再传进字段、卡片或渲染器。不同页面共用的接口不能反向导入这些页面的实现。
 - 作者工具先判断读取的是基线、上次可运行版本还是当前工作稿；切换查看来源不改变持久化内容。预览使用独立会话。关闭、撤权、失败保留草案均从实际持有者处理，并测试迟到的旧操作。

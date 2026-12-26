@@ -73,6 +73,8 @@ import { createRuntimeUiReadModel, type RuntimeUiReadModel, type RuntimeUiReadSo
 import { createRuntimeUiHost, type RuntimeUiHostSource } from '../../arona-clicker/runtime/runtime-ui-host';
 
 import type { SaveData } from '../../arona-clicker/contracts/runtime/save-data';
+import type {ProgressPresentation} from '../../arona-clicker/contracts/runtime/progress-port';
+import {captureSavedPlayLocation,prepareSavedPlayReturn,sameSavedWorld,type SavedPlayLocation} from '../workspace/saved-play-location';
 import { createUIContext, type UIContext } from '../runtime/context';
 import { createGameCommands, type GameCommandSource } from '../../arona-clicker/runtime/runtime-commands';
 
@@ -81,6 +83,7 @@ import type { PanelState } from '../workspace/panel-state';
 import type { InitSelectMode } from '../components/world/init-select';
 import type { ChatEntry } from '../flow/flow-entry';
 import { ToastService } from '../components/shared/toast';
+import { DebugToast } from '../components/shared/debug-toast';
 import { ModalManager } from '../interaction/modal';
 import { PopoverManager } from '../interaction/popovers';
 import { ChatStream } from '../presentation/chat-stream';
@@ -132,7 +135,7 @@ import { connectPackConfiguration } from '../../app/pack-configuration';
 
 
 
-import { UISurfaceRuntime, type UISurfaceToken } from '../update/ui-surface';
+import { UISurfaceRuntime, surfaceKeyOf, type UISurfaceToken } from '../update/ui-surface';
 import { currentWorkspaceRoute, captureWorkspaceLocation, returnFromMapEntry, returnFromAreaWorkspace } from '../workspace/workspace-navigation';
 import { UIUpdateExecutor, type UIRefreshObservation } from '../update/ui-update-executor';
 
@@ -165,7 +168,7 @@ export class UIController {
     const c=this;
     return new RuntimeEditorHost({
       get panelState(){return c.panelState;},get game(){return c.game;},get packs(){return c.host.packs;},get commands(){return c.commands;},
-      get modal(){return c.modal;},get toast(){return c.toast;},get popovers(){return c.popovers;},get packConfiguration(){return c.packConfiguration;},
+      get modal(){return c.modal;},get toast(){return c.editorToast;},get popovers(){return c.popovers;},get packConfiguration(){return c.packConfiguration;},
       get workbenchContentRuntime(){return c.workbenchContentRuntime;},get legacyAuthoringRetired(){return c.legacyAuthoringRetired;},get selectorPage(){return c.selectorPage;},
       authoringProjectIndex:()=>c.editor.authoringProjectIndex(),openPackRecordEditor:id=>c.openPackRecordEditor(id),navigateToService:service=>c.navigateToService(service),
       refreshWorkspace:()=>c.refreshWorkspace(),refreshRuntimeSpotContent:reason=>c.refreshRuntimeSpotContent(reason),render:()=>c.render(),
@@ -177,9 +180,9 @@ export class UIController {
   private createEditorVisit():EditorVisit {
     const c=this;
     return new EditorVisit({
-      get state(){return c.panelState;},get root(){return c.root;},get game(){return c.game;},get host(){return c.host;},get commands(){return c.commands;},get packConfiguration(){return c.packConfiguration;},get modal(){return c.modal;},get toast(){return c.toast;},get editor(){return c.editor;},get navigation(){return c.navigation;},
+      get state(){return c.panelState;},get root(){return c.root;},get game(){return c.game;},get host(){return c.host;},get commands(){return c.commands;},get packConfiguration(){return c.packConfiguration;},get modal(){return c.modal;},get toast(){return c.editorToast;},get editor(){return c.editor;},get navigation(){return c.navigation;},
       owner:()=>c.nextGameOwner(),
-      entryTheme:()=>c.themeSession.readScene(true),get loadSurfaceStyles(){return c.loadSurfaceStyles;},
+      get loadSurfaceStyles(){return c.loadSurfaceStyles;},
       alive:()=>!c.destroyed,packInteractionBlocked:()=>c.packInteractionBlocked(),authorRuntime:()=>c.workbenchContentRuntime,reconcileSources:()=>c.reconcileOpenedPackSources(),
       render:()=>c.render(),stopStarted:()=>{c.started=false;},resetProjection:()=>c.resetSessionProjection(),clearInitSelection:()=>c.selectorPage.restoreInitSelection(null),
     });
@@ -195,7 +198,7 @@ export class UIController {
       get gacha(){return c.gachaPage;},get system(){return c.systemNavigation;},area:{stageClose:()=>c.areaMaps.stageNavigationClose()},get gameplay(){return c.gameplayPage;},get story(){return c.storyPage;},
       departure:createWorkspaceDeparture({get story(){return c.storyPage;},get shop(){return c.shopPage;}}),
       popTheme:id=>{c.commands.popEphemeralTheme(id);},activateStory:owner=>{c.commands.activateStorySpace(owner);},currentArea:()=>c.game.getView().currentAreaId,
-      render:()=>c.render(),report:(message,kind)=>c.toast.show(message,kind),
+      render:()=>c.render(),report:message=>{c.reportProblem('导航收尾',message);c.toast.show('页面已打开，但部分内容未及时更新。','error');},
     });
   }
 
@@ -222,7 +225,7 @@ export class UIController {
     const c=this;
     return new AppearanceRuntime({
       get root(){return c.root;},get game(){return c.game;},get panelState(){return c.panelState;},get pageHost(){return c.pageHost;},get selectorPage(){return c.selectorPage;},
-      get commands(){return c.commands;},get modal(){return c.modal;},get toast(){return c.toast;},
+      get commands(){return c.commands;},get modal(){return c.modal;},get toast(){return c.toast;},reportProblem:message=>c.reportProblem('主题显示',message),
       activeEditorTheme:()=>c.activeEditorTheme(),
       previewProjection:()=>c.editor.storyEditor.state.preview?.projection??null,contentRevision:()=>c.host.packs.getRunningPackRevision?.(),
       alive:()=>!c.destroyed,motionPending:()=>Boolean(c.screenTransition.pending),render:()=>c.render(),scheduleRender:()=>c.scheduleRender(),
@@ -247,7 +250,7 @@ export class UIController {
   openUserThemeEditor(...args:Parameters<AppearanceRuntime['openUserThemeEditor']>){return this.appearance.openUserThemeEditor(...args);}
   createNextGamePageContext(...args:Parameters<AppearanceRuntime['createNextGamePageContext']>){return this.appearance.createNextGamePageContext(...args);}
   private reflectGamePageMode(...args:Parameters<AppearanceRuntime['reflectGamePageMode']>){return this.appearance.reflectGamePageMode(...args);}
-  applyMountedNextPageTheme(...args:Parameters<AppearanceRuntime['applyMountedNextPageTheme']>){return this.appearance.applyMountedNextPageTheme(...args);}
+  applyMountedNextPageTheme(...args:Parameters<AppearanceRuntime['applyMountedNextPageTheme']>){const result=this.appearance.applyMountedNextPageTheme(...args);this.toast.sync();return result;}
   private publishMountedNextTheme(...args:Parameters<AppearanceRuntime['publishMountedNextTheme']>){return this.appearance.publishMountedNextTheme(...args);}
   gamePagePortalDecorator(...args:Parameters<AppearanceRuntime['gamePagePortalDecorator']>){return this.appearance.gamePagePortalDecorator(...args);}
   themeProjectionHost(...args:Parameters<AppearanceRuntime['themeProjectionHost']>){return this.appearance.themeProjectionHost(...args);}
@@ -278,6 +281,7 @@ export class UIController {
       get root(){return c.root;},get panelState(){return c.panelState;},get pageHost(){return c.pageHost;},get columns(){return c.columns;},get columnFrames(){return c.columnFrames;},get scroll(){return c.scroll;},get surfaceRuntime(){return c.surfaceRuntime;},get popovers(){return c.popovers;},get modal(){return c.modal;},get toast(){return c.toast;},
       started:()=>c.started,destroyed:()=>c.destroyed,packInteractionBlocked:()=>c.packInteractionBlocked(),motionPending:()=>Boolean(c.screenTransition.pending),
       nextGameOwner:()=>c.nextGameOwner(),sourceRoot:()=>c.navigation.pendingNavigation?.details.sourceRoot,cancelNavigation:()=>c.navigation.cancelNavigation(),abortServiceReturn:()=>c.systemNavigation.abort(),
+      reportProblem:(source,error)=>c.reportProblem(source,error),
       reconcileNavigation:workbench=>{if(c.navigation.pendingNavigation&&c.navigation.pendingNavigation.owner!==c.nextGameOwner())c.navigation.discardObsoleteNavigation();c.navigation.sealNavigation();c.syncOfflineFeedback();c.restoreStoryChannel();if(!workbench)c.areaMaps.beforeRender();c.reconcileNextAreaNavigation();c.navigation.sealNavigation();},
       beforeRebuild:workbench=>{if(!workbench&&!c.editor.storyEditor.isOpen())c.chatSurfaceCoordinator.sync();c.gameplayPage.reconcileEntry();},
       projectNextNavigation:f=>c.projectNextNavigation(f),createNextGamePageContext:()=>c.createNextGamePageContext(),refreshMountedNextGamePage:ctx=>c.refreshMountedNextGamePage(ctx),
@@ -330,10 +334,10 @@ export class UIController {
       get progress(){return c.host.progress;},get packs(){return c.host.packs;},
       get modal(){return c.modal;},get toast(){return c.toast;},get packConfiguration(){return c.packConfiguration;},
       getCurrentSurfaceToken:()=>c.getCurrentSurfaceToken(),isSurfaceCurrent:(surface,mounted)=>c.isSurfaceCurrent(surface,mounted),
-      collectPresentation:()=>c.withHistories({chatHistories:undefined} as Pick<SaveData,'chatHistories'>),
-      acceptRestored:data=>{c.resetSessionPanel();if(data.presentation)c.restoreHistories(data.presentation);c.started=Boolean(c.game.state.activeInit);c.navigateToService('game',false);},
+      collectPresentation:()=>c.collectSavePresentation(),
+      acceptRestored:data=>{c.resetSessionPanel();c.started=Boolean(c.game.state.activeInit);if(!c.restoreSavePresentation(data.presentation))c.navigateToService('game',false);},
       resetTemporary:()=>{c.commands.reset();},acceptReset:()=>{c.resetSessionPanel();c.started=false;c.navigateToService('game',false);c.toast.show('已彻底重置，回到世界线选择','info');c.themeFloatOpen=false;c.renderInitSelect();},
-      recordSuccess:message=>c.commands.recordUiDiagnostic(message,{source:'save',level:'success'}),render:()=>c.render(),
+      recordSuccess:message=>c.commands.recordUiDiagnostic(message,{source:'save',level:'success'}),reportProblem:error=>c.reportProblem('存档',error),render:()=>c.render(),
       decoratePortal:dialog=>{c.gamePagePortalDecorator()?.(dialog);},bindDetailActions:target=>bindTopBarActions(c.topbarActionHost(),target),
     });
   }
@@ -342,7 +346,7 @@ export class UIController {
     const c=this;
     return new DatapackPageOwner({
       get root(){return c.root;},state:()=>c.panelState,owner:()=>nextScrollOwner(c.game),get packs(){return c.host.packs;},
-      get io(){return c.io;},get packConfiguration(){return c.packConfiguration;},get modal(){return c.modal;},get toast(){return c.toast;},
+      get io(){return c.io;},get packConfiguration(){return c.packConfiguration;},get modal(){return c.modal;},get toast(){return c.editorToast;},
       authorRuntime:()=>c.workbenchContentRuntime,authorFiles:()=>c.editor.createAuthorFileActions(),authorDiagnostics:()=>c.editor.createAuthorDiagnosticActions(),
       reconcileEditorSelection:entries=>c.editor.reconcilePackSelection(entries),editorSelection:()=>c.editor.activePackManagementSelection(),
       packInteractionBlocked:()=>c.packInteractionBlocked(),packHasLocalInput:id=>c.editor.packHasLocalInput(id),hasAdoption:()=>Boolean(c.host.adoption),
@@ -362,7 +366,7 @@ export class UIController {
       clearGachaVisit:()=>c.gachaPage.clearVisit(),navigateToService:page=>c.navigateToService(page),render:()=>c.render(),
       renderInitSelect:()=>c.renderInitSelect(),renderGlobalEnhancementSelect:()=>c.renderGlobalEnhancementSelect(),renderInitOverview:id=>c.renderInitOverview(id),
       projectNextNavigation:f=>c.projectNextNavigation(f),restoreNavigation:()=>c.pageHost.restoreNavigation(c.panelState),
-      activateStorySpace:(...args)=>c.commands.activateStorySpace(...args),get toast(){return c.toast;},
+      activateStorySpace:(...args)=>c.commands.activateStorySpace(...args),get toast(){return c.toast;},reportProblem:error=>c.reportProblem('页面返回',error),
     });
   }
   ensureDatapackWorkspaceState(){this.datapackPage.ensureDatapackWorkspaceState();}
@@ -376,7 +380,7 @@ export class UIController {
       get root(){return owner.root;},read:()=>owner.game,
       currentShop:()=>owner.panelState.workspace?.type==='shop'?owner.panelState.workspace:undefined,
       checkout:confirmation=>owner.commands.checkoutShop(confirmation),labels:()=>({nameOf:createUIContext(owner.game).nameOf}),
-      toast:(...args)=>owner.toast.show(...args),flush:()=>owner.flushUIUpdates(),leave:()=>owner.disposeWorkspace(),
+      toast:(...args)=>owner.toast.show(...args),reportProblem:error=>owner.reportProblem('商店更新',error),flush:()=>owner.flushUIUpdates(),leave:()=>owner.disposeWorkspace(),
       mounted:()=>owner.isNextPageMounted('shop'),refreshNext:parts=>{owner.refreshMountedNextGamePage(undefined,parts);},
       openHost:()=>({
         game:owner.game,commands:{pushEphemeralTheme:layer=>owner.commands.pushEphemeralTheme(layer),popEphemeralTheme:id=>owner.commands.popEphemeralTheme(id)},
@@ -471,7 +475,7 @@ export class UIController {
       },
       supersede:()=>c.navigation.supersedePendingNavigation(),enter:route=>c.enterWorkspaceRoute(route),replace:route=>c.replaceWorkspaceRoute(route),
       surface:()=>c.getCurrentSurfaceToken(),current:token=>c.isSurfaceCurrent(token),toast:(...args)=>c.toast.show(...args),
-      isNextPlay:()=>c.isNextPlayPageMounted(),refreshNext:id=>c.refreshMountedNextGamePage(undefined,['left','right'],false,id),
+      isNextPlay:()=>c.isNextPlayPageMounted(),rememberView:()=>c.rememberPlayerLocation(),refreshNext:id=>c.refreshMountedNextGamePage(undefined,['left','right'],false,id),
       openConversation:id=>{
         const w=c.panelState.workspace;
         if(w?.type==='character'&&normalizeWorkspaceRoute(w.returnContext.route).kind==='contacts'&&w.returnContext.conversationVariantId===id)c.disposeWorkspace();
@@ -570,6 +574,7 @@ export class UIController {
   private offlineFeedback?: { key: string; dismiss: () => void };
 
   syncOfflineFeedback(): void {
+    this.toast.sync();
     const owned = this.game.getCurrentOfflineActivation?.();
     const key = owned ? JSON.stringify([owned.owner.progressId, owned.owner.worldProgressId,
       owned.activation.kind === 'settled' ? owned.activation.receipt.operationId : owned.activation.reason]) : '';
@@ -585,9 +590,17 @@ export class UIController {
   panelState: PanelState = createPanelState();
   /** @internal 调试入口是否已打开某条编辑态包记录；与 Workspace 显隐状态分离。 */
   /** 弹窗母版实例（body 级，独立于 #app 重建）。 */
-  readonly modal = new ModalManager();
-  /** 全局 Toast 通知（body 级，独立于 #app 重建）。 */
-  readonly toast = new ToastService();
+  readonly modal = new ModalManager(panel=>this.gamePagePortalDecorator()?.(panel));
+  /** Separate game notices and authoring progress; both remain outside page repaint. */
+  readonly toast = new ToastService('broadcast',()=>this.nextGameOwner(),()=>this.pageHost.scope?.root??this.root.querySelector<HTMLElement>('.next-game-hud')??(this.root.firstElementChild as HTMLElement|null));
+  readonly editorToast=new ToastService('editor');
+  private readonly debugToast=new DebugToast(import.meta.env.DEV);
+  private reportProblem(source:string,error:unknown):void{
+    try{
+      this.commands.recordUiDiagnostic(source+'失败',{source:'ui',level:'error',details:error instanceof Error?error.message:String(error)});
+      this.debugToast.refresh(()=>this.host.diagnostics());
+    }catch{/* Feedback must not replace the original failure. */}
+  }
   /** @internal 上次的揭示状态指纹：揭示条件变化时才重建 UI。 */
   revealFingerprint = '';
   /** @internal 揭示评估节流（避免 tick 高频事件反复重算）。 */
@@ -642,10 +655,10 @@ export class UIController {
     if (copies?.hasUnsavedWork) void copies.freeze().catch(error => console.error('工作文件保存失败', error));
   }
   private readonly onDebugShortcut = (event: KeyboardEvent): void => {
-    if (event.ctrlKey && event.shiftKey && event.key === 'D') {
+    if (import.meta.env.DEV && event.ctrlKey && event.shiftKey && event.key === 'D') {
       event.preventDefault();
       this.commands.dumpEnhancementDebug();
-      this.toast.show('Enhancement 条件诊断已写入日志', 'info');
+      this.editorToast.show('强化条件诊断已写入日志', 'info');
       this.render();
     }
   };
@@ -686,7 +699,7 @@ export class UIController {
     const owner=this;
     this.editor=new EditorApplication({
       root:this.root,game:this.game,host:{packs:this.host.packs,events:this.host.events},commands:this.commands,
-      modal:this.modal,get popovers(){return owner.popovers;},toast:this.toast,columns:this.columns,columnFrames:this.columnFrames,packConfiguration:this.packConfiguration,
+      modal:this.modal,get popovers(){return owner.popovers;},toast:this.editorToast,columns:this.columns,columnFrames:this.columnFrames,packConfiguration:this.packConfiguration,
       get workbenchContentRuntime(){return owner.workbenchContentRuntime;},get nextTheme(){return owner.nextTheme;},get legacyAuthoringRetired(){return owner.legacyAuthoringRetired;},
       alive:()=>!this.destroyed,packInteractionBlocked:()=>this.packInteractionBlocked(),
       datapackWorkspace:()=>this.panelState.datapackWorkspace,datapackBindingPorts:()=>this.datapackPage.datapackBindingPorts(),
@@ -744,7 +757,7 @@ export class UIController {
       files: this.host.files,
       record: this.commands.recordUiDiagnostic,
       modal: this.modal,
-      toast: this.toast,
+      toast: this.editorToast,
       onPackImported: packId => this.datapackPage.selectDatapackPack(packId),
       render: () => this.render(),
     });
@@ -776,8 +789,8 @@ export class UIController {
     this.lifetime.own(release);
   }
 
-  mount(): void {
-    if (!this.lifetime.beginMount()) return;
+  mount(presentation?:ProgressPresentation): boolean {
+    if (!this.lifetime.beginMount()) return false;
     const signal = this.lifetime.signal;
     try {
       this.bindEvents();
@@ -785,13 +798,21 @@ export class UIController {
       window.addEventListener('beforeunload', this.runtimeEditorBeforeUnloadHandler, { signal });
       document.addEventListener('visibilitychange', this.runtimeEditorVisibilityHandler, { signal });
       this.root.addEventListener('keydown', this.onDebugShortcut, { signal });
+      if(import.meta.env.DEV){
+        window.addEventListener('error',event=>{if(event instanceof ErrorEvent)this.reportProblem('页面运行',event.error??event.message);},{signal});
+        window.addEventListener('unhandledrejection',event=>this.reportProblem('异步操作',event.reason),{signal});
+        this.debugToast.refresh(()=>this.host.diagnostics());
+      }
       // The app bootstrap already chose and restored the authoritative slot once.
       this.started = Boolean(this.game.state.activeInit);
+      const restoredLocation=this.restoreSavePresentation(presentation);
       if (this.started) this.render();
       else renderInitSelectImpl(this.selectorApplication);
       this.lifetime.startRefresh(()=>{
+        this.toast.sync();this.debugToast.refresh(()=>this.host.diagnostics());
         if(this.started&&!this.packInteractionBlocked())this.refreshLightProjection();
       });
+      return restoredLocation;
     } catch (error) {
       this.destroy();
       throw error;
@@ -823,6 +844,8 @@ export class UIController {
       () => this.popovers?.dispose(),
       () => this.modal.dispose(),
       () => this.toast.dispose(),
+      () => this.editorToast.dispose(),
+      () => this.debugToast.dispose(),
       () => this.columns.dispose(),
       () => this.chat.reset(),
       () => this.scroll.reset(),
@@ -931,6 +954,7 @@ export class UIController {
   }
 
   refreshLight(): void {
+    this.debugToast.refresh(()=>this.host.diagnostics());
     this.recordsPage.requestAchievementRefresh(true);
     this.updateRuntime.add('lightRefreshes', 1);
     this.updateRuntime.publish();
@@ -1160,10 +1184,10 @@ export class UIController {
           else if(source.previewedInitId)this.renderInitOverview(source.previewedInitId);
           else this.renderInitSelect();
         }else this.renderHost.renderApp();
-      }catch(recovery){this.toast.show('原页面恢复失败：'+String(recovery),'error');}
+      }catch(recovery){this.reportProblem('原页面恢复',recovery);this.toast.show('未能恢复原页面，请重新打开游戏。','error');}
       finally{this.recoveringSelector=false;}
     }
-    this.toast.show('选择页无法打开：'+String(error),'error');
+    this.reportProblem('选择页打开',error);this.toast.show('暂时无法打开所选页面，请稍后重试。','error');
     return true;
   }
 
@@ -1210,7 +1234,9 @@ export class UIController {
    * 都回到一致的默认页面（左=区域、中=聊天、右=Spot），聊天流清空。
    */
   private resetSessionProjection(replaySourceOwner?:string):void {
+    this.modal.closeForNavigation();this.toast.clear();this.debugToast.clear();this.offlineFeedback=undefined;
     this.systemNavigation.clear();this.gachaPage.clearReturn();this.pageHost.discardResume();
+    this.acceptedPlayerLocation=undefined;
     this.navigation.abandonForSessionReset();
     // Re-entering an already active run can keep its replay alive. Loading a
     // save or resetting the game must never send an old replay ID to a new owner.
@@ -1242,6 +1268,28 @@ export class UIController {
   withHistories<T extends Pick<SaveData, 'chatHistories'>>(data: T): T {
     this.chatSurfaceCoordinator.flushRewards(); // 存档前先落账，延迟中的奖励通知不丢
     return withHistoriesImpl(this.panelState, data);
+  }
+
+  /** View memory is captured from the last successful player-page mount, not
+   * the transient save service or a navigation candidate awaiting its wave. */
+  private acceptedPlayerLocation?:{owner:string;view:SavedPlayLocation};
+  private rememberPlayerLocation():void{
+    const route=this.pageHost.page?.route;
+    if(this.mountedSelector||!route){this.acceptedPlayerLocation=undefined;return;}
+    if(route.kind==='service')return;
+    const view=captureSavedPlayLocation(this.game,this.panelState,route);
+    this.acceptedPlayerLocation=view?{owner:this.nextGameOwner(),view}:undefined;
+  }
+  collectSavePresentation():ProgressPresentation{
+    const histories=this.withHistories({chatHistories:undefined} as Pick<SaveData,'chatHistories'>),accepted=this.acceptedPlayerLocation;
+    return {...histories,...(accepted?.owner===this.nextGameOwner()&&sameSavedWorld(accepted.view,this.game)?{uiLocation:accepted.view}:{})};
+  }
+  restoreSavePresentation(data?:ProgressPresentation):boolean{
+    if(data)this.restoreHistories(data);
+    const source=prepareSavedPlayReturn(data?.uiLocation,this.game,this.panelState,this.nextGameOwner());
+    if(!source)return false;
+    this.systemNavigation.restoreNextReturn(source,false);
+    return true;
   }
 
   /** 读档后：把持久化的聊天历史恢复到各沙盒（需在 resetSessionPanel 清空之后调用）。 */
@@ -1506,11 +1554,19 @@ export class UIController {
   private sceneForPage(page:GamePageResolution,owner:string):NextPlayScene{
     return nextPlayScene(owner,this.game.getView().currentAreaId,page.route,this.panelState,currentStoryPresentation(this.game,this.panelState));
   }
+  private overlayPageKey?:string;
   private rememberMountedPageNavigation():void{
     try{this.navigation.verify(this.nextGameOwner(),this.pageHost.page?.route,this.mountedSelector);}
     catch(error){throw new NextGamePagePreparationError(error);}
     this.systemNavigation.commit(this.nextGameOwner(),this.mountedSelector?{kind:'selector'}:{kind:'workspace',route:this.pageHost.page?.route??this.currentWorkspaceRoute()});
     this.pageHost.rememberNavigation(this.panelState);
+    // Only a successfully accepted page may retire its predecessor's presentation.
+    const key=JSON.stringify([this.nextGameOwner(),this.mountedSelector
+      ?['selector',this.mountedSelector.currentKind,this.mountedSelector.previewedInitId]
+      :[surfaceKeyOf(this.panelState),this.game.state.currentAreaId,this.panelState.nextAreaSpotId,this.panelState.nextAreaEnhancementId]]);
+    if(this.overlayPageKey!==undefined&&key!==this.overlayPageKey)this.modal.closeForNavigation();
+    this.overlayPageKey=key;this.toast.sync();
+    this.rememberPlayerLocation();
     this.navigation.commitNavigation();
   }
 }

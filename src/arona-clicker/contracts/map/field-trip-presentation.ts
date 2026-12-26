@@ -36,4 +36,31 @@ export function tripCardCopy(skin:TripSkin|undefined,name:string,description='')
   const i=index(skin);
   return {name:tripWord(skin,name),description:i<0?description:copy[name]?.[i*2+1]??description};
 }
+/** These are the content's semantic scene keywords, not individual scene IDs.
+ * Minor eligibility tags (such as 警戒 and 近身操作) do not invent another skin. */
+export const tripThemeKeywords=['探索','战斗','交流','支援','休息'] as const;
+export const tripThemeName=(key:string)=>key==='战斗'?'作战':key;
+const themeCopies:Partial<Record<string,Record<string,readonly [string,string]>>> = {
+  探索:{
+    挥击:['清除阻碍','清除挡住道路、可以破坏的障碍。'],
+  },
+  战斗:{
+    挥击:['挥击','直接攻击近身目标。'],
+    观察周围:['观察敌情','观察对手的动作，为下一次有效攻击寻找薄弱处。'],
+    保护队友:['保护队友','在交战时为受到威胁的同伴施加护盾。'],
+  },
+  交流:{
+    观察周围:['观察反应','观察交谈者的反应，找出尚未解释的顾虑。'],
+  },
+  支援:{
+    保护队友:['掩护同伴','为正在行动的同伴提供防护。'],
+  },
+};
+export function tripThemeCopy(theme:string|undefined,skin:TripSkin|undefined,name:string,description=''){
+  const themed=tripCardCopy(skin,name,description);
+  if(themed.name!==name||themed.description!==description)return themed;
+  const group=theme&&Object.prototype.hasOwnProperty.call(themeCopies,theme)?themeCopies[theme]:undefined;
+  const copy=group&&Object.prototype.hasOwnProperty.call(group,name)?group[name]:undefined;
+  return copy?{name:copy[0],description:copy[1]}:themed;
+}
 export function tripRowLabel(row:'front'|'back',skin?:TripSkin){return tripWord(skin,row==='front'?'前排':'后排');}

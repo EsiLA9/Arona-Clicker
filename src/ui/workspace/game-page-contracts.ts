@@ -43,7 +43,7 @@ export interface NextGamePage {
   bind?(root:HTMLElement,mount:PageMount,own:OwnPageResource):()=>void;
   /** Static invalidation needs of this implementation; absent means no page refresh. */
   readonly refreshFacts?:readonly GameEvent['type'][];
-  readonly tickRefresh?:'all'|((route:WorkspaceRoute)=>readonly NextPagePart[]);
+  readonly tickRefresh?:'all'|((route:WorkspaceRoute)=>readonly NextPagePart[]|undefined);
   /** Shared Play implementations can retain their mounted owner across route changes. */
   playPage?:boolean;
 }

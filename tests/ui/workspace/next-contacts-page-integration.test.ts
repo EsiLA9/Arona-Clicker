@@ -72,7 +72,10 @@ describe('Next contacts actual Play',()=>{
       expect(q('[data-select-variant="Hoshino"]')).toBe(first);
       const contactScroll=()=>q('[data-ui-scroll-key="next-contacts-left"]');
       const summaryScroll=()=>q('[data-ui-scroll-key="next-contacts-right"]');
-      contactScroll().scrollTop=77;
+      const left=contactScroll(),firstAvatar=first.querySelector('.next-contact-avatar');
+      expect(first.hasAttribute('data-next-motion-retain')).toBe(true);
+      expect(second.hasAttribute('data-next-motion-retain')).toBe(true);
+      left.scrollTop=77;
       summaryScroll().scrollTop=133;
       const oldSend=q<HTMLButtonElement>('[data-chat-owner="Hoshino"] [data-send]');
       // A ready story may restrict switching: finish/clear the setup story while testing the UI owner boundary.
@@ -83,6 +86,9 @@ describe('Next contacts actual Play',()=>{
       expect(q('[data-chat-owner]').dataset.chatOwner).toBe('Shiroko');
       expect(q('[data-select-variant="Hoshino"]')).toBe(first);
       expect(oldSend.isConnected).toBe(false);
+      expect(contactScroll()).toBe(left);
+      expect(first.querySelector('.next-contact-avatar')).toBe(firstAvatar);
+      expect(q('[data-select-variant="Shiroko"]')).toBe(second);
       expect(summaryScroll().scrollTop).toBe(0);
       expect(contactScroll().scrollTop).toBe(77);
       summaryScroll().scrollTop=249;

@@ -96,7 +96,7 @@ export function bindTopBarActions(ctrl:TopbarActionPort,scope:ParentNode=ctrl.ro
     body:`
         <p>什亭之匣内的联邦搜查部模拟器。经营设施、调度学生、推进剧情。</p>
         <p>操作：<br>· 左侧面板切换 Area / 世界线<br>· 中间为聊天演出<br>· 右侧为设施与强化<br>· 悬停资源条 / 设施可查看详情</p>
-        <p>本弹窗为通用弹窗母版的示例用法：<code>modal.open({ title, body, footer, onClose })</code>。</p>`,
+        <p>愿每一次调查与经营都带来新的发现。</p>`,
     footer:'<button class="primary-button modal-close">知道了</button>',
   }));
   bind(scope.querySelector('#new-game'),event=>{

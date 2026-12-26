@@ -60,7 +60,7 @@ export function logStoryFailure(ctrl: {readonly commands:Pick<StoryActionPort['c
     if (result.type === 'idle' && result.error) {
       ctrl.commands.recordUiDiagnostic(`剧情操作失败：${storyErrorText[result.error] ?? result.error}`, {
         source: 'story',
-        level: 'warning',
+        level: storyErrorText[result.error]?'warning':'error',
         details: result.error,
       });
     }
@@ -70,13 +70,13 @@ export function logStoryFailure(ctrl: {readonly commands:Pick<StoryActionPort['c
     if (result.finished && result.settlement && result.settlement.status !== 'committed') {
       const diagnostic = result.settlement.status === 'rejected' ? result.settlement.diagnostic?.message ?? result.settlement.reason : result.settlement.reason;
       const message = result.settlement.status === 'indeterminate' ? '剧情结算尚不能确认，不要重复领取' : '剧情结算未提交，停在结局确认';
-      ctrl.commands.recordUiDiagnostic(message + '：' + diagnostic, { source: 'story', level: 'warning', details: diagnostic });
+      ctrl.commands.recordUiDiagnostic(message, { source: 'story', level: 'error', details: diagnostic });
     }
     return;
   }
   ctrl.commands.recordUiDiagnostic(`剧情操作失败：${storyErrorText[result.error] ?? result.error}`, {
     source: 'story',
-    level: 'warning',
+    level: !storyErrorText[result.error]||result.error==='PlaybackFailed'||result.error==='JumpLimitExceeded'?'error':'warning',
     details: result.error,
   });
 }
@@ -168,11 +168,11 @@ export function bindStoryActions(ctrl: StoryActionPort, scope: ParentNode = ctrl
         const result = ctrl.confirmReplay(gate.storyId, owner);
         logStoryFailure(ctrl, result);
         if (!result.success) {
-          ctrl.toast(`重读失败：${storyErrorText[result.error] ?? result.error}`, 'error');
+          ctrl.toast(`重读失败：${storyErrorText[result.error] ?? '暂时无法播放这段剧情'}`, 'error');
           ctrl.refreshChatPanel();
         } else if (!result.replayId) {
-          ctrl.toast('重读失败：播放空间未创建，请查看剧情日志', 'error');
-          ctrl.commands.recordUiDiagnostic('重读失败：播放空间未创建', { source: 'story', level: 'warning', details: gate.storyId });
+          ctrl.toast('重读失败，请重新打开这段剧情。', 'error');
+          ctrl.commands.recordUiDiagnostic('重读失败：播放空间未创建', { source: 'story', level: 'error', details: gate.storyId });
           ctrl.refreshChatPanel();
         } else {
           // StoryService published its accepted route via storyTriggered;

@@ -6,6 +6,7 @@ import { authorConflictControls, bindAuthorConflictControls } from './author-sav
 import { declarationAddress } from '../../data-services/authoring/definition-catalog';
 import type { EditorExplorerNode } from './editor-explorer-nodes';
 import { singleTree } from './single-tree';
+import { unfilteredExplorerState } from './editor-explorer-service';
 import type { ExplorerPane } from './editor-explorer-column';
 import { createWorkingDefinitionFile } from '../../data-services/datapack/working-definitions';
 import { clearCreationFeedback, showCreationFeedback } from './definition-creation-feedback';
@@ -33,7 +34,7 @@ const icons = {economy:'apply', characters:'mode', rules:'check', presentation:'
 
 export function entityPane(ctrl: EntityWorkbenchActions, ctx: UIContext, section: EntitySection, open: Open) {
   const e = ctx.escapeHtml;
-  const state = ctrl.explorer(section);
+  const state = unfilteredExplorerState(ctrl.explorer(section));
   const channel = 'entities-' + section;
   const category = state.reveal ? '' : state.filters.category ?? '';
   const fields = entityFields.filter(x => x.section === section && documentFields[x.table as DatapackListField]);
@@ -206,6 +207,11 @@ export function entityTool(host: Host): WorkbenchToolProvider {
   };
   const readOnlyPreview = new WeakMap<EntityDraft, { readonly value: object; readonly field: string }>();
   return { id:'entity-document', documentOnly:true, name:'实体', icon:editorToolIcon('edit'),
+    locate(instance) {
+      const { record, table, key } = (instance.state as {tool: EntityDraft}).tool.identity;
+      const type = entityRoute(table)?.section;
+      return type && { type, resourceKey: declarationAddress(record,table,key) };
+    },
     describeRecord(instance) {
       const { record, table, key } = (instance.state as { tool: EntityDraft }).tool.identity;
       return [record, table, key];

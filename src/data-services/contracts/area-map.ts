@@ -20,6 +20,8 @@ export interface AreaMapDef {
   edges: AreaMapEdgeDef[];
 }
 
+export const areaMapSymbols = ['circle','diamond','square','star','pin','home','school','book','shop','gate','flag','train'] as const;
+
 export interface AreaMapNodeDef {
   id: AreaMapNodeId;
   name?: string;
@@ -31,6 +33,14 @@ export interface AreaMapNodeDef {
     kind?: 'point' | 'landmark' | 'portal';
     /** @ref pics */
     iconPicId?: string;
+    /** 内置图形，图片优先。 */
+    symbol?: typeof areaMapSymbols[number];
+    /** 核心图边长，地图坐标单位。 */
+    size?: number;
+    /** 椭圆底影，颜色采用 #RGB(A) 或 #RRGGBB(AA)。 */
+    shadow?: { color?: string; width?: number; height?: number; offsetX?: number; offsetY?: number };
+    /** gap 为核心图外沿到线条内缘的间距。 */
+    ring?: { style?: 'solid' | 'dashed' | 'none'; width?: number; gap?: number; color?: string };
   };
   reveal?: WorldInformationDef;
   /** Current condition for this node's declared action. */

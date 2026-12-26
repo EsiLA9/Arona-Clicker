@@ -258,6 +258,65 @@ describe('Next area page actual mounted controller',()=>{
     }finally{clean();}
   });
 
+  it('shares the Area rail and scroll position through overview, map and return',()=>{
+    const {ui,query,click,clean}=setup();
+    try {
+      const rail=()=>query('[data-next-area-left-scroll]');
+      const places=()=>Array.from(rail().querySelectorAll('[data-area]'),b=>[b.getAttribute('data-area'),b.textContent]);
+      const original=places();
+      const title=query('.next-area-hero-open').textContent;
+      rail().scrollTop=31;
+      click('[data-area-workspace-open]');
+      expect(places()).toEqual(original);
+      expect(rail().scrollTop).toBe(31);
+      click('[data-area-map-open]');
+      expect(query('[data-next-map-current] .next-area-hero-open').textContent).toBe(title);
+      expect(places()).toEqual(original);
+      expect(rail().scrollTop).toBe(31);
+      rail().scrollTop=14;
+      click('[data-area-map-action="close"]');
+      expect(rail().scrollTop).toBe(14);
+      click('[data-area-map-open]');
+      click('.next-area-corner [data-workspace-navigation="contacts"]');
+      expect(ui.panelState.workspace?.type).toBe('contacts');
+      expect(ui.panelState.areaMapSession).toBeUndefined();
+    } finally {clean();}
+  });
+
+  it.each([false,true])('renders Schale office artwork after refresh (old pack: %s)',old=>{
+    const {ui,query,click,clean}=setup(false,false,pack=>{
+      const map=pack.areaMaps!.find(m=>m.id==='base:area-map:schale_office')!;
+      if(old)for(const node of map.nodes)delete node.appearance;
+      else expect(map.nodes.find(n=>n.id==='schale_main')?.appearance?.symbol).toBe('home');
+    });
+    try {
+      click('[data-area-map-open="'+main+'"]');
+      ui.areaMaps.refresh(true);ui.flushUIUpdates();
+      for(const [id,symbol] of Object.entries({schale_main:'home',schale_library:'book',schale_rooftop:'flag'})){
+        const node=query('[data-area-map-node="'+id+'"]');
+        expect(ui.panelState.areaMapSession!.view.nodes.find(n=>n.id===id)?.appearance.symbol).toBe(symbol);
+        expect(node.querySelector('path.area-map-node__point')).toBeTruthy();
+        expect(node.querySelector('ellipse.area-map-node__shadow')).toBeTruthy();
+        expect(node.querySelector('circle.area-map-node__point')).toBeNull();
+      }
+    } finally {clean();}
+  });
+
+  it('keeps map observations out of command delivery during production',async()=>{
+    const {game,ui,query,click,clean}=setup();
+    try {
+      click('[data-area-map-open="'+main+'"]');
+      const viewport=query('[data-area-map-viewport]');
+      const session=ui.panelState.areaMapSession!;
+      const result=game.tick();
+      expect(result).toMatchObject({status:'committed',notificationWarnings:[]});
+      await Promise.resolve();
+      ui.flushUIUpdates();
+      expect(ui.panelState.areaMapSession).toBe(session);
+      expect(query('[data-area-map-viewport]')).toBe(viewport);
+    } finally { clean(); }
+  });
+
   it('retains the actual SVG and source region while browsing map targets; returns to the real facility',()=>{
     const {game,host,ui,route,query,click,page,clean}=setup(true);
     try{
@@ -311,6 +370,8 @@ describe('Next area page actual mounted controller',()=>{
   it('uses actual authored demo cross-map portals and respects explicit map collection admission',async()=>{
     const {loadAreaMapDemoPack}=await import('../../../src/ui/development/area-map-demo-pack');
     const {datapack}=await loadAreaMapDemoPack();
+    const portal=datapack.areaMaps!.find(m=>m.id==='area-map-demo:area-map:a')!.nodes.find(n=>n.id==='portal')!;
+    portal.appearance={kind:'portal',symbol:'school',size:40,shadow:{width:52,height:14,offsetX:-3,offsetY:17,color:'#22334455'},ring:{style:'dashed',gap:6,width:2}};
     const game=new GameInstance();game.init([datapack]);
     game.inits.startNewGame('area-map-demo:init:demo');game.storyService.resetPlayback();
     const host=document.body.appendChild(document.createElement('main')),ui=new UIController(game,host);
@@ -321,6 +382,10 @@ describe('Next area page actual mounted controller',()=>{
       const root=host.querySelector('[data-next-area-map-page]')!,view=root.querySelector('[data-area-map-viewport]')!;
       const s=ui.panelState.areaMapSession!,first=s.currentMapId;
       expect(first).toBe('area-map-demo:area-map:a');
+      const art=root.querySelector('[data-area-map-node="portal"]')!;
+      expect(art.querySelector('ellipse')?.getAttribute('cx')).toBe('-3');
+      expect(art.querySelector('.area-map-node__ring')?.getAttribute('r')).toBe('27');
+      expect(art.querySelector('path.area-map-node__point')).toBeTruthy();
       const choose=(id:string)=>root.querySelector('[data-area-map-node="'+id+'"]')!.dispatchEvent(new MouseEvent('click',{bubbles:true}));
       const click=(selector:string)=>root.querySelector<HTMLButtonElement>(selector)!.click();
       choose('note');

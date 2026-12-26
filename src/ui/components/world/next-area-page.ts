@@ -54,28 +54,29 @@ function mapButton(ctx:UIContext,model:Model):string {
   return '';
 }
 
-function renderLeft(ctx:UIContext,model:Model,mode:'chat'|'area'):string {
+export function renderAreaLeft(ctx:UIContext,model:Model,mode:'chat'|'area'|'map',extra=''):string {
   const e=ctx.escapeHtml,a=model.area;
   const heroTitle=a?.name??'当前区域';
   const intro=a?.initName??'区域';
   const heroButton=a
-    ? `<button type="button" class="next-area-hero-open" data-area-workspace-open="${e(a.id)}" aria-label="打开区域概览：${e(heroTitle)}"${disabled(!model.overviewAllowed||mode==='area')}><span><small>${e(intro)}</small><strong>${e(heroTitle)} ${icon('right')}</strong></span></button>`
+    ? `<button type="button" class="next-area-hero-open" data-area-workspace-open="${e(a.id)}" aria-label="打开区域概览：${e(heroTitle)}"${disabled(!model.overviewAllowed||mode!=='chat')}><span><small>${e(intro)}</small><strong>${e(heroTitle)} ${icon('right')}</strong></span></button>`
     : `<div class="next-area-hero-open"><span><small>${e(intro)}</small><strong>${e(heroTitle)}</strong></span></div>`;
   const destinations=model.destinations.map(row=>{
     const info=row.current?'当前':row.locked?(row.reason??'暂不可前往'):(row.method==='mapDirect'?'导览直达':row.method==='transit'?'交通':row.method==='visited'?'已探索通路':'相邻通路');
-    return `<button type="button" class="next-area-place${row.current?' is-current':''}" data-ui-key="area:${e(row.id)}" data-ui-area-nav="reachable:${e(row.id)}" data-ui-area-nav-kind="reachable" data-area="${e(row.id)}"${selected(row.current)} aria-disabled="${row.current||row.locked}"${row.locked?' data-locked':''} data-next-area-nav-art="${row.fallbackArt??''}">${renderFallbackIconSlot(row.fallbackArt??'area:generic','next-area-icon next-area-entity-icon',row.fallbackArt?{part:'area-icon:'+e(row.id),entity:'area:'+e(row.id)}:undefined)}${row.locked?`<span class="next-area-place-lock">${icon('lock')}</span>`:''}<strong>${e(row.name)}</strong><small>${e(info)}</small>${row.current?'':icon('right')}</button>`;
+    return `<button type="button" class="next-area-place${row.current?' is-current':''}" data-ui-key="area:${e(row.id)}" data-ui-area-nav="reachable:${e(row.id)}" data-ui-area-nav-kind="reachable" data-area="${e(row.id)}"${mode==='map'?' data-next-wave-navigation':''}${selected(row.current)} aria-disabled="${row.current||row.locked}"${row.locked?' data-locked':''} data-next-area-nav-art="${row.fallbackArt??''}">${renderFallbackIconSlot(row.fallbackArt??'area:generic','next-area-icon next-area-entity-icon',row.fallbackArt?{part:'area-icon:'+e(row.id),entity:'area:'+e(row.id)}:undefined)}${row.locked?`<span class="next-area-place-lock">${icon('lock')}</span>`:''}<strong>${e(row.name)}</strong><small>${e(info)}</small>${row.current?'':icon('right')}</button>`;
   }).join('');
   const areaStories=model.stories.filter(story=>!story.spotId);
   const quickStories=mode==='chat'&&areaStories.length
     ? `<div class="next-area-quick-stories"><h3>区域故事</h3>${areaStories.slice(0,5).map(story=>`<button type="button" class="next-area-place" data-area-story-quick-enter="${e(story.id)}"${disabled(story.blocked)}>${icon('chat')}<strong>${e(story.title)}</strong>${icon('right')}</button>`).join('')}</div>` : '';
   return renderOverlayScrollbar(`<div class="next-area-left-scroll overlay-scrollbar__viewport overlay-scrollbar__fill" data-next-area-left-scroll data-next-motion-clip="area-left-list" data-ui-scroll-key="next-area-left">
-    <div class="next-area-hero" ${visualOwner(ctx,'area',a?.utilityKnown?a.id:'','left.panel')}>${areaArt(ctx,a?.utilityKnown?a.id:'','area-cover')}${heroButton}
+    <div class="next-area-hero" ${mode==='map'?`data-next-map-current="${e(a?.id??'')}"`:''} ${visualOwner(ctx,'area',a?.utilityKnown?a.id:'','left.panel')}>${areaArt(ctx,a?.utilityKnown?a.id:'','area-cover')}${heroButton}
       <div class="next-area-corner">${button('通讯录','people','data-workspace-navigation="contacts"')}</div>
     </div>
     <div class="next-area-places"><h3>当前区域</h3>${destinations||'<p class="next-area-empty">暂无可达地点</p>'}
       ${mode==='chat'&&mapButton(ctx,model)?`<div class="next-area-left-map">${mapButton(ctx,model)}</div>`:''}
       ${quickStories}
     </div>
+    ${extra}
   </div>`);
 }
 export function facilityPurchaseFacts(ctx:UIContext,spot:NextAreaSpot):{text:string;detail?:string;enabled:boolean}|undefined {
@@ -262,7 +263,7 @@ export function renderNextAreaRegionsFromModel(ctx:UIContext,state:PanelState,ro
   const isolated=!!state.storyReplay&&mode==='chat';
   const left=isolated
     ? renderOverlayScrollbar(`<div class="next-area-left-scroll overlay-scrollbar__viewport overlay-scrollbar__fill" data-ui-scroll-key="next-area-left"><div class="next-area-hero" ${visualOwner(ctx,'area',model.area?.utilityKnown?model.area.id:'','left.panel')}>${areaArt(ctx,model.area?.utilityKnown?model.area.id:'','area-cover')}<div class="next-area-hero-open"><span><small>演出地点</small><strong>${ctx.escapeHtml(title)}</strong></span></div></div><div class="next-area-places"><p class="next-area-empty">演出完成后继续探索区域。</p></div></div>`)
-    :wants('left')?renderLeft(ctx,model,mode):'';
+    :wants('left')?renderAreaLeft(ctx,model,mode):'';
   const right=isolated
     ? '<header class="next-area-facility-tabs"><strong>演出进行中</strong></header>'+renderOverlayViewport('next-area-right-scroll','','<p class="next-area-empty">当前仅显示演出内容。实际游戏地点与设施操作由原游戏流程管理。</p>')
     :wants('right')?renderRight(ctx,model,state):'';

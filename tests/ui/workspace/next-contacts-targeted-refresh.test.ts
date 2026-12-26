@@ -6,7 +6,7 @@ import { UIController } from '../../../src/ui/controller/controller';
 import '../../../src/ui/runtime/service-definitions';
 
 describe('Next contacts targeted refresh measurement',()=>{
-  it('measures real controller character refresh on a populated roster',()=>{
+  it('measures real controller character refresh on a populated roster',async()=>{
     localStorage.clear();
     const pack=structuredClone(defaultDatapack);
     const variants=pack.characterVariants!;
@@ -29,6 +29,27 @@ describe('Next contacts targeted refresh measurement',()=>{
       const groups=vi.spyOn(game.rosterSystem,'contactGroups');
       const owned=vi.spyOn(game.rosterSystem,'getOwned');
       const variant=vi.spyOn(game.rosterSystem,'getVariant');
+      const cultivation=vi.spyOn(game.rosterSystem,'cultivationOf');
+      const left=root.querySelector<HTMLElement>('[data-ui-scroll-key="next-contacts-left"]')!;
+      left.scrollTop=77;
+      expect(rows.every(row=>row.hasAttribute('data-next-motion-retain'))).toBe(true);
+      const info=game.rosterSystem.cultivationOf(game.state,'Hoshino')!;
+      const maximum=seed.curve?game.registry.cultivateCurves.get(seed.curve)?.starMax??info.stars:info.stars;
+      const stars=root.querySelector('.next-contact-stars')!;
+      expect(stars.querySelectorAll('svg.is-earned')).toHaveLength(info.stars);
+      expect(stars.querySelectorAll('svg.is-empty')).toHaveLength(Math.max(0,maximum-info.stars));
+      expect(stars.getAttribute('aria-label')).toContain('星级 '+info.stars);
+      cultivation.mockClear();
+      game.mutations.changeResource('base:resource:credit',200,'adjustment');
+      ui.refreshLight();
+      await Promise.resolve();await Promise.resolve();
+      expect(groups).not.toHaveBeenCalled();
+      expect(cultivation).not.toHaveBeenCalled();
+      expect(root.querySelector('[data-next-contacts-roster]')).toBe(roster);
+      expect(root.querySelector('[data-ui-scroll-key="next-contacts-left"]')).toBe(left);
+      expect(left.scrollTop).toBe(77);
+      expect(root.querySelector('.next-contact-stars')).toBe(stars);
+      owned.mockClear();variant.mockClear();
       const target='Measure42';
       const namedRow=rows.find(row=>row.dataset.selectVariant===target)!;
       namedRow.style.setProperty('view-transition-name','active-contact','important');

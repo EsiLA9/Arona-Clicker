@@ -1,8 +1,10 @@
 import {renderOverlayScrollbar,renderOverlayViewport} from '../../interaction/overlay-scrollbar';
 import {renderFieldTripEntry} from './field-trip-entry';
 export {renderFieldTripEntry} from './field-trip-entry';
-import {tripRowLabel,tripWord,tripSkinNames,type TripSkin} from '../../../arona-clicker/contracts/map/field-trip-presentation';
+import {tripRowLabel,tripWord,tripSkinNames,tripThemeKeywords,tripThemeName,type TripSkin} from '../../../arona-clicker/contracts/map/field-trip-presentation';
 import { fieldTripExits } from '../../../arona-clicker/contracts/map/field-trip';
+import {tripCardRank} from '../../../arona-clicker/contracts/map/field-trip-rank';
+import type {TripCardDef} from '../../../data-services/contracts/field-trip';
 import { tripIcon, tripActorArt, tripItemArt } from './field-trip-illustrations';
 import type { FieldTripRun, FieldTripActor, FieldTripCard } from '../../../arona-clicker/contracts/map/field-trip';
 import { renderTripCardArt, tripCardArtFamily } from './field-trip-card-art';
@@ -22,35 +24,85 @@ function meter(label:string,value:number,max:number,style='hp'){
   return `<div class="trip-meter trip-meter--${style}"><span class="trip-meter-label">${label}</span><span class="trip-meter-track"><i style="width:${pct}%"></i></span><span class="trip-meter-value">${value}/${max}</span></div>`;
 }
 
-function targetLabel(ctx:UIContext,run:FieldTripRun,id:string|undefined|null):string{
+function targetLabel(run:FieldTripRun,id:string|undefined|null):string{
   if(!id)return '无目标';
-  const actor=run.actors.find(a=>a.id===id);
-  const card=run.hand.find(c=>c.id===id);
-  return ctx.escapeHtml(actor?.name??card?.name??'目标已离开');
+  return run.actors.find(a=>a.id===id)?.name??run.hand.find(c=>c.id===id)?.name??'目标已离开';
 }
 
-/** Same face works in the hand, replacement chooser and cultivation projection. */
-export function renderTripCardFace(ctx:UIContext,card:Pick<FieldTripCard,'name'|'kind'|'cost'|'gain'|'description'|'source'|'effect'|'effectText'|'level'>,target='',effectLabel='',skin?:TripSkin):string{
+const attributes=['体能','力量','灵巧','感知','思考','交涉'];
+/** These names describe reusable action contexts, never particular encounters. */
+export function tripCardThemeSummary(keys:readonly string[]):string{
+  const semantic=tripThemeKeywords.filter(key=>keys.includes(key));
+  return (semantic.length?semantic:[...new Set(keys.filter(Boolean))]).map(tripThemeName).join(' / ');
+}
+export function tripCardTargetFamily(card:TripCardDef|undefined,theme?:string,actor?:FieldTripActor):string{
+  const target=card?.target;
+  if(target?.kind==='owner')return '自身';
+  if(target?.kind==='self')return '本牌';
+  if(target?.kind==='otherCard')return '其他行动牌';
+  if(target?.side==='ally')return '队友单体';
+  const kinds=target?.kinds;
+  const kind=actor?.kind??(kinds?.length===1?kinds[0]:undefined);
+  if(kind==='openable')return '场景物件';
+  if(kind==='doubt'||card?.effect==='说服力')return '对话对象';
+  if(kind==='information'||card?.effect==='调查力')return '调查对象';
+  if(theme==='交流')return '对话对象';
+  if(theme==='探索')return '场景对象';
+  if(target?.side==='opponent')return '对方单体';
+  return target?'场景对象':'行动对象';
+}
+
+type CardFaceAppearance={
+  rank?:ReturnType<typeof tripCardRank>;liveTarget?:string;detail?:string;
+};
+/** Runtime presentation reads the same frozen seat and authored card as the round
+ * calculation. It adds no level or derived colour data to saved runs. */
+export function tripRunCardAppearance(ctx:UIContext,run:FieldTripRun,ownerId:string,actionId:string,targetId?:string|null){
+  const map=ctx.game.registry.maps.get(run.mapId)?.fieldTrip;
+  const def=map?.cards.find(c=>c.id===actionId);
+  const owner=run.actors.find(a=>a.id===ownerId);
+  const seat=owner?.side==='party'?run.party.find(p=>p.characterId===owner.specId):undefined;
+  const scene=map?.locations.find(l=>l.id===run.locationId)?.scenes.find(s=>s.id===run.sceneId);
+  const active=def?.themes?.length?def.themes.filter(t=>scene?.themes.includes(t)):scene?.themes??[];
+  const actor=run.actors.find(a=>a.id===targetId);
+  const preferred=actor?.kind==='doubt'?'交流':actor?.kind==='openable'||actor?.kind==='information'?'探索':actor?.side===owner?.side?'支援':actor?.kind==='enemy'?'战斗':undefined;
+  const themes=preferred&&active.includes(preferred)?[preferred]:active;
+  const rank=def?.rank?tripCardRank(def,seat?.stats??map?.party.stats):undefined;
+  return {rank,target:def?tripCardTargetFamily(def,themes.length===1?themes[0]:undefined,actor):'自身'};
+}
+
+/** Rank band, artwork, body and target band are shared by hand, chooser and
+ * collection. The owner decides how much detail its card size reveals. */
+export function renderTripCardFace(ctx:UIContext,card:Pick<FieldTripCard,'name'|'kind'|'cost'|'gain'|'description'|'source'|'effect'|'effectText'|'level'>,target='',effectLabel='',skin?:TripSkin,appearance:CardFaceAppearance={}):string{
   const {escapeHtml:e}=ctx;
   const type=card.kind==='skill'?'技能':card.kind==='intent'?'意图':card.kind==='wait'?(card.gain===0?'封存':'自主'):'普通';
-  const family=tripCardArtFamily(card,skin);
-  const effect=effectLabel||card.effectText?.split(' / ')[0]||card.effect||'';
-  // Both cost and gain are nominal values from the actual card projection.
+  const family=tripCardArtFamily(card,skin),rank=appearance.rank,parts=rank?.parts??[];
+  const effect=effectLabel||card.effectText||card.effect||'';
+  const grade=rank?.grade??(typeof card.level==='number'&&Number.isFinite(card.level)?'Lv.'+String(card.level):'');
   const energy=[card.cost?'-'+card.cost:'',card.gain?'+'+card.gain:''].filter(Boolean).join('/');
-  return `<span class="trip-card-face trip-card--${card.kind}" data-trip-art="${family}">
-    <span class="trip-card-band"><small>${type}</small><b>${typeof card.level==='number'&&Number.isFinite(card.level)?'Lv.'+e(String(card.level)):''}</b></span>
-    <span class="trip-card-art">${renderTripCardArt(family)}</span>
-    <strong class="trip-card-name" title="${e(card.name)}">${e(card.name)}</strong>
-    <span class="trip-card-numbers"><span class="trip-card-effect" title="${e(card.effectText??effect)}">${e(effect)}</span><span class="trip-card-cost" aria-label="${tripWord(skin,'技力')} ${energy||'0'}">${energy?'ϟ'+energy:''}</span></span>
-    <small class="trip-card-target">${target}</small>
+  const fusion=parts.length?'<span class="training-fusion" aria-hidden="true">'+parts.map(({stat,weight})=>`<i data-stat="${stat}" data-weight="${weight}" style="--fusion-weight:${weight}"></i>`).join('')+'</span>':'';
+  const affinity=parts.map(({stat,weight})=>`<span data-stat="${stat}" title="${attributes[stat]} · ${weight}%">${attributes[stat]} <i>${weight}%</i></span>`).join('');
+  return `<span class="trip-card-face trip-card--${card.kind}" data-trip-art="${family}" data-grade="${e(grade)}" data-stat="${parts[0]?.stat??''}" data-secondary="${parts[1]?.stat??''}">
+    <span class="trip-card-band"><small>${type}</small><b>${e(grade)}</b></span>
+    <span class="trip-card-art">${renderTripCardArt(family)}${fusion}</span>
+    <span class="trip-card-body">
+      <span class="trip-card-heading">
+        <strong class="trip-card-name" title="${e(card.name)}">${e(card.name)}</strong>
+        <span class="training-affinity">${affinity?`<span class="training-affinity-parts">${affinity}</span>`:''}${rank?.value===undefined?'':`<b data-training-affinity-total title="当前六维加权综合属性" aria-label="当前综合属性 ${rank.value}">${rank.value}</b>`}</span>
+      </span>
+      <span class="trip-card-numbers"><span class="trip-card-effect" title="${e(card.effectText??effect)}">${e(effect)}</span><span class="trip-card-cost" aria-label="${tripWord(skin,'技力')} ${energy||'0'}">${energy?'ϟ'+energy:''}</span></span>
+      ${appearance.detail??''}
+    </span>
+    <span class="trip-card-info"><span class="trip-card-context"><small class="trip-card-target" title="${e(target)}">${e(target)}</small>${appearance.liveTarget===undefined?'':`<small class="trip-card-live-target" title="${e(appearance.liveTarget)}">${e(appearance.liveTarget)}</small>`}</span></span>
   </span>`;
 }
 function cardSlot(ctx:UIContext,run:FieldTripRun,c:FieldTripCard){
-  const e=ctx.escapeHtml;
+  const e=ctx.escapeHtml,appearance=tripRunCardAppearance(ctx,run,c.ownerId,c.actionId,c.targetId);
+  const target=targetLabel(run,c.targetId);
   return `<div class="trip-card-slot" data-map-region-key="card-slot:${e(c.id)}">
-    <button type="button" class="trip-card" data-trip-card="${e(c.id)}" aria-label="${e(c.name)} · ${e(c.effectText??c.effect??'')} · ${c.cost?'消耗 '+c.cost:c.gain?'恢复 '+c.gain:'不消耗'} ${tripWord(run.skin,'技力')} · 目标 ${targetLabel(ctx,run,c.targetId)}" aria-expanded="false" data-trip-draggable="${c.retarget||c.replacements.length>0}" data-map-instance-key="${e(c.id)}">
-      ${renderTripCardFace(ctx,c,targetLabel(ctx,run,c.targetId),'',run.skin)}
-      <span class="trip-card-detail"><span class="trip-card-detail-desc">${e(c.description)}${c.effectText?`<br>预期效果 · ${e(c.effectText)}`:''}</span><small>来源 · ${e(c.source)}</small><small>${c.retarget?'可调整目标':'固定行动'}${c.targets.length?'':' · 无可用目标'}</small></span>
+    <button type="button" class="trip-card" data-trip-card="${e(c.id)}" aria-label="${e(c.name)} · ${e(c.effectText??c.effect??'')} · ${c.cost?'消耗 '+c.cost:c.gain?'恢复 '+c.gain:'不消耗'} ${tripWord(run.skin,'技力')} · 目标 ${e(target)}" aria-expanded="false" data-trip-draggable="${c.retarget||c.replacements.length>0}" data-map-instance-key="${e(c.id)}">
+      ${renderTripCardFace(ctx,c,appearance.target,'',run.skin,{...appearance,liveTarget:target,
+        detail:`<span class="trip-card-detail">${e(c.description)}</span><span class="trip-card-extra"><small>${e(c.source)} · ${c.retarget?'可调整目标':'固定行动'}${c.targets.length?'':' · 无可用目标'}</small></span>`})}
     </button></div>`;
 }
 

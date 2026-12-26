@@ -15,7 +15,6 @@ type EditorRibbonDensity = 'compact' | 'expanded';
 const layoutKey = 'acprogram.editor-layout.v1';
 const resumeKey = 'acprogram.resume-advanced-editor';
 const storage = new LocalStorageAdapter();
-const workspaceViews = { three: '三栏', browse: '双栏查阅', focus: '专注正文' } as const;
 export const editorDefaultWidths = { left: 300, right: 320 };
 export const editorWidth = (width: number): number => Math.max(150, Math.min(720, Math.round(width)));
 
@@ -39,7 +38,7 @@ function applyRecord(state: EditorLayoutState, record: Record<string, unknown> |
   if (!record) return;
   // The product now opens only the advanced workbench; retain other saved layout preferences.
   if (record.ribbon === 'compact' || record.ribbon === 'expanded') state.ribbon = record.ribbon;
-  if (record.view === 'three' || record.view === 'browse' || record.view === 'focus') state.view = record.view;
+  // Layout presets are no longer a user tool; old preset preferences must not hide panes on startup.
   const widths = record.widths && typeof record.widths === 'object' ? record.widths as Record<string, unknown> : {};
   for (const edge of ['left', 'right'] as const) {
     if (typeof widths[edge] === 'number' && Number.isFinite(widths[edge])) state.widths[edge] = editorWidth(widths[edge]);
@@ -147,7 +146,7 @@ export interface EditorWorkspaceChrome {
   instancesVisible?: boolean;
   edges: readonly EditorWorkspaceEdge[];
   workTypes: readonly EditorWorkspaceRailItem[];
-  instances: readonly { id: string; title: string; typeLabel?: string; label?: string; icon?: string; status?: string; active: boolean; locatable?: boolean }[];
+  instances: readonly { id: string; title: string; typeLabel?: string; label?: string; icon?: string; status?: string; active: boolean; locatable?: boolean; typeLocatable?: boolean }[];
   canDuplicate: boolean;
   canReturn?: boolean;
   ribbon: readonly EditorRibbonGroup[];
@@ -247,8 +246,6 @@ export function setEditorWorkspaceView(
   shell.dataset.editorWorkspaceView = next;
   const rail = shell.querySelector<HTMLElement>('[data-editor-workspace-rail]');
   if (rail) rail.hidden = next === 'focus';
-  const select = shell.querySelector<HTMLSelectElement>('[data-editor-workspace-view-select]');
-  if (select) select.value = next;
   applyEditorWorkspaceWidths(shell, editorLayout.state, next);
   binding.onViewChange?.(next);
 }
@@ -291,15 +288,6 @@ export function bindEditorWorkspace(root: HTMLElement, signal: AbortSignal, bind
     shell.dataset.editorWorkspaceMode = mode;
     applyEditorWorkspaceWidths(shell, editorLayout.state, shell.dataset.editorWorkspaceView as EditorWorkspaceView);
     binding.onModeChange?.(mode);
-  }, options);
-  root.addEventListener('change', event => {
-    const shell = shellFor(event.target);
-    const select = event.target instanceof HTMLSelectElement && event.target.hasAttribute('data-editor-workspace-view-select')
-      ? event.target : null;
-    if (!shell || !select || !editorWorkspaceViews(binding.edges).includes(select.value as EditorWorkspaceView)) return;
-    event.stopImmediatePropagation();
-    cancelResize();
-    setEditorWorkspaceView(shell, binding.edges, select.value as EditorWorkspaceView, binding);
   }, options);
 }
 
@@ -597,14 +585,14 @@ export function reflectEditorWorkspaceRail(shell: HTMLElement, items: readonly E
 export function renderEditorWorkspaceRegions(ctx: UIContext, spec: EditorWorkspaceChrome) {
   const e = ctx.escapeHtml;
   const advanced = spec.layout.mode === 'advanced';
-  const view = spec.temporaryView ? '' : `<label class="editor-workspace__tool editor-workspace__view">
-    ${editorToolIcon('layout')}<select data-editor-workspace-view-select aria-label="浏览视图">${editorWorkspaceViews(spec.edges).map(value => `<option value="${value}"${value === editorWorkspaceView(spec.edges, spec.viewOverride ?? spec.layout.view) ? ' selected' : ''}>${workspaceViews[value]}</option>`).join('')}</select></label>`;
+  const navigation: EditorRibbonGroup = { id: 'navigation', label: '浏览实例', items: [
+    { kind: 'workspace', id: 'ribbon:return', icon: 'return', size: 'prominent', label: '上一位置', title: '返回上一工作位置', action: 'return-location', disabled: !spec.canReturn },
+    { kind: 'workspace', id: 'ribbon:duplicate', icon: 'new', size: 'prominent', label: '新建实例', title: '在新实例中打开当前内容', action: 'duplicate', disabled: !spec.canDuplicate },
+  ] };
   const workspace: EditorRibbonGroup = { id: 'workspace', label: '工作区', items: [
-    ...(view ? [{ kind: 'slot', id: 'view-select', html: view } as const] : []),
-    { kind: 'workspace', id: 'ribbon:theme', icon: 'palette', label: '主题', action: 'theme' },
-
-    ...(spec.temporaryView ? [] : [{ kind: 'workspace', id: 'ribbon:back', icon: 'exit',
-      label: spec.exitLabel ?? '退出编辑器', action: 'back' } as const]),
+    { kind: 'workspace', id: 'ribbon:theme', icon: 'palette', size: 'prominent', label: '主题', action: 'theme' },
+    ...(spec.temporaryView ? [] : [{ kind: 'workspace', id: 'ribbon:back', icon: 'exit', size: 'prominent',
+      label: spec.exitLabel ?? '返回游戏', action: 'back' } as const]),
   ] };
   const ribbon = spec.layout.ribbon;
   const grip = ribbonGripValue(ribbon);
@@ -613,7 +601,7 @@ export function renderEditorWorkspaceRegions(ctx: UIContext, spec: EditorWorkspa
   return {
     header: `<header class="editor-workspace__header" data-editor-workspace-header${advanced ? ` data-editor-workspace-ribbon="${ribbon}"` : ''}>
       ${advanced ? `<div class="editor-workspace__ribbon" data-editor-key="ribbon-tools">
-        <div class="editor-workspace__ribbon-scroll" data-editor-ribbon-scroll data-editor-key="ribbon-scroll">${renderEditorRibbonGroups(ctx, [...spec.ribbon, workspace])}</div>
+        <div class="editor-workspace__ribbon-scroll" data-editor-ribbon-scroll data-editor-key="ribbon-scroll"><strong class="editor-workspace__ribbon-brand" data-editor-key="ribbon-brand">高级编辑器<span>作者工作台</span></strong>${renderEditorRibbonGroups(ctx, [...(spec.temporaryView ? [] : [navigation]), ...spec.ribbon, workspace])}</div>
         <button class="editor-workspace__tool editor-workspace__ribbon-toggle" type="button" data-editor-ribbon-toggle
           data-editor-key="ribbon-toggle" aria-expanded="${ribbon === 'expanded'}" aria-label="${grip.toggle}" title="${grip.toggle}">
           <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 15 6-6 6 6"/></svg>
@@ -626,23 +614,17 @@ export function renderEditorWorkspaceRegions(ctx: UIContext, spec: EditorWorkspa
     </header>`,
     documents: `<nav class="editor-workspace__documents" data-editor-workspace-documents aria-label="浏览实例"${advanced && (!spec.temporaryView || spec.instancesVisible) ? '' : ' hidden'}>
         ${advanced && (!spec.temporaryView || spec.instancesVisible) ? `
-          ${spec.temporaryView ? '' : `<div class="editor-workspace__position-tools" role="group" aria-label="工作位置" data-editor-key="position-tools">
-            <button type="button" class="mini-action" data-editor-workspace-action="return-location"${spec.canReturn ? '' : ' disabled'}>← 返回上一位置</button>
-          </div>`}
           ${spec.instances.map(item => {
             const name = e([item.typeLabel, item.title, item.status].filter(Boolean).join(' · '));
             const title = e(item.status ? `${item.label ?? item.title} · ${item.status}` : item.label ?? item.title);
-            const menu = e(`editor-locate-${item.id}`);
+            const icon = item.icon?.trimStart().startsWith('<svg') ? item.icon : editorToolIcon('open');
             return `<div class="editor-workspace__document" data-editor-tab="${item.id}" data-editor-key="browse-instance:${item.id}" data-current="${item.active}"${item.status ? ` data-status="${e(item.status)}"` : ''}>
-              ${item.locatable === false ? `<span class="mini-action editor-workspace__document-icon" aria-hidden="true">${item.icon}</span>` : `<button type="button" class="mini-action editor-workspace__document-icon" data-editor-locate-menu popovertarget="${menu}" aria-label="定位 ${name}" title="选择定位方式">${item.icon?.trimStart().startsWith('<svg') ? item.icon : editorToolIcon('open')}<span aria-hidden="true">▾</span></button>
-                <div id="${menu}" class="editor-workspace__locate-menu" popover="auto" role="group" aria-label="定位 ${name}" data-editor-key="locate-menu:${item.id}">
-                  ${[['type', '在内容目录定位'], ['path', '在数据包路径定位']].map(([kind, label]) => `<button type="button" class="mini-action" data-editor-workspace-action="locate-instance" data-editor-location="${kind}" data-editor-instance="${item.id}">${label}</button>`).join('')}
-                </div>`}
-              <button type="button" class="mini-action" data-editor-workspace-action="activate" data-editor-instance="${item.id}" aria-label="${name}" aria-pressed="${item.active}" title="${title}"><span class="editor-workspace__document-title">${e(item.title)}</span></button>
-              <button type="button" class="mini-action" data-editor-workspace-action="close" data-editor-instance="${item.id}" aria-label="关闭 ${name}" title="关闭实例">×</button>
+              ${item.locatable === false ? `<span class="mini-action editor-workspace__document-icon" aria-hidden="true">${icon}</span>` : `<button type="button" class="mini-action editor-workspace__document-icon" data-editor-workspace-action="locate-instance" data-editor-location="path" data-editor-instance="${item.id}" aria-label="在数据包路径定位 ${name}" title="在数据包路径定位 ${name}">${icon}</button>`}
+              <button type="button" class="mini-action" data-editor-workspace-action="activate" data-editor-instance="${item.id}"${item.typeLocatable ? ' data-editor-location="type"' : ''} aria-label="${name}" aria-pressed="${item.active}" title="${title}"><span class="editor-workspace__document-title">${e(item.title)}</span></button>
+              <button type="button" class="mini-action" data-editor-workspace-action="close" data-editor-instance="${item.id}" aria-label="关闭 ${name}" title="关闭实例">${editorToolIcon('close')}</button>
             </div>`;
           }).join('')}
-          ${spec.temporaryView ? '' : `<button type="button" class="mini-action" data-editor-workspace-action="duplicate"${spec.canDuplicate ? '' : ' disabled'} title="在新实例中打开当前内容">＋ 新建实例</button>`}` : ''}
+` : ''}
     </nav>`,
     rail: `<nav class="editor-workspace__rail" data-editor-workspace-rail aria-label="工作类型"${advanced && (spec.temporaryView || editorWorkspaceView(spec.edges, spec.viewOverride ?? spec.layout.view) !== 'focus') ? '' : ' hidden'}>${spec.workTypes.map(type => {
       const pressed = editorRailPressed(type);

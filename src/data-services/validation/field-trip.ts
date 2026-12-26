@@ -54,7 +54,7 @@ export function validateFieldTrip(value:unknown,path:string,knownCharacterIds:Re
   const cardRows=rows(trip.cards,path+'.cards',1);
   for(const [i,raw] of cardRows.entries()){
     const at=path+'.cards['+i+']';
-    const c=record(raw,at,['id','name','description','kind','themes','target','cost','gain','effect','actions','priority','speed','characterIds','gearIds','skillIds','innate','row']);
+    const c=record(raw,at,['id','name','description','kind','themes','target','cost','gain','effect','actions','priority','speed','characterIds','gearIds','skillIds','innate','row','rank']);
     const id=idUnique(cardIds,c.id,at+'.id');
     str(c.name,at+'.name'); optionalString(c.description,at+'.description');
     const kind=oneOf(c.kind,['normal','skill','intent'],at+'.kind'); (kind==='intent'?intentIds:playerIds).add(id);
@@ -98,6 +98,22 @@ export function validateFieldTrip(value:unknown,path:string,knownCharacterIds:Re
          record(rawOp,opPath,['type','target','amount','buff']);oneOf(rawOp.buff,buffs,opPath+'.buff');break;
       }
       if(recipient==='selected'&&target==='otherCard') fail(opPath,'行动牌目标只允许打断');
+    }
+    if(c.rank!==undefined){
+      const rank=record(c.rank,at+'.rank',['weights','scale']);
+      if(kind==='intent')fail(at+'.rank','场景意图不使用学生属性');
+      const weights=rows(rank.weights,at+'.rank.weights',6).map((v,i)=>int(v,at+'.rank.weights['+i+']',0,100));
+      if(weights.length!==6||weights.reduce((a,b)=>a+b,0)!==100)fail(at+'.rank.weights','需要六项权重，合计 100');
+      if(rank.scale!==undefined){
+        const scale=record(rank.scale,at+'.rank.scale',['actionIndex','amounts']);
+        const actions=c.actions as Record<string,unknown>[];
+        const index=int(scale.actionIndex,at+'.rank.scale.actionIndex',0,actions.length-1);
+        const op=actions[index];
+        if(op.type==='controlAction'||op.type==='recover'&&op.resource==='sCost')fail(at+'.rank.scale.actionIndex','只允许数值效果，不改变技力或打断行动');
+        const amounts=rows(scale.amounts,at+'.rank.scale.amounts',1);
+        if(amounts.length>9)fail(at+'.rank.scale.amounts','最多九阶');
+        amounts.forEach((v,i)=>int(v,at+'.rank.scale.amounts['+i+']',1));
+      }
     }
   }
   for(const [i,raw] of rows(trip.items??[],path+'.items').entries()){

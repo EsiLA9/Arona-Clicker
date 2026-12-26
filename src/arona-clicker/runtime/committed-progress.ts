@@ -1,6 +1,7 @@
 import { AdoptionConflict, durableHead, sameDurableHead, type AdoptionStore, type DurableHead, type ProgressSlot } from '../../data-services/datapack/adoption-store';
 import { CHECKPOINT_VERSION, type SaveCheckpoint } from '../contracts/runtime/save-checkpoint';
 import { retiredGameplayIssue } from '../../data-services/validation/retired-gameplay';
+import type { StoredPack } from '../../data-services/datapack/pack-record';
 import { detachedPresentation, progressIntegrity, rebuildAdoption } from './runtime-adoption';
 
 type CommittedSave = NonNullable<Awaited<ReturnType<AdoptionStore<SaveCheckpoint>['read']>>>;
@@ -40,11 +41,17 @@ export async function verifyCommittedIntegrity(saved:CommittedSave):Promise<void
  * 新局提交时一并归档旧档。一般读取、校验或内容错误仍走原错误路径。
  * 正式发行前重新评估自动重开的适用范围。
  */
-export function retiredCommittedReason(saved: CommittedSave): string | undefined {
+export function retiredCommittedReason(saved: CommittedSave, installed: readonly StoredPack[]): string | undefined {
   const version = (saved.progress.checkpoint as { version?: unknown } | null)?.version;
   if (version === '4.0.0') return '旧 v4 存档';
   if (version !== CHECKPOINT_VERSION) return undefined;
   for (const { record } of saved.material.inputs) {
+    // The bundled 1.0.0 material was sealed before authored card grades.
+    // Imported packs and saved author forks are not the obsolete built-in release.
+    if (record.sourceKind === 'bundle' && record.manifest.modName === 'gameplay-b' && record.manifest.version === '1.0.0'
+        && installed.some(pack => pack.sourceKind === 'bundle' && pack.manifest.modName === 'gameplay-b' && pack.manifest.version !== '1.0.0')) {
+      return '内置 Gameplay B 1.0.0 已退役；当前 1.0.1 提供正式卡牌等级与属性规则';
+    }
     const issue = retiredGameplayIssue(record.datapack);
     if (issue) return issue;
   }

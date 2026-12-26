@@ -165,8 +165,7 @@ export function bindGrowthActions(ctrl:GrowthActionPort,scope:ParentNode=ctrl.ro
           ctrl.toast(escapeHtml(commerceUnknown(r)), 'info');
           return;
         }
-        if (!r.replayed) ctrl.toast(escapeHtml(`突破成功 ★${r.result.starsAfter} · ` + commerceLedgerFeedback(ctx, r.result.ledger)
-          + (r.notificationWarnings.length ? ' · 部分表现未送达，突破已入账' : '')), 'success');
+        if (!r.replayed) ctrl.toast(escapeHtml(`突破成功 ★${r.result.starsAfter} · ` + commerceLedgerFeedback(ctx, r.result.ledger)), 'success');
         refreshCultivation(ctrl, variantId);
       } finally { bound.submitting = false; }
     });

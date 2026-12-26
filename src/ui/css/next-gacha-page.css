@@ -31,10 +31,10 @@
 .next-gacha-page summary{cursor:pointer;font-weight:650;color:var(--game-paper-ink)}
 .next-gacha-overview ul{padding-left:20px;columns:2;margin:8px 0}
 .next-gacha-action-dock{flex:0 0 auto;display:grid;grid-template-columns:1fr 1fr;padding:12px 15px;gap:10px;border-top:1px solid var(--game-line);background:color-mix(in srgb,var(--game-paper) 92%,var(--game-canvas))}
-.next-gacha-action-dock>p{grid-column:1/-1;font-size:11px;line-height:1.5;color:var(--game-paper-muted)}
+.next-gacha-action-dock>p{grid-column:1/-1;font-size:12px;line-height:1.5;color:var(--game-paper-muted)}
 .next-gacha-price{display:grid;gap:4px;font-size:12px;min-width:0}
 .next-gacha-price>strong{color:var(--game-title);font-size:12px}
-.next-gacha-price>small{font-size:11px;overflow-wrap:anywhere;color:var(--game-paper-muted)}
+.next-gacha-price>small{font-size:12px;overflow-wrap:anywhere;color:var(--game-paper-muted)}
 .next-gacha-price .next-gacha-denial{color:var(--game-paper-ink);background:color-mix(in srgb,var(--game-warning) 20%,var(--game-paper));padding:4px;border-radius:5px}
 .next-gacha-page .next-gacha-pull{min-height:42px;color:var(--game-accent-ink);font-size:14px}.next-gacha-page .next-gacha-pull::before{background:var(--game-accent)}
 .next-gacha-page .next-gacha-pull:disabled{color:var(--game-paper-muted)}.next-gacha-page .next-gacha-pull:disabled::before{background:var(--game-paper)}

@@ -15,7 +15,7 @@ export interface WorkbenchHostPort {
   changed(kind:'pack-status'|'content-change'):void;
   layoutBinding():Omit<EditorWorkspaceBinding,'edges'>;
   closeInstance(id:string):void;
-  activateInstance(id:string):void;
+  activateInstance(id:string, focusType?:boolean):void;
   hasPending():boolean;
   pendingAction(action:'retry-resource'|'close-resource'):void;
   locateInstance(id:string,destination:'type'|'path'):void;
@@ -68,7 +68,8 @@ export function mountEditorWorkbench(shell:HTMLElement,host:WorkbenchHostPort,ab
     },options);
     shell.addEventListener('click',event=>{
       const element=event.target instanceof Element?event.target:null;
-      const button=element?.closest<HTMLButtonElement>('[data-editor-workspace-action]');
+      const button=element?.closest<HTMLButtonElement>('[data-editor-workspace-action]')
+        ?? element?.closest<HTMLElement>('[data-editor-tab]')?.querySelector<HTMLButtonElement>('[data-editor-workspace-action="activate"]');
       const action=button?.dataset.editorWorkspaceAction,type=button?.dataset.editorWorkType,instanceId=button?.dataset.editorInstance;
       const consume=()=>{event.preventDefault();event.stopPropagation();};
       if(action==='retry-resource'||action==='close-resource'){
@@ -76,7 +77,7 @@ export function mountEditorWorkbench(shell:HTMLElement,host:WorkbenchHostPort,ab
         consume();host.pendingAction(action);return;
       }
       if(action==='locate-instance'&&instanceId){
-        consume();button?.closest<HTMLElement>('[popover]')?.hidePopover?.();host.locateInstance(instanceId,button?.dataset.editorLocation==='path'?'path':'type');return;
+        consume();host.locateInstance(instanceId,button?.dataset.editorLocation==='path'?'path':'type');return;
       }
       const definition=element?.closest<HTMLButtonElement>('[data-working-definitions]');
       if(definition?.dataset.workingDefinitions){consume();host.openDefinitions(definition.dataset.workingDefinitions,definition.dataset.workingTable,definition.dataset.workingId);return;}
@@ -103,7 +104,10 @@ export function mountEditorWorkbench(shell:HTMLElement,host:WorkbenchHostPort,ab
       }
       if(element?.closest('[data-world-editor-leave]')){consume();host.exit();return;}
       if((action==='activate'||action==='close')&&instanceId){
-        consume();if(action==='activate')host.activateInstance(instanceId);else host.closeInstance(instanceId);return;
+        consume();
+        if(action==='close')host.closeInstance(instanceId);
+        else host.activateInstance(instanceId,button?.dataset.editorLocation==='type');
+        return;
       }
       const reference=element?.closest<HTMLButtonElement>('button[data-author-semantic-reference]');
       if(reference){consume();host.semanticReference(reference.dataset.authorSemanticReference??'');return;}

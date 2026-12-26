@@ -57,13 +57,24 @@ function escapeHtml(s: string): string {
   }[c]!));
 }
 
+// Explicit editor and specialized panels keep their own appearance.
+function isGameModal(opts: ModalOptions): boolean {
+  return opts.appearance !== 'editor' && !opts.template
+    && (!opts.panelClass || opts.panelClass === 'next-spot-payment');
+}
+function usesModalScrollbar(opts: ModalOptions): boolean {
+  return isGameModal(opts) || !opts.panelClass && opts.appearance !== 'editor';
+}
+
 /** 渲染弹窗骨架（供复用/测试）。 */
 export function renderModalShell(opts: ModalOptions): string {
   const width = opts.width ? ` style="max-width:${opts.width}px"` : '';
   const title = opts.title ? escapeHtml(opts.title) : '';
   const dismissable = opts.dismissable ?? true;
   const panelClass = opts.panelClass ? ` ${opts.panelClass}` : '';
+  const game = isGameModal(opts);
   const editorClass = opts.appearance === 'editor' ? ' editor-modal-panel' : '';
+  const gameClass = game ? ' game-modal-panel' : '';
   const editorOverlayClass = opts.appearance === 'editor' ? ' editor-modal-overlay' : '';
   const editorHeadClass = opts.appearance === 'editor' ? ' editor-modal-head' : '';
   const editorBodyClass = opts.appearance === 'editor' ? ' editor-modal-body' : '';
@@ -71,15 +82,15 @@ export function renderModalShell(opts: ModalOptions): string {
   const overlayClass = opts.panelClass === 'user-theme-modal' ? ' modal-overlay-user-theme' : '';
   const headClass = opts.panelClass === 'user-theme-modal' ? ' modal-head-user-theme' : '';
   // Bespoke editor dialogs own their internal panes; ordinary dialogs share the floating bar.
-  const body = !opts.panelClass && opts.appearance !== 'editor'
+  const body = usesModalScrollbar(opts)
     ? renderOverlayViewport('modal-body','',opts.body)
     : `<div class="modal-body${editorBodyClass}">${opts.body}</div>`;
   return `
-    <div class="modal-overlay${overlayClass}${editorOverlayClass}" ${dismissable ? 'data-modal-overlay' : ''}>
-      <section class="modal-panel${editorClass}${panelClass}" role="dialog" aria-modal="true" tabindex="-1"${title ? ` aria-label="${title}"` : ''}${width}>
+    <div class="modal-overlay${overlayClass}${editorOverlayClass}${game ? ' game-modal-overlay' : ''}" ${dismissable ? 'data-modal-overlay' : ''}>
+      <section class="modal-panel${editorClass}${gameClass}${panelClass}" role="dialog" aria-modal="true" tabindex="-1"${title ? ` aria-label="${title}"` : ''}${width}>
         <header class="modal-head${headClass}${editorHeadClass}" ${opts.panelClass === 'user-theme-modal' ? 'data-user-theme-drag' : ''}>
           <span class="eyebrow">${title}</span>
-          <button class="modal-close icon-button${opts.appearance === 'editor' ? ' editor-modal-close' : ''}" aria-label="关闭" title="关闭">×</button>
+          <button class="modal-close icon-button${opts.appearance === 'editor' ? ' editor-modal-close' : ''}" aria-label="关闭" title="关闭">${game ? '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>' : '×'}</button>
         </header>
         ${body}
         ${opts.footer ? `<footer class="modal-foot${editorFootClass}">${opts.footer}</footer>` : ''}
@@ -145,6 +156,8 @@ export class ModalManager {
   private readonly listeners = new AbortController();
   private generation = 0;
   private listening = false;
+
+  constructor(private readonly paintGamePanel?: (panel: HTMLElement) => void) {}
 
   private readonly onKeydown = (event: KeyboardEvent): void => {
     const view = this.current;
@@ -216,8 +229,11 @@ export class ModalManager {
     };
     try{
       if(opts.mount)opts.mount({root,panel,template:opts.template,previous:previous?.root,opener:()=>this.resolveOpener(view),publish});
-      else publish();
-      if (this.current===view && !opts.panelClass && opts.appearance !== 'editor') view.scrollbars=bindOverlayScrollbars(root,true);
+      else {
+        if (isGameModal(opts)) this.paintGamePanel?.(panel);
+        publish();
+      }
+      if (this.current===view && usesModalScrollbar(opts)) view.scrollbars=bindOverlayScrollbars(root,true);
     }catch(error){
       view.scrollbars?.dispose();
       root.remove();const index=stack.indexOf(view);if(index>=0)stack.splice(index,1);
@@ -267,6 +283,12 @@ export class ModalManager {
     ++this.generation;
     const view = this.current;
     if (view) this.release(view, 'close', true);
+  }
+
+  /** Accepted page replacement must not run a user-close render or focus its retired source. */
+  closeForNavigation():void {
+    ++this.generation;
+    if(this.current)this.release(this.current,'replace',false);
   }
 
   isOpen(): boolean { return !!this.current; }

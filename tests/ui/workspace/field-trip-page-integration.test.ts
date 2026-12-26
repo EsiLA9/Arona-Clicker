@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
+import {tripCardRank,tripRankedActions} from '../../../src/arona-clicker/contracts/map/field-trip-rank';
+import {fieldTripEffectText} from '../../../src/arona-clicker/contracts/map/field-trip';
 import {expect,it,vi} from 'vitest';
 import {GameInstance} from '../../../src/arona-clicker/runtime/runtime-game-instance';
 import {createGameCommands} from '../../../src/arona-clicker/runtime/runtime-commands';
 import {defaultDatapack} from '../../../src/arona-clicker/content/default-datapack';
 import {gameplayBMapDatapack,GAMEPLAY_B_MAP_SPOT_ID} from '../../../src/arona-clicker/content/gameplay-b/gameplay-b-map-datapack';
-import {RUINS_TRIP_ID} from '../../../src/arona-clicker/content/gameplay-b/ruins-field-trip';
+import {RUINS_TRIP_ID,ruinsFieldTrip} from '../../../src/arona-clicker/content/gameplay-b/ruins-field-trip';
 import {UIController} from '../../../src/ui/controller/controller';
 import {resolveAppRoute} from '../../../src/ui/workspace/app-route';
 import type {SurfaceStyleLoader} from '../../../src/ui/utilities/surface-styles';
@@ -168,7 +170,70 @@ it('the existing character details can enter shared cultivation, show actual sou
     expect(cardMarkup.querySelector('[data-training-card-row="front"]')).toBeTruthy();
     expect(cardMarkup.querySelector('[data-training-card-row="back"]')).toBeTruthy();
     expect(cardMarkup.querySelector('[data-training-card-row="any"]')).toBeTruthy();
-    expect(cardMarkup.textContent).toContain('校园辩论');
+    const theme=q<HTMLSelectElement>('[data-training-theme]');
+    expect([...theme.options].map(option=>option.value)).toEqual(['','探索','战斗','交流','支援','休息']);
+    expect(theme.textContent).toContain('校园辩论');
+    const choose=(id:string)=>{theme.value=id;theme.dispatchEvent(new Event('change',{bubbles:true}));};
+    const savedRoster=JSON.stringify(game.state.roster);
+    choose('交流');
+    expect(q('[data-ui-key="observe"] .trip-card-name').textContent).toBe('观察反应');
+    expect(q('[data-ui-key="aim-shot"]').hidden).toBe(true);
+    choose('战斗');
+    expect(q('[data-ui-key="observe"] .trip-card-name').textContent).toBe('观察敌情');
+    expect(q('[data-ui-key="observe"] > .training-card-memo .training-card-themes').textContent).toBe('作战');
+    expect(q('[data-ui-key="observe"] .trip-card-info').textContent).toBe('对方单体');
+    expect(q('[data-ui-key="observe"] .trip-card-heading .training-affinity').textContent).toContain('感知');
+    q('[data-ui-key="observe"]').click();
+    const zoom=q('.training-zoom'),preview=q('[data-preview-level]');
+    expect(zoom.hidden).toBe(false);
+    expect(zoom.querySelector('.trip-card-band b')?.textContent).toBe('B');
+    expect(zoom.querySelector('.trip-card-heading .training-affinity')?.textContent).toContain('感知');
+    expect(zoom.style.getPropertyValue('--tilt')).toMatch(/deg$/);
+    expect(zoom.querySelectorAll('button[data-turn] svg,button[data-close-preview] svg')).toHaveLength(3);
+    expect(zoom.querySelector('.training-fusion [data-stat="3"][data-weight="100"]')).toBeTruthy();
+    expect(zoom.querySelector('[data-training-affinity-total]')?.textContent).toBe('400');
+    for(const grade of ['A','S','SS','SSS']){
+      preview.click();
+      expect(preview.dataset.grade).toBe(grade);
+      expect(zoom.querySelector('.trip-card-band b')?.textContent).toBe(grade);
+      if(grade==='A'){
+        game.tick();ui.render();
+        expect(q('.training-zoom')).toBe(zoom);
+        expect(zoom.hidden).toBe(false);
+        expect(preview.dataset.grade).toBe('A');
+        expect(q('[data-ui-key="observe"]').getAttribute('aria-expanded')).toBe('true');
+      }
+    }
+    const observe=ruinsFieldTrip.cards.find(c=>c.id==='observe')!;
+    expect(zoom.querySelector('.trip-card-effect')?.textContent).toBe(fieldTripEffectText(tripRankedActions(observe,8)));
+    q('[data-turn="1"] svg path').dispatchEvent(new MouseEvent('click',{bubbles:true}));
+    expect(zoom.querySelector('.trip-card-band b')?.textContent).toBe('SSS');
+    expect(zoom.textContent).toContain('观察反应');
+    for(const grade of ['F','E','D','C','B']){
+      preview.click();
+      expect(zoom.querySelector('.trip-card-band b')?.textContent).toBe(grade);
+    }
+    q('[data-close-preview] svg path').dispatchEvent(new MouseEvent('click',{bubbles:true}));
+    expect(zoom.hidden).toBe(true);
+    expect(theme.value).toBe('战斗');
+    q('[data-ui-key="aim-shot"]').click();
+    expect(preview.getAttribute('aria-disabled')).toBe('false');
+    expect([...zoom.querySelectorAll<HTMLElement>('.training-fusion [data-weight]')].map(el=>[el.dataset.stat,el.dataset.weight])).toEqual([['3','75'],['2','25']]);
+    for(const grade of ['F','E','D','C','B']){
+      preview.click();
+      expect(zoom.querySelector('.trip-card-band b')?.textContent).toBe(grade);
+    }
+    q('[data-close-preview]').click();
+    choose('休息');
+    q('[data-ui-key="rest"]').click();
+    expect(preview.getAttribute('aria-disabled')).toBe('true');
+    const fixed=zoom.querySelector('.trip-card-effect')?.textContent;
+    preview.click();
+    expect(zoom.querySelector('.trip-card-effect')?.textContent).toBe(fixed);
+    expect(zoom.querySelector('.trip-card-band b')?.textContent).toBe('B');
+    q('[data-close-preview]').click();
+    expect(JSON.stringify(game.state.roster)).toBe(savedRoster);
+    choose('');
     rankFilter.value='front';
     const size=q<HTMLInputElement>('input[name="training-card-size"][value="large"]');
     filter.value='skill';size.checked=true;
@@ -186,7 +251,7 @@ it('the existing character details can enter shared cultivation, show actual sou
     if(process.env.AC_TRIP_SNAPSHOTS){
       filter.value='';size.checked=false;
       const small=q<HTMLInputElement>('input[name="training-card-size"][value="small"]');small.checked=true;
-      rankFilter.value='';q<HTMLDetailsElement>('[data-training-card-row="front"]').open=true;
+      rankFilter.value='';rankFilter.dispatchEvent(new Event('change',{bubbles:true}));q('[data-training-card-row="front"]').click();
       const {mkdir,writeFile}=await import('node:fs/promises'),{join}=await import('node:path');
       const dir=process.env.AC_TRIP_SNAPSHOTS;await mkdir(dir,{recursive:true});
       await writeFile(join(dir,'08-cultivation.html'),training.outerHTML);
@@ -283,4 +348,14 @@ it('Next training uses actual gear slots, charges real materials and the departu
     expect(seat().sources?.['quick-shot']).toContain(slot.gearName);
     expect(q('.trip-browse').textContent).toContain('快速射击');
   }finally{clean();}
+});
+
+it('weights the card attributes before determining its preview grade',()=>{
+  const card=(id:string)=>ruinsFieldTrip.cards.find(c=>c.id===id)!;
+  expect(tripCardRank(card('quick-shot'),[0,0,600,300,0,0])).toMatchObject({value:510,grade:'A'});
+  expect(tripCardRank(card('quick-shot'),[0,0,300,600,0,0])).toMatchObject({value:390,grade:'C'});
+  expect(tripCardRank(card('aim-shot'),[0,0,499,500,0,0])).toMatchObject({value:499,grade:'B'});
+  expect(tripCardRank(card('aim-shot'),[0,0,500,500,0,0])).toMatchObject({value:500,grade:'B',maxIndex:4});
+  expect(tripCardRank(card('observe'),[0,0,0,1200,0,0]).grade).toBe('SSS');
+  expect(tripCardRank(card('drone-shot'),[400,400,400,400,400,400]).grade).toBe('');
 });

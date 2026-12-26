@@ -24,7 +24,7 @@ export function editorRecoveryNodes(items: readonly EditorRecoveryItem[]): Edito
         const placementKey = JSON.stringify(keys);
         const existing = positions.get(placementKey);
         if (!existing?.folder) positions.set(placementKey, { placementKey, parentKey,
-          label: folder.label, searchableText: [folder.label], ...existing, folder: { toggleIconType: folder.icon } });
+          label: folder.label, searchableText: [folder.label], ...existing, folder: { iconKind: folder.icon } });
         parentKey = placementKey;
       }
       const placementKey = JSON.stringify(item.nodeKey === undefined

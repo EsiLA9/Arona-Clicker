@@ -1,152 +1,85 @@
-/* ============================================================
-   ui/css/toast.css — Toast 通知层
-   （自 styles.css 拆出，区块顺序与原文件一致）
-   ============================================================ */
-
-/* Toast 通知层 */
+/* One passive game broadcast lane; authoring and technical diagnostics remain
+   separate compact stacks, below modal/confirmation overlays. */
 .toast-layer {
    position: fixed;
-   bottom: 28px;
-   right: 28px;
-   z-index: 9999;
+   right: 24px;
+   z-index: 890;
    display: flex;
    flex-direction: column;
    align-items: flex-end;
-   gap: 8px;
+   gap: 7px;
    pointer-events: none;
-   max-width: 340px;
-   transition: transform .25s ease-out
+   max-width: min(350px,calc(100vw - 32px));
 }
-
-.toast-stack {
-   display: flex;
-   flex-direction: column;
-   align-items: stretch;
-   gap: 8px;
-   max-width: 340px;
-   transition: opacity .2s ease, transform .25s ease, max-height .25s ease;
+.toast-layer[hidden] { display:none; }
+.toast-layer--debug { bottom:24px }
+.toast-layer--editor { bottom:24px;right:24px;z-index:885 }
+body:has(.toast-layer--debug:not([hidden])) .toast-layer--editor { bottom:calc(24px + 248px) }
+.toast-layer--broadcast {
+   top:78px;left:50%;right:auto;transform:translateX(-50%);
+   width:min(530px,calc(100vw - 32px));max-width:none;
+   align-items:center;
+   z-index:850;
 }
-
+.toast-stack {display:flex;flex-direction:column;align-items:stretch;gap:7px;max-width:100%}
+.toast-layer--broadcast .toast-stack {align-items:center;width:100%}
 .toast-collapse {
-   width: 30px;
-   height: 26px;
-   padding: 0;
-   border: 1px solid var(--line);
-   border-radius: 9px 0 0 9px;
-   background: var(--panel);
-   color: var(--ink-on-panel);
-   box-shadow: 0 5px 18px rgba(30, 42, 56, .14);
-   font-size: 21px;
-   line-height: 1;
-   pointer-events: auto;
-   cursor: pointer;
-   transition: background .2s ease, color .2s ease;
+   display:flex;align-items:center;gap:5px;padding:4px 8px;min-height:27px;
+   border:1px solid var(--line,#bcc8d0);border-radius:7px;
+   background:var(--panel,#f1f5f8);color:var(--ink-on-panel,#294561);
+   font:inherit;font-weight:600;font-size:11px;pointer-events:auto;cursor:pointer
 }
-
-.toast-collapse:hover,
-.toast-collapse:focus-visible {
-   background: var(--cyan);
-   color: var(--panel);
-   outline: none;
-}
-
-.toast-collapsed .toast-stack {
-   display: none;
-}
-
-.toast-collapsed .toast-stack:has(.toast-progress) {
-   display: flex;
-}
-
-.toast-collapsed .toast-message:not(.toast-progress) {
-   display: none;
-}
-
+.toast-collapse svg{width:14px;height:14px}
+.toast-collapse:hover,.toast-collapse:focus-visible{background:var(--cyan,#45bcf3);color:var(--ink-on-cyan,#172c3c)}
+.toast-collapsed .toast-stack {display:none}
+.toast-collapsed .toast-stack:has(.toast-progress) {display:flex}
+.toast-collapsed .toast-message:not(.toast-progress) {display:none}
 .toast-message {
-   display: flex;
-   align-items: flex-start;
-   gap: 8px;
-   padding: 12px 16px;
-   background: var(--panel);
-   border: 1px solid var(--line);
-   border-radius: 12px;
-   box-shadow: 0 8px 28px rgba(30, 42, 56, .14);
-   font-size: 13px;
-   line-height: 1.5;
-   color: var(--ink-on-panel);
-   animation: toast-in .25s ease-out;
-   transition: opacity .3s, transform .3s;
-   pointer-events: auto
+   display:flex;align-items:flex-start;gap:9px;padding:9px 13px;
+   background:var(--panel,#f4f8fb);border:1px solid var(--line,#bfcdd6);
+   border-radius:10px;box-shadow:0 5px 18px rgb(30 42 56 / 12%);
+   font-size:12px;line-height:1.55;color:var(--ink-on-panel,#253b50);
+   animation:toast-in .18s ease-out;transition:opacity .22s,transform .22s;
+   overflow-wrap:anywhere;pointer-events:none
 }
-
-.toast-message b {
-   color: var(--ink-on-panel);
-   font-weight: 700
+.toast-layer--broadcast .toast-message{
+   isolation:isolate;position:relative;align-items:center;width:fit-content;max-width:100%;
+   padding:8px 20px 8px 8px;box-sizing:border-box;gap:11px;
+   font-size:13px;font-weight:650;letter-spacing:.01em;
+   color:var(--game-paper-ink,#294561);background:var(--game-paper,#f8fbfd);
+   border:1px solid var(--game-line,#c8d6e1);border-radius:11px;
+   box-shadow:0 4px 14px var(--game-shadow,rgb(36 61 82 / 18%));
+   animation:broadcast-in .23s cubic-bezier(.2,.8,.25,1);
 }
-
-.toast-progress {
-   flex-direction: column;
-   width: min(300px, calc(100vw - 56px));
-   box-sizing: border-box;
-   overflow-wrap: anywhere;
+.toast-layer--broadcast .toast-message::after {
+   content:'';position:absolute;right:6px;top:5px;bottom:5px;width:3px;border-radius:3px;
+   background:var(--notice-color,var(--game-primary,#46bcf3));pointer-events:none
 }
-
-.toast-progress-result {
-   overflow-wrap: anywhere;
+.toast-icon{
+   width:22px;height:22px;flex:0 0 22px;display:grid;place-items:center;
+   color:var(--notice-color,var(--cyan,#3298cc))
 }
-
-.toast-progress progress {
-   width: 100%;
-   height: 8px;
-   accent-color: var(--cyan);
+.toast-icon svg{width:16px;height:16px;display:block}
+.toast-layer--broadcast .toast-icon {
+   width:35px;height:35px;flex-basis:35px;border-radius:7px;
+   color:var(--game-paper-ink,#294561);
+   background:color-mix(in srgb,var(--notice-color,var(--game-primary,#46bcf3)) 35%,var(--game-paper,#f8fbfd));
 }
-
-.toast-action {
-   align-items: center;
-   justify-content: space-between;
-   gap: 14px;
-}
-
-.toast-action .toolbar-button {
-   flex: 0 0 auto;
-   white-space: nowrap;
-}
-
-.toast-success {
-   border-left: 3px solid var(--lime)
-}
-
-.toast-error {
-   border-left: 3px solid #ff7e86
-}
-
-.toast-info {
-   border-left: 3px solid var(--cyan)
-}
-
-.toast-fade {
-   opacity: 0;
-   transform: translateX(40px)
-}
-
-@media (prefers-reduced-motion: reduce) {
-   .toast-layer,
-   .toast-stack,
-   .toast-collapse,
-   .toast-message {
-      transition: none;
-      animation: none;
-   }
-}
-
-@keyframes toast-in {
-   from {
-      opacity: 0;
-      transform: translateX(40px)
-   }
-
-   to {
-      opacity: 1;
-      transform: translateX(0)
-   }
-}
+.toast-layer--broadcast .toast-icon svg {width:22px;height:22px}
+.toast-copy{min-width:0;overflow-wrap:anywhere}
+.toast-copy b,.toast-copy strong{font-weight:800;color:inherit}
+.toast-copy small{color:inherit;opacity:.9;font-size:12px;line-height:1.4}
+.toast-success{--notice-color:var(--game-primary,#36bbaa)}
+.toast-error{--notice-color:#e3818b}
+.toast-info{--notice-color:var(--game-accent,#45bcf3)}
+.toast-layer--debug .toast-message{font:11px/1.55 var(--font-mono);border-inline-start:3px solid var(--notice-color);white-space:pre-wrap}
+.toast-progress{flex-direction:column;width:min(300px,calc(100vw - 56px));box-sizing:border-box}
+.toast-progress progress{width:100%;height:8px;accent-color:var(--cyan,#46bcf3)}
+.toast-fade {opacity:0;transform:translateX(14px)}
+.toast-layer--broadcast .toast-fade{transform:translateY(-6px)}
+/* Neither diagnostic toggles nor notices may steal input from a modal or Story gate. */
+body:has(.app-modal.is-open,dialog[open],[data-story-gate]) .toast-layer{pointer-events:none}
+body:has(.app-modal.is-open,dialog[open],[data-story-gate]) .toast-collapse{pointer-events:none}
+@keyframes broadcast-in{from{opacity:0;transform:translateY(-9px)}to{opacity:1;transform:translateY(0)}}
+@keyframes toast-in{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:translateX(0)}}
+@media(prefers-reduced-motion:reduce){.toast-layer,.toast-message{animation:none!important;transition:none!important}}

@@ -48,13 +48,13 @@
 .trip-actor-name strong {font-size:15px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .trip-actor--opponent .trip-actor-name {justify-content:flex-end}
 .trip-actor--opponent .trip-actor-main{text-align:right}
-.trip-meter {display:grid;grid-template-columns:auto minmax(16px,1fr) auto;gap:5px;align-items:center;margin-top:3px;color:var(--game-paper-muted);font:700 11px/1.15 system-ui;font-variant-numeric:tabular-nums}
+.trip-meter {display:grid;grid-template-columns:auto minmax(16px,1fr) auto;gap:5px;align-items:center;margin-top:3px;color:var(--game-paper-muted);font:700 12px/1.25 var(--font-ui);font-variant-numeric:tabular-nums}
 .trip-meter-track {height:7px;overflow:hidden;border-radius:3px;background:#233e57}
 .trip-meter-track i {display:block;height:100%;background:#29c8a2;transition:width .17s ease-out}
 .trip-meter--energy .trip-meter-track i {background:#3baef5}
 .trip-actor--opponent .trip-meter-label {order:2}
 .trip-actor--opponent .trip-meter-track {order:1;transform:scaleX(-1)}
-.trip-buff {display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;flex:none;padding:2px 4px;min-height:17px;min-width:17px;color:#227c82;background:#d8f4ee;border-radius:4px;font:800 10px/1 system-ui;cursor:help}
+.trip-buff {display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;flex:none;padding:2px 4px;min-height:17px;min-width:17px;color:#227c82;background:#d8f4ee;border-radius:4px;font:800 11px/1.25 var(--font-ui);cursor:help}
 .trip-buff--weakness {background:#ffebd8;color:#b86424}
 .trip-buff--trait {background:#e0edfb;color:#4271a6}
 .trip-buff-float {position:fixed;z-index:1501;pointer-events:none}
@@ -70,11 +70,8 @@
 .trip-card:hover {transform:scale(1.035)}
 .trip-card-detail {display:none}
 .trip-card-slot[data-expanded=true] {z-index:20}
-.trip-card-slot[data-expanded=true] .trip-card {position:fixed;inset:auto;width:min(218px,calc(100vw - 20px));height:auto;max-height:calc(100dvh - 24px);overflow:auto;scrollbar-width:thin;background:#f5faff;color:#253f58;border:2px solid #fff;border-radius:8px;box-shadow:0 8px 22px #142f5260;transform:rotate(var(--trip-open));transform-origin:center}
-.trip-card-slot[data-expanded=true] .trip-card:has(.trip-card--skill){border-color:#ffe83f}
+.trip-card-slot[data-expanded=true] .trip-card {position:fixed;inset:auto;width:min(218px,calc(100vw - 20px));height:auto;max-height:calc(100dvh - 24px);overflow:auto;scrollbar-width:thin;background:none;color:#253f58;border:0;border-radius:8px;box-shadow:0 8px 22px #142f5260;transform:rotate(var(--trip-open));transform-origin:center}
 .trip-card-slot[data-expanded=true] .trip-card:hover {transform:rotate(var(--trip-hover))}
-.trip-card-slot[data-expanded=true] .trip-card-detail {display:grid;gap:4px;padding:8px 10px;background:#eff6fa;text-align:left;font-size:13px;line-height:1.5}
-.trip-card-detail small {color:#48647b;font-size:11px}
 /* Physical placement here, aim/impacts in the receipt stylesheet. */
 .trip-ghost {position:fixed;pointer-events:none;z-index:1500}
 .trip-guide {position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1499;overflow:visible}
@@ -115,7 +112,8 @@
 .trip-swap-list button {display:block;width:142px;max-width:100%;padding:0;border:0;background:none;cursor:pointer}
 .trip-swap-list button:hover {transform:translateY(-3px)}
 .trip-feedback{animation:trip-feedback .5s ease both}
-@keyframes trip-feedback {50%{filter:drop-shadow(0 0 5px #ffd942);transform:translateY(-2px)}}
+.trip-card.trip-feedback{border-radius:7px}
+@keyframes trip-feedback {50%{box-shadow:0 0 5px #ffd942;transform:translateY(-2px)}}
 
 @media(max-width:760px) {
   .trip-page .trip-layout {--next-area-pad:8px;--next-area-gap:6px;grid-template-columns:minmax(104px,22fr) minmax(0,51fr) minmax(104px,25fr)}

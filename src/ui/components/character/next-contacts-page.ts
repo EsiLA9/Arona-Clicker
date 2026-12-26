@@ -1,5 +1,5 @@
 import {renderOverlayScrollbar,renderOverlayViewport} from '../../interaction/overlay-scrollbar';
-import {profileSky,affectionBadge} from './next-student-banner';
+import {profileSky,affectionBadge,studentStars} from './next-student-banner';
 import { resolveStoryPresentationSession } from '../../workspace/story-presentation-session';
 import type { UIContext } from '../../runtime/context';
 import type { PanelState } from '../../workspace/panel-state';
@@ -43,7 +43,7 @@ export function renderNextContactRow(ctx:UIContext,state:Pick<PanelState,'worksp
   const e=ctx.escapeHtml,workspace=state.workspace?.type==='contacts'?state.workspace:undefined;
   const selected=workspace?.selectedVariantId,owner=workspace?.conversationVariantId;
     const unread=state.getUnread?.(variant.id)??0, active=selected===variant.id;
-    return '<button type="button" class="next-contact-row'+(active?' is-selected':'')+'" data-ui-key="variant:'+e(variant.id)+'" data-next-motion-piece="contact-row:'+e(variant.id)+'" data-contact-rarity="'+e(variant.rarity)+'" data-select-variant="'+e(variant.id)+'" aria-pressed="'+active+'"'+(blocked&&owner!==variant.id?' disabled':'')+'>'+avatar(ctx,variant.id,facts,'contact-avatar:'+variant.id,sources,44)+'<span class="next-contact-row-facts"><span class="next-contact-name"><strong>'+e(facts.name)+'</strong><small data-contact-level="'+e(variant.id)+'">Lv.'+entry.level+'</small></span><small class="next-contact-preview">'+e(lastPreview(state.studentChats[variant.id]??[]))+'</small></span><span class="next-contact-badge" data-next-contact-unread="'+unread+'" '+(!unread?'hidden':'')+' title="待送达的交流 '+unread+' 条" aria-label="待送达的交流 '+unread+' 条">'+(unread>99?'99+':unread)+'</span></button>';
+    return '<button type="button" class="next-contact-row'+(active?' is-selected':'')+'" data-ui-key="variant:'+e(variant.id)+'" data-next-motion-piece="contact-row:'+e(variant.id)+'" data-next-motion-retain data-contact-rarity="'+e(variant.rarity)+'" data-select-variant="'+e(variant.id)+'" aria-pressed="'+active+'"'+(blocked&&owner!==variant.id?' disabled':'')+'>'+avatar(ctx,variant.id,facts,'contact-avatar:'+variant.id,sources,44)+'<span class="next-contact-row-facts"><span class="next-contact-name"><strong>'+e(facts.name)+'</strong><small data-contact-level="'+e(variant.id)+'">Lv.'+entry.level+'</small></span><small class="next-contact-preview">'+e(lastPreview(state.studentChats[variant.id]??[]))+'</small></span><span class="next-contact-badge" data-next-contact-unread="'+unread+'" '+(!unread?'hidden':'')+' title="待送达的交流 '+unread+' 条" aria-label="待送达的交流 '+unread+' 条">'+(unread>99?'99+':unread)+'</span></button>';
 }
 export function renderNextContactSummary(ctx:UIContext,selected:string|null,selectedFacts:Facts|undefined,blocked:string,sources:NextAreaModel['sources']):string{
   const e=ctx.escapeHtml;
@@ -56,7 +56,7 @@ export function renderNextContactSummary(ctx:UIContext,selected:string|null,sele
       profileSky+'<h2 class="next-contact-profile-caption">学生资料</h2>'+
       '<span class="next-contact-portrait">'+avatar(ctx,selected,selectedFacts,'contact-summary-avatar:'+selected,sources,132)+(info?affectionBadge(info.affectionLevel):'')+'</span>'+
       '<div class="next-contact-profile-heading"><h2>'+e(selectedFacts.name)+'</h2><small>'+e(variant.school)+'</small></div></header>'+
-      (info?'<div class="next-contact-profile-stats"><div><span>等级</span><strong>Lv.'+info.level+'</strong></div><div><span>星级</span><strong>★ '+info.stars+'</strong></div></div>':'')+
+      (info?'<div class="next-contact-profile-stats"><div><span>等级</span><strong class="next-contact-level-value"><small>Lv.</small>'+info.level+'</strong></div><div><span>星级</span>'+studentStars(info.stars,info.starCap)+'</div></div>':'')+
       (selectedFacts.description||variant.description?'<p class="next-contact-bio">'+e(selectedFacts.description??variant.description)+'</p>':'')+'<button class="next-area-small next-contact-inspect" type="button" data-next-wave-navigation data-next-character-inspect="'+e(selected)+'"'+(blocked?' disabled':'')+'><span>角色资料 · 培养与装备 ›</span></button></article>';
   }
   return body;

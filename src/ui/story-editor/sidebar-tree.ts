@@ -172,7 +172,7 @@ export function buildStoryExplorerNodes(ctx: UIContext, projection: StoryExplore
     const details = directoryStatus(node, node.source === 'Path'
       ? designCounts.get(hierarchyDesignKey(initId, node.hierarchyString)) : undefined);
     domainByPlacement.set(placementKey, { kind: 'directory', initId, node, details });
-    positions.push({ placementKey, parentKey, folder: { mount: node.id === '@characters' ? 'on-expand' : undefined, toggleIconType: 'hierarchy' },
+    positions.push({ placementKey, parentKey, folder: { mount: node.id === '@characters' ? 'on-expand' : undefined, iconKind: 'hierarchy' },
       filterValues: { init: initId || 'other', kind: directoryKinds },
       resource, resourceActionLabel: '管理目录 · ' + node.title, sourceKey, label: node.title, searchableText: [node.title, node.id],
       presentation: { kind: 'directory', auxiliaryLabel: details.short, auxiliaryTone: details.short,
@@ -186,7 +186,7 @@ export function buildStoryExplorerNodes(ctx: UIContext, projection: StoryExplore
       resourceKey: storyDirectoryResourceKey({ sourceKey, initId, logicalDirectoryKey: '' }),
       kind: ref.kind, id: ref.id } : undefined;
     domainByPlacement.set(placementKey, { kind: 'init', initId });
-    positions.push({ placementKey, folder: { toggleIconType: initId ? 'init' : undefined },
+    positions.push({ placementKey, folder: { iconKind: initId ? 'init' : undefined },
       filterValues: { init: initId || 'other', kind: directoryKinds }, resource, resourceActionLabel: '管理目录 · ' + title, sourceKey,
       label: title, searchableText: [title, initId], presentation: { kind: initId ? 'init' : 'group' } });
     tree.roots.forEach(node => directoryNode(node, initId, placementKey));

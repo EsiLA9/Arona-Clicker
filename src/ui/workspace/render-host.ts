@@ -29,6 +29,7 @@ type Part='left'|'center'|'right';
 interface WorkspaceRenderPort {
   root:HTMLElement;panelState:PanelState;pageHost:NextPageHost;columns:WorkspaceColumns;columnFrames:Map<string,WorkspaceFrameSpec>;
   scroll:ScrollManager;surfaceRuntime:UISurfaceRuntime;popovers:PopoverManager;modal:ModalManager;toast:ToastService;
+  reportProblem(source:string,error:unknown):void;
   started():boolean;destroyed():boolean;packInteractionBlocked():boolean;motionPending():boolean;
   nextGameOwner():string;sourceRoot():Element|null|undefined;cancelNavigation():boolean;abortServiceReturn():void;
   reconcileNavigation(workbenchCommit:boolean):void;beforeRebuild(workbenchCommit:boolean):void;
@@ -103,13 +104,14 @@ render(): void {
         this.surfaceRuntime.sync(this.panelState);
         if(source&&!this.root.contains(source)){
           this.pageHost.retire();
-          try{this.renderApp();}catch(recovery){this.toast.show('原页面恢复失败：'+String(recovery),'error');}
+          try{this.renderApp();}catch(recovery){this.port.reportProblem('原页面恢复',recovery);this.toast.show('未能恢复原页面，请重新打开游戏。','error');}
         }else if(!this.surfaceRuntime.isCurrent(this.surfaceRuntime.current()))this.surfaceRuntime.markMounted();
-        this.toast.show('新页面无法打开：'+String(error),'error');
+        this.port.reportProblem('新页面打开',error);this.toast.show('暂时无法打开所选页面。','error');
         return;
       }
+      this.port.reportProblem('页面显示',error);
       if(!(error instanceof NextGamePagePreparationError))throw error;
-      this.toast.show(error.message,'error');
+      this.toast.show('无法显示当前页面，请重新打开游戏。','error');
     }
   }
 
@@ -221,7 +223,7 @@ commitSelectorMount(plan:SelectorMountPlan,root:HTMLElement,bind:()=>void):void{
 preparePageMount(renderer:GamePageRenderer,editorNext=false,nextScope?:NextGamePageScope):void{
     this.pageHost.prepareWorkspaceMount(this.root,renderer,nextScope,{
       handoffEditorTheme:()=>{this.port.handoffEditorTheme(editorNext);},
-      closeModal:()=>this.modal.close(),
+      closeModal:()=>this.modal.closeForNavigation(),
       clearEditorPaint:doc=>{
         clearInjectedThemeVars(doc.documentElement.style);
         doc.documentElement.removeAttribute('data-theme-next');

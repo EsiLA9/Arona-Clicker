@@ -52,7 +52,7 @@
    background: var(--panel);
    color: var(--ink-on-panel);
    font-size: 12px ;
-   font-family: 'DM Mono','方正兰亭圆简体_中粗';
+   font-family: 'DM Mono','方正兰亭圆简体_中粗', var(--font-ui);
    cursor: pointer;
    border-radius: 8px;
    transition: background .15s, color .15s, border-color .15s;
@@ -228,8 +228,11 @@ h3 {
 
 .eyebrow {
    color: var(--muted);
-   font: 500 10px/1.2 'DM Mono', monospace;
-   letter-spacing: .12em;
+   font-family: inherit;
+   font-size: 12px;
+   font-weight: 600;
+   line-height: 1.35;
+   letter-spacing: .04em;
    text-transform: uppercase;
 }
 
@@ -244,7 +247,7 @@ h3 {
 .status-line {
    gap: 18px;
    color: var(--muted);
-   font: 11px 'DM Mono', monospace;
+   font: 11px var(--font-mono);
 }
 
 .live {
@@ -279,7 +282,7 @@ h3 {
 }
 
 .resource-bar .res-item .eyebrow {
-   font: 500 8px/1.2 'DM Mono', monospace;
+   font: 600 12px/1.3 var(--font-ui);
    color: color-mix(in srgb, var(--ink-on-panel-light) 72%, transparent);
 }
 
@@ -290,8 +293,8 @@ h3 {
 }
 
 .resource-bar .res-item small {
-   color: color-mix(in srgb, var(--ink-on-panel-light) 60%, transparent);
-   font-size: 8px;
+   color: color-mix(in srgb, var(--ink-on-panel-light) 75%, transparent);
+   font-size: 12px;
 }
 
 .manager-chip small,
@@ -571,7 +574,7 @@ h3 {
    border: 1px solid var(--line);
    border-radius: 999px;
    color: var(--theme-node-active, var(--cyan));
-   font: 10px 'DM Mono', monospace;
+   font: 10px var(--font-mono);
 }
 
 .service-actions {
@@ -728,7 +731,7 @@ h3 {
 .shop-workspace__tab { flex: 0 0 auto; }
 .shop-workspace__tab .switch-tabs-content { gap: 4px; align-items: center; }
 .shop-workspace__tab .switch-tab { padding: 5px 10px; line-height: 18px; }
-.shop-workspace__title { display: inline-flex; box-sizing: border-box; align-items: center; min-height: var(--panel-tabs-control-height, 30px); min-width: 0; max-width: 100%; overflow-wrap: anywhere; padding: 0 10px; color: var(--theme-node-text, var(--ink-on-panel)); font: 500 13px/18px '方正兰亭圆简体_中粗', sans-serif; letter-spacing: .02em; }
+.shop-workspace__title { display: inline-flex; box-sizing: border-box; align-items: center; min-height: var(--panel-tabs-control-height, 30px); min-width: 0; max-width: 100%; overflow-wrap: anywhere; padding: 0 10px; color: var(--theme-node-text, var(--ink-on-panel)); font: 500 13px/18px '方正兰亭圆简体_中粗', var(--font-cjk), sans-serif; letter-spacing: .02em; }
 .shop-workspace__catalog, .shop-workspace__settlement, .shop-workspace__feed { display: grid; gap: 12px; padding: var(--panel-content-padding); }
 .shop-workspace__catalog { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .shop-workspace__catalog > header p { color: var(--muted); margin: 0; }
@@ -742,8 +745,8 @@ h3 {
 .shop-workspace__entry small { color: var(--muted); font-size: .78rem; }
 .shop-workspace__entry.closed { opacity: .68; }
 .shop-product-card { gap: 5px; padding: 9px 10px; border-radius: 9px; }
-.shop-product-card__price { color: var(--card-accent); font: 700 11px 'DM Mono', monospace; min-height: 16px; }
-.shop-product-card__meta { display: flex; gap: 8px; color: var(--card-text-dim); font: 10px 'DM Mono', monospace; }
+.shop-product-card__price { color: var(--card-accent); font: 700 11px var(--font-mono); min-height: 16px; }
+.shop-product-card__meta { display: flex; gap: 8px; color: var(--card-text-dim); font: 10px var(--font-mono); }
 .shop-product-card__action { align-self: stretch; margin-top: auto; padding: 5px 10px; font-size: 10px; }
 .shop-product-card.closed { opacity: .62; }
 .shop-workspace__feed ul, .shop-workspace__settlement ul { display: grid; gap: 6px; margin: 0; padding-left: 18px; }
@@ -752,7 +755,7 @@ h3 {
 .shop-holding { display: flex; justify-content: space-between; gap: 8px; padding: 7px 8px; border-radius: 6px; background: color-mix(in srgb, var(--panel-light) 70%, transparent); }
 .shop-holding small { color: var(--muted); }
 .shop-workspace__actions { display: flex; justify-content: flex-end; gap: 8px; padding: var(--panel-content-padding); border-top: 1px solid var(--line); }
-.character-workspace__title { display: inline-flex; box-sizing: border-box; align-items: center; min-height: var(--panel-tabs-control-height, 30px); min-width: 0; max-width: 100%; overflow-wrap: anywhere; padding: 0 10px; color: var(--theme-node-text, var(--ink-on-panel)); font: 500 13px/18px '方正兰亭圆简体_中粗', sans-serif; letter-spacing: .02em; }
+.character-workspace__title { display: inline-flex; box-sizing: border-box; align-items: center; min-height: var(--panel-tabs-control-height, 30px); min-width: 0; max-width: 100%; overflow-wrap: anywhere; padding: 0 10px; color: var(--theme-node-text, var(--ink-on-panel)); font: 500 13px/18px '方正兰亭圆简体_中粗', var(--font-cjk), sans-serif; letter-spacing: .02em; }
 .character-workspace__left-body, .character-workspace__right-body { min-height: 0; overflow: auto; padding: var(--panel-body-padding, 14px); }
 .character-workspace__empty { display: grid; place-items: center; color: var(--muted); }
 .shop-quantity-field { display: grid; gap: 8px; color: var(--text); }
@@ -762,7 +765,7 @@ h3 {
 .inventory-workspace__tab { flex: 0 0 auto; }
 .inventory-workspace__tab .switch-tabs-content { gap: 4px; align-items: center; }
 .inventory-workspace__tab .switch-tab { padding: 5px 10px; line-height: 18px; }
-.inventory-workspace__title { display: inline-flex; box-sizing: border-box; align-items: center; min-height: var(--panel-tabs-control-height, 30px); min-width: 0; max-width: 100%; overflow-wrap: anywhere; padding: 0 10px; color: var(--theme-node-text, var(--ink-on-panel)); font: 500 13px/18px '方正兰亭圆简体_中粗', sans-serif; letter-spacing: .02em; }
+.inventory-workspace__title { display: inline-flex; box-sizing: border-box; align-items: center; min-height: var(--panel-tabs-control-height, 30px); min-width: 0; max-width: 100%; overflow-wrap: anywhere; padding: 0 10px; color: var(--theme-node-text, var(--ink-on-panel)); font: 500 13px/18px '方正兰亭圆简体_中粗', var(--font-cjk), sans-serif; letter-spacing: .02em; }
 .inventory-workspace__navigation,
 .inventory-workspace__main,
 .inventory-workspace__inspector { min-height: 0; }
@@ -781,7 +784,7 @@ h3 {
 .inventory-filter-group { display: grid; gap: 6px; }
 .inventory-filter-list { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; }
 .inventory-filter-button { width: 100%; padding: 7px 9px; border-radius: 7px; text-align: left; }
-.inventory-filter-count { color: var(--muted-on-panel); font: 10px 'DM Mono', monospace; }
+.inventory-filter-count { color: var(--muted-on-panel); font: 10px var(--font-mono); }
 .inventory-owned-toggle { display: flex; align-items: center; gap: 7px; color: var(--muted-on-panel); font-size: 11px; }
 .inventory-clear-button { justify-self: start; }
 .inventory-open-workspace { width: 100%; margin: 4px 0 8px; }
@@ -803,7 +806,7 @@ h3 {
 .inventory-entry__copy { display: grid; gap: 3px; min-width: 0; }
 .inventory-entry__copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inventory-entry__copy small { color: var(--muted-on-panel); font-size: 10px; }
-.inventory-entry__quantity { color: var(--theme-node-active, var(--cyan)); font: 11px 'DM Mono', monospace; white-space: nowrap; }
+.inventory-entry__quantity { color: var(--theme-node-active, var(--cyan)); font: 11px var(--font-mono); white-space: nowrap; }
 .inventory-entry__actions { display: flex; align-items: center; gap: 4px; padding: 0 8px 0 0; }
 .inventory-entry__drag { color: var(--muted-on-panel); font-size: 16px; cursor: grab; }
 .inventory-entry__move { width: 24px; height: 24px; border: 1px solid var(--line); border-radius: 5px; background: transparent; color: var(--muted-on-panel); cursor: pointer; }
@@ -892,7 +895,7 @@ html:not([data-theme-next]) .panel.presentation-host-target {
 .index,
 .count {
    color: var(--muted-on-panel);
-   font: 10px 'DM Mono', monospace;
+   font: 10px var(--font-mono);
 }
 
 .panel-heading .eyebrow {
@@ -918,7 +921,7 @@ html:not([data-theme-next]) .panel.presentation-host-target {
 }
 
 .nav-item small {
-   font: 9px 'DM Mono', monospace;
+   font: 9px var(--font-mono);
 }
 
 .nav-item.active {
@@ -966,7 +969,7 @@ html:not([data-theme-next]) .panel.presentation-host-target {
 .nav-sub {
    margin: 10px 0 4px;
    color: var(--muted-on-panel);
-   font: 500 9px 'DM Mono', monospace;
+   font: 500 9px var(--font-mono);
    letter-spacing: .08em;
    text-transform: uppercase;
 }
@@ -987,6 +990,6 @@ html:not([data-theme-next]) .panel.presentation-host-target {
 .info-lock {
    margin-left: auto;
    color: var(--orange);
-   font: 500 9px 'DM Mono', monospace;
+   font: 500 9px var(--font-mono);
    letter-spacing: .08em;
 }

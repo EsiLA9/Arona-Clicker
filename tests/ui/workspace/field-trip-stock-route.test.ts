@@ -83,6 +83,23 @@ it('free Base recruitment and the actual terminal supply a real three-student Ne
     expect(q('.trip-tags').textContent).toContain('探索');
     expect(q('.trip-scene').textContent).toContain('打开铁门');
     expect(q('[data-trip-card] .trip-card-art svg')).toBeTruthy();
+    // Actual route hand uses the same rank/fusion and context band as the owned
+    // training cards. Intent and waiting slots never invent a student grade.
+    const rankCard=run.hand.find(c=>c.kind==='normal')!;
+    const cardNode=[...root.querySelectorAll<HTMLElement>('[data-trip-card]')].find(node=>node.dataset.tripCard===rankCard.id)!;
+    const face=cardNode.querySelector<HTMLElement>('.trip-card-face')!;
+    expect(face.dataset.grade).toBe('B');
+    expect([...face.querySelectorAll<HTMLElement>('.training-fusion [data-weight]')].reduce((n,node)=>n+Number(node.dataset.weight),0)).toBe(100);
+    expect(face.querySelector('.trip-card-heading .training-affinity [data-stat]')).toBeTruthy();
+    expect(face.querySelector('.trip-card-info .trip-card-target')?.textContent).toBeTruthy();
+    expect(face.querySelector('.trip-card-info .trip-card-family,.trip-card-info .trip-card-extra')).toBeNull();
+    expect(face.querySelector('.trip-card-info .trip-card-live-target')?.textContent).toBe(run.actors.find(actor=>actor.id===rankCard.targetId)?.name);
+    cardNode.click();
+    expect(cardNode.parentElement?.dataset.expanded).toBe('true');
+    expect(cardNode.querySelector('.trip-card-face')).toBe(face);
+    expect(face.querySelector('.trip-card-detail')?.textContent).toBe(rankCard.description);
+    expect(game.mapRun.getFieldTrip()).toEqual(run);
+    cardNode.click();
     expect(q('[data-trip-items]').hidden).toBe(true);
     click('[data-trip-items-toggle]');expect(q('[data-trip-items]').hidden).toBe(false);
     expect(q('[data-trip-items-toggle]').getAttribute('aria-expanded')).toBe('true');

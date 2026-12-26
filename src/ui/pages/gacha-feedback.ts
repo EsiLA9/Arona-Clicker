@@ -35,6 +35,7 @@ export function submitGachaOffer(ctrl:GachaOfferPort,ctx:CommerceLabels,offer:Ex
   const stop=summary?.stop;
   const message=outcome.status==='indeterminate'?countLabel+' · '+commerceUnknown(outcome):
     stop?countLabel+' · 第 '+stop.at+' 抽停止：'+commerceReason(stop.reason):
-      countLabel+(outcome.notificationWarnings.length?' · 部分表现未送达，招募已入账':'');
-  if(show)ctrl.toast(escapeHtml(message),outcome.status==='indeterminate'||stop?'info':'success');return {outcome,message};
+      countLabel;
+  if(show&&(outcome.status==='indeterminate'||stop))ctrl.toast(escapeHtml(message),'info');
+  return {outcome,message};
 }

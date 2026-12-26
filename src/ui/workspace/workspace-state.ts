@@ -33,6 +33,7 @@ export interface ShopWorkspaceState {
 export interface CharacterWorkspaceState {
   type: 'character';
   mode?:'story'|'training';
+  history?:boolean; // character page's own presentation choice
   variantId: string;
   conversationVariantId: string | null;
   returnContext: ShopReturnContext;

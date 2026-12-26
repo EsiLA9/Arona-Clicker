@@ -7,7 +7,7 @@
 | 底色与表面 | `src/ui/css/variables.css` 提供 `--canvas`、`--panel`、`--panel-light`、`--line` 兜底。`src/ui/presentation/theme-tree.ts` 注入运行时主题变量 | 按画布、面板、次级表面角色使用，不新定页面专属浅蓝或白色体系 |
 | 内容与弱化文本 | `--ink-on-panel`、`--ink-on-panel-light`、`--muted-on-panel` 等背景感知变量 | 选择与实际宿主背景对应的角色，不将正文或禁用态固定成某种灰色 |
 | 宿主颜色与状态 | `src/ui/css/layout.css` 消费 `--theme-node-*`、`--ui-button-*`。`src/ui/components/shared/tabs.ts` 输出 host/state 元数据 | 沿用对应宿主的普通、active、hover、disabled 表现。主题可变化，不另建状态配色 |
-| 字体 | `variables.css` 的 body 使用 Manrope / sans-serif。`layout.css` 的工具按钮和标题等存在 DM Mono 与中文字体角色 | 优先继承目标组件排版，必要时参考同类页面。现状没有全局统一字号表，不新增字体制造页面差异 |
+| 字体 | variables.css 提供 --font-ui、--font-mono 与共享中文无衬线后备。Manrope、DM Mono 和局部方正兰亭圆保留各自用途 | 普通标题、资源名称与重要操作状态优先继承 UI 字体，关键提示宜用 12–14px；等宽数值、紧凑计数与明确指定的剧情字体按用途排版，不强制统一所有字号。 |
 | 面板节奏 | `--panel-radius`、`--panel-shadow`、`--panel-content-padding`、`--panel-region-gap` | 继承面板 token 和共享标题区域。局部内容间距按相邻组件处理，不编造全局尺寸表 |
 | 卡片表面 | `src/ui/css/cards.css` 的 `.mini-card` 消费 `--card-*` 变量 | 同类卡片保持同一套规则，通过 token 表达确需的强调。不强套到业务不同的牌面 |
 

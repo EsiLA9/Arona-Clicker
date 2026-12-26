@@ -29,9 +29,9 @@ test('separate card instances inherit resolved parent surfaces and preserve comm
 test('author editor retains a committed raw choice while a preview stays local and cancel does not persist',()=>{
   const {game,controller,root}=app();
   try {
-    const open=()=>new EditorWorkspaceTheme(controller.game,{tokens:{primary:'#A0C0E0'}});
+    const open=()=>new EditorWorkspaceTheme(controller.game);
     const theme=open();
-    expect(theme.rawTheme().tokens?.primary).toBe('#A0C0E0');
+    expect(theme.rawTheme().roleColors?.text).toEqual({kind:'literal',hex:'#336C9E'});
     expect(theme.selectDefinition({tokens:{primary:'#203040'}},'chosen')).toBe(true);
     const revision=theme.revision;
     theme.preview({version:1,tokens:{primary:'#A03050'}});
@@ -47,7 +47,7 @@ test('author editor retains a committed raw choice while a preview stays local a
 test('a stale editor session cannot commit and closing it cannot remove a newer preview',()=>{
   const {game,controller,root}=app();
   try {
-    const theme=new EditorWorkspaceTheme(controller.game, {tokens:{primary:'#112233'}});
+    const theme=new EditorWorkspaceTheme(controller.game);
     const stale=theme.beginEdit(), fresh=theme.beginEdit();
     fresh.draft.tokens={primary:'#AABBCC'};
     expect(theme.apply(fresh.draft,fresh.id)).toEqual([]);

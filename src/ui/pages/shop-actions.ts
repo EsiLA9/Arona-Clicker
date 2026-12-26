@@ -15,6 +15,7 @@ export interface ShopActionPort {
   getShop: ShopQueryPort['getShop'];
   availability: ShopQueryPort['availability'];
   toast(text:string, level?:ToastLevel):void;
+  reportProblem?(error:unknown):void;
   requestRefresh(hosts:readonly string[], reason:string):void;
   flush():void;
   leave():void;
@@ -43,14 +44,13 @@ export function settleShownShopOffer(ctrl:ShopActionPort,w:ShopWorkspaceState,sh
     if(w.session.revision===shown.revision)w.session.clear();
     const lines=result.result.lines.map(line=>`${entries?.find(entry=>entry.id===line.entryId)?.name??line.entryId} ×${line.quantity}`+
       (line.remaining===null?'':`（余量 ${line.remaining}）`));
-    const warning=result.notificationWarnings.length?' · 部分表现未送达，交易已入账':'';
-    const message=['购买完成',...lines,commerceLedgerFeedback(ctx,result.result.ledger)].join(' · ')+warning;
+    const message=['购买完成',...lines,commerceLedgerFeedback(ctx,result.result.ledger)].join(' · ');
     w.feed.push({kind:'checkout',text:message});
-    if(owned())ctrl.toast(escapeHtml(message),'success');
+    if(owned())ctrl.toast('购买完成 · '+escapeHtml(`${result.result.lines.length} 种商品`),'success');
   }finally{
     w.checkoutSubmitting=false;
     if(owned())try{ctrl.requestRefresh(SHOP_REGION_HOST_IDS,'shop.checkout');ctrl.flush();}
-    catch(error){ctrl.toast('交易结果已记录，但页面更新失败，请重新打开商店查看：'+escapeHtml(String(error)),'error');}
+    catch(error){ctrl.reportProblem?.(error);ctrl.toast('交易已完成，请重新打开商店查看最新结果。','info');}
   }
 }
 

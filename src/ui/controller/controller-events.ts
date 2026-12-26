@@ -86,6 +86,8 @@ export function bindEvents(ctrl: UiObservationPort): () => void {
       ctrl.applyUIBehavior('resource.value', key, 'fact.resource');
       ctrl.applyUIBehavior('spot.click', '*', 'fact.click-availability');
       if (ctrl.started) {
+        // Contacts have no resource prices or Area travel gates. Character and story events own their changes.
+        if(ctrl.isNextPageMounted('contacts'))return;
         const gates=ctrl.game.reachableAreaIds().some(areaId => ctrl.game.world.areas.get(areaId)?.enterCondition);
         // Match the price/shortage projection to the same coalesced resource wave
         // as its balance. The retained ledger patches only the affected rows.

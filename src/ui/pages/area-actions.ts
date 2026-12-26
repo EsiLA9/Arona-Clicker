@@ -45,7 +45,6 @@ export function bindAreaTravelButton(ctrl: AreaActionPort, button: HTMLButtonEle
     const result = ctrl.commands.travelToArea(areaId);
     if (result.status === 'committed') {
       const area = ctrl.areaName(result.result.areaId);
-      ctrl.toast(`已前往 ${area ?? areaId}`, 'success');
       // 与 Talklet 的 travelToArea（notice=true）一致：在聊天流显示「移动到了 XX」迷你条目。
       // 进 travel 队列：移动触发的剧情与通知在同一次 render，通知必须先于剧情内容入流
       ctrl.pushTravel({ text: `移动到了 ${area ?? areaId}`, owner, timestamp, afterStoryOutput });
@@ -98,10 +97,10 @@ export function bindAreaActions(ctrl:AreaActionPort,scope:ParentNode=ctrl.root):
       if (!result.success) {
         ctrl.commands.recordUiDiagnostic(`区域故事接取失败：${storyErrorText[result.error] ?? result.error}`, {
           source: 'story',
-          level: 'warning',
+          level: storyErrorText[result.error]?'warning':'error',
           details: result.error,
         });
-        ctrl.toast(`接取失败：${storyErrorText[result.error] ?? result.error}`, 'error');
+        ctrl.toast(`接取失败：${storyErrorText[result.error] ?? '暂时无法开始该剧情'}`, 'error');
         return;
       }
 

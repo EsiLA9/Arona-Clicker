@@ -10,7 +10,8 @@ import type { GamePageResolution, GamePageRenderer, OwnPageResource } from './ga
 import type { PanelState } from './panel-state';
 import { captureNavigationProjection, type NavigationProjection } from './workspace-navigation';
 import type { UIContext } from '../runtime/context-contracts';
-import { captureNextPlayScrolls, restoreNextPlayScrolls } from './next-play-scene';
+import {takeNextScrollTop,restoreNextScrollTop} from './next-scroll';
+import { captureNextPlayScrolls, restoreNextPlayScrolls, nextPlayScrollKey } from './next-play-scene';
 import { bindNextGameHud } from '../components/shared/next-game-hud';
 import {sameWorkspaceRoute} from './workspace-router';
 import type { SelectorMountIdentity } from '../navigation/selector-contracts';
@@ -201,6 +202,16 @@ export class NextPageHost{
       }
       if(page.renderer==='next'){
         ports.bindPage(scope,root,page,own);
+        // Map has its own page lifetime, but the Area rail follows the physical location.
+        if(page.route.kind==='area-map'&&this.playResume){
+          const {scene,scrolls}=this.playResume;
+          const rail=root.querySelector<HTMLElement>('[data-next-area-left-scroll]');
+          if(rail&&root.querySelector<HTMLElement>('[data-next-map-current]')?.dataset.nextMapCurrent===scene.areaId){
+            const key=nextPlayScrollKey(scene,'next-area-left');
+            restoreNextScrollTop(rail,scrolls.get(key)??0);
+            own(()=>scrolls.set(key,takeNextScrollTop(rail)));
+          }
+        }
         const scrollbars=bindOverlayScrollbars(root,true);
         own(()=>scrollbars.dispose());
       }

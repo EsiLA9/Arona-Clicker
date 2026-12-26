@@ -32,7 +32,7 @@ const localPictureUrls: Readonly<Record<string, string>> = {
 async function readLocalPicture(path: string): Promise<string> {
   const url = localPictureUrls[path];
   if (!url) throw new Error('未找到可固定的内置图片：' + path);
-  const response = await fetch(url);
+  const response = await fetch(url,import.meta.env.DEV?{cache:'no-store'}:undefined);
   if (!response.ok) throw new Error('内置图片读取失败：' + path);
   const bytes = await response.blob();
   return new Promise((resolve, reject) => {
@@ -144,7 +144,9 @@ async function boot(): Promise<void> {
       }
     }, '读取游戏运行环境、内置内容、数据服务与各界面样式。');
 
-    const { game, library, configuration } = await runPhase('runtime', '正在创建游戏运行环境…', () => runtimeBootstrap.createAppRuntimeWithLibrary(),
+    const { game, library, configuration } = await runPhase('runtime', '正在创建游戏运行环境…', async () =>
+      runtimeBootstrap.createAppRuntimeWithLibrary({refreshLocalBundles:import.meta.env.DEV},
+        import.meta.env.DEV ? (await import('../arona-clicker/content/base-datapack-source')).baseDatapackSource : undefined),
       '创建游戏服务与数据包管理器，登记内置 Base 和玩法 B 内容。');
     runtime = game;
     game.retireLegacyAuthoring();
@@ -212,14 +214,17 @@ ${contentDetails()}`);
     const [{ UIController }, { loadSurfaceStyles }] = await runPhase('ui-module', '正在装载界面模块…', () =>
       Promise.all([import('./controller/controller'), import('./utilities/surface-styles')]),
       '读取大厅、工作区、内容编辑与交互控制模块。');
+    let restoredPlayerLocation=false;
     const controller = await runPhase('ui-mount', '正在准备游戏界面…', async () => {
       const instance = new UIController(game, root, loadSurfaceStyles, configuration);
       mounted = instance;
-      const restored = game.consumeBootPresentation();
-      if (restored) instance.restoreHistories(restored);
-      instance.mount();
+      restoredPlayerLocation=instance.mount(game.consumeBootPresentation());
       if (bootResult && typeof bootResult === 'object') {
-        instance.toast.show(bootResult.bundledOnly
+        if(bootResult.kind==='refreshed-local'){
+          instance.toast.show(bootResult.preservedProgress
+            ? '开发阶段 · 已刷新本地内置数据包，原进度已保留。'
+            : '开发阶段 · 已刷新本地内置数据包，旧进度不兼容，已归档并重新开始。','info');
+        }else instance.toast.show(bootResult.bundledOnly
           ? '开发阶段 · 旧存档与启用组合不兼容，已用内置包重新开始。旧进度已归档，编辑包仍在包库。'
           : '开发阶段 · 旧存档与当前版本不兼容，已自动重新开始。旧进度已归档，不会继承。', 'info');
       }
@@ -238,9 +243,9 @@ ${contentDetails()}`);
     window.__ui = controller;
     const persist = () => {
       if (!game.running || game.isPackInteractionBlocked()) return;
-      void game.persistProgress({ chatHistories: controller.withHistories({ chatHistories: undefined } as Pick<ReturnType<typeof game.save>, 'chatHistories'>).chatHistories }).catch(error =>
+      void game.persistProgress(controller.collectSavePresentation()).catch(error =>
         game.devLog.record(`自动保存未完成：${error instanceof Error ? error.message : String(error)}`,
-          { source: 'save', level: 'warning' }));
+          { source: 'save', level: 'error' }));
     };
     controller.ownBootstrapCleanup(bindPlayerDriver(window,document,{
       persist,
@@ -252,7 +257,7 @@ ${contentDetails()}`);
         }
       },
     },gameplayBQuickTestConsoleEnabled));
-    let resumeSurface = !gameplayBQuickTestConsoleEnabled;
+    let resumeSurface = !gameplayBQuickTestConsoleEnabled&&!restoredPlayerLocation;
     if (import.meta.env.DEV) {
       const { createDevNavigation, devNavigationRequestFromHash, devNavigationRequestFromSearch } = await import('./development/dev-navigation');
       const { mountRuntimeFrameInspector } = await import('./development/runtime-frame-inspector');

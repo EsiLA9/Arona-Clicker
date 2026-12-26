@@ -2,10 +2,16 @@ import type { UIContext } from '../../runtime/context';
 import type { NextAreaModel } from '../world/next-area-model';
 import { characterFacts } from '../../presentation/character-facts';
 import { nextContactBlocked,renderNextContactRow,renderNextContactSummary } from './next-contacts-page';
-import { setText } from '../../workspace/next-region-patch';
-
 import type { NextPageRefresh } from '../../workspace/game-page-contracts';
-import { patchUnit,patchChild } from '../../workspace/next-region-patch';
+import { patchUnit,patchChild,sameSlots,setText,setAttr } from '../../workspace/next-region-patch';
+
+/** A Variant keeps its row even if the illustration or rarity changes. */
+function patchContactRow(current:HTMLElement,next:HTMLElement,update:NextPageRefresh):HTMLElement{
+  if(!current.matches('[data-select-variant]')||current.dataset.selectVariant!==next.dataset.selectVariant)return patchUnit(current,next,update);
+  if(!sameSlots(current,next))patchChild(current,next,'.next-contact-avatar',update);
+  setAttr(current,'data-contact-rarity',next.dataset.contactRarity??'');
+  return patchUnit(current,next,update);
+}
 
 export function patchContactRoster(current:HTMLElement,next:HTMLElement,update:NextPageRefresh):boolean{
   const old=current.querySelector<HTMLElement>('[data-next-contacts-roster]'),fresh=next.querySelector<HTMLElement>('[data-next-contacts-roster]');
@@ -22,7 +28,7 @@ export function patchContactRoster(current:HTMLElement,next:HTMLElement,update:N
         const rows=group?existing.querySelector<HTMLElement>('[data-next-contact-rows]'):null;
         const nextRows=group?item.querySelector<HTMLElement>('[data-next-contact-rows]'):null;
         if(rows&&nextRows){sync(rows,nextRows);live=existing;}
-        else live=patchUnit(existing,item,update);
+        else live=patchContactRow(existing,item,update);
       }else {dest.append(item);update.bindRegion(item);}
       if(dest.children[i]!==live)dest.insertBefore(live,dest.children[i]??null);
     }
@@ -56,7 +62,7 @@ export function refreshContactVariant(root:HTMLElement,ctx:UIContext,update:Next
   const model:NextAreaModel={sources:[],visualVariantId:id,overviewAllowed:!blocked,destinations:[],spots:[],stories:[]};
   const template=root.ownerDocument.createElement('template');
   template.innerHTML=renderNextContactRow(ctx,update.state,variant,entry,facts,blocked,model.sources);
-  patchUnit(row,template.content.firstElementChild as HTMLElement,update);
+  patchContactRow(row,template.content.firstElementChild as HTMLElement,update);
   if(summary){
     template.innerHTML=renderNextContactSummary(ctx,id,facts,blocked,model.sources);
     patchUnit(summary,template.content.firstElementChild as HTMLElement,update);

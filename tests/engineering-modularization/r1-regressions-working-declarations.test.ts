@@ -365,9 +365,8 @@ it('opens working files only for the running pack record without changing the ru
     vi.spyOn(game, 'canOpenAuthorFilePack').mockReturnValue(true);
     const openAuthoring = vi.spyOn(game, 'openAuthoringWorkingView');
     expect(ctrl.editor.openWorldResource({ kind: 'init', id: 'base:init:schale_office' }, true)).toBe(true);
-    const query = root.querySelector<HTMLInputElement>('[data-editor-explorer-query="default"]')!;
-    query.value = fileOnlySpot.id;
-    query.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(root.querySelector('[data-editor-explorer-query="default"]')).toBeNull();
+    expect(ctrl.editor.openWorldResource({ kind: 'spot', id: fileOnlySpot.id }, true, `pack:${edit.id}`)).toBe(true);
     await vi.waitFor(() => expect(root.querySelector(
       `[data-world-tree] li[data-editor-highlight-resource="spot:${fileOnlySpot.id}"][data-editor-highlight-source="pack:${edit.id}"] [data-editor-explorer-action="open"]`)).not.toBeNull());
     expect(root.querySelector(`[data-world-tree] [data-editor-highlight-source="pack:${secondEdit.id}"]`)).toBeNull();

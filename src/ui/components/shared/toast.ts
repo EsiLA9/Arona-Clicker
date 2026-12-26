@@ -1,196 +1,158 @@
-// ============================================================
-// ui/components/toast.ts — 全局 Toast 通知服务
-// ============================================================
-// 统一入口：UIController.toast.show('消息', 'success'|'error'|'info')
-// Toast 挂载在 body 上，独立于 #app 的 render() 重建周期。
-
+// UI notices only: player broadcasts, separate authoring feedback and developer stack.
+// Neither surface executes a game command or owns a receipt.
 export type ToastLevel = 'success' | 'error' | 'info';
+type ToastKind = 'broadcast' | 'editor' | 'debug';
+const PALETTE = ['--game-paper','--game-paper-ink','--game-paper-muted','--game-primary','--game-accent','--game-line','--game-shadow'];
+const ICONS: Record<ToastLevel,string> = {
+  success:'<path d="m5 12 4 4L19 6"/>',
+  info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  error:'<path d="M12 3 2.5 20h19L12 3ZM12 9v5m0 3h.01"/>',
+};
+let nextToastHost=0;
 
-interface PendingToast {
-  id: number;
-  text: string;
-  level: ToastLevel;
+/** Render only the emphasis tags already supported by callers. Diagnostics are always text. */
+function messageBody(text:string,plain:boolean):HTMLElement {
+  const body=document.createElement('span');body.className='toast-copy';
+  if(plain){body.textContent=text;return body;}
+  const source=document.createElement('template');source.innerHTML=text;
+  const append=(parent:Node,child:Node)=>{
+    if(child.nodeType===Node.TEXT_NODE){parent.appendChild(document.createTextNode(child.textContent??''));return;}
+    if(!(child instanceof HTMLElement))return;
+    if(['B','STRONG','SMALL','BR'].includes(child.tagName)){
+      const el=document.createElement(child.tagName.toLowerCase());parent.appendChild(el);
+      for(const node of child.childNodes)append(el,node);
+    } else for(const node of child.childNodes)append(parent,node);
+  };
+  for(const node of source.content.childNodes)append(body,node);
+  return body;
 }
 
-const DISMISS_MS = 2500;
-const MAX_VISIBLE = 4;
-let nextToastHost = 0;
-
 export class ToastService {
-  private container: HTMLElement | null = null;
-  private stack: HTMLElement | null = null;
-  private collapseButton: HTMLButtonElement | null = null;
-  private collapsed = false;
-  private seq = 0;
-  private readonly stackId = `toast-stack-${++nextToastHost}`;
-  private readonly listeners = new AbortController();
-  private readonly timers = new Set<ReturnType<typeof setTimeout>>();
+  private container:HTMLElement|null=null;
+  private stack:HTMLElement|null=null;
+  private collapseButton:HTMLButtonElement|null=null;
+  private collapsed=false;
+  private readonly stackId=`toast-stack-${++nextToastHost}`;
+  private readonly listeners=new AbortController();
+  private readonly timers=new Set<ReturnType<typeof setTimeout>>();
+  private owner?:string;
 
-  dispose(): void {
-    if (this.listeners.signal.aborted) return;
-    this.listeners.abort();
-    for (const timer of this.timers) clearTimeout(timer);
-    this.timers.clear();
-    this.container?.remove();
-    this.container = this.stack = this.collapseButton = null;
+  constructor(private readonly kind:ToastKind='broadcast',private readonly scope?:()=>string,
+    private readonly paletteSource?:()=>HTMLElement|null|undefined){}
+
+  /** World-level broadcasts survive ordinary page navigation; never a different game. */
+  sync():void{
+    if(this.listeners.signal.aborted)return;
+    if(this.scope){
+      const owner=this.scope();
+      if(this.owner!==undefined&&owner!==this.owner)this.clear();
+      this.owner=owner;
+    }
+    if(this.container&&!this.container.hidden&&this.kind==='broadcast'){
+      const source=this.paletteSource?.();
+      if(source?.isConnected){
+        const css=source.ownerDocument.defaultView?.getComputedStyle(source);
+        if(css)for(const token of PALETTE){
+          const value=css.getPropertyValue(token).trim();
+          if(value)this.container.style.setProperty(token,value);else this.container.style.removeProperty(token);
+        }
+      }else for(const token of PALETTE)this.container.style.removeProperty(token);
+    }
   }
 
-  private later(run: () => void, delay: number): void {
-    if (this.listeners.signal.aborted) return;
-    const timer = setTimeout(() => {
-      this.timers.delete(timer);
-      if (!this.listeners.signal.aborted) run();
-    }, delay);
+  clear():void{
+    for(const timer of this.timers)clearTimeout(timer);
+    this.timers.clear();this.stack?.replaceChildren();this.updateVisibility();
+  }
+
+  dispose():void{
+    if(this.listeners.signal.aborted)return;
+    this.listeners.abort();this.clear();this.container?.remove();
+    this.container=this.stack=this.collapseButton=null;
+  }
+
+  private later(run:()=>void,delay:number):void{
+    if(this.listeners.signal.aborted)return;
+    const timer=setTimeout(()=>{this.timers.delete(timer);if(!this.listeners.signal.aborted)run();},delay);
     this.timers.add(timer);
   }
 
-  /** 显示一条 toast 通知。text 支持简单的内联 HTML（仅为强调加粗）。 */
-  show(text: string, level: ToastLevel = 'info'): void { this.showScoped(text, level); }
-
-  /** Dismiss synchronously when the owning surface/record is withdrawn. */
-  showScoped(text: string, level: ToastLevel = 'info'): () => void {
-    if (this.listeners.signal.aborted) return () => {};
-    this.ensureContainer();
-    const toast: PendingToast = { id: ++this.seq, text, level };
-    this.renderOne(toast);
-    this.clamp();
-    this.updateCollapseButton();
-    this.later(() => this.dismiss(toast.id), DISMISS_MS);
-    return () => {
-      this.stack?.querySelector(`[data-toast-id="${toast.id}"]`)?.remove();
-      this.updateCollapseButton();
-    };
+  show(text:string,level:ToastLevel='info'):void {
+    this.sync();
+    // Only ordinary broadcast duplicates are merged. Scoped receipts remain independently withdrawable.
+    if(this.stack&&[...this.stack.querySelectorAll<HTMLElement>('.toast-message:not(.toast-fade)')]
+      .some(row=>row.dataset.notice===text&&row.dataset.level===level))return;
+    this.showScoped(text,level);
   }
 
-  showProgress(text: string) {
-    if (this.listeners.signal.aborted) return { update: (_completed: number, _total: number) => {}, finish: (_message: string, _level: ToastLevel) => {} };
-    this.ensureContainer();
-    const id = ++this.seq;
-    const el = document.createElement('div');
-    el.className = 'toast-message toast-info toast-progress';
-    el.dataset.toastId = String(id);
-    const label = document.createElement('span');
-    label.textContent = text;
-    label.setAttribute('role', 'status');
-    const progress = document.createElement('progress');
-    progress.setAttribute('aria-label', text);
-    el.append(label, progress);
-    this.stack!.appendChild(el);
-    this.updateCollapseButton();
+  showScoped(text:string,level:ToastLevel='info'):()=>void {
+    if(this.listeners.signal.aborted)return ()=>{};
+    this.sync();this.ensureContainer();
+    const el=document.createElement('div');
+    el.className=`toast-message toast-${level}`;el.dataset.notice=text;el.dataset.level=level;
+    const icon=document.createElement('span');icon.className='toast-icon';
+    icon.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[level]}</svg>`;
+    el.append(icon,messageBody(text,this.kind==='debug'));
+    this.stack!.append(el);this.clamp();this.updateVisibility();this.sync();
+    this.later(()=>this.dismiss(el),this.kind==='debug'?6500:3200);
+    return ()=>{el.remove();this.updateVisibility();};
+  }
+
+  /** Authoring/import operations can have explicit progress; they are not player receipts. */
+  showProgress(text:string){
+    if(this.listeners.signal.aborted)return {update:(_completed:number,_total:number)=>{},finish:(_message:string,_level:ToastLevel)=>{}};
+    this.sync();this.ensureContainer();
+    const el=document.createElement('div');el.className='toast-message toast-info toast-progress';
+    const label=document.createElement('span');label.textContent=text;label.setAttribute('role','status');
+    const progress=document.createElement('progress');progress.setAttribute('aria-label',text);
+    el.append(label,progress);this.stack!.append(el);this.updateVisibility();
     return {
-      update: (completed: number, total: number): void => {
-        if (!this.stack?.contains(progress)) return;
-        progress.max = total;
-        progress.value = completed;
-      },
-      finish: (message: string, level: ToastLevel): void => {
-        if (!this.stack?.contains(progress)) return;
-        progress.remove();
-        label.textContent = message;
-        el.className = `toast-message toast-${level} toast-progress-result`;
-        this.clamp();
-        this.updateCollapseButton();
-        this.later(() => this.dismiss(id), DISMISS_MS);
+      update:(completed:number,total:number)=>{if(this.stack?.contains(progress)){progress.max=total;progress.value=completed;}},
+      finish:(message:string,level:ToastLevel)=>{
+        if(!this.stack?.contains(progress))return;
+        progress.remove();label.textContent=message;el.className=`toast-message toast-${level} toast-progress-result`;
+        this.clamp();this.updateVisibility();this.later(()=>this.dismiss(el),3200);
       },
     };
   }
 
-  showAction(key: string, text: string, label: string, action: () => void): void {
-    if (this.listeners.signal.aborted) return;
-    this.ensureContainer();
-    const selector = `[data-toast-action-key="${CSS.escape(key)}"]`;
-    let el = this.container!.querySelector<HTMLElement>(selector);
-    if (!el) {
-      el = document.createElement('div');
-      el.className = 'toast-message toast-info toast-action';
-      el.dataset.toastActionKey = key;
-      this.stack!.appendChild(el);
+  private ensureContainer():void{
+    if(this.container)return;
+    const layer=this.container=document.createElement('div');layer.className=`toast-layer toast-layer--${this.kind}`;
+    const stack=this.stack=document.createElement('div');stack.id=this.stackId;stack.className='toast-stack';
+    stack.setAttribute('role','status');stack.setAttribute('aria-live','polite');
+    if(this.kind!=='broadcast'){
+      const button=this.collapseButton=document.createElement('button');button.type='button';button.className='toast-collapse';
+      button.setAttribute('aria-controls',this.stackId);
+      button.addEventListener('click',()=>{this.collapsed=!this.collapsed;this.updateVisibility();},{signal:this.listeners.signal});
+      layer.append(button);
     }
-    el.innerHTML = `<span>${text}</span><button type="button" class="toolbar-button">${label}</button>`;
-    const button = el.querySelector('button');
-    button?.addEventListener('click', () => {
-      if (!this.stack?.contains(button)) return;
-      this.removeAction(key);
-      action();
-    }, { once: true, signal: this.listeners.signal });
-    this.updateCollapseButton();
+    layer.append(stack);document.body.append(layer);this.updateVisibility();
   }
 
-  removeAction(key: string): void {
-    this.container?.querySelector<HTMLElement>(`[data-toast-action-key="${CSS.escape(key)}"]`)?.remove();
-    this.updateCollapseButton();
-  }
-
-  private toggleCollapsed(): void {
-    this.collapsed = !this.collapsed;
-    this.container?.classList.toggle('toast-collapsed', this.collapsed);
-    this.updateCollapseButton();
-  }
-
-  private ensureContainer(): void {
-    if (this.container) return;
-    this.container = document.createElement('div');
-    this.container.className = 'toast-layer';
-    this.collapseButton = document.createElement('button');
-    this.collapseButton.type = 'button';
-    this.collapseButton.className = 'toast-collapse';
-    this.collapseButton.setAttribute('aria-controls', this.stackId);
-    this.collapseButton.addEventListener('click', () => this.toggleCollapsed(), { signal: this.listeners.signal });
-    this.stack = document.createElement('div');
-    this.stack.id = this.stackId;
-    this.stack.className = 'toast-stack';
-    this.container.append(this.collapseButton, this.stack);
-    document.body.appendChild(this.container);
-    this.updateCollapseButton();
-  }
-
-  private renderOne(t: PendingToast): void {
-    if (!this.stack) return;
-    const el = document.createElement('div');
-    el.className = `toast-message toast-${t.level}`;
-    el.dataset.toastId = String(t.id);
-    el.innerHTML = t.text;
-    this.stack.appendChild(el);
-  }
-
-  private dismiss(id: number): void {
-    if (!this.container) return;
-    const el = this.stack?.querySelector<HTMLElement>(`[data-toast-id="${id}"]`);
-    if (!el) return;
+  private dismiss(el:HTMLElement):void{
+    if(!el.isConnected)return;
     el.classList.add('toast-fade');
-    // 等过渡结束后移除
-    el.addEventListener('transitionend', () => {
-      el.remove();
-      this.updateCollapseButton();
-    }, { once: true, signal: this.listeners.signal });
-    // 兜底：600ms 后强制移除
-    this.later(() => {
-      if (el.parentNode) {
-        el.remove();
-        this.updateCollapseButton();
-      }
-    }, 650);
+    el.addEventListener('transitionend',()=>{el.remove();this.updateVisibility();},{once:true,signal:this.listeners.signal});
+    this.later(()=>{el.remove();this.updateVisibility();},400);
   }
 
-  /** 超过可见上限则移除最旧的 toast。 */
-  private clamp(): void {
-    if (!this.container) return;
-    const items = this.stack?.querySelectorAll('.toast-message:not(.toast-fade, .toast-progress)') ?? [];
-    if (items.length <= MAX_VISIBLE) return;
-    for (let i = 0; i < items.length - MAX_VISIBLE; i++) {
-      (items[i] as HTMLElement).remove();
+  private clamp():void{
+    const items=this.stack?.querySelectorAll('.toast-message:not(.toast-fade,.toast-progress)')??[];
+    const max=this.kind==='broadcast'?3:4;
+    for(let i=0;i<items.length-max;i++)items[i].remove();
+  }
+
+  private updateVisibility():void{
+    if(!this.container)return;
+    const count=this.stack?.querySelectorAll('.toast-message:not(.toast-fade)').length??0;
+    this.container.hidden=!(this.stack?.children.length);
+    const button=this.collapseButton;
+    if(button){
+      this.container.classList.toggle('toast-collapsed',this.collapsed);
+      button.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${this.collapsed?'m9 5 7 7-7 7':'m15 5-7 7 7 7'}"/></svg><span>${this.kind==='debug'?'诊断':'编辑反馈'} · ${count}</span>`;
+      button.setAttribute('aria-expanded',String(!this.collapsed));
+      button.title=this.collapsed?'展开通知':'收起通知';button.setAttribute('aria-label',button.title);
     }
-  }
-
-  private updateCollapseButton(): void {
-    if (!this.collapseButton || !this.container) return;
-    const count = this.stack?.querySelectorAll('.toast-message:not(.toast-fade)').length ?? 0;
-    this.container.classList.toggle('toast-collapsed', this.collapsed);
-    this.collapseButton.textContent = this.collapsed ? '‹' : '›';
-    this.collapseButton.setAttribute('aria-expanded', String(!this.collapsed));
-    this.collapseButton.setAttribute('aria-label', this.collapsed
-      ? `展开通知${count > 0 ? `（${count} 条）` : ''}`
-      : '向右收起通知');
-    this.collapseButton.title = this.collapsed ? '展开通知' : '向右收起通知';
   }
 }

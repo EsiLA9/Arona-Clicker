@@ -13,6 +13,8 @@ const toolPaths = {
   locate: 'M12 3v4m0 10v4M3 12h4m10 0h4M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z',
   edit: 'm4 20 1-5L16 4l4 4L9 19l-5 1M14 6l4 4',
   exit: 'M10 20H4V4h6m-1 8h12m-5-5 5 5-5 5',
+  return: 'M10 5l-7 7 7 7M3 12h18',
+  close: 'M6 6l12 12M6 18L18 6',
   restart: 'M4 11a8 8 0 1 1 2 7M4 5v6h6',
   stop: 'M6 6h12v12H6z',
 } as const;
@@ -40,7 +42,7 @@ export type EditorRibbonCommand = {
 );
 
 export type EditorRibbonItem = EditorRibbonCommand
-  | { kind: 'slot'; id: 'view-select' | 'selected-versions'; html: string };
+  | { kind: 'slot'; id: 'selected-versions'; html: string };
 
 export interface EditorRibbonGroup {
   id: string;

@@ -238,6 +238,123 @@
 .modal-foot > button:hover:not(:disabled) { filter: brightness(.96); }
 .modal-foot > button:disabled { opacity: .5; cursor: not-allowed; }
 
+/* Native game panel: one paper surface, a readable navigation band and one
+   deliberate action row. The portal's scoped Next paint supplies the colors;
+   the normal theme roles are the safe backing when no page is mounted. */
+.app-modal .game-modal-overlay {
+   background: var(--game-scrim, rgba(15, 30, 48, .48));
+}
+.app-modal .modal-panel.game-modal-panel {
+   --modal-paper: var(--game-paper, var(--panel));
+   --modal-ink: var(--game-paper-ink, var(--ink-on-panel));
+   --modal-muted: var(--game-paper-muted, var(--muted-on-panel));
+   --modal-line: var(--game-line, var(--line));
+   --modal-primary: var(--game-primary, var(--cyan));
+   --modal-header: var(--game-hud-round, var(--npc-bubble));
+   --modal-header-ink: var(--game-hud-round-ink, var(--ink-on-npc-bubble));
+   --modal-action: var(--game-accent, var(--cyan));
+   --modal-action-ink: var(--game-accent-ink, var(--ink-on-cyan));
+   --overlay-scrollbar-ink: var(--modal-ink);
+   background: var(--modal-paper);
+   color: var(--modal-ink);
+   border: 1px solid var(--modal-line);
+   border-radius: 12px;
+   box-shadow: 0 18px 52px var(--game-shadow, rgb(15 30 48 / 28%));
+   overflow: hidden;
+   min-width: 0;
+}
+/* Shared form controls still consume the generic aliases. In a painted portal
+   those aliases must name the very same local Next surfaces, not the old page. */
+.app-modal[data-next-page-portal] .game-modal-panel {
+   --panel: var(--game-paper);
+   --panel-light: var(--game-surface);
+   --ink-on-panel: var(--game-paper-ink);
+   --muted-on-panel: var(--game-paper-muted);
+   --ink-on-panel-light: var(--game-surface-ink);
+   --muted-on-panel-light: var(--game-surface-muted);
+   --line: var(--game-line);
+   --cyan: var(--game-accent);
+   --ink-on-cyan: var(--game-accent-ink);
+}
+.app-modal .game-modal-panel .modal-head {
+   background: var(--modal-header);
+   color: var(--modal-header-ink);
+   border: 0;
+   gap: 12px;
+   padding: 10px 16px 10px 20px;
+   min-height: 54px;
+}
+.app-modal .game-modal-panel .modal-head .eyebrow {
+   position: relative;
+   padding-bottom: 6px;
+   font-size: 17px;
+   font-weight: 750;
+}
+.app-modal .game-modal-panel .modal-head .eyebrow::after {
+   content: "";
+   position: absolute;
+   left: 0;
+   bottom: 0;
+   width: min(34px,100%);
+   height: 3px;
+   border-radius: 2px;
+   background: var(--modal-action);
+}
+.app-modal .game-modal-panel .modal-head > .modal-close {
+   width: 32px;
+   height: 32px;
+   flex-basis: 32px;
+   border-radius: 8px;
+   border: 0;
+   background: transparent;
+   color: var(--modal-header-ink);
+}
+.app-modal .game-modal-panel .modal-head > .modal-close:hover {
+   background: color-mix(in srgb, var(--modal-header-ink) 14%, transparent);
+   color: var(--modal-header-ink);
+}
+.app-modal .game-modal-panel .modal-body {
+   flex: 1 1 auto;
+   padding: 22px 24px;
+   color: var(--modal-ink);
+   overscroll-behavior: contain;
+}
+.app-modal .game-modal-panel .modal-foot {
+   padding: 13px 18px;
+   background: color-mix(in srgb, var(--modal-primary) 6%, var(--modal-paper));
+   border-color: var(--modal-line);
+   color: var(--modal-ink);
+   gap: 8px;
+}
+.app-modal .game-modal-panel .modal-foot > button {
+   min-height: 36px;
+   border-radius: 7px;
+   background: var(--modal-paper);
+   color: var(--modal-ink);
+   border: 1px solid var(--modal-line);
+   padding: 7px 16px;
+   font-weight: 700;
+}
+.app-modal .game-modal-panel .modal-foot > .primary-button {
+   background: var(--modal-action);
+   color: var(--modal-action-ink);
+   border-color: transparent;
+   display: inline-flex;
+   align-items: center;
+   justify-content: center;
+   min-width: 112px;
+   box-shadow: 0 2px 0 color-mix(in srgb, var(--modal-action-ink) 24%, var(--modal-action));
+}
+.app-modal .game-modal-panel .modal-foot > :is(.primary-button--danger,.mini-action--danger) {
+   background: var(--danger, #b43b48);
+   color: white;
+   border-color: transparent;
+}
+.app-modal .game-modal-panel :is(.modal-head,.modal-foot) > button:focus-visible {
+   outline: 2px solid var(--modal-primary);
+   outline-offset: 2px;
+}
+
 /* Shared editor dialog skin. Opt-in so game dialogs and draggable theme windows stay unchanged. */
 .editor-modal-overlay {
    background: rgb(15 30 48 / 24%);
@@ -293,7 +410,7 @@
 .shop-modal { display: grid; gap: 14px; }
 .shop-topbar { display: flex; justify-content: space-between; gap: 16px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .shop-topbar h2, .shop-topbar p, .shop-section h3, .shop-entry h3, .shop-sidebar h3 { margin: 0; }
-.shop-topbar > div > span { color: var(--cyan); font: 10px 'DM Mono', monospace; letter-spacing: .12em; }
+.shop-topbar > div > span { color: var(--cyan); font: 10px var(--font-mono); letter-spacing: .12em; }
 .shop-topbar p, .shop-section header p, .shop-entry p { color: var(--muted-on-panel); }
 .shop-layout { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 14px; }
 .shop-catalog, .shop-sidebar, .shop-section { display: grid; gap: 8px; align-content: start; }
@@ -320,7 +437,7 @@
    border: 1px dashed var(--line);
    background: transparent;
    color: var(--muted-on-panel);
-   font: 10px 'DM Mono', monospace;
+   font: 10px var(--font-mono);
    cursor: pointer;
    border-radius: 8px;
 }
@@ -511,7 +628,7 @@
    border-radius: 6px;
    background: color-mix(in srgb, var(--panel) 86%, var(--cyan));
    color: var(--ink-on-panel);
-   font: 12px 'DM Mono', monospace;
+   font: 12px var(--font-mono);
 }
 
 .pack-create-empty-form input:focus-visible {
@@ -540,7 +657,7 @@
 }
 
 .pack-create-empty-confirm dt { color: var(--muted-on-panel); }
-.pack-create-empty-confirm dd { margin: 0; font-family: 'DM Mono', monospace; }
+.pack-create-empty-confirm dd { margin: 0; font-family: var(--font-mono); }
 
 .pack-entry {
    display: grid;
@@ -619,7 +736,7 @@
    width: fit-content;
    padding: 3px 7px;
    border-radius: 999px;
-   font: 10px 'DM Mono', monospace;
+   font: 10px var(--font-mono);
 }
 
 .pack-state.enabled { color: var(--cyan); background: color-mix(in srgb, var(--cyan) 14%, transparent); }
@@ -653,7 +770,7 @@
 
 .pack-pane-selection-label {
    color: var(--muted-on-panel-light);
-   font: 10px 'DM Mono', monospace;
+   font: 10px var(--font-mono);
    letter-spacing: .04em;
    text-transform: uppercase;
 }

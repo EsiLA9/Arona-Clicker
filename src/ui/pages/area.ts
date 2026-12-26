@@ -116,6 +116,12 @@ export class AreaPageOwner {
     },root,scope);
   }
   mountMap(root:HTMLElement,owner:string,own:OwnPageResource):()=>void{
+    const contacts=(event:MouseEvent)=>{
+      if(!(event.target instanceof Element)||!event.target.closest('[data-next-area-map-left] [data-workspace-navigation="contacts"]'))return;
+      if(this.port.state().areaMapSession&&this.port.openContacts())this.port.render();
+    };
+    root.addEventListener('click',contacts);
+    own(()=>root.removeEventListener('click',contacts));
     own(bindNextAreaMapPositions(root,this.port.state().areaMapSession,owner));
     return this.maps.bindMountedNextPage(root);
   }
@@ -218,13 +224,13 @@ createAreaMapHost():AreaMapHost {
 }
 
 refreshCurrentSpotCards(_reason:string):boolean {
-    return this.port.isNextPlayPageMounted()&&this.port.refreshNext(['right','center']);
+    return this.port.isNextPlayPageMounted()&&this.port.currentWorkspaceRoute().kind!=='contacts'&&this.port.refreshNext(['right','center']);
   }
 refreshCurrentAreaNav(_reason:string):boolean {
-    return this.port.isNextPlayPageMounted()&&this.port.refreshNext(['left','center']);
+    return this.port.isNextPlayPageMounted()&&this.port.currentWorkspaceRoute().kind!=='contacts'&&this.port.refreshNext(['left','center']);
   }
 refreshCurrentEnhancementCards(_reason:string):boolean {
-    return this.port.isNextPlayPageMounted()&&this.port.refreshNext(['right','center'],true);
+    return this.port.isNextPlayPageMounted()&&this.port.currentWorkspaceRoute().kind!=='contacts'&&this.port.refreshNext(['right','center'],true);
   }
 
 refreshRuntimeSpotContent(reason = 'runtime-editor-spot-apply'): void {

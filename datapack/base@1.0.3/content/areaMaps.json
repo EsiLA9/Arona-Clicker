@@ -10,6 +10,23 @@
             "x": 0,
             "y": 0
           },
+          "appearance": {
+            "symbol": "circle",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "solid",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
+          },
           "action": {
             "kind": "attemptAreaTravel",
             "areaId": "base:area:abydos_campus"
@@ -21,6 +38,23 @@
             "x": 240,
             "y": 0
           },
+          "appearance": {
+            "symbol": "circle",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "dashed",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
+          },
           "action": {
             "kind": "attemptAreaTravel",
             "areaId": "base:area:abydos_embankment"
@@ -31,6 +65,23 @@
           "position": {
             "x": 480,
             "y": 0
+          },
+          "appearance": {
+            "symbol": "circle",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "dashed",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
           },
           "action": {
             "kind": "attemptAreaTravel",
@@ -59,6 +110,23 @@
             "x": 0,
             "y": 0
           },
+          "appearance": {
+            "symbol": "circle",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "solid",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
+          },
           "action": {
             "kind": "attemptAreaTravel",
             "areaId": "base:area:gehenna_council"
@@ -69,6 +137,23 @@
           "position": {
             "x": 240,
             "y": 0
+          },
+          "appearance": {
+            "symbol": "circle",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "dashed",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
           },
           "action": {
             "kind": "attemptAreaTravel",
@@ -93,6 +178,23 @@
             "x": 0,
             "y": 0
           },
+          "appearance": {
+            "symbol": "circle",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "solid",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
+          },
           "action": {
             "kind": "attemptAreaTravel",
             "areaId": "base:area:millennium_lab"
@@ -104,6 +206,23 @@
             "x": 240,
             "y": 0
           },
+          "appearance": {
+            "symbol": "circle",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "dashed",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
+          },
           "action": {
             "kind": "attemptAreaTravel",
             "areaId": "base:area:millennium_canteen"
@@ -114,6 +233,23 @@
           "position": {
             "x": 480,
             "y": 0
+          },
+          "appearance": {
+            "symbol": "circle",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "dashed",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
           },
           "action": {
             "kind": "attemptAreaTravel",
@@ -142,6 +278,23 @@
             "x": 0,
             "y": 0
           },
+          "appearance": {
+            "symbol": "home",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "solid",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
+          },
           "action": {
             "kind": "attemptAreaTravel",
             "areaId": "base:area:schale_main"
@@ -152,6 +305,23 @@
           "position": {
             "x": 240,
             "y": 0
+          },
+          "appearance": {
+            "symbol": "book",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "dashed",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
           },
           "action": {
             "kind": "attemptAreaTravel",
@@ -164,6 +334,23 @@
             "x": 480,
             "y": 0
           },
+          "appearance": {
+            "symbol": "gate",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "dashed",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
+          },
           "action": {
             "kind": "attemptAreaTravel",
             "areaId": "base:area:schale_hangar"
@@ -174,6 +361,23 @@
           "position": {
             "x": 0,
             "y": 180
+          },
+          "appearance": {
+            "symbol": "flag",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "dashed",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
           },
           "action": {
             "kind": "attemptAreaTravel",
@@ -206,6 +410,23 @@
             "x": 0,
             "y": 0
           },
+          "appearance": {
+            "symbol": "circle",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "solid",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
+          },
           "action": {
             "kind": "attemptAreaTravel",
             "areaId": "base:area:theme_showcase"
@@ -224,6 +445,23 @@
             "x": 0,
             "y": 0
           },
+          "appearance": {
+            "symbol": "circle",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "solid",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
+          },
           "action": {
             "kind": "attemptAreaTravel",
             "areaId": "base:area:trinity_cathedral"
@@ -234,6 +472,23 @@
           "position": {
             "x": 240,
             "y": 0
+          },
+          "appearance": {
+            "symbol": "circle",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "dashed",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
           },
           "action": {
             "kind": "attemptAreaTravel",

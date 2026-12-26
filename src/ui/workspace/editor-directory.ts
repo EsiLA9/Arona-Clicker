@@ -1,11 +1,7 @@
 import type { EditorResourceOpenRequest } from './editor-resource-request';
 import type { UIContext } from '../runtime/context';
-import { renderEditorEntityIcon, type EditorWorldIconType } from '../components/shared/editor-entity-icon';
+import { renderEditorEntityIcon, renderEditorDirectoryIcon } from '../components/shared/editor-entity-icon';
 import { indexEditorExplorer, type EditorExplorerNode, type EditorExplorerNodeAction, type EditorExplorerStructureCache } from './editor-explorer-nodes';
-
-export function renderEditorGear(): string {
-  return '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.7 2.5h2.6l.5 1.8 1.5.9 1.8-.5 1.3 2.2-1.3 1.4v1.8l1.3 1.4-1.3 2.2-1.8-.5-1.5.9-.5 1.8H8.7l-.5-1.8-1.5-.9-1.8.5-1.3-2.2 1.3-1.4V8.3L3.6 6.9l1.3-2.2 1.8.5 1.5-.9z"/><circle cx="10" cy="9.9" r="2.4"/></svg>';
-}
 
 export function renderEditorDirectoryTools(label: string, controls: string, key: string): string {
   return `<div class="editor-directory-tools" data-editor-key="${key}" role="group" aria-label="${label}">${controls}</div>`;
@@ -27,27 +23,9 @@ function renderEditorDirectoryRow(ctx: Pick<UIContext, 'escapeHtml'>, spec: {
     <div class="editor-directory-heading">${spec.controlsBefore}${spec.control}${spec.actions}</div>${spec.children}</li>`;
 }
 
-export type EditorDirectoryToggleIcon = {
-  readonly viewBox?: string;
-  /** Trusted SVG fragments supplied by the application for a folder type. */
-  readonly collapsed: string;
-  readonly expanded: string;
-} | { readonly entity: EditorWorldIconType };
-
-export const editorDirectoryToggleIcons: Readonly<Partial<Record<string, EditorDirectoryToggleIcon>>> = {
-  init: { entity: 'init' },
-  area: { entity: 'area' },
-  spot: { entity: 'spot' },
-};
-
-function renderEditorDirectoryToggle(open: boolean, attributes: string, icon?: EditorDirectoryToggleIcon): string {
-  const svg = !icon
-    ? '<svg class="editor-directory-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="m4 2 4 4-4 4"/></svg>'
-    : 'entity' in icon ? renderEditorEntityIcon(icon.entity, undefined, true)
-    : `<svg class="editor-directory-toggle-icon" viewBox="${icon.viewBox ?? '0 0 12 12'}" aria-hidden="true">
-    <g class="editor-directory-toggle-collapsed">${icon.collapsed}</g><g class="editor-directory-toggle-expanded">${icon.expanded}</g></svg>`;
+function renderEditorDirectoryToggle(open: boolean, attributes: string): string {
   return `<button type="button" class="mini-action" data-editor-key="expand-slot" ${attributes} aria-expanded="${open}">
-    ${svg}</button>`;
+    ${renderEditorDirectoryIcon('expand')}</button>`;
 }
 
 export function renderEditorExplorerSearch(ctx: UIContext, options: {
@@ -191,8 +169,7 @@ export function projectEditorExplorerTree(positions: readonly EditorExplorerNode
   return { roots, query, matchCount: search ? tally?.count ?? 0 : matchCount, emptyReason };
 }
 
-export function renderEditorExplorerTree(ctx: Pick<UIContext, 'escapeHtml'>, projection: EditorExplorerTreeProjection, emptyMessage = '没有匹配项。',
-  toggleIcons = editorDirectoryToggleIcons): string {
+export function renderEditorExplorerTree(ctx: Pick<UIContext, 'escapeHtml'>, projection: EditorExplorerTreeProjection, emptyMessage = '没有匹配项。'): string {
   const e = ctx.escapeHtml;
   const renderNode = (node: ProjectedEditorExplorerNode, depth: number): string => {
     const deferred = node.folder?.mount === 'on-expand';
@@ -203,16 +180,13 @@ export function renderEditorExplorerTree(ctx: Pick<UIContext, 'escapeHtml'>, pro
     const label = `<span class="editor-directory-name${node.presentation?.markers?.includes('strong-label') ? ' editor-directory-name--strong' : ''}">${e(node.label)}</span>`
       + (node.presentation?.auxiliaryLabel ? `<small class="editor-directory-note"${node.presentation.auxiliaryTone ? ` data-editor-note-tone="${e(node.presentation.auxiliaryTone)}"` : ''}>${e(node.presentation.auxiliaryLabel)}</small>` : '');
     const entityKind = node.presentation?.kind ?? node.resource?.kind;
-    const iconType = node.folder?.toggleIconType ?? entityKind;
-    const toggleIcon = node.children.length && iconType && Object.prototype.hasOwnProperty.call(toggleIcons, iconType)
-      ? toggleIcons[iconType] : undefined;
     const toggle = node.children.length
       ? renderEditorDirectoryToggle(node.effectiveExpanded,
-        `data-editor-expand data-editor-placement-key="${key}"${deferred ? ' data-editor-expand-deferred' : ''} aria-label="展开或收起 ${e(node.label)}"`,
-        toggleIcon)
-      : '';
-    const rowIcon = toggleIcon && 'entity' in toggleIcon && toggleIcon.entity === entityKind
-      ? '' : renderEditorEntityIcon(entityKind, node.presentation?.entryType);
+        `data-editor-expand data-editor-placement-key="${key}"${deferred ? ' data-editor-expand-deferred' : ''} aria-label="展开或收起 ${e(node.label)}"`)
+      : '<span class="editor-directory-expand-spacer" aria-hidden="true"></span>';
+    const rowIcon = renderEditorEntityIcon(entityKind, node.presentation?.entryType)
+      || renderEditorEntityIcon(node.folder?.iconKind, node.presentation?.entryType)
+      || renderEditorEntityIcon(node.folder ? 'directory' : 'document');
     const opensResource = Boolean(node.resource && !node.folder);
     const disabledReason = opensResource ? node.openDisabledReason : node.selectDisabledReason;
     const { entityAddress, setting, sender } = node.presentation ?? {};
@@ -229,7 +203,7 @@ export function renderEditorExplorerTree(ctx: Pick<UIContext, 'escapeHtml'>, pro
     const controls = actions.map(action =>
       `<button type="button" class="mini-action${action.icon === 'gear' ? ' editor-directory-manage' : ''}" data-editor-key="row-action:${e(action.id)}" data-editor-explorer-action="${e(action.id)}"`
       + ` aria-label="${e(action.label)}" title="${e(action.disabledReason ?? action.label)}"${action.disabledReason ? ' disabled' : ''}>`
-      + `${action.icon === 'gear' ? renderEditorGear() : e(action.label)}</button>`).join('');
+      + `${action.icon === 'gear' ? renderEditorDirectoryIcon('gear') : e(action.label)}</button>`).join('');
     const countLabel = (count: number) => count > 999 ? '999+' : String(count);
     const searchCount = node.folder && node.descendantSearchHits
       ? `<button type="button" class="mini-action editor-directory-hit-count" data-editor-key="search-count" data-editor-search-aggregate="${key}" data-editor-search-hit-count="${node.descendantSearchHits}" aria-pressed="${Boolean(node.searchAggregated)}" aria-label="${node.searchAggregated ? '还原' : '聚合'} ${e(node.label)} 的 ${node.descendantSearchHits} 个匹配结果" title="${node.searchAggregated ? '还原目录' : '聚合目录内匹配项'}">${countLabel(node.descendantSearchHits)}</button>`

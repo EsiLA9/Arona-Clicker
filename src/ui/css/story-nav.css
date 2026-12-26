@@ -167,13 +167,13 @@
    font-size: 22px;
    letter-spacing: -.04em;
    color: var(--ink-on-panel-light);
-   font-family: '方正兰亭圆简体';
+   font-family: '方正兰亭圆简体', var(--font-ui);
 }
 
 .area-hero p {
    color: color-mix(in srgb, var(--ink-on-panel-light) 78%, transparent);
    font-size: 11px;
-   font-family: '方正兰亭圆简体';
+   font-family: '方正兰亭圆简体', var(--font-ui);
    line-height: 1.6;
 }
 
@@ -193,7 +193,7 @@
 
 .story-progress {
    color: var(--cyan);
-   font: 11px 'DM Mono', monospace;
+   font: 11px var(--font-mono);
 }
 
 .story-idle-copy {
@@ -272,7 +272,7 @@
    height: 32px;
    background: var(--cyan);
    color: #ffffff;
-   font: 800 13px 'DM Mono', monospace;
+   font: 800 13px var(--font-mono);
    border-radius: 9px;
 }
 
@@ -338,7 +338,7 @@
 
 .choice-index {
    color: var(--muted-on-panel);
-   font: 10px 'DM Mono', monospace;
+   font: 10px var(--font-mono);
 }
 
 .choice-arrow {
@@ -347,7 +347,7 @@
 
 .story-choice small {
    color: var(--muted-on-panel);
-   font: 9px 'DM Mono', monospace;
+   font: 9px var(--font-mono);
 }
 
 .story-directory-overview {
@@ -403,7 +403,7 @@
 .story-editor-tree-row[data-story-target-kind] .story-editor-tree-name,
 .story-identity-inline > strong,
 .story-identity-card > strong {
-  font-family: '方正兰亭圆简体_中', '方正兰亭圆简体', Manrope, sans-serif;
+  font-family: '方正兰亭圆简体_中', '方正兰亭圆简体', Manrope, var(--font-cjk), sans-serif;
   font-weight: 600;
 }
 .story-identity-inline::before,
@@ -464,5 +464,5 @@
   vertical-align: middle;
 }
 .yuzu-kizuna-header[data-story-target-kind] .text {
-  font-family: '方正兰亭圆简体_中', '方正兰亭圆简体', Manrope, sans-serif;
+  font-family: '方正兰亭圆简体_中', '方正兰亭圆简体', Manrope, var(--font-cjk), sans-serif;
 }

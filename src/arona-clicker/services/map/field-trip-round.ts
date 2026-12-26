@@ -1,5 +1,6 @@
 import type { FieldTripDef, TripActionDef, TripSceneDef,TripOutcome,TripSkin } from '../../../data-services/contracts/field-trip';
 import {tripWord} from '../../contracts/map/field-trip-presentation';
+import {tripCardRank,tripRankedActions} from '../../contracts/map/field-trip-rank';
 import type { FieldTripActor,FieldTripRun,FieldTripCard,FieldTripActionStep,FieldTripRoundReceipt,TripReading } from '../../contracts/map/field-trip';
 export function addLine(r:FieldTripRun,text:string,speaker?:string):string{
   const id='line:'+r.flow.length;r.flow.push({id,text,...speaker?{speaker}:{}});return id;
@@ -53,7 +54,8 @@ export function resolveFieldRound(r:FieldTripRun,s:TripSceneDef,def:FieldTripDef
   for(const c of plan){
     pending.delete(c.id);const user=actor(c.ownerId);if(!user)throw Error('手牌归属失效');
     const cardTarget=r.hand.find(x=>x.id===c.targetId),target=actor(cardTarget?.ownerId??c.targetId);
-    const definition=def.cards.find(d=>d.id===c.actionId),normal=definition?.actions??(c.actionId==='@rest'?rest:standby);
+    const definition=def.cards.find(d=>d.id===c.actionId),stats=r.party.find(p=>user.side==='party'&&p.characterId===user.specId)?.stats??def.party.stats;
+    const normal=definition?tripRankedActions(definition,tripCardRank(definition,stats).index):c.actionId==='@rest'?rest:standby;
     const notes:string[]=[];const step:FieldTripActionStep={cardId:c.id,ownerId:user.id,targetId:target?.id,name:c.name,text:'',flowId:'',status:'executed',changes:[]};
     const before=new Map(r.actors.map(a=>[a.id,reading(a)]));
     if(user.retired||canceled.has(c.id)){step.status='skipped';notes.push(user.retired?'已退场，不再行动':'行动被打断');}

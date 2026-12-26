@@ -393,11 +393,11 @@ try {
     const ribbon = '.editor-workspace__ribbon';
     const ribbonControls = () => evaluate(`[...document.querySelectorAll('${ribbon} button:not([data-editor-ribbon-toggle]):not([popovertarget^="editor-ribbon-choices-"]):not([data-author-version-clear]), ${ribbon} select')].map(el =>
       el.dataset.editorWorkspaceAction || el.dataset.authoringAction || el.dataset.editorAction || 'view')`);
-    const coreControls = ['view','theme','mode','back'];
+    const coreControls = ['return-location','duplicate','theme','back'];
     assert.deepEqual(await ribbonControls(), coreControls, 'World should no longer duplicate the left tree commands in Ribbon');
     const backToLocation = '[data-editor-workspace-action="return-location"]';
-    const locateMenu = '[data-editor-tab][data-current="true"] [data-editor-locate-menu]';
-    const menu = '[popover]:popover-open';
+    const locateType = '[data-editor-tab][data-current="true"] [data-editor-location="type"]';
+    const locatePath = '[data-editor-tab][data-current="true"] [data-editor-location="path"]';
     // Open one actual nested World entity, then collapse its parent by pointer.
     const opener = '[data-world-tree] li:has(> ul > li > .editor-directory-heading [data-editor-explorer-action="open"])';
     const toggle = ' > .editor-directory-heading > [data-editor-expand]';
@@ -414,11 +414,7 @@ try {
       __ui.editor.workbench.explorer.snapshot('world'); return { expandedOverrides, searchExpandedOverrides }; })()`);
     const beforeLocate = await memory();
     await send('Emulation.setDeviceMetricsOverride', { width:680, height:800, deviceScaleFactor:1, mobile:false });
-    await clickVisible(locateMenu);
-    assert.equal(await evaluate("document.querySelectorAll('[popover]:popover-open [data-editor-location]').length"), 2);
-    assert.equal(await evaluate(`(() => { const box = document.querySelector('[popover]:popover-open').getBoundingClientRect();
-      return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight; })()`), true);
-    await clickVisible(menu + ' [data-editor-location="type"]');
+    await clickVisible(locateType);
     assert.equal(await readExpansion(), 'true');
     assert.equal(await evaluate("Boolean(document.activeElement.closest('[data-editor-reveal-target]'))"), true);
     assert.deepEqual(await memory(), beforeLocate);
@@ -428,8 +424,7 @@ try {
     assert.equal(await layout(), initialLayout);
     await send('Emulation.clearDeviceMetricsOverride');
 
-    await clickVisible(locateMenu);
-    await clickVisible(menu + ' [data-editor-location="path"]');
+    await clickVisible(locatePath);
     assert.equal(await evaluate('__ui.editor.workbench.activeExplorerType'), 'datapacks');
     assert.equal(await evaluate("Boolean(document.activeElement.closest('[data-editor-reveal-target]'))"), true);
     await clickVisible(backToLocation);
@@ -939,7 +934,7 @@ try {
       'The Story Ribbon did not start preview from the locally selected entry');
     assert.deepEqual(await ribbonControls(), ['close-preview', 'theme', 'mode']);
     await evaluate('window.previewBeforeRestart = __ui.editor.storyEditor.state.preview');
-    await clickVisible('.story-preview-route-actions [data-authoring-action="restart-preview"]');
+    await clickVisible('.editor-workspace__ribbon [data-authoring-action="restart-preview"], .story-preview-route-actions [data-authoring-action="restart-preview"]');
     await wait(() => evaluate(`__ui.editor.storyEditor.state.preview !== window.previewBeforeRestart
       && __ui.editor.storyEditor.state.preview?.decisions.entryId === ${JSON.stringify(chosenEntry)}`),
       'Restarting inside the preview pane did not open a new session for the chosen entry');

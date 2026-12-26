@@ -1,3 +1,4 @@
+import {baseMapArtwork} from './base-map-artwork';
 import { usesManifestOrder, declarationKey } from '../../data-services/datapack/declarations';
 import { DATAPACK_LIST_FIELDS } from '../../data-services/datapack/fragment-parser';
 import type { Datapack } from '../../data-services/contracts/datapack';
@@ -74,6 +75,7 @@ const defaultAreaMaps: AreaMapDef[] = defaultInits.map(init => {
     id: navigationMapId(init.id), name: `${init.name}区域图`,
     nodes: areas.map((area, index) => ({
       id: nodeId(area.id), position: { x: (index % 3) * 240, y: Math.floor(index / 3) * 180 },
+      appearance:baseMapArtwork(nodeId(area.id),index===0),
       action: { kind: 'attemptAreaTravel', areaId: area.id },
     })),
     edges: [...edges.values()],
