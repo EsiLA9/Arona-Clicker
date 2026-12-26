@@ -1,5 +1,6 @@
 import {renderFieldTripEntry} from './field-trip-entry';
 export {renderFieldTripEntry} from './field-trip-entry';
+import {tripRowLabel,tripWord,tripSkinNames,type TripSkin} from '../../../arona-clicker/contracts/map/field-trip-presentation';
 import { fieldTripExits } from '../../../arona-clicker/contracts/map/field-trip';
 import { tripIcon, tripActorArt, tripItemArt } from './field-trip-illustrations';
 import type { FieldTripRun, FieldTripActor, FieldTripCard } from '../../../arona-clicker/contracts/map/field-trip';
@@ -28,10 +29,10 @@ function targetLabel(ctx:UIContext,run:FieldTripRun,id:string|undefined|null):st
 }
 
 /** Same face works in the hand, replacement chooser and cultivation projection. */
-export function renderTripCardFace(ctx:UIContext,card:Pick<FieldTripCard,'name'|'kind'|'cost'|'gain'|'description'|'source'|'effect'|'effectText'|'level'>,target='',effectLabel=''):string{
+export function renderTripCardFace(ctx:UIContext,card:Pick<FieldTripCard,'name'|'kind'|'cost'|'gain'|'description'|'source'|'effect'|'effectText'|'level'>,target='',effectLabel='',skin?:TripSkin):string{
   const {escapeHtml:e}=ctx;
-  const type=card.kind==='skill'?'技能':card.kind==='intent'?'意图':card.kind==='wait'?'自主':'普通';
-  const family=tripCardArtFamily(card);
+  const type=card.kind==='skill'?'技能':card.kind==='intent'?'意图':card.kind==='wait'?(card.gain===0?'封存':'自主'):'普通';
+  const family=tripCardArtFamily(card,skin);
   const effect=effectLabel||card.effectText?.split(' / ')[0]||card.effect||'';
   // Both cost and gain are nominal values from the actual card projection.
   const energy=[card.cost?'-'+card.cost:'',card.gain?'+'+card.gain:''].filter(Boolean).join('/');
@@ -39,25 +40,27 @@ export function renderTripCardFace(ctx:UIContext,card:Pick<FieldTripCard,'name'|
     <span class="trip-card-band"><small>${type}</small><b>${typeof card.level==='number'&&Number.isFinite(card.level)?'Lv.'+e(String(card.level)):''}</b></span>
     <span class="trip-card-art">${renderTripCardArt(family)}</span>
     <strong class="trip-card-name" title="${e(card.name)}">${e(card.name)}</strong>
-    <span class="trip-card-numbers"><span class="trip-card-effect" title="${e(card.effectText??effect)}">${e(effect)}</span><span class="trip-card-cost" aria-label="技力 ${energy||'0'}">${energy?'ϟ'+energy:''}</span></span>
+    <span class="trip-card-numbers"><span class="trip-card-effect" title="${e(card.effectText??effect)}">${e(effect)}</span><span class="trip-card-cost" aria-label="${tripWord(skin,'技力')} ${energy||'0'}">${energy?'ϟ'+energy:''}</span></span>
     <small class="trip-card-target">${target}</small>
   </span>`;
 }
 function cardSlot(ctx:UIContext,run:FieldTripRun,c:FieldTripCard){
   const e=ctx.escapeHtml;
   return `<div class="trip-card-slot" data-map-region-key="card-slot:${e(c.id)}">
-    <button type="button" class="trip-card" data-trip-card="${e(c.id)}" aria-label="${e(c.name)} · ${e(c.effectText??c.effect??'')} · ${c.cost?'消耗 '+c.cost:c.gain?'恢复 '+c.gain:'不消耗'} 技力 · 目标 ${targetLabel(ctx,run,c.targetId)}" aria-expanded="false" data-trip-draggable="${c.retarget||c.replacements.length>0}" data-map-instance-key="${e(c.id)}">
-      ${renderTripCardFace(ctx,c,targetLabel(ctx,run,c.targetId))}
+    <button type="button" class="trip-card" data-trip-card="${e(c.id)}" aria-label="${e(c.name)} · ${e(c.effectText??c.effect??'')} · ${c.cost?'消耗 '+c.cost:c.gain?'恢复 '+c.gain:'不消耗'} ${tripWord(run.skin,'技力')} · 目标 ${targetLabel(ctx,run,c.targetId)}" aria-expanded="false" data-trip-draggable="${c.retarget||c.replacements.length>0}" data-map-instance-key="${e(c.id)}">
+      ${renderTripCardFace(ctx,c,targetLabel(ctx,run,c.targetId),'',run.skin)}
       <span class="trip-card-detail"><span class="trip-card-detail-desc">${e(c.description)}${c.effectText?`<br>预期效果 · ${e(c.effectText)}`:''}</span><small>来源 · ${e(c.source)}</small><small>${c.retarget?'可调整目标':'固定行动'}${c.targets.length?'':' · 无可用目标'}</small></span>
     </button></div>`;
 }
 
 function actorRow(ctx:UIContext,run:FieldTripRun,actor:FieldTripActor){
-  const e=ctx.escapeHtml;
+  const e=ctx.escapeHtml,word=(key:string)=>tripWord(run.skin,key);
+  const seat=actor.side==='party'?run.party.find(p=>p.characterId===actor.specId):undefined;
+  const row=seat?.row??'front',other=row==='front'?'back':'front';
   return `<article class="trip-actor trip-actor--${actor.side}" data-trip-actor="${e(actor.id)}" data-map-region-key="actor:${e(actor.id)}" data-retired="${actor.retired}">
     <div class="trip-actor-body" title="${e(actor.description??actor.name)}">
       ${portrait(ctx,actor.specId,actor.kind,actor.portrait,run.mapId)}
-      <div class="trip-actor-main"><div class="trip-actor-name">${actor.side==='party'?`<small class="trip-row-tag">${run.party.find(p=>p.characterId===actor.specId)?.row==='back'?'后排':'前排'}</small>`:''}<strong>${e(actor.name)}${actor.retired?` · ${e(actor.finish)}`:''}</strong>${actor.shield>0?`<span class="trip-buff" tabindex="0" data-trip-buff-tip="护盾 · 优先吸收伤害" aria-label="护盾 ${actor.shield}">盾 ${actor.shield}</span>`:''}${actor.weakness?`<span class="trip-buff trip-buff--weakness" tabindex="0" data-trip-buff-tip="弱点 · 下一次有效推进会消耗" aria-label="弱点 ${actor.weakness}">弱 ${actor.weakness}</span>`:''}${actor.trait&&!actor.traitUsed?`<span class="trip-buff trip-buff--trait" tabindex="0" data-trip-buff-tip="${e(actor.trait.name)} · ${actor.trait.when==='enter'?'入场时':'首次受击时'}获得${actor.trait.buff==='shield'?'护盾':'弱点'} ${actor.trait.amount}">特</span>`:''}</div>
+      <div class="trip-actor-main"><div class="trip-actor-name">${actor.side==='party'?`<small class="trip-row-tag">${tripRowLabel(row,run.skin)}</small>`:''}<strong>${e(actor.name)}${actor.retired?` · ${e(actor.finish)}`:''}</strong>${seat&&run.phase==='ready'&&!actor.retired?`<button type="button" class="trip-row-move" data-trip-move="${e(seat.characterId)}" data-trip-row="${other}" data-trip-move-revision="${run.revision}" title="移至${tripRowLabel(other,run.skin)}" aria-label="将${e(seat.name)}移至${tripRowLabel(other,run.skin)}">⇄</button>`:''}${actor.shield>0?`<span class="trip-buff" tabindex="0" data-trip-buff-tip="${word('护盾')} · 优先吸收${word('伤害')}" aria-label="${word('护盾')} ${actor.shield}">${word('护盾')} ${actor.shield}</span>`:''}${actor.weakness?`<span class="trip-buff trip-buff--weakness" tabindex="0" data-trip-buff-tip="${word('弱点')} · 下一次有效推进会消耗" aria-label="${word('弱点')} ${actor.weakness}">${word('弱点')} ${actor.weakness}</span>`:''}${actor.trait&&!actor.traitUsed?`<span class="trip-buff trip-buff--trait" tabindex="0" data-trip-buff-tip="${e(actor.trait.name)} · ${actor.trait.when==='enter'?'入场时':'首次受击时'}获得${word(actor.trait.buff==='shield'?'护盾':'弱点')} ${actor.trait.amount}">特</span>`:''}</div>
         ${meter(e(actor.meter),actor.hp,actor.maxHp)}${meter(e(actor.energy),actor.sCost,actor.capacity,'energy')}
         ${actor.kind==='scenery'&&actor.description?`<small class="trip-scenery-desc">${e(actor.description)}</small>`:''}
       </div>
@@ -67,6 +70,10 @@ function actorRow(ctx:UIContext,run:FieldTripRun,actor:FieldTripActor){
 }
 
 export function renderTripActors(ctx:UIContext,run:FieldTripRun,side:'party'|'opponent'):string{
+  if(side==='party')return (['front','back'] as const).map(row=>{
+    const actors=run.actors.filter(a=>a.side==='party'&&run.party.some(p=>p.characterId===a.specId&&p.row===row));
+    return `<section class="trip-live-row" data-map-region-key="rank:${row}"><h3>${tripRowLabel(row,run.skin)} <small>${actors.length} 人</small></h3>${actors.map(a=>actorRow(ctx,run,a)).join('')||'<p class="trip-live-empty">暂无队员</p>'}</section>`;
+  }).join('');
   return run.actors.filter(a=>a.side===side).map(a=>actorRow(ctx,run,a)).join('') || '<p class="trip-empty">暂无行动对象。</p>';
 }
 export function tripFlowEntries(ctx:UIContext,run:FieldTripRun):FlowEntry[]{
@@ -105,14 +112,14 @@ export function renderFieldTripRun(ctx:UIContext,run:FieldTripRun,includeFlow=tr
   return `<main class="next-area-page trip-page" data-field-trip-page data-trip-run-id="${e(run.runId)}" data-trip-revision="${run.revision}">
     ${renderNextGameHud(run.locationName,{back:{label:run.status==='inProgress'?'返回入口':'结束本次并返回设施',attrs:'data-trip-return'},minimal:true,extraTools:`<button type="button" class="trip-motion" data-trip-motion-toggle aria-pressed="true">${tripIcon('film')}<span>播片 · 开</span></button>`})}
     <div class="next-area-layout trip-layout">
-      <aside class="next-area-column trip-side" data-next-motion-clip="trip-party" data-map-region-key="party-column"><header class="trip-bar"><strong>同行学生</strong><small>${run.party.length} 人</small></header><div class="trip-side-scroll" data-trip-party data-ui-scroll-key="trip-party">${renderTripActors(ctx,run,'party')}<p class="trip-side-hint">拖动卡牌更改目标；拖到 Click 上换普通牌。</p></div></aside>
-      <section class="next-area-column trip-center" data-next-motion-clip="trip-flow" data-map-region-key="center-column"><header class="trip-bar trip-objective" data-trip-objective>${tripIcon('chat')}<strong>${e(run.sceneName)}</strong><small>调查通讯</small><button type="button" class="trip-withdraw" data-trip-abandon ${run.phase==='won'||run.phase==='lost'?'disabled':''}>撤离</button></header>
+      <aside class="next-area-column trip-side" data-next-motion-clip="trip-party" data-map-region-key="party-column"><header class="trip-bar"><strong>同行学生</strong><small>${run.party.length} 人</small></header><div class="trip-side-scroll" data-trip-party data-ui-scroll-key="trip-party">${renderTripActors(ctx,run,'party')}<p class="trip-side-hint">点击 ⇄ 调整站位，仅影响可用牌。拖到 Click 上换普通牌。</p></div></aside>
+      <section class="next-area-column trip-center" data-next-motion-clip="trip-flow" data-map-region-key="center-column"><header class="trip-bar trip-objective" data-trip-objective>${tripIcon('chat')}<strong>${e(run.sceneName)}</strong><small>${run.skin&&run.skin!=='standard'?tripSkinNames[run.skin]:'调查通讯'}</small><button type="button" class="trip-withdraw" data-trip-abandon ${run.phase==='won'||run.phase==='lost'?'disabled':''}>撤离</button></header>
         <div class="trip-feed chat-stream" data-trip-flow data-flow-stream-key="${e(run.runId)}" data-ui-scroll-key="trip-flow" role="log" aria-label="调查信息流">${includeFlow?renderTripFlow(ctx,run):''}</div>
         <div class="trip-item-popup" data-trip-items hidden><header>随行物品 <button type="button" data-trip-items-close aria-label="关闭">×</button></header><ul data-trip-item-list>${renderItems(ctx,run)}</ul></div>
         <div class="trip-swap-popup" data-trip-swap hidden></div>
         <div class="trip-controls" data-trip-controls>${runControls(run,branch)}</div>
       </section>
-      <aside class="next-area-column trip-side" data-next-motion-clip="trip-targets" data-map-region-key="opponent-column"><header class="trip-bar"><strong>场景实体</strong></header><div class="trip-side-scroll" data-trip-opponents data-ui-scroll-key="trip-opponents"><div class="trip-scene"><strong>${e(run.sceneName)}</strong><span>第 ${run.round}${limit?' / '+limit:''} 轮 · ${e(run.objective)}</span><div class="trip-tags">${(scene?.themes??[]).map(tag=>`<span>${e(tag)}</span>`).join('')}</div></div>${renderTripActors(ctx,run,'opponent')}</div></aside>
+      <aside class="next-area-column trip-side" data-next-motion-clip="trip-targets" data-map-region-key="opponent-column"><header class="trip-bar"><strong>场景实体</strong></header><div class="trip-side-scroll" data-trip-opponents data-ui-scroll-key="trip-opponents"><div class="trip-scene"><strong>${e(run.sceneName)}</strong><span>第 ${run.round}${limit?' / '+limit:''} 轮 · ${e(run.objective)}</span>${run.skin&&run.skin!=='standard'?'<p class="trip-skin-note">本场仅切换表现，规则及局内数值不变。</p>':''}<div class="trip-tags">${(scene?.themes??[]).map(tag=>`<span>${e(tripWord(run.skin,tag))}</span>`).join('')}</div></div>${renderTripActors(ctx,run,'opponent')}</div></aside>
     </div>
   </main>`;
 }

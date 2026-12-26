@@ -15,7 +15,7 @@ import type { ToastService } from '../components/shared/toast';
 
 interface GameplayBPagePort {
   root:HTMLElement;state():PanelState;read():RuntimeUiReadModel;
-  commands:Pick<GameCommands,'startFieldTrip'|'aimFieldTrip'|'swapFieldTrip'|'advanceFieldTrip'|'abandonFieldTrip'|'endHeldFieldTrip'>;
+  commands:Pick<GameCommands,'startFieldTrip'|'aimFieldTrip'|'moveFieldTripSeat'|'swapFieldTrip'|'advanceFieldTrip'|'abandonFieldTrip'|'endHeldFieldTrip'>;
   readonly loadSurfaceStyles?:SurfaceStyleLoader;surface():UISurfaceToken;currentSurface(token:UISurfaceToken):boolean;
   context():UIContext;modal:ModalManager;popovers:PopoverManager;toast:ToastService;
   render():void;stageNavigation():void;afterNavigationMount(action:()=>void):void;
@@ -35,6 +35,7 @@ export class GameplayBPageOwner {
       root:port.root, loadStyles:()=>port.loadSurfaceStyles?.('field-trip'),worldGeneration:()=>port.read().getWorldGeneration(), context:()=>port.context(),state:()=>port.state(),commands:{
         startFieldTrip:(...args)=>port.commands.startFieldTrip(...args),
         aimFieldTrip:(...args)=>port.commands.aimFieldTrip(...args),
+        moveFieldTripSeat:(...args)=>port.commands.moveFieldTripSeat(...args),
         swapFieldTrip:(...args)=>port.commands.swapFieldTrip(...args),
         advanceFieldTrip:(...args)=>port.commands.advanceFieldTrip(...args),
         endHeldFieldTrip:()=>port.commands.endHeldFieldTrip(),

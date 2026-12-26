@@ -1,3 +1,4 @@
+import {tripRowLabel} from '../../../arona-clicker/contracts/map/field-trip-presentation';
 import {fieldTripEffectText} from '../../../arona-clicker/contracts/map/field-trip';
 import type {UIContext} from '../../runtime/context';
 import {renderTripCardFace} from '../map/field-trip-page';
@@ -18,7 +19,7 @@ export function renderFieldTripCultivation(ctx:UIContext,variantId:string):strin
       const source=seat.sources?.[card.id]??'已声明来源';
       const themes=card.themes?.join('、')??'不限场景';
       const target=card.target.kind==='owner'?'自身':card.target.kind==='self'?'本牌':card.target.kind==='otherCard'?'其他行动牌':card.target.side==='ally'?'队友':'场景对象';
-      return `<details class="trip-browse-tile"><summary>${renderTripCardFace(ctx,{name:card.name,kind:card.kind,description:card.description??'',source,cost:card.cost,gain:card.gain??0,effect:card.effect,effectText:fieldTripEffectText(card.actions)},e(target))}</summary><div class="trip-browse-description"><strong>${e(card.name)}</strong><p>${e(card.description??'')}</p><small>预期效果 · ${e(fieldTripEffectText(card.actions))}</small><small>来源 · ${e(source)}</small><small>适用 · ${e(themes)}</small><small>目标 · ${e(target)}${card.target.retarget?' · 可调整':''}</small></div></details>`;
+      return `<details class="trip-browse-tile"><summary>${renderTripCardFace(ctx,{name:card.name,kind:card.kind,description:card.description??'',source,cost:card.cost,gain:card.gain??0,effect:card.effect,effectText:fieldTripEffectText(card.actions)},e(target))}</summary><div class="trip-browse-description"><strong>${e(card.name)}</strong><p>${e(card.description??'')}</p><small>预期效果 · ${e(fieldTripEffectText(card.actions))}</small><small>来源 · ${e(source)}</small><small>站位 · ${card.row&&card.row!=='any'?tripRowLabel(card.row):'前后排通用'}</small><small>适用 · ${e(themes)}</small><small>目标 · ${e(target)}${card.target.retarget?' · 可调整':''}</small></div></details>`;
     }).join('')||'<p class="trip-empty">暂无此类行动。</p>'}</div>`;
   }).join('')}</section>`;
 }

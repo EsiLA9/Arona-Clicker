@@ -93,3 +93,10 @@
   .next-training-page .training-layout{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scroll-padding-inline:var(--next-area-pad)}
   .next-training-page .training-column{flex:0 0 88%;height:100%;box-sizing:border-box;scroll-snap-align:start}
 }
+.training-card summary{position:relative}
+.training-rank-badge{display:block;font-size:10px;font-weight:800;color:var(--game-paper-muted);text-align:center;margin-top:3px}
+.training-card[data-training-card-row=front] .training-rank-badge{color:#2789a9}
+.training-card[data-training-card-row=back] .training-rank-badge{color:#ae6485}
+.next-training-page .training-card-shelf:has(select[data-training-row-filter] option[value=front]:checked) [data-training-card-row=back],
+.next-training-page .training-card-shelf:has(select[data-training-row-filter] option[value=back]:checked) [data-training-card-row=front],
+.next-training-page .training-card-shelf:has(select[data-training-row-filter] option[value=any]:checked) [data-training-card-row]:not([data-training-card-row=any]){display:none}

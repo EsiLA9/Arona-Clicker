@@ -1,9 +1,10 @@
 import type {FieldTripDef,TripUnitDef,TripEffectKind,TripUnitKind,TripFinish} from '../../../data-services/contracts/field-trip';
 import type {FieldTripRun,FieldTripSeat,FieldTripActor} from '../../contracts/map/field-trip';
+import {tripWord} from '../../contracts/map/field-trip-presentation';
 import {fieldTripExits} from '../../contracts/map/field-trip';
 import {dealHand,guardRevision,sceneAt} from './field-trip-hand';
 import {addLine,findItems,grantTrait,resolveFieldRound} from './field-trip-round';
-export {chooseFieldTripTarget,chooseFieldTripCard} from './field-trip-hand';
+export {chooseFieldTripTarget,chooseFieldTripCard,moveFieldTripSeat} from './field-trip-hand';
 export {checkFieldTripSave} from './field-trip-save';
 
 // Local encounter values only. This never mutates VariantProgression or a saved character.
@@ -29,8 +30,11 @@ function makeActor(s:TripUnitDef|undefined,id:string,specId:string,name:string,s
 }
 function enter(def:FieldTripDef,r:FieldTripRun,first:boolean):void{
   const s=sceneAt(def,r),party=r.actors.filter(a=>a.side==='party');
+  r.skin=s.skin;
+  const word=(key:string)=>tripWord(r.skin,key);
   for(const a of party){const saved=r.exerciseReturn?.find(b=>b.id===a.id);
     if(saved){a.hp=saved.hp;a.sCost=saved.sCost;a.retired=a.hp===0;}
+    a.meter=word(def.party.unit.meter??kindDefaults.student[0]);a.energy=word(def.party.unit.energy??kindDefaults.student[1]);
     a.shield=a.weakness=0;a.traitUsed=false;
   }
   if(s.exercise){r.exerciseReturn=party.map(a=>({id:a.id,hp:a.hp,sCost:a.sCost}));
@@ -38,6 +42,7 @@ function enter(def:FieldTripDef,r:FieldTripRun,first:boolean):void{
       a.sCost=Math.min(a.capacity,stats?fieldTripStats(stats).sCost:def.party.unit.sCost??0);}
   }else delete r.exerciseReturn;
   const objects=s.units.map(d=>({...makeActor(d.unit,JSON.stringify([s.id,d.id]),d.id,d.name,'opponent'),description:d.description}));
+  for(const a of objects){a.meter=word(a.meter);a.energy=word(a.energy);}
   r.actors=party.concat(objects);r.objective=s.objective;r.sceneName=s.name;r.round=1;r.hand=[];addLine(r,s.line,party.find(a=>!a.retired)?.name);
   const found=findItems(r,def,JSON.stringify([s.id]),s.finds);for(const f of found)addLine(r,'发现「'+f.name+'」 ×'+f.count);
   if(s.entryBenefit&&r.outcomes.some(o=>o.sceneId===s.entryBenefit!.after&&o.outcome==='success')){
@@ -46,7 +51,7 @@ function enter(def:FieldTripDef,r:FieldTripRun,first:boolean):void{
   }
   for(const a of r.actors){
     if(!first&&a.side==='party'&&!s.exercise&&!a.retired)a.sCost=Math.min(a.capacity,a.sCost+a.regen);
-    const msg=grantTrait(a,'enter');if(msg)addLine(r,a.name+'：'+msg);
+    const msg=grantTrait(a,'enter',r.skin);if(msg)addLine(r,a.name+'：'+msg);
   }
   if(s.goal.kind==='end'){r.status='success';r.phase='won';return;}
   r.phase='ready';dealHand(def,r);

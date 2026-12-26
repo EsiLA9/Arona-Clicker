@@ -6,10 +6,11 @@ import { FlowScroll } from '../flow/flow-scroll';
 import { renderFlowEntries } from '../flow/flow-render';
 import { patchMapDOM } from '../workspace/map-dom-updates';
 import {renderFieldTripEntry,tripPartySelection,tripRearSelection} from '../components/map/field-trip-entry';
+import {tripWord} from '../../arona-clicker/contracts/map/field-trip-presentation';
 import {fieldTripExits} from '../../arona-clicker/contracts/map/field-trip';
 import { renderFieldTripRun, renderTripCardFace, tripFlowEntries } from '../components/map/field-trip-page';
 import type { WorkspaceRoute } from '../workspace/workspace-router';
-type Commands=Pick<GameCommands,'startFieldTrip'|'aimFieldTrip'|'swapFieldTrip'|'advanceFieldTrip'|'endHeldFieldTrip'>;
+type Commands=Pick<GameCommands,'startFieldTrip'|'aimFieldTrip'|'moveFieldTripSeat'|'swapFieldTrip'|'advanceFieldTrip'|'endHeldFieldTrip'>;
 type Notice=(text:string)=>void;
 const MOUNT='[data-field-trip-page],[data-field-trip-entry]';
 const mountedTrips=new WeakMap<HTMLElement,FieldTripInteraction>();
@@ -292,7 +293,7 @@ export class FieldTripInteraction {
     const root=this.mounted;
     const raw=event.target instanceof Element?event.target:null;
     const target=raw?.closest<HTMLElement>('button');
-    if(root&&raw&&this.selectedCard&&!this.aim&&!this.busy&&performance.now()>=this.suppressClickUntil){
+    if(root&&raw&&!target?.hasAttribute('data-trip-move')&&this.selectedCard&&!this.aim&&!this.busy&&performance.now()>=this.suppressClickUntil){
       const picked=raw.closest<HTMLElement>('[data-trip-card],[data-trip-actor]');
       const to=picked?.dataset.tripCard??picked?.dataset.tripActor;
       const run=this.activeRun(),card=run?.hand.find(row=>row.id===this.selectedCard);
@@ -375,6 +376,16 @@ export class FieldTripInteraction {
         const latest=this.activeRun();if(!latest||latest.runId!==run.runId)return;
         if(this.port.finish(run.runId))this.port.render();
       });
+      return;
+    }
+    if(target.hasAttribute('data-trip-move')){
+      if(run.phase!=='ready'||this.aim)return;
+      this.closeSwap();this.collapse();this.clearTargets();
+      const {tripMove:id,tripRow:row,tripMoveRevision:revision}=target.dataset;
+      if(id===undefined||(row!=='front'&&row!=='back')||Number(revision)!==run.revision){this.refresh();return;}
+      const result=this.port.commands.moveFieldTripSeat(run.runId,run.revision,id,row);
+      if(result.status==='committed')this.present(result.result);
+      else {this.port.notify('当前无法调整站位，原编成保留。');this.refresh();}
       return;
     }
     if(target.matches('[data-trip-items-toggle],[data-trip-items-close]')){
@@ -577,7 +588,7 @@ export class FieldTripInteraction {
     const items=child(this.mounted!,'[data-trip-items]');if(items)items.hidden=true;
     child(this.mounted!,'[data-trip-controls] [data-trip-items-toggle]')?.setAttribute('aria-expanded','false');
     const definitions=ctx.game.registry.maps.get(run.mapId)?.fieldTrip?.cards??[];
-    panel.innerHTML=`<header>选择普通牌 <button type="button" data-trip-swap-cancel aria-label="关闭">×</button></header><p>当前行动：${e(card.name)} · 换牌不会消耗技力</p><div class="trip-swap-list">${card.replacements.map(choice=>`<button type="button" data-trip-swap-choice="${e(choice.actionId)}" title="${e(choice.description)}">${renderTripCardFace(ctx,{...choice,kind:'normal',effect:definitions.find(def=>def.id===choice.actionId)?.effect},choice.waste?'可能无收益':'可使用')}</button>`).join('')}</div>`;
+    panel.innerHTML=`<header>选择普通牌 <button type="button" data-trip-swap-cancel aria-label="关闭">×</button></header><p>当前行动：${e(card.name)} · 换牌不会消耗${tripWord(run.skin,'技力')}</p><div class="trip-swap-list">${card.replacements.map(choice=>`<button type="button" data-trip-swap-choice="${e(choice.actionId)}" title="${e(choice.description)}">${renderTripCardFace(ctx,{...choice,kind:'normal',effect:definitions.find(def=>def.id===choice.actionId)?.effect},choice.waste?'可能无收益':'可使用','',run.skin)}</button>`).join('')}</div>`;
     panel.hidden=false;
     child(this.mounted!,'[data-trip-click]')?.setAttribute('disabled','');
   }
@@ -668,8 +679,8 @@ export class FieldTripInteraction {
           const differences=[
             [actor.meter,change.after.hp-change.before.hp],
             [actor.energy,change.after.sCost-change.before.sCost],
-            ['护盾',change.after.shield-change.before.shield],
-            ['弱点',change.after.weakness-change.before.weakness],
+            [tripWord(displayed.skin,'护盾'),change.after.shield-change.before.shield],
+            [tripWord(displayed.skin,'弱点'),change.after.weakness-change.before.weakness],
           ] as const;
           const impact=root.ownerDocument.createElement('div');impact.className='trip-impact';impact.setAttribute('aria-hidden','true');
           for(const [label,delta] of differences){

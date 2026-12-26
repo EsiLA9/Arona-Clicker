@@ -1,4 +1,5 @@
-import type { FieldTripDef, TripEffectKind, TripFinish, TripOutcome, TripUnitKind, TripUnitDef, TripActionDef } from '../../../data-services/contracts/field-trip';
+import {tripWord} from './field-trip-presentation';
+import type { FieldTripDef, TripEffectKind, TripFinish, TripOutcome, TripUnitKind, TripUnitDef, TripActionDef, TripSkin } from '../../../data-services/contracts/field-trip';
 
 /** A seat is resolved from owned students on departure, not a reference to mutable global stats. */
 export type TripFormationRow='front'|'back';
@@ -33,6 +34,7 @@ export interface FieldTripRoundReceipt {
 export interface FieldTripRun {
   version:1; runId:string; mapId:string; party:(FieldTripSeat & {row:TripFormationRow})[]; seed:number; rngCursor:number; revision:number; step:number;
   status:'inProgress'|'success'|'failure'; phase:'ready'|'continue'|'won'|'lost';
+  skin?:TripSkin;
   locationId:string; locationName:string; sceneId:string; sceneName:string; objective:string; round:number;
   actors:FieldTripActor[]; hand:FieldTripCard[]; flow:FieldTripFlow[]; lastRound:FieldTripRoundReceipt|null;
   items:{id:string;name:string;count:number}[]; finds:string[]; outcomes:{sceneId:string;outcome:TripOutcome}[];
@@ -53,14 +55,19 @@ export function fieldTripExits(def:FieldTripDef,sceneId:string){
 }
 
 /** Nominal card effects from actual authored actions. Final amounts remain a receipt fact. */
-export function fieldTripEffectText(actions:readonly TripActionDef[]):string {
+export function fieldTripEffectText(actions:readonly TripActionDef[],skin?:TripSkin,self?:Pick<FieldTripActor,'meter'|'energy'>):string {
+  const word=(key:string)=>tripWord(skin,key);
   return actions.map(action=>{
     switch(action.type){
-      case 'damage':return '伤害 '+action.amount;
-      case 'reduce':return action.effect+' '+action.amount;
-      case 'recover':return (action.resource==='hp'?'恢复生命 ':'恢复技力 ')+action.amount;
-      case 'applyBuff':return (action.buff==='shield'?'护盾 ':'弱点 ')+action.amount;
-      case 'controlAction':return '打断行动';
+      case 'damage':return word('伤害')+' '+action.amount;
+      case 'reduce':return word(action.effect)+' '+action.amount;
+      case 'recover': {
+        const key=action.resource==='hp'?'生命':'技力';
+        const label=action.target==='self'&&self?(action.resource==='hp'?self.meter:self.energy):word(key);
+        return '恢复'+label+' '+action.amount;
+      }
+      case 'applyBuff':return word(action.buff==='shield'?'护盾':'弱点')+' '+action.amount;
+      case 'controlAction':return word('打断行动');
     }
   }).join(' / ');
 }

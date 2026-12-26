@@ -46,6 +46,7 @@ export interface GameCommandSource {
   recordOperationObservation(input:OperationObservationInput):OperationObservation;
   startFieldTrip(spotId:string,functionalityId:string,characterIds:readonly string[],rearIds?:readonly string[]):CommandOutcome<FieldTripRun>;
   aimFieldTrip(runId:string,revision:number,cardId:string,targetId:string):CommandOutcome<FieldTripRun>;
+  moveFieldTripSeat(runId:string,revision:number,characterId:string,row:'front'|'back'):CommandOutcome<FieldTripRun>;
   swapFieldTrip(runId:string,revision:number,cardId:string,actionId:string):CommandOutcome<FieldTripRun>;
   advanceFieldTrip(runId:string,revision:number,destination?:string):CommandOutcome<FieldTripRun>;
   abandonFieldTrip(runId:string):CommandOutcome<null>;
@@ -160,6 +161,7 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     triggerTailPush: (owner, storyId) => game.story.triggerTailPush(owner, storyId),
     startFieldTrip:(...args)=>hostAvailable()? game.startFieldTrip(...args):rejected('unavailable','GameWriteUnavailable'),
     aimFieldTrip:(...args)=>hostAvailable()? game.aimFieldTrip(...args):rejected('unavailable','GameWriteUnavailable'),
+    moveFieldTripSeat:(...args)=>hostAvailable()? game.moveFieldTripSeat(...args):rejected('unavailable','GameWriteUnavailable'),
     swapFieldTrip:(...args)=>hostAvailable()? game.swapFieldTrip(...args):rejected('unavailable','GameWriteUnavailable'),
     advanceFieldTrip:(...args)=>hostAvailable()? game.advanceFieldTrip(...args):rejected('unavailable','GameWriteUnavailable'),
     abandonFieldTrip:(...args)=>hostAvailable()? game.abandonFieldTrip(...args):rejected('unavailable','GameWriteUnavailable'),

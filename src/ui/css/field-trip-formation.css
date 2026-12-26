@@ -56,3 +56,12 @@
 .trip-exit-card b {margin-top:auto;padding-top:3px;align-self:flex-end;color:var(--game-accent);font-size:12px}
 @media(max-width:760px){.next-area-page.trip-entry .trip-briefing-layout{grid-template-columns:minmax(0,23fr) minmax(0,42fr) minmax(0,35fr)}.trip-sheet-head small{display:none}.trip-formation-member{gap:4px;flex-wrap:wrap}}
 @media(max-width:540px){.next-area-page.trip-entry .trip-briefing-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;overflow:auto;align-content:start}.trip-briefing-layout .next-area-column{min-height:fit-content}.trip-mission-cover{min-height:115px}.trip-roster-grid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}.trip-briefing-scroll{overflow:visible}}
+.trip-live-row{margin:0 0 13px;padding:0;min-width:0}
+.trip-live-row h3{display:flex;align-items:center;gap:7px;margin:0 3px 6px;font-size:12px;line-height:1.5;color:var(--trip-navy)}
+.trip-live-row h3::before{content:'';border-radius:2px;width:4px;height:12px;background:var(--trip-cyan);transform:skewX(-7deg)}
+.trip-live-row[data-map-region-key="rank:back"] h3::before{background:#d486a0}
+.trip-live-row h3 small{margin-left:auto;color:var(--game-paper-muted);font-size:10px}
+.trip-live-empty{margin:0 3px 4px;padding:5px;border:1px dashed var(--trip-line);border-radius:6px;color:var(--game-paper-muted);font-size:11px}
+.trip-row-move{margin-left:auto;flex:none;color:var(--trip-navy);background:var(--trip-ice);border:1px solid var(--trip-line);border-radius:5px;width:22px;min-height:20px;padding:0;cursor:pointer;font:800 15px/1 system-ui}
+.trip-row-move:hover{background:#d9f3fe;color:#1e7ca2;border-color:var(--trip-cyan)}
+.trip-skin-note{font-size:11px;line-height:1.4;margin:6px 0;color:var(--game-paper-muted)}

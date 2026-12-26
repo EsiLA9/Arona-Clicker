@@ -17,6 +17,14 @@ describe('正式废墟调查声明', () => {
       characterIds, gearIds:new Set(['base:gear:defense-vest','base:gear:attack-hat']), areaIds:new Set(['base:area:schale_main']),
     })).not.toThrow();
   });
+  it('只接受有限的站位与表现枚举，场景意图不能混入站位卡组',()=>{
+    const d=ruinsFieldTrip;
+    expect(()=>verify({...d,cards:[{...d.cards[0],row:'middle'},...d.cards.slice(1)]})).toThrow('.row');
+    const intent=d.cards.find(c=>c.kind==='intent')!;
+    expect(()=>verify({...d,cards:d.cards.map(c=>c===intent?{...c,row:'front'}:c)})).toThrow('.row');
+    const l=d.locations[0];
+    expect(()=>verify({...d,locations:[{...l,scenes:[{...l.scenes[0],skin:'foo'},...l.scenes.slice(1)]},...d.locations.slice(1)]})).toThrow('.skin');
+  });
   it('路线只接受实际存在、向前且不重复的后继',()=>{
     const rest=ruinsFieldTrip.locations[0].scenes[2];
     for(const ids of [['nothing'],['rest'],['guard'],['student','student'],[]]){

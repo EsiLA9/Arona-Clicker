@@ -419,6 +419,7 @@ export interface GameCommands {
   triggerTailPush(owner: string, storyId: string): StoryStartResult;
   startFieldTrip(spotId:string,functionalityId:string,characterIds:readonly string[],rearIds?:readonly string[]):CommandOutcome<FieldTripRun>;
   aimFieldTrip(runId:string,revision:number,cardId:string,targetId:string):CommandOutcome<FieldTripRun>;
+  moveFieldTripSeat(runId:string,revision:number,characterId:string,row:'front'|'back'):CommandOutcome<FieldTripRun>;
   swapFieldTrip(runId:string,revision:number,cardId:string,actionId:string):CommandOutcome<FieldTripRun>;
   advanceFieldTrip(runId:string,revision:number,destination?:string):CommandOutcome<FieldTripRun>;
   abandonFieldTrip(runId:string):CommandOutcome<null>;

@@ -3,6 +3,8 @@ export type TripUnitKind = 'student' | 'enemy' | 'openable' | 'information' | 'd
 export type TripEffectKind = '伤害' | '护盾' | '治疗量' | '调查力' | '观察力' | '说服力';
 export type TripBuffKind = 'shield' | 'weakness';
 export type TripFinish = '击杀' | '击退' | '恢复满' | '打开' | '查明' | '释疑';
+export type TripCardRow = 'any' | 'front' | 'back';
+export type TripSkin = 'standard' | 'debate' | 'baseball';
 export type TripOutcome = 'success' | 'timeout' | 'failure';
 
 export type TripGoal =
@@ -46,6 +48,8 @@ export interface TripCardDef {
   readonly description?: string;
   readonly kind: 'normal' | 'skill' | 'intent';
   readonly themes?: readonly string[];
+  /** Omitted means usable in either row. Only student cards use this restriction. */
+  readonly row?:TripCardRow;
   readonly target: TripTargetDef;
   readonly cost: number;
   readonly gain?: number;
@@ -76,6 +80,8 @@ export interface TripSceneDef {
   readonly id:string;
   readonly name:string;
   readonly objective:string;
+  /** A display vocabulary, not a second set of rules or a different scene identity. */
+  readonly skin?:TripSkin;
   readonly line:string;
   readonly themes:readonly string[];
   readonly units:readonly TripSceneUnitDef[];

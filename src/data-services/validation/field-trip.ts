@@ -54,10 +54,14 @@ export function validateFieldTrip(value:unknown,path:string,knownCharacterIds:Re
   const cardRows=rows(trip.cards,path+'.cards',1);
   for(const [i,raw] of cardRows.entries()){
     const at=path+'.cards['+i+']';
-    const c=record(raw,at,['id','name','description','kind','themes','target','cost','gain','effect','actions','priority','speed','characterIds','gearIds','skillIds','innate']);
+    const c=record(raw,at,['id','name','description','kind','themes','target','cost','gain','effect','actions','priority','speed','characterIds','gearIds','skillIds','innate','row']);
     const id=idUnique(cardIds,c.id,at+'.id');
     str(c.name,at+'.name'); optionalString(c.description,at+'.description');
     const kind=oneOf(c.kind,['normal','skill','intent'],at+'.kind'); (kind==='intent'?intentIds:playerIds).add(id);
+    if(c.row!==undefined){
+      oneOf(c.row,['any','front','back'],at+'.row');
+      if(kind==='intent'&&c.row!=='any')fail(at+'.row','场景意图不按学生站位分组');
+    }
     if(c.themes!==undefined)strings(c.themes,at+'.themes');
     if(c.effect!==undefined)oneOf(c.effect,effects,at+'.effect');
     int(c.cost,at+'.cost');
@@ -144,10 +148,11 @@ export function validateFieldTrip(value:unknown,path:string,knownCharacterIds:Re
     for(const [si,rawScene] of rows(location.scenes,at+'.scenes',1).entries()){
       const sPath=at+'.scenes['+si+']';
       if(ended)fail(sPath,'结束场景之后不能再有场景');
-      const s=record(rawScene,sPath,['id','name','objective','line','themes','units','goal','success','timeout','failure','finds','exercise','entryBenefit','successBranch','exits']);
+      const s=record(rawScene,sPath,['id','name','objective','line','themes','units','goal','success','timeout','failure','finds','exercise','entryBenefit','successBranch','exits','skin']);
       const id=str(s.id,sPath+'.id');
       if(priorScenes.has(id))fail(sPath+'.id','重复场景 ID '+id);
       for(const key of ['name','objective','line'])str(s[key],sPath+'.'+key);
+      if(s.skin!==undefined)oneOf(s.skin,['standard','debate','baseball'],sPath+'.skin');
       strings(s.themes,sPath+'.themes');
       for(const key of ['success','timeout','failure'])optionalString(s[key],sPath+'.'+key);
       if(s.exercise!==undefined)bool(s.exercise,sPath+'.exercise');

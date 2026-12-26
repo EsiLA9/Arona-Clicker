@@ -123,6 +123,16 @@ it('ordinary selection → assigned ranks → run → recoverable fork; only the
     button('[data-trip-start]');await snapshot('02-en-route');
     vi.spyOn(window,'matchMedia').mockReturnValue({matches:true} as MediaQueryList);
     const run=()=>game.mapRun.getFieldTrip()!,cmd=ui.commands;
+    const prior=run(),flow=q('[data-trip-flow]'),partySide=q('[data-trip-party]');
+    const member=prior.party.find(p=>p.characterId==='serika')!;
+    button('[data-trip-move="serika"]');
+    const moved=run();
+    expect(moved.party.find(p=>p.characterId==='serika')?.row).not.toBe(member.row);
+    expect(moved.actors).toEqual(prior.actors);expect(moved.rngCursor).toBe(prior.rngCursor);expect(moved.step).toBe(prior.step);
+    expect(q('[data-trip-flow]')).toBe(flow);expect(q('[data-trip-party]')).toBe(partySide);
+    expect(cmd.moveFieldTripSeat(prior.runId,prior.revision,'serika',member.row).status).toBe('rejected');
+    expect(run()).toEqual(moved);
+    await snapshot('02a-shifted');
     const ranks=run().party.map(p=>[p.characterId,p.row]);
     // Choose legal cards on the stock map through the normal command surface. Render and Click remain real.
     for(let i=0;i<35&&(run().sceneId!=='rest'||run().phase!=='continue');i++){
@@ -143,7 +153,7 @@ it('ordinary selection → assigned ranks → run → recoverable fork; only the
     }
     const fork=run();expect([fork.sceneId,fork.phase]).toEqual(['rest','continue']);
     expect(q('[data-trip-click]').textContent).toContain('选择下一步');
-    const feed=q('[data-trip-flow]');button('[data-trip-click]');
+    const feed=q('[data-trip-flow]');expect(cmd.moveFieldTripSeat(fork.runId,fork.revision,'serika','front').status).toBe('rejected');button('[data-trip-click]');
     expect([...root.querySelectorAll<HTMLElement>('[data-trip-exit]')].map(n=>n.dataset.tripExit)).toEqual(['terminal','student']);
     await snapshot('03-choose-route');expect(run()).toEqual(fork);
     button('[data-trip-swap-cancel]');expect(run()).toEqual(fork);
@@ -165,6 +175,11 @@ it('ordinary selection → assigned ranks → run → recoverable fork; only the
     expect(entered.outcomes.some(o=>o.sceneId==='terminal')).toBe(false);
     expect(entered.party.map(p=>[p.characterId,p.row])).toEqual(ranks);expect(q('[data-trip-flow]')).toBe(feed);
     expect(entered.items).toEqual(fork.items);
+    expect(entered.skin).toBe('debate');
+    expect(q('[data-trip-party]').textContent).toContain('可信度');
+    expect(q('[data-trip-party]').textContent).toContain('主辩');
+    expect(q('[data-trip-party]').textContent).toContain('辅辩');
+    expect(q('[data-trip-objective]').textContent).toContain('校园辩论');
     await snapshot('04-side-passage');
     button('[data-trip-return]');expect(root.querySelector('[data-trip-row-toggle]')).toBeNull();await snapshot('05-resume');
     button('[data-trip-resume]');expect(run()).toEqual(entered);
@@ -175,5 +190,13 @@ it('ordinary selection → assigned ranks → run → recoverable fork; only the
       expect(after.advanceFieldTrip(fork.runId,fork.revision,'terminal').status).toBe('rejected');
       expect(after.mapRun.getFieldTrip()).toEqual(entered);
     }finally{after.dispose();}
+    const debateRun=run(),card=debateRun.hand.find(c=>c.ownerId.startsWith('party:')&&(c.actionId==='ask'||c.replacements.some(x=>x.actionId==='ask')))!;
+    if(card.actionId!=='ask')expect(cmd.swapFieldTrip(debateRun.runId,debateRun.revision,card.id,'ask').status).toBe('committed');
+    ui.render();expect(q('[data-trip-party]').textContent).toContain('请求澄清');
+    await snapshot('06-debate-ready');
+    button('[data-trip-click]');
+    expect(run().lastRound?.steps.some(step=>step.name==='请求澄清'&&step.text.includes('请求澄清'))).toBe(true);
+    expect(q('[data-trip-flow]').textContent).toContain('请求澄清');
+    await snapshot('07-debate-receipt');
   }finally{ui?.destroy();game.dispose();root.remove();localStorage.clear();vi.restoreAllMocks();}
 });

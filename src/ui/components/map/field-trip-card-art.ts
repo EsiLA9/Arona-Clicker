@@ -1,3 +1,4 @@
+import {tripWord,type TripSkin} from '../../../arona-clicker/contracts/map/field-trip-presentation';
 import type { FieldTripCard } from '../../../arona-clicker/contracts/map/field-trip';
 
 /** Visual families represent the declared effect, not a second set of gameplay rules. */
@@ -17,7 +18,7 @@ const glyphs: Record<TripCardArtFamily,string> = {
 
 type CardArtSource = Pick<FieldTripCard,'effect'|'effectText'|'gain'>;
 
-export function tripCardArtFamily(card:CardArtSource):TripCardArtFamily {
+export function tripCardArtFamily(card:CardArtSource,skin?:TripSkin):TripCardArtFamily {
   switch(card.effect){
     case '伤害':return 'damage';
     case '护盾':return 'shield';
@@ -30,15 +31,16 @@ export function tripCardArtFamily(card:CardArtSource):TripCardArtFamily {
   // nominal effect summary. Fall back to its presentation labels, never names
   // authored by a mod, and never use the visual family to decide legality.
   const first=card.effectText?.split(' / ')[0]??'';
-  if(first.startsWith('伤害'))return 'damage';
-  if(first.startsWith('调查力'))return 'investigate';
-  if(first.startsWith('观察力'))return 'observe';
-  if(first.startsWith('说服力'))return 'persuade';
-  if(first.startsWith('恢复生命')||first.startsWith('治疗量'))return 'heal';
-  if(first.startsWith('护盾'))return 'shield';
-  if(first.startsWith('弱点'))return 'observe';
-  if(first.startsWith('打断行动'))return 'interrupt';
-  if(first.startsWith('恢复技力')||card.gain>0)return 'energy';
+  const starts=(key:string)=>first.startsWith(tripWord(skin,key));
+  if(starts('伤害'))return 'damage';
+  if(starts('调查力'))return 'investigate';
+  if(starts('观察力'))return 'observe';
+  if(starts('说服力'))return 'persuade';
+  if(first.startsWith('恢复'+tripWord(skin,'生命'))||starts('治疗量'))return 'heal';
+  if(starts('护盾'))return 'shield';
+  if(starts('弱点'))return 'observe';
+  if(starts('打断行动'))return 'interrupt';
+  if(first.startsWith('恢复'+tripWord(skin,'技力'))||card.gain>0)return 'energy';
   return 'neutral';
 }
 

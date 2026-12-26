@@ -10,13 +10,13 @@ const cards: readonly TripCardDef[] = [
   { id:'strike', name:'挥击', description:'阻碍和敌人均可削弱。', kind:'normal', themes:['战斗','探索','近身操作'], target:opponent, cost:0, gain:1, effect:'伤害', actions:[{type:'damage', target:'selected', amount:6}] },
   { id:'observe', name:'观察周围', description:'发现薄弱处，为下一次有效推进提供加成。', kind:'normal', themes:['探索','调查','警戒','战斗','交流'], target:opponent, cost:0, gain:1, effect:'观察力', actions:[{type:'applyBuff',target:'selected',buff:'weakness',amount:2}], priority:1 },
   { id:'inspect', name:'搜索物资', description:'查找机关、待查记录和藏匿物品。', kind:'normal', themes:['探索','调查','近身操作'], target:opponent, cost:0, gain:1, effect:'调查力', actions:[{type:'reduce',target:'selected',amount:6,effect:'调查力'}] },
-  { id:'cover', innate:true, gearIds:['base:gear:defense-vest'], name:'保护队友', description:'为队友施加护盾。', kind:'normal', themes:['支援','警戒','战斗'], target:ally, cost:0, gain:1, effect:'护盾', actions:[{type:'applyBuff',target:'selected',buff:'shield',amount:4}] },
+  { id:'cover',row:'back', innate:true, gearIds:['base:gear:defense-vest'], name:'保护队友', description:'为队友施加护盾。', kind:'normal', themes:['支援','警戒','战斗'], target:ally, cost:0, gain:1, effect:'护盾', actions:[{type:'applyBuff',target:'selected',buff:'shield',amount:4}] },
   { id:'ask', name:'询问情况', description:'降低交谈者的疑虑。', kind:'normal', themes:['交流'], target:opponent, cost:0, gain:1, effect:'说服力', actions:[{type:'reduce',target:'selected',amount:6,effect:'说服力'}] },
-  { id:'aim-shot',name:'瞄准射击',description:'攻击警戒无人机。',kind:'normal',themes:['战斗','警戒'],target:opponent,cost:0,effect:'伤害',actions:[{type:'damage',target:'selected',amount:6}],characterIds:['shiroko'] },
-  { id:'quick-shot',name:'快速射击',description:'装备支持下迅速射击。',kind:'normal',themes:['战斗','警戒'],target:opponent,cost:1,effect:'伤害',gearIds:['base:gear:attack-hat'],actions:[{type:'damage',target:'selected',amount:5}],priority:1 },
-  { id:'deep-inspect', name:'深度调查', description:'对照线索还原现场经过。', kind:'skill', themes:['探索','调查'], target:opponent,cost:3,effect:'调查力',actions:[{type:'reduce',target:'selected',amount:9,effect:'调查力'}],characterIds:['hoshino'] },
-  { id:'talk-skill',name:'引导话题',description:'把话题引向尚未解释的细节。',kind:'skill',themes:['交流'],target:opponent,cost:3,effect:'说服力',actions:[{type:'reduce',target:'selected',amount:9,effect:'说服力'}],characterIds:['serika','yuuka'] },
-  { id:'snipe',name:'弱点狙击',description:'无视两点防御。',kind:'skill',themes:['战斗'],target:opponent,cost:4,effect:'伤害',actions:[{type:'damage',target:'selected',amount:10,pierce:2}],characterIds:['shiroko','iori'] },
+  { id:'aim-shot',row:'front',name:'瞄准射击',description:'攻击警戒无人机。',kind:'normal',themes:['战斗','警戒'],target:opponent,cost:0,effect:'伤害',actions:[{type:'damage',target:'selected',amount:6}],characterIds:['shiroko'] },
+  { id:'quick-shot',row:'front',name:'快速射击',description:'装备支持下迅速射击。',kind:'normal',themes:['战斗','警戒'],target:opponent,cost:1,effect:'伤害',gearIds:['base:gear:attack-hat'],actions:[{type:'damage',target:'selected',amount:5}],priority:1 },
+  { id:'deep-inspect',row:'back', name:'深度调查', description:'对照线索还原现场经过。', kind:'skill', themes:['探索','调查'], target:opponent,cost:3,effect:'调查力',actions:[{type:'reduce',target:'selected',amount:9,effect:'调查力'}],characterIds:['hoshino'] },
+  { id:'talk-skill',row:'front',name:'引导话题',description:'把话题引向尚未解释的细节。',kind:'skill',themes:['交流'],target:opponent,cost:3,effect:'说服力',actions:[{type:'reduce',target:'selected',amount:9,effect:'说服力'}],characterIds:['serika','yuuka'] },
+  { id:'snipe',row:'back',name:'弱点狙击',description:'无视两点防御。',kind:'skill',themes:['战斗'],target:opponent,cost:4,effect:'伤害',actions:[{type:'damage',target:'selected',amount:10,pierce:2}],characterIds:['shiroko','iori'] },
   { id:'rest', name:'休整', description:'恢复身体状态和技力。', kind:'normal', themes:['休息'],target:owner,cost:0,actions:[{type:'recover',target:'self',resource:'hp',amount:3},{type:'recover',target:'self',resource:'sCost',amount:1}] },
   { id:'drone-shot',name:'普通射击',kind:'intent',target:{...opponent,retarget:false},cost:1,effect:'伤害',actions:[{type:'damage',target:'selected',amount:5}] },
   { id:'disrupt',name:'干扰行动',kind:'intent',target:{kind:'otherCard',side:'opponent',retarget:false},cost:1,actions:[{type:'controlAction',target:'selected'}] },
@@ -48,7 +48,7 @@ const scenes:readonly TripSceneDef[] = [
       {id:'terminal',name:'控制终端',description:'必须查明信息，无法靠挥击读取。',unit:{kind:'information',hp:12,sCost:2,capacity:3},cardIds:['self-check'],complete:'终端记录显示，有位陌生的学生正在出口附近等待。'},
       {id:'cabinet',name:'储物柜',description:'可选开启，似乎藏有备用电源。',unit:{kind:'openable',hp:6,capacity:2},finds:[{id:'spare-battery',count:1}]},
     ],success:'读完了记录，我们去见见留言的人。',timeout:'终端还有未读内容，先根据平面图找到出口方向。' },
-  {id:'student',name:'陌生的学生',objective:'消除陌生学生的疑虑',line:'门边有一位陌生的学生，她不确定我们为什么来到这里。',
+  {id:'student',skin:'debate',name:'陌生的学生',objective:'消除陌生学生的疑虑',line:'门边有一位陌生的学生，她不确定我们为什么来到这里。',
    themes:['交流','探索'],goal:targets(['stranger'],5),units:[
     {id:'stranger',name:'陌生学生',description:'交谈降低疑虑，观察发现顾虑。',unit:{kind:'doubt',hp:10,sCost:2,capacity:4},cardIds:['questioning'],complete:'她终于放下戒心：“沿着黄色标线走，就能找到出口。”'},
    ],entryBenefit:{after:'terminal',target:'stranger',reduce:2,text:'拿出刚查明的终端记录，她的疑虑稍微减轻了。'},success:'取得了她的信任，也知道了通往出口的标线。',timeout:'她还没有完全相信我们，只好沿手绘地图继续调查。'},
@@ -79,5 +79,5 @@ export const ruinsFieldTrip:FieldTripDef = {
 };
 export const ruinsFieldTripMap: FieldTripMapDef = {
   id:RUINS_TRIP_ID,name:'废墟调查',entryInfo:{description:'前往废墟调查，开启铁门，查明终端记录并安全撤离。',tips:['选择 1–3 名已拥有的学生出发。','通过一次 Click 确认当轮行动；货箱和储物柜是可选发现。']},
-  resumeVersion:2,fieldTrip:ruinsFieldTrip,
+  resumeVersion:3,fieldTrip:ruinsFieldTrip,
 };

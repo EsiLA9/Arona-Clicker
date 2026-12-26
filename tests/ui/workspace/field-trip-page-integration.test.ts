@@ -152,7 +152,7 @@ it('large card keeps its slot, hover is read-only, legal drag and swap cancellat
   }finally{clean();}
 });
 
-it('the existing character details can enter shared cultivation, show actual source cards, and return to story',()=>{
+it('the existing character details can enter shared cultivation, show actual source cards, and return to story',async()=>{
   const {game,ui,q,click,clean}=setup();
   try{
     expect(ui.openCharacterWorkspace('Shiroko')).toBe(true);ui.render();
@@ -165,18 +165,33 @@ it('the existing character details can enter shared cultivation, show actual sou
     expect(training.querySelectorAll('.training-attribute-list [data-stat]')).toHaveLength(6);
     expect(training.textContent).toContain('本次路线的基础模板');
     const filter=q<HTMLSelectElement>('[data-training-kind-filter]');
+    const rankFilter=q<HTMLSelectElement>('[data-training-row-filter]');
+    expect(cardMarkup.querySelector('[data-training-card-row="front"]')).toBeTruthy();
+    expect(cardMarkup.querySelector('[data-training-card-row="back"]')).toBeTruthy();
+    expect(cardMarkup.querySelector('[data-training-card-row="any"]')).toBeTruthy();
+    expect(cardMarkup.textContent).toContain('校园辩论');
+    rankFilter.value='front';
     const size=q<HTMLInputElement>('input[name="training-card-size"][value="large"]');
     filter.value='skill';size.checked=true;
     ui.render();
     expect(q('[data-next-training-page]')).toBe(training);
     expect(q('[data-training-kind-filter]')).toBe(filter);
-    expect(filter.value).toBe('skill');
+    expect(filter.value).toBe('skill');expect(q('[data-training-row-filter]')).toBe(rankFilter);expect(rankFilter.value).toBe('front');
     expect(size.checked).toBe(true);
     expect(cardMarkup.querySelectorAll('.trip-browse-tile').length).toBe(seat.cards!.length);
     expect(cardMarkup.textContent).toContain('普通行动');
     expect(cardMarkup.querySelectorAll('.trip-card-face .trip-card-effect').length).toBeGreaterThan(0);
     expect(q('[data-character-owner="Shiroko"] .gear-slots')).toBeTruthy();
     expect(q('[data-character-cultivation="Shiroko"]')).toBeTruthy();
+    // A real mounted cultivation page, only used for an optional static evidence gallery.
+    if(process.env.AC_TRIP_SNAPSHOTS){
+      filter.value='';size.checked=false;
+      const small=q<HTMLInputElement>('input[name="training-card-size"][value="small"]');small.checked=true;
+      rankFilter.value='';q<HTMLDetailsElement>('[data-training-card-row="front"]').open=true;
+      const {mkdir,writeFile}=await import('node:fs/promises'),{join}=await import('node:path');
+      const dir=process.env.AC_TRIP_SNAPSHOTS;await mkdir(dir,{recursive:true});
+      await writeFile(join(dir,'08-cultivation.html'),training.outerHTML);
+    }
     click('[data-character-pane="story"]');
     expect(ui.panelState.workspace?.type).toBe('character');
     expect(cardMarkup.isConnected).toBe(false);

@@ -1,4 +1,5 @@
-import type { FieldTripDef, TripActionDef, TripSceneDef,TripOutcome } from '../../../data-services/contracts/field-trip';
+import type { FieldTripDef, TripActionDef, TripSceneDef,TripOutcome,TripSkin } from '../../../data-services/contracts/field-trip';
+import {tripWord} from '../../contracts/map/field-trip-presentation';
 import type { FieldTripActor,FieldTripRun,FieldTripCard,FieldTripActionStep,FieldTripRoundReceipt,TripReading } from '../../contracts/map/field-trip';
 export function addLine(r:FieldTripRun,text:string,speaker?:string):string{
   const id='line:'+r.flow.length;r.flow.push({id,text,...speaker?{speaker}:{}});return id;
@@ -13,29 +14,29 @@ export function findItems(r:FieldTripRun,def:FieldTripDef,key:string,items:reado
 function reading(a:FieldTripActor):TripReading {return {hp:a.hp,sCost:a.sCost,shield:a.shield,weakness:a.weakness,retired:a.retired};}
 function same(a:TripReading,b:TripReading){return a.hp===b.hp&&a.sCost===b.sCost&&a.shield===b.shield&&a.weakness===b.weakness&&a.retired===b.retired;}
 function grantBuff(a:FieldTripActor,key:'weakness'|'shield',n:number){const previous=a[key];a[key]=key==='shield'?Math.min(a.maxHp,a.shield+n):Math.max(a.weakness,n);return a[key]-previous;}
-export function grantTrait(a:FieldTripActor,when:'enter'|'hit'):string|null{
+export function grantTrait(a:FieldTripActor,when:'enter'|'hit',skin?:TripSkin):string|null{
   const t=a.trait;if(!t||a.traitUsed||a.retired||t.when!==when)return null;
-  a.traitUsed=true;const diff=grantBuff(a,t.buff,t.amount);return diff?t.name+' · '+(t.buff==='shield'?'护盾':'弱点')+' +'+diff:null;
+  a.traitUsed=true;const diff=grantBuff(a,t.buff,t.amount);return diff?t.name+' · '+tripWord(skin,t.buff==='shield'?'护盾':'弱点')+' +'+diff:null;
 }
 function finishText(a:FieldTripActor):string{return ({打开:'已打开',查明:'已查明',释疑:'放下戒心',击退:'退出现场',击杀:'被击败',恢复满:'退出本次演习'})[a.finish];}
-function reduce(a:FieldTripActor,amount:number,notes:string[]){
+function reduce(a:FieldTripActor,amount:number,notes:string[],skin?:TripSkin){
   if(a.retired||amount<=0)return false;
-  if(a.weakness){amount+=a.weakness;notes.push('利用弱点 +'+a.weakness);a.weakness=0;}
-  const shield=Math.min(a.shield,amount);if(shield){a.shield-=shield;notes.push('护盾 −'+shield);}
+  if(a.weakness){amount+=a.weakness;notes.push('利用'+tripWord(skin,'弱点')+' +'+a.weakness);a.weakness=0;}
+  const shield=Math.min(a.shield,amount);if(shield){a.shield-=shield;notes.push(tripWord(skin,'护盾')+' −'+shield);}
   const lost=Math.min(a.hp,amount-shield);if(lost){a.hp-=lost;notes.push(a.meter+' −'+lost);}
   if(!a.hp){a.retired=true;notes.push(finishText(a));}
-  else if(lost){const msg=grantTrait(a,'hit');if(msg)notes.push(msg);}
+  else if(lost){const msg=grantTrait(a,'hit',skin);if(msg)notes.push(msg);}
   return !!(shield||lost);
 }
 const standby:readonly TripActionDef[]=[{type:'recover',target:'self',resource:'sCost',amount:1}];
 const rest:readonly TripActionDef[]=[{type:'recover',target:'self',resource:'hp',amount:3},...standby];
-function apply(op:TripActionDef,a:FieldTripActor,notes:string[],interrupt:()=>void):boolean{
+function apply(op:TripActionDef,a:FieldTripActor,notes:string[],interrupt:()=>void,skin?:TripSkin):boolean{
   switch(op.type){
-    case 'damage':return reduce(a,Math.max(1,op.amount-Math.max(0,a.defense-(op.pierce??0))),notes);
-    case 'reduce':return reduce(a,op.amount,notes);
+    case 'damage':return reduce(a,Math.max(1,op.amount-Math.max(0,a.defense-(op.pierce??0))),notes,skin);
+    case 'reduce':return reduce(a,op.amount,notes,skin);
     case 'recover':{const k=op.resource,n=Math.min((k==='hp'?a.maxHp:a.capacity)-a[k],op.amount);if(n){a[k]+=n;notes.push((k==='hp'?a.meter:a.energy)+' +'+n);}return n>0;}
-    case 'applyBuff':{const n=grantBuff(a,op.buff,op.amount);if(n)notes.push((op.buff==='shield'?'护盾':'弱点')+' +'+n);return n>0;}
-    case 'controlAction':interrupt();notes.push('打断尚未执行的行动');return true;
+    case 'applyBuff':{const n=grantBuff(a,op.buff,op.amount);if(n)notes.push(tripWord(skin,op.buff==='shield'?'护盾':'弱点')+' +'+n);return n>0;}
+    case 'controlAction':interrupt();notes.push(tripWord(skin,'打断行动')+'（尚未执行）');return true;
   }
 }
 function outcome(r:FieldTripRun,s:TripSceneDef):TripOutcome|undefined{
@@ -56,11 +57,12 @@ export function resolveFieldRound(r:FieldTripRun,s:TripSceneDef,def:FieldTripDef
     const notes:string[]=[];const step:FieldTripActionStep={cardId:c.id,ownerId:user.id,targetId:target?.id,name:c.name,text:'',flowId:'',status:'executed',changes:[]};
     const before=new Map(r.actors.map(a=>[a.id,reading(a)]));
     if(user.retired||canceled.has(c.id)){step.status='skipped';notes.push(user.retired?'已退场，不再行动':'行动被打断');}
+    else if(c.actionId==='@inactive'){step.status='skipped';notes.push('站位变化，本轮技能未执行');}
     else{
       const missing=!target||target.retired||normal.some(op=>op.type==='controlAction')&&(!cardTarget||!pending.has(cardTarget.id)||canceled.has(cardTarget.id));
       const lack=user.sCost<c.cost;
       const fallback=missing||lack;const ops=fallback?standby:normal;
-      if(fallback){step.status='standby';step.targetId=user.id;notes.push((lack?'技力不足':'目标已失效')+'，改为待命');}
+      if(fallback){step.status='standby';step.targetId=user.id;notes.push((lack?user.energy+'不足':'目标已失效')+'，改为'+tripWord(s.skin,'待命'));}
       // Self-repair at full health is a non-action, not a charge for nothing.
       const repair=!fallback&&ops.length===1&&ops[0].type==='recover'&&ops[0].resource==='hp'&&ops[0].target==='self'&&user.hp===user.maxHp;
       if(repair){step.status='skipped';notes.push(user.meter+'已满，无需消耗');}
@@ -69,7 +71,7 @@ export function resolveFieldRound(r:FieldTripRun,s:TripSceneDef,def:FieldTripDef
         let useful=false;
         for(const op of ops){
           const a=op.target==='self'?user:target;if(!a||a.retired)continue;
-          useful=apply(op,a,notes,()=>{if(cardTarget)canceled.add(cardTarget.id);})||useful;
+          useful=apply(op,a,notes,()=>{if(cardTarget)canceled.add(cardTarget.id);},s.skin)||useful;
         }
         if(!fallback&&definition?.gain&&useful){const gain=Math.min(definition.gain,user.capacity-user.sCost);if(gain){user.sCost+=gain;notes.push(user.energy+' +'+gain);}}
         if(!useful&&!fallback)notes.push('没有进一步变化');

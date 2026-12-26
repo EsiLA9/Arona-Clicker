@@ -417,6 +417,9 @@ export class GameInstance {
   aimFieldTrip(runId:string,revision:number,cardId:string,targetId:string):CommandOutcome<FieldTripRun>{
     return this.prepareFieldTripWrite('map.aim',owner=>owner.prepareFieldTripAim(runId,revision,cardId,targetId));
   }
+  moveFieldTripSeat(runId:string,revision:number,characterId:string,row:'front'|'back'):CommandOutcome<FieldTripRun>{
+    return this.prepareFieldTripWrite('map.formation',owner=>owner.prepareFieldTripMove(runId,revision,characterId,row));
+  }
   swapFieldTrip(runId:string,revision:number,cardId:string,actionId:string):CommandOutcome<FieldTripRun>{
     return this.prepareFieldTripWrite('map.swap',owner=>owner.prepareFieldTripSwap(runId,revision,cardId,actionId));
   }

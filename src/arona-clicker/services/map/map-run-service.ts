@@ -1,6 +1,6 @@
 import type { FieldTripRun, FieldTripSeat } from '../../contracts/map/field-trip';
 import type { FieldTripDef } from '../../../data-services/contracts/field-trip';
-import { beginFieldTrip, chooseFieldTripTarget, chooseFieldTripCard, advanceFieldTrip, checkFieldTripSave } from './field-trip';
+import { beginFieldTrip, chooseFieldTripTarget, chooseFieldTripCard, moveFieldTripSeat, advanceFieldTrip, checkFieldTripSave } from './field-trip';
 import type { FieldTripCheckpoint, FieldTripAccepted } from '../../contracts/runtime/field-trip-checkpoint';
 import type { MapContentResolver } from '../../contracts/map/map-content-resolver';
 /** The sole, world-owned Gameplay B run. No PlayerState, old graph, or second executor. */
@@ -37,6 +37,9 @@ export class MapRunService {
 
   prepareFieldTripAim(runId:string,revision:number,cardId:string,targetId:string) {
     return this.prepareFieldTripChange(runId,(def,run)=>chooseFieldTripTarget(def,run,revision,cardId,targetId));
+  }
+  prepareFieldTripMove(runId:string,revision:number,characterId:string,row:'front'|'back') {
+    return this.prepareFieldTripChange(runId,(def,run)=>moveFieldTripSeat(def,run,revision,characterId,row));
   }
   prepareFieldTripSwap(runId:string,revision:number,cardId:string,actionId:string) {
     return this.prepareFieldTripChange(runId,(def,run)=>chooseFieldTripCard(def,run,revision,cardId,actionId));
