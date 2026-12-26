@@ -40,7 +40,7 @@
       h1 span { color: #167fe4; }
       .halo { position: absolute; width: 2.25em; top: -.65em; left: .42em; animation: float 4s ease-in-out infinite alternate; }
       @keyframes float { to { transform: translateY(-5px); } }
-      nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+      nav { display: grid; gap: 18px; }
       a {
         display: flex;
         align-items: center;
@@ -69,6 +69,19 @@
         border-width: 3px 3px 0 0;
         transform: rotate(45deg);
       }
+      .entries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+      .entries a:last-child:nth-child(odd) { grid-column: 1 / -1; }
+      .entries span { min-width: 0; overflow-wrap: anywhere; }
+      .entries a:not(:has(.icon))::before {
+        content: "";
+        flex: none;
+        width: 16px;
+        height: 16px;
+        margin: 4px 26px 26px 4px;
+        border-radius: 3px;
+        background: #1786dc;
+        box-shadow: 22px 0 #9de7ff, 0 22px #9de7ff, 22px 22px #1786dc;
+      }
       .icon { flex: none; width: 46px; color: #1786dc; }
       strong { display: block; font-size: 20px; }
       small { display: block; margin-top: 5px; font-size: 14px; color: #516e88; }
@@ -89,7 +102,7 @@
       .game::after { width: 16px; height: 16px; border-color: #ffe459; border-width: 6px 6px 0 0; filter: drop-shadow(-10px 10px white); }
       .skyline { position: absolute; z-index: -1; right: 0; bottom: 0; height: 100%; }
       @media (max-width: 800px) {
-        nav { grid-template-columns: 1fr; }
+        .entries { grid-template-columns: 1fr; }
         .game { padding: 24px; }
         .skyline { opacity: .35; }
       }
@@ -124,23 +137,29 @@
           </svg>
           <span><strong>进入游戏</strong><small>从游戏内可打开高级编辑器。</small></span>
         </a>
-        <a href="/prototypes/afterclass/index.html">
-          <svg class="icon" viewBox="0 0 48 48" aria-hidden="true">
-            <path fill="#9de7ff" d="M16 15h28v22h-4v7l-10-7H16Z"/>
-            <path fill="currentColor" d="M3 6h34v24H18L8 38v-8H3Z"/>
-            <path stroke="white" stroke-width="4" stroke-dasharray="4 4" d="M10 18h21"/>
-          </svg>
-          <span><strong>界面 Demo</strong><small>试玩聊天、设施经营与世界线星图。<br>进度独立保存。</small></span>
-        </a>
-        <a href="/prototypes/gallery/index.html">
-          <svg class="icon" viewBox="0 0 48 48" aria-hidden="true">
-            <path fill="#9de7ff" d="M3 7h16l5 6h20v27H3Z"/>
-            <path fill="white" d="M8 16h32v18H8Z"/>
-            <path fill="currentColor" d="M3 40l5-20h39l-5 20Z"/>
-            <path stroke="white" stroke-width="3" d="M13 27h12"/>
-          </svg>
-          <span><strong>编辑器组件样册</strong><small>浏览世界、角色与剧情等工作区。<br>编辑仅在本页生效。</small></span>
-        </a>
+        <!-- 新增组件入口时，在 .entries 内追加一行即可，图标可省略。
+          <a href="/路径"><span><strong>组件名</strong><small>说明</small></span></a>
+          如需打包新的独立 HTML 页面，同时在 vite.config.ts 的 rollupOptions.input 登记。
+        -->
+        <div class="entries">
+          <a href="/prototypes/afterclass/index.html">
+            <svg class="icon" viewBox="0 0 48 48" aria-hidden="true">
+              <path fill="#9de7ff" d="M16 15h28v22h-4v7l-10-7H16Z"/>
+              <path fill="currentColor" d="M3 6h34v24H18L8 38v-8H3Z"/>
+              <path stroke="white" stroke-width="4" stroke-dasharray="4 4" d="M10 18h21"/>
+            </svg>
+            <span><strong>界面 Demo</strong><small>试玩聊天、设施经营与世界线星图。<br>进度独立保存。</small></span>
+          </a>
+          <a href="/prototypes/gallery/index.html">
+            <svg class="icon" viewBox="0 0 48 48" aria-hidden="true">
+              <path fill="#9de7ff" d="M3 7h16l5 6h20v27H3Z"/>
+              <path fill="white" d="M8 16h32v18H8Z"/>
+              <path fill="currentColor" d="M3 40l5-20h39l-5 20Z"/>
+              <path stroke="white" stroke-width="3" d="M13 27h12"/>
+            </svg>
+            <span><strong>编辑器组件样册</strong><small>浏览世界、角色与剧情等工作区。<br>编辑仅在本页生效。</small></span>
+          </a>
+        </div>
       </nav>
     </main>
   </body>
