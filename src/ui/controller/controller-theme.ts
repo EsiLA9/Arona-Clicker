@@ -240,6 +240,8 @@ export function createThemedUIContext(ctrl: ThemeProjectionHost, ...options: [
   selectorThemePolicy?: Parameters<typeof createUIContext>[3],
   viewOverride?: Parameters<typeof createUIContext>[4],
 ]): UIContext {
+  // Workbench providers must read its candidate colors before the mounted page flag changes.
+  if(ctrl.activeEditorTheme()&&ctrl.preferredNextTheme)return ctrl.themeSession.context(undefined,...options);
   if(ctrl.gamePageRenderer==='next')return ctrl.createNextGamePageContext(...options);
   if(ctrl.nextTheme)return ctrl.themeSession.context(undefined,...options);
   return createLegacyUIContext(ctrl,...options);

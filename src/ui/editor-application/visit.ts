@@ -27,7 +27,7 @@ interface EditorVisitPort {
   editor:Pick<EditorApplication,'workbench'|'storyEditor'|'editorNavigation'|'editorView'|'authorSources'|'releaseSources'|'hasUnsubmittedAuthorInput'|'packHasLocalInput'>;
   navigation:Pick<ApplicationNavigation,'stageNavigation'|'installWorkspaceRoute'|'navigateToService'|'enterWorkspaceRoute'>;
   owner():string;theme():ResolvedTheme|undefined;setTheme(theme:ResolvedTheme|undefined):void;nextTheme():boolean;
-  entryTheme():ReturnType<AppearanceRuntime['themeSession']['readScene']>;editorEntryTheme():ResolvedTheme;
+  entryTheme():ReturnType<AppearanceRuntime['themeSession']['readScene']>;editorEntryTheme():ResolvedTheme;editorPrefersNextTheme():boolean;
   loadSurfaceStyles?:SurfaceStyleLoader;alive():boolean;packInteractionBlocked():boolean;authorRuntime():WorkbenchContentRuntime|undefined;
   reconcileSources():void;render():void;stopStarted():void;resetProjection():void;clearInitSelection():void;
 }
@@ -82,7 +82,7 @@ export class EditorVisit {
       const entryTheme = this.port.entryTheme();
       const theme = new EditorWorkspaceTheme(this.port.game, () => this.port.editorEntryTheme(),
         () => this.port.toast.show('编辑器主题加载失败，已切换到默认主题', 'error'),
-        entryTheme.definition, () => this.port.nextTheme(), entryTheme.override);
+        entryTheme.definition, () => this.port.editorPrefersNextTheme(), entryTheme.override);
       if (deferCleanup) this.port.navigation.installWorkspaceRoute(route);
       else this.port.navigation.enterWorkspaceRoute(route);
       if (!this.port.editor.workbench.enter({ theme, returnTo })) return false;

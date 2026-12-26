@@ -315,6 +315,21 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
         expect(JSON.parse(field!.value)).toEqual(initialSettings);
       });
       expect(root.querySelector<HTMLButtonElement>('[data-author-version="use"]')?.disabled).toBe(false);
+      // The file is still read-only after changing the editor's independent color source.
+      expect(controller.activeEditorTheme()!.applyEditorTheme({kind:'scene',label:'深色审阅',theme:{roleColors:{
+        primary:{kind:'literal',hex:'#78e4d1'},bg:{kind:'literal',hex:'#141923'},panel:{kind:'literal',hex:'#222c39'},
+        panelLight:{kind:'literal',hex:'#303d4a'},text:{kind:'literal',hex:'#f4f7fb'},muted:{kind:'literal',hex:'#9baab8'}
+      }}})).toBe(true);
+      const sameField=root.querySelector<HTMLTextAreaElement>('[data-setting-value]')!;
+      controller.refreshTheme();
+      expect(root.querySelector('[data-setting-value]')).toBe(sameField);
+      expect(sameField.readOnly).toBe(true);expect(JSON.parse(sameField.value)).toEqual(initialSettings);
+      expect(document.documentElement.dataset.editorNextColors).toBe('dark');
+      if(process.env.AC_EDITOR_COLOR_SNAPSHOTS){
+        const {mkdir,writeFile}=await import('node:fs/promises'),{join}=await import('node:path');
+        const dir=process.env.AC_EDITOR_COLOR_SNAPSHOTS;await mkdir(dir,{recursive:true});
+        await writeFile(join(dir,'04-world-readonly.json'),JSON.stringify({markup:root.outerHTML,portals:[],vars:controller.themeSession.receipt(document.documentElement)?.plan?.vars}));
+      }
     } else {
       // A freshly created directory has no predecessor row; a neighboring row must not qualify it.
       await vi.waitFor(() => {

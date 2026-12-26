@@ -182,7 +182,7 @@ export class UIController {
     const c=this;
     return new EditorVisit({
       get state(){return c.panelState;},get root(){return c.root;},get game(){return c.game;},get host(){return c.host;},get commands(){return c.commands;},get packConfiguration(){return c.packConfiguration;},get modal(){return c.modal;},get toast(){return c.toast;},get editor(){return c.editor;},get navigation(){return c.navigation;},
-      owner:()=>c.nextGameOwner(),theme:()=>c.serviceThemeOverride,setTheme:theme=>{c.serviceThemeOverride=theme;},nextTheme:()=>c.nextTheme,
+      owner:()=>c.nextGameOwner(),theme:()=>c.serviceThemeOverride,setTheme:theme=>{c.serviceThemeOverride=theme;},nextTheme:()=>c.nextTheme,editorPrefersNextTheme:()=>c.editorNextPreference,
       entryTheme:()=>c.themeSession.readScene(true),editorEntryTheme:()=>c.selectorPage.currentTheme()??uiTheme(c.themeProjectionHost()),get loadSurfaceStyles(){return c.loadSurfaceStyles;},
       alive:()=>!c.destroyed,packInteractionBlocked:()=>c.packInteractionBlocked(),authorRuntime:()=>c.workbenchContentRuntime,reconcileSources:()=>c.reconcileOpenedPackSources(),
       render:()=>c.render(),stopStarted:()=>{c.started=false;},resetProjection:()=>c.resetSessionProjection(),clearInitSelection:()=>c.selectorPage.restoreInitSelection(null),

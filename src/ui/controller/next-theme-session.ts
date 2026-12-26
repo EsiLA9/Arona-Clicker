@@ -12,6 +12,8 @@ import {checked} from '../../engine/theme-next/types';
 import {compileSelectorNodePlan} from '../presentation/next-selector-plan';
 import {ControlIndex} from '../presentation/next-control-index';
 import {ConsumerThemeCache,collectNextConsumerPlans,markedHosts,markedPlacement,type ConsumerBinding,type ThemePlacement} from '../presentation/next-consumer-bindings';
+import {nextEditorColors,editorColorMode} from '../presentation/next-editor-colors';
+import {createRenderPlan} from '../presentation/next-render-plan';
 import {NextPipeline,type ThemeWrite} from './next-pipeline';
 import {evaluateControlPatch,nativeStateOnly} from '../presentation/next-control-refresh';
 import {withRecipePalette, type LabSurfaceDiagnostic} from './theme-lab-draft';
@@ -46,6 +48,7 @@ export interface NextThemeSessionHost {
   setSource(source:string):void;
   reportError(message:string):void;
 }
+const editorPreviewSelector='[data-editor-key="preview-stage"]';
 const adapters='[data-theme-float],.selector-shell,.selector-topbar,.selector-workspace,[data-selector-workbench],[data-init-select],[data-global-enh-select],[data-ui-host-intent="selector-node"],[data-story-replay-id]';
 let sessionNumber=0;
 export class NextThemeSession {
@@ -146,6 +149,7 @@ export class NextThemeSession {
     const ctx=createNextUIContext(c.game,input,undefined,undefined,this.recipe,this.cache), next=ctx.next!;
     ctx.previewThemeInput=c.previewInput();
     const diag:LabSurfaceDiagnostic[]=[];
+    const editor=raw.display.mode==='editor';
     this.canvas=Array.from(doc.body.children).find(el=>el.id==='ui-background-layer') as HTMLElement|undefined;
     if(!this.canvas){this.canvas=doc.createElement('div');this.canvas.id='ui-background-layer';this.canvas.className='console-background';this.canvas.setAttribute('aria-hidden','true');this.ownsCanvas=true;}
     const placements:ThemePlacement[]=[
@@ -154,27 +158,40 @@ export class NextThemeSession {
     ];
     // Concise trusted adapters for legacy markup; ordinary controls all enter the
     // same registration and resolution path. A column slot is not another surface.
-    for(const el of c.root.querySelectorAll<HTMLElement>(adapters)){const p=this.adapter(el);if(p)placements.push(p);}
+    if(editor){
+      // Only the actual play-preview surface uses authored shape/layer paint.
+      // The workbench, form, ribbon and directory remain fixed native CSS.
+      for(const stage of c.root.querySelectorAll<HTMLElement>(editorPreviewSelector)){
+        placements.push(markedPlacement(stage));
+        for(const part of stage.querySelectorAll<HTMLElement>(markedHosts))if(!part.closest('[data-next-decoration]'))placements.push(markedPlacement(part));
+      }
+    }else for(const el of c.root.querySelectorAll<HTMLElement>(adapters)){const p=this.adapter(el);if(p)placements.push(p);}
     const modals=[...doc.querySelectorAll<HTMLElement>('.app-modal,.theme-lab')].filter(node=>node!==staged?.previous);
     if(staged)modals.push(staged.root);
     for(const modal of modals){
       const panel=modal.querySelector<HTMLElement>('.modal-panel');
       if(modal!==staged?.root&&modal!==c.tool.panel()&&!(panel&&c.modal.owns(panel)))continue;
       const lab=modal===c.tool.panel();
-      placements.push(...this.portalPlacements(modal,lab?undefined:modal===staged?.root?staged.opener():c.modal.presentationOpener(modal),lab));
+      if(!editor||lab)placements.push(...this.portalPlacements(modal,lab?undefined:modal===staged?.root?staged.opener():c.modal.presentationOpener(modal),lab));
     }
-    const live=collectNextConsumerPlans(c.root,ctx,undefined,{placements,root:doc.documentElement,canvas:this.canvas,selectorPlan:compileSelectorNodePlan});
+    const live=collectNextConsumerPlans(c.root,ctx,undefined,{placements,root:doc.documentElement,canvas:this.canvas,exact:editor,selectorPlan:compileSelectorNodePlan});
+    if(editor){
+      const scope=live.find(b=>b.host===doc.documentElement);
+      if(!scope)throw Error('编辑器主题作用域缺失');
+      scope.plan=createRenderPlan(scope.node.key,'',{kind:'scope'},nextEditorColors(next.root),{},{},{},[]);
+    }
     const bindings=new Map<Element,ConsumerBinding>(live.map(item=>[item.host,item]));
     // The full per-control trace is available by receipt; the lab list stays concise.
     for(const item of live)if(item.surface&&(item.node.kind==='root'||item.node.kind==='portal'||!item.node.themeParent||item.node.groupRoot===item.node.key))diag.push({id:item.node.key.hostId+':'+item.node.key.instanceId,label:item.node.key.hostId,ink:item.surface.ink});
     const rev=JSON.stringify([input.display,input.local?.revision,input.init?.revision,this.revision]);
-    return {bindings,candidate:this.writer.prepare(rev,live.flatMap((b):ThemeWrite[]=>b.plan?[{host:b.host,plan:b.plan}]:[])),raw,diagnostics:diag,primary:checked(serialize(next.root.roles.primary.value))};
+    return {bindings,candidate:this.writer.prepare(rev,live.flatMap((b):ThemeWrite[]=>b.plan?[{host:b.host,plan:b.plan}]:[])),raw,editorColorMode:editor?editorColorMode(next.root):undefined,diagnostics:diag,primary:checked(serialize(next.root.roles.primary.value))};
   }
   private checkpoint(){
     const {host:ctrl,canvas,ownsCanvas,diagnostics,active}=this;
     const source=ctrl.getSource(), restoreTool=ctrl.tool.checkpoint();
     const root=ctrl.root.ownerDocument.documentElement;
     const flag=root.getAttribute('data-theme-next');
+    const editorFlag=root.getAttribute('data-editor-next-colors');
     return ()=>{
       if(!active)this.unlisten();
       if(this.canvas!==canvas&&this.ownsCanvas)this.canvas?.remove();
@@ -182,6 +199,7 @@ export class NextThemeSession {
       ctrl.setSource(source);
       if(flag===null)root.removeAttribute('data-theme-next');
       else root.setAttribute('data-theme-next',flag);
+      if(editorFlag===null)root.removeAttribute('data-editor-next-colors');else root.setAttribute('data-editor-next-colors',editorFlag);
       this.active=active;
       if(active)this.listen();
       restoreTool();
@@ -294,7 +312,7 @@ export class NextThemeSession {
       if(!staged&&!this.entityChanges.size&&!this.specialRoots.size&&this.stamp===stamp.value&&this.previewRevision===stamp.preview&&!this.changed.size&&!this.resourceChanges.size&&!this.anchorChanges.size&&!this.hover.size){
         this.lastWork={reason:'unchanged-input',visited:0,solved:0,reused:0,submitted:0};return true;
       }
-      const changed=this.changedSurfaces(this.committedRaw,raw);if(changed)return this.local(raw,stamp,changed,staged);
+      const changed=raw.display.mode==='editor'?undefined:this.changedSurfaces(this.committedRaw,raw);if(changed)return this.local(raw,stamp,changed,staged);
     }
     const restore=this.checkpoint(),cachePoint=this.cache.surfaces.checkpoint(),before={...this.cache.surfaces.counts};
     try{
@@ -304,6 +322,8 @@ export class NextThemeSession {
         const doc=this.host.root.ownerDocument;
         if(this.canvas && !this.canvas.isConnected)doc.body.prepend(this.canvas);
         if(!doc.documentElement.hasAttribute('data-theme-next'))doc.documentElement.setAttribute('data-theme-next','');
+        if(prepared.editorColorMode)doc.documentElement.setAttribute('data-editor-next-colors',prepared.editorColorMode);
+        else doc.documentElement.removeAttribute('data-editor-next-colors');
         this.diagnostics=prepared.diagnostics;
         this.host.setSource([prepared.raw.sourceKind,prepared.raw.sourceId].filter(Boolean).join(' · '));
         this.host.tool.publish(true,this.host.getSource(),prepared.primary,prepared.raw,prepared.diagnostics);
@@ -406,6 +426,14 @@ export class NextThemeSession {
         const t=m.target instanceof Element?m.target:m.target.parentElement;
         if(!t||t.closest('.theme-lab,[data-next-decoration]'))continue;
         if(!ctrl.root.contains(t)&&!ctrl.modal.owns(t)&&t!==doc.body)continue;
+        // Native editor controls inherit the shared scope; mutations of the
+        // directory, ribbon, document fields and their state are not paint requests.
+        if(ctrl.hasEditorTheme()&&!t.closest(editorPreviewSelector)){
+          if(m.type==='childList'&&[...m.addedNodes,...m.removedNodes].some(n=>n instanceof Element&&(n.matches(editorPreviewSelector)||n.querySelector(editorPreviewSelector)))){
+            this.specialRoots.add(ctrl.root);structure=true;
+          }
+          continue;
+        }
         if(m.type==='attributes'){
           const item=this.bindings.get(t);
           if(item&&stateAttrs.has(m.attributeName!)){this.queueControlState(item,m.attributeName==='data-selector-node-state');continue;}
@@ -466,7 +494,7 @@ export class NextThemeSession {
     const journal=new MutationObserver(()=>{});
     journal.observe(doc.documentElement,{subtree:true,childList:true,attributes:true,attributeOldValue:true,characterData:true,characterDataOldValue:true});
     try{
-      doc.documentElement.removeAttribute('data-theme-next');
+      doc.documentElement.removeAttribute('data-theme-next');doc.documentElement.removeAttribute('data-editor-next-colors');
       write();
     }catch(error){
       const records=journal.takeRecords();journal.disconnect();
@@ -492,6 +520,7 @@ export class NextThemeSession {
     try{this.writer.reset();}catch(error){restore();throw error;}
     this.diagnostics=[];this.index=new ControlIndex();this.committedRaw=undefined;this.cache.clear();this.recipe=undefined;this.palette=undefined;
     this.host.root.ownerDocument.documentElement.removeAttribute('data-theme-next');
+    this.host.root.ownerDocument.documentElement.removeAttribute('data-editor-next-colors');
     if(this.ownsCanvas)this.canvas?.remove();this.ownsCanvas=false;this.canvas=undefined;
   }
   dispose(){if(this.dead)return;if(this.active)this.stop();this.writer.dispose();this.dead=true;}

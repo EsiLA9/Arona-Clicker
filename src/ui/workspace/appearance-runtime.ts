@@ -28,6 +28,10 @@ import type { ToastService } from '../components/shared/toast';
 import type { EditorWorkspaceTheme } from './editor-workspace-appearance';
 import type { UserThemeDialogHost } from '../controller/user-theme-dialog';
 import type { UIContext } from '../runtime/context';
+const editorColorKey='acprogram.editor-color-pipeline.v1';
+function readEditorColorPreference(){try{return localStorage.getItem(editorColorKey)!=='legacy';}catch{return true;}}
+function rememberEditorColorPreference(next:boolean){try{localStorage.setItem(editorColorKey,next?'next':'legacy');}catch{/* session preference remains usable */}}
+
 interface AppearancePort{
   root:HTMLElement;game:RuntimeUiReadModel;panelState:PanelState;pageHost:NextPageHost;
   selectorPage:Pick<SelectorPage,'currentTheme'|'currentNextContext'|'requestThemeRecipe'|'currentKind'|'selectedNode'|'previewedInitId'|'repaintTheme'|'refreshTopbarPresentation'>;
@@ -126,7 +130,7 @@ openUserThemeEditor():void {
 
 gamePagePreference:GamePagePreference=readGamePagePreference();
 
- editorNextPreference=false;
+ editorNextPreference=readEditorColorPreference();
 
 get preferredNextTheme():boolean{return this.activeEditorTheme()?this.editorNextPreference:this.gamePagePreference==='next';}
 
@@ -226,6 +230,7 @@ requestThemePipeline(next: boolean): void {
         try{this.themeSession.handToLegacy(()=>this.applyTheme());}
         catch(error){this.nextTheme=true;this.editorNextPreference=true;throw error;}
       }
+      rememberEditorColorPreference(this.editorNextPreference);
       return;
     }
     const previous=this.gamePagePreference, preference=next?'next':'legacy';

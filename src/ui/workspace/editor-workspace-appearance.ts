@@ -66,6 +66,7 @@ export class EditorWorkspaceTheme {
   rawPreviewGroup(): ColorGroupDef | undefined { return this.previewGroup && structuredClone(this.previewGroup); }
   get revision(): number { return this.rawRevision; }
   private initial = defaultEditorTheme;
+  private initialSampled=false;
   private initialFailed = false;
   private committed = defaultEditorTheme;
   private failed = false;
@@ -80,6 +81,7 @@ export class EditorWorkspaceTheme {
     this.legacyCurrent = !this.independent();
     this.initialFailed = !this.independent() && !this.commit(() => {
       const sampled = typeof initial === 'function' ? initial() : initial;
+      this.initialSampled=true;
       this.initial = sampled ? this.project(sampled) : defaultEditorTheme;
       return this.initial;
     });
@@ -250,7 +252,7 @@ export class EditorWorkspaceTheme {
         this.fail();
         return true;
       }
-      if (!this.independent()) this.commit(() => this.initial);
+      if (!this.independent()) this.commit(() => this.initialSampled?this.initial:this.resolveDefinition(this.rawInitial??{},this.initialOptions));
       this.setRawCommit(this.rawInitial ?? {},this.initialOptions);
       this.selection = 'initial';
       this.groupId = undefined;

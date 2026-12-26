@@ -1102,7 +1102,7 @@
    padding: 12px;
    border: 1px solid var(--codex-line);
    border-radius: 7px;
-   background: linear-gradient(145deg, rgba(11, 153, 168, .09), rgba(255, 255, 255, .72));
+   background: linear-gradient(145deg, color-mix(in srgb,var(--codex-accent,#0b99a8) 9%,transparent), color-mix(in srgb,var(--codex-paper,#ffffff) 72%,transparent));
 }
 
 .runtime-editor-content-browser__target strong {
@@ -1927,4 +1927,36 @@
       align-items: stretch;
       flex-direction: column;
    }
+}
+
+html[data-editor-next-colors] :is(.runtime-editor-panel,.runtime-datapack-modal) {
+  --re-ink: var(--ink-on-panel);
+  --re-muted: var(--muted-on-panel);
+  --re-line: var(--line);
+  --re-panel: var(--panel);
+  --re-field: var(--panel-light);
+  --re-accent: var(--cyan);
+  --re-danger: var(--danger);
+}
+html[data-editor-next-colors] .runtime-editor-codex {
+  --codex-ink: var(--ink-on-panel);
+  --codex-muted: var(--muted-on-panel);
+  --codex-line: var(--line);
+  --codex-panel: var(--panel);
+  --codex-paper: var(--panel);
+  --codex-accent-strong: var(--cyan);
+  --codex-field: var(--panel-light);
+  --codex-accent: var(--cyan);
+  --codex-accent-soft: color-mix(in srgb,var(--cyan) 11%,transparent);
+  --codex-hot: var(--orange);
+}
+html[data-editor-next-colors] .runtime-editor-panel-head {
+  background: linear-gradient(120deg,var(--panel-light),var(--panel));
+}
+html[data-editor-next-colors] .runtime-editor-surface-nav {background:var(--panel-light)}
+html[data-editor-next-colors] .runtime-editor-surface-link:is(:hover,:focus-visible,.is-active) {
+  background:var(--ui-button-bg-hover);color:var(--ui-button-text-hover);border-color:var(--ui-button-line-hover);
+}
+html[data-editor-next-colors] .runtime-editor-surface-link.is-active {
+  background:var(--ui-button-bg-active);color:var(--ui-button-text-active);border-color:var(--ui-button-line-active);
 }

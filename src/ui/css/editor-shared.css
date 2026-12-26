@@ -69,3 +69,64 @@ button[aria-busy="true"] { cursor: wait; }
 .editor-review-fields > div { display: grid; grid-template-columns: minmax(5em, max-content) minmax(0, 1fr); gap: 8px; }
 .editor-review-fields dd { margin: 0; overflow-wrap: anywhere; }
 .editor-review-empty { color: var(--muted-on-panel); }
+
+/* Next editor colors — the workbench owns layout and shape. Functional state
+   picks an existing resolved control color pair, never an arbitrary tint. */
+html[data-editor-next-colors] { background: var(--canvas); }
+html[data-editor-next-colors] :is(.editor-workspace,.editor-modal-panel,.runtime-subdialog-panel) {
+  --danger-ink: var(--danger);
+}
+html[data-editor-next-colors] :is(.runtime-subdialog-panel,.editor-workspace,.editor-modal-panel) {
+  --re-ink: var(--ink-on-panel);
+  --re-muted: var(--muted-on-panel);
+  --re-line: var(--line);
+  --re-panel: var(--panel);
+  --re-field: var(--panel-light);
+  --re-accent: var(--cyan);
+  --re-danger: var(--danger);
+}
+/* The editor may use the ordinary dialog manager or a native top-layer dialog.
+   All these surfaces belong to the active editor visit, then release its scope. */
+html[data-editor-next-colors] :is(.editor-workspace,.app-modal,.runtime-subdialog-panel) :is(input:not([type]),input:is([type="text"],[type="search"],[type="number"],[type="url"],[type="email"]),textarea,select):not(:where(.story-editor-preview-stage *)) {
+  background-color: var(--panel-light);
+  color: var(--ink-on-panel-light);
+  border-color: var(--line);
+}
+html[data-editor-next-colors] :is(.editor-workspace,.app-modal,.runtime-subdialog-panel) :is(input,textarea):not(:where(.story-editor-preview-stage *))::placeholder { color: var(--muted-on-panel-light); }
+html[data-editor-next-colors] :is(.editor-workspace,.app-modal,.runtime-subdialog-panel) :is(input[type="checkbox"],input[type="radio"],input[type="range"]) { accent-color: var(--cyan); }
+
+/* Ordinary action buttons, trees and ribbon use the same state colors.
+   The explicit preview subtree can still supply authored paint. */
+html[data-editor-next-colors] :is(.editor-workspace,.app-modal,.runtime-subdialog-panel) :is(.mini-action:not(.mini-action--danger),.editor-list-item,.story-editor-list-item,.switch-tab,.ui-control):not(:where(.story-editor-preview-stage *)):not(:disabled) {
+  border-color: var(--ui-button-line,var(--line));
+  color: var(--ui-button-text,var(--ink-on-panel-light));
+}
+html[data-editor-next-colors] :is(.editor-workspace,.app-modal,.runtime-subdialog-panel) :is(.mini-action:not(.mini-action--danger),.editor-list-item,.story-editor-list-item,.switch-tab,.ui-control,.editor-workspace__tool,.editor-workspace__work-type):not(:where(.story-editor-preview-stage *)):not(:disabled):hover {
+  background-color: var(--ui-button-bg-hover,var(--panel-light));
+  color: var(--ui-button-text-hover,var(--ink-on-panel-light));
+  border-color: var(--ui-button-line-hover,var(--line));
+}
+html[data-editor-next-colors] :is(.editor-workspace,.app-modal,.runtime-subdialog-panel) :is(.mini-action,.editor-list-item,.story-editor-list-item,.switch-tab,.ui-control,.editor-workspace__tool,.editor-workspace__work-type):is([aria-pressed="true"],.is-active,.active,[aria-selected="true"]):not(:where(.story-editor-preview-stage *)):not(:disabled) {
+  background-color: var(--ui-button-bg-active,var(--theme-node-active));
+  color: var(--ui-button-text-active,var(--ink-on-active));
+  border-color: var(--ui-button-line-active,var(--line));
+}
+html[data-editor-next-colors] :is(.editor-workspace,.app-modal,.runtime-subdialog-panel) :is(.editor-workspace__tool,.mini-action,.ui-control,.switch-tab,input,textarea,select):focus-visible:not(:where(.story-editor-preview-stage *)) { outline-color: var(--cyan); }
+html[data-editor-next-colors] :is(.editor-workspace,.app-modal,.runtime-subdialog-panel) :is(.mini-action,.switch-tab,.ui-control):disabled:not(:where(.story-editor-preview-stage *)) {
+  background-color: var(--ui-button-bg-disabled,var(--panel));
+  color: var(--ui-button-text-disabled,var(--muted-on-panel));
+  border-color: var(--ui-button-line-disabled,var(--line));
+}
+html[data-editor-next-colors] .editor-directory-tree li[data-editor-search-hit] > .editor-directory-heading {
+  --editor-directory-icon-surface: color-mix(in srgb,var(--orange) 14%,var(--panel-light));
+}
+html[data-editor-next-colors] .editor-directory-tree li[data-editor-search-hit] > .editor-directory-heading::before { background: color-mix(in srgb,var(--orange) 11%,transparent); }
+html[data-editor-next-colors] .editor-directory-tree li[data-editor-search-hit] > .editor-directory-heading:is(:hover,:focus-within)::before { background: color-mix(in srgb,var(--orange) 18%,transparent); }
+html[data-editor-next-colors] .editor-directory-heading > button.editor-directory-hit-count:is(:hover,:focus-visible,:active,[aria-pressed="true"]) { background: var(--ui-button-bg-active);color: var(--ui-button-text-active); }
+html[data-editor-next-colors] .story-editor-target-card:disabled { background: var(--ui-button-bg-disabled);color:var(--ui-button-text-disabled);border-color:var(--ui-button-line-disabled); }
+html[data-editor-next-colors="dark"] { color-scheme: dark; }
+html[data-editor-next-colors="light"] { color-scheme: light; }
+
+html[data-editor-next-colors] .app-modal .modal-foot > :is(.primary-button--danger,.mini-action--danger) {
+  background:var(--danger);color:var(--panel);
+}

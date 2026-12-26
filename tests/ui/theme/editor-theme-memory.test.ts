@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it } from 'vitest';
 import { app } from '../../engineering-modularization/r1-regressions-fixture';
+import {css,literal} from '../../../src/engine/theme-next/color';
 import { EditorWorkspaceTheme } from '../../../src/ui/workspace/editor-workspace-appearance';
 
 const key = 'acprogram.editor-theme.v1';
 afterEach(() => {
   localStorage.removeItem(key);
+  localStorage.removeItem('acprogram.editor-color-pipeline.v1');
   localStorage.removeItem('arona-clicker.workbench-descriptions');
   localStorage.removeItem('acprogram.resume-advanced-editor');
 });
@@ -19,17 +21,18 @@ it('restores the applied scene after leaving and restarting without persisting a
     const theme = ctrl.activeEditorTheme()!;
     theme.applyEditorTheme({ kind: 'scene', theme: { tokens: { primary: '#384abc' } }, label: '校园' });
     theme.preview({ version: 1, tokens: { primary: '#ab3210' } });
-    expect(theme.resolve().tokens.primary).toBe('#ab3210');
+    ctrl.refreshTheme();expect(theme.rawTheme().tokens?.primary).toBe('#ab3210');
+    expect(ctrl.themeSession.receipt(document.documentElement)?.plan?.vars['--ac-primary']).toBe(css(literal('#ab3210')));
     ctrl.closeEditorWorkspace();
     expect(ctrl.game.colorSystem.runtimeTheme().tokens.primary).toBe(player);
     ctrl.editor.openStoryEditor(true);
-    expect(ctrl.activeEditorTheme()!.resolve().tokens.primary).toBe('#384abc');
+    expect(ctrl.activeEditorTheme()!.rawTheme().tokens?.primary).toBe('#384abc');
   } finally { first.controller.destroy(); first.root.remove(); first.game.dispose(); }
   const next = app();
   try {
     next.controller.editor.openStoryEditor(true);
     expect(next.controller.activeEditorTheme()).toMatchObject({ selection: 'scene', label: '校园' });
-    expect(next.controller.activeEditorTheme()!.resolve().tokens.primary).toBe('#384abc');
+    expect(next.controller.activeEditorTheme()!.rawTheme().tokens?.primary).toBe('#384abc');
   } finally { next.controller.destroy(); next.root.remove(); next.game.dispose(); }
 });
 

@@ -405,7 +405,16 @@ it('edits Story presentation in working files and pins the sandbox to the launch
     expect(game.registry.stories.has(story.id)).toBe(false);
     expect(game.registry.characterVariants.has(variant.id)).toBe(false);
     expect(shellBeforePreview.dataset.editorWorkspaceTemporary).toBe('true');
+    const previewStage=await vi.waitFor(()=>{
+      ctrl.flushUIUpdates();
+      const stage=root.querySelector<HTMLElement>('[data-editor-key="preview-stage"]')!;
+      expect(stage).toBeTruthy();
+      expect(ctrl.themeSession.receipt(stage)?.plan).toBeTruthy();
+      return stage;
+    });
+    expect(document.documentElement.hasAttribute('data-editor-next-colors')).toBe(true);
     click('[data-authoring-action="close-preview"]');
+    await vi.waitFor(()=>{ctrl.flushUIUpdates();expect(ctrl.themeSession.receipt(previewStage)).toBeUndefined();});
     expect(root.querySelector('[data-editor-workspace]')).toBe(shellBeforePreview);
     expect(shellBeforePreview.dataset.editorWorkspaceTemporary).toBe('false');
     expect(ctrl.editor.browseInstances.activeId).toBe(beforePreview);

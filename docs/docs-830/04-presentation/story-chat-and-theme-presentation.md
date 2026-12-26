@@ -32,6 +32,8 @@ Choice 提交成功后，Runtime 输出保存完整选项组和所选 option ID�
 
 ## 主题与 Presentation 投影
 
+**高级编辑器的默认配色**：和正式 Next 游戏采用同一 ColorSystem 编译、Scheme、原生画布/面板/表面颜色及前景对比度。next-editor-colors.ts 仅适配编辑器既有 CSS 变量与普通按钮状态，编辑器布局、控件尺寸和形状仍由原 CSS 决定。进入编辑器时基于打开时的主题，已保存的编辑器选择优先；主题预览与应用不写玩家存档。独立的编辑器管线偏好可在主题实验工具切回 Legacy，不改游戏的 Next/Legacy 偏好。普通目录、Ribbon、文件历史三态和表单均继承该作用域；真正的剧情试播画面及画布保留既有主题图层服务。关闭编辑器释放它的变量与作用域。
+
 画布文字色由背景图层合成代表色决定：`controller-theme.ts` 在语义兼容变量写入后再设置 `--ink-on-canvas` / `--muted-on-canvas`，防止最终背景的判定被 `tokens.bg` 或语义底色覆盖。顶部 AronaClicker 标识的 `.brand-lockup` 消费该画布前景色；Init / GlobalEnh 选择页同样按聚焦背景生成局部变量。`readableOnColor` 对无法解析的颜色默认返回浅色文字；画布背景缺失或无法合成时也使用浅色文字，已知亮底仍返回深字。字色按现有图层代表色服务近似计算，不读取图片像素。验证见 `tests/ui/theme/header-brand-color.test.ts`、`selector-theme.test.ts` 与 `tests/engine/theme/color-framework.test.ts`。
 
 `controller-theme.ts` 从 ColorSystem 的当前运行时主题解析 tokens、背景定义和 Presentation 定义。`buildBackgroundView()` 解析背景资源；`buildPresentationView()` 将宿主、状态、图层、组件和资源校验为只读视图；`createUIContext()` 将这些视图提供给组件。组件使用稳定 `hostId`、`themeScope` 查询适用背景、形状、装饰和文字颜色。

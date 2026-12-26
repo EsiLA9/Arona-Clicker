@@ -1,7 +1,5 @@
 import type { UIContext } from '../runtime/context';
-import { css, literal, over, toLch, fromLch, mixPerceptual } from '../../engine/theme-next/color';
-import { chooseInk } from '../../engine/theme-next/foreground';
-import { checked, roles, type Color, type Scheme, type ThemeSpec, type GroupSpec } from '../../engine/theme-next/types';
+import { roles, type Scheme, type ThemeSpec, type GroupSpec } from '../../engine/theme-next/types';
 import type { SurfaceSpec } from '../../engine/theme-next/surface-contract';
 import type { ThemeInput } from '../../arona-clicker/contracts/presentation/theme-input';
 import type { ThemeDef } from '../../engine/types/theme';
@@ -9,57 +7,10 @@ import { resolveEntityPresentation } from '../components/presentation/entity-pre
 import { characterFacts } from '../presentation/character-facts';
 import { getAreaReveal, getSpotReveal,getEnhancementReveal } from '../components/tooltip/tooltip-reveal';
 
-const white=literal('#ffffff'), navy=literal('#294561'), lemon=literal('#ffe83f');
-
-type Paint = Readonly<Record<string,string>>;
-const schemePaint=new WeakMap<Scheme,Paint>();
+import {buildNextSchemePaint} from '../presentation/next-native-colors';
+export {buildNextSchemePaint} from '../presentation/next-native-colors';
+type Paint=Readonly<Record<string,string>>;
 const emptyPaint:Paint=Object.freeze({});
-/** One pure semantic projection per effective Scheme. Cached by actual scheme identity. */
-export function buildNextSchemePaint(scheme:Scheme):Paint {
-  const cached=schemePaint.get(scheme);
-  if(cached)return cached;
-  const roles=scheme.roles, vars:Record<string,string>={};
-  const put=(name:string,color:Color)=>{vars['--game-'+name]=css(color);};
-  const composite=(base:Color,paint:Color)=>checked(over(base,paint));
-  const readInk=(fill:Color,ink:Color)=>chooseInk({colors:[fill],confidence:'known',causes:[]},ink,scheme.recipe.textMin);
-  const readable=(name:string,fill:Color,preferred=roles.text.value,withMuted=false)=>{
-    const ink=readInk(fill,preferred), effective=ink.plate??fill;
-    put(name,effective);put(name+'-ink',ink.color);
-    if(withMuted){const muted=readInk(effective,roles.muted.value);put(name+'-muted',muted.plate?ink.color:muted.color);}
-    return effective;
-  };
-  const canvas=readable('canvas',composite(white,roles.bg.value));
-  const paper=readable('paper',composite(canvas,roles.panel.value),roles.text.value,true);
-  readable('surface',composite(paper,roles.panelLight.value),roles.text.value,true);
-  const link=readInk(paper,roles.primary.value);
-  put('link',link.plate?readInk(paper,roles.text.value).color:link.color);
-  readable('accent',composite(paper,roles.primaryStrong.value));
-  readable('active',composite(paper,roles.active.value));
-  readable('success',composite(paper,roles.success.value));
-  readable('warning',composite(paper,roles.warning.value));
-  put('line',roles.line.value);
-  put('primary',roles.primary.value);
-  put('shadow',{...roles.text.value,a:.12});
-  put('scrim',{...roles.text.value,a:.4});
-
-  // Preserve the HUD's dark, low-chroma navy character while following actual palette hue.
-  const base=checked(toLch(navy)), anchor=checked(toLch(roles.primary.value));
-  const dark=checked(fromLch({...base,h:anchor.h??base.h,alpha:1}));
-  const hudStart=checked(mixPerceptual(paper,white,.7));
-  const hudEnd=composite(paper,{...dark,a:.13});
-  const title=chooseInk({colors:[paper,hudStart,hudEnd],confidence:'known',causes:[]},dark,scheme.recipe.textMin);
-  put('title',title.color);
-  put('title-emphasis',roles.highlight.origin.method==='explicit'?roles.highlight.value:lemon);
-  put('hud-start',hudStart);put('hud-end',hudEnd);
-  readable('hud-round',dark,white);
-  readable('hud-round-hover',checked(mixPerceptual(dark,white,.14)),white);
-  readable('hud-hover',composite(paper,{...dark,a:.12}),dark);
-  put('hud-shadow',{...dark,a:.22});
-  const paint=Object.freeze(vars);
-  schemePaint.set(scheme,paint);
-  return paint;
-}
-
 /** Shared default for a Next game page. Geometry remains entirely CSS-owned. */
 export function buildNextPagePaint(ctx:UIContext):Paint {
   if(!ctx.next)throw Error('Next game paint requires a Next UI context');
