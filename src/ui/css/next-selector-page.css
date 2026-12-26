@@ -16,7 +16,8 @@
 .next-selector-page>.next-game-hud::after{right:-56px;width:calc(clamp(285px,24vw,365px) + 56px);transform:skewX(45deg);border-radius:0 0 0 12px;background:linear-gradient(245deg,var(--game-paper) 80%,var(--game-hud-end))}
 .next-selector-page .next-hud-brand,.next-selector-page .next-hud-actions{pointer-events:auto}
 .next-selector-page>.selector-workspace {position:relative;inset:auto;flex:1;min-height:0}
-.next-selector-page .selector-graph-toolbar{top:16px;left:1.65vw}
+.next-selector-page[data-next-selector-mode=atlas]>.selector-workspace{position:absolute;inset:0}
+.next-selector-page .selector-graph-toolbar{top:71px;left:1.65vw}
 .next-selector-page .selector-graph-canvas{color:var(--game-canvas-ink)}
 .next-selector-page .selector-graph-gridline{stroke:var(--game-line)}
 /* Existing slider and reset: normal Next type, one compact command surface. */
@@ -36,10 +37,21 @@
 .next-selector-page .selector-graph-reset svg{width:21px;height:21px}
 .next-selector-page .selector-graph-reset:hover,.next-selector-page .selector-graph-reset:focus-visible{background:var(--game-active);color:var(--game-active-ink)}
 /* The inspector floats as one centered composition, not a full-height dock. */
-.next-selector-inspector{position:absolute;z-index:4;right:1.65vw;top:50%;transform:translateY(-50%);width:clamp(292px,26vw,410px);max-height:calc(100% - 42px);display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none}
+.next-selector-inspector{position:absolute;z-index:4;right:1.65vw;top:calc(50% + 27.5px);transform:translateY(-50%);width:clamp(292px,26vw,410px);max-height:calc(100% - 97px);display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none}
 .next-selector-page[data-next-selector-mode=overview] .next-selector-inspector{display:none}
-.next-selector-page .selector-workbench-toggle{position:relative;inset:auto;min-height:34px;display:flex;align-items:center;gap:8px;padding:6px 11px;border:1px solid var(--game-line);border-radius:7px;background:var(--game-paper);color:var(--game-title);box-shadow:0 2px 8px var(--game-shadow);font-size:12px;font-weight:650;pointer-events:auto}
-.next-selector-page .selector-workbench-toggle span{font-size:22px;line-height:.8;margin-top:-1px;color:var(--game-primary)}
+.next-selector-page .selector-workbench-toggle{
+  position:absolute;inset:9px 9px auto auto;z-index:5;display:grid;place-items:center;
+  width:32px;height:32px;min-height:0;padding:0;border:0;border-radius:50%;cursor:pointer;pointer-events:auto;
+  background:color-mix(in srgb,var(--game-hud-round) 65%,transparent);color:var(--game-hud-round-ink);
+}
+.next-selector-page .selector-workbench-toggle svg{width:18px;height:18px}
+.next-selector-page .selector-workbench-toggle[aria-expanded=false]{top:50%;right:0;transform:translateY(-50%);background:var(--game-paper);color:var(--game-title);box-shadow:0 2px 8px var(--game-shadow)}
+.next-selector-page .selector-workbench-toggle[aria-expanded=false] svg{transform:rotate(180deg)}
+.next-selector-page .selector-workbench-toggle:is(:hover,:focus-visible){background:var(--game-primary);color:var(--game-active-ink)}
+.next-selector-page .selector-workbench-toggle:is(:hover,:focus-visible)::after{
+  content:attr(aria-label);position:absolute;right:calc(100% + 6px);white-space:nowrap;
+  background:var(--game-hud-round);color:var(--game-hud-round-ink);padding:5px 9px;border-radius:5px;font-size:12px;font-weight:600;line-height:1.4;
+}
 .next-selector-page .selector-workbench{position:relative;inset:auto;min-height:0;flex:0 1 auto;width:100%;border-radius:10px;background:var(--game-paper);color:var(--game-paper-ink);border:1px solid var(--game-line);box-shadow:0 8px 26px var(--game-shadow)}
 .next-selector-page .selector-workbench-head{position:relative;overflow:hidden;isolation:isolate;padding:22px 18px 18px;min-height:148px;align-items:flex-end;border:0;background:var(--game-hud-round);color:var(--game-hud-round-ink)}
 .next-selector-page [data-next-selector-banner]{position:absolute;inset:0;z-index:-2;background:linear-gradient(127deg,var(--game-primary),var(--game-hud-round));background-position:50% 40%;background-size:cover;background-repeat:no-repeat;pointer-events:none}

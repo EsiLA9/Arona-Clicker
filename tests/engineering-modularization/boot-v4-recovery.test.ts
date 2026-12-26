@@ -17,7 +17,7 @@ afterEach(async () => {
   vi.unstubAllGlobals(); vi.restoreAllMocks();
 });
 
-type RetiredEra = 'v4' | 'retired-gameplay';
+type RetiredEra = 'v4' | 'retired-gameplay' | 'implicit-host' | 'init-host';
 
 async function formerSave(era: RetiredEra | 'broken-v5' = 'v4') {
   vi.stubGlobal('BroadcastChannel', undefined);
@@ -48,7 +48,11 @@ async function formerSave(era: RetiredEra | 'broken-v5' = 'v4') {
   const current = (await first.disk.read())!;
   const old = structuredClone(current);
   const previousBase = old.material.inputs.find(row => row.record.manifest.modName === 'base')!.record.datapack;
-  if (era !== 'retired-gameplay') {
+  if (era === 'implicit-host' || era === 'init-host') {
+    const credit = previousBase.enhancements.find(row => row.id === 'base:enhancement:credit_system')!;
+    if (era === 'implicit-host') Reflect.deleteProperty(credit, 'attachment');
+    else Object.assign(credit, { attachment: { kind: 'init', initId: 'base:init:schale_office' } });
+  } else if (era !== 'retired-gameplay') {
     const definitions = previousBase.resourceDefinitions;
     delete previousBase.resourceDefinitions;
     Object.assign(previousBase, { resourceDisplays: definitions });
@@ -70,7 +74,7 @@ async function formerSave(era: RetiredEra | 'broken-v5' = 'v4') {
   await first.disk.adopt({
     expected: durableHead(current), directoryRevision: current.head.directoryRevisionAtCommit,
     directory: {...first.library.configuration(), packs: first.library.listPacks().map(pack =>
-      pack.manifest.modName === 'base' && era === 'retired-gameplay' ? { ...pack, datapack: previousBase } : pack)},
+      pack.manifest.modName === 'base' && era !== 'v4' && era !== 'broken-v5' ? { ...pack, datapack: previousBase } : pack)},
     operationId, requestDigest: 'v4-fixture', head: { ...oldHead, adoptionId, operationId, identity: {...oldHead.identity, materialDigest: digest} },
     material: {adoptionId, inputs: old.material.inputs}, checkpoint: old.progress.checkpoint,
     presentation, progressDigest: await progressIntegrity(old.progress.checkpoint, presentation),
@@ -79,6 +83,21 @@ async function formerSave(era: RetiredEra | 'broken-v5' = 'v4') {
   first.game.dispose();
   return { open, original };
 }
+
+it.each(['implicit-host', 'init-host'] as const)('replaces sealed obsolete enhancement hosts once (%s)', async era => {
+  const { open, original } = await formerSave(era);
+  await expect(rebuildAdoption(original.head.identity, original.material.inputs)).rejects.toThrow(/credit_system.*attachment/);
+  const startup = await open();
+  expect(await startup.game.bootAdoptedSession()).toEqual({ kind: 'rebuilt-retired', previous: durableHead(original) });
+  expect(await startup.disk.readRetired(original.head.adoptionId)).toEqual(original);
+  const committed = (await startup.disk.read())!;
+  const base = committed.material.inputs.find(row => row.record.manifest.modName === 'base')!;
+  expect(base.record.datapack.enhancements.find(row => row.id === 'base:enhancement:credit_system')?.attachment)
+    .toEqual({ kind: 'area', areaId: 'base:area:schale_main' });
+  const restarted = await open();
+  expect(await restarted.game.bootAdoptedSession()).toBe('restored');
+  expect(await restarted.disk.read()).toEqual(committed);
+});
 
 it('recognizes sealed v4 before current linking, archives it only when the new current game is committed, and only does that once', async () => {
   const {open, original} = await formerSave();
@@ -115,6 +134,24 @@ it('rebuilds the sealed v5 with retired training content from the current instal
   const restarted = await open();
   expect(await restarted.game.bootAdoptedSession()).toBe('restored');
   expect(await restarted.disk.read()).toEqual(committed);
+}, 60_000);
+
+it('retries a retired save with bundled packs when the enabled base@dev2 still declares the retired Spot', async () => {
+  const {open, original} = await formerSave('retired-gameplay');
+  const startup = await open();
+  const base = startup.library.getPack('base@1.0.3')!;
+  const id = 'base@dev2';
+  const broken = structuredClone(original.material.inputs.find(row => row.record.manifest.modName === 'base')!.record.datapack);
+  startup.library.savePack({ ...base, id, packRecordId:id, sourceKind:'editing',
+    manifest:{...base.manifest,version:'dev2'}, datapack:{...broken,version:'dev2'}, contentDigest:undefined });
+  const draft = startup.library.configuration();
+  const selected = {...draft, enabledIds:draft.enabledIds.map(key=>key===base.id?id:key)};
+  await startup.library.acceptPreparedConfiguration(selected,startup.library.recordsForConfiguration(selected));
+  expect(await startup.game.bootAdoptedSession()).toMatchObject({kind:'rebuilt-retired', bundledOnly:true});
+  expect((await startup.disk.read())!.head.ordered).toEqual(['base@1.0.3','gameplay-b@1.0.0']);
+  expect(startup.library.getPack(id)).toBeDefined();
+  expect(await startup.disk.readRetired(original.head.adoptionId)).toEqual(original);
+  expect(await (await open()).game.bootAdoptedSession()).toBe('restored');
 }, 60_000);
 
 it('does not treat unrelated content errors in v5 as permission to start a new game', async () => {

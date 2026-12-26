@@ -104,6 +104,8 @@ export interface AreaStoryDeliveryView {
   id?: string;
   entryId: StoryId;
   areaId: string;
+  /** Physical facility carrying this fallback offer, if explicitly declared. */
+  spotId?: string;
   title: string;
   owner: string | null;
 }

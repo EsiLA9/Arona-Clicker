@@ -27,6 +27,9 @@ export function patchEditorDOM(current: HTMLElement, next: HTMLElement, beforeRe
     // Disclosure state belongs to the mounted item.
     if (attribute.name === 'open' && current.matches(editorDisclosure) && next.matches(editorDisclosure)) continue;
     if (sameVisualOwner&&attribute.name==='style'&&!next.hasAttribute('style'))continue;
+    // Scrollbar geometry/hover belong to the mounted scroll owner, not the template.
+    if (current.matches('[data-overlay-scrollbar]') && next.matches('[data-overlay-scrollbar]') && ['data-overlay-scrollbar-bound','data-overlay-scrollbar-overflow','data-overlay-scrollbar-visible'].includes(attribute.name)) continue;
+    if (attribute.name==='style' && current.matches('.overlay-scrollbar__thumb') && next.matches('.overlay-scrollbar__thumb')) continue;
     if (!next.hasAttribute(attribute.name)) current.removeAttribute(attribute.name);
   }
   for (const attribute of [...next.attributes]) if (current.getAttribute(attribute.name) !== attribute.value) current.setAttribute(attribute.name, attribute.value);

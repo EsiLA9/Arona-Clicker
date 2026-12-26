@@ -1,6 +1,6 @@
 import type { UIContext } from '../../runtime/context';
 import type { NextPageRefresh } from '../../workspace/game-page-contracts';
-import { renderFacilityRow,facilityFactShape,facilityPurchaseFacts,facilityOutput } from './next-area-page';
+import { renderFacilityRow,facilityServiceStamp,facilityFactShape,facilityPurchaseFacts,facilityOutput,renderSpotPurchaseActions,renderAreaAppearances } from './next-area-page';
 import type { NextAreaModel,NextAreaSpot } from './next-area-model';
 import { patchUnit,patchChild,sameSlots,setText,setAttr,setDisabled,setHidden } from '../../workspace/next-region-patch';
 
@@ -31,11 +31,12 @@ function patchEnhancementRow(old:HTMLElement,row:HTMLElement,update:NextPageRefr
   for(const attr of ['data-next-visual-owner-kind','data-next-visual-owner-id','data-next-visual-owner-host']){
     if(old.getAttribute(attr)!==row.getAttribute(attr))return patchUnit(old,row,update);
   }
+  if(old.className!==row.className)old.className=row.className;
   patchUnit(head,nextHead,update);
-  const detail=old.querySelector<HTMLElement>('.next-area-enhancement-detail'),target=row.querySelector<HTMLElement>('.next-area-enhancement-detail');
-  if(detail&&target)patchUnit(detail,target,update);
-  else if(detail){update.beforeRemove(detail);detail.remove();}
-  else if(target){old.append(target);update.bindRegion(target);}
+  const actions=old.querySelector<HTMLElement>(':scope > .next-area-facility-actions'),nextActions=row.querySelector<HTMLElement>(':scope > .next-area-facility-actions');
+  if(actions&&nextActions)patchUnit(actions,nextActions,update);
+  else if(actions){update.beforeRemove(actions);actions.remove();}
+  else if(nextActions){old.append(nextActions);update.bindRegion(nextActions);}
   return old;
 }
 export function patchRightLedger(current:HTMLElement,next:HTMLElement,update:NextPageRefresh):boolean{
@@ -112,9 +113,9 @@ export function patchLeftFacts(root:HTMLElement,model:NextAreaModel,mode:'chat'|
   const left=root.querySelector<HTMLElement>('[data-next-area-left]');
   if(!left)return false;
   const buttons=[...left.querySelectorAll<HTMLButtonElement>('[data-area]')];
-  if(buttons.length!==model.destinations.length||buttons.some((b,i)=>b.dataset.area!==model.destinations[i].id||b.hasAttribute('data-locked')!==model.destinations[i].locked))return false;
+  if(buttons.length!==model.destinations.length||buttons.some((b,i)=>b.dataset.area!==model.destinations[i].id||b.hasAttribute('data-locked')!==model.destinations[i].locked||(b.dataset.nextAreaNavArt??'')!==(model.destinations[i].fallbackArt??'')))return false;
   const storyRows=[...left.querySelectorAll<HTMLButtonElement>('[data-area-story-quick-enter]')];
-  const stories=mode==='chat'?model.stories.slice(0,5):[];
+  const stories=mode==='chat'?model.stories.filter(story=>!story.spotId).slice(0,5):[];
   if(storyRows.length!==stories.length||storyRows.some((b,i)=>b.dataset.areaStoryQuickEnter!==stories[i].id))return false;
   const mapButtons=[...left.querySelectorAll<HTMLButtonElement>('[data-area-map-open],[data-area-map-open-collected]')];
   const mapId=mode==='chat'?(model.map?.areaId??(model.collectedMapIndex===undefined?undefined:String(model.collectedMapIndex))):undefined;
@@ -141,15 +142,22 @@ export function patchCenterFacts(root:HTMLElement,ctx:UIContext,model:NextAreaMo
   if(expectedMap!==undefined?(mapButtons.length!==1||(mapButtons[0].dataset.areaMapOpen??mapButtons[0].dataset.areaMapOpenCollected)!==expectedMap):mapButtons.length!==0)return false;
   setDisabled(mapButtons[0],model.map?.blocked??!!model.collectedMapBlocked);
   const spot=model.spots.find(s=>s.id===update.state.nextAreaSpotId);
-  if(spot)return false; // detailed growth uses the formal read-only preview and scoped patch
+  if(spot||update.state.nextAreaEnhancementId)return false; // detail uses formal current quotes and the scoped patch
+  const appearance=center.querySelector<HTMLElement>('.next-area-appearances');
+  const appearanceMarkup=renderAreaAppearances(ctx,model.area);
+  if(!!appearance!==!!appearanceMarkup)return false;
+  if(appearance){const fresh=center.ownerDocument.createElement('template');fresh.innerHTML=appearanceMarkup;patchUnit(appearance,fresh.content.firstElementChild as HTMLElement,update);}
   const services=[...center.querySelectorAll<HTMLButtonElement>('[data-next-spot-focus]')];
   const stories=[...center.querySelectorAll<HTMLButtonElement>('[data-area-story-accept]')];
+  const offers=[...model.spots.flatMap(spot=>model.stories.filter(story=>story.spotId===spot.id)),...model.stories.filter(story=>!story.spotId)];
   if(services.length!==model.spots.length||services.some((b,i)=>b.dataset.nextSpotFocus!==model.spots[i].id)
-    ||stories.length!==model.stories.length||stories.some((b,i)=>b.dataset.areaStoryAccept!==model.stories[i].id))return false;
+    ||stories.length!==offers.length||stories.some((b,i)=>b.dataset.areaStoryAccept!==offers[i].id||b.dataset.areaStoryEntry!==offers[i].entryId||b.dataset.areaStorySpot!==offers[i].spotId))return false;
   for(const [i,button] of services.entries()){
     const spot=model.spots[i],card=button.closest<HTMLElement>('.next-area-gallery-card');
     const level=card?.querySelector('[data-next-spot-level]');
-    if(!card||Boolean(level)!==(spot.level!==undefined))return false;
+    if(!card||card.dataset.galleryServices!==facilityServiceStamp(ctx,spot)||Boolean(level)!==(spot.level!==undefined))return false;
+    const links=card.querySelector('fieldset');
+    if(links)links.disabled=!model.overviewAllowed;
     const expectedOwner=spot.utilityKnown?spot.id:'';
     if((card.dataset.nextVisualOwnerId??'')!==expectedOwner)return false;
     setDisabled(button,!model.overviewAllowed);
@@ -157,7 +165,14 @@ export function patchCenterFacts(root:HTMLElement,ctx:UIContext,model:NextAreaMo
     if(level)setText(level,'Lv.'+spot.level);
     setText(card.querySelector('.next-area-gallery-desc'),spot.description||(spot.utilityKnown?'区域服务':'效用尚未揭示'));
     setText(card.querySelector('[data-next-gallery-output]'),facilityOutput(ctx,spot)||spot.status);
+    const controls=card.querySelector<HTMLElement>('[data-next-spot-purchase-actions]');
+    if(!controls)return false;
+    const fresh=document.createElement('template');fresh.innerHTML=renderSpotPurchaseActions(ctx,spot);
+    patchUnit(controls,fresh.content.firstElementChild as HTMLElement,update);
   }
-  for(const [i,button] of stories.entries())setDisabled(button,model.stories[i].blocked);
+  for(const [i,button] of stories.entries()){
+    setDisabled(button,offers[i].blocked);
+    setText(button.querySelector('strong'),offers[i].title);
+  }
   return true;
 }

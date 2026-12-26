@@ -27,10 +27,32 @@ function fields(view: CharacterCultivationView): Record<string, string> {
 export function renderCharacterCultivation(ctx: UIContext, variantId: string): string {
   const view = ctx.game.rosterSystem.cultivationOf(ctx.game.state, variantId);
   if (!view) return '';
-  const history = ctx.game.statsService.characterStatistics('global',{kind:'variant',id:variantId});
+  const history = ctx.next ? undefined : ctx.game.statsService.characterStatistics('global',{kind:'variant',id:variantId});
   const values = fields(view);
   const value = (key: string) => `<dd data-cultivation-field="${key}">${ctx.escapeHtml(values[key])}</dd>`;
   const id = ctx.escapeHtml(variantId);
+  const footer = `${history?.acquisitions ? `<details class="character-history-detail" open><summary>形态历史 · 全局</summary>${renderHistoricalCharacterStats(ctx,history)}</details>` : ''}
+    <p class="character-cultivation__feedback" data-cultivation-feedback role="status" aria-live="polite"></p>`;
+  if (ctx.next) {
+    const field = (key: string) => `<span data-cultivation-field="${key}">${ctx.escapeHtml(values[key])}</span>`;
+    return `<section class="character-cultivation training-growth" data-character-cultivation="${id}" aria-label="简易培养">
+      <h4>简易培养</h4>
+      <div class="training-growth-row">
+        <div><strong>等级 ${field('level')}</strong><small>经验 ${field('exp')}</small></div>
+        <button type="button" class="next-area-small" data-add-exp="${id}" ${view.canTrain ? '' : 'disabled'}><span>训练 +1000</span></button>
+      </div>
+      <div class="training-growth-row affection">
+        <div><strong>好感 ${field('affection')}</strong><small>好感经验 ${field('affectionExp')}</small></div>
+        <button type="button" class="next-area-small" data-add-affection="${id}" ${view.canInteract ? '' : 'disabled'}><span>交流 +15</span></button>
+      </div>
+      <div class="training-growth-row stars">
+        <div><strong>星级 ${field('stars')}</strong><small>${field('breakthrough')}</small></div>
+        <button type="button" class="next-area-small" data-breakthrough="${id}" ${view.canBreakthrough ? '' : 'disabled'}><span>星级突破</span></button>
+      </div>
+      <small>训练与交流免费，突破消耗本角色碎片。</small>
+      <p class="character-cultivation__feedback" data-cultivation-feedback role="status" aria-live="polite"></p>
+    </section>`;
+  }
   return `<section class="character-cultivation" data-character-cultivation="${id}" aria-label="简易培养">
     <h4>简易培养</h4>
     <dl class="char-stats">
@@ -45,8 +67,7 @@ export function renderCharacterCultivation(ctx: UIContext, variantId: string): s
     </div>
     <small data-cultivation-field="breakthrough">${ctx.escapeHtml(values.breakthrough)}</small>
     <small>训练与交流可重复进行，暂不消耗材料；突破消耗本角色碎片。</small>
-    ${history?.acquisitions ? `<details class="character-history-detail" open><summary>形态历史 · 全局</summary>${renderHistoricalCharacterStats(ctx,history)}</details>` : ''}
-    <p class="character-cultivation__feedback" data-cultivation-feedback role="status" aria-live="polite"></p>
+    ${footer}
   </section>`;
 }
 

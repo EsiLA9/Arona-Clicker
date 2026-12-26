@@ -112,9 +112,9 @@ function ownsDefinitions(
     const enhancement = definitions.enhancements.get(enhId);
     const attachment = enhancement?.attachment;
     const belongs = attachment?.kind === 'area' ? definitions.areas.get(attachment.areaId)?.initId
-      : attachment?.kind === 'init' ? attachment.initId : undefined;
-    if (!enhancement || (attachment?.kind === 'global') !== (scope === 'global')
-        || attachment !== undefined && attachment.kind !== 'global' && belongs !== world?.initId) {
+      : attachment?.kind === 'spot' ? definitions.areas.get(definitions.spots.get(attachment.spotId)?.areaId ?? '')?.initId : undefined;
+    if (!enhancement || !attachment || (attachment?.kind === 'global') !== (scope === 'global')
+        || attachment.kind !== 'global' && belongs !== world?.initId) {
       rejectInput('enhancement-scope', at(path, 'unlockedEnhancements'), 'The saved enhancement no longer belongs to this account/world.');
     }
   }

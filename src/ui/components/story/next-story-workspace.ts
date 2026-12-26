@@ -1,3 +1,4 @@
+import {renderOverlayViewport} from '../../interaction/overlay-scrollbar';
 import type { UIContext } from '../../runtime/context';
 import type { PanelState } from '../../workspace/panel-state';
 type DirectoryPanelState = Pick<PanelState, 'storyReplay' | 'studentChats' | 'chatEntries' | 'studentChatTexts' | 'chatTexts' | 'storyGate' | 'sendGate' | 'openingBanner' | 'workspace' | 'conversationVariantId'>;
@@ -50,7 +51,7 @@ function directoryAction(ctx:UIContext,v:Projection,folder:StoryDirectoryNode):s
   return '<button type="button" class="next-story-folder" data-ui-key="folder:'+e(folder.id)+'" data-story-nav="'+e(route)+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M3 6h7l2 2h9v12H3z"/></svg><span><strong>'+e(folder.title)+'</strong><small>已读 '+(folder.read??0)+' · 完成 '+(folder.completed??0)+'</small></span><b aria-hidden="true">›</b></button>';
 }
 function scrollPart(ctx:UIContext,part:string,key:string,body:string,extra=''):string{
-  return '<div class="next-story-scroll '+extra+'" data-ui-scroll-key="'+ctx.escapeHtml('story:'+part+':'+key)+'">'+body+'</div>';
+  return renderOverlayViewport('next-story-scroll '+extra,'data-ui-scroll-key="'+ctx.escapeHtml('story:'+part+':'+key)+'"',body);
 }
 function left(ctx:UIContext,v:Projection):string{
   const e=ctx.escapeHtml,blocked=v.live||v.unavailable;

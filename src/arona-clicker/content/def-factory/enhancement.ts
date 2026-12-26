@@ -1,7 +1,7 @@
 import type { TagPath } from '../../../engine/core/tag';
 import type { ExtraCompound } from '../../../engine/types/extra';
 import type { Condition, ConditionGroup, Effect } from '../../../engine/types/expression';
-import type { AreaId, EnhancementId, InitId } from '../../../engine/types/ids';
+import type { AreaId, EnhancementId, SpotId } from '../../../engine/types/ids';
 import type { RevealTarget, RevealTrigger } from '../../../engine/types/reveal';
 import type { ResourceAmount } from '../../../data-services/contracts/common';
 import type { AffectorPackRef } from '../../../engine/types/trigger';
@@ -35,7 +35,7 @@ export class EnhancementBuilder {
   cost(resourceId: string, amount: number): this { this._price = [{ resourceId, amount }]; return this; }
   tags(...paths: TagPath[]): this { this._tags.push(...paths); return this; }
   attachArea(areaId: AreaId): this { this._attachment = { kind: 'area', areaId }; return this; }
-  attachInit(initId: InitId): this { this._attachment = { kind: 'init', initId }; return this; }
+  attachSpot(spotId: SpotId): this { this._attachment = { kind: 'spot', spotId }; return this; }
   attachGlobal(): this { this._attachment = { kind: 'global' }; return this; }
   irreversible(): this { this._irreversible = true; return this; }
   theme(value: ThemeDef): this { this._theme = value; return this; }
@@ -47,11 +47,11 @@ export class EnhancementBuilder {
   build(): EnhancementDef {
     if (!this._name) throw new Error(`EnhancementBuilder(${this._id}): name 未设置`);
     if (!this._description) throw new Error(`EnhancementBuilder(${this._id}): description 未设置`);
-    const def: EnhancementDef = { id: this._id, name: this._name, description: this._description, effects: this._effects, autoApply: this._autoApply };
+    if (!this._attachment) throw new Error(`EnhancementBuilder(${this._id}): 缺少强化归属`);
+    const def: EnhancementDef = { attachment: this._attachment, id: this._id, name: this._name, description: this._description, effects: this._effects, autoApply: this._autoApply };
     if (this._maxStacks !== undefined) def.maxStacks = this._maxStacks;
     if (this._price) def.price = this._price;
     if (this._tags.length) def.tags = this._tags;
-    if (this._attachment) def.attachment = this._attachment;
     if (this._irreversible) def.irreversible = true;
     if (this._theme) def.theme = this._theme;
     if (this._addsFunctionalities.length) def.addsFunctionalities = this._addsFunctionalities;

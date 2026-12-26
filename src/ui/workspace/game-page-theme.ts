@@ -1,3 +1,4 @@
+import { enhancementVisibleHere } from '../components/inventory/enhancements';
 import type { UIContext } from '../runtime/context';
 import { roles, type Scheme, type ThemeSpec, type GroupSpec } from '../../engine/theme-next/types';
 import type { SurfaceSpec } from '../../engine/theme-next/surface-contract';
@@ -38,8 +39,7 @@ function knownOwnerTheme(ctx:UIContext,owner:NextVisualColorOwner):{known:boolea
   }
   if(owner.kind==='enhancement'){
     const enh=game.registry.enhancements.get(owner.id);
-    const att=enh?.attachment;
-    if(!enh||att?.kind==='global'||att?.kind==='area'&&att.areaId!==view.currentAreaId||att?.kind==='init'&&att.initId!==view.activeInit)return {known:false};
+    if(!enh||!enhancementVisibleHere(ctx,enh))return {known:false};
     const reveal=getEnhancementReveal(ctx,enh);
     if(reveal.stage==='invisible'||!reveal.nameKnown||!reveal.utilityKnown)return {known:false};
     const selected=resolveEntityPresentation(ctx,'enhancement',owner.id);

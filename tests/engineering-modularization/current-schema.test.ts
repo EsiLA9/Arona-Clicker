@@ -78,3 +78,18 @@ it('accepts the current sequential route ZIP without legacy graph fields and rej
     expect.objectContaining({path:'maps.json',documentPointer:'/maps/0/fieldTrip',code:'shape.missing-field'}),
   ])});
 });
+
+
+it('recognizes a fixed-area StoryEntry delivery Spot through the real ZIP parser, but rejects wrong shapes',async()=>{
+  const row={id:'proof:activestory:spot_story',storyId:'proof:story:probe',availableInits:[],triggerCondition:{type:'AND',conditions:[]},
+    activation:{kind:'active',fallback:{kind:'fixed-area',areaId:'base:area:schale_main',spotId:'base:spot:credit_printer'}}};
+  const material=(entry:unknown)=>writeZipArchive({entries:[
+    jsonArchiveEntry('datapack.json',{formatVersion:2,definitions:['content.json'],modName:'proof',name:'Proof',version:'1',dependencies:['base'],order:{activeStories:[row.id]}}),
+    jsonArchiveEntry('content.json',{activeStories:[entry]}),
+  ]});
+  await expect(parsePackFromZipBuffer(await material(row))).resolves.toMatchObject({datapack:{activeStories:[{id:row.id,activation:row.activation}]}});
+  const invalid={...row,activation:{kind:'active',fallback:{kind:'fixed-area',areaId:'base:area:schale_main',spotId:17}}};
+  await expect(parsePackFromZipBuffer(await material(invalid))).rejects.toThrow();
+  const currentArea={...row,activation:{kind:'active',fallback:{kind:'current-area',spotId:'base:spot:credit_printer'}}};
+  await expect(parsePackFromZipBuffer(await material(currentArea))).rejects.toThrow();
+});

@@ -263,9 +263,7 @@ export function renderHeader(ctx: UIContext, options: HeaderRenderOptions = {}):
           ${editor ? '' : themePanel}
         </div>
         <div class="save-actions service-nav-actions">
-          ${renderHeaderButton(ctx, { id: 'story-editor-launch', title: '打开 Story 编辑器', content: 'Story 编辑器' })}
-          ${renderHeaderButton(ctx, { id: 'world-editor-launch', title: '打开世界编辑器', content: '世界编辑器' })}
-          ${renderHeaderButton(ctx, { id: 'runtime-editor-launch', title: '打开 Runtime Editor', content: '编辑器 <span data-next-ink="icon">✎</span>', ariaExpanded: false })}
+          ${!editor ? renderHeaderButton(ctx, { id: 'advanced-editor-launch', title: '打开高级编辑器', content: '高级编辑器 <span data-next-ink="icon">✎</span>' }) : ''}
           ${renderHeaderButton(ctx, { service: 'game', title: '返回游戏', content: '游戏 <span data-next-ink="icon">⌂</span>' })}
           ${renderHeaderButton(ctx, {
             action: 'inventory',

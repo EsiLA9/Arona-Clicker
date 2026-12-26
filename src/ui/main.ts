@@ -219,7 +219,9 @@ ${contentDetails()}`);
       if (restored) instance.restoreHistories(restored);
       instance.mount();
       if (bootResult && typeof bootResult === 'object') {
-        instance.toast.show('已使用当前数据包建立新局。已退役的旧存档及数据包组合已原样保留。', 'info');
+        instance.toast.show(bootResult.bundledOnly
+          ? '开发阶段 · 旧存档与启用组合不兼容，已用内置包重新开始。旧进度已归档，编辑包仍在包库。'
+          : '开发阶段 · 旧存档与当前版本不兼容，已自动重新开始。旧进度已归档，不会继承。', 'info');
       }
       game.startColdDriver();
       await nextPaint();

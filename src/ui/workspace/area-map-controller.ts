@@ -17,7 +17,7 @@ import type { UIUpdateRequest } from '../update/ui-update-types';
 export interface AreaMapHost {
   readonly root:HTMLElement;
   readonly started:boolean;
-  readonly panelState:Pick<PanelState,'areaMapSession'|'workspaceNavigation'|'nextAreaSpotId'|'service'|'leftTab'|'centerTab'|'rightTab'|'selectedVariantId'|'conversationVariantId'> & {hasWorkspace():boolean;clearWorkspace():void};
+  readonly panelState:Pick<PanelState,'areaMapSession'|'workspaceNavigation'|'nextAreaSpotId'|'nextAreaEnhancementId'|'service'|'leftTab'|'centerTab'|'rightTab'|'selectedVariantId'|'conversationVariantId'> & {hasWorkspace():boolean;clearWorkspace():void};
   readonly areaMap:AreaMapQueryPort;
   generation():string;
   locationFacts():{currentAreaId:string|null|undefined;activeInit:string|null|undefined};
@@ -132,6 +132,7 @@ export class AreaMapController {
       const route=target.kind==='area'&&target.areaId!==c.locationFacts().currentAreaId?{kind:'game' as const}:target;
       c.panelState.workspaceNavigation=createWorkspaceNavigation(route,route.kind==='area'?location?.areaReturn:undefined);
       c.panelState.nextAreaSpotId=route.kind==='area'?location?.nextAreaSpotId:undefined;
+      c.panelState.nextAreaEnhancementId=route.kind==='area'?location?.nextAreaEnhancementId:undefined;
       c.panelState.service = 'game';
       if (location) {
         c.panelState.leftTab = location.leftTab; c.panelState.centerTab = location.centerTab;
@@ -319,7 +320,7 @@ export class AreaMapController {
       c.beginNavigation();
       const release=this.stageNavigationClose();if(release)c.afterNavigationMount(release);
       if(normalizeWorkspaceRoute(c.workspaceLocation().route).kind!=='area')c.enterWorkspaceRoute({kind:'area',areaId:spot.areaId});
-      if(normalizeWorkspaceRoute(c.workspaceLocation().route).kind==='area'){c.panelState.nextAreaSpotId=spot.id;c.render();}
+      if(normalizeWorkspaceRoute(c.workspaceLocation().route).kind==='area'){c.panelState.nextAreaSpotId=spot.id;c.panelState.nextAreaEnhancementId=undefined;c.render();}
       return;
     }
     const mapSwitch = target.closest<HTMLElement>('[data-area-map-switch]');

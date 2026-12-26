@@ -435,7 +435,7 @@ export interface GameCommands {
   accelerateReplayStoryPresentation(replayId: string, token: string): boolean;
   cancelReplayStory(replayId: string): void;
   useItem(itemId: string): UseItemResult;
-  purchaseEnhancement(enhancementId: string): EnhancementPurchaseResult;
+  purchaseEnhancement(enhancementId: string, source?: 'area' | 'atlas'): EnhancementPurchaseResult;
   removeEnhancement(enhancementId: string): boolean;
   collectSpotResource(spotId: SpotId, functionalityId: string): SpotClickResult;
   unlockSpot(spotId: SpotId, paymentOptionId?: string): SpotActionOutcome<SpotUnlockResult>;

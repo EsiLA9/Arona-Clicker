@@ -439,7 +439,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     catch (error) { console.warn('[AronaClicker] 未通知到其他窗口：', error); }
   }
 
-  async bootAdoptedSession(): Promise<'new' | 'restored' | { kind: 'rebuilt-retired'; previous: DurableHead }> {
+  async bootAdoptedSession(): Promise<'new' | 'restored' | { kind: 'rebuilt-retired'; previous: DurableHead; bundledOnly?: true }> {
     const store = this.adoption;
     if (!store || this.destroyed) throw new Error('采用存储不可用，不能开始正式会话。');
     let saved = await store.read();
@@ -452,11 +452,28 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         throw new Error('上一版采用材料与提交摘要不匹配；原件已保留。');
       }
       const previous = durableHead(saved)!;
-      const result = await this.applyWorkspaceConfigurationInternal(this.packageLibrary.configuration(), true, { source: 'saved' }, previous);
+      const selected = this.packageLibrary.configuration();
+      const rebuild = (draft: PackConfigurationDraft) =>
+        this.applyWorkspaceConfigurationInternal(draft, true, { source: 'saved' }, previous);
+      let result = await rebuild(selected);
+      let bundledOnly = false;
+      // A saved author fork can still contain the retired declarations. Retry only before installation.
+      if (!result.ok && !result.committed && !result.pendingOperationId &&
+          (result.phase === 'build-candidate' || result.phase === 'validate-candidate')) {
+        const defaults = this.packageLibrary.bundledStartupConfiguration();
+        if (defaults.enabledIds.length && (defaults.enabledIds.length !== selected.enabledIds.length ||
+            defaults.enabledIds.some(id => !selected.enabledIds.includes(id)))) {
+          const firstError = result.message;
+          result = await rebuild(defaults);
+          if (!result.ok) throw new Error(firstError + '\n内置组合也未能启动：' + result.message);
+          bundledOnly = true;
+          this.devLog.record('原启用组合无法建局，已切换为默认内置包。', { source: 'save', level: 'info', details: firstError });
+        }
+      }
       if (!result.ok) throw new Error(result.message);
-      this.devLog.record('已用当前数据包建立新局，旧进度及采用材料已归档。',
+      this.devLog.record('开发阶段自动重开：旧存档不兼容，已归档旧进度及采用材料，使用当前数据包建立新局。',
         { source: 'save', level: 'info', details: retired + ' · ' + previous.adoptionId + ' · r' + previous.saveRevision });
-      return { kind: 'rebuilt-retired', previous };
+      return { kind: 'rebuilt-retired', previous, ...(bundledOnly ? { bundledOnly: true as const } : {}) };
     }
     if (!saved) {
       const result = await this.applyWorkspaceConfiguration(this.packageLibrary.configuration(), true, { source: 'saved' });

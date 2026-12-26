@@ -1,3 +1,4 @@
+import {renderOverlayScrollbar,renderOverlayViewport} from '../../interaction/overlay-scrollbar';
 import {renderFieldTripEntry} from './field-trip-entry';
 export {renderFieldTripEntry} from './field-trip-entry';
 import {tripRowLabel,tripWord,tripSkinNames,type TripSkin} from '../../../arona-clicker/contracts/map/field-trip-presentation';
@@ -110,16 +111,16 @@ export function renderFieldTripRun(ctx:UIContext,run:FieldTripRun,includeFlow=tr
   const scene=def?.locations.find(l=>l.id===run.locationId)?.scenes.find(s=>s.id===run.sceneId);
   const limit=scene?.goal.kind!=='end'?scene?.goal.limit:undefined;
   return `<main class="next-area-page trip-page" data-field-trip-page data-trip-run-id="${e(run.runId)}" data-trip-revision="${run.revision}">
-    ${renderNextGameHud(run.locationName,{back:{label:run.status==='inProgress'?'返回入口':'结束本次并返回设施',attrs:'data-trip-return'},minimal:true,extraTools:`<button type="button" class="trip-motion" data-trip-motion-toggle aria-pressed="true">${tripIcon('film')}<span>播片 · 开</span></button>`})}
+    ${renderNextGameHud(run.locationName,{back:{label:run.status==='inProgress'?'返回入口':'结束本次并返回设施',attrs:'data-trip-return data-next-wave-navigation'},minimal:true,extraTools:`<button type="button" class="trip-motion" data-trip-motion-toggle aria-pressed="true">${tripIcon('film')}<span>播片 · 开</span></button>`})}
     <div class="next-area-layout trip-layout">
-      <aside class="next-area-column trip-side" data-next-motion-clip="trip-party" data-map-region-key="party-column"><header class="trip-bar"><strong>同行学生</strong><small>${run.party.length} 人</small></header><div class="trip-side-scroll" data-trip-party data-ui-scroll-key="trip-party">${renderTripActors(ctx,run,'party')}<p class="trip-side-hint">点击 ⇄ 调整站位，仅影响可用牌。拖到 Click 上换普通牌。</p></div></aside>
+      <aside class="next-area-column trip-side" data-next-motion-clip="trip-party" data-map-region-key="party-column"><header class="trip-bar"><strong>同行学生</strong><small>${run.party.length} 人</small></header>${renderOverlayViewport('trip-side-scroll','data-trip-party data-ui-scroll-key="trip-party"',`${renderTripActors(ctx,run,'party')}<p class="trip-side-hint">点击 ⇄ 调整站位，仅影响可用牌。拖到 Click 上换普通牌。</p>`)}</aside>
       <section class="next-area-column trip-center" data-next-motion-clip="trip-flow" data-map-region-key="center-column"><header class="trip-bar trip-objective" data-trip-objective>${tripIcon('chat')}<strong>${e(run.sceneName)}</strong><small>${run.skin&&run.skin!=='standard'?tripSkinNames[run.skin]:'调查通讯'}</small><button type="button" class="trip-withdraw" data-trip-abandon ${run.phase==='won'||run.phase==='lost'?'disabled':''}>撤离</button></header>
         <div class="trip-feed chat-stream" data-trip-flow data-flow-stream-key="${e(run.runId)}" data-ui-scroll-key="trip-flow" role="log" aria-label="调查信息流">${includeFlow?renderTripFlow(ctx,run):''}</div>
         <div class="trip-item-popup" data-trip-items hidden><header>随行物品 <button type="button" data-trip-items-close aria-label="关闭">×</button></header><ul data-trip-item-list>${renderItems(ctx,run)}</ul></div>
         <div class="trip-swap-popup" data-trip-swap hidden></div>
         <div class="trip-controls" data-trip-controls>${runControls(run,branch)}</div>
       </section>
-      <aside class="next-area-column trip-side" data-next-motion-clip="trip-targets" data-map-region-key="opponent-column"><header class="trip-bar"><strong>场景实体</strong></header><div class="trip-side-scroll" data-trip-opponents data-ui-scroll-key="trip-opponents"><div class="trip-scene"><strong>${e(run.sceneName)}</strong><span>第 ${run.round}${limit?' / '+limit:''} 轮 · ${e(run.objective)}</span>${run.skin&&run.skin!=='standard'?'<p class="trip-skin-note">本场仅切换表现，规则及局内数值不变。</p>':''}<div class="trip-tags">${(scene?.themes??[]).map(tag=>`<span>${e(tripWord(run.skin,tag))}</span>`).join('')}</div></div>${renderTripActors(ctx,run,'opponent')}</div></aside>
+      <aside class="next-area-column trip-side" data-next-motion-clip="trip-targets" data-map-region-key="opponent-column"><header class="trip-bar"><strong>场景实体</strong></header>${renderOverlayScrollbar(`<div class="trip-side-scroll overlay-scrollbar__viewport overlay-scrollbar__fill" data-trip-opponents data-ui-scroll-key="trip-opponents"><div class="trip-scene"><strong>${e(run.sceneName)}</strong><span>第 ${run.round}${limit?' / '+limit:''} 轮 · ${e(run.objective)}</span>${run.skin&&run.skin!=='standard'?'<p class="trip-skin-note">本场仅切换表现，规则及局内数值不变。</p>':''}<div class="trip-tags">${(scene?.themes??[]).map(tag=>`<span>${e(tripWord(run.skin,tag))}</span>`).join('')}</div></div>${renderTripActors(ctx,run,'opponent')}</div>`)}</aside>
     </div>
   </main>`;
 }

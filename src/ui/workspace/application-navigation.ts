@@ -133,6 +133,7 @@ export class ApplicationNavigation {
     if (service === 'game') this.port.setTheme(undefined);
     else if (!this.port.nextTheme() && this.port.selector()) this.port.setTheme(this.port.selectorTheme());
     this.port.state.nextAreaSpotId=undefined;
+    this.port.state.nextAreaEnhancementId=undefined;
     this.port.state.service = service;
     this.port.state.workspaceNavigation = createWorkspaceNavigation(route);
     if(this.pendingNavigation)this.pendingNavigation.target=route;

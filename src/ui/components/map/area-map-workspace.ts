@@ -1,3 +1,4 @@
+import {renderOverlayViewport} from '../../interaction/overlay-scrollbar';
 import type { UIContext } from '../../runtime/context';
 import type { PanelState } from '../../workspace/panel-state';
 type AreaNavigationState = Pick<PanelState, 'conversationVariantId' | 'storyGate' | 'storyReplay' | 'workspace' | 'workspaceNavigation' | 'areaMapSession'>;
@@ -87,7 +88,9 @@ export function renderAreaMapSurface(ctx: UIContext, session: AreaMapSession, ne
       </g>
       <text data-area-map-empty x="500" y="350" text-anchor="middle" ${session.view.nodes.length ? 'hidden' : ''}>这张地图暂无可见节点</text>
     </svg>`;
-  const right = `<div class="area-map-detail" data-area-map-detail-scroll data-scroll-owner="content-region"><section data-area-map-detail>${renderAreaMapDetail(ctx, session)}</section></div>`;
+  const detail = `<section data-area-map-detail>${renderAreaMapDetail(ctx, session)}</section>`;
+  const right = next ? renderOverlayViewport('area-map-detail','data-area-map-detail-scroll data-scroll-owner="content-region"',detail)
+    : `<div class="area-map-detail" data-area-map-detail-scroll data-scroll-owner="content-region">${detail}</div>`;
   const actions = `<div class="area-map-actions" data-area-map-actions>
          <button type="button" data-area-map-action="travel"${next?" data-next-wave-navigation":""} data-area-map-travel-node="${esc(selected?.id ?? '')}" data-area-map-id="${esc(session.currentMapId)}" data-area-map-revision="${session.revision}" ${selected?.actionKind === 'attemptAreaTravel' ? '' : 'hidden'} ${selected?.ready && !session.submitting ? '' : 'disabled'}>${areaMapTravelLabel(selected)}</button>
          <p data-area-map-feedback role="status">${esc(session.feedback?.text ?? '')}</p>

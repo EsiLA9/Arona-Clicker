@@ -73,9 +73,7 @@ function click(element:Element|null,action:(event:Event)=>void):void{
 
 export function bindTopBarActions(ctrl:TopbarActionPort,scope:ParentNode=ctrl.root):void{
   const bind=(element:Element|null,action:(event:Event)=>void)=>click(element,event=>{if(element&&ctrl.ownsAction(element))action(event);});
-  for(const [id,surface] of [['#story-editor-launch','story'],['#world-editor-launch','world-editor']] as const){
-    bind(scope.querySelector(id),event=>ctrl.requestEditor(surface,event.currentTarget as Element));
-  }
+  bind(scope.querySelector('#advanced-editor-launch'),event=>ctrl.requestEditor('story',event.currentTarget as Element));
   ctrl.bindDatapack(scope);ctrl.bindRuntimeEditor(scope);
   scope.querySelectorAll<HTMLButtonElement>('[data-service]').forEach(button=>bind(button,()=>{
     const service=button.dataset.service as TopbarService|undefined;

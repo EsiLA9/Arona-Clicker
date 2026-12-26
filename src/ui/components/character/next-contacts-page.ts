@@ -1,3 +1,5 @@
+import {renderOverlayScrollbar,renderOverlayViewport} from '../../interaction/overlay-scrollbar';
+import {profileSky,affectionBadge} from './next-student-banner';
 import { resolveStoryPresentationSession } from '../../workspace/story-presentation-session';
 import type { UIContext } from '../../runtime/context';
 import type { PanelState } from '../../workspace/panel-state';
@@ -19,6 +21,12 @@ export function nextContactBlocked(ctx:UIContext,state:Pick<PanelState,'conversa
 }
 export function nextContactValid(ctx:UIContext,id:string|null|undefined):boolean{
   return !!id&&!!characterFacts(ctx.game,{kind:'variant',id},'owned');
+}
+/** A delivered story may address a student not yet recruited; only its actual output is visible. */
+export function nextContactStoryVisible(ctx:UIContext,id:string):boolean{
+  if(!ctx.game.rosterSystem.getVariant(id))return false;
+  const playback=ctx.game.story.getPlaybackView(id);
+  return !!playback.runId||playback.entries.length>0;
 }
 function avatar(ctx:UIContext,id:string,facts:Facts,part:string,sources:NextAreaModel['sources'],size:number):string{
   const e=ctx.escapeHtml, variant=ctx.game.rosterSystem.getVariant(id);
@@ -44,9 +52,12 @@ export function renderNextContactSummary(ctx:UIContext,selected:string|null,sele
     const variant=ctx.game.rosterSystem.getVariant(selected)!;
     const info=ctx.game.rosterSystem.cultivationOf(ctx.game.state,selected);
     const ownerAttr='data-next-visual-owner-kind="variant" data-next-visual-owner-id="'+e(selected)+'" data-next-visual-owner-host="card"';
-    body='<article class="next-contact-profile" data-next-contact-summary="'+e(selected)+'" data-next-motion-piece="contact-summary:'+e(selected)+'" '+ownerAttr+' data-character-owner="'+e(selected)+'"><div class="next-contact-profile-art">'+avatar(ctx,selected,selectedFacts,'contact-summary-avatar:'+selected,sources,104)+'</div><div class="next-contact-profile-heading"><small>'+e(variant.school)+'</small><h2>'+e(selectedFacts.name)+'</h2></div>'+
-      (info?'<div class="next-contact-profile-stats"><div><span>等级</span><strong>Lv.'+info.level+'</strong></div><div><span>好感</span><strong>Lv.'+info.affectionLevel+'</strong></div><div><span>星级</span><strong>★ '+info.stars+'</strong></div></div>':'')+
-      (selectedFacts.description||variant.description?'<p class="next-contact-bio">'+e(selectedFacts.description??variant.description)+'</p>':'')+'<button class="next-area-small next-contact-inspect" type="button" data-next-character-inspect="'+e(selected)+'"'+(blocked?' disabled':'')+'><span>角色资料 · 培养与装备 ›</span></button></article>';
+    body='<article class="next-contact-profile" data-next-contact-summary="'+e(selected)+'" data-next-motion-piece="contact-summary:'+e(selected)+'" '+ownerAttr+' data-character-owner="'+e(selected)+'"><header class="next-contact-profile-art">'+
+      profileSky+'<h2 class="next-contact-profile-caption">学生资料</h2>'+
+      '<span class="next-contact-portrait">'+avatar(ctx,selected,selectedFacts,'contact-summary-avatar:'+selected,sources,132)+(info?affectionBadge(info.affectionLevel):'')+'</span>'+
+      '<div class="next-contact-profile-heading"><h2>'+e(selectedFacts.name)+'</h2><small>'+e(variant.school)+'</small></div></header>'+
+      (info?'<div class="next-contact-profile-stats"><div><span>等级</span><strong>Lv.'+info.level+'</strong></div><div><span>星级</span><strong>★ '+info.stars+'</strong></div></div>':'')+
+      (selectedFacts.description||variant.description?'<p class="next-contact-bio">'+e(selectedFacts.description??variant.description)+'</p>':'')+'<button class="next-area-small next-contact-inspect" type="button" data-next-wave-navigation data-next-character-inspect="'+e(selected)+'"'+(blocked?' disabled':'')+'><span>角色资料 · 培养与装备 ›</span></button></article>';
   }
   return body;
 }
@@ -54,7 +65,9 @@ export function renderNextContactRegions(ctx:UIContext,state:PanelState,includeC
   const e=ctx.escapeHtml, workspace=state.workspace?.type==='contacts'?state.workspace:undefined;
   const selected=workspace?.selectedVariantId??null, owner=workspace?.conversationVariantId??null;
   const session=resolveStoryPresentationSession(ctx.game,state,owner);
-  const ownerFacts=(!parts||parts.includes('center'))&&includeChat&&owner?characterFacts(ctx.game,{kind:'variant',id:owner},session.kind==='formal'||session.kind==='replay'?'scene':'owned'):undefined;
+  const sceneContact=!!owner&&(session.kind==='formal'||session.kind==='replay'||nextContactStoryVisible(ctx,owner));
+  const ownedOwner=nextContactValid(ctx,owner);
+  const ownerFacts=(!parts||parts.includes('center'))&&includeChat&&owner?characterFacts(ctx.game,{kind:'variant',id:owner},sceneContact?'scene':'owned'):undefined;
   const selectedFacts=(!parts||parts.includes('right'))&&selected?characterFacts(ctx.game,{kind:'variant',id:selected},'owned'):undefined;
   const blocked=nextContactBlocked(ctx,state), wants=(part:NextPagePart)=>!parts||parts.includes(part);
   const model:NextAreaModel={sources:[],overviewAllowed:!blocked,destinations:[],spots:[],stories:[]};
@@ -65,9 +78,9 @@ export function renderNextContactRegions(ctx:UIContext,state:PanelState,includeC
   const rows=wants('left')?groups.map(group=>'<section class="next-contact-group" data-ui-key="school:'+e(group.school)+'"><h3>'+e(group.school)+'</h3><div data-next-contact-rows>'+group.entries.map(({variant,entry,facts})=>{
     return renderNextContactRow(ctx,state,variant,entry,facts,blocked,model.sources);
   }).join('')+'</div></section>').join(''):'';
-  const left=wants('left')?'<div class="next-area-left-scroll next-contacts-left-scroll" data-ui-scroll-key="next-contacts-left" data-next-motion-clip="contacts-left-list"><div class="next-contact-hero">'+hero+'<div><small>学生联络</small><h2>通讯录</h2></div><div class="next-area-corner"><button type="button" class="next-area-small" data-contacts-workspace-leave'+(blocked?' disabled':'')+'><span>'+back+'返回区域</span></button></div></div><div class="next-contact-roster" data-next-contacts-roster>'+ (rows||'<div class="next-contact-empty" data-ui-key="empty">'+mail+'<strong>通讯录暂时为空</strong><p>前往区域中的联络或招募设施，获得新的学生。</p></div>')+'</div><p class="next-contact-blocked" data-next-contact-blocked'+(!blocked?' hidden':'')+'>'+e(blocked)+'</p><details class="next-contact-themes"><summary>主题与外观</summary><div data-next-contact-themes>'+renderContactThemes(ctx)+'</div></details></div>':'';
+  const left=wants('left')?renderOverlayScrollbar('<div class="next-area-left-scroll next-contacts-left-scroll overlay-scrollbar__viewport overlay-scrollbar__fill" data-ui-scroll-key="next-contacts-left" data-next-motion-clip="contacts-left-list"><div class="next-contact-hero">'+hero+'<div><small>学生联络</small><h2>通讯录</h2></div><div class="next-area-corner"><button type="button" class="next-area-small" data-contacts-workspace-leave'+(blocked?' disabled':'')+'><span>'+back+'返回区域</span></button></div></div><div class="next-contact-roster" data-next-contacts-roster>'+ (rows||'<div class="next-contact-empty" data-ui-key="empty">'+mail+'<strong>通讯录暂时为空</strong><p>前往区域中的联络或招募设施，获得新的学生。</p></div>')+'</div><p class="next-contact-blocked" data-next-contact-blocked'+(!blocked?' hidden':'')+'>'+e(blocked)+'</p><details class="next-contact-themes"><summary>主题与外观</summary><div data-next-contact-themes>'+renderContactThemes(ctx)+'</div></details></div>'):'';
   const badge=session.kind==='replay'?'剧情重播':session.kind==='formal'?'正式演出':session.kind==='unavailable'?'演出暂不可用':ownerFacts?'对话空间':'选择学生';
-  const center=wants('center')&&includeChat?'<div class="next-area-chat-title next-contact-thread-title">'+mail+'<strong>'+e(ownerFacts?.name??'私人会话')+'</strong><small data-next-story-session="'+session.kind+'">'+badge+'</small></div><div class="next-contact-thread" data-next-contact-thread="'+e(ownerFacts?owner??'':'')+'">'+(owner&&ownerFacts?renderConversationBody(ctx,owner,session.entries,session.chatTexts,session.sendState,session.sendGate,session.storyGate,session.openingBanner,session.readOnly,session.replayId):'<div class="next-contact-empty next-contact-thread-empty">'+mail+'<strong>'+ (session.kind==='unavailable'?'演出暂不可用':'这里是你的私人会话')+'</strong><p>从左侧选择一名学生，查看交流内容。</p></div>')+'</div>':'';
+  const center=wants('center')&&includeChat?'<div class="next-area-chat-title next-contact-thread-title">'+mail+'<strong>'+e(ownerFacts?.name??'私人会话')+'</strong><small data-next-story-session="'+session.kind+'">'+badge+'</small></div><div class="next-contact-thread" data-next-contact-thread="'+e(ownerFacts?owner??'':'')+'">'+(owner&&ownerFacts?renderConversationBody(ctx,owner,session.entries,session.chatTexts,session.sendState,session.sendGate,session.storyGate,session.openingBanner,session.readOnly||(!ownedOwner&&!session.runId),session.replayId,sceneContact):'<div class="next-contact-empty next-contact-thread-empty">'+mail+'<strong>'+ (session.kind==='unavailable'?'演出暂不可用':'这里是你的私人会话')+'</strong><p>从左侧选择一名学生，查看交流内容。</p></div>')+'</div>':'';
   const body=wants('right')?renderNextContactSummary(ctx,selected,selectedFacts,blocked,model.sources):'';
-  return {model,areaId:ctx.view.currentAreaId??'',title:'通讯录',mode:'contacts' as const,left,center,right:wants('right')?'<header class="next-area-facility-tabs"><strong>学生资料</strong></header><div class="next-area-right-scroll" data-ui-scroll-key="next-contacts-right" data-next-motion-clip="contacts-right-list">'+body+'</div>':''};
+  return {model,areaId:ctx.view.currentAreaId??'',title:'通讯录',mode:'contacts' as const,left,center,right:wants('right')?renderOverlayViewport('next-area-right-scroll','aria-label="学生资料" data-ui-scroll-key="next-contacts-right" data-next-motion-clip="contacts-right-list"',body):''};
 }

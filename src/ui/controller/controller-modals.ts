@@ -3,6 +3,7 @@ import { actualCharges, commerceRejected } from './commerce-feedback';
 import { escapeHtml } from '../presentation/view-format';
 import { renderGachaBody, renderSpotGachaBody } from '../components/character/contacts';
 import { renderEnhancementManager } from '../components/inventory/enhancements';
+import { renderNextEnhancementManager } from '../components/world/next-area-enhancements';
 import type { GameReadModel,GameCommands } from '../../arona-clicker/contracts/runtime/runtime';
 import type { UIContext } from '../runtime/context-contracts';
 import type { ModalOptions,ModalCandidate } from '../interaction/modal';
@@ -130,24 +131,27 @@ export function bindGachaButtons(ctrl: CommercePortalHost, buttons: NodeListOf<H
 }
 
 /** 打开"当前游戏 · 强化管理"弹窗：查看 + 移除已购买的 Enhancement。 */
-export function openEnhancementManager(ctrl: CommercePortalHost): void {
+export function openEnhancementManager(ctrl: CommercePortalHost, decorate?: (panel:HTMLElement)=>void): void {
+  const next=!!ctrl.root.querySelector('[data-next-enhancement-manager]');
+  const current=ctrl.currentSurface();
   const render = () => {
     const modal = ctrl.modal.open({
-      title: '当前游戏 · 强化管理',
-      body: renderEnhancementManager(ctrl.context()),
+      title: next?'强化与生效效果':'当前游戏 · 强化管理',
+      body: next?renderNextEnhancementManager(ctrl.context()):renderEnhancementManager(ctrl.context()),
+      ...(next&&decorate?{mount:({panel,publish}:ModalCandidate)=>{decorate(panel);publish();}}:{}),
       footer: `<button class="primary-button modal-close">关闭</button>`,
       onClose: reason => { if (reason === 'close') ctrl.render(); },
     });
     // 弹窗位于 body（不在 #app 内），此处动态绑定移除按钮
     modal.querySelectorAll<HTMLButtonElement>('[data-remove-enh]').forEach(btn => {
       btn.addEventListener('click', () => {
-        if(btn.disabled||!btn.isConnected)return;
+        if(btn.disabled||!btn.isConnected||!current()||!ctrl.modal.owns(btn))return;
         const enhId = btn.dataset.removeEnh!;
         const removed = ctrl.commands.removeEnhancement(enhId);
         if (removed) {
           ctrl.clearEnhancementFeedback(enhId);
           const enh = ctrl.game.registry.enhancements.get(enhId);
-          ctrl.toast.show(`已移除强化 <b>${enh?.name ?? enhId}</b>`, 'info');
+          ctrl.toast.show(`已移除强化 <b>${escapeHtml(enh?.name ?? enhId)}</b>`, 'info');
         }
         else ctrl.toast.show('无法移除该强化（不可撤回或当前状态已变化）','error');
         render(); // 刷新弹窗内容

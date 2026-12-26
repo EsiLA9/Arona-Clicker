@@ -35,6 +35,8 @@ export interface WorkspaceLocation {
   selectedVariantId: string | null;
   conversationVariantId: string | null;
   nextAreaSpotId?: string;
+  /** Area entered through a facility while the center was still the chat flow. */
+  areaSpotFromFlow?: boolean;
   nextAreaEnhancementId?: string;
   areaReturn?: WorkspaceLocation;
   contactsReturn?: WorkspaceLocation;
@@ -44,6 +46,10 @@ export interface WorkspaceLocation {
 export interface WorkspaceNavigationState {
   current: WorkspaceRoute;
   returnTo?: WorkspaceLocation;
+}
+
+export function areaSpotReturnsToFlow(navigation: WorkspaceNavigationState | undefined): boolean {
+  return navigation?.current.kind === 'area' && navigation.returnTo?.areaSpotFromFlow === true;
 }
 
 export function routeForService(service: string | undefined): WorkspaceRoute {

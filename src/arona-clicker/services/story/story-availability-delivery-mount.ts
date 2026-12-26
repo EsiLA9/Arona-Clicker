@@ -1,4 +1,4 @@
-import { availableInInit, completedEntry, completedSettlementStory } from './story-entry-facts';
+import { availableInInit, availabilityDeliverySource, completedEntry, completedSettlementStory } from './story-entry-facts';
 import type { Registry } from '../../../data-services/registry/registry';
 import { ConditionSystem } from '../../../engine/expression/condition-system';
 import { EventBus } from '../../../engine/core/event-bus';
@@ -56,7 +56,7 @@ export class StoryAvailabilityDeliveryMount {
       if (entry.triggerCondition && !this.conditionSystem.evaluateGroup(entry.triggerCondition, state)) continue;
       if (state.areaStoryDeliveries?.some(delivery => delivery.entryId === entry.id)) continue;
 
-      this.createDelivery(entry.id, areaId, `story-availability:${entry.id}`);
+      this.createDelivery(entry.id, areaId, availabilityDeliverySource(entry.id));
     }
   }
 }

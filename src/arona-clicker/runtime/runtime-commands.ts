@@ -177,7 +177,7 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     accelerateReplayStoryPresentation: (replayId, token) => game.story.accelerateReplayStoryPresentation(replayId, token),
     cancelReplayStory: replayId => game.story.cancelReplayStory(replayId),
     useItem: itemId => game.items.useItem(itemId),
-    purchaseEnhancement: enhancementId => game.enhancements.purchaseEnhancement(enhancementId),
+    purchaseEnhancement: (enhancementId, source) => game.enhancements.purchaseEnhancement(enhancementId, source),
     removeEnhancement: enhancementId => game.enhancements.removeEnhancement(enhancementId),
     unlockSpot: (spotId, paymentOptionId) => hostAvailable() ? game.spot.unlockSpot(spotId, paymentOptionId) : rejected('unavailable', 'HostUnavailable'),
     upgradeSpot: (spotId, paymentOptionId) => {

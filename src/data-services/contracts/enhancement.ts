@@ -2,7 +2,7 @@ import type { TagPath } from '../../engine/core/tag';
 import type { ExtraCompound } from '../../engine/types/extra';
 import type { Condition, ConditionGroup, Effect } from '../../engine/types/expression';
 import type { ThemeDef } from '../../engine/types/theme';
-import type { AreaId, EnhancementId, InitId } from '../../engine/types/ids';
+import type { AreaId, EnhancementId, SpotId } from '../../engine/types/ids';
 import type { RevealTarget, RevealTrigger } from '../../engine/types/reveal';
 import type { ResourceAmount } from './common';
 import type { AffectorPackRef } from '../../engine/types/trigger';
@@ -11,7 +11,8 @@ import type { EntityPresentationDef } from './entity-presentation';
 
 export type EnhancementAttachment =
   | { kind: 'area'; areaId: AreaId }
-  | { kind: 'init'; initId: InitId }
+  | { kind: 'spot'; spotId: SpotId }
+  /** Explicit atlas node with account-wide ownership. */
   | { kind: 'global' };
 
 export interface EnhancementDef {
@@ -23,7 +24,7 @@ export interface EnhancementDef {
   maxStacks?: number;
   price?: ResourceAmount[];
   tags?: TagPath[];
-  attachment?: EnhancementAttachment;
+  attachment: EnhancementAttachment;
   irreversible?: boolean;
   /** @label 选择页主题 */
   theme?: ThemeDef;

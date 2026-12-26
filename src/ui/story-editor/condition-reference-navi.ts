@@ -27,7 +27,7 @@ export function conditionReferenceChoices(ctx: UIContext, state: StoryEditorStat
       const enhancement = registry.enhancements.get(row.value);
       const attachment = enhancement?.attachment;
       initIds = !attachment ? null : attachment.kind === 'area' ? areaScope(attachment.areaId)
-        : attachment.kind === 'init' ? [attachment.initId] : [];
+        : attachment.kind === 'spot' ? areaScope(registry.spots.get(attachment.spotId)?.areaId ?? '') : [];
       description = enhancement?.description;
     } else if (kind === 'variant') {
       const variant = registry.characterVariants.get(row.value);

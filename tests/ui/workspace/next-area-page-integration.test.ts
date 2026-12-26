@@ -19,9 +19,10 @@ const rooftop='base:area:schale_rooftop';
 const printer='base:spot:credit_printer';
 const archive='base:spot:archive';
 
-function setup(locked=false,withTrip=false) {
+function setup(locked=false,withTrip=false,configure?:(pack:typeof defaultDatapack)=>void) {
   const game=new GameInstance();
   const pack=structuredClone(defaultDatapack);
+  configure?.(pack);
   if(locked)pack.areas.find(a=>a.id===library)!.enterCondition=and(cond('resource','base:resource:credit','>=',1000000));
   game.init(withTrip?[pack,structuredClone(gameplayBMapDatapack)]:[pack]);
   game.inits.startNewGame('base:init:schale_office');
@@ -91,10 +92,15 @@ describe('Next area page actual mounted controller',()=>{
       click('[data-area-workspace-leave]');
       expect(route()).toEqual({kind:'game'});
       expect(page('chat').querySelectorAll('[data-send]')).toHaveLength(1);
-      click('[data-next-area-right] [data-next-spot-focus="'+printer+'"]');
+      click('[data-next-area-right] [data-ui-key="spot:'+printer+'"]');
       expect(route()).toEqual({kind:'area',areaId:main});
       expect(ui.panelState.nextAreaSpotId).toBe(printer);
       expect(page('area').querySelector('.next-area-spot-detail')).not.toBeNull();
+      expect(query('[data-next-area-back]').getAttribute('aria-label')).toBe('回聊天');
+      click('[data-next-area-back]');
+      expect(route()).toEqual({kind:'game'});
+      expect(ui.panelState.nextAreaSpotId).toBeUndefined();
+      expect(page('chat').querySelectorAll('[data-send]')).toHaveLength(1);
     } finally{clean();}
   });
 
@@ -232,11 +238,8 @@ describe('Next area page actual mounted controller',()=>{
       locked.click();
       expect(travel).not.toHaveBeenCalled();
       travel.mockRestore();
-      click('[data-next-legacy-tool="log"]');
-      expect(ui.gamePagePreference).toBe('next');
-      expect(ui.gamePageRenderer).toBe('legacy');
-      expect(host.querySelector('[data-next-area-page]')).toBeNull();
-      click('[data-column-action="activity:chat"]');
+      expect(host.querySelector('[data-next-legacy-tool="log"],.log-panel')).toBeNull();
+      expect(ui.gamePageRenderer).toBe('next');
       page('chat');
       click('[data-area-workspace-open]');
       page('area');
@@ -300,7 +303,7 @@ describe('Next area page actual mounted controller',()=>{
       expect(route()).toEqual({kind:'area',areaId:main});
       expect(ui.panelState.nextAreaSpotId).toBe(printer);
       page('area');
-      click('[data-next-spot-back]');click('[data-area-workspace-leave]');page('chat');
+      click('[data-next-spot-back]');page('chat');
       ui.areaMaps.openCollected(book);
       expect(query('[data-next-area-map-page]')).not.toBeNull();
       click('[data-area-map-action="close"]');page('chat');
@@ -365,8 +368,19 @@ describe('Next area page actual mounted controller',()=>{
       expect(page('chat')).toBe(root);
       expect(query('.chat-stream')).toBe(flow);
       expect(query('[data-next-area-right-scroll]')).toBe(right);
-      click('[data-next-enhancement-open="'+id+'"]');
+      const row=query('[data-next-enhancement-row="'+id+'"]');
       const purchase=query<HTMLButtonElement>('[data-purchase-enh="'+id+'"]');
+      expect(purchase.closest('article')).toBe(row);
+      expect(row.querySelector('[data-next-enhancement-open]')?.contains(purchase)).toBe(false);
+      expect(host.querySelector('[data-next-enhancement-detail="'+id+'"]')).toBeNull();
+      row.click();
+      expect(route()).toEqual({kind:'area',areaId:main});
+      expect(page('area')).toBe(root);
+      expect(query('[data-next-enhancement-row="'+id+'"]')).toBe(row);
+      expect(row.querySelector('[data-next-enhancement-open]')?.getAttribute('aria-pressed')).toBe('true');
+      expect(row.querySelector('[data-next-enhancement-detail]')).toBeNull();
+      expect(query('[data-next-area-center] [data-next-enhancement-detail="'+id+'"]')).toBeTruthy();
+      expect(query('[data-next-image-part="enhancement-detail:'+id+'"]')).toBeTruthy();
       expect(purchase.disabled).toBe(true);
       expect(query('.next-area-enhancement-detail').textContent).toContain('余额不足');
       expect(query('.next-area-enhancement-detail').textContent).toContain('还差');
@@ -375,7 +389,7 @@ describe('Next area page actual mounted controller',()=>{
       const consumed=game.statsService.getSnapshot().global.consumed[resource]??0;
       game.mutations.changeResource(resource,200,'adjustment');
       ui.refreshLight();
-      expect(query('[data-purchase-enh="'+id+'"]')).toBe(purchase);
+      expect(query('[data-next-area-right] [data-purchase-enh="'+id+'"]')).toBe(purchase);
       expect(purchase.disabled).toBe(false);
       expect(game.getEnhancementPurchaseQuote(id)?.payable).toBe(true);
       const spy=vi.spyOn(game.enhancements,'purchaseEnhancement');
@@ -390,16 +404,22 @@ describe('Next area page actual mounted controller',()=>{
       expect(ui.modal.isOpen()).toBe(true);
       expect(document.querySelector('.app-modal')?.textContent).toContain('财政系统升级');
       document.querySelector<HTMLButtonElement>('.app-modal .modal-close')!.click();
-      expect(page('chat')).toBe(root);
+      expect(page('area')).toBe(root);
       right.scrollTop=32;
       click('[data-next-area-right-tab="spot"]');
       expect(query('[data-next-area-right-scroll]').scrollTop).toBe(57);
+      expect(ui.panelState.nextAreaEnhancementId).toBe(id);
+      expect(query('[data-next-area-center] [data-next-enhancement-detail]')).toBeTruthy();
+      expect(query('[data-next-area-back]').getAttribute('aria-label')).toBe('回聊天');
+      click('[data-next-area-back]');
+      expect(page('chat')).toBe(root);
+      expect(ui.panelState.nextAreaEnhancementId).toBeUndefined();
       click('[data-area-workspace-open]');
       const gallery=query<HTMLButtonElement>('.next-area-spot-gallery [data-next-spot-focus="'+printer+'"]');
       const illustration=gallery.querySelector('[data-next-image-part="spot-gallery:'+printer+'"]');
       expect(illustration).not.toBeNull();
       const balance=game.getView().resources[resource];
-      gallery.click();
+      gallery.closest<HTMLElement>('article')!.click();
       expect(game.getView().resources[resource]).toBe(balance);
       expect(ui.panelState.nextAreaSpotId).toBe(printer);
       expect(query('.next-area-spot-detail').textContent).toContain('成长与费用');
@@ -419,8 +439,61 @@ describe('Next area page actual mounted controller',()=>{
       expect(query('.next-area-spot-detail').dataset.nextDetailId).toBe(printer);
       click('[data-next-spot-back]');
       expect(query('.next-area-spot-gallery [data-next-spot-focus="'+printer+'"]')).not.toBeNull();
+      const again=query('[data-next-enhancement-row="'+id+'"]');
+      again.click();
+      expect(ui.panelState.nextAreaSpotId).toBeUndefined();
+      expect(ui.panelState.nextAreaEnhancementId).toBe(id);
+      expect(query('[data-next-area-back]').getAttribute('aria-label')).toBe('返回区域');
+      expect(query('[data-next-enhancement-row="'+id+'"]')).toBe(again);
+      click('[data-next-area-back]');
+      expect(query('.next-area-spot-gallery')).toBeTruthy();
     }finally{clean();}
   });
+});
+it('AreaHero quick requests use actual attachment, current quotes and commands, and never change the focus',()=>{
+  const enhancement='base:enhancement:training_program',hidden='base:enhancement:combat_drone',credit='base:resource:credit';
+  const {game,ui,host,query,click,route,page,clean}=setup(false,false,pack=>{
+    pack.enhancements.find(row=>row.id===enhancement)!.attachment={kind:'spot',spotId:printer};
+    const unrevealed=pack.enhancements.find(row=>row.id===hidden)!;
+    unrevealed.attachment={kind:'spot',spotId:printer};
+    unrevealed.revealTriggers=[{reveal:'existence',condition:and(cond('resource',credit,'>=',50_000))}];
+  });
+  try {
+    const ledger='[data-next-area-right] [data-ui-key="spot:'+printer+'"]';
+    const gallery='[data-next-area-center] [data-ui-key="gallery:'+printer+'"]';
+    const price=' [data-upgrade="'+printer+'"]',request=' [data-purchase-enh="'+enhancement+'"]';
+    const level=game.state.spotLevels[printer],spent=game.statsService.getSnapshot().global.consumed[credit]??0;
+    game.mutations.changeResource(credit,600,'adjustment');ui.refreshLight();
+    // Actual inner command from the flow does not accidentally focus the card.
+    click(ledger+price);
+    expect(game.state.spotLevels[printer]).toBe(level+1);
+    expect(route()).toEqual({kind:'game'});
+    expect(ui.panelState.nextAreaSpotId).toBeUndefined();
+    click('[data-area-workspace-open]');
+    expect(query(gallery+request).textContent).toContain('训练计划');
+    expect(query(gallery+request).textContent).toContain('120');
+    expect(host.querySelector(gallery+' [data-purchase-enh="'+hidden+'"]')).toBeNull();
+    expect(host.querySelector(gallery+' [data-purchase-enh="base:enhancement:credit_system"]')).toBeNull();
+    expect(query(gallery+price).closest('button')?.querySelector('button')).toBeNull();
+    const shell=page('area'),buy=query<HTMLButtonElement>(gallery+request);
+    const purchase=vi.spyOn(game.enhancements,'purchaseEnhancement');
+    click(gallery+price);
+    expect(game.state.spotLevels[printer]).toBe(level+2);
+    expect(ui.panelState.nextAreaSpotId).toBeUndefined();
+    expect(page('area')).toBe(shell);
+    query<HTMLButtonElement>(gallery+request).click();
+    expect(purchase).toHaveBeenCalledTimes(1);
+    expect(game.state.unlockedEnhancements).toContain(enhancement);
+    expect(game.statsService.getSnapshot().global.consumed[credit]-spent).toBe(100+200+120);
+    expect(host.querySelector(gallery+request)).toBeNull();
+    buy.click();
+    expect(purchase).toHaveBeenCalledTimes(1);
+    expect(ui.panelState.nextAreaSpotId).toBeUndefined();
+    click(ledger+' [data-next-spot-focus]');
+    expect(query('[data-next-area-back]').getAttribute('aria-label')).toBe('返回区域');
+    click('[data-next-area-back]');
+    expect(query(gallery)).toBeTruthy();
+  } finally {vi.restoreAllMocks();clean();}
 });
 describe('workspace navigation veto',()=>{
   it.each(['contacts','story','map-entry','character','select-contact'] as const)(
@@ -641,4 +714,139 @@ it('a failed return from a temporary service keeps its source and can retry',()=
   expect(ui.committedWorkspaceRoute()).toEqual({kind:'game'});
   expect(query('[data-next-area-page]')).toBeTruthy();
  }finally{registry.game=original;clean();}
+});
+
+
+const spotOfferId='base:activestory:spot_offer_probe';
+const areaOfferId='base:activestory:area_offer_probe';
+const offerSpotId='base:spot:story_offer_probe';
+function addAreaOffers(pack: typeof defaultDatapack) {
+  pack.spots.push({id:offerSpotId,areaId:main,name:'故事值班亭',description:'在此接取故事',tags:[['office']],purchaseOptions:[],maxLevel:1,
+    revealTriggers:[{reveal:'utility',condition:and(cond('resource','base:resource:credit','>=',50_000))}]});
+  for(const [entryId,spotId,title] of [[spotOfferId,offerSpotId,'设施邀约'],[areaOfferId,undefined,'区域邀约']] as const) {
+    const storyId=entryId.replace(':activestory:',':story:');
+    pack.stories.push({id:storyId,name:title,startContext:{type:'area',areaId:main},stages:{intro:{advance:'input'}},nodes:[
+      {id:'greeting',type:'talklet',stageId:'intro',content:{kind:'narration',text:title}},
+      {id:'ack',type:'click',stageId:'intro',interaction:{kind:'button',text:'继续'}},
+    ]});
+    pack.activeStories.push({id:entryId,storyId,availableInits:['base:init:schale_office'],triggerCondition:and(),
+      activation:{kind:'active',fallback:{kind:'fixed-area',areaId:main,...(spotId?{spotId}:{})}}});
+  }
+}
+
+it('places an actual available fallback StoryEntry only at its revealed Spot, retaining ordinary Area offers and the same command',()=>{
+  const {game,ui,host,query,click,route,clean}=setup(false,false,addAreaOffers);
+  try {
+    expect(game.state.areaStoryDeliveries?.some(delivery=>delivery.entryId===spotOfferId&&delivery.status==='pending')).toBe(true);
+    expect(game.storyService.getAreaStoryDeliveries(main).some(offer=>offer.entryId===spotOfferId)).toBe(false);
+    expect(ui.commands.acceptAreaStoryDelivery(spotOfferId,main)).toMatchObject({success:false,error:'AreaDeliveryUnavailable'});
+    click('[data-area-workspace-open]');
+    expect(host.querySelector('[data-area-story-entry="'+spotOfferId+'"]')).toBeNull();
+    expect(query('[data-area-story-entry="'+areaOfferId+'"]').hasAttribute('data-area-story-spot')).toBe(false);
+    game.mutations.changeResource('base:resource:credit',50_000);
+    ui.refreshPanels(['left','center','right']);ui.render();
+    expect(game.storyService.getAreaStoryDeliveries(main)).toEqual(expect.arrayContaining([expect.objectContaining({entryId:spotOfferId,spotId:offerSpotId})]));
+    const card=query('.next-area-gallery-card[data-ui-key="gallery:'+offerSpotId+'"]');
+    const galleryStory=query<HTMLButtonElement>('[data-area-story-entry="'+spotOfferId+'"]');
+    expect(galleryStory.closest('.next-area-gallery-card')).toBe(card);
+    expect(host.querySelectorAll('[data-area-story-entry="'+spotOfferId+'"]')).toHaveLength(1);
+    click('.next-area-gallery-card[data-ui-key="gallery:'+offerSpotId+'"] [data-next-spot-focus]');
+    const detailStory=query<HTMLButtonElement>('.next-area-spot-detail [data-area-story-entry="'+spotOfferId+'"]');
+    expect(detailStory.dataset.areaStorySpot).toBe(offerSpotId);
+    const accept=vi.spyOn(game.storyService,'acceptAreaStoryDelivery');
+    galleryStory.click();
+    expect(accept).not.toHaveBeenCalled();
+    detailStory.click();
+    ui.flushUIUpdates();
+    expect(accept).toHaveBeenCalledTimes(1);expect(accept).toHaveBeenCalledWith(spotOfferId,main);
+    expect(game.storyService.getCurrentStoryId(null)).toBe(spotOfferId);
+    expect(route().kind).toBe('game');
+    expect(host.querySelector('[data-send]')).not.toBeNull();
+    detailStory.click();
+    expect(accept).toHaveBeenCalledTimes(1);
+  } finally {clean();}
+});
+
+it('rejects a fallback Spot that does not belong to its declared Area during actual content organization',()=>{
+  const game=new GameInstance(),pack=structuredClone(defaultDatapack);
+  try {
+    addAreaOffers(pack);
+    const entry=pack.activeStories.find(row=>row.id===spotOfferId)!;
+    entry.activation={kind:'active',fallback:{kind:'fixed-area',areaId:main,spotId:archive}};
+    expect(()=>game.init([pack])).toThrow(/fallback\.spotId.*必须属于接取地区/);
+  }finally{game.dispose();}
+});
+
+
+it('routes the HUD students to Next Contacts and omits duplicate Legacy tools',()=>{
+  const {ui,host,click,route,clean}=setup();
+  try{
+    expect(host.querySelector('[data-next-legacy-tool]')).toBeNull();
+    click('[data-next-hud-menu-toggle]');
+    click('[data-next-hud-menu] [data-workspace-navigation="contacts"]');
+    expect(route().kind).toBe('contacts');
+    expect(ui.gamePageRenderer).toBe('next');
+    expect(host.querySelector('[data-next-area-mode="contacts"]')).toBeTruthy();
+    click('[data-contacts-workspace-leave]');
+    click('[data-area-workspace-open]');
+    expect(host.querySelector('.next-area-appearances')).toBeNull();
+    click('[data-area-workspace-leave]');
+    ui.requestThemePipeline(false);
+    click('[data-column-action="tools:other"]');
+    expect(ui.gamePageRenderer).toBe('legacy');
+    ui.requestThemePipeline(true);
+    expect(ui.gamePageRenderer).toBe('next');
+    expect(ui.panelState.rightTab).toBe('enh');
+  }finally{clean();}
+});
+
+it('only displays Area appearance choices if declared and usable, applying the actual selection',()=>{
+  const {game,ui,host,click,query,clean}=setup(false,false,pack=>{
+    const area=pack.areas.find(a=>a.id===main)!;
+    area.presentation={default:{name:area.name,description:area.description},additions:[
+      {id:'festive',label:'节日布置',override:{name:'节日办公室'}},
+      {id:'locked',label:'隐藏布置',override:{name:'未解锁的秘密'},availableWhen:and(cond('resource','base:resource:credit','>=',1000000))}
+    ]};
+    pack.themeDesigns??=[];
+    pack.themeDesigns.push({id:'base:themedesign:area_probe',name:'薄荷场景',entityKey:'area:'+main,theme:{tokens:{primary:'#17a890'}}});
+  });
+  try{
+    click('[data-area-workspace-open]');
+    expect(query('.next-area-appearances').textContent).toContain('节日布置');
+    expect(query('.next-area-appearances').textContent).not.toContain('未解锁的秘密');
+    expect(query('.next-area-appearances').querySelector('[data-entity-theme-select]')).toBeNull();
+    const options=Array.from(host.querySelectorAll<HTMLButtonElement>('.next-area-appearances [data-entity-presentation-select]'));
+    options.find(b=>b.textContent?.includes('节日布置'))!.click();
+    ui.render();
+    expect(game.state.entityPresentationSelections?.[`area:${main}`]).toBe('festive');
+    expect(query('.next-area-mast-caption h2').textContent).toBe('节日办公室');
+    expect(game.colorSystem.tryUnlockDesign('area:'+main,'base:themedesign:area_probe')).toBe('unlocked');
+    ui.render();
+    expect(query('.next-area-appearances').textContent).toContain('薄荷场景');
+    const theme=Array.from(host.querySelectorAll<HTMLButtonElement>('.next-area-appearances [data-entity-theme-select]'));
+    theme.find(b=>JSON.parse(b.dataset.entityThemeSelect!).slot===null)!.click();
+    expect(game.state.entityThemeSlots?.['area:'+main]?.kind).not.toBe('design');
+    expect(ui.gamePageRenderer).toBe('next');
+  }finally{clean();}
+});
+
+it.each([false,true])('delivers a located owner StoryEntry into the real Next conversation (quick=%s)',(quick)=>{
+  const owner='Mika';
+  const {game,ui,host,click,query,route,clean}=setup(false,false,pack=>{
+    addAreaOffers(pack);pack.activeStories.find(row=>row.id===areaOfferId)!.owner=owner;
+  });
+  try{
+    expect(game.storyService.getAreaStoryDeliveries(main)).toContainEqual(expect.objectContaining({entryId:areaOfferId,owner}));
+    expect(game.rosterSystem.isOwned(game.state,owner)).toBe(false);
+    if(!quick)click('[data-area-workspace-open]');
+    click((quick?'[data-area-story-quick-enter="':'[data-area-story-accept="')+areaOfferId+'"]');
+    ui.flushUIUpdates();
+    expect(game.storyService.getCurrentStoryId(owner)).toBe(areaOfferId);
+    expect(route().kind).toBe('contacts');
+    expect(ui.gamePageRenderer).toBe('next');
+    expect(query('[data-next-contact-thread]').getAttribute('data-next-contact-thread')).toBe(owner);
+    expect(query('[data-next-contact-thread] [data-send]')).toBeTruthy();
+    expect(host.querySelector('[data-next-character-inspect="'+owner+'"]')).toBeNull();
+    expect(host.querySelector('[data-select-variant="'+owner+'"]')).toBeNull();
+  }finally{clean();}
 });

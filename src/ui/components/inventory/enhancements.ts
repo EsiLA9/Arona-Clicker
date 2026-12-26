@@ -1,3 +1,4 @@
+import { enhancementAtArea } from '../../../arona-clicker/services/progression/enhancement-location';
 import { hostIntentAttributes } from '../../presentation/host-visual-intent';
 import { cardPicture } from '../presentation/card-picture';
 import { UIContext } from '../../runtime/context';
@@ -33,23 +34,19 @@ export function enhMultiplierLabel(ctx: UIContext, enh: EnhancementDef): string 
 /** 挂靠展示文案（管理弹窗内"查看"用）。 */
 function attachLabel(ctx: UIContext, enh: EnhancementDef): string {
   const att = enh.attachment;
-  if (!att) return '贯穿游戏';
+  if (!att) return '未指定归属';
   switch (att.kind) {
     case 'area': return `挂靠：${ctx.nameOf('area', att.areaId)}`;
-    case 'init': return `挂靠：${ctx.nameOf('init', att.initId)}`;
-    case 'global': return '贯穿游戏';
+    case 'spot': return `挂靠：${ctx.nameOf('spot', att.spotId)}`;
+    case 'global': return '星图';
   }
 }
 
 /** 信息揭示占位。 */
 const HIDDEN_TEXT = '???';
 
-function enhancementVisibleHere(ctx: UIContext, enh: EnhancementDef): boolean {
-  const att = enh.attachment;
-  if (att?.kind === 'global') return false;
-  if (!att) return true;
-  if (att.kind === 'init') return ctx.view.activeInit === att.initId;
-  return ctx.view.currentAreaId === att.areaId;
+export function enhancementVisibleHere(ctx: UIContext, enh: EnhancementDef): boolean {
+  return enhancementAtArea(enh.attachment, ctx.view.currentAreaId, ctx.game.registry.spots, ctx.view.visibility.spots);
 }
 
 /** 当前右侧强化面板中可作为独立元素更新的卡片集合。 */

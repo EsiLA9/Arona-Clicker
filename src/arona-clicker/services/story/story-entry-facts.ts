@@ -5,6 +5,9 @@ export function availableInInit(entry: Pick<StoryEntryDef, 'availableInits'>, in
   return entry.availableInits.length === 0 || entry.availableInits.includes(initId);
 }
 
+/** Stable source of the explicitly configured availability offer. */
+export const availabilityDeliverySource = (entryId: string): string => 'story-availability:' + entryId;
+
 /** Entry completion and settlement-story completion are different facts. */
 export function completedEntry(state: Pick<PlayerState, 'storyLog'>, entryId: string): boolean {
   return state.storyLog.some(row => row.entryId === entryId);

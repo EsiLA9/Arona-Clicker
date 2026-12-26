@@ -18,7 +18,7 @@ async function fixture() {
     items: [{ id: itemId, name: '包裹', description: '合并验收测试', maxStack: 5, rarity: 'common', type: 'consumable',
       useEffects: effects, pickupEffects: effects }],
     enhancements: [...(datapack.enhancements ?? []), {
-      id: enhId, name: '包裹强化', description: '合并验收测试', autoApply: true, effects, price: [
+      id: enhId, attachment: { kind: 'area', areaId: 'area-map-demo:area:a' }, name: '包裹强化', description: '合并验收测试', autoApply: true, effects, price: [
         { resourceId: credit, amount: 10 }, { resourceId: credit, amount: 10 },
       ],
     }],

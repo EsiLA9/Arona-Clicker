@@ -15,5 +15,12 @@ export function retiredGameplayIssue(dp: Datapack): string | undefined {
       return `Spot "${spot.id}" functionalities[${index}].kind 已退役：${fn.kind}`;
     }
   }
+  // Older base@1.0.3 snapshots allowed implicit purchase everywhere or an Init host.
+  for (const enhancement of dp.enhancements ?? []) {
+    const host: { kind?: string } | undefined = enhancement.attachment;
+    if (host === undefined || host?.kind === 'init') {
+      return `Enhancement "${enhancement.id}" attachment 已退役：${host ? 'Init 归属' : '未指定归属'}，请指定星图、Area 或 Spot`;
+    }
+  }
   return undefined;
 }

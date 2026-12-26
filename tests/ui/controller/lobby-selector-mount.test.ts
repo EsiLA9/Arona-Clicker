@@ -73,6 +73,15 @@ it('retains the real atlas while viewing a world line, and only confirms entry e
   ui.selectorPage.select({kind:'init',entityId:id});
   const graph=ui.root.querySelector('[data-selector-graph-viewport]');
   expect(graph).not.toBeNull();
+  const toggle=button(ui,'[data-selector-workbench-toggle]');
+  const icon=toggle.querySelector('svg');
+  expect(icon).not.toBeNull();
+  toggle.click();
+  expect(toggle.getAttribute('aria-label')).toBe('展开详情');
+  expect(ui.root.querySelector('[data-selector-workbench]')?.hasAttribute('hidden')).toBe(true);
+  toggle.click();
+  expect(toggle.getAttribute('aria-label')).toBe('收起详情');
+  expect(toggle.querySelector('svg')).toBe(icon);
   button(ui,purchase).click();
   button(ui,view).click();
   expect(ui.root.querySelector('[data-next-selector-page]')?.getAttribute('data-next-selector-mode')).toBe('overview');

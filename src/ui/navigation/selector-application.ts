@@ -192,7 +192,7 @@ export function bindGlobalEnhancementDetailActions(ctrl: SelectorApplicationPort
       if (button.disabled || !button.isConnected) return;
       const enhId = button.dataset.globalEnhPurchase!;
       const surface = ctrl.getCurrentSurfaceToken();
-      const result = ctrl.commands.purchaseEnhancement(enhId);
+      const result = ctrl.commands.purchaseEnhancement(enhId, 'atlas');
       if (!ctrl.isSurfaceCurrent(surface)) return;
       if (result.status !== 'committed') {
         ctrl.toast.show(result.status === 'indeterminate' ? '无法确认购买结果，请重新打开游戏核对。'

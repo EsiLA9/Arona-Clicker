@@ -25,7 +25,7 @@ export function renderMapEntryFunctions(
         : anotherRun ? '另一次调查正在进行。' : '选择学生，开始调查。';
     const state = enabled ? 'inactive' : 'disabled';
     const binding = `data-map-entry-spot="${ctx.escapeHtml(spotId)}" data-map-entry-functionality="${ctx.escapeHtml(fn.id)}" data-map-entry-map-id="${ctx.escapeHtml(mapId)}"`;
-    const action = `data-map-entry-open="${ctx.escapeHtml(mapId)}"`;
+    const action = `data-map-entry-open="${ctx.escapeHtml(mapId)}"${ctx.next?' data-next-wave-navigation':''}`;
     const authoredLabel = fn.mapEntryLabel?.trim() ?? '';
     const label = authoredLabel && enabled
       ? authoredLabel

@@ -74,7 +74,7 @@ export function restoreNextReturnSource(state:NavigationState,source:NextReturnS
   state.workspaceNavigation=isInvalid?createWorkspaceNavigation(valid):source.navigation;
   restorePosition(state,location);
   state.nextAreaSpotId=valid.kind==='area'?location.nextAreaSpotId:undefined;
-  state.nextAreaEnhancementId=location.nextAreaEnhancementId;
+  state.nextAreaEnhancementId=valid.kind==='area'?location.nextAreaEnhancementId:undefined;
   return {valid,isInvalid};
 }
 export function returnFromRoute(state:NavigationState,navigation:WorkspaceNavigationState):WorkspaceRoute {
@@ -95,6 +95,7 @@ export function returnFromAreaWorkspace(state:NavigationState,changedAreaId:stri
   const navigation=state.workspaceNavigation??createWorkspaceNavigation(currentWorkspaceRoute(state));
   if(navigation.current.kind!=='area'||changedAreaId&&changedAreaId===navigation.current.areaId)return false;
   state.nextAreaSpotId=undefined;
+  state.nextAreaEnhancementId=undefined;
   const location=navigation.returnTo,target=normalizeWorkspaceRoute(location?.route??{kind:'game'});
   state.workspace=undefined;
   state.service=target.kind==='service'?target.page:'game';
@@ -163,7 +164,7 @@ export function restoreClosedWorkspace(state:NavigationState,workspace:NonNullab
       state.service = targetRoute.kind === 'service' ? targetRoute.page : 'game';
       state.workspaceNavigation = createWorkspaceNavigation(targetRoute,targetRoute.kind==='area'?returnContext.areaReturn:undefined);
       state.nextAreaSpotId=targetRoute.kind==='area'?returnContext.nextAreaSpotId:undefined;
-      state.nextAreaEnhancementId=returnContext.nextAreaEnhancementId;
+      state.nextAreaEnhancementId=targetRoute.kind==='area'?returnContext.nextAreaEnhancementId:undefined;
     }
     state.storyGate = null;
     return targetRoute;

@@ -1,7 +1,7 @@
 import type { TagPath } from '../../engine/core/tag';
 import type { ExtraCompound } from '../../engine/types/extra';
 import type { Condition, ConditionGroup, Effect } from '../../engine/types/expression';
-import type { AreaId, InitId, StoryEntryId, StoryId } from '../../engine/types/ids';
+import type { AreaId, InitId, SpotId, StoryEntryId, StoryId } from '../../engine/types/ids';
 import type { RevealTrigger } from '../../engine/types/reveal';
 import type { TriggerEventDef } from '../../engine/types/trigger';
 import type { StoryEntryDirectoryPlacement } from './story-directory';
@@ -54,7 +54,11 @@ export interface StoryEntryCatalog {
 /** 主动入口；fallback 只投放可接取入口，不自动开播或旅行。 */
 export interface ActiveStoryActivation {
   kind: 'active';
-  fallback?: { kind: 'current-area' } | { kind: 'fixed-area'; areaId: AreaId };
+  fallback?: { kind: 'current-area' } | {
+    kind: 'fixed-area'; areaId: AreaId;
+    /** Optional facility within this Area; only the fallback offer is placed here. @ref spots */
+    spotId?: SpotId;
+  };
 }
 /** 随机抽取的基础权重与正式重复规则；池成员关系由 PassivePoolDef 保存。 */
 export interface RandomStoryActivation {

@@ -1,3 +1,5 @@
+import {renderOverlayScrollbar,renderOverlayViewport} from '../../interaction/overlay-scrollbar';
+import {spotFallback,renderFallbackArt} from '../world/entity-fallback-art';
 import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner} from '../../workspace/next-scroll';
 import type { UIContext } from '../../runtime/context';
 import type { PanelState } from '../../workspace/panel-state';
@@ -111,8 +113,9 @@ export function nextGachaVisualModel(ctx:UIContext,state:GachaPageState):NextPag
 }
 function renderLeft(ctx:UIContext,v:Projection):string{
   const e=ctx.escapeHtml,cover=heroStack(ctx,v);
+  const fallback=v.active&&v.spot?spotFallback(v.spot,ctx.world.effectiveSpotTags(v.spot.id,ctx.game.state.spotTagOverrides)):'spot:recruitment';
   return `<div class="next-gacha-left-content" data-ui-key="gacha-left" data-next-motion-clip="gacha-left-scroll"><div class="next-gacha-hero"${v.active&&v.spot?` data-next-visual-owner-kind="spot" data-next-visual-owner-id="${e(v.spot.id)}" data-next-visual-owner-host="card"`:''}>
-    ${cover?`<span class="next-gacha-cover next-area-image-slot" data-next-image-part="gacha-cover" data-next-image-entity="${e(cover.entity.kind+':'+cover.entity.id)}" data-next-image-fallback="geometry"></span>`:''}
+    <span class="next-gacha-cover next-area-image-slot" data-next-typed-fallback${cover?` data-next-image-part="gacha-cover" data-next-image-entity="${e(cover.entity.kind+':'+cover.entity.id)}" data-next-image-fallback="${fallback}"`:''}>${renderFallbackArt(fallback,'banner')}</span>
     <div class="next-gacha-hero-copy">${titleIcon}<small>${v.spot?'抽取点':'全局招募'}</small><h2>${e(v.title)}</h2>${v.area?'<p>'+e(v.area.name)+'</p>':''}</div></div>
     ${v.w.spotId?`<div class="next-gacha-switch"><button type="button" class="next-area-small" data-next-gacha-scope="own" aria-pressed="${v.w.scope==='own'}"><span>专有 · ${v.own.length}</span></button><button type="button" class="next-area-small" data-next-gacha-scope="global" aria-pressed="${v.w.scope==='global'}"><span>通用 · ${v.all.length}</span></button></div>`:''}
     <div class="next-gacha-pools">${v.pools.map(row=>{
@@ -137,9 +140,9 @@ function renderCenter(ctx:UIContext,v:Projection,quotes:Readonly<Record<number,G
     return `<div class="next-gacha-price"><button type="button" class="next-area-small next-gacha-pull" data-next-gacha-pull="${count}"${blocked?' disabled':''}><span>${count===1?'招募 1 次':'最多招募 10 次'}</span></button><strong>每抽实时报价 · ${e(amount)}</strong><small>${e(balances)}</small>${quote?.status==='blocked'?'<small class="next-gacha-denial">'+e(commerceRejected(ctx,'抽取',quote.reason,quote.payment))+'</small>':''}</div>`;
   };
   return `<div class="next-gacha-center-body" data-ui-key="gacha-current:${e(pool.id)}" data-next-gacha-current="${e(pool.id)}">
-    <div class="next-gacha-overview"><div class="next-gacha-poster"><div class="next-gacha-poster-caption"><small>RECRUITMENT</small><h2>${e(pool.name)}</h2><p>${e(pool.description??'当前已开放的招募内容')}</p></div><div class="next-gacha-poster-members">${members.map(id=>`<div class="next-gacha-feature" data-next-motion-piece="gacha-feature:${e(pool.id)}:${e(id)}">${portrait(ctx,id,poolPart(pool.id,id,true),pool.id,112)}<span>${e(characterFacts(ctx.game,{kind:'variant',id},'scene')?.name??id)}</span>${pool.featured?.includes(id)?'<small>重点招募</small>':''}</div>`).join('')}</div></div>
+    ${renderOverlayScrollbar(`<div class="next-gacha-overview overlay-scrollbar__viewport overlay-scrollbar__fill"><div class="next-gacha-poster"><div class="next-gacha-poster-caption"><small>RECRUITMENT</small><h2>${e(pool.name)}</h2><p>${e(pool.description??'当前已开放的招募内容')}</p></div><div class="next-gacha-poster-members">${members.map(id=>`<div class="next-gacha-feature" data-next-motion-piece="gacha-feature:${e(pool.id)}:${e(id)}">${portrait(ctx,id,poolPart(pool.id,id,true),pool.id,112)}<span>${e(characterFacts(ctx.game,{kind:'variant',id},'scene')?.name??id)}</span>${pool.featured?.includes(id)?'<small>重点招募</small>':''}</div>`).join('')}</div></div>
     <div class="next-gacha-stats"><div><small>已抽取</small><strong>${counters.pulls}</strong></div><div><small>保底计数</small><strong>${counters.pity}${pool.pity?' / '+pool.pity.guaranteedAt:''}</strong></div><div><small>开放成员</small><strong>${drawable.length}</strong></div></div>
-    <details data-next-gacha-members><summary>查看全部可抽取内容 · ${drawable.length}</summary><ul>${drawable.map(id=>'<li>'+e(characterFacts(ctx.game,{kind:'variant',id},'scene')?.name??id)+'</li>').join('')}</ul></details></div>
+    <details data-next-gacha-members><summary>查看全部可抽取内容 · ${drawable.length}</summary><ul>${drawable.map(id=>'<li>'+e(characterFacts(ctx.game,{kind:'variant',id},'scene')?.name??id)+'</li>').join('')}</ul></details></div>`)}
     <div class="next-gacha-action-dock">${v.w.uncertain?'<p>上一笔结果待核对，当前访问不能继续提交。请返回确认实际结果。</p>':''}${button(1)}${button(10)}<p>十次招募逐抽核对实际支付与规则，条件变化或余额不足时提前停止，不自动补抽。</p></div></div>`;
 }
 function batchSummary(ctx:UIContext,batch:GachaVisitBatch):string{
@@ -156,7 +159,7 @@ function renderResults(ctx:UIContext,v:Projection):string{
 export function renderNextGachaPage(ctx:UIContext,state:GachaPageState):string{
   const v=project(ctx,state.nextGacha!),quotes=offers(ctx,v);v.w.displayedOffers=quotes;
   return `<main class="next-area-page next-gacha-page" data-next-gacha-page data-next-gacha-session="${ctx.escapeHtml(v.w.id)}">${renderNextGameHud('招募补给',{back:{label:'返回原处',attrs:'data-next-gacha-leave data-next-wave-navigation'}})}
-  <div class="next-area-layout"><aside class="next-area-column next-gacha-scroll" data-next-gacha-left data-next-motion-clip="gacha-left">${renderLeft(ctx,v)}</aside><section class="next-area-column" data-next-gacha-center data-next-motion-clip="gacha-center"><header class="next-gacha-bar"><strong>卡池概述</strong></header>${renderCenter(ctx,v,quotes)}</section><aside class="next-area-column" data-next-motion-clip="gacha-right"><header class="next-gacha-bar"><strong>近期招募结果</strong></header><div class="next-gacha-scroll" data-next-gacha-results data-next-motion-clip="gacha-results">${renderResults(ctx,v)}</div></aside></div></main>`;
+  <div class="next-area-layout"><aside class="next-area-column" data-next-motion-clip="gacha-left">${renderOverlayViewport('next-gacha-scroll','data-next-gacha-left',renderLeft(ctx,v))}</aside><section class="next-area-column" data-next-gacha-center data-next-motion-clip="gacha-center"><header class="next-gacha-bar"><strong>卡池概述</strong></header>${renderCenter(ctx,v,quotes)}</section><aside class="next-area-column" data-next-motion-clip="gacha-right"><header class="next-gacha-bar"><strong>近期招募结果</strong></header>${renderOverlayViewport('next-gacha-scroll','data-next-gacha-results data-next-motion-clip="gacha-results"',renderResults(ctx,v))}</aside></div></main>`;
 }
 const gachaPositions=createNextScrollMemory<NextGachaPageState>();
 const gachaScrollSelector='[data-next-gacha-left],.next-gacha-overview,[data-next-gacha-results]';

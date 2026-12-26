@@ -89,6 +89,7 @@
 !/tests/ui/interaction/
 /tests/ui/interaction/*
 !/tests/ui/interaction/host-owned-portals.test.ts
+!/tests/ui/interaction/overlay-scrollbar.test.ts
 !/tests/ui/runtime-editor/
 /tests/ui/runtime-editor/*
 !/tests/ui/runtime-editor/runtime-editor-payment-actions.test.ts
@@ -113,6 +114,10 @@
 !/tests/ui/workspace/next-play-scene.test.ts
 !/tests/ui/workspace/next-visual-image.test.ts
 !/tests/ui/workspace/next-area-page-integration.test.ts
+!/tests/ui/workspace/next-enhancement-overview.test.ts
+!/tests/ui/workspace/advanced-editor-entry.test.ts
+!/tests/ui/workspace/next-area-transition-policy.test.ts
+!/tests/ui/workspace/entity-fallback-art.test.ts
 !/tests/ui/workspace/next-contacts-page-integration.test.ts
 !/tests/ui/workspace/next-contacts-targeted-refresh.test.ts
 !/tests/ui/workspace/next-contact-visual.test.ts

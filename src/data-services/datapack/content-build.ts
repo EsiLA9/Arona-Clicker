@@ -132,6 +132,7 @@ export function validateDatapacks(datapacks: readonly Datapack[], projects?: rea
   const registry = new Registry();
   const worldLocations = {
     initIds: new Set(datapacks.flatMap(pack => pack.inits.map(row => row.id))),
+    spotIds: new Set(datapacks.flatMap(pack => pack.spots.map(row => row.id))),
     areaIds: new Set(datapacks.flatMap(pack => pack.areas.map(row => row.id))),
   };
   for (const [i, datapack] of datapacks.entries()) {

@@ -55,7 +55,9 @@ it.each([false,true])('Next facility row price uses formal quote; focus never pu
     expect(q('[data-ui-key="spot:'+printer+'"] .next-area-facility-output').textContent).toContain('/t');
     const level=game.state.spotLevels[printer],money=game.getView().resources[credit];
     const spent=game.statsService.getSnapshot().global.consumed[credit]??0;
-    head.click();
+    q<HTMLButtonElement>('[data-area-workspace-open]').click();
+    // The heading remains the semantic selector even though the whole card works.
+    q<HTMLButtonElement>(focusSelector).click();
     expect(game.state.spotLevels[printer]).toBe(level);
     expect(game.getView().resources[credit]).toBe(money);
     expect(ui.panelState.nextAreaSpotId).toBe(printer);

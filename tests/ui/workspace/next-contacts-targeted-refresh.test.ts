@@ -56,6 +56,12 @@ describe('Next contacts targeted refresh measurement',()=>{
       groups.mockClear();owned.mockClear();variant.mockClear();
       const selected=game.mutations.addExp('Hoshino',10000);
       expect(selected.ok).toBe(true);
+      const affection=game.rosterSystem.cultivationOf(game.state,'Hoshino')!.affectionLevel;
+      const badge=root.querySelector('.next-contact-profile-art .next-contact-avatar + .next-contact-affection');
+      expect(badge?.getAttribute('aria-label')).toBe('好感等级 '+affection);
+      expect(badge?.querySelector('b')?.textContent).toBe(String(affection));
+      expect(root.querySelectorAll('.next-contact-profile-stats strong')).toHaveLength(2);
+      expect(root.querySelector('.next-contact-row .next-contact-affection')).toBeNull();
       expect(root.querySelector('[data-next-contact-summary] .next-contact-profile-stats strong')?.textContent).toBe('Lv.'+selected.newLevel);
       expect(root.querySelector('[data-next-contact-thread]')).toBe(thread);
       expect(groups.mock.calls).toHaveLength(0);

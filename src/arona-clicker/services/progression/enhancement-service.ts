@@ -3,6 +3,7 @@
 // 从 GameInstance 门面拆出。稳定 API 保留在 GameInstance 上作门面委托。
 // ============================================================
 
+import { enhancementAtArea } from './enhancement-location';
 import type { VisibilitySnapshot } from '../../../engine/contracts/reveal';
 import type { EnhancementId } from '../../../engine/types/ids';
 import type { RevealTarget } from '../../../engine/contracts/reveal';
@@ -53,7 +54,7 @@ export class EnhancementService {
    * 购买并激活一个 Enhancement（可达性层）。
    * 前置校验：存在 → 可见 → 解锁条件满足 → 资源充足 → 未重复获得。
    */
-  purchaseEnhancement(enhancementId: EnhancementId): EnhancementPurchaseResult {
+  purchaseEnhancement(enhancementId: EnhancementId, source: 'area' | 'atlas' = 'area'): EnhancementPurchaseResult {
     const outcome = this.opts.commit.execute<Extract<EnhancementPurchaseResult, { status: 'committed' }>['result'], EnhancementPurchaseError>(
       'enhancement.purchase', () => {
         const deny = (reason: EnhancementPurchaseError) => rejected('denied', reason, reason);
@@ -61,7 +62,11 @@ export class EnhancementService {
         const definition = this.opts.registry.enhancements.get(enhancementId);
         if (!definition) return deny('NotFound');
         if (state.unlockedEnhancements.includes(enhancementId)) return deny('AlreadyOwned');
-        if (!this.opts.getVisibility().enhancements[enhancementId]) return deny('NotVisible');
+        const visibility = this.opts.getVisibility();
+        const here = source === 'atlas' ? definition.attachment?.kind === 'global'
+          : enhancementAtArea(definition.attachment, state.currentAreaId, this.opts.registry.spots, visibility.spots)
+            && this.opts.registry.areas.get(state.currentAreaId!)?.initId === state.activeInit;
+        if (!here || !visibility.enhancements[enhancementId]) return deny('NotVisible');
         if (!unlockMet(definition.revealTriggers, condition => this.opts.conditionSystem.evaluateExpr(condition, state))) return deny('ConditionNotMet');
         const payment = this.quotePayment(definition,state);
         if (!payment.payable) return deny('InsufficientResource');

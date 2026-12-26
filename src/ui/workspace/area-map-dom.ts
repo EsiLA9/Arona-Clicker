@@ -95,7 +95,12 @@ export function reconcileAreaMapDOM(root: HTMLElement, ctx: UIContext, state: Ar
       const body=frame.querySelector('[data-next-area-map-'+column+']');
       if(!body)return false;
       if(selector==='.area-map-toolbar')body.prepend(desired.cloneNode(true));
-      else if(selector==='[data-area-map-detail-scroll]')body.insertBefore(desired.cloneNode(true),body.querySelector('[data-area-map-actions]'));
+      else if(selector==='[data-area-map-detail-scroll]'){
+        // Restore the entire floating-scroll region, not an orphaned viewport.
+        const region=desired.closest('[data-overlay-scrollbar]')??desired;
+        body.querySelector(':scope > [data-overlay-scrollbar]')?.remove();
+        body.insertBefore(region.cloneNode(true),body.querySelector('[data-area-map-actions]'));
+      }
       else body.append(desired.cloneNode(true));
     } else if (selector === '[data-area-map-actions]') {
       const slot = frame.querySelector<HTMLElement>(`[data-workspace-column="${column}"] .workspace-column__slot`);

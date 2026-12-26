@@ -50,14 +50,14 @@ describe('GlobalEnhancement 选择界面', () => {
 
   it('已拥有的 global 强化在轮盘中标记「已激活」', () => {
     game.mutations.changeResource(PYROXENE, 100);
-    expect(game.enhancements.purchaseEnhancement(FOUNDATION).status).toBe('committed');
+    expect(game.enhancements.purchaseEnhancement(FOUNDATION, 'atlas').status).toBe('committed');
     const html = renderSelectorPage(createUIContext(game), 'new', null, FOUNDATION, false, 'global-enh');
     expect(html).toContain('已激活');
   });
 
   it('不可撤回的 global 强化详情展示 IRREVERSIBLE 标记与无操作 CTA', () => {
     game.mutations.changeResource(PYROXENE, 200);
-    game.enhancements.purchaseEnhancement(ETERNAL);
+    game.enhancements.purchaseEnhancement(ETERNAL, 'atlas');
     const html = renderSelectorPage(createUIContext(game), 'new', null, ETERNAL, false, 'global-enh');
     expect(html).toContain('IRREVERSIBLE');
     expect(html).toContain('不可撤回');

@@ -35,7 +35,11 @@ export async function verifyCommittedIntegrity(saved:CommittedSave):Promise<void
     }
 }
 
-/** Only explicitly retired formats/content qualify for rebuilding, never an arbitrary restore error. */
+/**
+ * 开发阶段存档策略：命中已退役的格式或声明时，允许启动器直接开新局，不迁移旧进度。
+ * 新局提交时一并归档旧档。一般读取、校验或内容错误仍走原错误路径。
+ * 正式发行前重新评估自动重开的适用范围。
+ */
 export function retiredCommittedReason(saved: CommittedSave): string | undefined {
   const version = (saved.progress.checkpoint as { version?: unknown } | null)?.version;
   if (version === '4.0.0') return '旧 v4 存档';

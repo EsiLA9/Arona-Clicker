@@ -903,10 +903,10 @@ function renderDefinitionExtension(ctx: UIContext, extension: AuthoringExtension
     return `<label class="user-theme-field runtime-editor-field"><span>${esc(extension.inputKey === 'purchaseCost' ? '购买费用' : '价格')}（可选）</span><textarea data-runtime-editor-extension="${extension.inputKey}" name="${extension.inputKey}" aria-label="${esc(extension.inputKey)}" rows="4" placeholder="base:resource:credit = 100">${esc(lines)}</textarea><em class="runtime-editor-hint">每行一个资源费用，格式为“完整资源 ID = 数量”。</em></label>`;
   }
   if (extension.editor === 'attachment') {
-    const attachment = (value ?? { kind: 'global' }) as { kind?: string; initId?: string; areaId?: string };
-    const options = [['global', '全局'], ['init', '指定 Init'], ['area', '指定 Area']].map(([kind, label]) => `<option value="${kind}"${attachment.kind === kind ? ' selected' : ''}>${label}</option>`).join('');
-    const reference = attachment.kind === 'init' ? attachment.initId ?? '' : attachment.kind === 'area' ? attachment.areaId ?? '' : '';
-    return `<div class="runtime-editor-field"><label class="user-theme-field"><span>归属范围</span><select data-runtime-editor-attachment-kind name="attachmentKind" aria-label="归属范围">${options}</select></label><label class="user-theme-field"><span>归属 ID（global 不填）</span><input data-runtime-editor-attachment-id name="attachmentId" aria-label="归属 ID" autocomplete="off" value="${esc(reference)}" placeholder="选择指定范围时填写完整 ID"></label><em class="runtime-editor-hint">强化效果先以归属声明编辑；复杂 effects 仍需在 Datapack 中维护。</em></div>`;
+    const attachment = (value ?? { kind: 'area' }) as { kind?: string; spotId?: string; areaId?: string };
+    const options = [['global', '星图'], ['spot', '指定 Spot'], ['area', '指定 Area']].map(([kind, label]) => `<option value="${kind}"${attachment.kind === kind ? ' selected' : ''}>${label}</option>`).join('');
+    const reference = attachment.kind === 'spot' ? attachment.spotId ?? '' : attachment.kind === 'area' ? attachment.areaId ?? '' : '';
+    return `<div class="runtime-editor-field"><label class="user-theme-field"><span>归属范围</span><select data-runtime-editor-attachment-kind name="attachmentKind" aria-label="归属范围">${options}</select></label><label class="user-theme-field"><span>归属 ID（星图不填）</span><input data-runtime-editor-attachment-id name="attachmentId" aria-label="归属 ID" autocomplete="off" value="${esc(reference)}" placeholder="选择指定范围时填写完整 ID"></label><em class="runtime-editor-hint">强化效果先以归属声明编辑；复杂 effects 仍需在 Datapack 中维护。</em></div>`;
   }
   if (extension.editor === 'reveal-trigger') return renderRevealTriggerList(ctx, (value ?? []) as never[], problems);
   if (extension.editor === 'tag-list') return renderTagList(ctx, (value ?? []) as string[], problems);

@@ -215,6 +215,7 @@ export function bindSpotActions(ctrl:SpotActionPort,scope:ParentNode=ctrl.root):
   });
   scope.querySelectorAll<HTMLButtonElement>('[data-upgrade]').forEach(button => {
     button.addEventListener('click', () => {
+      if (button.disabled || !button.isConnected) return;
       const spotId = button.dataset.upgrade!;
       const level = ctrl.spotLevel(spotId);
       executeSpotPayment(ctrl, spotId, level <= 0 ? 'unlock' : 'upgrade', undefined, nextSpotPortalOrigin(ctrl.root,button,spotId,'data-upgrade'));

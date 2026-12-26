@@ -1,3 +1,4 @@
+import { enhancementAtArea } from '../../../src/arona-clicker/services/progression/enhancement-location';
 // ============================================================
 // engine/global-enhancement.test.ts — GlobalEnhancement（global 挂靠强化）
 // 购买/热插拔/不可撤回 语义
@@ -24,13 +25,34 @@ describe('GlobalEnhancement（global 挂靠强化）', () => {
     game.inits.startNewGame(OFFICE);
   });
 
+  test('拒绝跨地点购买，星图与区域不互通，失败不扣费', () => {
+    game.mutations.changeResource(PYROXENE, 200);
+    game.mutations.changeResource(CREDIT, 1000);
+    const before = { ...game.state.resources };
+    for (const id of [FOUNDATION, 'base:enhancement:research_grant']) {
+      expect(game.enhancements.purchaseEnhancement(id)).toMatchObject({ status: 'rejected', reason: 'NotVisible' });
+    }
+    expect(game.enhancements.purchaseEnhancement('base:enhancement:credit_system', 'atlas')).toMatchObject({ status: 'rejected', reason: 'NotVisible' });
+    expect(game.state.resources).toEqual(before);
+  });
+
+  test('Spot 归属要求设施在当前区域且可见', () => {
+    const id = 'base:enhancement:combat_drone';
+    const spot = 'base:spot:tactical_desk';
+    game.mutations.changeResource(CREDIT, 1000);
+    expect(game.registry.enhancements.get(id)?.attachment).toEqual({ kind: 'spot', spotId: spot });
+    expect(enhancementAtArea({ kind: 'spot', spotId: spot }, game.state.currentAreaId, game.registry.spots, {})).toBe(false);
+    expect(enhancementAtArea({ kind: 'spot', spotId: spot }, 'base:area:schale_library', game.registry.spots, { [spot]: true })).toBe(false);
+    expect(game.enhancements.purchaseEnhancement(id).status).toBe('committed');
+  });
+
   afterEach(() => {
     game.stop();
   });
 
   test('global 强化经全局乘区作用（可购买、全局生效）', () => {
     game.mutations.changeResource(PYROXENE, 100);
-    expect(game.enhancements.purchaseEnhancement(FOUNDATION).status).toBe('committed');
+    expect(game.enhancements.purchaseEnhancement(FOUNDATION, 'atlas').status).toBe('committed');
 
     // credit_printer：5 × 2.0（foundation）+ 功能 2
     for (const key of Object.keys(game.state.spotLevels)) game.mutations.setSpotLevel(key, 0);
@@ -42,21 +64,21 @@ describe('GlobalEnhancement（global 挂靠强化）', () => {
 
   test('可热插拔的 global 强化可移除并重新购买', () => {
     game.mutations.changeResource(PYROXENE, 100);
-    expect(game.enhancements.purchaseEnhancement(FOUNDATION).status).toBe('committed');
+    expect(game.enhancements.purchaseEnhancement(FOUNDATION, 'atlas').status).toBe('committed');
     expect(game.enhancements.removeEnhancement(FOUNDATION)).toBe(true);
     expect(game.state.unlockedEnhancements).not.toContain(FOUNDATION);
     game.mutations.changeResource(PYROXENE, 100);
-    expect(game.enhancements.purchaseEnhancement(FOUNDATION).status).toBe('committed');
+    expect(game.enhancements.purchaseEnhancement(FOUNDATION, 'atlas').status).toBe('committed');
   });
 
   test('irreversible 的 global 强化获得后不可撤回（移除被拒）', () => {
     game.mutations.changeResource(PYROXENE, 200);
     game.state.resources[CREDIT] = 500;
-    expect(game.enhancements.purchaseEnhancement(ETERNAL).status).toBe('committed');
+    expect(game.enhancements.purchaseEnhancement(ETERNAL, 'atlas').status).toBe('committed');
     expect(game.enhancements.removeEnhancement(ETERNAL)).toBe(false);
     expect(game.state.unlockedEnhancements).toContain(ETERNAL);
     // 非 irreversible 的 global 强化不受影响，仍可移除
-    expect(game.enhancements.purchaseEnhancement(UNIFIED).status).toBe('committed');
+    expect(game.enhancements.purchaseEnhancement(UNIFIED, 'atlas').status).toBe('committed');
     expect(game.enhancements.removeEnhancement(UNIFIED)).toBe(true);
   });
 
@@ -69,7 +91,7 @@ describe('GlobalEnhancement（global 挂靠强化）', () => {
   test('选择大厅购买的 GlobalEnh 在首次进入 Init 后保留', () => {
     game.reset();
     game.visibilityEngine.recomputeAll(game.state);
-    expect(game.enhancements.purchaseEnhancement(USER_THEME).status).toBe('committed');
+    expect(game.enhancements.purchaseEnhancement(USER_THEME, 'atlas').status).toBe('committed');
 
     expect(game.inits.startNewGame(OFFICE)).toBe(true);
     expect(game.state.unlockedEnhancements).toContain(USER_THEME);

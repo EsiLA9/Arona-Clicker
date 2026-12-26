@@ -23,7 +23,10 @@ export function validateStoryEntryActivation(value: unknown, partition: 'active'
     if (a.fallback !== undefined) {
       if (!object(a.fallback)) fail('activation.fallback');
       if (a.fallback.kind === 'current-area') keys(a.fallback,['kind'],'activation.fallback');
-      else if (a.fallback.kind === 'fixed-area' && text(a.fallback.areaId)) keys(a.fallback,['kind','areaId'],'activation.fallback');
+      else if (a.fallback.kind === 'fixed-area' && text(a.fallback.areaId)) {
+        keys(a.fallback,['kind','areaId','spotId'],'activation.fallback');
+        if (a.fallback.spotId !== undefined && !text(a.fallback.spotId)) fail('activation.fallback.spotId');
+      }
       else fail('activation.fallback');
     }
   } else {

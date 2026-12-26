@@ -713,6 +713,15 @@ export class PackageLibrary {
     return this.recordChange(this.manager.cloneAsEditing(...args));
   }
 
+  /** A recovery draft only. Keep all user records in the catalog and disable their selection. */
+  bundledStartupConfiguration(): PackConfigurationDraft {
+    const { order } = this.configuration();
+    const enabledIds = this.options.bundled.filter(pack =>
+      pack.manifest.modName === 'base' || this.options.enabledBundleIds.includes(pack.id)
+    ).map(pack => pack.id);
+    return { enabledIds, order };
+  }
+
   configuration(...args: Parameters<PackManager['configuration']>) {
     return this.manager.configuration(...args);
   }

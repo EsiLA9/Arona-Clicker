@@ -660,8 +660,8 @@
       "autoApply": false,
       "effects": [],
       "attachment": {
-        "kind": "init",
-        "initId": "area-map-demo:init:demo"
+        "kind": "area",
+        "areaId": "area-map-demo:area:mall_entrance"
       },
       "affectorPackIds": [
         "area-map-demo:affector:mall_elevator"

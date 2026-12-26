@@ -1,3 +1,4 @@
+import {NextPlayMotion} from '../../../src/ui/workspace/next-play-motion';
 // @vitest-environment happy-dom
 import { gamePageRenderers } from '../../../src/ui/workspace/game-page-renderers';
 import { describe, expect, it, vi } from 'vitest';
@@ -21,6 +22,25 @@ function setup(){
   return {game,root,ui,q,click,clean};
 }
 describe('Next contacts actual Play',()=>{
+  it('uses the equipment click position for both training palette changes',()=>{
+    const {game,ui,q,click,clean}=setup();
+    const wave=vi.spyOn(NextPlayMotion.prototype,'runWave').mockReturnValue(false);
+    try{
+      game.mutations.acquireCharacter('Shiroko','gacha');
+      for(const id of game.registry.colorEquipments.keys())game.mutations.collectEquipment(id);
+      game.storyService.resetPlayback();ui.render();
+      click('[data-workspace-navigation="contacts"]');
+      click('[data-select-variant="Shiroko"]');
+      game.storyService.resetPlayback();ui.refreshChatPanel();
+      click('[data-next-character-inspect]');
+      for(const [selector,x] of [['[data-equip-equipment]',91],['[data-unequip-equipment]',142]] as const){
+        wave.mockClear();
+        q(selector).dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1,clientX:x,clientY:205}));
+        expect(wave).toHaveBeenCalledTimes(1);
+        expect(wave.mock.calls[0][0]).toMatchObject({x,y:205});
+      }
+    }finally{wave.mockRestore();clean();}
+  });
   it('retains the real three-column shell, selects actual Variant, keeps rows and restores the precise source after character tools',()=>{
     const {game,ui,root,q,click,clean}=setup();
     try{
@@ -77,48 +97,63 @@ describe('Next contacts actual Play',()=>{
       expect(summaryScroll().scrollTop).toBe(249);
       expect(contactScroll().scrollTop).toBe(77);
       game.storyService.resetPlayback();ui.refreshChatPanel();
-      click('[data-next-character-inspect]');
+      click('[data-next-character-inspect][data-next-wave-navigation]');
       expect(ui.gamePageRenderer).toBe('next');
       expect(resolveAppRoute(ui.panelState)).toEqual({kind:'character',variantId:'Shiroko'});
       expect(q('[data-next-training-page]').querySelectorAll('.training-layout>.next-area-column')).toHaveLength(3);
-      click('[data-character-workspace-leave]');
+      expect(q('.training-equipment .training-equipment-art')).toBeTruthy();
+      expect(q('.training-layout').dataset.nextVisualOwnerId).toBe('Shiroko');
+      expect(q('.training-student .next-contact-profile-caption').textContent).toBe('角色成长');
+      expect(q('.training-name.next-contact-profile-heading strong').textContent).toBeTruthy();
+      expect(q('.training-student .next-contact-affection')).toBeTruthy();
+      expect(q('[data-training-profile]').querySelectorAll('.training-growth-row .next-area-small')).toHaveLength(3);
+      expect(q('.training-layout').querySelectorAll('.training-column > .overlay-scrollbar > .training-scroll:not(.training-history)')).toHaveLength(3);
+      expect(q('[data-training-gear] .training-colors')).toBeTruthy();
+      expect(q('[data-training-profile]').querySelector('.character-history-detail,.equipment-slots')).toBeNull();
+      const shelf=q('[data-training-cards]');
+      click('[data-training-history-toggle]');
+      expect(q('[data-training-history-toggle]').getAttribute('aria-pressed')).toBe('true');
+      expect(q('.training-layout').querySelectorAll('.training-history')).toHaveLength(3);
+      click('[data-training-history-toggle]');
+      expect(q('[data-training-history-toggle]').getAttribute('aria-pressed')).toBe('false');
+      expect(q('[data-training-cards]')).toBe(shelf);
+      expect(q('.training-column-head .training-size-choices')).toBeTruthy();
+      click('[data-character-story][data-next-wave-navigation]');
       expect(ui.gamePageRenderer).toBe('next');expect(q('[data-next-contact-thread]').dataset.nextContactThread).toBe('Shiroko');
       expect(summaryScroll().scrollTop).toBe(249);
       expect(contactScroll().scrollTop).toBe(77);
-      click('[data-contacts-workspace-leave]');
+      click('[data-next-area-back="contacts"]');
       expect(resolveAppRoute(ui.panelState)).toEqual({kind:'area',areaId:main});expect(ui.panelState.nextAreaSpotId).toBe(printer);expect(ui.panelState.rightTab).toBe('enh');
       expect(activate).toHaveBeenLastCalledWith(null,undefined);
-      click('[data-next-spot-back]');click('[data-area-workspace-leave]');
+      expect(q('[data-next-area-back]').getAttribute('aria-label')).toBe('回聊天');
+      click('[data-next-area-back="overview"]');
       expect(resolveAppRoute(ui.panelState)).toEqual({kind:'game'});expect(root.querySelectorAll('[data-send]')).toHaveLength(1);
     }finally{clean();}
   });
-  it('returns from Atlas to the same real contact and scroll positions without entering a world',()=>{
+  it('only offers the debug atlas at the area root and preserves the current Init',()=>{
     const {game,ui,root,q,click,clean}=setup();
     try{
       game.mutations.acquireCharacter('Hoshino','gacha');game.storyService.resetPlayback();ui.render();
       click('[data-workspace-navigation="contacts"]');
       click('[data-select-variant="Hoshino"]');
       game.storyService.resetPlayback();ui.refreshChatPanel();
-      const route=resolveAppRoute(ui.panelState),workspace=ui.panelState.workspace;
       const owner=game.state.worldProgressId,area=game.state.currentAreaId,init=game.state.activeInit;
-      const left=()=>q('[data-ui-scroll-key="next-contacts-left"]');
-      const right=()=>q('[data-ui-scroll-key="next-contacts-right"]');
-      left().scrollTop=77;right().scrollTop=133;
-      click('[data-topbar-action="world-lines"]');
+      const exit=q<HTMLButtonElement>('[data-topbar-action="world-lines"]');
+      expect(exit.hidden).toBe(true);
+      exit.click();
+      expect(root.querySelector('[data-next-selector-page]')).toBeNull();
+      expect(q('[data-next-contact-thread]').dataset.nextContactThread).toBe('Hoshino');
+      click('[data-next-area-back="contacts"]');
+      expect(exit.hidden).toBe(false);
+      expect(exit.disabled).toBe(false);
+      exit.click();
       expect(root.querySelector('[data-next-selector-page]')).not.toBeNull();
-      expect(resolveAppRoute(ui.panelState)).toEqual(route);
-      expect(ui.panelState.workspace).toBe(workspace);
-      expect(ui.panelState.conversationVariantId).toBe('Hoshino');
       click('[data-init="'+init+'"]:not([data-init-confirm])');
       expect(ui.selectorPage.previewedInitId).toBe(init);
       click('[data-selector-level-back]');
       click('[data-selector-level-back]');
       expect(root.querySelector('[data-next-selector-page]')).toBeNull();
-      expect(resolveAppRoute(ui.panelState)).toEqual(route);
-      expect(ui.panelState.workspace).toBe(workspace);
-      expect(q('[data-next-contact-thread]').dataset.nextContactThread).toBe('Hoshino');
-      expect(q('[data-next-contact-summary]').dataset.nextContactSummary).toBe('Hoshino');
-      expect(left().scrollTop).toBe(77);expect(right().scrollTop).toBe(133);
+      expect(resolveAppRoute(ui.panelState)).toEqual({kind:'game'});
       expect(game.state.worldProgressId).toBe(owner);
       expect(game.state.currentAreaId).toBe(area);expect(game.state.activeInit).toBe(init);
     }finally{clean();}

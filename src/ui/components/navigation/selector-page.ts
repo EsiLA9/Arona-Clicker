@@ -12,7 +12,7 @@ import type { InitSelectMode } from '../world/init-select';
 import type { SelectorNodeKind } from '../../navigation/selector-contracts';
 import { buildSelectorGraphView, renderSelectorGraphWorkspace, renderSelectorWorkbench, resolveSelectorSelection } from './selector-graph';
 import type { SelectorSelection } from '../../navigation/selector-contracts';
-import { renderNextGameHud } from '../shared/next-game-hud';
+import { hudButton, renderNextGameHud } from '../shared/next-game-hud';
 import { renderHeader, renderHeaderButton } from '../shared/header';
 import { createSelectorPresentationContext, projectSelectorTheme, renderSelectorSceneLayer } from '../../presentation/selector-theme';
 
@@ -57,7 +57,7 @@ export function renderSelectorPage(
 
   if(ctx.next)return `<main class="selector-shell selector-graph-shell next-selector-page" data-next-selector-page data-next-selector-mode="atlas" data-game-page-renderer="next">
     <div class="next-selector-background" data-next-selector-background aria-hidden="true"></div>
-    ${renderNextGameHud('世界星图',{back:{label:'返回上一级',attrs:'data-selector-level-back data-next-wave-navigation '+(showBackToGame?'':'disabled')},noInventory:!showBackToGame,extraTools:ctx.saveExists&&!showBackToGame?'<button type="button" class="next-hud-icon" id="load-game-init" aria-label="读取存档">读取</button>':''})}
+    ${renderNextGameHud('世界星图',{back:{label:'返回上一级',attrs:'data-selector-level-back data-next-wave-navigation '+(showBackToGame?'':'disabled')},noInventory:!showBackToGame,extraTools:ctx.saveExists&&!showBackToGame?hudButton('restore','重新读取本地存档','id="load-game-init"'):''})}
     <div class="selector-workspace">
       ${renderSelectorGraphWorkspace(ctx,graph,selection,themeKey)}
       <div class="next-selector-inspector">${renderSelectorWorkbench(ctx,mode,selection,showBackToGame)}</div>

@@ -1,3 +1,4 @@
+import {renderOverlayScrollbar} from '../../interaction/overlay-scrollbar';
 import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner} from '../../workspace/next-scroll';
 import type {AreaMapSession} from '../../workspace/area-map-session';
 import type { UIContext } from '../../runtime/context';
@@ -28,7 +29,7 @@ export function nextAreaMapVisualModel(ctx:UIContext,state:AreaMapPageState):Nex
 function renderLeft(ctx:UIContext,state:AreaMapPageState,model:NextAreaModel):string{
   const a=model.area,e=ctx.escapeHtml;
   const current=a?.id??'';
-  return '<div class="next-area-left-scroll next-map-left-scroll" data-ui-scroll-key="map-current">'
+  return renderOverlayScrollbar('<div class="next-area-left-scroll next-map-left-scroll overlay-scrollbar__viewport overlay-scrollbar__fill" data-ui-scroll-key="map-current">'
     +'<div class="next-area-hero" data-next-map-current="'+e(current)+'" '+visualOwner(ctx,'area',a?.utilityKnown?current:'','left.panel')+'>'
     +areaArt(ctx,a?.utilityKnown?current:'','area-cover')
     +'<div class="next-area-hero-open"><span><small>当前位置 · '+e(a?.initName??'')+'</small><strong>'+e(a?.name??'当前区域')+'</strong></span></div>'
@@ -37,7 +38,7 @@ function renderLeft(ctx:UIContext,state:AreaMapPageState,model:NextAreaModel):st
     +(model.spots.length?model.spots.map(spot=>renderFacilityRow(ctx,model,state,spot,true)).join(''):'<p class="next-area-empty">这里暂无可见设施</p>')
     +'</div><h3>可达地点</h3>'
     +model.destinations.map(row=>'<button type="button" class="next-area-place'+(row.current?' is-current':'')+'" data-ui-key="destination:'+e(row.id)+'" data-area="'+e(row.id)+'" data-next-wave-navigation aria-disabled="'+(row.locked||row.current)+'"><strong>'+e(row.name)+'</strong><small>'+e(row.current?'当前位置':row.locked?row.reason??'暂不可前往':'前往')+'</small></button>').join('')
-    +'</div></div>';
+    +'</div></div>');
 }
 function patchLeft(current:HTMLElement,next:HTMLElement,update:NextPageRefresh):boolean{
   return patchChild(current,next,'.next-area-hero',update)&&patchChild(current,next,'.next-map-local',update);

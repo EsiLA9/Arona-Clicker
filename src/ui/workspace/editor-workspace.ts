@@ -26,7 +26,7 @@ export interface EditorLayoutState {
   widths: Record<EditorWorkspaceEdge, number>;
 }
 
-const defaults = (): EditorLayoutState => ({ mode: 'classic', ribbon: 'expanded', view: 'three', widths: { ...editorDefaultWidths } });
+const defaults = (): EditorLayoutState => ({ mode: 'advanced', ribbon: 'expanded', view: 'three', widths: { ...editorDefaultWidths } });
 
 function preferenceRecord(key: string): Record<string, unknown> | undefined {
   try {
@@ -37,7 +37,7 @@ function preferenceRecord(key: string): Record<string, unknown> | undefined {
 
 function applyRecord(state: EditorLayoutState, record: Record<string, unknown> | undefined): void {
   if (!record) return;
-  if (record.mode === 'advanced' || record.mode === 'classic') state.mode = record.mode;
+  // The product now opens only the advanced workbench; retain other saved layout preferences.
   if (record.ribbon === 'compact' || record.ribbon === 'expanded') state.ribbon = record.ribbon;
   if (record.view === 'three' || record.view === 'browse' || record.view === 'focus') state.view = record.view;
   const widths = record.widths && typeof record.widths === 'object' ? record.widths as Record<string, unknown> : {};
@@ -284,7 +284,8 @@ export function bindEditorWorkspace(root: HTMLElement, signal: AbortSignal, bind
       binding.onExit?.();
       return;
     }
-    const mode = editorLayout.state.mode === 'advanced' ? 'classic' : 'advanced';
+    if (editorLayout.state.mode === 'advanced') return;
+    const mode = 'advanced';
     cancelResize();
     editorLayout.setMode(mode);
     shell.dataset.editorWorkspaceMode = mode;
@@ -601,7 +602,7 @@ export function renderEditorWorkspaceRegions(ctx: UIContext, spec: EditorWorkspa
   const workspace: EditorRibbonGroup = { id: 'workspace', label: '工作区', items: [
     ...(view ? [{ kind: 'slot', id: 'view-select', html: view } as const] : []),
     { kind: 'workspace', id: 'ribbon:theme', icon: 'palette', label: '主题', action: 'theme' },
-    { kind: 'workspace', id: 'editor-workspace-mode', icon: 'mode', label: '经典模式', action: 'mode' },
+
     ...(spec.temporaryView ? [] : [{ kind: 'workspace', id: 'ribbon:back', icon: 'exit',
       label: spec.exitLabel ?? '退出编辑器', action: 'back' } as const]),
   ] };

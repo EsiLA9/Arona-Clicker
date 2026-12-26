@@ -48,5 +48,5 @@ export const gamePageRenderers: GamePageRegistry = {
   game:areaPage,
   area:areaPage,
   contacts:areaPage,
-  character:{render:renderNextTrainingPage,refresh:refreshNextTrainingPage,supports:(state,route)=>route.kind==='character'&&state.workspace?.type==='character'&&state.workspace.mode==='training'},
+  character:{render:renderNextTrainingPage,refresh:refreshNextTrainingPage,visualModel:()=>({sources:[]}),supports:(state,route)=>route.kind==='character'&&state.workspace?.type==='character'&&state.workspace.variantId===route.variantId},
 };

@@ -1,3 +1,4 @@
+import {renderOverlayViewport} from '../../interaction/overlay-scrollbar';
 import { renderOfflineReport } from './offline-report';
 // ============================================================
 // ui/components/init-select.ts — Init（世界线）选择投影
@@ -193,22 +194,21 @@ export function renderInitOverview(ctx: UIContext, initId: string): string {
   const visited = areaIds.filter(id => progress?.visitedAreas.includes(id)).length;
   const built = spotIds.filter(id => (progress?.spotLevels[id] ?? 0) > 0).length;
   const area = progress?.currentAreaId ? ctx.world.areas.get(progress.currentAreaId) : undefined;
-  return `
-    <header class="selector-init-overview-head">
-      <span class="eyebrow">世界线概览</span>
-      <h1 tabindex="-1" data-selector-init-overview-title>${ctx.escapeHtml(init.name)}</h1>
-      <span class="selector-workbench-badge is-${initNodeState(init)}">${init.active ? '当前世界线' : '已解锁'}</span>
-    </header>
-    <div class="selector-init-overview-content">
-      <p id="selector-init-description">${ctx.escapeHtml(init.description)}</p>
+  const body = `<p id="selector-init-description">${ctx.escapeHtml(init.description)}</p>
       <span class="selector-detail-figure">TILT ${ctx.escapeHtml(initTiltText(init))}</span>
       <dl class="selector-init-progress">
         <div><dt>当前区域</dt><dd>${ctx.escapeHtml(area?.name ?? '尚未进入')}</dd></div>
         <div><dt>已探索区域</dt><dd>${visited} / ${init.areaCount}</dd></div>
         <div><dt>已建设施</dt><dd>${built} / ${init.spotCount}</dd></div>
       </dl>
-      ${report}
-    </div>
+      ${report}`;
+  return `
+    <header class="selector-init-overview-head">
+      <span class="eyebrow">世界线概览</span>
+      <h1 tabindex="-1" data-selector-init-overview-title>${ctx.escapeHtml(init.name)}</h1>
+      <span class="selector-workbench-badge is-${initNodeState(init)}">${init.active ? '当前世界线' : '已解锁'}</span>
+    </header>
+    ${ctx.next ? renderOverlayViewport('selector-init-overview-content','',body) : `<div class="selector-init-overview-content">${body}</div>`}
     <div class="selector-init-overview-actions">
       <button type="button" class="primary-button" data-init="${ctx.escapeHtml(init.id)}" data-init-confirm ${ctx.next?'data-next-wave-navigation':''}>${progress ? '返回原轮次' : '开始一轮'} <span>↗</span></button>
       ${init.active ? '<button type="button" class="toolbar-button" data-park-current-init>停放本轮</button>' : ''}

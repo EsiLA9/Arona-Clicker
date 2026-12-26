@@ -7927,6 +7927,10 @@
   ],
   "enhancements": [
     {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:schale_main"
+      },
       "id": "base:enhancement:credit_system",
       "name": "财政系统升级",
       "description": "全局信用点产出 ×1.5。",
@@ -7954,6 +7958,10 @@
       }
     },
     {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:schale_main"
+      },
       "id": "base:enhancement:office_layout",
       "name": "办公室动线优化",
       "description": "office 标签 Spot 产出 ×1.25。",
@@ -7981,6 +7989,10 @@
       }
     },
     {
+      "attachment": {
+        "kind": "spot",
+        "spotId": "base:spot:field_work"
+      },
       "id": "base:enhancement:field_logistics",
       "name": "野外后勤协议",
       "description": "field / combat / tactical 标签 Spot 产出 ×1.35；并为其注入「停放本轮」外源功能。",
@@ -8018,6 +8030,10 @@
       }
     },
     {
+      "attachment": {
+        "kind": "spot",
+        "spotId": "base:spot:tactical_desk"
+      },
       "id": "base:enhancement:combat_drone",
       "name": "战斗无人机",
       "description": "combat 标签 Spot 产出 ×1.35。",
@@ -8049,6 +8065,10 @@
       }
     },
     {
+      "attachment": {
+        "kind": "spot",
+        "spotId": "base:spot:field_work"
+      },
       "id": "base:enhancement:field_medicine",
       "name": "战地医疗",
       "description": "活化（医疗）加成，医疗站恢复量提升。",
@@ -8077,6 +8097,10 @@
       }
     },
     {
+      "attachment": {
+        "kind": "spot",
+        "spotId": "base:spot:comms_terminal"
+      },
       "id": "base:enhancement:intel_network",
       "name": "情报网络",
       "description": "情报处理效率提升。",
@@ -8105,6 +8129,10 @@
       }
     },
     {
+      "attachment": {
+        "kind": "spot",
+        "spotId": "base:spot:tactical_desk"
+      },
       "id": "base:enhancement:training_program",
       "name": "训练计划",
       "description": "人员效率提升。",
@@ -8129,6 +8157,10 @@
       }
     },
     {
+      "attachment": {
+        "kind": "spot",
+        "spotId": "base:spot:field_work"
+      },
       "id": "base:enhancement:medical_station",
       "name": "医疗站扩建",
       "description": "医疗站产能提升。",
@@ -8157,6 +8189,10 @@
       }
     },
     {
+      "attachment": {
+        "kind": "spot",
+        "spotId": "base:spot:field_work"
+      },
       "id": "base:enhancement:rapid_deployment",
       "name": "快速部署",
       "description": "部署速度提升。",
@@ -8181,6 +8217,10 @@
       }
     },
     {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:schale_main"
+      },
       "id": "base:enhancement:area_hub",
       "name": "区域枢纽",
       "description": "区域中转效率提升。",
@@ -8205,6 +8245,10 @@
       }
     },
     {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:schale_library"
+      },
       "id": "base:enhancement:research_grant",
       "name": "研究拨款",
       "description": "全局产出 ×1.4（研究加成）。",
@@ -8232,6 +8276,10 @@
       }
     },
     {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:schale_main"
+      },
       "id": "base:enhancement:investment_fund",
       "name": "投资基金",
       "description": "全局产出 ×1.3（资金杠杆）。",
@@ -8259,6 +8307,10 @@
       }
     },
     {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:schale_main"
+      },
       "id": "base:enhancement:pyroxene_rush",
       "name": "燧石速采",
       "description": "全局燧石产出 ×1.8；并额外 +1 燧石/分钟。",
@@ -8287,6 +8339,10 @@
       }
     },
     {
+      "attachment": {
+        "kind": "spot",
+        "spotId": "base:spot:tactical_desk"
+      },
       "id": "base:enhancement:tactical_command",
       "name": "战术指挥",
       "description": "tactical 标签 Spot 产出 ×1.3。",
@@ -8318,6 +8374,10 @@
       }
     },
     {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:schale_hangar"
+      },
       "id": "base:enhancement:supply_chain",
       "name": "供应链优化",
       "description": "全局产出 ×1.6（后勤加成）。",
@@ -8345,6 +8405,10 @@
       }
     },
     {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:schale_hangar"
+      },
       "id": "base:enhancement:energy_supply",
       "name": "能源供给",
       "description": "全局产出 ×1.25；并额外 +1 信用点/分钟。",
@@ -8373,6 +8437,10 @@
       }
     },
     {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:schale_rooftop"
+      },
       "id": "base:enhancement:sanctuary_field",
       "name": "庇护所协议",
       "description": "全局产出 ×1.5（庇护所加成）。",
@@ -8400,6 +8468,10 @@
       }
     },
     {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:schale_main"
+      },
       "id": "base:enhancement:test_pyroxene_cheat",
       "name": "代号：燧石·改",
       "description": "每 tick +2500 青辉石（测试专用）。",
@@ -8421,6 +8493,10 @@
       }
     },
     {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:schale_main"
+      },
       "id": "base:enhancement:schale_night_mode",
       "name": "夏莱夜间照明",
       "description": "获得后，将夏莱主厅的默认主题切换为墨蓝夜间配色。",
@@ -8447,10 +8523,6 @@
           "theme"
         ]
       ],
-      "attachment": {
-        "kind": "area",
-        "areaId": "base:area:schale_main"
-      },
       "irreversible": true,
       "presentation": {
         "default": {
@@ -8460,6 +8532,9 @@
       }
     },
     {
+      "attachment": {
+        "kind": "global"
+      },
       "id": "base:enhancement:user-theme-editor",
       "name": "主题编辑权限",
       "description": "开放用户自定主题编辑服务。",
@@ -8470,9 +8545,6 @@
           "core"
         ]
       ],
-      "attachment": {
-        "kind": "global"
-      },
       "affectorPackIds": [
         "base:affectorpack:user-theme-editor"
       ],
@@ -8484,6 +8556,9 @@
       }
     },
     {
+      "attachment": {
+        "kind": "global"
+      },
       "id": "base:enhancement:foundation",
       "name": "全能基建",
       "description": "全局信用点产出 ×2.0（基建奠基）。",
@@ -8500,9 +8575,6 @@
           "core"
         ]
       ],
-      "attachment": {
-        "kind": "global"
-      },
       "affectorPackIds": [
         "base:affectorpack:foundation_mult"
       ],
@@ -8514,6 +8586,9 @@
       }
     },
     {
+      "attachment": {
+        "kind": "global"
+      },
       "id": "base:enhancement:unified_logistics",
       "name": "全域物流",
       "description": "每 tick 额外 +1 信用点（全域物流）。",
@@ -8533,9 +8608,6 @@
           "logistics"
         ]
       ],
-      "attachment": {
-        "kind": "global"
-      },
       "affectorPackIds": [
         "base:affectorpack:unified_logistics_flow"
       ],
@@ -8547,6 +8619,9 @@
       }
     },
     {
+      "attachment": {
+        "kind": "global"
+      },
       "id": "base:enhancement:eternal_contract",
       "name": "永恒契约",
       "description": "全局产出 ×1.5（不可撤回）。",
@@ -8563,9 +8638,6 @@
           "core"
         ]
       ],
-      "attachment": {
-        "kind": "global"
-      },
       "irreversible": true,
       "affectorPackIds": [
         "base:affectorpack:eternal_contract_mult"
@@ -8578,6 +8650,10 @@
       }
     },
     {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:schale_hangar"
+      },
       "id": "base:enhancement:hangar_dispatch_protocol",
       "name": "机库调度协议",
       "description": "为夏莱机库建立跨区域出勤调度。",
@@ -8598,10 +8674,6 @@
           "vehicle"
         ]
       ],
-      "attachment": {
-        "kind": "area",
-        "areaId": "base:area:schale_hangar"
-      },
       "revealTriggers": [
         {
           "reveal": "existence",
@@ -8685,6 +8757,10 @@
       }
     },
     {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:schale_hangar"
+      },
       "id": "base:enhancement:hangar_safety_grid",
       "name": "机库安全网",
       "description": "将维护、情报与战术系统接入同一套出勤安全协议。",
@@ -8706,10 +8782,6 @@
           "defense"
         ]
       ],
-      "attachment": {
-        "kind": "area",
-        "areaId": "base:area:schale_hangar"
-      },
       "revealTriggers": [
         {
           "reveal": "existence",
@@ -8810,6 +8882,10 @@
       }
     },
     {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:theme_showcase"
+      },
       "id": "base:enhancement:theme_showcase_a",
       "name": "主题节点样本 A",
       "description": "展示主题节点覆盖入口的占位强化。",
@@ -8821,10 +8897,6 @@
           "showcase"
         ]
       ],
-      "attachment": {
-        "kind": "init",
-        "initId": "base:init:theme_showcase"
-      },
       "presentation": {
         "default": {
           "name": "主题节点样本 A",
@@ -8833,6 +8905,10 @@
       }
     },
     {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:theme_showcase"
+      },
       "id": "base:enhancement:theme_showcase_b",
       "name": "主题节点样本 B",
       "description": "展示作用域继承入口的占位强化。",
@@ -8844,10 +8920,6 @@
           "showcase"
         ]
       ],
-      "attachment": {
-        "kind": "init",
-        "initId": "base:init:theme_showcase"
-      },
       "presentation": {
         "default": {
           "name": "主题节点样本 B",

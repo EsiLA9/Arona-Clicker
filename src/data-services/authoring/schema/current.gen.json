@@ -558,6 +558,11 @@
         "kind": {
           "node": 20,
           "required": true
+        },
+        "spotId": {
+          "node": 1,
+          "required": false,
+          "help": "Optional facility within this Area; only the fallback offer is placed here."
         }
       }
     },
@@ -5404,7 +5409,7 @@
         },
         "attachment": {
           "node": 539,
-          "required": false
+          "required": true
         },
         "autoApply": {
           "node": 105,
@@ -5608,12 +5613,12 @@
     {
       "kind": "object",
       "fields": {
-        "initId": {
-          "node": 7,
+        "kind": {
+          "node": 189,
           "required": true
         },
-        "kind": {
-          "node": 134,
+        "spotId": {
+          "node": 7,
           "required": true
         }
       }

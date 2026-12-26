@@ -1,3 +1,4 @@
+import {renderOverlayViewport} from '../../interaction/overlay-scrollbar';
 import { hostIntentAttributes } from '../../presentation/host-visual-intent';
 // ============================================================
 // ui/components/selector-graph.ts — Init / GlobalEnhancement 节点图谱
@@ -910,11 +911,11 @@ export function renderSelectorWorkbench(
     ? view.nodes.find(candidate => candidate.kind === selected.kind && candidate.entityId === selected.entityId)
     : undefined;
   return `
-    <button type="button" class="selector-workbench-toggle" data-selector-workbench-toggle aria-expanded="true" aria-controls="selector-node-workbench">收起详情 <span aria-hidden="true">›</span></button>
+    <button type="button" class="selector-workbench-toggle" data-selector-workbench-toggle aria-expanded="true" aria-controls="selector-node-workbench" aria-label="收起详情">${ctx.next
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 6 6 6-6 6M19 5v14"/></svg>'
+      : '收起详情 <span aria-hidden="true">›</span>'}</button>
     <aside id="selector-node-workbench" class="selector-workbench"${hostIntentAttributes('selector-workbench')} data-selector-workbench aria-label="节点工作台">
       <header class="selector-workbench-head">${renderSelectorWorkbenchHead(ctx, node)}</header>
-      <div class="selector-workbench-body" data-selector-workbench-body>
-        ${renderSelectorWorkbenchContent(ctx, mode, selected, showBackToGame, graphId)}
-      </div>
+      ${ctx.next ? renderOverlayViewport('selector-workbench-body','data-selector-workbench-body',renderSelectorWorkbenchContent(ctx, mode, selected, showBackToGame, graphId)) : `<div class="selector-workbench-body" data-selector-workbench-body>${renderSelectorWorkbenchContent(ctx, mode, selected, showBackToGame, graphId)}</div>`}
     </aside>`;
 }

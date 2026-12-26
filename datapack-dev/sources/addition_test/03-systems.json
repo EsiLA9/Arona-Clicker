@@ -9,7 +9,7 @@
     "maxStacks": 2,
     "price": [{ "resourceId": "base:resource:credit", "amount": 5 }],
     "affectorPackIds": ["addition-test:affectorpack:scanner-calibration"],
-    "attachment": { "kind": "init", "initId": "addition-test:init:observatory" }
+    "attachment": { "kind": "area", "areaId": "addition-test:area:observatory" }
   }],
   "dropTables": [{
     "id": "addition-test:droptable:scanner",

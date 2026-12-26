@@ -815,7 +815,7 @@ export class EditorApplication {
     return this.workbench.isOpen && this.browseInstances.active?.providerKey === worldBrowseProviderKey;
   }
 
-  openWorldBrowser(advanced = false): void {
+  openWorldBrowser(advanced = true): void {
     if (this.isWorldBrowserOpen() || this.editorNavigation.restoreEditorWorkbench('world-editor', advanced)) return;
     const existing = this.browseInstances.lastActive(worldBrowseProviderKey);
     const prior = existing?.providerKey === worldBrowseProviderKey
@@ -954,7 +954,7 @@ export class EditorApplication {
     if (this.platform.alive() && !this.workbench.isOpen && editorLayout.shouldResumeEditor()) this.openStoryEditor(true);
   }
 
-  openStoryEditor(advanced = false): void {
+  openStoryEditor(advanced = true): void {
     if (this.editorNavigation.restoreEditorWorkbench('story-editor', advanced)) return;
     if (advanced) this.storyEditor.preferAdvancedWorkspace();
     this.storyEditor.open();

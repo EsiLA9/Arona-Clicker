@@ -1,3 +1,4 @@
+import {patchHistoricalCharacterStats} from '../components/character/character-history';
 import type { RuntimeUiReadModel } from '../../arona-clicker/contracts/runtime/ui-read-model';
 import type { GameCommands } from '../../arona-clicker/contracts/runtime/runtime';
 import type { PanelState } from '../workspace/panel-state';
@@ -6,7 +7,7 @@ import type { ContactsWorkspaceState } from '../workspace/workspace-state';
 import type { UISurfaceToken } from '../update/ui-surface';
 import type { UIContext } from '../runtime/context';
 import { createUIContext } from '../runtime/context';
-import { nextContactBlocked,nextContactValid } from '../components/character/next-contacts-page';
+import { nextContactBlocked,nextContactValid,nextContactStoryVisible } from '../components/character/next-contacts-page';
 import { patchCharacterCultivation } from '../components/character/character-cultivation';
 import { bindContactsActions,type ContactActionPort } from './contacts-actions';
 import { bindGrowthActions,refreshCultivation,type GrowthActionPort } from './growth-actions';
@@ -82,7 +83,7 @@ export class ContactsPageOwner {
     if(route.kind!=='contacts'||w?.type!=='contacts'||state.storyReplay?.replayId)return;
     const ctx=createUIContext(p.read());
     if(w.selectedVariantId&&!nextContactValid(ctx,w.selectedVariantId))w.selectedVariantId=state.selectedVariantId=null;
-    if(w.conversationVariantId&&!nextContactValid(ctx,w.conversationVariantId)){
+    if(w.conversationVariantId&&!nextContactValid(ctx,w.conversationVariantId)&&!nextContactStoryVisible(ctx,w.conversationVariantId)){
       w.conversationVariantId=state.conversationVariantId=null;
       p.afterMount(()=>{if(p.state().workspace===w&&w.conversationVariantId===null)p.commands.activateStorySpace(null);});
     }
@@ -127,6 +128,7 @@ interface CharacterPagePort extends NavigationPort {
   current(token:UISurfaceToken):boolean;
   toast:GrowthActionPort['toast'];
   isNextPlay():boolean;
+  openConversation(id:string):void;
   refreshNext(id:string):boolean;
   visibleCharacterColumns():Array<{id:string;root:HTMLElement}>;
   refreshColumns(entries:Array<{id:string;root:HTMLElement}>):boolean;
@@ -175,12 +177,31 @@ export class CharacterPageOwner {
   private readonly trainingBindings=new WeakSet<HTMLElement>();
   bind(root:ParentNode):void{
     bindGrowthActions(this.actions(),root);
-    root.querySelectorAll<HTMLElement>('[data-character-pane]').forEach(button=>{
+    root.querySelectorAll<HTMLButtonElement>('[data-training-history-toggle]').forEach(button=>{
+      if(this.trainingBindings.has(button))return;
+      this.trainingBindings.add(button);
+      button.addEventListener('click',()=>{
+        const page=button.closest<HTMLElement>('[data-next-training-page]');
+        const id=page?.dataset.characterVariant;
+        if(!page||!id)return;
+        const open=button.getAttribute('aria-pressed')!=='true';
+        if(open){
+          const game=this.port.read(), stats=game.statsService.characterStatistics('global',{kind:'variant',id});
+          if(stats)patchHistoricalCharacterStats(createUIContext(game),page,stats);
+        }
+        button.setAttribute('aria-pressed',String(open));
+        button.title=open?'返回培养':'成长历史';
+        button.setAttribute('aria-label',button.title);
+      });
+    });
+    root.querySelectorAll<HTMLElement>('[data-character-pane],[data-character-story]').forEach(button=>{
       if(this.trainingBindings.has(button))return;
       this.trainingBindings.add(button);
       button.addEventListener('click',()=>{
         const w=this.port.state().workspace,mode=button.dataset.characterPane;
-        if(!button.isConnected||w?.type!=='character'||(mode!=='story'&&mode!=='training'))return;
+        if(!button.isConnected||w?.type!=='character')return;
+        if(button.hasAttribute('data-character-story')){this.port.openConversation(w.variantId);return;}
+        if(mode!=='story'&&mode!=='training')return;
         w.mode=mode;this.port.render();
       });
     });

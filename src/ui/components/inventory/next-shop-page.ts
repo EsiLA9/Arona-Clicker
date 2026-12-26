@@ -1,3 +1,5 @@
+import {renderOverlayScrollbar,renderOverlayViewport} from '../../interaction/overlay-scrollbar';
+import {spotFallback,renderFallbackArt} from '../world/entity-fallback-art';
 import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner} from '../../workspace/next-scroll';
 import type { UIContext } from '../../runtime/context';
 import type { PanelState } from '../../workspace/panel-state';
@@ -88,9 +90,10 @@ const shortPrice=(ctx:UIContext,v:EntryView)=>{
 const resourceArt='<span class="next-item-art"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><ellipse cx="24" cy="12" rx="15" ry="7"/><path d="M9 12v22c0 10 30 10 30 0V12M9 23c0 10 30 10 30 0"/><path d="M24 17v12m-4-8h7"/></svg></span>';
 function renderHero(ctx:UIContext,v:ShopView):string{
   const e=ctx.escapeHtml,stack=heroStack(ctx,v),name=v.shop?.name??'商店';
-  return `<div class="next-shop-left-body" data-ui-key="shop-hero:${e(v.w.spotId)}">
+  const fallback=v.spot&&v.active?spotFallback(v.spot,ctx.world.effectiveSpotTags(v.spot.id,ctx.game.state.spotTagOverrides)):'spot:shop';
+  return `<div class="next-shop-left-body overlay-scrollbar__viewport overlay-scrollbar__fill" data-ui-key="shop-hero:${e(v.w.spotId)}">
     <div class="next-area-hero next-shop-hero"${v.spot&&v.active?` data-next-visual-owner-kind="spot" data-next-visual-owner-id="${e(v.spot.id)}" data-next-visual-owner-host="card"`:''}>
-      <span class="next-area-image-slot next-area-image-slot--area"${stack?` data-next-image-part="shop-cover" data-next-image-entity="${e(stack.entity.kind+':'+stack.entity.id)}" data-next-image-fallback="geometry"`:''}><svg class="next-area-art next-area-art--abstract" data-next-image-placeholder viewBox="0 0 500 220" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><path fill="currentColor" opacity=".12" d="M0 220 190 0h170L170 220Z"/><path fill="currentColor" opacity=".22" d="M270 220 465 0h35v220Z"/><g transform="translate(320 80)" fill="none" stroke="currentColor" stroke-width="5" opacity=".65"><path d="M0 22h98v96H0ZM-12 22 0 0h98l12 22M0 22c0 18 24 18 24 0 0 18 25 18 25 0 0 18 25 18 25 0 0 18 24 18 24 0M36 118V70h32v48"/></g></svg></span>
+      <span class="next-area-image-slot next-area-image-slot--area" data-next-typed-fallback${stack?` data-next-image-part="shop-cover" data-next-image-entity="${e(stack.entity.kind+':'+stack.entity.id)}" data-next-image-fallback="${fallback}"`:''}>${renderFallbackArt(fallback,'banner')}</span>
       <div class="next-area-hero-open"><span><small>${e(v.area?.name??'区域商店')}</small><strong>${e(name)}</strong></span></div>
       <div class="next-area-corner"><button type="button" class="next-area-small" data-next-shop-leave data-next-wave-navigation><span>‹ 返回区域</span></button></div>
     </div>
@@ -163,9 +166,9 @@ export function renderNextShopPage(ctx:UIContext,state:ShopPageState):string{
   return `<main class="next-area-page next-shop-page" data-next-shop-page>
     ${renderNextGameHud(v.shop?.name??'商店',{back:{label:'返回区域',attrs:'data-next-shop-leave data-next-wave-navigation'}})}
     <div class="next-area-layout next-shop-layout">
-      <aside class="next-area-column next-shop-left" data-next-shop-left data-next-motion-clip="shop-left">${renderHero(ctx,v)}</aside>
-      <section class="next-area-column" data-next-motion-clip="shop-center"><header class="next-shop-bar"><strong>商品目录</strong><small data-next-shop-count>${v.entries.length} 项</small></header><div class="next-inventory-grid-scroll" data-next-shop-grid-scroll data-next-motion-clip="shop-grid">${renderCatalog(ctx,v)}</div></section>
-      <aside class="next-area-column" data-next-motion-clip="shop-right"><header class="next-shop-bar"><strong data-next-shop-heading>${v.w.rightMode==='basket'?'购物篮':'商品详情'}</strong></header><div class="next-shop-inspector" data-next-shop-detail data-next-motion-clip="shop-detail">${renderInspector(ctx,v)}</div><footer class="next-shop-footer" data-next-shop-footer>${renderFooter(ctx,v)}</footer></aside>
+      <aside class="next-area-column next-shop-left" data-next-shop-left data-next-motion-clip="shop-left">${renderOverlayScrollbar(renderHero(ctx,v))}</aside>
+      <section class="next-area-column" data-next-motion-clip="shop-center"><header class="next-shop-bar"><strong>商品目录</strong><small data-next-shop-count>${v.entries.length} 项</small></header>${renderOverlayViewport('next-inventory-grid-scroll','data-next-shop-grid-scroll data-next-motion-clip="shop-grid"',renderCatalog(ctx,v))}</section>
+      <aside class="next-area-column" data-next-motion-clip="shop-right"><header class="next-shop-bar"><strong data-next-shop-heading>${v.w.rightMode==='basket'?'购物篮':'商品详情'}</strong></header>${renderOverlayViewport('next-shop-inspector','data-next-shop-detail data-next-motion-clip="shop-detail"',renderInspector(ctx,v))}<footer class="next-shop-footer" data-next-shop-footer>${renderFooter(ctx,v)}</footer></aside>
     </div>
   </main>`;
 }
@@ -193,7 +196,7 @@ export function refreshNextShopPage(root:HTMLElement,ctx:UIContext,update:NextPa
     ['[data-next-shop-detail]',()=>renderInspector(ctx,v)],
     ['[data-next-shop-footer]',()=>renderFooter(ctx,v)],
   ] as const){
-    const parent=root.querySelector<HTMLElement>(selector),live=parent?.firstElementChild as HTMLElement|undefined;
+    const parent=root.querySelector<HTMLElement>(selector),live=(selector==='[data-next-shop-left]'?parent?.querySelector('.next-shop-left-body'):parent?.firstElementChild) as HTMLElement|undefined;
     if(!parent||!live)continue;
     const target=parsed(root,markup());
     if(live.dataset.uiKey!==target.dataset.uiKey){update.beforeRemove(live);live.replaceWith(target);}

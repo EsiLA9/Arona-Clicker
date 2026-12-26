@@ -14,6 +14,10 @@ describe('Next Play: separate route, physical Area and owner',()=>{
     expect(nextPlayScrollKey(a,'next-area-left')).toBe(nextPlayScrollKey(b,'next-area-left'));
     expect(nextPlayScrollKey(a,'next-area-detail')).not.toBe(nextPlayScrollKey(b,'next-area-detail'));
     expect(compareNextPlayScenes(b,b).sceneChanged).toBe(false);
+    const enhancement=nextPlayScene(owner(),'main',{kind:'area',areaId:'main'},{nextAreaEnhancementId:'terminal',conversationVariantId:null});
+    expect(compareNextPlayScenes(b,enhancement).focusChanged).toBe(true);
+    expect(nextPlayScrollKey(b,'next-area-detail')).not.toBe(nextPlayScrollKey(enhancement,'next-area-detail'));
+    expect(nextPlayScrollKey(b,'next-area-right')).toBe(nextPlayScrollKey(enhancement,'next-area-right'));
   });
   it('same Area IDs in another run or content revision are not the same scene',()=>{
     const library=nextPlayScene(owner(),'library',{kind:'game'},{conversationVariantId:null});

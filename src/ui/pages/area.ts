@@ -47,7 +47,7 @@ interface AreaPagePort {
   enterWorkspaceRoute(route:WorkspaceRoute):boolean;workspaceLocation():WorkspaceLocation;
   beginNavigation():void;cancelNavigation():void;afterNavigationMount(action:()=>void):void;undoOnNavigationFailure(action:()=>void):void;
   packInteractionBlocked():boolean;isNextPageMounted(key:'area-map'):boolean;isNextPlayPageMounted():boolean;
-  openStory():boolean;openContacts():boolean;
+  openStory():boolean;openContacts(owner?:string):boolean;
   withMapStyles(trigger:HTMLElement,open:()=>void):void;
   pushTravel:AreaMapHost['pushTravel'];
   refreshPanels:AreaActionPort['refreshPanels'];refreshChatPanel():void;render():void;scheduleRender():void;flushUIUpdates():void;
@@ -112,10 +112,6 @@ export class AreaPageOwner {
             const wasChat = this.port.state().centerTab === 'chat';
             this.port.state().centerTab = 'chat';
             if (!wasChat) this.port.forceToBottom();
-            this.port.refreshPanels(['center']);
-          });
-          bindDefault('[data-column-action="activity:log"]', () => {
-            this.port.state().centerTab = 'log';
             this.port.refreshPanels(['center']);
           });
         }
@@ -213,13 +209,18 @@ export class AreaPageOwner {
     const p=this.port;
     return bindNextAreaActions({
       state:p.state(),route:p.committedRoute,refreshRight:()=>p.refreshNext(['right']),
-      visibleEnhancements:()=>nextVisibleEnhancementIds(createUIContext(p.read())),
-      returnFromArea:()=>{this.returnFromAreaWorkspace();},
+      visibleEnhancement:id=>{const game=p.read(),areaId=game.getView().currentAreaId;return areaId&&nextVisibleEnhancementIds(createUIContext(game)).includes(id)?{id,areaId}:null;},
+      returnFromArea:()=>this.returnFromAreaWorkspace(),
       canOpenArea:()=>getForegroundInteractionStatus(p.read(),p.state(),'openAreaOverview',{confirmation:p.modal.isOpen()}).allowed,
       openStory:p.openStory,openContacts:p.openContacts,
       visibleSpot:id=>{const game=p.read(),areaId=game.getView().currentAreaId,spot=game.world.spots.get(id);
         return areaId&&spot&&spot.areaId===areaId&&getSpotReveal(createUIContext(game),spot).stage!=='invisible'?{id:spot.id,areaId}:null;},
-      enterArea:areaId=>p.enterWorkspaceRoute({kind:'area',areaId}),render:p.render,
+      enterArea:areaId=>{
+        if(!p.enterWorkspaceRoute({kind:'area',areaId}))return false;
+        const state=p.state(),navigation=state.workspaceNavigation;
+        if(navigation?.returnTo)state.workspaceNavigation={...navigation,returnTo:{...navigation.returnTo,areaSpotFromFlow:true}};
+        return true;
+      },render:p.render,
     },root,scope);
   }
   mountMap(root:HTMLElement,owner:string,own:OwnPageResource):()=>void{
@@ -251,6 +252,7 @@ createAreaActions():AreaActionPort {
     enterWorkspaceRoute:route=>ctrl.port.enterWorkspaceRoute(route),
     returnFromAreaWorkspace:()=>ctrl.returnFromAreaWorkspace(),
     returnFromAreaWorkspaceForStory:owner=>ctrl.returnFromAreaWorkspaceForStory(owner),
+    openDeliveryConversation:owner=>ctrl.port.preference()==='next'?ctrl.port.openContacts(owner):undefined,
     render:()=>ctrl.port.render(),deliverPendingRewardsBeforeStory:()=>ctrl.port.deliverPendingRewardsBeforeStory(),
     scheduleRender:()=>ctrl.port.scheduleRender(),forceToBottom:()=>ctrl.port.forceToBottom(),
   };
@@ -297,6 +299,7 @@ createAreaMapHost():AreaMapHost {
     get areaMapSession(){return c.port.state().areaMapSession;},set areaMapSession(v){c.port.state().areaMapSession=v;},
     get workspaceNavigation(){return c.port.state().workspaceNavigation;},set workspaceNavigation(v){c.port.state().workspaceNavigation=v;},
     get nextAreaSpotId(){return c.port.state().nextAreaSpotId;},set nextAreaSpotId(v){c.port.state().nextAreaSpotId=v;},
+    get nextAreaEnhancementId(){return c.port.state().nextAreaEnhancementId;},set nextAreaEnhancementId(v){c.port.state().nextAreaEnhancementId=v;},
     get service(){return c.port.state().service;},set service(v){c.port.state().service=v;},
     get leftTab(){return c.port.state().leftTab;},set leftTab(v){c.port.state().leftTab=v;},
     get centerTab(){return c.port.state().centerTab;},set centerTab(v){c.port.state().centerTab=v;},
@@ -379,7 +382,7 @@ returnFromAreaWorkspaceForStory(owner: string | null): boolean {
 
 reconcileNextAreaNavigation():void {
     const state=this.port.state();
-    if(this.port.preference()!=='next'&&!state.nextAreaSpotId)return;
+    if(this.port.preference()!=='next'&&!state.nextAreaSpotId&&!state.nextAreaEnhancementId)return;
     const route=resolveAppRoute(state), areaId=this.port.read().getView().currentAreaId;
     if(this.port.preference()==='next'&&route.kind==='area'){
       if(areaId!==route.areaId||!getForegroundInteractionStatus(this.port.read(),state,'openAreaOverview').allowed){
@@ -387,21 +390,30 @@ reconcileNextAreaNavigation():void {
         return;
       }
     }
-    if((route.kind==='game'||route.kind==='area')&&state.nextAreaEnhancementId&&
-      !nextVisibleEnhancementIds(createUIContext(this.port.read())).includes(state.nextAreaEnhancementId)){
-      state.nextAreaEnhancementId=undefined;state.nextAreaEnhancementFeedback=undefined;
-    }
     const resume=this.port.resume();
     if(resume&&(route.kind==='game'||route.kind==='area')){
       if(resume.scene.owner!==this.port.owner())this.port.discardResume();
-      else if(resume.scene.areaId===areaId&&route.kind==='area'&&!state.nextAreaSpotId&&resume.scene.mode==='area')state.nextAreaSpotId=resume.scene.focusId||undefined;
+      else if(resume.scene.areaId===areaId&&route.kind==='area'&&!state.nextAreaSpotId&&!state.nextAreaEnhancementId&&resume.scene.mode==='area'){
+        if(resume.scene.focusKind==='enhancement')state.nextAreaEnhancementId=resume.scene.focusId||undefined;
+        else state.nextAreaSpotId=resume.scene.focusId||undefined;
+      }
     }
     this.port.reconcileContacts(route);
+    if((route.kind==='game'||route.kind==='area')&&state.nextAreaEnhancementId&&
+      (route.kind!=='area'||!nextVisibleEnhancementIds(createUIContext(this.port.read())).includes(state.nextAreaEnhancementId))){
+      state.nextAreaEnhancementId=undefined;state.nextAreaEnhancementFeedback=undefined;
+    }
     const spotId=state.nextAreaSpotId;
     if(spotId){
       const spot=this.port.read().world.spots.get(spotId);
       if(route.kind!=='area'||route.areaId!==areaId||!spot||spot.areaId!==areaId
         ||getSpotReveal(createUIContext(this.port.read()),spot).stage==='invisible')state.nextAreaSpotId=undefined;
+    }
+    // A lost detail reveals the ordinary overview. A later choice then returns there.
+    const navigation=state.workspaceNavigation;
+    if(route.kind==='area'&&!state.nextAreaSpotId&&!state.nextAreaEnhancementId&&navigation?.returnTo?.areaSpotFromFlow){
+      const {areaSpotFromFlow,...returnTo}=navigation.returnTo;
+      state.workspaceNavigation={...navigation,returnTo};
     }
   }
 
@@ -412,7 +424,7 @@ refreshEntityPresentation(kind:string,id:string,reason:string):boolean|undefined
         if(this.port.read().reachableAreaIds().includes(id))return this.port.refreshNext(['left']);
         return true;
       }
-      if(kind==='enhancement')return this.port.refreshNext(['right']);
+      if(kind==='enhancement')return this.port.refreshNext(['right','center']);
       if(kind==='spot'){
         if(this.port.read().world.spots.get(id)?.areaId!==this.port.read().getView().currentAreaId)return true;
         return this.port.refreshNext(['right','center']);

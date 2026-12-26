@@ -1,3 +1,4 @@
+import { syncAreaHud } from '../components/shared/next-game-hud';
 import { renderNextContactRegions } from '../components/character/next-contacts-page';
 import type { UIContext } from '../runtime/context';
 import type { NextPageRefresh, NextPagePart } from './game-page-contracts';
@@ -7,6 +8,7 @@ import { updateRegion,setText,setAttr } from './next-region-patch';
 import { patchAreaSections,patchRightLedger,refreshRightFacts,patchLeftFacts,patchCenterFacts } from '../components/world/next-area-region-refresh';
 import { patchContactRoster,refreshContactVariant } from '../components/character/next-contact-region-refresh';
 import { compareNextPlayScenes } from './next-play-scene';
+import {areaSpotReturnsToFlow} from './workspace-router';
 import { characterFacts } from '../presentation/character-facts';
 /** The classic chat owns its own updates; only mode/owner changes exchange the center subtree. */
 export function refreshNextAreaPage(root:HTMLElement,ctx:UIContext,update:NextPageRefresh):NextAreaModel {
@@ -34,11 +36,12 @@ export function refreshNextAreaPage(root:HTMLElement,ctx:UIContext,update:NextPa
       if(part==='center'&&includeChat&&region){update.beforeRemove(region);region.innerHTML=fragments.center;update.bindRegion(region);}
       else updateRegion(region,fragments[part],update,patchContactRoster);
     }
+    syncAreaHud(root,'contacts');
     setText(root.querySelector('[data-next-game-hud] h1'),'通讯录');
     setAttr(root,'data-next-area-mode','contacts');setAttr(root,'data-next-area-id',fragments.areaId);setAttr(root,'data-next-area-focus','');
     return fragments.model;
   }
-  const areaId=ctx.view.currentAreaId??'',mode=update.route.kind==='area'?'area':'chat',focusId=update.state.nextAreaSpotId??'';
+  const areaId=ctx.view.currentAreaId??'',mode=update.route.kind==='area'?'area':'chat',focusId=update.state.nextAreaSpotId??update.state.nextAreaEnhancementId??'';
   const change=update.scene?compareNextPlayScenes(update.previousScene,update.scene):undefined;
   const changedArea=!!(change?.areaChanged||change?.presentationChanged)||root.dataset.nextAreaId!==areaId;
   const changedMode=change?.modeChanged??root.dataset.nextAreaMode!==mode;
@@ -46,6 +49,7 @@ export function refreshNextAreaPage(root:HTMLElement,ctx:UIContext,update:NextPa
   const parts:NextPagePart[]=changedArea?['left','center','right']:[...new Set<NextPagePart>([...(update.parts??['left','center','right']),...(changedMode||change?.chatChanged?['left','center','right'] as const:changedFocus?['center','right'] as const:[])])];
   const model=buildNextAreaModel(ctx,update.state,{parts:update.state.storyReplay?[]:parts});
   const title=model.area?.name??'当前区域';
+  syncAreaHud(root,mode==='area'?focusId&&!areaSpotReturnsToFlow(update.state.workspaceNavigation)?'spot':'overview':undefined);
   setText(root.querySelector('[data-next-game-hud] h1'),title);
   setText(root.querySelector('[data-next-area-chat-title]'),title);
   // Navigation within one Area changes selection/gates, not the entire facility ledger.

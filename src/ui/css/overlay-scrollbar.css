@@ -15,6 +15,10 @@
 }
 .overlay-scrollbar__viewport::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .overlay-scrollbar__content { min-width: 0; width: 100%; }
+/* Native page layout and scroll position stay on the original viewport. */
+.overlay-scrollbar > .overlay-scrollbar__fill { flex: 1 1 auto; min-width: 0; min-height: 0; scrollbar-width: auto; }
+.overlay-scrollbar[data-overlay-scrollbar-bound] > .overlay-scrollbar__fill { scrollbar-width: none !important; scrollbar-gutter: auto; }
+.overlay-scrollbar:not([data-overlay-scrollbar-bound]) > .overlay-scrollbar__fill::-webkit-scrollbar { display: initial; width: initial; height: initial; }
 .game-column-scroll__content { flex: 0 0 auto; }
 
 .overlay-scrollbar__track {
@@ -26,6 +30,8 @@
   pointer-events: none;
 }
 
+/* Next uses the same floating thumb proportions, colored against its paper. */
+:is(.next-area-page,.next-selector-page) { --overlay-scrollbar-ink: var(--game-paper-ink); }
 .overlay-scrollbar__thumb {
   position: absolute;
   inset-block-start: 0;
@@ -33,7 +39,7 @@
   width: 7.5px;
   min-height: 24px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--ink-on-panel) 38%, transparent);
+  background: color-mix(in srgb, var(--overlay-scrollbar-ink, var(--ink-on-panel)) 38%, transparent);
   opacity: 0;
   pointer-events: none;
   touch-action: none;
@@ -45,7 +51,7 @@
   opacity: 1;
   pointer-events: auto;
 }
-.overlay-scrollbar__thumb:is(:hover, :active) { background: color-mix(in srgb, var(--ink-on-panel) 58%, transparent); }
+.overlay-scrollbar__thumb:is(:hover, :active) { background: color-mix(in srgb, var(--overlay-scrollbar-ink, var(--ink-on-panel)) 58%, transparent); }
 
 @media (prefers-reduced-motion: reduce) {
   .overlay-scrollbar__thumb { transition: none; }

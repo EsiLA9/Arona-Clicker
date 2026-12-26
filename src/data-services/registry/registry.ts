@@ -70,6 +70,7 @@ export type {
 export interface RegistryBuildLocations {
   readonly initIds: ReadonlySet<string>;
   readonly areaIds: ReadonlySet<string>;
+  readonly spotIds?: ReadonlySet<string>;
 }
 
 export class Registry {
@@ -578,6 +579,15 @@ export class Registry {
     }
     for (const spot of this.spots.values()) {
       if (!this.areas.has(spot.areaId)) throw new RegistryError(`Spot "${spot.id}" references unknown Area: "${spot.areaId}"`);
+    }
+    for (const entry of this.activeStories.values()) {
+      const fallback = entry.activation.fallback;
+      if (fallback?.kind === 'fixed-area' && fallback.spotId !== undefined) {
+        const spot = this.spots.get(fallback.spotId);
+        if (!spot || spot.areaId !== fallback.areaId) {
+          throw new RegistryError(`StoryEntry "${entry.id}" fallback.spotId "${fallback.spotId}" 必须属于接取地区 "${fallback.areaId}"`);
+        }
+      }
     }
     for (const init of this.inits.values()) {
       for (const id of init.defaultAreas) {
@@ -1197,6 +1207,7 @@ export class Registry {
   private validateDefinitions(datapack: Datapack, completeStoryTables = false, buildLocations?: RegistryBuildLocations): void {
     validateDatapack(datapack, {
       initIds: buildLocations?.initIds ?? new Set(this.data._inits.keys()),
+      spotIds: buildLocations?.spotIds ?? new Set(this.data._spots.keys()),
       areaIds: buildLocations?.areaIds ?? new Set(this.data._areas.keys()),
       deferDefaultSpots: Boolean(buildLocations),
       ...(completeStoryTables ? {} : {

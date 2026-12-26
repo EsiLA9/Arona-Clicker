@@ -138,6 +138,7 @@ export interface DatapackValidationContext extends StoryDeclarationReferences {
   readonly gearIds?:ReadonlySet<string>;
   readonly skillIds?:ReadonlySet<string>;
   readonly itemTypes?: ReadonlyMap<string, ItemDef['type']>;
+  readonly spotIds?: ReadonlySet<string>;
   readonly areaIds?: ReadonlySet<string>;
   /** A strict prepared build validates membership and ownership after all selected definitions merge. */
   readonly deferDefaultSpots?: boolean;
@@ -394,7 +395,13 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
       }
     }
   }
+  const spotIds = new Set([...context.spotIds ?? [], ...dp.spots.map(s => s.id)]);
   for (const enhancement of dp.enhancements) {
+    const host = enhancement.attachment;
+    if (!(host?.kind === 'global' || host?.kind === 'area' && areaIds.has(host.areaId)
+        || host?.kind === 'spot' && spotIds.has(host.spotId))) {
+      throw new RegistryError(`Enhancement "${enhancement.id}" attachment 必须指定星图、有效 Area 或 Spot`);
+    }
     const issue = findClickYieldIssue(enhancement.addsFunctionalities, 'enhancement');
     if (issue) throw new RegistryError(`Enhancement "${enhancement.id}" addsFunctionalities[${issue.index}].${issue.field}: ${issue.message}`);
   }

@@ -32,11 +32,13 @@ describe('Next current area projection consumes the real game read model', () =>
       const pictures = vi.spyOn(game.pics, 'urlOf').mockImplementation(ref => ref === 'base:background(pic):hoshino' ? url : undefined);
       const initial = buildNextAreaModel(createUIContext(game), state);
       expect(initial.area).toMatchObject({ id: main, name: '夏莱主厅' });
-      expect(initial.sources.filter(s=>s.part.startsWith('area-'))).toHaveLength(2);
+      expect(initial.sources.filter(s=>s.part==='area-cover'||s.part==='area-panorama')).toHaveLength(2);
+      expect(initial.sources.filter(s=>s.part.startsWith('area-icon:')).map(s=>s.entity.id)).toEqual(initial.destinations.filter(row=>row.fallbackArt).map(row=>row.id));
+      expect(initial.sources.find(s=>s.part==='area-icon:'+main)?.layers).toEqual(initial.sources.find(s=>s.part==='area-cover')?.layers);
       expect(initial.sources.find(s=>s.part==='area-cover')?.layers).toContainEqual(expect.objectContaining({paint:expect.objectContaining({kind:'image',picId:'base:background(pic):hoshino'}),opacity:0.38}));
       expect(pictures).not.toHaveBeenCalled();
       expect(initial.sources.find(s=>s.part==='area-panorama')?.layers).toEqual(initial.sources.find(s=>s.part==='area-cover')?.layers);
-      expect(initial.destinations).toContainEqual({ id: main, name: '夏莱主厅', current: true, locked: false });
+      expect(initial.destinations).toContainEqual(expect.objectContaining({ id: main, name: '夏莱主厅', current: true, locked: false, fallbackArt:'area:office' }));
       expect(initial.destinations.find(d => d.id === rooftop)).toMatchObject({ current: false, locked: false });
       expect(initial.spots.find(s => s.id === 'base:spot:credit_printer')).toMatchObject({ level: 1, owned: true });
       expect(initial.spots).not.toEqual(expect.arrayContaining([expect.objectContaining({id: 'base:spot:archive'})]));

@@ -210,9 +210,10 @@ export function renderConversationBody(
   openingBanner: import('../../workspace/panel-state').ActiveBanner | null = null,
   readOnly = false,
   replayId?: string,
+  sceneContact = false,
 ): string {
   const { game } = ctx;
-  if (!game.rosterSystem.isOwned(game.state, variantId) || !hasPlayerCharacterDisclosure(game,variantId)) {
+  if (!sceneContact && (!game.rosterSystem.isOwned(game.state, variantId) || !hasPlayerCharacterDisclosure(game,variantId))) {
     return '<div class="char-chat-empty"><p>该学生尚未加入通讯录。</p></div>';
   }
 
@@ -299,12 +300,12 @@ export function renderCharacterPanel(ctx: UIContext, variantId: string | null, s
     : '';
 
   const equippedId = entry.colorEquipment;
-  const equippedDef = equippedId ? game.colorEquipmentSystem.getDef(equippedId) : undefined;
+  const equippedDef = showGear && equippedId ? game.colorEquipmentSystem.getDef(equippedId) : undefined;
   const equippedHtml = equippedDef
     ? renderEquipmentCard(ctx, equippedId!, equippedDef)
     : '<small class="empty">未装备装备</small>';
 
-  const equippable = game.colorEquipmentSystem.ownedEquipments(game.state)
+  const equippable = !showGear ? '' : game.colorEquipmentSystem.ownedEquipments(game.state)
     .filter(e => e.id !== equippedId)
     .map(e => renderEquipmentOption(ctx, e))
     .join('');
@@ -321,9 +322,9 @@ export function renderCharacterPanel(ctx: UIContext, variantId: string | null, s
       ${renderEntityPresentationOptions(ctx, 'variant', variant.id)}
       ${renderCharacterCultivation(ctx, variantId)}
       ${gearHtml}
-      <h4>色彩装备</h4>
+      ${showGear ? `<h4>色彩装备</h4>
       <div class="equipment-slots">${equippedHtml}</div>
-      ${equippable ? `<div class="equipment-equippable">${equippable}</div>` : ''}
+      ${equippable ? `<div class="equipment-equippable">${equippable}</div>` : ''}` : ''}
       ${(() => {
         const entityKey = entityKeyOf('variant', variantId);
         const themeOptions = game.colorSystem.entityThemeOptions(game.state, entityKey, {

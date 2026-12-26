@@ -1,3 +1,4 @@
+import {renderOverlayScrollbar,renderOverlayViewport} from '../../interaction/overlay-scrollbar';
 import type {UIContext} from '../../runtime/context';
 import type { PanelState } from '../../workspace/panel-state';
 type SavesPageState = Pick<PanelState, 'conversationVariantId' | 'storyGate' | 'storyReplay' | 'workspace' | 'workspaceNavigation' | 'areaMapSession' | 'nextAreaSpotId' | 'rightTab'>;
@@ -25,9 +26,9 @@ export function renderNextSavesPage(ctx:UIContext,state:SavesPageState):string{
   return '<main class="next-area-page next-saves-page" data-next-saves-page>'
     +renderNextGameHud('存档管理',{back:{label:'返回上一页',attrs:'data-service="game" data-next-wave-navigation'}})
     +'<div class="next-area-layout next-saves-layout">'
-    +'<aside class="next-area-column next-saves-left" data-next-motion-clip="saves-current"><div class="next-saves-scroll" data-ui-scroll-key="saves-left"><div data-saves-current>'+liveCurrent(ctx,liveModel(ctx,state))+'</div><div class="next-saves-section"><button type="button" class="next-saves-primary" data-saves-action="save" disabled>立即保存</button><p data-saves-write-status>正在检查正式存档能力…</p><h3>最近保存</h3><div data-saves-recent aria-live="polite"><p>正在检查…</p></div></div></div></aside>'
-    +'<section class="next-area-column" data-next-motion-clip="saves-list"><header class="next-saves-bar"><strong>正式存档</strong><small data-saves-count>正在检查</small><button type="button" data-saves-action="refresh" aria-label="重新检查存档">刷新</button></header><div class="next-saves-scroll next-saves-list" data-ui-scroll-key="saves-center" data-saves-list aria-live="polite"><div class="next-saves-empty">正在读取存档摘要…</div></div></section>'
-    +'<aside class="next-area-column" data-next-motion-clip="saves-inspector"><header class="next-saves-bar"><strong>存档详情</strong></header><div class="next-saves-scroll next-saves-inspector" data-ui-scroll-key="saves-right" data-saves-detail><p>选择正式存档后查看详情。</p></div></aside></div></main>';
+    +'<aside class="next-area-column next-saves-left" data-next-motion-clip="saves-current">'+renderOverlayScrollbar('<div class="next-saves-scroll overlay-scrollbar__viewport overlay-scrollbar__fill" data-ui-scroll-key="saves-left"><div data-saves-current>'+liveCurrent(ctx,liveModel(ctx,state))+'</div><div class="next-saves-section"><button type="button" class="next-saves-primary" data-saves-action="save" disabled>立即保存</button><p data-saves-write-status>正在检查正式存档能力…</p><h3>最近保存</h3><div data-saves-recent aria-live="polite"><p>正在检查…</p></div></div></div>')+'</aside>'
+    +'<section class="next-area-column" data-next-motion-clip="saves-list"><header class="next-saves-bar"><strong>正式存档</strong><small data-saves-count>正在检查</small><button type="button" data-saves-action="refresh" aria-label="重新检查存档">刷新</button></header>'+renderOverlayViewport('next-saves-scroll next-saves-list','data-ui-scroll-key="saves-center" data-saves-list aria-live="polite"','<div class="next-saves-empty">正在读取存档摘要…</div>')+'</section>'
+    +'<aside class="next-area-column" data-next-motion-clip="saves-inspector"><header class="next-saves-bar"><strong>存档详情</strong></header>'+renderOverlayViewport('next-saves-scroll next-saves-inspector','data-ui-scroll-key="saves-right" data-saves-detail','<p>选择正式存档后查看详情。</p>')+'</aside></div></main>';
 }
 /** Tick and theme updates affect only current facts/current real art. Saved rows
  * are changed by the mounted controller's authoritative storage notifications. */

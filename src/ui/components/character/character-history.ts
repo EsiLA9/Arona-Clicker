@@ -63,7 +63,7 @@ export function renderHistoricalCharacterStats(ctx: UIContext, stats: CharacterS
   </dl>`;
 }
 
-function spentMaterialsLabel(ctx: UIContext, stats: CharacterStatistics): string {
+export function spentMaterialsLabel(ctx: UIContext, stats: CharacterStatistics): string {
   const items = Object.entries(stats.spentMaterials).filter(([id]) => ctx.game.registry.items.has(id));
   return items.length ? items.map(([id, units]) => ctx.nameOf('item', id) + ' × ' + countLabel(units)).join('、') : '—';
 }

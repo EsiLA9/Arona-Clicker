@@ -16,6 +16,11 @@ const actionSelector='button,a[href],input,textarea,select,[role="button"],[role
 const track=(r:DOMRect):Bounds=>({left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height});
 const clamp=(n:number,max:number)=>Math.max(0,Math.min(n,max));
 const farthest=(r:Bounds,x:number,y:number)=>Math.max(Math.hypot(r.left-x,r.top-y),Math.hypot(r.right-x,r.top-y),Math.hypot(r.left-x,r.bottom-y),Math.hypot(r.right-x,r.bottom-y));
+/** Programmatic navigation has no pointer: reveal from the center of the same screen. */
+export function defaultRippleOrigin(root:HTMLElement):MotionPoint{
+  const rect=root.getBoundingClientRect(),view=root.ownerDocument.defaultView;
+  return rect.width>=2&&rect.height>=2?{x:rect.left+rect.width/2,y:rect.top+rect.height/2}:{x:(view?.innerWidth??0)/2,y:(view?.innerHeight??0)/2};
+}
 export function nextRippleGeometry(origin:MotionPoint,rect:Bounds):{x:number;y:number;radius:number}{
   const x=clamp(origin.x-rect.left,rect.width),y=clamp(origin.y-rect.top,rect.height);
   return {x,y,radius:Math.ceil(farthest({left:0,top:0,right:rect.width,bottom:rect.height,width:rect.width,height:rect.height},x,y))+2};
@@ -97,7 +102,7 @@ function candidates(root:HTMLElement,frame:Bounds):Omit<Piece,'name'>[]{
     const rect=visibleRect(element,root,frame,view,cache);if(!rect||rect.width>frame.width*.8||rect.height>frame.height*.5||rect.width*rect.height>frame.width*frame.height*.22)continue;
     const style=ancestorOf(element,view,cache).style,already=style.getPropertyValue('view-transition-name');
     if(already&&already!=='none')continue;
-    selected.push({element,key,rect,fingerprint:fingerprint(element,style)});
+    selected.push({element,key,rect,fingerprint:element.hasAttribute('data-next-motion-retain')?'':fingerprint(element,style)});
   }
   return selected;
 }
@@ -208,7 +213,8 @@ export class NextPlayMotion {
     const view=this.root.ownerDocument.defaultView!;
     for(const part of candidates(this.root,viewport(view))){
       const old=run.old.get(part.key);
-      const keep=!!old&&old.fingerprint===part.fingerprint&&sameRect(old.rect,part.rect);
+      // A retained ledger item may change its selected state without leaving the scene.
+      const keep=!!old&&sameRect(old.rect,part.rect)&&(part.element.hasAttribute('data-next-motion-retain')?old.element===part.element:old.fingerprint===part.fingerprint);
       run.next.set(part.key,namePiece(run,part,keep?old.name:undefined));
     }
     this.configure(run);

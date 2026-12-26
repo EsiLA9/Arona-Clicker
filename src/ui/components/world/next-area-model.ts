@@ -5,7 +5,8 @@ import { getAreaReveal, getSpotReveal, getSpotYieldBreakdown } from '../tooltip/
 import { getForegroundInteractionStatus } from '../../workspace/foreground-interaction';
 import { travelErrorText } from '../shared/errors';
 import { buildNextVisualStacks,type NextVisualStack } from './next-visual-layers';
-import { nextEnhancementVisuals } from './next-area-enhancements';
+import { nextEnhancementVisuals,nextSpotEnhancementRequests,type NextEnhancementRequest } from './next-area-enhancements';
+import {areaFallback,spotFallback,type AreaFallback,type SpotFallback} from './entity-fallback-art';
 
 import type { PaymentOptionView } from '../../../arona-clicker/services/economy/payment-service';
 import type { SpotPaymentAction } from '../../../arona-clicker/contracts/world/spot-query';
@@ -19,8 +20,10 @@ export interface NextSpotPurchase {
 export interface NextAreaSpot {
   id: string; name: string; description: string; level?: number; status: string;
   utilityKnown: boolean; owned: boolean; global?: boolean;
+  fallbackArt?: SpotFallback;
   outputs?: readonly {resource:string;amount:number}[];
   purchase?: NextSpotPurchase;
+  enhancements?: readonly NextEnhancementRequest[];
 }
 
 export interface NextAreaModel {
@@ -29,15 +32,15 @@ export interface NextAreaModel {
   /** Present only if a targeted contact projection succeeded. */
   visualVariantId?: string;
   overviewAllowed: boolean;
-  destinations: { id: string; name: string; current: boolean; locked: boolean; reason?: string; method?: string }[];
+  destinations: { id: string; name: string; current: boolean; locked: boolean; reason?: string; method?: string; fallbackArt?: AreaFallback }[];
   spots: NextAreaSpot[];
-  stories: { id: string; title: string; blocked: boolean }[];
+  stories: { id: string; entryId: string; spotId?: string; title: string; blocked: boolean }[];
   map?: { areaId: string; blocked: boolean };
   collectedMapIndex?: number;
   collectedMapBlocked?: boolean;
 }
 
-type ForegroundState = Pick<PanelState, 'conversationVariantId' | 'storyGate' | 'storyReplay' | 'workspace' | 'workspaceNavigation' | 'areaMapSession'> & Partial<Pick<PanelState,'nextAreaSpotId'|'rightTab'>>;
+type ForegroundState = Pick<PanelState, 'conversationVariantId' | 'storyGate' | 'storyReplay' | 'workspace' | 'workspaceNavigation' | 'areaMapSession'> & Partial<Pick<PanelState,'nextAreaSpotId'|'nextAreaEnhancementId'|'rightTab'>>;
 
 function gateText(reason: 'StoryBlocked' | 'ChoicePending' | 'ConfirmationPending' | 'Busy'): string {
   switch (reason) {
@@ -61,7 +64,8 @@ export function buildNextAreaModel(ctx: UIContext, state: ForegroundState, optio
   const presentation = reveal.nameKnown ? resolveEntityPresentation(ctx, 'area', current.id) : undefined;
   const known = reveal.nameKnown && reveal.utilityKnown;
   const areaEntity={kind:'area' as const,id:current.id};
-  result.sources.push(...buildNextVisualStacks(ctx,areaEntity,known?(presentation?presentation.theme:current.theme):undefined));
+  const areaStacks=buildNextVisualStacks(ctx,areaEntity,known?(presentation?presentation.theme:current.theme):undefined);
+  result.sources.push(...areaStacks);
   result.area = {
     id: current.id,
     name: reveal.nameKnown ? presentation?.name ?? current.name : '未知区域',
@@ -71,7 +75,8 @@ export function buildNextAreaModel(ctx: UIContext, state: ForegroundState, optio
   };
   result.overviewAllowed = getForegroundInteractionStatus(game, state, 'openAreaOverview').allowed;
   if(wants('left')) {
-    result.destinations.push({ id: current.id, name: result.area.name, current: true, locked: false });
+    result.destinations.push({ id: current.id, name: result.area.name, current: true, locked: false, fallbackArt:known?areaFallback({...current,name:result.area.name}):undefined });
+    if(known)result.sources.push({...areaStacks[0],part:'area-icon:'+current.id});
 
     const travelGate = getForegroundInteractionStatus(game, state, 'attemptAreaTravel');
     for (const id of new Set(game.reachableAreaIds())) {
@@ -80,9 +85,17 @@ export function buildNextAreaModel(ctx: UIContext, state: ForegroundState, optio
       const areaInfo = game.areaMap.getAreaInfo(id);
       if (!areaInfo.existenceKnown) continue;
       const travel = game.getAreaTravelStatus(id);
+      const display=areaInfo.nameKnown?resolveEntityPresentation(ctx,'area',id):undefined;
+      const areaKnown=areaInfo.nameKnown&&areaInfo.utilityKnown;
+      const name=areaInfo.nameKnown?display?.name??area.name:'未知区域';
+      if(areaKnown){
+        const [stack]=buildNextVisualStacks(ctx,{kind:'area',id},display?display.theme:area.theme);
+        result.sources.push({...stack,part:'area-icon:'+id});
+      }
       result.destinations.push({
         id,
-        name: areaInfo.nameKnown ? resolveEntityPresentation(ctx, 'area', id)?.name ?? area.name : '未知区域',
+        name,
+        fallbackArt:areaKnown?areaFallback({...area,name}):undefined,
         current: false,
         locked: !travelGate.allowed || !travel.success,
         reason: !travelGate.allowed ? gateText(travelGate.reason) : !travel.success ? travelErrorText[travel.error] : undefined,
@@ -91,6 +104,7 @@ export function buildNextAreaModel(ctx: UIContext, state: ForegroundState, optio
     }
 
   }
+  const spotEnhancements=wants('center')&&state.workspaceNavigation?.current.kind==='area'?nextSpotEnhancementRequests(ctx,result.overviewAllowed):undefined;
   if(wants('center')||wants('right')) for (const id of new Set(game.world.spotsOfArea(current.id))) {
     const spot = game.world.spots.get(id);
     // Physical affiliation remains local even when its progress is shared globally.
@@ -118,7 +132,7 @@ export function buildNextAreaModel(ctx: UIContext, state: ForegroundState, optio
           : options.some(option=>option.status==='insufficient') ? '支付材料不足' : '支付条件未满足';
     const stacks=buildNextVisualStacks(ctx,{kind:'spot',id:spot.id},utilityKnown?(display?display.theme:spot.theme):undefined,state.nextAreaSpotId===id?'active':'default');
     result.sources.push(...stacks);
-    if(wants('center')&&(!state.nextAreaSpotId||state.nextAreaSpotId===spot.id))for(const stack of stacks)result.sources.push({...stack,part:(state.nextAreaSpotId?'spot-detail:':'spot-gallery:')+spot.id});
+    if(wants('center')&&!state.nextAreaEnhancementId&&(!state.nextAreaSpotId||state.nextAreaSpotId===spot.id))for(const stack of stacks)result.sources.push({...stack,part:(state.nextAreaSpotId?'spot-detail:':'spot-gallery:')+spot.id});
     result.spots.push({
       id,
       name: nameKnown ? display?.name ?? spot.name : '未知设施',
@@ -126,14 +140,16 @@ export function buildNextAreaModel(ctx: UIContext, state: ForegroundState, optio
       level: utilityKnown ? level : undefined,
       status: (spot.global && utilityKnown ? '全局共享 · ' : '') + (atCap ? '已满级' : owned ? '已启用' : !utilityKnown ? '信息未揭示' : info.stage === 'purchaseable' ? '可解锁' : '尚未解锁'),
       utilityKnown, owned, global: utilityKnown && spot.global || undefined,
+      fallbackArt: utilityKnown ? spotFallback({...spot,name:display?.name??spot.name},ctx.world.effectiveSpotTags(spot.id,game.state.spotTagOverrides)) : undefined,
       outputs: utilityKnown ? getSpotYieldBreakdown(ctx,spot).outputs : undefined,
       purchase: utilityKnown && options.length ? {action,options,enabled,blockedReason} : undefined,
+      enhancements:utilityKnown?spotEnhancements?.get(id):undefined,
     });
   }
 
   if(wants('left')||wants('center')){
     result.stories = game.story.getAreaStoryDeliveries(current.id).map(delivery => ({
-      id: delivery.id ?? delivery.entryId,
+      id: delivery.id ?? delivery.entryId, entryId: delivery.entryId, spotId: delivery.spotId,
       title: delivery.title,
       blocked: !result.overviewAllowed || game.story.isBlockingInteraction(delivery.owner),
     }));
@@ -149,5 +165,8 @@ export function buildNextAreaModel(ctx: UIContext, state: ForegroundState, optio
     }
   }
   if(wants('right')&&state.rightTab==='enh')result.sources.push(...nextEnhancementVisuals(ctx));
+  if(wants('center')&&state.nextAreaEnhancementId){
+    for(const stack of nextEnhancementVisuals(ctx,[state.nextAreaEnhancementId]))result.sources.push({...stack,part:'enhancement-detail:'+state.nextAreaEnhancementId});
+  }
   return result;
 }

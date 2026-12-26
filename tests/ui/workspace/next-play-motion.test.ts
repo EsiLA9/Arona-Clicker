@@ -77,6 +77,24 @@ it('native snapshot precedes the single asynchronous projection; stable piece pa
     expect(name('#new')).toBe('');
   }finally{f.dispose();}
 });
+it('retains the same ledger DOM and snapshot name when only its selected state changes',()=>{
+  const f=fixture();
+  try{
+    const row=f.root.querySelector<HTMLElement>('#keep')!;
+    row.setAttribute('data-next-motion-retain','');
+    f.motion.runWave(origin,()=>{row.classList.add('is-selected');row.querySelector('button')!.setAttribute('aria-pressed','true');});
+    const name=f.name('#keep');expect(name).toMatch(/^next-play-/);
+    f.runs[0].invoke();
+    expect(f.root.querySelector('#keep')).toBe(row);
+    expect(f.name('#keep')).toBe(name);
+    expect(f.style()?.textContent).toContain('::view-transition-old('+name+'){opacity:0}');
+    expect(f.style()?.textContent).not.toContain('::view-transition-new('+name+'){animation:');
+    f.motion.cancel();
+    f.motion.runWave(origin,()=>{const replacement=row.cloneNode(true) as HTMLElement;replacement.style.removeProperty('view-transition-name');replacement.textContent='Different card';row.replaceWith(replacement);});
+    const old=f.name('#keep');f.runs[1].invoke();
+    expect(f.name('#keep')).not.toBe(old);
+  }finally{f.dispose();}
+});
 it('pending cancellation executes one validated projection; late callbacks and old completion cannot clear a new transition',async()=>{
   const f=fixture();
   try{

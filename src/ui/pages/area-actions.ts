@@ -25,6 +25,8 @@ export interface AreaActionPort {
   enterWorkspaceRoute(route:Extract<WorkspaceRoute,{kind:'area'}>):boolean;
   returnFromAreaWorkspace():boolean;
   returnFromAreaWorkspaceForStory(owner:string|null):boolean;
+  /** Next accepts a character delivery into its actual contact conversation; Legacy retains its route. */
+  openDeliveryConversation(owner:string):boolean|undefined;
   render():void;
   deliverPendingRewardsBeforeStory():void;
   scheduleRender():void;
@@ -75,6 +77,7 @@ export function bindAreaActions(ctrl:AreaActionPort,scope:ParentNode=ctrl.root):
   });
   scope.querySelectorAll<HTMLButtonElement>('[data-area-story-accept], [data-area-story-quick-enter]').forEach(button => {
     button.addEventListener('click', () => {
+      if (!button.isConnected || !ctrl.root.contains(button) || button.disabled) return;
       const quickEnter = button.hasAttribute('data-area-story-quick-enter');
       const storyEntryId = quickEnter ? button.dataset.areaStoryQuickEnter : button.dataset.areaStoryAccept;
       const route = ctrl.state.workspaceNavigation?.current;
@@ -86,7 +89,8 @@ export function bindAreaActions(ctrl:AreaActionPort,scope:ParentNode=ctrl.root):
       } else if (route?.kind !== 'area' || route.areaId !== currentAreaId) return;
       const delivery = ctrl.deliveries(currentAreaId)
         .find(candidate => (candidate.id ?? candidate.entryId) === storyEntryId);
-      if (!delivery) {
+      if (!delivery || button.dataset.areaStoryEntry && button.dataset.areaStoryEntry !== delivery.entryId
+        || button.dataset.areaStorySpot && button.dataset.areaStorySpot !== delivery.spotId) {
         ctrl.toast('这条区域故事已无法接取，请返回区域列表后重试', 'error');
         return;
       }
@@ -103,11 +107,20 @@ export function bindAreaActions(ctrl:AreaActionPort,scope:ParentNode=ctrl.root):
       }
 
       // A continuation may already have routed through its own scene nodes.
-      if (ctrl.activeChannel()) {
+      if (ctrl.activeChannel() || ctrl.state.workspaceNavigation?.current !== route) {
         ctrl.deliverPendingRewardsBeforeStory();
         ctrl.scheduleRender();
         ctrl.forceToBottom();
         return;
+      }
+      if(delivery.owner){
+        const opened=ctrl.openDeliveryConversation(delivery.owner);
+        if(opened!==undefined){
+          ctrl.deliverPendingRewardsBeforeStory();
+          if(opened)ctrl.render();else ctrl.scheduleRender();
+          ctrl.forceToBottom();
+          return;
+        }
       }
       ctrl.state.conversationVariantId = delivery.owner;
       ctrl.deliverPendingRewardsBeforeStory();

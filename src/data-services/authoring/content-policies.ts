@@ -163,10 +163,10 @@ const AREA_ON_VISIT_REVEAL_EXTENSION: AuthoringExtension = {
 };
 
 function validateEnhancementAttachment(value: unknown): AuthoringProblem | undefined {
-  if (!value || typeof value !== 'object') return { code: 'invalid-field', path: 'enhancement.attachment', message: '归属必须选择 global、init 或 area' };
+  if (!value || typeof value !== 'object') return { code: 'invalid-field', path: 'enhancement.attachment', message: '归属必须选择 星图、Spot 或 Area' };
   const attachment = value as AuthoringValue;
   if (attachment.kind === 'global') return undefined;
-  if (attachment.kind === 'init' && typeof attachment.initId === 'string' && attachment.initId) return undefined;
+  if (attachment.kind === 'spot' && typeof attachment.spotId === 'string' && attachment.spotId.trim()) return undefined;
   if (attachment.kind === 'area' && typeof attachment.areaId === 'string' && attachment.areaId) return undefined;
   return { code: 'invalid-field', path: 'enhancement.attachment', message: '归属引用不能为空且必须匹配归属类型' };
 }

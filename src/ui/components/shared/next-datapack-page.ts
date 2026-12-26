@@ -1,3 +1,4 @@
+import {renderOverlayScrollbar,renderOverlayViewport} from '../../interaction/overlay-scrollbar';
 import {captureNextScrolls,restoreNextScrolls} from '../../workspace/next-scroll';
 import type { UIContext } from '../../runtime/context';
 import type { PanelState } from '../../workspace/panel-state';
@@ -38,13 +39,13 @@ function left(ctx:UIContext,m:DatapackManagementView):string{
   const formalSame=!!combinations?.lastSuccessful?.adoptionId&&combinations.running.adoptionId===combinations.lastSuccessful.adoptionId&&
     !combinations.running.items.some(row=>row.temporary)&&JSON.stringify(combinations.running.items.map(row=>row.recordId))===JSON.stringify(combinations.lastSuccessful.items.map(row=>row.recordId));
   return rootPart('left',`<div class="next-pack-side-heading"><small>CONTENT LIBRARY</small><h2>数据包</h2><p>选择只影响草案，正式运行须确认应用。</p></div>
-    <div class="next-pack-scroll" data-next-pack-scroll="left">
+    ${renderOverlayScrollbar(`<div class="next-pack-scroll overlay-scrollbar__viewport overlay-scrollbar__fill" data-next-pack-scroll="left">
       ${combination(formalSame?combinations!.lastSuccessful:combinations?.running,formalSame?'当前运行 · 最近成功':'当前运行组合',entries,formalSame)}
       ${formalSame?'':combination(combinations?.lastSuccessful,'最近成功组合',entries,true)}
       <article class="next-pack-combo next-pack-draft"><header><div class="next-pack-stack">${m.enabled.slice(0,3).map(row=>icon(row)).join('')||icon()}</div><h3>当前草案</h3></header><small>${m.view.draftEnabledIds.size} 包 · ${changed?'有未应用更改':'启用名单未更改'}</small><p>${changed?'改动尚未进入运行中的游戏。':'即使名单相同，文件变更仍需正式预览。'}</p></article>
       <div class="next-pack-import">${tiny('导入 ZIP','data-pack-import',!m.available||!!m.workspace?.busy)}${m.canCreate?tiny('新建编辑态','data-pack-create-empty',!!m.workspace?.busy):''}
       <small>导入只加入包库，不直接启用。</small></div>
-    </div>`);
+    </div>`)}`);
 }
 function card(pack:PackCatalogEntry,m:DatapackManagementView,index:number,lane:readonly PackCatalogEntry[]):string{
   const enabled=m.isEnabled(pack.id),active=m.selected?.id===pack.id,issues=m.view.issues.get(pack.id)?.length??0,drag=canDragDatapack(pack,enabled),busy=!!m.workspace?.busy;
@@ -58,7 +59,7 @@ function card(pack:PackCatalogEntry,m:DatapackManagementView,index:number,lane:r
     </div></article>`;
 }
 function lane(title:string,enabled:boolean,entries:readonly PackCatalogEntry[],m:DatapackManagementView):string{
-  return `<div class="next-pack-lane" data-pack-dropzone="${enabled?'enabled':'disabled'}"><header><strong>${title}</strong><span>${entries.length}</span></header><div data-pack-list="${enabled?'enabled':'disabled'}" data-next-pack-scroll="${enabled?'enabled':'disabled'}" class="next-pack-list" data-next-motion-clip="pack-${enabled?'enabled':'disabled'}">${entries.map((pack,index)=>card(pack,m,index,entries)).join('')||'<p class="next-pack-empty">列表为空</p>'}</div></div>`;
+  return `<div class="next-pack-lane" data-pack-dropzone="${enabled?'enabled':'disabled'}"><header><strong>${title}</strong><span>${entries.length}</span></header>${renderOverlayViewport('next-pack-list',`data-pack-list="${enabled?'enabled':'disabled'}" data-next-pack-scroll="${enabled?'enabled':'disabled'}" data-next-motion-clip="pack-${enabled?'enabled':'disabled'}"`,entries.map((pack,index)=>card(pack,m,index,entries)).join('')||'<p class="next-pack-empty">列表为空</p>')}</div>`;
 }
 function issueRows(m:DatapackManagementView):string{
   return [...m.view.issues].flatMap(([id,issues])=>issues.map(issue=>`<li><button type="button" data-next-pack-locate="${esc(id)}">${esc(m.view.entries.find(row=>row.id===id)?.name??id)} · ${esc(issue.detail)}</button></li>`)).join('');
@@ -66,7 +67,7 @@ function issueRows(m:DatapackManagementView):string{
 function center(m:DatapackManagementView):string{
   const v=m.workspace,validation=v?.validation,issues=issueRows(m),messages=[v?.lastResult,v?.lastApplyResult,m.persistenceFeedback].filter(Boolean);
   return rootPart('center',`<div class="next-pack-center-body">${m.mode==='development'?
-    `<div class="next-pack-development" data-next-pack-scroll="development">${m.sourceIssues.map(row=>`<p class="next-pack-warning">${esc(row)}</p>`).join('')}${m.development.map((pack,i)=>card(pack,m,i,m.development)).join('')||'<p>暂无开发目录数据包。</p>'}</div>`:
+    renderOverlayViewport('next-pack-development','data-next-pack-scroll="development"',`${m.sourceIssues.map(row=>`<p class="next-pack-warning">${esc(row)}</p>`).join('')}${m.development.map((pack,i)=>card(pack,m,i,m.development)).join('')||'<p>暂无开发目录数据包。</p>'}`):
     `<div class="next-pack-lanes" data-pack-dragger>${lane('可用包',false,m.disabled,m)}${lane('待启用包',true,m.enabled,m)}</div>`}
     <footer class="next-pack-footer"><div class="next-pack-feedback" data-next-pack-scroll="feedback">${messages.map(row=>row?`<p role="status" class="${row.ok?'':'next-pack-warning'}">${esc(row.message)}</p>`:'').join('')}
       ${m.conflicts.map(row=>`<p class="next-pack-warning">${esc(row)}</p>`).join('')}
@@ -85,7 +86,7 @@ function right(ctx:UIContext,m:DatapackManagementView):string{
   }).join('');
   const actions=m.actions.map(({action,label})=>tiny(label,'data-pack-'+action+'="'+e(p.id)+'"',!!m.workspace?.busy)).join('');
   const metadata=m.metadata?`<form data-pack-metadata="${e(m.metadata.recordId)}"><fieldset><label>显示名称<input name="displayName" value="${e(m.metadata.displayName)}" required></label><label>作者<input name="author" value="${e(m.metadata.author)}"></label><p data-pack-form-error role="alert" hidden></p><button type="submit" class="next-area-small"><span>保存元信息</span></button></fieldset></form>`:'';
-  return rootPart('right',`<div class="next-pack-scroll" data-next-pack-scroll="right"><div class="next-pack-inspector-head">${icon(p,'hero')}<h2>${e(p.name)}</h2><small>v${e(p.version)} · ${e(datapackSourceLabel(p))} · ${m.editing?'编辑态':'普通态'}</small><strong>${p.enabled?'当前启用':'当前未启用'} → ${m.isEnabled(p.id)?'草案启用':'草案未启用'}</strong></div>
+  return rootPart('right',renderOverlayScrollbar(`<div class="next-pack-scroll overlay-scrollbar__viewport overlay-scrollbar__fill" data-next-pack-scroll="right"><div class="next-pack-inspector-head">${icon(p,'hero')}<h2>${e(p.name)}</h2><small>v${e(p.version)} · ${e(datapackSourceLabel(p))} · ${m.editing?'编辑态':'普通态'}</small><strong>${p.enabled?'当前启用':'当前未启用'} → ${m.isEnabled(p.id)?'草案启用':'草案未启用'}</strong></div>
     <section><h3>作品信息</h3><p>作者：${e(p.author||'未提供')}</p><small>${p.modName==='base'?'基础内容槽位不可直接移除，可通过同名记录交换。':'包清单未提供简介字段。'}</small></section>
     <section><h3>内容摘要</h3>${p.contentCounts?`<dl class="next-pack-counts">${Object.entries(p.contentCounts).map(([key,value])=>`<div><dt>${e(key)}</dt><dd>${value}</dd></div>`).join('')}</dl>`:'<p>当前包库未提供内容数量。</p>'}</section>
     ${renderPackWorkStatus(p.id,e)}${metadata}
@@ -93,7 +94,7 @@ function right(ctx:UIContext,m:DatapackManagementView):string{
     ${m.related.length?`<section><h3>同名其他记录</h3><ul class="next-pack-relations">${m.related.map(row=>`<li><button type="button" data-next-pack-locate="${e(row.id)}">${e(row.name)} · v${e(row.version)}</button><small>${row.editingMode==='editing'?'编辑态':'普通态'} · ${m.isEnabled(row.id)?'在草案中':'未启用'}</small></li>`).join('')}</ul></section>`:''}
     ${(m.view.issues.get(p.id)??[]).map(issue=>`<p class="next-pack-warning">${e(issue.detail)}</p>`).join('')}
     <details data-next-pack-tech><summary>技术信息</summary><p>Mod ID：${e(p.modName)}</p><p>记录：${e(p.id)}</p>${p.sourcePath?`<p>来源：${e(p.sourcePath)}</p>`:''}<p>导入：${ctx.formatTime(p.importedAt)}</p>${renderDatapackIntegrity(ctx,p)}</details>
-    <div class="next-pack-inspector-actions">${actions}</div></div>`);
+    <div class="next-pack-inspector-actions">${actions}</div></div>`));
 }
 export function renderNextDatapackPage(ctx:UIContext,state:DatapackPageState):string{
   const m=model(ctx,state);

@@ -304,7 +304,8 @@ export class SelectorPage {
     if (toggle) {
       toggle.hidden = overview;
       toggle.setAttribute('aria-expanded', String(!this.workbenchCollapsed));
-      toggle.innerHTML = `${this.workbenchCollapsed ? '展开详情' : '收起详情'} <span aria-hidden="true">${this.workbenchCollapsed ? '‹' : '›'}</span>`;
+      toggle.setAttribute('aria-label', this.workbenchCollapsed ? '展开详情' : '收起详情');
+      if (!this.nativeMounted) toggle.innerHTML = `${this.workbenchCollapsed ? '展开详情' : '收起详情'} <span aria-hidden="true">${this.workbenchCollapsed ? '‹' : '›'}</span>`;
     }
     if (region) region.hidden = !overview;
     const next=this.nativeMounted?this.mountedRoot:undefined;

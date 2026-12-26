@@ -104,7 +104,8 @@ function eligible(registry: Registry, state: PlayerState, key: RevealKey, active
     case 'enhancement': {
       const attachment = registry.enhancements.get(key.entityId)?.attachment;
       if (!registry.enhancements.has(key.entityId)) return false;
-      if (!attachment || attachment.kind === 'init') return !attachment || attachment.initId === activeInit;
+      if (!attachment) return false;
+      if (attachment.kind === 'spot') return registry.areas.get(registry.spots.get(attachment.spotId)?.areaId ?? '')?.initId === activeInit;
       if (attachment.kind === 'global') return true;
       return registry.areas.get(attachment.areaId)?.initId === activeInit;
     }

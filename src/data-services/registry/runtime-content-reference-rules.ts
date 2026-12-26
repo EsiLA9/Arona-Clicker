@@ -63,6 +63,7 @@ const FIELD_RULES: Readonly<Record<string, readonly Rule[]>> = {
     [/^\$\.followUps\[\d+\]\.outcome\.storyEntryId$/, '后续 StoryEntry', ['activeStories', 'passiveStories']],
     [/^\$\.activation\.when\.storyId$/, '前置剧情', ['stories']],
     [/^\$\.activation\.fallback\.areaId$/, '兜底接取地区', ['areas']],
+    [/^\$\.activation\.fallback\.spotId$/, '兜底接取设施', ['spots']],
     [/^\$\.kizuna\.entryId$/, '关联羁绊', ['activeStories']],
     [/^\$\.kizuna\.areaId$/, '赴约地点', ['areas']],
   ],
@@ -440,7 +441,7 @@ export function collectDefinitionReferences(
     }
     if (kind === 'enhancements' && isRecord(parent) && parentPath === '$.attachment') {
       if (parent.kind === 'area' && path === '$.attachment.areaId') add(path, node, '强化挂靠 Area', ['areas']);
-      if (parent.kind === 'init' && path === '$.attachment.initId') add(path, node, '强化挂靠 Init', ['inits']);
+      if (parent.kind === 'spot' && path === '$.attachment.spotId') add(path, node, '强化挂靠 Spot', ['spots']);
     }
     const costTarget = (() => {
       if (kind === 'characterVariants' && /^\$\.progression\.skills\[\d+\]\.levelCosts\[\d+\]\.(resource|item)$/.test(path)) return idFieldName(path);

@@ -4,6 +4,7 @@ export interface NextPlayScene {
   mode:'chat'|'area'|'contacts';
   selectedVariantId?:string;
   focusId:string;
+  focusKind?:'enhancement';
   chatOwner:string;
   chatChannel?:string;
   presentationAreaId?:string;

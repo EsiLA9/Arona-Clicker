@@ -11,6 +11,8 @@
 // 挂载于 body 级（同 floating-tooltip），不随 #app 重建而丢失。
 // ============================================================
 
+import {bindOverlayScrollbars,renderOverlayViewport,type OverlayScrollbarGroup} from './overlay-scrollbar';
+
 export interface ModalCandidate {
   readonly template?:ModalOptions['template'];
   root:HTMLElement; panel:HTMLElement; previous?:HTMLElement;
@@ -68,6 +70,10 @@ export function renderModalShell(opts: ModalOptions): string {
   const editorFootClass = opts.appearance === 'editor' ? ' editor-modal-foot' : '';
   const overlayClass = opts.panelClass === 'user-theme-modal' ? ' modal-overlay-user-theme' : '';
   const headClass = opts.panelClass === 'user-theme-modal' ? ' modal-head-user-theme' : '';
+  // Bespoke editor dialogs own their internal panes; ordinary dialogs share the floating bar.
+  const body = !opts.panelClass && opts.appearance !== 'editor'
+    ? renderOverlayViewport('modal-body','',opts.body)
+    : `<div class="modal-body${editorBodyClass}">${opts.body}</div>`;
   return `
     <div class="modal-overlay${overlayClass}${editorOverlayClass}" ${dismissable ? 'data-modal-overlay' : ''}>
       <section class="modal-panel${editorClass}${panelClass}" role="dialog" aria-modal="true" tabindex="-1"${title ? ` aria-label="${title}"` : ''}${width}>
@@ -75,7 +81,7 @@ export function renderModalShell(opts: ModalOptions): string {
           <span class="eyebrow">${title}</span>
           <button class="modal-close icon-button${opts.appearance === 'editor' ? ' editor-modal-close' : ''}" aria-label="关闭" title="关闭">×</button>
         </header>
-        <div class="modal-body${editorBodyClass}">${opts.body}</div>
+        ${body}
         ${opts.footer ? `<footer class="modal-foot${editorFootClass}">${opts.footer}</footer>` : ''}
       </section>
     </div>`;
@@ -90,6 +96,7 @@ type Presentation = {
   readonly related: Set<HTMLElement>;
   readonly presentationOpeners?: readonly (() => HTMLElement | null | undefined)[];
   lastFocus?: HTMLElement;
+  scrollbars?: OverlayScrollbarGroup;
 };
 
 const stacks = new WeakMap<Document, Presentation[]>();
@@ -210,7 +217,9 @@ export class ModalManager {
     try{
       if(opts.mount)opts.mount({root,panel,template:opts.template,previous:previous?.root,opener:()=>this.resolveOpener(view),publish});
       else publish();
+      if (this.current===view && !opts.panelClass && opts.appearance !== 'editor') view.scrollbars=bindOverlayScrollbars(root,true);
     }catch(error){
+      view.scrollbars?.dispose();
       root.remove();const index=stack.indexOf(view);if(index>=0)stack.splice(index,1);
       if(this.current===view){this.current=previous;if(previous){doc.body.append(previous.root);stack.push(previous);}if(active?.isConnected)focus(active);}
       throw error;
@@ -220,6 +229,7 @@ export class ModalManager {
       doc.addEventListener('keydown', this.onKeydown, { signal: this.listeners.signal });
       doc.addEventListener('focusin', this.onFocus, { signal: this.listeners.signal });
     }
+    previous?.scrollbars?.dispose();
     previous?.options.onClose?.('replace');
     if(this.current===view&&intent===this.generation)focusWithin(view,false);
     return panel;
@@ -277,6 +287,7 @@ export class ModalManager {
     this.current = undefined;
     stack.splice(stack.indexOf(view), 1);
     const exposed = top(doc);
+    view.scrollbars?.dispose();
     view.root.remove();
     try { view.options.onClose?.(reason); }
     finally {

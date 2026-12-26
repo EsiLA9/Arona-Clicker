@@ -3,7 +3,8 @@ import type { PanelState } from './panel-state';
 import type { GamePageResolution, NextPagePart, NextPageRefresh } from './game-page-contracts';
 import type { NextPageHost, NextGamePageScope } from './next-page-host';
 import type { NextPlayScene } from './next-play-scene-contract';
-import { compareNextPlayScenes, captureNextPlayScrolls, restoreNextPlayScrolls } from './next-play-scene';
+import { compareNextPlayScenes, nextPlayTransition, captureNextPlayScrolls, restoreNextPlayScrolls } from './next-play-scene';
+import {defaultRippleOrigin} from './next-play-motion';
 import { gamePageKey, isNextPlayPage } from './game-page-policy';
 
 /** A retained render uses the existing mounted scope. The application supplies
@@ -51,8 +52,8 @@ export function refreshMountedPage(host:NextPageHost,ports:PageProjectionPorts,c
         const intent=scope.origin&&Date.now()<=scope.origin.expiresAt?scope.origin:undefined;
         const matched=intent&&(intent.kind==='travel'&&changes.areaChanged&&target.areaId===intent.areaId
           ||intent.kind==='scene'&&target.mode===intent.mode&&target.focusId===intent.focusId&&(!intent.selectedVariantId||intent.selectedVariantId===target.selectedVariantId));
-        const contactsModeChange=changes.modeChanged&&(target.mode==='contacts'||previous.mode==='contacts');
-        if(intent&&matched&&(changes.areaChanged||contactsModeChange)){
+        if(nextPlayTransition(previous,target)==='ripple'){
+          const origin=matched?intent:defaultRippleOrigin(scope.root);
           scope.origin=undefined;
           scope.nativeScenePending=true;
           const liveRoot=scope.root;
@@ -80,7 +81,7 @@ export function refreshMountedPage(host:NextPageHost,ports:PageProjectionPorts,c
               host.retire();ports.scheduleRender();
             }
           };
-          if(scope.motion.runWave(intent,perform,alive))return true;
+          if(scope.motion.runWave(origin,perform,alive))return true;
           scope.nativeScenePending=false;
         }
       }
@@ -143,16 +144,13 @@ function projectMountedPage(host:NextPageHost,ports:PageProjectionPorts,scope:Ne
         try{scope.visual?.update(context,model,{replaceSources:!!(changes?.areaChanged||changes?.presentationChanged),immediate:changes?.sceneChanged,origin,factsOnly});scope.visualInitialized=true;}
         finally{scope.sceneMotion=false;}
       }
-      if(!scope.motion?.updating&&origin&&previous&&!changes?.areaChanged&&(changes?.modeChanged||changes?.focusChanged||changes?.chatChanged||changes?.selectionChanged)){
-        const detail=root.querySelector<HTMLElement>('.next-area-detail-body')??root.querySelector<HTMLElement>('.next-contact-profile')??root.querySelector<HTMLElement>('.next-area-chat-title');
-        if(detail)scope.motion?.playLocal(detail);
-      }
       scope.scene=scene;
       if(root.dataset.gamePageKey!==gamePageKey(page.route))root.dataset.gamePageKey=gamePageKey(page.route);
       if((!factsOnly&&(!model?.visualVariantId||scene.chatOwner===model.visualVariantId))||changes?.sceneChanged)ports.publishTheme(context,root);
     }
     if(!scene&&scope.visual){
-      scope.visual.update(context,model||undefined,{factsOnly});
+      scope.visual.update(context,model||undefined,{factsOnly,origin});
+      if(scope.origin===origin)scope.origin=undefined;
       scope.visualInitialized=true;
       if(!factsOnly)ports.publishTheme(context,root);
     }

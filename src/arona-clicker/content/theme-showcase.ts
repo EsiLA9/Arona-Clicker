@@ -108,10 +108,10 @@ export const themeShowcaseSpots: SpotDef[] = [
 export const themeShowcaseEnhancements: EnhancementDef[] = [
   enhancement(THEME_SHOWCASE_ENHANCEMENTS[0])
     .name('主题节点样本 A').desc('展示主题节点覆盖入口的占位强化。')
-    .tags(['theme', 'showcase']).attachInit(THEME_SHOWCASE_INIT).build(),
+    .tags(['theme', 'showcase']).attachArea(THEME_SHOWCASE_AREA).build(),
   enhancement(THEME_SHOWCASE_ENHANCEMENTS[1])
     .name('主题节点样本 B').desc('展示作用域继承入口的占位强化。')
-    .tags(['theme', 'showcase']).attachInit(THEME_SHOWCASE_INIT).build(),
+    .tags(['theme', 'showcase']).attachArea(THEME_SHOWCASE_AREA).build(),
 ];
 
 export const themeShowcaseInits: InitDef[] = [

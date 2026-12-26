@@ -100,16 +100,9 @@ describe('UIController 左 Tab ↔ 中栏联动', () => {
     expect(controller.getRefreshStats().panelRefreshes).toBeGreaterThan(0);
   });
 
-  it('activity 展示组在 Chat / Log 间切换 definition 并保留左右栏', () => {
-    const frame = root.querySelector('[data-workspace-frame="game"]');
-    const left = root.querySelector('.left-panel');
-    const tools = root.querySelector('[data-column-key="tools"]');
-    root.querySelector<HTMLButtonElement>('[data-column-action="activity:log"]')!.click();
-    expect(panel.centerTab).toBe('log');
-    expect(root.querySelector('[data-workspace-frame="game"]')).toBe(frame);
-    expect(root.querySelector('.left-panel')).toBe(left);
-    expect(root.querySelector('[data-column-key="tools"]')).toBe(tools);
-    expect(root.querySelector<HTMLElement>('[data-column-key="activity"]')?.dataset.columnDefinition).toBe('log');
+  it('keeps the activity column on chat without a log switch', () => {
+    expect(root.querySelector('[data-column-action="activity:log"],.log-panel')).toBeNull();
+    expect(root.querySelector<HTMLElement>('[data-column-key="activity"]')?.dataset.columnDefinition).toBe('chat');
   });
   it('queues ten app notifications once and rejects a late update without writing the new page', async () => {
     const count = controller.getRefreshStats().fullRenders;

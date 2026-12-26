@@ -3,7 +3,7 @@ import { renderHeader } from '../components/shared/header';
 import {
   createAreaNavigationColumn,
   createChatColumn,
-  createLogColumn,
+
   createFacilitiesColumn,
   createCharacterColumn,
   createEnhancementsColumn,
@@ -49,10 +49,8 @@ export function createGameWorkspaceFrame(ctx: UIContext, state: PanelState): Wor
   } : undefined;
   const activityHeading = renderRegionDecoration(ctx, 'centerPanel') + (conversation
     ? renderConversationColumnHeader(ctx, variantId!)
-    : renderGameColumnActions(ctx, 'activity', state.centerTab, [{ id: 'chat', label: '聊天' }, { id: 'log', label: '日志' }]));
-  const activity = !conversation && state.centerTab === 'log'
-    ? createLogColumn(ctx, { key: 'activity', width: 'var(--workspace-center-width)', workspaceOwner: 'game', heading: activityHeading, appearance: { slot: 'center', className: 'center-panel ui-cluster--center-panel' } })
-    : createChatColumn(ctx, {
+    : renderGameColumnActions(ctx, 'activity', state.centerTab, [{ id: 'chat', label: '聊天' }]));
+  const activity = createChatColumn(ctx, {
         key: 'activity', heading: activityHeading,
         owner: conversation?.owner ?? null,
         entries: replay?.entries ?? conversation?.entries ?? state.chatEntries,

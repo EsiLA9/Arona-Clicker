@@ -46,6 +46,7 @@ openNextSystemService(page:WorkspaceServicePage):boolean {
     if(page==='settings'&&current.kind!=='service')this.port.state().nextSettingsSection='home';
     this.port.state().workspace=undefined;
     this.port.state().nextAreaSpotId=undefined;
+    this.port.state().nextAreaEnhancementId=undefined;
     this.port.state().areaMapSession=undefined;
     this.port.clearGachaVisit();
     this.port.state().workspaceNavigation=createWorkspaceNavigation({kind:'service',page});

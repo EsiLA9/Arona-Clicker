@@ -24,7 +24,7 @@ describe('UserThemeService：Affector 能力闸门与全局保存', () => {
     expect(g.userThemeService.capability().active).toBe(false);
     expect(g.registry.enhancements.get(USER_THEME)?.price).toBeUndefined();
     expect(g.userThemeService.beginEdit()).toMatchObject({ readonly: true });
-    expect(g.enhancements.purchaseEnhancement(USER_THEME).status).toBe('committed');
+    expect(g.enhancements.purchaseEnhancement(USER_THEME, 'atlas').status).toBe('committed');
     expect(g.userThemeService.capability().active).toBe(true);
     const session = g.userThemeService.beginEdit();
     expect('readonly' in session && session.readonly).toBe(false);
@@ -35,7 +35,7 @@ describe('UserThemeService：Affector 能力闸门与全局保存', () => {
     delete g.state.resources[PYROXENE];
     if (g.state.globalResources) delete g.state.globalResources[PYROXENE];
 
-    expect(g.enhancements.purchaseEnhancement(USER_THEME).status).toBe('committed');
+    expect(g.enhancements.purchaseEnhancement(USER_THEME, 'atlas').status).toBe('committed');
     expect(g.userThemeService.capability().active).toBe(true);
   });
 
@@ -47,7 +47,7 @@ describe('UserThemeService：Affector 能力闸门与全局保存', () => {
 
   test('保存用户主题只更新 Global 状态，并由 revision 保护旧会话', () => {
     const g = fresh();
-    g.enhancements.purchaseEnhancement(USER_THEME);
+    g.enhancements.purchaseEnhancement(USER_THEME, 'atlas');
     const first = g.userThemeService.beginEdit();
     const second = g.userThemeService.beginEdit();
     if ('readonly' in first && 'readonly' in second) {
@@ -64,7 +64,7 @@ describe('UserThemeService：Affector 能力闸门与全局保存', () => {
 
   test('禁用用户主题只解除全局应用，不删除独立主题记录', () => {
     const g = fresh();
-    g.enhancements.purchaseEnhancement(USER_THEME);
+    g.enhancements.purchaseEnhancement(USER_THEME, 'atlas');
     const session = g.userThemeService.beginEdit();
     if ('readonly' in session) expect(g.userThemeService.apply(session.id, { version: 1, tokens: { primary: '#123456' } }).ok).toBe(true);
     expect(g.userThemeService.setEnabled(false).ok).toBe(true);
@@ -75,7 +75,7 @@ describe('UserThemeService：Affector 能力闸门与全局保存', () => {
 
   test('危险表现值被拒绝且不会覆盖已保存主题', () => {
     const g = fresh();
-    g.enhancements.purchaseEnhancement(USER_THEME);
+    g.enhancements.purchaseEnhancement(USER_THEME, 'atlas');
     const session = g.userThemeService.beginEdit();
     if ('readonly' in session) {
       const result = g.userThemeService.apply(session.id, {
@@ -89,7 +89,7 @@ describe('UserThemeService：Affector 能力闸门与全局保存', () => {
 
   test('用户主题保存主题色列表与语义节点覆盖', () => {
     const g = fresh();
-    g.enhancements.purchaseEnhancement(USER_THEME);
+    g.enhancements.purchaseEnhancement(USER_THEME, 'atlas');
     const session = g.userThemeService.beginEdit();
     if ('readonly' in session) {
       const result = g.userThemeService.apply(session.id, {
@@ -110,7 +110,7 @@ describe('UserThemeService：Affector 能力闸门与全局保存', () => {
 
   test('用户主题接受合法内嵌装饰线并拒绝越界值', () => {
     const g = fresh();
-    g.enhancements.purchaseEnhancement(USER_THEME);
+    g.enhancements.purchaseEnhancement(USER_THEME, 'atlas');
     const session = g.userThemeService.beginEdit();
     if ('readonly' in session) {
       const valid = g.userThemeService.apply(session.id, {
@@ -132,7 +132,7 @@ describe('UserThemeService：Affector 能力闸门与全局保存', () => {
 
   test('保存时将旧区域图层与面板透明度收束到宿主', () => {
     const g = fresh();
-    g.enhancements.purchaseEnhancement(USER_THEME);
+    g.enhancements.purchaseEnhancement(USER_THEME, 'atlas');
     const session = g.userThemeService.beginEdit();
     if ('readonly' in session) {
       const result = g.userThemeService.apply(session.id, {
@@ -153,7 +153,7 @@ describe('UserThemeService：Affector 能力闸门与全局保存', () => {
 
   test('仅读取旧存档时清理正确归属的 region，拒绝新宿主多余字段及错归区域并保留原件',()=>{
     const g=fresh();
-    g.enhancements.purchaseEnhancement(USER_THEME);
+    g.enhancements.purchaseEnhancement(USER_THEME, 'atlas');
     const initial=g.userThemeService.beginEdit();
     if(!('readonly' in initial))throw Error(initial.message);
     const canonical:UserThemeDraft={version:1,presentation:{hosts:[{id:'leftPanel',layers:[{id:'layer',kind:'solid',value:'#ffffff'}]}]}};
@@ -193,7 +193,7 @@ describe('UserThemeService：Affector 能力闸门与全局保存', () => {
 
   test('global 表现宿主保存在统一 presentation 宿主树中', () => {
     const g = fresh();
-    g.enhancements.purchaseEnhancement(USER_THEME);
+    g.enhancements.purchaseEnhancement(USER_THEME, 'atlas');
     const session = g.userThemeService.beginEdit();
     if ('readonly' in session) {
       const result = g.userThemeService.apply(session.id, {
@@ -210,7 +210,7 @@ describe('UserThemeService：Affector 能力闸门与全局保存', () => {
 
   test('用户主题拒绝超过六个主题色', () => {
     const g = fresh();
-    g.enhancements.purchaseEnhancement(USER_THEME);
+    g.enhancements.purchaseEnhancement(USER_THEME, 'atlas');
     const session = g.userThemeService.beginEdit();
     if ('readonly' in session) {
       const result = g.userThemeService.apply(session.id, {

@@ -72,9 +72,9 @@ function readRuntimeDefinitionExtensions(policy: ContentAuthoringPolicy, scope: 
       continue;
     }
     if (extension.editor === 'attachment') {
-      const kind = scope.querySelector<HTMLSelectElement>('[data-runtime-editor-attachment-kind]')?.value ?? 'global';
+      const kind = scope.querySelector<HTMLSelectElement>('[data-runtime-editor-attachment-kind]')?.value ?? 'area';
       const id = scope.querySelector<HTMLInputElement>('[data-runtime-editor-attachment-id]')?.value.trim() ?? '';
-      values[extension.inputKey] = kind === 'init' ? { kind, initId: id } : kind === 'area' ? { kind, areaId: id } : { kind: 'global' };
+      values[extension.inputKey] = kind === 'spot' ? { kind, spotId: id } : kind === 'global' ? { kind } : { kind: 'area', areaId: id };
       continue;
     }
     const prototype = collectionPrototype(extension.editor ?? '');

@@ -152,7 +152,7 @@ import type { SurfaceStyleLoader } from '../utilities/surface-styles';
 import { STORY_EDITOR_REGION } from '../story-editor/controller';
 
 
-import { createWorkspaceNavigation, type WorkspaceLocation, type WorkspaceRoute } from '../workspace/workspace-router';
+import { createWorkspaceNavigation, normalizeWorkspaceRoute, type WorkspaceLocation, type WorkspaceRoute } from '../workspace/workspace-router';
 
 export type { UIRefreshObservation } from '../update/ui-update-executor';
 
@@ -507,6 +507,11 @@ export class UIController {
       supersede:()=>c.navigation.supersedePendingNavigation(),enter:route=>c.enterWorkspaceRoute(route),replace:route=>c.replaceWorkspaceRoute(route),
       surface:()=>c.getCurrentSurfaceToken(),current:token=>c.isSurfaceCurrent(token),toast:(...args)=>c.toast.show(...args),
       isNextPlay:()=>c.isNextPlayPageMounted(),refreshNext:id=>c.refreshMountedNextGamePage(undefined,['left','right'],false,id),
+      openConversation:id=>{
+        const w=c.panelState.workspace;
+        if(w?.type==='character'&&normalizeWorkspaceRoute(w.returnContext.route).kind==='contacts'&&w.returnContext.conversationVariantId===id)c.disposeWorkspace();
+        else if(c.contactsPage.open(id))c.render();
+      },
       render:()=>c.render(),visibleCharacterColumns:()=>c.columnHost.visibleColumnEntries('character'),refreshColumns:entries=>c.columnHost.refreshSemanticColumns(entries,createThemedUIContext(c.themeProjectionHost())),
       refreshPanels:panels=>c.refreshPanels(panels),
     });
@@ -576,7 +581,7 @@ export class UIController {
       enterWorkspaceRoute:route=>c.enterWorkspaceRoute(route),workspaceLocation:()=>c.workspaceLocation(),
       beginNavigation:()=>c.navigation.stageNavigation(),cancelNavigation:()=>{c.navigation.cancelNavigation();},afterNavigationMount:action=>c.afterNavigationMount(action),undoOnNavigationFailure:action=>c.undoOnNavigationFailure(action),
       packInteractionBlocked:()=>c.packInteractionBlocked(),isNextPageMounted:key=>c.isNextPageMounted(key),isNextPlayPageMounted:()=>c.isNextPlayPageMounted(),
-      openStory:()=>!!c.storyPage.open(),openContacts:()=>!!c.contactsPage.open(),withMapStyles:(trigger,open)=>withSurfaceStyles(c,'area-map',trigger,open),
+      openStory:()=>!!c.storyPage.open(),openContacts:owner=>!!c.contactsPage.open(owner),withMapStyles:(trigger,open)=>withSurfaceStyles(c,'area-map',trigger,open),
       pushTravel:notice=>{c.pendingTravelChats.push(notice);},refreshPanels:parts=>c.refreshPanels(parts),refreshChatPanel:()=>c.refreshChatPanel(),render:()=>c.render(),
       scheduleRender:()=>c.scheduleRender(),flushUIUpdates:()=>c.flushUIUpdates(),requestUIUpdate:req=>c.requestUIUpdate(req),
       refreshNext:(parts,factsOnly)=>c.refreshMountedNextGamePage(undefined,parts,factsOnly),
@@ -642,7 +647,7 @@ export class UIController {
   private contentRefreshBatchDepth = 0;
 
   private captureEditorOuterChange(){
-    const {workspaceNavigation:navigation,workspace,service,nextAreaSpotId}=this.panelState;
+    const {workspaceNavigation:navigation,workspace,service,nextAreaSpotId,nextAreaEnhancementId}=this.panelState;
     const serviceTheme=this.serviceThemeOverride;
     return {
       commit:(entering:boolean)=>{
@@ -656,7 +661,7 @@ export class UIController {
       },
       restore:()=>{
         this.panelState.workspaceNavigation=navigation;this.panelState.workspace=workspace;
-        this.panelState.nextAreaSpotId=nextAreaSpotId;this.panelState.service=service;this.serviceThemeOverride=serviceTheme;
+        this.panelState.nextAreaSpotId=nextAreaSpotId;this.panelState.nextAreaEnhancementId=nextAreaEnhancementId;this.panelState.service=service;this.serviceThemeOverride=serviceTheme;
       },
     };
   }
@@ -1434,7 +1439,7 @@ export class UIController {
 
   /** 打开"当前游戏 · 强化管理"弹窗：查看 + 移除已购买的 Enhancement（委托 controller-modals）。 */
   openEnhancementManager(): void {
-    openEnhancementManagerImpl(this.commercePortalHost());
+    openEnhancementManagerImpl(this.commercePortalHost(),this.gamePagePortalDecorator());
   }
 
 

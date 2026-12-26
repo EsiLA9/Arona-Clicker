@@ -1,3 +1,8 @@
+import {renderAvatarSvg} from '../../presentation/avatar-renderer';
+import {describeWearableBenefits} from '../inventory/wearable-benefits';
+import {historicalCharacterFields,spentMaterialsLabel} from './character-history';
+import {renderOverlayViewport} from '../../interaction/overlay-scrollbar';
+import {profileSky,affectionBadge} from './next-student-banner';
 import type { UIContext } from '../../runtime/context';
 import type { PanelState } from '../../workspace/panel-state';
 import type { WorkspaceRoute } from '../../workspace/workspace-router';
@@ -54,28 +59,87 @@ function baseAttributes(ctx:UIContext,v:TrainingView):string{
       `<dl class="training-runtime-values">${[ ['生命',unit.hp],['防御',unit.defense],['速度',unit.speed],['技力上限',unit.capacity],['初始技力',unit.sCost],['技力恢复',unit.regen] ].filter(([,value])=>value!==undefined).map(([label,value])=>`<dt>${label}</dt><dd>${value}</dd>`).join('')}</dl>`}
     ${!v.seat.stats&&values?'<p>路线统一提供，非学生已培养数值。</p>':''}</section>`;
 }
+const equipmentArt=`<svg class="training-equipment-art" viewBox="0 0 200 126" aria-hidden="true">
+  <ellipse cx="103" cy="109" rx="71" ry="8" fill="#275e88" opacity=".13"/>
+  <g transform="rotate(-8 102 67)" stroke="#36587b" stroke-width="4" stroke-linejoin="round">
+    <path d="M77 36V19h48v17" fill="none" stroke-width="9"/>
+    <rect x="33" y="33" width="136" height="72" rx="10" fill="#8fc7ea"/>
+    <rect x="33" y="33" width="136" height="37" rx="10" fill="#f6fcff"/>
+    <path d="M40 89h122" stroke="#61add9" stroke-width="7"/>
+    <rect x="52" y="58" width="16" height="24" rx="3" fill="#ffe83f"/>
+    <rect x="134" y="58" width="16" height="24" rx="3" fill="#ffe83f"/>
+    <path d="M95 40h13v8h8v12h-8v8H95v-8h-8V48h8Z" fill="#46bcf3" stroke="none"/>
+  </g>
+  <path fill="#fff" d="m30 12 4 12 12 4-12 4-4 12-4-12-12-4 12-4zm142 59 3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/>
+</svg>`;
+function gearPanel(ctx:UIContext,id:string):string {
+  const {game,escapeHtml:e}=ctx, colors=game.colorEquipmentSystem;
+  const owner=game.rosterSystem.getOwned(game.state,id);
+  const gear=renderFieldTripGear(ctx,id);
+  if(!owner)return gear;
+  const current=owner.colorEquipment;
+  const items=colors.ownedEquipments(game.state).filter(item=>item.id!==current);
+  const worn=current?colors.getDef(current):undefined;
+  if(worn)items.unshift(worn);
+  const rows=items.map(item=>{
+    const group=colors.groupOf(item.id),active=item.id===current;
+    const art=group?renderAvatarSvg(group.compositionType,colors.avatarColors(item.id),40):'';
+    return `<article class="training-color-row"><span>${art}</span>
+      <div><strong>${e(item.name)}</strong><small>${e(describeWearableBenefits(ctx,item))}</small></div>
+      <button type="button" class="next-area-small" ${active?'data-unequip-equipment':'data-equip-equipment="'+e(item.id)+'"'}><span>${active?'卸下':'装备'}</span></button></article>`;
+  }).join('');
+  return `${gear}<details class="training-colors" data-ui-key="color-gear" open>
+    <summary>色彩装备 <small>${worn?'已装备':'未装备'}</small></summary>
+    ${rows||'<p class="training-empty">暂无色彩装备</p>'}</details>`;
+}
+
+function historyPanels(ctx:UIContext,id:string){
+  const stats=ctx.game.statsService.characterStatistics('global',{kind:'variant',id});
+  const fields=stats?.acquisitions?historicalCharacterFields(stats):{};
+  const row=(key:string,label:string)=>`<div><dt>${label}</dt><dd data-character-${key}>${ctx.escapeHtml((fields as Record<string,string>)[key]??'—')}</dd></div>`;
+  const panel=(title:string,body:string)=>renderOverlayViewport('training-scroll training-history','aria-label="'+title+'"',
+    `<h3>${title}</h3><dl>${body}</dl>`);
+  return [
+    panel('获得与突破',row('acquisitions','实获次数')+row('fragments','突破消耗碎片')),
+    panel('培养投入',row('applied-exp','累计等级经验')+row('affection-exp','累计好感经验')+
+      `<div><dt>已使用装备材料</dt><dd data-character-spent-materials>${stats?ctx.escapeHtml(spentMaterialsLabel(ctx,stats)):'—'}</dd></div>`),
+    panel('成长峰值',row('peak-level','最高等级')+row('peak-stars','最高星级')+row('peak-affection','最高好感')+
+      `<small>${ctx.escapeHtml(ctx.game.rosterSystem.getVariant(id)?.displayName??id)} · 当前形态 · 全局记录</small>`)
+  ];
+}
+
 function profile(ctx:UIContext,variantId:string,v:TrainingView):string{
   const e=ctx.escapeHtml;
   const name=v.seat?.name??v.variant?.displayName??'学生';
   const level=ctx.game.rosterSystem.getOwned(ctx.game.state,variantId)?.level;
   const art=v.seat?.portrait?`<img src="${e(v.seat.portrait)}" alt="">`:tripActorArt('student',variantId,v.map?.id??'');
-  return `<div class="training-student"><div>${art}</div><span><strong>${e(name)}</strong><small>${e(v.variant?.school??'')}${level===undefined?'':` · <span data-contact-level="${e(variantId)}">Lv.${level}</span>`}</small></span></div>
+  const info=ctx.game.rosterSystem.cultivationOf(ctx.game.state,variantId);
+  return `<header class="training-banner training-student" data-next-motion-piece="training-student:${e(variantId)}">
+      ${profileSky}<h2 class="next-contact-profile-caption">角色成长</h2>
+      <span class="next-contact-portrait"><span class="training-face">${art}</span>${info?affectionBadge(info.affectionLevel):''}</span>
+      <div class="training-name next-contact-profile-heading"><strong>${e(name)}</strong><small>${e(v.variant?.school??'')}${level===undefined?'':` · <span data-contact-level="${e(variantId)}">Lv.${level}</span>`}</small></div>
+    </header>
     ${baseAttributes(ctx,v)}<div class="training-progress-projection">${renderCharacterPanel(ctx,variantId,false)}</div>`;
 }
 
-/** Only the migrated training mode is new. Existing story mode remains on
- * the same character workspace/route with its original implementation. */
+/** Character details use the training page in Next; stories belong to the contact conversation. */
 export function renderNextTrainingPage(ctx:UIContext,state:PanelState,route:WorkspaceRoute):string {
   const variantId=route.kind==='character'?route.variantId:'',v=projection(ctx,variantId),e=ctx.escapeHtml;
+  const history=historyPanels(ctx,variantId);
   return `<main class="next-area-page next-training-page" data-next-training-page data-character-variant="${e(variantId)}">
-    ${renderNextGameHud((v.seat?.name??v.variant?.displayName??'学生')+' · 培养',{back:{label:'返回',attrs:'data-character-workspace-leave data-workspace-back'},extraTools:'<button class="next-area-small" type="button" data-character-pane="story"><span>学生故事</span></button>'})}
-    <div class="next-area-layout training-layout">
-      <aside class="next-area-column training-column" data-next-motion-clip="training-gear"><header class="training-column-head"><h2>携带装备</h2></header><div class="training-scroll" data-ui-scroll-key="training-gear" data-training-gear data-character-owner="${e(variantId)}">${renderFieldTripGear(ctx,variantId)}</div></aside>
-      <section class="next-area-column training-column training-card-shelf" data-next-motion-clip="training-cards"><header class="training-column-head"><h2>行为卡组</h2><span class="training-size-choices" role="group" aria-label="卡牌尺寸"><label><input type="radio" name="training-card-size" value="small" checked><span>小卡</span></label><label><input type="radio" name="training-card-size" value="large"><span>大卡</span></label></span></header>
+    ${renderNextGameHud((v.seat?.name??v.variant?.displayName??'学生')+' · 培养',{back:{label:'返回',attrs:'data-character-workspace-leave data-workspace-back data-next-wave-navigation'},extraTools:'<button class="next-area-small" type="button" data-character-story data-next-wave-navigation><span>学生故事</span></button>'})}
+    <div class="next-area-layout training-layout" data-next-visual-owner-kind="variant" data-next-visual-owner-id="${e(variantId)}" data-next-visual-owner-host="card">
+      <aside class="next-area-column training-column" data-next-motion-clip="training-gear"><header class="training-banner training-equipment" data-next-motion-piece="training-equipment"><h2>携带装备</h2>${equipmentArt}</header>${renderOverlayViewport('training-scroll',`data-ui-scroll-key="training-gear" data-training-gear data-character-owner="${e(variantId)}"`,gearPanel(ctx,variantId))}${history[0]}</aside>
+      <section class="next-area-column training-column training-card-shelf" data-next-motion-clip="training-cards"><header class="training-column-head" data-next-motion-piece="training-shelf"><h2>行为卡组</h2><span class="training-size-choices" role="group" aria-label="卡牌尺寸"><label><input type="radio" name="training-card-size" value="small" checked><span>小卡</span></label><label><input type="radio" name="training-card-size" value="large"><span>大卡</span></label></span></header>
         <div class="training-card-toolbar"><small>${e(v.map?.name??'探索行动')}</small><select aria-label="效果分类" data-training-effect-filter><option value="">全部效果</option>${effects.map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select><select aria-label="行为性质" data-training-kind-filter><option value="">全部行为</option><option value="normal">普通</option><option value="skill">技能</option></select><select aria-label="站位筛选" data-training-row-filter><option value="">全部站位</option><option value="front">前排可用</option><option value="back">后排可用</option><option value="any">仅通用</option></select></div>
-        <div class="training-scroll trip-browse" data-ui-scroll-key="training-cards" data-training-cards>${cardShelf(ctx,v)}</div>
+        ${renderOverlayViewport('training-scroll trip-browse',`data-ui-scroll-key="training-cards" data-training-cards`,cardShelf(ctx,v))}${history[1]}
       </section>
-      <aside class="next-area-column training-column" data-next-motion-clip="training-profile"><header class="training-column-head"><h2>角色成长</h2></header><div class="training-scroll" data-ui-scroll-key="training-profile" data-training-profile data-character-owner="${e(variantId)}">${profile(ctx,variantId,v)}</div></aside>
+      <aside class="next-area-column training-column" data-next-motion-clip="training-profile">
+        <button type="button" class="training-history-toggle" data-training-history-toggle aria-pressed="false" title="成长历史" aria-label="成长历史">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 5v5h5M3.5 10a9 9 0 1 1 1 7M12 7v5l3 2"/><path d="M6 6l12 12M18 6L6 18"/>
+          </svg>
+        </button>${renderOverlayViewport('training-scroll',`data-ui-scroll-key="training-profile" data-training-profile data-character-owner="${e(variantId)}"`,profile(ctx,variantId,v))}${history[2]}</aside>
     </div>
   </main>`;
 }
@@ -95,7 +159,7 @@ export function refreshNextTrainingPage(root:HTMLElement,ctx:UIContext,update:Ne
       return false;
     });
   };
-  keepDisclosures('[data-training-gear]',renderFieldTripGear(ctx,id));
+  keepDisclosures('[data-training-gear]',gearPanel(ctx,id));
   keepDisclosures('[data-training-cards]',cardShelf(ctx,v));
   updateRegion(root.querySelector('[data-training-profile]'),profile(ctx,id,v),update);
 }

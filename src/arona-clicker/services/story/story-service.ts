@@ -3,7 +3,7 @@ import { StoryInputReceipts } from './story-input-receipts';
 import { handoffStoryEffectStart } from './story-effect-handoff';
 import { advanceStoryNode } from './story-node-input';
 import { StorySessionLifecycle } from './story-session-lifecycle';
-import { availableInInit, completedSettlementStory } from './story-entry-facts';
+import { availableInInit, availabilityDeliverySource, completedSettlementStory } from './story-entry-facts';
 import { resolveStartDocument, checkStartEligibility } from './story-entry-eligibility';
 import { StoryCursorRecovery, childWaitKey, childReturnId, ownerFromCursorKey, type PreparedStoryCursor } from './story-cursor-recovery';
 import type { StoryEffectBinding, StoryEffectStart } from '../../types/story-state';
@@ -15,7 +15,7 @@ import type { CommandDecision } from '../../runtime/command-commit';
 import { storyNodeDisplay } from '../../../data-services/authoring/story-content-display';
 import { storyEntryType } from '../../../data-services/contracts/story-entry';
 import type { PlayerState } from '../../types/state';
-import type { StoryEntryDef, BranchGuard } from '../../../data-services/contracts/story-entry';
+import type { ActiveStoryEntry, StoryEntryDef, BranchGuard } from '../../../data-services/contracts/story-entry';
 import type { StoryDef } from '../../../data-services/contracts/story';
 import type { StoryEntryRequest, StoryTransfer } from '../../../data-services/contracts/story-node-actions';
 import type { StoryClickInteraction } from '../../../data-services/contracts/story-node';
@@ -807,6 +807,23 @@ export class StoryService {
     return folders.length ? { folders, title } : undefined;
   }
 
+  private deliverySpotId(entry: ActiveStoryEntry, sourceId: string): string | undefined {
+    const fallback = entry.activation.fallback;
+    return sourceId === availabilityDeliverySource(entry.id) && fallback?.kind === 'fixed-area' ? fallback.spotId : undefined;
+  }
+
+  private deliverySpotAvailable(spotId: string, areaId: string): boolean {
+    const spot = this.opts.registry.spots.get(spotId);
+    if (!spot || spot.areaId !== areaId || this.state.currentAreaId !== areaId) return false;
+    if ((this.state.spotLevels[spotId] ?? 0) > 0) return true;
+    // The three gates mirror the revealed service surfaces. Merely knowing the
+    // Spot exists is not permission to discover its hidden narrative entry.
+    return (['existence', 'name', 'utility'] as const).every(target => {
+      const gates = spot.revealTriggers?.filter(rule => rule.reveal === target) ?? [];
+      return !gates.length || gates.some(rule => !rule.condition || this.opts.conditionSystem.evaluateExpr(rule.condition, this.state));
+    });
+  }
+
   getAreaStoryDeliveries(areaId: string): readonly AreaStoryDeliveryView[] {
     const state = this.state;
     if (state.currentAreaId !== areaId) return [];
@@ -828,7 +845,9 @@ export class StoryService {
       const story = entry ? this.opts.registry.stories.get(entry.storyId) : undefined;
       if (!entry || !story || story.nodes.length === 0
         || (!availableInInit(entry, state.activeInit))) return [];
-      return [{ entryId: entry.id, areaId, title: entry.openingTitle ?? story.name, owner: entry.owner ?? null }];
+      const spotId = this.deliverySpotId(entry, delivery.sourceId);
+      if (spotId !== undefined && !this.deliverySpotAvailable(spotId, areaId)) return [];
+      return [{ entryId: entry.id, areaId, ...(spotId === undefined ? {} : { spotId }), title: entry.openingTitle ?? story.name, owner: entry.owner ?? null }];
     })];
   }
 
@@ -846,6 +865,8 @@ export class StoryService {
       candidate.entryId === storyEntryId && candidate.areaId === areaId && candidate.status === 'pending');
     if (state.currentAreaId !== areaId || !area || area.initId !== state.activeInit || !delivery || !entry) return unavailable();
     if (!availableInInit(entry, state.activeInit)) return unavailable();
+    const spotId = this.deliverySpotId(entry, delivery.sourceId);
+    if (spotId !== undefined && !this.deliverySpotAvailable(spotId, areaId)) return unavailable();
     if (this.hasCompletedStory(entry.storyId)) return { success: false, storyId: storyEntryId, error: 'AlreadyCompleted' };
     const owner = entry.owner ?? null;
     const matches = this.state.areaStoryDeliveries?.filter(item => item.entryId === storyEntryId && item.areaId === areaId && item.status === 'pending') ?? [];

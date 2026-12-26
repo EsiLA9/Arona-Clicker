@@ -1,4 +1,4 @@
-import {NextPlayMotion} from './next-play-motion';
+import {NextPlayMotion,defaultRippleOrigin} from './next-play-motion';
 import type {GamePagePreference} from './game-page-contracts';
 interface ScreenTransitionPort{
   root():HTMLElement;alive():boolean;modalOpen():boolean;preference():GamePagePreference;owner():string;intent():number|undefined;render():void;
@@ -27,9 +27,14 @@ export class ScreenTransitionHost{
 projectNextNavigation(project:()=>void):boolean {
     if(this.screenMotion?.updating)return false;
     if(this.screenMotion?.pending)return true;
-    const origin=this.nextScreenOrigin;this.nextScreenOrigin=undefined;
-    if(!origin||!origin.source.isConnected||!this.port.root().contains(origin.source)||this.port.preference()!=='next'||!this.port.alive()||this.port.modalOpen())return false;
-    const motion=this.screenMotion??=new NextPlayMotion(this.port.root());
+    const pointer=this.nextScreenOrigin;this.nextScreenOrigin=undefined;
+    const root=this.port.root(),pageSelector='[data-next-page-root],[data-next-selector-page]';
+    // Callers already established an actual navigation (not a refresh). Keep
+    // the Next→Next boundary even when navigation was programmatic.
+    const source=root.matches(pageSelector)?root:root.querySelector<HTMLElement>(pageSelector);
+    if(!source?.isConnected||this.port.preference()!=='next'||!this.port.alive()||this.port.modalOpen())return false;
+    const origin=pointer?.source===source?pointer:defaultRippleOrigin(root);
+    const motion=this.screenMotion??=new NextPlayMotion(root);
     const owner=this.port.owner(), intent=this.port.intent();
     return motion.runWave(origin,()=>{
       if(!this.port.alive()||owner!==this.port.owner())return;

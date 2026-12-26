@@ -14,6 +14,7 @@ import { captureNextPlayScrolls, restoreNextPlayScrolls } from './next-play-scen
 import { bindNextGameHud } from '../components/shared/next-game-hud';
 import {sameWorkspaceRoute} from './workspace-router';
 import type { SelectorMountIdentity } from '../navigation/selector-contracts';
+import {bindOverlayScrollbars} from '../interaction/overlay-scrollbar';
 
 /** A trusted pointer intent only survives until its actual target commits.
  * It may cross the controller's batched refresh; it never drives a command. */
@@ -157,6 +158,19 @@ export class NextPageHost{
           for(const [key,value] of resume.scrolls)scope.scrolls.set(key,value);
         }
         restoreNextPlayScrolls(root,scope.scene,scope.scrolls);
+      }
+      const training=page.renderer==='next'&&page.route.kind==='character'&&root.hasAttribute('data-next-training-page');
+      if(training){
+        const capture=(event:MouseEvent)=>{
+          scope.origin=undefined;
+          const button=event.target instanceof Element?event.target.closest<HTMLButtonElement>('button[data-equip-equipment],button[data-unequip-equipment]'):null;
+          if(!button||button.disabled||event.detail===0)return;
+          scope.origin={kind:'appearance',x:event.clientX,y:event.clientY,expiresAt:Date.now()+1500};
+        };
+        root.addEventListener('click',capture,true);
+        own(()=>root.removeEventListener('click',capture,true));
+      }
+      if(isNextPlayPage(page)||training){
         scope.motion=new NextPlayMotion(root);
         scope.visual=new NextAreaVisualRuntime(root,{
           paintPortal:ctx=>ports.paintPortal(scope,ctx),
@@ -165,7 +179,7 @@ export class NextPageHost{
           },
           deferCommit:(change,apply)=>{
             const motion=scope.motion,origin=change.origin;
-            if(!motion||motion.updating||scope.sceneMotion||scope.nativeScenePending||!change.parts.includes('page-color'))return false;
+            if(!motion||motion.updating||scope.sceneMotion||scope.nativeScenePending||!change.parts.some(part=>part==='page-color'||training&&part.startsWith('color:variant:')))return false;
             if(!origin||scope.origin!==origin||ports.modalOpen()){
               motion.cancel();return false;
             }
@@ -185,7 +199,11 @@ export class NextPageHost{
       }else if(page.renderer==='next'&&page.implementation.visualModel){
         scope.visual=new NextAreaVisualRuntime(root,{paintPortal:ctx=>ports.paintPortal(scope,ctx)});
       }
-      if(page.renderer==='next')ports.bindPage(scope,root,page,own);
+      if(page.renderer==='next'){
+        ports.bindPage(scope,root,page,own);
+        const scrollbars=bindOverlayScrollbars(root,true);
+        own(()=>scrollbars.dispose());
+      }
     });
   }
   retire():void{this.detach('leave');}
@@ -198,7 +216,13 @@ export class NextPageHost{
   mountSelector(identity:SelectorMountIdentity,root:HTMLElement,release:()=>void,bind:()=>void):void{
     this.mounted={kind:'selector',identity,root};
     this.disposers.push(release);
-    try{bind();}catch(error){this.detach('failed');throw error;}
+    try{
+      bind();
+      if(identity.renderer==='next'){
+        const scrollbars=bindOverlayScrollbars(root,true);
+        this.disposers.push(()=>scrollbars.dispose());
+      }
+    }catch(error){this.detach('failed');throw error;}
   }
   private detach(mode:ReleaseMode):void{
     const old=this.mounted,s=this.scope;this.mounted=undefined;

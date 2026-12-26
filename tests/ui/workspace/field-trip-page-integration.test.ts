@@ -156,7 +156,6 @@ it('the existing character details can enter shared cultivation, show actual sou
   const {game,ui,q,click,clean}=setup();
   try{
     expect(ui.openCharacterWorkspace('Shiroko')).toBe(true);ui.render();
-    click('[data-character-pane="training"]');
     const seat=game.mapRun.getFieldTripParty(RUINS_TRIP_ID).find(row=>row.variantId==='Shiroko')!;
     const cardMarkup=q('.trip-browse');
     const training=q('[data-next-training-page]');
@@ -192,8 +191,9 @@ it('the existing character details can enter shared cultivation, show actual sou
       const dir=process.env.AC_TRIP_SNAPSHOTS;await mkdir(dir,{recursive:true});
       await writeFile(join(dir,'08-cultivation.html'),training.outerHTML);
     }
-    click('[data-character-pane="story"]');
-    expect(ui.panelState.workspace?.type).toBe('character');
+    click('[data-character-story]');
+    expect(ui.panelState.workspace).toMatchObject({type:'contacts',conversationVariantId:'Shiroko'});
+    expect(ui.gamePageRenderer).toBe('next');
     expect(cardMarkup.isConnected).toBe(false);
   }finally{clean();}
 });
@@ -266,7 +266,6 @@ it('Next training uses actual gear slots, charges real materials and the departu
     expect(seat().cards).not.toContain('quick-shot');
     for(const line of slot.equipCost)game.mutations.addItem(line.itemId,line.amount);
     expect(ui.openCharacterWorkspace(variantId)).toBe(true);ui.render();
-    click('[data-character-pane="training"]');
     const gear=()=>q('.trip-gear-console');
     expect(gear().querySelectorAll('.trip-gear-choice')).toHaveLength(game.gearSystem.slotsOf(variantId).length);
     expect(gear().textContent).toContain('装配后提供行动来源');

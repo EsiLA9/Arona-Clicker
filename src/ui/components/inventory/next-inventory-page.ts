@@ -1,3 +1,4 @@
+import {renderOverlayScrollbar,renderOverlayViewport} from '../../interaction/overlay-scrollbar';
 import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner,takeNextScrollTop,restoreNextScrollTop} from '../../workspace/next-scroll';
 import type { UIContext } from '../../runtime/context';
 import type { PanelState } from '../../workspace/panel-state';
@@ -39,7 +40,7 @@ export function nextInventoryVisualModel(ctx:UIContext,state:InventoryPageState)
   const {rows,selected}=project(ctx,state);return visual(ctx,rows,selected);
 }
 function renderLeft(ctx:UIContext,w:InventoryWorkspaceState,r:InventoryQueryResult){
-  return `<div class="next-inventory-scroll" data-next-inventory-filter-scroll data-next-motion-clip="inventory-filters"><div class="next-inventory-hero">${bag}<div><small>ITEM STORAGE</small><h2>背包</h2><span data-next-inventory-total>${r.counts.totalKinds} 种 · ${ctx.formatNumber(r.counts.totalCount)} 件</span></div></div>
+  return `<div class="next-inventory-scroll overlay-scrollbar__viewport overlay-scrollbar__fill" data-next-inventory-filter-scroll data-next-motion-clip="inventory-filters"><div class="next-inventory-hero">${bag}<div><small>ITEM STORAGE</small><h2>背包</h2><span data-next-inventory-total>${r.counts.totalKinds} 种 · ${ctx.formatNumber(r.counts.totalCount)} 件</span></div></div>
     <div class="next-inventory-filters"><label>查找物品<input type="search" data-inventory-query value="${ctx.escapeHtml(w.query)}" placeholder="名称或 ID" autocomplete="off"></label>
       <div class="next-inventory-types">${Object.entries(types).map(([id,name])=>`<button type="button" class="next-area-small" data-inventory-type="${id}" aria-pressed="${w.typeFilter===id}"><span>${name}</span><small>${id==='all'?r.counts.totalKinds:r.counts.byType[id as keyof typeof r.counts.byType]}</small></button>`).join('')}</div>
       <details data-next-inventory-secondary><summary>更多筛选与排序</summary><div class="next-inventory-secondary">
@@ -94,9 +95,9 @@ export function renderNextInventoryPage(ctx:UIContext,state:InventoryPageState):
   return `<main class="next-area-page next-inventory-page" data-next-inventory-page data-next-inventory-query-key="${ctx.escapeHtml(queryKey(w))}">
      ${renderNextGameHud('背包')}
      <div class="next-area-layout next-inventory-layout">
-       <aside class="next-area-column" data-next-inventory-left data-next-motion-clip="inventory-left">${renderLeft(ctx,w,r)}</aside>
-       <section class="next-area-column" data-next-inventory-center data-next-motion-clip="inventory-center"><header class="next-inventory-bar"><strong>物品库</strong><small data-next-inventory-result>${r.counts.resultKinds} 种 · ${ctx.formatNumber(r.counts.resultCount)} 件</small></header><div class="next-inventory-grid-scroll" data-next-inventory-scroll data-next-motion-clip="inventory-grid"><div class="next-item-grid" data-next-inventory-grid>${renderGrid(ctx,w,r)}</div></div></section>
-       <aside class="next-area-column" data-next-inventory-right data-next-motion-clip="inventory-right"><header class="next-inventory-bar"><strong>物品详情</strong></header><div class="next-inventory-scroll next-inventory-inspector" data-next-inventory-detail data-next-motion-clip="inventory-detail">${renderDetail(ctx,w,selected)}</div></aside>
+       <aside class="next-area-column" data-next-inventory-left data-next-motion-clip="inventory-left">${renderOverlayScrollbar(renderLeft(ctx,w,r))}</aside>
+       <section class="next-area-column" data-next-inventory-center data-next-motion-clip="inventory-center"><header class="next-inventory-bar"><strong>物品库</strong><small data-next-inventory-result>${r.counts.resultKinds} 种 · ${ctx.formatNumber(r.counts.resultCount)} 件</small></header>${renderOverlayViewport('next-inventory-grid-scroll','data-next-inventory-scroll data-next-motion-clip="inventory-grid"',`<div class="next-item-grid" data-next-inventory-grid>${renderGrid(ctx,w,r)}</div>`)}</section>
+       <aside class="next-area-column" data-next-inventory-right data-next-motion-clip="inventory-right"><header class="next-inventory-bar"><strong>物品详情</strong></header>${renderOverlayViewport('next-inventory-scroll next-inventory-inspector','data-next-inventory-detail data-next-motion-clip="inventory-detail"',renderDetail(ctx,w,selected))}</aside>
      </div>
   </main>`;
 }
@@ -122,7 +123,7 @@ export function refreshNextInventoryPage(root:HTMLElement,ctx:UIContext,update:N
   const {workspace:w,rows:r,selected}=project(ctx,update.state);
   const left=root.querySelector<HTMLElement>('[data-next-inventory-left]')!;
   const fresh=parse(root,renderLeft(ctx,w,r));
-  const live=left.firstElementChild as HTMLElement;
+  const live=left.querySelector<HTMLElement>('[data-next-inventory-filter-scroll]')!;
   const leftTop=takeNextScrollTop(live);
   const open=live.querySelector<HTMLDetailsElement>('[data-next-inventory-secondary]')?.open??false;
   fresh.querySelector<HTMLDetailsElement>('[data-next-inventory-secondary]')!.open=open;

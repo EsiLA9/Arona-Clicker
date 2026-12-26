@@ -14,7 +14,7 @@ import { getSpotReveal } from '../components/tooltip/tooltip';
 interface GachaPagePort {
   root:HTMLElement;
   read():RuntimeUiReadModel;
-  state():Pick<PanelState,'workspace'|'nextAreaSpotId'|'nextGacha'>;
+  state():Pick<PanelState,'workspace'|'nextAreaSpotId'|'nextAreaEnhancementId'|'nextGacha'>;
   pull:GameCommands['pullGacha'];
   pushChat:GachaOfferPort['pushChat'];
   toast:GachaOfferPort['toast'];
@@ -75,7 +75,7 @@ export class GachaPageOwner {
     if(!p.enter({kind:'gacha',sessionId:id}))return true;
     this.source=returnSource;
     const state=p.state();
-    state.workspace=undefined;state.nextAreaSpotId=undefined;
+    state.workspace=undefined;state.nextAreaSpotId=undefined;state.nextAreaEnhancementId=undefined;
     state.nextGacha={id,spotId,scope:spotId&&spot?.gachaPools?.length?'own':'global',poolId:null,recent:[],busy:false,uncertain:false};
     p.render();return true;
   }

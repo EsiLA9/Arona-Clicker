@@ -237,6 +237,15 @@ requestThemePipeline(next: boolean): void {
     if(previous===preference)return;
     if(!next)this.port.beforeClassic();
     this.gamePagePreference=preference;
+    const state=this.port.panelState,previousTabs={centerTab:state.centerTab,rightTab:state.rightTab};
+    // An explicit Legacy tools row has no equivalent page in Next. Re-enter
+    // the corresponding common panel instead of getting stuck in fallback.
+    const route=resolveAppRoute(state);
+    if(next&&(route.kind==='game'||route.kind==='area')&&!state.workspace&&!state.conversationVariantId){
+      state.centerTab='chat';
+      if(state.rightTab==='other')state.rightTab='enh';
+      else if(state.rightTab==='character')state.rightTab='spot';
+    }
     const selector=!!this.mountedSelector;
     const page=this.port.resolvePage(preference);
     try{
@@ -245,7 +254,7 @@ requestThemePipeline(next: boolean): void {
         this.reflectGamePageMode();
         publishLegacyTheme(this.themeProjectionHost(),selector?this.selectorPage.currentTheme()??uiTheme(this.themeProjectionHost()):uiTheme(this.themeProjectionHost()));
       }else this.port.renderApp();
-    }catch(error){this.gamePagePreference=previous;this.reflectGamePageMode();throw error;}
+    }catch(error){this.gamePagePreference=previous;Object.assign(state,previousTabs);this.reflectGamePageMode();throw error;}
     if(!rememberGamePagePreference(preference))this.toast.show('当前界面已切换，但浏览器未能记住此偏好。','info');
   }
 
@@ -270,7 +279,8 @@ private nextThemeHost():NextThemeSessionHost {
       get root(){return owner.root;},get game(){return owner.game;},
       currentScene:includeReplay=>({
         owner:this.panelState.conversationVariantId??null,
-        contactVariantId:this.panelState.workspace?.type==='contacts'?this.panelState.workspace.conversationVariantId:undefined,
+        contactVariantId:this.panelState.workspace?.type==='contacts'?this.panelState.workspace.conversationVariantId:
+          this.panelState.workspace?.type==='character'&&this.panelState.workspace.mode==='training'?this.panelState.workspace.variantId:undefined,
         replay:includeReplay&&isReplayPresentationActive(this.panelState)?currentStoryPresentation(this.game,this.panelState):undefined,
       }),
       editorInput:()=>{
