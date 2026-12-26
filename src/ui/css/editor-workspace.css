@@ -268,10 +268,13 @@ button.editor-workspace__tool { cursor: pointer; }
 [data-author-version-content] :is(input, textarea, select) { max-inline-size: 100%; }
 .editor-workspace__documents:not([hidden]) {
   --editor-tab-outline: 6px;
+  --editor-tab-join: 3px;
+  --editor-tab-shoulder: 8px;
   display: flex;
   align-items: center;
   gap: 5px;
   padding-inline: 39px 10px;
+  padding-block: 2px var(--editor-tab-join);
   min-width: 0;
   box-sizing: border-box;
   height: 36px;
@@ -280,7 +283,9 @@ button.editor-workspace__tool { cursor: pointer; }
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, currentColor 40%, transparent) transparent;
   isolation: isolate;
-  background: var(--editor-ribbon-paper);
+  background:
+    linear-gradient(to bottom, var(--canvas) 0 calc(100% - var(--editor-tab-join)),
+      var(--editor-ribbon-paper) calc(100% - var(--editor-tab-join)) 100%);
   color: var(--ink-on-panel, var(--ink));
 }
 .editor-workspace__documents > * { flex: 0 0 auto; }
@@ -309,10 +314,37 @@ button.editor-workspace__tool { cursor: pointer; }
   color: var(--muted-on-panel);
   cursor: pointer;
 }
+/* Only the open instance reaches the paper strip beneath the tabs. The
+   two shoulders make a continuous silhouette rather than a blue pill. */
 .editor-workspace__document[data-current='true'] {
-  background: var(--ui-button-bg-active, var(--panel-light));
-  border-color: var(--line);
-  color: var(--ui-button-text-active, var(--cyan));
+  position: relative;
+  isolation: isolate;
+  align-self: stretch;
+  margin-block-end: calc(-1 * var(--editor-tab-join));
+  background: var(--editor-ribbon-paper);
+  border-color: transparent;
+  border-radius: var(--editor-tab-shoulder) var(--editor-tab-shoulder) 0 0;
+  color: var(--ink-on-panel, var(--ink));
+}
+.editor-workspace__document[data-current='true']::before,
+.editor-workspace__document[data-current='true']::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset-block-end: -1px;
+  width: var(--editor-tab-shoulder);
+  height: var(--editor-tab-shoulder);
+}
+.editor-workspace__document[data-current='true']::before {
+  inset-inline-end: calc(100% - 1px);
+  background: radial-gradient(circle at left top, transparent calc(var(--editor-tab-shoulder) - .5px),
+    var(--editor-ribbon-paper) var(--editor-tab-shoulder));
+}
+.editor-workspace__document[data-current='true']::after {
+  inset-inline-start: calc(100% - 1px);
+  background: radial-gradient(circle at right top, transparent calc(var(--editor-tab-shoulder) - .5px),
+    var(--editor-ribbon-paper) var(--editor-tab-shoulder));
 }
 .editor-workspace__documents .editor-workspace__document-icon {
   display: inline-flex;
@@ -344,8 +376,9 @@ html[data-editor-next-colors] .editor-workspace__documents .editor-workspace__do
   border-color: var(--ui-button-line-hover, var(--line));
 }
 .editor-workspace__document[data-current='true']:hover:not(:has(> button:is(.editor-workspace__document-icon,[data-editor-workspace-action='close']):hover)) {
-  background: var(--ui-button-bg-active);
-  color: var(--ui-button-text-active);
+  background: var(--editor-ribbon-paper);
+  border-color: transparent;
+  color: var(--ink-on-panel, var(--ink));
 }
 html[data-editor-next-colors] .editor-workspace__documents .editor-workspace__document > [data-editor-workspace-action='activate']:not(:disabled):hover {
   background: transparent;
