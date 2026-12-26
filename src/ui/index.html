@@ -10,124 +10,157 @@
         position: fixed;
         z-index: 2147483647;
         inset: 0;
-        display: flex;
-        align-items: center;
-        padding: 2rem clamp(1.5rem, 8vw, 8rem);
+        display: grid;
+        grid-template-rows: 1fr auto;
+        padding: 0 7vw 6vh;
         overflow: auto;
-        color: #eef6ff;
-        background: radial-gradient(ellipse at 78% 42%, #18314a 0, #0d1b2a 34%, #0b1420 72%);
-        font-family: "Segoe UI", system-ui, sans-serif;
+        color: #244765;
+        background:
+          radial-gradient(ellipse at 50% 56%, white 12%, transparent 68%),
+          linear-gradient(125deg, #c6efff 10%, #f4fcff 48%, #d6f3ff);
+        font: 14px/1.5 "Segoe UI", system-ui, sans-serif;
+      }
+      #startup-shell::before, #startup-shell::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: -1;
       }
       #startup-shell::before {
-        position: absolute;
-        inset: 0 auto 0 0;
-        width: 3px;
-        background: linear-gradient(transparent, #48b8ff 38%, #48b8ff 62%, transparent);
-        content: "";
+        background: radial-gradient(#228ac739 1px, transparent 1.4px) 0 0 / 14px 14px;
+        mask-image: linear-gradient(120deg, black, transparent 30% 72%, black);
       }
-      #startup-shell .startup-mark {
-        margin: 0;
-        color: #77bce9;
-        font: 500 0.72rem/1.4 ui-monospace, Consolas, monospace;
-        letter-spacing: 0.16em;
-        text-transform: uppercase;
+      #startup-shell::after {
+        background: linear-gradient(125deg, #ffffff80 15%, transparent 15% 17%, #fff9 17% 17.4%,
+          transparent 17.4% 77%, #66daff26 77% 83%, transparent 83% 84%, #ffffff80 84%);
       }
       #startup-shell h1 {
-        margin: 0;
-        font-size: clamp(2rem, 5vw, 3.3rem);
-        font-weight: 600;
-        letter-spacing: -0.045em;
+        position: relative;
+        place-self: center;
+        margin: 1em 0;
+        color: #167fe4;
+        font: italic 900 clamp(48px, 7vw, 120px)/1 "Segoe UI", system-ui, sans-serif;
+        letter-spacing: -.065em;
+        text-shadow: 0 .05em white, 0 .12em .3em #007ad51a;
       }
-      .startup-layout { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(20rem, 1fr); align-items: center; gap: clamp(2rem, 6vw, 6rem); width: min(76rem, 100%); margin: auto 0; }
-      .startup-current { min-width: 0; display: grid; gap: 0.9rem; }
-      .startup-detail-label { margin: 0.8rem 0 0; color: #77bce9; font-size: 0.78rem; }
-      #startup-detail { min-height: 5rem; max-height: 15rem; overflow: auto; margin: 0; color: #c4d7e7; white-space: pre-line; overflow-wrap: anywhere; font-size: 0.84rem; line-height: 1.8; }
-      .startup-flow { min-width: 0; border-left: 1px solid #30465a; padding-left: 1.6rem; }
-      .startup-flow h2 { margin: 0 0 1rem; font-size: 0.95rem; font-weight: 500; }
-      #startup-steps { margin: 0; padding-left: 1.4rem; }
-      #startup-steps li { padding: 0.55rem 0 0.55rem 0.5rem; color: #91a8bd; font-size: 0.85rem; }
-      #startup-steps li::marker { color: #7891a6; font: 0.72rem ui-monospace, Consolas, monospace; }
-      .startup-step-status { display: block; margin-top: 0.22rem; font-size: 0.73rem; color: #7891a6; font-variant-numeric: tabular-nums; }
-      #startup-steps [data-state="loading"] { color: #eef6ff; }
-      #startup-steps [data-state="loading"]::marker, #startup-steps [data-state="loading"] .startup-step-status { color: #77bce9; }
-      #startup-steps [data-state="complete"] .startup-step-status { color: #8acbb4; }
-      #startup-steps [data-state="warning"] .startup-step-status { color: #e8c982; }
-      #startup-steps [data-state="error"] .startup-step-status { color: #ffc0b8; }
-      #startup-stage-count { margin: 0.9rem 0 0; font-size: 0.75rem; color: #a9bed1; }
-      #startup-status {
-        display: flex;
-        align-items: center;
-        gap: 0.7rem;
-        margin: 0.7rem 0 0;
-        color: #a9bed1;
-        font-size: 0.9rem;
+      #startup-shell h1 span { color: #213f63; }
+      #startup-shell:has(#startup-details[open]) h1 { visibility: hidden; }
+      .startup-halo {
+        position: absolute;
+        width: 2.25em;
+        top: -.65em;
+        left: .42em;
+        animation: startup-float 4s ease-in-out infinite alternate;
       }
-      #startup-elapsed, #startup-slow { margin: 0; color: #7891a6; font-size: 0.78rem; }
-      #startup-slow { color: #d5b879; }
-      #startup-warning { max-width: min(38rem, 78vw); margin: 0.4rem 0 0; color: #e8c982; font-size: 0.82rem; }
-      #startup-progress { width: 100%; height: 3px; margin-top: 0.35rem; accent-color: #48b8ff; }
-      #startup-diagnostics-panel { max-width: min(38rem, 78vw); margin-top: 1rem; color: #ffc0b8; }
-      #startup-diagnostics-panel summary { cursor: pointer; }
-      #startup-diagnostics, #startup-module-timings { max-height: 12rem; overflow: auto; padding: 0.8rem; color: #d9e6f0; background: #101e2b; white-space: pre-wrap; overflow-wrap: anywhere; font: 0.72rem/1.5 ui-monospace, Consolas, monospace; }
-      #startup-module-timings { margin: 0; max-height: 16rem; }
-      .startup-actions { display: flex; gap: 0.65rem; margin-top: 0.75rem; }
-      .startup-actions button { border: 1px solid #55718a; border-radius: 0.35rem; padding: 0.45rem 0.75rem; color: #eef6ff; background: #142638; cursor: pointer; }
-      .startup-actions button:hover { background: #1d3850; }
-      .startup-actions button:focus-visible, #startup-diagnostics-panel summary:focus-visible { outline: 2px solid #77bce9; outline-offset: 3px; }
-      #startup-status::before {
-        width: 0.45rem;
-        height: 0.45rem;
-        border-radius: 50%;
-        background: #48b8ff;
-        box-shadow: 0 0 1rem #48b8ff;
-        content: "";
-        animation: startup-pulse 1.5s ease-in-out infinite;
+      .startup-footer { position: relative; min-width: 0; }
+      .startup-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+      #startup-shell p { margin: 0; overflow-wrap: anywhere; }
+      #startup-status { font-weight: 600; font-size: 16px; }
+      .startup-loading { color: #1479c1; font-weight: 800; font-style: italic; letter-spacing: .1em; white-space: nowrap; }
+      .startup-loading i {
+        display: inline-block; width: .55em; height: .55em; margin-left: .48em;
+        background: #10bce9; transform: rotate(45deg); animation: startup-pulse 1.2s infinite;
       }
-      #startup-shell[data-state="error"] #startup-status { color: #ffc0b8; }
-      #startup-shell[data-state="error"] #startup-status::before { background: #ff7d72; box-shadow: none; animation: none; }
-      @keyframes startup-pulse { 50% { opacity: 0.35; } }
-      @media (prefers-reduced-motion: reduce) { #startup-status::before { animation: none; } }
+      .startup-loading i:nth-child(2) { animation-delay: .15s; }
+      .startup-loading i:last-child { animation-delay: .3s; }
+      #startup-progress {
+        display: block; width: 100%; height: 5px; margin: .8rem 0;
+        appearance: none; border: none; background: #c5e5f5; accent-color: #128fe8;
+      }
+      #startup-progress::-webkit-progress-bar { background: transparent; }
+      #startup-progress::-webkit-progress-value { background: linear-gradient(90deg, #128fe8, #36d8f3); transition: width .18s; }
+      #startup-stage-count, #startup-elapsed { font-variant-numeric: tabular-nums; color: #486886; }
+      #startup-shell summary { cursor: pointer; color: #106baa; font-weight: 600; }
+      #startup-shell summary:hover { text-decoration: underline; }
+      .startup-layout {
+        position: absolute; inset: auto 0 calc(100% + 1rem); margin: auto;
+        display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(18rem, 1fr);
+        gap: 2rem; max-width: 60rem; max-height: 64vh; overflow: auto;
+        padding: 1.5rem; border: 1px solid #bde6fc; border-radius: 12px;
+        background: #fbfdff; box-shadow: 0 12px 45px #16568e22;
+      }
+      .startup-current { min-width: 0; display: grid; align-content: start; gap: .7rem; }
+      .startup-detail-label, .startup-flow h2 { margin: 0; color: #126faf; font-size: 15px; font-weight: 700; }
+      #startup-detail { white-space: pre-line; }
+      .startup-flow { border-left: 1px solid #cce6f6; padding-left: 1.5rem; }
+      #startup-steps { margin: 0; padding-left: 1.5rem; }
+      #startup-steps li { margin-top: .55rem; color: #506880; }
+      .startup-step-status { display: block; font-size: 12px; font-variant-numeric: tabular-nums; }
+      #startup-steps [data-state="loading"] { color: #0076c9; font-weight: bold; }
+      #startup-steps [data-state="complete"] .startup-step-status { color: #08796d; }
+      #startup-steps [data-state="warning"], #startup-warning, #startup-slow { color: #925604; }
+      #startup-steps [data-state="error"], #startup-shell[data-state="error"] #startup-status { color: #b33045; }
+      #startup-shell[data-state="error"] .startup-loading { display: none; }
+      #startup-diagnostics, #startup-module-timings {
+        margin: 0; max-height: 12rem; overflow: auto; padding: .8rem; color: #254769;
+        background: #ebf5fc; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 Consolas, monospace;
+      }
+      .startup-actions { display: flex; gap: .65rem; margin-top: .75rem; }
+      .startup-actions button { border: 1px solid #95cdea; border-radius: 6px; padding: .5rem .8rem; color: #095e95; background: #e4f6ff; cursor: pointer; }
+      .startup-actions button:hover { background: #c3ebff; }
+      @keyframes startup-pulse { 50% { opacity: .2; } }
+      @keyframes startup-float { to { transform: translateY(-5px); } }
+      @media (prefers-reduced-motion: reduce) {
+        .startup-halo, .startup-loading i { animation: none; }
+        #startup-progress::-webkit-progress-value { transition: none; }
+      }
     </style>
   </head>
   <body>
     <section id="startup-shell" data-state="loading" aria-label="AronaClicker 启动">
-      <div class="startup-layout">
-      <div class="startup-current">
-      <p class="startup-mark">Arona Clicker / Local System</p>
-      <h1>Schale Console</h1>
-      <p id="startup-status" role="status" aria-live="polite" aria-atomic="true" aria-busy="true">正在启动游戏…</p>
-      <p id="startup-elapsed" aria-live="off">已等待 0 秒</p>
-      <p class="startup-detail-label" id="startup-detail-label">当前载入内容</p>
-      <p id="startup-detail" aria-labelledby="startup-detail-label">等待游戏入口，随后装载游戏内容、数据服务与界面样式。</p>
-      <pre id="startup-module-timings" aria-label="模块载入耗时" hidden></pre>
-      <p id="startup-slow" role="status" aria-live="polite" hidden>仍在处理当前步骤，请稍候。</p>
-      <p id="startup-warning" role="status" aria-live="polite" hidden></p>
-      <section id="startup-diagnostics-panel" aria-label="启动诊断信息" hidden>
-        <details>
-          <summary>查看诊断信息</summary>
-          <pre id="startup-diagnostics"></pre>
-        </details>
-        <div class="startup-actions">
-          <button id="startup-retry" type="button">刷新重试</button>
-          <button id="startup-copy" type="button">复制诊断信息</button>
+      <h1>
+        <svg class="startup-halo" viewBox="0 0 225 80" fill="none" aria-hidden="true">
+          <ellipse cx="112" cy="40" rx="94" ry="21" transform="rotate(-10 112 40)" stroke="#30ccf4" stroke-width="6"/>
+          <path d="M183 0l5 15 15 5-15 5-5 15-5-15-15-5 15-5Z" fill="#ffcf43" stroke="white" stroke-width="3"/>
+        </svg>
+        Arona <span>Clicker</span>
+      </h1>
+      <div class="startup-footer">
+        <p id="startup-slow" role="status" aria-live="polite" hidden>仍在处理当前步骤，请稍候。</p>
+        <p id="startup-warning" role="status" aria-live="polite" hidden></p>
+        <div class="startup-row">
+          <p id="startup-status" role="status" aria-live="polite" aria-atomic="true" aria-busy="true">正在启动游戏…</p>
+          <span class="startup-loading" aria-hidden="true">NOW LOADING<i></i><i></i><i></i></span>
         </div>
-      </section>
-      </div>
-      <aside class="startup-flow" aria-labelledby="startup-flow-title">
-        <h2 id="startup-flow-title">载入流程</h2>
-        <ol id="startup-steps">
-          <li data-startup-phase="modules" data-state="pending">装载游戏模块与样式<span class="startup-step-status">等待处理</span></li>
-          <li data-startup-phase="runtime" data-state="pending">创建游戏运行环境<span class="startup-step-status">等待处理</span></li>
-          <li data-startup-phase="pack-library" data-state="pending">恢复本机数据包与启用选择<span class="startup-step-status">等待处理</span></li>
-          <li data-startup-phase="development-packs" data-state="pending">读取与解析开发数据包<span class="startup-step-status">等待处理</span></li>
-          <li data-startup-phase="development-reconcile" data-state="pending">登记开发数据包<span class="startup-step-status">等待处理</span></li>
-          <li data-startup-phase="content-apply" data-state="pending">校验并应用启用内容<span class="startup-step-status">等待处理</span></li>
-          <li data-startup-phase="ui-module" data-state="pending">装载界面模块<span class="startup-step-status">等待处理</span></li>
-          <li data-startup-phase="ui-mount" data-state="pending">挂载大厅与操作界面<span class="startup-step-status">等待处理</span></li>
-        </ol>
-        <p id="startup-stage-count">已处理 0 / 8 步</p>
         <progress id="startup-progress" max="8" value="0" aria-label="已处理的启动步骤数"></progress>
-      </aside>
+        <div class="startup-row">
+          <p id="startup-stage-count">已处理 0 / 8 步</p>
+          <details id="startup-details">
+            <summary>载入详情</summary>
+            <div class="startup-layout">
+              <div class="startup-current">
+                <p id="startup-elapsed" aria-live="off">已等待 0 秒</p>
+                <p class="startup-detail-label" id="startup-detail-label">当前载入内容</p>
+                <p id="startup-detail" aria-labelledby="startup-detail-label">等待游戏入口，随后装载游戏内容、数据服务与界面样式。</p>
+                <pre id="startup-module-timings" aria-label="模块载入耗时" hidden></pre>
+                <section id="startup-diagnostics-panel" aria-label="启动诊断信息" hidden>
+                  <details>
+                    <summary>查看诊断信息</summary>
+                    <pre id="startup-diagnostics"></pre>
+                  </details>
+                  <div class="startup-actions">
+                    <button id="startup-retry" type="button">刷新重试</button>
+                    <button id="startup-copy" type="button">复制诊断信息</button>
+                  </div>
+                </section>
+              </div>
+              <aside class="startup-flow" aria-labelledby="startup-flow-title">
+                <h2 id="startup-flow-title">载入流程</h2>
+                <ol id="startup-steps">
+                  <li data-startup-phase="modules" data-state="pending">装载游戏模块与样式<span class="startup-step-status">等待处理</span></li>
+                  <li data-startup-phase="runtime" data-state="pending">创建游戏运行环境<span class="startup-step-status">等待处理</span></li>
+                  <li data-startup-phase="pack-library" data-state="pending">恢复本机数据包与启用选择<span class="startup-step-status">等待处理</span></li>
+                  <li data-startup-phase="development-packs" data-state="pending">读取与解析开发数据包<span class="startup-step-status">等待处理</span></li>
+                  <li data-startup-phase="development-reconcile" data-state="pending">登记开发数据包<span class="startup-step-status">等待处理</span></li>
+                  <li data-startup-phase="content-apply" data-state="pending">校验并应用启用内容<span class="startup-step-status">等待处理</span></li>
+                  <li data-startup-phase="ui-module" data-state="pending">装载界面模块<span class="startup-step-status">等待处理</span></li>
+                  <li data-startup-phase="ui-mount" data-state="pending">挂载大厅与操作界面<span class="startup-step-status">等待处理</span></li>
+                </ol>
+              </aside>
+            </div>
+          </details>
+        </div>
       </div>
     </section>
     <div id="ui-background-layer" class="console-background" aria-hidden="true"></div>
@@ -333,7 +366,7 @@
         elapsed.textContent = `已等待 ${Math.floor((now - startedAt) / 1000)} 秒`;
         const stageSeconds = Math.floor((now - stageStartedAt) / 1000);
         slow.hidden = shell.dataset.state !== 'loading' || stageSeconds < 3;
-        if (!slow.hidden) slow.textContent = `当前步骤已处理 ${stageSeconds} 秒，仍在处理以上内容。`;
+        if (!slow.hidden) slow.textContent = `当前步骤已处理 ${stageSeconds} 秒，请稍候。`;
         updateModuleTimings(now, stageSeconds);
       }
       const timer = window.setInterval(updateElapsed, 250);
@@ -387,6 +420,7 @@
           if (!shell.isConnected) return;
           window.clearInterval(timer);
           shell.dataset.state = 'error';
+          document.querySelector('#startup-details').open = true;
           status.textContent = `${phase.replace(/^正在/, '').replace(/[.…]+$/, '')}失败，请查看诊断信息。`;
           status.setAttribute('aria-busy', 'false');
           updateStep(activeId, 'error', '失败');
