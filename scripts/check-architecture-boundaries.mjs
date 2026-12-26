@@ -64,12 +64,19 @@ const workbenchRoot = path.join(root, 'src', 'ui', 'workspace');
 checkBoundary(['browse-instance-manager', 'editor-workbench', 'editor-datapack-management', 'datapack-actions']
   .map(file => path.join(workbenchRoot, file + '.ts')),
   [path.join(root, 'src', 'ui', 'controller')], 'Workbench tools');
-checkBoundary(listTypeScriptFiles(path.join(root, 'src', 'arona-clicker', 'services', 'map', 'projection')), [
+// The old projection subdirectory was retired with the unified Field Trip
+// run. Guard its successor, including future services, rather than an empty
+// historical path. Only the existing Registry port adapter may see Registry.
+const mapRoot = path.join(root, 'src', 'arona-clicker', 'services', 'map');
+const mapFiles = listTypeScriptFiles(mapRoot);
+checkBoundary(mapFiles, [
   path.join(root, 'src', 'arona-clicker', 'runtime'),
-  path.join(root, 'src', 'data-services', 'registry'),
   path.join(root, 'src', 'ui'),
   path.join(root, 'src', 'app'),
-], 'Map projection');
+], 'Map services');
+checkBoundary(mapFiles.filter(file => file !== path.join(mapRoot, 'registry-map-content-resolver.ts')), [
+  path.join(root, 'src', 'data-services', 'registry'),
+], 'Map services use content resolver');
 
 const uiRoot = path.join(root, 'src', 'ui');
 const boot = path.join(uiRoot, 'main.ts');
@@ -135,4 +142,4 @@ if (violations.length > 0) {
 }
 
 if (process.exitCode) process.exit(process.exitCode);
-console.log('Architecture boundary check passed: Engine, Data Services, Workbench tools, Map projections and UI game ports.');
+console.log('Architecture boundary check passed: Engine, Data Services, Workbench tools, Map services and UI game ports.');
