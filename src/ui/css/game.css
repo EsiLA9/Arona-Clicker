@@ -43,5 +43,5 @@
 .game-page-fallback{white-space:nowrap;font-size:.72rem;opacity:.78}
 
 /* A direct/cold workspace navigation can mount before its lazy surface arrives. */
-[data-trip-style-loading] > :is(.trip-layout,.trip-briefing-stage){display:none}
+[data-trip-style-loading] > .trip-layout{display:none}
 [data-trip-style-status]{flex:1;display:flex;align-items:center;justify-content:center;gap:12px;padding:18px;color:var(--game-paper-ink)}

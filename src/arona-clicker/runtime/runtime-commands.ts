@@ -44,10 +44,10 @@ export interface GameCommandSource {
   readonly state: Readonly<PlayerState>;
   getDevLogs(): readonly DevLogEntry[];
   recordOperationObservation(input:OperationObservationInput):OperationObservation;
-  startFieldTrip(spotId:string,functionalityId:string,characterIds:readonly string[]):CommandOutcome<FieldTripRun>;
+  startFieldTrip(spotId:string,functionalityId:string,characterIds:readonly string[],rearIds?:readonly string[]):CommandOutcome<FieldTripRun>;
   aimFieldTrip(runId:string,revision:number,cardId:string,targetId:string):CommandOutcome<FieldTripRun>;
   swapFieldTrip(runId:string,revision:number,cardId:string,actionId:string):CommandOutcome<FieldTripRun>;
-  advanceFieldTrip(runId:string,revision:number):CommandOutcome<FieldTripRun>;
+  advanceFieldTrip(runId:string,revision:number,destination?:string):CommandOutcome<FieldTripRun>;
   abandonFieldTrip(runId:string):CommandOutcome<null>;
   endHeldFieldTrip():CommandOutcome<null>;
   readonly themeContentEditor?:GameCommands['themeContentEditor'];

@@ -86,6 +86,8 @@ export interface TripSceneDef {
   readonly finds?:readonly TripItemStack[];
   readonly exercise?: boolean;
   readonly entryBenefit?:{readonly after:string;readonly target:string;readonly reduce:number;readonly text:string};
+  /** Omit for the next authored scene. Explicit exits may only lead forwards. */
+  readonly exits?:readonly {readonly sceneId:string;readonly note:string}[];
   readonly successBranch?:{readonly target:string;readonly text:string};
 }
 export interface TripLocationDef {

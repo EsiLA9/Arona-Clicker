@@ -14,6 +14,10 @@ function set(r:FieldTripRun,owner:string,action:string,target:string){
 describe('废墟调查使用一份已经准备好的手牌',()=>{
   it('同种子同手牌，读档不会消耗随机或改动进度',()=>{
     const r=begin();expect(begin()).toEqual(r);expect(checkFieldTripSave(def,JSON.parse(JSON.stringify(r)))).toEqual(r);
+    const wrongPath=structuredClone(r);wrongPath.outcomes.push({sceneId:'terminal',outcome:'success'});
+    expect(()=>checkFieldTripSave(def,wrongPath)).toThrow('outcomes.route');
+    const wrongRow=structuredClone(r);Object.assign(wrongRow.party[0],{row:'middle'});
+    expect(()=>checkFieldTripSave(def,wrongRow)).toThrow('party.row');
     const c=structuredClone(r);c.hand[0].targetId='lost-target';expect(()=>checkFieldTripSave(def,c)).toThrow();
     expect(r.actors.find(a=>a.specId==='gate')).toMatchObject({hp:10,sCost:2,capacity:2,meter:'阻碍'});
     expect(r.items).toEqual([]);expect(r.hand.filter(c=>c.ownerId==='party:serika'&&c.kind==='normal')).toHaveLength(1);

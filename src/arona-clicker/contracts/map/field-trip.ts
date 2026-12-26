@@ -1,7 +1,9 @@
-import type { TripEffectKind, TripFinish, TripOutcome, TripUnitKind, TripUnitDef, TripActionDef } from '../../../data-services/contracts/field-trip';
+import type { FieldTripDef, TripEffectKind, TripFinish, TripOutcome, TripUnitKind, TripUnitDef, TripActionDef } from '../../../data-services/contracts/field-trip';
 
 /** A seat is resolved from owned students on departure, not a reference to mutable global stats. */
+export type TripFormationRow='front'|'back';
 export interface FieldTripSeat {
+  row?:TripFormationRow;
   characterId:string; variantId:string; name:string; portrait?:string; level?:number;
   cards?:readonly string[]; sources?:Readonly<Record<string,string>>; stats?:readonly number[];
 }
@@ -29,12 +31,25 @@ export interface FieldTripRoundReceipt {
   revision:number; sceneId:string; round:number; steps:FieldTripActionStep[]; outcome?:TripOutcome;
 }
 export interface FieldTripRun {
-  version:1; runId:string; mapId:string; party:FieldTripSeat[]; seed:number; rngCursor:number; revision:number; step:number;
+  version:1; runId:string; mapId:string; party:(FieldTripSeat & {row:TripFormationRow})[]; seed:number; rngCursor:number; revision:number; step:number;
   status:'inProgress'|'success'|'failure'; phase:'ready'|'continue'|'won'|'lost';
   locationId:string; locationName:string; sceneId:string; sceneName:string; objective:string; round:number;
   actors:FieldTripActor[]; hand:FieldTripCard[]; flow:FieldTripFlow[]; lastRound:FieldTripRoundReceipt|null;
   items:{id:string;name:string;count:number}[]; finds:string[]; outcomes:{sceneId:string;outcome:TripOutcome}[];
   exerciseReturn?:{id:string;hp:number;sCost:number}[];
+}
+
+/** Both the picker and the command read the same edges, without replaying encounters. */
+export function fieldTripExits(def:FieldTripDef,sceneId:string){
+  const nodes=def.locations.flatMap(location=>location.scenes.map(scene=>({location,scene})));
+  const index=nodes.findIndex(node=>node.scene.id===sceneId),current=nodes[index]?.scene;
+  if(!current||current.goal.kind==='end')return [];
+  if(!current.exits){const next=nodes[index+1];return next?[{...next,note:next.scene.objective}]:[];}
+  return current.exits.map(edge=>{
+    const next=nodes.find(n=>n.scene.id===edge.sceneId);
+    if(!next)throw Error('路线出口不存在：'+edge.sceneId);
+    return {...next,note:edge.note};
+  });
 }
 
 /** Nominal card effects from actual authored actions. Final amounts remain a receipt fact. */

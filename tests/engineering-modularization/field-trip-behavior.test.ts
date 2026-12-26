@@ -47,7 +47,8 @@ describe('正式废墟的行为、目标与结局',()=>{
         if(entity)for(const card of r.hand.filter(x=>x.kind==='skill'&&x.retarget&&x.targets.includes(entity.id)))r=chooseFieldTripTarget(def,r,r.revision,card.id,entity.id);
       }
       const restored=checkFieldTripSave(def,JSON.parse(JSON.stringify(r)));
-      const next=advanceFieldTrip(def,r,r.revision);expect(advanceFieldTrip(def,restored,restored.revision)).toEqual(next);r=next;
+      const choice=r.phase==='continue'&&r.sceneId==='rest'?'terminal':undefined;
+      const next=advanceFieldTrip(def,r,r.revision,choice);expect(advanceFieldTrip(def,restored,restored.revision,choice)).toEqual(next);r=next;
     }
     visited.push(r.sceneId);expect(visited).toEqual(['entrance','guard','rest','terminal','student','evacuation','finish']);
     expect(r.status).toBe('success');expect(r.items.map(i=>i.id)).toEqual(['warehouse-plan','medical-kit']);expect(r.items.every(i=>i.count===1)).toBe(true);

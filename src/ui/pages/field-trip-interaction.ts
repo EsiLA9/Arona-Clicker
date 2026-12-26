@@ -5,7 +5,9 @@ import type { PanelState } from '../workspace/panel-state';
 import { FlowScroll } from '../flow/flow-scroll';
 import { renderFlowEntries } from '../flow/flow-render';
 import { patchMapDOM } from '../workspace/map-dom-updates';
-import { renderFieldTripEntry, renderFieldTripRun, renderTripCardFace, tripPartySelection, tripFlowEntries } from '../components/map/field-trip-page';
+import {renderFieldTripEntry,tripPartySelection,tripRearSelection} from '../components/map/field-trip-entry';
+import {fieldTripExits} from '../../arona-clicker/contracts/map/field-trip';
+import { renderFieldTripRun, renderTripCardFace, tripFlowEntries } from '../components/map/field-trip-page';
 import type { WorkspaceRoute } from '../workspace/workspace-router';
 type Commands=Pick<GameCommands,'startFieldTrip'|'aimFieldTrip'|'swapFieldTrip'|'advanceFieldTrip'|'endHeldFieldTrip'>;
 type Notice=(text:string)=>void;
@@ -130,6 +132,7 @@ export class FieldTripInteraction {
   private hoverGuide:SVGSVGElement|null=null;
   private buffTip:HTMLElement|null=null;
   private aim:AimDrag|null=null;
+  private exitRevision:number|null=null;
   private swapCard:{runId:string;revision:number;cardId:string}|null=null;
   private motion=animationPreference();
   private suppressClickUntil=0;
@@ -207,7 +210,7 @@ export class FieldTripInteraction {
     this.generation++;
     this.playback?.cancel();this.playback=null;this.busy=false;
     this.cancelAim();this.clearTargets();this.clearBuffTip();
-    this.selectedCard=null;this.swapCard=null;
+    this.selectedCard=null;this.swapCard=null;this.exitRevision=null;
     this.life?.abort();this.life=null;this.mounted=null;
   }
 
@@ -273,6 +276,8 @@ export class FieldTripInteraction {
     child(root,'[data-trip-controls] [data-trip-items-toggle]')?.setAttribute('aria-expanded',String(!!items&&!items.hidden));
     if(this.selectedCard&&!run.hand.some(card=>card.id===this.selectedCard))this.selectedCard=null;
     if(this.selectedCard)this.expand(this.selectedCard);
+    if(this.exitRevision!==null&&this.exitRevision!==run.revision)this.closeSwap();
+    if(this.exitRevision===run.revision||this.swapCard?.revision===run.revision)child(root,'[data-trip-click]')?.setAttribute('disabled','');
     if(this.swapCard && (this.swapCard.revision!==run.revision||this.swapCard.runId!==run.runId))this.closeSwap();
   }
 
@@ -295,7 +300,7 @@ export class FieldTripInteraction {
         this.commitAim(run,card,to);return;
       }
     }
-    if(root?.hasAttribute('data-trip-style-loading')&&target?.closest('.trip-layout,.trip-briefing-stage'))return;
+    if(root?.hasAttribute('data-trip-style-loading')&&target?.closest('.trip-layout'))return;
     if(!root||!target||!root.contains(target)){
       if(!this.aim&&!this.busy)this.collapse();
       return;
@@ -304,17 +309,23 @@ export class FieldTripInteraction {
     if(target instanceof HTMLButtonElement&&target.disabled)return;
     const route=this.port.route();
     if(route.kind==='map-entry'){
-      if(!target.matches('[data-trip-select],[data-trip-start],[data-trip-resume],[data-trip-end-held]'))return;
+      if(!target.matches('[data-trip-row-toggle],[data-trip-select],[data-trip-start],[data-trip-resume],[data-trip-end-held]'))return;
       const {mapId}=route;
       const state=this.port.state(),ctx=this.port.context();
-      if(target.hasAttribute('data-trip-select')){
+      if(target.hasAttribute('data-trip-select')||target.hasAttribute('data-trip-row-toggle')){
         const existing=ctx.game.mapRun.getFieldTrip();
-        if(existing?.mapId===mapId)return;
-        const party=ctx.game.mapRun.getFieldTripParty(mapId),id=target.dataset.tripSelect!;
+        if(existing||ctx.game.mapRun.getHeldFieldTrip().length)return;
+        const party=ctx.game.mapRun.getFieldTripParty(mapId),id=target.dataset.tripRowToggle??target.dataset.tripSelect!;
         if(!party.some(row=>row.characterId===id))return;
         const ids=tripPartySelection(state,mapId,party);
+        const rear=tripRearSelection(state,mapId,ids);
+        if(target.hasAttribute('data-trip-row-toggle')){
+          if(!ids.includes(id))return;
+          state.fieldTripPartySelection={mapId,characterIds:ids,rearIds:rear.includes(id)?rear.filter(x=>x!==id):[...rear,id]};
+          this.refresh();return;
+        }
         const next=ids.includes(id)?ids.filter(member=>member!==id):ids.length<3?[...ids,id]:ids;
-        state.fieldTripPartySelection={mapId,characterIds:next};this.refresh();
+        state.fieldTripPartySelection={mapId,characterIds:next,rearIds:ids.includes(id)?rear.filter(x=>x!==id):ids.length>0&&next.includes(id)?[...rear,id]:rear};this.refresh();
         return;
       }
       if(state.mapEntrySubmitting||!this.port.entryAvailable(mapId)||ctx.game.story.isBlockingInteraction()||state.sendGate||state.storyGate||state.openingBanner){
@@ -348,7 +359,7 @@ export class FieldTripInteraction {
         const ids=tripPartySelection(state,mapId,ctx.game.mapRun.getFieldTripParty(mapId));
         if(!ids.length||ids.length>3)return;
         if(!this.port.permitRoute({kind:'map',runId:''}))return;
-        const result=this.port.commands.startFieldTrip(binding.spotId,binding.functionalityId,ids);
+        const result=this.port.commands.startFieldTrip(binding.spotId,binding.functionalityId,ids,tripRearSelection(state,mapId,ids));
         if(result.status!=='committed'){this.port.notify('未能出发，请检查队伍或设施。');return;}
         this.port.commitPermittedRoute({kind:'map',runId:result.result.runId});this.port.render();
       }finally{state.mapEntrySubmitting=false;}
@@ -374,6 +385,11 @@ export class FieldTripInteraction {
       child(root,'[data-trip-controls] [data-trip-items-toggle]')?.setAttribute('aria-expanded',String(open));return;
     }
     if(target.hasAttribute('data-trip-swap-cancel')){this.closeSwap();return;}
+    if(target.hasAttribute('data-trip-exit')){
+      if(this.exitRevision!==run.revision||run.phase!=='continue'){this.closeSwap();return;}
+      const destination=target.dataset.tripExit!;
+      this.closeSwap();this.advance(run,destination);return;
+    }
     if(target.hasAttribute('data-trip-swap-choice')){
       const swap=this.swapCard;
       if(!swap||swap.runId!==run.runId||swap.revision!==run.revision){this.closeSwap();return;}
@@ -391,6 +407,9 @@ export class FieldTripInteraction {
     if(target.hasAttribute('data-trip-click')){
       this.closeSwap();this.collapse();
       if(run.phase==='won'||run.phase==='lost'){this.port.finish(run.runId)&&this.port.render();return;}
+      const def=run.phase==='continue'&&this.port.context().game.registry.maps.get(run.mapId)?.fieldTrip;
+      const exits=def?fieldTripExits(def,run.sceneId):[];
+      if(exits.length>1){this.openRoutePicker(run,exits);return;}
       this.advance(run);return;
     }
     this.collapse();
@@ -562,21 +581,33 @@ export class FieldTripInteraction {
     panel.hidden=false;
     child(this.mounted!,'[data-trip-click]')?.setAttribute('disabled','');
   }
+  private openRoutePicker(run:FieldTripRun,choices:ReturnType<typeof fieldTripExits>):void{
+    const root=this.mounted,panel=root&&child(root,'[data-trip-swap]');if(!root||!panel)return;
+    const e=this.port.context().escapeHtml;
+    this.exitRevision=run.revision;
+    const items=child(root,'[data-trip-items]');if(items)items.hidden=true;
+    child(root,'[data-trip-items-toggle]')?.setAttribute('aria-expanded','false');
+    panel.innerHTML=`<header>选择下一步<button type="button" data-trip-swap-cancel aria-label="暂不选择">×</button></header>
+      <p>${e(run.sceneName)}已结束。选择一条路线，调查队就会出发。</p>
+      <div class="trip-route-choices">${choices.map(({scene,location,note})=>`<button type="button" class="trip-exit-card" data-trip-exit="${e(scene.id)}">
+      <small>${e(location.name)}</small><strong>${e(scene.name)}</strong><span>${e(note)}</span><b>前往 ›</b></button>`).join('')}</div>`;
+    panel.hidden=false;child(root,'[data-trip-click]')?.setAttribute('disabled','');
+  }
   private closeSwap():void{
     const panel=this.mounted&&child(this.mounted,'[data-trip-swap]');
     if(panel){panel.hidden=true;panel.replaceChildren();}
-    this.swapCard=null;
+    this.swapCard=null;this.exitRevision=null;
     child(this.mounted??this.port.root,'[data-trip-click]')?.removeAttribute('disabled');
   }
   private updateMotionLabel():void{
     const toggle=this.mounted&&child(this.mounted,'[data-trip-motion-toggle]');
     if(toggle){toggle.setAttribute('aria-pressed',String(this.motion));const span=toggle.querySelector('span');if(span)span.textContent=this.motion?'播片 · 开':'播片 · 关';}
   }
-  private advance(before:FieldTripRun):void{
+  private advance(before:FieldTripRun,destination?:string):void{
     if(this.busy)return;
     this.busy=true;
     let result:ReturnType<Commands['advanceFieldTrip']>;
-    try{result=this.port.commands.advanceFieldTrip(before.runId,before.revision);}
+    try{result=this.port.commands.advanceFieldTrip(before.runId,before.revision,destination);}
     catch{this.port.notify('当前行动的结果暂不可核定，请检查调查进度。');return;}
     finally{this.busy=false;}
     if(result.status!=='committed'){this.port.notify('当前行动未完成，请检查最新状态。');this.refresh();return;}

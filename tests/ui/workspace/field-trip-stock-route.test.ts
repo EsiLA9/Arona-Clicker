@@ -52,7 +52,13 @@ it('free Base recruitment and the actual terminal supply a real three-student Ne
     expect(game.mapRun.getFieldTrip()).toBeNull();
     expect(root.querySelectorAll('[data-trip-seat-list] [data-trip-select][aria-pressed="true"]')).toHaveLength(3);
     const roster=q('[data-trip-seat-list]'),summary=q('[data-trip-selected-list]');
-    expect(summary.querySelector('button')).toBeNull();
+    expect(q('[data-field-trip-entry]').querySelectorAll('.trip-briefing-layout > .next-area-column')).toHaveLength(3);
+    const membership=(id:string)=>q('[data-trip-row-toggle="'+id+'"]').closest<HTMLElement>('[data-trip-row]')!.dataset.tripRow;
+    expect(membership('hoshino')).toBe('front');
+    expect(membership('serika')).toBe('back');
+    click('[data-trip-row-toggle="serika"]');
+    expect(membership('serika')).toBe('front');expect(game.mapRun.getFieldTrip()).toBeNull();
+    expect(q('[data-trip-selected-list]')).toBe(summary);
     const first=roster.querySelector<HTMLButtonElement>('[data-trip-select]')!;
     first.click();expect(q('[data-trip-selected-count]').textContent).toBe('2/3');
     expect(q('[data-trip-seat-list]')).toBe(roster);
@@ -61,6 +67,8 @@ it('free Base recruitment and the actual terminal supply a real three-student Ne
     const run=game.mapRun.getFieldTrip()!;
     expect(run.party.map(seat=>seat.characterId)).toEqual(expect.arrayContaining(['hoshino','serika','shiroko']));
     expect(run.party).toHaveLength(3);
+    expect(run.party.find(m=>m.characterId==='serika')?.row).toBe('front');
+    expect(q('[data-trip-actor="party:serika"] .trip-row-tag').textContent).toBe('前排');
     expect(resolveAppRoute(ui.panelState)).toEqual({kind:'map',runId:run.runId});
     expect(q('[data-field-trip-page]').querySelectorAll('.trip-layout>.next-area-column')).toHaveLength(3);
     expect(root.querySelectorAll('[data-trip-click]')).toHaveLength(1);
@@ -83,5 +91,89 @@ it('free Base recruitment and the actual terminal supply a real three-student Ne
     click('[data-trip-click]');
     expect(game.mapRun.getFieldTrip()?.step).toBe(run.step+1);
     expect(q('[data-trip-flow]')).toBe(flow);
+  }finally{ui?.destroy();game.dispose();root.remove();localStorage.clear();vi.restoreAllMocks();}
+});
+
+it('ordinary selection → assigned ranks → run → recoverable fork; only the chosen exit is committed',async()=>{
+  const game=new GameInstance(),root=document.body.appendChild(document.createElement('div'));
+  let ui:UIController|undefined;
+  const mountGame=(instance:GameInstance)=>{
+    instance.init([structuredClone(defaultDatapack),structuredClone(gameplayBMapDatapack)],{enterDefaultInit:false});
+    expect(instance.inits.startNewGame('base:init:schale_office')).toBe(true);instance.storyService.resetPlayback();
+  };
+  const q=(sel:string)=>{const n=root.querySelector<HTMLElement>(sel);expect(n,sel).not.toBeNull();return n!;};
+  const button=(sel:string)=>q(sel).click();
+  try{
+    mountGame(game);ui=new UIController(game,root);ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
+    const recruit='base:spot:abydos_student_recruitment';
+    button('[data-next-spot-focus="'+recruit+'"]');button('[data-upgrade="'+recruit+'"]');
+    button('[data-next-spot-focus="'+GAMEPLAY_B_MAP_SPOT_ID+'"]');button('[data-upgrade="'+GAMEPLAY_B_MAP_SPOT_ID+'"]');
+    const entry='[data-map-entry-open="'+RUINS_TRIP_ID+'"]';
+    for(let i=0;i<30&&!root.querySelector(entry);i++)await new Promise(r=>setTimeout(r,20));
+    button(entry);
+    button('[data-trip-row-toggle="serika"]');
+    // Optional, local-only evidence: actual markup at each milestone (not screenshots).
+    const snapshot=async(name:string)=>{
+      if(!process.env.AC_TRIP_SNAPSHOTS)return;
+      const {mkdir,writeFile}=await import('node:fs/promises'),{join}=await import('node:path');
+      const dir=process.env.AC_TRIP_SNAPSHOTS;await mkdir(dir,{recursive:true});
+      await writeFile(join(dir,name+'.html'),root.outerHTML);
+    };
+    await snapshot('01-formation');
+    button('[data-trip-start]');await snapshot('02-en-route');
+    vi.spyOn(window,'matchMedia').mockReturnValue({matches:true} as MediaQueryList);
+    const run=()=>game.mapRun.getFieldTrip()!,cmd=ui.commands;
+    const ranks=run().party.map(p=>[p.characterId,p.row]);
+    // Choose legal cards on the stock map through the normal command surface. Render and Click remain real.
+    for(let i=0;i<35&&(run().sceneId!=='rest'||run().phase!=='continue');i++){
+      const r=run();expect(r.status).toBe('inProgress');
+      if(r.phase==='ready'&&(r.sceneId==='entrance'||r.sceneId==='guard')){
+        const goal=r.sceneId==='entrance'?r.actors.find(a=>a.specId==='gate'):r.actors.find(a=>a.side==='opponent'&&!a.retired);
+        for(const original of r.hand.filter(c=>c.kind==='normal')){
+          let c=run().hand.find(x=>x.id===original.id)!;
+          if(c.actionId!=='strike'&&c.replacements.some(x=>x.actionId==='strike')){
+            expect(cmd.swapFieldTrip(r.runId,run().revision,c.id,'strike').status).toBe('committed');
+            c=run().hand.find(x=>x.id===c.id)!;
+          }
+          if(goal&&c.retarget&&c.targets.includes(goal.id)&&c.targetId!==goal.id)
+            expect(cmd.aimFieldTrip(r.runId,run().revision,c.id,goal.id).status).toBe('committed');
+        }
+      }
+      ui.render();button('[data-trip-click]');
+    }
+    const fork=run();expect([fork.sceneId,fork.phase]).toEqual(['rest','continue']);
+    expect(q('[data-trip-click]').textContent).toContain('选择下一步');
+    const feed=q('[data-trip-flow]');button('[data-trip-click]');
+    expect([...root.querySelectorAll<HTMLElement>('[data-trip-exit]')].map(n=>n.dataset.tripExit)).toEqual(['terminal','student']);
+    await snapshot('03-choose-route');expect(run()).toEqual(fork);
+    button('[data-trip-swap-cancel]');expect(run()).toEqual(fork);
+    const pending=game.save();
+    const cold=new GameInstance();
+    try{
+      mountGame(cold);cold.load(pending,{strictResume:true});expect(cold.mapRun.getFieldTrip()).toEqual(fork);
+      expect(cold.advanceFieldTrip(fork.runId,fork.revision).status).toBe('rejected');
+      expect(cold.advanceFieldTrip(fork.runId,fork.revision,'evacuation').status).toBe('rejected');
+      expect(cold.mapRun.getFieldTrip()).toEqual(fork);
+      expect(cold.advanceFieldTrip(fork.runId,fork.revision,'terminal').status).toBe('committed');
+      expect(cold.mapRun.getFieldTrip()!.sceneId).toBe('terminal');
+      expect(cold.advanceFieldTrip(fork.runId,fork.revision,'student').status).toBe('rejected');
+      expect(cold.advanceFieldTrip(fork.runId,fork.revision,'terminal')).toMatchObject({replayed:true});
+    }finally{cold.dispose();}
+    button('[data-trip-click]');button('[data-trip-exit="student"]');
+    const entered=run();expect(entered.sceneId).toBe('student');expect(entered.revision).toBe(fork.revision+1);
+    expect(entered.actors.find(a=>a.specId==='stranger')?.hp).toBe(10); // no terminal interview evidence
+    expect(entered.outcomes.some(o=>o.sceneId==='terminal')).toBe(false);
+    expect(entered.party.map(p=>[p.characterId,p.row])).toEqual(ranks);expect(q('[data-trip-flow]')).toBe(feed);
+    expect(entered.items).toEqual(fork.items);
+    await snapshot('04-side-passage');
+    button('[data-trip-return]');expect(root.querySelector('[data-trip-row-toggle]')).toBeNull();await snapshot('05-resume');
+    button('[data-trip-resume]');expect(run()).toEqual(entered);
+    const after=new GameInstance();
+    try{
+      mountGame(after);after.load(game.save(),{strictResume:true});expect(after.mapRun.getFieldTrip()).toEqual(entered);
+      expect(after.advanceFieldTrip(fork.runId,fork.revision,'student')).toMatchObject({status:'committed',replayed:true});
+      expect(after.advanceFieldTrip(fork.runId,fork.revision,'terminal').status).toBe('rejected');
+      expect(after.mapRun.getFieldTrip()).toEqual(entered);
+    }finally{after.dispose();}
   }finally{ui?.destroy();game.dispose();root.remove();localStorage.clear();vi.restoreAllMocks();}
 });

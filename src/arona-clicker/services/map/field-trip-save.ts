@@ -1,5 +1,6 @@
 import type { FieldTripDef } from '../../../data-services/contracts/field-trip';
 import type { FieldTripRun } from '../../contracts/map/field-trip';
+import { fieldTripExits } from '../../contracts/map/field-trip';
 import { partyCards, sceneAt, targets } from './field-trip-hand';
 
 const whole=(v:unknown,lo=0,hi=Number.MAX_SAFE_INTEGER)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=lo&&v<=hi;
@@ -18,6 +19,7 @@ export function checkFieldTripSave(def:FieldTripDef,raw:unknown):FieldTripRun {
   const s=sceneAt(def,r);const loc=def.locations.find(l=>l.id===r.locationId)!;
   valid(r.phase!=='won'||s.goal.kind==='end','end');r.sceneName=s.name;r.locationName=loc.name;r.objective=s.objective;
   valid(Array.isArray(r.party)&&r.party.length>0&&r.party.length<=3&&r.party.every(p=>p&&text(p.characterId)&&text(p.variantId)&&text(p.name))&&unique(r.party.map(p=>p.characterId)),'party');
+  valid(r.party.every(p=>p.row==='front'||p.row==='back'),'party.row');
   valid(r.party.every(p=>p.cards===undefined||Array.isArray(p.cards)&&unique(p.cards)&&p.cards.every(id=>def.cards.some(c=>c.id===id&&c.kind!=='intent'))),'party.cards');
   valid(Array.isArray(r.actors)&&r.actors.length===r.party.length+s.units.length&&unique(r.actors.map(a=>a.id)),'actors');
   for(const a of r.actors){
@@ -47,6 +49,12 @@ export function checkFieldTripSave(def:FieldTripDef,raw:unknown):FieldTripRun {
   valid(Array.isArray(r.items)&&unique(r.items.map(i=>i.id))&&r.items.every(i=>whole(i.count,1)&&def.items?.some(d=>d.id===i.id)),'items');
   valid(Array.isArray(r.finds)&&unique(r.finds)&&r.finds.every(text),'finds');
   const scenes=def.locations.flatMap(l=>l.scenes.map(x=>x.id));valid(Array.isArray(r.outcomes)&&unique(r.outcomes.map(x=>x.sceneId))&&r.outcomes.every(x=>scenes.includes(x.sceneId)&&['success','timeout','failure'].includes(x.outcome)),'outcomes');
+  // A checkpoint is a prefix of one authored path; it cannot award the benefits of a skipped branch.
+  const completed=r.outcomes.map(o=>o.sceneId);
+  const settled=r.phase==='continue'||r.phase==='lost';
+  if(settled)valid(completed.at(-1)===r.sceneId,'outcomes.current');
+  const path=settled?completed:[...completed,r.sceneId];
+  valid(path[0]===def.locations[0]?.scenes[0]?.id&&path.every((id,i)=>!i||fieldTripExits(def,path[i-1]).some(exit=>exit.scene.id===id)),'outcomes.route');
   if(r.lastRound){valid(r.lastRound.sceneId===s.id&&whole(r.lastRound.round,1,r.round)&&Array.isArray(r.lastRound.steps)&&r.lastRound.steps.every(st=>typeof st.text==='string'&&Array.isArray(st.changes)&&r.flow.some(m=>m.id===st.flowId)),'lastRound');}
   if(r.exerciseReturn)valid(s.exercise&&Array.isArray(r.exerciseReturn)&&r.exerciseReturn.every(x=>r.actors.some(a=>a.side==='party'&&a.id===x.id&&whole(x.hp,0,a.maxHp)&&whole(x.sCost,0,a.capacity))),'exerciseReturn');
   return r;

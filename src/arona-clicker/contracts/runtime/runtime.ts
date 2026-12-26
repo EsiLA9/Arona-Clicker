@@ -417,10 +417,10 @@ export interface GameCommands {
   triggerPassiveStory(initId?: string, owner?: string | null): StoryStartResult;
   triggerAffectionPush(owner: string): StoryStartResult;
   triggerTailPush(owner: string, storyId: string): StoryStartResult;
-  startFieldTrip(spotId:string,functionalityId:string,characterIds:readonly string[]):CommandOutcome<FieldTripRun>;
+  startFieldTrip(spotId:string,functionalityId:string,characterIds:readonly string[],rearIds?:readonly string[]):CommandOutcome<FieldTripRun>;
   aimFieldTrip(runId:string,revision:number,cardId:string,targetId:string):CommandOutcome<FieldTripRun>;
   swapFieldTrip(runId:string,revision:number,cardId:string,actionId:string):CommandOutcome<FieldTripRun>;
-  advanceFieldTrip(runId:string,revision:number):CommandOutcome<FieldTripRun>;
+  advanceFieldTrip(runId:string,revision:number,destination?:string):CommandOutcome<FieldTripRun>;
   abandonFieldTrip(runId:string):CommandOutcome<null>;
   endHeldFieldTrip():CommandOutcome<null>;
   advanceStory(choiceIndex?: number | string, owner?: string | null, token?: string): StoryAdvanceResult;

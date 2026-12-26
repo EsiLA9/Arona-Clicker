@@ -135,6 +135,7 @@ export function validateFieldTrip(value:unknown,path:string,knownCharacterIds:Re
   checkUnit(party.unit,path+'.party.unit',true);
   references(party.cardIds,playerIds,path+'.party.cardIds',1);
   const locationIds=new Set<string>(),priorScenes=new Set<string>();
+  const exits:{source:string;destination:string;path:string}[]=[];
   let ended=false;
   for(const [li,rawLocation] of rows(trip.locations,path+'.locations',1).entries()){
     const at=path+'.locations['+li+']';
@@ -143,7 +144,7 @@ export function validateFieldTrip(value:unknown,path:string,knownCharacterIds:Re
     for(const [si,rawScene] of rows(location.scenes,at+'.scenes',1).entries()){
       const sPath=at+'.scenes['+si+']';
       if(ended)fail(sPath,'结束场景之后不能再有场景');
-      const s=record(rawScene,sPath,['id','name','objective','line','themes','units','goal','success','timeout','failure','finds','exercise','entryBenefit','successBranch']);
+      const s=record(rawScene,sPath,['id','name','objective','line','themes','units','goal','success','timeout','failure','finds','exercise','entryBenefit','successBranch','exits']);
       const id=str(s.id,sPath+'.id');
       if(priorScenes.has(id))fail(sPath+'.id','重复场景 ID '+id);
       for(const key of ['name','objective','line'])str(s[key],sPath+'.'+key);
@@ -178,6 +179,15 @@ export function validateFieldTrip(value:unknown,path:string,knownCharacterIds:Re
       }else{
         record(s.goal,gPath,['kind']);ended=true;
       }
+      if(s.exits!==undefined){
+        if(kind==='end')fail(sPath+'.exits','结束场景不能继续前进');
+        const unique=new Set<string>();
+        for(const [i,raw] of rows(s.exits,sPath+'.exits',1).entries()){
+          const at=sPath+'.exits['+i+']',edge=record(raw,at,['sceneId','note']);
+          const destination=idUnique(unique,edge.sceneId,at+'.sceneId');str(edge.note,at+'.note');
+          exits.push({source:id,destination,path:at+'.sceneId'});
+        }
+      }
       if(s.entryBenefit!==undefined){
         const b=record(s.entryBenefit,sPath+'.entryBenefit',['after','target','reduce','text']);
         references([b.after],priorScenes,sPath+'.entryBenefit.after',1);
@@ -191,6 +201,9 @@ export function validateFieldTrip(value:unknown,path:string,knownCharacterIds:Re
       priorScenes.add(id);
     }
   }
+  const order=new Map([...priorScenes].map((id,index)=>[id,index]));
+  for(const exit of exits)if((order.get(exit.destination)??-1)<=order.get(exit.source)!)
+    fail(exit.path,'必须指向后续已经定义的场景：'+exit.destination);
   if(!ended)fail(path+'.locations','最后必须为结束场景');
 }
 

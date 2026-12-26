@@ -3,7 +3,7 @@ import {GameInstance} from '../../src/arona-clicker/runtime/runtime-game-instanc
 import {createGameCommands} from '../../src/arona-clicker/runtime/runtime-commands';
 import {defaultDatapack} from '../../src/arona-clicker/content/default-datapack';
 import {gameplayBMapDatapack,GAMEPLAY_B_MAP_SPOT_ID} from '../../src/arona-clicker/content/gameplay-b/gameplay-b-map-datapack';
-import {RUINS_TRIP_ENTRY,RUINS_TRIP_ID} from '../../src/arona-clicker/content/gameplay-b/ruins-field-trip';
+import {RUINS_TRIP_ENTRY,RUINS_TRIP_ID,ruinsFieldTripMap} from '../../src/arona-clicker/content/gameplay-b/ruins-field-trip';
 
 const games:GameInstance[]=[];
 afterEach(()=>{for(const game of games.splice(0))game.dispose();vi.restoreAllMocks();});
@@ -24,6 +24,7 @@ it('checks ownership and source Spot before installing one MapRun and replays th
  expect(query.getFieldTripParty().map(p=>p.characterId)).toContain('shiroko');
  expect(commands.startFieldTrip('not-a-spot',RUINS_TRIP_ENTRY,['shiroko'])).toMatchObject({status:'rejected'});
  expect(commands.startFieldTrip(GAMEPLAY_B_MAP_SPOT_ID,RUINS_TRIP_ENTRY,['shiroko','shiroko'])).toMatchObject({status:'rejected'});
+ expect(commands.startFieldTrip(GAMEPLAY_B_MAP_SPOT_ID,RUINS_TRIP_ENTRY,['shiroko'],['serika'])).toMatchObject({status:'rejected'});
  expect(query.getFieldTrip()).toBeNull();
  const started=commands.startFieldTrip(GAMEPLAY_B_MAP_SPOT_ID,RUINS_TRIP_ENTRY,['shiroko','serika']);
  if(started.status!=='committed')throw Error(JSON.stringify(started)+' area='+game.state.currentAreaId+' source='+JSON.stringify(game.registry.spots.get(GAMEPLAY_B_MAP_SPOT_ID)?.functionalities));
@@ -51,7 +52,7 @@ it('checks ownership and source Spot before installing one MapRun and replays th
 const basis={ruleVersion:'field-trip-test',effectiveDigest:'a',assetDigest:'b',materialDigest:'c'};
 const clock={mode:'paused',offlineEligible:false,savedAt:100} as const;
 const binding=(domain:string,key:string)=>domain==='map'&&key===RUINS_TRIP_ID
- ? {key,declaredVersion:1,logicalOrigin:'test:selected',rulesDigest:'trip-v1',dependencies:{}}:null;
+ ? {key,declaredVersion:ruinsFieldTripMap.resumeVersion,logicalOrigin:'test:selected',rulesDigest:'trip-current',dependencies:{}}:null;
 
 it('captures and restores the new journey using the actual WorldCheckpoint path without reroll',()=>{
  const {game,commands,query}=make();

@@ -387,7 +387,7 @@ export class GameInstance {
     });
   }
 
-  startFieldTrip(spotId:string,functionalityId:string,characterIds:readonly string[]):CommandOutcome<FieldTripRun>{
+  startFieldTrip(spotId:string,functionalityId:string,characterIds:readonly string[],rearIds?:readonly string[]):CommandOutcome<FieldTripRun>{
     return this.prepareFieldTripWrite('map.depart',owner=>{
       const state=this._state;
       if(this.getHeldFieldTrip().length)throw new Error('旧旅程仍保留，请确认结束旧旅程后再出发。');
@@ -404,9 +404,14 @@ export class GameInstance {
       if(!entry?.mapId||entry.condition&&!this.conditionSystem.evaluateGroup(entry.condition,state))throw new Error('旅程入口不可用。');
       if(!Array.isArray(characterIds)||characterIds.length<1||characterIds.length>3||new Set(characterIds).size!==characterIds.length)throw new Error('请选择一至三位不同学生。');
       const candidates=this.getFieldTripParty(entry.mapId);
-      const party=characterIds.map(id=>candidates.find(member=>member.characterId===id));
-      if(party.some(member=>!member))throw new Error('队伍包含尚未拥有的学生。');
-      return owner.prepareFieldTripStart(entry.mapId,party as FieldTripSeat[]);
+      const rear=rearIds??characterIds.slice(1);
+      if(!Array.isArray(rear)||new Set(rear).size!==rear.length||rear.some(id=>!characterIds.includes(id)))throw new Error('后排学生必须来自本次队伍。');
+      const party=characterIds.map(id=>{
+        const member=candidates.find(candidate=>candidate.characterId===id);
+        if(!member)throw new Error('队伍包含尚未拥有的学生。');
+        return {...member,row:rear.includes(id)?'back' as const:'front' as const};
+      });
+      return owner.prepareFieldTripStart(entry.mapId,party);
     });
   }
   aimFieldTrip(runId:string,revision:number,cardId:string,targetId:string):CommandOutcome<FieldTripRun>{
@@ -415,14 +420,14 @@ export class GameInstance {
   swapFieldTrip(runId:string,revision:number,cardId:string,actionId:string):CommandOutcome<FieldTripRun>{
     return this.prepareFieldTripWrite('map.swap',owner=>owner.prepareFieldTripSwap(runId,revision,cardId,actionId));
   }
-  advanceFieldTrip(runId:string,revision:number):CommandOutcome<FieldTripRun>{
+  advanceFieldTrip(runId:string,revision:number,destination?:string):CommandOutcome<FieldTripRun>{
     const commit=this.mutations.commandCommit;
-    const replay=this.#mapRunOwner.replayFieldTripAdvance(runId,revision);
+    const replay=this.#mapRunOwner.replayFieldTripAdvance(runId,revision,destination);
     if(replay){
       const record=commit.lookup(replay.operationId);
       return Object.freeze({status:'committed',replayed:true,...replay,notificationWarnings:record.state==='committed'?record.warnings:[]});
     }
-    return this.prepareFieldTripWrite('map.advance',(owner,id)=>owner.prepareFieldTripAdvance(runId,revision,id));
+    return this.prepareFieldTripWrite('map.advance',(owner,id)=>owner.prepareFieldTripAdvance(runId,revision,id,destination));
   }
   abandonFieldTrip(runId:string):CommandOutcome<null>{
     return this.prepareFieldTripWrite('map.leave',owner=>owner.prepareFieldTripAbandon(runId));

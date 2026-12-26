@@ -17,6 +17,14 @@ describe('正式废墟调查声明', () => {
       characterIds, gearIds:new Set(['base:gear:defense-vest','base:gear:attack-hat']), areaIds:new Set(['base:area:schale_main']),
     })).not.toThrow();
   });
+  it('路线只接受实际存在、向前且不重复的后继',()=>{
+    const rest=ruinsFieldTrip.locations[0].scenes[2];
+    for(const ids of [['nothing'],['rest'],['guard'],['student','student'],[]]){
+      const bad={...rest,exits:ids.map(sceneId=>({sceneId,note:'选择下一步'}))};
+      const loc=ruinsFieldTrip.locations[0];
+      expect(()=>verify({...ruinsFieldTrip,locations:[{...loc,scenes:[...loc.scenes.slice(0,2),bad]},...ruinsFieldTrip.locations.slice(1)]})).toThrow('exits');
+    }
+  });
   it('声明目标指向当前场景的有状态对象',()=>{
     const next=structuredClone(ruinsFieldTrip);
     const first=next.locations[0].scenes[0];

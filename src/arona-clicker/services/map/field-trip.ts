@@ -1,5 +1,6 @@
 import type {FieldTripDef,TripUnitDef,TripEffectKind,TripUnitKind,TripFinish} from '../../../data-services/contracts/field-trip';
 import type {FieldTripRun,FieldTripSeat,FieldTripActor} from '../../contracts/map/field-trip';
+import {fieldTripExits} from '../../contracts/map/field-trip';
 import {dealHand,guardRevision,sceneAt} from './field-trip-hand';
 import {addLine,findItems,grantTrait,resolveFieldRound} from './field-trip-round';
 export {chooseFieldTripTarget,chooseFieldTripCard} from './field-trip-hand';
@@ -52,9 +53,9 @@ function enter(def:FieldTripDef,r:FieldTripRun,first:boolean):void{
 }
 export function beginFieldTrip(def:FieldTripDef,mapId:string,runId:string,party:readonly FieldTripSeat[],seed:number):FieldTripRun {
   if(!mapId||!runId||!Number.isSafeInteger(seed)||seed<0||seed>0xffff_ffff||party.length<1||party.length>3||
-    party.some(s=>!s.characterId||!s.variantId||!s.name)||new Set(party.map(p=>p.characterId)).size!==party.length)throw Error('请选择一至三名不同的已拥有学生。');
+    party.some(s=>!s.characterId||!s.variantId||!s.name||(s.row!==undefined&&s.row!=='front'&&s.row!=='back'))||new Set(party.map(p=>p.characterId)).size!==party.length)throw Error('请选择一至三名不同的已拥有学生。');
   const loc=def.locations[0],s=loc?.scenes[0];if(!s)throw Error('这条路线没有可进入的地点。');
-  const r:FieldTripRun={version:1,mapId,runId,party:structuredClone([...party]),seed,rngCursor:0,revision:0,step:0,status:'inProgress',phase:'ready',
+  const r:FieldTripRun={version:1,mapId,runId,party:party.map((p,i)=>({...structuredClone(p),row:p.row??(i===0?'front':'back')})),seed,rngCursor:0,revision:0,step:0,status:'inProgress',phase:'ready',
     locationId:loc.id,locationName:loc.name,sceneId:s.id,sceneName:s.name,objective:s.objective,round:1,actors:[],hand:[],items:[],flow:[],lastRound:null,finds:[],outcomes:[]};
   r.actors=party.map(p=>{
     const stats=p.stats??def.party.stats;
@@ -63,16 +64,19 @@ export function beginFieldTrip(def:FieldTripDef,mapId:string,runId:string,party:
   });
   enter(def,r,true);return r;
 }
-export function advanceFieldTrip(def:FieldTripDef,run:FieldTripRun,revision:number):FieldTripRun{
+export function advanceFieldTrip(def:FieldTripDef,run:FieldTripRun,revision:number,destination?:string):FieldTripRun{
   guardRevision(run,revision);
   const r=structuredClone(run),s=sceneAt(def,r);
   if(r.phase==='continue'){
-    const li=def.locations.findIndex(l=>l.id===r.locationId),loc=def.locations[li],si=loc.scenes.findIndex(x=>x.id===r.sceneId);
-    const nextLoc=si+1<loc.scenes.length?loc:def.locations[li+1],next=nextLoc===loc?loc.scenes[si+1]:nextLoc?.scenes[0];
-    if(!next)throw Error('路线末端缺少结束场景。');
+    const exits=fieldTripExits(def,r.sceneId);
+    if(destination===undefined&&exits.length>1)throw Error('请先选择下一步要去哪里。');
+    const chosen=destination===undefined?exits[0]:exits.find(x=>x.scene.id===destination);
+    if(!chosen)throw Error('这条路不能从当前位置进入。');
+    const {location:nextLoc,scene:next}=chosen;
     r.locationId=nextLoc.id;r.locationName=nextLoc.name;r.sceneId=next.id;r.lastRound=null;r.revision++;r.step++;
     enter(def,r,false);return r;
   }
+  if(destination!==undefined)throw Error('请先完成当前遭遇。');
   const result=resolveFieldRound(r,s,def);r.lastRound=result;r.step++;r.revision++;
   if(result.outcome){r.outcomes.push({sceneId:s.id,outcome:result.outcome});
     const branch=s.successBranch,alternative=branch&&r.actors.some(a=>a.side==='opponent'&&a.specId===branch.target&&a.retired);

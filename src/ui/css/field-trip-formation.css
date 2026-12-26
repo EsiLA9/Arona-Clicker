@@ -1,0 +1,58 @@
+/* The three joined sheets use the game HUD's outline and the existing expedition paper/ink. */
+.next-area-page.trip-entry .trip-briefing-layout {grid-template-columns:minmax(205px,24fr) minmax(235px,46fr) minmax(218px,30fr)}
+.trip-briefing-layout .next-area-column {display:flex;min-width:0;min-height:0;flex-direction:column;overflow:hidden;background:var(--game-paper);color:var(--game-paper-ink)}
+.trip-entry .trip-sheet-head {min-height:47px;border:0;background:var(--trip-navy);color:white}
+.trip-sheet-head strong {font-size:16px;white-space:nowrap}
+.trip-sheet-head small {margin-left:auto;font:750 10px/1 system-ui;letter-spacing:.14em;color:#c5e5f5}
+.trip-briefing-scroll {flex:1;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--trip-line) transparent}
+.trip-mission-cover {position:relative;display:flex;align-items:flex-end;min-height:170px;isolation:isolate;overflow:hidden;padding:12px 15px;background:linear-gradient(147deg,#67d4dc 0%,#358daa 60%,#315c84 100%);color:white}
+.trip-mission-cover::before {content:'';position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(125deg,transparent 0 17px,#ffffff0e 18px 23px)}
+.trip-mission-cover h2 {position:relative;margin:0;font-size:clamp(19px,2vw,28px);letter-spacing:.03em;text-shadow:0 2px 6px #17495f;line-height:1.3}
+.trip-notebook {position:absolute;right:-6px;top:0;width:clamp(175px,16vw,248px);height:calc(100% - 20px);opacity:.98}
+.trip-mission-copy {padding:16px 16px 22px;font-size:13px;line-height:1.65}
+.trip-mission-copy p,.trip-mission-copy ul {margin:0}
+.trip-mission-copy li+li {margin-top:4px}
+.trip-mission-copy ul {padding-inline-start:1.1em}
+.trip-mission-copy h3,.trip-formation-row h3 {display:flex;align-items:center;gap:8px;margin:15px 0 4px;font-size:14px;line-height:1.4}
+.trip-mission-copy h3::before,.trip-formation-row h3::before {content:'';width:4px;height:12px;background:var(--trip-cyan);border-radius:2px;transform:skewX(-7deg)}
+.trip-entry .trip-roster-sheet .trip-sheet-head {background:var(--trip-ice);color:var(--game-paper-ink);border-bottom:1px solid var(--trip-line)}
+.trip-roster-sheet .trip-sheet-head small {color:var(--game-paper-muted)}
+.trip-roster-note,.trip-formation-hint {margin:0;padding:14px 15px;font-size:12px;line-height:1.6;color:var(--game-paper-muted)}
+.trip-roster-grid {display:grid;align-content:start;grid-template-columns:repeat(auto-fill,minmax(min(118px,100%),1fr));gap:10px;padding:0 15px 18px}
+.trip-entry .trip-seat {min-width:0;display:grid;gap:3px;align-content:start;overflow:hidden;padding:0 0 9px;border:1px solid var(--trip-line);border-radius:8px;text-align:left;background:var(--game-paper);color:var(--game-paper-ink);box-shadow:0 2px 4px #223f5912}
+.trip-entry .trip-seat[aria-pressed=true] {border-color:var(--trip-cyan);box-shadow:inset 0 0 0 1px var(--trip-cyan)}
+.trip-entry .trip-seat:disabled[aria-pressed=true] {opacity:.94;cursor:default}
+.trip-entry .trip-seat:not(:disabled):hover {outline:2px solid var(--trip-cyan);outline-offset:1px}
+.trip-seat-photo {position:relative;display:grid;place-items:center;background:linear-gradient(145deg,var(--trip-ice),var(--game-canvas));height:clamp(70px,8.5vw,124px);overflow:hidden;border-bottom:1px solid var(--trip-line)}
+.trip-seat-photo .trip-face {width:auto;height:100%;max-width:100%;aspect-ratio:1;display:grid;place-items:center;border:0;border-radius:0;background:none;box-shadow:none}
+.trip-seat-photo .trip-face svg,.trip-seat-photo .trip-face img {width:100%;height:100%;object-fit:contain}
+.trip-seat-photo i {position:absolute;right:6px;bottom:5px;width:21px;height:21px;text-align:center;border-radius:5px;background:var(--game-paper);color:var(--game-paper-ink);font:850 15px/21px system-ui}
+.trip-seat[aria-pressed=true] i {background:var(--trip-cyan);color:white}
+.trip-seat>strong,.trip-seat>small {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0 10px}
+.trip-seat>strong {margin-top:4px;font-size:15px}
+.trip-seat>small {font:650 11px/1.4 system-ui;color:var(--game-paper-muted)}
+.trip-squad-count {display:flex;align-items:center;justify-content:space-between;padding:14px 14px 0}
+.trip-squad-count>b {background:var(--trip-navy);border-radius:5px;color:white;padding:2px 8px;font:800 13px/1.5 system-ui}
+.trip-formation-row {margin:0 14px}
+.trip-formation-row h3 {border-bottom:1px solid var(--trip-line);padding-bottom:6px}
+.trip-formation-row h3 small {margin-left:auto;color:var(--game-paper-muted);font-size:11px}
+.trip-formation-row[data-trip-row=back] h3::before {background:#d486a0}
+.trip-formation-member {display:flex;align-items:center;gap:8px;min-height:43px;margin-top:5px;padding:4px 7px;background:var(--trip-ice);border-radius:7px}
+.trip-formation-member .trip-face {width:33px;height:33px}
+.trip-formation-member .trip-face svg {height:100%;width:100%}
+.trip-formation-member>strong {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.trip-entry .trip-rank-switch {margin-left:auto;flex:none;background:var(--game-paper);color:var(--game-paper-ink);border:1px solid var(--trip-line);border-radius:5px;padding:4px 7px;font:700 11px/1.3 system-ui}
+.trip-vacancy {margin:6px 0;padding:9px 12px;font-size:12px;color:var(--game-paper-muted);border:1px dashed var(--trip-line);border-radius:7px}
+.trip-entry .trip-controls {min-height:auto;margin-top:auto;padding:10px 14px}
+.trip-entry .trip-controls .trip-button {width:100%;min-height:42px;border:0;border-radius:7px;background:var(--game-canvas);color:var(--game-paper-ink);font-weight:800}
+.trip-entry .trip-controls .trip-primary {background:#ffe83f;color:#294561;box-shadow:0 2px 0 #98842250}
+.trip-row-tag {border-radius:4px;background:var(--trip-ice);color:var(--game-paper-ink);padding:2px 4px;white-space:nowrap;font-size:10px}
+.trip-route-choices {display:flex;gap:8px;flex-wrap:wrap}
+.trip-exit-card {display:flex;flex:1 1 128px;flex-direction:column;gap:5px;text-align:left;color:var(--game-paper-ink);border:1px solid var(--trip-line);border-radius:7px;background:var(--game-paper);padding:9px;cursor:pointer;font:inherit}
+.trip-exit-card:hover {border-color:var(--trip-cyan);box-shadow:0 2px 8px #28466226}
+.trip-exit-card small {color:var(--game-paper-muted);font:650 10px system-ui}
+.trip-exit-card strong {font-size:16px}
+.trip-exit-card span {font-size:12px;line-height:1.45}
+.trip-exit-card b {margin-top:auto;padding-top:3px;align-self:flex-end;color:var(--game-accent);font-size:12px}
+@media(max-width:760px){.next-area-page.trip-entry .trip-briefing-layout{grid-template-columns:minmax(0,23fr) minmax(0,42fr) minmax(0,35fr)}.trip-sheet-head small{display:none}.trip-formation-member{gap:4px;flex-wrap:wrap}}
+@media(max-width:540px){.next-area-page.trip-entry .trip-briefing-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;overflow:auto;align-content:start}.trip-briefing-layout .next-area-column{min-height:fit-content}.trip-mission-cover{min-height:115px}.trip-roster-grid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}.trip-briefing-scroll{overflow:visible}}

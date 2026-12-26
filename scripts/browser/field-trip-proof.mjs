@@ -129,7 +129,8 @@ export async function runFieldTripProof({send,evaluate,wait,clickVisible,watched
   assert.equal(await evaluate("document.querySelector('[data-trip-start]').disabled"),true);
   assert.equal(await run(),null);
   for(const seat of (await seats()).slice(0,3))await native('[data-trip-seat-list] '+attr('data-trip-select',seat.id));
-  await snap('02-party-selection-1366');
+  const shifted=(await seats())[0].id;
+  await native(attr('data-trip-row-toggle',shifted));await snap('02-party-selection-1366');
   await native('[data-trip-start]');
   const started=await settled();assert.equal(started.mapId,MAP);
   assert.equal(started.party.length,3);assert.equal(started.sceneId,'entrance');assert.equal(started.step,0);
@@ -234,6 +235,10 @@ export async function runFieldTripProof({send,evaluate,wait,clickVisible,watched
   if(await evaluate("document.querySelector('[data-trip-motion-toggle]').getAttribute('aria-pressed')==='true'"))await native('[data-trip-motion-toggle]');
   const round=async(name,manualPlayback=false)=>{
     const before=await settled();await native(click);
+    if(await visible('[data-trip-exit]')){
+      assert.equal((await run()).revision,before.revision);
+      await snap('route-fork');await native('[data-trip-exit="terminal"]');
+    }
     // Authoritative state commits immediately and is independent from visual clocks.
     const committed=await wait(async()=>{const r=await run();return r?.step===before.step+1?r:false;},'one Click did not advance exactly one step');
     if(manualPlayback){
@@ -260,7 +265,7 @@ export async function runFieldTripProof({send,evaluate,wait,clickVisible,watched
   await native('[data-trip-controls] [data-trip-items-toggle]');
   await wait(()=>visible('[data-trip-items]'),'item tray not visible');
   await snap('13-carried-items');
-  await native('[data-trip-items] [data-trip-items-toggle]');
+  await native('[data-trip-items-close]');
   assert.deepEqual(await run(),beforeTray);
   if(progress.status==='inProgress'){
     await native('[data-trip-return]');await wait(()=>visible(entry),'return to preparation failed');

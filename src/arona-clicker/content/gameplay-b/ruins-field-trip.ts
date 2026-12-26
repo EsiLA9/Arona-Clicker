@@ -40,7 +40,9 @@ const scenes:readonly TripSceneDef[] = [
     success:'无人机退出了通道，我们先找个地方休息。',timeout:'警戒尚未完全解除，调查队从侧门绕行。' },
   { id:'rest',name:'临时休息点',objective:'休整两轮',line:'先坐一会儿吧。长椅下面压着一张地下仓库的平面图。',
     themes:['休息'],goal:{kind:'rest',limit:2},units:[{id:'bench',name:'候车长椅',description:'干燥，可以安心休整。'},{id:'medbox',name:'旧医疗箱',description:'已取出可用补给。'}],
-    finds:[{id:'warehouse-plan',count:1},{id:'medical-kit',count:1}],success:'休整结束，继续往地下仓库走。' },
+    finds:[{id:'warehouse-plan',count:1},{id:'medical-kit',count:1}],success:'休整结束。平面图上有两条路：进仓库查终端，或沿侧廊直接去出口附近。',
+    exits:[{sceneId:'terminal',note:'调查控制终端，带着记录去见学生；还可以搜查储物柜。'},
+           {sceneId:'student',note:'走侧廊直接去见学生。少走一站，但没有终端记录帮忙解释来意。'}] },
   { id:'terminal',name:'地下仓库',objective:'读取控制终端',line:'终端上刚多了一条留言，先查清内容。储物柜也能搜查。',
     themes:['探索','调查','近身操作'],goal:targets(['terminal'],5),units:[
       {id:'terminal',name:'控制终端',description:'必须查明信息，无法靠挥击读取。',unit:{kind:'information',hp:12,sCost:2,capacity:3},cardIds:['self-check'],complete:'终端记录显示，有位陌生的学生正在出口附近等待。'},
@@ -77,5 +79,5 @@ export const ruinsFieldTrip:FieldTripDef = {
 };
 export const ruinsFieldTripMap: FieldTripMapDef = {
   id:RUINS_TRIP_ID,name:'废墟调查',entryInfo:{description:'前往废墟调查，开启铁门，查明终端记录并安全撤离。',tips:['选择 1–3 名已拥有的学生出发。','通过一次 Click 确认当轮行动；货箱和储物柜是可选发现。']},
-  resumeVersion:1,fieldTrip:ruinsFieldTrip,
+  resumeVersion:2,fieldTrip:ruinsFieldTrip,
 };

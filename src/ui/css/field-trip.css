@@ -1,4 +1,5 @@
 @import "./field-trip-feedback.css";
+@import "./field-trip-formation.css";
 
 /* An encounter uses three sheets. Each actor is a short status ticket, with their
    cards tucked into its lower edge. Layout and interactions refer to real run IDs. */
@@ -80,7 +81,7 @@
 .trip-guide path {fill:none}
 .trip-guide-hover {opacity:.8}
 .trip-page .trip-controls {display:flex;align-items:center;gap:8px;flex:none;min-height:66px;padding:7px 12px;border-top:1px solid var(--trip-line);background:var(--game-paper)}
-.trip-controls button,.trip-motion,.trip-briefing button {cursor:pointer;font:inherit;color:inherit}
+.trip-controls button,.trip-motion,.trip-entry button {cursor:pointer;font:inherit;color:inherit}
 .trip-page button:disabled {opacity:.5;cursor:not-allowed}
 .trip-items-button,.trip-motion {display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px solid var(--trip-line);border-radius:7px;background:var(--game-paper);font-size:13px;font-weight:750}
 .trip-items-button {position:relative;padding:6px 9px;min-height:37px}
@@ -116,28 +117,6 @@
 .trip-feedback{animation:trip-feedback .5s ease both}
 @keyframes trip-feedback {50%{filter:drop-shadow(0 0 5px #ffd942);transform:translateY(-2px)}}
 
-/* The departure route keeps its real navigation identity. It is a short
-   party briefing, not three different panels containing the same roster. */
-.trip-briefing-stage {display:grid;flex:1;min-height:0;overflow:auto;place-items:center;padding:18px;background:linear-gradient(135deg,#547b9c20,#25456130)}
-.trip-briefing {width:min(100%,490px);max-height:100%;overflow:auto;padding:22px 25px 20px;background:var(--trip-ice);border:1px solid var(--trip-line);border-radius:9px;box-shadow:0 14px 38px #1e43612e;color:var(--game-paper-ink)}
-.trip-briefing-title {display:flex;gap:12px;align-items:center}
-.trip-briefing-title .trip-icon {width:39px;height:39px;border-radius:7px;background:var(--game-canvas);padding:7px;color:var(--game-accent)}
-.trip-briefing-title small,.trip-briefing-label small {font-size:12px;color:var(--game-paper-muted)}
-.trip-briefing-title h2 {font-size:22px;font-weight:850;line-height:1.2}
-.trip-briefing [data-trip-entry-info] {padding:12px 0 15px;font-size:14px;line-height:1.55}
-.trip-briefing-label,.trip-selected {display:flex;gap:8px;align-items:center;justify-content:space-between}
-.trip-briefing-roster {display:grid;gap:6px;margin:7px 0 10px}
-.trip-briefing .trip-seat {display:flex;gap:10px;align-items:center;border:1px solid var(--trip-line);border-radius:7px;padding:6px 9px;background:var(--game-paper);text-align:left;color:var(--game-paper-ink)}
-.trip-seat[aria-pressed=true] {border-color:var(--trip-cyan);background:linear-gradient(100deg,var(--game-paper) 55%,var(--game-canvas))}
-.trip-seat .trip-face {width:40px}
-.trip-seat small {display:block;color:var(--game-paper-muted);font-size:11px}
-.trip-seat i {margin-left:auto;background:var(--game-canvas);color:var(--game-paper-ink);border-radius:4px;width:20px;text-align:center;font-weight:800;font-style:normal}
-.trip-seat[aria-pressed=true] i {background:var(--trip-cyan);color:#fff}
-.trip-selected {font-size:12px;color:var(--game-paper-muted);margin-bottom:10px}
-.trip-selected span+span::before {content:' · '}
-.trip-entry .trip-controls {justify-content:flex-end;padding:10px 0 0;background:none;min-height:0}
-.trip-briefing .trip-button {padding:8px 24px;border:0;border-radius:6px;background:var(--game-canvas);font-weight:800}
-.trip-briefing .trip-primary {background:#46bcf3;color:#194761;box-shadow:0 2px 0 #2580b05c}
 @media(max-width:760px) {
   .trip-page .trip-layout {--next-area-pad:8px;--next-area-gap:6px;grid-template-columns:minmax(104px,22fr) minmax(0,51fr) minmax(104px,25fr)}
   .trip-card-slot {flex:0 1 98px;min-width:0}

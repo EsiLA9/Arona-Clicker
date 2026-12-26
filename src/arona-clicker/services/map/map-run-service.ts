@@ -41,13 +41,13 @@ export class MapRunService {
   prepareFieldTripSwap(runId:string,revision:number,cardId:string,actionId:string) {
     return this.prepareFieldTripChange(runId,(def,run)=>chooseFieldTripCard(def,run,revision,cardId,actionId));
   }
-  replayFieldTripAdvance(runId:string,revision:number) {
+  replayFieldTripAdvance(runId:string,revision:number,destination?:string) {
     const current=this.fieldTrip;
-    return current?.run.runId===runId && current.accepted?.revision===revision
+    return current?.run.runId===runId && current.accepted?.revision===revision && current.accepted.destination===destination
       ? {result:structuredClone(current.run),operationId:current.accepted.operationId} : null;
   }
-  prepareFieldTripAdvance(runId:string,revision:number,operationId:string) {
-    return this.prepareFieldTripChange(runId,(def,run)=>advanceFieldTrip(def,run,revision),{revision,operationId});
+  prepareFieldTripAdvance(runId:string,revision:number,operationId:string,destination?:string) {
+    return this.prepareFieldTripChange(runId,(def,run)=>advanceFieldTrip(def,run,revision,destination),{revision,operationId,...destination===undefined?{}:{destination}});
   }
   prepareFieldTripAbandon(runId:string) {
     const current=this.fieldTrip;
@@ -69,7 +69,7 @@ export class MapRunService {
     const run=checkFieldTripSave(map.fieldTrip,raw.run);
     if(run.mapId!==map.id) throw new Error('旅程身份不匹配。');
     const accepted=raw.accepted;
-    if(accepted && (!Number.isSafeInteger(accepted.revision)||accepted.revision<0||accepted.revision+1!==run.revision||typeof accepted.operationId!=='string'||!accepted.operationId))
+    if(accepted && (!Number.isSafeInteger(accepted.revision)||accepted.revision<0||accepted.revision+1!==run.revision||typeof accepted.operationId!=='string'||!accepted.operationId||(accepted.destination!==undefined&&accepted.destination!==run.sceneId)))
       throw new Error('旅程回执无效。');
     const recipient=this.restoreRecipient;
     return {preflight:()=>!this.closed&&!this.fieldTrip&&recipient===this.restoreRecipient,
