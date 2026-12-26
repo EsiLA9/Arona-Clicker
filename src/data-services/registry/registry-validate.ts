@@ -8,7 +8,7 @@ export { RegistryError };
 
 import { findClickYieldIssue } from '../contracts/click-yield';
 import type { AchievementDef, Datapack, MilestoneListenerDef } from '../contracts/datapack';
-import { retiredGameplayField } from '../validation/retired-gameplay';
+import { retiredGameplayIssue } from '../validation/retired-gameplay';
 // ============================================================
 // data-services/registry-validate.ts — 数据包静态校验（纯函数）
 // 从 registry.ts 拆出：只读检查 Datapack，不触碰注册表实例状态。
@@ -148,11 +148,8 @@ export interface DatapackValidationContext extends StoryDeclarationReferences {
 }
 
 export function validateDatapack(dp: Datapack, context: DatapackValidationContext = {}): void {
-  const retired=retiredGameplayField(dp);
-  if(retired) throw new RegistryError('已退役的 Gameplay B 声明：'+retired+'，请使用 maps.fieldTrip。');
-  for(const spot of dp.spots??[]) for(const [index,fn] of (spot.functionalities??[]).entries()){
-    if(['operationEntry','variantTrainingEntry'].includes(fn.kind)) throw new RegistryError(`Spot "${spot.id}" functionalities[${index}].kind 已退役：${fn.kind}`);
-  }
+  const retired = retiredGameplayIssue(dp);
+  if (retired) throw new RegistryError(retired);
   validateAreaMapShapes(dp.areaMaps, message => { throw new RegistryError(`[${dp.modName ?? dp.name}] ${message}`); });
   for (const area of dp.areas ?? []) {
     if (area.quickPassage !== undefined && typeof area.quickPassage !== 'boolean') throw new RegistryError(`Area "${area.id}" quickPassage 必须是布尔值`);

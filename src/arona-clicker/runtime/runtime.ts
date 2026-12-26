@@ -2,7 +2,7 @@ import { WorkingStoryPreviewPreparation } from './working-story-preview-preparat
 import { publishPreparedAdoption } from './publish-prepared-adoption';
 import { switchOwnedWorld } from './runtime-world-transition';
 import { prepareAdoptionWorking } from './prepare-adoption-working';
-import { readCommittedRestore, saveCommittedProgress, verifyCommittedIntegrity } from './committed-progress';
+import { readCommittedRestore, retiredCommittedReason, saveCommittedProgress, verifyCommittedIntegrity } from './committed-progress';
 import { RuntimeOwnership, type OwnedGame, type CandidateGame } from './runtime-ownership';
 import type { AuthorEditorFileSource, AuthorEditorFileVersion } from '../contracts/runtime/author-file-version';
 import type { OfflineActivation, OwnedOfflineActivation } from '../contracts/runtime/offline-production';
@@ -443,9 +443,10 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     const store = this.adoption;
     if (!store || this.destroyed) throw new Error('采用存储不可用，不能开始正式会话。');
     let saved = await store.read();
-    // This release deliberately does not interpret v4. Inspect the committed wire stamp
-    // before linking old frozen content against the current declarations.
-    if (saved && (saved.progress.checkpoint as { version?: unknown } | null)?.version === '4.0.0') {
+    // Retired declarations in a sealed v5 adoption cannot be linked by the current engine either.
+    // Rebuild only recognized retirements and archive the original in the same commit.
+    const retired = saved && retiredCommittedReason(saved);
+    if (saved && retired) {
       await this.verifyCommittedIntegrity(saved);
       if (await adoptionDigest(saved.material.inputs) !== saved.head.identity.materialDigest) {
         throw new Error('上一版采用材料与提交摘要不匹配；原件已保留。');
@@ -453,8 +454,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const previous = durableHead(saved)!;
       const result = await this.applyWorkspaceConfigurationInternal(this.packageLibrary.configuration(), true, { source: 'saved' }, previous);
       if (!result.ok) throw new Error(result.message);
-      this.devLog.record('已用当前数据包建立新局，v4 原进度及采用材料已归档。',
-        { source: 'save', level: 'info', details: previous.adoptionId + ' · r' + previous.saveRevision });
+      this.devLog.record('已用当前数据包建立新局，旧进度及采用材料已归档。',
+        { source: 'save', level: 'info', details: retired + ' · ' + previous.adoptionId + ' · r' + previous.saveRevision });
       return { kind: 'rebuilt-retired', previous };
     }
     if (!saved) {

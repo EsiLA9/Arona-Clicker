@@ -1,5 +1,6 @@
 import { AdoptionConflict, durableHead, sameDurableHead, type AdoptionStore, type DurableHead, type ProgressSlot } from '../../data-services/datapack/adoption-store';
 import { CHECKPOINT_VERSION, type SaveCheckpoint } from '../contracts/runtime/save-checkpoint';
+import { retiredGameplayIssue } from '../../data-services/validation/retired-gameplay';
 import { detachedPresentation, progressIntegrity, rebuildAdoption } from './runtime-adoption';
 
 type CommittedSave = NonNullable<Awaited<ReturnType<AdoptionStore<SaveCheckpoint>['read']>>>;
@@ -32,6 +33,18 @@ export async function verifyCommittedIntegrity(saved:CommittedSave):Promise<void
     if (await progressIntegrity(saved.progress.checkpoint, saved.progress.presentation) !== saved.progress.integrity) {
       throw new Error('当前游戏进度与已提交摘要不匹配；原件已保留。');
     }
+}
+
+/** Only explicitly retired formats/content qualify for rebuilding, never an arbitrary restore error. */
+export function retiredCommittedReason(saved: CommittedSave): string | undefined {
+  const version = (saved.progress.checkpoint as { version?: unknown } | null)?.version;
+  if (version === '4.0.0') return '旧 v4 存档';
+  if (version !== CHECKPOINT_VERSION) return undefined;
+  for (const { record } of saved.material.inputs) {
+    const issue = retiredGameplayIssue(record.datapack);
+    if (issue) return issue;
+  }
+  return undefined;
 }
 
 /** Verify detached material before requesting any candidate allocation. */

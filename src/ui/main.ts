@@ -219,7 +219,7 @@ ${contentDetails()}`);
       if (restored) instance.restoreHistories(restored);
       instance.mount();
       if (bootResult && typeof bootResult === 'object') {
-        instance.toast.show('已使用当前数据包建立新局。旧 v4 存档已原样保留，但新版不会打开它。', 'info');
+        instance.toast.show('已使用当前数据包建立新局。已退役的旧存档及数据包组合已原样保留。', 'info');
       }
       game.startColdDriver();
       await nextPaint();
