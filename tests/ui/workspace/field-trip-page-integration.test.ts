@@ -31,7 +31,7 @@ function setup(short=false,loader?:SurfaceStyleLoader){
   game.mutations.acquireCharacter('Serika','event');
   const root=document.body.appendChild(document.createElement('div'));
   const ui=new UIController(game,root,loader);
-  ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
+  ui.mount();ui.commands.stop();ui.render();
   const q=<T extends HTMLElement=HTMLElement>(selector:string)=>{const node=root.querySelector<T>(selector);expect(node,selector).not.toBeNull();return node!;};
   const click=(selector:string)=>q<HTMLButtonElement>(selector).click();
   const all=<T extends HTMLElement=HTMLElement>(selector:string)=>[...root.querySelectorAll<T>(selector)];

@@ -1,5 +1,3 @@
-import type { UISurfaceToken } from '../update/ui-surface';
-import type { ModalManager } from '../interaction/modal';
 import type { GameCommands } from '../../arona-clicker/contracts/runtime/runtime';
 import type { ShopQueryPort } from '../../arona-clicker/contracts/economy/shop-query';
 import type { ToastLevel } from '../components/shared/toast';
@@ -115,69 +113,4 @@ export function bindNextShopActions(ctrl:ShopActionPort,root:HTMLElement):()=>vo
     }
   },{signal:life.signal});
   return ()=>life.abort();
-}
-
-
-export interface LegacyShopActionPort extends ShopActionPort {
-  surface():UISurfaceToken;
-  isCurrent(token:UISurfaceToken):boolean;
-  readonly modal:Pick<ModalManager,'open'|'close'>;
-}
-export function bindLegacyShopActions(ctrl:LegacyShopActionPort,scope:ParentNode=ctrl.root):void {
-  if (ctrl.currentShop()) {
-    const workspace = ctrl.currentShop()!;
-    const surface = ctrl.surface();
-    const owned = () => ctrl.currentShop() === workspace && ctrl.isCurrent(surface);
-    scope.querySelectorAll<HTMLButtonElement>('[data-shop-select]').forEach(button => button.addEventListener('click', () => {
-      const id = button.dataset.shopSelect;
-      if (!id || !button.isConnected || !owned()) return;
-      const entry = ctrl.getShop(workspace.shopId)?.entries.find(item => item.id === id);
-      if (!entry) return;
-      const dialog = ctrl.modal.open({
-        title: entry.name,
-        body: `<label class="shop-quantity-field">购买数量 <input id="shop-quantity" type="number" min="1" max="999" value="1" inputmode="numeric"></label>`,
-        footer: '<button class="modal-close">取消</button><button class="primary-button" data-modal-action="shop-add">加入清单</button>',
-        onAction: action => {
-          if (action !== 'shop-add' || !dialog.isConnected || !owned()) return;
-          const amount = Number(dialog.querySelector<HTMLInputElement>('#shop-quantity')?.value);
-          const line = workspace.session.lines().find(item => item.entryId === id);
-          if (!Number.isSafeInteger(amount) || amount < 1 || !workspace.session.setQuantity(id, (line?.quantity ?? 0) + amount)) {
-            ctrl.toast('请输入 1 到 999 的整数件数', 'error');
-            return;
-          }
-          workspace.feed.push({ kind: 'add', text: `已加入 ${entry.name} ×${amount}。` });
-          ctrl.modal.close();
-          ctrl.requestRefresh([
-            'leftPanel.shop.feed',
-            'centerPanel.shop.catalog',
-            'rightPanel.shop.settlement',
-          ], 'shop.add');
-          ctrl.flush();
-        },
-      });
-    }));
-    const cancel = scope.querySelector('[data-shop-cancel]');
-    cancel?.addEventListener('click', () => {
-      if (!cancel.isConnected || !owned()) return;
-      workspace.session.clear();
-      workspace.feed.push({ kind: 'cancel', text: '已撤销当前选择。' });
-      ctrl.requestRefresh([
-        'leftPanel.shop.feed',
-        'centerPanel.shop.catalog',
-        'rightPanel.shop.settlement',
-      ], 'shop.cancel');
-      ctrl.flush();
-    });
-    const checkout = scope.querySelector<HTMLButtonElement>('[data-shop-checkout]');
-    // The rendered control owns this quote even if another region calculates a newer one.
-    const shown = workspace.displayedOffer;
-    let issued = false;
-    checkout?.addEventListener('click', () => {
-      if (issued || checkout.disabled || !checkout.isConnected || !owned()
-        || !shown || shown.revision !== workspace.session.revision) return;
-      issued = true;
-      settleShownShopOffer(ctrl,workspace,shown,owned);
-    });
-    scope.querySelectorAll('[data-shop-leave]').forEach(button => button.addEventListener('click', () => ctrl.leave()));
-  }
 }

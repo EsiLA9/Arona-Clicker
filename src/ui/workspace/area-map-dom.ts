@@ -1,9 +1,7 @@
 import type { UIContext } from '../runtime/context';
-import type { PanelState } from './panel-state';
-type AreaNavigationState = Pick<PanelState, 'conversationVariantId' | 'storyGate' | 'storyReplay' | 'workspace' | 'workspaceNavigation' | 'areaMapSession'>;
 
 import type { AreaMapSession } from './area-map-session';
-import { renderAreaMapCollection, renderAreaMapDetail, renderAreaMapEdges, renderAreaMapNode, renderAreaMapWorkspace, renderAreaMapSurface, areaMapTravelLabel } from '../components/map/area-map-workspace';
+import { renderAreaMapCollection, renderAreaMapEdges, renderAreaMapNode, renderAreaMapSurface, areaMapTravelLabel } from '../components/map/area-map-workspace';
 
 interface Overlays {
   dismissBeforeRootMutation(scope: ParentNode): void;
@@ -78,7 +76,7 @@ export function applyAreaMapCamera(root: ParentNode, session: AreaMapSession): v
 }
 
 /** Returns false only when the workspace identity is absent; subregion loss is repaired locally. */
-export function reconcileAreaMapDOM(root: HTMLElement, ctx: UIContext, state: AreaNavigationState, session: AreaMapSession, overlays: Overlays, canTravel: boolean, next?:{detail(ctx:UIContext,session:AreaMapSession):string;patchDetail(current:HTMLElement,desired:HTMLElement):void}): boolean {
+export function reconcileAreaMapDOM(root: HTMLElement, ctx: UIContext, session: AreaMapSession, overlays: Overlays, canTravel: boolean, next:{detail(ctx:UIContext,session:AreaMapSession):string;patchDetail(current:HTMLElement,desired:HTMLElement):void}): boolean {
   const frame = root.matches('[data-workspace-frame="area-map"]')?root:root.querySelector<HTMLElement>('[data-workspace-frame="area-map"]');
   if (!frame) return false;
   const required = [
@@ -88,10 +86,10 @@ export function reconcileAreaMapDOM(root: HTMLElement, ctx: UIContext, state: Ar
   let recovery: HTMLTemplateElement | undefined;
   for (const [selector, column] of required) if (!frame.querySelector(selector)) {
     recovery ??= document.createElement('template');
-    if (!recovery.innerHTML) {const map=next?renderAreaMapSurface(ctx,session,true):null;recovery.innerHTML=map?map.center+map.right+map.actions:renderAreaMapWorkspace(ctx,session,state);}
+    if (!recovery.innerHTML) {const map=renderAreaMapSurface(ctx,session);recovery.innerHTML=map.center+map.right+map.actions;}
     const desired = recovery.content.querySelector(selector);
     if (!desired) return false;
-    if(next){
+    {
       const body=frame.querySelector('[data-next-area-map-'+column+']');
       if(!body)return false;
       if(selector==='.area-map-toolbar')body.prepend(desired.cloneNode(true));
@@ -102,20 +100,6 @@ export function reconcileAreaMapDOM(root: HTMLElement, ctx: UIContext, state: Ar
         body.insertBefore(region.cloneNode(true),body.querySelector('[data-area-map-actions]'));
       }
       else body.append(desired.cloneNode(true));
-    } else if (selector === '[data-area-map-actions]') {
-      const slot = frame.querySelector<HTMLElement>(`[data-workspace-column="${column}"] .workspace-column__slot`);
-      if (!slot) return false;
-      let footer = slot.querySelector<HTMLElement>('.workspace-column__footer');
-      if (!footer) {
-        footer = document.createElement('footer');
-        footer.className = 'workspace-column__footer';
-        slot.append(footer);
-      }
-      footer.append(desired.cloneNode(true));
-    } else {
-      const body = frame.querySelector(`[data-workspace-column="${column}"] .workspace-column__body`);
-      if (!body) return false;
-      body.append(desired.cloneNode(true));
     }
   }
   const viewport = frame.querySelector<SVGSVGElement>('[data-area-map-viewport]')!;
@@ -161,13 +145,11 @@ export function reconcileAreaMapDOM(root: HTMLElement, ctx: UIContext, state: Ar
     const replacement = document.createElement('section'); replacement.dataset.areaMapDetail = ''; scroll.append(replacement);
   }
   const content = frame.querySelector<HTMLElement>('[data-area-map-detail]')!;
-  const html = next?next.detail(ctx,session):renderAreaMapDetail(ctx, session);
+  const html = next.detail(ctx,session);
   if (content.innerHTML !== html) {
-    if(next){
-      const desired=content.cloneNode(false) as HTMLElement;
-      desired.innerHTML=html;
-      next.patchDetail(content,desired);
-    }else {overlays.dismissBeforeRootMutation(content);content.innerHTML=html;}
+    const desired=content.cloneNode(false) as HTMLElement;
+    desired.innerHTML=html;
+    next.patchDetail(content,desired);
   }
   const selected = session.view.nodes.find(n => n.id === session.selectedNodeId);
   const travel = frame.querySelector<HTMLButtonElement>('[data-area-map-action="travel"]')!;

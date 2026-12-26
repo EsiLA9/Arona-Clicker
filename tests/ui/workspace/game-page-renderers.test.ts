@@ -4,7 +4,6 @@ import { resolveScheme } from '../../../src/engine/theme-next';
 import type { UIContext } from '../../../src/ui/runtime/context';
 import { describe, expect, it } from 'vitest';
 import { gamePageRenderers } from '../../../src/ui/workspace/game-page-renderers';
-import { gamePagePreferenceKey, readGamePagePreference, rememberGamePagePreference } from '../../../src/ui/workspace/game-page-preference';
 import { selectGamePage } from '../../../src/ui/workspace/game-page-policy';
 import type { GamePageRegistry, NextGamePage } from '../../../src/ui/workspace/game-page-contracts';
 import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-instance';
@@ -17,47 +16,17 @@ import { resolveAppRoute } from '../../../src/ui/workspace/app-route';
 import { createUIContext } from '../../../src/ui/runtime/context';
 import type { WorkspaceRoute } from '../../../src/ui/workspace/workspace-router';
 
-describe('按解析路由选择实际游戏页面 renderer',()=>{
+describe('玩家注册页面与作者工作台的明确身份',()=>{
   const implementation={render:()=>'<main>test</main>'};
   const registry:GamePageRegistry={'service:records':implementation};
-  const cases:WorkspaceRoute[]=[{kind:'game'},{kind:'service',page:'records'},{kind:'service',page:'saves'},{kind:'shop',sessionId:'spot:store'},{kind:'map',runId:'run-123'},{kind:'character',variantId:'variant:1'}];
-  it('Legacy 始终旧页，Next 仅命中登记的 records 子页；原样传递实例参数',()=>{
-    for(const route of cases){
-      const legacy=selectGamePage('legacy',route,registry),next=selectGamePage('next',route,registry);
-      expect(legacy).toEqual({renderer:'legacy',preference:'legacy',route});
-      expect(next.route).toBe(route);
-      expect(next.preference).toBe('next');
-      if(route.kind==='service'&&route.page==='records'){
-        expect(next.renderer).toBe('next');
-        if(next.renderer==='next')expect(next.implementation).toBe(implementation);
-      }else expect(next.renderer).toBe('legacy');
-    }
+  it('selects the actual registered implementation and rejects nonexistent capabilities',()=>{
+    const route={kind:'service',page:'records'} as const;
+    expect(selectGamePage(route,registry)).toEqual({renderer:'next',route,implementation});
+    expect(()=>selectGamePage({kind:'game'},registry)).toThrow('当前页面已失效');
+    expect(()=>selectGamePage({kind:'service',page:'saves'},registry)).toThrow('当前页面已失效');
+    expect(selectGamePage({kind:'world-editor'},registry)).toEqual({renderer:'editor',route:{kind:'world-editor'}});
+    expect(selectGamePage({kind:'story-editor'},registry)).toEqual({renderer:'editor',route:{kind:'story-editor'}});
   });
-  it('记录、存档、记录连续解析不改变偏好或导航；没有空的可用列表',()=>{
-    const routes:WorkspaceRoute[]=[{kind:'service',page:'records'},{kind:'service',page:'saves'},{kind:'service',page:'records'}];
-    expect(routes.map(route=>selectGamePage('next',route,registry).renderer)).toEqual(['next','legacy','next']);
-    expect(selectGamePage('next',routes[0],{}).renderer).toBe('legacy');
-  });
-});
-it('remembers the requested renderer in browser storage and tolerates unavailable or invalid storage',()=>{
-  const get=()=>window.localStorage.getItem(gamePagePreferenceKey);
-  window.localStorage.removeItem(gamePagePreferenceKey);
-  try{
-    expect(readGamePagePreference()).toBe('legacy');
-    rememberGamePagePreference('next');
-    expect(get()).toBe('next');
-    expect(readGamePagePreference()).toBe('next');
-    const fallback=selectGamePage(readGamePagePreference(),{kind:'character',variantId:'unmigrated'},gamePageRenderers);
-    expect(fallback.renderer).toBe('legacy');
-    expect(get()).toBe('next');
-    rememberGamePagePreference('legacy');
-    expect(readGamePagePreference()).toBe('legacy');
-    expect(get()).toBe('legacy');
-    window.localStorage.setItem(gamePagePreferenceKey,'invalid');
-    expect(readGamePagePreference()).toBe('legacy');
-    expect(readGamePagePreference({get(){throw Error('storage unavailable');}})).toBe('legacy');
-    expect(()=>rememberGamePagePreference('next',{set(){throw Error('storage unavailable');}})).not.toThrow();
-  }finally{window.localStorage.removeItem(gamePagePreferenceKey);}
 });
 it('scopes semantic game paint and removes retired values without touching unrelated styles',()=>{
   const ctx={next:{root:resolveScheme({})}} as unknown as UIContext;
@@ -94,7 +63,6 @@ it.each([[false,false],[true,false],[false,true],[true,true]])('mounts independe
     ...(visual?{visualModel(){projects++;return {sources:[]};}}:{})
   };
   try{
-    localStorage.setItem(gamePagePreferenceKey,'next');
     game.init([structuredClone(defaultDatapack)]);game.inits.startNewGame('base:init:schale_office');game.storyService.resetPlayback();
     ctrl=new UIController(game,root);ctrl.mount();ctrl.commands.stop();
     ctrl.navigateToService('records');ctrl.render();
@@ -106,24 +74,23 @@ it.each([[false,false],[true,false],[false,true],[true,true]])('mounts independe
     first.click();
     const second=root.querySelector<HTMLButtonElement>('[data-probe]')!;expect(second).not.toBe(first);second.click();
     expect(clicks).toBe(binding?2:0);expect(projects).toBe(visual?2:0);
-    ctrl.requestThemePipeline(false);expect(disposed).toBe(binding?2:0);
+    ctrl.navigateToService('saves');ctrl.render();expect(disposed).toBe(binding?2:0);
   } finally {
-    ctrl?.destroy();game.dispose();root.remove();localStorage.removeItem(gamePagePreferenceKey);
+    ctrl?.destroy();game.dispose();root.remove();
     registry['service:records']=original;
   }
 });
 
-it('renders the same resolved Legacy page by default, without adopting a Next preference',()=>{
+it('uses the Next page by default and keeps the committed route authoritative',()=>{
   const root=document.body.appendChild(document.createElement('main')),game=new GameInstance();
   let ctrl:UIController|undefined;
   try{
-    localStorage.setItem(gamePagePreferenceKey,'next');
     game.init([structuredClone(defaultDatapack)]);game.inits.startNewGame('base:init:schale_office');game.storyService.resetPlayback();
     ctrl=new UIController(game,root);
     const state=ctrl.panelState;
-    const ctx=createUIContext(game);
-    const route=resolveAppRoute(state);
-    expect(renderAppShell(ctx,state)).toBe(renderAppShell(ctx,state,undefined,undefined,selectGamePage('legacy',route,gamePageRenderers)));
+    ctrl.mount();ctrl.commands.stop();ctrl.render();
+    expect(ctrl.gamePageRenderer).toBe('next');
+    expect(root.querySelector('[data-next-area-page]')).toBeTruthy();
     expect(resolveAppRoute({...state,service:'records',workspaceNavigation:{current:{kind:'area',areaId:'a'}}})).toEqual({kind:'area',areaId:'a'});
     expect(resolveAppRoute({...state,service:'game',workspaceNavigation:{current:{kind:'area',areaId:'a'}}})).toEqual({kind:'area',areaId:'a'});
     // The field trip lives exclusively in the committed navigation route, not a
@@ -133,6 +100,6 @@ it('renders the same resolved Legacy page by default, without adopting a Next pr
     expect(resolveAppRoute({...trip,workspaceNavigation:undefined})).toEqual({kind:'contacts'});
     expect(resolveAppRoute({...trip,workspace:undefined,workspaceNavigation:undefined})).toEqual({kind:'game'});
   } finally {
-    ctrl?.destroy();game.dispose();root.remove();localStorage.removeItem(gamePagePreferenceKey);
+    ctrl?.destroy();game.dispose();root.remove();
   }
 });

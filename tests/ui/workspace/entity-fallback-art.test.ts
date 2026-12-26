@@ -42,7 +42,7 @@ describe('Next type-specific SVG fallbacks',()=>{
     game.inits.startNewGame('base:init:schale_office');game.storyService.resetPlayback();
     const host=document.body.appendChild(document.createElement('main')),ui=new UIController(game,host);
     try{
-      ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
+      ui.mount();ui.commands.stop();ui.render();
       const q=(selector:string)=>{const node=host.querySelector<HTMLElement>(selector);expect(node,selector).not.toBeNull();return node!;};
       const shell=q('[data-next-area-page]');
       expect(q('[data-next-image-part="area-cover"]').dataset.nextImageFallback).toBe('area:office');

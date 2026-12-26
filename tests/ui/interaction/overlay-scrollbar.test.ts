@@ -56,7 +56,7 @@ describe('floating vertical scroll regions',()=>{
     const host=document.body.appendChild(document.createElement('main'));
     const ui=new UIController(game,host);
     try{
-      ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
+      ui.mount();ui.commands.stop();ui.render();
       const q=(selector:string)=>host.querySelector<HTMLElement>(selector)!;
       const left=q('[data-next-area-left-scroll]');
       const right=q('[data-next-area-right-scroll]');

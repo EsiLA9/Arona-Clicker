@@ -18,7 +18,7 @@ describe('Next contacts targeted refresh measurement',()=>{
     game.storyService.resetPlayback();
     const root=document.body.appendChild(document.createElement('main')),ui=new UIController(game,root);
     try{
-      ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
+      ui.mount();ui.commands.stop();ui.render();
       root.querySelector<HTMLButtonElement>('[data-workspace-navigation="contacts"]')!.click();
       root.querySelector<HTMLButtonElement>('[data-select-variant="Hoshino"]')!.click();
       game.storyService.resetPlayback();ui.refreshChatPanel();

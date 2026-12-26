@@ -5,7 +5,6 @@ import { createAppRuntimeWithLibrary,loadDefaultDatapack } from '../../../src/ap
 import { ColorSystem } from '../../../src/arona-clicker/services/progression/color-system';
 import { UIController } from '../../../src/ui/controller/controller';
 import { gamePageRenderers } from '../../../src/ui/workspace/game-page-renderers';
-import { gamePagePreferenceKey } from '../../../src/ui/workspace/game-page-preference';
 import type { NextGamePage } from '../../../src/ui/workspace/game-page-contracts';
 import '../../../src/ui/runtime/service-definitions';
 import {NextServiceTrail,createWorkspaceNavigation,type WorkspaceServicePage} from '../../../src/ui/workspace/workspace-router';
@@ -13,31 +12,32 @@ import {NextServiceTrail,createWorkspaceNavigation,type WorkspaceServicePage} fr
 const init='base:init:schale_office';
 function click(ui:UIController,selector:string){const el=ui.root.querySelector<HTMLButtonElement>(selector);expect(el,selector+" | "+ui.root.firstElementChild?.outerHTML.slice(0,380)).not.toBeNull();el!.click();return el!;}
 function withUi(test:(ui:UIController,game:ReturnType<typeof createAppRuntimeWithLibrary>['game'])=>void){
- const prev=localStorage.getItem(gamePagePreferenceKey),{game,configuration}=createAppRuntimeWithLibrary();loadDefaultDatapack(game);
+ const {game,configuration}=createAppRuntimeWithLibrary();loadDefaultDatapack(game);
  const root=document.body.appendChild(document.createElement('main')),ui=new UIController(game,root,undefined,configuration),mute=vi.spyOn(console,'debug').mockImplementation(()=>{});
- try{ui.mount();ui.requestThemePipeline(true);test(ui,game);}finally{ui.destroy();game.dispose();root.remove();mute.mockRestore();if(prev===null)localStorage.removeItem(gamePagePreferenceKey);else localStorage.setItem(gamePagePreferenceKey,prev);}
+ try{ui.mount();test(ui,game);}finally{ui.destroy();game.dispose();root.remove();mute.mockRestore();}
 }
 function settings(ui:UIController){click(ui,'[data-next-hud-menu-toggle]');click(ui,'[data-next-hud-menu] [data-service="settings"]');expect(ui.root.querySelector('[data-next-settings-page]')).not.toBeNull();}
 it('opens settings in the real cold lobby and preserves its selected atlas overview and Next preference',()=>withUi((ui,game)=>{
  ui.selectorPage.select({kind:'init',entityId:init});click(ui,`[data-init-purchase="${init}"]`);click(ui,`[data-init="${init}"]:not([data-init-confirm])`);
  expect(ui.selectorPage.previewedInitId).toBe(init);settings(ui);const page=ui.root.querySelector('[data-next-settings-page]');const stale=click(ui,'[data-next-settings-section="appearance"]');expect(ui.root.querySelector('[data-next-settings-page]')).toBe(page);
  click(ui,'[data-next-settings-section="home"]');click(ui,'[data-next-settings-home] [data-service="saves"]');expect(ui.panelState.service).toBe('saves');expect(game.state.activeInit).toBe('');click(ui,'[data-service="game"]');expect(ui.panelState.service).toBe('settings');
- click(ui,'.next-hud-round');expect(ui.selectorPage.previewedInitId).toBe(init);expect(ui.root.querySelector('[data-next-selector-page]')?.getAttribute('data-next-selector-mode')).toBe('overview');stale.click();expect(game.state.activeInit).toBe('');expect(ui.gamePagePreference).toBe('next');
+ click(ui,'.next-hud-round');expect(ui.selectorPage.previewedInitId).toBe(init);expect(ui.root.querySelector('[data-next-selector-page]')?.getAttribute('data-next-selector-mode')).toBe('overview');stale.click();expect(game.state.activeInit).toBe('');
 }));
-it('direct advanced settings uses existing renderer choice and returns to actual game',()=>withUi((ui,game)=>{
+it('direct advanced settings retains its page and returns to actual game',()=>withUi((ui,game)=>{
  ui.selectorPage.select({kind:'init',entityId:init});click(ui,`[data-init-purchase="${init}"]`);click(ui,`[data-init="${init}"]:not([data-init-confirm])`);click(ui,`[data-init="${init}"][data-init-confirm]`);expect(game.state.activeInit).toBe(init);
  settings(ui);const p=ui.root.querySelector('[data-next-settings-page]');click(ui,'[data-next-settings-section="help"]');expect(ui.root.querySelector('[data-next-settings-page]')).toBe(p);expect(ui.root.querySelector('#help-modal')).not.toBeNull();
- ui.requestThemePipeline(false);expect(ui.root.querySelector('[data-workspace-frame="settings"]')).not.toBeNull();ui.requestThemePipeline(true);expect(ui.root.querySelector('[data-next-settings-page]')).not.toBeNull();click(ui,'.next-hud-round');expect(ui.root.querySelector('[data-next-area-page]')).not.toBeNull();expect(game.state.activeInit).toBe(init);
+ expect(ui.root.querySelector('[data-next-settings-page]')).not.toBeNull();click(ui,'.next-hud-round');expect(ui.root.querySelector('[data-next-area-page]')).not.toBeNull();expect(game.state.activeInit).toBe(init);
 }));
 
 it('shows actual running packs separately from a retained draft and current save capability',()=>withUi((ui,game)=>{settings(ui);expect(ui.root.querySelector('[data-settings-running-packs]')?.textContent).toMatch(/实际装载包|暂不可读/);const initial=ui.root.querySelector('[data-settings-running-packs]')?.textContent;const draft=ui.packConfiguration.read();if(draft){ui.packConfiguration.validate({ok:false,errors:['bad'],warnings:[]});ui.render();expect(ui.root.textContent).toContain('草案有待处理的问题');expect(ui.root.querySelector('[data-settings-running-packs]')?.textContent).toBe(initial);}expect(ui.root.textContent).toContain('临时会话');expect(game.state.activeInit).toBe('');}));
 
-it('executes the real renderer preference and selects explanations without switching game',()=>withUi((ui,game)=>{settings(ui);click(ui,'[data-next-settings-section="appearance"]');const main=ui.root.querySelector('[data-next-settings-center]')!,card=main.querySelector('[data-activate-group]'),nav=ui.root.querySelector('[data-next-settings-left]')!.firstElementChild;
+it('selects appearance explanations without rebuilding or switching game',()=>withUi((ui,game)=>{settings(ui);click(ui,'[data-next-settings-section="appearance"]');const main=ui.root.querySelector('[data-next-settings-center]')!,card=main.querySelector('[data-activate-group]'),nav=ui.root.querySelector('[data-next-settings-left]')!.firstElementChild;
+ click(ui,'[data-settings-help="lab"]');
  const ownedRead=vi.spyOn(ColorSystem.prototype,'ownedGroups');
  measurePageAction('settings-help',ui.root,()=>click(ui,'[data-settings-help="theme"]'));
  expect(ownedRead).not.toHaveBeenCalled();ownedRead.mockRestore();
  expect(main.querySelector('[data-activate-group]')).toBe(card);expect(ui.root.querySelector('[data-next-settings-left]')!.firstElementChild).toBe(nav);
- const partial=ui.root.querySelector('[data-next-settings-right]')!.innerHTML;ui.refreshMountedNextGamePage();expect(ui.root.querySelector('[data-next-settings-right]')!.innerHTML).toBe(partial);expect(ui.root.querySelector('[data-next-settings-right]')?.textContent).toContain('色彩组');const owned=ui.game.colorSystem.ownedGroups(ui.game.state);expect(ui.root.querySelectorAll('[data-next-settings-page] [data-activate-group]').length).toBe(owned.length+1);click(ui,'[data-settings-pipeline="legacy"]');expect(ui.gamePagePreference).toBe('legacy');expect(localStorage.getItem(gamePagePreferenceKey)).toBe('legacy');ui.requestThemePipeline(true);expect(ui.gamePagePreference).toBe('next');expect(localStorage.getItem(gamePagePreferenceKey)).toBe('next');expect(game.state.activeInit).toBe('');expect(ui.root.querySelector('[data-settings-pipeline="next"]')?.getAttribute('aria-pressed')).toBe('true');}));
+ const partial=ui.root.querySelector('[data-next-settings-right]')!.innerHTML;ui.refreshMountedNextGamePage();expect(ui.root.querySelector('[data-next-settings-right]')!.innerHTML).toBe(partial);expect(ui.root.querySelector('[data-next-settings-right]')?.textContent).toContain('色彩组');const owned=ui.game.colorSystem.ownedGroups(ui.game.state);expect(ui.root.querySelectorAll('[data-next-settings-page] [data-activate-group]').length).toBe(owned.length+1);expect(game.state.activeInit).toBe('');expect(ui.root.querySelector('[data-settings-pipeline]')).toBeNull();}));
 
 it('system children restore the source classification, scrolling and original play route, not the game home',()=>withUi((ui,game)=>{ui.selectorPage.select({kind:'init',entityId:init});click(ui,`[data-init-purchase="${init}"]`);click(ui,`[data-init="${init}"]:not([data-init-confirm])`);click(ui,`[data-init="${init}"][data-init-confirm]`);settings(ui);const scroller=ui.root.querySelector<HTMLElement>('[data-ui-scroll-key="settings-right"]')!;scroller.scrollTop=64;click(ui,'[data-next-settings-home] [data-service="records"]');expect(ui.panelState.service).toBe('records');click(ui,'[data-next-records-category="groups"]');click(ui,'.next-hud-round');expect(ui.panelState.service).toBe('settings');expect(ui.root.querySelector<HTMLElement>('[data-ui-scroll-key="settings-right"]')?.scrollTop).toBe(64);click(ui,'[data-next-settings-home] [data-service="records"]');expect(ui.root.querySelector('[data-next-records-category="groups"]')?.getAttribute('aria-pressed')).toBe('true');click(ui,'.next-hud-round');click(ui,'.next-hud-round');expect(ui.panelState.service).toBe('game');expect(game.state.activeInit).toBe(init);}));
 
@@ -93,7 +93,8 @@ it('remembers plain settings positions by section and selected explanation',()=>
   const right=()=>ui.root.querySelector<HTMLElement>('[data-ui-scroll-key="settings-right"]')!;
   center().scrollTop=91;click(ui,'[data-next-settings-section="appearance"]');expect(center().scrollTop).toBe(0);
   center().scrollTop=45;click(ui,'[data-settings-help="theme"]');right().scrollTop=38;
-  click(ui,'[data-settings-help="renderer"]');expect(right().scrollTop).toBe(0);right().scrollTop=21;
+  // Both appearance information tabs still get their own scroll positions.
+  click(ui,'[data-settings-help="lab"]');expect(right().scrollTop).toBe(0);right().scrollTop=21;
   click(ui,'[data-settings-help="theme"]');expect(right().scrollTop).toBe(38);
   click(ui,'[data-next-settings-section="home"]');expect(center().scrollTop).toBe(91);
   click(ui,'[data-next-settings-section="appearance"]');expect(center().scrollTop).toBe(45);expect(right().scrollTop).toBe(38);
@@ -155,15 +156,14 @@ it('prepares only the owning system page and skips catalog projection for a loca
  click(ui,`[data-init="${init}"][data-init-confirm]`);expect(game.state.activeInit).toBe(init);
  const prepare=vi.spyOn(ui,'ensureDatapackWorkspaceState');
  const count=(action:()=>void)=>{prepare.mockClear();action();return prepare.mock.calls.length};
- const officeLegacy=count(()=>ui.requestThemePipeline(false));
- const officeNext=count(()=>ui.requestThemePipeline(true));
+ const office=count(()=>ui.render());
  const enterSettings=count(()=>settings(ui));
  const retained=ui.root.querySelector('[data-next-settings-page]');
  const detail=count(()=>click(ui,'[data-next-settings-section="appearance"]'));
  expect(ui.root.querySelector('[data-next-settings-page]')).toBe(retained);
- const measurements={officeLegacy,officeNext,enterSettings,detail};
+ const measurements={office,enterSettings,detail};
  console.info('system-page pre-render pack projections:',JSON.stringify(measurements));
- expect(measurements).toEqual({officeLegacy:0,officeNext:0,enterSettings:1,detail:0});
+ expect(measurements).toEqual({office:0,enterSettings:1,detail:0});
 }));
 
 it('mounts an independently registered service projection, binds once and disposes on real navigation',()=>withUi((ui)=>{

@@ -62,7 +62,6 @@ export interface CommerceEntryPort {
   openGacha():void;
   openSpotGacha(spotId:string,button:HTMLElement):void;
   openSpotShop(spotId:string):void;
-  bindLegacyPulls(buttons:NodeListOf<HTMLButtonElement>):void;
 }
 export function bindCommerceEntries(ctrl:CommerceEntryPort,scope:ParentNode):void {
   // Gacha 入口
@@ -73,6 +72,4 @@ export function bindCommerceEntries(ctrl:CommerceEntryPort,scope:ParentNode):voi
   scope.querySelectorAll<HTMLButtonElement>('[data-open-spot-shop]').forEach(button => {
     button.addEventListener('click', () => ctrl.openSpotShop(button.dataset.openSpotShop!));
   });
-  // 抽取按钮在 body 级弹窗内，由 openGachaModal 打开时单独绑定（bindGachaButtons）
-  ctrl.bindLegacyPulls(scope.querySelectorAll('[data-gacha]'));
 }

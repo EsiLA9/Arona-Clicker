@@ -16,7 +16,7 @@ const ui={escapeHtml:(s:string)=>s,game:{registry:{colorGroups:new Map()},pics:{
 ui.next=makeConsumerTheme(ui,{display:{viewId:'snapshot-test',sessionRevision:0,contentRevision:'1'},groups:new Map()});
 const point={x:100,y:100};
 const node=(id:string,position=point):SelectorGraphNodeView=>({nodeId:'init:'+id,entityId:id,kind:'init',index:0,title:id,state:'owned',
-  stateLabel:'owned',kindLabel:'init',themeStyle:'',position,planeCoordinate:position,planePosition:position,elevation:0,
+  stateLabel:'owned',kindLabel:'init',position,planeCoordinate:position,planePosition:position,elevation:0,
   iconPath:'M0 0 L1 2',fog:false,ariaLabel:id,graphTargets:[]});
 function add(parent:Element,n:SelectorGraphNodeView,interactive=true){
   parent.insertAdjacentHTML('beforeend',renderSelectorGraphNode(ui,n,null,interactive));

@@ -18,7 +18,7 @@ describe('Next enhancement management and active effect overview',()=>{
     const query=(selector:string)=>document.querySelector<HTMLButtonElement>(selector)!;
     const open=()=>root.querySelector<HTMLButtonElement>('[data-next-enhancement-manager]')!.click();
     try{
-      ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
+      ui.mount();ui.commands.stop();ui.render();
       root.querySelector<HTMLButtonElement>('[data-next-area-right-tab="enh"]')!.click();
       open();
       expect(document.querySelector('.next-enhancement-overview')?.textContent).toContain('本轮尚未获得区域或设施强化');

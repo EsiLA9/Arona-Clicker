@@ -2,9 +2,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { UIContext } from '../../../src/ui/runtime/context';
 import type { StoryAuthoringPreviewProjection } from '../../../src/arona-clicker/contracts/runtime/story-authoring';
-import { renderUIHost } from '../../../src/ui/presentation/presentation-service';
+import { renderUIHost,refreshLegacyHostVisual } from '../../../src/ui/presentation/presentation-service';
 import { renderWorkspaceColumn, syncWorkspaceSlotIntent } from '../../../src/ui/components/shared/workspace-frame';
-import { refreshPresentationHostElementsIn } from '../../../src/ui/controller/controller-theme';
 import { renderPanelTabsRegion } from '../../../src/ui/components/shared/tabs';
 import { renderHeaderButton } from '../../../src/ui/components/shared/header';
 import { renderChatEntry, renderChatTexts, renderStoryClickAppearance } from '../../../src/ui/components/story/story';
@@ -22,6 +21,10 @@ function dom(markup:string) {
   const root=document.createElement('div');
   root.innerHTML=markup;
   return root;
+}
+// Test the actual shared host operation directly, not the retired page-wide adapter.
+function refreshPresentationHostElementsIn(root:ParentNode,ctx:UIContext){
+  root.querySelectorAll<HTMLElement>('[data-theme-host-id]').forEach(host=>refreshLegacyHostVisual(ctx,host));
 }
 
 describe('0750 template ownership boundaries',()=>{

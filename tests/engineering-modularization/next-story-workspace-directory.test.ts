@@ -19,7 +19,7 @@ function setup(){
   const root=document.body.appendChild(document.createElement('main')),ctrl=new UIController(game,root);
   expect(ctrl.commands.startCardStory(entry,null)).toMatchObject({success:true});
   expect(ctrl.commands.continueStory(null,game.story.getPlaybackView(null).token!)).toMatchObject({success:true,finished:true});
-  ctrl.mount();ctrl.commands.stop();ctrl.render();ctrl.requestThemePipeline(true);
+  ctrl.mount();ctrl.commands.stop();ctrl.render();
   ctrl.openStoryWorkspace();ctrl.render();
   const q=<T extends HTMLElement=HTMLElement>(selector:string)=>{const node=root.querySelector<T>(selector);expect(node,selector).not.toBeNull();return node!;};
   const click=(selector:string,label?:string)=>{const node=[...root.querySelectorAll<HTMLButtonElement>(selector)].find(row=>!label||row.textContent?.includes(label));expect(node,selector+' '+(label??'')).toBeTruthy();node!.click();};
@@ -112,7 +112,7 @@ it('0875: real replay moves A → virtual Area → B → A in the same isolated 
     expect(game.state.currentAreaId).toBe(virtual);
     expect(ctrl.commands.travelToArea(area)).toMatchObject({status:'committed'});
     const before=game.state.storyLog.length;
-    ctrl.mount();ctrl.commands.stop();ctrl.render();ctrl.requestThemePipeline(true);
+    ctrl.mount();ctrl.commands.stop();ctrl.render();
     ctrl.openStoryWorkspace();ctrl.render();
     const click=(selector:string,label?:string)=>{
       const node=[...root.querySelectorAll<HTMLButtonElement>(selector)].find(row=>!label||row.textContent?.includes(label));

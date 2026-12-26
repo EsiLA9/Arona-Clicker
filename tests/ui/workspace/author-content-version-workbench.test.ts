@@ -26,7 +26,7 @@ const ctx = { escapeHtml: (v: unknown) => String(v).replace(/&/g, '&amp;').repla
 const viewSession: EditorWorkbenchExternalSession = {
   theme: {} as EditorWorkbenchExternalSession['theme'],
   returnTo: { location: { route:'game', leftTab:'', centerTab:'', rightTab:'', selectedVariantId:null, conversationVariantId:null },
-    workspace:undefined, mapEntrySource:undefined, init:null, owner:'fixture', serviceTheme:undefined },
+    workspace:undefined, mapEntrySource:undefined, init:null, owner:'fixture' },
 };
 const tick = async () => new Promise(resolve => setTimeout(resolve, 0));
 let mode: typeof editorLayout.state.mode;

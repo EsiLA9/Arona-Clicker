@@ -14,7 +14,6 @@ export interface ThemeActionHost {
   requestUserTheme(trigger:Element):void;
   applyEditorTheme(intent:{kind:'color-group';groupId:string|null}|{kind:'custom'}):boolean|undefined;
   refreshTheme():void;
-  clearServiceTheme():void;
   scheduleRender():void;
 }
 
@@ -44,7 +43,6 @@ export function bindThemeActions(ctrl: ThemeActionHost, scope: ParentNode = ctrl
         ctrl.toast.show('该色彩组尚未解锁', 'error');
         return;
       }
-      ctrl.clearServiceTheme();
       ctrl.toast.show(groupId ? '主题已切换' : '已恢复默认主题', 'success');
       ctrl.scheduleRender();
     };
@@ -62,7 +60,6 @@ export function bindThemeActions(ctrl: ThemeActionHost, scope: ParentNode = ctrl
         ctrl.toast.show('用户自定义主题不可用', 'error');
         return;
       }
-      ctrl.clearServiceTheme();
       ctrl.toast.show('已应用用户自定义主题', 'success');
       ctrl.scheduleRender();
     };

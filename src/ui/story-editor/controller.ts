@@ -126,7 +126,7 @@ export class StoryEditorController {
   private createDirectoryTools():StoryDirectoryTools{
     const c=this;
     return new StoryDirectoryTools({get documents(){return c.documentSession;},authorFiles:c.authorFiles,game:c.ctrl.game,workbench:c.ctrl.workbench,browseInstances:c.ctrl.browseInstances,modal:c.ctrl.modal,toast:c.ctrl.toast,popovers:c.ctrl.popovers,root:c.ctrl.root,runtime:()=>c.ctrl.workbenchContentRuntime,
-      sourceKey:()=>c.directoryExplorerSourceKey(),sourceProjection:source=>c.projectionSession.syncStoryExplorerSource(source),context:()=>c.editorContext(),themedContext:()=>c.ctrl.themedContext(),nextTheme:()=>c.ctrl.nextTheme,
+      sourceKey:()=>c.directoryExplorerSourceKey(),sourceProjection:source=>c.projectionSession.syncStoryExplorerSource(source),context:()=>c.editorContext(),themedContext:()=>c.ctrl.themedContext(),
       dispatch:request=>c.ctrl.dispatchEditorResource(request),openDirectory:resource=>c.ctrl.openStoryDirectoryResource(resource),openDocument:(target,source)=>c.openFromExplorer(target,source),render:()=>c.ctrl.render(),refreshHistorical:()=>c.ctrl.refreshWorkbenchFileView(),refreshStory:()=>c.requestRefresh(),storyOpen:()=>c.isOpen(),writeBlocked:()=>c.writeBlocked,
       get dialog(){return c.editorDialog;},set dialog(value){c.editorDialog=value;},closeDialog:()=>c.closeEditorDialog()});
   }
@@ -229,9 +229,9 @@ export class StoryEditorController {
   releaseWorkingSource(alsoReleaseSave=true):void{return this.documentSession.releaseWorkingSource(alsoReleaseSave);}
   private editorContext(): UIContext {
     const game=this.editorGame;
-    if (!this.ctrl.nextTheme) return createUIContext(game);
+
     const themed=this.ctrl.themedContext();
-    return themed.next ? createNextUIContext(game,themed.next.input,undefined,undefined,themed.next.root.recipe,themed.next.cache) : themed;
+    return themed.next ? createNextUIContext(game,themed.next.input,undefined,undefined,themed.next.root.recipe,themed.next.cache) : createUIContext(game);
   }
   private get editorGame() { return storySourceGame(this.ctrl.game, { ...this.state, authoringProjectIndex: this.projectionSession.authoringProjectIndex }); }
   private get advanced() { return editorLayout.state.mode === 'advanced'; }
@@ -1378,7 +1378,7 @@ export class StoryEditorController {
   }
   private closeThemeContentEdit(): void {
     const edit=this.state.themeContentEdit;if(!edit)return;this.ctrl.commands.themeContentEditor?.cancel(edit.session.sessionId);
-    this.ctrl.activeEditorTheme()?.previewContent();
+    this.ctrl.activeEditorTheme()?.previewDefinition();
     this.state.themeContentEdit=undefined; this.ctrl.refreshTheme();
   }
   private themeContentNumbersValid(value:unknown,path:string[]=[]):string|undefined {
@@ -1417,10 +1417,10 @@ export class StoryEditorController {
         const group=edit.session.target.kind==='color-group'?edit.draft as import('../../data-services/contracts/color').ColorGroupDef:undefined;
         const raw=group?{colorGroupId:group.id}:edit.draft as import('../../engine/types/theme').ThemeDef;
         this.ctrl.activeEditorTheme()?.previewDefinition(raw,group);
-        if(!this.ctrl.nextTheme)this.ctrl.activeEditorTheme()?.previewContent(this.ctrl.game.colorSystem.runtimeTheme());
+
         this.ctrl.refreshTheme();return;
       }
-      this.ctrl.activeEditorTheme()?.previewContent();
+      this.ctrl.activeEditorTheme()?.previewDefinition();
       this.state.themeContentEdit=undefined;this.state.notice='主题定义已保存到所选编辑态数据包。';this.ctrl.refreshTheme();this.requestRefresh();return;
     }
     const path=this.parsePropertyPath(target.dataset.themeContentPath);if(!path)return;
@@ -1521,7 +1521,7 @@ export class StoryEditorController {
         const controls=[...this.ctrl.root.querySelectorAll<HTMLElement>('[data-authoring-action="preview"]:not([disabled])')];
         (controls.find(control=>control.dataset.editorKey===scroll.launchKey)??controls[0])?.focus({preventScroll:true});
       },
-      visual:()=>this.ctrl.nextTheme?'next':'legacy',refresh:()=>this.requestRefresh(),
+      refresh:()=>this.requestRefresh(),
     };
   }
   private closeAuthoringPreview():void{this.previewSession.close();}

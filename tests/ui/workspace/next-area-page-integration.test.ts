@@ -33,7 +33,7 @@ function setup(locked=false,withTrip=false,configure?:(pack:typeof defaultDatapa
   ui.mount();
   ui.commands.stop();
   ui.render();
-  ui.requestThemePipeline(true);
+
   const route=()=>resolveAppRoute(ui.panelState);
   const query=<T extends HTMLElement=HTMLElement>(selector:string):T=>{
     const found=host.querySelector<T>(selector);
@@ -120,11 +120,10 @@ describe('Next area page actual mounted controller',()=>{
       const newTab=right().scrollTop;
       right().scrollTop=175;click('[data-next-area-right-tab="spot"]');const facilityTab=right().scrollTop;
       click('[data-next-area-right-tab="enh"]');const enhancementTab=right().scrollTop;
-      ui.requestThemePipeline(false);
-      expect(ui.gamePageRenderer).toBe('legacy');
-      ui.requestThemePipeline(true);
+      click('[data-next-hud-menu-toggle]');click('[data-next-hud-menu] [data-service="settings"]');
+      click('[data-next-game-hud] [data-service="game"]');
       expect(ui.gamePageRenderer).toBe('next');expect(route()).toEqual({kind:'area',areaId:main});
-      const legacyBack=detail().scrollTop, legacyTab=right().scrollTop;
+      const remountBack=detail().scrollTop, remountTab=right().scrollTop;
       detail().scrollTop=263;right().scrollTop=175;
       const old=host.querySelector('[data-next-area-page]'),prior=game.state.worldProgressId;
       // A real adopted game owner transition reuses the same content IDs but not the same scrolling state.
@@ -133,9 +132,9 @@ describe('Next area page actual mounted controller',()=>{
       game.storyService.resetPlayback();ui.render();
       expect(host.querySelector('[data-next-area-page]')).not.toBe(old);
       const newRunDetail=detail().scrollTop,newRunTab=right().scrollTop;
-      const actual={newFacility,printerBack,recruitBack,newTab,facilityTab,enhancementTab,legacyBack,legacyTab,newRunDetail,newRunTab};
+      const actual={newFacility,printerBack,recruitBack,newTab,facilityTab,enhancementTab,remountBack,remountTab,newRunDetail,newRunTab};
       console.info('PLAY_SCROLL_SAMPLE',JSON.stringify(actual));
-      expect(actual).toEqual({newFacility:0,printerBack:137,recruitBack:263,newTab:0,facilityTab:91,enhancementTab:175,legacyBack:263,legacyTab:175,newRunDetail:0,newRunTab:0});
+      expect(actual).toEqual({newFacility:0,printerBack:137,recruitBack:263,newTab:0,facilityTab:91,enhancementTab:175,remountBack:263,remountTab:175,newRunDetail:0,newRunTab:0});
     }finally{clean();}
   });
   it('defers only the visual scene, coalesces incoming facts, then projects the latest owner exactly once',()=>{
@@ -246,7 +245,7 @@ describe('Next area page actual mounted controller',()=>{
       click('[data-area-map-open="'+main+'"]');
       expect(route().kind).toBe('area-map');
       expect(ui.panelState.areaMapSession?.originAreaId).toBe(main);
-      expect(ui.gamePagePreference).toBe('next');
+      expect(ui.gamePageRenderer).toBe('next');
       expect(ui.gamePageRenderer).toBe('next');
       expect(query('[data-next-area-map-page]').querySelectorAll('.next-area-layout > .next-area-column')).toHaveLength(3);
       click('[data-area-map-action="close"]');
@@ -316,7 +315,7 @@ describe('Next area page actual mounted controller',()=>{
     game.inits.startNewGame('area-map-demo:init:demo');game.storyService.resetPlayback();
     const host=document.body.appendChild(document.createElement('main')),ui=new UIController(game,host);
     try{
-      ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
+      ui.mount();ui.commands.stop();ui.render();
       const origin='area-map-demo:area:a';
       ui.areaMaps.open(origin);
       const root=host.querySelector('[data-next-area-map-page]')!,view=root.querySelector('[data-area-map-viewport]')!;
@@ -345,15 +344,6 @@ describe('Next area page actual mounted controller',()=>{
       click('[data-area-map-action="close"]');
       expect(ui.panelState.areaMapSession).toBeUndefined();
     }finally{ui.destroy();game.dispose();host.remove();}
-  });
-  it('explicit Legacy uses the classic global enhancement selector and returns without migrating the preference',()=>{
-    const {ui,host,click,clean}=setup();
-    try{
-      ui.requestThemePipeline(false);ui.openGlobalEnhancementSelect();
-      expect(ui.gamePageRenderer).toBe('legacy');expect(host.querySelector('[data-next-selector-page]')).toBeNull();
-      expect(host.querySelector('[data-global-enh-select]')).not.toBeNull();click('[data-back-to-game]');
-      expect(ui.gamePagePreference).toBe('legacy');expect(host.querySelector('[data-selector-graph-viewport]')).toBeNull();
-    }finally{clean();}
   });
   it('keeps Play while switching enhancement, purchases once using the same formal quote and returns from manager/global selector',()=>{
     const {game,ui,host,route,query,click,page,clean}=setup();
@@ -691,7 +681,7 @@ it.each(['prepare','bind'] as const)('cannot accept a selector after its %s fail
   expect(ui.mountedSelector).toBeUndefined();
   expect(query('[data-next-area-page]')).toBeTruthy();
   if(failure==='prepare'){expect(query('[data-next-area-page]')).toBe(source);expect(ui.isSurfaceCurrent(token)).toBe(true);}
-  expect(ui.gamePagePreference).toBe('next');
+  expect(ui.gamePageRenderer).toBe('next');
   fail.mockRestore();
   ui.renderInitSelect();
   expect(ui.mountedSelector?.currentKind).toBe('init');
@@ -791,10 +781,7 @@ it('routes the HUD students to Next Contacts and omits duplicate Legacy tools',(
     click('[data-area-workspace-open]');
     expect(host.querySelector('.next-area-appearances')).toBeNull();
     click('[data-area-workspace-leave]');
-    ui.requestThemePipeline(false);
-    click('[data-column-action="tools:other"]');
-    expect(ui.gamePageRenderer).toBe('legacy');
-    ui.requestThemePipeline(true);
+    click('[data-next-area-right-tab="enh"]');
     expect(ui.gamePageRenderer).toBe('next');
     expect(ui.panelState.rightTab).toBe('enh');
   }finally{clean();}

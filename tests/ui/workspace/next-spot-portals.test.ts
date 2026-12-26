@@ -32,7 +32,7 @@ it('real Next payment portal retains origin while recruitment page uses facility
   try{
     game.init([pack]);game.inits.startNewGame('base:init:schale_office');game.storyService.resetPlayback();
     game.mutations.changeResource(credit,1000,'adjustment');game.mutations.setSpotLevel(spotId,1);
-    ui=new UIController(game,root);ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
+    ui=new UIController(game,root);ui.mount();ui.commands.stop();ui.render();
     const button=(region:string,action:string)=>root.querySelector<HTMLButtonElement>(region+' ['+action+'="'+spotId+'"]')!;
     const right='[data-next-area-right]',center='[data-next-area-center]';
     button(right,'data-next-spot-focus').click();

@@ -25,8 +25,7 @@ export interface AreaActionPort {
   enterWorkspaceRoute(route:Extract<WorkspaceRoute,{kind:'area'}>):boolean;
   returnFromAreaWorkspace():boolean;
   returnFromAreaWorkspaceForStory(owner:string|null):boolean;
-  /** Next accepts a character delivery into its actual contact conversation; Legacy retains its route. */
-  openDeliveryConversation(owner:string):boolean|undefined;
+  openDeliveryConversation(owner:string):boolean;
   render():void;
   deliverPendingRewardsBeforeStory():void;
   scheduleRender():void;
@@ -115,12 +114,10 @@ export function bindAreaActions(ctrl:AreaActionPort,scope:ParentNode=ctrl.root):
       }
       if(delivery.owner){
         const opened=ctrl.openDeliveryConversation(delivery.owner);
-        if(opened!==undefined){
-          ctrl.deliverPendingRewardsBeforeStory();
-          if(opened)ctrl.render();else ctrl.scheduleRender();
-          ctrl.forceToBottom();
-          return;
-        }
+        ctrl.deliverPendingRewardsBeforeStory();
+        if(opened)ctrl.render();else ctrl.scheduleRender();
+        ctrl.forceToBottom();
+        return;
       }
       ctrl.state.conversationVariantId = delivery.owner;
       ctrl.deliverPendingRewardsBeforeStory();

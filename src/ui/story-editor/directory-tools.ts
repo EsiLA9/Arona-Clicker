@@ -55,7 +55,7 @@ import { editorDirectoryContentOwner, sidebarInitIds } from './sidebar-tree';
 interface StoryDirectoryPorts{
   documents:StoryDocumentSession;authorFiles:AuthorFileActions;game:StoryEditorHost['game'];workbench:Pick<StoryEditorHost['workbench'],'session'|'authorFileView'>;
   browseInstances:StoryEditorHost['browseInstances'];modal:StoryEditorHost['modal'];toast:StoryEditorHost['toast'];popovers:StoryEditorHost['popovers'];root:HTMLElement;runtime():StoryEditorHost['workbenchContentRuntime'];
-  sourceKey():string;sourceProjection(source:ReturnType<typeof parseStoryExplorerSource> & {}):StoryExplorerProjection;context():UIContext;themedContext():UIContext;nextTheme():boolean;
+  sourceKey():string;sourceProjection(source:ReturnType<typeof parseStoryExplorerSource> & {}):StoryExplorerProjection;context():UIContext;themedContext():UIContext;
   dispatch(request:EditorResourceOpenRequest):boolean;openDirectory(resource:StoryDirectoryResourceRef):boolean;openDocument(target:StoryEditorTarget,source:string):boolean;
   render():void;refreshHistorical():void;refreshStory():void;storyOpen():boolean;writeBlocked():boolean;dialog:HTMLElement|undefined;closeDialog():void;
 }
@@ -391,7 +391,7 @@ export class StoryDirectoryTools{
       ? parseStoryExplorerSource(state.archiveTarget.sourceKey) : undefined;
     const archiveProjection = archiveSource ? this.port.sourceProjection(archiveSource) : sourceProjection;
     const sourceGame=storySourceGame(this.port.game,sourceProjection);
-    const input=this.port.nextTheme()?this.port.themedContext().next?.input:undefined;
+    const input=this.port.themedContext().next?.input;
     const ctx=input?createNextUIContext(sourceGame,input):createUIContext(sourceGame);
     const registry = ctx.game.registry;
     const directoryDrafts = [...new Map([...sourceProjection.drafts, ...archiveProjection.drafts].map(draft => [draft.draftId, draft])).values()];

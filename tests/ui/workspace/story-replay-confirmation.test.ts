@@ -17,7 +17,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup(owner: 'Hoshino' | null = null,next = false,sceneArea=area) {
+function setup(owner: 'Hoshino' | null = null,sceneArea=area) {
   vi.spyOn(console, 'debug').mockImplementation(() => {});
   const game = new GameInstance();
   const base = structuredClone(defaultDatapack);
@@ -48,7 +48,7 @@ function setup(owner: 'Hoshino' | null = null,next = false,sceneArea=area) {
     button!.click();
   };
   ctrl.mount();
-  if(next){ctrl.requestThemePipeline(true);cleanup.push(()=>localStorage.clear());}
+  cleanup.push(()=>localStorage.clear());
   ctrl.openStoryWorkspace();
   ctrl.render();
   click('[data-story-nav]', 'Test shelf');
@@ -123,19 +123,36 @@ it('routes an accepted character replay once to the exact conversation owner', (
   expect(root.querySelector('[data-chat-owner="Hoshino"][data-story-replay-id="' + replayId + '"]')).not.toBeNull();
 });
 
-it.each(['settings','inventory','atlas'] as const)('keeps the mounted Legacy Story when it refuses departure to %s',target=>{
+it('keeps the mounted Next Story when it refuses departure to inventory',()=>{
   const {ctrl,game,root,before,click}=setup();
   const original=root.firstElementChild,route=ctrl.committedWorkspaceRoute(),trail=ctrl.panelState.workspaceNavigation;
   const mayClose=vi.spyOn(ctrl.storyPage,'mayCloseWorkspace').mockReturnValue(false);
   const render=vi.spyOn(ctrl,'render'),activate=vi.spyOn(game.story,'activateOwner');
-  if(target==='atlas')ctrl.topbarActionHost().openWorldLines();
-  else ctrl.topbarActionHost().navigate(target);
+  ctrl.topbarActionHost().navigate('inventory');
   expect(mayClose).toHaveBeenCalledTimes(1);
   expect(ctrl.committedWorkspaceRoute()).toEqual(route);
   expect(ctrl.panelState.workspaceNavigation).toBe(trail);
   expect(ctrl.panelState.workspace).toBe(before);
   expect(root.firstElementChild).toBe(original);
   expect(render).not.toHaveBeenCalled();expect(activate).not.toHaveBeenCalled();
+  click('.story-gate-cancel');
+  expect(root.querySelector('[data-story-gate]')).toBeNull();
+});
+
+it('temporarily visits Next settings and returns to the actual story confirmation',()=>{
+  const {ctrl,root,before,click}=setup();
+  const route=ctrl.committedWorkspaceRoute(),gate=ctrl.panelState.storyGate;
+  // Atlas entry belongs only to the area root. Settings is a temporary
+  // service visit; unlike inventory it need not close the source story.
+  expect(root.querySelector('[data-topbar-action="world-lines"]')).toBeNull();
+  ctrl.topbarActionHost().navigate('settings');
+  expect(ctrl.committedWorkspaceRoute()).toEqual({kind:'service',page:'settings'});
+  expect(root.querySelector('[data-next-settings-page]')).toBeTruthy();
+  ctrl.topbarActionHost().navigate('game');
+  expect(ctrl.committedWorkspaceRoute()).toEqual(route);
+  expect(ctrl.panelState.workspace).toBe(before);
+  expect(ctrl.panelState.storyGate).toBe(gate);
+  expect(root.querySelector('[data-story-gate]')).toBeTruthy();
   click('.story-gate-cancel');
   expect(root.querySelector('[data-story-gate]')).toBeNull();
 });
@@ -166,14 +183,14 @@ it('retires a still-live replay when re-entering the same in-memory run',async()
   expect(ctrl.panelState.storyReplay).toBeUndefined();
 });
 
-it('opens the dedicated Legacy bag once without mounting an intermediate return page',()=>{
+it('opens the Next HUD bag once without mounting an intermediate return page',()=>{
   const {ctrl,root}=setup();
-  const mayClose=vi.spyOn(ctrl.storyPage,'mayCloseWorkspace'),render=vi.spyOn(ctrl,'render');
-  // Mount the same dedicated inventory control as the Legacy side panel.
-  const button=document.createElement('button');button.dataset.openInventory='';root.append(button);
-  ctrl.inventoryPage.bindLegacy(root);button.click();
-  expect(mayClose).toHaveBeenCalledTimes(1);expect(render).toHaveBeenCalledTimes(1);
+  const mayClose=vi.spyOn(ctrl.storyPage,'mayCloseWorkspace');
+  const button=root.querySelector<HTMLButtonElement>('[data-next-game-hud] [data-service="inventory"]');
+  expect(button).not.toBeNull();button!.click();
+  expect(mayClose).toHaveBeenCalledTimes(1);
   expect(ctrl.committedWorkspaceRoute()).toEqual({kind:'service',page:'inventory'});
+  expect(root.querySelector('[data-next-inventory-page]')).not.toBeNull();
 });
 
 it('0874 actual Base Shiroko card stays Next for a formal area story channel',()=>{
@@ -184,7 +201,7 @@ it('0874 actual Base Shiroko card stays Next for a formal area story channel',()
   game.mutations.acquireCharacter('Shiroko','story');
   const root=document.body.appendChild(document.createElement('main')),ctrl=new UIController(game,root);
   cleanup.push(()=>{ctrl.destroy();game.dispose();root.remove();localStorage.clear();});
-  ctrl.mount();ctrl.commands.stop();ctrl.render();ctrl.requestThemePipeline(true);
+  ctrl.mount();ctrl.commands.stop();ctrl.render();
   const click=(selector:string)=>{
     const element=root.querySelector<HTMLElement>(selector);
     expect(element,selector).not.toBeNull();element!.click();
@@ -213,14 +230,14 @@ it('0874 actual Base Shiroko card stays Next for a formal area story channel',()
   expect(replay).toMatchObject({entryId:'base:activestory:shiroko_drink',owner:null,isReplay:false});
   expect(replay?.replayId).toBeTruthy();
   expect(game.story.getReplayPlaybackView(replay!.replayId!)?.runId).toBe(replay?.runId);
-  console.info('0872 CARD BASELINE',JSON.stringify({preference:ctrl.gamePagePreference,renderer:ctrl.gamePageRenderer,route:ctrl.panelState.workspaceNavigation?.current,channel:replay?.replayId,run:replay?.runId,owner:replay?.owner,formal:replay?.isReplay===false,area:game.getView().currentAreaId,pane:!!root.querySelector('[data-story-replay-id="'+replay!.replayId+'"]')}));
-  expect(ctrl.gamePagePreference).toBe('next');
+  console.info('0872 CARD BASELINE',JSON.stringify({renderer:ctrl.gamePageRenderer,route:ctrl.panelState.workspaceNavigation?.current,channel:replay?.replayId,run:replay?.runId,owner:replay?.owner,formal:replay?.isReplay===false,area:game.getView().currentAreaId,pane:!!root.querySelector('[data-story-replay-id="'+replay!.replayId+'"]')}));
+
   expect(ctrl.gamePageRenderer).toBe('next');
   expect(root.querySelector('[data-story-replay-id="'+replay!.replayId+'"]')).not.toBeNull();
 });
 it.each([null,'Hoshino'] as const)('0873/0875 accepted independent replay for owner %s stays Next',owner=>{
-  const {ctrl,game,root,click}=setup(owner,true);
-  expect(ctrl.gamePagePreference).toBe('next');
+  const {ctrl,game,root,click}=setup(owner);
+
   expect(ctrl.gamePageRenderer).toBe('next'); // Story directory is now an actual native page.
   click('[data-story-gate-confirm]');ctrl.flushUIUpdates();ctrl.render();
   const replay=ctrl.panelState.storyReplay!;
@@ -228,12 +245,12 @@ it.each([null,'Hoshino'] as const)('0873/0875 accepted independent replay for ow
   expect(replay.owner).toBe(owner);
   expect(game.story.getReplayPlaybackView(replay.replayId!)?.runId).toBe(replay.runId);
   expect(root.querySelector('[data-chat-owner="'+(owner??'')+'"][data-story-replay-id="'+replay.replayId+'"]')).not.toBeNull();
-  console.info('0872 REPLAY BASELINE',JSON.stringify({owner,preference:ctrl.gamePagePreference,renderer:ctrl.gamePageRenderer,route:ctrl.panelState.workspaceNavigation?.current,channel:replay.replayId,run:replay.runId}));
+  console.info('0872 REPLAY BASELINE',JSON.stringify({owner,renderer:ctrl.gamePageRenderer,route:ctrl.panelState.workspaceNavigation?.current,channel:replay.replayId,run:replay.runId}));
   expect(ctrl.gamePageRenderer).toBe('next');
 });
 it('projects a real replay in a different Area without travelling or exposing ordinary actions',()=>{
   const sceneArea='base:area:schale_library';
-  const {ctrl,game,root,click}=setup(null,true,sceneArea);
+  const {ctrl,game,root,click}=setup(null,sceneArea);
   const physical=game.getView().currentAreaId;
   expect(physical).not.toBe(sceneArea);
   click('[data-story-gate-confirm]');ctrl.flushUIUpdates();ctrl.render();

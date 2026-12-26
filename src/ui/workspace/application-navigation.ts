@@ -7,27 +7,24 @@ import type {PanelState} from './panel-state';
 import type {WorkspaceReturnContext,WorkspaceState} from './workspace-state';
 import type {SelectorNodeKind,SelectorMountIdentity} from '../navigation/selector-contracts';
 import type {UISurfaceRuntime} from '../update/ui-surface';
-import type {ResolvedTheme} from '../../engine/core/theme-runtime';
-import type {GamePagePreference} from './game-page-contracts';
 import type {SystemNavigation} from '../pages/system-navigation';
 interface ApplicationNavigationPort{
   state:PanelState; root():HTMLElement;owner():string;surface:Pick<UISurfaceRuntime,'checkpoint'|'restore'>;
-  selector():SelectorMountIdentity|undefined; selectorTheme():ResolvedTheme|undefined;
-  theme():ResolvedTheme|undefined; setTheme(theme:ResolvedTheme|undefined):void;nextTheme():boolean;renderer():GamePagePreference|undefined;
+  selector():SelectorMountIdentity|undefined;
   editor:{session():EditorWorkbench['session'];captureScroll():void;stage():void;cancel():void;commit():void;report(error:unknown):void;mayLeave():boolean;end(restore?:boolean,returnHandled?:boolean):void;returnActions():EditorReturnActions};
   gacha:{returnSource():NextReturnSource|undefined;restoreSource(source:NextReturnSource|undefined):void;clearReturn():void;clearVisit():void};
   system:Pick<SystemNavigation,'clear'|'abort'>;
   area:{stageClose():undefined|(()=>void)};gameplay:{stageRelease():void};story:{stageCompletedReplay():void};
   departure:{mayClose(workspace:WorkspaceState):boolean;stageClose(workspace:WorkspaceState,after:(action:()=>void)=>void):void};
   popTheme(id:string):void;activateStory(owner:string|null):void;
-  currentArea():string|null|undefined;refreshTheme():void;render():void;report(message:string,kind:'error'):void;
+  currentArea():string|null|undefined;render():void;report(message:string,kind:'error'):void;
 }
 /** Owns the single navigation attempt including recovery and accepted source.
  * Page-specific departure effects are supplied by the owners. */
 export class ApplicationNavigation {
   constructor(private readonly port:ApplicationNavigationPort){}
   private readonly navigationCommit=new NavigationCommit<{
-    editor:boolean;restore:boolean;theme:ResolvedTheme|undefined;
+    editor:boolean;restore:boolean;
     sourceRoot:Element|null;surface:ReturnType<UISurfaceRuntime['checkpoint']>;
     sourceSelector?:SelectorMountIdentity;gachaReturn:NextReturnSource|undefined;
   }>();
@@ -43,8 +40,9 @@ export class ApplicationNavigation {
     if(this.pendingNavigation&&this.pendingNavigation.owner!==this.port.owner())this.discardObsoleteNavigation();
     if(this.pendingNavigation)return;
     const session=this.port.editor.session();
+    const selected=this.port.selector();
     const pending=this.navigationCommit.begin(this.port.state,this.port.owner(),{
-      editor:!!session,restore:restoreEditor,theme:this.port.theme(),sourceRoot:this.port.root().firstElementChild,surface:this.port.surface.checkpoint(),sourceSelector:this.port.selector(),gachaReturn:this.port.gacha.returnSource(),
+      editor:!!session,restore:restoreEditor,sourceRoot:this.port.root().firstElementChild,surface:this.port.surface.checkpoint(),sourceSelector:selected?{...selected,selection:selected.selection?{...selected.selection}:null}:undefined,gachaReturn:this.port.gacha.returnSource(),
     });
     if(!session)return;
     this.port.editor.captureScroll();
@@ -82,7 +80,6 @@ export class ApplicationNavigation {
   cancelNavigation(): boolean {
     const pending=this.navigationCommit.cancel(this.port.state);
     if(!pending)return false;
-    this.port.setTheme(pending.details.theme);
     this.port.gacha.restoreSource(pending.details.gachaReturn);
     if(pending.details.sourceRoot&&this.port.root().contains(pending.details.sourceRoot))this.port.surface.restore(pending.details.surface);
     if(pending.details.editor)this.port.editor.cancel();
@@ -104,7 +101,6 @@ export class ApplicationNavigation {
 
   setWorkspaceRouteMirror(route: WorkspaceRoute): void {
     this.port.state.service = route.kind === 'service' ? route.page : 'game';
-    if (route.kind !== 'service') this.port.setTheme(undefined);
   }
 
   navigateToService(service: NonNullable<PanelState['service']>, activateStorySpace = true): boolean {
@@ -130,8 +126,7 @@ export class ApplicationNavigation {
     const route = routeFromLegacyState({ service, workspace: null });
     this.port.state.workspace = undefined;
     this.port.story.stageCompletedReplay();
-    if (service === 'game') this.port.setTheme(undefined);
-    else if (!this.port.nextTheme() && this.port.selector()) this.port.setTheme(this.port.selectorTheme());
+    if(service==='game'){this.port.state.conversationVariantId=null;this.port.state.centerTab='chat';if(this.port.state.rightTab!=='enh')this.port.state.rightTab='spot';}
     this.port.state.nextAreaSpotId=undefined;
     this.port.state.nextAreaEnhancementId=undefined;
     this.port.state.service = service;
@@ -212,7 +207,6 @@ export class ApplicationNavigation {
     const targetRoute=currentWorkspaceRoute(this.port.state);
     this.setTarget(targetRoute);
     if (targetRoute.kind === 'game' || targetRoute.kind === 'contacts' || targetRoute.kind==='area') {const owner=this.port.state.conversationVariantId;this.afterNavigationMount(()=>this.port.activateStory(owner));}
-    if(this.port.renderer()!=='next')this.port.refreshTheme();
     this.port.render();
   }
 

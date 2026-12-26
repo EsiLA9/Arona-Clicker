@@ -1,7 +1,6 @@
 import {NextPlayMotion,defaultRippleOrigin} from './next-play-motion';
-import type {GamePagePreference} from './game-page-contracts';
 interface ScreenTransitionPort{
-  root():HTMLElement;alive():boolean;modalOpen():boolean;preference():GamePagePreference;owner():string;intent():number|undefined;render():void;
+  root():HTMLElement;alive():boolean;modalOpen():boolean;owner():string;intent():number|undefined;render():void;
 }
 /** Owns only transient cross-page visual motion; the navigation commit remains
  * the authority for which target can become interactive. */
@@ -32,7 +31,7 @@ projectNextNavigation(project:()=>void):boolean {
     // Callers already established an actual navigation (not a refresh). Keep
     // the Next→Next boundary even when navigation was programmatic.
     const source=root.matches(pageSelector)?root:root.querySelector<HTMLElement>(pageSelector);
-    if(!source?.isConnected||this.port.preference()!=='next'||!this.port.alive()||this.port.modalOpen())return false;
+    if(!source?.isConnected||!this.port.alive()||this.port.modalOpen())return false;
     const origin=pointer?.source===source?pointer:defaultRippleOrigin(root);
     const motion=this.screenMotion??=new NextPlayMotion(root);
     const owner=this.port.owner(), intent=this.port.intent();
@@ -44,7 +43,7 @@ projectNextNavigation(project:()=>void):boolean {
         return;
       }
       project();
-    },()=>this.port.alive()&&owner===this.port.owner()&&this.port.preference()==='next'&&this.port.root().isConnected);
+    },()=>this.port.alive()&&owner===this.port.owner()&&this.port.root().isConnected);
   }
 
 private screenMotion?:NextPlayMotion;

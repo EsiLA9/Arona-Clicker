@@ -13,7 +13,6 @@ const palette=(primary:string,dark=false):ThemeDef=>{
     text:dark?'#f4f7fb':'#253a3c',muted:dark?'#9baab8':'#576f72',active:dark?'#3f6c74':'#d9f2e5'};
   return {roleColors:Object.fromEntries(Object.entries(colors).map(([role,hex])=>[role,{kind:'literal',hex}]))};
 };
-const key='acprogram.editor-color-pipeline.v1';
 const rootVars=(ctrl:ReturnType<typeof app>['controller'])=>ctrl.themeSession.receipt(document.documentElement)?.plan?.vars;
 function contrast(vars:Readonly<Record<string,string>>,bg:string,ink:string){
   expect(contrastRatio(vars[bg],vars[ink]),bg+' / '+ink).toBeGreaterThanOrEqual(4.49);
@@ -28,7 +27,7 @@ const snapshots=async(name:string,root:HTMLElement,vars:Readonly<Record<string,s
 it('defaults to a fixed-geometry Next editor color scope and reuses the actual game palette for paper, field and canvas; editor changes do not change gameplay',async()=>{
   const h=app(),{controller:ctrl,root,game}=h;
   try{
-    const playerBefore=structuredClone(game.state.activeTheme),preference=ctrl.gamePagePreference;
+    const playerBefore=structuredClone(game.state.activeTheme);
     ctrl.editor.openStoryEditor(true);ctrl.render();
     expect(ctrl.nextTheme).toBe(true);
     expect(document.documentElement.hasAttribute('data-editor-next-colors')).toBe(true);
@@ -50,7 +49,7 @@ it('defaults to a fixed-geometry Next editor color scope and reuses the actual g
       for(const suffix of ['','-hover','-active','-disabled'])contrast(vars,'--ui-button-bg'+suffix,'--ui-button-text'+suffix);
       expect(root.querySelector('.editor-workspace')).toBe(wb);expect(wb.querySelector('[data-editor-workspace-ribbon]')).toBe(ribbon);
       expect(wb.querySelectorAll('[data-next-paint]')).toHaveLength(0);
-      expect(game.state.activeTheme).toEqual(playerBefore);expect(ctrl.gamePagePreference).toBe(preference);
+      expect(game.state.activeTheme).toEqual(playerBefore);
       await snapshots(name,root,vars);
       return vars;
     };
@@ -79,23 +78,17 @@ it('defaults to a fixed-geometry Next editor color scope and reuses the actual g
   expect(nextThemeSheetMetrics(document).views).toBe(0);
 });
 
-it('editor Next/Legacy preference is independent, remembered, and switching back restores the selected raw theme',()=>{
+it('remembers an independently selected editor theme across closed and reopened workbenches',()=>{
   let h=app();
   try{
-    const {controller:ctrl,root}=h;const gamePreference=ctrl.gamePagePreference;
+    const {controller:ctrl,root}=h;
     ctrl.editor.openStoryEditor(true);ctrl.render();
     ctrl.activeEditorTheme()!.applyEditorTheme({kind:'scene',theme:palette('#784bad'),label:'violet'});ctrl.refreshTheme();
-    ctrl.requestThemePipeline(false);
-    expect(localStorage.getItem(key)).toBe('legacy');expect(ctrl.nextTheme).toBe(false);
-    expect(document.documentElement.hasAttribute('data-editor-next-colors')).toBe(false);
-    expect(ctrl.gamePagePreference).toBe(gamePreference);expect(root.querySelector('.editor-workspace')).toBeTruthy();
+    expect(root.querySelector('.editor-workspace')).toBeTruthy();
     ctrl.closeEditorWorkspace();ctrl.render();ctrl.editor.openStoryEditor(true);ctrl.render();
-    expect(ctrl.nextTheme).toBe(false);
+    expect(ctrl.nextTheme).toBe(true);
     expect(ctrl.activeEditorTheme()!.label).toBe('violet');
-    ctrl.requestThemePipeline(true);
     expect(rootVars(ctrl)?.['--ac-primary']).toBe(css(literal('#784bad')));
-    expect(localStorage.getItem(key)).toBe('next');
-    expect(ctrl.gamePagePreference).toBe(gamePreference);
   }finally{h.controller.destroy();h.root.remove();h.game.dispose();}
   h=app();
   try{

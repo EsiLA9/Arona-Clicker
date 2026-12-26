@@ -40,7 +40,6 @@
 @import './next-datapack-page.css';
 @import './next-saves-page.css';
 
-.game-page-fallback{white-space:nowrap;font-size:.72rem;opacity:.78}
 
 /* A direct/cold workspace navigation can mount before its lazy surface arrives. */
 [data-trip-style-loading] > .trip-layout{display:none}

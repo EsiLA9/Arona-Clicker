@@ -32,7 +32,7 @@ export interface StoryPreviewHost {
   closeEditorSurfaces():void;
   captureScroll():Record<'left'|'center'|'right',number>;
   restoreReturn(scroll:ReturnScroll):void;
-  visual(): 'next'|'legacy';
+
   refresh():void;
 }
 
@@ -156,7 +156,7 @@ export class StoryPreviewSession {
     const preview=this.preview;
     if(!preview)return;
     if(!this.host.isOpen()){this.close();return;}
-    const state=this.host.state(),playback=preview.getView(),story=preview.getStory(),projection=preview.getProjection(this.host.visual());
+    const state=this.host.state(),playback=preview.getView(),story=preview.getStory(),projection=preview.getProjection('next');
     const decisions=preview.getDecisions(),send=preview.getSendState();
     const signature=JSON.stringify([playback?.replayId,playback?.revision,playback?.phase,playback?.banner?.title,story,projection,send,
       decisions.pending?.id,decisions.history.length,decisions.route.length,decisions.message,error]);

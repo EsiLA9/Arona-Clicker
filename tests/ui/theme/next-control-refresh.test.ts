@@ -67,7 +67,7 @@ describe('dependency-local patch and session rollback',()=>{
     undo.restore();change.host.removeAttribute('disabled');
     expect(f.solve().find(b=>b.host===change.host)?.surface).toBe(previous);
   });
-  it('handoff suspension failure restores active session and listeners, and can retry',()=>{
+  it('session release failure restores active session and listeners, and can retry',()=>{
     const root=document.createElement('main');document.body.append(root);
     const restoreTool=vi.fn();
     let source='old';
@@ -77,14 +77,13 @@ describe('dependency-local patch and session rollback',()=>{
     const internal=session as unknown as {active:boolean;listen:()=>void;observer?:MutationObserver;events?:AbortController};
     internal.active=true;internal.listen();
     document.documentElement.setAttribute('data-theme-next','');
-    vi.spyOn(session.writer,'suspend').mockImplementationOnce(()=>{throw Error('release failed')});
+    vi.spyOn(session.writer,'reset').mockImplementationOnce(()=>{throw Error('release failed')});
     try{
-      const legacy=vi.fn();
-      expect(()=>session.handToLegacy(legacy)).toThrow('release failed');
-      expect(legacy).not.toHaveBeenCalled();expect(internal.active).toBe(true);
+      expect(()=>session.stop()).toThrow('release failed');
+      expect(internal.active).toBe(true);
       expect(internal.observer).toBeDefined();expect(internal.events?.signal.aborted).toBe(false);
       expect(document.documentElement.hasAttribute('data-theme-next')).toBe(true);expect(restoreTool).toHaveBeenCalledOnce();
-      session.handToLegacy(legacy);expect(legacy).toHaveBeenCalledOnce();expect(internal.active).toBe(false);
+      session.stop();expect(internal.active).toBe(false);
     }finally{session.dispose();root.remove();document.documentElement.removeAttribute('data-theme-next');}
   });
 });

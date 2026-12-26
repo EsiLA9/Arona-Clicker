@@ -19,10 +19,8 @@ export interface InventoryActionPort {
   isCurrent(token:UISurfaceToken):boolean;
   worldGeneration():string;
   mounted():boolean;
-  openInventory():void;
   toast(text:string,level?:ToastLevel):void;
   render():void;
-  refreshItemColumn(button:HTMLElement):void;
 }
 import { bindNextInventoryPositions } from '../components/inventory/next-inventory-page';
 import { deriveInventoryRows, type InventoryWorkspaceState } from '../utilities/inventory-view';
@@ -77,7 +75,7 @@ function reorderInventoryItem(ctrl: InventoryActionPort, fromId: string, toId: s
   ctrl.render();
 }
 
-/** One formal consumable transaction, invoked by either authorized UI path. */
+/** One formal consumable transaction, invoked by the confirmed inventory action. */
 function executeInventoryUse(ctrl:InventoryActionPort,itemId:string):void {
   const result=ctrl.useItem(itemId);
   if(result.status==='committed'){
@@ -163,142 +161,4 @@ export function bindNextInventoryPage(ctrl:InventoryActionPort,root:HTMLElement,
   const positions=bindNextInventoryPositions(root,inventoryWorkspace(ctrl),owner);
   const dispose=bindNextInventoryActions(ctrl,root);
   return ()=>{positions();dispose();};
-}
-function bindInventoryWorkspaceActions(ctrl: InventoryActionPort, scope: ParentNode): void {
-  if(ctrl.mounted())return;
-  scope.querySelector('[data-open-inventory]')?.addEventListener('click', () => {
-    ctrl.openInventory();
-  });
-
-  scope.querySelectorAll<HTMLButtonElement>('[data-inventory-type]').forEach(button => {
-    button.addEventListener('click', () => {
-      inventoryWorkspace(ctrl).typeFilter = (button.dataset.inventoryType ?? 'all') as InventoryWorkspaceState['typeFilter'];
-      inventoryWorkspace(ctrl).selectedItemId = null;
-      ctrl.render();
-    });
-  });
-  scope.querySelector<HTMLSelectElement>('[data-inventory-rarity]')?.addEventListener('change', event => {
-    inventoryWorkspace(ctrl).rarityFilter = (event.currentTarget as HTMLSelectElement).value as InventoryWorkspaceState['rarityFilter'];
-    inventoryWorkspace(ctrl).selectedItemId = null;
-    ctrl.render();
-  });
-  scope.querySelector<HTMLSelectElement>('[data-inventory-usability]')?.addEventListener('change', event => {
-    inventoryWorkspace(ctrl).usabilityFilter = (event.currentTarget as HTMLSelectElement).value as InventoryWorkspaceState['usabilityFilter'];
-    inventoryWorkspace(ctrl).selectedItemId = null;
-    ctrl.render();
-  });
-  scope.querySelector<HTMLInputElement>('[data-inventory-owned-only]')?.addEventListener('change', event => {
-    inventoryWorkspace(ctrl).ownedOnly = (event.currentTarget as HTMLInputElement).checked;
-    inventoryWorkspace(ctrl).selectedItemId = null;
-    ctrl.render();
-  });
-  scope.querySelector<HTMLInputElement>('[data-inventory-query]')?.addEventListener('input', event => {
-    const input = event.currentTarget as HTMLInputElement;
-    inventoryWorkspace(ctrl).query = input.value;
-    inventoryWorkspace(ctrl).selectedItemId = null;
-    const cursor = input.selectionStart ?? input.value.length;
-    ctrl.render();
-    const next = ctrl.root.querySelector<HTMLInputElement>('[data-inventory-query]');
-    next?.focus();
-    next?.setSelectionRange(cursor, cursor);
-  });
-  scope.querySelector('[data-inventory-clear]')?.addEventListener('click', () => {
-    const state = inventoryWorkspace(ctrl);
-    state.typeFilter = 'all';
-    state.rarityFilter = 'all';
-    state.usabilityFilter = 'all';
-    state.ownedOnly = true;
-    state.query = '';
-    state.selectedItemId = null;
-    ctrl.render();
-  });
-  scope.querySelector<HTMLSelectElement>('[data-inventory-sort]')?.addEventListener('change', event => {
-    inventoryWorkspace(ctrl).sortMode = (event.currentTarget as HTMLSelectElement).value as InventoryWorkspaceState['sortMode'];
-    ctrl.render();
-  });
-  scope.querySelector('[data-inventory-sort-direction]')?.addEventListener('click', () => {
-    const state = inventoryWorkspace(ctrl);
-    state.sortDirection = state.sortDirection === 'asc' ? 'desc' : 'asc';
-    ctrl.render();
-  });
-  scope.querySelector('[data-inventory-reset-order]')?.addEventListener('click', () => {
-    const state = inventoryWorkspace(ctrl);
-    state.customOrder = [];
-    state.sortMode = 'custom';
-    state.sortDirection = 'asc';
-    ctrl.render();
-  });
-  scope.querySelectorAll<HTMLButtonElement>('[data-inventory-select]').forEach(button => {
-    button.addEventListener('click', () => {
-      inventoryWorkspace(ctrl).selectedItemId = button.dataset.inventorySelect ?? null;
-      ctrl.render();
-    });
-  });
-  scope.querySelectorAll<HTMLButtonElement>('[data-inventory-use]').forEach(button => {
-    button.addEventListener('click', () => {
-      const itemId = button.dataset.inventoryUse;
-      if (!itemId) return;
-      const result = ctrl.useItem(itemId);
-      if (result.status === 'committed') {
-        const item = ctrl.items().get(itemId);
-        ctrl.toast(`已使用 <b>${item?.name ?? itemId}</b>${result.notificationWarnings.length ? '；部分表现未显示' : ''}`, 'success');
-      } else {
-        ctrl.toast(result.status === 'indeterminate' ? '无法确认使用结果，请重新打开游戏核对。'
-          : `使用失败：${itemUseErrorText[result.reason] ?? result.reason}`, 'error');
-      }
-      ctrl.render();
-    });
-  });
-  scope.querySelectorAll<HTMLButtonElement>('[data-inventory-move]').forEach(button => {
-    button.addEventListener('click', () => {
-      const itemId = button.closest<HTMLElement>('[data-inventory-item-id]')?.dataset.inventoryItemId;
-      const direction = button.dataset.inventoryMove as 'up' | 'down' | undefined;
-      if (itemId && direction) moveInventoryItem(ctrl, itemId, direction);
-    });
-  });
-  let draggingId: string | null = null;
-  scope.querySelectorAll<HTMLElement>('[data-inventory-item-id]').forEach(row => {
-    row.addEventListener('dragstart', event => {
-      if (inventoryWorkspace(ctrl).sortMode !== 'custom') return;
-      draggingId = row.dataset.inventoryItemId ?? null;
-      if (draggingId && event instanceof DragEvent && event.dataTransfer) event.dataTransfer.setData('text/plain', draggingId);
-      row.classList.add('is-dragging');
-    });
-    row.addEventListener('dragend', () => {
-      draggingId = null;
-      row.classList.remove('is-dragging');
-    });
-    row.addEventListener('dragover', event => {
-      if (!draggingId || inventoryWorkspace(ctrl).sortMode !== 'custom') return;
-      event.preventDefault();
-      row.classList.add('is-drop-target');
-    });
-    row.addEventListener('dragleave', () => row.classList.remove('is-drop-target'));
-    row.addEventListener('drop', event => {
-      event.preventDefault();
-      row.classList.remove('is-drop-target');
-      const fromId = draggingId ?? (event instanceof DragEvent ? event.dataTransfer?.getData('text/plain') : null);
-      const toId = row.dataset.inventoryItemId;
-      draggingId = null;
-      if (fromId && toId) reorderInventoryItem(ctrl, fromId, toId);
-    });
-  });
-}
-
-export function bindInventoryActions(ctrl: InventoryActionPort, scope: ParentNode = ctrl.root): void {
-  bindInventoryWorkspaceActions(ctrl, scope);
-  scope.querySelectorAll<HTMLButtonElement>('[data-use-item]').forEach(button => {
-    button.addEventListener('click', () => {
-      const itemId = button.dataset.useItem!;
-      const result = ctrl.useItem(itemId);
-      if (result.status === 'committed') {
-        const item = ctrl.items().get(itemId);
-        ctrl.toast(`已使用 <b>${item?.name ?? itemId}</b>${result.notificationWarnings.length ? '；部分表现未显示' : ''}`, 'success');
-      } else {
-        ctrl.toast(result.status === 'indeterminate' ? '无法确认使用结果，请重新打开游戏核对。'
-          : `使用失败：${itemUseErrorText[result.reason] ?? result.reason}`, 'error');
-      }
-      ctrl.refreshItemColumn(button);
-    });
-  });
 }

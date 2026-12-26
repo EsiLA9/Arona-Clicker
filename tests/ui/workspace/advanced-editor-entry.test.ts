@@ -5,7 +5,7 @@ import { UIController } from '../../../src/ui/controller/controller';
 import { EditorLayoutService, editorLayout } from '../../../src/ui/workspace/editor-workspace';
 import '../../../src/ui/runtime/service-definitions';
 
-it('restores the advanced workbench from both game renderers rather than offering separate editors', () => {
+it('restores the advanced workbench from the Next settings page', () => {
   const previousMode = editorLayout.state.mode;
   const previousStorage = new Map(Object.entries(localStorage));
   localStorage.clear();
@@ -20,7 +20,9 @@ it('restores the advanced workbench from both game renderers rather than offerin
   const mute = vi.spyOn(console, 'debug').mockImplementation(() => {});
   try {
     ui.mount();
-    ui.requestThemePipeline(false);
+    ui.navigateToService('settings');
+    ui.render();
+    expect(root.querySelector('[data-next-settings-page]')).not.toBeNull();
     const oldEntries = '#story-editor-launch, #world-editor-launch, #runtime-editor-launch';
     const launch = () => {
       expect(root.querySelector(oldEntries)).toBeNull();
@@ -42,7 +44,7 @@ it('restores the advanced workbench from both game renderers rather than offerin
     ui.closeEditorWorkspace();
     expect(ui.editor.workbench.isOpen).toBe(false);
 
-    ui.requestThemePipeline(true);
+
     ui.navigateToService('settings');
     ui.render();
     expect(root.querySelector('[data-next-settings-page]')).not.toBeNull();

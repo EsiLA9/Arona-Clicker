@@ -47,144 +47,106 @@ function click(scope: ParentNode, selector: string) {
   button!.click();
 }
 
-it('shows current and lifetime values separately via the topbar Collection and remembers the tracker when returning', async () => {
-  const fixture = setup();
-  const {game,commands} = fixture;
+function openCollection(ui:UIController):HTMLElement {
+  ui.navigateToService('records');
+  ui.render();
+  const page=ui.root.querySelector<HTMLElement>('[data-game-page="records"]')!;
+  expect(page).toBeTruthy();
+  click(page,'[data-next-records-part="left"] [data-next-records-category="characters"]');
+  return page;
+}
+function selectRole(page:HTMLElement,game:GameInstance) {
+  const id=game.registry.characterVariants.get(first)!.proto;
+  click(page,`[data-next-records-select="${id}"]`);
+}
+const selectVariant=(page:HTMLElement,id:string)=>click(page,`[data-next-records-variant="${id}"]`);
+const right=(page:HTMLElement)=>page.querySelector<HTMLElement>('[data-next-records-part="right"]')!;
+
+it('shows current and lifetime values separately in Next Records and remembers the selected form', async () => {
+  const fixture=setup();
+  const {game,commands}=fixture;
   try {
     game.mutations.acquireCharacter(first,'story');
     game.mutations.acquireCharacter(second,'story');
     commands.addExp(first,110);
-    const ui = fixture.mount();
-    ui.navigateToService('records');
-    ui.render();
-    click(ui.root,'#collection-modal');
-    const dialog = document.querySelector<HTMLElement>('.app-modal.is-open')!;
-    click(dialog,'[data-collection-tab="characters"]');
-    click(dialog,'[data-collection-character]');
-    click(dialog,'[data-collection-variant="Hoshino"]');
-    expect(dialog.querySelector('[data-character-current-level]')?.textContent).toBe('Lv.2');
-    expect(dialog.querySelector('[data-character-peak-level]')?.textContent).toBe('Lv.2');
-    click(dialog,'[data-collection-variant="HoshinoSwimsuit"]');
-    expect(dialog.querySelector('[data-character-peak-level]')?.textContent).toBe('Lv.1');
-    click(dialog,'[data-collection-back]');
-    click(dialog,'[data-collection-character]');
-    expect(dialog.querySelector('[aria-pressed="true"][data-collection-variant]')?.getAttribute('data-collection-variant')).toBe(second);
-    expect(dialog.innerHTML).not.toContain(secret);
+    const ui=fixture.mount();
+    let page=openCollection(ui);
+    selectRole(page,game);
+    selectVariant(page,first);
+    expect(right(page).querySelector('[data-character-current-level]')?.textContent).toBe('Lv.2');
+    expect(right(page).querySelector('[data-character-peak-level]')?.textContent).toBe('Lv.2');
+    selectVariant(page,second);
+    expect(right(page).querySelector('[data-character-peak-level]')?.textContent).toBe('Lv.1');
+    click(page,'[data-next-records-category="stories"]');
+    click(page,'[data-next-records-category="characters"]');
+    expect(right(page).querySelector('[aria-pressed="true"][data-next-records-variant]')?.getAttribute('data-next-records-variant')).toBe(second);
+    expect(page.innerHTML).not.toContain(secret);
     expect(commands.setEntityPresentationSelection('variant:HoshinoSwimsuit','public-alias')).toBe(true);
-    await Promise.resolve();
-    expect(dialog.textContent).toContain('临时可见称呼');
+    await Promise.resolve();ui.flushUIUpdates();
+    expect(right(page).textContent).toContain('临时可见称呼');
     expect(commands.clearEntityPresentationSelection('variant:HoshinoSwimsuit')).toBe(true);
-    await Promise.resolve();
-    expect(dialog.textContent).not.toContain('临时可见称呼');
-    expect(dialog.textContent).toContain('已收录形态');
-    expect(dialog.innerHTML).not.toContain(secret);
+    await Promise.resolve();ui.flushUIUpdates();
+    expect(right(page).textContent).not.toContain('临时可见称呼');
+    expect(right(page).textContent).toContain('已收录形态');
+    expect(page.innerHTML).not.toContain(secret);
     commands.unlockInit(B);
     expect(commands.parkInit()).toBe(true);
     expect(commands.enterInit(B)).toBe(true);
-    await Promise.resolve();
-    // Reopening is through the same actual topbar button after the world transition.
-    if (!ui.modal.isOpen()) {
-      ui.navigateToService('records');
-      ui.render();
-      click(ui.root,'#collection-modal');
-      click(dialog,'[data-collection-tab="characters"]');
-      click(dialog,'[data-collection-character]');
-      click(dialog,'[data-collection-variant="HoshinoSwimsuit"]');
-    }
-    expect(dialog.querySelector('[data-character-current-level]')?.textContent).toBe('未持有');
-    expect(dialog.querySelector('[data-character-peak-level]')?.textContent).toBe('Lv.1');
+    await Promise.resolve();ui.flushUIUpdates();
+    page=openCollection(ui);
+    selectRole(page,game);
+    selectVariant(page,second);
+    expect(right(page).querySelector('[data-character-current-level]')?.textContent).toBe('未持有');
+    expect(right(page).querySelector('[data-character-peak-level]')?.textContent).toBe('Lv.1');
+    expect(page.innerHTML).not.toContain(secret);
   } finally { fixture.dispose(); }
 });
 
-it('refreshes the surviving real detail host without rendering names of unearned definitions', async () => {
-  const fixture = setup();
-  const {game,commands} = fixture;
+it('refreshes a surviving actual Next Records host without rendering names of unearned definitions', async () => {
+  const fixture=setup();
+  const {game,commands}=fixture;
   try {
     game.mutations.acquireCharacter(first,'story');
-    const one = fixture.mount();
-    const two = fixture.mount();
+    const one=fixture.mount();
+    const two=fixture.mount();
     for(const ui of [one,two]) {
-      ui.openCharacterWorkspace(first);
-      ui.render();
-      expect(ui.root.querySelector('[data-character-peak-level]')?.textContent).toBe('Lv.1');
-      expect(ui.root.innerHTML).not.toContain(secret);
+      const page=openCollection(ui);
+      selectRole(page,game);
+      expect(right(page).querySelector('[data-character-peak-level]')?.textContent).toBe('Lv.1');
+      expect(page.innerHTML).not.toContain(secret);
     }
     one.destroy();
     commands.addExp(first,110);
-    await Promise.resolve();
+    await Promise.resolve();two.flushUIUpdates();
     expect(two.root.querySelector('[data-character-peak-level]')?.textContent).toBe('Lv.2');
+    expect(two.root.innerHTML).not.toContain(secret);
   } finally { fixture.dispose(); }
 });
 
-function collectionKey(dialog: HTMLElement, key: string, options?: KeyboardEventInit): boolean {
-  const active = dialog.querySelector<HTMLButtonElement>('[data-collection-tab][aria-selected="true"]')!;
-  active.focus();
-  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options });
-  active.dispatchEvent(event);
-  return event.defaultPrevented;
-}
-
-function expectCollectionTab(dialog: HTMLElement, id: string): void {
-  const active = dialog.querySelector<HTMLButtonElement>('[data-collection-tab][aria-selected="true"]')!;
-  expect(active.dataset.collectionTab).toBe(id);
-  expect(dialog.ownerDocument.activeElement).toBe(active);
-  expect([...dialog.querySelectorAll('[data-collection-tab][tabindex="0"]')]).toEqual([active]);
-  expect(dialog.querySelector('[role="tabpanel"]')?.id).toBe(active.getAttribute('aria-controls'));
-}
-
-it('activates visible collection tabs and retains the selected character form', () => {
-  const fixture = setup();
-  try {
-    fixture.game.mutations.acquireCharacter(first,'story');
-    fixture.game.mutations.acquireCharacter(second,'story');
-    const ui = fixture.mount();
-    ui.navigateToService('records');
-    ui.render();
-    click(ui.root,'#collection-modal');
-    const dialog = document.querySelector<HTMLElement>('.app-modal.is-open')!;
-    expect(collectionKey(dialog, 'ArrowRight', { ctrlKey: true })).toBe(false);
-    expectCollectionTab(dialog, 'stories');
-    expect(collectionKey(dialog, 'ArrowRight')).toBe(true);
-    expectCollectionTab(dialog, 'groups');
-    expect(collectionKey(dialog, 'End')).toBe(true);
-    expectCollectionTab(dialog, 'characters');
-    click(dialog,'[data-collection-character]');
-    click(dialog,`[data-collection-variant="${second}"]`);
-    expect(collectionKey(dialog, 'ArrowRight')).toBe(true);
-    expectCollectionTab(dialog, 'stories');
-    expect(collectionKey(dialog, 'ArrowLeft')).toBe(true);
-    expectCollectionTab(dialog, 'characters');
-    expect(dialog.querySelector('[data-collection-variant][aria-pressed="true"]')?.getAttribute('data-collection-variant')).toBe(second);
-  } finally { fixture.dispose(); }
-});
-
-it('keeps the shared collection available but exposes no student category in a character-free game', () => {
-  const game = new GameInstance();
-  const initId = 'quiet:init:world', areaId = 'quiet:area:room';
+it('keeps Next Records available but exposes no student category in a character-free game', () => {
+  const game=new GameInstance();
+  const initId='quiet:init:world',areaId='quiet:area:room';
   game.init([{
     modName:'quiet',version:'1',name:'Quiet',
     inits:[{id:initId,name:'Quiet',description:'',defaultAreas:[areaId]}],
     areas:[{id:areaId,initId,name:'Room',description:'',defaultSpots:[]}],
     spots:[],enhancements:[],items:[],funcletDefs:[],characters:[],activeStories:[],passiveStories:[],stories:[],
   }],{enterDefaultInit:false});
-  const root = document.body.appendChild(document.createElement('main'));
-  const ui = new UIController(game,root);
+  const root=document.body.appendChild(document.createElement('main'));
+  const ui=new UIController(game,root);
   try {
     expect(createGameCommands(game).startNewGame(initId)).toBe(true);
     ui.mount();
-    ui.navigateToService('records');
-    ui.render();
-    click(ui.root,'#collection-modal');
-    const dialog = document.querySelector<HTMLElement>('.app-modal.is-open')!;
-    expect(dialog.querySelector('[data-collection-tab="characters"]')).toBeNull();
-    expect(dialog.querySelector('[data-collection-tab="stories"]')).not.toBeNull();
-    expect(collectionKey(dialog, 'ArrowLeft')).toBe(true);
-    expectCollectionTab(dialog, 'equipments');
-    expect(collectionKey(dialog, 'ArrowRight')).toBe(true);
-    expectCollectionTab(dialog, 'stories');
-    expect(collectionKey(dialog, 'End')).toBe(true);
-    expectCollectionTab(dialog, 'equipments');
-  } finally { ui.destroy(); root.remove(); game.dispose(); }
+    ui.navigateToService('records');ui.render();
+    const page=root.querySelector<HTMLElement>('[data-game-page="records"]')!;
+    expect(page).toBeTruthy();
+    expect(page.querySelector('[data-next-records-category="characters"]')).toBeNull();
+    click(page,'[data-next-records-category="stories"]');
+    expect(page.querySelector('[data-next-records-category="stories"][aria-pressed="true"]')).toBeTruthy();
+    click(page,'[data-next-records-category="equipments"]');
+    expect(page.querySelector('[data-next-records-category="equipments"][aria-pressed="true"]')).toBeTruthy();
+    expect(page.querySelector('[data-next-records-category="characters"]')).toBeNull();
+  } finally { ui.destroy();root.remove();game.dispose(); }
 });
 
 it('opens the same earned role and forms after cold installation of a formal checkpoint', () => {
@@ -202,16 +164,12 @@ it('opens the same earned role and forms after cold installation of a formal che
     if (restore.status !== 'ready') throw Error(JSON.stringify(restore));
     cold.game.installCurrentRestore(restore.plan);
     const ui = cold.mount();
-    ui.navigateToService('records');
-    ui.render();
-    click(ui.root,'#collection-modal');
-    const dialog = document.querySelector<HTMLElement>('.app-modal.is-open')!;
-    click(dialog,'[data-collection-tab="characters"]');
-    click(dialog,'[data-collection-character]');
-    expect([...dialog.querySelectorAll<HTMLButtonElement>('[data-collection-variant]')].map(button=>button.dataset.collectionVariant))
+    const page = openCollection(ui);
+    selectRole(page,cold.game);
+    expect([...page.querySelectorAll<HTMLButtonElement>('[data-next-records-variant]')].map(button=>button.dataset.nextRecordsVariant))
       .toEqual([first,second]);
-    click(dialog,'[data-collection-variant="Hoshino"]');
-    expect(dialog.querySelector('[data-character-peak-level]')?.textContent).toBe('Lv.2');
-    expect(dialog.querySelector('[data-character-current-level]')?.textContent).toBe('Lv.2');
+    click(page,'[data-next-records-variant="Hoshino"]');
+    expect(page.querySelector('[data-character-peak-level]')?.textContent).toBe('Lv.2');
+    expect(page.querySelector('[data-character-current-level]')?.textContent).toBe('Lv.2');
   } finally { cold.dispose(); running.dispose(); }
 });

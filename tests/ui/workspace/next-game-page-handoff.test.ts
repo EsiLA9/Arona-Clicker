@@ -16,7 +16,7 @@ const library = {kind:'area',areaId:'base:area:schale_library'} as const;
 const palette = [{id:'handoff-preview-primary',role:'primary' as const,color:{kind:'literal' as const,hex:'#b52840'}}];
 const primary = (root:HTMLElement)=>root.style.getPropertyValue('--game-primary');
 
-it('hands a real Next page across implementations, route parameters and Legacy without leaking previews or portals',async()=>{
+it('hands a real Next page across implementations and route parameters without leaking previews or portals',async()=>{
   const registry=gamePageRenderers as Partial<Record<GamePageKey,NextGamePage>>;
   const original=registry.area;
   const host=document.body.appendChild(document.createElement('main'));
@@ -48,7 +48,7 @@ it('hands a real Next page across implementations, route parameters and Legacy w
     ui=new UIController(game,host);
     ui.mount();ui.commands.stop();ui.render();
     const ctrl=ui;
-    expect(ctrl.gamePageRenderer).toBe('legacy');
+    expect(ctrl.gamePageRenderer).toBe('next');
     const page=(key:string)=>{
       const node=host.querySelector<HTMLElement>('[data-next-page-root]');
       expect(node?.dataset.gamePageKey).toBe(key);
@@ -75,11 +75,10 @@ it('hands a real Next page across implementations, route parameters and Legacy w
 
     // Real records page is mounted via the formal service selector.
     ctrl.navigateToService('records');ctrl.render();
-    ctrl.requestThemePipeline(true);
     const oldBeforeBind=page('service:records');
     refuseBinding=true;enter(main);
     expect(abortedBindings).toBe(1);expect(resolveAppRoute(ctrl.panelState)).toEqual(records);
-    expect(page('service:records')).not.toBe(oldBeforeBind);expect(ctrl.gamePagePreference).toBe('next');
+    expect(page('service:records')).not.toBe(oldBeforeBind);
     const menu=page('service:records').querySelector<HTMLButtonElement>('[data-next-hud-menu-toggle]')!;
     menu.click();expect(menu.getAttribute('aria-expanded')).toBe('true');menu.click();
     refuseBinding=false;
@@ -168,19 +167,17 @@ it('hands a real Next page across implementations, route parameters and Legacy w
     ctrl.requestThemeRecipe(undefined,palette);
     const returnPortal=recordPortal(), staleReturned=ctrl.gamePagePortalDecorator()!;
     expect(primary(returnPortal)).toBe(preview);
-    ctrl.requestThemePipeline(false);
-    expect(ctrl.gamePageRenderer).toBe('legacy');
-    expect(host.querySelector('[data-next-page-root]')).toBeNull();
+    ctrl.navigateToService('saves');ctrl.render();
+    expect(ctrl.gamePageRenderer).toBe('next');
     expect(returnPortal.isConnected).toBe(false);
-    expect(resolveAppRoute(ctrl.panelState)).toEqual(records);
     staleReturned(probePanel);
     expect(probe.hasAttribute('data-next-page-portal')).toBe(false);
-    ctrl.requestThemePipeline(true);
+    enter(records);
     expect(primary(page('service:records'))).toBe(base);
 
     // 0865–0869 migrates saves too; it has its own Native paint lifetime.
     ctrl.navigateToService('saves');ctrl.render();
-    expect(ctrl.gamePagePreference).toBe('next');
+
     expect(ctrl.gamePageRenderer).toBe('next');
     expect(primary(page('service:saves'))).toBe(base);
     ctrl.navigateToService('records');ctrl.render();
@@ -195,13 +192,13 @@ it('hands a real Next page across implementations, route parameters and Legacy w
 });
 
 
-it('owns the accepted navigation checkpoint and cleans a partial mount before fallback',()=>{
+it('owns the accepted navigation checkpoint and cleans a partial mount before Next recovery',()=>{
   const parent=document.body.appendChild(document.createElement('main'));
   const root=parent.appendChild(document.createElement('section'));
   const panel=createPanelState();
   const pageHost=new NextPageHost({beforeDetach:()=>{},closePortal:()=>{},retirePreview:()=>{}});
-  const old={renderer:'next',preference:'next',route:records,implementation:{render:()=>''}} as const;
-  const candidate={renderer:'next',preference:'next',route:main,implementation:{render:()=>''}} as const;
+  const old={renderer:'next',route:records,implementation:{render:()=>''}} as const;
+  const candidate={renderer:'next',route:main,implementation:{render:()=>''}} as const;
   let released=0,partial=0,aborts=0,synced=0;
   try{
     panel.service='records';panel.workspaceNavigation={current:records};
@@ -217,15 +214,14 @@ it('owns the accepted navigation checkpoint and cleans a partial mount before fa
     expect(released).toBe(1);
     expect(()=>pageHost.mount(candidate,next,root,own=>{own(()=>partial++);throw Error('partial');})).toThrow('partial');
     expect(partial).toBe(1);expect(pageHost.page).toBeUndefined();
-    const attempts:boolean[]=[];
-    expect(()=>pageHost.recoverFailedMount(Error('partial'),candidate,panel,()=>{aborts++;},legacy=>{
-      attempts.push(legacy);
+    let attempts=0;
+    expect(()=>pageHost.recoverFailedMount(Error('partial'),candidate,panel,()=>{aborts++;},()=>{
+      attempts++;
       expect(panel.service).toBe('records');expect(panel.workspaceNavigation?.current).toEqual(records);
-      if(!legacy)throw Error('cannot remount Next');
-      pageHost.mount({renderer:'legacy',preference:'next',route:records},undefined,undefined,()=>{});
+      throw Error('cannot remount Next');
     })).toThrow(NextGamePagePreparationError);
-    expect(attempts).toEqual([false,true]);expect(aborts).toBe(2);
-    expect(pageHost.renderer).toBe('legacy');expect(pageHost.page?.preference).toBe('next');
+    expect(attempts).toBe(1);expect(aborts).toBe(2);
+    expect(pageHost.renderer).toBe('unmounted');expect(pageHost.page).toBeUndefined();
     expect(partial).toBe(1);expect(released).toBe(1);
   }finally{pageHost.retire();parent.remove();}
 });
@@ -247,7 +243,7 @@ it('discards real prepared workbench bindings if host admission fails, leaving t
     columns.mount(root,ctx,old);
     const mounted=columns.node('editor-workbench/body')!,token=columns.token('editor-workbench/body')!;
     expect(()=>mountWorkspacePage({
-      root,context:ctx,page:{renderer:'legacy',preference:'legacy',route:{kind:'story-editor'}},frames,previousFrames,columns,
+      root,context:ctx,page:{renderer:'editor',route:{kind:'story-editor'}},frames,previousFrames,columns,
       workbench:{open:true,retainExplorer:false,commit,reportCleanup:error=>{throw error;},beforeCommit:()=>{},refreshExplorer:()=>{}},
       renderMarkup:()=>renderWorkspaceFrame(ctx,next),failPreparation:error=>{throw error;},
       prepareMount:()=>{throw Error('host admission failed');},commitMount:()=>{throw Error('unexpected commit');},

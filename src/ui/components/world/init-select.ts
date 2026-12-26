@@ -12,7 +12,7 @@ import type { ResourceAmount } from '../../../data-services/contracts/common';
 import { compareWorldTilt, normalizeWorldTilt, tryNormalizeWorldTilt } from '../../../engine/stats/world-tilt';
 import { UIContext } from '../../runtime/context';
 import { getInitReveal } from '../tooltip/tooltip';
-import { projectSelectorTheme, selectorThemeStyle, type SelectorNodeState } from '../../presentation/selector-theme';
+import type { SelectorNodeState } from '../../presentation/selector-theme';
 
 export interface InitSummary {
   id: string;
@@ -38,7 +38,6 @@ export interface InitSummary {
   /** 伪装展示字符串：存在时代替数值展示。 */
   worldTiltAlias?: string;
   /** 条目局部主题树，图上节点与工作台共用。 */
-  themeStyle: string;
 }
 
 /** Init 选择界面模式：new = 新建世界线（开始新的世界线）；restart = 重选世界线（回到世界线）。 */
@@ -73,7 +72,6 @@ function summarize(ctx: UIContext): InitSummary[] {
       worldTiltSortKey: normalizedWorldTilt ?? normalizeWorldTilt(undefined),
       worldTiltValid,
       worldTiltAlias: init.worldTiltAlias,
-      themeStyle: ctx.next ? '' : selectorThemeStyle(projectSelectorTheme(ctx, 'init', init.id)),
     };
   });
 }
@@ -138,14 +136,13 @@ function detailHtml(ctx: UIContext, init: InitSummary, restarting: boolean): str
 
   const metaBits: string[] = [];
   if (init.nameKnown || init.unlocked) {
-    metaBits.push(ctx.next?`区域 ${init.areaCount}`:`${init.areaCount} AREA`,ctx.next?`设施 ${init.spotCount}`:`${init.spotCount} SPOT`);
-    if (!isFree && !init.unlocked) metaBits.push(ctx.next?`解锁 ${priceText}`:`COST ${priceText}`);
+    metaBits.push(`区域 ${init.areaCount}`,`设施 ${init.spotCount}`);
+    if (!isFree && !init.unlocked) metaBits.push(`解锁 ${priceText}`);
   }
-  if (init.active && !ctx.next) metaBits.push('ACTIVE WORLD LINE');
 
   const action = (() => {
     if (init.unlocked) {
-      return `<button class="primary-button" data-init="${init.id}" ${ctx.next?'data-next-wave-navigation':''}>查看世界线 <span>↗</span></button>`;
+      return `<button class="primary-button" data-init="${init.id}" data-next-wave-navigation>查看世界线 <span>↗</span></button>`;
     }
     if (init.stage === 'purchaseable') {
       return `<button class="primary-button" data-init-purchase="${init.id}">购买解锁 · ${ctx.escapeHtml(priceText)} <span>↗</span></button>`;
@@ -159,8 +156,8 @@ function detailHtml(ctx: UIContext, init: InitSummary, restarting: boolean): str
   })();
 
   return `
-    <div class="selector-detail" data-selector-detail data-selector-theme-key="init:${init.id}" style="${ctx.escapeHtml(init.themeStyle)}">
-      <span class="eyebrow">${ctx.next?'世界线信息':'WORLD LINE / TILT'}</span>
+    <div class="selector-detail" data-selector-detail data-selector-theme-key="init:${init.id}">
+      <span class="eyebrow">世界线信息</span>
       <span class="selector-detail-figure">TILT ${ctx.escapeHtml(initTiltText(init))}</span>
       <p>${ctx.escapeHtml(desc)}</p>
       ${metaBits.length ? `<div class="selector-detail-meta">${metaBits.map(b => `<span>${ctx.escapeHtml(b)}</span>`).join('')}</div>` : ''}
@@ -208,11 +205,11 @@ export function renderInitOverview(ctx: UIContext, initId: string): string {
       <h1 tabindex="-1" data-selector-init-overview-title>${ctx.escapeHtml(init.name)}</h1>
       <span class="selector-workbench-badge is-${initNodeState(init)}">${init.active ? '当前世界线' : '已解锁'}</span>
     </header>
-    ${ctx.next ? renderOverlayViewport('selector-init-overview-content','',body) : `<div class="selector-init-overview-content">${body}</div>`}
+    ${renderOverlayViewport('selector-init-overview-content','',body)}
     <div class="selector-init-overview-actions">
-      <button type="button" class="primary-button" data-init="${ctx.escapeHtml(init.id)}" data-init-confirm ${ctx.next?'data-next-wave-navigation':''}>${progress ? '返回原轮次' : '开始一轮'} <span>↗</span></button>
+      <button type="button" class="primary-button" data-init="${ctx.escapeHtml(init.id)}" data-init-confirm data-next-wave-navigation>${progress ? '返回原轮次' : '开始一轮'} <span>↗</span></button>
       ${init.active ? '<button type="button" class="toolbar-button" data-park-current-init>停放本轮</button>' : ''}
       ${progress ? `<button type="button" class="toolbar-button" data-retire-init="${ctx.escapeHtml(init.id)}">彻底重开这一轮</button>` : ''}
-      <button type="button" class="toolbar-button" data-selector-init-overview-back ${ctx.next?'data-next-wave-navigation':''}>返回星图</button>
+      <button type="button" class="toolbar-button" data-selector-init-overview-back data-next-wave-navigation>返回星图</button>
     </div>`;
 }

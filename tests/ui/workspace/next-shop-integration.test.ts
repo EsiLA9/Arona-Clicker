@@ -24,7 +24,7 @@ function setup(){
   game.init([pack]);const commands=createGameCommands(game);commands.unlockInit('base:init:abydos');expect(commands.startNewGame('base:init:abydos')).toBe(true);game.storyService.resetPlayback();
   game.mutations.setSpotLevel(spot,1);game.mutations.setResource(Resource.Credit,200);game.mutations.setResource('test:resource:price',5);
   const host=document.body.appendChild(document.createElement('main')),ui=new UIController(game,host);
-  ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
+  ui.mount();ui.commands.stop();ui.render();
   const q=<T extends HTMLElement=HTMLElement>(selector:string)=>{const node=host.querySelector<T>(selector);expect(node,selector).not.toBeNull();return node!;};
   const click=(selector:string)=>q<HTMLButtonElement>(selector).click();
   const workspace=()=>{const w=ui.panelState.workspace;if(w?.type!=='shop')throw Error('Expected shop');return w;};
@@ -84,8 +84,8 @@ describe('Next shop formal transactions',()=>{
       click('[data-next-shop-clear]');expect(w.session.lines()).toEqual([]);
       expect(game.getView().resources[Resource.Credit]).toBe(100);
       expect(game.getRecentCommerce()).toHaveLength(0);
-      ui.requestThemePipeline(false);expect(ui.gamePageRenderer).toBe('legacy');
-      expect(q('[data-shop-leave]')).toBeTruthy();
+      expect(ui.gamePageRenderer).toBe('next');
+      expect(q('[data-next-shop-leave]')).toBeTruthy();
     }finally{clean();}
   });
   it('rejects a stale displayed dynamic quote even if an unmounted render has a fresh one',()=>{
@@ -107,7 +107,7 @@ describe('Next shop formal transactions',()=>{
   it('does not borrow a basket from another visit or accept a remote shop opener',()=>{
     const {game,ui,host,q,click,open,add,clean}=setup();
     try{
-      ui.openSpotShopModal(other);expect(host.querySelector('[data-next-shop-page]')).toBeNull();
+      ui.openSpotShop(other);expect(host.querySelector('[data-next-shop-page]')).toBeNull();
       const first=open();add('energy-drink');basketIfPossible();
       const old=q<HTMLButtonElement>('[data-next-shop-checkout]');click('[data-next-game-hud] [data-next-shop-leave]');
       expect(first.session.lines()).toHaveLength(0);

@@ -11,8 +11,8 @@ const input:SchemeInput={local:{
 const tools:ThemeTool[]=[];
 function fixture() {
   const tool=new ThemeTool(), requestThemeRecipe=vi.fn((_recipe?:Recipe,_palette?:unknown)=>{});
-  const ctrl={sceneWorld:()=>({areas:new Map(),inits:new Map()}),selectSceneTheme:()=>input,requestThemeRecipe,requestThemePipeline:vi.fn()};
-  tools.push(tool);tool.publish(true,'fixture','#273c76',input);tool.open(ctrl);
+  const ctrl={sceneWorld:()=>({areas:new Map(),inits:new Map()}),selectSceneTheme:()=>input,requestThemeRecipe};
+  tools.push(tool);tool.publish('fixture','#273c76',input);tool.open(ctrl);
   const lab=tool.panel!;
   const el=<T extends HTMLElement=HTMLElement>(selector:string)=>lab.querySelector<T>(selector)!;
   el<HTMLButtonElement>('[data-recipe-open]').click();
@@ -78,7 +78,7 @@ describe('0724 recipe draft / preview',()=>{
     expect(document.querySelector('.theme-lab')).toBeNull();
   });
 
-  it('switch, failed preview, queued cancellation, and reset do not leave ephemeral state active',async()=>{
+  it('failed preview, queued cancellation, and page retirement do not leave ephemeral state active',async()=>{
     const {tool,el,requestThemeRecipe}=fixture();
     const live=el<HTMLInputElement>('[data-live-preview]');
     requestThemeRecipe.mockImplementationOnce(()=>{throw Error('injected preview failure');});
@@ -91,8 +91,8 @@ describe('0724 recipe draft / preview',()=>{
     expect(requestThemeRecipe).not.toHaveBeenCalled();
     live.click();await frame();
     expect(requestThemeRecipe).toHaveBeenCalledTimes(1);
-    tool.publish(false,'fixture','#273c76',input);
-    expect(live.disabled).toBe(true); expect(live.checked).toBe(false);
+    tool.retireGamePagePreview();
+    expect(live.disabled).toBe(false); expect(live.checked).toBe(false);
     tool.close();
   });
 

@@ -42,7 +42,7 @@ export interface NextThemeSessionHost {
   readonly tool:{
     panel():HTMLElement|undefined;
     checkpoint():()=>void;
-    publish(next:boolean,source:string,primary:string,input:ThemeInput,diagnostics:readonly LabSurfaceDiagnostic[]):void;
+    publish(source:string,primary:string,input:ThemeInput,diagnostics:readonly LabSurfaceDiagnostic[]):void;
   };
   getSource():string;
   setSource(source:string):void;
@@ -288,7 +288,7 @@ export class NextThemeSession {
       if(staged||batch.writes.length||release.size||nextDiag!==this.diagnostics||stamp.value!==this.stamp){
         const restoreTool=c.tool.checkpoint();
         try{if(!this.writer.replace(stamp.value,batch.writes,release,()=>{
-          c.tool.publish(true,c.getSource(),checked(serialize(ctx.next!.root.roles.primary.value)),raw,nextDiag);
+          c.tool.publish(c.getSource(),checked(serialize(ctx.next!.root.roles.primary.value)),raw,nextDiag);
           staged?.publish();
         }))throw Error('主题局部候选已失效');}catch(error){restoreTool();throw error;}
       }
@@ -326,7 +326,7 @@ export class NextThemeSession {
         else doc.documentElement.removeAttribute('data-editor-next-colors');
         this.diagnostics=prepared.diagnostics;
         this.host.setSource([prepared.raw.sourceKind,prepared.raw.sourceId].filter(Boolean).join(' · '));
-        this.host.tool.publish(true,this.host.getSource(),prepared.primary,prepared.raw,prepared.diagnostics);
+        this.host.tool.publish(this.host.getSource(),prepared.primary,prepared.raw,prepared.diagnostics);
         this.active=true;this.listen();
         this.host.syncEditorControls();
         staged?.publish();
@@ -483,37 +483,6 @@ export class NextThemeSession {
       }
       this.scheduleControlPatch();
     },opts);
-  }
-  handToLegacy(write:()=>void){
-    const restore=this.checkpoint(),doc=this.host.root.ownerDocument;
-    this.unlisten();
-    let recover:ReturnType<NextPipeline['suspend']>;
-    try{recover=this.writer.suspend();}catch(error){restore();throw error;}
-    // Legacy replaces live background nodes. Undo its synchronous writes before
-    // remounting the exact previously committed plans on their original hosts.
-    const journal=new MutationObserver(()=>{});
-    journal.observe(doc.documentElement,{subtree:true,childList:true,attributes:true,attributeOldValue:true,characterData:true,characterDataOldValue:true});
-    try{
-      doc.documentElement.removeAttribute('data-theme-next');doc.documentElement.removeAttribute('data-editor-next-colors');
-      write();
-    }catch(error){
-      const records=journal.takeRecords();journal.disconnect();
-      for(const r of records.reverse()){
-        if(r.type==='attributes'){
-          const el=r.target as Element;
-          if(r.oldValue===null)el.removeAttribute(r.attributeName!);
-          else el.setAttribute(r.attributeName!,r.oldValue);
-        }else if(r.type==='characterData')r.target.nodeValue=r.oldValue;
-        else{
-          for(const n of r.addedNodes)if(n.parentNode===r.target)r.target.removeChild(n);
-          for(const n of r.removedNodes)r.target.insertBefore(n,r.nextSibling);
-        }
-      }
-      try{recover();}finally{restore();}
-      throw error;
-    }finally{journal.disconnect();}
-    this.index=new ControlIndex();this.committedRaw=undefined;this.cache.clear();this.palette=undefined;this.recipe=undefined;this.diagnostics=[];
-    this.ownsCanvas=false;this.canvas=undefined;
   }
   stop(){
     const restore=this.checkpoint();this.unlisten();

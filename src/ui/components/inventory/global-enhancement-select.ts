@@ -9,7 +9,7 @@ import type { ResourceAmount } from '../../../data-services/contracts/common';
 import { UIContext } from '../../runtime/context';
 import { getEnhancementReveal } from '../tooltip/tooltip';
 import { enhMultiplierLabel } from './enhancements';
-import { projectSelectorTheme, selectorThemeStyle, type SelectorNodeState } from '../../presentation/selector-theme';
+import type { SelectorNodeState } from '../../presentation/selector-theme';
 
 export interface GlobalEnhancementSummary {
   id: string;
@@ -26,7 +26,6 @@ export interface GlobalEnhancementSummary {
   /** 产出倍率展示文案（如 +100%（全局））。 */
   multiplierText: string;
   /** 条目局部主题树，图上节点与工作台共用。 */
-  themeStyle: string;
 }
 
 function summarize(ctx: UIContext): GlobalEnhancementSummary[] {
@@ -46,7 +45,6 @@ function summarize(ctx: UIContext): GlobalEnhancementSummary[] {
         irreversible: !!enh.irreversible,
         price: enh.price ?? [],
         multiplierText: enhMultiplierLabel(ctx, enh),
-        themeStyle: ctx.next ? '' : selectorThemeStyle(projectSelectorTheme(ctx, 'global-enh', enh.id)),
       };
     });
 }
@@ -126,7 +124,7 @@ function detailHtml(ctx: UIContext, enh: GlobalEnhancementSummary, showBackToGam
   })();
 
   return `
-    <div class="selector-detail" data-selector-detail data-selector-theme-key="enhancement:${enh.id}" style="${ctx.escapeHtml(enh.themeStyle)}">
+    <div class="selector-detail" data-selector-detail data-selector-theme-key="enhancement:${enh.id}">
       <span class="eyebrow">GLOBAL ENHANCEMENT / SCOPE</span>
       <span class="selector-detail-figure">GLOBAL · 全局作用域</span>
       <p>${ctx.escapeHtml(desc)}</p>

@@ -17,7 +17,7 @@ it('leaves a mounted formal trip during playback, rejects a retired control, and
   const root=document.body.appendChild(document.createElement('main')),ui=new UIController(game,root);
   const button=(selector:string)=>{const b=root.querySelector<HTMLButtonElement>(selector);expect(b,selector).not.toBeNull();return b!;};
   try{
-    ui.mount();ui.commands.stop();ui.commands.unlockSpot(GAMEPLAY_B_MAP_SPOT_ID);ui.render();ui.requestThemePipeline(true);
+    ui.mount();ui.commands.stop();ui.commands.unlockSpot(GAMEPLAY_B_MAP_SPOT_ID);ui.render();
     button('[data-next-spot-focus="'+GAMEPLAY_B_MAP_SPOT_ID+'"]').click();
     button('[data-map-entry-open="'+RUINS_TRIP_ID+'"]').click();
     expect(resolveAppRoute(ui.panelState)).toEqual({kind:'map-entry',mapId:RUINS_TRIP_ID});

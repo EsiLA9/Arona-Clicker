@@ -41,7 +41,6 @@ export interface SelectorGraphNodeView extends SelectorSelection {
   state: SelectorNodeState;
   stateLabel: string;
   kindLabel: string;
-  themeStyle: string;
   /** 投影后的画布坐标（SVG viewBox 单位）。 */
   position: { x: number; y: number };
   /** 节点在平台上的逻辑平面坐标；与网格共用 projectPlane()。 */
@@ -367,7 +366,6 @@ function buildRootSelectorGraphView(ctx: UIContext): SelectorGraphView {
       state,
       stateLabel: initStateLabel(init),
       kindLabel: KIND_LABEL['init'],
-      themeStyle: init.themeStyle,
       position: geometry.position,
       planeCoordinate: geometry.planeCoordinate,
       planePosition: geometry.planePosition,
@@ -395,7 +393,6 @@ function buildRootSelectorGraphView(ctx: UIContext): SelectorGraphView {
       state,
       stateLabel: enhancementStateLabel(enh),
       kindLabel: KIND_LABEL['global-enh'],
-      themeStyle: enh.themeStyle,
       position: geometry.position,
       planeCoordinate: geometry.planeCoordinate,
       planePosition: geometry.planePosition,
@@ -659,7 +656,6 @@ export function renderSelectorGraphNode(
       data-node-y="${node.position.y}"
       ${selectAttribute}
       ${interactive ? `role="button" tabindex="0" aria-pressed="${presentation.ariaPressed}" aria-label="${ctx.escapeHtml(presentation.ariaLabel)}"` : 'aria-hidden="true" pointer-events="none"'}
-      style="${ctx.escapeHtml(node.themeStyle)}"
       transform="translate(${node.position.x} ${node.position.y})">
       <circle class="selector-node-hit" r="42"></circle>
       <g class="selector-node-visual" transform="scale(${NODE_VISUAL_SCALE})">
@@ -832,12 +828,8 @@ export function renderSelectorGraphWorkspace(
         <label for="selector-graph-zoom">图谱比例</label>
         <input id="selector-graph-zoom" type="range" min="40" max="220" step="1" value="100" data-selector-zoom-slider aria-label="图谱比例">
         <output class="selector-graph-zoom" data-selector-zoom-readout>100%</output>
-        <button type="button" class="selector-graph-reset" data-selector-zoom-reset title="复位视图" aria-label="复位视图">${ctx.next?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>':'复位'}</button>
+        <button type="button" class="selector-graph-reset" data-selector-zoom-reset title="复位视图" aria-label="复位视图"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg></button>
       </div>
-      ${ctx.next?'':`<div class="selector-graph-meta">
-        <span class="selector-graph-summary" data-selector-graph-summary>${ctx.escapeHtml(view.summaryText)}</span>
-        <span class="selector-graph-hint">拖动空白平移 · 滚轮缩放 · Tab 切换节点</span>
-      </div>`}
       ${renderCanvas(ctx, view, selected)}
     </section>`;
 }
@@ -891,7 +883,7 @@ export function renderSelectorWorkbenchHead(ctx: UIContext, node: SelectorGraphN
     ? `<span class="selector-workbench-kind">${ctx.escapeHtml(node.kindLabel)}</span>`
     : '';
   return `
-    ${ctx.next?'<div data-next-selector-banner aria-hidden="true"></div>':''}<div class="selector-workbench-heading">
+    <div data-next-selector-banner aria-hidden="true"></div><div class="selector-workbench-heading">
       <span class="eyebrow">当前节点</span>
       <div class="selector-workbench-identity">${icon}<div class="selector-workbench-titles">${title}${kind}</div></div>
     </div>
@@ -911,11 +903,9 @@ export function renderSelectorWorkbench(
     ? view.nodes.find(candidate => candidate.kind === selected.kind && candidate.entityId === selected.entityId)
     : undefined;
   return `
-    <button type="button" class="selector-workbench-toggle" data-selector-workbench-toggle aria-expanded="true" aria-controls="selector-node-workbench" aria-label="收起详情">${ctx.next
-      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 6 6 6-6 6M19 5v14"/></svg>'
-      : '收起详情 <span aria-hidden="true">›</span>'}</button>
+    <button type="button" class="selector-workbench-toggle" data-selector-workbench-toggle aria-expanded="true" aria-controls="selector-node-workbench" aria-label="收起详情"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 6 6 6-6 6M19 5v14"/></svg></button>
     <aside id="selector-node-workbench" class="selector-workbench"${hostIntentAttributes('selector-workbench')} data-selector-workbench aria-label="节点工作台">
       <header class="selector-workbench-head">${renderSelectorWorkbenchHead(ctx, node)}</header>
-      ${ctx.next ? renderOverlayViewport('selector-workbench-body','data-selector-workbench-body',renderSelectorWorkbenchContent(ctx, mode, selected, showBackToGame, graphId)) : `<div class="selector-workbench-body" data-selector-workbench-body>${renderSelectorWorkbenchContent(ctx, mode, selected, showBackToGame, graphId)}</div>`}
+      ${renderOverlayViewport('selector-workbench-body','data-selector-workbench-body',renderSelectorWorkbenchContent(ctx, mode, selected, showBackToGame, graphId))}
     </aside>`;
 }

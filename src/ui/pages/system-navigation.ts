@@ -2,14 +2,14 @@ import {captureNextReturnSource,restoreNextReturnSource,type NextReturnSource} f
 import {createWorkspaceNavigation,NextServiceTrail,type WorkspaceServicePage,type WorkspaceRoute} from '../workspace/workspace-router';
 import {resolveStoryPresentationSession} from '../workspace/story-presentation-session';
 import type {PanelState} from '../workspace/panel-state';
-import type {GamePagePreference} from '../workspace/game-page-contracts';
+import type {GamePageRenderer} from '../workspace/game-page-contracts';
 import type {SelectorNodeKind} from '../navigation/selector-contracts';
 import type {GameCommands} from '../../arona-clicker/contracts';
 import type {RuntimeUiReadModel} from '../../arona-clicker/contracts/runtime/ui-read-model';
 import type {ToastService} from '../components/shared/toast';
 interface SystemNavigationPort{
   state():PanelState;read():RuntimeUiReadModel;owner():string;
-  renderer():GamePagePreference;preference():GamePagePreference;selector():{currentKind:SelectorNodeKind;previewedInitId:string|null}|undefined;
+  renderer():GamePageRenderer;selector():{currentKind:SelectorNodeKind;previewedInitId:string|null}|undefined;
   motionPending():boolean;packInteractionBlocked():boolean;mayLeave():boolean;
   committedWorkspaceRoute():WorkspaceRoute;stageNavigation():void;cancelNavigation():boolean;
   afterNavigationMount(action:()=>void):void;setTarget(route:WorkspaceRoute):void;setWorkspaceRouteMirror(route:WorkspaceRoute):void;
@@ -33,7 +33,6 @@ openNextSystemService(page:WorkspaceServicePage):boolean {
     const owner=this.port.owner();
     this.nextServiceTrail.useOwner(owner);
     if(page==='inventory'&&this.port.renderer()!=='next'&&!this.nextServiceTrail.active)return false;
-    if(this.port.preference()!=='next'&&!this.nextServiceTrail.active)return false;
     if(this.nextServiceTrail.transitioning||this.port.packInteractionBlocked()||this.port.motionPending())return true;
     const current=this.port.committedWorkspaceRoute();
     if(current.kind==='service'&&current.page===page)return true;

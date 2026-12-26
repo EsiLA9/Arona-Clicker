@@ -17,7 +17,7 @@ import type {createRuntimeUiHost} from '../../arona-clicker/runtime/runtime-ui-h
 import type {PackConfigurationSession} from '../../arona-clicker/services/runtime/pack-configuration-session';
 import type {ModalManager} from '../interaction/modal';
 import type {ToastService} from '../components/shared/toast';
-import type {ResolvedTheme} from '../../engine/core/theme-runtime';
+
 import type {WorkbenchContentRuntime} from '../workspace/pack-working-files';
 import type {SurfaceStyleLoader} from '../utilities/surface-styles';
 import type {AppearanceRuntime} from '../workspace/appearance-runtime';
@@ -26,8 +26,8 @@ interface EditorVisitPort {
   commands:Pick<GameCommands,'acquireWorkspaceAuthoring'|'popEphemeralTheme'>;packConfiguration:PackConfigurationSession;modal:ModalManager;toast:ToastService;
   editor:Pick<EditorApplication,'workbench'|'storyEditor'|'editorNavigation'|'editorView'|'authorSources'|'releaseSources'|'hasUnsubmittedAuthorInput'|'packHasLocalInput'>;
   navigation:Pick<ApplicationNavigation,'stageNavigation'|'installWorkspaceRoute'|'navigateToService'|'enterWorkspaceRoute'>;
-  owner():string;theme():ResolvedTheme|undefined;setTheme(theme:ResolvedTheme|undefined):void;nextTheme():boolean;
-  entryTheme():ReturnType<AppearanceRuntime['themeSession']['readScene']>;editorEntryTheme():ResolvedTheme;editorPrefersNextTheme():boolean;
+  owner():string;
+  entryTheme():ReturnType<AppearanceRuntime['themeSession']['readScene']>;
   loadSurfaceStyles?:SurfaceStyleLoader;alive():boolean;packInteractionBlocked():boolean;authorRuntime():WorkbenchContentRuntime|undefined;
   reconcileSources():void;render():void;stopStarted():void;resetProjection():void;clearInitSelection():void;
 }
@@ -52,7 +52,7 @@ export class EditorVisit {
   editorReturnActions():import('../workspace/editor-return').EditorReturnActions {
     return {
       state:this.port.state,location:()=>captureWorkspaceLocation(this.port.state),activeInit:()=>this.port.game.state.activeInit,owner:()=>this.port.owner(),
-      currentTheme:()=>this.port.theme(),setTheme:theme=>{this.port.setTheme(theme);},
+
       owned:id=>this.port.game.rosterSystem.isOwned(this.port.game.state,id),areaAvailable:id=>this.port.game.world.areas.has(id),
       activeMap:id=>Boolean(this.port.game.mapRun.getFieldTrip(id)),mapEntryAvailable:id=>this.port.game.registry.maps.has(id),
       popTheme:id=>{this.port.commands.popEphemeralTheme(id);},
@@ -80,9 +80,7 @@ export class EditorVisit {
     } else {
       const returnTo = captureEditorReturn(this.editorReturnActions());
       const entryTheme = this.port.entryTheme();
-      const theme = new EditorWorkspaceTheme(this.port.game, () => this.port.editorEntryTheme(),
-        () => this.port.toast.show('编辑器主题加载失败，已切换到默认主题', 'error'),
-        entryTheme.definition, () => this.port.editorPrefersNextTheme(), entryTheme.override);
+      const theme = new EditorWorkspaceTheme(this.port.game, entryTheme.definition, entryTheme.override);
       if (deferCleanup) this.port.navigation.installWorkspaceRoute(route);
       else this.port.navigation.enterWorkspaceRoute(route);
       if (!this.port.editor.workbench.enter({ theme, returnTo })) return false;

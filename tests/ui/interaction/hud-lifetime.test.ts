@@ -21,7 +21,7 @@ it('rebind replaces a topbar listener rather than submitting a second navigation
   const calls:string[]=[];
   let allowed=true;
   const host:TopbarActionPort={root,ownsAction:element=>allowed && root.isConnected && root.contains(element),requestEditor:()=>{},bindDatapack:()=>{},bindRuntimeEditor:()=>{},syncRuntimeEditor:()=>{},navigate:service=>calls.push(service),
-    openWorldLines:()=>{},requestCollection:()=>{},toggleThemeFloat:()=>{},moveThemeFloat:()=>{},modal:{open:()=>root},resetSavedGame:()=>{}};
+    openWorldLines:()=>{},toggleThemeFloat:()=>{},moveThemeFloat:()=>{},modal:{open:()=>root},resetSavedGame:()=>{}};
   bindTopBarActions(host);bindTopBarActions(host);root.querySelector('button')!.click();
   expect(calls).toEqual(['settings']);allowed=false;root.querySelector('button')!.click();expect(calls).toHaveLength(1);allowed=true;root.remove();root.querySelector('button')!.click();expect(calls).toHaveLength(1);
 });

@@ -17,7 +17,7 @@ async function setup(){
   expect(first.ok&&second.ok).toBe(true);
   const host=document.body.appendChild(document.createElement('main')),ui=new UIController(game,host);
   cleanup.push(()=>{ui.destroy();host.remove();});
-  ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
+  ui.mount();ui.commands.stop();ui.render();
   ui.navigateToService('datapack');ui.render();
   const q=<T extends HTMLElement=HTMLElement>(selector:string)=>{const node=host.querySelector<T>(selector);expect(node,selector).not.toBeNull();return node!;};
   const click=(selector:string)=>q<HTMLButtonElement>(selector).click();

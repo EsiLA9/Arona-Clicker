@@ -174,19 +174,3 @@ export function renderSendButton(sendState: SendState, gate: SendGatePhase | nul
       </span>
     </button>`;
 }
-
-/** 渲染日志正文与操作按钮；由调用方把 data-action 绑定到当前日志栏实例。 */
-export function renderLogContent(ctx: UIContext): string {
-  const { game } = ctx;
-  const entries = game.getDevLogs().slice(0, 60).map(entry => `
-    <li class="log-entry log-${entry.level}">
-      <div class="log-meta"><span>${ctx.formatTime(entry.timestamp)}</span><b>${ctx.escapeHtml(entry.source)}</b>${entry.frame === undefined ? '' : `<i>F${entry.frame}</i>`}</div>
-      <p>${ctx.escapeHtml(entry.message)}</p>
-      ${entry.details ? `<small>${entry.details}</small>` : ''}
-    </li>`).join('');
-  return `
-    <section class="log-panel">
-      <div class="panel-heading"><div><span class="eyebrow">ACTIVITY LOG</span><strong class="log-count">${game.getDevLogs().length} EVENTS</strong></div><div class="log-actions"><button data-action="dump-enh-debug" class="icon-button" aria-label="Enhancement条件诊断" title="Enhancement条件诊断（Ctrl+Shift+D）">◇</button><button data-action="export-log" class="icon-button" aria-label="导出日志" title="导出日志">⇓</button><button data-action="clear-log" class="icon-button" aria-label="清空日志" title="清空日志">×</button></div></div>
-      <ol class="log-list">${entries || '<li class="empty-log">等待运行时事件...</li>'}</ol>
-    </section>`;
-}

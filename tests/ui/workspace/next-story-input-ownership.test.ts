@@ -15,7 +15,7 @@ function fixture(){
   game.inits.startNewGame(init);game.storyService.resetPlayback();game.mutations.acquireCharacter(owner,'story');
   const root=document.body.appendChild(document.createElement('main')),ctrl=new UIController(game,root);
   cleanup.push(()=>{ctrl.destroy();game.dispose();root.remove();});
-  ctrl.mount();ctrl.commands.stop();ctrl.render();ctrl.requestThemePipeline(true);
+  ctrl.mount();ctrl.commands.stop();ctrl.render();
   const q=<T extends HTMLElement=HTMLElement>(selector:string)=>{const el=root.querySelector<T>(selector);expect(el,selector).not.toBeNull();return el!;};
   const click=(selector:string)=>q(selector).click();
   click('[data-workspace-navigation="contacts"]');click('[data-select-variant="'+owner+'"]');

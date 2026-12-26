@@ -1,6 +1,5 @@
 import { UiEventSubscriptions } from './ui-event-subscriptions';
 import { collectedCharacterCount } from '../components/character/character-history';
-import { refreshCharacterCollection } from '../components/inventory/collection-modal';
 import { characterFacts } from '../presentation/character-facts';
 // ============================================================
 // ui/controller-events.ts — UI 控制器：EventBus 订阅
@@ -42,7 +41,7 @@ export interface UiObservationPort{
   refreshMountedNextGamePage(ctx:undefined,parts?:readonly NextPagePart[],factsOnly?:boolean):boolean;
   refreshCurrentAreaNav(reason:string):boolean;refreshCharacterColumns(id:string):boolean;
   refreshChatPanel(id?:string):void;refreshEntityPresentation(key:string):boolean;
-  refreshLogPanel(force?:boolean):void;refreshPanels(parts:NextPagePart[]):void;refreshRevealIfChanged():void;
+  refreshPanels(parts:NextPagePart[]):void;refreshRevealIfChanged():void;
   returnFromAreaWorkspace(areaId?:string):boolean;isContentRefreshBatchActive():boolean;scheduleRender():void;
 }
 
@@ -67,7 +66,7 @@ export function bindEvents(ctrl: UiObservationPort): () => void {
         const count = String(collectedCharacterCount(ctrl.game));
         if (liveCount.textContent !== count) liveCount.textContent = count;
       }
-      refreshCharacterCollection(ctrl.modal);
+      ctrl.recordsPage.requestAchievementRefresh();
     });
   };
   const {scheduleAreaStoryQuickRefresh,scheduleStoryMovementRefresh}=ctrl.areaPage.storyRefresh(()=>!subscriptions.disposed);
@@ -127,7 +126,6 @@ export function bindEvents(ctrl: UiObservationPort): () => void {
     // 否则非当前 Area 的事件也会先触发一次全局揭示比对。
     if (event.type === 'areaDefinitionChanged' || event.type === 'areaTopologyChanged') {
       if (ctrl.isContentRefreshBatchActive()) return;
-      ctrl.refreshLogPanel(false);
       return;
     }
     if (event.type === 'areaMapDefinitionChanged') {
@@ -136,7 +134,6 @@ export function bindEvents(ctrl: UiObservationPort): () => void {
     }
     ctrl.refreshRevealIfChanged();
     if (event.type === 'areaEntered' || event.type === 'storyCompleted') scheduleAreaStoryQuickRefresh();
-    ctrl.refreshLogPanel(false);
   })));
   };
   bindFactObservation();

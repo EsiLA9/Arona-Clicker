@@ -22,16 +22,14 @@ type NavigationPort={
 interface ContactsPagePort extends NavigationPort {
   root:HTMLElement;
   read():RuntimeUiReadModel;
-  commands:ContactActionPort['commands']&Pick<GameCommands,'cancelReplayStory'|'triggerAffectionPush'>;
+  commands:Pick<GameCommands,'activateStorySpace'|'cancelReplayStory'|'triggerAffectionPush'>;
   returnContext():WorkspaceLocation;
   afterMount(action:()=>void):void;
   modalOpen():boolean;
   openCharacter(id:string):boolean;
-  isNextPlay():boolean;refreshNext(id:string):boolean;refreshColumn(id:string):boolean;
+  refreshNext(id:string):boolean;
   disposeWorkspace():void;
-  forceToBottom():void;
   refreshPanels(panels:Array<'left'|'center'|'right'>):void;
-  refreshWorkspace():void;
   render():void;
 }
 
@@ -42,13 +40,10 @@ export class ContactsPageOwner {
   activeVariantPresentation(id:string):boolean|undefined{
     const p=this.port,w=p.state().workspace;
     if(w?.type!=='contacts')return;
-    if(p.isNextPlay())return p.refreshNext(id);
-    if(w.selectedVariantId===id||w.conversationVariantId===id){p.render();return true;}
+    return p.refreshNext(id);
   }
   refreshVisibleRow(id:string):void{
-    const p=this.port,contact=[...p.root.querySelectorAll<HTMLElement>('.contact-row[data-select-variant]')].find(row=>row.dataset.selectVariant===id);
-    const column=contact?.closest<HTMLElement>('[data-column-instance]')?.dataset.columnInstance;
-    if(column)p.refreshColumn(column);
+    if(this.port.state().workspace?.type==='contacts')this.port.refreshNext(id);
   }
 
   open(selectedVariantId?:string|null,activateStorySpace=true):ContactsWorkspaceState|undefined {
@@ -90,12 +85,11 @@ export class ContactsPageOwner {
   }
   /** A successful selection can trigger the ready conversation only once
    * the destination has actually mounted. Old root callbacks have no authority. */
-  private deliverSelection(variantId:string,activate:boolean):void {
+  private deliverSelection(variantId:string):void {
     const p=this.port,workspace=p.state().workspace;
     p.afterMount(()=>{
       const state=p.state();
       if(state.workspace!==workspace||state.conversationVariantId!==variantId)return;
-      if(activate)p.commands.activateStorySpace(variantId);
       const game=p.read();
       if(!game.rosterSystem.isOwned(game.state,variantId)||game.getStoryView(variantId)||game.story.readyStepCount(variantId)<=0)return;
       p.commands.triggerAffectionPush(variantId);
@@ -104,17 +98,12 @@ export class ContactsPageOwner {
   actions():ContactActionPort {
     const p=this.port;
     return {root:p.root,state:{
-      get leftTab(){return p.state().leftTab;},set leftTab(v){p.state().leftTab=v;},
-      get centerTab(){return p.state().centerTab;},set centerTab(v){p.state().centerTab=v;},
-      get rightTab(){return p.state().rightTab;},set rightTab(v){p.state().rightTab=v;},
-      get conversationVariantId(){return p.state().conversationVariantId;},set conversationVariantId(v){p.state().conversationVariantId=v;},
-      get selectedVariantId(){return p.state().selectedVariantId;},set selectedVariantId(v){p.state().selectedVariantId=v;},
       get storyGate(){return p.state().storyGate;},set storyGate(v){p.state().storyGate=v;},
       get workspace(){const w=p.state().workspace;return w?.type==='contacts'||w?.type==='story'?w:w?{type:w.type}:undefined;},
-    },commands:p.commands,modalOpen:p.modalOpen,valid:id=>nextContactValid(createUIContext(p.read()),id),
-      blocked:()=>!!nextContactBlocked(createUIContext(p.read()),p.state()),deliverSelection:(id,activate)=>this.deliverSelection(id,activate),
+    },modalOpen:p.modalOpen,valid:id=>nextContactValid(createUIContext(p.read()),id),
+      blocked:()=>!!nextContactBlocked(createUIContext(p.read()),p.state()),deliverSelection:id=>this.deliverSelection(id),
       selectContactsVariant:id=>this.select(id),openCharacterWorkspace:p.openCharacter,disposeWorkspace:p.disposeWorkspace,
-      forceToBottom:p.forceToBottom,refreshPanels:p.refreshPanels,refreshWorkspace:p.refreshWorkspace,render:p.render};
+      refreshPanels:p.refreshPanels,render:p.render};
   }
   bind(root:ParentNode):void{bindContactsActions(this.actions(),root);}
 }
@@ -130,8 +119,6 @@ interface CharacterPagePort extends NavigationPort {
   isNextPlay():boolean;
   openConversation(id:string):void;
   refreshNext(id:string):boolean;
-  visibleCharacterColumns():Array<{id:string;root:HTMLElement}>;
-  refreshColumns(entries:Array<{id:string;root:HTMLElement}>):boolean;
   refreshPanels:GrowthActionPort['refreshPanels'];
 }
 
@@ -155,14 +142,13 @@ export class CharacterPageOwner {
     };
     const route={kind:'character',variantId} as const;
     if(!(current?.type==='character'?p.replace(route):p.enter(route)))return false;
-    state.workspace={type:'character',variantId,conversationVariantId:variantId,returnContext:state.workspaceNavigation?.returnTo??returnContext, ...(current?.type==='contacts'&&p.isNextPlay()?{mode:'training' as const}:{})};
+    state.workspace={type:'character',variantId,conversationVariantId:variantId,returnContext:state.workspaceNavigation?.returnTo??returnContext, mode:'training'};
     state.selectedVariantId=variantId;state.conversationVariantId=variantId;return true;
   }
   private nextContacts():boolean{return this.port.isNextPlay()&&this.port.state().workspace?.type==='contacts';}
   refresh(id:string):boolean {
     if(this.nextContacts()||this.port.root.querySelector<HTMLElement>('[data-next-training-page]')?.dataset.characterVariant===id)return this.port.refreshNext(id);
-    const entries=this.port.visibleCharacterColumns().filter(({root})=>root.dataset.columnBinding===id&&!!root.querySelector('[data-character-owner]'));
-    return entries.length>0&&this.port.refreshColumns(entries);
+    return false;
   }
   private actions():GrowthActionPort {
     const p=this.port;
@@ -194,15 +180,13 @@ export class CharacterPageOwner {
         button.setAttribute('aria-label',button.title);
       });
     });
-    root.querySelectorAll<HTMLElement>('[data-character-pane],[data-character-story]').forEach(button=>{
+    root.querySelectorAll<HTMLElement>('[data-character-story]').forEach(button=>{
       if(this.trainingBindings.has(button))return;
       this.trainingBindings.add(button);
       button.addEventListener('click',()=>{
-        const w=this.port.state().workspace,mode=button.dataset.characterPane;
+        const w=this.port.state().workspace;
         if(!button.isConnected||w?.type!=='character')return;
-        if(button.hasAttribute('data-character-story')){this.port.openConversation(w.variantId);return;}
-        if(mode!=='story'&&mode!=='training')return;
-        w.mode=mode;this.port.render();
+        this.port.openConversation(w.variantId);
       });
     });
   }

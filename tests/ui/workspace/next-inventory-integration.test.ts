@@ -15,7 +15,7 @@ function setup(){
   pack.items.find(item=>item.id===note)!.icon='base:background(pic):hoshino';
   game.init([pack]);game.inits.startNewGame('base:init:schale_office');game.storyService.resetPlayback();
   const host=document.body.appendChild(document.createElement('main')),ui=new UIController(game,host);
-  ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
+  ui.mount();ui.commands.stop();ui.render();
   const q=<T extends HTMLElement=HTMLElement>(selector:string)=>{const node=host.querySelector<T>(selector);expect(node,selector).not.toBeNull();return node!;};
   const click=(selector:string)=>q<HTMLButtonElement>(selector).click();
   const open=()=>click('[data-next-game-hud] [data-service="inventory"]');
@@ -75,9 +75,8 @@ describe('Next inventory formal integration',()=>{
       open();back();
       expect(resolveAppRoute(ui.panelState)).toEqual({kind:'service',page:'records'});
       expect(host.querySelectorAll('[data-next-game-hud]')).toHaveLength(1);
-      ui.requestThemePipeline(false);ui.navigateToService('inventory');ui.render();
-      expect(ui.gamePageRenderer).toBe('legacy');expect(host.querySelector('[data-next-inventory-page]')).toBeNull();
-      expect(host.querySelector('[data-inventory-list]')).not.toBeNull();
+      ui.navigateToService('inventory');ui.render();
+      expect(ui.gamePageRenderer).toBe('next');expect(host.querySelector('[data-next-inventory-page]')).not.toBeNull();
     }finally{clean();}
   });
   it('keeps keyed cells, caret, item ownership and a real single consumable command',()=>{

@@ -12,7 +12,7 @@ import {checked} from '../../../src/engine/theme-next/types';
 const point={x:100,y:100};
 const ctx={escapeHtml:(s:string)=>s} as unknown as UIContext;
 const makeNode=(id:string,state:SelectorGraphNodeView['state'],kind:SelectorGraphNodeView['kind']='init'):SelectorGraphNodeView=>({
-  nodeId:`${kind}:${id}`,entityId:id,kind,index:0,title:id,state,stateLabel:state,kindLabel:kind,themeStyle:'',
+  nodeId:`${kind}:${id}`,entityId:id,kind,index:0,title:id,state,stateLabel:state,kindLabel:kind,
   position:point,planeCoordinate:point,planePosition:point,elevation:1,iconPath:'M0 0 L1 2',
   fog:state==='fog',ariaLabel:id,graphTargets:[]});
 const scheme=(hex:string)=>resolveScheme({local:{id:hex,revision:'test',palette:[],roles:{primary:{kind:'literal',hex}},surfaces:[],omitCanvasBase:false}});

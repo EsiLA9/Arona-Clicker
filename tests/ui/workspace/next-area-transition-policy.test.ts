@@ -32,7 +32,7 @@ describe('Next AreaHero transition policy',()=>{
     game.inits.startNewGame('base:init:schale_office');game.storyService.resetPlayback();
     const host=document.body.appendChild(document.createElement('main')),ui=new UIController(game,host);
     try{
-      ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
+      ui.mount();ui.commands.stop();ui.render();
       const scope=(ui as unknown as {pageHost:{scope:NextGamePageScope}}).pageHost.scope;
       const q=(selector:string)=>{const node=host.querySelector<HTMLElement>(selector);expect(node,selector).not.toBeNull();return node!;};
       const click=(selector:string)=>q(selector).click();
@@ -84,7 +84,7 @@ describe('Next AreaHero transition policy',()=>{
     game.inits.startNewGame('base:init:schale_office');game.storyService.resetPlayback();
     const host=document.body.appendChild(document.createElement('main')),ui=new UIController(game,host);
     try{
-      ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
+      ui.mount();ui.commands.stop();ui.render();
       const q=(selector:string)=>{const node=host.querySelector<HTMLElement>(selector);expect(node,selector).not.toBeNull();return node!;};
       q('[data-area-workspace-open]').click();
       let apply:(()=>void)|undefined,updating=false,pending=false;

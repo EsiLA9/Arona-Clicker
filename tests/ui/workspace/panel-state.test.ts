@@ -51,12 +51,11 @@ describe('DOM-independent player panel composition', () => {
     const other:NextGamePage = { render:()=>'' };
     const registry = { game:play, area:play, 'service:records':other };
     const route = {kind:'game'} as const;
-    expect(isNextPlayPage(selectGamePage('next',route,registry,state))).toBe(true);
-    expect(selectGamePage('legacy',route,registry,state).renderer).toBe('legacy');
+    expect(isNextPlayPage(selectGamePage(route,registry,state))).toBe(true);
     state.centerTab = 'log';
-    expect(selectGamePage('next',route,registry,state)).toEqual({renderer:'legacy',preference:'next',route});
+    expect(()=>selectGamePage(route,registry,state)).toThrow('当前页面已失效');
     const missing = {kind:'service',page:'saves'} as const;
-    expect(selectGamePage('next',missing,registry,state)).toEqual({renderer:'legacy',preference:'next',route:missing});
-    expect(isNextPlayPage(selectGamePage('next',{kind:'service',page:'records'},registry,state))).toBe(false);
+    expect(()=>selectGamePage(missing,registry,state)).toThrow('当前页面已失效');
+    expect(isNextPlayPage(selectGamePage({kind:'service',page:'records'},registry,state))).toBe(false);
   });
 });

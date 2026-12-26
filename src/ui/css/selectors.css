@@ -6,81 +6,8 @@
 
 /* ---------- 页面骨架 ---------- */
 
-.init-select-shell {
-   position: relative;
-   overflow: hidden;
-   display: flex;
-   flex-direction: column;
-   height: 100vh;
-   min-height: 620px;
-}
-
-.init-select-shell>* {
-   position: relative;
-   z-index: 1;
-}
-
 .selector-graph-shell {
    padding: 0;
-}
-
-.selector-graph-shell>.selector-topbar {
-   position: absolute;
-   z-index: 5;
-   top: 22px;
-   left: clamp(18px, 3vw, 44px);
-   right: clamp(18px, 3vw, 44px);
-}
-
-/* 选择页专用超级背景：当前 / 下一场景双缓冲承接节点聚焦切换。 */
-.selector-super-background {
-   position: absolute;
-   z-index: 0;
-   inset: 0;
-   overflow: hidden;
-   isolation: isolate;
-   pointer-events: none;
-}
-
-.selector-scene-background-stack {
-   position: absolute;
-   z-index: 0;
-   inset: 0;
-   overflow: hidden;
-   pointer-events: none;
-}
-
-.selector-scene-background {
-   position: absolute;
-   inset: 0;
-   overflow: hidden;
-   opacity: 0;
-   transition: opacity .42s ease;
-}
-
-.selector-scene-background-current {
-   z-index: 0;
-   opacity: 1;
-}
-
-.selector-scene-background-next,
-.selector-scene-background-retained {
-   z-index: 1;
-}
-
-.selector-scene-background-next.is-visible {
-   opacity: 1;
-}
-
-.selector-background {
-   position: absolute;
-   inset: 0;
-   overflow: hidden;
-   background: var(--theme-node-bg, var(--canvas, #e9f3ff));
-}
-
-.selector-background .console-background-layer {
-   transition: none;
 }
 
 .selector-graph-shell footer {
@@ -199,22 +126,6 @@
 .selector-graph-reset:hover {
    border-color: var(--theme-node-primary, var(--cyan));
    color: var(--theme-node-primary, var(--cyan));
-}
-
-.selector-graph-meta {
-   position: absolute;
-   z-index: 2;
-   left: clamp(24px, 3vw, 48px);
-   right: 416px;
-   bottom: 20px;
-   display: flex;
-   align-items: center;
-   justify-content: space-between;
-   gap: 16px;
-   padding: 0;
-   color: var(--muted-on-canvas, var(--muted));
-   font: 500 9px 'DM Mono', monospace;
-   letter-spacing: .07em;
 }
 
 .selector-graph-stage {
@@ -534,11 +445,6 @@
 }
 
 /* ---------- 视图提示 ---------- */
-
-.selector-graph-hint {
-   color: var(--muted-on-canvas, var(--muted));
-   text-align: right;
-}
 
 /* ---------- 右侧工作台 ---------- */
 
@@ -901,7 +807,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-   .selector-scene-background,
    .selector-node-body,
    .selector-node-ring,
    .selector-graph-reset {

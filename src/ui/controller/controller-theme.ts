@@ -10,7 +10,7 @@ import { THEME_NODES, buildThemeTree, buildThemeVars, heroGradient, type ThemeTr
 import { INK_ON_DARK, rgbTriplet } from '../../engine/core/color';
 import type { GameReadModel,GameCommands } from '../../arona-clicker/contracts/runtime/runtime';
 import type { PanelState } from '../workspace/panel-state';
-import type { GamePagePreference } from '../workspace/game-page-contracts';
+import type { GamePageRenderer } from '../workspace/game-page-contracts';
 import type { BackgroundView,PresentationView } from '../presentation/view-contracts';
 import type { StoryAuthoringPreviewProjection } from '../../arona-clicker/contracts/runtime/story-authoring';
 import type { ThemeInput } from '../../arona-clicker/contracts/presentation/theme-input';
@@ -29,16 +29,14 @@ export interface ThemeProjectionHost {
   readonly commands:Pick<GameCommands,'activateStoryPresentation'|'syncSelectedTheme'>;
   readonly panelState:Pick<PanelState,'storyReplay'|'conversationVariantId'|'workspace'>;
   readonly nextTheme:boolean;
-  readonly gamePageRenderer:GamePagePreference;
-  readonly preferredNextTheme:boolean;
+  readonly gamePageRenderer:GamePageRenderer;
   readonly themeFloatOpen:boolean;
   readonly themeFloatPos:{x:number;y:number}|null;
-  readonly serviceThemeOverride:ResolvedTheme|undefined;
   activeEditorTheme():EditorThemeProjection|undefined;
   applyMountedNextPageTheme():void;
   createNextGamePageContext(...args:ContextArgs):UIContext;
   readonly themeSession:{refresh():boolean;context(selector:undefined,...args:ContextArgs):UIContext;readScene():ThemeInput};
-  readonly themeTool:{publish(next:boolean,source:string,primary:string,input?:ThemeInput,diagnostics?:readonly LabSurfaceDiagnostic[],preferredNext?:boolean):void};
+  readonly themeTool:{publish(source:string,primary:string,input?:ThemeInput,diagnostics?:readonly LabSurfaceDiagnostic[]):void};
   setThemeSource(value:string):void;
   previewProjection():StoryAuthoringPreviewProjection|null;
 }
@@ -115,6 +113,7 @@ export function clearInjectedThemeVars(style: CSSStyleDeclaration): void {
  * 激活主题 → CSS 变量注入。
  * 运行时主题：当前唯一选中的主题完整提供界面内容。
  */
+/** Retired full-page projection; retained pending safe physical cleanup. Active routes use AppearanceRuntime. */
 export function applyTheme(ctrl: ThemeProjectionHost, syncRuntime = true): void {
   if(ctrl.gamePageRenderer==='next'){ctrl.applyMountedNextPageTheme();return;}
   if(ctrl.nextTheme){ctrl.themeSession.refresh();return;}
@@ -177,10 +176,8 @@ export function applyTheme(ctrl: ThemeProjectionHost, syncRuntime = true): void 
 
 export function publishLegacyTheme(ctrl: ThemeProjectionHost, resolved: ResolvedTheme): void {
   ctrl.setThemeSource('Legacy');
-  const preference=ctrl.preferredNextTheme;
-  ctrl.themeTool.publish(false, preference && !ctrl.activeEditorTheme()
-    ? 'Legacy · 当前内容使用旧界面（保留 Next 偏好）' : resolved.layers.join(' · '),
-    resolved.tokens.primary ?? SYSTEM_DEFAULT_PRIMARY, ctrl.themeSession?.readScene(), [], preference);
+  ctrl.themeTool.publish(resolved.layers.join(' · '),
+    resolved.tokens.primary ?? SYSTEM_DEFAULT_PRIMARY, ctrl.themeSession?.readScene(), []);
 }
 
 /** UI-only theme selection; the gameplay theme remains owned by ColorSystem. */
@@ -188,9 +185,7 @@ export function uiTheme(ctrl: ThemeProjectionHost): ResolvedTheme {
   const editor = ctrl.activeEditorTheme();
   if (editor) return editor.resolve();
   const runtime = ctrl.game.colorSystem.runtimeTheme();
-  return (runtime.layers.includes('user-theme-preview') ? runtime : undefined)
-    ?? ctrl.serviceThemeOverride
-    ?? runtime;
+  return runtime;
 }
 
 function applyThemeScopes(ctrl: ThemeProjectionHost, tokens: Record<string, string>, palette: string[], rootOverrides: ReadonlyMap<import('../presentation/theme-palette').ThemeNodeName, string>, scopeOverrides: Record<string, Partial<Record<import('../presentation/theme-palette').ThemeNodeName, string>>>): void {
@@ -241,10 +236,8 @@ export function createThemedUIContext(ctrl: ThemeProjectionHost, ...options: [
   viewOverride?: Parameters<typeof createUIContext>[4],
 ]): UIContext {
   // Workbench providers must read its candidate colors before the mounted page flag changes.
-  if(ctrl.activeEditorTheme()&&ctrl.preferredNextTheme)return ctrl.themeSession.context(undefined,...options);
-  if(ctrl.gamePageRenderer==='next')return ctrl.createNextGamePageContext(...options);
-  if(ctrl.nextTheme)return ctrl.themeSession.context(undefined,...options);
-  return createLegacyUIContext(ctrl,...options);
+  if(ctrl.activeEditorTheme())return ctrl.themeSession.context(undefined,...options);
+  return ctrl.createNextGamePageContext(...options);
 }
 export function createLegacyUIContext(ctrl:ThemeProjectionHost,...options:[
   selectorThemePolicy?:Parameters<typeof createUIContext>[3],
@@ -277,10 +270,8 @@ export function selectorBasePresentationView(ctrl: ThemeProjectionHost) {
 }
 
 export function refreshPresentationHostElements(ctrl: ThemeProjectionHost, hostIds?: readonly string[]): void {
-  if(ctrl.gamePageRenderer==='next'){ctrl.applyMountedNextPageTheme();return;}
-  if(ctrl.nextTheme){ctrl.themeSession.refresh();return;}
-  const context = createThemedUIContext(ctrl);
-  refreshPresentationHostElementsIn(ctrl.root, context, hostIds);
+  if(ctrl.activeEditorTheme())ctrl.themeSession.refresh();
+  else ctrl.applyMountedNextPageTheme();
 }
 
 /** 在指定只读上下文中刷新表现宿主；选择页用它投影聚焦主题而不污染运行时主题。 */

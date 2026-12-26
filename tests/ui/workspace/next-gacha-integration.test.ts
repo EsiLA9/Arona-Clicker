@@ -15,7 +15,7 @@ function setup(own=true){
   if(own)pack.spots.find(s=>s.id===printer)!.gachaPools=[regular];
   game.init([pack]);game.inits.startNewGame('base:init:schale_office');game.storyService.resetPlayback();game.mutations.setSpotLevel(printer,1);
   const root=document.body.appendChild(document.createElement('main')),ui=new UIController(game,root);
-  ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
+  ui.mount();ui.commands.stop();ui.render();
   const q=<T extends HTMLElement=HTMLElement>(selector:string)=>{const node=root.querySelector<T>(selector);expect(node,selector).not.toBeNull();return node!;};
   const click=(selector:string)=>q<HTMLButtonElement>(selector).click();
   const scope=(value:string)=>click('[data-next-gacha-scope="'+value+'"]');
@@ -29,7 +29,7 @@ function setup(own=true){
   return {game,root,ui,q,click,scope,select,pull,back,spot,global,funds,clean};
 }
 describe('Next gacha actual UI',()=>{
-  it('shares true Spot and general routes, retains Area focus and valid Legacy fallback, only shows real scoped pools',()=>{
+  it('shares true Spot and general routes, retains Area focus, only shows real scoped pools',()=>{
     const {game,root,ui,q,click,scope,select,back,spot,global,clean}=setup();
     try{
       click('[data-next-area-right] [data-next-spot-focus="'+printer+'"]');
@@ -45,11 +45,10 @@ describe('Next gacha actual UI',()=>{
       expect(ui.panelState.nextAreaSpotId).toBe(printer);expect(q('[data-next-area-right-scroll]').scrollTop).toBe(83);
       global();expect(ui.panelState.nextGacha?.spotId).toBeUndefined();expect(root.querySelector('[data-next-gacha-scope]')).toBeNull();
       expect(root.querySelectorAll('[data-next-gacha-pool]')).toHaveLength(2);
-      ui.requestThemePipeline(false);
-      expect(ui.gamePageRenderer).toBe('legacy');expect(resolveAppRoute(ui.panelState).kind).toBe('area');
-      expect(root.querySelector('[data-next-gacha-page]')).toBeNull();expect(ui.panelState.nextGacha).toBeUndefined();
-      ui.openGachaModal();expect(ui.modal.isOpen()).toBe(true);expect(document.querySelector('.app-modal [data-gacha]')).not.toBeNull();
-      ui.modal.close();ui.requestThemePipeline(true);expect(ui.gamePageRenderer).toBe('next');
+      expect(ui.gamePageRenderer).toBe('next');
+      back();expect(resolveAppRoute(ui.panelState).kind).toBe('area');
+      expect(ui.panelState.nextGacha).toBeUndefined();
+      ui.openNextGacha();expect(ui.modal.isOpen()).toBe(false);expect(q('[data-next-gacha-page]')).toBeTruthy();
     }finally{clean();}
   });
   it('submits the shown per-pull quote once, keeps confirmed partial receipts by world and pool, with no duplicate persisted batch',()=>{

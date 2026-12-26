@@ -15,7 +15,7 @@ function setup(){
   const game=new GameInstance();game.init([structuredClone(defaultDatapack)]);
   game.inits.startNewGame('base:init:schale_office');game.storyService.resetPlayback();
   const root=document.body.appendChild(document.createElement('main')),ui=new UIController(game,root);
-  ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
+  ui.mount();ui.commands.stop();ui.render();
   const q=<T extends HTMLElement=HTMLElement>(s:string)=>{const n=root.querySelector<T>(s);expect(n,s).not.toBeNull();return n!;};
   const click=(s:string)=>q<HTMLButtonElement>(s).click();
   const clean=()=>{ui.destroy();game.dispose();root.remove();localStorage.clear();};
@@ -167,15 +167,14 @@ describe('Next contacts actual Play',()=>{
       const row=q<HTMLButtonElement>('[data-select-variant="Hoshino"]');
       const state=ui.panelState;
       const route={kind:'contacts' as const};
-      expect(selectGamePage('legacy',route,gamePageRenderers,state).renderer).toBe('legacy');
-      expect(selectGamePage('next',route,gamePageRenderers,state).renderer).toBe('next');
+      expect(selectGamePage(route,gamePageRenderers,state).renderer).toBe('next');
       const channel={entryId:'test',owner:'Hoshino',replayId:'test-channel',isReplay:false,entries:[],chatTexts:[]};
-      expect(selectGamePage('next',route,gamePageRenderers,{...state,storyReplay:channel}).renderer).toBe('next');
+      expect(selectGamePage(route,gamePageRenderers,{...state,storyReplay:channel}).renderer).toBe('next');
       const workspace=state.workspace!;
       if(workspace.type!=='contacts')throw Error('wrong workspace');
       const selected={...state,workspace:{...workspace,selectedVariantId:'Hoshino',conversationVariantId:'Hoshino'}};
-      expect(selectGamePage('next',route,gamePageRenderers,{...selected,storyReplay:channel}).renderer).toBe('next');
-      expect(selectGamePage('next',route,gamePageRenderers,{...selected,storyReplay:{...channel,isReplay:true}}).renderer).toBe('next');
+      expect(selectGamePage(route,gamePageRenderers,{...selected,storyReplay:channel}).renderer).toBe('next');
+      expect(selectGamePage(route,gamePageRenderers,{...selected,storyReplay:{...channel,isReplay:true}}).renderer).toBe('next');
       state.storyGate={storyId:'pending',owner:null,mode:'replay'};
       ui.refreshPanels(['left','right']);
       expect(q<HTMLButtonElement>('[data-select-variant="Hoshino"]').disabled).toBe(true);

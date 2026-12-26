@@ -67,7 +67,6 @@ it('binds a replacement lobby to its new generation without granting detached or
 }));
 
 it('retains the real atlas while viewing a world line, and only confirms entry explicitly', () => lobby((ui, game) => {
-  ui.requestThemePipeline(true);
   expect(ui.root.querySelector('[data-next-selector-page]')).not.toBeNull();
   expect(button(ui,'[data-selector-level-back]').disabled).toBe(true);
   ui.selectorPage.select({kind:'init',entityId:id});
@@ -95,17 +94,15 @@ it('retains the real atlas while viewing a world line, and only confirms entry e
   button(ui,enter).click();
   expect(game.state.activeInit).toBe(id);
   expect(ui.root.querySelector('[data-next-selector-page]')).toBeNull();
-  ui.requestThemePipeline(false);
 }));
 
 
-it('keeps selector kind, first paint and actual host identity aligned across both renderer choices',()=>lobby((ui)=>{
-  ui.requestThemePipeline(true);
-  expect(ui.mountedSelector).toMatchObject({kind:'selector',renderer:'next',source:'lobby',currentKind:'init'});
+it('keeps selector kind, first paint and host identity aligned across actual selector mounts',()=>lobby((ui)=>{
+  expect(ui.mountedSelector).toMatchObject({kind:'selector',source:'lobby',currentKind:'init'});
   const staleNode=ui.root.querySelector<SVGElement>('[data-init-select]')!;
   ui.renderGlobalEnhancementSelect();
   const identity=ui.mountedSelector!;
-  expect(identity).toMatchObject({kind:'selector',renderer:'next',source:'lobby',currentKind:'global-enh'});
+  expect(identity).toMatchObject({kind:'selector',source:'lobby',currentKind:'global-enh'});
   const enhancement=identity.selection!.entityId;
   expect(identity.selection).toEqual({kind:'global-enh',entityId:enhancement});
   const display=ui.createNextGamePageContext().next!.input.display;
@@ -117,35 +114,27 @@ it('keeps selector kind, first paint and actual host identity aligned across bot
   shell.removeAttribute('data-next-selector-page');
   expect(ui.gamePageRenderer).toBe('next');
   shell.setAttribute('data-next-selector-page','');
-  ui.requestThemePipeline(false);
-  expect(ui.mountedSelector).toMatchObject({kind:'selector',renderer:'legacy',source:'lobby',selection:{kind:'global-enh',entityId:enhancement}});
-  expect(ui.root.querySelector('[data-next-selector-page]')).toBeNull();
-  ui.requestThemePipeline(true);
-  expect(ui.mountedSelector).toMatchObject({kind:'selector',renderer:'next',selection:{kind:'global-enh',entityId:enhancement}});
+  ui.renderGlobalEnhancementSelect();
+  expect(ui.mountedSelector).toMatchObject({kind:'selector',selection:{kind:'global-enh',entityId:enhancement}});
   expect(ui.root.querySelectorAll('[data-next-game-hud]')).toHaveLength(1);
   expect(ui.root.querySelectorAll('[data-next-selector-background]')).toHaveLength(1);
-  ui.requestThemePipeline(false);
 }));
 
-it('releases a partially bound native selector and recovers Legacy without forgetting the Next preference',()=>lobby(ui=>{
+it('releases a partially bound selector and restores the previous Next selector',()=>lobby(ui=>{
+  ui.selectorPage.select({kind:'init',entityId:id});
+  const old=ui.root.querySelector('[data-next-selector-page]');
   const nativeBind=ui.selectorPage.bindStage.bind(ui.selectorPage);
   const bind=vi.spyOn(ui.selectorPage,'bindStage').mockImplementationOnce(()=>{
     nativeBind();throw Error('injected native selector bind failure');
   });
-  const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
   try{
-    ui.requestThemePipeline(true);
-    expect(ui.gamePagePreference).toBe('next');
-    expect(ui.mountedSelector).toMatchObject({kind:'selector',renderer:'legacy',preference:'next',source:'lobby'});
-    expect(ui.gamePageRenderer).toBe('legacy');
-    expect(ui.root.querySelector('[data-next-selector-page]')).toBeNull();
-    expect(ui.root.querySelectorAll('.selector-shell')).toHaveLength(1);
-    ui.selectorPage.select({kind:'init',entityId:id});
-    button(ui,purchase).click();expect(button(ui,view)).toBeTruthy();
-    ui.requestThemePipeline(false);
-    ui.requestThemePipeline(true);
-    expect(ui.mountedSelector?.renderer).toBe('next');
+    ui.renderGlobalEnhancementSelect();
+    expect(ui.mountedSelector).toMatchObject({kind:'selector',source:'lobby',currentKind:'init',selection:{kind:'init',entityId:id}});
+    expect(ui.gamePageRenderer).toBe('next');
+    expect(ui.root.querySelector('[data-next-selector-page]')).not.toBe(old);
     expect(ui.root.querySelectorAll('[data-next-game-hud]')).toHaveLength(1);
-    ui.requestThemePipeline(false);
-  }finally{bind.mockRestore();warn.mockRestore();}
+    button(ui,purchase).click();expect(button(ui,view)).toBeTruthy();
+    ui.renderGlobalEnhancementSelect();
+    expect(ui.mountedSelector?.currentKind).toBe('global-enh');
+  }finally{bind.mockRestore();}
 }));

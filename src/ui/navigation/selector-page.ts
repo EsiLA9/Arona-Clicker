@@ -12,7 +12,6 @@ import { ConsumerThemeCache } from '../presentation/next-consumer-bindings';
 import { withRecipePalette } from '../controller/theme-lab-draft';
 import type { Recipe, Slot } from '../../engine/theme-next';
 import type { ThemeInput } from '../../arona-clicker/contracts/presentation/theme-input';
-import type { GamePagePreference } from '../workspace/game-page-contracts';
 import { bindNextGameHud } from '../components/shared/next-game-hud';
 import { NextSelectorPaint } from './next-selector-paint';
 import { renderInitOverview, type InitSelectMode } from '../components/world/init-select';
@@ -20,11 +19,8 @@ import type { SelectorNodeKind } from './selector-contracts';
 import { buildSelectorGraphView, resolveSelectorSelection, selectorNodePresentation, selectorConstellationScale, selectorNodeRenderScale, updateSelectorGraphGrid, renderSelectorWorkbenchContent, renderSelectorWorkbenchHead, renderSelectorGraphWorkspace, DEFAULT_SELECTOR_GRAPH_PORTAL, type SelectorGraphPortalDef, type SelectorGraphView } from '../components/navigation/selector-graph';
 import type { SelectorSelection } from './selector-contracts';
 import { SelectorGraphTransition, type GraphNavigationMotion } from './selector-graph-transition';
-import { SelectorSceneBackground } from '../presentation/selector-scene-background';
 import type { PopoverManager } from '../interaction/popovers';
-import { applyThemeTree } from '../presentation/theme-tree';
-import { refreshPresentationHostElementsIn } from '../controller/controller-theme';
-import { createSelectorPresentationContext, preferredInitId, projectSelectorTheme, renderSelectorSceneLayer } from '../presentation/selector-theme';
+import { preferredInitId } from '../presentation/selector-theme';
 
 /** controller 暴露给选择页的回调（避免反向依赖）。 */
 export interface SelectorHost {
@@ -32,8 +28,6 @@ export interface SelectorHost {
   root: HTMLElement;
   popovers: PopoverManager;
   selectorContext(): UIContext;
-  applyIndependentTheme?():boolean;
-  publishLegacyTheme?(theme: ReturnType<typeof projectSelectorTheme>['resolvedTheme']): void;
   initSelectMode(): InitSelectMode;
   showBackToGame(): boolean;
   bindDetailActions(): void;
@@ -96,7 +90,6 @@ export class SelectorPage {
   private world: SVGGElement | null = null;
   private camera: CameraState = { scale: 1, x: 0, y: 0 };
   private pan: PanState | null = null;
-  private readonly sceneBackground = new SelectorSceneBackground();
   private graphId = 'main';
   private readonly graphHistory: SelectorGraphHistoryEntry[] = [];
   private transition: SelectorGraphTransition | null = null;
@@ -138,7 +131,6 @@ export class SelectorPage {
     this.nativePaint?.dispose();this.nativePaint=undefined;
     this.disposeHud?.();this.disposeHud=undefined;
     this.transition?.cancel();this.transition=null;
-    this.sceneBackground.cancel();
     this.recipe=undefined;this.palette=undefined;this.colorCache.clear();
     this.overviewInitId=null;this.overviewReturnFocus=null;
   }
@@ -149,20 +141,20 @@ export class SelectorPage {
   }
 
   /** Pure plan first: use the same selection for the header, lookup, and initial painting. */
-  prepareMount(context:UIContext,initialKind:SelectorNodeKind,renderer:GamePagePreference,source:SelectorMountIdentity['source'],preference=renderer):SelectorMountPlan{
+  prepareMount(context:UIContext,initialKind:SelectorNodeKind,source:SelectorMountIdentity['source']):SelectorMountPlan{
     const preferred=preferredInitId(context);
     const initSelectedId=this.initSelectedId&&context.world.inits.has(this.initSelectedId)?this.initSelectedId:
       preferred&&context.world.inits.has(preferred)?preferred:null;
     const enhSelectedId=this.enhSelectedId&&context.game.registry.enhancements.has(this.enhSelectedId)?this.enhSelectedId:null;
-    return {renderer,preference,source,initialKind,initSelectedId,enhSelectedId,selection:resolveSelectorSelection(context,initialKind,initSelectedId,enhSelectedId)};
+    return {source,initialKind,initSelectedId,enhSelectedId,selection:resolveSelectorSelection(context,initialKind,initSelectedId,enhSelectedId)};
   }
   private nextContext(kind:SelectorNodeKind,id:string|undefined,overview:boolean,preparing=false):UIContext{
     const raw=this.host.nextThemeInput(kind,id,overview);
     return createNextUIContext(this.host.game,withRecipePalette(raw,preparing?undefined:this.palette),
       {includeResumedArea:!overview},undefined,preparing?undefined:this.recipe,preparing?undefined:this.colorCache);
   }
-  initialContext(plan:SelectorMountPlan,legacyContext:UIContext):UIContext{
-    return plan.renderer==='next'?this.nextContext(plan.selection?.kind??plan.initialKind,plan.selection?.entityId,false,true):legacyContext;
+  initialContext(plan:SelectorMountPlan):UIContext{
+    return this.nextContext(plan.selection?.kind??plan.initialKind,plan.selection?.entityId,false,true);
   }
   currentNextContext():UIContext{
     return this.nextContext(this.currentKind,this.overviewInitId??this.selection?.entityId??undefined,!!this.overviewInitId);
@@ -181,21 +173,15 @@ export class SelectorPage {
     this.graphId='main';this.graphHistory.length=0;this.applySelection(plan.selection);
     this.camera={scale:1,x:0,y:0};
     const page=this;
-    return this.mountedIdentity={kind:'selector',renderer:plan.renderer,preference:plan.preference,source:plan.source,
+    return this.mountedIdentity={kind:'selector',source:plan.source,
       get currentKind(){return page.currentKind;},get selection(){return page.selectedNode;},get previewedInitId(){return page.previewedInitId;}};
   }
   private get canReturnToGame():boolean{return this.mountedIdentity?.source==='game'&&this.host.showBackToGame();}
-  private get nativeMounted():boolean{return this.mountedIdentity?.renderer==='next';}
   get currentKind(): SelectorNodeKind { return this.selection?.kind ?? this.initialKind; }
   get selectedInitId(): string | null { return this.initSelectedId; }
   get selectedEnhId(): string | null { return this.enhSelectedId; }
   get selectedNode(): SelectorSelection | null { return this.selection; }
   get previewedInitId(): string | null { return this.overviewInitId; }
-
-  /** 当前星图的完整主题快照，供从此处打开的编辑界面沿用。 */
-  currentTheme() {
-    return this.mountedRoot?.isConnected && !this.nativeMounted ? this.focusedProjection().resolvedTheme : undefined;
-  }
 
   /** Runtime 编辑器 Apply 重建选择页后恢复用户原先聚焦的 Init。 */
   restoreInitSelection(initId: string | null): void {
@@ -213,7 +199,7 @@ export class SelectorPage {
     this.world = this.host.root.querySelector<SVGGElement>('[data-selector-graph-world]');
     this.camera = { scale: 1, x: 0, y: 0 };
     this.bindGraphInteractions();
-    if(this.nativeMounted)this.disposeHud=bindNextGameHud(this.mountedRoot);
+    this.disposeHud=bindNextGameHud(this.mountedRoot);
     this.host.bindDetailActions();
     this.host.bindGlobalEnhancementDetailActions();
     this.host.bindSelectorCommonActions();
@@ -256,8 +242,8 @@ export class SelectorPage {
     if (this.transition || this.overviewInitId || this.selection?.kind !== 'init' || this.selection.entityId !== initId) return;
     const region = this.host.root.querySelector<HTMLElement>('[data-selector-init-overview]');
     if (!region) return;
-    if(this.nativeMounted&&options.animate!==false&&this.host.projectNextNavigation?.(()=>this.openInitOverview(initId,{animate:false})))return;
-    const markup = renderInitOverview(this.nativeMounted?this.nextContext('init',initId,true):this.host.selectorContext(), initId);
+    if(options.animate!==false&&this.host.projectNextNavigation?.(()=>this.openInitOverview(initId,{animate:false})))return;
+    const markup = renderInitOverview(this.nextContext('init',initId,true), initId);
     if (!markup) return;
     this.overviewReturnFocus = this.host.root.querySelector<HTMLElement>('[data-selector-workbench] [data-init]');
     this.overviewInitId = initId;
@@ -280,7 +266,7 @@ export class SelectorPage {
 
   private closeInitOverview(animate=true): void {
     if (!this.overviewInitId) return;
-    if(animate&&this.nativeMounted&&this.host.projectNextNavigation?.(()=>this.closeInitOverview(false)))return;
+    if(animate&&this.host.projectNextNavigation?.(()=>this.closeInitOverview(false)))return;
     const region = this.host.root.querySelector<HTMLElement>('[data-selector-init-overview]');
     if (region) this.host.popovers.dismissBeforeRootMutation(region);
     this.overviewInitId = null;
@@ -305,17 +291,14 @@ export class SelectorPage {
       toggle.hidden = overview;
       toggle.setAttribute('aria-expanded', String(!this.workbenchCollapsed));
       toggle.setAttribute('aria-label', this.workbenchCollapsed ? '展开详情' : '收起详情');
-      if (!this.nativeMounted) toggle.innerHTML = `${this.workbenchCollapsed ? '展开详情' : '收起详情'} <span aria-hidden="true">${this.workbenchCollapsed ? '‹' : '›'}</span>`;
     }
     if (region) region.hidden = !overview;
-    const next=this.nativeMounted?this.mountedRoot:undefined;
+    const next=this.mountedRoot;
     if(next){
       next.dataset.nextSelectorMode=overview?'overview':'atlas';
       const title=next.querySelector<HTMLElement>('[data-next-hud-title]');if(title)title.textContent=overview?'世界线概览':'世界星图';
       const back=next.querySelector<HTMLButtonElement>('[data-selector-level-back]');if(back)back.disabled=!overview&&!this.graphHistory.length&&!this.canReturnToGame;
     }
-    const subline = root.querySelector<HTMLElement>('.selector-topbar .status-line > .live');
-    if (subline) subline.textContent = overview ? '● WORLD LINE' : '● GRAPH VIEW';
   }
 
   private applySelection(selection: SelectorSelection | null): void {
@@ -389,12 +372,6 @@ export class SelectorPage {
       element.querySelector('.selector-node-icon-plate')?.after(path);
     }
     this.applyCamera();
-    this.refreshGraphSummary();
-  }
-
-  private refreshGraphSummary(): void {
-    const summary = this.host.root.querySelector<HTMLElement>('[data-selector-graph-summary]');
-    if (summary) summary.textContent = buildSelectorGraphView(this.host.selectorContext(), this.graphId, this.currentParentRelation()).summaryText;
   }
 
   private currentParentRelation(): { graphId: string; sourceNode: SelectorSelection; targetNodeId: string; portal: SelectorGraphPortalDef } | undefined {
@@ -546,8 +523,7 @@ export class SelectorPage {
         const nextToolbar = next.querySelector('.selector-graph-toolbar');
         if (nextToolbar) graphHost.prepend(nextToolbar);
         this.replaceWorkbench();
-        this.refreshGraphSummary();
-        this.syncFocusedTheme(!immediate);
+            this.syncFocusedTheme(!immediate);
         return true;
       },
       finish: () => {
@@ -746,77 +722,17 @@ export class SelectorPage {
     });
   }
 
-  private focusedProjection() {
-    const baseContext = this.host.selectorContext();
-    // 概览只展示 Init 背景，不叠加已保存位置的 Area 表现。
-    const context = this.overviewInitId
-      ? { ...baseContext, selectorThemePolicy: { includeResumedArea: false } }
-      : baseContext;
-    const kind = this.selection?.kind ?? 'init';
-    const focusedId = this.selection?.entityId ?? null;
-    return projectSelectorTheme(context, kind, focusedId);
-  }
-
-  /** 把当前选中节点的局部主题投影到页面宿主、画布与工作台；节点自身保留局部主题。 */
+  /** Paint the selected graph/overview using the one Next visual model. */
   repaintTheme(){this.syncFocusedTheme(false);}
-  private syncFocusedTheme(animate: boolean): void {
+  private syncFocusedTheme(_animate: boolean): void {
     const root=this.mountedRoot;
     if(!root?.isConnected)return;
-    if(this.nativeMounted){
-      this.syncWorkspaceVisibility();
-      const kind=this.currentKind,id=this.overviewInitId??this.selection?.entityId??undefined;
-      const context=this.currentNextContext();
-      this.nativePaint??=new NextSelectorPaint(root);
-      this.nativePaint.paint(context,id,kind,(k,i)=>this.nextContext(k,i,false));
-      this.host.publishNextTheme(context);
-      return;
-    }
-    if(this.host.applyIndependentTheme?.()){
-      const g=this.host.root.querySelector<HTMLElement>('[data-selector-graph]');if(g)g.dataset.selectorSelectedKind=this.currentKind;
-      const s=this.host.root.querySelector('[data-selector-status]');if(s)s.textContent=this.currentKind==='init'?'WORLD LINE · '+(this.host.initSelectMode()==='restart'?'RESTART':'NEW GAME'):'GLOBAL ENH';return;
-    }
-    const projection = this.focusedProjection();
-    const context = this.host.selectorContext();
-    const kind = projection.context.kind;
-    applyThemeTree(root,projection.tree);
-    const topbar = root.querySelector<HTMLElement>('.selector-topbar');
-    if (topbar) {
-      applyThemeTree(topbar, projection.tree);
-      topbar.dataset.selectorHeaderThemeKey = projection.context.transitionKey;
-      refreshPresentationHostElementsIn(
-        topbar,
-        createSelectorPresentationContext(context, projection),
-        ['header.button'],
-      );
-    }
-    const workspace = root.querySelector<HTMLElement>('.selector-workspace');
-    if (workspace) {
-      applyThemeTree(workspace, projection.tree);
-      workspace.dataset.selectorThemeKey = projection.context.transitionKey;
-    }
-    const graph = root.querySelector<HTMLElement>('[data-selector-graph]');
-    if (graph) {
-      graph.dataset.selectorThemeKey = projection.context.transitionKey;
-      graph.dataset.selectorSelectedKind = kind;
-    }
-    const workbench = root.querySelector<HTMLElement>('[data-selector-workbench]');
-    if (workbench) applyThemeTree(workbench, projection.tree);
-    const superBackground = root.querySelector<HTMLElement>('.selector-super-background');
-    if (superBackground) applyThemeTree(superBackground, projection.tree);
-    const status = root.querySelector<HTMLElement>('[data-selector-status]');
-    if (status) {
-      const restarting = this.host.initSelectMode() === 'restart';
-      status.textContent = kind === 'init'
-        ? `WORLD LINE · ${restarting ? 'RESTART' : 'NEW GAME'}`
-        : 'GLOBAL ENH';
-    }
-
-    const stack = root.querySelector<HTMLElement>('.selector-scene-background-stack');
-    if (stack) {
-      const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-      this.sceneBackground.show(stack, renderSelectorSceneLayer(context, projection, 'next'), animate && !reducedMotion);
-    }
-    this.host.publishLegacyTheme?.(projection.resolvedTheme);
+    this.syncWorkspaceVisibility();
+    const kind=this.currentKind,id=this.overviewInitId??this.selection?.entityId??undefined;
+    const context=this.currentNextContext();
+    this.nativePaint??=new NextSelectorPaint(root);
+    this.nativePaint.paint(context,id,kind,(k,i)=>this.nextContext(k,i,false));
+    this.host.publishNextTheme(context);
   }
 }
 

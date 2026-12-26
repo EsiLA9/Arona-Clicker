@@ -1,14 +1,14 @@
 import {renderOverlayViewport} from '../../interaction/overlay-scrollbar';
 import type { UIContext } from '../../runtime/context';
-import type { PanelState } from '../../workspace/panel-state';
-type AreaNavigationState = Pick<PanelState, 'conversationVariantId' | 'storyGate' | 'storyReplay' | 'workspace' | 'workspaceNavigation' | 'areaMapSession'>;
+
+
 
 import type { AreaMapNodeView } from '../../../arona-clicker/contracts/world/area-map-query';
 import type { AreaMapSession } from '../../workspace/area-map-session';
-import { renderWorkspaceFrame } from '../shared/workspace-frame';
-import type { WorkspaceFrameSpec } from '../../workspace/workspace-frame-contracts';
-import { renderWorkspaceTitlebar } from '../shared/workspace-titlebar';
-import { createAreaNavigationColumn } from '../../columns';
+
+
+
+
 import { travelErrorText } from '../shared/errors';
 import { buildConditionView, renderConditionTree } from '../../presentation/condition-presentation';
 
@@ -65,7 +65,7 @@ export function renderAreaMapDetail(ctx: UIContext, session: AreaMapSession): st
       : '<p class="area-map-detail__status">选择节点查看详情</p>'}${conditions}`;
 }
 
-export function renderAreaMapSurface(ctx: UIContext, session: AreaMapSession, next = false): {center:string;right:string;actions:string} {
+export function renderAreaMapSurface(ctx: UIContext, session: AreaMapSession): {center:string;right:string;actions:string} {
   const esc = ctx.escapeHtml;
   const camera = session.viewports.get(session.currentMapId)!;
   const selected = session.view.nodes.find(node => node.id === session.selectedNodeId);
@@ -77,7 +77,7 @@ export function renderAreaMapSurface(ctx: UIContext, session: AreaMapSession, ne
     <button type="button" data-area-map-action="current">当前区域地图</button>
     <button type="button" data-area-map-action="fit">适应视图</button>
     <button type="button" data-area-map-action="reset">重置视角</button>
-    <button type="button" data-area-map-action="close"${next?" data-next-wave-navigation":""}>关闭地图</button>
+    <button type="button" data-area-map-action="close" data-next-wave-navigation>关闭地图</button>
   </nav>`;
   const center = toolbar
     + `<svg class="area-map-viewport" data-area-map-viewport data-area-map-session="${esc(session.sessionId)}" viewBox="0 0 1000 700" aria-label="${esc(session.view.name)}">
@@ -89,22 +89,12 @@ export function renderAreaMapSurface(ctx: UIContext, session: AreaMapSession, ne
       <text data-area-map-empty x="500" y="350" text-anchor="middle" ${session.view.nodes.length ? 'hidden' : ''}>这张地图暂无可见节点</text>
     </svg>`;
   const detail = `<section data-area-map-detail>${renderAreaMapDetail(ctx, session)}</section>`;
-  const right = next ? renderOverlayViewport('area-map-detail','data-area-map-detail-scroll data-scroll-owner="content-region"',detail)
-    : `<div class="area-map-detail" data-area-map-detail-scroll data-scroll-owner="content-region">${detail}</div>`;
+  const right = renderOverlayViewport('area-map-detail','data-area-map-detail-scroll data-scroll-owner="content-region"',detail);
   const actions = `<div class="area-map-actions" data-area-map-actions>
-         <button type="button" data-area-map-action="travel"${next?" data-next-wave-navigation":""} data-area-map-travel-node="${esc(selected?.id ?? '')}" data-area-map-id="${esc(session.currentMapId)}" data-area-map-revision="${session.revision}" ${selected?.actionKind === 'attemptAreaTravel' ? '' : 'hidden'} ${selected?.ready && !session.submitting ? '' : 'disabled'}>${areaMapTravelLabel(selected)}</button>
+         <button type="button" data-area-map-action="travel" data-next-wave-navigation data-area-map-travel-node="${esc(selected?.id ?? '')}" data-area-map-id="${esc(session.currentMapId)}" data-area-map-revision="${session.revision}" ${selected?.actionKind === 'attemptAreaTravel' ? '' : 'hidden'} ${selected?.ready && !session.submitting ? '' : 'disabled'}>${areaMapTravelLabel(selected)}</button>
          <p data-area-map-feedback role="status">${esc(session.feedback?.text ?? '')}</p>
        </div>`;
   return {center,right,actions};
-}
-
-export function createAreaMapWorkspaceFrame(ctx: UIContext, session: AreaMapSession, state: AreaNavigationState): WorkspaceFrameSpec {
-  const {center,right,actions}=renderAreaMapSurface(ctx,session);
-  return { updates: 'external', id: 'area-map',
-    columns: [{ ...createAreaNavigationColumn(ctx, state, { key: 'navigation', workspaceOwner: 'area-map', appearance: { hostId: 'leftPanel.area', themeScope: 'left.area', className: 'left-panel ui-cluster--left-panel' } }), width: 'var(--workspace-left-width)', slot: 'left', role: 'navigation', workspaceOwner: 'area-map' },
-      { key: 'primary', width: 'var(--workspace-center-width)', slot: 'center', role: 'primary', workspaceOwner: 'area-map', hostId: 'centerPanel.area-map.main', themeScope: 'center.game', surface: 'panel', className: 'area-map-center', header: renderWorkspaceTitlebar(ctx, 'center', '区域地图'), content: center, scroll: 'none' },
-      { key: 'inspector', width: 'var(--workspace-right-width)', slot: 'right', role: 'inspector', workspaceOwner: 'area-map', hostId: 'rightPanel.area-map.inspector', themeScope: 'right.game', surface: 'panel', className: 'area-map-inspector', header: renderWorkspaceTitlebar(ctx, 'right', '地图详情'), content: right, footer: actions, scroll: 'none' }]
-  };
 }
 
 export function renderAreaMapCollection(ctx: UIContext): string {
@@ -112,8 +102,4 @@ export function renderAreaMapCollection(ctx: UIContext): string {
   return `<div class="area-map-collection" role="group" aria-label="已收录地图"><span>图册</span>${collectedMaps.length
     ? collectedMaps.map((entry, index) => `<button type="button" data-area-map-switch="${index}"${entry.available ? '' : ' disabled'}>${ctx.escapeHtml(entry.name)}</button>`).join('')
     : '<small>暂无已收录地图</small>'}</div>`;
-}
-
-export function renderAreaMapWorkspace(ctx: UIContext, session: AreaMapSession, state: AreaNavigationState): string {
-  return renderWorkspaceFrame(ctx, createAreaMapWorkspaceFrame(ctx, session, state));
 }

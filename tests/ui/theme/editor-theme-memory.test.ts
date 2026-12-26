@@ -57,7 +57,7 @@ it('keeps the custom slot across group selection, failed changes and reset to op
     const reset = open();
     expect(reset.selection).toBe('initial');
     expect(reset.selectCustom()).toBe(true);
-    expect(open().resolve().tokens.primary).toBe('#123abc');
+    expect(open().rawTheme().tokens?.primary).toBe('#123abc');
     localStorage.setItem(key, '{');
     expect(open().selection).toBe('initial');
     localStorage.setItem(key, JSON.stringify({ choice: { kind: 'color-group', groupId: 'gone' } }));

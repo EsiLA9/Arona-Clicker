@@ -1,14 +1,12 @@
 import { bindNextRecordsActions } from '../components/shared/next-records-page';
-import { refreshRecordAchievementGroups,renderAchievementGroups } from '../components/shared/service-workspace';
-import { createUIContext,type UIContext } from '../runtime/context';
-import type { RuntimeUiReadModel } from '../../arona-clicker/contracts/runtime/ui-read-model';
+import type { UIContext } from '../runtime/context';
 import type { NextPagePart,NextPageRefresh } from '../workspace/game-page-contracts';
 import type { UIUpdateExecutor } from '../update/ui-update-executor';
 import type { UIUpdateRequest } from '../update/ui-update-types';
 interface RecordsPagePort {
-  root():HTMLElement;game():RuntimeUiReadModel;started():boolean;active():boolean;next():boolean;
+  started():boolean;active():boolean;
   refresh(parts?:readonly NextPagePart[],reason?:NextPageRefresh['reason']):boolean;
-  context():UIContext;dismiss(node:HTMLElement):void;request(update:UIUpdateRequest):void;flush():void;
+  context():UIContext;request(update:UIUpdateRequest):void;flush():void;
 }
 export class RecordsPageOwner {
   constructor(private readonly port:RecordsPagePort){}
@@ -22,8 +20,6 @@ export class RecordsPageOwner {
   refreshAchievementRows():boolean{
     const p=this.port;
     if(!p.started()||!p.active())return false;
-    if(p.next())return p.refresh();
-    return refreshRecordAchievementGroups(p.root().querySelector<HTMLElement>('[data-workspace-frame="service-records"] [data-achievement-groups]'),
-      createUIContext(p.game()),renderAchievementGroups,p.dismiss);
+    return p.refresh();
   }
 }

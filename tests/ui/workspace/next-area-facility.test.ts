@@ -19,7 +19,7 @@ it.each([false,true])('Next facility row price uses formal quote; focus never pu
   let ui:UIController|undefined;
   try{
     game.init([pack]);game.inits.startNewGame('base:init:schale_office');game.storyService.resetPlayback();
-    ui=new UIController(game,host);ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
+    ui=new UIController(game,host);ui.mount();ui.commands.stop();ui.render();
     // In Base, acquiring sufficient funds also reveals other nearby facilities.
     const page=host.querySelector('[data-next-area-page]');
     const flow=host.querySelector('.chat-stream');

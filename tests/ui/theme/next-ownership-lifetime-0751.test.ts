@@ -63,7 +63,7 @@ it('senses changes on the same frame and inner slot, retaining focus, ink and un
 });
 it('does not revive removed ownership from a queued refresh after leaving Next',async()=>{
  const {root,session,ctrl,toast}=fixture();const outer=root.querySelector<HTMLElement>('section')!;
- outer.dataset.uiHostIntent='panel';session.handToLegacy(()=>{});ctrl.nextTheme=false;
+ outer.dataset.uiHostIntent='panel';session.stop();ctrl.nextTheme=false;
  await new Promise(r=>setTimeout(r,25));expect(session.receipt(outer)).toBeUndefined();expect(outer.hasAttribute('data-next-rule')).toBe(false);expect(toast).not.toHaveBeenCalled();
  ctrl.nextTheme=true;session.refresh();expect(session.receipt(outer)?.hasOutput).toBe(true);
 });

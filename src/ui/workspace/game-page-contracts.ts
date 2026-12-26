@@ -5,8 +5,8 @@ import type { WorkspaceRoute, WorkspaceServicePage } from './workspace-router';
 import type { NextPageVisualModel } from '../presentation/next-visual-contracts';
 import type { NextPlayScene } from './next-play-scene-contract';
 
-/** The player choice is independent of mounted page capability and theme lifetime. */
-export type GamePagePreference = 'legacy' | 'next';
+/** Mounted surface identity. Editor and pre-game selector preparation are not alternative game renderers. */
+export type GamePageRenderer = 'next' | 'editor' | 'lobby' | 'unmounted';
 export type OwnPageResource = (dispose:()=>void)=>void;
 export type PageMount = (root:HTMLElement,own:OwnPageResource)=>()=>void;
 /** Only the requested local owner is supplied to a page mount. */
@@ -31,7 +31,7 @@ export interface NextPageRefresh {
 }
 export interface NextGamePage {
   render(ctx:UIContext,state:PanelState,route:WorkspaceRoute):string;
-  /** A mixed legacy route can opt in for the states its real implementation covers. */
+  /** Reject a stale route/session rather than displaying unrelated content. */
   supports?(state:PanelState,route:WorkspaceRoute):boolean;
   /** Only retained pages opt into refresh; the rest use the normal mount flow. */
   refresh?(root:HTMLElement,ctx:UIContext,update:NextPageRefresh):void|NextPageVisualModel;
@@ -49,5 +49,5 @@ export interface NextGamePage {
 }
 export type GamePageRegistry = Readonly<Partial<Record<GamePageKey, NextGamePage>>>;
 export type GamePageResolution =
-  | { renderer: 'legacy'; preference: GamePagePreference; route: WorkspaceRoute }
-  | { renderer: 'next'; preference: 'next'; route: WorkspaceRoute; implementation: NextGamePage };
+  | { renderer: 'editor' | 'lobby'; route: WorkspaceRoute }
+  | { renderer: 'next'; route: WorkspaceRoute; implementation: NextGamePage };

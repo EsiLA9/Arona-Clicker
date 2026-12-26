@@ -6,7 +6,7 @@ import { defaultDatapack } from '../../src/arona-clicker/content/default-datapac
 import { Resource } from '../../src/arona-clicker/types/ids';
 import { Expr, value } from '../../src/engine/types';
 import { UIController } from '../../src/ui/controller/controller';
-import { renderShopWorkspace } from '../../src/ui/components/inventory/shop';
+import { renderNextShopPage } from '../../src/ui/components/inventory/next-shop-page';
 import { ShopSession } from '../../src/ui/pages/shop-session';
 import { createUIContext } from '../../src/ui/runtime/context';
 
@@ -50,9 +50,10 @@ function mount(random?: NonNullable<ConstructorParameters<typeof GameInstance>[0
   return { ui, game, root, find };
 }
 function add(ui: UIController, find: ReturnType<typeof mount>['find']) {
-  ui.openSpotShopModal(spot);
-  find(`[data-shop-select="${dynamic}"]`).click();
-  find('[data-modal-action="shop-add"]',document).click();
+  ui.openSpotShop(spot);
+  find(`[data-next-shop-select="${dynamic}"]`).click();
+  find(`[data-next-shop-add="${dynamic}"]`).click();
+  find('[data-next-shop-basket]').click();
   const shown = ui.panelState.workspace;
   if (shown?.type !== 'shop') throw Error('No actual shop mounted');
   return shown;
@@ -61,10 +62,10 @@ function add(ui: UIController, find: ReturnType<typeof mount>['find']) {
 it('rejects an unseen re-quote, keeps selection and shows the actual charge, grant and rule write once', () => {
   const { ui, game, root, find } = mount();
   const workspace = add(ui, find);
-  const old = find('[data-shop-checkout]');
+  const old = find('[data-next-shop-checkout]');
   game.mutations.setResource('test:resource:price', 9);
   // Build a fresh non-mounted frame. It is not the terms signed by old.
-  renderShopWorkspace(createUIContext(game), workspace);
+  renderNextShopPage(createUIContext(game), ui.panelState);
   expect(old.isConnected).toBe(true);
   old.click();
   expect(game.state.resources[Resource.Credit]).toBe(25);
@@ -73,13 +74,13 @@ it('rejects an unseen re-quote, keeps selection and shows the actual charge, gra
   expect(root.textContent).toContain('报价已变化');
   const observer = vi.fn(() => { throw Error('optional observation failed'); });
   game.eventBus.observe('shopPurchased', observer);
-  const fresh = find('[data-shop-checkout]');
+  const fresh = find('[data-next-shop-checkout]');
   fresh.click(); fresh.click();
   expect(game.state.resources[Resource.Credit]).toBe(19);
   expect(observer).toHaveBeenCalledTimes(1);
   expect(workspace.session.lines()).toEqual([]);
-  expect(root.querySelectorAll('.shop-feed-checkout')).toHaveLength(1);
-  expect(root.querySelector('.shop-feed-checkout')?.textContent).toMatch(/实付 9.*获得 2.*规则结算 \+1.*交易已入账/);
+  expect(workspace.feed.filter(row=>row.kind==='checkout')).toHaveLength(1);
+  expect(root.querySelector('.next-shop-notice')?.textContent).toMatch(/实付 9.*获得 2.*规则结算 \+1.*交易已入账/);
   expect(game.getRecentCommerce()).toMatchObject([{display:{kind:'shop.checkout',ledger:[{
     charged:{units:'9000000'}, delivered:{units:'2000000'}, after:{units:'19000000'},
   }]}}]);
@@ -88,7 +89,7 @@ it('rejects an unseen re-quote, keeps selection and shows the actual charge, gra
 it('reports the actual missing balance without granting anything or dropping the cart', () => {
   const { ui, game, root, find } = mount();
   const workspace = add(ui, find);
-  const checkout = find('[data-shop-checkout]');
+  const checkout = find('[data-next-shop-checkout]');
   game.mutations.setResource(Resource.Credit, 3);
   checkout.click();
   expect(root.textContent).toMatch(/余额不足.*缺 2/);
@@ -108,12 +109,12 @@ it('does not clear or notify a replacement shop opened during receipt delivery',
     ui.panelState.workspace = replacement;
   });
   game.eventBus.observe('shopPurchased', replace);
-  find('[data-shop-checkout]').click();
+  find('[data-next-shop-checkout]').click();
   expect(replace).toHaveBeenCalledTimes(1);
   expect(ui.panelState.workspace === replacement).toBe(true);
   expect(replacement.session.lines()).toEqual([{ entryId:dynamic, quantity:1 }]);
   expect(replacement.feed).toHaveLength(0);
-  expect(root.querySelector('.shop-feed-checkout')).toBeNull();
+  expect(root.querySelector('.next-shop-notice')).toBeNull();
   expect(game.state.resources[Resource.Credit]).toBe(23);
   expect(game.getRecentCommerce()).toHaveLength(1);
 });
@@ -126,8 +127,9 @@ it('reports only two completed pulls and their real spend when the third draw fa
   const pool = defaultDatapack.gachaPools![0];
   game.mutations.setResource(pool.currency, pool.costPerPull * 20);
   const before = game.state.globalResources?.[pool.currency] ?? game.state.resources[pool.currency];
-  ui.openGachaModal();
-  const ten = find(`[data-gacha="${pool.id}"][data-gacha-count="10"]`, document);
+  ui.openNextGacha();
+  find(`[data-next-gacha-pool="${pool.id}"]`).click();
+  const ten = find('[data-next-gacha-pull="10"]');
   ten.click(); ten.click();
   expect(game.gachaService.countersOf(pool.id).pulls).toBe(2);
   const after = game.state.globalResources?.[pool.currency] ?? game.state.resources[pool.currency];

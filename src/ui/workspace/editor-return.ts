@@ -1,4 +1,4 @@
-import type { ResolvedTheme } from '../../engine/core/theme-runtime';
+
 import type { PanelState } from './panel-state';
 import type { WorkspaceLocation, WorkspaceNavigationState } from './workspace-router';
 
@@ -9,7 +9,7 @@ export interface EditorReturn {
   mapEntrySource: PanelState['mapEntrySource'];
   init: string | null;
   owner:string;
-  serviceTheme: ResolvedTheme|undefined;
+
 }
 
 export interface EditorReturnActions {
@@ -17,8 +17,7 @@ export interface EditorReturnActions {
   location():WorkspaceLocation;
   activeInit():string|null;
   owner():string;
-  currentTheme():ResolvedTheme|undefined;
-  setTheme(theme:ResolvedTheme|undefined):void;
+
   owned(variant:string):boolean;
   areaAvailable(area:string):boolean;
   activeMap(run:string):boolean;
@@ -29,7 +28,7 @@ export interface EditorReturnActions {
 export function captureEditorReturn(ctrl: EditorReturnActions): EditorReturn {
   const panel = ctrl.state;
   return { location: ctrl.location(), navigation: panel.workspaceNavigation,
-    workspace: panel.workspace, mapEntrySource: panel.mapEntrySource, init: ctrl.activeInit(), owner:ctrl.owner(), serviceTheme: ctrl.currentTheme() };
+    workspace: panel.workspace, mapEntrySource: panel.mapEntrySource, init: ctrl.activeInit(), owner:ctrl.owner() };
 }
 
 export function discardEditorReturn(ctrl: EditorReturnActions, saved?: EditorReturn): void {
@@ -52,7 +51,7 @@ export function restoreEditorReturn(ctrl: EditorReturnActions, saved?: EditorRet
     || target.kind === 'map' && ctrl.activeMap(target.runId)
     || target.kind === 'map-entry' && ctrl.mapEntryAvailable(target.mapId)
     || target.kind === 'area-map' && panel.areaMapSession?.sessionId === target.sessionId));
-  ctrl.setTheme(saved && target.kind === 'service' ? saved.serviceTheme : undefined);
+
   if (saved && valid) {
     panel.workspace = saved.workspace;
     panel.workspaceNavigation = saved.navigation ?? { current: target };

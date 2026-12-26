@@ -22,7 +22,7 @@ async function setup(formal:boolean){
   }else {loadDefaultDatapack(game);expect(game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);}
   game.storyService.resetPlayback();
   const root=document.body.appendChild(document.createElement('main')),ui=new UIController(game,root,undefined,product.configuration);
-  ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
+  ui.mount();ui.commands.stop();ui.render();
   const q=<T extends HTMLElement=HTMLElement>(selector:string,scope:ParentNode=root):T=>{
     const found=scope.querySelector<T>(selector);expect(found,selector).not.toBeNull();return found!;
   };

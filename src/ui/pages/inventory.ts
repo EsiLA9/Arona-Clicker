@@ -4,7 +4,7 @@ import type { ToastService } from '../components/shared/toast';
 import type { UISurfaceToken } from '../update/ui-surface';
 import type { PanelState } from '../workspace/panel-state';
 import { createInventoryWorkspaceState } from '../utilities/inventory-view';
-import { bindInventoryActions, bindNextInventoryPage, type InventoryActionPort } from './inventory-actions';
+import { bindNextInventoryPage, type InventoryActionPort } from './inventory-actions';
 
 interface InventoryPagePort {
   root:HTMLElement;
@@ -16,12 +16,10 @@ interface InventoryPagePort {
   surface():UISurfaceToken;
   current(token:UISurfaceToken):boolean;
   mounted():boolean;
-  open():void;
   render():void;
-  refreshLegacyColumn(button:HTMLElement):void;
 }
 
-/** The same browsing state and item command are used by both renderers.
+/** The browsing state and item command belong to this page.
  * The owner alone decides eligibility, initial local selection and interaction. */
 export class InventoryPageOwner {
   constructor(private readonly port:InventoryPagePort){}
@@ -39,9 +37,8 @@ export class InventoryPageOwner {
       },
       useItem:id=>p.useItem(id),modal:p.modal,surface:p.surface,isCurrent:p.current,
       worldGeneration:()=>p.read().getWorldGeneration(),mounted:p.mounted,
-      openInventory:p.open,toast:p.toast,render:p.render,refreshItemColumn:p.refreshLegacyColumn,
+      toast:p.toast,render:p.render,
     };
   }
-  bindLegacy(root?:ParentNode):void{bindInventoryActions(this.actions(),root);}
   mount(root:HTMLElement,owner:string):()=>void{return bindNextInventoryPage(this.actions(),root,owner);}
 }

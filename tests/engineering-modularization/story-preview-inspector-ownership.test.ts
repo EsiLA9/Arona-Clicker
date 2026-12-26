@@ -20,7 +20,7 @@ function fixture(){
     prepareWorking:()=>({sameView:()=>live,start:current=>new Promise(resolve=>requests.push({resolve,current}))}),
     prototypeSource:()=>undefined,packSource:()=>undefined,runningPackId:()=>undefined,startPrototype:()=>{throw Error('not a prototype');},
     closeEditorSurfaces:()=>{},captureScroll:()=>({left:3,center:5,right:8}),restoreReturn,
-    visual:()=> 'legacy',refresh
+    refresh
   };
   const session=new StoryPreviewSession(host),trigger=document.createElement('button');
   trigger.dataset.editorKey='preview';document.body.append(trigger);

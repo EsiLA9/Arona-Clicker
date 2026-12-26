@@ -31,7 +31,6 @@ export interface SpotActionPort {
   refreshCurrentAreaNav(reason:string):unknown;
   refreshCurrentSpotCards(reason:string):boolean;
   refreshCurrentEnhancementCards(reason:string):boolean;
-  refreshColumnContaining(button:HTMLElement):boolean;
   refreshPanels(panels:Array<'left'|'center'|'right'>):void;
   isNextPlayPageMounted():boolean;
   openEnhancementManager():void;
@@ -194,7 +193,7 @@ export function bindSpotActions(ctrl:SpotActionPort,scope:ParentNode=ctrl.root):
           ?'已获得 · 实付 '+actualCharges(ctrl.labelContext(),result.result.payment)
           :result.status==='indeterminate'?commerceUnknown(result):'购买失败：'+(result.detail?enhPurchaseErrorText[result.detail]:'请核对当前状态')};
       }
-      if (!ctrl.refreshCurrentEnhancementCards('enhancement-purchase') && !ctrl.refreshColumnContaining(button)) ctrl.refreshPanels(['right']);
+      if (!ctrl.refreshCurrentEnhancementCards('enhancement-purchase')) ctrl.refreshPanels(['right']);
     });
   });
   scope.querySelector('[data-open-enh-manager]')?.addEventListener('click', () => {

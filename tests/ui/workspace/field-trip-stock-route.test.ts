@@ -22,7 +22,7 @@ it('free Base recruitment and the actual terminal supply a real three-student Ne
     expect(game.inits.startNewGame('base:init:schale_office')).toBe(true);
     // This test begins at the end of the unrelated opening story.
     game.storyService.resetPlayback();
-    ui=new UIController(game,root);ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
+    ui=new UIController(game,root);ui.mount();ui.commands.stop();ui.render();
     const q=(selector:string)=>{
       const node=root.querySelector<HTMLElement>(selector);
       expect(node,selector).not.toBeNull();
@@ -104,7 +104,7 @@ it('ordinary selection → assigned ranks → run → recoverable fork; only the
   const q=(sel:string)=>{const n=root.querySelector<HTMLElement>(sel);expect(n,sel).not.toBeNull();return n!;};
   const button=(sel:string)=>q(sel).click();
   try{
-    mountGame(game);ui=new UIController(game,root);ui.mount();ui.commands.stop();ui.render();ui.requestThemePipeline(true);
+    mountGame(game);ui=new UIController(game,root);ui.mount();ui.commands.stop();ui.render();
     const recruit='base:spot:abydos_student_recruitment';
     button('[data-next-spot-focus="'+recruit+'"]');button('[data-upgrade="'+recruit+'"]');
     button('[data-next-spot-focus="'+GAMEPLAY_B_MAP_SPOT_ID+'"]');button('[data-upgrade="'+GAMEPLAY_B_MAP_SPOT_ID+'"]');

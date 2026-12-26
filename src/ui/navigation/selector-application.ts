@@ -13,29 +13,25 @@ import type { UISurfaceToken } from '../update/ui-surface';
 import type { ToastService } from '../components/shared/toast';
 import type { PopoverManager } from '../interaction/popovers';
 export interface SelectorApplicationPort{
-  root:HTMLElement;game:RuntimeUiReadModel;started:boolean;gamePagePreference:GamePagePreference;
+  root:HTMLElement;game:RuntimeUiReadModel;started:boolean;
   mountedSelector?:SelectorMountIdentity;selectorPage:SelectorPage;
   commands:Pick<GameCommands,'quoteInit'|'purchaseInit'|'purchaseEnhancement'|'removeEnhancement'>;
   toast:ToastService;popovers:PopoverManager;signal:AbortSignal;
-  legacyContext():UIContext;beginSelectorNavigation(kind:SelectorNodeKind):boolean;
-  syncOfflineFeedback():void;preparePageMount(renderer:GamePagePreference):void;
+  beginSelectorNavigation(kind:SelectorNodeKind):boolean;
+  syncOfflineFeedback():void;preparePageMount():void;
   commitSelectorMount(plan:SelectorMountPlan,root:HTMLElement,bind:()=>void):void;
   markSelectorMounted():void;bindShell():void;recoverSelectorNavigation(error:unknown,replaced:boolean):boolean;
   enterInit(id:string):void|Promise<void>;parkInit():void;previewRetireInitRun(id:string):void;
   getCurrentSurfaceToken():UISurfaceToken;isSurfaceCurrent(token:UISurfaceToken):boolean;
   render():void;load():Promise<void>;
 }
-import { syncOuterBackground } from '../presentation/outer-background';
-import type { GamePagePreference } from '../workspace/game-page-contracts';
 
 /** The atlas entry policy belongs to selection, not to the HUD. */
-export function openWorldLines(ctrl:SelectorApplicationPort,visit:{prepare():boolean;project(render:()=>void):boolean;overview(id:string):void}):void {
+export function openWorldLines(ctrl:SelectorApplicationPort,visit:{prepare():boolean;project(render:()=>void):boolean}):void {
   const init=ctrl.game.state.activeInit;
   if(!init||!visit.prepare())return;
-  if(ctrl.gamePagePreference==='next'){
-    ctrl.selectorPage.restoreInitSelection(init);
-    if(!visit.project(()=>renderInitSelect(ctrl)))renderInitSelect(ctrl);
-  }else visit.overview(init);
+  ctrl.selectorPage.restoreInitSelection(init);
+  if(!visit.project(()=>renderInitSelect(ctrl)))renderInitSelect(ctrl);
 }
 
 /** Init 选择界面模式：由当前流程决定（新建 vs 重启/重选），替代从 activeInit 推断。 */
@@ -54,25 +50,23 @@ export function renderSelectorPage(ctrl: SelectorApplicationPort, initialKind: S
   ctrl.syncOfflineFeedback();
   // 离开世界线后的概览不能被已排队的主题 / 结构刷新重新展开成星图。
   const overviewInitId=initialKind==='init'?ctrl.mountedSelector?.previewedInitId??null:null;
-  const preferred=ctrl.gamePagePreference;
-  const legacyContext=ctrl.legacyContext();
+  const contextForSelection=createUIContext(ctrl.game);
   const back=showBackToGame(ctrl);
   let replaced=false;
-  const mount=(renderer:GamePagePreference)=>{
-    const plan=ctrl.selectorPage.prepareMount(legacyContext,initialKind,renderer,back?'game':'lobby',preferred);
-    const context=ctrl.selectorPage.initialContext(plan,legacyContext);
+  const mount=()=>{
+    const plan=ctrl.selectorPage.prepareMount(contextForSelection,initialKind,back?'game':'lobby');
+    const context=ctrl.selectorPage.initialContext(plan);
     const markup=renderSelectorPageView(context,initSelectMode(ctrl),plan.initSelectedId,plan.enhSelectedId,back,initialKind,plan.selection);
     const template=ctrl.root.ownerDocument.createElement('template');template.innerHTML=markup.trim();
     const root=template.content.firstElementChild;
     if(!(root instanceof HTMLElement)||template.content.childElementCount!==1)throw Error('选择页必须提供独立根元素');
 
     ctrl.popovers.dismissBeforeRootMutation();
-    ctrl.preparePageMount(renderer);
+    ctrl.preparePageMount();
     ctrl.root.replaceChildren(template.content);replaced=true;
     ctrl.commitSelectorMount(plan,root,()=>{
       // CTA tokens belong to the newly mounted selector, before binding any actions.
       ctrl.markSelectorMounted();
-      if(renderer==='legacy')syncOuterBackground(context.background);
       ctrl.popovers.retainIfAnchored();
       ctrl.popovers.bind();
       ctrl.selectorPage.bindStage();
@@ -80,16 +74,8 @@ export function renderSelectorPage(ctrl: SelectorApplicationPort, initialKind: S
       if(overviewInitId)ctrl.selectorPage.openInitOverview(overviewInitId,{animate:false});
     });
   };
-  try{mount(preferred);}
-  catch(error){
-    if(ctrl.recoverSelectorNavigation(error,replaced))return;
-    // Detached preparation never changed the old page. After an actual failed
-    // binding, recover a real Legacy selector without writing the preference.
-    if(!replaced||preferred!=='next')throw error;
-    console.warn('Next 选择页装配失败；恢复 Legacy 选择页',error);
-    mount('legacy');
-    ctrl.toast.show('新星图暂时不可用，已恢复旧界面。','error');
-  }
+  try{mount();}
+  catch(error){if(!ctrl.recoverSelectorNavigation(error,replaced))throw error;}
 }
 
 /** 全量渲染选择页（默认聚焦世界线节点）。 */

@@ -22,7 +22,6 @@ interface GachaPagePort {
   current(token:UISurfaceToken):boolean;
   mounted():boolean;
   modalOpen():boolean;
-  renderer(): 'next'|'legacy';
   route():WorkspaceRoute;
   captureReturn():NextReturnSource;
   enter(route:Extract<WorkspaceRoute,{kind:'gacha'}>):boolean;
@@ -60,7 +59,6 @@ export class GachaPageOwner {
   }
   open(spotId?:string,opener?:HTMLElement):boolean {
     const p=this.port;
-    if(p.renderer()!=='next')return false;
     const source=p.route();
     if(source.kind==='gacha')return true;
     if(source.kind!=='game'&&source.kind!=='area'&&source.kind!=='contacts'&&!(source.kind==='service'&&source.page==='records'))return false;

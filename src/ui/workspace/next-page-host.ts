@@ -6,7 +6,7 @@ import type { NextPlayScene } from './next-play-scene-contract';
 import {NextAreaVisualRuntime} from './next-area-visual';
 import type {NextVisualColorOwner} from './game-page-theme';
 import { isNextPlayPage } from './game-page-policy';
-import type { GamePageResolution, GamePagePreference, OwnPageResource } from './game-page-contracts';
+import type { GamePageResolution, GamePageRenderer, OwnPageResource } from './game-page-contracts';
 import type { PanelState } from './panel-state';
 import { captureNavigationProjection, type NavigationProjection } from './workspace-navigation';
 import type { UIContext } from '../runtime/context-contracts';
@@ -70,7 +70,7 @@ interface WorkspaceMountPorts {
 interface WorkspacePreparePorts {
   handoffEditorTheme():void;
   closeModal():void;
-  clearLegacyPaint(document:Document):void;
+  clearEditorPaint(document:Document):void;
 }
 type MountedRecord=
   |{kind:'workspace';page:GamePageResolution;scope?:NextGamePageScope}
@@ -94,12 +94,12 @@ export class NextPageHost{
     throw new NextGamePagePreparationError(error);
   }
   /** Bind failure may follow DOM replacement: restore prior accepted navigation,
-   * remount it, and if recovery cannot mount Next, fallback for this frame only. */
-  recoverFailedMount(error:unknown,page:GamePageResolution,state:PanelState,abort:()=>boolean|void,recover:(legacy:boolean)=>void):never{
+   * remount it through the same renderer. Never mount a different UI. */
+  recoverFailedMount(error:unknown,page:GamePageResolution,state:PanelState,abort:()=>boolean|void,recover:()=>void):never{
     if(page.renderer!=='next'||this.recovering)throw error;
     if(abort()!==true)this.restoreNavigation(state);
     this.recovering=true;
-    try{try{recover(false);}catch{recover(true);}}
+    try{recover();}catch(recovery){throw new NextGamePagePreparationError(String(error)+'；原页面恢复失败：'+String(recovery));}
     finally{this.recovering=false;}
     throw new NextGamePagePreparationError(error);
   }
@@ -116,7 +116,7 @@ export class NextPageHost{
     const refresh=page.implementation.tickRefresh;
     return typeof refresh==='function'?refresh(page.route):refresh;
   }
-  get renderer(){return this.selector?.renderer??this.page?.renderer??'legacy';}
+  get renderer():GamePageRenderer{return this.selector?'next':this.page?.renderer??'unmounted';}
   updatePage(page:GamePageResolution):void{if(this.mounted?.kind==='workspace')this.mounted.page=page;}
   private disposers:Array<()=>void>=[];
   constructor(private readonly hooks:ReleaseHooks){}
@@ -134,13 +134,13 @@ export class NextPageHost{
   }
   prepare(next?:NextGamePageScope):void{this.detach(next&&next===this.scope?'remount':'leave');}
   /** Handoff only after markup/paint and any staged workbench verification succeeded. */
-  prepareWorkspaceMount(root:HTMLElement,renderer:GamePagePreference,next:NextGamePageScope|undefined,ports:WorkspacePreparePorts):void{
+  prepareWorkspaceMount(root:HTMLElement,renderer:GamePageRenderer,next:NextGamePageScope|undefined,ports:WorkspacePreparePorts):void{
     const leavingSelector=!!this.selector;
     ports.handoffEditorTheme();
     const entering=renderer==='next'&&this.renderer!=='next';
     this.prepare(next);
     if(entering||leavingSelector)ports.closeModal();
-    if(entering)ports.clearLegacyPaint(root.ownerDocument);
+    if(entering)ports.clearEditorPaint(root.ownerDocument);
   }
   /** This is the only mounted page lifetime: no second root or disposer owner. */
   commitWorkspaceMount(page:GamePageResolution,scope:NextGamePageScope|undefined,root:HTMLElement|undefined,ports:WorkspaceMountPorts):void{
@@ -218,10 +218,8 @@ export class NextPageHost{
     this.disposers.push(release);
     try{
       bind();
-      if(identity.renderer==='next'){
-        const scrollbars=bindOverlayScrollbars(root,true);
-        this.disposers.push(()=>scrollbars.dispose());
-      }
+      const scrollbars=bindOverlayScrollbars(root,true);
+      this.disposers.push(()=>scrollbars.dispose());
     }catch(error){this.detach('failed');throw error;}
   }
   private detach(mode:ReleaseMode):void{
@@ -237,7 +235,7 @@ export class NextPageHost{
     });
     for(const dispose of this.disposers.splice(0).reverse())safely(dispose);
     if(!s){
-      if(old.kind==='selector'&&old.identity.renderer==='next')safely(()=>this.hooks.retirePreview());
+      if(old.kind==='selector')safely(()=>this.hooks.retirePreview());
       return;
     }
     safely(()=>this.hooks.closePortal(s));

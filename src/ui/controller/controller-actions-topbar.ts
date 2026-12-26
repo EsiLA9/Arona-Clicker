@@ -55,7 +55,6 @@ export interface TopbarActionPort {
   syncRuntimeEditor():void;
   navigate(service:TopbarService):void;
   openWorldLines():void;
-  requestCollection(trigger:Element):void;
   toggleThemeFloat(open?:false):void;
   moveThemeFloat(position:{x:number;y:number}):void;
   modal:{open(options:ModalOptions):HTMLElement};
@@ -81,7 +80,6 @@ export function bindTopBarActions(ctrl:TopbarActionPort,scope:ParentNode=ctrl.ro
   }));
   scope.querySelectorAll<HTMLButtonElement>('[data-topbar-action="inventory"]').forEach(button=>bind(button,()=>ctrl.navigate('inventory')));
   bind(scope.querySelector('[data-topbar-action="world-lines"]'),()=>ctrl.openWorldLines());
-  bind(scope.querySelector('#collection-modal'),event=>ctrl.requestCollection(event.currentTarget as Element));
   bind(scope.querySelector('#theme-palette-btn'),()=>ctrl.toggleThemeFloat());
   bind(scope.querySelector('[data-theme-float-close]'),event=>{event.stopPropagation();ctrl.toggleThemeFloat(false);});
   const panel=scope.querySelector<HTMLElement>('[data-theme-float]'),head=scope.querySelector<HTMLElement>('[data-theme-float-head]');

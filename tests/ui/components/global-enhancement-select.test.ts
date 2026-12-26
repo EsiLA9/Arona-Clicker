@@ -7,7 +7,7 @@ import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-in
 import { baseDatapack } from '../../../src/data/test-datapack';
 import { createUIContext } from '../../../src/ui/runtime/context';
 import { renderSelectorPage } from '../../../src/ui/components/navigation/selector-page';
-import { renderEnhancements } from '../../../src/ui/components/inventory/enhancements';
+import { renderNextAreaEnhancements } from '../../../src/ui/components/world/next-area-enhancements';
 
 const OFFICE = 'base:init:schale_office';
 const PYROXENE = 'base:resource:pyroxene';
@@ -41,7 +41,7 @@ describe('GlobalEnhancement 选择界面', () => {
   });
 
   it('右侧强化面板不再展示 global 挂靠强化（仅经选择页购买），并提供选择页入口', () => {
-    const html = renderEnhancements(createUIContext(game));
+    const html = renderNextAreaEnhancements(createUIContext(game),{},[]);
     expect(html).not.toContain(FOUNDATION);
     expect(html).not.toContain(ETERNAL);
     expect(html).toContain(CREDIT_SYSTEM);

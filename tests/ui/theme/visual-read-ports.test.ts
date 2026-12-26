@@ -39,7 +39,7 @@ it('binds theme actions without an application controller; editor denial does no
   const host:ThemeActionHost={
     root,ownsAction:element=>allowed && root.contains(element),commands:{activateTheme:vi.fn(()=>true),activateCustomTheme:vi.fn(()=>true),setEntityThemeSlot:vi.fn(()=>true)},
     toast:{show:vi.fn()},openLab:vi.fn(),requestUserTheme:vi.fn(),applyEditorTheme:editor,
-    refreshTheme:vi.fn(),clearServiceTheme:vi.fn(),scheduleRender:vi.fn()
+    refreshTheme:vi.fn(),scheduleRender:vi.fn()
   };
   bindThemeActions(host);bindThemeActions(host);
   const click=(selector:string)=>root.querySelector<HTMLButtonElement>(selector)!.click();
@@ -48,7 +48,7 @@ it('binds theme actions without an application controller; editor denial does no
   editor.mockReturnValue(false);click('[data-activate-group]');expect(host.commands.activateTheme).not.toHaveBeenCalled();expect(host.refreshTheme).not.toHaveBeenCalled();
   editor.mockReturnValue(true);click('[data-activate-group]');expect(host.refreshTheme).toHaveBeenCalledOnce();
   editor.mockReturnValue(undefined);click('[data-activate-custom-theme]');expect(host.commands.activateCustomTheme).toHaveBeenCalledWith('custom');
-  expect(host.clearServiceTheme).toHaveBeenCalledOnce();expect(host.scheduleRender).toHaveBeenCalledOnce();
+  expect(host.scheduleRender).toHaveBeenCalledOnce();
   allowed=false;click('[data-activate-custom-theme]');click('[data-theme-lab]');expect(host.openLab).toHaveBeenCalledOnce();expect(host.scheduleRender).toHaveBeenCalledOnce();
 });
 

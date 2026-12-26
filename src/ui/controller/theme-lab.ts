@@ -6,7 +6,6 @@ import type {ThemeDisplayContext, ThemeSelection} from '../../arona-clicker/cont
 export interface ThemeToolHost {
   sceneWorld():Pick<GameReadModel['world'],'areas'|'inits'>;
   selectSceneTheme(display:ThemeDisplayContext,selection?:ThemeSelection):SchemeInput;
-  requestThemePipeline(next:boolean):void|Promise<void>;
   requestThemeRecipe(recipe?:Recipe,palette?:readonly Slot[]):void|Promise<void>;
 }
 import { css, checked, serialize, resolveScheme, roles, recipeParameters, type SchemeInput, type Recipe } from '../../engine/theme-next';
@@ -39,8 +38,7 @@ function option(text:string, value:string) {
 export class ThemeTool {
   readonly state: ThemeToolState = {open:false, mode:'switch', selectedSceneId:'', previewEnabled:false};
   panel?: HTMLElement;
-  private current = {next:false, preferredNext:false, source:'', primary:''};
-  private pending = false;
+  private current = {source:'', primary:''};
   private previousMode: Mode = 'switch';
   private observer?: ResizeObserver;
   private controller?: ThemeToolHost;
@@ -66,16 +64,12 @@ export class ThemeTool {
     };
   }
 
-  publish(next:boolean, source:string, primary:string, input?:SchemeInput, surfaces?:readonly LabSurfaceDiagnostic[], preferredNext=next) {
-    const changed=this.current.next!==next || this.current.preferredNext!==preferredNext || this.current.source!==source || this.current.primary!==primary;
-    this.current = {next, preferredNext, source, primary};
+  publish(source:string, primary:string, input?:SchemeInput, surfaces?:readonly LabSurfaceDiagnostic[]) {
+    const changed=this.current.source!==source || this.current.primary!==primary;
+    this.current = {source,primary};
     if (input) this.rawInput=input;
     if(surfaces) this.surfaceDiagnostics=surfaces;
-    if(changed && !this.pending) this.refresh();
-    if(!next && this.draft?.livePreview) {
-      this.draft.livePreview=false;
-      this.clearPreview(next);
-    }
+    if(changed) this.refresh();
     if(changed || input || surfaces) this.syncRecipeUI?.();
     // The central pipeline carries the ephemeral recipe across context changes; no extra request here.
   }
@@ -83,11 +77,7 @@ export class ThemeTool {
   private refresh() {
     const panel=this.panel;
     if(!panel) return;
-    const {preferredNext,source,primary}=this.current;
-    for(const button of panel.querySelectorAll<HTMLButtonElement>('[data-pipeline]')) {
-      button.setAttribute('aria-pressed',String(preferredNext===(button.dataset.pipeline==='next')));
-      button.disabled=this.pending;
-    }
+    const {source,primary}=this.current;
     panel.querySelector('[data-source]')!.textContent=source||'当前主题';
     panel.querySelector('code')!.textContent=primary;
     panel.querySelector<HTMLElement>('[data-chip]')!.style.backgroundColor=primary;
@@ -141,11 +131,11 @@ export class ThemeTool {
   }
 
   private schedulePreview() {
-    if(!this.draft?.livePreview || !this.controller || !this.current.next) return;
+    if(!this.draft?.livePreview || !this.controller) return;
     if(this.frame!==undefined) return;
     this.frame=requestAnimationFrame(()=>{
       this.frame=undefined;
-      if(!this.panel || !this.draft?.livePreview || !this.controller || !this.current.next) return;
+      if(!this.panel || !this.draft?.livePreview || !this.controller) return;
       const epoch=++this.previewEpoch, panel=this.panel, draft=this.draft, ctrl=this.controller;
       this.previewApplied=true;
       const error=panel.querySelector('[data-error]')!;
@@ -173,7 +163,6 @@ export class ThemeTool {
       <div class="lab-bar">
         <span data-grip title="拖动窗口"></span>
         <strong>配色实验室</strong>
-        <div role="group" aria-label="渲染管线"><button data-pipeline="legacy">Legacy</button><button data-pipeline="next">Next</button></div>
         <button data-fold aria-label="折叠">−</button><button data-close aria-label="关闭">×</button>
       </div>
       <div class="lab-body">
@@ -218,22 +207,6 @@ export class ThemeTool {
     button('[data-close]').onclick=()=>this.close();
     button('[data-recipe-open]').onclick=()=>mode('recipe');
     button('[data-back]').onclick=()=>mode('switch');
-    const error=panel.querySelector('[data-error]')!;
-    for(const segment of panel.querySelectorAll<HTMLButtonElement>('[data-pipeline]')) {
-      segment.onclick=async()=>{
-        if(this.pending || this.panel!==panel) return;
-        const next=segment.dataset.pipeline==='next';
-        if(next===this.current.preferredNext) return;
-        const previous=this.current;
-        this.pending=true;error.textContent='';this.refresh();
-        try { await ctrl.requestThemePipeline(next); }
-        catch(reason) {
-          this.current=previous;
-          if(this.panel===panel && this.state.mode==='compact') mode('switch');
-          error.textContent='切换失败 · '+String(reason);
-        } finally {this.pending=false;this.refresh();this.syncRecipeUI?.();}
-      };
-    }
     this.refresh();mode('switch');
     bindOverlayDrag(panel,panel.querySelector('[data-grip]'),(x,y)=>{
       Object.assign(this.state,{x,y});this.position();
@@ -307,7 +280,7 @@ export class ThemeTool {
     palette.onchange=()=>{draft.selectPalette(palette.value as 'current'|LabPreset);fillSlots();queue();};
     fillSlots();
     live.onchange=()=>{
-      draft.livePreview=live.checked && this.current.next;
+      draft.livePreview=live.checked;
       if(!draft.livePreview)this.clearPreview();queue();
     };
 
@@ -349,8 +322,8 @@ export class ThemeTool {
     const renderDiagnostics=()=>{
       const current=this.surfaceDiagnostics.find(s=>s.id===surfaces.value);
       diagnostics.replaceChildren();
-      if(!this.current.next || !current){
-        diagnostics.textContent='切换到 Next 后查看真实表面。';return;
+      if(!current){
+        diagnostics.textContent='当前页面没有此表面的诊断。';return;
       }
       for(const [name,ink] of Object.entries(current.ink)){
         const row=document.createElement('div');row.className='lab-diagnostic';
@@ -363,9 +336,9 @@ export class ThemeTool {
     };
     surfaces.onchange=renderDiagnostics;
     this.syncRecipeUI=()=>{
-      live.disabled=!this.current.next;live.checked=draft.livePreview;
+      live.checked=draft.livePreview;
       panel.querySelector('[data-preview-status]')!.textContent=draft.livePreview?'草案仅作用于当前 Next 现场，关闭还原。':
-        this.current.next?'未开启实时预览；下表仅比较配方。':'Legacy 下只比较，不改变游戏。';
+        '未开启实时预览；下表仅比较配方。';
       // Same raw input and identical slot IDs for baseline and draft.
       const key=JSON.stringify([draft.recipeRevision,this.rawInput.local?.id,this.rawInput.local?.revision,
         this.rawInput.init?.id,this.rawInput.init?.revision]);

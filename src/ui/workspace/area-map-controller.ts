@@ -4,7 +4,6 @@ import { createWorkspaceNavigation, normalizeWorkspaceRoute } from './workspace-
 import { applyAreaMapCamera } from './area-map-dom';
 import { bindAreaMapCamera } from './area-map-camera';
 import { areaMapReason } from '../components/map/area-map-workspace';
-import { captureFocusWithin, restoreFocusWithin } from '../interaction/focus';
 
 import type { AreaMapQueryPort } from '../../arona-clicker/contracts/world/area-map-query';
 import type { GameCommands } from '../../arona-clicker/contracts/runtime/runtime';
@@ -41,11 +40,6 @@ export interface AreaMapHost {
   flushUIUpdates():void;
   requestUIUpdate(request:UIUpdateRequest):void;
   refreshNext(parts?:readonly NextPagePart[],factsOnly?:boolean):boolean;
-  reconcileLegacy(session:AreaMapSession,allowed:boolean):boolean;
-  renderLeft():string;
-  bindLeft(element:HTMLElement):void;
-  dismiss(node:HTMLElement):void;
-  retain():void;
   withStyles(trigger:HTMLElement,open:()=>void):void;
   pushTravel(notice:OwnedNotice):void;
 }
@@ -178,12 +172,11 @@ export class AreaMapController {
 
   refresh(force = false): boolean {
     const before = this.session;
-    if (!before) { this.refreshEntry(); return false; }
+    if (!before) return false;
     if (before.submitting) return true;
     this.beforeRender();
     if (!this.session) { this.ctrl.scheduleRender(); return true; }
     this.syncObservedMaps();
-    this.refreshLeft();
     const s = this.session;
     const fingerprint = `${s.revision}:${s.selectedNodeId}:${s.submitting}:${this.allowed('attemptAreaTravel')}:${JSON.stringify(s.feedback)}:${JSON.stringify(this.ctrl.areaMap.getCollectedMapEntries())}`;
     if(this.nextMounted&&fingerprint===this.painted&&!force){
@@ -198,7 +191,7 @@ export class AreaMapController {
   apply(): boolean {
     const s = this.session;
     if (!s) return false;
-    const applied = this.nextMounted?this.ctrl.refreshNext():this.ctrl.reconcileLegacy(s,this.allowed('attemptAreaTravel'));
+    const applied = this.nextMounted&&this.ctrl.refreshNext();
     if (applied) {
       this.painted = `${s.revision}:${s.selectedNodeId}:${s.submitting}:${this.allowed('attemptAreaTravel')}:${JSON.stringify(s.feedback)}:${JSON.stringify(this.ctrl.areaMap.getCollectedMapEntries())}`;
       if(this.nextMounted&&!this.allowed('attemptAreaTravel')){
@@ -208,62 +201,6 @@ export class AreaMapController {
       this.bindViewport();
     }
     return applied;
-  }
-
-  private refreshLeft(): void {
-    const c = this.ctrl;
-    const column = c.root.querySelector<HTMLElement>('[data-workspace-frame="area-map"] [data-column-definition="area-navigation"]');
-    const current = column?.querySelector<HTMLElement>('.panel-body');
-    if (!current) return;
-    const next = c.renderLeft();
-    if (current.innerHTML === next) return;
-    const scrollTop = current.scrollTop;
-    const focus = captureFocusWithin(current);
-    c.dismiss(current);
-    current.innerHTML = next;
-    c.bindLeft(current);
-    current.scrollTop = scrollTop;
-    restoreFocusWithin(current, focus);
-    c.retain();
-  }
-
-  /** Gate changes need not change Reveal stages, so keep the two entry controls current. */
-  private refreshEntry(): void {
-    const c = this.ctrl;
-    // Next owns its own projected SVG map button. Do not replace its text or disabled state with Legacy markup.
-    if(c.isNextPlayPageMounted())return;
-    if (!c.started || c.panelState.service !== 'game') return;
-    const route = normalizeWorkspaceRoute(c.workspaceLocation().route);
-    if (route.kind !== 'game' && route.kind !== 'area') return;
-    const hero = c.root.querySelector<HTMLButtonElement>('[data-area-workspace-open]');
-    if (!hero || hero.dataset.areaWorkspaceOpen !== c.locationFacts().currentAreaId) return;
-    const allowed = this.allowed('openAreaMap');
-    hero.disabled = !allowed;
-    if (allowed) { hero.removeAttribute('aria-disabled'); hero.removeAttribute('title'); }
-    else { hero.setAttribute('aria-disabled', 'true'); hero.title = '请先完成当前交互'; }
-    let button = c.root.querySelector<HTMLButtonElement>('[data-area-map-open], [data-area-map-open-collected]');
-    const entry = c.areaMap.getEntryView(c.locationFacts().currentAreaId!);
-    const collectedIndex = c.areaMap.getCollectedMapEntries().findIndex(item => item.available);
-    if (!entry.ready && collectedIndex < 0) {
-      if (button) { c.dismiss(button); button.remove(); c.retain(); }
-      return;
-    }
-    if (!button) {
-      button = document.createElement('button'); button.type = 'button'; button.className = 'area-map-entry';
-      hero.closest('.area-hero')?.insertAdjacentElement('afterend', button);
-    }
-    if (entry.ready) {
-      button.dataset.areaMapOpen = c.locationFacts().currentAreaId!;
-      delete button.dataset.areaMapOpenCollected;
-      button.textContent = '区域地图';
-    } else {
-      delete button.dataset.areaMapOpen;
-      button.dataset.areaMapOpenCollected = String(collectedIndex);
-      button.textContent = '地图册';
-    }
-    button.disabled = !allowed || route.kind !== 'game';
-    if (route.kind !== 'game') button.title = '请先返回游戏';
-    else if (!allowed) button.title = '请先完成当前交互'; else button.removeAttribute('title');
   }
 
   bind(): void {

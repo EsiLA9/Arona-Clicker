@@ -11,6 +11,6 @@ export interface NextGachaPageState {
   displayedOffers?:Readonly<Record<number,GachaQuote>>;
 }
 
-/** Settings browsing state, separate from the remembered renderer preference. */
+/** Settings page browsing state. */
 export type NextSettingsSection='home'|'appearance'|'help';
-export type NextSettingsDetail='renderer'|'theme'|'custom'|'lab';
+export type NextSettingsDetail='theme'|'custom'|'lab';

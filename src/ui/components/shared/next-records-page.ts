@@ -18,6 +18,7 @@ import { accountLabel,actualCharges } from '../../controller/commerce-feedback';
 
 const categories={overview:'总览',achievements:'区域成就',stories:'闲聊收集',groups:'色彩组',equipments:'装备图鉴',characters:'角色收藏',commerce:'交易记录'} as const;
 type Category=keyof typeof categories;
+const categoryAvailable=(ctx:UIContext,category:Category):boolean=>category!=='characters'||ctx.game.registry.characterVariants.size>0;
 type Scope='all'|'current';
 type Browser={owner:string;category:Category;scopes:Partial<Record<Category,Scope>>;selected:Map<string,string>;variants:Map<string,string>;scroll:Map<string,number>};
 const memory=new WeakMap<UIContext['game'],Browser>();
@@ -26,7 +27,7 @@ const owner=(ctx:UIContext)=>ctx.game.state.progressId;
 function browser(ctx:UIContext):Browser{
   const id=owner(ctx),old=memory.get(ctx.game);
   const scroll=scrollMemory(ctx.game,nextScrollOwner(ctx.game));
-  if(old?.owner===id){old.scroll=scroll;return old;}
+  if(old?.owner===id){old.scroll=scroll;if(!categoryAvailable(ctx,old.category))old.category='overview';return old;}
   const value:Browser={owner:id,category:'overview',scopes:{},selected:new Map(),variants:new Map(),scroll};
   memory.set(ctx.game,value);return value;
 }
@@ -99,7 +100,7 @@ function project(ctx:UIContext,b:Browser,requested:readonly NextPagePart[]=parts
   // Unknown changes always validate the selected ID against the current view.
   const chosen=(ids:()=>readonly string[])=>selectionOnly?selected:selectedId(ctx,b,ids());
   const select=(id:string,content:string)=>button(ctx,content,'data-ui-key="record:'+e(id)+'" data-next-records-select="'+e(id)+'"',b.selected.get(key(ctx,b))===id);
-  const statistic=(id:string,label:string,value:number,category?:Category)=>'<div data-ui-key="'+id+'"><dt>'+label+'</dt><dd data-records-count="'+id+'"'+(id==='students'?' data-records-character-count':'')+'>'+e(ctx.formatNumber(value))+'</dd>'+(category?'<button type="button" data-next-records-category="'+category+'">查看 ›</button>':'')+'</div>';
+  const statistic=(id:string,label:string,value:number,category?:Category)=>'<div data-ui-key="'+id+'"><dt>'+label+'</dt><dd data-records-count="'+id+'"'+(id==='students'?' data-records-character-count':'')+'>'+e(ctx.formatNumber(value))+'</dd>'+(category&&categoryAvailable(ctx,category)?'<button type="button" data-next-records-category="'+category+'">查看 ›</button>':'')+'</div>';
   if(b.category==='overview'){
     if(list){
       const items=ctx.game.getAchievementView(),done=items.filter(x=>x.completed).length;
@@ -164,7 +165,7 @@ function achievementRow(ctx:UIContext,item:AchievementViewItem,id?:string):strin
 }
 function navigation(ctx:UIContext,b:Browser):string{
   const e=ctx.escapeHtml;
-  return '<div class="next-records-identity"><small>当前世界线</small><h2 data-records-world>'+e(recordsWorldName(ctx))+'</h2></div><nav aria-label="记录分类">'+Object.entries(categories).map(([id,label])=>button(ctx,label,'data-ui-key="records-tab:'+id+'" data-next-records-category="'+id+'"',b.category===id)).join('')+'</nav>'+
+  return '<div class="next-records-identity"><small>当前世界线</small><h2 data-records-world>'+e(recordsWorldName(ctx))+'</h2></div><nav aria-label="记录分类">'+Object.entries(categories).filter(([id])=>categoryAvailable(ctx,id as Category)).map(([id,label])=>button(ctx,label,'data-ui-key="records-tab:'+id+'" data-next-records-category="'+id+'"',b.category===id)).join('')+'</nav>'+
     (b.category==='achievements'||b.category==='commerce'?'<h3>查看范围</h3>'+button(ctx,b.category==='achievements'?'全部已发现':'全局保留记录','data-next-records-scope="all"',scopeOf(b)==='all')+button(ctx,b.category==='achievements'?'当前世界线':'当前轮次','data-next-records-scope="current"',scopeOf(b)==='current'):'<p class="next-records-note">'+(b.category==='stories'?'当前世界轮次':b.category==='characters'||b.category==='groups'||b.category==='equipments'?'全局收集记录':'只读档案')+'</p>');
 }
 const part=(name:string,content:string)=>'<div class="next-records-scroll" data-next-records-part="'+name+'"'+(name==='center'?' data-next-records-scroll':'')+'>'+content+'</div>';
@@ -250,7 +251,7 @@ export function bindNextRecordsActions(root:HTMLElement,getContext:()=>UIContext
     const ctx=getContext(),live=browser(ctx);if(live!==b)return;
     const category=target.dataset.nextRecordsCategory as Category|undefined,scope=target.dataset.nextRecordsScope as Scope|undefined;
     const selection=target.dataset.nextRecordsSelect,recent=target.dataset.nextRecordsRecent,variant=target.dataset.nextRecordsVariant;
-    if(category&&Object.prototype.hasOwnProperty.call(categories,category))b.category=category;
+    if(category&&Object.prototype.hasOwnProperty.call(categories,category)&&categoryAvailable(ctx,category))b.category=category;
     else if(scope==='all'||scope==='current')b.scopes[b.category]=scope;
     else if(recent){b.category='commerce';b.scopes.commerce='all';b.selected.set(key(ctx,b),recent);}
     else if(selection){

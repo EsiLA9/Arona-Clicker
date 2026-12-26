@@ -26,14 +26,12 @@ test('separate card instances inherit resolved parent surfaces and preserve comm
     expect(button.hasAttribute('data-next-surface')).toBe(false);
   } finally { controller.destroy(); root.remove(); game.dispose(); }
 });
-test('independent author editor never resolves Legacy, preview survives pipeline change and cancel does not persist',()=>{
+test('author editor retains a committed raw choice while a preview stays local and cancel does not persist',()=>{
   const {game,controller,root}=app();
   try {
-    const legacy=vi.fn(()=>{throw Error('not allowed');});
-    let independent=true;
-    const open=()=>new EditorWorkspaceTheme(controller.game,legacy,()=>{}, {tokens:{primary:'#A0C0E0'}},()=>independent);
+    const open=()=>new EditorWorkspaceTheme(controller.game,{tokens:{primary:'#A0C0E0'}});
     const theme=open();
-    expect(legacy).not.toHaveBeenCalled();
+    expect(theme.rawTheme().tokens?.primary).toBe('#A0C0E0');
     expect(theme.selectDefinition({tokens:{primary:'#203040'}},'chosen')).toBe(true);
     const revision=theme.revision;
     theme.preview({version:1,tokens:{primary:'#A03050'}});
@@ -41,18 +39,15 @@ test('independent author editor never resolves Legacy, preview survives pipeline
     expect(theme.rawTheme(false).tokens?.primary).toBe('#203040');
     expect(theme.revision).toBeGreaterThan(revision);
     expect(open().rawTheme().tokens?.primary).toBe('#203040');
-    independent=false;
-    expect(theme.projectViews().theme.tokens.primary?.toLowerCase()).toBe('#a03050');
-    independent=true;theme.preview(null);
+    theme.preview(null);
     expect(theme.rawTheme().tokens?.primary).toBe('#203040');
-    expect(legacy).not.toHaveBeenCalled();
   } finally { controller.destroy();root.remove();game.dispose();localStorage.clear(); }
 });
 
 test('a stale editor session cannot commit and closing it cannot remove a newer preview',()=>{
   const {game,controller,root}=app();
   try {
-    const theme=new EditorWorkspaceTheme(controller.game,undefined,()=>{}, {tokens:{primary:'#112233'}},()=>true);
+    const theme=new EditorWorkspaceTheme(controller.game, {tokens:{primary:'#112233'}});
     const stale=theme.beginEdit(), fresh=theme.beginEdit();
     fresh.draft.tokens={primary:'#AABBCC'};
     expect(theme.apply(fresh.draft,fresh.id)).toEqual([]);

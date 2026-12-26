@@ -9,7 +9,6 @@ import type { UserThemeDraft } from '../../arona-clicker/types/user-theme';
 import type { UserThemeEditSession } from '../../arona-clicker/services/presentation/user-theme-service';
 import type { GameCommands } from '../../arona-clicker/contracts/runtime/runtime';
 import type { PicQueryPort } from '../../arona-clicker/contracts/presentation/pic-query';
-import type { ResolvedTheme } from '../../engine/core/theme-runtime';
 import type { UIContext } from '../runtime/context-contracts';
 import type { ModalOptions } from '../interaction/modal';
 import type {ToastLevel} from '../components/shared/toast';
@@ -61,7 +60,6 @@ interface EditorThemeSessionPort {
   preview(draft:UserThemeDraft|null,id?:string):void;
   apply(draft:UserThemeDraft,id?:string):string[];
   rawTheme(includePreview?:boolean):ThemeDef;
-  resolve(includePreview?:boolean):ResolvedTheme;
 }
 export interface UserThemeDialogHost {
   readonly root:HTMLElement;
@@ -70,15 +68,8 @@ export interface UserThemeDialogHost {
   readonly toast:{show(text:string,level?:ToastLevel):void};
   activeEditorTheme():EditorThemeSessionPort|undefined;
   context():UIContext;
-  themedContext():UIContext;
-  nextPageContext():UIContext;
-  readonly nextTheme:boolean;
-  readonly gamePageRenderer:'legacy'|'next';
   readonly themeFloatOpen:boolean;
   retainThemeFloat():void;
-  legacyTheme():ResolvedTheme;
-  selectorBaseTheme():ResolvedTheme;
-  clearServiceTheme():void;
   capability():{active:boolean;sources:readonly string[]};
   readonly pics:Pick<PicQueryPort,'list'>;
   refreshHosts(ids?:readonly string[]):void;
@@ -143,15 +134,10 @@ export function openUserThemeEditor(ctrl: UserThemeDialogHost): void {
   // 编辑器从主题浮窗打开时，保留浮窗在顶部重绘后的展开状态。
   const themeFloatWasOpen = ctrl.themeFloatOpen || Boolean(ctrl.root.querySelector('[data-theme-float].open'));
   if (themeFloatWasOpen) ctrl.retainThemeFloat();
-  const next=ctrl.gamePageRenderer==='next'?ctrl.nextPageContext().next:ctrl.nextTheme?ctrl.themedContext().next:undefined;
-  let initialPalette:string[];
-  if(next) {
-    initialPalette=[...next.root.slots.values.values()].map(c=>checked(serialize(c)));
-    if(!initialPalette.length)initialPalette=[checked(serialize(next.root.roles.primary.value))];
-  } else {
-    const runtimeTheme = ctrl.legacyTheme();
-    initialPalette=runtimeTheme.palette.length?runtimeTheme.palette:[runtimeTheme.tokens.primary??'#6b8cff'];
-  }
+  const next=ctrl.context().next;
+  if(!next){ctrl.toast.show('当前主题尚未准备好，请重新打开主题编辑。','error');return;}
+  const initialPalette=[...next.root.slots.values.values()].map(c=>checked(serialize(c)));
+  if(!initialPalette.length)initialPalette.push(checked(serialize(next.root.roles.primary.value)));
   const session = ctrl.commands.beginUserThemeEdit(initialPalette);
   if ('ok' in session && !session.ok) {
     ctrl.modal.open({ title: '用户自定主题', body: `<p class="modal-empty">${ctrl.capability().active ? '编辑服务暂不可用' : '需要 Active Affector 开放主题编辑能力。'}</p>` });
@@ -195,7 +181,6 @@ export function openUserThemeEditor(ctrl: UserThemeDialogHost): void {
     if (!ctrl.modal.owns(panel)) return;
     const result = ctrl.commands.applyUserTheme(current.id, { ...current.draft, version: 1, tokens: current.draft.tokens });
     if (!result.ok) { showUserThemeError(panel, result.issues?.join('；') ?? result.message); return; }
-    ctrl.clearServiceTheme();
     ctrl.modal.close(); ctrl.toast.show('用户主题已保存并应用', 'success');
   });
 }
@@ -473,11 +458,7 @@ function bindUserThemeEditor(ctrl: UserThemeDialogHost, modal: HTMLElement, sess
 }
 
 function resolvedLayersForTarget(ctrl: UserThemeDialogHost, target: ThemeLayerTargetRef): readonly BackgroundLayerDef[] {
-  const runtime = ctrl.nextTheme
-    ? ctrl.activeEditorTheme()?.rawTheme(false) ?? ctrl.themedContext().next?.input.definition ?? {}
-    : ctrl.activeEditorTheme()
-      ? ctrl.activeEditorTheme()?.resolve(false) ?? ctrl.selectorBaseTheme()
-      : ctrl.legacyTheme();
+  const runtime = ctrl.activeEditorTheme()?.rawTheme(false) ?? ctrl.context().next?.input.definition ?? {};
   const hostId = target.kind === 'global' ? 'global' : target.hostId;
   const globalHost = runtime.presentation?.hosts?.find(item => item.id === 'global');
   if (hostId === 'global') {

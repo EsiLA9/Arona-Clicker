@@ -46,7 +46,7 @@ function patchLeft(current:HTMLElement,next:HTMLElement,update:NextPageRefresh):
 export function renderNextAreaMapPage(ctx:UIContext,state:AreaMapPageState):string{
   const s=state.areaMapSession;
   if(!s)return '<main class="next-area-page">地图会话已结束</main>';
-  const map=renderAreaMapSurface(ctx,s,true),model=currentModel(ctx,state);
+  const map=renderAreaMapSurface(ctx,s),model=currentModel(ctx,state);
   return '<main class="next-area-page next-area-map-page" data-next-area-map-page data-workspace-frame="area-map" data-next-map-session="'+ctx.escapeHtml(s.sessionId)+'">'
     +renderNextGameHud('区域地图',{back:{label:'返回原处',attrs:'data-area-map-action="close" data-next-wave-navigation'}})
     +'<div class="next-area-layout" data-next-area-map-columns><aside class="next-area-column next-area-left" data-next-area-map-left data-next-motion-clip="map-current">'+renderLeft(ctx,state,model)+'</aside>'
@@ -60,7 +60,7 @@ export function refreshNextAreaMapPage(root:HTMLElement,ctx:UIContext,update:Nex
   // Left-only tick refresh does not touch the viewport, its pointer capture or inspector.
   if(!update.parts||update.parts.includes('center')||update.parts.includes('right')){
     const gate=getForegroundInteractionStatus(ctx.game,state,'attemptAreaTravel',{submitting:s.submitting});
-    const ok=reconcileAreaMapDOM(root,ctx,state,s,{dismissBeforeRootMutation:node=>update.beforeRemove(node as HTMLElement),retainIfAnchored:()=>{}},gate.allowed&&!s.travelUnconfirmed,{
+    const ok=reconcileAreaMapDOM(root,ctx,s,{dismissBeforeRootMutation:node=>update.beforeRemove(node as HTMLElement),retainIfAnchored:()=>{}},gate.allowed&&!s.travelUnconfirmed,{
       detail:renderNextAreaMapDetail,patchDetail:(current,desired)=>{patchUnit(current,desired,update);},
     });
     if(!ok)throw Error('AreaMap viewport no longer belongs to its active session');

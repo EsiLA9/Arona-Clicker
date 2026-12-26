@@ -153,6 +153,9 @@ export function bindGrowthActions(ctrl:GrowthActionPort,scope:ParentNode=ctrl.ro
         if (!ctrl.isCurrent(surface)) return;
         if (r.status === 'rejected') {
           ctrl.toast(escapeHtml(commerceRejected(ctx, '突破', r.reason, r.detail?.quote.payment)), 'error');
+          // Refresh the shown terms together with the retained button's cost.
+          // Repainting the inspector alone can keep the same stale binding.
+          refreshCultivation(ctrl,variantId);
           if (!ctrl.refreshCharacterColumns(variantId)) ctrl.refreshPanels(['right']);
           return;
         }
