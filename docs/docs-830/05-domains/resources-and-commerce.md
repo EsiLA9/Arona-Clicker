@@ -1,5 +1,7 @@
 # docs-830/05-domains/resources-and-commerce — 资源、商店与物品
 
+> 当前相关回归见 `tests/engineering-modularization/resource-wallet-settlement.test.ts`。文中带提交号的测试为历史用例，可用 `git show 提交号:路径` 查阅原始断言。
+
 本文回答：资源与物品如何产出、交易和影响玩家状态。
 
 ## 主要路径
@@ -39,4 +41,4 @@ Tick / 领域奖励 → 资源或物品写入
 
 ## 物品使用与购买的区别
 
-购买是计算整车交易；`ItemService` 的发放 / 使用处理单个物品行为。商店发货通过 `commitShopSettlement()` 直接写入库存，不经过 `ItemService.giveItem()`，因此不能默认套用物品获得效果。使用前要检查定义、持有与条件；扣除成功后执行使用效果。掉落表先计算结果，再交给物品服务发放；不要将“抽出掉落”与“已经写入背包”视为同一阶段。进一步修改时，查 `tests/engineering-modularization/shop-init-settlement.test.ts`、`tests/engine/progression/loot-system.test.ts` 的实际覆盖；测试不能代替核对对应代码分支。
+购买是计算整车交易；`ItemService` 的发放 / 使用处理单个物品行为。商店发货通过 `commitShopSettlement()` 直接写入库存，不经过 `ItemService.giveItem()`，因此不能默认套用物品获得效果。使用前要检查定义、持有与条件；扣除成功后执行使用效果。掉落表先计算结果，再交给物品服务发放；不要将“抽出掉落”与“已经写入背包”视为同一阶段。进一步修改时，查 `tests/engineering-modularization/shop-init-settlement.test.ts`、`0e666f00:tests/engine/progression/loot-system.test.ts` 的实际覆盖；测试不能代替核对对应代码分支。

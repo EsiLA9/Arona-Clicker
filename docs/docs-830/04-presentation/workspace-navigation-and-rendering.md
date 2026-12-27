@@ -1,5 +1,7 @@
 # docs-830/04-presentation/workspace-navigation-and-rendering — Workspace 导航与渲染
 
+> 当前相关回归见 `tests/ui/workspace/next-area-page-integration.test.ts`。文中带提交号的测试为历史用例，可用 `git show 提交号:路径` 查阅原始断言。
+
 本文回答：界面如何选择当前 Workspace、组织其页面内容，并保留返回位置。
 
 栏的独立复用、有序装配、自由列宽与实例更新见 [[workspace-columns-and-layout]]。经典 Game 通过有序数组装配 `area-navigation`、`activity`、`tools` 三个稳定展示组；left/center/right 仅保留为既有外观及 Controller 刷新适配别名。Workspace 动作按语义标识切换组内容或打开 Contacts / Story 路由，不再依赖 `data-tab="left/center/right:..."`。
@@ -29,7 +31,7 @@ Controller 的 `enterWorkspaceRoute()` 记录当前 UI 位置为返回点；`rep
 
 源码入口：`src/ui/workspace/workspace-router.ts`、`workspace-renderer.ts`、`src/ui/controller/controller.ts`、`src/ui/components/shared/workspace-frame.ts`。
 
-相关测试见 `tests/ui/workspace/workspace-router.test.ts`、`workspace-lifecycle.test.ts`、`workspace-frame.test.ts`。刷新与位置保持见 [[ui-refresh-focus-scroll]]；查询读写边界见 [[read-model-and-ui]]。
+相关测试见 `0e666f00:tests/ui/workspace/workspace-router.test.ts`、`workspace-lifecycle.test.ts`、`workspace-frame.test.ts`。刷新与位置保持见 [[ui-refresh-focus-scroll]]；查询读写边界见 [[read-model-and-ui]]。
 
 ## 如何判断是不是同一页面
 

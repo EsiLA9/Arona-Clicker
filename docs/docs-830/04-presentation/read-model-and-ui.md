@@ -1,5 +1,7 @@
 # docs-830/04-presentation/read-model-and-ui — 只读视图与 UI
 
+> 当前相关回归见 `tests/ui/controller/ui-host-lifetime.test.ts`。文中带提交号的测试为历史用例，可用 `git show 提交号:路径` 查阅原始断言。
+
 本文回答：界面如何读取游戏状态，以及如何发起业务操作。
 
 ## 查询数据流
@@ -27,7 +29,7 @@ DOM 事件 → Controller action → GameCommands → Runtime / 领域服务
 
 `UIController.bindEvents()` 幂等登记该 Controller 的 EventBus 订阅，并持有 `controller-events.ts` 返回的取消函数；`mount()`、开发页面和测试都使用这个所有权入口。`destroy()` 先取消所属订阅，再停用排队渲染与更新调度器，随后释放栏和交互。不得用 `EventBus.clear()` 代替 UI 退订，否则会删除仍存活的领域服务和其他 UI 的订阅。订阅内已排队的微任务在释放后直接退出，不再刷新旧 DOM。
 
-生命周期回归见 `tests/ui/controller/controller-events.test.ts`；调度器释放边界见 [[update-dispatch-and-surface]]。
+生命周期回归见 `0e666f00:tests/ui/controller/controller-events.test.ts`；调度器释放边界见 [[update-dispatch-and-surface]]。
 
 ## 读写分工
 

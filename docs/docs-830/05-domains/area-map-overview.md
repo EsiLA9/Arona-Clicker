@@ -1,5 +1,7 @@
 # Area Map：世界区域导航地图
 
+> 当前相关回归见 `tests/data/area-map/area-map-pack.test.ts`。文中带提交号的测试为历史用例，可用 `git show 提交号:路径` 查阅原始断言。
+
 Area Map 为世界中的 Area 提供可浏览的地图。地图引用区域，但不拥有区域、不保存玩家位置，也不会因绘图连线创造路线。地图、节点的信息、动作许可和实际旅行分别由内容规则与领域服务判断。
 
 [[world-and-spots]] 介绍 Init、Area 和 Spot；旅行规则见 [[area-travel-and-transit]]，公开视图与 UI 会话见 [[area-map-projection-and-session]]。Gameplay B 的 MapRun 是独立玩法，见 [[maps-and-operations]]。
@@ -65,4 +67,4 @@ Area、AreaMap 和本地 Node 通过 `reveal` 声明四个独立信息面：`exi
 
 若地图无法打开，依次检查当前位置入口、地图存在信息、`openCondition` 和当前定义集合；节点可见但不可用时检查 `actionCondition`、目标信息、目标 `enterCondition` 及真实路线，不以连线或地图收录替代旅行预检。
 
-源码：`src/data-services/contracts/area-map.ts`、`world.ts`、`world-reveal.ts`、`registry/area-map-validation.ts`、`src/arona-clicker/services/world/area-map-query.ts`、`area-map-commands.ts`、`base-datapack-source.ts`。测试：`tests/data/area-map/area-map-demo.test.ts`、`area-map-registry.test.ts`、`tests/engine/area-map/area-map-commands.test.ts`、`area-map-fast-travel.test.ts`、`tests/ui/runtime-editor/runtime-editor-definition.test.ts`。
+源码：`src/data-services/contracts/area-map.ts`、`world.ts`、`world-reveal.ts`、`registry/area-map-validation.ts`、`src/arona-clicker/services/world/area-map-query.ts`、`area-map-commands.ts`、`base-datapack-source.ts`。测试：`0e666f00:tests/data/area-map/area-map-demo.test.ts`、`area-map-registry.test.ts`、`0e666f00:tests/engine/area-map/area-map-commands.test.ts`、`area-map-fast-travel.test.ts`、`0e666f00:tests/ui/runtime-editor/runtime-editor-definition.test.ts`。

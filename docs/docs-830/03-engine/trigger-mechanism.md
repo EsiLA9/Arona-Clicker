@@ -1,5 +1,7 @@
 # Trigger：在事件发生时检查并执行规则
 
+> 当前相关回归见 `tests/engineering-modularization/story-effect-handoff.test.ts`。文中带提交号的测试为历史用例，可用 `git show 提交号:路径` 查阅原始断言。
+
 > 说明普通 `TriggerDef` 的组成、匹配和生命周期。与 EventBus、Effect 的整体关系见 [[event-effects-triggers]]；阅读具体定义见 [[trigger-welcome-example]]。
 
 ## Trigger 是什么
@@ -73,6 +75,6 @@ Trigger 是一条“**某类事件发生时，检查条件，满足后执行效�
 - 声明类型：`src/engine/types/trigger.ts` 的 `TriggerEventDef`、`TriggerDef`。
 - Builder：`src/engine/def-factory/trigger.ts` 的 `TriggerBuilder`。
 - 匹配、注册、执行：`src/engine/effect/trigger-system.ts` 的 `ON_KIND_TO_EVENT`、`processType()`、`matchesEvent()`、`fire()`。
-- 行为测试：`tests/engine/core/trigger-system.test.ts`、`tests/engine/core/trigger-kind.test.ts`。
+- 行为测试：`0e666f00:tests/engine/core/trigger-system.test.ts`、`0e666f00:tests/engine/core/trigger-kind.test.ts`。
 
 继续阅读：[[trigger-welcome-example]]；系统概览见 [[event-effects-triggers]]。

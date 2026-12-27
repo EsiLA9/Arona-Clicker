@@ -1,5 +1,7 @@
 # 示例：完成欢迎剧情后获得物品
 
+> 当前相关回归见 `tests/engineering-modularization/story-arrival-follow-up.test.ts`。文中带提交号的测试为历史用例，可用 `git show 提交号:路径` 查阅原始断言。
+
 > 用项目已有的 Trigger 展示声明、运行过程和验证入口。系统分工见 [[event-effects-triggers]]；字段与生命周期见 [[trigger-mechanism]]。
 
 ## 目标与前提
@@ -51,7 +53,7 @@ trigger('base:trigger:welcome_reward')
 
 ## 如何验证
 
-`tests/engine/core/trigger-system.test.ts` 的 `registers base trigger defs and fires on story completion` 使用 `finishWelcome()` 完成剧情，并检查背包能量饮料从 0 增加到至少 1。该测试验证了这条真实内容链路，但并不单独证明每一种存档、重复事件或异常场景。
+`0e666f00:tests/engine/core/trigger-system.test.ts` 的 `registers base trigger defs and fires on story completion` 使用 `finishWelcome()` 完成剧情，并检查背包能量饮料从 0 增加到至少 1。该测试验证了这条真实内容链路，但并不单独证明每一种存档、重复事件或异常场景。
 
 在项目根目录运行定向测试：
 

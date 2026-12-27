@@ -1,6 +1,6 @@
 # 0960 · 典型变更成本：三个真实延伸实验
 
-> **历史测量，不是当前文件表。** 原始测量版本、数据和结论均未改。第 1003～1027 批将部分路径退役；这些路径使用 Git 的 `提交:路径` 记法。复制到 `git show` 后可读取退役前共同基线的源码（不代表该版本就是当年的测量版本）。当前去向见 [[ai/initiatives/afterclass-playback/retirement|退役台账]]。
+> **历史测量，不是当前文件表。** 原始测量版本、数据和结论均未改。第 1003～1027 批及后续界面重构将部分路径退役；这些路径使用 Git 的 `提交:路径` 记法。复制到 `git show` 后可读取对应退役前版本的源码（不代表该版本就是当年的测量版本）。当前去向见 [[ai/initiatives/afterclass-playback/retirement|退役台账]]。
 
 ## 结论
 
@@ -19,7 +19,7 @@
 实际需求：在搜索区域追加按钮，只将当前 query 清空，不改变 rarity/type/ownedOnly 自定义筛选，不触碰物品使用或运行存档。两边修改：
 
 - `src/ui/components/inventory/next-inventory-page.ts`（真实 Next renderLeft）。
-- `src/ui/controller/controller-actions-inventory.ts`（真实委托点击）。原586行混有区域、强化、升级、重启等入口；新304行背包 owner 消费 `InventoryActionPort`，不是 UIController 整实例。
+- `0e666f00:src/ui/controller/controller-actions-inventory.ts`（真实委托点击）。原586行混有区域、强化、升级、重启等入口；新304行背包 owner 消费 `InventoryActionPort`，不是 UIController 整实例。
 
 操作测试使用产品 app factory、真实 UIController.mount、主题切换、真实 Init 进入、service navigation，查找新增 DOM 按钮并 click；确认搜索清空，原 material、ownedOnly=false 保留；转 settings 后旧 button 不再改状态。两边通过（before 1, after 2）；后者另用**完全没有 GameInstance/UIController 实例/registry 初始化的 typed InventoryActionPort**，必要的 root/workspace/mounted/modal.isOpen/render 五类事实/触点，其余 port 能力一旦访问就 throw，执行一次 render，然后 dispose 后不执行。原 binding 类型直接要求 UIController；可以对私有结构进行鸭子替身/类型断言，但不属于稳定公开合同，真实对照使用完整产品。最终 renderer 的其他数据需求仍需正常 app；没有把 UI 测试耗时当作改造收益。
 

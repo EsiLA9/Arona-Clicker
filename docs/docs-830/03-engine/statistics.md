@@ -1,5 +1,7 @@
 # docs-830/03-engine/statistics — Stats 与 TagStats
 
+> 当前相关回归见 `tests/engineering-modularization/character-global-statistics.test.ts`。文中带提交号的测试为历史用例，可用 `git show 提交号:路径` 查阅原始断言。
+
 本文回答：统计查询如何积累全局、世界线和会话数据，以及标签进度如何从状态派生。
 
 ## StatsService
@@ -30,6 +32,6 @@ TagStatService 从 Registry 定义构造 `declared` 索引，再根据当前 Pla
 
 TagStats 的父级 tag 会纳入子级登记，但不同实体种类仍分别统计。读档或整体替换状态后的重建不应被解释成又发生了一次收集行为。
 
-源码：`src/engine/stats/stats.ts`、`stats-counters.ts`、`tag-stats.ts`、`src/engine/expression/stat-dsl.ts`、`src/arona-clicker/runtime/runtime-wiring.ts`。测试：`tests/engine/core/stats.test.ts`、`tests/engine/core/tag-stats.test.ts`。
+源码：`src/engine/stats/stats.ts`、`stats-counters.ts`、`tag-stats.ts`、`src/engine/expression/stat-dsl.ts`、`src/arona-clicker/runtime/runtime-wiring.ts`。测试：`0e666f00:tests/engine/core/stats.test.ts`、`0e666f00:tests/engine/core/tag-stats.test.ts`。
 
 条件消费统计查询见 [[conditions-and-visibility]]；状态更新与事件顺序见 [[state-and-events]]。

@@ -1,5 +1,7 @@
 # UI 更新调度：请求、Surface 与批次合并
 
+> 当前相关回归见 `tests/ui/controller/controller-tab-linkage.test.ts`。文中带提交号的测试为历史用例，可用 `git show 提交号:路径` 查阅原始断言。
+
 本文解释局部 UI 更新如何确定目标、合并请求并避免把旧页面的更新应用到新页面。它描述调度器的行为；具体组件怎样更新 DOM 仍由 Controller 和对应宿主决定。总体入口见 [[ui-refresh-focus-scroll]]。
 
 ## 先看一个商店例子
@@ -49,4 +51,4 @@ Surface key 与 `WorkspaceRoute` key 并不总是一一对应，例如 Contacts 
 - 更新范围过大：查看同批次是否包含覆盖性 `structure` 或 `region` 请求，以及调用方是否选择了回退。
 - 焦点或滚动跳动：检查发生的是局部节点替换还是整个页面重建，再查焦点和 `FlowScroll` 的捕获与恢复；不要只根据请求类型推断最终 DOM。
 
-源码：`src/ui/update/ui-update-types.ts`、`src/ui/update/ui-update-dispatcher.ts`、`src/ui/update/ui-surface.ts`。测试：`tests/ui/controller/ui-update-dispatcher.test.ts`、`tests/ui/interaction/focus.test.ts`、`tests/ui/interaction/scroll.test.ts`。
+源码：`src/ui/update/ui-update-types.ts`、`src/ui/update/ui-update-dispatcher.ts`、`src/ui/update/ui-surface.ts`。测试：`tests/ui/controller/ui-update-dispatcher.test.ts`、`0e666f00:tests/ui/interaction/focus.test.ts`、`0e666f00:tests/ui/interaction/scroll.test.ts`。

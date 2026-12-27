@@ -1,5 +1,7 @@
 # Explorer、目录树与目录管理
 
+> 当前相关回归见 `tests/ui/workspace/editor-explorer-structure.test.ts`。文中带提交号的测试为历史用例，可用 `git show 提交号:路径` 查阅原始断言。
+
 **已采用的复用约定。** 本页以列出的现有实现为准。组件专用尺寸、构成和特例适用于对应界面。
 
 ## 共享目录树行、展开与定位
@@ -18,11 +20,11 @@ Story 编辑器左栏使用 `renderWorkspaceTitlebar` 的标题内操作位。�
 
 ## 内容来源、搜索与筛选
 
-Story 编辑器左栏常驻一个来源选择框，Classic 标为「内容来源」，Advanced 标为「搜索来源」。选择框包含「当前游戏」，并分组列出「已载入数据包」与「保留草稿」。「搜索与筛选」在 Storys 默认折叠，在 Datapacks 和 IAS 默认展开，收起后仍显示启用条件和清除按钮。`EditorExplorerService` 按视图保存查询、筛选、面板开合和普通折叠。名称／ID 与粗筛条件叠加，结果保留祖先路径，搜索期间的临时展开覆写独立，清除条件后恢复普通折叠。Provider 负责提供可选值、节点标签和领域可见性。搜索只协调左栏原有滚动区域，保留中右两栏。显式定位可保留查询和筛选并临时显露目标；它与普通 World 摘要实体链接区分，focus 模式里的普通链接不自动打开目录。Classic 将草稿操作收在工具行末尾，Advanced 由 Workbench 工具带承载。来源切换沿既有区域更新机制协调 Story 内容。公共实现见 `workspace/editor-explorer-column.ts` 和 `workspace/editor-explorer-service.ts`。行为见 `tests/ui/story/story-editor-workspace.test.ts`、`tests/ui/story/story-editor-pack-source.test.ts`、`tests/ui/runtime-editor/runtime-editor-world-browser.test.ts`。
+Story 编辑器左栏常驻一个来源选择框，Classic 标为「内容来源」，Advanced 标为「搜索来源」。选择框包含「当前游戏」，并分组列出「已载入数据包」与「保留草稿」。「搜索与筛选」在 Storys 默认折叠，在 Datapacks 和 IAS 默认展开，收起后仍显示启用条件和清除按钮。`EditorExplorerService` 按视图保存查询、筛选、面板开合和普通折叠。名称／ID 与粗筛条件叠加，结果保留祖先路径，搜索期间的临时展开覆写独立，清除条件后恢复普通折叠。Provider 负责提供可选值、节点标签和领域可见性。搜索只协调左栏原有滚动区域，保留中右两栏。显式定位可保留查询和筛选并临时显露目标；它与普通 World 摘要实体链接区分，focus 模式里的普通链接不自动打开目录。Classic 将草稿操作收在工具行末尾，Advanced 由 Workbench 工具带承载。来源切换沿既有区域更新机制协调 Story 内容。公共实现见 `workspace/editor-explorer-column.ts` 和 `workspace/editor-explorer-service.ts`。行为见 `0e666f00:tests/ui/story/story-editor-workspace.test.ts`、`0e666f00:tests/ui/story/story-editor-pack-source.test.ts`、`0e666f00:tests/ui/runtime-editor/runtime-editor-world-browser.test.ts`。
 
 ## StoryEntry 目录浏览弹窗
 
-StoryEntry 目录浏览复用 Story 编辑弹窗。搜索和 Init 筛选常驻顶部，左侧目录树或搜索结果、右侧落点与同级条目分别滚动。筛选不移除目录落点。选择搜索结果后恢复树并定位该路径。全部目录视图可拖动编辑态条目，同级行的高亮边线表示插入点，只读条目仍可作为参照。顺序输入可留空使用自动值。弹窗内新建项和排序变更随确认写入草稿。入口为 `story-editor/catalog-dialog.ts`，行为见 `tests/ui/story/story-editor-authoring.test.ts`。
+StoryEntry 目录浏览复用 Story 编辑弹窗。搜索和 Init 筛选常驻顶部，左侧目录树或搜索结果、右侧落点与同级条目分别滚动。筛选不移除目录落点。选择搜索结果后恢复树并定位该路径。全部目录视图可拖动编辑态条目，同级行的高亮边线表示插入点，只读条目仍可作为参照。顺序输入可留空使用自动值。弹窗内新建项和排序变更随确认写入草稿。入口为 `story-editor/catalog-dialog.ts`，行为见 `0e666f00:tests/ui/story/story-editor-authoring.test.ts`。
 
 ## 自动目录与目录管理工作区
 

@@ -1,5 +1,7 @@
 # docs-830/05-domains/runtime-content-coordination — Runtime 内容协调
 
+> 当前相关回归见 `tests/engineering-modularization/adoption-atomicity.test.ts`。文中带提交号的测试为历史用例，可用 `git show 提交号:路径` 查阅原始断言。
+
 本文回答：游戏运行期间的内容编辑如何校验、提交并同步到 Registry。
 
 `/game` 的包作者入口通过包记录和文件路径保存。编辑器可以读取尚未应用的修订，玩家查询当前运行 Registry。正式应用固定启用组合后重建 Registry；运行期协调器下文的提交合同适用于仍调用这些接口的服务及其测试。旧 Story 和 Runtime Draft 已从 `/game` 的作者恢复路径退出。见 [[package-io-and-source-layers]]。
@@ -24,7 +26,7 @@
 
 产品 `AronaClickerRuntime` 覆写保存／还原入口，通过 `requireRunningStoryPack()` 要求目标包为当前运行的编辑态包，并检查 Mod 及内容归属。UI 按来源选择目标包，不能用基础 GameInstance 的能力推断产品可绕过这些限制。保存到包库由独立的 `saveStoryAuthoringToPack()` 入口处理。
 
-当前播放会话持有独立文档副本，新内容从下一次 Story 启动起读取。运行内容保存只覆盖当前 Registry，包重载会恢复包内定义。来源与本地草稿的关联、部分保存失败提示见 [[runtime-editor-and-project-checks]]。实现入口为 `src/data-services/registry/registry-story-mutation.ts`、`src/arona-clicker/runtime/runtime-game-instance.ts`、`runtime.ts`，基础保存回归见 `tests/engine/story/story-definition-save.test.ts`，产品来源门控见 `tests/ui/story/story-editor-pack-source.test.ts`。
+当前播放会话持有独立文档副本，新内容从下一次 Story 启动起读取。运行内容保存只覆盖当前 Registry，包重载会恢复包内定义。来源与本地草稿的关联、部分保存失败提示见 [[runtime-editor-and-project-checks]]。实现入口为 `src/data-services/registry/registry-story-mutation.ts`、`src/arona-clicker/runtime/runtime-game-instance.ts`、`runtime.ts`，基础保存回归见 `0e666f00:tests/engine/story/story-definition-save.test.ts`，产品来源门控见 `0e666f00:tests/ui/story/story-editor-pack-source.test.ts`。
 
 ## Runtime Effects 的事件桥接
 
@@ -32,7 +34,7 @@
 
 这条桥接把通用 Engine 中可解析的 Effect 与产品层的主题、剧情和演出服务连接起来；写状态的效果仍走状态写入接口。
 
-源码入口：`src/arona-clicker/services/runtime/runtime-content-coordinator.ts`、`services/world/runtime-world-content-coordinator.ts`、`services/runtime/runtime-effect-reactor.ts`、`src/data-services/authoring/content-policy.ts`。相关测试见 `tests/engine/runtime-content/runtime-content-coordinator.test.ts`、`tests/engine/runtime-content/runtime-world-hot-crud.test.ts`、`tests/engine/runtime-content/runtime-spot-field-authoring.test.ts`。
+源码入口：`src/arona-clicker/services/runtime/runtime-content-coordinator.ts`、`services/world/runtime-world-content-coordinator.ts`、`services/runtime/runtime-effect-reactor.ts`、`src/data-services/authoring/content-policy.ts`。相关测试见 `0e666f00:tests/engine/runtime-content/runtime-content-coordinator.test.ts`、`0e666f00:tests/engine/runtime-content/runtime-world-hot-crud.test.ts`、`0e666f00:tests/engine/runtime-content/runtime-spot-field-authoring.test.ts`。
 
 ## 编辑草稿到生效的边界
 
@@ -47,9 +49,9 @@
 
 ### 示例：过期草稿与回调失败
 
-`tests/engine/runtime-content/runtime-content-coordinator.test.ts` 先以 revision 0 创建 Spot，成功后 revision 为 1；之后使用旧 revision 0 提交替换时得到 `stale-revision`，已有定义和 revision 不变。另一测试让提交回调抛错，得到 `commit-failed`，新 Spot 不留在 Registry，revision 回到 0，并调用回滚观察者。
+`0e666f00:tests/engine/runtime-content/runtime-content-coordinator.test.ts` 先以 revision 0 创建 Spot，成功后 revision 为 1；之后使用旧 revision 0 提交替换时得到 `stale-revision`，已有定义和 revision 不变。另一测试让提交回调抛错，得到 `commit-failed`，新 Spot 不留在 Registry，revision 回到 0，并调用回滚观察者。
 
-世界内容也有相应约束：`tests/engine/runtime-content/runtime-world-hot-crud.test.ts` 覆盖仍被 Spot 引用的 Area 删除被拒绝且不留下半提交。具体引用检查和回滚范围由各协调器执行，不能仅靠 UI 禁用按钮保证安全。
+世界内容也有相应约束：`0e666f00:tests/engine/runtime-content/runtime-world-hot-crud.test.ts` 覆盖仍被 Spot 引用的 Area 删除被拒绝且不留下半提交。具体引用检查和回滚范围由各协调器执行，不能仅靠 UI 禁用按钮保证安全。
 
 ## 与编辑器及包应用的分工
 

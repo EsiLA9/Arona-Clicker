@@ -1,5 +1,7 @@
 # Init 状态快照：切换世界线时保存什么
 
+> 当前相关回归见 `tests/engineering-modularization/engine-0567-player-facts.test.ts`。文中带提交号的测试为历史用例，可用 `git show 提交号:路径` 查阅原始断言。
+
 本文说明当前 Init 的部分状态如何在切换时保存和恢复。完整存档与存储介质见 [[save-system-and-recovery]]；状态写入和事件见 [[state-and-events]]。
 
 ## 先区分三种状态
@@ -41,4 +43,4 @@
 - 字段规则及类型守卫：`src/arona-clicker/state/per-init-fields.ts`。
 - 全局 / 局部条目过滤：`src/arona-clicker/state/snapshot.ts`。
 - 切换与恢复入口：`src/arona-clicker/services/world/init-service.ts`。
-- 字段清单与快照三操作测试：`tests/engine/world/per-init-fields.test.ts`；完整存档与恢复测试见 [[save-system-and-recovery]]。
+- 字段清单与快照三操作测试：`0e666f00:tests/engine/world/per-init-fields.test.ts`；完整存档与恢复测试见 [[save-system-and-recovery]]。

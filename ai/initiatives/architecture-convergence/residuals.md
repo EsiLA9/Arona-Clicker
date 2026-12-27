@@ -1,6 +1,6 @@
 # 0958 · 残余结构审理与归宿
 
-> **历史测量，不是当前文件表。** 原始测量版本、数据和结论均未改。第 1003～1027 批将部分路径退役；这些路径使用 Git 的 `提交:路径` 记法。复制到 `git show` 后可读取退役前共同基线的源码（不代表该版本就是当年的测量版本）。当前去向见 [[ai/initiatives/afterclass-playback/retirement|退役台账]]。
+> **历史测量，不是当前文件表。** 原始测量版本、数据和结论均未改。第 1003～1027 批及后续界面重构将部分路径退役；这些路径使用 Git 的 `提交:路径` 记法。复制到 `git show` 后可读取对应退役前版本的源码（不代表该版本就是当年的测量版本）。当前去向见 [[ai/initiatives/afterclass-playback/retirement|退役台账]]。
 
 ## 口径与复跑
 
@@ -57,7 +57,7 @@ node scripts/architecture/render-residuals.mjs .test-artifacts/architecture/resi
 
 - 9 文件，UI；UI 同域类型/绑定反向边：继续把消费端 view / action ports 定义移向真实 owner；不引入值回路。 路径：`src/ui/story-editor/author-story-analysis.ts:6` → `src/ui/story-editor/relations-model.ts:5` → `src/ui/story-editor/model.ts:90` → `src/ui/story-editor/author-story-analysis.ts`。全成员：`src/ui/story-editor/author-story-analysis.ts`、`src/ui/story-editor/flag-catalog.ts`、`src/ui/story-editor/flag-fields.ts`、`src/ui/story-editor/local-flag-navi.ts`、`src/ui/story-editor/model.ts`、`src/ui/story-editor/property-model.ts`、`src/ui/story-editor/property-options.ts`、`src/ui/story-editor/relations-model.ts`、`src/ui/story-editor/structured-value.ts`。
 - 7 文件，UI；UI 同域类型/绑定反向边：继续把消费端 view / action ports 定义移向真实 owner；不引入值回路。 路径：`src/ui/presentation/host-visual-intent.ts:3` → `src/ui/presentation/next-control-forest.ts:1` → `src/ui/presentation/next-control-relations.ts:3` → `src/ui/presentation/host-visual-intent.ts`。全成员：`src/ui/presentation/host-visual-intent.ts`、`src/ui/presentation/next-consumer-bindings.ts`、`src/ui/presentation/next-control-forest.ts`、`src/ui/presentation/next-control-relations.ts`、`src/ui/presentation/next-native-follow.ts`、`src/ui/presentation/next-render-plan.ts`、`src/ui/presentation/next-surfaces.ts`。
-- 6 文件，UI；UI 同域类型/绑定反向边：继续把消费端 view / action ports 定义移向真实 owner；不引入值回路。 路径：`src/ui/controller/controller-events.ts:12` → `src/ui/controller/controller.ts:188` → `src/ui/controller/controller-events.ts`。全成员：`src/ui/controller/controller-events.ts`、`src/ui/controller/controller-panels.ts`、`src/ui/controller/controller.ts`、`src/ui/controller/workbench-documents.ts`、`src/ui/runtime-editor/actions.ts`、`src/ui/story-editor/controller.ts`。
+- 6 文件，UI；UI 同域类型/绑定反向边：继续把消费端 view / action ports 定义移向真实 owner；不引入值回路。 路径：`src/ui/controller/controller-events.ts:12` → `src/ui/controller/controller.ts:188` → `src/ui/controller/controller-events.ts`。全成员：`src/ui/controller/controller-events.ts`、`0e666f00:src/ui/controller/controller-panels.ts`、`src/ui/controller/controller.ts`、`b037535d:src/ui/controller/workbench-documents.ts`、`src/ui/runtime-editor/actions.ts`、`src/ui/story-editor/controller.ts`。
 - 4 文件，Product；稳定 DTO 类型交叉：拆共同叶依据是实际共用数据，独立契约不靠重导出掩藏。 路径：`src/arona-clicker/contracts/character/variant-training-scenario.ts:2` → `src/arona-clicker/contracts/character/variant-training.ts:2` → `src/arona-clicker/contracts/map/map-run.ts:698` → `fd244af8:src/arona-clicker/contracts/character/variant-training-scenario.ts`。全成员：`fd244af8:src/arona-clicker/contracts/character/variant-training-scenario.ts`、`fd244af8:src/arona-clicker/contracts/character/variant-training.ts`、`fd244af8:src/arona-clicker/contracts/map/map-relations.ts`、`fd244af8:src/arona-clicker/contracts/map/map-run.ts`。
 - 4 文件，Product；稳定 DTO 类型交叉：拆共同叶依据是实际共用数据，独立契约不靠重导出掩藏。 路径：`src/arona-clicker/contracts/operation/operation-beat.ts:2` → `src/arona-clicker/contracts/operation/operation.ts:6` → `fd244af8:src/arona-clicker/contracts/operation/operation-beat.ts`。全成员：`fd244af8:src/arona-clicker/contracts/operation/operation-beat.ts`、`fd244af8:src/arona-clicker/contracts/operation/operation-resolution.ts`、`fd244af8:src/arona-clicker/contracts/operation/operation-scene-action.ts`、`fd244af8:src/arona-clicker/contracts/operation/operation.ts`。
 - 4 文件，Product；产品同域组合/领域类型交叉：核对真实消费者与装配责任；保持唯一状态归属。 路径：`src/arona-clicker/contracts/operation/operation-view.ts:305` → `src/arona-clicker/services/operation/operation-entry-service.ts:19` → `fd244af8:src/arona-clicker/contracts/operation/operation-view.ts`。全成员：`fd244af8:src/arona-clicker/contracts/operation/operation-view.ts`、`fd244af8:src/arona-clicker/services/operation/operation-entry-service.ts`、`fd244af8:src/arona-clicker/services/operation/operation-runtime-service.ts`、`fd244af8:src/arona-clicker/services/operation/operation-view-projector.ts`。
@@ -116,7 +116,7 @@ node scripts/architecture/render-residuals.mjs .test-artifacts/architecture/resi
 | product | 705 | `src/ui/runtime-editor/state.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
 | product | 692 | `src/ui/workspace/editor-workspace.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
 | test | 687 | `tests/engineering-modularization/r1-regressions-file-persistence.test.ts` | 独立回归 fixture / oracle；保留跨域场景；可按测试主题审读 |
-| product | 686 | `src/ui/controller/operation-card-gestures.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
+| product | 686 | `b037535d:src/ui/controller/operation-card-gestures.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
 | product | 665 | `src/ui/story-editor/view.ts` | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
 | test | 663 | `tests/engineering-modularization/r1-regressions-story-forms.test.ts` | 独立回归 fixture / oracle；保留跨域场景；可按测试主题审读 |
 | product | 661 | `src/data-services/registry/runtime-content-browser.ts` | 目录/独立 validation；共享纯校验但保留独立拒绝证据 |
@@ -345,7 +345,7 @@ node scripts/architecture/render-residuals.mjs .test-artifacts/architecture/resi
 | 路径 | 完整转交次数 | 归宿 |
 | --- | --- | --- |
 | `src/ui/controller/controller-events.ts` | 5 | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
-| `src/ui/controller/controller-panels.ts` | 5 | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
+| `0e666f00:src/ui/controller/controller-panels.ts` | 5 | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
 | `src/ui/development/area-map-demo.ts` | 2 | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
 | `src/ui/main.ts` | 3 | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |
 | `src/ui/runtime-editor/actions.ts` | 157 | 渲染/交互/作者界面；继续按真实布局/状态/命令/资源生命周期分域 |

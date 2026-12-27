@@ -1,10 +1,12 @@
 # 区域地图与废墟调查
 
+> 当前相关回归见 `tests/engineering-modularization/area-travel-commit.test.ts`。文中带提交号的测试为历史用例，可用 `git show 提交号:路径` 查阅原始断言。
+
 **已采用的复用约定。** 本页以列出的现有实现为准。组件专用尺寸、构成和特例适用于对应界面。
 
 ## 区域地图交通
 
-区域地图交通沿用 `area-map-workspace.ts` 的节点和详情区：当前区域通过主题色实心节点标记，详情显示到访状态，固定动作区区分普通前往、乘交通前往与快速返回。`area-map-dom.ts` 按节点身份原位更新。连线只显示领域中的真实连接，单向通路使用箭头。地图不授予通行资格。此为现有地图组件的扩展，行为覆盖见 `tests/ui/area-map/area-map-controller.test.ts`。
+区域地图交通沿用 `area-map-workspace.ts` 的节点和详情区：当前区域通过主题色实心节点标记，详情显示到访状态，固定动作区区分普通前往、乘交通前往与快速返回。`area-map-dom.ts` 按节点身份原位更新。连线只显示领域中的真实连接，单向通路使用箭头。地图不授予通行资格。此为现有地图组件的扩展，行为覆盖见 `0e666f00:tests/ui/area-map/area-map-controller.test.ts`。
 
 区域导航图复用游戏三栏 Frame/Titlebar 和左侧真实 Area rail。中栏为平面 SVG 节点画布，右栏为独立详情滚动区与操作反馈。point/landmark/portal 仅区分外观，选中/Focus 用既有 cyan 与主题文字色，行为来自领域脱敏投影。图册切换复用中栏工具条，更新只协调图册控件与地图区域，保留现有地图节点和视口。复用入口：`src/ui/components/map/area-map-workspace.ts`、`src/ui/workspace/area-map-dom.ts`、`src/ui/css/area-map.css`。稳定节点 / 刷新与会话语义见 [[area-map-overview]]。不复制 Init / GlobalEnh 的母子图层级。
 

@@ -1,6 +1,6 @@
 # Task 0959 · TS 全仓文件双向去向索引
 
-> **历史测量，不是当前文件表。** 原始测量版本、数据和结论均未改。第 1003～1027 批将部分路径退役；这些路径使用 Git 的 `提交:路径` 记法。复制到 `git show` 后可读取退役前共同基线的源码（不代表该版本就是当年的测量版本）。当前去向见 [[ai/initiatives/afterclass-playback/retirement|退役台账]]。
+> **历史测量，不是当前文件表。** 原始测量版本、数据和结论均未改。第 1003～1027 批及后续界面重构将部分路径退役；这些路径使用 Git 的 `提交:路径` 记法。复制到 `git show` 后可读取对应退役前版本的源码（不代表该版本就是当年的测量版本）。当前去向见 [[ai/initiatives/afterclass-playback/retirement|退役台账]]。
 
 基准 d645bce8；扫描 HEAD 586b7aca + 工作树（含未跟踪源码）。文件内容清单 SHA256：`0a6c7ef5faec25e691df0728cba2ea0a5acec5e7d273b679672cc92e8a01cd07`。机器表：`file-coverage.json`；手工归属与责任来源：`file-coverage-decisions.json`。复算：`node scripts/architecture/file-coverage.mjs`；不落盘检查：`node scripts/architecture/file-coverage.mjs --check`。
 
@@ -604,29 +604,29 @@
 | `fd244af8:src/ui/cards/action-card.ts` | 0957 | 保留 | 无 | `fd244af8:src/ui/cards/action-card.ts` |
 | `fd244af8:src/ui/cards/card-face.ts` | 0957 | 保留 | 无 | `fd244af8:src/ui/cards/card-face.ts` |
 | `fd244af8:src/ui/cards/card-host.ts` | 0957 | 保留 | 无 | `fd244af8:src/ui/cards/card-host.ts` |
-| `src/ui/columns/area-navigation.ts` | 0914 | 修改 | G2 | `src/ui/columns/area-navigation.ts` |
+| `0e666f00:src/ui/columns/area-navigation.ts` | 0914 | 修改 | G2 | `0e666f00:src/ui/columns/area-navigation.ts` |
 | `b1796308:src/ui/columns/authored-story-catalog.ts` | 0915 | 退役 | G3 | `src/arona-clicker/content/story/authored-story-catalog.ts` |
 | `src/ui/columns/chat-content.ts` | 0911 | 修改 | G2 | `src/ui/columns/chat-content.ts` |
-| `src/ui/columns/column-scroll.ts` | 0911 | 保留 | 无 | `src/ui/columns/column-scroll.ts` |
-| `src/ui/columns/content-columns.ts` | 0908 | 修改 | G2 | `src/ui/columns/content-columns.ts` |
-| `src/ui/columns/index.ts` | 0914 | 修改 | G2 | `src/ui/columns/index.ts` |
-| `src/ui/columns/inventory-effects.ts` | 0915 | 保留 | 无 | `src/ui/columns/inventory-effects.ts` |
-| `src/ui/columns/semantic-column.ts` | 0908 | 修改 | G2 | `src/ui/columns/semantic-column.ts` |
+| `01c39b68:src/ui/columns/column-scroll.ts` | 0911 | 保留 | 无 | `01c39b68:src/ui/columns/column-scroll.ts` |
+| `0e666f00:src/ui/columns/content-columns.ts` | 0908 | 修改 | G2 | `0e666f00:src/ui/columns/content-columns.ts` |
+| `0e666f00:src/ui/columns/index.ts` | 0914 | 修改 | G2 | `0e666f00:src/ui/columns/index.ts` |
+| `0e666f00:src/ui/columns/inventory-effects.ts` | 0915 | 保留 | 无 | `0e666f00:src/ui/columns/inventory-effects.ts` |
+| `0e666f00:src/ui/columns/semantic-column.ts` | 0908 | 修改 | G2 | `0e666f00:src/ui/columns/semantic-column.ts` |
 | `src/ui/columns/story-navigation.ts` | 0915 | 修改 | G6 | `src/ui/columns/story-navigation.ts` |
 | `src/ui/components/character/character-cultivation.ts` | 0914 | 保留 | 无 | `src/ui/components/character/character-cultivation.ts` |
 | `src/ui/components/character/character-history.ts` | 0914 | 保留 | 无 | `src/ui/components/character/character-history.ts` |
-| `src/ui/components/character/character-workspace.ts` | 0914 | 修改 | G2 | `src/ui/components/character/character-workspace.ts` |
-| `src/ui/components/character/contacts-workspace.ts` | 0914 | 修改 | G2 | `src/ui/components/character/contacts-workspace.ts` |
+| `0e666f00:src/ui/components/character/character-workspace.ts` | 0914 | 修改 | G2 | `0e666f00:src/ui/components/character/character-workspace.ts` |
+| `0e666f00:src/ui/components/character/contacts-workspace.ts` | 0914 | 修改 | G2 | `0e666f00:src/ui/components/character/contacts-workspace.ts` |
 | `src/ui/components/character/contacts.ts` | 0914 | 修改 | G2 | `src/ui/components/character/contacts.ts` |
 | `src/ui/components/character/next-contact-region-refresh.ts` | 0914 | 修改 | G2 | `src/ui/components/character/next-contact-region-refresh.ts` |
 | `src/ui/components/character/next-contacts-page.ts` | 0914 | 修改 | G2 | `src/ui/components/character/next-contacts-page.ts` |
 | `src/ui/components/character/next-gacha-page.ts` | 0915 | 拆分/保留原位 | G2 | `src/ui/components/character/next-gacha-page.ts`；`src/ui/workspace/page-local-state.ts` |
 | `fd244af8:src/ui/components/character/variant-training-panel.ts` | 0914 | 保留 | 无 | `fd244af8:src/ui/components/character/variant-training-panel.ts` |
-| `src/ui/components/inventory/collection-modal.ts` | 0915 | 保留 | 无 | `src/ui/components/inventory/collection-modal.ts` |
+| `0e666f00:src/ui/components/inventory/collection-modal.ts` | 0915 | 保留 | 无 | `0e666f00:src/ui/components/inventory/collection-modal.ts` |
 | `src/ui/components/inventory/collection.ts` | 0915 | 保留 | 无 | `src/ui/components/inventory/collection.ts` |
 | `src/ui/components/inventory/enhancements.ts` | 0915 | 保留 | 无 | `src/ui/components/inventory/enhancements.ts` |
 | `src/ui/components/inventory/global-enhancement-select.ts` | 0909 | 保留 | 无 | `src/ui/components/inventory/global-enhancement-select.ts` |
-| `src/ui/components/inventory/inventory-workspace.ts` | 0915 | 修改 | G2 | `src/ui/components/inventory/inventory-workspace.ts` |
+| `0e666f00:src/ui/components/inventory/inventory-workspace.ts` | 0915 | 修改 | G2 | `0e666f00:src/ui/components/inventory/inventory-workspace.ts` |
 | `src/ui/components/inventory/next-inventory-page.ts` | 0915 | 修改 | G2 | `src/ui/components/inventory/next-inventory-page.ts` |
 | `src/ui/components/inventory/next-item-grid.ts` | 0915 | 保留 | 无 | `src/ui/components/inventory/next-item-grid.ts` |
 | `src/ui/components/inventory/next-shop-page.ts` | 0915 | 修改 | G2 | `src/ui/components/inventory/next-shop-page.ts` |
@@ -646,13 +646,13 @@
 | `src/ui/components/presentation/entity-presentation.ts` | 0905 | 修改 | G2 | `src/ui/components/presentation/entity-presentation.ts` |
 | `src/ui/components/presentation/entity-theme-options.ts` | 0905 | 修改 | G2 | `src/ui/components/presentation/entity-theme-options.ts` |
 | `src/ui/components/settings/next-settings-page.ts` | 0915 | 拆分/保留原位 | G2, G3, G5 | `src/ui/components/settings/next-settings-page.ts`；`src/ui/workspace/page-local-state.ts` |
-| `src/ui/components/settings/settings-workspace.ts` | 0915 | 修改 | G2 | `src/ui/components/settings/settings-workspace.ts` |
+| `0e666f00:src/ui/components/settings/settings-workspace.ts` | 0915 | 修改 | G2 | `0e666f00:src/ui/components/settings/settings-workspace.ts` |
 | `src/ui/components/settings/user-theme-editor.ts` | 0912 | 保留 | 无 | `src/ui/components/settings/user-theme-editor.ts` |
 | `src/ui/components/settings/user-theme-layer-manager.ts` | 0912 | 保留 | 无 | `src/ui/components/settings/user-theme-layer-manager.ts` |
 | `src/ui/components/shared/active-editing-pack-picker.ts` | 0916 | 保留 | 无 | `src/ui/components/shared/active-editing-pack-picker.ts` |
 | `src/ui/components/shared/app-shell.ts` | 0890 | 拆分/保留原位 | G1, G2 | `src/ui/components/shared/app-shell.ts`；`src/ui/workspace/app-route.ts`；`src/ui/workspace/page-local-state.ts`；`src/ui/workspace/panel-state.ts`；`src/ui/workspace/workspace-state.ts` |
 | `src/ui/components/shared/condition-reference-picker.ts` | 0921 | 保留 | 无 | `src/ui/components/shared/condition-reference-picker.ts` |
-| `src/ui/components/shared/content-columns.ts` | 0908 | 保留 | 无 | `src/ui/components/shared/content-columns.ts` |
+| `0e666f00:src/ui/components/shared/content-columns.ts` | 0908 | 保留 | 无 | `0e666f00:src/ui/components/shared/content-columns.ts` |
 | `src/ui/components/shared/editor-entity-icon.ts` | 0926 | 保留 | 无 | `src/ui/components/shared/editor-entity-icon.ts` |
 | `src/ui/components/shared/errors.ts` | 0913 | 保留 | 无 | `src/ui/components/shared/errors.ts` |
 | `src/ui/components/shared/header.ts` | 0913 | 保留 | 无 | `src/ui/components/shared/header.ts` |
@@ -662,7 +662,7 @@
 | `src/ui/components/shared/next-saves-page.ts` | 0915 | 修改 | G2, G5 | `src/ui/components/shared/next-saves-page.ts` |
 | `src/ui/components/shared/pack-entry-color.ts` | 0915 | 保留 | 无 | `src/ui/components/shared/pack-entry-color.ts` |
 | `src/ui/components/shared/production.ts` | 0915 | 保留 | 无 | `src/ui/components/shared/production.ts` |
-| `src/ui/components/shared/rail.ts` | 0913 | 保留 | 无 | `src/ui/components/shared/rail.ts` |
+| `0e666f00:src/ui/components/shared/rail.ts` | 0913 | 保留 | 无 | `0e666f00:src/ui/components/shared/rail.ts` |
 | `src/ui/components/shared/service-workspace.ts` | 0915 | 修改 | G2 | `src/ui/components/shared/service-workspace.ts` |
 | `src/ui/components/shared/tabs.ts` | 0913 | 保留 | 无 | `src/ui/components/shared/tabs.ts` |
 | `src/ui/components/shared/toast.ts` | 0913 | 保留 | 无 | `src/ui/components/shared/toast.ts` |
@@ -672,7 +672,7 @@
 | `src/ui/components/story/story-directory-details.ts` | 0915 | 保留 | 无 | `src/ui/components/story/story-directory-details.ts` |
 | `src/ui/components/story/story-gate.ts` | 0915 | 修改 | G2 | `src/ui/components/story/story-gate.ts` |
 | `src/ui/components/story/story-identity.ts` | 0915 | 保留 | 无 | `src/ui/components/story/story-identity.ts` |
-| `src/ui/components/story/story-workspace.ts` | 0915 | 修改 | G2 | `src/ui/components/story/story-workspace.ts` |
+| `0e666f00:src/ui/components/story/story-workspace.ts` | 0915 | 修改 | G2 | `0e666f00:src/ui/components/story/story-workspace.ts` |
 | `src/ui/components/story/story.ts` | 0915 | 修改 | G2 | `src/ui/components/story/story.ts` |
 | `src/ui/components/tooltip/economy-format.ts` | 0905 | 保留 | 无 | `src/ui/components/tooltip/economy-format.ts` |
 | `src/ui/components/tooltip/spot-growth-detail.ts` | 0905 | 修改 | G2 | `src/ui/components/tooltip/spot-growth-detail.ts` |
@@ -687,7 +687,7 @@
 | `src/ui/components/tooltip/tooltip-enhancement.ts` | 0905 | 修改 | G2 | `src/ui/components/tooltip/tooltip-enhancement.ts` |
 | `src/ui/components/tooltip/tooltip-reveal.ts` | 0905 | 修改 | G2 | `src/ui/components/tooltip/tooltip-reveal.ts` |
 | `src/ui/components/tooltip/tooltip.ts` | 0905 | 修改 | G2 | `src/ui/components/tooltip/tooltip.ts` |
-| `src/ui/components/world/area-workspace.ts` | 0914 | 修改 | G2 | `src/ui/components/world/area-workspace.ts` |
+| `0e666f00:src/ui/components/world/area-workspace.ts` | 0914 | 修改 | G2 | `0e666f00:src/ui/components/world/area-workspace.ts` |
 | `src/ui/components/world/init-select.ts` | 0909 | 保留 | 无 | `src/ui/components/world/init-select.ts` |
 | `src/ui/components/world/next-area-enhancements.ts` | 0914 | 修改 | G2 | `src/ui/components/world/next-area-enhancements.ts` |
 | `src/ui/components/world/next-area-model.ts` | 0914 | 修改 | G2 | `src/ui/components/world/next-area-model.ts` |
@@ -697,24 +697,24 @@
 | `src/ui/components/world/next-visual-layers.ts` | 0912 | 拆分/保留原位 | G2 | `src/ui/components/world/next-visual-layers.ts`；`src/ui/presentation/next-visual-contracts.ts` |
 | `src/ui/components/world/offline-report.ts` | 0914 | 保留 | 无 | `src/ui/components/world/offline-report.ts` |
 | `src/ui/controller/commerce-feedback.ts` | 0902 | 修改 | G2 | `src/ui/controller/commerce-feedback.ts` |
-| `src/ui/controller/controller-actions-contacts.ts` | 0903 | 拆分/保留原位 | G2 | `src/ui/controller/controller-actions-contacts.ts`；`src/ui/controller/controller-actions-growth.ts` |
+| `0e666f00:src/ui/controller/controller-actions-contacts.ts` | 0903 | 拆分/保留原位 | G2 | `0e666f00:src/ui/controller/controller-actions-contacts.ts`；`b037535d:src/ui/controller/controller-actions-growth.ts` |
 | `src/ui/controller/controller-actions-datapack.ts` | 0904 | 修改 | G2 | `src/ui/controller/controller-actions-datapack.ts` |
-| `src/ui/controller/controller-actions-gacha.ts` | 0902 | 修改 | G2 | `src/ui/controller/controller-actions-gacha.ts` |
-| `src/ui/controller/controller-actions-inventory.ts` | 0902 | 拆分/保留原位 | G2 | `src/ui/controller/controller-actions-area.ts`；`src/ui/controller/controller-actions-inventory.ts`；`src/ui/controller/controller-actions-spot.ts` |
-| `src/ui/controller/controller-actions-next-area.ts` | 0890 | 修改 | G1, G8 | `src/ui/controller/controller-actions-next-area.ts` |
-| `src/ui/controller/controller-actions-operation.ts` | 0956 | 拆分/保留原位 | G2, G7 | `src/ui/controller/controller-actions-map.ts`；`src/ui/controller/controller-actions-operation.ts`；`src/ui/controller/gameplay-b-action-port.ts`；`src/ui/controller/operation-card-gestures.ts`；`src/ui/controller/operation-card-layout-plan.ts`；`src/ui/controller/operation-card-layout.ts`；`src/ui/controller/operation-click-actions.ts`；`src/ui/controller/operation-draft-actions.ts` |
+| `b037535d:src/ui/controller/controller-actions-gacha.ts` | 0902 | 修改 | G2 | `b037535d:src/ui/controller/controller-actions-gacha.ts` |
+| `0e666f00:src/ui/controller/controller-actions-inventory.ts` | 0902 | 拆分/保留原位 | G2 | `b037535d:src/ui/controller/controller-actions-area.ts`；`0e666f00:src/ui/controller/controller-actions-inventory.ts`；`b037535d:src/ui/controller/controller-actions-spot.ts` |
+| `b037535d:src/ui/controller/controller-actions-next-area.ts` | 0890 | 修改 | G1, G8 | `b037535d:src/ui/controller/controller-actions-next-area.ts` |
+| `0e666f00:src/ui/controller/controller-actions-operation.ts` | 0956 | 拆分/保留原位 | G2, G7 | `b037535d:src/ui/controller/controller-actions-map.ts`；`0e666f00:src/ui/controller/controller-actions-operation.ts`；`b037535d:src/ui/controller/gameplay-b-action-port.ts`；`b037535d:src/ui/controller/operation-card-gestures.ts`；`src/ui/controller/operation-card-layout-plan.ts`；`b037535d:src/ui/controller/operation-card-layout.ts`；`b037535d:src/ui/controller/operation-click-actions.ts`；`b037535d:src/ui/controller/operation-draft-actions.ts` |
 | `src/ui/controller/controller-actions-presentation.ts` | 0905 | 修改 | G2 | `src/ui/controller/controller-actions-presentation.ts` |
-| `src/ui/controller/controller-actions-shop.ts` | 0902 | 修改 | G2 | `src/ui/controller/controller-actions-shop.ts` |
-| `src/ui/controller/controller-actions-story.ts` | 0903 | 修改 | G2 | `src/ui/controller/controller-actions-story.ts` |
+| `b037535d:src/ui/controller/controller-actions-shop.ts` | 0902 | 修改 | G2 | `b037535d:src/ui/controller/controller-actions-shop.ts` |
+| `0e666f00:src/ui/controller/controller-actions-story.ts` | 0903 | 修改 | G2 | `0e666f00:src/ui/controller/controller-actions-story.ts` |
 | `src/ui/controller/controller-actions-theme.ts` | 0905 | 修改 | G2 | `src/ui/controller/controller-actions-theme.ts` |
 | `src/ui/controller/controller-actions-topbar.ts` | 0913 | 修改 | G2, G3 | `src/ui/controller/controller-actions-topbar.ts` |
 | `fd244af8:src/ui/controller/controller-actions-variant-training.ts` | 0902 | 修改 | G2 | `fd244af8:src/ui/controller/controller-actions-variant-training.ts` |
 | `src/ui/controller/controller-author-adoption.ts` | 0918 | 修改 | G4 | `src/ui/controller/controller-author-adoption.ts` |
 | `src/ui/controller/controller-core.ts` | 0907 | 修改 | G2, G8 | `src/ui/controller/controller-core.ts` |
-| `src/ui/controller/controller-events.ts` | 0907 | 拆分/保留原位 | G2, G3, G8 | `src/ui/controller/controller-events.ts`；`src/ui/controller/story-replay-delivery.ts`；`src/ui/controller/ui-event-subscriptions.ts`；`src/ui/controller/ui-session-lifetime.ts`；`src/ui/presentation/chat-surface-coordinator.ts` |
-| `src/ui/controller/controller-gacha-feedback.ts` | 0902 | 修改 | G2 | `src/ui/controller/controller-gacha-feedback.ts` |
+| `src/ui/controller/controller-events.ts` | 0907 | 拆分/保留原位 | G2, G3, G8 | `src/ui/controller/controller-events.ts`；`b037535d:src/ui/controller/story-replay-delivery.ts`；`src/ui/controller/ui-event-subscriptions.ts`；`src/ui/controller/ui-session-lifetime.ts`；`src/ui/presentation/chat-surface-coordinator.ts` |
+| `b037535d:src/ui/controller/controller-gacha-feedback.ts` | 0902 | 修改 | G2 | `b037535d:src/ui/controller/controller-gacha-feedback.ts` |
 | `src/ui/controller/controller-modals.ts` | 0913 | 拆分/保留原位 | G2, G3 | `src/ui/controller/controller-modals.ts`；`src/ui/controller/user-theme-dialog.ts` |
-| `src/ui/controller/controller-panels.ts` | 0909 | 修改 | G2, G3, G8 | `src/ui/controller/controller-panels.ts` |
+| `0e666f00:src/ui/controller/controller-panels.ts` | 0909 | 修改 | G2, G3, G8 | `0e666f00:src/ui/controller/controller-panels.ts` |
 | `src/ui/controller/controller-save.ts` | 0904 | 修改 | G2, G5 | `src/ui/controller/controller-save.ts` |
 | `src/ui/controller/controller-theme.ts` | 0912 | 拆分/保留原位 | G2, G3, G5 | `src/ui/controller/controller-theme.ts`；`src/ui/workspace/next-page-appearance.ts` |
 | `src/ui/controller/controller.ts` | 0901 | 拆分/保留原位 | G1, G2, G3, G4, G7, G8 | `src/ui/controller/controller.ts`；`src/ui/controller/ui-event-subscriptions.ts`；`src/ui/controller/ui-session-lifetime.ts`；`src/ui/presentation/chat-surface-coordinator.ts`；`fd244af8:src/ui/update/map-region-updates.ts`；`src/ui/update/ui-update-executor.ts`；`src/ui/workspace/author-file-actions.ts`；`src/ui/workspace/editor-workbench-host.ts`；`src/ui/workspace/entity-sources.ts`；`src/ui/workspace/next-page-appearance.ts`；`src/ui/workspace/page-mount-transaction.ts`；`src/ui/workspace/player-region-refresh.ts`；`src/ui/workspace/retained-page-projection.ts`；`src/ui/workspace/system-page-state.ts`；`src/ui/workspace/workspace-navigation.ts` |
@@ -723,10 +723,10 @@
 | `src/ui/controller/next-saves-actions.ts` | 0904 | 修改 | G2, G5 | `src/ui/controller/next-saves-actions.ts` |
 | `src/ui/controller/next-spot-portal-origin.ts` | 0914 | 保留 | 无 | `src/ui/controller/next-spot-portal-origin.ts` |
 | `src/ui/controller/next-theme-session.ts` | 0912 | 修改 | G2, G3, G5 | `src/ui/controller/next-theme-session.ts` |
-| `src/ui/controller/shop-session.ts` | 0902 | 保留 | 无 | `src/ui/controller/shop-session.ts` |
+| `b037535d:src/ui/controller/shop-session.ts` | 0902 | 保留 | 无 | `b037535d:src/ui/controller/shop-session.ts` |
 | `src/ui/controller/theme-lab-draft.ts` | 0912 | 保留 | 无 | `src/ui/controller/theme-lab-draft.ts` |
 | `src/ui/controller/theme-lab.ts` | 0912 | 修改 | G3, G5 | `src/ui/controller/theme-lab.ts` |
-| `src/ui/controller/workbench-documents.ts` | 0916 | 修改 | G8 | `src/ui/controller/workbench-documents.ts` |
+| `b037535d:src/ui/controller/workbench-documents.ts` | 0916 | 修改 | G8 | `b037535d:src/ui/controller/workbench-documents.ts` |
 | `src/ui/development/area-map-demo-pack.ts` | 0914 | 保留 | 无 | `src/ui/development/area-map-demo-pack.ts` |
 | `src/ui/development/area-map-demo.ts` | 0914 | 修改 | G3 | `src/ui/development/area-map-demo.ts` |
 | `src/ui/development/dev-navigation.ts` | 0906 | 修改 | G8 | `src/ui/development/dev-navigation.ts` |
@@ -776,7 +776,7 @@
 | `src/ui/presentation/presentation-config.ts` | 0912 | 保留 | 无 | `src/ui/presentation/presentation-config.ts` |
 | `src/ui/presentation/presentation-service.ts` | 0912 | 拆分/保留原位 | G2 | `src/ui/presentation/presentation-service.ts`；`src/ui/presentation/view-contracts.ts` |
 | `src/ui/presentation/presentation-targets.ts` | 0912 | 保留 | 无 | `src/ui/presentation/presentation-targets.ts` |
-| `src/ui/presentation/selector-scene-background.ts` | 0909 | 保留 | 无 | `src/ui/presentation/selector-scene-background.ts` |
+| `0e666f00:src/ui/presentation/selector-scene-background.ts` | 0909 | 保留 | 无 | `0e666f00:src/ui/presentation/selector-scene-background.ts` |
 | `src/ui/presentation/selector-theme.ts` | 0909 | 拆分/保留原位 | G2, G5 | `src/ui/navigation/selector-contracts.ts`；`src/ui/presentation/selector-theme.ts` |
 | `src/ui/presentation/theme-cascade-service.ts` | 0912 | 保留 | 无 | `src/ui/presentation/theme-cascade-service.ts` |
 | `src/ui/presentation/theme-layer-value.ts` | 0912 | 保留 | 无 | `src/ui/presentation/theme-layer-value.ts` |
@@ -939,7 +939,7 @@
 | `src/ui/workspace/entity-settings.ts` | 0926 | 修改 | G4 | `src/ui/workspace/entity-settings.ts` |
 | `src/ui/workspace/entity-workbench.ts` | 0926 | 修改 | G4 | `src/ui/workspace/entity-workbench.ts` |
 | `src/ui/workspace/foreground-interaction.ts` | 0911 | 修改 | G2 | `src/ui/workspace/foreground-interaction.ts` |
-| `src/ui/workspace/game-page-renderers.ts` | 0899 | 拆分/保留原位 | G2 | `src/ui/workspace/game-page-contracts.ts`；`src/ui/workspace/game-page-policy.ts`；`src/ui/workspace/game-page-preference.ts`；`src/ui/workspace/game-page-renderers.ts` |
+| `src/ui/workspace/game-page-renderers.ts` | 0899 | 拆分/保留原位 | G2 | `src/ui/workspace/game-page-contracts.ts`；`src/ui/workspace/game-page-policy.ts`；`01c39b68:src/ui/workspace/game-page-preference.ts`；`src/ui/workspace/game-page-renderers.ts` |
 | `src/ui/workspace/game-page-theme.ts` | 0912 | 修改 | G5 | `src/ui/workspace/game-page-theme.ts` |
 | `src/ui/workspace/map-dom-updates.ts` | 0957 | 保留 | 无 | `src/ui/workspace/map-dom-updates.ts` |
 | `fd244af8:src/ui/workspace/map-relation-interaction.ts` | 0957 | 修改 | G7 | `fd244af8:src/ui/workspace/map-relation-interaction.ts` |
@@ -1926,28 +1926,28 @@
 | `fd244af8:src/ui/cards/action-card.ts` | 0957 | 保留 | 无 | `fd244af8:src/ui/cards/action-card.ts` |
 | `fd244af8:src/ui/cards/card-face.ts` | 0957 | 保留 | 无 | `fd244af8:src/ui/cards/card-face.ts` |
 | `fd244af8:src/ui/cards/card-host.ts` | 0957 | 保留 | 无 | `fd244af8:src/ui/cards/card-host.ts` |
-| `src/ui/columns/area-navigation.ts` | 0914 | 修改 | G2 | `src/ui/columns/area-navigation.ts` |
+| `0e666f00:src/ui/columns/area-navigation.ts` | 0914 | 修改 | G2 | `0e666f00:src/ui/columns/area-navigation.ts` |
 | `src/ui/columns/chat-content.ts` | 0911 | 修改 | G2 | `src/ui/columns/chat-content.ts` |
-| `src/ui/columns/column-scroll.ts` | 0911 | 保留 | 无 | `src/ui/columns/column-scroll.ts` |
-| `src/ui/columns/content-columns.ts` | 0908 | 修改 | G2 | `src/ui/columns/content-columns.ts` |
-| `src/ui/columns/index.ts` | 0914 | 修改 | G2 | `src/ui/columns/index.ts` |
-| `src/ui/columns/inventory-effects.ts` | 0915 | 保留 | 无 | `src/ui/columns/inventory-effects.ts` |
-| `src/ui/columns/semantic-column.ts` | 0908 | 修改 | G2 | `src/ui/columns/semantic-column.ts` |
+| `01c39b68:src/ui/columns/column-scroll.ts` | 0911 | 保留 | 无 | `01c39b68:src/ui/columns/column-scroll.ts` |
+| `0e666f00:src/ui/columns/content-columns.ts` | 0908 | 修改 | G2 | `0e666f00:src/ui/columns/content-columns.ts` |
+| `0e666f00:src/ui/columns/index.ts` | 0914 | 修改 | G2 | `0e666f00:src/ui/columns/index.ts` |
+| `0e666f00:src/ui/columns/inventory-effects.ts` | 0915 | 保留 | 无 | `0e666f00:src/ui/columns/inventory-effects.ts` |
+| `0e666f00:src/ui/columns/semantic-column.ts` | 0908 | 修改 | G2 | `0e666f00:src/ui/columns/semantic-column.ts` |
 | `src/ui/columns/story-navigation.ts` | 0915 | 修改 | G6 | `src/ui/columns/story-navigation.ts` |
 | `src/ui/components/character/character-cultivation.ts` | 0914 | 保留 | 无 | `src/ui/components/character/character-cultivation.ts` |
 | `src/ui/components/character/character-history.ts` | 0914 | 保留 | 无 | `src/ui/components/character/character-history.ts` |
-| `src/ui/components/character/character-workspace.ts` | 0914 | 修改 | G2 | `src/ui/components/character/character-workspace.ts` |
-| `src/ui/components/character/contacts-workspace.ts` | 0914 | 修改 | G2 | `src/ui/components/character/contacts-workspace.ts` |
+| `0e666f00:src/ui/components/character/character-workspace.ts` | 0914 | 修改 | G2 | `0e666f00:src/ui/components/character/character-workspace.ts` |
+| `0e666f00:src/ui/components/character/contacts-workspace.ts` | 0914 | 修改 | G2 | `0e666f00:src/ui/components/character/contacts-workspace.ts` |
 | `src/ui/components/character/contacts.ts` | 0914 | 修改 | G2 | `src/ui/components/character/contacts.ts` |
 | `src/ui/components/character/next-contact-region-refresh.ts` | 0914 | 修改 | G2 | `src/ui/components/character/next-contact-region-refresh.ts` |
 | `src/ui/components/character/next-contacts-page.ts` | 0914 | 修改 | G2 | `src/ui/components/character/next-contacts-page.ts` |
 | `src/ui/components/character/next-gacha-page.ts` | 0915 | 修改 | G2 | `src/ui/components/character/next-gacha-page.ts` |
 | `fd244af8:src/ui/components/character/variant-training-panel.ts` | 0914 | 保留 | 无 | `fd244af8:src/ui/components/character/variant-training-panel.ts` |
-| `src/ui/components/inventory/collection-modal.ts` | 0915 | 保留 | 无 | `src/ui/components/inventory/collection-modal.ts` |
+| `0e666f00:src/ui/components/inventory/collection-modal.ts` | 0915 | 保留 | 无 | `0e666f00:src/ui/components/inventory/collection-modal.ts` |
 | `src/ui/components/inventory/collection.ts` | 0915 | 保留 | 无 | `src/ui/components/inventory/collection.ts` |
 | `src/ui/components/inventory/enhancements.ts` | 0915 | 保留 | 无 | `src/ui/components/inventory/enhancements.ts` |
 | `src/ui/components/inventory/global-enhancement-select.ts` | 0909 | 保留 | 无 | `src/ui/components/inventory/global-enhancement-select.ts` |
-| `src/ui/components/inventory/inventory-workspace.ts` | 0915 | 修改 | G2 | `src/ui/components/inventory/inventory-workspace.ts` |
+| `0e666f00:src/ui/components/inventory/inventory-workspace.ts` | 0915 | 修改 | G2 | `0e666f00:src/ui/components/inventory/inventory-workspace.ts` |
 | `src/ui/components/inventory/next-inventory-page.ts` | 0915 | 修改 | G2 | `src/ui/components/inventory/next-inventory-page.ts` |
 | `src/ui/components/inventory/next-item-grid.ts` | 0915 | 保留 | 无 | `src/ui/components/inventory/next-item-grid.ts` |
 | `src/ui/components/inventory/next-shop-page.ts` | 0915 | 修改 | G2 | `src/ui/components/inventory/next-shop-page.ts` |
@@ -1967,13 +1967,13 @@
 | `src/ui/components/presentation/entity-presentation.ts` | 0905 | 修改 | G2 | `src/ui/components/presentation/entity-presentation.ts` |
 | `src/ui/components/presentation/entity-theme-options.ts` | 0905 | 修改 | G2 | `src/ui/components/presentation/entity-theme-options.ts` |
 | `src/ui/components/settings/next-settings-page.ts` | 0915 | 修改 | G2, G3, G5 | `src/ui/components/settings/next-settings-page.ts` |
-| `src/ui/components/settings/settings-workspace.ts` | 0915 | 修改 | G2 | `src/ui/components/settings/settings-workspace.ts` |
+| `0e666f00:src/ui/components/settings/settings-workspace.ts` | 0915 | 修改 | G2 | `0e666f00:src/ui/components/settings/settings-workspace.ts` |
 | `src/ui/components/settings/user-theme-editor.ts` | 0912 | 保留 | 无 | `src/ui/components/settings/user-theme-editor.ts` |
 | `src/ui/components/settings/user-theme-layer-manager.ts` | 0912 | 保留 | 无 | `src/ui/components/settings/user-theme-layer-manager.ts` |
 | `src/ui/components/shared/active-editing-pack-picker.ts` | 0916 | 保留 | 无 | `src/ui/components/shared/active-editing-pack-picker.ts` |
 | `src/ui/components/shared/app-shell.ts` | 0890 | 修改 | G1, G2 | `src/ui/components/shared/app-shell.ts` |
 | `src/ui/components/shared/condition-reference-picker.ts` | 0921 | 保留 | 无 | `src/ui/components/shared/condition-reference-picker.ts` |
-| `src/ui/components/shared/content-columns.ts` | 0908 | 保留 | 无 | `src/ui/components/shared/content-columns.ts` |
+| `0e666f00:src/ui/components/shared/content-columns.ts` | 0908 | 保留 | 无 | `0e666f00:src/ui/components/shared/content-columns.ts` |
 | `src/ui/components/shared/editor-entity-icon.ts` | 0926 | 保留 | 无 | `src/ui/components/shared/editor-entity-icon.ts` |
 | `src/ui/components/shared/errors.ts` | 0913 | 保留 | 无 | `src/ui/components/shared/errors.ts` |
 | `src/ui/components/shared/header.ts` | 0913 | 保留 | 无 | `src/ui/components/shared/header.ts` |
@@ -1983,7 +1983,7 @@
 | `src/ui/components/shared/next-saves-page.ts` | 0915 | 修改 | G2, G5 | `src/ui/components/shared/next-saves-page.ts` |
 | `src/ui/components/shared/pack-entry-color.ts` | 0915 | 保留 | 无 | `src/ui/components/shared/pack-entry-color.ts` |
 | `src/ui/components/shared/production.ts` | 0915 | 保留 | 无 | `src/ui/components/shared/production.ts` |
-| `src/ui/components/shared/rail.ts` | 0913 | 保留 | 无 | `src/ui/components/shared/rail.ts` |
+| `0e666f00:src/ui/components/shared/rail.ts` | 0913 | 保留 | 无 | `0e666f00:src/ui/components/shared/rail.ts` |
 | `src/ui/components/shared/service-workspace.ts` | 0915 | 修改 | G2 | `src/ui/components/shared/service-workspace.ts` |
 | `src/ui/components/shared/tabs.ts` | 0913 | 保留 | 无 | `src/ui/components/shared/tabs.ts` |
 | `src/ui/components/shared/toast.ts` | 0913 | 保留 | 无 | `src/ui/components/shared/toast.ts` |
@@ -1993,7 +1993,7 @@
 | `src/ui/components/story/story-directory-details.ts` | 0915 | 保留 | 无 | `src/ui/components/story/story-directory-details.ts` |
 | `src/ui/components/story/story-gate.ts` | 0915 | 修改 | G2 | `src/ui/components/story/story-gate.ts` |
 | `src/ui/components/story/story-identity.ts` | 0915 | 保留 | 无 | `src/ui/components/story/story-identity.ts` |
-| `src/ui/components/story/story-workspace.ts` | 0915 | 修改 | G2 | `src/ui/components/story/story-workspace.ts` |
+| `0e666f00:src/ui/components/story/story-workspace.ts` | 0915 | 修改 | G2 | `0e666f00:src/ui/components/story/story-workspace.ts` |
 | `src/ui/components/story/story.ts` | 0915 | 修改 | G2 | `src/ui/components/story/story.ts` |
 | `src/ui/components/tooltip/economy-format.ts` | 0905 | 保留 | 无 | `src/ui/components/tooltip/economy-format.ts` |
 | `src/ui/components/tooltip/spot-growth-detail.ts` | 0905 | 修改 | G2 | `src/ui/components/tooltip/spot-growth-detail.ts` |
@@ -2009,7 +2009,7 @@
 | `src/ui/components/tooltip/tooltip-read-context.ts` | 0900 | 拆分/迁入 | G2 | `src/ui/runtime/context.ts` |
 | `src/ui/components/tooltip/tooltip-reveal.ts` | 0905 | 修改 | G2 | `src/ui/components/tooltip/tooltip-reveal.ts` |
 | `src/ui/components/tooltip/tooltip.ts` | 0905 | 修改 | G2 | `src/ui/components/tooltip/tooltip.ts` |
-| `src/ui/components/world/area-workspace.ts` | 0914 | 修改 | G2 | `src/ui/components/world/area-workspace.ts` |
+| `0e666f00:src/ui/components/world/area-workspace.ts` | 0914 | 修改 | G2 | `0e666f00:src/ui/components/world/area-workspace.ts` |
 | `src/ui/components/world/init-select.ts` | 0909 | 保留 | 无 | `src/ui/components/world/init-select.ts` |
 | `src/ui/components/world/next-area-enhancements.ts` | 0914 | 修改 | G2 | `src/ui/components/world/next-area-enhancements.ts` |
 | `src/ui/components/world/next-area-model.ts` | 0914 | 修改 | G2 | `src/ui/components/world/next-area-model.ts` |
@@ -2019,50 +2019,50 @@
 | `src/ui/components/world/next-visual-layers.ts` | 0912 | 修改 | G2 | `src/ui/components/world/next-visual-layers.ts` |
 | `src/ui/components/world/offline-report.ts` | 0914 | 保留 | 无 | `src/ui/components/world/offline-report.ts` |
 | `src/ui/controller/commerce-feedback.ts` | 0902 | 修改 | G2 | `src/ui/controller/commerce-feedback.ts` |
-| `src/ui/controller/controller-actions-area.ts` | 0902 | 拆分/迁入 | G2 | `src/ui/controller/controller-actions-inventory.ts` |
-| `src/ui/controller/controller-actions-contacts.ts` | 0903 | 修改 | G2 | `src/ui/controller/controller-actions-contacts.ts` |
+| `b037535d:src/ui/controller/controller-actions-area.ts` | 0902 | 拆分/迁入 | G2 | `0e666f00:src/ui/controller/controller-actions-inventory.ts` |
+| `0e666f00:src/ui/controller/controller-actions-contacts.ts` | 0903 | 修改 | G2 | `0e666f00:src/ui/controller/controller-actions-contacts.ts` |
 | `src/ui/controller/controller-actions-datapack.ts` | 0904 | 修改 | G2 | `src/ui/controller/controller-actions-datapack.ts` |
-| `src/ui/controller/controller-actions-gacha.ts` | 0902 | 修改 | G2 | `src/ui/controller/controller-actions-gacha.ts` |
-| `src/ui/controller/controller-actions-growth.ts` | 0902 | 拆分/迁入 | G2 | `src/ui/controller/controller-actions-contacts.ts` |
-| `src/ui/controller/controller-actions-inventory.ts` | 0902 | 修改 | G2 | `src/ui/controller/controller-actions-inventory.ts` |
-| `src/ui/controller/controller-actions-map.ts` | 0956 | 拆分/迁入 | G7 | `src/ui/controller/controller-actions-operation.ts` |
-| `src/ui/controller/controller-actions-next-area.ts` | 0890 | 修改 | G1, G8 | `src/ui/controller/controller-actions-next-area.ts` |
-| `src/ui/controller/controller-actions-operation.ts` | 0956 | 修改 | G2, G7 | `src/ui/controller/controller-actions-operation.ts` |
+| `b037535d:src/ui/controller/controller-actions-gacha.ts` | 0902 | 修改 | G2 | `b037535d:src/ui/controller/controller-actions-gacha.ts` |
+| `b037535d:src/ui/controller/controller-actions-growth.ts` | 0902 | 拆分/迁入 | G2 | `0e666f00:src/ui/controller/controller-actions-contacts.ts` |
+| `0e666f00:src/ui/controller/controller-actions-inventory.ts` | 0902 | 修改 | G2 | `0e666f00:src/ui/controller/controller-actions-inventory.ts` |
+| `b037535d:src/ui/controller/controller-actions-map.ts` | 0956 | 拆分/迁入 | G7 | `0e666f00:src/ui/controller/controller-actions-operation.ts` |
+| `b037535d:src/ui/controller/controller-actions-next-area.ts` | 0890 | 修改 | G1, G8 | `b037535d:src/ui/controller/controller-actions-next-area.ts` |
+| `0e666f00:src/ui/controller/controller-actions-operation.ts` | 0956 | 修改 | G2, G7 | `0e666f00:src/ui/controller/controller-actions-operation.ts` |
 | `src/ui/controller/controller-actions-presentation.ts` | 0905 | 修改 | G2 | `src/ui/controller/controller-actions-presentation.ts` |
-| `src/ui/controller/controller-actions-shop.ts` | 0902 | 修改 | G2 | `src/ui/controller/controller-actions-shop.ts` |
-| `src/ui/controller/controller-actions-spot.ts` | 0902 | 拆分/迁入 | G2 | `src/ui/controller/controller-actions-inventory.ts` |
-| `src/ui/controller/controller-actions-story.ts` | 0903 | 修改 | G2 | `src/ui/controller/controller-actions-story.ts` |
+| `b037535d:src/ui/controller/controller-actions-shop.ts` | 0902 | 修改 | G2 | `b037535d:src/ui/controller/controller-actions-shop.ts` |
+| `b037535d:src/ui/controller/controller-actions-spot.ts` | 0902 | 拆分/迁入 | G2 | `0e666f00:src/ui/controller/controller-actions-inventory.ts` |
+| `0e666f00:src/ui/controller/controller-actions-story.ts` | 0903 | 修改 | G2 | `0e666f00:src/ui/controller/controller-actions-story.ts` |
 | `src/ui/controller/controller-actions-theme.ts` | 0905 | 修改 | G2 | `src/ui/controller/controller-actions-theme.ts` |
 | `src/ui/controller/controller-actions-topbar.ts` | 0913 | 修改 | G2, G3 | `src/ui/controller/controller-actions-topbar.ts` |
 | `fd244af8:src/ui/controller/controller-actions-variant-training.ts` | 0902 | 修改 | G2 | `fd244af8:src/ui/controller/controller-actions-variant-training.ts` |
 | `src/ui/controller/controller-author-adoption.ts` | 0918 | 修改 | G4 | `src/ui/controller/controller-author-adoption.ts` |
 | `src/ui/controller/controller-core.ts` | 0907 | 修改 | G2, G8 | `src/ui/controller/controller-core.ts` |
 | `src/ui/controller/controller-events.ts` | 0907 | 修改 | G2, G3, G8 | `src/ui/controller/controller-events.ts` |
-| `src/ui/controller/controller-gacha-feedback.ts` | 0902 | 修改 | G2 | `src/ui/controller/controller-gacha-feedback.ts` |
+| `b037535d:src/ui/controller/controller-gacha-feedback.ts` | 0902 | 修改 | G2 | `b037535d:src/ui/controller/controller-gacha-feedback.ts` |
 | `src/ui/controller/controller-modals.ts` | 0913 | 修改 | G2, G3 | `src/ui/controller/controller-modals.ts` |
-| `src/ui/controller/controller-panels.ts` | 0909 | 修改 | G2, G3, G8 | `src/ui/controller/controller-panels.ts` |
+| `0e666f00:src/ui/controller/controller-panels.ts` | 0909 | 修改 | G2, G3, G8 | `0e666f00:src/ui/controller/controller-panels.ts` |
 | `src/ui/controller/controller-save.ts` | 0904 | 修改 | G2, G5 | `src/ui/controller/controller-save.ts` |
 | `src/ui/controller/controller-theme.ts` | 0912 | 修改 | G2, G3, G5 | `src/ui/controller/controller-theme.ts` |
 | `src/ui/controller/controller.ts` | 0901 | 修改 | G1, G2, G3, G4, G7, G8 | `src/ui/controller/controller.ts` |
 | `src/ui/controller/editor-theme-controls.ts` | 0916 | 修改 | G2 | `src/ui/controller/editor-theme-controls.ts` |
-| `src/ui/controller/gameplay-b-action-port.ts` | 0956 | 拆分/迁入 | G7 | `src/ui/controller/controller-actions-operation.ts` |
+| `b037535d:src/ui/controller/gameplay-b-action-port.ts` | 0956 | 拆分/迁入 | G7 | `0e666f00:src/ui/controller/controller-actions-operation.ts` |
 | `src/ui/controller/next-pipeline.ts` | 0910 | 保留 | 无 | `src/ui/controller/next-pipeline.ts` |
 | `src/ui/controller/next-saves-actions.ts` | 0904 | 修改 | G2, G5 | `src/ui/controller/next-saves-actions.ts` |
 | `src/ui/controller/next-spot-portal-origin.ts` | 0914 | 保留 | 无 | `src/ui/controller/next-spot-portal-origin.ts` |
 | `src/ui/controller/next-theme-session.ts` | 0912 | 修改 | G2, G3, G5 | `src/ui/controller/next-theme-session.ts` |
-| `src/ui/controller/operation-card-gestures.ts` | 0957 | 拆分/迁入 | G7 | `src/ui/controller/controller-actions-operation.ts` |
-| `src/ui/controller/operation-card-layout-plan.ts` | 0957 | 拆分/迁入 | G7 | `src/ui/controller/controller-actions-operation.ts` |
-| `src/ui/controller/operation-card-layout.ts` | 0957 | 拆分/迁入 | G7 | `src/ui/controller/controller-actions-operation.ts` |
-| `src/ui/controller/operation-click-actions.ts` | 0956 | 拆分/迁入 | G7 | `src/ui/controller/controller-actions-operation.ts` |
-| `src/ui/controller/operation-draft-actions.ts` | 0956 | 拆分/迁入 | G7 | `src/ui/controller/controller-actions-operation.ts` |
-| `src/ui/controller/shop-session.ts` | 0902 | 保留 | 无 | `src/ui/controller/shop-session.ts` |
-| `src/ui/controller/story-replay-delivery.ts` | 0903 | 拆分/迁入 | G2 | `src/ui/controller/controller-events.ts` |
+| `b037535d:src/ui/controller/operation-card-gestures.ts` | 0957 | 拆分/迁入 | G7 | `0e666f00:src/ui/controller/controller-actions-operation.ts` |
+| `src/ui/controller/operation-card-layout-plan.ts` | 0957 | 拆分/迁入 | G7 | `0e666f00:src/ui/controller/controller-actions-operation.ts` |
+| `b037535d:src/ui/controller/operation-card-layout.ts` | 0957 | 拆分/迁入 | G7 | `0e666f00:src/ui/controller/controller-actions-operation.ts` |
+| `b037535d:src/ui/controller/operation-click-actions.ts` | 0956 | 拆分/迁入 | G7 | `0e666f00:src/ui/controller/controller-actions-operation.ts` |
+| `b037535d:src/ui/controller/operation-draft-actions.ts` | 0956 | 拆分/迁入 | G7 | `0e666f00:src/ui/controller/controller-actions-operation.ts` |
+| `b037535d:src/ui/controller/shop-session.ts` | 0902 | 保留 | 无 | `b037535d:src/ui/controller/shop-session.ts` |
+| `b037535d:src/ui/controller/story-replay-delivery.ts` | 0903 | 拆分/迁入 | G2 | `src/ui/controller/controller-events.ts` |
 | `src/ui/controller/theme-lab-draft.ts` | 0912 | 保留 | 无 | `src/ui/controller/theme-lab-draft.ts` |
 | `src/ui/controller/theme-lab.ts` | 0912 | 修改 | G3, G5 | `src/ui/controller/theme-lab.ts` |
 | `src/ui/controller/ui-event-subscriptions.ts` | 0907 | 拆分/迁入 | G3 | `src/ui/controller/controller-events.ts`；`src/ui/controller/controller.ts` |
 | `src/ui/controller/ui-session-lifetime.ts` | 0907 | 拆分/迁入 | G3 | `src/ui/controller/controller-events.ts`；`src/ui/controller/controller.ts` |
 | `src/ui/controller/user-theme-dialog.ts` | 0913 | 拆分/迁入 | G3 | `src/ui/controller/controller-modals.ts` |
-| `src/ui/controller/workbench-documents.ts` | 0916 | 修改 | G8 | `src/ui/controller/workbench-documents.ts` |
+| `b037535d:src/ui/controller/workbench-documents.ts` | 0916 | 修改 | G8 | `b037535d:src/ui/controller/workbench-documents.ts` |
 | `src/ui/development/area-map-demo-pack.ts` | 0914 | 保留 | 无 | `src/ui/development/area-map-demo-pack.ts` |
 | `src/ui/development/area-map-demo.ts` | 0914 | 修改 | G3 | `src/ui/development/area-map-demo.ts` |
 | `src/ui/development/dev-navigation.ts` | 0906 | 修改 | G8 | `src/ui/development/dev-navigation.ts` |
@@ -2115,7 +2115,7 @@
 | `src/ui/presentation/presentation-config.ts` | 0912 | 保留 | 无 | `src/ui/presentation/presentation-config.ts` |
 | `src/ui/presentation/presentation-service.ts` | 0912 | 修改 | G2 | `src/ui/presentation/presentation-service.ts` |
 | `src/ui/presentation/presentation-targets.ts` | 0912 | 保留 | 无 | `src/ui/presentation/presentation-targets.ts` |
-| `src/ui/presentation/selector-scene-background.ts` | 0909 | 保留 | 无 | `src/ui/presentation/selector-scene-background.ts` |
+| `0e666f00:src/ui/presentation/selector-scene-background.ts` | 0909 | 保留 | 无 | `0e666f00:src/ui/presentation/selector-scene-background.ts` |
 | `src/ui/presentation/selector-theme.ts` | 0909 | 修改 | G2, G5 | `src/ui/presentation/selector-theme.ts` |
 | `src/ui/presentation/theme-cascade-service.ts` | 0912 | 保留 | 无 | `src/ui/presentation/theme-cascade-service.ts` |
 | `src/ui/presentation/theme-layer-value.ts` | 0912 | 保留 | 无 | `src/ui/presentation/theme-layer-value.ts` |
@@ -2320,7 +2320,7 @@
 | `src/ui/workspace/foreground-interaction.ts` | 0911 | 修改 | G2 | `src/ui/workspace/foreground-interaction.ts` |
 | `src/ui/workspace/game-page-contracts.ts` | 0899 | 拆分/迁入 | G2 | `src/ui/workspace/game-page-renderers.ts` |
 | `src/ui/workspace/game-page-policy.ts` | 0899 | 拆分/迁入 | G2 | `src/ui/workspace/game-page-renderers.ts` |
-| `src/ui/workspace/game-page-preference.ts` | 0899 | 拆分/迁入 | G2 | `src/ui/workspace/game-page-renderers.ts` |
+| `01c39b68:src/ui/workspace/game-page-preference.ts` | 0899 | 拆分/迁入 | G2 | `src/ui/workspace/game-page-renderers.ts` |
 | `src/ui/workspace/game-page-renderers.ts` | 0899 | 修改 | G2 | `src/ui/workspace/game-page-renderers.ts` |
 | `src/ui/workspace/game-page-theme.ts` | 0912 | 修改 | G5 | `src/ui/workspace/game-page-theme.ts` |
 | `src/ui/workspace/map-dom-updates.ts` | 0957 | 保留 | 无 | `src/ui/workspace/map-dom-updates.ts` |
@@ -3817,7 +3817,7 @@
 
 ## 施工期间新增、最后退休的中间路径
 
-- `9bc9a98d:src/ui/controller/action-ports.ts`（0902 → 0958）：原阶段的实际 capability 装配移入唯一组合入口，旧中间源码不再存在。 原责任：`src/ui/controller/controller.ts`、`src/ui/controller/controller-actions-inventory.ts`、`src/ui/controller/controller-actions-contacts.ts`；最终：`src/ui/controller/controller.ts`。
+- `9bc9a98d:src/ui/controller/action-ports.ts`（0902 → 0958）：原阶段的实际 capability 装配移入唯一组合入口，旧中间源码不再存在。 原责任：`src/ui/controller/controller.ts`、`0e666f00:src/ui/controller/controller-actions-inventory.ts`、`0e666f00:src/ui/controller/controller-actions-contacts.ts`；最终：`src/ui/controller/controller.ts`。
 - `9bc9a98d:src/ui/controller/area-map-host.ts`（0914 → 0958）：原阶段的实际 capability 装配移入唯一组合入口，旧中间源码不再存在。 原责任：`src/ui/controller/controller.ts`、`src/ui/workspace/area-map-controller.ts`；最终：`src/ui/controller/controller.ts`。
 - `9bc9a98d:src/ui/controller/author-file-actions.ts`（0918 → 0958）：原阶段的实际 capability 装配移入唯一组合入口，旧中间源码不再存在。 原责任：`src/ui/controller/controller.ts`、`src/ui/workspace/pack-working-files.ts`、`src/ui/workspace/pack-working-definitions.ts`；最终：`src/ui/controller/controller.ts`。
 - `9bc9a98d:src/ui/controller/controller-service-ports.ts`（0904 → 0958）：原阶段的实际 capability 装配移入唯一组合入口，旧中间源码不再存在。 原责任：`src/ui/controller/controller.ts`；最终：`src/ui/controller/controller.ts`。

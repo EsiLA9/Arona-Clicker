@@ -1,10 +1,12 @@
 # Flag 的行内状态、检查器与绑定
 
+> 当前相关回归见 `tests/ui/workspace/neo-story-relations.test.ts`。文中带提交号的测试为历史用例，可用 `git show 提交号:路径` 查阅原始断言。
+
 **已采用的复用约定。** 本页以列出的现有实现为准。组件专用尺寸、构成和特例适用于对应界面。
 
 ## 需要局部标记的锚定列表
 
-「需要局部标记」使用原输入操作行内的 anchored listbox：聚焦展开、外部交互关闭，Navi 按钮继续提供完整来源浏览。下拉复用 panel-light / ink-on-panel-light / line 主题角色，正常匹配使用实色，未匹配仅以 0.72 opacity 稍浅显示并保留选择能力。空值或首次打开已有值均全匹配。筛选不新增刷新调度，只原位切换行状态。`workspace.story-editor` 协调后恢复同一输入会话的展开 / 筛选状态，保留行与滚动容器。入口为 `story-editor/required-flag-dropdown.ts`，测试见 `tests/ui/story/story-editor-required-flag-dropdown.test.ts`。
+「需要局部标记」使用原输入操作行内的 anchored listbox：聚焦展开、外部交互关闭，Navi 按钮继续提供完整来源浏览。下拉复用 panel-light / ink-on-panel-light / line 主题角色，正常匹配使用实色，未匹配仅以 0.72 opacity 稍浅显示并保留选择能力。空值或首次打开已有值均全匹配。筛选不新增刷新调度，只原位切换行状态。`workspace.story-editor` 协调后恢复同一输入会话的展开 / 筛选状态，保留行与滚动容器。入口为 `story-editor/required-flag-dropdown.ts`，测试见 `0e666f00:tests/ui/story/story-editor-required-flag-dropdown.test.ts`。
 
 ## 节点和 Operation 属性
 
@@ -16,4 +18,4 @@ Story 编辑流的局部 Flag 使用纯色圆角矩形和代码字体，按钮�
 
 ## Flag 表的标题、来源和行内操作
 
-Flag 标题行沿用流内 Flag 的稳定深色和 DM Mono，省略超长 ID，右侧按本篇／其他汇总提供／依赖／双向。展开后每篇 Story 只出现一张共用渐变卡，点击定位首个引用节点。左下角重命名胶囊在行内打开输入，提示外部引用风险后只修改本篇草稿。绑定判定只在拖拽经过标题行时显示。展开状态按当前内容与 Flag 作用域、类型和 ID 保留。入口为 `flag-catalog-view.ts`、`flag-table-binding.ts` 与 `controller.ts`。回归见 `tests/ui/story/story-editor-inspector-tabs.test.ts`。
+Flag 标题行沿用流内 Flag 的稳定深色和 DM Mono，省略超长 ID，右侧按本篇／其他汇总提供／依赖／双向。展开后每篇 Story 只出现一张共用渐变卡，点击定位首个引用节点。左下角重命名胶囊在行内打开输入，提示外部引用风险后只修改本篇草稿。绑定判定只在拖拽经过标题行时显示。展开状态按当前内容与 Flag 作用域、类型和 ID 保留。入口为 `flag-catalog-view.ts`、`flag-table-binding.ts` 与 `controller.ts`。回归见 `0e666f00:tests/ui/story/story-editor-inspector-tabs.test.ts`。

@@ -1,5 +1,7 @@
 # docs-830/03-engine/event-effects-triggers — 事件、Effect 与 Trigger
 
+> 当前相关回归见 `tests/engineering-modularization/command-notifications.test.ts`。文中带提交号的测试为历史用例，可用 `git show 提交号:路径` 查阅原始断言。
+
 本文回答：状态变化如何成为事件，声明式 Trigger 又如何在命中事件后执行效果。
 
 ## 三个职责
@@ -43,6 +45,6 @@ EffectEngine 先用 `ValueSystem` 解析表达式参数。宿主可接管演出�
 
 [[trigger-mechanism]] 解释 Trigger 字段、事件种类、条件和挂载生命周期。请特别注意：Builder 默认显式输出 `once: true`，但直接挂载的原始对象省略 `once` 时，当前执行器不会自动补成 `true`。
 
-源码：`src/engine/core/event-bus.ts`、`src/engine/effect/effect-engine.ts`、`src/engine/effect/trigger-system.ts`、`src/arona-clicker/runtime/runtime-wiring.ts`。测试：`tests/engine/core/event-bus.test.ts`、`tests/engine/core/effect-engine.test.ts`、`tests/engine/core/trigger-system.test.ts`。
+源码：`src/engine/core/event-bus.ts`、`src/engine/effect/effect-engine.ts`、`src/engine/effect/trigger-system.ts`、`src/arona-clicker/runtime/runtime-wiring.ts`。测试：`0e666f00:tests/engine/core/event-bus.test.ts`、`0e666f00:tests/engine/core/effect-engine.test.ts`、`0e666f00:tests/engine/core/trigger-system.test.ts`。
 
 状态写入与事件边界见 [[state-and-events]]；Affector 的事件响应见 [[affectors-and-contributions]]。

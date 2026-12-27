@@ -4,11 +4,11 @@
 
 ## 装配入口
 
-游戏 Workspace 通过 `WorkspaceFrameSpec.columns` 声明有序栏数组。数组顺序决定位置，每项的 `width` 是一个标准 CSS Grid track，支持固定长度、百分比、fr、minmax、calc 等；缺省为 `minmax(0, 1fr)`。多 track 字符串、repeat 和声明分隔符不作为单栏宽度接受；需要多栏时增加数组项。隐藏栏连同其 track 一起过滤，零栏输出空态。
+共享工作台通过 `WorkspaceFrameSpec.columns` 声明有序栏数组。数组顺序决定位置，每项的 `width` 是一个标准 CSS Grid track，支持固定长度、百分比、fr、minmax、calc 等；缺省为 `minmax(0, 1fr)`。多 track 字符串、repeat 和声明分隔符不作为单栏宽度接受；需要多栏时增加数组项。隐藏栏连同其 track 一起过滤，零栏输出空态。
 
 原来的三栏宽度变量仍用于现有页面的默认设计，Operation 保持原有三段比例。调用方可以覆盖任意栏的 width；超出容器的最小总宽通过 Frame 横向滚动承载。`slot` 保留作旧外观与 `refreshPanels()` 的语义别名，不是实际位置。
 
-`renderWorkspaceLayout()` 仍是内容工具的纯布局入口，不生成游戏主题宿主。`renderWorkspaceFrame()` 负责有主题的栏外壳，并可向 `UIContext.workspaceColumns` 收集装配定义。旧 left/center/right 对象只在共享 Frame 的兼容边界转换，当前游戏页面均已使用有序数组。
+`renderWorkspaceLayout()` 仍是内容工具的纯布局入口，不生成游戏主题宿主。`renderWorkspaceFrame()` 负责有主题的栏外壳，并可向 `UIContext.workspaceColumns` 收集装配定义。旧 left/center/right 对象只在共享 Frame 的兼容边界转换，Next 区域页独立维护三栏。
 
 ## 页面尺寸与栏结构
 
@@ -36,40 +36,9 @@
 
 ## 复用真实内容
 
-`src/ui/columns/index.ts` 是完整栏工厂入口；纯聊天/联系人/角色正文由 `content-columns.ts` 组合，其他正式栏在同一目录按内容职责拆分：
+工作台通过 `src/ui/workspace/workspace-columns.ts` 挂载栏实例。聊天正文由 `src/ui/columns/chat-content.ts` 提供，联系人对话使用 `src/ui/components/character/contacts.ts`。宿主提供业务数据与动作，并在退出时释放绑定。可运行的双栏、重排与回调示例见 `tests/ui/workspace/content-columns.test.ts`。
 
-- `createChatColumn()`：显式接收 owner、历史、发送状态和门控；不会因挂载而启动剧情。
-- `createContactsColumn()`：接收选中项、历史、未读查询与 `onSelect` 回调。
-- `createCharacterColumn()`：接收 variantId；装备事件通过显示中的 `data-character-owner` 确定目标。
-- `createAreaNavigationColumn()`、`createFacilitiesColumn()`、`createEnhancementsColumn()`、`createInventoryEffectsColumn()`、`createLogColumn()`：提供可独立装配的区域导航、设施、强化、物品/效果摘要与日志栏。`createChatColumn` 与 `createCharacterColumn` 共用上面已有的内容实现。
-
-经典 Game 使用稳定的展示组 key `area-navigation`、`activity`、`tools`；`activity` 在 chat/log 间切换，`tools` 在设施/角色/强化/其他间切换。组 key 保留节点位置，当前内容由 `definitionId` 与 `bindingKey` 表示；定义或绑定变化会让旧 `ColumnToken` 失效。默认页签和资源条显隐由 Game 组装指定。区域栏头部的 Contacts / Story 是打开另一个 Workspace 的导航动作，不是区域栏正文页签。
-
-这些工厂接收 `appearance`、标题/旧标题片段，以及可选 `actions`。动作是由宿主绑定的具名 selector 回调，通过 `bindColumnActions()` 限定在该实例内；组件不持有 Controller 或业务命令。只读数据不能替代动作绑定：在非游戏 Controller 的容器中使用交互栏时，应提供相应回调。
-
-区域栏可显式提供头部、动作和区域地图入口策略。Controller 的 Game 默认动作只填补未提供的 selector，不覆盖宿主回调。设施、强化、区域导航与角色栏通过 `SemanticColumnSpec.semanticRefresh` 保留原始绑定及装配选项，在集合变化时重算正文，并经过同一栏更新生命周期；不会从旧 HTML 推测配置。设施与区域导航追随当前区域，强化追随当前 Init，角色栏保留显式 variantId。
-
-现有页面还导出 `create*WorkspaceFrame()`，可以用 `workspaceColumns(frame)` 取得所需的栏，再指定新 key、width、onBack 或 bind。Game 的入口在 `workspace-renderer.ts`；其他入口位于对应组件文件。Map 的 `createMapWorkspaceFrame()` 接收已构造的标题和内容，其业务 Run、关系层与跨栏联动仍由 Map Workspace 持有，不因栏复用而复制 Runtime。
-
-以下是单栏嵌入的调用形态，container 由调用方提供尺寸：
-
-```ts
-const column = createChatColumn(ctx, {
-  owner: null,
-  entries,
-  sendState,
-  title: '聊天预览',
-  actions: { '[data-send]': () => previewActions.send() },
-});
-const columns = new WorkspaceColumns({ beforeReplace: dismissAffectedPopovers });
-columns.mountColumn(container, ctx, 'editor/preview', column, {
-  onBack: () => editorActions.closePreview(),
-});
-// 宿主退出时释放显示实例；共享业务流由其原 owner 管理。
-columns.dispose();
-```
-
-该示例展示运行态聊天栏的嵌入。Story 编辑器使用气泡投影展示作者节点，隔离试播使用自己的 Frame 列配置。编辑会话与草稿保存见 [[runtime-editor-and-project-checks]]。
+Next 玩家页由 `src/ui/components/world/next-area-page.ts` 装配区域导航、聊天与设施。切换右栏时保留聊天流，打开通讯录后返回原区域。相关测试见 `tests/ui/controller/controller-tab-linkage.test.ts`。
 
 ## 导航与 DOM 生命周期
 
@@ -87,7 +56,7 @@ columns.dispose();
 
 目标缺失先恢复所属栏，Frame 缺失再在当前 shell 中恢复工作区；启动或 shell 不可用时才退回全页渲染。替换前关闭范围内浮层，替换后绑定动作并恢复焦点/滚动，范围外 DOM 保持。
 
-设施、强化与区域导航的消费者来自已挂载且仍连接的语义实例，原 Game 页签和当前路由只决定默认装配，不屏蔽其他位置的消费者。App 重绘只释放其替换范围内的栏，外部容器中仍连接的栏继续登记；Controller 销毁时再释放全部实例。
+App 重绘只释放其替换范围内的栏，外部容器中仍连接的栏继续登记；Controller 销毁时再释放全部实例。
 
 `updates: 'external'` 标识专用 keyed 更新路径：Shop、Map、Map Entry、Area Map、Operation 继续由其交易/地图/行动协调器更新内部区域。Story Editor E0 同样声明此模式，以作者节点身份局部协调三栏，固定输入使用共享 footer；普通编辑不替换整栏。它们的专用业务编排没有被替换成通用栏调度。未来将复杂栏嵌入新宿主时，仍需为其具体业务动作和协调器设计绑定，不能只复制 HTML。
 
@@ -132,10 +101,10 @@ Browse Instance 的接入也复用已有 Manager：先按稳定业务资源身�
 
 源码入口：[`workspace-renderer.ts`](../../../src/ui/workspace/workspace-renderer.ts)、[`workspace-columns.ts`](../../../src/ui/workspace/workspace-columns.ts)、[`editor-workspace.ts`](../../../src/ui/workspace/editor-workspace.ts)、[`editor-explorer-service.ts`](../../../src/ui/workspace/editor-explorer-service.ts)、[`story-editor/workspace-session.ts`](../../../src/ui/story-editor/workspace-session.ts)、[`story-editor/sidebar-tree.ts`](../../../src/ui/story-editor/sidebar-tree.ts)、[`runtime-editor/world-browser-provider.ts`](../../../src/ui/runtime-editor/world-browser-provider.ts)。
 
-测试入口：[`browse-instance-manager.test.ts`](../../../tests/ui/workspace/browse-instance-manager.test.ts)、[`story-editor-workspace-session.test.ts`](../../../tests/ui/story/story-editor-workspace-session.test.ts)、[`story-editor-workspace.test.ts`](../../../tests/ui/story/story-editor-workspace.test.ts)、[`story-editor-explorer-identity.test.ts`](../../../tests/ui/story/story-editor-explorer-identity.test.ts)、[`runtime-editor-world-browser.test.ts`](../../../tests/ui/runtime-editor/runtime-editor-world-browser.test.ts)、[`editor-explorer-service.test.ts`](../../../tests/ui/workspace/editor-explorer-service.test.ts)。DOM 测试不等同浏览器视觉验收；本 Roadmap 的实际视觉/交互待验项由用户手动验收。
+工作台定位、文档关闭与关系跳转见 [editor-explorer-loading](../../../tests/ui/workspace/editor-explorer-loading.test.ts)、[editor-explorer-structure](../../../tests/ui/workspace/editor-explorer-structure.test.ts)、[entity-document-close](../../../tests/ui/workspace/entity-document-close.test.ts)、[neo-story-relations](../../../tests/ui/workspace/neo-story-relations.test.ts)。
 
 聊天显示各自有滚动 key；同一个业务 stream 可以展示两份，阅读位置互不覆盖。Story 的送达指纹、门控和自动推进仍由共享 ChatStream 按业务流去重。发送和选择从实际窗格的 owner 取目标，不从物理中栏或 Controller 当前选中项推断。
 
 源码：`src/ui/components/shared/workspace-frame.ts`、`src/ui/columns/`、`src/ui/workspace/workspace-columns.ts`、`column-actions.ts`、`src/ui/controller/controller.ts`、`src/ui/update/ui-update-dispatcher.ts`、`src/ui/interaction/scroll.ts`。
 
-验证入口：`tests/ui/workspace/workspace-columns.test.ts`、`content-columns.test.ts`、`workspace-frame.test.ts`、`workspace-lifecycle.test.ts`、`contacts-story-workspace.test.ts`、`scroll.test.ts`、`story-node-delivery.test.ts`。DOM 测试不等同浏览器视觉验收；实际验收记录见 Task 0332（原归档已删除）。
+栏实例与聊天输入的自动化验证见 `tests/ui/workspace/content-columns.test.ts` 和 `tests/ui/workspace/next-story-input-ownership.test.ts`。视觉效果仍需浏览器验收。

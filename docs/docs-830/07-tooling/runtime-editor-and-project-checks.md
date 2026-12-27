@@ -1,5 +1,7 @@
 # docs-830/07-tooling/runtime-editor-and-project-checks — 游戏内编辑器与工程检查
 
+> 当前相关回归见 `tests/ui/workspace/neo-story.test.ts`。文中带提交号的测试为历史用例，可用 `git show 提交号:路径` 查阅原始断言。
+
 本文回答：游戏内 Runtime Editor、独立 Editor、开发入口和项目检查分别承担什么职责。
 
 ## 编辑器职责
@@ -34,11 +36,11 @@
 
 顶部服务按钮和高级编辑器的工作类型栏共用世界浏览入口。世界浏览用当前 Registry 的只读定义，沿 Area 的 Init 归属与 Spot 的 Area 归属建树。默认内容单独标记，缺少父项的定义仍可在目录中查看。摘要提供父子链接，跳转沿用同一个浏览实例。目录节点的 key 与实体引用各自独立，折叠和定位跟随目录路径，摘要按实体解析。
 
-世界浏览与 Story 共用 Editor Workspace 栏位、标题、面板表面、外壳和返回位置契约，并由公共 `EditorLayoutService` 持有布局偏好。三栏的右侧为预留信息面板，专注以零宽轨道折叠已挂载侧栏。由 Story 切往世界前先保存草稿，保存失败保留当前工作区。跨业务实例切换保留各自资源目标、Story 草稿、世界目录 placement、展开和滚动；退出编辑器恢复最初的页面，但不会隐式关闭 browse instances。World Provider 持有只读资源目标、身份与摘要投影，World browse record 与 Story records 共用 `BrowseInstanceManager`。实现见 `src/ui/runtime-editor/world-browser-provider.ts`、`src/ui/runtime-editor/world-browser.ts`、`src/ui/workspace/editor-browse-instances.ts`，回归见 `tests/ui/runtime-editor/runtime-editor-world-browser.test.ts`。
+世界浏览与 Story 共用 Editor Workspace 栏位、标题、面板表面、外壳和返回位置契约，并由公共 `EditorLayoutService` 持有布局偏好。三栏的右侧为预留信息面板，专注以零宽轨道折叠已挂载侧栏。由 Story 切往世界前先保存草稿，保存失败保留当前工作区。跨业务实例切换保留各自资源目标、Story 草稿、世界目录 placement、展开和滚动；退出编辑器恢复最初的页面，但不会隐式关闭 browse instances。World Provider 持有只读资源目标、身份与摘要投影，World browse record 与 Story records 共用 `BrowseInstanceManager`。实现见 `src/ui/runtime-editor/world-browser-provider.ts`、`src/ui/runtime-editor/world-browser.ts`、`src/ui/workspace/editor-browse-instances.ts`，回归见 `0e666f00:tests/ui/runtime-editor/runtime-editor-world-browser.test.ts`。
 
 ## 工作台切换与文档接入
 
-内置文档在 `src/ui/controller/workbench-documents.ts` 组装。普通文档用 `EditorWorkbench.registerDocument` 注册，已打开的工作台通过 `UIController.openWorkbenchDocument` 交给实例管理器按 Provider 和 reuseKey 复用，显式复制使用新状态。注册句柄在切换期间或仍有实例时拒绝撤出。关闭经过确认与离开检查，成功后才释放实例。退出工作台只结束会话，仍在使用的标签留给重进，宿主销毁才释放剩余实例。
+内置文档在 `src/ui/editor-application/documents.ts` 组装。普通文档用 `EditorWorkbench.registerDocument` 注册，已打开的工作台通过 `UIController.openWorkbenchDocument` 交给实例管理器按 Provider 和 reuseKey 复用，显式复制使用新状态。注册句柄在切换期间或仍有实例时拒绝撤出。关闭经过确认与离开检查，成功后才释放实例。退出工作台只结束会话，仍在使用的标签留给重进，宿主销毁才释放剩余实例。
 
 `EditorWorkbench.switchView` 负责切换意图、准备、挂载确认与提交。宿主负责路由、DOM 挂载、滚动和焦点还原、游戏租约及通知。Provider 在 prepare 中登记可逆操作，准备阶段不得释放旧视图。挂载未确认时恢复实例、命令凭据及宿主快照，逆序撤销操作。确认后才持久化描述并调用 didLeave、didActivate 和实例清理。会话退出由 endSession 统一安排，最后释放宿主租约。视图失效不撤销已受理写入。
 
@@ -60,39 +62,39 @@
 
 ### Story Editor E1
 
-Story 新建必须在 ModalManager 中选择并确认一个已载入的编辑态 Mod；取消或没有可用包均不创建草稿。完整 ID 为 `mod:story:story_number`，按同 Mod 的已知包、Registry 和草稿中最大编号继续分配，内部 draftId 独立保持稳定。每份草稿的 targetPackId 持久化绑定具体编辑记录，切换 Story 恢复该目标；不能通过保存目标下拉隐式跨 Mod 迁移。概述的“更改 ID”仅接受同 Mod 的名称段，预览合同声明的引用；未发布内容只改草稿，包内内容经 renameStoryInPack 一次保存新身份、受影响引用与旧身份删除，不热改 Registry。正文、Extra、Flag、Node / Entry ID 不替换；真实休眠 Transfer 缓存、浏览历史、Flag 信息获取键与属性页记忆同步身份。重名、过期目标、不可同包提交的引用或未保存新增 / 删除项会阻止提交，包写失败沿用 savePack 回滚；草稿改名先验证本地保存，失败保留原身份。已完成包内改名的来源身份以 renamedFromId 保留至重新载入，避免把新内容再次应用到旧运行环境。另存为新身份仍是独立复制，删除草稿仍不删除包内容。入口 `story-editor/identity.ts`、`data-services/authoring/story-identity.ts` 与 `runtime.ts`；验证见 `tests/data/story/story-identity.test.ts`、`tests/ui/story/story-editor-identity.test.ts` 和 `tests/engine/story/story-authoring.test.ts`。
+Story 新建必须在 ModalManager 中选择并确认一个已载入的编辑态 Mod；取消或没有可用包均不创建草稿。完整 ID 为 `mod:story:story_number`，按同 Mod 的已知包、Registry 和草稿中最大编号继续分配，内部 draftId 独立保持稳定。每份草稿的 targetPackId 持久化绑定具体编辑记录，切换 Story 恢复该目标；不能通过保存目标下拉隐式跨 Mod 迁移。概述的“更改 ID”仅接受同 Mod 的名称段，预览合同声明的引用；未发布内容只改草稿，包内内容经 renameStoryInPack 一次保存新身份、受影响引用与旧身份删除，不热改 Registry。正文、Extra、Flag、Node / Entry ID 不替换；真实休眠 Transfer 缓存、浏览历史、Flag 信息获取键与属性页记忆同步身份。重名、过期目标、不可同包提交的引用或未保存新增 / 删除项会阻止提交，包写失败沿用 savePack 回滚；草稿改名先验证本地保存，失败保留原身份。已完成包内改名的来源身份以 renamedFromId 保留至重新载入，避免把新内容再次应用到旧运行环境。另存为新身份仍是独立复制，删除草稿仍不删除包内容。入口 `story-editor/identity.ts`、`data-services/authoring/story-identity.ts` 与 `runtime.ts`；验证见 `tests/data/story/story-identity.test.ts`、`0e666f00:tests/ui/story/story-editor-identity.test.ts` 和 `0e666f00:tests/engine/story/story-authoring.test.ts`。
 
-StoryDef 右侧属性提供概述 / 关系 / Flag表 / 其他工具包 Switch。概述含名称、ID、来源与起始空间；关系含调用 / 被调用及关联 Entry 管理；工具包含 Extra、复制身份、校验应用、试播与目标包保存。四页按稳定 key 常驻，以 hidden 切换，字段值仍由唯一草稿持有；切换页签和从节点属性返回时恢复相应页的滚动。在 Flag 页切换 Story 或前后浏览时继续显示 Flag 表，恢复目标 Story 的该页滚动；点击表内来源仍选中并定位节点，但不切到节点属性。完整 Flag 表不再出现在 StoryNode 属性，局部条件与 Navi 仍保留。Flag 页的关系组按 Story Transfer 双向连通，关联起始 Entry 分别作为局部作用域根；跨 Entry 的潜在调用继续经草稿的获取确认，其他 Entry 的局部名称仅展示，不视为当前可用。Flag 表项默认仅显示沿用 Choice 标记配色的名称色块，点击原生 summary 展开 / 收起提供方（写入 / 回传声明）、需求方（读取），移除操作单独列出；作用域与绑定提示位于展开内容中。展开状态属于已挂载项，局部协调保留 open，不写入草稿或触发刷新。Flag 表行收起时也接收当前 Story 的节点拖放：有合法写入 / 回传声明的局部名称绑定到 requiresFlag，冲突条件拒绝覆盖，同条件重复投放不改草稿；全局名称、私有名称、过期 / 跨草稿载荷及禁写状态拒绝绑定。投放不改变节点顺序，不推进 Runtime，不离开 Flag 页。来源按钮仍独立导航。实现入口 `flag-catalog.ts`、`flag-table-binding.ts`、`view.ts`、`controller.ts`；行为验证见 `tests/ui/story/story-editor-inspector-tabs.test.ts` 与 Flag / workspace 定向用例。
+StoryDef 右侧属性提供概述 / 关系 / Flag表 / 其他工具包 Switch。概述含名称、ID、来源与起始空间；关系含调用 / 被调用及关联 Entry 管理；工具包含 Extra、复制身份、校验应用、试播与目标包保存。四页按稳定 key 常驻，以 hidden 切换，字段值仍由唯一草稿持有；切换页签和从节点属性返回时恢复相应页的滚动。在 Flag 页切换 Story 或前后浏览时继续显示 Flag 表，恢复目标 Story 的该页滚动；点击表内来源仍选中并定位节点，但不切到节点属性。完整 Flag 表不再出现在 StoryNode 属性，局部条件与 Navi 仍保留。Flag 页的关系组按 Story Transfer 双向连通，关联起始 Entry 分别作为局部作用域根；跨 Entry 的潜在调用继续经草稿的获取确认，其他 Entry 的局部名称仅展示，不视为当前可用。Flag 表项默认仅显示沿用 Choice 标记配色的名称色块，点击原生 summary 展开 / 收起提供方（写入 / 回传声明）、需求方（读取），移除操作单独列出；作用域与绑定提示位于展开内容中。展开状态属于已挂载项，局部协调保留 open，不写入草稿或触发刷新。Flag 表行收起时也接收当前 Story 的节点拖放：有合法写入 / 回传声明的局部名称绑定到 requiresFlag，冲突条件拒绝覆盖，同条件重复投放不改草稿；全局名称、私有名称、过期 / 跨草稿载荷及禁写状态拒绝绑定。投放不改变节点顺序，不推进 Runtime，不离开 Flag 页。来源按钮仍独立导航。实现入口 `flag-catalog.ts`、`flag-table-binding.ts`、`view.ts`、`controller.ts`；行为验证见 `0e666f00:tests/ui/story/story-editor-inspector-tabs.test.ts` 与 Flag / workspace 定向用例。
 
-新建节点默认采用类型加三位序号：Talklet 为 `talk-001`，Click 为 `click-001`，其余为 `operation-001`、`transfer-001`、`move-area-001`、`move-chara-001`。每个 Story 按类型寻找未占用的正整数，超过 999 后自然扩展位数，并避开已有节点及编辑缓存身份。正文编辑、换序和类型切换保留现有节点 ID；已有内容不批量重命名，复制继续使用 `-copy-<编号>` 后缀。分配器与粘贴共享 `storyNodeIdsInUse()`；行为验证见 `tests/ui/story/story-editor-model.test.ts`。
+新建节点默认采用类型加三位序号：Talklet 为 `talk-001`，Click 为 `click-001`，其余为 `operation-001`、`transfer-001`、`move-area-001`、`move-chara-001`。每个 Story 按类型寻找未占用的正整数，超过 999 后自然扩展位数，并避开已有节点及编辑缓存身份。正文编辑、换序和类型切换保留现有节点 ID；已有内容不批量重命名，复制继续使用 `-copy-<编号>` 后缀。分配器与粘贴共享 `storyNodeIdsInUse()`；行为验证见 `0e666f00:tests/ui/story/story-editor-model.test.ts`。
 
-StoryNode 支持右键复制，节点间与末尾插入横线支持右键粘贴。剪贴板由 StoryEditorController 持有，保存节点及其独立编辑缓存快照，可在同一编辑会话内跨 Story 使用；不写系统剪贴板或游戏状态。粘贴分配未占用的 `<基础名>-copy-<正整数>`，去除已有副本后缀并为后缀预留 64 字符上限；同时避让目标草稿内的节点与缓存身份。内部编辑行身份重建，未完成数字输入、隐藏分支与可选字段缓存独立复制；Choice 局部选项 ID、flag 名称、覆盖层 ID 与其他内容引用保持原义，跨 Story 缺失的引用由现有校验报告。空剪贴板 / 禁写状态禁用粘贴，失效插入点不退回末尾。菜单锚点受 DOM mutation 生命周期管理，粘贴经原草稿插入与区域协调更新，不启动或推进 Story。入口 `node-clipboard.ts` / `node-context-menu.ts`，验证见 `tests/ui/story/story-editor-node-clipboard.test.ts`。
+StoryNode 支持右键复制，节点间与末尾插入横线支持右键粘贴。剪贴板由 StoryEditorController 持有，保存节点及其独立编辑缓存快照，可在同一编辑会话内跨 Story 使用；不写系统剪贴板或游戏状态。粘贴分配未占用的 `<基础名>-copy-<正整数>`，去除已有副本后缀并为后缀预留 64 字符上限；同时避让目标草稿内的节点与缓存身份。内部编辑行身份重建，未完成数字输入、隐藏分支与可选字段缓存独立复制；Choice 局部选项 ID、flag 名称、覆盖层 ID 与其他内容引用保持原义，跨 Story 缺失的引用由现有校验报告。空剪贴板 / 禁写状态禁用粘贴，失效插入点不退回末尾。菜单锚点受 DOM mutation 生命周期管理，粘贴经原草稿插入与区域协调更新，不启动或推进 Story。入口 `node-clipboard.ts` / `node-context-menu.ts`，验证见 `0e666f00:tests/ui/story/story-editor-node-clipboard.test.ts`。
 
 Story 场景卡和 Entry 的关联 Story 共用 workspace/author-reference.ts 的字段约束及候选解析。场景卡双击应用主题，中键打开已索引的引用目标。历史视图沿用卡片，缺失或歧义保留原 ID。
 
-内容引用提供与局部标记同类的搜索 Navi：覆盖 Story / Entry、起始场景、角色 / 差分、资源 / 设施 / 强化 / 物品、图片、色彩组、Funclet、全局标记与覆盖层 ID，以及 Entry 结构值中的引用和 availableInits 列表项。原字段目录是候选来源；Story / Entry 同时读取注册内容与当前草稿。搜索只过滤已挂载行，选择沿原 input / change 入口回填；查看 Story / Entry 来源才导航。固定枚举保持原控件。装配前后以字段稳定 key 协调，恢复焦点并保留滚动；切换文档 / 离开关闭选择窗，过期或禁写字段拒绝回填。入口 `story-editor/reference-navi.ts`，验证见 `tests/ui/story/story-editor-reference-navi.test.ts`。
+内容引用提供与局部标记同类的搜索 Navi：覆盖 Story / Entry、起始场景、角色 / 差分、资源 / 设施 / 强化 / 物品、图片、色彩组、Funclet、全局标记与覆盖层 ID，以及 Entry 结构值中的引用和 availableInits 列表项。原字段目录是候选来源；Story / Entry 同时读取注册内容与当前草稿。搜索只过滤已挂载行，选择沿原 input / change 入口回填；查看 Story / Entry 来源才导航。固定枚举保持原控件。装配前后以字段稳定 key 协调，恢复焦点并保留滚动；切换文档 / 离开关闭选择窗，过期或禁写字段拒绝回填。入口 `story-editor/reference-navi.ts`，验证见 `0e666f00:tests/ui/story/story-editor-reference-navi.test.ts`。
 
 Talklet 的发出方选择写入 `content.speaker`：完整 ID 指向 CharacterVariant 或公共 NPC，短键只引用所属 Story 的 `cast`；匿名对话省略发出方。双击编辑流 `.chat-name` 或修改右栏临时显示名，写入单句 `content.displayName`，不会改变身份。姓名单行编辑，Enter / 外部点击结束、Esc 恢复，清空临时名回到引用或局部人物的默认名称。“头像引用”从图片目录选择并写入 `presentation.avatar`；没有节点头像覆盖时，按本篇人物头像、实体头像或色组、名称首字顺序回退，avatarMode 继续控制显隐。姓名会话复用正文原位编辑，不写入游戏状态。验证见 `tests/engineering-modularization/story-speaker.test.ts` 与 `tests/ui/character/player-character-facts.test.ts`。
 
-Talklet / Click 正文支持在编辑流中双击原位编辑。对话与旁白写入 content.text，Click 按钮、入口卡标题 / 按钮与接续按钮各写原字段；Choice 按选项的稳定属性 key 独立写入，不套用共用正文赋值。输入实时更新作者草稿，正文类字段复用 `editStoryNodeBody()`，属性表单随既有区域刷新同步；编辑文本子树由浏览器持有，避免刷新移动光标或打断组合输入。点击外部、保存与离开结束编辑，Esc 仅恢复本次目标字段及对应正文缓存，粘贴只写纯文本。切换目标、节点 / 分支失效或存储只读时不继续回填；活动会话不进入本地持久化、Story 定义或游戏状态。入口为 `story-editor/inline-text.ts`，回归为 `tests/ui/story/story-editor-inline-text.test.ts`。
+Talklet / Click 正文支持在编辑流中双击原位编辑。对话与旁白写入 content.text，Click 按钮、入口卡标题 / 按钮与接续按钮各写原字段；Choice 按选项的稳定属性 key 独立写入，不套用共用正文赋值。输入实时更新作者草稿，正文类字段复用 `editStoryNodeBody()`，属性表单随既有区域刷新同步；编辑文本子树由浏览器持有，避免刷新移动光标或打断组合输入。点击外部、保存与离开结束编辑，Esc 仅恢复本次目标字段及对应正文缓存，粘贴只写纯文本。切换目标、节点 / 分支失效或存储只读时不继续回填；活动会话不进入本地持久化、Story 定义或游戏状态。入口为 `story-editor/inline-text.ts`，回归为 `0e666f00:tests/ui/story/story-editor-inline-text.test.ts`。
 
 一次进入到退出由 UIController 持有同一主题与原返回点。默认使用独立的组件样册 Theme（画布 #EAF1F6、白色面板、强调文本 #336C9E、选中色 #E2F3FC），而不继承游戏场景。切换实体、实例或工作类型沿用已提交主题。退出后恢复目的地的主题。下次进入时从编辑器默认 Theme 开始，并恢复本机上次显式应用的编辑器主题。高级编辑器的布局则由 `editorLayout` 单一持有并跨 Story、StoryEntry、World 共享；工作区视图由应用管理，栏宽和 Ribbon 密度统一保存，不随工作类型或实例切换。旧分工作类型偏好迁移规则见 [[workspace-columns-and-layout]]。
 
-「需要局部标记」输入在 focus / click 时展开就地自定义下拉，保留独立 Navi 作为来源浏览入口，不触发原生 datalist。候选由 `required-flag-dropdown.ts` 沿反向 Story Transfer 查找调用上下文，再汇总同一 Entry / Story 转移链中实际写入或声明回传的名称；不列出全局标记、只读 / 仅移除名称或其他 Entry 的私有标记，循环去重。首次打开字段为空或已有文本时均视为全满足；继续输入后按名称不区分大小写筛选，满足项保持实色，未满足项稍浅且仍可选择，不隐藏或禁用。下拉行按名称 key 保留，筛选只改变样式；选择前重新核对候选，点击外部、失焦至范围外、切换文档或离开编辑器关闭。该清单仍是潜在调用范围，不保证某次运行已写入对应键。验证见 `tests/ui/story/story-editor-required-flag-dropdown.test.ts`。
+「需要局部标记」输入在 focus / click 时展开就地自定义下拉，保留独立 Navi 作为来源浏览入口，不触发原生 datalist。候选由 `required-flag-dropdown.ts` 沿反向 Story Transfer 查找调用上下文，再汇总同一 Entry / Story 转移链中实际写入或声明回传的名称；不列出全局标记、只读 / 仅移除名称或其他 Entry 的私有标记，循环去重。首次打开字段为空或已有文本时均视为全满足；继续输入后按名称不区分大小写筛选，满足项保持实色，未满足项稍浅且仍可选择，不隐藏或禁用。下拉行按名称 key 保留，筛选只改变样式；选择前重新核对候选，点击外部、失焦至范围外、切换文档或离开编辑器关闭。该清单仍是潜在调用范围，不保证某次运行已写入对应键。验证见 `0e666f00:tests/ui/story/story-editor-required-flag-dropdown.test.ts`。
 
-局部标记字段旁提供独立 Navi 选择入口，覆盖 requiresFlag、Operation / Button / Choice 的局部标记名称，以及结构化 localFlag.name / returnFlags 项。`local-flag-navi.ts` 复用 ModalManager，按名称、来源 ID、节点 ID 与用途搜索；搜索只隐藏 / 显示已挂载候选，选择只填回原字段，查看来源单独进入既有 Story / Entry 导航。非回传字段禁止选择其他 Entry 内部标记，returnFlags 允许从已获取信息中挑选内部名称。取消恢复原字段焦点，字段失效时拒绝回填；切换故事或离开编辑器清理 Navi。选择写入动作的名称仅赋值，不触发手写名称时的级联重命名。名称分配、可绑定提供方与级联改名只访问合同中的局部标记字段及精确的休眠分支缓存；普通 localFlag.value / Extra JSON 不参与，Overlay EntryCard 的显式 returnFlags 则按真实回传声明处理。参考独立 Editor Navi 的候选 / 来源分离职责，不依赖其 EditorModel、表索引或事件总线。行为见 `tests/ui/story/story-editor-flag-navi.test.ts`。
+局部标记字段旁提供独立 Navi 选择入口，覆盖 requiresFlag、Operation / Button / Choice 的局部标记名称，以及结构化 localFlag.name / returnFlags 项。`local-flag-navi.ts` 复用 ModalManager，按名称、来源 ID、节点 ID 与用途搜索；搜索只隐藏 / 显示已挂载候选，选择只填回原字段，查看来源单独进入既有 Story / Entry 导航。非回传字段禁止选择其他 Entry 内部标记，returnFlags 允许从已获取信息中挑选内部名称。取消恢复原字段焦点，字段失效时拒绝回填；切换故事或离开编辑器清理 Navi。选择写入动作的名称仅赋值，不触发手写名称时的级联重命名。名称分配、可绑定提供方与级联改名只访问合同中的局部标记字段及精确的休眠分支缓存；普通 localFlag.value / Extra JSON 不参与，Overlay EntryCard 的显式 returnFlags 则按真实回传声明处理。参考独立 Editor Navi 的候选 / 来源分离职责，不依赖其 EditorModel、表索引或事件总线。行为见 `0e666f00:tests/ui/story/story-editor-flag-navi.test.ts`。
 
 经典顶栏与高级 Ribbon「工作区 → 主题」打开同一个浮窗，沿用 Registry 色组与编辑器自定义表单。Story 场景卡片双击、应用色组或确认自定义主题统一提交外观意图。单击场景卡片或世界目录只浏览内容。临时预览结束恢复已提交主题。变量、背景和表现宿主原位更新。浏览器本地的 `acprogram.editor-theme.v1` 记住色组 ID 或场景主题定义与名称，并单独保留已确认的自定义主题。切回「编辑器默认」会取消固定选择，保留自定义主题。预览不写入偏好，编辑器选择不改玩家主题或数据包。必需颜色缺项用浅色基础角色补齐；解析或投影失败时整份应用浅色纯色默认主题、清理旧背景并提示一次，直到下次显式应用成功。实现见 `workspace/editor-workspace-appearance.ts`、`controller-theme.ts`、`controller-actions-theme.ts` 和 `controller-modals.ts`；回归见 `tests/ui/theme/editor-theme-memory.test.ts` 与 `tests/ui/theme/header-brand-color.test.ts`。
 
 StoryDef 的 Flag 页与 Entry 信息栏提供派生的 Flag 表，区分 Entry 局部标记与持久全局标记，逐项列出读 / 写 / 移除 / 回传声明、所属作用域与来源路径；Story 来源可定位作者节点。Story 自动沿 goto / insert 和结果转移收集所有潜在分支；跨 Entry 的信息需通过「获取 Entry flag 信息」确认，可拒绝或重新选择。确认以调用位置、目标 Entry 及稳定节点 / 动作行身份保存在草稿侧 `flagImports`，换序与重载保留，不进入 StoryDef / Registry。Entry 清单完整遍历潜在调用集，不受某个 Story 的获取选择影响。内部子 Entry 局部名称单列，不作为父 Story 的局部候选；父侧只提供本链名称与明确的 returnFlags 声明。局部 / 全局输入提供自由输入的名称候选，修改不改变运行时作用域或白名单。Extra 值与休眠编辑分支不参与收集，循环去重、缺失目标显式提示；清单不保证到达节点时标记已存在。实现为 `flag-catalog.ts` / `flag-catalog-view.ts`，测试见 `tests/ui/story/story-editor-flag-catalog.test.ts` 与 workspace 用例。
 
-中栏的 `moveToArea` 与 `moveToCharaspace` 以 AreaHero 风格显示「前往……」卡片：Area 从目标定义的 theme 构建局部渐变，通讯录从角色对话主题或默认色组解析主色并绘制单色卡片；名称取 Registry 目标定义，预览不切换当前区域、对话或全局主题。节点点击仍只选择并编辑其属性。Story 流顶部从 `startContext` 绘制「起始于……」占位，点击进入 Story 属性配置起始场景；未配置 / 缺失引用保留提示。占位只存在于编辑器 DOM，位于首个插入点前，不增加 StoryNode 或额外持久化数据。入口为 `scene-view.ts`、`view.ts`，行为见 `tests/ui/story/story-editor-scene.test.ts` 与 workspace 用例。
+中栏的 `moveToArea` 与 `moveToCharaspace` 以 AreaHero 风格显示「前往……」卡片：Area 从目标定义的 theme 构建局部渐变，通讯录从角色对话主题或默认色组解析主色并绘制单色卡片；名称取 Registry 目标定义，预览不切换当前区域、对话或全局主题。节点点击仍只选择并编辑其属性。Story 流顶部从 `startContext` 绘制「起始于……」占位，点击进入 Story 属性配置起始场景；未配置 / 缺失引用保留提示。占位只存在于编辑器 DOM，位于首个插入点前，不增加 StoryNode 或额外持久化数据。入口为 `scene-view.ts`、`view.ts`，行为见 `0e666f00:tests/ui/story/story-editor-scene.test.ts` 与 workspace 用例。
 
 左栏顶部提供 Story、Entry 与发出方标签；标签只切换目录，不改变中右栏当前查看对象。Entry 目录合并 Registry 的 Active / Passive Entry 与已有作者草稿，草稿同 ID 内容优先，并排除草稿显式删除项，支持独立的名称 / ID 搜索。点击 Story 或 Entry 通过同一查看目标切换中右两栏；Entry 中栏复用原有结构化 Entry 表单，配置字段、故事目录、所属 Story 共用的 PassivePool 表单及新增 / 移除操作，以及草稿保存 / 校验 / 应用操作；右栏显示调用关系。Story 右栏的关联 Entry 区域仅保留链接与新增操作。Entry 页面编辑所属 Story 的既有作者草稿，未新增独立 Entry 存储；保存后重新打开可恢复所属 Story 并再次进入 Entry。前进 / 后退共用一份 Story / Entry 浏览历史；返回已访问的 Story 可恢复节点选择、插入位置、滚动与未发送文字。查看目标与历史属于编辑器 UI 会话，不写玩家状态；既有本地草稿信封保持不变。
 
 Story 属性右栏提供直接「调用表」与「被调用表」；Entry 右栏提供递归展开并去重的「潜在调用集」与直接「被调用表」。`relations-model.ts` 复用已声明引用收集器，从 Registry 合并当前 Story / Entry 草稿，按一次调用位置保留来源，建立双向关系；不另存关系表。调用包括独立 Transfer 的 Story 转移、Operation 的 Entry 请求与覆盖层卡片、Click 入口卡、Entry 起始 Story、独立后续、旧羁绊绑定及奖励 / 完结反应中的 triggerStory。已读条件、前置条件、分支门控与 Extra 文本不作为调用。潜在调用集包含条件分支并跨 Story / Entry 展开，循环按目标身份去重，不判断运行时条件或实际执行顺序。缺失目标保留 ID 并禁用跳转；关系项复用现有 Story / Entry 导航与浏览历史，不播放剧情。
 
-中栏顶部提供故事浏览的后退 / 前进，左栏选故事、新建及 Transfer 目标跳转共用一份最多 50 步的会话内历史。返回恢复节点选择、插入空位和中 / 右栏滚动；未发送正文仍按草稿保留。后退后打开另一故事会截断前进记录，删除后已不存在的目标在回溯时跳过。切换前保存失败则留在当前故事。历史不进入草稿持久化、StoryDef 或玩家存档。独立 Transfer 及右栏转移属性显示 goto / insert、目标名称和 ID；节点流中的转移主体只选择 StoryNode 并查看属性，只有右侧独立目标小卡片打开作者文档，优先使用本地草稿。缺失目标保留 ID 并禁用跳转，目标小卡片与 Entry 导航共用稳定深色样式。Click 的 StoryEntry 卡片导航见下文。入口为 `transfer-view.ts`、`controller.ts`，行为见 `tests/ui/story/story-editor-workspace.test.ts`。
+中栏顶部提供故事浏览的后退 / 前进，左栏选故事、新建及 Transfer 目标跳转共用一份最多 50 步的会话内历史。返回恢复节点选择、插入空位和中 / 右栏滚动；未发送正文仍按草稿保留。后退后打开另一故事会截断前进记录，删除后已不存在的目标在回溯时跳过。切换前保存失败则留在当前故事。历史不进入草稿持久化、StoryDef 或玩家存档。独立 Transfer 及右栏转移属性显示 goto / insert、目标名称和 ID；节点流中的转移主体只选择 StoryNode 并查看属性，只有右侧独立目标小卡片打开作者文档，优先使用本地草稿。缺失目标保留 ID 并禁用跳转，目标小卡片与 Entry 导航共用稳定深色样式。Click 的 StoryEntry 卡片导航见下文。入口为 `transfer-view.ts`、`controller.ts`，行为见 `0e666f00:tests/ui/story/story-editor-workspace.test.ts`。
 
 游戏顶栏右侧的“Story 编辑器”打开独立 `story-editor` Workspace，大厅未进入 Init 时也可用。左栏沿 Init 和已有目录并列显示 Story 与 Entry，保留已载入作者内容及可定位的草稿来源。包来源取加载器当前运行的准确记录，包库中的未应用版本和仅更改了选择的槽位不会进入候选。已卸载来源的草稿可继续查阅，重新载入其编辑态来源后才可恢复写入。正式左栏暂不展示搜索、筛选和来源切换控件；公共查询服务仍支持名称、完整 ID、世界线和内容类型。跨世界线适用且没有明确位置的 Entry 在默认视图中集中显示一次，具体世界线筛选继续按适用范围查询。中栏按 `nodes` 顺序呈现作者节点并在固定底部输入。右栏显示当前节点或 Story 的属性。三栏沿用共享顶部和独立滚动。
 
@@ -129,13 +131,13 @@ Choice 属性只围绕选项文案、出现条件、选择标记与后续节点�
 
 经典操作区与高级工具栏共用 `story-editor/document-actions.ts` 的 `storyDocumentActions()`。它只接收编辑器状态与 Entry 存在性／编辑态 Mod 可用性，不访问 DOM 或 Runtime；view 查询事实并分别渲染按钮。只读内容仍可试播，来源缺失时两种模式均禁用试播并说明原因；保存、应用和删除分别保留存储、权限与草稿条件。该计算用于呈现，Controller 与 Runtime 的执行校验仍是写入边界。浏览契约、快照转换和切换门控见 [[workspace-columns-and-layout]]；纯状态回归入口为 `tests/ui/story/story-editor-workspace-session.test.ts`、`story-editor-document-actions.test.ts`。
 
-源码入口：`src/ui/story-editor/model.ts`、`property-model.ts`、`property-fields.ts`、`property-options.ts`、`persistence.ts`、`view.ts`、`dom.ts`、`controller.ts`；接线位于 `src/ui/controller/controller.ts`、`controller-actions-topbar.ts` 和 `src/ui/workspace/workspace-renderer.ts`。行为、属性表单与 DOM 连续性见 `tests/ui/story/story-editor-model.test.ts`、`story-editor-workspace.test.ts`、`story-editor-properties.test.ts`、`story-editor-properties-model.test.ts`。按用户要求只做代码与自动化验证，未做浏览器验收。
+源码入口：`src/ui/story-editor/model.ts`、`property-model.ts`、`property-fields.ts`、`property-options.ts`、`persistence.ts`、`view.ts`、`dom.ts`、`controller.ts`；接线位于 `src/ui/controller/controller.ts`、`controller-actions-topbar.ts` 和 `src/ui/workspace/workspace-renderer.ts`。行为、属性表单与 DOM 连续性见 `0e666f00:tests/ui/story/story-editor-model.test.ts`、`story-editor-workspace.test.ts`、`story-editor-properties.test.ts`、`story-editor-properties-model.test.ts`。按用户要求只做代码与自动化验证，未做浏览器验收。
 
 ### Story 作者事务、结构值与投放
 
 Story 信息右栏提供文档身份、Extra、关联 Active / Passive Entry 链接与新增、校验、隔离试播与目标包保存；Entry 与 PassivePool 详情在 Entry 中栏编辑。`hydrateStoryAuthoring()` 从只读目录复制当前文档关联数据；`compileStoryAuthoring()` 只收集当前 Story 及草稿中的引用依赖，不让无关的未完成草稿阻塞提交。重复来源的冲突修改显式拒绝。「另存为副本」复制正文，保留原 Story / 外部引用，新副本重新配置入口。
 
-StoryEntry 的「详细门控」从摘要打开触发条件树。新建 Entry 的触发条件是空 OR，恒不成立。既有空 AND 显示为「恒为 True」，非空 AND 放在 OR 下作为完整子组，未改动时确认保留原值。添加条件或子组只在弹窗中插入待填写节点，选中后再配置；两种模式均可编辑整棵树，确认时定位首个未完成或非法的节点。True 无子项时仍保存为空 AND，有子项时用 OR 的首个恒真条件短路求值并保留子树。重新打开时首项由编辑器识别为 True 模式，切回 OR 后移除该首项。树的节点身份、展开与选中状态属于弹窗会话。入口为 `src/ui/story-editor/condition-tree-dialog.ts`，行为见 `tests/ui/story/story-editor-authoring.test.ts`。
+StoryEntry 的「详细门控」从摘要打开触发条件树。新建 Entry 的触发条件是空 OR，恒不成立。既有空 AND 显示为「恒为 True」，非空 AND 放在 OR 下作为完整子组，未改动时确认保留原值。添加条件或子组只在弹窗中插入待填写节点，选中后再配置；两种模式均可编辑整棵树，确认时定位首个未完成或非法的节点。True 无子项时仍保存为空 AND，有子项时用 OR 的首个恒真条件短路求值并保留子树。重新打开时首项由编辑器识别为 True 模式，切回 OR 后移除该首项。树的节点身份、展开与选中状态属于弹窗会话。入口为 `src/ui/story-editor/condition-tree-dialog.ts`，行为见 `0e666f00:tests/ui/story/story-editor-authoring.test.ts`。
 
 单条条件按判断对象选择表单。默认数值表单用业务字段标题，当前区域的 `== 1` 和 `== 0` 分别显示为「位于」和「不在」，其他比较沿用区域状态值表单。实体引用使用同一份目录提供手输候选与搜索视图。候选优先匹配 Entry 的允许 Init，缺省时参考当前 Init，其次列出 Global，再列出其他 Init 和未标明归属的实体。确认选择只回填当前条件节点，整棵树仍由弹窗底部确认写入草稿。入口为 `src/ui/story-editor/condition-reference-navi.ts`。
 
@@ -161,7 +163,7 @@ Story 编辑器在左栏「管理」打开目录工作区。中栏列出当前�
 
 编辑器以包记录 ID 绑定草稿，用包内容摘要识别来源变化。同版本的普通态与编辑态单独查看。切换、移除或外部更新来源后，失去写入资格的改动仍保留在 `acprogram_story_editor_drafts` 的恢复草稿中。恢复快照与上次成功保存的内容及时间并存，自动保存其它草稿时保留原快照。用户可查阅、试播并打开原编辑态包恢复；有内容冲突时可校验后另存正文。实际运行来源由 PackManager 应用结果与 Runtime 临时载入的来源共同确定。
 
-入口：`src/data-services/authoring/story-authoring.ts`、`src/arona-clicker/contracts/runtime/story-authoring.ts`、`src/ui/story-editor/authoring-model.ts`、`authoring-view.ts`、`structured-value.ts`。行为证明：`tests/engine/story/story-authoring.test.ts` 与 `tests/ui/story/story-editor-authoring.test.ts`。
+入口：`src/data-services/authoring/story-authoring.ts`、`src/arona-clicker/contracts/runtime/story-authoring.ts`、`src/ui/story-editor/authoring-model.ts`、`authoring-view.ts`、`structured-value.ts`。行为证明：`0e666f00:tests/engine/story/story-authoring.test.ts` 与 `0e666f00:tests/ui/story/story-editor-authoring.test.ts`。
 
 ### StoryDef 保存到运行内容
 
@@ -183,7 +185,7 @@ Story 编辑器在左栏「管理」打开目录工作区。中栏列出当前�
 
 来源中的未知或非法字段留在草稿，界面按节点列出诊断路径，并提供逐项「清理该字段」入口。
 
-成功后关联来源 ID，避免新 Story 在左栏出现“注册来源”和“草稿”两项，并尝试保存本地草稿。若此时本地存储失败，已完成的 Registry 写入保留，界面分别提示运行内容成功和草稿失败，不声称整个操作回滚。验证见 `tests/engine/story/story-definition-save.test.ts` 和 `tests/ui/story/story-editor-workspace.test.ts`。
+成功后关联来源 ID，避免新 Story 在左栏出现“注册来源”和“草稿”两项，并尝试保存本地草稿。若此时本地存储失败，已完成的 Registry 写入保留，界面分别提示运行内容成功和草稿失败，不声称整个操作回滚。验证见 `0e666f00:tests/engine/story/story-definition-save.test.ts` 和 `0e666f00:tests/ui/story/story-editor-workspace.test.ts`。
 
 ## 应用入口与工程检查
 
@@ -232,7 +234,7 @@ window.__devUI.current();
 
 URL 形式为 `/game?devPage=story-editor&kind=story&id=base%3Astory%3Aschale_welcome`，Entry 使用 `kind=entry`，World 使用 `devPage=world-editor&kind=init|area|spot&id=...`；`/game` 重定向保留 query。`devPage=game` 明确导航到普通游戏页面。重复、缺失或不匹配参数会作为无效请求处理。开发 Mode/View 覆盖当前返回 `unsupported-layout-override`，不写入 `EditorLayoutService` 的基础偏好；保留程序化视图调整及分隔线交互，Ribbon 不再承载布局预设。
 
-实现入口为 `src/ui/development/dev-navigation.ts` 与 `src/ui/main.ts`，路由 query 保留见 `vite.config.ts`，定向回归见本地 `tests/ui/development/dev-navigation.test.ts`。生产构建不注册该 API；本接口只服务本地开发导航，不是通用 RPC 或平行 Router。
+实现入口为 `src/ui/development/dev-navigation.ts` 与 `src/ui/main.ts`，路由 query 保留见 `vite.config.ts`，定向回归见本地 `tests/ui/workspace/dev-navigation-routing.test.ts`。生产构建不注册该 API；本接口只服务本地开发导航，不是通用 RPC 或平行 Router。
 
 ## 选择正确的检查
 
