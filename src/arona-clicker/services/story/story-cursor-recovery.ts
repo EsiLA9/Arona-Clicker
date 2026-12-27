@@ -157,7 +157,6 @@ export class StoryCursorRecovery {
     session.lastChoiceIndex = snapshot.lastChoiceIndex;
     session.lastChoiceStoryId = snapshot.lastChoiceStoryId;
     for (const flag of snapshot.flags) session.flags.add(flag);
-    for (const visited of run?.visited ?? []) session.visitedStoryIds.add(visited);
     if (snapshot.finishing) session.finishing = structuredClone(snapshot.finishing);
     return { snapshot, owner: expectedOwner, session };
   }

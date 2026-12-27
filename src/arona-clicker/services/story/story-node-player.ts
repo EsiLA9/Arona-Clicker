@@ -84,6 +84,8 @@ export class StoryNodePlayer {
   private ticket = 0;
   private busy = false;
   private run?: Run;
+  /** The terminal run's own visit facts, retained until its completion is consumed. */
+  private terminalVisited: ReadonlySet<string> = new Set();
   private terminal: StoryNodePlaybackView = { status: 'idle' };
 
   constructor(documents: StoryNodeDocuments, private readonly host: StoryNodePlaybackHost) {
@@ -99,10 +101,12 @@ export class StoryNodePlayer {
       if (markConflict) return `ChoiceMarkOwnerConflict:${markConflict}`;
       this.run = {
         source: { ...source, rootStoryId: storyId }, storyId, terminalStoryId: storyId, index: 0,
-        transfers: 0, waitSequence: 0, visited: new Set([storyId]), stack: [],
+        transfers: 0, waitSequence: 0, visited: new Set(), stack: [],
         localFlags: new Map(Object.entries(structuredClone(initialFlags))),
       };
+      this.terminalVisited = new Set();
       this.terminal = { status: 'running' };
+      this.enterDocument(this.run, storyId);
       this.drain(this.run, events);
       if (this.terminal.status === 'idle') return 'Cancelled';
     });
@@ -112,6 +116,10 @@ export class StoryNodePlayer {
   getView(): StoryNodePlaybackView {
     return structuredClone(this.view());
   }
+
+  /** Observe actual entered documents, including an empty inserted piece. Never infer from display delivery. */
+  hasVisitedStory(storyId: string): boolean { return (this.run?.visited ?? this.terminalVisited).has(storyId); }
+  visitedStoryIds(): ReadonlySet<string> { return new Set(this.run?.visited ?? this.terminalVisited); }
 
   /** Read-only presence check for display hints; values stay inside the run. */
   hasLocalFlag(name: string): boolean { return this.run?.localFlags.has(name) ?? false; }
@@ -207,11 +215,13 @@ export class StoryNodePlayer {
     this.run = { source: saved.source, storyId: saved.storyId, index, terminalStoryId: saved.terminalStoryId,
       transfers: saved.transfers, waitSequence: saved.waitSequence, visited, stack, pending,
       localFlags: new Map(Object.entries(saved.localFlags)) };
+    this.terminalVisited = new Set();
     this.terminal = { status: 'running' };
   }
 
   /** 允许同步事件取消本链；正在执行的旧命令会在端口返回后停止。 */
   cancel(): void {
+    this.terminalVisited = new Set();
     this.run = undefined;
     this.terminal = { status: 'idle' };
     this.ticket += 1;
@@ -393,13 +403,18 @@ export class StoryNodePlayer {
     for (const mark of selected?.marks ?? []) run.localFlags.set(mark, true);
   }
 
+  /** Actual entry, distinct from popping a return position or restoring a saved wait. */
+  private enterDocument(run: Run, storyId: string): void {
+    run.storyId = storyId;
+    run.index = 0;
+    run.visited.add(storyId);
+    run.terminalStoryId = storyId;
+  }
+
   private transfer(run: Run, transfer: StoryTransfer): void {
     if (transfer.mode === 'insert') run.stack.push({ storyId: run.storyId, index: run.index + 1 });
-    run.storyId = transfer.storyId;
-    run.index = 0;
     run.transfers += 1;
-    run.visited.add(transfer.storyId);
-    run.terminalStoryId = transfer.storyId;
+    this.enterDocument(run, transfer.storyId);
     this.host.authoring?.visit(transfer.mode, transfer.storyId);
   }
 
@@ -475,6 +490,7 @@ export class StoryNodePlayer {
         const frame = run.stack.pop();
         if (frame) { run.storyId = frame.storyId; run.index = frame.index; this.host.authoring?.visit('return', run.storyId); continue; }
         const completion = { ...run.source, terminalStoryId: run.terminalStoryId, localFlags: Object.fromEntries(run.localFlags) };
+        this.terminalVisited = run.visited;
         this.run = undefined;
         this.terminal = { status: 'completed', completion };
         events.push({ type: 'completed', completion });

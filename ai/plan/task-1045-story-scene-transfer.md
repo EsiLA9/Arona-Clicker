@@ -30,4 +30,10 @@ src/arona-clicker/services/story/story-node-player.ts 的 start、transfer、sta
 
 ## 施工记录
 
-已登记规格，尚未施工。
+可独立施工部分：播放器真实入篇集中为 enterDocument（首篇、insert、goto 共同进入；返回仅恢复位置；恢复不执行入篇）。播放器的 visited 成为唯一权威，清退 StoryNodeSession 根据可见输出重复推断的集合；空篇、无输出转移也计入实际访问而不冒充已读或独立 Entry 完成。新测试 A insert B、B goto 空 C、回 A、保存恢复，再按 B/C 条件结算，正确只发一次。
+
+已修复隔离重读 travelToStartContext 意外旅行：重读首先采纳演出场景，不修改实体世界位置、资源、历史或奖励。正式旧显式 moveToArea 行为保留（不可一律改为纯换景）。
+
+现有 Story.startContext 仍为作者必填，且 travelToStartContext 真实旅行与演出目录绑定语义不同。1041 没有授权新增或替换 Story.scene 的作者输入、清除与写回；故不能提前把所有旧 startContext 当作新 scene，否则旧稿件中的插叙会改变行为。待联切时才让 enterDocument 在首个输出之前应用新可选 scene，并统一场景/槽位的提交与宿主通知。新场景轨迹尚未真实实现，Task 不结项。
+
+回归：空篇与真实恢复、隔离重读等目标 7 套件 31 项通过；此前冻结的 0945 恢复四例抛出 DocumentMismatch，原因是本地既有 1d318f71 改动已删 stages/stageId，而老冻结样本仍持其原始正文指纹。未改原样本、未修改指纹验证或引入兼容；新鲜存档恢复正常。

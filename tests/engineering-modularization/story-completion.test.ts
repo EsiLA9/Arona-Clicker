@@ -314,3 +314,41 @@ it('freezes all award amounts before any write, preserves Flag and award order, 
   expect(game.state.flags['completion-order-flag']).toBe('ready');
   expect(game.state.storyLog.filter(row=>row.entryId===A)).toHaveLength(1);
 });
+
+it('records empty insert and goto visits exactly once and retains the outer return across save', () => {
+  const a='fixture:story:outer', b='fixture:story:inserted', c='fixture:story:empty', entry='fixture:activestory:outer';
+  const room={type:'area',areaId:'base:area:schale_main'} as const, world='base:init:schale_office';
+  const data=structuredClone(defaultDatapack);
+  (data.resourceDefinitions??=[]).push({resourceId:GOLD,label:'Entered pieces'});
+  data.stories!.push({id:a,name:'A',startContext:room,nodes:[
+    {type:'talklet',id:'before',content:{kind:'narration',text:'Before insertion'}},
+    {type:'transfer',id:'insert',transfer:{mode:'insert',storyId:b}},
+    {type:'talklet',id:'after',content:{kind:'narration',text:'Back to A'}},
+  ]},{id:b,name:'B',startContext:room,nodes:[
+    {type:'transfer',id:'goto',transfer:{mode:'goto',storyId:c}},
+  ]},{id:c,name:'C',startContext:room,nodes:[]});
+  data.activeStories!.push({id:entry,storyId:a,availableInits:[world],activation:{kind:'active'},triggerCondition:and(),
+    completionStrategy:'conditional',conditionalRewards:[b,c].map((storyId,index)=>({
+      condition:and({target:'visitedStoryInChain',key:storyId,comparator:'==',value:1}),
+      effects:[{op:'addResource',target:GOLD,value:index+3}],
+    }))});
+  const make=()=>{const game=new GameInstance();games.push(game);game.init([data],{enterDefaultInit:false});return game;};
+  const live=make();
+  expect(live.inits.startNewGame(world)).toBe(true);
+  live.story.resetPlayback();
+  expect(live.story.startActiveStory(entry,null).success).toBe(true);
+  expect(live.story.continueStory(null,live.story.getPlaybackView(null).token!).success).toBe(true);
+  expect(live.story.getCurrentStoryDefId(null)).toBe(a);
+  const cursor=live.story.saveCursors().global.playback.run!;
+  expect(cursor).toMatchObject({storyId:a,nodeId:'after',visited:[a,b,c],stack:[],transfers:2});
+  expect(live.story.isVisitedInChain(b)).toBe(true);
+  expect(live.story.isVisitedInChain(c)).toBe(true);
+  expect(live.state.storyReadLogs?.[c]).toBeUndefined(); // visiting is not reading or completing an Entry.
+  const saved=live.save();
+  const restored=make();restored.load(saved,{strictResume:true});
+  expect(restored.story.isVisitedInChain(c)).toBe(true);
+  const result=restored.story.continueStory(null,restored.story.getPlaybackView(null).token!);
+  expect(result).toMatchObject({settlement:{status:'committed',result:{entryId:entry,matchedConditions:[0,1]}}});
+  expect(restored.state.resources[GOLD]).toBe(7);
+  expect(restored.state.storyLog.filter(row=>row.entryId===entry)).toHaveLength(1);
+});

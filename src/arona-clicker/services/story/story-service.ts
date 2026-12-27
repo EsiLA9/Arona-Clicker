@@ -406,7 +406,7 @@ export class StoryService {
   }
 
   private travelToStartArea(session: StoryNodeSession): string | undefined {
-    if (session.replay && this.authoringPreview) return undefined;
+    if (session.replay) return undefined;
     const context = session.documents.get(session.source.rootStoryId)?.startContext;
     if (!session.entry.travelToStartContext || context?.type !== 'area' || this.state.currentAreaId === context.areaId) return undefined;
     const outcome = this.opts.travelToArea(context.areaId);
@@ -597,7 +597,7 @@ export class StoryService {
 
   /** The compatibility condition target is scoped to the global owner's active chain. */
   isVisitedInChain(storyId: string): boolean {
-    return this.sessionFor(null)?.visitedStoryIds.has(storyId) ?? false;
+    return this.sessionFor(null)?.player.hasVisitedStory(storyId) ?? false;
   }
 
   saveCursor(): StoryCursor {
@@ -1436,6 +1436,9 @@ export class StoryService {
     const previous = this.activeSource;
     this.activeSource = session.source;
     try {
+      // Replays adopt a visual starting scene without moving the formal world.
+      // Recovery never calls initializeSession and restores its actual scene from the snapshot.
+      if (session.replay) session.scene = structuredClone(session.documents.get(session.source.rootStoryId)!.startContext);
       try {
         if (publishStart) this.emitStoryTriggered(session);
       } catch (error) {
@@ -1445,7 +1448,6 @@ export class StoryService {
       if (!this.isCurrent(session)) return;
       if (session.replay) this.authoringPreview?.visit(session.source.parentHistoryId ? 'child' : 'start', session.source.entryId, session.source.rootStoryId);
       const command = session.player.start(session.source.rootStoryId, session.source, initialFlags);
-      this.captureVisited(session, command);
       this.handleTerminal(session, command.view);
       this.syncPresentation(session, command.view);
       this.coordinator.pump(session.source.owner, session.source.replayId);
@@ -1485,7 +1487,6 @@ export class StoryService {
   ): StoryAdvanceResult {
     const currentOwner = this.sessionForChannel(owner, session.source.replayId);
     if (currentOwner?.finishing?.error) return { success: false, storyId: currentOwner.source.entryId, error: 'PlaybackFailed', detail: currentOwner.finishing.error };
-    this.captureVisited(session, command);
     if (session.finishing?.error) return { success: false, storyId: session.source.entryId, error: 'PlaybackFailed', detail: session.finishing.error };
     const completion = this.handleTerminal(session, command.view);
     if (completion) return completion;
@@ -1520,15 +1521,6 @@ export class StoryService {
     }
     else if (view.status === 'replaced' && this.isCurrent(session)) this.endSession(session, 'replaced');
     return null;
-  }
-
-  private captureVisited(session: StoryNodeSession, command: StoryNodeCommandResult): void {
-    for (const event of command.events) {
-      if (event.type === 'view' && (event.view.status === 'delivery' || event.view.status === 'operation' || event.view.status === 'input')) {
-        session.visitedStoryIds.add(event.view.storyId);
-      }
-    }
-    if (command.view.status === 'delivery' || command.view.status === 'operation' || command.view.status === 'input') session.visitedStoryIds.add(command.view.storyId);
   }
 
   /** Associates a Click choice with the latest Talklet in the same Story document. */
@@ -1645,7 +1637,7 @@ export class StoryService {
       prepareTailStart: operationId => this.prepareCompletionTail(session.source, summary.settlementStoryId, completionId, operationId),
       captureDirectoryPath: () => this.captureDirectoryPath(session.entry.id, true),
       presentationSteps: data => this.resultSteps(data),
-    }, { entry:session.entry, visitedStoryIds:session.visitedStoryIds,
+    }, { entry:session.entry, visitedStoryIds:session.player.visitedStoryIds(),
       passiveOrigin:session.passiveOrigin, areaDelivery:session.areaDelivery, summary, completionId, ruleBinding }));
 
     if (outcome.status === 'committed') {

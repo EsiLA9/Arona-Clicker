@@ -28,7 +28,6 @@ export interface StoryNodeSession {
   readonly documents: ReadonlyMap<string, StoryNodeDocument>;
   readonly flags: Set<string>;
   readonly deliveredTalklets: Set<string>;
-  readonly visitedStoryIds: Set<string>;
   lastChoiceIndex: number;
   lastChoiceStoryId: string | null;
   denialMessage?: string;
@@ -61,7 +60,6 @@ export interface CreateStoryNodeSessionOptions {
 export function createStoryNodeSession(options: CreateStoryNodeSessionOptions): StoryNodeSession {
   const documents = new Map([...options.documents].map(([id, document]) => [id, structuredClone(document)]));
   const flags = new Set<string>();
-  const visitedStoryIds = new Set<string>([options.source.rootStoryId]);
   const base = options.conditionSystem;
   const scoped = new ConditionSystem();
   scoped.setTagIndex(tag => base.tagIndex(tag));
@@ -105,7 +103,6 @@ export function createStoryNodeSession(options: CreateStoryNodeSessionOptions): 
     documents,
     flags,
     deliveredTalklets: new Set(),
-    visitedStoryIds,
     lastChoiceIndex: -1,
     lastChoiceStoryId: null,
     closed: false,
