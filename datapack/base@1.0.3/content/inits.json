@@ -3684,12 +3684,12 @@
             },
             {
               "op": "grantCharacter",
-              "target": "Arona",
+              "target": "base:variant:arona",
               "value": 1
             },
             {
               "op": "grantCharacter",
-              "target": "Hoshino",
+              "target": "base:variant:hoshino",
               "value": 1
             }
           ]

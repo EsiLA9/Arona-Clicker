@@ -146,6 +146,8 @@ function renderFooter(ctx: UIContext, model: DatapackManagementView): string {
 
 function renderInspector(ctx: UIContext, model: DatapackManagementView, fixedRecordId?: string, neo = false): string {
   const { selected, metadata, dependencies, related, conflict } = model;
+  const baseSource = import.meta.env.DEV && selected?.modName === 'base' && model.editing
+    ? related.find(row => row.sourceKind === 'bundle' && row.editingMode !== 'editing') : undefined;
   if (!selected) return '<p class="editor-empty">选择一条数据包记录以查看详情</p>';
   const e = ctx.escapeHtml;
   const draftEnabled = model.isEnabled(selected.id);
@@ -187,6 +189,7 @@ function renderInspector(ctx: UIContext, model: DatapackManagementView, fixedRec
     ${properties}
     ${renderDatapackIntegrity(ctx, selected)}
     ${renderPackWorkStatus(selected.id, e)}
+    ${baseSource ? `<button type="button" class="mini-action" data-pack-create-editing="${e(baseSource.id)}" data-from-base>从源码新建编辑副本</button>` : ''}
     ${model.editing ? `<button type="button" class="mini-action" data-pack-working-files="${e(selected.id)}">编辑文件</button><button type="button" class="mini-action" data-pack-diagnostic-review="${e(selected.id)}">整理与检查</button>${workingDefinitionButton(ctx, selected.id)}` : ''}
     ${form}
     ${selected.capabilities?.metadataReadOnlyReason ? `<p class="editor-author-hint">${e(selected.capabilities.metadataReadOnlyReason)}</p>` : ''}

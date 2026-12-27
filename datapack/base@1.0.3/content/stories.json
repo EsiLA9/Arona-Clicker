@@ -12,17 +12,15 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "今天的巡逻报告都整理好了。野乃美前辈说沙漠方向的设备状态良好。",
-            "speaker": "彩奈"
+            "speaker": "base:npc:ayane"
           }
         },
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "做得好，彩奈。"
@@ -45,25 +43,16 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "做得好，彩奈。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p1-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:abydos_money",
@@ -77,17 +66,15 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "这个月的还债计划比上个月多完成了 3%。老师，阿比多斯的债务正在一点点减少呢。",
-            "speaker": "野乃美"
+            "speaker": "base:npc:nonomi"
           }
         },
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "一步一步来。"
@@ -110,25 +97,16 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "一步一步来。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p1-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:abydos_serika_shift",
@@ -142,17 +120,15 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "打工结束了！老师，今天便利店有过期便当，我顺便带了一些回来……省一点是一点嘛。",
-            "speaker": "芹香"
+            "speaker": "base:variant:serika"
           }
         },
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "辛苦了，芹香。"
@@ -175,25 +151,16 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "辛苦了，芹香。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p1-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:abydos_siesta",
@@ -207,17 +174,15 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "呼……沙发真是人类最伟大的发明之一啊。老师要不要也躺一会？",
-            "speaker": "星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "不行，工作还没做完。"
@@ -253,25 +218,16 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "不行，工作还没做完。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p1-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:abydos_welcome",
@@ -285,7 +241,6 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "narration",
             "text": "—— 阿比多斯学院 · 对策委员会室 ——"
@@ -297,17 +252,15 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "……你来了。阿比多斯对策委员会，欢迎你的加入。",
-            "speaker": "白子"
+            "speaker": "base:variant:shiroko"
           }
         },
         {
           "id": "p2-button",
           "type": "click",
-          "stageId": "p2",
           "interaction": {
             "kind": "button",
             "text": "请多关照，白子。"
@@ -316,11 +269,10 @@
         {
           "id": "p2-button-response",
           "type": "talklet",
-          "stageId": "p2-response",
           "content": {
             "kind": "talk",
             "text": "请多关照，白子。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -329,7 +281,6 @@
         {
           "id": "p3-body",
           "type": "talklet",
-          "stageId": "p3",
           "content": {
             "kind": "narration",
             "text": "* 门边探出半个脑袋，星野正打着哈欠。*"
@@ -341,17 +292,15 @@
         {
           "id": "p4-body",
           "type": "talklet",
-          "stageId": "p4",
           "content": {
             "kind": "talk",
             "text": "呼啊～又多了一个人呢。不过大叔我今天想偷懒……让野乃美带你转转吧。",
-            "speaker": "星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
           "id": "p4-button",
           "type": "click",
-          "stageId": "p4",
           "interaction": {
             "kind": "button",
             "text": "星野前辈，请认真一点！"
@@ -360,11 +309,10 @@
         {
           "id": "p4-button-response",
           "type": "talklet",
-          "stageId": "p4-response",
           "content": {
             "kind": "talk",
             "text": "星野前辈，请认真一点！",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -373,17 +321,15 @@
         {
           "id": "p5-body",
           "type": "talklet",
-          "stageId": "p5",
           "content": {
             "kind": "talk",
             "text": "老师，这边是校舍和泳池。虽然设施有点旧了，但大家都很努力在维护。",
-            "speaker": "野乃美"
+            "speaker": "base:npc:nonomi"
           }
         },
         {
           "id": "p5-choice",
           "type": "click",
-          "stageId": "p5",
           "interaction": {
             "kind": "choice",
             "options": [
@@ -437,11 +383,10 @@
         {
           "id": "p6-body",
           "type": "talklet",
-          "stageId": "p6",
           "content": {
             "kind": "talk",
             "text": "老师，请多帮忙了！我们一定会把学园恢复成以前的样子！",
-            "speaker": "芹香"
+            "speaker": "base:variant:serika"
           }
         },
         {
@@ -463,33 +408,7 @@
             ]
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "auto"
-        },
-        "p2": {
-          "advance": "input"
-        },
-        "p3": {
-          "advance": "auto"
-        },
-        "p4": {
-          "advance": "input"
-        },
-        "p5": {
-          "advance": "input"
-        },
-        "p6": {
-          "advance": "auto"
-        },
-        "p4-response": {
-          "advance": "auto"
-        },
-        "p2-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:affinity_hoshino_1",
@@ -497,27 +416,25 @@
       "initId": "base:init:abydos",
       "startContext": {
         "type": "chara",
-        "characterId": "Hoshino"
+        "characterId": "base:variant:hoshino"
       },
       "nodes": [
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "……队长，便当还合口味吗？",
-            "speaker": "星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "呵呵，那就好。下次……也一起吃吧。",
-            "speaker": "星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
@@ -528,21 +445,13 @@
             "effects": [
               {
                 "op": "addAffectionExp",
-                "variantId": "Hoshino",
+                "variantId": "base:variant:hoshino",
                 "amount": 50
               }
             ]
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "auto"
-        },
-        "p2": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:affinity_hoshino_2",
@@ -550,13 +459,12 @@
       "initId": "base:init:abydos",
       "startContext": {
         "type": "chara",
-        "characterId": "Hoshino"
+        "characterId": "base:variant:hoshino"
       },
       "nodes": [
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "narration",
             "text": "——阿比多斯 · 堤防 · 黄昏——"
@@ -568,21 +476,19 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "黄昏的海，总会让人想起点什么……",
-            "speaker": "星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
           "id": "p3-body",
           "type": "talklet",
-          "stageId": "p3",
           "content": {
             "kind": "talk",
             "text": "能这样并肩看海，就已经很满足了哦，队长。",
-            "speaker": "星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
@@ -593,24 +499,13 @@
             "effects": [
               {
                 "op": "addAffectionExp",
-                "variantId": "Hoshino",
+                "variantId": "base:variant:hoshino",
                 "amount": 50
               }
             ]
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "auto"
-        },
-        "p2": {
-          "advance": "auto"
-        },
-        "p3": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:affinity_hoshino_bond_tail",
@@ -618,23 +513,21 @@
       "initId": "base:init:abydos",
       "startContext": {
         "type": "chara",
-        "characterId": "Hoshino"
+        "characterId": "base:variant:hoshino"
       },
       "nodes": [
         {
           "id": "bond-invitation",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "队长，午后一起去堤防坐坐吧。",
-            "speaker": "星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
           "id": "bond-card",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "entryCard",
             "card": {
@@ -656,47 +549,33 @@
         {
           "id": "remembered",
           "type": "talklet",
-          "stageId": "p2",
           "requiresFlag": "hoshino-remembers",
           "content": {
             "kind": "talk",
             "text": "原来队长一直记得第一次见面呀。看到这条消息，我又有点开心了。",
-            "speaker": "星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
           "id": "new-memories",
           "type": "talklet",
-          "stageId": "p2",
           "requiresFlag": "hoshino-new-memories",
           "content": {
             "kind": "talk",
             "text": "那就从今天开始，再多留下一些新回忆吧，队长。",
-            "speaker": "星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
           "id": "p3-body",
           "type": "talklet",
-          "stageId": "p3",
           "content": {
             "kind": "talk",
             "text": "下次的约定，我会再发消息告诉你的。今天就好好休息吧。",
-            "speaker": "星野"
+            "speaker": "base:variant:hoshino"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "auto"
-        },
-        "p2": {
-          "advance": "auto"
-        },
-        "p3": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:bond_hoshino_1",
@@ -704,7 +583,7 @@
       "initId": "base:init:abydos",
       "startContext": {
         "type": "chara",
-        "characterId": "Hoshino"
+        "characterId": "base:variant:hoshino"
       },
       "nodes": [
         {
@@ -721,11 +600,10 @@
         {
           "id": "departure",
           "type": "talklet",
-          "stageId": "p3",
           "content": {
             "kind": "talk",
             "text": "队长，那就说好了哦。我先去旧校舍旁的堤防，待会儿见。",
-            "speaker": "星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
@@ -736,7 +614,6 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "narration",
             "text": "——阿比多斯 · 堤防 · 午后——"
@@ -748,27 +625,24 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "唔……老师也来吹风吗……海风很舒服哦……",
-            "speaker": "星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
           "id": "p3-body",
           "type": "talklet",
-          "stageId": "p3",
           "content": {
             "kind": "talk",
             "text": "（在她旁边坐下）",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           }
         },
         {
           "id": "p3-button",
           "type": "click",
-          "stageId": "p3",
           "interaction": {
             "kind": "button",
             "text": "（默默坐下）"
@@ -777,11 +651,10 @@
         {
           "id": "p3-button-response",
           "type": "talklet",
-          "stageId": "p3-response",
           "content": {
             "kind": "talk",
             "text": "（默默坐下）",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -790,17 +663,15 @@
         {
           "id": "p4-body",
           "type": "talklet",
-          "stageId": "p4",
           "content": {
             "kind": "talk",
             "text": "说起来……队长还记得第一次见面的时候吗？",
-            "speaker": "星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
           "id": "p4-choice",
           "type": "click",
-          "stageId": "p4",
           "interaction": {
             "kind": "choice",
             "options": [
@@ -856,11 +727,10 @@
         {
           "id": "p5-body",
           "type": "talklet",
-          "stageId": "p5",
           "content": {
             "kind": "talk",
             "text": "呵呵……没关系哦。反正以后的日子还长着呢，队长。",
-            "speaker": "星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
@@ -880,39 +750,18 @@
         {
           "id": "back-to-contact",
           "type": "moveToCharaspace",
-          "characterId": "Hoshino"
+          "characterId": "base:variant:hoshino"
         },
         {
           "id": "contact-return",
           "type": "talklet",
-          "stageId": "p3",
           "content": {
             "kind": "talk",
             "text": "队长，到家了吗？今天的海风很舒服呢。以后也常一起出来坐坐吧。",
-            "speaker": "星野"
+            "speaker": "base:variant:hoshino"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "auto"
-        },
-        "p2": {
-          "advance": "auto"
-        },
-        "p3": {
-          "advance": "input"
-        },
-        "p4": {
-          "advance": "input"
-        },
-        "p5": {
-          "advance": "auto"
-        },
-        "p3-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:bond_hoshino_evening",
@@ -920,7 +769,7 @@
       "initId": "base:init:abydos",
       "startContext": {
         "type": "chara",
-        "characterId": "Hoshino"
+        "characterId": "base:variant:hoshino"
       },
       "nodes": [
         {
@@ -937,7 +786,6 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "narration",
             "text": "——阿比多斯 · 河堤 · 黄昏——"
@@ -949,17 +797,15 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "……老师，其实我一直想找机会单独跟您聊聊。",
-            "speaker": "星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
           "id": "p2-button",
           "type": "click",
-          "stageId": "p2",
           "interaction": {
             "kind": "button",
             "text": "我也有话想跟你说。"
@@ -968,11 +814,10 @@
         {
           "id": "p2-button-response",
           "type": "talklet",
-          "stageId": "p2-response",
           "content": {
             "kind": "talk",
             "text": "我也有话想跟你说。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -981,17 +826,15 @@
         {
           "id": "p3-body",
           "type": "talklet",
-          "stageId": "p3",
           "content": {
             "kind": "talk",
             "text": "最近总觉得一个人发呆的时候，会想起很多以前的事。",
-            "speaker": "星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
           "id": "p3-choice",
           "type": "click",
-          "stageId": "p3",
           "interaction": {
             "kind": "choice",
             "options": [
@@ -1045,11 +888,10 @@
         {
           "id": "p4-body",
           "type": "talklet",
-          "stageId": "p4",
           "content": {
             "kind": "talk",
             "text": "嗯……说得对。不管是过去的还是未来的，只要和老师一起，就都是好时光。",
-            "speaker": "星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
@@ -1066,24 +908,7 @@
             ]
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "auto"
-        },
-        "p2": {
-          "advance": "input"
-        },
-        "p3": {
-          "advance": "input"
-        },
-        "p4": {
-          "advance": "auto"
-        },
-        "p2-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:hoshino_bond_invite",
@@ -1091,13 +916,12 @@
       "initId": "base:init:abydos",
       "startContext": {
         "type": "chara",
-        "characterId": "Hoshino"
+        "characterId": "base:variant:hoshino"
       },
       "nodes": [
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "narration",
             "text": "——星野似乎有话想说……——"
@@ -1109,17 +933,15 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "老师，有件事想跟你说……",
-            "speaker": "星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
           "id": "p2-button",
           "type": "click",
-          "stageId": "p2",
           "interaction": {
             "kind": "button",
             "text": "嗯？什么事？"
@@ -1128,11 +950,10 @@
         {
           "id": "p2-button-response",
           "type": "talklet",
-          "stageId": "p2-response",
           "content": {
             "kind": "talk",
             "text": "嗯？什么事？",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -1141,7 +962,6 @@
         {
           "id": "p3-body",
           "type": "talklet",
-          "stageId": "p3",
           "content": {
             "kind": "talk",
             "text": "星野酝酿了一下情绪……"
@@ -1150,7 +970,6 @@
         {
           "id": "p3-entry",
           "type": "click",
-          "stageId": "p3",
           "interaction": {
             "kind": "entryCard",
             "card": {
@@ -1169,28 +988,13 @@
         {
           "id": "evening-return",
           "type": "talklet",
-          "stageId": "p3",
           "content": {
             "kind": "talk",
             "text": "今天很开心，老师。下次再一起去吧。",
-            "speaker": "星野"
+            "speaker": "base:variant:hoshino"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "auto"
-        },
-        "p2": {
-          "advance": "input"
-        },
-        "p3": {
-          "advance": "input"
-        },
-        "p2-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:hoshino_rooftop_hint",
@@ -1198,23 +1002,21 @@
       "initId": "base:init:schale_office",
       "startContext": {
         "type": "chara",
-        "characterId": "Hoshino"
+        "characterId": "base:variant:hoshino"
       },
       "nodes": [
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "老师……天台的风景，现在一定很好看吧。",
-            "speaker": "小鸟游星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "想去看看。"
@@ -1237,11 +1039,10 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "想去看看。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -1250,17 +1051,15 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "那、那我去天台等您。您也来吗？……不来我也不怪您哦。",
-            "speaker": "小鸟游星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
           "id": "p2-button",
           "type": "click",
-          "stageId": "p2",
           "interaction": {
             "kind": "button",
             "text": "这就来。"
@@ -1283,11 +1082,10 @@
         {
           "id": "p2-button-response",
           "type": "talklet",
-          "stageId": "p2-response",
           "content": {
             "kind": "talk",
             "text": "这就来。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -1296,7 +1094,6 @@
         {
           "id": "rooftop-continue",
           "type": "click",
-          "stageId": "p2",
           "interaction": {
             "kind": "areaContinue",
             "areaId": "base:area:schale_rooftop"
@@ -1305,17 +1102,15 @@
         {
           "id": "rooftop-arrival",
           "type": "talklet",
-          "stageId": "p3",
           "content": {
             "kind": "talk",
             "text": "老师，您真的来了……！晚霞把天空染成橘色，像我们第一次见面那天一样。",
-            "speaker": "小鸟游星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
           "id": "rooftop-arrival-response",
           "type": "click",
-          "stageId": "p3",
           "interaction": {
             "kind": "button",
             "text": "我答应过你呀。"
@@ -1338,11 +1133,10 @@
         {
           "id": "rooftop-arrival-teacher",
           "type": "talklet",
-          "stageId": "p3-response",
           "content": {
             "kind": "talk",
             "text": "我答应过你呀。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -1351,17 +1145,15 @@
         {
           "id": "rooftop-evening",
           "type": "talklet",
-          "stageId": "p4",
           "content": {
             "kind": "talk",
             "text": "……能和老师并肩看这片晚霞，就是我最想做的事。",
-            "speaker": "小鸟游星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
           "id": "rooftop-evening-response",
           "type": "click",
-          "stageId": "p4",
           "interaction": {
             "kind": "button",
             "text": "以后也要一起来。"
@@ -1393,11 +1185,10 @@
         {
           "id": "rooftop-evening-teacher",
           "type": "talklet",
-          "stageId": "p4-response",
           "content": {
             "kind": "talk",
             "text": "以后也要一起来。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -1406,17 +1197,15 @@
         {
           "id": "rooftop-goodbye",
           "type": "talklet",
-          "stageId": "p5",
           "content": {
             "kind": "talk",
             "text": "天台风大，我们去图书馆吧。那里有你说的那本旧童话……我还想听老师讲一遍。",
-            "speaker": "小鸟游星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
           "id": "rooftop-goodbye-response",
           "type": "click",
-          "stageId": "p5",
           "interaction": {
             "kind": "button",
             "text": "好，边走边讲。"
@@ -1439,49 +1228,16 @@
         {
           "id": "rooftop-goodbye-teacher",
           "type": "talklet",
-          "stageId": "p5-response",
           "content": {
             "kind": "talk",
             "text": "好，边走边讲。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p2": {
-          "advance": "input"
-        },
-        "p2-response": {
-          "advance": "auto"
-        },
-        "p1-response": {
-          "advance": "auto"
-        },
-        "p3": {
-          "advance": "input"
-        },
-        "p3-response": {
-          "advance": "auto"
-        },
-        "p4": {
-          "advance": "input"
-        },
-        "p4-response": {
-          "advance": "auto"
-        },
-        "p5": {
-          "advance": "input"
-        },
-        "p5-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:hoshino_selfie",
@@ -1489,17 +1245,16 @@
       "initId": "base:init:schale_office",
       "startContext": {
         "type": "chara",
-        "characterId": "Hoshino"
+        "characterId": "base:variant:hoshino"
       },
       "nodes": [
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "老师老师！给你看我刚拍的自拍！",
-            "speaker": "小鸟游星野",
+            "speaker": "base:variant:hoshino",
             "image": "base:sticker(pic):hoshino_selfie"
           },
           "presentation": {
@@ -1509,7 +1264,6 @@
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "哦？我看看。"
@@ -1532,11 +1286,10 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "哦？我看看。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -1545,17 +1298,15 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "嘿嘿，是不是超可爱？下次也帮老师拍一张！",
-            "speaker": "小鸟游星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
           "id": "p2-button",
           "type": "click",
-          "stageId": "p2",
           "interaction": {
             "kind": "button",
             "text": "好呀，那就说定了。"
@@ -1578,31 +1329,16 @@
         {
           "id": "p2-button-response",
           "type": "talklet",
-          "stageId": "p2-response",
           "content": {
             "kind": "talk",
             "text": "好呀，那就说定了。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p2": {
-          "advance": "input"
-        },
-        "p2-response": {
-          "advance": "auto"
-        },
-        "p1-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:hoshino_tea_time",
@@ -1610,23 +1346,21 @@
       "initId": "base:init:abydos",
       "startContext": {
         "type": "chara",
-        "characterId": "Hoshino"
+        "characterId": "base:variant:hoshino"
       },
       "nodes": [
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "老师，茶要趁热喝哦。食堂今天的点心也特别好吃。",
-            "speaker": "小鸟游星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "那我不客气了。"
@@ -1649,11 +1383,10 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "那我不客气了。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -1662,17 +1395,15 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "嘿嘿，能和老师一起喝茶，感觉一天都会很顺利呢。",
-            "speaker": "小鸟游星野"
+            "speaker": "base:variant:hoshino"
           }
         },
         {
           "id": "p2-button",
           "type": "click",
-          "stageId": "p2",
           "interaction": {
             "kind": "button",
             "text": "我也是。"
@@ -1695,31 +1426,16 @@
         {
           "id": "p2-button-response",
           "type": "talklet",
-          "stageId": "p2-response",
           "content": {
             "kind": "talk",
             "text": "我也是。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p2": {
-          "advance": "input"
-        },
-        "p2-response": {
-          "advance": "auto"
-        },
-        "p1-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:millennium_calculation",
@@ -1733,17 +1449,15 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "本期的信用点收入比上期增加了 8.5%。虽然数据很好看，但请不要因此放松管理。",
-            "speaker": "优香"
+            "speaker": "base:variant:yuuka"
           }
         },
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "放心，优香。"
@@ -1766,25 +1480,16 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "放心，优香。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p1-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:millennium_game_crisis_bribe",
@@ -1798,17 +1503,15 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "先吃点东西休息一下吧。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           }
         },
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "我请客。"
@@ -1817,11 +1520,10 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "我请客。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -1830,11 +1532,10 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "哇，是冰淇淋！吃完就有干劲了！",
-            "speaker": "桃依"
+            "speaker": "base:npc:momoi"
           }
         },
         {
@@ -1845,18 +1546,7 @@
             "storyId": "base:story:millennium_game_crisis_end"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p2": {
-          "advance": "auto"
-        },
-        "p1-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:millennium_game_crisis_debug",
@@ -1870,17 +1560,15 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "我看看这个报错……原来是内存泄漏。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           }
         },
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "我来修。"
@@ -1889,11 +1577,10 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "我来修。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -1902,11 +1589,10 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "老师太厉害了！修好了！",
-            "speaker": "美依"
+            "speaker": "base:npc:midori"
           }
         },
         {
@@ -1917,18 +1603,7 @@
             "storyId": "base:story:millennium_game_crisis_end"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p2": {
-          "advance": "auto"
-        },
-        "p1-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:millennium_game_crisis_end",
@@ -1942,11 +1617,10 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "游戏完成！明天一定能顺利发行！",
-            "speaker": "桃依"
+            "speaker": "base:npc:momoi"
           }
         },
         {
@@ -1966,17 +1640,15 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "感谢老师！没有你的话我们都不知道该怎么办了。",
-            "speaker": "美依"
+            "speaker": "base:npc:midori"
           }
         },
         {
           "id": "p2-button",
           "type": "click",
-          "stageId": "p2",
           "interaction": {
             "kind": "button",
             "text": "这是老师应该做的。"
@@ -1985,28 +1657,16 @@
         {
           "id": "p2-button-response",
           "type": "talklet",
-          "stageId": "p2-response",
           "content": {
             "kind": "talk",
             "text": "这是老师应该做的。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "auto"
-        },
-        "p2": {
-          "advance": "input"
-        },
-        "p2-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:millennium_game_crisis_intro",
@@ -2020,7 +1680,6 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "narration",
             "text": "—— 千禧年学院 · 游戏开发部 ——"
@@ -2032,17 +1691,15 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "老师！游戏引擎又出 bug 了！发行日期就在明天！",
-            "speaker": "桃依"
+            "speaker": "base:npc:momoi"
           }
         },
         {
           "id": "p2-button",
           "type": "click",
-          "stageId": "p2",
           "interaction": {
             "kind": "button",
             "text": "冷静一下，桃依。"
@@ -2051,11 +1708,10 @@
         {
           "id": "p2-button-response",
           "type": "talklet",
-          "stageId": "p2-response",
           "content": {
             "kind": "talk",
             "text": "冷静一下，桃依。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -2064,11 +1720,10 @@
         {
           "id": "p3-body",
           "type": "talklet",
-          "stageId": "p3",
           "content": {
             "kind": "talk",
             "text": "姐姐说她自己能搞定，但已经连续调试 12 个小时了……",
-            "speaker": "美依"
+            "speaker": "base:npc:midori"
           }
         },
         {
@@ -2082,17 +1737,15 @@
         {
           "id": "p4-body",
           "type": "talklet",
-          "stageId": "p4",
           "content": {
             "kind": "talk",
             "text": "好，我来想办法。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           }
         },
         {
           "id": "p4-choice",
           "type": "click",
-          "stageId": "p4",
           "interaction": {
             "kind": "choice",
             "options": [
@@ -2161,24 +1814,7 @@
             "storyId": "base:story:millennium_game_crisis_bribe"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "auto"
-        },
-        "p2": {
-          "advance": "input"
-        },
-        "p3": {
-          "advance": "auto"
-        },
-        "p4": {
-          "advance": "input"
-        },
-        "p2-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:millennium_game_crisis_whisper",
@@ -2192,11 +1828,10 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "（小声）其实姐姐昨天偷偷哭了一场……她压力很大的。",
-            "speaker": "美依"
+            "speaker": "base:npc:midori"
           },
           "presentation": {
             "avatarMode": "hide"
@@ -2205,25 +1840,16 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "（小声）别说出去啊老师！这是我们开发部的秘密！",
-            "speaker": "桃依"
+            "speaker": "base:npc:momoi"
           },
           "presentation": {
             "avatarMode": "hide"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "auto"
-        },
-        "p2": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:millennium_game_dev",
@@ -2237,17 +1863,15 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "姐姐，游戏引擎又崩溃了。不过别担心，数据都自动备份了。",
-            "speaker": "美依"
+            "speaker": "base:npc:midori"
           }
         },
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "需要帮忙调试吗？"
@@ -2270,25 +1894,16 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "需要帮忙调试吗？",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p1-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:millennium_hack",
@@ -2302,17 +1917,15 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "嘿嘿，我发现了一个系统漏洞……不过老师放心，我只是用那个算力挖了一些信用点！",
-            "speaker": "小雪"
+            "speaker": "base:npc:yuzu"
           }
         },
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "记得报告给乃爱。"
@@ -2335,25 +1948,16 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "记得报告给乃爱。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p1-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:millennium_server",
@@ -2367,17 +1971,15 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "服务器机房的利用率已经达到了 94%。按照这个趋势，我们需要在下个月申请扩容预算。",
-            "speaker": "乃爱"
+            "speaker": "base:npc:noa"
           }
         },
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "让优香批一下。"
@@ -2400,25 +2002,16 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "让优香批一下。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p1-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:millennium_welcome",
@@ -2432,7 +2025,6 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "narration",
             "text": "—— 千禧年学院 · 研究楼 ——"
@@ -2444,17 +2036,15 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "老师，欢迎来到千禧年学院。我是财务担当早濑优香，这边是研究楼的数据分析站。",
-            "speaker": "优香"
+            "speaker": "base:variant:yuuka"
           }
         },
         {
           "id": "p2-button",
           "type": "click",
-          "stageId": "p2",
           "interaction": {
             "kind": "button",
             "text": "效率很高，不愧是千禧年。"
@@ -2463,11 +2053,10 @@
         {
           "id": "p2-button-response",
           "type": "talklet",
-          "stageId": "p2-response",
           "content": {
             "kind": "talk",
             "text": "效率很高，不愧是千禧年。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -2476,7 +2065,6 @@
         {
           "id": "p3-body",
           "type": "talklet",
-          "stageId": "p3",
           "content": {
             "kind": "narration",
             "text": "* 优香翻开预算表，投影屏上跳出一串数据。*"
@@ -2488,17 +2076,15 @@
         {
           "id": "p4-body",
           "type": "talklet",
-          "stageId": "p4",
           "content": {
             "kind": "talk",
             "text": "根据优香前辈的预算表，实验室的信用点产出效率还有 12% 的优化空间。",
-            "speaker": "乃爱"
+            "speaker": "base:npc:noa"
           }
         },
         {
           "id": "p4-choice",
           "type": "click",
-          "stageId": "p4",
           "interaction": {
             "kind": "choice",
             "options": [
@@ -2552,11 +2138,10 @@
         {
           "id": "p5-body",
           "type": "talklet",
-          "stageId": "p5",
           "content": {
             "kind": "talk",
             "text": "老师老师！我们的游戏马上就要完成了！啊，不过在这之前得先把信用点赚够……",
-            "speaker": "桃依"
+            "speaker": "base:npc:momoi"
           }
         },
         {
@@ -2578,27 +2163,7 @@
             ]
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "auto"
-        },
-        "p2": {
-          "advance": "input"
-        },
-        "p3": {
-          "advance": "auto"
-        },
-        "p4": {
-          "advance": "input"
-        },
-        "p5": {
-          "advance": "auto"
-        },
-        "p2-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:run_chain_1",
@@ -2612,7 +2177,6 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "narration",
             "text": "—— 深夜 · 夏莱走廊 ——"
@@ -2624,17 +2188,15 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "老师，这么晚了还不休息吗？走廊里的灯已经调暗了。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p2-button",
           "type": "click",
-          "stageId": "p2",
           "interaction": {
             "kind": "button",
             "text": "我想再巡视一圈。"
@@ -2643,11 +2205,10 @@
         {
           "id": "p2-button-response",
           "type": "talklet",
-          "stageId": "p2-response",
           "content": {
             "kind": "talk",
             "text": "我想再巡视一圈。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -2656,17 +2217,15 @@
         {
           "id": "p3-body",
           "type": "talklet",
-          "stageId": "p3",
           "content": {
             "kind": "talk",
             "text": "那我和你一起去。两人走比一个人安全。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p3-button",
           "type": "click",
-          "stageId": "p3",
           "interaction": {
             "kind": "button",
             "text": "走吧，阿罗娜。"
@@ -2689,34 +2248,16 @@
         {
           "id": "p3-button-response",
           "type": "talklet",
-          "stageId": "p3-response",
           "content": {
             "kind": "talk",
             "text": "走吧，阿罗娜。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "auto"
-        },
-        "p2": {
-          "advance": "input"
-        },
-        "p3": {
-          "advance": "input"
-        },
-        "p3-response": {
-          "advance": "auto"
-        },
-        "p2-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:run_chain_2",
@@ -2730,17 +2271,15 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "档案室的门开着。我记得下班前明明锁好了的……",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "进去看看。"
@@ -2749,11 +2288,10 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "进去看看。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -2762,17 +2300,15 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "啊，只是窗户没关好，风吹开了门。吓我一跳呢。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p2-button",
           "type": "click",
-          "stageId": "p2",
           "interaction": {
             "kind": "button",
             "text": "虚惊一场。关好窗户吧。"
@@ -2795,31 +2331,16 @@
         {
           "id": "p2-button-response",
           "type": "talklet",
-          "stageId": "p2-response",
           "content": {
             "kind": "talk",
             "text": "虚惊一场。关好窗户吧。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p2": {
-          "advance": "input"
-        },
-        "p2-response": {
-          "advance": "auto"
-        },
-        "p1-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:run_chain_3",
@@ -2833,17 +2354,15 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "天快亮了。老师，巡逻结束了，一切都正常。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "辛苦了，阿罗娜。"
@@ -2852,11 +2371,10 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "辛苦了，阿罗娜。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -2865,17 +2383,15 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "老师才辛苦了。明天也请多多指教。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p2-button",
           "type": "click",
-          "stageId": "p2",
           "interaction": {
             "kind": "button",
             "text": "晚安（早安），阿罗娜。"
@@ -2903,31 +2419,16 @@
         {
           "id": "p2-button-response",
           "type": "talklet",
-          "stageId": "p2-response",
           "content": {
             "kind": "talk",
             "text": "晚安（早安），阿罗娜。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p2": {
-          "advance": "input"
-        },
-        "p2-response": {
-          "advance": "auto"
-        },
-        "p1-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:schale_archive",
@@ -2941,17 +2442,15 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "资料室的卷宗堆得比我还高了。老师，也许该归档一下？",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "明天再说吧。"
@@ -2974,25 +2473,16 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "明天再说吧。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p1-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:schale_briefing",
@@ -3006,7 +2496,6 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "narration",
             "text": "· 例行设备简报 ·"
@@ -3018,17 +2507,15 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "设备状态稳定。今天也会按统一 Tick 继续工作。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p2-button",
           "type": "click",
-          "stageId": "p2",
           "interaction": {
             "kind": "button",
             "text": "了解，阿罗娜。"
@@ -3051,28 +2538,16 @@
         {
           "id": "p2-button-response",
           "type": "talklet",
-          "stageId": "p2-response",
           "content": {
             "kind": "talk",
             "text": "了解，阿罗娜。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "auto"
-        },
-        "p2": {
-          "advance": "input"
-        },
-        "p2-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:schale_flow_show",
@@ -3086,7 +2561,6 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "narration",
             "text": "—— 夏莱 · 流剧场 ——"
@@ -3116,7 +2590,6 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "narration",
             "text": "舞台灯光亮起，演出文本浮现在聊天窗格上。"
@@ -3128,17 +2601,15 @@
         {
           "id": "p3-body",
           "type": "talklet",
-          "stageId": "p3",
           "content": {
             "kind": "talk",
             "text": "老师，这是「可定位的演出专用文本」。每个都带临时 id，可以单独擦除。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p3-button",
           "type": "click",
-          "stageId": "p3",
           "interaction": {
             "kind": "button",
             "text": "我看到了，位置很精准。"
@@ -3165,11 +2636,10 @@
         {
           "id": "p3-button-response",
           "type": "talklet",
-          "stageId": "p3-response",
           "content": {
             "kind": "talk",
             "text": "我看到了，位置很精准。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -3178,17 +2648,15 @@
         {
           "id": "p4-body",
           "type": "talklet",
-          "stageId": "p4",
           "content": {
             "kind": "talk",
             "text": "演出文本还能设置字型、颜色、背景、字号。你看这条衬线金字，无背景的注释。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p4-button",
           "type": "click",
-          "stageId": "p4",
           "interaction": {
             "kind": "button",
             "text": "很雅致。"
@@ -3266,11 +2734,10 @@
         {
           "id": "p4-button-response",
           "type": "talklet",
-          "stageId": "p4-response",
           "content": {
             "kind": "talk",
             "text": "很雅致。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -3279,17 +2746,15 @@
         {
           "id": "p5-body",
           "type": "talklet",
-          "stageId": "p5",
           "content": {
             "kind": "talk",
             "text": "旁白还能自由换行：多行文本会按原文断行显示。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p5-button",
           "type": "click",
-          "stageId": "p5",
           "interaction": {
             "kind": "button",
             "text": "一目了然。"
@@ -3322,11 +2787,10 @@
         {
           "id": "p5-button-response",
           "type": "talklet",
-          "stageId": "p5-response",
           "content": {
             "kind": "talk",
             "text": "一目了然。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -3335,17 +2799,15 @@
         {
           "id": "p6-body",
           "type": "talklet",
-          "stageId": "p6",
           "content": {
             "kind": "talk",
             "text": "比如这条在右下角的提示，稍后我会用它的 id 单独擦掉。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p6-button",
           "type": "click",
-          "stageId": "p6",
           "interaction": {
             "kind": "button",
             "text": "好，期待你的操作。"
@@ -3372,11 +2834,10 @@
         {
           "id": "p6-button-response",
           "type": "talklet",
-          "stageId": "p6-response",
           "content": {
             "kind": "talk",
             "text": "好，期待你的操作。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -3385,7 +2846,6 @@
         {
           "id": "p7-body",
           "type": "talklet",
-          "stageId": "p7",
           "content": {
             "kind": "narration",
             "text": "阿罗娜挥了挥手，右下角那条提示消失了，其余文本仍在。"
@@ -3408,17 +2868,15 @@
         {
           "id": "p8-body",
           "type": "talklet",
-          "stageId": "p8",
           "content": {
             "kind": "talk",
             "text": "接下来是全剧场清场。舞台上下的聊天内容都会被清空。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p8-button",
           "type": "click",
-          "stageId": "p8",
           "interaction": {
             "kind": "button",
             "text": "见证一下。"
@@ -3437,11 +2895,10 @@
         {
           "id": "p8-button-response",
           "type": "talklet",
-          "stageId": "p8-response",
           "content": {
             "kind": "talk",
             "text": "见证一下。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -3450,7 +2907,6 @@
         {
           "id": "p9-body",
           "type": "talklet",
-          "stageId": "p9",
           "content": {
             "kind": "narration",
             "text": "—— 第二幕 · 清场之后 ——"
@@ -3462,17 +2918,15 @@
         {
           "id": "p10-body",
           "type": "talklet",
-          "stageId": "p10",
           "content": {
             "kind": "talk",
             "text": "清场后只剩新写的文本。这就是「清理流」的用法。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p10-button",
           "type": "click",
-          "stageId": "p10",
           "interaction": {
             "kind": "button",
             "text": "比想象中干净利落。"
@@ -3499,11 +2953,10 @@
         {
           "id": "p10-button-response",
           "type": "talklet",
-          "stageId": "p10-response",
           "content": {
             "kind": "talk",
             "text": "比想象中干净利落。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -3512,17 +2965,15 @@
         {
           "id": "p11-body",
           "type": "talklet",
-          "stageId": "p11",
           "content": {
             "kind": "talk",
             "text": "还可以把一段完整的对话直接「贴」到窗格上，复用它的气泡样式。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p11-button",
           "type": "click",
-          "stageId": "p11",
           "interaction": {
             "kind": "button",
             "text": "连头像和名字都有。"
@@ -3544,7 +2995,7 @@
                 "content": {
                   "kind": "talk",
                   "text": "定位气泡：这是被贴到窗格左下角的完整对话。",
-                  "speaker": "阿罗娜"
+                  "speaker": "base:variant:arona"
                 },
                 "presentation": {
                   "side": "left"
@@ -3556,11 +3007,10 @@
         {
           "id": "p11-button-response",
           "type": "talklet",
-          "stageId": "p11-response",
           "content": {
             "kind": "talk",
             "text": "连头像和名字都有。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -3569,17 +3019,15 @@
         {
           "id": "p12-body",
           "type": "talklet",
-          "stageId": "p12",
           "content": {
             "kind": "talk",
             "text": "羁绊入口卡片也能这样定位。试试点它？",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p12-button",
           "type": "click",
-          "stageId": "p12",
           "interaction": {
             "kind": "button",
             "text": "我来点。"
@@ -3615,11 +3063,10 @@
         {
           "id": "p12-button-response",
           "type": "talklet",
-          "stageId": "p12-response",
           "content": {
             "kind": "talk",
             "text": "我来点。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -3628,17 +3075,15 @@
         {
           "id": "p13-body",
           "type": "talklet",
-          "stageId": "p13",
           "content": {
             "kind": "talk",
             "text": "以上就是流剧场预演的全部内容。演出文本清场，谢幕。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p13-button",
           "type": "click",
-          "stageId": "p13",
           "interaction": {
             "kind": "button",
             "text": "辛苦了。"
@@ -3657,85 +3102,16 @@
         {
           "id": "p13-button-response",
           "type": "talklet",
-          "stageId": "p13-response",
           "content": {
             "kind": "talk",
             "text": "辛苦了。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "auto"
-        },
-        "p2": {
-          "advance": "auto"
-        },
-        "p3": {
-          "advance": "input"
-        },
-        "p4": {
-          "advance": "input"
-        },
-        "p5": {
-          "advance": "input"
-        },
-        "p6": {
-          "advance": "input"
-        },
-        "p7": {
-          "advance": "auto"
-        },
-        "p8": {
-          "advance": "input"
-        },
-        "p9": {
-          "advance": "auto"
-        },
-        "p10": {
-          "advance": "input"
-        },
-        "p11": {
-          "advance": "input"
-        },
-        "p12": {
-          "advance": "input"
-        },
-        "p13": {
-          "advance": "input"
-        },
-        "p13-response": {
-          "advance": "auto"
-        },
-        "p12-response": {
-          "advance": "auto"
-        },
-        "p11-response": {
-          "advance": "auto"
-        },
-        "p10-response": {
-          "advance": "auto"
-        },
-        "p8-response": {
-          "advance": "auto"
-        },
-        "p6-response": {
-          "advance": "auto"
-        },
-        "p5-response": {
-          "advance": "auto"
-        },
-        "p4-response": {
-          "advance": "auto"
-        },
-        "p3-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:schale_night",
@@ -3749,17 +3125,15 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "老师，都这个时间了还不休息吗？……好吧，那我把台灯调暗一点。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "再十分钟就好。"
@@ -3782,25 +3156,16 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "再十分钟就好。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p1-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:schale_planner",
@@ -3814,17 +3179,15 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "老师，明天的日程已经排好了……虽然您八成会全部推迟。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "说得这么直白真的好吗。"
@@ -3847,11 +3210,10 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "说得这么直白真的好吗。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -3860,17 +3222,15 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "那就把最难的报告安排在深夜时段吧——反正您那个时候反而很有精神！",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p2-button",
           "type": "click",
-          "stageId": "p2",
           "interaction": {
             "kind": "button",
             "text": "那就这么定了。"
@@ -3898,31 +3258,16 @@
         {
           "id": "p2-button-response",
           "type": "talklet",
-          "stageId": "p2-response",
           "content": {
             "kind": "talk",
             "text": "那就这么定了。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p2": {
-          "advance": "input"
-        },
-        "p2-response": {
-          "advance": "auto"
-        },
-        "p1-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:schale_printer",
@@ -3936,17 +3281,15 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "信用点制造机又卡纸了……不过它其实只是在用这种方式抗议加班。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "让它休息一下吧。"
@@ -3969,25 +3312,16 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "让它休息一下吧。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p1-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:schale_sunset",
@@ -4001,17 +3335,15 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "太阳要下山了。夏莱的窗户正好能看见整片晚霞。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "很适合停下来看看。"
@@ -4034,25 +3366,16 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "很适合停下来看看。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p1-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:schale_tea",
@@ -4066,17 +3389,15 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "老师，杯子里只剩下一层茶渍了。要不要我准备一些新茶？",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "那就麻烦你了。"
@@ -4099,25 +3420,16 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "那就麻烦你了。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p1-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:schale_theme_lite_finish",
@@ -4131,7 +3443,6 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "narration",
             "text": "—— goto 分支：直接收束 ——"
@@ -4172,17 +3483,15 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "goto 分支会直接结束原 Story 的剩余页面。请检查主题清理仍然走统一的 execution disposal。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p2-button",
           "type": "click",
-          "stageId": "p2",
           "interaction": {
             "kind": "button",
             "text": "确认收束。"
@@ -4191,28 +3500,16 @@
         {
           "id": "p2-button-response",
           "type": "talklet",
-          "stageId": "p2-response",
           "content": {
             "kind": "talk",
             "text": "确认收束。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "auto"
-        },
-        "p2": {
-          "advance": "input"
-        },
-        "p2-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:schale_theme_lite_insert",
@@ -4226,7 +3523,6 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "narration",
             "text": "—— 插入支线：局部 Host / Region 检查 ——"
@@ -4260,17 +3556,15 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "这是 insert 子剧情。深色临时主题只属于当前演出上下文，返回主线时应由剩余层重新解析。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p2-button",
           "type": "click",
-          "stageId": "p2",
           "interaction": {
             "kind": "button",
             "text": "继续观察。"
@@ -4279,11 +3573,10 @@
         {
           "id": "p2-button-response",
           "type": "talklet",
-          "stageId": "p2-response",
           "content": {
             "kind": "talk",
             "text": "继续观察。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -4292,7 +3585,6 @@
         {
           "id": "p3-body",
           "type": "talklet",
-          "stageId": "p3",
           "content": {
             "kind": "narration",
             "text": "插入支线结束，返回主线。"
@@ -4301,21 +3593,7 @@
             "align": "center"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "auto"
-        },
-        "p2": {
-          "advance": "input"
-        },
-        "p3": {
-          "advance": "auto"
-        },
-        "p2-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:schale_theme_lite_test",
@@ -4329,7 +3607,6 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "narration",
             "text": "—— 夏莱主厅 · 主题演出压力测试 ——"
@@ -4409,17 +3686,15 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "老师，欢迎来到主题演出压力测试。当前先覆盖夏莱主厅的全屏背景、聊天气泡和状态色。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p2-button",
           "type": "click",
-          "stageId": "p2",
           "interaction": {
             "kind": "button",
             "text": "开始测试。"
@@ -4428,11 +3703,10 @@
         {
           "id": "p2-button-response",
           "type": "talklet",
-          "stageId": "p2-response",
           "content": {
             "kind": "talk",
             "text": "开始测试。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -4441,7 +3715,6 @@
         {
           "id": "p3-body",
           "type": "talklet",
-          "stageId": "p3",
           "content": {
             "kind": "narration",
             "text": "场景一：基础覆盖。主题临时层应高于主厅默认主题。"
@@ -4453,17 +3726,15 @@
         {
           "id": "p4-body",
           "type": "talklet",
-          "stageId": "p4",
           "content": {
             "kind": "talk",
             "text": "这一页会再次写入同一个剧情主题槽，检查重复设定是否完整重写，而不是偷偷叠加旧值。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p4-button",
           "type": "click",
-          "stageId": "p4",
           "interaction": {
             "kind": "button",
             "text": "继续。"
@@ -4493,11 +3764,10 @@
         {
           "id": "p4-button-response",
           "type": "talklet",
-          "stageId": "p4-response",
           "content": {
             "kind": "talk",
             "text": "继续。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -4506,7 +3776,6 @@
         {
           "id": "p5-work",
           "type": "click",
-          "stageId": "p5",
           "interaction": {
             "kind": "button",
             "text": "场景二：多击页面。用于观察主题覆盖期间的进度条、按钮 active 与禁用态。",
@@ -4519,7 +3788,6 @@
         {
           "id": "p5-confirm-click",
           "type": "click",
-          "stageId": "p5-confirm",
           "interaction": {
             "kind": "button",
             "text": "场景二：多击页面。用于观察主题覆盖期间的进度条、按钮 active 与禁用态。"
@@ -4528,7 +3796,6 @@
         {
           "id": "p6-body",
           "type": "talklet",
-          "stageId": "p6",
           "content": {
             "kind": "narration",
             "text": "隐藏的配置页也完成了。它只推进演出，不应该改变跳转链和主题 Owner。"
@@ -4564,17 +3831,15 @@
         {
           "id": "p7-body",
           "type": "talklet",
-          "stageId": "p7",
           "content": {
             "kind": "talk",
             "text": "现在测试范围裁定：你想把临时主题送进哪条演出分支？",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           }
         },
         {
           "id": "p7-choice",
           "type": "click",
-          "stageId": "p7",
           "interaction": {
             "kind": "choice",
             "options": [
@@ -4646,17 +3911,15 @@
         {
           "id": "p8-body",
           "type": "talklet",
-          "stageId": "p8",
           "content": {
             "kind": "talk",
             "text": "插入返回或 goto 转移都不应重置主题计时；回到这里后我们继续验证剩余层的恢复。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p8-button",
           "type": "click",
-          "stageId": "p8",
           "interaction": {
             "kind": "button",
             "text": "我记下了。"
@@ -4689,11 +3952,10 @@
         {
           "id": "p8-button-response",
           "type": "talklet",
-          "stageId": "p8-response",
           "content": {
             "kind": "talk",
             "text": "我记下了。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -4702,7 +3964,6 @@
         {
           "id": "p9-body",
           "type": "talklet",
-          "stageId": "p9",
           "content": {
             "kind": "narration",
             "text": "场景三：覆盖层撤回后的恢复。主厅默认主题、区域主题与仍有效的演出层应重新解析。"
@@ -4714,17 +3975,15 @@
         {
           "id": "p10-body",
           "type": "talklet",
-          "stageId": "p10",
           "content": {
             "kind": "talk",
             "text": "最后清理演出专用文本。主题结果应该只剩夏莱主厅自己的声明，不写入玩家主题槽。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p10-button",
           "type": "click",
-          "stageId": "p10",
           "interaction": {
             "kind": "button",
             "text": "测试完成。"
@@ -4765,64 +4024,16 @@
         {
           "id": "p10-button-response",
           "type": "talklet",
-          "stageId": "p10-response",
           "content": {
             "kind": "talk",
             "text": "测试完成。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "auto"
-        },
-        "p2": {
-          "advance": "input"
-        },
-        "p3": {
-          "advance": "auto"
-        },
-        "p4": {
-          "advance": "input"
-        },
-        "p5": {
-          "advance": "input"
-        },
-        "p5-confirm": {
-          "advance": "input"
-        },
-        "p6": {
-          "advance": "auto"
-        },
-        "p7": {
-          "advance": "input"
-        },
-        "p8": {
-          "advance": "input"
-        },
-        "p9": {
-          "advance": "auto"
-        },
-        "p10": {
-          "advance": "input"
-        },
-        "p10-response": {
-          "advance": "auto"
-        },
-        "p8-response": {
-          "advance": "auto"
-        },
-        "p4-response": {
-          "advance": "auto"
-        },
-        "p2-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:schale_vending",
@@ -4836,17 +4047,15 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "走廊尽头的自动贩卖机，第三排的咖啡罐……其实是装了能量饮料的伪装版。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "谁干的？"
@@ -4869,25 +4078,16 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "谁干的？",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p1-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:schale_welcome",
@@ -4901,7 +4101,6 @@
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "narration",
             "text": "—— 夏莱办公室 · 清晨 ——"
@@ -4913,17 +4112,15 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "欢迎回来，老师。夏莱的设备已经准备好了。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
           "id": "p2-button",
           "type": "click",
-          "stageId": "p2",
           "interaction": {
             "kind": "button",
             "text": "设备准备完毕，可以开始调度。"
@@ -4932,17 +4129,15 @@
         {
           "id": "p3-body",
           "type": "talklet",
-          "stageId": "p3",
           "content": {
             "kind": "talk",
             "text": "那就先把这里运转起来吧。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           }
         },
         {
           "id": "p4-work",
           "type": "click",
-          "stageId": "p4",
           "interaction": {
             "kind": "button",
             "text": "Arona检查了一下......。",
@@ -4955,7 +4150,6 @@
         {
           "id": "p4-confirm-click",
           "type": "click",
-          "stageId": "p4-confirm",
           "interaction": {
             "kind": "button",
             "text": "Arona检查了一下......。"
@@ -4964,7 +4158,6 @@
         {
           "id": "p5-body",
           "type": "talklet",
-          "stageId": "p5",
           "content": {
             "kind": "narration",
             "text": "* 阿罗娜在平板上划出设备清单，一项项核对。*"
@@ -4976,17 +4169,15 @@
         {
           "id": "p6-body",
           "type": "talklet",
-          "stageId": "p6",
           "content": {
             "kind": "talk",
             "text": "清单确认完毕，可以开始调度了。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           }
         },
         {
           "id": "p6-choice",
           "type": "click",
-          "stageId": "p6",
           "interaction": {
             "kind": "choice",
             "options": [
@@ -5040,11 +4231,10 @@
         {
           "id": "p7-body",
           "type": "talklet",
-          "stageId": "p7",
           "content": {
             "kind": "talk",
             "text": "好的。设备会在每个 Tick 自动结算，资源足够后就能继续升级。",
-            "speaker": "阿罗娜"
+            "speaker": "base:variant:arona"
           }
         },
         {
@@ -5071,33 +4261,7 @@
             ]
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "auto"
-        },
-        "p2": {
-          "advance": "input"
-        },
-        "p3": {
-          "advance": "auto"
-        },
-        "p4": {
-          "advance": "input"
-        },
-        "p4-confirm": {
-          "advance": "input"
-        },
-        "p5": {
-          "advance": "auto"
-        },
-        "p6": {
-          "advance": "input"
-        },
-        "p7": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:serika_side_1",
@@ -5105,23 +4269,21 @@
       "initId": "base:init:abydos",
       "startContext": {
         "type": "chara",
-        "characterId": "Serika"
+        "characterId": "base:variant:serika"
       },
       "nodes": [
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "老师……其实我最近在便利店遇到了一点麻烦。有个顾客总是说我的找零不对。",
-            "speaker": "芹香"
+            "speaker": "base:variant:serika"
           }
         },
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "怎么回事？"
@@ -5130,11 +4292,10 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "怎么回事？",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -5143,17 +4304,15 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "我也不确定是不是自己的问题……但店长已经开始注意到了。",
-            "speaker": "芹香"
+            "speaker": "base:variant:serika"
           }
         },
         {
           "id": "p2-button",
           "type": "click",
-          "stageId": "p2",
           "interaction": {
             "kind": "button",
             "text": "我会帮你查清楚的。"
@@ -5162,11 +4321,10 @@
         {
           "id": "p2-button-response",
           "type": "talklet",
-          "stageId": "p2-response",
           "content": {
             "kind": "talk",
             "text": "我会帮你查清楚的。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -5175,7 +4333,6 @@
         {
           "id": "p3-body",
           "type": "talklet",
-          "stageId": "p3",
           "content": {
             "kind": "narration",
             "text": "* 你翻开收银记录，一条条核对当晚的找零流水。*"
@@ -5187,7 +4344,6 @@
         {
           "id": "p4-work",
           "type": "click",
-          "stageId": "p4",
           "interaction": {
             "kind": "button",
             "text": "（调查中……）",
@@ -5200,7 +4356,6 @@
         {
           "id": "p4-confirm-click",
           "type": "click",
-          "stageId": "p4-confirm",
           "interaction": {
             "kind": "button",
             "text": "（调查中……）"
@@ -5220,30 +4375,7 @@
             ]
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p2": {
-          "advance": "input"
-        },
-        "p3": {
-          "advance": "auto"
-        },
-        "p4": {
-          "advance": "input"
-        },
-        "p4-confirm": {
-          "advance": "input"
-        },
-        "p2-response": {
-          "advance": "auto"
-        },
-        "p1-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:serika_side_2",
@@ -5251,23 +4383,21 @@
       "initId": "base:init:abydos",
       "startContext": {
         "type": "chara",
-        "characterId": "Serika"
+        "characterId": "base:variant:serika"
       },
       "nodes": [
         {
           "id": "p1-body",
           "type": "talklet",
-          "stageId": "p1",
           "content": {
             "kind": "talk",
             "text": "芹香，我查过了——那个顾客在好几家便利店都投诉过找零问题，是惯犯了。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           }
         },
         {
           "id": "p1-button",
           "type": "click",
-          "stageId": "p1",
           "interaction": {
             "kind": "button",
             "text": "真的吗？"
@@ -5276,11 +4406,10 @@
         {
           "id": "p1-button-response",
           "type": "talklet",
-          "stageId": "p1-response",
           "content": {
             "kind": "talk",
             "text": "真的吗？",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
@@ -5289,17 +4418,15 @@
         {
           "id": "p2-body",
           "type": "talklet",
-          "stageId": "p2",
           "content": {
             "kind": "talk",
             "text": "原来不是我的错……太好了。谢谢老师专门去调查！",
-            "speaker": "芹香"
+            "speaker": "base:variant:serika"
           }
         },
         {
           "id": "p2-button",
           "type": "click",
-          "stageId": "p2",
           "interaction": {
             "kind": "button",
             "text": "不用谢，这是老师应该做的。"
@@ -5327,31 +4454,16 @@
         {
           "id": "p2-button-response",
           "type": "talklet",
-          "stageId": "p2-response",
           "content": {
             "kind": "talk",
             "text": "不用谢，这是老师应该做的。",
-            "speaker": "老师"
+            "speaker": "base:npc:teacher"
           },
           "presentation": {
             "side": "right"
           }
         }
-      ],
-      "stages": {
-        "p1": {
-          "advance": "input"
-        },
-        "p2": {
-          "advance": "input"
-        },
-        "p2-response": {
-          "advance": "auto"
-        },
-        "p1-response": {
-          "advance": "auto"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:shiroko_drink",
@@ -5365,7 +4477,6 @@
         {
           "id": "arrival",
           "type": "talklet",
-          "stageId": "main",
           "content": {
             "kind": "narration",
             "text": "夏莱主厅。白子把两瓶饮料并排放在地图旁边。"
@@ -5374,7 +4485,6 @@
         {
           "id": "choice",
           "type": "click",
-          "stageId": "main",
           "interaction": {
             "kind": "choice",
             "options": [
@@ -5398,41 +4508,33 @@
         {
           "id": "coffee",
           "type": "talklet",
-          "stageId": "main",
           "requiresFlag": "shiroko-drink-coffee",
           "content": {
             "kind": "talk",
-            "speaker": "白子",
+            "speaker": "base:variant:shiroko",
             "text": "嗯，热咖啡。慢慢喝，我陪老师一起看地图。"
           }
         },
         {
           "id": "juice",
           "type": "talklet",
-          "stageId": "main",
           "requiresFlag": "shiroko-drink-juice",
           "content": {
             "kind": "talk",
-            "speaker": "白子",
+            "speaker": "base:variant:shiroko",
             "text": "嗯，冰果汁。骑行回来喝，也一定很舒服。"
           }
         },
         {
           "id": "goodbye",
           "type": "talklet",
-          "stageId": "main",
           "content": {
             "kind": "talk",
-            "speaker": "白子",
+            "speaker": "base:variant:shiroko",
             "text": "今天先准备到这里。回通讯录找我吧，我还有话想跟老师说。"
           }
         }
-      ],
-      "stages": {
-        "main": {
-          "advance": "input"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:shiroko_drink_invite",
@@ -5440,23 +4542,21 @@
       "initId": "base:init:schale_office",
       "startContext": {
         "type": "chara",
-        "characterId": "Shiroko"
+        "characterId": "base:variant:shiroko"
       },
       "nodes": [
         {
           "id": "invitation",
           "type": "talklet",
-          "stageId": "main",
           "content": {
             "kind": "talk",
-            "speaker": "白子",
+            "speaker": "base:variant:shiroko",
             "text": "老师，骑行路线已经画好了。出发前，来夏莱主厅一起选饮料吧。"
           }
         },
         {
           "id": "kizuna",
           "type": "click",
-          "stageId": "main",
           "interaction": {
             "kind": "entryCard",
             "card": {
@@ -5478,41 +4578,33 @@
         {
           "id": "return-coffee",
           "type": "talklet",
-          "stageId": "main",
           "requiresFlag": "shiroko-drink-coffee",
           "content": {
             "kind": "talk",
-            "speaker": "白子",
+            "speaker": "base:variant:shiroko",
             "text": "老师，刚才选的咖啡，我记住了。下次见面也给你准备热的。"
           }
         },
         {
           "id": "return-juice",
           "type": "talklet",
-          "stageId": "main",
           "requiresFlag": "shiroko-drink-juice",
           "content": {
             "kind": "talk",
-            "speaker": "白子",
+            "speaker": "base:variant:shiroko",
             "text": "老师，刚才选的果汁，我记住了。下次骑行也带上冰凉的。"
           }
         },
         {
           "id": "end",
           "type": "talklet",
-          "stageId": "main",
           "content": {
             "kind": "talk",
-            "speaker": "白子",
+            "speaker": "base:variant:shiroko",
             "text": "嗯。下一次见面的地方，我也想好了。等会儿再告诉老师。"
           }
         }
-      ],
-      "stages": {
-        "main": {
-          "advance": "input"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:shiroko_rooftop",
@@ -5526,7 +4618,6 @@
         {
           "id": "arrival",
           "type": "talklet",
-          "stageId": "main",
           "content": {
             "kind": "narration",
             "text": "夏莱天台。白子倚着栏杆，手里拿着相机和一张空白路线图。"
@@ -5535,7 +4626,6 @@
         {
           "id": "choice",
           "type": "click",
-          "stageId": "main",
           "interaction": {
             "kind": "choice",
             "options": [
@@ -5559,41 +4649,33 @@
         {
           "id": "photo",
           "type": "talklet",
-          "stageId": "main",
           "requiresFlag": "shiroko-rooftop-photo",
           "content": {
             "kind": "talk",
-            "speaker": "白子",
+            "speaker": "base:variant:shiroko",
             "text": "老师，再靠近一点。嗯……这张照片，我会好好保存。"
           }
         },
         {
           "id": "route",
           "type": "talklet",
-          "stageId": "main",
           "requiresFlag": "shiroko-rooftop-route",
           "content": {
             "kind": "talk",
-            "speaker": "白子",
+            "speaker": "base:variant:shiroko",
             "text": "从这里看过去，沿河那条路很适合骑行。老师标的休息点，我也记下了。"
           }
         },
         {
           "id": "goodbye",
           "type": "talklet",
-          "stageId": "main",
           "content": {
             "kind": "talk",
-            "speaker": "白子",
+            "speaker": "base:variant:shiroko",
             "text": "风有点凉，先回去吧。回通讯录找我，我再把今天的事告诉老师。"
           }
         }
-      ],
-      "stages": {
-        "main": {
-          "advance": "input"
-        }
-      }
+      ]
     },
     {
       "id": "base:story:shiroko_rooftop_invite",
@@ -5601,23 +4683,21 @@
       "initId": "base:init:schale_office",
       "startContext": {
         "type": "chara",
-        "characterId": "Shiroko"
+        "characterId": "base:variant:shiroko"
       },
       "nodes": [
         {
           "id": "invitation",
           "type": "talklet",
-          "stageId": "main",
           "content": {
             "kind": "talk",
-            "speaker": "白子",
+            "speaker": "base:variant:shiroko",
             "text": "老师，今天想换个地方。请到夏莱天台来，到了以后，在当地的故事入口找「白子 · 天台上的约定」。我会在那里等你。"
           }
         },
         {
           "id": "kizuna",
           "type": "click",
-          "stageId": "main",
           "interaction": {
             "kind": "entryCard",
             "card": {
@@ -5640,41 +4720,33 @@
         {
           "id": "return-photo",
           "type": "talklet",
-          "stageId": "main",
           "requiresFlag": "shiroko-rooftop-photo",
           "content": {
             "kind": "talk",
-            "speaker": "白子",
+            "speaker": "base:variant:shiroko",
             "text": "老师，天台的合照已经存好了。下次想拍一张骑行结束后的。"
           }
         },
         {
           "id": "return-route",
           "type": "talklet",
-          "stageId": "main",
           "requiresFlag": "shiroko-rooftop-route",
           "content": {
             "kind": "talk",
-            "speaker": "白子",
+            "speaker": "base:variant:shiroko",
             "text": "老师，一起记下的骑行路线已经收好了。下次就沿着它出发。"
           }
         },
         {
           "id": "end",
           "type": "talklet",
-          "stageId": "main",
           "content": {
             "kind": "talk",
-            "speaker": "白子",
+            "speaker": "base:variant:shiroko",
             "text": "今天的约定完成了。谢谢老师，愿意专程来见我。"
           }
         }
-      ],
-      "stages": {
-        "main": {
-          "advance": "input"
-        }
-      }
+      ]
     }
   ]
 }

@@ -334,19 +334,24 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
   scope.querySelectorAll<HTMLButtonElement>('[data-pack-create-editing]').forEach(button => {
     listen(button, 'click', () => {
       const sourceId = button.dataset.packCreateEditing;
+      const fromBase = button.hasAttribute('data-from-base');
       const create = host.createAuthorEditingPack?.bind(host) ?? host.createEditingPack?.bind(host);
       if (!sourceId || !create) return;
       const source = host.getPackCatalog?.().entries.find(entry => entry.id === sourceId);
       if (!source) return;
       let creating = false;
       const openVersionForm = (versionId = '', error = '') => {
+        const occupied = fromBase && host.getPackCatalog?.().entries.find(row =>
+          row.modName === 'base' && draftView().draftEnabledIds.includes(row.id));
+        const before = draftView();
         const dialog = openModal({
-          title: '复制为新编辑态',
+          title: fromBase ? '从源码新建编辑副本' : '复制为新编辑态',
           width: 440,
-          body: `<div class="pack-create-empty-form"><p>编辑态会成为独立记录。请为副本填写一个与来源不同的 Version。</p><label>新 Version<input data-pack-editing-version type="text" value="${escapeHtml(versionId)}" placeholder="例如 ${escapeHtml(source.version)}-dev" autocomplete="off" spellcheck="false"></label>${error ? `<p class="pack-form-error" role="alert">${escapeHtml(error)}</p>` : ''}</div>`,
-          footer: '<button class="modal-close">取消</button><button class="primary-button" data-modal-action="create-versioned-editing-pack">创建副本</button>',
+          body: `<div class="pack-create-empty-form"><p>${fromBase ? '使用本次启动载入的 Base 源码，保留原副本。应用草案前，游戏继续使用当前版本。' : '编辑态会成为独立记录。'}请为副本填写一个与来源不同的 Version。</p><label>新 Version<input data-pack-editing-version type="text" value="${escapeHtml(versionId)}" placeholder="例如 ${escapeHtml(source.version)}-dev" autocomplete="off" spellcheck="false"></label>${error ? `<p class="pack-form-error" role="alert">${escapeHtml(error)}</p>` : ''}</div>`,
+          footer: `<button class="modal-close">取消</button><button class="${occupied?'':'primary-button'}" data-modal-action="create-versioned-editing-pack">创建副本</button>${occupied ? '<button class="primary-button" data-modal-action="create-and-stage-base">创建并替换草案中的 Base</button>' : ''}`,
           onAction: async action => {
-            if (action !== 'create-versioned-editing-pack' || creating || !dialog.isConnected || !(ctrl.isPageCurrent??ctrl.isCurrent)()) return;
+            const stage = occupied && action === 'create-and-stage-base';
+            if ((!stage && action !== 'create-versioned-editing-pack') || creating || !dialog.isConnected || !(ctrl.isPageCurrent??ctrl.isCurrent)()) return;
             const nextVersion = document.querySelector<HTMLInputElement>('[data-pack-editing-version]')?.value.trim() ?? '';
             if (!nextVersion || /\s/.test(nextVersion)) {
               openVersionForm(nextVersion, '新 Version 不能为空且不能包含空白字符。');
@@ -357,11 +362,28 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
               return;
             }
             creating = true;
+            if (fromBase && host.getPackCatalog?.().entries.some(row => row.modName === 'base' && row.version === nextVersion)) {
+              creating = false;
+              openVersionForm(nextVersion, '此版本已存在，请为新副本填写其他版本。');
+              return;
+            }
             const result = await create(sourceId, nextVersion);
             creating = false;
             if (!dialog.isConnected || !(ctrl.isPageCurrent??ctrl.isCurrent)()) return;
             session.report({ ok: result.ok, message: result.message });
-            if (result.ok && result.packRecordId) setDatapackSelection(selection, result.packRecordId);
+            if (result.ok && result.packRecordId) {
+              setDatapackSelection(selection, result.packRecordId);
+              if (stage && occupied) {
+                const latest = host.getPackCatalog?.().entries ?? [];
+                // Creating the record itself updates the catalog revision. Only accept
+                // that addition if the entire existing selection and order survived.
+                const current = draftView();
+                const sameDraft = JSON.stringify(before.draftEnabledIds) === JSON.stringify(current.draftEnabledIds)
+                  && JSON.stringify(before.draftOrder) === JSON.stringify(current.draftOrder.filter(id=>id!==result.packRecordId));
+                if (!current.busy && sameDraft && session.swap(current.revision, latest, result.packRecordId, occupied.id) === 'swapped') validatePackDraft();
+                else session.report({ok:false,message:'已创建副本。启用集草案已变化，请重新选择要启用的版本。'});
+              }
+            }
             ctrl.modal.close();
             render();
           },

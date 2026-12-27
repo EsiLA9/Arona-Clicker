@@ -21,15 +21,15 @@
         }
       ],
       "members": [
-        "Arona",
-        "Shiroko",
-        "Hoshino",
-        "Serika",
-        "Yuuka",
-        "Mika",
-        "Iori",
-        "Miyako",
-        "Saori"
+        "base:variant:arona",
+        "base:variant:shiroko",
+        "base:variant:hoshino",
+        "base:variant:serika",
+        "base:variant:yuuka",
+        "base:variant:mika",
+        "base:variant:iori",
+        "base:variant:miyako",
+        "base:variant:saori"
       ],
       "description": "常驻开放的招募池。",
       "dupRewards": {
@@ -60,14 +60,14 @@
         }
       ],
       "members": [
-        "HoshinoSwimsuit",
-        "Shiroko",
-        "Hoshino",
-        "Serika"
+        "base:variant:hoshino_swimsuit",
+        "base:variant:shiroko",
+        "base:variant:hoshino",
+        "base:variant:serika"
       ],
       "description": "泳装星野概率提升！重复获得返还其专属碎片。",
       "featured": [
-        "HoshinoSwimsuit"
+        "base:variant:hoshino_swimsuit"
       ],
       "pity": {
         "guaranteedAt": 50

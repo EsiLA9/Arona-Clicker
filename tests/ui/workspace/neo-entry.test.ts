@@ -86,6 +86,39 @@ it('edits active, random and affection Entry declarations in their actual NEO wo
   }
 }),40_000);
 
+it('resolves teachers and public NPCs from author files and forks the bundled Base without replacing the old draft',async()=>fixture(async({game,ui,root,record,base,click,refresh})=>{
+  const initial=game.workingCopies.get(record)!;
+  const project=await readWorkingProject(initial);
+  expect(project.definitions.filter(d=>d.table==='npcs').map(d=>d.key)).toContain('base:npc:teacher');
+  await vi.waitFor(()=>expect(ui.editor.openAuthorDeclaration(record,'stories','base:story:schale_welcome')).toBe(true),{timeout:5000});
+  const row='[data-neo-node="p3-body"]';
+  await vi.waitFor(()=>{refresh();expect(root.querySelector(row)?.textContent).toContain('老师');},{timeout:5000});
+  click(row);
+  const field='[data-nv-key="sender"]';
+  expect(root.querySelector(field)?.textContent).toContain('base:npc:teacher');
+  click(field+' [data-nv-pick]');
+  expect(document.querySelector('[data-nv-value="teacher"]')?.textContent).toContain('老师');
+  expect(document.querySelector('[data-nv-value="npc:base:npc:ayane"]')?.textContent).toContain('彩奈');
+  click('.nv-picker .modal-close');
+  expect(game.workingCopies.get(record)!.revision).toBe(initial.revision);
+  click('[data-editor-work-type="pack-management"]');
+  await vi.waitFor(()=>{refresh();expect(root.querySelector('.neo-pack-management')).not.toBeNull();});
+  click(`[data-pack-select="${record}"]`);
+  click(`[data-from-base][data-pack-create-editing="${base}"]`);
+  const version=document.querySelector<HTMLInputElement>('[data-pack-editing-version]')!;
+  version.value='neo-fresh';
+  click('[data-modal-action="create-and-stage-base"]');
+  await vi.waitFor(()=>{refresh();expect(document.querySelector('[data-modal-action="create-and-stage-base"]')).toBeNull();},{timeout:5000});
+  expect(game.getRunningPackId('base')).toBe(record);
+  expect(game.workingCopies.get(record)!.revision).toBe(initial.revision);
+  const fresh=game.getPackCatalog().entries.find(item=>item.modName==='base'&&item.version==='neo-fresh')!;
+  expect(ui.packConfiguration.read()?.draftEnabledIds,JSON.stringify(ui.packConfiguration.read()?.lastResult)).toContain(fresh.id);
+  await vi.waitFor(()=>{refresh();
+    expect(root.querySelector(`[data-pack-id="${fresh.id}"]`)?.closest('[data-pack-dropzone]')?.getAttribute('data-pack-dropzone'),
+      root.querySelector('.neo-pack-management')?.textContent?.slice(-420)).toBe('enabled');
+  });
+}),40_000);
+
 it('keeps one pack-management selection and draft across views, retains hidden selection, and confirms removal only for a local disposable copy',async()=>fixture(async({game,library,ui,root,base,click,refresh})=>{
   const spare=await game.createAuthorEditingPack(base,'neo-spare');expect(spare.ok,spare.message).toBe(true);const id=spare.packRecordId!;
   click('[data-editor-work-type="pack-management"]');await vi.waitFor(()=>{refresh();expect(root.querySelector('.neo-pack-management')).not.toBeNull();});

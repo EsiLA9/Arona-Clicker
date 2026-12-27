@@ -21,6 +21,7 @@
     "content/gears.json",
     "content/inits.json",
     "content/items.json",
+    "content/npcs.json",
     "content/passivePools.json",
     "content/passiveStories.json",
     "content/pics.json",
@@ -270,16 +271,16 @@
       "base:passivepool:cooldown_demo"
     ],
     "characterVariants": [
-      "Arona",
-      "Shiroko",
-      "Hoshino",
-      "Serika",
-      "Yuuka",
-      "Mika",
-      "Iori",
-      "Miyako",
-      "Saori",
-      "HoshinoSwimsuit"
+      "base:variant:arona",
+      "base:variant:shiroko",
+      "base:variant:hoshino",
+      "base:variant:serika",
+      "base:variant:yuuka",
+      "base:variant:mika",
+      "base:variant:iori",
+      "base:variant:miyako",
+      "base:variant:saori",
+      "base:variant:hoshino_swimsuit"
     ],
     "colorGroups": [
       "base:colorgroup:schale-solid",

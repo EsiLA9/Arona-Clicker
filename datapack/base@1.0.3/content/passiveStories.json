@@ -608,7 +608,7 @@
         "repeatable": true,
         "cooldownFrames": 600
       },
-      "owner": "Hoshino",
+      "owner": "base:variant:hoshino",
       "interruptible": true
     },
     {
@@ -632,7 +632,7 @@
         "weight": 1,
         "repeatable": false
       },
-      "owner": "Hoshino",
+      "owner": "base:variant:hoshino",
       "interruptible": false,
       "leaveArea": false
     },
@@ -652,7 +652,7 @@
         "weight": 1,
         "repeatable": false
       },
-      "owner": "Hoshino",
+      "owner": "base:variant:hoshino",
       "interruptible": true
     },
     {
@@ -671,7 +671,7 @@
         "part": "part_4",
         "order": 0
       },
-      "owner": "Shiroko",
+      "owner": "base:variant:shiroko",
       "activation": {
         "kind": "affection",
         "when": {
@@ -704,7 +704,7 @@
         "part": "part_4",
         "order": 2
       },
-      "owner": "Shiroko",
+      "owner": "base:variant:shiroko",
       "activation": {
         "kind": "affection",
         "when": {
@@ -780,7 +780,7 @@
       "availableInits": [
         "base:init:abydos"
       ],
-      "owner": "Hoshino",
+      "owner": "base:variant:hoshino",
       "activation": {
         "kind": "affection",
         "when": {
@@ -800,7 +800,7 @@
       "availableInits": [
         "base:init:abydos"
       ],
-      "owner": "Hoshino",
+      "owner": "base:variant:hoshino",
       "activation": {
         "kind": "affection",
         "when": {
@@ -821,7 +821,7 @@
         "base:init:abydos"
       ],
       "replayable": true,
-      "owner": "Hoshino",
+      "owner": "base:variant:hoshino",
       "activation": {
         "kind": "affection",
         "when": {

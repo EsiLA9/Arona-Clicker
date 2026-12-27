@@ -74,17 +74,17 @@
       "effects": [
         {
           "op": "grantCharacter",
-          "target": "Hoshino",
+          "target": "base:variant:hoshino",
           "value": 1
         },
         {
           "op": "grantCharacter",
-          "target": "Serika",
+          "target": "base:variant:serika",
           "value": 1
         },
         {
           "op": "grantCharacter",
-          "target": "Shiroko",
+          "target": "base:variant:shiroko",
           "value": 1
         }
       ],

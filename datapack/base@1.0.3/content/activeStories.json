@@ -476,7 +476,7 @@
       "activation": {
         "kind": "active"
       },
-      "owner": "Hoshino"
+      "owner": "base:variant:hoshino"
     },
     {
       "id": "base:activestory:bond_hoshino_evening",
@@ -493,7 +493,7 @@
       "activation": {
         "kind": "active"
       },
-      "owner": "Hoshino"
+      "owner": "base:variant:hoshino"
     }
   ]
 }

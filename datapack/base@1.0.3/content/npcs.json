@@ -1,0 +1,32 @@
+{
+  "npcs": [
+    {
+      "id": "base:npc:ayane",
+      "name": "彩奈"
+    },
+    {
+      "id": "base:npc:midori",
+      "name": "美依"
+    },
+    {
+      "id": "base:npc:momoi",
+      "name": "桃依"
+    },
+    {
+      "id": "base:npc:noa",
+      "name": "乃爱"
+    },
+    {
+      "id": "base:npc:nonomi",
+      "name": "野乃美"
+    },
+    {
+      "id": "base:npc:teacher",
+      "name": "老师"
+    },
+    {
+      "id": "base:npc:yuzu",
+      "name": "小雪"
+    }
+  ]
+}

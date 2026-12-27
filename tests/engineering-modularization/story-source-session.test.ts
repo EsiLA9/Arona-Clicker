@@ -19,13 +19,13 @@ function sourceManager(current:working.PackWorkingCopy){
     subscribe:(_id:string,listener:(copy:working.PackWorkingCopy)=>void)=>{callbacks.push(()=>listener(current));return releases;}}};
 }
 const source={packRecordId:'same-record',modName:'base',dependencies:[]};
-function sourceFixture(){
+function sourceFixture(resolve?:()=>import('../../src/arona-clicker/contracts/runtime/story-authoring').StoryPackContent){
   const first=sourceManager(copy('first-project')),second=sourceManager(copy('second-project'));
   let owner={},manager=first;
   const state=createStoryEditorState(),refresh=vi.fn(),releaseSave=vi.fn(),report=vi.fn();
   const registry=storyPackCatalog([]);
   const session=new StorySourceSession({
-    state,query:()=>({getRunningPackRevision:()=>1,getRunningPackSources:()=>[
+    state,query:()=>({getStoryPackSources:resolve,getRunningPackRevision:()=>1,getRunningPackSources:()=>[
       {packRecordId:source.packRecordId,name:'test',modName:'base',version:'1',dependencies:[],temporary:false,stories:[],entries:[]},
     ]}),
     copies:()=>manager.port,session:()=>owner,activeBrowseId:()=> 'view',requestedBrowseId:()=> 'view',alive:()=>true,
@@ -116,4 +116,18 @@ it('retires a previous binding on the same root without discarding its new owner
     const frozen=binding.bind(root,ports,()=>false);button.click();
     expect(clicked).toHaveBeenCalledTimes(2);frozen();
   }finally{root.remove();}
+});
+
+it('includes dependency speakers but never resurrects deleted working NPCs from the running root',()=>{
+  const external={modName:'other',npcs:[{id:'other:npc:guest',name:'Guest'}]};
+  const stale={modName:'base',npcs:[{id:'base:npc:removed',name:'Removed'}]};
+  const f=sourceFixture(()=>({datapacks:[external,stale] as import('../../src/data-services/contracts/datapack').Datapack[],issues:[],images:[]}));
+  const read=vi.spyOn(working,'cachedWorkingProject').mockReturnValue({status:'complete',datapack:{
+    modName:'base',npcs:[{id:'base:npc:teacher',name:'老师'}],
+  }} as unknown as ProjectRead);
+  try {
+    const scoped=f.session.readScopedSource({...source,dependencies:['other']},'effective')!;
+    expect([...scoped.sourceRegistry.npcs.keys()]).toEqual(['other:npc:guest','base:npc:teacher']);
+    expect(f.session.readScopedSource(source,'effective')!.sourceRegistry.npcs.has('other:npc:guest')).toBe(false);
+  } finally {read.mockRestore();f.session.releaseSession();}
 });

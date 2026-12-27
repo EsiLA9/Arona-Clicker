@@ -128,7 +128,7 @@
         }
       ],
       "name": "星野对话空间",
-      "owner": "Hoshino"
+      "owner": "base:variant:hoshino"
     },
     {
       "id": "base:passivepool:cooldown_demo",

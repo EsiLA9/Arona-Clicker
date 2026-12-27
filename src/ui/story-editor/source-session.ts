@@ -144,14 +144,25 @@ export class StorySourceSession {
         return { sourceRegistry: fallbackCatalog(), sourcePics: new PicService(new Map(), new ImageStore()),
           sourceWarning: '正在读取当前工作文件。' };
       }
+      // Keep the working root authoritative, including deletions. Only the runtime's
+      // resolved dependency closure can supply external speakers and their assets.
+      const resolved = source.dependencies.length ? this.packQuery.getStoryPackSources?.(source, view) : undefined;
+      const dependencies = resolved?.datapacks.filter(pack => (pack.modName ?? 'base') !== source.modName) ?? [];
+      const working = storyDatapackFromProject(project, source.modName);
+      const local = storyPackCatalog([working]);
+      const references = dependencies.length ? storyPackCatalog([...dependencies, working]) : local;
+      const scoped = {...local, npcs: references.npcs, characterVariants: references.characterVariants, pics: references.pics};
       if (project.status !== 'complete') return { sourceRegistry: authorOwned
-        ? storyPackCatalog([storyDatapackFromProject(project, source.modName)]) : fallbackCatalog(),
+        ? scoped : fallbackCatalog(),
         sourcePics: new PicService(new Map(), new ImageStore()),
         sourceWarning: project.diagnostics.map(formatProjectDiagnostic).join('；') || '工作文件不完整。' };
-      const sourceRegistry = storyPackCatalog([project.datapack]);
+      const sourceRegistry = scoped;
       this.lastGoodWorkingStoryCatalog.set(copy.recordId, sourceRegistry);
       const sourcePics = new PicService(sourceRegistry.pics, new ImageStore());
-      return { sourceRegistry, sourcePics, sourceWarning: undefined };
+      for (const pack of resolved?.images ?? []) {
+        if (pack.manifest.modName !== source.modName) sourcePics.register(pack.manifest.modName, pack.images);
+      }
+      return { sourceRegistry, sourcePics, sourceWarning: resolved?.issues.join('；') || undefined };
     }
     const resolved = this.packQuery.getStoryPackSources?.(source, view);
     const sourceRegistry = storyPackCatalog(resolved?.datapacks ?? []);
