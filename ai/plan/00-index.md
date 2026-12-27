@@ -6,6 +6,8 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-1051-story-session-retirement]] | 失效播放会话退出与终局结算 |
+| [[ai/plan/task-1050-story-base-speakers]] | 开发 Base 更新与 NPC 来源解析 |
 | [[ai/plan/task-1049-story-structure-acceptance]] | 剧情结构联合验收与旧路径退出 |
 | [[ai/plan/task-1048-story-flat-content]] | Base 平铺内容、样例与工具链切换 |
 | [[ai/plan/task-1047-story-node-presentation]] | 节点演出、场景动作与表现字段收敛 |
