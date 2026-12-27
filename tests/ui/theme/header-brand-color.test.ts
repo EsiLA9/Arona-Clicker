@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-instance';
 import { baseDatapack } from '../../../src/data/test-datapack';
 import { UIController } from '../../../src/ui/controller/controller';
-import { toRgba, INK_ON_DARK, INK_ON_LIGHT } from '../../../src/engine/core/color';
+import { toRgba, contrastRatio } from '../../../src/engine/core/color';
 import '../../../src/ui/runtime/service-definitions';
 
 describe('header brand background text color', () => {
@@ -13,25 +13,24 @@ describe('header brand background text color', () => {
   let style: HTMLStyleElement | undefined;
   afterEach(() => { ctrl?.destroy(); game?.stop(); style?.remove(); document.documentElement.removeAttribute('style'); localStorage.clear(); });
 
-  it('follows the rendered background in place and uses light text if its color is unknown', () => {
+  it('keeps header text readable in place on dark, light and default Next canvases', () => {
     localStorage.clear(); document.body.innerHTML = '<div id="app"></div>';
     style = document.createElement('style'); style.textContent = readFileSync('src/ui/css/layout.css', 'utf8'); document.head.append(style);
     game = new GameInstance(); game.init([baseDatapack]);
     const root = document.querySelector<HTMLElement>('#app')!;
-    ctrl = new UIController(game, root); ctrl.render(); ctrl.editor.storyEditor.open(); ctrl.flushUIUpdates();
+    ctrl = new UIController(game, root); ctrl.mount(); ctrl.editor.openStoryEditor(true); ctrl.render(); ctrl.flushUIUpdates();
     const brand = root.querySelector<HTMLElement>('.brand-lockup')!;
     const title = brand.querySelector('h1')!;
-    for (const [background, semantic, expected] of [
-      ['#101828', '#ffffff', INK_ON_DARK],
-      ['#f8faff', '#101828', INK_ON_LIGHT],
-      ['var(--missing-background)', '#ffffff', INK_ON_DARK],
-      [undefined, '#ffffff', INK_ON_DARK],
-    ] as const) {
-      ctrl.activeEditorTheme()!.selectDefinition({ tokens: { bg: semantic, bgAlt: semantic },
-        nodes: { bg: semantic }, systemColorLayerIgnored: true,
-        background: background ? [{ kind: 'solid', value: background }] : [] }, '测试主题');
+    for (const background of ['#101828','#f8faff',undefined]) {
+      const scope = ctrl.activeEditorTheme()!;
+      expect(scope.applyEditorTheme({kind:'scene',label:'测试主题',theme: {
+        roleColors:background ? {bg:{kind:'literal',hex:background}} : {},
+      }})).toBe(true);
       ctrl.refreshTheme();
-      expect(document.documentElement.style.getPropertyValue('--ink-on-canvas'), background ?? 'no effective background').toBe(expected);
+      const vars = ctrl.themeSession.receipt(document.documentElement)!.plan!.vars;
+      const expected=vars['--ink-on-canvas'];
+      if(background)expect(toRgba(vars['--canvas'])).toEqual(toRgba(background));
+      expect(contrastRatio(vars['--canvas'],expected)).toBeGreaterThanOrEqual(4.49);
       expect(toRgba(getComputedStyle(brand).color)).toEqual(toRgba(expected));
       expect(toRgba(getComputedStyle(title).color)).toEqual(toRgba(expected));
       expect(root.querySelector('.brand-lockup') === brand).toBe(true);

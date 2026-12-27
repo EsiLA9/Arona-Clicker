@@ -116,10 +116,11 @@ export function renderFacilityRow(ctx:UIContext,model:Model,state:Pick<PanelStat
   const e=ctx.escapeHtml, definition=ctx.game.world.spots.get(spot.id);
   const controls=!detailsOnly&&definition&&spot.utilityKnown?renderSpotServiceActions(ctx,definition,true):undefined;
   const links=[controls?.basic.trim(), controls?.map].filter(Boolean).join('');
+  const showGrowth = !detailsOnly && spot.utilityKnown;
   const price=detailsOnly?'':renderPurchase(ctx,spot);
   const output=facilityOutput(ctx,spot);
   const badge=links&&!spot.purchase&&!output?'<b class="next-area-facility-badge">公共服务</b>':'';
-  return `<article class="next-area-facility${spot.id===state.nextAreaSpotId?' is-selected':''}" data-ui-key="spot:${e(spot.id)}" data-next-motion-piece="ledger-spot:${e(spot.id)}" ${detailsOnly?'':'data-next-card-select data-next-motion-retain'} data-next-facility-shape="${e(facilityFactShape(ctx,spot))}" ${visualOwner(ctx,'spot',spot.utilityKnown?spot.id:'','card')}>
+  return `<article class="next-area-facility${showGrowth?' hover-wrap':''}${spot.id===state.nextAreaSpotId?' is-selected':''}" ${showGrowth?`data-tooltip="spot:${e(spot.id)}"`:''} data-ui-key="spot:${e(spot.id)}" data-next-motion-piece="ledger-spot:${e(spot.id)}" ${detailsOnly?'':'data-next-card-select data-next-motion-retain'} data-next-facility-shape="${e(facilityFactShape(ctx,spot))}" ${visualOwner(ctx,'spot',spot.utilityKnown?spot.id:'','card')}>
     <button type="button" class="next-area-facility-head" ${detailsOnly?'data-next-map-spot':'data-next-spot-focus'}="${e(spot.id)}"${detailsOnly?" data-next-wave-navigation":""} aria-pressed="${spot.id===state.nextAreaSpotId}"${disabled(!model.overviewAllowed)}>
       ${spot.utilityKnown?renderFallbackIconSlot(spot.fallbackArt??'spot:generic','next-area-facility-symbol next-area-entity-icon',{part:'spot:'+e(spot.id),entity:'spot:'+e(spot.id)}):`<span class="next-area-facility-symbol">${icon('lock')}</span>`}
       <span class="next-area-facility-facts"><span class="next-area-facility-title"><strong data-next-spot-name>${e(spot.name)}</strong>${spot.level===undefined?'':`<b data-next-spot-level>Lv.${spot.level}</b>`}</span><small class="next-area-facility-output"${output?'':' hidden'}>${e(output)}</small><small data-next-spot-status>${e(spot.status)}</small></span>

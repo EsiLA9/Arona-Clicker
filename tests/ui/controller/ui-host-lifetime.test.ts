@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import '../../../src/ui/runtime/service-definitions';
 import { ModalManager } from '../../../src/ui/interaction/modal';
 import { EditorApplication } from '../../../src/ui/editor-application/application';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -87,9 +88,11 @@ it.each(['destroy', 'leave', 'leave-and-return', 'repaint'] as const)('owns the 
   ctrl.render();
   const renderLobby = vi.spyOn(ctrl, 'renderInitSelect');
   const notice = vi.spyOn(ctrl.toast, 'show');
-  const resetButton = () => ctrl.root.querySelector<HTMLButtonElement>('#new-game')!;
-  expect(resetButton()).not.toBeNull();
+  const resetButton = () => ctrl.root.querySelector<HTMLButtonElement>('[data-saves-action="reset"]')!;
+  await vi.waitFor(()=>expect(resetButton()?.disabled).toBe(false));
   resetButton().click();
+  expect(reset).not.toHaveBeenCalled();
+  document.querySelector<HTMLButtonElement>('[data-modal-action="saves-confirm"]')!.click();
   expect(reset).toHaveBeenCalledTimes(1);
 
   if (change === 'destroy') ctrl.destroy();
@@ -104,6 +107,8 @@ it.each(['destroy', 'leave', 'leave-and-return', 'repaint'] as const)('owns the 
     // A redraw does not disown the action or let a fresh button issue a duplicate.
     ctrl.render();
     resetButton().click();
+    document.querySelector<HTMLButtonElement>('[data-modal-action="saves-confirm"]')?.click();
+    expect(reset).toHaveBeenCalledTimes(1);
   }
 
   settled();
@@ -161,7 +166,7 @@ it('keeps another editor session and the runtime checkpoint when one host exits,
   left.destroy();
   returnToGame(right);
   expect(right.editor.workbench.isOpen).toBe(false);
-  expect(right.root.querySelector('[data-workspace-frame="game"]')).not.toBeNull();
+  expect(right.root.querySelector('[data-next-area-page]')).not.toBeNull();
 });
 
 it('returns to a read-only session without requiring an adoption port', async () => {
@@ -173,7 +178,7 @@ it('returns to a read-only session without requiring an adoption port', async ()
   returnToGame(ctrl);
   expect(ctrl.editor.workbench.isOpen).toBe(false);
   expect(adopt).not.toHaveBeenCalled();
-  expect(ctrl.root.querySelector('[data-workspace-frame="game"]')).not.toBeNull();
+  expect(ctrl.root.querySelector('[data-next-area-page]')).not.toBeNull();
 });
 
 it('does not restore a modal, notice, shell or inert flag from an exit result after the host was disposed', async () => {

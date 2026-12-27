@@ -7,26 +7,30 @@ import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-in
 import { baseDatapack } from '../../../src/data/test-datapack';
 import { UIController } from '../../../src/ui/controller/controller';
 
+import '../../../src/ui/runtime/service-definitions';
+import { createUIContext } from '../../../src/ui/runtime/context';
+
 const OFFICE = 'base:init:schale_office';
 const HOSHINO = "base:variant:hoshino";
 
-describe('UIController 左 Tab ↔ 中栏联动', () => {
+describe('Next 区域、通讯录与工作区刷新', () => {
   let game: GameInstance;
   let root: HTMLElement;
   let controller: UIController;
-  let panel: any;
 
   beforeEach(() => {
     localStorage.clear();
     game = new GameInstance();
     game.init([baseDatapack]);
+    game.inits.startNewGame(OFFICE);
+    game.mutations.acquireCharacter(HOSHINO, 'gacha');
+    game.storyService.resetPlayback();
     document.body.innerHTML = '<div id="app"></div>';
     root = document.querySelector('#app')!;
     controller = new UIController(game, root);
     controller.mount();
-    controller.enterInit(OFFICE);
-    game.mutations.acquireCharacter(HOSHINO, 'gacha');
-    panel = (controller as unknown as { panelState: any }).panelState;
+    controller.commands.stop();
+    controller.render();
   });
 
   afterEach(() => {
@@ -40,75 +44,55 @@ describe('UIController 左 Tab ↔ 中栏联动', () => {
   };
 
   it('对话返回动作恢复一般聊天流', () => {
-    // 模拟从通讯录/剧情进入学生对话空间
-    panel.conversationVariantId = HOSHINO;
-    panel.selectedVariantId = HOSHINO;
-    panel.centerTab = 'chat';
-    controller.render();
-    expect(root.querySelector('.center-panel.conversation-panel')).not.toBeNull();
-
-    root.querySelector<HTMLButtonElement>('[data-conversation-back]')!.click();
-
-    expect(panel.leftTab).toBe('area');
-    expect(panel.centerTab).toBe('chat');
-    expect(panel.conversationVariantId).toBeNull();
-    expect(panel.selectedVariantId).toBeNull();
-    expect(root.querySelector('.center-panel.conversation-panel')).toBeNull();
-    expect(root.querySelector('.center-panel .chat-pane')).not.toBeNull();
-  });
-
-  it('区域导航动作打开 Contacts / Story Workspace，不生成位置 Tab 协议', () => {
-    expect(root.querySelector('[data-tab]')).toBeNull();
-    const frame = root.querySelector<HTMLElement>('[data-workspace-frame="game"]')!;
-    expect([...frame.querySelectorAll<HTMLElement>('[data-column-key]')].map(column => column.dataset.columnKey))
-      .toEqual(['area-navigation', 'activity', 'tools']);
-    for (const column of frame.querySelectorAll<HTMLElement>('[data-column-instance]')) {
-      expect(column.querySelectorAll('.panel')).toHaveLength(0);
-    }
     clickNavigation('contacts');
-    expect(panel.workspace?.type).toBe('contacts');
-    expect(root.querySelector('[data-workspace-frame="contacts"]')).not.toBeNull();
-    expect(panel.centerTab).toBe('chat');
-
+    root.querySelector<HTMLButtonElement>(`[data-select-variant="${HOSHINO}"]`)!.click();
+    expect(root.querySelector<HTMLElement>('[data-next-contact-thread]')?.dataset.nextContactThread).toBe(HOSHINO);
     root.querySelector<HTMLButtonElement>('[data-contacts-workspace-leave]')!.click();
-    clickNavigation('story');
-    expect(panel.workspace?.type).toBe('story');
-    expect(root.querySelector('[data-workspace-frame="story"]')).not.toBeNull();
-    expect(panel.centerTab).toBe('chat');
-    expect(panel.leftTab).toBe('area');
-    expect(panel.centerTab).not.toBe('contacts-draft');
-    expect(panel.centerTab).not.toBe('archive-draft');
+    expect(controller.panelState.conversationVariantId).toBeNull();
+    expect(root.querySelector('[data-next-contact-thread]')).toBeNull();
+    expect(root.querySelector('[data-next-area-center] .chat-pane')).not.toBeNull();
   });
 
-  it('切换右栏只刷新右栏，不重建左栏与中栏', () => {
-    const leftBefore = root.querySelector('.left-panel');
-    const centerBefore = root.querySelector('.center-panel');
-    const frameBefore = root.querySelector('[data-workspace-frame="game"]');
-    const toolsBefore = root.querySelector<HTMLElement>('[data-column-key="tools"]')!;
-    const fullBefore = controller.getRefreshStats().fullRenders;
+  it('区域导航保留三栏，通讯录返回原区域视图', () => {
+    const frame=root.querySelector<HTMLElement>('[data-next-area-page]')!;
+    expect([...frame.querySelectorAll('.next-area-column')].map(n=>n.tagName)).toEqual(['ASIDE','SECTION','ASIDE']);
+    expect(frame.querySelector('[data-tab]')).toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-area-workspace-open]')!.click();
+    expect(frame.dataset.nextAreaMode).toBe('area');
+    clickNavigation('contacts');
+    expect(frame.dataset.nextAreaMode).toBe('contacts');
+    root.querySelector<HTMLButtonElement>('[data-contacts-workspace-leave]')!.click();
+    expect(frame.dataset.nextAreaMode).toBe('area');
+    expect(root.querySelector('[data-next-area-page]')).toBe(frame);
+    root.querySelector<HTMLButtonElement>('[data-area-workspace-leave]')!.click();
+    expect(frame.dataset.nextAreaMode).toBe('chat');
+  });
 
-    root.querySelector<HTMLButtonElement>('[data-column-action="tools:enh"]')!.click();
-
-    expect(root.querySelector('.left-panel')).toBe(leftBefore);
-    expect(root.querySelector('.center-panel')).toBe(centerBefore);
-    expect(root.querySelector('[data-workspace-frame="game"]')).toBe(frameBefore);
-    const toolsAfter = root.querySelector<HTMLElement>('[data-column-key="tools"]')!;
-    expect(toolsAfter.dataset.columnDefinition).toBe('enhancements');
-    expect(toolsAfter.dataset.columnKey).toBe('tools');
-    expect(toolsAfter).not.toBe(toolsBefore);
-    expect(controller.getRefreshStats().fullRenders).toBe(fullBefore);
-    expect(controller.getRefreshStats().panelRefreshes).toBeGreaterThan(0);
+  it('切换右栏保留左栏与聊天流', () => {
+    const left = root.querySelector('[data-next-area-left-scroll]');
+    const chat = root.querySelector('.chat-stream');
+    expect(left).toBeTruthy();expect(chat).toBeTruthy();
+    const count = controller.getRefreshStats().fullRenders;
+    root.querySelector<HTMLButtonElement>('[data-next-area-right-tab="enh"]')!.click();
+    expect(controller.panelState.rightTab).toBe('enh');
+    expect(root.querySelector('[data-next-area-right-tab="enh"]')?.getAttribute('aria-selected')).toBe('true');
+    expect(root.querySelector('[data-next-area-left-scroll]')).toBe(left);
+    expect(root.querySelector('.chat-stream')).toBe(chat);
+    expect(controller.getRefreshStats().fullRenders).toBe(count);
   });
 
   it('keeps the activity column on chat without a log switch', () => {
     expect(root.querySelector('[data-column-action="activity:log"],.log-panel')).toBeNull();
-    expect(root.querySelector<HTMLElement>('[data-column-key="activity"]')?.dataset.columnDefinition).toBe('chat');
+    expect(root.querySelector('[data-next-area-mode="chat"] [data-next-area-center] .chat-pane')).toBeTruthy();
   });
   it('queues ten app notifications once and rejects a late update without writing the new page', async () => {
-    const count = controller.getRefreshStats().fullRenders;
+    controller.flushUIUpdates();
+    const start=controller.getRefreshObservations().length;
     for (let i = 0; i < 10; i += 1) controller.scheduleRender();
     await Promise.resolve();
-    expect(controller.getRefreshStats().fullRenders).toBe(count + 1);
+    const updates=controller.getRefreshObservations().slice(start).filter(x=>x.reason==='schedule-render');
+    expect(updates.filter(x=>x.outcome==='merged'&&x.fallbackReason==='duplicate')).toHaveLength(9);
+    expect(updates.filter(x=>x.outcome==='applied')).toHaveLength(1);
     const oldSurface = controller.getCurrentSurfaceToken();
     controller.requestUIUpdate({ type: 'structure', scope: 'app', reason: 'queued-old', token: oldSurface });
     controller.navigateToService('records');
@@ -127,7 +111,14 @@ describe('UIController 左 Tab ↔ 中栏联动', () => {
     const otherRoot = document.body.appendChild(document.createElement('main'));
     const other = new UIController(game, otherRoot);
     try {
-      other.mount();
+      const mount = (host:UIController,bindingKey:string,target = host.root.appendChild(document.createElement('section'))) => {
+        host.columns.mount(target,createUIContext(game),{id:'editor',columns:[{
+          key:'tools',definitionId:'tools',bindingKey,hostId:'tools',content:bindingKey,
+        }]});
+        return target;
+      };
+      const target=mount(controller,'first');
+      mount(other,'first');
       const instanceId = controller.columns.ids().find(id => id.endsWith('/tools'))!;
       expect(instanceId).toBeDefined();
       const foreign = other.columns.token(instanceId);
@@ -139,7 +130,8 @@ describe('UIController 左 Tab ↔ 中栏联动', () => {
       const before = root.innerHTML;
       request(foreign); controller.flushUIUpdates();
       expect(root.innerHTML).toBe(before);
-      root.querySelector<HTMLButtonElement>('[data-column-action="tools:enh"]')!.click();
+      mount(controller,'next',target);
+      expect(controller.columns.token(instanceId)).not.toEqual(original);
       const swapped = controller.columns.node(instanceId);
       request(original); controller.flushUIUpdates();
       expect(controller.columns.node(instanceId)).toBe(swapped);

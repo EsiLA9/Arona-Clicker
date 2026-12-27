@@ -44,7 +44,8 @@ export function settleShownShopOffer(ctrl:ShopActionPort,w:ShopWorkspaceState,sh
     if(w.session.revision===shown.revision)w.session.clear();
     const lines=result.result.lines.map(line=>`${entries?.find(entry=>entry.id===line.entryId)?.name??line.entryId} ×${line.quantity}`+
       (line.remaining===null?'':`（余量 ${line.remaining}）`));
-    const message=['购买完成',...lines,commerceLedgerFeedback(ctx,result.result.ledger)].join(' · ');
+    const message=['购买完成',...lines,commerceLedgerFeedback(ctx,result.result.ledger),
+      ...(result.notificationWarnings.length ? ['交易已入账，部分通知未送达'] : [])].join(' · ');
     w.feed.push({kind:'checkout',text:message});
     if(owned())ctrl.toast('购买完成 · '+escapeHtml(`${result.result.lines.length} 种商品`),'success');
   }finally{

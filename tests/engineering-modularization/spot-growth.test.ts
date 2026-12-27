@@ -129,6 +129,8 @@ it('clicks the real facility button to reveal and update a non-Base balance in t
     expect(value.textContent).toBe('2'); // Click grants are not passive output.
     collect.click();
     collect.click();
+    ui.flushUIUpdates();
+    ui.refreshLight();
     const buy = () => root.querySelector<HTMLButtonElement>('[data-upgrade="' + FACILITY + '"]')!.click();
     const area = () => root.querySelector<HTMLButtonElement>('[data-area="' + NEXT + '"]')!;
     expect(area().getAttribute('aria-disabled')).toBe('true');
@@ -136,7 +138,10 @@ it('clicks the real facility button to reveal and update a non-Base balance in t
     expect(game.state.spotLevels[FACILITY]).toBe(1);
     commands.tick();
     commands.tick();
+    ui.flushUIUpdates();
+    ui.refreshLight();
     buy();
+    ui.flushUIUpdates();
     expect(game.state.spotLevels[FACILITY]).toBe(2);
     expect(area().getAttribute('aria-disabled')).toBe('false');
     area().click();

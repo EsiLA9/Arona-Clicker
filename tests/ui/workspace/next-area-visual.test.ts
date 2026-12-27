@@ -69,17 +69,17 @@ describe('Next explicit complete motion pieces',()=>{
       expect(messages[0].querySelector('.chat-bubble')).not.toBeNull();
       expect(root.querySelector('[data-send]')?.hasAttribute('data-next-motion-piece')).toBe(false);
       f.game.mutations.acquireCharacter("base:variant:hoshino",'gacha');
-      root.innerHTML=renderNextAreaPage(f.context(),{...state,studentChats:{Hoshino:entries},workspace:{
+      root.innerHTML=renderNextAreaPage(f.context(),{...state,studentChats:{'base:variant:hoshino':entries},workspace:{
         type:'contacts',selectedVariantId:"base:variant:hoshino",conversationVariantId:"base:variant:hoshino",returnContext:{
           route:{kind:'game'},leftTab:'area',centerTab:'chat',rightTab:'spot',selectedVariantId:null,conversationVariantId:null
         }
       }},{kind:'contacts'});
-      const contact=root.querySelector('[data-next-motion-piece="contact-row:Hoshino"]');
-      const summary=root.querySelector('[data-next-motion-piece="contact-summary:Hoshino"]');
+      const contact=root.querySelector('[data-next-motion-piece="contact-row:base:variant:hoshino"]');
+      const summary=root.querySelector('[data-next-motion-piece="contact-summary:base:variant:hoshino"]');
       expect(contact?.tagName).toBe('BUTTON');expect(contact?.querySelector('.next-contact-avatar')).not.toBeNull();
       expect(summary?.tagName).toBe('ARTICLE');expect(summary?.querySelector('[data-next-character-inspect]')).not.toBeNull();
       expect(root.querySelectorAll('[data-next-motion-piece] [data-next-motion-piece]')).toHaveLength(0);
-      expect(root.querySelector('[data-next-motion-clip="flow"]')?.getAttribute('data-flow-stream-key')).toBe('conversation:Hoshino');
+      expect(root.querySelector('[data-next-motion-clip="flow"]')?.getAttribute('data-flow-stream-key')).toBe('conversation:base:variant:hoshino');
       expect(root.querySelectorAll('[data-next-motion-clip="flow"] [data-next-motion-piece]')).toHaveLength(2);
       root.innerHTML=renderChatEntry(ctx,{kind:'narration',text:'ordinary Flow',marks:{'data-next-motion-piece':'forged'}},{instanceKey:'map:test'});
       expect(root.querySelector('[data-next-motion-piece]')).toBeNull();

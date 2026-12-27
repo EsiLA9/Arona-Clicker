@@ -88,7 +88,13 @@ it('quotes without consuming entropy and saves only the completed prefix on a th
         delivered:row.delivered, reactions:row.reactions.map(item=>({amount:item.signed,type:item.fact.type})),
       })),
     })),
-  }).toEqual(beforeTrace);
+  }).toEqual({
+    ...beforeTrace,
+    // The historical receipt predates qualified CharacterVariant identities.
+    draws:beforeTrace.draws.map(draw=>({...draw,ledger:draw.ledger.map(row=>({
+      ...row,account:row.account[2]==='Serika' ? [...row.account.slice(0,2),'base:variant:serika'] : row.account,
+    }))})),
+  });
   const saved = game.captureCurrentCheckpoint(basis,clock,binding);
   if (saved.status !== 'captured') throw Error(JSON.stringify(saved));
   const history = game.getRecentCommerce();

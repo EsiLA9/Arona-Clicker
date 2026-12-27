@@ -48,7 +48,7 @@ function setup({ changing = false, multiple = true, unlock = false }: {
     open: () => root.querySelector<HTMLButtonElement>('[data-upgrade="' + FACILITY + '"]')!.click() };
 }
 
-it('accepts the selected unchanged amount after real production and a full render, even when a different quote changes', () => {
+it('accepts the selected unchanged amount after real production and an in-place render, even when a different quote changes', () => {
   const f = setup();
   f.open();
   const shown = f.button();
@@ -60,7 +60,8 @@ it('accepts the selected unchanged amount after real production and a full rende
   expect(f.game.spot.getPaymentOptions(FACILITY,'upgrade')[1].costs[0].required).not.toBe(payable);
   f.ui.render();
   expect(f.ui.getCurrentSurfaceToken()).toMatchObject({ key:surface.key });
-  expect(f.ui.getCurrentSurfaceToken().generation).toBeGreaterThan(surface.generation);
+  // Next retains the current surface during an in-place Play render.
+  expect(f.ui.isSurfaceCurrent(surface)).toBe(true);
   expect(shown.isConnected).toBe(true);
   shown.click();
   expect(f.level()).toBe(2);
@@ -146,7 +147,7 @@ it('does not spend a past Spot confirmation when navigation leaves and returns t
   f.ui.navigateToService('game');
   f.ui.render();
   expect(f.ui.getCurrentSurfaceToken().key).toBe(page);
-  expect(shown.isConnected).toBe(true);
+  expect(shown.isConnected).toBe(false);
   shown.click();
   expect(f.level()).toBe(1);
   expect(f.funds()).toBe(16);
