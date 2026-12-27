@@ -17,6 +17,7 @@ export interface EffectRequestFacts extends StageRequest {
   isQuarantined(): boolean;
   activeInit(): string;
   meetsTrigger(entry: StoryEntryDef): boolean;
+  meetsActivation(entry: StoryEntryDef, owner: string | null): boolean;
   completedEntry(id: string): boolean;
   requestId(): string;
 }
@@ -31,7 +32,7 @@ export function prepareEffectRequest(effect: Effect, facts: EffectRequestFacts):
     const owner = facts.owner(entry, effect.owner ?? null);
     if (entry.owner && entry.owner !== (effect.owner ?? null)) return {error:'StoryEffectOwnerMismatch'};
     if (!availableInInit(entry, facts.activeInit())) return {error:'StoryEffectWorldMismatch'};
-    if (!facts.meetsTrigger(entry)) return {error:'StoryEffectConditionNotMet'};
+    if (!facts.meetsTrigger(entry) || !facts.meetsActivation(entry, effect.owner ?? null)) return {error:'StoryEffectConditionNotMet'};
     if (facts.completedEntry(entry.id) && !repeatableRandomEntry(entry)) {
       return {error:'StoryEffectAlreadyCompleted'};
     }

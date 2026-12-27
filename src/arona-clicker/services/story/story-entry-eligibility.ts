@@ -53,6 +53,7 @@ interface Occupancy {
 export interface StartEligibilityFacts {
   activeInit(): string;
   meetsTrigger(entry: StoryEntryDef): boolean;
+  meetsActivation(entry: StoryEntryDef, owner: string | null): boolean;
   completedEntry(id: string): boolean;
   blockedByNestedRun(): boolean;
   isKizunaEntry(id: string): boolean;
@@ -66,7 +67,7 @@ export function checkStartEligibility(checked: CheckedDocument, expectedType: 'a
   const { entry, root } = checked;
   const storyId = entry.id;
   const contextOwner = startContextOwner(entry, root, owner, replay);
-  if (!options?.skipConditions && (!availableInInit(entry, facts.activeInit()) || !facts.meetsTrigger(entry))) return fail(storyId, 'ConditionNotMet');
+  if (!options?.skipConditions && (!availableInInit(entry, facts.activeInit()) || !facts.meetsTrigger(entry) || !facts.meetsActivation(entry, owner))) return fail(storyId, 'ConditionNotMet');
   if (!replay && !options?.force && !repeatableRandomEntry(entry) && facts.completedEntry(entry.id)) return fail(storyId, 'AlreadyCompleted');
   if (!replay && facts.blockedByNestedRun()) return fail(storyId, 'AlreadyActive');
   if (!replay && facts.isKizunaEntry(storyId)) return fail(storyId, 'AlreadyActive');

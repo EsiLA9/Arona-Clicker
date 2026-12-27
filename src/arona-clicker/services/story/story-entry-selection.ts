@@ -31,13 +31,12 @@ export type StoryEntrySelectionContext = AffectionSelectionFacts & PassiveDrawFa
 export function readyStepIds(ctx: AffectionSelectionFacts, owner: string): string[] {
   const state = ctx.getState();
   const level = ctx.conditionSystem.affectionLevelReader(owner, state);
-  const blocked = !!state.studentBlocks?.[owner];
   const activeEntryId = ctx.getCurrentStoryId(owner);
   const tails: string[] = [];
   const steps: { id: string; required: number }[] = [];
   for (const entry of ctx.entries()) {
     if (entry.activation.kind !== 'affection') continue;
-    if (!isReadyStep(ctx, entry, owner, level, blocked, activeEntryId)) continue;
+    if (!isReadyStep(ctx, entry, owner, level, activeEntryId)) continue;
     if (entry.activation.when.kind === 'after-story') tails.push(entry.id);
     else steps.push({id:entry.id,required:entry.activation.when.level});
   }
@@ -87,10 +86,9 @@ export function selectPassiveDraw(ctx: PassiveDrawFacts, initId = ctx.getState()
 export function selectTailPush(ctx:AffectionSelectionFacts, owner:string, storyId:string):PassiveStoryEntry|undefined {
   const state = ctx.getState();
   const level = ctx.conditionSystem.affectionLevelReader(owner,state);
-  const blocked = !!state.studentBlocks?.[owner];
   return [...ctx.entries()].find(entry=>entry.activation.kind === 'affection'
     && entry.activation.when.kind === 'after-story' && entry.activation.when.storyId === storyId
-    && isReadyStep(ctx,entry,owner,level,blocked,null));
+    && isReadyStep(ctx,entry,owner,level,null));
 }
 
 export function triggerTailPush(ctx: AffectionSelectionFacts & StartSelection, owner: string, storyId: string): StoryStartResult {
@@ -105,19 +103,26 @@ function isReadyStep(
   entry: PassiveStoryEntry,
   owner: string,
   level: number,
-  blocked: boolean,
   activeEntryId: string | null,
 ): boolean {
-  if (entry.activation.kind !== 'affection' || entry.owner !== owner || blocked || entry.id === activeEntryId) return false;
-  const when = entry.activation.when;
-  if (when.kind === 'after-story' ? !ctx.hasCompletedStory(when.storyId) : when.level > level) return false;
+  if (entry.activation.kind !== 'affection' || entry.id === activeEntryId) return false;
   const state = ctx.getState();
+  if (!affectionActivationReady(entry, owner, level, state, ctx.hasCompletedStory)) return false;
   if (completedEntry(state, entry.id)) return false;
   if (!availableInInit(entry, state.activeInit)) return false;
-  if (entry.triggerCondition && !ctx.conditionSystem.evaluateGroup(entry.triggerCondition, state)) return false;
+  return !entry.triggerCondition || ctx.conditionSystem.evaluateGroup(entry.triggerCondition, state);
+}
+
+/** Affection activation is also checked by the formal launch gate, not just the candidate list.
+ * Random pool/edge weights are selection facts, not restrictions on an explicit direct request. */
+export function affectionActivationReady(entry: StoryEntryDef, owner: string | null, level: number,
+  state: Pick<PlayerState, 'studentBlocks' | 'passiveCooldowns' | 'totalFrames'>, hasCompletedStory: (id: string) => boolean): boolean {
+  if (entry.activation.kind !== 'affection') return true;
+  if (entry.owner !== owner || !!state.studentBlocks?.[entry.owner]) return false;
+  const { when, cooldownFrames } = entry.activation;
+  if (when.kind === 'after-story' ? !hasCompletedStory(when.storyId) : when.level > level) return false;
   const last = state.passiveCooldowns?.[entryCooldownKey(entry.id)];
-  if (last !== undefined && entry.activation.cooldownFrames && state.totalFrames - last < entry.activation.cooldownFrames) return false;
-  return true;
+  return last === undefined || !cooldownFrames || state.totalFrames - last >= cooldownFrames;
 }
 
 /** Replay branch guards use Talklet ordinals; Click and Operation nodes are not counted. */

@@ -48,7 +48,7 @@ import {
   trackStoryFlags, type StoryNodeRunEndReason, type StoryNodeSession,
 } from './story-node-session';
 import {
-  guardPrerequisiteMet, guardPrereqsMet, readyStepIds, selectPassiveDraw, triggerAffectionPush,
+  affectionActivationReady, guardPrerequisiteMet, guardPrereqsMet, readyStepIds, selectPassiveDraw, triggerAffectionPush,
   triggerTailPush, selectTailPush, type StoryEntrySelectionContext,
 } from './story-entry-selection';
 import { commitStoryEnding, storyEnding, prepareFormalStoryCompletion, projectStoryCompletion, type CompletedAdvance } from './story-completion';
@@ -900,6 +900,13 @@ export class StoryService {
   }
 
 
+  private meetsActivation(entry: StoryEntryDef, owner: string | null): boolean {
+    if (entry.activation.kind !== 'affection') return true;
+    if (!entry.owner) return false;
+    return affectionActivationReady(entry, owner, this.opts.conditionSystem.affectionLevelReader(entry.owner, this.state),
+      this.state, id => this.hasCompletedStory(id));
+  }
+
   private currentStartBinding(entry: StoryEntryDef): StoryEffectBinding | undefined {
     return storyEffectBinding(entry, this.documents, this.opts.storyOrigin);
   }
@@ -937,6 +944,7 @@ export class StoryService {
       isQuarantined: () => this.opts.commandCommit.isQuarantined,
       activeInit: () => this.state.activeInit,
       meetsTrigger: entry => this.opts.conditionSystem.evaluateGroup(entry.triggerCondition, this.state),
+      meetsActivation: (entry, owner) => this.meetsActivation(entry, owner),
       completedEntry: id => this.hasCompletedEntry(id),
       owner: (entry, requested) => this.effectStartOwner(entry, requested),
       binding: entry => this.currentStartBinding(entry),
@@ -1359,6 +1367,7 @@ export class StoryService {
     const eligible = checkStartEligibility(checked, expectedType, owner, options, replay, {
       activeInit: () => this.state.activeInit,
       meetsTrigger: entry => this.opts.conditionSystem.evaluateGroup(entry.triggerCondition, this.state),
+      meetsActivation: (entry, owner) => this.meetsActivation(entry, owner),
       completedEntry: id => this.hasCompletedEntry(id),
       blockedByNestedRun: () => !!this.activeSource?.parentHistoryId || this.allSessions().some(x => !!x.source.replayId && !x.replay),
       isKizunaEntry: id => [...this.opts.registry.storyEntries.values()].some(x => x.kizuna?.entryId === id),
