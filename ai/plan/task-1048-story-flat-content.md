@@ -44,4 +44,4 @@
 
 ## 施工记录
 
-已登记规格，尚未施工。
+1048-A 已完成：见 [[ai/initiatives/story-structure/content-inventory|内容清点与旧规则对照]]，基线 1d318f71。1048-B 尚未联切，任务整体仍待处理。
