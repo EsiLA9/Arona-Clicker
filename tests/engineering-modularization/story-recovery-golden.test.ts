@@ -6,7 +6,24 @@ import {createGameCommands} from '../../src/arona-clicker/runtime/runtime-comman
 import type {SaveBasis,SaveCheckpoint} from '../../src/arona-clicker/contracts/runtime/save-checkpoint';
 import {and} from '../../src/engine/types';
 
-const fixture=(name:string)=>JSON.parse(readFileSync(new URL('../../ai/initiatives/story-domain-decomposition/baseline/0945-'+name+'.json',import.meta.url),'utf8'));
+const original=(name:string)=>JSON.parse(readFileSync(new URL('../../ai/initiatives/story-domain-decomposition/baseline/0945-'+name+'.json',import.meta.url),'utf8'));
+// Frozen Stage-free document bindings. All other bytes and expected outcomes
+// come from the immutable 0945 traces. No production reader translates bindings.
+const bindings: Record<string,string> = {
+  'de65790de99f1204':'66e1156c7d99e15e', '301a77d411d9ae70':'2ff0f7c6ec460c28',
+  'a9c381d8330c6e8d':'9a5606e7602f10e4', '2a32e9b696713bf8':'0931c5755ff81acf',
+  'd005b36fa43b1cfc':'e4898b565afb1fe4',
+};
+function fixture(name:string) {
+  return JSON.parse(JSON.stringify(original(name)), (key,value) => {
+    if (key === 'documents') for (const id in value) {
+      const hash = bindings[value[id].slice('story-doc-v1:'.length)];
+      if (!hash) throw Error('Unknown frozen document '+id);
+      value[id] = 'story-doc-v1:'+hash;
+    }
+    return value;
+  });
+}
 const rootId = 'test:story:press-root';
 const sideId = 'test:story:press-inserted';
 const entryId = 'test:activestory:press-root';
@@ -93,7 +110,7 @@ function restore(game:GameInstance, checkpoint:SaveCheckpoint){
  return createGameCommands(game);
 }
 
-it('reads the frozen old choice wait and consumes exactly its selected branch, not the other option',()=>{
+it('reads the frozen choice wait and consumes exactly its selected branch, not the other option',()=>{
  const {waiting,chosen,outcome}=fixture('choice');
  const game=choiceGame(),command=restore(game,waiting);
  const cursor=game.story.saveCursors().global.playback.run!;
@@ -162,4 +179,40 @@ it('validates all recovered owners before replacement and releases a partly rebo
    expect(game.story.saveCursors().global.playback.run).toBeNull();
    expect(close.mock.calls.some(([,reason])=>reason==='failed')).toBe(true);
  }finally{restorePresentation.mockRestore();close.mockRestore();}
+});
+
+it.each(['choice','press','nested'])('retires changed %s execution without starting over or awarding completion', name=>{
+ const saved=original(name);
+ const checkpoint=saved.waiting??saved.mid??saved.running;
+ const game=name==='choice'?choiceGame():name==='press'?fresh():nestedGame();
+ const result=game.prepareCurrentRestore(checkpoint,checkpoint.basis,{kind:'committed'},()=>null);
+ if(result.status!=='ready')throw Error(JSON.stringify(result));
+ const projected=result.plan.checkpoint.worlds[0]!;
+ expect(projected.story.storyCursors).toMatchObject({global:{playback:{run:null}}});
+ expect(projected.story.storyCursors).not.toHaveProperty('child');
+ expect(checkpoint.worlds[0].story.storyCursors.global.playback.run).toBeTruthy();
+ expect(projected.facts).toEqual(checkpoint.worlds[0].facts);
+ game.installCurrentRestore(result.plan);
+ expect(game.story.saveCursors().global.playback.run).toBeNull();
+ expect(game.state.storyLog).toEqual(checkpoint.worlds[0].story.storyLog);
+ const cold=name==='choice'?choiceGame():name==='press'?fresh():nestedGame();
+ restore(cold,result.plan.checkpoint);
+ expect(cold.state.resources).toEqual(game.state.resources);
+});
+
+it('keeps the settled child award when its parent document changes and still rejects an invalid receipt',()=>{
+ const {returned}=original('nested');
+ const game=nestedGame();
+ restore(game,returned);
+ expect(game.story.saveCursors().global.playback.run).toBeNull();
+ expect(game.state.resources['test:resource:child-pay']).toBe(3);
+ expect(game.state.storyLog.map(row=>row.entryId)).toEqual(['test:activestory:nested-child']);
+ returned.worlds[0].story.storyCursors.global.continuation.returnId='invalid';
+ expect(nestedGame().prepareCurrentRestore(returned,returned.basis,{kind:'committed'},()=>null).status).toBe('rejected');
+});
+
+it('does not discard an invalid fingerprint as a changed document',()=>{
+ const {waiting}=original('choice');
+ waiting.worlds[0].story.storyCursors.global.documents['test:story:0945-choice']='invalid';
+ expect(choiceGame().prepareCurrentRestore(waiting,waiting.basis,{kind:'committed'},()=>null).status).toBe('rejected');
 });

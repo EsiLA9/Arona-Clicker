@@ -17,6 +17,7 @@ const MAX_DOCUMENTS = 4096;
 const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 const nonEmpty = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 const integer = (value: unknown, minimum = 0): value is number => Number.isSafeInteger(value) && Number(value) >= minimum;
+export class ChangedStoryDocument extends Error {}
 const fail = (reason: string): never => { throw new Error(`StoryPlaybackSnapshotInvalid:${reason}`); };
 
 /** Object key order is irrelevant; arrays retain author order. Optional undefined object fields are omitted. */
@@ -53,7 +54,7 @@ export function documentFingerprints(documents: ReadonlyMap<string, StoryNodeDoc
     if (found.has(id)) continue;
     if (found.size >= MAX_DOCUMENTS) return fail('DocumentLimit');
     const document = documents.get(id);
-    if (!document || document.id !== id || !Array.isArray(document.nodes)) return fail(`DocumentMissing:${id}`);
+    if (!document || document.id !== id || !Array.isArray(document.nodes)) throw new ChangedStoryDocument(`StoryPlaybackSnapshotInvalid:DocumentMissing:${id}`);
     found.set(id, fingerprint(document));
     for (const node of document.nodes) {
       if (node.type === 'transfer') pending.push(node.transfer.storyId);
@@ -140,7 +141,7 @@ export function validateStoryPresentationSnapshot(snapshot: StoryCursorSnapshot,
   const expectedRoot = rootId ?? source.rootStoryId;
   if (expectedRoot !== source.rootStoryId || !nonEmpty(source.historyId)) return fail('Source');
   const expectedDocuments = documentFingerprints(documents, expectedRoot);
-  if (!record(snapshot.documents) || canonicalStoryValue(snapshot.documents) !== canonicalStoryValue(expectedDocuments)) return fail('DocumentMismatch');
+  if (!record(snapshot.documents) || canonicalStoryValue(snapshot.documents) !== canonicalStoryValue(expectedDocuments)) throw new ChangedStoryDocument('StoryPlaybackSnapshotInvalid:DocumentMismatch');
   const finish = snapshot.finishing;
   if (finish) {
     if (!nonEmpty(finish.terminalStoryId) || !nonEmpty(finish.settlementStoryId)

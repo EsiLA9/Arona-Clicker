@@ -1,4 +1,6 @@
 import type { PlayerState } from '../types/state';
+import { retireChangedStorySessions } from '../services/story/story-session-retirement';
+import { ChangedStoryDocument } from '../services/story/story-playback-snapshot';
 import type { Registry } from '../../data-services/registry/registry';
 import type { SaveBasis,WorldCheckpoint } from '../contracts/runtime/save-checkpoint';
 import type { StoryService } from '../services/story/story-service';
@@ -6,9 +8,9 @@ import type { AffectorEngine } from '../../engine/effect/affector-engine';
 import { timedAffectorOwnerPresent } from './owned-affector-sources';
 import { globalPlayerFacts,worldPlayerFacts } from './player-checkpoint-facts';
 import { isLiveCheckpointCapture,validateSavedDraws } from './runtime-checkpoint-state';
-import { canIsolateSavedSession,domainCheck,readCheckpointStats,readCheckpointStory,validateStoryWorld,verifySessionEnvelope,
+import { captureStoryFacts,canIsolateSavedSession,domainCheck,readCheckpointStats,readCheckpointStory,validateStoryWorld,verifySessionEnvelope,
  type SessionBindingLookup } from './runtime-checkpoint-domains';
-import { rejectInput } from './checkpoint-json';
+import { readCheckpointJson, rejectInput } from './checkpoint-json';
 import { planRestore,type RestoreIntent } from './restore-plan';
 
 interface RestoreDomainPorts<MapPlan> {
@@ -25,6 +27,7 @@ export function prepareCurrentRestoreDomains<MapPlan>(input:unknown,basis:SaveBa
     const mayHold = (world: WorldCheckpoint, domain: 'map' | 'operation') =>
       trustedLive || (intent.kind === 'startup' || intent.kind === 'committed') && world[domain].kind === 'held';
     let global: ReturnType<typeof globalPlayerFacts> | undefined;
+    const retired = new Set<string>();
     const result = planRestore(input, { basis, definitions: ports.registry }, intent, {
       global: checkpoint => domainCheck(() => {
         readCheckpointStats(checkpoint.stats, checkpoint.worlds);
@@ -33,9 +36,23 @@ export function prepareCurrentRestoreDomains<MapPlan>(input:unknown,basis:SaveBa
         return null;
       }),
       story: world => domainCheck(() => readCheckpointStory(world, (cursor, facts) => {
-        ports.validateCursors(cursor, { worldProgressId: world.worldProgressId, storyLog: facts.storyLog, gachaSeed: global!.gachaSeed });
-        validateStoryWorld(cursor, world.initId, ports.registry);
+        const progress = { worldProgressId: world.worldProgressId, storyLog: facts.storyLog, gachaSeed: global!.gachaSeed };
+        try {
+          ports.validateCursors(cursor, progress);
+        } catch (error) {
+          if (intent.kind === 'manual-import' || intent.kind === 'temporary' ||
+              !(error instanceof ChangedStoryDocument)) throw error;
+          const cleaned = retireChangedStorySessions(cursor, ports.registry, progress);
+          if (cleaned === cursor) throw error;
+          ports.validateCursors(cleaned, progress);
+          facts.storyCursors = cleaned;
+          retired.add(world.worldProgressId);
+        }
+        validateStoryWorld(facts.storyCursors, world.initId, ports.registry);
       })),
+      projectStory: (world, facts) => retired.has(world.worldProgressId)
+        ? {...world.story, storyCursors: readCheckpointJson(captureStoryFacts(facts, facts.storyCursors).storyCursors, 'capture')}
+        : world.story,
       map: {
         lookup: key => lookup('map', key),
         prepare: (material, world, availability) => {

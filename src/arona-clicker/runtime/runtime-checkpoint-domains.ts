@@ -126,7 +126,7 @@ export function readCheckpointStats(stats: JsonObject, worlds: readonly Pick<Wor
 }
 
 export function readCheckpointStory(world: WorldCheckpoint,
-  validateCursor: (cursor: StoryCursorCollection, flags: Pick<SavedStoryFacts, 'storyLog'>) => void): SavedStoryFacts {
+  validateCursor: (cursor: StoryCursorCollection, flags: SavedStoryFacts) => void): SavedStoryFacts {
   const root = world.story;
   const path = '$.worlds.' + world.initId + '.story';
   requireKeys(root, ['storyCursors', 'storyLog', 'pressAlgorithm'], ['areaStoryDeliveries', 'storyReadLogs', 'storyEntryReads', 'storyDirectoryPaths', 'storyEffectStarts'], path);
@@ -151,7 +151,7 @@ export function readCheckpointStory(world: WorldCheckpoint,
       rejectInput('story-history', key, 'The completion is duplicated or belongs to a different world progress.');
     }
     histories.add(history);
-    const settlement = row.settlementStoryId as string;
+    const settlement = row.entryId as string;
     if (row.wasFirst !== !settled.has(settlement)) rejectInput('story-first', key, 'The completion disagrees with prior settlement history.');
     settled.add(settlement);
     const frame = count(row.committedAtFrame, at(key, 'committedAtFrame'));

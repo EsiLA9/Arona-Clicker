@@ -49,6 +49,7 @@ export interface RestoreOwners<PStory, PMap, POperation, PEffects> {
   /** Check concrete facts not owned by the generic world/slot validator. */
   global(checkpoint: SaveCheckpoint): DomainDecision<null>;
   story(world: WorldCheckpoint): DomainDecision<PStory>;
+  projectStory?(world: WorldCheckpoint, story: PStory): WorldCheckpoint['story'];
   map: SessionRestoreOwner<PMap>;
   operation: SessionRestoreOwner<POperation>;
   effects(world: WorldCheckpoint): DomainDecision<PEffects>;
@@ -283,7 +284,8 @@ export function planRestore<PStory, PMap, POperation, PEffects>(
       const window = selected || replacedBasis
         ? closeOfflineWindow(world.offline, intent.kind === 'startup' ? intent.sampledNow : source.clock.savedAt)
         : world.offline;
-      return Object.freeze({ ...world, offline: window, map: map.slot, operation: operation.slot });
+      return Object.freeze({ ...world, story: owners.projectStory?.(world,story) ?? world.story,
+        offline: window, map: map.slot, operation: operation.slot });
     });
     const plan = Object.freeze({
       input: source,

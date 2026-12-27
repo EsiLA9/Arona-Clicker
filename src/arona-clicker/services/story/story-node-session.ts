@@ -28,6 +28,7 @@ export interface StoryNodeSession {
   readonly documents: ReadonlyMap<string, StoryNodeDocument>;
   readonly flags: Set<string>;
   readonly deliveredTalklets: Set<string>;
+  readonly pendingReads: import('../../../engine/contracts/story-cursor').PendingStoryRead[];
   lastChoiceIndex: number;
   lastChoiceStoryId: string | null;
   denialMessage?: string;
@@ -102,7 +103,7 @@ export function createStoryNodeSession(options: CreateStoryNodeSessionOptions): 
     replay: options.replay,
     documents,
     flags,
-    deliveredTalklets: new Set(),
+    deliveredTalklets: new Set(), pendingReads: [],
     lastChoiceIndex: -1,
     lastChoiceStoryId: null,
     closed: false,

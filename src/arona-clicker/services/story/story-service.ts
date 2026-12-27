@@ -163,9 +163,7 @@ export class StoryService {
         const session = this.sessionForSource(source);
         if (!session || session.source.runId !== source.runId) return;
         const delivered = markTalkletDelivered(session, session.player.getView());
-        if (delivered && !session.replay) this.withSource(source, () => opts.mutations.recordStoryRead(
-          delivered.storyId, delivered.ordinal, undefined, source.entryId, this.captureDirectoryPath(source.entryId),
-        ));
+        if (delivered && !session.replay) session.pendingReads.push(delivered);
       },
       release: (source, token) => {
         const session = this.sessionForSource(source);
@@ -1151,7 +1149,6 @@ export class StoryService {
       outputOwner: target => this.outputOwner(target, normalizedOwner),
       appendChoice: (targetOwner, id, historyId, content, channel) => this.coordinator.append(targetOwner, id, historyId, content, channel),
       precedingTalkletOrdinal: (target, storyId, nodeId) => this.precedingTalkletOrdinal(target, storyId, nodeId),
-      recordStoryRead: (storyId, ordinal, choice) => this.opts.mutations.recordStoryRead(storyId, ordinal, choice),
       syncPresentation: (target, view) => this.syncPresentation(target, view),
       advanceResult: (target, targetOwner, command) => this.advanceResultFromCommand(target, targetOwner, command),
     });
@@ -1611,7 +1608,12 @@ export class StoryService {
       getState: () => this.state,
       command: { execute: commandCommit.execute.bind(commandCommit) },
       mutations: {
-        commitStoryCompletion: (story, path, delivery) => mutations.commitStoryCompletion(story, path, delivery),
+        commitStoryCompletion: (story, path, delivery) => {
+          for (const {storyId, ordinal, choice} of session.pendingReads) {
+            mutations.recordStoryRead(storyId, ordinal, choice);
+          }
+          return mutations.commitStoryCompletion(story, path, delivery);
+        },
         writeCompletionFacts: (id, facts) => mutations.writeCompletionFacts(id, facts),
         setPassiveCooldowns: cooldowns => mutations.setPassiveCooldowns(cooldowns),
         setStudentBlock: (owner, entryId) => mutations.setStudentBlock(owner, entryId),

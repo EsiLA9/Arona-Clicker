@@ -97,7 +97,7 @@ export interface StoryMutationPort extends StateMutationHostPort {
   takeStoryEffectStart(request: StoryEffectStart): boolean;
   requireExplicitStoryEffectRetry(request: StoryEffectStart): boolean;
   createAreaStoryDelivery(delivery: Omit<AreaStoryDelivery, 'status'>): boolean;
-  recordStoryRead(storyId: string, talkletIndex: number, choiceIndex?: number, sourceEntryId?: string, directoryPath?: StoryDirectoryPath): void;
+  recordStoryRead(storyId: string, talkletIndex: number, choiceIndex?: number): void;
   commitPassiveDrawCursor(worldProgressId:string, expected:number): void;
   setPassiveCooldowns(cooldowns: Record<string, number>): void;
   setStudentBlock(variantId: string, entryId: string): void;

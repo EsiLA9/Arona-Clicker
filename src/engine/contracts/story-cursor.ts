@@ -23,8 +23,11 @@ export type StoryContinuation = Readonly<{
   childHistoryId: string; waitKey: string; returnFlags: readonly string[];
 }> & ({ readonly state: 'running' } | { readonly state: 'returned'; readonly returnId: string });
 
-/** One owner-scoped new-node playback checkpoint and its completion metadata. */
+/** Acknowledged during playback, published only by successful Entry settlement. */
+export type PendingStoryRead = { storyId: string; ordinal: number; choice?: number };
+
 export interface StoryCursorSnapshot {
+  readonly pendingReads?: readonly PendingStoryRead[];
   readonly playback: StoryNodeSnapshot;
   readonly isReplay: boolean;
   readonly lastChoiceIndex: number;

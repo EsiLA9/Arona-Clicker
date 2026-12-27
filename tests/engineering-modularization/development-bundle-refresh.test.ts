@@ -49,6 +49,35 @@ it('uses bundled defaults once when the first selection contains obsolete Story 
   expect(app.library.configuration().enabledIds).toEqual(draft.enabledIds);
   expect(app.library.getPack(id)).toBeDefined();
 },60000);
+
+it('retires only changed Story playback across same-version TS refresh and the next cold boot',async()=>{
+  const open=setup(), first=await open(true,baseDatapackSource);
+  await first.game.bootAdoptedSession();
+  expect(first.game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
+  const entry='base:activestory:schale_welcome';
+  expect(first.game.story.startActiveStory(entry,null)).toMatchObject({success:true});
+  expect(first.game.story.saveCursors().global.playback.run?.source.entryId).toBe(entry);
+  first.game.mutations.changeResource('base:resource:credit',345);
+  const {worldProgressId,progressId,resources}=first.game.state;
+  const credit=resources['base:resource:credit'];
+  expect(first.game.state.storyEntryReads?.[entry]).toBeUndefined();
+  await first.game.persistProgress();
+  first.game.dispose();
+  const changed=structuredClone(baseDatapackSource);
+  const story=changed.stories!.find(row=>row.id==='base:story:schale_welcome')!;
+  Object.assign(story,{nodes:story.nodes.slice(1)});
+  for(let pass=0;pass<2;pass++){
+    const current=await open(true,changed);
+    const boot=await current.game.bootAdoptedSession();
+    if(!pass)expect(boot).toMatchObject({kind:'refreshed-local',preservedProgress:true});
+    else expect(boot).toBe('restored');
+    expect(current.game.state).toMatchObject({worldProgressId,progressId,resources:{'base:resource:credit':credit}});
+    expect(current.game.story.saveCursors().global.playback.run).toBeNull();
+    expect(current.game.state.storyLog).toHaveLength(0);
+    expect(current.game.state.storyEntryReads?.[entry]).toBeUndefined();
+    current.game.dispose();
+  }
+},60000);
 function oldMaps(app:App){
   const base=app.library.getPack(baseId)!;
   const datapack=structuredClone(base.datapack);

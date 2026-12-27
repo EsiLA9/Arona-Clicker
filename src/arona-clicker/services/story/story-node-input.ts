@@ -10,7 +10,6 @@ interface StoryNodeInputPorts {
   outputOwner(session: StoryNodeSession): string | null;
   appendChoice(owner: string | null, id: string, historyId: string, content: StoryOutputContent, replayId?: string): void;
   precedingTalkletOrdinal(session: StoryNodeSession, storyId: string, nodeId: string): number | null;
-  recordStoryRead(storyId: string, ordinal: number, choiceIndex: number): void;
   syncPresentation(session: StoryNodeSession, view: StoryNodePlaybackView): void;
   advanceResult(session: StoryNodeSession, owner: string | null, command: StoryNodeCommandResult): StoryAdvanceResult;
 }
@@ -75,7 +74,7 @@ export function advanceStoryNode(
       session.lastChoiceStoryId = current.storyId;
       const talkletOrdinal = ports.precedingTalkletOrdinal(session, current.storyId, current.node.id);
       if (talkletOrdinal !== null && !session.replay) {
-        ports.recordStoryRead(current.storyId, talkletOrdinal, selectedOptionIndex);
+        session.pendingReads.push({storyId: current.storyId, ordinal: talkletOrdinal, choice: selectedOptionIndex});
       }
     }
   }

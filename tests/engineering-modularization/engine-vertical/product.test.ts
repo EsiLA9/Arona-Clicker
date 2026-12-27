@@ -301,9 +301,9 @@ it.each([false,true])('0576 product: full quote, first reward and timed restore 
     finishStoryEntry(a,ID.E1);
     expect(a.game.state.resources[ID.P]).toBe(EXPECTED.firstAward);
     finishStoryEntry(a,ID.E2,true);
-    expect(a.game.state.resources[ID.P]).toBe(EXPECTED.firstAward);
+    expect(a.game.state.resources[ID.P]).toBe(2 * EXPECTED.firstAward);
     expect(a.game.state.storyLog.filter(row => row.settlementStoryId === ID.H).map(row => [row.entryId,row.wasFirst]))
-      .toEqual([[ID.E1,true],[ID.E2,false]]);
+      .toEqual([[ID.E1,true],[ID.E2,true]]);
     finishStoryEntry(a,ID.E3);
     expect(a.game.state.resources[ID.C]).toBe(20);
     const after = a.command.quoteInit(ID.J);
@@ -399,7 +399,7 @@ it.each([false,true])('0576 product: full quote, first reward and timed restore 
     expect(reopened.started).toBe('restored');
     if (witness) expect(reopened.game.listEngineWitness(witness)).toEqual({status:'missing',why:'expired-scope'});
     expect(reopened.game.state.resources[ID.X]).toBe(30);
-    expect(reopened.game.state.resources[ID.P]).toBe(EXPECTED.firstAward);
+    expect(reopened.game.state.resources[ID.P]).toBe(2 * EXPECTED.firstAward);
     expect(reopened.game.state.resources[ID.C]).toBe(0);
     expect(reopened.game.state.unlockedInits).toContain(ID.J);
     expect(reopened.game.getRecentCommerce()).toEqual(history);

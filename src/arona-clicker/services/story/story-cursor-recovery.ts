@@ -3,7 +3,7 @@ import type { StoryTransfer } from '../../../data-services/contracts/story-node-
 import type { Registry } from '../../../data-services/registry/registry';
 import type { StoryCursorCollection, StoryCursorSnapshot } from '../../../engine/contracts/story-cursor';
 import { isStoryRunFlags } from '../../../data-services/validation/story-run-flags';
-import { documentFingerprints, validateStoryDeferredStarts, validateStoryPresentationSnapshot } from './story-playback-snapshot';
+import { ChangedStoryDocument, documentFingerprints, validateStoryDeferredStarts, validateStoryPresentationSnapshot } from './story-playback-snapshot';
 import { createStoryNodeSession, type CreateStoryNodeSessionOptions, type StoryNodeSession } from './story-node-session';
 import type { StoryNodeSource } from '../../contracts/runtime/story-node-playback';
 import type { StoryPlaybackCoordinator } from './story-playback-coordinator';
@@ -120,6 +120,7 @@ export class StoryCursorRecovery {
     return {
       playback: session.player.save(), isReplay: session.replay, continuation: session.continuation, called: session.called, continued: session.continued, scene: session.scene,
       lastChoiceIndex: session.lastChoiceIndex, lastChoiceStoryId: session.lastChoiceStoryId, flags: [...session.flags],
+      ...(session.pendingReads.length ? {pendingReads: structuredClone(session.pendingReads)} : {}),
       output: this.opts.coordinator.saveOutputs(session.source.owner),
       ...(session.source.replayId ? { channelOutput: this.opts.coordinator.saveOutputs(session.source.owner, session.source.replayId) } : {}),
       documents: documentFingerprints(session.documents, session.source.rootStoryId),
@@ -154,6 +155,7 @@ export class StoryCursorRecovery {
     session.passiveOrigin = snapshot.passiveOrigin;
     session.areaDelivery = snapshot.areaDelivery;
     session.scene = snapshot.scene && structuredClone(snapshot.scene);
+    for (const read of snapshot.pendingReads ?? []) session.pendingReads.push({...read});
     session.lastChoiceIndex = snapshot.lastChoiceIndex;
     session.lastChoiceStoryId = snapshot.lastChoiceStoryId;
     for (const flag of snapshot.flags) session.flags.add(flag);
@@ -195,6 +197,29 @@ export class StoryCursorRecovery {
     const run = snapshot.playback.run;
     const source = snapshot.finishing?.source ?? run?.source;
     validateStoryPresentationSnapshot(snapshot, this.opts.registry.stories, source?.rootStoryId);
+    if (snapshot.pendingReads !== undefined) {
+      if (!source || snapshot.isReplay || !Array.isArray(snapshot.pendingReads)) throw new Error('InvalidPendingStoryReads');
+      const bounds = new Map<string, {count:number; choices:number[]}>();
+      for (const read of snapshot.pendingReads) {
+        if (!read || !Object.prototype.hasOwnProperty.call(snapshot.documents ?? {}, read.storyId) || typeof read.storyId !== 'string')
+          throw new Error('InvalidPendingStoryReads');
+        let limit = bounds.get(read.storyId);
+        if (!limit) {
+          limit = {count:0, choices:[]};
+          for (const node of this.opts.registry.stories.get(read.storyId)!.nodes) {
+            if (node.type === 'talklet') limit.count++;
+            if (node.type === 'click' && node.interaction.kind === 'choice') {
+              const index = limit.count - 1;
+              limit.choices[index] = Math.max(limit.choices[index] ?? 0, node.interaction.options.length);
+            }
+          }
+          bounds.set(read.storyId,limit);
+        }
+        if (!Number.isSafeInteger(read.ordinal) || read.ordinal < 0 || read.ordinal >= limit.count ||
+          read.choice !== undefined && (!Number.isSafeInteger(read.choice) || read.choice < 0 ||
+          read.choice >= (limit.choices[read.ordinal] ?? 0))) throw new Error('InvalidPendingStoryReads');
+      }
+    }
     if (snapshot.continued !== undefined && typeof snapshot.continued !== 'boolean') throw new Error('InvalidStoryContinuation');
     if (snapshot.finishing?.localFlags !== undefined && !isStoryRunFlags(snapshot.finishing.localFlags)) throw new Error('InvalidStoryResultFlags');
     if (snapshot.scene && (snapshot.scene.type === 'area' ? !this.opts.registry.areas.has(snapshot.scene.areaId) : snapshot.scene.type !== 'chara' || !this.opts.registry.characterVariants.has(snapshot.scene.characterId))) throw new Error('InvalidStoryScene');
@@ -218,7 +243,7 @@ export class StoryCursorRecovery {
       || typeof source.causalChainId !== 'string' || !source.causalChainId.trim()
       || !Number.isSafeInteger(source.handoffCount) || source.handoffCount! < 0 || source.handoffCount! > 64) throw new Error('InvalidStoryCursorSource');
     const entry = this.opts.registry.storyEntries.get(source.entryId);
-    if (!entry || entry.storyId !== source.rootStoryId) throw new Error('StoryCursorSourceNotFound');
+    if (!entry || entry.storyId !== source.rootStoryId) throw new ChangedStoryDocument('StoryCursorSourceNotFound');
     const session = createStoryNodeSession({ source, entry, replay: snapshot.isReplay, documents: this.opts.registry.stories,
       conditionSystem: this.opts.conditionSystem, getState: this.opts.getState, actionHost: this.opts.actionHost, random: this.opts.random, checkpointEntropy: progress });
     if (run) {

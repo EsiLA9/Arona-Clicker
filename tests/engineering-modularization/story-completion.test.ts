@@ -30,6 +30,23 @@ const pack = (first:Effect[]) => ({
   }],
 });
 
+it('keeps reading progress private across a mid-Entry save until the final confirmation',()=>{
+  const original=start();
+  expect(original.commands.startCardStory(A,null)).toMatchObject({success:true});
+  const saved=original.game.save();
+  const restored=start();
+  restored.game.load(saved,{strictResume:true});
+  const {game,commands}=restored;
+  expect(game.state.storyReadLogs?.[ROOT]).toBeUndefined();
+  expect(game.state.storyEntryReads?.[A]).toBeUndefined();
+  expect(game.state.storyLog).toHaveLength(0);
+  const token=game.story.getPlaybackView(null).token!;
+  expect(commands.continueStory(null,token)).toMatchObject({finished:true,settlement:{status:'committed'}});
+  expect(game.state.storyReadLogs?.[ROOT]?.readTalkletIndexes).toEqual([0]);
+  expect(game.state.storyEntryReads?.[A]).toBe('completed');
+  expect(game.state.storyLog).toHaveLength(1);
+});
+
 afterEach(() => {
   for (const game of games.splice(0)) game.dispose();
   vi.useRealTimers();
@@ -118,7 +135,8 @@ it('rolls back a failing multiaward preparation and resumes only the terminal re
   expect(game.state.resources[GOLD]).toBeUndefined();
   expect(game.state.resources[EXTRA]).toBeUndefined();
   expect(game.state.storyLog.some(row=>row.entryId===A)).toBe(false);
-  expect(game.state.storyEntryReads?.[A]).toBe('read');
+  expect(game.state.storyEntryReads?.[A]).toBeUndefined();
+  expect(game.state.storyReadLogs?.[ROOT]).toBeUndefined();
   const waiting = game.story.getPlaybackView(null);
   expect(waiting).toMatchObject({phase:'continue',error:'second award rule failed'});
   expect(waiting.token).not.toBe(token);

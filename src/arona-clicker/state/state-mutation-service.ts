@@ -1373,11 +1373,10 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     this.emit({ type: 'charaCustomChanged', character });
   }
 
-  /** Record delivered Story prose and, when provided, the Entry that delivered it. */
-  recordStoryRead(storyId: StoryId, talkletIndex: number, choiceIndex?: number, sourceEntryId?: string, directoryPath?: import('../types/story-state').StoryDirectoryPath): void {
+  /** Publish delivered prose only inside the terminal completion transaction. */
+  recordStoryRead(storyId: StoryId, talkletIndex: number, choiceIndex?: number): void {
+    if (!this.workState) throw new Error('StoryReadOutsideCompletion');
     const state = this.current;
-    if (sourceEntryId) (state.storyEntryReads ??= {})[sourceEntryId] ??= 'read';
-    if (sourceEntryId && directoryPath) (state.storyDirectoryPaths ??= {})[sourceEntryId] = directoryPath;
     const logs = (state.storyReadLogs ??= {});
     const log = logs[storyId] ?? { readTalkletIndexes: [], chosenChoiceIndexes: {} };
     if (!log.readTalkletIndexes.includes(talkletIndex)) {
