@@ -39,6 +39,13 @@ it('builds by stable identity even when the parent is declared later; same-name 
   expect(()=>before.selectPosition({...request,directoryId:nested.definition.id,activation:{kind:'affection',variantId:swim}})).toThrow('directoryId');
   expect(()=>before.selectPosition({...request,directoryId:chapter.definition.id})).toThrow('directoryId');
   expect(before.selectPosition({...request,activation:{kind:'active'},directoryId:chapter.definition.id})).toMatchObject({type:'Main'});
+  expect(before.selectPosition({...request,activation:{kind:'active'}})).toMatchObject({directoryId:chapter.definition.id});
+  const secondChapter=record({...chapter.definition,id:'base:story-directory:chapter_2'});
+  const choices=buildStoryOrganization([chapter,part,secondChapter],catalog);
+  expect(choices.legalPositions({...request,activation:{kind:'active'}})).toHaveLength(2);
+  expect(()=>choices.selectPosition({...request,activation:{kind:'active'}})).toThrow('请选择');
+  expect(before.legalPositions(request)).toMatchObject([{kind:'variant'},{directoryId:nested.definition.id},{directoryId:folder.definition.id}]);
+  expect(()=>before.legalPositions({...request,activation:{kind:'random'}})).toThrow('尚未裁定');
   expect(()=>before.selectPosition({...request,activation:{kind:'active'},directoryId:part.definition.id})).toThrow('directoryId');
 });
 it('rejects duplicate, cycle, wrong level, cross-Init, unauthorized and old path input',()=>{

@@ -96,7 +96,7 @@ Story 保留身份和作者可读名称，正文以 nodes 表达，按需提供 
 2. **执行和恢复**。核对 src/arona-clicker/services/story 下的 story-entry-eligibility、story-entry-selection、story-service、story-node-player、story-node-session、story-completion 和 isolated-story-preview。先建立状态轨迹测试，再统一入篇、返回、场景、结算和存档恢复。沿用 [[ai/initiatives/story-domain-decomposition/README|剧情领域与恢复]] 的权威会话边界。
 3. **内容与工具**。手工改写仓库维护的声明和样例，更新校验、引用、导入导出、工厂、Schema 生成源、目录与浏览查询。按 [[ai/guide/conventions/schema-sync]] 生成核验，禁止手改生成文件。旧输入明确拒绝，移除双读、双写、静默转换和过渡字段。不得自动清理浏览器文件。
 4. **编辑流另行裁定**。数据层可独立设计与验证。若切换契约会导致编辑器打不开、不能保存或必须改变内容编辑路径，先完成 1041 对应项的手工裁定，再联合切换相关生产入口。不能以暂时破坏现有流换取阶段完成，不能为抢先切换引入永久旧格式兼容。未批准时只推进不依赖该决定的部分。
-5. **联合验收**。原版和 NEO 编辑工作稿一致，Legacy 与 Next 正式播放、重读及隔离试播符合相同场景规则。登记差异、实际证据和剩余阻断。以下任务按依赖交接。
+5. **联合验收**。原版和 NEO 编辑工作稿一致，正式 Next 播放、重读及隔离试播符合相同场景规则（旧 Legacy 玩家渲染器已经退役，不要求恢复）。登记差异、实际证据和剩余阻断。以下任务按依赖交接。
 
 ## 六、结项验收
 

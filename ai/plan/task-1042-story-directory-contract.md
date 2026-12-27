@@ -37,6 +37,6 @@ src/data-services/contracts/story-directory.ts 同时允许路径、手工父目
 
 ## 施工记录
 
-已完成新目录领域规则独立实现（src/data-services/contracts/story-organization.ts、registry/story-organization.ts），只确认 Main 根/篇/章、Affection 根/变体锚点/可选自建子目录。Main 采用篇与章两级，当前 Main 样例均在章下；Affection 子目录按稳定 ID 递归。作者目录父级仍限本 Mod，跨包 Init/角色及入口必须具有已有依赖；外包入口需显式接受。不生成角色目录记录、等级节点或反向成员表。保留实际继承方法与显式 0/false。
+已完成新目录领域规则独立实现（src/data-services/contracts/story-organization.ts、registry/story-organization.ts），只确认 Main 根/篇/章、Affection 根/变体锚点/可选自建子目录。Main 采用篇与章两级，当前 Main 样例均在章下；Affection 子目录按稳定 ID 递归。作者目录父级仍限本 Mod，跨包 Init/角色及入口必须具有已有依赖；外包入口需显式接受。不生成角色目录记录、等级节点或反向成员表。保留实际继承方法与显式 0/false。legalPositions 与 selectPosition 共用候选规则：好感默认直属，唯一 Main 章自动定位，多章无选择时明确提示，不替作者猜。
 
 独立回归覆盖零声明自动归属、同名跨包、父项后声明、顺序、循环、非法 Init/变体/层级、旧路径字段拒绝。5 套件 21 项通过，类型检查通过。尚未接入正式 Registry、作者稿与 Schema；待 1041 相关项获准并裁定日常/随机/小故事组织位置后，联合替换旧契约，不建立双读。任务整体未结项。

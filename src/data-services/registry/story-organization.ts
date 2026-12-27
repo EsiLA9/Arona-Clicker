@@ -107,34 +107,45 @@ export function buildStoryOrganization(records: readonly Registered[], catalog: 
     (a.record.definition.order ?? 0) - (b.record.definition.order ?? 0)
     || (a.record.definition.id < b.record.definition.id ? -1 : 1));
 
-  function selectPosition(request: Request): StoryDirectoryPosition {
-    const { entryId, modName, initId, activation, directoryId } = request;
+  /** Catalog of choices for Navi or import validation; there is no second rule in the UI. */
+  function legalPositions(request: Omit<Request,'directoryId'>): readonly StoryDirectoryPosition[] {
+    const { entryId, modName, initId, activation } = request;
     checkRef(catalog, modName, catalog.initOwners.get(initId), entryId, 'initId');
+    const direct: StoryDirectoryPosition[] = [];
     let variantId: string | undefined;
     if (activation.kind === 'affection') {
       variantId = activation.variantId;
       checkRef(catalog, modName, catalog.variants.get(variantId)?.modName, entryId, 'activation/variantId');
-      if (directoryId === undefined) return {kind:'variant', initId, type:'Affection', variantId};
+      direct.push({kind:'variant',initId,type:'Affection',variantId});
     } else if (activation.kind !== 'active') {
       reject(entryId, 'activation', '本轮尚未裁定随机入口的合法组织类型');
     }
-    if (directoryId === undefined) reject(entryId, 'directoryId', '此方式须选择已明确的合法目录');
-    const selected = resolved.get(directoryId);
-    if (!selected) reject(entryId, 'directoryId', '目录不存在');
-    const { record } = selected;
-    const d = record.definition;
-    checkRef(catalog, modName, record.modName, entryId, 'directoryId');
-    if (d.initId !== initId || record.modName !== modName && !d.acceptExternalEntries
-      || (activation.kind === 'affection' ? d.type !== 'Affection' || selected.variantId !== variantId
-        : d.type !== 'Main' || d.role !== 'chapter'))
-      reject(entryId, 'directoryId', '此目录不接纳该唤起方式、角色、Init 或其他 Mod 入口');
-    return {kind:'directory',initId,type:d.type,directoryId};
+    return [...direct, ...ordered.flatMap(({record,variantId: directoryVariant})=>{
+      const d = record.definition;
+      if (d.initId !== initId || record.modName !== modName
+          && (!d.acceptExternalEntries || !catalog.canReference(modName,record.modName))
+        || (activation.kind === 'affection' ? d.type !== 'Affection' || directoryVariant !== variantId
+          : d.type !== 'Main' || d.role !== 'chapter')) return [];
+      return [{kind:'directory' as const,initId,type:d.type,directoryId:d.id}];
+    })];
+  }
+
+  function selectPosition(request: Request): StoryDirectoryPosition {
+    const options = legalPositions(request);
+    if (request.directoryId !== undefined) {
+      const chosen = options.find(option=>option.kind==='directory'&&option.directoryId===request.directoryId);
+      return chosen ?? reject(request.entryId,'directoryId','目录不存在或不接纳该方式、角色、Init 或其他 Mod 入口');
+    }
+    // Affection has an explicitly determined default (direct), even when optional folders exist.
+    if (options[0]?.kind === 'variant' || options.length === 1) return options[0]!;
+    return reject(request.entryId,'directoryId',options.length ? '请选择一个合法目录' : '没有合法目录');
   }
 
   return {
     directories: (initId: string, type: OrganizedStoryDirectory['type'], variantId?: string) => ordered.filter(d=>
       d.record.definition.initId === initId && d.record.definition.type === type
       && (variantId === undefined || d.variantId === variantId)),
+    legalPositions,
     selectPosition,
     variantDisplay(variantId: string, override: { name?: string; avatar?: string } = {}) {
       const variant = catalog.variants.get(variantId);
