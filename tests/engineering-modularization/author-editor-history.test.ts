@@ -23,7 +23,7 @@ const sourcePath = 'story/arrival.json';
 const entryPath = 'entries/arrival.json';
 const itemPath = 'items/sample.json';
 const sample = { id:'scene:item:postcard', name:'Postcard', description:'old', type:'material', rarity:'common', maxStack:10, useEffects:[] };
-const arrival = { id:story,name:'Arrival',startContext:{type:'area',areaId:'scene:area:arrival'},stages:{},nodes:[] };
+const arrival = { id:story,name:'Arrival',startContext:{type:'area',areaId:'scene:area:arrival'},nodes:[] };
 const entryDef: ActiveStoryEntry = { id: entry, storyId: story, availableInits: [],
   triggerCondition: { type: 'AND', conditions: [] }, activation: { kind: 'active' } };
 function result<T>(answer: ContentRead<T>): T {

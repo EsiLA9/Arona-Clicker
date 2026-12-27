@@ -17,7 +17,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup(owner: 'Hoshino' | null = null,sceneArea=area) {
+function setup(owner: "base:variant:hoshino" | null = null,sceneArea=area) {
   vi.spyOn(console, 'debug').mockImplementation(() => {});
   const game = new GameInstance();
   const base = structuredClone(defaultDatapack);
@@ -25,8 +25,8 @@ function setup(owner: 'Hoshino' | null = null,sceneArea=area) {
     ...base,
     stories: [...base.stories ?? [], {
       id: story, initId: init, hierarchyString: path, name: 'Hold this position',
-      startContext: owner ? { type: 'chara', characterId: owner } : { type: 'area', areaId: sceneArea }, stages: { one: { advance: 'input' } },
-      nodes: [{ id: 'page', type: 'talklet', stageId: 'one', content: { kind: 'narration', text: 'Replay conversation' } }],
+      startContext: owner ? { type: 'chara', characterId: owner } : { type: 'area', areaId: sceneArea },
+      nodes: [{ id: 'page', type: 'talklet', content: { kind: 'narration', text: 'Replay conversation' } }],
     }],
     activeStories: [...base.activeStories ?? [], {
       id: entry, storyId: story, availableInits: [init], activation: { kind: 'active' },
@@ -107,20 +107,20 @@ it('routes a real accepted replay once and returns to the Story overview on comp
 
 
 it('routes an accepted character replay once to the exact conversation owner', () => {
-  const { ctrl, game, root, click } = setup('Hoshino');
+  const { ctrl, game, root, click } = setup("base:variant:hoshino");
   const navigate = vi.spyOn(ctrl.contactsPage, 'open');
   const activate = vi.spyOn(game.story, 'activateOwner');
   click('[data-story-gate-confirm]');
   ctrl.flushUIUpdates();
   expect(navigate).toHaveBeenCalledTimes(1);
-  expect(navigate).toHaveBeenCalledWith('Hoshino', false);
+  expect(navigate).toHaveBeenCalledWith("base:variant:hoshino", false);
   const replayId = ctrl.panelState.storyReplay?.replayId;
   expect(replayId).toBeTruthy();
   expect(game.story.getReplayPlaybackView(replayId!)?.runId).toBe(ctrl.panelState.storyReplay?.runId);
   expect(ctrl.committedWorkspaceRoute()).toEqual({kind:'contacts'});
-  expect(ctrl.panelState.workspace).toMatchObject({type:'contacts',selectedVariantId:'Hoshino',conversationVariantId:'Hoshino'});
-  expect(activate.mock.calls.filter(([id,channel])=>id==='Hoshino'&&!channel)).toHaveLength(0);
-  expect(root.querySelector('[data-chat-owner="Hoshino"][data-story-replay-id="' + replayId + '"]')).not.toBeNull();
+  expect(ctrl.panelState.workspace).toMatchObject({type:'contacts',selectedVariantId:"base:variant:hoshino",conversationVariantId:"base:variant:hoshino"});
+  expect(activate.mock.calls.filter(([id,channel])=>id==="base:variant:hoshino"&&!channel)).toHaveLength(0);
+  expect(root.querySelector("[data-chat-owner=\"base:variant:hoshino\"][data-story-replay-id=\"" + replayId + '"]')).not.toBeNull();
 });
 
 it('keeps the mounted Next Story when it refuses departure to inventory',()=>{
@@ -158,7 +158,7 @@ it('temporarily visits Next settings and returns to the actual story confirmatio
 });
 
 it('requests one cancellation for an unfinished replay, stays until its event, and does not auto-open the bag',async()=>{
-  const {ctrl,game,click}=setup('Hoshino');
+  const {ctrl,game,click}=setup("base:variant:hoshino");
   click('[data-story-gate-confirm]');ctrl.flushUIUpdates();
   const replay=ctrl.panelState.storyReplay!;
   expect(game.story.getReplayPlaybackView(replay.replayId!)?.runId).toBe(replay.runId);
@@ -173,7 +173,7 @@ it('requests one cancellation for an unfinished replay, stays until its event, a
 });
 
 it('retires a still-live replay when re-entering the same in-memory run',async()=>{
-  const {game,ctrl,click}=setup('Hoshino');
+  const {game,ctrl,click}=setup("base:variant:hoshino");
   click('[data-story-gate-confirm]');ctrl.flushUIUpdates();
   const id=ctrl.panelState.storyReplay!.replayId!;
   expect(game.story.getReplayPlaybackView(id)?.runId).toBe(ctrl.panelState.storyReplay!.runId);
@@ -198,7 +198,7 @@ it('0874 actual Base Shiroko card stays Next for a formal area story channel',()
   const game=new GameInstance();
   game.init([structuredClone(defaultDatapack)]);
   game.inits.startNewGame(init);game.storyService.resetPlayback();
-  game.mutations.acquireCharacter('Shiroko','story');
+  game.mutations.acquireCharacter("base:variant:shiroko",'story');
   const root=document.body.appendChild(document.createElement('main')),ctrl=new UIController(game,root);
   cleanup.push(()=>{ctrl.destroy();game.dispose();root.remove();localStorage.clear();});
   ctrl.mount();ctrl.commands.stop();ctrl.render();
@@ -207,9 +207,9 @@ it('0874 actual Base Shiroko card stays Next for a formal area story channel',()
     expect(element,selector).not.toBeNull();element!.click();
   };
   click('[data-workspace-navigation="contacts"]');
-  click('[data-select-variant="Shiroko"]');
+  click("[data-select-variant=\"base:variant:shiroko\"]");
   expect(ctrl.gamePageRenderer).toBe('next');
-  const owner='Shiroko';
+  const owner="base:variant:shiroko";
   if(!game.story.getPlaybackView(owner).runId)expect(ctrl.commands.triggerAffectionPush(owner).success).toBe(true);
   // The original authored contact scene has a real entryCard. Reveal it using
   // the actual public playback commands, then activate the mounted card.
@@ -221,8 +221,8 @@ it('0874 actual Base Shiroko card stays Next for a formal area story channel',()
     else if(playback.phase==='continue')ctrl.commands.continueStory(owner,playback.token);
   }
   ctrl.refreshChatPanel();
-  expect(root.querySelector('[data-chat-owner="Shiroko"] [data-story-card-token]')).not.toBeNull();
-  click('[data-chat-owner="Shiroko"] [data-story-card-token]');
+  expect(root.querySelector("[data-chat-owner=\"base:variant:shiroko\"] [data-story-card-token]")).not.toBeNull();
+  click("[data-chat-owner=\"base:variant:shiroko\"] [data-story-card-token]");
   expect(ctrl.panelState.storyGate?.storyId).toBe('base:activestory:shiroko_drink');
   click('[data-story-gate-confirm]');
   ctrl.flushUIUpdates();ctrl.render();
@@ -235,7 +235,7 @@ it('0874 actual Base Shiroko card stays Next for a formal area story channel',()
   expect(ctrl.gamePageRenderer).toBe('next');
   expect(root.querySelector('[data-story-replay-id="'+replay!.replayId+'"]')).not.toBeNull();
 });
-it.each([null,'Hoshino'] as const)('0873/0875 accepted independent replay for owner %s stays Next',owner=>{
+it.each([null,"base:variant:hoshino"] as const)('0873/0875 accepted independent replay for owner %s stays Next',owner=>{
   const {ctrl,game,root,click}=setup(owner);
 
   expect(ctrl.gamePageRenderer).toBe('next'); // Story directory is now an actual native page.

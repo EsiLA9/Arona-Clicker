@@ -28,7 +28,7 @@ StoryEntry / StoryDef → StoryService / StoryNodePlayer → 当前逻辑等待�
 
 `StoryNodePlayer` 为每次启动创建独立 `Map<name, value>`。`startActiveStory(entryId, owner, initialFlags)`、`startCardStory(...)` 与对应 GameCommands 可投入初始 JSON 字典；底层 Player 的 start 第三个参数同样接收字典。`StoryService.startStory` 的 options.initialFlags 可供其他类型的入口调用。启动先验证并复制，坏参数不会替换当前会话。name 需要非空，推荐 `StoryName-flagid`，不限制前缀；值为有限 JSON 数据，不提供值比较。
 
-StoryPlayer 只按 StoryDef 的 `nodes` 数组顺序执行；旧 `stageId` / `stages` 字段继续随定义保存，但不再分组节点、规定 Click 数量或影响推进。Talklet 送达后，如果紧邻的下一节点是当前可用 Click，表现步骤完成后自动衔接到该 Click；否则等待用户自由继续。单按钮 Click 只提供文案与按击次数，完成后继续后继节点，不接受 result。奖励、局部写入和表现由后续 Operation 承担，控制流由 Transfer 承担，场景变化可使用独立移动节点；连续 Click 分别成为当前输入。剧情入口卡仍通过专用 Entry 请求处理邀请与接续。Operation 正常播放时先预检和执行一次，再停在动作结果等待点，由 Runtime 顺序展示实际效果、执行临时演出，完成后自动衔接；重播跳过持久 Operation，但保留 localFlag、覆盖层及本次运行的临时表现动作。`moveToArea` 与 `moveToCharaspace` 是独立移动节点：正常播放分别强制旅行或切换通讯录 owner，重播只改变演出空间并保留一次性输出。Transfer、局部条件跳过及 `insert` 返回栈保持作者顺序与有界执行保护。
+StoryPlayer 只按 StoryDef 的 `nodes` 数组顺序执行；现行 Story 合同不包含 `stages` 或节点 `stageId`，结构校验会拒绝这些旧键。Talklet 送达后，如果紧邻的下一节点是当前可用 Click，表现步骤完成后自动衔接到该 Click；否则等待用户自由继续。单按钮 Click 只提供文案与按击次数，完成后继续后继节点，不接受 result。奖励、局部写入和表现由后续 Operation 承担，控制流由 Transfer 承担，场景变化可使用独立移动节点；连续 Click 分别成为当前输入。剧情入口卡仍通过专用 Entry 请求处理邀请与接续。Operation 正常播放时先预检和执行一次，再停在动作结果等待点，由 Runtime 顺序展示实际效果、执行临时演出，完成后自动衔接；重播跳过持久 Operation，但保留 localFlag、覆盖层及本次运行的临时表现动作。`moveToArea` 与 `moveToCharaspace` 是独立移动节点：正常播放分别强制旅行或切换通讯录 owner，重播只改变演出空间并保留一次性输出。Transfer、局部条件跳过及 `insert` 返回栈保持作者顺序与有界执行保护。
 
 ## 有限表现步骤与交接
 

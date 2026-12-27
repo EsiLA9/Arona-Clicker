@@ -8,7 +8,7 @@ import { baseDatapack } from '../../../src/data/test-datapack';
 import { UIController } from '../../../src/ui/controller/controller';
 
 const OFFICE = 'base:init:schale_office';
-const HOSHINO = 'Hoshino';
+const HOSHINO = "base:variant:hoshino";
 
 describe('UIController 左 Tab ↔ 中栏联动', () => {
   let game: GameInstance;

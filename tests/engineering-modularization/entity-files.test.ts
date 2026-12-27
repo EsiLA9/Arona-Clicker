@@ -13,8 +13,9 @@ const samples: Partial<Record<DatapackListField, Record<string,unknown>>> = {
   maps:JSON.parse(JSON.stringify(ruinsFieldTripMap)),
   storyDirectories:{id:'demo:story-hierarchy:one',title:'One',initId:'base:init:schale_office'},
   funcletDefs:{id:'demo:funclet:f',description:'f',params:[],calc:1},
-  favoriteItems:{id:'demo:favorite:a',name:'A',owner:'Arona',stages:[]},
-  uniqueWeapons:{id:'demo:unique:b',name:'B',owner:'Arona',stars:[]},
+  npcs:{id:'demo:npc:guard',name:'Guard'},
+  favoriteItems:{id:'demo:favorite:a',name:'A',owner:"base:variant:arona",stages:[]},
+  uniqueWeapons:{id:'demo:unique:b',name:'B',owner:"base:variant:arona",stars:[]},
   traits:{id:'demo:trait:c',name:'C',effects:[]},
 };
 it('creates a resource file without synthetic id and rejects duplicate keys',async()=>{

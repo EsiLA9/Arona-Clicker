@@ -20,7 +20,7 @@ const source = { entryId:'test:entry', rootStoryId:'test:story', owner:null };
 const story = (effect: unknown) => ({
   id:'test:story', name:'Retirement proof',
   startContext:{ type:'area', areaId:'base:area:schale_main' },
-  stages:{}, nodes:[{ id:'Give', type:'operation', action:{ kind:'state', effects:[reward,effect] } }],
+  nodes:[{ id:'Give', type:'operation', action:{ kind:'state', effects:[reward,effect] } }],
 });
 const pack = async (effect: unknown) => parsePackFromZipBuffer(await writeZipArchive({entries:[
   jsonArchiveEntry('datapack.json',{ formatVersion:2, modName:'retirement', name:'Retirement proof', version:'1', definitions:['story/test.json'] }),

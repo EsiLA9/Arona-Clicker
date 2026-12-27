@@ -257,28 +257,28 @@ it('manual save and load remember only the last accepted player page, target, st
     // Ordinary recruitment then actual contact and training entry.
     const recruit='base:spot:abydos_student_recruitment';
     click('[data-next-spot-focus="'+recruit+'"]');click('[data-upgrade="'+recruit+'"]');
-    expect(game.state.roster?.Shiroko).toBeDefined();
+    expect(game.state.roster?.["base:variant:shiroko"]).toBeDefined();
     click('[data-next-spot-back]');await waitRoute('game');
     click('[data-area-workspace-open]');await waitRoute('area');
     click('[data-workspace-navigation="contacts"]');await waitRoute('contacts');
-    click('[data-select-variant="Shiroko"]');
+    click("[data-select-variant=\"base:variant:shiroko\"]");
     game.storyService.resetPlayback();ui.refreshChatPanel();
     await saveAndReturn();
     click('[data-contacts-workspace-leave]');await waitRoute('area');
     await load();await waitRoute('contacts');
-    expect(ui.panelState.workspace).toMatchObject({type:'contacts',conversationVariantId:'Shiroko',selectedVariantId:'Shiroko'});
-    click('[data-next-character-inspect="Shiroko"]');await waitRoute('character');
+    expect(ui.panelState.workspace).toMatchObject({type:'contacts',conversationVariantId:"base:variant:shiroko",selectedVariantId:"base:variant:shiroko"});
+    click("[data-next-character-inspect=\"base:variant:shiroko\"]");await waitRoute('character');
     click('[data-training-history-toggle]');
     expect(q('[data-training-history-toggle]').getAttribute('aria-pressed')).toBe('true');
     await saveAndReturn();
     click('[data-character-workspace-leave]');await waitRoute('contacts');
     await load();await waitRoute('character');
-    expect(q('[data-next-training-page]').dataset.characterVariant).toBe('Shiroko');
+    expect(q('[data-next-training-page]').dataset.characterVariant).toBe("base:variant:shiroko");
     expect(q('[data-training-history-toggle]').getAttribute('aria-pressed')).toBe('true');
     expect(q('.training-zoom').hidden).toBe(true); // no transient card preview is restored
     expect(ownership()).toEqual(owner);
     click('[data-character-workspace-leave]');await waitRoute('contacts');
-    expect(ui.panelState.workspace).toMatchObject({type:'contacts',selectedVariantId:'Shiroko'});
+    expect(ui.panelState.workspace).toMatchObject({type:'contacts',selectedVariantId:"base:variant:shiroko"});
     click('[data-contacts-workspace-leave]');await waitRoute('area');
     // An obsolete/forged optional location never stops valid domain recovery.
     const present=ui.collectSavePresentation(),memory=present.uiLocation as {page:string;area:Record<string,unknown>};
@@ -299,8 +299,8 @@ it('cold boot restores the verified contact/character position before the first 
     const recruit='base:spot:abydos_student_recruitment';
     click('[data-next-spot-focus="'+recruit+'"]');click('[data-upgrade="'+recruit+'"]');
     click('[data-next-spot-back]');click('[data-workspace-navigation="contacts"]');
-    click('[data-select-variant="Shiroko"]');game.storyService.resetPlayback();ui.refreshChatPanel();
-    click('[data-next-character-inspect="Shiroko"]');click('[data-training-history-toggle]');
+    click("[data-select-variant=\"base:variant:shiroko\"]");game.storyService.resetPlayback();ui.refreshChatPanel();
+    click("[data-next-character-inspect=\"base:variant:shiroko\"]");click('[data-training-history-toggle]');
     expect(q('[data-next-training-page]')).toBeTruthy();
     const owner=game.state.worldProgressId;
     // This is the exact collection used by main.ts's 30s / visibility saves.
@@ -314,7 +314,7 @@ it('cold boot restores the verified contact/character position before the first 
     coldRoot=document.body.appendChild(document.createElement('main'));
     controller=new UIController(cold,coldRoot,undefined,reopened.configuration);
     expect(controller.mount(cold.consumeBootPresentation())).toBe(true);
-    expect(controller.committedWorkspaceRoute()).toEqual({kind:'character',variantId:'Shiroko'});
+    expect(controller.committedWorkspaceRoute()).toEqual({kind:'character',variantId:"base:variant:shiroko"});
     expect(coldRoot.querySelector('[data-training-history-toggle]')?.getAttribute('aria-pressed')).toBe('true');
     expect(coldRoot.querySelector('[data-saves-action]')).toBeNull();
   }finally{controller?.destroy();cold?.dispose();coldRoot?.remove();if(root.isConnected)clean();}

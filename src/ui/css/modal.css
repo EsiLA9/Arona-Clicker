@@ -118,21 +118,21 @@
 .pack-application-modal [data-pack-author-input] { overflow-wrap: anywhere; }
 
 /* Rich editors own their field layout; ordinary dialogs inherit these form defaults. */
-.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal) .modal-body :where(h2, h3, h4) {
+.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal):not(.nv-picker) .modal-body :where(h2, h3, h4) {
    margin: 20px 0 10px;
    font-size: 16px;
    font-weight: 700;
    line-height: 1.45;
 }
 
-.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal) .modal-body > :first-child { margin-top: 0; }
+.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal):not(.nv-picker) .modal-body > :first-child { margin-top: 0; }
 
-.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal) .modal-body :where(small, .editor-author-hint) {
+.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal):not(.nv-picker) .modal-body :where(small, .editor-author-hint) {
    font-size: 13px;
    line-height: 1.6;
 }
 
-.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal) .modal-body label:has(> input:not([type="checkbox"], [type="radio"], [type="hidden"]), > select, > textarea) {
+.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal):not(.nv-picker) .modal-body label:has(> input:not([type="checkbox"], [type="radio"], [type="hidden"]), > select, > textarea) {
    display: flex;
    flex-direction: column;
    align-items: stretch;
@@ -141,15 +141,15 @@
    font-weight: 600;
 }
 
-.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal) .modal-body > label + label {
+.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal):not(.nv-picker) .modal-body > label + label {
    margin-top: 18px;
 }
 
-.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal) .modal-body > label + :where(p, ul, ol) {
+.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal):not(.nv-picker) .modal-body > label + :where(p, ul, ol) {
    margin-top: 14px;
 }
 
-.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal) .modal-body :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"], [type="hidden"]), select, textarea) {
+.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal):not(.nv-picker) .modal-body :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"], [type="hidden"]), select, textarea) {
    box-sizing: border-box;
    width: 100%;
    min-width: 0;
@@ -165,7 +165,7 @@
    line-height: 1.5;
 }
 
-.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal) .modal-body textarea {
+.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal):not(.nv-picker) .modal-body textarea {
    min-height: 112px;
    resize: vertical;
 }
@@ -174,7 +174,7 @@
 .modal-body :where(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: var(--cyan); }
 .modal-body code { font-size: .95em; overflow-wrap: anywhere; }
 
-.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal) .modal-body :where(button.mini-action:not(.mini-action--danger), button:not([class])) {
+.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal):not(.nv-picker) .modal-body :where(button.mini-action:not(.mini-action--danger), button:not([class])) {
    min-height: 34px;
    padding: 7px 12px;
    border: 1px solid var(--line);

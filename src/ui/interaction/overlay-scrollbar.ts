@@ -1,4 +1,7 @@
+export type OverlayScrollbarAxis = 'vertical' | 'horizontal';
+
 export interface OverlayScrollbarBinding {
+  axis?: OverlayScrollbarAxis;
   root: HTMLElement;
   viewport: HTMLElement;
   content?: HTMLElement;
@@ -19,7 +22,7 @@ export interface OverlayScrollbarGroup {
 }
 
 interface ThumbGeometry {
-  readonly height: number;
+  readonly length: number;
   readonly travel: number;
   readonly range: number;
 }
@@ -35,6 +38,7 @@ function scrollbarBinding(root: HTMLElement): OverlayScrollbarBinding | undefine
   if (!viewport || !track || !thumb) return;
   return {
     root,
+    axis: root.dataset.overlayScrollbar === 'horizontal' ? 'horizontal' : 'vertical',
     viewport,
     content: viewport.querySelector<HTMLElement>(':scope > [data-overlay-scrollbar-content]') ?? undefined,
     track,
@@ -47,8 +51,8 @@ function renderTrack(): string {
 }
 
 /** Wraps caller-owned viewport markup without taking ownership of its scroll semantics. */
-export function renderOverlayScrollbar(viewportMarkup: string, rootClass = ''): string {
-  return `<div class="overlay-scrollbar${rootClass ? ` ${rootClass}` : ''}" data-overlay-scrollbar>${viewportMarkup}${renderTrack()}</div>`;
+export function renderOverlayScrollbar(viewportMarkup: string, rootClass = '', axis: OverlayScrollbarAxis = 'vertical'): string {
+  return `<div class="overlay-scrollbar${rootClass ? ` ${rootClass}` : ''}" data-overlay-scrollbar${axis === 'horizontal' ? '="horizontal"' : ''}>${viewportMarkup}${renderTrack()}</div>`;
 }
 
 /** Ordinary page region: retain the caller's native viewport, its attributes and children. */
@@ -56,7 +60,7 @@ export function renderOverlayViewport(className: string, attrs: string, body: st
   return renderOverlayScrollbar(`<div class="${className} overlay-scrollbar__viewport overlay-scrollbar__fill" ${attrs}>${body}</div>`);
 }
 
-/** Enhances an existing native vertical scroller. The viewport remains the scroll owner. */
+/** Enhances an existing native scroller. The viewport remains the scroll owner. */
 export function createOverlayScrollbar(initial: OverlayScrollbarBinding): OverlayScrollbarController {
   controllers.get(initial.root)?.dispose();
 
@@ -64,17 +68,36 @@ export function createOverlayScrollbar(initial: OverlayScrollbarBinding): Overla
   let disposed = false;
   let listeners: AbortController | undefined;
   let resizeObserver: ResizeObserver | undefined;
-  let drag: { pointerId: number; startY: number; scrollTop: number } | undefined;
+  let drag: { pointerId: number; start: number; offset: number } | undefined;
+  const horizontal = () => binding.axis === 'horizontal';
+  const clientLength = () => horizontal() ? binding.viewport.clientWidth : binding.viewport.clientHeight;
+  const scrollLength = () => horizontal() ? binding.viewport.scrollWidth : binding.viewport.scrollHeight;
+  const scrollOffset = () => horizontal() ? binding.viewport.scrollLeft : binding.viewport.scrollTop;
+  const setScrollOffset = (value: number) => {
+    if (horizontal()) binding.viewport.scrollLeft = value;
+    else binding.viewport.scrollTop = value;
+  };
+  const pointerPosition = (event: PointerEvent) => horizontal() ? event.clientX : event.clientY;
 
   const geometry = (): ThumbGeometry | undefined => {
-    const { viewport, track } = binding;
-    const height = viewport.clientHeight;
-    const range = viewport.scrollHeight - height;
-    const trackHeight = track.clientHeight || track.getBoundingClientRect().height || height;
-    if (height <= 0 || range <= 0 || trackHeight <= 0) return;
-    const minThumb = Math.min(24, trackHeight);
-    const thumbHeight = Math.min(trackHeight, Math.max(minThumb, height * height / viewport.scrollHeight));
-    return { height: thumbHeight, travel: trackHeight - thumbHeight, range };
+    const { track } = binding;
+    const length = clientLength(), total = scrollLength();
+    const range = total - length;
+    const trackLength = (horizontal() ? track.clientWidth || track.getBoundingClientRect().width
+      : track.clientHeight || track.getBoundingClientRect().height) || length;
+    if (length <= 0 || range <= 0 || trackLength <= 0) return;
+    const minThumb = Math.min(24, trackLength);
+    const thumbLength = Math.min(trackLength, Math.max(minThumb, trackLength * length / total));
+    return { length: thumbLength, travel: trackLength - thumbLength, range };
+  };
+  const paintThumb = (length: number, offset: number) => {
+    binding.thumb.style[horizontal() ? 'width' : 'height'] = `${length}px`;
+    binding.thumb.style.transform = `translate${horizontal() ? 'X' : 'Y'}(${offset}px)`;
+  };
+  const resetThumb = () => {
+    binding.thumb.style.width = '';
+    binding.thumb.style.height = '';
+    binding.thumb.style.transform = '';
   };
 
   const releaseDrag = (): void => {
@@ -105,13 +128,11 @@ export function createOverlayScrollbar(initial: OverlayScrollbarBinding): Overla
     if (!size) {
       releaseDrag();
       binding.root.removeAttribute('data-overlay-scrollbar-visible');
-      binding.thumb.style.height = '0px';
-      binding.thumb.style.transform = 'translateY(0px)';
+      paintThumb(0, 0);
       return;
     }
-    const progress = Math.max(0, Math.min(1, binding.viewport.scrollTop / size.range));
-    binding.thumb.style.height = `${size.height}px`;
-    binding.thumb.style.transform = `translateY(${progress * size.travel}px)`;
+    const progress = Math.max(0, Math.min(1, scrollOffset() / size.range));
+    paintThumb(size.length, progress * size.travel);
   };
 
   const onPointerMove = (event: PointerEvent): void => {
@@ -124,14 +145,15 @@ export function createOverlayScrollbar(initial: OverlayScrollbarBinding): Overla
   const onWheel = (event: WheelEvent): void => {
     const target = event.target;
     const size = geometry();
-    if (!binding.track.contains(target instanceof Node ? target : null) || !size) return;
+    if (!binding.track.contains(target instanceof Node ? target : null) || !size || event.ctrlKey) return;
     const multiplier = event.deltaMode === WheelEvent.DOM_DELTA_LINE
       ? 16
-      : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? binding.viewport.clientHeight : 1;
-    const previousScrollTop = binding.viewport.scrollTop;
-    const nextScrollTop = Math.max(0, Math.min(size.range, previousScrollTop + event.deltaY * multiplier));
-    if (nextScrollTop === previousScrollTop) return;
-    binding.viewport.scrollTop = nextScrollTop;
+      : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? clientLength() : 1;
+    const previous = scrollOffset();
+    const delta = horizontal() ? event.deltaX || event.deltaY : event.deltaY;
+    const next = Math.max(0, Math.min(size.range, previous + delta * multiplier));
+    if (next === previous) return;
+    setScrollOffset(next);
     if (event.cancelable) event.preventDefault();
     refresh();
   };
@@ -139,7 +161,7 @@ export function createOverlayScrollbar(initial: OverlayScrollbarBinding): Overla
     const size = geometry();
     if (event.button !== 0 || !size?.travel || event.pointerType === 'touch') return;
     event.preventDefault();
-    drag = { pointerId: event.pointerId, startY: event.clientY, scrollTop: binding.viewport.scrollTop };
+    drag = { pointerId: event.pointerId, start: pointerPosition(event), offset: scrollOffset() };
     binding.root.setAttribute('data-overlay-scrollbar-visible', '');
     binding.thumb.setPointerCapture?.(event.pointerId);
   };
@@ -147,8 +169,8 @@ export function createOverlayScrollbar(initial: OverlayScrollbarBinding): Overla
     if (drag?.pointerId !== event.pointerId) return;
     const size = geometry();
     if (!size?.travel) return;
-    const next = drag.scrollTop + (event.clientY - drag.startY) * size.range / size.travel;
-    binding.viewport.scrollTop = Math.max(0, Math.min(size.range, next));
+    const next = drag.offset + (pointerPosition(event) - drag.start) * size.range / size.travel;
+    setScrollOffset(Math.max(0, Math.min(size.range, next)));
     refresh();
   };
   const onDragEnd = (event: PointerEvent): void => {
@@ -185,7 +207,7 @@ export function createOverlayScrollbar(initial: OverlayScrollbarBinding): Overla
     refresh,
     rebind(next) {
       if (disposed) return;
-      if (binding.root === next.root && binding.viewport === next.viewport && binding.track === next.track && binding.thumb === next.thumb && binding.content === next.content) {
+      if (binding.root === next.root && binding.viewport === next.viewport && binding.track === next.track && binding.thumb === next.thumb && binding.content === next.content && binding.axis === next.axis) {
         refresh();
         return;
       }
@@ -197,6 +219,7 @@ export function createOverlayScrollbar(initial: OverlayScrollbarBinding): Overla
       controllers.delete(binding.root);
       binding.root.removeAttribute('data-overlay-scrollbar-visible');
       binding.root.removeAttribute('data-overlay-scrollbar-bound');
+      resetThumb();
       binding = next;
       controllers.set(binding.root, controller);
       attach();
@@ -211,8 +234,7 @@ export function createOverlayScrollbar(initial: OverlayScrollbarBinding): Overla
       binding.root.removeAttribute('data-overlay-scrollbar-visible');
       binding.root.removeAttribute('data-overlay-scrollbar-overflow');
       binding.root.removeAttribute('data-overlay-scrollbar-bound');
-      binding.thumb.style.height = '';
-      binding.thumb.style.transform = '';
+      resetThumb();
       controllers.delete(binding.root);
     },
   };

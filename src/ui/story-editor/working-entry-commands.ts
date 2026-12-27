@@ -59,6 +59,7 @@ interface WorkingEntryPlanFacts {
   hasPending(field:string):boolean|undefined;
   currentAreaId():string|null|undefined;
   known(ref:StoryReferenceKind,value:unknown):boolean;
+  spotInArea?(spotId:string,areaId:unknown):boolean;
 }
 
 /** Plan one authored field event against its exact declaration snapshot without touching DOM or files. */
@@ -93,13 +94,15 @@ export function planWorkingEntryField(working:WorkingEntryPlanFacts,input:{field
           put('owner', value);
         } else {
           if (field === 'activation.fallback.areaId' && !known('area', value)) throw new Error('请选择有效的兜底接取地区。');
+          if (field === 'activation.fallback.spotId' && value && (!known('spot',value) || !working.spotInArea?.(value,valueAt(activation,['fallback','areaId'])))) throw new Error('请选择属于该接取地区的设施。');
+          if (field === 'activation.fallback.areaId' && valueAt(activation,['fallback','areaId']) !== value) setValueAt(activation,['fallback','spotId'],undefined,true);
           if (field === 'activation.when.storyId' && !known('story', value)) throw new Error('请选择有效的前置剧情。');
           const path = field.split('.').slice(1);
           const key = path.at(-1);
           const raw = value.trim();
           const numeric = key === 'level' || key === 'weight' || key === 'cooldownFrames';
           const number = raw && Number.isFinite(Number(raw)) && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw) ? Number(raw) : value;
-          const remove = key === 'cooldownFrames' && !raw;
+          const remove = (key === 'cooldownFrames' || key === 'spotId') && !raw;
           const nextValue = numeric ? number : key === 'repeatable' ? value === 'true' : value;
           if (!setValueAt(activation, path, nextValue, remove)) return;
         }
@@ -115,11 +118,20 @@ export function planWorkingEntryField(working:WorkingEntryPlanFacts,input:{field
         const key = value;
         if (!ENTRY_FIELD_SEEDS[key] || !isEntryOutcomeField([key]) || current[key] !== undefined || working.hasPending(key)) return;
         return {kind:'outcome',field:key,value:structuredClone(ENTRY_FIELD_SEEDS[key].value)};
+      } else if (field === 'travelToStartContext') {
+        if (['', 'true', 'false'].includes(value)) return {kind:'outcome',field,value:value === '' ? undefined : value === 'true'};
+        return;
       } else if (field === 'replayable') {
         if (!['', 'false', 'true'].includes(value)) return;
         put(field, value === '' ? undefined : value === 'true');
       } else if (field === 'storyId') {
         return {kind:'linked-story',storyId:value};
+      } else if (field === 'availableInits' && checked===undefined) {
+        const ids: unknown = JSON.parse(value);
+        const previous = Array.isArray(current.availableInits) ? current.availableInits : [];
+        if (!Array.isArray(ids) || new Set(ids).size !== ids.length ||
+          !ids.every(id=>typeof id==='string' && (previous.includes(id)||working.known('init',id)))) return;
+        put(field, ids);
       } else if (field === 'availableInits' && checked!==undefined) {
         const previous = Array.isArray(current.availableInits) ? current.availableInits : [];
         if (checked && !working.known('init',value)) throw new Error('请选择有效的世界线。');

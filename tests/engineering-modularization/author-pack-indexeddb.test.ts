@@ -172,6 +172,13 @@ async function exerciseStorage(Store: typeof IndexedDbPackSnapshotStore, Library
   check(published?.packs[0].id === 'A', 'stale PackageLibrary overwrote the directory');
   check(await directories[1].clear(published.directoryRevision) === published.directoryRevision + 1, 'clear did not advance the directory revision');
   await rejected(directories[0].save(initial, published.directoryRevision), /包库目录已/);
+  const conflict = await directories[0].save(initial, published.directoryRevision).catch(error => error);
+  check(Store.isDirectoryConflict(conflict), 'startup must recognize the wrapped directory conflict');
+  directories[0].allowConcurrentDirectoryWrites();
+  const forced = await directories[0].save(initial, published.directoryRevision);
+  check(forced === published.directoryRevision + 2 && (await directories[1].load())?.directoryRevision === forced,
+    'explicit concurrent writes must advance the live revision');
+  await rejected(directories[1].save(initial, forced - 1), /包库目录已/);
   for (const directory of [...directories, second, reopened]) await directory.close();
 }
 
@@ -428,9 +435,9 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   check(asset && String(new Uint8Array(await asset.bytes.arrayBuffer())) === String(media), 'fork binary changed on restart');
   const archive = await restarted.store.readAuthorArchive(sourceId);
   check(archive && String(new Uint8Array(await archive.arrayBuffer())) === String(new Uint8Array(await blob.arrayBuffer())), 'original ZIP bytes changed');
-  await restarted.runtime.removePackFromDirectory(sourceId);
-  check(!await restarted.store.readAuthorArchive(sourceId) && (await restarted.store.readAuthorPack(forkId))?.head === 0,
-    'removing the imported source damaged the editor fork');
+  await rejects(restarted.runtime.removePackFromDirectory(sourceId), /原件|保护/);
+  check(await restarted.store.readAuthorArchive(sourceId) && (await restarted.store.readAuthorPack(forkId))?.head === 0,
+    'protected imported source or editor fork was removed');
   const disabled = restarted.runtime.workingCopies.get(review.packRecordId)!;
   const flush = restarted.runtime.workingCopies.flush.bind(restarted.runtime.workingCopies);
   restarted.runtime.workingCopies.flush = copy => copy.recordId === disabled.recordId
@@ -883,6 +890,15 @@ async function exerciseRelease(Store: typeof IndexedDbPackSnapshotStore, Library
       check(converted.ok && converted.report?.inputs[0]?.recordId === legacy
         && owner.runtime.getPackCatalog().entries.some(row => row.id === converted.packRecordId && row.editingMode === 'normal'),
       'ordinary-copy did not use the same release report and ZIP');
+      const releasedId = converted.packRecordId!;
+      check((await owner.store.readAuthorPack(releasedId))?.source.kind === 'released-archive'
+        && owner.runtime.getPackCatalog().entries.find(row => row.id === releasedId)?.localCopy === 'release', 'release provenance was lost');
+      const review = await owner.runtime.reviewPackRemoval(releasedId);
+      check(review.allowed, 'released copy was protected unexpectedly');
+      await owner.runtime.removePackFromDirectory(releasedId, { expectedToken: review.token });
+      check(!await owner.store.readAuthorPack(releasedId) && await owner.store.readAuthorPack(legacy),
+        'removing released copy changed its source');
+      check(!(await owner.store.load())?.packs.some(row => row.id === releasedId), 'released copy reappeared in durable directory');
       const malformedId = await install('bad-annotation', { '.author/release.json': { files: { 'datapack.json': 'maybe' } } });
       await failure(malformedId, /\.author\/release.json.*datapack.json.*allow/);
     } finally {
@@ -1189,10 +1205,10 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
     const init = createStory(owner.runtime.workingCopies, initial, 'inits', { id: initId, name: '航线', description: '资料分组测试航线', defaultAreas: [areaId] });
     const area = createStory(owner.runtime.workingCopies, init, 'areas', { id: areaId, initId, name: '港口', description: '资料分组测试港口', defaultSpots: [] });
     const story = createStory(owner.runtime.workingCopies, area, 'stories', {
-      id: storyId, name: '抵达', initId, startContext: { type: 'area', areaId }, nodes: [], stages: {},
+      id: storyId, name: '抵达', initId, startContext: { type: 'area', areaId }, nodes: [],
     });
     const alternative = createStory(owner.runtime.workingCopies, story, 'stories', {
-      id: alternativeId, name: '备选航线', initId, startContext: { type: 'area', areaId }, nodes: [], stages: {},
+      id: alternativeId, name: '备选航线', initId, startContext: { type: 'area', areaId }, nodes: [],
     });
     const entry = createStory(owner.runtime.workingCopies, alternative, 'activeStories', {
       id: entryId, storyId, openingTitle: '抵达入口', triggerCondition: { type: 'AND', conditions: [] },
@@ -1804,6 +1820,7 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
       import { openPackWorkingFiles } from './src/ui/workspace/pack-working-files';
       import { ModalManager } from './src/ui/interaction/modal';
       import { UIController } from './src/ui/controller/controller';
+      import { applyContentChange, planContentChange } from './src/data-services/authoring/content-change-plan';
       import { prepareLibraryImport } from './src/data-services/datapack/pack-editable-archive';
       import { discardLegacyAuthoringDrafts } from './src/ui/utilities/legacy-authoring';
       import JSZip from 'jszip';
@@ -1818,6 +1835,74 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
       window.addEventListener('unhandledrejection', event => { void fail(event.reason); });
       window.addEventListener('error', event => { if (event.error) void fail(event.error); });
       try {
+        if (${process.env.ARONA_TEST_PACK_AUTHORITY === '1'}) {
+          phase = 'NEO scope and real browser storage';
+          const scopeStore = new IndexedDbPackSnapshotStore('authority-scope');
+          const scopeLibrary = new PackageLibrary({bundled:[],enabledBundleIds:[],retiredBundleIds:[]});
+          const scope = new AronaClickerRuntime({packageLibrary:scopeLibrary});
+          try {
+            await scope.restorePackManager(scopeStore);
+            const storyId='scene:story:arrival', entryId='scene:activestory:arrival', nextId='scene:story:changed';
+            const story={id:storyId,name:'Arrival',startContext:{type:'area',areaId:'scene:area:arrival'},nodes:[]};
+            const entry={id:entryId,storyId,availableInits:[],triggerCondition:{type:'AND',conditions:[]},activation:{kind:'active'}};
+            const target=await scope.createEmptyAuthorEditingPack({modId:'scene',versionId:'1'});
+            const copy=await scope.openAuthoringWorkingView(target.packRecordId);
+            await scope.workingCopies.flush(scope.workingCopies.writeFrom(copy,[
+              {path:'story.json',create:true,text:JSON.stringify({stories:[story]})},
+              {path:'entry.json',create:true,text:JSON.stringify({activeStories:[entry]})},
+            ]));
+            scope.registerParsedPack({manifest:{modName:'scene',name:'Scene',version:'stock',dependencies:[]},
+              datapack:{modName:'scene',name:'Scene',version:'stock',inits:[],areas:[],spots:[],enhancements:[],activeStories:[entry],passiveStories:[],stories:[story],items:[],funcletDefs:[],characters:[]},
+              images:[],jsonFileCount:1,ignoredCount:0},'scene@stock');
+            scopeLibrary.setEnabled('scene@stock',true);
+            for(const [versionId,path] of [['dev2','enhancements/enhancements.json'],['123','content.json']]){
+              const bad=await scope.createEmptyAuthorEditingPack({modId:'scene',versionId});
+              const draft=await scope.openAuthoringWorkingView(bad.packRecordId);
+              await scope.workingCopies.flush(scope.workingCopies.writeFrom(draft,[{path,create:true,text:'{invalid'}]));
+            }
+            const opened=await scope.openWorkingContentQuery([],undefined,target.packRecordId);
+            if(opened.kind!=='ready')throw new Error(opened.reason);
+            const declaration=opened.query.declaration(target.packRecordId,{table:'stories',key:storyId});
+            if(declaration.status!=='ok'||declaration.value.status!=='unique')throw new Error('Missing target');
+            const plan=planContentChange(scope.workingCopies,opened.query,{kind:'rename-story',occurrence:declaration.value.rows[0].at,newKey:nextId});
+            if(plan.status!=='ready')throw new Error(JSON.stringify(plan));
+            await scope.workingCopies.flush(applyContentChange(scope.workingCopies,plan));
+            const saved=await scope.previewAuthorFilePack(target.packRecordId);
+            if(!(await saved.files.find(file=>file.path==='entry.json').bytes.text()).includes(nextId)
+              ||scope.getPackConfiguration().enabledIds.join()!=='scene@stock')throw new Error('Scoped rename was not stored in the target');
+          } finally {scope.dispose();await scopeStore.close();}
+          phase = 'real browser local copy deletion';
+          const authorityStore=new IndexedDbPackSnapshotStore('authority-browser');
+          const runtime=new AronaClickerRuntime();
+          try {
+            await runtime.restorePackManager(authorityStore);
+            const base=runtime.getPackCatalog().entries.find(entry=>entry.modName==='base');
+            const fork=await runtime.createAuthorEditingPack(base.id,'authority-edit');
+            const importedDraft=await runtime.createAuthorEditingPack(base.id,'authority-import');
+            if(!fork.ok||!importedDraft.ok)throw new Error('Cannot create isolated editing copies');
+            const converted=await runtime.convertAuthorPackToNormal(fork.packRecordId);
+            if(!converted.ok||!converted.packRecordId)throw new Error(converted.message);
+            const archive=await runtime.exportAuthorArchive(importedDraft.packRecordId,'runtime');
+            const importedId=await runtime.registerZipSource(await preparePackImport(new Blob([new Uint8Array(archive.bytes)])));
+            if((await runtime.reviewPackRemoval(importedId)).allowed||(await runtime.reviewPackRemoval(base.id)).allowed)throw new Error('Original source incorrectly removable');
+            for(const id of [converted.packRecordId,fork.packRecordId]){
+              const review=await runtime.reviewPackRemoval(id);
+              if(!review.allowed)throw new Error(review.reason);
+              if(!await authorityStore.readAuthorPack(id))throw new Error('Review performed deletion');
+              await runtime.removePackFromDirectory(id,{expectedToken:review.token});
+              if(await authorityStore.readAuthorPack(id))throw new Error('Deleted record remains in durable store');
+            }
+            const reopenedStore=new IndexedDbPackSnapshotStore('authority-browser');
+            const reopenedRuntime=new AronaClickerRuntime();
+            try{
+              await reopenedRuntime.restorePackManager(reopenedStore);
+              const entries=reopenedRuntime.getPackCatalog().entries;
+              if(entries.some(row=>row.id===converted.packRecordId||row.id===fork.packRecordId)
+                ||!entries.some(row=>row.id===base.id)||!entries.some(row=>row.id===importedId)||!entries.some(row=>row.id===importedDraft.packRecordId))throw new Error('Reload changed protected records');
+            }finally{reopenedRuntime.dispose();await reopenedStore.close();}
+          }finally{runtime.dispose();await authorityStore.close();}
+          await report(['passed','Scoped rename and durable local copy deletion in Chromium IndexedDB'].join(String.fromCharCode(10)));
+        } else {
         const marker = 'workbench-reload-acceptance';
         const savedTabs = sessionStorage.getItem(marker);
         const browseRuntime = new AronaClickerRuntime();
@@ -1886,6 +1971,7 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
           }
           const exported = await runtime.exportAuthorArchive(fork.packRecordId, 'runtime');
           if (!exported.bytes.length) throw new Error('The initial author revision must be exportable without edits');
+          runtime.dispose();
         } finally {
           await baseStore.close();
         }
@@ -2192,9 +2278,10 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
         phase = 'large working project';
         const capacity = await (${exerciseCapacity.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, readWorkingProject, createWorkingDefinitionFile, removeWorkingDefinitionFile, changeWorkingDefinitions, openPackWorkingFiles, ModalManager);
         await report(['passed', evidence, capacity].join(String.fromCharCode(10)));
+        }
       } catch (error) { await fail(error); }
     `, resolveDir: process.cwd() },
-    bundle: true, format: 'esm', write: false, loader: { '.svg': 'text', '.css': 'empty' },
+    bundle: true, format: 'esm', write: false, loader: { '.svg': 'text', '.css': 'empty' }, define: { 'import.meta.env.DEV': 'false' },
   });
   let finish!: (result: string) => void;
   const result = new Promise<string>(resolve => { finish = resolve; });

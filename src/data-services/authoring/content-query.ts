@@ -7,7 +7,7 @@ import { matchesDefinitionTable, type CatalogDeclaration, type DeclarationRef } 
 import type { AuthorReference, ReferencePoint } from './reference-index';
 
 export type ContentQueryScope =
-  | { readonly kind: 'working'; readonly reportId: string; readonly selectionId: string; readonly workVector: readonly WorkingStamp[] }
+  | { readonly kind: 'working'; readonly reportId: string; readonly selectionId: string; readonly renameRecordId?: string; readonly workVector: readonly WorkingStamp[] }
   | { readonly kind: 'applied'; readonly reportId: string; readonly instanceId: string | number; readonly generation: number;
     readonly adoptionId: string | null; readonly contentRevision: number };
 
@@ -47,6 +47,7 @@ export interface ContentRow {
 export interface ContentGap {
   readonly code: 'selection-unbound' | 'source-incomplete' | 'dependency-missing' | 'relation-incomplete' | 'unindexed-table';
   readonly source?: string;
+  readonly sourceLabel?: string;
   readonly table?: string;
   readonly path?: string;
   readonly message: string;
@@ -146,7 +147,7 @@ export function createContentQueryProjection(reportId: string, index: AuthoringP
   const gaps = immutable<readonly ContentGap[]>([...extraGaps,
     ...(index && !index.link ? [{ code: 'selection-unbound' as const, message: '此报告没有固定覆盖选择。' }] : []),
     ...[...proofs.values()].filter(row => row.status === 'incomplete').map(row => ({
-      code: 'source-incomplete' as const, source: row.packageRef, message: '这个来源只分析了部分文件。',
+      code: 'source-incomplete' as const, source: row.packageRef, sourceLabel: bySlot.get(row.packageRef)?.label, message: row.diagnostics[0]?.message ?? '这个来源只分析了部分文件。',
       ...(row.diagnostics[0] && { path: row.diagnostics[0].path }),
     })),
     ...(index?.coverage.missingDependencies ?? []).map(source => ({

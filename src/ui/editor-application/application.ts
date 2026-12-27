@@ -697,7 +697,7 @@ export class EditorApplication {
         message => this.platform.toast.show(`工作文件保存失败：${message}`, 'error'), worldSource,
         (trigger, options) => this.platform.withStoryStyles(trigger, () => {
           openConditionTreeDialog(this.platform.modal, { ...ctx, authoringProjectIndex: this.authoringProjectIndex() }, trigger, {
-            ...options, beforeRemove: target => this.platform.popovers.dismissBeforeRootMutation(target),
+            ...options, scope:world.state.provider.packRecordId, directory:this.storyEditor.naviDirectory(ctx), beforeRemove: target => this.platform.popovers.dismissBeforeRootMutation(target),
           });
         }), (trigger, options) => this.platform.withStoryStyles(trigger, () => {
           openWorkingListDialog(this.platform.modal, { ...ctx, authoringProjectIndex: this.authoringProjectIndex() }, trigger, options);
@@ -950,8 +950,13 @@ export class EditorApplication {
     return refreshEditorExplorerColumn(this.platform.columns.node('editor-workbench/editor-explorer'), captureScroll);
   }
 
+  shouldResumeStartupSurface(): boolean {
+    return this.platform.alive() && !this.workbench.isOpen && editorLayout.shouldResumeEditor();
+  }
+
   restoreStartupSurface(): void {
-    if (this.platform.alive() && !this.workbench.isOpen && editorLayout.shouldResumeEditor()) this.openStoryEditor(true);
+    if (!this.shouldResumeStartupSurface()) return;
+    if (!this.editorNavigation.restoreEditorWorkbench('story-editor', true, true)) this.openStoryEditor(true);
   }
 
   openStoryEditor(advanced = true): void {

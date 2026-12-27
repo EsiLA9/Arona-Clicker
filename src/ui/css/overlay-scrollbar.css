@@ -53,6 +53,22 @@
 }
 .overlay-scrollbar__thumb:is(:hover, :active) { background: color-mix(in srgb, var(--overlay-scrollbar-ink, var(--ink-on-panel)) 58%, transparent); }
 
+/* The same overlay rides inside the bottom edge of a horizontal native viewport. */
+.overlay-scrollbar[data-overlay-scrollbar='horizontal'] > .overlay-scrollbar__track {
+  inset-inline: 0;
+  inset-block: auto 0;
+  width: auto;
+  height: 12px;
+}
+.overlay-scrollbar[data-overlay-scrollbar='horizontal'] > .overlay-scrollbar__track > .overlay-scrollbar__thumb {
+  inset-inline: 0 auto;
+  inset-block: auto 0;
+  width: auto;
+  min-width: 0;
+  height: 7.5px;
+  min-height: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .overlay-scrollbar__thumb { transition: none; }
 }

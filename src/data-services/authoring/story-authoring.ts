@@ -66,7 +66,7 @@ export function validateStoryAuthoringShape(patch: StoryAuthoringPatch, draftOnl
     if (storyEntryType(entry) !== type || typeof entry.storyId !== 'string' || !Array.isArray(entry.availableInits) || !entry.availableInits.every(x => typeof x === 'string')) throw new Error(`${entry.id} 的类型、Story 或 Init 列表非法`);
     const condition = (c: unknown): boolean => {
       const group = c && typeof c === 'object' && 'conditions' in c ? c : { type: 'AND', conditions: [c] };
-      return projectStoryDefinition({ id: 'authoring:story:condition', name: 'condition', startContext: {type:'area',areaId:'authoring:area:context'}, stages: {s:{advance:'input'}}, nodes: [{id:'choice',type:'click',stageId:'s',interaction:{kind:'choice',options:[{id:'one',text:'one',showWhen:group}]}}] }).ok;
+      return projectStoryDefinition({ id: 'authoring:story:condition', name: 'condition', startContext: {type:'area',areaId:'authoring:area:context'}, nodes: [{id:'choice',type:'click',interaction:{kind:'choice',options:[{id:'one',text:'one',showWhen:group}]}}] }).ok;
     };
     if (!entry.triggerCondition || !('conditions' in entry.triggerCondition) || !condition(entry.triggerCondition)) throw new Error(`${entry.id} 的触发条件非法`);
     const raw = entry as unknown as Record<string, unknown>;
@@ -86,7 +86,7 @@ export function validateStoryAuthoringShape(patch: StoryAuthoringPatch, draftOnl
         else if (op==='setFlag') action={kind:'state',effects:[{op,flagId:raw.target,value:raw.value}]};
         else if (op==='setExtra') action={kind:'state',effects:[{op,path:raw.target,value:raw.value}]};
         if (!action) continue;
-        const projected=projectStoryDefinition({id:'authoring:story:effect',name:'effect',startContext:{type:'area',areaId:'authoring:area:context'},stages:{},nodes:[{id:'effect',type:'operation',action}]});
+        const projected=projectStoryDefinition({id:'authoring:story:effect',name:'effect',startContext:{type:'area',areaId:'authoring:area:context'},nodes:[{id:'effect',type:'operation',action}]});
         if (!projected.ok) throw new Error(`${path}：${projected.issues[0]?.message}`);
       }
     };

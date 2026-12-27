@@ -14,8 +14,8 @@ const pack = (first:Effect[]) => ({
     ...[GOLD, EXTRA, 'test:resource:later-reaction'].map(resourceId => ({ resourceId, label: resourceId }))],
   stories:[...structuredClone(defaultDatapack.stories ?? []), {
     id:ROOT, name:'Ending', startContext:{type:'area' as const,areaId:'base:area:schale_main'},
-    stages:{one:{advance:'input' as const}},
-    nodes:[{type:'talklet' as const,id:'voice',stageId:'one',content:{kind:'narration' as const,text:'this is a real last page'}}],
+
+    nodes:[{type:'talklet' as const,id:'voice',content:{kind:'narration' as const,text:'this is a real last page'}}],
   }],
   activeStories:[...structuredClone(defaultDatapack.activeStories ?? []), {
     id:A, storyId:ROOT, availableInits:[], activation:{kind:'active' as const},
@@ -173,7 +173,7 @@ it('resumes only the failed presentation step after save and reopening', () => {
 
 it('hands an accepted personal completion to its durable tail without starting it before the first ending releases', async () => {
   vi.spyOn(console,'debug').mockImplementation(()=>{});
-  const owner = 'Shiroko';
+  const owner = "base:variant:shiroko";
   const TAIL = 'test:story:tail';
   const ENTRY = 'test:passivestory:tail';
   const base = pack([{op:'addResource',target:GOLD,value:7}]);
@@ -181,7 +181,7 @@ it('hands an accepted personal completion to its durable tail without starting i
   game.init([{
     ...base,
     stories:[...base.stories,{id:TAIL,name:'After the letter',startContext:{type:'chara',characterId:owner},
-      stages:{one:{advance:'input'}},nodes:[{id:'tail',type:'talklet',stageId:'one',content:{kind:'narration',text:'The promised tail.'}}]}],
+      nodes:[{id:'tail',type:'talklet',content:{kind:'narration',text:'The promised tail.'}}]}],
     passiveStories:[...(base.passiveStories ?? []),{id:ENTRY,storyId:TAIL,owner,availableInits:[],triggerCondition:and(),
       activation:{kind:'affection',when:{kind:'after-story',storyId:ROOT}}}],
   }]);
@@ -214,14 +214,14 @@ it('reopens a live child and settles each Entry once across a rejected parent en
     const data = structuredClone(defaultDatapack);
     (data.resourceDefinitions ??= []).push(...[P_REWARD, C_REWARD].map(resourceId => ({ resourceId, label: resourceId })));
     const room = {type:'area',areaId:'base:area:schale_main'} as const;
-    data.stories!.push({id:ROOT,name:'Parent',startContext:room,stages:{one:{advance:'input'}},nodes:[
-      {type:'click',id:'invite',stageId:'one',interaction:{kind:'entryCard',card:{
+    data.stories!.push({id:ROOT,name:'Parent',startContext:room,nodes:[
+      {type:'click',id:'invite',interaction:{kind:'entryCard',card:{
         request:{entryId:C,entryType:'active',owner:null,intent:'card'},continuation:{returnFlags:['childDone']},
       }}},
-      {type:'talklet',id:'from-child',stageId:'one',requiresFlag:'childDone',content:{kind:'narration',text:'The child returned.'}},
-    ]},{id:CHILD,name:'Child',startContext:room,stages:{one:{advance:'input'}},nodes:[
+      {type:'talklet',id:'from-child',requiresFlag:'childDone',content:{kind:'narration',text:'The child returned.'}},
+    ]},{id:CHILD,name:'Child',startContext:room,nodes:[
       {type:'operation',id:'set-child',action:{kind:'localFlag',op:'set',name:'childDone',value:true}},
-      {type:'talklet',id:'child-ending',stageId:'one',content:{kind:'narration',text:'The child reached its ending.'}},
+      {type:'talklet',id:'child-ending',content:{kind:'narration',text:'The child reached its ending.'}},
     ]});
     for (const [id,storyId,target,value] of [[P,ROOT,P_REWARD,7],[C,CHILD,C_REWARD,3]] as const) {
       data.activeStories!.push({id,storyId,availableInits:[world],activation:{kind:'active'},triggerCondition:and(),

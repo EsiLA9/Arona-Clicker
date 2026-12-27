@@ -1,3 +1,4 @@
+import { parseEntityId } from '../../engine/core/entity-id';
 import { storyEntryType } from '../contracts/story-entry';
 import { storyPerformanceIssues } from '../validation/story-performance';
 import { parsePicId } from '../contracts/pic';
@@ -5,7 +6,7 @@ import { plain, hasOwn, enums, setOwn, type Obj, type StoryProjectionReader } fr
 import type { StoryDefinitionReferences } from './story-projection-contract';
 
 /** Text, presentation, pacing, entry cards and visual styles use the same field readers. */
-export function createStoryVisualProjection(reader: Pick<StoryProjectionReader,'fail'|'object'|'dictionary'|'string'|'number'|'bool'|'arr'|'ref'>, refs?: StoryDefinitionReferences) {
+export function createStoryVisualProjection(reader: Pick<StoryProjectionReader,'fail'|'object'|'dictionary'|'string'|'number'|'bool'|'arr'|'ref'>, refs?: StoryDefinitionReferences, cast: Obj = {}) {
   const { fail, object, dictionary, string, number, bool, arr, ref } = reader;
   const style = (v: unknown, path: string): Obj => {
     const x = object(v, path, ['font', 'fontSize', 'color', 'background', 'backgroundColor']) ?? {};
@@ -58,22 +59,24 @@ export function createStoryVisualProjection(reader: Pick<StoryProjectionReader,'
     return out;
   };
   const content = (v: unknown, path: string): Obj => {
-    const x = object(v, path, ['kind', 'text', 'characterId', 'speaker', 'displayName', 'image']) ?? {};
+    const x = object(v, path, ['kind', 'text', 'speaker', 'displayName', 'image']) ?? {};
     if (!enums(x.kind, ['talk', 'narration'])) fail(`${path}.kind`, '正文类型无效');
     const out: Obj = { kind: x.kind, text: string(x.text, `${path}.text`) };
     if (x.kind === 'talk') {
-      if (hasOwn(x, 'characterId')) {
-        const id = string(x.characterId, `${path}.characterId`, true);
-        ref('characters', id, `${path}.characterId`); out.characterId = id;
+      if (hasOwn(x, 'speaker')) {
+        const speaker = string(x.speaker, `${path}.speaker`, true);
+        const type = parseEntityId(speaker)?.type;
+        if (type === 'variant' || type === 'npc') ref(type === 'npc' ? 'npcs' : 'characterVariants', speaker, `${path}.speaker`);
+        else if (!hasOwn(cast, speaker)) fail(`${path}.speaker`, '需要变体、NPC 或本篇已声明的角色');
+        out.speaker = speaker;
       }
-      if (hasOwn(x, 'speaker')) out.speaker = string(x.speaker, `${path}.speaker`);
       if (hasOwn(x, 'displayName')) out.displayName = string(x.displayName, `${path}.displayName`);
       if (hasOwn(x, 'image')) {
         const image = string(x.image, `${path}.image`);
         if (parsePicId(image) && refs?.pics && !refs.pics.has(image)) fail(`${path}.image`, `图片引用不存在：${image}`);
         out.image = image;
       }
-    } else if (hasOwn(x, 'characterId') || hasOwn(x, 'speaker') || hasOwn(x, 'displayName') || hasOwn(x, 'image')) fail(path, '旁白不允许 characterId、speaker、displayName 或 image');
+    } else if (hasOwn(x, 'speaker') || hasOwn(x, 'displayName') || hasOwn(x, 'image')) fail(path, '旁白不允许 speaker、displayName 或 image');
     return out;
   };
   const request = (v: unknown, path: string, card = false): Obj => {

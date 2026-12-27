@@ -69,7 +69,7 @@ export class StoryFlagInspector {
     if (!name || !kind || !scope) return;
     const ctx = this.host.context();
     const catalog = () => currentRelatedFlagCatalog(this.host.context(), this.host.state);
-    const { locations, external } = storyFlagRenameUses(catalog(), owner.document.id, kind, name, scope);
+    const { locations, external } = storyFlagRenameUses(catalog(), owner.document.id, kind, name, scope, owner.packSource?.packRecordId ?? owner.targetPackId);
     if (!locations.length) return;
     for (const form of this.host.root.querySelectorAll('.story-editor-flag-rename-form')) form.remove();
     const externalCount = new Set(external.map(use => JSON.stringify(use.source))).size;

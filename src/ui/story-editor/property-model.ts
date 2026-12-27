@@ -379,6 +379,16 @@ export function moveRowBy(draft: StoryDraft, nodeId: string, path: PropertyPath,
   return moveRow(draft, nodeId, path, rowId, index + delta);
 }
 
+export function resetStoryDesign(draft: StoryDraft, id: string, group: 'appearance' | 'performance') {
+  removeProperty(draft, id, [group]);
+  const prefix = `${id}|[${JSON.stringify(group)}`;
+  const state = draft.editorState;
+  for (const bucket of [state?.branches, state?.optionals, state?.optionalPaths, state?.optionalBranches, state?.rawInputs]) {
+    if (bucket) for (const key of Object.keys(bucket)) if (key.startsWith(prefix)) delete bucket[key];
+  }
+  return true;
+}
+
 /** Lift legacy display fields out of the type payload, preserving the active values. */
 export function liftLegacyStoryDesign(node: Record<string, unknown>): void {
   const { presentation, pacing } = node;
@@ -421,6 +431,20 @@ export function restoreStoryDraftDesign(draft: StoryDraft): void {
   }
 }
 
+export function switchWorkingNodeType(draft: StoryDraft, node: StoryDraftNode, type: StoryNodeType): boolean {
+  const changed = selectNodeType(draft, node.id, type);
+  if (changed && node.type !== type) {
+    if (type === 'transfer' || type === 'moveToArea' || type === 'moveToCharaspace') {
+      removeProperty(draft, node.id, ['appearance']);
+      removeProperty(draft, node.id, ['performance']);
+      if (type === 'transfer' && !readProperty(draft, node.id, ['transfer'])) {
+        editProperty(draft, node.id, ['transfer'], { mode: 'goto', storyId: '' });
+      }
+    }
+  }
+  return changed;
+}
+
 export function selectNodeType(draft: StoryDraft, nodeId: string, type: StoryNodeType): boolean {
   if (!['talklet', 'click', 'operation', 'transfer', 'moveToArea', 'moveToCharaspace'].includes(type)) return false;
   const node = selectedNode(draft, nodeId);
@@ -433,32 +457,14 @@ export function selectNodeType(draft: StoryDraft, nodeId: string, type: StoryNod
   delete payload.type; delete payload.id;
   delete payload.requiresFlag;
   state.branches[`${nodeId}|node:${oldType}`] = payload;
-  const oldStage = (oldType === 'talklet' || oldType === 'click') && typeof node.stageId === 'string' ? node.stageId : undefined;
-  if (oldStage && !draft.document.nodes.some(item => item.id !== nodeId && (item.type === 'talklet' || item.type === 'click') && item.stageId === oldStage)) {
-    state.inactiveStageIds ??= [];
-    if (!state.inactiveStageIds.includes(oldStage)) state.inactiveStageIds.push(oldStage);
-  }
   const saved = state.branches[`${nodeId}|node:${type}`];
   const seed = type === 'moveToArea' ? { areaId: '' } : type === 'moveToCharaspace' ? { characterId: '' } : {};
   const next: Record<string, unknown> = { id: nodeId, ...(typeof node.requiresFlag === 'string' ? { requiresFlag: node.requiresFlag } : {}), ...seed, ...(object(saved) ? structuredClone(saved) : {}), ...(appearance === undefined ? {} : { appearance }), ...(performance === undefined ? {} : { performance }), type };
-  // Talklet and Click require their own stage declaration; a switched node keeps its cached stage or gets a fresh one.
-  if (type === 'talklet' || type === 'click') {
-    const stages = { ...draft.document.stages } as Record<string, { advance: 'auto' | 'input' }>;
-    const declared = typeof next.stageId === 'string' && validStageId(next.stageId) && Boolean(stages[next.stageId]);
-    if (!declared) {
-      const stageId = typeof next.stageId === 'string' && validStageId(next.stageId) ? next.stageId : `stage_${crypto.randomUUID().replace(/-/g, '')}`;
-      next.stageId = stageId;
-      stages[stageId] = { advance: type === 'click' ? 'input' : 'auto' };
-      draft.document = { ...draft.document, stages };
-    }
-  }
   const index = nodeIndex(draft, nodeId);
   const nodes = [...draft.document.nodes] as unknown as Record<string, unknown>[];
   nodes[index] = next;
   draft.document = { ...draft.document, nodes: nodes as unknown as StoryDraftNode[] };
   if (type === 'talklet' || type === 'click') applyStoryNodeBody(draft, nodeId, body);
-  const newStage = (type === 'talklet' || type === 'click') && typeof next.stageId === 'string' ? next.stageId : undefined;
-  if (newStage && state.inactiveStageIds) state.inactiveStageIds = state.inactiveStageIds.filter(id => id !== newStage);
   draft.dirty = true;
   return true;
 }
@@ -469,29 +475,6 @@ export function clearNodeEditorState(draft: StoryDraft, nodeId: string): void {
   for (const key of Object.keys(state.rows)) if (key.startsWith(`${nodeId}|`)) delete state.rows[key];
 }
 
-const validStageId = (id: string): boolean => /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(id);
-export function editStage(draft: StoryDraft, nodeId: string, stageId: string, advance: 'auto' | 'input'): boolean {
-  const node = selectedNode(draft, nodeId);
-  if (!node || (node.type !== 'talklet' && node.type !== 'click') || !validStageId(stageId) || (advance !== 'auto' && advance !== 'input')) return false;
-  const stages = draft.document.stages as Record<string, unknown>;
-  draft.document = { ...draft.document, stages: { ...stages, [stageId]: { advance } } as StoryDraft['document']['stages'] };
-  if (draft.editorState?.sourceUnreferencedStageIds) draft.editorState.sourceUnreferencedStageIds = draft.editorState.sourceUnreferencedStageIds.filter(id => id !== stageId);
-  draft.dirty = true;
-  return setNodeStage(draft, nodeId, stageId);
-}
-export function setNodeStage(draft: StoryDraft, nodeId: string, stageId: string): boolean {
-  if (!validStageId(stageId) || !(draft.document.stages as Record<string, unknown>)[stageId]) return false;
-  const existing = selectedNode(draft, nodeId);
-  const previous = existing && (existing.type === 'talklet' || existing.type === 'click') && typeof existing.stageId === 'string' ? existing.stageId : undefined;
-  const changed = mutateNode(draft, nodeId, node => (node.type === 'talklet' || node.type === 'click') && assignAt(node, ['stageId'], stageId));
-  if (changed && previous && previous !== stageId && !draft.document.nodes.some(item => item.id !== nodeId && (item.type === 'talklet' || item.type === 'click') && item.stageId === previous)) {
-    const state = editorState(draft);
-    state.inactiveStageIds ??= [];
-    if (!state.inactiveStageIds.includes(previous)) state.inactiveStageIds.push(previous);
-  }
-  if (changed && draft.editorState?.inactiveStageIds) draft.editorState.inactiveStageIds = draft.editorState.inactiveStageIds.filter(id => id !== stageId);
-  return changed;
-}
 
 /** Explicit author removal. Unlike a branch switch this does not keep the old value in the branch cache. */
 export function removeProperty(draft: StoryDraft, nodeId: string, path: PropertyPath): boolean {

@@ -56,11 +56,34 @@ export function projectStoryDefinition(value: unknown, refs?: StoryDefinitionRef
   const { object, dictionary, string, number, arr, ref, extraValue } = reader;
   const expressions = createStoryExpressionProjection(reader);
   const { conditionGroup } = expressions;
-  const visual = createStoryVisualProjection(reader, refs);
+  const cast: Obj = {};
+  const visual = createStoryVisualProjection(reader, refs, cast);
   const { performance, appearance, presentation, content, pacing, card, transfer } = visual;
   const stateAction = createStoryStateActionProjection(reader, expressions, refs);
   const action = createStoryActionProjection(value, refs, reader, visual, stateAction);
-  const root = object(value, '$', ['id', 'name', 'publicDescription', 'cardGradient', 'initId', 'hierarchyString', 'directoryId', 'startContext', 'nodes', 'stages', 'extra']) ?? {};
+  const root = object(value, '$', ['id', 'name', 'publicDescription', 'cardGradient', 'initId', 'hierarchyString', 'directoryId', 'startContext', 'nodes', 'cast', 'extra']) ?? {};
+  if (hasOwn(root, 'cast')) {
+    for (const [key, raw] of Object.entries(dictionary(root.cast, 'cast') ?? {})) {
+      const path = 'cast.' + key;
+      if (!/^[a-z][a-z0-9_-]*$/.test(key)) fail(path, '本篇角色 ID 无效');
+      const member = object(raw, path, ['name', 'avatar', 'source', 'concealed']) ?? {};
+      const result: Obj = {};
+      if (hasOwn(member, 'source')) {
+        const source = string(member.source, path + '.source', true);
+        const type = parseEntityId(source)?.type;
+        if (type !== 'variant' && type !== 'npc') fail(path + '.source', '来源必须为完整变体或 NPC ID');
+        else ref(type === 'npc' ? 'npcs' : 'characterVariants', source, path + '.source');
+        result.source = source;
+      }
+      if (hasOwn(member, 'concealed')) result.concealed = reader.bool(member.concealed, path + '.concealed');
+      if (!result.source || result.concealed || hasOwn(member, 'name')) result.name = string(member.name, path + '.name', true);
+      if (hasOwn(member, 'avatar')) {
+        result.avatar = string(member.avatar, path + '.avatar', true);
+        presentation({ avatar: result.avatar }, path);
+      }
+      setOwn(cast, key, result);
+    }
+  }
   const id = string(root.id, 'id', true);
   if (parseEntityId(id)?.type !== 'story') fail('id', '需要有效的 Story ID');
   const name = string(root.name, 'name', true);
@@ -81,13 +104,6 @@ export function projectStoryDefinition(value: unknown, refs?: StoryDefinitionRef
     ref('characterVariants', characterId, 'startContext.characterId');
     startContext = { type: 'chara', characterId };
   } else fail('startContext', '需要明确的 Area 或 Chara 起始场景');
-  const stagesInput = dictionary(root.stages, 'stages') ?? {};
-  const stages: Record<string, { advance: 'auto' | 'input' }> = {};
-  for (const [stageId, stageValue] of Object.entries(stagesInput)) {
-    const stage = object(stageValue, `stages.${stageId}`, ['advance']) ?? {};
-    if (!enums(stage.advance, ['auto', 'input'])) fail(`stages.${stageId}.advance`, '阶段推进方式无效');
-    setOwn(stages, stageId, { advance: stage.advance === 'input' ? 'input' : 'auto' });
-  }
   const emptyPayloadNode = (node: Obj, type: 'operation' | 'transfer', payloadKey: 'action' | 'transfer'): boolean => {
     if (node.type !== type || typeof node.id !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(node.id) || hasOwn(node, 'requiresFlag')) return false;
     const keys = Reflect.ownKeys(node);
@@ -127,8 +143,8 @@ export function projectStoryDefinition(value: unknown, refs?: StoryDefinitionRef
       return [base];
     }
     if (type === 'talklet') {
-      const x = object(nodeValue, p, [...common, 'stageId', 'content', 'presentation', 'pacing', 'appearance', 'performance']) ?? {};
-      base.stageId = string(x.stageId, `${p}.stageId`, true); base.content = content(x.content, `${p}.content`);
+      const x = object(nodeValue, p, [...common, 'content', 'presentation', 'pacing', 'appearance', 'performance']) ?? {};
+      base.content = content(x.content, `${p}.content`);
       if (hasOwn(x,'performance')) base.performance=performance(x.performance,`${p}.performance`,false);
       if (hasOwn(x,'appearance')) base.appearance=appearance(x.appearance,`${p}.appearance`,false);
       if (hasOwn(x, 'presentation')) base.presentation = presentation(x.presentation, `${p}.presentation`);
@@ -136,10 +152,10 @@ export function projectStoryDefinition(value: unknown, refs?: StoryDefinitionRef
       return base;
     }
     if (type === 'click') {
-      const x = object(nodeValue, p, [...common, 'stageId', 'interaction', 'appearance', 'performance']) ?? {};
+      const x = object(nodeValue, p, [...common, 'interaction', 'appearance', 'performance']) ?? {};
       if (hasOwn(x,'performance')) base.performance=performance(x.performance,`${p}.performance`,true);
       if (hasOwn(x,'appearance')) base.appearance=appearance(x.appearance,`${p}.appearance`,true);
-      base.stageId = string(x.stageId, `${p}.stageId`, true); base.interaction = interaction(x.interaction, `${p}.interaction`); return base;
+      base.interaction = interaction(x.interaction, `${p}.interaction`); return base;
     }
     if (type === 'operation') {
       if (emptyPayloadNode(nodeValue, 'operation', 'action')) return [];
@@ -217,7 +233,7 @@ export function projectStoryDefinition(value: unknown, refs?: StoryDefinitionRef
     }
     fail(`${path}.kind`, '未知 Click interaction 类型'); return {};
   }
-  const out: Obj = { id, name, startContext, nodes, stages };
+  const out: Obj = { id, name, startContext, nodes, ...(hasOwn(root, 'cast') ? {cast} : {}) };
   if (initId !== undefined) out.initId = initId;
   if (hasOwn(root, 'publicDescription')) {
     const description = string(root.publicDescription, 'publicDescription');
@@ -234,7 +250,7 @@ export function projectStoryDefinition(value: unknown, refs?: StoryDefinitionRef
     if (plain(e) && e.t !== 'dict') fail('extra', 'Story extra 必须是 dict');
     out.extra = e;
   }
-  // Compatibility stage references, node identity and click-specific rules are checked against the reconstructed document.
+  // Node identity and click-specific rules are checked against the reconstructed document.
   if (issues.length === 0) {
     const structure = validateStoryNodeStructure(out as unknown as StoryDef);
     for (const issue of structure.issues) fail(issue.path, issue.message);

@@ -312,6 +312,7 @@ export class PackManager {
       editingMode: 'normal',
       sourcePackRecordId: undefined,
       sourceDigest: undefined,
+      localCopy: undefined,
     });
   }
 
@@ -387,6 +388,7 @@ export class PackManager {
       datapack: empty,
       images: [],
       sourceKind: 'editing',
+      localCopy: 'editing',
       importedAt: Date.now(),
       editingMode: 'editing',
     });
@@ -423,6 +425,7 @@ export class PackManager {
       datapack: clonedDatapack,
       images: cloneJson(source.images),
       sourceKind: 'editing',
+      localCopy: 'editing',
       importedAt: Date.now(),
       editingMode: 'editing',
       sourcePackRecordId: source.id,
@@ -467,6 +470,7 @@ export class PackManager {
       id,
       packRecordId: id,
       sourceKind: 'editing',
+      localCopy: 'release',
       sourcePath: undefined,
       sourcePackRecordId: undefined,
       sourceDigest: undefined,
@@ -493,6 +497,7 @@ export class PackManager {
       manifest: { ...cloneJson(source.manifest), version: versionId },
       datapack,
       sourceKind: 'zip',
+      localCopy: undefined,
       editingMode: 'normal',
       sourcePackRecordId: undefined,
       sourceDigest: undefined,
@@ -509,6 +514,12 @@ export class PackManager {
     this.packs.delete(id);
     this.enabledIds.delete(id);
     this.order = this.order.filter(packId => packId !== id);
+    if (pack) {
+      const paneKey = packLogicalId(pack);
+      const remaining = this.panes().find(pane => pane.paneKey === paneKey);
+      if (!remaining) this.selectedSlots.delete(paneKey);
+      else if (this.selectedSlots.get(paneKey) === packSlotKind(pack)) this.selectedSlots.set(paneKey, 'none');
+    }
     this.persist();
   }
 

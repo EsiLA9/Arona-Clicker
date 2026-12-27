@@ -19,8 +19,8 @@ function fixture(includeSecond = true) {
   }));
   function addDocument(id: string, areaId: string) {
     const storyId = id.replace(/active|passive/, '');
-    pack.stories.push({ id: storyId, name: id, startContext: { type: 'area', areaId }, stages: { first: { advance: 'input' } },
-      nodes: [{ type: 'talklet', id: 'first', stageId: 'first', content: { kind: 'narration', text: id } }] });
+    pack.stories.push({ id: storyId, name: id, startContext: { type: 'area', areaId },
+      nodes: [{ type: 'talklet', id: 'first', content: { kind: 'narration', text: id } }] });
     return storyId;
   }
   pack.activeStories.push({ id: parent, storyId: addDocument(parent, a), availableInits: [], triggerCondition: and(), activation: { kind: 'active' }, followUps });

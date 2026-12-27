@@ -10,8 +10,8 @@ describe('Next contacts targeted refresh measurement',()=>{
     localStorage.clear();
     const pack=structuredClone(defaultDatapack);
     const variants=pack.characterVariants!;
-    const seed=variants.find(v=>v.id==='Hoshino')!;
-    const added=Array.from({length:100},(_,i)=>({...structuredClone(seed),id:'Measure'+i,isDefault:false,displayName:'Measure '+i}));
+    const seed=variants.find(v=>v.id==="base:variant:hoshino")!;
+    const added=Array.from({length:100},(_,i)=>({...structuredClone(seed),id:'base:variant:measure_'+i,isDefault:false,displayName:'Measure '+i}));
     variants.push(...added);
     const game=new GameInstance();game.init([pack]);game.inits.startNewGame('base:init:schale_office');
     for(const v of [seed,...added])game.mutations.acquireCharacter(v.id,'gacha');
@@ -20,7 +20,7 @@ describe('Next contacts targeted refresh measurement',()=>{
     try{
       ui.mount();ui.commands.stop();ui.render();
       root.querySelector<HTMLButtonElement>('[data-workspace-navigation="contacts"]')!.click();
-      root.querySelector<HTMLButtonElement>('[data-select-variant="Hoshino"]')!.click();
+      root.querySelector<HTMLButtonElement>("[data-select-variant=\"base:variant:hoshino\"]")!.click();
       game.storyService.resetPlayback();ui.refreshChatPanel();
       const roster=root.querySelector('[data-next-contacts-roster]')!;
       const rows=[...roster.querySelectorAll<HTMLButtonElement>('[data-select-variant]')];
@@ -33,7 +33,7 @@ describe('Next contacts targeted refresh measurement',()=>{
       const left=root.querySelector<HTMLElement>('[data-ui-scroll-key="next-contacts-left"]')!;
       left.scrollTop=77;
       expect(rows.every(row=>row.hasAttribute('data-next-motion-retain'))).toBe(true);
-      const info=game.rosterSystem.cultivationOf(game.state,'Hoshino')!;
+      const info=game.rosterSystem.cultivationOf(game.state,"base:variant:hoshino")!;
       const maximum=seed.curve?game.registry.cultivateCurves.get(seed.curve)?.starMax??info.stars:info.stars;
       const stars=root.querySelector('.next-contact-stars')!;
       expect(stars.querySelectorAll('svg.is-earned')).toHaveLength(info.stars);
@@ -50,7 +50,7 @@ describe('Next contacts targeted refresh measurement',()=>{
       expect(left.scrollTop).toBe(77);
       expect(root.querySelector('.next-contact-stars')).toBe(stars);
       owned.mockClear();variant.mockClear();
-      const target='Measure42';
+      const target='base:variant:measure_42';
       const namedRow=rows.find(row=>row.dataset.selectVariant===target)!;
       namedRow.style.setProperty('view-transition-name','active-contact','important');
       const start=performance.now();
@@ -61,7 +61,7 @@ describe('Next contacts targeted refresh measurement',()=>{
       expect(groups.mock.calls).toHaveLength(0);
       expect(owned.mock.calls.length).toBeLessThan(20);
       expect(variant.mock.calls.length).toBeLessThan(20);
-      expect(owned.mock.calls.every(([,id])=>id===target||id==='Hoshino')).toBe(true);
+      expect(owned.mock.calls.every(([,id])=>id===target||id==="base:variant:hoshino")).toBe(true);
       expect(retained).toBe(rows.length);
       expect(namedRow.style.getPropertyValue('view-transition-name')).toBe('active-contact');
       expect(namedRow.style.getPropertyPriority('view-transition-name')).toBe('important');
@@ -75,9 +75,9 @@ describe('Next contacts targeted refresh measurement',()=>{
       expect(rows.filter(row=>root.contains(row))).toHaveLength(rows.length);
       expect(root.querySelector('[data-next-contact-thread]')).toBe(thread);
       groups.mockClear();owned.mockClear();variant.mockClear();
-      const selected=game.mutations.addExp('Hoshino',10000);
+      const selected=game.mutations.addExp("base:variant:hoshino",10000);
       expect(selected.ok).toBe(true);
-      const affection=game.rosterSystem.cultivationOf(game.state,'Hoshino')!.affectionLevel;
+      const affection=game.rosterSystem.cultivationOf(game.state,"base:variant:hoshino")!.affectionLevel;
       const badge=root.querySelector('.next-contact-profile-art .next-contact-avatar + .next-contact-affection');
       expect(badge?.getAttribute('aria-label')).toBe('好感等级 '+affection);
       expect(badge?.querySelector('b')?.textContent).toBe(String(affection));
@@ -88,8 +88,8 @@ describe('Next contacts targeted refresh measurement',()=>{
       expect(groups.mock.calls).toHaveLength(0);
       // Acquisition of a new real Variant requires roster structure projection.
       groups.mockClear();
-      game.mutations.acquireCharacter('Shiroko','gacha');
-      expect(root.querySelector('[data-select-variant="Shiroko"]')).not.toBeNull();
+      game.mutations.acquireCharacter("base:variant:shiroko",'gacha');
+      expect(root.querySelector("[data-select-variant=\"base:variant:shiroko\"]")).not.toBeNull();
       expect(groups.mock.calls.length).toBeGreaterThan(0);
       expect(rows.filter(row=>root.contains(row))).toHaveLength(rows.length);
       expect(root.querySelector('[data-next-contact-thread]')).toBe(thread);

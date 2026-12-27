@@ -30,12 +30,12 @@ it('free Base recruitment and the actual terminal supply a real three-student Ne
     };
     const click=(selector:string)=>q(selector).click();
     const recruit='base:spot:abydos_student_recruitment';
-    expect(game.state.roster?.Hoshino).toBeUndefined();
-    expect(game.state.roster?.Serika).toBeUndefined();
-    expect(game.state.roster?.Shiroko).toBeUndefined();
+    expect(game.state.roster?.["base:variant:hoshino"]).toBeUndefined();
+    expect(game.state.roster?.["base:variant:serika"]).toBeUndefined();
+    expect(game.state.roster?.["base:variant:shiroko"]).toBeUndefined();
     click('[data-next-spot-focus="'+recruit+'"]');
     click('[data-upgrade="'+recruit+'"]');
-    expect(Object.keys(game.state.roster??{})).toEqual(expect.arrayContaining(['Hoshino','Serika','Shiroko']));
+    expect(Object.keys(game.state.roster??{})).toEqual(expect.arrayContaining(["base:variant:hoshino","base:variant:serika","base:variant:shiroko"]));
     expect(game.mapRun.getFieldTrip()).toBeNull();
     click('[data-next-spot-focus="'+GAMEPLAY_B_MAP_SPOT_ID+'"]');
     click('[data-upgrade="'+GAMEPLAY_B_MAP_SPOT_ID+'"]');

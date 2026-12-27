@@ -70,7 +70,7 @@ it('distinguishes missing keys, unavailable dependencies, conflicts and cycles f
   const override = await source('top', { areas: [area(1)] }, ['left']);
   expect(link(override, target).link!.chain('areas', id)[1].packageRef).toBe(override.project.packageRef);
   const stories = await source('story', { stories: ['a','b'].map((id, i) => ({
-    id,name:id,startContext:{type:'area',areaId:defaultDatapack.areas[0].id},stages:{},
+    id,name:id,startContext:{type:'area',areaId:defaultDatapack.areas[0].id},
     nodes:[{id:'transfer',type:'transfer',transfer:{mode:'goto',storyId:i ? 'a':'b'}}],
   })) });
   const index = link(stories);

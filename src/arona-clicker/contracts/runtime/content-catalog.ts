@@ -40,6 +40,7 @@ export interface ContentCatalogQueryPort extends StoryDirectoryCatalog {
   readonly passivePools: ReadonlyMap<string, PassivePoolDef>;
   readonly items: ReadonlyMap<string, ItemDef>;
   readonly characters: ReadonlyMap<string, CharacterCatalogEntry>;
+  readonly npcs: ReadonlyMap<string, import('../../../data-services/contracts/datapack').NpcDef>;
   readonly characterVariants: ReadonlyMap<string, CharacterVariantDef>;
   readonly pics: ReadonlyMap<string, PicDef>;
   readonly gachaPools: ReadonlyMap<string, GachaPoolDef>;

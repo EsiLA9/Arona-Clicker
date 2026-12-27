@@ -37,12 +37,12 @@ it('resolves bundled base references and still reports a missing drop item', asy
 
 it('searches current project definitions by display, table, and physical file and keeps reference addresses', async () => {
   const stories = await project('story-pack', 'story-pack', {
-    'story/one.json': { stories: [{ id: 'story-pack:story:welcome', name: '欢迎剧情', startContext: { type: 'area', areaId: 'base:area:school' }, nodes: [], stages: {} }],
+    'story/one.json': { stories: [{ id: 'story-pack:story:welcome', name: '欢迎剧情', startContext: { type: 'area', areaId: 'base:area:school' }, nodes: [] }],
       activeStories: [{ id: 'story-pack:activestory:welcome', storyId: 'story-pack:story:welcome', availableInits: [],
         triggerCondition: { type: 'AND', conditions: [] }, activation: { kind: 'active' } }] },
   }, ['base']);
   const duplicate = await project('other-pack', 'other-pack', {
-    'copy.json': { stories: [{ id: 'story-pack:story:welcome', name: '重复声明', startContext: { type: 'area', areaId: 'base:area:school' }, nodes: [], stages: {} }] },
+    'copy.json': { stories: [{ id: 'story-pack:story:welcome', name: '重复声明', startContext: { type: 'area', areaId: 'base:area:school' }, nodes: [] }] },
   });
   const index = createAuthoringProjectIndex([
     { recordId: 'story-record', revision: 3, label: 'Story 编辑副本', project: stories },

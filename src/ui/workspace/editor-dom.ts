@@ -14,8 +14,14 @@ function key(node: Node): string | null {
 function compatible(current: Node, next: Node): boolean {
   return current.nodeType === next.nodeType && (!(current instanceof Element) || current.tagName === (next as Element).tagName);
 }
-const editorDisclosure = 'details.story-editor-flag-item, details.story-editor-entry-pool, details.story-preview-record, details.story-editor-advanced, details.story-editor-sidebar-ops, details.story-editor-document-tools, details.story-editor-story-pack';
+const editorDisclosure = 'details.neo-flag-row, details.story-editor-flag-item, details.story-editor-entry-pool, details.story-preview-record, details.story-editor-advanced, details.story-editor-sidebar-ops, details.story-editor-document-tools, details.story-editor-story-pack';
 export function patchEditorDOM(current: HTMLElement, next: HTMLElement, beforeRemove: (root: HTMLElement) => void, consumeDirectoryTemplate = false): void {
+  // Preserve a pending field only while its accepted value and edit permission still match.
+  if (current.hasAttribute('data-editor-pending')) {
+    const live = current.querySelector<HTMLElement>('[data-accepted]');
+    const incoming = next.querySelector<HTMLElement>('[data-accepted]:not([disabled], [readonly])');
+    if (live && incoming && live.dataset.accepted === incoming.dataset.accepted) return;
+  }
   // A managed image is owned by the mounted visual session, not the template.
   if(current.hasAttribute('data-next-image-part')&&current.dataset.nextImagePart===next.dataset.nextImagePart
     &&current.dataset.nextImageEntity===next.dataset.nextImageEntity&&current.dataset.nextImageFallback===next.dataset.nextImageFallback)return;
@@ -23,7 +29,9 @@ export function patchEditorDOM(current: HTMLElement, next: HTMLElement, beforeRe
     &&current.dataset.nextVisualOwnerId===next.dataset.nextVisualOwnerId
     &&current.dataset.nextVisualOwnerKind===next.dataset.nextVisualOwnerKind
     &&current.dataset.nextVisualOwnerHost===next.dataset.nextVisualOwnerHost;
+  const themeToggle = current.matches('[data-editor-workspace-action="theme"]') && next.matches('[data-editor-workspace-action="theme"]');
   for (const attribute of [...current.attributes]) {
+    if (themeToggle && attribute.name === 'aria-expanded') continue;
     // Disclosure state belongs to the mounted item.
     if (attribute.name === 'open' && current.matches(editorDisclosure) && next.matches(editorDisclosure)) continue;
     if (sameVisualOwner&&attribute.name==='style'&&!next.hasAttribute('style'))continue;
@@ -32,7 +40,7 @@ export function patchEditorDOM(current: HTMLElement, next: HTMLElement, beforeRe
     if (attribute.name==='style' && current.matches('.overlay-scrollbar__thumb') && next.matches('.overlay-scrollbar__thumb')) continue;
     if (!next.hasAttribute(attribute.name)) current.removeAttribute(attribute.name);
   }
-  for (const attribute of [...next.attributes]) if (current.getAttribute(attribute.name) !== attribute.value) current.setAttribute(attribute.name, attribute.value);
+  for (const attribute of [...next.attributes]) if (!(themeToggle && attribute.name === 'aria-expanded') && current.getAttribute(attribute.name) !== attribute.value) current.setAttribute(attribute.name, attribute.value);
   if (current.hasAttribute('data-story-flag-rename-slot') && next.hasAttribute('data-story-flag-rename-slot') && current.querySelector('form')) return;
   // The browser owns the active text subtree, including its selection and IME composition.
   if (current.hasAttribute('data-story-inline-active') && next.hasAttribute('data-story-inline-active')

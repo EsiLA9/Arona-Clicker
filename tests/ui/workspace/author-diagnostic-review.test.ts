@@ -20,7 +20,7 @@ const absent = 'scene:story:absent';
 const story = 'scene:story:arrival';
 const entry = { id: 'scene:activestory:origin', storyId: absent, availableInits: [],
   triggerCondition: { type: 'AND', conditions: [] }, activation: { kind: 'active' } };
-const storyText = JSON.stringify({ stories: [{ id: story, name: 'Arrival', startContext: { type: 'area', areaId: 'scene:area:arrival' }, stages: {}, nodes: [] }] });
+const storyText = JSON.stringify({ stories: [{ id: story, name: 'Arrival', startContext: { type: 'area', areaId: 'scene:area:arrival' }, nodes: [] }] });
 
 async function fixture(run: (ctx: {copy: Awaited<ReturnType<AronaClickerRuntime['openAuthoringWorkingView']>>; game: AronaClickerRuntime;
   ctrl: UIController; open: (owner?: () => boolean) => void; id: string }) => Promise<void>, bad: boolean | string = false,

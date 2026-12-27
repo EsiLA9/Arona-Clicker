@@ -192,15 +192,18 @@ const STORY_ACTION_PATHS = [
 
 const STORY_INTERACTION_PATH = /^\$\.nodes\[\d+\]\.interaction$/;
 const STORY_IMAGE_PATHS = [
+  /^\$\.cast\.[^.]+\.avatar$/,
+  /^\$\.nodes\[\d+\]\.appearance\.presentation\.avatar$/,
   /^\$\.nodes\[\d+\]\.presentation\.avatar$/,
   /^\$\.nodes\[\d+\]\.action\.command\.content\.presentation\.avatar$/,
   /^\$\.nodes\[\d+\]\.content\.image$/,
   /^\$\.nodes\[\d+\]\.action\.command\.content\.content\.image$/,
 ];
 
-const STORY_CHARACTER_PATHS = [
-  /^\$\.nodes\[\d+\]\.content\.characterId$/,
-  /^\$\.nodes\[\d+\]\.action\.command\.content\.content\.characterId$/,
+const STORY_SPEAKER_PATHS = [
+  /^\$\.cast\.[^.]+\.source$/,
+  /^\$\.nodes\[\d+\]\.content\.speaker$/,
+  /^\$\.nodes\[\d+\]\.action\.command\.content\.content\.speaker$/,
 ];
 
 const STORY_STATE_REFERENCE_RULES: Readonly<Record<string, readonly [string, string, string]>> = {
@@ -347,7 +350,10 @@ export function collectDefinitionReferences(
     if (kind === 'stories' && matches(path, STORY_IMAGE_PATHS) && typeof node === 'string' && isQualifiedId(node)) {
       add(path, node, '剧情图片', ['pics']);
     }
-    if (kind === 'stories' && matches(path, STORY_CHARACTER_PATHS)) add(path, node, '剧情发出方角色', ['characters']);
+    if (kind === 'stories' && matches(path, STORY_SPEAKER_PATHS) && typeof node === 'string' && node.includes(':')) {
+      add(path, node, '剧情发出方', [node.split(':')[1] === 'npc' ? 'npcs' : 'characterVariants']);
+    }
+    if (kind === 'npcs' && path === '$.avatar' && typeof node === 'string' && isQualifiedId(node)) add(path, node, '人物头像', ['pics']);
 
     if (kind === 'stories' && STORY_INTERACTION_PATH.test(path) && isRecord(node)) {
       const interaction = safeRecord(node);

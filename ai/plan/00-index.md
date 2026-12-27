@@ -6,6 +6,26 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-1049-story-structure-acceptance]] | 剧情结构联合验收与旧路径退出 |
+| [[ai/plan/task-1048-story-flat-content]] | Base 平铺内容、样例与工具链切换 |
+| [[ai/plan/task-1047-story-node-presentation]] | 节点演出、场景动作与表现字段收敛 |
+| [[ai/plan/task-1046-story-entry-outcomes]] | 入口完成、正文阅读与结局分离 |
+| [[ai/plan/task-1045-story-scene-transfer]] | 可选场景、跨篇转移与会话恢复 |
+| [[ai/plan/task-1044-story-directory-projection]] | 正文浏览、入口自动归档与玩家目录展示 |
+| [[ai/plan/task-1043-story-entry-placement]] | Entry 唤起参数与合法目录、Story 资产边界 |
+| [[ai/plan/task-1042-story-directory-contract]] | 类型化剧情目录、角色根与子目录校验 |
+| [[ai/plan/task-1041-story-flow-review]] | 剧情结构重构的编辑流适配，等待负责人手工裁定 |
+| [[ai/plan/task-1038-neo-pack-manager]] | 补全施工规格 |
+| [[ai/plan/task-1037-browser-pack-delete]] | 补全施工规格 |
+| [[ai/plan/task-1036-story-rename-scope]] | 补全施工规格 |
+| [[ai/plan/task-1035-neo-story-acceptance]] | 补全施工规格 |
+| [[ai/plan/task-1034-neo-story-entry-details]] | 补全施工规格 |
+| [[ai/plan/task-1033-neo-story-entry]] | 补全施工规格 |
+| [[ai/plan/task-1032-neo-story-flags]] | 补全施工规格 |
+| [[ai/plan/task-1031-neo-story-links]] | 补全施工规格 |
+| [[ai/plan/task-1030-neo-story-operators]] | 补全施工规格 |
+| [[ai/plan/task-1029-neo-story-fields]] | 补全施工规格 |
+| [[ai/plan/task-1028-neo-story-flow]] | 补全施工规格 |
 | [[ai/plan/task-1000-workspace-departure]] | 已修复，待负责人体验 |
 | [[ai/plan/task-1001-replay-confirmation]] | 真实入口与错误注入已验证 |
 | [[ai/plan/task-1002-partial-host-cleanup]] | 同根重挂载与真实错误日志已验证 |

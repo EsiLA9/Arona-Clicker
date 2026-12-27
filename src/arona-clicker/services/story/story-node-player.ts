@@ -450,7 +450,7 @@ export class StoryNodePlayer {
           continue;
         }
         if (run.source.replayId && run.source.isReplay !== false && !replayActionAllowed(action)) continue;
-        const result = this.host.execute(action, run.source);
+        const result = this.host.execute(action, action.kind === 'overlay' ? { ...run.source, actionStoryId: run.storyId } : run.source);
         if (this.run !== run) return { status: 'cancelled', data };
         append(errorData(result));
         if (result.status === 'rejected') throw new Error(result.error);

@@ -27,6 +27,8 @@ interface ConditionTreeOptions {
   plainRoot?: boolean;
   targets: typeof STORY_CONDITION_TARGETS;
   state?: StoryEditorState;
+  scope?:string;
+  directory?: import('../components/shared/navi').NaviProvider<import('../components/shared/condition-reference-picker').ConditionReferenceRow>['directory'];
   globalFlags: readonly string[];
   availableInits: readonly string[];
   pendingValue?: (path: readonly (number | string)[]) => string | undefined;
@@ -43,6 +45,7 @@ export function openConditionTreeDialog(modal: ModalManager, ctx: UIContext, tri
   let mode: ConditionRootMode = initialMode;
   let selected: ConditionTreeNode = root;
   let subEditor: ReturnType<typeof createConditionReferencePicker> | undefined;
+  let releasePicker:(()=>void)|undefined;
   let dragging: string | undefined;
   let highlighted: HTMLElement | undefined;
   const escape = ctx.escapeHtml;
@@ -111,7 +114,7 @@ export function openConditionTreeDialog(modal: ModalManager, ctx: UIContext, tri
     </div><div class="condition-reference-page" data-condition-reference-page hidden></div>`,
     footer: `<p class="editor-author-error condition-tree-error" data-condition-error role="alert" hidden></p><button type="button" class="modal-close">取消</button>${options.commitIncomplete
       ? '<button type="button" class="mini-action" data-modal-action="save-incomplete-condition" hidden>保留未完成输入</button>' : ''}<button type="button" class="primary-button" data-modal-action="apply-condition-tree">确认</button>`,
-    onClose: options.onClose,
+    onClose: () => {releasePicker?.(); options.onClose();},
     onAction: action => {
       if (action !== 'apply-condition-tree' && action !== 'save-incomplete-condition') return;
       if (subEditor) {
@@ -175,45 +178,28 @@ export function openConditionTreeDialog(modal: ModalManager, ctx: UIContext, tri
     refreshDetail();
   };
   const nodeFor = (id: string) => id === root.id ? root : conditionTreeLocation(root, id)?.node;
-  const updateSubEditor = (field: string, value: string) => {
-    if (!subEditor) return;
-    subEditor.update(field, value);
-    patch(picker, subEditor.render());
+  const restoreCondition=(confirmed=false)=>{
+    releasePicker?.(); releasePicker=undefined; subEditor=undefined;
+    picker.hidden=true; panel.classList.remove('nv-picker');
+    layout.hidden=footer.hidden=false; patch(picker,''); showError();
+    if(confirmed)refresh();
+    detail.querySelector<HTMLElement>('[data-condition-open-editor]')?.focus({preventScroll:true});
   };
   panel.addEventListener('click', event => {
     const action = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button') : undefined;
     if (!action) return;
-    const { conditionSubeditor, conditionPickerChoice, conditionPickerFilter } = action.dataset;
-    if (subEditor && conditionPickerChoice !== undefined) {
-      updateSubEditor('choice', conditionPickerChoice);
-      return;
-    }
-    if (subEditor && conditionPickerFilter !== undefined) {
-      updateSubEditor('filter', conditionPickerFilter);
-      return;
-    }
-    if (action.hasAttribute('data-condition-open-editor') && selected.kind === 'leaf') {
+    if (action.hasAttribute('data-condition-open-editor') && selected.kind === 'leaf' && !subEditor) {
       const node = selected;
       const kind = STORY_CONDITION_REFERENCES[node.target as ConditionTarget];
-      if (!kind) return;
-      subEditor = createConditionReferencePicker(ctx, conditionFieldLabels(node.target).key, choices(kind), node.key ?? '', key => { node.key = key; },
-        kind === 'story' ? { otherLabel: '其他' } : undefined);
-      showError();
-      layout.hidden = footer.hidden = true;
-      picker.hidden = false;
-      patch(picker, subEditor.render());
-      picker.querySelector<HTMLElement>('[data-condition-subfield]')?.focus({ preventScroll: true });
-      return;
-    }
-    if (subEditor && (conditionSubeditor === 'back' || conditionSubeditor === 'confirm')) {
-      if (conditionSubeditor === 'confirm' && !subEditor.confirm()) return;
-      subEditor = undefined;
-      picker.hidden = true;
-      patch(picker, '');
-      layout.hidden = footer.hidden = false;
-      showError();
-      if (conditionSubeditor === 'confirm') refresh();
-      detail.querySelector<HTMLElement>('[data-condition-open-editor]')?.focus({ preventScroll: true });
+      if(!kind)return;
+      const scope=options.scope ?? options.state?.target?.recordId ?? options.state?.sourceSelection?.replace(/^pack:/,'');
+      subEditor=createConditionReferencePicker(ctx,conditionFieldLabels(node.target).key,choices(kind),node.key??'',key=>{
+        node.key=key; restoreCondition(true);
+      },{kind,scope,directory:options.directory});
+      showError(); layout.hidden=footer.hidden=true; picker.hidden=false;
+      panel.classList.add('nv-picker');
+      patch(picker,subEditor.render());
+      releasePicker=subEditor.bind(picker,()=>restoreCondition());
       return;
     }
     if (subEditor) return;
@@ -241,12 +227,9 @@ export function openConditionTreeDialog(modal: ModalManager, ctx: UIContext, tri
 
   panel.addEventListener('change', event => {
     if (!(event.target instanceof HTMLSelectElement)) return;
-    const { conditionField: field, conditionSubfield } = event.target.dataset;
+    const { conditionField: field } = event.target.dataset;
     const value = event.target.value;
-    if (subEditor && conditionSubfield) {
-      updateSubEditor(conditionSubfield, value);
-      return;
-    }
+    if(subEditor)return;
     if (field === 'mode' && selected === root && (value === 'true' || value === 'OR')) mode = value;
     else if (field === 'operator' && selected.kind === 'group' && (selected !== root || options.plainRoot) && (value === '' || value === 'AND' || value === 'OR')) selected.operator = value;
     else if (field === 'target' && selected.kind === 'leaf') {
@@ -266,10 +249,7 @@ export function openConditionTreeDialog(modal: ModalManager, ctx: UIContext, tri
   });
   panel.addEventListener('input', event => {
     if (!(event.target instanceof HTMLInputElement) || selected.kind !== 'leaf') return;
-    if (subEditor && event.target.dataset.conditionSubfield) {
-      updateSubEditor(event.target.dataset.conditionSubfield, event.target.value);
-      return;
-    }
+    if(subEditor)return;
     if (event.target.dataset.conditionField === 'value') selected.value = event.target.value;
     else if (event.target.dataset.conditionField === 'key') selected.key = event.target.value.trim() ? event.target.value : undefined;
     else return;

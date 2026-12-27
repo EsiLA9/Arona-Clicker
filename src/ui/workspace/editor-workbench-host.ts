@@ -1,4 +1,4 @@
-import { bindEditorWorkspace, editorLayout, editorWorkspaceEdges, editorWorkspaceFoldedEdges, setEditorWorkspaceFolded, applyEditorWorkspaceWidths, type EditorWorkspaceBinding, type EditorWorkspaceView } from './editor-workspace';
+import { bindEditorWorkspace, editorLayout, editorWorkspaceEdges, editorWorkspaceFoldedEdges, setEditorWorkspaceFolded, setEditorWorkspaceView, applyEditorWorkspaceWidths, type EditorWorkspaceBinding, type EditorWorkspaceView } from './editor-workspace';
 import { editorResourceOpenRequest, type EditorResourceOpenRequest } from './editor-resource-request';
 
 /** Mounted shell owns DOM routing and observation lifetimes. The controller
@@ -16,6 +16,7 @@ export interface WorkbenchHostPort {
   layoutBinding():Omit<EditorWorkspaceBinding,'edges'>;
   closeInstance(id:string):void;
   activateInstance(id:string, focusType?:boolean):void;
+  reopenInstance?(id:string):void;
   hasPending():boolean;
   pendingAction(action:'retry-resource'|'close-resource'):void;
   locateInstance(id:string,destination:'type'|'path'):void;
@@ -76,6 +77,9 @@ export function mountEditorWorkbench(shell:HTMLElement,host:WorkbenchHostPort,ab
         if(!host.hasPending()||!button?.isConnected||!shell.contains(button))return;
         consume();host.pendingAction(action);return;
       }
+      if(action==='reopen-instance'&&instanceId){
+        consume();if(!button?.disabled)host.reopenInstance?.(instanceId);return;
+      }
       if(action==='locate-instance'&&instanceId){
         consume();host.locateInstance(instanceId,button?.dataset.editorLocation==='path'?'path':'type');return;
       }
@@ -95,6 +99,7 @@ export function mountEditorWorkbench(shell:HTMLElement,host:WorkbenchHostPort,ab
         consume();
         if(host.activateExplorer(explorer)){
           const mounted=host.root.querySelector<HTMLElement>('[data-editor-workspace]')??shell;
+          if(mounted.dataset.editorWorkspaceView==='focus')setEditorWorkspaceView(mounted,editorWorkspaceEdges(['left','center','right']),'browse');
           if(editorWorkspaceFoldedEdges(mounted).has('left')){
             setEditorWorkspaceFolded(mounted,'left',false);
             applyEditorWorkspaceWidths(mounted,editorLayout.state,mounted.dataset.editorWorkspaceView as EditorWorkspaceView);
@@ -106,7 +111,7 @@ export function mountEditorWorkbench(shell:HTMLElement,host:WorkbenchHostPort,ab
       if((action==='activate'||action==='close')&&instanceId){
         consume();
         if(action==='close')host.closeInstance(instanceId);
-        else host.activateInstance(instanceId,button?.dataset.editorLocation==='type');
+        else if(!button?.disabled)host.activateInstance(instanceId,button?.dataset.editorLocation==='type');
         return;
       }
       const reference=element?.closest<HTMLButtonElement>('button[data-author-semantic-reference]');

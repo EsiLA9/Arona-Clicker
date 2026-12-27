@@ -9,8 +9,8 @@ import { Resource } from '../../src/arona-clicker/types/ids';
 
 const A = 'base:init:schale_office';
 const B = 'base:init:abydos';
-const first = 'Hoshino';
-const second = 'HoshinoSwimsuit';
+const first = "base:variant:hoshino";
+const second = "base:variant:hoshino_swimsuit";
 const proto = defaultDatapack.characterVariants!.find(row => row.id === first)!.proto;
 const basis = { ruleVersion:'proof',effectiveDigest:'proof',assetDigest:'proof',materialDigest:'proof' } satisfies SaveBasis;
 const clock = { mode:'paused',savedAt:100,offlineEligible:false } as const;

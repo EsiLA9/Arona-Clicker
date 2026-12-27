@@ -1,3 +1,4 @@
+import { editorLayout } from '../workspace/editor-workspace';
 import type { ModalManager, ModalOptions } from '../interaction/modal';
 
 type EditorDialogOptions = Omit<ModalOptions, 'title' | 'width' | 'dismissable'> & { title: string };
@@ -7,6 +8,7 @@ export function openStoryEditorDialog(modal: ModalManager, options: EditorDialog
   const panel = modal.open({
     ...options,
     appearance: 'editor',
+    overlayScrollbar: options.overlayScrollbar ?? editorLayout.state.neo,
     panelClass: ['story-editor-dialog', options.panelClass].filter(Boolean).join(' '),
     dismissable: false,
     returnFocus: options.returnFocus ?? (() => trigger),

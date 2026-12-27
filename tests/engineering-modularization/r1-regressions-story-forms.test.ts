@@ -288,7 +288,7 @@ it('edits Story presentation in working files and pins the sandbox to the launch
   const variant = { ...file.rows.find(row => row.table === 'characterVariants')!.value,
     id: 'base:variant:story_presentation', displayName: '文件里的场景' };
   const story = { id: 'base:story:working_presentation', name: '文件演出', startContext: { type: 'area', areaId: area.id },
-    nodes: [{ id: 'message', type: 'talklet', stageId: 'start', content: { kind: 'talk', text: '第一版演出' } }], stages: { start: { advance: 'input' } } };
+    nodes: [{ id: 'message', type: 'talklet', content: { kind: 'talk', text: '第一版演出' } }] };
   const configured = changeWorkingDefinitions(game.workingCopies, edit.id, copy.revision, [
     { kind: 'add', path: file.path, table: 'stories', id: story.id, value: story },
     { kind: 'add', path: file.path, table: 'characterVariants', id: variant.id, value: variant },
@@ -338,12 +338,12 @@ it('edits Story presentation in working files and pins the sandbox to the launch
     root.querySelector<HTMLElement>('[data-editor-node="message"]')!.click();
     ctrl.flushUIUpdates();
     const sender = root.querySelector<HTMLSelectElement>('[data-editor-field="sender"]')!;
-    const character = [...sender.options].find(option => option.value.startsWith('character:') && !option.disabled)!;
+    const character = [...sender.options].find(option => option.value.startsWith('variant:') && !option.disabled)!;
     set(sender, character.value);
     set(property(['content', 'displayName']), '临时显示名');
     set(property(['appearance', 'style', 'font']), 'mono');
     set(property(['appearance', 'presentation', 'avatarMode']), 'hide');
-    expect(node()).toMatchObject({ content: { characterId: character.value.slice('character:'.length), displayName: '临时显示名' },
+    expect(node()).toMatchObject({ content: { speaker: character.value.slice('variant:'.length), displayName: '临时显示名' },
       appearance: { style: { font: 'mono' }, presentation: { avatarMode: 'hide' } } });
     click('[data-story-reset-design="appearance"]');
     expect(node()).not.toHaveProperty('appearance');
@@ -503,7 +503,6 @@ it('inserts and switches Story travel nodes using unapplied file targets', async
     await select(['characterId'], targetVariant.id);
     expect(definition().nodes).toContainEqual({ id: moveId, type: 'moveToCharaspace', characterId: targetVariant.id });
     expect(root.querySelector(`[data-editor-node="${moveId}"]`)?.textContent).toContain(targetVariant.displayName);
-    expect(definition().stages).toEqual(story.value.stages);
     game.workingCopies.undo(edit.id);
     game.workingCopies.undo(edit.id);
     expect(definition().nodes).toContainEqual({ id: moveId, type: 'moveToArea', areaId: targetArea.id });
@@ -565,7 +564,6 @@ it('edits Story Operation actions and ordered state effects directly in the sele
     await vi.waitFor(() => expect(document.querySelector('[data-working-field="name"]')).not.toBeNull());
     ctrl.modal.close();
     const story = [...game.registry.stories.values()].find(row => row.nodes.some(node => node.type === 'talklet'))!;
-    const originalStages = structuredClone(story.stages);
     expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
     ctrl.flushUIUpdates();
     await vi.waitFor(() => expect(ctrl.editor.storyEditor.state.sourceWarning).not.toBe('正在读取当前工作文件。'));
@@ -581,7 +579,6 @@ it('edits Story Operation actions and ordered state effects directly in the sele
     expect(operation).toMatchObject({ type: 'operation' });
     expect(root.querySelector(`[data-story-node-properties="${operationId}"]`)).not.toBeNull();
     await vi.waitFor(() => expect(root.querySelector(`[data-story-node-properties="${operationId}"]`)).not.toBeNull());
-    expect(workingStory.stages).toEqual(originalStages);
     expect(game.registry.stories.get(story.id)?.nodes.some(node => node.id === operation.id)).toBe(false);
 
     let actionKind = [...root.querySelectorAll<HTMLSelectElement>('[data-story-branch-path]')]
@@ -642,7 +639,6 @@ it('edits Story Operation actions and ordered state effects directly in the sele
 
     row = workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows).find(item => item.id === story.id)!;
     workingStory = row.value as unknown as typeof story;
-    expect(workingStory.stages).toEqual(originalStages);
     expect(workingStory.nodes.find(node => node.id === operation.id)).toMatchObject({ action: { kind: 'state', effects: [
       { op: 'addResource', resourceId: 'base:resource:credit', amount: 3 }, { op: 'setFlag', flagId: 'operation_done', value: 'done' },
     ] } });

@@ -6,7 +6,7 @@ import {validateFieldTrip} from '../../src/data-services/validation/field-trip';
 
 const strike=def.cards.find(c=>c.id==='strike')!;
 const aim=def.cards.find(c=>c.id==='aim-shot')!;
-const seat={characterId:'shiroko',variantId:'shiroko',name:'Shiroko',cards:['strike','inspect']};
+const seat={characterId:'shiroko',variantId:'shiroko',name:"base:variant:shiroko",cards:['strike','inspect']};
 const verify=(value:unknown)=>validateFieldTrip(value,'ruins',new Set(['shiroko','hoshino','serika','yuuka','iori']));
 
 describe('authored field trip card grade',()=>{

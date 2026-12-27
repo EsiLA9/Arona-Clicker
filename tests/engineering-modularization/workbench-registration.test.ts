@@ -269,3 +269,70 @@ it('opens a minimal read-only editor tool and returns to the same game without l
     expect(root.querySelector('[data-readonly-probe]')).toBeNull();
   }finally{ctrl.destroy();game.dispose();root.remove();}
 });
+
+
+it('shows committed recently closed instances and reopens only exact live descriptions', () => {
+  const { game, configuration } = createAppRuntimeWithLibrary();
+  game.applyEnabledPacks();
+  const root = document.body.appendChild(document.createElement('div'));
+  const ctrl = new UIController(game, root, undefined, configuration);
+  const wb = ctrl.editor.workbench;
+  const names = new Map([['a','One'],['b','Two'],['c','Three']]);
+  const seed = (key: string) => {
+    const title = names.get(key);
+    return title ? { providerKey:'recent-probe', target:{view:'record' as const,kind:'recent-probe',id:key},
+      resourceKey:key,reuseKey:key,state:{tool:{}},presentation:{title} } : undefined;
+  };
+  wb.registerDocument({ id:'recent-probe',
+    restore: target => target.view==='record' ? seed(target.id) : undefined,
+    project: () => ({status:'',canDuplicate:false,columns:[]}),
+  });
+  const click = (selector:string) => root.querySelector<HTMLButtonElement>(selector)!.click();
+  try {
+    ctrl.editor.openWorldBrowser(true);
+    const ids = ['a','b','c'].map(key => {
+      expect(ctrl.editor.openWorkbenchDocument(seed(key)!)).toBe(true);
+      return wb.browseInstances.activeId!;
+    });
+    click('[data-editor-work-type="instances-all"]');
+    expect(root.querySelectorAll('.editor-instance-sequence button').length).toBe(wb.browseInstances.snapshot().instances.length);
+    for (const id of ids) expect(ctrl.editor.closeEditorBrowseInstance(id)).toBe(true);
+    names.set('b','Renamed');
+    names.delete('c');
+    click('[data-editor-work-type="instances-recent"]');
+    const row = (index:number) => root.querySelector<HTMLButtonElement>('.editor-instance-sequence [data-editor-instance="'+ids[index]+'"]')!;
+    expect(row(0).disabled).toBe(false);
+    expect(row(1).disabled).toBe(true);
+    expect(row(2).disabled).toBe(true);
+    click('.editor-instance-sequence [data-editor-instance="'+ids[0]+'"]');
+    expect(wb.browseInstances.active?.resourceKey).toBe('a');
+    expect(wb.browseInstances.activeId).not.toBe(ids[0]);
+    expect(row(0)).toBeNull();
+    click('[data-editor-work-type="instances-recent"]');
+    expect(root.querySelector('.editor-instance-sequence')).toBeNull();
+  } finally { ctrl.destroy(); root.remove(); game.dispose(); }
+});
+
+
+it('cold editor startup falls back to a usable home without opening a missing record', () => {
+  const key = 'arona-clicker.workbench-descriptions', resume = 'acprogram.resume-advanced-editor';
+  const previous = localStorage.getItem(key), previousResume = localStorage.getItem(resume);
+  const stale={id:'browse:stale-startup-test',target:{view:'record',kind:'story',id:JSON.stringify(['pack:gone','story','not-found',''])}};
+  localStorage.setItem(key,JSON.stringify({version:1,tabs:[stale],activeId:stale.id}));
+  localStorage.setItem(resume,'1');
+  const {game,configuration}=createAppRuntimeWithLibrary();
+  game.applyEnabledPacks();
+  const root=document.body.appendChild(document.createElement('main'));
+  const ctrl=new UIController(game,root,undefined,configuration);
+  try{
+    ctrl.editor.restoreStartupSurface();
+    expect(ctrl.editor.workbench.isOpen).toBe(true);
+    expect(ctrl.editor.browseInstances.active?.target).toEqual({view:'blank',kind:'story'});
+    expect(ctrl.editor.browseInstances.snapshot().instances.some(row=>row.id===stale.id&&row.providerKey==='workbench-unavailable')).toBe(true);
+    ctrl.closeEditorWorkspace();
+    expect(localStorage.getItem(resume)).toBeNull();
+  }finally{
+    ctrl.destroy();root.remove();game.dispose();
+    for(const [k,v] of [[key,previous],[resume,previousResume]] as const)if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);
+  }
+});

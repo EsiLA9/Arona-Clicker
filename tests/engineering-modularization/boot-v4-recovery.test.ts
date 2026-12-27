@@ -19,13 +19,13 @@ afterEach(async () => {
 
 type RetiredEra = 'v4' | 'retired-gameplay' | 'implicit-host' | 'init-host';
 
-async function formerSave(era: RetiredEra | 'broken-v5' = 'v4') {
+async function formerSave(era: RetiredEra | 'stage' | 'stage-refresh' | 'broken-v5' = 'v4') {
   vi.stubGlobal('BroadcastChannel', undefined);
   vi.stubGlobal('IDBKeyRange', IDBKeyRange);
   vi.spyOn(console, 'debug').mockImplementation(() => {});
   const factory = new IDBFactory();
-  const open = async () => {
-    const app = createAppRuntimeWithLibrary({ offlineNow: () => 1_000 });
+  const open = async (refreshLocalBundles = false) => {
+    const app = createAppRuntimeWithLibrary({ refreshLocalBundles, offlineNow: () => 1_000 });
     games.push(app);
     const store = IndexedDbPackSnapshotStore.openGameLibrary('startup-v4', factory as unknown as globalThis.IDBFactory);
     stores.push(store);
@@ -44,11 +44,27 @@ async function formerSave(era: RetiredEra | 'broken-v5' = 'v4') {
     return { ...app, disk };
   };
   const first = await open();
+  if (era === 'stage' || era === 'stage-refresh') {
+    const base = first.library.getPack('base@1.0.3')!;
+    const id = 'base@external';
+    first.library.savePack({...base, id, packRecordId:id, sourceKind:'zip', contentDigest:undefined,
+      manifest:{...base.manifest,version:'external'},datapack:{...base.datapack,version:'external'}});
+    const draft = first.library.configuration();
+    const selected = {...draft, enabledIds:draft.enabledIds.map(key=>key===base.id?id:key)};
+    await first.library.acceptPreparedConfiguration(selected,first.library.recordsForConfiguration(selected));
+  }
   await first.game.bootAdoptedSession();
   const current = (await first.disk.read())!;
   const old = structuredClone(current);
-  const previousBase = old.material.inputs.find(row => row.record.manifest.modName === 'base')!.record.datapack;
-  if (era === 'implicit-host' || era === 'init-host') {
+  const baseRecord = old.material.inputs.find(row => row.record.manifest.modName === 'base')!.record;
+  const previousBase = baseRecord.datapack;
+  if (era === 'stage' || era === 'stage-refresh') {
+    Object.assign(previousBase.stories![0], {stages:{}});
+    if (era === 'stage-refresh') {
+      const other = old.material.inputs.find(row => row.record.manifest.modName === 'gameplay-b')!;
+      other.record.manifest.name += ' (old)';
+    }
+  } else if (era === 'implicit-host' || era === 'init-host') {
     const credit = previousBase.enhancements.find(row => row.id === 'base:enhancement:credit_system')!;
     if (era === 'implicit-host') Reflect.deleteProperty(credit, 'attachment');
     else Object.assign(credit, { attachment: { kind: 'init', initId: 'base:init:schale_office' } });
@@ -74,7 +90,7 @@ async function formerSave(era: RetiredEra | 'broken-v5' = 'v4') {
   await first.disk.adopt({
     expected: durableHead(current), directoryRevision: current.head.directoryRevisionAtCommit,
     directory: {...first.library.configuration(), packs: first.library.listPacks().map(pack =>
-      pack.manifest.modName === 'base' && era !== 'v4' && era !== 'broken-v5' ? { ...pack, datapack: previousBase } : pack)},
+      pack.id === baseRecord.id && era !== 'v4' && era !== 'broken-v5' ? { ...pack, datapack: previousBase } : pack)},
     operationId, requestDigest: 'v4-fixture', head: { ...oldHead, adoptionId, operationId, identity: {...oldHead.identity, materialDigest: digest} },
     material: {adoptionId, inputs: old.material.inputs}, checkpoint: old.progress.checkpoint,
     presentation, progressDigest: await progressIntegrity(old.progress.checkpoint, presentation),
@@ -83,6 +99,44 @@ async function formerSave(era: RetiredEra | 'broken-v5' = 'v4') {
   first.game.dispose();
   return { open, original };
 }
+
+it.each(['stage','stage-refresh'] as const)('falls back once on invalid adopted Story content during %s', async era => {
+  const {open,original} = await formerSave(era);
+  const production = await open();
+  await expect(production.game.bootAdoptedSession()).rejects.toThrow(/stages/);
+  const startup = await open(true);
+  const attempts = vi.spyOn(startup.library,'bundledStartupConfiguration');
+  expect(await startup.game.bootAdoptedSession()).toMatchObject({kind:'rebuilt-retired',bundledOnly:true});
+  expect(attempts).toHaveBeenCalledTimes(1);
+  expect(await startup.disk.readRetired(original.head.adoptionId)).toEqual(original);
+  const next = await open(true);
+  expect(next.library.configuration().enabledIds).not.toContain('base@external');
+  expect(next.library.getPack('base@external')!.datapack.stories![0]).toHaveProperty('stages');
+  expect(await next.game.bootAdoptedSession()).toBe('restored');
+},60000);
+
+it('never replaces a damaged progress seal even if the content is obsolete in development', async () => {
+  const {open,original} = await formerSave('stage-refresh');
+  const startup = await open(true);
+  await startup.disk.saveProgress(durableHead(original)!, {
+    checkpoint:original.progress.checkpoint, integrity:'invalid',
+    presentation:original.progress.presentation, operationId:'damaged-progress',
+  });
+  const attempts = vi.spyOn(startup.library,'bundledStartupConfiguration');
+  await expect(startup.game.bootAdoptedSession()).rejects.toThrow(/进度与已提交摘要不匹配/);
+  expect(attempts).not.toHaveBeenCalled();
+  expect(await startup.disk.readRetired(original.head.adoptionId)).toBeUndefined();
+},60000);
+
+it('stops after one failed bundled restart and keeps the previous head', async () => {
+  const {open,original} = await formerSave('stage');
+  const startup = await open(true);
+  const attempts = vi.spyOn(startup.library,'bundledStartupConfiguration').mockReturnValue(startup.library.configuration());
+  await expect(startup.game.bootAdoptedSession()).rejects.toThrow(/stages[\s\S]*内置组合也未能启动/);
+  expect(attempts).toHaveBeenCalledTimes(1);
+  expect(await startup.disk.read()).toEqual(original);
+  expect(await startup.disk.readRetired(original.head.adoptionId)).toBeUndefined();
+},60000);
 
 it.each(['implicit-host', 'init-host'] as const)('replaces sealed obsolete enhancement hosts once (%s)', async era => {
   const { open, original } = await formerSave(era);

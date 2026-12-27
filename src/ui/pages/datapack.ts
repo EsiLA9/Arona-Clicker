@@ -42,7 +42,7 @@ datapackBindingPorts():DatapackBindingPorts {
       convertEditingPackToNormal:packs.convertEditingPackToNormal,createAuthorEditingPack:packs.createAuthorEditingPack,
       createEditingPack:packs.createEditingPack,createEmptyAuthorEditingPack:packs.createEmptyAuthorEditingPack,
       createEmptyEditingPack:packs.createEmptyEditingPack,exportAuthorArchive:packs.exportAuthorArchive,
-      removePack:packs.removePack,removePackFromDirectory:packs.removePackFromDirectory,savePackWorkForRelease:packs.savePackWorkForRelease,
+      removePack:packs.removePack,removePackFromDirectory:packs.removePackFromDirectory,reviewPackRemoval:packs.reviewPackRemoval,savePackWorkForRelease:packs.savePackWorkForRelease,
       updateEditingPackMetadata:packs.updateEditingPackMetadata,validatePackConfiguration:packs.validatePackConfiguration,
     },
     packConfiguration:{

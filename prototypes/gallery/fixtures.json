@@ -37,29 +37,29 @@
   "passiveStories":[{"id":"borrow","availableInits":["r"],"storyId":"borrow.story","activation":{"kind":"random","weight":3,"repeatable":false}}],
   "passivePools":[{"id":"explore","children":[{"id":"equipment"},{"id":"people"}]},{"id":"equipment","children":[{"id":"borrow","weight":3},{"id":"fix"},{"id":"spare"}]}],
   "stories":[
-    {"id":"list","name":"桃井的清单","initId":"r","startContext":{"type":"chara","characterId":"momoi.normal"},"nodes":[
-      {"id":"n1","stageId":"a","type":"talklet","content":{"kind":"narration","text":"申请表背面多了两行字。"}},
-      {"id":"n2","stageId":"a","type":"talklet","content":{"kind":"talk","characterId":"momoi","text":"旧设备去仓库找。至于试玩员……谁去食堂拦人？"}}
+    {"id":"list","name":"桃井的清单","initId":"r","startContext":{"type":"chara","characterId":"demo:variant:momoi_normal"},"nodes":[
+      {"id":"n1","type":"talklet","content":{"kind":"narration","text":"申请表背面多了两行字。"}},
+      {"id":"n2","type":"talklet","content":{"kind":"talk","speaker":"demo:variant:momoi_normal","text":"旧设备去仓库找。至于试玩员……谁去食堂拦人？"}}
     ]},
     {"id":"borrow.story","name":"仓库的钥匙","initId":"r","startContext":{"type":"area","areaId":"school"},"nodes":[
-      {"id":"n1","stageId":"a","type":"talklet","content":{"kind":"narration","text":"管理员递来钥匙，叮嘱她们放映完记得归还。"}}
+      {"id":"n1","type":"talklet","content":{"kind":"narration","text":"管理员递来钥匙，叮嘱她们放映完记得归还。"}}
     ]}
   ],
   "characters":[{"id":"momoi","name":"桃井"}],
   "characterVariants":[
-    {"id":"momoi.normal","name":"桃井","proto":"momoi","curve":"standard","progression":{"favoriteItem":"pad","uniqueWeapon":"weapon","initialTraits":["focus"]}},
-    {"id":"momoi.summer","name":"桃井（夏日）","proto":"momoi","colorGroupId":"sea"}
+    {"id":"demo:variant:momoi_normal","name":"桃井","proto":"momoi","curve":"standard","progression":{"favoriteItem":"pad","uniqueWeapon":"weapon","initialTraits":["focus"]}},
+    {"id":"demo:variant:momoi_summer","name":"桃井（夏日）","proto":"momoi","colorGroupId":"sea"}
   ],
   "charaProfiles":[{"id":"momoi","avatars":[{"id":"smile","pic":"portrait"}],"activeAvatar":"smile"}],
   "cultivateCurves":[{"id":"standard"}],
   "gears":[{"id":"bag","name":"工具包"}],
-  "favoriteItems":[{"id":"pad","owner":"momoi.normal"}],
-  "uniqueWeapons":[{"id":"weapon","owner":"momoi.normal"}],
+  "favoriteItems":[{"id":"pad","owner":"demo:variant:momoi_normal"}],
+  "uniqueWeapons":[{"id":"weapon","owner":"demo:variant:momoi_normal"}],
   "traits":[{"id":"focus","name":"专注"}],
   "items":[{"id":"part","name":"投影仪零件"},{"id":"cable","name":"备用接线"}],
   "shops":[{"id":"supply","name":"仓库补给","entries":[{"id":"kit","name":"维修包","offer":{"type":"item","itemId":"part","amount":2}}]}],
   "dropTables":[{"id":"repair","entries":[{"itemId":"part","min":1,"max":3,"weight":1}]}],
-  "gachaPools":[{"id":"summer","members":["momoi.normal","momoi.summer"],"featured":["momoi.summer"]}],
+  "gachaPools":[{"id":"summer","members":["demo:variant:momoi_normal","demo:variant:momoi_summer"],"featured":["demo:variant:momoi_summer"]}],
   "enhancements":[{"id":"bright","name":"提高亮度","maxStacks":3}],
   "triggerDefs":[{"id":"onArrival"}],
   "affectorPacks":[{"id":"light","entries":[]}],

@@ -309,8 +309,8 @@ describe('0572: controlled engine profile after isolated install', () => {
     // The current structural reader validates real Story bodies before collecting them.
     const body = (i: number, name: string) => JSON.stringify({ stories: [{
       id:'profile:story:s'+i,name,startContext:{type:'area',areaId:'profile:area:workroom'},
-      stages:{read:{advance:'input'}},
-      nodes:[{id:'line',stageId:'read',type:'talklet',content:{kind:'narration',text:name}}],
+
+      nodes:[{id:'line',type:'talklet',content:{kind:'narration',text:name}}],
     }] });
     const rows = Array.from({length: 1000}, (_, i) => ({
       path: 'stories/f' + i + '.json',

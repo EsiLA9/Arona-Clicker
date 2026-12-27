@@ -38,8 +38,8 @@ export interface StoryBrowseInstanceState {
   inspectorScroll: Map<string, number>;
   inspectorTabs: Map<string, StoryEditorState['storyInspectorTab']>;
   sourceVisits: Map<string, { visits: StoryEditorVisit[]; index: number }>;
-  entryTabScroll: Map<string, Partial<Record<'basic' | 'rewards' | 'gates', number>>>;
-  entryTabs: Map<string, 'basic' | 'rewards' | 'gates'>;
+  entryTabScroll: Map<string, Partial<Record<'basic' | 'rewards' | 'gates' | 'organize', number>>>;
+  entryTabs: Map<string, 'basic' | 'rewards' | 'gates' | 'organize'>;
 }
 
 export function captureStoryBrowseInstanceState(state: StoryBrowseInstanceState): StoryBrowseInstanceState {

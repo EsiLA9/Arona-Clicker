@@ -15,7 +15,8 @@ import type { StoryDraft, StoryDraftNode, StoryEditorState } from './model';
 import { localFlagInput } from './flag-fields';
 import { literalKindAt, propertyKey, readStoryNodeBody, rowIdAt, storyNodeBodyPath } from './property-model';
 import { storyReferenceOptions, type StoryReferenceKind } from './property-options';
-import { renderChatTexts, resolveStorySpeaker } from '../components/story/story';
+import { storySenders } from './senders';
+import { renderChatTexts } from '../components/story/story';
 import type { ChatTextEntry } from '../flow/flow-entry';
 import { renderChatEntry, renderStoryClickPreview, renderStoryClickAppearance, renderStoryNodePlacement } from '../components/story/story';
 import { projectStoryContent, storyNodeDisplay } from '../../data-services/authoring/story-content-display';
@@ -103,7 +104,7 @@ function contentEditor(ctx: UIContext, state: StoryEditorState, path: Path, cont
   const kind = val(content, 'kind'); const out = [branch(ctx, '内容形式', [...path, 'kind'], kind, [['talk', '对话'], ['narration', '旁白']], state)];
   out.push(scalar(ctx, '正文', [...path, 'text'], val(content, 'text'), state, 'textarea'));
   if (kind === 'talk') {
-    out.push(scalar(ctx, '发出方角色', [...path, 'characterId'], val(content, 'characterId'), state, 'ref', 'character'));
+    out.push(scalar(ctx, '发出方', [...path, 'speaker'], val(content, 'speaker'), state, 'text'));
     out.push(scalar(ctx, '发出方（显示名）', [...path, 'displayName'], val(content, 'displayName'), state, 'text', undefined, '留空使用角色默认名称；只修改文字，保留角色头像。'));
     out.push(scalar(ctx, '图片引用', [...path, 'image'], val(content, 'image'), state, 'image', undefined, '从数据包图片目录选择。'));
   }
@@ -327,11 +328,11 @@ export function renderStoryPerformanceEditing(ctx: UIContext, state: StoryEditor
 function renderNodePerformanceEditing(ctx:UIContext,draft:StoryDraft,node:StoryDraftNode):string {
   const canvas=(path:Path,body:string):string=>`<div class="story-editor-overlay-canvas" data-editor-key="overlay-canvas:${esc(ctx,propertyKey(draft,node.id,path))}" data-story-overlay-canvas data-story-overlay-node="${esc(ctx,node.id)}" data-story-overlay-draft="${esc(ctx,draft.draftId)}" data-story-overlay-path="${esc(ctx,pathText(path))}" aria-label="拖动演出以调整位置">${body}</div>`;
   if ((node.type==='talklet'||node.type==='click')&&node.performance?.layout?.mode==='positioned') {
-    const body=node.type==='talklet' ? renderChatEntry(ctx,{...projectStoryContent(node.content,(node.appearance?.presentation ?? node.presentation)),kind:node.content.kind,performance:storyNodeDisplay(node)}) : renderStoryClickAppearance(renderStoryClickPreview(ctx,node.interaction),storyNodeDisplay(node));
+    const body=node.type==='talklet' ? renderChatEntry(ctx,{...projectStoryContent(node.content,(node.appearance?.presentation ?? node.presentation),draft.document),kind:node.content.kind,performance:storyNodeDisplay(node)}) : renderStoryClickAppearance(renderStoryClickPreview(ctx,node.interaction),storyNodeDisplay(node));
     return canvas(['performance','layout'],renderStoryNodePlacement(ctx,body,node.performance,node.id));
   }
   return nodeOverlayActions(node).map(({path,action},index)=>{const command=record(action.command)!;const content=record(command.content);const kind=val(content,'kind');const card=record(val(content,'card'));const request=record(val(card,'request'));const entry=request&&typeof request.entryId==='string'?ctx.game.registry.activeStories.get(request.entryId):undefined;const talklet=kind==='message'?record(val(content,'content')):null;
-    const entryView:ChatTextEntry={id:String(command.id||`${node.id}-${index}`),text:kind==='text'?String(val(content,'text')??''):undefined,talklet:talklet?{kind:val(talklet,'kind')==='narration'?'narration':'talk',text:String(val(talklet,'text')??''),speaker:String(val(talklet,'speaker')??''),...(val(talklet,'displayName')?{displayName:String(val(talklet,'displayName'))}:{}),...(val(talklet,'characterId')?{characterId:String(val(talklet,'characterId'))}:{}),...(val(record(val(content,'presentation')),'avatar')?{avatar:String(val(record(val(content,'presentation')),'avatar'))}:{}),...(val(talklet,'image')?{image:String(val(talklet,'image'))}:{}),...(record(val(content,'presentation'))?.side?{side:record(val(content,'presentation'))!.side as 'left'|'right'}:{}),...(record(val(content,'presentation'))?.align?{align:record(val(content,'presentation'))!.align as 'left'|'center'|'right'}:{}),...(record(val(content,'presentation'))?.avatarMode==='hide'?{noAvatar:true}:{}),...(record(val(content,'presentation'))?.avatarMode==='show'?{showAvatar:true}:{})}:undefined,x:Number.isFinite(Number(command.x))?Number(command.x):0,y:Number.isFinite(Number(command.y))?Number(command.y):1,align:command.align==='center'||command.align==='right'?command.align:'left',kind:kind==='text'&&['title','badge','note'].includes(String(val(content,'template')))?val(content,'template') as ChatTextEntry['kind']:kind==='entryCard'?'kizuna':undefined,style:record(val(content,'style')) as ChatTextEntry['style'],title:kind==='entryCard'?String(val(card,'title')??''):undefined,buttonText:kind==='entryCard'?String(val(card,'buttonText')??''):undefined,targetStoryId:entry?.storyId,timestamp:0};
+    const entryView:ChatTextEntry={id:String(command.id||`${node.id}-${index}`),text:kind==='text'?String(val(content,'text')??''):undefined,talklet:talklet?projectStoryContent(talklet as unknown as Parameters<typeof projectStoryContent>[0], record(val(content,'presentation')) as Parameters<typeof projectStoryContent>[1], draft.document):undefined,x:Number.isFinite(Number(command.x))?Number(command.x):0,y:Number.isFinite(Number(command.y))?Number(command.y):1,align:command.align==='center'||command.align==='right'?command.align:'left',kind:kind==='text'&&['title','badge','note'].includes(String(val(content,'template')))?val(content,'template') as ChatTextEntry['kind']:kind==='entryCard'?'kizuna':undefined,style:record(val(content,'style')) as ChatTextEntry['style'],title:kind==='entryCard'?String(val(card,'title')??''):undefined,buttonText:kind==='entryCard'?String(val(card,'buttonText')??''):undefined,targetStoryId:entry?.storyId,timestamp:0};
     if(kind==='entryCard') entryView.talklet={kind:'click',text:entryView.buttonText??'',kizuna:{storyId:entry?.storyId??'',title:entryView.title,buttonText:entryView.buttonText,align:val(card,'align')==='right'?'right':val(card,'align')==='left'?'left':undefined}};
     return canvas([...path,'command'],renderChatTexts(ctx,[entryView],{preview:true}));
   }).join('');
@@ -519,14 +520,11 @@ function talkletEditor(ctx:UIContext,state:StoryEditorState,draft:StoryDraft,nod
   out.push(branch(ctx,'正文形式',['content','kind'],kind,[['talk','对话'],['narration','旁白']],state));
   out.push(bodyEditor(ctx,state,draft,String(val(node,'id')),working));
   if(kind==='talk') {
-    const speaker=val(content,'speaker'), characterId=val(content,'characterId');
-    const identity = resolveStorySpeaker(ctx.game, { characterId: typeof characterId === 'string' ? characterId : undefined, speaker: typeof speaker === 'string' ? speaker : undefined });
-    const characters = storyReferenceOptions(ctx, 'character', state);
-    const resolved = characterId ?? identity.characterId;
-    const sender = characters.some(character => character.value === resolved) ? `character:${resolved}`
-      : characterId === undefined && speaker === '老师' ? 'teacher' : characterId === undefined && speaker === undefined ? 'anonymous' : 'original';
-    const known = characters.map(character => `<option value="character:${esc(ctx, character.value)}"${sender === `character:${character.value}` ? ' selected' : ''}${character.disabled ? ' disabled' : ''}>${esc(ctx, character.label)}</option>`).join('');
-    out.push(`<label class="editor-author-property">发出方<select data-story-reference="sender" data-editor-key="sender" data-editor-field="sender"${disabled(state)}><option value="narrator">旁白</option><option value="anonymous"${sender==='anonymous'?' selected':''}>不指定角色</option><option value="teacher"${sender==='teacher'?' selected':''}>老师</option>${known}<option value="original"${sender==='original'?' selected':''}>保留当前发出方${characterId || speaker ? `：${esc(ctx,characterId??speaker)}` : ''}</option></select></label>`,scalar(ctx,'发出方（自由显示名）',['content','displayName'],val(content,'displayName'),state,'text',undefined,'留空使用角色默认名称；修改名称不会改变头像。'),scalar(ctx,'图片引用',['content','image'],val(content,'image'),state,'image',undefined,'可从图片目录选择，也可填当前内容的直接资源引用。留空不附图。',undefined,true));
+    const speaker = val(content,'speaker');
+    const senders = storySenders(ctx, draft?.document);
+    const sender = speaker === undefined ? 'anonymous' : senders.find(item => item.speaker === speaker)?.id ?? 'original';
+    const known = senders.map(item => `<option value="${esc(ctx,item.id)}"${sender === item.id ? ' selected' : ''}>${esc(ctx,item.label)}</option>`).join('');
+    out.push(`<label class="editor-author-property">发出方<select data-story-reference="sender" data-editor-key="sender" data-editor-field="sender"${disabled(state)}>${known}<option value="original"${sender==='original'?' selected':''}>保留当前发出方${speaker ? `：${esc(ctx,speaker)}` : ''}</option></select></label>`,scalar(ctx,'发出方（自由显示名）',['content','displayName'],val(content,'displayName'),state,'text',undefined,'留空使用角色默认名称；修改名称不会改变头像。'),scalar(ctx,'图片引用',['content','image'],val(content,'image'),state,'image',undefined,'可从图片目录选择，也可填当前内容的直接资源引用。留空不附图。',undefined,true));
   }
   return out.join('');
 }

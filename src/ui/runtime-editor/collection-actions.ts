@@ -111,11 +111,12 @@ export function openRuntimeStoryReference(ctrl: RuntimeCollectionPort, label: st
     field.value = value;
     field.dispatchEvent(new Event('change', { bubbles: true }));
   }, { otherLabel: '其他', cancelLabel: '取消' });
+  let releasePicker:(()=>void)|undefined;
   const host = openSubDialog({
     title: `选择${label}`, body: picker.render(), mode: 'push', panelClass: 'runtime-story-reference-dialog',
-    onClose: () => { if (field.isConnected) field.focus({ preventScroll: true }); },
+    onClose: () => { releasePicker?.(); if (field.isConnected) field.focus({ preventScroll: true }); },
   });
-  bindConditionReferencePicker(host, picker, closeSubDialog);
+  releasePicker=bindConditionReferencePicker(host, picker, closeSubDialog);
 }
 
 function openConditionItemDialog(

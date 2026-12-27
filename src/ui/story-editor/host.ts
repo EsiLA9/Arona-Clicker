@@ -29,7 +29,7 @@ export interface StoryEditorHost {
   readonly toast: Pick<ToastService,'show'>;
   readonly popovers: Pick<PopoverManager,'dismissBeforeRootMutation'>;
   readonly columns: Pick<WorkspaceColumns,'node'|'mount'>;
-  readonly workbench: Pick<EditorWorkbench,'explorer'|'session'|'authorFileView'|'isOpen'|'activeExplorerType'|'saveDescriptions'|'transitionInProgress'>;
+  readonly workbench: Pick<EditorWorkbench,'navigation'|'explorer'|'session'|'authorFileView'|'isOpen'|'activeExplorerType'|'saveDescriptions'|'transitionInProgress'>;
   readonly browseInstances: EditorWorkbench['browseInstances'];
   readonly workbenchContentRuntime: WorkbenchContentRuntime | undefined;
   readonly nextTheme: boolean;

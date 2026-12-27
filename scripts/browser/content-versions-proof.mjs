@@ -15,9 +15,9 @@ const file = {
   entry: 'entries/before.json', story: 'story/before.json', shared: 'data/current.json',
   character: 'roles/c.json', item: 'items/d.json',
 };
-const node = text => ({ id: 'evidence-line', type: 'talklet', stageId: 'proof', content: { kind: 'narration', text } });
+const node = text => ({ id: 'evidence-line', type: 'talklet', content: { kind: 'narration', text } });
 const story = (key, title, text) => ({
-  id: key, name: title, startContext: { type: 'area', areaId: 'base:area:schale_main' }, stages: { proof: { advance: 'auto' } }, nodes: [node(text)],
+  id: key, name: title, startContext: { type: 'area', areaId: 'base:area:schale_main' }, nodes: [node(text)],
 });
 const padding = () => ({ ...story(id.padding, 'Padding for full baseline parsing', 'Not selected'), publicDescription: '字'.repeat(90_000) });
 const a = revision => ({

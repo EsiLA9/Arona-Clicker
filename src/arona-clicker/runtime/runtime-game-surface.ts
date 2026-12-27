@@ -38,6 +38,7 @@ export abstract class RuntimeGameSurface {
         return {
           loadedModNames: registry.loadedModNames,
           resourceDefinitions: registry.resourceDefinitions,
+          npcs: registry.npcs,
           characterVariants: registry.characterVariants,
           spots: registry.spots,
           resourceDefinitionOwnerOf: registry.resourceDefinitionOwnerOf.bind(registry),

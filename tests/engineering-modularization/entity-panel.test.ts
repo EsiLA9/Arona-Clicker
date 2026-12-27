@@ -141,10 +141,10 @@ it('opens linked items, IAS areas, colors and pictures through their workbench i
     expect(ctrl.editor.returnWorkbenchLocation()).toBe(true);
     expect(ctrl.editor.browseInstances.active?.resourceKey).toBe(JSON.stringify([demo, 'milestoneListeners', 'area-achievement-demo:milestone-listener:steady-credit']));
 
-    open(base, 'characterVariants', 'Shiroko');
+    open(base, 'characterVariants', "base:variant:shiroko");
     jump('base:colorgroup:shiroko-duotone');
     expect(ctrl.editor.browseInstances.active?.resourceKey).toBe(JSON.stringify([base, 'colorGroups', 'base:colorgroup:shiroko-duotone']));
-    open(base, 'characterVariants', 'Hoshino');
+    open(base, 'characterVariants', "base:variant:hoshino");
     jump('base:avatar(pic):hoshino');
     expect(ctrl.editor.browseInstances.active?.resourceKey).toBe(JSON.stringify([base, 'pics', 'base:avatar(pic):hoshino']));
   } finally {

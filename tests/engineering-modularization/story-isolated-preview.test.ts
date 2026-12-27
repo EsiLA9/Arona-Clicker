@@ -7,7 +7,7 @@ import type { StoryAuthoringPatch } from '../../src/arona-clicker/contracts/runt
 const storyId='base:story:isolated_preview_proof';
 const patch: StoryAuthoringPatch = { ...emptyStoryAuthoring(), stories:[{
   id:storyId,name:'Isolated preview',startContext:{type:'area',areaId:'base:area:schale_main'},
-  stages:{one:{advance:'input'}}, nodes:[{id:'one',stageId:'one',type:'talklet',content:{kind:'narration',text:'Isolated proof text'}}],
+  nodes:[{id:'one',type:'talklet',content:{kind:'narration',text:'Isolated proof text'}}],
 }] };
 
 it('opens a real detached run, releases preparation failures and every reader at source disposal',()=>{

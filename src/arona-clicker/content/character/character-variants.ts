@@ -15,11 +15,11 @@ function defaultVariants(): CharacterVariantDef[] {
     [Character.Saori]: 'base:colorgroup:saori-radial',
   };
   return allCharacters.filter(c => c.id !== Character.None).map(c => {
-    const id = `${c.id.charAt(0).toUpperCase()}${c.id.slice(1)}`;
-    const theme = id === 'Yuuka' || id === 'Noa'
+    const variantId = `base:variant:${c.id}`;
+    const theme = c.id === Character.Yuuka || c.id === 'noa'
       ? { colorGroupId: 'base:colorgroup:violet', tokens: { primary: '#8b5cf6' } }
       : undefined;
-    const b = variant(id, c.id)
+    const b = variant(variantId, c.id)
       .name(c.name).displayName(c.displayName).school(c.school).rarity(c.rarity)
       .desc(c.description).default().curve('base:cultivatecurve:standard')
       .gearSlots('base:gear:attack-hat', 'base:gear:defense-vest', 'base:gear:special-badge');
@@ -31,7 +31,7 @@ function defaultVariants(): CharacterVariantDef[] {
 }
 
 const specialVariants: CharacterVariantDef[] = [
-  variant('HoshinoSwimsuit', Character.Hoshino)
+  variant('base:variant:hoshino_swimsuit', Character.Hoshino)
     .name('泳装星野').displayName('小鸟游星野（泳装）')
     .school(CharacterSchool.Abydos).rarity(CharacterRarity.SuperRare)
     .desc('换上泳装的星野学长。夏日限定，慵懒依旧。')

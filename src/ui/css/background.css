@@ -74,6 +74,17 @@ html:not([data-theme-next])[data-theme-protect] .brand-lockup {
 .theme-lab label { margin: 10px 0; }
 .theme-lab select { flex: 1; min-width: 0; }
 .theme-lab [data-recipe-open] { width: 100%; color: #006b91; }
+.theme-lab .lab-switch-tabs { display: flex; gap: 3px; padding: 3px; background: #eaf1f6; border-radius: 7px; margin-bottom: 8px; }
+.theme-lab .lab-switch-tabs button { flex: 1 1 0; min-width: 0; width: auto; border-color: transparent; background: transparent; color: #536b81; }
+.theme-lab .lab-switch-tabs button[aria-pressed=true] { background: #fff; color: #006b91; border-color: #d3dfe9; }
+.theme-lab .lab-editor-choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; }
+.theme-lab .lab-editor-choices button { display: flex; align-items: center; gap: 6px; min-width: 0; padding-inline: 5px; border-color: #d3dfe9; text-align: left; }
+.theme-lab .lab-editor-choices button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.theme-lab .lab-editor-choices button > i { flex: 0 0 16px; height: 16px; border: 1px solid #b6c9d9; border-radius: 4px; }
+.theme-lab .lab-editor-choices button[aria-pressed=true] { background: #e2f3fc; color: #006b91; border-color: #72afcf; }
+.theme-lab .lab-editor-choices button:disabled { opacity: .55; cursor: default; }
+.theme-lab [data-editor-lab-edit] { width: 100%; margin-top: 6px; color: #006b91; }
+
 .theme-lab [data-scene-preview] { position: relative; padding: 16px; border-radius: 6px; margin-bottom: 10px; overflow: hidden; }
 .theme-lab [data-scene-preview] span { display: block; position: relative; background: white; color: #203953; padding: 6px; border-radius: 6px; }
 .theme-lab section label { display: grid; grid-template-columns: 1fr auto; gap: 0; }

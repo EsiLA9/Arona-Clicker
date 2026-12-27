@@ -110,8 +110,19 @@ function isSnapshot(value: unknown): value is PackManagerSnapshot {
 /** IndexedDB 后端；异步生命周期由应用启动层负责，PackManager 本身保持同步纯逻辑。 */
 export const PRODUCT_LIBRARY_DB = 'arona-clicker-engine';
 
+class DirectoryRevisionConflict extends Error {}
+
 export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, AuthorFileStore, WorkingCopyStore {
   private readonly dbPromise: Promise<IDBDatabase>;
+  private ignoreDirectoryRevision = false;
+
+  static isDirectoryConflict(error: unknown): boolean {
+    return error instanceof AuthorStorageAbort && error.cause instanceof DirectoryRevisionConflict;
+  }
+
+  allowConcurrentDirectoryWrites(): void {
+    this.ignoreDirectoryRevision = true;
+  }
 
   /** A clean break for browser data; the historical database is never opened or upgraded by product startup. */
   static openGameLibrary(dbName = PRODUCT_LIBRARY_DB, factory = globalThis.indexedDB): IndexedDbPackSnapshotStore {
@@ -223,8 +234,9 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Autho
       const directory = tx.objectStore(this.storeName);
       const raw = await requestResult(directory.get(this.key));
       const previous = raw === undefined ? null : decodeSnapshot(raw, false);
-      if (readDirectoryRevision(previous) !== expectedDirectoryRevision) {
-        throw new Error('包库目录已在另一窗口更新，请重新打开后重试。');
+      const actualRevision = readDirectoryRevision(previous);
+      if (actualRevision !== expectedDirectoryRevision && !this.ignoreDirectoryRevision) {
+        throw new DirectoryRevisionConflict('包库目录已在另一窗口更新，请重新打开后重试。');
       }
       const oldPacks = packById(previous);
       const newPacks = packById(next);
@@ -243,8 +255,13 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Autho
         if (!oldPack || !target || !sameFileOwner(oldPack, target)) throw new Error('作者文件所属包记录已变化。');
       }
       if (change) await this.writeAuthorDirectoryChange(tx, change, target);
-      directory.put(serialized, this.key);
-      return directoryRevision;
+      if (actualRevision === expectedDirectoryRevision) {
+        directory.put(serialized, this.key);
+        return directoryRevision;
+      }
+      const revision = nextRevision(actualRevision);
+      directory.put(JSON.stringify({ ...next, directoryRevision: revision }), this.key);
+      return revision;
     });
   }
 

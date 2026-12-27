@@ -9,6 +9,7 @@ export interface StoryDefinitionReferences {
   enhancements?: ReadonlyMap<string, unknown>;
   items?: ReadonlyMap<string, unknown>;
   inits?: ReadonlyMap<string, unknown>;
+  npcs?: ReadonlyMap<string, unknown>;
   characterVariants?: ReadonlyMap<string, unknown>;
   characters?: ReadonlyMap<string, unknown>;
   storyEntries?: ReadonlyMap<string, Pick<StoryEntryDef,'activation'>>;

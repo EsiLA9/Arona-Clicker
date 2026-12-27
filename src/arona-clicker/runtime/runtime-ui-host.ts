@@ -12,14 +12,14 @@ const catalogKeys = ['readPackWorkStates', 'getPackOrganizationStatus', 'onPackO
   'getPackRecord', 'getStoryPackSources', 'getRunningPackRevision', 'isPackInteractionBlocked', 'getRunningPackSources',
   'getRunningPackId', 'getRunningStoryPackId', 'getEditingPackDraft', 'getPackConfiguration', 'getPackConfigurationPersistence',
   'subscribePackLibrary', 'getRuntimeMod', 'getRuntimeContentState', 'getRuntimeWorldState'] as const satisfies readonly MethodKeys<PackCatalogReadModel>[];
-const packKeys = ['setPackEnabled', 'reorderPacks', 'applyEnabledPacks', 'removePack', 'removePackFromDirectory',
+const packKeys = ['setPackEnabled', 'reorderPacks', 'applyEnabledPacks', 'removePack', 'removePackFromDirectory', 'reviewPackRemoval',
   'createEditingPack', 'createAuthorEditingPack', 'convertEditingPackToNormal', 'savePackWorkForRelease', 'convertAuthorPackToNormal',
   'exportAuthorArchive', 'updateEditingPackMetadata', 'canOpenAuthorFilePack', 'openEditingPack', 'validatePackConfiguration',
   'applyPackConfiguration', 'setPackSelection', 'applyPackSelection', 'createEmptyEditingPack', 'createEmptyAuthorEditingPack',
   'clonePackAsEditing', 'exportPackRecord', 'applyRuntimeMod', 'applyRuntimeWorldDraft', 'setRuntimeModMetadata',
   'removeRuntimeSpotData', 'removeRuntimeMod'] as const satisfies readonly MethodKeys<PackCatalogCommands>[];
 const authorKeys = ['listAuthorSwitchRecovery', 'restoreAuthorSwitchRecovery', 'discardAuthorSwitchRecovery', 'exportAuthorSwitchRecovery',
-  'openWorkingContentQuery', 'openPackWorkingCopy', 'canOpenAuthorFilePack', 'hasStoredAuthorFilePack', 'openAuthoringWorkingView', 'restoreAuthorEditorFile',
+  'openWorkingContentQuery', 'checkLegacyStoryRenameScope', 'openPackWorkingCopy', 'canOpenAuthorFilePack', 'hasStoredAuthorFilePack', 'openAuthoringWorkingView', 'restoreAuthorEditorFile',
   'hasAuthorEditorFileVersion', 'readAuthorEditorFileVersion', 'makeAuthorEditorFileVersionCurrent',
   'authorPathContinues', 'getAuthorContentSession', 'getAppliedWorkingRevision', 'createWorkingStoryAuthoringPreview'] as const satisfies readonly MethodKeys<AronaClickerRuntime>[];
 const workingKeys = ['actionTicket', 'retryAction', 'saveAction', 'savedStamp', 'authorBaseline', 'authorHead', 'authorSaveState', 'authorSnapshot', 'commitAuthorOrganization', 'flush', 'freeze',
@@ -30,9 +30,9 @@ type WorkbenchKeys = typeof authorKeys[number] | 'legacyAuthoringRetired'
   | 'getRunningPackSources' | 'readPackWorkStates' | 'getPackConfiguration' | 'getPackCatalog';
 export type RuntimeWorkingCopyPort = Pick<PackWorkingCopies, typeof workingKeys[number] | 'available' | 'hasUnsavedWork'>;
 export type RuntimeWorkbenchPort = Partial<Pick<AronaClickerRuntime, 'getRunningPackSources' | 'listAuthorSwitchRecovery' | 'restoreAuthorSwitchRecovery'
-  | 'discardAuthorSwitchRecovery' | 'exportAuthorSwitchRecovery' | 'openWorkingContentQuery' | 'hasAuthorEditorFileVersion' | 'getAuthorContentSession'>>
+  | 'discardAuthorSwitchRecovery' | 'exportAuthorSwitchRecovery' | 'openWorkingContentQuery' | 'checkLegacyStoryRenameScope' | 'hasAuthorEditorFileVersion' | 'getAuthorContentSession'>>
  & Pick<AronaClickerRuntime, Exclude<WorkbenchKeys, 'getRunningPackSources' | 'listAuthorSwitchRecovery' | 'restoreAuthorSwitchRecovery'
-  | 'discardAuthorSwitchRecovery' | 'exportAuthorSwitchRecovery' | 'openWorkingContentQuery' | 'hasAuthorEditorFileVersion' | 'getAuthorContentSession'>>
+  | 'discardAuthorSwitchRecovery' | 'exportAuthorSwitchRecovery' | 'openWorkingContentQuery' | 'checkLegacyStoryRenameScope' | 'hasAuthorEditorFileVersion' | 'getAuthorContentSession'>>
  & { readonly workingCopies: RuntimeWorkingCopyPort };
 
 type IoKeys = 'registerParsedPack' | 'registerZipSource' | 'registerEditableArchive';

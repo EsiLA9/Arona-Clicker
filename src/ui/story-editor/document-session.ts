@@ -154,7 +154,20 @@ export class StoryDocumentSession {
 
   get authorViewWritable(): boolean { return this.authorFileView?.canWrite() ?? true; }
 
-  private visitGeneration=0;
+  // A failed activation keeps the old DOM mounted. Restore its token on
+  // rollback, without ever reusing the discarded candidate's identity.
+  private visitGeneration = Symbol();
+  private captureVisitBindings() {
+    const { visitGeneration, authorFileView, pendingVisit, pendingEntryScroll, pendingInspectorScroll, restoreInstanceScroll } = this;
+    return () => {
+      this.visitGeneration = visitGeneration;
+      this.authorFileView = authorFileView;
+      this.pendingVisit = pendingVisit;
+      this.pendingEntryScroll = pendingEntryScroll;
+      this.pendingInspectorScroll = pendingInspectorScroll;
+      this.restoreInstanceScroll = restoreInstanceScroll;
+    };
+  }
   visitGuard():()=>boolean {
     const visit=this.visitGeneration,session=this.port.workbench.session;
     return ()=>this.visitGeneration===visit&&this.port.workbench.session===session;
@@ -366,7 +379,7 @@ export class StoryDocumentSession {
       return;
     }
     if (!this.save(false, false)) return;
-    this.visitGeneration++;this.sourceSession.advanceVisit();
+    this.visitGeneration = Symbol();this.sourceSession.advanceVisit();
     this.port.closeTools('source');
     const state = this.state;
     const previous = currentAuthoringDraft(state);
@@ -451,7 +464,7 @@ export class StoryDocumentSession {
       const prototype = this.registry.stories.get(entry.storyId);
       const draft: StoryDraft = {
         draftId: crypto.randomUUID(), sourceId: prototype?.id ?? null, entryOnly: entry.id,
-        document: prototype ? structuredClone({ ...prototype, nodes: [...prototype.nodes] }) : { id: entry.storyId, name: entry.storyId, nodes: [], stages: {} },
+        document: prototype ? structuredClone({ ...prototype, nodes: [...prototype.nodes] }) : { id: entry.storyId, name: entry.storyId, nodes: [] },
         authoring: { ...emptyStoryAuthoring(), [table]: [structuredClone(entry)] },
         dirty: false, persisted: false, savedAt: null,
       };
@@ -553,13 +566,13 @@ export class StoryDocumentSession {
   }
 
   selectBrowseTarget(target: StoryEditorTarget, historyIndex?: number): void {
-    this.visitGeneration++;
+    this.visitGeneration = Symbol();
     const keepFlagInspector = this.state.storyInspectorTab === 'flags' && (this.state.inspectorView === 'story' || !currentNode(this.state));
     this.port.closeTools('target');
     this.rememberInspectorScroll();
     this.rememberVisit();
     if(this.state.target?.kind==='entry'){
-      const body=this.port.root.querySelector<HTMLElement>('.story-editor-center .workspace-column__body');
+      const body=this.port.root.querySelector<HTMLElement>('.story-editor-center .neo-story')??this.port.root.querySelector<HTMLElement>('.story-editor-center .workspace-column__body');
       const scrolls=this.entryTabScroll.get(this.state.target.id)??{};
       scrolls[this.state.entryEditorTab??'basic']=body?.scrollTop??0;
       this.entryTabScroll.set(this.state.target.id,scrolls);
@@ -618,6 +631,7 @@ export class StoryDocumentSession {
     if (instance.providerKey !== storyWorkType) return undefined;
     const current = this.port.browseInstances.lastActive(storyWorkType) as StoryBrowseInstance | undefined;
     let previous: ReturnType<typeof captureStoryInstanceState>;
+    const restoreBindings = this.captureVisitBindings();
     let candidate: ReturnType<typeof captureStoryBrowseInstanceState>;
     try {
       previous = captureStoryInstanceState(this.state);
@@ -628,7 +642,8 @@ export class StoryDocumentSession {
       if (!this.restoreBrowseInstance(instance as StoryBrowseInstance, allowUnavailable)) return undefined;
     } finally { this.preparingManagedBrowse = false; }
     return () => {
-      this.visitGeneration++;this.sourceSession.advanceVisit();
+      this.sourceSession.advanceVisit();
+      restoreBindings();
       restoreStoryInstanceState(this.state, previous);
       restoreStoryBrowseInstanceState((instance as StoryBrowseInstance).state, candidate);
       this.bindBrowseInputs(current?.state);
@@ -711,6 +726,7 @@ export class StoryDocumentSession {
     if (this.state.preview) return false;
     const current = this.port.browseInstances.lastActive(storyWorkType) as StoryBrowseInstance | undefined;
     let previous: ReturnType<typeof captureStoryInstanceState>;
+    const restoreBindings = this.captureVisitBindings();
     let nextPrevious: ReturnType<typeof captureStoryBrowseInstanceState>;
     try { previous = captureStoryInstanceState(this.state); }
     catch { return false; }
@@ -719,7 +735,7 @@ export class StoryDocumentSession {
     try {
       if (this.port.browseInstances.active?.providerKey === storyWorkType) this.rememberBrowseInstance();
       this.activatingBrowseInstance = next;
-      this.visitGeneration++;this.sourceSession.advanceVisit();
+      this.visitGeneration = Symbol();this.sourceSession.advanceVisit();
       if (!this.preparingManagedBrowse) {
         this.port.closeTools('restore');
       }
@@ -789,6 +805,7 @@ export class StoryDocumentSession {
       return true;
     } catch {
       this.activatingBrowseInstance = undefined;
+      restoreBindings();
       restoreStoryInstanceState(this.state, previous);
       restoreStoryBrowseInstanceState(next.state, nextPrevious);
       this.bindBrowseInputs(current?.state);
@@ -801,7 +818,7 @@ export class StoryDocumentSession {
   }
 
   clearClosedView(): void {
-    this.visitGeneration++;this.sourceSession.advanceVisit();
+    this.visitGeneration = Symbol();this.sourceSession.advanceVisit();
     this.releaseWorkingSave();
     this.bindBrowseInputs();
     this.state.target = null;

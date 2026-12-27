@@ -49,6 +49,7 @@ export function planContentChange(copies: ChangeReads, query: ContentQuery, inte
   if (position.status !== 'ok') return blocked(position.reason);
   if (!position.coverage.complete) return blocked(...position.coverage.gaps.map(issue => issue.message));
   const target = position.value.row;
+  if (query.scope.renameRecordId && (intent.kind !== 'rename-story' || target.recordId !== query.scope.renameRecordId)) return blocked('此报告仅授权指定编辑态 Story 改名。');
   if (!target.key || target.source.kind !== 'file' || !target.source.writable || !target.source.pointer || !target.recordEpoch) {
     return blocked('该声明没有唯一可写的作者文件位置。');
   }
@@ -88,16 +89,20 @@ export function planContentChange(copies: ChangeReads, query: ContentQuery, inte
       || target.key.split(':')[0] !== intent.newKey.split(':')[0]) return blocked('请输入同一 Mod 中的有效 Story ID。');
     if (intent.newKey === target.key) return { status: 'noop' };
     const candidates = all(cursor => query.candidates(key, { cursor }));
-    if (candidates?.length !== 1) return blocked('旧键还有其他来源；改名可能暴露被覆盖的定义。');
+    if (!candidates?.length) return blocked('无法核对当前 Story ID 的来源，请重新载入数据包后再试。');
+    if (candidates.length !== 1) {
+      const labels = [...new Set(candidates.map(row => row.sourceLabel))];
+      return blocked('多个来源使用了相同的 Story ID。改名后，仍使用旧 ID 的入口可能打开另一份剧情。请先处理同名定义。', ...labels);
+    }
     const winner = query.effective(key);
     if (winner.status !== 'ok' || winner.value.status !== 'one' || visit(winner.value.row.at) !== visit(target.at)) {
       return blocked('此位置不是当前选择下可确认的有效声明。');
     }
     const clashes = all(cursor => query.candidates({ table: 'stories', key: intent.newKey }, { cursor }));
-    if (!clashes || clashes.length) return blocked('新键已被占用或不能确认是空位。');
+    if (!clashes || clashes.length) return blocked('新 ID 已被使用或无法确认是否可用，请换一个名称。');
     const bound = all<ContentReference>(cursor => query.incoming(target.at, { cursor }));
     const mentions = all<ContentMention>(cursor => query.mentions(key, { cursor }));
-    if (!bound || !mentions) return blocked('尚未收齐改名所需的绑定边和声明提及。');
+    if (!bound || !mentions) return blocked('无法核对全部剧情引用。为避免跳转失效，暂时无法更改 ID。');
     const relevant = new Set<string>();
     const guards = new Map<string, Rewrite>();
     const reasons = new Set<string>();
@@ -118,10 +123,10 @@ export function planContentChange(copies: ChangeReads, query: ContentQuery, inte
     }
     for (const mention of mentions) if (mention.status === 'declared'
       && !relevant.has(JSON.stringify([visit(mention.source), mention.pointer]))) {
-      reasons.add('还有未绑定、被覆盖或无法定位的声明提及；不能假装已安全改写全部引用。');
+      reasons.add('部分引用无法定位，改名后可能仍指向旧 ID。请先检查引用关系。');
     }
     const dependencies = query.dependencies();
-    if (dependencies.status !== 'ok' || dependencies.value.some(source => source.selected && source.fileBacked && source.recordId !== target.recordId)) {
+    if (dependencies.status !== 'ok' || !query.scope.renameRecordId && dependencies.value.some(source => source.selected && source.fileBacked && source.recordId !== target.recordId)) {
       reasons.add('这次改名涉及可变化的其他文件包，需要跨记录复核，目前未给本事务写权限。');
     }
     if (reasons.size) return blocked(...reasons);

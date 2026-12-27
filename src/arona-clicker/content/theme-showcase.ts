@@ -14,7 +14,7 @@ export const THEME_SHOWCASE_INIT = 'base:init:theme_showcase' as const;
 export const THEME_SHOWCASE_AREA = 'base:area:theme_showcase' as const;
 export const THEME_SHOWCASE_SPOTS = ['base:spot:theme_showcase_a', 'base:spot:theme_showcase_b'] as const;
 export const THEME_SHOWCASE_ENHANCEMENTS = ['base:enhancement:theme_showcase_a', 'base:enhancement:theme_showcase_b'] as const;
-export const THEME_SHOWCASE_VARIANTS = ['Arona', 'Hoshino'] as const;
+export const THEME_SHOWCASE_VARIANTS = ['base:variant:arona', 'base:variant:hoshino'] as const;
 
 const THEME_SHOWCASE_THEME: ThemeDef = {
   palette: ['#2563eb', '#06b6d4', '#8b5cf6'],

@@ -5,20 +5,20 @@
       "name": "观测站启动",
       "initId": "addition-test:init:observatory",
       "startContext": { "type": "area", "areaId": "addition-test:area:observatory" },
-      "stages": { "input": { "advance": "input" }, "ending": { "advance": "auto" } },
+      "cast": { "observer": { "name": "测试观测员", "avatar": "addition-test:avatar(pic):observer" } },
       "nodes": [
         {
-          "id": "welcome", "type": "talklet", "stageId": "input",
-          "content": { "kind": "talk", "speaker": "测试观测员", "text": "欢迎进入 addition_test。这里会覆盖故事、选项、奖励和图鉴记录。" },
+          "id": "welcome", "type": "talklet",
+          "content": { "kind": "talk", "speaker": "observer", "text": "欢迎进入 addition_test。这里会覆盖故事、选项、奖励和图鉴记录。" },
           "appearance": { "presentation": { "avatar": "addition-test:avatar(pic):observer" } }
         },
-        { "id": "begin", "type": "click", "stageId": "input", "interaction": { "kind": "button", "text": "开始测试。" } },
+        { "id": "begin", "type": "click", "interaction": { "kind": "button", "text": "开始测试。" } },
         {
-          "id": "prompt", "type": "talklet", "stageId": "input",
-          "content": { "kind": "talk", "speaker": "测试观测员", "text": "请选择要检查的分支。" }
+          "id": "prompt", "type": "talklet",
+          "content": { "kind": "talk", "speaker": "observer", "text": "请选择要检查的分支。" }
         },
         {
-          "id": "select-check", "type": "click", "stageId": "input",
+          "id": "select-check", "type": "click",
           "interaction": { "kind": "choice", "options": [
             { "id": "registry", "text": "检查 Registry", "marks": ["check-registry"] },
             { "id": "save", "text": "检查存档", "marks": ["check-save"] }
@@ -33,8 +33,8 @@
           "action": { "kind": "state", "effects": [{ "op": "addResource", "resourceId": "base:resource:credit", "amount": 3 }] }
         },
         {
-          "id": "done", "type": "talklet", "stageId": "ending",
-          "content": { "kind": "talk", "speaker": "测试观测员", "text": "测试完成。你可以在图鉴与统计服务中检查这次记录。" }
+          "id": "done", "type": "talklet",
+          "content": { "kind": "talk", "speaker": "observer", "text": "测试完成。你可以在图鉴与统计服务中检查这次记录。" }
         },
         {
           "id": "mark-done", "type": "operation",
@@ -48,10 +48,10 @@
       "name": "信号灯闪烁",
       "initId": "addition-test:init:observatory",
       "startContext": { "type": "area", "areaId": "addition-test:area:observatory" },
-      "stages": { "line": { "advance": "auto" } },
+      "cast": { "observer": { "name": "测试观测员", "avatar": "addition-test:avatar(pic):observer" } },
       "nodes": [{
-        "id": "line", "type": "talklet", "stageId": "line",
-        "content": { "kind": "talk", "speaker": "测试观测员", "text": "被动故事池也在正常工作。" }
+        "id": "line", "type": "talklet",
+        "content": { "kind": "talk", "speaker": "observer", "text": "被动故事池也在正常工作。" }
       }]
     }
   ],

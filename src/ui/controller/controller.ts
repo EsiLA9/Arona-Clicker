@@ -709,7 +709,7 @@ export class UIController {
       withStoryStyles:(trigger,open)=>withSurfaceStyles(this,'story',trigger,open),
       render:()=>this.render(),renderApp:(...args)=>this.renderHost.renderApp(...args),requestUIUpdate:request=>this.requestUIUpdate(request),
       flushUIUpdates:()=>this.flushUIUpdates(),applyTheme:()=>this.applyTheme(),refreshTheme:()=>this.refreshTheme(),
-      toggleThemeFloat:()=>{this.themeFloatOpen=!this.themeFloatOpen;this.restoreThemeFloat();},
+      toggleThemeFloat:()=>this.appearance.toggleEditorThemeTool(),
       openPackManager:()=>{this.navigateToService('datapack');this.render();},
       enterEditorRoute:(...args)=>this.enterEditorRoute(...args),closeEditorWorkspace:()=>this.closeEditorWorkspace(),
       currentRoute:()=>this.panelState.workspaceNavigation?.current,
@@ -1430,7 +1430,7 @@ export class UIController {
     return this.editor.workbench.activeTheme;
   }
   enterEditorRoute(kind: 'story-editor' | 'world-editor',leavePrepared = false,deferCleanup = false):boolean{return this.editorVisit.enterEditorRoute(kind,leavePrepared,deferCleanup);}
-  endEditorSession(restore = false,returnHandled = false):void{return this.editorVisit.endEditorSession(restore,returnHandled);}
+  endEditorSession(restore = false,returnHandled = false):void{this.appearance.closeEditorThemeTool();return this.editorVisit.endEditorSession(restore,returnHandled);}
   committedWorkspaceRoute():WorkspaceRoute{return this.navigation.committedWorkspaceRoute();}
   afterNavigationMount(action:()=>void):void{return this.navigation.afterNavigationMount(action);}
   undoOnNavigationFailure(action:()=>void):void{return this.navigation.undoOnNavigationFailure(action);}

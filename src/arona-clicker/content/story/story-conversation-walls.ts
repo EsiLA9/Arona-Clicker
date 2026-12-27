@@ -5,7 +5,7 @@ import type { PassiveStoryEntry } from '../../../data-services/contracts/story-e
 
 export const hoshinoConversationPool: PassivePoolDef = passivePool('base:passivepool:hoshino_conv')
   .name('星野对话空间')
-  .owner('Hoshino')
+  .owner('base:variant:hoshino')
   .child('base:passivestory:hoshino_conv_1')
   .child('base:passivestory:hoshino_conv_2')
   .child('base:passivestory:hoshino_bond_invite')
@@ -13,13 +13,13 @@ export const hoshinoConversationPool: PassivePoolDef = passivePool('base:passive
 
 export const hoshinoConversationStories: PassiveStoryEntry[] = [
   passiveStory('base:passivestory:hoshino_conv_1', 'base:story:hoshino_tea_time')
-    .owner('Hoshino')
+    .owner('base:variant:hoshino')
     .inits('base:init:abydos')
     .weight(1)
     .cooldownFrames(600)
     .build(),
   passiveStory('base:passivestory:hoshino_conv_2', 'base:story:hoshino_rooftop_hint')
-    .owner('Hoshino')
+    .owner('base:variant:hoshino')
     .inits('base:init:schale_office')
     .repeatable(false)
     .weight(1)
@@ -28,7 +28,7 @@ export const hoshinoConversationStories: PassiveStoryEntry[] = [
     .interruptible(false).catalog({"category":"side","part":"part_3","order":0})
     .build(),
   passiveStory('base:passivestory:hoshino_bond_invite', 'base:story:hoshino_bond_invite')
-    .owner('Hoshino')
+    .owner('base:variant:hoshino')
     .replayable()
     .inits('base:init:abydos')
     .repeatable(false)

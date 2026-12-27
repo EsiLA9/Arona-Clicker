@@ -5,9 +5,9 @@ const SCHALE_OFFICE_INIT_ID = 'base:init:schale_office';
 const GET_VALUE_USAGE = '用法：getValue modid:typeid:itemid [valueNum]。首期类别：resource、chara、spot。';
 
 const TEST_CHARACTERS = {
-  Hoshino: { aliases: ['hoshino', '星野', '小鸟游星野'], displayName: '小鸟游星野' },
-  Serika: { aliases: ['serika', '芹香', '黑见芹香'], displayName: '黑见芹香' },
-  Shiroko: { aliases: ['shiroko', '白子', '砂狼白子'], displayName: '砂狼白子' },
+  'base:variant:hoshino': { aliases: ['hoshino', '星野', '小鸟游星野'], displayName: '小鸟游星野' },
+  'base:variant:serika': { aliases: ['serika', '芹香', '黑见芹香'], displayName: '黑见芹香' },
+  'base:variant:shiroko': { aliases: ['shiroko', '白子', '砂狼白子'], displayName: '砂狼白子' },
 } as const;
 
 type TestCharacterId = keyof typeof TEST_CHARACTERS;

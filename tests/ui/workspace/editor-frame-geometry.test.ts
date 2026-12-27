@@ -96,6 +96,77 @@ it('disconnects its observer and ignores a queued measurement after the frame ex
   expect(shell.style.getPropertyValue('--editor-track-left')).toBe(preferred);
 });
 
+it('coalesces splitter previews without scanning scroll anchors; restores once and commits the final sample', () => {
+  const original = editorLayout.state.widths.left;
+  const layoutKey = 'acprogram.editor-layout.v1';
+  const saved = localStorage.getItem(layoutKey);
+  const { shell, stage, grip } = frame(1440);
+  const column = document.createElement('section');
+  column.dataset.columnInstance = 'editor-workbench/explorer';
+  column.innerHTML = '<div class="workspace-column__body"><div data-scroll-owner="content-region" data-scroll-key="tree"><ul><li data-editor-key="item"><div class="editor-directory-heading"></div></li></ul></div></div>';
+  stage.append(column);
+  const tree = column.querySelector<HTMLElement>('[data-scroll-key=tree]')!;
+  const heading = tree.querySelector<HTMLElement>('.editor-directory-heading')!;
+  Object.defineProperty(tree, 'clientHeight', { value: 200 });
+  tree.getBoundingClientRect = () => new DOMRect(0, 30, 400, 200);
+  let rowTop = 120;
+  const readAnchor = vi.fn(() => new DOMRect(0, 30 + rowTop - tree.scrollTop, 400, 20));
+  heading.getBoundingClientRect = readAnchor;
+  tree.scrollTop = 115;
+  (grip as HTMLElement).setPointerCapture = vi.fn();
+  (grip as HTMLElement).hasPointerCapture = () => false;
+  const callbacks = new Map<number, FrameRequestCallback>();
+  let frameId = 0;
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    callbacks.set(++frameId, callback); return frameId;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => callbacks.delete(id));
+  const pointer = (type: string, clientX: number) => grip.dispatchEvent(new PointerEvent(type, {
+    pointerId: 1, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX, bubbles: true, cancelable: true,
+  }));
+  const life = new AbortController();
+  try {
+    editorLayout.setWidth('left', 300, false);
+    bindEditorWorkspace(shell, life.signal, { edges: ['left','right'] });
+    readAnchor.mockClear();
+    pointer('pointerdown', 100);
+    expect(readAnchor).toHaveBeenCalledTimes(1);
+    for (const x of [110,120,130,160]) pointer('pointermove', x);
+    expect(callbacks.size).toBe(1);
+    expect(shell.style.getPropertyValue('--editor-track-left')).toBe('300px');
+    expect(editorLayout.state.widths.left).toBe(300);
+    const [id, callback] = [...callbacks][0];
+    callbacks.delete(id); callback(16);
+    expect(shell.style.getPropertyValue('--editor-track-left')).toBe('360px');
+    expect(readAnchor).toHaveBeenCalledTimes(1);
+    expect(editorLayout.state.widths.left).toBe(300);
+    // Release at a coordinate the queued animation frame has not painted.
+    pointer('pointermove', 180);
+    expect(callbacks.size).toBe(1);
+    rowTop += 40;
+    pointer('pointerup', 200);
+    expect(callbacks.size).toBe(0);
+    expect(editorLayout.state.widths.left).toBe(400);
+    expect(shell.style.getPropertyValue('--editor-track-left')).toBe('400px');
+    expect(tree.scrollTop).toBe(155);
+    expect(readAnchor).toHaveBeenCalledTimes(2);
+    expect(tree.isConnected).toBe(true);
+    // Escape cancels both an unpainted sample and its preference change.
+    pointer('pointerdown', 200);
+    pointer('pointermove', 230);
+    expect(callbacks.size).toBe(1);
+    grip.dispatchEvent(new KeyboardEvent('keydown', { key:'Escape', bubbles:true, cancelable:true }));
+    expect(callbacks.size).toBe(0);
+    expect(editorLayout.state.widths.left).toBe(400);
+    expect(shell.style.getPropertyValue('--editor-track-left')).toBe('400px');
+  } finally {
+    life.abort();
+    editorLayout.setWidth('left', original, false);
+    if (saved === null) localStorage.removeItem(layoutKey);
+    else localStorage.setItem(layoutKey, saved);
+  }
+});
+
 it('keeps file-backed Story tabs independent while sharing accepted workbench changes', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
   const storage = { load: async () => null, save: async () => {}, clear: async () => {},

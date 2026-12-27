@@ -1,3 +1,7 @@
+import { neoLine } from '../story-editor/neo-fields';
+import { bindNeoCollection, neoInsertionPoint, neoRowActions } from '../story-editor/neo-collection';
+import { describeEffect } from '../../engine/effect/affector-text';
+import type { Effect } from '../../engine/types/expression';
 import { AuthorJsonRewriteError, parseAuthorJsonForRewrite } from '../../data-services/authoring/json-source';
 import { validateEffectList, validateResourceAmountList } from '../../data-services/authoring/content-policy-dsl';
 import type { EffectOp } from '../../engine/types/expression';
@@ -17,6 +21,7 @@ type WorkingListOptions = {
   commit: (value: unknown[], unresolved: boolean) => string | undefined;
   onClose?: () => void;
   allowIncomplete?: boolean;
+  neo?: boolean;
 };
 
 const effectReferences: Partial<Record<EffectOp, StoryReferenceKind>> = {
@@ -43,9 +48,15 @@ function decimal(text: string): number | string {
   return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text.trim()) && Number.isFinite(value) ? value : text;
 }
 
-export function renderWorkingListButton(ctx: UIContext, field: string, label: string, value: unknown, disabled = false): string {
+export function renderWorkingListButton(ctx: UIContext, field: string, label: string, value: unknown, disabled = false, neo = false): string {
   const e = ctx.escapeHtml;
-  return `<button type="button" class="mini-action" data-working-list="${e(field)}"${disabled || value !== undefined && !Array.isArray(value) ? ' disabled' : ''}>${e(label)} · ${Array.isArray(value) ? value.length + ' 项' : value === undefined ? '未设置' : '需修正原文'}</button>`;
+  const button = `<button type="button" class="mini-action" data-working-list="${e(field)}"${disabled || value !== undefined && !Array.isArray(value) ? ' disabled' : ''}>${e(label)} · ${Array.isArray(value) ? value.length + ' 项' : value === undefined ? '未设置' : '需修正原文'}</button>`;
+  if (!neo) return button;
+  const summaries = Array.isArray(value) ? value.map(effect => {
+    try { return object(effect) && typeof effect.op === 'string' ? describeEffect(effect as unknown as Effect,ctx.nameOf) : '待修正的效果'; }
+    catch { return '待修正的效果'; }
+  }) : [];
+  return `<div class="neo-effect-summary"><header><strong>${e(label)}</strong>${button}</header>${summaries.length ? `<ul>${summaries.map(summary=>`<li>${e(summary)}</li>`).join('')}</ul>` : '<p class="editor-author-hint">暂无效果</p>'}</div>`;
 }
 
 export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigger: HTMLElement, options: WorkingListOptions): HTMLElement {
@@ -54,6 +65,9 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
   const valueField = effect ? 'value' : 'amount';
   const raw = Array.isArray(options.original) ? options.original : [];
   const rows: (Row | null)[] = raw.map(item => object(item) ? { fields: { ...item } } : null);
+  const tokens: string[] = rows.map(() => crypto.randomUUID());
+  let releaseCollection: (()=>void)|undefined;
+  const seed = ():Row=>({ fields: effect ? { op: 'addResource', target: '', value: 0 } : spot ? { type: 'resource', resourceId: '', amount: { type: 'const', value: 0 } } : { resourceId: '', amount: 0 } });
   const e = ctx.escapeHtml;
   const choicesByKind = new Map<StoryReferenceKind, ReturnType<typeof storyReferenceOptions>>();
   const getOptions = (kind: StoryReferenceKind) => {
@@ -65,12 +79,15 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
   const items = new Set(getOptions('item').filter(option => !option.disabled).map(option => option.value));
   const choice = (field: string, label: string, value: unknown, items: readonly { value: string; label: string; disabled?: boolean }[]) => {
     const current = typeof value === 'string' ? value : '';
-    return `<label class="editor-author-property">${e(label)}<select data-working-list-field="${field}">
+    const control = `<select data-working-list-field="${field}">
       <option value=""${field === 'op' || field === 'type' ? ' disabled' : ''}>请选择</option>${current && !items.some(item => item.value === current) ? `<option value="${e(current)}" selected>${e(current)}（原值）</option>` : ''}
-      ${items.map(item => `<option value="${e(item.value)}"${current === item.value ? ' selected' : ''}${item.disabled ? ' disabled' : ''}>${e(item.label)}</option>`).join('')}</select></label>`;
+      ${items.map(item => `<option value="${e(item.value)}"${current === item.value ? ' selected' : ''}${item.disabled ? ' disabled' : ''}>${e(item.label)}</option>`).join('')}</select>`;
+    return options.neo ? neoLine(ctx,field,label,'edit',control) : `<label class="editor-author-property">${e(label)}${control}</label>`;
   };
-  const text = (field: string, label: string, value: unknown) =>
-    `<label class="editor-author-property">${e(label)}<input data-working-list-field="${field}" value="${e(String(value ?? ''))}"></label>`;
+  const text = (field: string, label: string, value: unknown) => {
+    const control = `<input data-working-list-field="${field}" value="${e(String(value ?? ''))}">`;
+    return options.neo ? neoLine(ctx,field,label,'edit',control) : `<label class="editor-author-property">${e(label)}${control}</label>`;
+  };
   const reference = (field: string, label: string, value: unknown, kind: StoryReferenceKind) => choice(field, label, value, getOptions(kind));
   const renderFields = (row: Row) => {
     const { fields } = row;
@@ -85,12 +102,13 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
     const ref = effectReference(fields.op);
     return choice('op', '效果操作', fields.op, effectOptions)
       + (ref ? reference('target', '目标', fields.target, ref) : text('target', '目标', fields.target))
-      + text('value', '效果值（JSON）', rawValue)
+      + text('value', options.neo && typeof value === 'number' ? '数值' : '效果值', rawValue)
       + (fields.op === 'triggerStory' ? reference('owner', '接收角色', fields.owner, 'variant') : '')
       + (fields.op === 'travelToArea' ? choice('notice', '展示移动通知', fields.notice === undefined ? '' : String(fields.notice),
         [{ value: 'true', label: '展示' }, { value: 'false', label: '隐藏' }]) : '');
   };
-  const renderRows = () => rows.map((row, index) => `<fieldset data-working-list-row="${index}"><legend>第 ${index + 1} 项</legend>
+  const renderRows = () => options.neo ? rows.map((row,index)=>`${neoInsertionPoint(ctx,tokens[index])}<fieldset class="neo-effect-row" data-working-list-row="${index}" data-neo-collection-row="${tokens[index]}" data-editor-key="list:${tokens[index]}"><legend>第 ${index+1} 项</legend><div class="neo-fields neo-effect-fields">${row?renderFields(row):'<p class="editor-author-error">条目必须是对象。</p>'}</div>${neoRowActions(index===0,index===rows.length-1)}</fieldset>`).join('')+neoInsertionPoint(ctx,null,!rows.length)
+    : rows.map((row, index) => `<fieldset data-working-list-row="${index}"><legend>第 ${index + 1} 项</legend>
     ${row ? renderFields(row) : '<p class="editor-author-error">条目必须是对象。</p>'}
     <div class="editor-author-actions"><button type="button" class="mini-action" data-working-list-action="up"${index === 0 ? ' disabled' : ''}>上移</button>
     <button type="button" class="mini-action" data-working-list-action="down"${index === rows.length - 1 ? ' disabled' : ''}>下移</button>
@@ -152,13 +170,13 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
   };
   const panel = openStoryEditorDialog(modal, {
     title: options.label,
-    body: `<div class="editor-author-fields" data-working-list-rows>${renderRows()}</div>
-      <button type="button" class="mini-action" data-working-list-action="add">添加</button>
+    body: `<div class="editor-author-fields${options.neo ? ' neo-effect-list' : ''}" data-working-list-rows${options.neo ? ' data-neo-collection="effect"' : ''}>${renderRows()}</div>
+      ${options.neo ? '' : '<button type="button" class="mini-action" data-working-list-action="add">添加</button>'}
       <p data-working-list-error class="editor-author-error" role="alert" hidden></p>`,
     footer: '<button type="button" class="modal-close">取消</button>'
       + (options.allowIncomplete ? '<button type="button" class="mini-action" data-modal-action="retain-working-list" hidden>保存待修正原文</button>' : '')
       + '<button type="button" class="primary-button" data-modal-action="commit-working-list">保存</button>',
-    onClose: options.onClose,
+    onClose: () => { releaseCollection?.(); options.onClose?.(); },
     onAction: action => {
       if (action !== 'commit-working-list' && action !== 'retain-working-list') return;
       try {
@@ -176,6 +194,26 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
     },
   }, trigger);
   const refresh = () => { panel.querySelector('[data-working-list-rows]')!.innerHTML = renderRows(); };
+  if (options.neo) releaseCollection = bindNeoCollection(panel,{
+    insert(before) {
+      const at = before === null ? rows.length : tokens.indexOf(before);
+      if (at < 0) return;
+      rows.splice(at,0,seed()); tokens.splice(at,0,crypto.randomUUID()); refresh();
+    },
+    rowAction(id,action) {
+      const at=tokens.indexOf(id); if(at<0)return;
+      if(action==='copy') { rows.splice(at+1,0,structuredClone(rows[at]));tokens.splice(at+1,0,crypto.randomUUID()); }
+      else if(action==='delete'){rows.splice(at,1);tokens.splice(at,1);}
+      else { const next=at+(action==='up'?-1:1);if(next<0||next>=rows.length)return;[rows[at],rows[next]]=[rows[next],rows[at]];[tokens[at],tokens[next]]=[tokens[next],tokens[at]]; }
+      refresh();
+    },
+    move(id,before) {
+      const from=tokens.indexOf(id), at=before===null?tokens.length:tokens.indexOf(before);
+      if(from<0||at<0||from===at||from+1===at)return;
+      const [row]=rows.splice(from,1);tokens.splice(from,1);const destination=from<at?at-1:at;
+      rows.splice(destination,0,row);tokens.splice(destination,0,id);refresh();
+    }
+  });
   panel.addEventListener('click', event => {
     const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-working-list-action]') : null;
     if (!button || button.disabled) return;

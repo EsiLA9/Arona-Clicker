@@ -5,14 +5,14 @@ import { createGameCommands } from '../../src/arona-clicker/runtime/runtime-comm
 import { and } from '../../src/engine/types';
 
 const A='test:activestory:identity-a', B='test:activestory:identity-b', root='test:story:identity';
-const owner='Hoshino';
+const owner="base:variant:hoshino";
 const games:GameInstance[]=[];
 afterEach(()=>{for(const game of games.splice(0))game.dispose();vi.restoreAllMocks();});
 function fixture() {
   const pack=structuredClone(defaultDatapack);
   pack.stories!.push({
-    id:root,name:'Wait',startContext:{type:'chara',characterId:owner},stages:{one:{advance:'input'}},
-    nodes:[{type:'talklet',id:'voice',stageId:'one',content:{kind:'narration',text:'a real authored page'}}],
+    id:root,name:'Wait',startContext:{type:'chara',characterId:owner},
+    nodes:[{type:'talklet',id:'voice',content:{kind:'narration',text:'a real authored page'}}],
   });
   for(const id of [A,B])pack.activeStories!.push({id,storyId:root,availableInits:[],activation:{kind:'active'},
     triggerCondition:and(),replayable:true});

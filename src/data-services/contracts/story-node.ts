@@ -13,22 +13,10 @@ import type { StoryCardGradient } from './story-card-gradient';
 /** 文档内唯一的稳定局部身份：1–64位ASCII名，首位字母，后续字母/数字/_/-。 */
 export type StoryNodeId = string;
 
-/** 兼容旧 StoryDef 的阶段局部名；播放顺序由 nodes 决定。 */
-export type StoryStageId = string;
-
-/** 兼容旧 StoryDef 的推进标记；当前播放不读取它。 */
-export type StoryStageAdvance = 'auto' | 'input';
-
-/** 旧阶段声明，保留以兼容已有定义；不约束节点顺序、等待点或播放。 */
-export interface StoryStageDeclaration {
-  /** 历史标记；当前播放器不按 auto/input 分组。 */
-  readonly advance: StoryStageAdvance;
-}
-
 /**
  * 正式 StoryDef 的作者文档结构。
  *
- * nodes 是唯一执行顺序；stages 是兼容旧数据的元信息，不复制节点成员或阶段顺序。
+ * nodes 是唯一执行顺序。
  * StoryDef、Datapack、Registry 与节点播放器均直接使用此格式；不包含旧 Talklet 作者格式。
  */
 export interface StoryNodeDocument {
@@ -50,8 +38,8 @@ export interface StoryNodeDocument {
   readonly startContext: StoryStartContext;
   /** 按执行顺序排列的顶层节点。 */
   readonly nodes: readonly StoryNode[];
-  /** 旧阶段兼容元数据；可继续保存，但不参与播放与节点顺序校验。 */
-  readonly stages: Readonly<Record<StoryStageId, StoryStageDeclaration>>;
+  /** 本篇演出角色。 */
+  readonly cast?: Readonly<Record<string, StoryCastMember>>;
   /** 剧情附加数据。 */
   readonly extra?: ExtraCompound;
 }
@@ -97,10 +85,9 @@ export interface StoryNodeDirection extends StoryClickDirection {
   readonly pacing?: StoryPacing;
 }
 
-/** 正文呈现节点；stageId 仅为旧定义兼容元数据。 */
+/** 正文呈现节点。 */
 export interface StoryTalkletNode extends StoryNodeBase {
   /** 顶层节点类型，固定为 talklet。 */ readonly type: 'talklet';
-  /** 旧阶段兼容 ID；不会控制相邻 Click 或节点顺序。 */ readonly stageId: StoryStageId;
   /** 对话或旁白内容。 */
   readonly content: StoryContent;
   /** @deprecated 旧定义兼容字段。新内容使用 appearance.presentation。 */
@@ -116,7 +103,6 @@ export interface StoryTalkletNode extends StoryNodeBase {
 /** 交互输入节点；选择候选属于本 Click，不由相邻 Click 推断。 */
 export interface StoryClickNode extends StoryNodeBase {
   /** 顶层节点类型，固定为 click。 */ readonly type: 'click';
-  /** 旧阶段兼容 ID；当前输入次序完全由 nodes 顺序决定。 */ readonly stageId: StoryStageId;
   /** 本次输入的明确形式。 */
   readonly interaction: StoryClickInteraction;
   /** 交互局部样式与定位；不提供正文文本模板。 */
@@ -204,4 +190,11 @@ export interface StoryChoiceOption {
 export interface StoryEntryCardInteraction {
   /** 交互类型，固定为入口卡片。 */ readonly kind: 'entryCard';
   /** 入口卡片的显示与目标声明。 */ readonly card: StoryEntryCard;
+}
+
+export interface StoryCastMember {
+  readonly name?: string;
+  readonly avatar?: string;
+  readonly source?: string;
+  readonly concealed?: boolean;
 }

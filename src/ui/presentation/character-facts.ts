@@ -25,7 +25,7 @@ export function hasPlayerCharacterDisclosure(game: DisclosureRead, variantId: st
  */
 export function characterFacts(game: CharacterFactsRead, identity: Identity, audience: Audience) {
   let variant: CharacterVariantDef | undefined;
-  if (identity.kind === 'variant') variant = game.rosterSystem.getVariant(identity.id);
+  if (identity.kind === 'variant') variant = game.registry.characterVariants.get(identity.id);
   const character = game.registry.characters.get(identity.kind === 'character' ? identity.id : variant?.proto ?? '');
   if (identity.kind === 'variant' ? !variant : !character) return;
   if (identity.kind === 'character') {

@@ -29,8 +29,8 @@ function setup(short=false,loader?:SurfaceStyleLoader){
   game.storyService.resetPlayback();
   const commands=createGameCommands(game);
   commands.unlockSpot(GAMEPLAY_B_MAP_SPOT_ID);
-  game.mutations.acquireCharacter('Shiroko','event');
-  game.mutations.acquireCharacter('Serika','event');
+  game.mutations.acquireCharacter("base:variant:shiroko",'event');
+  game.mutations.acquireCharacter("base:variant:serika",'event');
   const root=document.body.appendChild(document.createElement('div'));
   const ui=new UIController(game,root,loader);
   ui.mount();ui.commands.stop();ui.render();
@@ -157,8 +157,8 @@ it('large card keeps its slot, hover is read-only, legal drag and swap cancellat
 it('the existing character details can enter shared cultivation, show actual source cards, and return to story',async()=>{
   const {game,ui,q,click,clean}=setup();
   try{
-    expect(ui.openCharacterWorkspace('Shiroko')).toBe(true);ui.render();
-    const seat=game.mapRun.getFieldTripParty(RUINS_TRIP_ID).find(row=>row.variantId==='Shiroko')!;
+    expect(ui.openCharacterWorkspace("base:variant:shiroko")).toBe(true);ui.render();
+    const seat=game.mapRun.getFieldTripParty(RUINS_TRIP_ID).find(row=>row.variantId==="base:variant:shiroko")!;
     const cardMarkup=q('.trip-browse');
     const training=q('[data-next-training-page]');
     expect(ui.gamePageRenderer).toBe('next');
@@ -245,8 +245,8 @@ it('the existing character details can enter shared cultivation, show actual sou
     expect(cardMarkup.querySelectorAll('.trip-browse-tile').length).toBe(seat.cards!.length);
     expect(cardMarkup.textContent).toContain('普通行动');
     expect(cardMarkup.querySelectorAll('.trip-card-face .trip-card-effect').length).toBeGreaterThan(0);
-    expect(q('[data-character-owner="Shiroko"] .gear-slots')).toBeTruthy();
-    expect(q('[data-character-cultivation="Shiroko"]')).toBeTruthy();
+    expect(q("[data-character-owner=\"base:variant:shiroko\"] .gear-slots")).toBeTruthy();
+    expect(q("[data-character-cultivation=\"base:variant:shiroko\"]")).toBeTruthy();
     // A real mounted cultivation page, only used for an optional static evidence gallery.
     if(process.env.AC_TRIP_SNAPSHOTS){
       filter.value='';size.checked=false;
@@ -257,7 +257,7 @@ it('the existing character details can enter shared cultivation, show actual sou
       await writeFile(join(dir,'08-cultivation.html'),training.outerHTML);
     }
     click('[data-character-story]');
-    expect(ui.panelState.workspace).toMatchObject({type:'contacts',conversationVariantId:'Shiroko'});
+    expect(ui.panelState.workspace).toMatchObject({type:'contacts',conversationVariantId:"base:variant:shiroko"});
     expect(ui.gamePageRenderer).toBe('next');
     expect(cardMarkup.isConnected).toBe(false);
   }finally{clean();}
@@ -325,7 +325,7 @@ it('loads one lazy encounter surface before the Spot route, and a programmatic c
 it('Next training uses actual gear slots, charges real materials and the departure reads the equipped card source',()=>{
   const {game,ui,q,click,clean}=setup();
   try{
-    const variantId='Shiroko',slot=game.gearSystem.viewOf(game.state,variantId).find(row=>row.gearId==='base:gear:attack-hat')!;
+    const variantId="base:variant:shiroko",slot=game.gearSystem.viewOf(game.state,variantId).find(row=>row.gearId==='base:gear:attack-hat')!;
     expect(slot).toBeTruthy();expect(slot.equipped).toBe(false);
     const seat=()=>game.mapRun.getFieldTripParty(RUINS_TRIP_ID,variantId).find(row=>row.variantId===variantId)!;
     expect(seat().cards).not.toContain('quick-shot');

@@ -1,6 +1,6 @@
 import type { StoryDraft, StoryEditorState, StoryEditorTarget } from './model';
 import { renameStoryLocalFlag } from './model';
-import { storyTransferContext, relationStory, relationEntry, storyRelationKey, type StoryCall, type StoryRelations } from './relations-model';
+import { storyTransferContext, relationStory, relationEntry, storyRelationKey, sameStoryRelationTarget, type StoryCall, type StoryRelations } from './relations-model';
 import { editProperty, propertyKey, readProperty } from './property-model';
 
 export interface StoryFlagUse {
@@ -23,29 +23,53 @@ const targetKey = storyRelationKey;
 export function flagImportKey(state: StoryEditorState, relations: StoryRelations, call: StoryCall): string {
   const index = call.path.match(/^\$\.nodes\[(\d+)\]/)?.[1];
   const node = index === undefined ? undefined : relationStory(relations, call.from)?.nodes[Number(index)];
-  const draft = state.drafts.find(draft => draft.document.id === call.from.id);
+  const draft = state.historical ? undefined : state.drafts.find(draft => draft.document.id === call.from.id
+    && (!call.from.recordId || (draft.packSource?.packRecordId ?? draft.targetPackId) === call.from.recordId));
   const path = [...call.path.slice(call.path.indexOf(']') + 1).matchAll(/\.([^.[\]]+)|\[(\d+)\]/g)].map(match => match[1] ?? Number(match[2]));
   const location = node && draft ? propertyKey(draft, node.id, path) : node ? `${node.id}:${JSON.stringify(path)}` : call.path;
-  return JSON.stringify([call.from.kind, call.from.id, location, call.to.id]);
+  return JSON.stringify([call.from.kind, call.from.id, location, call.to.id, call.from.recordId, call.to.recordId]);
 }
 
 /** Static author information: follow possible calls, never execute conditions or copy runtime flags. */
-export function buildStoryFlagCatalog(state: StoryEditorState, relations: StoryRelations, start: StoryEditorTarget, related = false): StoryFlagCatalog {
+export function buildStoryFlagCatalog(state: StoryEditorState, relations: StoryRelations, start: StoryEditorTarget, related = false, previewBoundaries = false): StoryFlagCatalog {
   const result: StoryFlagCatalog = { uses: [], boundaries: [], missing: [] };
-  const choices = (state.historical ? undefined : state.drafts.find(draft => draft.document.id === start.id)?.flagImports) ?? {};
+  const choices = (state.historical ? undefined : state.drafts.find(draft => draft.document.id === start.id && (!start.recordId || (draft.packSource?.packRecordId??draft.targetPackId)===start.recordId))?.flagImports) ?? {};
   const outgoing = new Map<string, StoryCall[]>();
   for (const call of relations.calls) { const key = targetKey(call.from); outgoing.set(key, [...(outgoing.get(key) ?? []), call]); }
-  const incoming = new Map<string, StoryCall[]>();
-  if (related) for (const call of relations.calls) if (call.from.kind === 'story' && call.to.kind === 'story') {
-    const key = targetKey(call.to); incoming.set(key,[...(incoming.get(key) ?? []),call]);
-  }
   const visited = new Set<string>();
   const seenUses = new Set<string>();
-  const pending = [{ target: start, scope: targetKey(start), available: true }];
-  if (related && start.kind === 'story') {
-    const { entryRows } = storyTransferContext(relations, start, 'both');
-    if (entryRows.length) pending.splice(0,1,...entryRows.map(([target]) => ({target, scope: targetKey(target), available:true})));
-  }
+  // An Entry owns its locals. A standalone Story borrows each possible incoming Entry
+  // or independent upstream Story context, not every member of an undirected component.
+  const roots: StoryEditorTarget[] = [];
+  let relevantStories: ReadonlySet<string> | undefined;
+  if (start.kind === 'story') {
+    const { storyTargets, entryRows } = storyTransferContext(relations, start);
+    const ancestors = new Set(storyTargets.map(targetKey));
+    const downstream = new Set<string>([targetKey(start)]);
+    for (const id of downstream) for (const call of outgoing.get(id) ?? []) {
+      if (call.to.kind === 'story') downstream.add(targetKey(call.to));
+    }
+    relevantStories = new Set([...ancestors, ...downstream]);
+    const covered = new Set<string>();
+    const cover = (root: StoryEditorTarget) => {
+      const pending = [root];
+      roots.push(root);
+      for (let i = 0; i < pending.length; i++) {
+        const target = pending[i], id = targetKey(target);
+        if (covered.has(id)) continue;
+        covered.add(id);
+        for (const call of outgoing.get(id) ?? []) if (call.to.kind === 'story'
+          && (target.kind === 'story' || call.path === '$.storyId') && ancestors.has(targetKey(call.to))) pending.push(call.to);
+      }
+    };
+    for (const [entry] of entryRows) cover(entry);
+    const hasParent = new Set(relations.calls.filter(call => call.from.kind === 'story' && call.to.kind === 'story'
+      && ancestors.has(targetKey(call.from)) && ancestors.has(targetKey(call.to))).map(call => targetKey(call.to)));
+    for (const target of storyTargets) if (!covered.has(targetKey(target)) && !hasParent.has(targetKey(target))) cover(target);
+    // Cyclic upstream components have no root; an uncovered member is a bounded fallback.
+    for (const target of [...storyTargets].reverse()) if (!covered.has(targetKey(target))) cover(target);
+  } else roots.push(start);
+  const pending = roots.map(target => ({ target, scope: targetKey(target), available: true }));
   for (let i = 0; i < pending.length; i++) {
     const { target, scope, available } = pending[i];
     const visit = JSON.stringify([targetKey(target), scope]);
@@ -105,16 +129,19 @@ export function buildStoryFlagCatalog(state: StoryEditorState, relations: StoryR
     }
     nodeId = undefined;
     for (const call of outgoing.get(targetKey(target)) ?? []) {
-      if (call.to.kind === 'entry' && start.kind === 'story') {
+      if (call.to.kind === 'entry') {
         const key = flagImportKey(state, relations, call);
         const boundary = { key, call, included: choices[key], missing: !relationEntry(relations, call.to) };
         if (!result.boundaries.some(item => item.key === key)) result.boundaries.push(boundary);
-        if (!boundary.included) continue;
+        // Child Entry starts an isolated run. Related view may inspect its locals,
+        // but only the parent's declared returnFlags are available in the parent.
+        if (start.kind === 'story' && !boundary.included && !previewBoundaries) continue;
+        if (start.kind === 'story' && boundary.included === false) continue;
+        pending.push({ target: call.to, scope: 'child:' + targetKey(call.to), available: false });
+      } else if (!available || !relevantStories || relevantStories.has(targetKey(call.to))) {
+        pending.push({ target: call.to, scope, available });
       }
-      const crossesEntry = call.to.kind === 'entry';
-      pending.push({ target: call.to, scope: crossesEntry ? targetKey(call.to) : scope, available: crossesEntry ? false : available });
     }
-    for (const call of incoming.get(targetKey(target)) ?? []) pending.push({target:call.from,scope,available});
   }
   return result;
 }
@@ -123,8 +150,9 @@ export function storyFlagNames(catalog: StoryFlagCatalog, kind: StoryFlagUse['ki
   return [...new Set(catalog.uses.filter(use => use.kind === kind && use.available).map(use => use.name))].sort();
 }
 
-export function storyFlagRenameUses(catalog: StoryFlagCatalog, storyId: string, kind: string, name: string, scope: string) {
-  const own = (use: StoryFlagUse) => use.source.kind === 'story' && use.source.id === storyId;
+export function storyFlagRenameUses(catalog: StoryFlagCatalog, storyId: string, kind: string, name: string, scope: string, recordId?: string) {
+  const own = (use: StoryFlagUse) => use.source.kind === 'story' && use.source.id === storyId
+    && (!recordId || !use.source.recordId || use.source.recordId === recordId);
   const matches = catalog.uses.filter(use => use.kind === kind && use.name === name);
   const current = matches.filter(own);
   const scopes = new Set(current.map(use => use.scope));
@@ -136,8 +164,24 @@ export function storyFlagRenameUses(catalog: StoryFlagCatalog, storyId: string, 
   };
 }
 
+/** A child's exported local name and its caller's whitelist are separate author addresses.
+ * Renaming only one side would silently change the return contract. */
+export function storyFlagHasReturnContract(relations:StoryRelations,target:StoryEditorTarget,name:string):boolean {
+  if(target.kind!=='story')return false;
+  const entries=storyTransferContext(relations,target).entryRows.map(([entry])=>entry);
+  return relations.calls.some(call=>{
+    if(call.to.kind!=='entry'||!entries.some(entry=>sameStoryRelationTarget(entry,call.to)))return false;
+    if(call.from.kind==='entry')return Boolean(call.path.includes('kizuna')&&relationEntry(relations,call.from)?.kizuna?.returnFlags?.includes(name));
+    const index=call.path.match(/^\$\.nodes\[(\d+)\]/)?.[1];
+    const node=index===undefined?undefined:relationStory(relations,call.from)?.nodes[Number(index)];
+    if(node?.type==='click'&&node.interaction.kind==='entryCard')return Boolean(node.interaction.card.continuation?.returnFlags?.includes(name));
+    if(node?.type==='click'&&node.interaction.kind==='kizunaCard')return storyTransferContext(relations,call.from).entryRows.some(([,entry])=>entry.kizuna?.entryId===call.to.id&&entry.kizuna.returnFlags?.includes(name));
+    return Boolean(node?.type==='operation'&&node.action?.kind==='overlay'&&node.action.command.command==='show'
+      &&node.action.command.content.kind==='entryCard'&&node.action.command.content.card.continuation?.returnFlags?.includes(name));
+  });
+}
 export function renameStoryCatalogFlag(draft: StoryDraft, catalog: StoryFlagCatalog, kind: string, name: string, scope: string, next: string) {
-  const { locations, scopes } = storyFlagRenameUses(catalog, draft.document.id, kind, name, scope);
+  const { locations, scopes } = storyFlagRenameUses(catalog, draft.document.id, kind, name, scope, draft.packSource?.packRecordId ?? draft.targetPackId);
   if (!locations.length) return '本篇已找不到此标记的引用。';
   if (!next) return '请输入新的 Flag ID。';
   if (next === name) return undefined;

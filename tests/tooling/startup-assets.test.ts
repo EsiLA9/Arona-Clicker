@@ -43,7 +43,7 @@ describe('startup asset delivery', () => {
     const css = await getModule(`${styles[0]}?import`);
     expect(css).toContain('--muted-on-panel');
     expect(css).toContain('.choice-option');
-    expect(css).toContain('.condition-reference-picker');
+    expect(await getModule('/src/ui/css/navi.css?import')).toContain('.nv-picker');
     expect(css).toContain('.console-background-layer');
     expect(css).toContain('.area-map-entry');
     expect(css).toContain('.user-theme-field');

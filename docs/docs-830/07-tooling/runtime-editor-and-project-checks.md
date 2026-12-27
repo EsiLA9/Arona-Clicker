@@ -66,13 +66,13 @@ StoryDef 右侧属性提供概述 / 关系 / Flag表 / 其他工具包 Switch。
 
 新建节点默认采用类型加三位序号：Talklet 为 `talk-001`，Click 为 `click-001`，其余为 `operation-001`、`transfer-001`、`move-area-001`、`move-chara-001`。每个 Story 按类型寻找未占用的正整数，超过 999 后自然扩展位数，并避开已有节点及编辑缓存身份。正文编辑、换序和类型切换保留现有节点 ID；已有内容不批量重命名，复制继续使用 `-copy-<编号>` 后缀。分配器与粘贴共享 `storyNodeIdsInUse()`；行为验证见 `tests/ui/story/story-editor-model.test.ts`。
 
-StoryNode 支持右键复制，节点间与末尾插入横线支持右键粘贴。剪贴板由 StoryEditorController 持有，保存节点及其独立编辑缓存快照，可在同一编辑会话内跨 Story 使用；不写系统剪贴板或游戏状态。粘贴分配未占用的 `<基础名>-copy-<正整数>`，去除已有副本后缀并为后缀预留 64 字符上限；同时避让目标草稿内的节点与缓存身份。内部编辑行身份重建，未完成数字输入、隐藏分支与可选字段缓存独立复制；Choice 局部选项 ID、flag 名称、覆盖层 ID、stageId 和其他内容引用保持原义，跨 Story 缺失的引用由现有校验报告。空剪贴板 / 禁写状态禁用粘贴，失效插入点不退回末尾。菜单锚点受 DOM mutation 生命周期管理，粘贴经原草稿插入与区域协调更新，不启动或推进 Story。入口 `node-clipboard.ts` / `node-context-menu.ts`，验证见 `tests/ui/story/story-editor-node-clipboard.test.ts`。
+StoryNode 支持右键复制，节点间与末尾插入横线支持右键粘贴。剪贴板由 StoryEditorController 持有，保存节点及其独立编辑缓存快照，可在同一编辑会话内跨 Story 使用；不写系统剪贴板或游戏状态。粘贴分配未占用的 `<基础名>-copy-<正整数>`，去除已有副本后缀并为后缀预留 64 字符上限；同时避让目标草稿内的节点与缓存身份。内部编辑行身份重建，未完成数字输入、隐藏分支与可选字段缓存独立复制；Choice 局部选项 ID、flag 名称、覆盖层 ID 与其他内容引用保持原义，跨 Story 缺失的引用由现有校验报告。空剪贴板 / 禁写状态禁用粘贴，失效插入点不退回末尾。菜单锚点受 DOM mutation 生命周期管理，粘贴经原草稿插入与区域协调更新，不启动或推进 Story。入口 `node-clipboard.ts` / `node-context-menu.ts`，验证见 `tests/ui/story/story-editor-node-clipboard.test.ts`。
 
 Story 场景卡和 Entry 的关联 Story 共用 workspace/author-reference.ts 的字段约束及候选解析。场景卡双击应用主题，中键打开已索引的引用目标。历史视图沿用卡片，缺失或歧义保留原 ID。
 
 内容引用提供与局部标记同类的搜索 Navi：覆盖 Story / Entry、起始场景、角色 / 差分、资源 / 设施 / 强化 / 物品、图片、色彩组、Funclet、全局标记与覆盖层 ID，以及 Entry 结构值中的引用和 availableInits 列表项。原字段目录是候选来源；Story / Entry 同时读取注册内容与当前草稿。搜索只过滤已挂载行，选择沿原 input / change 入口回填；查看 Story / Entry 来源才导航。固定枚举保持原控件。装配前后以字段稳定 key 协调，恢复焦点并保留滚动；切换文档 / 离开关闭选择窗，过期或禁写字段拒绝回填。入口 `story-editor/reference-navi.ts`，验证见 `tests/ui/story/story-editor-reference-navi.test.ts`。
 
-Talklet 的发出方选择写入 `content.characterId`，默认名称与头像由角色数据解析；双击编辑流 `.chat-name` 或修改右栏自由显示名，均写入独立的 `content.displayName`，不改角色引用或旧 `speaker`。姓名单行编辑，Enter / 外部点击结束、Esc 恢复，清空临时名回到角色默认名或旧内容名称。“头像引用”从图片目录选择并写入 `presentation.avatar`，覆盖角色默认头像；清空恢复角色头像，隐藏头像仍由 avatarMode 控制。姓名会话复用正文原位编辑，不写入游戏状态。验证见 `tests/ui/story/story-speaker.test.ts`；按本次要求不做浏览器验收。
+Talklet 的发出方选择写入 `content.speaker`：完整 ID 指向 CharacterVariant 或公共 NPC，短键只引用所属 Story 的 `cast`；匿名对话省略发出方。双击编辑流 `.chat-name` 或修改右栏临时显示名，写入单句 `content.displayName`，不会改变身份。姓名单行编辑，Enter / 外部点击结束、Esc 恢复，清空临时名回到引用或局部人物的默认名称。“头像引用”从图片目录选择并写入 `presentation.avatar`；没有节点头像覆盖时，按本篇人物头像、实体头像或色组、名称首字顺序回退，avatarMode 继续控制显隐。姓名会话复用正文原位编辑，不写入游戏状态。验证见 `tests/engineering-modularization/story-speaker.test.ts` 与 `tests/ui/character/player-character-facts.test.ts`。
 
 Talklet / Click 正文支持在编辑流中双击原位编辑。对话与旁白写入 content.text，Click 按钮、入口卡标题 / 按钮与接续按钮各写原字段；Choice 按选项的稳定属性 key 独立写入，不套用共用正文赋值。输入实时更新作者草稿，正文类字段复用 `editStoryNodeBody()`，属性表单随既有区域刷新同步；编辑文本子树由浏览器持有，避免刷新移动光标或打断组合输入。点击外部、保存与离开结束编辑，Esc 仅恢复本次目标字段及对应正文缓存，粘贴只写纯文本。切换目标、节点 / 分支失效或存储只读时不继续回填；活动会话不进入本地持久化、Story 定义或游戏状态。入口为 `story-editor/inline-text.ts`，回归为 `tests/ui/story/story-editor-inline-text.test.ts`。
 
@@ -100,7 +100,7 @@ Story 属性右栏提供直接「调用表」与「被调用表」；Entry 右�
 
 作者可以追加角色、老师或旁白正文，显式追加单按钮 Click，以及暂未配置的 Operation/Transfer。正文与旁白复用纯 `renderChatEntry`，不绑定游戏 `ChatStream`、发送 token 或剧情推进；老师是右侧 talklet。节点点击/右键均为选择，Click 在编辑器里不会执行剧情；entryCard 右侧独立目标小卡片显示 Entry 名称与 ID，点击只打开目标 Entry 编辑页，主体预览只选择节点。兼容 kizunaCard 在关联目标唯一时同样支持右侧目标跳转。目标缺失或未配置时保留提示并禁用小卡片，外围节点仍可选择；areaContinue 不跳转到其他 Entry。编辑器不提供播放、导出或包发布；显式写入当前 Registry 的原型入口见下文。
 
-右栏属性面板顶部以 Switch 切换 Talklet、Click、Operation、Transfer、移动到 Area 与移动到 Chara，下面呈现当前分支基本项、可选能力、字段诊断与节点操作。节点 ID 只读，类型切换保留同一 node.id；切换类型或分支只改变启用状态，旧输入休眠在草稿，恢复时取该节点/该行最近一次输入。Talklet 与 Click 共用一个草稿“正文”：Talklet 对话/旁白使用 `content.text`，按钮和入口类 Click 使用对应文案字段。正文跨类型和子类型切换保留；切入空选项组时仅在首次创建时把正文作为第一项，已有选项保持不变。该共享缓存仅用于编辑，不进入 StoryDef。未启用可选能力时保留开关并收起子项；启用后立即渲染字段，首次进入不代填目标、空效果或首个目录项。不适用的分支不显示也不提交。旧 `stageId` / `stages` 作为兼容字段保存在内容中，不在属性栏编辑，也不决定播放顺序。
+右栏属性面板顶部以 Switch 切换 Talklet、Click、Operation、Transfer、移动到 Area 与移动到 Chara，下面呈现当前分支基本项、可选能力、字段诊断与节点操作。节点 ID 只读，类型切换保留同一 node.id；切换类型或分支只改变启用状态，旧输入休眠在草稿，恢复时取该节点/该行最近一次输入。Talklet 与 Click 共用一个草稿“正文”：Talklet 对话/旁白使用 `content.text`，按钮和入口类 Click 使用对应文案字段。正文跨类型和子类型切换保留；切入空选项组时仅在首次创建时把正文作为第一项，已有选项保持不变。该共享缓存仅用于编辑，不进入 StoryDef。未启用可选能力时保留开关并收起子项；启用后立即渲染字段，首次进入不代填目标、空效果或首个目录项。不适用的分支不显示也不提交。现行合同不含 `stageId` / `stages`，结构校验按未知字段拒绝旧键。
 
 字段矩阵覆盖 Talklet 的 talk/narration、呈现与节奏；Click 的 button（文案与 press）、choice（有序选项、出现条件、选择标记及后续关联）、entryCard（固定 active/card、owner 全局 null 或角色游标）与 areaContinue。编辑器不提供 kizunaCard 作者模式；已有内容仍由兼容运行时处理。入口类按钮文案为空时沿用各自运行时默认描述。Operation 的 state/travel/entryRequest/overlay/presentation 及 localFlag；Transfer 的 goto/insert。呈现字段常显，在“呈现”标题下平铺气泡位置、文字对齐、头像显示与头像引用，各有标签和用途说明，不需要先启用整个对象；未填不代写默认值，下拉框可切回默认并移除对应字段。老师回应由作者追加为 Talklet；分支回应可让 Choice 的 marks 声明选择标记，再由后续 Talklet 的 `requiresFlag` 控制。StoryAction 列表在同一编辑块内复用，行身份来自草稿稳定 rowId 而非数组索引，支持增删与上移下移。style 使用合同明确定义的字段（font/fontSize/color/background/backgroundColor），不写 CSS；theme 的 scope 是特殊切换，只休眠/恢复 area 或 student 的 entityKey，颜色组与 palette/tokens/nodes/background 覆盖保持；setEntityPresentation 先选 target，再选该实体的 optionId，缺目标时选项控件禁用并说明。
 
@@ -115,11 +115,11 @@ Choice 的每个选项预览左侧有局部标记绑定卡。将该 Choice 后�
 
 Choice 属性只围绕选项文案、出现条件、选择标记与后续节点关联组织；选项身份和稳定行 key 保留，不显示共同局部动作、通用结果、任意标记值或内嵌 transfer。出现条件使用 `showWhen`（持久条件组）及独立的 `requiresFlag`（Entry 局部存在条件），运行态隐藏未满足项；选择记录使用 `marks` 名称列表，成功接纳选择后由 Runtime 替换本组记录，作者不维护 remove。业务效果由后续受 requiresFlag 控制的 Operation 承担，goto / insert 使用独立 Transfer。旧草稿中的 sharedActions、option condition/result 显示原始值诊断，显式处理前拒绝正式投影；不会加载后静默删字段保存。Button 不再提供 result 编辑与执行；旧草稿中的 result 保留原值并显示显式移除入口，处理前拒绝发布。内置按钮效果已按顺序拆到后续独立节点；旧播放等待点不作存档迁移。条件与零候选推进规则见 [[story-and-effects]]。
 
-引用目录来自当前 Registry 的完整内容表（含 `characterVariants` 与 `pics`），不按玩家解锁/拥有状态筛选；当前 Story 自身允许引用，其他未提交草稿不能成为有效引用。图片字段同时提供目录候选与自由输入，自由 speaker 是显示名而不是角色外键。缺失引用显示原值并报错，不跳回首项。
+引用目录来自当前 Registry 的完整内容表（含 `characterVariants`、`npcs` 与 `pics`），不按玩家解锁/拥有状态筛选；当前 Story 自身允许引用，其他未提交草稿不能成为有效引用。图片字段使用图片资源引用；`content.speaker` 使用完整变体 / NPC ID 或本篇 `cast` 短键，不将显示名当作身份引用。缺失引用显示原值并报错，不跳回首项。
 
 本轮编辑能力的明确边界：条件复用现有条件树渲染，复杂只读值（palette/tokens/nodes/background、数值表达式、嵌套 ExtraValue、过深条件树）只读保留并完整参与提交；可显式清理或改选已支持分支，不提供完整可视化设计器，也不生成 `{}` 冒充已配置值。
 
-作者内容仍只有 `nodes` 一份有序列表；`stages`、extra 和所有未开放字段按兼容规则保留。中央流在每个节点前与列表末尾呈现可点击的插入空位，编辑器只在内存中以稳定节点 ID 锚定当前位置；composer 的正文、Click、Operation 和 Transfer 都插入当前位置，连续添加时空位留在新内容之后。空位不是 StoryNode，不进入草稿、StoryDef 或 Registry。每个节点可拖动到空位或节点上下半区换序；拖放只改变 `nodes` 顺序，保留节点 ID、兼容 stageId 和节点内容，过期或跨草稿的拖拽载荷会被忽略。Talklet 后紧邻可用 Click 时，文本送达后自动衔接到该输入；没有紧邻可用 Click 时，文本送达后等待用户自由点击。连续 Click 逐个呈现。阶段推进方式、阶段分组连续性与每阶段 Click 数量不再限制保存或播放。类型切到 Talklet/Click 时仍自动填充合同要求的兼容 stage 字段，不会自动补 Click。未配置 Operation/Transfer 仅在专用草稿类型中允许缺省载荷，正式 StoryDef 合同不变。
+作者内容以 `nodes` 数组作为唯一执行顺序；`extra` 继续保留，`stages` 与节点 `stageId` 不属于现行合同，校验器将旧键按未知字段拒绝。中央流在每个节点前与列表末尾呈现可点击的插入空位，编辑器只在内存中以稳定节点 ID 锚定当前位置；composer 的正文、Click、Operation 和 Transfer 都插入当前位置，连续添加时空位留在新内容之后。空位不是 StoryNode，不进入草稿、StoryDef 或 Registry。每个节点可拖动到空位或节点上下半区换序；拖放只改变 `nodes` 顺序，保留节点 ID 与节点内容，过期或跨草稿的拖拽载荷会被忽略。Talklet 后紧邻可用 Click 时，文本送达后自动衔接到该输入；没有紧邻可用 Click 时，文本送达后等待用户自由点击。连续 Click 逐个呈现。节点间不再有阶段分组或阶段推进规则。类型切到 Talklet / Click 只写入当前节点合同字段，不新增阶段元数据或额外 Click。未配置 Operation / Transfer 仅在专用草稿类型中允许缺省载荷，正式 StoryDef 合同不变。
 
 草稿通过 `StorageAdapter` 保存到独立 `acprogram_story_editor_drafts` key，版本信封与来源 ID 独立于 PlayerState、游戏存档和 Runtime Editor 的包草稿。`editorState` 只存草稿侧元数据：分支缓存、可选开关、稳定行身份、原始数值文本与字面量类型；它不进入 StoryDef、extra、PlayerState 或 Registry。插入空位是 `StoryEditorState` 的临时节点锚点，不属于草稿，也不会持久化。打开注册来源时深拷贝，单纯浏览不保存；修改后保存、切换 Story 或离开时统一写入本地。重命名只改副本，删草稿仍保留注册来源。旧 Story 草稿含已退役的 Button / ChoiceOption `reply` 字段时，恢复失败并保留原件。未发送文字在会话内按文档保留，不自动变成节点或进入持久化文档。
 

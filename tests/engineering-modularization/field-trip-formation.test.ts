@@ -11,7 +11,7 @@ const route=(skin?:TripSkin):FieldTripDef=>({...ruinsFieldTrip,cards,locations:[
   {...first,skin,themes:['战斗','探索','调查'],goal:{kind:'targets',targets:['gate'],limit:10,timeout:'failure'}},
   {id:'finish',name:'结束',line:'结束',objective:'返回',themes:[],units:[],goal:{kind:'end'}}
 ]}]});
-const party=[{characterId:'shiroko',variantId:'Shiroko',name:'白子',row:'front' as const,cards:keys},{characterId:'serika',variantId:'Serika',name:'芹香',row:'back' as const,cards:keys}];
+const party=[{characterId:'shiroko',variantId:"base:variant:shiroko",name:'白子',row:'front' as const,cards:keys},{characterId:'serika',variantId:"base:variant:serika",name:'芹香',row:'back' as const,cards:keys}];
 const slot=(r:FieldTripRun,id='shiroko')=>r.hand.find(c=>c.ownerId==='party:'+id&&normalSlot(r,r.actors.find(a=>a.id===c.ownerId)!,c))!;
 const skill=(r:FieldTripRun)=>r.hand.find(c=>c.ownerId==='party:shiroko'&&c.kind==='skill');
 const begin=(d:FieldTripDef,seed=0)=>beginFieldTrip(d,'m','run',party,seed);

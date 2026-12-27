@@ -177,7 +177,7 @@ describe('0567 v5 actual isolated GameInstance', () => {
     const entryId = 'test:activestory:durable-0567';
     const setup = (pack: Datapack) => {
       pack.stories!.push({ id: storyId, name: 'An ending', startContext: { type: 'area', areaId: 'base:area:schale_main' },
-        stages: { only: { advance: 'input' } }, nodes: [{ type: 'talklet', id: 'last', stageId: 'only',
+        nodes: [{ type: 'talklet', id: 'last',
           content: { kind: 'narration', text: 'An actual reward, not a UI receipt.' } }] });
       pack.activeStories!.push({ id: entryId, storyId, availableInits: [], activation: { kind: 'active' },
         triggerCondition: and(), replayable: true,
@@ -326,7 +326,7 @@ describe('0567 v5 actual isolated GameInstance', () => {
       ?{key,logicalOrigin:'exact-map-owner',declaredVersion:1,rulesDigest:'map-same-version-and-value',dependencies:{}}:null;
     const setup=(pack:Datapack)=>{pack.maps=[map];pack.spots.push({id:entrance,areaId:'base:area:schale_main',name:'最后一段',description:'测试入口',tags:[],purchaseOptions:[],functionalities:[{id:fn,kind:'mapEntry',mapId:id,requiresOwned:false}]});};
     const source=fixture(false,setup);
-    source.inits.startNewGame(worldId);source.storyService.resetPlayback();source.mutations.acquireCharacter('Shiroko','story');
+    source.inits.startNewGame(worldId);source.storyService.resetPlayback();source.mutations.acquireCharacter("base:variant:shiroko",'story');
     const departure=source.startFieldTrip(entrance,fn,['shiroko']);
     if(departure.status!=='committed')throw Error(JSON.stringify(departure));
     const live=departure.result, first=source.advanceFieldTrip(live.runId,live.revision);

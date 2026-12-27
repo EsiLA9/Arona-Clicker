@@ -19,7 +19,7 @@ const identity = { formatVersion: 2 as const, name: 'test', version: '1', modNam
 const metadata = { id: 'test', sourceKind: 'editing' as const, importedAt: 1 };
 const entry = (id: string) => ({ id, storyId: defaultDatapack.passiveStories[0].storyId, availableInits: [],
   activation: { kind: 'random', weight: 1, repeatable: true },triggerCondition:{ type:'AND',conditions:[] } });
-const story=(id:string)=>({id,name:id,startContext:{type:'area',areaId:defaultDatapack.areas[0].id},stages:{},nodes:[]});
+const story=(id:string)=>({id,name:id,startContext:{type:'area',areaId:defaultDatapack.areas[0].id},nodes:[]});
 const keys = ['z', 'm', 'a'].map(id => 'test:passivestory:' + id);
 const encode = (value: unknown) => typeof value === 'string' ? value : JSON.stringify(value);
 

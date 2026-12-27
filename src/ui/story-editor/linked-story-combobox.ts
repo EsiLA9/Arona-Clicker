@@ -1,11 +1,13 @@
 import { linkedStoryNaviResults, type NaviRow } from '../workspace/author-navi';
+import { bindOverlayScrollbars, renderOverlayViewport } from '../interaction/overlay-scrollbar';
 
 const suggestionLimit = 24;
 let popupId = 0;
 
 /** The visible input is a search query; the Entry field is only written through select. */
-export function openLinkedStoryCombobox(input: HTMLInputElement, rows: readonly NaviRow[],
-  select: (row: NaviRow) => string | undefined, closed: () => void) {
+export function openLinkedStoryCombobox<T extends NaviRow>(input: HTMLInputElement, rows: readonly T[],
+  select: (row: T) => string | undefined, closed: () => void,
+  match: (rows: readonly T[], query: string) => T[] = (rows, query) => linkedStoryNaviResults(rows, query) as T[]) {
   const doc = input.ownerDocument;
   const view = doc.defaultView!;
   const control = input.closest<HTMLElement>('[data-reference-control]')!;
@@ -18,13 +20,15 @@ export function openLinkedStoryCombobox(input: HTMLInputElement, rows: readonly 
   list.setAttribute('aria-label', '可选关联剧情');
   const status = doc.createElement('div');
   status.setAttribute('role', 'status');
-  panel.append(list, status);
+  panel.innerHTML = renderOverlayViewport('linked-story-quick__viewport', '', '<div data-overlay-scrollbar-content></div>');
+  panel.querySelector('[data-overlay-scrollbar-content]')!.append(list,status);
   (input.closest('dialog') ?? doc.body).append(panel);
+  const scrollbars = bindOverlayScrollbars(panel,true);
   const owner = new AbortController();
   const listener = { signal: owner.signal };
   const eligible = rows.filter(row => !row.disabled);
   let query: string | undefined;
-  let choices: NaviRow[] = [];
+  let choices: T[] = [];
   let options: HTMLButtonElement[] = [];
   let selected = -1;
   let composing = false;
@@ -40,7 +44,7 @@ export function openLinkedStoryCombobox(input: HTMLInputElement, rows: readonly 
   };
   function close(name = input.defaultValue): void {
     if (owner.signal.aborted) return;
-    owner.abort(); panel.remove();
+    owner.abort(); scrollbars.dispose(); panel.remove();
     input.value = name; input.setAttribute('aria-expanded', 'false');
     input.removeAttribute('aria-controls'); input.removeAttribute('aria-activedescendant');
     closed();
@@ -77,7 +81,7 @@ export function openLinkedStoryCombobox(input: HTMLInputElement, rows: readonly 
     setVisible(true);
     if (query === input.value) return;
     query = input.value;
-    const matches = linkedStoryNaviResults(eligible, query);
+    const matches = match(eligible, query);
     choices = matches.slice(0, suggestionLimit);
     options = choices.map((row, i) => {
       const button = doc.createElement('button');

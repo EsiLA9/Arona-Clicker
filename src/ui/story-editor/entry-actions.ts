@@ -1,5 +1,6 @@
 import type { StoryDocumentSession } from './document-session';
 
+import { editorLayout } from '../workspace/editor-workspace';
 import { parsePropertyPath } from './property-inspector';
 
 import { referenceFields, resolveReference } from '../workspace/author-reference';
@@ -50,6 +51,7 @@ interface StoryEntryPorts{
   modal:StoryEditorHost['modal'];toast:StoryEditorHost['toast'];popovers:StoryEditorHost['popovers'];
   context():UIContext;index():AuthoringProjectIndex|undefined;projectIndex():AuthoringProjectIndex|undefined;open():boolean;writeBlocked():boolean;refresh():void;
   dialog:HTMLElement|undefined;reviewChange:WorkingDeclarationReview;
+  directory: (ctx:UIContext)=>NonNullable<Parameters<typeof openConditionTreeDialog>[3]['directory']>;
 }
 /** Entry fields, activation, conditions, rewards and pools all write the same
  * qualified working declaration. The Story canvas only binds their controls. */
@@ -99,7 +101,7 @@ export class StoryEntryActions {
       const plan=planWorkingEntryField({path:working.path,row,
         pending:copy.fieldInputs?.filter(input=>input.path===working.path&&input.table===row.table&&input.id===row.id),
         hasPending:working.hasPending,currentAreaId:()=>this.port.game.state.currentAreaId,
-        known:(ref,value)=>!this.workingEntryReference(ref,value)},
+        known:(ref,value)=>!this.workingEntryReference(ref,value),spotInArea:(spot,area)=>this.port.documents.registry.spots.get(spot)?.areaId===area},
         {field:target.dataset.workingEntryField!,value:target.value,...(target instanceof HTMLInputElement?{checked:target.checked}:{})});
       if(!plan)return;
       switch(plan.kind){
@@ -112,6 +114,30 @@ export class StoryEntryActions {
         case 'edits':this.commitWorkingEntryEdits(working,plan.edits);return;
       }
     } catch(error){this.port.toast.show(error instanceof Error?error.message:String(error),'error');}
+  }
+
+  applyNavi(working: NonNullable<ReturnType<StoryDocumentSession['readWorkingTarget']>>,
+    field: import('../components/shared/navi').NaviField, values: string[]) {
+    const {row,copy}=working;
+    const key=field.key;
+    if (!['storyId','tags','availableInits','owner','activation.fallback.areaId','activation.fallback.spotId','activation.when.storyId'].includes(key)) return false;
+    const pending=copy.fieldInputs?.filter(input=>input.path===working.path&&input.table===row.table&&input.id===row.id);
+    const [head,...path]=key.split('.');
+    const accepted=workingEntryInput(row.value,pending,head);
+    const current=path.reduce<unknown>((item,part)=>item && typeof item==='object'?(item as Record<string,unknown>)[part]:undefined,accepted);
+    const before=Array.isArray(current)?current.map(item=>Array.isArray(item)?item.join('/'):item):current?[current]:[];
+    if(JSON.stringify(before)!==JSON.stringify(field.values))return false;
+    if(key==='storyId'){
+      this.writeWorkingEntryStory(working,values[0]);
+      return true;
+    }
+    const value=key==='tags'?JSON.stringify(values.map(id=>id.split('/'))):key==='availableInits'?JSON.stringify(values):values[0]??'';
+    const plan=planWorkingEntryField({path:working.path,row,pending,hasPending:working.hasPending,
+      currentAreaId:()=>this.port.game.state.currentAreaId,known:(ref,v)=>!this.workingEntryReference(ref,v),
+      spotInArea:(spot,area)=>this.port.documents.registry.spots.get(spot)?.areaId===area},{field:key,value});
+    if(plan?.kind!=='edits')return false;
+    this.commitWorkingEntryEdits(working,plan.edits);
+    return true;
   }
 
   linkedStoryRows(record: string, index: AuthoringProjectIndex|undefined, onlyId?: string) {
@@ -335,7 +361,7 @@ export class StoryEntryActions {
       this.editorDialog = openConditionTreeDialog(this.port.modal, ctx, trigger, {
         original: opened.fields.condition ?? { type: 'AND', conditions: [] }, label: '抽取池条件', plainRoot: true,
         targets: STORY_CONDITION_TARGETS.filter(([target]) => target !== 'visitedStoryInChain'),
-        state: this.state, availableInits: [], globalFlags: storyFlagNames(currentStoryFlagCatalog(ctx, this.state), 'global'),
+        state: this.state, directory:this.port.directory(ctx), availableInits: [], globalFlags: storyFlagNames(currentStoryFlagCatalog(ctx, this.state), 'global'),
         beforeRemove: node => this.port.popovers.dismissBeforeRootMutation(node), onClose,
         commit: condition => commit({ condition }),
         commitIncomplete: condition => commit({ condition }, true),
@@ -483,7 +509,7 @@ export class StoryEntryActions {
       this.editorDialog = openConditionTreeDialog(this.port.modal, ctx, trigger, {
         original: original ?? { type: 'AND', conditions: [] }, label: field.label, plainRoot: true,
         targets: STORY_CONDITION_TARGETS.filter(([target]) => target !== 'visitedStoryInChain'),
-        state: this.state, availableInits: Array.isArray(opened.row.value.availableInits) ? opened.row.value.availableInits : [],
+        state: this.state, directory:this.port.directory(ctx), availableInits: Array.isArray(opened.row.value.availableInits) ? opened.row.value.availableInits : [],
         globalFlags: storyFlagNames(currentStoryFlagCatalog(ctx, this.state), 'global'),
         beforeRemove: node => this.port.popovers.dismissBeforeRootMutation(node), onClose,
         commit, commitIncomplete: value => commit(value, true),
@@ -491,7 +517,7 @@ export class StoryEntryActions {
     } else if (path.at(-1) === 'effects' || path[0] === 'completionReward' && ['first', 'repeat'].includes(String(path[1]))) {
       this.editorDialog = openWorkingListDialog(this.port.modal, ctx, trigger, { kind: 'effect', path: path.join('.'),
         label: path[1] === 'first' ? '首次奖励' : path[1] === 'repeat' ? '重复奖励' : '编辑效果',
-        original, onClose, commit, allowIncomplete: true });
+        original, onClose, commit, allowIncomplete: true, neo: editorLayout.state.neo });
     }
   }
 
@@ -504,7 +530,7 @@ export class StoryEntryActions {
     this.editorDialog = openConditionTreeDialog(this.port.modal, ctx, trigger, {
       original, label: '触发条件', plainRoot: true,
       targets: STORY_CONDITION_TARGETS.filter(([target]) => target !== 'visitedStoryInChain'),
-      state: this.state,
+      state: this.state, directory:this.port.directory(ctx),
       availableInits: Array.isArray(opened.row.value.availableInits) ? opened.row.value.availableInits : [],
       globalFlags: storyFlagNames(currentStoryFlagCatalog(ctx, this.state), 'global'),
       beforeRemove: element => this.port.popovers.dismissBeforeRootMutation(element),
@@ -553,7 +579,7 @@ export class StoryEntryActions {
       defaultTrue: field.optional,
       targets: relative[0] === 'conditionalRewards' ? STORY_CONDITION_TARGETS
         : STORY_CONDITION_TARGETS.filter(([target]) => target !== 'visitedStoryInChain'),
-      state: this.state,
+      state: this.state, directory:this.port.directory(ctx),
       availableInits: entry.availableInits ?? [],
       globalFlags: storyFlagNames(currentStoryFlagCatalog(ctx, this.state), 'global'),
       pendingValue: suffix => draft.structuredInputs?.[structuredKey(draft, scope, [...path, ...suffix])]?.text,

@@ -474,7 +474,7 @@ export class StoryNodePresentationHost implements StoryNodePresentationPort {
         }
         if (content.kind === 'message') {
           const overlay: StoryPresentationOverlaySnapshot = { id: command.id, value: {
-            talklet: projectStoryContent(content.content, content.presentation),
+            talklet: projectStoryContent(content.content, content.presentation, this.options.registry.stories.get(source.actionStoryId ?? source.rootStoryId)),
             ...(content.style === undefined ? {} : { style: content.style }),
             ...valueLocation,
           } };

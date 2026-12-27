@@ -51,10 +51,10 @@ const display = (label: string) => ({ resourceId:ID.X, label, showWhen:'always' 
 
 function page(id: string, heading: string, text: string): StoryDef {
   return {
-    id, name: heading, startContext: {type:'area',areaId:ID.area}, stages:{a:{advance:'input'}},
+    id, name: heading, startContext: {type:'area',areaId:ID.area},
     nodes:[
-      {id:'paper',type:'talklet',stageId:'a',content:{kind:'narration',text}},
-      {id:'confirm',type:'click',stageId:'a',interaction:{kind:'button', text:'收好'}},
+      {id:'paper',type:'talklet',content:{kind:'narration',text}},
+      {id:'confirm',type:'click',interaction:{kind:'button', text:'收好'}},
     ],
   };
 }
@@ -103,7 +103,7 @@ export function mainFiles(options: { authorVoucher?: boolean } = {}): ArchiveEnt
     ['world/init.json', { inits:[
       {id:ID.init,name:'夜间档案室',description:'引擎验收世界',defaultAreas:[ID.area],
         enterEffects:[{first:true, effects:[
-          {op:'addResource',target:ID.C,value:15},{op:'grantCharacter',target:'Shiroko',value:1},
+          {op:'addResource',target:ID.C,value:15},{op:'grantCharacter',target:"base:variant:shiroko",value:1},
         ]}]},
       {id:ID.J,name:'备用档案室',description:'两笔同种货币用于原子支付验收',defaultAreas:[],
         purchaseCost:[{resourceId:ID.C,amount:10},{resourceId:ID.C,amount:10}]},

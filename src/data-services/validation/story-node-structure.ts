@@ -7,7 +7,6 @@ export type StoryNodeStructureIssueCode =
   | 'invalid-id'
   | 'invalid-context'
   | 'duplicate-id'
-  | 'missing-stage'
   | 'interaction-shape'
   | 'pacing-scope'
   | 'flag-shape'
@@ -30,8 +29,8 @@ const LOCAL_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 const hasOwn = (value: object, key: PropertyKey): boolean => Object.prototype.hasOwnProperty.call(value, key);
 
 /**
- * Check compatibility stage references and basic author relationships for an already typed StoryNodeDocument.
- * Stages no longer group or constrain playback; the ordered nodes array is the only flow definition.
+ * Check basic author relationships for an already typed StoryNodeDocument.
+ * The ordered nodes array is the only flow definition.
  * This deliberately does not parse arbitrary JSON, resolve Registry references, or inspect action payloads.
  */
 export function validateStoryNodeStructure(document: StoryNodeDocument): StoryNodeStructureResult {
@@ -39,16 +38,11 @@ export function validateStoryNodeStructure(document: StoryNodeDocument): StoryNo
   const issue = (path: string, code: StoryNodeStructureIssueCode, message: string) => {
     issues.push({ path, code, message });
   };
-  const declaredStageIds = Object.keys(document.stages);
   const nodeIds = new Set<string>();
   const markOwners = new Map<string, string>();
 
   if (document.startContext?.type === 'area' ? !document.startContext.areaId : document.startContext?.type === 'chara' ? !document.startContext.characterId : true) {
     issue('startContext', 'invalid-context', 'Story must declare a valid Area or Chara start context');
-  }
-
-  for (const stageId of declaredStageIds) {
-    if (!LOCAL_NAME.test(stageId)) issue(`stages.${stageId}`, 'invalid-id', 'Stage ID must be a local name of 1–64 letters, digits, underscores, or hyphens, beginning with a letter');
   }
 
   for (let index = 0; index < document.nodes.length; index += 1) {
@@ -124,12 +118,6 @@ export function validateStoryNodeStructure(document: StoryNodeDocument): StoryNo
           visual = display;
         }
         for (const error of storyPerformanceIssues(visual, node.type === 'click')) issue(`${nodePath}.performance${error.path}`, 'range', error.message);
-      }
-      if (!LOCAL_NAME.test(node.stageId)) {
-        issue(`${nodePath}.stageId`, 'invalid-id', 'Stage ID must be a local name of 1–64 letters, digits, underscores, or hyphens, beginning with a letter');
-      }
-      if (!hasOwn(document.stages, node.stageId)) {
-        issue(`${nodePath}.stageId`, 'missing-stage', `Stage "${node.stageId}" is not declared by this document`);
       }
       if (node.type === 'talklet') validatePacing(node, index, issue);
       else validateClick(node, index, issue);

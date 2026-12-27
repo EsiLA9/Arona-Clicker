@@ -16,7 +16,7 @@ const entry = 'scene:activestory:arrival';
 const subject = { table: 'stories', key: story };
 const sourcePath = 'story/arrival.json';
 const entryPath = 'entries/arrival.json';
-const arrival = { id:story,name:'Arrival',startContext:{type:'area',areaId:'scene:area:arrival'},stages:{},nodes:[] };
+const arrival = { id:story,name:'Arrival',startContext:{type:'area' as const,areaId:'scene:area:arrival'},nodes:[] };
 const entryDef: ActiveStoryEntry = { id: entry, storyId: story, availableInits: [],
   triggerCondition: { type: 'AND', conditions: [] }, activation: { kind: 'active' } };
 function result<T>(answer: ContentRead<T>): T {
@@ -82,6 +82,64 @@ describe('0561 working report through the runtime', () => {
     const rebuilt = await open();
     expect(result(rebuilt.effective(subject)).status).toBe('missing');
     expect(result(rebuilt.effective({ table: 'stories', key: destination })).status).toBe('one');
+  }));
+
+  it('scopes a rename to its exact editing version while unselected broken copies remain untouched', () => fixture(async ({ runtime, id, library, working, store }) => {
+    const originalId = 'scene@original';
+    runtime.registerParsedPack({
+      manifest: { modName: 'scene', name: 'Scene', version: 'original', dependencies: [] },
+      datapack: { modName: 'scene', name: 'Scene', version: 'original', inits: [], areas: [], spots: [], enhancements: [],
+        activeStories: [entryDef], passiveStories: [], stories: [arrival], items: [], funcletDefs: [], characters: [] },
+      images: [], jsonFileCount: 1, ignoredCount: 0,
+    }, originalId);
+    library.setEnabled(originalId, true);
+    const broken = [];
+    for (const [versionId, path] of [['dev2', 'enhancements/enhancements.json'], ['123', 'content.json']]) {
+      const created = await runtime.createEmptyAuthorEditingPack({ modId: 'scene', versionId });
+      const copy = await runtime.openAuthoringWorkingView(created.packRecordId!);
+      const invalid = working.writeFrom(copy, [{ path, create: true, text: '{invalid' }]);
+      await working.flush(invalid);
+      broken.push(invalid);
+    }
+    const queryResult = await runtime.openWorkingContentQuery([], undefined, id);
+    expect(queryResult.kind).toBe('ready');
+    if (queryResult.kind !== 'ready') throw new Error(queryResult.reason);
+    const query = queryResult.query;
+    expect(result(query.dependencies()).map(row => row.recordId)).toEqual([id]);
+    const plan = planContentChange(working, query, { kind: 'rename-story', occurrence: site(query, id), newKey: 'scene:story:renamed' });
+    expect(plan.status).toBe('ready');
+    await working.flush(applyContentChange(working, plan));
+    expect(runtime.getPackConfiguration().enabledIds).toEqual([originalId]);
+    expect(runtime.getPackRecord(originalId)?.datapack.stories[0].id).toBe(story);
+    expect((await runtime.previewAuthorFilePack(id)).files.find(file => file.path === sourcePath)?.bytes.text()).toBeDefined();
+    expect(await (await store.readAuthorFile(id, entryPath, 2))?.bytes.text()).toContain('scene:story:renamed');
+    broken.forEach(copy => expect(working.get(copy.recordId)).toBe(copy));
+  }));
+
+  it('refuses selected read-only reverse references and a stale configuration without writing', () => fixture(async ({ runtime, id, library, working, store }) => {
+    const guest = 'guest@1';
+    runtime.registerParsedPack({
+      manifest: { modName: 'guest', name: 'Guest', version: '1', dependencies: ['scene'] },
+      datapack: { modName: 'guest', name: 'Guest', version: '1', inits: [], areas: [], spots: [], enhancements: [],
+        activeStories: [{ ...entryDef, id: 'guest:activestory:guide' }], passiveStories: [], stories: [], items: [], funcletDefs: [], characters: [] },
+      images: [], jsonFileCount: 1, ignoredCount: 0,
+    }, guest);
+    // The accepted directory can select the current editing owner without changing the active runtime.
+    library.setEnabled(id, true);
+    const initial = await runtime.openWorkingContentQuery([], undefined, id);
+    if (initial.kind !== 'ready') throw new Error(initial.reason);
+    const plan = planContentChange(working, initial.query, {kind:'rename-story', occurrence:site(initial.query,id), newKey:'scene:story:renamed'});
+    expect(plan.status).toBe('ready');
+    const before = await store.readAuthorPack(id);
+    const write = vi.spyOn(working, 'writeFrom');
+    library.setEnabled(guest, true);
+    expect(() => applyContentChange(working, plan)).toThrow('过期');
+    const next = await runtime.openWorkingContentQuery([], undefined, id);
+    if (next.kind !== 'ready') throw new Error(next.reason);
+    const blocked = planContentChange(working, next.query, {kind:'rename-story', occurrence:site(next.query,id), newKey:'scene:story:renamed'});
+    expect(blocked).toMatchObject({status:'blocked', reasons:[expect.stringContaining('跨包引用'), expect.any(String)]});
+    expect(write).not.toHaveBeenCalled();
+    expect(await store.readAuthorPack(id)).toEqual(before);
   }));
 
   it('moves a declaration without changing its logical reference, and rejects stale plans before making a ticket', () => fixture(async ({ store, id, working, open, base }) => {

@@ -9,9 +9,9 @@ export const baseTriggers: TriggerDef[] = [
   trigger('base:trigger:abydos_student_recruitment')
     .onSpotLevel(ABYDOS_STUDENT_RECRUITMENT_SPOT_ID)
     .effects(
-      { op: 'grantCharacter', target: 'Hoshino', value: 1 },
-      { op: 'grantCharacter', target: 'Serika', value: 1 },
-      { op: 'grantCharacter', target: 'Shiroko', value: 1 },
+      { op: 'grantCharacter', target: 'base:variant:hoshino', value: 1 },
+      { op: 'grantCharacter', target: 'base:variant:serika', value: 1 },
+      { op: 'grantCharacter', target: 'base:variant:shiroko', value: 1 },
     )
     .once()
     .build(),

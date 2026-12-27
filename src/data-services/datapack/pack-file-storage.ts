@@ -21,7 +21,7 @@ export interface AuthorPackPredecessor {
 }
 
 export interface AuthorPackSource {
-  readonly kind: 'imported-archive' | 'generated-from-record' | 'copied' | 'imported-editing';
+  readonly kind: 'imported-archive' | 'released-archive' | 'generated-from-record' | 'copied' | 'imported-editing';
   readonly originalRecordId?: string;
   readonly sourceRevision?: number;
   readonly predecessor?: AuthorPackPredecessor;

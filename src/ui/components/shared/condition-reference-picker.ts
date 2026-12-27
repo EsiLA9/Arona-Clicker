@@ -1,6 +1,8 @@
 import type { ModalManager } from '../../interaction/modal';
 import type { UIContext } from '../../runtime/context';
-import { renderStoryIdentityInline, renderStoryIdentityPreview, type StoryIdentity } from '../story/story-identity';
+import { bindOverlayScrollbars } from '../../interaction/overlay-scrollbar';
+import { renderStoryIdentityPreview, type StoryIdentity } from '../story/story-identity';
+import { bindNaviChooser, naviMatches, renderNaviChooser, type NaviChooserState, type NaviProvider } from './navi';
 
 export interface ConditionReferenceRow {
   value: string;
@@ -25,119 +27,51 @@ interface PickerOptions {
   otherLabel?: string;
   cancelLabel?: string;
   navigate?(id: string): void;
+  kind?: string;
+  scope?: string;
+  directory?: NaviProvider<ConditionReferenceRow>['directory'];
 }
 
+/** A nested editor uses the very same Navi content; confirmation only changes
+ * its local draft, not the working file. The parent still owns saving. */
 export function createConditionReferencePicker(ctx: UIContext, label: string, rows: readonly ConditionReferenceRow[], value: string, select: (id: string) => void, options: PickerOptions = {}) {
-  const escape = ctx.escapeHtml;
-  const inits = [...new Set(rows.flatMap(row => row.initIds ?? []))].sort((a, b) =>
-    (ctx.game.registry.inits.get(a)?.name || a).localeCompare(ctx.game.registry.inits.get(b)?.name || b));
-  const filters = [
-    ['all', '全部'], ...(rows.some(row => row.initIds?.length === 0) ? [['global', 'Global']] : []),
-    ...inits.map(id => [id, ctx.game.registry.inits.get(id)?.name || id]),
-    ...(rows.some(row => row.initIds === null) ? [['unknown', options.otherLabel ?? '未标明 Init']] : []),
-  ];
-  let query = '';
-  let filter = 'all';
-  let choice = rows.find(row => row.value === value);
+  const candidates=rows.map(row=>({...row,label:row.label.split(' · '+row.value)[0],note:row.scope,sourceLabel:row.scope}));
+  const state:NaviChooserState<ConditionReferenceRow>={
+    f:{kind:options.kind??'story',scope:options.scope??'condition',owner:'condition',key:'key',label,values:value?[value]:[],required:true,recent:false},
+    rows:candidates,
+    p:{context:ctx,escape:ctx.escapeHtml,rows:()=>candidates,directory:options.directory,save:()=>false,
+      card:(_,row)=>row.storyIdentity?renderStoryIdentityPreview(ctx,row.storyIdentity):undefined,
+      canBrowse:row=>!!options.navigate&&!row.disabled,browse:(_,row)=>options.navigate?.(row.value)},
+    matches:query=>naviMatches(candidates,query),
+    commit(values){
+      const id=values[0], matches=rows.filter(row=>row.value===id&&!row.disabled);
+      if(matches.length!==1)return '请先选择唯一可用的目标。';
+      select(id);return '';
+    }
+  };
   return {
-    render: () => {
-      const term = query.trim().toLowerCase();
-      const matches = rows.filter(row => (filter === 'all' || (filter === 'global' ? row.initIds?.length === 0
-        : filter === 'unknown' ? row.initIds === null : row.initIds?.includes(filter)))
-        && `${row.label} ${row.value}`.toLowerCase().includes(term));
-      const exact = term && matches.find(row => row.value.toLowerCase() === term);
-      const results = exact ? [exact, ...matches.filter(row => row !== exact)] : matches;
-      return `<div class="condition-reference-picker">
-        <section class="condition-reference-filters" aria-label="按世界线筛选">
-          <h3>按世界线筛选</h3>
-          ${filters.map(([id, title]) => `<button type="button" class="mini-action" data-condition-picker-filter="${escape(id)}" aria-pressed="${filter === id}">${escape(title)}</button>`).join('')}
-        </section>
-        <section class="condition-reference-results" aria-label="搜索结果">
-          <label>搜索${escape(label)}<input type="search" data-condition-subfield="search" value="${escape(query)}" placeholder="名称或 ID" autocomplete="off"></label>
-        <div class="condition-reference-cards">${results.map(row => `<button type="button" class="condition-reference-card editor-list-item" data-editor-key="reference:${escape(row.value)}" data-condition-picker-choice="${escape(row.value)}" aria-pressed="${choice === row}"${row.disabled ? ' disabled' : ''}>${row.storyIdentity
-            ? renderStoryIdentityInline(ctx, row.storyIdentity.kind, row.storyIdentity.title, row.value)
-            : `<strong>${escape(row.label)}</strong><code>${escape(row.value)}</code>`}<small>${escape(row.scope)}</small></button>`).join('') || '<p class="editor-empty">没有匹配的内容。</p>'}</div>
-        </section>
-        <section class="condition-reference-detail" aria-label="实体详情">
-          <h3>实体详情</h3>
-          ${choice ? `${choice.storyIdentity ? renderStoryIdentityPreview(ctx, choice.storyIdentity) : `<strong>${escape(choice.label)}</strong><code>${escape(choice.value)}</code>`}<small>${escape(choice.scope)}</small>${choice.description ? `<p>${escape(choice.description)}</p>` : ''}` : '<p class="editor-empty">选择一张卡片查看详情。</p>'}
-          <div class="editor-actions"><button type="button" class="mini-action" data-condition-subeditor="back">${escape(options.cancelLabel ?? '返回')}</button>${options.navigate && choice ? '<button type="button" class="mini-action" data-condition-subeditor="source">查看来源</button>' : ''}<button type="button" class="primary-button" data-condition-subeditor="confirm"${choice ? '' : ' disabled'}>确认选择</button></div>
-        </section>
-      </div>`;
-    },
-    update: (field: string, value: string) => {
-      if (field === 'search') query = value;
-      else if (field === 'filter') filter = value;
-      else if (field === 'choice') choice = rows.find(row => row.value === value && !row.disabled);
-    },
-    navigate: () => { if (choice) options.navigate?.(choice.value); },
-    confirm: () => {
-      if (!choice || choice.disabled) return false;
-      select(choice.value);
-      return true;
-    },
+    render:()=>renderNaviChooser(state,'',true),
+    bind(root:HTMLElement,back:()=>void){
+      const scroll=bindOverlayScrollbars(root,true);
+      const binding=bindNaviChooser(root,state,back);
+      return ()=>{binding.release();scroll.dispose();};
+    }
   };
 }
 
-/** Standalone host for the same picker used inside the condition tree. */
 export function openStoryReferencePicker(
-  modal: ModalManager,
-  ctx: UIContext,
-  label: string,
-  rows: readonly ConditionReferenceRow[],
-  value: string,
+  modal: ModalManager, ctx: UIContext, label: string, rows: readonly ConditionReferenceRow[], value: string,
   select: (id: string) => void,
-  options: { close(): void; navigate?(id: string): void },
+  options: { close(): void; navigate?(id: string): void; overlay?:boolean; kind?:string; scope?:string; directory?:PickerOptions['directory'] },
 ): void {
-  const picker = createConditionReferencePicker(ctx, label, rows, value, select, {
-    otherLabel: '其他', cancelLabel: '取消', navigate: options.navigate,
-  });
-  const panel = modal.open({
-    appearance: 'editor',
-    title: `选择${label}`,
-    panelClass: 'story-editor-dialog story-condition-dialog story-editor-reference-navi',
-    body: picker.render(),
-    onClose: options.close,
-  });
-  bindConditionReferencePicker(panel, picker, () => modal.close());
+  const picker = createConditionReferencePicker(ctx,label,rows,value,select,options);
+  let release:(()=>void)|undefined;
+  const panel=modal.open({appearance:'editor',title:`选择${label}`,panelClass:'nv-picker',overlayScrollbar:true,
+    body:picker.render(),onClose:()=>{release?.();options.close();}});
+  release=bindConditionReferencePicker(panel,picker,()=>modal.close());
 }
 
-export function bindConditionReferencePicker(
-  panel: HTMLElement,
-  picker: ReturnType<typeof createConditionReferencePicker>,
-  back: () => void,
-): void {
-  const search = panel.querySelector<HTMLInputElement>('[data-condition-subfield="search"]')!;
-  const render = (field: string, value: string) => {
-    picker.update(field, value);
-    const next = document.createElement('template');
-    next.innerHTML = picker.render();
-    const results = panel.querySelector('.condition-reference-cards')!;
-    if (field === 'choice') {
-      for (const card of results.querySelectorAll<HTMLButtonElement>('[data-condition-picker-choice]')) {
-        card.setAttribute('aria-pressed', String(card.dataset.conditionPickerChoice === value));
-      }
-      panel.querySelector('.condition-reference-detail')!.innerHTML = next.content.querySelector('.condition-reference-detail')!.innerHTML;
-    } else {
-      results.innerHTML = next.content.querySelector('.condition-reference-cards')!.innerHTML;
-      results.scrollTop = 0;
-    }
-    if (field === 'filter') {
-      for (const filter of panel.querySelectorAll<HTMLButtonElement>('[data-condition-picker-filter]')) {
-        filter.setAttribute('aria-pressed', String(filter.dataset.conditionPickerFilter === value));
-      }
-    }
-  };
-  search.addEventListener('input', () => render('search', search.value));
-  panel.addEventListener('click', event => {
-    const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button') : undefined;
-    if (!button) return;
-    const { conditionPickerFilter, conditionPickerChoice, conditionSubeditor } = button.dataset;
-    if (conditionPickerFilter !== undefined) render('filter', conditionPickerFilter);
-    else if (conditionPickerChoice !== undefined) render('choice', conditionPickerChoice);
-    else if (conditionSubeditor === 'back') back();
-    else if (conditionSubeditor === 'confirm') picker.confirm();
-    else if (conditionSubeditor === 'source') picker.navigate();
-  });
-  search.focus();
+export function bindConditionReferencePicker(panel:HTMLElement,picker:ReturnType<typeof createConditionReferencePicker>,back:()=>void):()=>void{
+  panel.classList.add('nv-picker');
+  return picker.bind(panel,back);
 }

@@ -36,14 +36,14 @@ function rules(withGameplay = false) {
     const areaId = first.defaultAreas[0];
     const area = pack.areas.find(row => row.id === areaId)!;
     area.defaultSpots.push(POND);
-    pack.stories.push({ id: STORY, name: '接水', startContext: { type: 'area', areaId }, stages: { pick: { advance: 'input' } },
+    pack.stories.push({ id: STORY, name: '接水', startContext: { type: 'area', areaId },
       nodes: [
-        { id: 'collect', type: 'click', stageId: 'pick', interaction: { kind: 'button', text: '接水' } },
+        { id: 'collect', type: 'click', interaction: { kind: 'button', text: '接水' } },
         { id: 'deliver', type: 'operation', action: { kind: 'state', effects: [
           { op: 'addResource', resourceId: WATER, amount: 2 },
           { op: 'addResource', resourceId: TICKET, amount: 3 },
         ] } },
-        { id: 'done', type: 'talklet', stageId: 'pick', content: { kind: 'narration', text: '水接好了。' } },
+        { id: 'done', type: 'talklet', content: { kind: 'narration', text: '水接好了。' } },
       ],
     });
     pack.activeStories.push({ id: ENTRY, storyId: STORY, availableInits: [A], activation: { kind: 'active' },

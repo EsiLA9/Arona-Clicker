@@ -25,15 +25,15 @@ afterEach(() => { for (const game of games.splice(0)) game.dispose(); vi.restore
 function fresh(): GameInstance {
   vi.spyOn(console, 'debug').mockImplementation(() => {});
   const pack = structuredClone(defaultDatapack);
-  pack.stories!.push({ id: rootId, name: 'Two insertions', startContext: area, stages: { one: { advance: 'input' } },
+  pack.stories!.push({ id: rootId, name: 'Two insertions', startContext: area,
     nodes: [
-      { type: 'talklet', id: 'begin', stageId: 'one', content: { kind: 'narration', text: 'Before asking for the count.' } },
+      { type: 'talklet', id: 'begin', content: { kind: 'narration', text: 'Before asking for the count.' } },
       { type: 'transfer', id: 'first', transfer: { mode: 'insert', storyId: sideId } },
       { type: 'transfer', id: 'second', transfer: { mode: 'insert', storyId: sideId } },
-      { type: 'talklet', id: 'after', stageId: 'one', content: { kind: 'narration', text: 'Both interruptions are finished.' } },
+      { type: 'talklet', id: 'after', content: { kind: 'narration', text: 'Both interruptions are finished.' } },
     ] },
-  { id: sideId, name: 'Single pressure gate', startContext: area, stages: { one: { advance: 'input' } }, nodes: [
-    { type: 'click', id: nodeId, stageId: 'one', interaction: { kind: 'button', text: 'Work', press: { base, rand } } },
+  { id: sideId, name: 'Single pressure gate', startContext: area, nodes: [
+    { type: 'click', id: nodeId, interaction: { kind: 'button', text: 'Work', press: { base, rand } } },
   ] });
   pack.activeStories!.push({ id: entryId, storyId: rootId, availableInits: [], activation: { kind: 'active' },
     triggerCondition: and(), replayable: true });

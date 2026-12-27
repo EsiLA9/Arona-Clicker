@@ -12,7 +12,7 @@ export const entityRoutes = {
     inits: '世界线', areas: '区域', spots: '地点', areaMaps: '区域导航图', maps: '玩法地图',
   } },
   characters: { label: '角色', fields: {
-    characters: '角色原型', characterVariants: '变体', charaProfiles: '演出档案', cultivateCurves: '培养曲线', gears: '装备', favoriteItems: '爱用品', uniqueWeapons: '专属武器', traits: '特质',
+    characters: '角色原型', characterVariants: '变体', npcs: '公共人物', charaProfiles: '演出档案', cultivateCurves: '培养曲线', gears: '装备', favoriteItems: '爱用品', uniqueWeapons: '专属武器', traits: '特质',
   } },
   economy: { label: '物资', fields: {
     items: '物品', dropTables: '掉落表', shops: '商店', gachaPools: '招募池',

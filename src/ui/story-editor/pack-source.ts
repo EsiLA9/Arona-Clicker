@@ -13,7 +13,8 @@ import { projectEntityKey, type ProjectRead } from '../../data-services/datapack
 export type StoryExplorerSource = { kind: 'runtime' } | { kind: 'pack'; packId: string } | { kind: 'draft'; draftId: string };
 export type StoryDirectoryMode = 'all' | 'stories' | 'entries';
 export interface StoryExplorerState {
-  auxiliaryTool?: 'senders';
+  auxiliaryTool?: 'senders' | 'cast';
+  castRatio?: number;
   source: StoryExplorerSource;
 }
 export interface StoryExplorerProjection {
@@ -118,6 +119,7 @@ export function storyPackCatalog(packs: readonly Datapack[]): ContentCatalogQuer
     funcletDefs: index(pack => pack.funcletDefs, id),
     items: index(pack => pack.items, id),
     characters: index(pack => pack.characters, id),
+    npcs: index(pack => pack.npcs, id),
     characterVariants: index(pack => pack.characterVariants, id),
     pics: index(pack => pack.pics, id),
     gachaPools: index(pack => pack.gachaPools, id),

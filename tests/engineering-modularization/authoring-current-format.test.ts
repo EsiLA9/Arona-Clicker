@@ -34,7 +34,7 @@ it('reads a current pack snapshot and rejects a legacy Entry in its applied snap
 it('blocks saving over a Story draft with a legacy Entry and restores current pending input', () => {
   const key = STORY_EDITOR_STORAGE_KEY;
   const entry = { id: 'demo:activestory:start', type: 'active' };
-  const draft = { draftId: 'start', sourceId: null, savedAt: 1, document: { id: 'demo:story:start', name: 'Start', nodes: [], stages: {} },
+  const draft = { draftId: 'start', sourceId: null, savedAt: 1, document: { id: 'demo:story:start', name: 'Start', nodes: [] },
     authoring: { stories: [], activeStories: [entry], passiveStories: [], passivePools: [] } };
   const original = JSON.stringify({ version: 1, currentId: draft.draftId, drafts: [draft] });
   const storage = storageWith(key, original);

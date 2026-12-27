@@ -36,7 +36,7 @@ function makeSetup() {
         { op: 'addResource', target: permit, value: 8 }, { op: 'triggerStory', target: entry, value: 0 },
       ] }];
       datapack.stories.push({ id: introDoc, name: 'World intro', startContext: { type: 'area', areaId: area },
-        stages: { first: { advance: 'input' } }, nodes: [{ type: 'talklet', id: 'first', stageId: 'first',
+        nodes: [{ type: 'talklet', id: 'first',
           content: { kind: 'narration', text: '成功步入新世界' } }] });
       datapack.activeStories.push({ ...datapack.activeStories.find(row => row.id === entry)!, id: intro, storyId: introDoc });
       expect(app.library.importFixed({ ...parsed, datapack, id, packRecordId: id, sourceKind: 'zip', importedAt: 100 }).kind).toBe('added');

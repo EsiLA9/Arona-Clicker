@@ -34,18 +34,15 @@ export const storyErrorText: Record<string, string> = {
   WrongStoryType: '剧情类型不匹配',
 };
 
-/** Typed IDs establish identity; an authored speaker or temporary name is only a displayed label.
- * Legacy speaker values that are exact IDs remain resolvable; human names never select a character.
- */
 export function resolveStorySpeaker(game: GameReadModel, entry: { characterId?: string; speaker?: string; displayName?: string; side?: string; isPlayer?: boolean }) {
   const id = entry.characterId ?? entry.speaker;
-  const identity = id && (entry.characterId !== undefined && game.registry.characters.has(id)
-    ? { kind: 'character' as const, id } : game.registry.characterVariants.has(id)
-      ? { kind: 'variant' as const, id } : game.registry.characters.has(id) ? { kind: 'character' as const, id } : undefined);
-  const facts = identity ? characterFacts(game, identity, 'scene') : undefined;
-  const label = !identity || entry.characterId !== undefined ? entry.speaker?.trim() : undefined;
-  const baseName = facts?.baseName ?? (entry.side === 'right' || entry.isPlayer ? '老师' : label || 'SYSTEM');
-  return { ...facts, baseName, name: entry.displayName?.trim() || label || facts?.name || baseName };
+  const npc = id && game.registry.npcs?.get(id) || undefined;
+  const facts = id && game.registry.characterVariants.has(id)
+    ? characterFacts(game, {kind: 'variant', id}, 'scene') : undefined;
+  const baseName = npc?.name || facts?.baseName || (entry.isPlayer ? '老师' : 'SYSTEM');
+  const name = entry.displayName?.trim() || facts?.name || baseName;
+  return { ...facts, baseName: entry.displayName?.trim() || baseName, name,
+    avatarUrl: npc?.avatar ? game.pics.urlOf(npc.avatar) : facts?.avatarUrl };
 }
 
 function renderAvatar(ctx: UIContext, avatar: string | undefined, identity: ReturnType<typeof resolveStorySpeaker>): string {

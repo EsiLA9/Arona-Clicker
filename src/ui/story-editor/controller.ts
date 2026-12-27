@@ -1,3 +1,10 @@
+import { neoLine, neoValue, applyNeoField, neoFieldKeyForPath, type NeoActions } from './neo-fields';
+import type { NeoLocation } from './neo-relations';
+import { currentRelatedFlagCatalog } from './flag-catalog-view';
+import { renameStoryCatalogFlag, storyFlagRenameUses, storyFlagHasReturnContract } from './flag-catalog';
+import type { NeoRowAction } from './neo-collection';
+import { changeCast, castUsages } from './cast-model';
+import { copyStoryNode, pasteStoryNode } from './node-clipboard';
 import { StoryDocumentProjection } from './document-projection';
 import { prepareStoryWorkingPreview } from './preview-preparation';
 import { StoryDirectoryTools } from './directory-tools';
@@ -15,7 +22,10 @@ import type { WorkingNodeBinding } from './binding-contracts';
 import { StoryFlagInspector } from './flag-inspector';
 import { StoryPropertyInspector, parsePropertyPath, acceptsWorkingInspectorProperty, editStoryPropertyInDraft, editChoiceCondition } from './property-inspector';
 
-import { planWorkingNodeOrder, planWorkingNodeMutation } from './working-node-commands';
+import { planNodeRename } from './node-rename';
+import { castExplorer } from './cast-explorer';
+import { switchTabs } from '../components/shared/switch-tabs';
+import { planWorkingNodeOrder, planWorkingNodeMutation, planWorkingNodeInsert } from './working-node-commands';
 
 import { StoryPreviewSession, type StoryPreviewHost } from './preview-session';
 
@@ -47,6 +57,7 @@ import { StoryNodeContextMenu } from './node-context-menu';
 import { openStoryEditorDialog } from './editor-dialog';
 import { openStoryCardGradientDialog } from './card-gradient-dialog';
 import { storyCardStyle } from './target-view';
+import { isStoryCardGradient } from '../../data-services/validation/story-card-gradient';
 
 import { storyDirectoryBrowseProviderKey, type StoryDirectoryBrowseState } from './directory-instance';
 
@@ -57,7 +68,7 @@ import { resolveStoryIdentity } from '../components/story/story-identity';
 import { openReferenceNavi, prepareReferenceNavi, referenceChoices, type ReferenceField } from './reference-navi';
 import { hydrateStoryAuthoring, writeStructuredValue, compileStoryAuthoring, copyStoryIdentity } from './authoring-model';
 
-import { storyRelationsForView } from './relations-model';
+import { storyRelationsForView, storyRelationTarget } from './relations-model';
 import { type AuthorStoryAnalysis } from './author-story-analysis';
 
 import { RequiredFlagDropdown, requiredFlagOptions } from './required-flag-dropdown';
@@ -76,13 +87,13 @@ import type { StoryEditorHost } from './host';
 
 import type { UIContext } from '../runtime/context';
 import { createUIContext, createNextUIContext } from '../runtime/context';
-import { appendNode, composer, createStoryEditorState, createStoryTalklet, currentDraft, currentNode, deleteNode, isGeneratedStoryNodeId, moveNode, renameStoryChoiceOptionId, renameStoryNodeId, storyDefinitionFromDraft, suggestStoryNodeId, type StoryDraftNode } from './model';
+import { nextStoryNodeId, appendNode, composer, createStoryEditorState, createStoryTalklet, currentDraft, currentNode, deleteNode, moveNodeToInsertionPoint, isGeneratedStoryNodeId, moveNode, renameStoryChoiceOptionId, renameStoryNodeId, storyDefinitionFromDraft, suggestStoryNodeId, type StoryDraftNode } from './model';
 import { StoryDraftPersistence } from './persistence';
 
 import { cachedWorkingProject } from '../../data-services/datapack/working-copy';
 
 import { createStoryExplorerState, parseStoryExplorerSource, storyDatapackFromProject, storyExplorerSourceValue, storyPackCatalog, storyPackSource, storySourceGame, type StoryExplorerProjection } from './pack-source';
-import { describeStoryEditorExplorer, storySenders } from './view';
+import { describeStoryEditorExplorer, senderAvatar, storySenders } from './view';
 import { editorLayout, editorWorkspaceViewAttributes, isEditorWorkspaceSlotVisible, setEditorWorkspaceView, type EditorWorkspaceView } from '../workspace/editor-workspace';
 import { createStoryBrowseInstanceSeed, createStoryTargetBrowseSeed, storyBrowseIdentity, editorPanels, storyEditorEdges, storyWorkType, type EditorScroll, type StoryBrowseInstance, type StoryBrowseInstanceState, type StoryInstanceScroll } from './workspace-session';
 import type { EditorBrowseInstanceState } from '../workspace/editor-browse-instances';
@@ -97,7 +108,7 @@ import { storyEditorSceneTarget } from './scene-view';
 import { patchEditorDOM } from '../workspace/editor-dom';
 import { captureWorkspaceScroll, restoreWorkspaceScroll, type WorkspaceScrollPosition } from '../interaction/workspace-scroll';
 
-import { editProperty, removeProperty } from './property-model';
+import { editProperty, removeProperty, selectNodeType, switchWorkingNodeType } from './property-model';
 import type { PropertyPath } from './property-model';
 
 /** Split `nodes[3].action.effects[1].op` into the node index and the node-relative property path. */
@@ -119,7 +130,8 @@ export class StoryEditorController {
   private createProjectionSession():StoryDocumentProjection{
     const c=this;
     return new StoryDocumentProjection({get documents(){return c.documentSession;},game:c.ctrl.game,browseInstances:c.ctrl.browseInstances,runtime:()=>c.ctrl.workbenchContentRuntime,
-      index:()=>c.ctrl.authoringProjectIndex(),workingProjects:()=>c.ctrl.authorStoryWorkingProjects(),legacyRetired:()=>c.ctrl.legacyAuthoringRetired,alive:()=>!c.disposed,open:()=>c.isOpen(),advanced:()=>c.advanced,get explorer(){return c.explorer;},get explorerState(){return c.explorerState;},
+      index:()=>c.ctrl.authoringProjectIndex(),workingProjects:()=>c.ctrl.authorStoryWorkingProjects(),legacyRetired:()=>c.ctrl.legacyAuthoringRetired,alive:()=>!c.disposed,open:()=>c.isOpen(),advanced:()=>c.advanced,navigation:key=>c.ctrl.workbench.navigation(key),get explorer(){return c.explorer;},get explorerState(){return c.explorerState;},
+      neoActions:()=>c.neoActions(), entryTab:(rendered,tab)=>c.selectEntryTab(rendered,tab),
       parkInput:()=>c.inlineText.park(),bindCurrent:(root,canWrite)=>c.bind(root,canWrite),bindHistorical:(...args)=>c.bindReadOnlyDocument(...args),inspectorBack:()=>c.action('info'),
       refresh:()=>c.requestRefresh(),refreshFile:()=>c.ctrl.refreshWorkbenchFileView(),renderDirectory:()=>c.ctrl.render(),storySearchScope:()=>c.storySearchScope()});
   }
@@ -137,8 +149,8 @@ export class StoryEditorController {
   private createEntryActions():StoryEntryActions {
     const c=this;
     return new StoryEntryActions({get documents(){return c.documentSession;},game:c.ctrl.game,workbench:c.ctrl.workbench,runtime:()=>c.ctrl.workbenchContentRuntime,
-      modal:c.ctrl.modal,toast:c.ctrl.toast,popovers:c.ctrl.popovers,context:()=>c.editorContext(),index:()=>c.projectionSession.authoringProjectIndex,projectIndex:()=>c.ctrl.authoringProjectIndex(),open:()=>c.isOpen(),writeBlocked:()=>c.writeBlocked,refresh:()=>c.requestRefresh(),
-      get dialog(){return c.editorDialog;},set dialog(value){c.editorDialog=value;},reviewChange:(...args)=>c.reviewWorkingDeclaration(...args)});
+      modal:c.ctrl.modal,toast:c.ctrl.toast,get popovers(){return c.ctrl.popovers;},context:()=>c.editorContext(),index:()=>c.projectionSession.authoringProjectIndex,projectIndex:()=>c.ctrl.authoringProjectIndex(),open:()=>c.isOpen(),writeBlocked:()=>c.writeBlocked,refresh:()=>c.requestRefresh(),
+      get dialog(){return c.editorDialog;},set dialog(value){c.editorDialog=value;},reviewChange:(...args)=>c.reviewWorkingDeclaration(...args),directory:ctx=>c.projectionSession.naviDirectory(ctx)});
   }
   private reviewWorkingDeclaration(...args:Parameters<typeof reviewWorkingDeclarationChange> extends [unknown,...infer Rest]?Rest:never):void{
     const c=this;reviewWorkingDeclarationChange({documents:c.documentSession,modal:c.ctrl.modal,get dialog(){return c.editorDialog;},set dialog(value){c.editorDialog=value;}},...args);
@@ -246,10 +258,23 @@ export class StoryEditorController {
     if (source) this.explorerState.source = source;
   }
   explorerProvider(ctx: UIContext): EditorExplorerProvider {
+    const tabs = (active: 'directory' | 'cast') => switchTabs(ctx, 'left', 'neo-story-sidebar', '故事左栏', [
+      { id: 'directory', label: '故事目录' }, { id: 'cast', label: '演出角色' },
+    ] as const, active);
     const home = '<button type="button" class="mini-action editor-explorer-icon-action" data-editor-workspace-action="story-home" title="打开故事首页" aria-label="打开故事首页">' + editorToolIcon('mode') + '</button>';
     return {
       pending: {tools:home,className:'story-editor-column story-editor-left'},
       describe: () => {
+        const neo = this.advanced && editorLayout.state.neo;
+        if (neo && this.explorerState.auxiliaryTool === 'cast' && !this.explorerSnapshot.reveal) {
+          const context = this.editorContext();
+          const working = this.documentSession.readWorkingTarget();
+          const draft = currentDraft(this.state);
+          const nodes = working?.kind === 'story' ? working.row.value.nodes : draft?.document.nodes;
+          return castExplorer(this.explorerState, tabs('cast').html + home, context, this.explorerSnapshot,
+            Array.isArray(nodes) ? nodes : [], draft && this.neoActions().writable && this.documentSession.authorViewWritable
+              ? composer(this.state).sender : undefined, senderAvatar, this.currentSenders());
+        }
         const active = this.browseInstances.active;
         const hintedSource = parseStoryExplorerSource(this.directoryExplorerSourceKey());
         const source = hintedSource?.kind === 'draft' && this.advanced ? this.explorerState.source : hintedSource ?? this.explorerState.source;
@@ -260,12 +285,18 @@ export class StoryEditorController {
           this.advanced ? editorRecoveryNodes(this.recoveryItems()).map(node => node.resource ? { ...node,
             filterValues: { ...node.filterValues, kind: node.resource.kind === 'story' ? 'stories' : 'entries' } } : node) : []);
         return { ...description, panes: description.panes.map(pane => !pane.hidden ? {
-          ...pane, tools: home + (pane.tools ?? ''),
+          ...pane, tools: (neo ? tabs('directory').html : '') + home + (pane.tools ?? ''),
         } : pane) };
       },
       changeControl: (control, value) => this.changeExplorerControl(control, value),
       searchChanged: () => this.clearStorySearchHit(),
-      bindActions: root => this.bindExplorerAuthorActions(root),
+      bindActions: root => {
+        const unbind = this.bindExplorerAuthorActions(root);
+        const unbindTabs = tabs('directory').bind(root, value => {
+          if (this.changeExplorerControl('view', value)) refreshEditorExplorerColumn(root);
+        });
+        return () => { unbindTabs(); unbind(); };
+      },
     };
   }
   /** The shared tree owns its controls. Only these Story draft actions need the document's capability. */
@@ -278,7 +309,7 @@ export class StoryEditorController {
       button.closest('details.story-editor-sidebar-ops')?.removeAttribute('open');
       const sender = button.dataset.editorSender;
       if (sender) {
-        if (currentDraft(this.state) && storySenders(this.editorContext()).some(item => item.id === sender)) {
+        if (currentDraft(this.state) && this.currentSenders().some(item => item.id === sender)) {
           composer(this.state).sender = sender;
         }
       } else this.action(button.dataset.editorAction ?? '', button);
@@ -299,6 +330,7 @@ export class StoryEditorController {
   authorRelations(recordId:string):AuthorStoryAnalysis|undefined{return this.projectionSession.authorRelations(recordId);}
   releaseAuthorAnalysis():void{return this.projectionSession.releaseAuthorAnalysis();}
   refreshAuthorAnalysis(recordId?:string):boolean{return this.projectionSession.refreshAuthorAnalysis(recordId);}
+  naviDirectory<T extends import('../components/shared/navi').NaviItem>(ctx:UIContext){return this.projectionSession.naviDirectory<T>(ctx);}
   businessProjection(ctx: UIContext,versionView?: AuthorFileView):EditorWorkbenchBusinessProjection{return this.projectionSession.businessProjection(ctx,versionView);}
 
   private browseDocumentClick(root: HTMLElement, event: Event, state: StoryEditorState): boolean {
@@ -356,19 +388,8 @@ export class StoryEditorController {
     }
     const inspectorTab = element.dataset.columnAction?.startsWith('story-editor-inspector-tab:') ? element.dataset.columnAction.slice('story-editor-inspector-tab:'.length) : undefined;
     const entryTab = element.dataset.columnAction?.startsWith('story-editor-entry-tab:') ? element.dataset.columnAction.slice('story-editor-entry-tab:'.length) : undefined;
-    if (entryTab && ['basic','rewards','gates'].includes(entryTab) && state.target?.kind==='entry') {
-      if (state !== this.state) {
-        state.entryEditorTab = entryTab as NonNullable<StoryEditorState['entryEditorTab']>;
-        return true;
-      }
-      if (entryTab !== state.entryEditorTab) this.closeEditorDialog();
-      const body=this.ctrl.root.querySelector<HTMLElement>('.story-editor-center .workspace-column__body');
-      const scrolls=this.documentSession.entryTabScroll.get(state.target.id)??{};
-      scrolls[state.entryEditorTab??'basic']=body?.scrollTop??0;
-      this.documentSession.entryTabScroll.set(state.target.id,scrolls);
-      state.entryEditorTab=entryTab as NonNullable<StoryEditorState['entryEditorTab']>;
-      this.documentSession.entryTabs.set(state.target.id,state.entryEditorTab);
-      this.documentSession.pendingEntryScroll=scrolls[state.entryEditorTab]??0;
+    if (entryTab && ['basic','rewards','gates','organize'].includes(entryTab) && state.target?.kind==='entry') {
+      this.selectEntryTab(state,entryTab as NonNullable<StoryEditorState['entryEditorTab']>);
     } else if (inspectorTab && ['overview','relations','flags','tools'].includes(inspectorTab)) {
       if (state === this.state) this.documentSession.rememberInspectorScroll();
       state.inspectorView = 'story';
@@ -376,6 +397,20 @@ export class StoryEditorController {
       if (state === this.state) this.documentSession.restoreInspectorScroll();
     } else return false;
     return true;
+  }
+
+  private selectEntryTab(state: StoryEditorState, tab: NonNullable<StoryEditorState['entryEditorTab']>) {
+    if (state.target?.kind !== 'entry' || !['basic','rewards','gates','organize'].includes(tab)) return;
+    const body = this.ctrl.root.querySelector<HTMLElement>('.story-editor-center .neo-story') ?? this.ctrl.root.querySelector<HTMLElement>('.story-editor-center .workspace-column__body');
+    const key=state===this.state?state.target.id:`${state.target.id}:history`;
+    const scrolls=this.documentSession.entryTabScroll.get(key)??{};
+    if (state.entryEditorTab!==tab) this.closeEditorDialog();
+    scrolls[state.entryEditorTab??'basic']=body?.scrollTop??0;
+    this.documentSession.entryTabScroll.set(key,scrolls);
+    state.entryEditorTab=tab;
+    if (state===this.state) this.documentSession.entryTabs.set(state.target.id,tab);
+    this.documentSession.pendingEntryScroll=scrolls[tab]??0;
+    this.requestRefresh();
   }
 
   private handleSceneCard(root: HTMLElement, event: MouseEvent): void {
@@ -487,6 +522,168 @@ export class StoryEditorController {
     return true;
   }
 
+  private neoActions(): Omit<NeoActions, 'select'> {
+    const working = !!this.documentSession.workingTargetSource();
+    const allowed = () => editorLayout.state.neo && this.isOpen() && !this.state.storageBlocked
+      && (working ? !!this.documentSession.readWorkingTarget() : !!currentAuthoringDraft(this.state) && !this.writeBlocked && !this.state.readOnlyReason);
+    return {
+      writable: allowed(),
+      naviModal: this.ctrl.modal,
+      entryReference: (field, values) => {
+        if (!allowed()) return false;
+        const target=this.documentSession.readWorkingTarget();
+        if (target?.kind!=='entry'||target.row.id!==field.owner||target.copy.recordId!==field.scope) return false;
+        try {
+          if (!this.entryActions.applyNavi(target,field,values)) return false;
+          this.requestRefresh();
+          return true;
+        } catch(error) {
+          this.ctrl.toast.show(error instanceof Error?error.message:String(error),'error');
+          return false;
+        }
+      },
+      nodeType: (id, type) => {
+        if (!allowed() || this.state.selectedNodeId !== id || this.state.inspectorView !== 'node') return;
+        if (working) {
+          if (!this.mutateWorkingNode((draft, node) => switchWorkingNodeType(draft, node, type),
+            node => node.type !== type, { nodeId: id })) return;
+        } else {
+          const draft = currentDraft(this.state);
+          if (!draft || !selectNodeType(draft, id, type)) return;
+          this.documentSession.persist();
+        }
+        this.state.nodeDesignerTab = 'basic';
+        this.requestRefresh();
+      },
+      sendText: () => {
+        if (!allowed()) return false;
+        const input = composer(this.state);
+        const senders = this.currentSenders();
+        if (!input.text.trim() || !senders.some(sender => sender.id === input.sender)) return false;
+        if (working) {
+          const insertion = this.newStoryInsertion('talklet', input.sender, input.text);
+          if (!this.commitWorkingNodeInsertion(this.state.insertionBeforeNodeId, insertion)) return false;
+          input.text = '';
+        } else {
+          const node = appendNode(this.state, 'text', senders);
+          if (!node) return false;
+          this.revealNodeId = node.id;
+          this.state.inspectorView = 'node';
+          this.documentSession.persist();
+        }
+        this.requestRefresh();
+        return true;
+      },
+      rowAction: (id, action) => { if (allowed()) this.neoRowAction(id, action); },
+      move: (id, before) => { if (allowed()) this.neoMoveNode(id, before); },
+      navigate: (location, rendered) => this.neoNavigate(location,rendered ?? this.state),
+      renameFlag:(name,kind,scope)=>{if(allowed())this.neoRenameFlag(name,kind,scope);},
+      editCast: key => { if (allowed()) this.openCast(key); },
+      renameNode: id => {
+        if (allowed() && id === this.state.selectedNodeId) this.openNodeIdPrompt(id, id);
+      },
+      write: (id, key, value, reference) => {
+        if (!allowed() || this.state.selectedNodeId !== id || this.state.inspectorView !== 'node') return;
+        const senders = key === 'sender' ? this.currentSenders() : [];
+        let result: StoryDraftNode | undefined;
+        const apply = (draft: StoryDraft, node: StoryDraftNode, state: StoryEditorState) => {
+          if (!applyNeoField(draft, node, state, senders, key, value, reference)) return false;
+          result = draft.document.nodes.find(row => row.id === id);
+          return true;
+        };
+        if (working) {
+          if (!this.mutateWorkingNode(apply, () => true, { nodeId: id, fileOnly: false })) return;
+        } else {
+          const draft = currentDraft(this.state), node = currentNode(this.state);
+          if (!draft || !node || !apply(draft, node, this.state)) return;
+          if (!this.documentSession.persist()) this.requestRefresh();
+        }
+        if (reference || ['sender', 'interaction', 'action', 'layout', 'reset', 'overlay', 'presentation', 'entryType', 'localOp', 'localType'].includes(key)) this.requestRefresh();
+        return result;
+      },
+    };
+  }
+
+  private neoNavigate(location:NeoLocation,rendered:StoryEditorState) {
+    if(!this.isOpen()||!editorLayout.state.neo)return;
+    if('entity' in location){
+      const {recordId,table,id}=location.entity;
+      if(!this.ctrl.openAuthorDeclaration(recordId,table,id,undefined,true))this.ctrl.toast.show('当前来源未找到目标。','error');
+      return;
+    }
+    const {target,nodeId,optionId}=location;let {path}=location;
+    const resolution=rendered.authorRelations?.resolve(target);
+    if(rendered.authorRelations&&(!resolution?.target||!resolution.definition||target.recordId&&resolution.target.recordId!==target.recordId)) {
+      this.ctrl.toast.show('引用来源已变化或不唯一。','error');return;
+    }
+    const exact=resolution?.target??target;
+    const own=rendered.target && rendered.target.kind===exact.kind && rendered.target.id===exact.id
+      && (!exact.recordId || (rendered.sourceSelection?.slice(5)===exact.recordId || rendered.target.recordId===exact.recordId));
+    if(!own){
+      const opened=exact.recordId?this.ctrl.openAuthorDeclaration(exact.recordId,exact.kind==='story'?'stories':exact.table??'storyEntries',exact.id,undefined,true)
+        :this.navigateToTarget(exact);
+      if(!opened)return;
+      const historical=this.projectionSession.historicalBrowse?.state;
+      rendered=historical?.target?.id===exact.id&&historical.target.kind===exact.kind?historical:this.state;
+    }
+    if(rendered.target?.kind!==exact.kind||rendered.target.id!==exact.id)return;
+    if(exact.kind==='story'&&nodeId){
+      const doc=resolution?.definition;
+      const node=doc&&'nodes' in doc ? doc.nodes.find(row=>row.id===nodeId) : (this.workingCanvasDocument()??currentDraft(this.state)?.document)?.nodes.find(row=>row.id===nodeId);
+      if(!node){this.ctrl.toast.show('引用位置已变化。','error');return;}
+      if(optionId&&path){
+        const options=node.type==='click'&&node.interaction.kind==='choice'?node.interaction.options:[];
+        const index=options.findIndex(option=>option.id===optionId);
+        if(index<0||options.filter(option=>option.id===optionId).length!==1){this.ctrl.toast.show('选项位置已变化。','error');return;}
+        path=path.replace(/\.interaction\.options\[\d+\]/,'.interaction.options['+index+']');
+      }
+      rendered.nodeDesignerTab='basic';rendered.selectedNodeId=nodeId;rendered.inspectorView='node';this.revealNodeId=nodeId;
+      if(path){const key=neoFieldKeyForPath(node,path);this.pendingFocus=key?'neo-field:'+key:'neo-use:'+JSON.stringify({nodeId,path});}
+    }else if(exact.kind==='entry'&&path){
+      const field=path.match(/^\$\.([^.[\]]+)/)?.[1];
+      if(field) {
+        rendered.entryEditorTab= /reward|reaction/i.test(field)?'rewards':/condition|block|reveal|followUp/i.test(field)?'gates':'basic';
+        this.pendingFocus='neo-entry:'+field;
+      }
+    }
+    this.requestRefresh();
+  }
+
+  private neoRenameFlag(name:string,kind:'local'|'global',scope:string) {
+    const base=currentDraft(this.state), working=this.documentSession.readWorkingTarget();
+    if(!base||this.state.authorRelations?.issue)return this.ctrl.toast.show('当前分析不完整，请先核对来源。','error');
+    const catalog=()=>currentRelatedFlagCatalog(this.editorContext(),this.state);
+    const guard=this.documentSession.authorViewGuard();
+    const record=working?.copy.recordId??base.packSource?.packRecordId??base.targetPackId;
+    const uses=()=>storyFlagRenameUses(catalog(),base.document.id,kind,name,scope,record);
+    const returns=()=>kind==='local'&&(uses().locations.some(use=>use.usage==='return')||storyFlagHasReturnContract(storyRelationsForView(this.editorContext(),this.state),storyRelationTarget(this.state,this.state.target!),name));
+    if(returns())return this.ctrl.toast.show('该标记参与入口回传，请核对两端声明后分别调整。','error');
+    if(!uses().locations.length||uses().external.length)return this.ctrl.toast.show('该标记有外部同作用域引用或位置已变化，请逐一核对后再改名。','error');
+    const e=this.editorContext().escapeHtml;
+    const panel=this.ctrl.modal.open({appearance:'editor',title:'更改本篇 Flag 名称',body:`<label>新名称<input data-neo-flag-name autocomplete="off" value="${e(name)}"></label><p role="alert" data-neo-flag-error></p>`,
+      footer:'<button type="button" class="mini-action modal-close">取消</button><button type="button" class="mini-action" data-modal-action="rename-neo-flag">确认</button>',
+      onAction:action=>{
+        if(action!=='rename-neo-flag')return;
+        const error=panel.querySelector<HTMLElement>('[data-neo-flag-error]')!, next=panel.querySelector<HTMLInputElement>('[data-neo-flag-name]')!.value.trim();
+        if(!guard()||!this.isOpen()||currentDraft(this.state)!==base||this.state.authorRelations?.issue||uses().external.length||returns()){error.textContent='来源或引用已变化，请重试。';return;}
+        try{
+          const draft=structuredClone(base);
+          if(working){
+            const current=this.documentSession.readWorkingTarget();
+            if(!current||current.copy!==working.copy||current.hasPending('nodes')){error.textContent='工作文件已变化，请重试。';return;}
+            draft.document=structuredClone(current.row.value) as StoryDraft['document'];draft.editorState=undefined;
+          }
+          const reason=renameStoryCatalogFlag(draft,catalog(),kind,name,scope,next);
+          if(reason){error.textContent=reason;return;}
+          if(working){
+            const saved=this.documentSession.changeWorkingDefinitions(working.copies,working.copy.recordId,working.copy.revision,[{kind:'field',table:'stories',path:working.path,id:working.row.id,pointer:working.row.pointer,field:'nodes',raw:JSON.stringify(draft.document.nodes)}]);
+            void working.copies.flush(saved).catch(cause=>this.ctrl.toast.show('工作文件保存失败：'+String(cause),'error'));
+          }else{Object.assign(base,draft);this.documentSession.persist();}
+          this.ctrl.modal.close();this.requestRefresh();
+        }catch(cause){error.textContent=String(cause);}
+      }});
+    panel.querySelector<HTMLInputElement>('[data-neo-flag-name]')?.focus();
+  }
   private acceptsWorkingInspectorProperty(target:HTMLElement,node:StoryDraftNode):boolean {return acceptsWorkingInspectorProperty(target,node);}
   private mutateWorkingNode(mutate: (draft: StoryDraft, node: StoryDraftNode, state: StoryEditorState) => boolean,
     accepts: (node: StoryDraftNode) => boolean,
@@ -520,14 +717,14 @@ export class StoryEditorController {
     return true;
   }
 
-  private editWorkingNodeOrder(action: 'up' | 'down' | 'delete-node' | { nodeId: string; before: string | null }): boolean {
+  private editWorkingNodeOrder(action: 'up' | 'down' | 'delete-node' | { nodeId: string; before: string | null }, neoNodeId?: string): boolean {
     const source = this.documentSession.workingTargetSource();
     if (source?.kind !== 'story') return false;
     if (this.state.storageBlocked) return true;
     const working = this.documentSession.readWorkingTarget(source);
-    if (!working || working.hasPending('nodes') || action === 'delete-node' && working.hasPending('stages')) return true;
+    if (!working || working.hasPending('nodes')) return true;
     const { copies, copy, path, row } = working;
-    const plan=planWorkingNodeOrder({path,row},this.state.selectedNodeId,action);
+    const plan=planWorkingNodeOrder({path,row},neoNodeId ?? this.state.selectedNodeId,action);
     if(!plan)return true;
     const {changes,nodeId,following}=plan;
     try {
@@ -536,9 +733,13 @@ export class StoryEditorController {
         if (this.state.insertionBeforeNodeId === nodeId) {
           this.state.insertionBeforeNodeId = following;
         }
-        this.state.selectedNodeId = null;
-        this.state.inspectorView = 'story';
-      } else if (typeof action === 'object') {
+        if (!neoNodeId || this.state.selectedNodeId === nodeId) {
+          const previous = Array.isArray(row.value.nodes) ? row.value.nodes[row.value.nodes.findIndex(node => valueAt(node, ['id']) === nodeId) - 1] : undefined;
+          const adjacent = neoNodeId ? following ?? valueAt(previous, ['id']) : null;
+          this.state.selectedNodeId = typeof adjacent === 'string' ? adjacent : null;
+          this.state.inspectorView = this.state.selectedNodeId ? 'node' : 'story';
+        }
+      } else if (typeof action === 'object' && !neoNodeId) {
         this.state.insertionBeforeNodeId = action.before;
         this.state.selectedNodeId = action.nodeId;
         this.state.inspectorView = 'node';
@@ -548,62 +749,80 @@ export class StoryEditorController {
     return true;
   }
 
-  private insertWorkingDialogue(kind: 'talklet' | 'click'): void {
+  private insertWorkingDialogue(kind: 'talklet' | 'click'): void { this.insertWorkingNode(kind); }
+  private insertWorkingAction(kind: 'operation' | 'transfer' | 'moveToArea' | 'moveToCharaspace'): void { this.insertWorkingNode(kind); }
+  private currentSenders() {
     const working = this.documentSession.readWorkingTarget();
-    if (!working || working.kind !== 'story' || this.state.storageBlocked || working.hasPending('nodes') || working.hasPending('stages')) return;
-    const { copy, copies, path, row } = working;
-    const nodes = row.value.nodes;
-    const stages = row.value.stages;
-    if (!Array.isArray(nodes) || !stages || typeof stages !== 'object' || Array.isArray(stages)) return;
-    const before = this.state.insertionBeforeNodeId;
-    const index = before === null ? nodes.length : nodes.findIndex(node => valueAt(node, ['id']) === before);
-    if (index < 0) {
-      this.ctrl.toast.show('插入位置已变化，请重新选择。', 'error');
-      return;
-    }
-    const sender = storySenders(this.editorContext()).find(item => item.id === composer(this.state).sender)
-      ?? { id: 'narrator', label: '旁白' };
-    const suffix = crypto.randomUUID().replace(/-/g, '');
-    const id = `${kind}_${suffix}`;
-    const stageId = `stage_${suffix}`;
-    const node = kind === 'talklet' ? createStoryTalklet(id, stageId, '', sender)
-      : { id, stageId, type: 'click', interaction: { kind: 'button', text: '继续' } };
-    const address = { kind: 'field', table: row.table, path, id: row.id } as const;
-    try {
-      const next = this.documentSession.changeWorkingDefinitions(copies, copy.recordId, copy.revision, [
-        { ...address, field: 'nodes', raw: JSON.stringify([...nodes.slice(0, index), node, ...nodes.slice(index)]) },
-        { ...address, field: 'stages', raw: JSON.stringify({ ...stages, [stageId]: { advance: kind === 'click' ? 'input' : 'auto' } }) },
-      ]);
-      this.state.selectedNodeId = id;
-      this.state.inspectorView = 'node';
-      this.revealNodeId = id;
-      if (this.advanced) this.setWorkspaceView('three');
-      void copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
-    } catch (error) { this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error'); }
+    const document = working?.kind === 'story' ? working.row.value as unknown as StoryDraft['document'] : currentDraft(this.state)?.document;
+    return storySenders(this.editorContext(), document);
   }
-  private insertWorkingAction(kind: 'operation' | 'transfer' | 'moveToArea' | 'moveToCharaspace'): void {
+  private newStoryInsertion(kind: 'talklet' | 'narration' | 'click' | 'choice' | 'operation' | 'transfer' | 'moveToArea' | 'moveToCharaspace', senderId?: string, text = '') {
+    const sender = this.currentSenders().find(item => item.id === (senderId ?? composer(this.state).sender))
+      ?? { id: 'narrator', label: '旁白' };
+    const type = kind === 'talklet' || kind === 'narration' ? 'text' : kind === 'choice' ? 'click' : kind;
+    const id = nextStoryNodeId(currentDraft(this.state), type, this.documentSession.readWorkingTarget()?.row.value.nodes);
+    let node: StoryDraftNode;
+    if (kind === 'talklet' || kind === 'narration') node = createStoryTalklet(id, text, kind === 'narration' ? { id: 'narrator', label: '旁白' } : sender);
+    else if (kind === 'click') node = { id, type: 'click', interaction: { kind: 'button', text: '继续' } };
+    else if (kind === 'choice') node = { id, type: 'click', interaction: { kind: 'choice', options: [{ id: 'option-1', text: '选项一' }, { id: 'option-2', text: '选项二' }] } };
+    else if (kind === 'operation') node = { id, type: kind, action: { kind: 'state', effects: [] } };
+    else if (kind === 'transfer') node = { id, type: kind, transfer: { mode: 'goto', storyId: '' } };
+    else if (kind === 'moveToArea') node = { id, type: kind, areaId: '' };
+    else node = { id, type: kind, characterId: '' };
+    return { node };
+  }
+  private commitWorkingNodeInsertion(before: string | null, insertion: Parameters<typeof planWorkingNodeInsert>[2]): boolean {
     const working = this.documentSession.readWorkingTarget();
-    if (!working || working.kind !== 'story' || this.state.storageBlocked || working.hasPending('nodes')) return;
-    const nodes = working.row.value.nodes;
-    if (!Array.isArray(nodes)) return;
-    const before = this.state.insertionBeforeNodeId;
-    const index = before === null ? nodes.length : nodes.findIndex(node => valueAt(node, ['id']) === before);
-    if (index < 0) { this.ctrl.toast.show('插入位置已变化，请重新选择。', 'error'); return; }
-    const id = `${kind}_${crypto.randomUUID().replace(/-/g, '')}`;
-    const node = kind === 'operation' ? { id, type: kind, action: { kind: 'state', effects: [] } }
-      : kind === 'transfer' ? { id, type: kind, transfer: { mode: 'goto', storyId: '' } }
-        : kind === 'moveToArea' ? { id, type: kind, areaId: '' } : { id, type: kind, characterId: '' };
+    if (!working || working.kind !== 'story' || this.state.storageBlocked) return false;
+    const plan = planWorkingNodeInsert(working, before, insertion);
+    if (!plan) { this.ctrl.toast.show('插入位置或节点已变化，请检查工作文件后重试。', 'error'); return false; }
     try {
-      const next = this.documentSession.changeWorkingDefinitions(working.copies, working.copy.recordId, working.copy.revision, [{ kind: 'field',
-        table: 'stories', path: working.path, id: working.row.id, pointer: working.row.pointer, field: 'nodes',
-        raw: JSON.stringify([...nodes.slice(0, index), node, ...nodes.slice(index)]) }]);
-      this.state.selectedNodeId = id;
-      this.state.inspectorView = 'node';
-      this.revealNodeId = id;
+      const next = this.documentSession.changeWorkingDefinitions(working.copies, working.copy.recordId, working.copy.revision, plan.changes);
+      this.state.nodeDesignerTab = 'basic';
+      this.state.selectedNodeId = plan.node.id; this.state.inspectorView = 'node'; this.revealNodeId = plan.node.id;
       if (this.advanced) this.setWorkspaceView('three');
-      this.requestRefresh();
       void working.copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
-    } catch (error) { this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error'); }
+      this.requestRefresh();
+      return true;
+    } catch (error) { this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error'); return false; }
+  }
+  private insertWorkingNode(kind: Parameters<StoryEditorController['newStoryInsertion']>[0], senderId?: string) {
+    return this.commitWorkingNodeInsertion(this.state.insertionBeforeNodeId, this.newStoryInsertion(kind, senderId));
+  }
+  private neoRowAction(id: string, action: NeoRowAction) {
+    const working = this.documentSession.workingTargetSource(), draft = currentDraft(this.state);
+    const nodes = working ? this.workingCanvasDocument()?.nodes : draft?.document.nodes;
+    if (!nodes || nodes.filter(node => node.id === id).length !== 1) return;
+    const at = nodes.findIndex(node => node.id === id), before = nodes[at + 1]?.id ?? null;
+    const selected = this.state.selectedNodeId;
+    if (working) {
+      if (action === 'copy') this.commitWorkingNodeInsertion(before, { copyId: id });
+      else this.editWorkingNodeOrder(action === 'delete' ? 'delete-node' : action, id);
+    } else if (draft) {
+      if (action === 'copy') {
+        const clipboard = copyStoryNode(draft, id);
+        const added = clipboard && pasteStoryNode(this.state, clipboard, before);
+        if (added) { this.state.inspectorView = 'node'; this.revealNodeId = added.id; }
+      } else {
+        this.state.selectedNodeId = id;
+        if (action === 'delete') {
+          deleteNode(this.state);
+          this.state.selectedNodeId = selected === id ? before ?? nodes[at - 1]?.id ?? null : selected;
+          this.state.inspectorView = this.state.selectedNodeId ? 'node' : 'story';
+        } else { moveNode(this.state, action === 'up' ? -1 : 1); this.state.selectedNodeId = selected; }
+      }
+      this.documentSession.persist();
+    }
+    this.requestRefresh();
+  }
+  private neoMoveNode(id: string, before: string | null) {
+    if (this.documentSession.workingTargetSource()) this.editWorkingNodeOrder({ nodeId: id, before }, id);
+    else {
+      const selected = this.state.selectedNodeId;
+      if (!moveNodeToInsertionPoint(this.state, id, before)) return;
+      this.state.selectedNodeId = selected; this.documentSession.persist();
+    }
+    this.requestRefresh();
   }
   workspaceBack(): void {
     if (this.previewSession.active) { this.closeAuthoringPreview(); this.requestRefresh(); }
@@ -1111,14 +1330,13 @@ export class StoryEditorController {
     }
     if(this.flagInspector.hasReveal)this.revealInspectorFlag();
     if (this.documentSession.pendingEntryScroll !== undefined) {
-      const body = this.ctrl.root.querySelector<HTMLElement>('.story-editor-center .workspace-column__body');
-      if (body) body.scrollTop = this.documentSession.pendingEntryScroll;
+      this.setEditorScroll('center',this.documentSession.pendingEntryScroll);
       this.documentSession.pendingEntryScroll = undefined;
     }
     if (this.revealNodeId) {
       const nodeId = this.revealNodeId;
       const body = this.ctrl.root.querySelector<HTMLElement>('.story-editor-center .workspace-column__body');
-      const node = [...(body?.querySelectorAll<HTMLElement>('[data-editor-node]') ?? [])].find(item => item.dataset.editorNode === nodeId);
+      const node = [...(body?.querySelectorAll<HTMLElement>('[data-editor-node], [data-neo-node]') ?? [])].find(item => (item.dataset.editorNode ?? item.dataset.neoNode) === nodeId);
       if (node?.scrollIntoView) node.scrollIntoView({ block: 'nearest' });
       this.revealNodeId = null;
     }
@@ -1147,6 +1365,14 @@ export class StoryEditorController {
     return true;
   }
   private focusIssueField(raw: string | null): void {
+    if(raw?.startsWith('neo-field:')){
+      const key=raw.slice(10),field=[...this.ctrl.root.querySelectorAll<HTMLElement>('[data-neo-field]')].find(item=>item.dataset.neoField===key);
+      field?.focus({preventScroll:true});return;
+    }
+    if(raw?.startsWith('neo-entry:')){
+      const key=raw.slice(10),field=[...this.ctrl.root.querySelectorAll<HTMLElement>('[data-working-entry-field],[data-neo-entry-path]')].find(item=>item.dataset.workingEntryField===key||item.dataset.neoEntryPath===key);
+      field?.focus({preventScroll:true});return;
+    }
     if (!raw) { this.ctrl.root.querySelector<HTMLElement>('[data-story-node-type]')?.focus({ preventScroll: true }); return; }
     for (const control of this.ctrl.root.querySelectorAll<HTMLElement>('[data-story-property-path]')) {
       if (control.dataset.storyPropertyPath === raw) { control.focus({ preventScroll: true }); return; }
@@ -1160,8 +1386,8 @@ export class StoryEditorController {
     }
   }
   private changeExplorerControl(control: string, value: string): boolean {
-    if (control === 'view' && (value === 'directory' || value === 'senders')) {
-      this.explorerState.auxiliaryTool = value === 'senders' ? 'senders' : undefined;
+    if (control === 'view' && (value === 'directory' || value === 'senders' || value === 'cast')) {
+      this.explorerState.auxiliaryTool = value === 'directory' ? undefined : value;
       this.clearExplorerReveal();
       return true;
     }
@@ -1313,29 +1539,135 @@ export class StoryEditorController {
     if (!suggestion) return;
     this.openNodeIdPrompt(nodeId, suggestion);
   }
-  private openNodeIdPrompt(nodeId: string, initialValue: string): void {
-    const draftId = currentDraft(this.state)?.draftId;
-    if (!draftId) return;
-    const ctx = this.editorContext();
-    const panel = this.ctrl.modal.open({ appearance: 'editor', title: '更改节点 ID', width: 440,
-      body: `<p>建议使用便于辨认的手写 ID。ID 会定位已保存的播放游标；改名后旧游标将从 StoryEntry 重新开始。发布内容后尽量不要再改。</p><label class="editor-author-property">节点 ID<input data-story-generated-node-id value="${ctx.escapeHtml(initialValue)}" autocomplete="off"></label><p class="editor-author-error" data-story-generated-node-id-error hidden></p>`,
-      footer: '<button type="button" class="modal-close">保留当前 ID</button><button type="button" class="primary-button" data-modal-action="rename-story-node-id">更改 ID</button>',
+  private openCast(original: string): void {
+    const base = currentDraft(this.state);
+    const working = this.documentSession.readWorkingTarget();
+    const guard = this.documentSession.authorViewGuard();
+    if (!base || !guard() || working && working.kind !== 'story') return;
+    const doc = working ? working.row.value as unknown as StoryDraft['document'] : base.document;
+    const member = original ? doc.cast?.[original] : undefined;
+    const uses = original ? castUsages(doc, original) : [];
+    const ctx = this.editorContext(), e = ctx.escapeHtml;
+    const sources = storySenders(ctx).filter(item => item.speaker);
+    const input = (key:string, label:string, value = '') => neoLine(ctx, key, label, 'edit',
+      `<input name="${key}" autocomplete="off" value="${e(value)}">`);
+    const panel = openStoryEditorDialog(this.ctrl.modal, {
+      title: original ? '编辑本篇角色' : '添加本篇角色', panelClass: 'story-editor-identity story-id-dialog',
+      body: `<div class="neo-fields">
+        ${input('key','角色 ID',original)}
+        ${neoLine(ctx,'source','来源','edit',`<select name="source"><option value="">独立人物</option>
+          ${member?.source && !sources.some(s => s.speaker === member.source) ? `<option disabled selected>${e(member.source)}</option>` : ''}
+          ${sources.map(s => `<option value="${e(s.speaker!)}"${s.speaker === member?.source ? ' selected' : ''}>${e(s.label)} · ${e(s.speaker!)}</option>`).join('')}</select>`)}
+        ${input('name','名称',member?.name)}${input('avatar','头像',member?.avatar)}
+        ${neoLine(ctx,'concealed','隐藏身份','edit',`<input type="checkbox" name="concealed"${member?.concealed ? ' checked' : ''}>`)}
+      </div><section class="story-id-review"><h3>引用节点</h3><div>${e(uses.join('、') || '暂无引用')}</div><div role="status"></div></section>`,
+      footer: (original ? `<button class="mini-action mini-action--danger" data-modal-action="remove-cast"${uses.length ? ' disabled' : ''}>删除</button>` : '')
+        + '<button class="modal-close">取消</button><button class="primary-button" data-modal-action="save-cast">保存</button>',
       onAction: action => {
-        if (action !== 'rename-story-node-id' || currentDraft(this.state)?.draftId !== draftId) return;
-        const input = panel.querySelector<HTMLInputElement>('[data-story-generated-node-id]');
-        const requested = input?.value.trim() ?? '';
-        if (!renameStoryNodeId(this.state, nodeId, requested)) {
-          const error = panel.querySelector<HTMLElement>('[data-story-generated-node-id-error]');
-          if (error) { error.textContent = '请输入合法且未被使用的节点 ID（字母开头，最多 64 个字母、数字、下划线或连字符）。'; error.hidden = false; }
-          input?.focus();
-          return;
-        }
-        this.state.error = null;
-        this.ctrl.modal.close();
-        this.requestRefresh();
-      } });
-    panel.querySelector<HTMLInputElement>('[data-story-generated-node-id]')?.focus();
+        if (!['save-cast','remove-cast'].includes(action)) return;
+        try {
+          if (!guard() || !this.isOpen() || this.state.storageBlocked || currentDraft(this.state) !== base
+            || (working ? this.documentSession.readWorkingTarget()?.copy !== working.copy || working.hasPending('nodes') || working.hasPending('cast')
+              : this.writeBlocked || this.state.readOnlyReason || this.documentSession.workingTargetSource())) throw new Error('请检查工作文件状态后重新打开。');
+          const field = (name:string) => panel.querySelector<HTMLInputElement>('[name="' + name + '"]')!;
+          const key = field('key').value.trim(), name = field('name').value.trim(), avatar = field('avatar').value.trim();
+          const source = field('source').value, concealed = field('concealed').checked;
+          const remove = action === 'remove-cast';
+          if (!remove && source && !sources.some(s => s.speaker === source)) throw new Error('请重新选择有效来源。');
+          const next = changeCast(doc, original, key, remove ? undefined : {
+            ...(name ? {name} : {}), ...(avatar ? {avatar} : {}), ...(source ? {source} : {}), ...(concealed ? {concealed} : {}),
+          });
+          if (working) {
+            const edits = (['cast','nodes'] as const).filter(field => JSON.stringify(doc[field]) !== JSON.stringify(next[field]))
+              .map(field => ({kind:'field' as const, table:'stories' as const, path:working.path, id:working.row.id, pointer:working.row.pointer, field, raw:JSON.stringify(next[field])}));
+            if (edits.length) {
+              const saved = this.documentSession.changeWorkingDefinitions(working.copies,working.copy.recordId,working.copy.revision,edits);
+              void working.copies.flush(saved).catch(error => this.ctrl.toast.show(String(error),'error'));
+            }
+          }
+          base.document = next;
+          const sender = composer(this.state);
+          if (original && sender.sender === 'cast:' + original) sender.sender = remove ? 'anonymous' : 'cast:' + key;
+          if (!working) { base.dirty = true; this.documentSession.persist(); }
+          this.ctrl.modal.close();
+          this.requestRefresh();
+        } catch (error) { panel.querySelector<HTMLElement>('[role="status"]')!.textContent = error instanceof Error ? error.message : String(error); }
+      },
+    });
   }
+  private openNodeIdPrompt(nodeId: string, initialValue: string): void {
+    const base = currentDraft(this.state);
+    const working = this.documentSession.readWorkingTarget();
+    const guard = this.documentSession.authorViewGuard();
+    if (!base || !guard() || this.state.storageBlocked || (!working && (this.documentSession.workingTargetSource() || this.writeBlocked || this.state.readOnlyReason))) return;
+    const ctx = this.editorContext();
+    const panel = openStoryEditorDialog(this.ctrl.modal, {
+      title: '更改节点 ID', panelClass: 'story-editor-identity story-id-dialog',
+      body: `<div class="neo-fields">
+        ${neoValue(ctx, 'id', '所属 Story ID', base.document.id, 'reference')}
+        ${neoLine(ctx, 'nodeId', '节点 ID', 'edit', `<input data-story-generated-node-id value="${ctx.escapeHtml(initialValue)}" autocomplete="off" spellcheck="false" maxlength="64">`)}
+      </div>
+      <p class="story-id-help">节点 ID 用于定位播放进度。改名后，停在该节点的旧存档可能从剧情入口重新开始。</p>
+      <section class="story-id-review"><h3>引用检查</h3><div role="status" data-story-generated-node-id-error></div></section>`,
+      footer: '<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="rename-story-node-id">确认更改</button>',
+      onAction: action => {
+        if (action !== 'rename-story-node-id' || !validate()) return;
+        const requested = input.value.trim();
+        try {
+          if (!guard() || !this.isOpen() || this.state.storageBlocked || currentDraft(this.state) !== base)
+            throw new Error('当前剧情已变化，请重新打开。');
+          if (working) {
+            if (this.documentSession.readWorkingTarget()?.copy !== working.copy) throw new Error('工作文件已变化，请重新打开。');
+            const plan = planNodeRename(working, base, this.state, nodeId, requested);
+            const saved = this.documentSession.changeWorkingDefinitions(working.copies, working.copy.recordId, working.copy.revision, plan.edits);
+            Object.assign(base, plan.draft);
+            if (this.state.selectedNodeId === nodeId) this.state.selectedNodeId = requested;
+            if (this.state.insertionBeforeNodeId === nodeId) this.state.insertionBeforeNodeId = requested;
+            const editing = this.state.performanceEditing?.[base.draftId];
+            if (editing) this.state.performanceEditing![base.draftId] = editing.map(id => id === nodeId ? requested : id);
+            void working.copies.flush(saved).catch(error => this.ctrl.toast.show('工作文件保存失败：' + String(error), 'error'));
+          } else {
+            if (this.writeBlocked || this.state.readOnlyReason || !renameStoryNodeId(this.state, nodeId, requested))
+              throw new Error('节点不可修改或新 ID 已被占用。');
+            this.documentSession.persist();
+          }
+          this.state.error = null;
+          this.ctrl.modal.close();
+          this.requestRefresh();
+        } catch (error) { block(error instanceof Error ? error.message : String(error)); }
+      }
+    });
+    const input = panel.querySelector<HTMLInputElement>('[data-story-generated-node-id]')!;
+    const status = panel.querySelector<HTMLElement>('[data-story-generated-node-id-error]')!;
+    const confirm = panel.querySelector<HTMLButtonElement>('[data-modal-action="rename-story-node-id"]')!;
+    const block = (message: string) => {
+      status.dataset.state = 'blocked';
+      status.textContent = message;
+      confirm.disabled = true;
+      return false;
+    };
+    let summary = '同步更新当前草稿中的清除节点展示引用。';
+    if (working) {
+      try {
+        const { count } = planNodeRename(working, base, this.state, nodeId, nodeId);
+        summary = `当前编辑副本中找到 ${count} 处清除节点展示引用，将同步更新。其他数据包不变。`;
+      } catch (error) { block(error instanceof Error ? error.message : String(error)); return; }
+    }
+    const validate = () => {
+      const id = input.value.trim();
+      if (!/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(id)) return block('请以英文字母开头，最多 64 个字母、数字、下划线或连字符。');
+      const nodes = working?.row.value.nodes ?? base.document.nodes;
+      if (id !== nodeId && Array.isArray(nodes) && nodes.some(node => node.id === id)) return block('本篇剧情中已有同名节点。');
+      status.dataset.state = 'ready';
+      status.textContent = summary;
+      confirm.disabled = id === nodeId;
+      return !confirm.disabled;
+    };
+    input.addEventListener('input', validate);
+    validate();
+    input.select();
+  }
+
   private revealInspectorFlag():void{this.flagInspector.reveal();}
   private clearFlagTableDrop(row:HTMLElement):void{this.flagInspector.clearFlagTableDrop(row);}
   private openFlagRename(slot:HTMLElement):void{this.flagInspector.openRename(slot);}
@@ -1461,6 +1793,7 @@ export class StoryEditorController {
     const selector = panel === 'left'
       ? '.story-editor-left .editor-explorer-pane:not([hidden]) .editor-directory-scroll-body'
       : `.story-editor-${panel} .workspace-column__body`;
+    if (panel !== 'left' && editorLayout.state.neo) return this.ctrl.root.querySelector<HTMLElement>(selector + ' .neo-story');
     return this.ctrl.root.querySelector<HTMLElement>(selector);
   }
 
@@ -1682,7 +2015,7 @@ export class StoryEditorController {
       : kind === 'entry' || kind === 'activeEntry' || kind === 'passiveEntry'
         ? conditionReferenceChoices(ctx, this.state, kind, []).filter(row => fieldChoices.has(row.value)) : undefined;
     openReferenceNavi(this.ctrl.modal, ctx, field, {
-      storyRows,
+      storyRows, directory:this.projectionSession.naviDirectory(ctx),scope:this.state.target?.recordId,
       close: () => {
         this.selectionNaviOpen = false;
         if (live() && !this.ctrl.workbench.transitionInProgress) {
@@ -1876,6 +2209,33 @@ export class StoryEditorController {
 
   private openCardGradient(trigger: HTMLElement): void {
     const target = this.state.target;
+    if (target?.kind === 'story' && this.documentSession.workingTargetSource()) {
+      const working = this.documentSession.readWorkingTarget();
+      if (!working || working.kind !== 'story' || this.state.storageBlocked || !this.documentSession.authorViewWritable || working.hasPending('cardGradient')) return;
+      const { copy, row, path, copies } = working;
+      const original = isStoryCardGradient(row.value.cardGradient) ? row.value.cardGradient : undefined;
+      const current = this.documentSession.authorViewGuard();
+      this.closeEditorDialog();
+      this.editorDialog = openStoryCardGradientDialog(this.ctrl.modal, this.editorContext(), trigger, target,
+        trigger.querySelector('strong')?.textContent ?? target.id, original, undefined, gradient => {
+          if (current() && trigger.isConnected) trigger.setAttribute('style', storyCardStyle('story', target.id, gradient));
+        }, gradient => {
+          const live = this.documentSession.readWorkingTarget();
+          if (!current() || !this.isOpen() || this.state.storageBlocked || live?.copy !== copy || live.path !== path
+            || live.row.id !== row.id || live.hasPending('cardGradient')) return false;
+          if (gradient?.start === original?.start && gradient?.end === original?.end) return true;
+          try {
+            const next = this.documentSession.changeWorkingDefinitions(copies, copy.recordId, copy.revision, [{
+              kind: 'field', path, table: row.table, id: row.id, pointer: row.pointer, field: 'cardGradient',
+              raw: JSON.stringify(gradient ?? null), unset: !gradient, expected: { original: JSON.stringify(row.value.cardGradient) },
+            }]);
+            void copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
+            this.requestRefresh();
+            return true;
+          } catch { return false; }
+        }, () => { this.editorDialog = undefined; });
+      return;
+    }
     const draft = currentAuthoringDraft(this.state);
     if (!target || !draft || this.writeBlocked || this.state.readOnlyReason) return;
     const { kind, id } = target;
@@ -1902,6 +2262,7 @@ export class StoryEditorController {
         path = [table, index, 'cardGradient'];
       }
       if (!writeStructuredValue(draft, scope, path, gradient, gradient === undefined)) return false;
+      if (editorLayout.state.neo) this.documentSession.persist();
       this.requestRefresh();
       return true;
     }, () => { this.editorDialog = undefined; });
@@ -1916,6 +2277,7 @@ export class StoryEditorController {
     const identity=(working:ReturnType<StoryDocumentSession['readWorkingTarget']>)=>working?{recordId:working.copy.recordId,path:working.path,rowId:working.row.id}:undefined;
     const panel=editChoiceCondition({
       state:this.state,modal:this.ctrl.modal,context:()=>({...this.editorContext(),authoringProjectIndex:this.projectionSession.authoringProjectIndex}),
+      directory:ctx=>this.projectionSession.naviDirectory(ctx),
       writeBlocked:()=>this.writeBlocked,isOpen:()=>this.isOpen(),
       selection:element=>{const working=this.documentSession.readWorkingTarget();return {working:identity(working),fileNode:this.selectedWorkingNode(element,working)};},
       currentWorking:()=>identity(this.documentSession.readWorkingTarget()),
@@ -1985,7 +2347,7 @@ export class StoryEditorController {
     else if (action === 'delete-node') deleteNode(this.state);
     else if (action === 'up' || action === 'down') moveNode(this.state, action === 'up' ? -1 : 1);
     else if (action === 'send' || action === 'click' || action === 'operation' || action === 'transfer' || action === 'moveToArea' || action === 'moveToCharaspace') {
-      const added = appendNode(this.state, action === 'send' ? 'text' : action, storySenders(this.editorContext()));
+      const added = appendNode(this.state, action === 'send' ? 'text' : action, this.currentSenders());
       if (added) { this.state.inspectorView = 'node'; this.revealNodeId = added.id; }
     } else if (action === 'delete-draft') this.confirmDelete();
   }

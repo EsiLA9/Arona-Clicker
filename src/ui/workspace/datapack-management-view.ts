@@ -55,7 +55,7 @@ export function createDatapackManagementView(ctx: UIContext, workspace?: Datapac
   const related = selected ? view.entries.filter(entry => entry.modName === selected.modName && entry.id !== selected.id) : [];
   const conflict = related.find(entry => isEnabled(entry.id));
   const metadataEdit = recordId ? workspace?.metadataEdits?.get(recordId) : undefined;
-  const metadata = selected && recordId && editing && host.packEditing?.canReviseMetadata && !selected.sourcePath
+  const metadata = selected && recordId && editing && !selected.capabilities?.metadataReadOnlyReason && host.packEditing?.canReviseMetadata && !selected.sourcePath
     && selected.sourceKind !== 'bundle' && selected.sourceKind !== 'builtin'
     ? { recordId, displayName: metadataEdit?.displayName ?? selected.name, author: metadataEdit?.author ?? selected.author ?? '' }
     : null;
@@ -72,7 +72,7 @@ export function createDatapackManagementView(ctx: UIContext, workspace?: Datapac
         { action: 'export-editing', label: '导出可编辑归档', group: 'content' },
         { action: 'export-runtime', label: '导出运行 ZIP', group: 'content' });
     } else actions.push({ action: 'create-editing', label: '复制为新编辑态', group: 'content' });
-    if (!capabilities.required && capabilities.removable && !selected.enabled) {
+    if (capabilities.removable && !selected.enabled && !isEnabled(selected.id)) {
       actions.push({ action: 'remove', label: '从包库移除', group: 'configuration' });
     }
   }

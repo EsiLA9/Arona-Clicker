@@ -53,8 +53,8 @@ function gate() {
 function story(i: number, text = 'a') {
   return {
     id: 'bench:story:s' + i, name: 'Story ' + i, startContext: { type: 'area', areaId: baseArea },
-    stages: { page: { advance: 'auto' } },
-    nodes: [{ id: 'line', type: 'talklet', stageId: 'page', content: { kind: 'narration', text } }],
+
+    nodes: [{ id: 'line', type: 'talklet', content: { kind: 'narration', text } }],
   } satisfies StoryDef;
 }
 

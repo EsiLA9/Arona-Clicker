@@ -162,6 +162,11 @@ export function createRegistryTableSteps(data: RegistryTables, indexes: WorldInd
         clear: () => data._characters.clear(),
       },
       {
+        table: 'npcs',
+        merge: dp => { for (const npc of dp.npcs ?? []) data._npcs.set(npc.id, npc); },
+        clear: () => data._npcs.clear(),
+      },
+      {
         table: 'characterVariants',
         merge: dp => {
           if (dp.characterVariants) for (const v of dp.characterVariants) {

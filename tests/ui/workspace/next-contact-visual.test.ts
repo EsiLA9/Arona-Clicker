@@ -14,7 +14,7 @@ import {checked} from '../../../src/engine/theme-next/types';
 import type {ThemeDef} from '../../../src/engine/types/theme';
 import {zipPathOf,isZipPicSrc} from '../../../src/data-services/contracts/pic';
 
-const a='TestContactAvatar',b='TestContactColor',hidden='TestContactHidden',pic='base:avatar(pic):hoshino';
+const a='base:variant:test_contact_avatar',b='base:variant:test_contact_color',hidden='base:variant:test_contact_hidden',pic='base:avatar(pic):hoshino';
 const left='contact-avatar:'+a,right='contact-summary-avatar:'+a;
 const owner=(id:string)=>({kind:'variant' as const,id,hostId:'card'});
 const theme=(hex:string):ThemeDef=>({roleColors:{primary:{kind:'literal',hex}}});
@@ -23,7 +23,7 @@ const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
 function fixture(itemIcon=false){
   const game=new GameInstance(),pack=structuredClone(defaultDatapack);
   if(itemIcon)pack.items.find(item=>item.id==='base:item:field_note')!.icon=pic;
-  const template=pack.characterVariants!.find(v=>v.id==='Hoshino')!;
+  const template=pack.characterVariants!.find(v=>v.id==="base:variant:hoshino")!;
   for(const [id,hex,group] of [[a,'#b52840',undefined],[b,'#198041','base:colorgroup:shiroko-duotone'],[hidden,'#6a31a8',undefined]] as const){
     const variant={...structuredClone(template),id,name:id,displayName:id,isDefault:false,avatar:pic,colorGroupId:group,theme:theme(hex),
       presentation:{default:{name:id,description:'test',theme:theme(hex)}}};

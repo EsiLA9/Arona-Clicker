@@ -24,15 +24,15 @@ afterEach(()=>{for(const game of games.splice(0))game.dispose();});
 function fresh(): GameInstance {
 
   const pack = structuredClone(defaultDatapack);
-  pack.stories!.push({ id: rootId, name: 'Two insertions', startContext: area, stages: { one: { advance: 'input' } },
+  pack.stories!.push({ id: rootId, name: 'Two insertions', startContext: area,
     nodes: [
-      { type: 'talklet', id: 'begin', stageId: 'one', content: { kind: 'narration', text: 'Before asking for the count.' } },
+      { type: 'talklet', id: 'begin', content: { kind: 'narration', text: 'Before asking for the count.' } },
       { type: 'transfer', id: 'first', transfer: { mode: 'insert', storyId: sideId } },
       { type: 'transfer', id: 'second', transfer: { mode: 'insert', storyId: sideId } },
-      { type: 'talklet', id: 'after', stageId: 'one', content: { kind: 'narration', text: 'Both interruptions are finished.' } },
+      { type: 'talklet', id: 'after', content: { kind: 'narration', text: 'Both interruptions are finished.' } },
     ] },
-  { id: sideId, name: 'Single pressure gate', startContext: area, stages: { one: { advance: 'input' } }, nodes: [
-    { type: 'click', id: nodeId, stageId: 'one', interaction: { kind: 'button', text: 'Work', press: { base, rand } } },
+  { id: sideId, name: 'Single pressure gate', startContext: area, nodes: [
+    { type: 'click', id: nodeId, interaction: { kind: 'button', text: 'Work', press: { base, rand } } },
   ] });
   pack.activeStories!.push({ id: entryId, storyId: rootId, availableInits: [], activation: { kind: 'active' },
     triggerCondition: and(), replayable: true });
@@ -53,14 +53,14 @@ function nestedGame(){
     const data = structuredClone(defaultDatapack);
     (data.resourceDefinitions ??= []).push(...[P_REWARD, C_REWARD].map(resourceId => ({ resourceId, label: resourceId })));
     const room = {type:'area',areaId:'base:area:schale_main'} as const;
-    data.stories!.push({id:ROOT,name:'Parent',startContext:room,stages:{one:{advance:'input'}},nodes:[
-      {type:'click',id:'invite',stageId:'one',interaction:{kind:'entryCard',card:{
+    data.stories!.push({id:ROOT,name:'Parent',startContext:room,nodes:[
+      {type:'click',id:'invite',interaction:{kind:'entryCard',card:{
         request:{entryId:C,entryType:'active',owner:null,intent:'card'},continuation:{returnFlags:['childDone']},
       }}},
-      {type:'talklet',id:'from-child',stageId:'one',requiresFlag:'childDone',content:{kind:'narration',text:'The child returned.'}},
-    ]},{id:CHILD,name:'Child',startContext:room,stages:{one:{advance:'input'}},nodes:[
+      {type:'talklet',id:'from-child',requiresFlag:'childDone',content:{kind:'narration',text:'The child returned.'}},
+    ]},{id:CHILD,name:'Child',startContext:room,nodes:[
       {type:'operation',id:'set-child',action:{kind:'localFlag',op:'set',name:'childDone',value:true}},
-      {type:'talklet',id:'child-ending',stageId:'one',content:{kind:'narration',text:'The child reached its ending.'}},
+      {type:'talklet',id:'child-ending',content:{kind:'narration',text:'The child reached its ending.'}},
     ]});
     for (const [id,storyId,target,value] of [[P,ROOT,P_REWARD,7],[C,CHILD,C_REWARD,3]] as const) {
       data.activeStories!.push({id,storyId,availableInits:[world],activation:{kind:'active'},triggerCondition:and(),
@@ -76,10 +76,10 @@ function choiceGame(){
 const choiceData=structuredClone(defaultDatapack);
 const choiceStory='test:story:0945-choice', choiceEntry='test:activestory:0945-choice', reward='test:resource:0945-choice';
 (choiceData.resourceDefinitions??=[]).push({resourceId:reward,label:'Choice reward'});
-choiceData.stories!.push({id:choiceStory,name:'Choice fixture',startContext:area,stages:{one:{advance:'input'}},nodes:[
- {type:'click',id:'choice-wait',stageId:'one',interaction:{kind:'choice',options:[{id:'left',text:'Left',marks:['left']},{id:'right',text:'Right',marks:['right']}]}},
- {type:'talklet',id:'left-result',stageId:'one',requiresFlag:'left',content:{kind:'narration',text:'The left branch.'}},
- {type:'talklet',id:'right-result',stageId:'one',requiresFlag:'right',content:{kind:'narration',text:'The right branch.'}},
+choiceData.stories!.push({id:choiceStory,name:'Choice fixture',startContext:area,nodes:[
+ {type:'click',id:'choice-wait',interaction:{kind:'choice',options:[{id:'left',text:'Left',marks:['left']},{id:'right',text:'Right',marks:['right']}]}},
+ {type:'talklet',id:'left-result',requiresFlag:'left',content:{kind:'narration',text:'The left branch.'}},
+ {type:'talklet',id:'right-result',requiresFlag:'right',content:{kind:'narration',text:'The right branch.'}},
 ]});
 choiceData.activeStories!.push({id:choiceEntry,storyId:choiceStory,availableInits:[],activation:{kind:'active'},triggerCondition:and(),replayable:true,completionReward:{first:[{op:'addResource',target:reward,value:3}]}});
 

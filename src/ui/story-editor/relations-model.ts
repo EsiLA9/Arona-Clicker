@@ -2,6 +2,7 @@ import type { UIContext } from '../runtime/context';
 import type { StoryDef } from '../../data-services/contracts/story';
 import type { StoryEntryDef } from '../../data-services/contracts/story-entry';
 import { collectDefinitionReferences } from '../../data-services/registry/runtime-content-reference-rules';
+import { isFrozenDocument } from '../../data-services/datapack/source-snapshot';
 import { storyEntries, type StoryDraftDocument, type StoryEditorState, type StoryEditorTarget } from './model';
 
 export interface StoryCall {
@@ -42,6 +43,13 @@ export function buildStoryRelations(state: StoryEditorState, sourceStories: Read
   );
 }
 
+const declaredReferences = new WeakMap<object,ReturnType<typeof collectDefinitionReferences>>();
+function storyReferences(definitionKind:'stories'|'storyEntries',value:StoryDef|StoryDraftDocument|StoryEntryDef) {
+  if(!isFrozenDocument(value))return collectDefinitionReferences({definitionKind,fullId:value.id},value,[]);
+  let refs=declaredReferences.get(value);
+  if(!refs){refs=collectDefinitionReferences({definitionKind,fullId:value.id},value,[]);declaredReferences.set(value,refs);}
+  return refs;
+}
 export function collectStoryRelations(
   storyRows: readonly (readonly [StoryEditorTarget, StoryDef | StoryDraftDocument])[],
   entryRows: readonly (readonly [StoryEditorTarget, StoryEntryDef])[],
@@ -51,7 +59,7 @@ export function collectStoryRelations(
   const entries = new Map(entryRows.map(([target, entry]) => [target.recordId ? key(target) : target.id, entry]));
   const calls: StoryCall[] = [];
   for (const [from, story] of storyRows) {
-    for (const ref of collectDefinitionReferences({ definitionKind: 'stories', fullId: story.id }, story, [])) {
+    for (const ref of storyReferences('stories',story)) {
       if (ref.scope !== 'global' || ref.confidence !== 'declared') continue;
       const kind = ref.path.endsWith('.transfer.storyId') ? 'story' : ref.path.endsWith('.request.entryId') ? 'entry' : undefined;
       if (!kind) continue;
@@ -61,7 +69,7 @@ export function collectStoryRelations(
     }
   }
   for (const [from, entry] of entryRows) {
-    for (const ref of collectDefinitionReferences({ definitionKind: 'storyEntries', fullId: entry.id }, entry, [])) {
+    for (const ref of storyReferences('storyEntries',entry)) {
       if (ref.scope !== 'global' || ref.confidence !== 'declared') continue;
       const kind = ref.path === '$.storyId' ? 'story'
         : ref.targetKinds?.some(kind => kind === 'activeStories' || kind === 'passiveStories') ? 'entry' : undefined;
@@ -123,7 +131,7 @@ export function storyTransferContext(relations: StoryRelations, start: string | 
 }
 
 /** All declared branches are possible; the visited set bounds cycles and deduplicates targets. */
-export function potentialStoryCalls(relations: StoryRelations, start: StoryEditorTarget): readonly StoryCall[] {
+export function potentialStoryCalls(relations: StoryRelations, start: StoryEditorTarget, allLocations = false): readonly StoryCall[] {
   const outgoing = new Map<string, StoryCall[]>();
   for (const call of relations.calls) {
     const source = key(call.from);
@@ -133,8 +141,9 @@ export function potentialStoryCalls(relations: StoryRelations, start: StoryEdito
   const pending = [start], visited = new Set([key(start)]), result: StoryCall[] = [];
   for (let index = 0; index < pending.length; index++) {
     for (const call of outgoing.get(key(pending[index])) ?? []) {
+      if (allLocations) result.push(call);
       if (visited.has(key(call.to))) continue;
-      visited.add(key(call.to)); result.push(call); pending.push(call.to);
+      visited.add(key(call.to)); if (!allLocations) result.push(call); pending.push(call.to);
     }
   }
   return result;

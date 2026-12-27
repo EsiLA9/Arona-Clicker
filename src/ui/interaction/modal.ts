@@ -37,6 +37,7 @@ export interface ModalOptions {
   panelClass?: string;
   /** 编辑器工作台外观；普通游戏弹窗保持默认样式。 */
   appearance?: 'editor';
+  overlayScrollbar?: boolean;
   /** 是否可关闭（Esc + 遮罩点击）。默认 true。 */
   dismissable?: boolean;
   /** Supply a replacement trigger if the original is reconstructed on close. */
@@ -63,7 +64,7 @@ function isGameModal(opts: ModalOptions): boolean {
     && (!opts.panelClass || opts.panelClass === 'next-spot-payment');
 }
 function usesModalScrollbar(opts: ModalOptions): boolean {
-  return isGameModal(opts) || !opts.panelClass && opts.appearance !== 'editor';
+  return opts.overlayScrollbar || isGameModal(opts) || !opts.panelClass && opts.appearance !== 'editor';
 }
 
 /** 渲染弹窗骨架（供复用/测试）。 */
@@ -83,14 +84,14 @@ export function renderModalShell(opts: ModalOptions): string {
   const headClass = opts.panelClass === 'user-theme-modal' ? ' modal-head-user-theme' : '';
   // Bespoke editor dialogs own their internal panes; ordinary dialogs share the floating bar.
   const body = usesModalScrollbar(opts)
-    ? renderOverlayViewport('modal-body','',opts.body)
+    ? renderOverlayViewport('modal-body' + editorBodyClass,'',opts.body)
     : `<div class="modal-body${editorBodyClass}">${opts.body}</div>`;
   return `
     <div class="modal-overlay${overlayClass}${editorOverlayClass}${game ? ' game-modal-overlay' : ''}" ${dismissable ? 'data-modal-overlay' : ''}>
       <section class="modal-panel${editorClass}${gameClass}${panelClass}" role="dialog" aria-modal="true" tabindex="-1"${title ? ` aria-label="${title}"` : ''}${width}>
         <header class="modal-head${headClass}${editorHeadClass}" ${opts.panelClass === 'user-theme-modal' ? 'data-user-theme-drag' : ''}>
           <span class="eyebrow">${title}</span>
-          <button class="modal-close icon-button${opts.appearance === 'editor' ? ' editor-modal-close' : ''}" aria-label="关闭" title="关闭">${game ? '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>' : '×'}</button>
+          <button class="modal-close icon-button${opts.appearance === 'editor' ? ' editor-modal-close' : ''}" aria-label="关闭" title="关闭">${game || opts.overlayScrollbar ? '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>' : '×'}</button>
         </header>
         ${body}
         ${opts.footer ? `<footer class="modal-foot${editorFootClass}">${opts.footer}</footer>` : ''}

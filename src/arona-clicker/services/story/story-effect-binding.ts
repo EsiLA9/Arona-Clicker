@@ -32,7 +32,7 @@ export function storyEffectBinding(entry: StoryEntryDef, documents: ReadonlyMap<
     const doc = documents.get(id);
     const winner = source('stories', id);
     if (!doc || !winner || doc.id !== id) return;
-    const { name, publicDescription, cardGradient, initId, hierarchyString, directoryId, stages, ...documentRules } = doc;
+    const { name, publicDescription, cardGradient, initId, hierarchyString, directoryId, ...documentRules } = doc;
     found.set(id, { origin: winner, value: documentRules });
     for (const node of doc.nodes) if (node.type === 'transfer') pending.push(node.transfer.storyId);
   }

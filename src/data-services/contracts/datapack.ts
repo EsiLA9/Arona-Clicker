@@ -105,6 +105,10 @@ export interface Datapack {
   achievements?: AchievementDef[];
   funcletDefs: FuncletDef[];
   characters: CharacterData[];
+  /** 公共演出人物
+   * @label 公共人物
+   */
+  npcs?: NpcDef[];
   /**
    * 角色差分（变体）表
    * @label 角色差分
@@ -195,4 +199,10 @@ export interface Datapack {
    * 运行时 PlayerState.extras 构成三层合并视图（见 docs/13 §5.3）。
    */
   extras?: Record<string, ExtraValue>;
+}
+
+export interface NpcDef {
+  id: string;
+  name: string;
+  avatar?: string;
 }

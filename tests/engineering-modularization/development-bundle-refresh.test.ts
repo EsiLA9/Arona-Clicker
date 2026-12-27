@@ -32,6 +32,23 @@ function setup(){
   };
 }
 type App=Awaited<ReturnType<ReturnType<typeof setup>>>;
+it('uses bundled defaults once when the first selection contains obsolete Story data',async()=>{
+  const app=await setup()();
+  const base=app.library.getPack(baseId)!;
+  const id='base@obsolete';
+  const datapack=structuredClone(base.datapack);
+  Object.assign(datapack.stories![0].nodes[0],{stageId:'old'});
+  app.library.savePack({...base,id,packRecordId:id,sourceKind:'editing',contentDigest:undefined,
+    manifest:{...base.manifest,version:'obsolete'},datapack:{...datapack,version:'obsolete'}});
+  const draft=app.library.configuration();
+  const selected={...draft,enabledIds:draft.enabledIds.map(key=>key===baseId?id:key)};
+  await app.library.acceptPreparedConfiguration(selected,app.library.recordsForConfiguration(selected));
+  const attempts=vi.spyOn(app.library,'bundledStartupConfiguration');
+  expect(await app.game.bootAdoptedSession()).toBe('new');
+  expect(attempts).toHaveBeenCalledTimes(1);
+  expect(app.library.configuration().enabledIds).toEqual(draft.enabledIds);
+  expect(app.library.getPack(id)).toBeDefined();
+},60000);
 function oldMaps(app:App){
   const base=app.library.getPack(baseId)!;
   const datapack=structuredClone(base.datapack);

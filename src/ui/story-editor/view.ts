@@ -1,3 +1,10 @@
+import { structuredKey } from './authoring-model';
+import { bindNavi } from '../components/shared/navi';
+import { referenceField } from './neo-navi';
+import { bindNeoFields, neoLine, neoValue, renderNeoFields, type NeoActions } from './neo-fields';
+import { bindNeoCollection, neoInsertionPoint, neoRowActions } from './neo-collection';
+import { renderNeoRelations, renderNeoFlagCatalog } from './neo-relations';
+import { bindOverlayScrollbars, renderOverlayViewport } from '../interaction/overlay-scrollbar';
 import type { EditorExplorerNode } from '../workspace/editor-explorer-nodes';
 import type { EditorExplorerDescription } from '../workspace/editor-explorer-column';
 import { editorLayout } from '../workspace/editor-workspace';
@@ -32,6 +39,7 @@ import { storyEditingMods } from './identity';
 import type { EditorWorkbenchBusinessChrome, EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
 import type { StoryEntryDef } from '../../data-services/contracts/story-entry';
 import { currentAuthoringDraft, storyEntries, storyEditorTargetKey, suspendedStoryDraft } from './model';
+import { switchTabs } from '../components/shared/switch-tabs';
 import { renderTabs } from '../components/shared/tabs';
 import { renderAvatarSvg } from '../presentation/avatar-renderer';
 import { composer, currentDraft, currentNode, senderChangeAllowed, senderForNode, type StoryDraft, type StoryDraftNode, type StoryEditorState, type StorySender } from './model';
@@ -41,22 +49,17 @@ import { storyReferenceOptions } from './property-options';
 import { hasStoryNodeOverlay, renderStoryPerformanceEditing, renderStoryNodeProperties } from './property-fields';
 import type { StoryAction, StoryStateAction, StoryNumericValue } from '../../data-services/contracts/story-node-actions';
 
-export function storySenders(ctx: UIContext): StorySender[] {
-  return [{ id: 'narrator', label: '旁白' }, { id: 'teacher', label: '老师', speaker: '老师' },
-    ...storyReferenceOptions(ctx, 'character').filter(option => !option.disabled).map(option => {
-      const label = ctx.game.registry.characters.get(option.value)?.displayName ?? option.label;
-      return { id: `character:${option.value}`, label, speaker: label };
-    })];
-}
+import { storySenders } from './senders';
+export { storySenders };
 const button = (action: string, text: string, disabled = false, danger = false, escapedReason?: string): string =>
   `<button type="button" class="mini-action${danger ? ' mini-action--danger' : ''}" data-editor-action="${action}"${disabled ? ' disabled' : ''}${escapedReason ? ` title="${escapedReason}"` : ''}>${text}</button>`;
 const empty = (text: string): string => `<p class="story-editor-empty" data-editor-key="empty">${text}</p>`;
-function senderAvatar(ctx: UIContext, sender: StorySender): string {
+export function senderAvatar(ctx: UIContext, sender: StorySender): string {
   const fallback = ctx.escapeHtml((sender.label.trim() || '?').slice(0, 1));
-  if (sender.id.startsWith('character:')) {
-    const id = sender.id.slice('character:'.length);
-    const variants = ctx.game.rosterSystem.getAllVariants().filter(variant => variant.proto === id);
-    const variant = variants.find(item => item.isDefault) ?? variants[0];
+  const url = sender.avatar && ctx.game.pics.urlOf(sender.avatar);
+  if (url) return `<span class="story-editor-sender-avatar"><img src="${ctx.escapeHtml(url)}" alt="" onerror="this.nextElementSibling.hidden=false;this.remove()"><span hidden>${fallback}</span></span>`;
+  if (sender.source) {
+    const variant = ctx.game.registry.characterVariants.get(sender.source);
     const group = variant?.colorGroupId ? ctx.game.registry.colorGroups.get(variant.colorGroupId) : undefined;
     const colors = variant?.colorGroupId ? ctx.game.colorEquipmentSystem.avatarColorsForGroup(variant.colorGroupId) : [];
     if (group && colors.length) return `<span class="story-editor-sender-avatar" aria-hidden="true">${renderAvatarSvg(group.compositionType, colors, 36)}</span>`;
@@ -66,7 +69,7 @@ function senderAvatar(ctx: UIContext, sender: StorySender): string {
   return `<span class="story-editor-sender-avatar" aria-hidden="true"><span>${fallback}</span></span>`;
 }
 function senderOptions(ctx: UIContext, state: StoryEditorState, inspector = false): string {
-  const senders = storySenders(ctx);
+  const senders = storySenders(ctx, currentDraft(state)?.document);
   const node = currentNode(state);
   const talklet = inspector && node?.type === 'talklet' ? node : null;
   const value = talklet ? senderForNode(talklet, senders) : composer(state).sender;
@@ -184,7 +187,7 @@ function renderOperationPreview(ctx: UIContext, action: StoryAction | undefined)
   return `<div class="chat-current story-editor-operation-preview">${renderChatEntry(ctx, { kind: 'system', text: operationSummary(ctx, action) })}</div>`;
 }
 
-export function renderEditorNode(ctx: UIContext, state: StoryEditorState, node: StoryDraftNode, workingOrder = false): string {
+function editorNodePreview(ctx: UIContext, state: StoryEditorState, node: StoryDraftNode, compact = false, scope = currentDraft(state)?.document) {
   const draft = currentDraft(state);
   const documentKey = draft?.draftId ?? state.target?.id ?? 'story';
   let body: string;
@@ -196,7 +199,7 @@ export function renderEditorNode(ctx: UIContext, state: StoryEditorState, node: 
       body = '<div class="story-editor-action-node"><span>Talklet</span><strong>未配置正文</strong></div>';
     } else {
       // Drafts may hold an incomplete payload; the preview must not invent data.
-      body = renderChatEntry(ctx, { ...projectStoryContent({...content,text:content.text??''},(node.appearance?.presentation ?? node.presentation)), kind:content.kind,performance:storyNodeDisplay(node)      }, { instanceKey: `${documentKey}/${node.id}` });
+      body = renderChatEntry(ctx, { ...projectStoryContent({...content,text:content.text??''},(node.appearance?.presentation ?? node.presentation), scope), kind:content.kind,performance:storyNodeDisplay(node)      }, { instanceKey: `${documentKey}/${node.id}` });
     }
   } else if (node.type === 'click') {
     const click = node as Partial<Extract<StoryDraftNode, { type: 'click' }>>;
@@ -204,7 +207,7 @@ export function renderEditorNode(ctx: UIContext, state: StoryEditorState, node: 
     targetEntryId = click.interaction?.kind === 'entryCard' ? click.interaction.card?.request?.entryId ?? ''
       : click.interaction?.kind === 'kizunaCard' ? legacyTargets.length === 1 ? legacyTargets[0] : '' : undefined;
     const choice = click.interaction?.kind === 'choice' ? click.interaction : undefined;
-    body = renderStoryClickPreview(ctx, click.interaction, choice ? {
+    body = renderStoryClickPreview(ctx, click.interaction, choice && !compact ? {
       choiceOptionAddon: (option, index) => renderChoiceOptionFlags(ctx, state, node.id, index, option.id, choice.options?.[index]),
     } : {});
     body=renderStoryClickAppearance(body,storyNodeDisplay(node));
@@ -224,6 +227,13 @@ export function renderEditorNode(ctx: UIContext, state: StoryEditorState, node: 
         : { type: 'chara', characterId: node.characterId ?? '' });
     }
   }
+  return { body, targetEntryId };
+}
+
+export function renderEditorNode(ctx: UIContext, state: StoryEditorState, node: StoryDraftNode, workingOrder = false): string {
+  const draft = currentDraft(state);
+  const documentKey = draft?.draftId ?? state.target?.id ?? 'story';
+  const { body, targetEntryId } = editorNodePreview(ctx, state, node);
   const isEntryCard = node.type === 'click' && node.interaction?.kind === 'entryCard';
   const targetDeclarations = targetEntryId === undefined ? []
     : ctx.authoringProjectIndex?.candidates(isEntryCard ? 'activeStories' : 'storyEntries', targetEntryId) ?? [];
@@ -269,6 +279,7 @@ export interface StoryWorkingView extends WorkingEntryFields {
   readonly publicDescription?: string;
   readonly openingTitle?: string;
   readonly saveLabel?: string;
+  readonly saveError?: string;
   readonly triggerCondition?: unknown;
   readonly triggerConditionLocked?: boolean;
   readonly issues?: StoryDraft['editorIssues'];
@@ -461,10 +472,11 @@ export function storyEditorBusinessChrome(ctx: UIContext, state: StoryEditorStat
   const title = state.preview ? '剧情试播' : name ?? '故事编辑';
   const source = draft?.packSource?.label ?? (state.sourceSelection?.startsWith('pack:')
     ? state.sourceOptions?.find(option => option.value === state.sourceSelection)?.label : undefined) ?? '当前游戏';
-  const access = state.historical ? '只读' : state.storageBlocked ? '草稿存储不可用' : state.readOnlyReason ? '只读'
+  const editingFile = editorLayout.state.neo && working?.located && !working.bodyLocked && !state.storageBlocked;
+  const access = state.historical ? '只读' : editingFile ? '工作文件' : state.storageBlocked ? '草稿存储不可用' : state.readOnlyReason ? '只读'
     : draft ? '可编辑' : '';
   const saved = fileSave ? '' : draft?.dirty ? (state.readOnlyReason ? '草稿已保留' : '草稿未保存') : draft?.persisted ? '草稿已保存' : '';
-  const message = state.error || state.notice || state.sourceWarning;
+  const message = working?.saveError || state.error || state.notice || state.sourceWarning;
   const issues = !entry && !temporaryView ? draft?.editorIssues ?? [] : [];
   const canLocate = issues.some(issue => issue.nodeId);
   const actions = documentActions(ctx, state, hasEntry);
@@ -474,7 +486,7 @@ export function storyEditorBusinessChrome(ctx: UIContext, state: StoryEditorStat
     canDuplicate: !temporaryView && Boolean(state.target
       && !(instances.instances.find(instance => instance.id === instances.activeBrowseInstanceId)?.state as StoryBrowseInstanceState | undefined)?.unavailable),
     ribbon: editorLayout.state.mode === 'advanced' ? storyRibbonTools(state, actions) : undefined,
-    status: `<span title="${e(state.readOnlyReason ?? source)}">${e([source, access].filter(Boolean).join(' · '))}</span>
+    status: `<span title="${e(editingFile ? source : state.readOnlyReason ?? source)}">${e([source, access].filter(Boolean).join(' · '))}</span>
       <span title="${e(state.selectedNodeId ?? state.target?.id ?? title)}">${e([title, state.selectedNodeId].filter(Boolean).join(' / '))}</span>
       <div class="editor-workspace__feedback"><span title="${e(message ?? saved)}" role="status">${e([saved, message].filter(Boolean).join(' · '))}</span>
         ${canLocate ? `<button type="button" class="mini-action" data-editor-workspace-action="issue" title="定位首个节点问题">${issues.length} 处问题</button>`
@@ -506,7 +518,7 @@ export function describeStoryEditorExplorer(ctx: UIContext, state: StoryEditorSt
   const advanced = editorLayout.state.mode === 'advanced';
   const newReason = advanced ? documentActions(ctx, state).new.disabledReason : undefined;
   const isSenderMode = !explorer.reveal && explorerState.auxiliaryTool === 'senders' && senderEnabled && Boolean(draft);
-  const senders = storySenders(documentContext);
+  const senders = storySenders(documentContext, draft?.document);
   const selectedSender = composer(state).sender;
   const mode = isSenderMode ? 'senders' : 'directory';
   return {
@@ -580,7 +592,7 @@ export function createStoryEditorFlowColumn(ctx: UIContext, state: StoryEditorSt
     <div role="group" aria-label="坐标单位">${[['px','px'],['percent','%']].map(([value,label]) => `<button type="button" class="mini-action" data-story-position-unit="${value}" aria-pressed="${(positioned.unit ?? 'percent') === value}"${positionDisabled}>${label}</button>`).join('')}</div>
   </div>` : '';
   const input = composer(state);
-  const senders = storySenders(ctx);
+  const senders = storySenders(ctx, currentDraft(state)?.document);
   const selectedSender = senders.find(sender => sender.id === input.sender) ?? senders[0];
   const editable = Boolean(draft) && !(state.storageBlocked || Boolean(state.readOnlyReason));
   const advanced = editorLayout.state.mode === 'advanced';
@@ -639,13 +651,13 @@ export function createStoryEditorBusinessColumns(ctx: UIContext, state: StoryEdi
       { id: 'basic', label: '基本信息', action: 'story-editor-entry-tab:basic' },
       { id: 'rewards', label: '奖励信息', action: 'story-editor-entry-tab:rewards' },
       { id: 'gates', label: '详细门控', action: 'story-editor-entry-tab:gates' },
-    ], state.entryEditorTab ?? 'basic', 'Entry 编辑页') : '';
+    ], state.entryEditorTab === 'organize' ? 'basic' : state.entryEditorTab ?? 'basic', 'Entry 编辑页') : '';
     const center = baseColumn(ctx, state, 'story-editor-flow', 'center', name);
     const commands = editorDocumentCommands(ctx, state, documentActions(ctx, state, Boolean(entry)), true, working);
     columns.push({ ...center, className: `${center.className} story-editor-entry-column`,
       header: editorHistoryHeader(ctx, state, name) + (tabs ? `<div class="story-editor-entry-tabs" data-editor-key="entry-tabs">${tabs}</div>` : ''),
       bodyOverlay: '',
-      content: `<div data-editor-key="entry-page" data-editor-entry-page="${ctx.escapeHtml(state.target.id)}">${entry && (state.entryEditorTab ?? 'basic') === 'basic'
+      content: `<div data-editor-key="entry-page" data-editor-entry-page="${ctx.escapeHtml(state.target.id)}">${entry && (!state.entryEditorTab || state.entryEditorTab === 'basic' || state.entryEditorTab === 'organize')
         ? renderStoryCardOverview(ctx, 'entry', entry.id, name, entry.cardGradient, !state.storageBlocked && !state.readOnlyReason, storyEntryType(entry)) : ''}${entry ? renderStoryEntryFields(ctx, state, working) : empty(working ? '当前工作文件无法定位该 Entry。'
           : pendingRemoval ? '已从草稿移除此入口。保存到编辑态包后更新该包。' : '该 Entry 已不存在。')}</div>`,
       footer: (entry || pendingRemoval || state.suspendedDraftId) ? `${editorLayout.state.mode === 'advanced' ? advancedDocumentControls(ctx, state, commands, working) : `<div class="editor-author-actions story-editor-actions--tools" role="group" aria-label="入口操作">${commands.preview}${commands.save}${commands.check}${commands.pack}${commands.apply}</div>`}${sourceStatus(ctx, state)}${workingSaveStatus(ctx, working)}${editorLayout.state.mode === 'classic' ? authorFileActions(state, working) : ''}<p class="editor-author-hint" role="status"${state.notice ? '' : ' hidden'}>${ctx.escapeHtml(state.notice ?? '')}</p><p class="editor-author-error" role="status"${state.error ? '' : ' hidden'}>${ctx.escapeHtml(state.error ?? '')}</p>` : '' },
@@ -653,6 +665,51 @@ export function createStoryEditorBusinessColumns(ctx: UIContext, state: StoryEdi
       content: `<div data-editor-key="entry-inspector" data-editor-entry-page="${ctx.escapeHtml(state.target.id)}">${renderStoryRelations(ctx,state)}${renderStoryFlagCatalog(ctx,state)}</div>` });
   } else columns.push(createStoryEditorFlowColumn(ctx, state, working), createStoryEditorInspectorColumn(ctx, state, working));
   return columns;
+}
+
+export function createNeoEntryColumns(ctx: UIContext, state: StoryEditorState, working: StoryWorkingView | undefined, actions: NeoActions): WorkspaceColumnSpec[] {
+  ctx = storySourceContext(ctx,state);
+  const target = state.target;
+  if (target?.kind !== 'entry') return [];
+  const e = ctx.escapeHtml;
+  const entry = working ? working.entry as unknown as StoryEntryDef | undefined : storyEntries(state,ctx.game.registry.storyEntries).get(target.id);
+  const name = entry ? entryName(ctx,state,working?.located ? { ...entry,openingTitle:working.openingTitle } : entry) : target.id;
+  const mode = { writable: actions.writable, reason: actions.lockReason,
+    navi: actions.navi && referenceField(actions.navi,state,actions.writable,target.id) };
+  const tabs = entry ? switchTabs(ctx, 'center', 'story-editor-entry-tab', 'Entry 编辑页', [
+    {id:'basic',label:'基本信息'}, {id:'rewards',label:'奖励信息'},
+    {id:'gates',label:'详细门控'}, {id:'organize',label:'编排与归属'},
+  ],state.entryEditorTab ?? 'basic') : undefined;
+  const history = ctx.historicalAuthorFile?.declaration;
+  const source = history?.source?.label ?? state.sourceOptions?.find(option=>option.value===state.sourceSelection)?.label ?? state.sourceSelection ?? '当前游戏';
+  const version = history?.mode === 'baseline' ? '上一大版本' : history?.mode === 'lastRunnable' ? '上次可运行' : working ? '工作文件' : '当前版本';
+  const channel = entry?.activation?.kind === 'active' ? '主动接取' : entry?.activation?.kind === 'random' ? '随机抽取' : entry?.activation?.kind === 'affection' ? '好感／角色阶段' : '待配置';
+  const identity = entry && (state.entryEditorTab ?? 'basic') === 'basic'
+    ? `<div class="neo-entry-identity">${renderStoryCardOverview(ctx,'entry',entry.id,name,entry.cardGradient,actions.writable,storyEntryType(entry))}<span class="neo-entry-channel">${e(channel)}</span></div>` : '';
+  const main = entry ? renderStoryEntryFields(ctx,state,working,mode) : `<p role="status">${e(state.error || '当前来源无法定位此入口。')}</p>`;
+  const details = `<h3>基本身份</h3><div class="neo-fields" data-editor-key="neo-entry:${e(target.id)}">
+    ${neoValue(ctx,'name','名称',name,'reference')}${neoValue(ctx,'kind','入口类型',channel,'reference')}
+    ${neoValue(ctx,'id','Entry ID',target.id,'reference')}${neoValue(ctx,'mod','所属 Mod ID',target.id.split(':')[0],'fixed')}
+    ${neoValue(ctx,'source','来源',source,'reference')}${neoValue(ctx,'version','版本',version,'reference')}</div>
+    ${renderNeoRelations(ctx,state)}${renderNeoFlagCatalog(ctx,state,false)}`;
+  return (['center','right'] as const).map(slot=>{
+    const center=slot==='center';
+    const column=baseColumn(ctx,state,center?'story-editor-flow':'story-editor-inspector',slot,center?name:'Entry 属性');
+    return {...column,className:`${column.className} neo-story-column neo-entry-column`,
+      header: center && tabs ? column.header + tabs.html : column.header,
+      scroll:'content' as const,bindingKey:`neo-entry:${column.bindingKey}`,
+      content:renderOverlayViewport('neo-story neo-entry',`data-scroll-owner="content-region" data-scroll-key="neo-entry-${slot}" aria-label="${center?'入口编辑':'入口属性'}"`,
+        `<div data-overlay-scrollbar-content>${center?identity+main:details}</div>`),
+      bind(root:HTMLElement) {
+        const scrollbars=bindOverlayScrollbars(root,true);
+        const releaseTabs = center ? tabs?.bind(root, tab => actions.entryTab?.(tab)) : undefined;
+        const releaseNavi=center && actions.navi ? bindNavi(root, actions.navi) : undefined;
+        const releaseDocument=center?actions.bindDocument?.(root):undefined;
+        const release=!center?bindNeoFields(root,actions,()=> ''):undefined;
+        return ()=>{releaseNavi?.();releaseTabs?.();releaseDocument?.();release?.();scrollbars.dispose();};
+      }
+    };
+  });
 }
 
 export function createStoryDirectoryBusinessProjection(ctx: UIContext,
@@ -671,4 +728,155 @@ export function createStoryDirectoryBusinessProjection(ctx: UIContext,
         ? ' <button type="button" class="mini-action" data-directory-action="reload-latest">放弃未保存输入并重新载入</button>' : ''}</p>`, bind }),
   ];
   return { columns, canDuplicate: false, instancesVisible: true, status: directory.status() || '目录管理' };
+}
+
+function neoPreview(ctx: UIContext, state: StoryEditorState, node: StoryDraftNode, scope = currentDraft(state)?.document) {
+  const e = ctx.escapeHtml;
+  const type = String(node?.type ?? '未知');
+  let body: string;
+  if (node?.type === 'operation') {
+    const action = node.action;
+    body = e(action?.kind === 'entryRequest' ? '请求入口 · ' + (action.request?.entryId || '未指定') : operationSummary(ctx, action) || '未知指令（只读）');
+  } else if (['talklet', 'click', 'transfer', 'moveToArea', 'moveToCharaspace'].includes(type)) {
+    body = editorNodePreview(ctx, state, node, true, scope).body;
+  } else {
+    body = '未知节点 · ' + e(type) + '（只读）';
+  }
+  return (node?.requiresFlag ? `<small>需要 Flag · ${e(String(node.requiresFlag))}</small>` : '') + body;
+}
+
+function neoComposer(ctx: UIContext, state: StoryEditorState, actions: NeoActions, document: StoryDraft['document']) {
+  const input = composer(state), senders = storySenders(ctx, document), e = ctx.escapeHtml;
+  const sender = senders.find(item => item.id === input.sender) ?? senders[0];
+  const html = `<div class="neo-composer" data-editor-key="neo-composer">
+    <label title="选择发送方"><span data-neo-avatar>${senderAvatar(ctx, sender)}</span>
+      <select aria-label="发送方">${senders.map(item => `<option value="${e(item.id)}"${item === sender ? ' selected' : ''}>${e(item.label)}</option>`).join('')}</select>
+    </label>
+    <div class="chat-bubble chat-bubble-npc"><textarea rows="2" aria-label="输入正文" placeholder="输入正文…">${e(input.text)}</textarea></div>
+    <button type="button" aria-label="发送" title="发送"${input.text.trim() ? '' : ' disabled'}>
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 5v6a4 4 0 0 1-4 4H4m5-5-5 5 5 5"/></svg>
+    </button></div>`;
+  return { html, bind(root: HTMLElement) {
+    const abort = new AbortController(), options = {signal: abort.signal};
+    root.addEventListener('input', event => {
+      const field = event.target;
+      if (!(field instanceof HTMLTextAreaElement)) return;
+      const bar = field.closest('.neo-composer');
+      if (!bar) return;
+      input.text = field.value;
+      bar.querySelector('button')!.disabled = !input.text.trim();
+    }, options);
+    root.addEventListener('change', event => {
+      const select = event.target;
+      if (!(select instanceof HTMLSelectElement)) return;
+      const avatar = select.closest('.neo-composer')?.querySelector('[data-neo-avatar]');
+      const next = senders.find(item => item.id === select.value);
+      if (!avatar || !next) return;
+      input.sender = next.id;
+      avatar.innerHTML = senderAvatar(ctx, next);
+    }, options);
+    root.addEventListener('click', event => {
+      const button = event.target instanceof Element && event.target.closest<HTMLButtonElement>('.neo-composer button');
+      if (!button || button.disabled || !actions.sendText?.()) return;
+      const field = root.querySelector('.neo-composer textarea') as HTMLTextAreaElement | null;
+      if (field) { field.value = ''; field.focus({preventScroll:true}); }
+      button.disabled = true;
+    }, options);
+    return () => abort.abort();
+  }};
+}
+
+export function createNeoStoryColumns(ctx: UIContext, state: StoryEditorState, working?: StoryWorkingView, actions?: NeoActions): WorkspaceColumnSpec[] {
+  ctx = storySourceContext(ctx, state);
+  const draft = currentDraft(state);
+  const document = working ? working.document : draft?.document;
+  const name = working?.name || document?.name || state.target?.id || 'Story';
+  const history = ctx.historicalAuthorFile?.declaration;
+  const source = history?.source?.label ?? draft?.packSource?.label ?? state.sourceOptions?.find(option => option.value === state.sourceSelection)?.label
+    ?? state.sourceSelection ?? '当前游戏';
+  const e = ctx.escapeHtml;
+  const selected = state.inspectorView === 'node' && state.selectedNodeId
+    ? document?.nodes.find(node => node?.id === state.selectedNodeId) : undefined;
+  const senders = selected?.type === 'talklet' ? storySenders(ctx, document) : [];
+  const writable = !!actions?.writable;
+  const flow = !document ? `<p role="status">${e(state.error || (working?.located
+    ? '无法投影正文，请检查工作文件中的 nodes 字段。' : '当前来源中未找到这份剧情。'))}</p>`
+    : `<div data-neo-collection="story"><div inert>${renderStoryEditorScene(ctx, document.startContext, true)}</div>
+      ${document.nodes.length ? document.nodes.map((node, i) => {
+        const key = String(node?.id ?? '');
+        const id = e(key);
+        const unique = !!key && document.nodes.filter(row => row?.id === key).length === 1;
+        const editable = writable && unique && ['talklet', 'click', 'operation', 'transfer', 'moveToArea', 'moveToCharaspace'].includes(node?.type);
+        const active = !!selected && node === selected;
+        return `${writable && unique ? neoInsertionPoint(ctx, key, false, state.insertionBeforeNodeId === key) : ''}<div class="neo-story-node${active ? ' is-selected' : ''}" data-editor-key="neo:${unique ? id : i}" data-neo-node="${id}" data-scroll-anchor="neo:${unique ? id : i}" data-node-type="${e(String(node?.type ?? '未知'))}"${unique ? ` data-neo-collection-row="${id}"` : ''}${editable ? ' draggable="true"' : ''}>
+          <div inert data-neo-preview>${neoPreview(ctx, state, node, document)}</div>${editable ? neoRowActions(i === 0, i === document.nodes.length - 1, !working?.deleteLocked) : ''}</div>`;
+      }).join('') : '<p class="story-editor-empty">暂无节点</p>'}
+      ${writable ? neoInsertionPoint(ctx, null, !document.nodes.length, state.insertionBeforeNodeId === null) : ''}</div>`;
+  const mode = writable ? 'edit' : 'locked';
+  const reason = actions?.lockReason;
+  const storyId = state.target?.id ?? document?.id ?? '';
+  const version = history?.mode === 'baseline' ? '上一大版本' : history?.mode === 'lastRunnable' ? '上次可运行'
+    : state.historical ? '历史版本' : working ? '工作文件' : draft?.persisted ? '本地草稿' : '当前版本';
+  const description = working ? working.publicDescription : draft?.structuredInputs?.[structuredKey(draft, '$document', ['publicDescription'])]?.text ?? document?.publicDescription;
+  const lock = writable ? '' : ' readonly';
+  const designable = selected?.type === 'talklet' || selected?.type === 'click';
+  const page = designable ? state.nodeDesignerTab ?? 'basic' : 'basic';
+  const designer = switchTabs<NonNullable<StoryEditorState['nodeDesignerTab']>>(ctx, 'right', 'neo-designer', '节点设计', [
+    { id: 'basic', label: '内容' }, { id: 'appearance', label: '外观' }, { id: 'performance', label: '演出' },
+  ], page, 'wrap');
+  const details = selected ? renderNeoFields(ctx, selected, senders, writable, reason, page, designable ? designer.html : '', history || state.historical ? undefined : draft?.localFlagInputs, actions?.navi && referenceField(actions.navi,state,writable,selected.id))
+    : `${document && storyId ? `<div class="neo-story-swatch">${renderStoryCardOverview(ctx, 'story', storyId, name, document.cardGradient, writable)}</div>` : ''}
+    <h3>剧情身份</h3><div class="neo-fields" data-editor-key="neo-document:${e(storyId)}">
+      ${neoLine(ctx, 'name', '名称', mode, `<input data-editor-field="name"${working ? ' data-story-working-field="name"' : ''} value="${e(working?.name ?? document?.name ?? name)}"${lock}>`, reason)}
+      ${neoLine(ctx, 'description', '公开简介', mode, `<textarea rows="3" ${working ? 'data-story-working-field="publicDescription"' : 'data-public-description data-value-scope="$document" data-value-path="[&quot;publicDescription&quot;]"'}${lock}>${e(description ?? '')}</textarea>`, reason)}
+      ${neoValue(ctx, 'id', 'Story ID', storyId, mode, writable ? '<button type="button" class="mini-action" data-editor-action="rename-id">更改 ID</button>' : '', reason)}
+      ${neoValue(ctx, 'mod', '所属 Mod ID', storyId.split(':')[0], 'fixed')}
+      ${neoValue(ctx, 'source', '来源', source, 'reference')}
+      ${neoValue(ctx, 'version', '版本', version, 'reference')}
+    </div>
+    <h3>本篇角色</h3><div class="neo-fields" data-editor-key="cast:${e(storyId)}">
+      ${Object.entries(document?.cast ?? {}).map(([key,member]) => neoValue(ctx, key, key, member?.name || member?.source || key, mode,
+        writable ? `<button type="button" class="mini-action" data-neo-cast="${e(key)}">编辑</button>` : '', reason)).join('')}
+      ${writable ? '<button type="button" class="mini-action" data-neo-cast="">添加本篇角色</button>' : ''}
+    </div>`;
+  const tab = state.storyInspectorTab === 'tools' ? 'overview' : state.storyInspectorTab;
+  const tabs = selected ? undefined : switchTabs(ctx, 'right', 'story-editor-inspector-tab', 'Story 属性', [
+    { id: 'overview', label: '概述' }, { id: 'relations', label: '关系' }, { id: 'flags', label: 'Flag 表' },
+  ], tab);
+  const nodeTabs = selected ? switchTabs<import('./property-model').StoryNodeType>(ctx, 'right', 'neo-node-type', '节点类型', [
+    { id: 'talklet', label: 'Talklet' }, { id: 'click', label: 'Click' },
+    { id: 'operation', label: 'Operation' }, { id: 'transfer', label: 'Transfer' },
+    { id: 'moveToArea', label: '移动到 Area' }, { id: 'moveToCharaspace', label: '移动到 Chara' },
+  ], selected.type, 'wrap') : undefined;
+  const inspector = selected ? `<fieldset class="neo-node-types"${writable ? '' : ` disabled title="${e(reason ?? '当前来源不可写。')}"`}>${nodeTabs?.html}</fieldset>` + details
+    : tab === 'relations' ? renderNeoRelations(ctx, state) : tab === 'flags' ? renderNeoFlagCatalog(ctx, state, writable) : details;
+  return (['center', 'right'] as const).map(slot => {
+    const center = slot === 'center';
+    const column = baseColumn(ctx, state, center ? 'story-editor-flow' : 'story-editor-inspector', slot, center ? name : '属性');
+    const showBack = !center && selected && actions;
+    const bar = center && writable && document && !working?.deleteLocked && actions ? neoComposer(ctx, state, actions, document) : undefined;
+    return { ...column, className: column.className + ' neo-story-column',
+      header: showBack ? renderWorkspaceTitlebar(ctx, 'right', '节点属性', 'data-column-back')
+        : !center && tabs ? tabs.html : column.header,
+      footer: bar?.html,
+      onBack: showBack ? () => actions.select(null) : null,
+      scroll: 'content' as const, bindingKey: 'neo:' + column.bindingKey + (center ? '' : selected ? ':node' : ':document'),
+      content: renderOverlayViewport('neo-story', `data-scroll-owner="content-region" data-scroll-key="neo-story-${slot}" aria-label="${center ? '剧情正文' : '剧情属性'}"`,
+        `<div data-overlay-scrollbar-content>${center ? flow : inspector}</div>`),
+      bind(root: HTMLElement) {
+        const scrollbars = bindOverlayScrollbars(root, true);
+        const releaseTabs = !center ? tabs?.bind(root, id => actions?.inspectorTab?.(id)) : undefined;
+        const releaseNavi = !center && actions?.navi ? bindNavi(root,actions.navi) : undefined;
+        const releaseDesigner = center ? undefined : designer.bind(root, tab => actions?.designerTab?.(tab));
+        const releaseTypes = center ? undefined : nodeTabs?.bind(root, type => {
+          const id = root.querySelector<HTMLElement>('[data-neo-fields]')?.dataset.neoFields;
+          if (id) actions?.nodeType?.(id, type);
+        });
+        const releaseBar = bar?.bind(root);
+        const collection = center && actions?.writable ? bindNeoCollection(root, actions) : undefined;
+        const release = actions && bindNeoFields(root, actions, node => neoPreview(ctx, state, node, document));
+        const releaseDocument = !center && !selected && actions?.bindDocument?.(root);
+        return () => { releaseBar?.(); releaseNavi?.(); releaseDesigner?.(); releaseTypes?.(); releaseTabs?.(); if (releaseDocument) releaseDocument(); collection?.(); release?.(); scrollbars.dispose(); };
+      } };
+  });
 }

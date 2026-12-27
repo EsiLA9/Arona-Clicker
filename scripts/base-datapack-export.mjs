@@ -86,7 +86,7 @@ export async function prepareBaseExports() {
     const {buildContent}=await server.ssrLoadModule('/src/data-services/datapack/content-build.ts');
     const {stableSerialize}=await server.ssrLoadModule('/src/engine/core/anonymous-id.ts');
     if (!source?.stories?.length || !/^[a-z0-9.-]+$/i.test(source.version)
-      || source.stories.some(story=>!Array.isArray(story.nodes)||!story.stages||Object.hasOwn(story,'talklets'))) {
+      || source.stories.some(story=>!Array.isArray(story.nodes)||Object.hasOwn(story,'stages')||story.nodes.some(node=>Object.hasOwn(node,'stageId'))||Object.hasOwn(story,'talklets'))) {
       throw new Error('Base 源必须使用当前 Story 合同，并提供非空剧情。');
     }
     const order=declarationOrder(source);

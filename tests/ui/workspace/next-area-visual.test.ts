@@ -68,9 +68,9 @@ describe('Next explicit complete motion pieces',()=>{
       expect(messages.map(node=>node.getAttribute('data-flow-entry-key'))).toEqual(['chat:31','chat:32']);
       expect(messages[0].querySelector('.chat-bubble')).not.toBeNull();
       expect(root.querySelector('[data-send]')?.hasAttribute('data-next-motion-piece')).toBe(false);
-      f.game.mutations.acquireCharacter('Hoshino','gacha');
+      f.game.mutations.acquireCharacter("base:variant:hoshino",'gacha');
       root.innerHTML=renderNextAreaPage(f.context(),{...state,studentChats:{Hoshino:entries},workspace:{
-        type:'contacts',selectedVariantId:'Hoshino',conversationVariantId:'Hoshino',returnContext:{
+        type:'contacts',selectedVariantId:"base:variant:hoshino",conversationVariantId:"base:variant:hoshino",returnContext:{
           route:{kind:'game'},leftTab:'area',centerTab:'chat',rightTab:'spot',selectedVariantId:null,conversationVariantId:null
         }
       }},{kind:'contacts'});

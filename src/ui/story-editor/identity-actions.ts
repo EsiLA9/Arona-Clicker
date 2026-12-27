@@ -1,7 +1,8 @@
 import type { StoryDocumentSession } from './document-session';
 
 import { applyContentChange, planContentChange, type ContentChangePlan } from '../../data-services/authoring/content-change-plan';
-import type { ContentQuery } from '../../data-services/authoring/content-query';
+import { neoLine, neoValue } from './neo-fields';
+import type { ContentGap, ContentQuery } from '../../data-services/authoring/content-query';
 
 import { STORY_AUTHORING_TABLES } from '../../data-services/authoring/story-authoring';
 
@@ -25,6 +26,15 @@ import { cachedWorkingProject, readWorkingProject } from '../../data-services/da
 import type { PackCatalogRecord } from '../../arona-clicker/contracts/runtime/runtime';
 
 import type {WorkingDeclarationReview} from './working-declaration-dialog';
+
+export function storyRenameBlock(reasons: readonly string[], gaps: readonly ContentGap[]) {
+  const incomplete = gaps.filter(gap => gap.code === 'source-incomplete' && reasons.includes(gap.message));
+  const others = [...new Set(reasons.filter(reason => !incomplete.some(gap => gap.message === reason)))];
+  if (!incomplete.length) return others.join('\n');
+  const locations = new Set(incomplete.map(gap => [gap.sourceLabel ?? gap.source, gap.path].filter(Boolean).join(' · ')).filter(Boolean));
+  return ['引用检查不完整，暂时无法更改 ID。未检查的剧情或入口可能仍指向旧 ID，导致跳转失败。',
+    ...locations, ...new Set(incomplete.map(gap => gap.message)), ...others, '请检查相关数据包的文件和加载状态，修复后重新打开此窗口。'].join('\n');
+}
 
 interface StoryIdentityPorts{
   documents:StoryDocumentSession;game:StoryEditorHost['game'];commands:Pick<StoryEditorHost['commands'],'renameStoryInPack'>;root:HTMLElement;runtime():StoryEditorHost['workbenchContentRuntime'];
@@ -67,9 +77,11 @@ export class StoryIdentityActions {
 
   renameWorkingStory(packId: string, fromId: string, toId: string,
     beforePack: PackCatalogRecord['datapack'], afterPack: PackCatalogRecord['datapack']): ReturnType<typeof changeWorkingDefinitions> {
-    const copies = this.port.runtime()?.workingCopies;
+    const runtime = this.port.runtime();
+    const copies = runtime?.workingCopies;
     const copy = copies?.get(packId);
-    if (!copies || !copy) throw new Error('Story 来源的工作副本不可用。');
+    if (!copies || !copy || !runtime?.checkLegacyStoryRenameScope) throw new Error('Story 来源或改名检查不可用。');
+    runtime.checkLegacyStoryRenameScope(packId, fromId, toId);
     const files = workingDefinitionFiles(copy, STORY_AUTHORING_TABLES);
     const edits: WorkingDefinitionChange[] = [];
     for (const table of STORY_AUTHORING_TABLES) {
@@ -159,12 +171,19 @@ export class StoryIdentityActions {
     if(!canWrite())return;
     if (this.reviewWorkingStoryFile(true, trigger)) return;
     const draft=currentDraft(this.state);
-    const fileBacked = Boolean(draft?.targetPackId && this.port.runtime()?.workingCopies.owns(draft.targetPackId));
+    const runtime = this.port.runtime();
+    const recordId = this.state.sourceSelection?.startsWith('pack:') ? this.state.sourceSelection.slice(5) : draft?.targetPackId;
+    if (recordId && runtime?.workingCopies.isAuthorView(recordId)) {
+      this.port.toast.show('无法确认当前 Story 的唯一作者文件，请重新打开该声明。', 'error');
+      return;
+    }
+    const fileBacked = Boolean(draft?.targetPackId && runtime?.workingCopies.owns(draft.targetPackId));
     if (!draft || this.port.writeBlocked() && !fileBacked) return;
     const fromId=draft.document.id, mod=fromId.split(':')[0], e=this.port.context().escapeHtml;
     const packs=storyEditingMods(this.port.game).filter(pack=>pack.modName===mod && (!draft.targetPackId || (pack.packRecordId ?? pack.id)===draft.targetPackId));
     const preferred=draft.targetPackId ?? this.state.targetPackId ?? (packs.length===1 ? packs[0].packRecordId ?? packs[0].id : '');
     let selected: ReturnType<typeof storyEditingMod> | undefined;
+    let reviewedSelection: string | undefined;
     const showError = (error: unknown) => {
       message.textContent = error instanceof Error ? error.message : String(error);
       message.hidden = false;
@@ -177,6 +196,8 @@ export class StoryIdentityActions {
       try {
         selected=storyEditingMod(this.port.game,id);
         const to = toStoryId();
+        runtime?.checkLegacyStoryRenameScope?.(id, fromId, to);
+        reviewedSelection = JSON.stringify(runtime?.getPackConfiguration());
         const workingCopy = this.port.runtime()?.workingCopies.get(id);
         const workingProject = workingCopy && cachedWorkingProject(workingCopy);
         if (workingCopy && workingProject?.status !== 'complete') throw new Error('工作文件尚未完整读取，无法核对 ID。');
@@ -187,20 +208,17 @@ export class StoryIdentityActions {
       } catch(error) {showError(error);}
     };
     const panel = openStoryEditorDialog(this.port.modal, {
-      title: '更改 Story ID', panelClass: 'story-editor-identity',
-      body: `<div class="story-editor-dialog__split">
-        <div class="editor-author-fields">
-          <label class="editor-author-property">所属 ModId（创建后固定）<input name="story-mod-id" value="${e(mod)}" readonly></label>
-          <label class="editor-author-property">保存到编辑副本<select data-story-rename-mod><option value="">选择编辑副本</option>${packs.map(pack=>`<option value="${e(pack.packRecordId ?? pack.id)}"${(pack.packRecordId ?? pack.id)===preferred?' selected':''}>${e(pack.name)} · ${e(pack.modName)}</option>`).join('')}</select></label>
-          <label class="editor-author-property">Story ID 名称<input data-story-new-id value="${e(fromId.split(':')[2])}" placeholder="story_1"></label>
-          ${packs.length ? '' : '<p>请先为此 Mod 创建编辑副本。</p>'}
-          <p class="editor-author-error" data-story-identity-error hidden></p>
-        </div>
-        <section class="story-editor-dialog__preview" aria-label="引用影响">
-          <h3>引用影响</h3>
-          <p class="story-editor-dialog__preview-text" data-story-rename-preview></p>
-        </section>
-      </div>`,
+      title: '更改 Story ID', panelClass: 'story-editor-identity story-id-dialog', overlayScrollbar: true,
+      body: `<div class="neo-fields">
+        ${neoValue(this.port.context(), 'mod', '所属 Mod ID', mod, 'fixed')}
+        ${neoLine(this.port.context(), 'story-id', 'Story ID 名称', 'edit', `<input data-story-new-id value="${e(fromId.split(':')[2])}" placeholder="story_1">`)}
+        ${neoLine(this.port.context(), 'pack', '保存到编辑副本', 'edit', `<select data-story-rename-mod><option value="">选择编辑副本</option>${packs.map(pack=>`<option value="${e(pack.packRecordId ?? pack.id)}"${(pack.packRecordId ?? pack.id)===preferred?' selected':''}>${e(pack.name)} · ${e(pack.modName)}</option>`).join('')}</select>`)}
+      </div>
+      ${packs.length ? '' : '<p>请先为此 Mod 创建编辑副本。</p>'}
+      <p class="editor-author-error" data-story-identity-error hidden></p>
+      <section class="story-id-review" aria-label="引用影响">
+        <h3>引用影响</h3><div data-story-rename-preview role="status"></div>
+      </section>`,
       footer:'<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="rename-story-id">确认更改</button>',
       onClose: () => { this.editorDialog = undefined; },
       onAction:action=>{
@@ -212,6 +230,8 @@ export class StoryIdentityActions {
           const packId=selected.record.packRecordId, live=storyEditingMod(this.port.game,packId);
           if(live.entry.contentDigest!==selected.entry.contentDigest)throw new Error('目标 Mod 已变化，请重新选择 Mod 并核对引用。');
           const toId = toStoryId();
+          if (reviewedSelection !== JSON.stringify(runtime?.getPackConfiguration())) throw new Error('启用选择已变化，请重新选择并核对引用。');
+          runtime?.checkLegacyStoryRenameScope?.(packId, fromId, toId);
           const copies = this.port.runtime()?.workingCopies;
           const workingCopy = copies?.get(packId);
           const workingProject = workingCopy && cachedWorkingProject(workingCopy);
@@ -258,7 +278,7 @@ export class StoryIdentityActions {
   reviewWorkingStoryFile(rename: boolean, trigger?: HTMLElement): boolean {
     if(!this.port.documents.authorViewWritable)return true;
     const opened = this.port.documents.readWorkingTarget();
-    if (opened?.kind !== 'story' || !opened.copy.entityFileMod || this.state.storageBlocked) return false;
+    if (opened?.kind !== 'story' || (!opened.copy.entityFileMod && (!rename || !opened.copies.isAuthorView(opened.copy.recordId))) || this.state.storageBlocked) return false;
     const identity = parseEntityId(opened.id);
     if (!identity) return false;
     const actor = trigger ?? this.port.root;
@@ -286,15 +306,42 @@ export class StoryIdentityActions {
     }
     let query: ContentQuery | undefined;
     let plan: ContentChangePlan | undefined;
-    this.port.reviewChange(actor, '更改 Story ID 与来源位置',
-      `<label>Story ID 名称<input data-working-story-id value="${e(identity.name)}"></label>
-      <label>同包目标文件（可留空）<input data-working-story-destination placeholder="${e(opened.path)}"></label>
-      <p>留空保留当前位置。目标文件与引用改写属于同一次作业，只能一起提交和撤销。</p>
-      <pre data-working-story-plan role="status">正在读取这一份工作内容…</pre>`,
+    const ctx = this.port.context();
+    this.port.reviewChange(actor, '更改 Story ID',
+      `<div class="neo-fields">
+        ${neoValue(ctx, 'mod', '所属 Mod ID', identity.mod, 'fixed')}
+        ${neoLine(ctx, 'story-id', 'Story ID 名称', 'edit', `<input data-working-story-id value="${e(identity.name)}" autocomplete="off" spellcheck="false">`)}
+        ${neoLine(ctx, 'destination', '目标文件（可选）', 'edit', `<input data-working-story-destination placeholder="${e(opened.path)}" spellcheck="false">`)}
+      </div>
+      <p class="story-id-help">留空则保留原文件。更改 ID 时会一并更新已核对的引用。</p>
+      <section class="story-id-review"><h3>引用检查</h3>
+        <div data-working-story-plan role="status">正在检查剧情和入口引用…</div>
+      </section>`,
       opened, async (panel, current, canWrite) => {
         if (plan?.status !== 'ready' || plan.intent.kind !== 'rename-story') throw new Error('还没有可确认的改名计划。');
+        if (!query || query.scope.kind !== 'working' || query.at(plan.target.at).status !== 'ok') throw new Error('启用选择或作者文件已变化，请重新打开改名窗口。');
+        const scope = query.scope.selectionId;
+        const intent = plan.intent, previous = plan;
+        const checked = await runtime.openWorkingContentQuery!([], undefined, current.copy.recordId);
+        if (checked.kind !== 'ready') throw new Error(checked.reason);
+        if (!canWrite() || !panel.isConnected || this.editorDialog !== panel
+          || checked.query.scope.kind !== 'working' || checked.query.scope.selectionId !== scope) {
+          checked.query.close();
+          throw new Error('启用选择已变化，请重新打开改名窗口。');
+        }
+        const declaration = checked.query.declaration(current.copy.recordId, { table: 'stories', key: current.id });
+        const fresh = declaration.status === 'ok' && declaration.value.status === 'unique'
+          ? planContentChange(current.copies, checked.query, { ...intent, occurrence: declaration.value.rows[0].at }) : undefined;
+        if (fresh?.status !== 'ready' || JSON.stringify(fresh.expected) !== JSON.stringify(previous.expected)
+          || JSON.stringify(fresh.rewrites) !== JSON.stringify(previous.rewrites)) {
+          checked.query.close();
+          throw new Error('引用检查结果已变化，请重新打开改名窗口检查。');
+        }
+        query.close();
+        query = checked.query;
+        plan = fresh;
         const next = applyContentChange(current.copies, plan);
-        const destination = plan.intent.newKey;
+        const destination = intent.newKey;
         try { await current.copies.flush(next); }
         catch (error) {
           throw new Error('改名和移动已进入共享工作副本，但还没确认落盘；请从工作文件检查或重试原操作。' + String(error));
@@ -306,7 +353,7 @@ export class StoryIdentityActions {
         this.port.browse({ kind: 'story', id: destination }, false, `pack:${next.recordId}`);
         this.port.modal.close();
         this.port.refresh();
-      }, 'confirm-working-story-file', () => { query?.close(); });
+      }, 'confirm-working-story-file', () => { query?.close(); }, 'story-id-dialog');
     const panel = this.editorDialog;
     if (!panel) return true;
     const input = panel.querySelector<HTMLInputElement>('[data-working-story-id]')!;
@@ -315,7 +362,9 @@ export class StoryIdentityActions {
     const feedback = panel.querySelector<HTMLElement>('[data-working-story-plan]')!;
     const renderPlan = () => {
       confirmation.disabled = true;
+      plan = undefined;
       if (!query) return;
+      feedback.dataset.state = 'blocked';
       const declaration = query.declaration(opened.copy.recordId, { table: 'stories', key: opened.id });
       if (declaration.status !== 'ok' || declaration.value.status !== 'unique') {
         feedback.textContent = declaration.status !== 'ok' ? declaration.reason : '此 Story 尚没有唯一可写地址。';
@@ -323,8 +372,12 @@ export class StoryIdentityActions {
       }
       plan = planContentChange(runtime.workingCopies, query, { kind: 'rename-story', occurrence: declaration.value.rows[0].at,
         newKey: `${identity.mod}:story:${input.value.trim()}`, destinationPath: destination.value.trim() || undefined });
-      if (plan.status === 'blocked') { feedback.textContent = plan.reasons.join('\n'); return; }
-      if (plan.status === 'noop') { feedback.textContent = '输入一个不同的名称。'; return; }
+      if (plan.status === 'blocked') {
+        feedback.textContent = storyRenameBlock(plan.reasons, declaration.coverage.gaps);
+        return;
+      }
+      feedback.dataset.state = plan.status;
+      if (plan.status === 'noop') { feedback.textContent = '输入新名称或目标文件后，可在此核对改动。'; return; }
       feedback.textContent = `${opened.id} → ${plan.intent.kind === 'rename-story' ? plan.intent.newKey : ''}\n`
         + `声明文件：${opened.path} → ${plan.intent.destinationPath ?? opened.path}\n`
         + plan.rewrites.map(rewrite => rewrite.path + '#' + rewrite.pointer).join('\n') + '\n'
@@ -332,19 +385,20 @@ export class StoryIdentityActions {
       confirmation.disabled = false;
     };
     confirmation.disabled = true;
+    input.focus({ preventScroll: true });
+    input.select();
     input.addEventListener('input', renderPlan);
     destination.addEventListener('input', renderPlan);
-    const focus = runtime.getPackCatalog().entries.map(row => row.packRecordId ?? row.id);
-    void runtime.openWorkingContentQuery(focus).then(result => {
+    void runtime.openWorkingContentQuery([], undefined, opened.copy.recordId).then(result => {
       if (!panel.isConnected || this.editorDialog !== panel) {
         if (result.kind === 'ready') result.query.close();
         return;
       }
-      if (result.kind !== 'ready') { feedback.textContent = result.reason; return; }
+      if (result.kind !== 'ready') { feedback.dataset.state = 'blocked'; feedback.textContent = result.reason; return; }
       query = result.query;
       renderPlan();
     }, error => {
-      if (panel.isConnected) feedback.textContent = String(error);
+      if (panel.isConnected) { feedback.dataset.state = 'blocked'; feedback.textContent = String(error); }
     });
     return true;
   }

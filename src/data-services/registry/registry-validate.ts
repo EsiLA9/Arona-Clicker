@@ -133,6 +133,7 @@ function checkEntityPresentation(items: Array<{ id: string; presentation?: Entit
 
 /** 校验数据包；非法即抛 RegistryError。 */
 export interface DatapackValidationContext extends StoryDeclarationReferences {
+  readonly npcIds?: ReadonlySet<string>;
   readonly initIds?:ReadonlySet<string>;
   readonly characterIds?:ReadonlySet<string>;
   readonly gearIds?:ReadonlySet<string>;
@@ -336,7 +337,15 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
   checkEntityIds(dp.themeDesigns, 'themedesign', 'Theme design');
   checkEntityIds(dp.resourceDefinitions?.map(rd => ({ id: rd.resourceId })), 'resource', 'Resource definition');
   // story 三表强校验（S1b 落地）：本体 / 主动投放位 / 被动投放位各自中段归位；
-  // characters / characterVariants 裸名（S1c 命名空间化）暂不校验。
+  if (dp.npcs) checkDup(dp.npcs, 'NPC');
+  for (const npc of dp.npcs ?? []) {
+    if (parseEntityId(npc.id)?.type !== 'npc' || (dp.modName && parseEntityId(npc.id)?.mod !== dp.modName && !context.npcIds?.has(npc.id)) || typeof npc.name !== 'string' || !npc.name.trim()
+      || (npc.avatar !== undefined && (typeof npc.avatar !== 'string' || !npc.avatar.trim()))
+      || Object.keys(npc).some(key => !['id','name','avatar'].includes(key))) throw new RegistryError(`Invalid NPC: ${npc.id}`);
+  }
+  for (const variant of dp.characterVariants ?? []) {
+    if (parseEntityId(variant.id)?.type !== 'variant' || (dp.modName && parseEntityId(variant.id)?.mod !== dp.modName && !context.characterVariantIds?.has(variant.id))) throw new RegistryError(`Invalid variant ID: ${variant.id}`);
+  }
   checkEntityIds(dp.stories, 'story', 'Story');
   checkEntityIds(dp.activeStories, 'activestory', 'Active story entry');
   checkEntityIds(dp.passiveStories, 'passivestory', 'Passive story entry');

@@ -228,6 +228,7 @@ export class EditorExplorerService {
     resolve: Parameters<typeof editorDirectoryClick>[2];
     open: (request: EditorResourceOpenRequest) => boolean;
     onTreeChange?: () => void;
+    onPlacementSelect?: (placementKey: string) => void;
     onLocalTreeChange?: () => void;
     onQuery?: (channel: string, value: string, field: HTMLInputElement) => void;
   }): () => void {
@@ -251,7 +252,10 @@ export class EditorExplorerService {
           setEditorDirectoryExpanded(toggle, open);
           refresh ||= Boolean(dismissReveal) || toggle.hasAttribute('data-editor-expand-deferred');
         },
-        select: (placementKey, control) => this.selectPlacementInColumn(root, type, placementKey, control),
+        select: (placementKey, control) => {
+          this.selectPlacementInColumn(root, type, placementKey, control);
+          options.onPlacementSelect?.(placementKey);
+        },
         open: (request, control) => {
           if (!control) return options.open(request);
           const previous = this.state(type).selectedPlacementKey;

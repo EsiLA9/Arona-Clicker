@@ -57,6 +57,7 @@ export interface ExplorerPane {
   search?: Omit<Parameters<typeof renderEditorExplorerSearch>[1], 'query'>;
   filters?: { id: string; defaultOpen?: boolean; facets: readonly ExplorerFacet[]; clearQueryChannels?: readonly string[] };
   controls?: string;
+  wrapDirectory?: (search: string, scroll: string) => string;
   tools?: string;
   tree?: EditorExplorerTreeDescription;
   list?: string;
@@ -71,6 +72,7 @@ export interface ExplorerPane {
 export interface EditorExplorerDescription {
   /** Hide the filter/search surface without retiring its query/projection contract. */
   treeOnly?: boolean;
+  directoryIntent?: 'edit' | 'preview';
   title: string;
   categories?: { value: string; options: readonly ExplorerOption[] };
   views?: { id: string; value: string; options: readonly ExplorerOption[]; actionPrefix?: string };
@@ -90,6 +92,7 @@ export interface EditorExplorerProvider {
   isCurrent?: () => boolean;
   canOpen?: (request: EditorResourceOpenRequest) => boolean;
   openResource?: (request: EditorResourceOpenRequest) => boolean;
+  selectPlacement?: (placementKey: string) => void;
   beforeRemove?: (root: HTMLElement) => void;
   bindActions?: (root: HTMLElement) => (() => void) | undefined;
   changeControl?: (control: string, value: string) => boolean;
@@ -99,7 +102,7 @@ export interface EditorExplorerProvider {
 export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerType, spec: EditorExplorerDescription, state: EditorExplorerStateSnapshot, cacheFor?: (pane: string) => EditorExplorerStructureCache) {
   const e = ctx.escapeHtml;
   let revealedPlacement: string | undefined;
-  if (spec.treeOnly) state = unfilteredExplorerState(state);
+  if (spec.treeOnly && !spec.panes.some(pane => pane.wrapDirectory)) state = unfilteredExplorerState(state);
   const select = (control: ExplorerSelect, name: string) => {
     const options = control.groups.flatMap(group => group.options);
     return `<label class="${name === 'source' ? 'editor-explorer-source' : ''}">${e(control.label)}
@@ -156,14 +159,15 @@ export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
       revealedPlacement = treeSpec.options.revealPlacementKey;
     }
     const content = tree && pane.tree
-      ? renderEditorExplorerTree(ctx, tree, tree.emptyReason === 'no-items' ? pane.tree.emptyMessage : pane.tree.noMatchMessage)
+      ? renderEditorExplorerTree(ctx, tree, tree.emptyReason === 'no-items' ? pane.tree.emptyMessage : pane.tree.noMatchMessage, spec.directoryIntent)
       : pane.list ?? '';
     if (spec.treeOnly) {
-      return `<section class="editor-explorer-pane explorer-single" data-editor-explorer-pane="${e(pane.key)}" data-editor-key="single-pane"
+      const scroll = renderEditorDirectoryScroll(ctx,pane.scrollKey,pane.listKey,pane.listClass ?? '',pane.navigationAttribute
+        ? `<nav ${pane.navigationAttribute} aria-label="${e(pane.title)}">${content}</nav>` : content);
+      return `<section class="editor-explorer-pane explorer-single" data-editor-explorer-pane="${e(pane.key)}" data-editor-key="single-pane:${e(pane.key)}"
         aria-label="${e(pane.title)}"${pane.hidden ? ' hidden' : ''}>
         ${pane.controls ?? ''}
-        ${renderEditorDirectoryScroll(ctx,pane.scrollKey,pane.listKey,pane.listClass ?? '',pane.navigationAttribute
-          ? `<nav ${pane.navigationAttribute} aria-label="${e(pane.title)}">${content}</nav>` : content)}
+        ${pane.wrapDirectory ? pane.wrapDirectory(search, scroll) : scroll}
       </section>`;
     }
     if (spec.categories) {
@@ -380,6 +384,7 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
     mountedExplorer.set(root, mount);
     const unbind = service.bindColumn(root, type, {
       onLocalTreeChange: invalidateBody,
+      onPlacementSelect: provider.selectPlacement,
       resolve: row => {
         const paneKey = row.closest<HTMLElement>('[data-editor-explorer-pane]')?.dataset.editorExplorerPane;
         const key = row.dataset.editorPlacementKey;

@@ -20,10 +20,15 @@ export function entryOutcomeRow(field: EntryOutcomeField): Record<string, unknow
   }
 }
 
-const references: Record<string, StoryReferenceKind> = { areaId: 'area', storyId: 'story', storyEntryId: 'entry' };
+const references: Record<string, StoryReferenceKind> = { areaId: 'area', storyId: 'story', storyEntryId: 'entry', entryId: 'entry' };
 
 export function entryOutcomeReferenceIssue(field: EntryOutcomeField, value: unknown,
   missing: (kind: StoryReferenceKind, value: unknown) => boolean): string | undefined {
+  if (field === 'kizuna' && value !== undefined) {
+    const entry = valueAt(value,['entryId']), area = valueAt(value,['areaId']);
+    if (missing('entry',entry) || area !== undefined && missing('area',area)) return '羁绊邀请：请选择有效的子入口与区域。';
+    return;
+  }
   if (!Array.isArray(value)) return;
   const check = (path: ValuePath, kind: StoryReferenceKind, row: unknown, index: number) => missing(kind, valueAt(row, path))
     ? `${field}[${index}].${path.join('.')}：请选择可用引用。` : undefined;
@@ -46,7 +51,7 @@ export function entryOutcomeReferenceIssue(field: EntryOutcomeField, value: unkn
   }
 }
 
-export function renderEntryOutcomeValue(ctx: UIContext, path: ValuePath, value: unknown, label: string, disabled: boolean): string {
+export function renderEntryOutcomeValue(ctx: UIContext, path: ValuePath, value: unknown, label: string, disabled: boolean, neo = false): string {
   const e = ctx.escapeHtml;
   const renderField = (path: ValuePath, current: unknown): string | undefined => {
     const field = entryConditionField(path);
@@ -56,7 +61,7 @@ export function renderEntryOutcomeValue(ctx: UIContext, path: ValuePath, value: 
     if (field) return `<div class="story-editor-trigger-condition" data-editor-key="entry-outcome-condition:${ePath}">
       <span>${field.label}</span><div><button type="button" class="mini-action" data-working-entry-condition="${ePath}"${lock}>${current === undefined ? '添加条件' : '编辑条件'}</button>
       ${field.optional && current !== undefined ? `<button type="button" class="mini-action" data-value-action="remove" data-value-scope="$working-entry" data-value-path="${ePath}"${lock}>清除条件</button>` : ''}</div></div>`;
-    if (last === 'effects') return renderWorkingListButton(ctx, `entry:${JSON.stringify(path)}`, '编辑效果', current, disabled);
+    if (last === 'effects') return renderWorkingListButton(ctx, `entry:${JSON.stringify(path)}`, '编辑效果', current, disabled, neo);
     if (last === 'talkletIndex') return `<label class="editor-author-property">Talklet 序号<input data-editor-key="entry-outcome:${ePath}" inputmode="decimal"
       data-value-input="number" data-value-scope="$working-entry" data-value-path="${ePath}" value="${e(String(current ?? ''))}"${lock}></label>`;
     if (last === 'kind' && path[0] === 'followUps') return `<code>${e(String(current ?? ''))}</code>`;

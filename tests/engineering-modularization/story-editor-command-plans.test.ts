@@ -17,14 +17,14 @@ it('plans owner and activation together, preserves invalid raw input, and never 
   expect(value).toEqual(before);
 });
 
-it('plans node removal and released stage as one batch; invalid reordering does not mutate the source array',()=>{
-  const value={id:'demo:story:x',nodes:[{id:'a',stageId:'sa'},{id:'b',stageId:'sb'}],stages:{sa:{},sb:{}}};
+it('plans node removal as one batch; invalid reordering does not mutate the source array',()=>{
+  const value={id:'demo:story:x',nodes:[{id:'a'},{id:'b'}]};
   const source={path:'story.json',row:{table:'stories' as const,id:value.id,value}};
   const before=structuredClone(value);
   expect(planWorkingNodeOrder(source,'a',{nodeId:'a',before:'missing'})).toBeUndefined();
   const plan=planWorkingNodeOrder(source,'a','delete-node')!;
-  expect(plan).toMatchObject({nodeId:'a',following:'b',changes:[{field:'stages',raw:'{"sb":{}}'},
-    {field:'nodes',raw:'[{"id":"b","stageId":"sb"}]'}]});
+  expect(plan).toMatchObject({nodeId:'a',following:'b',changes:[
+    {field:'nodes',raw:'[{"id":"b"}]'}]});
   expect(value).toEqual(before);
 });
 

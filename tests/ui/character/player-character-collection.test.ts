@@ -7,9 +7,9 @@ import { UIController } from '../../../src/ui/controller/controller';
 
 const A = 'base:init:schale_office';
 const B = 'base:init:abydos';
-const first = 'Hoshino';
-const second = 'HoshinoSwimsuit';
-const secret = 'undisclosed-collection-canary';
+const first = "base:variant:hoshino";
+const second = "base:variant:hoshino_swimsuit";
+const secret = 'base:variant:undisclosed_collection_canary';
 
 function setup(enterWorld = true) {
   const pack = structuredClone(defaultDatapack);
@@ -81,10 +81,10 @@ it('shows current and lifetime values separately in Next Records and remembers t
     click(page,'[data-next-records-category="characters"]');
     expect(right(page).querySelector('[aria-pressed="true"][data-next-records-variant]')?.getAttribute('data-next-records-variant')).toBe(second);
     expect(page.innerHTML).not.toContain(secret);
-    expect(commands.setEntityPresentationSelection('variant:HoshinoSwimsuit','public-alias')).toBe(true);
+    expect(commands.setEntityPresentationSelection('variant:base:variant:hoshino_swimsuit','public-alias')).toBe(true);
     await Promise.resolve();ui.flushUIUpdates();
     expect(right(page).textContent).toContain('临时可见称呼');
-    expect(commands.clearEntityPresentationSelection('variant:HoshinoSwimsuit')).toBe(true);
+    expect(commands.clearEntityPresentationSelection('variant:base:variant:hoshino_swimsuit')).toBe(true);
     await Promise.resolve();ui.flushUIUpdates();
     expect(right(page).textContent).not.toContain('临时可见称呼');
     expect(right(page).textContent).toContain('已收录形态');
@@ -168,7 +168,7 @@ it('opens the same earned role and forms after cold installation of a formal che
     selectRole(page,cold.game);
     expect([...page.querySelectorAll<HTMLButtonElement>('[data-next-records-variant]')].map(button=>button.dataset.nextRecordsVariant))
       .toEqual([first,second]);
-    click(page,'[data-next-records-variant="Hoshino"]');
+    click(page,"[data-next-records-variant=\"base:variant:hoshino\"]");
     expect(page.querySelector('[data-character-peak-level]')?.textContent).toBe('Lv.2');
     expect(page.querySelector('[data-character-current-level]')?.textContent).toBe('Lv.2');
   } finally { cold.dispose(); running.dispose(); }

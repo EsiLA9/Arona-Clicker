@@ -78,7 +78,7 @@ export class StoryPropertyInspector{
       const field = target.dataset.editorField;
       if (field === 'sender' && node.type === 'talklet') {
         const ctx = this.host.context();
-        return editNode(scopedState, 'sender', target.value, storySenders(ctx));
+        return editNode(scopedState, 'sender', target.value, storySenders(ctx, draft.document));
       }
       if (field && ['requires-flag', 'local-flag-op', 'local-flag-name', 'local-flag-type', 'local-flag-value'].includes(field)) {
         if (field === 'local-flag-name' && eventType !== 'change') return false;
@@ -205,6 +205,7 @@ interface ChoiceConditionHost extends WorkingNodePort{
   isOpen():boolean;
   selection(trigger:HTMLElement):{working?:WorkingChoiceIdentity;fileNode?:StoryDraftNode};
   currentWorking():WorkingChoiceIdentity|undefined;
+  directory?:(ctx:UIContext)=>NonNullable<Parameters<typeof openConditionTreeDialog>[3]['directory']>;
   refresh():void;
   beforeRemove(element:HTMLElement):void;
   onClose():void;
@@ -244,7 +245,7 @@ export function editChoiceCondition(host:ChoiceConditionHost,trigger:HTMLButtonE
       label: '出现条件',
       plainRoot: true,
       targets: STORY_CONDITION_TARGETS,
-      state: host.state,
+      state: host.state, directory:host.directory?.(ctx),
       availableInits: draft.document.initId ? [draft.document.initId] : [],
       globalFlags: storyFlagNames(currentStoryFlagCatalog(ctx, host.state), 'global'),
       pendingValue: suffix => {

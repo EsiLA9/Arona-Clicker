@@ -12,6 +12,7 @@ const primary: Partial<Record<EntitySection,string>> = {
 export function singleTree(type: EntitySection, state: EditorExplorerStateSnapshot,
   extra: { pane: ExplorerPane; choices: {value: string; label: string}[] },
   base?: EditorExplorerDescription): EditorExplorerDescription {
+  if (base?.treeOnly) return base;
   state = unfilteredExplorerState(state);
   const main = base?.panes[0];
   const sender = base?.panes.find(p => p.key === 'sidebar-senders');

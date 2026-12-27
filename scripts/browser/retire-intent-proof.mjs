@@ -113,7 +113,7 @@ export async function runRetireIntentProof(harness) {
       dependencies: ['base'], definitions: ['story/marker.json'], order: { activeStories: [entryId] } }));
     zip.file('story/marker.json', JSON.stringify({
       stories: [{ id: storyId, name: '0646 marker story', startContext: { type: 'area', areaId: 'base:area:schale_main' },
-        stages: { main: { advance: 'auto' } }, nodes: [{ id: 'line', type: 'talklet', stageId: 'main',
+        nodes: [{ id: 'line', type: 'talklet',
           content: { kind: 'narration', text: 'Retirement isolation marker' } }] }],
       activeStories: [{ id: entryId, storyId, availableInits: [init], openingTitle: original,
         activation: { kind: 'active' }, triggerCondition: { type: 'AND', conditions: [] } }],

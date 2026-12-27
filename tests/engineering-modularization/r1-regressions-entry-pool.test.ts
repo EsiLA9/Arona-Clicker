@@ -61,8 +61,8 @@ it('edits Area and Entry conditions through the same tree and source-specific fi
     changeOperator();
     click('[data-condition-select="1"]', document);
     click('[data-condition-open-editor]', document);
-    click(`[data-condition-picker-choice="${targetArea.id}"]`, document);
-    click('[data-condition-subeditor="confirm"]', document);
+    click(`[data-nv-value="${targetArea.id}"]`, document);
+    click('[data-nv-confirm]', document);
     click('[data-modal-action="apply-condition-tree"]', document);
     expect(workingValue('areas', area.id, 'enterCondition')).toEqual({ type: 'OR', conditions: [{ ...original.conditions[0], key: targetArea.id }] });
     expect(workingValue('activeStories', entry.id, 'triggerCondition')).toEqual(original);

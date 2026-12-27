@@ -169,7 +169,7 @@ export function projectEditorExplorerTree(positions: readonly EditorExplorerNode
   return { roots, query, matchCount: search ? tally?.count ?? 0 : matchCount, emptyReason };
 }
 
-export function renderEditorExplorerTree(ctx: Pick<UIContext, 'escapeHtml'>, projection: EditorExplorerTreeProjection, emptyMessage = '没有匹配项。'): string {
+export function renderEditorExplorerTree(ctx: Pick<UIContext, 'escapeHtml'>, projection: EditorExplorerTreeProjection, emptyMessage = '没有匹配项。', intent: 'edit' | 'preview' = 'edit'): string {
   const e = ctx.escapeHtml;
   const renderNode = (node: ProjectedEditorExplorerNode, depth: number): string => {
     const deferred = node.folder?.mount === 'on-expand';
@@ -189,16 +189,16 @@ export function renderEditorExplorerTree(ctx: Pick<UIContext, 'escapeHtml'>, pro
       || renderEditorEntityIcon(node.folder ? 'directory' : 'document');
     const opensResource = Boolean(node.resource && !node.folder);
     const disabledReason = opensResource ? node.openDisabledReason : node.selectDisabledReason;
-    const { entityAddress, setting, sender } = node.presentation ?? {};
+    const { entityAddress, setting, sender } = intent === 'edit' ? node.presentation ?? {} : {};
     const control = `<button type="button" class="editor-directory-row"`
       + (entityAddress ? ` data-entity-open="${e(entityAddress)}"` : '')
       + (setting ? ` data-config-pack="${e(setting.record)}" data-config-name="${e(setting.key)}"` : '')
       + (sender ? ` data-editor-sender="${e(sender.id)}"${disabledReason ? ' disabled' : ''}` : '')
-      + ` data-editor-key="placement-label" data-editor-placement-select data-editor-placement-key="${key}"${opensResource ? ' data-editor-explorer-action="open"' : node.select ? ' data-editor-explorer-action="select"' : ''}`
+      + ` data-editor-key="placement-label" data-editor-placement-select data-editor-placement-key="${key}"${opensResource ? ' data-editor-explorer-action="open"' : intent === 'edit' && node.select ? ' data-editor-explorer-action="select"' : ''}`
       + ` aria-pressed="${node.isSelected}" title="${e(disabledReason ?? node.presentation?.tooltip ?? node.label)}"${disabledReason ? ' aria-disabled="true"' : ''}>`
       + `${sender?.avatar ?? rowIcon}${label}</button>`;
-    const actions = [...(node.actions ?? [])];
-    if (node.folder && node.resource) actions.unshift({ id: 'open', icon: 'gear',
+    const actions = intent === 'edit' ? [...(node.actions ?? [])] : [];
+    if (intent === 'edit' && node.folder && node.resource) actions.unshift({ id: 'open', icon: 'gear',
       label: node.resourceActionLabel ?? `打开 ${node.label}`, disabledReason: node.openDisabledReason });
     const controls = actions.map(action =>
       `<button type="button" class="mini-action${action.icon === 'gear' ? ' editor-directory-manage' : ''}" data-editor-key="row-action:${e(action.id)}" data-editor-explorer-action="${e(action.id)}"`

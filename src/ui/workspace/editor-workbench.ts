@@ -28,6 +28,15 @@ export const editorExplorerTypes = [
 ] as const;
 
 export type EditorExplorerType = string;
+type InstanceSequence = 'instances-recent' | 'instances-all';
+export function isInstanceSequence(type: string): type is InstanceSequence {
+  return type === 'instances-recent' || type === 'instances-all';
+}
+type InstanceDescription = {
+  id: BrowseInstanceId;
+  target?: BrowseInstanceTarget;
+  presentation: BrowseInstance<EditorBrowseInstanceState>['presentation'];
+};
 
 export interface WorkbenchExplorerRegistration {
   readonly id: EditorExplorerType;
@@ -162,6 +171,7 @@ export function createEditorWorkbenchChrome(context: EditorWorkbenchCompositionC
     layout: context.layout, edges: editorWorkspaceEdges(['left', 'center', 'right']),
     temporaryView: business?.temporaryView ?? false, viewOverride: business?.viewOverride,
     instancesVisible: business?.instancesVisible,
+    instanceSequence: isInstanceSequence(context.activeExplorerType) ? context.activeExplorerType : undefined,
     workTypes: createEditorWorkbenchRail(context.activeExplorerType, context.explorers, context.tools),
     instances: context.browseInstances.instances.map(instance => ({
       id: instance.id, title: instance.presentation.title,
@@ -187,7 +197,17 @@ function unavailableTab(target: Extract<BrowseInstanceTarget, { view: 'record' }
 export class EditorWorkbench {
   readonly browseInstances = createEditorBrowseInstanceManager();
   readonly explorer = new EditorExplorerService();
-  activeExplorerType: EditorExplorerType = 'story';
+  private explorerType: EditorExplorerType = 'story';
+  private directoryType: EditorExplorerType = 'story';
+  private readonly recentlyClosed: InstanceDescription[] = [];
+  get activeExplorerType() { return this.explorerType; }
+  set activeExplorerType(type: EditorExplorerType) {
+    this.explorerType = type;
+    if (!isInstanceSequence(type)) this.directoryType = type;
+  }
+  explorerToggleTarget(type: EditorExplorerType): EditorExplorerType {
+    return isInstanceSequence(type) && this.activeExplorerType === type ? this.directoryType : type;
+  }
   private current?: EditorWorkbenchExternalSession;
   private fileVersionSelection = new AuthorFileVersionSelection();
   private fileVersionOwner?: BrowseInstanceId;
@@ -350,6 +370,7 @@ export class EditorWorkbench {
     if (this.transitioning) throw new Error('工作台正在切换，请稍后重试。');
     const instances = this.browseInstances.captureTransition();
     const explorer = this.activeExplorerType;
+    const directory = this.directoryType;
     const session = this.current;
     const projectedActive = this.projectedActive;
     const previousGeneration = this.activationGeneration;
@@ -370,6 +391,7 @@ export class EditorWorkbench {
         });
         this.browseInstances.restoreTransition(instances);
         this.activeExplorerType = explorer;
+        this.directoryType = directory;
         this.current = session;
         this.projectedActive = projectedActive;
         // The previous Ribbon is still mounted. Restore its authorization without
@@ -484,8 +506,27 @@ export class EditorWorkbench {
     return true;
   }
 
+  private supportsNeo(instance: BrowseInstance<EditorBrowseInstanceState> | undefined): boolean {
+    return instance?.providerKey === 'pack-management' || (instance?.providerKey === 'story'
+      && (instance.presentation.kind === 'story' || instance.presentation.kind === 'entry'));
+  }
+
   projectActive(ctx: UIContext, slots?: readonly WorkspaceSlot[]): EditorWorkbenchBusinessProjection | undefined {
     const active = this.browseInstances.active;
+    if (editorLayout.state.neo && !this.supportsNeo(active)) {
+      this.replaceDeclarationControls(undefined);
+      return {
+        status: 'NEO', canDuplicate: !!active && active.kind !== 'tool', fileVersions: null,
+        columns: (['center', 'right'] as const).map(slot => {
+          const key = 'editor-neo-' + slot;
+          return {
+            ...createEditorWorkspaceColumn(ctx, { slot, key, bindingKey: active?.id ?? 'empty',
+              workspaceOwner: 'editor-workbench', hostId: key, themeScope: slot + '.editor', title: '', content: '' }),
+            header: '',
+          };
+        }),
+      };
+    }
     if (!active) { this.replaceDeclarationControls(undefined); return; }
     if (active.kind === 'tool') return this.projectTool(ctx, active, slots);
     const provider = this.document(active.providerKey);
@@ -755,7 +796,71 @@ export class EditorWorkbench {
   }
 
   tool(key: string): WorkbenchToolProvider | undefined { return this.tools.get(key); }
-  navigation(key: string): WorkbenchExplorerRegistration | undefined { return this.explorers.get(key); }
+  navigation(key: string): WorkbenchExplorerRegistration | undefined {
+    if (isInstanceSequence(key)) return {
+      id: key, name: key === 'instances-recent' ? '最近关闭' : '全部实例',
+      icon: editorToolIcon(key === 'instances-recent' ? 'trash' : 'list'),
+      provider: ctx => ({ describe: () => this.describeInstanceSequence(ctx, key) }),
+    };
+    return this.explorers.get(key);
+  }
+
+  private instanceDescription(instance: BrowseInstance<EditorBrowseInstanceState>): InstanceDescription {
+    const provider = instance.kind === 'tool' ? this.tool(instance.providerKey) : this.document(instance.providerKey);
+    let target: BrowseInstanceTarget | undefined;
+    try {
+      const address = provider?.describeRecord?.(instance);
+      target = address ? { view: 'record', kind: instance.providerKey, id: JSON.stringify(address) }
+        : durableWorkbenchTarget(instance.target);
+    } catch { /* Keep an unavailable row instead of keeping a stale provider state. */ }
+    return { id: instance.id, target, presentation: { ...instance.presentation } };
+  }
+
+  prepareClosed(instance: BrowseInstance<EditorBrowseInstanceState>): () => void {
+    const description = this.instanceDescription(instance);
+    return () => {
+      this.recentlyClosed.unshift(description);
+      this.recentlyClosed.splice(40);
+    };
+  }
+
+  private resolveInstanceDescription(entry: InstanceDescription): BrowseInstanceSeed<EditorBrowseInstanceState> | undefined {
+    try {
+      const seed = entry.target && this.seedForDescription(entry.target);
+      return seed && (entry.target?.view === 'blank' || seed.presentation.title === entry.presentation.title) ? seed : undefined;
+    } catch { return; }
+  }
+
+  recentlyClosedSeed(id: string): BrowseInstanceSeed<EditorBrowseInstanceState> | undefined {
+    const entry = this.recentlyClosed.find(item => item.id === id);
+    return entry && this.resolveInstanceDescription(entry);
+  }
+
+  forgetClosed(id: string): void {
+    const index = this.recentlyClosed.findIndex(item => item.id === id);
+    if (index >= 0) this.recentlyClosed.splice(index, 1);
+  }
+
+  private describeInstanceSequence(ctx: UIContext, type: InstanceSequence): ReturnType<EditorExplorerProvider['describe']> {
+    const recent = type === 'instances-recent';
+    const title = recent ? '最近关闭' : '全部实例';
+    const entries = recent ? this.recentlyClosed : this.browseInstances.snapshot().instances.map(instance => this.instanceDescription(instance));
+    const e = ctx.escapeHtml;
+    const rows = entries.map(entry => {
+      const live = !recent && this.browseInstances.get(entry.id);
+      const enabled = entry.target ? !!this.resolveInstanceDescription(entry) : !!live;
+      const active = !!live && live.id === this.browseInstances.activeId;
+      const label = entry.presentation.title;
+      const icon = entry.presentation.icon?.trimStart().startsWith('<svg') ? entry.presentation.icon : editorToolIcon('open');
+      return '<li data-editor-key="instance-sequence:'+e(entry.id)+'"'+(active?' data-active-resource="true"':'')+'><div class="editor-directory-heading">'
+        +'<button type="button" class="editor-directory-row" data-editor-workspace-action="'+(recent?'reopen-instance':'activate')+'" data-editor-instance="'+e(entry.id)+'"'
+        +(enabled?'':' disabled aria-disabled="true"')+' title="'+e(label+(enabled?'':' · 内容不存在或已改名'))+'" aria-pressed="'+active+'">'
+        +icon+'<span class="editor-directory-name">'+e(label)+'</span></button></div></li>';
+    }).join('');
+    return { title, treeOnly: true, panes: [{ key: type, title, scrollKey: type, listKey: type,
+      list: rows ? '<ul class="editor-directory-tree editor-instance-sequence">'+rows+'</ul>'
+        : '<p class="editor-explorer-empty">'+(recent?'没有最近关闭的实例':'没有打开的实例')+'</p>' }] };
+  }
 
   explorerColumn(ctx: UIContext, type = this.activeExplorerType, defer = false): ReturnType<typeof createEditorExplorerColumn> {
     const explorer = this.navigation(type);
@@ -765,7 +870,7 @@ export class EditorWorkbench {
   }
 
   projectTool(ctx: UIContext, instance: BrowseInstance<EditorBrowseInstanceState> | undefined, slots?: readonly WorkspaceSlot[]) {
-    if (instance?.kind !== 'tool') return;
+    if (instance?.kind !== 'tool' || (editorLayout.state.neo && !this.supportsNeo(instance))) return;
     this.prepareFileVersionSelection(ctx, instance);
     const view = this.authorFileView(instance);
     const provider = this.tool(instance.providerKey);
@@ -941,7 +1046,7 @@ export class EditorWorkbench {
           items: authorVersionCommands(versions, { baselineOnly: true }) });
       }
     }
-    const choices = business?.temporaryView ? undefined : this.renderRibbonChoices(ctx);
+    const choices = editorLayout.state.neo || business?.temporaryView ? undefined : this.renderRibbonChoices(ctx);
     if (choices) ribbon.push(choices);
     const owned = business && { ...business, status: business.status + (declaration?.status(ctx) ?? '') };
     const chrome = { ...createEditorWorkbenchChrome(composition, owned), ribbon, ribbonNotice: declaration ? '<div data-author-confirmation-slot></div>' : undefined };

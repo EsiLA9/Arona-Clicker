@@ -15,8 +15,8 @@ function make(enter=true,unlock=true){
   expect(game.inits.startNewGame('base:init:schale_office')).toBe(true);
   game.storyService.resetPlayback();
   if(unlock)createGameCommands(game).unlockSpot(GAMEPLAY_B_MAP_SPOT_ID);
-  game.mutations.acquireCharacter('Shiroko','event');
-  game.mutations.acquireCharacter('Serika','event');
+  game.mutations.acquireCharacter("base:variant:shiroko",'event');
+  game.mutations.acquireCharacter("base:variant:serika",'event');
   return {game,commands:createGameCommands(game),query:game.mapRun};
 }
 it('checks ownership and source Spot before installing one MapRun and replays the same advance without changing the following round',()=>{
@@ -136,14 +136,14 @@ it('uses the real Spot ownership policy before departure: visible alone is not p
 
 it('projects the requested owned Variant for cultivation without adding duplicate Character seats to departure',()=>{
  const {game,query}=make();
- expect(query.getFieldTripParty(RUINS_TRIP_ID,'HoshinoSwimsuit')).toEqual([]);
- game.mutations.acquireCharacter('Hoshino','event');
- game.mutations.acquireCharacter('HoshinoSwimsuit','event');
+ expect(query.getFieldTripParty(RUINS_TRIP_ID,"base:variant:hoshino_swimsuit")).toEqual([]);
+ game.mutations.acquireCharacter("base:variant:hoshino",'event');
+ game.mutations.acquireCharacter("base:variant:hoshino_swimsuit",'event');
  const defaultSeat=query.getFieldTripParty(RUINS_TRIP_ID).filter(row=>row.characterId==='hoshino');
- expect(defaultSeat.map(row=>row.variantId)).toEqual(['Hoshino']);
- const focused=query.getFieldTripParty(RUINS_TRIP_ID,'HoshinoSwimsuit');
+ expect(defaultSeat.map(row=>row.variantId)).toEqual(["base:variant:hoshino"]);
+ const focused=query.getFieldTripParty(RUINS_TRIP_ID,"base:variant:hoshino_swimsuit");
  expect(focused).toHaveLength(1);
- expect(focused[0]).toMatchObject({variantId:'HoshinoSwimsuit',characterId:'hoshino',sources:{strike:'固有'}});
+ expect(focused[0]).toMatchObject({variantId:"base:variant:hoshino_swimsuit",characterId:'hoshino',sources:{strike:'固有'}});
  expect(focused[0].cards).toContain('strike');
  expect(query.getFieldTripParty(RUINS_TRIP_ID).filter(row=>row.characterId==='hoshino')).toEqual(defaultSeat);
 });

@@ -19,6 +19,7 @@ export const documentFields: Partial<Record<DatapackListField, string>> = {
   passivePools: 'name children tags owner cooldownFrames condition',
   areaMaps: 'name nodes edges collection openCondition',
   maps: 'name resumeVersion entryInfo fieldTrip',
+  npcs: 'name avatar',
   characters: 'name displayName school rarity description',
   characterVariants: 'name proto isDefault curve progression colorGroupId',
   charaProfiles: 'activeName activeAvatar names avatars',

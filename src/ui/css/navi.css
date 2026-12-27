@@ -1,0 +1,130 @@
+.nv { min-width: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted-on-panel); }
+.nv .line { display:flex; gap:6px; align-items:center; }
+.nv .line input { flex: 1; width:0; min-width:0; }
+.nv svg, .nv-picker svg { flex: none; }
+.nv button, .nv-quick button {
+  display: inline-flex; align-items: center; gap: 7px; border: 0; border-radius: 6px; padding: 5px 8px;
+  min-width: 0; background: transparent; color: var(--ink-on-panel,#19354e); font: 400 13px/20px "Microsoft YaHei UI",sans-serif; cursor:pointer;
+}
+.nv .line button { width:32px; height:32px; justify-content:center; padding:0; color:var(--cyan); background:color-mix(in srgb,var(--cyan) 8%,var(--panel)); }
+.nv button:hover:enabled, .nv-quick button:hover:enabled { background: color-mix(in srgb,var(--cyan,#0076aa) 11%,white); }
+.nv button:disabled, .nv-quick button:disabled { cursor:default; }
+.nv .line [data-nv-remove] { display:none; }
+.nv .line:is(:hover,:focus-within) [data-nv-remove] { display:inline-flex; }
+.nv-chips { display:flex; flex-wrap:wrap; gap:5px; align-items:center; }
+.nv .nv-chip { display:inline-flex; align-items:center; max-width:100%; gap:4px; border-radius:6px; padding:3px 6px; font-size:12px; line-height:19px;
+  color:var(--cyan); background:color-mix(in srgb,currentColor 9%,var(--panel)); }
+.nv-chip span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.nv .nv-chip button { padding:0; color:inherit; }
+.nv-chip svg { width:14px; height:14px; }
+.nv .nv-recent { border:1px dashed color-mix(in srgb,currentColor 35%,transparent); background:color-mix(in srgb,currentColor 4%,var(--panel)); }
+.nv .nv-recent:hover { border-style:solid; }
+.nv .nv-card, .nv-grid .nv-card { position:relative; display:flex; width:100%; padding:0; text-align:left; border-radius:8px; margin-top:3px; opacity:1; }
+.nv-card .story-identity-card { width:100%; min-width:0; min-height:66px; border-radius:8px; box-sizing:border-box; }
+.nv-card > svg { position:absolute; top:8px; right:8px; color:inherit; }
+.nv .nv-missing { background:#eef1f4; color:#566472; padding:8px; }
+.nv-quick { position:fixed; z-index:10020; overflow:auto; box-sizing:border-box; background:var(--panel,#fff); padding:5px; border:1px solid var(--line,#d7e2eb); border-radius:9px; box-shadow:0 8px 26px #123a6026; font-size:12px; }
+.nv-quick button { display:flex; width:100%; text-align:left; padding:8px 10px; overflow-wrap:anywhere; }
+.nv-quick button span { flex:1; min-width:0; }
+.nv-quick code, .nv-grid code, .nv-missing code { display:block; font:400 11px/17px monospace; opacity:.75; overflow-wrap:anywhere; }
+.nv-quick small, .nv-grid small { font-size:12px; color:var(--muted-on-panel,#617589); }
+.nv-quick [data-more] { justify-content:center; color:var(--cyan,#0076aa); }
+.nv-quick small:empty,.nv small:empty,.nv-picker [data-message]:empty { display:none; }
+.nv-quick [role=status], .nv-picker [data-message] { display:block; padding:6px; color:var(--danger,#a74a33); }
+.nv-card .story-identity-card { align-content:center; gap:4px; padding:10px 14px; }
+.nv-card .story-identity-card > strong { font:400 15px/21px '方正兰亭圆简体_粗',var(--font-ui); }
+.nv-card .story-identity-card > code { font-size:11px; }
+.nv-card .story-identity-card > .editor-entity-icon { inset:10px 12px auto auto; }
+.nv .nv-card > svg { top:auto; bottom:8px; right:12px; opacity:0; }
+.nv .nv-card:hover > svg { opacity:1; }
+.nv-visual { display:flex; gap:10px; align-items:center; overflow-wrap:anywhere; background:color-mix(in srgb,var(--cyan) 7%,var(--panel)); padding:8px 12px; border-radius:8px; width:100%; }
+.nv-visual img { height:48px; width:48px; object-fit:contain; border-radius:6px; }
+.nv-visual code { display:block; font-size:11px; }
+.nv-quick button small { max-width:35%; }
+.nv-quick [role=option] { color:#18364d; }
+.nv-quick button:disabled { opacity:.6; }
+.nv .line button[data-nv-pick] { cursor:pointer; }
+
+
+.nv .nv-notice { color:var(--muted-on-panel); font-size:12px; }
+
+/* Gallery selector proportions, with the workspace directory and floating scrollbars. */
+.modal-panel.nv-picker {
+  --nv-ink:#203953; --nv-muted:#536b81; --nv-line:#d3dfe9; --nv-accent:#006b91;
+  width:min(94vw,1540px); height:88vh; max-width:96vw; max-height:94vh;
+  background:white; border:1px solid #bbcfdf; border-radius:10px; box-shadow:0 12px 38px #19375926;
+  color:var(--nv-ink); font:400 13px/20px "Microsoft YaHei UI",sans-serif;
+}
+.nv-picker .modal-head { height:58px; flex:none; padding:0 18px; gap:12px; justify-content:flex-start; border-bottom:1px solid var(--nv-line); color:var(--nv-ink); }
+.nv-picker .modal-head > svg { width:24px; height:24px; }
+.nv-picker .modal-head .eyebrow { font:700 16px/20px "Microsoft YaHei UI",sans-serif; color:inherit; letter-spacing:normal; text-transform:none; }
+.nv-picker .modal-head .modal-close { margin-left:auto; width:32px; height:32px; border-radius:6px; }
+.nv-mode { padding:1px 8px; border-radius:5px; background:#d9f3ed; color:#146354; font-size:12px; font-weight:700; }
+.nv-picker.modal-panel .modal-body { padding:0; overflow:hidden; display:flex; flex-direction:column; color:inherit; font:inherit; }
+.nv-grid { display:grid; grid-template-columns:23% minmax(0,1fr) 29%; grid-template-rows:minmax(0,1fr); min-height:0; flex:1; }
+.nv-grid > div { display:flex; flex-direction:column; min-width:0; padding:16px; gap:10px; }
+.nv-catalog,.nv-review { background:#f6f9fc; }
+.nv-catalog { border-right:1px solid var(--nv-line); }
+.nv-review { border-left:1px solid var(--nv-line); }
+.nv-grid .nv-scroll { overflow:auto; overscroll-behavior:contain; }
+.nv-grid [data-overlay-scrollbar-content] { padding-right:5px; }
+.nv-grid .nv-line,.nv-actions,.nv-chosen,.nv-banner { display:flex; align-items:center; gap:10px; }
+.nv-grid .nv-line input { flex:1; min-width:0; }
+.nv-picker .nv-grid :is(input,select,button:not(.editor-directory-row,.mini-action)) {
+  border:1px solid #b6c9d9; border-radius:6px; color:inherit; background:white; font:inherit; height:32px; min-height:0; padding:0 11px; box-sizing:border-box;
+}
+.nv-picker .nv-grid button:not(.editor-directory-row,.mini-action) { cursor:pointer; }
+.nv-picker .nv-grid button:not(.editor-directory-row,.mini-action):enabled:hover { background:#edf7fd; border-color:#72afcf; }
+.nv-picker .nv-grid input:focus { outline:2px solid #0086b4; outline-offset:2px; }
+.nv-tree { display:flex; flex:1; min-height:0; min-width:0; --panel-content-padding:0px; }
+.nv-picker .nv-tree > .workspace-column__body { display:flex; flex:1; min-width:0; min-height:0; padding:0; }
+.nv-picker .nv-grid .nv-filters select { display:block; margin:6px 0 12px; width:100%; }
+.nv-picker .nv-grid .nv-filters label[hidden] { display:none !important; }
+.nv-picker .nv-grid button:is(.nv-all,.nv-name) { background:transparent; border-color:transparent; text-align:left; max-width:100%; height:auto; padding:6px; overflow-wrap:anywhere; }
+.nv-picker .nv-grid .nv-all[aria-pressed=true] { color:var(--nv-accent); background:#e4f2fb; }
+.nv-picker .nv-grid button.nv-name { color:var(--nv-accent); }
+.nv-picker :is(.modal-head,.nv-grid) small:not(.editor-directory-note) { font-size:12px; font-weight:400; color:var(--nv-muted); }
+.nv-grid p { color:var(--nv-muted); margin:13px 0; }
+.nv-grid code { color:var(--nv-muted); display:block; margin:2px 0; font:12px/17px 'DM Mono',Consolas,monospace; overflow-wrap:anywhere; opacity:1; }
+.nv-grid .nv-hit { display:flex; align-items:center; gap:6px; margin:0 3px 6px 0; }
+.nv-picker .nv-grid button.nv-hit-main {
+  min-width:0; flex:1; display:flex; align-items:center; text-align:left; height:auto; padding:9px 12px; gap:12px; border-color:var(--nv-line);
+}
+.nv-picker .nv-grid .nv-hit-main[aria-current=true] { border-color:#0086b4; }
+.nv-hit-main > span,.nv-description,.nv-banner > span { min-width:0; overflow-wrap:anywhere; }
+.nv-hit-main svg { width:21px; height:21px; }
+.nv-picker .nv-grid button.nv-drop { color:#ad3247; font-size:12px; flex:none; padding:0 9px; }
+.nv-actions { justify-content:flex-end; border-top:1px solid var(--nv-line); padding-top:14px; }
+.nv-picker .nv-actions button.nv-primary:enabled { background:var(--nv-accent); color:white; border-color:var(--nv-accent); }
+.nv-picker .nv-actions button.nv-primary:enabled:hover { background:#005476; }
+.nv-picker .nv-actions button.nv-primary:disabled { color:#748496; background:#eff3f6; border-color:#dce5eb; cursor:default; }
+.nv-banner { width:100%; padding:14px; border-radius:8px; background:linear-gradient(115deg,#e7f5ff,#d6f2fa); }
+.nv-banner svg { width:30px; height:30px; }
+.nv-description .nv-card strong { font:700 15px/23px "Microsoft YaHei UI",sans-serif; }
+.nv-description .story-identity-card code { color:inherit; }
+.nv-description > button { margin:10px 0; }
+.nv-selection { margin-top:18px; border-top:1px solid var(--nv-line); padding-top:12px; }
+.nv-chosen { margin-top:6px; justify-content:space-between; }
+.nv-picker .nv-grid [data-message] { color:var(--nv-muted); padding:0; }
+
+
+.nv-picker .condition-reference-page:not([hidden]) {display:flex;flex:1;min-height:0;}
+.nv-picker .nv-grid > div {min-height:0;}
+.nv-picker .nv-grid > div > .overlay-scrollbar {flex:1;min-height:0;}
+.nv-picker .nv-tree { --directory-ink:var(--nv-ink); }
+
+.modal-panel.story-condition-dialog.nv-picker {height:88vh;width:min(94vw,1540px);max-width:96vw;max-height:94vh;}
+.runtime-story-reference-dialog.nv-picker > .runtime-subdialog-body {display:flex;flex:1;min-height:0;padding:0;}
+
+.nv .line [data-nv-pick] { width:auto; flex:none; padding:0 11px; border:1px solid #b6c9d9; background:var(--panel); font:inherit; color:var(--ink-on-panel); }
+.nv .line [data-nv-pick]:hover { background:var(--ui-button-bg-hover,#edf7fd); }
+.nv .line input { font: 400 var(--editor-field-size, 13px)/20px var(--font-mono); }
+.nv-chip[data-nv-kind="story"],.nv-chip[data-nv-kind="activeEntry"],.nv-chip[data-nv-kind="passiveEntry"] {color:#614599;background:#eee8ff}
+.nv-chip[data-nv-kind="init"] {color:#175c87;background:#dff2ff}
+.nv-chip[data-nv-kind="character"],.nv-chip[data-nv-kind="variant"] {color:#933557;background:#ffe6ee}
+.nv .nv-recent {background:color-mix(in srgb,currentColor 5%,var(--panel));}
+
+.nv-picker .nv-grid .nv-filters label {display:block;font:400 13px/20px "Microsoft YaHei UI",sans-serif;}
+.nv-picker .modal-head .modal-close {width:36px;height:32px;border:1px solid #b6c9d9;border-radius:6px;background:white;color:var(--nv-ink);}
+.nv-picker .modal-head .modal-close:hover {background:#edf7fd;border-color:#72afcf;}
+.nv-picker .nv-grid .nv-hit-main {min-height:0;}

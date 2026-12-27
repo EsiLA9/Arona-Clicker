@@ -37,12 +37,18 @@ it('reads a large trailing declaration from its identified predecessor after the
   const { game, store, library, close } = await fixture('0638-declaration-sources');
   try {
     const zip = await writeZipArchive({ entries: [
-      { path: 'datapack.json', content: JSON.stringify(manifest('1-source', [origin], ['a', 'b'])) },
+      { path: 'datapack.json', content: JSON.stringify(manifest('stock', [origin], ['a', 'b'])) },
       { path: origin, content: fragments([item('a', 'A1', 'x'.repeat(257 * 1024)), item('b', 'B1')]) },
     ] });
-    const source = await game.registerZipSource(await preparePackImport(new Blob([new Uint8Array(zip)])));
+    const imported = await game.registerZipSource(await preparePackImport(new Blob([new Uint8Array(zip)])));
+    await expect(library.removeFilePack(imported)).rejects.toThrow();
+    const authored = await game.createAuthorEditingPack(imported, '1-source');
+    expect(authored.ok, authored.message).toBe(true);
+    const published = await game.convertAuthorPackToNormal(authored.packRecordId!);
+    expect(published.ok, published.message).toBe(true);
+    const source = published.packRecordId!;
     const id = (await library.createFileEditingPack(source, '2-draft')).pack.id;
-    // Reconstruct predecessor from archived metadata even after the original package row disappears.
+    // A locally published predecessor can be removed. Its independently copied baseline stays readable.
     await library.removeFilePack(source);
     const r0 = await game.openAuthoringWorkingView(id);
     const copies = game.workingCopies;

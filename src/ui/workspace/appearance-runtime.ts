@@ -69,12 +69,33 @@ themeFloatPos: { x: number; y: number } | null = null;
   }
 
  restoreThemeFloat(): void {
+    if(this.activeEditorTheme()){
+      if(this.themeTool.panel&&!this.themeTool.editorMode){this.themeTool.retireGamePagePreview();this.themeTool.close();}
+      const open=this.themeTool.editorMode&&this.themeTool.state.open;
+      for(const button of this.root.querySelectorAll<HTMLButtonElement>('[data-editor-workspace-action="theme"]')){
+        button.classList.toggle('is-active',open);
+        button.dataset.themeState=open?'active':'inactive';
+        button.setAttribute('aria-expanded',String(open));
+      }
+      return;
+    }
     restoreThemeFloatImpl(this.themeProjectionHost());
+  }
+
+  toggleEditorThemeTool():void{
+    if(!this.activeEditorTheme())return;
+    if(this.themeTool.editorMode&&this.themeTool.state.open)this.themeTool.close();
+    else this.openThemeLab();
+    this.restoreThemeFloat();
+  }
+
+  closeEditorThemeTool():void {
+    if(this.themeTool.editorMode)this.themeTool.close();
   }
 
  applyTheme(): void {
     this.port.countTheme();
-    if(this.activeEditorTheme())this.themeSession.refresh();
+    if(this.activeEditorTheme()){this.themeSession.refresh();this.restoreThemeFloat();}
     else this.applyMountedNextPageTheme();
   }
 
@@ -177,10 +198,28 @@ themeProjectionHost():ThemeProjectionHost {
   }
 
 openThemeLab():void{
+    const editor=this.activeEditorTheme();
+    if(this.themeTool.panel&&this.themeTool.editorMode!==Boolean(editor)){
+      this.themeTool.retireGamePagePreview();this.themeTool.close();
+    }
     this.themeTool.open({
+      editor:editor&&{
+        choices:()=>[...this.game.registry.colorGroups.values()].map(group=>({id:group.id,name:group.name,
+          color:this.game.colorSystem.themeSwatchColor({colorGroupId:group.id})??'#888'})),
+        selection:()=>editor.controlSelection,
+        select:id=>{if(this.activeEditorTheme()===editor&&editor.applyEditorTheme({kind:'color-group',groupId:id}))this.refreshTheme();},
+        custom:()=>{if(this.activeEditorTheme()===editor&&editor.applyEditorTheme({kind:'custom'}))this.refreshTheme();},
+        edit:()=>{
+          const trigger=this.root.querySelector<HTMLElement>('[data-editor-workspace-action="theme"]');
+          if(!trigger||this.activeEditorTheme()!==editor)return;
+          this.themeTool.close();trigger.focus({preventScroll:true});
+          this.port.withThemeStyles(trigger,()=>{if(this.activeEditorTheme()===editor)this.openUserThemeEditor();});
+        },
+      },
+      onClose:editor?()=>this.restoreThemeFloat():undefined,
       sceneWorld:()=>this.game.world,
       selectSceneTheme:(display,selection)=>this.game.colorSystem.selectThemeInput(display,selection),
-      requestThemeRecipe:(recipe,palette)=>this.requestThemeRecipe(recipe,palette),
+      requestThemeRecipe:(recipe,palette)=>{if(!editor||this.activeEditorTheme()===editor)this.requestThemeRecipe(recipe,palette);},
     });
   }
 
@@ -188,6 +227,7 @@ readonly themeTool = new ThemeTool();
 
 requestThemeRecipe(recipe?: Recipe, palette?:readonly Slot[]):void {
     if(!this.port.alive()){if(recipe)throw Error('当前页面已关闭');return;}
+    if(this.activeEditorTheme()){this.themeSession.setRecipe(recipe,palette);return;}
     if(this.mountedSelector){this.selectorPage.requestThemeRecipe(recipe,palette);return;}
     if(this.pageHost.scope&&this.gamePageRenderer==='next'){
       const scope=this.pageHost.scope, previous=[scope.recipe,scope.palette] as const;

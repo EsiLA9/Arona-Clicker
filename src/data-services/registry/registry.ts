@@ -456,7 +456,7 @@ export class Registry {
     collectPresentationOptions('variant', this.characterVariants);
     return {
       stories, areas: this.areas, areaMaps: this.areaMaps, spots: this.spots, enhancements: this.enhancements,
-      items: this.items, inits: this.inits, characterVariants: this.characterVariants, characters: this.characters,
+      items: this.items, inits: this.inits, characterVariants: this.characterVariants, npcs: this.npcs, characters: this.characters,
       storyEntries, colorGroups: this.colorGroups, entityPresentationOptions,
       pics: this.pics, funclets: this.funcletDefs, resources: this.resourceDefinitions,
     };
@@ -544,6 +544,7 @@ export class Registry {
   get funcletDefs(): ReadonlyMap<string, FuncletDef> { return this.data._funcletDefs; }
   get characters(): ReadonlyMap<Character, CharacterData> { return this.data._characters; }
   /** 角色差分表（VariantId → Def）。 */
+  get npcs(): ReadonlyMap<string, import('../contracts/datapack').NpcDef> { return this.data._npcs; }
   get characterVariants(): ReadonlyMap<string, CharacterVariantDef> { return this.data._characterVariants; }
   /** 当前角色差分定义的来源 Datapack modName。 */
   characterVariantOwnerOf(variantId: string): string | undefined { return this.data._characterVariantSourceModNames.get(variantId); }
@@ -1215,6 +1216,7 @@ export class Registry {
         passivePools: this.passivePools, storyIds: new Set(this.stories.keys()), storyDocuments: this.stories,
       }),
       characterVariantIds: new Set(this.characterVariants.keys()),
+      npcIds: new Set(this.npcs.keys()),
       milestoneIds: new Set(this.data._milestones.keys()),
       milestoneListeners: this.data._milestoneListeners,
       achievements: this.data._achievements,
@@ -1251,7 +1253,7 @@ export class Registry {
 
     for (const table of [
       dp.inits, dp.areas, dp.spots, dp.enhancements, dp.passiveStories,
-      dp.activeStories, dp.characters, dp.characterVariants,
+      dp.activeStories, dp.characters, dp.characterVariants, dp.npcs,
     ]) {
       for (const entity of table ?? []) {
         if ('tags' in entity && entity.tags) this.data._tagOwnerModNames.set(entity.id, this.data.currentPackModName);

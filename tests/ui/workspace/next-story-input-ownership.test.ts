@@ -6,7 +6,7 @@ import {GameInstance} from '../../../src/arona-clicker/runtime/runtime-game-inst
 import {UIController} from '../../../src/ui/controller/controller';
 import '../../../src/ui/runtime/service-definitions';
 
-const owner='Shiroko',entry='base:activestory:shiroko_drink',init='base:init:schale_office';
+const owner="base:variant:shiroko",entry='base:activestory:shiroko_drink',init='base:init:schale_office';
 const cleanup:Array<()=>void>=[];
 afterEach(()=>{cleanup.splice(0).reverse().forEach(fn=>fn());vi.restoreAllMocks();localStorage.clear();});
 function fixture(){

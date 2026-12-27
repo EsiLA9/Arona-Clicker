@@ -1,0 +1,112 @@
+// @vitest-environment happy-dom
+import { expect,it,vi } from 'vitest';
+import { Blob as NodeBlob } from 'node:buffer';
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
+import { createAppRuntimeWithLibrary } from '../../../src/app/runtime-bootstrap';
+import { UIController } from '../../../src/ui/controller/controller';
+import { editorLayout } from '../../../src/ui/workspace/editor-workspace';
+import { IndexedDbPackSnapshotStore } from '../../../src/data-services/datapack/pack-storage';
+import type { StoryEntryDef } from '../../../src/data-services/contracts/story-entry';
+import { readWorkingProject } from '../../../src/data-services/datapack/working-copy';
+import '../../../src/ui/runtime/service-definitions';
+
+async function fixture(run: (f:{game:ReturnType<typeof createAppRuntimeWithLibrary>['game'];library:ReturnType<typeof createAppRuntimeWithLibrary>['library'];ui:UIController;root:HTMLElement;record:string;base:string;click:(selector:string)=>void;refresh:()=>void})=>Promise<void>) {
+  vi.stubGlobal('Blob',NodeBlob); vi.stubGlobal('IDBKeyRange',IDBKeyRange);
+  const store=new IndexedDbPackSnapshotStore('neo-entry-pack',undefined,undefined,new IDBFactory());
+  const {game,library,configuration}=createAppRuntimeWithLibrary(); const root=document.body.appendChild(document.createElement('main'));
+  const old=editorLayout.state;let ui:UIController|undefined;
+  try {
+    await game.restorePackManager(store);await game.workingCopies.restore(store);game.applyEnabledPacks();
+    const base=game.getRunningPackId('base')!,fork=await game.createAuthorEditingPack(base,'neo-entry-test');
+    expect(fork.ok,fork.message).toBe(true);const record=fork.packRecordId!;
+    expect((await game.applyWorkspaceConfiguration({enabledIds:library.configuration().enabledIds.map(id=>id===base?record:id),order:library.configuration().order},true)).ok).toBe(true);
+    await game.openAuthoringWorkingView(record);game.retireLegacyAuthoring();editorLayout.setNeo(true);
+    ui=new UIController(game,root,undefined,configuration);ui.mount();ui.navigateToService('settings');ui.render();
+    const controller=ui; const refresh=()=>controller.flushUIUpdates();
+    const click=(selector:string)=>{const button=document.querySelector<HTMLElement>(selector);expect(button,selector).not.toBeNull();button!.click();refresh();};
+    click('#advanced-editor-launch');
+    await run({game,library,ui,root,record,base,click,refresh});
+  }finally{ui?.destroy();game.dispose();editorLayout.setNeo(old.neo);root.remove();localStorage.clear();await store.close();vi.unstubAllGlobals();}
+}
+
+it('edits active, random and affection Entry declarations in their actual NEO workbench with shared reward controls and independent tab scroll', async()=>fixture(async({game,ui,root,record,click,refresh})=>{
+  const id='base:activestory:schale_welcome';
+  const open=async(table:string,key:string)=>vi.waitFor(()=>{expect(ui.editor.openAuthorDeclaration(record,table,key)).toBe(true);refresh();},{timeout:5000});
+  await open('activeStories',id);
+  await vi.waitFor(()=>{refresh();expect(root.querySelector('.neo-entry-fields')).not.toBeNull();});
+  const rev=()=>game.workingCopies.get(record)!.revision;
+  const getEntry=async()=>(await readWorkingProject(game.workingCopies.get(record)!)).definitions.find(row=>row.table==='activeStories'&&row.key===id)!.value as StoryEntryDef;
+  const title=root.querySelector<HTMLInputElement>('[data-story-working-field="openingTitle"]')!;
+  expect(title.readOnly).toBe(false);title.focus(); title.value='入口验证';title.dispatchEvent(new Event('input',{bubbles:true}));refresh();
+  expect((await getEntry()).openingTitle).toBe('入口验证');
+  expect(root.querySelector('.neo-relations')?.textContent).toContain('schale_welcome');
+  expect(root.querySelector('.neo-flag-table')).not.toBeNull();
+  const viewport=()=>root.querySelector<HTMLElement>('.story-editor-center .neo-entry')!;
+  const tab=(key:string)=>click(`[data-column-action="story-editor-entry-tab:${key}"]`);
+  viewport().scrollTop=78;tab('rewards');expect(root.querySelector('.neo-effect-summary')).not.toBeNull();
+  const before=rev();click('[data-working-list="completionReward.first"]');
+  expect(document.querySelector('.modal-panel .neo-effect-list')).not.toBeNull();
+  click('.modal-panel [data-neo-gap=""]');
+  const newRow=()=>[...document.querySelectorAll<HTMLElement>('.modal-panel .neo-effect-row')].at(-1)!;
+  const target=newRow().querySelector<HTMLSelectElement>('[data-working-list-field="target"]')!;
+  const option=[...target.options].find(option=>!option.disabled&&option.value)!;
+  target.value=option.value;target.dispatchEvent(new Event('change',{bubbles:true}));
+  const amount=newRow().querySelector<HTMLInputElement>('[data-working-list-field="value"]')!;amount.value='5';amount.dispatchEvent(new Event('input',{bubbles:true}));
+  newRow().querySelector<HTMLButtonElement>('[data-neo-row-action="copy"]')!.click();
+  expect(rev()).toBe(before);click('.modal-panel .modal-foot .modal-close');expect(rev()).toBe(before);
+  click('[data-working-list="completionReward.first"]');click('.modal-panel [data-neo-gap=""]');
+  const target2=newRow().querySelector<HTMLSelectElement>('[data-working-list-field="target"]')!;target2.value=option.value;target2.dispatchEvent(new Event('change',{bubbles:true}));
+  const value=newRow().querySelector<HTMLInputElement>('[data-working-list-field="value"]')!;value.value='5';value.dispatchEvent(new Event('input',{bubbles:true}));
+  click('[data-modal-action="commit-working-list"]');await vi.waitFor(()=>{refresh();expect(document.querySelector('.modal-panel .neo-effect-list')).toBeNull();});
+  expect(rev()).toBe(before+1);
+  expect((await getEntry()).completionReward).toMatchObject({first:expect.arrayContaining([expect.objectContaining({op:'addResource',target:option.value,value:5})])});
+  viewport().scrollTop=45;tab('basic');expect(viewport().scrollTop).toBe(78);tab('rewards');expect(viewport().scrollTop).toBe(45);
+  tab('gates'); const beforeCondition=rev();click('[data-working-condition="triggerCondition"]');expect(document.querySelector('.modal-panel')).not.toBeNull();click('.modal-panel .modal-foot .modal-close');expect(rev()).toBe(beforeCondition);
+  tab('organize');expect(viewport().textContent).toContain('故事归属');
+  const tag=root.querySelector<HTMLInputElement>('[data-nv-key="tags"] input')!;
+  const prior=rev();
+  tag.click();tag.value='school/abydos';tag.dispatchEvent(new Event('input',{bubbles:true}));
+  expect(rev()).toBe(prior);
+  tag.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+  refresh();
+  expect((await getEntry()).tags).toContainEqual(['school','abydos']);
+  expect(rev()).toBe(prior+1);
+  click('[data-nv-key="availableInits"] [data-nv-pick]');
+  click('.nv-picker [data-row="0"]');
+  expect(rev()).toBe(prior+1);
+  click('.nv-picker [data-modal-action="apply"]');
+  expect(rev()).toBe(prior+2);
+  expect(document.querySelector('.nv-picker')).toBeNull();
+  tab('basic');click('[data-editor-workspace-action="neo"]');expect(root.querySelector<HTMLInputElement>('[data-story-working-field="openingTitle"]')?.value).toBe('入口验证');
+  click('[data-editor-workspace-action="neo"]');
+  for (const kind of ['random','affection'] as const) {
+    const entry=[...game.registry.storyEntries.values()].find(item=>item.activation.kind===kind)!;await open('passiveStories',entry.id);
+    await vi.waitFor(()=>{refresh();expect(root.querySelector('.neo-entry-channel')?.textContent).toContain(kind==='random'?'随机':'好感');});
+    expect(root.querySelector(kind==='random'?'[data-working-entry-field="activation.weight"]':'[data-nv-key="owner"]')).not.toBeNull();
+  }
+}),40_000);
+
+it('keeps one pack-management selection and draft across views, retains hidden selection, and confirms removal only for a local disposable copy',async()=>fixture(async({game,library,ui,root,base,click,refresh})=>{
+  const spare=await game.createAuthorEditingPack(base,'neo-spare');expect(spare.ok,spare.message).toBe(true);const id=spare.packRecordId!;
+  click('[data-editor-work-type="pack-management"]');await vi.waitFor(()=>{refresh();expect(root.querySelector('.neo-pack-management')).not.toBeNull();});
+  const selected=()=>root.querySelector('.editor-pack-row.is-selected')?.getAttribute('data-pack-id');
+  click(`[data-pack-select="${id}"]`);expect(selected()).toBe(id);
+  expect(root.querySelector('.neo-pack-inspector')?.textContent).toContain('本地编辑副本');
+  expect(root.querySelectorAll('.editor-pack-list-shell[data-overlay-scrollbar-bound]')).toHaveLength(2);
+  click('[data-datapack-mode="development"]');expect(root.querySelector('.neo-pack-inspector')?.textContent).toContain('筛选范围之外');
+  click('[data-datapack-mode="classic"]');expect(selected()).toBe(id);
+  click('[data-editor-workspace-action="neo"]');expect(selected()).toBe(id);expect(root.querySelector('.neo-pack-management')).toBeNull();
+  click('[data-editor-workspace-action="neo"]');expect(selected()).toBe(id);
+  click(`[data-pack-remove="${id}"]`);await vi.waitFor(()=>expect(document.querySelector<HTMLButtonElement>('[data-modal-action="remove-datapack"]')?.disabled).toBe(false));
+  click('.modal-panel .modal-foot .modal-close');expect(game.getPackCatalog().entries.some(row=>row.id===id)).toBe(true);
+  click(`[data-pack-remove="${id}"]`);await vi.waitFor(()=>expect(document.querySelector<HTMLButtonElement>('[data-modal-action="remove-datapack"]')?.disabled).toBe(false));
+  click('[data-modal-action="remove-datapack"]');await vi.waitFor(()=>{refresh();expect(game.getPackCatalog().entries.some(row=>row.id===id)).toBe(false);});
+  expect(root.querySelector(`[data-pack-id="${id}"]`)).toBeNull();expect(game.getPackCatalog().entries.some(row=>row.id===base)).toBe(true);
+  expect(root.querySelector(`[data-pack-remove="${base}"]`)).toBeNull();
+  const other=game.getPackCatalog().entries.find(row=>row.enabled&&row.modName!=='base');expect(other).not.toBeUndefined();
+  click(`[data-pack-select="${other!.id}"]`);click(`[data-pack-enabled-toggle="${other!.id}"]`);
+  expect(library.configuration().enabledIds).toContain(other!.id);
+  click('[data-editor-workspace-action="neo"]');expect(root.querySelector(`[data-pack-id="${other!.id}"]`)?.closest('[data-pack-dropzone]')?.getAttribute('data-pack-dropzone')).toBe('disabled');
+  click('[data-editor-workspace-action="neo"]');expect(root.querySelector(`[data-pack-id="${other!.id}"]`)?.closest('[data-pack-dropzone]')?.getAttribute('data-pack-dropzone')).toBe('disabled');
+  click('[data-pack-discard]');click('[data-modal-action="discard-datapack-draft"]');expect(library.configuration().enabledIds).toContain(other!.id);
+}),40_000);

@@ -1,5 +1,5 @@
 import type { PackCatalogEntry } from '../../contracts';
-import { isReorderable } from './datapack-workspace-view';
+import { isReorderable, packCapabilities } from './datapack-workspace-view';
 import type { DatapackWorkspaceSection } from './datapack-workspace-view';
 import type { PackConfigurationDraft } from '../../../data-services/datapack/pack-manager';
 
@@ -185,7 +185,11 @@ export function moveDatapackDraftToColumn(
   targetIndex: number,
 ): DatapackDropResult {
   const entry = entries.find(item => item.id === packId);
-  if (!entry || !isReorderable(entry)) return 'ignored';
+  if (!entry) return 'ignored';
+  const capabilities = packCapabilities(entry);
+  const currentlyEnabled = workspace.draftEnabledIds.includes(packId);
+  if (currentlyEnabled === targetEnabled && !capabilities.reorderable) return 'ignored';
+  if (currentlyEnabled !== targetEnabled && !capabilities.enableable) return 'blocked';
 
   const byId = new Map(entries.map(item => [item.id, item] as const));
   const knownOrder = workspace.draftOrder.filter(id => byId.has(id));
@@ -193,7 +197,6 @@ export function moveDatapackDraftToColumn(
   const enabled = new Set(workspace.draftEnabledIds);
   const enabledOrder = knownOrder.filter(id => enabled.has(id) && id !== packId);
   const disabledOrder = knownOrder.filter(id => !enabled.has(id) && id !== packId);
-  const currentlyEnabled = enabled.has(packId);
   const targetLength = targetEnabled ? enabledOrder.length : disabledOrder.length;
   const requiredIndex = targetEnabled ? enabledOrder.findIndex(id => byId.get(id)?.capabilities?.required) : -1;
   const minimumIndex = requiredIndex === 0 ? 1 : 0;
@@ -203,8 +206,14 @@ export function moveDatapackDraftToColumn(
     if (enabledOrder.some(id => byId.get(id)?.modName === entry.modName)) return 'blocked';
     enabled.add(packId);
   } else if (!targetEnabled) {
-    if (entry.capabilities?.required) return 'blocked';
+    if (capabilities.required) return 'blocked';
     enabled.delete(packId);
+  }
+  // A bundled optional pack may be switched on/off, but keeps its place in the load order.
+  if (!capabilities.reorderable) {
+    workspace.draftEnabledIds = knownOrder.filter(id => enabled.has(id));
+    clearDatapackFeedback(workspace);
+    return 'moved';
   }
 
   const nextEnabledOrder = targetEnabled

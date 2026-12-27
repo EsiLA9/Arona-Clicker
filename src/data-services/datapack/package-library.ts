@@ -112,9 +112,14 @@ export class PackageLibrary {
     return this.manager.getPack(record.id)!;
   }
 
-  importZipSource(prepared: PreparedPackImport): Promise<StoredPack> {
+  importZipSource(prepared: PreparedPackImport, releaseFrom?: string): Promise<StoredPack> {
     return this.enqueue(async () => {
       const { manifest, datapack, images } = prepared.parsed;
+      const releaseOwner = releaseFrom && this.manager.getPack(releaseFrom);
+      if (releaseFrom && (!releaseOwner || packEditingMode(releaseOwner) !== 'editing' || !releaseOwner.authorFiles
+        || releaseOwner.manifest.modName !== manifest.modName || releaseOwner.manifest.version !== manifest.version)) {
+        throw new Error('发行副本没有可确认的本地作者来源。');
+      }
       const id = `${manifest.modName}@${manifest.version}`;
       const stage = new PackManager(this.manager.snapshot());
       const decision = stage.importFixed({ id, packRecordId: id, manifest, datapack, images,
@@ -136,8 +141,8 @@ export class PackageLibrary {
         }
         return current;
       }
-      return this.publishFiles(pack, { kind: 'create', recordId: pack.id, mode: 'source',
-        source: { kind: 'imported-archive' }, files: prepared.files, archive: prepared.archive });
+      return this.publishFiles(releaseFrom ? { ...pack, localCopy: 'release' } : pack, { kind: 'create', recordId: pack.id, mode: 'source',
+        source: releaseFrom ? { kind: 'released-archive', originalRecordId: releaseFrom } : { kind: 'imported-archive' }, files: prepared.files, archive: prepared.archive });
     });
   }
 
@@ -179,7 +184,7 @@ export class PackageLibrary {
       const stage = new PackManager(this.manager.snapshot());
       const { pack } = stage.createEmptyEditing({ modId: archive.manifest.modName, versionId: version }, `editing:${crypto.randomUUID()}`);
       const manifest = { ...archive.manifest, version };
-      const record = { ...pack, manifest, datapack: { ...pack.datapack, name: manifest.name }, contentDigest: undefined };
+      const record = { ...pack, localCopy: undefined, manifest, datapack: { ...pack.datapack, name: manifest.name }, contentDigest: undefined };
       const [baseline, current] = await Promise.all([
         forkAuthorFiles(archive.baseline, { manifest: { ...archive.baselineManifest, version } }),
         forkAuthorFiles(archive.files, { manifest }),
@@ -213,11 +218,52 @@ export class PackageLibrary {
     return { bytes: await archiveAuthorRevision(snapshot, snapshot.baselineFiles), snapshot };
   }
 
-  removeFilePack(recordId: string): Promise<void> {
+  /** Catalog provenance excludes imports. Old copied file records have an explicit parent ID;
+   * ambiguous old ZIP releases stay protected. */
+  localCopyKind(pack: StoredPack): StoredPack['localCopy'] {
+    if (pack.sourceKind === 'builtin' || pack.sourceKind === 'bundle' || pack.sourcePath) return;
+    if (pack.localCopy) return pack.localCopy;
+    if (pack.sourceKind === 'editing' && pack.sourcePackRecordId && packEditingMode(pack) === 'editing') return 'editing';
+    if (pack.sourceKind === 'editing' && packEditingMode(pack) === 'normal') return 'release';
+  }
+
+  private removalIdentity(record: StoredPack, root?: AuthorPackRoot): string {
+    return JSON.stringify([record.id, record.manifest.modName, record.manifest.version, record.importedAt,
+      record.contentDigest, this.persistence.acceptedRevision, root?.recordEpoch, root?.head, root?.auxiliaryVersion]);
+  }
+
+  /** Re-read the durable record at confirmation. No mutation and no automatically selected replacement. */
+  async reviewBrowserCopyRemoval(recordId: string): Promise<{ allowed: true; token: string } | { allowed: false; reason: string }> {
+    const record = this.manager.getPack(recordId);
+    if (!record || !this.localCopyKind(record) || !record.authorFiles || !this.hasAuthorFileStorage)
+      return { allowed: false, reason: '此来源不是可确认的浏览器本地副本，原件和来源不明的记录受保护。' };
+    if (this.manager.snapshot().enabledIds.includes(recordId))
+      return { allowed: false, reason: '请先将此包移出启用集并应用。' };
+    const store = this.authorStore();
+    const saved = (await store.readAuthorWorkStates([recordId])).get(recordId);
+    const root = saved?.root;
+    const local = this.localCopyKind(record);
+    if (!root || root.recordEpoch !== record.authorRecordEpoch
+      || (local === 'editing' ? root.mode !== 'editing' || !['copied', 'generated-from-record'].includes(root.source.kind)
+        : root.mode !== 'source' || root.source.kind !== 'released-archive'))
+      return { allowed: false, reason: '无法核对该记录的本地生成身份。' };
+    if (saved.pendingInputCount || (await store.listAuthorSwitchDrafts(recordId)).some(draft => draft.stamp.recordEpoch === root.recordEpoch))
+      return { allowed: false, reason: '此包仍有待修正输入或未处理的恢复稿，请先处理。' };
+    if (this.manager.getPack(recordId) !== record || this.manager.snapshot().enabledIds.includes(recordId))
+      return { allowed: false, reason: '记录或启用选择已变化，请重新检查。' };
+    return { allowed: true, token: this.removalIdentity(record, root) };
+  }
+
+  removeFilePack(recordId: string, expectedToken?: string, stillAllowed?: () => void): Promise<void> {
     return this.enqueue(async () => {
       const record = this.manager.getPack(recordId);
       const root = await this.authorStore().readAuthorPack(recordId);
       if (!record?.authorFiles || !root) throw new Error('该数据包没有可移除的文件记录。');
+      const review = await this.reviewBrowserCopyRemoval(recordId);
+      if (!review.allowed) throw new Error(review.reason);
+      if (expectedToken !== undefined && review.token !== expectedToken || this.removalIdentity(record, root) !== review.token)
+        throw new Error('记录已变化，请重新确认移除。');
+      stillAllowed?.();
       const stage = new PackManager(this.manager.snapshot());
       if (stage.snapshot().enabledIds.includes(recordId)) throw new Error('请先将该数据包移出启用集并应用。');
       stage.removePack(recordId);
@@ -797,6 +843,7 @@ export class PackageLibrary {
   }
 
   removePack(...args: Parameters<PackManager['removePack']>) {
+    if (this.hasAuthorFileStorage) throw new Error('浏览器数据包必须从可确认本地副本身份的持久化入口移除。');
     return this.recordChange(this.manager.removePack(...args));
   }
 

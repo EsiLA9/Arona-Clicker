@@ -10,7 +10,7 @@ const unearned='base:activestory:next-workspace-unearned',unearnedStory='base:st
 function setup(){
   localStorage.clear();
   const game=new GameInstance(),base=structuredClone(defaultDatapack);
-  const authored={initId:init,hierarchyString:path,startContext:{type:'area' as const,areaId:area},stages:{one:{advance:'input' as const}},nodes:[{id:'page',type:'talklet' as const,stageId:'one',content:{kind:'narration' as const,text:'Replayed dialogue'}}]};
+  const authored={initId:init,hierarchyString:path,startContext:{type:'area' as const,areaId:area},nodes:[{id:'page',type:'talklet' as const,content:{kind:'narration' as const,text:'Replayed dialogue'}}]};
   game.init([{...base,
     stories:[...base.stories??[],{...authored,id:story,name:'Read chapter'},{...authored,id:unearnedStory,name:'Not yet read'}],
     activeStories:[...base.activeStories??[],{id:entry,storyId:story,availableInits:[init],activation:{kind:'active'},triggerCondition:and(),replayable:true,directoryPlacements:[{initId:init,hierarchyString:path}]},{id:unearned,storyId:unearnedStory,availableInits:[init],activation:{kind:'active'},triggerCondition:and(),replayable:false,directoryPlacements:[{initId:init,hierarchyString:path}]}]
@@ -82,19 +82,19 @@ it('returns accepted real replay to its original directory, preserves prior posi
 
 it('0875: real replay moves A → virtual Area → B → A in the same isolated native channel',async()=>{
   localStorage.clear();
-  const game=new GameInstance(),base=structuredClone(defaultDatapack),A='Hoshino',B='Shiroko',virtual='base:area:schale_rooftop';
+  const game=new GameInstance(),base=structuredClone(defaultDatapack),A="base:variant:hoshino",B="base:variant:shiroko",virtual='base:area:schale_rooftop';
   const doc='base:story:next-cross-owner-proof',cross='base:activestory:next-cross-owner-proof',shelf='Cross owner proof/Movement';
   game.init([{...base,stories:[...base.stories??[],{
     id:doc,initId:init,name:'Cross owner proof',hierarchyString:shelf,startContext:{type:'chara',characterId:A},
-    stages:{one:{advance:'input'},two:{advance:'input'},three:{advance:'input'},four:{advance:'input'}},
+
     nodes:[
-      {id:'first',type:'talklet',stageId:'one',content:{kind:'narration',text:'A first'}},
+      {id:'first',type:'talklet',content:{kind:'narration',text:'A first'}},
       {id:'to-area',type:'moveToArea',areaId:virtual},
-      {id:'area',type:'talklet',stageId:'two',content:{kind:'narration',text:'Virtual Area'}},
+      {id:'area',type:'talklet',content:{kind:'narration',text:'Virtual Area'}},
       {id:'to-b',type:'moveToCharaspace',characterId:B},
-      {id:'b',type:'talklet',stageId:'three',content:{kind:'narration',text:'B conversation'}},
+      {id:'b',type:'talklet',content:{kind:'narration',text:'B conversation'}},
       {id:'to-a',type:'moveToCharaspace',characterId:A},
-      {id:'last',type:'talklet',stageId:'four',content:{kind:'narration',text:'A return'}},
+      {id:'last',type:'talklet',content:{kind:'narration',text:'A return'}},
     ],
   }],activeStories:[...base.activeStories??[],{id:cross,storyId:doc,availableInits:[init],activation:{kind:'active'},triggerCondition:and(),replayable:true,directoryPlacements:[{initId:init,hierarchyString:shelf}]}]}]);
   const root=document.body.appendChild(document.createElement('main')),ctrl=new UIController(game,root);

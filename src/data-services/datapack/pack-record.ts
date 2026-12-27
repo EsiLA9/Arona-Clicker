@@ -16,6 +16,8 @@ export interface StoredPack {
   readonly editingMode?: EditingMode;
   readonly sourcePackRecordId?: string;
   readonly sourceDigest?: string;
+  /** Proven locally created record; imported ZIPs and imported editing archives never inherit this mark. */
+  readonly localCopy?: 'editing' | 'release';
   readonly contentDigest?: string;
   /** This catalog record owns an IndexedDB file root. */
   readonly authorFiles?: true;

@@ -34,6 +34,7 @@ export const ENTITY_TYPES: ReadonlySet<string> = new Set([
   'funclet',
   'character',
   'variant',
+  'npc',
   'pic',
   'charaprofile',
   'resource',

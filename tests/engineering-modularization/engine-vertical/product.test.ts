@@ -431,7 +431,7 @@ it('0576 product: the adopted field trip resumes from real saved progress and th
     const adoption=await fresh.game.applySavedConfiguration(plan(fresh,main,extras),[],true);
     expect(adoption.ok,adoption.message).toBe(true);expect(fresh.command.startNewGame(ID.init)).toBe(true);
     const initial=committed(fresh.command.startFieldTrip(ID.activitySpot,ID.activityEntry,['shiroko'])).result;
-    expect(initial.party.map(({characterId,variantId})=>({characterId,variantId}))).toEqual([{characterId:'shiroko',variantId:'Shiroko'}]);
+    expect(initial.party.map(({characterId,variantId})=>({characterId,variantId}))).toEqual([{characterId:'shiroko',variantId:"base:variant:shiroko"}]);
     const accepted=committed(fresh.command.advanceFieldTrip(initial.runId,initial.revision));
     const progressed=accepted.result;
     expect(fresh.command.advanceFieldTrip(initial.runId,initial.revision)).toMatchObject({status:'committed',operationId:accepted.operationId,replayed:true});

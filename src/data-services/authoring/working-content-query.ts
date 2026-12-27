@@ -3,7 +3,7 @@ import { compiledProject } from '../datapack/compiled-project';
 import { inspectWorkingProject, savedAuthorProjectInput, workingProjectInput } from '../datapack/content-project-input';
 import type { WorkingStamp } from '../datapack/author-save-contract';
 import type { AuthorPackPreview } from '../datapack/author-pack-preview';
-import type { StoredPack } from '../datapack/pack-record';
+import { packEditingMode, type StoredPack } from '../datapack/pack-record';
 import type { PackWorkingCopies } from '../datapack/working-copy';
 import type { PackWorkingCopy } from '../datapack/working-copy-contract';
 import { createAuthoringProjectIndex } from './authoring-project-index';
@@ -34,7 +34,7 @@ export class WorkingContentQueries {
 
   current(generation: number): boolean { return !this.closed && this.sequence === generation; }
 
-  async publish(generation: number, selectionId: string, plans: readonly SourcePlan[], stillCurrent: () => boolean): Promise<WorkingQueryOpen> {
+  async publish(generation: number, selectionId: string, plans: readonly SourcePlan[], stillCurrent: () => boolean, renameRecordId?: string): Promise<WorkingQueryOpen> {
     const current = () => this.current(generation) && stillCurrent();
     if (!current()) return { kind: 'stale', reason: '工作内容已变化。' };
     const inputs: BuildLaneInput[] = [];
@@ -48,7 +48,7 @@ export class WorkingContentQueries {
         if (stamp) workVector.push(stamp);
         const snapshot = inputs.push(input) - 1;
         return { record, selected, snapshot, files: input.proof?.files, epoch: stamp?.recordEpoch,
-          writable: Boolean(stamp), revision: copy.revision };
+          writable: Boolean(stamp) && packEditingMode(record) === 'editing' && (!renameRecordId || record.id === renameRecordId), revision: copy.revision };
       }
       if (pinned) {
         const input = savedAuthorProjectInput(record, pinned);
@@ -83,7 +83,7 @@ export class WorkingContentQueries {
     } });
     if (run.kind === 'obsolete' || !current()) return { kind: 'stale', reason: '较新的编辑替换了此报告。' };
     if (run.kind === 'failed') return { kind: 'unavailable', reason: run.error instanceof Error ? run.error.message : String(run.error) };
-    return { kind: 'ready', query: run.value.open({ kind: 'working', reportId, selectionId, workVector }, current) };
+    return { kind: 'ready', query: run.value.open({ kind: 'working', reportId, selectionId, workVector, renameRecordId }, current) };
   }
 
   close(): void {

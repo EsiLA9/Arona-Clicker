@@ -48,7 +48,9 @@ export function createAuthoringProjectIndex(sources: readonly AuthoringProjectSo
   const catalog = createDefinitionCatalog(primary.project, dependencies.map(source => source.project));
   const link = selection && selectDefinitions(catalog, selection.problems,
     options.selectedIds && new Set(selection.ordered.map(source => source.project.packageRef)));
-  const referenceIndex = createReferenceIndex(catalog, link?.effective, options.includeShadowedMentions);
+  // Lookup-only consumers (including Story calls) need not scan every declaration's references.
+  let referenceIndex:ReturnType<typeof createReferenceIndex>|undefined;
+  const references=()=>referenceIndex??=createReferenceIndex(catalog,link?.effective,options.includeShadowedMentions);
   const address = (declaration: CatalogDeclaration): AuthoringDeclaration | undefined => {
     const source = byPackage.get(declaration.packageRef);
     return source ? { recordId: source.recordId, revision: source.revision, label: source.label, declaration,
@@ -74,7 +76,7 @@ export function createAuthoringProjectIndex(sources: readonly AuthoringProjectSo
   function referenceDiagnostics(recordId: string) {
     if (!missing.has(recordId)) {
       missing.set(recordId, (byRecord.get(recordId) ?? []).flatMap(source => {
-        const outgoing = referenceIndex.relations(source.declaration, 'out').outgoing ?? [];
+        const outgoing = references().relations(source.declaration, 'out').outgoing ?? [];
         return outgoing.filter(reference => reference.status !== 'resolved').map(reference => ({ source, reference }));
       }));
     }
@@ -138,8 +140,8 @@ export function createAuthoringProjectIndex(sources: readonly AuthoringProjectSo
       return read([...reached]);
     },
     coverage: catalog.coverage,
-    diagnostics: referenceIndex.diagnostics,
-    mentions: referenceIndex.mentions,
+    get diagnostics(){return references().diagnostics;},
+    get mentions(){return references().mentions;},
     shadowedMentionsIncluded: !link || Boolean(options.includeShadowedMentions),
     referenceDiagnostics: (recordId?: string) => (recordId === undefined ? [...byRecord.keys()] : [recordId])
       .flatMap(id => referenceDiagnostics(id).map(({ source, reference }) => ({ ...source, reference }))),
@@ -154,7 +156,7 @@ export function createAuthoringProjectIndex(sources: readonly AuthoringProjectSo
       return rows.flatMap(item => { const result = address(item); return result ? [result] : []; });
     },
     references(ref: { packageRef: string; occurrenceId: string }, direction: ReferenceDirection = 'both') {
-      const relations = referenceIndex.relations(ref, direction);
+      const relations = references().relations(ref, direction);
       const describe = (relation: AuthorReference) => ({ ...relation,
         sourceDeclaration: catalog.get(relation.source),
         contextDeclaration: relation.context && catalog.get(relation.context),

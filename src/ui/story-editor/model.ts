@@ -24,11 +24,6 @@ export interface StoryEditorDraftState {
   rawInputs: Record<string, string>;
   /** Author-chosen literal type for flag/extra values; projected into the candidate only at submit time. */
   literalKinds?: Record<string, 'string' | 'number' | 'boolean'>;
-  /** Stage declarations imported without a referencing node are source diagnostics, not disposable cache. */
-  sourceStageIds?: string[];
-  sourceUnreferencedStageIds?: string[];
-  /** A stage made temporarily unused by an explicit type switch can remain local to the draft. */
-  inactiveStageIds?: string[];
 }
 export interface StoryDraft {
   draftId: string;
@@ -81,7 +76,7 @@ export interface StoryBrowseViewState {
   inspectorView?: 'story' | 'node';
   nodeDesignerTab?: 'basic' | 'appearance' | 'performance';
   storyInspectorTab: 'overview' | 'relations' | 'flags' | 'tools';
-  entryEditorTab?: 'basic' | 'rewards' | 'gates';
+  entryEditorTab?: 'basic' | 'rewards' | 'gates' | 'organize';
   notice?: string | null;
   error: string | null;
 }
@@ -118,7 +113,7 @@ export interface StoryEditorState extends StoryBrowseViewState {
   };
   themeContentEdit?: { session: import('../../arona-clicker/services/presentation/theme-content-editor-service').ThemeContentEditSession; draft: import('../../arona-clicker/services/presentation/theme-content-editor-service').EditableThemeContent; previewing: boolean; rows: Record<string,string[]>; error?: string };
 }
-export interface StorySender { id: string; label: string; speaker?: string }
+export interface StorySender { id: string; label: string; speaker?: string; avatar?: string; source?: string }
 export interface StoryListItem { key: string; name: string; storyId: string; initId?: string; draft?: StoryDraft }
 export interface StoryChoiceFlagBinding { flagName: string; nodeIds: string[] }
 export type StoryChoiceFlagBindResult = { ok: true; flagName: string; created: boolean } | { ok: false; reason: string };
@@ -245,7 +240,6 @@ export function storyDefinitionFromDraft(input: StoryDraft | StoryDraftDocument,
   const candidate = cloneStory(document) as Record<string, unknown>;
   stripLegacyStoryReplies(candidate);
   const nodes = Array.isArray(candidate.nodes) ? candidate.nodes as Record<string, unknown>[] : [];
-  const activeStages = new Set<string>();
   for (const [index, node] of nodes.entries()) {
     if (!node || typeof node !== 'object') continue;
     liftLegacyStoryDesign(node);
@@ -273,7 +267,6 @@ export function storyDefinitionFromDraft(input: StoryDraft | StoryDraftDocument,
       }
       if (!Object.keys(group).length) delete node[key];
     }
-    if (node.type === 'talklet' || node.type === 'click') if (typeof node.stageId === 'string') activeStages.add(node.stageId);
     if (node.type === 'operation' && node.action && typeof node.action === 'object') {
       const action = node.action as Record<string, unknown>;
       if (action.kind === 'localFlag') {
@@ -295,13 +288,6 @@ export function storyDefinitionFromDraft(input: StoryDraft | StoryDraftDocument,
       }
     }
   }
-  const stages = candidate.stages && typeof candidate.stages === 'object' ? candidate.stages as Record<string, unknown> : {};
-  const intentionallyInactive = new Set(editorState?.inactiveStageIds ?? []);
-  const sourceStages = new Set(editorState?.sourceUnreferencedStageIds ?? []);
-  // Preserve source compatibility metadata unless the author explicitly made that stage inactive.
-  // Stage declarations no longer encode playback grouping or block an otherwise valid free node flow.
-  candidate.stages = Object.fromEntries(Object.entries(stages).filter(([id]) =>
-    activeStages.has(id) || sourceStages.has(id) && !intentionallyInactive.has(id)));
   const coerceNumbers = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(coerceNumbers);
     if (!value || typeof value !== 'object') return value;
@@ -327,7 +313,8 @@ export function storyDefinitionFromDraft(input: StoryDraft | StoryDraftDocument,
 }
 export function composer(state: StoryEditorState): StoryComposer {
   const draft = currentDraft(state);
-  return draft ? state.composers[draft.draftId] ??= { sender: 'narrator', text: '' } : { sender: 'narrator', text: '' };
+  const key = draft?.draftId ?? (state.target?.kind === 'story' ? JSON.stringify([state.sourceSelection, state.target.id]) : undefined);
+  return key ? state.composers[key] ??= { sender: 'narrator', text: '' } : { sender: 'narrator', text: '' };
 }
 export function storyList(state: { drafts: readonly StoryDraft[] }, sources: ReadonlyMap<string, StoryDef>, query = ''): StoryListItem[] {
   const drafts = state.drafts.filter(draft => !draft.entryOnly);
@@ -352,8 +339,7 @@ export function selectStory(state: StoryEditorState, key: string, sources: Reado
       const document = cloneStory({ ...source, nodes: [...source.nodes] }) as StoryDraftDocument;
       stripLegacyStoryReplies(document);
       draft = { draftId: state.sourceOptions ? identity('draft') : `source:${source.id}`, sourceId: source.id, document, savedAt: null, dirty: false, persisted: false,
-        editorState: { version: 1, branches: Object.create(null), optionals: Object.create(null), optionalPaths: Object.create(null), optionalBranches: Object.create(null), rows: Object.create(null), rawInputs: Object.create(null), sourceStageIds: Object.keys(source.stages ?? {}),
-          sourceUnreferencedStageIds: Object.keys(source.stages ?? {}).filter(id => !source.nodes.some(node => (node.type === 'talklet' || node.type === 'click') && node.stageId === id)), inactiveStageIds: [] } };
+        editorState: { version: 1, branches: Object.create(null), optionals: Object.create(null), optionalPaths: Object.create(null), optionalBranches: Object.create(null), rows: Object.create(null), rawInputs: Object.create(null) } };
       restoreStoryDraftDesign(draft);
       state.drafts.push(draft);
     }
@@ -374,7 +360,7 @@ export function newStory(state: StoryEditorState, modId = 'local', existing: Ite
     if (Number.isSafeInteger(number)) maximum = Math.max(maximum,number);
   }
   if (!Number.isSafeInteger(maximum + 1)) throw new Error('Story 编号已超出可用范围。');
-  const draft: StoryDraft = { draftId: identity('draft'), sourceId: null, ...(targetPackId ? {targetPackId} : {}), document: { id: `${prefix}${maximum + 1}`, name: '未命名 Story', nodes: [], stages: {} }, dirty: true, persisted: false, savedAt: null };
+  const draft: StoryDraft = { draftId: identity('draft'), sourceId: null, ...(targetPackId ? {targetPackId} : {}), document: { id: `${prefix}${maximum + 1}`, name: '未命名 Story', nodes: [] }, dirty: true, persisted: false, savedAt: null };
   state.drafts.push(draft);
   state.target = { kind: 'story', id: draft.document.id };
   state.selectedNodeId = null;
@@ -414,19 +400,22 @@ export function storyNodeIdsInUse(draft: StoryDraft): Set<string> {
   for (const id of Object.keys(draft.localFlagInputs ?? {})) used.add(id);
   return used;
 }
-function nextStoryNodeId(draft: StoryDraft, kind: keyof typeof nodeIdPrefixes): string {
-  const used = storyNodeIdsInUse(draft), prefix = nodeIdPrefixes[kind];
+export function nextStoryNodeId(draft: StoryDraft | undefined, kind: keyof typeof nodeIdPrefixes, stored?: unknown): string {
+  const used = draft ? storyNodeIdsInUse(draft) : new Set<string>();
+  // The working file may already contain insertions absent from the inspector draft.
+  if (Array.isArray(stored)) for (const node of stored) if (typeof node?.id === 'string') used.add(node.id);
+  const prefix = nodeIdPrefixes[kind];
   let index = 1;
   while (used.has(`${prefix}-${String(index).padStart(3,'0')}`)) index++;
   return `${prefix}-${String(index).padStart(3,'0')}`;
 }
 
-export function createStoryTalklet(id: string, stageId: string, text: string, sender: StorySender): StoryTalkletNode {
+export function createStoryTalklet(id: string, text: string, sender: StorySender): StoryTalkletNode {
   return {
-    id, type: 'talklet', stageId,
+    id, type: 'talklet',
     content: sender.id === 'narrator' ? { kind: 'narration', text }
-      : { kind: 'talk', ...(sender.id.startsWith('character:') ? { characterId: sender.id.slice('character:'.length) } : { speaker: sender.speaker }), text },
-    ...(sender.id === 'narrator' ? {} : { appearance: { presentation: { side: sender.id === 'teacher' ? 'right' : 'left' } } }),
+      : { kind: 'talk', ...(sender.speaker ? { speaker: sender.speaker } : {}), text },
+    ...(sender.id === 'narrator' ? {} : { appearance: { presentation: { side: sender.id === 'teacher' || sender.source === 'base:npc:teacher' ? 'right' : 'left' } } }),
   };
 }
 
@@ -435,30 +424,22 @@ export function appendNode(state: StoryEditorState, kind: 'text' | 'click' | 'op
   if (!draft) return;
   const input = composer(state);
   const id = nextStoryNodeId(draft,kind);
-  const stageId = identity('stage');
   let node: StoryDraftNode;
   if (kind === 'text') {
     if (!input.text.trim()) return;
     const sender = senders.find(item => item.id === input.sender);
     if (!sender) return;
-    node = createStoryTalklet(id, stageId, input.text, sender);
+    node = createStoryTalklet(id, input.text, sender);
     input.text = '';
-  } else if (kind === 'click') node = { id, type: 'click', stageId, interaction: { kind: 'button', text: '' } };
+  } else if (kind === 'click') node = { id, type: 'click', interaction: { kind: 'button', text: '' } };
   else node = { id, type: kind };
-  const stages: StoryDraftDocument['stages'] = (kind === 'text' || kind === 'click')
-    ? { ...draft.document.stages, [stageId]: { advance: kind === 'click' ? 'input' as const : 'auto' as const } }
-    : draft.document.stages;
-  draft.document = { ...draft.document, stages };
   insertAtCurrentPoint(state, draft, node);
   return node;
 }
 export function senderForNode(node: StoryTalkletNode, senders: readonly StorySender[]): string {
   if (node.content.kind === 'narration') return 'narrator';
-  const characterId = node.content.characterId;
-  if (characterId !== undefined) return senders.find(sender => sender.id === `character:${characterId}`)?.id ?? 'original';
-  if ((node.appearance?.presentation ?? node.presentation)?.side === 'right' && node.content.speaker === '老师') return 'teacher';
   const speaker = node.content.speaker;
-  return senders.find(sender => sender.id !== 'teacher' && sender.speaker === speaker && (node.appearance?.presentation ?? node.presentation)?.side !== 'right')?.id ?? 'original';
+  return speaker === undefined ? 'anonymous' : senders.find(sender => sender.speaker === speaker)?.id ?? 'original';
 }
 export function senderChangeAllowed(_node: StoryTalkletNode, sender: StorySender): boolean {
   return Boolean(sender.id);
@@ -477,15 +458,9 @@ export function editNode(state: StoryEditorState, field: 'text' | 'sender', valu
       if (!selectDiscriminant(draft, node.id, ['content'], 'kind', sender.id === 'narrator' ? 'narration' : 'talk')) return false;
       if (readStoryProperty(draft, node.id, ['content', 'text']) === undefined) editStoryProperty(draft, node.id, ['content', 'text'], oldText);
       if (sender.id !== 'narrator') {
-        if (sender.id.startsWith('character:')) {
-          editStoryProperty(draft, node.id, ['content', 'characterId'], sender.id.slice('character:'.length));
-          removeProperty(draft, node.id, ['content', 'speaker']);
-        } else {
-          removeProperty(draft, node.id, ['content', 'characterId']);
-          if (sender.id==='anonymous') removeProperty(draft,node.id,['content','speaker']);
-          else editStoryProperty(draft, node.id, ['content', 'speaker'], sender.speaker ?? '');
-        }
-        editStoryProperty(draft, node.id, ['appearance', 'presentation', 'side'], sender.id === 'teacher' ? 'right' : 'left');
+        if (sender.speaker) editStoryProperty(draft, node.id, ['content', 'speaker'], sender.speaker);
+        else removeProperty(draft, node.id, ['content', 'speaker']);
+        editStoryProperty(draft, node.id, ['appearance', 'presentation', 'side'], sender.id === 'teacher' || sender.source === 'base:npc:teacher' ? 'right' : 'left');
       }
       const active = currentNode(state);
       if (active?.type !== 'talklet') return false;
@@ -732,8 +707,7 @@ export function renameStoryLocalFlag(draft: StoryDraft, oldName: string, newName
 export function insertStoryNodeRequiringFlag(state: StoryEditorState, node: StoryDraftNode, flagName: string): StoryDraftNode | undefined {
   const draft = currentDraft(state);
   if (!draft || !validStoryFlagName(flagName) || draft.document.nodes.some(item => item.id === node.id)
-    || node.requiresFlag && node.requiresFlag !== flagName
-    || (node.type === 'talklet' || node.type === 'click') && !draft.document.stages[node.stageId]) return;
+    || node.requiresFlag && node.requiresFlag !== flagName) return;
   const next = { ...cloneStory(node), requiresFlag: flagName } as StoryDraftNode;
   insertAtCurrentPoint(state, draft, next);
   return next;
@@ -767,7 +741,7 @@ export function renameStoryNodeId(state: StoryEditorState, oldId: string, newId:
     for(const child of Object.values(row)) changed=rewriteDisplayTarget(child)||changed;
     return changed;
   };
-  for(const other of state.drafts) {
+  for(const other of new Set([draft, ...state.drafts])) {
     const documentChanged=rewriteDisplayTarget(other.document),cacheChanged=rewriteDisplayTarget(other.editorState?.branches);
     if(documentChanged||cacheChanged) other.dirty=true;
   }
@@ -864,9 +838,7 @@ export function deleteNode(state: StoryEditorState): void {
   const nodes = oldNodes.filter(item => item.id !== node.id);
   if (state.performanceEditing?.[draft.draftId]) state.performanceEditing[draft.draftId] = state.performanceEditing[draft.draftId].filter(id => id !== node.id);
   if (state.insertionBeforeNodeId === node.id) state.insertionBeforeNodeId = nodes[oldIndex]?.id ?? null;
-  const stages = { ...draft.document.stages };
-  if ((node.type === 'talklet' || node.type === 'click') && !nodes.some(item => (item.type === 'talklet' || item.type === 'click') && item.stageId === node.stageId)) delete stages[node.stageId];
-  draft.document = { ...draft.document, nodes, stages };
+  draft.document = { ...draft.document, nodes };
   draft.dirty = true;
   state.selectedNodeId = null;
   if (draft.localFlagInputs) delete draft.localFlagInputs[node.id];

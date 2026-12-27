@@ -32,7 +32,7 @@ export const DATAPACK_LIST_FIELDS = [
   'enhancements', 'activeStories', 'passiveStories', 'stories', 'storyDirectories',
   'items', 'dropTables', 'affectorPacks', 'triggerDefs', 'milestones', 'milestoneListeners', 'achievements', 'funcletDefs', 'characters',
   'resourceDefinitions', 'pics', 'charaProfiles', 'passivePools',
-  'characterVariants', 'cultivateCurves', 'colorGroups', 'colorEquipments', 'themeDesigns',
+  'npcs', 'characterVariants', 'cultivateCurves', 'colorGroups', 'colorEquipments', 'themeDesigns',
   'favoriteItems', 'uniqueWeapons', 'traits', 'gears',
   'gachaPools', 'shops', 'tags',
 ] as const;
@@ -162,6 +162,7 @@ export function mergeFragments(fragments: readonly DatapackFragment[]): Datapack
   if (lists.charaProfiles) datapack.charaProfiles = lists.charaProfiles as CharaProfileDef[];
   if (lists.passivePools) datapack.passivePools = lists.passivePools as PassivePoolDef[];
   if (lists.storyDirectories) datapack.storyDirectories = lists.storyDirectories as Datapack['storyDirectories'];
+  if (lists.npcs) datapack.npcs = lists.npcs as Datapack['npcs'];
   if (lists.characterVariants) datapack.characterVariants = lists.characterVariants as CharacterVariantDef[];
   if (lists.cultivateCurves) datapack.cultivateCurves = lists.cultivateCurves as CultivateCurveDef[];
   if (lists.favoriteItems) datapack.favoriteItems = lists.favoriteItems as FavoriteItemDef[];

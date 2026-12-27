@@ -301,9 +301,6 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     ctrl.flushUIUpdates();
     expect(root.querySelector(canvasNode)).toBeNull();
     expect(workingStory().nodes).not.toContainEqual(expect.objectContaining({ id: storyNode.id }));
-    if (story.nodes.filter(node => 'stageId' in node && node.stageId === storyNode.stageId).length === 1) {
-      expect(workingStory().stages).not.toHaveProperty(storyNode.stageId);
-    }
     expect(game.registry.stories.get(story.id)?.nodes[position]).toEqual(storyNode);
     expect(game.workingCopies.undo(edit.id)).toBeDefined();
     expect(game.workingCopies.undo(edit.id)).toBeDefined();
@@ -333,7 +330,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     click('[data-editor-action="add-working-talklet"]');
     ctrl.flushUIUpdates();
     const newTalklet = (workingStory().nodes as typeof story.nodes).at(-1)!;
-    expect(newTalklet).toMatchObject({ type: 'talklet', content: { kind: 'talk', speaker: '老师', text: '' } });
+    expect(newTalklet).toMatchObject({ type: 'talklet', content: { kind: 'talk', speaker: 'base:npc:teacher', text: '' } });
     const newText = root.querySelector<HTMLTextAreaElement>('[data-story-working-node-body]')!;
     expect(newText.dataset.storyBodyNode).toBe(newTalklet.id);
     newText.value = '在工作文件新建的正文';
@@ -342,7 +339,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     ctrl.flushUIUpdates();
     const newClick = (workingStory().nodes as typeof story.nodes).at(-1)!;
     expect(newClick).toMatchObject({ type: 'click', interaction: { kind: 'button', text: '继续' } });
-    expect(workingStory().stages).toMatchObject({ [String('stageId' in newClick && newClick.stageId)]: { advance: 'input' } });
+    expect(newClick).not.toHaveProperty('stageId');
     click(`[data-editor-node="${newClick.id}"]`);
     ctrl.flushUIUpdates();
     const newClickIndex = (workingStory().nodes as { id: string }[]).findIndex(node => node.id === newClick.id);

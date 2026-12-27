@@ -32,8 +32,8 @@ export async function runStoryReplayRouteProof({ evaluate, wait, clickVisible, o
     game.init([{...base,
       stories: [...(base.stories ?? []), {
         id: ${JSON.stringify(story)}, initId: ${JSON.stringify(init)}, hierarchyString: ${JSON.stringify(path)}, name: 'Replay route proof',
-        startContext: { type:'area', areaId:${JSON.stringify(replayArea)} }, stages: { one:{advance:'input'} },
-        nodes: [{ id:'page', type:'talklet', stageId:'one', content:{kind:'narration', text:'Replay route proof dialogue'} }],
+        startContext: { type:'area', areaId:${JSON.stringify(replayArea)} },
+        nodes: [{ id:'page', type:'talklet', content:{kind:'narration', text:'Replay route proof dialogue'} }],
       }],
       activeStories: [...(base.activeStories ?? []), {
         id:${JSON.stringify(entry)}, storyId:${JSON.stringify(story)}, availableInits:[${JSON.stringify(init)}], activation:{kind:'active'},

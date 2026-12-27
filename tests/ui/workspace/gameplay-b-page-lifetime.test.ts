@@ -13,7 +13,7 @@ it('leaves a mounted formal trip during playback, rejects a retired control, and
   game.init([structuredClone(defaultDatapack),structuredClone(gameplayBMapDatapack)],{enterDefaultInit:false});
   expect(game.inits.startNewGame('base:init:schale_office')).toBe(true);
   game.storyService.resetPlayback();
-  game.mutations.acquireCharacter('Shiroko','event');
+  game.mutations.acquireCharacter("base:variant:shiroko",'event');
   const root=document.body.appendChild(document.createElement('main')),ui=new UIController(game,root);
   const button=(selector:string)=>{const b=root.querySelector<HTMLButtonElement>(selector);expect(b,selector).not.toBeNull();return b!;};
   try{

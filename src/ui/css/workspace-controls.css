@@ -172,3 +172,49 @@ html[data-theme-next] .panel-tabs-region:has(> [data-next-decoration='["@stroke"
 
 .workspace-title small,
 .conversation-title small { color: var(--muted); }
+
+.switch-tabs-region { display: block; min-width: 0; }
+.switch-tabs-viewport { overflow: auto hidden; padding: var(--panel-content-padding, 14px) var(--panel-content-padding, 14px) 0; }
+.switch-tabs-viewport > [data-overlay-scrollbar-content] { width: max-content; }
+.switch-tabs-viewport :is(.switch-tabs,.switch-tabs-content) { display: flex; flex-wrap: nowrap; gap: 0; min-width: max-content; }
+.workspace-column__header > .switch-tabs-region:only-child {
+  border-bottom: 1px solid var(--theme-node-line, var(--line));
+}
+.workspace-column__header > .switch-tabs-region:only-child .switch-tabs-viewport {
+  padding: calc(var(--tabs-padding-block, 10px) - 3px) var(--panel-content-padding-inline, 14px);
+}
+.switch-tabs-viewport .switch-tabs-content {
+  padding: 3px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--cyan) 12%, var(--panel));
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.switch-tabs-region .switch-tabs-viewport button.switch-tab[role="tab"] {
+  --ui-button-bg-active: #fff;
+  --ui-button-bg-hover: rgb(255 255 255 / 55%);
+  --ui-button-text-active: var(--cyan, #00648a);
+  --ui-button-text-hover: #000;
+  --ui-button-text: var(--editor-header-ink, #000);
+  color: var(--ui-button-text);
+  font: 400 13px/20px "Microsoft YaHei UI", sans-serif; letter-spacing: normal;
+  /* Four CJK characters plus the panelTop button's inline padding and border. */
+  box-sizing: border-box; flex: none; min-height: var(--panel-tabs-control-height, 30px);
+  min-width: calc(4em + 16px); padding: 4px 8px; white-space: nowrap;
+  border: 0; border-radius: 5px; background: transparent; box-shadow: none;
+}
+.switch-tabs-region--wrap .switch-tabs-viewport { overflow: visible; }
+.switch-tabs-region--wrap .switch-tabs-viewport :is(.switch-tabs,.switch-tabs-content) {
+  min-width: 0; width: fit-content; max-width: 100%; box-sizing: border-box;
+}
+.switch-tabs-region--wrap .switch-tabs-viewport .switch-tabs-content { flex-wrap: wrap; }
+.switch-tabs-region--wrap .switch-tabs-viewport button.switch-tab[role="tab"] { flex-grow: 1; }
+.workspace-column__header .switch-tabs-region .switch-tabs-viewport button.switch-tab[role="tab"] {
+  font-weight: 700;
+}
+.switch-tabs-region .switch-tabs-viewport button.switch-tab[aria-selected="false"]:hover {
+  background: var(--ui-button-bg-hover); color: var(--ui-button-text-hover);
+}
+.switch-tabs-region .switch-tabs-viewport button.switch-tab[aria-selected="true"] {
+  background: var(--ui-button-bg-active); color: var(--ui-button-text-active);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--ink-on-panel) 18%, transparent);
+}

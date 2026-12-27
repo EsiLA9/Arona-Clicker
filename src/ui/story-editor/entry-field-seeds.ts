@@ -8,7 +8,7 @@ export const ENTRY_FIELD_SEEDS: Record<string, { label: string; value: unknown }
   triggerCondition: { label: '触发条件', value: { type: 'OR', conditions: [] } },
   completionReward: { label: '完成奖励', value: { first: [], repeat: [] } }, completionStrategy: { label: '完成策略', value: 'simple' },
   conditionalRewards: { label: '条件奖励', value: [] }, branchGuards: { label: '分支门控', value: [] }, revealTriggers: { label: '揭示条件', value: [] },
-  reactions: { label: '完结反应', value: [] }, followUps: { label: '独立后续', value: [] },
+  reactions: { label: '完结反应', value: [] }, followUps: { label: '独立后续', value: [] }, kizuna: { label: '羁绊邀请', value: { entryId: '' } },
   block: { label: '解除阻塞条件', value: { type: 'AND', conditions: [] } }, interruptible: { label: '可打断', value: true },
   leaveArea: { label: '允许离开区域', value: true }, blocksInteraction: { label: '阻塞玩家交互', value: false },
   tags: { label: '标签', value: [] }, extra: { label: '扩展数据', value: { t: 'dict', v: {} } },
@@ -24,7 +24,7 @@ export function workingEntryInput(entry: Record<string, unknown>, pending: reado
 
 export const entryOutcomeFields = [
   'completionStrategy', 'completionReward', 'conditionalRewards', 'block', 'interruptible', 'leaveArea', 'blocksInteraction',
-  'travelToStartContext', 'revealTriggers', 'branchGuards', 'reactions', 'followUps',
+  'travelToStartContext', 'revealTriggers', 'branchGuards', 'reactions', 'followUps', 'kizuna',
 ] as const;
 
 export type EntryOutcomeField = typeof entryOutcomeFields[number];

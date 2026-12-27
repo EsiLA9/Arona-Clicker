@@ -29,41 +29,6 @@ button[aria-busy="true"] { cursor: wait; }
 }
 .editor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex-shrink: 0; }
 
-.condition-reference-picker {
-   display: grid;
-   grid-template-columns: minmax(132px, .7fr) minmax(0, 2fr) minmax(174px, 1fr);
-   gap: 16px;
-   height: 100%;
-}
-.condition-reference-picker > section {
-   display: flex;
-   flex-direction: column;
-   align-items: stretch;
-   gap: 8px;
-   min-width: 0;
-   overflow: auto;
-   overscroll-behavior: contain;
-}
-.condition-reference-picker > :is(.condition-reference-filters, .condition-reference-detail) {
-   padding: 12px;
-   border: 1px solid var(--line);
-   border-radius: 10px;
-}
-.condition-reference-picker h3:first-child { margin: 0; }
-.condition-reference-results > label { display: flex; flex-direction: column; gap: 6px; }
-.condition-reference-cards { display: flex; flex-wrap: wrap; align-content: start; gap: 8px; overflow: auto; }
-.condition-reference-cards > .condition-reference-card { flex: 1 1 145px; width: auto; overflow-wrap: anywhere; }
-.condition-reference-card .story-identity-inline > code { flex-basis: 100%; }
-.condition-reference-picker :is(.condition-reference-card, .condition-reference-detail) > code {
-   font: 400 11px/1.45 'DM Mono', Consolas, ui-monospace, 'Lucida Console', 'Courier New', monospace;
-   overflow-wrap: anywhere;
-}
-.condition-reference-picker :is(.condition-reference-card, .mini-action)[aria-pressed="true"] {
-   border-color: var(--cyan);
-   background: color-mix(in srgb, var(--panel-light) 88%, var(--cyan));
-}
-.condition-reference-detail > .editor-actions { margin-top: auto; }
-
 .editor-review-fields { display: grid; gap: 4px; margin: 0; font-size: 12px; }
 .editor-review-fields dt { color: var(--muted-on-panel-light); }
 .editor-review-fields > div { display: grid; grid-template-columns: minmax(5em, max-content) minmax(0, 1fr); gap: 8px; }

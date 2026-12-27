@@ -1,6 +1,7 @@
 import type { UIContext } from '../runtime/context';
 
 const toolPaths = {
+  preview: 'M12 4H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-8M15 3h6v6M21 3 10 14',
   open: 'M2.5 7V5h7l2 2h8v3M2.5 7v12h16l3-9H7l-3 9',
   new: 'M13 3H5v18h14V9l-6-6v6h6M8 14h8m-4-4v8',
   play: 'M8 4v16l13-8z',
@@ -14,6 +15,8 @@ const toolPaths = {
   edit: 'm4 20 1-5L16 4l4 4L9 19l-5 1M14 6l4 4',
   exit: 'M10 20H4V4h6m-1 8h12m-5-5 5 5-5 5',
   return: 'M10 5l-7 7 7 7M3 12h18',
+  trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
+  list: 'M8 5h13M8 12h13M8 19h13M3 5h1M3 12h1M3 19h1',
   close: 'M6 6l12 12M6 18L18 6',
   restart: 'M4 11a8 8 0 1 1 2 7M4 5v6h6',
   stop: 'M6 6h12v12H6z',
@@ -67,6 +70,7 @@ export function renderEditorRibbonCommand(ctx: Pick<UIContext, 'escapeHtml'>, co
     + dispatch + (owner ? ' data-workbench-ribbon-owner="' + e(owner) + '"' : '')
     + (command.title ? ' title="' + e(command.title) + '"' : '')
     + (command.ariaLabel ? ' aria-label="' + e(command.ariaLabel) + '"' : '')
+    + (command.kind === 'workspace' && command.action === 'theme' ? ' aria-expanded="false"' : '')
     + (command.pressed !== undefined ? ' aria-pressed="' + command.pressed + '"' : '')
     + (command.disabled ? ' disabled' : '') + (command.hidden ? ' hidden' : '') + '>'
     + (command.icon ? editorToolIcon(command.icon) : '')

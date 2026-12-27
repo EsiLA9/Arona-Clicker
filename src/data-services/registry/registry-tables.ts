@@ -63,6 +63,7 @@ export function createRegistryTables() {
     _funcletDefs: new Map<string, FuncletDef>(),
     _characters: new Map<Character, CharacterData>(),
     /** Character 重构表（docs-818/12-character-rework.md §2）。 */
+    _npcs: new Map<string, import('../contracts/datapack').NpcDef>(),
     _characterVariants: new Map<string, CharacterVariantDef>(),
     _characterVariantSourceModNames: new Map<string, string>(),
     _cultivateCurves: new Map<string, CultivateCurveDef>(),

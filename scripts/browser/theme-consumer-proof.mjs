@@ -42,11 +42,11 @@ export async function runThemeConsumerProof({send,evaluate,wait,clickVisible,wat
       };
       color(${JSON.stringify(printer)},'#97405e');color(${JSON.stringify(comms)},'#35816b');color(${JSON.stringify(recruit)},'#8054c2');
       const locked=structuredClone(base.spots.find(s=>s.id===${JSON.stringify(printer)}));locked.id=${JSON.stringify(locked)};locked.name='验收受限设施';locked.presentation={default:{name:locked.name,description:'锁定测试'}};locked.purchaseOptions[0].costs[0].amount={type:'const',value:99999999};locked.revealTriggers=[{reveal:'utility',condition:{target:'resource',key:'base:resource:credit',comparator:'>=',value:99999999}}];base.spots.push(locked);
-      base.stories.push({id:${JSON.stringify(storyId)},initId:'base:init:schale_office',name:'配色验收试播',startContext:{type:'area',areaId:'base:area:schale_main'},stages:{one:{advance:'input'}},nodes:[{id:'page',type:'talklet',stageId:'one',content:{kind:'talk',speaker:'Hoshino',text:'配色验收消息'}}]});
+      base.stories.push({id:${JSON.stringify(storyId)},initId:'base:init:schale_office',name:'配色验收试播',startContext:{type:'area',areaId:'base:area:schale_main'},nodes:[{id:'page',type:'talklet',content:{kind:'talk',speaker:'base:variant:hoshino',text:'配色验收消息'}}]});
       base.activeStories.push({id:${JSON.stringify(entryId)},storyId:${JSON.stringify(storyId)},availableInits:['base:init:schale_office'],activation:{kind:'active'},triggerCondition:{type:'AND',conditions:[]},replayable:true});
       const game=new GameInstance();game.init([base]);game.inits.startNewGame('base:init:schale_office');
       game.storyService.resetPlayback();game.mutations.changeResource(${JSON.stringify(credit)},1000,'adjustment');
-      game.mutations.setSpotLevel(${JSON.stringify(recruit)},1);game.mutations.acquireCharacter('Hoshino','story');
+      game.mutations.setSpotLevel(${JSON.stringify(recruit)},1);game.mutations.acquireCharacter('base:variant:hoshino','story');
       game.mutations.addEnhancement('base:enhancement:user-theme-editor');
       const events=[];game.eventBus.observe('spotLevelChanged',e=>events.push(e));game.eventBus.observe('resourceChanged',e=>events.push(e));
       const ctrl=new UIController(game,root);ctrl.mount();ctrl.commands.stop();ctrl.render();

@@ -39,7 +39,7 @@ import { EventBus } from '../../engine/core/event-bus';
 import { buildSaveData } from './runtime-save-codec';
 import type { GameInstanceOptions } from './runtime-options';
 import { PackManagerError, packEditingMode, packLogicalId, storedPackContentDigest, type AppliedPackSnapshot, type DatapackSelectionSlot, type PackConfigurationDraft, type StoredPack } from '../../data-services/datapack/pack-manager';
-import { PackWorkingCopies, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import { PackWorkingCopies, cachedWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { extractPackFiles, forkAuthorFiles, preparePackImport, type AuthorPackPreview, type PreparedPackImport } from '../../data-services/datapack/pack-authoring-source';
 import type { PreparedEditableArchive } from '../../data-services/datapack/pack-editable-archive';
 import type { AuthorFile, AuthorFileCommit } from '../../data-services/datapack/pack-file-storage';
@@ -72,7 +72,7 @@ import { AdoptionConflict, durableHead, sameDurableHead, type AdoptionHead,
   type AdoptionIdentity, type AdoptionSource, type AdoptionStore, type DurableHead, type ProgressSlot } from '../../data-services/datapack/adoption-store';
 import { adoptionDigest, canonicalAdoptionJson } from '../../data-services/datapack/adoption-digest';
 import { adoptionIdentity, bindSaveProof, captureAdoptedPictures, currentCheckpoint, detachedPresentation, freezeAdoptionInputs,
-  progressIntegrity, restoreCheckpoint, type BoundSaveProof, type BuildReport, type DetachedPresentation, type ReadLocalPicture } from './runtime-adoption';
+  StartupContentError, progressIntegrity, restoreCheckpoint, type BoundSaveProof, type BuildReport, type DetachedPresentation, type ReadLocalPicture } from './runtime-adoption';
 
 export interface AronaClickerRuntimeOptions extends GameInstanceOptions {
   packStore?: PackSnapshotStore;
@@ -446,13 +446,28 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     | { kind: 'refreshed-local'; previous: DurableHead; preservedProgress: boolean }> {
     const store = this.adoption;
     if (!store || this.destroyed) throw new Error('采用存储不可用，不能开始正式会话。');
-    let saved = await store.read();
+    // Terminal attempt: never re-enter startup, even if the bundled content is invalid.
+    const bundledRestart = async (reason: string, previous?: DurableHead, defaults = this.packageLibrary.bundledStartupConfiguration()) => {
+      if (!defaults.enabledIds.length) throw new Error(reason);
+      const result = await this.applyWorkspaceConfigurationInternal(defaults, true, { source: 'saved' }, previous);
+      if (!result.ok) throw new Error(reason + '\n内置组合也未能启动：' + result.message);
+      this.devLog.record('原组合无法构建，已切换为默认内置包。', { source: 'save', level: 'info', details: reason });
+      return previous ? { kind: 'rebuilt-retired' as const, previous, bundledOnly: true as const } : 'new' as const;
+    };
+    const initial = await store.read();
+    let saved = initial;
     if (saved && this.gameOptions.refreshLocalBundles) {
-      const refresh = await prepareDevelopmentBundleRefresh(saved,this.packageLibrary.listPacks(),this.readAdoptedPicture);
+      let refresh;
+      try {
+        refresh = await prepareDevelopmentBundleRefresh(saved,this.packageLibrary.listPacks(),this.readAdoptedPicture);
+      } catch (error) {
+        if (!(error instanceof StartupContentError)) throw error;
+        return bundledRestart(error.message, durableHead(saved)!);
+      }
       if (refresh) return this.refreshLocalAdoptedGame(saved,refresh,this.sampleWorldClock());
     }
     // Retired declarations in a sealed v5 adoption cannot be linked by the current engine either.
-    // Rebuild only recognized retirements and archive the original in the same commit.
+    // Known retirements can try the selected configuration before falling back to bundles.
     const retired = saved && retiredCommittedReason(saved, this.packageLibrary.listPacks());
     if (saved && retired) {
       await this.verifyCommittedIntegrity(saved);
@@ -461,32 +476,27 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       }
       const previous = durableHead(saved)!;
       const selected = this.packageLibrary.configuration();
-      const rebuild = (draft: PackConfigurationDraft) =>
-        this.applyWorkspaceConfigurationInternal(draft, true, { source: 'saved' }, previous);
-      let result = await rebuild(selected);
-      let bundledOnly = false;
+      const result = await this.applyWorkspaceConfigurationInternal(selected, true, { source: 'saved' }, previous);
       // A saved author fork can still contain the retired declarations. Retry only before installation.
-      if (!result.ok && !result.committed && !result.pendingOperationId &&
-          (result.phase === 'build-candidate' || result.phase === 'validate-candidate')) {
+      if (!result.ok && result.contentBlocked) {
         const defaults = this.packageLibrary.bundledStartupConfiguration();
         if (defaults.enabledIds.length && (defaults.enabledIds.length !== selected.enabledIds.length ||
             defaults.enabledIds.some(id => !selected.enabledIds.includes(id)))) {
-          const firstError = result.message;
-          result = await rebuild(defaults);
-          if (!result.ok) throw new Error(firstError + '\n内置组合也未能启动：' + result.message);
-          bundledOnly = true;
-          this.devLog.record('原启用组合无法建局，已切换为默认内置包。', { source: 'save', level: 'info', details: firstError });
+          return bundledRestart(result.message, previous, defaults);
         }
       }
       if (!result.ok) throw new Error(result.message);
       this.devLog.record('开发阶段自动重开：旧存档不兼容，已归档旧进度及采用材料，使用当前数据包建立新局。',
         { source: 'save', level: 'info', details: retired + ' · ' + previous.adoptionId + ' · r' + previous.saveRevision });
-      return { kind: 'rebuilt-retired', previous, ...(bundledOnly ? { bundledOnly: true as const } : {}) };
+      return { kind: 'rebuilt-retired', previous };
     }
     if (!saved) {
-      const result = await this.applyWorkspaceConfiguration(this.packageLibrary.configuration(), true, { source: 'saved' });
+      const result = await this.applyWorkspaceConfigurationInternal(this.packageLibrary.configuration(), true, { source: 'saved' });
       if (!result.ok) {
         saved = await store.read();
+        if (!saved && !this.adoptedHead && result.contentBlocked && this.gameOptions.refreshLocalBundles) {
+          return bundledRestart(result.message);
+        }
         if (!saved || this.adoptedHead) throw new Error(result.message);
       } else return 'new';
     }
@@ -494,6 +504,9 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     const startupAt = this.sampleWorldClock();
     try { return (await this.restoreCommittedGame(saved, startupAt)).kind; }
     catch (error) {
+      if (initial && error instanceof StartupContentError && this.gameOptions.refreshLocalBundles && !this.destroyed) {
+        return bundledRestart(error.message, durableHead(saved)!);
+      }
       if (!(error instanceof AdoptionConflict) || this.destroyed) throw error;
       const current = await store.read();
       if (!current) throw error;
@@ -776,6 +789,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   get legacyAuthoringRetired(): boolean { return this.fileOnlyAuthoring; }
   retireLegacyAuthoring(): void { this.fileOnlyAuthoring = true; }
   private applyingWorkspace = false;
+  private deletingPack = false;
   private authoringCheckpoint?: { revision: number; instanceId: number };
   private workspaceEditors?: { owner: OwnedGame; borrowers: number; release: () => void; versions: AuthorContentSession;
     sources: Map<string, () => void>; port?: ReturnType<AronaClickerRuntime['getAuthorContentSession']> };
@@ -1256,7 +1270,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     const { input: selected, declarations } = compiled.value;
     beforeValidate?.();
     const build = buildContent(selected, 'prepare');
-    if (build.kind !== 'prepared') throw new Error(build.report.problems[0]);
+    if (build.kind !== 'prepared') throw new StartupContentError(build.report.problems[0]);
     const applied: AppliedPackSnapshot = {
       packs: build.ordered,
       workingRevisions: Object.fromEntries(inputs.flatMap(record => {
@@ -1283,7 +1297,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     try {
       const { bytes, savedRevision, report: builtReport } = await this.exportAuthorArchive(recordId, 'runtime', input);
       report = builtReport;
-      const packRecordId = await this.registerZipSource(await preparePackImport(new Blob([new Uint8Array(bytes)])));
+      const packRecordId = (await this.packageLibrary.importZipSource(await preparePackImport(new Blob([new Uint8Array(bytes)])), recordId)).id;
       return { ok: true, packRecordId, report, message: `已从已保存修订 r${savedRevision} 创建普通态包。` };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -1446,10 +1460,14 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       sourceKind: pack.sourceKind,
       ...(pack.sourcePath ? { sourcePath: pack.sourcePath } : {}),
       importedAt: pack.importedAt,
+      localCopy: this.packageLibrary.localCopyKind(pack),
       enabled: enabled.has(pack.id),
       capabilities: {
         required: pack.manifest.modName === 'base',
-        removable: pack.manifest.modName !== 'base' && pack.sourceKind !== 'bundle' && pack.sourceKind !== 'builtin',
+        removable: !this.packRemovalReason(pack),
+        removeReason: this.packRemovalReason(pack),
+        ...(packEditingMode(pack) === 'editing' && this.hasFileAuthoringOwner(pack.id)
+          ? { metadataReadOnlyReason: '名称和作者由作者文件管理，此处只读。' } : {}),
         reorderable: pack.manifest.modName === 'base'
           ? !enabled.has(pack.id)
           : pack.sourceKind !== 'bundle' && pack.sourceKind !== 'builtin',
@@ -1600,7 +1618,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
 
   getRunningPackRevision(): number { return this.runningPackRevision; }
 
-  isPackInteractionBlocked(): boolean { return this.writeBarrier; }
+  isPackInteractionBlocked(): boolean { return this.writeBarrier || this.deletingPack; }
 
   async readPackWorkStates(recordIds: readonly string[]): Promise<readonly PackWorkState[]> {
     const records = recordIds.flatMap(id => {
@@ -1681,17 +1699,35 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     return Boolean(pack?.authorFiles && packEditingMode(pack) === 'editing');
   }
 
+  /** Rename checks the editing record in place of the selected version of its Mod.
+   * Other selected Mods stay in scope, including reverse-reference sources. */
+  private renameSelection(recordId: string): readonly StoredPack[] {
+    const target = this.requireEditingPack(recordId);
+    const config = this.getPackConfiguration();
+    const selected = new Map(this.packageLibrary.recordsForConfiguration(config).map(pack => [pack.manifest.modName, pack]));
+    selected.set(target.manifest.modName, target);
+    // A not-yet-enabled target can have dependencies absent from the current selection.
+    for (const pack of selected.values()) for (const dependency of pack.manifest.dependencies) {
+      if (selected.has(dependency)) continue;
+      const candidates = this.packageLibrary.listPacks().filter(row => row.manifest.modName === dependency);
+      if (candidates.length !== 1) throw new Error('无法唯一确定改名所需的依赖：' + dependency);
+      selected.set(dependency, candidates[0]);
+    }
+    return this.packageLibrary.recordsForConfiguration({ ...config, enabledIds: [...selected.values()].map(pack => pack.id) });
+  }
+
   /** Capture exact current authors and explicitly selected packages; a disabled focus is searchable, not effective. */
-  async openWorkingContentQuery(focus: readonly string[] = [], configuration?: PackConfigurationDraft): Promise<WorkingQueryOpen> {
+  async openWorkingContentQuery(focus: readonly string[] = [], configuration?: PackConfigurationDraft, renameRecordId?: string): Promise<WorkingQueryOpen> {
     const generation = this.workingContentQueries.begin();
     const accepted = this.packageLibrary.configurationPersistence().acceptedRevision;
     try {
       const draft = configuration ?? this.getPackConfiguration();
-      const selected = this.packageLibrary.recordsForConfiguration({ enabledIds: [...draft.enabledIds], order: [...draft.order] });
+      const selected = renameRecordId ? this.renameSelection(renameRecordId)
+        : this.packageLibrary.recordsForConfiguration({ enabledIds: [...draft.enabledIds], order: [...draft.order] });
       const active = new Set(selected.map(record => record.id));
       const records = [...selected];
       const identified = new Set(active);
-      for (const id of focus) {
+      for (const id of renameRecordId ? [] : focus) {
         if (identified.has(id)) continue;
         const source = this.packageLibrary.getPack(id);
         if (source) { records.push(source); identified.add(id); }
@@ -1707,7 +1743,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       }
       const selectionId = JSON.stringify([accepted, selected.map(record => record.id)]);
       return this.workingContentQueries.publish(generation, selectionId,
-        captured.map(row => ({ ...row, pinned: pinned.get(row.record.id) })), current);
+        captured.map(row => ({ ...row, pinned: pinned.get(row.record.id) })), current, renameRecordId);
     } catch (error) {
       if (!this.workingContentQueries.current(generation)) return { kind: 'stale', reason: '较新的编辑替换了此报告。' };
       return { kind: 'unavailable', reason: error instanceof Error ? error.message : String(error) };
@@ -1930,8 +1966,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   }
 
   private async applyWorkspaceConfigurationInternal(draft: PackConfigurationDraft, startNewTest: boolean,
-    { source, selected }: WorkspaceApplySource, retainPrevious?: DurableHead): Promise<WorkspaceApplyResult> {
-    if (this.applyingWorkspace || this.writeBarrier || this.observing || this.destroyed) {
+    { source, selected }: WorkspaceApplySource, retainPrevious?: DurableHead): Promise<WorkspaceApplyResult & { contentBlocked?: true }> {
+    if (this.deletingPack || this.applyingWorkspace || this.writeBarrier || this.observing || this.destroyed) {
       return { ok: false, message: '正在应用工作版本或游戏已退出。' };
     }
     this.applyingWorkspace = true;
@@ -2138,6 +2174,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
           message: '工作版本已写入，当前实例未完成接管。请重新打开游戏恢复。' };
       }
       return { ok: false, phase, message: error instanceof Error ? error.message : String(error),
+        ...(error instanceof StartupContentError ? { contentBlocked: true as const } : {}),
         ...(phase === 'resume-current-test' ? { resumeIncompatible: true } : {}) };
     } finally {
       if (candidate) this.discardGame(candidate);
@@ -2319,7 +2356,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const message = '正式会话请使用可等待的采用请求；启用集不通过同步入口写入。';
       return { ok: false, message, validation: { ok: false, errors: [message], warnings: [] } };
     }
-    if (this.applyingWorkspace || draft.enabledIds.some(id => this.needsAuthoringApply(id))) {
+    if (this.deletingPack || this.applyingWorkspace || draft.enabledIds.some(id => this.needsAuthoringApply(id))) {
       const message = '启用方案包含文件工作副本，请从高级编辑器返回游戏时统一应用。';
       return { ok: false, message, validation: { ok: false, errors: [message], warnings: [] } };
     }
@@ -2342,6 +2379,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   }
 
   setPackSelection(paneKey: string, selectedSlot: DatapackSelectionSlot): void {
+    if (this.deletingPack) throw new PackManagerError('数据包正在移除，请稍后再选择。');
     this.packageLibrary.setSelectedSlot(paneKey, selectedSlot);
   }
 
@@ -2857,23 +2895,36 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     }
   }
 
+  /** The old non-browser draft path may only change its own editing record.
+   * It uses the same selected scope, never a sweep of historical versions. */
+  checkLegacyStoryRenameScope(packRecordId: string, fromId: string, toId: string): void {
+    const target = this.requireEditingPack(packRecordId);
+    if (target.authorFiles || this.workingCopies.isAuthorView(packRecordId)) throw new Error('请通过作者文件改名计划操作。');
+    for (const other of this.renameSelection(packRecordId)) {
+      if (other.id === packRecordId) continue;
+      const copy = this.workingCopies.get(other.id);
+      const project = copy && cachedWorkingProject(copy);
+      if (copy && project?.status !== 'complete' || other.authorFiles && !copy)
+        throw new Error('无法核对相关数据包的当前文件：' + other.manifest.name + ' · ' + other.manifest.version);
+      const content = project?.status === 'complete' ? project.datapack : other.datapack;
+      if (content.stories?.some(story=>story.id===toId)) throw new Error('Story ID 已存在于其他包：' + toId);
+      const reference = packStoryIdentityReferences(content,fromId)[0];
+      if (reference) throw new Error('其他 Mod 仍引用此 Story：' + other.manifest.name + ' / ' + reference.id + ' ' + reference.path);
+    }
+  }
+
   renameStoryInPack(packRecordId: string, change: StoryIdentityChange): StoryAuthoringResult {
     try {
       this.checkLegacyPackWrite(packRecordId);
       const pack = this.requireEditingPack(packRecordId);
       if (!change.expectedDigest || change.expectedDigest !== (pack.contentDigest ?? storedPackContentDigest(pack))) throw new Error('目标 Mod 已变化，请重新打开更改 ID 对话框。');
       if (!pack.datapack.stories?.some(story=>story.id===change.fromId)) throw new Error('目标 Mod 不拥有原 Story。');
-      if (this.registry.stories.has(change.toId)) throw new Error(`Story ID 已存在：${change.toId}`);
+      if (pack.datapack.stories?.some(story => story.id === change.toId)) throw new Error(`Story ID 已存在：${change.toId}`);
       for (const table of STORY_AUTHORING_TABLES) {
         for (const row of change.patch[table]) if (!(pack.datapack[table] ?? []).some(item=>item.id===row.id)) throw new Error(`改名不能顺带创建内容：${row.id}`);
         if (change.patch.removed?.[table]?.length) throw new Error('改名不能顺带删除其他内容。');
       }
-      for (const other of this.packageLibrary.listPacks()) {
-        if (other.id!==pack.id && other.datapack.stories?.some(story=>story.id===change.toId)) throw new Error(`Story ID 已存在于其他包：${change.toId}`);
-        if ((other.datapack.modName ?? other.manifest.modName) === pack.datapack.modName) continue;
-        const reference = packStoryIdentityReferences(other.datapack,change.fromId)[0];
-        if (reference) throw new Error(`其他 Mod 仍引用此 Story：${other.manifest.modName} / ${reference.id} ${reference.path}`);
-      }
+      this.checkLegacyStoryRenameScope(packRecordId, change.fromId, change.toId);
       const {datapack} = planStoryIdentityChange(pack.datapack,change.patch,change.fromId,change.toId);
       this.validateStoryPackCandidate(pack, datapack);
       this.packageLibrary.savePack({...pack,datapack,contentDigest:undefined});
@@ -3038,32 +3089,59 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
 
   removePack(id: string, options: { readonly editorDirty?: boolean } = {}): void {
     const pack = this.requireRemovablePack(id, options);
-    if (pack.authorFiles) throw new PackManagerError('该包拥有文件修订，须从包库入口移除。');
+    if (this.packageLibrary.hasAuthorFileStorage || pack.authorFiles) throw new PackManagerError('该包须从具备持久化确认的包库入口移除。');
     this.packageLibrary.removePack(id);
   }
 
-  async removePackFromDirectory(id: string, options: { readonly editorDirty?: boolean } = {}): Promise<void> {
+  private packRemovalReason(pack: StoredPack): string | undefined {
+    if (this.packageLibrary.hasAuthorFileStorage
+      && (!this.packageLibrary.localCopyKind(pack) || !pack.authorFiles)) return '原件和来源不明的记录受保护，只能删除已确认的本地副本。';
+    try { this.requireRemovablePack(pack.id, {}); }
+    catch (error) { return error instanceof Error ? error.message : String(error); }
+  }
+
+  async reviewPackRemoval(id: string, options: { readonly editorDirty?: boolean } = {}) {
+    try {
+      const pack = this.requireRemovablePack(id, options);
+      if (this.packageLibrary.hasAuthorFileStorage) return await this.packageLibrary.reviewBrowserCopyRemoval(id);
+      if (pack.authorFiles) throw new Error('浏览器作者文件存储不可用。');
+      return { allowed: true as const, token: JSON.stringify([pack.id, pack.importedAt, pack.contentDigest]) };
+    } catch (error) { return { allowed: false as const, reason: error instanceof Error ? error.message : String(error) }; }
+  }
+
+  async removePackFromDirectory(id: string, options: { readonly editorDirty?: boolean; readonly expectedToken?: string } = {}): Promise<void> {
     const pack = this.requireRemovablePack(id, options);
+    if (this.deletingPack) throw new PackManagerError('已有数据包正在移除。');
+    const review = await this.reviewPackRemoval(id, options);
+    if (!review.allowed) throw new PackManagerError(review.reason);
+    if (options.expectedToken !== undefined && options.expectedToken !== review.token) throw new PackManagerError('记录已变化，请重新确认移除。');
+    if (this.deletingPack || this.requireRemovablePack(id, options) !== pack) throw new PackManagerError('记录已变化，请重新确认移除。');
     if (!pack.authorFiles) {
       this.packageLibrary.removePack(id);
       return;
     }
-    if (this.applyingWorkspace) throw new PackManagerError('应用候选使用的数据包暂不能移除。');
     const open = this.workingCopies.get(id);
     if (open && this.workingCopies.isDirty(id)) {
       throw new PackManagerError('请先处理该包未保存的文件。', 'editor-dirty');
     }
-    await this.workingCopies.removeClosedAuthorRecord(id, () => this.packageLibrary.removeFilePack(id));
+    this.deletingPack = true;
+    try {
+      await this.workingCopies.removeClosedAuthorRecord(id, () => this.packageLibrary.removeFilePack(id, review.token, () => {
+        if (this.requireRemovablePack(id, options) !== pack) throw new PackManagerError('记录已变化，请重新确认移除。');
+      }));
+    } finally { this.deletingPack = false; }
   }
 
   private requireRemovablePack(id: string, options: { readonly editorDirty?: boolean }): StoredPack {
     const pack = this.packageLibrary.getPack(id);
     if (!pack) throw new PackManagerError('不存在的数据包：' + id);
     if (pack.sourceKind === 'builtin' || pack.sourceKind === 'bundle') throw new PackManagerError('发布基础包不可从包库移除：' + id);
-    if (options.editorDirty) {
+    if (this.applyingWorkspace || this.writeBarrier) throw new PackManagerError('应用候选使用的数据包暂不能移除。');
+    if (options.editorDirty || this.workingCopies.isDirty(id) || this.workingCopies.get(id)?.fieldInputs?.length) {
       throw new PackManagerError('该编辑态存在未保存修改；请先放弃编辑或保存后再删除。', 'editor-dirty');
     }
-    if (this.getRunningPackId(pack.manifest.modName) === (pack.packRecordId ?? pack.id)) {
+    if (this.getRunningPackId(pack.manifest.modName) === (pack.packRecordId ?? pack.id)
+      || this.adoptedHead?.sources.some(source => source.recordId === id)) {
       throw new PackManagerError('请先将该数据包移出启用集并应用；当前 Runtime 正在使用该数据包，请先切换选择并 Apply 后再删除。', 'datapack-in-use');
     }
     if (this.packageLibrary.snapshot().enabledIds.includes(id)) {

@@ -3,7 +3,16 @@ import type {GameReadModel} from '../../arona-clicker/contracts/runtime/runtime'
 import type {Slot} from '../../engine/theme-next';
 import type {ThemeDisplayContext, ThemeSelection} from '../../arona-clicker/contracts/presentation/theme-input';
 
+interface EditorThemeChoices {
+  choices(): readonly {id:string;name:string;color:string}[];
+  selection(): {selection:'initial'|'scene'|'color-group'|'custom';groupId?:string;label:string;hasCustom:boolean};
+  select(id:string|null):void;
+  custom():void;
+  edit():void;
+}
 export interface ThemeToolHost {
+  editor?:EditorThemeChoices;
+  onClose?():void;
   sceneWorld():Pick<GameReadModel['world'],'areas'|'inits'>;
   selectSceneTheme(display:ThemeDisplayContext,selection?:ThemeSelection):SchemeInput;
   requestThemeRecipe(recipe?:Recipe,palette?:readonly Slot[]):void|Promise<void>;
@@ -42,6 +51,7 @@ export class ThemeTool {
   private previousMode: Mode = 'switch';
   private observer?: ResizeObserver;
   private controller?: ThemeToolHost;
+  get editorMode(){return Boolean(this.controller?.editor);}
   private rawInput:SchemeInput = {};
   private surfaceDiagnostics:readonly LabSurfaceDiagnostic[]=[];
   private draft?:RecipeDraft;
@@ -69,7 +79,7 @@ export class ThemeTool {
     this.current = {source,primary};
     if (input) this.rawInput=input;
     if(surfaces) this.surfaceDiagnostics=surfaces;
-    if(changed) this.refresh();
+    if(changed || this.editorMode) this.refresh();
     if(changed || input || surfaces) this.syncRecipeUI?.();
     // The central pipeline carries the ephemeral recipe across context changes; no extra request here.
   }
@@ -78,9 +88,36 @@ export class ThemeTool {
     const panel=this.panel;
     if(!panel) return;
     const {source,primary}=this.current;
-    panel.querySelector('[data-source]')!.textContent=source||'当前主题';
+    panel.querySelector('[data-source]')!.textContent=this.controller?.editor?.selection().label || source || '当前主题';
     panel.querySelector('code')!.textContent=primary;
     panel.querySelector<HTMLElement>('[data-chip]')!.style.backgroundColor=primary;
+    this.syncEditorChoices();
+  }
+
+  private syncEditorChoices(){
+    const editor=this.controller?.editor,box=this.panel?.querySelector<HTMLElement>('[data-editor-theme-choices]');
+    if(!editor||!box)return;
+    const choices=editor.choices();
+    const rows=[{id:'',name:'编辑器默认',color:'#336C9E'},...choices,{id:'@custom',name:'编辑器自定义',color:''}];
+    const key=JSON.stringify(rows);
+    if(box.dataset.choices!==key){
+      box.dataset.choices=key;
+      box.replaceChildren(...rows.map(row=>{
+        const b=document.createElement('button');
+        b.type='button';b.dataset.editorLabChoice=row.id;b.title=row.name;
+        const swatch=document.createElement('i');swatch.style.backgroundColor=row.color||'transparent';
+        const label=document.createElement('span');label.textContent=row.name;
+        b.append(swatch,label);
+        b.onclick=()=>{this.clearPreview();if(row.id==='@custom')editor.custom();else editor.select(row.id||null);this.refresh();this.syncRecipeUI?.();};
+        return b;
+      }));
+    }
+    const selection=editor.selection();
+    for(const button of box.querySelectorAll<HTMLButtonElement>('[data-editor-lab-choice]')){
+      const id=button.dataset.editorLabChoice;
+      button.disabled=id==='@custom'&&!selection.hasCustom;
+      button.setAttribute('aria-pressed',String(id==='@custom'?selection.selection==='custom':id?selection.selection==='color-group'&&id===selection.groupId:selection.selection==='initial'));
+    }
   }
 
   private position = () => {
@@ -119,6 +156,7 @@ export class ThemeTool {
   retireGamePagePreview():void {this.clearPreview(false);this.syncRecipeUI?.();}
 
   close() {
+    const closed=this.controller?.onClose;
     this.clearPreview();
     if(this.comparisonFrame!==undefined) cancelAnimationFrame(this.comparisonFrame);
     this.comparisonFrame=undefined;
@@ -128,6 +166,7 @@ export class ThemeTool {
     this.syncRecipeUI=undefined;this.draft=undefined;this.controller=undefined;
     this.lastRenderKey='';
     Object.assign(this.state,{open:false,mode:'switch',previewEnabled:false,selectedSceneId:''});
+    closed?.();
   }
 
   private schedulePreview() {
@@ -158,26 +197,29 @@ export class ThemeTool {
     this.draft=new RecipeDraft();
     this.lastRenderKey='';
     const panel=document.createElement('aside');
-    panel.tabIndex=-1;panel.setAttribute('aria-label','配色实验室');panel.className='theme-lab';
+    panel.tabIndex=-1;panel.setAttribute('aria-label',ctrl.editor?'编辑器配色实验室':'配色实验室');panel.className='theme-lab';
+    if(ctrl.editor)panel.dataset.editorLab='';
     panel.innerHTML=`
       <div class="lab-bar">
         <span data-grip title="拖动窗口"></span>
-        <strong>配色实验室</strong>
+        <strong>${ctrl.editor?'编辑器配色实验室':'配色实验室'}</strong>
         <button data-fold aria-label="折叠">−</button><button data-close aria-label="关闭">×</button>
       </div>
       <div class="lab-body">
         <div data-error role="alert"></div>
+        ${ctrl.editor?'<div class="lab-switch-tabs" role="group" aria-label="配色实验室视图"><button type="button" data-back>主题选择</button><button type="button" data-recipe-open>配色管线</button></div>':''}
         <div data-switch>
           <div class="lab-source"><i data-chip></i><code></code><span data-source></span></div>
+          ${ctrl.editor?'<div class="lab-role-label">编辑器配色</div><div class="lab-editor-choices" data-editor-theme-choices></div><button type="button" data-editor-lab-edit>编辑自定义主题</button>':''}
           <label>场景取色<select data-scene><option value="">当前现场</option></select></label>
           <div data-scene-preview hidden></div>
-          <button data-recipe-open>调整配色配方 →</button>
+          ${ctrl.editor?'':'<button data-recipe-open>调整配色配方 →</button>'}
         </div>
         <div data-recipe hidden>
-          <button data-back>← 返回现场</button>
+          ${ctrl.editor?'':'<button data-back>← 返回现场</button>'}
           <label>比较色板<select data-palette></select></label>
           <div data-slots></div>
-          <label class="lab-live"><input type="checkbox" data-live-preview> 实时预览真实游戏（Next）</label>
+          <label class="lab-live"><input type="checkbox" data-live-preview> 实时预览${ctrl.editor?'编辑器':'真实游戏（Next）'}</label>
           <p data-preview-status></p>
           <section data-controls></section>
           <div class="lab-actions"><button data-reset>重置</button><button data-copy>复制 TS 配方与输入</button></div>
@@ -189,6 +231,7 @@ export class ThemeTool {
     this.panel=panel; this.state.open=true;
     document.body.append(panel);
     this.bindRecipe(ctrl,panel,this.draft);
+    if(ctrl.editor)panel.querySelector<HTMLButtonElement>('[data-editor-lab-edit]')!.onclick=()=>ctrl.editor?.edit();
     const button=(selector:string)=>panel.querySelector<HTMLButtonElement>(selector)!;
     const fold=button('[data-fold]');
     const mode=(value:Mode)=>{
@@ -197,6 +240,7 @@ export class ThemeTool {
       panel.querySelector<HTMLElement>('[data-recipe]')!.hidden=value!=='recipe';
       fold.textContent=value==='compact'?'+':'−';
       fold.setAttribute('aria-label',value==='compact'?'展开':'折叠');
+      if(ctrl.editor){button('[data-back]').setAttribute('aria-pressed',String(value==='switch'));button('[data-recipe-open]').setAttribute('aria-pressed',String(value==='recipe'));}
       if(value==='recipe') this.syncRecipeUI?.();
       this.position();
     };
@@ -337,7 +381,7 @@ export class ThemeTool {
     surfaces.onchange=renderDiagnostics;
     this.syncRecipeUI=()=>{
       live.checked=draft.livePreview;
-      panel.querySelector('[data-preview-status]')!.textContent=draft.livePreview?'草案仅作用于当前 Next 现场，关闭还原。':
+      panel.querySelector('[data-preview-status]')!.textContent=draft.livePreview?(ctrl.editor?'草案仅作用于当前编辑器，关闭还原。':'草案仅作用于当前 Next 现场，关闭还原。'):
         '未开启实时预览；下表仅比较配方。';
       // Same raw input and identical slot IDs for baseline and draft.
       const key=JSON.stringify([draft.recipeRevision,this.rawInput.local?.id,this.rawInput.local?.revision,

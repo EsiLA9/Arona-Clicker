@@ -3,15 +3,21 @@ export class StoryNodeContextMenu {
   private element?: HTMLElement;
   private anchor?: HTMLElement;
   open(anchor: HTMLElement, x: number, y: number, label: string, disabled: boolean, run: () => void): void {
+    this.openActions(anchor, x, y, [{ label, disabled, run }]);
+  }
+  openActions(anchor: HTMLElement, x: number, y: number, actions: readonly { label: string; disabled?: boolean; run(): void }[]): void {
     this.close(); this.anchor = anchor;
     const menu = document.createElement('div'); menu.className = 'story-editor-node-menu'; menu.setAttribute('role','menu');
-    menu.setAttribute('aria-label','Story 节点操作');
+    menu.setAttribute('aria-label','插入或编辑内容');
     const style = getComputedStyle(anchor);
     for (const name of ['--panel-light','--ink-on-panel-light','--line','--panel-shadow']) menu.style.setProperty(name,style.getPropertyValue(name));
-    const button = document.createElement('button'); button.type = 'button'; button.className = 'mini-action';
-    button.textContent = label; button.setAttribute('role','menuitem'); button.disabled = disabled;
-    button.addEventListener('click', () => { this.close(); if (!button.disabled) run(); });
-    menu.append(button); document.body.append(menu); this.element = menu;
+    for (const action of actions) {
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'mini-action';
+      button.textContent = action.label; button.setAttribute('role','menuitem'); button.disabled = !!action.disabled;
+      button.addEventListener('click', () => { this.close(); if (!button.disabled) action.run(); });
+      menu.append(button);
+    }
+    document.body.append(menu); this.element = menu;
     const rect = menu.getBoundingClientRect();
     menu.style.left = `${Math.max(4,Math.min(x,window.innerWidth-rect.width-4))}px`;
     menu.style.top = `${Math.max(4,Math.min(y,window.innerHeight-rect.height-4))}px`;
@@ -19,7 +25,7 @@ export class StoryNodeContextMenu {
     document.addEventListener('keydown',this.keydown,true);
     document.addEventListener('scroll',this.scroll,true);
     window.addEventListener('resize',this.scroll);
-    if (!disabled) button.focus({preventScroll:true});
+    menu.querySelector<HTMLButtonElement>('button:enabled')?.focus({preventScroll:true});
   }
   dismissBeforeMutation(scope: ParentNode): void { if (this.anchor && scope.contains(this.anchor)) this.close(); }
   retainIfAnchored(): void { if (this.anchor && !this.anchor.isConnected) this.close(); }

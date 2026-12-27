@@ -75,6 +75,8 @@ async function boot(): Promise<void> {
   let runtime: AronaClickerRuntime | undefined;
   let mounted: Window['__ui'];
   let closeStore:(()=>Promise<void>)|undefined;
+  const skipKey = 'arona:skip-directory-check-on-retry';
+  let directoryConflict: ((error: unknown) => boolean) | undefined;
   const gameplayBQuickTestConsoleEnabled = import.meta.env.DEV
     && new URLSearchParams(window.location.search).get('devConsole') === 'gameplay-b';
   if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('areaMapDemo') === '1') {
@@ -98,6 +100,8 @@ async function boot(): Promise<void> {
   }
 
   try {
+    const previewName = import.meta.env.DEV && new URLSearchParams(location.search).get('preview') === '1'
+      ? await (await import('./development/temporary-preview')).prepareTemporaryPreview() : undefined;
     const [
       runtimeBootstrap,
       dataServices,
@@ -158,9 +162,17 @@ async function boot(): Promise<void> {
       const legacyNames = typeof globalThis.indexedDB?.databases === 'function' ? await globalThis.indexedDB.databases() : [];
       const legacyPresent = legacyNames.some(db => db.name === 'arona-clicker')
         || Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).includes('acprogram_save');
-      const packStore = dataServices.IndexedDbPackSnapshotStore.openGameLibrary();
+      const packStore = dataServices.IndexedDbPackSnapshotStore.openGameLibrary(previewName);
+      if (import.meta.env.DEV && !previewName) {
+        if (sessionStorage.getItem(skipKey) === '1') {
+          sessionStorage.removeItem(skipKey);
+          packStore.allowConcurrentDirectoryWrites();
+        } else {
+          directoryConflict = dataServices.IndexedDbPackSnapshotStore.isDirectoryConflict;
+        }
+      }
       closeStore=()=>packStore.close();
-      if (legacyPresent && !await packStore.openAdoption().readHead() &&
+      if (!previewName && legacyPresent && !await packStore.openAdoption().readHead() &&
         !window.confirm('检测到旧版数据。新版不会改写或读取原存档，原作者工程与导出的 v2 ZIP 可以另外导入。是否建立独立的新游戏？')) {
         throw new Error('未建立新游戏。旧数据库保留原样。');
       }
@@ -214,11 +226,10 @@ ${contentDetails()}`);
     const [{ UIController }, { loadSurfaceStyles }] = await runPhase('ui-module', '正在装载界面模块…', () =>
       Promise.all([import('./controller/controller'), import('./utilities/surface-styles')]),
       '读取大厅、工作区、内容编辑与交互控制模块。');
-    let restoredPlayerLocation=false;
     const controller = await runPhase('ui-mount', '正在准备游戏界面…', async () => {
       const instance = new UIController(game, root, loadSurfaceStyles, configuration);
       mounted = instance;
-      restoredPlayerLocation=instance.mount(game.consumeBootPresentation());
+      instance.mount(game.consumeBootPresentation());
       if (bootResult && typeof bootResult === 'object') {
         if(bootResult.kind==='refreshed-local'){
           instance.toast.show(bootResult.preservedProgress
@@ -256,8 +267,10 @@ ${contentDetails()}`);
           void closeStore?.().catch(error=>console.warn('[Startup] 存储关闭失败',error));
         }
       },
-    },gameplayBQuickTestConsoleEnabled));
-    let resumeSurface = !gameplayBQuickTestConsoleEnabled&&!restoredPlayerLocation;
+    },gameplayBQuickTestConsoleEnabled || !!previewName));
+    // Browser author-workbench intent is independent of the game's automatic
+    // progress save. The game location is already mounted as its return target.
+    let resumeSurface = !gameplayBQuickTestConsoleEnabled;
     if (import.meta.env.DEV) {
       const { createDevNavigation, devNavigationRequestFromHash, devNavigationRequestFromSearch } = await import('./development/dev-navigation');
       const { mountRuntimeFrameInspector } = await import('./development/runtime-frame-inspector');
@@ -293,7 +306,15 @@ ${contentDetails()}`);
         await follow(request);
       }
     }
-    if (resumeSurface) controller.editor.restoreStartupSurface();
+    if (resumeSurface && controller.editor.shouldResumeStartupSurface()) {
+      try {
+        await loadSurfaceStyles('story');
+        controller.editor.restoreStartupSurface();
+      } catch (error) {
+        // A missing editor surface must not block the already restored game.
+        console.warn('[Startup] 编辑器界面恢复失败，已保留游戏界面。', error);
+      }
+    }
     await nextPaint();
     document.querySelector('#startup-shell')?.remove();
     window.__startupShell?.finish();
@@ -306,6 +327,14 @@ ${contentDetails()}`);
     if (window.__ui === mounted) delete window.__ui;
     console.error('[Startup] 游戏启动失败：', error);
     window.__startupShell?.fail(activePhase, error);
+    const skip = document.querySelector<HTMLButtonElement>('#startup-skip-directory');
+    if (skip && directoryConflict?.(error)) {
+      skip.hidden = false;
+      skip.onclick = () => {
+        sessionStorage.setItem(skipKey, '1');
+        window.location.reload();
+      };
+    }
     throw error;
   }
 }

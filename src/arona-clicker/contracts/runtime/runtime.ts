@@ -54,6 +54,7 @@ export interface PackCatalogEntry {
   readonly editingMode?: EditingMode;
   readonly sourcePackRecordId?: string;
   readonly sourceDigest?: string;
+  readonly localCopy?: 'editing' | 'release';
   readonly contentDigest?: string;
   readonly author?: string;
   readonly color?: PackManifestColor;
@@ -68,6 +69,8 @@ export interface PackCatalogEntry {
   readonly capabilities?: {
     readonly required: boolean;
     readonly removable: boolean;
+    readonly removeReason?: string;
+    readonly metadataReadOnlyReason?: string;
     readonly reorderable: boolean;
     readonly enableable: boolean;
   };
@@ -341,7 +344,8 @@ export interface RuntimeModApplyResult {
   applyEnabledPacks(): void;
   /** 从包库移除数据包（仅允许非内置、未启用包；不触发 reload）。 */
     removePack?(id: string, options?: { readonly editorDirty?: boolean }): void;
-    removePackFromDirectory?(id: string, options?: { readonly editorDirty?: boolean }): Promise<void>;
+    reviewPackRemoval?(id: string, options?: { readonly editorDirty?: boolean }): Promise<{ allowed: true; token: string } | { allowed: false; reason: string }>;
+    removePackFromDirectory?(id: string, options?: { readonly editorDirty?: boolean; readonly expectedToken?: string }): Promise<void>;
   createEditingPack?(sourcePackRecordId: string, versionId?: string): { ok: boolean; packRecordId?: string; message: string };
   createAuthorEditingPack?(sourcePackRecordId: string, versionId?: string): Promise<{ ok: boolean; packRecordId?: string; message: string }>;
   convertEditingPackToNormal?(sourcePackRecordId: string): { ok: boolean; packRecordId?: string; message: string };

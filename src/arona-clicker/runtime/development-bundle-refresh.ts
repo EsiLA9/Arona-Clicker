@@ -3,7 +3,7 @@ import type { AdoptionSnapshot, AdoptionSource } from '../../data-services/datap
 import type { StoredPack } from '../../data-services/datapack/pack-record';
 import { buildContent } from '../../data-services/datapack/content-build';
 import { CHECKPOINT_VERSION, type SaveCheckpoint } from '../contracts/runtime/save-checkpoint';
-import { adoptionIdentity, captureAdoptedPictures, detachedPresentation, freezeAdoptionInputs, type ReadLocalPicture } from './runtime-adoption';
+import { StartupContentError, adoptionIdentity, captureAdoptedPictures, detachedPresentation, freezeAdoptionInputs, type ReadLocalPicture } from './runtime-adoption';
 import { verifyCommittedIntegrity } from './committed-progress';
 
 /** Use the newly registered product bundle, without adopting any unrelated saved author changes. */
@@ -44,7 +44,7 @@ export async function prepareDevelopmentBundleRefresh(saved: AdoptionSnapshot<Sa
     return current ? {record: current} : input;
   });
   const build = buildContent(inputs, 'prepare');
-  if (build.kind !== 'prepared') throw new Error(build.report.problems[0] ?? '最新内置数据包无法构建；原件已保留。');
+  if (build.kind !== 'prepared') throw new StartupContentError(build.report.problems[0] ?? '最新内置数据包无法构建；原件已保留。');
   const byId = new Map(inputs.map(input => [input.record.id,input]));
   const frozen = await captureAdoptedPictures(freezeAdoptionInputs(build.ordered.map(record => byId.get(record.id)!)),build.report,read);
   const sources = new Map<string, AdoptionSource>(saved.head.sources.map(source => {

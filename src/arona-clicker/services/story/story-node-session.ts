@@ -128,7 +128,7 @@ export function projectStoryNodeView(session: StoryNodeSession, view: StoryNodeP
   const displayIndex = displayNodes.findIndex(candidate => candidate.id === nodeId);
   const pageIndex = displayIndex >= 0 ? displayIndex
     : displayNodes.filter(candidate => document.nodes.findIndex(item => item.id === candidate.id) < nodeIndex).length;
-  const page = view.status === 'authoring' ? { kind: 'narration' as const, text: '' } : view.status === 'delivery' ? talkletPage(view.node)
+  const page = view.status === 'authoring' ? { kind: 'narration' as const, text: '' } : view.status === 'delivery' ? talkletPage(view.node, document)
     : view.status === 'operation' || view.status === 'result' ? operationCheckpointPage() : clickPage(view.node);
   const next = document.nodes[nodeIndex + 1];
   const nextIsInput = view.status === 'delivery'
@@ -162,12 +162,12 @@ function operationCheckpointPage(): Talklet {
   return { kind: 'click', text: '操作已执行，点击继续' };
 }
 
-function talkletPage(node: StoryTalkletNode): Talklet {
+function talkletPage(node: StoryTalkletNode, document: StoryNodeDocument): Talklet {
   const { content } = node;
   const presentation = node.appearance?.presentation ?? node.presentation;
   const pacing = node.performance?.pacing ?? node.pacing;
   return {
-    ...projectStoryContent(content,presentation),
+    ...projectStoryContent(content, presentation, document),
     ...(pacing?.typing === undefined ? {} : { typing: pacing.typing }),
     ...(pacing?.thinking === undefined ? {} : { thinking: pacing.thinking }),
   };

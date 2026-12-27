@@ -28,6 +28,7 @@ import { basePassivePools } from './story/story-pools';
 import type { } from '../../engine/types';
 import { baseAffectorPacks } from './affector-packs';
 import { baseResourceDefinitions } from './resource-definitions';
+import { baseNpcs } from './npcs';
 import { baseExtras } from './extras';
 import { themeShowcaseAreas, themeShowcaseEnhancements, themeShowcaseInits, themeShowcasePassiveStories, themeShowcaseSpots } from './theme-showcase';
 import { baseShops } from './economy/shops';
@@ -97,6 +98,7 @@ export const baseDatapackSource: Datapack = {
   enhancements: defaultEnhancements,
   items: [...baseItems, ...baseGearItems],
   characters: allCharacters,
+  npcs: baseNpcs,
   characterVariants: defaultVariants,
   dropTables: baseDropTables,
   pics: basePics,

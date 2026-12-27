@@ -1,6 +1,7 @@
 import type { Datapack } from '../../data-services/contracts/datapack';
 import type { } from '../../engine/types';
 import { allCharacters } from '../../arona-clicker/content/character/characters';
+import { baseNpcs } from '../../arona-clicker/content/npcs';
 import { baseAffectionStepStories, baseAffectionSteps } from '../../arona-clicker/content/character/affection-content';
 import { baseBondStories, baseBondStoryEntries } from '../../arona-clicker/content/character/bond-content';
 import { baseCharacterPersistConfig } from '../../arona-clicker/content/character/character-persist';
@@ -46,6 +47,7 @@ export const baseDatapack: Datapack = {
   triggerDefs: baseTriggers,
   funcletDefs: [],
   characters: allCharacters,
+  npcs: baseNpcs,
   characterVariants: baseCharacterVariants,
   cultivateCurves: baseCultivateCurves,
   colorGroups: baseColorGroups,

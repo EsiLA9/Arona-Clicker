@@ -74,13 +74,13 @@ it('shows only earned characters, retains form selection and uses the same four 
   try{
     f.category('characters');
     expect(f.q('[data-next-records-part=right]').textContent).toContain('尚未获得角色');
-    f.game.mutations.acquireCharacter('Hoshino','story');f.game.mutations.acquireCharacter('HoshinoSwimsuit','story');
+    f.game.mutations.acquireCharacter("base:variant:hoshino",'story');f.game.mutations.acquireCharacter("base:variant:hoshino_swimsuit",'story');
     f.refresh();
     const center=f.q('[data-next-records-part=center]');
     expect(center.querySelectorAll('[data-next-records-select]')).toHaveLength(1);
     center.querySelector<HTMLButtonElement>('[data-next-records-select]')!.click();
     f.assertFull();
-    f.click('[data-next-records-variant=HoshinoSwimsuit]');
+    f.click('[data-next-records-variant="base:variant:hoshino_swimsuit"]');
     f.assertFull();
     expect(f.q('[data-character-peak-level]').textContent).toBe('Lv.1');
     f.category('groups');expect(f.q('[data-next-records-part=center]').querySelectorAll('[data-next-records-select]')).toHaveLength(f.game.colorSystem.getAllGroups().length);
@@ -90,7 +90,7 @@ it('shows only earned characters, retains form selection and uses the same four 
     f.category('equipments');expect(f.q('[data-next-records-part=center]').querySelectorAll('[data-next-records-select]')).toHaveLength(f.game.registry.colorEquipments.size);f.q<HTMLButtonElement>('[data-next-records-select]').click();f.assertFull();
     f.category('stories');expect(f.q('[data-next-records-part=center]').querySelectorAll('[data-next-records-select]')).toHaveLength(passiveCollectionGroups(f.ctx()).groups.reduce((n,g)=>n+g.entries.length,0));f.q<HTMLButtonElement>('[data-next-records-select]').click();f.assertFull();
     f.category('characters');f.remount();
-    expect(f.q('[data-next-records-variant][aria-pressed=true]').dataset.nextRecordsVariant).toBe('HoshinoSwimsuit');
+    expect(f.q('[data-next-records-variant][aria-pressed=true]').dataset.nextRecordsVariant).toBe("base:variant:hoshino_swimsuit");
   }finally{f.destroy();}
 });
 it('renders actual checkout and draw receipts in retained order; no fabricated historical copies',()=>{
@@ -124,8 +124,8 @@ it('renders actual checkout and draw receipts in retained order; no fabricated h
 });
 
 it('local character detail returns only its new stack; mounted unchanged illustrations and decode receipts remain live',async()=>{
-  const pack=structuredClone(defaultDatapack),pic='base:avatar(pic):hoshino',variantId='RecordsAvatar';
-  const template=pack.characterVariants!.find(v=>v.id==='Hoshino')!;
+  const pack=structuredClone(defaultDatapack),pic='base:avatar(pic):hoshino',variantId='base:variant:records_avatar';
+  const template=pack.characterVariants!.find(v=>v.id==="base:variant:hoshino")!;
   pack.characterVariants!.push({...structuredClone(template),id:variantId,name:variantId,displayName:variantId,isDefault:false,avatar:pic,colorGroupId:undefined});
   const f=setup(pack);
   const jobs:{url:string;signal:AbortSignal;finish:(ok:boolean)=>void}[]=[];

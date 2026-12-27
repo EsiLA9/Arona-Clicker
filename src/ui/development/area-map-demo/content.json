@@ -596,11 +596,6 @@
         "type": "area",
         "areaId": "area-map-demo:area:b"
       },
-      "stages": {
-        "arrival": {
-          "advance": "auto"
-        }
-      },
       "nodes": [
         {
           "id": "grant-guide",
@@ -618,7 +613,6 @@
         {
           "id": "arrival-first",
           "type": "talklet",
-          "stageId": "arrival",
           "content": {
             "kind": "narration",
             "text": "你穿过街道，抵达了中央广场。"
@@ -627,7 +621,6 @@
         {
           "id": "arrival-next",
           "type": "talklet",
-          "stageId": "arrival",
           "content": {
             "kind": "narration",
             "text": "接下来，去哪里看看呢？"

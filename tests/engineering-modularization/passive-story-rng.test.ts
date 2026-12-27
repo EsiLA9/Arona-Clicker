@@ -5,7 +5,7 @@ import { defaultDatapack } from '../../src/arona-clicker/content/default-datapac
 import { and } from '../../src/engine/types';
 import type { PassiveStoryEntry } from '../../src/data-services/contracts/story-entry';
 import type { StoryDef } from '../../src/data-services/contracts/story';
-const owner = 'Shiroko';
+const owner = "base:variant:shiroko";
 const init = 'base:init:schale_office';
 const basis = {ruleVersion:'fixture',effectiveDigest:'passive-fixture',assetDigest:'art',materialDigest:'source'};
 const games:GameInstance[] = [];
@@ -15,7 +15,7 @@ function prepare(newGame:boolean) {
   const storyId = (idx:number)=>'test:story:passive-rng-' + idx;
   const stories:StoryDef[] = [0,1,2].map(idx=>({
     id:storyId(idx),name:'Passive lottery '+idx,startContext:{type:'chara',characterId:owner},
-    stages:{one:{advance:'input'}},nodes:[{type:'talklet',id:'read',stageId:'one',content:{kind:'narration',text:'same seeded intake'}}],
+    nodes:[{type:'talklet',id:'read',content:{kind:'narration',text:'same seeded intake'}}],
   }));
   const entries:PassiveStoryEntry[] = stories.map((story,idx)=>({
     id:'test:passivestory:passive-rng-' + idx,storyId:story.id,availableInits:[init],owner,

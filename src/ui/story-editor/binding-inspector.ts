@@ -1,6 +1,6 @@
 import type { StoryDraft,StoryDraftNode,StoryEditorState,StoryEditorTarget } from './model';
 import { currentDraft,currentNode,composer,renameStory,editNode,editNodeFlag,renameStoryLocalFlag,setInsertionPoint,unbindStoryNodeFromChoiceOption } from './model';
-import { addRow,editProperty,editStoryNodeBody,readProperty,removeProperty,selectBranch,selectDiscriminant,selectLiteralKind,selectNodeType,selectThemeScope,toggleOptional,type Discriminator,type PropertyPath } from './property-model';
+import { addRow,editProperty,editStoryNodeBody,readProperty,removeProperty,resetStoryDesign,selectBranch,selectDiscriminant,selectLiteralKind,selectNodeType,switchWorkingNodeType,selectThemeScope,toggleOptional,type Discriminator,type PropertyPath } from './property-model';
 import { hasStoryNodeOverlay } from './property-fields';
 import { valueAt } from './structured-value';
 import { constructStructuredValue } from './authoring-model';
@@ -52,15 +52,7 @@ export function designerClick(root:HTMLElement,event:Event,ports:DesignerClickPo
         const draft=currentDraft(ports.state),node=currentNode(ports.state);
         const group = designerTarget.dataset.storyResetDesign;
         if (group === 'appearance' || group === 'performance') {
-          const reset = (owner: StoryDraft, selected: StoryDraftNode) => {
-            removeProperty(owner, selected.id, [group]);
-            const prefix = `${selected.id}|[${JSON.stringify(group)}`;
-            for (const bucket of [owner.editorState?.branches, owner.editorState?.optionals, owner.editorState?.optionalPaths,
-              owner.editorState?.optionalBranches, owner.editorState?.rawInputs]) {
-              if (bucket) for (const key of Object.keys(bucket)) if (key.startsWith(prefix)) delete bucket[key];
-            }
-            return true;
-          };
+          const reset = (owner: StoryDraft, selected: StoryDraftNode) => resetStoryDesign(owner, selected.id, group);
           if (ports.mutateWorkingNode(reset, node => node.type === 'talklet' || node.type === 'click', { fileOnly: true }) === undefined
             && draft && node && !ports.writeBlocked) reset(draft, node);
         } else if(designerTarget.dataset.storyDisplayTarget) {
@@ -174,17 +166,8 @@ export function inspectorClick(root:HTMLElement,event:Event,ports:InspectorClick
       }
       else if (nodeTypeTab && ['talklet', 'click', 'operation', 'transfer', 'moveToArea', 'moveToCharaspace'].includes(nodeTypeTab)) {
         const working = ports.mutateWorkingNode((draft, node) => {
-          const changed = selectNodeType(draft, node.id, nodeTypeTab as import('./property-model').StoryNodeType);
-          if (changed && node.type !== nodeTypeTab) {
-            ports.state.nodeDesignerTab = 'basic';
-            if (nodeTypeTab === 'transfer' || nodeTypeTab === 'moveToArea' || nodeTypeTab === 'moveToCharaspace') {
-              removeProperty(draft, node.id, ['appearance']);
-              removeProperty(draft, node.id, ['performance']);
-              if (nodeTypeTab === 'transfer' && !readProperty(draft, node.id, ['transfer'])) {
-                editProperty(draft, node.id, ['transfer'], { mode: 'goto', storyId: '' });
-              }
-            }
-          }
+          const changed = switchWorkingNodeType(draft, node, nodeTypeTab as import('./property-model').StoryNodeType);
+          if (changed) ports.state.nodeDesignerTab = 'basic';
           return changed;
         }, () => true);
         if (working === undefined) {
@@ -203,7 +186,7 @@ export function inspectorClick(root:HTMLElement,event:Event,ports:InspectorClick
       }
       if (sender) {
         const draft = currentDraft(ports.state);
-        if (draft && storySenders(ports.editorContext()).some(item => item.id === sender)) composer(ports.state).sender = sender;
+        if (draft && storySenders(ports.editorContext(), currentDraft(ports.state)?.document).some(item => item.id === sender)) composer(ports.state).sender = sender;
       } else if (element.hasAttribute('data-story-remove-readonly')) ports.removeReadonlyProperty(element);
       else if (element.dataset.storyRowAction || element.dataset.storyConditionAdd || element.dataset.storyInitBranch || element.dataset.storyInitCondition || element.dataset.storyInitObject !== undefined || element.dataset.storyInitValue) ports.propertyAction(element);
       else {
@@ -252,7 +235,7 @@ export function inspectorInput(target:StoryInput,event:Event,ports:InspectorInpu
         if (nodeId && node?.id === nodeId) editStoryNodeBody(draft, nodeId, target.value);
         ports.requestRefresh(); return;
       }
-      const senders = storySenders(ports.editorContext());
+      const senders = storySenders(ports.editorContext(), currentDraft(ports.state)?.document);
       if (target.hasAttribute('data-editor-composer-text')) composer(ports.state).text = target.value;
       else if (target.dataset.editorField === 'name') renameStory(ports.state, target.value);
       else if (draft && target.dataset.editorField === 'story-context-type' && event.type === 'change') {

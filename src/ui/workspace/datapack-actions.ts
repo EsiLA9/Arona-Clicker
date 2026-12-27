@@ -1,3 +1,4 @@
+import { editorLayout } from './editor-workspace';
 import type { ModalManager, ModalOptions } from '../interaction/modal';
 import type { PackCatalogCommands, PackCatalogEntry, PackCatalogReadModel } from '../../arona-clicker/contracts';
 import type { AuthorReleaseInput } from '../../arona-clicker/contracts/runtime/runtime';
@@ -16,7 +17,7 @@ import { PackReleaseError, type PackReleaseReport } from '../../data-services/da
 
 export type DatapackCatalogActions = Partial<Pick<PackCatalogReadModel,'getPackCatalog'|'getPackConfiguration'|'readPackWorkStates'> & Pick<PackCatalogCommands,
   'canOpenAuthorFilePack'|'convertAuthorPackToNormal'|'convertEditingPackToNormal'|'createAuthorEditingPack'|'createEditingPack'
-  |'createEmptyAuthorEditingPack'|'createEmptyEditingPack'|'exportAuthorArchive'|'removePack'|'removePackFromDirectory'
+  |'createEmptyAuthorEditingPack'|'createEmptyEditingPack'|'exportAuthorArchive'|'removePack'|'removePackFromDirectory'|'reviewPackRemoval'
   |'savePackWorkForRelease'|'updateEditingPackMetadata'|'validatePackConfiguration'>>;
 export interface DatapackActionPorts {
   readonly packs: DatapackCatalogActions;
@@ -67,7 +68,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
   const draftView = () => session.read()!;
   const renderedRevision = draftView().revision;
   const host = ctrl.packs;
-  const openModal = (options: ModalOptions) => ctrl.modal.open({ ...options, appearance: workbench ? 'editor' : undefined });
+  const openModal = (options: ModalOptions) => ctrl.modal.open({ ...options, appearance: workbench ? 'editor' : undefined, overlayScrollbar: options.overlayScrollbar ?? (workbench && editorLayout.state.neo) });
   const render = () => ctrl.refreshDatapackWorkspace(workbench);
   const refreshDraft = () => ctrl.refreshDatapackWorkspace(workbench, ctrl.nextPage?['left','center','right']:workbench ? ['center', 'right'] : ['left', 'right']);
   const resetDraft = () => ctrl.resetDatapackDraft();
@@ -125,6 +126,12 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
       author: String(values.get('author') ?? ''),
     });
   });
+  listen(metadataForm,'change',event=>{
+    const form=event.currentTarget as HTMLFormElement;
+    if (!form.hasAttribute('data-pack-metadata-auto') || !selection.metadataEdits?.has(form.dataset.packMetadata!)) return;
+    if (form.checkValidity()) form.requestSubmit();
+    else { const error=form.querySelector<HTMLElement>('[data-pack-form-error]');if(error){error.textContent='显示名称不能为空。';error.hidden=false;} }
+  });
   listen(metadataForm, 'submit', async event => {
     event.preventDefault();
     const form = event.currentTarget as HTMLFormElement;
@@ -132,11 +139,14 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     if (draftView().busy || !host.updateEditingPackMetadata) return;
     const fields = form.querySelector('fieldset')!;
     const error = form.querySelector<HTMLElement>('[data-pack-form-error]')!;
+    if (fields.disabled) return;
     const values = new FormData(form);
     const edit = { displayName: String(values.get('displayName') ?? ''), author: String(values.get('author') ?? '') };
     selection.metadataEdits ??= new Map();
     selection.metadataEdits.set(recordId, edit);
     const previousDigest = host.getPackCatalog?.().entries.find(entry => (entry.packRecordId ?? entry.id) === recordId)?.contentDigest;
+    error.hidden=true;
+    const retry=form.querySelector<HTMLButtonElement>('[data-pack-metadata-retry]');if(retry)retry.hidden=true;
     fields.disabled = true;
     const result = await host.updateEditingPackMetadata(recordId, edit).catch(cause => ({
       ok: false as const, status: 'rejected' as const, message: cause instanceof Error ? cause.message : String(cause),
@@ -152,7 +162,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     }
     if (!result.ok) {
       error.textContent = result.message;
-      error.hidden = false;
+      error.hidden = false; if(retry) retry.hidden=false;
       if (!form.isConnected) ctrl.toast.show(escapeHtml(result.message), 'error');
       return;
     }
@@ -169,7 +179,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
       setDatapackWorkspaceMode(selection, mode);
       const entries = host.getPackCatalog?.().entries ?? [];
       const visibleEntries = mode === 'development' ? entries.filter(entry => Boolean(entry.sourcePath)) : entries;
-      if (!visibleEntries.some(entry => entry.id === selection.selectedPackId)) {
+      if (!entries.some(entry => entry.id === selection.selectedPackId)) {
         setDatapackSelection(selection, visibleEntries.find(entry => !entry.capabilities?.required)?.id ?? visibleEntries[0]?.id ?? null);
       }
       render();
@@ -490,26 +500,57 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
       if (!id) return;
       const entry = host.getPackCatalog?.().entries.find(item => item.id === id);
       if (!entry) return;
-      let removing = false;
+      let removing = false, token: string | undefined;
       const dialog = openModal({
         title: '从包库移除数据包',
-        body: `<p>确认将 <strong>${escapeHtml(entry.name)}</strong>（${escapeHtml(entry.modName)} v${escapeHtml(entry.version)}）从包库移除？</p><p class="muted">${entry.sourcePath ? '该操作不会删除开发目录中的文件；下次启动会重新发现此来源。' : '该操作只影响包库；未启用数据包不会影响当前运行内容。'}</p>`,
-        footer: '<button class="modal-close">取消</button><button class="toolbar-button" data-modal-action="remove-datapack">确认移除</button>',
+        ...(workbench && editorLayout.state.neo ? {width:560,panelClass:'neo-pack-removal',overlayScrollbar:true} : {}),
+        body: `<p><strong>${escapeHtml(entry.name)}</strong> · v${escapeHtml(entry.version)} · ${entry.editingMode === 'editing' ? '编辑态' : '普通态'}</p>
+          <p class="muted">${escapeHtml(entry.modName)} · ${escapeHtml(entry.packRecordId ?? entry.id)}</p>
+          <p>仅移除此记录及其本地文件和历史；其他数据包、已保存的游戏进度和外部文件保留。此操作不可撤销。</p>
+          <p data-pack-remove-status role="status">正在核对来源和保存状态…</p>`,
+        footer: '<button class="modal-close">取消</button><button class="toolbar-button" data-modal-action="recheck-remove-datapack">重新检查</button><button class="toolbar-button mini-action--danger" data-modal-action="remove-datapack" disabled>确认移除</button>',
         onAction: async action => {
-          if (action !== 'remove-datapack' || removing || !dialog.isConnected || !(ctrl.isPageCurrent??ctrl.isCurrent)()) return;
+          if (removing || !dialog.isConnected || !(ctrl.isPageCurrent??ctrl.isCurrent)()) return;
+          if (action === 'recheck-remove-datapack') { await review(); return; }
+          if (action !== 'remove-datapack' || !token) return;
+          if (draftView().draftEnabledIds.includes(id)) { status.textContent = '请先将此包移出启用集并应用。'; return; }
           removing = true;
+          confirm.disabled = true;
           try {
             const editorDirty = ctrl.hasUnsavedPack(id);
-            if (host.removePackFromDirectory) await host.removePackFromDirectory(id, { editorDirty });
-            else host.removePack?.(id, { editorDirty });
+            if (!host.removePackFromDirectory) throw new Error('当前环境无法确认持久化删除。');
+            await host.removePackFromDirectory(id, { editorDirty, expectedToken: token });
             session.report({ ok: true, message: `已从包库移除：${entry.name}` });
+            if (selection.selectedPackId === id) setDatapackSelection(selection, null);
+            ctrl.reconcileOpenedPackSources();
+            if (dialog.isConnected) ctrl.modal.close();
+            render();
           } catch (error) {
-            session.report({ ok: false, message: error instanceof Error ? error.message : String(error) });
-          }
-          if (dialog.isConnected) ctrl.modal.close();
-          render();
+            status.textContent = error instanceof Error ? error.message : String(error);
+            token = undefined;
+          } finally { removing = false; }
         },
       });
+      const status = dialog.querySelector<HTMLElement>('[data-pack-remove-status]')!;
+      const confirm = dialog.querySelector<HTMLButtonElement>('[data-modal-action="remove-datapack"]')!;
+      const review = async () => {
+        token = undefined;
+        confirm.disabled = true;
+        removing = true;
+        try {
+          if (draftView().draftEnabledIds.includes(id)) throw new Error('请先将此包移出启用集并应用。');
+          if (!host.reviewPackRemoval) throw new Error('当前环境无法核对记录来源。');
+          const result = await host.reviewPackRemoval(id, { editorDirty: ctrl.hasUnsavedPack(id) });
+          if (!dialog.isConnected) return;
+          if (!result.allowed) throw new Error(result.reason);
+          token = result.token;
+          status.textContent = '已核对来源与保存状态，可以移除。';
+          confirm.disabled = false;
+        } catch (error) {
+          status.textContent = error instanceof Error ? error.message : String(error);
+        } finally { removing = false; }
+      };
+      void review();
     });
   });
   listen(scope.querySelector('[data-pack-acknowledge]'), 'click', () => {

@@ -449,6 +449,54 @@ describe('author actions through the public runtime and IndexedDB store', () => 
     expect((await peer.pinAuthorFiles([base.recordId])).get(base.recordId)?.recovery?.[0].rawInput).toBe('-');
   });
 
+  it('deletes only the confirmed durable local copy, with stale token and storage failure protection', async () => {
+    const { runtime, service, addPack, store, connect } = await fixtures();
+    const base = await addPack();
+    const created = await runtime.createAuthorEditingPack(base.recordId, 'copy');
+    const id = created.packRecordId!;
+    expect(runtime.getPackCatalog().entries.find(row => row.id === id)).toMatchObject({localCopy:'editing', capabilities:{removable:true}});
+    const review = await runtime.reviewPackRemoval(id);
+    if (!review.allowed) throw new Error(review.reason);
+    const copy = await runtime.openAuthoringWorkingView(id);
+    const draft = service.writeFrom(copy, [{path, text: initialJson + '\n'}]);
+    expect((await runtime.reviewPackRemoval(id)).allowed).toBe(false);
+    await service.flush(draft);
+    await expect(runtime.removePackFromDirectory(id, {expectedToken:review.token})).rejects.toThrow('变化');
+    const fresh = await runtime.reviewPackRemoval(id);
+    if (!fresh.allowed) throw new Error(fresh.reason);
+    const save = vi.spyOn(store,'save').mockRejectedValueOnce(new Error('injected durable failure'));
+    await expect(runtime.removePackFromDirectory(id,{expectedToken:fresh.token})).rejects.toThrow('injected durable failure');
+    expect(runtime.getPackCatalog().entries.some(row=>row.id===id)).toBe(true);
+    expect(await store.readAuthorPack(id)).toBeDefined();
+    save.mockRestore();
+    await runtime.removePackFromDirectory(id,{expectedToken:fresh.token});
+    expect(runtime.getPackCatalog().entries.some(row=>row.id===id)).toBe(false);
+    const peer = connect();
+    expect(await peer.readAuthorPack(id)).toBeUndefined();
+    expect(await peer.readAuthorPack(base.recordId)).toBeDefined();
+    expect((await peer.load())?.packs.some(row=>row.id===base.recordId)).toBe(true);
+    await expect(runtime.removePackFromDirectory(id,{expectedToken:fresh.token})).rejects.toThrow();
+  });
+
+  it('rejects a deletion confirmation after another browser connection has saved the selected copy', async () => {
+    const { runtime, addPack, store, connect } = await fixtures();
+    const base = await addPack();
+    const created = await runtime.createAuthorEditingPack(base.recordId, 'peer-copy');
+    const id = created.packRecordId!;
+    const confirmation = await runtime.reviewPackRemoval(id);
+    if (!confirmation.allowed) throw new Error(confirmation.reason);
+    const peer = connect();
+    const remote = new AronaClickerRuntime();
+    closers.push(async () => { remote.dispose(); });
+    await remote.restorePackManager(peer);
+    const opened = await remote.openAuthoringWorkingView(id);
+    await remote.workingCopies.flush(remote.workingCopies.writeFrom(opened, [{path, text: initialJson + '\n'}]));
+    const saved = await store.readAuthorPack(id);
+    await expect(runtime.removePackFromDirectory(id,{expectedToken:confirmation.token})).rejects.toThrow('变化');
+    expect(await store.readAuthorPack(id)).toEqual(saved);
+    expect(runtime.getPackCatalog().entries.some(entry=>entry.id===id)).toBe(true);
+  });
+
   it('does not use a stale draft to restore a project deleted in another connection', async () => {
     const { service, addPack, field, connect, store } = await fixtures();
     const base = await addPack();

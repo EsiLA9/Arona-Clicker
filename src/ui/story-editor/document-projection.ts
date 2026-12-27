@@ -1,3 +1,9 @@
+import { readAuthorOrganization } from '../../data-services/datapack/author-organization';
+import { describeStoryExplorerTree, sidebarInitIds } from './sidebar-tree';
+import { unfilteredExplorerState } from '../workspace/editor-explorer-service';
+import { referenceDirectory, storyNaviProvider } from './neo-navi';
+import type { NeoActions } from './neo-fields';
+import { editorLayout } from '../workspace/editor-workspace';
 
 
 import type { StoryDocumentSession } from './document-session';
@@ -35,15 +41,18 @@ import { cachedWorkingProject, type PackWorkingCopy } from '../../data-services/
 import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 import type { PackCatalogEntry, PackCatalogRecord } from '../../arona-clicker/contracts/runtime/runtime';
 import { createStoryExplorerState, storyExplorerSourceValue, storyPackSource, type StoryExplorerProjection } from './pack-source';
-import { createStoryEditorBusinessColumns, storyEditorBusinessChrome } from './view';
+import { createNeoStoryColumns, createNeoEntryColumns, createStoryEditorBusinessColumns, storyEditorBusinessChrome } from './view';
 
 import type { EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
 
 interface StoryProjectionPorts{
   documents:StoryDocumentSession;game:StoryEditorHost['game'];browseInstances:StoryEditorHost['browseInstances'];runtime():StoryEditorHost['workbenchContentRuntime'];
   index():AuthoringProjectIndex|undefined;workingProjects():ReturnType<StoryEditorHost['authorStoryWorkingProjects']>;legacyRetired():boolean;alive():boolean;open():boolean;advanced():boolean;
+  navigation:StoryEditorHost['workbench']['navigation'];
   explorer:StoryEditorHost['workbench']['explorer'];explorerState:ReturnType<typeof createStoryExplorerState>;
   parkInput():void;bindCurrent(root:HTMLElement,canWrite:()=>boolean):()=>void;bindHistorical(root:HTMLElement,view:AuthorFileView,state:StoryEditorState,document?:StoryDraft['document']):()=>void;
+  neoActions(): Pick<NeoActions, 'write' | 'naviModal' | 'entryReference' | 'writable' | 'nodeType' | 'sendText' | 'editCast' | 'renameNode' | 'rowAction' | 'move' | 'navigate' | 'renameFlag'>;
+  entryTab(state:StoryEditorState,tab:NonNullable<StoryEditorState['entryEditorTab']>):void;
   inspectorBack():void;refresh():void;refreshFile():void;renderDirectory():void;storySearchScope():string;
 }
 /** Owns source-derived projections and computations; does not own author writes
@@ -117,12 +126,21 @@ export class StoryDocumentProjection{
       rendered = this.historicalBrowse.state;
       rendered.error = declaration?.unavailable?.message ?? this.state.error;
     } else if (!this.state.preview) this.historicalBrowse = undefined;
+    if (historical) rendered.sourceOptions = this.state.sourceOptions;
     ctx = { ...ctx, authoringProjectIndex: this.authoringProjectIndex, historicalAuthorFile: historical ? versionView : undefined };
     const instances = this.port.browseInstances.snapshot();
     const sourceCopy = this.port.documents.workingTargetSource();
     const working = this.port.documents.readWorkingTarget(sourceCopy);
-    rendered.authorRelations = this.state.authorRelations = sourceCopy && !this.state.preview
-      ? this.authorRelations(sourceCopy.copy.recordId) : undefined;
+    const authorRelations = sourceCopy && !this.state.preview ? this.authorRelations(sourceCopy.copy.recordId) : undefined;
+    this.state.authorRelations = authorRelations;
+    if (historical && sourceCopy) {
+      const target = rendered.target && {...rendered.target, recordId:sourceCopy.copy.recordId};
+      const resolved = target && authorRelations?.resolve(target);
+      // A historical panel may use other declarations' explicit effective selections,
+      // but never a current replacement for its own unavailable historical value.
+      rendered.authorRelations = historical.choice && resolved?.target?.recordId===sourceCopy.copy.recordId
+        && resolved.definition===historical.value ? authorRelations : undefined;
+    } else rendered.authorRelations = authorRelations;
     const workingSave = !historical && sourceCopy && this.port.documents.saveLease(sourceCopy)?.lease.state(sourceCopy.copy);
     const selected = historical?.value;
     const fields = historical ? selected && typeof selected === 'object' && !Array.isArray(selected)
@@ -137,6 +155,7 @@ export class StoryDocumentProjection{
     const view = sourceCopy && { pools, name: typeof fields?.name === 'string' ? fields.name : sourceCopy.id,
       publicDescription: typeof fields?.publicDescription === 'string' ? fields.publicDescription : undefined,
       openingTitle: typeof fields?.openingTitle === 'string' ? fields.openingTitle : undefined,
+      saveError: workingSave && ['failed', 'conflict', 'superseded', 'fenced'].includes(workingSave.kind) ? authorViewSaveLabel(workingSave) : undefined,
       saveLabel: workingSave ? authorViewSaveLabel(workingSave) : undefined,
       triggerCondition: sourceCopy.kind === 'entry' ? fields?.triggerCondition : undefined,
       triggerConditionLocked: Boolean(working?.hasPending('triggerCondition')),
@@ -150,10 +169,101 @@ export class StoryDocumentProjection{
       located: Boolean(historical ? fields : working), entityFile: Boolean(working?.copy.entityFileMod),
       bodyLocked: Boolean(historical || working?.hasPending('nodes')),
       startContextLocked: Boolean(historical || working?.hasPending('startContext')),
-      deleteLocked: Boolean(historical || working?.hasPending('stages')) };
+      deleteLocked: Boolean(historical) };
     if (historical && rendered.selectedNodeId && !view?.document?.nodes.some(node => node.id === rendered.selectedNodeId)) {
       rendered.selectedNodeId = null;
       rendered.inspectorView = 'story';
+    }
+    if (editorLayout.state.neo && (rendered.target?.kind === 'story' || rendered.target?.kind === 'entry') && !rendered.preview) {
+      const { status, canDuplicate, ribbon } = storyEditorBusinessChrome(ctx, rendered, instances, view);
+      const commands = this.port.neoActions();
+      const visit = this.port.documents.visitGuard();
+      const guard = this.port.documents.authorViewGuard();
+      const selection = this.state.sourceSelection;
+      const packId = selection?.startsWith('pack:') ? selection.slice(5) : draft?.packSource?.packRecordId;
+      const pack = packId && this.port.documents.packQuery.getPackCatalog?.().entries.find(row => (row.packRecordId ?? row.id) === packId);
+      const ordinary = pack && pack.editingMode !== 'editing' && !selection?.startsWith('draft:');
+      const writable = !historical && !ordinary && (rendered.target.kind !== 'story' || !view?.bodyLocked) && commands.writable;
+      const lockReason = historical ? '正在查阅历史版本。切回当前编辑后可修改。'
+        : ordinary ? '所属数据包为非编辑态。请在数据包管理中载入编辑副本后修改。'
+        : rendered.storageBlocked ? '草稿存储不可用，暂时无法修改。'
+        : view?.bodyLocked ? '节点列表有待修正的文件输入，请先处理该输入。'
+        : rendered.readOnlyReason ?? '当前来源不可写。';
+      const actions:NeoActions = {
+        writable, lockReason,
+        navi: commands.naviModal && storyNaviProvider(()=>({...ctx,authoringProjectIndex:this.authoringProjectIndex}),rendered,{
+          modal:commands.naviModal,
+          directory:this.naviDirectory(ctx),
+          filters:async field=>{
+            if(field.kind!=='story'||historical||!working)return [];
+            const snapshot=working.copies.authorSnapshot(working.copy.recordId);
+            if(!snapshot)return [];
+            const {groups}=await readAuthorOrganization(snapshot);
+            const own=new Set<string>();
+            const options=groups.flatMap(group=>{
+              const ids=new Set(group.members.flatMap(({address,resolved})=>resolved&&address.table==='stories'&&address.id?[address.id]:[]));
+              if(group.members.some(({address,resolved})=>resolved&&address.table===working.row.table&&address.id===working.row.id&&address.path===working.path))
+                for(const id of ids)own.add(id);
+              return ids.size?[{label:group.name,matches:(row:import('./neo-navi').ReferenceItem)=>row.source===working.copy.recordId&&ids.has(row.value)}]:[];
+            });
+            return own.size?[{label:'与当前入口同意群',matches:row=>row.source===working.copy.recordId&&own.has(row.value)},...options]:options;
+          },
+          save:(field,values)=>{
+            if(!writable||!guard()||!this.port.open()||!editorLayout.state.neo)return false;
+            return rendered.target?.kind==='entry'?!!commands.entryReference?.(field,values)
+              :!!commands.write(field.owner,field.key,values[0]??'',field);
+          },
+          browse:(_,row)=>{if(row.location)actions.navigate(row.location);},
+        }, view?.document),
+        placeCursor: before => {
+          if (!writable || !guard() || !this.port.open() || !editorLayout.state.neo) return;
+          rendered.insertionBeforeNodeId = before;
+          this.port.refresh();
+        },
+        nodeType: (id, type) => { if (writable && guard()) commands.nodeType?.(id, type); },
+        sendText: () => writable && guard() && !!commands.sendText?.(),
+        designerTab: page => {
+          if (!visit() || !this.port.open() || !editorLayout.state.neo || (historical && this.historicalBrowse?.state !== rendered)) return;
+          rendered.nodeDesignerTab = page;
+          this.port.refresh();
+        },
+        inspectorTab: tab => {
+          if (!visit() || !this.port.open() || !editorLayout.state.neo || (historical && this.historicalBrowse?.state !== rendered)) return;
+          if (!historical) this.port.documents.rememberInspectorScroll();
+          rendered.storyInspectorTab = tab;
+          if (historical) this.port.documents.pendingInspectorScroll = 0;
+          else this.port.documents.restoreInspectorScroll();
+          this.port.refresh();
+        },
+        entryTab: tab=>{if(visit()&&this.port.open()&&editorLayout.state.neo&&(!historical||this.historicalBrowse?.state===rendered))this.port.entryTab(rendered,tab);},
+        bindDocument: writable ? root => {
+          const release = this.port.bindCurrent(root, guard);
+          const persistDraft = () => { if (!working && guard()) this.port.documents.persist(); };
+          root.addEventListener('input', persistDraft);
+          return () => { root.removeEventListener('input', persistDraft); release(); };
+        } : undefined,
+        editCast: key => { if (writable && guard()) commands.editCast?.(key); },
+        renameNode: id => { if (writable && guard()) commands.renameNode(id); },
+        rowAction: (id, action) => { if (writable && guard()) commands.rowAction(id, action); },
+        move: (id, before) => { if (writable && guard()) commands.move(id, before); },
+        navigate: location=>{if(visit()&&this.port.open()&&editorLayout.state.neo&&(!historical||this.historicalBrowse?.state===rendered))commands.navigate(location,rendered);},
+        renameFlag:(name,kind,scope)=>{if(writable&&guard())commands.renameFlag(name,kind,scope);},
+        select: id => {
+          if (!visit() || !this.port.open() || !editorLayout.state.neo || (historical && this.historicalBrowse?.state !== rendered)) return;
+          if (id && !historical) this.port.documents.rememberInspectorScroll();
+          const nodes = view?.document?.nodes ?? draft?.document.nodes;
+          if (!id || nodes?.find(row => row.id === rendered.selectedNodeId)?.type !== nodes?.find(row => row.id === id)?.type) {
+            rendered.nodeDesignerTab = 'basic';
+          }
+          rendered.selectedNodeId = id;
+          rendered.inspectorView = id ? 'node' : 'story';
+          if (!id && !historical) this.port.documents.restoreInspectorScroll();
+          else this.port.documents.pendingInspectorScroll = 0;
+          this.port.refresh();
+        },
+        write: (id, key, value) => writable && guard() ? commands.write(id, key, value) : undefined,
+      };
+      return { status, canDuplicate, ribbon, columns: rendered.target.kind === 'entry' ? createNeoEntryColumns(ctx,rendered,view,actions) : createNeoStoryColumns(ctx,rendered,view,actions) };
     }
     const projectedColumns = createStoryEditorBusinessColumns(ctx, rendered, view).map(column => ({ ...column,
       bindingKey: column.slot === 'right' && sourceCopy ? `${column.bindingKey}:working:${sourceCopy.copy.recordId}:${sourceCopy.kind}:${sourceCopy.id}` : column.bindingKey,
@@ -248,6 +358,17 @@ export class StoryDocumentProjection{
     }
     for (const packId of this.recoveryMetadata.keys()) if (!projectedPacks.has(packId)) this.recoveryMetadata.delete(packId);
     return items;
+  }
+
+  naviDirectory<T extends import('../components/shared/navi').NaviItem>(ctx:UIContext) {
+    return referenceDirectory<T>((section,scope)=>{
+      if(section!=='story')return this.port.navigation(section)?.provider(ctx).describe().panes.find(pane=>pane.tree)?.tree;
+      const pack=this.port.documents.packSource(scope);
+      const projection=this.syncStoryExplorerSource(pack?{kind:'pack',packId:scope}:{kind:'runtime'});
+      const registry=projection.sourceRegistry??ctx.game.registry;
+      return describeStoryExplorerTree(ctx,'all',projection,sidebarInitIds(ctx,projection),'',registry.storyDirectories,
+        unfilteredExplorerState(this.port.explorer.snapshot('story')));
+    });
   }
 
   syncStoryExplorerSource(source = this.port.explorerState.source): StoryExplorerProjection {

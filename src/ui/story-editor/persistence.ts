@@ -26,8 +26,7 @@ function validDocument(value: unknown): boolean {
       || value.startContext.type === 'area' && typeof value.startContext.areaId !== 'string'
       || value.startContext.type === 'chara' && typeof value.startContext.characterId !== 'string'
       || !['area', 'chara'].includes(String(value.startContext.type)))
-    || !record(value.stages) || !Array.isArray(value.nodes)) return false;
-  if (!Object.entries(value.stages).every(([key, stage]) => localId(key) && record(stage) && (stage.advance === 'auto' || stage.advance === 'input'))) return false;
+    || !Array.isArray(value.nodes)) return false;
   const ids = new Set<string>();
   return value.nodes.every(node => {
     if (!record(node) || !localId(node.id) || ids.has(node.id) || !optionalString(node.requiresFlag)) return false;
@@ -36,10 +35,9 @@ function validDocument(value: unknown): boolean {
     if (node.type === 'moveToCharaspace') return optionalString(node.characterId);
     if (node.type === 'operation') return node.action === undefined || record(node.action);
     if (node.type === 'transfer') return node.transfer === undefined || record(node.transfer);
-    if (!localId(node.stageId)) return false;
     // Incomplete payloads are legal drafts; only the shape of what is already entered is constrained here.
     if (node.type === 'talklet') return record(node.content) && ['talk', 'narration'].includes(String(node.content.kind)) && optionalString(node.content.text)
-      && optionalString(node.content.characterId) && optionalString(node.content.displayName) && optionalString(node.content.speaker) && optionalString(node.content.image) && validPresentation(node.presentation)
+      && optionalString(node.content.displayName) && optionalString(node.content.speaker) && optionalString(node.content.image) && validPresentation(node.presentation)
       && (node.pacing === undefined || record(node.pacing));
     if (node.type !== 'click' || !record(node.interaction)) return false;
     const interaction = node.interaction;
@@ -75,9 +73,6 @@ function validEditorState(value: unknown, document: StoryDraft['document']): val
   if (!Object.values(value.optionalBranches).every(guards => Array.isArray(guards) && guards.every(guard => record(guard) && Array.isArray(guard.path)
     && guard.path.every(part => typeof part === 'string')
     && ['kind', 'command', 'op', 'entryType', 'mode', 'valueKind', 'type', 'entityKind'].includes(String(guard.discriminator)) && typeof guard.value === 'string'))) return false;
-  for (const name of ['sourceStageIds', 'sourceUnreferencedStageIds', 'inactiveStageIds'] as const) {
-    if (value[name] !== undefined && (!Array.isArray(value[name]) || !value[name].every(localId))) return false;
-  }
   return true;
 }
 const validFlagImports = (value: unknown): boolean => value === undefined || record(value) && Object.values(value).every(choice => typeof choice === 'boolean');

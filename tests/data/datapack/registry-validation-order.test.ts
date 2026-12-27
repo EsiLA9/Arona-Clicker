@@ -11,7 +11,7 @@ function rows() {
     name: 'Demo', version: '1',
     inits: [{ id: initId, name: 'World', description: '', defaultAreas: [areaId] }],
     areas: [{ id: areaId, initId, name: 'Town', description: '', defaultSpots: [] }],
-    stories: [{ id: storyId, initId, name: 'Welcome', startContext: { type: 'area', areaId }, stages: {}, nodes: [], directoryId: dirId }],
+    stories: [{ id: storyId, initId, name: 'Welcome', startContext: { type: 'area', areaId }, nodes: [], directoryId: dirId }],
     activeStories: [{ id: entryId, storyId, activation: { kind: 'active' }, availableInits: [initId], triggerCondition: { type: 'AND', conditions: [] } }],
     characters: [{ id: 'student', name: 'Student', displayName: 'Student', school: 'Demo', rarity: '1', description: '' }],
     maps: [{ id: mapId, name: 'Walk', resumeVersion: 1,

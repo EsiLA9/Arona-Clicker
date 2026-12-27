@@ -149,13 +149,16 @@ export async function adoptionIdentity(content: PreparedContent, frozen: readonl
   return { ruleVersion: content.ruleVersion, materialDigest, effectiveDigest, assetDigest };
 }
 
+/** Only a rejected content build permits development startup to replace a verified adoption. */
+export class StartupContentError extends Error {}
+
 export async function rebuildAdoption(expected: AdoptionIdentity, inputs: readonly ContentInput[]) {
   // Validate incoming material before running the compiler on it.
   if (await adoptionDigest(inputs) !== expected.materialDigest) {
     throw new Error('采用材料与提交摘要不匹配；原件已保留。');
   }
   const build = buildContent(inputs, 'prepare');
-  if (build.kind !== 'prepared') throw new Error(build.report.problems[0] ?? '采用材料不能构建。');
+  if (build.kind !== 'prepared') throw new StartupContentError(build.report.problems[0] ?? '采用材料不能构建。');
   const actual = await adoptionIdentity(build.content, inputs);
   if (actual.ruleVersion !== expected.ruleVersion || actual.assetDigest !== expected.assetDigest
     || actual.materialDigest !== expected.materialDigest) {

@@ -2,7 +2,7 @@
 
 本文回答：Story 查询如何变成聊天流，以及运行时主题如何投影到 UI 宿主。
 
-Talklet 的 `content.characterId` 保存发出方角色引用；默认名称和头像来自该角色及其默认差分。`content.displayName` 是仅覆盖名称的临时文案，不参与角色 / 头像匹配；旧故事的 `speaker` 仍作为旧身份与名称的兼容来源。`appearance.presentation.avatar`（兼容旧 `presentation.avatar`）显式图片覆盖角色头像，清空后恢复默认；avatarMode 继续控制显隐。角色引用与临时名贯穿正文页、Runtime 输出 / 打字队列、重读、覆盖层、聊天历史和快照校验，UI 通过同一 `resolveStorySpeaker()` 解析姓名与默认头像，避免别名碰巧等于其他角色时换头像。回归见 `tests/ui/story/story-speaker.test.ts` 与 `tests/engine/story/story-playback-coordinator.test.ts`。
+Talklet 的 `content.speaker` 保存稳定发出方引用：完整 ID 指向 CharacterVariant 或公共 NPC，短键只在所属 Story 的 `cast` 中解析；匿名对话可以省略 speaker。`content.displayName` 只覆盖当前发言名称，不参与身份或头像匹配。本篇人物可以独立覆写名称和头像，`concealed` 局部人物不向展示面泄露来源。头像按节点 `presentation.avatar`、本篇人物头像、实体头像或色组、名称首字回退；avatarMode 继续控制显隐。发出方引用与临时名贯穿正文页、Runtime 输出 / 打字队列、重读、覆盖层、聊天历史和快照校验，UI 通过同一 `resolveStorySpeaker()` 解析身份资料，避免同名或同头像导致身份合并。回归见 `tests/engineering-modularization/story-speaker.test.ts`、`tests/ui/character/player-character-facts.test.ts` 与 `tests/engineering-modularization/story-press-resume.test.ts`。
 
 聊天栏的独立装配接口见 [[workspace-columns-and-layout]]。多个显示读取同一 owner 的 Runtime 播放视图，不各自创建剧情推进器或 Story 计时器；点击命令从所在窗格的显式 owner 绑定取目标，显示滚动按实例隔离。普通播放默认从触发时所在的对话流开始；Entry 的 `travelToStartContext` 可要求真实前往 StoryDef 起始空间。重播始终虚拟切到该上下文，Area 三栏与设施按虚拟 Area / Init 渲染，主题也按同一上下文解析；AreaHero 和手动移动交互在播放期间禁用。Entry 开启此选项时另执行真实前往。显式移动节点的 `storyContextMoved` 将后续空间变化交给 Controller：`moveToArea` 正常播放时强制旅行并切换真实 Area，重播中的显式移动只更新虚拟场景并显示“演出场景/演出移动”。
 

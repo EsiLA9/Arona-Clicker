@@ -140,6 +140,7 @@
                     <pre id="startup-diagnostics"></pre>
                   </details>
                   <div class="startup-actions">
+                    <button id="startup-skip-directory" type="button" hidden>跳过多窗口检查并重试</button>
                     <button id="startup-retry" type="button">刷新重试</button>
                     <button id="startup-copy" type="button">复制诊断信息</button>
                   </div>
@@ -249,6 +250,7 @@
         };
       }
       function persistLog(includeResources = false) {
+        if (new URLSearchParams(location.search).get('preview') === '1') return;
         try { window.localStorage.setItem(logKey, JSON.stringify([snapshot(includeResources), ...previousLogs])); }
         catch (error) { storageError = errorText(error); }
       }

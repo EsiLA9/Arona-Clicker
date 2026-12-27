@@ -154,14 +154,14 @@ describe('Next area page actual mounted controller',()=>{
       expect(route().kind).toBe('contacts');expect(ui.committedWorkspaceRoute().kind).toBe('game');expect(shell.dataset.nextAreaMode).toBe('chat');
       expect(query('.chat-pane')).toBe(oldPane);
       // A real in-flight refresh must not write the new scene before old native capture.
-      game.mutations.acquireCharacter('Hoshino','gacha');
+      game.mutations.acquireCharacter("base:variant:hoshino",'gacha');
       ui.refreshPanels(['left','center','right']);ui.refreshChatPanel();
       expect(shell.dataset.nextAreaMode).toBe('chat');expect(query('.chat-pane')).toBe(oldPane);
       expect(valid?.()).toBe(true);
       updating=true;callback!();updating=false;
       expect(open).toHaveBeenCalledTimes(1);expect(query('[data-next-area-page]')).toBe(shell);
       expect(shell.dataset.nextAreaMode).toBe('contacts');expect(ui.committedWorkspaceRoute().kind).toBe('contacts');expect(oldPane.isConnected).toBe(false);
-      expect(query('[data-select-variant="Hoshino"]')).toBeTruthy();
+      expect(query("[data-select-variant=\"base:variant:hoshino\"]")).toBeTruthy();
       expect(host.querySelectorAll('[data-send]')).toHaveLength(0);
       // A late callback for a retired owner must not replace the next real page.
       scope.origin={x:70,y:120,expiresAt:Date.now()+1000,kind:'scene',mode:'chat',focusId:''};
@@ -571,8 +571,8 @@ describe('workspace navigation veto',()=>{
         if(target==='contacts')ui.openContactsWorkspace(undefined,false);
         if(target==='story')ui.openStoryWorkspace();
         if(target==='map-entry')click(`[data-map-entry-open="${RUINS_TRIP_ID}"]`);
-        if(target==='character')ui.openCharacterWorkspace('Hoshino');
-        if(target==='select-contact')ui.selectContactsVariant('Hoshino');
+        if(target==='character')ui.openCharacterWorkspace("base:variant:hoshino");
+        if(target==='select-contact')ui.selectContactsVariant("base:variant:hoshino");
         expect(veto).toHaveBeenCalledTimes(1);
         expect({
           route:route(),workspace:state.workspace,tabs:[state.leftTab,state.centerTab,state.rightTab],
@@ -589,7 +589,7 @@ it('refuses replacement and preserves completed replay and unstarted map command
   const {ui,game,route,clean}=setup(false,true);
   try{
     ui.commands.unlockSpot(GAMEPLAY_B_MAP_SPOT_ID);
-    ui.openContactsWorkspace('Hoshino',false);ui.render();
+    ui.openContactsWorkspace("base:variant:hoshino",false);ui.render();
     const source=ui.panelState.workspace;
     const history=ui.panelState.workspaceNavigation;
     const replay={entryId:'probe',owner:null,replayId:'completed-probe',completed:true,entries:[],chatTexts:[]};
@@ -722,16 +722,16 @@ it('drops target-specific notification when a native candidate is superseded bef
 it('direct unmounted B then C restores A history and only publishes the latest notification',()=>{
  const {game,ui,route,clean}=setup();
  try{
-  game.mutations.acquireCharacter('Hoshino','gacha');game.mutations.acquireCharacter('Shiroko','gacha');
+  game.mutations.acquireCharacter("base:variant:hoshino",'gacha');game.mutations.acquireCharacter("base:variant:shiroko",'gacha');
   const activation=vi.spyOn(game.storyService,'activateOwner');
-  ui.openContactsWorkspace('Hoshino');
-  ui.openContactsWorkspace('Shiroko');
+  ui.openContactsWorkspace("base:variant:hoshino");
+  ui.openContactsWorkspace("base:variant:shiroko");
   expect(activation).not.toHaveBeenCalled();
   ui.render();
   expect(route().kind).toBe('contacts');
   expect(ui.panelState.workspaceNavigation?.returnTo?.route).toEqual({kind:'game'});
   expect(activation).toHaveBeenCalledTimes(1);
-  expect(activation).toHaveBeenCalledWith('Shiroko',undefined);
+  expect(activation).toHaveBeenCalledWith("base:variant:shiroko",undefined);
  }finally{vi.restoreAllMocks();clean();}
 });
 
@@ -780,9 +780,9 @@ function addAreaOffers(pack: typeof defaultDatapack) {
     revealTriggers:[{reveal:'utility',condition:and(cond('resource','base:resource:credit','>=',50_000))}]});
   for(const [entryId,spotId,title] of [[spotOfferId,offerSpotId,'设施邀约'],[areaOfferId,undefined,'区域邀约']] as const) {
     const storyId=entryId.replace(':activestory:',':story:');
-    pack.stories.push({id:storyId,name:title,startContext:{type:'area',areaId:main},stages:{intro:{advance:'input'}},nodes:[
-      {id:'greeting',type:'talklet',stageId:'intro',content:{kind:'narration',text:title}},
-      {id:'ack',type:'click',stageId:'intro',interaction:{kind:'button',text:'继续'}},
+    pack.stories.push({id:storyId,name:title,startContext:{type:'area',areaId:main},nodes:[
+      {id:'greeting',type:'talklet',content:{kind:'narration',text:title}},
+      {id:'ack',type:'click',interaction:{kind:'button',text:'继续'}},
     ]});
     pack.activeStories.push({id:entryId,storyId,availableInits:['base:init:schale_office'],triggerCondition:and(),
       activation:{kind:'active',fallback:{kind:'fixed-area',areaId:main,...(spotId?{spotId}:{})}}});
@@ -883,7 +883,7 @@ it('only displays Area appearance choices if declared and usable, applying the a
 });
 
 it.each([false,true])('delivers a located owner StoryEntry into the real Next conversation (quick=%s)',(quick)=>{
-  const owner='Mika';
+  const owner="base:variant:mika";
   const {game,ui,host,click,query,route,clean}=setup(false,false,pack=>{
     addAreaOffers(pack);pack.activeStories.find(row=>row.id===areaOfferId)!.owner=owner;
   });

@@ -44,6 +44,8 @@ const versionProofDev = process.argv.includes('--content-versions-proof-dev');
 const versionProof = versionProofDev || process.argv.includes('--content-versions-proof') || process.argv.includes('--proof-author-analysis');
 const retireProof = process.argv.includes('--retire-intent-proof');
 const packAdoptionUi = process.argv.includes('--pack-adoption-ui');
+const neoNaviProof = process.argv.includes('--neo-navi-proof');
+const neoPackManager = process.argv.includes('--neo-pack-manager');
 const gamePageRenderersProof = process.argv.includes('--game-page-renderers-proof');
 const gameVisualRuntimeProof = process.argv.includes('--game-visual-runtime-proof');
 const gameVisualResourceProof = process.argv.includes('--game-visual-resource-proof');
@@ -57,8 +59,8 @@ const author = authorDev || authorProduction;
 // Run normal game proof scenarios against a frozen production build instead of a live HMR tree.
 const builtGame=process.argv.includes('--built-game');
 if(builtGame && !gameVisualRuntimeProof)throw Error('--built-game requires a normal --game-visual-runtime-proof scenario');
-const dev = (!builtGame && gameVisualRuntimeProof && (process.env.ARONA_AREA_SERVICES_STAGE || process.env.ARONA_CONTACTS_STAGE || process.env.ARONA_FLOW_SCROLL_STAGE || process.env.ARONA_NATIVE_MOTION_STAGE || process.env.ARONA_RENDER_MANAGEMENT_STAGE || process.env.ARONA_INVENTORY_STAGE || process.env.ARONA_SHOP_STAGE || process.env.ARONA_GACHA_STAGE || process.env.ARONA_AREA_MAP_STAGE || process.env.ARONA_ATLAS_STAGE || process.env.ARONA_SETTINGS_STAGE || process.env.ARONA_SYSTEM_STAGE || process.env.ARONA_STORY_STAGE)) || gameVisualResourceProof || themeProof || extraThemeProof || nextTheme || playground || areaDemo || characters || uiOwnership || storyReplayRoute || authorMove || officeDev || authorDev || versionProofDev;
-if ([themeProof, extraThemeProof, playground, areaDemo, characters, uiOwnership, storyReplayRoute, authorMove, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, gamePageRenderersProof, gameVisualRuntimeProof, gameVisualResourceProof, editorTheme, fieldTripProof, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
+const dev = neoNaviProof || neoPackManager || (!builtGame && gameVisualRuntimeProof && (process.env.ARONA_AREA_SERVICES_STAGE || process.env.ARONA_CONTACTS_STAGE || process.env.ARONA_FLOW_SCROLL_STAGE || process.env.ARONA_NATIVE_MOTION_STAGE || process.env.ARONA_RENDER_MANAGEMENT_STAGE || process.env.ARONA_INVENTORY_STAGE || process.env.ARONA_SHOP_STAGE || process.env.ARONA_GACHA_STAGE || process.env.ARONA_AREA_MAP_STAGE || process.env.ARONA_ATLAS_STAGE || process.env.ARONA_SETTINGS_STAGE || process.env.ARONA_SYSTEM_STAGE || process.env.ARONA_STORY_STAGE)) || gameVisualResourceProof || themeProof || extraThemeProof || nextTheme || playground || areaDemo || characters || uiOwnership || storyReplayRoute || authorMove || officeDev || authorDev || versionProofDev;
+if ([neoNaviProof,neoPackManager, themeProof, extraThemeProof, playground, areaDemo, characters, uiOwnership, storyReplayRoute, authorMove, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, gamePageRenderersProof, gameVisualRuntimeProof, gameVisualResourceProof, editorTheme, fieldTripProof, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
 if (!dev) await access('web-dist/src/ui/index.html');
 await mkdir('.test-artifacts', { recursive: true });
 const origin = 'http://127.0.0.1:' + port;
@@ -231,7 +233,13 @@ try {
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
   };
-  if (proof) {
+  if (neoNaviProof) {
+    const {runNeoNavi}=await import('./browser/neo-navi-proof.mjs');
+    await runNeoNavi({send,evaluate,wait,clickVisible,watched});
+  } else if (neoPackManager) {
+    const {runNeoPackManager} = await import('./browser/neo-pack-manager-proof.mjs');
+    await runNeoPackManager({send,evaluate,wait,clickVisible,ready,watched});
+  } else if (proof) {
     await proof.run(themeProof,{send,evaluate,wait,clickVisible,watched});
   } else if (extraThemeProof) {
     const run=extraThemeProof==='button-geometry'?(await import('./browser/theme-button-geometry-proof.mjs')).runThemeButtonGeometryProof:
@@ -465,16 +473,16 @@ try {
       const coverage = JSON.stringify({
         resourceDefinitions: [{ resourceId:'native-author:resource:version_token', label:'已采用的版本徽章', wallet:'Global' }],
         passivePools: [{ id:'native-author:passivepool:version_pool', name:'已采用的版本池', children:[] }],
-        stories: [{ id:historicalStory, name:'已采用的历史剧情', startContext:originalStory.startContext, stages:{ history:{advance:'auto'} },
-          nodes:[{ id:'history-line', type:'talklet', stageId:'history', content:{ kind:'narration', text:'精确历史节点正文' } }] }],
+        stories: [{ id:historicalStory, name:'已采用的历史剧情', startContext:originalStory.startContext,
+          nodes:[{ id:'history-line', type:'talklet', content:{ kind:'narration', text:'精确历史节点正文' } }] }],
         activeStories: [{ ...entryFixture, id:historicalEntry, storyId:historicalStory, availableInits:['base:init:schale_office'], openingTitle:'原始同文件关联入口' },
           { ...entryFixture, id:externalEntry, storyId:externalStory, openingTitle:'原始异文件关联入口' }],
       });
       const next = host.author.workingCopies.writeFrom(view, [
         { path, text, create:true }, { path:'content/version-coverage.json', text:coverage, create:true },
         { path:'story/external-version.json', text:JSON.stringify({stories:[{
-          ...originalStory, id:externalStory, name:'同 Mod 当前另外文件', stages:{ history:{advance:'auto'} },
-          nodes:[{ id:'external-line', type:'talklet', stageId:'history', content:{ kind:'narration', text:'另一个文件的专属正文' } }],
+          ...originalStory, id:externalStory, name:'同 Mod 当前另外文件',
+          nodes:[{ id:'external-line', type:'talklet', content:{ kind:'narration', text:'另一个文件的专属正文' } }],
         }]}), create:true },
       ]);
       await host.author.workingCopies.flush(next);
@@ -1014,17 +1022,17 @@ try {
     if (!await evaluate("!!document.querySelector('.gameplay-b-test-console[open]')")) {
       await clickVisible('.gameplay-b-test-console-toggle');
     }
-    for (const variant of ['Hoshino','HoshinoSwimsuit','Hoshino']) {
+    for (const variant of ["base:variant:hoshino","base:variant:hoshino_swimsuit","base:variant:hoshino"]) {
       await evaluate(`document.querySelector('#gameplay-b-test-console-command').value = ${JSON.stringify('getValue base:chara:' + variant)}`);
       await clickVisible('[data-test-console-run]');
     }
     assert.equal(await evaluate(`__ui.game.statsService.evaluate('$GlobalCharacterAcquisitions hoshino')`),3);
     await clickVisible('[data-test-console-close]');
     await clickVisible('[data-workspace-navigation="contacts"]');
-    await clickVisible('[data-select-variant="Hoshino"]');
+    await clickVisible("[data-select-variant=\"base:variant:hoshino\"]");
     const detailLevel = () => evaluate("document.querySelector('.char-panel [data-character-peak-level]')?.textContent");
     assert.equal(await detailLevel(),'Lv.1');
-    await clickVisible('[data-add-exp="Hoshino"]');
+    await clickVisible("[data-add-exp=\"base:variant:hoshino\"]");
     const trained = await wait(async () => {
       const result = await detailLevel();
       return result !== 'Lv.1' && result;
@@ -1034,17 +1042,17 @@ try {
     await clickVisible('#collection-modal');
     await clickVisible('[data-collection-tab="characters"]');
     await clickVisible('[data-collection-character="hoshino"]');
-    await clickVisible('[data-collection-variant="Hoshino"]');
+    await clickVisible("[data-collection-variant=\"base:variant:hoshino\"]");
     const levelValues = () => evaluate(`['current-level','peak-level'].map(kind => document.querySelector('.app-modal.is-open [data-character-'+kind+']')?.textContent)`);
     assert.deepEqual(await levelValues(),[trained,trained]);
-    await clickVisible('[data-collection-variant="HoshinoSwimsuit"]');
+    await clickVisible("[data-collection-variant=\"base:variant:hoshino_swimsuit\"]");
     assert.deepEqual(await levelValues(),['Lv.1','Lv.1']);
     await clickVisible('[data-collection-back]');
     await clickVisible('[data-collection-character="hoshino"]');
-    assert.equal(await evaluate(`document.querySelector('.app-modal.is-open [data-collection-variant][aria-pressed=true]')?.dataset.collectionVariant`),'HoshinoSwimsuit');
+    assert.equal(await evaluate(`document.querySelector('.app-modal.is-open [data-collection-variant][aria-pressed=true]')?.dataset.collectionVariant`),"base:variant:hoshino_swimsuit");
     const uncaughtExceptions = watched.filter(x=>x.exceptionDetails).length;
     assert.equal(uncaughtExceptions,0);
-    console.log(JSON.stringify({entry:url, grants:3, variants:2, trained, switchedTo:'HoshinoSwimsuit',
+    console.log(JSON.stringify({entry:url, grants:3, variants:2, trained, switchedTo:"base:variant:hoshino_swimsuit",
       switchedLevel:'Lv.1', rememberedAfterBack:true, uncaughtExceptions },null,2));
   } else if(fieldTripProof){
     const {runFieldTripProof}=await import('./browser/field-trip-proof.mjs');

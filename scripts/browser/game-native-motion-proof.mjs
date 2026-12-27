@@ -115,7 +115,7 @@ export async function runGameNativeMotionProof(api){
   const source=await state();await snap('01-formal-old',{state:source});
   await sampleWave('02-forward',nav,'contacts');
   // A real student selection gives the reverse wave actual old portrait/summary.
-  await clickVisible('[data-select-variant="Hoshino"]');await wait(async()=> (await state()).owner==='Hoshino','actual student');await clean();await snap('03-student',{state:await state()});
+  await clickVisible("[data-select-variant=\"base:variant:hoshino\"]");await wait(async()=> (await state()).owner==="base:variant:hoshino",'actual student');await clean();await snap('03-student',{state:await state()});
   if(await evaluate('__ui.game.story.isBlockingMovement()'))throw Error('actual Hoshino story blocks leaving; do not bypass');
   await sampleWave('04-reverse',leave,'area');
   assert.ok(Math.abs((await state()).scroll-source.scroll)<=2,'actual Area scroll not recovered');

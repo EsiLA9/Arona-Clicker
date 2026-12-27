@@ -13,6 +13,7 @@ export type { StoryNodePresentationData } from '../../../engine/contracts/story-
 export interface StoryNodeSource {
   readonly entryId: string;
   readonly rootStoryId: string;
+  readonly actionStoryId?: string;
   owner: string | null;
   /** A control channel for replay, formal children and onsite continuations; only replay owns private output. */
   readonly replayId?: string;

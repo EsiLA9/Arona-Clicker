@@ -30,6 +30,7 @@ export function prepareReferenceNavi(root: ParentNode, hasTarget: (target: Story
       button.setAttribute('aria-haspopup', 'dialog');
       button.dataset.editorKey = row.dataset.editorKey + ':choose';
       row.classList.add('linked-story-field');
+      if(field.closest('[data-neo-mode]')) row.classList.add('neo-reference');
     }
     field.before(row); row.prepend(field); row.append(button);
     const kind = referenceTargetKind(field.dataset.storyReference);
@@ -86,13 +87,15 @@ export function openReferenceNavi(modal: ModalManager, ctx: UIContext, field: Re
   navigate(target: StoryEditorTarget): void;
   close(): void;
   storyRows?: readonly ConditionReferenceRow[];
+  directory?: import('../components/shared/navi').NaviProvider<ConditionReferenceRow>['directory'];
+  scope?:string;
 }): void {
   const rows = referenceChoices(field), kind = field.dataset.storyReference;
   const targetKind = referenceTargetKind(kind);
   const label = field.dataset.referenceLabel || field.closest('label')?.firstChild?.textContent?.trim() || '内容';
   if (targetKind && options.storyRows) {
     openStoryReferencePicker(modal, ctx, label, options.storyRows, field.value, options.select, {
-      close: options.close, navigate: id => options.navigate({ kind: targetKind, id }),
+      close: options.close, navigate: id => options.navigate({ kind: targetKind, id }), kind, directory:options.directory,scope:options.scope,
     });
     return;
   }

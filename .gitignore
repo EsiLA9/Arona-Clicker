@@ -102,6 +102,7 @@
 !/tests/ui/theme/theme-independence.test.ts
 !/tests/ui/workspace/
 /tests/ui/workspace/*
+!/tests/ui/workspace/neo-story.test.ts
 !/tests/ui/workspace/field-trip-page-integration.test.ts
 !/tests/ui/workspace/field-trip-stock-route.test.ts
 !/tests/ui/workspace/content-columns.test.ts
@@ -230,3 +231,6 @@ pnpm-debug.log*
 !/tests/tooling/architecture-atlas.test.ts
 !/tests/ui/controller/leaf-editor-inputs.test.ts
 !/tests/ui/theme/visual-read-ports.test.ts
+!/tests/ui/workspace/neo-story-relations.test.ts
+!/tests/ui/workspace/neo-story-collection.test.ts
+!/tests/ui/workspace/neo-entry.test.ts

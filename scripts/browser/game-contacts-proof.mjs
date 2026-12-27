@@ -9,7 +9,7 @@ export async function runGameContactsProof(api){
   const base='.test-artifacts/game-contacts-'+stage,evidence=[],actions=[];
   const browser=await send('Browser.getVersion'),viewport={width:1418,height:902,deviceScaleFactor:1,mobile:false};
   await send('Emulation.setDeviceMetricsOverride',viewport);
-  const main='base:area:schale_main',printer='base:spot:credit_printer',recruit='base:spot:abydos_student_recruitment',variants=['Hoshino','Serika','Shiroko'];
+  const main='base:area:schale_main',printer='base:spot:credit_printer',recruit='base:spot:abydos_student_recruitment',variants=["base:variant:hoshino","base:variant:serika","base:variant:shiroko"];
   const nav='[data-workspace-navigation=contacts]',leave='[data-contacts-workspace-leave]',contact=id=>'[data-select-variant="'+id+'"]';
   const available=s=>evaluate('(()=>{const n=document.querySelector('+JSON.stringify(s)+');if(!n||n.matches(":disabled,[aria-disabled=true]"))return false;const r=n.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(n).visibility!=="hidden";})()');
   const state=()=>evaluate(`(()=>{
@@ -85,23 +85,23 @@ export async function runGameContactsProof(api){
   const source=await capture('02-area-source');
   await clickVisible(nav);await expect('contacts');await remember();
   const roster=await capture('03-roster');assert.deepEqual(roster.rows.map(r=>r.id).sort(),variants.slice().sort(),'real roster differs from actual awarded ids');
-  await clickVisible(contact('Shiroko'));await wait(async()=> (await state()).owner==='Shiroko','Shiroko select');
-  const first=await capture('04-shiroko');ownership(first,'Shiroko');assert.ok(first.rightText?.includes('白子'),'right summary not selected student');
-  const steps=await progress('Shiroko',35);assert.ok(steps>0,'real conversation provided no native action');
-  let read=await state();ownership(read,'Shiroko');
-  if(read.blocked){await progress('Shiroko',35);read=await state();}
+  await clickVisible(contact("base:variant:shiroko"));await wait(async()=> (await state()).owner==="base:variant:shiroko",'Shiroko select');
+  const first=await capture('04-shiroko');ownership(first,"base:variant:shiroko");assert.ok(first.rightText?.includes('白子'),'right summary not selected student');
+  const steps=await progress("base:variant:shiroko",35);assert.ok(steps>0,'real conversation provided no native action');
+  let read=await state();ownership(read,"base:variant:shiroko");
+  if(read.blocked){await progress("base:variant:shiroko",35);read=await state();}
   // Do not bypass a story gate; record if no legitimate target switch can be made.
   assert.ok(!read.blocked,'private story still blocks movement after real steps');
   assert.ok(read.histories.Shiroko.length>first.histories.Shiroko.length||read.sendState.mode!==first.sendState.mode,'actual conversation did not progress');
-  await clickVisible(contact('Serika'));await wait(async()=> (await state()).owner==='Serika','Serika select');
-  const second=await capture('05-serika');ownership(second,'Serika');assert.ok(second.rightText?.includes('芹香'),'right summary stale');
+  await clickVisible(contact("base:variant:serika"));await wait(async()=> (await state()).owner==="base:variant:serika",'Serika select');
+  const second=await capture('05-serika');ownership(second,"base:variant:serika");assert.ok(second.rightText?.includes('芹香'),'right summary stale');
   assert.deepEqual(second.histories.Shiroko,read.histories.Shiroko,'other owner history modified by switching');
   assert.equal(second.unread.Shiroko.ui,second.unread.Shiroko.ready);
-  await clickVisible(contact('Shiroko'));await wait(async()=> (await state()).owner==='Shiroko','return original student');
-  const again=await state();ownership(again,'Shiroko');assert.ok(again.histories.Shiroko.length>=read.histories.Shiroko.length);
+  await clickVisible(contact("base:variant:shiroko"));await wait(async()=> (await state()).owner==="base:variant:shiroko",'return original student');
+  const again=await state();ownership(again,"base:variant:shiroko");assert.ok(again.histories.Shiroko.length>=read.histories.Shiroko.length);
   const tool='[data-next-character-inspect]';
   await clickVisible(tool);await expect('character','legacy');await capture('06-character-tool');
-  await clickVisible('[data-character-workspace-leave]');await expect('contacts');const restored=await capture('07-contact-restored');ownership(restored,'Shiroko');
+  await clickVisible('[data-character-workspace-leave]');await expect('contacts');const restored=await capture('07-contact-restored');ownership(restored,"base:variant:shiroko");
   await clickVisible(leave);await expect('area');const returned=await capture('08-original-area-restored');
   assert.equal(returned.spotFocus,source.spotFocus,'source facility focus lost');assert.equal(returned.rightTab,source.rightTab,'source enhancement tab lost');
   if(scroller.sh>scroller.h+1)assert.ok(Math.abs(returned.scroll-source.scroll)<=2,'source scroll lost');

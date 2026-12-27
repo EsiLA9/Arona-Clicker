@@ -18,17 +18,19 @@ type Purpose = 'inspect' | 'check' | 'prepare' | 'release';
 import { compiledProject } from './compiled-project';
 export { compiledProject } from './compiled-project';
 
-export function validateStoryValue(value: unknown, label: string) {
+export function validateStoryValue(value: unknown, label: string, refs?: Parameters<typeof projectStoryDefinition>[1]) {
   const story = projectRecord(value);
   if (!story || !Array.isArray(story.nodes)) return;
   const click = ordinaryClickButtonTextIssues(value)[0];
   if (click) throw new Error(`${label} · ${story.id} · ${click.nodeId} · interaction.text：按钮文案必须为非空文字。`);
-  const result = projectStoryDefinition(value);
+  const result = projectStoryDefinition(value, refs);
   if (result.ok) return;
   const issue = result.issues[0];
   const index = Number(issue.path.match(/^nodes\[(\d+)\]/)?.[1]);
   const nodeId = projectRecord(story.nodes[index])?.id;
-  throw new Error(`${label} · ${story.id} · ${nodeId ?? issue.path} · ${issue.path}：${issue.message}`);
+  const pointer = issue.path.replace(/^\$\.?/, '').replace(/\[(\d+)\]/g, '.$1').split('.')
+    .map(part => '/' + part.replace(/~/g,'~0').replace(/\//g,'~1')).join('');
+  throw new Error(`${label}${label.includes('#') ? pointer : ''} · ${story.id} · ${nodeId ?? issue.path} · ${issue.path}：${issue.message}`);
 }
 
 export const CONTENT_RULE_VERSION = 'ac-effective-1';
@@ -41,7 +43,7 @@ export interface PreparedContent {
 }
 
 export type StorySourceTable = 'activeStories' | 'passiveStories' | 'stories';
-export type BoundDeclarationTable = StorySourceTable | 'characters' | 'characterVariants';
+export type BoundDeclarationTable = StorySourceTable | 'characters' | 'characterVariants' | 'npcs';
 
 type AffectorRow = NonNullable<Datapack['affectorPacks']>[number];
 type TriggerRow = NonNullable<Datapack['triggerDefs']>[number];
@@ -61,7 +63,7 @@ function sealPrepared(registry: Registry, datapacks: readonly Datapack[], order:
   origins: readonly string[]): PreparedContent {
   const definitionOrigins = new Map<string, string>();
   for (const [index, datapack] of datapacks.entries()) {
-    for (const table of ['stories', 'activeStories', 'passiveStories', 'characters', 'characterVariants'] as const) {
+    for (const table of ['stories', 'activeStories', 'passiveStories', 'characters', 'characterVariants', 'npcs'] as const) {
       for (const value of datapack[table] ?? []) definitionOrigins.set(JSON.stringify([table, value.id]), origins[index]!);
     }
   }
@@ -130,6 +132,11 @@ export function prepareCompiledDatapacks(datapacks: readonly Datapack[]): Prepar
 
 export function validateDatapacks(datapacks: readonly Datapack[], projects?: readonly ProjectRead[], ids?: readonly string[]) {
   const registry = new Registry();
+  const speakers = {
+    characterVariants: new Map(datapacks.flatMap(pack => (pack.characterVariants ?? []).map(v => [v.id, v] as const))),
+    npcs: new Map(datapacks.flatMap(pack => (pack.npcs ?? []).map(v => [v.id, v] as const))),
+    pics: new Map(datapacks.flatMap(pack => (pack.pics ?? []).map(v => [v.id, v] as const))),
+  };
   const worldLocations = {
     initIds: new Set(datapacks.flatMap(pack => pack.inits.map(row => row.id))),
     spotIds: new Set(datapacks.flatMap(pack => pack.spots.map(row => row.id))),
@@ -141,7 +148,12 @@ export function validateDatapacks(datapacks: readonly Datapack[], projects?: rea
     for (const [ordinal, story] of datapack.stories.entries()) {
       const source = locations.get(ordinal);
       const label = source ? '工作文件 ' + (ids?.[i] ?? project!.packageRef) + ' · ' + source.path + '#' + source.documentPointer : datapack.modName ?? 'base';
-      validateStoryValue(story, label);
+      validateStoryValue(story, label, speakers);
+    }
+    for (const [ordinal, npc] of (datapack.npcs ?? []).entries()) {
+      if (typeof npc.avatar !== 'string' || !parsePicId(npc.avatar) || speakers.pics.has(npc.avatar)) continue;
+      const source = project?.definitions.find(row => row.table === 'npcs' && row.ordinal === ordinal)?.source;
+      throw new Error(`${source ? source.path + '#' + source.documentPointer : npc.id}/avatar：图片引用不存在：${npc.avatar}`);
     }
     registry.load(datapack, worldLocations);
   }

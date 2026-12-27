@@ -35,7 +35,7 @@ describe('workbench columns and shared flow contracts', () => {
     root = document.querySelector('#app')!;
     game = new GameInstance(); game.init([baseDatapack]);
     game.inits.startNewGame('base:init:schale_office');
-    game.mutations.acquireCharacter('Hoshino', 'story');
+    game.mutations.acquireCharacter("base:variant:hoshino", 'story');
     ctrl = new UIController(game, root); ctrl.started = true;
     runtime = new WorkspaceColumns();
   });
@@ -45,7 +45,7 @@ describe('workbench columns and shared flow contracts', () => {
     const ctx = createUIContext(game);
     const sendA = vi.fn(), sendB = vi.fn();
     const a = chatColumn(ctx, { key: 'global', owner: null, entries: [], sendState: { mode: 'idle', reason: 'noStory' }, actions: { '[data-send]': sendA } });
-    const b = chatColumn(ctx, { key: 'student', owner: 'Hoshino', entries: [], sendState: { mode: 'idle', reason: 'noStory' }, actions: { '[data-send]': sendB } });
+    const b = chatColumn(ctx, { key: 'student', owner: "base:variant:hoshino", entries: [], sendState: { mode: 'idle', reason: 'noStory' }, actions: { '[data-send]': sendB } });
     runtime.mount(root, ctx, { id: 'editor', columns: [a, b] });
     const global = root.querySelector<HTMLElement>('[data-column-key="global"]')!;
     const student = root.querySelector<HTMLElement>('[data-column-key="student"]')!;
@@ -72,12 +72,12 @@ describe('workbench columns and shared flow contracts', () => {
     vi.spyOn(ctrl, 'refreshChatPanel').mockImplementation(() => {});
     runtime.mount(root, ctx, { id: 'mixed', columns: [
       chatColumn(ctx, { key: 'a', owner: null, entries: [], sendState: { mode: 'idle', reason: 'noStory' } }),
-      chatColumn(ctx, { key: 'b', owner: 'Hoshino', entries: [], sendState: { mode: 'idle', reason: 'noStory' } }),
+      chatColumn(ctx, { key: 'b', owner: "base:variant:hoshino", entries: [], sendState: { mode: 'idle', reason: 'noStory' } }),
     ] });
     bindStoryActions(ctrl.storyPage.actions(), root);
     ctrl.panelState.conversationVariantId = 'unrelated';
     root.querySelector<HTMLButtonElement>('[data-column-key="b"] [data-send]')!.click();
-    expect(command).toHaveBeenLastCalledWith('Hoshino', undefined);
+    expect(command).toHaveBeenLastCalledWith("base:variant:hoshino", undefined);
     root.querySelector<HTMLButtonElement>('[data-column-key="a"] [data-send]')!.click();
     expect(command).toHaveBeenLastCalledWith(undefined, undefined);
     expect(ctrl.panelState.conversationVariantId).toBe('unrelated');

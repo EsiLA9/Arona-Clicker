@@ -22,6 +22,7 @@
   "pics": false,
   "charaProfiles": false,
   "passivePools": true,
+  "npcs": false,
   "characterVariants": true,
   "cultivateCurves": false,
   "colorGroups": true,

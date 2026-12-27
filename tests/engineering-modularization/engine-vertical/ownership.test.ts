@@ -237,7 +237,7 @@ it('Q2 Map retirement empties terminal state and invalidates a prepared restore 
   const recorded = vi.fn();
   const service = () => new MapRunService({resolveFieldTrip:id=>id===map.id?map:null});
   const author = service(), pending = service(), alive = service();
-  const team = [{characterId:'shiroko',variantId:'Shiroko',name:'白子'}];
+  const team = [{characterId:'shiroko',variantId:"base:variant:shiroko",name:'白子'}];
   const start = author.prepareFieldTripStart(ID.optionalMap,team);
   expect(start.preflight()).toBe(true);start.install();
   for(let i=0;i<4;i++){const run=author.getFieldTrip()!;const turn=author.prepareFieldTripAdvance(run.runId,run.revision,'stop:'+i);turn.install();}
