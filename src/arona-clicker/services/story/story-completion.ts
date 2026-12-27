@@ -111,7 +111,7 @@ export function commitStoryEnding(ports: StoryCompletionPorts, facts: StoryCompl
     if (state.worldProgressId !== completionId[0] || findStoryCompletion(state.storyLog, completionId) || !ports.isCurrent()) {
       return rejected('conflict', 'StoryCompletionMoved');
     }
-    const plan = planCompletionReward(entry, summary.settlementStoryId, ports.getState(), rewardConditionSystem(ports.conditions, visitedStoryIds));
+    const plan = planCompletionReward(entry, ports.getState(), rewardConditionSystem(ports.conditions, visitedStoryIds));
     const values = prepareCompletionEffects(plan.items, ports.registry, effect => ports.effects.prepareNumericEffect(effect));
     const { awards, data } = executeCompletionEffects(values, completionId[1], {
       apply: effect => ports.effects.applyEffectsWithReceipts([effect]),

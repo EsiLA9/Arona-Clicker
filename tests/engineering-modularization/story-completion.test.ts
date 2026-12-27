@@ -44,8 +44,8 @@ function start(first:Effect[] = [{op:'addResource',target:GOLD,value:7}]) {
   return { game, commands };
 }
 
-function reachEnd(owner: ReturnType<typeof start>, entryId = A) {
-  const opened = owner.commands.startCardStory(entryId,null);
+function reachEnd(owner: ReturnType<typeof start>, entryId = A, ordinary = false) {
+  const opened = ordinary ? owner.commands.startActiveStory(entryId,null) : owner.commands.startCardStory(entryId,null);
   expect(opened.success).toBe(true);
   const view = owner.game.story.getPlaybackView(null);
   expect(view).toMatchObject({phase:'continue'});
@@ -79,9 +79,12 @@ it('commits reward, exact entry, story eligibility and notification evidence bef
   expect(repeated).toMatchObject({success:true,finished:true,settlement:{status:'committed',replayed:true}});
   expect(commands.submitStoryInput(null,token,'new-choice')).toEqual({success:false,error:'StepConflict'});
   expect(observer).toHaveBeenCalledTimes(1);
-  const second = reachEnd(play,B);
-  expect(second.ended).toMatchObject({settlement:{status:'committed',result:{entryId:B,wasFirst:false}}});
-  expect(game.state.resources[GOLD]).toBe(10);
+  expect(commands.startActiveStory(A,null)).toMatchObject({success:false,error:'AlreadyCompleted'});
+  expect(game.story.hasCompletedEntry(B)).toBe(false);
+  const second = reachEnd(play,B,true);
+  expect(second.ended).toMatchObject({settlement:{status:'committed',result:{entryId:B,wasFirst:true}}});
+  expect(game.story.hasCompletedEntry(B)).toBe(true);
+  expect(game.state.resources[GOLD]).toBe(77);
   expect(game.state.resources['test:resource:later-reaction']).toBe(1);
   expect(game.state.storyLog.filter(row => row.settlementStoryId === ROOT)).toHaveLength(2);
 
@@ -89,9 +92,16 @@ it('commits reward, exact entry, story eligibility and notification evidence bef
   if (!replay.success || !replay.replayId) throw Error('Replay unavailable');
   const replayView = game.story.getReplayPlaybackView(replay.replayId)!;
   expect(commands.continueReplayStory(replay.replayId,replayView.token!)).toMatchObject({success:true,finished:true});
-  expect(game.state.resources[GOLD]).toBe(10);
+  expect(game.state.resources[GOLD]).toBe(77);
   expect(game.state.resources['test:resource:later-reaction']).toBe(1);
   expect(game.state.storyLog.filter(row => row.settlementStoryId === ROOT)).toHaveLength(2);
+  const saved = game.save();
+  const reopened = start();
+  reopened.game.load(saved, {strictResume:true});
+  expect(reopened.game.story.hasCompletedEntry(A)).toBe(true);
+  expect(reopened.game.story.hasCompletedEntry(B)).toBe(true);
+  expect(reachEnd(reopened,A).ended).toMatchObject({settlement:{result:{entryId:A,wasFirst:false}}});
+  expect(reopened.game.state.resources[GOLD]).toBe(79);
 });
 
 it('rolls back a failing multiaward preparation and resumes only the terminal result', () => {

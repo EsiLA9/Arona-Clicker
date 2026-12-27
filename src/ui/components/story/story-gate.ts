@@ -22,10 +22,10 @@ export function storyDisplayTitle(ctx: UIContext, entryId: string): string {
   return entry?.openingTitle ?? ctx.game.registry.stories.get(entry?.storyId ?? entryId)?.name ?? entryId;
 }
 
-/** 首次完成奖励摘要行（entry.completionReward.first；无声明返回空）。 */
-function rewardLines(ctx: UIContext, entryId: string): string[] {
+/** 当前完成奖励摘要（按入口首/重复；隔离重读不发奖）。 */
+function rewardLines(ctx: UIContext, entryId: string, completed: boolean): string[] {
   const entry = ctx.game.registry.storyEntries.get(entryId);
-  const effects = entry?.activation.kind === 'active' ? entry.completionReward?.first ?? [] : [];
+  const effects = entry?.activation.kind === 'active' ? entry.completionReward?.[completed ? 'repeat' : 'first'] ?? [] : [];
   return effects.map(effect => {
     switch (effect.op) {
       case 'addResource': return `${ctx.nameOf('resource', effect.target)} ×${effect.value}`;
@@ -53,9 +53,9 @@ export function renderStoryGate(ctx: UIContext, gate: StoryGateState): string {
   const label = gate.owner ? '羁绊剧情' : '剧情';
   // 确认文案三态：重读入口 = 重看（isReplay 受 branchGuards 约束）；
   // 已完结剧情卡片 = 正常重开（goto、分支自由探索）；未完结 = 进入
-  // 完结态按演出本体 id 判定（storyLog / hasCompletedStory 均记 Story.id）
+  // 确认的是入口的完成资格，与正文共享无关。
   const gateEntry = ctx.game.registry.storyEntries.get(gate.storyId);
-  const completed = ctx.game.story.hasCompletedStory(gateEntry?.storyId ?? gate.storyId);
+  const completed = ctx.game.story.hasCompletedEntry(gate.storyId);
   const confirmText = gate.mode === 'replay' ? '重新观看' : gate.sourceToken && completed ? '继续故事' : completed ? '重新开始' : '进入';
 
   const facts = gate.owner ? characterFacts(ctx.game, { kind: 'variant', id: gate.owner }, 'scene') : undefined;
@@ -72,7 +72,7 @@ export function renderStoryGate(ctx: UIContext, gate: StoryGateState): string {
         </div>
         <div class="story-gate-owner">${ctx.escapeHtml(ownerName)}</div>` : '';
 
-  const rewards = rewardLines(ctx, gate.storyId);
+  const rewards = gate.mode === 'replay' ? [] : rewardLines(ctx, gate.storyId, completed);
   const rewardBlock = rewards.length ? `
         <div class="story-gate-rewards">
           ${rewards.map(r => `<span class="story-gate-reward">${ctx.escapeHtml(r)}</span>`).join('')}

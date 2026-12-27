@@ -15,7 +15,7 @@ export interface StoryQueryPort {
   getReplayStoryView(replayId: string): StoryView | null;
   getReplaySendState(replayId: string): SendState;
   getAreaStoryDeliveries(areaId: string): readonly AreaStoryDeliveryView[];
-  hasCompletedStory(storyId: string): boolean;
+  hasCompletedEntry(entryId: string): boolean;
   getStoryReplayStatus(entryId: string): StoryReplayStatus | undefined;
   getStoryDirectory(): readonly StoryDirectoryNode[];
   readyStepCount(owner: string): number;

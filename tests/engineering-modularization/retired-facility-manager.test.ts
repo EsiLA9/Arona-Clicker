@@ -53,7 +53,7 @@ it('rejects an untyped retired action at Story preflight with no partial reward 
     const nodeHost = createStoryNodeActionHost({
       registry:game.registry, effectEngine:game.effectEngine, conditionSystem:game.conditionSystem,
       getState:() => game.state, currentEntryOf:owner => game.storyService.getCurrentStoryId(owner),
-      hasCompletedStory:id => game.storyService.hasCompletedStory(id), requestEntry:()=>{ throw Error('Unexpected Story entry'); }, eventBus:game.eventBus,
+      requestEntry:()=>{ throw Error('Unexpected Story entry'); }, eventBus:game.eventBus,
       travelToArea:() => { throw Error('Unexpected travel'); },
     });
     const balance = game.state.resources[credit];

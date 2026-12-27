@@ -17,7 +17,7 @@ export interface EffectRequestFacts extends StageRequest {
   isQuarantined(): boolean;
   activeInit(): string;
   meetsTrigger(entry: StoryEntryDef): boolean;
-  completedStory(id: string): boolean;
+  completedEntry(id: string): boolean;
   requestId(): string;
 }
 
@@ -32,7 +32,7 @@ export function prepareEffectRequest(effect: Effect, facts: EffectRequestFacts):
     if (entry.owner && entry.owner !== (effect.owner ?? null)) return {error:'StoryEffectOwnerMismatch'};
     if (!availableInInit(entry, facts.activeInit())) return {error:'StoryEffectWorldMismatch'};
     if (!facts.meetsTrigger(entry)) return {error:'StoryEffectConditionNotMet'};
-    if (facts.completedStory(entry.storyId) && !repeatableRandomEntry(entry)) {
+    if (facts.completedEntry(entry.id) && !repeatableRandomEntry(entry)) {
       return {error:'StoryEffectAlreadyCompleted'};
     }
     const handoffCount = (source?.handoffCount ?? 0) + 1;

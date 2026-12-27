@@ -1,4 +1,4 @@
-import { availableInInit } from './story-entry-facts';
+import { availableInInit, completedEntry } from './story-entry-facts';
 import { passivePoolUnit } from '../../../engine/core/seeded-random';
 import type { PassiveOrigin } from '../../../engine/contracts/story-playback-state';
 import { entryCooldownKey } from './story-rewards';
@@ -72,7 +72,7 @@ export function selectPassiveDraw(ctx: PassiveDrawFacts, initId = ctx.getState()
     if (entry.activation.kind !== 'random' || entry.activation.weight <= 0) return false;
     if (!availableInInit(entry, initId)) return false;
     if (entry.triggerCondition && !ctx.conditionSystem.evaluateGroup(entry.triggerCondition, state)) return false;
-    if (!entry.activation.repeatable && ctx.hasCompletedStory(entry.storyId)) return false;
+    if (!entry.activation.repeatable && completedEntry(state, entry.id)) return false;
     return true;
   }, {
     owner: owner ?? null,
@@ -111,8 +111,8 @@ function isReadyStep(
   if (entry.activation.kind !== 'affection' || entry.owner !== owner || blocked || entry.id === activeEntryId) return false;
   const when = entry.activation.when;
   if (when.kind === 'after-story' ? !ctx.hasCompletedStory(when.storyId) : when.level > level) return false;
-  if (ctx.hasCompletedStory(entry.storyId)) return false;
   const state = ctx.getState();
+  if (completedEntry(state, entry.id)) return false;
   if (!availableInInit(entry, state.activeInit)) return false;
   if (entry.triggerCondition && !ctx.conditionSystem.evaluateGroup(entry.triggerCondition, state)) return false;
   const last = state.passiveCooldowns?.[entryCooldownKey(entry.id)];

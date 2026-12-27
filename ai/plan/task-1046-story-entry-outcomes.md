@@ -35,4 +35,8 @@ src/engine/expression/condition-system.ts 的 hasReadStory 当前通过 storyLog
 
 ## 施工记录
 
-已登记规格，尚未施工。
+已完成独立的 Entry 完成、首次/重复奖励、正常启动、随机候选、好感候选、显式请求、区域待接入口、Init 首篇及玩家确认窗改接。复用现有 completedEntry、Entry 冷却键、每轮 Init 归属和提交回执；没有增加状态表。共享正文时保留终篇和正文条件旧含义，奖励不依赖 settlementStoryId。
+
+验证：现有 GameInstance 测试用同 Init 两入口共享正文，普通启动 A 已完成被拒、B 正常进入且独立首次奖励、隔离重读不发奖、保存恢复后 A 的显式重复奖励正确；原父子会话失败与重试照常通过。7 个目标套件 37 项通过；两个 Next 玩家 DOM 套件 20 项通过；npx tsc --noEmit 通过。
+
+尚缺：正文已读事实的精确定义、结局与统计/触发条件的逐项迁移需随 1043 新契约及 1045 真实场景切换核定。同 InitRun 保留现有语义，不擅自把 hasReadStory 改为访问或任一 talklet。作者编辑、条件写入与 1048-B 尚未联切。任务整体暂不结项。

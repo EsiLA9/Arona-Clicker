@@ -1,3 +1,4 @@
+import { completedEntry } from './story-entry-facts';
 import { storyEntryType } from '../../../data-services/contracts/story-entry';
 import type { StoryEntryDef } from '../../../data-services/contracts/story-entry';
 import type { EntityPresentationDef, EntityPresentationKey } from '../../../data-services/contracts/entity-presentation';
@@ -28,7 +29,6 @@ export interface StoryNodeActionHostOptions {
   readonly conditionSystem: Pick<ConditionSystem, 'evaluateGroup'>;
   readonly getState: () => PlayerState;
   readonly currentEntryOf: (owner: string | null) => string | null;
-  readonly hasCompletedStory: (storyId: string) => boolean;
   readonly travelToArea: (areaId: string, source?: StoryNodeSource) => TravelOutcome;
   readonly eventBus: Pick<EventBus, 'emit'>;
   /** Optional lifecycle-aware route for StoryNode overlay and presentation commands. */
@@ -377,7 +377,7 @@ function executeEntryRequest(options: StoryNodeActionHostOptions, request: Story
     if (error) return rejected(error);
   }
   if (request.intent === 'ordinary' && !(storyEntryType(resolved.entry) === 'passive' && (resolved.entry.activation.kind === 'random' && resolved.entry.activation.repeatable))
-    && options.hasCompletedStory(resolved.storyId)) return rejected('EntryAlreadyCompleted');
+    && completedEntry(options.getState(), resolved.entry.id)) return rejected('EntryAlreadyCompleted');
   const cursorError = cursorGateError(options, request);
   if (cursorError) return rejected(cursorError);
   return options.requestEntry(request, source);

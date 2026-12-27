@@ -3,7 +3,7 @@ import { StoryInputReceipts } from './story-input-receipts';
 import { handoffStoryEffectStart } from './story-effect-handoff';
 import { advanceStoryNode } from './story-node-input';
 import { StorySessionLifecycle } from './story-session-lifecycle';
-import { availableInInit, availabilityDeliverySource, completedSettlementStory } from './story-entry-facts';
+import { availableInInit, availabilityDeliverySource, completedEntry, completedSettlementStory } from './story-entry-facts';
 import { resolveStartDocument, checkStartEligibility } from './story-entry-eligibility';
 import { StoryCursorRecovery, childWaitKey, childReturnId, ownerFromCursorKey, type PreparedStoryCursor } from './story-cursor-recovery';
 import type { StoryEffectBinding, StoryEffectStart } from '../../types/story-state';
@@ -141,7 +141,6 @@ export class StoryService {
       conditionSystem: opts.conditionSystem,
       getState: opts.getState,
       currentEntryOf: owner => this.getCurrentStoryId(owner),
-      hasCompletedStory: id => this.hasCompletedStory(id),
       travelToArea: opts.travelToArea,
       eventBus: opts.eventBus,
       presentation: opts.presentation,
@@ -782,6 +781,7 @@ export class StoryService {
   }
 
   hasCompletedStory(storyId: string): boolean { return completedSettlementStory(this.state, storyId); }
+  hasCompletedEntry(entryId: string): boolean { return completedEntry(this.state, entryId); }
 
   getStoryReplayStatus(entryId: string): StoryReplayStatus | undefined {
     const entry = this.opts.registry.storyEntries.get(entryId);
@@ -867,7 +867,7 @@ export class StoryService {
     if (!availableInInit(entry, state.activeInit)) return unavailable();
     const spotId = this.deliverySpotId(entry, delivery.sourceId);
     if (spotId !== undefined && !this.deliverySpotAvailable(spotId, areaId)) return unavailable();
-    if (this.hasCompletedStory(entry.storyId)) return { success: false, storyId: storyEntryId, error: 'AlreadyCompleted' };
+    if (this.hasCompletedEntry(entry.id)) return { success: false, storyId: storyEntryId, error: 'AlreadyCompleted' };
     const owner = entry.owner ?? null;
     const matches = this.state.areaStoryDeliveries?.filter(item => item.entryId === storyEntryId && item.areaId === areaId && item.status === 'pending') ?? [];
     if (matches.length !== 1) return { success:false, storyId:storyEntryId, error:'ConditionNotMet' };
@@ -937,7 +937,7 @@ export class StoryService {
       isQuarantined: () => this.opts.commandCommit.isQuarantined,
       activeInit: () => this.state.activeInit,
       meetsTrigger: entry => this.opts.conditionSystem.evaluateGroup(entry.triggerCondition, this.state),
-      completedStory: id => this.hasCompletedStory(id),
+      completedEntry: id => this.hasCompletedEntry(id),
       owner: (entry, requested) => this.effectStartOwner(entry, requested),
       binding: entry => this.currentStartBinding(entry),
       requestId: () => newRunId() + ':effect-request',
@@ -1359,7 +1359,7 @@ export class StoryService {
     const eligible = checkStartEligibility(checked, expectedType, owner, options, replay, {
       activeInit: () => this.state.activeInit,
       meetsTrigger: entry => this.opts.conditionSystem.evaluateGroup(entry.triggerCondition, this.state),
-      completedStory: id => this.hasCompletedStory(id),
+      completedEntry: id => this.hasCompletedEntry(id),
       blockedByNestedRun: () => !!this.activeSource?.parentHistoryId || this.allSessions().some(x => !!x.source.replayId && !x.replay),
       isKizunaEntry: id => [...this.opts.registry.storyEntries.values()].some(x => x.kizuna?.entryId === id),
       occupancy: owner => {

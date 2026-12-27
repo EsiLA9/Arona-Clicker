@@ -183,7 +183,7 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
     pics: methods(() => source.pics, 'urlOf', 'defOf', 'list','onChanged'),
     userThemeService: methods(() => source.userThemeService, 'get', 'capability'),
     story: methods(() => source.story, 'getActiveStoryChannel', 'getPlaybackView', 'getReplayPlaybackView', 'getReplayStoryView',
-      'getReplaySendState', 'getAreaStoryDeliveries', 'hasCompletedStory', 'getStoryReplayStatus', 'getStoryDirectory', 'readyStepCount',
+      'getReplaySendState', 'getAreaStoryDeliveries', 'hasCompletedEntry', 'getStoryReplayStatus', 'getStoryDirectory', 'readyStepCount',
       'getSendState', 'getCurrentStoryView', 'isBlockingInteraction', 'isBlockingMovement'),
     spot: methods(() => source.spot, 'getEffectiveMaxLevel', 'getPaymentOptions', 'getGrowthPreview'),
     // These read paths already return detached receipts/arrays. Do not clone

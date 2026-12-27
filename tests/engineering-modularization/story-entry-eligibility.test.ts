@@ -12,14 +12,14 @@ const active: ActiveStoryEntry = { id: 'fixture:activestory:one', storyId: root.
 const repeatable: PassiveStoryEntry = { ...active, id: 'fixture:passivestory:one', activation: { kind: 'random', weight: 1, repeatable: true } };
 const facts = (): StartEligibilityFacts => ({
   activeInit: () => 'fixture:init:current', meetsTrigger: () => true,
-  completedStory: () => false, blockedByNestedRun: () => false, isKizunaEntry: () => false,
+  completedEntry: () => false, blockedByNestedRun: () => false, isKizunaEntry: () => false,
   occupancy: () => undefined, causeHandoffCount: () => 0,
 });
 
 it('explains the real start gate in order without consulting later facts for a denied Init or type', () => {
   const reads = facts();
   const condition = vi.spyOn(reads, 'meetsTrigger');
-  const completed = vi.spyOn(reads, 'completedStory');
+  const completed = vi.spyOn(reads, 'completedEntry');
   reads.activeInit = () => 'wrong-world';
   expect(availableInInit(active, reads.activeInit())).toBe(false);
   expect(checkStartEligibility({ entry: active, root }, 'active', null, undefined, false, reads)).toMatchObject({ error: { error: 'ConditionNotMet' } });
@@ -33,7 +33,7 @@ it('explains the real start gate in order without consulting later facts for a d
 it('retains intentional card/replay bypasses without bypassing nested-run or continuation occupancy', () => {
   const reads = facts();
   reads.activeInit = () => 'wrong-world';
-  reads.completedStory = () => true;
+  reads.completedEntry = () => true;
   const card = { force: true, replaceAny: true, skipConditions: true };
   expect(checkStartEligibility({ entry: active, root }, 'active', null, card, false, reads)).toEqual({ contextOwner: "base:variant:shiroko", handoffCount: 0 });
   reads.blockedByNestedRun = () => true;
@@ -46,7 +46,7 @@ it('retains intentional card/replay bypasses without bypassing nested-run or con
 
 it('does not reject a completed repeatable random Entry but still enforces the chain limit', () => {
   const reads = facts();
-  reads.completedStory = () => true;
+  reads.completedEntry = () => true;
   expect(checkStartEligibility({ entry: active, root }, 'active', null, undefined, false, reads)).toMatchObject({ error: { error: 'AlreadyCompleted' } });
   expect(checkStartEligibility({ entry: repeatable, root }, 'passive', null, undefined, false, reads)).toEqual({ contextOwner: "base:variant:shiroko", handoffCount: 0 });
   reads.causeHandoffCount = () => 65;

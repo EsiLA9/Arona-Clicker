@@ -408,9 +408,7 @@ export class InitService {
       // Tools can own independent scenarios without a formal adoption slot.
       this.opts.storyService.resumePlayback();
       if (init.startStoryId) {
-        const startEntry = this.opts.registry.activeStories.get(init.startStoryId);
-        const completedStoryId = startEntry?.storyId ?? init.startStoryId;
-        if (!this.opts.storyService.hasCompletedStory(completedStoryId)) {
+        if (!this.opts.storyService.hasCompletedEntry(init.startStoryId)) {
           this.opts.storyService.startStory(init.startStoryId, 'active');
         }
       }

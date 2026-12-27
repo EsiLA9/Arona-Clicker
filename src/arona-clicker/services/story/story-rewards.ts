@@ -6,14 +6,15 @@ import type { PlayerState } from '../../types/state';
 import type { RewardOrigin } from '../../types/story-state';
 import type { StoryMutationPort } from '../../contracts/runtime/mutation';
 import type { PassiveOrigin } from '../../../engine/contracts/story-playback-state';
+import { completedEntry } from './story-entry-facts';
 
 export type RewardItem = Readonly<{ origin: RewardOrigin; effect: Effect }>;
 export type RewardPlan = Readonly<{ wasFirst: boolean; matched: readonly number[]; items: readonly RewardItem[] }>;
 
 export function planCompletionReward(
-  entry: StoryEntryDef, settlementStoryId: string, state: PlayerState, conditions: ConditionSystem,
+  entry: StoryEntryDef, state: PlayerState, conditions: ConditionSystem,
 ): RewardPlan {
-  const wasFirst = !state.storyLog.some(row => row.settlementStoryId === settlementStoryId);
+  const wasFirst = !completedEntry(state, entry.id);
   const kind = wasFirst ? 'first' : 'repeat';
   const items: RewardItem[] = (entry.completionReward?.[kind] ?? []).map((effect,index) => ({ origin:{ kind,index }, effect }));
   const matched: number[] = [];
