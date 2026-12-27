@@ -202,11 +202,19 @@ export class StoryPlaybackCoordinator {
   }
 
   clearNode(historyId: string, target: {storyId:string;nodeId:string}): void {
-    for (const [key,store] of this.outputs) this.outputs.set(key,{...store,entries:store.entries.filter(entry=>entry.historyId!==historyId||entry.node?.storyId!==target.storyId||entry.node.nodeId!==target.nodeId)});
+    this.removeHistoryOutputs(historyId, entry=>entry.node?.storyId===target.storyId && entry.node.nodeId===target.nodeId);
   }
 
   clearPositioned(historyId: string): void {
-    for (const [key,store] of this.outputs) this.outputs.set(key,{...store,entries:store.entries.filter(entry=>entry.historyId!==historyId||entry.performance?.layout?.mode!=='positioned')});
+    this.removeHistoryOutputs(historyId, entry=>entry.performance?.layout?.mode==='positioned');
+  }
+
+  /** Do not replace unaffected channels when removing a node or leaving a scene. */
+  private removeHistoryOutputs(historyId: string, matches: (entry: StoryOutputSnapshot['entries'][number])=>boolean): void {
+    const remove = (entry: StoryOutputSnapshot['entries'][number]) => entry.historyId===historyId && matches(entry);
+    for (const [key,store] of this.outputs) {
+      if (store.entries.some(remove)) this.outputs.set(key,{...store,entries:store.entries.filter(entry=>!remove(entry))});
+    }
   }
 
   end(owner: string | null, replayId?: string): void {

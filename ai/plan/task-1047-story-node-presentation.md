@@ -30,4 +30,6 @@ src/data-services/contracts/story-node.ts、story-node-actions.ts 与 authoring/
 
 ## 施工记录
 
-已登记规格，尚未施工。
+独立核对与施工：现有 clearNode 已按 Story.id + Node.id + 本次 historyId 对输出清除；将节点清除与场景定位清除共用按历史筛选，不改无关频道快照。新增真实 GameInstance 反例：A/B 有同名节点和同名 cast，插入 B 正确使用 B 声明；正式会话保留两节点，隔离重读只清 B 自己的节点，不影响正式历史、不写结算。现有 speaker、projection、press、presentation 套件正常。
+
+尚待：StoryNodeDocument 仍有旧 moveToArea/moveToCharaspace、旧 presentation/pacing 等作者字段。1041 尚未批准填写、默认值、拖拽、即时写回与撤销等切换，故不改作者结构，不用兼容层双读新协议。Overlay 仍独立拥有关闭、历史、持久和重读语义，不能强行并入普通消息。1047 不结项。
