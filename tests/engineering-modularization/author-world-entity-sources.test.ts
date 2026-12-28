@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest';
+import { workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
 import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
 import { UIController } from '../../src/ui/controller/controller';
 import { createUIContext } from '../../src/ui/runtime/context';
@@ -52,7 +53,7 @@ it('reads one selected World declaration on the native surface without adding cu
     const [center] = createWorldEditorBusinessColumns(f.ctx, session, copies, undefined, undefined,
       undefined, undefined, undefined, undefined, undefined, view);
     f.root.innerHTML = center.content!;
-    expect(center.bind).toBeUndefined();
+    // Historical content may bind navigation; field inputs and save remain read-only.
     expect(f.root.querySelector('h3')?.textContent).toBe('Frozen World A1');
     expect(f.root.querySelector<HTMLInputElement>('[data-ias-working-field="name"]')?.readOnly).toBe(true);
     const link = f.root.querySelector<HTMLButtonElement>('[data-author-semantic-reference]')!;
@@ -177,3 +178,27 @@ it('renders selected current World references through the same scope-qualified s
     expect(f.root.querySelector<HTMLInputElement>('[data-ias-working-field=name]')?.readOnly).toBe(false);
   } finally {f.dispose();}
 });
+
+
+it('edits shared visual references in the real IAS source document without copying a Theme or Pic', async () => {
+  const f=await fixture();
+  try {
+    const area=f.base.datapack.areas.find(row=>row.id==='base:area:schale_main')!;
+    const otherTheme=f.base.datapack.themes!.filter(row=>row.id!==area.themeId).at(-1)!.id;
+    const pic=f.base.datapack.pics![0].id;
+    f.ctrl.editor.openWorldBrowser(true);
+    await vi.waitFor(()=>expect(f.ctrl.editor.openAuthorDeclaration(f.record,'areas',area.id)).toBe(true));
+    const field=(key:string)=>f.root.querySelector<HTMLSelectElement>('[data-ias-working-field="'+key+'"]');
+    await vi.waitFor(()=>{f.ctrl.flushUIUpdates();expect(field('themeId')).not.toBeNull();expect([...field('themeId')!.options].some(option=>option.value===otherTheme)).toBe(true);});
+    const set=(key:string,value:string)=>{const input=field(key)!;input.value=value;expect(input.value).toBe(value);input.dispatchEvent(new Event('change',{bubbles:true}));f.ctrl.flushUIUpdates();};
+    const row=()=>workingDefinitionFiles(f.game.workingCopies.get(f.record)!,['areas']).flatMap(file=>file.rows).find(item=>item.id===area.id)!.value;
+    set('themeId',otherTheme);
+    expect(row()).toMatchObject({themeId:otherTheme});
+    expect(row()).not.toHaveProperty('theme');
+    await vi.waitFor(()=>{f.ctrl.flushUIUpdates();expect([...field('coverPicId')!.options].some(option=>option.value===pic)).toBe(true);});
+    set('coverPicId',pic);
+    expect(row()).toMatchObject({coverPicId:pic});
+    set('coverPicId','');
+    expect(row()).not.toHaveProperty('coverPicId');
+  } finally { f.dispose(); }
+},20000);

@@ -7,7 +7,7 @@ import { scopeCommit } from './manifest-scope';
 import { PackManager, packEditingMode, storedPackContentDigest, type AppliedPackSnapshot, type PackConfigurationDraft, type PackManagerSnapshot, type StoredPack } from './pack-manager';
 import type { AuthorFileStore, AsyncPackSnapshotStore, PackSnapshotStore } from './pack-storage-contract';
 import type { AuthorDirectoryChange, AuthorFile, AuthorFileCommit, AuthorPackRoot } from './pack-file-storage';
-import { forkAuthorFiles, generateAuthorFiles, prepareRuntimeImport, type PreparedPackImport } from './pack-authoring-source';
+import { forkAuthorFiles, generateAuthorFiles, prepareRuntimeImport, type PreparedPackImport, type ReadGeneratedPicture } from './pack-authoring-source';
 import type { AuthorPackPreview } from './author-pack-preview';
 import { archiveAuthorRevision, type PreparedEditableArchive } from './pack-editable-archive';
 import { AuthorWriteConflict, type AuthorBatch, type AuthorSaveReceipt, type SavedStamp } from './author-save-contract';
@@ -41,6 +41,8 @@ export class PackageLibrary {
   private lastApplied?: AppliedPackSnapshot;
   private readonly pendingMetadata = new Set<string>();
   private readonly generatedOwners = new WeakMap<AuthorPackPreview, StoredPack>();
+  private readGeneratedPicture?:ReadGeneratedPicture;
+  setGeneratedPictureReader(reader:ReadGeneratedPicture|undefined):void{this.readGeneratedPicture=reader;}
   private readonly listeners = new Set<() => void>();
   private configurationKey: string;
   private persistence: ConfigurationPersistenceState;
@@ -158,11 +160,13 @@ export class PackageLibrary {
       const result = stage.cloneAsEditing(sourceId, { modId: source.manifest.modName, versionId: version }, `editing:${crypto.randomUUID()}`);
       if (result.kind === 'existing') return result;
       const material = await this.readAuthorMaterial(source);
-      const pack = await this.publishFiles({ ...result.pack, contentDigest: undefined }, {
+      const files=await forkAuthorFiles(material.files,result.pack);
+      const generated=material.kind==='generated' ? (await prepareRuntimeImport(new Blob(),files)).parsed : undefined;
+      const pack = await this.publishFiles({ ...result.pack, ...generated, contentDigest: undefined }, {
         kind: 'create', recordId: result.pack.id, mode: 'editing',
         source: { kind: material.kind === 'original' ? 'copied' : 'generated-from-record',
           originalRecordId: sourceId, sourceRevision: material.revision, predecessor: authorPredecessor(source.manifest) },
-        files: await forkAuthorFiles(material.files, result.pack),
+        files,
       });
       return { kind: 'created', pack };
     });
@@ -327,7 +331,7 @@ export class PackageLibrary {
       requireOwner();
       return { kind:'original', files };
     }
-    const files = await generateAuthorFiles(pack);
+    const files = await generateAuthorFiles(pack,this.readGeneratedPicture);
     requireOwner();
     return { kind:'generated', files };
   }

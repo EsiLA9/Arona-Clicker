@@ -23,7 +23,8 @@ import { runtimePackAvailable,runtimeWorldPack } from '../workspace/runtime-pack
 import { renderWorkingListButton } from '../workspace/working-list-controls';
 import type { WorkspaceColumnSpec } from '../workspace/workspace-frame-contracts';
 import { renderTagList } from './collections';
-import { runtimeEditorFieldViews } from './form';
+import { runtimeEditorFieldViews, type RuntimeEditorFieldView } from './form';
+import { visualReferenceTable } from '../workspace/entity-document';
 import { renderAreaInformation,renderAreaReference,renderAreaTopology } from './working-area';
 import { renderWorkingSpotFunctions } from './working-spot-functions';
 import { renderWorkingSpotPayments } from './working-spot-payments';
@@ -180,14 +181,29 @@ function renderWorldDeclarationFields(ctx: UIContext, sessionId: string, working
     : '<p role="status">标签无法读取，请在「编辑定义字段」检查标签数组。</p>';
   const nested = (markup: string) => reference && markup
     ? `<fieldset style="border:0;margin:0;padding:0;min-width:0">${markup.replace(/<(button|input|select|textarea)\b[^>]*>/g,tag=>tag.includes('data-nc-readonly=')||/\bdisabled\b/.test(tag)?tag:tag.slice(0,-1)+' disabled>')}</fieldset>` : markup;
-  return runtimeEditorFieldViews(ctx, policy, working.value, { referenceOptions: !reference }).filter(view => view.key !== 'idName').map(view => {
+  // These references edit author declarations, never the installed projection.
+  const authoredVisualFields: RuntimeEditorFieldView[] = ['themeId','coverPicId','iconPicId'].flatMap(key => {
+    const table = visualReferenceTable(working.table,key);
+    if (!table) return [];
+    const label = key === 'themeId' ? '主题声明' : key === 'coverPicId' ? '封面图片' : '图标图片';
+    const index = ctx.authoringProjectIndex;
+    const owner = working.copy?.recordId;
+    const candidates = index?.candidates(table) ?? [];
+    const options = [...new Map(candidates.flatMap(row => {
+      const id = row.declaration.key;
+      if (!id || owner && index?.resolveReference(owner,[table],id).kind !== 'unique') return [];
+      return [[id,{value:id,label:row.declaration.name || id}] as const];
+    })).values()];
+    return [{key,label,control:'select' as const,value:typeof working.value[key]==='string'?working.value[key] as string:'',required:false,locked:Boolean(reference),options,hint:null}];
+  });
+  return [...runtimeEditorFieldViews(ctx, policy, working.value, { referenceOptions: !reference }),...authoredVisualFields].filter(view => view.key !== 'idName').map(view => {
     const retained = working.hasPending(view.key);
     const key = e(view.key);
     const value = retained?.raw ?? view.value;
     const attr = `data-ias-working-field="${key}" data-editor-key="ias:${key}"`;
     let control: string;
     const table = view.key === 'startStoryId' ? ['stories', 'activeStories'] : view.key === 'initId' ? ['inits']
-        : view.key === 'areaId' ? ['areas'] : view.key === 'navigationMapId' ? ['areaMaps'] : undefined;
+        : view.key === 'areaId' ? ['areas'] : view.key === 'navigationMapId' ? ['areaMaps'] : visualReferenceTable(working.table,view.key) ? [visualReferenceTable(working.table,view.key)!] : undefined;
     if (reference && view.control !== 'checkbox') {
       if (table && value) return `<div data-editor-key="ias-row:${key}"><span>${e(view.label)}</span> ${reference(table, value)}</div>`;
       control = view.key === 'description' ? `<textarea ${attr} readonly>${e(value)}</textarea>`
@@ -196,6 +212,9 @@ function renderWorldDeclarationFields(ctx: UIContext, sessionId: string, working
       control = renderInitStartStory(ctx, attr, value);
     } else if (working.table === 'areas' && (view.key === 'initId' || view.key === 'navigationMapId')) {
       control = renderAreaReference(ctx, attr, value, view.key === 'initId' ? 'init' : 'areaMap', view.key === 'navigationMapId');
+    } else if (visualReferenceTable(working.table,view.key)) {
+      const options = [...new Map([...view.options, ...(value&&!view.options.some(option=>option.value===value)?[{value,label:value}]:[])].map(option=>[option.value,option])).values()];
+      control = `<select ${attr}><option value="">未引用</option>${options.map(option=>`<option value="${e(option.value)}"${option.value===value?' selected':''}>${e(option.label)}</option>`).join('')}</select>`;
     } else if (view.control === 'checkbox') {
       const invalid = ['', 'true', 'false'].includes(value) ? '' : `<option value="${e(value)}" selected disabled>${e(value)}</option>`;
       control = `<select ${attr}${reference ? ' disabled' : ''}>${[['', '默认'], ['true', '是'], ['false', '否']].map(([option, label]) =>

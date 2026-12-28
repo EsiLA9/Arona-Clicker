@@ -30,7 +30,7 @@ Base 354 实体（随有意新定义调整）全部有唯一文件；声明 ID�
 
 - [x] 实际消费者迁移
 - [x] 针对性验证
-- [ ] 回写结果与待人工验收事项
+- [x] 回写结果与待人工验收事项
 
 ## 8. 施工记录
 
@@ -40,3 +40,5 @@ Implementation: planEntityFragments now owns one declared entity per file and ca
 Migration: emitted a staged fresh Base distribution through the real exporter, verifying strict prepared content equivalence. Compared old actual inventory (33 files) with clean Git-tracked paths; rejected reparse points/empty unexpected directories, verified the three image bytes unchanged, retained the old tree as a rollback copy until post-install verification. New distribution contains 360 files total, 354 entity JSON files + 2 config files + manifest + 3 images. Both Hoshino avatar/background keep unique file paths and source assets. Managed exporter protection for unknown files was not relaxed or altered.
 
 Validation: tsc --noEmit, schema, development packs, architecture (review-only existing notices), bundle --check and distributed --check all pass. Targeted six files 60/60; expanded entity/declared/roundtrip 51/51 after adding explicit missing-asset validation; isolated r1 file persistence 4/4 after updating the synthetic malformed-manifest fixture, real persistence UI scenario passed within 24s; 3 further UI/adoption files in combined run passed. Base exporter filesystem safety suite 9 passed / 2 platform-dependent skipped, actual one-file-per-entity test separately passed. Browser-only IndexedDB/integrated-button suites default-skipped (ARONA_TEST_CHROME not configured); independent browser acceptance remains 1062. Git baseline permits exact rollback. No save files or user checkpoints touched.
+
+1062 联合验收：新 Base（包含 1061 的 17 个主题声明）共 377 文件，其中 371 独立实体、2 配置、3 图片、清单。三个原图与 209003f2 的字节完全相同，373 Manifest 定义路径，17 表/266 顺序项。实际内置生成副本亦带原图；生成检查通过。详见 result.md。

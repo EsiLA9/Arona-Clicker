@@ -5,7 +5,7 @@ import { compiledProject } from './compiled-project';
 import { updateScope } from './manifest-scope';
 import { matchesDefinitionTable } from '../authoring/definition-catalog';
 import { isAuthorControl, readReleaseMarks, RELEASE_RULE_PATH } from './author-organization';
-import { generateAuthorFiles } from './pack-authoring-source';
+import { generateAuthorFiles, type ReadGeneratedPicture } from './pack-authoring-source';
 import type { AuthorPackPreview } from './author-pack-preview';
 import { validateAuthorPaths, type AuthorFile } from './pack-file-storage';
 import { parsePackWithProject } from './pack-parser';
@@ -95,10 +95,10 @@ export async function selectReleaseFiles(snapshot: AuthorPackPreview) {
   return { kept, excluded, decisions };
 }
 
-export async function buildReleasePack(record: StoredPack, selection?: Awaited<ReturnType<typeof selectReleaseFiles>>) {
+export async function buildReleasePack(record: StoredPack, selection?: Awaited<ReturnType<typeof selectReleaseFiles>>, readLocal?:ReadGeneratedPicture) {
   const removed: { path: string; table: string; key: string }[] = [];
   if (!selection && record.manifest.formatVersion === 2) {
-    selection = { kept: await generateAuthorFiles(record), excluded: [], decisions: [] };
+    selection = { kept: await generateAuthorFiles(record,readLocal), excluded: [], decisions: [] };
   }
   if (!selection) {
     return { record, project: compiledProject(record), files: [], excluded: [], removed };

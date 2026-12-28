@@ -30,7 +30,7 @@
 
 - [x] 实际消费者迁移
 - [x] 针对性验证
-- [ ] 回写结果与待人工验收事项
+- [x] 回写结果与待人工验收事项
 
 ## 8. 施工记录
 
@@ -41,3 +41,5 @@
 Validation: tsc --noEmit passed; targeted Vitest entity-files, author-required-creation, neo-story, neo-entry passed (4 files, 48 tests). Further independent/browser acceptance remains with 1062.
 
 Supplement: malformed current manifests fail closed rather than exposing private JSON. World removal now uses the same declared-row removal path (including reference checks), and mixed source fields remain intact.
+
+1062 联合验收：真实 Chrome 在正式复制/采用的作者副本中读取 canonical Area/Theme；保存 r1 后上一大版本/上次可运行只读、当前编辑回到自己的源文件，引用与现行运行值未被改写。详见 result.md。

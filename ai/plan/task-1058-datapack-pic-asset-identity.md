@@ -30,7 +30,7 @@
 
 - [x] 实际消费者迁移
 - [x] 针对性验证
-- [ ] 回写结果与待人工验收事项
+- [x] 回写结果与待人工验收事项
 
 ## 8. 施工记录
 
@@ -41,3 +41,5 @@
 验证：tsc --noEmit、check:schema、check:architecture、check:development-packs 均通过。最初 16 个定向文件 15/16、84/85 通过，唯一失败为旧虚构 PicId fixture；修正真实身份和保留非法 URL 诊断后又运行 7 个文件、36/36 通过，覆盖 Pic 多身份共享/撤销、作者工作文件真实图像、简单业务图片、实际 workbench 字段、低层 surface 和 Navi。未更改 Base 样图内容、Theme 所有权/文件布局，不引入新服务或复杂缓存。回归资产 gate 报告四个原有 ignored/untracked 测试，保留历史工作树材料不改；新增本任务 Pic 回归测试已加入 allowlist。综合浏览器体验及独立验收留给 1062。
 
 补充：最后旧装备卡接入后，Gameplay B 页面与角色 facts 两个文件共 9/9 测试通过；tsc/check:schema 再次通过。
+
+1062 联合验收：补齐实际 IAS Area/Spot 的图像选择器，以及内置 Bundle 正式生成作者副本时的本地原图读取。真实 Chrome 证实新副本含 Hoshino 原图资产，两 Pic 解码同一 914×1125 图像；新增资产别名一次读与原字节往返测试通过。详见本 Initiative 的 result.md。

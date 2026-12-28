@@ -54,7 +54,7 @@ it.each(tables)('round trips %s using the source fragment without changing sibli
   const expected = JSON.parse(file.content);
   const value = structuredClone(expected[table][0]);
   const special: Partial<Record<DatapackListField,string>> = {
-    milestones:'condition',
+    themes:'theme', milestones:'condition',
     milestoneListeners:'then', triggerDefs:'once', affectorPacks:'entries',charaProfiles:'names',
   };
   const field = legacy[table] ?? special[table] ?? documentFields[table]!.split(' ')
@@ -67,6 +67,7 @@ it.each(tables)('round trips %s using the source fragment without changing sibli
     once:()=> !value.once,
     names:()=>[...value.names].reverse(),
     triggerCondition:()=>({...value.triggerCondition,type:'OR'}),
+    theme:()=>({...value.theme,tokens:{...value.theme.tokens,primary:'#224466'}}),
   };
   const next = replacement[field]?.() ?? (typeof value[field] === 'string' ? value[field]+' 2' : value[field]+1);
   expect(value[field]).not.toEqual(next);

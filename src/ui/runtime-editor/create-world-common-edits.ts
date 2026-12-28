@@ -1,3 +1,6 @@
+import { visualReferenceTable } from '../workspace/entity-document';
+import { isPicRef } from '../../data-services/contracts/pic';
+import { parseEntityId } from '../../engine/core/entity-id';
 import { isNumericAuthoringKind,requireContentPolicy } from '../../data-services/authoring/content-policy';
 import { encodeTagList,validateTagList } from '../../data-services/authoring/content-policy-dsl';
 import { workingDefinitionFiles } from '../../data-services/datapack/working-definitions';
@@ -177,7 +180,8 @@ export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, 
     const kind = targetKind();
     if (!name || !kind || name === 'idName') return;
     const spec = requireContentPolicy(worldTables[kind]).fields.find(candidate => candidate.key === name);
-    if (!spec) return;
+    const visual = visualReferenceTable(worldTables[kind],name);
+    if (!spec && !visual) return;
     const current = workingFields();
     if (!current) return;
     try {
@@ -194,9 +198,15 @@ export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, 
           throw new Error(`迁移会使默认区域或相邻关系失效：${mismatch?.id ?? id}`);
         }
       }
-      const number = isNumericAuthoringKind(spec.kind);
-      const typed = number || spec.kind === 'boolean';
-      const unset = spec.required === false && field.value === '' && (typed || spec.kind === 'ref');
+      if (visual && field.value) {
+        if (visual === 'pics' ? !isPicRef(field.value) : parseEntityId(field.value)?.type !== 'theme') throw new Error('无效的资源引用');
+        if (visual === 'themes' && value.theme !== undefined) throw new Error('请先移除源文件的内联主题，再选择共享主题。');
+        const index=ctx.authoringProjectIndex;
+        if(index&&index.resolveReference(copy.recordId,[visual],field.value).kind!=='unique')throw new Error('当前包或依赖中无法唯一定位资源：'+field.value);
+      }
+      const number = !!spec && isNumericAuthoringKind(spec.kind);
+      const typed = number || spec?.kind === 'boolean';
+      const unset = field.value === '' && (Boolean(visual)||spec?.required === false && (typed || spec.kind === 'ref'));
       editWorkingDefinitions(copies, copy.recordId, copy.revision,
         [{ kind: 'field', table, path, id: value.id, field: name, raw: field.value, asText: !typed, unset,
           unresolved: number && (!/^-?(0|[1-9]\d*)$/.test(field.value) || !Number.isSafeInteger(Number(field.value))

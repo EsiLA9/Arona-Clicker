@@ -30,7 +30,7 @@ Base 生成 withDefaultPresentation 复制 theme/name/description，多个消费
 
 - [x] 实际消费者迁移
 - [x] 针对性验证
-- [ ] 回写结果与待人工验收事项
+- [x] 回写结果与待人工验收事项
 
 ## 8. 施工记录
 
@@ -43,3 +43,5 @@ Schema、清单顺序、分文件、运行目录、引用索引、NEO 实体工�
 独立复审比对 85bfd620 → 本次 Base：还原 themeId 的引用并仅忽略完全重复的旧 presentation.default（Variant 用 displayName||name），354 原实体、各表顺序与非数组配置全部等价，83 个默认重复清退、17 新主题身份，issues=[]。Base 发行 377 个文件（371 声明 + 2 配置 + manifest + 3 images）。Base Windows 目录替换遇到 EPERM，未杀用户服务、未放宽发布保护；通过真实 exporter 生成独立 staging，检查原 Git 清洁/第二轮与前次完整产物字节一致，无未知路径、无删除，逐项同步并复核标准 --check。Bundle 重新由正式生成器写出。
 
 验证：tsc、Schema、Base/Bundle --check、development-packs --check 全通过。Architecture boundary check 通过（原有 review-only notices）。Theme 重点 7 suites 24/24；添加空 Theme 创建回归后综合跑 24/25，唯一失败是测试未按 1060 完整 ID 编码的路径断言；修正为 visual/themes/themeproof%3Atheme%3Ashared.json 后同作者文件套件独立复跑 7/7。实际浏览器操作与整轮联合验收留 1062；本阶段不提前关闭 Task、不推送、不触碰用户存档。
+
+1062 联合验收：将一切 Theme/Pic 新字段补到实际 IAS 业务编辑器，不止通用实体表单。真实 Chrome 打开独立 Theme 保存 r1，只改变目标主题文件；Area 仍指向主题，运行 Theme JSON 原封不变。三版本实际只读/可编辑切换通过。保留现有通用 Theme 编辑及专用主题内容服务，未另建美术编辑框架。详见 result.md。

@@ -51,6 +51,10 @@ export function optionalThemeField(table: DatapackListField, field: string): boo
   return field === 'themeId' && ['inits','areas','spots','enhancements','characterVariants','shops','colorEquipments'].includes(table);
 }
 
+export function visualReferenceTable(table: DatapackListField, field: string): 'themes' | 'pics' | undefined {
+  return optionalThemeField(table,field) ? 'themes' : optionalPictureField(table,field) ? 'pics' : undefined;
+}
+
 export function optionalPictureField(table:DatapackListField,field:string):boolean {
   return table==='areas'&&field==='coverPicId'||['spots','enhancements','gears','items'].includes(table)&&field==='iconPicId'
     ||table==='characterVariants'&&field==='avatar';

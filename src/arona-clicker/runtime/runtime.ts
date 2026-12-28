@@ -198,6 +198,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     this.adoption = store.openAdoption<SaveCheckpoint>();
     this.retireLegacyAuthoring();
     this.readAdoptedPicture = readLocalPicture;
+    this.packageLibrary.setGeneratedPictureReader(readLocalPicture);
     if (typeof BroadcastChannel !== 'undefined') {
       const channel = new BroadcastChannel(`ac:progress:${store.namespace}`);
       channel.onmessage = event => {
@@ -1172,7 +1173,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
           const selection = author && await selectReleaseFiles(author);
           if (selection) reportInputs[index] = info = { ...info, decisions: selection.decisions };
           if (packEditingMode(record) === 'editing' && !author) throw new Error('编辑态依赖缺少已保存作者文件。');
-          const output = await buildReleasePack(record, selection);
+          const output = await buildReleasePack(record, selection, this.readAdoptedPicture);
           reportInputs[index] = info = { ...info, paths: output.files.map(file => file.path) };
           projected.push({ ...output, info });
         } catch (error) {

@@ -99,7 +99,32 @@ export function planGeneratedAuthorFiles(pack: StoredPack): AuthorFile[] {
   return [jsonFile('datapack.json', { ...manifest, formatVersion: 2, definitions: definitions.map(file => file.path), order }), ...definitions];
 }
 
-export async function generateAuthorFiles(pack: StoredPack): Promise<AuthorFile[]> {
+/** Built-in compiled carriers use local URLs; generated author sources use actual package bytes. */
+export type ReadGeneratedPicture = (source:string) => Promise<string>;
+async function generatedPictureMaterial(pack:StoredPack, readLocal?:ReadGeneratedPicture):Promise<StoredPack> {
+  if (expectsAuthorSource(pack) || !readLocal || !['builtin','bundle'].includes(pack.sourceKind)) return pack;
+  const images=new Map(pack.images.map(image=>[image.path,image.url] as const));
+  const mapped=new Map<string,string>();
+  const pics=[];
+  for(const pic of pack.datapack.pics??[]){
+    const source=pic.src;
+    if(!source.startsWith('/src/data/')){pics.push(pic);continue;}
+    let path=mapped.get(source);
+    if(!path){
+      path=normalizeProjectPath('images/'+source.slice('/src/data/'.length));
+      if(!isPackImagePath(path)||!path.startsWith('images/'))throw new Error('Invalid built-in picture source: '+source);
+      const url=images.get(source)??await readLocal(source);
+      if(!/^data:image\//i.test(url))throw new Error('Built-in picture bytes unavailable: '+source);
+      if(images.has(path)&&images.get(path)!==url)throw new Error('Conflicting generated asset: '+path);
+      images.delete(source);images.set(path,url);mapped.set(source,path);
+    }
+    pics.push({...pic,src:'zip:'+path});
+  }
+  return mapped.size?{...pack,datapack:{...pack.datapack,pics},images:[...images].map(([path,url])=>({path,url}))}:pack;
+}
+
+export async function generateAuthorFiles(pack: StoredPack, readLocal?:ReadGeneratedPicture): Promise<AuthorFile[]> {
+  pack=await generatedPictureMaterial(pack,readLocal);
   const files = planGeneratedAuthorFiles(pack);
   const imagePaths = new Set(pack.images.map(image=>image.path));
   for (const pic of pack.datapack.pics ?? []) {
