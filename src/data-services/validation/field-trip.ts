@@ -1,3 +1,4 @@
+import { isPicRef } from '../contracts/pic';
 import { isRecord, isNonEmptyString } from './plain-record';
 import { RegistryError, assertOnlyRegistryFields } from './registry-error';
 
@@ -31,6 +32,9 @@ function bool(value:unknown,path:string):void{
   if(typeof value!=='boolean') fail(path,'须为布尔值');
 }
 function optionalString(value:unknown,path:string):void{ if(value!==undefined)str(value,path); }
+function optionalPic(value:unknown,path:string):void{
+ if(value!==undefined&&!isPicRef(str(value,path)))fail(path,'须为图片 Pic ID');
+}
 function strings(value:unknown,path:string,min=0):string[]{
   const list=rows(value,path,min).map((value,i)=>str(value,path+'['+i+']'));
   if(new Set(list).size!==list.length)fail(path,'含重复条目');
@@ -54,10 +58,14 @@ export function validateFieldTrip(value:unknown,path:string,knownCharacterIds:Re
   const cardRows=rows(trip.cards,path+'.cards',1);
   for(const [i,raw] of cardRows.entries()){
     const at=path+'.cards['+i+']';
-    const c=record(raw,at,['id','name','description','kind','themes','target','cost','gain','effect','actions','priority','speed','characterIds','gearIds','skillIds','innate','row','rank']);
+    const c=record(raw,at,['id','name','description','kind','themes','target','cost','gain','effect','actions','priority','speed','characterIds','gearIds','skillIds','innate','row','rank','art']);
     const id=idUnique(cardIds,c.id,at+'.id');
     str(c.name,at+'.name'); optionalString(c.description,at+'.description');
     const kind=oneOf(c.kind,['normal','skill','intent'],at+'.kind'); (kind==='intent'?intentIds:playerIds).add(id);
+    if(c.art!==undefined){
+      const art=record(c.art,at+'.art',['type','centerPicId']);
+      oneOf(art.type,['default'],at+'.art.type');optionalPic(art.centerPicId,at+'.art.centerPicId');
+    }
     if(c.row!==undefined){
       oneOf(c.row,['any','front','back'],at+'.row');
       if(kind==='intent'&&c.row!=='any')fail(at+'.row','场景意图不按学生站位分组');
@@ -117,8 +125,8 @@ export function validateFieldTrip(value:unknown,path:string,knownCharacterIds:Re
     }
   }
   for(const [i,raw] of rows(trip.items??[],path+'.items').entries()){
-    const at=path+'.items['+i+']',item=record(raw,at,['id','name','description']);
-    idUnique(itemIds,item.id,at+'.id');str(item.name,at+'.name');str(item.description,at+'.description');
+    const at=path+'.items['+i+']',item=record(raw,at,['id','name','description','iconPicId']);
+    idUnique(itemIds,item.id,at+'.id');str(item.name,at+'.name');str(item.description,at+'.description');optionalPic(item.iconPicId,at+'.iconPicId');
   }
   const finds=(value:unknown,path:string)=>{
     if(value===undefined)return;
@@ -175,9 +183,9 @@ export function validateFieldTrip(value:unknown,path:string,knownCharacterIds:Re
       finds(s.finds,sPath+'.finds');
       const objects=new Set<string>(),metered=new Set<string>();
       for(const [ui,rawUnit] of rows(s.units,sPath+'.units').entries()){
-        const uPath=sPath+'.units['+ui+']', u=record(rawUnit,uPath,['id','name','description','unit','cardIds','finds','complete']);
+        const uPath=sPath+'.units['+ui+']', u=record(rawUnit,uPath,['id','name','description','unit','cardIds','finds','complete','portraitPicId']);
         const id=idUnique(objects,u.id,uPath+'.id');
-        str(u.name,uPath+'.name');str(u.description,uPath+'.description');optionalString(u.complete,uPath+'.complete');
+        str(u.name,uPath+'.name');str(u.description,uPath+'.description');optionalString(u.complete,uPath+'.complete');optionalPic(u.portraitPicId,uPath+'.portraitPicId');
         if(u.unit!==undefined){checkUnit(u.unit,uPath+'.unit');metered.add(id);}
         if(u.unit===undefined&&(u.cardIds!==undefined||u.finds!==undefined||u.complete!==undefined))fail(uPath,'无状态物件不能行动或获得开启奖励');
         if(u.cardIds!==undefined)references(u.cardIds,intentIds,uPath+'.cardIds');
@@ -232,8 +240,8 @@ export function validateFieldTripMap(value:unknown,path:string,characterIds:Read
   const map=record(value,path,['id','name','resumeVersion','entryInfo','fieldTrip']);
   str(map.id,path+'.id');str(map.name,path+'.name');int(map.resumeVersion,path+'.resumeVersion',1);
   if(map.entryInfo!==undefined){
-    const info=record(map.entryInfo,path+'.entryInfo',['description','tips']);
-    optionalString(info.description,path+'.entryInfo.description');
+    const info=record(map.entryInfo,path+'.entryInfo',['description','tips','coverPicId']);
+    optionalPic(info.coverPicId,path+'.entryInfo.coverPicId');optionalString(info.description,path+'.entryInfo.description');
     if(info.tips!==undefined)strings(info.tips,path+'.entryInfo.tips');
   }
   validateFieldTrip(map.fieldTrip,path+'.fieldTrip',characterIds,gearIds,skillIds);

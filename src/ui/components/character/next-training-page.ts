@@ -1,3 +1,5 @@
+import {equipmentArt as toolbox} from '../../../arona-clicker/content/other-pics';
+import {renderCatalogPicture} from '../shared/catalog-picture';
 import {refreshTrainingShelf,type TrainingCopy} from './training-shelf';
 import {renderAvatarSvg} from '../../presentation/avatar-renderer';
 import {describeWearableBenefits} from '../inventory/wearable-benefits';
@@ -75,7 +77,7 @@ function cardShelf(ctx:UIContext,v:TrainingView):string {
       const copies=[...grouped.values()];
       const family=tripCardThemeSummary(contexts.map(context=>context.id))||'通用';
       return `<button type="button" class="training-card trip-browse-tile" data-ui-key="${e(card.id)}" data-training-card-row="${card.row??'any'}" data-training-card-art="${tripCardArtFamily(face)}" data-copies="${e(JSON.stringify(copies))}" data-grade="${grade}" data-stat="${parts[0]?.stat??''}" data-secondary="${parts[1]?.stat??''}" data-training-family="${e(family)}" aria-expanded="false">
-        ${renderTripCardFace(ctx,face,copies[0].target,'',undefined,{rank,
+        ${renderTripCardFace(ctx,face,copies[0].target,'',undefined,{rank,art:card.art,
           detail:`<span class="preview-copy" title="${e(copies[0].description)}">${e(copies[0].description)}</span><span class="training-provenance"><small class="training-rank-badge" ${copies[0].row==='通用'?'hidden':''}>${e(copies[0].row)}</small><small class="preview-source" title="来源 · ${e(source)}">${e(source)}</small></span>`})}
         <span class="training-card-memo"><small class="training-card-themes" title="${e(family)}">${e(family)}</small></span></button>`;
     }).join('')}</div><p class="training-empty" ${rows.length?'hidden':''}>没有匹配的行动。</p></section>`;
@@ -96,19 +98,7 @@ function baseAttributes(ctx:UIContext,v:TrainingView):string{
       `<dl class="training-runtime-values">${[ ['生命',unit.hp],['防御',unit.defense],['速度',unit.speed],['技力上限',unit.capacity],['初始技力',unit.sCost],['技力恢复',unit.regen] ].filter(([,value])=>value!==undefined).map(([label,value])=>`<dt>${label}</dt><dd>${value}</dd>`).join('')}</dl>`}
     ${!v.seat.stats&&values?'<p>路线统一提供，非学生已培养数值。</p>':''}</section>`;
 }
-const equipmentArt=`<svg class="training-equipment-art" viewBox="0 0 200 126" aria-hidden="true">
-  <ellipse cx="103" cy="109" rx="71" ry="8" fill="#275e88" opacity=".13"/>
-  <g transform="rotate(-8 102 67)" stroke="#36587b" stroke-width="4" stroke-linejoin="round">
-    <path d="M77 36V19h48v17" fill="none" stroke-width="9"/>
-    <rect x="33" y="33" width="136" height="72" rx="10" fill="#8fc7ea"/>
-    <rect x="33" y="33" width="136" height="37" rx="10" fill="#f6fcff"/>
-    <path d="M40 89h122" stroke="#61add9" stroke-width="7"/>
-    <rect x="52" y="58" width="16" height="24" rx="3" fill="#ffe83f"/>
-    <rect x="134" y="58" width="16" height="24" rx="3" fill="#ffe83f"/>
-    <path d="M95 40h13v8h8v12h-8v8H95v-8h-8V48h8Z" fill="#46bcf3" stroke="none"/>
-  </g>
-  <path fill="#fff" d="m30 12 4 12 12 4-12 4-4 12-4-12-12-4 12-4zm142 59 3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/>
-</svg>`;
+const equipmentArt=(ctx:UIContext)=>renderCatalogPicture(ctx,toolbox,'class="training-equipment-art" aria-hidden="true"');
 function gearPanel(ctx:UIContext,id:string):string {
   const {game,escapeHtml:e}=ctx, colors=game.colorEquipmentSystem;
   const owner=game.rosterSystem.getOwned(game.state,id);
@@ -149,10 +139,10 @@ function profile(ctx:UIContext,variantId:string,v:TrainingView):string{
   const e=ctx.escapeHtml;
   const name=v.seat?.name??v.variant?.displayName??'学生';
   const level=ctx.game.rosterSystem.getOwned(ctx.game.state,variantId)?.level;
-  const art=v.seat?.portrait?`<img src="${e(v.seat.portrait)}" alt="">`:tripActorArt('student',variantId,v.map?.id??'');
+  const art=v.seat?.portrait?`<img src="${e(v.seat.portrait)}" alt="">`:tripActorArt(ctx,'student',variantId);
   const info=ctx.game.rosterSystem.cultivationOf(ctx.game.state,variantId);
   return `<header class="training-banner training-student" data-next-motion-piece="training-student:${e(variantId)}">
-      ${profileSky}<h2 class="next-contact-profile-caption">角色成长</h2>
+      ${profileSky(ctx)}<h2 class="next-contact-profile-caption">角色成长</h2>
       <span class="next-contact-portrait"><span class="training-face">${art}</span>${info?affectionBadge(info.affectionLevel):''}</span>
       <div class="training-name next-contact-profile-heading"><strong>${e(name)}</strong><small>${e(v.variant?.school??'')}${level===undefined?'':` · <span data-contact-level="${e(variantId)}">Lv.${level}</span>`}</small></div>
     </header>
@@ -167,7 +157,7 @@ export function renderNextTrainingPage(ctx:UIContext,state:PanelState,route:Work
   return `<main class="next-area-page next-training-page" data-next-training-page data-character-variant="${e(variantId)}">
     ${renderNextGameHud((v.seat?.name??v.variant?.displayName??'学生')+' · 培养',{back:{label:'返回',attrs:'data-character-workspace-leave data-workspace-back data-next-wave-navigation'},extraTools:'<button class="next-area-small" type="button" data-character-story data-next-wave-navigation><span>学生故事</span></button>'})}
     <div class="next-area-layout training-layout" data-next-visual-owner-kind="variant" data-next-visual-owner-id="${e(variantId)}" data-next-visual-owner-host="card">
-      <aside class="next-area-column training-column" data-next-motion-clip="training-gear"><header class="training-banner training-equipment" data-next-motion-piece="training-equipment"><h2>携带装备</h2>${equipmentArt}</header>${renderOverlayViewport('training-scroll',`data-ui-scroll-key="training-gear" data-training-gear data-character-owner="${e(variantId)}"`,gearPanel(ctx,variantId))}${history[0]}</aside>
+      <aside class="next-area-column training-column" data-next-motion-clip="training-gear"><header class="training-banner training-equipment" data-next-motion-piece="training-equipment"><h2>携带装备</h2>${equipmentArt(ctx)}</header>${renderOverlayViewport('training-scroll',`data-ui-scroll-key="training-gear" data-training-gear data-character-owner="${e(variantId)}"`,gearPanel(ctx,variantId))}${history[0]}</aside>
       <section class="next-area-column training-column training-card-shelf" data-next-motion-clip="training-cards"><header class="training-column-head" data-next-motion-piece="training-shelf"><h2>行为卡组</h2><span class="training-size-choices" role="group" aria-label="卡牌尺寸"><label><input type="radio" name="training-card-size" value="small"><span>小卡</span></label><label><input type="radio" name="training-card-size" value="large" checked><span>中卡</span></label></span></header>
         <div class="training-card-toolbar"><select aria-label="行动主题" data-training-theme><option value="">全部主题</option>${trainingThemes(v).map(theme=>`<option value="${e(theme.id)}">${e(theme.label)}</option>`).join('')}</select><select aria-label="效果分类" data-training-effect-filter><option value="">全部效果</option>${effects.map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select><select aria-label="行为性质" data-training-kind-filter><option value="">全部行为</option><option value="normal">普通</option><option value="skill">技能</option></select><select aria-label="站位筛选" data-training-row-filter><option value="">全部站位</option><option value="front">前排可用</option><option value="back">后排可用</option><option value="any">仅通用</option></select></div>
         <div class="training-zoom" hidden>

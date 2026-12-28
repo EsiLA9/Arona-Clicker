@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):spot_shop",
+      "src": "zip:images/art/icon/spot_shop.svg",
+      "label": "商店 / 售货",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

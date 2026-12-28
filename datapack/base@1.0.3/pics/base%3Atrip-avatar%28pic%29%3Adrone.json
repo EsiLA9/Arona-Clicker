@@ -1,0 +1,10 @@
+{
+  "pics": [
+    {
+      "id": "base:trip-avatar(pic):drone",
+      "src": "zip:images/art/trip-avatar/drone.svg",
+      "label": "调查 · 警戒无人机",
+      "role": "avatar"
+    }
+  ]
+}

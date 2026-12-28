@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):area_generic",
+      "src": "zip:images/art/icon/area_generic.svg",
+      "label": "未分类区域",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

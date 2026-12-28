@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):spot_investigation",
+      "src": "zip:images/art/icon/spot_investigation.svg",
+      "label": "调查 / 野外作业",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

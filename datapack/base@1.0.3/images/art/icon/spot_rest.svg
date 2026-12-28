@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g data-fallback-sticker="" transform="translate(32 32) rotate(-3) scale(.9) translate(-32 -32)" style="filter:drop-shadow(0 1px 0.7px var(--fallback-shadow,#29456155))"><g stroke="var(--fallback-outline,#ffffff)" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round" fill="none"><ellipse cx="32" cy="48" rx="25" ry="8" fill="var(--fallback-outline,#ffffff)"/><ellipse cx="32" cy="46" rx="25" ry="8" fill="var(--fallback-outline,#ffffff)"/>
+    <path d="M47 22h7q8 1 7 10-1 10-13 10l-5-1 2-7q7 2 8-3 0-5-7-3Z" fill="var(--fallback-outline,#ffffff)"/>
+    <path d="M10 22h36l-3 17q-2 11-15 11-14 0-16-11Z" fill="var(--fallback-outline,#ffffff)"/>
+    <ellipse cx="28" cy="22" rx="18" ry="7" fill="var(--fallback-outline,#ffffff)"/><ellipse cx="28" cy="22" rx="14" ry="4" fill="var(--fallback-outline,#ffffff)"/>
+    <path d="M19 28c1 6 1 12 8 15" stroke="var(--fallback-outline,#ffffff)" stroke-width="9" fill="none"/><path d="M23 34c4-4 10-4 13 2-3 7-9 7-13 2Z" fill="var(--fallback-outline,#ffffff)"/>
+    <path d="M23 12q-6-5 0-9m10 10q5-5 0-10" stroke="var(--fallback-outline,#ffffff)" stroke-width="6.8" fill="none"/><path d="m43 6 2 4 4 2-4 2-2 4-2-4-4-2 4-2Z" fill="var(--fallback-outline,#ffffff)" stroke="var(--fallback-outline,#ffffff)"/></g><g stroke="var(--fallback-ink,#294561)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"><ellipse cx="32" cy="48" rx="25" ry="8" fill="var(--fallback-tint,#bdeaff)"/><ellipse cx="32" cy="46" rx="25" ry="8" fill="var(--fallback-face,#fff)"/>
+    <path d="M47 22h7q8 1 7 10-1 10-13 10l-5-1 2-7q7 2 8-3 0-5-7-3Z" fill="var(--fallback-accent,#46bcf3)"/>
+    <path d="M10 22h36l-3 17q-2 11-15 11-14 0-16-11Z" fill="var(--fallback-face,#fff)"/>
+    <ellipse cx="28" cy="22" rx="18" ry="7" fill="var(--fallback-accent,#46bcf3)"/><ellipse cx="28" cy="22" rx="14" ry="4" fill="var(--fallback-depth,#209dc9)"/>
+    <path d="M19 28c1 6 1 12 8 15" stroke="var(--fallback-tint,#bdeaff)" stroke-width="5" fill="none"/><path d="M23 34c4-4 10-4 13 2-3 7-9 7-13 2Z" fill="var(--fallback-accent,#46bcf3)"/>
+    <path d="M23 12q-6-5 0-9m10 10q5-5 0-10" stroke="var(--fallback-accent,#46bcf3)" stroke-width="2.8" fill="none"/><path d="m43 6 2 4 4 2-4 2-2 4-2-4-4-2 4-2Z" fill="var(--fallback-spark,#ffe83f)" stroke="none"/></g></g></svg>

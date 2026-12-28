@@ -29,6 +29,10 @@ const FIELD_RULES: Readonly<Record<string, readonly Rule[]>> = {
     [/^\$\.nodes\[\d+\]\.reveal\.[^.]+\.condition(?:\.conditions\[\d+\])*(?:\.key)?$/, '节点信息条件', ['resources', 'areas', 'areaMaps', 'stories', 'storyEntries']],
   ],
   maps: [
+    [/^\$\.fieldTrip\.cards\[\d+\]\.art\.centerPicId$/, '行动牌中心图', ['pics']],
+    [/^\$\.fieldTrip\.items\[\d+\]\.iconPicId$/, '随行物品图', ['pics']],
+    [/^\$\.fieldTrip\.locations\[\d+\]\.scenes\[\d+\]\.units\[\d+\]\.portraitPicId$/, '场景头像', ['pics']],
+    [/^\$\.entryInfo\.coverPicId$/, '行动简报封面', ['pics']],
     [/^\$\.fieldTrip\.cards\[\d+\]\.characterIds\[\d+\]$/, '角色固有行为牌来源', ['characters']],
     [/^\$\.fieldTrip\.cards\[\d+\]\.gearIds\[\d+\]$/, '行为牌装备来源', ['gears']],
   ],

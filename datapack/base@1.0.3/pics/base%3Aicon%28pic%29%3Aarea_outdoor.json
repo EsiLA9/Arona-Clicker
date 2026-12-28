@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):area_outdoor",
+      "src": "zip:images/art/icon/area_outdoor.svg",
+      "label": "户外 / 天台 / 堤岸",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

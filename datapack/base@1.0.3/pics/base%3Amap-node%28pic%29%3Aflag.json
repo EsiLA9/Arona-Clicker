@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:map-node(pic):flag",
+      "src": "zip:images/art/map-node/flag.svg",
+      "label": "区域地图 · 旗帜",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

@@ -102,6 +102,13 @@ export async function prepareBaseExports() {
     for(const asset of assets){
       if(pictureMap.has(asset.sourceUrl)) throw new Error('Base 图片来源重复：'+asset.sourceUrl);
       const target=normalizeArchivePath(asset.packagePath);
+      if (!target.startsWith('images/') || folded.has(target.toLowerCase())) throw new Error('Base 图片发行路径无效或重复：'+target);
+      folded.add(target.toLowerCase());
+      pictureMap.set(asset.sourceUrl,'zip:'+target);
+      if(typeof asset.sourceSvg==='string') {
+        pictures.set(target,Buffer.from(asset.sourceSvg,'utf8'));
+        continue;
+      }
       const relative=normalizeArchivePath(asset.sourcePath);
       if(!relative.startsWith('src/data/')) throw new Error('Base 图片原件越界：'+relative);
       const absolute=path.resolve(repo,relative);
@@ -111,10 +118,6 @@ export async function prepareBaseExports() {
         if(!directory.chain.some(entry=>sameEntry(entry,pictureRoot.stat))) throw new Error('不在 src/data 的实际目录下');
         picture=await inspectEntry(path.join(directory.path,path.basename(absolute)),'file',directory.stat);
       }catch(error){throw new Error('Base 图片原件 '+relative+'：'+error.message,{cause:error});}
-      if (!target.startsWith('images/') || folded.has(target.toLowerCase())) throw new Error('Base 图片发行路径无效或重复：'+target);
-      folded.add(target.toLowerCase());
-      const src='zip:'+target;
-      pictureMap.set(asset.sourceUrl,src);
       pictures.set(target,await readVerifiedFile(picture));
     }
     for(const pic of distributable.pics??[]){

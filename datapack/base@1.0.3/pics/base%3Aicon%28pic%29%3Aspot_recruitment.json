@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):spot_recruitment",
+      "src": "zip:images/art/icon/spot_recruitment.svg",
+      "label": "招募 / 学生联络",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

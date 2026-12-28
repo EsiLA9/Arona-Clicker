@@ -1,3 +1,4 @@
+import {renderSelectedPicture} from './selected-picture';
 import { pictureUrl } from '../../../data-services/contracts/pic';
 import { renderReferenceLabel } from './reference-preview';
 import type { StoryCardGradient } from '../../../data-services/contracts/story-card-gradient';
@@ -33,14 +34,15 @@ export function renderEntityNaviCard(ctx:UIContext,field:Pick<NaviField,'kind'>,
       field.kind==='spot'?ctx.game.registry.spots.get(item.value):field.kind==='enhancement'?ctx.game.registry.enhancements.get(item.value):ctx.game.registry.items.get(item.value)):undefined;
     const ref=item.picture??(data&&('coverPicId' in data?data.coverPicId:'iconPicId' in data?data.iconPicId:undefined));
     const url=pictureUrl(ref,id=>ctx.game.pics.urlOf(id));
-    if(url)return `<span class="nv-visual"><img alt="" src="${e(url)}" onerror="this.remove()"><span>${e(item.label)}<code>${e(item.value)}</code></span></span>`;
+    if(url)return `<span class="nv-visual">${renderSelectedPicture(ref?ctx.game.pics.defOf(ref):undefined,url,'class="nv-picture"')}<span>${e(item.label)}<code>${e(item.value)}</code></span></span>`;
   }
   if(field.kind==='image'||field.kind==='variant'||field.kind==='character'){
     const variants=ctx.game.registry.characterVariants;
     const variant=field.kind==='variant'?variants.get(item.value):field.kind==='character'?[...variants.values()].find(v=>v.proto===item.value):undefined;
     const pic=field.kind==='image'?item.value:item.avatar??(!item.source?variant?.avatar:undefined);
     const url=pictureUrl(pic,id=>ctx.game.pics.urlOf(id),field.kind!=='image');
-    return `<span class="nv-visual">${url?`<img alt="" src="${e(url)}">`:''}<span>${e(item.label)}<code>${e(item.value)}</code></span></span>`;
+    const def=pic?ctx.game.pics.defOf(pic):undefined;
+    return `<span class="nv-visual">${renderSelectedPicture(def,url,'class="nv-picture"')}<span>${e(item.label)}<code>${e(item.value)}</code>${field.kind==='image'&&def?.tintable?'<small>随主题换色</small>':''}</span></span>`;
   }
   if(['story','entry','activeEntry','passiveEntry'].includes(field.kind)){
     if(item.storyIdentity)return renderStoryIdentityPreview(ctx,item.storyIdentity);

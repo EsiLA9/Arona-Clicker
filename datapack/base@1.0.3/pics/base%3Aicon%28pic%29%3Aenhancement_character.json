@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):enhancement_character",
+      "src": "zip:images/art/icon/enhancement_character.svg",
+      "label": "角色 / 培养",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

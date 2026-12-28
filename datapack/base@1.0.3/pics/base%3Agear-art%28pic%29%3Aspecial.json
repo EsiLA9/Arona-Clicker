@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:gear-art(pic):special",
+      "src": "zip:images/art/gear-art/special.svg",
+      "label": "特殊装备 · 槽位图",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

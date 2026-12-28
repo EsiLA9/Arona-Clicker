@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:trip-art(pic):neutral",
+      "src": "zip:images/art/trip-art/neutral.svg",
+      "label": "行动牌 · 通用",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

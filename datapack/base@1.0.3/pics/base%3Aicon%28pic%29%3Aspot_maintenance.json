@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):spot_maintenance",
+      "src": "zip:images/art/icon/spot_maintenance.svg",
+      "label": "维护 / 重整装置",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

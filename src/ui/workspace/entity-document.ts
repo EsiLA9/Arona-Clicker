@@ -38,7 +38,7 @@ export const documentFields: Partial<Record<DatapackListField, string>> = {
   milestones: 'condition',
   milestoneListeners: 'milestoneId areaId then',
   achievements: 'title clue rewardDescription listenerId',
-  pics: 'label src',
+  pics: 'label src role tintable',
   resourceDefinitions: 'wallet label order detailLabel showWhen',
   tags: 'name parent description',
   colorGroups: 'name compositionType slots theme unlock',
@@ -47,6 +47,8 @@ export const documentFields: Partial<Record<DatapackListField, string>> = {
   themes: 'theme',
   items: 'name description type rarity maxStack useEffects iconPicId icon',
 };
+
+export const pictureTintField=(table:DatapackListField,field:string)=>table==='pics'&&field==='tintable';
 
 export function optionalThemeField(table: DatapackListField, field: string): boolean {
   return field === 'themeId' && ['inits','areas','spots','enhancements','characterVariants','shops','colorEquipments'].includes(table);
@@ -193,7 +195,7 @@ export function setEntityInput(draft: EntityDraft, row: EntityRow, field: string
   const { identity } = draft;
   if (identity.record !== row.record || identity.table !== row.table || identity.key !== row.key
     || copy.recordId !== row.record || copy.revision !== row.revision
-    || !row.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)&&!optionalThemeField(row.table,field)) return;
+    || !row.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)&&!optionalThemeField(row.table,field)&&!pictureTintField(row.table,field)) return;
   const existing = draft.inputs.get(field);
   draft.editEpoch++;
   draft.inputs.set(field, existing ? { ...existing, text } : { text, path: row.path, revision: copy.revision,
@@ -207,7 +209,7 @@ export function entityInputMayRebase(identity: EntityDocumentIdentity, input: En
 }
 
 export function entityInputConflict(row: EntityRow, input: EntityInput, field: string, copy: PackWorkingCopy): boolean {
-  return !entityInputMayRebase(row, input, copy) || row.path !== input.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)&&!optionalThemeField(row.table,field)
+  return !entityInputMayRebase(row, input, copy) || row.path !== input.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)&&!optionalThemeField(row.table,field)&&!pictureTintField(row.table,field)
     || JSON.stringify(row.value[field]) !== input.original;
 }
 
@@ -252,8 +254,13 @@ export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' |
   }
   const value = { ...match.value } as WorkingDefinition;
   for (const [field, input] of draft.inputs) {
-    if (field === 'id' || field === 'resourceId' || !Object.prototype.hasOwnProperty.call(value, field)&&!optionalPictureField(table,field)&&!optionalThemeField(table,field)) throw new Error('不可编辑该字段。');
+    if (field === 'id' || field === 'resourceId' || !Object.prototype.hasOwnProperty.call(value, field)&&!optionalPictureField(table,field)&&!optionalThemeField(table,field)&&!pictureTintField(table,field)) throw new Error('不可编辑该字段。');
     if (entityInputConflict(row, input, field, copy)) throw new Error(field + ' 已修改，请核对文件值后重试。原输入仍保留。');
+    if(pictureTintField(table,field)){
+      if(input.text!=='true'&&input.text!=='false')throw new Error('请选择图片配色方式。');
+      value[field]=input.text==='true';
+      continue;
+    }
     if(optionalThemeField(table,field)){
       const next=input.text.trim();
       if(next&&!/^[a-z0-9-]+:theme:[a-z0-9_-]+$/.test(next))throw new Error(field+': invalid Theme ID');

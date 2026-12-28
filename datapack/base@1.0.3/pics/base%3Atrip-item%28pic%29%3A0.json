@@ -1,0 +1,10 @@
+{
+  "pics": [
+    {
+      "id": "base:trip-item(pic):0",
+      "src": "zip:images/art/trip-item/0.svg",
+      "label": "调查 · 零件与货箱",
+      "role": "icon"
+    }
+  ]
+}

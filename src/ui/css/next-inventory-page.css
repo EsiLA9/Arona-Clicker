@@ -26,7 +26,7 @@
 .next-inventory-art{position:relative;display:grid;place-items:center;border-radius:9px;background:linear-gradient(150deg,color-mix(in srgb,var(--item-rarity) 20%,var(--game-paper)),var(--game-paper));min-height:144px;overflow:hidden;border-top:5px solid var(--item-rarity)}
 .next-inventory-art .next-item-art{height:112px;width:112px;background:none}
 .next-inventory-art .next-item-art>[data-next-image-placeholder]{font-size:62px}
-.next-inventory-art .next-item-art svg{width:74px;height:74px}
+.next-inventory-art .next-item-art .next-item-fallback-art{width:74px;height:74px}
 .next-inventory-heading{display:grid;gap:4px}
 .next-inventory-heading h2{font-size:20px;line-height:1.3;overflow-wrap:anywhere}.next-inventory-heading small,.next-inventory-detail small{color:var(--game-paper-muted)}
 .next-inventory-heading strong{font-size:13px;font-variant-numeric:tabular-nums;color:var(--game-title)}

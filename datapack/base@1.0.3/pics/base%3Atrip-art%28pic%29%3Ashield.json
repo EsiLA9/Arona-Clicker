@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:trip-art(pic):shield",
+      "src": "zip:images/art/trip-art/shield.svg",
+      "label": "行动牌 · 护盾",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

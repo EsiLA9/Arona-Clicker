@@ -22,6 +22,7 @@ const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
 function fixture(extraHooks:Partial<NextVisualHooks>={}){
   const game=new GameInstance(),pack=structuredClone(defaultDatapack);
   const original=pack.areas.find(a=>a.id===area)!;
+  delete original.themeId;
   original.theme=theme('#3672aa',picA);
   original.presentation={default:{name:original.name,description:original.description,theme:original.theme}};
   game.init([pack]);game.inits.startNewGame('base:init:schale_office');game.storyService.resetPlayback();

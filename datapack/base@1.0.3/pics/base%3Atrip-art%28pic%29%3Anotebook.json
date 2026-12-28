@@ -1,0 +1,10 @@
+{
+  "pics": [
+    {
+      "id": "base:trip-art(pic):notebook",
+      "src": "zip:images/art/trip-art/notebook.svg",
+      "label": "调查行动简报 · 手账",
+      "role": "banner"
+    }
+  ]
+}

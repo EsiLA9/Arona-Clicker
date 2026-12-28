@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:trip-art(pic):damage",
+      "src": "zip:images/art/trip-art/damage.svg",
+      "label": "行动牌 · 伤害",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

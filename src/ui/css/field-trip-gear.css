@@ -17,7 +17,7 @@
 .trip-gear-choice[open]>.trip-gear-summary::after{transform:rotate(90deg)}
 .trip-gear-choice[open]>.trip-gear-summary{background:var(--gear-tint)}
 .trip-gear-icon{flex:0 0 38px;width:38px;height:38px;display:grid;place-items:center;border-radius:7px;background:#e1f1fa;color:#257aa8}
-.trip-gear-icon svg,.trip-gear-picture{grid-area:1/1;width:27px;height:27px}
+.trip-gear-icon svg,.trip-gear-fallback,.trip-gear-picture{grid-area:1/1;width:27px;height:27px}
 .trip-gear-picture{width:100%;height:100%;object-fit:contain;background:inherit;border-radius:inherit}
 .trip-gear-icon[data-gear-kind=attack]{background:#ffeddb;color:#ae6519}
 .trip-gear-icon[data-gear-kind=special]{background:#eae0fa;color:#7950b7}

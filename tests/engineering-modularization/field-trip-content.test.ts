@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ruinsFieldTrip, ruinsFieldTripMap, RUINS_TRIP_ID } from '../../src/arona-clicker/content/gameplay-b/ruins-field-trip';
 import { gameplayBMapDatapack, GAMEPLAY_B_MAP_SPOT_ID } from '../../src/arona-clicker/content/gameplay-b/gameplay-b-map-datapack';
 import { validateDatapack } from '../../src/data-services/registry/registry-validate';
+import { fieldTripPictures } from '../../src/arona-clicker/content/field-trip-pics';
 import { validateFieldTrip } from '../../src/data-services/validation/field-trip';
 
 const characterIds = new Set(['arona','shiroko','hoshino','serika','yuuka','mika','iori','miyako']);
@@ -16,6 +17,17 @@ describe('正式废墟调查声明', () => {
     expect(()=>validateDatapack({...gameplayBMapDatapack,maps:[ruinsFieldTripMap]}, {
       characterIds, gearIds:new Set(['base:gear:defense-vest','base:gear:attack-hat']), areaIds:new Set(['base:area:schale_main']),
     })).not.toThrow();
+  });
+  it('正式牌面、场景头像和随行物品引用独立 Pic，且卡图背景仅有 default',()=>{
+    const known=new Set(fieldTripPictures.map(p=>p.id));
+    const d=ruinsFieldTrip;
+    expect(d.cards.every(c=>c.art?.type==='default'&&known.has(c.art.centerPicId!))).toBe(true);
+    expect(d.locations.flatMap(l=>l.scenes).flatMap(s=>s.units).every(u=>known.has(u.portraitPicId!))).toBe(true);
+    expect(d.items?.every(i=>known.has(i.iconPicId!))).toBe(true);
+    expect(known.has(ruinsFieldTripMap.entryInfo?.coverPicId!)).toBe(true);
+    expect(()=>verify({...d,cards:[{...d.cards[0],art:{type:'damage',centerPicId:d.cards[0].art?.centerPicId}},...d.cards.slice(1)]})).toThrow('.art.type');
+    expect(()=>verify({...d,cards:[{...d.cards[0],art:{type:'default',centerPicId:'path.svg'}},...d.cards.slice(1)]})).toThrow('.art.centerPicId');
+    expect(fieldTripPictures.filter(p=>p.tintable).length).toBe(13);
   });
   it('只接受有限的站位与表现枚举，场景意图不能混入站位卡组',()=>{
     const d=ruinsFieldTrip;

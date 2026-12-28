@@ -67,7 +67,7 @@ const KIND_FIELDS: Readonly<Record<string, readonly [string, string][]>> = {
   colorGroups: [['compositionType', '色彩构成']],
   colorEquipments: [['colorGroupId', '所属色彩组']],
   themeDesigns: [['colorGroupId', '所属色彩组']],
-  pics: [['kind', '图片类型'], ['src', '资源路径']],
+  pics: [['role', '图片用途'], ['tintable', '随主题换色'], ['src', '资源路径']],
   activeStories: [['storyId', '目标 Story']],
   passiveStories: [['poolId', '所属闲聊池']],
   storyEntries: [['storyId', '目标 Story'], ['type', '入口类型'], ['replayable', '可重播'], ['completionStrategy', '完成策略']],

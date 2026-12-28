@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):area_cultural",
+      "src": "zip:images/art/icon/area_cultural.svg",
+      "label": "礼堂 / 文化场所",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

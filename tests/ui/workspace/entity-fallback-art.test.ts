@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import {describe,expect,it} from 'vitest';
 import {readFileSync} from 'node:fs';
-import {areaFallback,spotFallback,enhancementFallback,fallbackArtCatalog,renderFallbackArt} from '../../../src/ui/components/world/entity-fallback-art';
+import {svgDataUrl} from '../../../src/data-services/builtin-svg';
+import {areaFallback,spotFallback,enhancementFallback,fallbackArtCatalog,renderFallbackArt,renderFallbackIconSlot,renderPreparedFallback} from '../../../src/ui/components/world/entity-fallback-art';
 import {GameInstance} from '../../../src/arona-clicker/runtime/runtime-game-instance';
 import {defaultDatapack} from '../../../src/arona-clicker/content/default-datapack';
 import {UIController} from '../../../src/ui/controller/controller';
@@ -9,7 +10,9 @@ import {createNextUIContext,createUIContext} from '../../../src/ui/runtime/conte
 import {ConsumerThemeCache} from '../../../src/ui/presentation/next-consumer-bindings';
 import {buildNextAreaModel} from '../../../src/ui/components/world/next-area-model';
 import type {NextVisualLayer,NextVisualStack} from '../../../src/ui/components/world/next-visual-layers';
-import {applyNextVisualLayerPaint,prepareNextVisualLayerPaint} from '../../../src/ui/workspace/next-visual-layer-paint';
+import {applyNextVisualLayerPaint,prepareNextVisualLayerPaint,refreshNextVisualLayerTint} from '../../../src/ui/workspace/next-visual-layer-paint';
+import {NextAreaVisualRuntime} from '../../../src/ui/workspace/next-area-visual';
+import {isZipPicSrc,zipPathOf} from '../../../src/data-services/contracts/pic';
 import '../../../src/ui/runtime/service-definitions';
 
 describe('Next type-specific SVG fallbacks',()=>{
@@ -34,6 +37,24 @@ describe('Next type-specific SVG fallbacks',()=>{
     expect(template.content.querySelectorAll('svg[data-fallback-kind]')).toHaveLength(31);
     expect(template.content.querySelectorAll('[id], [href], image, script, foreignObject')).toHaveLength(0);
     expect(new Set([...template.content.querySelectorAll('svg')].map(svg=>svg.innerHTML)).size).toBe(31);
+    // Every displayed fallback has exactly one selectable, theme-marked Pic.
+    const pics=new Map((defaultDatapack.pics??[]).map(pic=>[pic.id,pic]));
+    for(const picture of Object.values(fallbackArtCatalog)){
+      const definition=pics.get(picture.id);
+      expect(definition?.tintable).toBe(true);
+      expect(definition?.role).toBe('icon');
+      expect(picture.svg).toMatch(/<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
+    }
+
+  });
+
+  it('also colors a custom one-ink Pic inside the composed AreaHero banner',()=>{
+    const src=svgDataUrl('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3"/></svg>');
+    const pic={id:'custom:icon(pic):round',src,tintable:true};
+    const result=renderPreparedFallback('area:office','banner',pic,src);
+    expect(result).toContain('<rect data-pic-theme=""');
+    expect(result).not.toContain('<circle cx="4"');
+    expect(renderPreparedFallback('area:office','banner',{...pic,tintable:false},src)).toContain('<image href=');
   });
 
   it('uses shared artwork in the actual mounted AreaHero, the ledger and enhancement list without revealing hidden Spot types',()=>{
@@ -49,6 +70,7 @@ describe('Next type-specific SVG fallbacks',()=>{
       const areaIcon=q('[data-area="base:area:schale_main"] .next-area-entity-icon');
       expect(areaIcon.dataset.nextImagePart).toBe('area-icon:base:area:schale_main');
       expect(areaIcon.querySelector('svg[data-fallback-kind]')?.getAttribute('data-fallback-kind')).toBe('area:office');
+      expect(areaIcon.querySelector('svg[data-fallback-kind]')?.getAttribute('data-fallback-pic')).toBe(fallbackArtCatalog['area:office'].id);
       const areaIconModel=buildNextAreaModel(createUIContext(game),ui.panelState);
       expect(areaIconModel.sources.find(row=>row.part==='area-icon:base:area:schale_main')?.layers).toEqual(areaIconModel.sources.find(row=>row.part==='area-cover')?.layers);
       const printer='base:spot:credit_printer';
@@ -116,6 +138,48 @@ describe('Next type-specific SVG fallbacks',()=>{
       applyNextVisualLayerPaint(failed,failurePlan);
       expect(placeholder(failed).firstElementChild).toBe(original);
       expect(failed.hasAttribute('data-next-image-ready')).toBe(false);
+
+      const asset=fallbackArtCatalog['spot:production'];
+      const svgUrl=svgDataUrl(asset.svg);
+      const themeStack:NextVisualStack={...stack,layers:[{...picture,repeat:'repeat-x',size:'contain',paint:{...picture.paint,kind:'image',picId:asset.id,fit:'contain',position:[.5,.5]}}]};
+      const tinted=make();
+      tinted.style.setProperty('--fallback-accent','#35aacf');
+      const tintPlan=prepareNextVisualLayerPaint(ctx,themeStack,new Map([['photo',{picId:asset.id,url:svgUrl}]]));
+      expect(tintPlan.layers[0].tintPic?.id).toBe(asset.id);
+      applyNextVisualLayerPaint(tinted,tintPlan);
+      const retained=tinted.querySelector<HTMLElement>('[data-next-managed-layer]')!;
+      const before=retained.style.backgroundImage;
+      expect(before).not.toBe('');
+      tinted.style.setProperty('--fallback-accent','#de9a31');
+      refreshNextVisualLayerTint(tinted);
+      expect(tinted.querySelector('[data-next-managed-layer]')).toBe(retained);
+      expect(retained.style.backgroundImage).not.toBe(before);
+      expect(retained.style.backgroundRepeat).toBe('repeat-x');
+      expect(retained.style.backgroundSize).toBe('contain');
     }finally{stylesheet.remove();mount.remove();game.dispose();}
   });
+  it('the managed fallback follows replaced asset bytes and retires to the original art when missing or failed',async()=>{
+    const game=new GameInstance();game.init([structuredClone(defaultDatapack)]);
+    game.inits.startNewGame('base:init:schale_office');game.storyService.resetPlayback();
+    const ctx=createNextUIContext(game,game.colorSystem.selectThemeInput({viewId:'test-fallback-replace',mode:'game',contentRevision:'1',sessionRevision:1}),undefined,undefined,undefined,new ConsumerThemeCache());
+    const mount=document.body.appendChild(document.createElement('main')),id='base:spot:credit_printer',part='spot:'+id;
+    mount.innerHTML=renderFallbackIconSlot('spot:production','next-area-facility-symbol',{part,entity:'spot:'+id},game.pics);
+    const slot=mount.firstElementChild as HTMLElement;
+    const stack:NextVisualStack={part,entity:{kind:'spot',id},source:'none',hostId:'card',opacity:1,cleared:false,layers:[],issues:[]};
+    const runtime=new NextAreaVisualRuntime(mount,{}, {load:async url=>!url.includes('/bad.svg')});
+    const pic=fallbackArtCatalog['spot:production'],definition=game.pics.defOf(pic.id)!;
+    const path=isZipPicSrc(definition.src)?zipPathOf(definition.src):definition.src;
+    const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
+    try{
+      runtime.update(ctx,{sources:[stack]},{immediate:true});
+      expect(slot.querySelector('svg[data-pic-id]')?.getAttribute('data-pic-id')).toBe(pic.id);
+      game.pics.register('base',[{path,url:'/replacement.png'}]);await flush();
+      expect(mount.firstElementChild).toBe(slot);
+      expect(slot.querySelector('img')?.getAttribute('src')).toBe('/replacement.png');
+      game.pics.register('base',[{path,url:'/bad.svg'}]);await flush();
+      expect(mount.firstElementChild).toBe(slot);
+      expect(slot.querySelector('svg[data-pic-id]')?.getAttribute('data-pic-id')).toBe(pic.id);
+    }finally{runtime.dispose();mount.remove();game.dispose();}
+  });
+
 });

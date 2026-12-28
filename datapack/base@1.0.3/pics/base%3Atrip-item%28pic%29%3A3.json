@@ -1,0 +1,10 @@
+{
+  "pics": [
+    {
+      "id": "base:trip-item(pic):3",
+      "src": "zip:images/art/trip-item/3.svg",
+      "label": "调查 · 仓库平面图",
+      "role": "icon"
+    }
+  ]
+}

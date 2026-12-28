@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):enhancement_technology",
+      "src": "zip:images/art/icon/enhancement_technology.svg",
+      "label": "科研 / 情报",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

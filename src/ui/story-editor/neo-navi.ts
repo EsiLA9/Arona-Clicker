@@ -123,7 +123,7 @@ export function storyNaviProvider(context: ()=>UIContext, state: StoryEditorStat
       const story=def??(!r.source&&!r.disabled&&kind==='story'?view.game.registry.stories.get(r.value):undefined);
       const init=r.initId && (view.game.registry.inits.get(r.initId)?.name||r.initId);
       const same=!!r.initId&&inits.includes(r.initId);
-      const note=init?(same?'同 Init':inits.length?'跨 Init':init):r.preferred?'当前来源':'';
+      const note=init?(same?'同 Init':inits.length?'跨 Init':init):kind==='image'&&view.game.pics.defOf(r.value)?.tintable?'随主题换色':r.preferred?'当前来源':'';
       return {...r,branch:init||r.sourceLabel||r.source||field.label,description:story?.publicDescription,
         gradient:story?.cardGradient,note,preferred:inits.length?same:r.preferred,
         warning:init&&inits.length&&!same?'目标属于「'+init+'」，请核对起始场景。':undefined};

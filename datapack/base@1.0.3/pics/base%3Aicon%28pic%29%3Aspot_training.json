@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):spot_training",
+      "src": "zip:images/art/icon/spot_training.svg",
+      "label": "训练 / 活动场",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

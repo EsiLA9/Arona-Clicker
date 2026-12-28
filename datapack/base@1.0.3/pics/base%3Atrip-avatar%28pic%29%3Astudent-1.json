@@ -1,0 +1,10 @@
+{
+  "pics": [
+    {
+      "id": "base:trip-avatar(pic):student-1",
+      "src": "zip:images/art/trip-avatar/student-1.svg",
+      "label": "调查 · 学生（粉）",
+      "role": "avatar"
+    }
+  ]
+}

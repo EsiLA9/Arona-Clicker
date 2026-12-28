@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):spot_production",
+      "src": "zip:images/art/icon/spot_production.svg",
+      "label": "生产 / 制造设备",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

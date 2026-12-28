@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:gear-art(pic):defense",
+      "src": "zip:images/art/gear-art/defense.svg",
+      "label": "防御装备 · 槽位图",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

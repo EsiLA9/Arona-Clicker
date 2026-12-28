@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:map-node(pic):star",
+      "src": "zip:images/art/map-node/star.svg",
+      "label": "区域地图 · 星形",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

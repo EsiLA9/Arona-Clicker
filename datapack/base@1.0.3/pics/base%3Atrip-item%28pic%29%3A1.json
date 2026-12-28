@@ -1,0 +1,10 @@
+{
+  "pics": [
+    {
+      "id": "base:trip-item(pic):1",
+      "src": "zip:images/art/trip-item/1.svg",
+      "label": "调查 · 医疗包",
+      "role": "icon"
+    }
+  ]
+}

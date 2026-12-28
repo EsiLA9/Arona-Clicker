@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):enhancement_economy",
+      "src": "zip:images/art/icon/enhancement_economy.svg",
+      "label": "经济 / 资源收益",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

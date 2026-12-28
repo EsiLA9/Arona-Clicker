@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:banner(pic):profilesky",
+      "src": "zip:images/art/banner/profilesky.svg",
+      "label": "学生资料 · 校园天际线",
+      "role": "banner",
+      "tintable": true
+    }
+  ]
+}

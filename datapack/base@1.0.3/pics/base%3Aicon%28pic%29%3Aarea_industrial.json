@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):area_industrial",
+      "src": "zip:images/art/icon/area_industrial.svg",
+      "label": "工业 / 机库",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

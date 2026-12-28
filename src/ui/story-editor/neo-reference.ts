@@ -45,7 +45,7 @@ export function renderNeoStoryReference(ctx:UIContext,state:StoryEditorState,tar
 
 export function neoReferenceKind(key: string): NeoReferenceKind | undefined {
   if (key === 'sender') return 'sender';
-  if (key === 'avatar'||key==='coverPicId'||key==='iconPicId') return 'image';
+  if (key === 'avatar'||key==='coverPicId'||key==='iconPicId'||key==='centerPicId'||key==='portraitPicId') return 'image';
   if (key === 'character') return 'character';
   if (key === 'story' || key === 'destination') return 'story';
   if (key === 'entry') return 'activeEntry';

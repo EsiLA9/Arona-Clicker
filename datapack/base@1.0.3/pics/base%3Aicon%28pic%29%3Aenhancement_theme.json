@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):enhancement_theme",
+      "src": "zip:images/art/icon/enhancement_theme.svg",
+      "label": "主题 / 外观",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

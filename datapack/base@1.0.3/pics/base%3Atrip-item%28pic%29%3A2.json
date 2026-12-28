@@ -1,0 +1,10 @@
+{
+  "pics": [
+    {
+      "id": "base:trip-item(pic):2",
+      "src": "zip:images/art/trip-item/2.svg",
+      "label": "调查 · 紫色物资",
+      "role": "icon"
+    }
+  ]
+}

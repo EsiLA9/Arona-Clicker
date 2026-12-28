@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):area_ruins",
+      "src": "zip:images/art/icon/area_ruins.svg",
+      "label": "废墟 / 旧址",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

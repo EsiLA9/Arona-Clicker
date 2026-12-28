@@ -1,3 +1,5 @@
+import {resourceCoins} from '../../../arona-clicker/content/other-pics';
+import {renderCatalogPicture} from '../shared/catalog-picture';
 import {renderOverlayScrollbar,renderOverlayViewport} from '../../interaction/overlay-scrollbar';
 import {spotFallback,renderFallbackArt} from '../world/entity-fallback-art';
 import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner} from '../../workspace/next-scroll';
@@ -87,13 +89,13 @@ const shortPrice=(ctx:UIContext,v:EntryView)=>{
   const rows=v.price.filter(row=>row.flow==='debit');
   return rows.length===0?'免费':rows.length===1?exactPrice(rows[0].unit,rows[0].quantity):'多项支付';
 };
-const resourceArt='<span class="next-item-art"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><ellipse cx="24" cy="12" rx="15" ry="7"/><path d="M9 12v22c0 10 30 10 30 0V12M9 23c0 10 30 10 30 0"/><path d="M24 17v12m-4-8h7"/></svg></span>';
+const resourceArt=(ctx:UIContext)=>'<span class="next-item-art">'+renderCatalogPicture(ctx,resourceCoins,'class="next-item-fallback-art" aria-hidden="true"')+'</span>';
 function renderHero(ctx:UIContext,v:ShopView):string{
   const e=ctx.escapeHtml,stack=heroStack(ctx,v),name=v.shop?.name??'商店';
   const fallback=v.spot&&v.active?spotFallback(v.spot,ctx.world.effectiveSpotTags(v.spot.id,ctx.game.state.spotTagOverrides)):'spot:shop';
   return `<div class="next-shop-left-body overlay-scrollbar__viewport overlay-scrollbar__fill" data-ui-key="shop-hero:${e(v.w.spotId)}">
     <div class="next-area-hero next-shop-hero"${v.spot&&v.active?` data-next-visual-owner-kind="spot" data-next-visual-owner-id="${e(v.spot.id)}" data-next-visual-owner-host="card"`:''}>
-      <span class="next-area-image-slot next-area-image-slot--area" data-next-typed-fallback${stack?` data-next-image-part="shop-cover" data-next-image-entity="${e(stack.entity.kind+':'+stack.entity.id)}" data-next-image-fallback="${fallback}"`:''}>${renderFallbackArt(fallback,'banner')}</span>
+      <span class="next-area-image-slot next-area-image-slot--area" data-next-typed-fallback${stack?` data-next-image-part="shop-cover" data-next-image-entity="${e(stack.entity.kind+':'+stack.entity.id)}" data-next-image-fallback="${fallback}"`:''}>${renderFallbackArt(fallback,'banner',stack?undefined:ctx.game.pics)}</span>
       <div class="next-area-hero-open"><span><small>${e(v.area?.name??'区域商店')}</small><strong>${e(name)}</strong></span></div>
       <div class="next-area-corner"><button type="button" class="next-area-small" data-next-shop-leave data-next-wave-navigation><span>‹ 返回区域</span></button></div>
     </div>
@@ -104,7 +106,7 @@ function renderTile(ctx:UIContext,v:ShopView,row:EntryView):string{
   const id=itemId(row),item=id?ctx.game.registry.items.get(id):undefined,e=ctx.escapeHtml;
   return renderNextItemTile(ctx,{key:'shop-entry:'+row.entry.id,pieceId:'shop-entry:'+row.entry.id,name:row.entry.name,rarity:item?.rarity,
     quantity:row.cartQuantity?'篮 '+row.cartQuantity:'',meta:shortPrice(ctx,row),selected:v.selected===row,
-    art:id?renderNextItemArt(ctx,item,part(row.entry)):resourceArt,
+    art:id?renderNextItemArt(ctx,item,part(row.entry)):resourceArt(ctx),
     actionAttrs:'data-next-shop-select="'+e(row.entry.id)+'"',ownerAttrs:'data-next-shop-entry="'+e(row.entry.id)+'" data-next-shop-status="'+e(row.availability.status)+'"'});
 }
 function renderCatalog(ctx:UIContext,v:ShopView):string{
@@ -121,7 +123,7 @@ function renderDetail(ctx:UIContext,v:ShopView):string{
   const contents=offer.type==='item'?ctx.formatNumber(offer.amount)+' × '+ctx.nameOf('item',offer.itemId):ctx.nameOf('resource',offer.resourceId)+' · 按实际报价交付';
   const held=offer.type==='item'?'持有 '+ctx.formatNumber(ctx.view.inventory[offer.itemId]??0):'余额 '+ctx.formatNumber(ctx.view.resources[offer.resourceId]??0);
   return `<article class="next-inventory-detail next-shop-detail" data-ui-key="shop-detail:${e(row.entry.id)}" data-next-motion-piece="shop-detail:${e(row.entry.id)}">
-    <div class="next-inventory-art" data-item-rarity="${e(item?.rarity??'unknown')}">${offer.type==='item'?renderNextItemArt(ctx,item,part(row.entry,true)):resourceArt}</div>
+    <div class="next-inventory-art" data-item-rarity="${e(item?.rarity??'unknown')}">${offer.type==='item'?renderNextItemArt(ctx,item,part(row.entry,true)):resourceArt(ctx)}</div>
     <div class="next-inventory-heading"><small>${e(status(row)+' · '+remaining(row))}</small><h2>${e(row.entry.name)}</h2><strong>${e(held)}</strong></div>
     ${row.entry.description||item?.description?`<p>${e(row.entry.description??item?.description??'')}</p>`:''}
     <section><small>每份内容</small><strong>${e(contents)}</strong><small>每份价格</small><strong data-next-shop-unit-price>${e(priceText(ctx,row))}</strong>${row.entry.purchase?.maxPerCheckout?`<small>单次最多 ${row.entry.purchase.maxPerCheckout} 份</small>`:''}</section>

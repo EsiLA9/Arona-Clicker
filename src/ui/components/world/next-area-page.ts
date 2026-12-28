@@ -40,7 +40,7 @@ export function visualOwner(ctx:UIContext,kind:'area'|'spot',id:string,host:stri
 }
 export function areaArt(ctx:UIContext,id:string,part:string):string {
   const fallback=areaFallback(id?ctx.game.world.areas.get(id):undefined);
-  return `<span class="next-area-image-slot next-area-image-slot--area" data-next-typed-fallback ${id?`data-next-image-part="${part}" data-next-image-entity="area:${ctx.escapeHtml(id)}" data-next-image-fallback="${fallback}"`:''} aria-hidden="true">${renderFallbackArt(fallback,'banner')}</span>`;
+  return `<span class="next-area-image-slot next-area-image-slot--area" data-next-typed-fallback ${id?`data-next-image-part="${part}" data-next-image-entity="area:${ctx.escapeHtml(id)}" data-next-image-fallback="${fallback}"`:''} aria-hidden="true">${renderFallbackArt(fallback,'banner',id?undefined:ctx.game.pics)}</span>`;
 }
 const disabled=(condition:boolean)=>condition?' disabled':'';
 const selected=(condition:boolean)=>condition?' aria-current="true"':'';
@@ -63,7 +63,7 @@ export function renderAreaLeft(ctx:UIContext,model:Model,mode:'chat'|'area'|'map
     : `<div class="next-area-hero-open"><span><small>${e(intro)}</small><strong>${e(heroTitle)}</strong></span></div>`;
   const destinations=model.destinations.map(row=>{
     const info=row.current?'当前':row.locked?(row.reason??'暂不可前往'):(row.method==='mapDirect'?'导览直达':row.method==='transit'?'交通':row.method==='visited'?'已探索通路':'相邻通路');
-    return `<button type="button" class="next-area-place${row.current?' is-current':''}" data-ui-key="area:${e(row.id)}" data-ui-area-nav="reachable:${e(row.id)}" data-ui-area-nav-kind="reachable" data-area="${e(row.id)}"${mode==='map'?' data-next-wave-navigation':''}${selected(row.current)} aria-disabled="${row.current||row.locked}"${row.locked?' data-locked':''} data-next-area-nav-art="${row.fallbackArt??''}">${renderFallbackIconSlot(row.fallbackArt??'area:generic','next-area-icon next-area-entity-icon',row.fallbackArt?{part:'area-icon:'+e(row.id),entity:'area:'+e(row.id)}:undefined)}${row.locked?`<span class="next-area-place-lock">${icon('lock')}</span>`:''}<strong>${e(row.name)}</strong><small>${e(info)}</small>${row.current?'':icon('right')}</button>`;
+    return `<button type="button" class="next-area-place${row.current?' is-current':''}" data-ui-key="area:${e(row.id)}" data-ui-area-nav="reachable:${e(row.id)}" data-ui-area-nav-kind="reachable" data-area="${e(row.id)}"${mode==='map'?' data-next-wave-navigation':''}${selected(row.current)} aria-disabled="${row.current||row.locked}"${row.locked?' data-locked':''} data-next-area-nav-art="${row.fallbackArt??''}">${renderFallbackIconSlot(row.fallbackArt??'area:generic','next-area-icon next-area-entity-icon',row.fallbackArt?{part:'area-icon:'+e(row.id),entity:'area:'+e(row.id)}:undefined,ctx.game.pics)}${row.locked?`<span class="next-area-place-lock">${icon('lock')}</span>`:''}<strong>${e(row.name)}</strong><small>${e(info)}</small>${row.current?'':icon('right')}</button>`;
   }).join('');
   const areaStories=model.stories.filter(story=>!story.spotId);
   const quickStories=mode==='chat'&&areaStories.length
@@ -122,7 +122,7 @@ export function renderFacilityRow(ctx:UIContext,model:Model,state:Pick<PanelStat
   const badge=links&&!spot.purchase&&!output?'<b class="next-area-facility-badge">公共服务</b>':'';
   return `<article class="next-area-facility${showGrowth?' hover-wrap':''}${spot.id===state.nextAreaSpotId?' is-selected':''}" ${showGrowth?`data-tooltip="spot:${e(spot.id)}"`:''} data-ui-key="spot:${e(spot.id)}" data-next-motion-piece="ledger-spot:${e(spot.id)}" ${detailsOnly?'':'data-next-card-select data-next-motion-retain'} data-next-facility-shape="${e(facilityFactShape(ctx,spot))}" ${visualOwner(ctx,'spot',spot.utilityKnown?spot.id:'','card')}>
     <button type="button" class="next-area-facility-head" ${detailsOnly?'data-next-map-spot':'data-next-spot-focus'}="${e(spot.id)}"${detailsOnly?" data-next-wave-navigation":""} aria-pressed="${spot.id===state.nextAreaSpotId}"${disabled(!model.overviewAllowed)}>
-      ${spot.utilityKnown?renderFallbackIconSlot(spot.fallbackArt??'spot:generic','next-area-facility-symbol next-area-entity-icon',{part:'spot:'+e(spot.id),entity:'spot:'+e(spot.id)}):`<span class="next-area-facility-symbol">${icon('lock')}</span>`}
+      ${spot.utilityKnown?renderFallbackIconSlot(spot.fallbackArt??'spot:generic','next-area-facility-symbol next-area-entity-icon',{part:'spot:'+e(spot.id),entity:'spot:'+e(spot.id)},ctx.game.pics):`<span class="next-area-facility-symbol">${icon('lock')}</span>`}
       <span class="next-area-facility-facts"><span class="next-area-facility-title"><strong data-next-spot-name>${e(spot.name)}</strong>${spot.level===undefined?'':`<b data-next-spot-level>Lv.${spot.level}</b>`}</span><small class="next-area-facility-output"${output?'':' hidden'}>${e(output)}</small><small data-next-spot-status>${e(spot.status)}</small></span>
       ${icon('right')}
     </button>
@@ -139,7 +139,7 @@ function renderRight(ctx:UIContext,model:Model,state:Pick<PanelState,'rightTab'|
 }
 function spotIllustration(ctx:UIContext,spot:NextAreaSpot,part:'spot-gallery'|'spot-detail'):string{
   const e=ctx.escapeHtml;
-  return spot.utilityKnown?renderFallbackIconSlot(spot.fallbackArt??'spot:generic','next-area-spot-art',{part:part+':'+e(spot.id),entity:'spot:'+e(spot.id)}):`<span class="next-area-spot-art" aria-hidden="true">${icon('lock')}</span>`;
+  return spot.utilityKnown?renderFallbackIconSlot(spot.fallbackArt??'spot:generic','next-area-spot-art',{part:part+':'+e(spot.id),entity:'spot:'+e(spot.id)},ctx.game.pics):`<span class="next-area-spot-art" aria-hidden="true">${icon('lock')}</span>`;
 }
 // The entry identifies the story. Only its current delivery can authorize acceptance.
 export function renderAreaStoryEntry(ctx:UIContext,story:Model['stories'][number]):string{

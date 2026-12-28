@@ -1,0 +1,10 @@
+{
+  "pics": [
+    {
+      "id": "base:trip-avatar(pic):heavy-drone",
+      "src": "zip:images/art/trip-avatar/heavy-drone.svg",
+      "label": "调查 · 重型无人机",
+      "role": "avatar"
+    }
+  ]
+}

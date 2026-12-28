@@ -13,7 +13,7 @@ export interface PicDef {
   focalPoint?: { x: number; y: number };
   /** @label 默认适配 */
   defaultFit?: 'cover' | 'contain' | 'natural';
-  /** @label 可着色 */
+  /** @label 随主题换色 */
   tintable?: boolean;
   /** @label 预加载 */
   preload?: boolean;

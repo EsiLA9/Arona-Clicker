@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):spot_rest",
+      "src": "zip:images/art/icon/spot_rest.svg",
+      "label": "休息 / 茶会",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

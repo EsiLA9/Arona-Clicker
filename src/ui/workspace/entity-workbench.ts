@@ -19,7 +19,7 @@ import { createEditorWorkspaceColumn } from './editor-workspace-frame';
 import { editorToolIcon } from './editor-workspace';
 import type { WorkbenchExplorerRegistration, WorkbenchToolProvider } from './editor-workbench';
 import { entityFields, entityRoute, entityRoutes, type EntitySection } from './entity-routes';
-import { optionalPictureField,optionalThemeField,documentFields, documentSeed, entityInputConflict, entityInputMayRebase, entityRows, itemRarities, itemTypes, observeEntityInputs, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft, type EntityRow } from './entity-document';
+import { pictureTintField,optionalPictureField,optionalThemeField,documentFields, documentSeed, entityInputConflict, entityInputMayRebase, entityRows, itemRarities, itemTypes, observeEntityInputs, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft, type EntityRow } from './entity-document';
 import { openPackWorkingFile } from './pack-working-files';
 import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { AuthorViewSave, authorViewSaveLabel, type AuthorViewSaveObserver, type AuthorViewSavePort, type AuthorViewSaveResult, type AuthorViewSaveState } from './author-view-save';
@@ -170,12 +170,13 @@ export function entityExplorers(host: Host, open: Open): WorkbenchExplorerRegist
 function renderEntityFields(ctx: UIContext, row: Pick<EntityRow, 'table' | 'value' | 'record'>, editable: boolean, inputs?: EntityDraft['inputs']): string {
   const e = ctx.escapeHtml;
   const order = documentFields[row.table]?.split(' ') ?? [];
-  const fields = [...new Set([...order,...Object.keys(row.value)])].filter(f => Object.prototype.hasOwnProperty.call(row.value,f)||editable&&(optionalPictureField(row.table,f)||optionalThemeField(row.table,f)));
+  const fields = [...new Set([...order,...Object.keys(row.value)])].filter(f => Object.prototype.hasOwnProperty.call(row.value,f)||pictureTintField(row.table,f)||editable&&(optionalPictureField(row.table,f)||optionalThemeField(row.table,f)));
   return fields.map(field => {
     const value = row.value[field];
     const text = inputs?.get(field)?.text ?? (typeof value === 'string' ? value : JSON.stringify(value,null,2)??'');
     const locked = !editable || field === 'id' || field === 'resourceId';
     const choices = row.table === 'items' ? field === 'type' ? itemTypes : field === 'rarity' ? itemRarities : undefined : undefined;
+    if (pictureTintField(row.table,field)) return `<label class="editor-author-property">图片配色 <select data-entity-field="tintable"${locked?' disabled':''}><option value="false"${text!=='true'?' selected':''}>保持原色</option><option value="true"${text==='true'?' selected':''}>随主题换色</option></select></label>`;
     if (optionalThemeField(row.table,field)) {
       const index=ctx.authoringProjectIndex;
       const candidates=[...new Set(index?.candidates('themes').map(candidate=>candidate.declaration.key).filter((key):key is string=>!!key)??[])].filter(key=>index?.resolveReference(row.record,['themes'],key).kind==='unique');

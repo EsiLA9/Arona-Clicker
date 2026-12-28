@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:trip-prop(pic):note",
+      "src": "zip:images/art/trip-prop/note.svg",
+      "label": "调查 · 记录",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

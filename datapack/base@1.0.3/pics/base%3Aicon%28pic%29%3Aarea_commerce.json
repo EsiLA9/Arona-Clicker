@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):area_commerce",
+      "src": "zip:images/art/icon/area_commerce.svg",
+      "label": "商业街 / 食堂",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

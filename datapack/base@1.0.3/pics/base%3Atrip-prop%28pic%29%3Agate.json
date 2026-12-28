@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:trip-prop(pic):gate",
+      "src": "zip:images/art/trip-prop/gate.svg",
+      "label": "调查 · 门",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

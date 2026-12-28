@@ -33,7 +33,7 @@
 .nv .nv-card > svg { top:auto; bottom:8px; right:12px; opacity:0; }
 .nv .nv-card:hover > svg { opacity:1; }
 .nv-visual { display:flex; gap:10px; align-items:center; overflow-wrap:anywhere; background:color-mix(in srgb,var(--cyan) 7%,var(--panel)); padding:8px 12px; border-radius:8px; width:100%; }
-.nv-visual img { height:48px; width:48px; object-fit:contain; border-radius:6px; }
+.nv-visual :is(img,.nv-picture) { height:48px; width:48px; object-fit:contain; border-radius:6px; }
 .nv-visual code { display:block; font-size:11px; }
 .nv-quick button small { max-width:35%; }
 .nv-quick [role=option] { color:#18364d; }
@@ -124,3 +124,5 @@
 
 .nv-reference-text { display: grid; gap: 4px; text-align: start; min-width: 0; width: 100%; overflow-wrap: anywhere; }
 .nv-reference-text code { font-size: 11px; }
+
+.nv-visual { --fallback-ink:var(--ink-on-panel,#294561); --fallback-accent:var(--cyan,#46bcf3); --fallback-face:var(--panel,#fff); --fallback-tint:color-mix(in srgb,var(--fallback-face) 61%,var(--fallback-accent)); --fallback-depth:color-mix(in srgb,var(--fallback-accent) 71%,var(--fallback-ink)); }

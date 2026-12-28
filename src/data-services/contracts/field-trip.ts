@@ -1,3 +1,5 @@
+import type { PicId } from './pic';
+
 /** The finite Gameplay-B route declaration. Every key except Character IDs is local to this route. */
 export type TripUnitKind = 'student' | 'enemy' | 'openable' | 'information' | 'doubt' | 'exercise';
 export type TripEffectKind = '伤害' | '护盾' | '治疗量' | '调查力' | '观察力' | '说服力';
@@ -42,12 +44,22 @@ export interface TripTargetDef {
   readonly retarget: boolean;
 }
 
+export type TripCardArtType = 'default';
+export interface TripCardArt {
+  /** @label 卡牌图背景 */
+  readonly type: TripCardArtType;
+  /** @label 卡牌中心图 */
+  readonly centerPicId?: PicId;
+}
+
 export interface TripCardDef {
   readonly id: string;
   readonly name: string;
   readonly description?: string;
   readonly kind: 'normal' | 'skill' | 'intent';
   readonly themes?: readonly string[];
+  /** @label 卡牌图 */
+  readonly art?: TripCardArt;
   /** Omitted means usable in either row. Only student cards use this restriction. */
   readonly row?:TripCardRow;
   readonly target: TripTargetDef;
@@ -69,13 +81,15 @@ export interface TripCardDef {
   readonly skillIds?: readonly string[];
 }
 
-export interface TripItemDef { readonly id:string; readonly name:string; readonly description:string }
+export interface TripItemDef { readonly id:string; readonly name:string; readonly description:string; readonly iconPicId?:PicId }
 export interface TripItemStack { readonly id:string; readonly count:number }
 
 export interface TripSceneUnitDef {
   readonly id:string;
   readonly name:string;
   readonly description:string;
+  /** @label 场景头像 */
+  readonly portraitPicId?:PicId;
   readonly unit?:TripUnitDef;
   readonly cardIds?:readonly string[];
   readonly finds?:readonly TripItemStack[];
@@ -123,6 +137,6 @@ export interface FieldTripMapDef {
   readonly id:string;
   readonly name:string;
   readonly resumeVersion:number;
-  readonly entryInfo?:{readonly description?:string;readonly tips?:readonly string[]};
+  readonly entryInfo?:{readonly description?:string;readonly tips?:readonly string[];readonly coverPicId?:PicId};
   readonly fieldTrip:FieldTripDef;
 }

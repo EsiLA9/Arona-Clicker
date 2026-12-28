@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):area_office",
+      "src": "zip:images/art/icon/area_office.svg",
+      "label": "办公 / 资料楼",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

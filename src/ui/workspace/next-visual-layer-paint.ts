@@ -1,6 +1,8 @@
 import { applyRolePatch } from '../../engine/theme-next/scheme';
 import { resolvePaintColor } from '../../engine/theme-next/slots';
 import type { LayerColor,Scheme } from '../../engine/theme-next/types';
+import type {PicDef} from '../../data-services/contracts/pic';
+import {selectedPictureUrl} from '../components/shared/selected-picture';
 import type { UIContext } from '../runtime/context';
 import type { NextVisualStack } from '../components/world/next-visual-layers';
 import { layerStyles,paintImage } from '../presentation/next-render-plan';
@@ -13,6 +15,8 @@ export interface NextVisualLayerFrame {
   readonly kind:'solid'|'gradient'|'image';
   readonly picId?:string;
   readonly url?:string;
+  /** Theme-responsive source; geometry and compositing remain CSS-owned. */
+  readonly tintPic?:PicDef;
   readonly styles:Styles;
 }
 export interface NextVisualLayerPaint {
@@ -72,8 +76,9 @@ export function prepareNextVisualLayerPaint(ctx:UIContext,stack:NextVisualStack,
     if(paint.kind==='solid'&&resolved.size!=='cover'){
       styles['background-color']='transparent';styles['background-image']=paintImage(paint);
     }
+    const pic=paint.kind==='image'?ctx.game.pics.defOf?.(paint.picId):undefined;
     layers.push(Object.freeze({key,kind:paint.kind,styles:Object.freeze(styles),
-      ...(paint.kind==='image'?{picId:paint.picId,url:paint.url}:{})}));
+      ...(paint.kind==='image'?{picId:paint.picId,url:paint.url,...(pic?.tintable?{tintPic:pic}:{})}: {})}));
   }
   const hasPaint=layers.length>0,hasImage=layers.some(layer=>layer.kind==='image');
   const cleared=stack.cleared||stack.opacity===0;
@@ -101,7 +106,22 @@ function style(node:HTMLElement,fields:Styles,previous?:Styles):void{
   // canonical compiler output. Compare the stored authored value first.
   for(const [key,value] of Object.entries(fields))if(previous?.[key]!==value&&node.style.getPropertyValue(key)!==value)node.style.setProperty(key,value);
 }
-function decorate(node:HTMLElement,frame:NextVisualLayerFrame):void{
+function tintLayer(node:HTMLElement,frame:NextVisualLayerFrame,scope:HTMLElement):void{
+  if(!frame.tintPic||!frame.url)return;
+  const url=selectedPictureUrl(frame.tintPic,frame.url,scope);
+  // CSS background drawing keeps repeat, positioning, fit, blending and
+  // stacking intact. No additional image children or permanent painted assets.
+  const image=url?paintImage({kind:'image',url,picId:frame.picId!,fit:'cover',position:[.5,.5]}):frame.styles['background-image'];
+  if(node.style.backgroundImage!==image)node.style.backgroundImage=image;
+}
+export function refreshNextVisualLayerTint(slot:HTMLElement):void {
+  const group=ownedGroup(slot);
+  if(group)for(const child of group.children){
+    const node=child as HTMLElement,frame=appliedFrames.get(node);
+    if(frame?.tintPic)tintLayer(node,frame,slot);
+  }
+}
+function decorate(node:HTMLElement,frame:NextVisualLayerFrame,scope:HTMLElement):void{
   const previous=appliedFrames.get(node);
   if(node.dataset.nextManagedLayer!==frame.key)node.dataset.nextManagedLayer=frame.key;
   if(node.dataset.nextLayerKind!==frame.kind)node.dataset.nextLayerKind=frame.kind;
@@ -110,6 +130,8 @@ function decorate(node:HTMLElement,frame:NextVisualLayerFrame):void{
   if(frame.url!==undefined){if(node.dataset.nextLayerUrl!==frame.url)node.dataset.nextLayerUrl=frame.url;}
   else if(node.hasAttribute('data-next-layer-url'))delete node.dataset.nextLayerUrl;
   style(node,frame.styles,previous?.styles);
+  if(frame.tintPic&&(!previous?.tintPic||previous.url!==frame.url||previous.tintPic!==frame.tintPic))tintLayer(node,frame,scope);
+  if(previous?.tintPic&&!frame.tintPic)node.style.backgroundImage=frame.styles['background-image'];
   appliedFrames.set(node,frame);
 }
 /** Stable slot, stable compositing group, keyed inert members in bottom-first order.
@@ -134,7 +156,7 @@ export function applyNextVisualLayerPaint(slot:HTMLElement,plan?:NextVisualLayer
     for(const frame of plan.layers){
       const node=retained.get(frame.key)??slot.ownerDocument.createElement('span');
       retained.delete(frame.key);
-      decorate(node,frame);
+      decorate(node,frame,slot);
       // Moving an existing element preserves its identity. Already ordered
       // children aren't appended again, which would create needless mutations.
       if(node!==current)group.insertBefore(node,current);

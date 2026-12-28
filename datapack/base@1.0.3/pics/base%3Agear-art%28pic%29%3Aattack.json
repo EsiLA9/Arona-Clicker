@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:gear-art(pic):attack",
+      "src": "zip:images/art/gear-art/attack.svg",
+      "label": "攻击装备 · 槽位图",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

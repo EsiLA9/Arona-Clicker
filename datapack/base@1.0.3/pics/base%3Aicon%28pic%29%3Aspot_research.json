@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):spot_research",
+      "src": "zip:images/art/icon/spot_research.svg",
+      "label": "研发 / 电子终端",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

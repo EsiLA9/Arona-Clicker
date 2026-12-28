@@ -71,7 +71,12 @@
   position:relative;display:flex;flex:none;height:var(--card-art);overflow:hidden;
   width:100%;background:var(--trip-tint);color:var(--trip-accent);
 }
-.trip-card-art svg{display:block;width:100%;height:100%;min-width:0}
+/* Center Pic overlays the default artwork, with the same coordinates at every card size. */
+.trip-card-art-composition{display:block;position:relative;height:100%;max-width:100%;aspect-ratio:160/84;margin:auto;--trip-art-color:currentColor}
+.trip-card-art-composition>svg{display:block;width:100%;height:100%;min-width:0}
+.trip-card-center{position:absolute;top:11.9%;left:30%;width:40%;height:76.2%;display:grid;place-items:center}
+.trip-card-center-picture{display:block;width:100%;height:100%;min-width:0;object-fit:contain}
+
 .trip-card--skill .trip-card-art{background:#233f5d;color:var(--trip-glow)}
 .trip-card-face[data-stat]:not([data-stat=""]) .trip-card-art{
   color:var(--stat);background:

@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:map-node(pic):shop",
+      "src": "zip:images/art/map-node/shop.svg",
+      "label": "区域地图 · 商店",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

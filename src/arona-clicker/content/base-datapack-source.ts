@@ -1,3 +1,4 @@
+import {builtinPictureAssets} from './builtin-pictures';
 import {baseMapArtwork} from './base-map-artwork';
 import { usesManifestOrder, declarationKey } from '../../data-services/datapack/declarations';
 import { DATAPACK_LIST_FIELDS } from '../../data-services/datapack/fragment-parser';
@@ -116,4 +117,5 @@ export const baseDatapackExportAssets = [
   { sourceUrl: basePics[0].src, sourcePath: 'src/data/Hoshino.png', packagePath: 'images/Hoshino.png' },
   { sourceUrl: basePics[3].src, sourcePath: 'src/data/background-triangles.svg', packagePath: 'images/background-triangles.svg' },
   { sourceUrl: basePics[4].src, sourcePath: 'src/data/ba_triangles.svg', packagePath: 'images/ba_triangles.svg' },
+  ...builtinPictureAssets.map(a=>({sourceUrl:a.sourceUrl,sourceSvg:a.picture.svg,packagePath:a.packagePath})),
 ] as const;

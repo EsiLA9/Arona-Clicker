@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):area_campus",
+      "src": "zip:images/art/icon/area_campus.svg",
+      "label": "校园 / 教学楼",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

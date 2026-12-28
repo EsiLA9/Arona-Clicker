@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g data-fallback-sticker="" transform="translate(32 32) rotate(0) scale(.9) translate(-32 -32)" style="filter:drop-shadow(0 1px 0.7px var(--fallback-shadow,#29456155))"><g stroke="var(--fallback-outline,#ffffff)" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="m8 24 23-14 25 11-23 14Z" fill="var(--fallback-outline,#ffffff)"/>
+    <path d="m8 24 25 11v23L8 44Z" fill="var(--fallback-outline,#ffffff)"/><path d="m33 35 23-14v23L33 58Z" fill="var(--fallback-outline,#ffffff)"/>
+    <path d="m15 25 16-9 17 7-16 10Z" fill="var(--fallback-outline,#ffffff)"/><path d="m37 36 14-9v15l-14 9Z" fill="var(--fallback-outline,#ffffff)"/>
+    <path d="m12 30 16 8v9l-16-8Z" fill="var(--fallback-outline,#ffffff)"/><path d="m16 36 8 4" stroke="var(--fallback-outline,#ffffff)" stroke-width="6.6"/>
+    <path d="m41 39 6-4v6l-6 4Z" fill="var(--fallback-outline,#ffffff)"/><circle cx="51" cy="9" r="3" fill="var(--fallback-outline,#ffffff)" stroke="var(--fallback-outline,#ffffff)"/></g><g stroke="var(--fallback-ink,#294561)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="m8 24 23-14 25 11-23 14Z" fill="var(--fallback-accent,#46bcf3)"/>
+    <path d="m8 24 25 11v23L8 44Z" fill="var(--fallback-tint,#bdeaff)"/><path d="m33 35 23-14v23L33 58Z" fill="var(--fallback-face,#fff)"/>
+    <path d="m15 25 16-9 17 7-16 10Z" fill="var(--fallback-face,#fff)"/><path d="m37 36 14-9v15l-14 9Z" fill="var(--fallback-depth,#209dc9)"/>
+    <path d="m12 30 16 8v9l-16-8Z" fill="var(--fallback-accent,#46bcf3)"/><path d="m16 36 8 4" stroke="var(--fallback-face,#fff)" stroke-width="2.6"/>
+    <path d="m41 39 6-4v6l-6 4Z" fill="var(--fallback-spark,#ffe83f)"/><circle cx="51" cy="9" r="3" fill="var(--fallback-spark,#ffe83f)" stroke="none"/></g></g></svg>

@@ -181,7 +181,7 @@
   position:relative;isolation:isolate;display:grid;place-items:center;
   width:36px;height:36px;overflow:hidden;border-radius:5px;
 }
-.next-area-page .next-area-entity-icon svg {width:100%;height:100%}
+.next-area-page .next-area-entity-icon :is(svg,.next-entity-fallback-art) {width:100%;height:100%}
 .next-area-page .next-area-place-lock {position:absolute;left:30px;bottom:7px;display:grid;place-items:center;padding:1px;border-radius:5px;background:var(--game-paper);color:var(--game-paper-ink);pointer-events:none}
 .next-area-page .next-area-place-lock svg {width:13px;height:13px}
 .next-area-page .next-area-place:has(.next-area-entity-icon){padding-block:6px}
@@ -321,7 +321,7 @@
   background:radial-gradient(ellipse,color-mix(in srgb,var(--game-primary) 13%,transparent),transparent 76%);
   color:var(--game-title);overflow:hidden;
 }
-.next-area-page .next-area-facility-symbol svg{width:100%;height:100%;max-width:56px;max-height:49px}
+.next-area-page .next-area-facility-symbol :is(svg,.next-entity-fallback-art){width:100%;height:100%;max-width:56px;max-height:49px}
 .next-area-page .next-area-facility-facts{min-width:0;flex:1;display:grid;gap:3px}
 .next-area-page .next-area-facility-title{display:flex;align-items:baseline;gap:7px;min-width:0;color:var(--game-title);font-size:15px;line-height:1.28;flex-wrap:wrap}
 .next-area-page .next-area-facility-title strong{min-width:0;overflow-wrap:anywhere;font-weight:700}
@@ -577,7 +577,7 @@
 /* Type artwork is a neutral fallback, not an authored layer. A ready Picture
    wins, and a deliberate clear stays clear. Color-only paint or a failed
    Picture may still provide the backing for the same fallback geometry. */
-.next-area-page [data-next-typed-fallback] {
+.next-area-page :is([data-next-typed-fallback],[data-next-image-part]) {
   /* Like a paper sticker: the pale face and darker theme-hued inner contour
      stay legible on both paper and a dark banner. The primary still follows
      the current entity's color group rather than forcing a universal blue. */
@@ -648,10 +648,10 @@
 .next-area-page .next-area-spot-art{isolation:isolate;position:relative;overflow:hidden;display:grid;place-items:center;width:100%;height:128px;background:color-mix(in srgb,var(--game-primary) 10%,var(--game-paper));color:var(--game-primary);pointer-events:none}
 .next-area-page .next-area-spot-art [data-next-image-placeholder]{display:grid;place-items:center;width:100%;height:100%}
 .next-area-page .next-area-spot-art[data-next-image-ready] [data-next-image-placeholder]{display:none}
-.next-area-page .next-area-spot-art svg{width:68%;height:85%;max-height:112px}
+.next-area-page .next-area-spot-art :is(svg,.next-entity-fallback-art){width:68%;height:85%;max-height:112px}
 .next-area-page .next-area-gallery-open .next-area-spot-art{width:62px;height:58px;flex:none;border-radius:6px;background:color-mix(in srgb,var(--game-primary) 5%,var(--game-surface))}
 .next-area-page .next-area-gallery-card.is-major .next-area-gallery-open .next-area-spot-art{width:80px;height:68px}
-.next-area-page .next-area-gallery-open .next-area-spot-art svg{width:90%;height:90%}
+.next-area-page .next-area-gallery-open .next-area-spot-art :is(svg,.next-entity-fallback-art){width:90%;height:90%}
 .next-area-page .next-area-gallery-copy{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
 .next-area-page .next-area-gallery-title{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-size:15px}
 .next-area-page .next-area-gallery-title strong{min-width:0;overflow-wrap:anywhere}
@@ -669,7 +669,7 @@
   color:var(--game-surface-ink)
 }
 .next-area-page .next-area-inspector-head .next-area-spot-art {width:100%;height:105px;border-radius:7px;background:color-mix(in srgb,var(--game-primary) 9%,var(--game-surface))}
-.next-area-page .next-area-inspector-head .next-area-spot-art svg {width:90%;height:90%}
+.next-area-page .next-area-inspector-head .next-area-spot-art :is(svg,.next-entity-fallback-art) {width:90%;height:90%}
 .next-area-page .next-area-detail-heading>small {font-size:12px;font-weight:700;color:var(--game-surface-muted)}
 .next-area-page .next-area-detail-name {display:flex;align-items:baseline;gap:9px;flex-wrap:wrap}
 .next-area-page .next-area-detail-name h2 {min-width:0;font-size:clamp(21px,2vw,28px);margin:3px 0 4px;line-height:1.2;color:var(--game-title)}
@@ -754,6 +754,7 @@
 /* Communications share the Play shell, with their own quiet warm identity. */
 .next-area-page .next-contact-hero{position:relative;isolation:isolate;min-height:145px;display:flex;align-items:flex-end;padding:18px;background:linear-gradient(125deg,#f9d5e8,#f6bcd7);color:#653451;overflow:hidden}
 .next-area-page .next-contact-hero-art{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.next-area-page img.next-contact-hero-art{object-fit:cover;object-position:right center}
 .next-area-page .next-contact-hero h2{font-size:27px;letter-spacing:.03em;line-height:1.2}
 .next-area-page .next-contact-hero small{font-size:12px;font-weight:650;color:#865373}
 .next-area-page .next-contact-hero .next-area-small{--game-accent:#fff4f9;--game-accent-ink:#653451;--game-active:#f7aaca;--game-active-ink:#62314e}
@@ -858,3 +859,6 @@
 .next-area-page .next-area-appearances :is(.entity-presentation-heading,.entity-presentation-heading small,.entity-presentation-description,.entity-presentation-runtime-note){
   color:var(--game-paper-muted)
 }
+
+/* A replacement Pic uses the same bounds as the stock vector. */
+.next-area-page img.next-entity-fallback-art {object-fit:contain}

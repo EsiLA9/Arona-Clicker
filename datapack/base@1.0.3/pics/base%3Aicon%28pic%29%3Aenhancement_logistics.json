@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):enhancement_logistics",
+      "src": "zip:images/art/icon/enhancement_logistics.svg",
+      "label": "后勤 / 移动效率",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

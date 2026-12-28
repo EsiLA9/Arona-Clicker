@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):enhancement_efficiency",
+      "src": "zip:images/art/icon/enhancement_efficiency.svg",
+      "label": "效率 / 产能提升",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

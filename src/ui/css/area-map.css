@@ -8,14 +8,15 @@
 [data-area-map-edges] line { vector-effect: non-scaling-stroke; }
 .area-map-node { color: var(--ink-on-panel); cursor: pointer; outline: none; }
 .area-map-node__ring { fill:none; stroke-linecap:round; opacity:.56 }
-.area-map-node__point { fill:var(--panel); stroke:var(--cyan); stroke-width:1.7 }
-.area-map-node[data-current="true"] .area-map-node__point { fill:var(--cyan); stroke:var(--ink-on-panel) }
+.area-map-node { --map-node-fill:var(--panel); --map-node-stroke:var(--cyan) }
+.area-map-node__point { fill:var(--map-node-fill); stroke:var(--map-node-stroke); stroke-width:1.7 }
+.area-map-node[data-current="true"] { --map-node-fill:var(--cyan); --map-node-stroke:var(--ink-on-panel) }
 .area-map-node__focus { fill:none; stroke:var(--cyan); stroke-width:2; opacity:0; transition:opacity .14s }
 .area-map-node[data-current="true"] .area-map-node__focus { opacity:.55 }
 .area-map-node:is([aria-pressed="true"],:focus-visible,:hover) .area-map-node__focus { opacity:1; stroke-width:3 }
-.area-map-node[data-available="false"] image { opacity:.65 }
+.area-map-node[data-available="false"] :is(image,.area-map-node__picture) { opacity:.65 }
 .area-map-node__name { fill: currentColor; font: 15px var(--font-ui, sans-serif); paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
-.area-map-node[data-available="false"] .area-map-node__point { stroke: var(--muted-on-panel); }
+.area-map-node[data-available="false"] { --map-node-stroke:var(--muted-on-panel) }
 .area-map-node[data-available="false"] .area-map-node__name { opacity: .65; }
 [data-area-map-empty] { fill: var(--muted-on-panel); font-size: 18px; }
 [data-area-map-empty][hidden] { display: none; }

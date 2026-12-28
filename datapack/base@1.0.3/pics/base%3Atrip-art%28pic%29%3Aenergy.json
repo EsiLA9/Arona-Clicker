@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:trip-art(pic):energy",
+      "src": "zip:images/art/trip-art/energy.svg",
+      "label": "行动牌 · 技力",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

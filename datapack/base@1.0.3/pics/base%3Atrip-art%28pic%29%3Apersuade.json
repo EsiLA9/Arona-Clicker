@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:trip-art(pic):persuade",
+      "src": "zip:images/art/trip-art/persuade.svg",
+      "label": "行动牌 · 交涉",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

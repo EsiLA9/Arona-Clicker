@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:item-art(pic):resourcecoins",
+      "src": "zip:images/art/item-art/resourcecoins.svg",
+      "label": "资源 · 通用货币",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

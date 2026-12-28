@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g data-fallback-sticker="" transform="translate(32 32) rotate(0) scale(.9) translate(-32 -32)" style="filter:drop-shadow(0 1px 0.7px var(--fallback-shadow,#29456155))"><g stroke="var(--fallback-outline,#ffffff)" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="m6 47 24 11 29-10-22-9Z" fill="var(--fallback-outline,#ffffff)"/>
+    <path d="m14 20 19 7v24L14 43Z" fill="var(--fallback-outline,#ffffff)"/><path d="m33 27 24-9v25l-24 8Z" fill="var(--fallback-outline,#ffffff)"/>
+    <path d="m14 20 24-9 19 7-24 9Z" fill="var(--fallback-outline,#ffffff)"/>
+    <path d="m17 10 19 7v31l-19-7Z" fill="var(--fallback-outline,#ffffff)"/><path d="m36 17 11-5v31l-11 5Z" fill="var(--fallback-outline,#ffffff)"/><path d="m17 10 11-5 19 7-11 5Z" fill="var(--fallback-outline,#ffffff)"/>
+    <path d="m21 19 11 4v5l-11-4Zm0 11 11 4v5l-11-4Zm20-9 3-1v8l-3 1Zm0 12 3-1v7l-3 1Z" fill="var(--fallback-outline,#ffffff)"/>
+    <path d="m48 35 5-2v10l-5 2Z" fill="var(--fallback-outline,#ffffff)"/><path d="m8 42 7-3 7 3-7 3Z" fill="var(--fallback-outline,#ffffff)"/><path d="m8 42 7 3v9l-7-3m7-6 7-3v9l-7 3" fill="var(--fallback-outline,#ffffff)"/></g><g stroke="var(--fallback-ink,#294561)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="m6 47 24 11 29-10-22-9Z" fill="var(--fallback-tint,#bdeaff)"/>
+    <path d="m14 20 19 7v24L14 43Z" fill="var(--fallback-tint,#bdeaff)"/><path d="m33 27 24-9v25l-24 8Z" fill="var(--fallback-face,#fff)"/>
+    <path d="m14 20 24-9 19 7-24 9Z" fill="var(--fallback-accent,#46bcf3)"/>
+    <path d="m17 10 19 7v31l-19-7Z" fill="var(--fallback-tint,#bdeaff)"/><path d="m36 17 11-5v31l-11 5Z" fill="var(--fallback-face,#fff)"/><path d="m17 10 11-5 19 7-11 5Z" fill="var(--fallback-depth,#209dc9)"/>
+    <path d="m21 19 11 4v5l-11-4Zm0 11 11 4v5l-11-4Zm20-9 3-1v8l-3 1Zm0 12 3-1v7l-3 1Z" fill="var(--fallback-accent,#46bcf3)"/>
+    <path d="m48 35 5-2v10l-5 2Z" fill="var(--fallback-accent,#46bcf3)"/><path d="m8 42 7-3 7 3-7 3Z" fill="var(--fallback-spark,#ffe83f)"/><path d="m8 42 7 3v9l-7-3m7-6 7-3v9l-7 3" fill="var(--fallback-face,#fff)"/></g></g></svg>

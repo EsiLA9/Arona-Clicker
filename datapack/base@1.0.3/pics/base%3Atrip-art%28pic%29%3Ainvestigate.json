@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:trip-art(pic):investigate",
+      "src": "zip:images/art/trip-art/investigate.svg",
+      "label": "行动牌 · 调查",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

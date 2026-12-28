@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g data-fallback-sticker="" transform="translate(32 32) rotate(0) scale(.9) translate(-32 -32)" style="filter:drop-shadow(0 1px 0.7px var(--fallback-shadow,#29456155))"><g stroke="var(--fallback-outline,#ffffff)" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="m5 46 25 10 29-10-24-9Z" fill="var(--fallback-outline,#ffffff)"/>
+    <path d="m9 23 21 8v20L9 42Z" fill="var(--fallback-outline,#ffffff)"/><path d="m30 31 25-8v20L30 51Z" fill="var(--fallback-outline,#ffffff)"/>
+    <path d="m8 23 25-11 24 11-27 10Z" fill="var(--fallback-outline,#ffffff)"/><path d="m8 23 22 10 27-10v4L30 37 8 27Z" fill="var(--fallback-outline,#ffffff)"/>
+    <path d="m26 22 1-12 10-7 11 7v12l-11 5Z" fill="var(--fallback-outline,#ffffff)"/><path d="m37 3 11 7v12l-11 5V14Z" fill="var(--fallback-outline,#ffffff)"/>
+    <path d="M37 3V1m0 1 9 2-3 4-6-2" fill="var(--fallback-outline,#ffffff)"/><circle cx="35" cy="15" r="4" fill="var(--fallback-outline,#ffffff)"/><path d="M35 12.5V15l2 1" fill="none"/>
+    <path d="m13 32 11 4v6l-11-4Zm31 0 7-2v7l-7 2Z" fill="var(--fallback-outline,#ffffff)"/><path d="M33 49V39l8-2v10" fill="var(--fallback-outline,#ffffff)"/>
+    <path d="M32 51l10-3m-14 7 15-5" fill="none"/></g><g stroke="var(--fallback-ink,#294561)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="m5 46 25 10 29-10-24-9Z" fill="var(--fallback-tint,#bdeaff)"/>
+    <path d="m9 23 21 8v20L9 42Z" fill="var(--fallback-tint,#bdeaff)"/><path d="m30 31 25-8v20L30 51Z" fill="var(--fallback-face,#fff)"/>
+    <path d="m8 23 25-11 24 11-27 10Z" fill="var(--fallback-accent,#46bcf3)"/><path d="m8 23 22 10 27-10v4L30 37 8 27Z" fill="var(--fallback-depth,#209dc9)"/>
+    <path d="m26 22 1-12 10-7 11 7v12l-11 5Z" fill="var(--fallback-face,#fff)"/><path d="m37 3 11 7v12l-11 5V14Z" fill="var(--fallback-tint,#bdeaff)"/>
+    <path d="M37 3V1m0 1 9 2-3 4-6-2" fill="var(--fallback-spark,#ffe83f)"/><circle cx="35" cy="15" r="4" fill="var(--fallback-tint,#bdeaff)"/><path d="M35 12.5V15l2 1" fill="none"/>
+    <path d="m13 32 11 4v6l-11-4Zm31 0 7-2v7l-7 2Z" fill="var(--fallback-accent,#46bcf3)"/><path d="M33 49V39l8-2v10" fill="var(--fallback-accent,#46bcf3)"/>
+    <path d="M32 51l10-3m-14 7 15-5" fill="none"/></g></g></svg>

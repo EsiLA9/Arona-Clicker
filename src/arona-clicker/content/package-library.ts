@@ -1,3 +1,4 @@
+import {builtinAssetForSource} from './builtin-pictures';
 import { declarationOrder } from '../../data-services/datapack/declarations';
 import { parsePackManifest } from '../../data-services/datapack/manifest';
 import { PackageLibrary } from '../../data-services/datapack/package-library';
@@ -22,6 +23,15 @@ export function createProductPackageLibrary(store?: PackSnapshotStore, onPersist
 function createBundledBasePack(localBase?: Datapack): StoredPack {
   // Same detached JSON and declaration order used by the Base export script.
   const datapack:Datapack = localBase ? JSON.parse(JSON.stringify({...localBase,modName:'base'})) : defaultDatapack;
+  // Compiled source can travel alone. A library record (and its author files)
+  // stores each embedded vector as a normal physical asset, just like an import.
+  const images=new Map<string,string>();
+  const pics=datapack.pics?.map(pic=>{
+    const asset=builtinAssetForSource(pic.src);
+    if(!asset)return pic;
+    images.set(asset.packagePath,asset.sourceUrl);
+    return {...pic,src:'zip:'+asset.packagePath};
+  });
   const manifest = parsePackManifest(localBase
     ? {...bundledBaseManifest,name:datapack.name,version:datapack.version,order:declarationOrder(datapack)}
     : bundledBaseManifest);
@@ -29,8 +39,8 @@ function createBundledBasePack(localBase?: Datapack): StoredPack {
   return {
     id,
     manifest,
-    datapack,
-    images: [],
+    datapack: pics?{...datapack,pics}:datapack,
+    images: [...images].map(([path,url])=>({path,url})),
     sourceKind: 'bundle',
     importedAt: 0,
   };

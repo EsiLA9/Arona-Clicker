@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:map-node(pic):pin",
+      "src": "zip:images/art/map-node/pin.svg",
+      "label": "区域地图 · 地点",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

@@ -19,7 +19,7 @@ export type { Datapack } from './contracts/datapack';
 export type { AreaMapId, AreaMapNodeId, AreaMapDef, AreaMapNodeDef, AreaMapNodeAction, AreaMapEdgeDef } from './contracts/area-map';
 export type {
   FieldTripMapDef, FieldTripDef, TripLocationDef, TripSceneDef, TripSceneUnitDef,
-  TripUnitDef, TripUnitKind, TripGoal, TripOutcome, TripCardDef, TripTargetDef,
+  TripUnitDef, TripUnitKind, TripGoal, TripOutcome, TripCardDef, TripTargetDef, TripCardArt, TripCardArtType,
   TripActionDef, TripEffectKind, TripBuffKind, TripItemDef, TripItemStack, TripFinish,
 } from './contracts/field-trip';
 export type { TagRef } from '../engine/core/tag';

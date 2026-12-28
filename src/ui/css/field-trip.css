@@ -42,7 +42,8 @@
 .trip-actor--opponent .trip-actor-body {flex-direction:row-reverse;background:linear-gradient(245deg,var(--game-paper) 66%,var(--game-canvas))}
 .trip-face {display:grid;place-items:center;flex:none;width:clamp(38px,3.3vw,58px);aspect-ratio:1;overflow:hidden;border-radius:50%;background:var(--game-canvas);color:var(--game-accent)}
 .trip-face img,.trip-face .trip-illustration {display:block;width:100%;height:100%;object-fit:cover}
-.trip-face .trip-icon {width:68%;height:68%}
+.trip-face .trip-icon {width:68%;height:68%;object-fit:contain}
+.trip-face{--trip-art-color:currentColor}
 .trip-actor-main {flex:1;min-width:0}
 .trip-actor-name {display:flex;align-items:center;gap:4px;line-height:1.25}
 .trip-actor-name strong {font-size:15px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -104,7 +105,7 @@
 .trip-item-popup .trip-empty {min-width:165px;text-align:center}
 .trip-item {position:relative;display:flex;flex-direction:column;gap:4px;width:142px;padding:0 0 8px;overflow:hidden;background:var(--game-paper);border:2px solid var(--trip-line);border-radius:7px}
 .trip-item-art {display:grid;place-items:center;height:76px;background:linear-gradient(142deg,var(--game-canvas),var(--game-paper))}
-.trip-item-art svg {width:66px;height:66px}
+.trip-item-art .trip-illustration {width:66px;height:66px;object-fit:contain}
 .trip-item b {position:absolute;right:5px;top:5px;background:var(--trip-navy);color:white;border-radius:4px;padding:2px 5px;font:750 12px/1.2 system-ui}
 .trip-item strong,.trip-item small {padding:0 9px}
 .trip-item small,.trip-swap-popup>p,.trip-empty {font-size:12px;line-height:1.5;color:var(--game-paper-muted)}

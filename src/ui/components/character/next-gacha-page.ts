@@ -115,7 +115,7 @@ function renderLeft(ctx:UIContext,v:Projection):string{
   const e=ctx.escapeHtml,cover=heroStack(ctx,v);
   const fallback=v.active&&v.spot?spotFallback(v.spot,ctx.world.effectiveSpotTags(v.spot.id,ctx.game.state.spotTagOverrides)):'spot:recruitment';
   return `<div class="next-gacha-left-content" data-ui-key="gacha-left" data-next-motion-clip="gacha-left-scroll"><div class="next-gacha-hero"${v.active&&v.spot?` data-next-visual-owner-kind="spot" data-next-visual-owner-id="${e(v.spot.id)}" data-next-visual-owner-host="card"`:''}>
-    <span class="next-gacha-cover next-area-image-slot" data-next-typed-fallback${cover?` data-next-image-part="gacha-cover" data-next-image-entity="${e(cover.entity.kind+':'+cover.entity.id)}" data-next-image-fallback="${fallback}"`:''}>${renderFallbackArt(fallback,'banner')}</span>
+    <span class="next-gacha-cover next-area-image-slot" data-next-typed-fallback${cover?` data-next-image-part="gacha-cover" data-next-image-entity="${e(cover.entity.kind+':'+cover.entity.id)}" data-next-image-fallback="${fallback}"`:''}>${renderFallbackArt(fallback,'banner',cover?undefined:ctx.game.pics)}</span>
     <div class="next-gacha-hero-copy">${titleIcon}<small>${v.spot?'抽取点':'全局招募'}</small><h2>${e(v.title)}</h2>${v.area?'<p>'+e(v.area.name)+'</p>':''}</div></div>
     ${v.w.spotId?`<div class="next-gacha-switch"><button type="button" class="next-area-small" data-next-gacha-scope="own" aria-pressed="${v.w.scope==='own'}"><span>专有 · ${v.own.length}</span></button><button type="button" class="next-area-small" data-next-gacha-scope="global" aria-pressed="${v.w.scope==='global'}"><span>通用 · ${v.all.length}</span></button></div>`:''}
     <div class="next-gacha-pools">${v.pools.map(row=>{

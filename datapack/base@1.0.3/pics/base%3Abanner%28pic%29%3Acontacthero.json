@@ -1,0 +1,10 @@
+{
+  "pics": [
+    {
+      "id": "base:banner(pic):contacthero",
+      "src": "zip:images/art/banner/contacthero.svg",
+      "label": "通讯录 · 信函",
+      "role": "banner"
+    }
+  ]
+}

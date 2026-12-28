@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:trip-prop(pic):pin",
+      "src": "zip:images/art/trip-prop/pin.svg",
+      "label": "调查 · 地点",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

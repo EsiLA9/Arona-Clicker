@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):enhancement_medical",
+      "src": "zip:images/art/icon/enhancement_medical.svg",
+      "label": "医疗 / 恢复",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

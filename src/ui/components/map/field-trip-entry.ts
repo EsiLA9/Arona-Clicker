@@ -3,7 +3,8 @@ import type {FieldTripRun,FieldTripSeat} from '../../../arona-clicker/contracts/
 import type {UIContext} from '../../runtime/context';
 import type {PanelState} from '../../workspace/panel-state';
 import {renderNextGameHud} from '../shared/next-game-hud';
-import {tripIcon,tripActorArt} from './field-trip-illustrations';
+import {tripNotebookPicId} from '../../../arona-clicker/content/field-trip-pics';
+import {tripIcon,tripActorArt,tripPicture} from './field-trip-illustrations';
 type PartySeat = ReturnType<UIContext['game']['mapRun']['getFieldTripParty']>[number];
 const button = (text:string, attrs:string, main=false, disabled=false)=>`<button type="button" class="trip-button${main?' trip-primary':''}" ${attrs}${disabled?' disabled':''}><span>${text}</span></button>`;
 
@@ -20,19 +21,9 @@ export function tripRearSelection(state:PanelState,mapId:string,ids:readonly str
   const draft=state.fieldTripPartySelection;
   return draft?.mapId===mapId&&draft.rearIds?draft.rearIds.filter(id=>ids.includes(id)):ids.slice(1);
 }
-function face(ctx:UIContext,member:FieldTripSeat,mapId:string){
-  return `<span class="trip-face">${member.portrait?`<img src="${ctx.escapeHtml(member.portrait)}" alt="">`:tripActorArt('student',member.characterId,mapId)}</span>`;
+function face(ctx:UIContext,member:FieldTripSeat){
+  return `<span class="trip-face">${member.portrait?`<img src="${ctx.escapeHtml(member.portrait)}" alt="">`:tripActorArt(ctx,'student',member.characterId)}</span>`;
 }
-/** A generic expedition notebook, not a navigable map. Actual places and objectives come from the pack. */
-const notebook=`<svg viewBox="0 0 230 140" aria-hidden="true" class="trip-notebook">
-  <g fill="none" stroke="#b1f1ff" opacity=".36"><circle cx="158" cy="78" r="65"/><circle cx="158" cy="78" r="55" stroke-dasharray="3 7"/></g>
-  <g transform="rotate(-12 106 70)"><rect x="57" y="18" width="98" height="110" rx="7" fill="#203f61"/><rect x="53" y="12" width="98" height="111" rx="6" fill="#f4faff"/>
-  <path d="M62 17v101" stroke="#b7dce8" stroke-width="2"/><rect x="79" y="7" width="44" height="13" rx="5" fill="#ffdd58"/>
-  <path d="M73 36h59m-59 8h37" stroke="#347797" stroke-width="4"/>
-  <g fill="none" stroke="#7aa6ba" stroke-width="2"><rect x="73" y="58" width="10" height="10" rx="2"/><rect x="73" y="75" width="10" height="10" rx="2"/><path d="M91 63h39M91 80h27M73 101h48"/></g>
-  <path d="m73 61 4 4 8-11" fill="none" stroke="#1aabb6" stroke-width="3"/></g>
-  <g transform="rotate(26 145 80)"><rect x="141" y="38" width="9" height="69" rx="2" fill="#ffda52"/><path d="m141 106 4.5 12 4.5-12" fill="#f8e5bf"/><path d="m144 114 1.5 4 1.5-4" fill="#24405a"/></g>
-</svg>`;
 function sheetHeader(title:string,kicker:string){
   return `<header class="trip-bar trip-sheet-head"><strong>${title}</strong><small>${kicker}</small></header>`;
 }
@@ -50,19 +41,19 @@ export function renderFieldTripEntry(ctx:UIContext,state:PanelState,mapId:string
     const occupants=members.filter(p=>rear.includes(p.characterId)===back);
     const label=back?'后排':'前排',to=back?'前排':'后排';
     return `<section class="trip-formation-row" data-trip-row="${back?'back':'front'}"><h3>${label}<small>${occupants.length} 人</small></h3>
-      ${occupants.map(p=>`<div class="trip-formation-member" data-map-region-key="assigned:${e(p.characterId)}">${face(ctx,p,mapId)}<strong>${e(p.name)}</strong>${locked?'':`<button type="button" class="trip-rank-switch" data-trip-row-toggle="${e(p.characterId)}" aria-label="将${e(p.name)}移至${to}">移至${to}</button>`}</div>`).join('')||'<p class="trip-vacancy">暂无队员</p>'}</section>`;
+      ${occupants.map(p=>`<div class="trip-formation-member" data-map-region-key="assigned:${e(p.characterId)}">${face(ctx,p)}<strong>${e(p.name)}</strong>${locked?'':`<button type="button" class="trip-rank-switch" data-trip-row-toggle="${e(p.characterId)}" aria-label="将${e(p.name)}移至${to}">移至${to}</button>`}</div>`).join('')||'<p class="trip-vacancy">暂无队员</p>'}</section>`;
   };
   const roster=party.map(p=>{
     const picked=ids.includes(p.characterId);
     return `<button type="button" class="trip-seat" data-trip-select="${e(p.characterId)}" data-map-region-key="seat:${e(p.characterId)}" aria-pressed="${picked}" aria-label="${e(p.name)} · ${picked?'已编入':'未编入'}"${locked||!picked&&ids.length>=3?' disabled':''}>
-      <span class="trip-seat-photo">${face(ctx,p,mapId)}<i aria-hidden="true">${picked?'✓':'+'}</i></span>
+      <span class="trip-seat-photo">${face(ctx,p)}<i aria-hidden="true">${picked?'✓':'+'}</i></span>
       <strong>${e(p.name)}</strong><small>${p.level!==undefined?'Lv. '+p.level+' · ':''}${picked?(rear.includes(p.characterId)?'后排':'前排'):'待编入'}</small></button>`;
   }).join('');
   return `<main class="next-area-page trip-page trip-entry" data-field-trip-entry data-trip-map-id="${e(mapId)}">
     ${renderNextGameHud(name,{back:{label:'返回设施',attrs:'data-map-entry-leave data-next-wave-navigation'},minimal:true})}
     <div class="next-area-layout trip-layout trip-briefing-layout" aria-label="调查出发准备">
       <aside class="next-area-column trip-dossier" aria-label="调查介绍">${sheetHeader('行动简报','BRIEFING')}
-        ${renderOverlayScrollbar(`<div class="trip-briefing-scroll overlay-scrollbar__viewport overlay-scrollbar__fill"><div class="trip-mission-cover">${notebook}<h2>${e(name)}</h2></div>
+        ${renderOverlayScrollbar(`<div class="trip-briefing-scroll overlay-scrollbar__viewport overlay-scrollbar__fill"><div class="trip-mission-cover">${tripPicture(ctx,briefing?.coverPicId,tripNotebookPicId,'trip-notebook')}<h2>${e(name)}</h2></div>
         <div class="trip-mission-copy" data-trip-entry-info><p>${e(briefing?.description??'挑选学生，一起前往调查。')}</p>
         ${start?`<h3>首站目标</h3><p>${e(start.name)} · ${e(start.objective)}</p>`:''}
         ${locs.length?`<h3>调查区域</h3><p>${locs.map(l=>e(l.name)).join(' / ')}</p>`:''}

@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):enhancement_unlock",
+      "src": "zip:images/art/icon/enhancement_unlock.svg",
+      "label": "解锁 / 新能力",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

@@ -1,16 +1,18 @@
+import {itemCrate} from '../../../arona-clicker/content/other-pics';
+import {renderCatalogPicture} from '../shared/catalog-picture';
 import type { UIContext } from '../../runtime/context';
 import type { ItemDef } from '../../../data-services/contracts/item';
 import { isDirectUrl,isPicRef } from '../../../data-services/contracts/pic';
 import { buildNextItemIconStack } from '../world/next-visual-layers';
 
-const fallback='<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 14l16-8 16 8v20l-16 8-16-8zM8 14l16 8 16-8M24 22v20M16 10l16 8"/></svg>';
+
 
 /** Reusable artwork slot, not an inventory or shop policy. A missing asset
  * cannot expose an undeclared source; text/symbol icons remain ordinary UI. */
 export function renderNextItemArt(ctx:UIContext,item:ItemDef|undefined,part:string):string {
   const e=ctx.escapeHtml,icon=item?.icon;
   const stack=item&&buildNextItemIconStack(ctx,item.id,part);
-  const symbol=icon&&!isDirectUrl(icon)&&!isPicRef(icon)&&icon.length<16?e(icon):fallback;
+  const symbol=icon&&!isDirectUrl(icon)&&!isPicRef(icon)&&icon.length<16?e(icon):renderCatalogPicture(ctx,itemCrate,'class="next-item-fallback-art" aria-hidden="true"');
   return '<span class="next-item-art next-area-image-slot"'+(stack?' data-next-image-part="'+e(part)+'" data-next-image-entity="item:'+e(item!.id)+'" data-next-image-fallback="item"':'')+'><span data-next-image-placeholder>'+symbol+'</span></span>';
 }
 

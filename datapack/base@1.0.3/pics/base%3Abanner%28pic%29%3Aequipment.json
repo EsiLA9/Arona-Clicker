@@ -1,0 +1,10 @@
+{
+  "pics": [
+    {
+      "id": "base:banner(pic):equipment",
+      "src": "zip:images/art/banner/equipment.svg",
+      "label": "装备 · 工具箱",
+      "role": "banner"
+    }
+  ]
+}

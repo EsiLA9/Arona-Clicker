@@ -126,3 +126,15 @@ it('does not let a replacement at an old path receive input from a relocated dec
   expect(JSON.parse(workingFileText(copies.get('edit')!, firstFile)).items[0].id).toBe('other');
   expect(JSON.parse(workingFileText(copies.get('edit')!, nextFile)).items[0]).toEqual(value);
 });
+
+it('saves the theme-color mark on a picture which previously omitted it',async()=>{
+  const copies=new PackWorkingCopies();
+  const value={id:'demo:icon(pic):book',label:'书',src:'zip:images/book.svg'};
+  const file={path:'book.json',content:JSON.stringify({pics:[value]})};
+  await copies.restore({loadWorkingCopies:async()=>[{baseline:[file],originalId:'base',recordId:'edit',source:'generated',revision:1,changes:{}}],saveWorkingCopy:async()=>{}});
+  const row={revision:1,record:'edit',source:'base',table:'pics' as const,key:value.id,label:value.label,path:file.path,value};
+  const draft=documentSeed(row).state.tool as EntityDraft;
+  setEntityInput(draft,row,'tintable','true',copies.get('edit')!);
+  const copy=saveEntity(copies,draft);
+  expect(JSON.parse(workingFileText(copy,file))).toEqual({pics:[{...value,tintable:true}]});
+});

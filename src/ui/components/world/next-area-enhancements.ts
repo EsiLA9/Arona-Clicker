@@ -96,7 +96,7 @@ function renderRow(ctx:UIContext,state:AreaEnhancementState,id:string,stack:Next
   const fallback=enhancementFallback(known?{...def,name}:undefined,packs);
   return `<article class="next-area-facility next-area-enh-row${selected?' is-selected':''}" data-ui-key="enh:${e(id)}" data-next-motion-piece="ledger-enh:${e(id)}" data-next-motion-retain data-next-enhancement-row="${e(id)}" data-next-card-select ${known?`data-next-visual-owner-kind="enhancement" data-next-visual-owner-id="${e(id)}" data-next-visual-owner-host="card"`:''}>
     <button type="button" class="next-area-facility-head next-area-enh-head" data-next-enhancement-open="${e(id)}" aria-pressed="${selected}"${allowed?'':' disabled'}>
-      ${renderFallbackIconSlot(fallback,'next-area-facility-symbol next-area-entity-icon',known&&stack?{part:'enhancement:'+e(id),entity:'enhancement:'+e(id)}:undefined)}
+      ${renderFallbackIconSlot(fallback,'next-area-facility-symbol next-area-entity-icon',known&&stack?{part:'enhancement:'+e(id),entity:'enhancement:'+e(id)}:undefined,ctx.game.pics)}
       <span class="next-area-facility-facts">
         <span class="next-area-facility-title"><strong>${e(name)}</strong><b>${e(status)}</b></span>
         <small class="next-area-facility-output">${e(effect||description||(reveal.utilityKnown?'效果详见详情':'信息未揭示'))}</small>
@@ -118,7 +118,7 @@ export function renderNextEnhancementInspector(ctx:UIContext,state:AreaEnhanceme
     nameOf:ctx.nameOf,formatNumber:ctx.formatNumber,style:'ui',evaluate:c=>conditionMet(c,ctx.game)
   }),e,true):'';
   const feedback=state.nextAreaEnhancementFeedback?.id===id?state.nextAreaEnhancementFeedback.text:undefined;
-  const art=renderFallbackIconSlot(fallback,'next-area-spot-art',known?{part:'enhancement-detail:'+e(id),entity:'enhancement:'+e(id)}:undefined);
+  const art=renderFallbackIconSlot(fallback,'next-area-spot-art',known?{part:'enhancement-detail:'+e(id),entity:'enhancement:'+e(id)}:undefined,ctx.game.pics);
   const purchase=owned?'':renderNextEnhancementPurchase(ctx,{id,name,price,enabled:allowed&&enabled,reason:allowed?reason:'请先完成当前剧情操作'});
   return `<div class="next-area-inspector next-area-enhancement-detail" data-next-enhancement-detail="${e(id)}" ${known?`data-next-visual-owner-kind="enhancement" data-next-visual-owner-id="${e(id)}" data-next-visual-owner-host="card"`:''}>
     ${renderAreaDetailHeader(ctx,{art,label:scope?'强化 / '+scope:'区域强化',name,status,description})}

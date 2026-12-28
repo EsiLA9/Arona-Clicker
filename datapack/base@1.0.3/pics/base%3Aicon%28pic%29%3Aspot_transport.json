@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):spot_transport",
+      "src": "zip:images/art/icon/spot_transport.svg",
+      "label": "交通 / 调度",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

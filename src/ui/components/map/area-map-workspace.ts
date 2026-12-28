@@ -1,5 +1,9 @@
 import {renderOverlayViewport} from '../../interaction/overlay-scrollbar';
 import type { UIContext } from '../../runtime/context';
+import {areaMapGlyphs,areaMapPictures} from '../../../arona-clicker/content/other-pics';
+import {renderBuiltinSvg} from '../../../data-services/builtin-svg';
+import {safePictureUrl} from '../../../data-services/contracts/pic';
+import {matchedBuiltinSvg,svgPictureMask} from '../shared/selected-picture';
 
 
 
@@ -26,21 +30,6 @@ export function areaMapTravelLabel(node?: AreaMapNodeView): string {
       : node?.travelMethod === 'mapDirect' ? '导览直达' : '尝试前往';
 }
 
-type SymbolId=NonNullable<AreaMapNodeView['appearance']['symbol']>;
-// Flat primitives on a 24-unit grid keep the interactive anchor stable during refresh.
-const glyphs:Record<Exclude<SymbolId,'circle'>,string>={
-  diamond:'M12 1 23 12 12 23 1 12Z',
-  square:'M5 2H19Q22 2 22 5V19Q22 22 19 22H5Q2 22 2 19V5Q2 2 5 2Z',
-  star:'M12 1 15 8 23 9 17 15 19 22 12 18 5 22 7 15 1 9 9 8Z',
-  pin:'M12 23S3 15 3 10A9 9 0 1 1 21 10Q21 15 12 23ZM15 10A3 3 0 1 1 9 10A3 3 0 1 1 15 10Z',
-  home:'M2 11 12 2 22 11H20V22H15V14H9V22H4V11Z',
-  school:'M2 22V10H7V7L12 3 17 7V10H22V22ZM7 10V22M17 10V22M10 22V16H14V22M12 3V1H17M12 8V10H14M4.5 14V15M19.5 14V15',
-  book:'M12 6Q7 2 2 4V20Q7 18 12 22Q17 18 22 20V4Q17 2 12 6V22M5 9L9 10M15 10L19 9',
-  shop:'M2 10 5 3H19L22 10Q22 16 17 12Q12 16 7 12Q2 16 2 10ZM4 14V22H20V14M10 22V16H14V22M7 12L9 3M17 12L15 3',
-  gate:'M3 22V11A9 9 0 0 1 21 11V22H17V11A5 5 0 0 0 7 11V22ZM10 15H15M13 13L15 15 13 17',
-  flag:'M5 22V2Q9 0 13 3T22 3L19 8 22 13Q17 15 13 13T5 13M2 22H9',
-  train:'M4 16V5Q4 2 8 2H16Q20 2 20 5V16Q20 19 17 19H7Q4 19 4 16ZM4 6H20M4 12H20M12 6V12M8 16H9M15 16H16M8 19L5 23M16 19L19 23',
-};
 
 function outerRadius({size=32,ring}:AreaMapNodeView['appearance']):number{
   return size/2+(ring?.style==='none'?0:(ring?.gap??10)+(ring?.width??1.5));
@@ -48,15 +37,30 @@ function outerRadius({size=32,ring}:AreaMapNodeView['appearance']):number{
 
 export function renderAreaMapNode(ctx: UIContext, session: AreaMapSession, node: AreaMapNodeView): string {
   const esc = ctx.escapeHtml;
-  const icon = node.appearance.iconPicId ? ctx.game.pics.urlOf(node.appearance.iconPicId) : undefined;
   const {kind,symbol=kind==='portal'?'gate':kind==='landmark'?'pin':'circle',size=32,ring,shadow}=node.appearance;
   const radius=size/2, width=ring?.width??1.5;
   const dashed=(ring?.style??(kind==='portal'?'dashed':'solid'))==='dashed';
   const outer=outerRadius(node.appearance);
   const bottom=shadow?(shadow.offsetY??radius)+(shadow.height??size*.32)/2:0;
-  const fallback=symbol==='circle'? `<circle class="area-map-node__point" r="${radius}" />`
-    : `<path class="area-map-node__point" transform="scale(${size/24}) translate(-12 -12)" d="${glyphs[symbol]}" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round" />`;
-  const core=icon?`<g>${fallback}</g><image href="${esc(icon)}" x="${-radius}" y="${-radius}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid meet" onload="this.previousElementSibling.style.display='none'" onerror="this.remove()" />`:fallback;
+  // Circle remains an independent map primitive. Other node drawings also have
+  // a selectable Pic identity, including the built-in semantic symbol choices.
+  const fallbackPicture=symbol==='circle'?undefined:areaMapPictures[symbol];
+  const pathArt=(key:keyof typeof areaMapGlyphs,ref:string)=>
+    `<path class="area-map-node__point" data-pic-id="${esc(ref)}" data-pic-theme="" transform="scale(${size/24}) translate(-12 -12)" d="${areaMapGlyphs[key]}" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round" />`;
+  const fallback=symbol==='circle'?`<circle class="area-map-node__point" r="${radius}" />`:pathArt(symbol,fallbackPicture!.id);
+  const preferred=node.appearance.iconPicId;
+  const preferredUrl=preferred?ctx.game.pics.urlOf(preferred):undefined;
+  const pictureId=safePictureUrl(preferredUrl)?preferred:fallbackPicture?.id;
+  const picture=pictureId?ctx.game.pics.defOf(pictureId):undefined;
+  const icon=pictureId?ctx.game.pics.urlOf(pictureId):undefined;
+  const trusted=matchedBuiltinSvg(picture,icon);
+  const selectedSymbol=(Object.keys(areaMapPictures) as (keyof typeof areaMapPictures)[]).find(key=>areaMapPictures[key]===trusted);
+  const box=`x="${-radius}" y="${-radius}" width="${size}" height="${size}"`;
+  const mask=trusted?'':svgPictureMask(picture,icon,box);
+  const core=selectedSymbol?pathArt(selectedSymbol,pictureId!)
+    :trusted?renderBuiltinSvg({...trusted,id:esc(pictureId!)},`class="area-map-node__picture" data-area-map-picture x="${-radius}" y="${-radius}" width="${size}" height="${size}" aria-hidden="true"`)
+    :mask&&icon?`<g data-area-map-picture>${fallback}</g><g style="display:none">${mask}</g><image opacity="0" pointer-events="none" href="${esc(icon)}" ${box} onload="this.previousElementSibling.style.display='';this.previousElementSibling.previousElementSibling.style.display='none';this.remove()" onerror="this.remove()" />`
+    :safePictureUrl(icon)?`<g data-area-map-picture>${fallback}</g><image data-pic-id="${esc(pictureId!)}" href="${esc(icon)}" x="${-radius}" y="${-radius}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid meet" onload="this.previousElementSibling.style.display='none'" onerror="this.remove()" />`:fallback;
   return `<g class="area-map-node area-map-node--${node.appearance.kind}" data-area-map-node="${esc(node.id)}"
       data-area-map-id="${esc(session.currentMapId)}" data-area-map-revision="${session.revision}"
       transform="translate(${node.position.x} ${node.position.y})" role="button" tabindex="0"

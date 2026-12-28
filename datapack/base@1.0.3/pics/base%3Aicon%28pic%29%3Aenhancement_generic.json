@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):enhancement_generic",
+      "src": "zip:images/art/icon/enhancement_generic.svg",
+      "label": "通用强化",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):spot_communication",
+      "src": "zip:images/art/icon/spot_communication.svg",
+      "label": "通讯 / 联络",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

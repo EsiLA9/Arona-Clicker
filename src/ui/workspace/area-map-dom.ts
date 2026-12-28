@@ -23,7 +23,9 @@ function patchNode(current: Element, next: Element, overlays: Overlays): void {
     const child = children.find(item => !retained.has(item) && `${item.tagName}:${item.getAttribute('class') ?? ''}` === key);
     if (child) {
       retained.add(child); attributes(child, desired);
-      if (child.textContent !== desired.textContent) child.textContent = desired.textContent;
+      if (desired.hasAttribute('data-area-map-picture')) {
+        if (child.innerHTML!==desired.innerHTML) child.innerHTML=desired.innerHTML;
+      } else if (child.textContent !== desired.textContent) child.textContent = desired.textContent;
     }
     // Insert newly enabled shadows behind the artwork, even on a live definition change.
     const layer=child??desired;

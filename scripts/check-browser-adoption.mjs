@@ -44,6 +44,7 @@ const versionProofDev = process.argv.includes('--content-versions-proof-dev');
 const versionProof = versionProofDev || process.argv.includes('--content-versions-proof') || process.argv.includes('--proof-author-analysis');
 const retireProof = process.argv.includes('--retire-intent-proof');
 const packAdoptionUi = process.argv.includes('--pack-adoption-ui');
+const builtinPictureProof=process.argv.includes('--builtin-pics-proof');
 const neoNaviProof = process.argv.includes('--neo-navi-proof');
 const neoPackManager = process.argv.includes('--neo-pack-manager');
 const gamePageRenderersProof = process.argv.includes('--game-page-renderers-proof');
@@ -59,8 +60,8 @@ const author = authorDev || authorProduction;
 // Run normal game proof scenarios against a frozen production build instead of a live HMR tree.
 const builtGame=process.argv.includes('--built-game');
 if(builtGame && !gameVisualRuntimeProof)throw Error('--built-game requires a normal --game-visual-runtime-proof scenario');
-const dev = neoNaviProof || neoPackManager || (!builtGame && gameVisualRuntimeProof && (process.env.ARONA_AREA_SERVICES_STAGE || process.env.ARONA_CONTACTS_STAGE || process.env.ARONA_FLOW_SCROLL_STAGE || process.env.ARONA_NATIVE_MOTION_STAGE || process.env.ARONA_RENDER_MANAGEMENT_STAGE || process.env.ARONA_INVENTORY_STAGE || process.env.ARONA_SHOP_STAGE || process.env.ARONA_GACHA_STAGE || process.env.ARONA_AREA_MAP_STAGE || process.env.ARONA_ATLAS_STAGE || process.env.ARONA_SETTINGS_STAGE || process.env.ARONA_SYSTEM_STAGE || process.env.ARONA_STORY_STAGE)) || gameVisualResourceProof || themeProof || extraThemeProof || nextTheme || playground || areaDemo || characters || uiOwnership || storyReplayRoute || authorMove || officeDev || authorDev || versionProofDev;
-if ([neoNaviProof,neoPackManager, themeProof, extraThemeProof, playground, areaDemo, characters, uiOwnership, storyReplayRoute, authorMove, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, gamePageRenderersProof, gameVisualRuntimeProof, gameVisualResourceProof, editorTheme, fieldTripProof, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
+const dev = builtinPictureProof || neoNaviProof || neoPackManager || (!builtGame && gameVisualRuntimeProof && (process.env.ARONA_AREA_SERVICES_STAGE || process.env.ARONA_CONTACTS_STAGE || process.env.ARONA_FLOW_SCROLL_STAGE || process.env.ARONA_NATIVE_MOTION_STAGE || process.env.ARONA_RENDER_MANAGEMENT_STAGE || process.env.ARONA_INVENTORY_STAGE || process.env.ARONA_SHOP_STAGE || process.env.ARONA_GACHA_STAGE || process.env.ARONA_AREA_MAP_STAGE || process.env.ARONA_ATLAS_STAGE || process.env.ARONA_SETTINGS_STAGE || process.env.ARONA_SYSTEM_STAGE || process.env.ARONA_STORY_STAGE)) || gameVisualResourceProof || themeProof || extraThemeProof || nextTheme || playground || areaDemo || characters || uiOwnership || storyReplayRoute || authorMove || officeDev || authorDev || versionProofDev;
+if ([builtinPictureProof,neoNaviProof,neoPackManager, themeProof, extraThemeProof, playground, areaDemo, characters, uiOwnership, storyReplayRoute, authorMove, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, gamePageRenderersProof, gameVisualRuntimeProof, gameVisualResourceProof, editorTheme, fieldTripProof, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
 if (!dev) await access('web-dist/src/ui/index.html');
 await mkdir('.test-artifacts', { recursive: true });
 const origin = 'http://127.0.0.1:' + port;
@@ -233,7 +234,10 @@ try {
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
   };
-  if (neoNaviProof) {
+  if (builtinPictureProof) {
+    const {runBuiltinPictureProof}=await import('./browser/builtin-pics-proof.mjs');
+    await runBuiltinPictureProof({send,evaluate,wait,clickVisible});
+  } else if (neoNaviProof) {
     const {runNeoNavi}=await import('./browser/neo-navi-proof.mjs');
     await runNeoNavi({send,evaluate,wait,clickVisible,watched});
   } else if (neoPackManager) {

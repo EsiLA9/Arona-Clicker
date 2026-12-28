@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:trip-prop(pic):aim",
+      "src": "zip:images/art/trip-prop/aim.svg",
+      "label": "调查 · 训练目标",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import {builtinPicDefs} from './builtin-pictures';
 import hoshinoPicUrl from '../../data/Hoshino.png';
 import trianglesUrl from '../../data/background-triangles.svg';
 import baTrianglesSvgUrl from '../../data/ba_triangles.svg';
@@ -11,4 +12,5 @@ export const basePics: PicDef[] = [
   { id: 'base:background(pic):hoshino', src: hoshinoPicUrl, label: '场景背景示例' },
   { id: 'base:overlay(pic):triangles', src: trianglesUrl, label: '三角形装饰叠层' },
   { id: 'base:overlay(pic):ba_triangles_svg', src: baTrianglesSvgUrl, label: '蔚蓝档案白色三角形叠层（SVG）' },
+  ...builtinPicDefs,
 ];

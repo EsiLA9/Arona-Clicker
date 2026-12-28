@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:map-node(pic):train",
+      "src": "zip:images/art/map-node/train.svg",
+      "label": "区域地图 · 列车",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

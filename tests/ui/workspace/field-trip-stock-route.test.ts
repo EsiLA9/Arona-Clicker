@@ -52,6 +52,7 @@ it('free Base recruitment and the actual terminal supply a real three-student Ne
     expect(game.mapRun.getFieldTrip()).toBeNull();
     expect(root.querySelectorAll('[data-trip-seat-list] [data-trip-select][aria-pressed="true"]')).toHaveLength(3);
     const roster=q('[data-trip-seat-list]'),summary=q('[data-trip-selected-list]');
+    expect(q('.trip-mission-cover [data-pic-id]').getAttribute('data-pic-id')).toBe('base:trip-art(pic):notebook');
     expect(q('[data-field-trip-entry]').querySelectorAll('.trip-briefing-layout > .next-area-column')).toHaveLength(3);
     const membership=(id:string)=>q('[data-trip-row-toggle="'+id+'"]').closest<HTMLElement>('[data-trip-row]')!.dataset.tripRow;
     expect(membership('hoshino')).toBe('front');
@@ -83,6 +84,9 @@ it('free Base recruitment and the actual terminal supply a real three-student Ne
     expect(q('.trip-tags').textContent).toContain('探索');
     expect(q('.trip-scene').textContent).toContain('打开铁门');
     expect(q('[data-trip-card] .trip-card-art svg')).toBeTruthy();
+    expect(q('[data-trip-card] [data-trip-art-type]').dataset.tripArtType).toBe('default');
+    expect(q('[data-trip-card] .trip-card-center [data-pic-id]').getAttribute('data-pic-id')).toMatch(/^base:trip-art\(pic\):/);
+    expect(q('[data-pic-id="base:trip-item(pic):0"]')).toBeTruthy();
     // Actual route hand uses the same rank/fusion and context band as the owned
     // training cards. Intent and waiting slots never invent a student grade.
     const rankCard=run.hand.find(c=>c.kind==='normal')!;

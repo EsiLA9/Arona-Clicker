@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:item-art(pic):itemcrate",
+      "src": "zip:images/art/item-art/itemcrate.svg",
+      "label": "物品 · 通用货箱",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

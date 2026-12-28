@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):enhancement_defense",
+      "src": "zip:images/art/icon/enhancement_defense.svg",
+      "label": "防护 / 战术",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

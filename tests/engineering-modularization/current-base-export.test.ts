@@ -1,4 +1,5 @@
 import { entityFilePath } from '../../src/data-services/datapack/entity-file-layout';
+import { builtinPictureAssets } from '../../src/arona-clicker/content/builtin-pictures';
 import { declarationKey } from '../../src/data-services/datapack/declarations';
 import { spawnSync } from 'node:child_process';
 import { cp,lstat,mkdir,mkdtemp,readFile,readdir,realpath,rename,rm,symlink,writeFile } from 'node:fs/promises';
@@ -342,7 +343,13 @@ it('distributes Base across one unique file per declaration and keeps both same-
       count++;
     }else expect(path.startsWith('config/')).toBe(true);
   }
-  expect(count).toBe(354);
+  expect(count).toBe(Object.values(defaultDatapack).reduce((sum,n)=>sum+(Array.isArray(n)?n.length:0),0));
+  for(const {picture,packagePath} of builtinPictureAssets) {
+    const [declaration]=JSON.parse(byFile.get(entityFilePath('pics',picture.id))!.toString()).pics;
+    expect(declaration).toMatchObject({id:picture.id,src:'zip:'+packagePath});
+    expect(Boolean(declaration.tintable)).toBe(Boolean(picture.tintable));
+    expect(byFile.get(packagePath)?.toString('utf8')).toBe(picture.svg);
+  }
   for(const kind of ['avatar','background']){
     const id='base:'+kind+'(pic):hoshino';
     const pic=JSON.parse(byFile.get(entityFilePath('pics',id))!.toString()).pics[0];

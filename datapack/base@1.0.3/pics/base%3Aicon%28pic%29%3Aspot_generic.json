@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):spot_generic",
+      "src": "zip:images/art/icon/spot_generic.svg",
+      "label": "未分类设施",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g data-fallback-sticker="" transform="translate(32 32) rotate(0) scale(.9) translate(-32 -32)" style="filter:drop-shadow(0 1px 0.7px var(--fallback-shadow,#29456155))"><g stroke="var(--fallback-outline,#ffffff)" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="m10 50 17-8 22 8-17 10Z" fill="var(--fallback-outline,#ffffff)"/><path d="m10 50 22 10 17-10v4L32 63 10 54Z" fill="var(--fallback-outline,#ffffff)"/>
+    <path d="M24 46l8-16 5 3-5 18Z" fill="var(--fallback-outline,#ffffff)"/>
+    <path d="M10 10c-3 14 5 29 18 34 8 4 20 2 26-7Z" fill="var(--fallback-outline,#ffffff)"/>
+    <path d="M10 10c4-5 16-2 28 6 13 9 19 17 16 21-4 5-16 1-28-7S7 15 10 10Z" fill="var(--fallback-outline,#ffffff)"/>
+    <path d="M14 14c6 0 14 4 20 8 8 5 13 11 13 14" stroke="var(--fallback-outline,#ffffff)" stroke-width="9" fill="none"/>
+    <path d="m31 25 11-13" stroke="var(--fallback-outline,#ffffff)" stroke-width="7"/><circle cx="44" cy="10" r="4" fill="var(--fallback-outline,#ffffff)"/>
+    <path d="M49 4c6 0 10 4 11 10m-9-6c3 0 5 2 5 5" stroke="var(--fallback-outline,#ffffff)" stroke-width="6.7" fill="none"/></g><g stroke="var(--fallback-ink,#294561)" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="m10 50 17-8 22 8-17 10Z" fill="var(--fallback-tint,#bdeaff)"/><path d="m10 50 22 10 17-10v4L32 63 10 54Z" fill="var(--fallback-depth,#209dc9)"/>
+    <path d="M24 46l8-16 5 3-5 18Z" fill="var(--fallback-face,#fff)"/>
+    <path d="M10 10c-3 14 5 29 18 34 8 4 20 2 26-7Z" fill="var(--fallback-accent,#46bcf3)"/>
+    <path d="M10 10c4-5 16-2 28 6 13 9 19 17 16 21-4 5-16 1-28-7S7 15 10 10Z" fill="var(--fallback-face,#fff)"/>
+    <path d="M14 14c6 0 14 4 20 8 8 5 13 11 13 14" stroke="var(--fallback-tint,#bdeaff)" stroke-width="5" fill="none"/>
+    <path d="m31 25 11-13" stroke="var(--fallback-ink,#294561)" stroke-width="3"/><circle cx="44" cy="10" r="4" fill="var(--fallback-spark,#ffe83f)"/>
+    <path d="M49 4c6 0 10 4 11 10m-9-6c3 0 5 2 5 5" stroke="var(--fallback-depth,#209dc9)" stroke-width="2.7" fill="none"/></g></g></svg>

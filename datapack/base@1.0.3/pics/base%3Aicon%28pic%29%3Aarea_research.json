@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:icon(pic):area_research",
+      "src": "zip:images/art/icon/area_research.svg",
+      "label": "科研 / 数据中心",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}

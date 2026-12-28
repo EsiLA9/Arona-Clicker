@@ -1,11 +1,13 @@
 import type { UIContext } from '../runtime/context';
+import {fallbackArtCatalog,renderPreparedFallback,type EntityFallback} from '../components/world/entity-fallback-art';
+import {matchedBuiltinSvg} from '../components/shared/selected-picture';
 import type { Scheme } from '../../engine/theme-next/types';
 import { NextImageReadiness, type NextImageState, type NextVisualSource } from '../components/world/next-visual-image';
 import type { NextPageVisualModel } from '../components/world/next-visual-layers';
 import type { NextVisualStack } from '../components/world/next-visual-layers';
 import { applyNextLocalPaint, applyNextPagePaint, buildNextPagePaint, prepareNextLocalPaint, type NextVisualColorOwner } from './game-page-theme';
 import { prepareNextVisualLayerPaint, nextVisualLayerPaintChanged, applyNextVisualLayerPaint, clearNextVisualLayerPaint,
-  resolveNextVisualLayerScheme, type NextVisualLayerPaint } from './next-visual-layer-paint';
+  resolveNextVisualLayerScheme, refreshNextVisualLayerTint, type NextVisualLayerPaint } from './next-visual-layer-paint';
 
 type Paint=Readonly<Record<string,string>>;
 interface PaintPlan {
@@ -26,6 +28,11 @@ export interface NextVisualHooks {
   paintPortal?(ctx:UIContext):void;
 }
 function imageSlots(root:HTMLElement):HTMLElement[]{return [...root.querySelectorAll<HTMLElement>('[data-next-image-part][data-next-image-entity]')];}
+function fallbackKey(slot:HTMLElement):EntityFallback|undefined {
+  const key=slot.dataset.nextImageFallback;
+  return key&&Object.prototype.hasOwnProperty.call(fallbackArtCatalog,key)?key as EntityFallback:undefined;
+}
+const fallbackRequestKey=(part:string,key:EntityFallback)=>JSON.stringify(['fallback',part,key]);
 const layerRequestKey=(stack:NextVisualStack,key:string)=>JSON.stringify([stack.part,stack.entity.kind,stack.entity.id,stack.source,key]);
 const signature=(stack:NextVisualStack)=>JSON.stringify([stack.entity,stack.source,stack.hostId,stack.opacity,stack.roles,stack.cleared,stack.layers]);
 const equalStamps=(a:ReadonlyMap<string,string>,b:ReadonlyMap<string,string>)=>a.size===b.size&&[...a].every(([key,value])=>b.get(key)===value);
@@ -66,6 +73,7 @@ export class NextAreaVisualRuntime {
   private consumers=new Map<string,string>();
   private receipts=new Map<string,number>();
   private mountedSlots=new Set<HTMLElement>();
+  private fallbackStamps=new WeakMap<HTMLElement,string>();
   private stamps=new Map<string,string>();
   private committedStamps=new Map<string,string>();
   private painted=new Map<string,NextVisualLayerPaint>();
@@ -89,6 +97,16 @@ export class NextAreaVisualRuntime {
       // request. Reorder or alpha/position edits keep the decoded receipt.
       requests.push({part,entity:stack.entity,candidates:[{picId:layer.paint.picId,opacity:1}]});
       this.consumers.set(part,stack.part);
+    }
+    // A default Pic is a normal resource candidate. Retain trusted geometry
+    // until replacement bytes are ready, using the same loader/retry lifecycle.
+    for(const slot of this.mountedSlots){
+      const key=fallbackKey(slot),part=slot.dataset.nextImagePart!;
+      const entity=this.stacks.get(part)?.entity;
+      if(!key||!entity)continue;
+      const request=fallbackRequestKey(part,key);
+      requests.push({part:request,entity,candidates:[{picId:fallbackArtCatalog[key].id,opacity:1}]});
+      this.consumers.set(request,part);
     }
     return this.readiness.sync(requests,ctx.game.pics);
   }
@@ -175,6 +193,26 @@ export class NextAreaVisualRuntime {
     this.readyStamps.set(stack.part,stamp);
     return prepareNextVisualLayerPaint(ctx,stack,ready,plan.schemes.get(stack.part));
   }
+  private fallbackPlan(slot:HTMLElement,ctx:UIContext,states:ReadonlyMap<string,NextImageState>){
+    const key=fallbackKey(slot);
+    if(!key)return;
+    const picture=fallbackArtCatalog[key];
+    const ready=states.get(fallbackRequestKey(slot.dataset.nextImagePart!,key))?.ready;
+    const definition=ready?ctx.game.pics.defOf(picture.id):undefined;
+    const url=definition?ready?.url:undefined;
+    // An unchanged built-in leaves its original SVG and identity alone.
+    const stamp=!url||matchedBuiltinSvg(definition,url)?.id===picture.id?'stock':JSON.stringify([url,definition?.tintable]);
+    return {key,definition,url,stamp,changed:stamp!==(this.fallbackStamps.get(slot)??'stock')};
+  }
+  private applyFallback(slot:HTMLElement,frame:NonNullable<ReturnType<NextAreaVisualRuntime['fallbackPlan']>>):void{
+    if(!frame.changed)return;
+    const placeholder=[...slot.children].find(node=>node.hasAttribute('data-next-image-placeholder'));
+    if(!placeholder)return;
+    if(placeholder.tagName.toLowerCase()==='svg'){
+      placeholder.outerHTML=renderPreparedFallback(frame.key,'banner',frame.definition,frame.url);
+    }else placeholder.innerHTML=renderPreparedFallback(frame.key,'icon',frame.definition,frame.url);
+    this.fallbackStamps.set(slot,frame.stamp);
+  }
   private commit(plan:PaintPlan,ctx:UIContext,states:ReadonlyMap<string,NextImageState>,parts:readonly string[],origin?:{x:number;y:number}):void{
     if(this.disposed)return;
     const previous=this.committed,slots=imageSlots(this.root);
@@ -192,9 +230,15 @@ export class NextAreaVisualRuntime {
       if(frame)nextPainted.set(part,frame);else{nextPainted.delete(part);this.readyStamps.delete(part);}
       if(this.painted.get(part)?.signature!==frame?.signature)changedParts.add(part);
     }
+    const fallbacks=new Map<HTMLElement,NonNullable<ReturnType<NextAreaVisualRuntime['fallbackPlan']>>>();
     for(const slot of slots){
       const part=slot.dataset.nextImagePart!;
       if(frames.has(part)&&nextVisualLayerPaintChanged(slot,frames.get(part)))changedParts.add(part);
+      const fallback=this.fallbackPlan(slot,ctx,states);
+      if(fallback?.changed){
+        fallbacks.set(slot,fallback);
+        if(!slot.hasAttribute('data-next-image-ready')&&!slot.hasAttribute('data-next-author-cleared'))changedParts.add(part);
+      }
     }
     const oldLayers=paintLayers(this.painted),newLayers=paintLayers(nextPainted);
     const layers=[...new Set([...oldLayers.keys(),...newLayers.keys()])].filter(key=>oldLayers.get(key)!==newLayers.get(key));
@@ -213,7 +257,13 @@ export class NextAreaVisualRuntime {
       }
       for(const slot of slots){
         const part=slot.dataset.nextImagePart!;
-        if(this.root.contains(slot)&&frames.has(part))applyNextVisualLayerPaint(slot,frames.get(part));
+        if(this.root.contains(slot)){
+          const fallback=fallbacks.get(slot);
+          if(fallback)this.applyFallback(slot,fallback);
+          if(frames.has(part))applyNextVisualLayerPaint(slot,frames.get(part));
+          // Retained drawing hosts still need to follow global/local theme changes.
+          if(rootChanged||changedColors.length)refreshNextVisualLayerTint(slot);
+        }
       }
       this.painted=nextPainted;this.committed=plan;this.committedStamps=new Map(this.stamps);
       if(affected.length)this.hooks.after?.(change);

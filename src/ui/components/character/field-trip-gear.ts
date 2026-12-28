@@ -2,19 +2,19 @@ import type { UIContext } from '../../runtime/context';
 import type { GearSlotView } from '../../../arona-clicker/contracts/progression/gear-query';
 import { renderGearSlotCard } from './contacts';
 import { safeImageUrl } from '../../presentation/next-surfaces';
+import {gearPictures} from '../../../arona-clicker/content/other-pics';
+import {renderCatalogPicture} from '../shared/catalog-picture';
+import {renderSelectedPicture} from '../shared/selected-picture';
 
 const categories:Readonly<Record<string,string>>={attack:'攻击',defense:'防御',special:'特殊'};
 
 function gearArt(ctx:UIContext,slot:GearSlotView):string{
   const kind=slot.kind;
-  const path=kind==='attack'
-    ? '<path d="M5 18 13 5h14l9 13v7H5zM13 6l4 12m10-12-4 12M5 21h31"/>'
-    :kind==='defense'
-    ? '<path d="M20 4 35 11v12q-1 10-15 16Q6 33 5 23V11zM11 17h18m-13 6 4 5 7-8"/>'
-    :'<path d="M11 8h18v30H11zM16 3h8v5M16 15h8m-4-4v8M15 26h10M15 30h7"/>';
-  const src=ctx.game.pics.urlOf(ctx.game.gearSystem.getDef(slot.gearId)?.iconPicId);
-  const image=safeImageUrl(src)?`<img alt="" draggable="false" loading="lazy" src="${ctx.escapeHtml(src)}" class="trip-gear-picture" onerror="this.remove()">`:'';
-  return `<svg aria-hidden="true" viewBox="0 0 40 42" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`+image;
+  const ref=ctx.game.gearSystem.getDef(slot.gearId)?.iconPicId;
+  const src=ctx.game.pics.urlOf(ref);
+  const fallback=renderCatalogPicture(ctx,gearPictures[kind]??gearPictures.special,'class="trip-gear-fallback" aria-hidden="true"');
+  const image=safeImageUrl(src)?renderSelectedPicture(ctx.game.pics.defOf(ref!),src,'class="trip-gear-picture" aria-hidden="true" draggable="false" loading="lazy" onerror="this.remove()"'):'';
+  return fallback+image;
 }
 
 /** A Next/Afterclass-style view of the actual fixed progression gear slots.

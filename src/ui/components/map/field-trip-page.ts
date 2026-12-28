@@ -4,7 +4,7 @@ export {renderFieldTripEntry} from './field-trip-entry';
 import {tripRowLabel,tripWord,tripSkinNames,tripThemeKeywords,tripThemeName,type TripSkin} from '../../../arona-clicker/contracts/map/field-trip-presentation';
 import { fieldTripExits } from '../../../arona-clicker/contracts/map/field-trip';
 import {tripCardRank} from '../../../arona-clicker/contracts/map/field-trip-rank';
-import type {TripCardDef} from '../../../data-services/contracts/field-trip';
+import type {TripCardDef,TripCardArt} from '../../../data-services/contracts/field-trip';
 import { tripIcon, tripActorArt, tripItemArt } from './field-trip-illustrations';
 import type { FieldTripRun, FieldTripActor, FieldTripCard } from '../../../arona-clicker/contracts/map/field-trip';
 import { renderTripCardArt, tripCardArtFamily } from './field-trip-card-art';
@@ -15,8 +15,8 @@ import { renderNextGameHud } from '../shared/next-game-hud';
 import { renderFlowEntry } from '../../flow/flow-render';
 import type { FlowEntry } from '../../flow/flow-entry';
 
-function portrait(ctx:UIContext,id:string,kind:string,src?:string,mapId=''){
-  return `<div class="trip-face" aria-hidden="true">${src?`<img src="${ctx.escapeHtml(src)}" alt="">`:tripActorArt(kind,id,mapId)}</div>`;
+function portrait(ctx:UIContext,id:string,kind:string,src?:string,ref?:string){
+  return `<div class="trip-face" aria-hidden="true">${src?`<img src="${ctx.escapeHtml(src)}" alt="">`:tripActorArt(ctx,kind,id,ref)}</div>`;
 }
 function meter(label:string,value:number,max:number,style='hp'){
   if(!Number.isFinite(max)||max<=0)return '';
@@ -53,7 +53,7 @@ export function tripCardTargetFamily(card:TripCardDef|undefined,theme?:string,ac
 }
 
 type CardFaceAppearance={
-  rank?:ReturnType<typeof tripCardRank>;liveTarget?:string;detail?:string;
+  rank?:ReturnType<typeof tripCardRank>;liveTarget?:string;detail?:string;art?:TripCardArt;
 };
 /** Runtime presentation reads the same frozen seat and authored card as the round
  * calculation. It adds no level or derived colour data to saved runs. */
@@ -68,7 +68,7 @@ export function tripRunCardAppearance(ctx:UIContext,run:FieldTripRun,ownerId:str
   const preferred=actor?.kind==='doubt'?'交流':actor?.kind==='openable'||actor?.kind==='information'?'探索':actor?.side===owner?.side?'支援':actor?.kind==='enemy'?'战斗':undefined;
   const themes=preferred&&active.includes(preferred)?[preferred]:active;
   const rank=def?.rank?tripCardRank(def,seat?.stats??map?.party.stats):undefined;
-  return {rank,target:def?tripCardTargetFamily(def,themes.length===1?themes[0]:undefined,actor):'自身'};
+  return {rank,art:def?.art,target:def?tripCardTargetFamily(def,themes.length===1?themes[0]:undefined,actor):'自身'};
 }
 
 /** Rank band, artwork, body and target band are shared by hand, chooser and
@@ -84,7 +84,7 @@ export function renderTripCardFace(ctx:UIContext,card:Pick<FieldTripCard,'name'|
   const affinity=parts.map(({stat,weight})=>`<span data-stat="${stat}" title="${attributes[stat]} · ${weight}%">${attributes[stat]} <i>${weight}%</i></span>`).join('');
   return `<span class="trip-card-face trip-card--${card.kind}" data-trip-art="${family}" data-grade="${e(grade)}" data-stat="${parts[0]?.stat??''}" data-secondary="${parts[1]?.stat??''}">
     <span class="trip-card-band"><small>${type}</small><b>${e(grade)}</b></span>
-    <span class="trip-card-art">${renderTripCardArt(family)}${fusion}</span>
+    <span class="trip-card-art">${renderTripCardArt(ctx,family,appearance.art)}${fusion}</span>
     <span class="trip-card-body">
       <span class="trip-card-heading">
         <strong class="trip-card-name" title="${e(card.name)}">${e(card.name)}</strong>
@@ -112,7 +112,7 @@ function actorRow(ctx:UIContext,run:FieldTripRun,actor:FieldTripActor){
   const row=seat?.row??'front',other=row==='front'?'back':'front';
   return `<article class="trip-actor trip-actor--${actor.side}" data-trip-actor="${e(actor.id)}" data-map-region-key="actor:${e(actor.id)}" data-retired="${actor.retired}">
     <div class="trip-actor-body" title="${e(actor.description??actor.name)}">
-      ${portrait(ctx,actor.specId,actor.kind,actor.portrait,run.mapId)}
+      ${portrait(ctx,actor.specId,actor.kind,actor.portrait,actor.side==='opponent'?ctx.game.registry.maps.get(run.mapId)?.fieldTrip?.locations.find(l=>l.id===run.locationId)?.scenes.find(s=>s.id===run.sceneId)?.units.find(u=>u.id===actor.specId)?.portraitPicId:undefined)}
       <div class="trip-actor-main"><div class="trip-actor-name">${actor.side==='party'?`<small class="trip-row-tag">${tripRowLabel(row,run.skin)}</small>`:''}<strong>${e(actor.name)}${actor.retired?` · ${e(actor.finish)}`:''}</strong>${seat&&run.phase==='ready'&&!actor.retired?`<button type="button" class="trip-row-move" data-trip-move="${e(seat.characterId)}" data-trip-row="${other}" data-trip-move-revision="${run.revision}" title="移至${tripRowLabel(other,run.skin)}" aria-label="将${e(seat.name)}移至${tripRowLabel(other,run.skin)}">⇄</button>`:''}${actor.shield>0?`<span class="trip-buff" tabindex="0" data-trip-buff-tip="${word('护盾')} · 优先吸收${word('伤害')}" aria-label="${word('护盾')} ${actor.shield}">${word('护盾')} ${actor.shield}</span>`:''}${actor.weakness?`<span class="trip-buff trip-buff--weakness" tabindex="0" data-trip-buff-tip="${word('弱点')} · 下一次有效推进会消耗" aria-label="${word('弱点')} ${actor.weakness}">${word('弱点')} ${actor.weakness}</span>`:''}${actor.trait&&!actor.traitUsed?`<span class="trip-buff trip-buff--trait" tabindex="0" data-trip-buff-tip="${e(actor.trait.name)} · ${actor.trait.when==='enter'?'入场时':'首次受击时'}获得${word(actor.trait.buff==='shield'?'护盾':'弱点')} ${actor.trait.amount}">特</span>`:''}</div>
         ${meter(e(actor.meter),actor.hp,actor.maxHp)}${meter(e(actor.energy),actor.sCost,actor.capacity,'energy')}
         ${actor.kind==='scenery'&&actor.description?`<small class="trip-scenery-desc">${e(actor.description)}</small>`:''}
@@ -146,7 +146,7 @@ export function renderTripFlow(ctx:UIContext,run:FieldTripRun):string{
 
 function renderItems(ctx:UIContext,run:FieldTripRun){
   const e=ctx.escapeHtml,definitions=ctx.game.registry.maps.get(run.mapId)?.fieldTrip?.items;
-  return run.items.length?run.items.map(item=>`<li class="trip-item" data-map-region-key="item:${e(item.id)}"><span class="trip-item-art">${tripItemArt(item.id,run.mapId)}</span><strong>${e(item.name)}</strong><small>${e(definitions?.find(d=>d.id===item.id)?.description??'')}</small><b>×${item.count}</b></li>`).join('')
+  return run.items.length?run.items.map(item=>`<li class="trip-item" data-map-region-key="item:${e(item.id)}"><span class="trip-item-art">${tripItemArt(ctx,definitions?.find(d=>d.id===item.id)?.iconPicId)}</span><strong>${e(item.name)}</strong><small>${e(definitions?.find(d=>d.id===item.id)?.description??'')}</small><b>×${item.count}</b></li>`).join('')
     :'<li class="trip-empty">还没有随行物品。</li>';
 }
 function runControls(run:FieldTripRun,branch:boolean){

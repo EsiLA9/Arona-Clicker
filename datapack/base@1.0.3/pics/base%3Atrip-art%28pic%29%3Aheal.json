@@ -1,0 +1,11 @@
+{
+  "pics": [
+    {
+      "id": "base:trip-art(pic):heal",
+      "src": "zip:images/art/trip-art/heal.svg",
+      "label": "行动牌 · 治疗",
+      "role": "icon",
+      "tintable": true
+    }
+  ]
+}
