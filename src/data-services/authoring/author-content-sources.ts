@@ -21,6 +21,8 @@ export interface AuthorContentSource {
   readonly label: string;
   readonly revision?: number;
   readonly preparedAt?: number;
+  /** Exact image bytes pinned by a successful candidate; never infer from current same-path material. */
+  readonly pictureUrl?: string;
 }
 
 type Unavailable = { readonly kind: 'unavailable';
@@ -224,6 +226,6 @@ function fromProject(key: ContentId, mode: AuthorContentMode, { project, ...sour
 }
 
 function prepared(key: ContentId, saved: AuthorLastRunnable): AuthorContentRead {
-  const { recordId, recordEpoch, path, documentPointer, label, preparedAt, value } = saved;
-  return { kind: 'ready', mode: 'lastRunnable', key, value, source: { recordId, recordEpoch, path, documentPointer, label, preparedAt } };
+  const { recordId, recordEpoch, path, documentPointer, label, preparedAt, value, pictureUrl } = saved;
+  return { kind: 'ready', mode: 'lastRunnable', key, value, source: { recordId, recordEpoch, path, documentPointer, label, preparedAt, ...(pictureUrl&&{pictureUrl}) } };
 }

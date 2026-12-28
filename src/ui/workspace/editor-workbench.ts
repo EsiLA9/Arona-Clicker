@@ -55,6 +55,7 @@ interface WorkbenchRecordProvider {
 }
 
 export interface WorkbenchToolProvider extends WorkbenchRecordProvider {
+  supportsNeo?(state:WorkbenchToolState):boolean;
   readonly documentOnly?: boolean;
   readonly id: string;
   readonly name: string;
@@ -546,7 +547,8 @@ export class EditorWorkbench {
 
   private supportsNeo(instance: BrowseInstance<EditorBrowseInstanceState> | undefined): boolean {
     return instance?.providerKey === 'pack-management' || (instance?.providerKey === 'story'
-      && (instance.presentation.kind === 'story' || instance.presentation.kind === 'entry'));
+      && (instance.presentation.kind === 'story' || instance.presentation.kind === 'entry'))
+      || Boolean(instance?.kind==='tool'&&'tool' in instance.state&&this.tool(instance.providerKey)?.supportsNeo?.(instance.state));
   }
 
   projectActive(ctx: UIContext, slots?: readonly WorkspaceSlot[]): EditorWorkbenchBusinessProjection | undefined {

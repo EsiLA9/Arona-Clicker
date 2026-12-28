@@ -10,6 +10,12 @@ export interface EditorExplorerNodePresentation {
   readonly entityAddress?: string;
   readonly setting?: { record: string; key: string };
   readonly sender?: { id: string; avatar: string };
+  readonly picturePreview?: {
+    readonly key: string;
+    readonly url?: string;
+    readonly unavailable?: boolean;
+    readonly tintable?: boolean;
+  };
   readonly markers?: readonly string[];
 }
 

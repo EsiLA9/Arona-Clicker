@@ -242,3 +242,5 @@ pnpm-debug.log*
 !/tests/ui/workspace/neo-condition-dialog.test.ts
 
 !/tests/data/datapack/pic-reference.test.ts
+
+!/tests/ui/workspace/pic-gallery.test.ts

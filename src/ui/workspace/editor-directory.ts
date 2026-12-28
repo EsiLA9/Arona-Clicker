@@ -1,5 +1,6 @@
 import type { EditorResourceOpenRequest } from './editor-resource-request';
 import type { UIContext } from '../runtime/context';
+import {safePictureUrl} from '../../data-services/contracts/pic';
 import { renderEditorEntityIcon, renderEditorDirectoryIcon } from '../components/shared/editor-entity-icon';
 import { indexEditorExplorer, type EditorExplorerNode, type EditorExplorerNodeAction, type EditorExplorerStructureCache } from './editor-explorer-nodes';
 
@@ -190,13 +191,16 @@ export function renderEditorExplorerTree(ctx: Pick<UIContext, 'escapeHtml'>, pro
     const opensResource = Boolean(node.resource && !node.folder);
     const disabledReason = opensResource ? node.openDisabledReason : node.selectDisabledReason;
     const { entityAddress, setting, sender } = intent === 'edit' ? node.presentation ?? {} : {};
-    const control = `<button type="button" class="editor-directory-row"`
+    const preview=node.presentation?.picturePreview;
+    const previewArt=preview?`<span class="editor-picture-thumb" data-editor-picture-preview="${e(preview.key)}"${preview.unavailable?' data-picture-unavailable':''}>${safePictureUrl(preview.url)?`<img alt="" loading="lazy" decoding="async" src="${e(preview.url)}">`:`<span aria-hidden="true">${preview.unavailable?'未找到图片':'…'}</span>`}</span>`:'';
+    const previewMark=preview?.tintable?'<small class="editor-picture-theme">随主题</small>':'';
+    const control = `<button type="button" class="editor-directory-row${preview?' editor-picture-row':''}"`
       + (entityAddress ? ` data-entity-open="${e(entityAddress)}"` : '')
       + (setting ? ` data-config-pack="${e(setting.record)}" data-config-name="${e(setting.key)}"` : '')
       + (sender ? ` data-editor-sender="${e(sender.id)}"${disabledReason ? ' disabled' : ''}` : '')
       + ` data-editor-key="placement-label" data-editor-placement-select data-editor-placement-key="${key}"${opensResource ? ' data-editor-explorer-action="open"' : intent === 'edit' && node.select ? ' data-editor-explorer-action="select"' : ''}`
       + ` aria-pressed="${node.isSelected}" title="${e(disabledReason ?? node.presentation?.tooltip ?? node.label)}"${disabledReason ? ' aria-disabled="true"' : ''}>`
-      + `${sender?.avatar ?? rowIcon}${label}</button>`;
+      + `${preview?`${previewArt}<span class="editor-picture-title">${label}${previewMark}</span>`:`${sender?.avatar ?? rowIcon}${label}`}</button>`;
     const actions = intent === 'edit' ? [...(node.actions ?? [])] : [];
     if (intent === 'edit' && node.folder && node.resource) actions.unshift({ id: 'open', icon: 'gear',
       label: node.resourceActionLabel ?? `打开 ${node.label}`, disabledReason: node.openDisabledReason });

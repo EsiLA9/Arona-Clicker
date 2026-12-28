@@ -4,7 +4,7 @@ import { declarationKey } from './declarations';
 import type { PackManifest } from './manifest';
 import { normalizeArchivePath, serializeArchiveJson } from '../archive/archive-writer';
 import type { StoredPack } from './pack-record';
-import { normalizeProjectPath } from './source-snapshot';
+import { isPackImagePath, normalizeProjectPath } from './source-snapshot';
 import { projectRecord } from './project-value';
 import type { AuthorPackPreview } from './author-pack-preview';
 import { nextRevision, validateAuthorPaths, type AuthorFile, type AuthorFileChange, type AuthorFileCommit, type AuthorPackRoot, type AuthorFieldAddress } from './pack-file-storage';
@@ -15,7 +15,7 @@ import type { AuthorSwitchDraft, AuthorSwitchDraftRequest, AuthorSwitchDraftStam
 import { AuthorActionNotSaved, AuthorWriteConflict, sameSavedStamp, type ActionTicket, type AuthorBatch,
   type AuthorSaveOutcome, type AuthorSaveReceipt, type SavedStamp } from './author-save-contract';
 
-import type { WorkingFile, PackWorkingCopy, WorkingFieldInput, WorkingTextChange, WorkingCopyStore } from './working-copy-contract';
+import type { WorkingFile, PackWorkingCopy, WorkingFieldInput, WorkingFileChange, WorkingCopyStore } from './working-copy-contract';
 export type { WorkingFile, PackWorkingCopy, WorkingFieldInput, WorkingCopyStore } from './working-copy-contract';
 
 export interface WorkingDeclarationAddress {
@@ -717,13 +717,13 @@ export class PackWorkingCopies {
     return this.write(id, copy.revision, [{ path, text }]);
   }
 
-  writeFrom(copy: PackWorkingCopy, files: readonly WorkingTextChange[],
+  writeFrom(copy: PackWorkingCopy, files: readonly WorkingFileChange[],
     fieldInputs?: readonly WorkingFieldInput[], scope?: AuthorLeafScope, declarations?: WorkingDeclarationChanges): PackWorkingCopy {
     if (this.get(copy.recordId) !== copy) throw new Error('作者工作会话或文件已变化，请重新读取。');
     return this.write(copy.recordId, copy.revision, files, fieldInputs, scope, declarations);
   }
 
-  write(id: string, expectedRevision: number, files: readonly WorkingTextChange[],
+  write(id: string, expectedRevision: number, files: readonly WorkingFileChange[],
     fieldInputs?: readonly WorkingFieldInput[], scope?: AuthorLeafScope, declarations?: WorkingDeclarationChanges): PackWorkingCopy {
     if (this.pendingHistory.has(id)) throw new Error('请先保存或核对待处理的撤销／重做。');
     if (this.authorTransactions.has(id)) throw new Error('正在提交作者文件事务。');
@@ -734,8 +734,24 @@ export class PackWorkingCopies {
     let baseline = copy.baseline;
     let changedPath: string | undefined;
     const changedPaths = new Set<string>();
-    for (const { path, text, create } of files) {
+    for (const change of files) {
+      const { path, create } = change;
       const file = baseline.find(entry => entry.path === path);
+      if ('blob' in change) {
+        if (!create || !this.authors.has(id) || !copy.entityFileMod
+          || !path.startsWith('images/') || normalizeProjectPath(path)!==path || !isPackImagePath(path)
+          || !(change.blob instanceof Blob) || !change.blob.size) {
+          throw new Error('仅可在当前作者编辑态新建有效的图片素材。');
+        }
+        if (baseline.some(entry=>entry.path.normalize('NFC').toLowerCase()===path.normalize('NFC').toLowerCase())) {
+          throw new Error('图片文件路径已存在，不得覆盖：'+path);
+        }
+        baseline=[...baseline,{path,content:'',blob:change.blob,kind:'asset'}];
+        changedPaths.add(path);
+        changedPath ??= path;
+        continue;
+      }
+      const { text } = change;
       const markdown = isWorkingMarkdown(path) && this.authors.has(id);
       if (!markdown && !editableWorkingFile(path)) throw new Error(`此工作文件不可编辑：${path}`);
       if (create || text === null) {
@@ -772,7 +788,7 @@ export class PackWorkingCopies {
     if (this.authors.has(id)) validateAuthorPaths(baseline.map(file => file.path.normalize('NFC').toLowerCase()));
     const next = syncScope(copy, { ...copy, baseline, changes, fieldInputs: fieldInputs ?? copy.fieldInputs, revision: copy.revision + 1 }, files.map(file => file.path));
     const scopeChanged = next.changes['datapack.json'] !== copy.changes['datapack.json'];
-    const leaves = !changedFields && !scopeChanged && files.every(file => !file.create && file.text !== null) ? scope : undefined;
+    const leaves = !changedFields && !scopeChanged && files.every(file => 'text' in file && !file.create && file.text !== null) ? scope : undefined;
     if (scopeChanged) changedPaths.add('datapack.json');
     this.recordHistory(id, copy, next, changedPath ?? declarations?.effects[0]?.address.path
       ?? declarations?.coveredPaths[0] ?? fieldInputs?.[0]?.path ?? copy.fieldInputs![0].path, leaves, declarations);

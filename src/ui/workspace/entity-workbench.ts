@@ -16,11 +16,15 @@ import type { DatapackListField } from '../../data-services/datapack/fragment-pa
 import type { EntityWorkbenchActions } from './entity-sources';
 import type { UIContext } from '../runtime/context';
 import { createEditorWorkspaceColumn } from './editor-workspace-frame';
+import { bindOverlayScrollbars,renderOverlayViewport } from '../interaction/overlay-scrollbar';
 import { editorToolIcon } from './editor-workspace';
 import type { WorkbenchExplorerRegistration, WorkbenchToolProvider } from './editor-workbench';
 import { entityFields, entityRoute, entityRoutes, type EntitySection } from './entity-routes';
-import { pictureTintField,optionalPictureField,optionalThemeField,documentFields, documentSeed, entityInputConflict, entityInputMayRebase, entityRows, itemRarities, itemTypes, observeEntityInputs, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft, type EntityRow } from './entity-document';
+import { optionalPictureField,optionalThemeField,documentFields, documentSeed, entityInputConflict, entityInputMayRebase, entityRows, itemRarities, itemTypes, observeEntityInputs, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft, type EntityRow } from './entity-document';
 import { openPackWorkingFile } from './pack-working-files';
+import { bindPicturePreview,renderPicturePreview,renderPicFields,renderPictureFacts,type PicturePreviewScheme } from './pic-preview';
+import { replaceWorkingPicture } from '../../data-services/datapack/working-picture';
+import { picturePreviewOf,mountPicGallery,renderPicImportForm,bindPicImport } from './pic-gallery';
 import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { AuthorViewSave, authorViewSaveLabel, type AuthorViewSaveObserver, type AuthorViewSavePort, type AuthorViewSaveResult, type AuthorViewSaveState } from './author-view-save';
 
@@ -41,9 +45,10 @@ export function entityPane(ctrl: EntityWorkbenchActions, ctx: UIContext, section
   const fields = entityFields.filter(x => x.section === section && documentFields[x.table as DatapackListField]);
   const rows = entityRows(ctrl, fields.map(f => f.table as DatapackListField));
   const packages = new Map(rows.map(r => [r.record,r.source]));
+  const picturePackages=new Set(rows.filter(row=>row.table==='pics').map(row=>row.record));
   const packs = ctrl.packs.getRunningPackSources?.() ?? [];
   const writable = packs.filter(p => ctrl.runtime?.workingCopies.get(p.packRecordId)?.entityFileMod);
-  const create = section === 'presentation' && writable.length ? `<details><summary>新建共享主题</summary>
+  const create = section === 'presentation' && writable.length ? renderPicImportForm(ctx,writable)+`<details><summary>新建共享主题</summary>
     <label>目标包<select data-theme-pack>${writable.map(p=>`<option value="${e(p.packRecordId)}">${e(p.name)} · ${e(p.packRecordId)}</option>`).join('')}</select></label>
     <label>ID 后缀<input data-theme-key data-creation-field="id" required></label>
     <small>创建独立空主题；随后可在主题文件编辑实际内容。</small><p role="alert" data-theme-create-error hidden></p>
@@ -85,10 +90,10 @@ export function entityPane(ctrl: EntityWorkbenchActions, ctx: UIContext, section
       placementKey: address, folder:context.has(address) ? {} : undefined, parentKey: owner ?? (category ? undefined : 'group:' + table),
       label: row.label + (row.value.isDefault ? ' · 默认' : ''),
       selectDisabledReason:duplicate ? '同包内声明重复，请先处理冲突。' : undefined,
-      searchableText: [row.label, row.key, row.source, label],
+      searchableText: [row.label, row.key, row.source, label,...(row.table==='pics'?[String(row.value.role??''),row.value.tintable?'随主题换色':'原色']:[])],
       filterValues: {record:row.record},
-      presentation: {entityAddress:address, tooltip:[row.label,row.key,row.source].join(' · '),
-        auxiliaryLabel: duplicate ? '重复' : packages.size > 1 ? row.record : undefined},
+      presentation: {entityAddress:address,picturePreview:picturePreviewOf(ctrl,row), tooltip:[row.label,row.key,row.table==='pics'?row.source.split(' · ').slice(0,2).join(' · '):row.source].join(' · '),
+        auxiliaryLabel: duplicate ? '重复' : row.table==='pics'?(picturePackages.size>1?row.source.split(' · ').slice(0,2).join(' · '):undefined):packages.size > 1 ? row.record : undefined},
       select: () => {
         if (!ctrl.files.openDeclaration(row.record,row.table,row.key)) {
           ctrl.files.toast('目标不可用或重复，请刷新来源。','error');
@@ -105,7 +110,7 @@ export function entityPane(ctrl: EntityWorkbenchActions, ctx: UIContext, section
     positions.push(...items);
   }
   const pane: ExplorerPane = { key:channel, title:entityRoutes[section].label, scrollKey:channel, listKey:channel,
-    search:{channel}, controls: !category || category === 'items' || category === 'themes' ? create : '',
+    search:{channel}, controls: !category || category === 'items' || category === 'themes' || category === 'pics' ? create : '',
     filters: packages.size > 1 ? {id:channel, facets:[{key:'record',label:'来源',presentation:'select',
       options:[{value:'',label:'全部包'},...Array.from(packages,([value,label])=>({value,label}))]}]} : undefined,
     tree:{positions, options:{
@@ -115,6 +120,7 @@ export function entityPane(ctrl: EntityWorkbenchActions, ctx: UIContext, section
       defaultExpanded:node => category === 'characterVariants' || node.placementKey === 'group:'+fields[0]?.table,
     }, emptyMessage:ctrl.loadingSources ? '正在读取工作文件…' : '当前装载范围暂无内容。',noMatchMessage:'无匹配结果，请调整条件。'},
     mount(root: HTMLElement, controls: {signal: AbortSignal; setFilter(k:string,v:string):void}) {
+      if(section==='presentation'){mountPicGallery(root,ctrl,controls.signal);bindPicImport(root,ctrl,open,controls.signal);}
       root.addEventListener('click', event => {
         if (!(event.target instanceof Element)) return;
         if (event.target.closest('[data-theme-create]')) {
@@ -170,13 +176,12 @@ export function entityExplorers(host: Host, open: Open): WorkbenchExplorerRegist
 function renderEntityFields(ctx: UIContext, row: Pick<EntityRow, 'table' | 'value' | 'record'>, editable: boolean, inputs?: EntityDraft['inputs']): string {
   const e = ctx.escapeHtml;
   const order = documentFields[row.table]?.split(' ') ?? [];
-  const fields = [...new Set([...order,...Object.keys(row.value)])].filter(f => Object.prototype.hasOwnProperty.call(row.value,f)||pictureTintField(row.table,f)||editable&&(optionalPictureField(row.table,f)||optionalThemeField(row.table,f)));
+  const fields = [...new Set([...order,...Object.keys(row.value)])].filter(f => Object.prototype.hasOwnProperty.call(row.value,f)||editable&&(optionalPictureField(row.table,f)||optionalThemeField(row.table,f)));
   return fields.map(field => {
     const value = row.value[field];
     const text = inputs?.get(field)?.text ?? (typeof value === 'string' ? value : JSON.stringify(value,null,2)??'');
     const locked = !editable || field === 'id' || field === 'resourceId';
     const choices = row.table === 'items' ? field === 'type' ? itemTypes : field === 'rarity' ? itemRarities : undefined : undefined;
-    if (pictureTintField(row.table,field)) return `<label class="editor-author-property">图片配色 <select data-entity-field="tintable"${locked?' disabled':''}><option value="false"${text!=='true'?' selected':''}>保持原色</option><option value="true"${text==='true'?' selected':''}>随主题换色</option></select></label>`;
     if (optionalThemeField(row.table,field)) {
       const index=ctx.authoringProjectIndex;
       const candidates=[...new Set(index?.candidates('themes').map(candidate=>candidate.declaration.key).filter((key):key is string=>!!key)??[])].filter(key=>index?.resolveReference(row.record,['themes'],key).kind==='unique');
@@ -234,7 +239,9 @@ export function entityTool(host: Host): WorkbenchToolProvider {
     return pending.then(result => applies() ? result : fenced(copy));
   };
   const readOnlyPreview = new WeakMap<EntityDraft, { readonly value: object; readonly field: string }>();
+  const pictureSchemes = new WeakMap<EntityDraft,PicturePreviewScheme>();
   return { id:'entity-document', documentOnly:true, name:'实体', icon:editorToolIcon('edit'),
+    supportsNeo:state=>(state.tool as EntityDraft).identity.table==='pics',
     locate(instance) {
       const { record, table, key } = (instance.state as {tool: EntityDraft}).tool.identity;
       const type = entityRoute(table)?.section;
@@ -353,9 +360,11 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           + (copy && !entityInputMayRebase(identity, input, copy) ? '（声明连续性不能证实；请复制所需内容后从当前声明重新输入）' : '') + '</li>').join('')
         + '</ul>' + (canRetain ? '<button class="mini-action" data-entity-retain>保留可重试的输入并采用当前文件基线</button>' : '')
         + '<button class="mini-action" data-entity-discard>放弃冲突输入</button></div>' : '';
-      const form = renderEntityFields(ctx, row, editable, readOnly ? undefined : draft.inputs);
+      const picture = row.table === 'pics';
+      const form = picture ? renderPicFields(ctx,row,editable,readOnly?undefined:draft.inputs) : renderEntityFields(ctx, row, editable, readOnly ? undefined : draft.inputs);
+      const picMarkup = picture?renderPicturePreview(ctx,row,pictureSchemes.get(draft)??'checker',editable):'';
       const persistenceConflict = !readOnly && copies?.authorSaveState(identity.record) === 'conflict';
-      const index = readOnly ? undefined : ctrl.index();
+      const index = readOnly && !picture ? undefined : ctrl.index();
       const resolved = index?.resolve({recordId: row.record, table: row.table, key: row.key});
       const indexedDeclaration = resolved?.kind === 'unique' ? resolved.row.declaration : undefined;
       const links = indexedDeclaration && index?.references(indexedDeclaration);
@@ -390,19 +399,30 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       }).join('');
       const historicalSelection = readOnlyPreview.get(draft);
       const selected = readOnly ? historicalSelection?.value === row.value ? historicalSelection.field : undefined : draft.selected;
-      const details = `<p>${e(row.source)}</p><code>${e(row.path ?? '普通包 · 只读')}</code>
+      const picUses=picture&&links ? [...new Map(links.incoming.filter(r=>r.source.key).map(r=>[JSON.stringify([r.source.table,r.source.key]),r])).values()].map(r=>{
+        const key=r.source.key!,table=r.source.table as DatapackListField;
+        const name=r.sourceDeclaration?.name??key;
+        const display=entityRoute(table)?.label??'内容';
+        const i=jumps.push({table,key})-1;
+        const action=fileView?.semanticReference?renderAuthorSemanticReference(ctx,fileView,[table],key,true)
+          :readOnly?e(name):'<button class="mini-action" data-entity-jump="'+i+'">'+e(name)+'</button>';
+        return '<div class="neo-pic-use"><small>'+e(display)+'</small>'+action+'</div>';
+      }).join(''):'';
+      const usage=picUses?'<div class="neo-pic-uses">'+picUses+'</div>'
+        :'<p class="editor-author-hint">'+(links?'目前没有直接 ID 引用。默认图形会由游戏按类别选用。':'当前来源的引用情况尚未建立索引。')+'</p>';
+      const details = picture?renderPictureFacts(ctx,row,readOnly,usage):`<p>${e(row.source)}</p><code>${e(row.path ?? '普通包 · 只读')}</code>
         <p>${e(row.key)}</p>${palette}<h4>前往关联内容</h4>${relatedTargets}
         <h4>已索引引用</h4>${readOnly ? '<p>这里只显示该版本明确写出的引用。</p>' : related.map(text => '<p>'+e(text)+'</p>').join('')}
         <pre data-entity-preview>${e(selected ?? '')}</pre>`;
       const columns = (['center','right'] as const).map(slot => createEditorWorkspaceColumn(ctx,{
         slot, key:'entity-'+slot, hostId:'entity-'+slot, bindingKey:JSON.stringify([row.record,row.table,row.key,row.revision,row.path,slot,fileView?.generation]),
         workspaceOwner:'editor-workbench',themeScope:slot+'.editor',className:'story-editor-properties',
-        title:slot === 'center' ? (entityRoute(row.table)?.label ?? row.table) + ' · ' + row.label : '来源与详情',
-        content:slot === 'right' ? details : `${writable()?'<button class="mini-action" data-entity-save'
-          + (persistenceConflict ? ' disabled' : '') + '>'+saveTitle+'</button><button class="mini-action" data-entity-file>打开源文件</button>':''}
+        title:slot === 'center' ? (picture?'素材预览':(entityRoute(row.table)?.label ?? row.table) + ' · ' + row.label) : picture?'图片与引用':'来源与详情',
+        content:slot === 'right' ? details : `${writable()?(picture?'<div class="editor-author-actions neo-pic-actions">':'')+'<button class="mini-action" data-entity-save'
+          + (persistenceConflict ? ' disabled' : '') + '>'+saveTitle+'</button><button class="mini-action" data-entity-file>打开源文件</button>'+(picture?'</div>':''):''}
           <p role="status" data-entity-status>${e(readOnly ? row.source : available() ? displayStatus : '来源已停用，保留原内容。')}</p>
           ${persistenceConflict ? '<details><summary>处理保存冲突</summary>'+authorConflictControls+'</details>' : ''}
-          ${conflictMarkup}${form}`,
+          ${conflictMarkup}${picMarkup}${form}`,
         bind(root, signal) {
           if (slot === 'right') {
             if (readOnly || fileView?.semanticReference) return; // The workbench owns logical reference navigation.
@@ -416,6 +436,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             },{signal});
             return;
           }
+          const previewBinding=picture?bindPicturePreview(root,signal,ctrl,row,declaration?.mode??'current',declaration?.source,draft,scheme=>pictureSchemes.set(draft,scheme)):undefined;
           if (!readOnly) observe(signal);
           const preview = (input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement) => {
             if (signal.aborted || !readOnly && !(fileView?.canWrite() ?? true)) return;
@@ -430,7 +451,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             if ((input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement || input instanceof HTMLSelectElement)
               && input.dataset.entityField) preview(input);
           },{signal});
-          if (readOnly) return;
+          if (readOnly) return previewBinding;
           if (persistenceConflict && copies) bindAuthorConflictControls(root, copies, identity.record, signal, writable);
           const status = (message:string) => {
             draft.message = message;
@@ -444,6 +465,42 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             if (!signal.aborted && button?.isConnected) button.textContent = receipt.kind === 'failed' ? '重试保存'
               : receipt.kind === 'checking' ? '核查保存结果' : '保存到工作文件';
           };
+          if(picture){
+            let selecting=false;
+            root.addEventListener('click',event=>{
+              const button=event.target instanceof Element?event.target.closest('[data-pic-replace]'):null;
+              const file=root.querySelector<HTMLInputElement>('[data-pic-file]');
+              if(!button||!writable()||selecting||!file)return;
+              if(draft.inputs.size)return status('请先保存当前图片属性，再选择替换文件。');
+              file.click();
+            },{signal});
+            root.addEventListener('change',async event=>{
+              const file=event.target;
+              if(!(file instanceof HTMLInputElement)||!file.matches('[data-pic-file]'))return;
+              const button=root.querySelector<HTMLButtonElement>('[data-pic-replace]');
+              const selected=file.files?.[0];file.value='';
+              const runtime=ctrl.runtime,writes=runtime?.workingCopies;
+              const active=ctrl.captureView();
+              if(!selected||!writes||!copy||!owner||selecting||draft.inputs.size||!writable())return;
+              if(writes.get(row.record)!==copy)return status('工作稿已变化，请重新选择图片。');
+              const stillCurrent=()=>!signal.aborted&&active()&&writable()&&!draft.inputs.size;
+              selecting=true;if(button)button.disabled=true;
+              status('正在读取图片…');
+              try{
+                const next=await replaceWorkingPicture(writes,copy,row.key,selected,stillCurrent);
+                // The same workbench save receipt handles this exact accepted revision.
+                owner.accepted=next;
+                draft.message='正在保存替换后的图片…';
+                const current=()=>active()&&!draft.inputs.size&&writes.get(row.record)===next;
+                if(current()){
+                  const pending=owner.save.save(next,{current,publish:showSaveState});
+                  ctrl.updateDocument(state);
+                  await pending;
+                }else await writes.flush(next);
+              }catch(error){if(stillCurrent())status(error instanceof Error?error.message:String(error));}
+              finally{selecting=false;if(!signal.aborted&&button)button.disabled=!writable();}
+            },{signal});
+          }
           const pendingCopy = owner?.accepted;
           if (owner && pendingCopy && !draft.inputs.size) {
             const epoch = draft.editEpoch;
@@ -505,9 +562,19 @@ export function entityTool(host: Host): WorkbenchToolProvider {
               if (owned()) status(String(error));
             }
           },{signal});
+          return previewBinding;
         },
       }));
-      return {columns, canDuplicate:true,status:row.source};
+      // The same floating viewport as other NEO inspectors; local preview
+      // updates keep its scroll position and owner lifecycle.
+      const pictureColumns=picture?columns.map(column=>({...column,scroll:'content' as const,
+        content:renderOverlayViewport('neo-pic-scroll','data-scroll-owner="content-region" data-scroll-key="pic-'+column.slot+'"','<div data-overlay-scrollbar-content>'+column.content+'</div>'),
+        bind(root:HTMLElement,signal:AbortSignal){
+          const original=column.bind?.(root,signal),bars=bindOverlayScrollbars(root,true);
+          return {afterContentUpdate(){if(original&&typeof original!=='function')original.afterContentUpdate?.();bars.rebind();},
+            dispose(){bars.dispose();if(typeof original==='function')original();else original?.dispose();}};
+        }})):columns;
+      return {columns:pictureColumns, canDuplicate:true,status:row.source};
     },
   };
 }

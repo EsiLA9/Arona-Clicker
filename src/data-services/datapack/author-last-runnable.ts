@@ -2,6 +2,7 @@ import { contentIdKey, isContentType, type ContentId } from '../authoring/conten
 import { declarationKey } from './declarations';
 import { authorStores, requestResult, type AuthorPackRoot } from './pack-file-storage';
 import { freezeDocument } from './source-snapshot';
+import { safePictureUrl } from '../contracts/pic';
 
 export interface AuthorLastRunnable {
   readonly key: ContentId;
@@ -13,6 +14,8 @@ export interface AuthorLastRunnable {
   readonly label: string;
   /** The success instant, captured before any asynchronous publication work. */
   readonly preparedAt: number;
+  /** Optional immutable bytes proven to be the picture used by this prepared declaration. */
+  readonly pictureUrl?: string;
 }
 
 const namespace = ['last-runnable'];
@@ -30,6 +33,7 @@ function valid(row: AuthorLastRunnable | undefined, recordId: string, epoch: str
     && contentIdKey(row.key) === contentIdKey(key) && isContentType(key.type) && key.mod && key.id
     && typeof row.path === 'string' && row.path && typeof row.documentPointer === 'string' && row.documentPointer.startsWith('/')
     && typeof row.label === 'string' && row.label && Number.isFinite(row.preparedAt) && row.preparedAt >= 0
+    && (row.pictureUrl===undefined || key.type==='pics' && safePictureUrl(row.pictureUrl) && /^data:image\//i.test(row.pictureUrl))
     && (key.type === 'extras' ? row.value !== undefined : declarationKey(key.type, row.value) === key.id));
 }
 

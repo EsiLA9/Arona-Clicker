@@ -1,0 +1,75 @@
+// @vitest-environment happy-dom
+import {expect,it,vi} from 'vitest';
+import 'fake-indexeddb/auto';
+import {IDBFactory} from 'fake-indexeddb';
+import {Blob as NodeBlob,File as NodeFile} from 'node:buffer';
+import {IndexedDbPackSnapshotStore} from '../../../src/data-services/datapack/pack-storage';
+import {createAppRuntimeWithLibrary} from '../../../src/app/runtime-bootstrap';
+import {editorLayout} from '../../../src/ui/workspace/editor-workspace';
+import {UIController} from '../../../src/ui/controller/controller';
+import {workingDefinitionFiles} from '../../../src/data-services/datapack/working-definitions';
+import '../../../src/ui/runtime/service-definitions';
+
+it('shows actual author-pack thumbnails without replacing a directory row and opens the standard Pic document',async()=>{
+  vi.stubGlobal('IntersectionObserver',undefined);
+  const {game,configuration}=createAppRuntimeWithLibrary();game.applyEnabledPacks();
+  const root=document.body.appendChild(document.createElement('div')),ctrl=new UIController(game,root,undefined,configuration);
+  try{
+    editorLayout.setNeo(true);ctrl.editor.openWorldBrowser(true);
+    const prior=ctrl.editor.browseInstances.active;
+    expect(ctrl.editor.setActiveEditorExplorer('presentation')).toBe(true);
+    const row=await vi.waitFor(()=>{
+      const button=[...root.querySelectorAll<HTMLButtonElement>('button[data-entity-open]')].find(button=>button.dataset.entityOpen?.includes('base:icon(pic):area_office'));
+      expect(button).toBeTruthy();return button!;
+    });
+    expect(row.querySelector('[data-editor-picture-preview]')).toBeTruthy();
+    expect(row.textContent).toContain('随主题');
+    await vi.waitFor(()=>expect(row.querySelector('img')?.getAttribute('src')??'').toMatch(/^data:image\/svg\+xml;base64,/));
+    expect(root.contains(row)).toBe(true);
+    expect(ctrl.editor.browseInstances.active).toBe(prior);
+    row.click();
+    expect(ctrl.editor.browseInstances.active?.providerKey).toBe('entity-document');
+    expect(root.querySelector('[data-pic-stage]')).toBeTruthy();
+  }finally{editorLayout.setNeo(false);ctrl.destroy();game.dispose();root.remove();vi.unstubAllGlobals();}
+});
+
+it('imports a chosen file and opens its new author Pic through the same working-copy transaction',async()=>{
+  vi.stubGlobal('Blob',NodeBlob);
+  const {game,library,configuration}=createAppRuntimeWithLibrary();
+  const store=new IndexedDbPackSnapshotStore('pic-gallery-import',undefined,undefined,new IDBFactory());
+  const root=document.body.appendChild(document.createElement('div'));
+  let ctrl:UIController|undefined;
+  try{
+    await game.restorePackManager(store);await game.workingCopies.restore(store);game.applyEnabledPacks();
+    const fork=await game.createEmptyAuthorEditingPack({modId:'gallery',versionId:'test'});
+    expect(fork.ok,fork.message).toBe(true);
+    const record=fork.packRecordId!;
+    const configured=await game.applyWorkspaceConfiguration({enabledIds:[...new Set([...library.configuration().enabledIds,record])],order:library.configuration().order},true);
+    expect(configured.ok,configured.message).toBe(true);
+    await game.openAuthoringWorkingView(record);
+    ctrl=new UIController(game,root,undefined,configuration);
+    editorLayout.setNeo(true);ctrl.editor.openWorldBrowser(true);ctrl.editor.setActiveEditorExplorer('presentation');
+    const form=await vi.waitFor(()=>{
+      const node=root.querySelector<HTMLElement>('.editor-picture-import');
+      expect(node).toBeTruthy();return node!;
+    });
+    const file=new NodeFile(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="10" fill="#39c"/></svg>'],'gallery-test.svg',{type:'image/svg+xml'});
+    const field=form.querySelector<HTMLInputElement>('[data-pic-import-file]')!;
+    Object.defineProperty(field,'files',{value:[file],configurable:true});
+    field.dispatchEvent(new Event('change',{bubbles:true}));
+    const id=form.querySelector<HTMLInputElement>('[data-pic-import-key]')!;
+    id.value='gallery-test';
+    form.querySelector<HTMLSelectElement>('[data-pic-import-role]')!.value='icon';
+    form.querySelector<HTMLInputElement>('[data-pic-import-tint]')!.checked=true;
+    form.querySelector<HTMLButtonElement>('[data-pic-import-submit]')!.click();
+    const picId='gallery:icon(pic):gallery-test';
+    await vi.waitFor(()=>{
+      const copy=game.workingCopies.get(record)!;
+      const row=workingDefinitionFiles(copy,['pics']).flatMap(f=>f.rows).find(row=>row.id===picId);
+      expect(row?.value.tintable).toBe(true);
+      expect(row?.value.src).toMatch(/^zip:images\//);
+      expect(copy.baseline.some(file=>file.path===String(row?.value.src).slice(4)&&file.kind==='asset')).toBe(true);
+    },{timeout:8000});
+    expect(ctrl.editor.browseInstances.active?.providerKey).toBe('entity-document');
+  } finally {editorLayout.setNeo(false);ctrl?.destroy();game.dispose();root.remove();await store.close();vi.unstubAllGlobals();}
+});

@@ -7,6 +7,7 @@ import type { BuildLaneInput } from '../../data-services/datapack/content-build-
 import { readDeclaredLocations, type DeclaredProjectOverlay } from '../../data-services/datapack/declared-project';
 import type { SourceSnapshot } from '../../data-services/datapack/source-snapshot';
 import type { StoredPack } from '../../data-services/datapack/pack-manager';
+import { isZipPicSrc,zipPathOf,safePictureUrl } from '../../data-services/contracts/pic';
 
 export type AuthorCandidateCapture = ReturnType<AuthorContentSession['capture']>;
 export type CandidateSource = {
@@ -68,7 +69,15 @@ export async function compileAuthorCandidate(
     const result = project && describes(source, project);
     return result ? [result] : [];
   });
-  const declarations = freeze(selected, candidates);
+  const declarations = freeze(selected, candidates).map(row=>{
+    if(row.mode!=='current'||row.key.type!=='pics')return row;
+    const src=(row.value as {src?:unknown}|undefined)?.src;
+    if(typeof src!=='string')return row;
+    const pictureUrl=input.get(row.source.recordId)?.record.images.find(image=>image.path===(isZipPicSrc(src)?zipPathOf(src):src))?.url
+      ?? (/^data:image\//i.test(src)?src:undefined);
+    if(!safePictureUrl(pictureUrl)||!/^data:image\//i.test(pictureUrl))return row;
+    return Object.freeze({...row,source:Object.freeze({...row.source,pictureUrl})});
+  });
   return { input: fixed.map(record => input.get(record.id) ?? { record }), declarations };
 }
 
@@ -94,5 +103,6 @@ export function authorLastRunnable(declarations: readonly FrozenAuthorDeclaratio
   return declarations.filter(row => row.mode === 'current').map(({ key, value, source }) => ({
     key, value, recordId: source.recordId, recordEpoch: source.recordEpoch, path: source.path,
     documentPointer: source.documentPointer, label: source.label, preparedAt,
+    ...(source.pictureUrl&&{pictureUrl:source.pictureUrl}),
   }));
 }

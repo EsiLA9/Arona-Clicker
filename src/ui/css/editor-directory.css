@@ -228,3 +228,40 @@ html[data-editor-next-colors] [data-editor-explorer-tree-only] .editor-directory
 }
 [data-editor-explorer-tree-only] .editor-directory-heading:has(.editor-directory-row:focus-visible)::before { outline: 1px solid var(--cyan); outline-offset: -1px; }
 [data-editor-explorer-tree-only] .editor-directory-row:focus-visible { outline: none; }
+
+
+/* Picture leaves keep the directory's existing click/keyboard/selection
+   contract and scroll host; only their visual density is different. */
+.editor-directory-row.editor-picture-row {
+  min-height: 64px;
+  gap: 9px;
+  padding: 5px;
+}
+.editor-picture-thumb {
+  position:relative;
+  flex: 0 0 72px;
+  width: 72px;
+  height: 52px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: var(--muted-on-panel);
+  font-size: 11px;
+  background-color: #F7FBFD;
+  background-image: repeating-conic-gradient(#E0E9F0 0 25%, transparent 0 50%);
+  background-size: 12px 12px;
+}
+.editor-picture-thumb img { position: absolute; inset: 0; display:block; width: 100%; height: 100%; object-fit: contain; }
+.editor-picture-thumb[data-picture-unavailable] { background-image: none; }
+.editor-picture-title { display: grid; gap: 1px; align-content: center; min-width: 0; flex: 1; }
+.editor-picture-title > small { margin-inline-start: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.editor-picture-title .editor-picture-theme { color: var(--cyan); font-size: 11px; }
+
+.editor-picture-import { margin-block: 5px; padding: 5px 7px; font-size: 12px; }
+.editor-picture-import[open] { background: var(--panel-light); border-radius: 5px; }
+.editor-picture-import summary { cursor: pointer; }
+.editor-picture-import label { display: grid; gap: 3px; margin-block: 5px; }
+.editor-picture-import :is(input:not([type=checkbox]),select) { min-width: 0; width: 100%; font: inherit; }
+.editor-picture-import label.editor-picture-tint { display: flex; align-items: center; }
+.editor-picture-import [role=alert] { color: var(--danger, #b13942); }

@@ -10,7 +10,7 @@ import { serializeArchiveJson } from '../archive/archive-writer';
 import { parseFragmentValue, type DatapackListField } from './fragment-parser';
 import { workingScope, workingDeclaredFiles, editableWorkingFile, workingFileText, workingJsonRewriteText } from './working-source';
 import { type PackWorkingCopies, type WorkingDeclarationEffect } from './working-copy';
-import { type PackWorkingCopy, type WorkingFieldInput } from './working-copy-contract';
+import { type PackWorkingCopy, type WorkingFieldInput, type WorkingAssetCreate } from './working-copy-contract';
 import { entityFileDirectory, entityFilePath, validateEntityFile } from './entity-file-layout';
 
 export type WorkingDefinition = Record<string, unknown> & { id: string };
@@ -273,7 +273,8 @@ export function resolveWorkingFieldConflict(copies: Pick<PackWorkingCopies, 'get
 }
 
 export function changeWorkingDefinitions(copies: Pick<PackWorkingCopies, 'get' | 'write' | 'writeFrom'>, recordId: string, expectedRevision: number,
-  edits: readonly WorkingDefinitionChange[], channel?: string, expectedCopy?: PackWorkingCopy): PackWorkingCopy {
+  edits: readonly WorkingDefinitionChange[], channel?: string, expectedCopy?: PackWorkingCopy,
+  assets: readonly WorkingAssetCreate[] = []): PackWorkingCopy {
   const copy = copies.get(recordId);
   if (!copy || copy.revision !== expectedRevision || (expectedCopy && copy !== expectedCopy)) throw new Error('工作文件已变化，请重新读取后重试。');
   const allFiles = workingDefinitionFiles(copy, [...new Set(edits.map(edit => edit.table))]);
@@ -413,13 +414,13 @@ export function changeWorkingDefinitions(copies: Pick<PackWorkingCopies, 'get' |
     touched.set(edit.path, file.document);
   }
   const independent = normalized.length > 0 && normalized.every(edit => edit.kind === 'field' && edit.field !== 'id');
-  return copies.writeFrom(copy, [...touched].map(([path, doc]) => {
+  return copies.writeFrom(copy, [...[...touched].map(([path, doc]) => {
     if (!copy.entityFileMod) return { path, text: serializeArchiveJson(doc) };
     if (!Object.keys(doc).length) return { path, text: null };
     if (!scoped || !currentPaths.has(path)) validateEntityFile(path, doc, copy.entityFileMod);
     const text = serializeArchiveJson(doc);
     return currentPaths.has(path) ? { path, text } : { path, text, create: true as const };
-  }), inputs, independent ? { leaves: [...leaves], channel } : undefined, { coveredPaths: [...touched.keys()], effects });
+  }), ...assets], inputs, !assets.length && independent ? { leaves: [...leaves], channel } : undefined, { coveredPaths: [...touched.keys()], effects });
 }
 
 /** Existing content may only be recovered over the unmodified source definition. */

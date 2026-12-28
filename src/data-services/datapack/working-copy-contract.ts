@@ -30,6 +30,10 @@ export interface WorkingFieldInput {
 }
 
 export type WorkingTextChange = { readonly path: string; readonly text: string | null; readonly create?: true };
+/** New authored image bytes enter the same atomic revision as their declaration.
+ * A working-file command may create but never overwrite an existing asset. */
+export type WorkingAssetCreate = { readonly path:string; readonly blob:Blob; readonly create:true };
+export type WorkingFileChange = WorkingTextChange | WorkingAssetCreate;
 
 export interface WorkingCopyStore {
   loadWorkingCopies(): Promise<readonly PackWorkingCopy[]>;
