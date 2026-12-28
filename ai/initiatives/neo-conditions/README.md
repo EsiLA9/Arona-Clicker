@@ -18,7 +18,7 @@
 | --- | --- |
 | story-editor/condition-tree-dialog.ts、condition-leaf-editors.ts、旧字段 HTML、专用 CSS 与事件绑定 | 新路径不得打开旧窗、嵌套旧窗、套皮、隐藏旧 DOM 或回退旧表单。仅可提炼无界面逻辑。最后一个消费者切走后清理旧职责 |
 | condition-tree-model.ts、condition-fields.ts | 经行为测试提取无 DOM 的解析、移动、描述、编译和语义。去除 Story 默认全集、业务状态依赖与重复事实源 |
-| condition-reference-navi.ts、condition-reference-picker.ts、shared/navi.ts | 候选解析、目录数据、检索与身份能力可核实后复用。旧条件包装器不得继续主导界面或默认策略。现有通用三栏内核须通过 1054 差异核对方可共用，不能凭 shared 命名放行 |
+| condition-reference-navi.ts、condition-reference-picker.ts、shared/navi.ts | 必须复用 NEO 搜索器 Navi，包括检索、筛选与三栏交互。旧条件包装器退出，保留共享搜索器。1054 对照样册补齐参数和表现，禁止新建、复制或回退到另一套搜索器 |
 | ModalManager、主题、滚动条、焦点、局部 DOM 更新、工作副本与验证端口 | 保留基础设施和真实写入边界。外壳不能决定业务布局。不得为追求相似改全局样式或重建工作区 |
 
 新路径禁止通过重命名、转发函数、动态加载或报错降级绕开上述限制。旧入口在迁移阶段可为尚未切换的消费者存续，单个入口任一时刻只有一条活路径。非 NEO 使用者先证明可达，再隔离保留，列出调用链和移除条件。不得删掉仍被其他工具使用的通用能力。

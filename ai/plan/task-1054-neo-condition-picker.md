@@ -2,7 +2,7 @@
 
 状态：待处理
 
-所属专题 [[ai/initiatives/neo-conditions/README|NEO 条件编辑器]]。开工先核对共同裁定与旧实现去留。以实际调用链和样册运行结果为准，禁止旧条件 UI 套皮或回退。
+所属专题 [[ai/initiatives/neo-conditions/README|NEO 条件编辑器]]。开工先核对共同裁定与旧实现去留。以实际调用链和样册运行结果为准，禁止旧条件 UI 套皮或回退。引用搜索必须复用 NEO 搜索器 Navi，旧 UI 退出范围不包括它。
 
 ## 目标与依赖
 
@@ -12,7 +12,7 @@
 
 src/ui/story-editor/condition-reference-navi.ts 的 conditionReferenceChoices 合并部分草稿和 Registry。condition-tree-dialog.ts 用 availableInits 或 activeInit，按 kind 缓存。components/shared/condition-reference-picker.ts 的 createConditionReferencePicker 经 renderNaviChooser / bindNaviChooser，存在固定 owner、key、空查询与选中回调。对照 shared/navi.ts、story-editor/neo-navi.ts、neo-reference.ts 的真实候选、目录和焦点逻辑。
 
-施工记录先列“样册行为、现有符号、实际差异、保留或替换、验证”。允许复用符合要求的通用三栏组件或给它增加显式参数，补测其他消费者默认行为。禁止把旧条件包装器原样挂入、转跳旧 Story 窗口、用普通下拉或全局搜索页替代。不符合样册的区域由共享选择器改造或隔离实现，不能给每个判断目标另造选择器。禁止改变其他工具的全局默认值。
+施工记录先列“样册行为、NEO 搜索器现有符号、实际差异、扩展参数、验证”。必须沿用 src/ui/components/shared/navi.ts 的 naviMatches、renderNaviChooser 和 bindNaviChooser 或其现行共享入口。条件适配层只提供候选与身份、用途限制、初始查询与筛选、偏好、权限和结果回调。由同一 Navi 执行检索、筛选、渲染和交互。样册差异通过共享组件的可选参数和局部样式补齐，保持其他调用默认行为。禁止另建条件专用搜索器、复制算法或三栏 DOM、仅借用数据后另画搜索界面、转跳旧 Story 窗口或挂回旧条件 UI。
 
 ## 请求与解析顺序
 
@@ -31,7 +31,7 @@ src/ui/story-editor/condition-reference-navi.ts 的 conditionReferenceChoices �
 
 - [ ] 同类型不同来源、不同默认、同名不同 ID、同 ID 多来源、缺失当前值、被过滤当前值、空结果及清筛均可复现。
 - [ ] 自动化验证搜索和筛选组合、只读、取消、确认后父层取消、目标变化及失效候选。真实浏览器对照左右栏和键鼠返回，补上 1055 联调证据。
-- [ ] 记录复用组件的差异与非条件调用回归。无旧条件选择器回退路径。
+- [ ] 用条件与普通 NEO 引用各打开一次，记录两者进入同一 Navi 的调用链，验证同源同参数时检索结果一致，条件专属默认值不污染普通入口。无旧条件选择器回退路径。
 
 ## 施工记录
 
