@@ -6,6 +6,11 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-1067-inline-acceptance]] | 重新生产数据包并核对实际游戏 |
+| [[ai/plan/task-1066-inline-editor]] | 在主人内查看、编辑与复制规则 |
+| [[ai/plan/task-1065-inline-timed]] | 让定时效果随行为声明和恢复 |
+| [[ai/plan/task-1064-inline-bundles]] | 把普通规则收回所属实体 |
+| [[ai/plan/task-1063-owner-baseline]] | 盘清现有规则与持有者 |
 | [[ai/plan/task-1062-datapack-entity-convergence]] | 补全施工规格 |
 | [[ai/plan/task-1061-datapack-presentation-source]] | 补全施工规格 |
 | [[ai/plan/task-1060-datapack-entity-file-production]] | 补全施工规格 |
