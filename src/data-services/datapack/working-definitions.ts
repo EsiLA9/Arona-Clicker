@@ -6,10 +6,9 @@ import { checkCurrentDefinitionField } from '../authoring/schema/read';
 import { declarationThemeScopeIssues } from '../validation/theme-scopes';
 import { normalizeProjectPath } from './source-snapshot';
 import { assertAuthorJsonRewrite, AuthorJsonRewriteError, parseAuthorJsonForRewrite } from '../authoring/json-source';
-import { isAuthorControl } from './author-organization';
 import { serializeArchiveJson } from '../archive/archive-writer';
 import { parseFragmentValue, type DatapackListField } from './fragment-parser';
-import { workingScope, editableWorkingFile, workingFileText, workingJsonRewriteText } from './working-source';
+import { workingScope, workingDeclaredFiles, editableWorkingFile, workingFileText, workingJsonRewriteText } from './working-source';
 import { type PackWorkingCopies, type WorkingDeclarationEffect } from './working-copy';
 import { type PackWorkingCopy, type WorkingFieldInput } from './working-copy-contract';
 import { entityFileDirectory, entityFilePath, validateEntityFile } from './entity-file-layout';
@@ -204,9 +203,7 @@ export function workingDefinitionFiles(copy: PackWorkingCopy, tables: readonly D
   const scope = workingScope(copy);
   const selected = scope && new Set(scope.definitions);
   const directories = !selected && copy.entityFileMod ? new Set(tables.map(entityFileDirectory)) : undefined;
-  return copy.baseline.filter(file => editableWorkingFile(file.path) && !isAuthorControl(file.path)
-    && (!selected || selected.has(file.path))
-    && (!paths || paths.has(file.path))
+  return workingDeclaredFiles(copy).filter(file => (!paths || paths.has(file.path))
     && (!directories || directories.has(file.path.slice(0, file.path.lastIndexOf('/'))))).flatMap(file => {
     const text = workingFileText(copy, file);
     try {
@@ -282,8 +279,14 @@ export function changeWorkingDefinitions(copies: Pick<PackWorkingCopies, 'get' |
   const scoped = workingScope(copy);
   const currentPaths = new Set(copy.baseline.map(file => file.path));
   const touched = new Map<string, Record<string, unknown>>();
-  const normalized = edits.map(operation => operation.kind === 'add' && copy.entityFileMod && (!scoped || !operation.path)
-    ? { ...operation, path: entityFilePath(operation.table, operation.id, copy.entityFileMod) } : operation);
+  const normalized = edits.map(operation => {
+    if (operation.kind !== 'add' || !copy.entityFileMod || (scoped && operation.path)) return operation;
+    const path = entityFilePath(operation.table, operation.id, copy.entityFileMod);
+    if (copy.baseline.some(file => file.path.normalize('NFC').toLowerCase() === path.normalize('NFC').toLowerCase())) {
+      throw new WorkingDefinitionCreationError('path','id',`File path already exists: ${path}`);
+    }
+    return { ...operation, path };
+  });
   for (const path of new Set(normalized.map(edit => edit.path))) {
     const file = copy.baseline.find(entry => entry.path === path);
     if (file) {

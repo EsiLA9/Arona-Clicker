@@ -1,11 +1,9 @@
 import { AuthorJsonRewriteError, parseAuthorJsonForRewrite } from '../../data-services/authoring/json-source';
 import { declarationAddress } from '../../data-services/authoring/definition-catalog';
-import { writeResourceDefinition } from '../../data-services/datapack/resource-definition-working';
+import { workingResourceDefinitions, writeResourceDefinition } from '../../data-services/datapack/resource-definition-working';
 import type { PackCatalogReadModel, PackCatalogRecord } from '../../arona-clicker/contracts/runtime/runtime';
 import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
-import { traceWorkingDeclaration, workingDeclarationWitness, workingFileText, type WorkingDeclarationWitness, type PackWorkingCopies, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
-import { editableWorkingFile } from '../../data-services/datapack/working-copy';
-import { isAuthorControl } from '../../data-services/datapack/author-organization';
+import { traceWorkingDeclaration, workingDeclarationWitness, type WorkingDeclarationWitness, type PackWorkingCopies, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { isPicRef,isDirectUrl,safePictureUrl } from '../../data-services/contracts/pic';
 import type { ItemDef } from '../../data-services/contracts/item';
 import { changeWorkingDefinitions, workingDefinitionFiles, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
@@ -202,14 +200,8 @@ export const itemTypes = ['consumable', 'material', 'key'] satisfies ItemDef['ty
 export const itemRarities = ['common', 'rare', 'epic', 'legendary'] satisfies ItemDef['rarity'][];
 
 function locateWorkingEntity(copy: PackWorkingCopy, table: DatapackListField, key: string) {
-  if (table === 'resourceDefinitions') return copy.baseline.flatMap(file => {
-    if (!editableWorkingFile(file.path) || isAuthorControl(file.path) || !file.path.endsWith('.json')
-      || (copy.entityFileMod && !file.path.startsWith('resourceDefinitions/'))) return [];
-    const document = JSON.parse(workingFileText(copy, file));
-    const values: unknown[] = Array.isArray(document?.resourceDefinitions) ? document.resourceDefinitions : [];
-    return values.flatMap((value, i) => value && typeof value === 'object' && 'resourceId' in value && value.resourceId === key
-      ? [{ path: file.path, value: value as Record<string, unknown>, pointer: `/resourceDefinitions/${i}` }] : []);
-  });
+  if (table === 'resourceDefinitions') return workingResourceDefinitions(copy, key)
+    .map(({path,row,i}) => ({path,value:row,pointer: `/resourceDefinitions/${i}`}));
   return workingDefinitionFiles(copy, [table]).flatMap(file => file.rows.filter(r => r.id === key)
     .map(row => ({ path: file.path, value: row.value as Record<string, unknown>, pointer: row.pointer })));
 }

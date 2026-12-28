@@ -696,7 +696,7 @@ export class PackWorkingCopies {
     const baseline: WorkingFile[] = await Promise.all(material.files.map(async file => ({
       path: file.path, kind: file.kind, content: new Uint8Array(await file.bytes.arrayBuffer()),
     })));
-    validateAuthorPaths(baseline.map(file => file.path.toLowerCase()));
+    validateAuthorPaths(baseline.map(file => file.path.normalize('NFC').toLowerCase()));
     const copy: PackWorkingCopy = { originalId, recordId: record.id, source: material.kind === 'original' ? 'zip' : 'generated',
       baseline, changes: {}, revision: 0 };
     await buildWorkingPack(copy, record);
@@ -743,7 +743,7 @@ export class PackWorkingCopies {
         if (markdown) normalizeProjectPath(path);
         else normalizeArchivePath(path);
         if (create && text !== null) {
-          if (baseline.some(entry => entry.path.toLowerCase() === path.toLowerCase())) throw new Error(`文件路径已存在：${path}`);
+          if (baseline.some(entry => entry.path.normalize('NFC').toLowerCase() === path.normalize('NFC').toLowerCase())) throw new Error(`文件路径已存在：${path}`);
           if (markdown) validateAuthorPaths([...baseline.map(entry => entry.path), path].map(candidate => candidate.toLowerCase()));
           baseline = [...baseline, { path, content: text }];
         } else {
@@ -769,7 +769,7 @@ export class PackWorkingCopies {
     }
     const changedFields = fieldInputs !== undefined && JSON.stringify(fieldInputs) !== JSON.stringify(copy.fieldInputs ?? []);
     if (!changedPath && !changedFields && !declarations?.effects.length) return copy;
-    if (this.authors.has(id)) validateAuthorPaths(baseline.map(file => file.path.toLowerCase()));
+    if (this.authors.has(id)) validateAuthorPaths(baseline.map(file => file.path.normalize('NFC').toLowerCase()));
     const next = syncScope(copy, { ...copy, baseline, changes, fieldInputs: fieldInputs ?? copy.fieldInputs, revision: copy.revision + 1 }, files.map(file => file.path));
     const scopeChanged = next.changes['datapack.json'] !== copy.changes['datapack.json'];
     const leaves = !changedFields && !scopeChanged && files.every(file => !file.create && file.text !== null) ? scope : undefined;
@@ -808,7 +808,7 @@ export class PackWorkingCopies {
     if (!copy || !stack || !last) return undefined;
     const [from, to] = forward ? [last.before, last.after] : [last.after, last.before];
     const next = projectAttachment(from, to, copy, last.scope);
-    validateAuthorPaths(next.baseline.map(file => file.path.toLowerCase()));
+    validateAuthorPaths(next.baseline.map(file => file.path.normalize('NFC').toLowerCase()));
     const accept = () => {
       stack.pop();
       const history = target.get(id) ?? [];

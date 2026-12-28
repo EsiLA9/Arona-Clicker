@@ -5,7 +5,7 @@ import { freezeDocument } from './source-snapshot';
 import { FolderPackSource, type PackSource } from './source';
 import { readProject } from './project-source';
 import type { ProjectRead } from './project-contract';
-import { isOrganizationControl } from './author-organization';
+import { isAuthorControl, isOrganizationControl } from './author-organization';
 
 /** Convert one fixed author revision to the existing declaration and project readers. */
 export async function workingViewFromAuthor(preview: AuthorPackPreview): Promise<PackWorkingCopy> {
@@ -115,6 +115,14 @@ export function workingScope(copy: PackWorkingCopy) {
     const manifest = readWorkingJson(copy, root) as PackManifest;
     return manifest?.formatVersion === 2 ? manifest : undefined;
   } catch { return; }
+}
+
+// A physical path is not a declaration. Current packs only expose manifest definitions.
+export function workingDeclaredFiles(copy: PackWorkingCopy): readonly WorkingFile[] {
+  const scope = workingScope(copy);
+  const selected = scope && new Set(scope.definitions);
+  return copy.baseline.filter(file => editableWorkingFile(file.path) && !isAuthorControl(file.path)
+    && (!selected || selected.has(file.path)));
 }
 
 export function workingPackSource(copy: PackWorkingCopy, includeMarkdown = true, useDecodedEntries = true): PackSource {

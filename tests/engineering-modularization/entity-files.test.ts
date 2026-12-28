@@ -1,5 +1,7 @@
+import { readSetting, writeSetting } from '../../src/data-services/datapack/entity-setting-working';
+import { changeWorkingDefinitions } from '../../src/data-services/datapack/working-definitions';
 import { ruinsFieldTripMap } from '../../src/arona-clicker/content/gameplay-b/ruins-field-trip';
-import { writeResourceDefinition } from '../../src/data-services/datapack/resource-definition-working';
+import { workingResourceDefinitions, writeResourceDefinition } from '../../src/data-services/datapack/resource-definition-working';
 import { readFileSync } from 'node:fs';
 import { it,expect } from 'vitest';
 import { PackWorkingCopies, workingFileText } from '../../src/data-services/datapack/working-copy';
@@ -73,4 +75,27 @@ it.each(tables)('round trips %s using the source fragment without changing sibli
   expect(()=>saveEntity(copies,stale)).toThrow();
   expect(stale.inputs.has(field)).toBe(true);
   expect(JSON.parse(readback)).toEqual(expected);
+});
+
+
+it('edits real manifest-scoped grouped resource and settings sources without touching private JSON', async () => {
+  const copies = new PackWorkingCopies();
+  const source = {kind:'generated-from-record' as const,archiveAvailable:false};
+  const root = {recordId:'edit',recordEpoch:'scope-epoch',source,mode:'editing' as const,head:1,baseline:1,auxiliaryVersion:0};
+  const resource = {resourceId:'base:resource:test',label:'Test'};
+  const mixed = {gearConfig:{maxLevel:1},extras:{a:1},resourceDefinitions:[resource],items:[{id:'base:item:test'}]};
+  const files = {'datapack.json':{formatVersion:2,definitions:['mixed.json'],order:{resourceDefinitions:[resource.resourceId]},modName:'base',name:'base',version:'1'},
+    'mixed.json':mixed,'private.json':{gearConfig:{maxLevel:99},resourceDefinitions:[resource]},
+    'story/stories/occupied.json':{private:true}};
+  const preview = {recordId:'edit',source,root,files:Object.entries(files).map(([path,doc])=>({path,kind:'json' as const,fileRevision:1,bytes:new Blob([JSON.stringify(doc)])}))};
+  await copies.attachAuthorPreview(preview,{save:async()=>{throw new Error('No storage');},readBatch:async()=>undefined,reload:async()=>preview});
+  let copy = copies.get('edit')!;
+  expect(readSetting(copy,'gearConfig').path).toBe('mixed.json');
+  expect(workingResourceDefinitions(copy,resource.resourceId)).toHaveLength(1);
+  copy = writeSetting(copies,'edit','gearConfig','mixed.json',mixed.gearConfig,JSON.stringify({maxLevel:2}));
+  copy = writeResourceDefinition(copies,copy,{...resource,label:'Updated'},{path:'mixed.json',value:resource});
+  expect(JSON.parse(workingFileText(copy,copy.baseline.find(file=>file.path==='mixed.json')!))).toEqual({...mixed,gearConfig:{maxLevel:2},resourceDefinitions:[{...resource,label:'Updated'}]});
+  expect(copy.changes['private.json']).toBeUndefined();
+  expect(()=>changeWorkingDefinitions(copies,'edit',copy.revision,[{kind:'add',path:'',table:'stories',id:'base:story:occupied',value:{id:'base:story:occupied'}}])).toThrow(/path/i);
+  expect(copies.get('edit')).toBe(copy);
 });

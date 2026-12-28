@@ -28,10 +28,14 @@
 
 ## 7. 检查点
 
-- [ ] 实际消费者迁移
-- [ ] 针对性验证
+- [x] 实际消费者迁移
+- [x] 针对性验证
 - [ ] 回写结果与待人工验收事项
 
 ## 8. 施工记录
 
 2026-12-28：负责人正式授权开始。基线 209003f2，工作树干净；用户要求单一图像资源管理及独立实体设计。
+
+1059: manifest definitions now drive working resource, settings and normal declaration reads; mixed document updates preserve siblings, private JSON does not participate, and automatic entity creation rejects occupied paths without mutating the draft. Existing physical paths and historical snapshots remain unchanged.
+
+Validation: tsc --noEmit passed; targeted Vitest entity-files, author-required-creation, neo-story, neo-entry passed (4 files, 48 tests). Further independent/browser acceptance remains with 1062.
