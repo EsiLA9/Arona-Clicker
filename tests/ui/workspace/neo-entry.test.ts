@@ -96,7 +96,19 @@ it('resolves teachers and public NPCs from author files and forks the bundled Ba
   const original=location.href;
   try {
     history.replaceState(null,'','?debugSpeaker=1');
+    const stream=()=>root.querySelector<HTMLElement>('[data-scroll-key="neo-story-center"]')!;
+    const originalStream=stream();
+    originalStream.scrollTop=427;
+    // Simulate a transient layout shift during the inspector swap in a layoutless DOM.
+    Object.defineProperty(originalStream,'clientHeight',{configurable:true,value:320});
+    const anchor=originalStream.querySelector<HTMLElement>('[data-neo-node]')!;
+    const bounds=vi.spyOn(anchor,'getBoundingClientRect').mockImplementation(()=>
+      new DOMRect(0,originalStream.querySelector('.is-selected[data-neo-node]')?12:64,200,50));
     click(row);
+    bounds.mockRestore();
+    Reflect.deleteProperty(originalStream,'clientHeight');
+    expect(stream()===originalStream).toBe(true);
+    expect(stream().scrollTop).toBe(427);
     const report=root.querySelector<HTMLTextAreaElement>('[data-speaker-debug] textarea')!;
     expect(report.readOnly).toBe(true);
     expect(JSON.parse(report.value)).toMatchObject({speaker:'base:npc:teacher',enabledMatches:1,
@@ -108,6 +120,8 @@ it('resolves teachers and public NPCs from author files and forks the bundled Ba
   expect(document.querySelector('[data-nv-value="teacher"]')?.textContent).toContain('老师');
   expect(document.querySelector('[data-nv-value="npc:base:npc:ayane"]')?.textContent).toContain('彩奈');
   click('.nv-picker .modal-close');
+  click('.story-editor-right [data-column-back]');
+  expect(root.querySelector<HTMLElement>('[data-scroll-key="neo-story-center"]')!.scrollTop).toBe(427);
   expect(game.workingCopies.get(record)!.revision).toBe(initial.revision);
   click('[data-editor-work-type="pack-management"]');
   await vi.waitFor(()=>{refresh();expect(root.querySelector('.neo-pack-management')).not.toBeNull();});

@@ -1276,7 +1276,12 @@ export class StoryEditorController {
     const layoutScroll = layoutChanged && !chrome.temporaryView && shell.dataset.editorWorkspaceTemporary === 'false'
       ? this.captureLayoutAnchors() : undefined;
     const current = host.querySelector<HTMLElement>(':scope > [data-workspace-frame="editor-workbench"]');
-    const oldBinding = current?.querySelector<HTMLElement>('.story-editor-center')?.dataset.columnBinding;
+    const center = current?.querySelector<HTMLElement>('.story-editor-center');
+    const oldBinding = center?.dataset.columnBinding;
+    const flowSelector = '[data-scroll-key="neo-story-center"]';
+    const selection = (flow: HTMLElement) => flow.querySelector<HTMLElement>('[data-neo-node].is-selected')?.dataset.neoNode;
+    const flow = center?.querySelector<HTMLElement>(flowSelector);
+    const before = flow && { top: flow.scrollTop, selected: selection(flow) };
     const stream = current?.querySelector<HTMLElement>('[data-preview-stream]');
     const followPreview = !stream || stream.scrollHeight - stream.clientHeight - stream.scrollTop <= 8;
     this.ctrl.columns.mount(host, ctx, projection.frame, {
@@ -1288,9 +1293,15 @@ export class StoryEditorController {
       },
     });
     this.nodeMenu.retainIfAnchored();
-    if (current && oldBinding !== host.querySelector<HTMLElement>('.story-editor-center')?.dataset.columnBinding) {
+    const nextCenter = host.querySelector<HTMLElement>('.story-editor-center');
+    if (current && oldBinding !== nextCenter?.dataset.columnBinding) {
       this.setEditorScroll('center', 0);
       this.setEditorScroll('right', 0);
+    } else if (before && !layoutChanged) {
+      // An inspector swap can temporarily move row anchors. Keep the same flow offset
+      // before applying explicit navigation, reveal and visit requests below.
+      const nextFlow = nextCenter?.querySelector<HTMLElement>(flowSelector);
+      if (nextFlow && selection(nextFlow) !== before.selected) this.setEditorScroll('center', before.top);
     }
     const chromeFocus = document.activeElement instanceof HTMLElement && !host.contains(document.activeElement)
       && shell.contains(document.activeElement) ? document.activeElement : null;
