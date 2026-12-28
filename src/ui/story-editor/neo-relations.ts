@@ -7,9 +7,6 @@ import { authorStoryIssue } from './author-story-analysis';
 
 export type NeoLocation = { target: StoryEditorTarget; nodeId?: string; path?: string; optionId?:string } | { entity: {recordId:string;table:string;id:string} };
 
-function navigateAttr(ctx: UIContext, location: NeoLocation) {
-  return `data-neo-navigation="${ctx.escapeHtml(JSON.stringify(location))}"`;
-}
 function nodeAt(relations: StoryRelations, target: StoryEditorTarget, path: string) {
   const index = path.match(/^\$\.nodes\[(\d+)\]/)?.[1];
   return index === undefined ? undefined : relationStory(relations, target)?.nodes[Number(index)]?.id;
@@ -39,12 +36,14 @@ export function renderNeoRelations(ctx: UIContext, state: StoryEditorState) {
   const direct = selected ? relations.calls.filter(call=>same(call.from)&&nodeAt(relations,call.from,call.path)===selected) : undefined;
   const calls = direct ? [...new Map(direct.flatMap(call=>[call,...potentialStoryCalls(relations,call.to,true)]).map(call=>[JSON.stringify([storyRelationKey(call.from),storyRelationKey(call.to),call.path]),call])).values()] : potentialStoryCalls(relations,target,true);
   const incoming = relations.calls.filter(call => same(call.to));
-  const callList = calls.map(call => {
-    const nodeId = nodeAt(relations, call.from, call.path), source = locationAt(relations,call.from,call.path,nodeId);
-    const direct = same(call.from);
-    const detail = (direct ? '直接' : `经 ${nameOf(ctx,state,relations,call.from)}`) + ' · ' + call.label;
-    return `<div class="neo-relation-edge" data-editor-key="${e(JSON.stringify([storyRelationKey(call.from), storyRelationKey(call.to), call.path]))}">${renderNeoRelationRow(ctx,state,call.to,detail,undefined,relations,'call')}
-      <button type="button" class="mini-action" title="${e(call.path)}" ${navigateAttr(ctx, source)} aria-label="定位调用位置">定位</button></div>`;
+  const callList=calls.map(call=>{
+    const source=locationAt(relations,call.from,call.path);
+    const direct=same(call.from);
+    return `<div class="neo-relation-edge" data-editor-key="${e(JSON.stringify([storyRelationKey(call.from),storyRelationKey(call.to),call.path]))}">
+      ${renderNeoStoryReference(ctx,state,call.to,{relations,role:'call'})}
+      <div class="neo-relation-edge-context"><small>${direct?'直接':'间接'} · ${e(call.label)}</small>
+        <div class="neo-relation-edge-source"><small>来源</small>${renderNeoStoryReference(ctx,state,call.from,{relations,role:'call-source',
+          presentation:'inline',location:source,actionLabel:'定位调用位置 · '+call.path})}</div></div></div>`;
   }).join('');
   return `<section class="neo-relations" data-editor-key="neo-relations">
     ${state.historical ? '<p class="editor-author-hint">按各声明当前所选版本分析，不是历史全包快照。</p>' : ''}

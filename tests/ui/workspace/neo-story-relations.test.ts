@@ -54,12 +54,17 @@ it('reads accepted files, preserves repeated references, navigates exact locatio
     expect(root.querySelector('.neo-flag-table')).toBeNull();
     const rows=()=>[...root.querySelectorAll<HTMLButtonElement>('.neo-relations [data-neo-navigation]')].map(element=>({element,location:JSON.parse(element.dataset.neoNavigation!)}));
     await vi.waitFor(()=>{refresh();expect(rows().filter(row=>row.location.target?.id===b&&!row.location.nodeId)).toHaveLength(2);},{timeout:5000});
+    const edges=[...root.querySelectorAll<HTMLElement>('.neo-relation-edge')];
+    expect(edges.length).toBeGreaterThan(2);
+    expect(edges.every(edge=>edge.querySelector('[data-reference-role="call-source"] .story-identity-inline'))).toBe(true);
+    expect(edges.filter(edge=>edge.querySelector('[data-reference-role="call"] .story-identity-preview')).length).toBeGreaterThan(1);
     const calls=rows().filter(row=>row.location.target?.id===b&&!row.location.nodeId);
     expect(calls.every(row=>row.element.querySelector('.story-identity-preview[data-story-target-id="'+b+'"]'))).toBe(true);
     expect(calls.every(row=>row.element.dataset.referenceRole==='call')).toBe(true);
     const unresolved=rows().find(row=>row.location.target?.id===missing&&!row.location.nodeId);
     expect(unresolved?.element.disabled).toBe(true);
     expect(unresolved?.element.querySelector('.nv-reference-text code')?.textContent).toBe(missing);
+    expect(unresolved?.element.closest('.neo-relation-edge')?.querySelector('[data-reference-role=call-source] .story-identity-inline')).not.toBeNull();
     expect(unresolved?.element.textContent).toContain(missing);
     const origin=controller.editor.browseInstances.activeId;
     // The target was prepared, but its directory placement disappeared.
@@ -78,7 +83,7 @@ it('reads accepted files, preserves repeated references, navigates exact locatio
     root.querySelector<HTMLButtonElement>('[data-editor-workspace-action="return-location"]')!.click();refresh();
     expect(controller.editor.browseInstances.activeId).toBe(origin);
     const source=rows().find(row=>row.location.target?.id===a&&row.location.nodeId==='call-2');
-    expect(source).toBeDefined();source!.element.click();refresh();
+    expect(source).toBeDefined();expect(source!.element.dataset.referenceRole).toBe('call-source');source!.element.click();refresh();
     expect(root.querySelector('.neo-story-node.is-selected')?.getAttribute('data-neo-node')).toBe('call-2');
     const target = root.querySelector<HTMLInputElement>('[data-nv-key="destination"] input')!;
     expect(target.value).toBe(b);
