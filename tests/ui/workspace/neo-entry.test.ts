@@ -172,6 +172,8 @@ it('keeps one pack-management selection and draft across views, retains hidden s
   const spare=await game.createAuthorEditingPack(base,'neo-spare');expect(spare.ok,spare.message).toBe(true);const id=spare.packRecordId!;
   click('[data-editor-work-type="pack-management"]');await vi.waitFor(()=>{refresh();expect(root.querySelector('.neo-pack-management')).not.toBeNull();});
   const inspector=()=>root.querySelector('.neo-pack-inspector')?.textContent;
+  const scopeTabs=()=>Array.from(root.querySelectorAll('[data-switch-tabs="pack-scope"] [role="tab"]'),tab=>[tab.getAttribute('data-datapack-mode'),tab.getAttribute('aria-selected')]);
+  expect(scopeTabs()).toEqual([['classic','true'],['development','false']]);
   click('[data-pack-select="'+base+'"]');
   expect(inspector()).toMatch(/导出时间.*?\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2}/s);
   click('[data-pack-select="gameplay-b@1.0.1"]');
@@ -183,7 +185,10 @@ it('keeps one pack-management selection and draft across views, retains hidden s
   click('[data-datapack-mode="development"]');expect(root.querySelector('.neo-pack-inspector')?.textContent).toContain('筛选范围之外');
   click('[data-datapack-mode="classic"]');expect(selected()).toBe(id);
   click('[data-editor-workspace-action="neo"]');expect(selected()).toBe(id);expect(root.querySelector('.neo-pack-management')).toBeNull();
-  click('[data-editor-workspace-action="neo"]');expect(selected()).toBe(id);
+  expect(scopeTabs()).toEqual([['classic','true'],['development','false']]);
+  click('[data-datapack-mode="development"]');expect(scopeTabs()).toEqual([['classic','false'],['development','true']]);
+  click('[data-editor-workspace-action="neo"]');expect(scopeTabs()).toEqual([['classic','false'],['development','true']]);
+  click('[data-datapack-mode="classic"]');expect(selected()).toBe(id);
   click(`[data-pack-remove="${id}"]`);await vi.waitFor(()=>expect(document.querySelector<HTMLButtonElement>('[data-modal-action="remove-datapack"]')?.disabled).toBe(false));
   click('.modal-panel .modal-foot .modal-close');expect(game.getPackCatalog().entries.some(row=>row.id===id)).toBe(true);
   click(`[data-pack-remove="${id}"]`);await vi.waitFor(()=>expect(document.querySelector<HTMLButtonElement>('[data-modal-action="remove-datapack"]')?.disabled).toBe(false));

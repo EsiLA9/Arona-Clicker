@@ -693,7 +693,6 @@ button.story-editor-scene-card:focus-visible { outline: 2px solid var(--cyan); o
 .neo-story-node:hover { background: color-mix(in srgb, var(--cyan) 7%, transparent); }
 .neo-story-node.is-selected { background: color-mix(in srgb, var(--cyan) 10%, transparent); }
 .neo-node-types { min-width: 0; margin: 0 0 12px; padding: 0; border: 0; }
-.neo-node-types .switch-tabs-viewport, .neo-fields .switch-tabs-viewport { padding: 0; }
 .neo-fields [data-switch-tabs="neo-designer"] :is(.switch-tabs,.switch-tabs-content) { width: 100%; }
 .neo-fields .neo-design-reset { justify-self: start; }
 .neo-node-types:disabled { opacity: .65; }

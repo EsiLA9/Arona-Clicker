@@ -183,12 +183,9 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     if(!entries.some(entry=>entry.id===selection.selectedPackId)){
       setDatapackSelection(selection,visibleEntries.find(entry=>!entry.capabilities?.required)?.id??visibleEntries[0]?.id??null);
     }
-    render();
+    ctrl.refreshDatapackWorkspace(workbench, ['center', 'right']);
   };
   if(scope.querySelector('[data-switch-tabs="pack-scope"]'))bindSwitchTabs(scope,'pack-scope',['classic','development'],selectMode,signal);
-  for(const button of scope.querySelectorAll<HTMLButtonElement>('[data-datapack-mode]')){
-    if(!button.closest('[data-switch-tabs="pack-scope"]'))listen(button,'click',()=>selectMode(button.dataset.datapackMode));
-  }
   scope.querySelectorAll<HTMLButtonElement>('[data-pack-select]').forEach(button => {
     listen(button, 'click', () => {
       const id = button.dataset.packSelect ?? null;

@@ -74,15 +74,15 @@ function renderPackIcon(ctx: UIContext, entry: PackCatalogEntry): string {
   return `<span class="editor-pack-icon" aria-hidden="true" style="${packEntryColorStyle(entry.modName, entry.color)}">${icon}</span>`;
 }
 
-function renderTools(ctx: UIContext, model: DatapackManagementView,neo:boolean): string {
+function renderTools(ctx: UIContext, model: DatapackManagementView): string {
   const scopes=[{id:'classic',label:'全部数据包'},{id:'development',label:'开发目录'}] as const;
-  const scopeTabs=neo?switchTabs(ctx,'center','pack-scope','包库范围',
-    scopes.map(item=>({...item,attributes:{'data-datapack-mode':item.id}})),model.mode,'wrap').html:undefined;
+  const scopeTabs=switchTabs(ctx,'center','pack-scope','包库范围',
+    scopes.map(item=>({...item,attributes:{'data-datapack-mode':item.id}})),model.mode,'wrap').html;
   const sources = model.sourceIssues.length
     ? `<details class="editor-pack-diagnostics"><summary>未能加载的数据源 · ${model.sourceIssues.length}</summary><ul>${model.sourceIssues.map(issue => `<li>${ctx.escapeHtml(issue)}</li>`).join('')}</ul></details>`
     : '';
   return `<div class="editor-pack-tools" ${part}>
-    ${scopeTabs??`<div class="editor-actions" role="group" aria-label="包库范围">${scopes.map(item=>`<button type="button" class="mini-action" data-datapack-mode="${item.id}" aria-pressed="${model.mode===item.id}">${item.label}</button>`).join('')}</div>`}
+    ${scopeTabs}
     <div class="editor-actions">
       ${neoAction(ctx,'导入 ZIP','data-pack-import',{icon:editorToolIcon('apply')})}
       ${model.canCreate?neoAction(ctx,'新建编辑态','data-pack-create-empty',{icon:editorToolIcon('new')}):''}
@@ -222,7 +222,7 @@ export function createWorkbenchDatapackManagement(ctx: UIContext, workspace?: Da
   const columns = ([
     ['center', fixedRecordId ? '数据包记录' : '启用集与加载顺序',
       () => fixedRecordId ? home + (fixed ? renderInspector(ctx, model, fixedRecordId, neo)
-        : '<p class="editor-empty" role="status">该数据包记录已从包库移除或暂不可用。</p>') : renderTools(ctx, model,neo) + renderLanes(ctx, model, neo)],
+        : '<p class="editor-empty" role="status">该数据包记录已从包库移除或暂不可用。</p>') : renderTools(ctx, model) + renderLanes(ctx, model, neo)],
     ['right', '数据包详情', () => renderInspector(ctx, model, undefined, neo)],
   ] as const).filter(([slot]) => slots.includes(slot) && (!fixedRecordId || slot !== 'right')).map(([slot, title, content]) => createEditorWorkspaceColumn(ctx, {
     key: `pack-management-${slot}`, hostId: `pack-management-${slot}`, slot, bindingKey: packManagementWorkType,

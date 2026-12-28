@@ -202,7 +202,8 @@ html[data-theme-next] .panel-tabs-region:has(> [data-next-decoration='["@stroke"
   min-width: calc(4em + 16px); padding: 4px 8px; white-space: nowrap;
   border: 0; border-radius: 5px; background: transparent; box-shadow: none;
 }
-.switch-tabs-region--wrap .switch-tabs-viewport { overflow: visible; }
+/* Inline groups inherit their placement from the surrounding content, not a panel header. */
+.switch-tabs-region--wrap .switch-tabs-viewport { overflow: visible; padding: 0; }
 .switch-tabs-region--wrap .switch-tabs-viewport :is(.switch-tabs,.switch-tabs-content) {
   min-width: 0; width: fit-content; max-width: 100%; box-sizing: border-box;
 }

@@ -30,8 +30,18 @@ export async function runNeoPackManager({send,evaluate,wait,clickVisible,ready,w
     const base=(await cat()).find(x=>x.modName==='base'&&x.enabled).id;
     await button(row(base)); await wait(()=>exists(inspector),'old inspector');
     assert.equal(await exists(attr('data-pack-remove',base)),false);
+    const scopeBox=()=>evaluate(`(()=>{
+      const rail=document.querySelector('[data-switch-tabs="pack-scope"] [role="tablist"]');
+      const box=rail.getBoundingClientRect();
+      const edges=['.workspace-title','.editor-pack-tools','.pack-selection-help','.editor-pack-lanes']
+        .map(s=>document.querySelector('.pack-management-column--center '+s).getBoundingClientRect().left);
+      return {width:box.width,height:box.height,offsets:edges.map(x=>box.left-x)};
+    })()`);
+    const classicScope=await scopeBox();
+    assert.deepEqual(classicScope.offsets,[0,0,0,0],'pack scope and content must share the leading edge');
     await screenshot('01-classic'); await button(pipeline); await text(inspector,/基本信息/);
-    await screenshot('02-neo'); check('原版与 NEO 使用同一条 base 记录，内置原件没有删除入口。');
+    assert.deepEqual(await scopeBox(),classicScope,'switching the editor view must not change the scope control geometry');
+    await screenshot('02-neo'); check('两种视图共用包库范围切换器，与标题、说明和列表左边对齐。原版与 NEO 使用同一条 base 记录，内置原件没有删除入口。');
     const downloads=await mkdtemp(resolve(out,'base-download-'));
     await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:downloads});
     const before=await cat();

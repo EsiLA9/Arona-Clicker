@@ -538,7 +538,6 @@ html[data-editor-next-colors] .editor-workspace__documents .editor-workspace__do
 .editor-pack-tools,
 .editor-pack-inspector { display: grid; align-content: start; gap: 12px; min-width: 0; font-size: 12px; }
 
-.editor-pack-tools .mini-action[aria-pressed='true'],
 .editor-pack-apply { border-color: var(--editor-pack-accent); background: color-mix(in srgb, var(--editor-pack-accent) 14%, var(--panel)); }
 
 .pack-management-column--center .workspace-column__body { gap: 10px; }
