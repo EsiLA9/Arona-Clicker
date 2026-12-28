@@ -19,7 +19,13 @@ import type { AreaDef, InitDef } from '../../../src/data-services/contracts/worl
 let game:GameInstance|undefined;
 afterEach(()=>{game?.stop();vi.restoreAllMocks()});
 const display:ThemeDisplayContext={viewId:'test',mode:'game',contentRevision:'base@1.0.3',sessionRevision:0};
-const rows=<T>(table:string):T[]=>JSON.parse(readFileSync('datapack/base@1.0.3/content/'+table+'.json','utf8'))[table];
+const readRelease=()=>{
+  const root='datapack/base@1.0.3/';
+  const layout=JSON.parse(readFileSync(root+'datapack.json','utf8'));
+  const fragments=layout.definitions.map((path:string)=>parseFragmentValue(path,JSON.parse(readFileSync(root+path,'utf8'))));
+  return {...mergeFragments(fragments),name:layout.name,version:layout.version,modName:layout.modName};
+};
+const rows=<T>(table:string):T[]=>Reflect.get(readRelease(),table);
 test('real current base pack declarations all convert with provenance, including variants and assets',()=>{
   const groups=rows<ColorGroupDef>('colorGroups'),inits=rows<InitDef>('inits'),areas=rows<AreaDef>('areas');
   expect([groups.length,inits.length,areas.length]).toEqual([26,6,15]);
@@ -84,7 +90,7 @@ test('same-ID replacement changes declared revision and explicit node wins token
 test('adopted release emits all live themes with true owning pack version and independent fallback',()=>{
   const root='datapack/base@1.0.3/';
   const layout=JSON.parse(readFileSync(root+'datapack.json','utf8'));
-  const adopted=mergeFragments(layout.definitions.map((path:string)=>parseFragmentValue(path,JSON.parse(readFileSync(root+path,'utf8')))));
+  const adopted=readRelease();
   game=new GameInstance();game.init([adopted]);
   const state=game.state;
   const query=game.colorSystem.selectThemeInput.bind(game.colorSystem);
@@ -108,7 +114,7 @@ test('adopted release emits all live themes with true owning pack version and in
 const actualPack=()=>{
   const root='datapack/base@1.0.3/';
   const layout=JSON.parse(readFileSync(root+'datapack.json','utf8'));
-  return mergeFragments(layout.definitions.map((path:string)=>parseFragmentValue(path,JSON.parse(readFileSync(root+path,'utf8')))));
+  return readRelease();
 };
 test('complete source decision matrix preserves real location and an extension group identity',()=>{
   const adopted=actualPack();

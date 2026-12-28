@@ -189,7 +189,8 @@ export function confirmDevicePreset(copies: DeviceReads & Pick<PackWorkingCopies
 export function removeWorkingDefinitionFile(copies: Pick<PackWorkingCopies, 'get' | 'write' | 'writeFrom'>, copy: PackWorkingCopy, path: string): PackWorkingCopy {
   const file = copy.baseline.find(entry => entry.path === path);
   if (!copy.entityFileMod || !file || !editableWorkingFile(path)) throw new Error('找不到可删除的实体文件。');
-  validateEntityFile(path, parseAuthorJsonForRewrite(workingJsonRewriteText(copy, file), path), copy.entityFileMod);
+  if (!workingDeclaredFiles(copy).includes(file)) throw new Error('File is not a declared entity: '+path);
+  validateEntityFile(path, parseAuthorJsonForRewrite(workingJsonRewriteText(copy, file), path), copy.entityFileMod, false);
   return copies.writeFrom(copy, [{ path, text: null }]);
 }
 

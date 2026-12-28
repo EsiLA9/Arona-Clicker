@@ -120,6 +120,9 @@ export function workingScope(copy: PackWorkingCopy) {
 // A physical path is not a declaration. Current packs only expose manifest definitions.
 export function workingDeclaredFiles(copy: PackWorkingCopy): readonly WorkingFile[] {
   const scope = workingScope(copy);
+  if (copy.baseline.some(file=>file.path==='datapack.json') && (!scope || !Array.isArray(scope.definitions))) {
+    throw new Error('Cannot identify declarations from the current manifest.');
+  }
   const selected = scope && new Set(scope.definitions);
   return copy.baseline.filter(file => editableWorkingFile(file.path) && !isAuthorControl(file.path)
     && (!selected || selected.has(file.path)));

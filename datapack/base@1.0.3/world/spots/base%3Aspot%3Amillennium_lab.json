@@ -1,0 +1,115 @@
+{
+  "spots": [
+    {
+      "id": "base:spot:millennium_lab",
+      "areaId": "base:area:millennium_lab",
+      "name": "千禧年数据分析站",
+      "description": "全天候运转的数据分析站。信用点从海量数据流中沉淀出来。",
+      "tags": [
+        [
+          "tech"
+        ],
+        [
+          "intel"
+        ]
+      ],
+      "purchaseOptions": [
+        {
+          "id": "purchase",
+          "label": "购买",
+          "costs": [
+            {
+              "type": "resource",
+              "resourceId": "base:resource:credit",
+              "amount": {
+                "type": "const",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ],
+      "levelUpgrades": [
+        {
+          "level": 2,
+          "paymentOptions": [
+            {
+              "id": "upgrade-2",
+              "label": "升级 Lv.2",
+              "costs": [
+                {
+                  "type": "resource",
+                  "resourceId": "base:resource:credit",
+                  "amount": {
+                    "type": "const",
+                    "value": 108
+                  }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "op": "setSpotLevel",
+              "target": "base:spot:millennium_lab",
+              "value": 2
+            }
+          ]
+        },
+        {
+          "level": 3,
+          "paymentOptions": [
+            {
+              "id": "upgrade-3",
+              "label": "升级 Lv.3",
+              "costs": [
+                {
+                  "type": "resource",
+                  "resourceId": "base:resource:credit",
+                  "amount": {
+                    "type": "const",
+                    "value": 194
+                  }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "op": "setSpotLevel",
+              "target": "base:spot:millennium_lab",
+              "value": 3
+            }
+          ]
+        }
+      ],
+      "functionalities": [
+        {
+          "id": "base:flow:base",
+          "kind": "flow",
+          "resource": "base:resource:credit",
+          "amount": 7,
+          "productionLane": "product"
+        },
+        {
+          "id": "base:funclet:millennium_restart",
+          "kind": "parkInit"
+        },
+        {
+          "id": "base:spot:millennium_lab:generic-level-linear",
+          "kind": "linearYield",
+          "resource": "base:resource:credit",
+          "amountPerLevel": 1,
+          "startLevel": 1,
+          "productionLane": "product"
+        }
+      ],
+      "presentation": {
+        "default": {
+          "name": "千禧年数据分析站",
+          "description": "全天候运转的数据分析站。信用点从海量数据流中沉淀出来。"
+        }
+      }
+    }
+  ]
+}

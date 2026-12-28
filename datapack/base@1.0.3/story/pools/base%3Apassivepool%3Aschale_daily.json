@@ -1,0 +1,32 @@
+{
+  "passivePools": [
+    {
+      "id": "base:passivepool:schale_daily",
+      "children": [
+        {
+          "id": "base:passivestory:schale_briefing",
+          "weight": 1
+        },
+        {
+          "id": "base:passivestory:schale_tea",
+          "weight": 2
+        },
+        {
+          "id": "base:passivestory:schale_sunset",
+          "weight": 1
+        },
+        {
+          "id": "base:passivestory:schale_planner",
+          "weight": 2
+        }
+      ],
+      "name": "日常",
+      "tags": [
+        [
+          "theme",
+          "daily"
+        ]
+      ]
+    }
+  ]
+}

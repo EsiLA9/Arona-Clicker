@@ -1,0 +1,34 @@
+{
+  "triggerDefs": [
+    {
+      "id": "base:trigger:abydos_first_milestone",
+      "on": {
+        "kind": "tick"
+      },
+      "effects": [
+        {
+          "op": "addResource",
+          "target": "base:resource:credit",
+          "value": 30
+        },
+        {
+          "op": "addItem",
+          "target": "base:item:tactical_kit",
+          "value": 1
+        }
+      ],
+      "condition": {
+        "type": "AND",
+        "conditions": [
+          {
+            "target": "stat",
+            "key": "$InitInflowAmount base:init:abydos base:resource:credit",
+            "comparator": ">=",
+            "value": 80
+          }
+        ]
+      },
+      "once": true
+    }
+  ]
+}

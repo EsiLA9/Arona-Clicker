@@ -1,0 +1,39 @@
+{
+  "stories": [
+    {
+      "id": "base:story:millennium_game_crisis_whisper",
+      "name": "美依的悄悄话",
+      "initId": "base:init:millennium",
+      "startContext": {
+        "type": "area",
+        "areaId": "base:area:millennium_lab"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "（小声）其实姐姐昨天偷偷哭了一场……她压力很大的。",
+            "speaker": "base:npc:midori"
+          },
+          "presentation": {
+            "avatarMode": "hide"
+          }
+        },
+        {
+          "id": "p2-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "（小声）别说出去啊老师！这是我们开发部的秘密！",
+            "speaker": "base:npc:momoi"
+          },
+          "presentation": {
+            "avatarMode": "hide"
+          }
+        }
+      ]
+    }
+  ]
+}

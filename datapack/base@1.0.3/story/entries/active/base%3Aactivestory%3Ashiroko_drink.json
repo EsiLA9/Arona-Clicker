@@ -1,0 +1,25 @@
+{
+  "activeStories": [
+    {
+      "id": "base:activestory:shiroko_drink",
+      "storyId": "base:story:shiroko_drink",
+      "triggerCondition": {
+        "type": "AND",
+        "conditions": []
+      },
+      "availableInits": [
+        "base:init:schale_office"
+      ],
+      "replayable": true,
+      "openingTitle": "白子 · 出发前的饮料",
+      "catalog": {
+        "category": "side",
+        "part": "part_4",
+        "order": 1
+      },
+      "activation": {
+        "kind": "active"
+      }
+    }
+  ]
+}

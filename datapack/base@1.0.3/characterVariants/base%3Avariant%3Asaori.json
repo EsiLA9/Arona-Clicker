@@ -1,0 +1,38 @@
+{
+  "characterVariants": [
+    {
+      "id": "base:variant:saori",
+      "proto": "saori",
+      "name": "纱织",
+      "displayName": "錠前纱织",
+      "school": "阿里乌斯",
+      "rarity": "super_rare",
+      "description": "阿里乌斯小队队长，忠诚而强大的战斗专家。",
+      "isDefault": true,
+      "curve": "base:cultivatecurve:standard",
+      "colorGroupId": "base:colorgroup:saori-radial",
+      "progression": {
+        "gearSlots": [
+          {
+            "slot": "attack",
+            "gear": "base:gear:attack-hat"
+          },
+          {
+            "slot": "defense",
+            "gear": "base:gear:defense-vest"
+          },
+          {
+            "slot": "special",
+            "gear": "base:gear:special-badge"
+          }
+        ]
+      },
+      "presentation": {
+        "default": {
+          "name": "錠前纱织",
+          "description": "阿里乌斯小队队长，忠诚而强大的战斗专家。"
+        }
+      }
+    }
+  ]
+}

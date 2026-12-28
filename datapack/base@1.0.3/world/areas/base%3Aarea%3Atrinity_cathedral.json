@@ -1,0 +1,30 @@
+{
+  "areas": [
+    {
+      "id": "base:area:trinity_cathedral",
+      "initId": "base:init:trinity",
+      "name": "崔妮蒂大圣堂",
+      "description": "庄严的大圣堂，彩绘玻璃透过柔和的光。补课部学生们常在此聚集。",
+      "defaultSpots": [
+        "base:spot:trinity_donation",
+        "base:spot:trinity_repair"
+      ],
+      "adjacentAreaIds": [
+        "base:area:trinity_tea_room"
+      ],
+      "theme": {
+        "colorGroupId": "base:colorgroup:amber"
+      },
+      "presentation": {
+        "default": {
+          "name": "崔妮蒂大圣堂",
+          "description": "庄严的大圣堂，彩绘玻璃透过柔和的光。补课部学生们常在此聚集。",
+          "theme": {
+            "colorGroupId": "base:colorgroup:amber"
+          }
+        }
+      },
+      "navigationMapId": "base:area-map:trinity"
+    }
+  ]
+}

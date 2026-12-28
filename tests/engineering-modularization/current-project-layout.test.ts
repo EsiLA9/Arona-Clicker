@@ -145,10 +145,10 @@ it('0602 plans only genuinely sourceless records, preserving pinned single files
   try {
     const generated = await library.createFileEditingPack(source.id);
     const fileSet = (await store.pinAuthorFiles([generated.pack.id])).get(generated.pack.id)!;
-    expect(fileSet.files.map(row=>row.path)).toContain('spots/spots.json');
+    expect(fileSet.files.map(row=>row.path)).toContain('world/spots/addition-test%3Aspot%3Ascanner.json');
     expect(fileSet.files.map(row=>row.path)).not.toContain('content.json');
     const manifest = JSON.parse(await fileSet.files.find(row=>row.path==='datapack.json')!.bytes.text());
-    expect(manifest.definitions).toContain('stories/stories.json');
+    expect(manifest.definitions).toContain('story/stories/addition-test%3Astory%3Awelcome.json');
     expect(manifest.dependencies).toEqual(parsed.manifest.dependencies);
     expect(manifest.order.spots).toEqual(parsed.manifest.order?.spots);
     const roundtrip = await parsePack(new FolderPackSource(fileSet.files.map(({path,bytes})=>({

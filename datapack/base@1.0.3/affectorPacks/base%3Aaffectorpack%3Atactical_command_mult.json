@@ -1,0 +1,25 @@
+{
+  "affectorPacks": [
+    {
+      "id": "base:affectorpack:tactical_command_mult",
+      "entries": [
+        {
+          "id": "base:affector:tactical_command_mult",
+          "effects": [],
+          "zoneModifiers": [
+            {
+              "target": {
+                "kind": "tag",
+                "tag": [
+                  "tactical"
+                ]
+              },
+              "category": "mul",
+              "value": 1.3
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

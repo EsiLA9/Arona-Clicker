@@ -1,0 +1,105 @@
+{
+  "stories": [
+    {
+      "id": "base:story:hoshino_selfie",
+      "name": "星野的自拍",
+      "initId": "base:init:schale_office",
+      "startContext": {
+        "type": "chara",
+        "characterId": "base:variant:hoshino"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "老师老师！给你看我刚拍的自拍！",
+            "speaker": "base:variant:hoshino",
+            "image": "base:sticker(pic):hoshino_selfie"
+          },
+          "presentation": {
+            "avatar": "base:avatar(pic):hoshino"
+          }
+        },
+        {
+          "id": "p1-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "哦？我看看。"
+          }
+        },
+        {
+          "id": "p1-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "addResource",
+                "resourceId": "base:resource:credit",
+                "amount": 5
+              }
+            ]
+          }
+        },
+        {
+          "id": "p1-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "哦？我看看。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "p2-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "嘿嘿，是不是超可爱？下次也帮老师拍一张！",
+            "speaker": "base:variant:hoshino"
+          }
+        },
+        {
+          "id": "p2-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "好呀，那就说定了。"
+          }
+        },
+        {
+          "id": "p2-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "addResource",
+                "resourceId": "base:resource:credit",
+                "amount": 5
+              }
+            ]
+          }
+        },
+        {
+          "id": "p2-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "好呀，那就说定了。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "passivePools": [
+    {
+      "id": "base:passivepool:cooldown_demo",
+      "children": [
+        {
+          "id": "base:passivestory:cooldown_demo_1"
+        }
+      ],
+      "name": "冷却演示池",
+      "cooldownFrames": 1200
+    }
+  ]
+}

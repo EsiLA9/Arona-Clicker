@@ -1,0 +1,26 @@
+{
+  "colorGroups": [
+    {
+      "id": "base:colorgroup:iori-gradient",
+      "name": "伊织·渐变",
+      "compositionType": "gradient",
+      "slots": [
+        {
+          "role": "primary",
+          "color": "#e11d48"
+        },
+        {
+          "role": "secondary",
+          "color": "#1e3a5f"
+        }
+      ],
+      "description": "伊织的绯红向墨蓝渐沉。",
+      "unlock": {
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions iori",
+        "comparator": ">=",
+        "value": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "passiveStories": [
+    {
+      "id": "base:passivestory:millennium_calculation",
+      "storyId": "base:story:millennium_calculation",
+      "triggerCondition": {
+        "type": "AND",
+        "conditions": []
+      },
+      "availableInits": [
+        "base:init:millennium"
+      ],
+      "activation": {
+        "kind": "random",
+        "weight": 2,
+        "repeatable": true
+      },
+      "completionReward": {
+        "first": [
+          {
+            "op": "addResource",
+            "target": "base:resource:pyroxene",
+            "value": 15
+          }
+        ],
+        "repeat": [
+          {
+            "op": "addResource",
+            "target": "base:resource:pyroxene",
+            "value": 5
+          }
+        ]
+      },
+      "interruptible": true
+    }
+  ]
+}

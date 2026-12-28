@@ -1,0 +1,152 @@
+{
+  "stories": [
+    {
+      "id": "base:story:millennium_game_crisis_intro",
+      "name": "游戏开发部的危机 · 开场",
+      "initId": "base:init:millennium",
+      "startContext": {
+        "type": "area",
+        "areaId": "base:area:millennium_lab"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "narration",
+            "text": "—— 千禧年学院 · 游戏开发部 ——"
+          },
+          "presentation": {
+            "align": "center"
+          }
+        },
+        {
+          "id": "p2-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "老师！游戏引擎又出 bug 了！发行日期就在明天！",
+            "speaker": "base:npc:momoi"
+          }
+        },
+        {
+          "id": "p2-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "冷静一下，桃依。"
+          }
+        },
+        {
+          "id": "p2-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "冷静一下，桃依。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "p3-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "姐姐说她自己能搞定，但已经连续调试 12 个小时了……",
+            "speaker": "base:npc:midori"
+          }
+        },
+        {
+          "id": "p3-transfer",
+          "type": "transfer",
+          "transfer": {
+            "mode": "insert",
+            "storyId": "base:story:millennium_game_crisis_whisper"
+          }
+        },
+        {
+          "id": "p4-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "好，我来想办法。",
+            "speaker": "base:npc:teacher"
+          }
+        },
+        {
+          "id": "p4-choice",
+          "type": "click",
+          "interaction": {
+            "kind": "choice",
+            "options": [
+              {
+                "id": "option1",
+                "text": "亲自上手调试",
+                "marks": [
+                  "millennium-game-crisis-p4-option1"
+                ]
+              },
+              {
+                "id": "option2",
+                "text": "买冰淇淋犒劳大家",
+                "marks": [
+                  "millennium-game-crisis-p4-option2"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "p4-option1-op",
+          "type": "operation",
+          "requiresFlag": "millennium-game-crisis-p4-option1",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "setFlag",
+                "flagId": "game_crisis_route",
+                "value": "debug"
+              }
+            ]
+          }
+        },
+        {
+          "id": "p4-option2-op",
+          "type": "operation",
+          "requiresFlag": "millennium-game-crisis-p4-option2",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "setFlag",
+                "flagId": "game_crisis_route",
+                "value": "bribe"
+              }
+            ]
+          }
+        },
+        {
+          "id": "p4-option1-transfer",
+          "type": "transfer",
+          "requiresFlag": "millennium-game-crisis-p4-option1",
+          "transfer": {
+            "mode": "goto",
+            "storyId": "base:story:millennium_game_crisis_debug"
+          }
+        },
+        {
+          "id": "p4-option2-transfer",
+          "type": "transfer",
+          "requiresFlag": "millennium-game-crisis-p4-option2",
+          "transfer": {
+            "mode": "goto",
+            "storyId": "base:story:millennium_game_crisis_bribe"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "passiveStories": [
+    {
+      "id": "base:passivestory:shiroko_rooftop_invite",
+      "storyId": "base:story:shiroko_rooftop_invite",
+      "triggerCondition": {
+        "type": "AND",
+        "conditions": [
+          {
+            "target": "hasReadStory",
+            "key": "base:story:shiroko_drink_invite",
+            "comparator": "==",
+            "value": 1
+          }
+        ]
+      },
+      "availableInits": [
+        "base:init:schale_office"
+      ],
+      "replayable": true,
+      "catalog": {
+        "category": "side",
+        "part": "part_4",
+        "order": 2
+      },
+      "owner": "base:variant:shiroko",
+      "activation": {
+        "kind": "affection",
+        "when": {
+          "kind": "level",
+          "level": 1
+        }
+      },
+      "interruptible": true
+    }
+  ]
+}

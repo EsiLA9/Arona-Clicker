@@ -1,0 +1,209 @@
+{
+  "spots": [
+    {
+      "id": "base:spot:hangar_maintenance_bay",
+      "areaId": "base:area:schale_hangar",
+      "name": "车辆维护坞",
+      "description": "检修夏莱专用车辆的维护坞。后勤规模与技术储备同时达标后，才能承担高强度出勤。",
+      "tags": [
+        [
+          "vehicle"
+        ],
+        [
+          "tech"
+        ],
+        [
+          "maintenance"
+        ]
+      ],
+      "purchaseOptions": [
+        {
+          "id": "purchase",
+          "label": "购买",
+          "costs": [
+            {
+              "type": "resource",
+              "resourceId": "base:resource:credit",
+              "amount": {
+                "type": "const",
+                "value": 120
+              }
+            }
+          ]
+        }
+      ],
+      "levelUpgrades": [
+        {
+          "level": 2,
+          "paymentOptions": [
+            {
+              "id": "upgrade-2",
+              "label": "升级 Lv.2",
+              "costs": [
+                {
+                  "type": "resource",
+                  "resourceId": "base:resource:credit",
+                  "amount": {
+                    "type": "const",
+                    "value": 494
+                  }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "op": "setSpotLevel",
+              "target": "base:spot:hangar_maintenance_bay",
+              "value": 2
+            }
+          ]
+        },
+        {
+          "level": 3,
+          "paymentOptions": [
+            {
+              "id": "upgrade-3",
+              "label": "升级 Lv.3",
+              "costs": [
+                {
+                  "type": "resource",
+                  "resourceId": "base:resource:credit",
+                  "amount": {
+                    "type": "const",
+                    "value": 938
+                  }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "op": "setSpotLevel",
+              "target": "base:spot:hangar_maintenance_bay",
+              "value": 3
+            }
+          ]
+        }
+      ],
+      "revealTriggers": [
+        {
+          "reveal": "existence",
+          "condition": {
+            "type": "AND",
+            "conditions": [
+              {
+                "target": "countTags",
+                "key": "vehicle",
+                "comparator": ">=",
+                "value": 2
+              },
+              {
+                "type": "OR",
+                "conditions": [
+                  {
+                    "target": "spotLevel",
+                    "key": "base:spot:data_wiper",
+                    "comparator": ">=",
+                    "value": 2
+                  },
+                  {
+                    "target": "hasEnh",
+                    "key": "base:enhancement:field_logistics",
+                    "comparator": "==",
+                    "value": 1
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "reveal": "condition",
+          "condition": {
+            "type": "OR",
+            "conditions": [
+              {
+                "type": "AND",
+                "conditions": [
+                  {
+                    "target": "resource",
+                    "key": "base:resource:credit",
+                    "comparator": ">=",
+                    "value": 600
+                  },
+                  {
+                    "target": "stat",
+                    "key": "$CurrentRunInflowAmount base:resource:credit",
+                    "comparator": ">=",
+                    "value": 1500
+                  }
+                ]
+              },
+              {
+                "type": "AND",
+                "conditions": [
+                  {
+                    "target": "hasEnh",
+                    "key": "base:enhancement:combat_drone",
+                    "comparator": "==",
+                    "value": 1
+                  },
+                  {
+                    "target": "hasEnh",
+                    "key": "base:enhancement:intel_network",
+                    "comparator": "==",
+                    "value": 1
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "reveal": "utility",
+          "condition": {
+            "type": "AND",
+            "conditions": [
+              {
+                "target": "spotLevel",
+                "key": "base:spot:hangar_dispatch_deck",
+                "comparator": ">=",
+                "value": 1
+              },
+              {
+                "target": "countTags",
+                "key": "tech",
+                "comparator": ">=",
+                "value": 2
+              }
+            ]
+          }
+        }
+      ],
+      "functionalities": [
+        {
+          "id": "base:flow:base",
+          "kind": "flow",
+          "resource": "base:resource:credit",
+          "amount": 12,
+          "productionLane": "product"
+        },
+        {
+          "id": "base:spot:hangar_maintenance_bay:generic-level-linear",
+          "kind": "linearYield",
+          "resource": "base:resource:credit",
+          "amountPerLevel": 2,
+          "startLevel": 1,
+          "productionLane": "product"
+        }
+      ],
+      "presentation": {
+        "default": {
+          "name": "车辆维护坞",
+          "description": "检修夏莱专用车辆的维护坞。后勤规模与技术储备同时达标后，才能承担高强度出勤。"
+        }
+      }
+    }
+  ]
+}

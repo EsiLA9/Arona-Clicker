@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "id": "base:item:gear-exp-advanced",
+      "name": "高级装备强化石",
+      "description": "为装备提供 500 点装备经验。",
+      "maxStack": 999,
+      "rarity": "rare",
+      "type": "material"
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+{
+  "spots": [
+    {
+      "id": "base:spot:millennium_ai_cluster",
+      "areaId": "base:area:millennium_server",
+      "name": "AI 训练集群",
+      "description": "搭载专用 GPU 的分布式训练集群。海量数据从这里流经，信用点与算力等比产出。",
+      "tags": [
+        [
+          "tech"
+        ],
+        [
+          "link"
+        ],
+        [
+          "math"
+        ]
+      ],
+      "purchaseOptions": [
+        {
+          "id": "purchase",
+          "label": "购买",
+          "costs": [
+            {
+              "type": "resource",
+              "resourceId": "base:resource:credit",
+              "amount": {
+                "type": "const",
+                "value": 50
+              }
+            }
+          ]
+        }
+      ],
+      "levelUpgrades": [
+        {
+          "level": 2,
+          "paymentOptions": [
+            {
+              "id": "upgrade-2",
+              "label": "升级 Lv.2",
+              "costs": [
+                {
+                  "type": "resource",
+                  "resourceId": "base:resource:credit",
+                  "amount": {
+                    "type": "const",
+                    "value": 360
+                  }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "op": "setSpotLevel",
+              "target": "base:spot:millennium_ai_cluster",
+              "value": 2
+            }
+          ]
+        },
+        {
+          "level": 3,
+          "paymentOptions": [
+            {
+              "id": "upgrade-3",
+              "label": "升级 Lv.3",
+              "costs": [
+                {
+                  "type": "resource",
+                  "resourceId": "base:resource:credit",
+                  "amount": {
+                    "type": "const",
+                    "value": 648
+                  }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "op": "setSpotLevel",
+              "target": "base:spot:millennium_ai_cluster",
+              "value": 3
+            }
+          ]
+        }
+      ],
+      "functionalities": [
+        {
+          "id": "base:flow:base",
+          "kind": "flow",
+          "resource": "base:resource:credit",
+          "amount": 12,
+          "productionLane": "product"
+        },
+        {
+          "id": "base:funclet:ai_restart",
+          "kind": "parkInit"
+        },
+        {
+          "id": "base:spot:millennium_ai_cluster:generic-level-linear",
+          "kind": "linearYield",
+          "resource": "base:resource:credit",
+          "amountPerLevel": 1,
+          "startLevel": 1,
+          "productionLane": "product"
+        }
+      ],
+      "presentation": {
+        "default": {
+          "name": "AI 训练集群",
+          "description": "搭载专用 GPU 的分布式训练集群。海量数据从这里流经，信用点与算力等比产出。"
+        }
+      }
+    }
+  ]
+}

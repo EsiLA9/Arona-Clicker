@@ -81,6 +81,7 @@ export async function prepareBaseExports() {
   try {
     const {baseDatapackSource:source,baseDatapackExportAssets:assets}=await server.ssrLoadModule('/src/arona-clicker/content/base-datapack-source.ts');
     const {declarationOrder}=await server.ssrLoadModule('/src/data-services/datapack/declarations.ts');
+    const {planEntityFragments}=await server.ssrLoadModule('/src/data-services/datapack/entity-file-layout.ts');
     const {normalizeArchivePath}=await server.ssrLoadModule('/src/data-services/archive/archive-writer.ts');
     const {FolderPackSource}=await server.ssrLoadModule('/src/data-services/datapack/source.ts');
     const {parsePackWithProject}=await server.ssrLoadModule('/src/data-services/datapack/pack-parser.ts');
@@ -121,9 +122,10 @@ export async function prepareBaseExports() {
       if(src) pic.src=src;
       else if(pic.src.startsWith('/src/')) throw new Error('Base 图片缺少明确的发行映射：'+pic.src);
     }
-    const fields=Object.keys(distributable).filter(key=>key!=='name'&&key!=='version').sort(cmp);
-    const fragments=new Map([['content/metadata.json',json({name:source.name,version:source.version})],
-      ...fields.map(key=>['content/'+key+'.json',json({[key]:distributable[key]})])]);
+    const fragments=new Map(planEntityFragments(distributable).map(({path,value})=>[path,json(value)]));
+    for(const file of fragments.keys()) {
+      if(folded.has(file.toLowerCase())) throw new Error('Conflicting Base asset and declaration path: '+file);
+    }
     const bundled=new Map([
       ['datapack.json',json({...identity,formatVersion:2,definitions:['content.json'],order})],
       ['content.json',json(bundledContent)],

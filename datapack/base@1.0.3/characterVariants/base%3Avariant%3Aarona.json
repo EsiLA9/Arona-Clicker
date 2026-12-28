@@ -1,0 +1,38 @@
+{
+  "characterVariants": [
+    {
+      "id": "base:variant:arona",
+      "proto": "arona",
+      "name": "阿罗娜",
+      "displayName": "阿罗娜",
+      "school": "夏莱",
+      "rarity": "super_rare",
+      "description": "什亭之匣的系统管理员AI，有些冒失但很关心老师。",
+      "isDefault": true,
+      "curve": "base:cultivatecurve:standard",
+      "colorGroupId": "base:colorgroup:schale-solid",
+      "progression": {
+        "gearSlots": [
+          {
+            "slot": "attack",
+            "gear": "base:gear:attack-hat"
+          },
+          {
+            "slot": "defense",
+            "gear": "base:gear:defense-vest"
+          },
+          {
+            "slot": "special",
+            "gear": "base:gear:special-badge"
+          }
+        ]
+      },
+      "presentation": {
+        "default": {
+          "name": "阿罗娜",
+          "description": "什亭之匣的系统管理员AI，有些冒失但很关心老师。"
+        }
+      }
+    }
+  ]
+}

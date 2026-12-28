@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "id": "base:item:schale_pass",
+      "name": "夏莱通行证",
+      "description": "联邦搜查部「夏莱」的官方通行证。持有者可在各学院间自由通行。",
+      "maxStack": 1,
+      "rarity": "epic",
+      "type": "key"
+    }
+  ]
+}

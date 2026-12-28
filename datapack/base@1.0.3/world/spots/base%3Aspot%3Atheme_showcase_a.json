@@ -1,0 +1,54 @@
+{
+  "spots": [
+    {
+      "id": "base:spot:theme_showcase_a",
+      "areaId": "base:area:theme_showcase",
+      "name": "主题色面板样本",
+      "description": "展示 Panel、边框、激活态与主题节点的组合效果，并可从此结束展示世界线。",
+      "tags": [
+        [
+          "theme",
+          "showcase"
+        ],
+        [
+          "display"
+        ]
+      ],
+      "purchaseOptions": [
+        {
+          "id": "purchase",
+          "label": "购买",
+          "costs": [
+            {
+              "type": "resource",
+              "resourceId": "base:resource:credit",
+              "amount": {
+                "type": "const",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ],
+      "functionalities": [
+        {
+          "id": "base:flow:showcase",
+          "kind": "flow",
+          "resource": "base:resource:credit",
+          "amount": 1,
+          "productionLane": "product"
+        },
+        {
+          "id": "base:funclet:theme_showcase_restart",
+          "kind": "parkInit"
+        }
+      ],
+      "presentation": {
+        "default": {
+          "name": "主题色面板样本",
+          "description": "展示 Panel、边框、激活态与主题节点的组合效果，并可从此结束展示世界线。"
+        }
+      }
+    }
+  ]
+}

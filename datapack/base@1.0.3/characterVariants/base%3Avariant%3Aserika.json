@@ -1,0 +1,38 @@
+{
+  "characterVariants": [
+    {
+      "id": "base:variant:serika",
+      "proto": "serika",
+      "name": "芹香",
+      "displayName": "黑见芹香",
+      "school": "阿比多斯",
+      "rarity": "common",
+      "description": "勤勉努力的后辈，在便利店打工以偿还债务。",
+      "isDefault": true,
+      "curve": "base:cultivatecurve:standard",
+      "colorGroupId": "base:colorgroup:serika-gradient",
+      "progression": {
+        "gearSlots": [
+          {
+            "slot": "attack",
+            "gear": "base:gear:attack-hat"
+          },
+          {
+            "slot": "defense",
+            "gear": "base:gear:defense-vest"
+          },
+          {
+            "slot": "special",
+            "gear": "base:gear:special-badge"
+          }
+        ]
+      },
+      "presentation": {
+        "default": {
+          "name": "黑见芹香",
+          "description": "勤勉努力的后辈，在便利店打工以偿还债务。"
+        }
+      }
+    }
+  ]
+}

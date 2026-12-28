@@ -1,0 +1,45 @@
+{
+  "enhancements": [
+    {
+      "attachment": {
+        "kind": "spot",
+        "spotId": "base:spot:field_work"
+      },
+      "id": "base:enhancement:field_logistics",
+      "name": "野外后勤协议",
+      "description": "field / combat / tactical 标签 Spot 产出 ×1.35；并为其注入「停放本轮」外源功能。",
+      "effects": [],
+      "autoApply": false,
+      "price": [
+        {
+          "resourceId": "base:resource:credit",
+          "amount": 200
+        }
+      ],
+      "tags": [
+        [
+          "field"
+        ],
+        [
+          "field",
+          "logistics"
+        ]
+      ],
+      "addsFunctionalities": [
+        {
+          "id": "restart",
+          "kind": "parkInit"
+        }
+      ],
+      "affectorPackIds": [
+        "base:affectorpack:field_logistics_mult"
+      ],
+      "presentation": {
+        "default": {
+          "name": "野外后勤协议",
+          "description": "field / combat / tactical 标签 Spot 产出 ×1.35；并为其注入「停放本轮」外源功能。"
+        }
+      }
+    }
+  ]
+}

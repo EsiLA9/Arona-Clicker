@@ -1,0 +1,22 @@
+{
+  "colorGroups": [
+    {
+      "id": "base:colorgroup:hoshino-swim",
+      "name": "星野·泳装",
+      "compositionType": "solid",
+      "slots": [
+        {
+          "role": "primary",
+          "color": "#3ec6e0"
+        }
+      ],
+      "description": "夏日泳池的清凉蓝调。拥有星野（任一差分）后解锁。",
+      "unlock": {
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions hoshino",
+        "comparator": ">=",
+        "value": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "colorEquipments": [
+    {
+      "id": "base:colorequipment:schale-badge",
+      "name": "夏莱徽章",
+      "colorGroupId": "base:colorgroup:schale-solid",
+      "description": "什亭之匣的标准徽章，穿戴期间每帧信用点 +1。",
+      "unlock": {
+        "target": "flag",
+        "key": "momotalk_pink_unlocked",
+        "comparator": ">=",
+        "value": 1
+      },
+      "category": "common",
+      "whileEquipped": [
+        {
+          "grantKey": "credit-income",
+          "rule": {
+            "id": "base:affectorpack:wearable-schale-badge",
+            "entries": [
+              {
+                "id": "credit-income",
+                "effects": [],
+                "flows": [
+                  {
+                    "target": {
+                      "kind": "root"
+                    },
+                    "lane": "extra",
+                    "resource": "base:resource:credit",
+                    "value": 1
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "colorGroups": [
+    {
+      "id": "base:colorgroup:ink",
+      "name": "墨蓝",
+      "compositionType": "solid",
+      "slots": [
+        {
+          "role": "primary",
+          "color": "#1e3a5f"
+        }
+      ],
+      "description": "拥有星野（任一差分）后解锁（深底变体）。",
+      "theme": {
+        "panel": "#101828"
+      },
+      "unlock": {
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions hoshino",
+        "comparator": ">=",
+        "value": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "triggerDefs": [
+    {
+      "id": "base:trigger:milestone_500",
+      "on": {
+        "kind": "tick"
+      },
+      "effects": [
+        {
+          "op": "addResource",
+          "target": "base:resource:credit",
+          "value": 50
+        },
+        {
+          "op": "addItem",
+          "target": "base:item:premium_drink",
+          "value": 1
+        },
+        {
+          "op": "setFlag",
+          "target": "milestone_500_reached",
+          "value": "1"
+        }
+      ],
+      "condition": {
+        "type": "AND",
+        "conditions": [
+          {
+            "target": "stat",
+            "key": "$GlobalInflowAmount base:resource:credit",
+            "comparator": ">=",
+            "value": 500
+          }
+        ]
+      },
+      "once": true
+    }
+  ]
+}

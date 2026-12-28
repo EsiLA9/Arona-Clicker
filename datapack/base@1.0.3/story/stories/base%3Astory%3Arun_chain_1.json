@@ -1,0 +1,98 @@
+{
+  "stories": [
+    {
+      "id": "base:story:run_chain_1",
+      "name": "深夜巡逻 (一)",
+      "initId": "base:init:schale_office",
+      "startContext": {
+        "type": "area",
+        "areaId": "base:area:schale_main"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "narration",
+            "text": "—— 深夜 · 夏莱走廊 ——"
+          },
+          "presentation": {
+            "align": "center"
+          }
+        },
+        {
+          "id": "p2-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "老师，这么晚了还不休息吗？走廊里的灯已经调暗了。",
+            "speaker": "base:variant:arona"
+          }
+        },
+        {
+          "id": "p2-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "我想再巡视一圈。"
+          }
+        },
+        {
+          "id": "p2-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "我想再巡视一圈。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "p3-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "那我和你一起去。两人走比一个人安全。",
+            "speaker": "base:variant:arona"
+          }
+        },
+        {
+          "id": "p3-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "走吧，阿罗娜。"
+          }
+        },
+        {
+          "id": "p3-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "addResource",
+                "resourceId": "base:resource:credit",
+                "amount": 5
+              }
+            ]
+          }
+        },
+        {
+          "id": "p3-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "走吧，阿罗娜。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        }
+      ]
+    }
+  ]
+}

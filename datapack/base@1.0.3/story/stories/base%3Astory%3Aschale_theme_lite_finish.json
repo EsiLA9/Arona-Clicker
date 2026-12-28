@@ -1,0 +1,84 @@
+{
+  "stories": [
+    {
+      "id": "base:story:schale_theme_lite_finish",
+      "name": "夏莱主题测试·直接收束",
+      "initId": "base:init:schale_office",
+      "startContext": {
+        "type": "area",
+        "areaId": "base:area:schale_main"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "narration",
+            "text": "—— goto 分支：直接收束 ——"
+          },
+          "presentation": {
+            "align": "center"
+          }
+        },
+        {
+          "id": "p1-op1",
+          "type": "operation",
+          "action": {
+            "kind": "presentation",
+            "command": {
+              "command": "theme",
+              "value": {
+                "colorGroupId": "base:colorgroup:indigo",
+                "nodes": {
+                  "primary": "#4f46e5",
+                  "active": "#22d3ee",
+                  "danger": "#fb7185"
+                },
+                "background": [
+                  {
+                    "id": "scene",
+                    "kind": "gradient",
+                    "value": "linear-gradient(135deg, #eef2ff, #cffafe)",
+                    "opacity": 1,
+                    "position": "center",
+                    "size": "cover",
+                    "attachment": "fixed"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "p2-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "goto 分支会直接结束原 Story 的剩余页面。请检查主题清理仍然走统一的 execution disposal。",
+            "speaker": "base:variant:arona"
+          }
+        },
+        {
+          "id": "p2-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "确认收束。"
+          }
+        },
+        {
+          "id": "p2-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "确认收束。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        }
+      ]
+    }
+  ]
+}

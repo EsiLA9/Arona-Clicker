@@ -1,0 +1,32 @@
+{
+  "affectorPacks": [
+    {
+      "id": "base:affectorpack:pyroxene_flow",
+      "entries": [
+        {
+          "id": "base:affector:pyroxene_flow",
+          "effects": [],
+          "flows": [
+            {
+              "resource": "base:resource:pyroxene",
+              "value": 2500
+            }
+          ]
+        }
+      ],
+      "extra": {
+        "t": "dict",
+        "v": {
+          "desc": {
+            "t": "str",
+            "v": "青辉石提纯回路：每 tick +2500 青辉石"
+          },
+          "tier": {
+            "t": "int",
+            "v": 0
+          }
+        }
+      }
+    }
+  ]
+}

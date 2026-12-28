@@ -1,0 +1,247 @@
+{
+  "stories": [
+    {
+      "id": "base:story:hoshino_rooftop_hint",
+      "name": "星野的天台邀约",
+      "initId": "base:init:schale_office",
+      "startContext": {
+        "type": "chara",
+        "characterId": "base:variant:hoshino"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "老师……天台的风景，现在一定很好看吧。",
+            "speaker": "base:variant:hoshino"
+          }
+        },
+        {
+          "id": "p1-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "想去看看。"
+          }
+        },
+        {
+          "id": "p1-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "addResource",
+                "resourceId": "base:resource:credit",
+                "amount": 5
+              }
+            ]
+          }
+        },
+        {
+          "id": "p1-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "想去看看。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "p2-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "那、那我去天台等您。您也来吗？……不来我也不怪您哦。",
+            "speaker": "base:variant:hoshino"
+          }
+        },
+        {
+          "id": "p2-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "这就来。"
+          }
+        },
+        {
+          "id": "p2-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "addResource",
+                "resourceId": "base:resource:credit",
+                "amount": 5
+              }
+            ]
+          }
+        },
+        {
+          "id": "p2-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "这就来。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "rooftop-continue",
+          "type": "click",
+          "interaction": {
+            "kind": "areaContinue",
+            "areaId": "base:area:schale_rooftop"
+          }
+        },
+        {
+          "id": "rooftop-arrival",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "老师，您真的来了……！晚霞把天空染成橘色，像我们第一次见面那天一样。",
+            "speaker": "base:variant:hoshino"
+          }
+        },
+        {
+          "id": "rooftop-arrival-response",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "我答应过你呀。"
+          }
+        },
+        {
+          "id": "rooftop-arrival-response-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "addResource",
+                "resourceId": "base:resource:credit",
+                "amount": 10
+              }
+            ]
+          }
+        },
+        {
+          "id": "rooftop-arrival-teacher",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "我答应过你呀。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "rooftop-evening",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "……能和老师并肩看这片晚霞，就是我最想做的事。",
+            "speaker": "base:variant:hoshino"
+          }
+        },
+        {
+          "id": "rooftop-evening-response",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "以后也要一起来。"
+          }
+        },
+        {
+          "id": "rooftop-evening-response-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "addResource",
+                "resourceId": "base:resource:credit",
+                "amount": 10
+              }
+            ]
+          }
+        },
+        {
+          "id": "rooftop-evening-response-effect-2",
+          "type": "operation",
+          "action": {
+            "kind": "travel",
+            "areaId": "base:area:schale_main",
+            "notice": true
+          }
+        },
+        {
+          "id": "rooftop-evening-teacher",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "以后也要一起来。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "rooftop-goodbye",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "天台风大，我们去图书馆吧。那里有你说的那本旧童话……我还想听老师讲一遍。",
+            "speaker": "base:variant:hoshino"
+          }
+        },
+        {
+          "id": "rooftop-goodbye-response",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "好，边走边讲。"
+          }
+        },
+        {
+          "id": "rooftop-goodbye-response-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "addResource",
+                "resourceId": "base:resource:credit",
+                "amount": 10
+              }
+            ]
+          }
+        },
+        {
+          "id": "rooftop-goodbye-teacher",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "好，边走边讲。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        }
+      ]
+    }
+  ]
+}

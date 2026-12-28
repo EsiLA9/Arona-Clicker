@@ -1,0 +1,39 @@
+{
+  "enhancements": [
+    {
+      "attachment": {
+        "kind": "spot",
+        "spotId": "base:spot:tactical_desk"
+      },
+      "id": "base:enhancement:combat_drone",
+      "name": "战斗无人机",
+      "description": "combat 标签 Spot 产出 ×1.35。",
+      "effects": [],
+      "autoApply": false,
+      "price": [
+        {
+          "resourceId": "base:resource:credit",
+          "amount": 200
+        }
+      ],
+      "tags": [
+        [
+          "combat"
+        ],
+        [
+          "combat",
+          "tech"
+        ]
+      ],
+      "affectorPackIds": [
+        "base:affectorpack:combat_drone_mult"
+      ],
+      "presentation": {
+        "default": {
+          "name": "战斗无人机",
+          "description": "combat 标签 Spot 产出 ×1.35。"
+        }
+      }
+    }
+  ]
+}

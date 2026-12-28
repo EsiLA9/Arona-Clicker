@@ -1,0 +1,23 @@
+{
+  "colorGroups": [
+    {
+      "id": "base:colorgroup:hoshino-gradient",
+      "name": "星野·渐变",
+      "compositionType": "gradient",
+      "slots": [
+        {
+          "role": "primary",
+          "color": "#3ec6e0"
+        },
+        {
+          "role": "secondary",
+          "color": "#38bdf8"
+        }
+      ],
+      "description": "泳装蓝调的柔滑渐变。",
+      "theme": {
+        "playerBubble": "#0e3a4d"
+      }
+    }
+  ]
+}

@@ -1,6 +1,7 @@
-import { declarationOrder } from './declarations';
+import { configPaths, entityFilePath } from './entity-file-layout';
+import { declarationKey, declarationOrder } from './declarations';
 import { jsonArchiveEntry, validateArchivePlan, type ArchivePlan, type ArchiveEntry } from '../archive/archive-writer';
-import { DATAPACK_SINGLETON_FIELDS, isListField } from './fragment-parser';
+import { DATAPACK_SINGLETON_FIELDS, isListField, type DatapackListField } from './fragment-parser';
 import { normalizeProjectPath } from './project-source';
 import { projectEntityKey, projectRecord } from './project-value';
 import { type DefinitionRecord, type ProjectDiagnostic, type ProjectRead } from './project-contract';
@@ -121,6 +122,7 @@ export function planProjectLayout(read: ProjectRead, request: LayoutRequest): La
       if (!read.definitions.some(row => row.occurrenceId === id && isListField(row.table))) problem('.', `选中的声明不可单独移动：${id}`);
     }
     const rowsToPlace: { row: DefinitionRecord; path: string; reason: string }[] = [];
+    const canonicalPaths = new Set<string>();
     for (const file of read.files) {
       if (file.role === 'layout') continue;
       const raw = file.raw;
@@ -143,6 +145,8 @@ export function planProjectLayout(read: ProjectRead, request: LayoutRequest): La
         if (isListField(field) && Array.isArray(value) && value.length) continue;
         if (request.kind === 'merge' && fileSelected) metadata(target, field, value, file.path);
         else if (request.kind !== 'merge' && ['name', 'version', 'modName'].includes(field)) metadata(target, field, value, file.path);
+        else if (request.kind === 'split' && request.by === 'entity' && hasOwn(configPaths,field))
+          metadata(configPaths[field as keyof typeof configPaths],field,value,file.path);
         else metadata(remainingPath, field, value, file.path);
       }
       for (const row of rows) {
@@ -152,10 +156,16 @@ export function planProjectLayout(read: ProjectRead, request: LayoutRequest): La
         } else {
           const assigned = request.kind === 'split'
             ? { path: request.by === 'entity'
-                ? `content/${row.table}/${filename(projectEntityKey(row.value) ?? 'definition')}-${row.ordinal + 1}.json`
+                ? entityFilePath(row.table as DatapackListField, declarationKey(row.table,row.value) ?? '')
                 : `content/${row.table}.json`, reason: request.by === 'entity' ? '按实体拆分' : '按表拆分' }
             : groupPlacement(row, request, lookup);
           const override = request.overrides?.[row.occurrenceId] ?? request.overrides?.[file.path];
+          if (request.kind === 'split' && request.by === 'entity' && override === undefined) {
+            if (!declarationKey(row.table,row.value)) problem(file.path,'Missing declaration identity: '+row.table);
+            const folded = assigned.path.normalize('NFC').toLowerCase();
+            if (canonicalPaths.has(folded)) problem(file.path,'Conflicting canonical entity path: '+assigned.path);
+            canonicalPaths.add(folded);
+          }
           rowsToPlace.push({ row, path: override ?? assigned.path, reason: override === undefined ? assigned.reason : '手工指定' });
         }
       }
@@ -179,7 +189,7 @@ export function planProjectLayout(read: ProjectRead, request: LayoutRequest): La
       if (path.toLowerCase() === 'datapack.json' && !(read.manifest && plan.retained.includes(path))) {
         problem(path, '根 datapack.json 保留给包清单。');
       }
-      const folded = path.toLowerCase();
+      const folded = path.normalize('NFC').toLowerCase();
       if (taken.has(folded)) problem(path, `目标路径与 ${taken.get(folded)} 冲突。`);
       taken.set(folded, path);
     }

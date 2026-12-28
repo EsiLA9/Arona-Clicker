@@ -8,7 +8,7 @@ import { type PackWorkingCopy } from './working-copy-contract';
 export type Setting = keyof typeof configPaths;
 export function readSetting(copy:PackWorkingCopy,key:Setting) {
   const found = workingDeclaredFiles(copy).flatMap(file => {
-    const doc = JSON.parse(workingFileText(copy,file));
+    const doc = JSON.parse(workingFileText(copy,file).replace(/^\uFEFF/,''));
     return doc && Object.prototype.hasOwnProperty.call(doc,key) ? [{path:file.path,doc,value:doc[key]}] : [];
   });
   if (found.length > 1) throw new Error('配置存在多个来源。');

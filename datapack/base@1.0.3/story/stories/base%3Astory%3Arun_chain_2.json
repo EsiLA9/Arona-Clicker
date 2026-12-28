@@ -1,0 +1,87 @@
+{
+  "stories": [
+    {
+      "id": "base:story:run_chain_2",
+      "name": "深夜巡逻 (二)",
+      "initId": "base:init:schale_office",
+      "startContext": {
+        "type": "area",
+        "areaId": "base:area:schale_main"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "档案室的门开着。我记得下班前明明锁好了的……",
+            "speaker": "base:variant:arona"
+          }
+        },
+        {
+          "id": "p1-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "进去看看。"
+          }
+        },
+        {
+          "id": "p1-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "进去看看。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "p2-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "啊，只是窗户没关好，风吹开了门。吓我一跳呢。",
+            "speaker": "base:variant:arona"
+          }
+        },
+        {
+          "id": "p2-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "虚惊一场。关好窗户吧。"
+          }
+        },
+        {
+          "id": "p2-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "addResource",
+                "resourceId": "base:resource:credit",
+                "amount": 6
+              }
+            ]
+          }
+        },
+        {
+          "id": "p2-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "虚惊一场。关好窗户吧。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        }
+      ]
+    }
+  ]
+}

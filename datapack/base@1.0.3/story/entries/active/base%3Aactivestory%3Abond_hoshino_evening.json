@@ -1,0 +1,21 @@
+{
+  "activeStories": [
+    {
+      "id": "base:activestory:bond_hoshino_evening",
+      "storyId": "base:story:bond_hoshino_evening",
+      "triggerCondition": {
+        "type": "AND",
+        "conditions": []
+      },
+      "availableInits": [
+        "base:init:abydos"
+      ],
+      "replayable": true,
+      "openingTitle": "星野 · 傍晚的河堤",
+      "activation": {
+        "kind": "active"
+      },
+      "owner": "base:variant:hoshino"
+    }
+  ]
+}

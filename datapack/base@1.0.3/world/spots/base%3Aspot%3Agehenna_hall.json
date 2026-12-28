@@ -1,0 +1,118 @@
+{
+  "spots": [
+    {
+      "id": "base:spot:gehenna_hall",
+      "areaId": "base:area:gehenna_council",
+      "name": "万魔殿会议厅",
+      "description": "桌椅歪斜、文件散落的会议厅。看似杂乱无章，却总能高效地完成行政工作。",
+      "tags": [
+        [
+          "admin"
+        ],
+        [
+          "discipline"
+        ],
+        [
+          "office"
+        ]
+      ],
+      "purchaseOptions": [
+        {
+          "id": "purchase",
+          "label": "购买",
+          "costs": [
+            {
+              "type": "resource",
+              "resourceId": "base:resource:credit",
+              "amount": {
+                "type": "const",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ],
+      "levelUpgrades": [
+        {
+          "level": 2,
+          "paymentOptions": [
+            {
+              "id": "upgrade-2",
+              "label": "升级 Lv.2",
+              "costs": [
+                {
+                  "type": "resource",
+                  "resourceId": "base:resource:credit",
+                  "amount": {
+                    "type": "const",
+                    "value": 117
+                  }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "op": "setSpotLevel",
+              "target": "base:spot:gehenna_hall",
+              "value": 2
+            }
+          ]
+        },
+        {
+          "level": 3,
+          "paymentOptions": [
+            {
+              "id": "upgrade-3",
+              "label": "升级 Lv.3",
+              "costs": [
+                {
+                  "type": "resource",
+                  "resourceId": "base:resource:credit",
+                  "amount": {
+                    "type": "const",
+                    "value": 210
+                  }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "op": "setSpotLevel",
+              "target": "base:spot:gehenna_hall",
+              "value": 3
+            }
+          ]
+        }
+      ],
+      "functionalities": [
+        {
+          "id": "base:flow:base",
+          "kind": "flow",
+          "resource": "base:resource:credit",
+          "amount": 7,
+          "productionLane": "product"
+        },
+        {
+          "id": "base:funclet:gehenna_restart",
+          "kind": "parkInit"
+        },
+        {
+          "id": "base:spot:gehenna_hall:generic-level-linear",
+          "kind": "linearYield",
+          "resource": "base:resource:credit",
+          "amountPerLevel": 1,
+          "startLevel": 1,
+          "productionLane": "product"
+        }
+      ],
+      "presentation": {
+        "default": {
+          "name": "万魔殿会议厅",
+          "description": "桌椅歪斜、文件散落的会议厅。看似杂乱无章，却总能高效地完成行政工作。"
+        }
+      }
+    }
+  ]
+}

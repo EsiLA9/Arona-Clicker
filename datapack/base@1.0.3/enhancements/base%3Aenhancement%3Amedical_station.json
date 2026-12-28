@@ -1,0 +1,36 @@
+{
+  "enhancements": [
+    {
+      "attachment": {
+        "kind": "spot",
+        "spotId": "base:spot:field_work"
+      },
+      "id": "base:enhancement:medical_station",
+      "name": "医疗站扩建",
+      "description": "医疗站产能提升。",
+      "effects": [],
+      "autoApply": false,
+      "price": [
+        {
+          "resourceId": "base:resource:credit",
+          "amount": 180
+        }
+      ],
+      "tags": [
+        [
+          "field"
+        ],
+        [
+          "field",
+          "medical"
+        ]
+      ],
+      "presentation": {
+        "default": {
+          "name": "医疗站扩建",
+          "description": "医疗站产能提升。"
+        }
+      }
+    }
+  ]
+}

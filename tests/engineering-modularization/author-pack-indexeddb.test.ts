@@ -616,9 +616,9 @@ async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Librar
   initDescription.value = '从这里出发';
   addInit.click();
   await runtime.workingCopies.flush(runtime.workingCopies.get(seed.packRecordId)!);
-  const verifiedInit = await store.readAuthorFile(seed.packRecordId,'world/inits/start.json',1);
-  check((await store.readAuthorRevision(seed.packRecordId, 1))?.changedPaths.slice().sort().join() === 'datapack.json,world/inits/start.json'
-    && document.querySelector<HTMLSelectElement>('[data-working-file]')?.value === 'world/inits/start.json'
+  const verifiedInit = await store.readAuthorFile(seed.packRecordId,'world/inits/file-dialog%3Ainit%3Astart.json',1);
+  check((await store.readAuthorRevision(seed.packRecordId, 1))?.changedPaths.slice().sort().join() === 'datapack.json,world/inits/file-dialog%3Ainit%3Astart.json'
+    && document.querySelector<HTMLSelectElement>('[data-working-file]')?.value === 'world/inits/file-dialog%3Ainit%3Astart.json'
     && verifiedInit && JSON.parse(await verifiedInit.bytes.text()).inits[0]?.description === '从这里出发',
   'new Init was not saved and selected by the normal file dialog');
   modal.close();
@@ -637,25 +637,25 @@ async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Librar
   ]);
   await runtime.workingCopies.flush(story);
   check([...(await store.readAuthorRevision(story.recordId, 1))?.changedPaths ?? []].sort().join()
-    === 'datapack.json,story/directories/harbor.json,story/entries/arrival.json,story/pools/daily.json,story/stories/arrival.json',
+    === 'datapack.json,story/directories/new-files%3Astorydirectory%3Aharbor.json,story/entries/active/new-files%3Aactivestory%3Aarrival.json,story/pools/new-files%3Apassivepool%3Adaily.json,story/stories/new-files%3Astory%3Aarrival.json',
   'story domain batch did not make independent files');
   const converted = change(runtime.workingCopies, story.recordId, story.revision, [
-    { kind: 'remove', path: 'story/entries/arrival.json', table: 'activeStories', id: entryId },
+    { kind: 'remove', path: 'story/entries/active/new-files%3Aactivestory%3Aarrival.json', table: 'activeStories', id: entryId },
     { kind: 'add', path: '', table: 'passiveStories', id: entryId, value: { ...entry, activation: { kind: 'random', weight: 1, repeatable: false } } },
   ]);
   await runtime.workingCopies.flush(converted);
-  check((await store.readAuthorRevision(story.recordId, 2))?.changedPaths.slice().sort().join() === 'datapack.json,story/entries/arrival.json',
-    'entry activation change did not preserve its file identity');
+  check((await store.readAuthorRevision(story.recordId, 2))?.changedPaths.slice().sort().join() === 'datapack.json,story/entries/active/new-files%3Aactivestory%3Aarrival.json,story/entries/passive/new-files%3Aactivestory%3Aarrival.json',
+    'entry activation change did not move the declaration to the new table');
   const renamedStoryId = 'new-files:story:arrival-updated';
   const renamed = change(runtime.workingCopies, story.recordId, converted.revision, [
-    { kind: 'remove', path: 'story/stories/arrival.json', table: 'stories', id: storyId },
+    { kind: 'remove', path: 'story/stories/new-files%3Astory%3Aarrival.json', table: 'stories', id: storyId },
     { kind: 'add', path: '', table: 'stories', id: renamedStoryId, value: { id: renamedStoryId, name: 'Arrival', nodes: [] } },
   ]);
   await runtime.workingCopies.flush(renamed);
-  const untouched = (await store.readAuthorRevision(story.recordId, 3))?.files.find(file => file.path === 'story/entries/arrival.json');
+  const untouched = (await store.readAuthorRevision(story.recordId, 3))?.files.find(file => file.path === 'story/entries/passive/new-files%3Aactivestory%3Aarrival.json');
   check(untouched?.fileRevision === 2, 'changing the story identity rewrote the referencing Entry');
   const id = 'new-files:spot:beacon';
-  const path = 'world/spots/beacon.json';
+  const path = 'world/spots/new-files%3Aspot%3Abeacon.json';
   const beacon = { id, name: 'Beacon', description:'灯塔设备', areaId:'new-files:area:harbor', purchaseOptions:[], tags:[] };
   const first = createFile(runtime.workingCopies, renamed, 'spots', beacon);
   await runtime.workingCopies.flush(first);
@@ -724,7 +724,7 @@ async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Librar
   try {
     const reader = await runtimeFor(reopened);
     const reopenedEntity = await reader.openAuthoringWorkingView(second.recordId);
-    check(reopenedEntity.baseline.some(file => file.path === path) && reopenedEntity.baseline.some(file => file.path === 'world/spots/dock.json'),
+    check(reopenedEntity.baseline.some(file => file.path === path) && reopenedEntity.baseline.some(file => file.path === 'world/spots/new-files%3Aspot%3Adock.json'),
       'reopen did not retain both independent entity files');
     const start = performance.now();
     const view = await reader.openAuthoringWorkingView(recordId);
@@ -1192,7 +1192,7 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
     const alternativeId = 'story-materials:story:alternative';
     const entryId = 'story-materials:activestory:arrival';
     const itemId = 'story-materials:item:supply';
-    const storyPath = 'story/stories/arrival.json';
+    const storyPath = 'story/stories/story-materials%3Astory%3Aarrival.json';
     const from = 'notes/航线.md';
     const to = 'assets/notes/航线.md';
     const body = '# 航线\r\n从港口出发。\r\n';
@@ -1550,7 +1550,7 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       full.querySelector<HTMLButtonElement>('[data-navi-confirm]')!.click();
       await wait(() => root.querySelector<HTMLSelectElement>('[data-working-entry-field="storyId"]')?.value === alternativeId,
         'Story picker did not write through the Entry field');
-      const entryPath = 'story/entries/arrival.json';
+      const entryPath = 'story/entries/active/story-materials%3Aactivestory%3Aarrival.json';
       await wait(() => (owner.runtime.workingCopies.savedRevision(importedId) ?? 0) > previousRevision,
         'Story picker did not save the working revision');
       const editedEntry = await json(await owner.runtime.previewAuthorFilePack(importedId), entryPath);
@@ -1621,7 +1621,7 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       bookmark('收藏 ' + movedAgain)!.click();
       await wait(() => Boolean(bookmark(movedAgain)), 'The replacement bookmark did not become usable');
       controller.modal.close();
-      const itemPath = 'items/supply.json';
+      const itemPath = 'items/story-materials%3Aitem%3Asupply.json';
       await wait(() => controller.editor.openAuthorDeclaration(importedId, 'items', itemId, itemPath),
         'Saved item could not open from the source-qualified workbench target');
       const itemTab = controller.editor.browseInstances.active!.id;
@@ -2246,7 +2246,7 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
           const before = (await presetStore.readAuthorPack(rid)).head;
           await fill();
           (await wait('[data-modal-action="preview-device-preset"]')).click();
-          await wait('[data-device-preview-result]',node=>node?.textContent.includes('world/spots/browser_press.json'));
+          await wait('[data-device-preview-result]',node=>node?.textContent.includes('world/spots/base%3Aspot%3Abrowser_press.json'));
           await change('[data-device-yield-amount]','2');
           if (!(await wait('[data-modal-action="commit-working-init"]')).disabled) throw new Error('changed input retained stale preview');
           presetController.modal.close();
@@ -2255,7 +2255,7 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
           (await wait('[data-modal-action="preview-device-preset"]')).click();
           (await wait('[data-modal-action="commit-working-init"]',node=>node && !node.disabled)).click();
           for (let i=0;i<100 && (await presetStore.readAuthorPack(rid)).head===before;i++) await new Promise(resolve=>setTimeout(resolve,15));
-          const file = await presetStore.readAuthorFile(rid,'world/spots/browser_press.json',before+1);
+          const file = await presetStore.readAuthorFile(rid,'world/spots/base%3Aspot%3Abrowser_press.json',before+1);
           const spot = file && JSON.parse(await file.bytes.text()).spots[0];
           if (!spot || spot.description!=='普通流程生成' || spot.functionalities[0]?.amountPerLevel!==1
             || spot.purchaseOptions[0]?.costs?.length!==0) throw new Error('confirmed ordinary spot bytes not committed');

@@ -1,0 +1,136 @@
+{
+  "areaMaps": [
+    {
+      "id": "base:area-map:schale_office",
+      "name": "夏莱办公室区域图",
+      "nodes": [
+        {
+          "id": "schale_main",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "appearance": {
+            "symbol": "home",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "solid",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
+          },
+          "action": {
+            "kind": "attemptAreaTravel",
+            "areaId": "base:area:schale_main"
+          }
+        },
+        {
+          "id": "schale_library",
+          "position": {
+            "x": 240,
+            "y": 0
+          },
+          "appearance": {
+            "symbol": "book",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "dashed",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
+          },
+          "action": {
+            "kind": "attemptAreaTravel",
+            "areaId": "base:area:schale_library"
+          }
+        },
+        {
+          "id": "schale_hangar",
+          "position": {
+            "x": 480,
+            "y": 0
+          },
+          "appearance": {
+            "symbol": "gate",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "dashed",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
+          },
+          "action": {
+            "kind": "attemptAreaTravel",
+            "areaId": "base:area:schale_hangar"
+          }
+        },
+        {
+          "id": "schale_rooftop",
+          "position": {
+            "x": 0,
+            "y": 180
+          },
+          "appearance": {
+            "symbol": "flag",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "dashed",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
+          },
+          "action": {
+            "kind": "attemptAreaTravel",
+            "areaId": "base:area:schale_rooftop"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "fromNodeId": "schale_library",
+          "toNodeId": "schale_main"
+        },
+        {
+          "fromNodeId": "schale_main",
+          "toNodeId": "schale_rooftop"
+        },
+        {
+          "fromNodeId": "schale_hangar",
+          "toNodeId": "schale_library"
+        }
+      ]
+    }
+  ]
+}

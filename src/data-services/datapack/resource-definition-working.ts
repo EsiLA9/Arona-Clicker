@@ -7,7 +7,7 @@ import { type PackWorkingCopy } from './working-copy-contract';
 
 export function workingResourceDefinitions(copy: PackWorkingCopy, key: string) {
   return workingDeclaredFiles(copy).flatMap(file => {
-    const document = JSON.parse(workingFileText(copy,file));
+    const document = JSON.parse(workingFileText(copy,file).replace(/^\uFEFF/,''));
     const rows: unknown[] = Array.isArray(document?.resourceDefinitions) ? document.resourceDefinitions : [];
     return rows.flatMap((row,i) => row && typeof row === 'object' && 'resourceId' in row && row.resourceId === key
       ? [{path:file.path,file,document,i,row:row as Record<string,unknown>}] : []);

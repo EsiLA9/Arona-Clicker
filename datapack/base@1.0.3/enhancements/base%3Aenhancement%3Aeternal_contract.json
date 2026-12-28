@@ -1,0 +1,35 @@
+{
+  "enhancements": [
+    {
+      "attachment": {
+        "kind": "global"
+      },
+      "id": "base:enhancement:eternal_contract",
+      "name": "永恒契约",
+      "description": "全局产出 ×1.5（不可撤回）。",
+      "effects": [],
+      "autoApply": false,
+      "price": [
+        {
+          "resourceId": "base:resource:pyroxene",
+          "amount": 150
+        }
+      ],
+      "tags": [
+        [
+          "core"
+        ]
+      ],
+      "irreversible": true,
+      "affectorPackIds": [
+        "base:affectorpack:eternal_contract_mult"
+      ],
+      "presentation": {
+        "default": {
+          "name": "永恒契约",
+          "description": "全局产出 ×1.5（不可撤回）。"
+        }
+      }
+    }
+  ]
+}

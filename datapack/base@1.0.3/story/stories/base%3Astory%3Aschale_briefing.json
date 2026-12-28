@@ -1,0 +1,69 @@
+{
+  "stories": [
+    {
+      "id": "base:story:schale_briefing",
+      "name": "设备简报",
+      "initId": "base:init:schale_office",
+      "startContext": {
+        "type": "area",
+        "areaId": "base:area:schale_main"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "narration",
+            "text": "· 例行设备简报 ·"
+          },
+          "presentation": {
+            "align": "center"
+          }
+        },
+        {
+          "id": "p2-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "设备状态稳定。今天也会按统一 Tick 继续工作。",
+            "speaker": "base:variant:arona"
+          }
+        },
+        {
+          "id": "p2-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "了解，阿罗娜。"
+          }
+        },
+        {
+          "id": "p2-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "addResource",
+                "resourceId": "base:resource:credit",
+                "amount": 2
+              }
+            ]
+          }
+        },
+        {
+          "id": "p2-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "了解，阿罗娜。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        }
+      ]
+    }
+  ]
+}

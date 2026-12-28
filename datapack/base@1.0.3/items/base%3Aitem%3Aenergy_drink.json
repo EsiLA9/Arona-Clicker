@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "id": "base:item:energy_drink",
+      "name": "战术能量饮料",
+      "description": "恢复少量信用点，适合测试背包使用流程。",
+      "maxStack": 5,
+      "rarity": "common",
+      "type": "consumable",
+      "useEffects": [
+        {
+          "op": "addResource",
+          "target": "base:resource:credit",
+          "value": 25
+        }
+      ]
+    }
+  ]
+}

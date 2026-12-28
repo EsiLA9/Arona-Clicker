@@ -1,0 +1,92 @@
+{
+  "stories": [
+    {
+      "id": "base:story:serika_side_2",
+      "name": "芹香的烦恼 (下)",
+      "initId": "base:init:abydos",
+      "startContext": {
+        "type": "chara",
+        "characterId": "base:variant:serika"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "芹香，我查过了——那个顾客在好几家便利店都投诉过找零问题，是惯犯了。",
+            "speaker": "base:npc:teacher"
+          }
+        },
+        {
+          "id": "p1-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "真的吗？"
+          }
+        },
+        {
+          "id": "p1-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "真的吗？",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "p2-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "原来不是我的错……太好了。谢谢老师专门去调查！",
+            "speaker": "base:variant:serika"
+          }
+        },
+        {
+          "id": "p2-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "不用谢，这是老师应该做的。"
+          }
+        },
+        {
+          "id": "p2-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "addResource",
+                "resourceId": "base:resource:credit",
+                "amount": 8
+              },
+              {
+                "op": "addItem",
+                "itemId": "base:item:tactical_kit",
+                "amount": 1
+              }
+            ]
+          }
+        },
+        {
+          "id": "p2-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "不用谢，这是老师应该做的。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        }
+      ]
+    }
+  ]
+}

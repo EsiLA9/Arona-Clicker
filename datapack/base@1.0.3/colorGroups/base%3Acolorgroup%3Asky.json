@@ -1,0 +1,22 @@
+{
+  "colorGroups": [
+    {
+      "id": "base:colorgroup:sky",
+      "name": "晴空",
+      "compositionType": "solid",
+      "slots": [
+        {
+          "role": "primary",
+          "color": "#38bdf8"
+        }
+      ],
+      "description": "获得阿罗娜后解锁（浅蓝变体）。",
+      "unlock": {
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions arona",
+        "comparator": ">=",
+        "value": 1
+      }
+    }
+  ]
+}

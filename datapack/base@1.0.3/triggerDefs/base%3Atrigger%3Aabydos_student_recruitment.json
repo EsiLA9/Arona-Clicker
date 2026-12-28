@@ -1,0 +1,29 @@
+{
+  "triggerDefs": [
+    {
+      "id": "base:trigger:abydos_student_recruitment",
+      "on": {
+        "kind": "spotLevel",
+        "spotId": "base:spot:abydos_student_recruitment"
+      },
+      "effects": [
+        {
+          "op": "grantCharacter",
+          "target": "base:variant:hoshino",
+          "value": 1
+        },
+        {
+          "op": "grantCharacter",
+          "target": "base:variant:serika",
+          "value": 1
+        },
+        {
+          "op": "grantCharacter",
+          "target": "base:variant:shiroko",
+          "value": 1
+        }
+      ],
+      "once": true
+    }
+  ]
+}

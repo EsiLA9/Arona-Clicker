@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "id": "base:item:gear-bp-special-badge-t1",
+      "name": "特殊装备·徽章 图纸 T1",
+      "description": "特殊装备·徽章 的第 1 阶图纸，用于装配或升级该装备。",
+      "maxStack": 999,
+      "rarity": "common",
+      "type": "material"
+    }
+  ]
+}

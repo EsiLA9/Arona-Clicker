@@ -1,0 +1,25 @@
+{
+  "passiveStories": [
+    {
+      "id": "base:passivestory:affinity_hoshino_bond_tail",
+      "storyId": "base:story:affinity_hoshino_bond_tail",
+      "triggerCondition": {
+        "type": "AND",
+        "conditions": []
+      },
+      "availableInits": [
+        "base:init:abydos"
+      ],
+      "replayable": true,
+      "owner": "base:variant:hoshino",
+      "activation": {
+        "kind": "affection",
+        "when": {
+          "kind": "level",
+          "level": 3
+        }
+      },
+      "interruptible": true
+    }
+  ]
+}

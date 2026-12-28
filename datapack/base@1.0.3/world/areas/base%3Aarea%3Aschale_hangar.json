@@ -1,0 +1,37 @@
+{
+  "areas": [
+    {
+      "id": "base:area:schale_hangar",
+      "initId": "base:init:schale_office",
+      "name": "夏莱机库",
+      "description": "停放着夏莱专用车的机库。出勤的起点，也常被当作临时午休地。",
+      "defaultSpots": [
+        "base:spot:hangar_supply",
+        "base:spot:hangar_dispatch_deck",
+        "base:spot:hangar_maintenance_bay",
+        "base:spot:hangar_command_link"
+      ],
+      "adjacentAreaIds": [
+        "base:area:schale_library"
+      ],
+      "reveal": {
+        "name": {
+          "mode": "condition",
+          "condition": {
+            "target": "stat",
+            "key": "$GlobalInflowAmount base:resource:credit",
+            "comparator": ">=",
+            "value": 80
+          }
+        }
+      },
+      "presentation": {
+        "default": {
+          "name": "夏莱机库",
+          "description": "停放着夏莱专用车的机库。出勤的起点，也常被当作临时午休地。"
+        }
+      },
+      "navigationMapId": "base:area-map:schale_office"
+    }
+  ]
+}

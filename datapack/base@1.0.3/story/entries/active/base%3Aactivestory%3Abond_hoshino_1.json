@@ -1,0 +1,21 @@
+{
+  "activeStories": [
+    {
+      "id": "base:activestory:bond_hoshino_1",
+      "storyId": "base:story:bond_hoshino_1",
+      "triggerCondition": {
+        "type": "AND",
+        "conditions": []
+      },
+      "availableInits": [
+        "base:init:abydos"
+      ],
+      "replayable": true,
+      "openingTitle": "星野 · 午后的堤防",
+      "activation": {
+        "kind": "active"
+      },
+      "owner": "base:variant:hoshino"
+    }
+  ]
+}

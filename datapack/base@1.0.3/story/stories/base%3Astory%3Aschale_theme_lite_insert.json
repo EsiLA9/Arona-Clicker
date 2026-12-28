@@ -1,0 +1,88 @@
+{
+  "stories": [
+    {
+      "id": "base:story:schale_theme_lite_insert",
+      "name": "夏莱主题测试·插入支线",
+      "initId": "base:init:schale_office",
+      "startContext": {
+        "type": "area",
+        "areaId": "base:area:schale_main"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "narration",
+            "text": "—— 插入支线：局部 Host / Region 检查 ——"
+          },
+          "presentation": {
+            "align": "center"
+          }
+        },
+        {
+          "id": "p1-op1",
+          "type": "operation",
+          "action": {
+            "kind": "presentation",
+            "command": {
+              "command": "theme",
+              "value": {
+                "colorGroupId": "base:colorgroup:ink",
+                "tokens": {
+                  "panel": "#101828",
+                  "text": "#eef2ff",
+                  "bg": "#0f172a"
+                },
+                "nodes": {
+                  "active": "#38bdf8",
+                  "highlight": "#a5f3fc"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "p2-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "这是 insert 子剧情。深色临时主题只属于当前演出上下文，返回主线时应由剩余层重新解析。",
+            "speaker": "base:variant:arona"
+          }
+        },
+        {
+          "id": "p2-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "继续观察。"
+          }
+        },
+        {
+          "id": "p2-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "继续观察。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "p3-body",
+          "type": "talklet",
+          "content": {
+            "kind": "narration",
+            "text": "插入支线结束，返回主线。"
+          },
+          "presentation": {
+            "align": "center"
+          }
+        }
+      ]
+    }
+  ]
+}

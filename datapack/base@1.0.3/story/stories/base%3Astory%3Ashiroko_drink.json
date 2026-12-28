@@ -1,0 +1,75 @@
+{
+  "stories": [
+    {
+      "id": "base:story:shiroko_drink",
+      "name": "白子 · 出发前的饮料",
+      "initId": "base:init:schale_office",
+      "startContext": {
+        "type": "area",
+        "areaId": "base:area:schale_main"
+      },
+      "nodes": [
+        {
+          "id": "arrival",
+          "type": "talklet",
+          "content": {
+            "kind": "narration",
+            "text": "夏莱主厅。白子把两瓶饮料并排放在地图旁边。"
+          }
+        },
+        {
+          "id": "choice",
+          "type": "click",
+          "interaction": {
+            "kind": "choice",
+            "options": [
+              {
+                "id": "coffee",
+                "text": "来杯热咖啡。",
+                "marks": [
+                  "shiroko-drink-coffee"
+                ]
+              },
+              {
+                "id": "juice",
+                "text": "选冰果汁吧。",
+                "marks": [
+                  "shiroko-drink-juice"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "coffee",
+          "type": "talklet",
+          "requiresFlag": "shiroko-drink-coffee",
+          "content": {
+            "kind": "talk",
+            "speaker": "base:variant:shiroko",
+            "text": "嗯，热咖啡。慢慢喝，我陪老师一起看地图。"
+          }
+        },
+        {
+          "id": "juice",
+          "type": "talklet",
+          "requiresFlag": "shiroko-drink-juice",
+          "content": {
+            "kind": "talk",
+            "speaker": "base:variant:shiroko",
+            "text": "嗯，冰果汁。骑行回来喝，也一定很舒服。"
+          }
+        },
+        {
+          "id": "goodbye",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "speaker": "base:variant:shiroko",
+            "text": "今天先准备到这里。回通讯录找我吧，我还有话想跟老师说。"
+          }
+        }
+      ]
+    }
+  ]
+}

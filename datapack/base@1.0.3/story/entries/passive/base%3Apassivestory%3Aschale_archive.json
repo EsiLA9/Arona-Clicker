@@ -1,0 +1,43 @@
+{
+  "passiveStories": [
+    {
+      "id": "base:passivestory:schale_archive",
+      "storyId": "base:story:schale_archive",
+      "triggerCondition": {
+        "type": "AND",
+        "conditions": []
+      },
+      "availableInits": [
+        "base:init:schale_office"
+      ],
+      "tags": [
+        [
+          "theme",
+          "office"
+        ]
+      ],
+      "activation": {
+        "kind": "random",
+        "weight": 2,
+        "repeatable": true
+      },
+      "completionReward": {
+        "first": [
+          {
+            "op": "addResource",
+            "target": "base:resource:pyroxene",
+            "value": 15
+          }
+        ],
+        "repeat": [
+          {
+            "op": "addResource",
+            "target": "base:resource:pyroxene",
+            "value": 5
+          }
+        ]
+      },
+      "interruptible": true
+    }
+  ]
+}

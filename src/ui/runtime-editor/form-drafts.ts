@@ -95,6 +95,7 @@ export function runtimeAuthoringContext(ctrl: RuntimeEditorFormPort) {
     initIds: new Set(ctrl.game.registry.inits.keys()),
     areaIds: new Set(ctrl.game.registry.areas.keys()),
     sourceDatapack: sourceRecord?.datapack,
+    sourceImages: sourceRecord?.images,
     sourceManifest: sourceRecord?.manifest,
   };
 }

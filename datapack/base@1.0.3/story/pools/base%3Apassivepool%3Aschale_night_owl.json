@@ -1,0 +1,31 @@
+{
+  "passivePools": [
+    {
+      "id": "base:passivepool:schale_night_owl",
+      "children": [
+        {
+          "id": "base:passivestory:schale_night",
+          "weight": 1
+        }
+      ],
+      "name": "深夜闲聊",
+      "tags": [
+        [
+          "theme",
+          "night"
+        ]
+      ],
+      "condition": {
+        "type": "AND",
+        "conditions": [
+          {
+            "target": "flag",
+            "key": "night_mode",
+            "comparator": "==",
+            "value": 1
+          }
+        ]
+      }
+    }
+  ]
+}

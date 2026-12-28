@@ -1,0 +1,26 @@
+{
+  "colorGroups": [
+    {
+      "id": "base:colorgroup:shiroko-duotone",
+      "name": "白子·双色",
+      "compositionType": "duotone",
+      "slots": [
+        {
+          "role": "primary",
+          "color": "#ff5d8f"
+        },
+        {
+          "role": "shadow",
+          "color": "#1e3a5f"
+        }
+      ],
+      "description": "白子的玫瑰主色叠墨蓝阴影。",
+      "unlock": {
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions shiroko",
+        "comparator": ">=",
+        "value": 1
+      }
+    }
+  ]
+}

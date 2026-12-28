@@ -1,0 +1,36 @@
+{
+  "enhancements": [
+    {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:schale_hangar"
+      },
+      "id": "base:enhancement:energy_supply",
+      "name": "能源供给",
+      "description": "全局产出 ×1.25；并额外 +1 信用点/分钟。",
+      "effects": [],
+      "autoApply": false,
+      "price": [
+        {
+          "resourceId": "base:resource:credit",
+          "amount": 150
+        }
+      ],
+      "tags": [
+        [
+          "core"
+        ]
+      ],
+      "affectorPackIds": [
+        "base:affectorpack:energy_drink",
+        "base:affectorpack:energy_supply_mult"
+      ],
+      "presentation": {
+        "default": {
+          "name": "能源供给",
+          "description": "全局产出 ×1.25；并额外 +1 信用点/分钟。"
+        }
+      }
+    }
+  ]
+}

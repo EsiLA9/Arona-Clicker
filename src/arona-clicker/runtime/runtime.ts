@@ -1596,6 +1596,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         dependencies: [...pack.manifest.dependencies],
       },
       datapack: cloneJson(pack.datapack),
+      images: cloneJson(pack.images),
     };
   }
 

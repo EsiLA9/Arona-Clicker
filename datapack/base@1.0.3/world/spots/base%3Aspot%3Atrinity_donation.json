@@ -1,0 +1,118 @@
+{
+  "spots": [
+    {
+      "id": "base:spot:trinity_donation",
+      "areaId": "base:area:trinity_cathedral",
+      "name": "圣所捐赠箱",
+      "description": "信徒们虔诚的捐赠汇集于此。每一笔捐赠都化为重建学园的基石。",
+      "tags": [
+        [
+          "faith"
+        ],
+        [
+          "courtesy"
+        ],
+        [
+          "credit"
+        ]
+      ],
+      "purchaseOptions": [
+        {
+          "id": "purchase",
+          "label": "购买",
+          "costs": [
+            {
+              "type": "resource",
+              "resourceId": "base:resource:credit",
+              "amount": {
+                "type": "const",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ],
+      "levelUpgrades": [
+        {
+          "level": 2,
+          "paymentOptions": [
+            {
+              "id": "upgrade-2",
+              "label": "升级 Lv.2",
+              "costs": [
+                {
+                  "type": "resource",
+                  "resourceId": "base:resource:credit",
+                  "amount": {
+                    "type": "const",
+                    "value": 99
+                  }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "op": "setSpotLevel",
+              "target": "base:spot:trinity_donation",
+              "value": 2
+            }
+          ]
+        },
+        {
+          "level": 3,
+          "paymentOptions": [
+            {
+              "id": "upgrade-3",
+              "label": "升级 Lv.3",
+              "costs": [
+                {
+                  "type": "resource",
+                  "resourceId": "base:resource:credit",
+                  "amount": {
+                    "type": "const",
+                    "value": 178
+                  }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "op": "setSpotLevel",
+              "target": "base:spot:trinity_donation",
+              "value": 3
+            }
+          ]
+        }
+      ],
+      "functionalities": [
+        {
+          "id": "base:flow:base",
+          "kind": "flow",
+          "resource": "base:resource:credit",
+          "amount": 6,
+          "productionLane": "product"
+        },
+        {
+          "id": "base:funclet:trinity_restart",
+          "kind": "parkInit"
+        },
+        {
+          "id": "base:spot:trinity_donation:generic-level-linear",
+          "kind": "linearYield",
+          "resource": "base:resource:credit",
+          "amountPerLevel": 1,
+          "startLevel": 1,
+          "productionLane": "product"
+        }
+      ],
+      "presentation": {
+        "default": {
+          "name": "圣所捐赠箱",
+          "description": "信徒们虔诚的捐赠汇集于此。每一笔捐赠都化为重建学园的基石。"
+        }
+      }
+    }
+  ]
+}

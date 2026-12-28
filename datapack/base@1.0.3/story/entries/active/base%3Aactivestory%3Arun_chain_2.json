@@ -1,0 +1,64 @@
+{
+  "activeStories": [
+    {
+      "id": "base:activestory:run_chain_2",
+      "storyId": "base:story:run_chain_2",
+      "triggerCondition": {
+        "type": "AND",
+        "conditions": [
+          {
+            "target": "hasReadStoryInRun",
+            "key": "base:story:run_chain_1",
+            "comparator": "==",
+            "value": 1
+          }
+        ]
+      },
+      "availableInits": [
+        "base:init:schale_office"
+      ],
+      "revealTriggers": [
+        {
+          "reveal": "name",
+          "condition": {
+            "type": "AND",
+            "conditions": [
+              {
+                "target": "hasReadStoryInRun",
+                "key": "base:story:run_chain_1",
+                "comparator": "==",
+                "value": 1
+              }
+            ]
+          }
+        },
+        {
+          "reveal": "condition",
+          "condition": {
+            "type": "AND",
+            "conditions": [
+              {
+                "target": "hasReadStoryInRun",
+                "key": "base:story:run_chain_1",
+                "comparator": "==",
+                "value": 1
+              }
+            ]
+          }
+        }
+      ],
+      "replayable": true,
+      "catalog": {
+        "category": "side",
+        "part": "part_2",
+        "order": 1
+      },
+      "activation": {
+        "kind": "active",
+        "fallback": {
+          "kind": "current-area"
+        }
+      }
+    }
+  ]
+}

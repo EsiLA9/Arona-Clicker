@@ -1,0 +1,22 @@
+{
+  "colorGroups": [
+    {
+      "id": "base:colorgroup:amber",
+      "name": "琥珀",
+      "compositionType": "solid",
+      "slots": [
+        {
+          "role": "primary",
+          "color": "#f59e0b"
+        }
+      ],
+      "description": "获得未花后解锁。",
+      "unlock": {
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions mika",
+        "comparator": ">=",
+        "value": 1
+      }
+    }
+  ]
+}

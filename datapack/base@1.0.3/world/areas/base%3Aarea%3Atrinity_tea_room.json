@@ -1,0 +1,23 @@
+{
+  "areas": [
+    {
+      "id": "base:area:trinity_tea_room",
+      "initId": "base:init:trinity",
+      "name": "茶话会室",
+      "description": "香气四溢的茶话会专用室。淑女们的午后聚会，优雅而充满算计。",
+      "defaultSpots": [
+        "base:spot:trinity_tea_prep"
+      ],
+      "adjacentAreaIds": [
+        "base:area:trinity_cathedral"
+      ],
+      "presentation": {
+        "default": {
+          "name": "茶话会室",
+          "description": "香气四溢的茶话会专用室。淑女们的午后聚会，优雅而充满算计。"
+        }
+      },
+      "navigationMapId": "base:area-map:trinity"
+    }
+  ]
+}

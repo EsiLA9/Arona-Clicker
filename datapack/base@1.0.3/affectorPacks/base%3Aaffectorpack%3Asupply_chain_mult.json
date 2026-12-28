@@ -1,0 +1,26 @@
+{
+  "affectorPacks": [
+    {
+      "id": "base:affectorpack:supply_chain_mult",
+      "entries": [
+        {
+          "id": "base:affector:supply_chain_mult",
+          "effects": [],
+          "zoneModifiers": [
+            {
+              "target": {
+                "kind": "entity",
+                "ref": {
+                  "kind": "spot",
+                  "id": "*"
+                }
+              },
+              "category": "mul",
+              "value": 1.6
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

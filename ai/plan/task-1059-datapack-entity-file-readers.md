@@ -1,6 +1,6 @@
 # Task 1059 · 统一作者文件位置与实体身份解析
 
-状态：待处理
+状态：待验收
 
 ## 1. 建设目标与范围
 
@@ -39,3 +39,5 @@
 1059: manifest definitions now drive working resource, settings and normal declaration reads; mixed document updates preserve siblings, private JSON does not participate, and automatic entity creation rejects occupied paths without mutating the draft. Existing physical paths and historical snapshots remain unchanged.
 
 Validation: tsc --noEmit passed; targeted Vitest entity-files, author-required-creation, neo-story, neo-entry passed (4 files, 48 tests). Further independent/browser acceptance remains with 1062.
+
+Supplement: malformed current manifests fail closed rather than exposing private JSON. World removal now uses the same declared-row removal path (including reference checks), and mixed source fields remain intact.

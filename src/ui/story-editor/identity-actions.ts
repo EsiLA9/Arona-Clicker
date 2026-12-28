@@ -61,7 +61,7 @@ export class StoryIdentityActions {
       && (Array.isArray(file.document.stories) || copy.source === 'generated' && files.length === 1));
     if (!target && !copy.entityFileMod) throw new Error('目标 Story 工作文件已变化，请重新选择。');
     const next = this.port.documents.changeWorkingDefinitions(copies, packId, copy.revision, [
-      { kind: 'add', path: target?.path ?? '', table: 'stories', id: value.id, value },
+      { kind: 'add', path: copy.entityFileMod ? '' : target?.path ?? '', table: 'stories', id: value.id, value },
     ]);
     void (async () => {
       await copies.flush(next);

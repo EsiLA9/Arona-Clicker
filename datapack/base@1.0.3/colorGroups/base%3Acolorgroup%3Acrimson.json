@@ -1,0 +1,22 @@
+{
+  "colorGroups": [
+    {
+      "id": "base:colorgroup:crimson",
+      "name": "绯红",
+      "compositionType": "solid",
+      "slots": [
+        {
+          "role": "primary",
+          "color": "#e11d48"
+        }
+      ],
+      "description": "获得伊织后解锁。",
+      "unlock": {
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions iori",
+        "comparator": ">=",
+        "value": 1
+      }
+    }
+  ]
+}

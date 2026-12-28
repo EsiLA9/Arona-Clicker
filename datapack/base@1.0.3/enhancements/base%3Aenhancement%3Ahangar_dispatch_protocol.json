@@ -1,0 +1,111 @@
+{
+  "enhancements": [
+    {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:schale_hangar"
+      },
+      "id": "base:enhancement:hangar_dispatch_protocol",
+      "name": "机库调度协议",
+      "description": "为夏莱机库建立跨区域出勤调度。",
+      "effects": [],
+      "autoApply": false,
+      "price": [
+        {
+          "resourceId": "base:resource:credit",
+          "amount": 420
+        }
+      ],
+      "tags": [
+        [
+          "logistics"
+        ],
+        [
+          "logistics",
+          "vehicle"
+        ]
+      ],
+      "revealTriggers": [
+        {
+          "reveal": "existence",
+          "condition": {
+            "type": "OR",
+            "conditions": [
+              {
+                "type": "AND",
+                "conditions": [
+                  {
+                    "target": "spotLevel",
+                    "key": "base:spot:hangar_dispatch_deck",
+                    "comparator": ">=",
+                    "value": 1
+                  },
+                  {
+                    "target": "stat",
+                    "key": "$CurrentRunInflowAmount base:resource:credit",
+                    "comparator": ">=",
+                    "value": 1200
+                  }
+                ]
+              },
+              {
+                "type": "AND",
+                "conditions": [
+                  {
+                    "target": "hasEnh",
+                    "key": "base:enhancement:supply_chain",
+                    "comparator": "==",
+                    "value": 1
+                  },
+                  {
+                    "target": "hasReadStory",
+                    "key": "base:story:schale_flow_show",
+                    "comparator": "==",
+                    "value": 1
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "reveal": "unlock",
+          "condition": {
+            "type": "AND",
+            "conditions": [
+              {
+                "target": "countTags",
+                "key": "vehicle",
+                "comparator": ">=",
+                "value": 2
+              },
+              {
+                "type": "OR",
+                "conditions": [
+                  {
+                    "target": "resource",
+                    "key": "base:resource:credit",
+                    "comparator": ">=",
+                    "value": 800
+                  },
+                  {
+                    "target": "hasEnh",
+                    "key": "base:enhancement:area_hub",
+                    "comparator": "==",
+                    "value": 1
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "presentation": {
+        "default": {
+          "name": "机库调度协议",
+          "description": "为夏莱机库建立跨区域出勤调度。"
+        }
+      }
+    }
+  ]
+}

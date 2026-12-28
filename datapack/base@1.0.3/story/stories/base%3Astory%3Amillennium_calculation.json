@@ -1,0 +1,58 @@
+{
+  "stories": [
+    {
+      "id": "base:story:millennium_calculation",
+      "name": "优香的财务报告",
+      "initId": "base:init:millennium",
+      "startContext": {
+        "type": "area",
+        "areaId": "base:area:millennium_lab"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "本期的信用点收入比上期增加了 8.5%。虽然数据很好看，但请不要因此放松管理。",
+            "speaker": "base:variant:yuuka"
+          }
+        },
+        {
+          "id": "p1-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "放心，优香。"
+          }
+        },
+        {
+          "id": "p1-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "addResource",
+                "resourceId": "base:resource:credit",
+                "amount": 5
+              }
+            ]
+          }
+        },
+        {
+          "id": "p1-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "放心，优香。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        }
+      ]
+    }
+  ]
+}

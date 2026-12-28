@@ -1,0 +1,61 @@
+{
+  "stories": [
+    {
+      "id": "base:story:millennium_game_crisis_bribe",
+      "name": "游戏开发部的危机 · 补给",
+      "initId": "base:init:millennium",
+      "startContext": {
+        "type": "area",
+        "areaId": "base:area:millennium_lab"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "先吃点东西休息一下吧。",
+            "speaker": "base:npc:teacher"
+          }
+        },
+        {
+          "id": "p1-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "我请客。"
+          }
+        },
+        {
+          "id": "p1-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "我请客。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "p2-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "哇，是冰淇淋！吃完就有干劲了！",
+            "speaker": "base:npc:momoi"
+          }
+        },
+        {
+          "id": "p2-transfer",
+          "type": "transfer",
+          "transfer": {
+            "mode": "goto",
+            "storyId": "base:story:millennium_game_crisis_end"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "stories": [
+    {
+      "id": "base:story:millennium_game_crisis_end",
+      "name": "游戏开发部的危机 · 收尾",
+      "initId": "base:init:millennium",
+      "startContext": {
+        "type": "area",
+        "areaId": "base:area:millennium_lab"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "游戏完成！明天一定能顺利发行！",
+            "speaker": "base:npc:momoi"
+          }
+        },
+        {
+          "id": "p1-op1",
+          "type": "operation",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "addResource",
+                "resourceId": "base:resource:credit",
+                "amount": 20
+              }
+            ]
+          }
+        },
+        {
+          "id": "p2-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "感谢老师！没有你的话我们都不知道该怎么办了。",
+            "speaker": "base:npc:midori"
+          }
+        },
+        {
+          "id": "p2-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "这是老师应该做的。"
+          }
+        },
+        {
+          "id": "p2-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "这是老师应该做的。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        }
+      ]
+    }
+  ]
+}

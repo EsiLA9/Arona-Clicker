@@ -1,0 +1,74 @@
+{
+  "stories": [
+    {
+      "id": "base:story:shiroko_drink_invite",
+      "name": "白子 · 出发前的饮料（好感对话）",
+      "initId": "base:init:schale_office",
+      "startContext": {
+        "type": "chara",
+        "characterId": "base:variant:shiroko"
+      },
+      "nodes": [
+        {
+          "id": "invitation",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "speaker": "base:variant:shiroko",
+            "text": "老师，骑行路线已经画好了。出发前，来夏莱主厅一起选饮料吧。"
+          }
+        },
+        {
+          "id": "kizuna",
+          "type": "click",
+          "interaction": {
+            "kind": "entryCard",
+            "card": {
+              "request": {
+                "entryId": "base:activestory:shiroko_drink",
+                "entryType": "active",
+                "owner": null,
+                "intent": "card"
+              },
+              "continuation": {
+                "returnFlags": [
+                  "shiroko-drink-coffee",
+                  "shiroko-drink-juice"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "return-coffee",
+          "type": "talklet",
+          "requiresFlag": "shiroko-drink-coffee",
+          "content": {
+            "kind": "talk",
+            "speaker": "base:variant:shiroko",
+            "text": "老师，刚才选的咖啡，我记住了。下次见面也给你准备热的。"
+          }
+        },
+        {
+          "id": "return-juice",
+          "type": "talklet",
+          "requiresFlag": "shiroko-drink-juice",
+          "content": {
+            "kind": "talk",
+            "speaker": "base:variant:shiroko",
+            "text": "老师，刚才选的果汁，我记住了。下次骑行也带上冰凉的。"
+          }
+        },
+        {
+          "id": "end",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "speaker": "base:variant:shiroko",
+            "text": "嗯。下一次见面的地方，我也想好了。等会儿再告诉老师。"
+          }
+        }
+      ]
+    }
+  ]
+}

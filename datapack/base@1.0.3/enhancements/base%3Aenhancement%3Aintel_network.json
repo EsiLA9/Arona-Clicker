@@ -1,0 +1,36 @@
+{
+  "enhancements": [
+    {
+      "attachment": {
+        "kind": "spot",
+        "spotId": "base:spot:comms_terminal"
+      },
+      "id": "base:enhancement:intel_network",
+      "name": "情报网络",
+      "description": "情报处理效率提升。",
+      "effects": [],
+      "autoApply": false,
+      "price": [
+        {
+          "resourceId": "base:resource:credit",
+          "amount": 160
+        }
+      ],
+      "tags": [
+        [
+          "intel"
+        ],
+        [
+          "intel",
+          "network"
+        ]
+      ],
+      "presentation": {
+        "default": {
+          "name": "情报网络",
+          "description": "情报处理效率提升。"
+        }
+      }
+    }
+  ]
+}

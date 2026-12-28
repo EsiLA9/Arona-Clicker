@@ -1,0 +1,22 @@
+{
+  "colorGroups": [
+    {
+      "id": "base:colorgroup:emerald",
+      "name": "翡翠",
+      "compositionType": "solid",
+      "slots": [
+        {
+          "role": "primary",
+          "color": "#10b981"
+        }
+      ],
+      "description": "获得芹香后解锁。",
+      "unlock": {
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions serika",
+        "comparator": ">=",
+        "value": 1
+      }
+    }
+  ]
+}

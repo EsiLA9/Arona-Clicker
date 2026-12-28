@@ -1,0 +1,115 @@
+{
+  "spots": [
+    {
+      "id": "base:spot:data_wiper",
+      "areaId": "base:area:schale_main",
+      "name": "数据清除装置",
+      "description": "一台带有⚡警示标志的重置设备。确认后退役当前轮，清除本轮进度及统计；全局档案、该线长期记录和其他轮次不变。",
+      "tags": [
+        [
+          "tech"
+        ],
+        [
+          "defense"
+        ]
+      ],
+      "purchaseOptions": [
+        {
+          "id": "purchase",
+          "label": "购买",
+          "costs": [
+            {
+              "type": "resource",
+              "resourceId": "base:resource:credit",
+              "amount": {
+                "type": "const",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ],
+      "levelUpgrades": [
+        {
+          "level": 2,
+          "paymentOptions": [
+            {
+              "id": "upgrade-2",
+              "label": "升级 Lv.2",
+              "costs": [
+                {
+                  "type": "resource",
+                  "resourceId": "base:resource:credit",
+                  "amount": {
+                    "type": "const",
+                    "value": 50
+                  }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "op": "setSpotLevel",
+              "target": "base:spot:data_wiper",
+              "value": 2
+            }
+          ]
+        },
+        {
+          "level": 3,
+          "paymentOptions": [
+            {
+              "id": "upgrade-3",
+              "label": "升级 Lv.3",
+              "costs": [
+                {
+                  "type": "resource",
+                  "resourceId": "base:resource:credit",
+                  "amount": {
+                    "type": "const",
+                    "value": 100
+                  }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "op": "setSpotLevel",
+              "target": "base:spot:data_wiper",
+              "value": 3
+            }
+          ]
+        }
+      ],
+      "functionalities": [
+        {
+          "id": "base:flow:base",
+          "kind": "flow",
+          "resource": "base:resource:credit",
+          "amount": 2,
+          "productionLane": "product"
+        },
+        {
+          "id": "base:funclet:data_wiper_hard_reset",
+          "kind": "retireInitRun"
+        },
+        {
+          "id": "base:spot:data_wiper:generic-level-linear",
+          "kind": "linearYield",
+          "resource": "base:resource:credit",
+          "amountPerLevel": 1,
+          "startLevel": 1,
+          "productionLane": "product"
+        }
+      ],
+      "presentation": {
+        "default": {
+          "name": "数据清除装置",
+          "description": "一台带有⚡警示标志的重置设备。确认后退役当前轮，清除本轮进度及统计；全局档案、该线长期记录和其他轮次不变。"
+        }
+      }
+    }
+  ]
+}

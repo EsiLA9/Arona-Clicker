@@ -1,0 +1,58 @@
+{
+  "stories": [
+    {
+      "id": "base:story:abydos_serika_shift",
+      "name": "芹香的兼职",
+      "initId": "base:init:abydos",
+      "startContext": {
+        "type": "area",
+        "areaId": "base:area:abydos_campus"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "打工结束了！老师，今天便利店有过期便当，我顺便带了一些回来……省一点是一点嘛。",
+            "speaker": "base:variant:serika"
+          }
+        },
+        {
+          "id": "p1-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "辛苦了，芹香。"
+          }
+        },
+        {
+          "id": "p1-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "addResource",
+                "resourceId": "base:resource:credit",
+                "amount": 3
+              }
+            ]
+          }
+        },
+        {
+          "id": "p1-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "辛苦了，芹香。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        }
+      ]
+    }
+  ]
+}

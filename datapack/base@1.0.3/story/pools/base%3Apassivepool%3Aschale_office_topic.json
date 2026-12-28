@@ -1,0 +1,39 @@
+{
+  "passivePools": [
+    {
+      "id": "base:passivepool:schale_office_topic",
+      "children": [
+        {
+          "id": "base:passivestory:schale_printer",
+          "weight": 1
+        },
+        {
+          "id": "base:passivestory:schale_archive",
+          "weight": 2
+        },
+        {
+          "id": "base:passivestory:schale_vending",
+          "weight": 1
+        }
+      ],
+      "name": "办公区专题",
+      "tags": [
+        [
+          "theme",
+          "office"
+        ]
+      ],
+      "condition": {
+        "type": "AND",
+        "conditions": [
+          {
+            "target": "tagCount",
+            "key": "spots:office",
+            "comparator": ">=",
+            "value": 1
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "id": "base:item:mystery_fragment",
+      "name": "神秘碎片",
+      "description": "蕴含神秘力量的水晶碎片。在崔妮蒂大圣堂附近偶有发现。",
+      "maxStack": 20,
+      "rarity": "rare",
+      "type": "material"
+    }
+  ]
+}

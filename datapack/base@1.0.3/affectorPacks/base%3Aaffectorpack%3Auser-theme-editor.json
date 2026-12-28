@@ -1,0 +1,20 @@
+{
+  "affectorPacks": [
+    {
+      "id": "base:affectorpack:user-theme-editor",
+      "entries": [
+        {
+          "id": "base:affector:user-theme-editor",
+          "effects": []
+        }
+      ],
+      "capabilities": [
+        {
+          "kind": "service",
+          "id": "user-theme.editor",
+          "mode": "enable"
+        }
+      ]
+    }
+  ]
+}

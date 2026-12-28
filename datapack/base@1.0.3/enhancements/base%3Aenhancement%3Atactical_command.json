@@ -1,0 +1,39 @@
+{
+  "enhancements": [
+    {
+      "attachment": {
+        "kind": "spot",
+        "spotId": "base:spot:tactical_desk"
+      },
+      "id": "base:enhancement:tactical_command",
+      "name": "战术指挥",
+      "description": "tactical 标签 Spot 产出 ×1.3。",
+      "effects": [],
+      "autoApply": false,
+      "price": [
+        {
+          "resourceId": "base:resource:credit",
+          "amount": 200
+        }
+      ],
+      "tags": [
+        [
+          "tactical"
+        ],
+        [
+          "tactical",
+          "command"
+        ]
+      ],
+      "affectorPackIds": [
+        "base:affectorpack:tactical_command_mult"
+      ],
+      "presentation": {
+        "default": {
+          "name": "战术指挥",
+          "description": "tactical 标签 Spot 产出 ×1.3。"
+        }
+      }
+    }
+  ]
+}

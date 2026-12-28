@@ -1,0 +1,32 @@
+{
+  "enhancements": [
+    {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:schale_main"
+      },
+      "id": "base:enhancement:area_hub",
+      "name": "区域枢纽",
+      "description": "区域中转效率提升。",
+      "effects": [],
+      "autoApply": false,
+      "price": [
+        {
+          "resourceId": "base:resource:credit",
+          "amount": 220
+        }
+      ],
+      "tags": [
+        [
+          "area"
+        ]
+      ],
+      "presentation": {
+        "default": {
+          "name": "区域枢纽",
+          "description": "区域中转效率提升。"
+        }
+      }
+    }
+  ]
+}

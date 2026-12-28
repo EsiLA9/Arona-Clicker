@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "id": "base:item:gear-bp-attack-hat-t5",
+      "name": "攻击装备·帽子 图纸 T5",
+      "description": "攻击装备·帽子 的第 5 阶图纸，用于装配或升级该装备。",
+      "maxStack": 999,
+      "rarity": "epic",
+      "type": "material"
+    }
+  ]
+}

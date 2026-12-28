@@ -1,0 +1,9 @@
+{
+  "pics": [
+    {
+      "id": "base:overlay(pic):ba_triangles_svg",
+      "src": "zip:images/ba_triangles.svg",
+      "label": "蔚蓝档案白色三角形叠层（SVG）"
+    }
+  ]
+}

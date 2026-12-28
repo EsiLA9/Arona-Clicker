@@ -1,0 +1,26 @@
+{
+  "colorGroups": [
+    {
+      "id": "base:colorgroup:yuuka-radial",
+      "name": "优香·径向",
+      "compositionType": "radial",
+      "slots": [
+        {
+          "role": "primary",
+          "color": "#8b5cf6"
+        },
+        {
+          "role": "edge",
+          "color": "#38bdf8"
+        }
+      ],
+      "description": "优香的紫罗兰色中心向晴空色散射。",
+      "unlock": {
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions yuuka",
+        "comparator": ">=",
+        "value": 1
+      }
+    }
+  ]
+}

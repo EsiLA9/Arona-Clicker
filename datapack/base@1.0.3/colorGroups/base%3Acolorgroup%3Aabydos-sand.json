@@ -1,0 +1,22 @@
+{
+  "colorGroups": [
+    {
+      "id": "base:colorgroup:abydos-sand",
+      "name": "阿比多斯黄沙",
+      "compositionType": "solid",
+      "slots": [
+        {
+          "role": "primary",
+          "color": "#eab308"
+        }
+      ],
+      "description": "被沙漠侵蚀的学园配色。拥有星野（任一差分）后解锁。",
+      "unlock": {
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions hoshino",
+        "comparator": ">=",
+        "value": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "colorGroups": [
+    {
+      "id": "base:colorgroup:teal",
+      "name": "青碧",
+      "compositionType": "solid",
+      "slots": [
+        {
+          "role": "primary",
+          "color": "#14b8a6"
+        }
+      ],
+      "description": "获得都子后解锁。",
+      "unlock": {
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions miyako",
+        "comparator": ">=",
+        "value": 1
+      }
+    }
+  ]
+}

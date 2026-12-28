@@ -1,0 +1,26 @@
+{
+  "colorGroups": [
+    {
+      "id": "base:colorgroup:miyako-duotone",
+      "name": "都子·双色",
+      "compositionType": "duotone",
+      "slots": [
+        {
+          "role": "primary",
+          "color": "#14b8a6"
+        },
+        {
+          "role": "shadow",
+          "color": "#1e3a5f"
+        }
+      ],
+      "description": "都子的青碧主色叠墨蓝阴影。",
+      "unlock": {
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions miyako",
+        "comparator": ">=",
+        "value": 1
+      }
+    }
+  ]
+}

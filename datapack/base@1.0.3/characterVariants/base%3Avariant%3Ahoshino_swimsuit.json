@@ -1,0 +1,37 @@
+{
+  "characterVariants": [
+    {
+      "id": "base:variant:hoshino_swimsuit",
+      "proto": "hoshino",
+      "name": "泳装星野",
+      "displayName": "小鸟游星野（泳装）",
+      "school": "阿比多斯",
+      "rarity": "super_rare",
+      "description": "换上泳装的星野学长。夏日限定，慵懒依旧。",
+      "curve": "base:cultivatecurve:standard",
+      "colorGroupId": "base:colorgroup:hoshino-gradient",
+      "progression": {
+        "gearSlots": [
+          {
+            "slot": "attack",
+            "gear": "base:gear:attack-glove"
+          },
+          {
+            "slot": "defense",
+            "gear": "base:gear:defense-shoes"
+          },
+          {
+            "slot": "special",
+            "gear": "base:gear:special-watch"
+          }
+        ]
+      },
+      "presentation": {
+        "default": {
+          "name": "小鸟游星野（泳装）",
+          "description": "换上泳装的星野学长。夏日限定，慵懒依旧。"
+        }
+      }
+    }
+  ]
+}

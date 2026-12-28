@@ -1,0 +1,34 @@
+{
+  "dropTables": [
+    {
+      "id": "base:droptable:gehenna_daily",
+      "entries": [
+        {
+          "itemId": "base:item:tactical_kit",
+          "min": 1,
+          "max": 1,
+          "weight": 1
+        },
+        {
+          "itemId": "base:item:energy_drink",
+          "min": 1,
+          "max": 2,
+          "weight": 3
+        },
+        {
+          "itemId": "base:item:broken_core",
+          "min": 1,
+          "max": 1,
+          "weight": 2
+        }
+      ],
+      "maxRolls": 2,
+      "guaranteed": [
+        {
+          "itemId": "base:item:battle_report",
+          "count": 1
+        }
+      ]
+    }
+  ]
+}

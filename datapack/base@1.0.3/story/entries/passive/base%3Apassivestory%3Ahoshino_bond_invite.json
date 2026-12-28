@@ -1,0 +1,23 @@
+{
+  "passiveStories": [
+    {
+      "id": "base:passivestory:hoshino_bond_invite",
+      "storyId": "base:story:hoshino_bond_invite",
+      "triggerCondition": {
+        "type": "AND",
+        "conditions": []
+      },
+      "availableInits": [
+        "base:init:abydos"
+      ],
+      "replayable": true,
+      "activation": {
+        "kind": "random",
+        "weight": 1,
+        "repeatable": false
+      },
+      "owner": "base:variant:hoshino",
+      "interruptible": true
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "triggerDefs": [
+    {
+      "id": "base:trigger:welcome_reward",
+      "on": {
+        "kind": "story",
+        "storyId": "base:story:schale_welcome"
+      },
+      "effects": [
+        {
+          "op": "addItem",
+          "target": "base:item:energy_drink",
+          "value": 1
+        }
+      ],
+      "once": true
+    }
+  ]
+}

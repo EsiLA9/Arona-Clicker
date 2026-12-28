@@ -1,0 +1,34 @@
+{
+  "triggerDefs": [
+    {
+      "id": "base:trigger:gehenna_first_milestone",
+      "on": {
+        "kind": "tick"
+      },
+      "effects": [
+        {
+          "op": "addResource",
+          "target": "base:resource:credit",
+          "value": 35
+        },
+        {
+          "op": "addItem",
+          "target": "base:item:tactical_kit",
+          "value": 1
+        }
+      ],
+      "condition": {
+        "type": "AND",
+        "conditions": [
+          {
+            "target": "stat",
+            "key": "$InitInflowAmount base:init:gehenna base:resource:credit",
+            "comparator": ">=",
+            "value": 100
+          }
+        ]
+      },
+      "once": true
+    }
+  ]
+}

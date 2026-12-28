@@ -1,0 +1,27 @@
+{
+  "areas": [
+    {
+      "id": "base:area:schale_rooftop",
+      "initId": "base:init:schale_office",
+      "name": "夏莱天台",
+      "description": "天台的风很清爽，能俯瞰整片夏莱街景。星野的邀约与晚霞都收在这里。",
+      "defaultSpots": [],
+      "adjacentAreaIds": [
+        "base:area:schale_main"
+      ],
+      "theme": {
+        "colorGroupId": "base:colorgroup:amber"
+      },
+      "presentation": {
+        "default": {
+          "name": "夏莱天台",
+          "description": "天台的风很清爽，能俯瞰整片夏莱街景。星野的邀约与晚霞都收在这里。",
+          "theme": {
+            "colorGroupId": "base:colorgroup:amber"
+          }
+        }
+      },
+      "navigationMapId": "base:area-map:schale_office"
+    }
+  ]
+}

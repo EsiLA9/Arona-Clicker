@@ -1,0 +1,32 @@
+{
+  "enhancements": [
+    {
+      "attachment": {
+        "kind": "spot",
+        "spotId": "base:spot:field_work"
+      },
+      "id": "base:enhancement:rapid_deployment",
+      "name": "快速部署",
+      "description": "部署速度提升。",
+      "effects": [],
+      "autoApply": false,
+      "price": [
+        {
+          "resourceId": "base:resource:credit",
+          "amount": 140
+        }
+      ],
+      "tags": [
+        [
+          "field"
+        ]
+      ],
+      "presentation": {
+        "default": {
+          "name": "快速部署",
+          "description": "部署速度提升。"
+        }
+      }
+    }
+  ]
+}

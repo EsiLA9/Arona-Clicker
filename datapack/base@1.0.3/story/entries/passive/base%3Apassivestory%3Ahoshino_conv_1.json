@@ -1,0 +1,23 @@
+{
+  "passiveStories": [
+    {
+      "id": "base:passivestory:hoshino_conv_1",
+      "storyId": "base:story:hoshino_tea_time",
+      "triggerCondition": {
+        "type": "AND",
+        "conditions": []
+      },
+      "availableInits": [
+        "base:init:abydos"
+      ],
+      "activation": {
+        "kind": "random",
+        "weight": 1,
+        "repeatable": true,
+        "cooldownFrames": 600
+      },
+      "owner": "base:variant:hoshino",
+      "interruptible": true
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "colorGroups": [
+    {
+      "id": "base:colorgroup:radial-dawn",
+      "name": "黎明·径向",
+      "compositionType": "radial",
+      "slots": [
+        {
+          "role": "primary",
+          "color": "#ff7a59"
+        },
+        {
+          "role": "edge",
+          "color": "#ff5d8f"
+        }
+      ],
+      "description": "珊瑚中心向绯红边缘的径向渐变。"
+    }
+  ]
+}

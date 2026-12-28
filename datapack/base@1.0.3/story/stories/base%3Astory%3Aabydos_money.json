@@ -1,0 +1,58 @@
+{
+  "stories": [
+    {
+      "id": "base:story:abydos_money",
+      "name": "还债日记",
+      "initId": "base:init:abydos",
+      "startContext": {
+        "type": "area",
+        "areaId": "base:area:abydos_campus"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "这个月的还债计划比上个月多完成了 3%。老师，阿比多斯的债务正在一点点减少呢。",
+            "speaker": "base:npc:nonomi"
+          }
+        },
+        {
+          "id": "p1-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "一步一步来。"
+          }
+        },
+        {
+          "id": "p1-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "addResource",
+                "resourceId": "base:resource:credit",
+                "amount": 7
+              }
+            ]
+          }
+        },
+        {
+          "id": "p1-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "一步一步来。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        }
+      ]
+    }
+  ]
+}

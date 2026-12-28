@@ -1,0 +1,38 @@
+{
+  "characterVariants": [
+    {
+      "id": "base:variant:shiroko",
+      "proto": "shiroko",
+      "name": "白子",
+      "displayName": "砂狼白子",
+      "school": "阿比多斯",
+      "rarity": "super_rare",
+      "description": "总是戴着面具的静默运动少女，痴迷于抢劫银行。",
+      "isDefault": true,
+      "curve": "base:cultivatecurve:standard",
+      "colorGroupId": "base:colorgroup:shiroko-duotone",
+      "progression": {
+        "gearSlots": [
+          {
+            "slot": "attack",
+            "gear": "base:gear:attack-hat"
+          },
+          {
+            "slot": "defense",
+            "gear": "base:gear:defense-vest"
+          },
+          {
+            "slot": "special",
+            "gear": "base:gear:special-badge"
+          }
+        ]
+      },
+      "presentation": {
+        "default": {
+          "name": "砂狼白子",
+          "description": "总是戴着面具的静默运动少女，痴迷于抢劫银行。"
+        }
+      }
+    }
+  ]
+}

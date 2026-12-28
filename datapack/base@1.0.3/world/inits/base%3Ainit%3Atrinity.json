@@ -1,0 +1,731 @@
+{
+  "inits": [
+    {
+      "id": "base:init:trinity",
+      "name": "崔妮蒂学院",
+      "description": "悠久传统的贵族学园，政治与社交的交汇点。可解锁修女会、正义实现委员会等势力 Spot，提供强化 buff 而非直接产出。适合寻求全局增幅的玩家。",
+      "defaultAreas": [
+        "base:area:trinity_cathedral"
+      ],
+      "worldTilt": "0.9725",
+      "purchaseCost": [
+        {
+          "resourceId": "base:resource:pyroxene",
+          "amount": 80
+        }
+      ],
+      "revealTriggers": [
+        {
+          "reveal": "existence",
+          "condition": {
+            "type": "OR",
+            "conditions": [
+              {
+                "type": "AND",
+                "conditions": [
+                  {
+                    "target": "stat",
+                    "key": "$GlobalUnlockedInits",
+                    "comparator": ">=",
+                    "value": 2
+                  }
+                ]
+              },
+              {
+                "type": "AND",
+                "conditions": [
+                  {
+                    "target": "stat",
+                    "key": "$GlobalInflowAmount base:resource:credit",
+                    "comparator": ">=",
+                    "value": 2000
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "reveal": "name",
+          "condition": {
+            "type": "AND",
+            "conditions": [
+              {
+                "target": "stat",
+                "key": "$GlobalInflowAmount base:resource:credit",
+                "comparator": ">=",
+                "value": 1000
+              }
+            ]
+          }
+        },
+        {
+          "reveal": "condition",
+          "condition": {
+            "type": "AND",
+            "conditions": [
+              {
+                "target": "stat",
+                "key": "$GlobalInflowAmount base:resource:credit",
+                "comparator": ">=",
+                "value": 1500
+              }
+            ]
+          }
+        },
+        {
+          "reveal": "utility",
+          "condition": {
+            "type": "AND",
+            "conditions": [
+              {
+                "target": "stat",
+                "key": "$GlobalInflowAmount base:resource:credit",
+                "comparator": ">=",
+                "value": 1500
+              }
+            ]
+          }
+        }
+      ],
+      "theme": {
+        "palette": [
+          "#be185d",
+          "#f9a8d4"
+        ],
+        "tokens": {
+          "primary": "#be185d",
+          "bg": "#fff1f2",
+          "bgAlt": "#f9a8d4",
+          "text": "#4a1028",
+          "border": "#be185d",
+          "accent": "#f9a8d4"
+        },
+        "background": [
+          {
+            "id": "init-atmosphere",
+            "kind": "gradient",
+            "value": "linear-gradient(135deg, #fff1f2 0%, #f9a8d4 100%)",
+            "opacity": 1,
+            "position": "center",
+            "size": "cover",
+            "repeat": "no-repeat",
+            "blendMode": "normal",
+            "attachment": "fixed"
+          }
+        ],
+        "backgroundVariants": [
+          {
+            "id": "new",
+            "layers": [
+              {
+                "id": "init-atmosphere",
+                "kind": "gradient",
+                "value": "linear-gradient(135deg, #fff1f2 0%, #f9a8d4 100%)",
+                "opacity": 1,
+                "position": "center",
+                "size": "cover",
+                "repeat": "no-repeat",
+                "blendMode": "normal",
+                "attachment": "fixed"
+              }
+            ]
+          },
+          {
+            "id": "active",
+            "layers": [
+              {
+                "id": "init-atmosphere",
+                "kind": "gradient",
+                "value": "linear-gradient(135deg, #fff1f2 0%, #be185d 100%)",
+                "opacity": 1,
+                "position": "center",
+                "size": "cover",
+                "repeat": "no-repeat",
+                "blendMode": "normal",
+                "attachment": "fixed"
+              }
+            ]
+          },
+          {
+            "id": "advanced",
+            "layers": [
+              {
+                "id": "init-atmosphere",
+                "kind": "gradient",
+                "value": "linear-gradient(135deg, #f9a8d4 0%, #be185d 100%)",
+                "opacity": 1,
+                "position": "center",
+                "size": "cover",
+                "repeat": "no-repeat",
+                "blendMode": "normal",
+                "attachment": "fixed"
+              }
+            ]
+          },
+          {
+            "id": "completed",
+            "layers": [
+              {
+                "id": "init-atmosphere",
+                "kind": "gradient",
+                "value": "linear-gradient(135deg, #be185d 0%, #f9a8d4 100%)",
+                "opacity": 1,
+                "position": "center",
+                "size": "cover",
+                "repeat": "no-repeat",
+                "blendMode": "normal",
+                "attachment": "fixed"
+              }
+            ]
+          },
+          {
+            "id": "warning",
+            "layers": [
+              {
+                "id": "init-atmosphere",
+                "kind": "gradient",
+                "value": "linear-gradient(135deg, #f9a8d4 0%, #fff1f2 100%)",
+                "opacity": 1,
+                "position": "center",
+                "size": "cover",
+                "repeat": "no-repeat",
+                "blendMode": "normal",
+                "attachment": "fixed"
+              }
+            ]
+          }
+        ],
+        "presentation": {
+          "hosts": [
+            {
+              "id": "header.button",
+              "shape": "rounded-rectangle",
+              "decoration": {
+                "color": "#be185d",
+                "width": 1,
+                "inset": 0,
+                "opacity": 0.82,
+                "style": "solid"
+              },
+              "layers": [
+                {
+                  "id": "init-header",
+                  "kind": "gradient",
+                  "value": "linear-gradient(135deg, #be185d, #f9a8d4)",
+                  "opacity": 0.94,
+                  "position": "center",
+                  "size": "cover",
+                  "repeat": "no-repeat",
+                  "blendMode": "normal",
+                  "attachment": "local"
+                }
+              ],
+              "states": {
+                "active": {
+                  "decoration": {
+                    "color": "#f9a8d4",
+                    "width": 2
+                  },
+                  "layers": [
+                    {
+                      "id": "init-header-active",
+                      "kind": "solid",
+                      "value": "#f9a8d4",
+                      "opacity": 0.98,
+                      "position": "center",
+                      "size": "cover",
+                      "repeat": "no-repeat",
+                      "blendMode": "normal",
+                      "attachment": "local"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": "centerPanel.tab",
+              "shape": "rounded-rectangle",
+              "decoration": {
+                "color": "#be185d",
+                "width": 1,
+                "inset": 0,
+                "opacity": 0.72,
+                "style": "solid"
+              },
+              "layers": [
+                {
+                  "id": "init-tab",
+                  "kind": "solid",
+                  "value": "#fff1f2",
+                  "opacity": 0.86,
+                  "position": "center",
+                  "size": "cover",
+                  "repeat": "no-repeat",
+                  "blendMode": "normal",
+                  "attachment": "local"
+                }
+              ],
+              "states": {
+                "active": {
+                  "layers": [
+                    {
+                      "id": "init-tab-active",
+                      "kind": "solid",
+                      "value": "#be185d",
+                      "opacity": 0.92,
+                      "position": "center",
+                      "size": "cover",
+                      "repeat": "no-repeat",
+                      "blendMode": "normal",
+                      "attachment": "local"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": "leftPanel.tabs",
+              "shape": "rounded-rectangle",
+              "decoration": {
+                "color": "#be185d",
+                "width": 1,
+                "inset": 0,
+                "opacity": 0.62,
+                "style": "solid"
+              },
+              "layers": [
+                {
+                  "id": "leftPanel-tabs-background",
+                  "kind": "solid",
+                  "value": "#fff1f2",
+                  "opacity": 0.42,
+                  "position": "center",
+                  "size": "cover",
+                  "repeat": "no-repeat",
+                  "blendMode": "normal",
+                  "attachment": "local"
+                }
+              ]
+            },
+            {
+              "id": "centerPanel.tabs",
+              "shape": "rounded-rectangle",
+              "decoration": {
+                "color": "#be185d",
+                "width": 1,
+                "inset": 0,
+                "opacity": 0.62,
+                "style": "solid"
+              },
+              "layers": [
+                {
+                  "id": "centerPanel-tabs-background",
+                  "kind": "solid",
+                  "value": "#fff1f2",
+                  "opacity": 0.42,
+                  "position": "center",
+                  "size": "cover",
+                  "repeat": "no-repeat",
+                  "blendMode": "normal",
+                  "attachment": "local"
+                }
+              ]
+            },
+            {
+              "id": "rightPanel.tabs",
+              "shape": "rounded-rectangle",
+              "decoration": {
+                "color": "#be185d",
+                "width": 1,
+                "inset": 0,
+                "opacity": 0.62,
+                "style": "solid"
+              },
+              "layers": [
+                {
+                  "id": "rightPanel-tabs-background",
+                  "kind": "solid",
+                  "value": "#fff1f2",
+                  "opacity": 0.42,
+                  "position": "center",
+                  "size": "cover",
+                  "repeat": "no-repeat",
+                  "blendMode": "normal",
+                  "attachment": "local"
+                }
+              ]
+            },
+            {
+              "id": "card.action",
+              "shape": "rounded-rectangle",
+              "decoration": {
+                "color": "#f9a8d4",
+                "width": 1,
+                "inset": 0,
+                "opacity": 0.82,
+                "style": "solid"
+              },
+              "layers": [
+                {
+                  "id": "init-action",
+                  "kind": "solid",
+                  "value": "#be185d",
+                  "opacity": 0.9,
+                  "position": "center",
+                  "size": "cover",
+                  "repeat": "no-repeat",
+                  "blendMode": "normal",
+                  "attachment": "local"
+                }
+              ],
+              "states": {
+                "disabled": {
+                  "decoration": {
+                    "color": "#be185d",
+                    "opacity": 0.5
+                  },
+                  "layers": [
+                    {
+                      "id": "init-action-disabled",
+                      "kind": "solid",
+                      "value": "#fff1f2",
+                      "opacity": 0.46,
+                      "position": "center",
+                      "size": "cover",
+                      "repeat": "no-repeat",
+                      "blendMode": "normal",
+                      "attachment": "local"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "presentation": {
+        "default": {
+          "name": "崔妮蒂学院",
+          "description": "悠久传统的贵族学园，政治与社交的交汇点。可解锁修女会、正义实现委员会等势力 Spot，提供强化 buff 而非直接产出。适合寻求全局增幅的玩家。",
+          "theme": {
+            "palette": [
+              "#be185d",
+              "#f9a8d4"
+            ],
+            "tokens": {
+              "primary": "#be185d",
+              "bg": "#fff1f2",
+              "bgAlt": "#f9a8d4",
+              "text": "#4a1028",
+              "border": "#be185d",
+              "accent": "#f9a8d4"
+            },
+            "background": [
+              {
+                "id": "init-atmosphere",
+                "kind": "gradient",
+                "value": "linear-gradient(135deg, #fff1f2 0%, #f9a8d4 100%)",
+                "opacity": 1,
+                "position": "center",
+                "size": "cover",
+                "repeat": "no-repeat",
+                "blendMode": "normal",
+                "attachment": "fixed"
+              }
+            ],
+            "backgroundVariants": [
+              {
+                "id": "new",
+                "layers": [
+                  {
+                    "id": "init-atmosphere",
+                    "kind": "gradient",
+                    "value": "linear-gradient(135deg, #fff1f2 0%, #f9a8d4 100%)",
+                    "opacity": 1,
+                    "position": "center",
+                    "size": "cover",
+                    "repeat": "no-repeat",
+                    "blendMode": "normal",
+                    "attachment": "fixed"
+                  }
+                ]
+              },
+              {
+                "id": "active",
+                "layers": [
+                  {
+                    "id": "init-atmosphere",
+                    "kind": "gradient",
+                    "value": "linear-gradient(135deg, #fff1f2 0%, #be185d 100%)",
+                    "opacity": 1,
+                    "position": "center",
+                    "size": "cover",
+                    "repeat": "no-repeat",
+                    "blendMode": "normal",
+                    "attachment": "fixed"
+                  }
+                ]
+              },
+              {
+                "id": "advanced",
+                "layers": [
+                  {
+                    "id": "init-atmosphere",
+                    "kind": "gradient",
+                    "value": "linear-gradient(135deg, #f9a8d4 0%, #be185d 100%)",
+                    "opacity": 1,
+                    "position": "center",
+                    "size": "cover",
+                    "repeat": "no-repeat",
+                    "blendMode": "normal",
+                    "attachment": "fixed"
+                  }
+                ]
+              },
+              {
+                "id": "completed",
+                "layers": [
+                  {
+                    "id": "init-atmosphere",
+                    "kind": "gradient",
+                    "value": "linear-gradient(135deg, #be185d 0%, #f9a8d4 100%)",
+                    "opacity": 1,
+                    "position": "center",
+                    "size": "cover",
+                    "repeat": "no-repeat",
+                    "blendMode": "normal",
+                    "attachment": "fixed"
+                  }
+                ]
+              },
+              {
+                "id": "warning",
+                "layers": [
+                  {
+                    "id": "init-atmosphere",
+                    "kind": "gradient",
+                    "value": "linear-gradient(135deg, #f9a8d4 0%, #fff1f2 100%)",
+                    "opacity": 1,
+                    "position": "center",
+                    "size": "cover",
+                    "repeat": "no-repeat",
+                    "blendMode": "normal",
+                    "attachment": "fixed"
+                  }
+                ]
+              }
+            ],
+            "presentation": {
+              "hosts": [
+                {
+                  "id": "header.button",
+                  "shape": "rounded-rectangle",
+                  "decoration": {
+                    "color": "#be185d",
+                    "width": 1,
+                    "inset": 0,
+                    "opacity": 0.82,
+                    "style": "solid"
+                  },
+                  "layers": [
+                    {
+                      "id": "init-header",
+                      "kind": "gradient",
+                      "value": "linear-gradient(135deg, #be185d, #f9a8d4)",
+                      "opacity": 0.94,
+                      "position": "center",
+                      "size": "cover",
+                      "repeat": "no-repeat",
+                      "blendMode": "normal",
+                      "attachment": "local"
+                    }
+                  ],
+                  "states": {
+                    "active": {
+                      "decoration": {
+                        "color": "#f9a8d4",
+                        "width": 2
+                      },
+                      "layers": [
+                        {
+                          "id": "init-header-active",
+                          "kind": "solid",
+                          "value": "#f9a8d4",
+                          "opacity": 0.98,
+                          "position": "center",
+                          "size": "cover",
+                          "repeat": "no-repeat",
+                          "blendMode": "normal",
+                          "attachment": "local"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "id": "centerPanel.tab",
+                  "shape": "rounded-rectangle",
+                  "decoration": {
+                    "color": "#be185d",
+                    "width": 1,
+                    "inset": 0,
+                    "opacity": 0.72,
+                    "style": "solid"
+                  },
+                  "layers": [
+                    {
+                      "id": "init-tab",
+                      "kind": "solid",
+                      "value": "#fff1f2",
+                      "opacity": 0.86,
+                      "position": "center",
+                      "size": "cover",
+                      "repeat": "no-repeat",
+                      "blendMode": "normal",
+                      "attachment": "local"
+                    }
+                  ],
+                  "states": {
+                    "active": {
+                      "layers": [
+                        {
+                          "id": "init-tab-active",
+                          "kind": "solid",
+                          "value": "#be185d",
+                          "opacity": 0.92,
+                          "position": "center",
+                          "size": "cover",
+                          "repeat": "no-repeat",
+                          "blendMode": "normal",
+                          "attachment": "local"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "id": "leftPanel.tabs",
+                  "shape": "rounded-rectangle",
+                  "decoration": {
+                    "color": "#be185d",
+                    "width": 1,
+                    "inset": 0,
+                    "opacity": 0.62,
+                    "style": "solid"
+                  },
+                  "layers": [
+                    {
+                      "id": "leftPanel-tabs-background",
+                      "kind": "solid",
+                      "value": "#fff1f2",
+                      "opacity": 0.42,
+                      "position": "center",
+                      "size": "cover",
+                      "repeat": "no-repeat",
+                      "blendMode": "normal",
+                      "attachment": "local"
+                    }
+                  ]
+                },
+                {
+                  "id": "centerPanel.tabs",
+                  "shape": "rounded-rectangle",
+                  "decoration": {
+                    "color": "#be185d",
+                    "width": 1,
+                    "inset": 0,
+                    "opacity": 0.62,
+                    "style": "solid"
+                  },
+                  "layers": [
+                    {
+                      "id": "centerPanel-tabs-background",
+                      "kind": "solid",
+                      "value": "#fff1f2",
+                      "opacity": 0.42,
+                      "position": "center",
+                      "size": "cover",
+                      "repeat": "no-repeat",
+                      "blendMode": "normal",
+                      "attachment": "local"
+                    }
+                  ]
+                },
+                {
+                  "id": "rightPanel.tabs",
+                  "shape": "rounded-rectangle",
+                  "decoration": {
+                    "color": "#be185d",
+                    "width": 1,
+                    "inset": 0,
+                    "opacity": 0.62,
+                    "style": "solid"
+                  },
+                  "layers": [
+                    {
+                      "id": "rightPanel-tabs-background",
+                      "kind": "solid",
+                      "value": "#fff1f2",
+                      "opacity": 0.42,
+                      "position": "center",
+                      "size": "cover",
+                      "repeat": "no-repeat",
+                      "blendMode": "normal",
+                      "attachment": "local"
+                    }
+                  ]
+                },
+                {
+                  "id": "card.action",
+                  "shape": "rounded-rectangle",
+                  "decoration": {
+                    "color": "#f9a8d4",
+                    "width": 1,
+                    "inset": 0,
+                    "opacity": 0.82,
+                    "style": "solid"
+                  },
+                  "layers": [
+                    {
+                      "id": "init-action",
+                      "kind": "solid",
+                      "value": "#be185d",
+                      "opacity": 0.9,
+                      "position": "center",
+                      "size": "cover",
+                      "repeat": "no-repeat",
+                      "blendMode": "normal",
+                      "attachment": "local"
+                    }
+                  ],
+                  "states": {
+                    "disabled": {
+                      "decoration": {
+                        "color": "#be185d",
+                        "opacity": 0.5
+                      },
+                      "layers": [
+                        {
+                          "id": "init-action-disabled",
+                          "kind": "solid",
+                          "value": "#fff1f2",
+                          "opacity": 0.46,
+                          "position": "center",
+                          "size": "cover",
+                          "repeat": "no-repeat",
+                          "blendMode": "normal",
+                          "attachment": "local"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

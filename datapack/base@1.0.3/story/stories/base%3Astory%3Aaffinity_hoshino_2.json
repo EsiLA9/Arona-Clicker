@@ -1,0 +1,58 @@
+{
+  "stories": [
+    {
+      "id": "base:story:affinity_hoshino_2",
+      "name": "好感台阶 · 星野：黄昏的堤防",
+      "initId": "base:init:abydos",
+      "startContext": {
+        "type": "chara",
+        "characterId": "base:variant:hoshino"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "narration",
+            "text": "——阿比多斯 · 堤防 · 黄昏——"
+          },
+          "presentation": {
+            "align": "center"
+          }
+        },
+        {
+          "id": "p2-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "黄昏的海，总会让人想起点什么……",
+            "speaker": "base:variant:hoshino"
+          }
+        },
+        {
+          "id": "p3-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "能这样并肩看海，就已经很满足了哦，队长。",
+            "speaker": "base:variant:hoshino"
+          }
+        },
+        {
+          "id": "p3-op1",
+          "type": "operation",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "addAffectionExp",
+                "variantId": "base:variant:hoshino",
+                "amount": 50
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

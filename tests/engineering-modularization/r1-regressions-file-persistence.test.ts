@@ -1,3 +1,4 @@
+import { entityFilePath } from '../../src/data-services/datapack/entity-file-layout';
 // @vitest-environment happy-dom
 import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
 import { expect, it, vi } from 'vitest';
@@ -57,6 +58,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     click(selector, document);
   };
   const spot = [...game.registry.spots.values()][0];
+  const spotPath=entityFilePath('spots',spot.id);
   const story = [...game.registry.stories.values()].find(row => row.nodes.some(node => node.type === 'talklet')
     && row.nodes.some(node => node.type === 'click' && node.interaction.kind === 'button'))!;
   const storyNode = story.nodes.find(node => node.type === 'talklet')!;
@@ -138,7 +140,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     await vi.waitFor(() => expect(document.querySelector('[data-working-text]')).not.toBeNull());
     const text = document.querySelector<HTMLTextAreaElement>('[data-working-text]')!;
     const selectedFile = document.querySelector<HTMLSelectElement>('[data-working-file]')!;
-    selectedFile.value = 'spots/spots.json';
+    selectedFile.value = spotPath;
     selectedFile.dispatchEvent(new Event('change',{bubbles:true}));
     const content = JSON.parse(text.value);
     expect(content.spots.find((row: { id: string }) => row.id === spot.id).name).toBe(name);
@@ -146,7 +148,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     ctrl.closeEditorWorkspace();
     expect(game.getRunningPackRevision()).toBe(unchanged);
 
-    const second = game.workingCopies.edit(edit.id, 'spots/spots.json', JSON.stringify({
+    const second = game.workingCopies.edit(edit.id, spotPath, JSON.stringify({
       ...content, spots: content.spots.map((row: { id: string; name: string }) => row.id === spot.id
         ? { ...row, name: '应用落盘失败时不生效' } : row),
     }));
@@ -157,7 +159,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     expect(game.registry.spots.get(spot.id)?.name).toBe(name);
     expect(game.getAppliedWorkingRevision(edit.id)).toBe(2);
 
-    const invalid = game.workingCopies.edit(edit.id, 'spots/spots.json', '{');
+    const invalid = game.workingCopies.edit(edit.id, spotPath, '{');
     await game.workingCopies.flush(invalid);
     ctrl.editor.openWorldBrowser(true);
     await adoptAndReturn();
@@ -172,7 +174,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     loadDefaultDatapack(restarted.game);
     expect(restarted.game.getRunningPackId('base')).toBe(edit.id);
     expect(restarted.game.registry.spots.get(spot.id)?.name).toBe(name);
-    expect(restarted.game.workingCopies.get(edit.id)?.changes['spots/spots.json']).toBe('{');
+    expect(restarted.game.workingCopies.get(edit.id)?.changes[spotPath]).toBe('{');
     expect(restarted.game.getAppliedWorkingRevision(edit.id)).toBe(2);
     expect(restarted.game.registry.stories.get(story.id)?.name).toBe(storyName.value);
     const pinned = restarted.library.getLastApplied()!;
@@ -181,12 +183,12 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     expect(() => loadDefaultDatapack(restarted!.game)).toThrow('无法恢复上次应用的数据包');
     expect(restarted.game.registry.spots.get(spot.id)?.name).toBe(name);
     corrupt.mockRestore();
-    restarted.game.workingCopies.edit(edit.id, 'spots/spots.json', '{{');
+    restarted.game.workingCopies.edit(edit.id, spotPath, '{{');
     const undone = restarted.game.workingCopies.undo(edit.id)!;
     await restarted.game.workingCopies.flush(undone.copy);
-    expect(undone.copy.changes['spots/spots.json']).toBe('{');
+    expect(undone.copy.changes[spotPath]).toBe('{');
 
-    const newTestCopy = game.workingCopies.edit(edit.id, 'spots/spots.json', second.changes['spots/spots.json']);
+    const newTestCopy = game.workingCopies.edit(edit.id, spotPath, second.changes[spotPath]);
     await game.workingCopies.flush(newTestCopy);
     const load = vi.spyOn(GameInstance.prototype, 'load').mockImplementationOnce(() => { throw new Error('测试会话回执不可恢复'); });
     ctrl.editor.openWorldBrowser(true);
@@ -498,7 +500,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
 
 it('writes split package definitions to their owning files in one revision', async () => {
   const copy: PackWorkingCopy = { originalId: 'pack', recordId: 'editing', source: 'zip', changes: {}, revision: 0, baseline: [
-    { path: 'datapack.json', content: '{}' },
+    { path: 'datapack.json', content: JSON.stringify({formatVersion:2,modName:'example',name:'Example',version:'1',definitions:['world/ias.json','story/content.json'],order:{}}) },
     { path: 'world/ias.json', content: JSON.stringify({ inits: [{ id: 'example:init:one' }], areas: [{ id: 'example:area:one' }], spots: [{ id: 'example:spot:one' }] }) },
     { path: 'story/content.json', content: JSON.stringify({ stories: [{ id: 'example:story:one' }],
       storyDirectories: [{ id: 'example:directory:one' }], activeStories: [{ id: 'example:activestory:one', activation: { kind: 'active' } }],

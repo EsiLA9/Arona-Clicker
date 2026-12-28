@@ -1,0 +1,262 @@
+{
+  "gears": [
+    {
+      "id": "base:gear:attack-hat",
+      "name": "攻击装备·帽子",
+      "slot": "attack",
+      "tiers": [
+        {
+          "tier": 1,
+          "levelCap": 10,
+          "expPerLevel": 100,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-attack-hat-t1",
+              "amount": 1
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 100
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 10
+            }
+          ]
+        },
+        {
+          "tier": 2,
+          "levelCap": 20,
+          "expPerLevel": 200,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-attack-hat-t2",
+              "amount": 2
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 200
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 20
+            }
+          ]
+        },
+        {
+          "tier": 3,
+          "levelCap": 30,
+          "expPerLevel": 300,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-attack-hat-t3",
+              "amount": 3
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 300
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 30
+            }
+          ]
+        },
+        {
+          "tier": 4,
+          "levelCap": 40,
+          "expPerLevel": 400,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-attack-hat-t4",
+              "amount": 4
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 400
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 40
+            }
+          ]
+        },
+        {
+          "tier": 5,
+          "levelCap": 50,
+          "expPerLevel": 500,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-attack-hat-t5",
+              "amount": 5
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 500
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 50
+            }
+          ]
+        },
+        {
+          "tier": 6,
+          "levelCap": 60,
+          "expPerLevel": 600,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-attack-hat-t6",
+              "amount": 6
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 600
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 60
+            }
+          ]
+        },
+        {
+          "tier": 7,
+          "levelCap": 70,
+          "expPerLevel": 700,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-attack-hat-t7",
+              "amount": 7
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 700
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 70
+            }
+          ]
+        },
+        {
+          "tier": 8,
+          "levelCap": 80,
+          "expPerLevel": 800,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-attack-hat-t8",
+              "amount": 8
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 800
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 80
+            }
+          ]
+        },
+        {
+          "tier": 9,
+          "levelCap": 90,
+          "expPerLevel": 900,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-attack-hat-t9",
+              "amount": 9
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 900
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 90
+            }
+          ]
+        },
+        {
+          "tier": 10,
+          "levelCap": 100,
+          "expPerLevel": 1000,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-attack-hat-t10",
+              "amount": 10
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 1000
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 100
+            }
+          ]
+        }
+      ],
+      "description": "阿比多斯制式战术帽，提升学生的作战意识。"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "activeStories": [
+    {
+      "id": "base:activestory:shiroko_rooftop",
+      "storyId": "base:story:shiroko_rooftop",
+      "triggerCondition": {
+        "type": "AND",
+        "conditions": []
+      },
+      "availableInits": [
+        "base:init:schale_office"
+      ],
+      "replayable": true,
+      "openingTitle": "白子 · 天台上的约定",
+      "catalog": {
+        "category": "side",
+        "part": "part_4",
+        "order": 3
+      },
+      "activation": {
+        "kind": "active"
+      }
+    }
+  ]
+}

@@ -1,3 +1,8 @@
+import { entityFilePath, planEntityFragments } from '../../src/data-services/datapack/entity-file-layout';
+import { createRuntimeDatapackEditorState } from '../../src/ui/runtime-editor/state';
+import { compileRuntimeEditorPack, writeRuntimeEditorPack } from '../../src/ui/runtime-editor/pack-export';
+import { prepareLibraryImport } from '../../src/data-services/datapack/pack-editable-archive';
+import type { Datapack } from '../../src/data-services/contracts/datapack';
 import { readSetting, writeSetting } from '../../src/data-services/datapack/entity-setting-working';
 import { changeWorkingDefinitions } from '../../src/data-services/datapack/working-definitions';
 import { ruinsFieldTripMap } from '../../src/arona-clicker/content/gameplay-b/ruins-field-trip';
@@ -29,7 +34,7 @@ it('creates a resource file without synthetic id and rejects duplicate keys',asy
   await copies.attachAuthorPreview(preview,{save:async()=> { throw new Error('No storage in this fixture'); }, readBatch:async()=>undefined, reload:async()=>preview});
   const value={resourceId:'base:resource:test',label:'Test'};
   const next=writeResourceDefinition(copies,copies.get('edit')!,value);
-  expect(JSON.parse(workingFileText(next,next.baseline.find(file=>file.path==='resourceDefinitions/test.json')!))).toEqual({resourceDefinitions:[value]});
+  expect(JSON.parse(workingFileText(next,next.baseline.find(file=>file.path==='resourceDefinitions/base%3Aresource%3Atest.json')!))).toEqual({resourceDefinitions:[value]});
   expect(()=>writeResourceDefinition(copies,next,value)).toThrow(/重复/);
 });
 const legacy:Partial<Record<DatapackListField,string>> = {
@@ -37,10 +42,15 @@ const legacy:Partial<Record<DatapackListField,string>> = {
   inits:'name',areas:'name',spots:'name',
 };
 const tables = DATAPACK_LIST_FIELDS;
+const baseRoot='datapack/base@1.0.3/';
+const baseFragments=JSON.parse(readFileSync(baseRoot+'datapack.json','utf8')).definitions.map((path:string)=>JSON.parse(readFileSync(baseRoot+path,'utf8')));
 it.each(tables)('round trips %s using the source fragment without changing siblings',async table => {
   const path = table+'.json';
-  const file = {path,content:samples[table] ? JSON.stringify({[table]:[samples[table]]}) : readFileSync(['tags','themeDesigns'].includes(table) ? 'datapack-dev/sources/addition_test/04-records.json' : ['milestones','milestoneListeners','achievements'].includes(table)
-    ? 'datapack-dev/sources/area-achievement-demo/01-achievements.json' : 'datapack/base@1.0.3/content/'+path,'utf8')};
+  const content=samples[table] ? JSON.stringify({[table]:[samples[table]]}) : ['tags','themeDesigns'].includes(table)
+    ? readFileSync('datapack-dev/sources/addition_test/04-records.json','utf8') : ['milestones','milestoneListeners','achievements'].includes(table)
+    ? readFileSync('datapack-dev/sources/area-achievement-demo/01-achievements.json','utf8')
+    : JSON.stringify({[table]:baseFragments.flatMap((doc:Record<string,unknown[]>)=>doc[table]??[])});
+  const file={path,content};
   const expected = JSON.parse(file.content);
   const value = structuredClone(expected[table][0]);
   const special: Partial<Record<DatapackListField,string>> = {
@@ -86,7 +96,7 @@ it('edits real manifest-scoped grouped resource and settings sources without tou
   const mixed = {gearConfig:{maxLevel:1},extras:{a:1},resourceDefinitions:[resource],items:[{id:'base:item:test'}]};
   const files = {'datapack.json':{formatVersion:2,definitions:['mixed.json'],order:{resourceDefinitions:[resource.resourceId]},modName:'base',name:'base',version:'1'},
     'mixed.json':mixed,'private.json':{gearConfig:{maxLevel:99},resourceDefinitions:[resource]},
-    'story/stories/occupied.json':{private:true}};
+    'story/stories/base%3Astory%3Aoccupied.json':{private:true}};
   const preview = {recordId:'edit',source,root,files:Object.entries(files).map(([path,doc])=>({path,kind:'json' as const,fileRevision:1,bytes:new Blob([JSON.stringify(doc)])}))};
   await copies.attachAuthorPreview(preview,{save:async()=>{throw new Error('No storage');},readBatch:async()=>undefined,reload:async()=>preview});
   let copy = copies.get('edit')!;
@@ -98,4 +108,39 @@ it('edits real manifest-scoped grouped resource and settings sources without tou
   expect(copy.changes['private.json']).toBeUndefined();
   expect(()=>changeWorkingDefinitions(copies,'edit',copy.revision,[{kind:'add',path:'',table:'stories',id:'base:story:occupied',value:{id:'base:story:occupied'}}])).toThrow(/path/i);
   expect(copies.get('edit')).toBe(copy);
+  const unreadable={...copy,changes:{...copy.changes,'datapack.json':'{'}};
+  expect(()=>workingResourceDefinitions(unreadable,resource.resourceId)).toThrow(/manifest/);
+  expect(()=>readSetting(unreadable,'gearConfig')).toThrow(/manifest/);
+});
+
+
+it('generates unique full-id files, including same-tail Pics, Entry tables and case-folding', () => {
+  const ids=['demo:avatar(pic):hoshino','demo:background(pic):hoshino','demo:avatar(pic):Hoshino'];
+  const pics=ids.map(id=>({id,src:'zip:assets/one.png'}));
+  const files=planEntityFragments({pics,gearConfig:{maxLevel:2},extras:{a:1}});
+  expect(files.map(file=>file.path)).toEqual([...ids.map(id=>entityFilePath('pics',id)),'config/gear.json','config/extras.json']);
+  expect(new Set(files.map(file=>file.path.toLowerCase())).size).toBe(files.length);
+  expect(entityFilePath('activeStories','demo:entry:same')).not.toBe(entityFilePath('passiveStories','demo:entry:same'));
+  expect(()=>planEntityFragments({pics:[pics[0],pics[0]]})).toThrow();
+});
+
+it('runtime draft export uses every declared table and includes original referenced asset bytes', async () => {
+  const picId='demo:avatar(pic):guest';
+  const logo=new Uint8Array([137,80,78,71,0,255]);
+  const datapack = {modName:'demo',name:'Demo',version:'1',inits:[],areas:[],spots:[],enhancements:[],activeStories:[],
+    passiveStories:[],stories:[],items:[],funcletDefs:[],characters:[],npcs:[{id:'demo:npc:guest',name:'Guest',avatar:picId}],
+    pics:[{id:picId,src:'zip:assets/guest.png'}]} as Datapack;
+  const editor = {...createRuntimeDatapackEditorState(null),modName:'demo',displayName:'Demo'};
+  const result=compileRuntimeEditorPack(editor,{sourceDatapack:datapack,sourceImages:[{path:'assets/guest.png',url:'data:image/png;base64,'+Buffer.from(logo).toString('base64')}]});
+  expect(result.ok).toBe(true);
+  if(!result.ok)throw new Error(JSON.stringify(result.diagnostics));
+  expect(result.archive.manifest.definitions).toContain(entityFilePath('npcs','demo:npc:guest'));
+  const zip=await writeRuntimeEditorPack(result.archive);
+  const roundtrip=await prepareLibraryImport(new Blob([new Uint8Array(zip)]));
+  expect(roundtrip.kind).toBe('runtime');
+  if(roundtrip.kind!=='runtime')throw new Error('Expected runtime archive');
+  expect(roundtrip.prepared.parsed.datapack.npcs).toEqual(datapack.npcs);
+  const asset=roundtrip.prepared.files.find(file=>file.path==='assets/guest.png')!;
+  expect(new Uint8Array(await asset.bytes.arrayBuffer())).toEqual(logo);
+  await expect(writeRuntimeEditorPack({...result.archive,images:[]})).rejects.toThrow();
 });

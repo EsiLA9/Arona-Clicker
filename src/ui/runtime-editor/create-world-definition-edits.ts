@@ -1,5 +1,5 @@
 import { readWorkingProject,type PackWorkingCopy } from '../../data-services/datapack/working-copy';
-import { confirmDevicePreset,createWorkingDefinitionFile,devicePresetResourceOptions,previewDevicePreset,removeWorkingDefinitionFile,validateWorkingDefinitionCreation,WorkingDefinitionCreationError,workingDefinitionFiles,type DevicePresetInput,type DevicePresetPreview } from '../../data-services/datapack/working-definitions';
+import { confirmDevicePreset,createWorkingDefinitionFile,devicePresetResourceOptions,previewDevicePreset,validateWorkingDefinitionCreation,WorkingDefinitionCreationError,workingDefinitionFiles,type DevicePresetInput,type DevicePresetPreview } from '../../data-services/datapack/working-definitions';
 import { parseEntityId } from '../../engine/core/entity-id';
 import type { UIContext } from '../runtime/context';
 import { storyReferenceOptions } from '../story-editor/property-options';
@@ -142,11 +142,6 @@ export function createWorldDefinitionEdits(ctx: UIContext, access: WorldEditAcce
               if (available() && copies.get(next.recordId) === next) onCreated?.(id, next.recordId, kind);
             } else {
               const id = current.value.id;
-              if (current.copy.entityFileMod) {
-                removeWorkingDefinitionFile(copies, current.copy, current.path);
-                panel.querySelector<HTMLButtonElement>('.modal-close')?.click();
-                return;
-              }
               const project = await readWorkingProject(current.copy);
               const references = ctx.authoringProjectIndex?.candidates(table, id).filter(row => row.recordId === current.copy.recordId)
                 .flatMap(row => ctx.authoringProjectIndex!.references(row.declaration, 'in').incoming) ?? [];

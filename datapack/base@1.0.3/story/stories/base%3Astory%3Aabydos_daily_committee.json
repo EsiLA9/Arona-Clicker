@@ -1,0 +1,58 @@
+{
+  "stories": [
+    {
+      "id": "base:story:abydos_daily_committee",
+      "name": "对策委员会的日常",
+      "initId": "base:init:abydos",
+      "startContext": {
+        "type": "area",
+        "areaId": "base:area:abydos_campus"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "今天的巡逻报告都整理好了。野乃美前辈说沙漠方向的设备状态良好。",
+            "speaker": "base:npc:ayane"
+          }
+        },
+        {
+          "id": "p1-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "做得好，彩奈。"
+          }
+        },
+        {
+          "id": "p1-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "addResource",
+                "resourceId": "base:resource:credit",
+                "amount": 4
+              }
+            ]
+          }
+        },
+        {
+          "id": "p1-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "做得好，彩奈。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        }
+      ]
+    }
+  ]
+}

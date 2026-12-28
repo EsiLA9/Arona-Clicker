@@ -1,6 +1,6 @@
 # Task 1060 · 统一主动生成的实体文件规范
 
-状态：待处理
+状态：待验收
 
 ## 1. 建设目标与范围
 
@@ -28,10 +28,15 @@ Base 354 实体（随有意新定义调整）全部有唯一文件；声明 ID�
 
 ## 7. 检查点
 
-- [ ] 实际消费者迁移
-- [ ] 针对性验证
+- [x] 实际消费者迁移
+- [x] 针对性验证
 - [ ] 回写结果与待人工验收事项
 
 ## 8. 施工记录
 
 2026-12-28：负责人正式授权开始。基线 209003f2，工作树干净；用户要求单一图像资源管理及独立实体设计。
+Implementation: planEntityFragments now owns one declared entity per file and canonical full identity (percent encoded type, owner, key and uppercase); active/passive Entry folders separate, singleton/extras independent config, collision checks fail closed. Base managed distribution, source-less author creation, explicit CLI entity splitting, new Story/Entry/world/Item/Resource creation and the reachable legacy draft exporter use these paths. Existing source files and imported original bytes are not normalized. The legacy runtime draft exporter removed 31 hard-coded table entries, includes pinned catalog image bytes, and rejects absent zip Pic assets; author-file-owned packs use formal export instead. Static Base bundle stays an aggregate compilation carrier; its existing check still passes.
+
+Migration: emitted a staged fresh Base distribution through the real exporter, verifying strict prepared content equivalence. Compared old actual inventory (33 files) with clean Git-tracked paths; rejected reparse points/empty unexpected directories, verified the three image bytes unchanged, retained the old tree as a rollback copy until post-install verification. New distribution contains 360 files total, 354 entity JSON files + 2 config files + manifest + 3 images. Both Hoshino avatar/background keep unique file paths and source assets. Managed exporter protection for unknown files was not relaxed or altered.
+
+Validation: tsc --noEmit, schema, development packs, architecture (review-only existing notices), bundle --check and distributed --check all pass. Targeted six files 60/60; expanded entity/declared/roundtrip 51/51 after adding explicit missing-asset validation; isolated r1 file persistence 4/4 after updating the synthetic malformed-manifest fixture, real persistence UI scenario passed within 24s; 3 further UI/adoption files in combined run passed. Base exporter filesystem safety suite 9 passed / 2 platform-dependent skipped, actual one-file-per-entity test separately passed. Browser-only IndexedDB/integrated-button suites default-skipped (ARONA_TEST_CHROME not configured); independent browser acceptance remains 1062. Git baseline permits exact rollback. No save files or user checkpoints touched.

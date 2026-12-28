@@ -1,0 +1,19 @@
+{
+  "affectorPacks": [
+    {
+      "id": "base:affectorpack:unified_logistics_flow",
+      "entries": [
+        {
+          "id": "base:affector:unified_logistics_flow",
+          "effects": [],
+          "flows": [
+            {
+              "resource": "base:resource:credit",
+              "value": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

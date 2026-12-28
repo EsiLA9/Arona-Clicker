@@ -1,0 +1,9 @@
+{
+  "pics": [
+    {
+      "id": "base:avatar(pic):hoshino",
+      "src": "zip:images/Hoshino.png",
+      "label": "星野头像"
+    }
+  ]
+}

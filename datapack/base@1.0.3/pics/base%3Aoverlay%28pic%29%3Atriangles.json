@@ -1,0 +1,9 @@
+{
+  "pics": [
+    {
+      "id": "base:overlay(pic):triangles",
+      "src": "zip:images/background-triangles.svg",
+      "label": "三角形装饰叠层"
+    }
+  ]
+}

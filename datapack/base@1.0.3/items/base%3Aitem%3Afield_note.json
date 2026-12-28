@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "id": "base:item:field_note",
+      "name": "野外调查记录",
+      "description": "记录一次调查结果的普通素材。",
+      "maxStack": 99,
+      "rarity": "common",
+      "type": "material"
+    }
+  ]
+}

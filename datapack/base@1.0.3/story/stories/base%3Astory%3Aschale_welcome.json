@@ -1,0 +1,178 @@
+{
+  "stories": [
+    {
+      "id": "base:story:schale_welcome",
+      "name": "欢迎来到夏莱",
+      "initId": "base:init:schale_office",
+      "startContext": {
+        "type": "area",
+        "areaId": "base:area:schale_main"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "narration",
+            "text": "—— 夏莱办公室 · 清晨 ——"
+          },
+          "presentation": {
+            "align": "center"
+          }
+        },
+        {
+          "id": "p2-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "欢迎回来，老师。夏莱的设备已经准备好了。",
+            "speaker": "base:variant:arona"
+          }
+        },
+        {
+          "id": "p2-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "设备准备完毕，可以开始调度。"
+          }
+        },
+        {
+          "id": "p3-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "那就先把这里运转起来吧。",
+            "speaker": "base:npc:teacher"
+          }
+        },
+        {
+          "id": "p4-work",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "Arona检查了一下......。",
+            "press": {
+              "base": 4,
+              "rand": 2
+            }
+          }
+        },
+        {
+          "id": "p4-confirm-click",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "Arona检查了一下......。"
+          }
+        },
+        {
+          "id": "p5-body",
+          "type": "talklet",
+          "content": {
+            "kind": "narration",
+            "text": "* 阿罗娜在平板上划出设备清单，一项项核对。*"
+          },
+          "presentation": {
+            "align": "center"
+          }
+        },
+        {
+          "id": "p6-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "清单确认完毕，可以开始调度了。",
+            "speaker": "base:npc:teacher"
+          }
+        },
+        {
+          "id": "p6-choice",
+          "type": "click",
+          "interaction": {
+            "kind": "choice",
+            "options": [
+              {
+                "id": "option1",
+                "text": "从整理办公室开始",
+                "marks": [
+                  "schale-welcome-p6-option1"
+                ]
+              },
+              {
+                "id": "option2",
+                "text": "先查看生产设备",
+                "marks": [
+                  "schale-welcome-p6-option2"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "p6-option1-op",
+          "type": "operation",
+          "requiresFlag": "schale-welcome-p6-option1",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "setFlag",
+                "flagId": "welcome_choice",
+                "value": "office"
+              }
+            ]
+          }
+        },
+        {
+          "id": "p6-option2-op",
+          "type": "operation",
+          "requiresFlag": "schale-welcome-p6-option2",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "setFlag",
+                "flagId": "welcome_choice",
+                "value": "production"
+              }
+            ]
+          }
+        },
+        {
+          "id": "p7-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "好的。设备会在每个 Tick 自动结算，资源足够后就能继续升级。",
+            "speaker": "base:variant:arona"
+          }
+        },
+        {
+          "id": "p7-op1",
+          "type": "operation",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "addResource",
+                "resourceId": "base:resource:credit",
+                "amount": 10
+              },
+              {
+                "op": "addItem",
+                "itemId": "base:item:energy_drink",
+                "amount": 1
+              },
+              {
+                "op": "setSpotLevel",
+                "spotId": "base:spot:tactical_desk",
+                "amount": 1
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

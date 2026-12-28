@@ -1,0 +1,26 @@
+{
+  "colorGroups": [
+    {
+      "id": "base:colorgroup:serika-gradient",
+      "name": "芹香·渐变",
+      "compositionType": "gradient",
+      "slots": [
+        {
+          "role": "primary",
+          "color": "#10b981"
+        },
+        {
+          "role": "secondary",
+          "color": "#a3e635"
+        }
+      ],
+      "description": "芹香的翡翠色滑向青柠色。",
+      "unlock": {
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions serika",
+        "comparator": ">=",
+        "value": 1
+      }
+    }
+  ]
+}

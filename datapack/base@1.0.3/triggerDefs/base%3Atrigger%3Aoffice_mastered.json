@@ -1,0 +1,29 @@
+{
+  "triggerDefs": [
+    {
+      "id": "base:trigger:office_mastered",
+      "on": {
+        "kind": "spotLevel"
+      },
+      "effects": [
+        {
+          "op": "setFlag",
+          "target": "office_mastered",
+          "value": "1"
+        }
+      ],
+      "condition": {
+        "type": "AND",
+        "conditions": [
+          {
+            "target": "countTags",
+            "key": "office",
+            "comparator": ">=",
+            "value": 2
+          }
+        ]
+      },
+      "once": true
+    }
+  ]
+}

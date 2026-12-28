@@ -1,0 +1,28 @@
+{
+  "activeStories": [
+    {
+      "id": "base:activestory:millennium_welcome",
+      "storyId": "base:story:millennium_welcome",
+      "triggerCondition": {
+        "type": "AND",
+        "conditions": []
+      },
+      "availableInits": [
+        "base:init:millennium"
+      ],
+      "replayable": true,
+      "catalog": {
+        "category": "main",
+        "part": "part_1",
+        "chapter": "ch_3",
+        "order": 0
+      },
+      "activation": {
+        "kind": "active",
+        "fallback": {
+          "kind": "current-area"
+        }
+      }
+    }
+  ]
+}

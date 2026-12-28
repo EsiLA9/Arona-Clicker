@@ -1,0 +1,61 @@
+{
+  "stories": [
+    {
+      "id": "base:story:millennium_game_crisis_debug",
+      "name": "游戏开发部的危机 · 调试",
+      "initId": "base:init:millennium",
+      "startContext": {
+        "type": "area",
+        "areaId": "base:area:millennium_lab"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "我看看这个报错……原来是内存泄漏。",
+            "speaker": "base:npc:teacher"
+          }
+        },
+        {
+          "id": "p1-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "我来修。"
+          }
+        },
+        {
+          "id": "p1-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "我来修。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "p2-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "老师太厉害了！修好了！",
+            "speaker": "base:npc:midori"
+          }
+        },
+        {
+          "id": "p2-transfer",
+          "type": "transfer",
+          "transfer": {
+            "mode": "goto",
+            "storyId": "base:story:millennium_game_crisis_end"
+          }
+        }
+      ]
+    }
+  ]
+}

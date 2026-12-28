@@ -1,0 +1,74 @@
+{
+  "stories": [
+    {
+      "id": "base:story:affinity_hoshino_bond_tail",
+      "name": "好感邀约 · 星野：午后的堤防",
+      "initId": "base:init:abydos",
+      "startContext": {
+        "type": "chara",
+        "characterId": "base:variant:hoshino"
+      },
+      "nodes": [
+        {
+          "id": "bond-invitation",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "队长，午后一起去堤防坐坐吧。",
+            "speaker": "base:variant:hoshino"
+          }
+        },
+        {
+          "id": "bond-card",
+          "type": "click",
+          "interaction": {
+            "kind": "entryCard",
+            "card": {
+              "request": {
+                "entryId": "base:activestory:bond_hoshino_1",
+                "entryType": "active",
+                "owner": null,
+                "intent": "card"
+              },
+              "continuation": {
+                "returnFlags": [
+                  "hoshino-remembers",
+                  "hoshino-new-memories"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "remembered",
+          "type": "talklet",
+          "requiresFlag": "hoshino-remembers",
+          "content": {
+            "kind": "talk",
+            "text": "原来队长一直记得第一次见面呀。看到这条消息，我又有点开心了。",
+            "speaker": "base:variant:hoshino"
+          }
+        },
+        {
+          "id": "new-memories",
+          "type": "talklet",
+          "requiresFlag": "hoshino-new-memories",
+          "content": {
+            "kind": "talk",
+            "text": "那就从今天开始，再多留下一些新回忆吧，队长。",
+            "speaker": "base:variant:hoshino"
+          }
+        },
+        {
+          "id": "p3-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "下次的约定，我会再发消息告诉你的。今天就好好休息吧。",
+            "speaker": "base:variant:hoshino"
+          }
+        }
+      ]
+    }
+  ]
+}

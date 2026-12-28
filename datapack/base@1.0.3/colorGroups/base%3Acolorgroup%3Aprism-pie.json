@@ -1,0 +1,28 @@
+{
+  "colorGroups": [
+    {
+      "id": "base:colorgroup:prism-pie",
+      "name": "棱镜·饼图",
+      "compositionType": "pie",
+      "slots": [
+        {
+          "role": "primary",
+          "color": "#ff5d8f"
+        },
+        {
+          "role": "secondary",
+          "color": "#10b981"
+        },
+        {
+          "role": "accent",
+          "color": "#8b5cf6"
+        },
+        {
+          "role": "highlight",
+          "color": "#f59e0b"
+        }
+      ],
+      "description": "四色分区构成的抽象头像。"
+    }
+  ]
+}

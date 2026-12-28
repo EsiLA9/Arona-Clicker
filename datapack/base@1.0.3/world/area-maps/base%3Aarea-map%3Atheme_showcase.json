@@ -1,0 +1,39 @@
+{
+  "areaMaps": [
+    {
+      "id": "base:area-map:theme_showcase",
+      "name": "主题系统展示 Init区域图",
+      "nodes": [
+        {
+          "id": "theme_showcase",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "appearance": {
+            "symbol": "circle",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "solid",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
+          },
+          "action": {
+            "kind": "attemptAreaTravel",
+            "areaId": "base:area:theme_showcase"
+          }
+        }
+      ],
+      "edges": []
+    }
+  ]
+}

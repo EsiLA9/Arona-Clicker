@@ -1,0 +1,29 @@
+{
+  "enhancements": [
+    {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:schale_main"
+      },
+      "id": "base:enhancement:test_pyroxene_cheat",
+      "name": "代号：燧石·改",
+      "description": "每 tick +2500 青辉石（测试专用）。",
+      "effects": [],
+      "autoApply": false,
+      "tags": [
+        [
+          "core"
+        ]
+      ],
+      "affectorPackIds": [
+        "base:affectorpack:pyroxene_flow"
+      ],
+      "presentation": {
+        "default": {
+          "name": "代号：燧石·改",
+          "description": "每 tick +2500 青辉石（测试专用）。"
+        }
+      }
+    }
+  ]
+}

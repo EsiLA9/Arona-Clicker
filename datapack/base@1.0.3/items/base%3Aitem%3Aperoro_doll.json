@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "id": "base:item:peroro_doll",
+      "name": "佩洛洛玩偶",
+      "description": "一二三最爱的佩洛洛限定版玩偶。在基沃托斯有着神秘的收藏价值。",
+      "maxStack": 5,
+      "rarity": "rare",
+      "type": "material"
+    }
+  ]
+}

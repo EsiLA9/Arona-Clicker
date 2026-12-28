@@ -1,0 +1,9 @@
+{
+  "pics": [
+    {
+      "id": "base:background(pic):hoshino",
+      "src": "zip:images/Hoshino.png",
+      "label": "场景背景示例"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "colorGroups": [
+    {
+      "id": "base:colorgroup:saori-radial",
+      "name": "纱织·径向",
+      "compositionType": "radial",
+      "slots": [
+        {
+          "role": "primary",
+          "color": "#6366f1"
+        },
+        {
+          "role": "edge",
+          "color": "#38bdf8"
+        }
+      ],
+      "description": "纱织的靛蓝中心向晴空色散射。",
+      "unlock": {
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions saori",
+        "comparator": ">=",
+        "value": 1
+      }
+    }
+  ]
+}

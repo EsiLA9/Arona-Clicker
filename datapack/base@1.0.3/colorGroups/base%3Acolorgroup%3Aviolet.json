@@ -1,0 +1,22 @@
+{
+  "colorGroups": [
+    {
+      "id": "base:colorgroup:violet",
+      "name": "紫罗兰",
+      "compositionType": "solid",
+      "slots": [
+        {
+          "role": "primary",
+          "color": "#8b5cf6"
+        }
+      ],
+      "description": "获得优香后解锁。",
+      "unlock": {
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions yuuka",
+        "comparator": ">=",
+        "value": 1
+      }
+    }
+  ]
+}

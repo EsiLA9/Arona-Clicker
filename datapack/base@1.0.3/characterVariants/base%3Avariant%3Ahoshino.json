@@ -1,0 +1,38 @@
+{
+  "characterVariants": [
+    {
+      "id": "base:variant:hoshino",
+      "proto": "hoshino",
+      "name": "星野",
+      "displayName": "小鸟游星野",
+      "school": "阿比多斯",
+      "rarity": "rare",
+      "description": "慵懒散漫的三年级前辈，但实力深不可测。",
+      "isDefault": true,
+      "curve": "base:cultivatecurve:standard",
+      "avatar": "base:avatar(pic):hoshino",
+      "progression": {
+        "gearSlots": [
+          {
+            "slot": "attack",
+            "gear": "base:gear:attack-hat"
+          },
+          {
+            "slot": "defense",
+            "gear": "base:gear:defense-vest"
+          },
+          {
+            "slot": "special",
+            "gear": "base:gear:special-badge"
+          }
+        ]
+      },
+      "presentation": {
+        "default": {
+          "name": "小鸟游星野",
+          "description": "慵懒散漫的三年级前辈，但实力深不可测。"
+        }
+      }
+    }
+  ]
+}

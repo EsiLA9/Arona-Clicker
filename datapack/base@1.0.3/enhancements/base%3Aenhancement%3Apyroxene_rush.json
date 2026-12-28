@@ -1,0 +1,36 @@
+{
+  "enhancements": [
+    {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:schale_main"
+      },
+      "id": "base:enhancement:pyroxene_rush",
+      "name": "燧石速采",
+      "description": "全局燧石产出 ×1.8；并额外 +1 燧石/分钟。",
+      "effects": [],
+      "autoApply": false,
+      "price": [
+        {
+          "resourceId": "base:resource:pyroxene",
+          "amount": 20
+        }
+      ],
+      "tags": [
+        [
+          "field"
+        ]
+      ],
+      "affectorPackIds": [
+        "base:affectorpack:pyroxene_flow",
+        "base:affectorpack:pyroxene_rush_mult"
+      ],
+      "presentation": {
+        "default": {
+          "name": "燧石速采",
+          "description": "全局燧石产出 ×1.8；并额外 +1 燧石/分钟。"
+        }
+      }
+    }
+  ]
+}

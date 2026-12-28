@@ -1,0 +1,37 @@
+{
+  "enhancements": [
+    {
+      "attachment": {
+        "kind": "global"
+      },
+      "id": "base:enhancement:unified_logistics",
+      "name": "全域物流",
+      "description": "每 tick 额外 +1 信用点（全域物流）。",
+      "effects": [],
+      "autoApply": false,
+      "price": [
+        {
+          "resourceId": "base:resource:credit",
+          "amount": 500
+        }
+      ],
+      "tags": [
+        [
+          "core"
+        ],
+        [
+          "logistics"
+        ]
+      ],
+      "affectorPackIds": [
+        "base:affectorpack:unified_logistics_flow"
+      ],
+      "presentation": {
+        "default": {
+          "name": "全域物流",
+          "description": "每 tick 额外 +1 信用点（全域物流）。"
+        }
+      }
+    }
+  ]
+}

@@ -1,3 +1,5 @@
+import { entityFilePath } from '../../src/data-services/datapack/entity-file-layout';
+import { declarationKey } from '../../src/data-services/datapack/declarations';
 import { spawnSync } from 'node:child_process';
 import { cp,lstat,mkdir,mkdtemp,readFile,readdir,realpath,rename,rm,symlink,writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -320,4 +322,31 @@ it('0575 canonical developer scanner uses its intended current named tagged effe
     expect(game.enhancements.removeEnhancement(named)).toBe(true);
     expect(rate(scanner)).toBe(beforeScanner);
   }finally{game.dispose();}
+});
+
+
+it('distributes Base across one unique file per declaration and keeps both same-tail Hoshino pictures',async()=>{
+  const root='datapack/base@'+defaultDatapack.version;
+  const files=await inventory(root);
+  const byFile=new Map(files);
+  const manifest=JSON.parse(byFile.get('datapack.json')!.toString());
+  let count=0;
+  for(const path of manifest.definitions){
+    const fragment=JSON.parse(byFile.get(path)!.toString());
+    expect(Object.keys(fragment)).toHaveLength(1);
+    const [table,value]=Object.entries(fragment)[0];
+    if(Array.isArray(value)){
+      expect(value).toHaveLength(1);
+      const id=declarationKey(table,value[0])!;
+      expect(path).toBe(entityFilePath(table as import('../../src/data-services/datapack/fragment-parser').DatapackListField,id));
+      count++;
+    }else expect(path.startsWith('config/')).toBe(true);
+  }
+  expect(count).toBe(354);
+  for(const kind of ['avatar','background']){
+    const id='base:'+kind+'(pic):hoshino';
+    const pic=JSON.parse(byFile.get(entityFilePath('pics',id))!.toString()).pics[0];
+    expect(pic.id).toBe(id);
+    expect(byFile.has(pic.src.slice(4))).toBe(true);
+  }
 });

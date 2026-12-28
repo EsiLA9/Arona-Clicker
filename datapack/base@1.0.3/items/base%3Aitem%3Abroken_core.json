@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "id": "base:item:broken_core",
+      "name": "损毁的核心零件",
+      "description": "从废弃机械中回收的核心部件，对千禧年工程师来说也许还有用。",
+      "maxStack": 50,
+      "rarity": "rare",
+      "type": "material"
+    }
+  ]
+}

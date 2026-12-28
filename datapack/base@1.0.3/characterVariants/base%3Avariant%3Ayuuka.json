@@ -1,0 +1,50 @@
+{
+  "characterVariants": [
+    {
+      "id": "base:variant:yuuka",
+      "proto": "yuuka",
+      "name": "优香",
+      "displayName": "早濑优香",
+      "school": "千禧年",
+      "rarity": "rare",
+      "description": "千禧年学生会的财务，精于计算，讨厌浪费。",
+      "isDefault": true,
+      "curve": "base:cultivatecurve:standard",
+      "theme": {
+        "colorGroupId": "base:colorgroup:violet",
+        "tokens": {
+          "primary": "#8b5cf6"
+        }
+      },
+      "colorGroupId": "base:colorgroup:yuuka-radial",
+      "progression": {
+        "gearSlots": [
+          {
+            "slot": "attack",
+            "gear": "base:gear:attack-hat"
+          },
+          {
+            "slot": "defense",
+            "gear": "base:gear:defense-vest"
+          },
+          {
+            "slot": "special",
+            "gear": "base:gear:special-badge"
+          }
+        ]
+      },
+      "presentation": {
+        "default": {
+          "name": "早濑优香",
+          "description": "千禧年学生会的财务，精于计算，讨厌浪费。",
+          "theme": {
+            "colorGroupId": "base:colorgroup:violet",
+            "tokens": {
+              "primary": "#8b5cf6"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

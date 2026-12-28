@@ -1,3 +1,6 @@
+import { planEntityFragments } from '../../data-services/datapack/entity-file-layout';
+import { DATAPACK_LIST_FIELDS } from '../../data-services/datapack/fragment-parser';
+import { generateAuthorFiles } from '../../data-services/datapack/pack-authoring-source';
 import { declarationOrder } from '../../data-services/datapack/declarations';
 import { ENTITY_TYPES, parseEntityId } from '../../engine/core/entity-id';
 import { parseTagRef } from '../../engine/core/tag';
@@ -35,6 +38,7 @@ export interface RuntimeEditorPackExportContext extends AuthoringValidationConte
   readonly areaIds?: ReadonlySet<string>;
   /** 编辑态数据包的原始完整内容；编辑器只覆盖可编辑四类，其余表原样保留。 */
   readonly sourceDatapack?: Datapack;
+  readonly sourceImages?: readonly {path:string;url:string}[];
   /** 重导出时保留原包的显示颜色。 */
   readonly sourceManifest?: Pick<PackManifest, 'color'>;
 }
@@ -49,6 +53,7 @@ export interface RuntimeEditorPackArchive {
   readonly plan: ArchivePlan;
   readonly manifest: PackManifest;
   readonly datapack: Datapack;
+  readonly images: readonly {path:string;url:string}[];
   readonly filename: string;
   readonly counts: Readonly<Record<string, number>>;
 }
@@ -167,21 +172,9 @@ export function compileRuntimeEditorPack(
     ...(context.sourceManifest?.color ? { color: context.sourceManifest.color } : {}),
     dependencies,
   };
-  const planEntries = [
-    jsonArchiveEntry('data/00-meta.json', { name: editor.displayName, version: editor.version }),
-  ];
-  for (const entry of DATAPACK_LIST_ARCHIVE_ENTRIES) {
-    const value = datapack[entry.field];
-    if (Array.isArray(value) && value.length > 0) {
-      planEntries.push(jsonArchiveEntry(entry.path, { [entry.field]: value }));
-    }
-  }
-  const singletonValues: Record<string, unknown> = {};
-  for (const field of DATAPACK_SINGLETON_FIELDS) {
-    const value = datapack[field];
-    if (value !== undefined) singletonValues[field] = value;
-  }
-  if (Object.keys(singletonValues).length > 0) planEntries.push(jsonArchiveEntry('data/80-singletons.json', singletonValues));
+  let planEntries;
+  try { planEntries = planEntityFragments(datapack).map(({path,value})=>jsonArchiveEntry(path,value)); }
+  catch(error) { return {ok:false,diagnostics:[{code:'invalid-pack',path:'datapack',message:String(error)}]}; }
 
   manifest.formatVersion = 2;
   manifest.definitions = planEntries.map(entry => entry.path);
@@ -200,60 +193,20 @@ export function compileRuntimeEditorPack(
       plan: { entries: planEntries },
       manifest,
       datapack,
+      images: context.sourceImages ?? [],
       filename: safeFilePart(editor.modName) + '-' + safeFilePart(editor.version) + '.zip',
       counts,
     },
   };
 }
 
-const DATAPACK_LIST_ARCHIVE_ENTRIES: ReadonlyArray<{ readonly field: DatapackListField; readonly path: string }> = [
-  { field: 'inits', path: 'data/10-inits.json' },
-  { field: 'areas', path: 'data/20-areas.json' },
-  { field: 'areaMaps', path: 'data/25-area-maps.json' },
-  { field: 'spots', path: 'data/30-spots.json' },
-  { field: 'enhancements', path: 'data/40-enhancements.json' },
-  { field: 'activeStories', path: 'data/50-active-stories.json' },
-  { field: 'passiveStories', path: 'data/51-passive-stories.json' },
-  { field: 'stories', path: 'data/52-stories.json' },
-  { field: 'storyDirectories', path: 'data/52-story-directories.json' },
-  { field: 'items', path: 'data/53-items.json' },
-  { field: 'dropTables', path: 'data/54-drop-tables.json' },
-  { field: 'affectorPacks', path: 'data/55-affector-packs.json' },
-  { field: 'triggerDefs', path: 'data/56-trigger-defs.json' },
-  { field: 'funcletDefs', path: 'data/57-funclet-defs.json' },
-  { field: 'characters', path: 'data/58-characters.json' },
-  { field: 'resourceDefinitions', path: 'data/59-resource-definitions.json' },
-  { field: 'pics', path: 'data/60-pics.json' },
-  { field: 'charaProfiles', path: 'data/61-chara-profiles.json' },
-  { field: 'passivePools', path: 'data/62-passive-pools.json' },
-  { field: 'characterVariants', path: 'data/63-character-variants.json' },
-  { field: 'cultivateCurves', path: 'data/64-cultivate-curves.json' },
-  { field: 'favoriteItems', path: 'data/65-favorite-items.json' },
-  { field: 'uniqueWeapons', path: 'data/66-unique-weapons.json' },
-  { field: 'traits', path: 'data/67-traits.json' },
-  { field: 'gears', path: 'data/68-gears.json' },
-  { field: 'colorGroups', path: 'data/69-color-groups.json' },
-  { field: 'colorEquipments', path: 'data/70-color-equipments.json' },
-  { field: 'themeDesigns', path: 'data/71-theme-designs.json' },
-  { field: 'gachaPools', path: 'data/72-gacha-pools.json' },
-  { field: 'shops', path: 'data/73-shops.json' },
-  { field: 'tags', path: 'data/74-tags.json' },
-];
-
-const DATAPACK_LIST_FIELDS = DATAPACK_LIST_ARCHIVE_ENTRIES.map(entry => entry.field) as readonly DatapackListField[];
-const DATAPACK_SINGLETON_FIELDS = ['gearConfig', 'characterPersistConfig', 'affectionConfig', 'extras'] as const;
-type DatapackListField =
-  | 'inits' | 'areas' | 'areaMaps' | 'spots' | 'enhancements' | 'activeStories' | 'passiveStories' | 'stories' | 'storyDirectories'
-  | 'items' | 'dropTables' | 'affectorPacks' | 'triggerDefs' | 'funcletDefs' | 'characters'
-  | 'resourceDefinitions' | 'pics' | 'charaProfiles' | 'passivePools' | 'characterVariants'
-  | 'cultivateCurves' | 'favoriteItems' | 'uniqueWeapons' | 'traits' | 'gears' | 'colorGroups'
-  | 'colorEquipments' | 'themeDesigns' | 'gachaPools' | 'shops' | 'tags';
-
 export async function writeRuntimeEditorPack(
   archive: RuntimeEditorPackArchive,
   writer: ArchiveWriter = new ZipArchiveWriter(),
 ): Promise<Uint8Array> {
-  return writer.write(archive.plan);
+  const {manifest,datapack,images}=archive;
+  const files=await generateAuthorFiles({id:manifest.modName+'@'+manifest.version,manifest,datapack,images,sourceKind:'bundle',importedAt:0});
+  return writer.write({entries:await Promise.all(files.map(async file=>({path:file.path,content:new Uint8Array(await file.bytes.arrayBuffer())})))});
 }
 
 function authoringInput(policy: NonNullable<ReturnType<typeof getContentPolicy>>, definition: RuntimeEditorDefinitionDraft): Record<string, unknown> {

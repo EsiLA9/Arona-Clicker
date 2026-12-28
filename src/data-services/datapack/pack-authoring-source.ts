@@ -1,7 +1,8 @@
+import {isZipPicSrc, zipPathOf} from '../contracts/pic';
 import { assertAuthorJsonRewrite } from '../authoring/json-source';
 import { declarationOrder } from './declarations';
 import { isAuthorControl } from './author-organization';
-import { DATAPACK_LIST_FIELDS, DATAPACK_SINGLETON_FIELDS, isListField, isSingletonField, parseFragmentValue } from './fragment-parser';
+import { planEntityFragments } from './entity-file-layout';
 import { normalizeProjectPath } from './source-snapshot';
 import { serializeArchiveJson } from '../archive/archive-writer';
 import type { AuthorFile, AuthorPackRoot, AuthorPackSource, AuthorRecoveryInput } from './pack-file-storage';
@@ -83,25 +84,11 @@ export function expectsAuthorSource(pack: StoredPack): boolean {
     || pack.sourceKind === 'zip' || pack.sourceKind === 'folder' || pack.sourceKind === 'file');
 }
 
-/** One ordinary fragment per populated table, without pretending to recover names/comments. */
+// Reconstruct values only; never infer missing source paths or comments.
 export function planGeneratedAuthorFiles(pack: StoredPack): AuthorFile[] {
   if (expectsAuthorSource(pack)) throw new Error(`记录 ${pack.id} 的原始源文件不可读取；不会生成替代文件。`);
   const { datapack, manifest } = pack;
-  const unsupported = Object.entries(datapack).filter(([field, value]) => value !== undefined
-    && !['name', 'version', 'modName', 'extras'].includes(field) && !isListField(field) && !isSingletonField(field));
-  if (unsupported.length) throw new Error(`解析记录含无法分册的字段：${unsupported.map(([field]) => field).sort().join('、')}。`);
-  const definitions: AuthorFile[] = [];
-  for (const table of [...DATAPACK_LIST_FIELDS, ...DATAPACK_SINGLETON_FIELDS]) {
-    const value: unknown = datapack[table];
-    if (value === undefined || Array.isArray(value) && value.length === 0) continue;
-    const path = `${table}/${table}.json`;
-    const fragment = { [table]: value };
-    parseFragmentValue(path, fragment);
-    definitions.push(jsonFile(path, fragment));
-  }
-  if (datapack.extras !== undefined && Object.keys(datapack.extras).length) {
-    definitions.push(jsonFile('metadata/extras.json', { extras: datapack.extras }));
-  }
+  const definitions = planEntityFragments(datapack).map(({path,value})=>jsonFile(path,value));
   const paths = ['datapack.json', ...definitions.map(file => file.path)];
   for (const { path } of pack.images) {
     if (isAuthorControl(path) || !isPackImagePath(path)) throw new Error(`资产路径非法或为保留名称：${path}`);
@@ -114,6 +101,13 @@ export function planGeneratedAuthorFiles(pack: StoredPack): AuthorFile[] {
 
 export async function generateAuthorFiles(pack: StoredPack): Promise<AuthorFile[]> {
   const files = planGeneratedAuthorFiles(pack);
+  const imagePaths = new Set(pack.images.map(image=>image.path));
+  for (const pic of pack.datapack.pics ?? []) {
+    if (isZipPicSrc(pic.src) && !imagePaths.has(zipPathOf(pic.src))) {
+      throw new Error(`Missing Pic asset: ${pic.id} -> ${zipPathOf(pic.src)}`);
+    }
+  }
+  if (pack.manifest.icon && !imagePaths.has(pack.manifest.icon)) throw new Error('Missing pack icon: '+pack.manifest.icon);
   for (const { path, url } of [...pack.images].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)) {
     const response = await fetch(url);
     if (!response.ok) throw new Error(`无法读取包记录中的资产：${path}`);

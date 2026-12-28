@@ -426,7 +426,7 @@ export function renderRuntimeEditorPanel(
     ? `<nav class="runtime-editor-surface-nav" aria-label="编辑器页面">${hasTarget ? `<button type="button" class="runtime-editor-surface-link${surface === 'mod' ? ' is-active' : ''}" data-runtime-editor-surface="mod">编辑中 Mod</button><button type="button" class="runtime-editor-surface-link${surface === 'browser' ? ' is-active' : ''}" data-runtime-editor-surface="browser">内容浏览器</button>` : ''}<button type="button" class="runtime-editor-surface-link${surface === 'codex' ? ' is-active' : ''}" data-runtime-editor-surface="codex">超级图鉴</button></nav>`
     : '';
   const canExport = Boolean(hasTarget && editor?.modName && editor?.displayName);
-  const exportAction = hasTarget
+  const exportAction = hasTarget && !workingFileOwned
     ? `<button type="button" class="toolbar-button" data-runtime-editor-export${canExport ? '' : ' disabled'} title="${canExport ? '导出当前 Draft 为数据包压缩包' : '请先完成 Mod 元信息'}">导出数据包</button>`
     : '';
   const closeEditingAction = hasTarget

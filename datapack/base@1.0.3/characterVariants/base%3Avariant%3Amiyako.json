@@ -1,0 +1,38 @@
+{
+  "characterVariants": [
+    {
+      "id": "base:variant:miyako",
+      "proto": "miyako",
+      "name": "都子",
+      "displayName": "空井都子",
+      "school": "SRT",
+      "rarity": "common",
+      "description": "RABBIT小队的队长，冷静沉着的战术指挥。",
+      "isDefault": true,
+      "curve": "base:cultivatecurve:standard",
+      "colorGroupId": "base:colorgroup:miyako-duotone",
+      "progression": {
+        "gearSlots": [
+          {
+            "slot": "attack",
+            "gear": "base:gear:attack-hat"
+          },
+          {
+            "slot": "defense",
+            "gear": "base:gear:defense-vest"
+          },
+          {
+            "slot": "special",
+            "gear": "base:gear:special-badge"
+          }
+        ]
+      },
+      "presentation": {
+        "default": {
+          "name": "空井都子",
+          "description": "RABBIT小队的队长，冷静沉着的战术指挥。"
+        }
+      }
+    }
+  ]
+}

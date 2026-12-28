@@ -1,0 +1,262 @@
+{
+  "gears": [
+    {
+      "id": "base:gear:attack-glove",
+      "name": "攻击装备·手套",
+      "slot": "attack",
+      "tiers": [
+        {
+          "tier": 1,
+          "levelCap": 10,
+          "expPerLevel": 100,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-attack-glove-t1",
+              "amount": 1
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 120
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 12
+            }
+          ]
+        },
+        {
+          "tier": 2,
+          "levelCap": 20,
+          "expPerLevel": 200,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-attack-glove-t2",
+              "amount": 2
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 240
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 24
+            }
+          ]
+        },
+        {
+          "tier": 3,
+          "levelCap": 30,
+          "expPerLevel": 300,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-attack-glove-t3",
+              "amount": 3
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 360
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 36
+            }
+          ]
+        },
+        {
+          "tier": 4,
+          "levelCap": 40,
+          "expPerLevel": 400,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-attack-glove-t4",
+              "amount": 4
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 480
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 48
+            }
+          ]
+        },
+        {
+          "tier": 5,
+          "levelCap": 50,
+          "expPerLevel": 500,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-attack-glove-t5",
+              "amount": 5
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 600
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 60
+            }
+          ]
+        },
+        {
+          "tier": 6,
+          "levelCap": 60,
+          "expPerLevel": 600,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-attack-glove-t6",
+              "amount": 6
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 720
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 72
+            }
+          ]
+        },
+        {
+          "tier": 7,
+          "levelCap": 70,
+          "expPerLevel": 700,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-attack-glove-t7",
+              "amount": 7
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 840
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 84
+            }
+          ]
+        },
+        {
+          "tier": 8,
+          "levelCap": 80,
+          "expPerLevel": 800,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-attack-glove-t8",
+              "amount": 8
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 960
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 96
+            }
+          ]
+        },
+        {
+          "tier": 9,
+          "levelCap": 90,
+          "expPerLevel": 900,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-attack-glove-t9",
+              "amount": 9
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 1080
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 108
+            }
+          ]
+        },
+        {
+          "tier": 10,
+          "levelCap": 100,
+          "expPerLevel": 1000,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-attack-glove-t10",
+              "amount": 10
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 1200
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 120
+            }
+          ]
+        }
+      ],
+      "description": "强化握持与射击稳定性的战术手套。"
+    }
+  ]
+}

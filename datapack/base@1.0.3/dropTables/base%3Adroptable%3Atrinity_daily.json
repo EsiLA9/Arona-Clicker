@@ -1,0 +1,34 @@
+{
+  "dropTables": [
+    {
+      "id": "base:droptable:trinity_daily",
+      "entries": [
+        {
+          "itemId": "base:item:mystery_fragment",
+          "min": 1,
+          "max": 2,
+          "weight": 2
+        },
+        {
+          "itemId": "base:item:momo_friends_cookie",
+          "min": 1,
+          "max": 2,
+          "weight": 3
+        },
+        {
+          "itemId": "base:item:peroro_doll",
+          "min": 1,
+          "max": 1,
+          "weight": 1
+        }
+      ],
+      "maxRolls": 2,
+      "guaranteed": [
+        {
+          "itemId": "base:item:field_note",
+          "count": 1
+        }
+      ]
+    }
+  ]
+}

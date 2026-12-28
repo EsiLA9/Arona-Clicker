@@ -1,0 +1,10 @@
+{
+  "resourceDefinitions": [
+    {
+      "resourceId": "base:resource:credit",
+      "wallet": "InitRun",
+      "label": "信用点",
+      "order": 0
+    }
+  ]
+}

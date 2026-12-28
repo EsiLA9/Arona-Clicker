@@ -1,0 +1,21 @@
+{
+  "passiveStories": [
+    {
+      "id": "base:passivestory:cooldown_demo_1",
+      "storyId": "base:story:schale_briefing",
+      "triggerCondition": {
+        "type": "AND",
+        "conditions": []
+      },
+      "availableInits": [
+        "base:init:schale_office"
+      ],
+      "activation": {
+        "kind": "random",
+        "weight": 1,
+        "repeatable": true
+      },
+      "interruptible": true
+    }
+  ]
+}

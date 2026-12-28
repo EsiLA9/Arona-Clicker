@@ -1,0 +1,38 @@
+{
+  "characterVariants": [
+    {
+      "id": "base:variant:iori",
+      "proto": "iori",
+      "name": "伊织",
+      "displayName": "銀剣伊织",
+      "school": "盖赫纳",
+      "rarity": "rare",
+      "description": "万魔殿的冷静辅佐官，枪术名手，行事风格果断。",
+      "isDefault": true,
+      "curve": "base:cultivatecurve:standard",
+      "colorGroupId": "base:colorgroup:iori-gradient",
+      "progression": {
+        "gearSlots": [
+          {
+            "slot": "attack",
+            "gear": "base:gear:attack-hat"
+          },
+          {
+            "slot": "defense",
+            "gear": "base:gear:defense-vest"
+          },
+          {
+            "slot": "special",
+            "gear": "base:gear:special-badge"
+          }
+        ]
+      },
+      "presentation": {
+        "default": {
+          "name": "銀剣伊织",
+          "description": "万魔殿的冷静辅佐官，枪术名手，行事风格果断。"
+        }
+      }
+    }
+  ]
+}

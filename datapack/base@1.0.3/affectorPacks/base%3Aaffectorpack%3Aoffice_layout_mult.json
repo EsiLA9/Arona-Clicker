@@ -1,0 +1,25 @@
+{
+  "affectorPacks": [
+    {
+      "id": "base:affectorpack:office_layout_mult",
+      "entries": [
+        {
+          "id": "base:affector:office_layout_mult",
+          "effects": [],
+          "zoneModifiers": [
+            {
+              "target": {
+                "kind": "tag",
+                "tag": [
+                  "office"
+                ]
+              },
+              "category": "mul",
+              "value": 1.25
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

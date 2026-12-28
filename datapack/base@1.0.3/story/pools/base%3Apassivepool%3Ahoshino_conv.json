@@ -1,0 +1,20 @@
+{
+  "passivePools": [
+    {
+      "id": "base:passivepool:hoshino_conv",
+      "children": [
+        {
+          "id": "base:passivestory:hoshino_conv_1"
+        },
+        {
+          "id": "base:passivestory:hoshino_conv_2"
+        },
+        {
+          "id": "base:passivestory:hoshino_bond_invite"
+        }
+      ],
+      "name": "星野对话空间",
+      "owner": "base:variant:hoshino"
+    }
+  ]
+}

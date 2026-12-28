@@ -1,0 +1,72 @@
+{
+  "areaMaps": [
+    {
+      "id": "base:area-map:trinity",
+      "name": "崔妮蒂学院区域图",
+      "nodes": [
+        {
+          "id": "trinity_cathedral",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "appearance": {
+            "symbol": "circle",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "solid",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
+          },
+          "action": {
+            "kind": "attemptAreaTravel",
+            "areaId": "base:area:trinity_cathedral"
+          }
+        },
+        {
+          "id": "trinity_tea_room",
+          "position": {
+            "x": 240,
+            "y": 0
+          },
+          "appearance": {
+            "symbol": "circle",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "dashed",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
+          },
+          "action": {
+            "kind": "attemptAreaTravel",
+            "areaId": "base:area:trinity_tea_room"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "fromNodeId": "trinity_cathedral",
+          "toNodeId": "trinity_tea_room"
+        }
+      ]
+    }
+  ]
+}

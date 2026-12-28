@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "id": "base:item:momo_friends_cookie",
+      "name": "喵喵饼干",
+      "description": "补课部特制手工饼干，形状是全基沃托斯最可爱的喵喵。恢复少量信用点。",
+      "maxStack": 10,
+      "rarity": "common",
+      "type": "consumable",
+      "useEffects": [
+        {
+          "op": "addResource",
+          "target": "base:resource:credit",
+          "value": 15
+        }
+      ]
+    }
+  ]
+}

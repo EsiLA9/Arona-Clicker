@@ -1,0 +1,37 @@
+{
+  "areas": [
+    {
+      "id": "base:area:millennium_server",
+      "initId": "base:init:millennium",
+      "name": "千禧年服务器机房",
+      "description": "全天候运转的服务器群。散发冷气与电流声，数据流无限循环。",
+      "defaultSpots": [
+        "base:spot:millennium_ai_cluster"
+      ],
+      "adjacentAreaIds": [
+        "base:area:millennium_canteen"
+      ],
+      "reveal": {
+        "name": {
+          "mode": "condition",
+          "condition": {
+            "target": "resource",
+            "key": "base:resource:credit",
+            "comparator": ">=",
+            "value": 40
+          }
+        }
+      },
+      "onVisitReveal": [
+        "existence"
+      ],
+      "presentation": {
+        "default": {
+          "name": "千禧年服务器机房",
+          "description": "全天候运转的服务器群。散发冷气与电流声，数据流无限循环。"
+        }
+      },
+      "navigationMapId": "base:area-map:millennium"
+    }
+  ]
+}

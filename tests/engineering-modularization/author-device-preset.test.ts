@@ -44,7 +44,7 @@ it('0605 station preset pins working refs, buys and grows an ordinary device fro
     expect(typeof previewDevicePreset).toBe('function');
     const beforePaid = await query();
     const plan = previewDevicePreset(copies,ready,beforePaid,paidInput);
-    expect(plan.paths).toEqual(['world/spots/press.json','datapack.json']);
+    expect(plan.paths).toEqual(['world/spots/test-device%3Aspot%3Apress.json','datapack.json']);
     expect(copies.get(record)).toBe(ready); // Cancelling has nothing to clean up.
     expect(()=>confirmDevicePreset(copies,plan,beforePaid,{...paidInput,amountPerLevel:3})).toThrow(/预览/);
     const confirmation = await query();

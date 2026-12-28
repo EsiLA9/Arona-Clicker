@@ -1,0 +1,215 @@
+{
+  "spots": [
+    {
+      "id": "base:spot:hangar_command_link",
+      "areaId": "base:area:schale_hangar",
+      "name": "联邦出勤联络台",
+      "description": "连接各学院出勤网络的联络台。它要求稳定的机库产能，也要求老师真正理解夏莱的日常调度。",
+      "tags": [
+        [
+          "tactical"
+        ],
+        [
+          "intel"
+        ],
+        [
+          "office"
+        ]
+      ],
+      "purchaseOptions": [
+        {
+          "id": "purchase",
+          "label": "购买",
+          "costs": [
+            {
+              "type": "resource",
+              "resourceId": "base:resource:credit",
+              "amount": {
+                "type": "const",
+                "value": 180
+              }
+            }
+          ]
+        }
+      ],
+      "levelUpgrades": [
+        {
+          "level": 2,
+          "paymentOptions": [
+            {
+              "id": "upgrade-2",
+              "label": "升级 Lv.2",
+              "costs": [
+                {
+                  "type": "resource",
+                  "resourceId": "base:resource:credit",
+                  "amount": {
+                    "type": "const",
+                    "value": 720
+                  }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "op": "setSpotLevel",
+              "target": "base:spot:hangar_command_link",
+              "value": 2
+            }
+          ]
+        },
+        {
+          "level": 3,
+          "paymentOptions": [
+            {
+              "id": "upgrade-3",
+              "label": "升级 Lv.3",
+              "costs": [
+                {
+                  "type": "resource",
+                  "resourceId": "base:resource:credit",
+                  "amount": {
+                    "type": "const",
+                    "value": 1440
+                  }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "op": "setSpotLevel",
+              "target": "base:spot:hangar_command_link",
+              "value": 3
+            }
+          ]
+        }
+      ],
+      "revealTriggers": [
+        {
+          "reveal": "existence",
+          "condition": {
+            "type": "OR",
+            "conditions": [
+              {
+                "type": "AND",
+                "conditions": [
+                  {
+                    "target": "hasReadStory",
+                    "key": "base:story:schale_welcome",
+                    "comparator": "==",
+                    "value": 1
+                  },
+                  {
+                    "target": "spotLevel",
+                    "key": "base:spot:hangar_dispatch_deck",
+                    "comparator": ">=",
+                    "value": 2
+                  },
+                  {
+                    "target": "resource",
+                    "key": "base:resource:credit",
+                    "comparator": ">=",
+                    "value": 1000
+                  }
+                ]
+              },
+              {
+                "type": "AND",
+                "conditions": [
+                  {
+                    "target": "countTags",
+                    "key": "logistics",
+                    "comparator": ">=",
+                    "value": 2
+                  },
+                  {
+                    "target": "hasEnh",
+                    "key": "base:enhancement:area_hub",
+                    "comparator": "==",
+                    "value": 1
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "reveal": "name",
+          "condition": {
+            "type": "AND",
+            "conditions": [
+              {
+                "target": "hasReadStory",
+                "key": "base:story:schale_flow_show",
+                "comparator": "==",
+                "value": 1
+              },
+              {
+                "type": "OR",
+                "conditions": [
+                  {
+                    "target": "hasEnh",
+                    "key": "base:enhancement:tactical_command",
+                    "comparator": "==",
+                    "value": 1
+                  },
+                  {
+                    "target": "stat",
+                    "key": "$GlobalInflowAmount base:resource:credit",
+                    "comparator": ">=",
+                    "value": 2500
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "reveal": "utility",
+          "condition": {
+            "type": "AND",
+            "conditions": [
+              {
+                "target": "spotLevel",
+                "key": "base:spot:hangar_maintenance_bay",
+                "comparator": ">=",
+                "value": 2
+              },
+              {
+                "target": "countTags",
+                "key": "tactical",
+                "comparator": ">=",
+                "value": 2
+              }
+            ]
+          }
+        }
+      ],
+      "functionalities": [
+        {
+          "id": "base:flow:base",
+          "kind": "flow",
+          "resource": "base:resource:credit",
+          "amount": 18,
+          "productionLane": "product"
+        },
+        {
+          "id": "base:spot:hangar_command_link:generic-level-linear",
+          "kind": "linearYield",
+          "resource": "base:resource:credit",
+          "amountPerLevel": 3,
+          "startLevel": 1,
+          "productionLane": "product"
+        }
+      ],
+      "presentation": {
+        "default": {
+          "name": "联邦出勤联络台",
+          "description": "连接各学院出勤网络的联络台。它要求稳定的机库产能，也要求老师真正理解夏莱的日常调度。"
+        }
+      }
+    }
+  ]
+}

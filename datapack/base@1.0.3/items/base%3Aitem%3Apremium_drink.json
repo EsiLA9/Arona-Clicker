@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "id": "base:item:premium_drink",
+      "name": "高级能量饮料",
+      "description": "千禧年特制的营养补剂，能恢复大量精力。",
+      "maxStack": 3,
+      "rarity": "rare",
+      "type": "consumable",
+      "useEffects": [
+        {
+          "op": "addResource",
+          "target": "base:resource:credit",
+          "value": 100
+        }
+      ]
+    }
+  ]
+}

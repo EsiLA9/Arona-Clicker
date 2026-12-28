@@ -1,0 +1,104 @@
+{
+  "areaMaps": [
+    {
+      "id": "base:area-map:millennium",
+      "name": "千禧年学院区域图",
+      "nodes": [
+        {
+          "id": "millennium_lab",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "appearance": {
+            "symbol": "circle",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "solid",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
+          },
+          "action": {
+            "kind": "attemptAreaTravel",
+            "areaId": "base:area:millennium_lab"
+          }
+        },
+        {
+          "id": "millennium_canteen",
+          "position": {
+            "x": 240,
+            "y": 0
+          },
+          "appearance": {
+            "symbol": "circle",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "dashed",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
+          },
+          "action": {
+            "kind": "attemptAreaTravel",
+            "areaId": "base:area:millennium_canteen"
+          }
+        },
+        {
+          "id": "millennium_server",
+          "position": {
+            "x": 480,
+            "y": 0
+          },
+          "appearance": {
+            "symbol": "circle",
+            "size": 40,
+            "shadow": {
+              "width": 46,
+              "height": 12,
+              "offsetX": 3,
+              "offsetY": 18,
+              "color": "#29456133"
+            },
+            "ring": {
+              "style": "dashed",
+              "width": 1.5,
+              "gap": 9,
+              "color": "#619aba"
+            }
+          },
+          "action": {
+            "kind": "attemptAreaTravel",
+            "areaId": "base:area:millennium_server"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "fromNodeId": "millennium_canteen",
+          "toNodeId": "millennium_lab"
+        },
+        {
+          "fromNodeId": "millennium_canteen",
+          "toNodeId": "millennium_server"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "stories": [
+    {
+      "id": "base:story:shiroko_rooftop",
+      "name": "白子 · 天台上的约定",
+      "initId": "base:init:schale_office",
+      "startContext": {
+        "type": "area",
+        "areaId": "base:area:schale_rooftop"
+      },
+      "nodes": [
+        {
+          "id": "arrival",
+          "type": "talklet",
+          "content": {
+            "kind": "narration",
+            "text": "夏莱天台。白子倚着栏杆，手里拿着相机和一张空白路线图。"
+          }
+        },
+        {
+          "id": "choice",
+          "type": "click",
+          "interaction": {
+            "kind": "choice",
+            "options": [
+              {
+                "id": "photo",
+                "text": "先一起拍张合照。",
+                "marks": [
+                  "shiroko-rooftop-photo"
+                ]
+              },
+              {
+                "id": "route",
+                "text": "一起记下下一次骑行的路线。",
+                "marks": [
+                  "shiroko-rooftop-route"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "photo",
+          "type": "talklet",
+          "requiresFlag": "shiroko-rooftop-photo",
+          "content": {
+            "kind": "talk",
+            "speaker": "base:variant:shiroko",
+            "text": "老师，再靠近一点。嗯……这张照片，我会好好保存。"
+          }
+        },
+        {
+          "id": "route",
+          "type": "talklet",
+          "requiresFlag": "shiroko-rooftop-route",
+          "content": {
+            "kind": "talk",
+            "speaker": "base:variant:shiroko",
+            "text": "从这里看过去，沿河那条路很适合骑行。老师标的休息点，我也记下了。"
+          }
+        },
+        {
+          "id": "goodbye",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "speaker": "base:variant:shiroko",
+            "text": "风有点凉，先回去吧。回通讯录找我，我再把今天的事告诉老师。"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "id": "base:item:tactical_kit",
+      "name": "战术急救包",
+      "description": "SRT制式战术急救套件，紧急时刻恢复可观信用点。",
+      "maxStack": 3,
+      "rarity": "rare",
+      "type": "consumable",
+      "useEffects": [
+        {
+          "op": "addResource",
+          "target": "base:resource:credit",
+          "value": 60
+        }
+      ]
+    }
+  ]
+}

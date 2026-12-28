@@ -1,0 +1,27 @@
+{
+  "enhancements": [
+    {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:theme_showcase"
+      },
+      "id": "base:enhancement:theme_showcase_a",
+      "name": "主题节点样本 A",
+      "description": "展示主题节点覆盖入口的占位强化。",
+      "effects": [],
+      "autoApply": false,
+      "tags": [
+        [
+          "theme",
+          "showcase"
+        ]
+      ],
+      "presentation": {
+        "default": {
+          "name": "主题节点样本 A",
+          "description": "展示主题节点覆盖入口的占位强化。"
+        }
+      }
+    }
+  ]
+}

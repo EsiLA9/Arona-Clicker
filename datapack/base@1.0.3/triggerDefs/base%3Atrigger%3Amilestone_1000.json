@@ -1,0 +1,39 @@
+{
+  "triggerDefs": [
+    {
+      "id": "base:trigger:milestone_1000",
+      "on": {
+        "kind": "tick"
+      },
+      "effects": [
+        {
+          "op": "addResource",
+          "target": "base:resource:credit",
+          "value": 100
+        },
+        {
+          "op": "addItem",
+          "target": "base:item:peroro_doll",
+          "value": 1
+        },
+        {
+          "op": "setFlag",
+          "target": "milestone_1000_reached",
+          "value": "1"
+        }
+      ],
+      "condition": {
+        "type": "AND",
+        "conditions": [
+          {
+            "target": "stat",
+            "key": "$GlobalInflowAmount base:resource:credit",
+            "comparator": ">=",
+            "value": 1000
+          }
+        ]
+      },
+      "once": true
+    }
+  ]
+}

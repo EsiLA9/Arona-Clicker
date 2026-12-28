@@ -1,0 +1,90 @@
+{
+  "stories": [
+    {
+      "id": "base:story:hoshino_bond_invite",
+      "name": "羁绊邀请",
+      "initId": "base:init:abydos",
+      "startContext": {
+        "type": "chara",
+        "characterId": "base:variant:hoshino"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "narration",
+            "text": "——星野似乎有话想说……——"
+          },
+          "presentation": {
+            "align": "center"
+          }
+        },
+        {
+          "id": "p2-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "老师，有件事想跟你说……",
+            "speaker": "base:variant:hoshino"
+          }
+        },
+        {
+          "id": "p2-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "嗯？什么事？"
+          }
+        },
+        {
+          "id": "p2-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "嗯？什么事？",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "p3-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "星野酝酿了一下情绪……"
+          }
+        },
+        {
+          "id": "p3-entry",
+          "type": "click",
+          "interaction": {
+            "kind": "entryCard",
+            "card": {
+              "request": {
+                "entryId": "base:activestory:bond_hoshino_evening",
+                "entryType": "active",
+                "owner": null,
+                "intent": "card"
+              },
+              "continuation": {
+                "returnFlags": []
+              }
+            }
+          }
+        },
+        {
+          "id": "evening-return",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "今天很开心，老师。下次再一起去吧。",
+            "speaker": "base:variant:hoshino"
+          }
+        }
+      ]
+    }
+  ]
+}

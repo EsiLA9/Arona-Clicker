@@ -1,0 +1,129 @@
+{
+  "enhancements": [
+    {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:schale_hangar"
+      },
+      "id": "base:enhancement:hangar_safety_grid",
+      "name": "机库安全网",
+      "description": "将维护、情报与战术系统接入同一套出勤安全协议。",
+      "effects": [],
+      "autoApply": false,
+      "price": [
+        {
+          "resourceId": "base:resource:credit",
+          "amount": 650
+        }
+      ],
+      "tags": [
+        [
+          "vehicle",
+          "tech"
+        ],
+        [
+          "tactical",
+          "defense"
+        ]
+      ],
+      "revealTriggers": [
+        {
+          "reveal": "existence",
+          "condition": {
+            "type": "AND",
+            "conditions": [
+              {
+                "target": "spotLevel",
+                "key": "base:spot:hangar_maintenance_bay",
+                "comparator": ">=",
+                "value": 1
+              },
+              {
+                "type": "OR",
+                "conditions": [
+                  {
+                    "type": "AND",
+                    "conditions": [
+                      {
+                        "target": "hasEnh",
+                        "key": "base:enhancement:combat_drone",
+                        "comparator": "==",
+                        "value": 1
+                      },
+                      {
+                        "target": "hasEnh",
+                        "key": "base:enhancement:intel_network",
+                        "comparator": "==",
+                        "value": 1
+                      }
+                    ]
+                  },
+                  {
+                    "type": "AND",
+                    "conditions": [
+                      {
+                        "target": "hasReadStory",
+                        "key": "base:story:schale_welcome",
+                        "comparator": "==",
+                        "value": 1
+                      },
+                      {
+                        "target": "stat",
+                        "key": "$GlobalInflowAmount base:resource:credit",
+                        "comparator": ">=",
+                        "value": 3000
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "reveal": "unlock",
+          "condition": {
+            "type": "AND",
+            "conditions": [
+              {
+                "target": "countTags",
+                "key": "tech",
+                "comparator": ">=",
+                "value": 2
+              },
+              {
+                "target": "countTags",
+                "key": "tactical",
+                "comparator": ">=",
+                "value": 1
+              },
+              {
+                "type": "OR",
+                "conditions": [
+                  {
+                    "target": "spotLevel",
+                    "key": "base:spot:hangar_command_link",
+                    "comparator": ">=",
+                    "value": 1
+                  },
+                  {
+                    "target": "hasEnh",
+                    "key": "base:enhancement:tactical_command",
+                    "comparator": "==",
+                    "value": 1
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "presentation": {
+        "default": {
+          "name": "机库安全网",
+          "description": "将维护、情报与战术系统接入同一套出勤安全协议。"
+        }
+      }
+    }
+  ]
+}

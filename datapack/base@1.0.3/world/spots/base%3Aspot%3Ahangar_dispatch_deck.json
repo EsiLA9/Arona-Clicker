@@ -1,0 +1,198 @@
+{
+  "spots": [
+    {
+      "id": "base:spot:hangar_dispatch_deck",
+      "areaId": "base:area:schale_hangar",
+      "name": "出勤调度台",
+      "description": "统筹车辆、补给与出勤路线的调度台。只有机库形成稳定周转后，调度系统才会开放。",
+      "tags": [
+        [
+          "logistics"
+        ],
+        [
+          "vehicle"
+        ],
+        [
+          "tactical"
+        ]
+      ],
+      "purchaseOptions": [
+        {
+          "id": "purchase",
+          "label": "购买",
+          "costs": [
+            {
+              "type": "resource",
+              "resourceId": "base:resource:credit",
+              "amount": {
+                "type": "const",
+                "value": 90
+              }
+            }
+          ]
+        }
+      ],
+      "levelUpgrades": [
+        {
+          "level": 2,
+          "paymentOptions": [
+            {
+              "id": "upgrade-2",
+              "label": "升级 Lv.2",
+              "costs": [
+                {
+                  "type": "resource",
+                  "resourceId": "base:resource:credit",
+                  "amount": {
+                    "type": "const",
+                    "value": 407
+                  }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "op": "setSpotLevel",
+              "target": "base:spot:hangar_dispatch_deck",
+              "value": 2
+            }
+          ]
+        },
+        {
+          "level": 3,
+          "paymentOptions": [
+            {
+              "id": "upgrade-3",
+              "label": "升级 Lv.3",
+              "costs": [
+                {
+                  "type": "resource",
+                  "resourceId": "base:resource:credit",
+                  "amount": {
+                    "type": "const",
+                    "value": 752
+                  }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "op": "setSpotLevel",
+              "target": "base:spot:hangar_dispatch_deck",
+              "value": 3
+            }
+          ]
+        }
+      ],
+      "revealTriggers": [
+        {
+          "reveal": "existence",
+          "condition": {
+            "type": "OR",
+            "conditions": [
+              {
+                "type": "AND",
+                "conditions": [
+                  {
+                    "target": "spotLevel",
+                    "key": "base:spot:hangar_supply",
+                    "comparator": ">=",
+                    "value": 2
+                  },
+                  {
+                    "target": "stat",
+                    "key": "$GlobalInflowAmount base:resource:credit",
+                    "comparator": ">=",
+                    "value": 1000
+                  }
+                ]
+              },
+              {
+                "type": "AND",
+                "conditions": [
+                  {
+                    "target": "hasEnh",
+                    "key": "base:enhancement:supply_chain",
+                    "comparator": "==",
+                    "value": 1
+                  },
+                  {
+                    "target": "hasReadStory",
+                    "key": "base:story:schale_flow_show",
+                    "comparator": "==",
+                    "value": 1
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "reveal": "name",
+          "condition": {
+            "type": "AND",
+            "conditions": [
+              {
+                "target": "hasReadStory",
+                "key": "base:story:schale_flow_show",
+                "comparator": "==",
+                "value": 1
+              },
+              {
+                "target": "countTags",
+                "key": "vehicle",
+                "comparator": ">=",
+                "value": 1
+              }
+            ]
+          }
+        },
+        {
+          "reveal": "utility",
+          "condition": {
+            "type": "OR",
+            "conditions": [
+              {
+                "target": "spotLevel",
+                "key": "base:spot:hangar_supply",
+                "comparator": ">=",
+                "value": 3
+              },
+              {
+                "target": "hasEnh",
+                "key": "base:enhancement:tactical_command",
+                "comparator": "==",
+                "value": 1
+              }
+            ]
+          }
+        }
+      ],
+      "functionalities": [
+        {
+          "id": "base:flow:base",
+          "kind": "flow",
+          "resource": "base:resource:credit",
+          "amount": 14,
+          "productionLane": "product"
+        },
+        {
+          "id": "base:spot:hangar_dispatch_deck:generic-level-linear",
+          "kind": "linearYield",
+          "resource": "base:resource:credit",
+          "amountPerLevel": 2,
+          "startLevel": 1,
+          "productionLane": "product"
+        }
+      ],
+      "presentation": {
+        "default": {
+          "name": "出勤调度台",
+          "description": "统筹车辆、补给与出勤路线的调度台。只有机库形成稳定周转后，调度系统才会开放。"
+        }
+      }
+    }
+  ]
+}

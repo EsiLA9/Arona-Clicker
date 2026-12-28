@@ -1,0 +1,444 @@
+{
+  "stories": [
+    {
+      "id": "base:story:schale_theme_lite_test",
+      "name": "夏莱主厅·主题演出压力测试",
+      "initId": "base:init:schale_office",
+      "startContext": {
+        "type": "area",
+        "areaId": "base:area:schale_main"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "narration",
+            "text": "—— 夏莱主厅 · 主题演出压力测试 ——"
+          },
+          "presentation": {
+            "align": "center"
+          }
+        },
+        {
+          "id": "p1-op1",
+          "type": "operation",
+          "action": {
+            "kind": "presentation",
+            "command": {
+              "command": "theme",
+              "value": {
+                "colorGroupId": "base:colorgroup:coral",
+                "palette": [
+                  "#ff7a59",
+                  "#ffd166",
+                  "#fff3ee"
+                ],
+                "nodes": {
+                  "primary": "#ff7a59",
+                  "accent": "#d94841",
+                  "active": "#f59e0b",
+                  "highlight": "#ffe08a"
+                },
+                "background": [
+                  {
+                    "id": "scene",
+                    "kind": "gradient",
+                    "value": "linear-gradient(135deg, #fff3ee 0%, #ffe0c7 48%, #fff7d6 100%)",
+                    "opacity": 1,
+                    "position": "center",
+                    "size": "cover",
+                    "attachment": "fixed"
+                  },
+                  {
+                    "id": "theme-test-glow",
+                    "kind": "gradient",
+                    "value": "radial-gradient(circle at 82% 20%, #ffffff 0%, transparent 42%)",
+                    "opacity": 0.9,
+                    "position": "center",
+                    "size": "cover",
+                    "attachment": "fixed"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "p1-op2",
+          "type": "operation",
+          "action": {
+            "kind": "overlay",
+            "command": {
+              "command": "show",
+              "id": "theme-test:banner",
+              "x": 0.5,
+              "y": 0.12,
+              "align": "center",
+              "content": {
+                "kind": "text",
+                "text": "THEME LITE / OPEN",
+                "style": {
+                  "font": "mono",
+                  "fontSize": "13px",
+                  "color": "#8a3b12",
+                  "backgroundColor": "#fff1df"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "p2-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "老师，欢迎来到主题演出压力测试。当前先覆盖夏莱主厅的全屏背景、聊天气泡和状态色。",
+            "speaker": "base:variant:arona"
+          }
+        },
+        {
+          "id": "p2-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "开始测试。"
+          }
+        },
+        {
+          "id": "p2-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "开始测试。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "p3-body",
+          "type": "talklet",
+          "content": {
+            "kind": "narration",
+            "text": "场景一：基础覆盖。主题临时层应高于主厅默认主题。"
+          },
+          "presentation": {
+            "align": "left"
+          }
+        },
+        {
+          "id": "p4-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "这一页会再次写入同一个剧情主题槽，检查重复设定是否完整重写，而不是偷偷叠加旧值。",
+            "speaker": "base:variant:arona"
+          }
+        },
+        {
+          "id": "p4-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "继续。"
+          }
+        },
+        {
+          "id": "p4-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "presentation",
+            "command": {
+              "command": "theme",
+              "value": {
+                "colorGroupId": "base:colorgroup:momotalk-pink",
+                "tokens": {
+                  "primary": "#db2777",
+                  "bg": "#fff1f7",
+                  "playerBubble": "#9d174d"
+                },
+                "nodes": {
+                  "active": "#be185d"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "p4-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "继续。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "p5-work",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "场景二：多击页面。用于观察主题覆盖期间的进度条、按钮 active 与禁用态。",
+            "press": {
+              "base": 3,
+              "rand": 2
+            }
+          }
+        },
+        {
+          "id": "p5-confirm-click",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "场景二：多击页面。用于观察主题覆盖期间的进度条、按钮 active 与禁用态。"
+          }
+        },
+        {
+          "id": "p6-body",
+          "type": "talklet",
+          "content": {
+            "kind": "narration",
+            "text": "隐藏的配置页也完成了。它只推进演出，不应该改变跳转链和主题 Owner。"
+          },
+          "presentation": {
+            "align": "center"
+          }
+        },
+        {
+          "id": "p6-op1",
+          "type": "operation",
+          "action": {
+            "kind": "overlay",
+            "command": {
+              "command": "show",
+              "id": "theme-test:hidden",
+              "x": 0.18,
+              "y": 0.76,
+              "align": "left",
+              "content": {
+                "kind": "text",
+                "text": "hidden talklet counted",
+                "style": {
+                  "background": false,
+                  "color": "#9d174d",
+                  "font": "mono",
+                  "fontSize": "11px"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "p7-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "现在测试范围裁定：你想把临时主题送进哪条演出分支？",
+            "speaker": "base:npc:teacher"
+          }
+        },
+        {
+          "id": "p7-choice",
+          "type": "click",
+          "interaction": {
+            "kind": "choice",
+            "options": [
+              {
+                "id": "option1",
+                "text": "插入一段短演出，之后回到主线",
+                "marks": [
+                  "schale-theme-lite-p7-option1"
+                ]
+              },
+              {
+                "id": "option2",
+                "text": "直接切换到收束分支",
+                "marks": [
+                  "schale-theme-lite-p7-option2"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "p7-option1-op",
+          "type": "operation",
+          "requiresFlag": "schale-theme-lite-p7-option1",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "setFlag",
+                "flagId": "theme_test_route",
+                "value": "insert"
+              }
+            ]
+          }
+        },
+        {
+          "id": "p7-option2-op",
+          "type": "operation",
+          "requiresFlag": "schale-theme-lite-p7-option2",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "setFlag",
+                "flagId": "theme_test_route",
+                "value": "goto"
+              }
+            ]
+          }
+        },
+        {
+          "id": "p7-option1-transfer",
+          "type": "transfer",
+          "requiresFlag": "schale-theme-lite-p7-option1",
+          "transfer": {
+            "mode": "insert",
+            "storyId": "base:story:schale_theme_lite_insert"
+          }
+        },
+        {
+          "id": "p7-option2-transfer",
+          "type": "transfer",
+          "requiresFlag": "schale-theme-lite-p7-option2",
+          "transfer": {
+            "mode": "goto",
+            "storyId": "base:story:schale_theme_lite_finish"
+          }
+        },
+        {
+          "id": "p8-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "插入返回或 goto 转移都不应重置主题计时；回到这里后我们继续验证剩余层的恢复。",
+            "speaker": "base:variant:arona"
+          }
+        },
+        {
+          "id": "p8-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "我记下了。"
+          }
+        },
+        {
+          "id": "p8-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "presentation",
+            "command": {
+              "command": "theme",
+              "value": {
+                "colorGroupId": "base:colorgroup:sky",
+                "background": [
+                  {
+                    "id": "scene",
+                    "kind": "gradient",
+                    "value": "linear-gradient(135deg, #e0f2fe, #dbeafe)",
+                    "opacity": 1,
+                    "position": "center",
+                    "size": "cover",
+                    "attachment": "fixed"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "p8-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "我记下了。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "p9-body",
+          "type": "talklet",
+          "content": {
+            "kind": "narration",
+            "text": "场景三：覆盖层撤回后的恢复。主厅默认主题、区域主题与仍有效的演出层应重新解析。"
+          },
+          "presentation": {
+            "align": "center"
+          }
+        },
+        {
+          "id": "p10-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "最后清理演出专用文本。主题结果应该只剩夏莱主厅自己的声明，不写入玩家主题槽。",
+            "speaker": "base:variant:arona"
+          }
+        },
+        {
+          "id": "p10-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "测试完成。"
+          }
+        },
+        {
+          "id": "p10-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "overlay",
+            "command": {
+              "command": "clearId",
+              "id": "theme-test:banner"
+            }
+          }
+        },
+        {
+          "id": "p10-button-effect-2",
+          "type": "operation",
+          "action": {
+            "kind": "overlay",
+            "command": {
+              "command": "clearId",
+              "id": "theme-test:hidden"
+            }
+          }
+        },
+        {
+          "id": "p10-button-effect-3",
+          "type": "operation",
+          "action": {
+            "kind": "overlay",
+            "command": {
+              "command": "clearAllTexts"
+            }
+          }
+        },
+        {
+          "id": "p10-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "测试完成。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        }
+      ]
+    }
+  ]
+}

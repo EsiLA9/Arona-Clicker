@@ -1,3 +1,4 @@
+import { entityFilePath } from '../../src/data-services/datapack/entity-file-layout';
 // @vitest-environment happy-dom
 import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
 import { expect, it, vi } from 'vitest';
@@ -23,7 +24,7 @@ it('reports candidate resume failure without reloading the old runtime', async (
   await configured.persistence;
   const copy = await game.openPackWorkingCopy(edit.id);
   const spot = workingDefinitionFiles(copy, ['spots']).flatMap(file=>file.rows)[0];
-  changeWorkingDefinitions(game.workingCopies, edit.id, copy.revision, [{ kind: 'field', path: 'spots/spots.json', table: 'spots',
+  changeWorkingDefinitions(game.workingCopies, edit.id, copy.revision, [{ kind: 'field', path: entityFilePath('spots',spot.id), table: 'spots',
     id: spot.id, field: 'name', raw: 'candidate', asText: true }]);
   const oldRegistry = game.registry;
   const oldState = game.state;
@@ -68,7 +69,7 @@ it('pins both enabled packs before saving and boots the last whole combination a
     const spot = workingDefinitionFiles(baseCopy, ['spots']).flatMap(file=>file.rows)[0];
     const gameplaySpot = workingDefinitionFiles(gameplayCopy, ['spots']).flatMap(file=>file.rows)[0];
     const changeSpot = (recordId: string, spotId: string, name: string) => changeWorkingDefinitions(game.workingCopies, recordId,
-      game.workingCopies.get(recordId)!.revision, [{ kind: 'field', table: 'spots', path: 'spots/spots.json',
+      game.workingCopies.get(recordId)!.revision, [{ kind: 'field', table: 'spots', path: entityFilePath('spots',spotId),
         id: spotId, field: 'name', raw: JSON.stringify(name) }]);
     const frozen = changeSpot(baseEdit.id, spot.id, '本次固定的版本');
     const gameplayRevision = changeSpot(gameplayEdit.id, gameplaySpot.id, '本次组合的依赖包');
@@ -147,11 +148,12 @@ it('leaves an unselected working draft available without opening a save or adopt
     loadDefaultDatapack(game);
     const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
     const edit = library.createEditingPack(base.id, undefined, 'dev').pack;
-    await game.openPackWorkingCopy(edit.id);
+    const opened = await game.openPackWorkingCopy(edit.id);
+    const spotPath = workingDefinitionFiles(opened,['spots'])[0].path;
     controller.editor.openWorldBrowser(true);
     store.saveWorkingCopy.mockClear();
     store.saveWorkingCopy.mockRejectedValue(new Error('存储暂不可用'));
-    const latest = game.workingCopies.edit(edit.id, 'spots/spots.json', '{');
+    const latest = game.workingCopies.edit(edit.id, spotPath, '{');
     const adopt = vi.spyOn(game, 'applyWorkspaceConfiguration');
     controller.closeEditorWorkspace();
     expect(controller.editor.workbench.isOpen).toBe(true);

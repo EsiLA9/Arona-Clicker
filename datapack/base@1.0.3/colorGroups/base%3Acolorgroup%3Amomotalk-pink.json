@@ -1,0 +1,22 @@
+{
+  "colorGroups": [
+    {
+      "id": "base:colorgroup:momotalk-pink",
+      "name": "Momotalk 粉",
+      "compositionType": "solid",
+      "slots": [
+        {
+          "role": "primary",
+          "color": "#ec4899"
+        }
+      ],
+      "description": "聊天软件的主题色。完成欢迎剧情（flag）后解锁。",
+      "unlock": {
+        "target": "flag",
+        "key": "momotalk_pink_unlocked",
+        "comparator": ">=",
+        "value": 1
+      }
+    }
+  ]
+}

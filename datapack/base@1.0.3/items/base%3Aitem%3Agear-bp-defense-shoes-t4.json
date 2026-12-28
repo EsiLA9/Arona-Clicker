@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "id": "base:item:gear-bp-defense-shoes-t4",
+      "name": "防御装备·护甲靴 图纸 T4",
+      "description": "防御装备·护甲靴 的第 4 阶图纸，用于装配或升级该装备。",
+      "maxStack": 999,
+      "rarity": "rare",
+      "type": "material"
+    }
+  ]
+}

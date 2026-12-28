@@ -1,0 +1,75 @@
+{
+  "stories": [
+    {
+      "id": "base:story:shiroko_rooftop_invite",
+      "name": "白子 · 天台的约定（好感对话）",
+      "initId": "base:init:schale_office",
+      "startContext": {
+        "type": "chara",
+        "characterId": "base:variant:shiroko"
+      },
+      "nodes": [
+        {
+          "id": "invitation",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "speaker": "base:variant:shiroko",
+            "text": "老师，今天想换个地方。请到夏莱天台来，到了以后，在当地的故事入口找「白子 · 天台上的约定」。我会在那里等你。"
+          }
+        },
+        {
+          "id": "kizuna",
+          "type": "click",
+          "interaction": {
+            "kind": "entryCard",
+            "card": {
+              "request": {
+                "entryId": "base:activestory:shiroko_rooftop",
+                "entryType": "active",
+                "owner": null,
+                "intent": "card"
+              },
+              "continuation": {
+                "areaId": "base:area:schale_rooftop",
+                "returnFlags": [
+                  "shiroko-rooftop-photo",
+                  "shiroko-rooftop-route"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "return-photo",
+          "type": "talklet",
+          "requiresFlag": "shiroko-rooftop-photo",
+          "content": {
+            "kind": "talk",
+            "speaker": "base:variant:shiroko",
+            "text": "老师，天台的合照已经存好了。下次想拍一张骑行结束后的。"
+          }
+        },
+        {
+          "id": "return-route",
+          "type": "talklet",
+          "requiresFlag": "shiroko-rooftop-route",
+          "content": {
+            "kind": "talk",
+            "speaker": "base:variant:shiroko",
+            "text": "老师，一起记下的骑行路线已经收好了。下次就沿着它出发。"
+          }
+        },
+        {
+          "id": "end",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "speaker": "base:variant:shiroko",
+            "text": "今天的约定完成了。谢谢老师，愿意专程来见我。"
+          }
+        }
+      ]
+    }
+  ]
+}

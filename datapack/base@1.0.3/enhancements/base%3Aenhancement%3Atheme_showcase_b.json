@@ -1,0 +1,27 @@
+{
+  "enhancements": [
+    {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:theme_showcase"
+      },
+      "id": "base:enhancement:theme_showcase_b",
+      "name": "主题节点样本 B",
+      "description": "展示作用域继承入口的占位强化。",
+      "effects": [],
+      "autoApply": false,
+      "tags": [
+        [
+          "theme",
+          "showcase"
+        ]
+      ],
+      "presentation": {
+        "default": {
+          "name": "主题节点样本 B",
+          "description": "展示作用域继承入口的占位强化。"
+        }
+      }
+    }
+  ]
+}

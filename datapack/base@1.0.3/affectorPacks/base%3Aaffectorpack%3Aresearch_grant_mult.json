@@ -1,0 +1,26 @@
+{
+  "affectorPacks": [
+    {
+      "id": "base:affectorpack:research_grant_mult",
+      "entries": [
+        {
+          "id": "base:affector:research_grant_mult",
+          "effects": [],
+          "zoneModifiers": [
+            {
+              "target": {
+                "kind": "entity",
+                "ref": {
+                  "kind": "spot",
+                  "id": "*"
+                }
+              },
+              "category": "mul",
+              "value": 1.4
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

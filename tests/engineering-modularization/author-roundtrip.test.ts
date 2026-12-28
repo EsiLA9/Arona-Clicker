@@ -94,7 +94,7 @@ it('0603 publishes pinned r2 and r3 ZIPs with the same type volumes, and reimpor
     const old = runtime.createEditingPack('volumes@1','preview');
     expect(old.ok).toBe(true);
     const legacy = await runtime.openPackWorkingCopy(old.packRecordId!);
-    expect(legacy.baseline.map(file=>file.path)).toContain('items/items.json');
+    expect(legacy.baseline.map(file=>file.path)).toContain('items/volumes%3Aitem%3Aticket.json');
     expect(await store.readAuthorPack(old.packRecordId!)).toBeUndefined();
     await library.persist();
     const created = await runtime.createAuthorEditingPack('volumes@1','2');
@@ -102,7 +102,7 @@ it('0603 publishes pinned r2 and r3 ZIPs with the same type volumes, and reimpor
     const id = created.packRecordId!;
     const r0 = await runtime.openAuthoringWorkingView(id);
     const copy = runtime.workingCopies;
-    const path = 'items/items.json';
+    const path = 'items/volumes%3Aitem%3Aticket.json';
     const r1 = copy.writeFrom(r0,[{path:'notes/private.md',create:true,text:'draft note'}]);
     await copy.flush(r1);
     const edit = (current:typeof r0, description:string) => copy.writeFrom(current,

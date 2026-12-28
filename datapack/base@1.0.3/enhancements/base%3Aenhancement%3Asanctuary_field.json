@@ -1,0 +1,35 @@
+{
+  "enhancements": [
+    {
+      "attachment": {
+        "kind": "area",
+        "areaId": "base:area:schale_rooftop"
+      },
+      "id": "base:enhancement:sanctuary_field",
+      "name": "庇护所协议",
+      "description": "全局产出 ×1.5（庇护所加成）。",
+      "effects": [],
+      "autoApply": false,
+      "price": [
+        {
+          "resourceId": "base:resource:credit",
+          "amount": 280
+        }
+      ],
+      "tags": [
+        [
+          "core"
+        ]
+      ],
+      "affectorPackIds": [
+        "base:affectorpack:sanctuary_field_mult"
+      ],
+      "presentation": {
+        "default": {
+          "name": "庇护所协议",
+          "description": "全局产出 ×1.5（庇护所加成）。"
+        }
+      }
+    }
+  ]
+}

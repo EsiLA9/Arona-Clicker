@@ -1,0 +1,30 @@
+{
+  "passiveStories": [
+    {
+      "id": "base:passivestory:shiroko_drink_invite",
+      "storyId": "base:story:shiroko_drink_invite",
+      "triggerCondition": {
+        "type": "AND",
+        "conditions": []
+      },
+      "availableInits": [
+        "base:init:schale_office"
+      ],
+      "replayable": true,
+      "catalog": {
+        "category": "side",
+        "part": "part_4",
+        "order": 0
+      },
+      "owner": "base:variant:shiroko",
+      "activation": {
+        "kind": "affection",
+        "when": {
+          "kind": "level",
+          "level": 1
+        }
+      },
+      "interruptible": true
+    }
+  ]
+}

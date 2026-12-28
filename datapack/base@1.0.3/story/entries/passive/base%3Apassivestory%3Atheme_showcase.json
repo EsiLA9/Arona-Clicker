@@ -1,0 +1,27 @@
+{
+  "passiveStories": [
+    {
+      "id": "base:passivestory:theme_showcase",
+      "storyId": "base:story:schale_tea",
+      "triggerCondition": {
+        "type": "AND",
+        "conditions": []
+      },
+      "availableInits": [
+        "base:init:theme_showcase"
+      ],
+      "tags": [
+        [
+          "theme",
+          "showcase"
+        ]
+      ],
+      "activation": {
+        "kind": "random",
+        "weight": 1,
+        "repeatable": true
+      },
+      "interruptible": true
+    }
+  ]
+}

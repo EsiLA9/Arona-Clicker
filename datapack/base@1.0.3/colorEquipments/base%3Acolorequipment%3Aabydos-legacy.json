@@ -1,0 +1,41 @@
+{
+  "colorEquipments": [
+    {
+      "id": "base:colorequipment:abydos-legacy",
+      "name": "阿比多斯传承",
+      "colorGroupId": "base:colorgroup:abydos-duotone",
+      "description": "阿比多斯学园的古老传承，穿戴期间每帧信用点 +3。",
+      "unlock": {
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions hoshino",
+        "comparator": ">=",
+        "value": 2
+      },
+      "category": "epic",
+      "whileEquipped": [
+        {
+          "grantKey": "credit-income",
+          "rule": {
+            "id": "base:affectorpack:wearable-abydos-legacy",
+            "entries": [
+              {
+                "id": "credit-income",
+                "effects": [],
+                "flows": [
+                  {
+                    "target": {
+                      "kind": "root"
+                    },
+                    "lane": "extra",
+                    "resource": "base:resource:credit",
+                    "value": 3
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

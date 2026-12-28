@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "id": "base:item:federal_order",
+      "name": "联邦委托书",
+      "description": "来自联邦学生会的正式委托文件，完成委托可获得丰富回报。",
+      "maxStack": 5,
+      "rarity": "rare",
+      "type": "key"
+    }
+  ]
+}

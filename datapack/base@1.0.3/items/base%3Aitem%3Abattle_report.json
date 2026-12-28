@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "id": "base:item:battle_report",
+      "name": "战斗数据报告",
+      "description": "记录了战术编队作战表现的数据报告，SRT和瓦尔基里都在收集。",
+      "maxStack": 50,
+      "rarity": "common",
+      "type": "material"
+    }
+  ]
+}

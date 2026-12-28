@@ -1,0 +1,34 @@
+{
+  "colorGroups": [
+    {
+      "id": "base:colorgroup:mika-pie",
+      "name": "未花·饼图",
+      "compositionType": "pie",
+      "slots": [
+        {
+          "role": "primary",
+          "color": "#f59e0b"
+        },
+        {
+          "role": "secondary",
+          "color": "#ff5d8f"
+        },
+        {
+          "role": "accent",
+          "color": "#8b5cf6"
+        },
+        {
+          "role": "highlight",
+          "color": "#10b981"
+        }
+      ],
+      "description": "未花的多彩扇形分区。",
+      "unlock": {
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions mika",
+        "comparator": ">=",
+        "value": 1
+      }
+    }
+  ]
+}

@@ -92,6 +92,7 @@ export interface PackCatalogRecord {
     readonly dependencies: readonly string[];
   };
   readonly datapack: Datapack;
+  readonly images?: readonly {path:string;url:string}[];
 }
 
   export interface PackCatalogDependencyHint {

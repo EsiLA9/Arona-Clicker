@@ -1,0 +1,22 @@
+{
+  "colorGroups": [
+    {
+      "id": "base:colorgroup:rose",
+      "name": "玫瑰",
+      "compositionType": "solid",
+      "slots": [
+        {
+          "role": "primary",
+          "color": "#ff5d8f"
+        }
+      ],
+      "description": "获得白子后解锁。",
+      "unlock": {
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions shiroko",
+        "comparator": ">=",
+        "value": 1
+      }
+    }
+  ]
+}

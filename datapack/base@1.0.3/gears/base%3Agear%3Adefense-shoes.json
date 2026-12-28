@@ -1,0 +1,262 @@
+{
+  "gears": [
+    {
+      "id": "base:gear:defense-shoes",
+      "name": "防御装备·护甲靴",
+      "slot": "defense",
+      "tiers": [
+        {
+          "tier": 1,
+          "levelCap": 10,
+          "expPerLevel": 100,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-defense-shoes-t1",
+              "amount": 1
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 90
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 9
+            }
+          ]
+        },
+        {
+          "tier": 2,
+          "levelCap": 20,
+          "expPerLevel": 200,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-defense-shoes-t2",
+              "amount": 2
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 180
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 18
+            }
+          ]
+        },
+        {
+          "tier": 3,
+          "levelCap": 30,
+          "expPerLevel": 300,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-defense-shoes-t3",
+              "amount": 3
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 270
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 27
+            }
+          ]
+        },
+        {
+          "tier": 4,
+          "levelCap": 40,
+          "expPerLevel": 400,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-defense-shoes-t4",
+              "amount": 4
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 360
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 36
+            }
+          ]
+        },
+        {
+          "tier": 5,
+          "levelCap": 50,
+          "expPerLevel": 500,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-defense-shoes-t5",
+              "amount": 5
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 450
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 45
+            }
+          ]
+        },
+        {
+          "tier": 6,
+          "levelCap": 60,
+          "expPerLevel": 600,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-defense-shoes-t6",
+              "amount": 6
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 540
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 54
+            }
+          ]
+        },
+        {
+          "tier": 7,
+          "levelCap": 70,
+          "expPerLevel": 700,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-defense-shoes-t7",
+              "amount": 7
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 630
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 63
+            }
+          ]
+        },
+        {
+          "tier": 8,
+          "levelCap": 80,
+          "expPerLevel": 800,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-defense-shoes-t8",
+              "amount": 8
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 720
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 72
+            }
+          ]
+        },
+        {
+          "tier": 9,
+          "levelCap": 90,
+          "expPerLevel": 900,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-defense-shoes-t9",
+              "amount": 9
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 810
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 81
+            }
+          ]
+        },
+        {
+          "tier": 10,
+          "levelCap": 100,
+          "expPerLevel": 1000,
+          "upgradeCost": [
+            {
+              "itemId": "base:item:gear-bp-defense-shoes-t10",
+              "amount": 10
+            }
+          ],
+          "baseEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 900
+            }
+          ],
+          "perLevelEffects": [
+            {
+              "op": "addResource",
+              "target": "base:resource:credit",
+              "value": 90
+            }
+          ]
+        }
+      ],
+      "description": "带护甲片的战术靴，提升战场生存能力。"
+    }
+  ]
+}

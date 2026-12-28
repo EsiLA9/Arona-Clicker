@@ -1,0 +1,156 @@
+{
+  "stories": [
+    {
+      "id": "base:story:millennium_welcome",
+      "name": "数据与新生",
+      "initId": "base:init:millennium",
+      "startContext": {
+        "type": "area",
+        "areaId": "base:area:millennium_lab"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "narration",
+            "text": "—— 千禧年学院 · 研究楼 ——"
+          },
+          "presentation": {
+            "align": "center"
+          }
+        },
+        {
+          "id": "p2-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "老师，欢迎来到千禧年学院。我是财务担当早濑优香，这边是研究楼的数据分析站。",
+            "speaker": "base:variant:yuuka"
+          }
+        },
+        {
+          "id": "p2-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "效率很高，不愧是千禧年。"
+          }
+        },
+        {
+          "id": "p2-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "效率很高，不愧是千禧年。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "p3-body",
+          "type": "talklet",
+          "content": {
+            "kind": "narration",
+            "text": "* 优香翻开预算表，投影屏上跳出一串数据。*"
+          },
+          "presentation": {
+            "align": "left"
+          }
+        },
+        {
+          "id": "p4-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "根据优香前辈的预算表，实验室的信用点产出效率还有 12% 的优化空间。",
+            "speaker": "base:npc:noa"
+          }
+        },
+        {
+          "id": "p4-choice",
+          "type": "click",
+          "interaction": {
+            "kind": "choice",
+            "options": [
+              {
+                "id": "option1",
+                "text": "让优香负责财务优化",
+                "marks": [
+                  "millennium-welcome-p4-option1"
+                ]
+              },
+              {
+                "id": "option2",
+                "text": "去游戏开发部看看",
+                "marks": [
+                  "millennium-welcome-p4-option2"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "p4-option1-op",
+          "type": "operation",
+          "requiresFlag": "millennium-welcome-p4-option1",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "setFlag",
+                "flagId": "millennium_choice",
+                "value": "yuuka"
+              }
+            ]
+          }
+        },
+        {
+          "id": "p4-option2-op",
+          "type": "operation",
+          "requiresFlag": "millennium-welcome-p4-option2",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "setFlag",
+                "flagId": "millennium_choice",
+                "value": "game"
+              }
+            ]
+          }
+        },
+        {
+          "id": "p5-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "老师老师！我们的游戏马上就要完成了！啊，不过在这之前得先把信用点赚够……",
+            "speaker": "base:npc:momoi"
+          }
+        },
+        {
+          "id": "p5-op1",
+          "type": "operation",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "addResource",
+                "resourceId": "base:resource:credit",
+                "amount": 12
+              },
+              {
+                "op": "addItem",
+                "itemId": "base:item:data_chip",
+                "amount": 2
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

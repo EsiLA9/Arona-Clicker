@@ -1,0 +1,22 @@
+{
+  "colorGroups": [
+    {
+      "id": "base:colorgroup:schale-solid",
+      "name": "夏莱蓝",
+      "compositionType": "solid",
+      "slots": [
+        {
+          "role": "primary",
+          "color": "#3b9eff"
+        }
+      ],
+      "description": "什亭之匣的标准配色。获得阿罗娜后解锁。",
+      "unlock": {
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions arona",
+        "comparator": ">=",
+        "value": 1
+      }
+    }
+  ]
+}

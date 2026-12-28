@@ -1,0 +1,9 @@
+{
+  "pics": [
+    {
+      "id": "base:sticker(pic):hoshino_selfie",
+      "src": "zip:images/Hoshino.png",
+      "label": "星野自拍"
+    }
+  ]
+}

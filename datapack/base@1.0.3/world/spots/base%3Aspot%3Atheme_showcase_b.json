@@ -1,0 +1,55 @@
+{
+  "spots": [
+    {
+      "id": "base:spot:theme_showcase_b",
+      "areaId": "base:area:theme_showcase",
+      "name": "气泡、状态与商店样本",
+      "description": "展示聊天气泡、状态色、对比度派生效果，以及可直接验收的 Spot 商店入口。",
+      "tags": [
+        [
+          "theme",
+          "showcase"
+        ],
+        [
+          "display"
+        ]
+      ],
+      "purchaseOptions": [
+        {
+          "id": "purchase",
+          "label": "购买",
+          "costs": [
+            {
+              "type": "resource",
+              "resourceId": "base:resource:credit",
+              "amount": {
+                "type": "const",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ],
+      "functionalities": [
+        {
+          "id": "base:flow:showcase",
+          "kind": "flow",
+          "resource": "base:resource:credit",
+          "amount": 1,
+          "productionLane": "product"
+        },
+        {
+          "id": "base:funclet:theme_showcase_shop",
+          "kind": "shop",
+          "shopId": "base:shop:abydos-cafe"
+        }
+      ],
+      "presentation": {
+        "default": {
+          "name": "气泡、状态与商店样本",
+          "description": "展示聊天气泡、状态色、对比度派生效果，以及可直接验收的 Spot 商店入口。"
+        }
+      }
+    }
+  ]
+}

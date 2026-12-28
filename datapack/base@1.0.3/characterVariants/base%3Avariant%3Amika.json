@@ -1,0 +1,38 @@
+{
+  "characterVariants": [
+    {
+      "id": "base:variant:mika",
+      "proto": "mika",
+      "name": "未花",
+      "displayName": "聖園未花",
+      "school": "崔妮蒂",
+      "rarity": "super_rare",
+      "description": "崔妮蒂茶会领袖，天真烂漫但行事偏激的公主。",
+      "isDefault": true,
+      "curve": "base:cultivatecurve:standard",
+      "colorGroupId": "base:colorgroup:mika-pie",
+      "progression": {
+        "gearSlots": [
+          {
+            "slot": "attack",
+            "gear": "base:gear:attack-hat"
+          },
+          {
+            "slot": "defense",
+            "gear": "base:gear:defense-vest"
+          },
+          {
+            "slot": "special",
+            "gear": "base:gear:special-badge"
+          }
+        ]
+      },
+      "presentation": {
+        "default": {
+          "name": "聖園未花",
+          "description": "崔妮蒂茶会领袖，天真烂漫但行事偏激的公主。"
+        }
+      }
+    }
+  ]
+}

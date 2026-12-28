@@ -220,14 +220,14 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original bytes and keeps 
           await set('[data-device-price]','5');
           await set('[data-device-upgrade]','2');
           (await find('[data-modal-action="preview-device-preset"]')).click();
-          const preview=await find('[data-device-preview-result]',node=>node?.textContent.includes('world/spots/audit_ticket_press.json'));
+          const preview=await find('[data-device-preview-result]',node=>node?.textContent.includes('world/spots/base%3Aspot%3Aaudit_ticket_press.json'));
           check(preview.textContent.includes(bonus.resourceId)&&preview.textContent.includes(fee.resourceId),'preview omitted custom references');
           (await find('[data-modal-action="commit-working-init"]',node=>node&&!node.disabled)).click();
           const head=await wait(async()=>{
             const saved=await db.readAuthorPack(id);
             return saved.head>snapshot.root.head&&saved.head;
           },'device did not persist');
-          const file=await db.readAuthorFile(id,'world/spots/audit_ticket_press.json',head);
+          const file=await db.readAuthorFile(id,'world/spots/base%3Aspot%3Aaudit_ticket_press.json',head);
           const spot=JSON.parse(await file.bytes.text()).spots[0];
           check(spot.functionalities[0].resource===bonus.resourceId && spot.functionalities[0].amountPerLevel===3
             && spot.purchaseOptions[0].costs[0].resourceId===fee.resourceId && spot.purchaseOptions[0].costs[0].amount.value===5

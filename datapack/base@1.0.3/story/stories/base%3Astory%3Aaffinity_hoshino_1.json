@@ -1,0 +1,47 @@
+{
+  "stories": [
+    {
+      "id": "base:story:affinity_hoshino_1",
+      "name": "好感台阶 · 星野：午后的便当",
+      "initId": "base:init:abydos",
+      "startContext": {
+        "type": "chara",
+        "characterId": "base:variant:hoshino"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "……队长，便当还合口味吗？",
+            "speaker": "base:variant:hoshino"
+          }
+        },
+        {
+          "id": "p2-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "呵呵，那就好。下次……也一起吃吧。",
+            "speaker": "base:variant:hoshino"
+          }
+        },
+        {
+          "id": "p2-op1",
+          "type": "operation",
+          "action": {
+            "kind": "state",
+            "effects": [
+              {
+                "op": "addAffectionExp",
+                "variantId": "base:variant:hoshino",
+                "amount": 50
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

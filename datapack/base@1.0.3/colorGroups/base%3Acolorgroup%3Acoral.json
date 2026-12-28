@@ -1,0 +1,32 @@
+{
+  "colorGroups": [
+    {
+      "id": "base:colorgroup:coral",
+      "name": "珊瑚",
+      "compositionType": "solid",
+      "slots": [
+        {
+          "role": "primary",
+          "color": "#ff7a59"
+        }
+      ],
+      "description": "完成欢迎剧情（flag）后解锁（全量自定义覆盖示例）。",
+      "theme": {
+        "primary": "#ff7a59",
+        "bg": "#fff3ee",
+        "bgAlt": "#ffe6dc",
+        "text": "#3a1f17",
+        "textDim": "#8a6a5c",
+        "border": "#ffd0c0",
+        "accent": "#ff9e80",
+        "panel": "#fff7f2"
+      },
+      "unlock": {
+        "target": "flag",
+        "key": "momotalk_pink_unlocked",
+        "comparator": ">=",
+        "value": 1
+      }
+    }
+  ]
+}

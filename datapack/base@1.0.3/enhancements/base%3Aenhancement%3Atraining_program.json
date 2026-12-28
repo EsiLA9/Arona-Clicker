@@ -1,0 +1,32 @@
+{
+  "enhancements": [
+    {
+      "attachment": {
+        "kind": "spot",
+        "spotId": "base:spot:tactical_desk"
+      },
+      "id": "base:enhancement:training_program",
+      "name": "训练计划",
+      "description": "人员效率提升。",
+      "effects": [],
+      "autoApply": false,
+      "price": [
+        {
+          "resourceId": "base:resource:credit",
+          "amount": 120
+        }
+      ],
+      "tags": [
+        [
+          "core"
+        ]
+      ],
+      "presentation": {
+        "default": {
+          "name": "训练计划",
+          "description": "人员效率提升。"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "activeStories": [
+    {
+      "id": "base:activestory:schale_theme_lite_test",
+      "storyId": "base:story:schale_theme_lite_test",
+      "triggerCondition": {
+        "type": "AND",
+        "conditions": []
+      },
+      "availableInits": [
+        "base:init:schale_office"
+      ],
+      "replayable": true,
+      "catalog": {
+        "category": "main",
+        "part": "part_1",
+        "chapter": "ch_2",
+        "order": 1
+      },
+      "activation": {
+        "kind": "active",
+        "fallback": {
+          "kind": "current-area"
+        }
+      }
+    }
+  ]
+}

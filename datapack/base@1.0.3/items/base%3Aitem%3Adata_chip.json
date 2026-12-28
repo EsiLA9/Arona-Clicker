@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "id": "base:item:data_chip",
+      "name": "千禧年数据芯片",
+      "description": "存储着海量研究数据的高密度芯片，千禧年学院的特产。",
+      "maxStack": 30,
+      "rarity": "rare",
+      "type": "material"
+    }
+  ]
+}

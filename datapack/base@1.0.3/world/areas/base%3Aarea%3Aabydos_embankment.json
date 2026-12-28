@@ -1,0 +1,27 @@
+{
+  "areas": [
+    {
+      "id": "base:area:abydos_embankment",
+      "initId": "base:init:abydos",
+      "name": "阿比多斯堤防",
+      "description": "旧校舍旁的堤防。午后的海风很轻，适合坐下来聊聊。",
+      "defaultSpots": [],
+      "adjacentAreaIds": [
+        "base:area:abydos_campus"
+      ],
+      "theme": {
+        "colorGroupId": "base:colorgroup:abydos-sand"
+      },
+      "presentation": {
+        "default": {
+          "name": "阿比多斯堤防",
+          "description": "旧校舍旁的堤防。午后的海风很轻，适合坐下来聊聊。",
+          "theme": {
+            "colorGroupId": "base:colorgroup:abydos-sand"
+          }
+        }
+      },
+      "navigationMapId": "base:area-map:abydos"
+    }
+  ]
+}

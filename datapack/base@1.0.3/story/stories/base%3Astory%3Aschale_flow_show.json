@@ -1,0 +1,568 @@
+{
+  "stories": [
+    {
+      "id": "base:story:schale_flow_show",
+      "name": "流剧场预演",
+      "initId": "base:init:schale_office",
+      "startContext": {
+        "type": "area",
+        "areaId": "base:area:schale_main"
+      },
+      "nodes": [
+        {
+          "id": "p1-body",
+          "type": "talklet",
+          "content": {
+            "kind": "narration",
+            "text": "—— 夏莱 · 流剧场 ——"
+          },
+          "presentation": {
+            "align": "center"
+          }
+        },
+        {
+          "id": "p1-op1",
+          "type": "operation",
+          "action": {
+            "kind": "overlay",
+            "command": {
+              "command": "show",
+              "id": "perf:title",
+              "x": 0.5,
+              "y": 0.88,
+              "align": "center",
+              "content": {
+                "kind": "text",
+                "text": "夏莱 · 流剧场预演"
+              }
+            }
+          }
+        },
+        {
+          "id": "p2-body",
+          "type": "talklet",
+          "content": {
+            "kind": "narration",
+            "text": "舞台灯光亮起，演出文本浮现在聊天窗格上。"
+          },
+          "presentation": {
+            "align": "left"
+          }
+        },
+        {
+          "id": "p3-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "老师，这是「可定位的演出专用文本」。每个都带临时 id，可以单独擦除。",
+            "speaker": "base:variant:arona"
+          }
+        },
+        {
+          "id": "p3-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "我看到了，位置很精准。"
+          }
+        },
+        {
+          "id": "p3-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "overlay",
+            "command": {
+              "command": "show",
+              "id": "perf:cast",
+              "x": 0.12,
+              "y": 0.7,
+              "align": "left",
+              "content": {
+                "kind": "text",
+                "text": "—— 出演：阿罗娜 ——"
+              }
+            }
+          }
+        },
+        {
+          "id": "p3-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "我看到了，位置很精准。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "p4-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "演出文本还能设置字型、颜色、背景、字号。你看这条衬线金字，无背景的注释。",
+            "speaker": "base:variant:arona"
+          }
+        },
+        {
+          "id": "p4-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "很雅致。"
+          }
+        },
+        {
+          "id": "p4-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "overlay",
+            "command": {
+              "command": "show",
+              "id": "perf:gold",
+              "x": 0.5,
+              "y": 0.75,
+              "align": "center",
+              "content": {
+                "kind": "text",
+                "text": "—— 深夜剧场 · 开幕 ——",
+                "style": {
+                  "font": "serif",
+                  "fontSize": "26px",
+                  "color": "#ffd700",
+                  "backgroundColor": "#3a2a00"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "p4-button-effect-2",
+          "type": "operation",
+          "action": {
+            "kind": "overlay",
+            "command": {
+              "command": "show",
+              "id": "perf:noBg",
+              "x": 0.3,
+              "y": 0.6,
+              "align": "left",
+              "content": {
+                "kind": "text",
+                "text": "（无背景的弱化注释）",
+                "style": {
+                  "background": false,
+                  "color": "#8a8a8a"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "p4-button-effect-3",
+          "type": "operation",
+          "action": {
+            "kind": "overlay",
+            "command": {
+              "command": "show",
+              "id": "perf:small",
+              "x": 0.8,
+              "y": 0.85,
+              "align": "right",
+              "content": {
+                "kind": "text",
+                "text": "极小字号 · mono 等宽",
+                "style": {
+                  "font": "mono",
+                  "fontSize": "10px",
+                  "color": "#7fb3ff"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "p4-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "很雅致。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "p5-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "旁白还能自由换行：多行文本会按原文断行显示。",
+            "speaker": "base:variant:arona"
+          }
+        },
+        {
+          "id": "p5-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "一目了然。"
+          }
+        },
+        {
+          "id": "p5-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "overlay",
+            "command": {
+              "command": "show",
+              "id": "perf:multiline",
+              "x": 0.5,
+              "y": 0.7,
+              "align": "center",
+              "content": {
+                "kind": "text",
+                "text": "—— 第一幕 · 开场 ——\n月光洒进夏莱的落地窗。\n远处传来学生的脚步声。",
+                "style": {
+                  "font": "sans",
+                  "fontSize": "16px",
+                  "color": "#e8e0d0",
+                  "backgroundColor": "#26324a"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "p5-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "一目了然。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "p6-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "比如这条在右下角的提示，稍后我会用它的 id 单独擦掉。",
+            "speaker": "base:variant:arona"
+          }
+        },
+        {
+          "id": "p6-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "好，期待你的操作。"
+          }
+        },
+        {
+          "id": "p6-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "overlay",
+            "command": {
+              "command": "show",
+              "id": "perf:note",
+              "x": 0.85,
+              "y": 0.18,
+              "align": "right",
+              "content": {
+                "kind": "text",
+                "text": "TIP · 右下角提示"
+              }
+            }
+          }
+        },
+        {
+          "id": "p6-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "好，期待你的操作。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "p7-body",
+          "type": "talklet",
+          "content": {
+            "kind": "narration",
+            "text": "阿罗娜挥了挥手，右下角那条提示消失了，其余文本仍在。"
+          },
+          "presentation": {
+            "align": "center"
+          }
+        },
+        {
+          "id": "p7-op1",
+          "type": "operation",
+          "action": {
+            "kind": "overlay",
+            "command": {
+              "command": "clearId",
+              "id": "perf:note"
+            }
+          }
+        },
+        {
+          "id": "p8-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "接下来是全剧场清场。舞台上下的聊天内容都会被清空。",
+            "speaker": "base:variant:arona"
+          }
+        },
+        {
+          "id": "p8-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "见证一下。"
+          }
+        },
+        {
+          "id": "p8-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "overlay",
+            "command": {
+              "command": "clearFlow"
+            }
+          }
+        },
+        {
+          "id": "p8-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "见证一下。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "p9-body",
+          "type": "talklet",
+          "content": {
+            "kind": "narration",
+            "text": "—— 第二幕 · 清场之后 ——"
+          },
+          "presentation": {
+            "align": "center"
+          }
+        },
+        {
+          "id": "p10-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "清场后只剩新写的文本。这就是「清理流」的用法。",
+            "speaker": "base:variant:arona"
+          }
+        },
+        {
+          "id": "p10-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "比想象中干净利落。"
+          }
+        },
+        {
+          "id": "p10-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "overlay",
+            "command": {
+              "command": "show",
+              "id": "perf:act2",
+              "x": 0.5,
+              "y": 0.5,
+              "align": "center",
+              "content": {
+                "kind": "text",
+                "text": "第二幕 · 重新开始"
+              }
+            }
+          }
+        },
+        {
+          "id": "p10-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "比想象中干净利落。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "p11-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "还可以把一段完整的对话直接「贴」到窗格上，复用它的气泡样式。",
+            "speaker": "base:variant:arona"
+          }
+        },
+        {
+          "id": "p11-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "连头像和名字都有。"
+          }
+        },
+        {
+          "id": "p11-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "overlay",
+            "command": {
+              "command": "show",
+              "id": "perf:talklet",
+              "x": 0.1,
+              "y": 0.15,
+              "align": "left",
+              "content": {
+                "kind": "message",
+                "content": {
+                  "kind": "talk",
+                  "text": "定位气泡：这是被贴到窗格左下角的完整对话。",
+                  "speaker": "base:variant:arona"
+                },
+                "presentation": {
+                  "side": "left"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "p11-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "连头像和名字都有。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "p12-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "羁绊入口卡片也能这样定位。试试点它？",
+            "speaker": "base:variant:arona"
+          }
+        },
+        {
+          "id": "p12-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "我来点。"
+          }
+        },
+        {
+          "id": "p12-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "overlay",
+            "command": {
+              "command": "show",
+              "id": "perf:kizuna",
+              "x": 0.5,
+              "y": 0.35,
+              "align": "center",
+              "content": {
+                "kind": "entryCard",
+                "card": {
+                  "request": {
+                    "entryId": "base:activestory:run_chain_1",
+                    "entryType": "active",
+                    "owner": null,
+                    "intent": "card"
+                  },
+                  "title": "羁绊剧情 · 深夜巡逻（一）",
+                  "buttonText": "进入羁绊剧情"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "p12-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "我来点。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        },
+        {
+          "id": "p13-body",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "以上就是流剧场预演的全部内容。演出文本清场，谢幕。",
+            "speaker": "base:variant:arona"
+          }
+        },
+        {
+          "id": "p13-button",
+          "type": "click",
+          "interaction": {
+            "kind": "button",
+            "text": "辛苦了。"
+          }
+        },
+        {
+          "id": "p13-button-effect-1",
+          "type": "operation",
+          "action": {
+            "kind": "overlay",
+            "command": {
+              "command": "clearFlow"
+            }
+          }
+        },
+        {
+          "id": "p13-button-response",
+          "type": "talklet",
+          "content": {
+            "kind": "talk",
+            "text": "辛苦了。",
+            "speaker": "base:npc:teacher"
+          },
+          "presentation": {
+            "side": "right"
+          }
+        }
+      ]
+    }
+  ]
+}
