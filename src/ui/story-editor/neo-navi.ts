@@ -19,7 +19,7 @@ export interface ReferenceItem extends NaviItem {
   location?: NeoLocation;
   gradient?: StoryCardGradient;
 }
-export type ReferenceProvider = NaviProvider<ReferenceItem>;
+export type ReferenceProvider = NaviProvider<ReferenceItem> & { speakerReport?: () => string };
 export type FieldRenderer = (key: string, label: string, kind: string, value: unknown, required?: boolean, context?: string) => string;
 
 export function referenceField(p: ReferenceProvider, state: StoryEditorState, writable: boolean, owner: string): FieldRenderer {
@@ -27,9 +27,13 @@ export function referenceField(p: ReferenceProvider, state: StoryEditorState, wr
   return (key,label,kind,value,required=false,context) => {
     const multiple = Array.isArray(value);
     const values = multiple ? value.map(x=>Array.isArray(x)?x.join('/'):String(x)) : value ? [String(value)] : [];
-    return renderNavi(p,{key,kind,label,owner,scope,values,required,multiple,context,readOnly:!writable,
+    const html = renderNavi(p,{key,kind,label,owner,scope,values,required,multiple,context,readOnly:!writable,
       preview:['story','activeEntry','passiveEntry','image','variant','character','sender'].includes(kind),
       placeholder:kind==='tag'?'搜索或输入层级路径':kind==='init'&&!values.length?'全部世界线':undefined});
+    if (import.meta.env.DEV && kind==='sender' && p.speakerReport) {
+      return html + '<details data-speaker-debug><summary>发出方诊断</summary><textarea readonly rows="10" style="width:100%" aria-label="发出方诊断">'+p.escape(p.speakerReport())+'</textarea></details>';
+    }
+    return html;
   };
 }
 
@@ -69,7 +73,9 @@ export function referenceDirectory<T extends NaviItem = ReferenceItem>(treeFor: 
 }
 
 export function storyNaviProvider(context: ()=>UIContext, state: StoryEditorState,
-  ports: Pick<ReferenceProvider,'modal'|'save'|'browse'|'filters'|'directory'>, document = currentDraft(state)?.document): ReferenceProvider {
+  ports: Pick<ReferenceProvider,'modal'|'save'|'browse'|'filters'|'directory'>, document = currentDraft(state)?.document,
+  debug?:()=>unknown): ReferenceProvider {
+  let report = '';
   const ctx=()=>storySourceContext(context(),state);
   const icons:Record<string,string>={
     tag:'M3 4h9l9 9-8 8-10-10z M8 8h1v1H8z',
@@ -96,7 +102,25 @@ export function storyNaviProvider(context: ()=>UIContext, state: StoryEditorStat
         .filter(Boolean).map(value=>({value,label:value,source:id}));
       return (story?.nodes??[]).filter(n=>n.type==='talklet'||n.type==='click').map(n=>({value:n.id,label:n.id,source:id,branch:story?.name}));
     }
-    const rows=neoReferenceRows(view,state,kind as NeoReferenceKind,kind === 'sender' ? storySenders(view,document) : []);
+    const senders=kind === 'sender' ? storySenders(view,document) : [];
+    const rows=neoReferenceRows(view,state,kind as NeoReferenceKind,senders);
+    if(import.meta.env.DEV && debug && kind==='sender'){
+      const id='base:npc:teacher', index=view.authoringProjectIndex;
+      const node=document?.nodes.find(n=>n.id===state.selectedNodeId);
+      const npc=view.game.registry.npcs;
+      const matches=rows.filter(r=>r.value===field.values[0]);
+      report=JSON.stringify({
+        target:id,story:document?.id,node:state.selectedNodeId,scope:field.scope,source:state.sourceSelection,
+        speaker:node?.type==='talklet'&&node.content?.kind==='talk'?node.content.speaker:null,
+        scoped:{count:npc?.size,teacher:npc?.has(id)},index:index?.resolveReference(field.scope,['npcs'],id).kind,
+        candidates:index?.candidates('npcs',id).map(r=>r.recordId),
+        teacherKeys:senders.filter(s=>s.speaker===id).map(s=>s.id),
+        field:field.values,enabledMatches:matches.filter(r=>!r.disabled).length,
+        rows:rows.filter(r=>r.value==='teacher'||matches.includes(r)).map(({value,source,disabled})=>({value,source,disabled})),
+        context:debug(),
+      },null,2);
+      console.info('[StorySpeaker]', report);
+    }
     const origin=state.target&&storyRelationTarget(state,state.target);
     const owner=origin && rel ? (origin.kind==='story'?relationStory(rel,origin):relationEntry(rel,origin)) : undefined;
     const inits=owner && 'nodes' in owner ? [owner.initId] : owner?.availableInits ?? [];
@@ -113,6 +137,7 @@ export function storyNaviProvider(context: ()=>UIContext, state: StoryEditorStat
     });
   }
   return {...ports,context:context(),escape:context().escapeHtml,rows:candidates,
+    ...(import.meta.env.DEV && debug ? {speakerReport:()=>report} : {}),
     create:(f,value)=>f.kind==='tag'&&/^[a-z0-9_-]+(?:\/[a-z0-9_-]+)*$/.test(value)?tag(value):undefined,
     icon:f=>naviIcon(icons[f.kind==='variant'?'character':f.kind]??icons.tag),
     canBrowse:item=>!!item.location&&!item.disabled,

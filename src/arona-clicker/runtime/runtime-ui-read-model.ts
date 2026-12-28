@@ -131,7 +131,7 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
       if (live !== catalogSource) {
         catalogSource = live;
         const entries = tableProperties(live, 'inits', 'areas', 'areaMaps', 'maps', 'spots', 'enhancements', 'funcletDefs', 'stories',
-            'activeStories', 'passiveStories', 'passivePools', 'items', 'characters', 'characterVariants', 'pics', 'gachaPools',
+            'activeStories', 'passiveStories', 'passivePools', 'items', 'characters', 'characterVariants', 'npcs', 'pics', 'gachaPools',
             'shops', 'colorGroups', 'themeDesigns', 'colorEquipments',
             'storyEntries', 'resourceDefinitions', 'storyDirectories');
         const withMethods = Object.assign(entries, methods(() => live, 'initOwnerOf', 'areaOwnerOf', 'spotOwnerOf', 'characterVariantOwnerOf',

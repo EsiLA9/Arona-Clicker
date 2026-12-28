@@ -214,7 +214,20 @@ export class StoryDocumentProjection{
               :!!commands.write(field.owner,field.key,values[0]??'',field);
           },
           browse:(_,row)=>{if(row.location)actions.navigate(row.location);},
-        }, view?.document),
+        }, view?.document, import.meta.env.DEV && new URLSearchParams(location.search).get('debugSpeaker')==='1' ? ()=>{
+          const id='base:npc:teacher', query=this.port.documents.packQuery;
+          const live=this.port.game.registry.npcs;
+          const copy=working?.copy, project=copy && cachedWorkingProject(copy);
+          const declarations=project?.definitions.filter(d=>d.table==='npcs');
+          return {
+            historical,writable,record:copy?.recordId,revision:copy?.revision,project:project?.status,
+            working:{count:declarations?.length,teacher:declarations?.some(d=>d.key===id)},
+            runtime:{count:live?.size,teacher:live?.has(id),base:query.getRunningPackId?.('base')},
+            packs:query.getPackCatalog?.().entries.filter(p=>p.modName==='base').map(p=>({
+              record:p.packRecordId??p.id,version:p.version,enabled:p.enabled,kind:p.sourceKind,
+            })),
+          };
+        } : undefined),
         placeCursor: before => {
           if (!writable || !guard() || !this.port.open() || !editorLayout.state.neo) return;
           rendered.insertionBeforeNodeId = before;

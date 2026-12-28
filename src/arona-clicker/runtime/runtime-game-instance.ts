@@ -603,7 +603,7 @@ export class GameInstance {
     validateOwnedAffectorContent(this.registry, plan.affectors);
     validateAuthoredTimedTriggerGrants(this.registry, plan.affectors, plan.triggers);
     this.boundContent = content;
-    for (const table of ['stories', 'activeStories', 'passiveStories', 'characters', 'characterVariants'] as const) {
+    for (const table of ['stories', 'activeStories', 'passiveStories', 'characters', 'characterVariants', 'npcs'] as const) {
       this.boundDefinitionRows.set(table, new Map<string, unknown>(this.registry[table].entries()));
     }
     this.sessionService.invalidateTimerLease();

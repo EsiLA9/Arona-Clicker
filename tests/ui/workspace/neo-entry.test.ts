@@ -93,7 +93,15 @@ it('resolves teachers and public NPCs from author files and forks the bundled Ba
   await vi.waitFor(()=>expect(ui.editor.openAuthorDeclaration(record,'stories','base:story:schale_welcome')).toBe(true),{timeout:5000});
   const row='[data-neo-node="p3-body"]';
   await vi.waitFor(()=>{refresh();expect(root.querySelector(row)?.textContent).toContain('老师');},{timeout:5000});
-  click(row);
+  const original=location.href;
+  try {
+    history.replaceState(null,'','?debugSpeaker=1');
+    click(row);
+    const report=root.querySelector<HTMLTextAreaElement>('[data-speaker-debug] textarea')!;
+    expect(report.readOnly).toBe(true);
+    expect(JSON.parse(report.value)).toMatchObject({speaker:'base:npc:teacher',enabledMatches:1,
+      scoped:{teacher:true},context:{working:{teacher:true},runtime:{teacher:true}}});
+  } finally { history.replaceState(null,'',original); }
   const field='[data-nv-key="sender"]';
   expect(root.querySelector(field)?.textContent).toContain('base:npc:teacher');
   click(field+' [data-nv-pick]');
