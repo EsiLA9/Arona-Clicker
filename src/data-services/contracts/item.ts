@@ -10,6 +10,8 @@ export interface ItemDef {
   name: string;
   description: string;
   icon?: string;
+  /** @ref pics */
+  iconPicId?: string;
   maxStack: number;
   rarity: 'common' | 'rare' | 'epic' | 'legendary';
   type: 'consumable' | 'material' | 'key';

@@ -1,3 +1,4 @@
+import { isPicRef } from '../contracts/pic';
 import type { ReferenceSubject, ReferenceEntry, ReferenceLocation, ReferenceRequest } from './runtime-content-reference-types';
 
 type RecordValue = Record<string, unknown>;
@@ -346,6 +347,13 @@ export function collectDefinitionReferences(
   walk(value, '$', (node, path, parent, parentPath) => {
     const rule = rulesFor(FIELD_RULES, kind).find(([pattern]) => pattern.test(path));
     if (rule) add(path, node, rule[1], rule[2]);
+
+    if (typeof node==='string' && (
+      (kind==='areas'&&path==='$.coverPicId') ||
+      (['spots','enhancements','gears','items'].includes(kind)&&path==='$.iconPicId') ||
+      (kind==='charaProfiles'&&/^\$\.avatars\[\d+\]\.pic$/.test(path)) ||
+      (isPicRef(node)&&((kind==='characterVariants'&&path==='$.avatar')||(kind==='items'&&path==='$.icon')))
+    )) add(path,node,'Picture',['pics']);
 
     if (kind === 'stories' && matches(path, STORY_IMAGE_PATHS) && typeof node === 'string' && isQualifiedId(node)) {
       add(path, node, '剧情图片', ['pics']);

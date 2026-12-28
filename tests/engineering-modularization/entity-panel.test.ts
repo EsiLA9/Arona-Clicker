@@ -2,6 +2,7 @@
 import { expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
+import { workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
 import { preparePackImport } from '../../src/data-services/datapack/pack-authoring-source';
 import { UIController } from '../../src/ui/controller/controller';
 import '../../src/ui/runtime/service-definitions';
@@ -98,6 +99,17 @@ it('preserves unsaved entity input when closing a background tab is cancelled', 
     expect(controller.editor.browseInstances.get(id)).toBeUndefined();
     expect(controller.editor.openAuthorDeclaration(record, 'items', value.id, path)).toBe(true);
     expect(name().value).toBe(value.name);
+    const image=()=>root.querySelector<HTMLTextAreaElement>('[data-entity-field="iconPicId"]')!;
+    expect(image().value).toBe('');
+    const picture='base:avatar(pic):hoshino';
+    image().value=picture;
+    image().dispatchEvent(new Event('input',{bubbles:true}));
+    root.querySelector<HTMLButtonElement>('[data-entity-save]')!.click();
+    const field=()=>workingDefinitionFiles(game.workingCopies.get(record)!,['items']).flatMap(file=>file.rows)
+      .find(row=>row.id===value.id)?.value.iconPicId;
+    await vi.waitFor(()=>expect(field()).toBe(picture));
+    await vi.waitFor(()=>expect(image().value).toBe(picture));
+
   } finally {
     ctrl?.destroy();
     game.dispose();

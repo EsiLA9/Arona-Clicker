@@ -1,16 +1,20 @@
 import type { UIContext } from '../../runtime/context';
 import type { GearSlotView } from '../../../arona-clicker/contracts/progression/gear-query';
 import { renderGearSlotCard } from './contacts';
+import { safeImageUrl } from '../../presentation/next-surfaces';
 
 const categories:Readonly<Record<string,string>>={attack:'攻击',defense:'防御',special:'特殊'};
 
-function gearArt(kind:GearSlotView['kind']):string{
+function gearArt(ctx:UIContext,slot:GearSlotView):string{
+  const kind=slot.kind;
   const path=kind==='attack'
     ? '<path d="M5 18 13 5h14l9 13v7H5zM13 6l4 12m10-12-4 12M5 21h31"/>'
     :kind==='defense'
     ? '<path d="M20 4 35 11v12q-1 10-15 16Q6 33 5 23V11zM11 17h18m-13 6 4 5 7-8"/>'
     :'<path d="M11 8h18v30H11zM16 3h8v5M16 15h8m-4-4v8M15 26h10M15 30h7"/>';
-  return `<svg aria-hidden="true" viewBox="0 0 40 42" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
+  const src=ctx.game.pics.urlOf(ctx.game.gearSystem.getDef(slot.gearId)?.iconPicId);
+  const image=safeImageUrl(src)?`<img alt="" draggable="false" loading="lazy" src="${ctx.escapeHtml(src)}" class="trip-gear-picture" onerror="this.remove()">`:'';
+  return `<svg aria-hidden="true" viewBox="0 0 40 42" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`+image;
 }
 
 /** A Next/Afterclass-style view of the actual fixed progression gear slots.
@@ -27,7 +31,7 @@ export function renderFieldTripGear(ctx:UIContext,variantId:string):string {
     const title=def?.name??slot.gearName;
     const cards=linked.filter(card=>card.gearIds?.includes(slot.gearId));
     return `<details class="trip-gear-choice" data-ui-key="gear:${slot.slotIndex}" name="trip-gear-${e(variantId)}" ${slot.slotIndex===openIndex?'open':''}>
-      <summary class="trip-gear-summary"><span class="trip-gear-icon" data-gear-kind="${e(slot.kind)}">${gearArt(slot.kind)}</span>
+      <summary class="trip-gear-summary"><span class="trip-gear-icon" data-gear-kind="${e(slot.kind)}">${gearArt(ctx,slot)}</span>
         <span><small>${e(categories[slot.kind]??slot.kind)}槽位</small><strong>${e(title)}</strong></span>
         <span class="trip-gear-slot-status">${slot.equipped?'T'+slot.tier+' · Lv.'+slot.level:'未装配'}</span></summary>
       <div class="trip-gear-edit">${def?.description?`<p class="trip-gear-desc">${e(def.description)}</p>`:''}
@@ -44,7 +48,7 @@ export function renderFieldTripGear(ctx:UIContext,variantId:string):string {
     <div class="trip-gear-list"><header><b>携带装备</b><small>${equipped.length} 件</small></header>
       ${equipped.map(slot=>{
         const cards=linked.filter(card=>card.gearIds?.includes(slot.gearId));
-        return `<article class="trip-gear-owned"><span class="trip-gear-icon" data-gear-kind="${e(slot.kind)}">${gearArt(slot.kind)}</span><div><strong>${e(slot.gearName)}</strong><small>T${slot.tier} · Lv.${slot.level}</small><small>${cards.length?cards.map(card=>e(card.name)).join(' · '):'未声明调查行动'}</small></div></article>`;
+        return `<article class="trip-gear-owned"><span class="trip-gear-icon" data-gear-kind="${e(slot.kind)}">${gearArt(ctx,slot)}</span><div><strong>${e(slot.gearName)}</strong><small>T${slot.tier} · Lv.${slot.level}</small><small>${cards.length?cards.map(card=>e(card.name)).join(' · '):'未声明调查行动'}</small></div></article>`;
       }).join('')||'<p class="trip-gear-empty">尚未装配装备。</p>'}
     </div></section>`;
 }

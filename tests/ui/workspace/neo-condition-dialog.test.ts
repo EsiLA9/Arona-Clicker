@@ -56,8 +56,8 @@ describe('shared condition modal',()=>{
     const commit=vi.fn(()=>undefined);
     const variantCtx={...ctx,game:{registry:{
       characterVariants:new Map([
-        ['base:variant:first',{displayName:'第一角色',avatar:'pic:first'}],
-        ['base:variant:second',{displayName:'第二角色',avatar:'pic:second'}],
+        ['base:variant:first',{displayName:'第一角色',avatar:'base:avatar(pic):first'}],
+        ['base:variant:second',{displayName:'第二角色',avatar:'base:avatar(pic):second'}],
       ]),
       inits:new Map(),
     },pics:{urlOf:(id:string)=>'https://example.test/'+id}}} as unknown as UIContext;
@@ -68,19 +68,19 @@ describe('shared condition modal',()=>{
     });
     try{
       click(panel,'[data-condition-select="1"]');
-      expect(panel.querySelector('.nv-card img')?.getAttribute('src')).toContain('pic:first');
+      expect(panel.querySelector('.nv-card img')?.getAttribute('src')).toContain('base:avatar(pic):first');
       const input=panel.querySelector<HTMLInputElement>('[data-nv-input]')!;
       input.focus();input.click();input.value='第二角色';input.dispatchEvent(new Event('input',{bubbles:true}));
       expect(document.querySelector('.nv-quick')?.textContent).toContain('第二角色');
       click(document,'.nv-quick [data-hit="0"]');
-      expect(panel.querySelector('.nv-card img')?.getAttribute('src')).toContain('pic:second');
+      expect(panel.querySelector('.nv-card img')?.getAttribute('src')).toContain('base:avatar(pic):second');
       expect(panel.querySelector('[data-condition-select="1"]')?.textContent).toContain('第二角色');
       expect(commit).not.toHaveBeenCalled();
       click(panel,'[data-nv-pick]');
       click(document,'.nv-picker [data-nv-value="base:variant:first"]');
-      expect(document.querySelector('.nv-picker .nv-description img')?.getAttribute('src')).toContain('pic:first');
+      expect(document.querySelector('.nv-picker .nv-description img')?.getAttribute('src')).toContain('base:avatar(pic):first');
       click(document,'.nv-picker [data-modal-action=apply]');
-      expect(panel.querySelector('.nv-card img')?.getAttribute('src')).toContain('pic:first');
+      expect(panel.querySelector('.nv-card img')?.getAttribute('src')).toContain('base:avatar(pic):first');
       expect(commit).not.toHaveBeenCalled();
       click(panel,'.modal-foot .modal-close');
       expect(commit).not.toHaveBeenCalled();

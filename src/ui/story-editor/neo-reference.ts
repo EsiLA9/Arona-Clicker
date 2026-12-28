@@ -12,7 +12,7 @@ import { storyEntryType } from '../../data-services/contracts/story-entry';
 import type { NeoLocation } from './neo-relations';
 
 export type NeoReferenceKind = 'sender' | StoryReferenceKind;
-export interface NeoReferenceRow extends NaviRow { location?: NeoLocation; initId?: string; preferred?: boolean; storyIdentity?: StoryIdentity; avatar?: string; areaId?:string }
+export interface NeoReferenceRow extends NaviRow { location?: NeoLocation; initId?: string; preferred?: boolean; storyIdentity?: StoryIdentity; avatar?: string; picture?:string; areaId?:string }
 // All Story/Entry presenters consume the same scoped identity, not a registry name lookup.
 export function resolveNeoStoryReference(ctx: UIContext, state: StoryEditorState, target: StoryEditorTarget,
   owner?: string, relations: StoryRelations = storyRelationsForView(ctx,state)) {
@@ -45,7 +45,7 @@ export function renderNeoStoryReference(ctx:UIContext,state:StoryEditorState,tar
 
 export function neoReferenceKind(key: string): NeoReferenceKind | undefined {
   if (key === 'sender') return 'sender';
-  if (key === 'avatar') return 'image';
+  if (key === 'avatar'||key==='coverPicId'||key==='iconPicId') return 'image';
   if (key === 'character') return 'character';
   if (key === 'story' || key === 'destination') return 'story';
   if (key === 'entry') return 'activeEntry';
@@ -77,7 +77,7 @@ export function neoReferenceRows(ctx: UIContext, state: StoryEditorState, kind: 
     const table = kind === 'sender' ? id.includes(':variant:') ? 'characterVariants' : id.includes(':npc:') ? 'npcs' : undefined : referenceTables(kind)[0];
     let path='', occurrence:string|undefined;
     let location: NeoLocation|undefined, disabled = Boolean(option.disabled), label = option.label, source = '', preferred = false, candidateInit: string|undefined;
-    let storyIdentity: StoryIdentity|undefined, avatar:string|undefined, areaId:string|undefined;
+    let storyIdentity: StoryIdentity|undefined, avatar:string|undefined, picture:string|undefined, areaId:string|undefined;
     if (id && (kind==='story' || entryKind) && state.authorRelations) {
       const target: StoryEditorTarget = kind==='story' ? {kind:'story',id} : {kind:'entry',id,...(kind==='entry'?{}:{table:kind==='passiveEntry'?'passiveStories':'activeStories'})};
       const resolved = resolveNeoStoryReference(ctx,state,target,record,relations);
@@ -96,7 +96,8 @@ export function neoReferenceRows(ctx: UIContext, state: StoryEditorState, kind: 
           : entryKind ? {target:{kind:'entry',id,table:resolved.row.declaration.record.table==='passiveStories'?'passiveStories':'activeStories',recordId:source}}
           : {entity:{recordId:source, table,id}};
         label = resolved.row.declaration.name || label;
-        const raw=resolved.row.declaration.record.value as {avatar?:unknown;areaId?:unknown};
+        const raw=resolved.row.declaration.record.value as {avatar?:unknown;areaId?:unknown;coverPicId?:unknown;iconPicId?:unknown};
+        if(typeof raw.coverPicId==='string')picture=raw.coverPicId;else if(typeof raw.iconPicId==='string')picture=raw.iconPicId;
         if(typeof raw.avatar==='string')avatar=raw.avatar;
         if(typeof raw.areaId==='string')areaId=raw.areaId;
         disabled=false;
@@ -113,6 +114,6 @@ export function neoReferenceRows(ctx: UIContext, state: StoryEditorState, kind: 
     }
     preferred = !!(source && source===record || initId && initId===candidateInit);
     const sourceLabel=state.sourceOptions?.find(option=>option.value==='pack:'+source)?.label;
-    return {kind,value:option.value,label,source,sourceLabel,path,occurrence,disabled,location,initId:candidateInit,preferred,storyIdentity,avatar,areaId};
+    return {kind,value:option.value,label,source,sourceLabel,path,occurrence,disabled,location,initId:candidateInit,preferred,storyIdentity,avatar,picture,areaId};
   }).sort((a,b)=>Number(b.preferred)-Number(a.preferred)||Number(a.disabled)-Number(b.disabled)||a.label.localeCompare(b.label,'zh')||a.value.localeCompare(b.value));
 }

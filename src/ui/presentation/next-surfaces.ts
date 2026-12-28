@@ -6,6 +6,7 @@ import { applyRolePatch } from '../../engine/theme-next/scheme';
 import { chooseInk } from '../../engine/theme-next/foreground';
 import type { Decoration, Geometry, Layer, LayerPosition, Linear, Paint, Patch, Radial, SurfaceKey, SurfaceSpec, SurfaceState } from '../../engine/theme-next/surface-contract';
 import type {ControlKind,SurfaceOwnership} from './next-control-forest';
+import { pictureSource,safePictureUrl } from '../../data-services/contracts/pic';
 
 export type { SurfaceKey, SurfaceSpec, SurfaceState } from '../../engine/theme-next/surface-contract';
 export type SurfaceResources = { readonly urlOf: (picId:string)=>string|undefined; readonly revision?:string };
@@ -51,10 +52,7 @@ const positionValid=(p:LayerPosition)=>Array.isArray(p)&&p.length===2&&p.every(v
   typeof v==='number'?Number.isFinite(v):typeof v==='string'&&/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?px$/.test(v)&&Number.isFinite(Number(v.slice(0,-2))));
 /** Only browser image URLs (not scripts, arbitrary file protocols or CSS syntax). */
 export function safeImageUrl(url:string|undefined):url is string{
-  if(!url||/[\u0000-\u001f\u007f]/.test(url))return false;
-  if(/^data:/i.test(url)) return /^data:image\/[a-z0-9.+-]+[;,]/i.test(url);
-  if(/^(https?:|blob:)/i.test(url))return true;
-  return !/^[a-z][a-z\d.+-]*:/i.test(url) && !/^\s/.test(url) && !/^[#?]/.test(url);
+  return safePictureUrl(url);
 }
 const sizeValid=(s:string)=>/^(?:(?:cover|contain)|(?:auto|(?:0|[0-9]+(?:\.[0-9]+)?(?:%|px|rem|em|vh|vw)))(?: (?:auto|(?:0|[0-9]+(?:\.[0-9]+)?(?:%|px|rem|em|vh|vw))))?)$/.test(s);
 const radialSizeValid=(s:string)=>/^(?:closest-side|closest-corner|farthest-side|farthest-corner|[0-9]+(?:\.[0-9]+)?(?:%|px|rem|em)(?: [0-9]+(?:\.[0-9]+)?(?:%|px|rem|em))?)$/.test(s);
@@ -109,8 +107,7 @@ export function resolvePaint(p:Paint,resolve:(value:LayerColor,path:string)=>Col
       return {kind:'gradient',geometry:g.kind==='linear'?{...g}:{...g,center:[...g.center]},stops};
     }
     case 'image':{
-      const direct=/^(?:https?:|data:|blob:|file:|\/|\.\/|\.\.\/)/i.test(p.picId)?p.picId:undefined;
-      const url=resources.urlOf(p.picId)??direct;
+      const url=pictureSource(p.picId,resources.urlOf,true);
       if(!safeImageUrl(url)){issue(url?'invalid-image-url':'pic-missing',path+'.picId',[p.picId]);return;}
       if(!positionValid(p.position)||!['cover','contain'].includes(p.fit)){issue('invalid-image-geometry',path);return;}
       return {kind:'image',picId:p.picId,url,fit:p.fit,position:[...p.position]};

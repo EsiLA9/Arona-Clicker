@@ -54,10 +54,9 @@ export function renderAreaMapNode(ctx: UIContext, session: AreaMapSession, node:
   const dashed=(ring?.style??(kind==='portal'?'dashed':'solid'))==='dashed';
   const outer=outerRadius(node.appearance);
   const bottom=shadow?(shadow.offsetY??radius)+(shadow.height??size*.32)/2:0;
-  const core=icon
-    ? `<image href="${esc(icon)}" x="${-radius}" y="${-radius}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid meet" />`
-    : symbol==='circle'? `<circle class="area-map-node__point" r="${radius}" />`
+  const fallback=symbol==='circle'? `<circle class="area-map-node__point" r="${radius}" />`
     : `<path class="area-map-node__point" transform="scale(${size/24}) translate(-12 -12)" d="${glyphs[symbol]}" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round" />`;
+  const core=icon?`<g>${fallback}</g><image href="${esc(icon)}" x="${-radius}" y="${-radius}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid meet" onload="this.previousElementSibling.style.display='none'" onerror="this.remove()" />`:fallback;
   return `<g class="area-map-node area-map-node--${node.appearance.kind}" data-area-map-node="${esc(node.id)}"
       data-area-map-id="${esc(session.currentMapId)}" data-area-map-revision="${session.revision}"
       transform="translate(${node.position.x} ${node.position.y})" role="button" tabindex="0"

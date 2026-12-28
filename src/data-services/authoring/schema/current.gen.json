@@ -3494,6 +3494,10 @@
           "node": 6,
           "required": false
         },
+        "coverPicId": {
+          "node": 1,
+          "required": false
+        },
         "defaultSpots": {
           "node": 8,
           "required": true
@@ -5564,6 +5568,10 @@
           "node": 227,
           "required": false
         },
+        "iconPicId": {
+          "node": 1,
+          "required": false
+        },
         "id": {
           "node": 7,
           "required": true
@@ -5637,7 +5645,7 @@
         "mapEntryLabel": {
           "node": 1,
           "required": false,
-          "help": "mapEntry 的入口按钮文案，作者可直接写成“进入 XXX”；缺省时使用内置\n“开始地图 / 继续地图”。只影响按钮文字，不改变入口校验或状态。"
+          "help": "mapEntry 的入口按钮文案，作者可直接写成“进入 XXX”；缺省时使用内置\r\n“开始地图 / 继续地图”。只影响按钮文字，不改变入口校验或状态。"
         },
         "mapId": {
           "node": 1,
@@ -6085,6 +6093,10 @@
           "node": 227,
           "required": false
         },
+        "iconPicId": {
+          "node": 1,
+          "required": false
+        },
         "id": {
           "node": 7,
           "required": true
@@ -6289,6 +6301,10 @@
           "required": false
         },
         "icon": {
+          "node": 1,
+          "required": false
+        },
+        "iconPicId": {
           "node": 1,
           "required": false
         },
@@ -8454,6 +8470,10 @@
         },
         "global": {
           "node": 33,
+          "required": false
+        },
+        "iconPicId": {
+          "node": 1,
           "required": false
         },
         "id": {

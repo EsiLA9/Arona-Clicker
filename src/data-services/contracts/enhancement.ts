@@ -17,6 +17,8 @@ export type EnhancementAttachment =
 
 export interface EnhancementDef {
   id: EnhancementId;
+  /** @ref pics */
+  iconPicId?: string;
   name: string;
   description: string;
   effects: Effect[];

@@ -29,6 +29,8 @@
    gap: 8px;
 }
 
+.gear-slot-picture {width:32px;height:32px;object-fit:contain;}
+
 .gear-slot-head b {
    font-size: 13px;
    color: var(--ink);

@@ -119,11 +119,11 @@ export async function captureAdoptedPictures(
     const mod = parsePicId(pic.id)?.mod;
     const id = mod && byModule.get(mod);
     const entries = id ? copies.get(id) : undefined;
+    if(entries?.has(pic.src))continue;
     if (!entries || !readLocal || !pic.src.startsWith('/src/data/')) {
       throw new Error(`图片没有可固定的本地来源：${pic.id} / ${pic.src}`);
     }
     const path = pic.src;
-    if (entries.has(path)) continue;
     let work = loaded.get(path);
     if (!work) { work = readLocal(path); loaded.set(path, work); }
     pending.push(work.then(url => {

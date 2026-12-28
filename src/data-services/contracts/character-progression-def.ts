@@ -77,6 +77,8 @@ export interface GearTierDef {
 export interface GearDef {
   /** @label ID */
   id: GearId;
+  /** @ref pics */
+  iconPicId?: string;
   /** @label 名称 */
   name: string;
   /** @label 描述 */

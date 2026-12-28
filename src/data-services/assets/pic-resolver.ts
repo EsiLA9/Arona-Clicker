@@ -1,5 +1,5 @@
 import type { PicDef } from '../contracts/pic';
-import { isPicRef, isZipPicSrc, parsePicId, zipPathOf } from '../contracts/pic';
+import { isPicRef, isZipPicSrc, parsePicId, zipPathOf, safePictureUrl } from '../contracts/pic';
 import type { ImageStore } from './image-store';
 
 export type PicDefinitionMap = ReadonlyMap<string, PicDef>;
@@ -21,5 +21,6 @@ export function resolveDefSrc(
   mod: string,
   src: string,
 ): string | undefined {
-  return isZipPicSrc(src) ? store?.get(mod, zipPathOf(src)) : store?.get(mod, src) ?? src;
+  const url=isZipPicSrc(src) ? store?.get(mod, zipPathOf(src)) : store?.get(mod, src) ?? src;
+  return safePictureUrl(url)?url:undefined;
 }

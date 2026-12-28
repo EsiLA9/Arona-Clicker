@@ -54,10 +54,10 @@ function heroStack(ctx:UIContext,v:ShopView):NextVisualStack|undefined{
   if(!v.spot||!v.active)return;
   const shopArt=v.shop?.theme?buildNextVisualStacks(ctx,{kind:'spot',id:v.spot.id},v.shop.theme)[0]:undefined;
   if(shopArt?.layers.length||shopArt?.cleared)return {...shopArt,part:'shop-cover'};
-  const own=buildNextVisualStacks(ctx,{kind:'spot',id:v.spot.id},v.hero?.theme??v.spot.theme)[0];
+  const own=buildNextVisualStacks(ctx,{kind:'spot',id:v.spot.id},v.hero?.theme??v.spot.theme,'default',v.spot.iconPicId)[0];
   if(own?.layers.length||own?.cleared)return {...own,part:'shop-cover'};
   if(v.area){
-    const area=buildNextVisualStacks(ctx,{kind:'area',id:v.area.id},resolveEntityPresentation(ctx,'area',v.area.id)?.theme??v.area.theme)[0];
+    const area=buildNextVisualStacks(ctx,{kind:'area',id:v.area.id},resolveEntityPresentation(ctx,'area',v.area.id)?.theme??v.area.theme,'default',v.area.coverPicId)[0];
     if(area)return {...area,part:'shop-cover'};
   }
   return own?{...own,part:'shop-cover'}:undefined;

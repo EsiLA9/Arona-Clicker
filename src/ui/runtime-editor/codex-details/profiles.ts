@@ -49,9 +49,9 @@ function addCountIfPresent(fields: InspectorSummaryField[], raw: unknown, key: s
 
 const KIND_FIELDS: Readonly<Record<string, readonly [string, string][]>> = {
   inits: [['defaultAreas', '默认区域'], ['startStoryId', '起始剧情'], ['worldTilt', '世界倾斜'], ['worldTiltAlias', '倾斜值说明']],
-  areas: [['initId', '所属世界线'], ['defaultSpots', '默认设施'], ['adjacentAreaIds', '相邻区域']],
-  spots: [['areaId', '所属 Area'], ['maxLevel', '等级上限'], ['global', '跨世界线共享']],
-  enhancements: [['autoApply', '自动应用'], ['maxStacks', '最大层数'], ['irreversible', '不可撤回']],
+  areas: [['initId', '所属世界线'], ['defaultSpots', '默认设施'], ['adjacentAreaIds', '相邻区域'], ['coverPicId', '图片']],
+  spots: [['areaId', '所属 Area'], ['maxLevel', '等级上限'], ['global', '跨世界线共享'], ['iconPicId', '图片']],
+  enhancements: [['autoApply', '自动应用'], ['maxStacks', '最大层数'], ['irreversible', '不可撤回'], ['iconPicId', '图片']],
   characters: [['school', '学校'], ['rarity', '稀有度']],
   charaProfiles: [['activeName', '当前名称'], ['activeAvatar', '当前头像']],
   characterVariants: [
@@ -63,7 +63,7 @@ const KIND_FIELDS: Readonly<Record<string, readonly [string, string][]>> = {
   ],
   favoriteItems: [['owner', '所属差分']],
   uniqueWeapons: [['owner', '所属差分']],
-  gears: [['slot', '装备槽类别']],
+  gears: [['slot', '装备槽类别'], ['iconPicId', '图片']],
   colorGroups: [['compositionType', '色彩构成']],
   colorEquipments: [['colorGroupId', '所属色彩组']],
   themeDesigns: [['colorGroupId', '所属色彩组']],
@@ -72,7 +72,7 @@ const KIND_FIELDS: Readonly<Record<string, readonly [string, string][]>> = {
   passiveStories: [['poolId', '所属闲聊池']],
   storyEntries: [['storyId', '目标 Story'], ['type', '入口类型'], ['replayable', '可重播'], ['completionStrategy', '完成策略']],
   passivePools: [['owner', '所属来源'], ['cooldownFrames', '冷却帧数']],
-  items: [['maxStack', '最大堆叠'], ['rarity', '稀有度'], ['type', '物品类型']],
+  items: [['maxStack', '最大堆叠'], ['rarity', '稀有度'], ['type', '物品类型'], ['iconPicId', '图片']],
   gachaPools: [['mode', '卡池模式'], ['currency', '抽卡资源'], ['costPerPull', '单抽成本']],
   cultivateCurves: [['maxLevel', '等级上限'], ['starMax', '星级上限']],
   affectionConfig: [['expBeyond', '超出经验需求'], ['maxLevel', '好感上限']],

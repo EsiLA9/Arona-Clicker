@@ -18,7 +18,7 @@ import { createEditorWorkspaceColumn } from './editor-workspace-frame';
 import { editorToolIcon } from './editor-workspace';
 import type { WorkbenchExplorerRegistration, WorkbenchToolProvider } from './editor-workbench';
 import { entityFields, entityRoute, entityRoutes, type EntitySection } from './entity-routes';
-import { documentFields, documentSeed, entityInputConflict, entityInputMayRebase, entityRows, itemRarities, itemTypes, observeEntityInputs, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft, type EntityRow } from './entity-document';
+import { optionalPictureField,documentFields, documentSeed, entityInputConflict, entityInputMayRebase, entityRows, itemRarities, itemTypes, observeEntityInputs, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft, type EntityRow } from './entity-document';
 import { openPackWorkingFile } from './pack-working-files';
 import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { AuthorViewSave, authorViewSaveLabel, type AuthorViewSaveObserver, type AuthorViewSavePort, type AuthorViewSaveResult, type AuthorViewSaveState } from './author-view-save';
@@ -149,10 +149,10 @@ export function entityExplorers(host: Host, open: Open): WorkbenchExplorerRegist
 function renderEntityFields(ctx: UIContext, row: Pick<EntityRow, 'table' | 'value'>, editable: boolean, inputs?: EntityDraft['inputs']): string {
   const e = ctx.escapeHtml;
   const order = documentFields[row.table]?.split(' ') ?? [];
-  const fields = [...new Set([...order,...Object.keys(row.value)])].filter(f => Object.prototype.hasOwnProperty.call(row.value,f));
+  const fields = [...new Set([...order,...Object.keys(row.value)])].filter(f => Object.prototype.hasOwnProperty.call(row.value,f)||editable&&optionalPictureField(row.table,f));
   return fields.map(field => {
     const value = row.value[field];
-    const text = inputs?.get(field)?.text ?? (typeof value === 'string' ? value : JSON.stringify(value,null,2));
+    const text = inputs?.get(field)?.text ?? (typeof value === 'string' ? value : JSON.stringify(value,null,2)??'');
     const locked = !editable || field === 'id' || field === 'resourceId';
     const choices = row.table === 'items' ? field === 'type' ? itemTypes : field === 'rarity' ? itemRarities : undefined : undefined;
     if (choices) return `<label class="editor-author-property">${e(field)}

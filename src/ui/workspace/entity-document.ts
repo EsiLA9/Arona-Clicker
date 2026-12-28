@@ -6,6 +6,7 @@ import type { DatapackListField } from '../../data-services/datapack/fragment-pa
 import { traceWorkingDeclaration, workingDeclarationWitness, workingFileText, type WorkingDeclarationWitness, type PackWorkingCopies, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { editableWorkingFile } from '../../data-services/datapack/working-copy';
 import { isAuthorControl } from '../../data-services/datapack/author-organization';
+import { isPicRef,isDirectUrl,safePictureUrl } from '../../data-services/contracts/pic';
 import type { ItemDef } from '../../data-services/contracts/item';
 import { changeWorkingDefinitions, workingDefinitionFiles, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import type { EntitySources } from './entity-sources';
@@ -17,18 +18,20 @@ export const documentFields: Partial<Record<DatapackListField, string>> = {
   shops: 'name sections entries condition theme',
   gachaPools: 'name currency costPerPull rates members featured pity dupRewards',
   passivePools: 'name children tags owner cooldownFrames condition',
+  areas: 'name description coverPicId',
+  spots: 'name description iconPicId',
   areaMaps: 'name nodes edges collection openCondition',
   maps: 'name resumeVersion entryInfo fieldTrip',
   npcs: 'name avatar',
   characters: 'name displayName school rarity description',
-  characterVariants: 'name proto isDefault curve progression colorGroupId',
+  characterVariants: 'name proto isDefault avatar curve progression colorGroupId',
   charaProfiles: 'activeName activeAvatar names avatars',
   cultivateCurves: 'maxLevel expTable starMax starCost levelBonusPerLevel',
-  gears: 'name slot tiers description',
+  gears: 'name slot tiers description iconPicId',
   favoriteItems: 'name owner stages description',
   uniqueWeapons: 'name owner stars description',
   traits: 'name description effects learnCondition',
-  enhancements: 'name price autoApply effects affectorPackIds',
+  enhancements: 'name price autoApply effects affectorPackIds iconPicId',
   triggerDefs: 'on condition effects once',
   affectorPacks: 'entries capabilities',
   funcletDefs: 'description params calc',
@@ -41,8 +44,13 @@ export const documentFields: Partial<Record<DatapackListField, string>> = {
   colorGroups: 'name compositionType slots theme unlock',
   colorEquipments: 'name colorGroupId category whileEquipped unlock theme',
   themeDesigns: 'name entityKey theme unlock',
-  items: 'name description type rarity maxStack useEffects',
+  items: 'name description type rarity maxStack useEffects iconPicId icon',
 };
+
+export function optionalPictureField(table:DatapackListField,field:string):boolean {
+  return table==='areas'&&field==='coverPicId'||['spots','enhancements','gears','items'].includes(table)&&field==='iconPicId'
+    ||table==='characterVariants'&&field==='avatar';
+}
 
 export interface EntityRow {
   record: string;
@@ -172,7 +180,7 @@ export function setEntityInput(draft: EntityDraft, row: EntityRow, field: string
   const { identity } = draft;
   if (identity.record !== row.record || identity.table !== row.table || identity.key !== row.key
     || copy.recordId !== row.record || copy.revision !== row.revision
-    || !row.path || !Object.prototype.hasOwnProperty.call(row.value, field)) return;
+    || !row.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)) return;
   const existing = draft.inputs.get(field);
   draft.editEpoch++;
   draft.inputs.set(field, existing ? { ...existing, text } : { text, path: row.path, revision: copy.revision,
@@ -186,7 +194,7 @@ export function entityInputMayRebase(identity: EntityDocumentIdentity, input: En
 }
 
 export function entityInputConflict(row: EntityRow, input: EntityInput, field: string, copy: PackWorkingCopy): boolean {
-  return !entityInputMayRebase(row, input, copy) || row.path !== input.path || !Object.prototype.hasOwnProperty.call(row.value, field)
+  return !entityInputMayRebase(row, input, copy) || row.path !== input.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)
     || JSON.stringify(row.value[field]) !== input.original;
 }
 
@@ -237,8 +245,14 @@ export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' |
   }
   const value = { ...match.value } as WorkingDefinition;
   for (const [field, input] of draft.inputs) {
-    if (field === 'id' || field === 'resourceId' || !Object.prototype.hasOwnProperty.call(value, field)) throw new Error('不可编辑该字段。');
+    if (field === 'id' || field === 'resourceId' || !Object.prototype.hasOwnProperty.call(value, field)&&!optionalPictureField(table,field)) throw new Error('不可编辑该字段。');
     if (entityInputConflict(row, input, field, copy)) throw new Error(field + ' 已修改，请核对文件值后重试。原输入仍保留。');
+    if(optionalPictureField(table,field)){
+      const next=input.text.trim();
+      if(next&&!isPicRef(next)&&!(field==='avatar'&&isDirectUrl(next)&&safePictureUrl(next)))throw new Error(field+': invalid Pic ID');
+      if(next)value[field]=next;else delete value[field];
+      continue;
+    }
     const old = value[field];
     try {
       const next = typeof old === 'string' ? input.text : parseAuthorJsonForRewrite(input.text, path);
@@ -279,9 +293,10 @@ export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' |
   }
   if (table === 'areaMaps') validateEdges(value);
   const edits: WorkingDefinitionChange[] = [...draft.inputs].map(([field, input]) => {
-    const asText = typeof match.value[field] === 'string';
+    const picture=optionalPictureField(table,field);
+    const asText = picture||typeof match.value[field] === 'string';
     return { kind: 'field', table, path, id: key, pointer: match.pointer, field,
-      raw: asText ? String(value[field]) : JSON.stringify(value[field]), asText, expected: { original: input.original } };
+      raw: picture&&value[field]===undefined?'':asText ? String(value[field]) : JSON.stringify(value[field]), asText, unset:picture&&value[field]===undefined, expected: { original: input.original } };
   });
   const next = changeWorkingDefinitions(copies, record, copy.revision, edits, 'entity-values', copy);
   draft.inputs.clear();

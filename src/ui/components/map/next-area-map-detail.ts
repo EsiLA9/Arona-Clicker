@@ -21,7 +21,7 @@ function target(ctx:UIContext,s:AreaMapSession){
 export function nextAreaMapTargetSources(ctx:UIContext,s:AreaMapSession):NextVisualStack[]{
   const t=target(ctx,s);
   if(!t)return [];
-  return buildNextVisualStacks(ctx,{kind:'area',id:t.id},t.display?t.display.theme:t.area.theme)
+  return buildNextVisualStacks(ctx,{kind:'area',id:t.id},t.display?t.display.theme:t.area.theme,'default',t.area.coverPicId)
     .filter(stack=>stack.part==='area-panorama').map(stack=>({...stack,part:'map-target-cover'}));
 }
 export function renderNextAreaMapDetail(ctx:UIContext,s:AreaMapSession):string{

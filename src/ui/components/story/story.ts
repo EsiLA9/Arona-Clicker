@@ -1,3 +1,4 @@
+import { pictureUrl } from '../../../data-services/contracts/pic';
 import { hostIntentAttributes } from '../../presentation/host-visual-intent';
 import { characterFacts } from '../../presentation/character-facts';
 import type { StoryView } from '../../../arona-clicker/contracts/runtime/results';
@@ -42,14 +43,14 @@ export function resolveStorySpeaker(game: GameReadModel, entry: { characterId?: 
   const baseName = npc?.name || facts?.baseName || (entry.isPlayer ? '老师' : 'SYSTEM');
   const name = entry.displayName?.trim() || facts?.name || baseName;
   return { ...facts, baseName: entry.displayName?.trim() || baseName, name,
-    avatarUrl: npc?.avatar ? game.pics.urlOf(npc.avatar) : facts?.avatarUrl };
+    avatarUrl: npc?.avatar ? pictureUrl(npc.avatar,id=>game.pics.urlOf(id),true) : facts?.avatarUrl };
 }
 
 function renderAvatar(ctx: UIContext, avatar: string | undefined, identity: ReturnType<typeof resolveStorySpeaker>): string {
   const initial = ctx.escapeHtml((identity.baseName || '?').charAt(0).toUpperCase());
   const fallback = `<span class="chat-avatar-fallback">${initial}</span>`;
   // 显式图片优先；引用无法解析时继续使用角色默认头像。
-  const src = avatar ? ctx.game.pics.urlOf(avatar) : undefined;
+  const src = pictureUrl(avatar,id=>ctx.game.pics.urlOf(id),true);
   if (src) {
     return `<span class="chat-avatar"><img src="${ctx.escapeHtml(src)}" alt="${initial}" loading="lazy" onerror="this.remove()">${fallback}</span>`;
   }
@@ -144,7 +145,7 @@ export function renderTalk(ctx: UIContext, entry: FlowContent, options: RenderCh
 
 /** 聊天气泡内嵌图片：pic ref / 直连 URL 经 getPicUrl 解析；解析失败返回空串（不渲染）。 */
 function renderChatImage(ctx: UIContext, ref: string): string {
-  const src = ctx.game.pics.urlOf(ref);
+  const src = pictureUrl(ref,id=>ctx.game.pics.urlOf(id),true);
   if (!src) return '';
   return `<img class="chat-image" src="${ctx.escapeHtml(src)}" alt="" loading="lazy">`;
 }

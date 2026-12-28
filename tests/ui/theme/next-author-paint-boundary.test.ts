@@ -4,7 +4,7 @@ import { renderRegionDecoration } from '../../../src/ui/presentation/presentatio
 import type { UIContext } from '../../../src/ui/runtime/context';
 import type { PicQueryPort } from '../../../src/arona-clicker/contracts/presentation/pic-query';
 import type { BackgroundLayerDef,ComponentPlacementDef } from '../../../src/engine/types/theme';
-const pics={defOf:()=>({id:'sample',src:'/sample.png',defaultFit:'cover'}),urlOf:()=>'/sample.png'} as unknown as PicQueryPort;
+const pics={defOf:()=>({id:'demo:asset(pic):sample',src:'/sample.png',defaultFit:'cover'}),urlOf:()=>'/sample.png'} as unknown as PicQueryPort;
 
 test('0744 Legacy background attachment only emits its three named CSS values',()=>{
   for(const attachment of ['local','fixed','scroll','sticky']){
@@ -17,7 +17,7 @@ test('0744 Next actual component projection emits finite supported geometry and 
   const render=(component:unknown)=>renderRegionDecoration({
     game:{pics},next:{input:{components:[component]}}
   } as unknown as UIContext,'header');
-  const valid:ComponentPlacementDef={id:'sample',asset:'sample',parent:'header',anchor:'center',fit:'contain',
+  const valid:ComponentPlacementDef={id:'sample',asset:'demo:asset(pic):sample',parent:'header',anchor:'center',fit:'contain',
     offset:{x:2,y:3,unit:'percent'},size:{width:42,unit:'px'}};
   expect(render(valid)).toContain('object-fit:contain');
   expect(render(valid)).toContain('left:calc(50% + 2%)');

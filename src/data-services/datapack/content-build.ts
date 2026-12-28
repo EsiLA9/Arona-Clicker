@@ -1,7 +1,7 @@
 import { createAuthoringProjectIndex } from '../authoring/authoring-project-index';
 import { ordinaryClickButtonTextIssues, projectStoryDefinition } from '../authoring/story-definition-projection';
 import type { Datapack } from '../contracts/datapack';
-import { isZipPicSrc, parsePicId, zipPathOf } from '../contracts/pic';
+import { isZipPicSrc, parsePicId, zipPathOf, isPicRef, safePictureUrl, isDirectUrl } from '../contracts/pic';
 import { Registry } from '../registry/registry';
 import { deriveAnonymousId, stableSerialize } from '../../engine/core/anonymous-id';
 import { declarationKey } from './declarations';
@@ -142,7 +142,19 @@ export function validateDatapacks(datapacks: readonly Datapack[], projects?: rea
     spotIds: new Set(datapacks.flatMap(pack => pack.spots.map(row => row.id))),
     areaIds: new Set(datapacks.flatMap(pack => pack.areas.map(row => row.id))),
   };
+  const checkPic=(id:string,field:string,value:string|undefined,strict:boolean)=>{
+    if(value===undefined)return;
+    if(isPicRef(value)){if(speakers.pics.has(value))return;}
+    else if(!strict&&isDirectUrl(value)&&safePictureUrl(value))return;
+    throw new Error(id+'/'+field+': invalid or missing Pic: '+value);
+  };
   for (const [i, datapack] of datapacks.entries()) {
+    for(const row of datapack.areas)checkPic(row.id,'coverPicId',row.coverPicId,true);
+    for(const rows of [datapack.spots,datapack.enhancements,datapack.gears,datapack.items])
+      for(const row of rows??[])checkPic(row.id,'iconPicId',row.iconPicId,true);
+    for(const row of datapack.items??[])if(row.icon&&isPicRef(row.icon))checkPic(row.id,'icon',row.icon,true);
+    for(const row of datapack.characterVariants??[])if(row.avatar)checkPic(row.id,'avatar',row.avatar,false);
+    for(const row of datapack.charaProfiles??[])for(const avatar of row.avatars??[])checkPic(row.id,'avatar',avatar.pic,true);
     const project = projects?.[i];
     const locations = new Map(project?.definitions.filter(row => row.table === 'stories').map(row => [row.ordinal, row.source]));
     for (const [ordinal, story] of datapack.stories.entries()) {
@@ -243,10 +255,11 @@ export function buildContent(inputs: readonly ContentInput[], purpose: Purpose, 
   for (const row of index?.link?.effective ?? []) {
     if (row.record.table !== 'pics') continue;
     const pic = projectRecord(row.record.value);
-    if (typeof pic?.src !== 'string' || !isZipPicSrc(pic.src) || typeof pic.id !== 'string') continue;
+    if (typeof pic?.src !== 'string' || typeof pic.id !== 'string') continue;
+    if(!isZipPicSrc(pic.src)&&safePictureUrl(pic.src))continue;
     const owner = index!.address(row)!;
     const mod = parsePicId(pic.id)?.mod ?? index!.coverage.projects.find(p => p.packageRef === row.packageRef)?.modName;
-    const path = zipPathOf(pic.src);
+    const path = isZipPicSrc(pic.src)?zipPathOf(pic.src):pic.src;
     if (!mod || !filesByMod.get(mod)?.has(path)) {
       const at = row.record.source;
       problems.unshift(`${owner.label} · ${at.path}#${at.documentPointer}/src 引用的图片未进入发行投影：${path}`);

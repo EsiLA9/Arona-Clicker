@@ -19,8 +19,8 @@ function sourceManager(current:working.PackWorkingCopy){
     subscribe:(_id:string,listener:(copy:working.PackWorkingCopy)=>void)=>{callbacks.push(()=>listener(current));return releases;}}};
 }
 const source={packRecordId:'same-record',modName:'base',dependencies:[]};
-function sourceFixture(resolve?:()=>import('../../src/arona-clicker/contracts/runtime/story-authoring').StoryPackContent){
-  const first=sourceManager(copy('first-project')),second=sourceManager(copy('second-project'));
+function sourceFixture(resolve?:()=>import('../../src/arona-clicker/contracts/runtime/story-authoring').StoryPackContent,initial=copy('first-project')){
+  const first=sourceManager(initial),second=sourceManager(copy('second-project'));
   let owner={},manager=first;
   const state=createStoryEditorState(),refresh=vi.fn(),releaseSave=vi.fn(),report=vi.fn();
   const registry=storyPackCatalog([]);
@@ -130,4 +130,19 @@ it('includes dependency speakers but never resurrects deleted working NPCs from 
     expect([...scoped.sourceRegistry.npcs.keys()]).toEqual(['other:npc:guest','base:npc:teacher']);
     expect(f.session.readScopedSource(source,'effective')!.sourceRegistry.npcs.has('other:npc:guest')).toBe(false);
   } finally {read.mockRestore();f.session.releaseSession();}
+});
+
+it('resolves the actual working root binary asset rather than the old running asset',async()=>{
+  const path='images/test.svg',pic='base:icon(pic):test';
+  const initial={...copy('first-project'),baseline:[
+    {path:'datapack.json',content:JSON.stringify({formatVersion:2,modName:'base',name:'Working',version:'1',definitions:['pics.json'],dependencies:[]})},
+    {path:'pics.json',content:JSON.stringify({pics:[{id:pic,src:'zip:'+path}]})},
+    {path,content:new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>')},
+  ]};
+  const f=sourceFixture(undefined,initial);
+  try{
+    f.session.readScopedSource(source,'effective');
+    await vi.waitFor(()=>expect(f.refresh).toHaveBeenCalled());
+    expect(f.session.readScopedSource(source,'effective')!.sourcePics.urlOf(pic)).toMatch(/^data:image\/svg\+xml;base64,/);
+  }finally{f.session.releaseSession();}
 });

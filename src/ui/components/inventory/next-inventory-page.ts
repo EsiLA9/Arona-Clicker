@@ -53,7 +53,7 @@ function renderLeft(ctx:UIContext,w:InventoryWorkspaceState,r:InventoryQueryResu
     </div></div>`;
 }
 function tileStamp(w:InventoryWorkspaceState,row:InventoryRow):string{
-  return JSON.stringify([row.name,row.rarity,row.count,row.item?.icon,w.selectedItemId===row.id,w.sortMode==='custom']);
+  return JSON.stringify([row.name,row.rarity,row.count,row.item?.icon,row.item?.iconPicId,w.selectedItemId===row.id,w.sortMode==='custom']);
 }
 function renderTile(ctx:UIContext,w:InventoryWorkspaceState,row:InventoryRow):string{
   const e=ctx.escapeHtml;

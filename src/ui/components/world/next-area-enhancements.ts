@@ -31,7 +31,7 @@ export function nextEnhancementVisuals(ctx:UIContext,ids:readonly string[]=nextV
     const revealed=getEnhancementReveal(ctx,def);
     if(revealed.stage==='invisible')return [];
     const display=revealed.nameKnown&&revealed.utilityKnown?resolveEntityPresentation(ctx,'enhancement',id):undefined;
-    return buildNextVisualStacks(ctx,{kind:'enhancement',id},revealed.nameKnown&&revealed.utilityKnown?(display?display.theme:def.theme):undefined);
+    return buildNextVisualStacks(ctx,{kind:'enhancement',id},revealed.nameKnown&&revealed.utilityKnown?(display?display.theme:def.theme):undefined,'default',revealed.nameKnown&&revealed.utilityKnown?def.iconPicId:undefined);
   });
 }
 function scopeText(ctx:UIContext,def:EnhancementDef):string{

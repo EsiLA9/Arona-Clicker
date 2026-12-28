@@ -1,3 +1,4 @@
+import { safePictureUrl } from '../../../data-services/contracts/pic';
 import { characterFacts, hasPlayerCharacterDisclosure } from '../../presentation/character-facts';
 // ============================================================
 // ui/components/contacts.ts — 通讯录 / 角色培养面板 / 角色聊天流 / 招募补给
@@ -377,11 +378,13 @@ function renderEquipmentOption(ctx: UIContext, def: import('../../../data-servic
 export function renderGearSlotCard(ctx: UIContext, variantId: string, slot: GearSlotView): string {
   const title = `${GEAR_KIND_LABEL[slot.kind] ?? slot.kind} · ${ctx.escapeHtml(slot.gearName)}`;
   const variantAttr = ctx.escapeHtml(variantId);
+  const src=ctx.game.pics.urlOf(ctx.game.gearSystem.getDef(slot.gearId)?.iconPicId);
+  const picture=safePictureUrl(src)?`<img class="gear-slot-picture" src="${ctx.escapeHtml(src)}" alt="" loading="lazy" onerror="this.remove()">`:'';
   if (!slot.equipped) {
     const cost = slot.equipCost.map(c => `${ctx.escapeHtml(c.itemName)} ${c.owned}/${c.amount}`).join(' · ');
     return `
     <div class="gear-slot">
-      <div class="gear-slot-head"><b>${title}</b></div>
+      <div class="gear-slot-head">${picture}<b>${title}</b></div>
       <div class="gear-slot-empty">
         <small>未装配</small>
         <small>消耗：${cost || '—'}</small>
@@ -402,7 +405,7 @@ export function renderGearSlotCard(ctx: UIContext, variantId: string, slot: Gear
   const upgradeCost = slot.upgradeCost.map(c => `${ctx.escapeHtml(c.itemName)} ${c.owned}/${c.amount}`).join(' · ');
   return `
     <div class="gear-slot is-equipped">
-      <div class="gear-slot-head"><b>${title}</b><span class="gear-tier">T${slot.tier}</span></div>
+      <div class="gear-slot-head">${picture}<b>${title}</b><span class="gear-tier">T${slot.tier}</span></div>
       <div class="gear-slot-level"><span>Lv.${slot.level} / ${slot.levelCap}</span><small>exp ${slot.exp}/${slot.expPerLevel}</small></div>
       <div class="gear-exp-bar"><span style="width:${pct}%"></span></div>
       ${maxed

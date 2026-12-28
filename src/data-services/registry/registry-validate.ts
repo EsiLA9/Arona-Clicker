@@ -16,7 +16,7 @@ import { retiredGameplayIssue } from '../validation/retired-gameplay';
 // ============================================================
 
 import type { ExtraValue } from '../../engine/types/extra';
-import { parsePicId } from '../contracts/pic';
+import { parsePicId,isZipPicSrc,safePictureUrl } from '../contracts/pic';
 import { isTagRef } from '../../engine/core/tag';
 import type { TagPath } from '../../engine/core/tag';
 import { parseEntityId, validateEntityId } from '../../engine/core/entity-id';
@@ -244,6 +244,7 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
       if (!parsed) {
         throw new RegistryError(`Pic id "${p.id}" 不符合三段式格式（modName:typeName(pic):idName，中段须以 (pic) 结尾）`);
       }
+      if(typeof p.src==='string'&&/^[a-z][a-z\d.+-]*:/i.test(p.src)&&!isZipPicSrc(p.src)&&!safePictureUrl(p.src))throw new RegistryError('Invalid Pic source: '+p.id);
       if (!p.src) {
         throw new RegistryError(`Pic "${p.id}" missing src`);
       }

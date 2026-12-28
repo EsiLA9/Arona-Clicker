@@ -1,3 +1,4 @@
+import { pictureUrl } from '../../data-services/contracts/pic';
 import { hostIntentAttributes, hostVisualContract, readHostIntent, readHostFixedParts, uiHostSurfaceIntent } from './host-visual-intent';
 import { isLayerAttachment,isComponentFit,isComponentOffsetUnit,isComponentSizeUnit } from '../../engine/theme-next/scope-document';
 import type {
@@ -74,24 +75,18 @@ function safeRange(value: number | undefined, min: number, max: number): number 
   return typeof value === 'number' && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : undefined;
 }
 
-function safeAssetUrl(value: string): string | undefined {
-  const trimmed = value.trim();
-  if (/^(?:https?:|blob:|data:image\/|\/|\.\.?\/)/i.test(trimmed)) return trimmed;
-  return undefined;
-}
-
 function escapeAttribute(value: string): string {
   return value.replace(/[&<>"']/g, character => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[character] ?? character));
 }
 
-function imageView(ref: string, pics: PicQueryPort): ResolvedAssetView | undefined {
+function imageView(ref: string, pics: PicQueryPort,allowDirect=false): ResolvedAssetView | undefined {
   const def = pics.defOf(ref);
-  const url = safeAssetUrl(pics.urlOf(ref) ?? '');
-  if (!def || !url) return undefined;
-  const fit = isComponentFit(def.defaultFit) ? def.defaultFit : 'natural';
-  return { ref, url, alt: def.alt ?? def.label ?? '', fit: fit as ResolvedAssetView['fit'] };
+  const url = pictureUrl(ref,id=>pics.urlOf(id),allowDirect);
+  if (!url) return undefined;
+  const fit = isComponentFit(def?.defaultFit) ? def!.defaultFit : 'natural';
+  return { ref, url, alt: def?.alt ?? def?.label ?? '', fit: fit as ResolvedAssetView['fit'] };
 }
 
 function layerView(layer: BackgroundLayerDef, value: string): PresentationViewLayer | undefined {
@@ -150,7 +145,7 @@ export function buildPresentationView(
   for (const panel of presentation?.panels ?? []) {
     if (REGIONS.includes(panel.region)) panelOpacity.set(panel.region, Math.max(0, Math.min(1, panel.opacity ?? DEFAULT_PANEL_OPACITY)));
   }
-  const asset = (ref: string): ResolvedAssetView | undefined => imageView(ref, pics);
+  const asset = (ref: string): ResolvedAssetView | undefined => imageView(ref, pics,true);
   const resolveLayer = (layer: BackgroundLayerDef): PresentationViewLayer | undefined => {
     const image = layer.kind === 'image' ? asset(layer.value) : undefined;
     return layer.kind === 'image'

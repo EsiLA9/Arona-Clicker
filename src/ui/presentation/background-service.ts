@@ -2,7 +2,7 @@ import { isLayerAttachment } from '../../engine/theme-next/scope-document';
 import type { BackgroundLayerDef, PresentationDecorationDef, PresentationDecorationStyle, PresentationShape } from '../../engine/types/theme';
 import type { ThemeTokens } from '../../engine/core/theme-runtime';
 import type { PicQueryPort } from '../../arona-clicker/contracts/presentation/pic-query';
-import { isDirectUrl } from '../../data-services/contracts/pic';
+import { pictureUrl } from '../../data-services/contracts/pic';
 import { backgroundInkService, themeVarLookup, type BackgroundInk } from './background-color';
 import type { VarLookup } from '../../engine/core/color';
 import {
@@ -31,8 +31,7 @@ function escapeHtmlAttribute(value: string): string {
 function resolveValue(layer: BackgroundLayerDef, pics: PicQueryPort): string | undefined {
   if (layer.kind === 'empty') return 'transparent';
   if (layer.kind === 'image') {
-    const def = pics.defOf(layer.value);
-    const url = pics.urlOf(layer.value) ?? (def && isDirectUrl(def.src) ? def.src : undefined);
+    const url = pictureUrl(layer.value,ref=>pics.urlOf(ref),true);
     if (url) return 'url(\"' + url.replace(/\"/g, '%22') + '\")';
     return undefined;
   }

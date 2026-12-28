@@ -122,7 +122,7 @@ function resolveStack(part:string,entity:Entity,theme:ThemeDef|null|undefined,co
 
 /** Actual visible entity declaration, independently selected per component. No URL
  * query, decoding or DOM enters this projection. */
-export function buildNextVisualStacks(ctx:UIContext,entity:Entity,theme:ThemeDef|null|undefined,state:SurfaceState='default'):NextVisualStack[]{
+export function buildNextVisualStacks(ctx:UIContext,entity:Entity,theme:ThemeDef|null|undefined,state:SurfaceState='default',picId?:string):NextVisualStack[]{
   if(entity.kind==='variant'&&!characterFacts(ctx.game,{kind:'variant',id:entity.id},'owned'))theme=undefined;
   const issues:Issue[]=[];
   const issue:Report=(code,path,refs=[])=>issues.push({code,ownerId:entity.id,path,refs});
@@ -130,10 +130,17 @@ export function buildNextVisualStacks(ctx:UIContext,entity:Entity,theme:ThemeDef
   const id=entity.kind+':'+entity.id+'/visual-stack';
   const compiled=raw?(ctx.next?.compileEntity(raw,id)??compileContentTheme(raw,{type:'entity',id},'visual-stack',raw.colorGroupId?ctx.game.registry.colorGroups.get(raw.colorGroupId):undefined)):undefined;
   const diagnostics=[...issues,...(compiled?.issues??[])];
-  return entity.kind==='area'?
+  const stacks=entity.kind==='area'?
     [resolveStack('area-cover',entity,theme,compiled,['left.panel','global'],diagnostics,'default'),
      resolveStack('area-panorama',entity,theme,compiled,['centerPanel.area.main','left.panel','global'],diagnostics,'default')]:
     [resolveStack(entity.kind+':'+entity.id,entity,theme,compiled,['card','global'],diagnostics,state)];
+  return stacks.map(stack=>stack.source==='none'&&picId?pictureStack(stack, picId, entity.kind==='area'?'cover':'contain'):stack);
+}
+
+function pictureStack(stack:NextVisualStack,picId:string,fit:'cover'|'contain',allowDirect=false):NextVisualStack {
+  if(!isPicRef(picId)&&!(allowDirect&&isDirectUrl(picId)&&safeImageUrl(picId)))return stack;
+  return {...stack,source:'entity-picture',layers:[{key:'picture',paint:{kind:'image',picId,fit,position:[.5,.5]},
+    opacity:1,scale:1,rotation:0,repeat:'no-repeat',attachment:'scroll',size:fit,position:[.5,.5],blendMode:'normal'}]};
 }
 
 /** A real owned Variant's avatar, independently addressed by its visible
@@ -159,21 +166,14 @@ function buildVariantAvatarStack(ctx:UIContext,id:string,part:string,facts:NonNu
   if(facts.avatarColors)return;
   const picId=ctx.game.rosterSystem.getVariant(id)?.avatar;
   if(!picId||(!isPicRef(picId)&&!(isDirectUrl(picId)&&safeImageUrl(picId))))return;
-  return {part,entity:{kind:'variant',id},source:'variant.avatar',hostId:'card',
-    opacity:1,cleared:false,issues:[],layers:[{
-      key:'avatar',paint:{kind:'image',picId,fit:'cover',position:[.5,.5]},
-      opacity:1,scale:1,rotation:0,repeat:'no-repeat',attachment:'scroll',size:'cover',position:[.5,.5],blendMode:'normal'
-    }]};
+  return {...pictureStack({part,entity:{kind:'variant',id},source:'variant.avatar',hostId:'card',opacity:1,cleared:false,issues:[],layers:[]},picId,'cover',true),source:'variant.avatar'};
 }
 
 /** Items currently declare an icon, not a ThemeDef. Only a registered Pic is
  * a paint source; an ordinary symbol stays in the component's fallback. */
 export function buildNextItemIconStack(ctx:UIContext,id:string,part:string):NextVisualStack|undefined {
-  const icon=ctx.game.registry.items.get(id)?.icon;
+  const item=ctx.game.registry.items.get(id);
+  const icon=item?.iconPicId??item?.icon;
   if(!icon||!isPicRef(icon)||!ctx.game.pics.defOf(icon))return;
-  return {part,entity:{kind:'item',id},source:'item.icon',hostId:'card',
-    opacity:1,cleared:false,issues:[],layers:[{
-      key:'icon',paint:{kind:'image',picId:icon,fit:'contain',position:[.5,.5]},
-      opacity:1,scale:1,rotation:0,repeat:'no-repeat',attachment:'scroll',size:'contain',position:[.5,.5],blendMode:'normal'
-    }]};
+  return {...pictureStack({part,entity:{kind:'item',id},source:'item.icon',hostId:'card',opacity:1,cleared:false,issues:[],layers:[]},icon,'contain'),source:'item.icon'};
 }

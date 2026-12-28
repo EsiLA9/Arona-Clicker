@@ -64,7 +64,7 @@ export function buildNextAreaModel(ctx: UIContext, state: ForegroundState, optio
   const presentation = reveal.nameKnown ? resolveEntityPresentation(ctx, 'area', current.id) : undefined;
   const known = reveal.nameKnown && reveal.utilityKnown;
   const areaEntity={kind:'area' as const,id:current.id};
-  const areaStacks=buildNextVisualStacks(ctx,areaEntity,known?(presentation?presentation.theme:current.theme):undefined);
+  const areaStacks=buildNextVisualStacks(ctx,areaEntity,known?(presentation?presentation.theme:current.theme):undefined,'default',known?current.coverPicId:undefined);
   result.sources.push(...areaStacks);
   result.area = {
     id: current.id,
@@ -89,7 +89,7 @@ export function buildNextAreaModel(ctx: UIContext, state: ForegroundState, optio
       const areaKnown=areaInfo.nameKnown&&areaInfo.utilityKnown;
       const name=areaInfo.nameKnown?display?.name??area.name:'未知区域';
       if(areaKnown){
-        const [stack]=buildNextVisualStacks(ctx,{kind:'area',id},display?display.theme:area.theme);
+        const [stack]=buildNextVisualStacks(ctx,{kind:'area',id},display?display.theme:area.theme,'default',area.coverPicId);
         result.sources.push({...stack,part:'area-icon:'+id});
       }
       result.destinations.push({
@@ -130,7 +130,7 @@ export function buildNextAreaModel(ctx: UIContext, state: ForegroundState, optio
       : !owned && info.stage !== 'purchaseable' ? '尚未解锁' : !levelConditionMet ? '升级条件未满足'
         : options.some(option=>option.status==='available') ? undefined
           : options.some(option=>option.status==='insufficient') ? '支付材料不足' : '支付条件未满足';
-    const stacks=buildNextVisualStacks(ctx,{kind:'spot',id:spot.id},utilityKnown?(display?display.theme:spot.theme):undefined,state.nextAreaSpotId===id?'active':'default');
+    const stacks=buildNextVisualStacks(ctx,{kind:'spot',id:spot.id},utilityKnown?(display?display.theme:spot.theme):undefined,state.nextAreaSpotId===id?'active':'default',utilityKnown?spot.iconPicId:undefined);
     result.sources.push(...stacks);
     if(wants('center')&&!state.nextAreaEnhancementId&&(!state.nextAreaSpotId||state.nextAreaSpotId===spot.id))for(const stack of stacks)result.sources.push({...stack,part:(state.nextAreaSpotId?'spot-detail:':'spot-gallery:')+spot.id});
     result.spots.push({

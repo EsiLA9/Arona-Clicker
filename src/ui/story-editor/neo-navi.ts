@@ -1,3 +1,4 @@
+import { pictureUrl } from '../../data-services/contracts/pic';
 import { storySenders } from './senders';
 import { currentDraft } from './model';
 import { declarationAddress } from '../../data-services/authoring/definition-catalog';
@@ -139,7 +140,7 @@ export function storyNaviProvider(context: ()=>UIContext, state: StoryEditorStat
       if(f.kind==='sender') {
         const sender=storySenders(view,document).find(s=>s.id===item.value);
         const pic=sender?.avatar || (sender?.source && view.game.registry.characterVariants.get(sender.source)?.avatar);
-        const url=pic && view.game.pics.urlOf(pic);
+        const url=pictureUrl(pic,id=>view.game.pics.urlOf(id),true);
         return `<span class="nv-visual">${url?`<img alt="" src="${e(url)}">`:''}<span>${e(item.label)}<code>${e(sender?.speaker ?? '')}</code></span></span>`;
       }
       return renderEntityNaviCard(view,f,item);

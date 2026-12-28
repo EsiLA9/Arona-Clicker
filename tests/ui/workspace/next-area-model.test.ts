@@ -124,3 +124,20 @@ describe('Next current area projection consumes the real game read model', () =>
     }finally{game.dispose();}
   });
 });
+it('uses direct area and facility picture references without a Theme and rejects a missing declaration',()=>{
+  const pic='base:avatar(pic):hoshino',printer='base:spot:credit_printer';
+  const game=office(pack=>{
+    const area=pack.areas.find(a=>a.id===main)!;
+    delete area.theme; delete area.presentation;
+    area.coverPicId=pic;
+    const spot=pack.spots.find(s=>s.id===printer)!;
+    delete spot.theme;delete spot.presentation;
+    spot.iconPicId=pic;
+  });
+  try{
+    const model=buildNextAreaModel(createUIContext(game),state);
+    expect(model.sources.find(s=>s.part==='area-cover')?.layers[0]?.paint).toMatchObject({kind:'image',picId:pic,fit:'cover'});
+    expect(model.sources.find(s=>s.part==='spot:'+printer)?.layers[0]?.paint).toMatchObject({kind:'image',picId:pic,fit:'contain'});
+  }finally{game.dispose();}
+  expect(()=>office(pack=>{pack.areas[0].coverPicId='base:cover(pic):not-found';})).toThrow('invalid or missing Pic');
+});

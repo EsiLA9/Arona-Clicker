@@ -1,5 +1,5 @@
 import type { PicQueryPort } from '../../../arona-clicker/contracts/presentation/pic-query';
-import { safeImageUrl } from '../../presentation/next-surfaces';
+import { pictureUrl } from '../../../data-services/contracts/pic';
 
 export interface NextVisualCandidate {picId:string;opacity:number}
 export interface NextVisualSource {
@@ -122,9 +122,8 @@ export class NextImageReadiness {
   private urls(source:NextVisualSource):NextReadyImage[]{
     return source.candidates.flatMap(candidate=>{
       // Existing Next image declarations also accept explicitly addressed browser resources.
-      const direct=/^(?:https?:|data:|blob:|file:|\/|\.\/|\.\.\/)/i.test(candidate.picId)?candidate.picId:undefined;
-      const url=this.source?.urlOf(candidate.picId)??direct;
-      return safeImageUrl(url)?[{...candidate,url}]:[];
+      const url=pictureUrl(candidate.picId,id=>this.source?.urlOf(id),true);
+      return url?[{...candidate,url}]:[];
     });
   }
   private setSlot(source:NextVisualSource,force=false):boolean{

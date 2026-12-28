@@ -1,9 +1,10 @@
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
 import type { StoryPackSource } from '../../arona-clicker/contracts/runtime/story-authoring';
 import type { ContentCatalogQueryPort } from '../../arona-clicker/contracts/runtime/content-catalog';
-import { cachedWorkingProject, readWorkingProject, type PackWorkingCopies, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import { cachedWorkingProject, readWorkingProject, workingPackSource, type PackWorkingCopies, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { formatProjectDiagnostic } from '../../data-services/datapack/project-source';
 import { ImageStore } from '../../data-services/assets/image-store';
+import { isPackImagePath,readPackImage } from '../../data-services/datapack/pack-parser';
 import { PicService } from '../../data-services/assets/pic-service';
 import { runtimePackAvailable, runtimePackId } from '../workspace/runtime-pack-source';
 import { currentAuthoringDraft, type StoryDraft, type StoryEditorState, type StoryEditorTarget } from './model';
@@ -43,9 +44,12 @@ export class StorySourceSession {
   private owner?:{session:object|undefined;copies:SourceCopies|undefined};
   private epoch=0;
   private readonly reads=new WeakMap<PackWorkingCopy,ReadLease>();
+  private readonly workingImages=new WeakMap<PackWorkingCopy,Awaited<ReturnType<typeof readPackImage>>[]>();
+  private readonly imageFiles=new WeakMap<PackWorkingCopy['baseline'][number],ReturnType<typeof readPackImage>>();
   private lastGoodWorkingStoryCatalog=new Map<string,ReturnType<typeof storyPackCatalog>>();
   private projectedWorkingCopy?:PackWorkingCopy;
   private projectedWorkingProject?:ReturnType<typeof cachedWorkingProject>;
+  private projectedWorkingImages?:Awaited<ReturnType<typeof readPackImage>>[];
   private liveRegistry?:ContentCatalogQueryPort;
   private livePackRevision?:number;
   private packCatalogSignature?:string;
@@ -111,7 +115,16 @@ export class StorySourceSession {
     const current=()=>this.reads.get(copy)===lease&&this.epoch===epoch&&this.ports.alive()&&this.ports.session()===session
       &&this.ports.activeBrowseId()===instance&&this.ports.copies()===copies&&copies.get(copy.recordId)===copy
       &&runtimePackAvailable(this.packQuery,packRecordId,revision);
-    void readWorkingProject(copy).then(()=>{
+    const project=readWorkingProject(copy);
+    const assetFiles=copy.baseline.filter(file=>isPackImagePath(file.path));
+    const pending=assetFiles.length ? Promise.all([project,workingPackSource(copy,false).list().then(entries=>Promise.all(assetFiles.map(file=>{
+      const entry=entries.find(row=>row.path===file.path)!;
+      if(Object.prototype.hasOwnProperty.call(copy.changes,file.path))return readPackImage(entry);
+      let image=this.imageFiles.get(file);
+      if(!image){image=readPackImage(entry).catch(error=>{this.imageFiles.delete(file);throw error;});this.imageFiles.set(file,image);}
+      return image;
+    })))]).then(([,images])=>{this.workingImages.set(copy,images);}) : project;
+    void pending.then(()=>{
       const accepts=current();if(this.reads.get(copy)===lease)this.reads.delete(copy);
       if(accepts)this.ports.refreshProjection();
     },error=>{
@@ -139,7 +152,8 @@ export class StorySourceSession {
       const fallbackCatalog = () => authorOwned ? storyPackCatalog([]) : this.lastGoodWorkingStoryCatalog.get(copy.recordId)
         ?? storyPackCatalog(this.packQuery.getPackRecord?.(copy.recordId)?.datapack
           ? [this.packQuery.getPackRecord(copy.recordId)!.datapack] : []);
-      if (!project) {
+      const images=this.workingImages.get(copy)??(copy.baseline.some(file=>isPackImagePath(file.path))?undefined:[]);
+      if (!project||!images) {
         this.requestProject(copy,source.packRecordId,revision);
         return { sourceRegistry: fallbackCatalog(), sourcePics: new PicService(new Map(), new ImageStore()),
           sourceWarning: '正在读取当前工作文件。' };
@@ -159,6 +173,7 @@ export class StorySourceSession {
       const sourceRegistry = scoped;
       this.lastGoodWorkingStoryCatalog.set(copy.recordId, sourceRegistry);
       const sourcePics = new PicService(sourceRegistry.pics, new ImageStore());
+      sourcePics.register(source.modName,images);
       for (const pack of resolved?.images ?? []) {
         if (pack.manifest.modName !== source.modName) sourcePics.register(pack.manifest.modName, pack.images);
       }
@@ -221,7 +236,9 @@ export class StorySourceSession {
     const scoped = (suspended && this.ports.prototypePackSource(suspended)) ?? selected ?? recovery?.packSource;
     const copy = !suspended && scoped ? this.ports.copies()?.get(scoped.packRecordId) : undefined;
     const project = copy && cachedWorkingProject(copy);
-    const sourceChanged = copy !== this.projectedWorkingCopy || project !== this.projectedWorkingProject;
+    const images=copy&&this.workingImages.get(copy);
+    const sourceChanged = copy !== this.projectedWorkingCopy || project !== this.projectedWorkingProject || images!==this.projectedWorkingImages;
+    this.projectedWorkingImages=images;
     this.projectedWorkingCopy = copy;
     this.projectedWorkingProject = project;
     if (copy) this.observeWorkingSource(copy.recordId);

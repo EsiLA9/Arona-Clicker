@@ -1,3 +1,4 @@
+import { pictureUrl } from '../../data-services/contracts/pic';
 import { structuredKey } from './authoring-model';
 import { bindNavi } from '../components/shared/navi';
 import { referenceField } from './neo-navi';
@@ -56,14 +57,14 @@ const button = (action: string, text: string, disabled = false, danger = false, 
 const empty = (text: string): string => `<p class="story-editor-empty" data-editor-key="empty">${text}</p>`;
 export function senderAvatar(ctx: UIContext, sender: StorySender): string {
   const fallback = ctx.escapeHtml((sender.label.trim() || '?').slice(0, 1));
-  const url = sender.avatar && ctx.game.pics.urlOf(sender.avatar);
+  const url = pictureUrl(sender.avatar,id=>ctx.game.pics.urlOf(id),true);
   if (url) return `<span class="story-editor-sender-avatar"><img src="${ctx.escapeHtml(url)}" alt="" onerror="this.nextElementSibling.hidden=false;this.remove()"><span hidden>${fallback}</span></span>`;
   if (sender.source) {
     const variant = ctx.game.registry.characterVariants.get(sender.source);
     const group = variant?.colorGroupId ? ctx.game.registry.colorGroups.get(variant.colorGroupId) : undefined;
     const colors = variant?.colorGroupId ? ctx.game.colorEquipmentSystem.avatarColorsForGroup(variant.colorGroupId) : [];
     if (group && colors.length) return `<span class="story-editor-sender-avatar" aria-hidden="true">${renderAvatarSvg(group.compositionType, colors, 36)}</span>`;
-    const avatarUrl = variant?.avatar ? ctx.game.pics.urlOf(variant.avatar) : undefined;
+    const avatarUrl = pictureUrl(variant?.avatar,id=>ctx.game.pics.urlOf(id),true);
     if (avatarUrl) return `<span class="story-editor-sender-avatar" aria-hidden="true"><img src="${ctx.escapeHtml(avatarUrl)}" alt="" loading="lazy" onerror="this.nextElementSibling.hidden=false;this.remove()"><span hidden>${fallback}</span></span>`;
   }
   return `<span class="story-editor-sender-avatar" aria-hidden="true"><span>${fallback}</span></span>`;

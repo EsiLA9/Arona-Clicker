@@ -1,4 +1,5 @@
 import type { GameReadModel } from '../../arona-clicker/contracts/runtime/runtime';
+import { pictureUrl } from '../../data-services/contracts/pic';
 import type { CharacterVariantDef } from '../../data-services/contracts/character-variant';
 
 interface DisclosureRead {
@@ -47,7 +48,7 @@ export function characterFacts(game: CharacterFactsRead, identity: Identity, aud
     sourceModName: variant ? game.registry.characterVariantOwnerOf?.(variant.id) : undefined,
     baseName, name: presentation && presentation.source !== 'legacy' ? presentation.name : baseName,
     description: audience === 'owned' ? presentation?.description : undefined,
-    get avatarUrl() { return variant?.avatar ? game.pics.urlOf(variant.avatar) : undefined; },
+    get avatarUrl() { return pictureUrl(variant?.avatar,id=>game.pics.urlOf(id),true); },
     get avatarColors() {
       const equipment = owned?.colorEquipment;
       const equipmentGroup = equipment ? game.colorEquipmentSystem.groupOf(equipment) : undefined;

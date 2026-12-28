@@ -1,3 +1,4 @@
+import { pictureUrl } from '../../../data-services/contracts/pic';
 import { renderReferenceLabel } from './reference-preview';
 import type { StoryCardGradient } from '../../../data-services/contracts/story-card-gradient';
 import type { UIContext } from '../../runtime/context';
@@ -24,14 +25,21 @@ export function entityNaviIcon(field:NaviField):string {
 }
 
 /** Entity-dependent preview shared by the normal Navi field and the condition field. */
-export function renderEntityNaviCard(ctx:UIContext,field:Pick<NaviField,'kind'>,item:NaviItem & {gradient?:StoryCardGradient;avatar?:string;storyIdentity?:StoryIdentity}):string|undefined {
+export function renderEntityNaviCard(ctx:UIContext,field:Pick<NaviField,'kind'>,item:NaviItem & {gradient?:StoryCardGradient;avatar?:string;picture?:string;storyIdentity?:StoryIdentity}):string|undefined {
   const e=ctx.escapeHtml;
   if(item.disabled)return renderReferenceLabel(ctx,item.value,item.warning??item.label);
+  if(['area','spot','enhancement','item'].includes(field.kind)){
+    const data=!item.source?(field.kind==='area'?ctx.game.registry.areas.get(item.value):
+      field.kind==='spot'?ctx.game.registry.spots.get(item.value):field.kind==='enhancement'?ctx.game.registry.enhancements.get(item.value):ctx.game.registry.items.get(item.value)):undefined;
+    const ref=item.picture??(data&&('coverPicId' in data?data.coverPicId:'iconPicId' in data?data.iconPicId:undefined));
+    const url=pictureUrl(ref,id=>ctx.game.pics.urlOf(id));
+    if(url)return `<span class="nv-visual"><img alt="" src="${e(url)}" onerror="this.remove()"><span>${e(item.label)}<code>${e(item.value)}</code></span></span>`;
+  }
   if(field.kind==='image'||field.kind==='variant'||field.kind==='character'){
     const variants=ctx.game.registry.characterVariants;
     const variant=field.kind==='variant'?variants.get(item.value):field.kind==='character'?[...variants.values()].find(v=>v.proto===item.value):undefined;
     const pic=field.kind==='image'?item.value:item.avatar??(!item.source?variant?.avatar:undefined);
-    const url=pic?ctx.game.pics.urlOf(pic):undefined;
+    const url=pictureUrl(pic,id=>ctx.game.pics.urlOf(id),field.kind!=='image');
     return `<span class="nv-visual">${url?`<img alt="" src="${e(url)}">`:''}<span>${e(item.label)}<code>${e(item.value)}</code></span></span>`;
   }
   if(['story','entry','activeEntry','passiveEntry'].includes(field.kind)){

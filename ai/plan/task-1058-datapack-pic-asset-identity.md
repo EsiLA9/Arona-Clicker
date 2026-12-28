@@ -1,6 +1,6 @@
 # Task 1058 · 统一图片身份、资产与使用部位
 
-状态：进行中
+状态：待验收
 
 ## 1. 建设目标与范围
 
@@ -28,10 +28,16 @@
 
 ## 7. 检查点
 
-- [ ] 实际消费者迁移
-- [ ] 针对性验证
+- [x] 实际消费者迁移
+- [x] 针对性验证
 - [ ] 回写结果与待人工验收事项
 
 ## 8. 施工记录
 
 2026-12-28：负责人正式授权开始。基线 209003f2，工作树干净；用户要求单一图像资源管理及独立实体设计。
+
+本轮实施：独立 Pic 身份与实际字节资源沿 PicService/ImageStore 共享；未登记的 ID、缺失的包内路径及非法 URL 不会变成浏览器的回退路径。Theme/Story/Variant 既有明确 URL 用途保留，file: 不是浏览器可用图片来源；正式采用仍要求固定资产（包内字节、冻结 data:image、受控本地 src/data）。新增 Area.coverPicId 与 Spot/Enhancement/Item/Gear.iconPicId，覆盖 Next Area、Map detail、库存、商店、抽卡、培养装备和旧装备卡；Theme 的显式视觉层及清空优先，未声明图片时保留原有 SVG/符号。Variant.avatar、地图节点、剧情及组件图片仍使用原有真实身份。工作稿图片从当前 workingPackSource 读取，按不可变 asset file 对象复用字节转换；普通文本编辑不会反复转换全部图片。高级实体工作台可新增、清除、保存可选图像字段，Schema/引用关系/NEO Navi 同步，旧 Codex 提供字段说明。
+
+验证：tsc --noEmit、check:schema、check:architecture、check:development-packs 均通过。最初 16 个定向文件 15/16、84/85 通过，唯一失败为旧虚构 PicId fixture；修正真实身份和保留非法 URL 诊断后又运行 7 个文件、36/36 通过，覆盖 Pic 多身份共享/撤销、作者工作文件真实图像、简单业务图片、实际 workbench 字段、低层 surface 和 Navi。未更改 Base 样图内容、Theme 所有权/文件布局，不引入新服务或复杂缓存。回归资产 gate 报告四个原有 ignored/untracked 测试，保留历史工作树材料不改；新增本任务 Pic 回归测试已加入 allowlist。综合浏览器体验及独立验收留给 1062。
+
+补充：最后旧装备卡接入后，Gameplay B 页面与角色 facts 两个文件共 9/9 测试通过；tsc/check:schema 再次通过。

@@ -74,10 +74,10 @@ type Projection=ReturnType<typeof project>;
 const titleIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2l2.8 6.2L22 9l-5 5 1.6 7L12 17.5 5.4 21 7 14 2 9l7.2-.8Z"/></svg>';
 function heroStack(ctx:UIContext,v:Projection):NextVisualStack|undefined{
   if(!v.active||!v.spot)return;
-  const local=buildNextVisualStacks(ctx,{kind:'spot',id:v.spot.id},v.hero?.theme??v.spot.theme)[0];
+  const local=buildNextVisualStacks(ctx,{kind:'spot',id:v.spot.id},v.hero?.theme??v.spot.theme,'default',v.spot.iconPicId)[0];
   if(local?.layers.length||local?.cleared)return {...local,part:'gacha-cover'};
   if(v.area&&getAreaReveal(ctx,v.area).utilityKnown){
-    const area=buildNextVisualStacks(ctx,{kind:'area',id:v.area.id},resolveEntityPresentation(ctx,'area',v.area.id)?.theme??v.area.theme)[0];
+    const area=buildNextVisualStacks(ctx,{kind:'area',id:v.area.id},resolveEntityPresentation(ctx,'area',v.area.id)?.theme??v.area.theme,'default',v.area.coverPicId)[0];
     if(area)return {...area,part:'gacha-cover'};
   }
   return local?{...local,part:'gacha-cover'}:undefined;

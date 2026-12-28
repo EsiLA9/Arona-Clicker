@@ -57,6 +57,8 @@ export interface AreaDef {
   navigationMapId?: string;
   /** @label ID */
   id: AreaId;
+  /** @ref pics */
+  coverPicId?: string;
   /** @label 所属世界线 */
   initId: InitId;
   /** @label 名称 */
@@ -86,6 +88,8 @@ export interface AreaDef {
 export interface SpotDef {
   /** @label ID */
   id: SpotId;
+  /** @ref pics */
+  iconPicId?: string;
   /** 创建 / 修改时间；历史内容可缺省，由 Registry 查询层按极早值处理。 */
   metadata?: DefMetadata;
   /** @label 所属区域 */
