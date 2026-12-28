@@ -6,6 +6,12 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-1057-neo-condition-acceptance]] | 真实入口回归与样册对照验收 |
+| [[ai/plan/task-1056-neo-condition-migration]] | 全入口迁移与旧条件 UI 退出 |
+| [[ai/plan/task-1055-neo-condition-gallery]] | 样册条件树、属性与 Entry 触发入口 |
+| [[ai/plan/task-1054-neo-condition-picker]] | 引用搜索参数与样册三栏选择器 |
+| [[ai/plan/task-1053-neo-condition-core]] | 共享条件会话、判断工具与无损编译 |
+| [[ai/plan/task-1052-neo-condition-policy]] | 求值上下文与判断能力矩阵 |
 | [[ai/plan/task-1051-story-session-retirement]] | 失效播放会话退出与终局结算 |
 | [[ai/plan/task-1050-story-base-speakers]] | 开发 Base 更新与 NPC 来源解析 |
 | [[ai/plan/task-1049-story-structure-acceptance]] | 剧情结构联合验收与旧路径退出 |
