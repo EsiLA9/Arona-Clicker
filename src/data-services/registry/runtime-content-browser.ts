@@ -27,7 +27,7 @@ interface GetterSnapshot {
 }
 
 interface SupplementalSnapshot {
-  readonly kind: 'affectorPacks' | 'triggerDefs';
+  readonly kind: 'triggerDefs';
   readonly entries: readonly unknown[];
   readonly revision?: number;
 }
@@ -140,7 +140,6 @@ function discoverSupplementalSources(
 ): readonly (SupplementalSnapshot & { readonly value: ReadonlyMap<string, unknown> })[] {
   const result: Array<SupplementalSnapshot & { readonly value: ReadonlyMap<string, unknown> }> = [];
   const sourceEntries: readonly [SupplementalSnapshot['kind'], RuntimeContentBrowserSources[keyof RuntimeContentBrowserSources] | undefined][] = [
-    ['affectorPacks', sources?.affectorPacks],
     ['triggerDefs', sources?.triggerDefs],
   ];
   for (const [kind, source] of sourceEntries) {
@@ -520,7 +519,7 @@ function buildSnapshot(
   for (const entry of internalEntries) {
     const ref = entry.summary.ref;
     const category = entry.descriptor.derived ? 'derived'
-      : ['affectorPacks', 'triggerDefs'].includes(ref.definitionKind) ? 'runtime-rule' : 'definition';
+      : ref.definitionKind === 'triggerDefs' ? 'runtime-rule' : 'definition';
     if (query) {
       const declarations = reportRows(query, ref);
       reportByEntry.set(refKey(ref), declarations);

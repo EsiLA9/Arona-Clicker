@@ -1,7 +1,7 @@
 // ============================================================
 // engine/affector-text.ts — Affector 通用展示文本转换
 //
-// 把 AffectorPackDef / entry / Effect 全量转成人类可读文本：
+// 把 AffectorBundle / entry / Effect 全量转成人类可读文本：
 // - describeEffect 对 EffectOp 做 exhaustive switch（新增 op 未处理时编译报错）；
 // - describeValue 覆盖 ValueExpression 全部 source 与 ExtraValue 全部变体；
 // - 纯函数、不依赖 DOM：UI（tooltip / 效果追踪面板）与测试共用同一实现。
@@ -204,9 +204,9 @@ export function describeAffectorEntry(
   return gate ? `【${gate}】${body}` : body;
 }
 
-/** Affector pack → 每 entry 一行文本。 */
-export function describeAffectorPack(
-  pack: { entries: Pick<AffectorEffect,'id'|'condition'|'effects'|'flows'|'zoneModifiers'|'perTickEffects'>[] },
+/** 一组内联规则，每条写成一行。 */
+export function describeAffectorBundle(
+  pack: { entries: Pick<AffectorEffect,'label'|'condition'|'effects'|'flows'|'zoneModifiers'|'perTickEffects'>[] },
   nameOf: NameResolver,
   opts: DescribeOptions = {},
 ): string[] {

@@ -4,7 +4,8 @@ import { ordinaryClickButtonTextIssues, projectStoryDefinition } from '../author
 import type { Datapack } from '../contracts/datapack';
 import { isZipPicSrc, parsePicId, zipPathOf, isPicRef, safePictureUrl, isDirectUrl } from '../contracts/pic';
 import { Registry } from '../registry/registry';
-import { deriveAnonymousId, stableSerialize } from '../../engine/core/anonymous-id';
+import { effectiveGlobalTriggerId } from './trigger-id';
+import { stableSerialize } from '../../engine/core/anonymous-id';
 import { declarationKey } from './declarations';
 import { DATAPACK_LIST_FIELDS, DATAPACK_SINGLETON_FIELDS } from './fragment-parser';
 import type { StoredPack } from './pack-record';
@@ -35,7 +36,7 @@ export function validateStoryValue(value: unknown, label: string, refs?: Paramet
 }
 
 // Increment when persisted effective content facts change incompatibly.
-export const CONTENT_RULE_VERSION = 'ac-effective-2';
+export const CONTENT_RULE_VERSION = 'ac-effective-3';
 
 const preparedContentBrand: unique symbol = Symbol('prepared content');
 export interface PreparedContent {
@@ -47,11 +48,9 @@ export interface PreparedContent {
 export type StorySourceTable = 'activeStories' | 'passiveStories' | 'stories';
 export type BoundDeclarationTable = StorySourceTable | 'characters' | 'characterVariants' | 'npcs';
 
-type AffectorRow = NonNullable<Datapack['affectorPacks']>[number];
 type TriggerRow = NonNullable<Datapack['triggerDefs']>[number];
 type PreparedImage = {
   bind: (registry: Registry) => void;
-  affectors: readonly AffectorRow[];
   triggers: readonly TriggerRow[];
   facts: () => Record<string, unknown>;
   mergedDefinition: (table: string, key: string) => unknown;
@@ -69,12 +68,10 @@ function sealPrepared(registry: Registry, datapacks: readonly Datapack[], order:
       for (const value of datapack[table] ?? []) definitionOrigins.set(JSON.stringify([table, value.id]), origins[index]!);
     }
   }
-  const affectors = new Map<string, AffectorRow>();
   const triggers = new Map<string, TriggerRow>();
   for (const pack of datapacks) {
-    for (const row of pack.affectorPacks ?? []) affectors.set(row.id, row);
     for (const row of pack.triggerDefs ?? []) {
-      const id = row.id?.trim() ? row.id : deriveAnonymousId('anon:trigger:global', row);
+      const id = effectiveGlobalTriggerId(row);
       // Replacements move to the most recent registration slot, unlike ordinary keyed tables.
       triggers.delete(id);
       triggers.set(id, { ...row, id });
@@ -88,7 +85,6 @@ function sealPrepared(registry: Registry, datapacks: readonly Datapack[], order:
   const installation = registry.captureInstallation();
   images.set(content, {
     bind: installation.bind,
-    affectors: structuredClone([...affectors.values()]),
     triggers: structuredClone([...triggers.values()]),
     facts: installation.facts,
     mergedDefinition: installation.mergedDefinition,
@@ -102,7 +98,7 @@ export function bindPreparedContent(content: PreparedContent, registry: Registry
   const image = images.get(content);
   if (!image) throw new Error('未收到可安装的严格构建结果。');
   image.bind(registry);
-  return { affectors: structuredClone([...image.affectors]), triggers: structuredClone([...image.triggers]) };
+  return { triggers: structuredClone([...image.triggers]) };
 }
 
 /** Logical winner identity follows the same keyed merge order as the installed declaration tables. */
@@ -114,7 +110,7 @@ export function preparedDefinitionOrigin(content: PreparedContent, table: BoundD
 export function preparedFacts(content: PreparedContent): unknown {
   const image = images.get(content);
   if (!image) throw new Error('未收到可校验的严格构建结果。');
-  return { registry: image.facts(), affectors: structuredClone(image.affectors), triggers: structuredClone(image.triggers) };
+  return { registry: image.facts(), triggers: structuredClone(image.triggers) };
 }
 
 /** Compiler-owned merged value, never recomputed by ContentQuery. */

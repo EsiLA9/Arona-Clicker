@@ -299,7 +299,7 @@ export const ENHANCEMENT_CONTENT_POLICY: ContentAuthoringPolicy = {
     reloadMaterialization('maxStacks', ['registry-record', 'ui-dynamic'], 'none'), reloadMaterialization('irreversible', ['registry-record'], 'none'),
     reloadMaterialization('attachment', ['registry-record', 'init-scope', 'visibility'], 'remount'), reloadMaterialization('price', ['registry-record', 'ui-dynamic'], 'none'),
     reloadMaterialization('tags', ['registry-record', 'game-num']), reloadMaterialization('revealTriggers', ['registry-record', 'visibility'], 'index'),
-  ], state: 'retain', unsupportedFieldHint: 'effects、addsFunctionalities、affectorPackIds 与 theme / extra 暂不开放；已拥有条目不允许改变归属或不可逆语义',
+  ], state: 'retain', unsupportedFieldHint: 'effects、addsFunctionalities、affectors 与 theme / extra 暂不开放；已拥有条目不允许改变归属或不可逆语义',
 };
 
 /** Spot 功能：共享 kind 框架的增删改，encode 为 SpotFunctionalityDef[]。 */

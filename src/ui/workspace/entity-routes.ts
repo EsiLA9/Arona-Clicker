@@ -18,7 +18,7 @@ export const entityRoutes = {
     items: '物品', dropTables: '掉落表', shops: '商店', gachaPools: '招募池',
   } },
   rules: { label: '规则', fields: {
-    enhancements: '强化', triggerDefs: '触发器', affectorPacks: '效果包', funcletDefs: '函数', milestones: '里程碑', milestoneListeners: '监听', achievements: '成就',
+    enhancements: '强化', triggerDefs: '触发器', funcletDefs: '函数', milestones: '里程碑', milestoneListeners: '监听', achievements: '成就',
   } },
   presentation: { label: '表现', fields: {
     pics: '图片', resourceDefinitions: '资源定义', tags: '标签', colorGroups: '配色组', colorEquipments: '配色装备', themeDesigns: '主题设计', themes: '主题声明',

@@ -8,16 +8,17 @@ import { Expr, value } from '../../../src/engine/types';
 const CREDIT = 'base:resource:credit';
 const OFFICE = 'base:init:schale_office';
 const TOKEN = 'base:item:energy_drink';
-const RULE = 'bl:affectorpack:timed-credit';
+const RULE_ID = 'base:trigger:timed-credit';
+const RULE = {label:'timed-credit',entries:[{label:'yield',effects:[],flows:[{target:{kind:'root' as const},resource:CREDIT,value:5}]}]};
 const X = 'bl:resource:x';
 const Y = 'bl:resource:y';
 
 function request(): TimedAffectorRequest {
   return {
-    source: { ownerScope: { kind: 'init', initId: OFFICE }, family: 'inventory', owner: [TOKEN], grantKey: 'timed-credit' },
+    source: { ownerScope: { kind: 'init', initId: OFFICE }, family: 'trigger', owner: ['global',RULE_ID], grantKey: '0' },
     rule: RULE, host: { kind: 'item', id: TOKEN }, target: { kind: 'root' },
     terms: {
-      grantKey: 'timed-credit', stackGroup: 'timed-credit', policy: 'independent',
+      grantKey: '0', stackGroup: 'timed-credit', policy: 'independent',
       duration: { kind: 'frames', count: 3 }, binding: 'independentOfOwner',
     },
   };
@@ -27,9 +28,9 @@ describe('one authoritative frame in the production runtime', () => {
   const games: GameInstance[] = [];
   const fresh = (mutate?: (pack: Datapack) => void): GameInstance => {
     const pack = structuredClone(defaultDatapack);
-    pack.affectorPacks!.push({ id: RULE, entries: [{
-      id: 'yield', effects: [], flows: [{ target: { kind: 'root' }, resource: CREDIT, value: 5 }],
-    }] });
+    const {grantKey,...terms}=request().terms;
+    pack.triggerDefs!.push({id:RULE_ID,on:{kind:'tick',every:99999},once:true,
+      effects:[{op:'applyAffector',target:'',value:{rule:RULE,host:{kind:'item',id:TOKEN},target:{kind:'root'},...terms}}]});
     mutate?.(pack);
     const game = new GameInstance();
     games.push(game);
@@ -72,13 +73,12 @@ describe('one authoritative frame in the production runtime', () => {
     const game = fresh(pack => {
       const display = pack.resourceDefinitions![0];
       pack.resourceDefinitions!.push({ ...display, resourceId: X }, { ...display, resourceId: Y });
-      pack.affectorPacks!.push({ id: 'bl:affectorpack:xy', entries: [{
-        id: 'xy', effects: [], flows: [
+      pack.items!.find(item => item.id === TOKEN)!.affectors = [{ label: 'xy', entries: [{
+        label: 'xy', effects: [], flows: [
           { resource: X, value: 1 },
           { resource: Y, value: Expr.val(value('res', { resource: X })) },
         ],
-      }] });
-      pack.items!.find(item => item.id === TOKEN)!.affectorPackIds = ['bl:affectorpack:xy'];
+      }] }];
     });
     game.mutations.addItem(TOKEN, 1);
     expect(game.gameNumSystem.evaluateResourceGain(Y, game.state)).toBe(0);
@@ -174,16 +174,13 @@ describe('one authoritative frame in the production runtime', () => {
 describe('authored rule replies run on the authoritative frame', () => {
   const SPOT = 'base:spot:credit_printer';
   const RULE_ID = 'bl:trigger:ink-voucher';
-  const AFF = 'bl:affectorpack:authored-ink';
+  const AFF = {label:'authored-ink',entries:[{label:'yield',effects:[],flows:[{target:{kind:'root' as const},resource:CREDIT,value:5}]}]};
 
   function makeGame(effects?: import('../../../src/engine/types').Effect[]): GameInstance {
     const pack = structuredClone(defaultDatapack);
-    pack.affectorPacks!.push({ id: AFF, entries: [{
-      id: 'yield', effects: [], flows: [{ target: { kind: 'root' }, resource: CREDIT, value: 5 }],
-    }] });
     pack.triggerDefs!.push({ id: RULE_ID, on: { kind: 'tick' }, once: true, effects: effects ?? [{
-      op: 'applyAffector', target: AFF, value: {
-        host: { kind: 'spot', id: SPOT }, target: { kind: 'root' }, grantKey: 'paper-night-shift',
+      op: 'applyAffector', target: '', value: {rule:AFF,
+        host: { kind: 'spot', id: SPOT }, target: { kind: 'root' },
         stackGroup: 'paper-night-shift', policy: 'refresh', duration: { kind: 'frames', count: 3 },
         binding: 'independentOfOwner',
       },

@@ -1,7 +1,7 @@
 import type { WitnessContribution, WitnessWriter } from './witness';
 import type { ResourceInput } from './resource-input';
 import type { ExtraPath, ExtraValue } from './extra';
-import type { AffectorInstance, AffectorPackDef, AffectorFlow } from './affector';
+import type { AffectorInstance, AffectorBundle, AffectorFlow } from './affector';
 import type { FuncletDef, ValueExpression } from './expression';
 import type { TagPath } from '../core/tag';
 import type { SpotTagOverrideState, ValueState } from './state-query';
@@ -75,7 +75,7 @@ export interface GameNumRegistryContext {
 export interface GameNumAffectorContext {
   getActiveInstances(): readonly AffectorInstance[];
   getInstance(instanceId: string): AffectorInstance | undefined;
-  getMountPack(id: string): AffectorPackDef | undefined;
+  getMountBundle(id: string): AffectorBundle | undefined;
   getMountOrder(id: string): string;
   setProjectionSink(project: (ids: readonly string[]) => void): () => void;
   getFlowResources?(): readonly string[];

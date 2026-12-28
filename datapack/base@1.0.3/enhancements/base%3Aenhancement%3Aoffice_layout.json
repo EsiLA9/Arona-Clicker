@@ -21,8 +21,26 @@
           "core"
         ]
       ],
-      "affectorPackIds": [
-        "base:affectorpack:office_layout_mult"
+      "affectors": [
+        {
+          "entries": [
+            {
+              "effects": [],
+              "zoneModifiers": [
+                {
+                  "target": {
+                    "kind": "tag",
+                    "tag": [
+                      "office"
+                    ]
+                  },
+                  "category": "mul",
+                  "value": 1.25
+                }
+              ]
+            }
+          ]
+        }
       ]
     }
   ]

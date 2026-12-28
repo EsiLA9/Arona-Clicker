@@ -314,7 +314,6 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     if (!this.hasPersistentSession && !this.getAppliedContent()) return game.runtimeContentBrowser;
     if (!this.appliedBrowser || this.appliedBrowser.game !== game) {
       const view = createRuntimeContentBrowser(game.registry, {
-        affectorPacks: { getEntries: () => game.affectorEngine.getPacks(), getRevision: () => game.affectorEngine.getPacksRevision() },
         triggerDefs: { getEntries: () => game.triggerSystem.getDefinitions(), getRevision: () => game.triggerSystem.getDefinitionsRevision() },
       }, () => this.currentGame === game ? this.openAppliedContentQuery() : undefined);
       this.appliedBrowser = { game, view };

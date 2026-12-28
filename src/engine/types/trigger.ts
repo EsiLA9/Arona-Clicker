@@ -6,7 +6,7 @@ import type { ExtraCompound } from './extra';
 import type { Condition, ConditionGroup } from '../contracts/expression';
 import type { Effect } from '../contracts/effect';
 
-export type { AffectorState, AffectorFlow, AffectorEffect, AffectorPackDef, AffectorPackRef, AffectorInstance, AffectorCapabilityGrant, ServiceCapabilityId, AreaConnectionDef, ActiveAreaConnection } from '../contracts/affector';
+export type { AffectorState, AffectorFlow, AffectorEffect, AffectorBundle, AffectorInstance, AffectorCapabilityGrant, ServiceCapabilityId, AreaConnectionDef, ActiveAreaConnection } from '../contracts/affector';
 
 // --- Trigger 系统（对外 DSL：事件侦测 → 条件 → 执行） ---
 

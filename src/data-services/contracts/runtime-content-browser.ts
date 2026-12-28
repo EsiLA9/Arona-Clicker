@@ -159,7 +159,6 @@ export interface RuntimeContentSupplementalSource {
 }
 
 export interface RuntimeContentBrowserSources {
-  readonly affectorPacks?: RuntimeContentSupplementalSource;
   readonly triggerDefs?: RuntimeContentSupplementalSource;
 }
 

@@ -63,7 +63,7 @@ import { CommerceDecisionWindow } from '../services/economy/commerce-decision-wi
 import { ShopService } from '../services/economy/shop-service';
 import { qualifyTagPath } from '../../engine/core/tag';
 import { SessionService } from '../../engine/runtime/session-service';
-import { createOwnedAffectorSources } from './owned-affector-sources';
+import { createOwnedAffectorSources, timedTriggerDeclaration } from './owned-affector-sources';
 import { ChatFlowService } from '../services/story/chat-flow-service';
 import { createDefaultState as createDefaultPlayerState } from '../state/state-factory';
 import { applyAffectionExp, affectionLevelCapOf, resolveAffectionConfig } from '../services/character/affection-system';
@@ -176,16 +176,13 @@ function wireMechanismsAndCharacter(g:Pick<GameInstanceMutable,'affectorEngine' 
     g.conditionSystem,
     (enhId) => {
       const enh = g.registry.enhancements.get(enhId);
-      if (!enh?.affectorPackIds?.length) return [];
+      if (!enh?.affectors?.length) return [];
       const tags: string[][] = [];
-      for (const pid of enh.affectorPackIds) {
-        const pack = g.affectorEngine.getPack(pid);
-        if (!pack) continue;
+      for (const pack of enh.affectors) {
         for (const entry of pack.entries) {
           for (const z of entry.zoneModifiers ?? []) {
             if (z.target.kind === 'tag') {
-              const packId = typeof pid === 'string' ? pid : pack.id;
-              const modName = packId.includes(':') ? packId.split(':')[0] : 'base';
+              const modName = g.registry.enhancementOwnerOf(enhId) ?? 'base';
               tags.push(qualifyTagPath(z.target.tag, modName));
             }
           }
@@ -198,6 +195,7 @@ function wireMechanismsAndCharacter(g:Pick<GameInstanceMutable,'affectorEngine' 
     activeInit:()=>getRuleState().activeInit,
     hasRuleDraft:()=>g.mutations.hasRuleDraft,
     emitPresentation:(type,effect)=>g.eventBus.emit({type,effect}),
+    timedOrigin:origin=>timedTriggerDeclaration(g.registry,g.triggerSystem.getDefinitions(),origin).originMod,
     prepareTimedGrant:request=>g.affectorEngine.prepareTimedGrant(request),
     queueTimedGrant:request=>g.affectorEngine.queueTimedGrant(request),
     themeTargetExists:(scope,id)=>(scope==='area'?g.registry.areas:g.registry.characterVariants).has(id),
@@ -275,7 +273,7 @@ function wireMechanismsAndCharacter(g:Pick<GameInstanceMutable,'affectorEngine' 
     g.eventBus,
     g.effectEngine,
     createOwnedAffectorSources(g.registry, g.spotFunctionalitySystem, g.colorEquipmentSystem, getRuleState,
-      rule => g.affectorEngine.validateUnrewarded(rule)),
+      rule => g.affectorEngine.validateUnrewarded(rule), () => g.triggerSystem.getDefinitions()),
   );
   g.affectorEngine.setStateReader(getRuleState);
   g.mutations.commandCommit.addParticipant(() => {
@@ -348,7 +346,7 @@ function wireMechanismsAndCharacter(g:Pick<GameInstanceMutable,'affectorEngine' 
 function wireStoryAndWorld(g:Pick<GameInstanceMutable,'affectorEngine' | 'areaMap' | 'assertWriteAuthorized' | 'captureWritePermit' | 'characterSystem' | 'conditionSystem' | 'devLog' | 'effectEngine' | 'eventBus' | 'gameNumSystem' | 'getAreaTravelGraph' | 'initService' | 'mutations' | 'passivePoolSystem' | 'registry' | 'sessionService' | 'setAreaMapCommandService' | 'spotFunctionalitySystem' | 'spotService' | 'statsService' | 'stop' | 'storyFollowUps' | 'storyPresentation' | 'storyService' | 'triggerSystem' | 'valueSystem' | 'visibilityEngine'>,hooks:WiringHooks,base:Foundation,options:Pick<GameInstanceOptions,'devLog'>) {
   const { getRuleState,commerce }=base;
   g.devLog = new DevLog(options.devLog);
-  // Affector 数据包校验警告（entry id 重复等）走统一 DevLog
+  // Affector runtime diagnostics share the product DevLog.
   g.affectorEngine.devLog = g.devLog;
   g.passivePoolSystem = new PassivePoolSystem(g.registry, g.conditionSystem, g.eventBus);
   g.storyService = new StoryService({
@@ -415,7 +413,9 @@ function wireStoryAndWorld(g:Pick<GameInstanceMutable,'affectorEngine' | 'areaMa
     numbers: g.gameNumSystem,
     hasOtherTimedOrAutomaticRules: state => {
       if (g.triggerSystem.getDefinitions().some(rule => ['tick', 'resource', 'spotLevel', 'item'].includes(rule.on.kind))
-        || g.affectorEngine.getPacks().length
+        || [...g.registry.items.values()].some(row => row.affectors?.length)
+        || [...g.registry.enhancements.values()].some(row => row.affectors?.length)
+        || [...g.registry.colorEquipments.values()].some(row => row.whileEquipped?.length)
         || g.affectorEngine.getActiveInstances().some(mount => mount.source.family !== 'spotOwn')
         || state.unlockedEnhancements.some(id => (g.registry.enhancements.get(id)?.addsFunctionalities?.length ?? 0) > 0)) return true;
       const timed = g.affectorEngine.captureTimedEffects(state.totalFrames);

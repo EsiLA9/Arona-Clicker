@@ -5,7 +5,7 @@ import type { ThemeDef } from '../../engine/types/theme';
 import type { AreaId, EnhancementId, SpotId } from '../../engine/types/ids';
 import type { RevealTarget, RevealTrigger } from '../../engine/types/reveal';
 import type { ResourceAmount } from './common';
-import type { AffectorPackRef } from '../../engine/types/trigger';
+import type { AffectorBundle } from '../../engine/types/trigger';
 import type { SpotFunctionalityDef } from './world';
 import type { EntityPresentationDef } from './entity-presentation';
 
@@ -34,7 +34,7 @@ export interface EnhancementDef {
   /** @label 实体表现内容 */
   presentation?: EntityPresentationDef;
   addsFunctionalities?: SpotFunctionalityDef[];
-  affectorPackIds?: AffectorPackRef[];
+  affectors?: AffectorBundle[];
   revealTriggers?: RevealTrigger[];
   extra?: ExtraCompound;
 }

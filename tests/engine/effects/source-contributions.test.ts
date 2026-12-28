@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { AffectorBindRequest, AffectorPackDef } from '../../../src/engine/contracts/affector';
+import type { AffectorBindRequest, AffectorBundle } from '../../../src/engine/contracts/affector';
 import type { AffectorRuntimeState } from '../../../src/engine/contracts/state-query';
 import { EventBus } from '../../../src/engine/core/event-bus';
 import { AffectorEngine } from '../../../src/engine/effect/affector-engine';
@@ -17,7 +17,7 @@ function runtime() {
     flags: {}, storyLog: [], activeInit: 'I',
   };
   const registry = {
-    items: new Map<string, { affectorPackIds: string[] }>(),
+    items: new Map<string, { affectors: AffectorBundle[] }>(),
     enhancements: new Map(),
     spots: new Map([['S', { id: 'S', areaId: 'A' }], ['T', { id: 'T', areaId: 'A' }]]),
     areas: new Map([['A', { id: 'A', initId: 'I' }]]),
@@ -29,14 +29,14 @@ function runtime() {
   const gameNum = new GameNumSystem({ valueSystem: new ValueSystem(), registry, affectorEngine: affector, eventBus: bus });
   gameNum.buildAll(state);
   const gain = (resource = 'credit') => gameNum.evaluateResourceGain(resource, state);
-  const mount = (rule: AffectorPackDef, id: string) => affector.mount(binding(rule, id));
+  const mount = (rule: AffectorBundle, id: string) => affector.mount(binding(rule, id));
   return { bus, state, registry, affector, gameNum, gain, mount };
 }
 
 function flat(kind: 'spot' | 'area' | 'init' | 'global', id: string, amount: ZoneModifierDecl['value'], resource?: string): ZoneModifierDecl {
   return { target: { kind: 'entity', ref: { kind, id } }, category: 'flat', value: amount, resource };
 }
-const pack = (id: string, entries: AffectorPackDef['entries']): AffectorPackDef => ({ id, entries });
+const pack = (label: string, entries: AffectorBundle['entries']): AffectorBundle => ({ label, entries });
 const binding = (rule: AffectorBindRequest['rule'], id: string): AffectorBindRequest => ({
   rule, source: { grantKey: 'grant', ownerScope: { kind: 'account' }, family: 'test', owner: [id] },
   host: { kind: 'spot', id: 'S' },
@@ -46,8 +46,8 @@ describe('Affector contribution projection', () => {
   test('same target/resource/type rows are independent, including multiple rows in one entry', () => {
     const { affector, gameNum, gain, mount } = runtime();
     const instance = mount(pack('two-entries', [
-      { id: 'first', effects: [], zoneModifiers: [flat('spot', 'S', 2), flat('spot', 'S', 4)] },
-      { id: 'second', effects: [], zoneModifiers: [flat('spot', 'S', 3)] },
+      { label: 'first', effects: [], zoneModifiers: [flat('spot', 'S', 2), flat('spot', 'S', 4)] },
+      { label: 'second', effects: [], zoneModifiers: [flat('spot', 'S', 3)] },
     ]), 'source')!;
     expect(gain()).toBe(9);
     gameNum.onAffectorInstancesChanged([instance.instanceId, instance.instanceId]);
@@ -59,7 +59,7 @@ describe('Affector contribution projection', () => {
   test('duplicate changed ids do not append the same flow twice', () => {
     const { affector, gameNum, gain, mount } = runtime();
     const instance = mount(pack('flow', [
-      { id: 'first', effects: [], flows: [{ resource: 'credit', value: 2 }] },
+      { label: 'first', effects: [], flows: [{ resource: 'credit', value: 2 }] },
     ]), 'source')!;
     expect(gain()).toBe(2);
     gameNum.onAffectorInstancesChanged([instance.instanceId, instance.instanceId]);
@@ -69,7 +69,7 @@ describe('Affector contribution projection', () => {
   test('root and typed wildcards count once per matching resource and node', () => {
     const { gain, mount } = runtime();
     mount(pack('root', [
-      { id: 'first', effects: [], zoneModifiers: [
+      { label: 'first', effects: [], zoneModifiers: [
         flat('global', '*', 2, 'credit'), flat('spot', '*', 3, 'credit'),
         flat('area', 'A', 5, 'credit'), flat('init', 'I', 7, 'credit'),
       ] },
@@ -81,7 +81,7 @@ describe('Affector contribution projection', () => {
   test('a tagged expression invalidates a warmed root after one of two sources is detached', () => {
     const { affector, gameNum, gain, state, mount } = runtime();
     const resource = Expr.val(value('res', { resource: 'input' }));
-    const p = pack('tagged', [{ id: 'first', effects: [], zoneModifiers: [{
+    const p = pack('tagged', [{ label: 'first', effects: [], zoneModifiers: [{
       target: { kind: 'tag', tag: ['base:work'] }, category: 'flat', value: resource, resource: 'credit',
     }] }]);
     const a = mount(p, 'source-a')!;
@@ -98,7 +98,7 @@ describe('Affector contribution projection', () => {
 
   test('logical holder reconciliation is idempotent; an exact old mount cannot detach its replacement', () => {
     const { affector, gain, mount } = runtime();
-    const p = pack('shared', [{ id: 'row', effects: [], zoneModifiers: [flat('spot', 'S', 2)] }]);
+    const p = pack('shared', [{ label: 'row', effects: [], zoneModifiers: [flat('spot', 'S', 2)] }]);
     const A = binding(p, 'A:@');
     const a = mount(p, 'A:@');
     const b = mount(p, 'B');
@@ -123,7 +123,7 @@ describe('Affector contribution projection', () => {
 
   test('an abandoned draft restores the exact mount and its reverse expression readers', () => {
     const { affector, gain, mount } = runtime();
-    const def = pack('draft', [{ id: 'row', effects: [], flows: [{ resource: 'credit', value: 2 }] }]);
+    const def = pack('draft', [{ label: 'row', effects: [], flows: [{ resource: 'credit', value: 2 }] }]);
     const before = mount(def, 'A');
     expect(gain()).toBe(2);
     const draft = affector.beginDraft();
@@ -139,7 +139,7 @@ describe('Affector contribution projection', () => {
 
   test('cross instance handles and same-value source metadata do not identify mounts', () => {
     const first = runtime(); const second = runtime();
-    const def = pack('shared', [{ id: 'row', effects: [], flows: [{ resource: 'credit', value: 1 }] }]);
+    const def = pack('shared', [{ label: 'row', effects: [], flows: [{ resource: 'credit', value: 1 }] }]);
     const a = first.mount(def, 'A'); const b = second.mount(def, 'A');
     expect(a.instanceId).not.toBe(b.instanceId);
     expect(second.affector.unmount(a.instanceId)).toBe('stale-scope');

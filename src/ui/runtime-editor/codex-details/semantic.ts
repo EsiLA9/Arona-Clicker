@@ -1,5 +1,6 @@
 import type { Condition, ConditionGroup, Effect, ValueExpression } from '../../../engine/types';
-import { describeEffect, describeValueExpression } from '../../../engine/effect/affector-text';
+import type { AffectorBundle } from '../../../engine/contracts/affector';
+import { describeAffectorBundle, describeEffect, describeValueExpression } from '../../../engine/effect/affector-text';
 import { describeConditionLeaf, renderConditionText } from '../../presentation/condition-presentation';
 import type { InspectorNameResolver } from './types';
 
@@ -179,8 +180,18 @@ export function collectSemanticSummaries(value: unknown, options: SemanticOption
 
   const visit = (current: unknown, currentPath: string): void => {
     if (result.length >= maxItems) return;
-  const summary = summarizeSemanticValue(current, options);
-  if (summary) {
+    if (/\.(?:affectors|whileEquipped)\[\d+\]$/.test(currentPath) && isRecord(current) && Array.isArray(current.entries)) {
+      try {
+        const bundle=current as unknown as AffectorBundle;
+        const lines=describeAffectorBundle(bundle,nameResolver(options),{describeCondition:value=>conditionSummary(value,options)});
+        const capabilities=bundle.capabilities?.map(capability=>capability.kind==='service'?capability.id:capability.graphId+' / '+capability.nodeId)??[];
+        result.push({ kind:'effect', label:'内联持续效果', path:currentPath,
+          text:[bundle.label,...lines,...capabilities].filter(Boolean).join('；') });
+        // Keep the ordinary traversal for exact nested condition/effect references.
+      } catch { /* Malformed author declarations still use the generic read-only inspector. */ }
+    }
+    const summary = summarizeSemanticValue(current, options);
+    if (summary) {
       result.push({ ...summary, label: semanticKindLabel(summary.kind), path: currentPath });
       return;
     }

@@ -8,7 +8,7 @@ const CREDIT = 'base:resource:credit';
 const SPOT = 'base:spot:credit_printer';
 const OFFICE = 'base:init:schale_office';
 const RULE = 'bl:trigger:spot-upgrade-voucher';
-const PACK = 'bl:affectorpack:spot-upgrade-voucher';
+const PACK = {label:'spot-upgrade-voucher',entries:[{label:'voucher',effects:[],flows:[{target:{kind:'root' as const},resource:CREDIT,value:5}]}]};
 const FLAG = 'bl:flag:written-after-voucher';
 
 test('a paid Spot upgrade, its triggered voucher and once token share one real command boundary', () => {
@@ -19,13 +19,10 @@ test('a paid Spot upgrade, its triggered voucher and once token share one real c
     paymentOptions: [{ id: 'paid', costs: [{ type: 'resource', resourceId: CREDIT, amount: Expr.const(5) }] }],
     effects: [{op: 'setFlag', target: FLAG, value: 'upgraded'}],
   }];
-  authored.affectorPacks!.push({ id: PACK, entries: [{
-    id: 'voucher', effects: [], flows: [{ target: { kind: 'root' }, resource: CREDIT, value: 5 }],
-  }] });
   authored.triggerDefs!.push({
     id: RULE, on: { kind: 'spotLevel', spotId: SPOT }, condition: cond('spotLevel', SPOT, '>=', 2), once: true,
-    effects: [{ op: 'applyAffector', target: PACK, value: {
-      host: { kind: 'spot', id: SPOT }, target: { kind: 'root' }, grantKey: 'upgrade-voucher',
+    effects: [{ op: 'applyAffector', target: '', value: {rule:PACK,
+      host: { kind: 'spot', id: SPOT }, target: { kind: 'root' },
       stackGroup: 'night-credit', duration: { kind: 'frames', count: 3 }, policy: 'independent', binding: 'independentOfOwner',
     } }],
   });

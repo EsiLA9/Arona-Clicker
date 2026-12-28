@@ -29,8 +29,6 @@ export const ENTITY_TYPES: ReadonlySet<string> = new Set([
   'achievement',
   'droptable',
   'trigger',
-  'affector',
-  'affectorpack',
   'funclet',
   'character',
   'variant',

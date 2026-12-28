@@ -20,13 +20,14 @@ import { bindOverlayScrollbars,renderOverlayViewport } from '../interaction/over
 import { editorToolIcon } from './editor-workspace';
 import type { WorkbenchExplorerRegistration, WorkbenchToolProvider } from './editor-workbench';
 import { entityFields, entityRoute, entityRoutes, type EntitySection } from './entity-routes';
-import { optionalPictureField,optionalThemeField,documentFields, documentSeed, entityInputConflict, entityInputMayRebase, entityRows, itemRarities, itemTypes, observeEntityInputs, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft, type EntityRow } from './entity-document';
+import { inlineAffectorField,optionalPictureField,optionalThemeField,documentFields, documentSeed, entityInputConflict, entityInputMayRebase, entityRows, itemRarities, itemTypes, observeEntityInputs, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft, type EntityRow } from './entity-document';
 import { openPackWorkingFile } from './pack-working-files';
 import { bindPicturePreview,renderPicturePreview,renderPicFields,renderPictureFacts,type PicturePreviewScheme } from './pic-preview';
 import { replaceWorkingPicture } from '../../data-services/datapack/working-picture';
 import { openPicIdentityDialog } from './pic-identity';
 import { picturePreviewOf,mountPicGallery,renderPicImportForm,bindPicImport } from './pic-gallery';
 import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import { bindInlineAffectorCollections, renderInlineAffectorCollection } from './inline-affector-collection';
 import { AuthorViewSave, authorViewSaveLabel, type AuthorViewSaveObserver, type AuthorViewSavePort, type AuthorViewSaveResult, type AuthorViewSaveState } from './author-view-save';
 
 function splitRows(text: string): string[] {
@@ -177,9 +178,10 @@ export function entityExplorers(host: Host, open: Open): WorkbenchExplorerRegist
 function renderEntityFields(ctx: UIContext, row: Pick<EntityRow, 'table' | 'value' | 'record'>, editable: boolean, inputs?: EntityDraft['inputs']): string {
   const e = ctx.escapeHtml;
   const order = documentFields[row.table]?.split(' ') ?? [];
-  const fields = [...new Set([...order,...Object.keys(row.value)])].filter(f => Object.prototype.hasOwnProperty.call(row.value,f)||editable&&(optionalPictureField(row.table,f)||optionalThemeField(row.table,f)));
+  const fields = [...new Set([...order,...Object.keys(row.value)])].filter(f => Object.prototype.hasOwnProperty.call(row.value,f)||editable&&(optionalPictureField(row.table,f)||optionalThemeField(row.table,f)||inlineAffectorField(row.table,f)));
   return fields.map(field => {
     const value = row.value[field];
+    if (inlineAffectorField(row.table,field)) return renderInlineAffectorCollection(ctx,field,inputs?.get(field)?.text ?? JSON.stringify(value??[],null,2),editable);
     const text = inputs?.get(field)?.text ?? (typeof value === 'string' ? value : JSON.stringify(value,null,2)??'');
     const locked = !editable || field === 'id' || field === 'resourceId';
     const choices = row.table === 'items' ? field === 'type' ? itemTypes : field === 'rarity' ? itemRarities : undefined : undefined;
@@ -242,7 +244,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
   const readOnlyPreview = new WeakMap<EntityDraft, { readonly value: object; readonly field: string }>();
   const pictureSchemes = new WeakMap<EntityDraft,PicturePreviewScheme>();
   return { id:'entity-document', documentOnly:true, name:'实体', icon:editorToolIcon('edit'),
-    supportsNeo:state=>(state.tool as EntityDraft).identity.table==='pics',
+    supportsNeo:state=>['pics','enhancements','items','colorEquipments'].includes((state.tool as EntityDraft).identity.table),
     locate(instance) {
       const { record, table, key } = (instance.state as {tool: EntityDraft}).tool.identity;
       const type = entityRoute(table)?.section;
@@ -355,7 +357,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         ? authorViewSaveLabel(attempt) : draft.message;
       const conflicts = copy ? [...draft.inputs].filter(([field, input]) => entityInputConflict(row, input, field, copy)) : [];
       const canRetain = copy && conflicts.some(([field, input]) => entityInputMayRebase(identity, input, copy) && row.path === input.path
-        && Object.prototype.hasOwnProperty.call(row.value, field));
+        && (Object.prototype.hasOwnProperty.call(row.value, field)||inlineAffectorField(row.table,field)));
       const conflictMarkup = conflicts.length ? '<div role="alert" data-entity-conflict><p>这些字段的文件值已变化，未提交输入仍在编辑区：</p><ul>'
         + conflicts.map(([field, input]) => '<li>' + e(field) + '：<code>' + e(JSON.stringify(row.value[field]) ?? '字段不存在') + '</code>'
           + (copy && !entityInputMayRebase(identity, input, copy) ? '（声明连续性不能证实；请复制所需内容后从当前声明重新输入）' : '') + '</li>').join('')
@@ -419,7 +421,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         <pre data-entity-preview>${e(selected ?? '')}</pre>`;
       const columns = (['center','right'] as const).map(slot => createEditorWorkspaceColumn(ctx,{
         slot, key:'entity-'+slot, hostId:'entity-'+slot, bindingKey:JSON.stringify([row.record,row.table,row.key,row.revision,row.path,slot,fileView?.generation]),
-        workspaceOwner:'editor-workbench',themeScope:slot+'.editor',className:'story-editor-properties'+(picture?' neo-controls':''),
+        workspaceOwner:'editor-workbench',themeScope:slot+'.editor',className:'story-editor-properties'+(picture||['enhancements','items','colorEquipments'].includes(row.table)?' neo-controls':''),
         title:slot === 'center' ? (picture?'素材预览':(entityRoute(row.table)?.label ?? row.table) + ' · ' + row.label) : picture?'图片与引用':'来源与详情',
         content:slot === 'right' ? details : `${writable()?(picture?'<div class="editor-author-actions neo-pic-actions">':'')+'<button class="mini-action" data-entity-save'
           + (persistenceConflict ? ' disabled' : '') + '>'+saveTitle+'</button><button class="mini-action" data-entity-file>打开源文件</button>'+(picture?'</div>':''):''}
@@ -514,6 +516,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             });
             if (detach) signal.addEventListener('abort', detach, { once: true });
           }
+          bindInlineAffectorCollections(root,ctx,signal,() => editable && writable(),ctrl.effectEditorModal,row.record);
           root.addEventListener('input',event => {
             const input = event.target;
             if (!(input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement || input instanceof HTMLSelectElement)
@@ -549,7 +552,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
               draft.editEpoch++;
               for (const [field, input] of draft.inputs) {
                 if (!entityInputConflict(latest, input, field, currentCopy)) continue;
-                if (retain && (!entityInputMayRebase(identity, input, currentCopy) || input.path !== latest.path || !Object.prototype.hasOwnProperty.call(latest.value, field))) continue;
+                if (retain && (!entityInputMayRebase(identity, input, currentCopy) || input.path !== latest.path || !Object.prototype.hasOwnProperty.call(latest.value, field)&&!inlineAffectorField(latest.table,field))) continue;
                 draft.inputs.delete(field);
                 if (retain) setEntityInput(draft, latest, field, input.text, currentCopy);
               }

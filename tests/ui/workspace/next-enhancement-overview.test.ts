@@ -28,7 +28,7 @@ describe('Next enhancement management and active effect overview',()=>{
       ui.refreshLight();
       root.querySelector<HTMLButtonElement>(`[data-purchase-enh="${credit}"]`)!.click();
       expect(game.getView().unlockedEnhancements).toContain(credit);
-      expect(game.getView().activeAffectors.some(a=>a.packId.endsWith('credit_system_mult'))).toBe(true);
+      expect(game.getView().activeAffectors.some(a=>a.host.kind==='enhancement'&&a.host.id===credit)).toBe(true);
       // Model an enhancement acquired during a previous visit to the library.
       expect(game.mutations.addEnhancement(research)).toBe(true);
       ui.refreshPanels(['right']);
@@ -42,7 +42,7 @@ describe('Next enhancement management and active effect overview',()=>{
       expect(game.getView().unlockedEnhancements).toContain(research);
       query(`[data-remove-enh="${credit}"]`).click();
       expect(game.getView().unlockedEnhancements).not.toContain(credit);
-      expect(game.getView().activeAffectors.some(a=>a.packId.endsWith('credit_system_mult'))).toBe(false);
+      expect(game.getView().activeAffectors.some(a=>a.host.kind==='enhancement'&&a.host.id===credit)).toBe(false);
       expect(document.querySelector(`[data-remove-enh="${credit}"]`)).toBeNull();
       query('.app-modal.is-open .modal-close').click();
       expect(ui.gamePageRenderer).toBe('next');

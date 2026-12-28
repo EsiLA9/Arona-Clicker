@@ -656,30 +656,7 @@
         "kind": "area",
         "areaId": "area-map-demo:area:mall_entrance"
       },
-      "affectorPackIds": [
-        "area-map-demo:affector:mall_elevator"
-      ]
-    }
-  ],
-  "affectorPacks": [
-    {
-      "id": "area-map-demo:affector:mall_elevator",
-      "entries": [
-        {
-          "id": "elevator",
-          "effects": [],
-          "areaTransitNetworks": [
-            {
-              "name": "商场电梯",
-              "areaIds": [
-                "area-map-demo:area:mall_entrance",
-                "area-map-demo:area:hall1",
-                "area-map-demo:area:hall2"
-              ]
-            }
-          ]
-        }
-      ]
+      "affectors": [{"entries": [{"effects": [], "areaTransitNetworks": [{"name": "商场电梯", "areaIds": ["area-map-demo:area:mall_entrance", "area-map-demo:area:hall1", "area-map-demo:area:hall2"]}]}]}]
     }
   ]
 }

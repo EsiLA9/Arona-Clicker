@@ -20,17 +20,17 @@ export interface ProjectedZoneRow extends TagEffectRecord {
   readonly order: readonly [mount: string, entry: number, slot: number];
 }
 
-function contributionId(instanceId: string, entryId: string, kind: 'flow' | 'zone', slot: number): string {
+function contributionId(instanceId: string, entryId: number, kind: 'flow' | 'zone', slot: number): string {
   return JSON.stringify([instanceId, entryId, kind, slot]);
 }
 
-function witnessContribution(instance: AffectorInstance, row: string, entry: string, slot: number): WitnessContribution {
-  return Object.freeze({ row, rule: instance.packId, source: instance.source, host: instance.host, entry, slot,
+function witnessContribution(instance: AffectorInstance, row: string, entry: number, slot: number): WitnessContribution {
+  return Object.freeze({ row, label: instance.label, source: instance.source, host: instance.host, entry, slot,
     ...(instance.serial === undefined ? {} : { serial: instance.serial }) });
 }
 
 function registerZoneModifier(
-  system: GameNumSystem, instance: AffectorInstance, entryId: string, order: ProjectedZoneRow['order'],
+  system: GameNumSystem, instance: AffectorInstance, entryId: number, order: ProjectedZoneRow['order'],
   modifier: ZoneModifierDecl, defaultModName: string,
 ): ProjectedZoneRow {
   const id = contributionId(instance.instanceId, entryId, 'zone', order[2]);
@@ -93,17 +93,17 @@ export function syncAffectorProjection(system: GameNumSystem, changedIds?: reado
   const changedFlowBuckets = new Set<string>();
   for (const instance of active) {
     if (!instance || instance.state !== 'Active') continue;
-    const pack = affector.getMountPack(instance.instanceId);
+    const pack = affector.getMountBundle(instance.instanceId);
     if (!pack) throw new Error('GameNum projection encountered an unbound active Affector');
-    const packModName = pack.id.includes(':') ? pack.id.split(':')[0] : 'base';
+    const packModName = instance.originMod ?? 'base';
     const mountOrder = affector.getMountOrder(instance.instanceId);
     const nodes = new Set<FlowNode>();
     const rows: ProjectedZoneRow[] = [];
-    const activeEntries = new Set(instance.activeEntryIds);
+    const activeEntries = new Set(instance.activeEntryIndices);
     for (const [entryIndex, entry] of pack.entries.entries()) {
-      if (!activeEntries.has(entry.id)) continue;
+      if (!activeEntries.has(entryIndex)) continue;
       for (const [slot, modifier] of (entry.zoneModifiers ?? []).entries()) {
-        rows.push(registerZoneModifier(system, instance, entry.id, [mountOrder, entryIndex, slot], modifier, packModName));
+        rows.push(registerZoneModifier(system, instance, entryIndex, [mountOrder, entryIndex, slot], modifier, packModName));
       }
       for (const [slot, flow] of (entry.flows ?? []).entries()) {
         if (!flow.resource) continue;
@@ -114,8 +114,8 @@ export function syncAffectorProjection(system: GameNumSystem, changedIds?: reado
         const resourceDeps = typeof flow.value === 'number' ? new Set<ResourceInput>() : exprResourceDepsOf(flow.value);
         const bucket = system.affectorFlowSources.get(key) ?? new Map<string, GameNumFlowSource[]>();
         const flows = bucket.get(instance.instanceId) ?? [];
-        const id = contributionId(instance.instanceId, entry.id, 'flow', slot);
-        flows.push({ id, flow, resourceDeps, witness: witnessContribution(instance, id, entry.id, slot) });
+        const id = contributionId(instance.instanceId, entryIndex, 'flow', slot);
+        flows.push({ id, flow, resourceDeps, witness: witnessContribution(instance, id, entryIndex, slot) });
         bucket.set(instance.instanceId, flows);
         system.affectorFlowSources.set(key, bucket);
         changedFlowBuckets.add(key);

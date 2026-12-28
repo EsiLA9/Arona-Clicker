@@ -4,6 +4,8 @@ import { createContentQueryProjection, type ContentRead } from '../../src/data-s
 import { declarationOrder } from '../../src/data-services/datapack/declarations';
 import { readProject } from '../../src/data-services/datapack/project-source';
 import { FolderPackSource } from '../../src/data-services/datapack/source';
+import { collectDefinitionReferences } from '../../src/data-services/registry/runtime-content-reference-rules';
+import { createRuntimeContentBrowser } from '../../src/data-services/registry/runtime-content-browser';
 
 const itemId = 'base:item:token';
 const dropId = 'base:droptable:shared';
@@ -106,26 +108,94 @@ describe('immutable scoped content query', () => {
   });
 });
 
-it('indexes the actual named timed declaration and typed locations, never a root/global id guess',async()=>{
-  const data = await project('timed',{
-    items:[item('timed:item:host','Host')],
-    affectorPacks:[{id:'timed:affectorpack:yield',entries:[{id:'income',effects:[]}]}],
-    triggerDefs:[{id:'timed:trigger:start',on:{kind:'tick'},effects:[{
-      op:'applyAffector',target:'timed:affectorpack:yield',
-      value:{grantKey:'income',stackGroup:'income',policy:'refresh',duration:{kind:'frames',count:3},
-        binding:'independentOfOwner',host:{kind:'item',id:'timed:item:host'},target:{kind:'root'}},
-    }]}],
+it('indexes timed inline references from the owner trigger at their exact pointers', async () => {
+  const hostId = 'timed:item:host';
+  const resourceId = 'timed:resource:income';
+  const mapId = 'timed:areaMap:atlas';
+  const data = await project('timed', {
+    items: [item(hostId, 'Host')],
+    resourceDefinitions: [{ resourceId, label: 'Income' }],
+    areaMaps: [{ id: mapId, name: 'Atlas' }],
+    triggerDefs: [{ id: 'timed:trigger:start', on: { kind: 'item', itemId: hostId }, effects: [{
+      op: 'applyAffector', target: 'timed:local:income',
+      value: { rule: { entries: [{
+        effects: [{ op: 'acquireAreaMap', target: mapId, value: true }],
+        condition: { type: 'AND', conditions: [{ target: 'hasAreaMap', key: mapId, comparator: '==', value: 1 }] },
+        flows: [{ resource: resourceId, value: 1 }],
+      }] }, stackGroup: 'income', policy: 'refresh', duration: { kind: 'frames', count: 3 },
+        binding: 'independentOfOwner', host: { kind: 'item', id: hostId }, target: { kind: 'root' } },
+    }] }],
   });
-  const index=createAuthoringProjectIndex([{recordId:'timed',revision:1,label:'Timed',project:data}],'link')!;
-  const query=createContentQueryProjection('timed',index,[{packageRef:data.packageRef,recordId:'timed',label:'Timed'}])
-    .open({kind:'working',reportId:'timed',selectionId:'Timed',workVector:[]},()=>true);
-  const trigger=value(query.declaration('timed',{table:'triggerDefs',key:'timed:trigger:start'})).rows[0];
-  const facts=value(query.outgoing(trigger.at)).rows;
-  expect(facts.filter(edge=>edge.confidence==='declared')).toMatchObject([
-    { sourcePointer:'/triggerDefs/0/effects/0/target',value:'timed:affectorpack:yield',status:'resolved' },
-    { sourcePointer:'/triggerDefs/0/effects/0/value/host/id',value:'timed:item:host',status:'resolved' },
-  ]);
-  expect(facts.some(edge=>edge.path.includes('.value.target.id'))).toBe(false);
-  const named=value(query.declaration('timed',{table:'affectorPacks',key:'timed:affectorpack:yield'})).rows[0];
-  expect(value(query.incoming(named.at)).rows[0]?.id).toBe(facts[0]?.id);
+  const index = createAuthoringProjectIndex([{ recordId: 'timed', revision: 1, label: 'Timed', project: data }], 'link')!;
+  const query = createContentQueryProjection('timed', index, [{ packageRef: data.packageRef, recordId: 'timed', label: 'Timed' }])
+    .open({ kind: 'working', reportId: 'timed', selectionId: 'Timed', workVector: [] }, () => true);
+  const trigger = value(query.declaration('timed', { table: 'triggerDefs', key: 'timed:trigger:start' })).rows[0];
+  const facts = value(query.outgoing(trigger.at)).rows;
+  expect(facts.filter(edge => edge.confidence === 'declared').map(({ sourcePointer, value, status }) => ({ sourcePointer, value, status }))).toEqual(expect.arrayContaining([
+    { sourcePointer: '/triggerDefs/0/on/itemId', value: hostId, status: 'resolved' },
+    { sourcePointer: '/triggerDefs/0/effects/0/value/host/id', value: hostId, status: 'resolved' },
+    { sourcePointer: '/triggerDefs/0/effects/0/value/rule/entries/0/effects/0/target', value: mapId, status: 'resolved' },
+    { sourcePointer: '/triggerDefs/0/effects/0/value/rule/entries/0/condition/conditions/0/key', value: mapId, status: 'resolved' },
+    { sourcePointer: '/triggerDefs/0/effects/0/value/rule/entries/0/flows/0/resource', value: resourceId, status: 'resolved' },
+  ]));
+  expect(facts.some(edge => edge.value === 'timed:local:income' || edge.path.includes('.value.target.id'))).toBe(false);
+  const resource = value(query.declaration('timed', { table: 'resourceDefinitions', key: resourceId })).rows[0];
+  expect(value(query.incoming(resource.at)).rows[0]?.id).toBe(facts.find(edge => edge.value === resourceId)?.id);
+});
+
+it.each(['enhancements', 'items', 'colorEquipments'])('indexes resident bundles under %s, not as separate declarations', kind => {
+  const field = kind === 'colorEquipments' ? 'whileEquipped' : 'affectors';
+  const area = 'base:area:a';
+  const resource = 'base:resource:r';
+  const spot = 'base:spot:s';
+  const rule = {
+    label: 'base:local:display',
+    entries: [{
+      effects: [{ op: 'addResource', target: resource, value: 1 }],
+      perTickEffects: [{ op: 'travelToArea', target: area, value: true }],
+      condition: { conditions: [{ target: 'spotLevel', key: spot }] },
+      flows: [{ resource, target: { kind: 'spot', id: spot } }],
+      zoneModifiers: [
+        { resource, target: { kind: 'entity', ref: { kind: 'area', id: area } } },
+        { target: { kind: 'entity', ref: { kind: 'spot', id: '*' } } },
+      ],
+      areaConnections: [{ fromAreaId: area, toAreaId: area }],
+      areaTransitNetworks: [{ areaIds: [area] }],
+    }],
+    capabilities: [{ kind: 'graph', graphId: 'base:graph:x', nodeId: 'base:node:y' }],
+  };
+  const source = { definitionKind: kind, fullId: 'base:owner:o' };
+  const definition = { [field]: [rule] };
+  const refs = collectDefinitionReferences(source, definition, []);
+  const prefix = '$.' + field + '[0].entries[0]';
+  expect(refs.map(({ path, value, targetKinds }) => [path, value, targetKinds])).toEqual(expect.arrayContaining([
+    [prefix + '.effects[0].target', resource, ['resourceDefinitions']],
+    [prefix + '.perTickEffects[0].target', area, ['areas']],
+    [prefix + '.condition.conditions[0].key', spot, ['spots']],
+    [prefix + '.flows[0].resource', resource, ['resourceDefinitions']],
+    [prefix + '.flows[0].target.id', spot, ['spots']],
+    [prefix + '.zoneModifiers[0].resource', resource, ['resourceDefinitions']],
+    [prefix + '.zoneModifiers[0].target.ref.id', area, ['areas']],
+    [prefix + '.areaConnections[0].fromAreaId', area, ['areas']],
+    [prefix + '.areaConnections[0].toAreaId', area, ['areas']],
+    [prefix + '.areaTransitNetworks[0].areaIds[0]', area, ['areas']],
+  ]));
+  expect(refs).toHaveLength(10);
+  const browser = createRuntimeContentBrowser({
+    [kind]: new Map([[source.fullId, definition]]),
+    resourceDefinitions: new Map([[resource, { resourceId: resource }]]),
+  });
+  expect(browser.getView().kinds.map(k => k.kind)).toEqual([kind, 'resourceDefinitions']);
+  expect(browser.getDefinition(source)?.outgoingReferences).toHaveLength(10);
+  expect(browser.getResourceRelations(resource).incoming.map(r => r.source)).toEqual([source, source, source]);
+});
+
+it('tolerates malformed inline edits and does not treat unrelated rule-shaped values as declared references', () => {
+  const value = { affectors: [null, { entries: [
+    null,
+    { condition: { conditions: [{ target: '__proto__' }] }, flows: [{ target: { kind: 'unknown' } }], effects: [
+      { op: 'applyAffector', value: null }, { op: 'applyAffector', value: { rule: false, host: null, target: [] } },
+    ] },
+  ] }], useEffects: [{ op: 'setExtra', value: { rule: { entries: [{ flows: [{ resource: 'base:resource:fake' }] }] } } }] };
+  expect(collectDefinitionReferences({ definitionKind: 'items', fullId: itemId }, value, [])).toEqual([]);
 });

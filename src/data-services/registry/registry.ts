@@ -1,3 +1,4 @@
+import { effectiveGlobalTriggerId } from '../datapack/trigger-id';
 import { validateThemeDeclarations, projectThemeOwner, themeOwnerTables } from './theme-references';
 import { createRegistryTables } from './registry-tables';
 import { createRegistryTableSteps, type TableStep } from './registry-table-steps';
@@ -1246,6 +1247,7 @@ export class Registry {
     for (const step of this.tableSteps) step.clear();
     this.data._tagOwnerModNames.clear();
     this.data._themeDeclarationSources.clear();
+    this.data._ruleOwnerModNames.clear();
     this.data._loadedModNames = new Set(['base']);
   }
 
@@ -1254,6 +1256,11 @@ export class Registry {
   private merge(dp: Datapack): void {
     for (const step of this.tableSteps) step.merge(dp);
     const source={modName:dp.modName??'base',version:dp.version};
+    for (const item of dp.items) this.data._ruleOwnerModNames.set('item:'+item.id,source.modName);
+    for (const trigger of dp.triggerDefs ?? []) {
+      const id = effectiveGlobalTriggerId(trigger);
+      this.data._ruleOwnerModNames.set('trigger:'+id,source.modName);
+    }
     const themeTables=[['init',dp.inits],['area',dp.areas],['variant',dp.characterVariants],['enhancement',dp.enhancements],
       ['color-group',dp.colorGroups],['theme-design',dp.themeDesigns],['color-equipment',dp.colorEquipments],['spot',dp.spots],['shop',dp.shops]] as const;
     for(const [kind,items] of themeTables)for(const item of items??[])this.data._themeDeclarationSources.set(kind+':'+item.id,source);
@@ -1276,6 +1283,12 @@ export class Registry {
       }
     }
   }
+
+  itemOwnerOf(id: string): string | undefined { return this.data._ruleOwnerModNames.get('item:'+id); }
+  enhancementOwnerOf(id: string): string | undefined { return this.data._themeDeclarationSources.get('enhancement:'+id)?.modName; }
+  colorEquipmentOwnerOf(id: string): string | undefined { return this.data._themeDeclarationSources.get('color-equipment:'+id)?.modName; }
+  storyEntryOwnerOf(id: string): string | undefined { return this.data._storyDirectoryEntryMods.get(id); }
+  triggerOwnerOf(id: string): string | undefined { return this.data._ruleOwnerModNames.get('trigger:'+id); }
 
   tagOwnerOf(entityId: string): string { return this.data._tagOwnerModNames.get(entityId) ?? 'base'; }
 

@@ -19,7 +19,6 @@ import type {
   TagDef,
 } from './common';
 import type {
-  AffectorPackDef,
   TriggerDef,
 } from '../../engine/types/trigger';
 import type {
@@ -95,7 +94,6 @@ export interface Datapack {
   storyDirectories?: StoryDirectoryDef[];
   items: ItemDef[];
   dropTables?: DropTableDef[];
-  affectorPacks?: AffectorPackDef[];
   triggerDefs?: TriggerDef[];
   /** 持久里程碑定义。 */
   milestones?: MilestoneDef[];

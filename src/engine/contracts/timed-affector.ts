@@ -1,3 +1,4 @@
+import type { AffectorBundle } from './affector';
 import type { AffectorFlowTarget, AffectorHostRef, AffectorSourceKey } from './affector-address';
 
 export type AffectorDuration = Readonly<{ kind: 'frames'; count: number } | { kind: 'indefinite' }>;
@@ -10,13 +11,15 @@ export interface TimedAffectorTerms {
   readonly binding: 'independentOfOwner' | 'requiresOwner';
 }
 /** Authored effect template; the trigger and the current Init provide its source. */
-export interface TimedAffectorEffectValue extends TimedAffectorTerms {
+export interface TimedAffectorEffectValue extends Omit<TimedAffectorTerms, 'grantKey'> {
+  readonly rule: AffectorBundle;
   readonly host: AffectorHostRef;
   readonly target: AffectorFlowTarget;
 }
 export interface TimedAffectorRequest {
   readonly source: AffectorSourceKey;
-  readonly rule: string;
+  readonly rule: AffectorBundle;
+  readonly originMod?: string;
   readonly host: AffectorHostRef;
   readonly target: AffectorFlowTarget;
   readonly terms: TimedAffectorTerms;

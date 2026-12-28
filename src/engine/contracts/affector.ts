@@ -18,7 +18,8 @@ export interface AffectorScope {
 }
 export interface AffectorBindRequest {
   readonly source: AffectorSourceKey;
-  readonly rule: AffectorPackRef;
+  readonly rule: AffectorBundle;
+  readonly originMod?: string;
   readonly host: AffectorHostRef;
   readonly serial?: number;
 }
@@ -71,31 +72,31 @@ export interface AreaTransitNetworkDef {
 export interface ActiveAreaConnection extends AreaConnectionDef {
   source: {
     instanceId: string;
-    packId: string;
-    entryId: string;
+    label?: string;
+    entryIndex: number;
     mountEntityId: string;
   };
 }
-export interface AffectorEffect { id: string; condition?: ConditionGroup; effects: Effect[]; perTickEffects?: Effect[]; flows?: AffectorFlow[]; zoneModifiers?: ZoneModifierDecl[]; areaConnections?: AreaConnectionDef[]; areaTransitNetworks?: AreaTransitNetworkDef[]; }
-export interface AffectorPackDef {
-  /** @label ID */
-  id: string;
+export interface AffectorEffect { label?: string; condition?: ConditionGroup; effects: Effect[]; perTickEffects?: Effect[]; flows?: AffectorFlow[]; zoneModifiers?: ZoneModifierDecl[]; areaConnections?: AreaConnectionDef[]; areaTransitNetworks?: AreaTransitNetworkDef[]; }
+export interface AffectorBundle {
+  /** Optional display-only name. */
+  label?: string;
   entries: AffectorEffect[];
   /** 声明由 Active Affector 提供的服务或星图导航能力；多个来源可并存。 */
   capabilities?: Array<AffectorCapabilityGrant | AffectorGraphGrant>;
   /** Extra 附加数据（数据包声明的结构化元数据，见 docs/13）。 */
   extra?: ExtraCompound;
 }
-export type AffectorPackRef = string | AffectorPackDef;
 export interface AffectorInstance {
   readonly instanceId: MountId;
-  readonly packId: string;
+  readonly label?: string;
+  readonly originMod?: string;
   readonly host: AffectorHostRef;
   readonly source: AffectorSourceKey;
   readonly scope: AffectorScope;
   readonly serial?: number;
   readonly state: AffectorState;
-  readonly activeEntryIds: readonly string[];
+  readonly activeEntryIndices: readonly number[];
   /** Display-only host id. Runtime identity uses the typed host and MountId. */
   readonly mountEntityId: string;
 }

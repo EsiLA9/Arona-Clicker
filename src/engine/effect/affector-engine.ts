@@ -1,7 +1,7 @@
 // Affector definitions are immutable. Active mounts and their indexes belong to one game instance.
 // Players own source facts; the product derives exactly which of those facts to reconcile.
 import {
-  type AffectorInstance, type AffectorPackDef, type AffectorPackRef, type AffectorState,
+  type AffectorInstance, type AffectorBundle, type AffectorState,
   type AffectorBindRequest, type AffectorSourceKey, type AffectorScope, type AffectorWorldRef,
   type AffectorOwnerSelector, type AffectorProjectionReason, type AffectorHostRef, type MountId,
   type MountRemoval, type ActiveAreaConnection, type AreaTransitNetworkDef,
@@ -13,11 +13,13 @@ import type {
 } from '../contracts/timed-affector';
 import {
   assertMatchingTimedTerms, assertTimedRuleTargets, checkedFrame, checkedFrameAdd, decodeTimedAffectorEffects,
-  endOfGrant, isPreparedTimedAffectorRestore, timedAffectorStackKey, timedRuleSignature, validateTimedAffectorRequest,
+  affectorBundleSemantics, endOfGrant, isPreparedTimedAffectorRestore, timedAffectorStackKey, timedRuleSignature, validateTimedAffectorRequest,
 } from './timed-affector';
 import type { AffectorRuntimeState } from '../contracts/state-query';
 import type { StateMutationPort } from '../contracts/mutation';
 import { DECLARATIVE_EFFECT_OPS } from '../types/expression';
+import { validateAffectorBundle, validateWearableAffectorRule } from '../contracts/affector-validation';
+export { validateAffectorBundle, validateWearableAffectorRule } from '../contracts/affector-validation';
 import { EventBus } from '../core/event-bus';
 import { stableSerialize } from '../core/anonymous-id';
 import { ConditionSystem } from '../expression/condition-system';
@@ -36,7 +38,7 @@ export interface AffectorOwnedSourceProvider {
   expected(scope: AffectorScope, selectors: readonly AffectorOwnerSelector[]): readonly AffectorBindRequest[];
   flowResources?(): readonly string[];
   /** Check references against effective declarations before any working index changes. */
-  validate?(pack: AffectorPackDef): void;
+  validate?(pack: AffectorBundle): void;
   validateTimedBinding?(request: TimedAffectorRequest, initId: string): void;
   hasTimedOwner?(source: AffectorSourceKey, host: AffectorHostRef): boolean;
 }
@@ -46,16 +48,15 @@ interface Binding {
   readonly orderKey: string;
   readonly sourceKey: string;
   readonly hostKey: string;
-  readonly namedRule: boolean;
   readonly descriptor: string;
-  readonly pack: AffectorPackDef;
-  readonly snapshot: Omit<AffectorInstance, 'instanceId' | 'state' | 'activeEntryIds'>;
+  readonly pack: AffectorBundle;
+  readonly snapshot: Omit<AffectorInstance, 'instanceId' | 'state' | 'activeEntryIndices'>;
 }
 
 interface Mounted {
   readonly bind: Binding;
   readonly view: AffectorInstance;
-  readonly active: ReadonlySet<string>;
+  readonly active: ReadonlySet<number>;
   readonly owned: boolean;
   readonly ticks: readonly (readonly Effect[])[];
   readonly timed?: EffectiveTimedAffector;
@@ -104,7 +105,7 @@ function hostKey(host: AffectorHostRef): string {
   return JSON.stringify([host.kind, host.id]);
 }
 
-function sameIds(a: readonly string[], b: readonly string[]): boolean {
+function sameIds(a: readonly number[], b: readonly number[]): boolean {
   return a.length === b.length && a.every((id, index) => id === b[index]);
 }
 
@@ -122,47 +123,7 @@ function removeIndex(index: Map<string, Set<MountId>>, key: string, id: MountId)
   if (bucket.size === 0) index.delete(key);
 }
 
-export function validateAffectorPackDefinition(pack: AffectorPackDef): void {
-  if (!pack.id?.trim() || !Array.isArray(pack.entries) || !pack.entries.length) throw new Error('InvalidAffectorDefinition');
-  const ids = new Set<string>();
-  for (const entry of pack.entries) {
-    if (!entry.id?.trim() || ids.has(entry.id)) throw new Error(`DuplicateOrEmptyAffectorEntry:${pack.id}:${entry.id}`);
-    ids.add(entry.id);
-    for (const flow of entry.flows ?? []) {
-      if (!flow.resource?.trim() || typeof flow.value === 'number' && !Number.isFinite(flow.value)) {
-        throw new Error(`InvalidAffectorFlow:${pack.id}:${entry.id}`);
-      }
-      if (flow.lane !== undefined && flow.lane !== 'product' && flow.lane !== 'extra') throw new Error('InvalidAffectorFlowLane');
-      if (flow.target) {
-        if (!['root', 'spot', 'area', 'init'].includes(flow.target.kind)) throw new Error('InvalidAffectorFlowTarget');
-        if (flow.target.kind !== 'root' && (!flow.target.id || flow.target.id === '*')) throw new Error('InvalidAffectorFlowTarget');
-      }
-      if (flow.lane === 'product' && flow.target?.kind !== 'spot') throw new Error('AffectorProductRequiresSpot');
-    }
-    for (const row of entry.zoneModifiers ?? []) {
-      if (row.target.kind === 'entity' && (row.target.ref.kind === 'enhancement'
-        || (row.target.ref.kind === 'global' && row.target.ref.id !== '*'))) {
-        throw new Error(`InvalidAffectorZoneTarget:${pack.id}:${entry.id}`);
-      }
-      if (typeof row.value === 'number' && !Number.isFinite(row.value)) throw new Error('InvalidAffectorZoneValue');
-      if (row.category === 'custom' && !row.multiplierId?.trim()) throw new Error('AffectorCustomZoneRequiresGroup');
-      if (row.min !== undefined && !Number.isFinite(row.min) || row.max !== undefined && !Number.isFinite(row.max)
-        || (row.min ?? -Infinity) > (row.max ?? Infinity)) throw new Error('InvalidAffectorZoneBound');
-    }
-  }
-}
-
-export function validateWearableAffectorRule(pack: AffectorPackDef): void {
-  validateAffectorPackDefinition(pack);
-  if (pack.entries.some(entry => entry.effects.some(effect => !DECLARATIVE_EFFECT_OPS.has(effect.op)))) {
-    throw new Error(`AffectorWearableHasActivationReward:${pack.id}`);
-  }
-}
-
 export class AffectorEngine extends EventDrivenReactor {
-  private readonly packs = new Map<string, { pack: AffectorPackDef; descriptor: string }>();
-  private packsSnapshot: readonly AffectorPackDef[] | undefined;
-  private packsRevision = 0;
   private readonly instances = new Map<MountId, Mounted>();
   private readonly active = new Set<MountId>();
   private readonly perTick = new Set<MountId>();
@@ -245,33 +206,7 @@ export class AffectorEngine extends EventDrivenReactor {
     };
   }
 
-  /** A bundle is validated as a unit. An installed named definition is not silently mutated in place. */
-  load(packs: readonly AffectorPackDef[]): void {
-    if (this.draft || this.closed) throw new Error('AffectorDefinitionsClosed');
-    const next = new Map<string, { pack: AffectorPackDef; descriptor: string }>();
-    for (const pack of packs) {
-      validateAffectorPackDefinition(pack);
-      this.owned?.validate?.(pack);
-      next.set(pack.id, { pack: freezeCopy(pack), descriptor: stableSerialize(pack) });
-    }
-    for (const mount of this.instances.values()) {
-      const replacing = next.get(mount.view.packId);
-      if (mount.bind.namedRule && replacing && replacing.descriptor !== mount.bind.descriptor) {
-        throw new Error(`AffectorDefinitionInUse:${mount.view.packId}`);
-      }
-    }
-    if (next.size === 0) return;
-    for (const [id, def] of next) this.packs.set(id, def);
-    this.packsRevision += 1;
-    this.packsSnapshot = undefined;
-  }
-
-  clear(): void {
-    this.disposeRuntime();
-    this.packs.clear();
-    this.packsRevision += 1;
-    this.packsSnapshot = undefined;
-  }
+  clear(): void { this.disposeRuntime(); }
 
   /** Discard an old world's projection while retaining the installation's listeners and prepared definitions. */
   disposeRuntime(): void {
@@ -382,26 +317,23 @@ export class AffectorEngine extends EventDrivenReactor {
     const sourceScope = source.ownerScope;
     if (sourceScope.kind !== 'account'
        && JSON.stringify(worldKey(sourceScope)) !== JSON.stringify(worldKey(this.scope.world))) throw new Error('AffectorSourceOutsideWorld');
-    const namedRule = typeof request.rule === 'string';
-    const entry = typeof request.rule === 'string' ? this.packs.get(request.rule) : undefined;
-    if (namedRule && !entry) throw new Error(`UnboundAffectorRule:${request.rule}`);
-    const raw = entry?.pack ?? request.rule as AffectorPackDef;
-    if (!entry) {
-      validateAffectorPackDefinition(raw);
-      this.owned?.validate?.(raw);
-    }
-    const pack = entry?.pack ?? freezeCopy(raw);
+    const raw = request.rule;
+    validateAffectorBundle(raw);
+    this.owned?.validate?.(raw);
+    const pack = freezeCopy(raw);
     const sourceAddress = sourceKey(source);
     const hostAddress = hostKey(host);
-    const identity = [sourceAddress, namedRule ? 'named' : 'inline', pack.id, hostAddress];
+    const identity = [sourceAddress, hostAddress];
     const logicalKey = JSON.stringify([...identity, request.serial ?? null]);
-    const orderKey = JSON.stringify([...identity, String(request.serial ?? 0).padStart(16, '0')]);
+    const orderSource = /^\d+$/.test(source.grantKey)
+      ? sourceKey({ ...source, grantKey: source.grantKey.padStart(16, '0') }) : sourceAddress;
+    const orderKey = JSON.stringify([orderSource, hostAddress, String(request.serial ?? 0).padStart(16, '0')]);
     return {
-      logicalKey, orderKey, hostKey: hostAddress, sourceKey: sourceAddress, namedRule,
-      pack, descriptor: entry?.descriptor ?? stableSerialize(pack),
+      logicalKey, orderKey, hostKey: hostAddress, sourceKey: sourceAddress,
+      pack, descriptor: stableSerialize([request.originMod ?? 'base', affectorBundleSemantics(pack)]),
       snapshot: {
         source: freezeCopy(source), host: freezeCopy(host), scope: this.scope,
-        packId: pack.id, mountEntityId: host.id, serial: request.serial,
+        label: pack.label, originMod: request.originMod, mountEntityId: host.id, serial: request.serial,
       },
     };
   }
@@ -421,10 +353,9 @@ export class AffectorEngine extends EventDrivenReactor {
     return change.after!.view;
   }
 
-  /** Named or inline wearable validation also runs before runtime source reconciliation. */
-  validateUnrewarded(rule: AffectorPackRef): void {
-    const pack = typeof rule === 'string' ? this.packs.get(rule)?.pack : rule;
-    if (!pack) throw new Error(`UnboundAffectorRule:${rule}`);
+  /** Inline wearable validation also runs before runtime source reconciliation. */
+  validateUnrewarded(rule: AffectorBundle): void {
+    const pack = rule;
     validateWearableAffectorRule(pack);
     this.owned?.validate?.(pack);
   }
@@ -521,8 +452,9 @@ export class AffectorEngine extends EventDrivenReactor {
     if (!this.draft || this.scope.world.kind !== 'init') throw new Error('TimedGrantRequiresActiveFrameContext');
     const initId = this.scope.world.initId;
     const request = validateTimedAffectorRequest(input, initId);
-    const rule = this.packs.get(request.rule)?.pack;
-    if (!rule) throw new Error(`UnboundAffectorRule:${request.rule}`);
+    const rule = request.rule;
+    validateAffectorBundle(rule);
+    this.owned?.validate?.(rule);
     assertTimedRuleTargets(rule, request.target);
     this.owned?.validateTimedBinding?.(request, initId);
     if (!this.grantOwnerPresent(request)) throw new Error('TimedGrantOwnerUnavailable');
@@ -567,8 +499,8 @@ export class AffectorEngine extends EventDrivenReactor {
     const bought = new Map<number, Binding>();
 
     for (const request of requests) {
-      const rule = this.packs.get(request.rule)?.pack;
-      if (!rule || timedRuleSignature(rule) !== request.ruleSignature) throw new Error(`MissingOrChangedTimedRule:${request.rule}`);
+      const rule = request.rule;
+      if (!rule || timedRuleSignature(rule) !== request.ruleSignature) throw new Error(`MissingOrChangedTimedRule:${request.serial}`);
       this.owned?.validateTimedBinding?.(request, initId);
       resultIndex.set(request.serial, results.length);
       if (!this.grantOwnerPresent(request)) {
@@ -594,7 +526,7 @@ export class AffectorEngine extends EventDrivenReactor {
         continue;
       }
       bought.set(request.serial, this.compile({
-        source: request.source, host: request.host, rule: request.rule, serial: request.serial,
+        source: request.source, host: request.host, rule: request.rule, originMod: request.originMod, serial: request.serial,
       }));
       if (request.terms.policy === 'replace') {
         for (const previous of prior) if (!previous.mount) {
@@ -658,12 +590,12 @@ export class AffectorEngine extends EventDrivenReactor {
       || this.scope.world.kind !== 'init' || input.initId !== this.scope.world.initId
       || input.totalFrames !== this.state?.totalFrames) throw new Error('TimedRestoreOutsideCandidate');
     const checked = input.rows.map(grant => {
-      const rule = this.packs.get(grant.rule)?.pack;
-      if (!rule || timedRuleSignature(rule) !== grant.ruleSignature) throw new Error(`MissingOrChangedTimedRule:${grant.rule}`);
+      const rule = grant.rule;
+      if (!rule || timedRuleSignature(rule) !== grant.ruleSignature) throw new Error(`MissingOrChangedTimedRule:${grant.serial}`);
       assertTimedRuleTargets(rule, grant.target);
       this.owned?.validateTimedBinding?.(grant, input.initId);
       if (!this.grantOwnerPresent(grant)) throw new Error('TimedRestoreOwnerUnavailable');
-      return [grant, this.compile({ source: grant.source, host: grant.host, rule: grant.rule, serial: grant.serial })] as const;
+      return [grant, this.compile({ source: grant.source, host: grant.host, rule: grant.rule, originMod: grant.originMod, serial: grant.serial })] as const;
     });
     this.nextTimedSerial = input.nextSerial;
     this.pendingTimed = freezeCopy(input.pending);
@@ -673,8 +605,10 @@ export class AffectorEngine extends EventDrivenReactor {
   prepareTimedRestore(raw: unknown, initId: string, totalFrames: number,
     hasProposedOwner?: (source: AffectorSourceKey, host: AffectorHostRef) => boolean): TimedAffectorRestorePlan {
     return decodeTimedAffectorEffects(raw, {
-      initId, totalFrames, resolveRule: id => this.packs.get(id)?.pack,
+      initId, totalFrames,
       validateBinding: request => {
+        validateAffectorBundle(request.rule);
+        this.owned?.validate?.(request.rule);
         this.owned?.validateTimedBinding?.(request, initId);
         if (request.terms.binding === 'requiresOwner'
           && !(hasProposedOwner ? hasProposedOwner(request.source, request.host) : this.grantOwnerPresent(request))) {
@@ -688,21 +622,20 @@ export class AffectorEngine extends EventDrivenReactor {
     if (this.draft && !this.draft.has(id)) this.draft.set(id, this.instances.get(id));
   }
 
-  private evaluate(binding: Binding): readonly string[] {
+  private evaluate(binding: Binding): readonly number[] {
     const state = this.state!;
     return binding.pack.entries
-      .filter(entry => !entry.condition || this.conditions.evaluateGroup(entry.condition, state))
-      .map(entry => entry.id);
+      .flatMap((entry, index) => !entry.condition || this.conditions.evaluateGroup(entry.condition, state) ? [index] : []);
   }
 
-  private record(binding: Binding, id: MountId, activeEntryIds: readonly string[], owned: boolean, timed?: EffectiveTimedAffector): Mounted {
-    const active = new Set(activeEntryIds);
-    const ticks = binding.pack.entries.flatMap(entry => active.has(entry.id) && entry.perTickEffects?.length ? [entry.perTickEffects] : []);
+  private record(binding: Binding, id: MountId, activeEntryIndices: readonly number[], owned: boolean, timed?: EffectiveTimedAffector): Mounted {
+    const active = new Set(activeEntryIndices);
+    const ticks = binding.pack.entries.flatMap((entry,index) => active.has(index) && entry.perTickEffects?.length ? [entry.perTickEffects] : []);
     return {
       bind: binding, owned, active, ticks, timed,
       view: Object.freeze({
         ...binding.snapshot, instanceId: id, state: active.size ? 'Active' : 'Latent',
-        activeEntryIds: Object.freeze(activeEntryIds),
+        activeEntryIndices: Object.freeze(activeEntryIndices),
       }),
     };
   }
@@ -718,7 +651,7 @@ export class AffectorEngine extends EventDrivenReactor {
 
   private refresh(previous: Mounted, reason: AffectorProjectionReason): Change | undefined {
     const ids = this.evaluate(previous.bind);
-    if (sameIds(previous.view.activeEntryIds, ids)) return;
+    if (sameIds(previous.view.activeEntryIndices, ids)) return;
     const after = this.record(previous.bind, previous.view.instanceId, ids, previous.owned, previous.timed);
     this.remember(previous.view.instanceId);
     this.instances.set(previous.view.instanceId, after);
@@ -728,7 +661,7 @@ export class AffectorEngine extends EventDrivenReactor {
 
   private enterEffects(after: Mounted, reason: AffectorProjectionReason): Effect[] {
     return reason === 'normal' && after.view.state === 'Active'
-      ? after.bind.pack.entries.filter(entry => after.active.has(entry.id))
+      ? after.bind.pack.entries.filter((entry,index) => after.active.has(index))
         .flatMap(entry => entry.effects.filter(effect => !DECLARATIVE_EFFECT_OPS.has(effect.op)))
       : [];
   }
@@ -793,8 +726,8 @@ export class AffectorEngine extends EventDrivenReactor {
       } else if (after) {
         const oldState = before?.state ?? 'Latent';
         if (after.state !== oldState) this.eventBus.emit({ type: 'affectorStateChanged', instanceId: after.instanceId, oldState, newState: after.state });
-        if (!sameIds(before?.activeEntryIds ?? [], after.activeEntryIds)) this.eventBus.emit({ type: 'affectorEntriesChanged', instanceId: after.instanceId });
-        if (!before) this.eventBus.emit({ type: 'affectorMounted', instanceId: after.instanceId, packId: after.packId, mountEntityId: after.mountEntityId });
+        if (!sameIds(before?.activeEntryIndices ?? [], after.activeEntryIndices)) this.eventBus.emit({ type: 'affectorEntriesChanged', instanceId: after.instanceId });
+        if (!before) this.eventBus.emit({ type: 'affectorMounted', instanceId: after.instanceId, label: after.label, mountEntityId: after.mountEntityId });
       }
     }
   }
@@ -836,19 +769,12 @@ export class AffectorEngine extends EventDrivenReactor {
   getSourceMounts(source: AffectorSourceKey): readonly AffectorInstance[] {
     return this.sorted(this.bySource.get(sourceKey(source)) ?? []).map(id => this.instances.get(id)!.view);
   }
-  getPack(ref: AffectorPackRef): AffectorPackDef | undefined {
-    return typeof ref === 'string' ? this.packs.get(ref)?.pack : ref;
-  }
-  getMountPack(instanceId: string): AffectorPackDef | undefined {
+  getMountBundle(instanceId: string): AffectorBundle | undefined {
     return this.instances.get(instanceId as MountId)?.bind.pack;
   }
   getMountOrder(instanceId: string): string {
     return this.instances.get(instanceId as MountId)?.bind.orderKey ?? '';
   }
-  getPacks(): readonly AffectorPackDef[] {
-    return this.packsSnapshot ??= Object.freeze([...this.packs.values()].map(value => value.pack));
-  }
-  getPacksRevision(): number { return this.packsRevision; }
   getActiveInstances(): AffectorInstance[] { return this.sorted(this.active).map(id => this.instances.get(id)!.view); }
 
   getActiveServiceCapabilities(): ReadonlyMap<string, readonly string[]> {
@@ -870,15 +796,15 @@ export class AffectorEngine extends EventDrivenReactor {
   }
 
   getActiveGraphCapabilitySources(): ReadonlyMap<string, readonly {
-    nodeId: string; instanceId: string; packId: string; mountEntityId: string;
+    nodeId: string; instanceId: string; label?: string; mountEntityId: string;
   }[]> {
-    const sources = new Map<string, Array<{ nodeId: string; instanceId: string; packId: string; mountEntityId: string }>>();
+    const sources = new Map<string, Array<{ nodeId: string; instanceId: string; label?: string; mountEntityId: string }>>();
     for (const id of this.sorted(this.active)) {
       const { bind, view } = this.instances.get(id)!;
       for (const grant of bind.pack.capabilities ?? []) {
         if (grant.kind !== 'graph' || grant.mode !== 'enable' || !grant.graphId || !grant.nodeId) continue;
         const list = sources.get(grant.graphId) ?? [];
-        list.push({ nodeId: grant.nodeId, instanceId: id, packId: view.packId, mountEntityId: view.host.id });
+        list.push({ nodeId: grant.nodeId, instanceId: id, label: view.label, mountEntityId: view.host.id });
         sources.set(grant.graphId, list);
       }
     }
@@ -889,9 +815,9 @@ export class AffectorEngine extends EventDrivenReactor {
     const result: ActiveAreaConnection[] = [];
     for (const id of this.sorted(this.active)) {
       const { bind, view, active } = this.instances.get(id)!;
-      for (const entry of bind.pack.entries) if (active.has(entry.id)) {
+      for (const [index, entry] of bind.pack.entries.entries()) if (active.has(index)) {
         for (const edge of entry.areaConnections ?? []) result.push({
-          ...edge, source: { instanceId: id, packId: view.packId, entryId: entry.id, mountEntityId: view.host.id },
+          ...edge, source: { instanceId: id, label: view.label, entryIndex: index, mountEntityId: view.host.id },
         });
       }
     }
@@ -902,7 +828,7 @@ export class AffectorEngine extends EventDrivenReactor {
     const result: AreaTransitNetworkDef[] = [];
     for (const id of this.sorted(this.active)) {
       const { bind, active } = this.instances.get(id)!;
-      for (const entry of bind.pack.entries) if (active.has(entry.id)) result.push(...entry.areaTransitNetworks ?? []);
+      for (const [index, entry] of bind.pack.entries.entries()) if (active.has(index)) result.push(...entry.areaTransitNetworks ?? []);
     }
     return result;
   }
@@ -913,7 +839,7 @@ export class AffectorEngine extends EventDrivenReactor {
       const maxLevels = new Map<SpotId, number>();
       for (const id of this.active) {
         const { bind, active } = this.instances.get(id)!;
-        for (const entry of bind.pack.entries) if (active.has(entry.id)) {
+        for (const [index, entry] of bind.pack.entries.entries()) if (active.has(index)) {
           for (const effect of entry.effects) {
             if (effect.op === 'removeSpotMaxLevel') lifted.add(effect.target);
             if (effect.op === 'setSpotMaxLevel') {
@@ -931,11 +857,11 @@ export class AffectorEngine extends EventDrivenReactor {
 
   getFlowResources(): readonly string[] {
     const resourceIds = new Set(this.owned?.flowResources?.());
-    const collect = (pack: AffectorPackDef): void => {
+    const collect = (pack: AffectorBundle): void => {
       for (const entry of pack.entries) for (const flow of entry.flows ?? []) resourceIds.add(flow.resource);
     };
-    for (const definition of this.packs.values()) collect(definition.pack);
     for (const mounted of this.instances.values()) collect(mounted.bind.pack);
+    for (const pending of this.pendingTimed) collect(pending.rule);
     return [...resourceIds];
   }
 }

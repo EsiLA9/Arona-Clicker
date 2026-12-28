@@ -2,13 +2,10 @@ import { enhancementAtArea } from '../../../arona-clicker/services/progression/e
 import type { UIContext } from '../../runtime/context';
 import { getEnhancementReveal } from '../tooltip/tooltip';
 import type { EnhancementDef } from '../../../data-services/contracts/enhancement';
-import type { AffectorPackDef } from '../../../engine/types/index';
 
 /** 从 Enhancement 挂载的 Affector 包派生其产出倍率展示文案（统一 zone 模型）。 */
 export function enhMultiplierLabel(ctx: UIContext, enh: EnhancementDef): string {
-  const packs = (enh.affectorPackIds ?? [])
-    .map(pid => ctx.game.affectorEngine.getPack(pid))
-    .filter((p): p is AffectorPackDef => !!p);
+  const packs = enh.affectors ?? [];
   for (const pack of packs) {
     for (const entry of pack.entries) {
       for (const z of entry.zoneModifiers ?? []) {

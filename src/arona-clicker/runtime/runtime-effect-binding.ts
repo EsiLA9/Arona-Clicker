@@ -8,6 +8,7 @@ interface RuntimeEffectPort {
   activeInit():string;
   hasRuleDraft():boolean;
   emitPresentation(type:'themeEffectRequested'|'entityPresentationEffectRequested'|'chatFlowEffectRequested',effect:Effect):void;
+  timedOrigin(origin: readonly string[]): string;
   prepareTimedGrant:AffectorEngine['prepareTimedGrant'];
   queueTimedGrant:AffectorEngine['queueTimedGrant'];
   themeTargetExists(scope:'area'|'student',id:string):boolean;
@@ -26,13 +27,15 @@ export function createRuntimeEffectHandler(port:RuntimeEffectPort):EffectRuntime
     };
     switch (effect.op) {
       case 'applyAffector': {
-        const { host, target, ...terms } = decodeTimedAffectorTemplate(effect.value);
+        const { host, target, rule, ...terms } = decodeTimedAffectorTemplate(effect.value);
         const origin = context.origin;
         const activeInit = port.activeInit();
-        if (!origin?.length || !host || !target || !activeInit) throw new Error('TimedGrantOriginOrRuleUnavailable');
+        if (!origin?.length || context.effectIndex === undefined || !host || !target || !activeInit) throw new Error('TimedGrantOriginOrRuleUnavailable');
+        const owner = origin.map(String);
+        const grantKey = String(context.effectIndex);
         const { request, startsAt } = port.prepareTimedGrant({
-          source: { ownerScope: { kind: 'init', initId: activeInit }, family: 'trigger', owner: origin.map(String), grantKey: terms.grantKey },
-          rule: effect.target, host, target, terms,
+          source: { ownerScope: { kind: 'init', initId: activeInit }, family: 'trigger', owner, grantKey },
+          rule, host, target, terms: { ...terms, grantKey }, originMod: port.timedOrigin(owner),
         });
         return () => {
           const serial = port.queueTimedGrant(request);

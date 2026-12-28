@@ -39,6 +39,5 @@ export { baseSchaleMainStories } from './story/story-schale-main';
 export { baseMillenniumMainStories } from './story/story-millennium-main';
 export { baseAbydosMainStories } from './story/story-abydos-main';
 export { baseStories } from './story/stories';
-export { baseAffectorPacks } from './affector-packs';
 export { baseResourceDefinitions } from './resource-definitions';
 export { baseExtras } from './extras';

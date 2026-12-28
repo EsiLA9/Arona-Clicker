@@ -62,7 +62,7 @@ export class EffectEngine {
         const spec = describeEffectOperation(effect.op)!;
         if (spec.dispatch === 'unavailable' || spec.dispatch === 'story-operation') throw new Error('EffectOperationUnsupportedHere');
         if (spec.dispatch === 'mutation') return { effect, runtime: undefined };
-        const runtime = this.prepareRuntimeEffect?.(effect, context);
+        const runtime = this.prepareRuntimeEffect?.(effect, { ...context, effectIndex: index });
         if (!runtime) throw new Error('EffectDomainOwnerMissing');
         return { effect, runtime };
       } catch (error) {

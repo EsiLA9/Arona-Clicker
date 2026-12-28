@@ -9,7 +9,7 @@ import { renderNextGameHud } from '../shared/next-game-hud';
 import { createInventoryWorkspaceState,deriveInventoryRows,type InventoryWorkspaceState,type InventoryQueryResult,type InventoryRow } from '../../utilities/inventory-view';
 import { renderNextItemArt,renderNextItemTile } from './next-item-grid';
 import { buildNextItemIconStack,type NextPageVisualModel,type NextVisualStack } from '../world/next-visual-layers';
-import { describeEffect } from '../../../engine/effect/affector-text';
+import { describeEffect, describeAffectorBundle } from '../../../engine/effect/affector-text';
 import { patchEditorDOM } from '../../workspace/editor-dom';
 import { patchUnit } from '../../workspace/next-region-patch';
 
@@ -79,11 +79,13 @@ function renderDetail(ctx:UIContext,w:InventoryWorkspaceState,row?:InventoryRow)
   if(!row)return '<div class="next-inventory-empty"><h3>尚未选择物品</h3><p>选择物品方格，查看它的说明与可用操作。</p></div>';
   const e=ctx.escapeHtml,item=row.item,why=reason(row);
   const effects=item?.useEffects??[];
+  const held=(item?.affectors??[]).flatMap(bundle=>describeAffectorBundle(bundle,ctx.nameOf));
   return `<article class="next-inventory-detail" data-ui-key="item-detail:${e(row.id)}" data-next-motion-piece="inventory-detail:${e(row.id)}">
      <div class="next-inventory-art" data-item-rarity="${e(row.rarity??'unknown')}">${renderNextItemArt(ctx,item,artPart(row.id,true))}</div>
      <div class="next-inventory-heading"><small>${row.rarity?rarities[row.rarity]:'未定义'} · ${row.type?types[row.type]:'未知物品'}</small><h2>${e(row.name)}</h2><strong>持有 <span data-next-inventory-owned>${ctx.formatNumber(row.count)}</span>${row.maxStack!==null?' / '+ctx.formatNumber(row.maxStack):''}</strong></div>
      <p>${e(row.description)}</p>
      ${effects.length?`<section><h3>使用效果</h3><ul>${effects.map(effect=>'<li>'+e(describeEffect(effect,ctx.nameOf))+'</li>').join('')}</ul></section>`:''}
+     ${held.length?`<section><h3>持有效果</h3><ul>${held.map(line=>'<li>'+e(line)+'</li>').join('')}</ul></section>`:''}
      ${item?.sellPrice?`<small>参考售价：${ctx.formatNumber(item.sellPrice.amount)} ${e(ctx.nameOf('resource',item.sellPrice.resourceId))}</small>`:''}
      <div class="next-inventory-use"><button type="button" class="next-area-small next-inventory-use-button" data-inventory-use="${e(row.id)}"${row.usable?'':' disabled'}><span>使用 1 件</span></button>${why?'<small>'+e(why)+'</small>':''}</div>
      ${w.sortMode==='custom'?'<div class="next-inventory-inline"><button type="button" class="next-area-small" data-next-inventory-move="up"><span>向前移</span></button><button type="button" class="next-area-small" data-next-inventory-move="down"><span>向后移</span></button></div>':''}

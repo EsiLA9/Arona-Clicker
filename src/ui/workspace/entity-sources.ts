@@ -1,3 +1,4 @@
+import type { ModalManager } from '../interaction/modal';
 import type { AuthorFileActions } from './author-file-actions';
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
 import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
@@ -14,6 +15,7 @@ export interface EntitySources {
 }
 export interface EntityWorkbenchActions extends EntitySources {
   readonly files:AuthorFileActions;
+  readonly effectEditorModal?: ModalManager;
   readonly loadingSources:boolean;
   explorer(section:EntitySection):EditorExplorerStateSnapshot;
   captureView(ignoreFileSource?:boolean):()=>boolean;

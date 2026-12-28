@@ -24,7 +24,6 @@ import { baseDropTables } from '../../arona-clicker/content/economy/drop-tables'
 import { baseGachaPools } from '../../arona-clicker/content/economy/gacha-pools';
 import { baseItems } from '../../arona-clicker/content/economy/items';
 import { baseShops } from '../../arona-clicker/content/economy/shops';
-import { baseAffectorPacks } from '../../arona-clicker/content/affector-packs';
 import { baseExtras } from '../../arona-clicker/content/extras';
 import { basePics } from '../../arona-clicker/content/pics-assets';
 import { baseResourceDefinitions } from '../../arona-clicker/content/resource-definitions';
@@ -45,7 +44,6 @@ export const baseDatapack: Datapack = {
   stories: [...baseStories, ...baseBondStories, ...baseAffectionStepStories],
   items: [...baseItems, ...baseGearItems],
   dropTables: baseDropTables,
-  affectorPacks: baseAffectorPacks,
   triggerDefs: baseTriggers,
   funcletDefs: [],
   characters: allCharacters,

@@ -7,7 +7,7 @@ import { visibleEnhancementCardIds,enhMultiplierLabel,enhancementVisibleHere } f
 import { getEnhancementReveal,getAreaReveal,getSpotReveal,describeCondition,conditionMet } from '../tooltip/tooltip';
 import { resolveEntityPresentation,renderEntityPresentationOptions } from '../presentation/entity-presentation';
 import { unlockCondition } from '../../../engine/visibility/reveal';
-import { describeAffectorEntry,describeAffectorPack,describeEffect } from '../../../engine/effect/affector-text';
+import { describeAffectorEntry,describeAffectorBundle,describeEffect } from '../../../engine/effect/affector-text';
 import { buildConditionView,renderConditionTree } from '../../presentation/condition-presentation';
 import { numericAmount } from '../../../arona-clicker/services/economy/payment-authorization';
 import { formatEconomyAmount } from '../tooltip/economy-format';
@@ -92,7 +92,7 @@ function renderRow(ctx:UIContext,state:AreaEnhancementState,id:string,stack:Next
   const {def,reveal,owned,name,description,effect,scope,status,price,reason,enabled}=row,e=ctx.escapeHtml;
   const selected=state.nextAreaEnhancementId===id;
   const known=reveal.nameKnown&&reveal.utilityKnown;
-  const packs=known?(def.affectorPackIds??[]).flatMap(ref=>{const pack=ctx.game.affectorEngine.getPack(ref);return pack?[pack]:[]}):[];
+  const packs=known?(def.affectors??[]):[];
   const fallback=enhancementFallback(known?{...def,name}:undefined,packs);
   return `<article class="next-area-facility next-area-enh-row${selected?' is-selected':''}" data-ui-key="enh:${e(id)}" data-next-motion-piece="ledger-enh:${e(id)}" data-next-motion-retain data-next-enhancement-row="${e(id)}" data-next-card-select ${known?`data-next-visual-owner-kind="enhancement" data-next-visual-owner-id="${e(id)}" data-next-visual-owner-host="card"`:''}>
     <button type="button" class="next-area-facility-head next-area-enh-head" data-next-enhancement-open="${e(id)}" aria-pressed="${selected}"${allowed?'':' disabled'}>
@@ -110,9 +110,9 @@ export function renderNextEnhancementInspector(ctx:UIContext,state:AreaEnhanceme
   if(!id||!row)return '<p class="next-area-empty">此强化当前不可查看。</p>';
   const {def,reveal,owned,name,description,effect,scope,status,price,reason,costs,enabled}=row,e=ctx.escapeHtml;
   const known=reveal.nameKnown&&reveal.utilityKnown;
-  const packs=known?(def.affectorPackIds??[]).flatMap(ref=>{const pack=ctx.game.affectorEngine.getPack(ref);return pack?[pack]:[]}):[];
+  const packs=known?(def.affectors??[]):[];
   const fallback=enhancementFallback(known?{...def,name}:undefined,packs);
-  const effects=packs.flatMap(pack=>describeAffectorPack(pack,ctx.nameOf,{describeCondition:c=>describeCondition(c,ctx.nameOf),tagName:tag=>ctx.world.tagName(tag)}));
+  const effects=packs.flatMap(pack=>describeAffectorBundle(pack,ctx.nameOf,{describeCondition:c=>describeCondition(c,ctx.nameOf),tagName:tag=>ctx.world.tagName(tag)}));
   const immediate=known&&def.autoApply?def.effects.map(value=>describeEffect(value,ctx.nameOf)):[];
   const condition=reveal.conditionKnown?renderConditionTree(buildConditionView(unlockCondition(def.revealTriggers),{
     nameOf:ctx.nameOf,formatNumber:ctx.formatNumber,style:'ui',evaluate:c=>conditionMet(c,ctx.game)
@@ -164,9 +164,9 @@ export function renderNextEnhancementManager(ctx:UIContext):string{
     return `<article class="next-enhancement-overview-row"><div><strong>${e(name)}</strong><small>${e(scopeText(ctx,def))}</small>${description?`<p>${e(description)}</p>`:''}${detail?`<small>${e(detail)}</small>`:''}</div><button type="button" class="mini-action" data-remove-enh="${e(def.id)}"${def.irreversible?' disabled':''}>${def.irreversible?'不可撤回':'移除'}</button></article>`;
   }).join('');
   const active=ctx.view.activeAffectors.map(instance=>{
-    const pack=ctx.game.affectorEngine.getMountPack(instance.instanceId);
+    const pack=ctx.game.affectorEngine.getMountBundle(instance.instanceId);
     const source=ctx.nameOf(instance.host.kind,instance.host.id);
-    const entries=pack?.entries.filter(entry=>instance.activeEntryIds.includes(entry.id))??[];
+    const entries=pack?.entries.filter((_,index)=>instance.activeEntryIndices.includes(index))??[];
     const lines=entries.flatMap(entry=>{
       const text=describeAffectorEntry(entry,ctx.nameOf,{tagName:tag=>ctx.world.tagName(tag)});
       return [
@@ -175,7 +175,7 @@ export function renderNextEnhancementManager(ctx:UIContext):string{
         ...(entry.areaTransitNetworks??[]).map(network=>`${network.name} · ${network.areaIds.map(id=>ctx.nameOf('area',id)).join('、')}`),
       ];
     });
-    return `<article class="next-enhancement-overview-row"><div><strong>${e(source)}</strong><small>${instance.activeEntryIds.length} 项生效</small>${lines.length?`<ul>${lines.map(line=>`<li>${e(line)}</li>`).join('')}</ul>`:''}</div><span class="next-enhancement-active">生效中</span></article>`;
+    return `<article class="next-enhancement-overview-row"><div><strong>${e(source)}</strong><small>${instance.activeEntryIndices.length} 项生效</small>${lines.length?`<ul>${lines.map(line=>`<li>${e(line)}</li>`).join('')}</ul>`:''}</div><span class="next-enhancement-active">生效中</span></article>`;
   }).join('');
   return `<div class="next-enhancement-overview"><section><h3>已获得强化 · ${owned.length}</h3><p>包含本轮所有区域和设施的强化。移除可撤回强化后，其持续效果不再生效。</p>${ownedRows||'<p>本轮尚未获得区域或设施强化。</p>'}</section><section><h3>当前生效效果 · ${ctx.view.activeAffectors.length}</h3>${active||'<p>当前没有生效中的附加效果。</p>'}</section></div>`;
 }

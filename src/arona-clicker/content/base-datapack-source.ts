@@ -27,7 +27,6 @@ import { baseActiveStories } from './story/story-active-entries';
 import { basePassiveStories } from './story/story-passive-entries';
 import { basePassivePools } from './story/story-pools';
 import type { } from '../../engine/types';
-import { baseAffectorPacks } from './affector-packs';
 import { baseResourceDefinitions } from './resource-definitions';
 import { baseNpcs } from './npcs';
 import { baseExtras } from './extras';
@@ -96,7 +95,6 @@ export const baseDatapackSource: Datapack = {
   passiveStories: [...basePassiveStories, ...baseAffectionSteps, ...themeShowcasePassiveStories],
   stories: [...baseStories, ...baseBondStories, ...baseAffectionStepStories],
   activeStories: [...baseActiveStories, ...baseBondStoryEntries],
-  affectorPacks: baseAffectorPacks,
   funcletDefs: [],
   resourceDefinitions: baseResourceDefinitions,
   extras: baseExtras,

@@ -130,7 +130,7 @@ export class DevLog {
         this.record(`完成剧情 ${event.storyId}`, { source: 'story', level: 'success', frame });
         break;
       case 'affectorMounted':
-        this.record(`挂载效果体 ${event.packId}`, {
+        this.record(`挂载效果体 ${event.label ?? event.instanceId}`, {
           source: 'affector',
           details: event.mountEntityId,
           frame,

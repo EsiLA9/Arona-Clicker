@@ -94,7 +94,7 @@ const KIND_COUNTS: Readonly<Record<string, readonly [string, string][]>> = {
   passivePools: [['children', '成员数量']],
   inits: [['defaultAreas', '默认 Area 数量'], ['tags', '标签数量']],
   areas: [['defaultSpots', '默认 Spot 数量'], ['adjacentAreaIds', '相邻 Area 数量'], ['tags', '标签数量']],
-  enhancements: [['effects', '效果数量'], ['tags', '标签数量']],
+  enhancements: [['affectors', '持续效果组数量'], ['effects', '效果数量'], ['tags', '标签数量']],
   gachaPools: [['members', '成员数量'], ['featured', 'Featured 数量']],
   gears: [['tiers', '成长层级数量']],
   favoriteItems: [['stages', '成长阶段数量']],
@@ -104,7 +104,7 @@ const KIND_COUNTS: Readonly<Record<string, readonly [string, string][]>> = {
   tagDefs: [['children', '子标签数量']],
   dropTables: [['entries', '掉落条目数量'], ['guaranteed', '保底掉落数量']],
   shops: [['entries', '商品数量'], ['sections', '分区数量']],
-  items: [['useEffects', '使用效果数量'], ['pickupEffects', '拾取效果数量'], ['revealTriggers', '揭示触发器数量']],
+  items: [['affectors', '持有效果组数量'], ['useEffects', '使用效果数量'], ['pickupEffects', '拾取效果数量'], ['revealTriggers', '揭示触发器数量']],
   cultivateCurves: [['expTable', '经验表长度'], ['starCost', '突破消耗数量']],
   triggerDefs: [['effects', '效果数量']],
   funcletDefs: [['effects', '效果数量']],
@@ -113,7 +113,6 @@ const KIND_COUNTS: Readonly<Record<string, readonly [string, string][]>> = {
   charaProfiles: [['names', '名称数量'], ['avatars', '头像数量']],
   affectionConfig: [['expCurve', '经验阶梯长度'], ['defaultLevelCapByStar', '星级锁数量']],
   gearConfig: [['expItems', '经验材料数量']],
-  affectorPacks: [['entries', '持续效果条目数量'], ['capabilities', '服务能力数量']],
 };
 
 /** 当前 Registry getter 与 Runtime 补充源的全部 Def kind。 */
@@ -123,7 +122,7 @@ export const DEFINITION_PROFILE_KINDS: readonly string[] = Object.freeze([
   'characterVariants', 'cultivateCurves', 'favoriteItems', 'uniqueWeapons', 'traits',
   'gears', 'gearConfig', 'gachaPools', 'shops', 'colorGroups', 'colorEquipments',
   'themeDesigns', 'themes', 'affectionConfig', 'resourceDefinitions', 'tagDefs', 'pics', 'charaProfiles',
-  'extras', 'affectorPacks', 'triggerDefs',
+  'extras', 'triggerDefs',
   'maps',
 ]);
 
@@ -181,7 +180,7 @@ const RELATION_LABELS: Readonly<Record<string, string>> = {
   gearslots: '装备槽',
   fromareaid: '连接起点 Area',
   toareaid: '连接终点 Area',
-  affectorpackids: 'Affector Pack',
+  affectors: '持续效果',
   defaultgear: '默认装备',
   effects: '效果目标',
   tags: '标签',

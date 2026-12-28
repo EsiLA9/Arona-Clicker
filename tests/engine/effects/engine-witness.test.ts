@@ -13,7 +13,6 @@ const AREA = 'w:area:room';
 const SPOT = 'w:spot:sorter';
 const AWARD = 'w:resource:award';
 const TRIGGER = 'w:trigger:award';
-const GRANT = 'w:affectorpack:night';
 const EXTRA = 'w:unread-conditional-extra';
 
 function unwrap<T>(read: WitnessRead<T>): T {
@@ -30,11 +29,10 @@ function fixture() {
       functionalities:[{id:'sorting', kind:'flow', resource:CREDIT, amount:10}]}],
     items: [{id:TOKEN, name:'Coupon', description:'', maxStack:1, rarity:'common', type:'key'}],
     resourceDefinitions:[{resourceId:CREDIT, label:'Credit', showWhen:'always'},{resourceId:AWARD,label:'Award',showWhen:'always'}],
-    enhancements:[], activeStories:[], passiveStories:[], stories:[], affectorPacks:[], triggerDefs:[], funcletDefs:[], characters:[],
+    enhancements:[], activeStories:[], passiveStories:[], stories:[], triggerDefs:[], funcletDefs:[], characters:[],
   };
-  authored.affectorPacks!.push({ id: GRANT, entries: [{
-    id: 'bonus', effects: [], flows: [{ target: { kind: 'root' }, resource: CREDIT, value: 5 }],
-  }] });
+  const grant = { label: 'Night bonus', entries: [{effects: [], flows: [{ target: { kind: 'root' as const }, resource: CREDIT, value: 5 }]}] };
+  authored.items[0].affectors=[grant];
   authored.triggerDefs!.push({
     id: TRIGGER, on: { kind: 'resource', resource: CREDIT }, once: true,
     condition: and(cond('resource', CREDIT, '>=', 30),
@@ -45,9 +43,9 @@ function fixture() {
   game.init([authored], { enterDefaultInit: false });
   expect(game.inits.startNewGame(INIT)).toBe(true);
   expect(game.queueTimedAffector({
-    source: { ownerScope: { kind: 'init', initId: INIT }, family: 'inventory', owner: [TOKEN], grantKey: 'night' },
-    rule: GRANT, host: { kind: 'item', id: TOKEN }, target: { kind: 'root' },
-    terms: { grantKey: 'night', stackGroup: 'night', policy: 'independent', duration: {kind: 'frames', count: 3}, binding: 'independentOfOwner' },
+    source: { ownerScope: { kind: 'init', initId: INIT }, family: 'inventory', owner: [TOKEN], grantKey: '0' },
+    rule: grant, originMod: 'w', host: { kind: 'item', id: TOKEN }, target: { kind: 'root' },
+    terms: { grantKey: '0', stackGroup: 'night', policy: 'independent', duration: {kind: 'frames', count: 3}, binding: 'independentOfOwner' },
   }).status).toBe('committed');
   return game;
 }
@@ -92,10 +90,10 @@ it('captures true production, short-circuit rule causes and a rejected frame wit
       [1,15,'committed'], [2,15,'committed'], [3,15,'committed'], [4,10,'rejected-attempt'], [4,10,'committed'], [5,10,'committed'],
     ]);
     expect(production[0].steps).toContainEqual(expect.objectContaining({ kind: 'fold', lane: 'extra', operand: 5,
-      contributedBy: expect.objectContaining({ rule: GRANT, entry: 'bonus', slot: 0, serial: 1, source: expect.objectContaining({ family: 'inventory', owner: [TOKEN] }) }),
+      contributedBy: expect.objectContaining({ label: 'Night bonus', entry: 0, slot: 0, serial: 1, source: expect.objectContaining({ family: 'inventory', owner: [TOKEN] }) }),
     }));
     expect(production[3].operation?.id).not.toBe(production[4].operation?.id);
-    expect(production[4].steps.some(step => step.kind === 'fold' && step.contributedBy?.rule === GRANT)).toBe(false);
+    expect(production[4].steps.some(step => step.kind === 'fold' && step.contributedBy?.source.family === 'inventory')).toBe(false);
     const write = production[1].steps.find(step => step.kind === 'settle');
     expect(write).toMatchObject({before:15, after:30, actual:15});
     expect(rule[0].steps).toEqual(expect.arrayContaining([

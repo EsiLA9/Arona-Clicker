@@ -25,7 +25,7 @@ describe('Next type-specific SVG fallbacks',()=>{
     expect(spotFallback(undefined)).toBe('spot:generic');
     expect(enhancementFallback({name:'匿名强化',effects:[],tags:[['base:field','medical']]})).toBe('enhancement:medical');
     expect(enhancementFallback({name:'匿名强化',effects:[{op:'unlockInit',target:'any',value:true}]})).toBe('enhancement:unlock');
-    expect(enhancementFallback({name:'匿名强化',effects:[]},[{id:'any',entries:[{id:'flow',effects:[],flows:[{resource:'r',value:1}]}]}])).toBe('enhancement:economy');
+    expect(enhancementFallback({name:'匿名强化',effects:[]},[{label:'any',entries:[{label:'flow',effects:[],flows:[{resource:'r',value:1}]}]}])).toBe('enhancement:economy');
     expect(enhancementFallback(undefined)).toBe('enhancement:generic');
     const areaKinds=new Set(defaultDatapack.areas.map(areaFallback));
     const spotKinds=new Set(defaultDatapack.spots.map(def=>spotFallback(def)));

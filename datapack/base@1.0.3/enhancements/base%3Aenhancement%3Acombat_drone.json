@@ -25,8 +25,26 @@
           "tech"
         ]
       ],
-      "affectorPackIds": [
-        "base:affectorpack:combat_drone_mult"
+      "affectors": [
+        {
+          "entries": [
+            {
+              "effects": [],
+              "zoneModifiers": [
+                {
+                  "target": {
+                    "kind": "tag",
+                    "tag": [
+                      "combat"
+                    ]
+                  },
+                  "category": "mul",
+                  "value": 1.35
+                }
+              ]
+            }
+          ]
+        }
       ]
     }
   ]

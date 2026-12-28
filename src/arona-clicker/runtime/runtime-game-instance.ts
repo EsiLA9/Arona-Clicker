@@ -291,10 +291,6 @@ export class GameInstance {
       },
     });
     this.runtimeContentBrowser = createRuntimeContentBrowser(this.registry, {
-      affectorPacks: {
-        getEntries: () => this.affectorEngine.getPacks(),
-        getRevision: () => this.affectorEngine.getPacksRevision(),
-      },
       triggerDefs: {
         getEntries: () => this.triggerSystem.getDefinitions(),
         getRevision: () => this.triggerSystem.getDefinitionsRevision(),
@@ -600,14 +596,13 @@ export class GameInstance {
     this.assertWriteAuthorized();
     if (this.boundContent) throw new Error('同一游戏实例不能重复绑定内容。');
     const plan = bindPreparedContent(content, this.registry);
-    validateOwnedAffectorContent(this.registry, plan.affectors);
-    validateAuthoredTimedTriggerGrants(this.registry, plan.affectors, plan.triggers);
+    validateOwnedAffectorContent(this.registry);
+    validateAuthoredTimedTriggerGrants(this.registry, plan.triggers);
     this.boundContent = content;
     for (const table of ['stories', 'activeStories', 'passiveStories', 'characters', 'characterVariants', 'npcs'] as const) {
       this.boundDefinitionRows.set(table, new Map<string, unknown>(this.registry[table].entries()));
     }
     this.sessionService.invalidateTimerLease();
-    this.affectorEngine.load(plan.affectors);
     this.triggerSystem.load(plan.triggers);
     this.valueSystem.setFuncletDefs(this.registry.funcletDefs as Map<string, import('../../engine/types/index').FuncletDef>);
     this.funcletExecutor.setDefs(this.registry.funcletDefs as Map<string, import('../../engine/types/index').FuncletDef>);

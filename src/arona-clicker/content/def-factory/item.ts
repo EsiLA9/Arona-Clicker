@@ -3,7 +3,7 @@ import type { Condition, ConditionGroup, Effect } from '../../../engine/types/ex
 import type { ItemId } from '../../../engine/types/ids';
 import type { RevealTarget, RevealTrigger } from '../../../engine/types/reveal';
 import type { ResourceAmount } from '../../../data-services/contracts/common';
-import type { AffectorPackRef } from '../../../engine/types/trigger';
+import type { AffectorBundle } from '../../../engine/types/trigger';
 import type { ItemDef } from '../../../data-services/contracts/item';
 
 export class ItemBuilder {
@@ -19,7 +19,7 @@ export class ItemBuilder {
   private _useEffects: Effect[] = [];
   private _pickupEffects: Effect[] = [];
   private _sellPrice?: ResourceAmount;
-  private _affectorPackIds: AffectorPackRef[] = [];
+  private _affectors: AffectorBundle[] = [];
   private _extra?: ExtraCompound;
 
   constructor(id: ItemId) { this._id = id; }
@@ -33,7 +33,7 @@ export class ItemBuilder {
   pickupEffects(...effs: Effect[]): this { this._pickupEffects.push(...effs); return this; }
   useCondition(condition: ConditionGroup): this { this._useCondition = condition; return this; }
   sellPrice(resourceId: string, amount: number): this { this._sellPrice = { resourceId, amount }; return this; }
-  affectorPack(id: AffectorPackRef): this { this._affectorPackIds.push(id); return this; }
+  affectors(...bundles: AffectorBundle[]): this { this._affectors.push(...bundles); return this; }
   reveal(target: RevealTarget, condition?: Condition | ConditionGroup): this {
     this._revealTriggers.push(condition ? { reveal: target, condition } : { reveal: target }); return this;
   }
@@ -48,7 +48,7 @@ export class ItemBuilder {
     if (this._useEffects.length) def.useEffects = this._useEffects;
     if (this._pickupEffects.length) def.pickupEffects = this._pickupEffects;
     if (this._sellPrice) def.sellPrice = this._sellPrice;
-    if (this._affectorPackIds.length) def.affectorPackIds = this._affectorPackIds;
+    if (this._affectors.length) def.affectors = this._affectors;
     if (this._extra) def.extra = this._extra;
     return def;
   }

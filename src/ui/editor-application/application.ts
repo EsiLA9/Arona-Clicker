@@ -198,7 +198,7 @@ export class EditorApplication {
     const ctrl=this;
   return {
     get packs(){return ctrl.platform.host.packs;},get runtime(){return ctrl.platform.workbenchContentRuntime;},
-    index:()=>ctrl.authoringProjectIndex(),files:ctrl.createAuthorFileActions(),
+    index:()=>ctrl.authoringProjectIndex(),files:ctrl.createAuthorFileActions(),effectEditorModal:ctrl.platform.modal,
     get loadingSources(){return ctrl.explorerSourcesPending;},
     explorer:section=>ctrl.workbench.explorer.snapshot(section),
     captureView:ignoreFileSource=>ctrl.captureActiveWorkbenchView(ignoreFileSource),updateDocument:state=>ctrl.refreshEntityDocument(state),

@@ -17,7 +17,7 @@ import { IndexedDbPackSnapshotStore } from '../../../src/data-services/datapack/
 import { EventBus } from '../../../src/engine/core/event-bus';
 import { TICK_INTERVAL_MS } from '../../../src/engine/contracts/tick';
 import { cond } from '../../../src/engine/types';
-import { activityFiles, coverFiles, EXPECTED, ID, mainFiles, parseFixture } from './fixture';
+import { activityFiles, coverFiles, EXPECTED, ID, mainFiles, parseFixture, voucherBundle } from './fixture';
 
 beforeEach(() => {
   vi.spyOn(console, 'debug').mockImplementation(() => {});
@@ -181,9 +181,9 @@ it('Q2 prepared reuse: the same approved definitions power two isolated live own
     a.eventBus.observe('resourceChanged',e => { if (e.resource === ID.X) aFacts(e); });
     b.eventBus.observe('resourceChanged',e => { if (e.resource === ID.X) bFacts(e); });
     const bMap = b.mapRun.getFieldTrip();
-    const source = { ownerScope:{kind:'init',initId:ID.init}, family:'trigger', owner:['global',ID.voucherRule], grantKey:'voucher' } as const;
-    expect(a.queueTimedAffector({ source,rule:ID.voucher,host:{kind:'spot',id:ID.spot},target:{kind:'spot',id:ID.spot},
-      terms:{grantKey:'voucher',stackGroup:'voucher',policy:'independent',duration:{kind:'frames',count:3},binding:'independentOfOwner'},
+    const source = { ownerScope:{kind:'init',initId:ID.init}, family:'trigger', owner:['global',ID.voucherRule], grantKey:'0' } as const;
+    expect(a.queueTimedAffector({ source,rule:voucherBundle,originMod:'vertical-main',host:{kind:'spot',id:ID.spot},target:{kind:'spot',id:ID.spot},
+      terms:{grantKey:'0',stackGroup:'night',policy:'independent',duration:{kind:'frames',count:3},binding:'independentOfOwner'},
     })).toMatchObject({status:'committed'});
     const timers = vi.spyOn(globalThis,'setInterval');
     a.start();

@@ -10,7 +10,6 @@ import type { PassivePoolDef } from '../contracts/passive-pool';
 import type { StoryDef } from '../contracts/story';
 import type { ActiveStoryEntry, PassiveStoryEntry } from '../contracts/story-entry';
 import type {
-  AffectorPackDef,
   ExtraValue, FuncletDef,
   TriggerDef,
 } from '../../engine/types';
@@ -30,7 +29,7 @@ import type { AchievementDef, MilestoneListenerDef } from '../contracts/datapack
 export const DATAPACK_LIST_FIELDS = [
   'inits', 'areas', 'spots', 'maps', 'areaMaps',
   'enhancements', 'activeStories', 'passiveStories', 'stories', 'storyDirectories',
-  'items', 'dropTables', 'affectorPacks', 'triggerDefs', 'milestones', 'milestoneListeners', 'achievements', 'funcletDefs', 'characters',
+  'items', 'dropTables', 'triggerDefs', 'milestones', 'milestoneListeners', 'achievements', 'funcletDefs', 'characters',
   'resourceDefinitions', 'pics', 'charaProfiles', 'passivePools',
   'npcs', 'characterVariants', 'cultivateCurves', 'colorGroups', 'colorEquipments', 'themeDesigns', 'themes',
   'favoriteItems', 'uniqueWeapons', 'traits', 'gears',
@@ -84,6 +83,7 @@ export function parseFragmentValue(path: string, raw: unknown): DatapackFragment
   const fragment: DatapackFragment = { lists: {}, singletons: {} };
   let recognized = false;
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (key === 'affectorPacks') throw new FragmentParseError('独立规则表已退役；请把规则写入使用它的实体。', path);
     if (key === 'name') {
       if (typeof value === 'string') fragment.name = value;
       recognized = true;
@@ -95,6 +95,13 @@ export function parseFragmentValue(path: string, raw: unknown): DatapackFragment
       recognized = true;
     } else if (isListField(key)) {
       if (!Array.isArray(value)) throw new FragmentParseError('字段 "' + key + '" 应为数组，实际为 ' + typeof value + '。', path);
+      if (key === 'items' || key === 'enhancements' || key === 'colorEquipments') {
+        for (const [index, row] of value.entries()) {
+          if (row && typeof row === 'object' && ('affectorPackIds' in row || (key === 'colorEquipments' && Array.isArray(row.whileEquipped) && row.whileEquipped.some((x: unknown) => x && typeof x === 'object' && 'grantKey' in x)))) {
+            throw new FragmentParseError(key+'['+index+'] 仍在使用旧规则引用；请将规则组直接写在主体内。',path);
+          }
+        }
+      }
       if (key === 'activeStories' || key === 'passiveStories') {
         for (const [index, row] of value.entries()) {
           try { validateStoryEntryActivation(row, key === 'activeStories' ? 'active' : 'passive'); }
@@ -152,7 +159,6 @@ export function mergeFragments(fragments: readonly DatapackFragment[]): Datapack
   if (lists.dropTables) datapack.dropTables = lists.dropTables as DropTableDef[];
   if (lists.maps) datapack.maps = lists.maps as Datapack['maps'];
   if (lists.areaMaps) datapack.areaMaps = lists.areaMaps as Datapack['areaMaps'];
-  if (lists.affectorPacks) datapack.affectorPacks = lists.affectorPacks as AffectorPackDef[];
   if (lists.triggerDefs) datapack.triggerDefs = lists.triggerDefs as TriggerDef[];
   if (lists.milestones) datapack.milestones = lists.milestones as Datapack['milestones'];
   if (lists.milestoneListeners) datapack.milestoneListeners = lists.milestoneListeners as MilestoneListenerDef[];

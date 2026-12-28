@@ -21,8 +21,27 @@
           "core"
         ]
       ],
-      "affectorPackIds": [
-        "base:affectorpack:sanctuary_field_mult"
+      "affectors": [
+        {
+          "entries": [
+            {
+              "effects": [],
+              "zoneModifiers": [
+                {
+                  "target": {
+                    "kind": "entity",
+                    "ref": {
+                      "kind": "spot",
+                      "id": "*"
+                    }
+                  },
+                  "category": "mul",
+                  "value": 1.5
+                }
+              ]
+            }
+          ]
+        }
       ]
     }
   ]

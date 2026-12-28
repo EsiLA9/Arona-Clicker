@@ -38,11 +38,9 @@ const FIELD_RULES: Readonly<Record<string, readonly Rule[]>> = {
   ],
   enhancements: [
     [/^\$\.price\[\d+\]\.resourceId$/, '强化价格资源', ['resourceDefinitions']],
-    [/^\$\.affectorPackIds\[\d+\]$/, 'Affector Pack', ['affectorPacks']],
   ],
   items: [
     [/^\$\.sellPrice\.resourceId$/, '出售资源', ['resourceDefinitions']],
-    [/^\$\.affectorPackIds\[\d+\]$/, 'Affector Pack', ['affectorPacks']],
   ],
   dropTables: [
     [/^\$\.entries\[\d+\]\.itemId$/, '掉落物品', ['items']],
@@ -94,13 +92,26 @@ const FIELD_RULES: Readonly<Record<string, readonly Rule[]>> = {
     [/^\$\.featured\[\d+\]$/, 'Featured 成员', ['characterVariants']],
   ],
   passivePools: [[/^\$\.children\[\d+\]\.id$/, '闲聊池成员', ['passiveStories', 'passivePools']]],
-  affectorPacks: [
-    [/^\$\.entries\[\d+\]\.areaTransitNetworks\[\d+\]\.areaIds\[\d+\]$/, '交通网络成员', ['areas']],
-    [/^\$\.entries\[\d+\]\.flows\[\d+\]\.resource$/, 'Affector 产出资源', ['resourceDefinitions']],
-    [/^\$\.entries\[\d+\]\.areaConnections\[\d+\]\.fromAreaId$/, '连接起点 Area', ['areas']],
-    [/^\$\.entries\[\d+\]\.areaConnections\[\d+\]\.toAreaId$/, '连接终点 Area', ['areas']],
-  ],
 };
+
+
+/** Relative to a bundle's authored owner field, never to a separate definition. */
+const AFFECTOR_FIELDS: readonly Rule[] = [
+  [/^\.entries\[\d+\]\.areaTransitNetworks\[\d+\]\.areaIds\[\d+\]$/, 'Affector transit member', ['areas']],
+  [/^\.entries\[\d+\]\.(?:flows\[\d+\]|zoneModifiers\[\d+\])\.resource$/, 'Affector resource', ['resourceDefinitions']],
+  [/^\.entries\[\d+\]\.areaConnections\[\d+\]\.(?:fromAreaId|toAreaId)$/, 'Affector connection area', ['areas']],
+];
+const AFFECTOR_EFFECT = /^\.entries\[\d+\]\.(?:effects|perTickEffects)\[\d+\]$/;
+const AFFECTOR_CONDITION = /^\.entries\[\d+\]\.condition(?:\.conditions\[\d+\])*$/;
+const FLOW_TARGET_KINDS: Readonly<Record<string, string>> = { spot: 'spots', area: 'areas', init: 'inits' };
+const HOST_KINDS: Readonly<Record<string, string>> = {
+  ...FLOW_TARGET_KINDS, item: 'items', character: 'characterVariants', enhancement: 'enhancements',
+};
+const ZONE_ENTITY_KINDS: Readonly<Record<string, string>> = { ...FLOW_TARGET_KINDS, enhancement: 'enhancements' };
+
+function typedTargetKind(kinds: Readonly<Record<string, string>>, targetKind: unknown): string | undefined {
+  return typeof targetKind === 'string' && Object.prototype.hasOwnProperty.call(kinds, targetKind) ? kinds[targetKind] : undefined;
+}
 
 const EFFECT_PATHS: Readonly<Record<string, readonly RegExp[]>> = {
   inits: [/^\$\.enterEffects\[\d+\]\.effects\[\d+\]$/, /^\$\.triggers\[\d+\]\.effects\[\d+\]$/],
@@ -117,7 +128,6 @@ const EFFECT_PATHS: Readonly<Record<string, readonly RegExp[]>> = {
   traits: [/^\$\.effects\[\d+\]$/],
   gears: [/^\$\.tiers\[\d+\]\.(baseEffects|perLevelEffects)\[\d+\]$/],
   triggerDefs: [/^\$\.effects\[\d+\]$/],
-  affectorPacks: [/^\$\.entries\[\d+\]\.(effects|perTickEffects)\[\d+\]$/],
 };
 
 const CONDITION_ROOTS: Readonly<Record<string, readonly RegExp[]>> = {
@@ -133,7 +143,6 @@ const CONDITION_ROOTS: Readonly<Record<string, readonly RegExp[]>> = {
   dropTables: [/^\$\.condition$/, /^\$\.entries\[\d+\]\.condition$/],
   passivePools: [/^\$\.condition$/],
   triggerDefs: [/^\$\.condition$/],
-  affectorPacks: [/^\$\.entries\[\d+\]\.condition$/],
   favoriteItems: [/^\$\.stages\[\d+\]\.unlock$/],
   traits: [/^\$\.(learnCondition|abandonCondition)$/],
 };
@@ -177,7 +186,6 @@ const EFFECT_TARGETS: Readonly<Record<string, readonly [string, string, 'target'
   removeSpotMaxLevel: ['移除 Spot 等级上限', 'spots', 'target'],
   addItem: ['增加物品', 'items', 'target'],
   loot: ['掉落表', 'dropTables', 'target'],
-  applyAffector: ['定时附着规则', 'affectorPacks', 'target'],
   triggerStory: ['触发剧情', 'stories', 'target'],
   travelToArea: ['移动 Area', 'areas', 'target'],
   grantCharacter: ['获得角色差分', 'characterVariants', 'target'],
@@ -327,6 +335,7 @@ export function collectDefinitionReferences(
   const declaredPaths = new Set<string>();
   const seenRequests = new Set<string>();
   const themeEffectRoots = new Set<string>();
+  const affectorRoots = new Set<string>();
   const add = (path: string, rawValue: unknown, relation: string, targetKinds?: readonly string[], scope: ReferenceRequest['scope'] = 'global', context?: ReferenceSubject, locations?: readonly ReferenceLocation[], confidence: ReferenceRequest['confidence'] = 'declared') => {
     if (typeof rawValue !== 'string' || !rawValue.trim()) return;
     const requestKey = `${path}\u0000${rawValue}\u0000${scope}\u0000${context?.definitionKind ?? ''}\u0000${context?.fullId ?? ''}`;
@@ -349,6 +358,24 @@ export function collectDefinitionReferences(
   };
 
   walk(value, '$', (node, path, parent, parentPath) => {
+    if (((kind === 'enhancements' || kind === 'items') && /^\$\.affectors\[\d+\]$/.test(path))
+      || (kind === 'colorEquipments' && /^\$\.whileEquipped\[\d+\]$/.test(path))) {
+      if (isRecord(node)) affectorRoots.add(path);
+    }
+    const affectorPath = [...affectorRoots].reverse().find(root => path.startsWith(root + '.'));
+    const relativeAffectorPath = affectorPath ? path.slice(affectorPath.length) : '';
+    const affectorField = AFFECTOR_FIELDS.find(([pattern]) => pattern.test(relativeAffectorPath));
+    if (affectorField) add(path, node, affectorField[1], affectorField[2]);
+    if (isRecord(node) && /^\.entries\[\d+\]\.flows\[\d+\]\.target$/.test(relativeAffectorPath)) {
+      const targetKind = typedTargetKind(FLOW_TARGET_KINDS, node.kind);
+      if (targetKind) add(path + '.id', node.id, 'Affector flow target', [targetKind]);
+    }
+    if (isRecord(node) && /^\.entries\[\d+\]\.zoneModifiers\[\d+\]\.target$/.test(relativeAffectorPath)
+      && node.kind === 'entity' && isRecord(node.ref)) {
+      const ref = safeRecord(node.ref);
+      const targetKind = typedTargetKind(ZONE_ENTITY_KINDS, ref.kind);
+      if (targetKind && ref.id !== '*') add(path + '.ref.id', ref.id, 'Affector zone target', [targetKind]);
+    }
     const rule = rulesFor(FIELD_RULES, kind).find(([pattern]) => pattern.test(path));
     if (rule) add(path, node, rule[1], rule[2]);
 
@@ -484,12 +511,12 @@ export function collectDefinitionReferences(
       if (eventRule) add(`${path}.${eventRule[0]}`, node[eventRule[0]], `触发事件 ${eventKind}`, [eventRule[1]]);
     }
 
-    if (conditionPath(kind, path) && isRecord(node)) {
-      const target = typeof node.target === 'string' ? TARGET_RULES[node.target] : undefined;
+    if ((conditionPath(kind, path) || AFFECTOR_CONDITION.test(relativeAffectorPath)) && isRecord(node)) {
+      const target = typeof node.target === 'string' && Object.prototype.hasOwnProperty.call(TARGET_RULES, node.target) ? TARGET_RULES[node.target] : undefined;
       if (target) add(`${path}.key`, node.key, target[0], [target[1]]);
     }
 
-    if (matches(path, rulesFor(EFFECT_PATHS, kind)) && isRecord(node) && typeof node.op === 'string') {
+    if ((matches(path, rulesFor(EFFECT_PATHS, kind)) || AFFECTOR_EFFECT.test(relativeAffectorPath)) && isRecord(node) && typeof node.op === 'string') {
       if (node.op === 'setTheme') themeEffectRoots.add(path);
       const effectRule = Object.prototype.hasOwnProperty.call(EFFECT_TARGETS,node.op) ? EFFECT_TARGETS[node.op] : undefined;
       if (effectRule) {
@@ -509,12 +536,13 @@ export function collectDefinitionReferences(
       }
       const effectValue = isRecord(node.value) ? safeRecord(node.value) : undefined;
       if (node.op === 'applyAffector' && effectValue) {
-        const flowKinds: Readonly<Record<string,string>> = { spot:'spots',area:'areas',init:'inits' };
-        const hostKinds = { ...flowKinds,item:'items',character:'characterVariants',enhancement:'enhancements' };
-        for (const [key,kinds,relation] of [['host',hostKinds,'定时规则宿主'],['target',flowKinds,'定时规则产出位置']] as const) {
-          const at = effectValue[key];
-          if (!isRecord(at) || typeof at.kind !== 'string' || !Object.prototype.hasOwnProperty.call(kinds,at.kind)) continue;
-          add(path+'.value.'+key+'.id',at.id,relation,[kinds[at.kind as keyof typeof kinds]]);
+        if (isRecord(effectValue.rule)) affectorRoots.add(path + '.value.rule');
+        for (const [key, kinds, relation] of [['host', HOST_KINDS, 'Timed affector host'], ['target', FLOW_TARGET_KINDS, 'Timed affector flow target']] as const) {
+          const raw = effectValue[key];
+          if (!isRecord(raw)) continue;
+          const at = safeRecord(raw);
+          const targetKind = typedTargetKind(kinds, at.kind);
+          if (targetKind) add(path + '.value.' + key + '.id', at.id, relation, [targetKind]);
         }
       }
       if (node.op === 'setTheme' && effectValue) {
@@ -561,8 +589,8 @@ export function collectDefinitionReferences(
 
     // These fields name their own declaration or a target in the product's navigation graph.
     const declarationOrGraphAddress = (kind === 'resourceDefinitions' && path === '$.resourceId')
-      || (kind === 'affectorPacks' && isRecord(parent) && parent.kind === 'graph'
-        && /^\$\.capabilities\[\d+\]\.(graphId|nodeId)$/.test(path));
+      || (affectorPath && isRecord(parent) && parent.kind === 'graph'
+        && /^\.capabilities\[\d+\]\.(graphId|nodeId)$/.test(relativeAffectorPath));
     if (isRecord(node) && node.t === 'str' && typeof node.v === 'string' && segments.includes('extra') && isQualifiedId(node.v)) {
       add(`${path}.v`, node.v, 'Extra 扩展候选', undefined, 'candidate', undefined, undefined, 'inferred');
     } else if (typeof node === 'string' && isQualifiedId(node) && isIdLikeField(path) && !declaredPaths.has(path)

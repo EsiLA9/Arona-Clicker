@@ -56,6 +56,7 @@ export const DECLARATIVE_EFFECT_OPS: ReadonlySet<EffectOp> = new Set(
 /** A trusted runtime source supplies this address; it is not author-controlled effect input. */
 export interface EffectExecutionContext {
   readonly origin?: readonly (string | number)[];
+  readonly effectIndex?: number;
 }
 
 export type RuntimeEffectResult = Readonly<{

@@ -5,7 +5,7 @@
 
 import type { EnhancementDef } from '../../../data-services/contracts/enhancement';
 import { unlockCondition } from '../../../engine/visibility/reveal';
-import { describeAffectorPack } from '../../../engine/effect/affector-text';
+import { describeAffectorBundle } from '../../../engine/effect/affector-text';
 import type { EnhancementTooltipContext } from './tooltip-read-context';
 import { conditionMet, getEnhancementReveal, OBFUSCATED, renderRevealTriggers } from './tooltip-reveal';
 import { describeCondition } from './tooltip-enhancement';
@@ -34,10 +34,7 @@ export function renderEnhancementDetail(ctx: EnhancementTooltipContext, enh: Enh
   const priceRow = purchaseable || reveal.utilityKnown
     ? `<div class="info-row"><span>购买花费</span><span>${ctx.escapeHtml(priceText)}</span></div>`
     : '';
-  const allZoneMods = (enh.affectorPackIds ?? []).flatMap(pid => {
-    const pack = ctx.game.affectorEngine?.getPack(pid);
-    return pack ? pack.entries.flatMap(e => e.zoneModifiers ?? []) : [];
-  });
+  const allZoneMods = (enh.affectors ?? []).flatMap(bundle => bundle.entries.flatMap(e => e.zoneModifiers ?? []));
   const mulMods = allZoneMods.filter(z => z.category === 'mul');
   const multRow = reveal.utilityKnown && mulMods.length
     ? `<div class="info-row"><span>产出倍率</span><span class="info-accent">${mulMods.map(z => `×${(typeof z.value === 'number' ? z.value : 1).toFixed(2)}`).join(' · ')}</span></div>`
@@ -56,12 +53,10 @@ export function renderEnhancementDetail(ctx: EnhancementTooltipContext, enh: Enh
 
   const status = owned ? '已激活' : purchaseable ? '可购买' : '未解锁';
   // 挂载的 Affector Pack：通用展示文本（条件 + 效果逐条转译）
-  const affectorSection = reveal.utilityKnown && enh.affectorPackIds?.length
+  const affectorSection = reveal.utilityKnown && enh.affectors?.length
     ? (() => {
-        const lines = enh.affectorPackIds.flatMap(pid => {
-          const pack = ctx.game.affectorEngine.getPack(pid);
-          if (!pack) return [];
-          return describeAffectorPack(pack, ctx.nameOf, {
+        const lines = enh.affectors.flatMap(bundle => {
+          return describeAffectorBundle(bundle, ctx.nameOf, {
             describeCondition: cond => describeCondition(cond, ctx.nameOf),
           });
         });

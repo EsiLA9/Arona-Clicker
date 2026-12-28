@@ -22,9 +22,13 @@ export const ID = {
   P: M + ':resource:first-letter', Q: M + ':resource:production-mark',
   H: M + ':story:first-letter', E1: M + ':activestory:first-letter',
   E2: M + ':activestory:alternate-letter', E3: M + ':activestory:credit-note',
-  voucher: M + ':affector:night-voucher', voucherRule: M + ':trigger:night-voucher',
+  voucherRule: M + ':trigger:night-voucher',
   productionRule: M + ':trigger:production-mark',
 } as const;
+
+export const voucherBundle = { label:'night-voucher',entries:[{
+  label:'ink',effects:[],flows:[{resource:ID.X,value:5,target:{kind:'spot' as const,id:ID.spot}}],
+}] };
 
 export const EXPECTED = {
   M: { name: '档案室', gain: 10 },
@@ -128,14 +132,12 @@ export function mainFiles(options: { authorVoucher?: boolean } = {}): ArchiveEnt
       ...(options.authorVoucher ? [trigger(ID.voucherRule)
         .onResource(ID.C).when(cond('resource',ID.C,'>=',20))
         .effects({
-          op:'applyAffector',target:ID.voucher,value:{
-            host:{kind:'spot',id:ID.spot},target:{kind:'spot',id:ID.spot},grantKey:'night',stackGroup:'night',
+          op:'applyAffector',target:'',value:{rule:voucherBundle,
+            host:{kind:'spot',id:ID.spot},target:{kind:'spot',id:ID.spot},stackGroup:'night',
             policy:'independent',duration:{kind:'frames',count:3},binding:'independentOfOwner',
           },
         }).once().build()] : []),
-    ],affectorPacks:[{id:ID.voucher,entries:[{
-      id:'ink',effects:[],flows:[{resource:ID.X,value:5,target:{kind:'spot',id:ID.spot}}],
-    }]}] }],
+    ] }],
   ], {dependencies:['base'],fill:'#185b82'});
 }
 

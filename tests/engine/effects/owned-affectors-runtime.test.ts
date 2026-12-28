@@ -70,7 +70,7 @@ describe('source-granted Affector phase on the shipped game data', () => {
     const itemId = 'base:item:energy_drink';
     const def = pack.items?.find(item => item.id === itemId);
     expect(def).toBeDefined();
-    def!.affectorPackIds = ['base:affectorpack:energy_drink'];
+    def!.affectors = [{ entries: [{ effects: [], flows: [{ resource: CREDIT, value: 1 }] }] }];
     const { game, gain } = fresh(pack);
     expect(gain()).toBe(12);
     game.mutations.addItem(itemId, 2);
@@ -87,8 +87,8 @@ describe('source-granted Affector phase on the shipped game data', () => {
     const request: AffectorBindRequest = {
       host: { kind: 'spot', id: SPOT },
       source: { ownerScope: { kind: 'init', initId: OFFICE }, family: 'coupon', owner: ['test'], grantKey: 'yield' },
-      rule: { id: 'independent-spot-coupon', entries: [{
-        id: 'row', effects: [], flows: [{ resource: CREDIT, value: 5, target: { kind: 'spot', id: SPOT } }],
+      rule: { label: 'independent-spot-coupon', entries: [{
+        effects: [], flows: [{ resource: CREDIT, value: 5, target: { kind: 'spot', id: SPOT } }],
       }] },
     };
     const coupon = game.affectorEngine.mount(request);

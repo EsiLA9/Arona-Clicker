@@ -25,8 +25,26 @@
           "command"
         ]
       ],
-      "affectorPackIds": [
-        "base:affectorpack:tactical_command_mult"
+      "affectors": [
+        {
+          "entries": [
+            {
+              "effects": [],
+              "zoneModifiers": [
+                {
+                  "target": {
+                    "kind": "tag",
+                    "tag": [
+                      "tactical"
+                    ]
+                  },
+                  "category": "mul",
+                  "value": 1.3
+                }
+              ]
+            }
+          ]
+        }
       ]
     }
   ]

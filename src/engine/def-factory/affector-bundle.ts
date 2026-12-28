@@ -1,5 +1,5 @@
 // ============================================================
-// engine/def-factory/affector-pack.ts — AffectorPackDef 链式 Builder
+// engine/def-factory/affector-bundle.ts — AffectorBundle 链式 Builder
 // .entry(id) 开启一条 AffectorEffect，后续 .effect()/.mod*() 附着到该条目。
 // ============================================================
 
@@ -7,30 +7,30 @@ import type { TagPath } from '../core/tag';
 import type { ExtraCompound } from '../contracts/extra';
 import type { ConditionGroup, ValueExpression } from '../contracts/expression';
 import type { Effect } from '../contracts/effect';
-import type { AffectorCapabilityGrant, AffectorEffect, AffectorPackDef, AffectorFlow, ServiceCapabilityId, AreaConnectionDef, AffectorGraphGrant } from '../contracts/affector';
+import type { AffectorCapabilityGrant, AffectorEffect, AffectorBundle, AffectorFlow, ServiceCapabilityId, AreaConnectionDef, AffectorGraphGrant } from '../contracts/affector';
 import type { TagEffectCategory, ZoneModifierDecl } from '../contracts/zone';
 
-export class AffectorPackBuilder {
-  private readonly _id: string;
+export class AffectorBundleBuilder {
+  private readonly _label?: string;
   private _entries: AffectorEffect[] = [];
   private _extra?: ExtraCompound;
   private _capabilities: Array<AffectorCapabilityGrant | AffectorGraphGrant> = [];
 
-  constructor(id: string) {
-    this._id = id;
+  constructor(label?: string) {
+    this._label = label;
   }
 
   /** 开启一条 AffectorEffect（后续 effect/flow/mod* 附着到该条目）。 */
-  entry(id: string, condition?: ConditionGroup): this {
+  entry(label?: string, condition?: ConditionGroup): this {
     this._entries.push(condition
-      ? { id, condition, effects: [], flows: [], zoneModifiers: [] }
-      : { id, effects: [], flows: [], zoneModifiers: [] });
+      ? { label, condition, effects: [], flows: [], zoneModifiers: [] }
+      : { label, effects: [], flows: [], zoneModifiers: [] });
     return this;
   }
 
   private last(): AffectorEffect {
     const last = this._entries[this._entries.length - 1];
-    if (!last) throw new Error(`AffectorPackBuilder(${this._id}): 需先调用 entry()`);
+    if (!last) throw new Error(`AffectorBundleBuilder(${this._label}): 需先调用 entry()`);
     return last;
   }
 
@@ -94,12 +94,12 @@ export class AffectorPackBuilder {
     return this;
   }
 
-  build(): AffectorPackDef {
-    if (!this._entries.length) throw new Error(`AffectorPackBuilder(${this._id}): 至少需要一条 entry()`);
-    const def: AffectorPackDef = {
-      id: this._id,
+  build(): AffectorBundle {
+    if (!this._entries.length) throw new Error(`AffectorBundleBuilder(${this._label}): 至少需要一条 entry()`);
+    const def: AffectorBundle = {
+      ...(this._label === undefined ? {} : { label: this._label }),
       entries: this._entries.map((e: AffectorEffect): AffectorEffect => {
-        const out: AffectorEffect = { id: e.id, effects: e.effects };
+        const out: AffectorEffect = { ...(e.label === undefined ? {} : { label: e.label }), effects: e.effects };
         if (e.condition) out.condition = e.condition;
         if (e.perTickEffects && e.perTickEffects.length) out.perTickEffects = e.perTickEffects;
         if (e.flows && e.flows.length) out.flows = e.flows;
@@ -114,4 +114,4 @@ export class AffectorPackBuilder {
   }
 }
 
-export const affectorPack = (id: string): AffectorPackBuilder => new AffectorPackBuilder(id);
+export const affectorBundle = (label?: string): AffectorBundleBuilder => new AffectorBundleBuilder(label);

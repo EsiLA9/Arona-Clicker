@@ -1,6 +1,6 @@
 import type {AreaDef,SpotDef} from '../../../data-services/contracts/world';
 import type {EnhancementDef} from '../../../data-services/contracts/enhancement';
-import type {AffectorPackDef} from '../../../engine/contracts/affector';
+import type {AffectorBundle} from '../../../engine/contracts/affector';
 import type {TagPath} from '../../../engine/core/tag';
 
 import {fallbackArtCatalog,type AreaFallback,type SpotFallback,type EnhancementFallback,type EntityFallback} from '../../../arona-clicker/content/world-pics';
@@ -65,7 +65,7 @@ export function spotFallback(def?:Pick<SpotDef,'name'|'tags'|'functionalities'>,
   return 'spot:generic';
 }
 
-export function enhancementFallback(def?:Pick<EnhancementDef,'name'|'tags'|'effects'|'addsFunctionalities'>,packs:readonly AffectorPackDef[]=[]):EnhancementFallback{
+export function enhancementFallback(def?:Pick<EnhancementDef,'name'|'tags'|'effects'|'addsFunctionalities'>,packs:readonly AffectorBundle[]=[]):EnhancementFallback{
   if(!def)return 'enhancement:generic';
   const t=tags(def.tags),n=def.name,entries=packs.flatMap(pack=>pack.entries);
   const ops=new Set([...def.effects,...entries.flatMap(entry=>[...entry.effects,...(entry.perTickEffects??[])])].map(effect=>effect.op));

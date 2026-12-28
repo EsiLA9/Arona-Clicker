@@ -48,7 +48,7 @@ export function buildGameView(ctx: ViewBuildContext): GameView {
     currentStory,
     activeAffectors: activeAffectors.map(instance => ({
       ...instance,
-      activeEntryIds: [...instance.activeEntryIds],
+      activeEntryIndices: [...instance.activeEntryIndices],
     })),
     stats,
   };

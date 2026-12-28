@@ -98,7 +98,7 @@ export interface SelectorGraphTarget {
   graphId: string;
   nodeId: string;
   instanceId: string;
-  packId: string;
+  label?: string;
 }
 
 export const DEFAULT_SELECTOR_GRAPH_PORTAL: SelectorGraphPortalDef = {
@@ -333,7 +333,7 @@ function graphTargetsForEntity(ctx: UIContext, entityId: string): SelectorGraphT
           graphId,
           nodeId: source.nodeId,
           instanceId: source.instanceId,
-          packId: source.packId,
+          label: source.label,
         });
       }
     }

@@ -40,6 +40,7 @@ export function createRegistryTables() {
     _areaSourceModNames: new Map<string, string>(),
     _spotSourceModNames: new Map<string, string>(),
     _spotTagModNames: new Map<string, string>(),
+    _ruleOwnerModNames: new Map<string, string>(),
     _tagOwnerModNames: new Map<string, string>(),
     _enhancements: new Map<string, EnhancementDef>(),
     _stories: new Map<string, StoryDef>(),

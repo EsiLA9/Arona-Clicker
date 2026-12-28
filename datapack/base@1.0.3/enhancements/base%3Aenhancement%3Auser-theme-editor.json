@@ -14,8 +14,21 @@
           "core"
         ]
       ],
-      "affectorPackIds": [
-        "base:affectorpack:user-theme-editor"
+      "affectors": [
+        {
+          "entries": [
+            {
+              "effects": []
+            }
+          ],
+          "capabilities": [
+            {
+              "kind": "service",
+              "id": "user-theme.editor",
+              "mode": "enable"
+            }
+          ]
+        }
       ]
     }
   ]

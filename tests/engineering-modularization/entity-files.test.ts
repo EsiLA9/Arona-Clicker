@@ -55,12 +55,11 @@ it.each(tables)('round trips %s using the source fragment without changing sibli
   const value = structuredClone(expected[table][0]);
   const special: Partial<Record<DatapackListField,string>> = {
     themes:'theme', milestones:'condition',
-    milestoneListeners:'then', triggerDefs:'once', affectorPacks:'entries',charaProfiles:'names',
+    milestoneListeners:'then', triggerDefs:'once', charaProfiles:'names',
   };
   const field = legacy[table] ?? special[table] ?? documentFields[table]!.split(' ')
     .find(k => typeof value[k] === 'string' || typeof value[k] === 'number')!;
   const replacement: Record<string,()=>unknown> = {
-    entries:()=>[{...value.entries[0],id:'base:affector:edited'},...value.entries.slice(1)],
     stage:()=> 'scene',
     condition:()=>({...value.condition,value:7}),
     then:()=>[{...value.then[0],value:4}],

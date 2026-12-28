@@ -10,6 +10,8 @@ import type { Datapack } from '../../src/data-services/contracts/datapack';
 import { createGameCommands } from '../../src/arona-clicker/runtime/runtime-commands';
 import { edgeCooldownKey, entryCooldownKey, poolCooldownKey } from '../../src/arona-clicker/services/story/story-rewards';
 import { and } from '../../src/engine/types';
+import type { TimedAffectorRequest } from '../../src/engine/contracts/timed-affector';
+import { timedRuleSignature } from '../../src/engine/effect/timed-affector';
 import type { SaveBasis } from '../../src/arona-clicker/contracts/runtime/save-checkpoint';
 
 const basis = { ruleVersion: 'rules-fixture', effectiveDigest: 'effects-fixture', assetDigest: 'assets-fixture',
@@ -220,24 +222,33 @@ describe('0567 v5 actual isolated GameInstance', () => {
 
   it('round-trips the actual parked timed-grant ledger and its world-local clock', () => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
-    const rule = 'bl:affectorpack:0607-timed';
+    const rule = { label: '0607-timed', entries: [{
+      label: 'yield', effects: [], flows: [{ target: { kind: 'root' as const }, resource: Resource.Credit, value: 5 }],
+    }] };
     const token = 'base:item:energy_drink';
     const other = 'base:init:millennium';
     const setup = (pack: Datapack) => {
-      pack.affectorPacks!.push({ id: rule, entries: [{
-        id: 'yield', effects: [], flows: [{ target: { kind: 'root' }, resource: Resource.Credit, value: 5 }],
-      }] });
+      (pack.triggerDefs ??= []).push({
+        id:'base:trigger:0607-timed', on:{kind:'tick',every:99999}, once:true,
+        effects:[{op:'applyAffector',target:'',value:{rule,host:{kind:'item',id:token},target:{kind:'root'},
+          stackGroup:'timed',policy:'independent',duration:{kind:'frames',count:3},binding:'independentOfOwner'}}],
+      });
     };
     const live = fixture(false, setup);
     live.inits.startNewGame(worldId);
     live.mutations.setSpotLevel('base:spot:data_wiper', 0);
     live.inits.unlockInit(other);
-    expect(live.queueTimedAffector({
-      source: { ownerScope: { kind: 'init', initId: worldId }, family: 'inventory', owner: [token], grantKey: 'timed' },
+    const request: TimedAffectorRequest = {
+      source: { ownerScope: { kind: 'init', initId: worldId }, family: 'trigger', owner: ['global','base:trigger:0607-timed'], grantKey: '0' },
       rule, host: { kind: 'item', id: token }, target: { kind: 'root' },
-      terms: { grantKey: 'timed', stackGroup: 'timed', policy: 'independent', duration: { kind: 'frames', count: 3 },
+      terms: { grantKey: '0', stackGroup: 'timed', policy: 'independent', duration: { kind: 'frames', count: 3 },
         binding: 'independentOfOwner' },
-    }).status).toBe('committed');
+    };
+    expect(live.queueTimedAffector({ ...request, source: {...request.source, grantKey:'1'}, terms:{...request.terms, grantKey:'1'} }).status).toBe('rejected');
+    expect(live.queueTimedAffector({ ...request, originMod:'not-base' }).status).toBe('rejected');
+    const forged = { entries:[{ effects:[], flows:[{resource: Resource.Credit, value:500}] }] };
+    expect(live.queueTimedAffector({ ...request, rule:forged }).status).toBe('rejected');
+    expect(live.queueTimedAffector(request).status).toBe('committed');
     expect(live.tick().status).toBe('committed');
     expect(live.tick().status).toBe('committed');
     // Feed the existing world-switch owner rather than fabricating a parked DTO.
@@ -248,6 +259,12 @@ describe('0567 v5 actual isolated GameInstance', () => {
     expect(save.checkpoint.worlds.find(world => world.initId === worldId)?.effects.rows[0]).toMatchObject({
       serial: 1, remainingFrames: 1,
     });
+    const forgedSave = structuredClone(save.checkpoint);
+    const parked = forgedSave.worlds.find(world => world.initId === worldId)!;
+    const row = parked.effects.rows[0];
+    const forgedCheckpoint = {...forgedSave, worlds:forgedSave.worlds.map(world => world === parked
+      ? {...world, effects:{...world.effects, rows:[{...row,rule:forged,ruleSignature:timedRuleSignature(forged)}]}} : world)};
+    expect(fixture(false,setup).prepareCurrentRestore(forgedCheckpoint,basis,{kind:'startup',sampledNow:1000},binding).status).not.toBe('ready');
     const resumed = fixture(false, setup);
     const staged = resumed.prepareCurrentRestore(save.checkpoint, basis, { kind: 'startup', sampledNow: 1000 }, binding);
     if (staged.status !== 'ready') throw Error(JSON.stringify(staged));

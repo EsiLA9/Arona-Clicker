@@ -1,11 +1,12 @@
 // The save decoder is pure. It cannot advance frames, consume time or mount a rule.
-import type { AffectorFlowTarget, AffectorPackDef, AffectorSourceKey } from '../contracts/affector';
+import type { AffectorFlowTarget, AffectorBundle, AffectorSourceKey } from '../contracts/affector';
 import type {
   AffectorDuration, QueuedTimedAffector, EffectiveTimedAffector, TimedAffectorRequest,
   TimedAffectorRestorePlan, TimedAffectorEffectValue, TimedAffectorTerms,
 } from '../contracts/timed-affector';
 import { stableSerialize } from '../core/anonymous-id';
 import { DECLARATIVE_EFFECT_OPS } from '../types/expression';
+import { validateAffectorBundle } from '../contracts/affector-validation';
 
 export class TimedAffectorDataError extends Error {
   constructor(readonly code: string, readonly path: string) { super(`${code}:${path}`); }
@@ -82,37 +83,67 @@ function readTarget(value: unknown, path: string): AffectorFlowTarget {
 
 const REQUEST_FIELDS = ['source', 'rule', 'host', 'target', 'terms'] as const;
 
-const TERM_FIELDS = ['grantKey', 'stackGroup', 'policy', 'duration', 'binding'] as const;
+function requestFields(value: unknown): readonly string[] {
+  return value && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, 'originMod')
+    ? [...REQUEST_FIELDS, 'originMod'] : REQUEST_FIELDS;
+}
+
+function readRule(value: unknown, path: string): AffectorBundle {
+  try {
+    validateAffectorBundle(value as AffectorBundle);
+  } catch (error) {
+    throw new TimedAffectorDataError(error instanceof Error ? error.message : 'InvalidAffectorBundle', path);
+  }
+  return JSON.parse(JSON.stringify(value)) as AffectorBundle;
+}
+
+/** Display labels never enter a mount descriptor or durable grant fingerprint. */
+export function affectorBundleSemantics(rule: AffectorBundle): unknown {
+  const { label: _label, entries, ...bundle } = rule;
+  const semanticEffect = (effect: AffectorBundle['entries'][number]['effects'][number]) => {
+    if (effect.op !== 'applyAffector' || !effect.value || typeof effect.value !== 'object' || !('rule' in effect.value)) return effect;
+    const value = effect.value as TimedAffectorEffectValue;
+    return { ...effect, value: { ...value, rule: affectorBundleSemantics(value.rule) } };
+  };
+  return { ...bundle, entries: entries.map(({ label: _entryLabel, effects, perTickEffects, ...entry }) => ({
+    ...entry, effects: effects.map(semanticEffect),
+    ...(perTickEffects === undefined ? {} : { perTickEffects: perTickEffects.map(semanticEffect) }),
+  })) };
+}
+
+const AUTHOR_TERM_FIELDS = ['stackGroup', 'policy', 'duration', 'binding'] as const;
+const TERM_FIELDS = ['grantKey', ...AUTHOR_TERM_FIELDS] as const;
 function readHost(value: unknown, path: string): TimedAffectorEffectValue['host'] {
   const row = strictObject(value, path, ['kind', 'id']);
   return { kind: id(row.kind, `${path}.kind`), id: id(row.id, `${path}.id`) };
 }
-function readTerms(terms: Record<string, unknown>, path: string): TimedAffectorTerms {
+function readTerms(terms: Record<string, unknown>, path: string): Omit<TimedAffectorTerms, 'grantKey'> {
   if (terms.policy !== 'independent' && terms.policy !== 'replace' && terms.policy !== 'refresh') throw new TimedAffectorDataError('InvalidStackPolicy', path);
   if (terms.binding !== 'independentOfOwner' && terms.binding !== 'requiresOwner') throw new TimedAffectorDataError('InvalidOwnerBinding', path);
   return {
-    grantKey: id(terms.grantKey, `${path}.grantKey`), stackGroup: id(terms.stackGroup, `${path}.stackGroup`),
+    stackGroup: id(terms.stackGroup, `${path}.stackGroup`),
     policy: terms.policy, binding: terms.binding, duration: readDuration(terms.duration, `${path}.duration`),
   };
 }
 
-/** The author supplies only host, target and terms. Actual sources and clocks are never author fields. */
+/** The author supplies an inline bundle, host, target and stacking terms. Actual sources and clocks are never author fields. */
 export function decodeTimedAffectorTemplate(raw: unknown): TimedAffectorEffectValue {
-  const row = strictObject(raw, 'applyAffector.value', ['host', 'target', ...TERM_FIELDS]);
-  return { ...readTerms(row, 'applyAffector.value'), host: readHost(row.host, 'applyAffector.value.host'),
+  const row = strictObject(raw, 'applyAffector.value', ['rule', 'host', 'target', ...AUTHOR_TERM_FIELDS]);
+  return { ...readTerms(row, 'applyAffector.value'), rule: readRule(row.rule, 'applyAffector.value.rule'), host: readHost(row.host, 'applyAffector.value.host'),
     target: readTarget(row.target, 'applyAffector.value.target') };
 }
 
 function readRequest(row: Record<string, unknown>, initId: string, path: string): TimedAffectorRequest {
   const source = readSource(row.source, initId, `${path}.source`);
-  const terms = readTerms(strictObject(row.terms, `${path}.terms`, TERM_FIELDS), `${path}.terms`);
+  const rawTerms = strictObject(row.terms, `${path}.terms`, TERM_FIELDS);
+  const terms = { ...readTerms(rawTerms, `${path}.terms`), grantKey: id(rawTerms.grantKey, `${path}.terms.grantKey`) };
   if (terms.grantKey !== source.grantKey) throw new TimedAffectorDataError('GrantKeyMismatch', path);
-  return { source, rule: id(row.rule, `${path}.rule`), host: readHost(row.host, `${path}.host`),
+  return { source, rule: readRule(row.rule, `${path}.rule`), ...(row.originMod === undefined ? {} : { originMod: id(row.originMod, `${path}.originMod`) }), host: readHost(row.host, `${path}.host`),
     target: readTarget(row.target, `${path}.target`), terms };
 }
 
 export function validateTimedAffectorRequest(request: unknown, initId: string): TimedAffectorRequest {
-  return readRequest(strictObject(request, 'grant', REQUEST_FIELDS), initId, 'grant');
+  return readRequest(strictObject(request, 'grant', requestFields(request)), initId, 'grant');
 }
 
 export function endOfGrant(frame: number, duration: AffectorDuration): number | null {
@@ -134,17 +165,17 @@ export function assertMatchingTimedTerms(previous: QueuedTimedAffector, next: Qu
   if (previous.terms.policy !== next.terms.policy
       || previous.terms.binding !== next.terms.binding
       || (previous.terms.policy !== 'replace' && previous.terms.duration.kind !== next.terms.duration.kind)
-      || (previous.terms.policy === 'refresh' && (previous.rule !== next.rule || previous.ruleSignature !== next.ruleSignature))) {
+      || (previous.terms.policy === 'refresh' && (previous.ruleSignature !== next.ruleSignature || (previous.originMod ?? 'base') !== (next.originMod ?? 'base')))) {
     throw new TimedAffectorDataError('ConflictingGrantStack', String(next.serial));
   }
 }
 
 /** A durable fingerprint of compiled rule semantics, never runtime handle or source file path. */
-export function timedRuleSignature(rule: AffectorPackDef): string {
+export function timedRuleSignature(rule: AffectorBundle): string {
   // FNV-1a 64 is a deterministic accidental-change detector, not an authenticity proof.
   // Authorization and declaration identity are verified independently by the prepared host.
   let hash = 0xcbf29ce484222325n;
-  const text = stableSerialize(JSON.parse(JSON.stringify(rule)));
+  const text = stableSerialize(JSON.parse(JSON.stringify(affectorBundleSemantics(rule))));
   for (let index = 0; index < text.length; index += 1) {
     hash ^= BigInt(text.charCodeAt(index));
     hash = BigInt.asUintN(64, hash * 0x100000001b3n);
@@ -152,21 +183,21 @@ export function timedRuleSignature(rule: AffectorPackDef): string {
   return 'fnv64:' + hash.toString(16).padStart(16, '0');
 }
 
-export function assertTimedRuleTargets(rule: AffectorPackDef, target: AffectorFlowTarget): void {
+export function assertTimedRuleTargets(rule: AffectorBundle, target: AffectorFlowTarget): void {
   const expected = JSON.stringify(targetKey(target));
   for (const entry of rule.entries) {
     if (entry.effects.some(effect => !DECLARATIVE_EFFECT_OPS.has(effect.op))) {
-      throw new TimedAffectorDataError('TimedAffectorActivationReward', rule.id);
+      throw new TimedAffectorDataError('TimedAffectorActivationReward', rule.label ?? 'inline');
     }
     for (const flow of entry.flows ?? []) {
       if (JSON.stringify(targetKey(flow.target ?? { kind: 'root' })) !== expected) {
-        throw new TimedAffectorDataError('GrantTargetNotInRule', rule.id);
+        throw new TimedAffectorDataError('GrantTargetNotInRule', rule.label ?? 'inline');
       }
     }
     for (const modifier of entry.zoneModifiers ?? []) {
       const ref = modifier.target.kind === 'entity' ? modifier.target.ref : null;
       const actual = ref && (ref.kind === 'global' && ref.id === '*' ? ['root'] : [ref.kind, ref.id]);
-      if (JSON.stringify(actual) !== expected) throw new TimedAffectorDataError('GrantTargetNotInRule', rule.id);
+      if (JSON.stringify(actual) !== expected) throw new TimedAffectorDataError('GrantTargetNotInRule', rule.label ?? 'inline');
     }
   }
 }
@@ -174,7 +205,6 @@ export function assertTimedRuleTargets(rule: AffectorPackDef, target: AffectorFl
 export interface TimedAffectorRestoreContext {
   readonly initId: string;
   readonly totalFrames: number;
-  readonly resolveRule: (ruleId: string) => AffectorPackDef | undefined;
   /** Include authority, host, rule target and whether a required owner still exists. */
   readonly validateBinding: (request: TimedAffectorRequest) => void;
 }
@@ -198,14 +228,14 @@ export function decodeTimedAffectorEffects(input: unknown, context: TimedAffecto
   const stacks = new Map<string, QueuedTimedAffector>();
   const liveGroups = new Set<string>();
   const read = (value: unknown, path: string, active: boolean): [QueuedTimedAffector, unknown] => {
-    const keys = [...REQUEST_FIELDS, 'serial', 'ruleSignature', ...(active ? ['remainingFrames'] : [])];
+    const keys = [...requestFields(value), 'serial', 'ruleSignature', ...(active ? ['remainingFrames'] : [])];
     const row = strictObject(value, path, keys);
     const number = serial(row.serial, `${path}.serial`);
     if (number >= nextSerial || seen.has(number)) throw new TimedAffectorDataError('DuplicateOrFutureGrantSerial', path);
     seen.add(number);
     const request = readRequest(row, context.initId, path);
-    const rule = context.resolveRule(request.rule);
-    if (!rule || row.ruleSignature !== timedRuleSignature(rule)) throw new TimedAffectorDataError('MissingOrChangedTimedRule', path);
+    const rule = request.rule;
+    if (row.ruleSignature !== timedRuleSignature(rule)) throw new TimedAffectorDataError('MissingOrChangedTimedRule', path);
     assertTimedRuleTargets(rule, request.target);
     context.validateBinding(request);
     const result: QueuedTimedAffector = { ...request, serial: number, ruleSignature: row.ruleSignature };

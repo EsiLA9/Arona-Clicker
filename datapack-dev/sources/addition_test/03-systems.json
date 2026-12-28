@@ -8,7 +8,7 @@
     "autoApply": true,
     "maxStacks": 2,
     "price": [{ "resourceId": "base:resource:credit", "amount": 5 }],
-    "affectorPackIds": ["addition-test:affectorpack:scanner-calibration"],
+    "affectors": [{"entries": [{"effects": [], "zoneModifiers": [{"target": {"kind": "tag", "tag": ["experimental", "scanner"]}, "category": "mul", "value": 1.1}]}]}],
     "attachment": { "kind": "area", "areaId": "addition-test:area:observatory" }
   }],
   "dropTables": [{
@@ -19,17 +19,6 @@
       { "itemId": "addition-test:item:signal-chip", "min": 1, "max": 1, "weight": 2 },
       { "itemId": "addition-test:item:archive-fragment", "min": 1, "max": 2, "weight": 3 }
     ]
-  }],
-  "affectorPacks": [{
-    "id": "addition-test:affectorpack:scanner-calibration",
-    "entries": [{
-      "id": "scanner-production",
-      "effects": [],
-      "zoneModifiers": [{ "target": { "kind": "tag", "tag": ["experimental", "scanner"] }, "category": "mul", "value": 1.1 }]
-    }]
-  }, {
-    "id": "addition-test:affectorpack:scanner-bonus",
-    "entries": [{ "id": "addition-test:affector:scanner-bonus", "effects": [{ "op": "addResource", "target": "base:resource:credit", "value": 1 }] }]
   }],
   "triggerDefs": [{
     "id": "addition-test:trigger:story-reward",

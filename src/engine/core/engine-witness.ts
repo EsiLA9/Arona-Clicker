@@ -176,13 +176,12 @@ export class EngineWitness {
     if ((step.kind !== 'fold' && step.kind !== 'bound') || !step.contributedBy) return step;
     const contribution = step.contributedBy;
     const { family, owner } = contribution.source;
-    const effectiveRule = read('affectorPacks', contribution.rule);
     const ownerDeclaration = family === 'spotOwn' ? read('spots', owner[0])
       : family === 'enhancementOwn' || family === 'enhancementFn' ? read('enhancements', owner[0])
         : family === 'equipped' ? read('colorEquipments', owner[2])
           : family === 'inventory' ? read('items', owner[0])
             : family === 'trigger' && owner[0] === 'global' ? read('triggerDefs', owner[1]) : undefined;
-    return effectiveRule || ownerDeclaration ? { ...step, contributedBy: { ...contribution, effectiveRule, ownerDeclaration } } : step;
+    return ownerDeclaration ? { ...step, contributedBy: { ...contribution, ownerDeclaration } } : step;
   }
 
   private begin(session: Capture, subject: WitnessFocus, purpose: Header['purpose'], fact?: WitnessFact): WitnessWriter | undefined {

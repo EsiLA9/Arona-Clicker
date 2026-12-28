@@ -38,7 +38,6 @@ const CATEGORY_BY_KIND: Readonly<Record<string, string>> = {
   pics: '外观与素材',
   tagDefs: '外观与素材',
 
-  affectorPacks: '规则与配置',
   triggerDefs: '规则与配置',
   funcletDefs: '规则与配置',
   milestones: '规则与配置',
@@ -80,7 +79,6 @@ const LABEL_BY_KIND: Readonly<Record<string, string>> = {
   themes: '主题声明',
   pics: '图片素材',
   tagDefs: '标签定义',
-  affectorPacks: '产出规则',
   triggerDefs: '触发规则',
   funcletDefs: '函数片段',
   milestones: '里程碑',

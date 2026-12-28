@@ -30,9 +30,9 @@ function start(): GameInstance {
 function attach(game: GameInstance, owner: string, input: string, factor = 1) {
   const request: AffectorBindRequest = {
     rule: {
-      id: 'test:affector:expression',
+      label: 'test expression',
       entries: [{
-        id: 'credit', effects: [], zoneModifiers: [{
+        label: 'credit', effects: [], zoneModifiers: [{
           target: { kind:'entity', ref:{ kind:'spot', id:SPOT } },
           category:'flat', resource:Resource.Credit,
           value: Expr.mul(resourceValue(input), Expr.const(factor)),
@@ -163,7 +163,7 @@ describe('0573 exact numeric invalidation', () => {
     const tag = ['base:profile-rebind'];
     game.affectorEngine.mount({
       host:{kind:'spot',id:SPOT}, source:{ownerScope:{kind:'account'},family:'test',owner:['tag'],grantKey:'binding'},
-      rule:{id:'test:affector:tag',entries:[{id:'tag',effects:[],zoneModifiers:[{
+      rule:{label:'tag rule',entries:[{label:'tag',effects:[],zoneModifiers:[{
         target:{kind:'tag',tag}, category:'flat', resource:Resource.Credit, value:resourceValue(INPUT),
       }]}]},
     });
@@ -347,7 +347,7 @@ it('0891 preserves no-state construction, dynamic flow attachment, projection re
     const mount=(resource:string,owner:string,factor:number)=>affector.mount({
       source:{family:'test-coupon',owner:[owner],grantKey:'flow',ownerScope:{kind:'account'}},
       host:{kind:'spot',id:SPOT},
-      rule:{id:'test:affector:flow',entries:[{id:'flow',effects:[],flows:[{
+      rule:{label:'flow rule',entries:[{label:'flow',effects:[],flows:[{
         resource,target:{kind:'spot',id:SPOT},value:Expr.mul(resourceValue(INPUT),Expr.const(factor)),
       }]}]},
     });

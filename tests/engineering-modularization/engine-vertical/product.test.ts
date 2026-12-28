@@ -379,7 +379,7 @@ it.each([false,true])('0576 product: full quote, first reward and timed restore 
           ownerDeclaration:expect.objectContaining({recordId:main,key:ID.spot,location:expect.objectContaining({kind:'file',path:'world/sorter.json',fileRevision:expect.any(Number)})}),
         })}),
         expect.objectContaining({kind:'fold',operand:5,contributedBy:expect.objectContaining({
-          serial,rule:ID.voucher,effectiveRule:expect.objectContaining({recordId:main,key:ID.voucher,location:expect.objectContaining({kind:'file',path:'rules/production.json',fileRevision:expect.any(Number)})}),
+          serial,label:'night-voucher',ownerDeclaration:expect.objectContaining({recordId:main,key:ID.voucherRule,location:expect.objectContaining({kind:'file',path:'rules/production.json',fileRevision:expect.any(Number)})}),
         })}),
       ]));
       const awarded = read.value.records.find(row => row.purpose === 'rule'

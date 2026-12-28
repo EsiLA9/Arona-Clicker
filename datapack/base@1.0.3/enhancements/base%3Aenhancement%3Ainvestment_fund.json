@@ -21,8 +21,27 @@
           "core"
         ]
       ],
-      "affectorPackIds": [
-        "base:affectorpack:investment_fund_mult"
+      "affectors": [
+        {
+          "entries": [
+            {
+              "effects": [],
+              "zoneModifiers": [
+                {
+                  "target": {
+                    "kind": "entity",
+                    "ref": {
+                      "kind": "spot",
+                      "id": "*"
+                    }
+                  },
+                  "category": "mul",
+                  "value": 1.3
+                }
+              ]
+            }
+          ]
+        }
       ]
     }
   ]

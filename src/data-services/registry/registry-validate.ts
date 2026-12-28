@@ -1,3 +1,5 @@
+import { validateAffectorBundle } from '../../engine/contracts/affector-validation';
+import type { AffectorBundle } from '../../engine/contracts/affector';
 import { validateFieldTripMap } from '../validation/field-trip';
 import { RegistryError } from '../validation/registry-error';
 import { isRecord } from '../validation/plain-record';
@@ -231,9 +233,25 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
   checkEntityPresentation(dp.spots, 'Spot');
   checkEntityPresentation(dp.enhancements, 'Enhancement');
   checkEntityPresentation(dp.characterVariants, 'CharacterVariant');
-  for (const pack of dp.affectorPacks ?? []) for (const entry of pack.entries) {
+  const bundles: Array<{ path:string; bundle:AffectorBundle }> = [];
+  const collectBundles = (path:string, values:readonly AffectorBundle[] | undefined) => {
+    if (values === undefined) return;
+    if (!Array.isArray(values)) throw new RegistryError(path+' 必须是规则组数组');
+    for (const [index,bundle] of values.entries()) {
+      try { validateAffectorBundle(bundle); }
+      catch(error) { throw new RegistryError(path+'['+index+']：'+(error instanceof Error ? error.message : String(error))); }
+      bundles.push({path:path+'['+index+']',bundle});
+    }
+  };
+  if ('affectorPacks' in dp) throw new RegistryError('独立 affectorPacks 表已退役，请使用所属实体的规则组');
+  for (const row of [...dp.enhancements,...dp.items]) {
+    if ('affectorPackIds' in row) throw new RegistryError(row.id+' 的 affectorPackIds 已退役');
+    collectBundles(row.id+'.affectors',row.affectors);
+  }
+  for (const row of dp.colorEquipments ?? []) collectBundles(row.id+'.whileEquipped',row.whileEquipped);
+  for (const {path,bundle} of bundles) for (const entry of bundle.entries) {
     for (const modifier of entry.zoneModifiers ?? []) if (modifier.target.kind === 'tag') {
-      checkTagPath(modifier.target.tag, `Affector pack "${pack.id}" zone modifier tag`);
+      checkTagPath(modifier.target.tag, path+' 的标签');
     }
   }
   if (dp.pics) {
@@ -327,7 +345,6 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
     'trigger',
     'Trigger',
   );
-  checkEntityIds(dp.affectorPacks, 'affectorpack', 'Affector pack');
   checkEntityIds(dp.funcletDefs, 'funclet', 'Funclet');
   checkEntityIds(dp.passivePools, 'passivepool', 'Passive pool');
   checkEntityIds(dp.gachaPools, 'gachapool', 'Gacha pool');
@@ -444,23 +461,23 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
     }
     achievementByListener.set(achievement.listenerId, achievement.id);
   }
-  for (const pack of dp.affectorPacks ?? []) {
-    for (const entry of pack.entries) {
+  for (const {path,bundle} of bundles) {
+    for (const [index,entry] of bundle.entries.entries()) {
       for (const network of entry.areaTransitNetworks ?? []) {
         if (!network.name?.trim() || !Array.isArray(network.areaIds) || network.areaIds.length < 2 ||
           new Set(network.areaIds).size !== network.areaIds.length || network.areaIds.some(id => !areaIds.has(id))) {
-          throw new RegistryError(`Affector "${pack.id}" entry "${entry.id}" 的交通网络名称或成员非法`);
+          throw new RegistryError(`${path}.entries[${index}] 的交通网络名称或成员非法`);
         }
       }
       for (const connection of entry.areaConnections ?? []) {
         if (!areaIds.has(connection.fromAreaId)) {
-          throw new RegistryError(`Affector pack "${pack.id}" entry "${entry.id}" references unknown source area: "${connection.fromAreaId}"`);
+          throw new RegistryError(`${path}.entries[${index}] references unknown source area: "${connection.fromAreaId}"`);
         }
         if (!areaIds.has(connection.toAreaId)) {
-          throw new RegistryError(`Affector pack "${pack.id}" entry "${entry.id}" references unknown target area: "${connection.toAreaId}"`);
+          throw new RegistryError(`${path}.entries[${index}] references unknown target area: "${connection.toAreaId}"`);
         }
         if (connection.fromAreaId === connection.toAreaId) {
-          throw new RegistryError(`Affector pack "${pack.id}" entry "${entry.id}" cannot connect an Area to itself`);
+          throw new RegistryError(`${path}.entries[${index}] cannot connect an Area to itself`);
         }
       }
     }
@@ -496,7 +513,7 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
   checkDefExtras(dp.dropTables, 'drop table');
   checkDefExtras(dp.funcletDefs, 'funclet');
   checkDefExtras(dp.characters, 'character');
-  checkDefExtras(dp.affectorPacks, 'affector pack');
+  for (const {path,bundle} of bundles) checkDefExtras([bundle],path);
   checkDefExtras(dp.triggerDefs, 'trigger');
   if (dp.extras) {
     try {

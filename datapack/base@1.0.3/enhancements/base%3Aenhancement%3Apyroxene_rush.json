@@ -21,9 +21,53 @@
           "field"
         ]
       ],
-      "affectorPackIds": [
-        "base:affectorpack:pyroxene_flow",
-        "base:affectorpack:pyroxene_rush_mult"
+      "affectors": [
+        {
+          "entries": [
+            {
+              "effects": [],
+              "flows": [
+                {
+                  "resource": "base:resource:pyroxene",
+                  "value": 2500
+                }
+              ]
+            }
+          ],
+          "extra": {
+            "t": "dict",
+            "v": {
+              "desc": {
+                "t": "str",
+                "v": "青辉石提纯回路：每 tick +2500 青辉石"
+              },
+              "tier": {
+                "t": "int",
+                "v": 0
+              }
+            }
+          }
+        },
+        {
+          "entries": [
+            {
+              "effects": [],
+              "zoneModifiers": [
+                {
+                  "target": {
+                    "kind": "entity",
+                    "ref": {
+                      "kind": "spot",
+                      "id": "*"
+                    }
+                  },
+                  "category": "mul",
+                  "value": 1.8
+                }
+              ]
+            }
+          ]
+        }
       ]
     }
   ]

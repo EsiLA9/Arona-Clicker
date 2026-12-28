@@ -31,8 +31,46 @@
           "kind": "parkInit"
         }
       ],
-      "affectorPackIds": [
-        "base:affectorpack:field_logistics_mult"
+      "affectors": [
+        {
+          "entries": [
+            {
+              "effects": [],
+              "zoneModifiers": [
+                {
+                  "target": {
+                    "kind": "tag",
+                    "tag": [
+                      "field"
+                    ]
+                  },
+                  "category": "mul",
+                  "value": 1.35
+                },
+                {
+                  "target": {
+                    "kind": "tag",
+                    "tag": [
+                      "combat"
+                    ]
+                  },
+                  "category": "mul",
+                  "value": 1.35
+                },
+                {
+                  "target": {
+                    "kind": "tag",
+                    "tag": [
+                      "tactical"
+                    ]
+                  },
+                  "category": "mul",
+                  "value": 1.35
+                }
+              ]
+            }
+          ]
+        }
       ]
     }
   ]

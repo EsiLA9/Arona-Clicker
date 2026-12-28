@@ -21,9 +21,8 @@ async function packageSource(modName:'alpha'|'beta'){
     tags:[{id:'clock',name:'Clock'}],
     ...(own&&{inits:[{id:init,name:'Test',description:'',defaultAreas:[area]}],areas:[{id:area,initId:init,name:'Central',description:'',defaultSpots:[]}],
       enhancements:[{id:enhancement,name:'Boost',description:'',effects:[],autoApply:true,attachment:{kind:'area',areaId:area},
-        affectorPackIds:['alpha:affectorpack:boost']}],
-      affectorPacks:[{id:'alpha:affectorpack:boost',entries:[{id:'rate',effects:[],
-        zoneModifiers:[{target:{kind:'tag',tag:scannerTag},category:'mul',value:1.1}]}]}]}),
+        affectors:[{label:'Boost',entries:[{label:'rate',effects:[],
+          zoneModifiers:[{target:{kind:'tag',tag:scannerTag},category:'mul',value:1.1}]}]}]}]}),
   };
   const raw=jsonArchiveEntry('content.json',definition);
   const archive=await writeZipArchive({entries:[raw,jsonArchiveEntry('datapack.json',{

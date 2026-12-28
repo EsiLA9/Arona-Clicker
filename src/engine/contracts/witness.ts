@@ -43,13 +43,12 @@ export interface WitnessDeclaration {
 }
 export interface WitnessContribution {
   readonly row: string;
-  readonly rule: string;
+  readonly label?: string;
   readonly source: AffectorSourceKey;
   readonly host: AffectorHostRef;
-  readonly entry: string;
+  readonly entry: number;
   readonly slot: number;
   readonly serial?: number;
-  readonly effectiveRule?: WitnessDeclaration;
   readonly ownerDeclaration?: WitnessDeclaration;
 }
 export type WitnessOutcome = 'committed' | 'read-only' | 'rejected-attempt' | 'indeterminate';

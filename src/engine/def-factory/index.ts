@@ -9,4 +9,4 @@ export * from './extra';
 export * from './resource';
 export * from './reveal';
 export * from './trigger';
-export * from './affector-pack';
+export * from './affector-bundle';

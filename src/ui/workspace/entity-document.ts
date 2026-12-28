@@ -5,6 +5,8 @@ import type { PackCatalogReadModel, PackCatalogRecord } from '../../arona-clicke
 import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
 import { traceWorkingDeclaration, workingDeclarationWitness, type WorkingDeclarationWitness, type PackWorkingCopies, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { isPicRef,isDirectUrl,safePictureUrl } from '../../data-services/contracts/pic';
+import type { AffectorBundle } from '../../engine/contracts/affector';
+import { validateAffectorBundle, validateWearableAffectorRule } from '../../engine/effect/affector-engine';
 import type { ItemDef } from '../../data-services/contracts/item';
 import { changeWorkingDefinitions, workingDefinitionFiles, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import type { EntitySources } from './entity-sources';
@@ -31,9 +33,8 @@ export const documentFields: Partial<Record<DatapackListField, string>> = {
   favoriteItems: 'name owner stages description',
   uniqueWeapons: 'name owner stars description',
   traits: 'name description effects learnCondition',
-  enhancements: 'name price autoApply effects affectorPackIds iconPicId themeId',
+  enhancements: 'name price autoApply effects affectors iconPicId themeId',
   triggerDefs: 'on condition effects once',
-  affectorPacks: 'entries capabilities',
   funcletDefs: 'description params calc',
   milestones: 'condition',
   milestoneListeners: 'milestoneId areaId then',
@@ -45,12 +46,17 @@ export const documentFields: Partial<Record<DatapackListField, string>> = {
   colorEquipments: 'name colorGroupId category whileEquipped unlock theme themeId',
   themeDesigns: 'name entityKey theme unlock',
   themes: 'theme',
-  items: 'name description type rarity maxStack useEffects iconPicId icon',
+  items: 'name description type rarity maxStack useEffects affectors iconPicId icon',
 };
 
 const picTextFields=['label','alt','role','defaultFit'] as const;
 const pictureMetadataField=(table:DatapackListField,field:string)=>table==='pics'&&[...picTextFields,'preload','tintable','focalPoint'].some(key=>key===field);
 const pictureMetadataText=(table:DatapackListField,field:string)=>table==='pics'&&picTextFields.some(key=>key===field);
+
+export function inlineAffectorField(table: DatapackListField, field: string): boolean {
+  return field === 'affectors' && (table === 'enhancements' || table === 'items')
+    || field === 'whileEquipped' && table === 'colorEquipments';
+}
 
 export function optionalThemeField(table: DatapackListField, field: string): boolean {
   return field === 'themeId' && ['inits','areas','spots','enhancements','characterVariants','shops','colorEquipments'].includes(table);
@@ -197,7 +203,7 @@ export function setEntityInput(draft: EntityDraft, row: EntityRow, field: string
   const { identity } = draft;
   if (identity.record !== row.record || identity.table !== row.table || identity.key !== row.key
     || copy.recordId !== row.record || copy.revision !== row.revision
-    || !row.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)&&!optionalThemeField(row.table,field)&&!pictureMetadataField(row.table,field)) return;
+    || !row.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)&&!optionalThemeField(row.table,field)&&!pictureMetadataField(row.table,field)&&!inlineAffectorField(row.table,field)) return;
   const existing = draft.inputs.get(field);
   draft.editEpoch++;
   draft.inputs.set(field, existing ? { ...existing, text } : { text, path: row.path, revision: copy.revision,
@@ -211,7 +217,7 @@ export function entityInputMayRebase(identity: EntityDocumentIdentity, input: En
 }
 
 export function entityInputConflict(row: EntityRow, input: EntityInput, field: string, copy: PackWorkingCopy): boolean {
-  return !entityInputMayRebase(row, input, copy) || row.path !== input.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)&&!optionalThemeField(row.table,field)&&!pictureMetadataField(row.table,field)
+  return !entityInputMayRebase(row, input, copy) || row.path !== input.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)&&!optionalThemeField(row.table,field)&&!pictureMetadataField(row.table,field)&&!inlineAffectorField(row.table,field)
     || JSON.stringify(row.value[field]) !== input.original;
 }
 
@@ -256,7 +262,7 @@ export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' |
   }
   const value = { ...match.value } as WorkingDefinition;
   for (const [field, input] of draft.inputs) {
-    if (field === 'id' || field === 'resourceId' || !Object.prototype.hasOwnProperty.call(value, field)&&!optionalPictureField(table,field)&&!optionalThemeField(table,field)&&!pictureMetadataField(table,field)) throw new Error('不可编辑该字段。');
+    if (field === 'id' || field === 'resourceId' || !Object.prototype.hasOwnProperty.call(value, field)&&!optionalPictureField(table,field)&&!optionalThemeField(table,field)&&!pictureMetadataField(table,field)&&!inlineAffectorField(table,field)) throw new Error('不可编辑该字段。');
     if (entityInputConflict(row, input, field, copy)) throw new Error(field + ' 已修改，请核对文件值后重试。原输入仍保留。');
     if(pictureMetadataField(table,field)){
       if(field==='focalPoint'){
@@ -289,6 +295,16 @@ export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' |
       const next=input.text.trim();
       if(next&&!isPicRef(next)&&!(field==='avatar'&&isDirectUrl(next)&&safePictureUrl(next)))throw new Error(field+': invalid Pic ID');
       if(next)value[field]=next;else delete value[field];
+      continue;
+    }
+    if (inlineAffectorField(table,field)) {
+      const bundles = parseAuthorJsonForRewrite(input.text,path);
+      if (!Array.isArray(bundles)) throw new Error(field+': expected an array of inline effect groups');
+      for (const bundle of bundles) {
+        const validate=table==='colorEquipments'?validateWearableAffectorRule:validateAffectorBundle;
+        validate(bundle as AffectorBundle);
+      }
+      value[field]=bundles;
       continue;
     }
     const old = value[field];

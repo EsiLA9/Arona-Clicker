@@ -1,6 +1,6 @@
 import type { PaletteSpecV2, PaintColor, Role } from '../../engine/theme-next/types';
 import type { Condition, ConditionGroup } from '../../engine/types/expression';
-import type { AffectorPackRef } from '../../engine/contracts/affector';
+import type { AffectorBundle } from '../../engine/contracts/affector';
 import type { ThemeDef, ThemeToken } from '../../engine/types/theme';
 import type { ColorGroupId, EquipmentId } from '../../engine/types/character';
 
@@ -49,7 +49,7 @@ export interface ColorEquipmentDef {
   description?: string;
   colorGroupId: ColorGroupId;
   /** Reversible continuous grants, never an activation-time reward. */
-  whileEquipped?: Array<{ grantKey: string; rule: AffectorPackRef }>;
+  whileEquipped?: AffectorBundle[];
   themeId?: string;
   theme?: ThemeDef;
   unlock?: Condition | ConditionGroup;

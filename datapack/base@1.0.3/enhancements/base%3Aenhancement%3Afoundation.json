@@ -20,8 +20,35 @@
           "core"
         ]
       ],
-      "affectorPackIds": [
-        "base:affectorpack:foundation_mult"
+      "affectors": [
+        {
+          "entries": [
+            {
+              "effects": [],
+              "zoneModifiers": [
+                {
+                  "target": {
+                    "kind": "entity",
+                    "ref": {
+                      "kind": "spot",
+                      "id": "*"
+                    }
+                  },
+                  "category": "mul",
+                  "value": 2
+                }
+              ]
+            }
+          ],
+          "capabilities": [
+            {
+              "kind": "graph",
+              "graphId": "base:graph:foundation",
+              "nodeId": "init:base:init:millennium",
+              "mode": "enable"
+            }
+          ]
+        }
       ]
     }
   ]

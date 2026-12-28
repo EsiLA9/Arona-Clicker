@@ -84,7 +84,7 @@ export function mountFrameInspector(parent: HTMLElement, port: WitnessPort): () 
       const line = root.ownerDocument.createElement('li');
       line.textContent = witnessStepText(step);
       const sources = step.kind === 'decision' ? [step.declaration]
-        : step.kind === 'fold' || step.kind === 'bound' ? [step.contributedBy?.effectiveRule, step.contributedBy?.ownerDeclaration] : [];
+        : step.kind === 'fold' || step.kind === 'bound' ? [step.contributedBy?.ownerDeclaration] : [];
       for (const source of sources) {
         if (!source) continue;
         const address = root.ownerDocument.createElement('small');
