@@ -818,14 +818,10 @@ button.story-editor-scene-card:focus-visible { outline: 2px solid var(--cyan); o
 .neo-story > [data-overlay-scrollbar-content] > .neo-relations:first-child > h3:first-child { margin-top: 0; }
 .neo-relations h3 small { font-weight: normal; color: var(--muted-on-panel); margin-left: auto; }
 .neo-relations .story-editor-empty { padding: 5px 8px; margin: 0; }
-.neo-relation-edge { display: grid; gap: 2px; min-width: 0; }
-.neo-relation-edge-context { display: grid; gap: 3px; padding: 0 8px 5px; min-width: 0; color: var(--muted-on-panel); }
-.neo-relation-edge-context small { font-size: 12px; line-height: 18px; }
-.neo-relation-edge-source { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
-.neo-relation-edge-source > small { flex: none; }
-.neo-relation-source { display: block; flex: 1; min-width: 0; padding: 2px 5px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-on-panel); font-size: 12px; text-align: left; overflow-wrap: anywhere; }
-.neo-relation-source:enabled:hover { background: color-mix(in srgb,var(--cyan) 8%,var(--panel)); color: var(--cyan); }
-.neo-relation-source:disabled { opacity: .72; }
+.neo-relation-edge { display: grid; gap: 3px; min-width: 0; }
+.neo-relation-edge .neo-relation-locator { justify-self: end; min-width: 0; max-width: 100%; min-height: 23px; height:auto; padding: 2px 7px; border: 0; border-radius: 5px; background: color-mix(in srgb,var(--cyan) 12%,var(--panel)); color:var(--cyan); font-size:11px; line-height:17px; text-align: start; white-space:normal; overflow-wrap:anywhere; }
+.neo-relation-edge .neo-relation-locator:enabled:hover { background: color-mix(in srgb,var(--cyan) 21%,var(--panel)); }
+.neo-relation-edge .neo-relation-locator:disabled { opacity: .6; }
 .neo-relation-row { min-width: 0; flex: 1; }
 .neo-relation-target { display: grid; gap: 4px; width: 100%; text-align: left; padding: 2px; min-width: 0; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ink-on-panel); overflow-wrap: anywhere; }
 .neo-relation-target:enabled:hover { border-color: var(--cyan); }

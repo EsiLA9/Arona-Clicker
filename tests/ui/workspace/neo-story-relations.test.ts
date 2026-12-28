@@ -56,7 +56,7 @@ it('reads accepted files, preserves repeated references, navigates exact locatio
     await vi.waitFor(()=>{refresh();expect(rows().filter(row=>row.location.target?.id===b&&!row.location.nodeId)).toHaveLength(2);},{timeout:5000});
     const edges=[...root.querySelectorAll<HTMLElement>('.neo-relation-edge')];
     expect(edges.length).toBeGreaterThan(2);
-    expect(edges.every(edge=>edge.querySelector('[data-reference-role="call-source"] .story-identity-inline'))).toBe(true);
+    expect(edges.every(edge=>edge.querySelector('button.neo-relation-locator[data-reference-role="call-source"]'))).toBe(true);
     expect(edges.filter(edge=>edge.querySelector('[data-reference-role="call"] .story-identity-preview')).length).toBeGreaterThan(1);
     const calls=rows().filter(row=>row.location.target?.id===b&&!row.location.nodeId);
     expect(calls.every(row=>row.element.querySelector('.story-identity-preview[data-story-target-id="'+b+'"]'))).toBe(true);
@@ -64,7 +64,7 @@ it('reads accepted files, preserves repeated references, navigates exact locatio
     const unresolved=rows().find(row=>row.location.target?.id===missing&&!row.location.nodeId);
     expect(unresolved?.element.disabled).toBe(true);
     expect(unresolved?.element.querySelector('.nv-reference-text code')?.textContent).toBe(missing);
-    expect(unresolved?.element.closest('.neo-relation-edge')?.querySelector('[data-reference-role=call-source] .story-identity-inline')).not.toBeNull();
+    expect(unresolved?.element.closest('.neo-relation-edge')?.querySelector('button.neo-relation-locator[data-reference-role=call-source]:enabled')).not.toBeNull();
     expect(unresolved?.element.textContent).toContain(missing);
     const origin=controller.editor.browseInstances.activeId;
     // The target was prepared, but its directory placement disappeared.

@@ -1,7 +1,7 @@
 import { renderReferenceLabel } from './reference-preview';
 import type { StoryCardGradient } from '../../../data-services/contracts/story-card-gradient';
 import type { UIContext } from '../../runtime/context';
-import { renderStoryIdentityPreview, renderStoryIdentityInline, type StoryIdentity } from '../story/story-identity';
+import { renderStoryIdentityPreview, type StoryIdentity } from '../story/story-identity';
 import { naviIcon, type NaviItem, type NaviField } from './navi';
 
 // Types are shared across Navi pickers; a StoryEntry can belong to either declaration table.
@@ -24,7 +24,7 @@ export function entityNaviIcon(field:NaviField):string {
 }
 
 /** Entity-dependent preview shared by the normal Navi field and the condition field. */
-export function renderEntityNaviCard(ctx:UIContext,field:Pick<NaviField,'kind'>,item:NaviItem & {gradient?:StoryCardGradient;avatar?:string;storyIdentity?:StoryIdentity}, presentation:'card'|'inline'='card'):string|undefined {
+export function renderEntityNaviCard(ctx:UIContext,field:Pick<NaviField,'kind'>,item:NaviItem & {gradient?:StoryCardGradient;avatar?:string;storyIdentity?:StoryIdentity}):string|undefined {
   const e=ctx.escapeHtml;
   if(item.disabled)return renderReferenceLabel(ctx,item.value,item.warning??item.label);
   if(field.kind==='image'||field.kind==='variant'||field.kind==='character'){
@@ -35,10 +35,7 @@ export function renderEntityNaviCard(ctx:UIContext,field:Pick<NaviField,'kind'>,
     return `<span class="nv-visual">${url?`<img alt="" src="${e(url)}">`:''}<span>${e(item.label)}<code>${e(item.value)}</code></span></span>`;
   }
   if(['story','entry','activeEntry','passiveEntry'].includes(field.kind)){
-    if(item.storyIdentity){
-      const identity=item.storyIdentity;
-      return presentation==='inline'?renderStoryIdentityInline(ctx,identity.kind,identity.title,identity.id):renderStoryIdentityPreview(ctx,identity);
-    }
+    if(item.storyIdentity)return renderStoryIdentityPreview(ctx,item.storyIdentity);
     const gradient=item.gradient??(!item.source&&field.kind==='story'?ctx.game.registry.stories.get(item.value)?.cardGradient:undefined);
     return renderStoryIdentityPreview(ctx,{kind:field.kind==='story'?'story':'entry',id:item.value,title:item.label,gradient});
   }

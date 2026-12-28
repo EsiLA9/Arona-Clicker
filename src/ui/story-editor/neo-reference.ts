@@ -31,14 +31,15 @@ export function resolveNeoStoryReference(ctx: UIContext, state: StoryEditorState
 }
 
 export function renderNeoStoryReference(ctx:UIContext,state:StoryEditorState,target:StoryEditorTarget,
-  options:{detail?:string;location?:NeoLocation;relations?:StoryRelations;role:string;presentation?:'card'|'inline';actionLabel?:string}) {
+  options:{detail?:string;location?:NeoLocation;relations?:StoryRelations;role:string;locator?:string;actionLabel?:string}) {
   const resolved=resolveNeoStoryReference(ctx,state,target,target.recordId,options.relations);
   const e=ctx.escapeHtml, ready=!!resolved.identity, issue=resolved.issue??'';
   const location=options.location?{...options.location,target:resolved.target}:{target:resolved.target};
+  const attributes=`data-reference-role="${e(options.role)}" type="button" data-neo-navigation="${e(JSON.stringify(location))}"${ready?'':' disabled'} title="${e(issue||options.actionLabel||options.detail||target.id)}"`;
+  if(options.locator!==undefined)return `<button class="mini-action neo-relation-locator" ${attributes}>${e(options.locator)}</button>`;
   const content=renderEntityNaviCard(ctx,{kind:target.kind},{value:target.id,label:resolved.identity?.title??issue,
-    disabled:!ready,storyIdentity:resolved.identity},options.presentation);
-  return `<button class="${options.presentation==='inline'?'neo-relation-source':'neo-relation-target nv-card'}${ready?'':' nv-missing'}" data-reference-role="${e(options.role)}" type="button"
-    data-neo-navigation="${e(JSON.stringify(location))}"${ready?'':' disabled'} title="${e(issue||options.actionLabel||options.detail||target.id)}">${content}
+    disabled:!ready,storyIdentity:resolved.identity});
+  return `<button class="neo-relation-target nv-card${ready?'':' nv-missing'}" ${attributes}>${content}
     ${options.detail?`<small>${e(options.detail)}</small>`:''}</button>`;
 }
 

@@ -37,13 +37,12 @@ export function renderNeoRelations(ctx: UIContext, state: StoryEditorState) {
   const calls = direct ? [...new Map(direct.flatMap(call=>[call,...potentialStoryCalls(relations,call.to,true)]).map(call=>[JSON.stringify([storyRelationKey(call.from),storyRelationKey(call.to),call.path]),call])).values()] : potentialStoryCalls(relations,target,true);
   const incoming = relations.calls.filter(call => same(call.to));
   const callList=calls.map(call=>{
-    const source=locationAt(relations,call.from,call.path);
+    const nodeId=nodeAt(relations,call.from,call.path),source=locationAt(relations,call.from,call.path,nodeId);
     const direct=same(call.from);
     return `<div class="neo-relation-edge" data-editor-key="${e(JSON.stringify([storyRelationKey(call.from),storyRelationKey(call.to),call.path]))}">
       ${renderNeoStoryReference(ctx,state,call.to,{relations,role:'call'})}
-      <div class="neo-relation-edge-context"><small>${direct?'直接':'间接'} · ${e(call.label)}</small>
-        <div class="neo-relation-edge-source"><small>来源</small>${renderNeoStoryReference(ctx,state,call.from,{relations,role:'call-source',
-          presentation:'inline',location:source,actionLabel:'定位调用位置 · '+call.path})}</div></div></div>`;
+      ${renderNeoStoryReference(ctx,state,call.from,{relations,role:'call-source',location:source,
+        locator:(direct?'':'间接 · ')+(nodeId?'节点 '+nodeId:call.label),actionLabel:'定位调用位置 · '+call.label+' · '+call.path})}</div>`;
   }).join('');
   return `<section class="neo-relations" data-editor-key="neo-relations">
     ${state.historical ? '<p class="editor-author-hint">按各声明当前所选版本分析，不是历史全包快照。</p>' : ''}
