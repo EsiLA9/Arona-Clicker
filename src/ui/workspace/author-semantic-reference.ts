@@ -23,18 +23,19 @@ export function resolveAuthorSemanticReference(index: (Pick<AuthoringProjectInde
   recordId: string, tables: readonly string[], id: string): AuthorSemanticReferenceResolution {
   const result = resolveIndexedReference(index,recordId,tables,id);
   if (result?.kind === 'unique' && result.row.contentId) {
-    return { kind: 'one', content: result.row.contentId, owner: result.row.recordId };
+    return { kind: 'one', content: result.row.contentId, owner: result.row.recordId, ...(result.row.declaration?.name ? {label:result.row.declaration.name}: {}) };
   }
   return { kind: result?.kind === 'ambiguous' ? 'ambiguous' : 'missing' };
 }
 
 export function renderAuthorSemanticReference(ctx: Pick<ViewFormatting, 'escapeHtml'>, view: AuthorFileView | undefined,
-  tables: readonly string[], id: string): string {
+  tables: readonly string[], id: string, label = false): string {
   if (!id) return '';
   const text = '<code>' + ctx.escapeHtml(id) + '</code>';
   const result = view?.semanticReference?.resolve(tables, id);
   if (!view || result?.kind !== 'one') return text + (result?.kind === 'ambiguous'
     ? ' <small>引用目标不唯一</small>' : ' <small>找不到引用目标</small>');
   const request = ctx.escapeHtml(JSON.stringify([view.generation, tables, id]));
-  return `<button type="button" class="mini-action" data-author-semantic-reference="${request}" title="打开引用目标">${text}</button>`;
+  const display = label && result.label && result.label!==id ? ctx.escapeHtml(result.label) : text;
+  return `<button type="button" class="mini-action" data-author-semantic-reference="${request}" title="打开引用目标">${display}</button>`;
 }

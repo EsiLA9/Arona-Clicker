@@ -36,7 +36,7 @@ export function areaNeighbors(value: unknown): string[] | undefined {
 }
 
 export function renderAreaTopology(ctx: UIContext, area: Record<string, unknown>,
-  historicalReference?: (tables: readonly string[], id: string) => string): string {
+  historicalReference?: (tables: readonly string[], id: string) => string, navigation?: (tables:readonly string[],id:string)=>string): string {
   const e = ctx.escapeHtml;
   const neighbors = areaNeighbors(area.adjacentAreaIds);
   if (!neighbors) return '<p role="status">相邻 Area 原文无法读取，请在文件中修正。</p>';
@@ -45,7 +45,7 @@ export function renderAreaTopology(ctx: UIContext, area: Record<string, unknown>
   const options = worldAreaChoices(ctx, area.initId).filter(option => option.value !== area.id);
   const allowed = options.filter(option => !option.disabled && !neighbors.includes(option.value));
   return `<fieldset data-editor-key="ias-area-topology"><legend>相邻区域</legend>
-    ${neighbors.map(id => `<div data-area-edge-id="${e(id)}" data-editor-key="ias-area-edge:${e(id)}"><span>${e(options.find(option => option.value === id)?.label ?? id)}</span>
+    ${neighbors.map(id => `<div data-area-edge-id="${e(id)}" data-editor-key="ias-area-edge:${e(id)}"><span>${navigation ? navigation(['areas'],id) : e(options.find(option => option.value === id)?.label ?? id)}</span>
       <button type="button" class="mini-action" data-area-edge-action="remove">移除出边</button>
       <button type="button" class="mini-action" data-area-edge-action="add-both">补成双向连接</button>
       <button type="button" class="mini-action" data-area-edge-action="remove-both">移除双向连接</button></div>`).join('')}

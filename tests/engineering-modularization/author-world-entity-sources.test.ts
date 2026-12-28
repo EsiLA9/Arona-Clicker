@@ -157,3 +157,23 @@ it('uses resourceId for ordinary Entity identity and never falls back to the cur
     expect(missing).not.toContain('Explicit historic resource label');
   } finally { f.dispose(); }
 }, 20_000);
+
+
+it('renders selected current World references through the same scope-qualified semantic link without locking the fields', async () => {
+  const f=await fixture();
+  try {
+    const init=f.base.datapack.inits.find(row=>row.defaultAreas.length)!;
+    const area=init.defaultAreas[0];
+    const session={id:'current-world',state:{provider:{packRecordId:f.record,target:{kind:'init',id:init.id}}},presentation:{title:'unused'}} as unknown as WorldBrowserSession;
+    const copies=f.ctrl.workbenchContentRuntime!.workingCopies;
+    const view:AuthorFileView={generation:9,canWrite:()=>true,semanticReference:{resolve:(tables,id)=>id===area&&tables.includes('areas')
+      ? {kind:'one',owner:f.record,content:{mod:'base',type:'areas',id},label:'Resolved area'}:{kind:'missing'}}};
+    f.root.innerHTML=renderWorldSessionDetail(f.ctx,session,copies,undefined,view);
+    const link=[...f.root.querySelectorAll<HTMLButtonElement>('[data-author-semantic-reference]')]
+      .find(button=>JSON.parse(button.dataset.authorSemanticReference!)[2]===area)!;
+    expect(JSON.parse(link.dataset.authorSemanticReference!)).toEqual([9,['areas'],area]);
+    expect(link.textContent).toBe('Resolved area');
+    expect(f.root.querySelector('[data-ias-save-action]')).not.toBeNull();
+    expect(f.root.querySelector<HTMLInputElement>('[data-ias-working-field=name]')?.readOnly).toBe(false);
+  } finally {f.dispose();}
+});

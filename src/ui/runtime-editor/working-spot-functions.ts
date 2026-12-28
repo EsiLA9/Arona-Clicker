@@ -74,7 +74,7 @@ export function spotFunctionIssue(ctx: UIContext, value: unknown): string | unde
 }
 
 export function renderWorkingSpotFunctions(ctx: UIContext, functions: unknown, pools: unknown, pending: boolean,
-  historicalReference?: (tables: readonly string[], id: string) => string): string {
+  historicalReference?: (tables: readonly string[], id: string) => string, navigation?: (tables:readonly string[],id:string)=>string): string {
   const e = ctx.escapeHtml;
   const rows = Array.isArray(functions) ? functions : [];
   const poolIds = Array.isArray(pools) ? pools : [];
@@ -88,8 +88,8 @@ export function renderWorkingSpotFunctions(ctx: UIContext, functions: unknown, p
     value="${e(typeof value === 'object' ? JSON.stringify(value) : String(value ?? ''))}"${historicalReference ? ' readonly' : ''}${number ? ' inputmode="decimal"' : ''}></label>`;
   const reference = (label: string, key: string, row: unknown) => {
     const value = valueAt(row, [key]);
-    if (!historicalReference) return `<label>${label}<select data-spot-function-field="${key}">${options(spotReferenceOptions(ctx, fieldReferences[key]), value)}</select></label>`;
     const table = fieldReferences[key] === 'resource' ? 'resourceDefinitions' : fieldReferences[key];
+    if (!historicalReference) return `<label>${label}<select data-spot-function-field="${key}">${options(spotReferenceOptions(ctx, fieldReferences[key]), value)}</select></label>${navigation && typeof value==='string' && value?navigation([table],value):''}`;
     return `<div>${label} ${typeof value === 'string' && value ? historicalReference([table], value) : ''}</div>`;
   };
   const order = (scope: 'function' | 'pool', index: number, size: number) => historicalReference ? '' : `<div class="editor-author-actions">
@@ -119,7 +119,7 @@ export function renderWorkingSpotFunctions(ctx: UIContext, functions: unknown, p
       ${historicalReference ? '' : '<button type="button" class="mini-action" data-spot-function-command="add">添加功能</button>'}
     </fieldset>
     <fieldset><legend>关联卡池</legend>
-      ${poolIds.map((id, index) => `<div data-spot-pool-index="${index}" data-spot-pool-id="${e(String(id))}">${historicalReference ? historicalReference(['gachaPools'], String(id)) : e(poolChoices.find(item => item.value === id)?.label ?? `${id}（引用不存在）`)}${order('pool', index, poolIds.length)}</div>`).join('')}
+      ${poolIds.map((id, index) => `<div data-spot-pool-index="${index}" data-spot-pool-id="${e(String(id))}">${(historicalReference??navigation) ? (historicalReference??navigation)!(['gachaPools'], String(id)) : e(poolChoices.find(item => item.value === id)?.label ?? `${id}（引用不存在）`)}${order('pool', index, poolIds.length)}</div>`).join('')}
       ${historicalReference ? '' : `<label>添加卡池<select data-spot-pool-add>${options(poolChoices.filter(item => !poolIds.includes(item.value)), undefined)}</select></label>`}
     </fieldset></section>`;
 }

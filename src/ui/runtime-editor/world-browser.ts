@@ -48,11 +48,11 @@ export function worldSourceKey(ctx: UIContext, ref: WorldEntityRef, packRecordId
 
 type WorldVersionReference = (tables: readonly string[], id: string) => string;
 
-export function renderWorldDetail(ctx: UIContext, summary?: WorldSummary, sourceKey?: string, reference?: WorldVersionReference): string {
+export function renderWorldDetail(ctx: UIContext, summary?: WorldSummary, sourceKey?: string, reference?: WorldVersionReference, navigation?: WorldVersionReference): string {
   const e = ctx.escapeHtml;
   if (!summary) return '<p>从左侧目录选择世界内容。</p>';
   const link = (ref: WorldEntityRef, name: string) => {
-    if (reference) return reference([worldTables[ref.kind]], ref.id);
+    if (reference || navigation) return (reference ?? navigation)!([worldTables[ref.kind]], ref.id);
     const source = sourceKey ?? worldSourceKey(ctx, ref);
     return `<button type="button" class="mini-action" data-editor-resource-origin="instance-link" data-editor-resource-provider="world" data-editor-resource-kind="${ref.kind}" data-editor-resource-id="${e(ref.id)}" data-editor-resource-key="${e(worldEntityKey(ref))}"${source ? ` data-editor-resource-source="${e(source)}"` : ''}>${e(name)}</button>`;
   };
@@ -105,7 +105,7 @@ function worldVersionReference(ctx: UIContext, view?: AuthorFileView): WorldVers
   return (tables, id) => id ? renderAuthorSemanticReference(ctx, view, tables, id) : '未设置';
 }
 
-function renderWorldDefaults(ctx: UIContext, working: WorldFields, reference?: WorldVersionReference): string {
+function renderWorldDefaults(ctx: UIContext, working: WorldFields, reference?: WorldVersionReference, navigation?: WorldVersionReference): string {
   if (!working.defaults) return '';
   const e = ctx.escapeHtml;
   const { field, table, parent, label } = working.defaults;
@@ -128,7 +128,7 @@ function renderWorldDefaults(ctx: UIContext, working: WorldFields, reference?: W
   }
   const available = [...options].filter(([id]) => !ids.includes(id));
   return `<fieldset data-editor-key="ias-list:${field}"><legend>${label}</legend>
-    ${ids.length ? `<ul>${ids.map((id, index) => `<li data-editor-key="ias-list:${field}:${index}">${e(options.get(id) ?? id)}
+    ${ids.length ? `<ul>${ids.map((id, index) => `<li data-editor-key="ias-list:${field}:${index}">${navigation ? navigation([table],id) : e(options.get(id) ?? id)}
       <button type="button" class="mini-action" data-ias-move-default="up" data-ias-default-index="${index}" data-ias-default-id="${e(id)}"${index ? '' : ' disabled'}>上移</button>
       <button type="button" class="mini-action" data-ias-move-default="down" data-ias-default-index="${index}" data-ias-default-id="${e(id)}"${index + 1 < ids.length ? '' : ' disabled'}>下移</button>
       <button type="button" class="mini-action" data-ias-remove-default="${index}" data-ias-default-id="${e(id)}" aria-label="移除 ${e(options.get(id) ?? id)}">移除</button></li>`).join('')}</ul>` : ''}
@@ -155,7 +155,7 @@ export function worldFileVersionTarget(ctx: UIContext, session: WorldBrowserSess
 }
 
 
-function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort): string {
+function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort, navigation?: WorldVersionReference): string {
   const { target, packRecordId } = session.state.provider;
   if (!target || !packRecordId || !copies?.owns(packRecordId)) return '';
   const working = worldWorkingFields(session, copies);
@@ -167,11 +167,11 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
     + renderWorldDeclarationFields(ctx, session.id, working, `<div class="editor-author-actions">
       <button type="button" class="mini-action" data-working-init-action="create">新增 ${working.table === 'inits' ? 'Init' : working.table === 'areas' ? 'Area' : 'Spot'}</button>
       ${working.copy.entityFileMod && working.table !== 'spots' ? `<button type="button" class="mini-action" data-working-init-action="create-child">新增 ${working.table === 'inits' ? 'Area' : 'Spot'}</button>` : ''}
-      <button type="button" class="mini-action mini-action--danger" data-working-init-action="remove">删除 ${working.table === 'inits' ? 'Init' : working.table === 'areas' ? 'Area' : 'Spot'}</button></div>`);
+      <button type="button" class="mini-action mini-action--danger" data-working-init-action="remove">删除 ${working.table === 'inits' ? 'Init' : working.table === 'areas' ? 'Area' : 'Spot'}</button></div>`,undefined,navigation);
 }
 
 function renderWorldDeclarationFields(ctx: UIContext, sessionId: string, working: WorldFields, editingTools = '',
-  reference?: WorldVersionReference): string {
+  reference?: WorldVersionReference,navigation?:WorldVersionReference): string {
   const e = ctx.escapeHtml;
   const policy = requireContentPolicy(working.table);
   const tags = worldTagInputs(working);
@@ -186,9 +186,9 @@ function renderWorldDeclarationFields(ctx: UIContext, sessionId: string, working
     const value = retained?.raw ?? view.value;
     const attr = `data-ias-working-field="${key}" data-editor-key="ias:${key}"`;
     let control: string;
-    if (reference && view.control !== 'checkbox') {
-      const table = view.key === 'startStoryId' ? ['stories', 'activeStories'] : view.key === 'initId' ? ['inits']
+    const table = view.key === 'startStoryId' ? ['stories', 'activeStories'] : view.key === 'initId' ? ['inits']
         : view.key === 'areaId' ? ['areas'] : view.key === 'navigationMapId' ? ['areaMaps'] : undefined;
+    if (reference && view.control !== 'checkbox') {
       if (table && value) return `<div data-editor-key="ias-row:${key}"><span>${e(view.label)}</span> ${reference(table, value)}</div>`;
       control = view.key === 'description' ? `<textarea ${attr} readonly>${e(value)}</textarea>`
         : `<input ${attr} readonly${view.control === 'number' ? ' inputmode="numeric"' : ''} value="${e(value)}">`;
@@ -209,9 +209,9 @@ function renderWorldDeclarationFields(ctx: UIContext, sessionId: string, working
       if (list) control += `<datalist id="${e(listId)}">${view.options.map(option =>
         `<option value="${e(option.value)}" label="${e(option.label)}"></option>`).join('')}</datalist>`;
     }
-    return `<label data-editor-key="ias-row:${key}">${e(view.label)}${control}</label>${
+    return `<label data-editor-key="ias-row:${key}">${e(view.label)}${control}</label>${navigation&&table&&view.value?navigation(table,view.value):''}${
       retained ? `<p role="status" data-editor-key="ias-error:${key}">工作稿已保留输入，请修正后返回游戏。</p>` : ''}`;
-  }).join('') + renderWorldDefaults(ctx, working, reference) + nested(tagForm)
+  }).join('') + renderWorldDefaults(ctx, working, reference,navigation) + nested(tagForm)
     + nested(working.table === 'spots' ? renderWorkingSpotPayments(ctx, worldFieldValue(working, 'purchaseOptions'),
       worldFieldValue(working, 'levelUpgrades'), worldFieldValue(working, 'maxLevel'), Boolean(working.hasPending('purchaseOptions') || working.hasPending('levelUpgrades')), Boolean(reference)) : '')
     + nested((working.table === 'inits' ? worldWorkingLists(working) : []).map(list => `<p data-editor-key="ias-list:${e(JSON.stringify(list.path))}">${renderWorkingListButton(ctx, JSON.stringify(list.path),
@@ -219,9 +219,9 @@ function renderWorldDeclarationFields(ctx: UIContext, sessionId: string, working
       ${list.pending ? '<span role="status">工作稿已保留输入原文，请修正后返回游戏。</span>' : ''}</p>`).join(''))
     + nested(working.table === 'inits' || working.table === 'spots' ? renderWorkingRevealList(ctx, worldFieldValue(working, 'revealTriggers'), Boolean(working.hasPending('revealTriggers')), working.table === 'inits' ? 'world.reveal' : 'spot.reveal', Boolean(reference)) : '')
     + (working.table === 'spots' ? renderWorkingSpotFunctions(ctx, worldFieldValue(working, 'functionalities'),
-      worldFieldValue(working, 'gachaPools'), Boolean(working.hasPending('functionalities')), reference) : '')
+      worldFieldValue(working, 'gachaPools'), Boolean(working.hasPending('functionalities')), reference,navigation) : '')
     + editingTools
-    + (working.table === 'areas' ? renderAreaTopology(ctx, working.value, reference)
+    + (working.table === 'areas' ? renderAreaTopology(ctx, working.value, reference,navigation)
       + nested(renderAreaInformation(ctx, worldFieldValue(working, 'reveal'), worldFieldValue(working, 'onVisitReveal'), Boolean(working.hasPending('reveal')), Boolean(reference))) : '')
     + nested(working.table === 'areas' ? renderConditionField(ctx, 'enterCondition', '进入条件', working.value.enterCondition,
       { purpose:'area.enter', optional: true, readOnly:Boolean(reference), pending: Boolean(working.hasPending('enterCondition')) }) : '')
@@ -250,6 +250,7 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
   let summary: WorldSummary | undefined;
   let fields = '';
   const reference = readOnly ? worldVersionReference(ctx, view) : undefined;
+  const navigation = !readOnly && view?.semanticReference ? (tables:readonly string[],id:string)=>renderAuthorSemanticReference(ctx,view,tables,id,true) : undefined;
   if (target && declaration && readOnly) {
     const table = worldTables[target.kind];
     const value = projectRecord(declaration.value);
@@ -265,7 +266,7 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
   } else if (target) {
     summary = catalog && (hasWorkingCopy || !packRecordId || runtimeWorldPack(ctx, target) === packRecordId)
       ? resolveWorldSummary(catalog, target) : undefined;
-    fields = packRecordId ? renderWorldWorkingFields(ctx, session, copies) : '';
+    fields = packRecordId ? renderWorldWorkingFields(ctx, session, copies,navigation) : '';
   }
   const readIssue = authoringSource?.diagnostics[0];
   const authoringDiagnostics = !readOnly && hasWorkingCopy && authoringSource?.authoringDiagnostics?.length
@@ -274,7 +275,7 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
     ? `<p role="status">${hasWorkingCopy ? readIssue ? `工作文件 ${e(readIssue.path)} 有读取问题：${e(readIssue.message)}`
       : authoringSource ? '该资源已从当前工作文件删除；其他来源仍可独立打开。' : '正在读取此包的工作文件，或当前声明无法定位。'
       : '原世界内容当前不可用。重新启用其数据包后，可返回此实例。'}</p>`
-    : renderWorldDetail(ctx, summary, packRecordId ? `pack:${packRecordId}` : undefined, reference);
+    : renderWorldDetail(ctx, summary, packRecordId ? `pack:${packRecordId}` : undefined, reference,navigation);
   return details + authoringDiagnostics
     + (target && packRecordId ? `<section data-ias-working-fields aria-label="工作文件字段">${fields}</section>` : '')
     + (target && !readOnly ? workingDefinitionButton(ctx, packRecordId, worldTables[target.kind], target.id) : '');
@@ -296,7 +297,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
             if(trigger&&!signal.aborted&&root.isConnected&&root.contains(trigger))openCondition?.(trigger);
           },{signal});
         } : copies ? (root, signal) =>
-        bindWorldEditor(ctx, session, copies, root, signal, () => renderWorldWorkingFields(ctx, session, copies),
+        bindWorldEditor(ctx, session, copies, root, signal, () => renderWorldWorkingFields(ctx, session, copies,view?.semanticReference?(tables,id)=>renderAuthorSemanticReference(ctx,view,tables,id,true):undefined),
           view, onSaveError, openCondition, openList, openAction, onCreated, openDeviceQuery) : undefined }),
     createEditorWorkspaceColumn(ctx, { ...worldColumns.review, bindingKey: `world-review:${binding}`, hostId: 'world-review',
       workspaceOwner: 'world-editor', themeScope: 'right.world-editor', visible: editorLayout.state.mode === 'advanced', content: '' }),
