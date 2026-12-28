@@ -11,9 +11,9 @@ import { structuredKey } from './authoring-model';
 import { storyEntryType, type StoryEntryDef } from '../../data-services/contracts/story-entry';
 import { parseCharacterStoryDirectoryId } from '../../data-services/contracts/story-directory';
 import { storyCatalogLabel } from './catalog-dialog';
-import { isTrueConditionRoot } from './condition-tree-model';
 import { entryConditionField } from './condition-fields';
-import { renderWorkingConditionField } from './condition-tree-dialog';
+import { renderConditionField } from '../components/shared/conditions/dialog';
+import { entryConditionPurpose } from '../components/shared/conditions/policy';
 import { renderWorkingListButton } from '../workspace/working-list-controls';
 import { renderWorkingPoolLinks, type WorkingPoolView } from './working-pool-editor';
 import { entryOutcomeFields, entryOutcomeReferenceIssue, isEntryOutcomeField, renderEntryOutcomeValue } from './working-entry-outcomes';
@@ -22,7 +22,6 @@ import { storyReferenceOptions } from './property-options';
 import { renderStoryEditorTarget } from './target-view';
 import { renderStoryIdentityInline } from '../components/story/story-identity';
 import { storyEditingMods } from './identity';
-import type { Condition, ConditionGroup } from '../../engine/types/expression';
 
 export function renderPublicDescriptionField(ctx: UIContext, draft: StoryDraft, scope: '$document' | '$authoring',
   path: (string | number)[], description: string | undefined, locked: string, hint: string): string {
@@ -87,27 +86,16 @@ function authoringValueRenderer(ctx: UIContext, state: StoryEditorState, draft: 
       ? (fieldPath, value) => renderEntryConditionField(ctx, state, draft, fieldPath, value) : undefined);
 }
 
-function renderEntryConditionField(ctx: UIContext, state: StoryEditorState, draft: StoryDraft, path: readonly (string | number)[], value: unknown): string | undefined {
+function renderEntryConditionField(ctx: UIContext, state: StoryEditorState, _draft: StoryDraft, path: readonly (string | number)[], value: unknown): string | undefined {
   const field = entryConditionField(path.slice(2));
   if (!field) return;
-  const e = ctx.escapeHtml;
-  const locked = (state.storageBlocked || Boolean(state.readOnlyReason)) ? ' disabled' : '';
-  const group = value as Partial<ConditionGroup> | undefined;
-  const leaf = value as Partial<Condition> | undefined;
-  const summary = isTrueConditionRoot(value) ? '恒为 True'
-    : value === undefined ? field.absent ?? '待配置'
-    : Array.isArray(group?.conditions) && group.type === 'AND' ? `全部满足 · ${group.conditions.length} 项`
-    : Array.isArray(group?.conditions) && group.type === 'OR'
-      ? group.conditions.length ? `任一满足 · ${group.conditions.length} 个分支` : '空 OR · 恒不成立'
-      : typeof leaf?.target === 'string' ? '单条条件' : '待配置';
-  const attrs = `data-value-scope="$authoring" data-value-path="${e(JSON.stringify(path))}"`;
-  return `<section class="story-editor-trigger-condition" data-editor-key="entry-condition:${e(structuredKey(draft, '$authoring', path))}">
-    <div><h3>${e(field.label)}</h3><p>${e(summary)}</p></div>
-    <div class="editor-author-actions story-editor-actions--tools">
-      <button type="button" class="mini-action" data-entry-condition="${e(String(path[2]))}" ${attrs}${locked}>${value === undefined ? '配置条件' : '编辑条件'}</button>
-      ${field.optional && value !== undefined ? `<button type="button" class="mini-action" data-value-action="remove" ${attrs}${locked}>移除条件</button>` : ''}
-    </div>
-  </section>`;
+  const fieldPath = JSON.stringify(path);
+  return renderConditionField(ctx, fieldPath, field.label, value, {
+    purpose: entryConditionPurpose(path.slice(2))!, full: path[2] === 'triggerCondition',
+    absent: field.absent, optional: field.optional, readOnly: state.storageBlocked || Boolean(state.readOnlyReason),
+    editAttribute: 'data-value-path', editAttrs: {'data-entry-condition':String(path[2]),'data-value-scope':'$authoring'},
+    clearAttribute: 'data-value-path', clearAttrs: {'data-value-action':'remove','data-value-scope':'$authoring'},
+  });
 }
 export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
   working?: WorkingEntryFields & { readonly openingTitle?: string; readonly publicDescription?: string; readonly located: boolean;
@@ -198,7 +186,7 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
       <datalist id="story-editor-entry-linked-stories">${storyOptions.map(option => `<option value="${e(option.value)}" label="${e(option.label)}"></option>`).join('')}</datalist>
     </section>
     ${renderEntryConfiguration(ctx, state, draft, table, index, row, working, fileDisabled, neo)}
-    ${neo && working ? `<section class="story-editor-entry-section"><h3>触发条件</h3>${renderWorkingConditionField(ctx, 'triggerCondition', '触发条件', working.triggerCondition, {readOnly: !neo.writable,pending:working.triggerConditionLocked})}</section>` : ''}
+    ${neo && working ? `<section class="story-editor-entry-section">${renderConditionField(ctx, 'triggerCondition', '触发条件', working.triggerCondition, {purpose:'entry.trigger', full:true, readOnly: !neo.writable,pending:working.triggerConditionLocked})}</section>` : ''}
     <section class="story-editor-entry-section">
       <h3>展示与重读</h3>
       <div class="editor-author-actions story-editor-actions--tools story-editor-entry-title${neo ? ' neo-fields' : ''}">
@@ -283,8 +271,8 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
   const addableDetail=applicableDetail.filter(key=>key!=='triggerCondition' && fieldValue(key) === undefined
     && (!fileEntry || isEntryOutcomeField([key])));
   const gateFields = applicableDetail.map(key => key === 'availableInits' && fileEntry ? renderWorkingEntryAvailability(ctx, fileEntry, fileDisabled)
-    : key === 'triggerCondition' && working ? renderWorkingConditionField(ctx, key, '触发条件', working.triggerCondition,
-      { readOnly: state.storageBlocked || !working.located || Boolean(neo && !neo.writable), pending: working.triggerConditionLocked })
+    : key === 'triggerCondition' && working ? renderConditionField(ctx, key, '触发条件', working.triggerCondition,
+      { purpose:'entry.trigger', full:true, readOnly: state.storageBlocked || !working.located || Boolean(neo && !neo.writable), pending: working.triggerConditionLocked })
     : key === 'triggerCondition' || fieldValue(key) !== undefined
     ? editor(key, ENTRY_FIELD_SEEDS[key]?.label ?? key) : '').join('');
   const pools = fileEntry ? renderWorkingPoolLinks(ctx, working?.pools ?? []) : (draft?.authoring?.passivePools ?? []).map((pool, poolIndex) => {

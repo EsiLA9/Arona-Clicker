@@ -1,6 +1,7 @@
 import { neoLine, neoValue, applyNeoField, neoFieldKeyForPath, type NeoActions } from './neo-fields';
 import type { NeoLocation } from './neo-relations';
 import { currentRelatedFlagCatalog } from './flag-catalog-view';
+import { openReadonlyCondition } from '../components/shared/conditions/dialog';
 import { renameStoryCatalogFlag, storyFlagRenameUses, storyFlagHasReturnContract } from './flag-catalog';
 import type { NeoRowAction } from './neo-collection';
 import { changeCast, castUsages } from './cast-model';
@@ -61,7 +62,7 @@ import { isStoryCardGradient } from '../../data-services/validation/story-card-g
 
 import { storyDirectoryBrowseProviderKey, type StoryDirectoryBrowseState } from './directory-instance';
 
-import { conditionReferenceChoices } from './condition-reference-navi';
+import { storyEntryReferenceRows } from './reference-navi-rows';
 import { storyReferenceDocuments } from './property-options';
 import { resolveStoryIdentity } from '../components/story/story-identity';
 
@@ -445,6 +446,8 @@ export class StoryEditorController {
     const abort = new AbortController();
     const browseOnly = (event: Event) => {
       if (!active() || !(event.target instanceof Element) || !root.contains(event.target)) return;
+      const condition = event.target.closest<HTMLButtonElement>('[data-nc-readonly]');
+      if(event.type==='click'&&condition){event.preventDefault();event.stopPropagation();openReadonlyCondition(this.ctrl.modal,this.editorContext(),condition,{state, directory:this.projectionSession.naviDirectory(this.editorContext())});return;}
       const element = event.target.closest<HTMLElement>('[data-editor-node],[data-editor-action="info"],[data-column-action^="story-editor-designer:"]');
       if (event instanceof KeyboardEvent && (!element || event.target !== element || !element.hasAttribute('data-editor-node')
         || event.key !== 'Enter' && event.key !== ' ')) return;
@@ -530,6 +533,7 @@ export class StoryEditorController {
     return {
       writable: allowed(),
       naviModal: this.ctrl.modal,
+      condition:trigger=>{if(allowed())this.editChoiceCondition(trigger);},
       entryReference: (field, values) => {
         if (!allowed()) return false;
         const target=this.documentSession.readWorkingTarget();
@@ -2046,9 +2050,9 @@ export class StoryEditorController {
     const ctx = { ...this.editorContext(), authoringProjectIndex: this.projectionSession.authoringProjectIndex };
     this.selectionNaviOpen = true;
     const fieldChoices = new Set(referenceChoices(field).filter(row => !row.disabled).map(row => row.value));
-    const storyRows = kind === 'story' ? conditionReferenceChoices(ctx, this.state, kind, [])
+    const storyRows = kind === 'story' ? storyEntryReferenceRows(ctx, this.state, kind, [])
       : kind === 'entry' || kind === 'activeEntry' || kind === 'passiveEntry'
-        ? conditionReferenceChoices(ctx, this.state, kind, []).filter(row => fieldChoices.has(row.value)) : undefined;
+        ? storyEntryReferenceRows(ctx, this.state, kind, []).filter(row => fieldChoices.has(row.value)) : undefined;
     openReferenceNavi(this.ctrl.modal, ctx, field, {
       storyRows, directory:this.projectionSession.naviDirectory(ctx),scope:this.state.target?.recordId,
       close: () => {
@@ -2309,12 +2313,19 @@ export class StoryEditorController {
   }
 
   private editChoiceCondition(trigger:HTMLButtonElement):void{
-    const identity=(working:ReturnType<StoryDocumentSession['readWorkingTarget']>)=>working?{recordId:working.copy.recordId,path:working.path,rowId:working.row.id}:undefined;
+    const identity=(working:ReturnType<StoryDocumentSession['readWorkingTarget']>)=>working?{recordId:working.copy.recordId,path:working.path,rowId:working.row.id,revision:working.copy.revision}:undefined;
     const panel=editChoiceCondition({
       state:this.state,modal:this.ctrl.modal,context:()=>({...this.editorContext(),authoringProjectIndex:this.projectionSession.authoringProjectIndex}),
       directory:ctx=>this.projectionSession.naviDirectory(ctx),
-      writeBlocked:()=>this.writeBlocked,isOpen:()=>this.isOpen(),
-      selection:element=>{const working=this.documentSession.readWorkingTarget();return {working:identity(working),fileNode:this.selectedWorkingNode(element,working)};},
+      writeBlocked:()=>this.writeBlocked,canWrite:()=>this.documentSession.authorViewWritable&&!this.state.storageBlocked,isOpen:()=>this.isOpen(),
+      selection:element=>{
+        const working=this.documentSession.readWorkingTarget();
+        const neoNode=element.closest<HTMLElement>('[data-neo-fields]')?.dataset.neoFields;
+        const nodes=working?.row.value.nodes;
+        const matches=element.hasAttribute('data-neo-choice-condition')&&neoNode===this.state.selectedNodeId&&working?.kind==='story'&&!working.hasPending('nodes')&&Array.isArray(nodes)
+          ? nodes.filter((node):node is StoryDraftNode=>valueAt(node,['id'])===neoNode):[];
+        return {working:identity(working),fileNode:matches.length===1?matches[0]:this.selectedWorkingNode(element,working)};
+      },
       currentWorking:()=>identity(this.documentSession.readWorkingTarget()),
       mutateWorkingNode:(mutate,accepts,options)=>this.mutateWorkingNode(mutate,accepts,options),
       refresh:()=>this.requestRefresh(),beforeRemove:element=>this.ctrl.popovers.dismissBeforeRootMutation(element),

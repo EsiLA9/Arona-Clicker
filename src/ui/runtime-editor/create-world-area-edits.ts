@@ -1,9 +1,8 @@
 import { isWorldCondition } from '../../data-services/registry/world-reveal-validation';
 import type { UIContext } from '../runtime/context';
-import { STORY_CONDITION_TARGETS } from '../story-editor/condition-fields';
 import { valueAt } from '../story-editor/structured-value';
 import { areaRevealTargets,prepareAreaConnection,validAreaInformation,worldAreaChoices } from './working-area';
-import { worldFieldValue } from "./world-edit-model";
+import { worldConditionContext,worldFieldValue } from "./world-edit-model";
 import type { OpenWorldAction,OpenWorldCondition,WorldEditAccess } from "./world-edit-ports";
 
 export function createWorldAreaEdits(ctx: UIContext, root: HTMLElement, access: WorldEditAccess, openCondition?: OpenWorldCondition, openAction?: OpenWorldAction) {
@@ -51,7 +50,7 @@ export function createWorldAreaEdits(ctx: UIContext, root: HTMLElement, access: 
     const original = worldFieldValue(opened, field);
     const commit = (next: unknown, unresolved = false): string | undefined => {
       const current = workingFields();
-      if (signal.aborted || !control.isConnected || !current || current.copy.recordId !== opened.copy.recordId
+      if (signal.aborted || !control.isConnected || !current || current.copy.recordId !== opened.copy.recordId || current.copy.revision !== opened.copy.revision
         || current.path !== opened.path || current.pointer !== opened.pointer || current.value.id !== opened.value.id
         || JSON.stringify(worldFieldValue(current, field)) !== JSON.stringify(original)) return '区域信息已变化，请重新打开。';
       try {
@@ -87,9 +86,8 @@ export function createWorldAreaEdits(ctx: UIContext, root: HTMLElement, access: 
       } else if (control.value === 'condition') notify(apply({ type: 'AND', conditions: [] }, true));
     } else {
       openCondition?.(control as HTMLButtonElement, {
-        original: valueAt(rules, [key, 'condition']) ?? { type: 'AND', conditions: [] }, label: '区域揭示条件', plainRoot: true,
-        targets: [...STORY_CONDITION_TARGETS, ['hasAreaMap', '已收录区域地图']],
-        availableInits: typeof opened.value.initId === 'string' ? [opened.value.initId] : [], globalFlags: [],
+        original: valueAt(rules, [key, 'condition']), label: '区域揭示条件', purpose: 'area.reveal',
+        ...worldConditionContext(ctx,opened),
         beforeRemove: () => {}, onClose: () => {}, commit: condition => {
           if (!isWorldCondition(condition)) return '揭示条件必须包含有效条件。';
           return apply(condition);

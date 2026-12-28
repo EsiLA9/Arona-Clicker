@@ -3,7 +3,7 @@ import { valueExpressionWithinLimit } from './dsl-editors';
 import { isWorldCondition } from '../../data-services/registry/world-reveal-validation';
 import type { UIContext } from '../runtime/context';
 import { isWorkingReferenceNamespace, storyReferenceOptions } from '../story-editor/property-options';
-import { renderWorkingConditionField } from '../story-editor/condition-tree-dialog';
+import { renderConditionField } from '../components/shared/conditions/dialog';
 import { valueAt } from '../story-editor/structured-value';
 
 const functionKinds = [
@@ -113,7 +113,7 @@ export function renderWorkingSpotFunctions(ctx: UIContext, functions: unknown, p
             + input('起算等级', 'startLevel', valueAt(row, ['startLevel']), true) : ''}
           ${kind === 'shop' ? reference('商店', 'shopId', row) : ''}
           ${kind === 'mapEntry' ? reference('出发路线', 'mapId', row) + input('入口名称（可选）', 'mapEntryLabel', valueAt(row, ['mapEntryLabel'])) : ''}
-          ${renderWorkingConditionField(ctx, `spotFunction:${index}`, '功能条件', valueAt(row, ['condition']), { optional: true, readOnly: Boolean(historicalReference) })}
+          ${renderConditionField(ctx, `spotFunction:${index}`, '功能条件', valueAt(row, ['condition']), { purpose:'spot.function', optional: true, readOnly: Boolean(historicalReference) })}
           ${order('function', index, rows.length)}</fieldset>`;
       }).join('')}
       ${historicalReference ? '' : '<button type="button" class="mini-action" data-spot-function-command="add">添加功能</button>'}

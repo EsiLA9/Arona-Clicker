@@ -260,6 +260,15 @@ export function renderNaviChooser<T extends NaviItem>(state: NaviChooserState<T>
 
 export function bindNaviChooser<T extends NaviItem>(panel: HTMLElement, state:NaviChooserState<T>, cancel?:()=>void){
   const {p,f,rows}=state, e=p.escape;
+  // Both ordinary references and nested condition references use the same
+  // gallery-style modal header. Embedded non-modal grids have no header.
+  const title=panel.matches('.modal-panel.nv-picker')?panel.querySelector('.modal-head .eyebrow'):null;
+  if(title&&!panel.querySelector('.modal-head .nv-mode')){
+    const mode=f.readOnly?'只读查阅':f.multiple?'允许多选':'仅限单选';
+    const hint=f.readOnly?'可查看来源与详情':f.kind==='init'?'不选时适用于全部世界线':f.required?'须选择一个唯一目标':'确认后回填当前字段';
+    title.insertAdjacentHTML('beforebegin',p.icon?.(f)??icon('item'));
+    title.insertAdjacentHTML('afterend',`<span class="nv-mode">${mode}</span><small>${hint}</small>`);
+  }
   const draft=new Set(f.values), extras=new Map<string,T>();
   const select=(row:T)=>{
     if(f.readOnly||row.disabled)return;
@@ -371,9 +380,6 @@ export function bindNaviChooser<T extends NaviItem>(panel: HTMLElement, state:Na
 
 function picker<T extends NaviItem>(state: Session<T>, query: string) {
   const {p,f,host}=state;
-  const mode=f.readOnly?'只读查阅':f.multiple?'允许多选':'仅限单选';
-  const hint=f.readOnly?'可查看来源与详情':f.kind==='init'?'不选时适用于全部世界线':f.required?'须选择一个唯一目标':'确认后回填当前字段';
-  const glyph=p.icon?.(f)??icon('item');
   let binding: ReturnType<typeof bindNaviChooser<T>>|undefined;
   const panel=p.modal.open({
     title:f.label, appearance:'editor',panelClass:'nv-picker',overlayScrollbar:true,
@@ -382,9 +388,6 @@ function picker<T extends NaviItem>(state: Session<T>, query: string) {
     body:renderNaviChooser(state,query),
     onAction:action=>{if(action==='apply')binding?.confirm();},
   });
-  const title=panel.querySelector('.modal-head .eyebrow')!;
-  title.insertAdjacentHTML('beforebegin',glyph);
-  title.insertAdjacentHTML('afterend',`<span class="nv-mode">${mode}</span><small>${hint}</small>`);
   binding=bindNaviChooser(panel,{...state,commit(values){
     const error=state.commit(values);
     if(!error)p.modal.close();

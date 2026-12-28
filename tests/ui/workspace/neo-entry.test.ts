@@ -184,3 +184,18 @@ it('keeps one pack-management selection and draft across views, retains hidden s
   click('[data-editor-workspace-action="neo"]');expect(root.querySelector(`[data-pack-id="${other!.id}"]`)?.closest('[data-pack-dropzone]')?.getAttribute('data-pack-dropzone')).toBe('disabled');
   click('[data-pack-discard]');click('[data-modal-action="discard-datapack-draft"]');expect(library.configuration().enabledIds).toContain(other!.id);
 }),40_000);
+
+it('opens and cancels the existing Choice showWhen field in the real NEO inspector without writing records',async()=>fixture(async({game,ui,root,record,click,refresh})=>{
+  const story=[...game.registry.stories.values()].find(story=>story.nodes.some(node=>node.type==='click'&&node.interaction.kind==='choice'))!;
+  expect(story).toBeDefined();
+  const node=story.nodes.find(node=>node.type==='click'&&node.interaction.kind==='choice')!;
+  await vi.waitFor(()=>{expect(ui.editor.openAuthorDeclaration(record,'stories',story.id)).toBe(true);refresh();},{timeout:5000});
+  await vi.waitFor(()=>{refresh();expect(root.querySelector(`[data-neo-node="${node.id}"]`)).not.toBeNull();},{timeout:5000});
+  click(`[data-neo-node="${node.id}"]`);
+  const opener=root.querySelector<HTMLButtonElement>('[data-neo-choice-condition]:not([data-neo-clear-condition])')!;
+  expect(opener).toBeDefined();
+  const rev=()=>game.workingCopies.get(record)!.revision;
+  const before=rev();
+  opener.click();expect(document.querySelector('[data-modal-action="apply-condition-tree"]')).not.toBeNull();
+  click('.modal-panel .modal-foot .modal-close');expect(rev()).toBe(before);
+}),30_000);

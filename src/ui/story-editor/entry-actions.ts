@@ -12,9 +12,10 @@ import { changeEntryActivation, defaultEntryActivation, type EntryActivation } f
 import { type StoryEntryDef } from '../../data-services/contracts/story-entry';
 import { emptyStoryAuthoring, validateStoryAuthoringShape } from '../../data-services/authoring/story-authoring';
 
-import { openConditionTreeDialog } from './condition-tree-dialog';
+import { openConditionDialog } from '../components/shared/conditions/dialog';
+import { entryConditionPurpose } from '../components/shared/conditions/policy';
 
-import { entryConditionField, STORY_CONDITION_TARGETS } from './condition-fields';
+import { entryConditionField } from './condition-fields';
 
 import { structuredKey, writeStructuredValue, addStoryAuthoringRow } from './authoring-model';
 
@@ -51,7 +52,7 @@ interface StoryEntryPorts{
   modal:StoryEditorHost['modal'];toast:StoryEditorHost['toast'];popovers:StoryEditorHost['popovers'];
   context():UIContext;index():AuthoringProjectIndex|undefined;projectIndex():AuthoringProjectIndex|undefined;open():boolean;writeBlocked():boolean;refresh():void;
   dialog:HTMLElement|undefined;reviewChange:WorkingDeclarationReview;
-  directory: (ctx:UIContext)=>NonNullable<Parameters<typeof openConditionTreeDialog>[3]['directory']>;
+  directory: (ctx:UIContext)=>NonNullable<Parameters<typeof openConditionDialog>[3]['directory']>;
 }
 /** Entry fields, activation, conditions, rewards and pools all write the same
  * qualified working declaration. The Story canvas only binds their controls. */
@@ -345,10 +346,10 @@ export class StoryEntryActions {
     const ctx = { ...createUIContext(this.port.game), authoringProjectIndex: this.port.index() };
     const onClose = () => { this.editorDialog = undefined; };
     const commit = (next: Record<string, unknown>, retain = false): string | undefined => {
-      if (!this.port.documents.packSource(recordId)) return '抽取池来源已卸载。';
+      if (!this.port.documents.authorViewWritable || !this.port.documents.packSource(recordId)) return '抽取池来源已卸载或已进入只读状态。';
       const current = locateWorkingPool(entry.copies, address);
       if (!this.port.open() || this.state.storageBlocked || this.state.target?.id !== entry.id || !trigger.isConnected
-        || !current || current.copy !== opened.copy || current.row.pointer !== opened.row.pointer) return '抽取池来源已变化，请重新打开。';
+        || !current || current.copy !== opened.copy || current.row.pointer !== opened.row.pointer || !this.state.entryPoolContext?.poolKeys.includes(workingPoolKey(address))) return '抽取池来源已变化，请重新打开。';
       const edits=planWorkingPoolFields(address,current.row.pointer,opened.fields,opened.inputs,next,action==='editor',retain);
       if (!edits.length) return;
       try {
@@ -358,9 +359,9 @@ export class StoryEntryActions {
       } catch (error) { return error instanceof Error ? error.message : String(error); }
     };
     if (action === 'condition') {
-      this.editorDialog = openConditionTreeDialog(this.port.modal, ctx, trigger, {
-        original: opened.fields.condition ?? { type: 'AND', conditions: [] }, label: '抽取池条件', plainRoot: true,
-        targets: STORY_CONDITION_TARGETS.filter(([target]) => target !== 'visitedStoryInChain'),
+      this.editorDialog = openConditionDialog(this.port.modal, ctx, trigger, {
+        original: opened.fields.condition, label: '抽取池条件', purpose: 'entry.pool', scope: recordId,
+        currentContext:()=>({...this.port.context(),authoringProjectIndex:this.port.index()}),
         state: this.state, directory:this.port.directory(ctx), availableInits: [], globalFlags: storyFlagNames(currentStoryFlagCatalog(ctx, this.state), 'global'),
         beforeRemove: node => this.port.popovers.dismissBeforeRootMutation(node), onClose,
         commit: condition => commit({ condition }),
@@ -497,7 +498,7 @@ export class StoryEntryActions {
     const onClose = () => { this.editorDialog = undefined; };
     const commit = (value: unknown, incomplete = false): string | undefined => {
       const current = this.port.documents.readWorkingTarget();
-      if (!this.port.open() || !trigger.isConnected || this.state.storageBlocked || !current || current.copy.recordId !== opened.copy.recordId
+      if (!this.port.documents.authorViewWritable || !this.port.open() || !trigger.isConnected || this.state.storageBlocked || !current || current.copy.recordId !== opened.copy.recordId || current.copy.revision !== opened.copy.revision
         || current.path !== opened.path || current.row.id !== opened.row.id || current.row.table !== opened.row.table
         || current.row.pointer !== opened.row.pointer || JSON.stringify(this.workingEntryOutcomeValue(current, [path[0]])) !== fingerprint) {
         return 'Entry 字段已变化，请关闭后重新打开。';
@@ -506,9 +507,9 @@ export class StoryEntryActions {
       catch (error) { return error instanceof Error ? error.message : String(error); }
     };
     if (condition && field) {
-      this.editorDialog = openConditionTreeDialog(this.port.modal, ctx, trigger, {
-        original: original ?? { type: 'AND', conditions: [] }, label: field.label, plainRoot: true,
-        targets: STORY_CONDITION_TARGETS.filter(([target]) => target !== 'visitedStoryInChain'),
+      this.editorDialog = openConditionDialog(this.port.modal, ctx, trigger, {
+        original, label: field.label, purpose: entryConditionPurpose(path)!, scope: opened.copy.recordId,
+        currentContext:()=>({...this.port.context(),authoringProjectIndex:this.port.index()}),
         state: this.state, directory:this.port.directory(ctx), availableInits: Array.isArray(opened.row.value.availableInits) ? opened.row.value.availableInits : [],
         globalFlags: storyFlagNames(currentStoryFlagCatalog(ctx, this.state), 'global'),
         beforeRemove: node => this.port.popovers.dismissBeforeRootMutation(node), onClose,
@@ -527,9 +528,9 @@ export class StoryEntryActions {
     if (opened?.kind !== 'entry' || opened.hasPending('triggerCondition') || this.state.storageBlocked) return;
     const original = opened.row.value.triggerCondition;
     const ctx = { ...this.port.context(), authoringProjectIndex: this.port.index() };
-    this.editorDialog = openConditionTreeDialog(this.port.modal, ctx, trigger, {
-      original, label: '触发条件', plainRoot: true,
-      targets: STORY_CONDITION_TARGETS.filter(([target]) => target !== 'visitedStoryInChain'),
+    this.editorDialog = openConditionDialog(this.port.modal, ctx, trigger, {
+      original, label: '触发条件', purpose: 'entry.trigger', scope: opened.copy.recordId,
+      currentContext:()=>({...this.port.context(),authoringProjectIndex:this.port.index()}),
       state: this.state, directory:this.port.directory(ctx),
       availableInits: Array.isArray(opened.row.value.availableInits) ? opened.row.value.availableInits : [],
       globalFlags: storyFlagNames(currentStoryFlagCatalog(ctx, this.state), 'global'),
@@ -537,8 +538,8 @@ export class StoryEntryActions {
       onClose: () => { this.editorDialog = undefined; },
       commit: condition => {
         const current = this.port.documents.readWorkingTarget();
-        if (!this.port.open() || !trigger.isConnected || !current || current.copy.recordId !== opened.copy.recordId
-          || current.path !== opened.path || current.row.id !== opened.row.id || current.row.table !== opened.row.table
+        if (!this.port.documents.authorViewWritable || this.state.storageBlocked || !this.port.open() || !trigger.isConnected || !current || current.copy.recordId !== opened.copy.recordId || current.copy.revision !== opened.copy.revision
+          || current.path !== opened.path || current.row.id !== opened.row.id || current.row.table !== opened.row.table || current.row.pointer !== opened.row.pointer
           || current.hasPending('triggerCondition') || JSON.stringify(current.row.value.triggerCondition) !== JSON.stringify(original)) {
           return '触发条件已变化，请关闭后重新打开。';
         }
@@ -573,12 +574,12 @@ export class StoryEntryActions {
     const original = valueAt(entry, relative);
     const originalSignature = JSON.stringify(original);
     const ctx = this.port.context();
-    this.editorDialog = openConditionTreeDialog(this.port.modal, ctx, trigger, {
+    this.editorDialog = openConditionDialog(this.port.modal, ctx, trigger, {
       original,
       label: field.label,
-      defaultTrue: field.optional,
-      targets: relative[0] === 'conditionalRewards' ? STORY_CONDITION_TARGETS
-        : STORY_CONDITION_TARGETS.filter(([target]) => target !== 'visitedStoryInChain'),
+      purpose: entryConditionPurpose(relative)!,
+      plainRoot:false,
+      currentContext:()=>this.port.context(),
       state: this.state, directory:this.port.directory(ctx),
       availableInits: entry.availableInits ?? [],
       globalFlags: storyFlagNames(currentStoryFlagCatalog(ctx, this.state), 'global'),
@@ -586,7 +587,7 @@ export class StoryEntryActions {
       beforeRemove: element => this.port.popovers.dismissBeforeRootMutation(element),
       onClose: () => { this.editorDialog = undefined; },
       commit: condition => {
-        if (!this.port.open() || this.port.writeBlocked() || this.state.target?.kind !== 'entry'
+        if (!this.port.documents.authorViewWritable || !trigger.isConnected || !this.port.open() || this.port.writeBlocked() || this.state.target?.kind !== 'entry'
           || this.state.target.id !== target.id || currentAuthoringDraft(this.state) !== draft) {
           return '条件所属 Entry 已变化，请关闭后重新打开。';
         }

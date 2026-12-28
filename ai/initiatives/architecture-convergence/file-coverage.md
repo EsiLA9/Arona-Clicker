@@ -833,10 +833,10 @@
 | `src/ui/story-editor/card-gradient-dialog.ts` | 0920 | 保留 | 无 | `src/ui/story-editor/card-gradient-dialog.ts` |
 | `src/ui/story-editor/catalog-dialog.ts` | 0920 | 修改 | G3, G6 | `src/ui/story-editor/catalog-dialog.ts` |
 | `src/ui/story-editor/condition-fields.ts` | 0923 | 保留 | 无 | `src/ui/story-editor/condition-fields.ts` |
-| `src/ui/story-editor/condition-leaf-editors.ts` | 0923 | 保留 | 无 | `src/ui/story-editor/condition-leaf-editors.ts` |
-| `src/ui/story-editor/condition-reference-navi.ts` | 0921 | 保留 | 无 | `src/ui/story-editor/condition-reference-navi.ts` |
-| `src/ui/story-editor/condition-tree-dialog.ts` | 0920 | 保留 | 无 | `src/ui/story-editor/condition-tree-dialog.ts` |
-| `src/ui/story-editor/condition-tree-model.ts` | 0923 | 保留 | 无 | `src/ui/story-editor/condition-tree-model.ts` |
+| `b6c1c13c:src/ui/story-editor/condition-leaf-editors.ts` | 0923 | 1056 清退 | 共享条件 | `src/ui/components/shared/conditions/tools.ts` |
+| `b6c1c13c:src/ui/story-editor/condition-reference-navi.ts` | 0921 | 1056 清退 | 共享条件 | `src/ui/components/shared/conditions/reference.ts` |
+| `b6c1c13c:src/ui/story-editor/condition-tree-dialog.ts` | 0920 | 1056 清退 | 共享条件 | `src/ui/components/shared/conditions/dialog.ts` |
+| `b6c1c13c:src/ui/story-editor/condition-tree-model.ts` | 0923 | 1056 清退 | 共享条件 | `src/ui/components/shared/conditions/model.ts` |
 | `src/ui/story-editor/controller.ts` | 0919 | 拆分/保留原位 | G2, G3, G4, G6, G8 | `src/ui/story-editor/author-story-analysis-session.ts`；`src/ui/story-editor/binding-contracts.ts`；`src/ui/story-editor/binding-document.ts`；`src/ui/story-editor/binding-inspector.ts`；`src/ui/story-editor/binding-node-interactions.ts`；`src/ui/story-editor/binding-preview-reference.ts`；`src/ui/story-editor/controller.ts`；`src/ui/story-editor/directory-mount.ts`；`src/ui/story-editor/directory-reference-projection.ts`；`src/ui/story-editor/flag-inspector.ts`；`src/ui/story-editor/preview-session.ts`；`src/ui/story-editor/property-inspector.ts`；`src/ui/story-editor/region-binding.ts`；`src/ui/story-editor/source-session.ts`；`src/ui/story-editor/working-document-save-session.ts`；`src/ui/story-editor/working-node-commands.ts` |
 | `src/ui/story-editor/directory-instance.ts` | 0921 | 保留 | 无 | `src/ui/story-editor/directory-instance.ts` |
 | `src/ui/story-editor/directory-management-state.ts` | 0921 | 保留 | 无 | `src/ui/story-editor/directory-management-state.ts` |
@@ -2192,10 +2192,10 @@
 | `src/ui/story-editor/card-gradient-dialog.ts` | 0920 | 保留 | 无 | `src/ui/story-editor/card-gradient-dialog.ts` |
 | `src/ui/story-editor/catalog-dialog.ts` | 0920 | 修改 | G3, G6 | `src/ui/story-editor/catalog-dialog.ts` |
 | `src/ui/story-editor/condition-fields.ts` | 0923 | 保留 | 无 | `src/ui/story-editor/condition-fields.ts` |
-| `src/ui/story-editor/condition-leaf-editors.ts` | 0923 | 保留 | 无 | `src/ui/story-editor/condition-leaf-editors.ts` |
-| `src/ui/story-editor/condition-reference-navi.ts` | 0921 | 保留 | 无 | `src/ui/story-editor/condition-reference-navi.ts` |
-| `src/ui/story-editor/condition-tree-dialog.ts` | 0920 | 保留 | 无 | `src/ui/story-editor/condition-tree-dialog.ts` |
-| `src/ui/story-editor/condition-tree-model.ts` | 0923 | 保留 | 无 | `src/ui/story-editor/condition-tree-model.ts` |
+| `b6c1c13c:src/ui/story-editor/condition-leaf-editors.ts` | 0923 | 1056 清退 | 共享条件 | `src/ui/components/shared/conditions/tools.ts` |
+| `b6c1c13c:src/ui/story-editor/condition-reference-navi.ts` | 0921 | 1056 清退 | 共享条件 | `src/ui/components/shared/conditions/reference.ts` |
+| `b6c1c13c:src/ui/story-editor/condition-tree-dialog.ts` | 0920 | 1056 清退 | 共享条件 | `src/ui/components/shared/conditions/dialog.ts` |
+| `b6c1c13c:src/ui/story-editor/condition-tree-model.ts` | 0923 | 1056 清退 | 共享条件 | `src/ui/components/shared/conditions/model.ts` |
 | `src/ui/story-editor/controller.ts` | 0919 | 修改 | G2, G3, G4, G6, G8 | `src/ui/story-editor/controller.ts` |
 | `src/ui/story-editor/directory-catalog-session.ts` | 0958 | 拆分/迁入 | G8 | `src/ui/story-editor/directory-management.ts` |
 | `src/ui/story-editor/directory-design-draft.ts` | 0958 | 拆分/迁入 | G8 | `src/ui/story-editor/directory-management.ts` |

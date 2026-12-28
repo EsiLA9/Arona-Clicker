@@ -1,3 +1,4 @@
+import type { UIContext } from '../runtime/context';
 import type { RuntimeWorkingCopyPort } from '../../arona-clicker/runtime/runtime-ui-host';
 import { type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { workingDefinitionFiles,workingEntityFiles } from '../../data-services/datapack/working-definitions';
@@ -29,6 +30,33 @@ export function worldWorkingFields(session: WorldBrowserSession, copies?: Runtim
     return { copy, table, path, value, pointer, defaults, children, hasPending };
   } catch { /* Invalid file text can be corrected in the file editor. */ }
   return undefined;
+}
+
+/** A condition's suggestions come from the current author source, not the
+ * player's temporary flags or the world the player happens to be visiting. */
+export function worldConditionContext(ctx:UIContext,working:{table:string;value:Record<string,unknown>;copy?:PackWorkingCopy}){
+  const owner=working.copy?.recordId;
+  const index=ctx.authoringProjectIndex;
+  let initId:unknown=working.table==='inits'?working.value.id:working.value.initId;
+  if(working.table==='spots'&&typeof working.value.areaId==='string'){
+    const areaId=working.value.areaId;
+    const resolution=owner?index?.resolveReference(owner,['areas'],areaId):undefined;
+    if(resolution?.kind==='unique')initId=valueAt(resolution.row.declaration.record.value,['initId']);
+    else if(!index?.candidates('areas',areaId).length&&!index?.coverage.projects.some(project=>project.modName===areaId.split(':')[0]))
+      initId=ctx.game.registry.areas.get(areaId)?.initId;
+  }
+  const flags=new Set<string>();
+  const scan=(value:unknown)=>{
+    if(!value||typeof value!=='object')return;
+    if(Array.isArray(value)){for(const item of value)scan(item);return;}
+    const item=value as Record<string,unknown>;
+    const name=item.target==='flag'?item.key:item.op==='setFlag'||item.op==='removeFlag'?item.flagId??item.target:undefined;
+    if(typeof name==='string'&&name)flags.add(name);
+    for(const child of Object.values(item))scan(child);
+  };
+  if(owner)for(const row of index?.declarationsForRecord(owner)??[])scan(row.declaration.record.value);
+  scan(working.value);
+  return {availableInits:typeof initId==='string'&&initId?[initId]:[],globalFlags:[...flags].sort((a,b)=>a.localeCompare(b))};
 }
 
 export const acceptedWorldViewEdits = new WeakMap<WorldBrowserSession['state'], PackWorkingCopy>();

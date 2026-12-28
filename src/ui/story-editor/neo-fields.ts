@@ -9,6 +9,7 @@ import { storyNodeDisplay } from '../../data-services/authoring/story-content-di
 import { neoReferenceKind } from './neo-reference';
 import type { FieldRenderer, ReferenceProvider } from './neo-navi';
 import type { NaviField } from '../components/shared/navi';
+import { renderConditionField } from '../components/shared/conditions/dialog';
 
 type Page = NonNullable<StoryEditorState['nodeDesignerTab']>;
 type Field = {
@@ -219,7 +220,22 @@ export function renderNeoFields(ctx: UIContext, node: StoryDraftNode, senders: r
     ? `<button type="button" class="mini-action neo-design-reset" data-neo-reset="${page}">恢复默认${page === 'appearance' ? '外观' : '演出'}</button>` : '';
   return `<div class="neo-fields" data-neo-fields="${e(node.id)}" data-editor-key="fields:${e(node.id)}">${identity}${reference('requiresFlag', '所需 Flag', node.requiresFlag ?? '')}
     ${tabs}${rows.map(row => {
-    if (row.reference) return reference(row.key, row.label, row.value);
+    if (row.reference) {
+      const referenceMarkup=reference(row.key,row.label,row.value);
+      if (page === 'basic' && row.key.startsWith('gate:') && node.type==='click' && node.interaction.kind==='choice') {
+        const optionId=row.key.slice('gate:'.length);
+        const index=node.interaction.options.findIndex(option=>option.id===optionId);
+        const option=node.interaction.options[index];
+        if (option && node.interaction.options.filter(row=>row.id===optionId).length===1) {
+          return referenceMarkup+renderConditionField(ctx,JSON.stringify(['interaction','options',index,'showWhen']),'出现条件',option.showWhen,{
+            purpose:'story.choice',readOnly:!writable,optional:true,editAttribute:'data-choice-condition',
+            editAttrs:{'data-neo-choice-condition':optionId},clearAttribute:'data-choice-condition',
+            clearAttrs:{'data-neo-choice-condition':optionId,'data-neo-clear-condition':'true'},
+          });
+        }
+      }
+      return referenceMarkup;
+    }
     const attrs = `data-neo-field="${e(row.key)}" data-accepted="${e(row.value)}"${writable ? '' : row.options ? ' disabled' : ' readonly'}${row.required && writable ? ' required' : ''}`;
     const control = row.options ? `<select ${attrs}>${row.options.map(o =>
       `<option value="${e(o.id)}"${row.value === o.id ? ' selected' : ''}>${e(o.label)}</option>`).join('')}</select>`
@@ -280,6 +296,7 @@ export interface NeoActions {
   renameFlag(name:string,kind:'local'|'global',scope:string):void;
   lockReason?: string;
   bindDocument?: (root: HTMLElement) => () => void;
+  condition?(trigger:HTMLButtonElement):void;
   write(id: string, key: string, value: string, reference?: NaviField): StoryDraftNode | undefined;
 }
 
@@ -292,6 +309,8 @@ export function bindNeoFields(root: HTMLElement, actions: NeoActions, preview: (
     const target = event.target;
     if (!(target instanceof Element)) return;
     if (target.closest('.neo-composer')) return;
+    const condition=target.closest<HTMLButtonElement>('[data-neo-choice-condition],[data-nc-readonly]');
+    if(condition){actions.condition?.(condition);return;}
     const navigation=target.closest<HTMLElement>('[data-neo-navigation]');
     if(navigation){try{actions.navigate(JSON.parse(navigation.dataset.neoNavigation!));}catch{} return;}
     const cast = target.closest<HTMLElement>('[data-neo-cast]');

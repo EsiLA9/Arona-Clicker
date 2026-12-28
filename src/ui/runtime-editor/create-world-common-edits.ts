@@ -3,13 +3,12 @@ import { encodeTagList,validateTagList } from '../../data-services/authoring/con
 import { workingDefinitionFiles } from '../../data-services/datapack/working-definitions';
 import { isWorldCondition } from '../../data-services/registry/world-reveal-validation';
 import type { UIContext } from '../runtime/context';
-import { STORY_CONDITION_TARGETS } from '../story-editor/condition-fields';
 import { setValueAt } from '../story-editor/structured-value';
 import { areaNeighbors,worldAreaChoices } from './working-area';
 import { invalidSpotPayment } from './working-spot-payments';
 import { validWorkingReveals,worldRevealTargets } from './working-world-reveal';
 import { type WorldEntityRef } from './world-browser-provider';
-import { worldDefaultIds,worldFieldValue,worldTables,worldTagInputs,worldWorkingLists } from "./world-edit-model";
+import { worldConditionContext,worldDefaultIds,worldFieldValue,worldTables,worldTagInputs,worldWorkingLists } from "./world-edit-model";
 import type { OpenWorldCondition,OpenWorldList,WorldEditAccess } from "./world-edit-ports";
 
 export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, targetKind: () => WorldEntityRef['kind'] | undefined, openCondition?: OpenWorldCondition, openList?: OpenWorldList) {
@@ -61,8 +60,8 @@ export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, 
     const original = opened.value.enterCondition;
     const commit = (condition: unknown): string | undefined => {
       const current = workingFields();
-      if (signal.aborted || !button.isConnected || !current || current.copy.recordId !== opened.copy.recordId
-        || current.path !== opened.path || current.value.id !== opened.value.id || current.hasPending('enterCondition')
+      if (signal.aborted || !button.isConnected || !current || current.copy.recordId !== opened.copy.recordId || current.copy.revision !== opened.copy.revision
+        || current.path !== opened.path || current.pointer !== opened.pointer || current.value.id !== opened.value.id || current.hasPending('enterCondition')
         || JSON.stringify(current.value.enterCondition) !== JSON.stringify(original)) {
         return '进入条件已变化，请关闭后重新打开。';
       }
@@ -78,10 +77,8 @@ export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, 
       if (error) report(error);
       return;
     }
-    openCondition?.(button, { original: original ?? { type: 'AND', conditions: [] }, label: '进入条件', plainRoot: true,
-      targets: [...STORY_CONDITION_TARGETS, ['hasAreaMap', '已收录区域地图']],
-      availableInits: typeof opened.value.initId === 'string' ? [opened.value.initId] : [],
-      globalFlags: [], beforeRemove: () => {}, onClose: () => {}, commit });
+    openCondition?.(button, { original, label: '进入条件', purpose: 'area.enter',
+      ...worldConditionContext(ctx,opened), beforeRemove: () => {}, onClose: () => {}, commit });
   };
   const editWorkingList = (button: HTMLButtonElement) => {
     const opened = workingFields();
@@ -125,7 +122,7 @@ export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, 
     const index = Number(control.closest<HTMLElement>('[data-world-reveal-row]')?.dataset.worldRevealRow);
     const commit = (incomplete = false): string | undefined => {
       const current = workingFields();
-      if (signal.aborted || !control.isConnected || !current || current.copy.recordId !== opened.copy.recordId
+      if (signal.aborted || !control.isConnected || !current || current.copy.recordId !== opened.copy.recordId || current.copy.revision !== opened.copy.revision
         || current.path !== opened.path || current.pointer !== opened.pointer || current.value.id !== opened.value.id
         || JSON.stringify(worldFieldValue(current, field)) !== JSON.stringify(original)) return '揭示规则已变化，请重新打开。';
       const { copy, table, path, pointer, value } = current;
@@ -144,9 +141,8 @@ export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, 
     else if (control.hasAttribute('data-working-condition')) {
       if (!rows[index] || typeof rows[index] !== 'object') return;
       openCondition?.(control as HTMLButtonElement, {
-        original: rows[index].condition ?? { type: 'AND', conditions: [] }, label: '揭示条件', plainRoot: true,
-        targets: [...STORY_CONDITION_TARGETS, ['hasAreaMap', '已收录区域地图']],
-        availableInits: opened.table === 'inits' ? [opened.value.id] : [], globalFlags: [],
+        original: rows[index].condition, label: '揭示条件', purpose: opened.table === 'inits' ? 'world.reveal' : 'spot.reveal',
+        ...worldConditionContext(ctx,opened),
         beforeRemove: () => {}, onClose: () => {}, commit: mutateCondition,
         commitIncomplete: condition => mutateCondition(condition, true),
       });

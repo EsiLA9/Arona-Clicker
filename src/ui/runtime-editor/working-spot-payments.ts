@@ -1,7 +1,7 @@
 import { isWorldCondition } from '../../data-services/registry/world-reveal-validation';
 import { validateEffectList } from '../../data-services/authoring/content-policy-dsl';
 import type { UIContext } from '../runtime/context';
-import { renderWorkingConditionField } from '../story-editor/condition-tree-dialog';
+import { renderConditionField } from '../components/shared/conditions/dialog';
 import { type ValuePath, valueAt } from '../story-editor/structured-value';
 import { renderWorkingListButton } from '../workspace/working-list-controls';
 
@@ -61,7 +61,7 @@ export function invalidSpotPayment(field: SpotPaymentField, value: unknown, maxL
   }
 }
 
-export function renderWorkingSpotPayments(ctx: UIContext, purchaseOptions: unknown, levelUpgrades: unknown, maxLevel: unknown, pending: boolean): string {
+export function renderWorkingSpotPayments(ctx: UIContext, purchaseOptions: unknown, levelUpgrades: unknown, maxLevel: unknown, pending: boolean, readOnly=false): string {
   const e = ctx.escapeHtml;
   const attrs = (path: ValuePath) => `data-spot-path="${e(JSON.stringify(path))}"`;
   const actions = (path: ValuePath, index: number, count: number) =>
@@ -69,7 +69,7 @@ export function renderWorkingSpotPayments(ctx: UIContext, purchaseOptions: unkno
       <button type="button" class="mini-action" data-spot-command="down" ${attrs(path)}${index + 1 < count ? '' : ' disabled'}>下移</button>
       <button type="button" class="mini-action" data-spot-command="remove" ${attrs(path)}>移除</button></div>`;
   const condition = (path: ValuePath, value: unknown) =>
-    renderWorkingConditionField(ctx, `spotRule:${JSON.stringify([...path, 'condition'])}`, '生效条件', valueAt(value, ['condition']), { optional: true });
+    renderConditionField(ctx, `spotRule:${JSON.stringify([...path, 'condition'])}`, '生效条件', valueAt(value, ['condition']), { purpose:path[0]==='purchaseOptions'?'spot.purchase':'spot.upgrade', optional: true, readOnly });
   const input = (path: ValuePath, text: string, value: unknown, numeric = false) =>
     `<label>${text}<input data-spot-field ${attrs(path)} value="${e(String(value ?? ''))}"${numeric ? ' inputmode="numeric"' : ''}></label>`;
   const payments = (path: ValuePath, options: unknown) => {

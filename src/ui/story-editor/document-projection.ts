@@ -3,6 +3,7 @@ import { describeStoryExplorerTree, sidebarInitIds } from './sidebar-tree';
 import { unfilteredExplorerState } from '../workspace/editor-explorer-service';
 import { referenceDirectory, storyNaviProvider } from './neo-navi';
 import type { NeoActions } from './neo-fields';
+import { openReadonlyCondition } from '../components/shared/conditions/dialog';
 import { editorLayout } from '../workspace/editor-workspace';
 
 
@@ -51,7 +52,7 @@ interface StoryProjectionPorts{
   navigation:StoryEditorHost['workbench']['navigation'];
   explorer:StoryEditorHost['workbench']['explorer'];explorerState:ReturnType<typeof createStoryExplorerState>;
   parkInput():void;bindCurrent(root:HTMLElement,canWrite:()=>boolean):()=>void;bindHistorical(root:HTMLElement,view:AuthorFileView,state:StoryEditorState,document?:StoryDraft['document']):()=>void;
-  neoActions(): Pick<NeoActions, 'write' | 'naviModal' | 'entryReference' | 'writable' | 'nodeType' | 'sendText' | 'editCast' | 'renameNode' | 'rowAction' | 'move' | 'navigate' | 'renameFlag'>;
+  neoActions(): Pick<NeoActions, 'write' | 'naviModal' | 'entryReference' | 'condition' | 'writable' | 'nodeType' | 'sendText' | 'editCast' | 'renameNode' | 'rowAction' | 'move' | 'navigate' | 'renameFlag'>;
   entryTab(state:StoryEditorState,tab:NonNullable<StoryEditorState['entryEditorTab']>):void;
   inspectorBack():void;refreshInspector(id:string|null):void;refresh():void;refreshFile():void;renderDirectory():void;storySearchScope():string;
 }
@@ -191,6 +192,7 @@ export class StoryDocumentProjection{
         : rendered.readOnlyReason ?? '当前来源不可写。';
       const actions:NeoActions = {
         writable, lockReason,
+        condition:trigger=>{if(!visit()||!this.port.open()||!trigger.isConnected)return;if(trigger.hasAttribute('data-nc-readonly')&&commands.naviModal)openReadonlyCondition(commands.naviModal,ctx,trigger,{state:rendered,scope:sourceCopy?.copy.recordId,directory:this.naviDirectory(ctx)});else if(writable&&guard())commands.condition?.(trigger);},
         navi: commands.naviModal && storyNaviProvider(()=>({...ctx,authoringProjectIndex:this.authoringProjectIndex}),rendered,{
           modal:commands.naviModal,
           directory:this.naviDirectory(ctx),

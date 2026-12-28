@@ -108,12 +108,10 @@
 .nv-picker .nv-grid [data-message] { color:var(--nv-muted); padding:0; }
 
 
-.nv-picker .condition-reference-page:not([hidden]) {display:flex;flex:1;min-height:0;}
 .nv-picker .nv-grid > div {min-height:0;}
 .nv-picker .nv-grid > div > .overlay-scrollbar {flex:1;min-height:0;}
 .nv-picker .nv-tree { --directory-ink:var(--nv-ink); }
 
-.modal-panel.story-condition-dialog.nv-picker {height:88vh;width:min(94vw,1540px);max-width:96vw;max-height:94vh;}
 .runtime-story-reference-dialog.nv-picker > .runtime-subdialog-body {display:flex;flex:1;min-height:0;padding:0;}
 
 .nv .line [data-nv-pick] { width:auto; flex:none; padding:0 11px; border:1px solid #b6c9d9; background:var(--panel); font:inherit; color:var(--ink-on-panel); }

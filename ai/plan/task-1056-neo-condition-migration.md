@@ -37,4 +37,11 @@
 
 ## 施工记录
 
-待施工。
+已接线，等待负责人验收（本机单工作树）。实际迁移如下：
+
+- Entry：`entry-actions.editWorkingEntryTrigger` 与 gates 的完整树预览；各 `workingEntryCondition` 路径按 `entryConditionPurpose` 取得 reward/reveal/reaction/unblock；抽取池条件沿 `locateWorkingPool` 与 `planWorkingPoolFields`，支持显式保留未完成稿和移除字段。旧草稿路径保留原根模式。
+- Choice：经典属性检查器与 NEO 右栏同走 `editChoiceCondition`，只处理 `showWhen`，未改变 `requiresFlag`、中流、选项顺序或运行逻辑。按选项 ID 与工作副本身份/修订/原值校验；删字段走 removeProperty。NEO 查看与写入分开。
+- World（Init 揭示）、Area（进入、揭示）、Spot（揭示、功能、购买、升级）由 create-world-{common,area,spot}-edits 交字段值与用途到 openConditionDialog，写回仍走 world-browser-bindings 的授权检查和 editWorkingDefinitions，不再由调用方拼 targets。Spot 的 Init 优先解析作者来源下所属 Area；标记建议来自当前声明来源的全局标记使用，缺信息只影响建议，不自动扩权。
+- 历史 NEO Entry/Choice 及 World 只读条件以原值调用 openReadonlyCondition；不安装历史写入监听。提交重检来源、修订、字段与列表指纹；当前来源重新查询引用。无改动、取消及子层返回不写宿主。
+- 废弃 NEO 条件窗和专用条件目标集合后，普通 Story/Entry 引用适配仍由 reference-navi-rows 提供共享 Navi 候选。独立 RuntimeDatapackEditor 的 collection-actions -> openConditionItemDialog -> dsl-editors/condition-target-editors 属于旧工具自身入口，UIController 仍有 runtimeEditor host 和 bindRuntimeDatapackEditorActions；本项不联动移除旧工具本身。保留 condition-fields 中纯 Entry 字段标签映射。
+- 2026-12-28 本机定向回归：`npm test -- tests/ui/workspace/neo-entry.test.ts tests/ui/workspace/neo-story.test.ts tests/engineering-modularization/r1-regressions-entry-pool.test.ts tests/engineering-modularization/r1-regressions-story-forms.test.ts tests/engineering-modularization/r1-regressions-world-forms.test.ts`，5 文件/20 用例通过。包含实际工作稿 Area/Entry 同树、作者独有引用、池提交、Choice 半成品再打开、World 揭示切换与清除。后续补充 NEO Choice 直接打开/取消、World 来源建议及历史查看接线；再次运行 `npm test -- tests/ui/workspace/neo-entry.test.ts`，1 文件/4 用例通过。World 来源及历史查看仍须 1057 独立实操复核。真实浏览器与视觉对照由 1057 负责；未代填人工验收。

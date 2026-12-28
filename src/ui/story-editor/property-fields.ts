@@ -11,6 +11,7 @@ import { choiceOptionFlagBindings, currentDraft } from './model';
 import { renderStructuredValue, VALUE_PRESETS } from './structured-value';
 import type { UIContext } from '../runtime/context';
 import { renderTabs } from '../components/shared/tabs';
+import { renderConditionField } from '../components/shared/conditions/dialog';
 import type { StoryDraft, StoryDraftNode, StoryEditorState } from './model';
 import { localFlagInput } from './flag-fields';
 import { literalKindAt, propertyKey, readStoryNodeBody, rowIdAt, storyNodeBodyPath } from './property-model';
@@ -503,8 +504,7 @@ function choiceOption(ctx:UIContext,state:StoryEditorState,path:Path,opt:Obj|nul
     ? legacyChoiceField(ctx,state,'出现条件结构无效',showWhenPath,showWhen)
     : showWhenRecord ? `<div class="story-editor-compact-property" data-editor-key="choice-condition">
       <label class="story-editor-toggle"><input type="checkbox" data-story-optional-path="${esc(ctx,pathText(showWhenPath))}" checked${disabled(state)}>出现条件</label>
-      <small class="editor-author-hint">${showWhenRecord.type === 'AND' ? '全部满足' : showWhenRecord.type === 'OR' ? '任一满足' : '待填写组内关系'} · ${array(showWhenRecord.conditions).length} 项</small>
-      <button type="button" class="mini-action" data-choice-condition="${esc(ctx,pathText(showWhenPath))}" data-choice-condition-row="${esc(ctx,rowIdAt(draft,nodeId,listPath,index))}"${disabled(state)}>编辑</button>
+      ${renderConditionField(ctx,pathText(showWhenPath),'出现条件',showWhen,{purpose:'story.choice',optional:false,readOnly:Boolean(disabled(state)),editAttribute:'data-choice-condition',editAttrs:{'data-choice-condition-row':rowIdAt(draft,nodeId,listPath,index)??''}})}
     </div>` : showWhenCreate);
   if(opt&&hasOwn(opt,'result')) out.push(legacyChoiceField(ctx,state,'旧 Choice result（不再执行）',[...path,'result'],opt.result));
   const requiredFlag=val(opt,'requiresFlag');

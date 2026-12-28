@@ -705,8 +705,10 @@ export function createNeoEntryColumns(ctx: UIContext, state: StoryEditorState, w
         const releaseTabs = center ? tabs?.bind(root, tab => actions.entryTab?.(tab)) : undefined;
         const releaseNavi=center && actions.navi ? bindNavi(root, actions.navi) : undefined;
         const releaseDocument=center?actions.bindDocument?.(root):undefined;
+        const conditionView=(event:Event)=>{const trigger=event.target instanceof Element?event.target.closest<HTMLButtonElement>('[data-nc-readonly]'):null;if(trigger)actions.condition?.(trigger);};
+        if(center&&!actions.writable)root.addEventListener('click',conditionView);
         const release=!center?bindNeoFields(root,actions,()=> ''):undefined;
-        return ()=>{releaseNavi?.();releaseTabs?.();releaseDocument?.();release?.();scrollbars.dispose();};
+        return ()=>{root.removeEventListener('click',conditionView);releaseNavi?.();releaseTabs?.();releaseDocument?.();release?.();scrollbars.dispose();};
       }
     };
   });

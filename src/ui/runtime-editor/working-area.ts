@@ -2,7 +2,7 @@ import { workingDefinitionFiles, type WorkingDefinitionChange } from '../../data
 import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { isWorldCondition } from '../../data-services/registry/world-reveal-validation';
 import type { UIContext } from '../runtime/context';
-import { renderWorkingConditionField } from '../story-editor/condition-tree-dialog';
+import { renderConditionField } from '../components/shared/conditions/dialog';
 import { isWorkingReferenceNamespace, storyReferenceOptions, type StoryReferenceKind } from '../story-editor/property-options';
 import { valueAt } from '../story-editor/structured-value';
 
@@ -55,7 +55,7 @@ export function renderAreaTopology(ctx: UIContext, area: Record<string, unknown>
     <p role="status" data-area-edge-status></p></fieldset>`;
 }
 
-export function renderAreaInformation(ctx: UIContext, reveal: unknown, onVisit: unknown, pending: boolean): string {
+export function renderAreaInformation(ctx: UIContext, reveal: unknown, onVisit: unknown, pending: boolean, readOnly=false): string {
   const visit = Array.isArray(onVisit) ? onVisit : ['existence', 'name'];
   return `<fieldset data-editor-key="ias-area-information"><legend>区域信息与访问揭示</legend>
     ${pending ? '<p role="status">揭示规则有待修正的输入。</p>' : ''}
@@ -66,7 +66,7 @@ export function renderAreaInformation(ctx: UIContext, reveal: unknown, onVisit: 
         <label>${label}<select data-area-reveal-mode>
           <option value="">默认</option><option value="explicit"${mode === 'explicit' ? ' selected' : ''}>明确授予</option>
           <option value="condition"${mode === 'condition' ? ' selected' : ''}>条件</option></select></label>
-        ${mode === 'condition' ? renderWorkingConditionField(ctx, `areaReveal:${key}`, '揭示条件', valueAt(rule, ['condition']), {}) : ''}
+        ${mode === 'condition' ? renderConditionField(ctx, `areaReveal:${key}`, '揭示条件', valueAt(rule, ['condition']), { purpose:'area.reveal', readOnly }) : ''}
         <label><input type="checkbox" data-area-visit-key="${key}"${visit.includes(key) ? ' checked' : ''}>访问时揭示${label}</label>
       </div>`;
     }).join('')}

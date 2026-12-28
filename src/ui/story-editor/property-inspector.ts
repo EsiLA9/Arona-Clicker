@@ -8,8 +8,7 @@ import { storySenders } from './view';
 import { parseLocalFlagInput } from './flag-fields';
 import { currentStoryFlagCatalog } from './flag-catalog-view';
 import { storyFlagNames } from './flag-catalog';
-import { STORY_CONDITION_TARGETS } from './condition-fields';
-import { openConditionTreeDialog } from './condition-tree-dialog';
+import { openConditionDialog } from '../components/shared/conditions/dialog';
 
 export const DISCRIMINATORS:readonly string[]=['kind','command','op','entryType','mode','valueKind','type','entityKind'];
 /** Source owner retains transaction/lease and draft commit; inspector specifies only the actual mutation. */
@@ -196,16 +195,17 @@ export class StoryPropertyInspector{
     if(draft&&node)apply(draft,node);
   }
 }
-interface WorkingChoiceIdentity{recordId:string;path:string;rowId:string}
+interface WorkingChoiceIdentity{recordId:string;path:string;rowId:string;revision:number}
 interface ChoiceConditionHost extends WorkingNodePort{
   readonly state:StoryEditorState;
   modal:ModalManager;
   context():UIContext;
   writeBlocked():boolean;
+  canWrite?():boolean;
   isOpen():boolean;
   selection(trigger:HTMLElement):{working?:WorkingChoiceIdentity;fileNode?:StoryDraftNode};
   currentWorking():WorkingChoiceIdentity|undefined;
-  directory?:(ctx:UIContext)=>NonNullable<Parameters<typeof openConditionTreeDialog>[3]['directory']>;
+  directory?:(ctx:UIContext)=>NonNullable<Parameters<typeof openConditionDialog>[3]['directory']>;
   refresh():void;
   beforeRemove(element:HTMLElement):void;
   onClose():void;
@@ -220,7 +220,9 @@ export function editChoiceCondition(host:ChoiceConditionHost,trigger:HTMLButtonE
     if (!draft || node?.type !== 'click' || node.interaction.kind !== 'choice' || !path || host.writeBlocked() && !fileNode) return;
     const listPath = ['interaction', 'options'];
     const rowId = trigger.dataset.choiceConditionRow;
-    const optionId = fileNode ? node.interaction.options[Number(path[2])]?.id : undefined;
+    const neoOptionId = trigger.dataset.neoChoiceCondition;
+    const optionId = neoOptionId ?? (fileNode ? node.interaction.options[Number(path[2])]?.id : undefined);
+    if(neoOptionId && node.interaction.options.filter(option=>option.id===neoOptionId).length!==1)return;
     if (fileNode && !optionId) return;
     const original = fileNode ? valueAt(fileNode, path) : readProperty(draft, node.id, path);
     const signature = JSON.stringify(original);
@@ -228,23 +230,42 @@ export function editChoiceCondition(host:ChoiceConditionHost,trigger:HTMLButtonE
     const writeWorkingChoice = (condition: unknown): string | undefined => {
       const now = host.currentWorking();
       if (!host.isOpen() || !trigger.isConnected || !now || !working || now.recordId !== working.recordId
-        || now.path !== working.path || now.rowId !== working.rowId) return '条件所属的选项已变化。';
+        || now.path !== working.path || now.rowId !== working.rowId || now.revision !== working.revision || host.canWrite?.() === false) return '条件所属的选项已变化。';
       let written = false;
       const result = host.mutateWorkingNode((owner, fresh) => {
         if (fresh.type !== 'click' || fresh.interaction.kind !== 'choice') return false;
         const matches = fresh.interaction.options.filter(option => option.id === optionId);
         if (matches.length !== 1 || JSON.stringify(matches[0].showWhen) !== signature) return false;
-        written = editProperty(owner, fresh.id, [...listPath, fresh.interaction.options.indexOf(matches[0]), 'showWhen'], condition);
+        const nextPath=[...listPath,fresh.interaction.options.indexOf(matches[0]),'showWhen'];
+        written=condition===undefined?removeProperty(owner,fresh.id,nextPath):editProperty(owner,fresh.id,nextPath,condition);
         return written;
       }, fresh => fresh.id === node.id && fresh.type === 'click');
       if (!written || result === false) return '条件已变化，请重新打开。';
       host.refresh();
     };
-    return openConditionTreeDialog(host.modal, ctx, trigger, {
+    const writeChoice = (condition:unknown):string|undefined => {
+        if (fileNode) return writeWorkingChoice(condition);
+        const current=currentNode(host.state);
+        if(!host.isOpen()||!trigger.isConnected||host.writeBlocked()||currentDraft(host.state)!==draft||current?.id!==node.id||current.type!=='click'||current.interaction.kind!=='choice')return '条件所属选项已变化。';
+        const index=current.interaction.options.findIndex((option,index)=>neoOptionId?option.id===neoOptionId:rowIdAt(draft,node.id,listPath,index)===rowId);
+        if(neoOptionId&&current.interaction.options.filter(option=>option.id===neoOptionId).length!==1)return '条件所属选项已不唯一。';
+        const nextPath=[...listPath,index,'showWhen'];
+        if(index<0||JSON.stringify(readProperty(draft,node.id,nextPath))!==signature)return '条件已变化，请重新打开。';
+        const changed=condition===undefined?removeProperty(draft,node.id,nextPath):editProperty(draft,node.id,nextPath,condition);
+        if(!changed)return '无法写入出现条件。';
+        host.state.error=null;host.refresh();
+    };
+    if(trigger.hasAttribute('data-neo-clear-condition')){
+      const error=writeChoice(undefined);
+      if(error){host.state.error=error;host.refresh();}
+      return;
+    }
+    return openConditionDialog(host.modal, ctx, trigger, {
       original,
       label: '出现条件',
-      plainRoot: true,
-      targets: STORY_CONDITION_TARGETS,
+      purpose: 'story.choice',
+      currentContext:()=>host.context(),
+      scope: working?.recordId,
       state: host.state, directory:host.directory?.(ctx),
       availableInits: draft.document.initId ? [draft.document.initId] : [],
       globalFlags: storyFlagNames(currentStoryFlagCatalog(ctx, host.state), 'global'),
@@ -255,17 +276,6 @@ export function editChoiceCondition(host:ChoiceConditionHost,trigger:HTMLButtonE
       beforeRemove: host.beforeRemove,
       onClose: host.onClose,
       commitIncomplete: fileNode ? writeWorkingChoice : undefined,
-      commit: condition => {
-        if (fileNode) return writeWorkingChoice(condition);
-        const current = currentNode(host.state);
-        if (!host.isOpen() || host.writeBlocked() || currentDraft(host.state) !== draft || current?.id !== node.id
-          || current.type !== 'click' || current.interaction.kind !== 'choice') return '条件所属的选项已变化。';
-        const index = current.interaction.options.findIndex((_, index) => rowIdAt(draft, node.id, listPath, index) === rowId);
-        const nextPath = [...listPath, index, 'showWhen'];
-        if (index < 0 || JSON.stringify(readProperty(draft, node.id, nextPath)) !== signature) return '条件已变化，请重新打开。';
-        if (!editProperty(draft, node.id, nextPath, condition)) return '无法写入出现条件。';
-        host.state.error = null;
-        host.refresh();
-      },
+      commit: writeChoice,
     });
   }

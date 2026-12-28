@@ -1,10 +1,9 @@
 import { parseEntityId } from '../../engine/core/entity-id';
 import type { UIContext } from '../runtime/context';
-import { STORY_CONDITION_TARGETS } from '../story-editor/condition-fields';
 import { setValueAt,valueAt,type ValuePath } from '../story-editor/structured-value';
 import { spotFunctionIssue,spotFunctionKind,spotReferenceOptions,switchedSpotFunction } from './working-spot-functions';
 import { invalidSpotPayment,type SpotPaymentField } from './working-spot-payments';
-import { worldFieldValue } from "./world-edit-model";
+import { worldConditionContext,worldFieldValue } from "./world-edit-model";
 import type { OpenWorldCondition,WorldEditAccess } from "./world-edit-ports";
 
 export function createWorldSpotEdits(ctx: UIContext, access: WorldEditAccess, openCondition?: OpenWorldCondition) {
@@ -22,7 +21,7 @@ export function createWorldSpotEdits(ctx: UIContext, access: WorldEditAccess, op
     const row = rows[index];
     const commit = (incomplete = false): string | undefined => {
       const current = workingFields();
-      if (signal.aborted || !control.isConnected || !current || current.copy.recordId !== opened.copy.recordId
+      if (signal.aborted || !control.isConnected || !current || current.copy.recordId !== opened.copy.recordId || current.copy.revision !== opened.copy.revision
         || current.path !== opened.path || current.pointer !== opened.pointer || current.value.id !== opened.value.id
         || JSON.stringify(worldFieldValue(current, field)) !== JSON.stringify(original)) return '设施集合已变化，请重新打开。';
       const { copy, table, path, pointer, value } = current;
@@ -59,8 +58,7 @@ export function createWorldSpotEdits(ctx: UIContext, access: WorldEditAccess, op
           const error = changeCondition(undefined);
           if (error) report(error);
         } else openCondition?.(control, {
-          original: definition.condition ?? { type: 'AND', conditions: [] }, label: '功能条件', plainRoot: true,
-          targets: [...STORY_CONDITION_TARGETS, ['hasAreaMap', '已收录区域地图']], availableInits: [], globalFlags: [],
+          original: definition.condition, label: '功能条件', purpose: 'spot.function', ...worldConditionContext(ctx,opened),
           beforeRemove: () => {}, onClose: () => {}, commit: changeCondition,
           commitIncomplete: condition => changeCondition(condition, true),
         });
@@ -98,7 +96,7 @@ export function createWorldSpotEdits(ctx: UIContext, access: WorldEditAccess, op
     const state = { [field]: structuredClone(original ?? []) };
     const commit = (incomplete = false): string | undefined => {
       const current = workingFields();
-      if (signal.aborted || !control.isConnected || !current || current.copy.recordId !== opened.copy.recordId
+      if (signal.aborted || !control.isConnected || !current || current.copy.recordId !== opened.copy.recordId || current.copy.revision !== opened.copy.revision
         || current.path !== opened.path || current.pointer !== opened.pointer || current.value.id !== opened.value.id
         || JSON.stringify(worldFieldValue(current, field)) !== JSON.stringify(original)) return '支付或升级已变化，请重新打开。';
       try {
@@ -112,8 +110,7 @@ export function createWorldSpotEdits(ctx: UIContext, access: WorldEditAccess, op
       ? commit(incomplete) : '无法定位支付条件。';
     if (control.hasAttribute('data-working-condition')) {
       openCondition?.(control as HTMLButtonElement, {
-        original: valueAt(state, path) ?? { type: 'AND', conditions: [] }, label: '支付或升级条件', plainRoot: true,
-        targets: [...STORY_CONDITION_TARGETS, ['hasAreaMap', '已收录区域地图']], availableInits: [], globalFlags: [],
+        original: valueAt(state, path), label: '支付或升级条件', purpose: field === 'purchaseOptions' ? 'spot.purchase' : 'spot.upgrade', ...worldConditionContext(ctx,opened),
         beforeRemove: () => {}, onClose: () => {}, commit: condition, commitIncomplete: value => condition(value, true),
       });
       return;

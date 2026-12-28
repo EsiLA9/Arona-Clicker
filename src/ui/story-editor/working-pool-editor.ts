@@ -4,6 +4,7 @@ import type { PackWorkingCopies } from '../../data-services/datapack/working-cop
 import type { ModalManager } from '../interaction/modal';
 import type { UIContext } from '../runtime/context';
 import { openStoryEditorDialog } from './editor-dialog';
+import { renderConditionField } from '../components/shared/conditions/dialog';
 import { isWorkingReferenceNamespace, storyReferenceOptions } from './property-options';
 import { readStructuredInput, valueAt } from './structured-value';
 
@@ -18,6 +19,7 @@ export interface WorkingPoolView extends WorkingPoolAddress {
   linked: boolean;
   pending: boolean;
   hasCondition: boolean;
+  condition?: unknown;
   editable: boolean;
 }
 
@@ -66,7 +68,7 @@ export function workingPoolLinks(index: AuthoringProjectIndex | undefined, copie
     if (!linked && !poolKeys.includes(key)) return [];
     if (linked && !poolKeys.includes(key)) poolKeys.push(key);
     return [{ ...address, name: typeof working.fields.name === 'string' && working.fields.name || id, linked,
-      pending: Boolean(working.inputs.length), hasCondition: working.fields.condition !== undefined, editable: !storageBlocked }];
+      pending: Boolean(working.inputs.length), hasCondition: working.fields.condition !== undefined, condition: working.fields.condition, editable: !storageBlocked }];
   });
   return visible;
 }
@@ -108,8 +110,7 @@ export function renderWorkingPoolLinks(ctx: UIContext, pools: readonly WorkingPo
       <p class="editor-author-hint">${e(pool.recordId)} · ${e(pool.path)} · ${e(pool.id)}</p>
       ${pool.pending ? '<p class="editor-author-error" role="status">池有待修正的输入。</p>' : ''}
       <div class="editor-author-actions"><button type="button" class="mini-action" data-working-pool-action="editor"${pool.editable ? '' : ' disabled'}>编辑抽取池</button>
-      <button type="button" class="mini-action" data-working-pool-action="condition"${pool.editable ? '' : ' disabled'}>编辑条件</button>
-      ${pool.hasCondition ? `<button type="button" class="mini-action" data-working-pool-action="clear-condition"${pool.editable ? '' : ' disabled'}>清除条件</button>` : ''}</div>
+      </div>${renderConditionField(ctx,'condition','抽取池条件',pool.condition,{purpose:'entry.pool',optional:true,readOnly:!pool.editable,editAttribute:'data-working-pool-action',clearAttribute:'data-working-pool-clear',clearAttrs:{'data-working-pool-action':'clear-condition'}})}
     </details>`;
   }).join('');
 }

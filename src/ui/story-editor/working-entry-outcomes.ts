@@ -1,6 +1,8 @@
 import { renderWorkingListButton } from '../workspace/working-list-controls';
 import type { UIContext } from '../runtime/context';
 import { entryConditionField } from './condition-fields';
+import { renderConditionField } from '../components/shared/conditions/dialog';
+import { entryConditionPurpose } from '../components/shared/conditions/policy';
 import { renderStructuredValue, valueAt, type ValuePath } from './structured-value';
 import { storyReferenceOptions, type StoryReferenceKind } from './property-options';
 
@@ -58,9 +60,11 @@ export function renderEntryOutcomeValue(ctx: UIContext, path: ValuePath, value: 
     const lock = disabled ? ' disabled' : '';
     const ePath = e(JSON.stringify(path));
     const last = path.at(-1);
-    if (field) return `<div class="story-editor-trigger-condition" data-editor-key="entry-outcome-condition:${ePath}">
-      <span>${field.label}</span><div><button type="button" class="mini-action" data-working-entry-condition="${ePath}"${lock}>${current === undefined ? '添加条件' : '编辑条件'}</button>
-      ${field.optional && current !== undefined ? `<button type="button" class="mini-action" data-value-action="remove" data-value-scope="$working-entry" data-value-path="${ePath}"${lock}>清除条件</button>` : ''}</div></div>`;
+    if (field) return renderConditionField(ctx, JSON.stringify(path), field.label, current, {
+      purpose: entryConditionPurpose(path)!, absent: field.absent, optional: field.optional,
+      readOnly: disabled, editAttribute: 'data-working-entry-condition', clearAttribute: 'data-value-path',
+      clearAttrs: {'data-value-action':'remove', 'data-value-scope':'$working-entry'},
+    });
     if (last === 'effects') return renderWorkingListButton(ctx, `entry:${JSON.stringify(path)}`, '编辑效果', current, disabled, neo);
     if (last === 'talkletIndex') return `<label class="editor-author-property">Talklet 序号<input data-editor-key="entry-outcome:${ePath}" inputmode="decimal"
       data-value-input="number" data-value-scope="$working-entry" data-value-path="${ePath}" value="${e(String(current ?? ''))}"${lock}></label>`;

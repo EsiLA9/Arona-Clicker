@@ -1,7 +1,7 @@
 import { isWorldCondition } from '../../data-services/registry/world-reveal-validation';
 import type { UIContext } from '../runtime/context';
 import { storyReferenceOptions } from '../story-editor/property-options';
-import { renderWorkingConditionField } from '../story-editor/condition-tree-dialog';
+import { renderConditionField } from '../components/shared/conditions/dialog';
 import { valueAt } from '../story-editor/structured-value';
 
 export const worldRevealTargets = [
@@ -23,7 +23,7 @@ export function renderInitStartStory(ctx: UIContext, fieldAttributes: string, va
     ${options.map(option => `<option value="${e(option.value)}"${option.disabled ? ' disabled' : ''}${option.value === current ? ' selected' : ''}>${e(option.label)}</option>`).join('')}</select>`;
 }
 
-export function renderWorkingRevealList(ctx: UIContext, value: unknown, pending: boolean): string {
+export function renderWorkingRevealList(ctx: UIContext, value: unknown, pending: boolean, purpose: 'world.reveal' | 'spot.reveal' = 'world.reveal', readOnly=false): string {
   const e = ctx.escapeHtml;
   const rows = Array.isArray(value) ? value : [];
   return `<fieldset data-editor-key="ias-reveals"><legend>揭示规则</legend>
@@ -37,7 +37,7 @@ export function renderWorkingRevealList(ctx: UIContext, value: unknown, pending:
           ${!worldRevealTargets.some(([key]) => key === target) ? `<option selected>${e(String(target ?? '请选择'))}</option>` : ''}
           ${worldRevealTargets.map(([key, label]) => `<option value="${key}"${key === target ? ' selected' : ''}>${label}</option>`).join('')}
         </select></label>
-        ${renderWorkingConditionField(ctx, path, '揭示条件', valueAt(row, ['condition']), { optional: true })}
+        ${renderConditionField(ctx, path, '揭示条件', valueAt(row, ['condition']), { purpose, optional: true, readOnly })}
         <div><button type="button" class="mini-action" data-world-reveal-action="up"${index ? '' : ' disabled'}>上移</button>
         <button type="button" class="mini-action" data-world-reveal-action="down"${index + 1 < rows.length ? '' : ' disabled'}>下移</button>
         <button type="button" class="mini-action" data-world-reveal-action="remove">删除规则</button></div>

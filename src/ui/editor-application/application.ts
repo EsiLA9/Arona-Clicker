@@ -37,7 +37,7 @@ import type { BrowseInstance, BrowseInstanceId, BrowseInstanceTarget } from "../
 import { openPackWorkingFiles } from "../workspace/pack-working-files";
 import { openStoryEditorDialog } from "../story-editor/editor-dialog";
 import { openWorkingListDialog } from "../workspace/working-list-controls";
-import { openConditionTreeDialog } from "../story-editor/condition-tree-dialog";
+import { openConditionDialog, openReadonlyCondition } from "../components/shared/conditions/dialog";
 import type { PackCatalogReadModel } from "../../arona-clicker/contracts/index";
 import { StoryEditorController } from "../story-editor/controller";
 import { settingsPane, settingsTool, settingDocumentSeed } from "../workspace/entity-settings";
@@ -696,9 +696,12 @@ export class EditorApplication {
         world, this.platform.workbenchContentRuntime?.workingCopies,
         message => this.platform.toast.show(`工作文件保存失败：${message}`, 'error'), worldSource,
         (trigger, options) => this.platform.withStoryStyles(trigger, () => {
-          openConditionTreeDialog(this.platform.modal, { ...ctx, authoringProjectIndex: this.authoringProjectIndex() }, trigger, {
-            ...options, scope:world.state.provider.packRecordId, directory:this.storyEditor.naviDirectory(ctx), beforeRemove: target => this.platform.popovers.dismissBeforeRootMutation(target),
-          });
+          const currentContext=()=>({...ctx,authoringProjectIndex:this.authorSources.worldAuthoringSources(ctx).find(source=>source.packRecordId===world.state.provider.packRecordId)?.authoringIndex??this.authoringProjectIndex()});
+          const context=currentContext();
+          const references={scope:world.state.provider.packRecordId,directory:this.storyEditor.naviDirectory<import('../components/shared/conditions/reference').ConditionReferenceCandidate>(context)};
+          if(options)openConditionDialog(this.platform.modal,context,trigger,{
+            ...options,...references,currentContext,beforeRemove:target=>this.platform.popovers.dismissBeforeRootMutation(target),
+          });else openReadonlyCondition(this.platform.modal,context,trigger,references);
         }), (trigger, options) => this.platform.withStoryStyles(trigger, () => {
           openWorkingListDialog(this.platform.modal, { ...ctx, authoringProjectIndex: this.authoringProjectIndex() }, trigger, options);
         }), (trigger, options) => openStoryEditorDialog(this.platform.modal, options, trigger),

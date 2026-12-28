@@ -4,7 +4,7 @@ import { contentIdForDeclaration } from '../../data-services/authoring/content-i
 import { requireContentPolicy } from '../../data-services/authoring/content-policy';
 import { projectRecord } from '../../data-services/datapack/project-source';
 import type { UIContext } from '../runtime/context';
-import { renderWorkingConditionField } from '../story-editor/condition-tree-dialog';
+import { renderConditionField } from '../components/shared/conditions/dialog';
 import type { AuthorFileVersionTarget,AuthorFileView } from '../workspace/author-file-versions';
 import { authorConflictControls } from '../workspace/author-save-conflicts';
 import { renderAuthorSemanticReference } from '../workspace/author-semantic-reference';
@@ -179,7 +179,7 @@ function renderWorldDeclarationFields(ctx: UIContext, sessionId: string, working
     ? '<p role="status">工作稿已保留标签原文，请补齐每一级路径或移除未完成的标签。</p>' : '')
     : '<p role="status">标签无法读取，请在「编辑定义字段」检查标签数组。</p>';
   const nested = (markup: string) => reference && markup
-    ? `<fieldset disabled style="border:0;margin:0;padding:0;min-width:0">${markup}</fieldset>` : markup;
+    ? `<fieldset style="border:0;margin:0;padding:0;min-width:0">${markup.replace(/<(button|input|select|textarea)\b[^>]*>/g,tag=>tag.includes('data-nc-readonly=')||/\bdisabled\b/.test(tag)?tag:tag.slice(0,-1)+' disabled>')}</fieldset>` : markup;
   return runtimeEditorFieldViews(ctx, policy, working.value, { referenceOptions: !reference }).filter(view => view.key !== 'idName').map(view => {
     const retained = working.hasPending(view.key);
     const key = e(view.key);
@@ -213,18 +213,18 @@ function renderWorldDeclarationFields(ctx: UIContext, sessionId: string, working
       retained ? `<p role="status" data-editor-key="ias-error:${key}">工作稿已保留输入，请修正后返回游戏。</p>` : ''}`;
   }).join('') + renderWorldDefaults(ctx, working, reference) + nested(tagForm)
     + nested(working.table === 'spots' ? renderWorkingSpotPayments(ctx, worldFieldValue(working, 'purchaseOptions'),
-      worldFieldValue(working, 'levelUpgrades'), worldFieldValue(working, 'maxLevel'), Boolean(working.hasPending('purchaseOptions') || working.hasPending('levelUpgrades'))) : '')
+      worldFieldValue(working, 'levelUpgrades'), worldFieldValue(working, 'maxLevel'), Boolean(working.hasPending('purchaseOptions') || working.hasPending('levelUpgrades')), Boolean(reference)) : '')
     + nested((working.table === 'inits' ? worldWorkingLists(working) : []).map(list => `<p data-editor-key="ias-list:${e(JSON.stringify(list.path))}">${renderWorkingListButton(ctx, JSON.stringify(list.path),
       list.label, list.value, list.kind !== 'resource-amount' && Boolean(working.hasPending(String(list.path[0]))))}
       ${list.pending ? '<span role="status">工作稿已保留输入原文，请修正后返回游戏。</span>' : ''}</p>`).join(''))
-    + nested(working.table === 'inits' || working.table === 'spots' ? renderWorkingRevealList(ctx, worldFieldValue(working, 'revealTriggers'), Boolean(working.hasPending('revealTriggers'))) : '')
+    + nested(working.table === 'inits' || working.table === 'spots' ? renderWorkingRevealList(ctx, worldFieldValue(working, 'revealTriggers'), Boolean(working.hasPending('revealTriggers')), working.table === 'inits' ? 'world.reveal' : 'spot.reveal', Boolean(reference)) : '')
     + (working.table === 'spots' ? renderWorkingSpotFunctions(ctx, worldFieldValue(working, 'functionalities'),
       worldFieldValue(working, 'gachaPools'), Boolean(working.hasPending('functionalities')), reference) : '')
     + editingTools
     + (working.table === 'areas' ? renderAreaTopology(ctx, working.value, reference)
-      + nested(renderAreaInformation(ctx, worldFieldValue(working, 'reveal'), worldFieldValue(working, 'onVisitReveal'), Boolean(working.hasPending('reveal')))) : '')
-    + nested(working.table === 'areas' ? renderWorkingConditionField(ctx, 'enterCondition', '进入条件', working.value.enterCondition,
-      { optional: true, pending: Boolean(working.hasPending('enterCondition')) }) : '')
+      + nested(renderAreaInformation(ctx, worldFieldValue(working, 'reveal'), worldFieldValue(working, 'onVisitReveal'), Boolean(working.hasPending('reveal')), Boolean(reference))) : '')
+    + nested(working.table === 'areas' ? renderConditionField(ctx, 'enterCondition', '进入条件', working.value.enterCondition,
+      { purpose:'area.enter', optional: true, readOnly:Boolean(reference), pending: Boolean(working.hasPending('enterCondition')) }) : '')
     + `<details data-editor-key="ias-source-file"><summary>完整声明</summary><code>${e(working.path)}</code><pre>${e(JSON.stringify(working.value, null, 2))}</pre></details>`;
 }
 
@@ -290,8 +290,12 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
     createEditorWorkspaceColumn(ctx, { ...worldColumns.detail, bindingKey: `world-detail:${binding}`, hostId: 'world-detail',
       workspaceOwner: 'world-editor', themeScope: 'center.world-editor',
       content: `<section data-world-detail>${detail}${!readOnly && session.state.provider.packRecordId && copies?.isAuthorView(session.state.provider.packRecordId)
-        ? `<details><summary>处理保存冲突</summary>${authorConflictControls}</details>` : ''}</section>`, bind: copies && !readOnly ? (root, signal) =>
-
+        ? `<details><summary>处理保存冲突</summary>${authorConflictControls}</details>` : ''}</section>`, bind: readOnly ? (root,signal) => {
+          root.addEventListener('click',event=>{
+            const trigger=event.target instanceof Element?event.target.closest<HTMLButtonElement>('[data-nc-readonly]'):null;
+            if(trigger&&!signal.aborted&&root.isConnected&&root.contains(trigger))openCondition?.(trigger);
+          },{signal});
+        } : copies ? (root, signal) =>
         bindWorldEditor(ctx, session, copies, root, signal, () => renderWorldWorkingFields(ctx, session, copies),
           view, onSaveError, openCondition, openList, openAction, onCreated, openDeviceQuery) : undefined }),
     createEditorWorkspaceColumn(ctx, { ...worldColumns.review, bindingKey: `world-review:${binding}`, hostId: 'world-review',
