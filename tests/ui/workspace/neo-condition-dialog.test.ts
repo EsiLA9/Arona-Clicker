@@ -40,12 +40,48 @@ describe('shared condition modal',()=>{
     const {modal,commit,panel}=mount();
     try{
       click(panel,'[data-condition-select="1"]');
-      click(panel,'[data-condition-open-editor]');
+      click(panel,'[data-nv-pick]');
       expect(document.querySelectorAll('.modal-panel').length).toBe(2);
-      expect(document.querySelector('.neo-condition-reference .nv-grid')).not.toBeNull();
+      expect(document.querySelector('.nv-picker .nv-grid')).not.toBeNull();
       document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
       expect(document.querySelectorAll('.modal-panel').length).toBe(1);
-      expect(panel.querySelector('[data-condition-open-editor]')?.textContent).toContain('base:marked');
+      expect(panel.querySelector<HTMLInputElement>('[data-nv-input]')?.value).toContain('base:marked');
+      click(panel,'.modal-foot .modal-close');
+      expect(commit).not.toHaveBeenCalled();
+    }finally{modal.dispose();}
+  });
+  it('uses the actual quick input and type preview, then updates only the condition draft in advanced Navi',()=>{
+    const modal=new ModalManager();
+    const trigger=document.body.appendChild(document.createElement('button'));
+    const commit=vi.fn(()=>undefined);
+    const variantCtx={...ctx,game:{registry:{
+      characterVariants:new Map([
+        ['base:variant:first',{displayName:'第一角色',avatar:'pic:first'}],
+        ['base:variant:second',{displayName:'第二角色',avatar:'pic:second'}],
+      ]),
+      inits:new Map(),
+    },pics:{urlOf:(id:string)=>'https://example.test/'+id}}} as unknown as UIContext;
+    const panel=openConditionDialog(modal,variantCtx,trigger,{
+      purpose:'entry.trigger',label:'触发条件',
+      original:{type:'AND',conditions:[{target:'affectionLevel',key:'base:variant:first',comparator:'>=',value:1}]},
+      beforeRemove:()=>{},onClose:()=>{},commit,
+    });
+    try{
+      click(panel,'[data-condition-select="1"]');
+      expect(panel.querySelector('.nv-card img')?.getAttribute('src')).toContain('pic:first');
+      const input=panel.querySelector<HTMLInputElement>('[data-nv-input]')!;
+      input.focus();input.click();input.value='第二角色';input.dispatchEvent(new Event('input',{bubbles:true}));
+      expect(document.querySelector('.nv-quick')?.textContent).toContain('第二角色');
+      click(document,'.nv-quick [data-hit="0"]');
+      expect(panel.querySelector('.nv-card img')?.getAttribute('src')).toContain('pic:second');
+      expect(panel.querySelector('[data-condition-select="1"]')?.textContent).toContain('第二角色');
+      expect(commit).not.toHaveBeenCalled();
+      click(panel,'[data-nv-pick]');
+      click(document,'.nv-picker [data-nv-value="base:variant:first"]');
+      expect(document.querySelector('.nv-picker .nv-description img')?.getAttribute('src')).toContain('pic:first');
+      click(document,'.nv-picker [data-modal-action=apply]');
+      expect(panel.querySelector('.nv-card img')?.getAttribute('src')).toContain('pic:first');
+      expect(commit).not.toHaveBeenCalled();
       click(panel,'.modal-foot .modal-close');
       expect(commit).not.toHaveBeenCalled();
     }finally{modal.dispose();}

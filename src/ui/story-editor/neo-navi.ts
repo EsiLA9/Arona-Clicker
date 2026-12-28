@@ -3,8 +3,8 @@ import { currentDraft } from './model';
 import { declarationAddress } from '../../data-services/authoring/definition-catalog';
 import type { EditorExplorerTreeDescription } from '../workspace/editor-explorer-column';
 import { entityRoute } from '../workspace/entity-routes';
-import { naviIcon, renderNavi, type NaviField, type NaviProvider, type NaviItem } from '../components/shared/navi';
-import { renderStoryIdentityPreview } from '../components/story/story-identity';
+import { renderNavi, type NaviField, type NaviProvider, type NaviItem } from '../components/shared/navi';
+import { entityNaviIcon, renderEntityNaviCard } from '../components/shared/navi-entity-presentation';
 import type { StoryCardGradient } from '../../data-services/contracts/story-card-gradient';
 import type { UIContext } from '../runtime/context';
 import { currentStoryFlagCatalog } from './flag-catalog-view';
@@ -77,12 +77,6 @@ export function storyNaviProvider(context: ()=>UIContext, state: StoryEditorStat
   debug?:()=>unknown): ReferenceProvider {
   let report = '';
   const ctx=()=>storySourceContext(context(),state);
-  const icons:Record<string,string>={
-    tag:'M3 4h9l9 9-8 8-10-10z M8 8h1v1H8z',
-    init:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M2 12h20 M12 2q-9 10 0 20 9-10 0-20',
-    story:'M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5Q17 3 12 6v15',
-    character:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M4 21a8 8 0 0 1 16 0',
-  };
   function candidates(field:NaviField):ReferenceItem[] {
     const {kind,context:filter}=field, view=ctx(), rel=state.authorRelations?.relations;
     if(kind==='tag'){
@@ -139,7 +133,7 @@ export function storyNaviProvider(context: ()=>UIContext, state: StoryEditorStat
   return {...ports,context:context(),escape:context().escapeHtml,rows:candidates,
     ...(import.meta.env.DEV && debug ? {speakerReport:()=>report} : {}),
     create:(f,value)=>f.kind==='tag'&&/^[a-z0-9_-]+(?:\/[a-z0-9_-]+)*$/.test(value)?tag(value):undefined,
-    icon:f=>naviIcon(icons[f.kind==='variant'?'character':f.kind]??icons.tag),
+    icon:entityNaviIcon,
     canBrowse:item=>!!item.location&&!item.disabled,
     card:(f,item)=>{
       if(!f.preview)return;
@@ -150,14 +144,7 @@ export function storyNaviProvider(context: ()=>UIContext, state: StoryEditorStat
         const url=pic && view.game.pics.urlOf(pic);
         return `<span class="nv-visual">${url?`<img alt="" src="${e(url)}">`:''}<span>${e(item.label)}<code>${e(sender?.speaker ?? '')}</code></span></span>`;
       }
-      if(f.kind==='image'||f.kind==='variant'||f.kind==='character'){
-        const variant=f.kind==='variant'?view.game.registry.characterVariants.get(item.value)
-          :f.kind==='character'?[...view.game.registry.characterVariants.values()].find(v=>v.proto===item.value):undefined;
-        const pic=f.kind==='image'?item.value:variant?.avatar;
-        const url=pic?view.game.pics.urlOf(pic):undefined;
-        return `<span class="nv-visual">${url?`<img alt="" src="${e(url)}">`:''}<span>${e(item.label)}<code>${e(item.value)}</code></span></span>`;
-      }
-      return renderStoryIdentityPreview(view,{kind:f.kind==='story'?'story':'entry',id:item.value,title:item.label,gradient:item.gradient});
+      return renderEntityNaviCard(view,f,item);
     },
   };
 }

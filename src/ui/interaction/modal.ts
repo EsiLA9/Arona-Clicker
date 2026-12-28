@@ -270,8 +270,10 @@ export class ModalManager {
     return this.resolveOpener(view);
   }
   /** Register a separately positioned, session-bound control surface (e.g. theme layers). */
-  include(panel: HTMLElement, surface: HTMLElement): void {
-    if (this.current?.panel === panel && surface.ownerDocument === panel.ownerDocument) this.current.related.add(surface);
+  include(panel: HTMLElement, surface: HTMLElement): ()=>void {
+    const view=this.current;
+    if (view?.panel === panel && surface.ownerDocument === panel.ownerDocument) view.related.add(surface);
+    return ()=>view?.related.delete(surface);
   }
 
   /** The auxiliary surface receives Escape only while its owning presentation is active. */

@@ -206,6 +206,7 @@ interface ChoiceConditionHost extends WorkingNodePort{
   selection(trigger:HTMLElement):{working?:WorkingChoiceIdentity;fileNode?:StoryDraftNode};
   currentWorking():WorkingChoiceIdentity|undefined;
   directory?:(ctx:UIContext)=>NonNullable<Parameters<typeof openConditionDialog>[3]['directory']>;
+  browseReference?:Parameters<typeof openConditionDialog>[3]['browseReference'];
   refresh():void;
   beforeRemove(element:HTMLElement):void;
   onClose():void;
@@ -266,7 +267,7 @@ export function editChoiceCondition(host:ChoiceConditionHost,trigger:HTMLButtonE
       purpose: 'story.choice',
       currentContext:()=>host.context(),
       scope: working?.recordId,
-      state: host.state, directory:host.directory?.(ctx),
+      state: host.state, directory:host.directory?.(ctx), browseReference:host.browseReference,
       availableInits: draft.document.initId ? [draft.document.initId] : [],
       globalFlags: storyFlagNames(currentStoryFlagCatalog(ctx, host.state), 'global'),
       pendingValue: suffix => {

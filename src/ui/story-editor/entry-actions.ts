@@ -53,6 +53,7 @@ interface StoryEntryPorts{
   context():UIContext;index():AuthoringProjectIndex|undefined;projectIndex():AuthoringProjectIndex|undefined;open():boolean;writeBlocked():boolean;refresh():void;
   dialog:HTMLElement|undefined;reviewChange:WorkingDeclarationReview;
   directory: (ctx:UIContext)=>NonNullable<Parameters<typeof openConditionDialog>[3]['directory']>;
+  browseReference?:Parameters<typeof openConditionDialog>[3]['browseReference'];
 }
 /** Entry fields, activation, conditions, rewards and pools all write the same
  * qualified working declaration. The Story canvas only binds their controls. */
@@ -362,7 +363,7 @@ export class StoryEntryActions {
       this.editorDialog = openConditionDialog(this.port.modal, ctx, trigger, {
         original: opened.fields.condition, label: '抽取池条件', purpose: 'entry.pool', scope: recordId,
         currentContext:()=>({...this.port.context(),authoringProjectIndex:this.port.index()}),
-        state: this.state, directory:this.port.directory(ctx), availableInits: [], globalFlags: storyFlagNames(currentStoryFlagCatalog(ctx, this.state), 'global'),
+        state: this.state, directory:this.port.directory(ctx), browseReference:this.port.browseReference, availableInits: [], globalFlags: storyFlagNames(currentStoryFlagCatalog(ctx, this.state), 'global'),
         beforeRemove: node => this.port.popovers.dismissBeforeRootMutation(node), onClose,
         commit: condition => commit({ condition }),
         commitIncomplete: condition => commit({ condition }, true),
@@ -510,7 +511,7 @@ export class StoryEntryActions {
       this.editorDialog = openConditionDialog(this.port.modal, ctx, trigger, {
         original, label: field.label, purpose: entryConditionPurpose(path)!, scope: opened.copy.recordId,
         currentContext:()=>({...this.port.context(),authoringProjectIndex:this.port.index()}),
-        state: this.state, directory:this.port.directory(ctx), availableInits: Array.isArray(opened.row.value.availableInits) ? opened.row.value.availableInits : [],
+        state: this.state, directory:this.port.directory(ctx), browseReference:this.port.browseReference, availableInits: Array.isArray(opened.row.value.availableInits) ? opened.row.value.availableInits : [],
         globalFlags: storyFlagNames(currentStoryFlagCatalog(ctx, this.state), 'global'),
         beforeRemove: node => this.port.popovers.dismissBeforeRootMutation(node), onClose,
         commit, commitIncomplete: value => commit(value, true),
@@ -531,7 +532,7 @@ export class StoryEntryActions {
     this.editorDialog = openConditionDialog(this.port.modal, ctx, trigger, {
       original, label: '触发条件', purpose: 'entry.trigger', scope: opened.copy.recordId,
       currentContext:()=>({...this.port.context(),authoringProjectIndex:this.port.index()}),
-      state: this.state, directory:this.port.directory(ctx),
+      state: this.state, directory:this.port.directory(ctx), browseReference:this.port.browseReference,
       availableInits: Array.isArray(opened.row.value.availableInits) ? opened.row.value.availableInits : [],
       globalFlags: storyFlagNames(currentStoryFlagCatalog(ctx, this.state), 'global'),
       beforeRemove: element => this.port.popovers.dismissBeforeRootMutation(element),
@@ -580,7 +581,7 @@ export class StoryEntryActions {
       purpose: entryConditionPurpose(relative)!,
       plainRoot:false,
       currentContext:()=>this.port.context(),
-      state: this.state, directory:this.port.directory(ctx),
+      state: this.state, directory:this.port.directory(ctx), browseReference:this.port.browseReference,
       availableInits: entry.availableInits ?? [],
       globalFlags: storyFlagNames(currentStoryFlagCatalog(ctx, this.state), 'global'),
       pendingValue: suffix => draft.structuredInputs?.[structuredKey(draft, scope, [...path, ...suffix])]?.text,

@@ -1,20 +1,23 @@
 import type { UIContext } from '../../../runtime/context';
-import { bindOverlayScrollbars } from '../../../interaction/overlay-scrollbar';
-import { renderStoryIdentityPreview, type StoryIdentity } from '../../story/story-identity';
+import type { StoryCardGradient } from '../../../../data-services/contracts/story-card-gradient';
+import { entityNaviIcon, renderEntityNaviCard } from '../navi-entity-presentation';
 import type { AuthoringDeclaration } from '../../../../data-services/authoring/authoring-project-index';
-import { bindNaviChooser, naviIdentity, naviMatches, renderNaviChooser, type NaviChooserState, type NaviItem, type NaviProvider } from '../navi';
+import type { NaviField, NaviItem, NaviProvider } from '../navi';
 
 /** A declaration's identity is separate from the ID serialized to a condition. */
 export interface ConditionReferenceCandidate extends NaviItem {
   initIds: readonly string[] | null;
   scope: string;
-  storyIdentity?: StoryIdentity;
+  gradient?: StoryCardGradient;
+  avatar?: string;
 }
 
 const tables: Record<string, string> = {
   story:'stories', resource:'resourceDefinitions', spot:'spots', enhancement:'enhancements',
   area:'areas', variant:'characterVariants', areaMap:'areaMaps',
 };
+
+export const conditionReferenceTable=(kind:string):string|undefined=>tables[kind];
 
 interface ConditionDraftSource {
   target?: {recordId?:string}|null;
@@ -67,7 +70,8 @@ export function conditionReferenceRows({ctx,state,kind,preferred=[],recordId}: {
       occurrence:source?.declaration.record.occurrenceId,path:source?.declaration.record.source.path,
       scope,note:scope,branch:scope,initIds,description:typeof raw.description==='string'?raw.description:typeof raw.publicDescription==='string'?raw.publicDescription:undefined,
       preferred:initIds?.some(id=>preferred.includes(id)),disabled:!!warning,warning,
-      ...(kind==='story'?{storyIdentity:{kind:'story',id:value,title:label}}:{})};
+      ...(kind==='story'&&raw.cardGradient?{gradient:raw.cardGradient as StoryCardGradient}:{}),
+      ...(kind==='variant'&&typeof raw.avatar==='string'?{avatar:raw.avatar}:{})};
   }
   const results:ConditionReferenceCandidate[]=[];
   const ids=new Set(index?.candidates(table).map(r=>r.declaration.key).filter((id):id is string=>!!id)??[]);
@@ -104,63 +108,48 @@ export function conditionReferenceRows({ctx,state,kind,preferred=[],recordId}: {
   return results;
 }
 
-export interface ConditionReferenceChooserOptions<T extends NaviItem> {
-  context:UIContext; label:string; kind:string; scope:string; owner:string; key:string; value:string;
-  rows:()=>readonly T[]; directory?:NaviProvider<T>['directory']; filters?:NaviProvider<T>['filters'];
-  card?:NaviProvider<T>['card']; readOnly?:boolean; query?:string; initialBranch?:string; initialFilter?:string;
+export interface ConditionNaviOptions<T extends NaviItem> {
+  context:UIContext; currentContext?:()=>UIContext; modal:NaviProvider<T>['modal'];
+  rows:(field:NaviField)=>readonly T[];
+  directory?:NaviProvider<T>['directory']; filters?:NaviProvider<T>['filters'];
+  card?:NaviProvider<T>['card']; browse?:NaviProvider<T>['browse']; canBrowse?:NaviProvider<T>['canBrowse'];
+  readOnly?:boolean; initialBranch?:string; initialFilter?:string;
   preferred?:readonly string[]; allowed?:(row:T)=>boolean;
-  isCurrent:()=>boolean; select:(id:string)=>void;
+  quickSurface?:NaviProvider<T>['quickSurface']; create?:NaviProvider<T>['create'];
+  isCurrent:(field:NaviField)=>boolean; select:(field:NaviField,id:string)=>void|boolean;
 }
 
-/** Uses the complete unfiltered catalog for identity checks, then delegates the
- * soft query, directory and intent filters to the ordinary NEO Navi. */
-function catalog<T extends NaviItem>(o:ConditionReferenceChooserOptions<T>):T[]{
-  const rows=o.rows();
-  const counts=new Map<string,number>();
-  for(const row of rows)counts.set(row.value,(counts.get(row.value)??0)+1);
-  return rows.map(row=>{
-    const conflict=(counts.get(row.value)??0)>1;
-    const outOfScope=o.allowed && !o.allowed(row);
-    return {...row,disabled:!!row.disabled||conflict||!!outOfScope,
-      warning:conflict?'同 ID 多来源，无法唯一回填。':outOfScope?'不在当前条件可引用范围内。':row.warning,
-      preferred:o.preferred?.includes(row.value)||row.preferred};
-  });
-}
-function unique<T extends NaviItem>(rows:T[],id:string){
-  const hits=rows.filter(row=>row.value===id);
-  return hits.length===1&&!hits[0].disabled?hits[0]:undefined;
-}
-
-export function createConditionReferenceChooser<T extends NaviItem>(o:ConditionReferenceChooserOptions<T>){
-  const rows=catalog(o);
-  const selectionError=(values:string[])=>{
+/** The ordinary Navi owns input, suggestions, filtering, chooser and identity verification.
+ * This adapter only supplies the scope-qualified candidate catalog, preview and draft setter. */
+export function createConditionNaviProvider<T extends NaviItem>(o:ConditionNaviOptions<T>):NaviProvider<T> {
+  const rows=(field:NaviField):T[]=>{
+    const source=o.rows(field);
+    const counts=new Map<string,number>();
+    for(const row of source)counts.set(row.value,(counts.get(row.value)??0)+1);
+    return source.map(row=>{
+      const conflict=(counts.get(row.value)??0)>1;
+      const outOfScope=o.allowed&&!o.allowed(row);
+      return {...row,disabled:!!row.disabled||conflict||!!outOfScope,
+        warning:conflict?'同 ID 多来源，无法唯一回填。':outOfScope?'不在当前条件可引用范围内。':row.warning,
+        preferred:o.preferred?.includes(row.value)||row.preferred};
+    });
+  };
+  const selectionError=(field:NaviField,values:string[],catalog:T[])=>{
     if(values.length!==1)return '请先选择唯一可用的目标。';
-    if(unique(rows,values[0]))return '';
-    return rows.some(row=>row.value===values[0])?'当前目标不唯一或不可引用，请重新选择。':'当前目标不存在，请重新选择。';
+    const matches=catalog.filter(row=>row.value===values[0]);
+    if(matches.length===1&&!matches[0].disabled)return '';
+    if(!matches.length&&o.create?.(field,values[0]))return '';
+    return matches.length?'当前目标不唯一或不可引用，请重新选择。':'当前目标不存在，请重新选择。';
   };
-  let disposed=false,committed=false;
-  const state:NaviChooserState<T>={
-    f:{kind:o.kind,scope:o.scope,owner:o.owner,key:o.key,label:o.label,values:o.value?[o.value]:[],required:true,recent:false,readOnly:o.readOnly},
-    p:{context:o.context,escape:o.context.escapeHtml,rows:()=>rows,directory:o.directory,filters:o.filters,
-      save:()=>false,card:o.card??((_,row)=>{
-        const identity=(row as T & {storyIdentity?:StoryIdentity}).storyIdentity;
-        return identity?renderStoryIdentityPreview(o.context,identity):undefined;
-      })},
-    rows,matches:query=>naviMatches(rows,query),initialBranch:o.initialBranch,initialFilter:o.initialFilter,selectionError,
-    commit(values){
-      if(disposed||committed||o.readOnly||!o.isCurrent())return '编辑位置已变化，请重新打开选择。';
-      const problem=selectionError(values);if(problem)return problem;
-      const before=unique(rows,values[0]),now=unique(catalog(o),values[0]);
-      if(!before||!now||naviIdentity(before)!==naviIdentity(now))return '目标或来源已变化，请重新选择。';
-      committed=true;o.select(values[0]);return '';
-    }
-  };
-  return {
-    render:()=>renderNaviChooser(state,o.query??'',true),
-    bind(root:HTMLElement,back:()=>void){
-      const scroll=bindOverlayScrollbars(root,true);
-      const binding=bindNaviChooser(root,state,back);
-      return ()=>{if(disposed)return;disposed=true;binding.release();scroll.dispose();};
+  return {context:o.context, escape:o.context.escapeHtml, modal:o.modal,
+    rows,directory:o.directory,filters:o.filters,quickSurface:o.quickSurface,
+    defaults:()=>({branch:o.initialBranch,filter:o.initialFilter}),
+    selectionError,create:o.create,
+    icon:entityNaviIcon,card:o.card??((field,row)=>renderEntityNaviCard(o.currentContext?.()??o.context,field,row)),
+    browse:o.browse,canBrowse:o.canBrowse,
+    save(field,values){
+      if(o.readOnly||field.readOnly||!o.isCurrent(field)||selectionError(field,values,rows(field)))return false;
+      return o.select(field,values[0])!==false;
     }
   };
 }

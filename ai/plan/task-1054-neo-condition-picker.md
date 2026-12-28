@@ -45,3 +45,9 @@ src/ui/story-editor/condition-reference-navi.ts 的 conditionReferenceChoices �
 | 本地工作稿与历史声明 | 同记录按 `authoringProjectIndex.resolveReference` 决定有效声明，已索引命名空间的删除不会被运行 Registry 补回来；未索引草稿保留独立身份 | 真实 author index fixture 含同记录版本、依赖来源歧义、过期 Registry |
 
 定向回归：`npm test -- tests/ui/workspace/neo-navi.test.ts tests/ui/workspace/neo-condition-reference.test.ts`，2 文件、9 测试通过。实际条件入口与浏览器视觉联调由 1055/1057 核验，不将共享组件测试视作端到端通过。普通旧 Story/Entry 引用仍经 `story-editor/reference-navi.ts` 和 `components/shared/condition-reference-picker.ts` 使用共享 Navi；`runtime-editor/collection-actions.ts` 也仍消费其嵌入形式。不能因本专题误删；迁移只清退条件入口对该包装的依赖。
+
+### 负责人试用后的补充（2026-12-28）
+
+条件叶不再通过独立的选择对象按钮启动专用 chooser。现在直接使用正式 `renderNavi` + `bindNavi`，由 `createConditionNaviProvider` 配置候选、用途、来源和写入父草稿端口；同普通 Navi 共用名称/ID 输入、模糊快选、高级目录搜索和确认。Story/角色等类型卡片提取为 `src/ui/components/shared/navi-entity-presentation.ts`，普通引用和条件引用共用；无已有类型卡片的对象保留普通名称/ID 和详情，不造占位。来源可唯一定位时复用编辑器打开原声明；跳转不写宿主，不能解析或来源变化时拒绝跳转。Flag 键在 Navi 中保留显式输入能力，其他引用只能在合法候选中确认。旧 `createConditionReferenceChooser` 已清退。
+
+定向回归 3 文件 13/13 通过，TypeScript 类型检查通过。隔离临时作者包真实 Chrome 159 / 1440×900：从 Entry 触发条件输入“信用”，快选信用点；高级窗改青辉石；好感角色在右侧高级详情及内联展示使用同一类型卡；父层取消均 revision 0；点击信用点来源卡确实关闭原条件窗并打开资源声明，revision 仍 0。浏览器异常 0。证据在 `.test-artifacts/neo-condition-navi/`，neo.json 及实际截图；未逐类型穷举。

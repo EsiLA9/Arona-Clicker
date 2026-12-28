@@ -8,8 +8,8 @@ import { conditionPolicy, type ConditionPurpose } from './policy';
 import { createConditionSession } from './session';
 import { createConditionTree, conditionTreeLocation, type ConditionTreeNode, type ConditionTreeLeaf } from './model';
 import { conditionTool, CONDITION_COMPARATORS, describeConditionLeaf, stateRelation } from './tools';
-import { createConditionReferenceChooser, conditionReferenceRows, type ConditionReferenceCandidate } from './reference';
-import type { NaviProvider } from '../navi';
+import { createConditionNaviProvider, conditionReferenceRows, conditionReferenceTable, type ConditionReferenceCandidate } from './reference';
+import { bindNavi, naviIdentity, renderNavi, type NaviField, type NaviProvider } from '../navi';
 
 type SummaryOptions = { purpose?: ConditionPurpose; pending?: boolean; optional?: boolean; absent?: string; readOnly?: boolean };
 type FieldOptions = SummaryOptions & { full?: boolean; editAttribute?: string; clearAttribute?: string; editAttrs?: Record<string,string>; clearAttrs?: Record<string,string> };
@@ -27,6 +27,7 @@ export interface ConditionDialogOptions {
   availableInits?: readonly string[];
   globalFlags?: readonly string[];
   directory?: NaviProvider<ConditionReferenceCandidate>['directory'];
+  browseReference?: (kind:string,row:ConditionReferenceCandidate)=>boolean;
   beforeRemove: (element:HTMLElement)=>void;
   onClose: ()=>void;
   check?: ()=>string|undefined;
@@ -137,6 +138,45 @@ export function openConditionDialog(modal:ModalManager,ctx:UIContext,trigger:HTM
     return `<label data-editor-key="nc-property:${field}">${e(title)}<select data-condition-field="${field}"${disabled}>${placeholder?`<option value=""${value?'':' selected'}>${e(placeholder)}</option>`:''}${missing?`<option value="${e(value)}" selected>${e(value)}（不可用）</option>`:''}${items.map(([id,label])=>`<option value="${e(id)}"${id===value?' selected':''}>${e(label)}</option>`).join('')}</select></label>`;
   };
   const input=(field:string,label:string,value:string)=>`<label data-editor-key="nc-property:${field}">${e(label)}<input data-condition-field="${field}" value="${e(value)}"${field==='value'?' inputmode="decimal"':''}${disabled}></label>`;
+  let dead=false;
+  let panel:HTMLElement;
+  let releaseNavi=()=>{};
+  const referenceModal=new ModalManager();
+  const selectedLeaf=(f:NaviField)=> {
+    const node=session.selected;
+    return node.kind==='leaf'&&node.id===f.key&&node.target===f.context?node:undefined;
+  };
+  const canBrowse=(row:ConditionReferenceCandidate)=>Boolean(options.browseReference&&row.source&&!row.disabled&&session.selected.kind==='leaf'&&conditionReferenceTable(conditionTool(session.selected.target)?.reference??''));
+  const provider=createConditionNaviProvider<ConditionReferenceCandidate>({
+    context:ctx,currentContext:options.currentContext,modal:referenceModal,directory:options.directory,
+    rows:f=>{
+      const list=rows(f.kind);
+      const current=f.values[0];
+      // A storage flag is a literal key, not an entity ID.
+      if(f.kind==='flag'&&current&&!list.some(row=>row.value===current))list.push({value:current,label:current,scope:'存档标记键',initIds:null});
+      return list;
+    },
+    readOnly:readonly,quickSurface:surface=>modal.include(panel,surface),
+    create:(f,value)=>f.kind==='flag'&&value.trim()&&selectedLeaf(f)?{value,label:value,scope:'存档标记键',note:'使用此标记键',initIds:null}:undefined,
+    isCurrent:f=>!dead&&!!selectedLeaf(f)&&!policy.reasonFor(f.context??''),
+    select:(f,id)=>{
+      const node=selectedLeaf(f);
+      if(!node||readonly||dead)return false;
+      node.key=id;cache.delete(f.kind);showError();refreshSelectedLeaf();patch(detail,props());return true;
+    },
+    canBrowse,browse:(f,row)=>{
+      if(!selectedLeaf(f)||dead||!canBrowse(row))return;
+      const fresh=provider.rows(f).filter(candidate=>candidate.value===row.value&&!candidate.disabled);
+      if(fresh.length===1&&naviIdentity(fresh[0])===naviIdentity(row)&&options.browseReference?.(f.kind,fresh[0])){
+        // Explicit navigation leaves this local condition draft uncommitted.
+        if(panel.isConnected&&modal.owns(panel))modal.close();
+      }else{
+        const message='目标来源已变化，无法打开。';
+        const child=document.querySelector<HTMLElement>('.nv-picker [data-message]');
+        if(referenceModal.isOpen()&&child)child.textContent=message;else showError(message);
+      }
+    },
+  });
   const leafFields=(node:ConditionTreeLeaf)=>{
     const tool=conditionTool(node.target);
     const target=dropdown('target','判断内容',node.target,policy.targets,'选择条件类型');
@@ -149,14 +189,14 @@ export function openConditionDialog(modal:ModalManager,ctx:UIContext,trigger:HTM
     const categories:Record<string,string>={inits:'世界线',areas:'区域',spots:'设施',characters:'角色',enhancements:'强化',passiveStories:'被动入口',activeStories:'主动入口'};
     const tags=node.target==='tagCount'?dropdown('tag-category','收集类别',category,TAG_STAT_KINDS.map(id=>[id,categories[id]??id]),'选择类别')+input('tag-path','标签路径',tagPath):'';
     const key=tags?tags:kind
-      ?`<button type="button" class="nc-link nc-reference" data-condition-open-editor data-editor-key="nc-reference"><span>${e(node.key?nameOf(kind,node.key):'选择对象…')}<code>${e(node.key??'')}</code></span>${svgChevron}</button>`
+      ?renderNavi(provider,{kind,key:node.id,owner:options.purpose,scope:options.scope??'',label:tool?.key??'判断对象',
+        values:node.key?[node.key]:[],context:node.target,required:true,preview:true,recent:false,readOnly:readonly||!!noLongerAllowed})
       :node.target==='alwaysTrue'?'':input('key',tool?.key??'条件键',node.key??'');
-    const manualFlag=node.target==='flag'&&!readonly?input('key','标记键',node.key??''):'';
     const relation=stateRelation(node);
     const comparison=relation!==undefined&&tool?.positive&&tool.negative
       ?dropdown('relation','判断结果',relation,[['no',tool.negative],['yes',tool.positive]])
       :dropdown('comparator','比较方式',node.comparator,CONDITION_COMPARATORS,'选择比较方式')+input('value',tool?.value??'比较值',node.value);
-    return target+key+manualFlag+comparison+(tool?.hint?`<p>${e(tool.hint)}</p>`:'')+(noLongerAllowed?`<p class="nc-error">${e(noLongerAllowed)}</p>`:'');
+    return target+key+comparison+(tool?.hint?`<p>${e(tool.hint)}</p>`:'')+(noLongerAllowed?`<p class="nc-error">${e(noLongerAllowed)}</p>`:'');
   };
   const props=()=>{
     const node=session.selected;
@@ -168,16 +208,14 @@ export function openConditionDialog(modal:ModalManager,ctx:UIContext,trigger:HTM
     return `<div data-editor-key="nc-props:${e(node.id)}">${fields}${!readonly&&node!==root?`<button type="button" class="nc-danger" data-condition-remove>移除${group?'分组':'条件'}</button>`:''}</div>`;
   };
   const treeHTML=()=>markup(root,e,nameOf,{selected:session.selected.id,writable:!readonly,mode:session.mode});
-  let referenceModal:ModalManager|undefined;
   let dragging:string|undefined;
   let highlight:HTMLElement|undefined;
-  let dead=false;
-  const close=()=>{dead=true;referenceModal?.dispose();referenceModal=undefined;session.cancel();options.onClose();};
-  const panel=modal.open({appearance:'editor',overlayScrollbar:true,panelClass:'neo-condition-dialog', title:options.label, dismissable:true,returnFocus:()=>trigger,
+  const close=()=>{dead=true;releaseNavi();referenceModal.dispose();session.cancel();options.onClose();};
+  panel=modal.open({appearance:'editor',overlayScrollbar:true,panelClass:'neo-condition-dialog', title:options.label, dismissable:true,returnFocus:()=>trigger,
     body:`<div class="nc-layout">${renderOverlayViewport('nc-tree','data-nc-tree',treeHTML())}${renderOverlayViewport('nc-props','data-nc-properties',props())}</div>`,
     footer:`<span class="nc-error" role="alert" data-nc-error></span><button type="button" class="modal-close">${readonly?'关闭':'取消'}</button>${readonly?'':(options.commitIncomplete?'<button type="button" data-modal-action="save-incomplete-condition" hidden>保留未完成输入</button>':'')+'<button type="button" class="primary-button" data-modal-action="apply-condition-tree">确认条件</button>'}`,
     onClose:close,onAction:action=>{
-      if(readonly||dead||referenceModal)return;
+      if(readonly||dead||referenceModal.isOpen())return;
       if(action!=='apply-condition-tree'&&action!=='save-incomplete-condition')return;
       const result=session.confirm(action==='save-incomplete-condition');
       if(result.ok){modal.close();return;}
@@ -206,31 +244,11 @@ export function openConditionDialog(modal:ModalManager,ctx:UIContext,trigger:HTM
     const row=tree.querySelector<HTMLElement>('[aria-pressed=true]');
     const label=row?.querySelector('span');
     if(label)label.textContent=rowText(session.selected,nameOf)[1];
-    if(session.selected.target==='flag'){
-      const reference=detail.querySelector<HTMLElement>('[data-condition-open-editor] span');
-      if(reference){const code=reference.querySelector('code');if(code){code.textContent=session.selected.key??'';const first=reference.firstChild;if(first?.nodeType===Node.TEXT_NODE)first.textContent=session.selected.key||'选择对象…';}}
-    }
   };
-  const openReference=(button:HTMLElement,node:ConditionTreeLeaf)=>{
-    const kind=node.target==='flag'?'flag':conditionTool(node.target)?.reference;
-    if(!kind||referenceModal)return;
-    const target=node.target;
-    const child=new ModalManager();
-    referenceModal=child;
-    let release:(()=>void)|undefined;
-    const chooser=createConditionReferenceChooser({context:ctx,label:conditionTool(target)?.key??'引用',kind,scope:options.scope??'',owner:options.scope??options.purpose,key:node.id,value:node.key??'',rows:()=>rows(kind),directory:options.directory,preferred:options.availableInits,readOnly:readonly,isCurrent:()=>!dead&&session.selected===node&&node.target===target,select:id=>{
-      if(readonly||dead||session.selected!==node||node.target!==target)return;
-      node.key=id;cache.delete(kind);showError();refresh();child.close();
-    }});
-    const sub=child.open({appearance:'editor',panelClass:'nv-picker neo-condition-reference',title:'选择'+(conditionTool(target)?.key??'对象'),body:chooser.render(),returnFocus:()=>detail.querySelector<HTMLElement>('[data-condition-open-editor]')??button,onClose:()=>{
-      release?.();child.dispose();if(referenceModal===child)referenceModal=undefined;
-    }});
-    release=chooser.bind(sub,()=>child.close());
-  };
+  releaseNavi=bindNavi(detail,provider);
   panel.addEventListener('click',event=>{
     const button=event.target instanceof Element?event.target.closest<HTMLButtonElement>('button'):null;
-    if(!button||referenceModal)return;
-    if(button.hasAttribute('data-condition-open-editor')&&session.selected.kind==='leaf'){openReference(button,session.selected);return;}
+    if(!button||referenceModal.isOpen())return;
     const {conditionSelect,conditionToggle,conditionAdd}=button.dataset;
     if(conditionSelect!==undefined){session.select(conditionSelect);refresh(true);return;}
     if(conditionToggle!==undefined){
@@ -244,7 +262,7 @@ export function openConditionDialog(modal:ModalManager,ctx:UIContext,trigger:HTM
     showError();refresh(true);
   });
   panel.addEventListener('change',event=>{
-    if(readonly||referenceModal||!(event.target instanceof HTMLSelectElement))return;
+    if(readonly||referenceModal.isOpen()||!(event.target instanceof HTMLSelectElement))return;
     const field=event.target.dataset.conditionField,value=event.target.value,node=session.selected;
     if(field==='mode'&&node===root&&(value==='OR'||value==='true'))session.mode=value;
     else if(field==='operator'&&node.kind==='group'&&(value==='AND'||value==='OR'))node.operator=value;
@@ -257,7 +275,7 @@ export function openConditionDialog(modal:ModalManager,ctx:UIContext,trigger:HTM
   });
   panel.addEventListener('input',event=>{
     const node=session.selected;
-    if(readonly||referenceModal||node.kind!=='leaf'||!(event.target instanceof HTMLInputElement))return;
+    if(readonly||referenceModal.isOpen()||node.kind!=='leaf'||!(event.target instanceof HTMLInputElement))return;
     if(event.target.dataset.conditionField==='value')node.value=event.target.value;
     else if(event.target.dataset.conditionField==='key')node.key=event.target.value||undefined;
     else if(event.target.dataset.conditionField==='tag-path'){const q=(node.key??'').indexOf(':');node.key=(q>=0?node.key!.slice(0,q):'')+':'+event.target.value;}
@@ -287,7 +305,7 @@ export function openConditionDialog(modal:ModalManager,ctx:UIContext,trigger:HTM
 }
 
 /** Historical and other read-only entry points resolve no mutable field or save port. */
-export function openReadonlyCondition(modal:ModalManager,ctx:UIContext,trigger:HTMLElement,options:Partial<Pick<ConditionDialogOptions,'directory'|'availableInits'|'globalFlags'|'scope'|'state'>>={}):HTMLElement|undefined {
+export function openReadonlyCondition(modal:ModalManager,ctx:UIContext,trigger:HTMLElement,options:Partial<Pick<ConditionDialogOptions,'directory'|'availableInits'|'globalFlags'|'scope'|'state'|'browseReference'>>={}):HTMLElement|undefined {
   if(!trigger.dataset.ncReadonly)return;
   try{
     const data=JSON.parse(trigger.dataset.ncReadonly) as {purpose:ConditionPurpose;label:string;value?:unknown};

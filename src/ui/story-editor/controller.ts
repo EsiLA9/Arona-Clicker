@@ -2,6 +2,7 @@ import { neoLine, neoValue, applyNeoField, neoFieldKeyForPath, type NeoActions }
 import type { NeoLocation } from './neo-relations';
 import { currentRelatedFlagCatalog } from './flag-catalog-view';
 import { openReadonlyCondition } from '../components/shared/conditions/dialog';
+import {conditionReferenceTable,type ConditionReferenceCandidate} from '../components/shared/conditions/reference';
 import { renameStoryCatalogFlag, storyFlagRenameUses, storyFlagHasReturnContract } from './flag-catalog';
 import type { NeoRowAction } from './neo-collection';
 import { changeCast, castUsages } from './cast-model';
@@ -152,7 +153,7 @@ export class StoryEditorController {
     const c=this;
     return new StoryEntryActions({get documents(){return c.documentSession;},game:c.ctrl.game,workbench:c.ctrl.workbench,runtime:()=>c.ctrl.workbenchContentRuntime,
       modal:c.ctrl.modal,toast:c.ctrl.toast,get popovers(){return c.ctrl.popovers;},context:()=>c.editorContext(),index:()=>c.projectionSession.authoringProjectIndex,projectIndex:()=>c.ctrl.authoringProjectIndex(),open:()=>c.isOpen(),writeBlocked:()=>c.writeBlocked,refresh:()=>c.requestRefresh(),
-      get dialog(){return c.editorDialog;},set dialog(value){c.editorDialog=value;},reviewChange:(...args)=>c.reviewWorkingDeclaration(...args),directory:ctx=>c.projectionSession.naviDirectory(ctx)});
+      get dialog(){return c.editorDialog;},set dialog(value){c.editorDialog=value;},reviewChange:(...args)=>c.reviewWorkingDeclaration(...args),directory:ctx=>c.projectionSession.naviDirectory(ctx),browseReference:(kind,row)=>c.browseConditionReference(kind,row)});
   }
   private reviewWorkingDeclaration(...args:Parameters<typeof reviewWorkingDeclarationChange> extends [unknown,...infer Rest]?Rest:never):void{
     const c=this;reviewWorkingDeclarationChange({documents:c.documentSession,modal:c.ctrl.modal,get dialog(){return c.editorDialog;},set dialog(value){c.editorDialog=value;}},...args);
@@ -447,7 +448,7 @@ export class StoryEditorController {
     const browseOnly = (event: Event) => {
       if (!active() || !(event.target instanceof Element) || !root.contains(event.target)) return;
       const condition = event.target.closest<HTMLButtonElement>('[data-nc-readonly]');
-      if(event.type==='click'&&condition){event.preventDefault();event.stopPropagation();openReadonlyCondition(this.ctrl.modal,this.editorContext(),condition,{state, directory:this.projectionSession.naviDirectory(this.editorContext())});return;}
+      if(event.type==='click'&&condition){event.preventDefault();event.stopPropagation();openReadonlyCondition(this.ctrl.modal,this.editorContext(),condition,{state, directory:this.projectionSession.naviDirectory(this.editorContext()),browseReference:(kind,row)=>this.browseConditionReference(kind,row)});return;}
       const element = event.target.closest<HTMLElement>('[data-editor-node],[data-editor-action="info"],[data-column-action^="story-editor-designer:"]');
       if (event instanceof KeyboardEvent && (!element || event.target !== element || !element.hasAttribute('data-editor-node')
         || event.key !== 'Enter' && event.key !== ' ')) return;
@@ -607,6 +608,11 @@ export class StoryEditorController {
         return result;
       },
     };
+  }
+
+  private browseConditionReference(kind:string,row:ConditionReferenceCandidate):boolean {
+    const table=conditionReferenceTable(kind);
+    return !!table&&!!row.source&&!row.disabled&&this.ctrl.openAuthorDeclaration(row.source,table,row.value,row.path,true);
   }
 
   private neoNavigate(location:NeoLocation,rendered:StoryEditorState) {
@@ -2316,7 +2322,7 @@ export class StoryEditorController {
     const identity=(working:ReturnType<StoryDocumentSession['readWorkingTarget']>)=>working?{recordId:working.copy.recordId,path:working.path,rowId:working.row.id,revision:working.copy.revision}:undefined;
     const panel=editChoiceCondition({
       state:this.state,modal:this.ctrl.modal,context:()=>({...this.editorContext(),authoringProjectIndex:this.projectionSession.authoringProjectIndex}),
-      directory:ctx=>this.projectionSession.naviDirectory(ctx),
+      directory:ctx=>this.projectionSession.naviDirectory(ctx),browseReference:(kind,row)=>this.browseConditionReference(kind,row),
       writeBlocked:()=>this.writeBlocked,canWrite:()=>this.documentSession.authorViewWritable&&!this.state.storageBlocked,isOpen:()=>this.isOpen(),
       selection:element=>{
         const working=this.documentSession.readWorkingTarget();

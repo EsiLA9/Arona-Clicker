@@ -1,0 +1,30 @@
+import type { StoryCardGradient } from '../../../data-services/contracts/story-card-gradient';
+import type { UIContext } from '../../runtime/context';
+import { renderStoryIdentityPreview } from '../story/story-identity';
+import { naviIcon, type NaviItem, type NaviField } from './navi';
+
+const icons:Record<string,string>={
+  tag:'M3 4h9l9 9-8 8-10-10z M8 8h1v1H8z',
+  init:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M2 12h20 M12 2q-9 10 0 20 9-10 0-20',
+  story:'M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5Q17 3 12 6v15',
+  character:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M4 21a8 8 0 0 1 16 0',
+};
+export function entityNaviIcon(field:NaviField):string {
+  return naviIcon(icons[field.kind==='variant'?'character':field.kind]??icons.tag);
+}
+
+/** Entity-dependent preview shared by the normal Navi field and the condition field. */
+export function renderEntityNaviCard(ctx:UIContext,field:NaviField,item:NaviItem & {gradient?:StoryCardGradient;avatar?:string}):string|undefined {
+  const e=ctx.escapeHtml;
+  if(field.kind==='image'||field.kind==='variant'||field.kind==='character'){
+    const variants=ctx.game.registry.characterVariants;
+    const variant=field.kind==='variant'?variants.get(item.value):field.kind==='character'?[...variants.values()].find(v=>v.proto===item.value):undefined;
+    const pic=field.kind==='image'?item.value:item.avatar??variant?.avatar;
+    const url=pic?ctx.game.pics.urlOf(pic):undefined;
+    return `<span class="nv-visual">${url?`<img alt="" src="${e(url)}">`:''}<span>${e(item.label)}<code>${e(item.value)}</code></span></span>`;
+  }
+  if(['story','entry','activeEntry','passiveEntry'].includes(field.kind)){
+    const gradient=item.gradient??(field.kind==='story'?ctx.game.registry.stories.get(item.value)?.cardGradient:undefined);
+    return renderStoryIdentityPreview(ctx,{kind:field.kind==='story'?'story':'entry',id:item.value,title:item.label,gradient});
+  }
+}

@@ -38,6 +38,7 @@ import { openPackWorkingFiles } from "../workspace/pack-working-files";
 import { openStoryEditorDialog } from "../story-editor/editor-dialog";
 import { openWorkingListDialog } from "../workspace/working-list-controls";
 import { openConditionDialog, openReadonlyCondition } from "../components/shared/conditions/dialog";
+import {conditionReferenceTable,type ConditionReferenceCandidate} from "../components/shared/conditions/reference";
 import type { PackCatalogReadModel } from "../../arona-clicker/contracts/index";
 import { StoryEditorController } from "../story-editor/controller";
 import { settingsPane, settingsTool, settingDocumentSeed } from "../workspace/entity-settings";
@@ -698,7 +699,7 @@ export class EditorApplication {
         (trigger, options) => this.platform.withStoryStyles(trigger, () => {
           const currentContext=()=>({...ctx,authoringProjectIndex:this.authorSources.worldAuthoringSources(ctx).find(source=>source.packRecordId===world.state.provider.packRecordId)?.authoringIndex??this.authoringProjectIndex()});
           const context=currentContext();
-          const references={scope:world.state.provider.packRecordId,directory:this.storyEditor.naviDirectory<import('../components/shared/conditions/reference').ConditionReferenceCandidate>(context)};
+          const references={scope:world.state.provider.packRecordId,directory:this.storyEditor.naviDirectory<ConditionReferenceCandidate>(context),browseReference:(kind:string,row:ConditionReferenceCandidate)=>{const table=conditionReferenceTable(kind);return !!table&&!!row.source&&!row.disabled&&this.openAuthorDeclaration(row.source,table,row.value,row.path,true);}};
           if(options)openConditionDialog(this.platform.modal,context,trigger,{
             ...options,...references,currentContext,beforeRemove:target=>this.platform.popovers.dismissBeforeRootMutation(target),
           });else openReadonlyCondition(this.platform.modal,context,trigger,references);

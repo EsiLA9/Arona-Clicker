@@ -43,12 +43,9 @@
 .nc-link{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;width:100%;height:auto;padding:8px 12px;border:1px solid var(--line,#bbcfdf);border-radius:6px;text-align:left;background:color-mix(in srgb,var(--panel,#fff) 92%,var(--cyan,#0086b4));color:var(--cyan,#185c80);font:inherit;overflow-wrap:anywhere}
 .nc-link svg{flex:none}
 .nc-link:enabled:hover{border-color:var(--cyan,#0086b4)}
-.nc-reference{margin:5px 0 10px}
-.nc-reference code{display:block;font-size:11px;overflow-wrap:anywhere}
 .nc-clear{justify-self:start;font-size:12px}
 .nc-error,.nc-props .nc-error{color:var(--danger,#b43b48)}
 .neo-condition-dialog .nc-error[role=alert]{flex:1;min-width:0;overflow-wrap:anywhere}
-.modal-panel.neo-condition-reference {width:min(94vw,1540px);height:88vh;max-width:96vw;max-height:94vh}
 @media(max-width:650px){.nc-layout{grid-template-columns:minmax(0,1fr) minmax(0,44%)}.nc-props{padding:8px}}
 /* Override the ordinary editor field sizing only inside the condition window. */
 .neo-condition-dialog .modal-body {font:inherit;color:inherit;line-height:20px}
@@ -60,3 +57,10 @@
 .neo-condition-dialog .modal-head .modal-close {width:36px;height:32px;border:1px solid var(--line,#bbcfdf);border-radius:6px;background:var(--panel,#fff)}
 .neo-condition-dialog .modal-foot button {min-height:32px;height:32px;border-radius:6px;padding:5px 12px;font:400 13px/20px "Microsoft YaHei UI",sans-serif}
 .neo-condition-dialog .modal-foot .primary-button {font-weight:700}
+
+/* Ordinary Navi field in the property column: retain its shared card and controls. */
+.neo-condition-dialog .nc-props .nv {margin:5px 0 10px}
+.neo-condition-dialog .nc-props .nv .line {gap:5px}
+.neo-condition-dialog .nc-props .nv .line input {width:0;flex:1;margin:0}
+.neo-condition-dialog .nc-props .nv .line [data-nv-pick] {height:32px;flex:none;white-space:nowrap}
+.neo-condition-dialog .nc-props .nv .nv-card {margin:0;min-width:0}

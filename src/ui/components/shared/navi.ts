@@ -26,6 +26,9 @@ export interface NaviProvider<T extends NaviItem> {
   canBrowse?(item: T): boolean;
   icon?(field: NaviField): string;
   filters?(field: NaviField): Promise<{ label: string; matches(row: T): boolean }[]>;
+  defaults?(field:NaviField):{branch?:string;filter?:string};
+  selectionError?(field:NaviField,values:string[],rows:T[]):string;
+  quickSurface?(surface:HTMLElement):()=>void;
 }
 const paths = {
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
@@ -122,6 +125,8 @@ function session<T extends NaviItem>(p: NaviProvider<T>, host: HTMLElement) {
     if (f.required && !values.length) return '请选择目标。';
     if (new Set(values).size !== values.length || !f.multiple && values.length > 1) return '请检查选择数量。';
     const fresh = catalog(p,f);
+    const issue=p.selectionError?.(f,values,fresh);
+    if(issue)return issue;
     const added: T[] = [];
     for (const id of values) {
       if (f.values.includes(id)) continue;
@@ -137,7 +142,9 @@ function session<T extends NaviItem>(p: NaviProvider<T>, host: HTMLElement) {
     } catch { /* Preferences are optional. */ }
     return '';
   };
-  return { p, host, f, rows, valid, matches, commit };
+  const defaults=p.defaults?.(f);
+  return { p, host, f, rows, valid, matches, commit,initialBranch:defaults?.branch,initialFilter:defaults?.filter,
+    selectionError:p.selectionError?(values:string[])=>p.selectionError!(f,values,rows):undefined };
 }
 type Session<T extends NaviItem> = ReturnType<typeof session<T>>;
 
@@ -153,11 +160,12 @@ export function bindNavi<T extends NaviItem>(root: HTMLElement, p: NaviProvider<
     const panel=document.createElement('div'), events=new AbortController(), options={signal:events.signal};
     panel.className='nv-quick'; panel.setAttribute('role','listbox');
     document.body.append(panel);
+    const releaseSurface=p.quickSurface?.(panel);
     input.setAttribute('aria-expanded','true');
     if(input.value===input.defaultValue)input.select();
     let hits:T[]=[];
     const close=()=>{
-      events.abort(); observer.disconnect(); panel.remove();
+      events.abort(); observer.disconnect(); releaseSurface?.();panel.remove();
       input.value=input.defaultValue; input.setAttribute('aria-expanded','false');
       quick=undefined;
     };
