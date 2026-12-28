@@ -2,7 +2,8 @@ import { pictureUrl } from '../../data-services/contracts/pic';
 import { structuredKey } from './authoring-model';
 import { bindNavi } from '../components/shared/navi';
 import { referenceField } from './neo-navi';
-import { bindNeoFields, neoLine, neoValue, renderNeoFields, type NeoActions } from './neo-fields';
+import { bindNeoFields, renderNeoFields, type NeoActions } from './neo-fields';
+import { neoAction,neoLine,neoTextControl,neoValue } from '../components/shared/neo-controls';
 import { bindNeoCollection, neoInsertionPoint, neoRowActions } from './neo-collection';
 import { renderNeoRelations, renderNeoFlagCatalog } from './neo-relations';
 import { bindOverlayScrollbars, renderOverlayViewport } from '../interaction/overlay-scrollbar';
@@ -696,7 +697,7 @@ export function createNeoEntryColumns(ctx: UIContext, state: StoryEditorState, w
   return (['center','right'] as const).map(slot=>{
     const center=slot==='center';
     const column=baseColumn(ctx,state,center?'story-editor-flow':'story-editor-inspector',slot,center?name:'Entry 属性');
-    return {...column,className:`${column.className} neo-story-column neo-entry-column`,
+    return {...column,className:`${column.className} neo-story-column neo-entry-column neo-controls`,
       header: center && tabs ? column.header + tabs.html : column.header,
       scroll:'content' as const,bindingKey:`neo-entry:${column.bindingKey}`,
       content:renderOverlayViewport('neo-story neo-entry',`data-scroll-owner="content-region" data-scroll-key="neo-entry-${slot}" aria-label="${center?'入口编辑':'入口属性'}"`,
@@ -830,9 +831,9 @@ export function createNeoStoryColumns(ctx: UIContext, state: StoryEditorState, w
   const details = selected ? renderNeoFields(ctx, selected, senders, writable, reason, page, designable ? designer.html : '', history || state.historical ? undefined : draft?.localFlagInputs, actions?.navi && referenceField(actions.navi,state,writable,selected.id))
     : `${document && storyId ? `<div class="neo-story-swatch">${renderStoryCardOverview(ctx, 'story', storyId, name, document.cardGradient, writable)}</div>` : ''}
     <h3>剧情身份</h3><div class="neo-fields" data-editor-key="neo-document:${e(storyId)}">
-      ${neoLine(ctx, 'name', '名称', mode, `<input data-editor-field="name"${working ? ' data-story-working-field="name"' : ''} value="${e(working?.name ?? document?.name ?? name)}"${lock}>`, reason)}
-      ${neoLine(ctx, 'description', '公开简介', mode, `<textarea rows="3" ${working ? 'data-story-working-field="publicDescription"' : 'data-public-description data-value-scope="$document" data-value-path="[&quot;publicDescription&quot;]"'}${lock}>${e(description ?? '')}</textarea>`, reason)}
-      ${neoValue(ctx, 'id', 'Story ID', storyId, mode, writable ? '<button type="button" class="mini-action" data-editor-action="rename-id">更改 ID</button>' : '', reason)}
+      ${neoLine(ctx,'name','名称',mode,neoTextControl(ctx,'data-editor-field="name"'+(working?' data-story-working-field="name"':'')+lock,working?.name??document?.name??name),reason)}
+      ${neoLine(ctx,'description','公开简介',mode,neoTextControl(ctx,(working?'data-story-working-field="publicDescription"':'data-public-description data-value-scope="$document" data-value-path="[&quot;publicDescription&quot;]"')+lock,description??'',{multiline:true}),reason)}
+      ${neoValue(ctx, 'id', 'Story ID', storyId, mode, writable ? neoAction(ctx,'更改 ID','data-editor-action="rename-id"') : '', reason)}
       ${neoValue(ctx, 'mod', '所属 Mod ID', storyId.split(':')[0], 'fixed')}
       ${neoValue(ctx, 'source', '来源', source, 'reference')}
       ${neoValue(ctx, 'version', '版本', version, 'reference')}
@@ -858,7 +859,7 @@ export function createNeoStoryColumns(ctx: UIContext, state: StoryEditorState, w
     const column = baseColumn(ctx, state, center ? 'story-editor-flow' : 'story-editor-inspector', slot, center ? name : '属性');
     const showBack = !center && selected && actions;
     const bar = center && writable && document && !working?.deleteLocked && actions ? neoComposer(ctx, state, actions, document) : undefined;
-    return { ...column, className: column.className + ' neo-story-column',
+    return { ...column, className: column.className + ' neo-story-column neo-controls',
       header: showBack ? renderWorkspaceTitlebar(ctx, 'right', '节点属性', 'data-column-back')
         : !center && tabs ? tabs.html : column.header,
       footer: bar?.html,

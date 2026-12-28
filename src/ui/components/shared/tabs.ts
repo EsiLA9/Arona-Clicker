@@ -7,6 +7,8 @@ export interface TabDef {
   label: string;
   hint?: string;
   action?: string;
+  /** An existing owning view may retain its semantic data selector. */
+  attributes?: Readonly<Record<string,string>>;
 }
 
 export interface PanelActionDef {
@@ -33,6 +35,7 @@ export function renderTabs(
       data-theme-text-mode="${ctx.textColorModeForHost?.(`${panel}Panel.tab`, tab.id === active ? 'active' : 'inactive') ?? 'auto'}"
       data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost(`${panel}Panel.tab`)}"
       data-column-action="${ctx.escapeHtml(tab.action ?? tab.id)}"
+      ${Object.entries(tab.attributes??{}).filter(([key])=>/^data-[\w-]+$/.test(key)&&key!=='data-column-action').map(([key,value])=>` ${key}="${ctx.escapeHtml(value)}"`).join('')}
       role="tab"
       aria-selected="${tab.id === active}"
       aria-pressed="${tab.id === active}"

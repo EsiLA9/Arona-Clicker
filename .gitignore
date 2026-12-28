@@ -103,6 +103,7 @@
 !/tests/ui/workspace/
 /tests/ui/workspace/*
 !/tests/ui/workspace/neo-story.test.ts
+!/tests/ui/workspace/neo-controls.test.ts
 !/tests/ui/workspace/field-trip-page-integration.test.ts
 !/tests/ui/workspace/field-trip-stock-route.test.ts
 !/tests/ui/workspace/field-trip-picture.test.ts

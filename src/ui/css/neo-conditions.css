@@ -14,8 +14,7 @@
 .nc-tree,.nc-props,.nc-tree-preview{border:1px solid var(--line,#d6e2eb);border-radius:8px;padding:8px;box-sizing:border-box}
 .nc-tree,.nc-props{height:100%;overflow:auto;overscroll-behavior:contain}
 .nc-props{padding:14px;background:color-mix(in srgb,var(--panel,#fff) 94%,var(--cyan,#0086b4))}
-.nc-props label{display:block;margin:0 0 8px;font-size:13px;color:var(--ink-on-panel)}
-.nc-props :is(input,select){margin:5px 0 2px;width:100%;min-width:0;min-height:32px;font:inherit}
+.nc-props .neo-fields{margin:0}
 .nc-props p{margin:8px 0;color:var(--muted-on-panel);font-size:12px}
 .nc-node{display:flex;align-items:center;min-height:36px;border:1px solid transparent;border-radius:6px;color:inherit}
 .nc-node:has([aria-pressed="true"]){background:color-mix(in srgb,var(--panel,#fff) 85%,var(--cyan,#0086b4));border-color:var(--cyan,#0086b4)}
@@ -30,10 +29,8 @@
 .nc-tag--all{background:#eae4ff;color:#5b439c}.nc-tag--any{background:#ffedcf;color:#875020}
 .nc-gap{height:4px;margin-block:-2px;position:relative;z-index:1}
 .nc-gap.nc-drop{background:var(--cyan,#0086b4)}
-.nc-tools{display:flex;gap:4px;flex-wrap:wrap;margin-block:6px}
-.nc-tools button,.nc-danger,.nc-clear{border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:6px 10px;color:var(--ink-on-panel);font:inherit}
-.nc-danger,.nc-clear{color:var(--danger,#b43b48)}
-.nc-danger{margin-top:12px}
+.nc-tools{margin-block:6px}
+.nc-danger{justify-self:start}
 .nc-field{display:grid;gap:5px;min-width:0;margin-block:6px;font-size:13px}
 .nc-caption{font-size:12px;color:var(--muted-on-panel)}
 .nc-field-head{display:flex;align-items:center;gap:8px}
@@ -49,17 +46,13 @@
 @media(max-width:650px){.nc-layout{grid-template-columns:minmax(0,1fr) minmax(0,44%)}.nc-props{padding:8px}}
 /* Override the ordinary editor field sizing only inside the condition window. */
 .neo-condition-dialog .modal-body {font:inherit;color:inherit;line-height:20px}
-.neo-condition-dialog .nc-layout :is(.nc-select,.nc-props,.nc-props label,.nc-props input,.nc-props select,.nc-tools button,.nc-danger,.nc-link) {font:400 13px/20px "Microsoft YaHei UI",sans-serif}
-.neo-condition-dialog .nc-props label {color:inherit}
-.neo-condition-dialog .nc-props :is(input,select) {height:32px;min-height:32px;padding:5px 10px;border-radius:6px}
+.neo-condition-dialog .nc-layout :is(.nc-select,.nc-props,.nc-link) {font:400 13px/20px "Microsoft YaHei UI",sans-serif}
 .neo-condition-dialog .nc-props {background:color-mix(in srgb,var(--panel,#fff) 97%,var(--cyan,#0086b4))}
 .neo-condition-dialog .nc-node {border-radius:6px}
-.neo-condition-dialog .modal-head .modal-close {width:36px;height:32px;border:1px solid var(--line,#bbcfdf);border-radius:6px;background:var(--panel,#fff)}
-.neo-condition-dialog .modal-foot button {min-height:32px;height:32px;border-radius:6px;padding:5px 12px;font:400 13px/20px "Microsoft YaHei UI",sans-serif}
-.neo-condition-dialog .modal-foot .primary-button {font-weight:700}
+
 
 /* Ordinary Navi field in the property column: retain its shared card and controls. */
-.neo-condition-dialog .nc-props .nv {margin:5px 0 10px}
+.neo-condition-dialog .nc-props .nv {margin:0}
 .neo-condition-dialog .nc-props .nv .line {gap:5px}
 .neo-condition-dialog .nc-props .nv .line input {width:0;flex:1;margin:0}
 .neo-condition-dialog .nc-props .nv .line [data-nv-pick] {height:32px;flex:none;white-space:nowrap}

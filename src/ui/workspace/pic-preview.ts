@@ -5,7 +5,7 @@ import type { UIContext } from '../runtime/context';
 import { renderSelectedPicture } from '../components/shared/selected-picture';
 import { builtinAssetForSource,builtinPictures } from '../../arona-clicker/content/builtin-pictures';
 import { editorToolIcon } from './editor-ribbon';
-import { neoLine,neoSelectControl,neoValue } from '../story-editor/neo-fields';
+import { neoAction,neoLine,neoSelectControl,neoTextControl,neoValue } from '../components/shared/neo-controls';
 import { switchTabs } from '../components/shared/switch-tabs';
 import type { EntityDraft, EntityRow } from './entity-document';
 import type { EntitySources } from './entity-sources';
@@ -48,7 +48,7 @@ export function renderPicFields(ctx:UIContext,row:EntityRow,editable:boolean,inp
     const attrs='data-entity-field="'+key+'"';
     const content=options?neoSelectControl(ctx,attrs+(editable?'':' disabled'),text,Object.entries(empty?{'':empty,...options}:options)
       .map(([id,label])=>({id,label})))
-      :'<input '+attrs+' value="'+e(text)+'"'+(editable?'':' readonly')+'>';
+      :neoTextControl(ctx,attrs+(editable?'':' readonly'),text);
     return neoLine(ctx,key,label,mode,content,reason);
   };
   const focal=row.value.focalPoint as {x:number;y:number}|undefined;
@@ -57,7 +57,7 @@ export function renderPicFields(ctx:UIContext,row:EntityRow,editable:boolean,inp
     +field('tintable','图片配色',{false:'保持原色',true:'随主题换色'})
     +field('defaultFit','默认显示方式',pictureFits,'由组件决定')
     +field('alt','替代文本')+field('preload','预加载',{false:'按需加载',true:'提前加载'})
-    +neoLine(ctx,'focalPoint','画面焦点（X, Y）',mode,'<input data-entity-field="focalPoint" value="'+e(xy)+'" placeholder="留空使用默认焦点"'+(editable?'':' readonly')+'>',reason)+'</div>';
+    +neoLine(ctx,'focalPoint','画面焦点（X, Y）',mode,neoTextControl(ctx,'data-entity-field="focalPoint"'+(editable?'':' readonly'),xy,{placeholder:'留空使用默认焦点'}),reason)+'</div>';
 }
 
 const choices:Readonly<Record<Scheme,string>>={checker:'透明底',light:'浅色',dark:'深色'};
@@ -70,10 +70,10 @@ export function renderPicturePreview(ctx:UIContext,row:EntityRow,scheme:Scheme,e
   return '<section class="neo-pic-document"><div class="neo-pic-heading"><div><span>图片素材</span><h2>'+e(row.label)+'</h2></div>'
     +'<span class="neo-pic-badge" data-pic-tint-label>'+ (row.value.tintable?'随主题换色':'保持原色') +'</span></div>'
     +'<div class="neo-fields">'+neoValue(ctx,'id','图片 ID',row.key,idMode,
-      editable&&!fixed?'<button type="button" class="mini-action" data-pic-rename>更改 ID</button>':'',
+      editable&&!fixed?neoAction(ctx,'更改 ID','data-pic-rename'):'',
       fixed?'游戏使用的固定后备图 ID，可以替换图片，不可改名。':reason)+'</div>'
     +'<div class="neo-pic-preview-tools">'+previewSwitch(ctx,scheme).html
-    +(editable?'<button type="button" class="mini-action neo-pic-action" data-pic-replace>'+editorToolIcon('apply')+'替换图片</button><input type="file" hidden data-pic-file accept="image/*,.svg,.avif,.webp">':'')+'</div>'
+    +(editable?neoAction(ctx,'替换图片','data-pic-replace',{icon:editorToolIcon('apply')})+'<input type="file" hidden data-pic-file accept="image/*,.svg,.avif,.webp">':'')+'</div>'
     +'<div class="neo-pic-stage" data-pic-stage data-pic-scheme="'+scheme+'"><div data-pic-body role="img" aria-label="'+e(row.label)+'"><p role="status">正在读取图片…</p></div></div>'
     +'<div class="neo-pic-caption"><span data-pic-metadata>图片读取中…</span><small>保持原始比例</small></div>'
     +'</section>';

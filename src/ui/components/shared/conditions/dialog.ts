@@ -10,6 +10,7 @@ import { createConditionTree, conditionTreeLocation, type ConditionTreeNode, typ
 import { conditionTool, CONDITION_COMPARATORS, describeConditionLeaf, stateRelation } from './tools';
 import { createConditionNaviProvider, conditionReferenceRows, conditionReferenceTable, type ConditionReferenceCandidate } from './reference';
 import { bindNavi, naviIdentity, renderNavi, type NaviField, type NaviProvider } from '../navi';
+import { neoLine,neoSelectControl,neoTextControl } from '../neo-controls';
 
 type SummaryOptions = { purpose?: ConditionPurpose; pending?: boolean; optional?: boolean; absent?: string; readOnly?: boolean };
 type FieldOptions = SummaryOptions & { full?: boolean; editAttribute?: string; clearAttribute?: string; editAttrs?: Record<string,string>; clearAttrs?: Record<string,string> };
@@ -103,7 +104,7 @@ export function renderConditionField(ctx:Pick<UIContext,'escapeHtml'>,field:stri
   const clear=attr(ctx,{[options.clearAttribute??'data-working-clear-condition']:field,...options.clearAttrs});
   const summary=renderConditionSummary(ctx,value,options);
   const disabled=options.pending?' disabled':'';
-  const remove=options.optional&&value!==undefined&&!options.readOnly?`<button type="button" class="nc-clear"${clear}${disabled}>移除条件</button>`:'';
+  const remove=options.optional&&value!==undefined&&!options.readOnly?`<button type="button" class="mini-action mini-action--danger nc-clear"${clear}${disabled}>移除条件</button>`:'';
   if(options.full) {
     const tree=value===undefined||options.pending?`<span class="nc-absent">${summary}</span>`:markup(currentTree(value,options.purpose).root,e,nameReader(ctx),{mode:currentTree(value,options.purpose).mode});
     return `<section class="nc-field nc-preview" data-editor-key="working-condition:${e(field)}"><div class="nc-field-head"><b>${e(label)}</b><button type="button" class="mini-action"${edit}${disabled}>${options.readOnly?'查看':value===undefined?'配置':'编辑'}</button>${remove}</div><div class="nc-tree-preview">${tree}</div></section>`;
@@ -133,11 +134,14 @@ export function openConditionDialog(modal:ModalManager,ctx:UIContext,trigger:HTM
     return hits.length===1?hits[0].label:id;
   };
   const disabled=readonly?' disabled':'';
+  const mode=readonly?'locked':'edit';
   const dropdown=(field:string,title:string,value:string,items:readonly [string,string][],placeholder?:string)=>{
-    const missing=!!value&&!items.some(([id])=>id===value);
-    return `<label data-editor-key="nc-property:${field}">${e(title)}<select data-condition-field="${field}"${disabled}>${placeholder?`<option value=""${value?'':' selected'}>${e(placeholder)}</option>`:''}${missing?`<option value="${e(value)}" selected>${e(value)}（不可用）</option>`:''}${items.map(([id,label])=>`<option value="${e(id)}"${id===value?' selected':''}>${e(label)}</option>`).join('')}</select></label>`;
+    const options=items.map(([id,label])=>({id,label}));
+    if(placeholder&&!options.some(item=>item.id===''))options.unshift({id:'',label:placeholder});
+    return neoLine(ctx,'nc-property:'+field,title,mode,neoSelectControl(ctx,`data-condition-field="${field}"${disabled}`,value,options,{missingLabel:value?`${value}（不可用）`:placeholder??'请选择'}));
   };
-  const input=(field:string,label:string,value:string)=>`<label data-editor-key="nc-property:${field}">${e(label)}<input data-condition-field="${field}" value="${e(value)}"${field==='value'?' inputmode="decimal"':''}${disabled}></label>`;
+  const input=(field:string,label:string,value:string)=>neoLine(ctx,'nc-property:'+field,label,mode,
+    neoTextControl(ctx,`data-condition-field="${field}"${field==='value'?' inputmode="decimal"':''}${disabled}`,value));
   let dead=false;
   let panel:HTMLElement;
   let releaseNavi=()=>{};
@@ -203,15 +207,15 @@ export function openConditionDialog(modal:ModalManager,ctx:UIContext,trigger:HTM
     const group=node.kind==='group';
     const fields=group
       ?(node===root&&!policy.plainRoot?dropdown('mode','根节点模式',session.mode,[['OR','任一满足'],['true','恒为 True']]):dropdown('operator','组内关系',node.operator,operators))+
-        (readonly?'':'<div class="nc-tools"><button type="button" data-condition-add="leaf">＋ 条件</button><button type="button" data-condition-add="group">＋ 分组</button></div>')
+        (readonly?'':'<div class="editor-actions nc-tools"><button type="button" class="mini-action" data-condition-add="leaf">＋ 条件</button><button type="button" class="mini-action" data-condition-add="group">＋ 分组</button></div>')
       :leafFields(node);
-    return `<div data-editor-key="nc-props:${e(node.id)}">${fields}${!readonly&&node!==root?`<button type="button" class="nc-danger" data-condition-remove>移除${group?'分组':'条件'}</button>`:''}</div>`;
+    return `<div class="neo-fields" data-editor-key="nc-props:${e(node.id)}">${fields}${!readonly&&node!==root?`<button type="button" class="mini-action mini-action--danger nc-danger" data-condition-remove>移除${group?'分组':'条件'}</button>`:''}</div>`;
   };
   const treeHTML=()=>markup(root,e,nameOf,{selected:session.selected.id,writable:!readonly,mode:session.mode});
   let dragging:string|undefined;
   let highlight:HTMLElement|undefined;
   const close=()=>{dead=true;releaseNavi();referenceModal.dispose();session.cancel();options.onClose();};
-  panel=modal.open({appearance:'editor',overlayScrollbar:true,panelClass:'neo-condition-dialog', title:options.label, dismissable:true,returnFocus:()=>trigger,
+  panel=modal.open({appearance:'editor',overlayScrollbar:true,panelClass:'neo-condition-dialog neo-controls', title:options.label, dismissable:true,returnFocus:()=>trigger,
     body:`<div class="nc-layout">${renderOverlayViewport('nc-tree','data-nc-tree',treeHTML())}${renderOverlayViewport('nc-props','data-nc-properties',props())}</div>`,
     footer:`<span class="nc-error" role="alert" data-nc-error></span><button type="button" class="modal-close">${readonly?'关闭':'取消'}</button>${readonly?'':(options.commitIncomplete?'<button type="button" data-modal-action="save-incomplete-condition" hidden>保留未完成输入</button>':'')+'<button type="button" class="primary-button" data-modal-action="apply-condition-tree">确认条件</button>'}`,
     onClose:close,onAction:action=>{

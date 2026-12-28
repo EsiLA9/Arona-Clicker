@@ -1,7 +1,7 @@
 import type { UIContext } from '../runtime/context';
 import type { StoryDocumentSession } from './document-session';
 import type { WorkingDeclarationReview } from './working-declaration-dialog';
-import { neoLine, neoValue } from './neo-fields';
+import { neoLine,neoValue } from '../components/shared/neo-controls';
 
 type WorkingTarget = NonNullable<ReturnType<StoryDocumentSession['readWorkingTarget']>>;
 export type IdentityRequest = Readonly<{ name: string; destinationPath?: string }>;

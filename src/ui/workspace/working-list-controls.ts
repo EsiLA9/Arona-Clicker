@@ -1,4 +1,4 @@
-import { neoLine } from '../story-editor/neo-fields';
+import { neoLine,neoSelectControl,neoTextControl } from '../components/shared/neo-controls';
 import { bindNeoCollection, neoInsertionPoint, neoRowActions } from '../story-editor/neo-collection';
 import { describeEffect } from '../../engine/effect/affector-text';
 import type { Effect } from '../../engine/types/expression';
@@ -79,13 +79,13 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
   const items = new Set(getOptions('item').filter(option => !option.disabled).map(option => option.value));
   const choice = (field: string, label: string, value: unknown, items: readonly { value: string; label: string; disabled?: boolean }[]) => {
     const current = typeof value === 'string' ? value : '';
-    const control = `<select data-working-list-field="${field}">
-      <option value=""${field === 'op' || field === 'type' ? ' disabled' : ''}>请选择</option>${current && !items.some(item => item.value === current) ? `<option value="${e(current)}" selected>${e(current)}（原值）</option>` : ''}
-      ${items.map(item => `<option value="${e(item.value)}"${current === item.value ? ' selected' : ''}${item.disabled ? ' disabled' : ''}>${e(item.label)}</option>`).join('')}</select>`;
+    const control=neoSelectControl(ctx,`data-working-list-field="${field}"`,current,
+      [{id:'',label:'请选择',disabled:field==='op'||field==='type'},...items.map(item=>({id:item.value,label:item.label,disabled:item.disabled}))],
+      {missingLabel:`${current}（原值）`});
     return options.neo ? neoLine(ctx,field,label,'edit',control) : `<label class="editor-author-property">${e(label)}${control}</label>`;
   };
   const text = (field: string, label: string, value: unknown) => {
-    const control = `<input data-working-list-field="${field}" value="${e(String(value ?? ''))}">`;
+    const control=neoTextControl(ctx,`data-working-list-field="${field}"`,String(value??''));
     return options.neo ? neoLine(ctx,field,label,'edit',control) : `<label class="editor-author-property">${e(label)}${control}</label>`;
   };
   const reference = (field: string, label: string, value: unknown, kind: StoryReferenceKind) => choice(field, label, value, getOptions(kind));

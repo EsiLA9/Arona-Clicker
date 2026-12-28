@@ -1,4 +1,4 @@
-import { neoLine, neoValue } from './neo-fields';
+import { neoAction,neoLine,neoTextControl,neoValue } from '../components/shared/neo-controls';
 import { previewCommand } from './document-actions';
 import type { UIContext } from '../runtime/context';
 import { editorLayout } from '../workspace/editor-workspace';
@@ -177,7 +177,7 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
     <section class="story-editor-entry-section">
       <h3>入口身份</h3>
       <div class="story-editor-entry-grid story-editor-entry-identity${neo ? ' neo-fields' : ''}">${fileEntry
-        ? `${neo ? neoValue(ctx, 'entryId', '入口 ID', typeof fileEntry.id === 'string' ? fileEntry.id : id, neo.writable ? 'edit' : 'locked', neo.writable ? '<button type="button" class="mini-action" data-working-entry-action="rename">更改 ID</button>' : '', neo.reason) : `<div class="story-editor-entry-id" data-editor-key="entry-id"><span>入口 ID</span><code>${e(typeof fileEntry.id === 'string' ? fileEntry.id : id)}</code><button type="button" class="mini-action" data-working-entry-action="rename"${fileDisabled}>更改 ID</button></div>`}
+        ? `${neo ? neoValue(ctx, 'entryId', '入口 ID', typeof fileEntry.id === 'string' ? fileEntry.id : id, neo.writable ? 'edit' : 'locked', neo.writable ? neoAction(ctx,'更改 ID','data-working-entry-action="rename"') : '', neo.reason) : `<div class="story-editor-entry-id" data-editor-key="entry-id"><span>入口 ID</span><code>${e(typeof fileEntry.id === 'string' ? fileEntry.id : id)}</code><button type="button" class="mini-action" data-working-entry-action="rename"${fileDisabled}>更改 ID</button></div>`}
             <div class="linked-story-property">
               ${renderWorkingEntrySelect(ctx, 'storyId', '关联剧情', fileEntry.storyId, fileDisabled, storyOptions, 'story', neo)}
               ${neo?.navi?'':'<div class="linked-story-attachment" data-linked-story-attachment data-editor-key="linked-story-attachment"></div>'}
@@ -190,12 +190,12 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
     <section class="story-editor-entry-section">
       <h3>展示与重读</h3>
       <div class="editor-author-actions story-editor-actions--tools story-editor-entry-title${neo ? ' neo-fields' : ''}">
-        ${working ? fieldLine('openingTitle', '开幕标题', `<input data-editor-key="working-entry-title" value="${e(openingTitle ?? '')}"${workingAttribute('openingTitle')}>`)
+        ${working ? fieldLine('openingTitle','开幕标题',neoTextControl(ctx,'data-editor-key="working-entry-title"'+workingAttribute('openingTitle'),openingTitle??''))
           : textField('openingTitle', '开幕标题')}
         ${resetTitle}
       </div>
       <p class="editor-author-hint">当前显示标题：${e(effectiveTitle)}</p>
-      ${working ? fieldLine('publicDescription', '公开简介', `<textarea data-editor-key="working-entry-description"${workingAttribute('publicDescription')}>${e(working.publicDescription ?? '')}</textarea>`)
+      ${working ? fieldLine('publicDescription','公开简介',neoTextControl(ctx,'data-editor-key="working-entry-description"'+workingAttribute('publicDescription'),working.publicDescription??'',{multiline:true}))
         : draft ? renderPublicDescriptionField(ctx, draft, '$authoring', [...base, 'publicDescription'], row.publicDescription, locked,
           '入口可见且名称已揭示后展示。留空时可使用同 Mod 正文的公开简介。') : ''}
       ${fileEntry ? renderWorkingEntrySelect(ctx, 'replayable', '剧情重读', fileEntry.replayable, fileDisabled,

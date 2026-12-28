@@ -1,7 +1,7 @@
 import type { StoryDocumentSession } from './document-session';
 
 import { applyContentChange, planContentChange, type ContentChangePlan } from '../../data-services/authoring/content-change-plan';
-import { neoLine, neoValue } from './neo-fields';
+import { neoLine,neoValue } from '../components/shared/neo-controls';
 import type { ContentGap, ContentQuery } from '../../data-services/authoring/content-query';
 
 import { STORY_AUTHORING_TABLES } from '../../data-services/authoring/story-authoring';

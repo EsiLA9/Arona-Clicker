@@ -1,4 +1,4 @@
-import { neoLine } from './neo-fields';
+import { neoLine } from '../components/shared/neo-controls';
 import type { StoryCardGradient } from '../../data-services/contracts/story-card-gradient';
 import type { ModalManager } from '../interaction/modal';
 import type { UIContext } from '../runtime/context';

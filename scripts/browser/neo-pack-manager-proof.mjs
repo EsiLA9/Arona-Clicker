@@ -10,7 +10,12 @@ export async function runNeoPackManager({send,evaluate,wait,clickVisible,ready,w
   const view=(selector,property='textContent')=>evaluate('document.querySelector('+q(selector)+')?.'+property);
   const cat=()=>evaluate('__ui.host.packs.getPackCatalog().entries.map(({id,modName,version,enabled,localCopy})=>({id,modName,version,enabled,localCopy}))');
   const text=(s,re)=>wait(async()=>re.test(await view(s)??''),'Expected '+re+' in '+s,10000);
-  const button=s=>clickVisible(s), action=key=>attr('data-modal-action',key);
+  const button=async s=>{
+    // Allow the scrolled inspector and its overlay thumb to finish committing layout.
+    await wait(()=>evaluate(`(()=>{const e=document.querySelector(${q(s)});if(!e)return false;e.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});return true})()`),'missing control '+s);
+    await evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+    return clickVisible(s);
+  }, action=key=>attr('data-modal-action',key);
   const pipeline='[data-editor-workspace-action="neo"]', inspector='.pack-management-column--right .editor-pack-inspector';
   const out='.test-artifacts/neo-pack-manager'; await mkdir(out,{recursive:true});
   await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});

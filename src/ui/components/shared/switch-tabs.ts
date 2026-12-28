@@ -1,11 +1,26 @@
 import type { UIContext } from '../../runtime/context';
 import { renderOverlayScrollbar } from '../../interaction/overlay-scrollbar';
-import { renderTabs } from './tabs';
+import { renderTabs,type TabDef } from './tabs';
+
+/** Listen only to this group, leaving its page to commit selection and refresh. */
+export function bindSwitchTabs<T extends string>(root:HTMLElement,group:string,ids:readonly T[],select:(id:T)=>void,signal?:AbortSignal):()=>void{
+  const prefix=group+':';
+  const click=(event:MouseEvent)=>{
+    const button=event.target instanceof Element?event.target.closest<HTMLButtonElement>('button[role="tab"]'):null;
+    if(!button||button.closest<HTMLElement>('[data-switch-tabs]')?.dataset.switchTabs!==group)return;
+    const id=ids.find(item=>prefix+item===button.dataset.columnAction);
+    if(id===undefined)return;
+    event.preventDefault();event.stopImmediatePropagation();
+    if(!button.disabled&&button.getAttribute('aria-selected')!=='true')select(id);
+  };
+  root.addEventListener('click',click,{signal});
+  return ()=>root.removeEventListener('click',click);
+}
 
 /** Controlled group. Mount in a column header or alongside a local section.
  * The containing view owns selection and binds its overlay scrollbars. */
 export function switchTabs<T extends string>(ctx: UIContext, panel: 'left' | 'center' | 'right',
-  group: string, label: string, items: readonly { id: T; label: string }[], active: T,
+  group: string, label: string, items: readonly (TabDef & {id:T})[], active: T,
   layout: 'scroll' | 'wrap' = 'scroll') {
   const prefix = group + ':';
   const buttons = renderTabs(ctx, panel, items.map(item => ({ ...item, action: prefix + item.id })), active, label);
@@ -25,17 +40,7 @@ export function switchTabs<T extends string>(ctx: UIContext, panel: 'left' | 'ce
       }
     },
     bind(root: HTMLElement, select: (id: T) => void) {
-      const click = (event: MouseEvent) => {
-        const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button[role="tab"]') : null;
-        if (!button || button.closest<HTMLElement>('[data-switch-tabs]')?.dataset.switchTabs !== group) return;
-        const item = items.find(row => prefix + row.id === button.dataset.columnAction);
-        if (!item) return;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        if (button.getAttribute('aria-selected') !== 'true') select(item.id);
-      };
-      root.addEventListener('click', click);
-      return () => root.removeEventListener('click', click);
+      return bindSwitchTabs(root,group,items.map(item=>item.id),select);
     },
   };
 }

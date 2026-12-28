@@ -2,7 +2,7 @@ import type { WorkingFieldInput } from '../../data-services/datapack/working-cop
 import type { UIContext } from '../runtime/context';
 import { storyReferenceOptions, type StoryReferenceKind } from './property-options';
 import { valueAt } from './structured-value';
-import { neoLine } from './neo-fields';
+import { neoLine,neoSelectControl,neoTextControl } from '../components/shared/neo-controls';
 export interface NeoEntryFieldsMode { navi?: import('./neo-navi').FieldRenderer; writable: boolean; reason?: string }
 
 export interface WorkingEntryFields {
@@ -20,10 +20,8 @@ export function renderWorkingEntrySelect(ctx: UIContext, field: string, label: s
   const current = value === undefined ? '' : String(value);
   // The Story selector contains its own independently labelled search and chooser.
   const tag = field === 'storyId' && ref === 'story' ? 'div' : 'label';
-  const control = `<select data-editor-key="work-entry:${field}" data-working-entry-field="${field}"${ref ? ` data-story-reference="${ref}" data-reference-label="${e(label)}"` : ''}${disabled}>
-    ${options.some(option => option.value === current) ? '' : `<option value="${e(current)}" selected${current ? ' data-reference-missing' : ''}>${e(current ? `${current}（原值）` : '请选择')}</option>`}
-    ${options.map(option => `<option value="${e(option.value)}"${option.value === current ? ' selected' : ''}${option.disabled ? ' disabled' : ''}>${e(option.label)}</option>`).join('')}
-  </select>`;
+  const control = neoSelectControl(ctx,`data-editor-key="work-entry:${field}" data-working-entry-field="${field}"${ref ? ` data-story-reference="${ref}" data-reference-label="${e(label)}"` : ''}${disabled}`,current,
+    options.map(option=>({id:option.value,label:option.label,disabled:option.disabled})),{missingLabel:current?`${current}（原值）`:'请选择',missingReference:!!current});
   return neo ? neoLine(ctx, field, label, neo.writable ? 'edit' : 'locked', control, neo.reason, tag === 'div') : `<${tag} class="editor-author-property">${e(label)}${control}</${tag}>`;
 }
 
@@ -33,7 +31,7 @@ export function renderWorkingEntryActivation(ctx: UIContext, row: Record<string,
   const reference = (field: string, label: string, value: unknown, kind: StoryReferenceKind) =>
     renderWorkingEntrySelect(ctx, field, label, value, disabled, storyReferenceOptions(ctx, kind), kind, neo);
   const text = (field: string, label: string, value: unknown) => {
-    const control = `<input data-editor-key="work-entry:${field}" data-working-entry-field="${field}" inputmode="decimal" value="${ctx.escapeHtml(String(value ?? ''))}"${disabled}>`;
+    const control=neoTextControl(ctx,`data-editor-key="work-entry:${field}" data-working-entry-field="${field}" inputmode="decimal"${disabled}`,String(value??''));
     return neo ? neoLine(ctx, field, label, neo.writable ? 'edit' : 'locked', control, neo.reason) : `<label class="editor-author-property">${ctx.escapeHtml(label)}${control}</label>`;
   };
   const activation = workingEntryInput(row, pending, 'activation');

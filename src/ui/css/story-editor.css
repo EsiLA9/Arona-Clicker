@@ -321,8 +321,7 @@
 .condition-tree-error { flex: 1; align-self: center; margin: 0; }
 .story-editor-column input,
 .story-editor-column select,
-.story-editor-column textarea,
-.neo-fields :is(input,select,textarea) {
+.story-editor-column textarea {
   width: 100%;
   min-width: 0;
   border: 1px solid var(--line);
@@ -686,8 +685,7 @@ button.story-editor-scene-card:focus-visible { outline: 2px solid var(--cyan); o
 
 .neo-story { overflow: hidden auto; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
 .neo-story > [data-overlay-scrollbar-content] { padding: var(--panel-content-padding) 18px 24px; }
-.neo-story h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; }
-.neo-story h3::before { content: ''; width: 4px; height: 15px; background: var(--cyan); border-radius: 2px; }
+.neo-story h3 { margin: 0; }
 .neo-story-node { display: flex; flex-direction: column; gap: 4px; position: relative; cursor: pointer; padding: 6px 12px; border-radius: 6px; }
 .neo-story-node[data-node-type='operation'] { margin-block: 4px; background: color-mix(in srgb, var(--cyan) 8%, transparent); }
 .neo-story-node .chat-bubble p, .neo-story-node .chat-narration-text { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -709,36 +707,8 @@ button.story-editor-scene-card:focus-visible { outline: 2px solid var(--cyan); o
 }
 .neo-story-column.story-editor-right .workspace-back svg { width: 22px; height: 22px; }
 .neo-story-column.story-editor-right .workspace-back:hover { color: var(--cyan); border-color: currentColor; }
-.neo-fields { margin-top: 14px; display: grid; gap: 12px 18px; min-width: 0; cursor: default; }
 .neo-story > [data-overlay-scrollbar-content] > .neo-fields:first-child { margin-top: 0; }
-.neo-fields [data-neo-mode] { display: flex; flex-direction: column; font-size: 12px; min-width: 0; gap: 5px; color: var(--muted-on-panel); }
-.neo-fields :is(input, select, textarea) { box-sizing: border-box; min-height: 32px; padding: 5px 8px; font-size: 13px; line-height: 20px; }
-.neo-fields textarea { field-sizing: content; min-height: 72px; resize: none; overflow-wrap: anywhere; }
-.neo-fields [data-neo-mode="edit"] :is(input, select, textarea):enabled:hover { border-color: var(--cyan); }
-
-.neo-fields small:empty { display: none; }
-.neo-fields small { font-size: 12px; color: var(--danger); }
-.neo-fields [aria-invalid='true'] { border-color: var(--danger); }
 .neo-story-node small { font-size: 12px; color: var(--muted-on-panel); }
-
-.neo-fields .line { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.neo-fields .line > :is(input, textarea, select, .neo-value) { flex: 1; min-width: 0; }
-.neo-fields .line button { flex: none; min-height: 32px; border-radius: 6px; }
-.neo-value { overflow-wrap:anywhere;box-sizing: border-box; min-height: 32px; padding: 5px 8px; font-size: 13px; line-height: 20px; color: var(--ink-on-panel); border: 1px solid var(--line); border-radius: 6px; user-select: text; }
-.neo-fields [data-neo-mode="locked"] .line > * { background: color-mix(in srgb, var(--muted-on-panel) 10%, var(--panel)) !important; color: var(--ink-on-panel); opacity: 1; cursor: text; }
-.neo-fields [data-neo-mode="locked"] select:disabled { cursor: default; }
-.neo-fields [data-neo-mode="reference"] .neo-value { padding: 0; min-height: 20px; border: 0; }
-
-.neo-fields [data-neo-mode="fixed"] .neo-value { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: color-mix(in srgb, var(--cyan) 7%, var(--panel)); }
-.neo-pin { flex: none; color: var(--muted-on-panel); }
-.neo-fields [data-neo-mode="reference"] .neo-value { color: var(--muted-on-panel); }
-.neo-fields [data-neo-hint] { position: relative; }
-.neo-fields [data-neo-hint]:hover::after {
-  content: attr(data-neo-hint); position: absolute; z-index: 5; left: 0; top: calc(100% + 3px);
-  width: max-content; max-width: 100%; box-sizing: border-box; padding: 5px 9px;
-  border-radius: 6px; background: var(--ink-on-panel); color: var(--panel);
-  font-size: 12px; line-height: 18px; pointer-events: none; box-shadow: var(--panel-shadow);
-}
 
 /* Story identity review follows the gallery's compact dialog and field grid. */
 .modal-panel.story-id-dialog {
@@ -758,7 +728,7 @@ button.story-editor-scene-card:focus-visible { outline: 2px solid var(--cyan); o
   border-bottom: 1px solid var(--line);
 }
 .story-id-dialog .modal-head .eyebrow { font-size: 16px; letter-spacing: normal; text-transform: none; }
-.story-id-dialog .modal-head .modal-close { width: 32px; height: 32px; flex-basis: 32px; border-radius: 6px; color: inherit; }
+
 .story-id-dialog .modal-body { padding: 16px 18px 20px; font-size: 13px; line-height: 20px; }
 .story-id-dialog .neo-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); margin: 0; }
 .story-id-dialog .neo-fields :is([data-editor-key="field:destination"], [data-editor-key="field:pack"]) { grid-column: 1 / -1; }
@@ -768,8 +738,7 @@ button.story-editor-scene-card:focus-visible { outline: 2px solid var(--cyan); o
 }
 .modal-panel.story-id-dialog .modal-body .neo-fields .line :is(input, select):is(:hover,:focus) { border-color: var(--cyan); outline-color: var(--cyan); }
 .story-id-help { margin: 6px 0 18px; font-size: 12px; line-height: 18px; color: var(--muted-on-panel); }
-.modal-panel.story-id-dialog .modal-body .story-id-review h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 9px; font-size: 14px; }
-.story-id-review h3::before { content: ''; width: 4px; height: 15px; background: var(--cyan); border-radius: 2px; }
+.story-id-dialog .story-id-review h3 { margin: 0 0 9px; }
 .story-id-review :is([role="status"], [data-story-rename-preview]) {
   white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px 12px; border-radius: 6px;
   color: var(--ink-on-panel); background: color-mix(in srgb, var(--muted-on-panel) 8%, var(--panel));
@@ -781,10 +750,7 @@ button.story-editor-scene-card:focus-visible { outline: 2px solid var(--cyan); o
 }
 .story-id-review [data-state="ready"] { background: color-mix(in srgb, var(--cyan) 10%, var(--panel)); }
 .story-id-dialog .modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 18px; border-top: 1px solid var(--line); }
-.story-id-dialog .modal-foot button { min-width: 76px; min-height: 32px; height: 32px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line); color: var(--ink-on-panel); background: var(--panel); font-size: 13px; }
-.story-id-dialog .modal-foot .primary-button:enabled { background: var(--ink-on-panel); color: var(--panel); border-color: transparent; }
-.story-id-dialog .modal-foot button:disabled { background: color-mix(in srgb, var(--muted-on-panel) 10%, var(--panel)); color: var(--muted-on-panel); cursor: default; }
-.story-id-dialog .modal-foot button:enabled:hover { border-color: var(--cyan); }
+
 
 /* The collection controls sit between stable rows, not inside the authored message. */
 .neo-insertion { position: relative; display: flex; align-items: center; justify-content: center; gap: 5px; width: 100%; height: 13px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--cyan); cursor: pointer; }

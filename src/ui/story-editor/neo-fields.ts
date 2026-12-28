@@ -10,6 +10,7 @@ import { neoReferenceKind } from './neo-reference';
 import type { FieldRenderer, ReferenceProvider } from './neo-navi';
 import type { NaviField } from '../components/shared/navi';
 import { renderConditionField } from '../components/shared/conditions/dialog';
+import { neoAction,neoLine,neoSelectControl,neoTextControl,neoValue } from '../components/shared/neo-controls';
 
 type Page = NonNullable<StoryEditorState['nodeDesignerTab']>;
 type Field = {
@@ -184,35 +185,12 @@ export function neoFieldKeyForPath(node:StoryDraftNode, path:string) {
   const match=fields(node,[]).find(row=>row.path&&JSON.stringify(row.path)===JSON.stringify(parts));
   return match?.key ?? (parts[0]==='content'&&parts[1]==='speaker'?'sender':undefined);
 }
-type LineMode = 'edit' | 'locked' | 'fixed' | 'reference';
-const pin = '<svg class="neo-pin" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10M9 4v7l-4 4h14l-4-4V4M12 15v6"/></svg>';
-
-export function neoLine(ctx: UIContext, key: string, label: string, mode: LineMode, control: string, reason?: string, group = false) {
-  const e = ctx.escapeHtml;
-  const hint = mode === 'locked' ? reason || '当前来源只读。' : mode === 'fixed' ? reason || '创建后固定，无法更改。'
-    : mode === 'reference' ? '仅供参考，由当前来源提供。' : '';
-  const tag = group ? 'div' : 'label';
-  return `<${tag} data-editor-key="field:${e(key)}" data-neo-mode="${mode}"${hint ? ` data-neo-hint="${e(hint)}" aria-description="${e(hint)}"` : ''}>
-    <span>${e(label)}</span><span class="line">${control}</span>${group ? '' : '<small role="alert"></small>'}</${tag}>`;
-}
-
-/** Shared finite-choice control. Callers supply the field's existing write attributes. */
-export function neoSelectControl(ctx:UIContext,attrs:string,value:string,options:readonly {id:string;label:string}[]):string{
-  const e=ctx.escapeHtml;
-  const rows=options.some(option=>option.id===value)?options:[{id:value,label:value||'请选择'},...options];
-  return `<select ${attrs}>${rows.map(o=>`<option value="${e(o.id)}"${value===o.id?' selected':''}>${e(o.label)}</option>`).join('')}</select>`;
-}
-export function neoValue(ctx: UIContext, key: string, label: string, value: string, mode: LineMode, button = '', reason?: string) {
-  const identifier = key === 'mod' || key === 'id' || key.endsWith('Id');
-  return neoLine(ctx, key, label, mode, `<span class="neo-value"${identifier ? ' data-field-type="id"' : ''}><span>${ctx.escapeHtml(value || '—')}</span>${mode === 'fixed' ? pin : ''}</span>${button}`, reason, true);
-}
-
 export function renderNeoFields(ctx: UIContext, node: StoryDraftNode, senders: readonly StorySender[], writable: boolean, reason?: string, page: Page = 'basic', tabs = '', inputs?: LocalFlagInputs, navi?: FieldRenderer) {
   const e = ctx.escapeHtml;
   const rows = fields(node, senders, page, inputs);
   const rename = writable;
   const identity = neoValue(ctx, 'nodeId', '节点 ID', node.id, rename ? 'edit' : 'locked',
-    rename ? '<button type="button" class="mini-action" data-neo-rename>更改 ID</button>' : '',
+    rename ? neoAction(ctx,'更改 ID','data-neo-rename') : '',
     reason);
   const reference = (key: string, label: string, value: string) => {
     const action=node.type==='operation'?node.action:undefined;
@@ -244,8 +222,7 @@ export function renderNeoFields(ctx: UIContext, node: StoryDraftNode, senders: r
     }
     const attrs = `data-neo-field="${e(row.key)}" data-accepted="${e(row.value)}"${writable ? '' : row.options ? ' disabled' : ' readonly'}${row.required && writable ? ' required' : ''}`;
     const control = row.options ? neoSelectControl(ctx,attrs,row.value,row.options)
-      : row.multiline ? `<textarea rows="3" ${attrs}>${e(row.value)}</textarea>`
-      : `<input ${attrs} value="${e(row.value)}" placeholder="${e(row.placeholder ?? '')}"${row.numeric ? ' inputmode="decimal"' : ''}${row.optionalNumber ? ' data-optional-number' : ''}>`;
+      : neoTextControl(ctx,attrs+(row.numeric?' inputmode="decimal"':'')+(row.optionalNumber?' data-optional-number':''),row.value,{multiline:row.multiline,placeholder:row.placeholder});
     return neoLine(ctx, row.key, row.label, writable ? 'edit' : 'locked', control, reason);
   }).join('')}${reset}</div>`;
 }

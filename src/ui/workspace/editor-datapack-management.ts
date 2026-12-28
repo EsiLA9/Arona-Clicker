@@ -6,7 +6,8 @@ import type { DatapackWorkspaceState } from './datapack-workspace-state';
 import { renderEditorReviewFields, renderEditorReviewSection } from './editor-review';
 import { editorLayout, editorToolIcon } from './editor-workspace';
 import { bindOverlayScrollbars, renderOverlayScrollbar, renderOverlayViewport } from '../interaction/overlay-scrollbar';
-import { neoLine, neoValue } from '../story-editor/neo-fields';
+import { neoAction,neoLine,neoTextControl,neoValue } from '../components/shared/neo-controls';
+import { switchTabs } from '../components/shared/switch-tabs';
 import { createEditorWorkspaceColumn } from './editor-workspace-frame';
 import type { EditorWorkbenchBusinessProjection, WorkbenchToolProvider } from './editor-workbench';
 import type { BrowseInstanceSeed } from './browse-instance-manager';
@@ -73,18 +74,18 @@ function renderPackIcon(ctx: UIContext, entry: PackCatalogEntry): string {
   return `<span class="editor-pack-icon" aria-hidden="true" style="${packEntryColorStyle(entry.modName, entry.color)}">${icon}</span>`;
 }
 
-function renderTools(ctx: UIContext, model: DatapackManagementView): string {
+function renderTools(ctx: UIContext, model: DatapackManagementView,neo:boolean): string {
+  const scopes=[{id:'classic',label:'全部数据包'},{id:'development',label:'开发目录'}] as const;
+  const scopeTabs=neo?switchTabs(ctx,'center','pack-scope','包库范围',
+    scopes.map(item=>({...item,attributes:{'data-datapack-mode':item.id}})),model.mode,'wrap').html:undefined;
   const sources = model.sourceIssues.length
     ? `<details class="editor-pack-diagnostics"><summary>未能加载的数据源 · ${model.sourceIssues.length}</summary><ul>${model.sourceIssues.map(issue => `<li>${ctx.escapeHtml(issue)}</li>`).join('')}</ul></details>`
     : '';
   return `<div class="editor-pack-tools" ${part}>
-    <div class="editor-actions" role="group" aria-label="包库范围">
-      <button type="button" class="mini-action" data-datapack-mode="classic" aria-pressed="${model.mode === 'classic'}">全部数据包</button>
-      <button type="button" class="mini-action" data-datapack-mode="development" aria-pressed="${model.mode === 'development'}">开发目录</button>
-    </div>
+    ${scopeTabs??`<div class="editor-actions" role="group" aria-label="包库范围">${scopes.map(item=>`<button type="button" class="mini-action" data-datapack-mode="${item.id}" aria-pressed="${model.mode===item.id}">${item.label}</button>`).join('')}</div>`}
     <div class="editor-actions">
-      <button type="button" class="mini-action editor-pack-tool" data-pack-import>${editorToolIcon('apply')} 导入 ZIP</button>
-      ${model.canCreate ? `<button type="button" class="mini-action editor-pack-tool" data-pack-create-empty>${editorToolIcon('new')} 新建编辑态</button>` : ''}
+      ${neoAction(ctx,'导入 ZIP','data-pack-import',{icon:editorToolIcon('apply')})}
+      ${model.canCreate?neoAction(ctx,'新建编辑态','data-pack-create-empty',{icon:editorToolIcon('new')}):''}
     </div>
     ${sources}
   </div>`;
@@ -175,7 +176,7 @@ function renderInspector(ctx: UIContext, model: DatapackManagementView, fixedRec
     ${selected.archiveExportedAt?neoValue(ctx,'archiveExportedAt','归档导出时间',localExportTime(selected.archiveExportedAt),'reference','','浏览器本地时间'):''}
     ${neoValue(ctx,'kind','记录身份',selected.localCopy==='editing'?'本地编辑副本':selected.localCopy==='release'?'本地发行副本':model.editing?'编辑态':'普通态','reference')}${neoValue(ctx,'source','来源',datapackSourceLabel(selected),'reference')}${neoValue(ctx,'adoption','使用情况',draftEnabled===selected.enabled?(selected.enabled?'当前已启用':'当前未启用'):(draftEnabled?'应用后启用':'应用后停用'),'reference')}${selected.sourcePath?neoValue(ctx,'path','来源路径',selected.sourcePath,'reference'):''}</section>` : renderEditorReviewFields(ctx,'数据包属性',rows);
   const form = metadata ? `<form class="editor-pack-form${neo ? ' neo-pack-fields' : ''}" data-pack-metadata="${e(metadata.recordId)}"${neo?' data-pack-metadata-auto':''}><fieldset>
-    ${neo ? `<div class="neo-fields">${neoLine(ctx,'displayName','显示名称','edit',`<input name="displayName" value="${e(metadata.displayName)}" required>`)}${neoLine(ctx,'author','作者','edit',`<input name="author" value="${e(metadata.author)}">`)}</div>` : `<label>显示名称<input name="displayName" value="${e(metadata.displayName)}" required></label><label>作者<input name="author" value="${e(metadata.author)}"></label>`}
+    ${neo ? `<div class="neo-fields">${neoLine(ctx,'displayName','显示名称','edit',neoTextControl(ctx,'name="displayName" required',metadata.displayName))}${neoLine(ctx,'author','作者','edit',neoTextControl(ctx,'name="author"',metadata.author))}</div>` : `<label>显示名称<input name="displayName" value="${e(metadata.displayName)}" required></label><label>作者<input name="author" value="${e(metadata.author)}"></label>`}
     <p data-pack-form-error role="alert" hidden></p>
     <div class="editor-actions"><button class="mini-action" type="submit"${neo?' data-pack-metadata-retry hidden':''}>${neo?'重试保存':'保存元信息'}</button></div>
   </fieldset></form>` : neo ? `<div class="neo-fields">${neoValue(ctx,'author','作者',selected.author||'未填写','reference')}</div>` : '';
@@ -191,7 +192,7 @@ function renderInspector(ctx: UIContext, model: DatapackManagementView, fixedRec
       `<button type="button" class="mini-action${action === 'remove' ? ' mini-action--danger' : ''}" data-pack-${action}="${e(selected.id)}">${text}</button>`).join('')}</div>` : '';
   };
   const removal = neo && selected.localCopy ? `<section class="neo-pack-danger"><h3>清理本地副本</h3>${model.actions.some(item=>item.action==='remove')
-    ? `<button type="button" class="mini-action mini-action--danger" data-pack-remove="${e(selected.id)}">移除此副本</button>`
+    ? `${neoAction(ctx,'移除此副本',`data-pack-remove="${e(selected.id)}"`,{danger:true})}`
     : `<p class="editor-author-hint">${e(selected.enabled||draftEnabled?'请先停用此副本并应用到游戏。':selected.capabilities?.removeReason||'当前不满足安全移除条件。')}</p>`}</section>` : '';
   return `<div class="editor-pack-inspector${neo?' neo-pack-inspector':''}" ${part}>
     <h3 class="editor-pack-identity">${renderPackIcon(ctx, selected)}<span>${e(selected.name)}</span></h3>
@@ -221,12 +222,12 @@ export function createWorkbenchDatapackManagement(ctx: UIContext, workspace?: Da
   const columns = ([
     ['center', fixedRecordId ? '数据包记录' : '启用集与加载顺序',
       () => fixedRecordId ? home + (fixed ? renderInspector(ctx, model, fixedRecordId, neo)
-        : '<p class="editor-empty" role="status">该数据包记录已从包库移除或暂不可用。</p>') : renderTools(ctx, model) + renderLanes(ctx, model, neo)],
+        : '<p class="editor-empty" role="status">该数据包记录已从包库移除或暂不可用。</p>') : renderTools(ctx, model,neo) + renderLanes(ctx, model, neo)],
     ['right', '数据包详情', () => renderInspector(ctx, model, undefined, neo)],
   ] as const).filter(([slot]) => slots.includes(slot) && (!fixedRecordId || slot !== 'right')).map(([slot, title, content]) => createEditorWorkspaceColumn(ctx, {
     key: `pack-management-${slot}`, hostId: `pack-management-${slot}`, slot, bindingKey: packManagementWorkType,
     workspaceOwner: 'editor-workbench', themeScope: `${slot}.editor`,
-    className: `pack-management-column pack-management-column--${slot}${neo?' neo-pack-management':''}`,
+    className: `pack-management-column pack-management-column--${slot}${neo?' neo-pack-management neo-controls':''}`,
     scroll: 'content', title, content: slot==='center'&&!fixedRecordId?content():renderOverlayViewport('editor-pack-inspector-scroll',`data-scroll-owner="content-region" data-scroll-key="pack-inspector-${slot}"`,`<div data-overlay-scrollbar-content>${content()}</div>`),
     footer: slot === 'center' && (!fixedRecordId || fixed) ? renderFooter(ctx, model) : undefined,
   }));

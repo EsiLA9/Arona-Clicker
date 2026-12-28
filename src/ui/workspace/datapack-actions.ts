@@ -1,4 +1,5 @@
 import { editorLayout } from './editor-workspace';
+import { bindSwitchTabs } from '../components/shared/switch-tabs';
 import type { ModalManager, ModalOptions } from '../interaction/modal';
 import type { PackCatalogCommands, PackCatalogEntry, PackCatalogReadModel } from '../../arona-clicker/contracts';
 import type { AuthorReleaseInput } from '../../arona-clicker/contracts/runtime/runtime';
@@ -68,7 +69,9 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
   const draftView = () => session.read()!;
   const renderedRevision = draftView().revision;
   const host = ctrl.packs;
-  const openModal = (options: ModalOptions) => ctrl.modal.open({ ...options, appearance: workbench ? 'editor' : undefined, overlayScrollbar: options.overlayScrollbar ?? (workbench && editorLayout.state.neo) });
+  const openModal = (options: ModalOptions) => ctrl.modal.open({ ...options, appearance: workbench ? 'editor' : undefined,
+    panelClass:[options.panelClass,workbench&&editorLayout.state.neo?'neo-controls':''].filter(Boolean).join(' ')||undefined,
+    overlayScrollbar: options.overlayScrollbar ?? (workbench && editorLayout.state.neo) });
   const render = () => ctrl.refreshDatapackWorkspace(workbench);
   const refreshDraft = () => ctrl.refreshDatapackWorkspace(workbench, ctrl.nextPage?['left','center','right']:workbench ? ['center', 'right'] : ['left', 'right']);
   const resetDraft = () => ctrl.resetDatapackDraft();
@@ -172,19 +175,20 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     session.report(result);
     if (ctrl.isCurrent()) render();
   });
-  scope.querySelectorAll<HTMLButtonElement>('[data-datapack-mode]').forEach(button => {
-    listen(button, 'click', () => {
-      const mode = button.dataset.datapackMode;
-      if (mode !== 'classic' && mode !== 'development') return;
-      setDatapackWorkspaceMode(selection, mode);
-      const entries = host.getPackCatalog?.().entries ?? [];
-      const visibleEntries = mode === 'development' ? entries.filter(entry => Boolean(entry.sourcePath)) : entries;
-      if (!entries.some(entry => entry.id === selection.selectedPackId)) {
-        setDatapackSelection(selection, visibleEntries.find(entry => !entry.capabilities?.required)?.id ?? visibleEntries[0]?.id ?? null);
-      }
-      render();
-    });
-  });
+  const selectMode=(mode:string|undefined)=>{
+    if(!ctrl.isCurrent()||draftView().busy||mode!=='classic'&&mode!=='development'||selection.mode===mode)return;
+    setDatapackWorkspaceMode(selection,mode);
+    const entries=host.getPackCatalog?.().entries??[];
+    const visibleEntries=mode==='development'?entries.filter(entry=>Boolean(entry.sourcePath)):entries;
+    if(!entries.some(entry=>entry.id===selection.selectedPackId)){
+      setDatapackSelection(selection,visibleEntries.find(entry=>!entry.capabilities?.required)?.id??visibleEntries[0]?.id??null);
+    }
+    render();
+  };
+  if(scope.querySelector('[data-switch-tabs="pack-scope"]'))bindSwitchTabs(scope,'pack-scope',['classic','development'],selectMode,signal);
+  for(const button of scope.querySelectorAll<HTMLButtonElement>('[data-datapack-mode]')){
+    if(!button.closest('[data-switch-tabs="pack-scope"]'))listen(button,'click',()=>selectMode(button.dataset.datapackMode));
+  }
   scope.querySelectorAll<HTMLButtonElement>('[data-pack-select]').forEach(button => {
     listen(button, 'click', () => {
       const id = button.dataset.packSelect ?? null;

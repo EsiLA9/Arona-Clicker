@@ -540,8 +540,7 @@ html[data-editor-next-colors] .editor-workspace__documents .editor-workspace__do
 
 .editor-pack-tools .mini-action[aria-pressed='true'],
 .editor-pack-apply { border-color: var(--editor-pack-accent); background: color-mix(in srgb, var(--editor-pack-accent) 14%, var(--panel)); }
-.editor-pack-tool { display: inline-flex; align-items: center; gap: 4px; }
-.editor-pack-tool > svg { inline-size: 14px; block-size: 14px; }
+
 .pack-management-column--center .workspace-column__body { gap: 10px; }
 .pack-management-column--center .workspace-column__body > .mini-action { align-self: start; }
 
@@ -618,7 +617,7 @@ html[data-editor-next-colors] .editor-workspace__documents .editor-workspace__do
 
 /* Shared author forms are present before any domain tool is loaded. */
 .editor-author-hint, [data-editor-status] { font-size: 12px; color: var(--muted-on-panel); }
-.editor-author-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex-shrink: 0; }
+
 .editor-author-fields { display: grid; gap: 14px; }
 .editor-author-fields > p { margin: 0; }
 .editor-author-error { color: var(--ink-on-panel); border-left: 3px solid var(--orange); padding-left: 8px; margin: 0; font-size: 12px; overflow-wrap: anywhere; }
@@ -665,12 +664,10 @@ html[data-editor-next-colors] .editor-workspace__documents .editor-workspace__do
 .neo-pack-inspector { gap: 15px; font-size: 13px; line-height: 20px; }
 .neo-pack-inspector .editor-pack-identity { font-size: 16px; }
 .neo-pack-inspector > section { padding-top: 8px; border: 0; }
-.neo-pack-inspector > section h3 { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-.neo-pack-inspector > section h3::before { content: ''; width: 4px; height: 15px; border-radius: 2px; background: var(--cyan); }
+
 .neo-pack-fields.neo-fields { margin: 0; }
 .neo-pack-fields .neo-fields { margin: 0; }
-.neo-pack-fields label[data-neo-mode] { display: flex; flex-direction: column; gap: 5px; }
-.neo-pack-fields input { min-height: 32px; border-radius: 6px; }
+
 .neo-pack-danger { padding: 10px 12px !important; border: 1px solid color-mix(in srgb,var(--danger) 28%,var(--line)) !important; border-radius: 8px; }
 .neo-pack-danger h3::before { background: var(--danger) !important; }
 .neo-pack-danger p { margin: 0; }
@@ -713,8 +710,7 @@ html[data-editor-next-colors] .editor-workspace__documents .editor-workspace__do
 .neo-pic-badge {flex:none;color:var(--cyan);background:color-mix(in srgb,var(--cyan) 9%,var(--panel));border-radius:6px;padding:4px 9px;font:600 12px/20px "Microsoft YaHei UI",sans-serif}
 .neo-pic-preview-tools {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 
-.neo-pic-action {display:inline-flex;align-items:center;gap:6px}
-.neo-pic-action svg {width:17px;height:17px;color:var(--cyan)}
+
 .neo-pic-stage {--pic-page:#fff;--pic-ink:var(--ink-on-panel,#294561);--pic-accent:var(--cyan,#46bcf3);position:relative;display:grid;place-items:center;min-height:230px;height:clamp(220px,33vh,400px);padding:clamp(12px,3vw,32px);border-radius:8px;border:1px solid var(--line);background:var(--pic-page);box-sizing:border-box;overflow:hidden;color:var(--pic-ink);
   --fallback-ink:var(--pic-ink);--fallback-accent:var(--pic-accent);--fallback-face:var(--pic-page);--fallback-tint:color-mix(in srgb,var(--pic-page) 61%,var(--pic-accent));--fallback-depth:color-mix(in srgb,var(--pic-accent) 71%,var(--pic-ink));--fallback-outline:var(--pic-page);--game-primary:var(--pic-accent);--map-node-fill:var(--pic-page);--map-node-stroke:var(--pic-accent)}
 .neo-pic-stage[data-pic-scheme=checker] {background-color:#fff;background-image:conic-gradient(#d9e3eb 25%,transparent 0 50%,#d9e3eb 0 75%,transparent 0);background-size:20px 20px}
@@ -726,8 +722,7 @@ html[data-editor-next-colors] .editor-workspace__documents .editor-workspace__do
 .neo-pic-document > p {margin:0}
 
 .neo-pic-facts {display:grid;gap:10px;font:13px/20px "Microsoft YaHei UI",sans-serif;min-width:0}
-.neo-pic-facts h3 {display:flex;align-items:center;gap:8px;font-size:14px;margin:6px 0 0}
-.neo-pic-facts h3::before {content:"";width:4px;height:15px;border-radius:2px;background:var(--cyan)}
+.neo-pic-facts h3 {margin:6px 0 0}
 .neo-pic-facts dl {display:grid;gap:8px;margin:0}
 .neo-pic-facts dl > div {display:flex;align-items:start;justify-content:space-between;gap:8px}
 .neo-pic-facts dt {color:var(--muted-on-panel);flex:none}

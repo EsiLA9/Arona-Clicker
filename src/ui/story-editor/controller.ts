@@ -1,4 +1,5 @@
-import { neoLine, neoValue, applyNeoField, neoFieldKeyForPath, type NeoActions } from './neo-fields';
+import { applyNeoField, neoFieldKeyForPath, type NeoActions } from './neo-fields';
+import { neoLine,neoValue } from '../components/shared/neo-controls';
 import type { NeoLocation } from './neo-relations';
 import { currentRelatedFlagCatalog } from './flag-catalog-view';
 import { openReadonlyCondition } from '../components/shared/conditions/dialog';

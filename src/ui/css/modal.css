@@ -149,7 +149,7 @@
    margin-top: 14px;
 }
 
-.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal):not(.nv-picker) .modal-body :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"], [type="hidden"]), select, textarea) {
+.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal):not(.nv-picker) .modal-body :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"], [type="hidden"]), select, textarea):not(:where(.neo-fields [data-neo-mode] *)) {
    box-sizing: border-box;
    width: 100%;
    min-width: 0;
@@ -165,7 +165,7 @@
    line-height: 1.5;
 }
 
-.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal):not(.nv-picker) .modal-body textarea {
+.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal):not(.nv-picker) .modal-body textarea:not(:where(.neo-fields [data-neo-mode] *)) {
    min-height: 112px;
    resize: vertical;
 }
@@ -174,7 +174,7 @@
 .modal-body :where(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: var(--cyan); }
 .modal-body code { font-size: .95em; overflow-wrap: anywhere; }
 
-.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal):not(.nv-picker) .modal-body :where(button.mini-action:not(.mini-action--danger), button:not([class])) {
+.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal):not(.nv-picker) .modal-body :where(button.mini-action:not(.mini-action--danger), button:not([class])):not(:where(.neo-controls .mini-action)) {
    min-height: 34px;
    padding: 7px 12px;
    border: 1px solid var(--line);

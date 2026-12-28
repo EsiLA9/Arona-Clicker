@@ -60,7 +60,7 @@ describe('shared condition modal',()=>{
         ['base:variant:second',{displayName:'第二角色',avatar:'base:avatar(pic):second'}],
       ]),
       inits:new Map(),
-    },pics:{urlOf:(id:string)=>'https://example.test/'+id}}} as unknown as UIContext;
+    },pics:{urlOf:(id:string)=>'https://example.test/'+id,defOf:(id:string)=>({id,src:'https://example.test/'+id})}}} as unknown as UIContext;
     const panel=openConditionDialog(modal,variantCtx,trigger,{
       purpose:'entry.trigger',label:'触发条件',
       original:{type:'AND',conditions:[{target:'affectionLevel',key:'base:variant:first',comparator:'>=',value:1}]},
