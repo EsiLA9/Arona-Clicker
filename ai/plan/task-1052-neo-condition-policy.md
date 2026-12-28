@@ -34,4 +34,26 @@
 
 ## 施工记录
 
-待施工。
+基线：本机 main 7c073035（剧情结构方案已保存；1041 仍暂缓，1043/1046/1049 未改动实施状态）。
+
+实际入口与策略由 `src/ui/components/shared/conditions/policy.ts` 管理，每个目标的定义/名称/引用族来自 `tools.ts`，不由页面拼接目标列表。
+
+| 用途（当前字段） | 求值时机和作者边界 | 缺省及空组 |
+| --- | --- | --- |
+| story.choice / showWhen | story-node-player.ts:397 将当前 run.visited 传给 story-node-session.ts:86，支持本次链；requiresFlag 另属局部规则 | 可缺省；AND / OR 保持引擎恒真与恒假 |
+| entry.trigger | story-node-action-host.ts:96、116 在建立演出前拒绝有效链判断；story-entry-selection.ts:73、113 同样用于投放 | 必需，空 AND 合法，不自动补 |
+| entry.reward | story-completion.ts:114 先取结算计划；story-rewards.ts:64 使用完成会话的 visitedStoryIds 快照 | 必需；支持链判断，与草稿同策略 |
+| entry.reaction | story-entry-reaction-mount.ts:81 给完结反应注册事件/条件；实际事件触发不保证本次链 | 缺省匹配事件即执行 |
+| entry.unblock / block | runtime-reset.ts:83–92 重新检查学生阻塞，非原演出会话 | 可缺省 |
+| entry.reveal | information-reveal-adapter.ts:247、276–281 按揭示规则/触发时点读取 | 缺省无条件揭示 |
+| entry.pool | passive-pool-system.ts:42、72 注册及抽取前复查，非当前演出链 | 可移除；宿主可明确暂存 |
+| area.enter | area-travel-service.ts:119–120、registry-validate.ts:159、world-reveal-validation.ts | 可移除，非空合法组 |
+| area.reveal | information-reveal-adapter.ts:108、validateWorldReveal | 内层规则的 condition 必需，非空合法组 |
+| world.reveal / spot.reveal | information-reveal-adapter.ts:247、276；working-world-reveal.ts:validWorkingReveals | 可移除；顶层空组保持当前作者规则，子组仍按 World 校验 |
+| spot.function | spot-functionality.ts:38、实际 create-world-spot-edits.ts 写回 | 可移除，工作字段可暂存 |
+| spot.purchase / spot.upgrade | payment-service.ts:52、spot-service.ts:121；working-spot-payments.ts:invalidSpotPayment | 可移除，工作字段可暂存 |
+
+共用的运行时 `condition-system.ts` 可读取 16 种目标，其中世界侧地图由 collectedAreaMapIds 求值；Story 侧作者声明 `story-projection-expression.ts` / `content-policy-dsl.ts` 不接受 hasAreaMap，因此菜单不得扩展它。旧 World 通用列表曾允许 visitedStoryInChain，但全局 reader 只读当前 global owner 的链（runtime-wiring.ts:410、story-service.ts:597），对进入/揭示/购买等不保证有属于记录自己的链，禁止新建；旧数据无修改确认保留，修复后再提交。非 NEO 的旧 content-policy-dsl.ts 与实际工作文件 World 校验有地图和恒真比较的差异，本专项不扩大到旧校验器。
+
+正反例：`tests/ui/workspace/neo-condition-session.test.ts` 直接用 ConditionSystem 与 rewardConditionSystem 证明无链返回 false、有快照返回 true，并验证菜单与绕过菜单的提交拒绝；地图有/无收录对照及跨 Story/World 授权由同一策略读取。引用硬范围与候选存在性由共享会话的校验口、Navi 及宿主结合来源复查；软默认不改变授权。
+
