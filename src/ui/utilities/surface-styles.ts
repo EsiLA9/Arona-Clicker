@@ -1,7 +1,7 @@
 import type { ToastService } from '../components/shared/toast';
 
 async function loadEditorWorkspaceStyles(): Promise<void> {
-  await Promise.all([import('../css/overlay-scrollbar.css'), import('../css/editor-workspace.css'), import('../css/editor-directory.css'),import('../css/navi.css')]);
+  await Promise.all([import('../css/overlay-scrollbar.css'), import('../css/editor-workspace.css'), import('../css/editor-directory.css'),import('../css/navi.css'),import('../css/neo-conditions.css')]);
 }
 
 async function loadStoryEditorStyles(): Promise<void> {
@@ -12,7 +12,7 @@ async function loadStoryEditorStyles(): Promise<void> {
 const surfaceStyles = {
   story: loadStoryEditorStyles,
   'world-editor': loadEditorWorkspaceStyles,
-  runtime: async () => {await Promise.all([import('../css/runtime-editor.css'),import('../css/editor-directory.css'),import('../css/navi.css')]);},
+  runtime: async () => {await Promise.all([import('../css/runtime-editor.css'),import('../css/editor-directory.css'),import('../css/navi.css'),import('../css/neo-conditions.css')]);},
   'field-trip': () => import('../css/field-trip.css'),
   'area-map': () => import('../css/area-map.css'),
   theme: () => import('../css/user-theme-editor.css'),

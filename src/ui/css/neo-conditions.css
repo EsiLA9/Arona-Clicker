@@ -1,0 +1,52 @@
+/* Shared author condition workspace, based on the gallery Entry condition panel. */
+.modal-panel.neo-condition-dialog {
+  width:min(930px,96vw);max-width:96vw;max-height:94vh;
+  background:var(--panel,#fff);border-radius:10px;padding:14px;
+  color:var(--ink-on-panel,#19354e);font:400 13px/20px "Microsoft YaHei UI",var(--font-ui),sans-serif;
+}
+.neo-condition-dialog > .modal-head {padding:0;background:transparent;border:0;min-height:32px;margin-bottom:14px}
+.neo-condition-dialog > .modal-head > :first-child {font-size:16px;font-weight:700}
+.neo-condition-dialog > .modal-body,.neo-condition-dialog > .overlay-scrollbar {padding:0;overflow:hidden;flex:1;min-height:0;max-height:none}
+.neo-condition-dialog .modal-body{padding:0}
+.neo-condition-dialog > .modal-foot {padding:0;border:0;background:transparent;min-height:32px;margin-top:14px}
+.nc-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px;height:min(450px,65vh)}
+.nc-layout>.overlay-scrollbar{min-height:0;min-width:0;height:100%}
+.nc-tree,.nc-props,.nc-tree-preview{border:1px solid var(--line,#d6e2eb);border-radius:8px;padding:8px;box-sizing:border-box}
+.nc-tree,.nc-props{height:100%;overflow:auto;overscroll-behavior:contain}
+.nc-props{padding:14px;background:color-mix(in srgb,var(--panel,#fff) 94%,var(--cyan,#0086b4))}
+.nc-props label{display:block;margin:0 0 8px;font-size:13px;color:var(--ink-on-panel)}
+.nc-props :is(input,select){margin:5px 0 2px;width:100%;min-width:0;min-height:32px;font:inherit}
+.nc-props p{margin:8px 0;color:var(--muted-on-panel);font-size:12px}
+.nc-node{display:flex;align-items:center;min-height:36px;border:1px solid transparent;border-radius:6px;color:inherit}
+.nc-node:has([aria-pressed="true"]){background:color-mix(in srgb,var(--panel,#fff) 85%,var(--cyan,#0086b4));border-color:var(--cyan,#0086b4)}
+.nc-node.nc-drop{outline:2px solid var(--cyan,#0086b4)}
+.nc-node .nc-select{display:flex;align-items:center;gap:10px;min-height:34px;width:100%;padding:5px 8px;color:inherit;text-align:left;background:transparent;border:0;font:inherit;box-sizing:border-box}
+.nc-tree .nc-node{white-space:nowrap;width:max-content;min-width:100%}
+.nc-node .nc-select[draggable=true]{cursor:grab}
+.nc-node .nc-disclosure{flex:none;display:flex;align-items:center;justify-content:center;padding:3px;width:24px;height:26px;border:0;background:transparent;color:var(--muted-on-panel)}
+.nc-disclosure[aria-expanded=true] svg{transform:rotate(90deg)}
+.nc-tree .nc-branch,.nc-tree-preview .nc-branch{margin-inline-start:19px;border-inline-start:1px solid #bfd2e0;padding-inline-start:10px}
+.nc-tag{flex:none;padding:1px 8px;border-radius:5px;background:#d9f3ed;color:#146354;font-size:12px;line-height:20px}
+.nc-tag--all{background:#eae4ff;color:#5b439c}.nc-tag--any{background:#ffedcf;color:#875020}
+.nc-gap{height:4px;margin-block:-2px;position:relative;z-index:1}
+.nc-gap.nc-drop{background:var(--cyan,#0086b4)}
+.nc-tools{display:flex;gap:4px;flex-wrap:wrap;margin-block:6px}
+.nc-tools button,.nc-danger,.nc-clear{border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:6px 10px;color:var(--ink-on-panel);font:inherit}
+.nc-danger,.nc-clear{color:var(--danger,#b43b48)}
+.nc-danger{margin-top:12px}
+.nc-field{display:grid;gap:5px;min-width:0;margin-block:6px;font-size:13px}
+.nc-caption{font-size:12px;color:var(--muted-on-panel)}
+.nc-field-head{display:flex;align-items:center;gap:8px}
+.nc-field-head button:first-of-type{margin-inline-start:auto}
+.nc-tree-preview .nc-select{flex-wrap:wrap;overflow-wrap:anywhere}
+.nc-tree-preview .nc-node{min-height:36px}
+.nc-link{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;width:100%;height:auto;padding:8px 12px;border:1px solid var(--line,#bbcfdf);border-radius:6px;text-align:left;background:color-mix(in srgb,var(--panel,#fff) 92%,var(--cyan,#0086b4));color:var(--cyan,#185c80);font:inherit;overflow-wrap:anywhere}
+.nc-link svg{flex:none}
+.nc-link:enabled:hover{border-color:var(--cyan,#0086b4)}
+.nc-reference{margin:5px 0 10px}
+.nc-reference code{display:block;font-size:11px;overflow-wrap:anywhere}
+.nc-clear{justify-self:start;font-size:12px}
+.nc-error,.nc-props .nc-error{color:var(--danger,#b43b48)}
+.neo-condition-dialog .nc-error[role=alert]{flex:1;min-width:0;overflow-wrap:anywhere}
+.modal-panel.neo-condition-reference {width:min(94vw,1540px);height:88vh;max-width:96vw;max-height:94vh}
+@media(max-width:650px){.nc-layout{grid-template-columns:minmax(0,1fr) minmax(0,44%)}.nc-props{padding:8px}}

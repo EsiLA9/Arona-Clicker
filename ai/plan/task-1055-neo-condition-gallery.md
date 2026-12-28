@@ -35,4 +35,6 @@
 
 ## 施工记录
 
-待施工。
+完成了共享 Entry 条件入口的双栏树、属性与预览组件：`src/ui/components/shared/conditions/dialog.ts`、`src/ui/css/neo-conditions.css`，由工作区样式加载器加载。入口仍由实际 Entry gates 的字段与宿主事务控制，调用同一 1052/1053 会话。条件窗左树/右属性、独立滚动；展开、选择与拖放沿稳定节点身份，数值与路径输入直接刷新当前叶标签，不替换输入控件。引用选择调用同一 Navi 子窗，子窗 Escape/取消保留草稿，最终确认只由宿主写入。历史引用仅浏览。
+
+已运行 `npm test -- tests/ui/workspace/neo-condition-dialog.test.ts`，1 文件 2 用例通过（输入身份与焦点、一次确认；嵌套 Escape 与父层取消）。实际 Entry 门槛入口随 1056 接线，五份宿主定向测试共 20 通过。真实 Gallery Chrome 159，1440×900/100% 基线：条件窗 930×572，树 588×450，属性 300×450，间隙 12px、行高36px；Navi 窗 1353.59×792，标题 58px，三栏 23/48/29%。样册截图和测量在 `.test-artifacts/neo-conditions-1057/gallery-*`。正式 NEO 的配对截图、现场差异和真实验收见 1057，未取得对照前不判定完全复刻。
