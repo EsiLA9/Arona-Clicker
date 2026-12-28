@@ -44,7 +44,7 @@ async function startup(namespace = '0560-current') {
   return { ...opened, store, start, adoption: store.openAdoption<SaveCheckpoint>() };
 }
 
-it('reopens a pre-theme-index adoption without replacing its rules, assets or progress', async () => {
+it('rejects an obsolete Registry digest in normal startup rather than reconstructing its previous shape', async () => {
   // Reproduce the exact Registry fact shape before 3324d5e4, through the normal commit path.
   const capture = Registry.prototype.captureInstallation;
   const old = vi.spyOn(Registry.prototype, 'captureInstallation').mockImplementation(function (this: Registry) {
@@ -63,16 +63,13 @@ it('reopens a pre-theme-index adoption without replacing its rules, assets or pr
   first.game.dispose();
   old.mockRestore();
 
-  const next = await startup();
-  expect(next.start).toBe('restored');
-  expect(next.game.state.activeInit).toBe(DEFAULT_INIT_ID);
-  expect(next.game.state.totalFrames).toBe(checkpointFrame(saved.progress.checkpoint));
-  expect(next.game.registry.themeDeclarationSource('init', DEFAULT_INIT_ID)?.modName).toBe('base');
-  const restored = (await next.adoption.read())!;
-  expect(restored.head.identity).toEqual(saved.head.identity);
-  expect(restored.head.adoptionId).toBe(saved.head.adoptionId);
+  await expect(startup()).rejects.toThrow(/规则摘要/);
+  expect(await first.adoption.read()).toEqual(saved);
+  expect(await first.adoption.readRetired(saved.head.adoptionId)).toBeUndefined();
+  const current = await startup('current-identity');
+  const restored = (await current.adoption.read())!;
   for (const key of ['ruleVersion', 'effectiveDigest', 'assetDigest', 'materialDigest'] as const) {
-    await expect(rebuildAdoption({ ...saved.head.identity, [key]: 'different' }, saved.material.inputs)).rejects.toThrow(/原件/);
+    await expect(rebuildAdoption({ ...restored.head.identity, [key]: 'different' }, restored.material.inputs)).rejects.toThrow(/原件/);
   }
 });
 

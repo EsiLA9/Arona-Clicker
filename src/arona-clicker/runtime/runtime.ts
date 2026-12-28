@@ -457,9 +457,13 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     };
     const initial = await store.read();
     let saved = initial;
+    let verifiedRestore: Awaited<ReturnType<typeof readCommittedRestore>> | undefined;
     if (saved && this.gameOptions.refreshLocalBundles) {
       let refresh;
       try {
+        // Reject an obsolete adoption before trying to carry any progress into a
+        // refreshed local bundle. This also covers an adopted author/imported pack.
+        verifiedRestore = await readCommittedRestore(saved);
         refresh = await prepareDevelopmentBundleRefresh(saved,this.packageLibrary.listPacks(),this.readAdoptedPicture);
       } catch (error) {
         if (!(error instanceof StartupContentError)) throw error;
@@ -471,6 +475,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     // Known retirements can try the selected configuration before falling back to bundles.
     const retired = saved && retiredCommittedReason(saved, this.packageLibrary.listPacks());
     if (saved && retired) {
+      if (this.gameOptions.refreshLocalBundles) return bundledRestart(retired, durableHead(saved)!);
       await this.verifyCommittedIntegrity(saved);
       if (await adoptionDigest(saved.material.inputs) !== saved.head.identity.materialDigest) {
         throw new Error('上一版采用材料与提交摘要不匹配；原件已保留。');
@@ -503,7 +508,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     }
     // One retry uses only the winner's committed slot; a conflict never spends an old time window again.
     const startupAt = this.sampleWorldClock();
-    try { return (await this.restoreCommittedGame(saved, startupAt)).kind; }
+    try { return (await this.restoreCommittedGame(saved, startupAt, verifiedRestore)).kind; }
     catch (error) {
       if (initial && error instanceof StartupContentError && this.gameOptions.refreshLocalBundles && !this.destroyed) {
         return bundledRestart(error.message, durableHead(saved)!);
@@ -586,8 +591,9 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
 
   private async restoreCommittedGame(
     saved: NonNullable<Awaited<ReturnType<AdoptionStore<SaveCheckpoint>['read']>>>, startupAt?: number,
+    verifiedRestore?: Awaited<ReturnType<typeof readCommittedRestore>>,
   ): Promise<{ kind: 'restored'; holds: readonly RestoreHold[] }> {
-    const { build, presentation } = await readCommittedRestore(saved);
+    const { build, presentation } = verifiedRestore ?? await readCommittedRestore(saved);
     const startup = startupAt !== undefined;
     const candidate = this.stageGame(build.content, build.ordered.map(pack => pack.datapack), build.ordered, { kind: 'lobby' });
     const expected = durableHead(saved)!;

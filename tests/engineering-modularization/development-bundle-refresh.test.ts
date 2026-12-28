@@ -6,6 +6,8 @@ import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pac
 import type { SaveCheckpoint } from '../../src/arona-clicker/contracts/runtime/save-checkpoint';
 import { durableHead } from '../../src/data-services/datapack/adoption-store';
 import { declarationOrder } from '../../src/data-services/datapack/declarations';
+import { Registry } from '../../src/data-services/registry/registry';
+import { progressIntegrity } from '../../src/arona-clicker/runtime/runtime-adoption';
 import { defaultDatapack } from '../../src/arona-clicker/content/default-datapack';
 import { baseDatapackSource } from '../../src/arona-clicker/content/base-datapack-source';
 import type { Datapack } from '../../src/data-services/contracts/datapack';
@@ -78,6 +80,79 @@ it('retires only changed Story playback across same-version TS refresh and the n
     current.game.dispose();
   }
 },60000);
+it.each(['old-rule-version', 'old-registry-digest'] as const)('restarts a verified %s from live bundled content, leaving the adopted author fork and newer draft intact', async era => {
+  const open = setup(), author = await open();
+  await author.game.bootAdoptedSession();
+  const fork = await author.game.createAuthorEditingPack(baseId, 'etest');
+  expect(fork.ok, fork.message).toBe(true);
+  const id = fork.packRecordId!;
+  await author.game.openAuthoringWorkingView(id);
+  const draft = author.library.configuration();
+  const selected = {...draft, enabledIds:draft.enabledIds.map(key=>key===baseId?id:key)};
+  const stamp = author.game.workingCopies.savedStamp(id)!;
+  const capture = Registry.prototype.captureInstallation;
+  const olderFacts = vi.spyOn(Registry.prototype, 'captureInstallation').mockImplementation(function(this:Registry){
+    const image = capture.call(this);
+    return {...image,facts:()=>{const facts=image.facts();delete facts._themes;return facts;}};
+  });
+  try {
+    const result = await author.game.applySavedConfiguration(selected,[stamp],true);
+    expect(result.ok,result.message).toBe(true);
+  } finally { olderFacts.mockRestore(); }
+  expect(author.game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
+  author.game.mutations.changeResource('base:resource:credit',12345);
+  await author.game.persistProgress();
+  let before = (await author.disk.read())!;
+  if(era==='old-rule-version'){
+    const identity={...before.head.identity,ruleVersion:'ac-effective-1'};
+    const checkpoint={...before.progress.checkpoint,basis:identity};
+    const {format:_format,directoryRevisionAtCommit:_rev,...head}=before.head;
+    const adoptionId=crypto.randomUUID(),operationId=crypto.randomUUID();
+    await author.disk.adopt({
+      expected:durableHead(before),directoryRevision:before.head.directoryRevisionAtCommit,
+      directory:{...author.library.configuration(),packs:author.library.listPacks()},
+      head:{...head,adoptionId,operationId,identity},operationId,requestDigest:'old-rule-fixture',
+      material:{adoptionId,inputs:before.material.inputs},checkpoint,
+      presentation:before.progress.presentation,progressDigest:await progressIntegrity(checkpoint,before.progress.presentation),
+    });
+    before=(await author.disk.read())!;
+  }
+  // An author edit made after adoption is never a source of the replacement game.
+  const edit = await author.game.openAuthoringWorkingView(id);
+  const itemId = 'base:item:etest_unadopted';
+  await author.game.workingCopies.flush(author.game.workingCopies.writeFrom(edit,[{
+    path:'items/etest-unadopted.json',create:true,
+    text:JSON.stringify({items:[{id:itemId,name:'Untouched author draft',description:'',maxStack:99,rarity:'common',type:'material'}]}),
+  }]));
+  const authorBefore=(await author.library.pinAuthorFiles([id])).get(id)!;
+  expect(authorBefore.root?.head).toBe(1);
+  author.game.dispose();
+
+  const production=await open(false);
+  await expect(production.game.bootAdoptedSession()).rejects.toThrow(/规则/);
+  expect(await production.disk.read()).toEqual(before);
+  production.game.dispose();
+
+  const local=structuredClone(baseDatapackSource);
+  local.areaMaps!.find(row=>row.id===mapId)!.nodes[0].appearance!.size=73;
+  const current=await open(true,local);
+  const attempts=vi.spyOn(current.library,'bundledStartupConfiguration');
+  expect(await current.game.bootAdoptedSession()).toEqual({kind:'rebuilt-retired',previous:durableHead(before),bundledOnly:true});
+  expect(attempts).toHaveBeenCalledTimes(1);
+  const after=(await current.disk.read())!;
+  expect(after.head.ordered).toEqual([baseId,'gameplay-b@1.0.1']);
+  expect(current.game.state.activeInit).toBe('');
+  expect(current.game.registry.areaMaps.get(mapId)!.nodes[0].appearance?.size).toBe(73);
+  expect(current.game.registry.items.has(itemId)).toBe(false);
+  expect(await current.disk.readRetired(before.head.adoptionId)).toEqual(before);
+  expect((await current.library.pinAuthorFiles([id])).get(id)).toEqual(authorBefore);
+  expect(current.library.getPack(id)).toBeDefined();
+  current.game.dispose();
+  const again=await open(true,local);
+  expect(await again.game.bootAdoptedSession()).toBe('restored');
+  expect((await again.disk.read())!.head.adoptionId).toBe(after.head.adoptionId);
+},60000);
+
 function oldMaps(app:App){
   const base=app.library.getPack(baseId)!;
   const datapack=structuredClone(base.datapack);

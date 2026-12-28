@@ -1,6 +1,6 @@
 import { adoptionDigest } from '../../data-services/datapack/adoption-digest';
 import {
-  buildContent, preparedFacts, type ContentInput, type PreparedContent,
+  buildContent, preparedFacts, CONTENT_RULE_VERSION, type ContentInput, type PreparedContent,
 } from '../../data-services/datapack/content-build';
 import { isZipPicSrc, parsePicId } from '../../data-services/contracts/pic';
 import type { AdoptionIdentity } from '../../data-services/datapack/adoption-store';
@@ -139,36 +139,42 @@ export async function captureAdoptedPictures(
   }));
 }
 
+function adoptionAssetsDigest(inputs: readonly ContentInput[]): Promise<string> {
+  return adoptionDigest(inputs.map(({ record }) => [record.id, [...record.images]
+    .sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)]));
+}
+
 export async function adoptionIdentity(content: PreparedContent, frozen: readonly ContentInput[]): Promise<AdoptionIdentity> {
   const [materialDigest, effectiveDigest, assetDigest] = await Promise.all([
     adoptionDigest(frozen),
     adoptionDigest(preparedFacts(content)),
-    adoptionDigest(frozen.map(({ record }) => [record.id, [...record.images]
-      .sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)])),
+    adoptionAssetsDigest(frozen),
   ]);
   return { ruleVersion: content.ruleVersion, materialDigest, effectiveDigest, assetDigest };
 }
 
-/** Only a rejected content build permits development startup to replace a verified adoption. */
+/** A verified adoption that cannot run under current rules. Only development startup may replace it. */
 export class StartupContentError extends Error {}
 
-export async function rebuildAdoption(expected: AdoptionIdentity, inputs: readonly ContentInput[]) {
-  // Validate incoming material before running the compiler on it.
+/** Damaged material or assets are not a development restart signal. */
+export async function verifyAdoptionMaterial(expected: AdoptionIdentity, inputs: readonly ContentInput[]): Promise<void> {
   if (await adoptionDigest(inputs) !== expected.materialDigest) {
     throw new Error('采用材料与提交摘要不匹配；原件已保留。');
   }
+  if (await adoptionAssetsDigest(inputs) !== expected.assetDigest) {
+    throw new Error('采用资源与提交摘要不匹配；原件已保留。');
+  }
+}
+
+export async function rebuildAdoption(expected: AdoptionIdentity, inputs: readonly ContentInput[]) {
+  await verifyAdoptionMaterial(expected, inputs);
+  if (expected.ruleVersion !== CONTENT_RULE_VERSION) {
+    throw new StartupContentError('已采用的规则版本不再适用；原件已保留。');
+  }
   const build = buildContent(inputs, 'prepare');
   if (build.kind !== 'prepared') throw new StartupContentError(build.report.problems[0] ?? '采用材料不能构建。');
-  const actual = await adoptionIdentity(build.content, inputs);
-  if (actual.ruleVersion !== expected.ruleVersion || actual.assetDigest !== expected.assetDigest
-    || actual.materialDigest !== expected.materialDigest) {
-    throw new Error('采用材料不能复现已提交的规则与资源；请保留原件。');
-  }
-  // Reproduce the exact earlier digest from the same verified inputs, without
-  // changing the stored identity or the checkpoint bound to it.
-  if (actual.effectiveDigest !== expected.effectiveDigest
-    && await adoptionDigest(preparedFacts(build.content, 'before-theme-sources')) !== expected.effectiveDigest) {
-    throw new Error('采用材料不能复现已提交的规则摘要；原件已保留。');
+  if (await adoptionDigest(preparedFacts(build.content)) !== expected.effectiveDigest) {
+    throw new StartupContentError('采用材料不能复现已提交的规则摘要；原件已保留。');
   }
   return build;
 }

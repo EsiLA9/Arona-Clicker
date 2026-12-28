@@ -34,7 +34,8 @@ export function validateStoryValue(value: unknown, label: string, refs?: Paramet
   throw new Error(`${label}${label.includes('#') ? pointer : ''} · ${story.id} · ${nodeId ?? issue.path} · ${issue.path}：${issue.message}`);
 }
 
-export const CONTENT_RULE_VERSION = 'ac-effective-1';
+// Increment when persisted effective content facts change incompatibly.
+export const CONTENT_RULE_VERSION = 'ac-effective-2';
 
 const preparedContentBrand: unique symbol = Symbol('prepared content');
 export interface PreparedContent {
@@ -110,14 +111,10 @@ export function preparedDefinitionOrigin(content: PreparedContent, table: BoundD
 }
 
 /** No mutable Registry escapes from this read. Used to attest the installed material, not recompile it. */
-export function preparedFacts(content: PreparedContent, format: 'current' | 'before-theme-sources' = 'current'): unknown {
+export function preparedFacts(content: PreparedContent): unknown {
   const image = images.get(content);
   if (!image) throw new Error('未收到可校验的严格构建结果。');
-  const registry = image.facts();
-  // 3324d5e4 added this derived lookup to Registry without changing the content rules.
-  // Only the detached pre-index digest projection omits it. Installed data stays intact.
-  if (format === 'before-theme-sources') delete registry._themeDeclarationSources;
-  return { registry, affectors: structuredClone(image.affectors), triggers: structuredClone(image.triggers) };
+  return { registry: image.facts(), affectors: structuredClone(image.affectors), triggers: structuredClone(image.triggers) };
 }
 
 /** Compiler-owned merged value, never recomputed by ContentQuery. */

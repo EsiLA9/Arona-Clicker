@@ -2,7 +2,7 @@ import { AdoptionConflict, durableHead, sameDurableHead, type AdoptionStore, typ
 import { CHECKPOINT_VERSION, type SaveCheckpoint } from '../contracts/runtime/save-checkpoint';
 import { retiredGameplayIssue } from '../../data-services/validation/retired-gameplay';
 import type { StoredPack } from '../../data-services/datapack/pack-record';
-import { detachedPresentation, progressIntegrity, rebuildAdoption } from './runtime-adoption';
+import { detachedPresentation, progressIntegrity, rebuildAdoption, StartupContentError, verifyAdoptionMaterial } from './runtime-adoption';
 
 type CommittedSave = NonNullable<Awaited<ReturnType<AdoptionStore<SaveCheckpoint>['read']>>>;
 
@@ -62,7 +62,8 @@ export function retiredCommittedReason(saved: CommittedSave, installed: readonly
 export async function readCommittedRestore(saved:CommittedSave){
     await verifyCommittedIntegrity(saved);
     if (saved.progress.checkpoint?.version !== CHECKPOINT_VERSION) {
-      throw new Error('只支持恢复当前 v' + CHECKPOINT_VERSION + ' 存档；原件已保留。');
+      await verifyAdoptionMaterial(saved.head.identity, saved.material.inputs);
+      throw new StartupContentError('只支持恢复当前 v' + CHECKPOINT_VERSION + ' 存档；原件已保留。');
     }
     const presentation = detachedPresentation(saved.progress.presentation);
     const build = await rebuildAdoption(saved.head.identity, saved.material.inputs);
