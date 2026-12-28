@@ -116,6 +116,11 @@ export function packEditingMode(pack: Pick<StoredPack, 'editingMode' | 'sourceKi
   return pack.editingMode ?? (pack.sourceKind === 'editing' ? 'editing' : 'normal');
 }
 
+/** Only the shipped Base can publish a runtime ZIP directly, without an author revision. */
+export function isBundledBase(mod: string, kind: PackSourceKind): boolean {
+  return mod === 'base' && (kind === 'bundle' || kind === 'builtin');
+}
+
 export function packLogicalId(pack: Pick<StoredPack, 'manifest'>): string {
   return `${pack.manifest.modName}@${pack.manifest.version}`;
 }

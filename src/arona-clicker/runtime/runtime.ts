@@ -39,7 +39,7 @@ import type { GameStart, PreparedPictures } from './runtime-installation';
 import { EventBus } from '../../engine/core/event-bus';
 import { buildSaveData } from './runtime-save-codec';
 import type { GameInstanceOptions } from './runtime-options';
-import { PackManagerError, packEditingMode, packLogicalId, storedPackContentDigest, type AppliedPackSnapshot, type DatapackSelectionSlot, type PackConfigurationDraft, type StoredPack } from '../../data-services/datapack/pack-manager';
+import { PackManagerError, isBundledBase, packEditingMode, packLogicalId, storedPackContentDigest, type AppliedPackSnapshot, type DatapackSelectionSlot, type PackConfigurationDraft, type StoredPack } from '../../data-services/datapack/pack-manager';
 import { PackWorkingCopies, cachedWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { extractPackFiles, forkAuthorFiles, preparePackImport, type AuthorPackPreview, type PreparedPackImport } from '../../data-services/datapack/pack-authoring-source';
 import type { PreparedEditableArchive } from '../../data-services/datapack/pack-editable-archive';
@@ -1150,9 +1150,17 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
 
   async exportAuthorArchive(recordId: string, format: 'editing' | 'runtime', input?: AuthorReleaseInput):
     Promise<{ bytes: Uint8Array; filename: string; savedRevision?: number; report?: PackReleaseReport }> {
-    const pack = this.requireEditingPack(recordId);
+    const pack = this.packageLibrary.getPack(recordId);
+    if (!pack) throw new Error(`目标数据包记录不存在：${recordId}`);
+    const fixedBase = packEditingMode(pack) !== 'editing' && isBundledBase(pack.manifest.modName, pack.sourceKind);
+    if (packEditingMode(pack) !== 'editing' && !(fixedBase && format === 'runtime' && !input)) {
+      throw new Error('仅编辑态包或内置基础包的运行版本可导出。');
+    }
+    if (fixedBase && !this.readAdoptedPicture && pack.datapack.pics?.some(pic => pic.src.startsWith('/src/data/'))) {
+      throw new Error('内置基础包的图片尚不可读取，未导出 ZIP。');
+    }
     const prefix = `${pack.manifest.modName}-${pack.manifest.version}`;
-    if (!pack.authorFiles) {
+    if (!fixedBase && !pack.authorFiles) {
       throw new Error(`编辑态包「${prefix}」尚未建立作者文件记录。请在数据包管理打开「编辑文件」，保存实际修改后再导出。`);
     }
     if (format === 'editing') {
@@ -1166,9 +1174,9 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const inputs = this.publicationInputs(pack);
       const pinned = await this.packageLibrary.pinAuthorFiles(inputs.filter(record => record.authorFiles).map(record => record.id));
       const snapshot = pinned.get(recordId);
-      if (!snapshot?.root) throw new Error('未取得已保存作者文件的快照。请重新打开数据包管理后重试。');
+      if (!fixedBase && !snapshot?.root) throw new Error('未取得已保存作者文件的快照。请重新打开数据包管理后重试。');
       reportInputs.push(...inputs.map(record => releasePackReport(record, pinned.get(record.id))));
-      if (input) this.requireAuthorExportStamp(snapshot, input);
+      if (snapshot && input) this.requireAuthorExportStamp(snapshot, input);
       const projected = [];
       for (const [index, record] of inputs.entries()) {
         let info = reportInputs[index];
@@ -1191,7 +1199,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const entries = await Promise.all(release.files.map(async file => file.path === 'datapack.json'
         ? jsonArchiveEntry(file.path, { ...JSON.parse(await file.bytes.text()), exportedAt: new Date().toISOString() })
         : { path: file.path, content: new Uint8Array(await file.bytes.arrayBuffer()) }));
-      return { bytes: await writeZipArchive({ entries }), filename: `${prefix}.runtime.zip`, savedRevision: snapshot.root.head,
+      return { bytes: await writeZipArchive({ entries }), filename: `${prefix}.runtime.zip`, savedRevision: snapshot?.root?.head,
         report: { targetRecordId: recordId, inputs: reportInputs } };
     } catch (error) {
       throw new PackReleaseError({ targetRecordId: recordId, inputs: reportInputs,

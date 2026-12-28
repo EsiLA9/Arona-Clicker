@@ -496,6 +496,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
           if (!ctrl.isCurrent()) return;
           downloadBytes(bytes, filename, 'application/zip');
           if (savedRevision !== undefined) session.report({ ok: true, message: `已从已保存修订 r${savedRevision} 导出${format === 'editing' ? '编辑' : '运行'} ZIP。` });
+          else session.report({ ok: true, message: `已导出 ${filename}。` });
           return report;
         };
         await confirmRelease(button, id, format === 'editing' ? '导出编辑 ZIP' : '导出运行 ZIP', release, format);

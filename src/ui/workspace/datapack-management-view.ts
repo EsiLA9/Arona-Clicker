@@ -1,3 +1,4 @@
+import { isBundledBase } from '../../data-services/datapack/pack-record';
 import type { PackCatalogEntry, PackCatalogReadModel } from '../../arona-clicker/contracts';
 import { buildDatapackWorkspaceView, dependencyState, packCapabilities } from '../../arona-clicker/services/runtime/datapack-workspace-view';
 import type { UIContext } from '../runtime/context';
@@ -71,7 +72,12 @@ export function createDatapackManagementView(ctx: UIContext, workspace?: Datapac
       if (host.packEditing?.canExportAuthorArchive) actions.push(
         { action: 'export-editing', label: '导出可编辑归档', group: 'content' },
         { action: 'export-runtime', label: '导出运行 ZIP', group: 'content' });
-    } else actions.push({ action: 'create-editing', label: '复制为新编辑态', group: 'content' });
+    } else {
+      actions.push({ action: 'create-editing', label: '复制为新编辑态', group: 'content' });
+      if (host.packEditing?.canExportAuthorArchive && isBundledBase(selected.modName, selected.sourceKind)) {
+        actions.push({ action: 'export-runtime', label: '导出运行 ZIP', group: 'content' });
+      }
+    }
     if (capabilities.removable && !selected.enabled && !isEnabled(selected.id)) {
       actions.push({ action: 'remove', label: '从包库移除', group: 'configuration' });
     }

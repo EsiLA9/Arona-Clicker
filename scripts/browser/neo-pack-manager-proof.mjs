@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import {mkdir,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,readFile,readdir,writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import JSZip from 'jszip';
 
 // This scenario is run only by check-browser-adoption with its own empty profile and origin.
 export async function runNeoPackManager({send,evaluate,wait,clickVisible,ready,watched}) {
@@ -25,6 +27,23 @@ export async function runNeoPackManager({send,evaluate,wait,clickVisible,ready,w
     assert.equal(await exists(attr('data-pack-remove',base)),false);
     await screenshot('01-classic'); await button(pipeline); await text(inspector,/基本信息/);
     await screenshot('02-neo'); check('原版与 NEO 使用同一条 base 记录，内置原件没有删除入口。');
+    const downloads=await mkdtemp(resolve(out,'base-download-'));
+    await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:downloads});
+    const before=await cat();
+    await button(attr('data-pack-export-runtime',base));
+    const file=await wait(async()=>(await readdir(downloads)).find(f=>f.endsWith('.runtime.zip')),'Base ZIP not downloaded',30000);
+    const zip=await JSZip.loadAsync(await readFile(resolve(downloads,file)),{checkCRC32:true});
+    const manifest=JSON.parse(await zip.file('datapack.json').async('string'));
+    assert.equal(manifest.modName,'base');
+    assert.ok(manifest.definitions.length>0 && manifest.definitions.every(path=>zip.file(path)));
+    assert.deepEqual(await cat(),before);
+    check('内置 Base 直接下载 '+file+'；'+manifest.definitions.length+' 个声明文件，包库与启用状态不变。');
+    if(process.argv.includes('--base-zip-only')) {
+      assert.equal(watched.filter(entry=>entry.exceptionDetails).length,0);
+      report.browser=(await send('Browser.getVersion')).product;
+      await writeFile(downloads+'/result.json',JSON.stringify(report,null,2));
+      return;
+    }
     await button(attr('data-pack-create-editing',base)); await button('[data-pack-editing-version]');
     await send('Input.insertText',{text:'neo-1038-proof'});
     await button(action('create-versioned-editing-pack'));
