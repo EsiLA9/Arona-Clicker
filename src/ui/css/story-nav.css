@@ -445,6 +445,17 @@
 .story-identity-card > code {
   font: 400 10px/1.35 'DM Mono', Consolas, ui-monospace, monospace;
 }
+:is(.nv-card .story-identity-card, .story-identity-card.story-editor-card-overview) {
+  width: 100%;
+  min-height: 66px;
+  align-content: center;
+  gap: 4px;
+  padding: 10px 14px;
+  border-radius: 8px;
+}
+:is(.nv-card .story-identity-card, .story-identity-card.story-editor-card-overview) > strong { font:400 15px/21px '方正兰亭圆简体_粗',var(--font-ui); }
+:is(.nv-card .story-identity-card, .story-identity-card.story-editor-card-overview) > code { font-size: 11px; }
+:is(.nv-card .story-identity-card, .story-identity-card.story-editor-card-overview) > .editor-entity-icon { inset: 10px 12px auto auto; }
 .story-identity-inline {
   display: inline-flex;
   align-items: center;
