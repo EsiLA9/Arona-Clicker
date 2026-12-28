@@ -96,7 +96,7 @@ import { StoryDraftPersistence } from './persistence';
 import { cachedWorkingProject } from '../../data-services/datapack/working-copy';
 
 import { createStoryExplorerState, parseStoryExplorerSource, storyDatapackFromProject, storyExplorerSourceValue, storyPackCatalog, storyPackSource, storySourceGame, type StoryExplorerProjection } from './pack-source';
-import { describeStoryEditorExplorer, senderAvatar, storySenders } from './view';
+import { describeStoryEditorExplorer, reflectNeoComposerSender, senderAvatar, storySenders } from './view';
 import { editorLayout, editorWorkspaceViewAttributes, isEditorWorkspaceSlotVisible, setEditorWorkspaceView, type EditorWorkspaceView } from '../workspace/editor-workspace';
 import { createStoryBrowseInstanceSeed, createStoryTargetBrowseSeed, storyBrowseIdentity, editorPanels, storyEditorEdges, storyWorkType, type EditorScroll, type StoryBrowseInstance, type StoryBrowseInstanceState, type StoryInstanceScroll } from './workspace-session';
 import type { EditorBrowseInstanceState } from '../workspace/editor-browse-instances';
@@ -106,7 +106,7 @@ import { buildStoryExplorerNodes, sidebarInitIds } from './sidebar-tree';
 import { refreshEditorDirectoryScrollbars } from '../workspace/editor-directory-scroll';
 import { editorToolIcon } from '../workspace/editor-ribbon';
 import { unfilteredExplorerState } from '../workspace/editor-explorer-service';
-import { editorExplorerScroll, refreshEditorExplorerColumn, type EditorExplorerProvider } from '../workspace/editor-explorer-column';
+import { editorExplorerScroll, refreshEditorExplorerColumn, refreshEditorExplorerSelection, type EditorExplorerProvider } from '../workspace/editor-explorer-column';
 import { storyEditorSceneTarget } from './scene-view';
 import { patchEditorDOM } from '../workspace/editor-dom';
 import { captureWorkspaceScroll, restoreWorkspaceScroll, type WorkspaceScrollPosition } from '../interaction/workspace-scroll';
@@ -297,7 +297,7 @@ export class StoryEditorController {
       bindActions: root => {
         const unbind = this.bindExplorerAuthorActions(root);
         const unbindTabs = tabs('directory').bind(root, value => {
-          if (this.changeExplorerControl('view', value)) refreshEditorExplorerColumn(root);
+          if (this.changeExplorerControl('view', value)) refreshEditorExplorerSelection(root);
         });
         return () => { unbindTabs(); unbind(); };
       },
@@ -313,8 +313,13 @@ export class StoryEditorController {
       button.closest('details.story-editor-sidebar-ops')?.removeAttribute('open');
       const sender = button.dataset.editorSender;
       if (sender) {
-        if (currentDraft(this.state) && this.currentSenders().some(item => item.id === sender)) {
-          composer(this.state).sender = sender;
+        const selected = this.currentSenders().find(item => item.id === sender);
+        if (currentDraft(this.state) && selected) {
+          composer(this.state).sender = selected.id;
+          // This is a local composer selection, not an author-file edit. Keep
+          // the mounted control in sync immediately even when a broader Story
+          // projection is deferred behind source analysis.
+          reflectNeoComposerSender(this.editorContext(),this.ctrl.root.querySelector<HTMLElement>('[data-editor-workspace] .neo-composer'),selected);
         }
       } else this.action(button.dataset.editorAction ?? '', button);
       this.requestRefresh();
@@ -1336,6 +1341,11 @@ export class StoryEditorController {
     });
     this.nodeMenu.retainIfAnchored();
     const nextCenter = host.querySelector<HTMLElement>('.story-editor-center');
+    const mountedComposer=nextCenter?.querySelector<HTMLElement>('.neo-composer');
+    if(mountedComposer) {
+      const selected=this.currentSenders().find(sender=>sender.id===composer(this.state).sender);
+      if(selected)reflectNeoComposerSender(this.editorContext(),mountedComposer,selected);
+    }
     if (current && oldBinding !== nextCenter?.dataset.columnBinding) {
       this.setEditorScroll('center', 0);
       this.setEditorScroll('right', 0);

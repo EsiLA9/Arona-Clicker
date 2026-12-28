@@ -57,7 +57,7 @@ export class WorkbenchAuthorSources {
       .filter(([id, request]) => request.revision === revision && !runtime?.workingCopies.owns(id) && runtimePackAvailable(query, id, revision))
       .map(([, request]) => request),
       ...[...this.worldProjectCache].filter(([id, source]) => source.generation === revision && runtime?.workingCopies.get(id) === source.copy)
-        .map(([, source]) => source)];
+        .map(([, source]) => source.project ? {} : source)];
   }
 
   prepareAuthoringSources(catalog?: ReturnType<PackCatalogReadModel['getPackCatalog']>, retryFailed = false): void {
@@ -117,33 +117,52 @@ export class WorkbenchAuthorSources {
         cached?.unsubscribe?.();
         cached = { copy, generation, project: cachedWorkingProject(copy) };
         this.worldProjectCache.set(id, cached);
-        const load = (snapshot: PackWorkingCopy, retryFailed = false) => {
+        const current = () => this.host.alive() && query.getRunningPackRevision?.() === generation
+          && runtimePackId(query, entry.modName) === id && this.worldProjectCache.get(id) === cached
+          && runtime.workingCopies.get(id) === cached!.copy;
+        const load = (retryFailed = false) => {
+          if (cached!.task) return;
           cached!.error = undefined;
-          cached!.task = (retryFailed ? retryWorkingProject(snapshot) : readWorkingProject(snapshot)).then(project => {
-            if (query.getRunningPackRevision?.() !== generation || runtimePackId(query, entry.modName) !== id || this.worldProjectCache.get(id) !== cached
-              || cached!.copy !== snapshot || runtime.workingCopies.get(id) !== snapshot) return;
-            cached!.project = project;
+          const retryCopy = retryFailed ? cached!.copy : undefined;
+          // One read per record at a time. A burst of immutable accepted copies
+          // coalesces before work starts; during a slow read only its latest
+          // successor may be read/published. Observers still see every edit.
+          cached!.task = Promise.resolve().then(async () => {
+            while (current()) {
+              const snapshot = cached!.copy;
+              try {
+                const project = cached!.project ?? cachedWorkingProject(snapshot)
+                  ?? await (snapshot === retryCopy ? retryWorkingProject(snapshot) : readWorkingProject(snapshot));
+                if (!current() || cached!.copy !== snapshot) continue;
+                cached!.project = project;
+              } catch (error) {
+                if (!current() || cached!.copy !== snapshot) continue;
+                cached!.error = '读取工作项目失败：' + String(error);
+              }
+              break;
+            }
             cached!.task = undefined;
-            if (this.host.blocked()) return;
-            this.host.changed(id, 'working-project-ready');
-          }, error => {
-            if (this.worldProjectCache.get(id) !== cached || cached!.copy !== snapshot) return;
-            cached!.task = undefined;
-            cached!.error = '读取工作项目失败：' + String(error);
-            this.host.changed(id, 'working-project-ready');
+            if (current() && (!this.host.blocked() || cached!.error)) this.host.changed(id, 'working-project-ready');
           });
         };
-        cached.retry = () => { if (cached!.error && !cached!.task) load(cached!.copy, true); };
+        cached.retry = () => { if (cached!.error && !cached!.task) load(true); };
         cached.unsubscribe = runtime.workingCopies.subscribe(id, next => {
           if (!this.host.alive() || this.worldProjectCache.get(id) !== cached || query.getRunningPackRevision?.() !== generation
             || runtimePackId(query, entry.modName) !== id || cached!.copy === next) return;
-          this.host.observe(next);
+          // Publish the new cache identity before notifying document observers;
+          // a synchronous re-projection must reuse this same pending reader.
           cached!.copy = next;
           cached!.project = undefined;
-          load(next);
+          cached!.error = undefined;
+          load();
+          this.host.observe(next);
         });
-        if (!cached.project) load(copy);
+        if (!cached.project) load();
       }
+      // An explicit navigation may have just awaited this exact revision via
+      // readWorkingProject. Its completed read is already authoritative even
+      // while the coalescing reader retires an obsolete snapshot.
+      if (cached.copy === copy && !cached.project) cached.project = cachedWorkingProject(copy);
       if (cached.project && cached.copy === copy) {
         let catalog = this.worldCatalogCache.get(cached.project);
         if (!catalog) {

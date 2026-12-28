@@ -2,6 +2,8 @@
 import { expect, it, vi } from 'vitest';
 import { createAppRuntimeWithLibrary } from '../../../src/app/runtime-bootstrap';
 import { UIController } from '../../../src/ui/controller/controller';
+import { WorkbenchAuthorSources } from '../../../src/ui/editor-application/author-sources';
+import { composer } from '../../../src/ui/story-editor/model';
 import { editorLayout } from '../../../src/ui/workspace/editor-workspace';
 import { planWorkingNodeInsert, planWorkingNodeOrder } from '../../../src/ui/story-editor/working-node-commands';
 import '../../../src/ui/runtime/service-definitions';
@@ -29,6 +31,13 @@ it('uses one working revision per action, stable identity and cancellation in th
   const root = document.body.appendChild(document.createElement('main'));
   const previous = editorLayout.state;
   let controller: UIController | undefined;
+  const reads=WorkbenchAuthorSources.prototype.explorerSourceReads;
+  let releaseRead!:()=>void, reading=true;
+  const pendingRead=new Promise<void>(resolve=>{releaseRead=()=>{reading=false;resolve();};});
+  const hold=vi.spyOn(WorkbenchAuthorSources.prototype,'explorerSourceReads').mockImplementation(function(this:WorkbenchAuthorSources){
+    const sources=reads.call(this);
+    return reading?[...sources,{task:pendingRead}]:sources;
+  });
   try {
     await library.restore(storage); await game.workingCopies.restore(storage);
     const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
@@ -40,6 +49,23 @@ it('uses one working revision per action, stable identity and cancellation in th
     await vi.waitFor(() => expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: 'base:story:schale_welcome' }, `pack:${edit.id}`)).toBe(true));
     if (!editorLayout.state.neo) root.querySelector<HTMLButtonElement>('[data-editor-workspace-action="neo"]')!.click();
     ctrl.flushUIUpdates();
+    // Exercise the actual tabs while an unrelated author source read is held.
+    // No real clock or CPU-speed assumptions: the read cannot finish until release.
+    const sidebar=(kind:string)=>root.querySelector<HTMLButtonElement>('[data-column-action="neo-story-sidebar:'+kind+'"]')!;
+    expect(root.querySelector('[data-editor-explorer-load-notice]')?.getAttribute('role')).toBe('status');
+    sidebar('cast').click();
+    expect(root.querySelector('.neo-cast')).toBeTruthy();
+    expect(sidebar('cast').getAttribute('aria-selected')).toBe('true');
+    sidebar('directory').click();
+    expect(root.querySelector('.neo-cast')).toBeNull();
+    sidebar('cast').click();
+    const castDuringRead=root.querySelector('.neo-cast');
+    expect(castDuringRead).toBeTruthy();
+    releaseRead();
+    await vi.waitFor(()=>expect(root.querySelector('[data-editor-explorer-load-notice]')).toBeNull(),{timeout:5000});
+    expect(root.querySelector('.neo-cast')).toBe(castDuringRead);
+    expect(sidebar('cast').getAttribute('aria-selected')).toBe('true');
+    sidebar('directory').click();
     const rows = () => [...root.querySelectorAll<HTMLElement>('[data-neo-node]')];
     const rev = () => game.workingCopies.get(edit.id)!.revision;
     const click = (button: HTMLElement) => { button.click(); ctrl.flushUIUpdates(); };
@@ -167,11 +193,18 @@ it('uses one working revision per action, stable identity and cancellation in th
     query.value = "base:variant:hoshino";
     query.dispatchEvent(new Event('input', { bubbles: true }));
     expect(cast().querySelectorAll('[data-editor-sender]')).toHaveLength(2);
-    click(cast().querySelector('[data-editor-sender="variant:base:variant:hoshino_swimsuit"]')!);
+    const hoshino=cast().querySelector<HTMLButtonElement>('[data-editor-sender="variant:base:variant:hoshino_swimsuit"]')!;
+    expect(hoshino.disabled,'cast sender should be selectable in the current author view').toBe(false);
+    const liveComposer = root.querySelector<HTMLSelectElement>('.neo-composer select')!;
+    expect(Array.from(liveComposer.options).some(option=>option.value==='variant:base:variant:hoshino_swimsuit'),'cast option also belongs to composer').toBe(true);
+    hoshino.click();
+    expect(liveComposer.value,'current composer reacts before deferred projection').toBe('variant:base:variant:hoshino_swimsuit');
+    ctrl.flushUIUpdates();
+    expect(composer(ctrl.editor.storyEditor.state).sender,'cast click must update current document composer state').toBe('variant:base:variant:hoshino_swimsuit');
     expect(root.querySelector<HTMLSelectElement>('.neo-composer select')!.value).toBe('variant:base:variant:hoshino_swimsuit');
     expect(rev()).toBe(revision + 1);
     click(root.querySelector('[data-column-action="neo-story-sidebar:directory"]')!);
     root.querySelector<HTMLButtonElement>('[data-editor-workspace-action="neo"]')!.click(); ctrl.flushUIUpdates();
     expect([...root.querySelectorAll<HTMLElement>('[data-editor-node]')].map(n => n.dataset.editorNode)).toEqual(['final_line', inserted, ...original]);
-  } finally { controller?.destroy(); game.dispose(); editorLayout.setNeo(previous.neo); root.remove(); localStorage.clear(); }
+  } finally { releaseRead(); hold.mockRestore(); controller?.destroy(); game.dispose(); editorLayout.setNeo(previous.neo); root.remove(); localStorage.clear(); }
 }, 25_000);

@@ -749,6 +749,19 @@ function neoPreview(ctx: UIContext, state: StoryEditorState, node: StoryDraftNod
   return (node?.requiresFlag ? `<small>需要 Flag · ${e(String(node.requiresFlag))}</small>` : '') + body;
 }
 
+/** Reflect a local selected sender without rebuilding the author's document. */
+export function reflectNeoComposerSender(ctx: UIContext, bar: HTMLElement | null | undefined, sender: StorySender): boolean {
+  const select=bar?.querySelector<HTMLSelectElement>('select');
+  if(!select||!Array.from(select.options).some(option=>option.value===sender.id))return false;
+  if(select.value!==sender.id)select.value=sender.id;
+  const avatar=bar?.querySelector<HTMLElement>('[data-neo-avatar]');
+  if(avatar) {
+    const markup=senderAvatar(ctx,sender);
+    if(avatar.innerHTML!==markup)avatar.innerHTML=markup;
+  }
+  return true;
+}
+
 function neoComposer(ctx: UIContext, state: StoryEditorState, actions: NeoActions, document: StoryDraft['document']) {
   const input = composer(state), senders = storySenders(ctx, document), e = ctx.escapeHtml;
   const sender = senders.find(item => item.id === input.sender) ?? senders[0];
@@ -773,11 +786,10 @@ function neoComposer(ctx: UIContext, state: StoryEditorState, actions: NeoAction
     root.addEventListener('change', event => {
       const select = event.target;
       if (!(select instanceof HTMLSelectElement)) return;
-      const avatar = select.closest('.neo-composer')?.querySelector('[data-neo-avatar]');
+      const bar = select.closest<HTMLElement>('.neo-composer');
       const next = senders.find(item => item.id === select.value);
-      if (!avatar || !next) return;
+      if (!bar || !next || !reflectNeoComposerSender(ctx,bar,next)) return;
       input.sender = next.id;
-      avatar.innerHTML = senderAvatar(ctx, next);
     }, options);
     root.addEventListener('click', event => {
       const button = event.target instanceof Element && event.target.closest<HTMLButtonElement>('.neo-composer button');

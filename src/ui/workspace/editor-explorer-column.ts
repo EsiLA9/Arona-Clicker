@@ -217,6 +217,7 @@ export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
 
 const mountedExplorer = new WeakMap<HTMLElement, {
   refresh: (captureScroll?: boolean) => void;
+  refreshSelection: () => void;
   invalidateBody: () => void;
   capture: () => void;
   restore: () => void;
@@ -226,6 +227,15 @@ export function refreshEditorExplorerColumn(root: HTMLElement | undefined, captu
   const refresh = root && mountedExplorer.get(root)?.refresh;
   if (!refresh || !root?.isConnected) return false;
   refresh(captureScroll);
+  return true;
+}
+
+/** Visible local controls may change projection while the author read is pending.
+ * They must not restart the read or wait behind unrelated project indexing. */
+export function refreshEditorExplorerSelection(root: HTMLElement | undefined): boolean {
+  const refresh = root && mountedExplorer.get(root)?.refreshSelection;
+  if (!refresh || !root?.isConnected) return false;
+  refresh();
   return true;
 }
 
@@ -344,15 +354,26 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
     let timer: number | undefined;
     let request: AbortController | undefined;
     let state: 'ready' | 'loading' | 'failed' = pendingTitle || description.loadNotice?.status === 'loading' ? 'loading' : 'ready';
-    const refresh = (captureScroll = true, reusePositions = false) => {
-      if (!current() || state !== 'ready') return;
-      paint(reusePositions ? description : provider.describe(), captureScroll);
+    let localSelection = 0;
+    let loadFailure: string | undefined;
+    const refresh = (captureScroll = true, reusePositions = false, local = false) => {
+      if (!current() || state !== 'ready' && !local) return;
+      if (local) localSelection++;
+      let next = reusePositions ? description : provider.describe();
+      // Keep the pending/error state and retry action even if the selected local
+      // pane does not depend on the author read.
+      if (local && state !== 'ready') next = { ...next, loadNotice: state === 'loading'
+        ? { status:'loading', message:'正在读取目录…' }
+        : { status:'failed', message:loadFailure ?? next.loadNotice?.message ?? '目录读取失败' } };
+      paint(next, captureScroll);
     };
     const load = async (explicitRetry = false) => {
       if (!current()) return;
       request?.abort();
       const operation = request = new AbortController();
+      const selection = localSelection;
       state = 'loading';
+      loadFailure = undefined;
       invalidateBody();
       const status = root.querySelector('[data-editor-explorer-load-notice], .editor-explorer-empty');
       if (status) {
@@ -363,24 +384,20 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
       try {
         const next = provider.load ? await provider.load(operation.signal, explicitRetry) : provider.describe();
         if (!live()) return;
-        paint(next, false);
+        // A slow result may carry a description of the pane that was active
+        // when it started. Reproject the current selection from the now loaded data.
+        paint(selection === localSelection ? next : provider.describe(), false);
         state = 'ready';
       } catch (error) {
         if (!live()) return;
         state = 'failed';
-        if (status?.isConnected) {
-          status.setAttribute('role', 'alert');
-          status.textContent = '目录读取失败：' + String(error);
-          const retry = document.createElement('button');
-          retry.type = 'button';
-          retry.className = 'mini-action';
-          retry.textContent = '重试';
-          retry.addEventListener('click', () => { void load(true); }, { once: true, signal: operation.signal });
-          status.append(retry);
-        }
+        loadFailure = '目录读取失败：' + String(error);
+        // The local selection can have replaced the old status element.
+        // Keep its rows and project the failure onto the current pane.
+        paint({ ...description, loadNotice:{status:'failed',message:loadFailure} }, false);
       }
     };
-    const mount = { refresh, invalidateBody, capture, restore };
+    const mount = { refresh, refreshSelection:()=>refresh(true,false,true), invalidateBody, capture, restore };
     mountedExplorer.set(root, mount);
     const unbind = service.bindColumn(root, type, {
       onLocalTreeChange: invalidateBody,
@@ -411,9 +428,9 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
           tree.options = {...tree.options, searchExpandedOverrides:{}, expandedOverrides:state.expandedOverrides,
             selectedPlacementKey:state.selectedPlacementKey ?? tree.options.selectedPlacementKey};
         }
-        refresh(true, reuse);
+        refresh(true, reuse, true);
       },
-      onTreeChange: refresh,
+      onTreeChange: () => refresh(true,false,true),
     });
     const unbindScrollbars = bindEditorDirectoryScrollbars(root);
     const controls = new AbortController();
@@ -435,7 +452,7 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
             service.setFilter(type,'kind',value === 'stories' || value === 'entries' ? value : '');
             provider.changeControl?.('view',value === 'senders' ? 'senders' : 'directory');
           }
-          refresh();
+          refresh(true,false,true);
         } catch (error) {
           if (type === 'story') provider.changeControl?.('view',old === 'senders' ? 'senders' : 'directory');
           service.restore(type,previous);
@@ -463,7 +480,7 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
         menu?.hidePopover?.();
         if (menu) root.querySelector<HTMLElement>('[popovertarget]')?.focus({ preventScroll: true });
       }
-      refresh();
+      refresh(true,false,true);
       if (control === 'filters' && target.getAttribute('aria-expanded') === 'true') {
         target.closest('[data-editor-explorer-pane]')?.querySelector<HTMLElement>('[data-editor-explorer-query]')?.focus({ preventScroll: true });
       }
@@ -477,7 +494,7 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
         if (key) {
           event.preventDefault();
           service.toggleSearchAggregation(type, key);
-          refresh(true, true);
+          refresh(true, true, true);
         }
         return;
       }
@@ -489,7 +506,7 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
       if (event.target.hasAttribute('data-editor-search-view') && current()) {
         service.setFilter(type, 'storySearchView', event.target.value === 'all' ? 'all' : '');
         provider.searchChanged?.();
-        refresh(true, true);
+        refresh(true, true, true);
         return;
       }
       if (event.target.hasAttribute('data-editor-search-history') && current()) {
@@ -501,7 +518,7 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
         service.clearReveal(type);
         service.clearSearchExpansions(type);
         provider.searchChanged?.();
-        refresh(true, true);
+        refresh(true, true, true);
         return;
       }
       changeControl(event.target, event);
