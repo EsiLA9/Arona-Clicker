@@ -275,6 +275,11 @@
           "node": 8,
           "required": true
         },
+        "exportedAt": {
+          "node": 1,
+          "required": false,
+          "help": "导出时间（UTC ISO 8601），不参与包版本命名。"
+        },
         "formatVersion": {
           "node": 9,
           "required": false
@@ -10938,6 +10943,11 @@
         "dependencies": {
           "node": 6,
           "required": false
+        },
+        "exportedAt": {
+          "node": 1,
+          "required": false,
+          "help": "导出时间（UTC ISO 8601），不参与包版本命名。"
         },
         "formatVersion": {
           "node": 384,

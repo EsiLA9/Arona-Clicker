@@ -5,7 +5,7 @@ import {archiveAuthorRevision,prepareLibraryImport} from '../../src/data-service
 import {writeZipArchive} from '../../src/data-services/archive/archive-writer';
 import {buildReleasePack,selectReleaseFiles} from '../../src/data-services/datapack/pack-release';
 import {planAuthorOrganization,readAuthorOrganization,type AuthorOrganizationAction} from '../../src/data-services/datapack/author-organization';
-import type {AuthorPackPreview} from '../../src/data-services/datapack/pack-authoring-source';
+import {extractPackFiles,type AuthorPackPreview} from '../../src/data-services/datapack/pack-authoring-source';
 import {bookmarks} from '../../src/ui/workspace/author-bookmarks';
 import {naviResults} from '../../src/ui/workspace/author-navi';
 
@@ -121,6 +121,10 @@ it('0603 publishes pinned r2 and r3 ZIPs with the same type volumes, and reimpor
     const normal = await immutable(external.bytes);
     const editZip = await immutable(editing.bytes);
     if(normal.kind!=='runtime'||editZip.kind!=='editable')throw new Error('wrong ZIP type');
+    const descriptor=(await extractPackFiles(new Blob([new Uint8Array(editing.bytes)]))).find(f=>f.path==='editing-package.json')!;
+    for(const stamp of [normal.prepared.parsed.manifest.exportedAt,JSON.parse(await descriptor.bytes.text()).exportedAt]){
+      expect(new Date(stamp).toISOString()).toBe(stamp);
+    }
     expect(normal.prepared.parsed.datapack.items[0].description).toBe('保存二版');
     expect(normal.prepared.files.map(f=>f.path).sort()).toEqual(['assets/logo.png','datapack.json',path]);
     expect(editZip.prepared.files.map(f=>f.path)).toContain('notes/private.md');

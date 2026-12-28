@@ -1,6 +1,7 @@
 import { createServer } from 'vite';
 import { realpath } from 'node:fs';
-import { lstat,mkdir,mkdtemp,open,readdir,rename,rm,writeFile } from 'node:fs/promises';
+import { lstat,mkdir,mkdtemp,open,readdir,rename as moveDirectory,rm,writeFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -90,7 +91,7 @@ export async function prepareBaseExports() {
       throw new Error('Base 源必须使用当前 Story 合同，并提供非空剧情。');
     }
     const order=declarationOrder(source);
-    const identity={modName:'base',name:source.name,version:source.version,author:'AronaClicker',dependencies:[]};
+    const identity={modName:'base',name:source.name,version:source.version,author:'AronaClicker',dependencies:[],exportedAt:new Date().toISOString()};
     const bundledContent=JSON.parse(JSON.stringify({...source,modName:'base'}));
     const distributable=JSON.parse(JSON.stringify(source));
     delete distributable.modName;
@@ -200,7 +201,17 @@ async function inspectOutputTree(entry,files) {
 export async function inspectBaseOutput(target,files) {
   const destination=await resolveOutput(target);
   await assertNoPendingPublication(markersFor(destination.location));
-  const {created,extra,changed}=await inspectOutputTree(destination.entry,files);
+  const {all,created,extra,changed}=await inspectOutputTree(destination.entry,files);
+  // Read-only checks compare the exact bytes expected at the recorded export time.
+  const file='datapack.json';
+  if(changed.includes(file)&&all.has(file)){
+    let stamp;
+    try {stamp=JSON.parse(all.get(file)).exportedAt;} catch { /* Report malformed bytes as changed. */ }
+    if(typeof stamp==='string'&&Number.isFinite(Date.parse(stamp))&&new Date(stamp).toISOString()===stamp
+      &&all.get(file).equals(json({...JSON.parse(files.get(file)),exportedAt:stamp}))){
+      changed.splice(changed.indexOf(file),1);
+    }
+  }
   return {created,extra,changed};
 }
 
@@ -226,6 +237,18 @@ async function assertSameDirectory(location,expected) {
   if(current.chain.length!==expected.chain.length
     ||!current.chain.every((item,index)=>sameEntry(item,expected.chain[index]))){
     throw new Error('Base 输出父目录身份已变化：'+location);
+  }
+}
+
+// Windows file watchers can briefly hold a newly written directory open.
+async function rename(from,to){
+  for(let attempt=0;;attempt++){
+    try {return await moveDirectory(from,to);}
+    catch(error){
+      if(process.platform!=='win32'||error.code!=='EPERM'||attempt>=5) throw error;
+      await delay(50*2**attempt);
+      if(await exists(to)) throw error;
+    }
   }
 }
 
@@ -286,6 +309,16 @@ export async function publishBaseOutput(plan,{output}={}) {
     await requireOwned(stage,stageEntry.stat,'directory');
     await requireOwned(journal,marker,'file');
     if(await exists(backup)) throw new Error('Base 发布备份已存在，未发布：'+backup);
+    // A timestamp-only export need not move a directory held open by a reader.
+    if(previous&&info.changed.length===1&&info.changed[0]==='datapack.json'){
+      await moveDirectory(path.join(stage,'datapack.json'),path.join(location,'datapack.json'));
+      nextMoved=true;
+      await requireOwned(stage,stageEntry.stat,'directory');
+      await rm(stage,{recursive:true});
+      await requireOwned(journal,marker,'file');
+      await rm(journal);
+      return true;
+    }
     if(previous){
       oldMoveAttempted=true;
       await rename(location,backup);

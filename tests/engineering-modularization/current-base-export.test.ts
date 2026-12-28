@@ -5,6 +5,7 @@ import { join,resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect,it } from 'vitest';
 import { parsePackFromZipBuffer } from '../../src/data-services/datapack/pack-parser';
+import { parsePackManifest } from '../../src/data-services/datapack/manifest';
 import { defaultDatapack } from '../../src/arona-clicker/content/default-datapack';
 import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
 
@@ -29,6 +30,17 @@ async function inventory(folder:string,parent=''):Promise<Array<readonly [string
   return files.sort(([a],[b])=>a.localeCompare(b,'en'));
 }
 
+async function exportedContent(folder:string){
+  const files=await inventory(folder);
+  const manifest=JSON.parse(files.find(([path])=>path==='datapack.json')![1].toString());
+  expect(parsePackManifest(manifest).exportedAt).toBe(manifest.exportedAt);
+  expect(()=>parsePackManifest({...manifest,exportedAt:'invalid'})).toThrow(/exportedAt/);
+  expect(new Date(manifest.exportedAt).toISOString()).toBe(manifest.exportedAt);
+  expect(manifest.version).toBe(defaultDatapack.version);
+  delete manifest.exportedAt;
+  return files.map(([path,bytes])=>[path,path==='datapack.json'?manifest:bytes]);
+}
+
 // POSIX tmpdir itself may contain a real link (e.g. macOS /var). Fixtures for
 // positive POSIX cases use an actual directory; Windows exercises untouched TEMP/TMP.
 const scratch=async()=>mkdtemp(join(process.platform==='win32'?tmpdir():await realpath(tmpdir()),'ac-base-export-'));
@@ -40,7 +52,9 @@ it('0575 export produces stable Base carriers and refuses all existing explicit 
     for(const script of [bundleScript,exportScript]) ok(run([script,'--check']));
     const a=join(parent,'export-a'),b=join(parent,'export-b');
     for(const child of [a,b]) ok(run([exportScript,child]));
-    expect(await inventory(a)).toEqual(await inventory(b));
+    const stamp=async(folder:string)=>JSON.parse(await readFile(join(folder,'datapack.json'),'utf8')).exportedAt;
+    expect(await stamp(a)).not.toBe(await stamp(b));
+    expect(await exportedContent(a)).toEqual(await exportedContent(b));
     const empty=join(parent,'empty');
     await mkdir(empty);
     for(const target of [a,empty]) reject(run([exportScript,target]),/必须是新目录/);
@@ -71,8 +85,8 @@ it.runIf(process.platform==='win32')('X1 Windows default TEMP/TMP and a differen
     }
     const a=join(original,'a'),b=join(alias,'b'),c=join(await realpath(original),'c');
     for(const child of [a,b,c]) ok(run([exportScript,child]));
-    expect(await inventory(a)).toEqual(await inventory(b));
-    expect(await inventory(b)).toEqual(await inventory(c));
+    expect(await exportedContent(a)).toEqual(await exportedContent(b));
+    expect(await exportedContent(b)).toEqual(await exportedContent(c));
   }finally{await rm(parent,{recursive:true,force:true});}
 },60000);
 
@@ -183,7 +197,7 @@ it.runIf(process.platform==='linux')('X1 POSIX does not conflate distinct siblin
     expect([other.dev,other.ino]).not.toEqual([restricted.dev,restricted.ino]);
     const allowed=join(caseSibling,'export');
     ok(run([exportScript,allowed],{cwd}));
-    expect(await inventory(allowed)).toEqual(await inventory(join(cwd,'datapack','base@'+defaultDatapack.version)));
+    expect(await exportedContent(allowed)).toEqual(await exportedContent(join(cwd,'datapack','base@'+defaultDatapack.version)));
     reject(run([exportScript,join(cwd,'src','forbidden')],{cwd}),/源码之外/);
   });
 },50000);

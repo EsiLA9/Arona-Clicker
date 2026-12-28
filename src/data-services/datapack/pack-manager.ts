@@ -494,7 +494,7 @@ export class PackManager {
       ...source,
       id: `${source.manifest.modName}@${versionId}`,
       packRecordId: `${source.manifest.modName}@${versionId}`,
-      manifest: { ...cloneJson(source.manifest), version: versionId },
+      manifest: { ...cloneJson(source.manifest), version: versionId, exportedAt: new Date().toISOString() },
       datapack,
       sourceKind: 'zip',
       localCopy: undefined,

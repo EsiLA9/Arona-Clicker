@@ -80,7 +80,7 @@ export async function archiveAuthorRevision(snapshot: AuthorPackPreview, baselin
     path: prefix + file.path, content: new Uint8Array(await file.bytes.arrayBuffer()),
   })));
   return writeZipArchive({ entries: [
-    jsonArchiveEntry(manifestPath, { formatVersion: 1, recordId: snapshot.recordId, savedRevision: snapshot.root.head,
+    jsonArchiveEntry(manifestPath, { formatVersion: 1, exportedAt: new Date().toISOString(), recordId: snapshot.recordId, savedRevision: snapshot.root.head,
       auxiliaryVersion: snapshot.root.auxiliaryVersion, source: snapshot.source }),
     jsonArchiveEntry(recoveryPath, snapshot.recovery ?? []),
     ...entries,

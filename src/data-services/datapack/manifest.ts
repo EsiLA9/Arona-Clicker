@@ -10,6 +10,8 @@ export interface PackManifest {
   name: string;
   version: string;
   author?: string;
+  /** 导出时间（UTC ISO 8601），不参与包版本命名。 */
+  exportedAt?: string;
   dependencies: string[];
   icon?: string;
   /** 包管理卡片颜色：RGB 通道 0–255，或 HSL 的 h=0–360、s/l=0–100。 */
@@ -89,6 +91,10 @@ export function parsePackManifest(input: unknown, path = 'datapack.json'): PackM
   const name = requiredString(raw, 'name', path);
   const version = requiredString(raw, 'version', path);
   const color = parseManifestColor(raw.color, path);
+  if (raw.exportedAt !== undefined && (typeof raw.exportedAt !== 'string'
+    || !Number.isFinite(Date.parse(raw.exportedAt)) || new Date(raw.exportedAt).toISOString() !== raw.exportedAt)) {
+    throw new ManifestError('exportedAt 必须是 UTC ISO 时间（含毫秒）。', path);
+  }
   if (raw.author !== undefined && typeof raw.author !== 'string') {
     throw new ManifestError('字段 "author" 必须是字符串。', path);
   }
@@ -107,6 +113,7 @@ export function parsePackManifest(input: unknown, path = 'datapack.json'): PackM
     modName,
     name,
     version,
+    ...(typeof raw.exportedAt === 'string' ? { exportedAt: raw.exportedAt } : {}),
     ...(raw.author !== undefined ? { author: raw.author as string } : {}),
     dependencies: [...dependencies],
     ...(raw.icon !== undefined ? { icon: raw.icon as string } : {}),

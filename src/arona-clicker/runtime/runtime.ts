@@ -43,7 +43,7 @@ import { PackWorkingCopies, cachedWorkingProject, type PackWorkingCopy } from '.
 import { extractPackFiles, forkAuthorFiles, preparePackImport, type AuthorPackPreview, type PreparedPackImport } from '../../data-services/datapack/pack-authoring-source';
 import type { PreparedEditableArchive } from '../../data-services/datapack/pack-editable-archive';
 import type { AuthorFile, AuthorFileCommit } from '../../data-services/datapack/pack-file-storage';
-import { writeZipArchive } from '../../data-services/archive/archive-writer';
+import { jsonArchiveEntry, writeZipArchive } from '../../data-services/archive/archive-writer';
 import { buildReleasePack, PackReleaseError, releasePackReport, runtimeAuthorFiles, selectReleaseFiles, buildReleaseContent,
   type PackReleaseReport, type ReleasePackReport } from '../../data-services/datapack/pack-release';
 import type { ParsedPack } from '../../data-services/datapack/pack-parser';
@@ -1180,9 +1180,9 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         }
       }
       const release = await buildReleaseContent(projected, recordId);
-      const entries = await Promise.all(release.files.map(async file => ({
-        path: file.path, content: new Uint8Array(await file.bytes.arrayBuffer()),
-      })));
+      const entries = await Promise.all(release.files.map(async file => file.path === 'datapack.json'
+        ? jsonArchiveEntry(file.path, { ...JSON.parse(await file.bytes.text()), exportedAt: new Date().toISOString() })
+        : { path: file.path, content: new Uint8Array(await file.bytes.arrayBuffer()) }));
       return { bytes: await writeZipArchive({ entries }), filename: `${prefix}.runtime.zip`, savedRevision: snapshot.root.head,
         report: { targetRecordId: recordId, inputs: reportInputs } };
     } catch (error) {
