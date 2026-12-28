@@ -428,7 +428,8 @@ function presentationActionEditor(ctx: UIContext,state:StoryEditorState,path: Pa
     if(group)out.push(themeContentTrigger(ctx,state,'color-group',group.id));
     if(scope==='area'||scope==='student'){
       const rawKey=String(val(theme,'entityKey')??'');const entityId=rawKey.slice(rawKey.indexOf(':')+1);const entity=scope==='area'?ctx.game.registry.areas.get(entityId):ctx.game.registry.characterVariants.get(entityId);
-      if(entity?.theme)out.push(themeContentTrigger(ctx,state,'theme-def',entityId,JSON.stringify({table:scope==='area'?'areas':'characterVariants',path:{kind:'field'}})));
+      if(entity?.themeId)out.push(themeContentTrigger(ctx,state,'theme-def',entity.themeId,JSON.stringify({table:'themes',path:{kind:'field'}})));
+      else if(entity?.theme)out.push(themeContentTrigger(ctx,state,'theme-def',entityId,JSON.stringify({table:scope==='area'?'areas':'characterVariants',path:{kind:'field'}})));
     }
   }
   if(command==='setEntityPresentation'||command==='clearEntityPresentation') {

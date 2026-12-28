@@ -22,13 +22,7 @@
       ],
       "affectorPackIds": [
         "base:affectorpack:foundation_mult"
-      ],
-      "presentation": {
-        "default": {
-          "name": "全能基建",
-          "description": "全局信用点产出 ×2.0（基建奠基）。"
-        }
-      }
+      ]
     }
   ]
 }

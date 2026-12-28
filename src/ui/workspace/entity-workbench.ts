@@ -18,7 +18,7 @@ import { createEditorWorkspaceColumn } from './editor-workspace-frame';
 import { editorToolIcon } from './editor-workspace';
 import type { WorkbenchExplorerRegistration, WorkbenchToolProvider } from './editor-workbench';
 import { entityFields, entityRoute, entityRoutes, type EntitySection } from './entity-routes';
-import { optionalPictureField,documentFields, documentSeed, entityInputConflict, entityInputMayRebase, entityRows, itemRarities, itemTypes, observeEntityInputs, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft, type EntityRow } from './entity-document';
+import { optionalPictureField,optionalThemeField,documentFields, documentSeed, entityInputConflict, entityInputMayRebase, entityRows, itemRarities, itemTypes, observeEntityInputs, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft, type EntityRow } from './entity-document';
 import { openPackWorkingFile } from './pack-working-files';
 import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { AuthorViewSave, authorViewSaveLabel, type AuthorViewSaveObserver, type AuthorViewSavePort, type AuthorViewSaveResult, type AuthorViewSaveState } from './author-view-save';
@@ -42,7 +42,11 @@ export function entityPane(ctrl: EntityWorkbenchActions, ctx: UIContext, section
   const packages = new Map(rows.map(r => [r.record,r.source]));
   const packs = ctrl.packs.getRunningPackSources?.() ?? [];
   const writable = packs.filter(p => ctrl.runtime?.workingCopies.get(p.packRecordId)?.entityFileMod);
-  const create = section === 'economy' && writable.length ? `<details><summary>新建物品</summary>
+  const create = section === 'presentation' && writable.length ? `<details><summary>新建共享主题</summary>
+    <label>目标包<select data-theme-pack>${writable.map(p=>`<option value="${e(p.packRecordId)}">${e(p.name)} · ${e(p.packRecordId)}</option>`).join('')}</select></label>
+    <label>ID 后缀<input data-theme-key data-creation-field="id" required></label>
+    <small>创建独立空主题；随后可在主题文件编辑实际内容。</small><p role="alert" data-theme-create-error hidden></p>
+    <button class="mini-action" data-theme-create>创建主题</button></details>` : section === 'economy' && writable.length ? `<details><summary>新建物品</summary>
     <label>目标包<select data-item-pack>${writable.map(p => `<option value="${e(p.packRecordId)}">${e(p.name)} · ${e(p.packRecordId)}</option>`).join('')}</select></label>
     <label>ID 后缀<input data-item-key data-creation-field="id" required></label><label>名称<input data-item-name data-creation-field="name" required></label><label>说明<textarea data-item-description data-creation-field="description" required></textarea></label>
     <small>默认：普通材料，最大堆叠 99；可在创建后修改。</small><p role="alert" data-item-create-error hidden></p>
@@ -100,7 +104,7 @@ export function entityPane(ctrl: EntityWorkbenchActions, ctx: UIContext, section
     positions.push(...items);
   }
   const pane: ExplorerPane = { key:channel, title:entityRoutes[section].label, scrollKey:channel, listKey:channel,
-    search:{channel}, controls: !category || category === 'items' ? create : '',
+    search:{channel}, controls: !category || category === 'items' || category === 'themes' ? create : '',
     filters: packages.size > 1 ? {id:channel, facets:[{key:'record',label:'来源',presentation:'select',
       options:[{value:'',label:'全部包'},...Array.from(packages,([value,label])=>({value,label}))]}]} : undefined,
     tree:{positions, options:{
@@ -112,6 +116,22 @@ export function entityPane(ctrl: EntityWorkbenchActions, ctx: UIContext, section
     mount(root: HTMLElement, controls: {signal: AbortSignal; setFilter(k:string,v:string):void}) {
       root.addEventListener('click', event => {
         if (!(event.target instanceof Element)) return;
+        if (event.target.closest('[data-theme-create]')) {
+          const record=root.querySelector<HTMLSelectElement>('[data-theme-pack]')!.value;
+          const copies=ctrl.runtime?.workingCopies, copy=copies?.get(record), query=ctrl.packs;
+          if(!copies||!copy?.entityFileMod||query.isPackInteractionBlocked?.()
+            ||!query.getRunningPackSources?.().some(p=>p.packRecordId===record))return;
+          const key=copy.entityFileMod+':theme:'+root.querySelector<HTMLInputElement>('[data-theme-key]')!.value.trim();
+          const form=event.target.closest('[data-theme-create]')!.closest('details')!;
+          const notice=form.querySelector<HTMLElement>('[data-theme-create-error]')!;
+          clearCreationFeedback(form,notice);
+          try {
+            const next=createWorkingDefinitionFile(copies,copy,'themes',{id:key,theme:{}});
+            open(documentSeed({record,source:record,key,label:key,table:'themes'}));
+            void copies.flush(next).catch(error=>ctrl.files.toast(e(String(error)),'error'));
+          } catch(error) {showCreationFeedback(form,notice,error);}
+          return;
+        }
         if (event.target.closest('[data-item-create]')) {
           const record = root.querySelector<HTMLSelectElement>('[data-item-pack]')!.value;
           const copies = ctrl.runtime?.workingCopies;
@@ -146,15 +166,21 @@ export function entityExplorers(host: Host, open: Open): WorkbenchExplorerRegist
     }));
 }
 
-function renderEntityFields(ctx: UIContext, row: Pick<EntityRow, 'table' | 'value'>, editable: boolean, inputs?: EntityDraft['inputs']): string {
+function renderEntityFields(ctx: UIContext, row: Pick<EntityRow, 'table' | 'value' | 'record'>, editable: boolean, inputs?: EntityDraft['inputs']): string {
   const e = ctx.escapeHtml;
   const order = documentFields[row.table]?.split(' ') ?? [];
-  const fields = [...new Set([...order,...Object.keys(row.value)])].filter(f => Object.prototype.hasOwnProperty.call(row.value,f)||editable&&optionalPictureField(row.table,f));
+  const fields = [...new Set([...order,...Object.keys(row.value)])].filter(f => Object.prototype.hasOwnProperty.call(row.value,f)||editable&&(optionalPictureField(row.table,f)||optionalThemeField(row.table,f)));
   return fields.map(field => {
     const value = row.value[field];
     const text = inputs?.get(field)?.text ?? (typeof value === 'string' ? value : JSON.stringify(value,null,2)??'');
     const locked = !editable || field === 'id' || field === 'resourceId';
     const choices = row.table === 'items' ? field === 'type' ? itemTypes : field === 'rarity' ? itemRarities : undefined : undefined;
+    if (optionalThemeField(row.table,field)) {
+      const index=ctx.authoringProjectIndex;
+      const candidates=[...new Set(index?.candidates('themes').map(candidate=>candidate.declaration.key).filter((key):key is string=>!!key)??[])].filter(key=>index?.resolveReference(row.record,['themes'],key).kind==='unique');
+      const options=[...new Set([...candidates,...(text?[text]:[])])];
+      return `<label class="editor-author-property">共享主题声明 <select data-entity-field="themeId"${locked?' disabled':''}><option value="">未引用</option>${options.map(key=>`<option value="${e(key)}"${key===text?' selected':''}>${e(key)}</option>`).join('')}</select></label>`;
+    }
     if (choices) return `<label class="editor-author-property">${e(field)}
       <select data-entity-field="${e(field)}"${locked ? ' disabled' : ''}>
         ${choices.some(choice => choice === text) ? '' : `<option selected disabled>${e(text)}（原值）</option>`}

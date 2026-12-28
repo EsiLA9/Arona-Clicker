@@ -24,13 +24,7 @@
           "field",
           "medical"
         ]
-      ],
-      "presentation": {
-        "default": {
-          "name": "战地医疗",
-          "description": "活化（医疗）加成，医疗站恢复量提升。"
-        }
-      }
+      ]
     }
   ]
 }

@@ -26,10 +26,10 @@ function fixture(){
   const game=new GameInstance(),pack=structuredClone(defaultDatapack);
   const baseTheme=theme('#3672aa');
   const definition=pack.areas.find(row=>row.id===areaId)!;
-  definition.theme=baseTheme;if(definition.presentation?.default)definition.presentation.default.theme=baseTheme;
+  delete definition.themeId; definition.theme=baseTheme;if(definition.presentation?.default)definition.presentation.default.theme=baseTheme;
   for(const [spotId,color] of [[printer,'#b52840'],[terminal,'#198041']] as const){
     const def=pack.spots.find(row=>row.id===spotId)!;
-    def.theme=theme(color);if(def.presentation?.default)def.presentation.default.theme=def.theme;
+    delete def.themeId; def.theme=theme(color);if(def.presentation?.default)def.presentation.default.theme=def.theme;
   }
   game.init([pack]);game.inits.startNewGame('base:init:schale_office');game.storyService.resetPlayback();
   const cache=new ConsumerThemeCache();

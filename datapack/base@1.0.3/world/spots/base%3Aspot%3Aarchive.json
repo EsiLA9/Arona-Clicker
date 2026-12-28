@@ -99,13 +99,7 @@
           "startLevel": 1,
           "productionLane": "product"
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "卷宗整理台",
-          "description": "分类整理联邦委托卷宗的工作台。每份归档都是一笔稳定的信用点收入。"
-        }
-      }
+      ]
     }
   ]
 }

@@ -10,12 +10,6 @@
         "base:area:millennium_lab",
         "base:area:millennium_server"
       ],
-      "presentation": {
-        "default": {
-          "name": "千禧年自助食堂",
-          "description": "自动化程度惊人的食堂。营养饮料与零食按需供给，学生们的能量补给站。"
-        }
-      },
       "navigationMapId": "base:area-map:millennium"
     }
   ]

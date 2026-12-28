@@ -197,13 +197,7 @@
           "startLevel": 1,
           "productionLane": "product"
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "车辆维护坞",
-          "description": "检修夏莱专用车辆的维护坞。后勤规模与技术储备同时达标后，才能承担高强度出勤。"
-        }
-      }
+      ]
     }
   ]
 }

@@ -1,0 +1,13 @@
+{
+  "themes": [
+    {
+      "id": "base:theme:variant-yuuka",
+      "theme": {
+        "colorGroupId": "base:colorgroup:violet",
+        "tokens": {
+          "primary": "#8b5cf6"
+        }
+      }
+    }
+  ]
+}

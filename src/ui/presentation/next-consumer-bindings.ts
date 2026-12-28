@@ -44,17 +44,24 @@ function ownTheme(ctx:ThemeLookupContext,host:HTMLElement):ThemeDef|undefined {
   const kind=host.dataset.nextThemeKind,id=host.dataset.nextThemeId;
   if(kind==='spot'&&id){
     const spot=ctx.game.world.spots.get(id);
-    return spot&&(resolveEntityPresentation(ctx,'spot',id)?.theme??spot.theme??(spot.colorGroupId?{colorGroupId:spot.colorGroupId}:undefined));
+    if(!spot)return;
+    const selected=resolveEntityPresentation(ctx,'spot',id), slot=ctx.game.state.entityThemeSlots?.['spot:'+id];
+    const fallback=spot.colorGroupId&&(!slot||slot.kind==='default')?{colorGroupId:spot.colorGroupId}:undefined;
+    return selected?selected.theme??fallback:spot.theme??fallback;
   }
   if(kind==='enhancement'&&id){
     const enhancement=ctx.game.registry.enhancements.get(id);
-    return enhancement&&(resolveEntityPresentation(ctx,'enhancement',id)?.theme??enhancement.theme);
+    const selected=resolveEntityPresentation(ctx,'enhancement',id);
+    return selected?selected.theme??undefined:enhancement?.theme;
   }
   if(kind==='design'&&id)return ctx.game.registry.themeDesigns.get(id)?.theme;
-  if(kind==='area'&&id)return ctx.game.registry.areas.get(id)?.theme;
+  if(kind==='area'&&id){const selected=resolveEntityPresentation(ctx,'area',id);return selected?selected.theme??undefined:ctx.game.registry.areas.get(id)?.theme;}
   if(kind==='character'&&id){
     const character=ctx.game.registry.characterVariants.get(id);
-    return character&&(character.theme??(character.colorGroupId?{colorGroupId:character.colorGroupId}:undefined));
+    if(!character)return;
+    const selected=resolveEntityPresentation(ctx,'variant',id,{equippedEquipmentId:ctx.game.state.roster?.[id]?.colorEquipment}),slot=ctx.game.state.entityThemeSlots?.['variant:'+id];
+    const fallback=character.colorGroupId&&(!slot||slot.kind==='default')?{colorGroupId:character.colorGroupId}:undefined;
+    return selected?selected.theme??fallback:character.theme??fallback;
   }
 }
 interface ColorDeclaration {id:string;spec:ThemeSpec<SurfaceSpec>;group?:GroupSpec;reach:ThemeReach;}

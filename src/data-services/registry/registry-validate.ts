@@ -85,10 +85,10 @@ function checkEntityPresentation(items: Array<{ id: string; presentation?: Entit
     const presentation = item.presentation;
     if (presentation === undefined) continue;
     const base = presentation.default as unknown as Record<string, unknown> | undefined;
-    if (!isRecord(base) || typeof base.name !== 'string' || base.name.length === 0 || typeof base.description !== 'string') {
-      throw new RegistryError(`${label} "${item.id}" 的 presentation.default 必须包含非空 name 与 description`);
+    if (!isRecord(base) || (base.name !== undefined && (typeof base.name !== 'string' || !base.name.length)) || (base.description !== undefined && typeof base.description !== 'string')) {
+      throw new RegistryError(`${label} "${item.id}" 的 presentation.default 覆写字段类型错误`);
     }
-    if (base.theme !== undefined && !isRecord(base.theme)) {
+    if (base?.theme !== undefined && !isRecord(base.theme)) {
       throw new RegistryError(`${label} "${item.id}" 的 presentation.default.theme 必须是对象`);
     }
     if (presentation.additions === undefined) continue;
@@ -111,7 +111,7 @@ function checkEntityPresentation(items: Array<{ id: string; presentation?: Entit
       const override = optionValue.override;
       if (!isRecord(override)) throw new RegistryError(`${label} "${item.id}" 的 presentation option "${optionId}" 缺少 override 对象`);
       const overrideKeys = Object.keys(override);
-      const allowedKeys = new Set(['name', 'description', 'theme']);
+      const allowedKeys = new Set(['name', 'description', 'theme', 'themeId']);
       if (overrideKeys.length === 0 || overrideKeys.some(key => !allowedKeys.has(key))) {
         throw new RegistryError(`${label} "${item.id}" 的 presentation option "${optionId}" override 只能覆盖 name、description、theme，且至少一项`);
       }
@@ -336,6 +336,9 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
   checkEntityIds(dp.colorEquipments, 'colorequipment', 'Color equipment');
   checkEntityIds(dp.gears, 'gear', 'Gear');
   checkEntityIds(dp.themeDesigns, 'themedesign', 'Theme design');
+  checkEntityIds(dp.themes, 'theme', 'Theme');
+  checkExpectedEntityType(dp.themes, 'theme', 'Theme');
+  checkDup(dp.themes ?? [], 'theme');
   checkEntityIds(dp.resourceDefinitions?.map(rd => ({ id: rd.resourceId })), 'resource', 'Resource definition');
   // story 三表强校验（S1b 落地）：本体 / 主动投放位 / 被动投放位各自中段归位；
   if (dp.npcs) checkDup(dp.npcs, 'NPC');

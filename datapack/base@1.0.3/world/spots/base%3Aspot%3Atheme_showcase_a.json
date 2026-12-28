@@ -42,13 +42,7 @@
           "id": "base:funclet:theme_showcase_restart",
           "kind": "parkInit"
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "主题色面板样本",
-          "description": "展示 Panel、边框、激活态与主题节点的组合效果，并可从此结束展示世界线。"
-        }
-      }
+      ]
     }
   ]
 }

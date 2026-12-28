@@ -26,12 +26,6 @@
             "gear": "base:gear:special-badge"
           }
         ]
-      },
-      "presentation": {
-        "default": {
-          "name": "阿罗娜",
-          "description": "什亭之匣的系统管理员AI，有些冒失但很关心老师。"
-        }
       }
     }
   ]

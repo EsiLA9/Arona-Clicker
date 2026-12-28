@@ -132,13 +132,7 @@
           "startLevel": 1,
           "productionLane": "product"
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "茶会准备台",
-          "description": "精致的茶具与点心摆满桌面。淑女们在优雅的茶香中讨论着学园的未来。"
-        }
-      }
+      ]
     }
   ]
 }

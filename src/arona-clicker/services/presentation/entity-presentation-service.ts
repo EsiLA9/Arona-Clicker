@@ -15,7 +15,7 @@ import { areaInformationKnown } from '../world/area-travel-routes';
 
 type PresentationTarget = {
   presentation?: EntityPresentationDef;
-  legacy: { name: string; description: string; theme?: ThemeDef };
+  legacy: { name: string; description: string; theme?: ThemeDef; themeId?: string };
 };
 
 interface RuntimePresentationOverride {
@@ -50,11 +50,11 @@ export class EntityPresentationService implements EntityPresentationQueryPort {
   private readonly runtimeOverrides = new Map<EntityPresentationKey, Map<string, RuntimePresentationOverride>>();
   private runtimeSequence = 0;
 
-  resolve(
+  private declaration(
     state: Readonly<PlayerState>,
     key: EntityPresentationKey,
     options: EntityPresentationResolveOptions = {},
-  ): EntityPresentationResolution | undefined {
+  ) {
     const target = this.targetOf(key);
     if (!target || !this.entityVisible(key, state)) return undefined;
     const presentation = target.presentation;
@@ -67,7 +67,7 @@ export class EntityPresentationService implements EntityPresentationQueryPort {
     const selected = selectedOptionId === undefined || selectedOptionId === null
       ? undefined
       : presentation?.additions?.find(option => option.id === selectedOptionId);
-    const fallbackReason = selectedOptionId !== undefined && selectedOptionId !== null
+    const fallbackReason: EntityPresentationResolution['fallbackReason'] = selectedOptionId !== undefined && selectedOptionId !== null
       ? selected === undefined
         ? 'unknown-option'
         : selectedByRuntime || this.isAvailable(selected, state)
@@ -76,10 +76,27 @@ export class EntityPresentationService implements EntityPresentationQueryPort {
       : undefined;
     const activeOption = selected && !fallbackReason ? selected : undefined;
     const value = {
-      name: activeOption?.override.name ?? base.name,
-      description: activeOption?.override.description ?? base.description,
+      name: activeOption?.override.name ?? base.name ?? target.legacy.name,
+      description: activeOption?.override.description ?? base.description ?? target.legacy.description,
       theme: activeOption?.override.theme ?? base.theme ?? target.legacy.theme,
+      themeId: activeOption?.override.theme ? activeOption.override.themeId : base.theme ? ('themeId' in base ? base.themeId : undefined) : target.legacy.themeId,
     };
+    return { value, activeOption, fallbackReason, runtimeOverride, presentation };
+  }
+
+  declaredTheme(state: Readonly<PlayerState>, key: EntityPresentationKey, sceneOnly = false) {
+    const value = this.declaration(state, key, sceneOnly ? { selectedOptionId: null } : {})?.value;
+    return value ? { theme: value.theme, themeId: value.themeId } : undefined;
+  }
+
+  resolve(
+    state: Readonly<PlayerState>,
+    key: EntityPresentationKey,
+    options: EntityPresentationResolveOptions = {},
+  ): EntityPresentationResolution | undefined {
+    const declaration = this.declaration(state, key, options);
+    if (!declaration) return undefined;
+    const { value, activeOption, fallbackReason, runtimeOverride, presentation } = declaration;
     const theme = this.colorSystem.resolveEntityTheme(state, key, {
       declaredTheme: value.theme,
       equippedEquipmentId: options.equippedEquipmentId,
@@ -218,23 +235,23 @@ export class EntityPresentationService implements EntityPresentationQueryPort {
     switch (kind) {
       case 'init': {
         const def = this.registry.inits.get(id) as InitDef | undefined;
-        return def ? { presentation: def.presentation, legacy: { name: def.name, description: def.description, theme: def.theme } } : undefined;
+        return def ? { presentation: def.presentation, legacy: { name: def.name, description: def.description, theme: def.theme, themeId: def.themeId } } : undefined;
       }
       case 'area': {
         const def = this.registry.areas.get(id) as AreaDef | undefined;
-        return def ? { presentation: def.presentation, legacy: { name: def.name, description: def.description, theme: def.theme } } : undefined;
+        return def ? { presentation: def.presentation, legacy: { name: def.name, description: def.description, theme: def.theme, themeId: def.themeId } } : undefined;
       }
       case 'spot': {
         const def = this.registry.spots.get(id) as SpotDef | undefined;
-        return def ? { presentation: def.presentation, legacy: { name: def.name, description: def.description, theme: def.theme } } : undefined;
+        return def ? { presentation: def.presentation, legacy: { name: def.name, description: def.description, theme: def.theme, themeId: def.themeId } } : undefined;
       }
       case 'enhancement': {
         const def = this.registry.enhancements.get(id) as EnhancementDef | undefined;
-        return def ? { presentation: def.presentation, legacy: { name: def.name, description: def.description, theme: def.theme } } : undefined;
+        return def ? { presentation: def.presentation, legacy: { name: def.name, description: def.description, theme: def.theme, themeId: def.themeId } } : undefined;
       }
       case 'variant': {
         const def = this.registry.characterVariants.get(id) as CharacterVariantDef | undefined;
-        return def ? { presentation: def.presentation, legacy: { name: def.displayName || def.name, description: def.description, theme: def.theme } } : undefined;
+        return def ? { presentation: def.presentation, legacy: { name: def.displayName || def.name, description: def.description, theme: def.theme, themeId: def.themeId } } : undefined;
       }
       default:
         return undefined;

@@ -25,12 +25,6 @@
       "onVisitReveal": [
         "existence"
       ],
-      "presentation": {
-        "default": {
-          "name": "千禧年服务器机房",
-          "description": "全天候运转的服务器群。散发冷气与电流声，数据流无限循环。"
-        }
-      },
       "navigationMapId": "base:area-map:millennium"
     }
   ]

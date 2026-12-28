@@ -24,13 +24,7 @@
       "affectorPackIds": [
         "base:affectorpack:energy_drink",
         "base:affectorpack:energy_supply_mult"
-      ],
-      "presentation": {
-        "default": {
-          "name": "能源供给",
-          "description": "全局产出 ×1.25；并额外 +1 信用点/分钟。"
-        }
-      }
+      ]
     }
   ]
 }

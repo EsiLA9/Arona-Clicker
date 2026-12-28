@@ -1,3 +1,4 @@
+import { baseThemes } from '../../arona-clicker/content/base-themes';
 import type { Datapack } from '../../data-services/contracts/datapack';
 import type { } from '../../engine/types';
 import { allCharacters } from '../../arona-clicker/content/character/characters';
@@ -36,6 +37,7 @@ export const baseDatapack: Datapack = {
   areas: baseAreas,
   spots: baseSpots,
   shops: baseShops,
+  themes: baseThemes,
   enhancements: [...baseEnhancements, ...baseGlobalEnhancements],
   activeStories: [...baseActiveStories, ...baseBondStoryEntries],
   passiveStories: [...basePassiveStories, ...baseAffectionSteps],

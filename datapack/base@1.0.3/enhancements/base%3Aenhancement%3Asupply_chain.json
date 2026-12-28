@@ -23,13 +23,7 @@
       ],
       "affectorPackIds": [
         "base:affectorpack:supply_chain_mult"
-      ],
-      "presentation": {
-        "default": {
-          "name": "供应链优化",
-          "description": "全局产出 ×1.6（后勤加成）。"
-        }
-      }
+      ]
     }
   ]
 }

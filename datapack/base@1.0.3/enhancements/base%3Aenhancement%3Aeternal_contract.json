@@ -23,13 +23,7 @@
       "irreversible": true,
       "affectorPackIds": [
         "base:affectorpack:eternal_contract_mult"
-      ],
-      "presentation": {
-        "default": {
-          "name": "永恒契约",
-          "description": "全局产出 ×1.5（不可撤回）。"
-        }
-      }
+      ]
     }
   ]
 }

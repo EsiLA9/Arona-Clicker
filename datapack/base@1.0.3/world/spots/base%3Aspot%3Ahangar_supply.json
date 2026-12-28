@@ -129,13 +129,7 @@
           "startLevel": 1,
           "productionLane": "product"
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "机库补给车",
-          "description": "为出勤车辆补充物资的小型补给车。运转起来，信用点也随之流动。"
-        }
-      }
+      ]
     }
   ]
 }

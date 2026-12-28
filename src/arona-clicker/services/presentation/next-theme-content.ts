@@ -98,7 +98,7 @@ export function compileContentTheme(raw:ThemeDef,owner:ThemeOwner,revision:strin
     if(path.startsWith('group/')&&options.groupOwner){
       const g=options.groupOwner;return [g.pack??'session',g.type,g.id,path.slice('group/'.length)].join('/');
     }
-    return [owner.pack??'session',owner.type,owner.id,root,path].filter(Boolean).join('/');
+    return [owner.pack??'session',owner.declarationId?'theme':owner.type,owner.declarationId??owner.id,root,path].filter(Boolean).join('/');
   };
   const issue=(code:string,path:string,refs:string[]=[])=>issues.push({code,ownerId:owner.id,path:source(path),refs});
   const record=(path:string,target:string,rule:FieldMap['rule'],raw?:unknown,winner?:string)=>fieldMap.push({source:source(path),target,rule,raw,winner});

@@ -103,13 +103,7 @@
           "startLevel": 1,
           "productionLane": "product"
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "对策委员会室",
-          "description": "堆满资料与装备的对策室。委员会的日常从这里开始。"
-        }
-      }
+      ]
     }
   ]
 }

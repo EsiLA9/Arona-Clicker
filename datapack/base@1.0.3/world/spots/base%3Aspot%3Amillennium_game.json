@@ -129,13 +129,7 @@
           "startLevel": 1,
           "productionLane": "product"
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "游戏开发部终端",
-          "description": "散发奶茶味与代码香的开发终端。正在开发一部惊天巨作。"
-        }
-      }
+      ]
     }
   ]
 }

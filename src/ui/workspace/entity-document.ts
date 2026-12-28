@@ -13,23 +13,24 @@ import type { WorkbenchToolState } from './editor-browse-instances';
 
 export const documentFields: Partial<Record<DatapackListField, string>> = {
   dropTables: 'entries guaranteed maxRolls condition',
-  shops: 'name sections entries condition theme',
+  shops: 'name sections entries condition theme themeId',
   gachaPools: 'name currency costPerPull rates members featured pity dupRewards',
   passivePools: 'name children tags owner cooldownFrames condition',
-  areas: 'name description coverPicId',
-  spots: 'name description iconPicId',
+  inits: 'name description themeId',
+  areas: 'name description coverPicId themeId',
+  spots: 'name description iconPicId themeId',
   areaMaps: 'name nodes edges collection openCondition',
   maps: 'name resumeVersion entryInfo fieldTrip',
   npcs: 'name avatar',
   characters: 'name displayName school rarity description',
-  characterVariants: 'name proto isDefault avatar curve progression colorGroupId',
+  characterVariants: 'name proto isDefault avatar curve progression colorGroupId themeId',
   charaProfiles: 'activeName activeAvatar names avatars',
   cultivateCurves: 'maxLevel expTable starMax starCost levelBonusPerLevel',
   gears: 'name slot tiers description iconPicId',
   favoriteItems: 'name owner stages description',
   uniqueWeapons: 'name owner stars description',
   traits: 'name description effects learnCondition',
-  enhancements: 'name price autoApply effects affectorPackIds iconPicId',
+  enhancements: 'name price autoApply effects affectorPackIds iconPicId themeId',
   triggerDefs: 'on condition effects once',
   affectorPacks: 'entries capabilities',
   funcletDefs: 'description params calc',
@@ -40,10 +41,15 @@ export const documentFields: Partial<Record<DatapackListField, string>> = {
   resourceDefinitions: 'wallet label order detailLabel showWhen',
   tags: 'name parent description',
   colorGroups: 'name compositionType slots theme unlock',
-  colorEquipments: 'name colorGroupId category whileEquipped unlock theme',
+  colorEquipments: 'name colorGroupId category whileEquipped unlock theme themeId',
   themeDesigns: 'name entityKey theme unlock',
+  themes: 'theme',
   items: 'name description type rarity maxStack useEffects iconPicId icon',
 };
+
+export function optionalThemeField(table: DatapackListField, field: string): boolean {
+  return field === 'themeId' && ['inits','areas','spots','enhancements','characterVariants','shops','colorEquipments'].includes(table);
+}
 
 export function optionalPictureField(table:DatapackListField,field:string):boolean {
   return table==='areas'&&field==='coverPicId'||['spots','enhancements','gears','items'].includes(table)&&field==='iconPicId'
@@ -178,7 +184,7 @@ export function setEntityInput(draft: EntityDraft, row: EntityRow, field: string
   const { identity } = draft;
   if (identity.record !== row.record || identity.table !== row.table || identity.key !== row.key
     || copy.recordId !== row.record || copy.revision !== row.revision
-    || !row.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)) return;
+    || !row.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)&&!optionalThemeField(row.table,field)) return;
   const existing = draft.inputs.get(field);
   draft.editEpoch++;
   draft.inputs.set(field, existing ? { ...existing, text } : { text, path: row.path, revision: copy.revision,
@@ -192,7 +198,7 @@ export function entityInputMayRebase(identity: EntityDocumentIdentity, input: En
 }
 
 export function entityInputConflict(row: EntityRow, input: EntityInput, field: string, copy: PackWorkingCopy): boolean {
-  return !entityInputMayRebase(row, input, copy) || row.path !== input.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)
+  return !entityInputMayRebase(row, input, copy) || row.path !== input.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)&&!optionalThemeField(row.table,field)
     || JSON.stringify(row.value[field]) !== input.original;
 }
 
@@ -237,8 +243,15 @@ export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' |
   }
   const value = { ...match.value } as WorkingDefinition;
   for (const [field, input] of draft.inputs) {
-    if (field === 'id' || field === 'resourceId' || !Object.prototype.hasOwnProperty.call(value, field)&&!optionalPictureField(table,field)) throw new Error('不可编辑该字段。');
+    if (field === 'id' || field === 'resourceId' || !Object.prototype.hasOwnProperty.call(value, field)&&!optionalPictureField(table,field)&&!optionalThemeField(table,field)) throw new Error('不可编辑该字段。');
     if (entityInputConflict(row, input, field, copy)) throw new Error(field + ' 已修改，请核对文件值后重试。原输入仍保留。');
+    if(optionalThemeField(table,field)){
+      const next=input.text.trim();
+      if(next&&!/^[a-z0-9-]+:theme:[a-z0-9_-]+$/.test(next))throw new Error(field+': invalid Theme ID');
+      if(next&&value.theme!==undefined)throw new Error('先移除内联主题再选择共享主题。');
+      if(next)value[field]=next;else delete value[field];
+      continue;
+    }
     if(optionalPictureField(table,field)){
       const next=input.text.trim();
       if(next&&!isPicRef(next)&&!(field==='avatar'&&isDirectUrl(next)&&safePictureUrl(next)))throw new Error(field+': invalid Pic ID');
@@ -285,7 +298,7 @@ export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' |
   }
   if (table === 'areaMaps') validateEdges(value);
   const edits: WorkingDefinitionChange[] = [...draft.inputs].map(([field, input]) => {
-    const picture=optionalPictureField(table,field);
+    const picture=optionalPictureField(table,field)||optionalThemeField(table,field);
     const asText = picture||typeof match.value[field] === 'string';
     return { kind: 'field', table, path, id: key, pointer: match.pointer, field,
       raw: picture&&value[field]===undefined?'':asText ? String(value[field]) : JSON.stringify(value[field]), asText, unset:picture&&value[field]===undefined, expected: { original: input.original } };

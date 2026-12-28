@@ -4,10 +4,11 @@ import type { ThemeDef } from '../../engine/types/theme';
 /** 面向玩家显示的实体表现值；theme 缺省时由现有 ColorSystem 解析。 */
 export interface EntityPresentationValue {
   /** @label 名称 */
-  name: string;
+  name?: string;
   /** @label 描述 */
-  description: string;
+  description?: string;
   /** @label 主题 */
+  themeId?: string;
   theme?: ThemeDef;
 }
 
@@ -18,6 +19,7 @@ export interface EntityPresentationOverride {
   /** @label 描述覆盖 */
   description?: string;
   /** @label 主题覆盖 */
+  themeId?: string;
   theme?: ThemeDef;
 }
 

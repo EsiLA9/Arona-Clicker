@@ -11,18 +11,7 @@
       "adjacentAreaIds": [
         "base:area:millennium_canteen"
       ],
-      "theme": {
-        "colorGroupId": "base:colorgroup:indigo"
-      },
-      "presentation": {
-        "default": {
-          "name": "千禧年研究楼",
-          "description": "布满终端与缆线的研究楼。数据流昼夜不息，游戏开发部就藏在这里。",
-          "theme": {
-            "colorGroupId": "base:colorgroup:indigo"
-          }
-        }
-      },
+      "themeId": "base:theme:area-millennium_lab",
       "navigationMapId": "base:area-map:millennium"
     }
   ]

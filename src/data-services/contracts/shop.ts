@@ -17,6 +17,7 @@ export interface ShopDef {
   /** @label 商店条件 */
   condition?: ConditionGroup;
   /** @label 商店主题 */
+  themeId?: string;
   theme?: ThemeDef;
   /** @label 分区 */
   sections?: ShopSectionDef[];

@@ -316,6 +316,7 @@ function wireMechanismsAndCharacter(g:Pick<GameInstanceMutable,'affectorEngine' 
   g.visibilityEngine = new VisibilityEngine(g.registry, g.conditionSystem, g.eventBus);
   const entityPresentation = new EntityPresentationService(g.registry, g.colorSystem, g.conditionSystem, g.visibilityEngine, g.eventBus);
   g.entityPresentation = entityPresentation;
+  g.colorSystem.setPresentationThemeReader((state, key, sceneOnly) => entityPresentation.declaredTheme(state, key as EntityPresentationKey, sceneOnly));
   g.storyPresentation = new StoryNodePresentationHost({
     registry: g.registry, eventBus: g.eventBus, colorSystem: g.colorSystem, entityPresentation,
     getTitle: source => g.registry.storyEntries.get(source.entryId)?.openingTitle

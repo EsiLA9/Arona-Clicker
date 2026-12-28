@@ -4,7 +4,7 @@ import { describe,it,expect } from 'vitest';
 import { AronaClickerRuntime } from '../../src/arona-clicker/runtime/runtime';
 import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
 import type { ColorGroupDef } from '../../src/data-services/contracts/color';
-import { changeWorkingDefinitions } from '../../src/data-services/datapack/working-definitions';
+import { changeWorkingDefinitions, createWorkingDefinitionFile } from '../../src/data-services/datapack/working-definitions';
 const group:ColorGroupDef={id:'themeproof:colorgroup:a',name:'Theme A',compositionType:'solid',slots:[{role:'primary',color:'#112233'}]};
 const other={...group,id:'themeproof:colorgroup:b',name:'Theme B'};
 const path='themes/native.json';
@@ -117,5 +117,45 @@ it.each([
     const after=(await peer.pinAuthorFiles([id])).get(id)!;
     expect(after.root!.head).toBe(baseline.root!.head);
     expect(JSON.parse(await after.files.find(f=>f.path===documentPath)!.bytes.text()).themeDesigns[0]).toEqual(design);
+  }finally{runtime.dispose();await peer.close();await store.close();}
+});
+
+
+it('1061 edits the referenced Theme author file without copying it into either consuming Area', async()=>{
+  const factory=new IDBFactory();
+  const store=new IndexedDbPackSnapshotStore('shared-theme-author',undefined,undefined,factory);
+  const peer=new IndexedDbPackSnapshotStore('shared-theme-author',undefined,undefined,factory);
+  const runtime=new AronaClickerRuntime();
+  const themeId='themeproof:theme:shared';
+  const area={id:'themeproof:area:one',initId:'base:init:schale_office',name:'One',description:'',defaultSpots:[],themeId};
+  const other={...area,id:'themeproof:area:two',name:'Two'};
+  const themePath='visual/themes/themeproof%3Atheme%3Ashared.json', firstPath='world/areas/one.json', secondPath='world/areas/two.json';
+  try{
+    await runtime.restorePackManager(store);
+    const created=await runtime.createEmptyAuthorEditingPack({modId:'themeproof',versionId:'1'});
+    expect(created.ok,created.message).toBe(true);
+    const id=created.packRecordId!,copy=await runtime.openAuthoringWorkingView(id);
+    const blank=createWorkingDefinitionFile(runtime.workingCopies,copy,'themes',{id:themeId,theme:{}});
+    expect(blank.baseline.some(file=>file.path===themePath)).toBe(true);
+    await runtime.workingCopies.flush(runtime.workingCopies.writeFrom(blank,[
+      {path:firstPath,text:JSON.stringify({areas:[area]}),create:true},
+      {path:secondPath,text:JSON.stringify({areas:[other]}),create:true},
+    ]));
+    const target={kind:'theme-def',packRecordId:id,contentId:area.id,owner:{table:'areas',path:{kind:'field'}}} as const;
+    const editor=runtime.themeContentEditor,opened=editor.beginEdit(target);
+    if(!opened.ok)throw Error(opened.message);
+    expect(opened.value.target.contentId).toBe(themeId);
+    expect(opened.value.target.owner?.table).toBe('themes');
+    const next={tokens:{primary:'#abcdef'}};
+    expect(editor.preview(opened.value.sessionId,next)).toMatchObject({ok:true});
+    const result=await editor.save(opened.value.sessionId,next);
+    if(!result.ok)throw Error(result.message);
+    const after=(await peer.pinAuthorFiles([id])).get(id)!;
+    const document=async(path:string)=>JSON.parse(await after.files.find(file=>file.path===path)!.bytes.text());
+    expect((await document(themePath)).themes[0].theme.tokens.primary).toBe('#abcdef');
+    expect((await document(firstPath)).areas[0]).toEqual(area);
+    expect((await document(secondPath)).areas[0]).toEqual(other);
+    const reopened=editor.beginEdit(target);
+    expect(reopened).toMatchObject({ok:true,value:{draft:{tokens:{primary:'#abcdef'}}}});
   }finally{runtime.dispose();await peer.close();await store.close();}
 });

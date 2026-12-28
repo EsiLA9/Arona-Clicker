@@ -99,13 +99,7 @@
             ]
           }
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "机库调度协议",
-          "description": "为夏莱机库建立跨区域出勤调度。"
-        }
-      }
+      ]
     }
   ]
 }

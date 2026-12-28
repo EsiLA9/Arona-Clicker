@@ -29,6 +29,7 @@ export interface EnhancementDef {
   attachment: EnhancementAttachment;
   irreversible?: boolean;
   /** @label 选择页主题 */
+  themeId?: string;
   theme?: ThemeDef;
   /** @label 实体表现内容 */
   presentation?: EntityPresentationDef;

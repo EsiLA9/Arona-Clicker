@@ -23,13 +23,7 @@
       ],
       "affectorPackIds": [
         "base:affectorpack:sanctuary_field_mult"
-      ],
-      "presentation": {
-        "default": {
-          "name": "庇护所协议",
-          "description": "全局产出 ×1.5（庇护所加成）。"
-        }
-      }
+      ]
     }
   ]
 }

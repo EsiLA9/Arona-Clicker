@@ -103,13 +103,7 @@
           "startLevel": 1,
           "productionLane": "product"
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "千禧年数据分析站",
-          "description": "全天候运转的数据分析站。信用点从海量数据流中沉淀出来。"
-        }
-      }
+      ]
     }
   ]
 }

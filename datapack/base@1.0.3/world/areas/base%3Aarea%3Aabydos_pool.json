@@ -11,24 +11,7 @@
       "adjacentAreaIds": [
         "base:area:abydos_campus"
       ],
-      "theme": {
-        "colorGroupId": "base:colorgroup:abydos-sand",
-        "tokens": {
-          "playerBubble": "#3ec6e0"
-        }
-      },
-      "presentation": {
-        "default": {
-          "name": "废弃泳池",
-          "description": "早已干涸的露天泳池。如今堆满器材，偶尔被学生们当作训练场。",
-          "theme": {
-            "colorGroupId": "base:colorgroup:abydos-sand",
-            "tokens": {
-              "playerBubble": "#3ec6e0"
-            }
-          }
-        }
-      },
+      "themeId": "base:theme:area-abydos_pool",
       "navigationMapId": "base:area-map:abydos"
     }
   ]

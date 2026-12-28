@@ -11,18 +11,7 @@
       "adjacentAreaIds": [
         "base:area:gehenna_district"
       ],
-      "theme": {
-        "colorGroupId": "base:colorgroup:crimson"
-      },
-      "presentation": {
-        "default": {
-          "name": "万魔殿本部",
-          "description": "万魔殿的行政中枢。虽然看上去混乱不堪，但一切都在某种秩序下运转。",
-          "theme": {
-            "colorGroupId": "base:colorgroup:crimson"
-          }
-        }
-      },
+      "themeId": "base:theme:area-gehenna_council",
       "navigationMapId": "base:area-map:gehenna"
     }
   ]

@@ -1,0 +1,10 @@
+{
+  "themes": [
+    {
+      "id": "base:theme:area-gehenna_council",
+      "theme": {
+        "colorGroupId": "base:colorgroup:crimson"
+      }
+    }
+  ]
+}

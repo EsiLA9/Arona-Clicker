@@ -15,13 +15,7 @@
           "theme",
           "showcase"
         ]
-      ],
-      "presentation": {
-        "default": {
-          "name": "主题节点样本 A",
-          "description": "展示主题节点覆盖入口的占位强化。"
-        }
-      }
+      ]
     }
   ]
 }

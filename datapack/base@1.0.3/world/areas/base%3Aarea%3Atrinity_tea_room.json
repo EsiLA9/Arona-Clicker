@@ -11,12 +11,6 @@
       "adjacentAreaIds": [
         "base:area:trinity_cathedral"
       ],
-      "presentation": {
-        "default": {
-          "name": "茶话会室",
-          "description": "香气四溢的茶话会专用室。淑女们的午后聚会，优雅而充满算计。"
-        }
-      },
       "navigationMapId": "base:area-map:trinity"
     }
   ]

@@ -106,13 +106,7 @@
           "startLevel": 1,
           "productionLane": "product"
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "圣所捐赠箱",
-          "description": "信徒们虔诚的捐赠汇集于此。每一笔捐赠都化为重建学园的基石。"
-        }
-      }
+      ]
     }
   ]
 }

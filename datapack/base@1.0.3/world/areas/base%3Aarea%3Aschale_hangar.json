@@ -25,12 +25,6 @@
           }
         }
       },
-      "presentation": {
-        "default": {
-          "name": "夏莱机库",
-          "description": "停放着夏莱专用车的机库。出勤的起点，也常被当作临时午休地。"
-        }
-      },
       "navigationMapId": "base:area-map:schale_office"
     }
   ]

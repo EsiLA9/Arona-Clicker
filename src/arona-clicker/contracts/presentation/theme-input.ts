@@ -13,6 +13,7 @@ export interface ThemeDisplayContext {
 export interface RawThemeSource extends CompileOptions {
   theme:ThemeDef;sourceId:string;owner?:string;sourceKind?:string;pack?:string;type?:string;
   revision?:string;group?:ColorGroupDef;
+  declarationId?: string;
 }
 export interface ThemeSelection {
   override?:RawThemeSource;

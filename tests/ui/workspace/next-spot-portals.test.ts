@@ -24,7 +24,7 @@ it('real Next payment portal retains origin while recruitment page uses facility
   const game=new GameInstance(),pack=structuredClone(defaultDatapack);
   const spot=pack.spots.find(row=>row.id===spotId)!;
   const theme={roleColors:{primary:{kind:'literal' as const,hex:'#b52840'}}};
-  spot.theme=theme;if(spot.presentation?.default)spot.presentation.default.theme=theme;
+  delete spot.themeId; spot.theme=theme;if(spot.presentation?.default)spot.presentation.default.theme=theme;
   const upgrade=spot.levelUpgrades!.find(row=>row.level===2)!;
   upgrade.paymentOptions.push({id:'alternate',label:'Alt',costs:[{type:'resource',resourceId:credit,amount:{type:'const',value:75}}]});
   const root=document.body.appendChild(document.createElement('main'));

@@ -23,13 +23,7 @@
       ],
       "affectorPackIds": [
         "base:affectorpack:research_grant_mult"
-      ],
-      "presentation": {
-        "default": {
-          "name": "研究拨款",
-          "description": "全局产出 ×1.4（研究加成）。"
-        }
-      }
+      ]
     }
   ]
 }

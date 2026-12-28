@@ -255,6 +255,11 @@ export function createRegistryTableSteps(data: RegistryTables, indexes: WorldInd
         clear: () => data._colorEquipments.clear(),
       },
       {
+        table: 'themes',
+        merge: dp => { for (const theme of dp.themes ?? []) data._themes.set(theme.id, theme); },
+        clear: () => { data._themes.clear(); },
+      },
+      {
         table: 'themeDesigns',
         merge: dp => {
           if (dp.themeDesigns) for (const d of dp.themeDesigns) data._themeDesigns.set(d.id, d);

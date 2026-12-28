@@ -21,13 +21,7 @@
         }
       ],
       "maxLevel": 1,
-      "global": true,
-      "presentation": {
-        "default": {
-          "name": "阿比多斯联络点",
-          "description": "夏莱为阿比多斯对策委员会准备的联络点。领取后，星野、芹香与白子会加入通讯录。"
-        }
-      }
+      "global": true
     }
   ]
 }

@@ -32,32 +32,12 @@ import { baseNpcs } from './npcs';
 import { baseExtras } from './extras';
 import { themeShowcaseAreas, themeShowcaseEnhancements, themeShowcaseInits, themeShowcasePassiveStories, themeShowcaseSpots } from './theme-showcase';
 import { baseShops } from './economy/shops';
-import type { EntityPresentationDef } from '../../data-services/contracts/entity-presentation';
+import { baseThemes } from './base-themes';
 
-/** Export-only projection of the existing TypeScript content modules. */
-function withDefaultPresentation<T extends {
-  name: string;
-  description: string;
-  theme?: unknown;
-  presentation?: EntityPresentationDef;
-}>(def: T, displayName = def.name): T {
-  if (def.presentation) return def;
-  return {
-    ...def,
-    presentation: {
-      default: {
-        name: displayName,
-        description: def.description,
-        ...(def.theme ? { theme: def.theme as EntityPresentationDef['default']['theme'] } : {}),
-      },
-    },
-  };
-}
-
-const defaultInits = [...baseInits, ...themeShowcaseInits].map(def => withDefaultPresentation(def));
+const defaultInits = [...baseInits, ...themeShowcaseInits];
 const navigationMapId = (initId: string) => initId.replace(':init:', ':area-map:');
 const defaultAreas = [...baseAreas, ...themeShowcaseAreas].map(def => ({
-  ...withDefaultPresentation(def), navigationMapId: navigationMapId(def.initId),
+  ...def, navigationMapId: navigationMapId(def.initId),
 }));
 // One small authored-content projection per Init; travel still uses the Area topology.
 const defaultAreaMaps: AreaMapDef[] = defaultInits.map(init => {
@@ -82,10 +62,9 @@ const defaultAreaMaps: AreaMapDef[] = defaultInits.map(init => {
     edges: [...edges.values()],
   };
 });
-const defaultSpots = [...baseSpots, ...themeShowcaseSpots].map(def => withDefaultPresentation(def));
-const defaultEnhancements = [...baseEnhancements, ...baseGlobalEnhancements, ...themeShowcaseEnhancements]
-  .map(def => withDefaultPresentation(def));
-const defaultVariants = baseCharacterVariants.map(def => withDefaultPresentation(def, def.displayName || def.name));
+const defaultSpots = [...baseSpots, ...themeShowcaseSpots];
+const defaultEnhancements = [...baseEnhancements, ...baseGlobalEnhancements, ...themeShowcaseEnhancements];
+const defaultVariants = baseCharacterVariants;
 
 /** Kept separate from the runtime JSON package so source modules remain untouched. */
 export const baseDatapackSource: Datapack = {
@@ -110,6 +89,7 @@ export const baseDatapackSource: Datapack = {
   gearConfig: baseGearConfig,
   gachaPools: baseGachaPools,
   shops: baseShops,
+  themes: baseThemes,
   triggerDefs: baseTriggers,
   passivePools: basePassivePools,
   passiveStories: [...basePassiveStories, ...baseAffectionSteps, ...themeShowcasePassiveStories],

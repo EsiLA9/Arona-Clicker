@@ -99,13 +99,7 @@
           "startLevel": 1,
           "productionLane": "product"
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "泳池训练棚",
-          "description": "在干涸的池底架起的简易训练棚。挥洒汗水，也沉淀信用点。"
-        }
-      }
+      ]
     }
   ]
 }

@@ -26,12 +26,6 @@
             "gear": "base:gear:special-badge"
           }
         ]
-      },
-      "presentation": {
-        "default": {
-          "name": "聖園未花",
-          "description": "崔妮蒂茶会领袖，天真烂漫但行事偏激的公主。"
-        }
       }
     }
   ]

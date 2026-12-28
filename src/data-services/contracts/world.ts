@@ -44,6 +44,7 @@ export interface InitDef {
   /** @label 倾斜值展示别名 */
   worldTiltAlias?: string;
   /** @label 选择页主题 */
+  themeId?: string;
   theme?: ThemeDef;
   /** @label 实体表现内容 */
   presentation?: EntityPresentationDef;
@@ -79,6 +80,7 @@ export interface AreaDef {
   onVisitReveal?: WorldInformationTarget[];
   /** @label 标签 */
   tags?: TagPath[];
+  themeId?: string;
   theme?: ThemeDef;
   /** @label 实体表现内容 */
   presentation?: EntityPresentationDef;
@@ -113,6 +115,7 @@ export interface SpotDef {
   functionalities?: SpotFunctionalityDef[];
   gachaPools?: GachaPoolId[];
   /** @label 设施主题 */
+  themeId?: string;
   theme?: ThemeDef;
   /** @label 实体表现内容 */
   presentation?: EntityPresentationDef;

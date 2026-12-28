@@ -133,13 +133,7 @@
           "startLevel": 1,
           "productionLane": "product"
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "食堂自动售货机",
-          "description": "千禧年食堂的自动化售货机。投币、出货、信用点到账，一气呵成。"
-        }
-      }
+      ]
     }
   ]
 }

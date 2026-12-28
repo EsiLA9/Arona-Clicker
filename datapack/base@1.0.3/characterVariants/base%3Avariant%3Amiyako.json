@@ -26,12 +26,6 @@
             "gear": "base:gear:special-badge"
           }
         ]
-      },
-      "presentation": {
-        "default": {
-          "name": "空井都子",
-          "description": "RABBIT小队的队长，冷静沉着的战术指挥。"
-        }
       }
     }
   ]

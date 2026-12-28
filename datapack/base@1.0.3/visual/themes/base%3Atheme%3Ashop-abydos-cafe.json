@@ -1,0 +1,14 @@
+{
+  "themes": [
+    {
+      "id": "base:theme:shop-abydos-cafe",
+      "theme": {
+        "tokens": {
+          "primary": "#d97706",
+          "accent": "#facc15",
+          "panel": "#fff8e7"
+        }
+      }
+    }
+  ]
+}

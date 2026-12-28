@@ -103,13 +103,7 @@
           "startLevel": 1,
           "productionLane": "product"
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "数据清除装置",
-          "description": "一台带有⚡警示标志的重置设备。确认后退役当前轮，清除本轮进度及统计；全局档案、该线长期记录和其他轮次不变。"
-        }
-      }
+      ]
     }
   ]
 }

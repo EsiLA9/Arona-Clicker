@@ -147,13 +147,7 @@
           "startLevel": 1,
           "productionLane": "product"
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "野外调查站",
-          "description": "阿比多斯风格的小型户外作业点，适合野外探索型学生。"
-        }
-      }
+      ]
     }
   ]
 }

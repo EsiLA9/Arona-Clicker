@@ -15,7 +15,7 @@ import type { ThemeSourceEditorPort } from '../../contracts/presentation/theme-r
 
 export type EditableThemeContentKind = 'color-group' | 'theme-design' | 'theme-def';
 export type EditableThemeContent = ColorGroupDef | ThemeDesignDef | ThemeDef;
-export type ThemeDefOwnerTable = 'inits' | 'areas' | 'spots' | 'enhancements' | 'colorEquipments' | 'themeDesigns' | 'shops' | 'characterVariants';
+export type ThemeDefOwnerTable = 'themes' | 'inits' | 'areas' | 'spots' | 'enhancements' | 'colorEquipments' | 'themeDesigns' | 'shops' | 'characterVariants';
 export type ThemeDefOwnerPath =
   | { readonly kind: 'field' }
   | { readonly kind: 'presentation-default' }
@@ -71,11 +71,13 @@ function clone<T>(value: T): T {
 interface ThemeOwnerRecord {
   readonly id: string;
   readonly theme?: ThemeDef;
+  readonly themeId?: string;
   readonly presentation?: EntityPresentationDef;
 }
 
 function ownerEntries(datapack: Datapack, table: ThemeDefOwnerTable): readonly ThemeOwnerRecord[] {
   switch (table) {
+    case 'themes': return datapack.themes ?? [];
     case 'inits': return datapack.inits;
     case 'areas': return datapack.areas;
     case 'spots': return datapack.spots;
@@ -104,6 +106,7 @@ function findContent(pack: StoredPack, target: ThemeContentTarget): EditableThem
 
 function replaceOwnerEntries(datapack: Datapack, table: ThemeDefOwnerTable, entries: readonly ThemeOwnerRecord[]): Datapack {
   switch (table) {
+    case 'themes': return { ...datapack, themes: entries as NonNullable<Datapack['themes']> };
     case 'inits': return { ...datapack, inits: entries as Datapack['inits'] };
     case 'areas': return { ...datapack, areas: entries as Datapack['areas'] };
     case 'spots': return { ...datapack, spots: entries as Datapack['spots'] };
@@ -193,6 +196,21 @@ export class ThemeContentEditorService {
     if (target.kind === 'theme-def' && !target.owner) return { ok: false, code: 'invalid-draft', message: 'ThemeDef 编辑目标必须提供 owner 表与字段路径。' };
     const work=pack.authorFiles?this.options.workingCopies?.get(pack.id):undefined;
     if(pack.authorFiles&&!work)return {ok:false,code:'source-not-found',message:'请先在高级编辑器打开该包的当前工作文件。'};
+    if (target.kind === 'theme-def' && target.owner && target.owner.table !== 'themes') {
+      const { table, path } = target.owner;
+      const owner = work ? workingDefinitionFiles(work, [table]).flatMap(file => file.rows)
+        .find(row => row.id === target.contentId)?.value as ThemeOwnerRecord | undefined
+        : ownerEntries(pack.datapack, table).find(row => row.id === target.contentId);
+      const fields = path.kind === 'field' ? owner : path.kind === 'presentation-default' ? owner?.presentation?.default
+        : owner?.presentation?.additions?.find(option => option.id === path.optionId)?.override;
+      if (fields?.themeId) {
+        const ref = fields.themeId;
+        target = { ...target, contentId: ref, owner: { table: 'themes', path: { kind: 'field' } } };
+        if (!(work ? workingTarget(work, target)?.value : findContent(pack, target))) {
+          return { ok: false, code: 'theme-content-not-found', message: '共享主题属于其他作者包，请在其所有者包打开：' + ref };
+        }
+      }
+    }
     const content = work?workingTarget(work,target)?.value:findContent(pack, target);
     if (!content) return { ok: false, code: 'theme-content-not-found', message: `编辑态数据包中不存在目标主题：${target.contentId}` };
     const sessionId = `theme-content-edit:${this.ownerId}:${++this.sequence}`;

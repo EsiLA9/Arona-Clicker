@@ -49,8 +49,8 @@
     "src/engine/types/trigger.ts"
   ],
   "manifest": 0,
-  "currentManifest": 953,
-  "fragment": 952,
+  "currentManifest": 955,
+  "fragment": 954,
   "roots": {
     "achievements": {
       "node": 11,
@@ -125,7 +125,7 @@
     "extras": {
       "node": 558,
       "required": false,
-      "help": "Extra 全局常量表（扁平键 → 节点值）：加载时展开为树并合并进 Registry.extras。\n键即 ExtraPath（如 'meta/author'）、/ 分隔、禁空段；与各 Def 的 extra 字段、\n运行时 PlayerState.extras 构成三层合并视图（见 docs/13 §5.3）。"
+      "help": "Extra 全局常量表（扁平键 → 节点值）：加载时展开为树并合并进 Registry.extras。\r\n键即 ExtraPath（如 'meta/author'）、/ 分隔、禁空段；与各 Def 的 extra 字段、\r\n运行时 PlayerState.extras 构成三层合并视图（见 docs/13 §5.3）。"
     },
     "favoriteItems": {
       "node": 559,
@@ -235,8 +235,13 @@
       "required": false,
       "help": "实体配色设计表（Area / 学生差分的可解锁命名主题）"
     },
-    "traits": {
+    "themes": {
       "node": 946,
+      "required": false,
+      "help": "Independently reusable static presentation declarations."
+    },
+    "traits": {
+      "node": 948,
       "required": false,
       "help": "特性表"
     },
@@ -245,7 +250,7 @@
       "required": false
     },
     "uniqueWeapons": {
-      "node": 948,
+      "node": 950,
       "required": false,
       "help": "专武表"
     },
@@ -3561,6 +3566,10 @@
         "theme": {
           "node": 365,
           "required": false
+        },
+        "themeId": {
+          "node": 1,
+          "required": false
         }
       }
     },
@@ -3640,6 +3649,10 @@
         },
         "theme": {
           "node": 365,
+          "required": false
+        },
+        "themeId": {
+          "node": 1,
           "required": false
         }
       }
@@ -4850,15 +4863,19 @@
       "kind": "object",
       "fields": {
         "description": {
-          "node": 7,
-          "required": true
+          "node": 1,
+          "required": false
         },
         "name": {
-          "node": 7,
-          "required": true
+          "node": 1,
+          "required": false
         },
         "theme": {
           "node": 365,
+          "required": false
+        },
+        "themeId": {
+          "node": 1,
           "required": false
         }
       }
@@ -5024,6 +5041,10 @@
         },
         "theme": {
           "node": 365,
+          "required": false
+        },
+        "themeId": {
+          "node": 1,
           "required": false
         }
       }
@@ -5254,6 +5275,10 @@
         },
         "theme": {
           "node": 365,
+          "required": false
+        },
+        "themeId": {
+          "node": 1,
           "required": false
         },
         "unlock": {
@@ -5606,6 +5631,10 @@
         },
         "theme": {
           "node": 365,
+          "required": false
+        },
+        "themeId": {
+          "node": 1,
           "required": false
         }
       }
@@ -6226,6 +6255,10 @@
         },
         "theme": {
           "node": 365,
+          "required": false
+        },
+        "themeId": {
+          "node": 1,
           "required": false
         },
         "triggers": {
@@ -8113,6 +8146,10 @@
         "theme": {
           "node": 365,
           "required": false
+        },
+        "themeId": {
+          "node": 1,
+          "required": false
         }
       }
     },
@@ -8516,6 +8553,10 @@
         },
         "theme": {
           "node": 365,
+          "required": false
+        },
+        "themeId": {
+          "node": 1,
           "required": false
         }
       }
@@ -10654,6 +10695,23 @@
     {
       "kind": "object",
       "fields": {
+        "id": {
+          "node": 7,
+          "required": true
+        },
+        "theme": {
+          "node": 945,
+          "required": true
+        }
+      }
+    },
+    {
+      "kind": "array",
+      "element": 949
+    },
+    {
+      "kind": "object",
+      "fields": {
         "abandonCondition": {
           "node": 238,
           "required": false
@@ -10686,7 +10744,7 @@
     },
     {
       "kind": "array",
-      "element": 949
+      "element": 951
     },
     {
       "kind": "object",
@@ -10712,14 +10770,14 @@
           "required": true
         },
         "stars": {
-          "node": 950,
+          "node": 952,
           "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 951
+      "element": 953
     },
     {
       "kind": "object",
@@ -10814,7 +10872,7 @@
         "extras": {
           "node": 558,
           "required": false,
-          "help": "Extra 全局常量表（扁平键 → 节点值）：加载时展开为树并合并进 Registry.extras。\n键即 ExtraPath（如 'meta/author'）、/ 分隔、禁空段；与各 Def 的 extra 字段、\n运行时 PlayerState.extras 构成三层合并视图（见 docs/13 §5.3）。"
+          "help": "Extra 全局常量表（扁平键 → 节点值）：加载时展开为树并合并进 Registry.extras。\r\n键即 ExtraPath（如 'meta/author'）、/ 分隔、禁空段；与各 Def 的 extra 字段、\r\n运行时 PlayerState.extras 构成三层合并视图（见 docs/13 §5.3）。"
         },
         "favoriteItems": {
           "node": 559,
@@ -10924,8 +10982,13 @@
           "required": false,
           "help": "实体配色设计表（Area / 学生差分的可解锁命名主题）"
         },
-        "traits": {
+        "themes": {
           "node": 946,
+          "required": false,
+          "help": "Independently reusable static presentation declarations."
+        },
+        "traits": {
+          "node": 948,
           "required": false,
           "help": "特性表"
         },
@@ -10934,7 +10997,7 @@
           "required": false
         },
         "uniqueWeapons": {
-          "node": 948,
+          "node": 950,
           "required": false,
           "help": "专武表"
         },

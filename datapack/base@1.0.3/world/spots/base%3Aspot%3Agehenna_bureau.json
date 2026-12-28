@@ -132,13 +132,7 @@
           "startLevel": 1,
           "productionLane": "product"
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "便利屋68据点",
-          "description": "挂着\"业务中\"牌子的小事务所。社长亚瑠的\"法外\"业务为学园带来意想不到的收益。"
-        }
-      }
+      ]
     }
   ]
 }

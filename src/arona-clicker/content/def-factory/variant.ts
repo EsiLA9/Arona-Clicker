@@ -14,6 +14,7 @@ export class CharacterVariantBuilder {
   private _isDefault = false;
   private _curve?: CultivateCurveId;
   private _theme?: ThemeDef;
+  private _themeId?: string;
   private _avatar?: string;
   private _colorGroupId?: ColorGroupId;
   private _gearSlots?: [GearSlotDef, GearSlotDef, GearSlotDef];
@@ -26,6 +27,7 @@ export class CharacterVariantBuilder {
   desc(value: string): this { this._description = value; return this; }
   default(): this { this._isDefault = true; return this; }
   curve(id: CultivateCurveId): this { this._curve = id; return this; }
+  themeRef(id: string): this { this._themeId = id; this._theme = undefined; return this; }
   theme(colorGroupId?: string, tokens?: Record<string, string>): this { this._theme = tokens ? { colorGroupId, tokens } : (colorGroupId ? { colorGroupId } : {}); return this; }
   avatar(value: string): this { this._avatar = value; return this; }
   colorGroup(id: ColorGroupId): this { this._colorGroupId = id; return this; }
@@ -49,6 +51,7 @@ export class CharacterVariantBuilder {
     if (this._isDefault) def.isDefault = true;
     if (this._curve) def.curve = this._curve;
     if (this._theme) def.theme = this._theme;
+    if (this._themeId) def.themeId = this._themeId;
     if (this._avatar) def.avatar = this._avatar;
     if (this._colorGroupId) def.colorGroupId = this._colorGroupId;
     if (this._gearSlots) def.progression = { ...def.progression, gearSlots: this._gearSlots };

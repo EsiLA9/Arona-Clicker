@@ -12,12 +12,6 @@
         "base:area:schale_main",
         "base:area:schale_hangar"
       ],
-      "presentation": {
-        "default": {
-          "name": "夏莱资料室",
-          "description": "堆满委托卷宗与旧档案的资料室。联邦的运作痕迹都沉淀在这里。"
-        }
-      },
       "navigationMapId": "base:area-map:schale_office"
     }
   ]

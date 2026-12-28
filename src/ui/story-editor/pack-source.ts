@@ -1,3 +1,4 @@
+import { projectThemeOwner } from '../../data-services/registry/theme-references';
 import type { ContentCatalogQueryPort } from '../../arona-clicker/contracts/runtime/content-catalog';
 import type { GameReadModel, PackCatalogEntry, PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
 import type { Datapack } from '../../data-services/contracts/datapack';
@@ -96,6 +97,8 @@ export function storyPackCatalog(packs: readonly Datapack[]): ContentCatalogQuer
   const index = <T>(rows: (pack: Datapack) => readonly T[] | undefined, key: (row: T) => string) =>
     new Map(packs.flatMap(pack => (rows(pack) ?? []).map(row => [key(row), row] as const)));
   const id = <T extends { id: string }>(row: T) => row.id;
+  const themes = index(pack => pack.themes, id);
+  const projected = <T extends {id:string}>(rows:(pack:Datapack)=>readonly T[]|undefined) => new Map([...index(rows,id)].map(([key,row])=>[key,projectThemeOwner(row,themes)]));
   const activeStories = index(pack => pack.activeStories, id);
   const passiveStories = index(pack => pack.passiveStories, id);
   const owner = (key: string, has: (pack: Datapack) => boolean) => {
@@ -110,23 +113,24 @@ export function storyPackCatalog(packs: readonly Datapack[]): ContentCatalogQuer
     storyDirectories: index(pack => pack.storyDirectories?.map(definition => ({ definition, modName: pack.modName ?? 'base' })), row => row.definition.id),
     storyDirectoryCharacterOwner: key => owner(key, pack => pack.characters.some(row => row.id === key)),
     storyDirectoryContentOwner: (key, kind) => owner(key, pack => (kind === 'story' ? pack.stories : [...pack.activeStories, ...pack.passiveStories]).some(row => row.id === key)),
-    inits: index(pack => pack.inits, id),
-    areas: index(pack => pack.areas, id),
+    inits: projected(pack => pack.inits),
+    areas: projected(pack => pack.areas),
     areaMaps: index(pack => pack.areaMaps, id),
     maps: index(pack => pack.maps, id),
-    spots: index(pack => pack.spots, id),
-    enhancements: index(pack => pack.enhancements, id),
+    spots: projected(pack => pack.spots),
+    enhancements: projected(pack => pack.enhancements),
     funcletDefs: index(pack => pack.funcletDefs, id),
     items: index(pack => pack.items, id),
     characters: index(pack => pack.characters, id),
     npcs: index(pack => pack.npcs, id),
-    characterVariants: index(pack => pack.characterVariants, id),
+    characterVariants: projected(pack => pack.characterVariants),
     pics: index(pack => pack.pics, id),
     gachaPools: index(pack => pack.gachaPools, id),
-    shops: index(pack => pack.shops, id),
+    shops: projected(pack => pack.shops),
     colorGroups: index(pack => pack.colorGroups, id),
+    themes,
     themeDesigns: index(pack => pack.themeDesigns, id),
-    colorEquipments: index(pack => pack.colorEquipments, id),
+    colorEquipments: projected(pack => pack.colorEquipments),
     resourceDefinitions: index(pack => pack.resourceDefinitions, row => row.resourceId),
   };
 }

@@ -195,6 +195,7 @@ pnpm-debug.log*
 !/tests/engine/theme-next/
 !/tests/engine/theme-next/*.test.ts
 !/tests/engine/theme/next-source.test.ts
+!/tests/engine/theme/shared-theme-declaration.test.ts
 !/tests/ui/theme/next-surface-resolver.test.ts
 !/tests/ui/theme/next-game-local-paint.test.ts
 !/tests/ui/workspace/next-area-visual.test.ts

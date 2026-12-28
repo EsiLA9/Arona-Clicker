@@ -1,0 +1,10 @@
+{
+  "themes": [
+    {
+      "id": "base:theme:area-abydos_campus",
+      "theme": {
+        "colorGroupId": "base:colorgroup:abydos-sand"
+      }
+    }
+  ]
+}

@@ -36,7 +36,7 @@ it('round-trips a real author Spot file through scope preview, save, adopted gam
     expect(row.source.path).toMatch(/\.json$/);
     const path=row.source.path,document=JSON.parse(workingFileText(initial,initial.baseline.find(f=>f.path===path)!));
     const spot=document.spots.find((s:{id:string})=>s.id===printer);
-    spot.presentation.default.theme=sample('self');
+    spot.presentation={default:{theme:sample('self')}};
     await game.workingCopies.flush(game.workingCopies.writeFrom(initial,[{path,text:JSON.stringify(document)}]));
     const beforeHead=game.workingCopies.savedStamp(record);
     ctrl=new UIController(game,root,undefined,configuration);

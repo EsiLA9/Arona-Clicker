@@ -25,12 +25,6 @@
             "gear": "base:gear:special-watch"
           }
         ]
-      },
-      "presentation": {
-        "default": {
-          "name": "小鸟游星野（泳装）",
-          "description": "换上泳装的星野学长。夏日限定，慵懒依旧。"
-        }
       }
     }
   ]

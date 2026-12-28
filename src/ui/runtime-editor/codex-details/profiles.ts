@@ -122,7 +122,7 @@ export const DEFINITION_PROFILE_KINDS: readonly string[] = Object.freeze([
   'passivePools', 'storyEntries', 'items', 'dropTables', 'funcletDefs', 'characters',
   'characterVariants', 'cultivateCurves', 'favoriteItems', 'uniqueWeapons', 'traits',
   'gears', 'gearConfig', 'gachaPools', 'shops', 'colorGroups', 'colorEquipments',
-  'themeDesigns', 'affectionConfig', 'resourceDefinitions', 'tagDefs', 'pics', 'charaProfiles',
+  'themeDesigns', 'themes', 'affectionConfig', 'resourceDefinitions', 'tagDefs', 'pics', 'charaProfiles',
   'extras', 'affectorPacks', 'triggerDefs',
   'maps',
 ]);

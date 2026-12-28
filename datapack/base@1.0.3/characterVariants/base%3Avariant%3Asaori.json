@@ -26,12 +26,6 @@
             "gear": "base:gear:special-badge"
           }
         ]
-      },
-      "presentation": {
-        "default": {
-          "name": "錠前纱织",
-          "description": "阿里乌斯小队队长，忠诚而强大的战斗专家。"
-        }
       }
     }
   ]

@@ -4,6 +4,12 @@ import type { AffectorPackRef } from '../../engine/contracts/affector';
 import type { ThemeDef, ThemeToken } from '../../engine/types/theme';
 import type { ColorGroupId, EquipmentId } from '../../engine/types/character';
 
+/** A reusable authored ThemeDef, not a player-owned ThemeDesign. */
+export interface ThemeDeclaration {
+  id: string;
+  theme: ThemeDef;
+}
+
 export interface ThemeDesignDef {
   id: string;
   name: string;
@@ -44,6 +50,7 @@ export interface ColorEquipmentDef {
   colorGroupId: ColorGroupId;
   /** Reversible continuous grants, never an activation-time reward. */
   whileEquipped?: Array<{ grantKey: string; rule: AffectorPackRef }>;
+  themeId?: string;
   theme?: ThemeDef;
   unlock?: Condition | ConditionGroup;
   category?: 'common' | 'rare' | 'epic';

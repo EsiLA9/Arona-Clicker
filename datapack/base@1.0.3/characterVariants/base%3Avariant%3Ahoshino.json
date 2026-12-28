@@ -26,12 +26,6 @@
             "gear": "base:gear:special-badge"
           }
         ]
-      },
-      "presentation": {
-        "default": {
-          "name": "小鸟游星野",
-          "description": "慵懒散漫的三年级前辈，但实力深不可测。"
-        }
       }
     }
   ]

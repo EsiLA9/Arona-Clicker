@@ -7,7 +7,7 @@ export function describeStartupContent(packs: readonly Datapack[]): string {
     ['stories', '剧情'], ['activeStories', '主动剧情入口'], ['passiveStories', '闲聊入口'],
     ['characters', '角色'], ['characterVariants', '角色差分'], ['maps', '玩法地图'],
     ['items', '物品'], ['shops', '商店'], ['pics', '图片'],
-    ['colorGroups', '色组'], ['themeDesigns', '主题'],
+    ['colorGroups', '色组'], ['themes', '主题'], ['themeDesigns', '主题设计'],
   ] as const;
   const counts = groups.flatMap(([key, label]) => {
     const count = packs.reduce((total, pack) => total + (pack[key]?.length ?? 0), 0);

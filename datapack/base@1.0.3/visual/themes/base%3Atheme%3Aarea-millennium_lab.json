@@ -1,0 +1,10 @@
+{
+  "themes": [
+    {
+      "id": "base:theme:area-millennium_lab",
+      "theme": {
+        "colorGroupId": "base:colorgroup:indigo"
+      }
+    }
+  ]
+}

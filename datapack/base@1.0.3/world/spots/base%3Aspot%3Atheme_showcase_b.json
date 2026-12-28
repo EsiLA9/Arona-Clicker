@@ -43,13 +43,7 @@
           "kind": "shop",
           "shopId": "base:shop:abydos-cafe"
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "气泡、状态与商店样本",
-          "description": "展示聊天气泡、状态色、对比度派生效果，以及可直接验收的 Spot 商店入口。"
-        }
-      }
+      ]
     }
   ]
 }

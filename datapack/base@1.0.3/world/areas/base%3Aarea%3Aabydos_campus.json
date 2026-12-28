@@ -12,18 +12,7 @@
         "base:area:abydos_pool",
         "base:area:abydos_embankment"
       ],
-      "theme": {
-        "colorGroupId": "base:colorgroup:abydos-sand"
-      },
-      "presentation": {
-        "default": {
-          "name": "阿比多斯旧校舍",
-          "description": "破旧却充满人情的校舍。对策委员会的据点，黄沙与日常并存。",
-          "theme": {
-            "colorGroupId": "base:colorgroup:abydos-sand"
-          }
-        }
-      },
+      "themeId": "base:theme:area-abydos_campus",
       "navigationMapId": "base:area-map:abydos"
     }
   ]

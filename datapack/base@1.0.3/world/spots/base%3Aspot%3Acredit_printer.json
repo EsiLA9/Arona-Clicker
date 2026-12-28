@@ -110,13 +110,7 @@
           "startLevel": 1,
           "productionLane": "product"
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "信用点制造机",
-          "description": "一台老旧但可靠的信用点制造设备，每个 Tick 都会产出信用点。"
-        }
-      }
+      ]
     }
   ]
 }

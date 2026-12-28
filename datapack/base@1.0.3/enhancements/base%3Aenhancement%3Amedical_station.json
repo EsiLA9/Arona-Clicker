@@ -24,13 +24,7 @@
           "field",
           "medical"
         ]
-      ],
-      "presentation": {
-        "default": {
-          "name": "医疗站扩建",
-          "description": "医疗站产能提升。"
-        }
-      }
+      ]
     }
   ]
 }

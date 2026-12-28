@@ -103,13 +103,7 @@
           "startLevel": 1,
           "productionLane": "product"
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "通讯终端",
-          "description": "连接联邦网络的终端设备。可以停放本轮、保留进度并返回世界线选择。"
-        }
-      }
+      ]
     }
   ]
 }

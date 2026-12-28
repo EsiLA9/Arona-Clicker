@@ -19,12 +19,14 @@ export class AreaBuilder {
   private _onVisitReveal?: WorldInformationTarget[];
   private _tags: TagPath[] = [];
   private _theme?: ThemeDef;
+  private _themeId?: string;
   private _extra?: ExtraCompound;
   constructor(id: AreaId, initId: InitId) { this._id = id; this._initId = initId; }
   name(value: string): this { this._name = value; return this; }
   desc(value: string): this { this._description = value; return this; }
   spots(...ids: SpotId[]): this { this._defaultSpots = ids; return this; }
   adjacent(...ids: AreaId[]): this { this._adjacentAreaIds = ids; return this; }
+  themeRef(id: string): this { this._themeId = id; this._theme = undefined; return this; }
   theme(colorGroupId: string, tokens?: Record<string, string>): this { this._theme = tokens ? { colorGroupId, tokens } : { colorGroupId }; return this; }
   background(...layers: BackgroundLayerDef[]): this {
     this._theme = { ...(this._theme ?? {}), background: layers };
@@ -59,6 +61,7 @@ export class AreaBuilder {
     if (this._onVisitReveal) def.onVisitReveal = this._onVisitReveal;
     if (this._tags.length) def.tags = this._tags;
     if (this._theme) def.theme = this._theme;
+    if (this._themeId) def.themeId = this._themeId;
     if (this._extra) def.extra = this._extra;
     return def;
   }

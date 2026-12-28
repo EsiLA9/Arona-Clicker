@@ -20,13 +20,7 @@
         [
           "area"
         ]
-      ],
-      "presentation": {
-        "default": {
-          "name": "区域枢纽",
-          "description": "区域中转效率提升。"
-        }
-      }
+      ]
     }
   ]
 }

@@ -9,18 +9,7 @@
       "adjacentAreaIds": [
         "base:area:schale_main"
       ],
-      "theme": {
-        "colorGroupId": "base:colorgroup:amber"
-      },
-      "presentation": {
-        "default": {
-          "name": "夏莱天台",
-          "description": "天台的风很清爽，能俯瞰整片夏莱街景。星野的邀约与晚霞都收在这里。",
-          "theme": {
-            "colorGroupId": "base:colorgroup:amber"
-          }
-        }
-      },
+      "themeId": "base:theme:area-schale_rooftop",
       "navigationMapId": "base:area-map:schale_office"
     }
   ]

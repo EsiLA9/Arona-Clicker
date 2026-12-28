@@ -1,0 +1,13 @@
+{
+  "themes": [
+    {
+      "id": "base:theme:area-abydos_pool",
+      "theme": {
+        "colorGroupId": "base:colorgroup:abydos-sand",
+        "tokens": {
+          "playerBubble": "#3ec6e0"
+        }
+      }
+    }
+  ]
+}

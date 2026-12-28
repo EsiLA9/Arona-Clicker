@@ -129,13 +129,7 @@
           "startLevel": 1,
           "productionLane": "product"
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "古文书修复台",
-          "description": "满是古籍与羊皮纸的修复工坊。每修复一页，信用点便伴随历史苏醒。"
-        }
-      }
+      ]
     }
   ]
 }

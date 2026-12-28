@@ -25,13 +25,7 @@
       ],
       "affectorPackIds": [
         "base:affectorpack:unified_logistics_flow"
-      ],
-      "presentation": {
-        "default": {
-          "name": "全域物流",
-          "description": "每 tick 额外 +1 信用点（全域物流）。"
-        }
-      }
+      ]
     }
   ]
 }

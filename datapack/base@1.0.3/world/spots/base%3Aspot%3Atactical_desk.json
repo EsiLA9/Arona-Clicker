@@ -132,13 +132,7 @@
           "startLevel": 1,
           "productionLane": "product"
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "战术指挥台",
-          "description": "配备通讯设备和地图的指挥站，适合战术型学生。"
-        }
-      }
+      ]
     }
   ]
 }

@@ -36,7 +36,7 @@ test('real current base pack declarations all convert with provenance, including
     expect(c.fieldMap.some(f=>f.source.includes('group/slots/'))).toBe(true);
   }
   for(const entity of [...inits,...areas]){
-    const raw=entity.theme??{};
+    const raw=entity.theme??readRelease().themes?.find(t=>t.id===entity.themeId)?.theme??{};
     const g=groups.find(x=>x.id===raw.colorGroupId);
     const c=compileContentTheme(raw,{id:entity.id,pack:'base@1.0.3',type:'scene'},'base',g);
     expect(c.fieldMap.every(row=>row.source.startsWith('base@1.0.3/scene/'+entity.id)),entity.id).toBe(true);

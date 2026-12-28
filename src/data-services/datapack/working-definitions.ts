@@ -15,7 +15,7 @@ import { entityFileDirectory, entityFilePath, validateEntityFile } from './entit
 
 export type WorkingDefinition = Record<string, unknown> & { id: string };
 
-const creationKinds = { inits:'init', areas:'area', spots:'spot', items:'item' } as const;
+const creationKinds = { inits:'init', areas:'area', spots:'spot', items:'item', themes:'theme' } as const;
 
 export class WorkingDefinitionCreationError extends Error {
   constructor(readonly kind: 'shape' | 'identity' | 'duplicate' | 'path', readonly field: string, detail: string) {
@@ -35,7 +35,7 @@ export function validateWorkingDefinitionCreation(copy: PackWorkingCopy, table: 
   if (!identity || identity.mod !== mod || kind && identity.type !== kind) {
     throw new WorkingDefinitionCreationError('identity','id','ID 格式、类型或所属包不正确。');
   }
-  if (kind) {
+  if (kind && kind !== 'theme') {
     for (const field of ['name','description'] as const) {
       if (typeof value[field] !== 'string' || !value[field].trim()) {
         throw new WorkingDefinitionCreationError('shape',field,field === 'name' ? '请填写显示名称。' : '请填写说明。');

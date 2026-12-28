@@ -9,18 +9,7 @@
       "adjacentAreaIds": [
         "base:area:abydos_campus"
       ],
-      "theme": {
-        "colorGroupId": "base:colorgroup:abydos-sand"
-      },
-      "presentation": {
-        "default": {
-          "name": "阿比多斯堤防",
-          "description": "旧校舍旁的堤防。午后的海风很轻，适合坐下来聊聊。",
-          "theme": {
-            "colorGroupId": "base:colorgroup:abydos-sand"
-          }
-        }
-      },
+      "themeId": "base:theme:area-abydos_embankment",
       "navigationMapId": "base:area-map:abydos"
     }
   ]

@@ -24,13 +24,7 @@
       "affectorPackIds": [
         "base:affectorpack:pyroxene_flow",
         "base:affectorpack:pyroxene_rush_mult"
-      ],
-      "presentation": {
-        "default": {
-          "name": "燧石速采",
-          "description": "全局燧石产出 ×1.8；并额外 +1 燧石/分钟。"
-        }
-      }
+      ]
     }
   ]
 }

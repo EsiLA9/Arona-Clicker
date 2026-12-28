@@ -203,13 +203,7 @@
           "startLevel": 1,
           "productionLane": "product"
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "联邦出勤联络台",
-          "description": "连接各学院出勤网络的联络台。它要求稳定的机库产能，也要求老师真正理解夏莱的日常调度。"
-        }
-      }
+      ]
     }
   ]
 }

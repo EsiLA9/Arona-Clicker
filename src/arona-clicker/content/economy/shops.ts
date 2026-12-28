@@ -7,7 +7,7 @@ export const baseShops: ShopDef[] = [{
   id: 'base:shop:abydos-cafe',
   name: '阿比多斯咖啡角',
   description: '用信用点或探索物资换取补给。',
-  theme: { tokens: { primary: '#d97706', accent: '#facc15', panel: '#fff8e7' } },
+  themeId: 'base:theme:shop-abydos-cafe',
   sections: [{ id: 'daily', name: '日常补给' }, { id: 'exchange', name: '物资交换' }],
   entries: [
     {

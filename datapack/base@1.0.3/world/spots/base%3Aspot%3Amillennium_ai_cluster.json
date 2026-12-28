@@ -106,13 +106,7 @@
           "startLevel": 1,
           "productionLane": "product"
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "AI 训练集群",
-          "description": "搭载专用 GPU 的分布式训练集群。海量数据从这里流经，信用点与算力等比产出。"
-        }
-      }
+      ]
     }
   ]
 }

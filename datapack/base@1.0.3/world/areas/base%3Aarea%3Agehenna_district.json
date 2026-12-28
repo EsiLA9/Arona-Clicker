@@ -11,12 +11,6 @@
       "adjacentAreaIds": [
         "base:area:gehenna_council"
       ],
-      "presentation": {
-        "default": {
-          "name": "盖赫纳商业街",
-          "description": "喧嚣热闹的商业街。小吃摊、杂货铺、以及便利屋68的秘密据点都藏在这里。"
-        }
-      },
       "navigationMapId": "base:area-map:gehenna"
     }
   ]

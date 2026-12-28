@@ -12,7 +12,7 @@ import type { StoryDef } from '../contracts/story';
 import type { ActiveStoryEntry, PassiveStoryEntry } from '../contracts/story-entry';
 import type { CharacterPersistConfig } from '../contracts/character-persist';
 import type { GachaPoolDef } from '../contracts/gacha-pool';
-import type { ColorEquipmentDef, ColorGroupDef, ThemeDesignDef } from '../contracts/color';
+import type { ColorEquipmentDef, ColorGroupDef, ThemeDesignDef, ThemeDeclaration } from '../contracts/color';
 import type { FavoriteItemDef, GearConfigDef, GearDef, TraitDef, UniqueWeaponDef } from '../contracts/character-progression-def';
 import type { ShopDef } from '../contracts/shop';
 import type { FieldTripMapDef } from '../contracts/field-trip';
@@ -79,6 +79,7 @@ export function createRegistryTables() {
     _shops: new Map<string, ShopDef>(),
     _colorGroups: new Map<string, ColorGroupDef>(),
     _colorEquipments: new Map<string, ColorEquipmentDef>(),
+    _themes: new Map<string, ThemeDeclaration>(),
     _themeDesigns: new Map<string, ThemeDesignDef>(),
     /** 三层归属声明；缺省值见 characterScopeOf。 */
     _characterPersistConfig: undefined as CharacterPersistConfig | undefined,

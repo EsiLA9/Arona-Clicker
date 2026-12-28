@@ -33,6 +33,7 @@ export interface CharacterVariantDef {
   /** @label 培养曲线 @ref cultivateCurves */
   curve?: CultivateCurveId;
   /** @label 对话主题 */
+  themeId?: string;
   theme?: ThemeDef;
   /** @label 实体表现内容 */
   presentation?: EntityPresentationDef;

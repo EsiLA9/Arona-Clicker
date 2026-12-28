@@ -90,7 +90,7 @@ describe('Next current area projection consumes the real game read model', () =>
     const hoshino='base:background(pic):hoshino',triangles='base:overlay(pic):triangles';
     const game=office(pack=>{
       const area=pack.areas.find(a=>a.id===main)!;
-      const theme=area.presentation?.default.theme??area.theme!;
+      const theme=area.presentation?.default.theme??area.theme??pack.themes!.find(t=>t.id===area.themeId)!.theme;
       const left=theme.presentation!.hosts!.find(h=>h.id==='left.panel')!;
       left.opacity=.5;
       left.layers=[
@@ -128,10 +128,10 @@ it('uses direct area and facility picture references without a Theme and rejects
   const pic='base:avatar(pic):hoshino',printer='base:spot:credit_printer';
   const game=office(pack=>{
     const area=pack.areas.find(a=>a.id===main)!;
-    delete area.theme; delete area.presentation;
+    delete area.theme; delete area.themeId; delete area.presentation;
     area.coverPicId=pic;
     const spot=pack.spots.find(s=>s.id===printer)!;
-    delete spot.theme;delete spot.presentation;
+    delete spot.theme;delete spot.themeId;delete spot.presentation;
     spot.iconPicId=pic;
   });
   try{

@@ -31,13 +31,7 @@
           "theme"
         ]
       ],
-      "irreversible": true,
-      "presentation": {
-        "default": {
-          "name": "夏莱夜间照明",
-          "description": "获得后，将夏莱主厅的默认主题切换为墨蓝夜间配色。"
-        }
-      }
+      "irreversible": true
     }
   ]
 }

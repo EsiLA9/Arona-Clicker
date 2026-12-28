@@ -34,6 +34,7 @@ const CATEGORY_BY_KIND: Readonly<Record<string, string>> = {
   colorGroups: '外观与素材',
   colorEquipments: '外观与素材',
   themeDesigns: '外观与素材',
+  themes: '外观与素材',
   pics: '外观与素材',
   tagDefs: '外观与素材',
 
@@ -76,6 +77,7 @@ const LABEL_BY_KIND: Readonly<Record<string, string>> = {
   colorGroups: '色彩组',
   colorEquipments: '色彩装备',
   themeDesigns: '主题设计',
+  themes: '主题声明',
   pics: '图片素材',
   tagDefs: '标签定义',
   affectorPacks: '产出规则',

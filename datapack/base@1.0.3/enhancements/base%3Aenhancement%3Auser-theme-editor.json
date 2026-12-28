@@ -16,13 +16,7 @@
       ],
       "affectorPackIds": [
         "base:affectorpack:user-theme-editor"
-      ],
-      "presentation": {
-        "default": {
-          "name": "主题编辑权限",
-          "description": "开放用户自定主题编辑服务。"
-        }
-      }
+      ]
     }
   ]
 }

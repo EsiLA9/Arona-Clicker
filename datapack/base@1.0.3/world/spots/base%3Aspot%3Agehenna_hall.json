@@ -106,13 +106,7 @@
           "startLevel": 1,
           "productionLane": "product"
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "万魔殿会议厅",
-          "description": "桌椅歪斜、文件散落的会议厅。看似杂乱无章，却总能高效地完成行政工作。"
-        }
-      }
+      ]
     }
   ]
 }

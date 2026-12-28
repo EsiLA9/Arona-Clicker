@@ -26,12 +26,6 @@
             "gear": "base:gear:special-badge"
           }
         ]
-      },
-      "presentation": {
-        "default": {
-          "name": "砂狼白子",
-          "description": "总是戴着面具的静默运动少女，痴迷于抢劫银行。"
-        }
       }
     }
   ]

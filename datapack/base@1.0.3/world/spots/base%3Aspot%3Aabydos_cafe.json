@@ -134,13 +134,7 @@
           "startLevel": 1,
           "productionLane": "product"
         }
-      ],
-      "presentation": {
-        "default": {
-          "name": "阿比多斯咖啡角",
-          "description": "临时搭起的咖啡角。午后的阳光里，少女们的谈笑声此起彼伏。"
-        }
-      }
+      ]
     }
   ]
 }

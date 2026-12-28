@@ -20,13 +20,7 @@
         [
           "core"
         ]
-      ],
-      "presentation": {
-        "default": {
-          "name": "训练计划",
-          "description": "人员效率提升。"
-        }
-      }
+      ]
     }
   ]
 }

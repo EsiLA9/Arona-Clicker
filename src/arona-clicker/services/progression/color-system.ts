@@ -62,11 +62,14 @@ export class ColorSystem {
   private rawTemporary?:RawThemeSource;
   private readonly rawStories=new Map<string,{owner:string|null;source:RawThemeSource;sequence:number}>();
 
+  private presentationTheme?: (state: Readonly<PlayerState>, key: string, sceneOnly?: boolean) => {theme?:ThemeDef;themeId?:string} | undefined;
+  setPresentationThemeReader(reader: NonNullable<ColorSystem['presentationTheme']>) { this.presentationTheme = reader; }
+
   /** UI read port: source selection never resolves legacy layers. */
   selectThemeInput(display:ThemeDisplayContext, selection:ThemeSelection={}) {
     return selectThemeInput(display,selection,this.registry,this.getState(),{
       preview:this.rawPreview,temporary:this.rawTemporary,story:[...this.rawStories.values()],
-    },this.nextContentCache);
+    },this.nextContentCache,this.presentationTheme);
   }
   /** 新节点链按 run 隔离；只在 UI 激活匹配 owner 时投影到当前主题。 */
   private readonly storyNodeThemeLayers = new Map<string, { owner: string | null; layer: ThemeLayer; sequence: number }>();
@@ -100,7 +103,7 @@ export class ColorSystem {
     const selection = state.activeTheme ?? { kind: 'system' as const };
     const area = state.currentAreaId ? this.registry.areas.get(state.currentAreaId) : undefined;
     const sceneTheme = area
-      ? this.resolveEntityTheme(state, entityKeyOf('area', area.id), { declaredTheme: area.theme }).theme
+      ? this.resolveEntityTheme(state, entityKeyOf('area', area.id), { declaredTheme: this.presentationTheme?.(state, entityKeyOf('area',area.id))?.theme ?? area.theme }).theme
       : null;
     const sceneLayer = sceneTheme && area ? this.themeLayerFromDef(`area:${area.id}`, sceneTheme) : null;
     let selected: ThemeLayer | null = sceneLayer;
@@ -140,7 +143,7 @@ export class ColorSystem {
         const entityKey = entityKeyOf('variant', variant.id);
         const attachment = state.themeAttachments?.[entityKey];
         const stored = attachment?.enabled ? state.customThemes?.[attachment.customThemeId] : undefined;
-        const declaredTheme = variant.theme ?? (variant.colorGroupId ? { colorGroupId: variant.colorGroupId } : undefined);
+        const declaredTheme = this.presentationTheme?.(state, entityKey)?.theme ?? variant.theme ?? (variant.colorGroupId ? { colorGroupId: variant.colorGroupId } : undefined);
         const studentTheme = this.resolveEntityTheme(state, entityKey, {
           declaredTheme,
           equippedEquipmentId: state.roster?.[variant.id]?.colorEquipment,

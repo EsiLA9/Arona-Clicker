@@ -26,12 +26,6 @@
             "gear": "base:gear:special-badge"
           }
         ]
-      },
-      "presentation": {
-        "default": {
-          "name": "黑见芹香",
-          "description": "勤勉努力的后辈，在便利店打工以偿还债务。"
-        }
       }
     }
   ]

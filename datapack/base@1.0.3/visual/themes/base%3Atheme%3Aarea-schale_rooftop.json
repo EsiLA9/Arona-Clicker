@@ -1,0 +1,10 @@
+{
+  "themes": [
+    {
+      "id": "base:theme:area-schale_rooftop",
+      "theme": {
+        "colorGroupId": "base:colorgroup:amber"
+      }
+    }
+  ]
+}

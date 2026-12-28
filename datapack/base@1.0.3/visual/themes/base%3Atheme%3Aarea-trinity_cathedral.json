@@ -1,0 +1,10 @@
+{
+  "themes": [
+    {
+      "id": "base:theme:area-trinity_cathedral",
+      "theme": {
+        "colorGroupId": "base:colorgroup:amber"
+      }
+    }
+  ]
+}

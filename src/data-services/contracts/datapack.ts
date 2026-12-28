@@ -30,7 +30,7 @@ import type {
 import type {
   ColorEquipmentDef,
   ColorGroupDef,
-  ThemeDesignDef,
+  ThemeDesignDef, ThemeDeclaration,
 } from './color';
 import type { ExtraValue } from '../../engine/types/extra';
 import type { PicDef } from './pic';
@@ -160,6 +160,8 @@ export interface Datapack {
    * @label 配色设计
    */
   themeDesigns?: ThemeDesignDef[];
+  /** Independently reusable static presentation declarations. */
+  themes?: ThemeDeclaration[];
   /**
    * 卡池表
    * @label 卡池

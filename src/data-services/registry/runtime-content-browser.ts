@@ -188,7 +188,7 @@ function namespaceOf(fullId: string | null): string | undefined {
 function ownerOf(registry: object, kind: string, fullId: string): string | undefined {
   const methods: Readonly<Record<string, string>> = {
     inits: 'initOwnerOf', areas: 'areaOwnerOf', spots: 'spotOwnerOf',
-    characterVariants: 'characterVariantOwnerOf', resourceDefinitions: 'resourceDefinitionOwnerOf',
+    characterVariants: 'characterVariantOwnerOf', resourceDefinitions: 'resourceDefinitionOwnerOf', themes: 'themeOwnerOf',
   };
   const method = methods[kind];
   const query = method ? (registry as Record<string, unknown>)[method] : undefined;

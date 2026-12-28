@@ -1,3 +1,4 @@
+import { validateThemeDeclarations, projectThemeOwner, themeOwnerTables } from './theme-references';
 import { createRegistryTables } from './registry-tables';
 import { createRegistryTableSteps, type TableStep } from './registry-table-steps';
 import { mergeStoryRows, validateStoryAuthoringShape, type StoryAuthoringPatch } from '../authoring/story-authoring';
@@ -607,6 +608,8 @@ export class Registry {
   /** 色彩装备表（EquipmentId → Def）。 */
   get colorEquipments(): ReadonlyMap<string, ColorEquipmentDef> { return this.data._colorEquipments; }
   /** 实体配色设计表（DesignId → Def）。 */
+  themeOwnerOf(id: string): string | undefined { return this.themeDeclarationSource('theme',id)?.modName; }
+  get themes() { return this.data._themes as ReadonlyMap<string, import('../contracts/color').ThemeDeclaration>; }
   get themeDesigns(): ReadonlyMap<string, ThemeDesignDef> { return this.data._themeDesigns; }
   /** 好感数值配置（数据包声明；未声明返回 undefined = 引擎内置阶梯）。 */
   get affectionConfig(): AffectionConfigDef | undefined { return this.data._affectionConfig; }
@@ -669,6 +672,9 @@ export class Registry {
       if (e.theme?.colorGroupId && !this.data._colorGroups.has(e.theme.colorGroupId)) {
         throw new RegistryError(`色彩装备 ${e.id} 的主题引用了未定义的颜色组 "${e.theme.colorGroupId}"`);
       }
+    }
+    for (const d of this.data._themes.values()) {
+      if (d.theme.colorGroupId && !this.data._colorGroups.has(d.theme.colorGroupId)) throw new RegistryError("Unknown theme colorGroupId: " + d.id + "/" + d.theme.colorGroupId);
     }
     for (const d of this.data._themeDesigns.values()) {
       if (d.theme.colorGroupId && !this.data._colorGroups.has(d.theme.colorGroupId)) {
@@ -1200,6 +1206,7 @@ export class Registry {
   /** 使用当前注册表的已知 Init / Area 校验一个待合并数据包，不改变注册表。 */
   validate(datapack: Datapack, buildLocations?: RegistryBuildLocations): void {
     this.validateDefinitions(datapack, false, buildLocations);
+    validateThemeDeclarations(datapack, this.themes);
     validateStoryDirectories(datapack, this.data._storyDirectories,
       buildLocations?.initIds ?? new Set(this.inits.keys()), this.data._storyDirectoryCharacterMods,
       new Set(this.pics.keys()), new Set(this.themeDesigns.keys()));
@@ -1250,6 +1257,15 @@ export class Registry {
     const themeTables=[['init',dp.inits],['area',dp.areas],['variant',dp.characterVariants],['enhancement',dp.enhancements],
       ['color-group',dp.colorGroups],['theme-design',dp.themeDesigns],['color-equipment',dp.colorEquipments],['spot',dp.spots],['shop',dp.shops]] as const;
     for(const [kind,items] of themeTables)for(const item of items??[])this.data._themeDeclarationSources.set(kind+':'+item.id,source);
+    for (const theme of dp.themes ?? []) this.data._themeDeclarationSources.set('theme:'+theme.id, source);
+    // Re-resolve previous references too, so a later winning declaration is observed by every consumer.
+    for (const table of themeOwnerTables) {
+      const rows = this.data[('_'+table) as '_inits'] as Map<string, InitDef>;
+      for (const [id, row] of rows) {
+        const resolved = projectThemeOwner(row, this.themes);
+        if (resolved !== row) rows.set(id, resolved);
+      }
+    }
 
     for (const table of [
       dp.inits, dp.areas, dp.spots, dp.enhancements, dp.passiveStories,

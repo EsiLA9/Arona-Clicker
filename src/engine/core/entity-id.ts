@@ -42,6 +42,7 @@ export const ENTITY_TYPES: ReadonlySet<string> = new Set([
   'colorequipment',
   'gear',
   'themedesign',
+  'theme',
   'gachapool',
   'passivepool',
   'cultivatecurve',

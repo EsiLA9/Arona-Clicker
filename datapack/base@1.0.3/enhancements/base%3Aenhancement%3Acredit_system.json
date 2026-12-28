@@ -23,13 +23,7 @@
       ],
       "affectorPackIds": [
         "base:affectorpack:credit_system_mult"
-      ],
-      "presentation": {
-        "default": {
-          "name": "财政系统升级",
-          "description": "全局信用点产出 ×1.5。"
-        }
-      }
+      ]
     }
   ]
 }

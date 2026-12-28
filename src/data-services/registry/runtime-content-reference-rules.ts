@@ -546,6 +546,8 @@ export function collectDefinitionReferences(
     const segments = path.split(/[.\[\]]/).filter(Boolean);
     const isThemePath = segments.includes('theme') || segments.includes('customTheme')
       || [...themeEffectRoots].some(root => path.startsWith(`${root}.value.`));
+    if (typeof node === 'string' && ['inits','areas','spots','enhancements','characterVariants','shops','colorEquipments'].includes(kind)
+      && /^\$\.(?:presentation\.(?:default|additions\[\d+\]\.override)\.)?themeId$/.test(path)) add(path, node, '主题声明', ['themes']);
     if (typeof node === 'string' && path.endsWith('.colorGroupId') && isThemePath) add(path, node, '主题色组', ['colorGroups']);
     if (typeof node === 'string' && path.endsWith('.asset') && segments.includes('components') && isThemePath) add(path, node, '表现图片', ['pics']);
     if (isThemePath && path.endsWith('.value') && isRecord(parent) && parent.kind === 'image' && typeof node === 'string') {

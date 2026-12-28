@@ -24,13 +24,7 @@
           "intel",
           "network"
         ]
-      ],
-      "presentation": {
-        "default": {
-          "name": "情报网络",
-          "description": "情报处理效率提升。"
-        }
-      }
+      ]
     }
   ]
 }

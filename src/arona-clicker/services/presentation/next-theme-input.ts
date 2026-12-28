@@ -39,19 +39,22 @@ export function selectEntityThemeDeclaration(state:PlayerState,registry:ThemeReg
   if(slot?.kind==='custom'){
     if(slot.customTheme)return {sourceId:key,sourceKind:'custom',theme:slot.customTheme,type:'entity-slot'};
     missing(issues,key,'invalid-custom-slot');
+    return;
   }
   if(slot?.kind==='design'){
     const id=slot.designId;
     const design=id&&registry.themeDesigns.get(id);
     if(id&&design&&(state.entityThemeDesignsOwned?.[key]??[]).includes(id))return {sourceId:id,sourceKind:'design',theme:design.theme,type:'theme-design'};
-    missing(issues,key,'unowned-or-missing-design',id)
+    missing(issues,key,'unowned-or-missing-design',id);
+    return;
   }
   if(equipment){
     const e=registry.colorEquipments.get(equipment);
     // Equipped state is authoritative game mutation result, not arbitrary requested equipment.
-    if(e)return {sourceId:e.id,sourceKind:'equipment',theme:e.theme??{colorGroupId:e.colorGroupId},type:'color-equipment'};
+    if(e)return {sourceId:e.id,sourceKind:'equipment',theme:e.theme??{colorGroupId:e.colorGroupId},type:'color-equipment',declarationId:e.themeId};
     missing(issues,key,'missing-equipped-theme',equipment);
   }
+  if(slot?.kind==='equipment')return;
   if(declared)return {sourceId:key,sourceKind:'declared-default',theme:declared,type:key.split(':')[0],pack};
 }
 function playerTheme(state:PlayerState,registry:ThemeRegistry,selection:ThemeSelection,issues:Issue[]):RawThemeSource|undefined {
@@ -75,18 +78,24 @@ function mergeLayers(a:ThemeDef['background'],b:ThemeDef['background']):ThemeDef
   return out;
 }
 
-export function selectThemeInput(display:ThemeDisplayContext,selection:ThemeSelection,registry:ThemeRegistry,state:PlayerState,transients:ThemeTransientSources={},cache?:ThemeContentCompileCache):ThemeInput {
+export function selectThemeInput(display:ThemeDisplayContext,selection:ThemeSelection,registry:ThemeRegistry,state:PlayerState,transients:ThemeTransientSources={},cache?:ThemeContentCompileCache, readPresentation?: (state: Readonly<PlayerState>, key: string, sceneOnly?: boolean) => {theme?:ThemeDef;themeId?:string} | undefined):ThemeInput {
   const issues:Issue[]=[];
   const areaId=display.mode==='game'?display.areaId??state.currentAreaId??undefined:display.areaId;
   const area=areaId?registry.areas.get(areaId):undefined;
   // Virtual display area owns its Init; never mutate real player location.
   let initId=area?.initId??display.initId??(display.mode==='game'?state.activeInit??undefined:undefined);
   let local:RawThemeSource|undefined;
+  const declared = (key: string, fallback: ThemeDef | undefined, themeId?: string) => readPresentation?.(state,key,selection.sceneOnly) ?? {theme:fallback,themeId};
+  const choose = (key:string, source:{theme?:ThemeDef;themeId?:string}, equipment?:string, pack?:string) => {
+    const result=selection.sceneOnly ? (source.theme ? {sourceId:key,sourceKind:'declared-default',type:key.split(':')[0],pack,theme:source.theme} : undefined) : selectEntityThemeDeclaration(state,registry,key,source.theme,equipment,issues,pack);
+    return result?.sourceKind === 'declared-default' ? {...result,declarationId:source.themeId} : result;
+  };
   const initDecl=(id:string|undefined)=>{
     const def=id?registry.inits.get(id):undefined;
-    return def?.theme&&id?{sourceId:'init:'+id,sourceKind:'init',type:'init',pack:registry.initOwnerOf(id),theme:def.theme}:undefined;
+    const declaration = id && declared('init:'+id,def?.theme,def?.themeId);
+    return declaration&&declaration.theme&&id?{sourceId:'init:'+id,sourceKind:'init',type:'init',pack:registry.initOwnerOf(id),theme:declaration.theme,declarationId:declaration.themeId}:undefined;
   };
-  const declaredArea=area&&selectEntityThemeDeclaration(state,registry,'area:'+area.id,area.theme,undefined,issues,registry.areaOwnerOf(area.id));
+  const declaredArea=area&&choose('area:'+area.id,declared('area:'+area.id,area.theme,area.themeId),undefined,registry.areaOwnerOf(area.id));
   if(display.mode==='editor'){
     local=selection.override;
     initId=undefined;
@@ -95,7 +104,7 @@ export function selectThemeInput(display:ThemeDisplayContext,selection:ThemeSele
     const kind=display.selectorKind??'init',focus=display.focusId;
     if(kind==='init'){
       initId=focus;
-      const chosen=selection.sceneOnly?initDecl(focus):focus&&selectEntityThemeDeclaration(state,registry,'init:'+focus,registry.inits.get(focus)?.theme,undefined,issues,registry.initOwnerOf(focus));
+      const chosen=selection.sceneOnly?initDecl(focus):focus&&choose('init:'+focus,declared('init:'+focus,registry.inits.get(focus)?.theme,registry.inits.get(focus)?.themeId),undefined,registry.initOwnerOf(focus));
       // Selector focus overrides its own authored background/roles, with a matching restored area only.
       if(chosen){
         const variant=chosen.theme.backgroundVariants?.find(v=>v.id===display.variant);
@@ -103,13 +112,13 @@ export function selectThemeInput(display:ThemeDisplayContext,selection:ThemeSele
       }
       const resumed=!selection.sceneOnly&&display.includeResumedArea!==false&&display.resumedAreaId?registry.areas.get(display.resumedAreaId):undefined;
       if(resumed&&resumed.initId===focus){
-        const r=selectEntityThemeDeclaration(state,registry,'area:'+resumed.id,resumed.theme,undefined,issues,registry.areaOwnerOf(resumed.id));
+        const r=choose('area:'+resumed.id,declared('area:'+resumed.id,resumed.theme,resumed.themeId),undefined,registry.areaOwnerOf(resumed.id));
         if(r)local={...r,theme:{...r.theme,background:mergeLayers(local?.theme.background,r.theme.background),presentation:r.theme.presentation??local?.theme.presentation}};
       }
     }else{
       initId=undefined;
       const def=focus?registry.enhancements.get(focus):undefined;
-      const chosen=focus&&selectEntityThemeDeclaration(state,registry,'enhancement:'+focus,def?.theme,undefined,issues);
+      const chosen=focus&&choose('enhancement:'+focus,declared('enhancement:'+focus,def?.theme,def?.themeId));
       if(chosen)local=chosen;
       else if(focus){
         // No declared theme: retain base appearance, substitute only the selector's stable accent.
@@ -125,7 +134,8 @@ export function selectThemeInput(display:ThemeDisplayContext,selection:ThemeSele
       if(character){
         const own=state.roster?.[character.id];
         if(own){
-          const chosen=selectEntityThemeDeclaration(state,registry,'variant:'+character.id,character.theme??(character.colorGroupId?{colorGroupId:character.colorGroupId}:undefined),own.colorEquipment??undefined,issues,registry.characterVariantOwnerOf(character.id));
+          const source=declared('variant:'+character.id,character.theme,character.themeId);
+          const chosen=choose('variant:'+character.id,{...source,theme:source.theme??(character.colorGroupId?{colorGroupId:character.colorGroupId}:undefined)},own.colorEquipment??undefined,registry.characterVariantOwnerOf(character.id));
           if(chosen)local=chosen;
         }else missing(issues,character.id,'unowned-character-theme');
       }
@@ -144,11 +154,11 @@ export function selectThemeInput(display:ThemeDisplayContext,selection:ThemeSele
     const revision=JSON.stringify([display.contentRevision,display.sessionRevision,source.revision??null,signature>>>0]);
     const kind=source.type??source.sourceKind??'runtime';
     const entity=source.sourceId.startsWith(kind+':')?source.sourceId.slice(kind.length+1):source.sourceId;
-    const adopted=registry.themeDeclarationSource(kind,entity);
+    const adopted=source.declarationId ? registry.themeDeclarationSource('theme',source.declarationId) : registry.themeDeclarationSource(kind,entity);
     const groupAdopted=group?registry.themeDeclarationSource('color-group',group.id):undefined;
     const pack=adopted?adopted.modName+'@'+adopted.version:source.pack;
     const groupOwner:ThemeOwner|undefined=group?{id:group.id,type:'color-group',pack:source.group?source.pack:groupAdopted?groupAdopted.modName+'@'+groupAdopted.version:undefined}:undefined;
-    const owner:ThemeOwner={id:source.sourceId,type:kind,pack};
+    const owner:ThemeOwner={id:source.sourceId,type:kind,pack,declarationId:source.declarationId};
     const options:CompileOptions={scopes:source.scopes,backgroundLayerOrder:source.backgroundLayerOrder,paletteUiEnabled:source.paletteUiEnabled,variant:display.variant,groupOwner};
     let converted=cache?cache.compile(theme,owner,revision,group,options):compileContentTheme(theme,owner,revision,group,options);
     if(converted.group){

@@ -17,13 +17,7 @@
       ],
       "affectorPackIds": [
         "base:affectorpack:pyroxene_flow"
-      ],
-      "presentation": {
-        "default": {
-          "name": "代号：燧石·改",
-          "description": "每 tick +2500 青辉石（测试专用）。"
-        }
-      }
+      ]
     }
   ]
 }

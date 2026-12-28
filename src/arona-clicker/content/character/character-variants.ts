@@ -16,14 +16,11 @@ function defaultVariants(): CharacterVariantDef[] {
   };
   return allCharacters.filter(c => c.id !== Character.None).map(c => {
     const variantId = `base:variant:${c.id}`;
-    const theme = c.id === Character.Yuuka || c.id === 'noa'
-      ? { colorGroupId: 'base:colorgroup:violet', tokens: { primary: '#8b5cf6' } }
-      : undefined;
     const b = variant(variantId, c.id)
       .name(c.name).displayName(c.displayName).school(c.school).rarity(c.rarity)
       .desc(c.description).default().curve('base:cultivatecurve:standard')
       .gearSlots('base:gear:attack-hat', 'base:gear:defense-vest', 'base:gear:special-badge');
-    if (theme) b.theme(theme.colorGroupId, theme.tokens);
+    if (c.id === Character.Yuuka || c.id === 'noa') b.themeRef('base:theme:variant-yuuka');
     if (c.id === Character.Hoshino) b.avatar('base:avatar(pic):hoshino');
     else if (defaultColorGroups[c.id]) b.colorGroup(defaultColorGroups[c.id]);
     return b.build();

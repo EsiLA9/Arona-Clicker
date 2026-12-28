@@ -1,6 +1,6 @@
 import { themeScopeIssues } from '../../engine/theme-next/scope-document';
 
-const themeTables=new Set(['inits','areas','spots','enhancements','colorEquipments','themeDesigns','shops','characterVariants']);
+const themeTables=new Set(['inits','areas','spots','enhancements','colorEquipments','themeDesigns','themes','shops','characterVariants']);
 const record=(value:unknown):Record<string,unknown>|undefined=>
   value!==null&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:undefined;
 

@@ -20,13 +20,7 @@
         [
           "field"
         ]
-      ],
-      "presentation": {
-        "default": {
-          "name": "快速部署",
-          "description": "部署速度提升。"
-        }
-      }
+      ]
     }
   ]
 }
