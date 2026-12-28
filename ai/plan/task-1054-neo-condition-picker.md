@@ -35,4 +35,13 @@ src/ui/story-editor/condition-reference-navi.ts 的 conditionReferenceChoices �
 
 ## 施工记录
 
-待施工。
+基线：`7c073035`（本机 main），未改 Runtime 或样册。
+
+| 样册行为 | 现有共享符号与此次差异 | 验证 |
+| --- | --- | --- |
+| 左目录、中搜索与右侧详情/暂选，目录点击只预览 | 仍调用 `renderNaviChooser`、`bindNaviChooser`、`naviMatches` 与 `mountNaviDirectory`；沿用原有 23% / 自适应 / 29% 和 88vh 样式。共享层增加 `initialBranch`、`initialFilter` 和可选的选中校验 | 普通 NEO Navi 原有测试 4 条 |
+| 条件来源、查询、意群与偏好互相独立 | `conditions/reference.ts` 根据宿主记录与现行 author index 解析声明身份，候选硬限制、重复 ID 与缺失先判断；偏好只影响排序，软筛选只影响结果；清筛保留暂选 | 新测试覆盖查询+目录+意群、清筛和重复来源 |
+| 选择旧值、不可选、取消、确认 | `createConditionReferenceChooser` 持有当前请求，交给 Navi 维护暂选，确认前重新取候选并核对身份及叶请求有效期；仅回传 ID、未保存文件；只读无确认 | 新测试覆盖失效来源/请求、缺失现值、只读与取消 |
+| 本地工作稿与历史声明 | 同记录按 `authoringProjectIndex.resolveReference` 决定有效声明，已索引命名空间的删除不会被运行 Registry 补回来；未索引草稿保留独立身份 | 真实 author index fixture 含同记录版本、依赖来源歧义、过期 Registry |
+
+定向回归：`npm test -- tests/ui/workspace/neo-navi.test.ts tests/ui/workspace/neo-condition-reference.test.ts`，2 文件、9 测试通过。实际条件入口与浏览器视觉联调由 1055/1057 核验，不将共享组件测试视作端到端通过。普通旧 Story/Entry 引用仍经 `story-editor/reference-navi.ts` 和 `components/shared/condition-reference-picker.ts` 使用共享 Navi；`runtime-editor/collection-actions.ts` 也仍消费其嵌入形式。不能因本专题误删；迁移只清退条件入口对该包装的依赖。

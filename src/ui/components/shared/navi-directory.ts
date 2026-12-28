@@ -88,6 +88,15 @@ export function mountNaviDirectory<T extends NaviItem>(root: HTMLElement, p: Pic
   const unbind=column.bind(root,signal.signal);
   return {
     release(){signal.abort();unbind();},
+    initialFilter(key:string){
+      const exact=positions.filter(node=>members.has(node.placementKey)&&node.placementKey===key);
+      const hits=exact.length?exact:positions.filter(node=>members.has(node.placementKey)&&(node.resource?.id===key||node.label===key));
+      if(hits.length!==1)return false;
+      const node=hits[0];selectedFolder=node.placementKey;
+      const group=new Set(members.get(selectedFolder));
+      const row=candidates.get(selectedFolder);if(row)group.add(row);
+      filter(group,node.label);return true;
+    },
     clear(){selectedFolder=undefined;service.clearReveal(type);service.selectPlacementInColumn(root,type);refreshEditorExplorerColumn(root);},
     reveal(row:T){
       const key=placement.get(row);

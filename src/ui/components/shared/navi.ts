@@ -36,7 +36,8 @@ export function naviIcon(path: string) {
   return `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
 }
 const icon = (name: keyof typeof paths) => naviIcon(paths[name]);
-const identity = (row: NaviItem) => JSON.stringify([row.source, row.occurrence, row.value, row.path]);
+export const naviIdentity = (row: NaviItem) => JSON.stringify([row.source, row.occurrence, row.value, row.path]);
+const identity = naviIdentity;
 const historyKey = (f: NaviField) => 'neo.navi.1:' + JSON.stringify([f.scope, f.kind]);
 function recentKeys(f: NaviField): string[] {
   try {
@@ -230,6 +231,8 @@ export function bindNavi<T extends NaviItem>(root: HTMLElement, p: NaviProvider<
 export interface NaviChooserState<T extends NaviItem> {
   p: Omit<NaviProvider<T>,'modal'>; f: NaviField; rows: T[];
   matches(query: string): T[]; commit(values: string[]): string;
+  initialBranch?: string; initialFilter?: string;
+  selectionError?(values: string[]): string;
 }
 
 export function renderNaviChooser<T extends NaviItem>(state: NaviChooserState<T>, query = '', embedded = false) {
@@ -266,7 +269,8 @@ export function bindNaviChooser<T extends NaviItem>(panel: HTMLElement, state:Na
   };
   const item=(id:string)=>unique(rows,id)??extras.get(id);
   let active=item(f.values[0]), recent=false, results:T[]=[];
-  let branch:Set<T>|undefined, branchLabel='';
+  let branch:Set<T>|undefined, branchLabel='', notice='';
+  let filterDefaultPending=true;
   let filters: {label:string;matches(row:T):boolean}[]=[];
   const glyph=p.icon?.(f)??icon('item');
   const recentItems=f.readOnly||f.recent===false?[]:recentRows(f,rows);
@@ -298,24 +302,24 @@ export function bindNaviChooser<T extends NaviItem>(panel: HTMLElement, state:Na
       const chosen=draft.has(r.value)&&!r.disabled;
       return `<div class="nv-hit" data-editor-key="hit:${e(identity(r))}"><button class="nv-hit-main" data-row="${i}" data-nv-value="${e(r.value)}" aria-current="${active===r}" aria-pressed="${chosen}">
         ${glyph}<span><span>${e(r.label)}</span><code>${e(r.value)}</code>
-        <small>${e(r.disabled?'来源冲突或超出范围 · 仅查阅':r.note||r.branch||r.sourceLabel||'')}</small></span></button>
+        <small>${e((r.disabled && r.warning) || (r.disabled?'来源冲突或超出范围 · 仅查阅':r.note||r.branch||r.sourceLabel||''))}</small></span></button>
         ${chosen&&!f.readOnly?remove(r.value):''}</div>`;
     }).join('')||'<p>没有匹配结果。清除筛选后可重新查找。</p>');
     patch(review,`<div class="nv-description">${active?`<div class="nv-card">${p.card?.(f,active)||`<div class="nv-banner">${glyph}<span><strong>${e(active.label)}</strong><code>${e(active.value)}</code></span></div>`}</div>
       <p>${e(active.description||'')}</p><small>${e(active.note||active.branch||'')}</small><code>${e([active.sourceLabel||active.source,active.path].filter(Boolean).join(' / '))}</code>
       ${p.canBrowse?.(active)&&p.browse?'<button data-nv-browse>查看来源</button>':''}
-      ${active.disabled?'<p>来源不唯一或不在可引用范围内。</p>':!f.readOnly&&!draft.has(active.value)?
+      ${active.disabled?`<p>${e(active.warning||'来源不唯一或不在可引用范围内。')}</p>`:!f.readOnly&&!draft.has(active.value)?
         `<button class="nv-choose" data-select-preview>${f.multiple?'加入选择':'选择此项'}</button>`:''}`:'<p>点击目录查看简介，点击搜索结果选择。</p>'}</div>
       <div class="nv-selection"><small>${f.readOnly?'当前关联':'已选'} · ${draft.size}</small>
       ${[...draft].map(id=>`<div class="nv-chosen"><button class="nv-name" data-preview="${e(id)}">${e(item(id)?.label||id)}</button>
       ${f.readOnly?'':remove(id)}</div>`).join('')}</div>`);
     if(apply){
-      apply.disabled=!!f.required&&!draft.size;
+      apply.disabled=!!f.required&&!draft.size || !!state.selectionError?.([...draft]);
       apply.textContent=!f.multiple&&draft.size?'确认已选项':'确认选择';
     }
     const selected=[...draft][0];
-    message.textContent=!f.readOnly&&!f.multiple&&selected&&active&&!draft.has(active.value)
-      ? '当前仅预览，确认将使用「'+(item(selected)?.label||selected)+'」。':'';
+    message.textContent=state.selectionError?.([...draft]) || notice || (!f.readOnly&&!f.multiple&&selected&&active&&!draft.has(active.value)
+      ? '当前仅预览，确认将使用「'+(item(selected)?.label||selected)+'」。':'');
   }
   panel.addEventListener('click',ev=>{
     const b=(ev.target as Element).closest('button');if(!b)return;
@@ -325,12 +329,12 @@ export function bindNaviChooser<T extends NaviItem>(panel: HTMLElement, state:Na
     const {row,drop,preview}=b.dataset;
     if(b.matches('[data-all],[data-recent],[data-reset]')){
       branch=undefined;branchLabel='';recent=b.hasAttribute('data-recent');directory.clear();
-      if(b.hasAttribute('data-reset')){input.value='';filter.value='-1';input.focus();}
+      if(b.hasAttribute('data-reset')){input.value='';filter.value='-1';notice='';filterDefaultPending=false;input.focus();}
       refreshResults();return;
     }
     if(row!==undefined){
       active=results[Number(row)];
-      if(!draft.has(active.value))select(active);
+      if(active&&!draft.has(active.value))select(active);
     }else if(b.hasAttribute('data-select-preview')&&active)select(active);
     else if(drop&&!f.readOnly)draft.delete(drop);
     else if(preview)active=item(preview);
@@ -340,19 +344,25 @@ export function bindNaviChooser<T extends NaviItem>(panel: HTMLElement, state:Na
   },{signal:abort.signal});
   input.addEventListener('input',refreshResults,{signal:abort.signal});
   void p.filters?.(f).then(items=>{
-    if(abort.signal.aborted || !panel.isConnected || !items.length)return;
+    if(abort.signal.aborted || !panel.isConnected)return;
+    if(!items.length){if(filterDefaultPending&&state.initialFilter){notice='默认筛选已失效，可清除筛选。';render();}return;}
     filters=items;
     filter.parentElement!.hidden=false;
     filter.innerHTML='<option value="-1">全部意群</option>'+items.map((item,i)=>`<option value="${i}">${e(item.label)}</option>`).join('');
-    filter.value='-1';
-    filter.onchange=refreshResults;
+    const initial=filterDefaultPending&&state.initialFilter ? items.findIndex(item=>item.label===state.initialFilter) : -1;
+    if(filterDefaultPending&&state.initialFilter&&initial<0)notice='默认意群已失效，可清除筛选。';
+    filter.value=String(initial);
+    filter.onchange=()=>{filterDefaultPending=false;notice='';refreshResults();};
     render();
   }).catch(()=>{ /* Optional author groups can be unavailable. */ });
+  if(state.initialBranch && !directory.initialFilter(state.initialBranch))notice='默认目录已失效，可清除筛选。';
   render();
   if(active)directory.reveal(active);
   input.focus();
   function confirm(){
     if(f.readOnly||f.required&&!draft.size)return;
+    const validation=state.selectionError?.([...draft]);
+    if(validation){message.textContent=validation;return;}
     const error=state.commit([...draft]);
     if(error)message.textContent=error;
   }
