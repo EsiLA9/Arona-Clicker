@@ -64,7 +64,7 @@ it('reads accepted files, preserves repeated references, navigates exact locatio
     const unresolved=rows().find(row=>row.location.target?.id===missing&&!row.location.nodeId);
     expect(unresolved?.element.disabled).toBe(true);
     expect(unresolved?.element.querySelector('.nv-reference-text code')?.textContent).toBe(missing);
-    expect(unresolved?.element.closest('.neo-relation-edge')?.querySelector('button.neo-relation-locator[data-reference-role=call-source]:enabled')).not.toBeNull();
+    expect(unresolved?.element.closest('.neo-relation-edge')?.querySelector<HTMLButtonElement>('button.neo-relation-locator[data-reference-role=call-source]')?.disabled).toBe(false);
     expect(unresolved?.element.textContent).toContain(missing);
     const origin=controller.editor.browseInstances.activeId;
     // The target was prepared, but its directory placement disappeared.
