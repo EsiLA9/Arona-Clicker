@@ -104,7 +104,21 @@ it('resolves teachers and public NPCs from author files and forks the bundled Ba
     const anchor=originalStream.querySelector<HTMLElement>('[data-neo-node]')!;
     const bounds=vi.spyOn(anchor,'getBoundingClientRect').mockImplementation(()=>
       new DOMRect(0,originalStream.querySelector('.is-selected[data-neo-node]')?12:64,200,50));
+    const changes=new MutationObserver(()=>{});
+    changes.observe(originalStream,{subtree:true,attributes:true,childList:true,characterData:true});
+    const mount=vi.spyOn(ui.columns,'mount');
     click(row);
+    expect(mount).not.toHaveBeenCalled();
+    expect(changes.takeRecords().map(change=>[change.attributeName,change.target===root.querySelector(row)])).toEqual([['class',true]]);
+    const other=originalStream.querySelector<HTMLElement>('[data-neo-node]:not([data-neo-node="p3-body"])')!;
+    click(`[data-neo-node="${other.dataset.neoNode}"]`);
+    expect(originalStream.querySelector('.is-selected[data-neo-node]')===other).toBe(true);
+    expect(root.querySelector<HTMLElement>('[data-neo-fields]')?.dataset.neoFields).toBe(other.dataset.neoNode);
+    expect(changes.takeRecords().map(change=>change.attributeName)).toEqual(['class','class']);
+    click(row);
+    expect(mount).not.toHaveBeenCalled();
+    mount.mockRestore();
+    changes.disconnect();
     bounds.mockRestore();
     Reflect.deleteProperty(originalStream,'clientHeight');
     expect(stream()===originalStream).toBe(true);

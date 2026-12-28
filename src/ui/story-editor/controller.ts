@@ -132,6 +132,7 @@ export class StoryEditorController {
     return new StoryDocumentProjection({get documents(){return c.documentSession;},game:c.ctrl.game,browseInstances:c.ctrl.browseInstances,runtime:()=>c.ctrl.workbenchContentRuntime,
       index:()=>c.ctrl.authoringProjectIndex(),workingProjects:()=>c.ctrl.authorStoryWorkingProjects(),legacyRetired:()=>c.ctrl.legacyAuthoringRetired,alive:()=>!c.disposed,open:()=>c.isOpen(),advanced:()=>c.advanced,navigation:key=>c.ctrl.workbench.navigation(key),get explorer(){return c.explorer;},get explorerState(){return c.explorerState;},
       neoActions:()=>c.neoActions(), entryTab:(rendered,tab)=>c.selectEntryTab(rendered,tab),
+      refreshInspector:id=>c.refreshNeoInspector(id),
       parkInput:()=>c.inlineText.park(),bindCurrent:(root,canWrite)=>c.bind(root,canWrite),bindHistorical:(...args)=>c.bindReadOnlyDocument(...args),inspectorBack:()=>c.action('info'),
       refresh:()=>c.requestRefresh(),refreshFile:()=>c.ctrl.refreshWorkbenchFileView(),renderDirectory:()=>c.ctrl.render(),storySearchScope:()=>c.storySearchScope()});
   }
@@ -331,7 +332,7 @@ export class StoryEditorController {
   releaseAuthorAnalysis():void{return this.projectionSession.releaseAuthorAnalysis();}
   refreshAuthorAnalysis(recordId?:string):boolean{return this.projectionSession.refreshAuthorAnalysis(recordId);}
   naviDirectory<T extends import('../components/shared/navi').NaviItem>(ctx:UIContext){return this.projectionSession.naviDirectory<T>(ctx);}
-  businessProjection(ctx: UIContext,versionView?: AuthorFileView):EditorWorkbenchBusinessProjection{return this.projectionSession.businessProjection(ctx,versionView);}
+  businessProjection(ctx: UIContext,versionView?: AuthorFileView,inspectorOnly=false):EditorWorkbenchBusinessProjection{return this.projectionSession.businessProjection(ctx,versionView,inspectorOnly);}
 
   private browseDocumentClick(root: HTMLElement, event: Event, state: StoryEditorState): boolean {
     if (!(event.target instanceof Element) || !root.contains(event.target)) return false;
@@ -1153,6 +1154,29 @@ export class StoryEditorController {
   close(): void {
     if (this.isOpen()) this.ctrl.closeEditorWorkspace();
   }
+  private refreshNeoInspector(id: string | null): void {
+    const columns = this.ctrl.columns;
+    const flow = columns.node('editor-workbench/editor-content')?.querySelector<HTMLElement>('[data-scroll-key="neo-story-center"]');
+    const inspector = 'editor-workbench/editor-inspector';
+    if (!flow || !columns.node(inspector)) return this.requestRefresh();
+    const previous = flow.querySelector<HTMLElement>('[data-neo-node].is-selected');
+    const next = id === null ? null : flow.querySelector<HTMLElement>(`[data-neo-node="${CSS.escape(id)}"]`);
+    if (id !== null && !next) return this.requestRefresh();
+    const ctx = this.ctrl.themedContext();
+    const right = this.ctrl.workbench.projectActive(ctx, ['right'])?.columns.find(column => column.slot === 'right');
+    if (!right || !columns.update(inspector, right, undefined, ctx, undefined, {
+      prepare: root => this.prepareReferenceControls(root),
+      beforeRemove: root => this.nodeMenu.dismissBeforeMutation(root),
+      patch: patchEditorDOM,
+    })) return this.requestRefresh();
+    if (previous !== next) {
+      previous?.classList.remove('is-selected');
+      next?.classList.add('is-selected');
+    }
+    this.setEditorScroll('right', this.documentSession.pendingInspectorScroll ?? 0);
+    this.documentSession.pendingInspectorScroll = undefined;
+  }
+
   requestRefresh(): void {
     if (this.isOpen()) this.ctrl.requestUIUpdate({ type: 'region', destination: { kind: 'host' }, hostId: STORY_EDITOR_REGION, reason: 'story-editor-change' });
   }

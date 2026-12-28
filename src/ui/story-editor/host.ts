@@ -28,8 +28,8 @@ export interface StoryEditorHost {
   readonly modal: ModalManager;
   readonly toast: Pick<ToastService,'show'>;
   readonly popovers: Pick<PopoverManager,'dismissBeforeRootMutation'>;
-  readonly columns: Pick<WorkspaceColumns,'node'|'mount'>;
-  readonly workbench: Pick<EditorWorkbench,'navigation'|'explorer'|'session'|'authorFileView'|'isOpen'|'activeExplorerType'|'saveDescriptions'|'transitionInProgress'>;
+  readonly columns: Pick<WorkspaceColumns,'node'|'mount'|'update'>;
+  readonly workbench: Pick<EditorWorkbench,'projectActive'|'navigation'|'explorer'|'session'|'authorFileView'|'isOpen'|'activeExplorerType'|'saveDescriptions'|'transitionInProgress'>;
   readonly browseInstances: EditorWorkbench['browseInstances'];
   readonly workbenchContentRuntime: WorkbenchContentRuntime | undefined;
   readonly nextTheme: boolean;

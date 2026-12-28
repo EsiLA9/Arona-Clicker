@@ -253,12 +253,12 @@ export class WorkspaceColumns {
     this.hooks.afterReplace?.(node);
   }
 
-  update(instanceId: string, spec: WorkspaceColumnSpec, token?: ColumnToken, ctx?: UIContext, onBack?: (() => void) | null): boolean {
+  update(instanceId: string, spec: WorkspaceColumnSpec, token?: ColumnToken, ctx?: UIContext, onBack?: (() => void) | null, content: FrameContentPolicy = {}): boolean {
     const current = this.mounted.get(instanceId);
     if (!current || (token && (token.instanceId !== instanceId || !this.isCurrent(token)))) return false;
     const scope = instanceId.slice(0, instanceId.lastIndexOf('/'));
     if (columnInstanceId(scope, spec) !== instanceId) return false;
-    this.writeColumn(current, spec, ctx ?? current.ctx, onBack === undefined ? current.workspaceBack : onBack);
+    this.writeColumn(current, spec, ctx ?? current.ctx, onBack === undefined ? current.workspaceBack : onBack, undefined, content);
     return true;
   }
 
@@ -266,6 +266,7 @@ export class WorkspaceColumns {
     workspaceBack?: (() => void) | null, prepared?: HTMLElement, content: FrameContentPolicy = {}): void {
     const scope = current.token.instanceId.slice(0, current.token.instanceId.lastIndexOf('/'));
     const next = prepared ?? this.create(ctx, scope, spec);
+    if (!prepared) content.prepare?.(next);
     const sameBinding = current.spec.bindingKey === spec.bindingKey && current.spec.definitionId === spec.definitionId;
     const focus = captureFocusWithin(current.node);
     const scroll = captureWorkspaceColumnScroll(current.node);

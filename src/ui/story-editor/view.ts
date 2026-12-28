@@ -786,7 +786,7 @@ function neoComposer(ctx: UIContext, state: StoryEditorState, actions: NeoAction
   }};
 }
 
-export function createNeoStoryColumns(ctx: UIContext, state: StoryEditorState, working?: StoryWorkingView, actions?: NeoActions): WorkspaceColumnSpec[] {
+export function createNeoStoryColumns(ctx: UIContext, state: StoryEditorState, working?: StoryWorkingView, actions?: NeoActions, inspectorOnly = false): WorkspaceColumnSpec[] {
   ctx = storySourceContext(ctx, state);
   const draft = currentDraft(state);
   const document = working ? working.document : draft?.document;
@@ -799,7 +799,7 @@ export function createNeoStoryColumns(ctx: UIContext, state: StoryEditorState, w
     ? document?.nodes.find(node => node?.id === state.selectedNodeId) : undefined;
   const senders = selected?.type === 'talklet' ? storySenders(ctx, document) : [];
   const writable = !!actions?.writable;
-  const flow = !document ? `<p role="status">${e(state.error || (working?.located
+  const flow = inspectorOnly ? '' : !document ? `<p role="status">${e(state.error || (working?.located
     ? '无法投影正文，请检查工作文件中的 nodes 字段。' : '当前来源中未找到这份剧情。'))}</p>`
     : `<div data-neo-collection="story"><div inert>${renderStoryEditorScene(ctx, document.startContext, true)}</div>
       ${document.nodes.length ? document.nodes.map((node, i) => {
@@ -850,7 +850,7 @@ export function createNeoStoryColumns(ctx: UIContext, state: StoryEditorState, w
   ], selected.type, 'wrap') : undefined;
   const inspector = selected ? `<fieldset class="neo-node-types"${writable ? '' : ` disabled title="${e(reason ?? '当前来源不可写。')}"`}>${nodeTabs?.html}</fieldset>` + details
     : tab === 'relations' ? renderNeoRelations(ctx, state) : tab === 'flags' ? renderNeoFlagCatalog(ctx, state, writable) : details;
-  return (['center', 'right'] as const).map(slot => {
+  return (inspectorOnly ? ['right'] as const : ['center', 'right'] as const).map(slot => {
     const center = slot === 'center';
     const column = baseColumn(ctx, state, center ? 'story-editor-flow' : 'story-editor-inspector', slot, center ? name : '属性');
     const showBack = !center && selected && actions;

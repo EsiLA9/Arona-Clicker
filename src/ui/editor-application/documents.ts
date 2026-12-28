@@ -73,7 +73,7 @@ export function registerWorkbenchDocuments(ctrl: {
     },
     project: (ctx, _target, _slots, view) => {
       if (!view?.historical) ctrl.storyEditor.prepareWorkbenchPresentation();
-      return ctrl.storyEditor.businessProjection(ctx, view);
+      return ctrl.storyEditor.businessProjection(ctx, view, _slots?.length === 1 && _slots[0] === 'right');
     },
     back: () => ctrl.storyEditor.workspaceBack(),
     duplicate: () => ctrl.storyEditor.duplicateActiveResource(),

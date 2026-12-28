@@ -53,7 +53,7 @@ interface StoryProjectionPorts{
   parkInput():void;bindCurrent(root:HTMLElement,canWrite:()=>boolean):()=>void;bindHistorical(root:HTMLElement,view:AuthorFileView,state:StoryEditorState,document?:StoryDraft['document']):()=>void;
   neoActions(): Pick<NeoActions, 'write' | 'naviModal' | 'entryReference' | 'writable' | 'nodeType' | 'sendText' | 'editCast' | 'renameNode' | 'rowAction' | 'move' | 'navigate' | 'renameFlag'>;
   entryTab(state:StoryEditorState,tab:NonNullable<StoryEditorState['entryEditorTab']>):void;
-  inspectorBack():void;refresh():void;refreshFile():void;renderDirectory():void;storySearchScope():string;
+  inspectorBack():void;refreshInspector(id:string|null):void;refresh():void;refreshFile():void;renderDirectory():void;storySearchScope():string;
 }
 /** Owns source-derived projections and computations; does not own author writes
  * or a second set of working documents. View mounts borrow the projected data. */
@@ -104,7 +104,7 @@ export class StoryDocumentProjection{
 
   historicalBrowse?: { generation: number; state: StoryEditorState };
 
-  businessProjection(ctx: UIContext, versionView?: AuthorFileView): EditorWorkbenchBusinessProjection {
+  businessProjection(ctx: UIContext, versionView?: AuthorFileView, inspectorOnly = false): EditorWorkbenchBusinessProjection {
     this.port.documents.authorFileView = versionView;
     const declaration = versionView?.declaration;
     const historical = !this.state.preview && declaration && declaration.mode !== 'current' ? declaration : undefined;
@@ -272,11 +272,11 @@ export class StoryDocumentProjection{
           rendered.inspectorView = id ? 'node' : 'story';
           if (!id && !historical) this.port.documents.restoreInspectorScroll();
           else this.port.documents.pendingInspectorScroll = 0;
-          this.port.refresh();
+          this.port.refreshInspector(id);
         },
         write: (id, key, value) => writable && guard() ? commands.write(id, key, value) : undefined,
       };
-      return { status, canDuplicate, ribbon, columns: rendered.target.kind === 'entry' ? createNeoEntryColumns(ctx,rendered,view,actions) : createNeoStoryColumns(ctx,rendered,view,actions) };
+      return { status, canDuplicate, ribbon, columns: rendered.target.kind === 'entry' ? createNeoEntryColumns(ctx,rendered,view,actions) : createNeoStoryColumns(ctx,rendered,view,actions,inspectorOnly) };
     }
     const projectedColumns = createStoryEditorBusinessColumns(ctx, rendered, view).map(column => ({ ...column,
       bindingKey: column.slot === 'right' && sourceCopy ? `${column.bindingKey}:working:${sourceCopy.copy.recordId}:${sourceCopy.kind}:${sourceCopy.id}` : column.bindingKey,
