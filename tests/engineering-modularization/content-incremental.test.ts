@@ -352,6 +352,22 @@ it('does not carry compiled mutable facts or raw field values into another refer
   expect(outgoing(first)).toMatchObject({ status:'resolved', value:initialArea, rawValue:initialArea });
 });
 
+it('retains incomplete source diagnostics without reading physical content for any build purpose', async () => {
+  const project = await readProject(sourceOf('damaged', [doc('broken.json', '{')]).source, false);
+  if (project.status !== 'incomplete' || !project.manifest) throw new Error('Expected pinned, incomplete project');
+  const input: ContentInput = { project, record: {
+    id:'damaged@1', manifest:project.manifest, images:[], sourceKind:'folder', importedAt:0,
+    get datapack(): never { throw new Error('Incomplete project was materialized'); },
+  }};
+  for (const purpose of ['inspect','check','prepare','release'] as const) {
+    const result = buildContent([input], purpose, input.record.id);
+    expect(result.kind).toBe(purpose === 'inspect' ? 'inspected' : 'blocked');
+    expect(result.report.sources[0].project).toBe(project);
+    expect(result.report.problems.join(' ')).toContain('broken.json');
+    expect(result.report.counts).toMatchObject({ links:1, candidates:0, writes:0 });
+  }
+});
+
 it('0574 seed 574: 100 proof-carrying rebuilds match cold source, canonical link and strict materialization', async () => {
   const seed = 574;
   let entropy = seed;

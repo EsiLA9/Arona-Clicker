@@ -8,6 +8,7 @@ import type { AuthorFileCommit } from '../../src/data-services/datapack/pack-fil
 import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
 import { traceWorkingDeclaration, workingDeclarationWitness, workingFileText, type PackWorkingCopy } from '../../src/data-services/datapack/working-copy';
 import { changeWorkingDefinitions } from '../../src/data-services/datapack/working-definitions';
+import { entityFilePath } from '../../src/data-services/datapack/entity-file-layout';
 
 const path = 'docs/items.json';
 const target = 'demo:item:a';
@@ -106,7 +107,7 @@ describe('author actions through the public runtime and IndexedDB store', () => 
     const witness = workingDeclarationWitness(base);
     const apple = { path, table: 'items', key: target };
     const other = { path, table: 'items', key: second };
-    const destination = 'items/a.json';
+    const destination = entityFilePath('items', target);
     const value = { id: target, name: 'Before', description: 'A' };
     const moved = changeWorkingDefinitions(service, base.recordId, base.revision, [
       { kind: 'remove', path, table: 'items', id: target },

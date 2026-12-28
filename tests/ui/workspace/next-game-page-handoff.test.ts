@@ -40,8 +40,9 @@ it('hands a real Next page across implementations and route parameters without l
     // Supply two real reachable areas with that same authored theme; the ordinary
     // area theme change is a separate renderer/browser behavior.
     const content=structuredClone(defaultDatapack);
-    const mainTheme=content.areas.find(area=>area.id===main.areaId)!.theme;
-    content.areas.find(area=>area.id===library.areaId)!.theme=structuredClone(mainTheme);
+    const mainThemeId=content.areas.find(area=>area.id===main.areaId)!.themeId;
+    expect(mainThemeId).toBeTruthy();
+    content.areas.find(area=>area.id===library.areaId)!.themeId=mainThemeId;
     game.init([content]);
     game.inits.startNewGame('base:init:schale_office');
     game.storyService.resetPlayback();

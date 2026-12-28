@@ -131,8 +131,10 @@ it('resolves same-field JSON and form-input conflicts with explicit choices', as
   expect(configured.ok).toBe(true);
   await configured.persistence;
   const copy = await game.openPackWorkingCopy(edit.id);
-  const spotFile = workingDefinitionFiles(copy, ['spots']).find(file => file.rows.length)!;
-  const spot = spotFile.rows.find(row => Object.prototype.hasOwnProperty.call(row.value, 'maxLevel'))!;
+  const spotId = 'base:spot:abydos_student_recruitment';
+  const spotFile = workingDefinitionFiles(copy, ['spots']).find(file => file.rows.some(row => row.id === spotId))!;
+  const spot = spotFile.rows.find(row => row.id === spotId)!;
+  expect(spot.value.maxLevel).toBe(1);
   const root = document.body.appendChild(document.createElement('div'));
   const ctrl = new UIController(game, root, undefined, configuration);
   const selectSpot = async () => {

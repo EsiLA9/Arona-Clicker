@@ -112,10 +112,11 @@ it('validates nested overlay speakers in the declaring scope',()=>{
 });
 
 it('shares exact avatar and sender selection with the editor, ignoring names and sides',()=>{
-  const variant={id:source,proto:'hoshino',displayName:'泳装',avatar:'pic'};
+  const avatar = 'base:avatar(pic):portrait';
+  const variant={id:source,proto:'hoshino',displayName:'泳装',avatar};
   const game={
     registry:{characterVariants:new Map([[source,variant]]),characters:new Map(),npcs:new Map([[npc.id,npc]])},
-    rosterSystem:{getOwned:()=>undefined}, pics:{urlOf:(id:string)=>'image/'+id},
+    rosterSystem:{getOwned:()=>undefined}, pics:{urlOf:(id:string)=>id===avatar?'/images/portrait.svg':undefined},
   } as unknown as Parameters<typeof resolveStorySpeaker>[0];
   const senders=storySenders({game} as Parameters<typeof storySenders>[0],story);
   const state=createStoryEditorState();
@@ -125,7 +126,7 @@ it('shares exact avatar and sender selection with the editor, ignoring names and
   expect(applyNeoField(draft,line,state,senders,'sender',selected.id,
     {values:['cast:student']} as Parameters<typeof applyNeoField>[6])).toBe(true);
   expect(draft.document.nodes[0]).toMatchObject({content:{speaker:source,text:talk.text}});
-  expect(resolveStorySpeaker(game,{speaker:source,side:'right'})).toMatchObject({name:'泳装',avatarUrl:'image/pic',variantId:source});
+  expect(resolveStorySpeaker(game,{speaker:source,side:'right'})).toMatchObject({name:'泳装',avatarUrl:'/images/portrait.svg',variantId:source});
   expect(resolveStorySpeaker(game,{displayName:'泳装'}).variantId).toBeUndefined();
   expect(resolveStorySpeaker(game,projectStoryContent(talk,undefined,story))).toMatchObject({name:'A',variantId:source});
   const hidden=projectStoryContent(talk,undefined,{id:story.id,cast:{student:{source,concealed:true,name:'B'}}});

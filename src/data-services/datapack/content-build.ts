@@ -265,10 +265,12 @@ export function buildContent(inputs: readonly ContentInput[], purpose: Purpose, 
     const reason = ref.status === 'ambiguous' ? '存在歧义' : '缺少发行声明';
     problems.push(`${label} · ${at.path}#${at.documentPointer ?? ''} 的${ref.relation}${reason} ${ref.value}`);
   }
-  for (const {record} of inputs) {
-    for (const {fields,label} of authoredThemeFields(record.datapack)) {
-      if (fields?.themeId && index?.resolveReference(record.id,['themes'],fields.themeId).kind !== 'unique') {
-        problems.push(record.id+' · '+label+': theme dependency unavailable: '+fields.themeId);
+  // Incomplete sources have diagnostic/index rows, but no physical Datapack.
+  for (const {recordId, project} of sources) {
+    if (project.status !== 'complete') continue;
+    for (const {fields,label} of authoredThemeFields(project.datapack)) {
+      if (fields?.themeId && index?.resolveReference(recordId,['themes'],fields.themeId).kind !== 'unique') {
+        problems.push(recordId+' · '+label+': theme dependency unavailable: '+fields.themeId);
       }
     }
   }

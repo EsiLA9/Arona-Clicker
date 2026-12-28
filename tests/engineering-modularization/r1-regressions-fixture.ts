@@ -14,9 +14,15 @@ import '../../src/ui/runtime/service-definitions';
 
 /** For scenarios explicitly exercising multi-table source files, provide that authored layout. */
 export async function openSingleFileFixture(game: AronaClickerRuntime, recordId:string, source:StoredPack) {
+  const images = await Promise.all(source.images.map(async ({ path, url }) => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('Fixture asset unavailable: ' + path);
+    return { path, content: new Uint8Array(await response.arrayBuffer()) };
+  }));
   const zip = await writeZipArchive({entries:[
     {path:'datapack.json',content:JSON.stringify({...source.manifest,formatVersion:2,definitions:['content.json'],order:declarationOrder(source.datapack)})},
     {path:'content.json',content:JSON.stringify(source.datapack)},
+    ...images,
   ]});
   return game.openPackWorkingCopy(recordId,new Blob([new Uint8Array(zip)]));
 }

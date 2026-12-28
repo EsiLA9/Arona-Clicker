@@ -18,9 +18,9 @@ import { UIController } from '../../src/ui/controller/controller';
 import { createUIContext } from '../../src/ui/runtime/context';
 
 it('keeps each declaration type on an existing entity, Story, IAS or settings surface', () => {
-  // These seven declarations are handled by the specialized Story/Entry/Directory and IAS providers.
+  // These four declarations are handled by the specialized Story/Entry/Directory providers.
   expect(DATAPACK_LIST_FIELDS.filter(field => !documentFields[field]).sort()).toEqual(
-    ['activeStories','areas','inits','passiveStories','spots','stories','storyDirectories']);
+    ['activeStories','passiveStories','stories','storyDirectories']);
   expect(DATAPACK_LIST_FIELDS.filter(field => !entityRoute(field))).toEqual([]);
   expect(Object.keys(configPaths).every(field => entityRoute(field)?.section === 'datapacks')).toBe(true);
 });
