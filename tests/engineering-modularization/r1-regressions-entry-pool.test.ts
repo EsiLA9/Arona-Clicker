@@ -215,6 +215,7 @@ it('writes Entry activation, replay and identity commands to the owned declarati
     await open('entry', id);
     click('[data-working-entry-action="rename"]');
     set(document.querySelector<HTMLInputElement>('[data-working-entry-new-name]'), 'renamed_working_activation');
+    await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('[data-modal-action="confirm-working-entry-identity"]')?.disabled).toBe(false));
     click('[data-modal-action="confirm-working-entry-identity"]', document);
     const renamed = 'base:activestory:renamed_working_activation';
     await vi.waitFor(() => { ctrl.flushUIUpdates(); expect(ctrl.editor.storyEditor.state.target?.id).toBe(renamed); });

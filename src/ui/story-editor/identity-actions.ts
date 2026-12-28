@@ -26,6 +26,7 @@ import { cachedWorkingProject, readWorkingProject } from '../../data-services/da
 import type { PackCatalogRecord } from '../../arona-clicker/contracts/runtime/runtime';
 
 import type {WorkingDeclarationReview} from './working-declaration-dialog';
+import { reviewWorkingIdentityChange, type IdentityPreview } from './working-identity-dialog';
 
 export function storyRenameBlock(reasons: readonly string[], gaps: readonly ContentGap[]) {
   const incomplete = gaps.filter(gap => gap.code === 'source-incomplete' && reasons.includes(gap.message));
@@ -305,23 +306,40 @@ export class StoryIdentityActions {
       return true;
     }
     let query: ContentQuery | undefined;
-    let plan: ContentChangePlan | undefined;
-    const ctx = this.port.context();
-    this.port.reviewChange(actor, '更改 Story ID',
-      `<div class="neo-fields">
-        ${neoValue(ctx, 'mod', '所属 Mod ID', identity.mod, 'fixed')}
-        ${neoLine(ctx, 'story-id', 'Story ID 名称', 'edit', `<input data-working-story-id value="${e(identity.name)}" autocomplete="off" spellcheck="false">`)}
-        ${neoLine(ctx, 'destination', '目标文件（可选）', 'edit', `<input data-working-story-destination placeholder="${e(opened.path)}" spellcheck="false">`)}
-      </div>
-      <p class="story-id-help">留空则保留原文件。更改 ID 时会一并更新已核对的引用。</p>
-      <section class="story-id-review"><h3>引用检查</h3>
-        <div data-working-story-plan role="status">正在检查剧情和入口引用…</div>
-      </section>`,
-      opened, async (panel, current, canWrite) => {
-        if (plan?.status !== 'ready' || plan.intent.kind !== 'rename-story') throw new Error('还没有可确认的改名计划。');
-        if (!query || query.scope.kind !== 'working' || query.at(plan.target.at).status !== 'ok') throw new Error('启用选择或作者文件已变化，请重新打开改名窗口。');
+    let loading: Promise<ContentQuery> | undefined;
+    let closed = false;
+    const prepareQuery = (): Promise<ContentQuery> => loading ??= runtime.openWorkingContentQuery!([], undefined, opened.copy.recordId).then(result => {
+      if (result.kind !== 'ready') throw new Error(result.reason);
+      if (closed) { result.query.close(); throw new Error('改名窗口已关闭。'); }
+      return query = result.query;
+    });
+    reviewWorkingIdentityChange<Extract<ContentChangePlan,{status:'ready'}>>({
+      ctx:this.port.context(), trigger:actor, opened, reviewChange:this.port.reviewChange,
+      getPanel:()=>this.editorDialog, kind:'Story', mod:identity.mod, name:identity.name,
+      nameAttribute:'data-working-story-id', destinationAttribute:'data-working-story-destination',
+      planAttribute:'data-working-story-plan', actionName:'confirm-working-story-file',
+      help:'留空则保留原文件。更改 ID 时会一并更新已核对的引用。',
+      prepare: request => {
+        const review = (content: ContentQuery): IdentityPreview<Extract<ContentChangePlan,{status:'ready'}>> => {
+          const declaration = content.declaration(opened.copy.recordId, { table: 'stories', key: opened.id });
+          if (declaration.status !== 'ok' || declaration.value.status !== 'unique')
+            return {state:'blocked',text:declaration.status !== 'ok' ? declaration.reason : '此 Story 尚没有唯一可写地址。'};
+          const plan = planContentChange(runtime.workingCopies, content, { kind: 'rename-story', occurrence: declaration.value.rows[0].at,
+            newKey: `${identity.mod}:story:${request.name}`, destinationPath:request.destinationPath });
+          if (plan.status === 'blocked') return {state:'blocked',text:storyRenameBlock(plan.reasons, declaration.coverage.gaps)};
+          if (plan.status === 'noop') return {state:'noop',text:'输入新名称后，可在此核对改动。'};
+          return {state:'ready',plan,text:`${opened.id} → ${plan.intent.kind === 'rename-story' ? plan.intent.newKey : ''}\n`
+            + `声明文件：${opened.path} → ${plan.intent.destinationPath ?? opened.path}\n`
+            + plan.rewrites.map(rewrite => rewrite.path + '#' + rewrite.pointer).join('\n') + '\n'
+            + plan.advisories.join('\n')};
+        };
+        return query ? review(query) : prepareQuery().then(review);
+      },
+      commit: async(panel,current,canWrite,previous) => {
+        if (previous.intent.kind !== 'rename-story') throw new Error('还没有可确认的改名计划。');
+        if (!query || query.scope.kind !== 'working' || query.at(previous.target.at).status !== 'ok') throw new Error('启用选择或作者文件已变化，请重新打开改名窗口。');
         const scope = query.scope.selectionId;
-        const intent = plan.intent, previous = plan;
+        const intent = previous.intent;
         const checked = await runtime.openWorkingContentQuery!([], undefined, current.copy.recordId);
         if (checked.kind !== 'ready') throw new Error(checked.reason);
         if (!canWrite() || !panel.isConnected || this.editorDialog !== panel
@@ -339,8 +357,7 @@ export class StoryIdentityActions {
         }
         query.close();
         query = checked.query;
-        plan = fresh;
-        const next = applyContentChange(current.copies, plan);
+        const next = applyContentChange(current.copies, fresh);
         const destination = intent.newKey;
         try { await current.copies.flush(next); }
         catch (error) {
@@ -353,52 +370,8 @@ export class StoryIdentityActions {
         this.port.browse({ kind: 'story', id: destination }, false, `pack:${next.recordId}`);
         this.port.modal.close();
         this.port.refresh();
-      }, 'confirm-working-story-file', () => { query?.close(); }, 'story-id-dialog');
-    const panel = this.editorDialog;
-    if (!panel) return true;
-    const input = panel.querySelector<HTMLInputElement>('[data-working-story-id]')!;
-    const destination = panel.querySelector<HTMLInputElement>('[data-working-story-destination]')!;
-    const confirmation = panel.querySelector<HTMLButtonElement>('[data-modal-action="confirm-working-story-file"]')!;
-    const feedback = panel.querySelector<HTMLElement>('[data-working-story-plan]')!;
-    const renderPlan = () => {
-      confirmation.disabled = true;
-      plan = undefined;
-      if (!query) return;
-      feedback.dataset.state = 'blocked';
-      const declaration = query.declaration(opened.copy.recordId, { table: 'stories', key: opened.id });
-      if (declaration.status !== 'ok' || declaration.value.status !== 'unique') {
-        feedback.textContent = declaration.status !== 'ok' ? declaration.reason : '此 Story 尚没有唯一可写地址。';
-        return;
-      }
-      plan = planContentChange(runtime.workingCopies, query, { kind: 'rename-story', occurrence: declaration.value.rows[0].at,
-        newKey: `${identity.mod}:story:${input.value.trim()}`, destinationPath: destination.value.trim() || undefined });
-      if (plan.status === 'blocked') {
-        feedback.textContent = storyRenameBlock(plan.reasons, declaration.coverage.gaps);
-        return;
-      }
-      feedback.dataset.state = plan.status;
-      if (plan.status === 'noop') { feedback.textContent = '输入新名称或目标文件后，可在此核对改动。'; return; }
-      feedback.textContent = `${opened.id} → ${plan.intent.kind === 'rename-story' ? plan.intent.newKey : ''}\n`
-        + `声明文件：${opened.path} → ${plan.intent.destinationPath ?? opened.path}\n`
-        + plan.rewrites.map(rewrite => rewrite.path + '#' + rewrite.pointer).join('\n') + '\n'
-        + plan.advisories.join('\n');
-      confirmation.disabled = false;
-    };
-    confirmation.disabled = true;
-    input.focus({ preventScroll: true });
-    input.select();
-    input.addEventListener('input', renderPlan);
-    destination.addEventListener('input', renderPlan);
-    void runtime.openWorkingContentQuery([], undefined, opened.copy.recordId).then(result => {
-      if (!panel.isConnected || this.editorDialog !== panel) {
-        if (result.kind === 'ready') result.query.close();
-        return;
-      }
-      if (result.kind !== 'ready') { feedback.dataset.state = 'blocked'; feedback.textContent = result.reason; return; }
-      query = result.query;
-      renderPlan();
-    }, error => {
-      if (panel.isConnected) { feedback.dataset.state = 'blocked'; feedback.textContent = String(error); }
+      },
+      onClosed:()=>{closed=true;query?.close();},
     });
     return true;
   }

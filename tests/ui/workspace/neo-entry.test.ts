@@ -199,3 +199,40 @@ it('opens and cancels the existing Choice showWhen field in the real NEO inspect
   opener.click();expect(document.querySelector('[data-modal-action="apply-condition-tree"]')).not.toBeNull();
   click('.modal-panel .modal-foot .modal-close');expect(rev()).toBe(before);
 }),30_000);
+
+it('uses the same reviewed identity dialog for Entry and Story, keeping invalid input and cancel out of the working copy',async()=>fixture(async({game,ui,root,record,click,refresh})=>{
+  const initial=game.workingCopies.get(record)!.revision;
+  const entryId='base:activestory:schale_welcome';
+  const open=async(table:string,id:string)=>vi.waitFor(()=>{expect(ui.editor.openAuthorDeclaration(record,table,id)).toBe(true);refresh();},{timeout:5000});
+  await open('activeStories',entryId);
+  await vi.waitFor(()=>{refresh();expect(root.querySelector('[data-working-entry-action="rename"]')).not.toBeNull();});
+  click('[data-working-entry-action="rename"]');
+  const inspect=(name:string,plan:string,apply:string)=>{
+    const dialog=document.querySelector<HTMLElement>('.story-id-dialog')!;
+    expect(dialog).not.toBeNull();
+    expect(dialog.querySelector('[data-editor-key="field:mod"]')?.textContent).toContain('base');
+    expect(dialog.querySelector('[data-editor-key="field:destination"]')).not.toBeNull();
+    expect(dialog.querySelector('.story-id-review h3')?.textContent).toBe('引用检查');
+    expect(dialog.querySelector('['+plan+']')).not.toBeNull();
+    const input=dialog.querySelector<HTMLInputElement>('['+name+']')!;
+    const button=dialog.querySelector<HTMLButtonElement>('[data-modal-action="'+apply+'"]')!;
+    expect(button.disabled).toBe(true);
+    input.value='INVALID NAME';input.dispatchEvent(new Event('input',{bubbles:true}));
+    expect(button.disabled).toBe(true);
+    return {input,button,feedback:dialog.querySelector<HTMLElement>('['+plan+']')!};
+  };
+  const entry=inspect('data-working-entry-new-name','data-working-entry-plan','confirm-working-entry-identity');
+  await vi.waitFor(()=>expect(entry.feedback.dataset.state).toBe('blocked'));
+  entry.input.value='neo_identity_cancel_entry';entry.input.dispatchEvent(new Event('input',{bubbles:true}));
+  await vi.waitFor(()=>expect(entry.button.disabled).toBe(false),{timeout:5000});
+  click('.story-id-dialog .modal-foot .modal-close');
+  expect(game.workingCopies.get(record)!.revision).toBe(initial);
+  const story=game.registry.storyEntries.get(entryId)!.storyId;
+  await open('stories',story);
+  await vi.waitFor(()=>{refresh();expect(root.querySelector('[data-editor-action="rename-id"]')).not.toBeNull();});
+  click('[data-editor-action="rename-id"]');
+  const s=inspect('data-working-story-id','data-working-story-plan','confirm-working-story-file');
+  await vi.waitFor(()=>expect(s.feedback.dataset.state).toBe('blocked'),{timeout:5000});
+  click('.story-id-dialog .modal-foot .modal-close');
+  expect(game.workingCopies.get(record)!.revision).toBe(initial);
+}),30_000);

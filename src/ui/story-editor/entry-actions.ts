@@ -46,6 +46,7 @@ import type { AuthoringProjectIndex } from '../../data-services/authoring/author
 import { type StoryPackEntry } from './pack-source';
 
 import type {WorkingDeclarationReview} from './working-declaration-dialog';
+import { reviewWorkingIdentityChange } from './working-identity-dialog';
 
 interface StoryEntryPorts{
   documents:StoryDocumentSession;game:StoryEditorHost['game'];workbench:Pick<StoryEditorHost['workbench'],'session'>;runtime():StoryEditorHost['workbenchContentRuntime'];
@@ -255,28 +256,29 @@ export class StoryEntryActions {
     const identity = parseEntityId(opened.row.id);
     if (!identity) return;
     const e = this.port.context().escapeHtml;
-    this.port.reviewChange(trigger, rename ? '更改 Entry ID' : '删除入口',
-      rename ? `<label>入口 ID <code>${e(opened.row.id)}</code><input data-working-entry-new-name value="${e(identity.name)}"></label>`
-        : `<p>从工作文件删除 ${e(opened.row.id)}？</p>`, opened, async (panel, current, canWrite) => {
-      const name = panel.querySelector<HTMLInputElement>('[data-working-entry-new-name]')?.value.trim() ?? '';
+    type WorkingTarget = NonNullable<ReturnType<StoryDocumentSession['readWorkingTarget']>>;
+    const validateName = (current: WorkingTarget, name: string): string => {
       const id = `${identity.mod}:${identity.type}:${name}`;
-      if (rename) {
-        if (id === opened.row.id) { this.port.modal.close(); return; }
-        if (!parseEntityId(id)) throw new Error('ID 名称只能使用小写字母、数字、下划线和连字符。');
-        if (workingDefinitionFiles(current.copy, ['activeStories', 'passiveStories']).some(file => file.rows.some(row => row.id === id))
-          || this.port.index()?.candidates('storyEntries', id).length) throw new Error(`Entry ID 已存在：${id}`);
-      }
+      if (!parseEntityId(id)) throw new Error('ID 名称只能使用小写字母、数字、下划线和连字符。');
+      if (id !== current.row.id && (workingDefinitionFiles(current.copy, ['activeStories', 'passiveStories']).some(file => file.rows.some(row => row.id === id))
+        || this.port.index()?.candidates('storyEntries', id).length)) throw new Error(`Entry ID 已存在：${id}`);
+      return id;
+    };
+    const commit = async (panel: HTMLElement, current: WorkingTarget, canWrite: () => boolean, name?: string) => {
+      const id = name === undefined ? undefined : validateName(current, name);
+      if (id === current.row.id) return;
       if (!current.copy.entityFileMod) await this.checkWorkingEntryChange(current);
       if (!canWrite() || this.editorDialog !== panel || this.port.documents.readWorkingTarget()?.copy !== current.copy) return;
+      if (name !== undefined) validateName(current, name);
       const address = { table: current.row.table, path: current.path, id: current.row.id, pointer: current.row.pointer };
       const edits: WorkingDefinitionChange[] = [{ ...address, kind: 'remove' }];
-      if (rename) edits.push({ ...address, kind: 'add', id, value: { ...current.row.value, id } });
+      if (id !== undefined) edits.push({ ...address, kind: 'add', id, value: { ...current.row.value, id } });
       const browse = this.port.documents.activeBrowseInstance;
       const session = this.port.workbench.session;
       const source = this.state.sourceSelection;
       const next = this.commitWorkingEntryEdits(current, edits);
       this.port.modal.close();
-      if (rename) {
+      if (id !== undefined) {
         await readWorkingProject(next);
         // The accepted rename intentionally removed the target addressed by canWrite.
         // Follow it only in the still-open originating view; this step performs no writes.
@@ -288,9 +290,33 @@ export class StoryEntryActions {
         this.port.documents.selectBrowseTarget({ kind: 'entry', id });
       }
       this.port.refresh();
+    };
+    if (!rename) {
+      this.port.reviewChange(trigger, '删除入口', `<p>从工作文件删除 ${e(opened.row.id)}？</p>`, opened,
+        (panel,current,canWrite)=>commit(panel,current,canWrite));
+      return;
+    }
+    let reviewReferences: Promise<void> | undefined;
+    reviewWorkingIdentityChange<string>({
+      ctx:this.port.context(),trigger,opened,reviewChange:this.port.reviewChange,
+      getPanel:()=>this.editorDialog,kind:'Entry',mod:identity.mod,name:identity.name,
+      nameAttribute:'data-working-entry-new-name',planAttribute:'data-working-entry-plan',actionName:'confirm-working-entry-identity',
+      help:'保留当前 Entry 类型，按原有文件规则更改名称。本次不会自动替换其他声明中的旧 ID。',
+      prepare:request=>{
+        const current=this.port.documents.readWorkingTarget();
+        if(!this.port.documents.authorViewWritable||this.state.storageBlocked||current?.copy!==opened.copy||current.row.id!==opened.row.id)
+          return {state:'blocked',text:'声明来源已变化，请重新打开。'};
+        const id=validateName(current,request.name);
+        if(id===opened.row.id)return {state:'noop',text:'输入新名称后，可在此核对改动。'};
+        const text=`${opened.row.id} → ${id}\n声明文件：${opened.path}\n`;
+        if(current.copy.entityFileMod)return {state:'ready',plan:request.name,
+          text:text+'按实体文件改名规则写入。其他对象对旧 ID 的引用不会自动重写。'};
+        return (reviewReferences??=this.checkWorkingEntryChange(current)).then(()=>({
+          state:'ready' as const,plan:request.name,text:text+'现有可核对的入口引用未阻止本次改名。确认时将重新核对引用与版本。'}));
+      },
+      commit:(panel,current,canWrite,name)=>commit(panel,current,canWrite,name),
     });
   }
-
   reviewWorkingEntryCreation(trigger: HTMLButtonElement): void {
     if(!this.port.documents.authorViewWritable)return;
     const opened = this.port.documents.readWorkingTarget();
