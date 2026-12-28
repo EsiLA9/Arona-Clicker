@@ -107,6 +107,7 @@ it('shows an existing missing target without permitting confirmation and permits
 import { createAuthoringProjectIndex } from '../../../src/data-services/authoring/authoring-project-index';
 import { readProject } from '../../../src/data-services/datapack/project-source';
 import { FolderPackSource } from '../../../src/data-services/datapack/source';
+import { resolveIndexedReference } from '../../../src/ui/workspace/author-semantic-reference';
 import { conditionReferenceRows } from '../../../src/ui/components/shared/conditions/reference';
 
 it('uses the current owner and author declaration identities instead of stale registry data',async()=>{
@@ -126,6 +127,10 @@ it('uses the current owner and author declaration identities instead of stale re
     characterVariants:new Map(),areaMaps:new Map()};
   const ctx={authoringProjectIndex:index,game:{registry:maps}} as unknown as UIContext;
   const rows=conditionReferenceRows({ctx,recordId:'own',kind:'story',preferred:['a']});
+  expect(resolveIndexedReference(index,'own',['stories'],'owner:story:own')).toMatchObject({kind:'unique',row:{recordId:'own'}});
+  expect(resolveIndexedReference(index,'own',['stories'],'owner:story:removed')).toEqual({kind:'missing'});
+  expect(resolveIndexedReference(index,'own',['stories'],'dep:story:shared').kind).toBe('ambiguous');
+  expect(resolveIndexedReference(index,'own',['stories'],'base:story:registry')).toEqual({kind:'unindexed'});
   const own=rows.filter(row=>row.value==='owner:story:own');
   expect(own).toHaveLength(1);
   expect(own[0]).toMatchObject({label:'Latest own story',source:'own',path:'stories/list.json',preferred:true,disabled:false});

@@ -1,6 +1,7 @@
 import type { UIContext } from '../../../runtime/context';
 import type { StoryCardGradient } from '../../../../data-services/contracts/story-card-gradient';
-import { entityNaviIcon, renderEntityNaviCard } from '../navi-entity-presentation';
+import { entityNaviIcon, renderEntityNaviCard, referenceTables } from '../navi-entity-presentation';
+import { resolveIndexedReference } from '../../../workspace/author-semantic-reference';
 import type { AuthoringDeclaration } from '../../../../data-services/authoring/authoring-project-index';
 import type { NaviField, NaviItem, NaviProvider } from '../navi';
 
@@ -12,12 +13,8 @@ export interface ConditionReferenceCandidate extends NaviItem {
   avatar?: string;
 }
 
-const tables: Record<string, string> = {
-  story:'stories', resource:'resourceDefinitions', spot:'spots', enhancement:'enhancements',
-  area:'areas', variant:'characterVariants', areaMap:'areaMaps',
-};
-
-export const conditionReferenceTable=(kind:string):string|undefined=>tables[kind];
+const conditionKinds=new Set(['story','resource','spot','enhancement','area','variant','areaMap']);
+export const conditionReferenceTable=(kind:string):string|undefined=>conditionKinds.has(kind)?referenceTables(kind)[0]:undefined;
 
 interface ConditionDraftSource {
   target?: {recordId?:string}|null;
@@ -33,7 +30,7 @@ export function conditionReferenceRows({ctx,state,kind,preferred=[],recordId}: {
 }): ConditionReferenceCandidate[] {
   const drafts=state as ConditionDraftSource|undefined;
   const owner=recordId ?? drafts?.target?.recordId ?? drafts?.sourceSelection?.replace(/^pack:/,'');
-  const table=tables[kind];
+  const table=conditionReferenceTable(kind);
   if(!table)return [];
   const registry=ctx.game.registry, index=ctx.authoringProjectIndex;
   const indexed=(id:string)=>Boolean(index?.coverage.projects.some(project=>project.modName===id.split(':',1)[0]));
@@ -77,7 +74,7 @@ export function conditionReferenceRows({ctx,state,kind,preferred=[],recordId}: {
   const ids=new Set(index?.candidates(table).map(r=>r.declaration.key).filter((id):id is string=>!!id)??[]);
   for(const value of ids){
     const candidates=index!.candidates(table,value);
-    const resolved=owner?index!.resolveReference(owner,[table],value):undefined;
+    const resolved=resolveIndexedReference(index,owner,[table],value);
     // A declaration uniquely resolved from the actual owner is the valid identity.
     // Filtering never chooses a source among ambiguous declarations.
     const visible=resolved?.kind==='unique'?[resolved.row]:candidates;

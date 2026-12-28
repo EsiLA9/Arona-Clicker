@@ -2,6 +2,7 @@ import type { UIContext } from '../runtime/context';
 import type { StoryEditorState, StoryEditorTarget } from './model';
 import { storyRelationsForView, storyRelationTarget, storyRelationKey, sameStoryRelationTarget, relationStory, relationEntry, potentialStoryCalls, type StoryRelations } from './relations-model';
 import { buildStoryFlagCatalog, type StoryFlagUse } from './flag-catalog';
+import { resolveNeoStoryReference } from './neo-reference';
 import { authorStoryIssue } from './author-story-analysis';
 
 export type NeoLocation = { target: StoryEditorTarget; nodeId?: string; path?: string; optionId?:string } | { entity: {recordId:string;table:string;id:string} };
@@ -24,17 +25,15 @@ function locationAt(relations: StoryRelations,target:StoryEditorTarget,path:stri
   const called = relations.calls.find(call => call.path === '$.storyId' && sameStoryRelationTarget(call.from, target));
   return entry?.openingTitle || (called && relationStory(relations, called.to)?.name) || target.id;
 }
-function available(relations: StoryRelations, target: StoryEditorTarget) {
-  return Boolean(target.kind === 'story' ? relationStory(relations, target) : relationEntry(relations, target));
-}
 const labels = { read: '读取', write: '写入', remove: '移除', return: '回传声明' } as const;
 
 export function renderNeoRelationRow(ctx: UIContext, state: StoryEditorState, target: StoryEditorTarget, detail = '', location?: NeoLocation, relations = storyRelationsForView(ctx,state)) {
   const e = ctx.escapeHtml;
-  const ready = available(relations, target);
-  const issue = ready ? '' : authorStoryIssue(state.authorRelations?.resolve(target).issue ?? 'missing');
-  return `<div class="neo-relation-row"><button class="neo-relation-target" type="button" ${navigateAttr(ctx, location ?? { target })}${ready ? '' : ' disabled'} title="${e(issue || detail || target.id)}">
-    <strong>${e(ready ? nameOf(relations, target) : issue)}</strong><small>${e(target.id)}${detail ? ' · ' + e(detail) : ''}</small></button></div>`;
+  const resolved = resolveNeoStoryReference(ctx,state,target,target.recordId,relations);
+  const ready=!!resolved.identity;
+  const issue=resolved.issue??'';
+  return `<div class="neo-relation-row"><button class="neo-relation-target" type="button" ${navigateAttr(ctx, location ? {...location,target:resolved.target} : { target:resolved.target })}${ready ? '' : ' disabled'} title="${e(issue || detail || target.id)}">
+    <strong>${e(resolved.identity?.title ?? issue)}</strong><small>${e(target.id)}${detail ? ' · ' + e(detail) : ''}</small></button></div>`;
 }
 
 /** All locations, including two calls to the same target; each document is traversed only once. */

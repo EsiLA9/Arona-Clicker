@@ -31,12 +31,12 @@ it('reads accepted files, preserves repeated references, navigates exact locatio
     const project=await readWorkingProject(initial);
     const seed=project.definitions.find(row=>row.table==='stories')!.value as StoryDef;
     const a='base:story:neo_relation_a', b='base:story:neo_relation_b', c='base:story:neo_relation_c';
-    const path='story/neo-relation-fixture.json';
+    const path='story/neo-relation-fixture.json', missing='base:story:neo_missing_reference';
     const transfer=(id:string,storyId:string)=>({id,type:'transfer',transfer:{mode:'goto',storyId}});
     const flag=(id:string,name:string)=>({id,type:'operation',action:{kind:'localFlag',op:'set',name,value:true}});
     const story=(id:string,name:string,nodes:unknown[])=>({...seed,id,name,nodes});
     const copy=game.workingCopies.writeFrom(initial,[{path,create:true,text:JSON.stringify({stories:[
-      story(a,'起始测试',[transfer('call-1',b),transfer('call-2',b)]),
+      story(a,'起始测试',[transfer('call-1',b),transfer('call-2',b),transfer('missing-call',missing)]),
       story(b,'中转测试',[transfer('cycle',a),flag('flag-write','observable')]),
       story(c,'选择目标测试',[flag('new-flag','newflag')]),
     ]})}]);
@@ -54,6 +54,9 @@ it('reads accepted files, preserves repeated references, navigates exact locatio
     expect(root.querySelector('.neo-flag-table')).toBeNull();
     const rows=()=>[...root.querySelectorAll<HTMLButtonElement>('.neo-relations [data-neo-navigation]')].map(element=>({element,location:JSON.parse(element.dataset.neoNavigation!)}));
     await vi.waitFor(()=>{refresh();expect(rows().filter(row=>row.location.target?.id===b&&!row.location.nodeId)).toHaveLength(2);},{timeout:5000});
+    const unresolved=rows().find(row=>row.location.target?.id===missing&&!row.location.nodeId);
+    expect(unresolved?.element.disabled).toBe(true);
+    expect(unresolved?.element.textContent).toContain(missing);
     const origin=controller.editor.browseInstances.activeId;
     // The target was prepared, but its directory placement disappeared.
     const placement=vi.spyOn(controller.editor.workbench,'activePlacement').mockReturnValueOnce(undefined);
@@ -91,7 +94,7 @@ it('reads accepted files, preserves repeated references, navigates exact locatio
     mode.dispatchEvent(new Event('change',{bubbles:true}));
     const result=await readWorkingProject(game.workingCopies.get(record)!);
     const updated=result.definitions.find(row=>row.table==='stories'&&row.key===a)!.value as StoryDef;
-    expect(updated.nodes).toEqual([transfer('call-1', b), {id:'call-2',type:'transfer',transfer:{mode:'insert',storyId:c}}]);
+    expect(updated.nodes).toEqual([transfer('call-1', b), {id:'call-2',type:'transfer',transfer:{mode:'insert',storyId:c}}, transfer('missing-call',missing)]);
   }finally{
     ctrl?.destroy();game.dispose();editorLayout.setNeo(old.neo);root.remove();localStorage.clear();await store.close();vi.unstubAllGlobals();
   }

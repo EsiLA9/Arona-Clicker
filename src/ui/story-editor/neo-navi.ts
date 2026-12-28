@@ -4,7 +4,7 @@ import { declarationAddress } from '../../data-services/authoring/definition-cat
 import type { EditorExplorerTreeDescription } from '../workspace/editor-explorer-column';
 import { entityRoute } from '../workspace/entity-routes';
 import { renderNavi, type NaviField, type NaviProvider, type NaviItem } from '../components/shared/navi';
-import { entityNaviIcon, renderEntityNaviCard } from '../components/shared/navi-entity-presentation';
+import { entityNaviIcon, renderEntityNaviCard, referenceTables } from '../components/shared/navi-entity-presentation';
 import type { StoryCardGradient } from '../../data-services/contracts/story-card-gradient';
 import type { UIContext } from '../runtime/context';
 import { currentStoryFlagCatalog } from './flag-catalog-view';
@@ -28,7 +28,7 @@ export function referenceField(p: ReferenceProvider, state: StoryEditorState, wr
     const multiple = Array.isArray(value);
     const values = multiple ? value.map(x=>Array.isArray(x)?x.join('/'):String(x)) : value ? [String(value)] : [];
     const html = renderNavi(p,{key,kind,label,owner,scope,values,required,multiple,context,readOnly:!writable,
-      preview:['story','activeEntry','passiveEntry','image','variant','character','sender'].includes(kind),
+      preview:kind==='sender'||referenceTables(kind).length>0,
       placeholder:kind==='tag'?'搜索或输入层级路径':kind==='init'&&!values.length?'全部世界线':undefined});
     if (import.meta.env.DEV && kind==='sender' && p.speakerReport) {
       return html + '<details data-speaker-debug><summary>发出方诊断</summary><textarea readonly rows="10" style="width:100%" aria-label="发出方诊断">'+p.escape(p.speakerReport())+'</textarea></details>';
@@ -42,10 +42,8 @@ function tag(value: string): ReferenceItem {
 }
 
 export function referenceDirectory<T extends NaviItem = ReferenceItem>(treeFor: (section:string, scope:string)=>EditorExplorerTreeDescription|undefined): NonNullable<NaviProvider<T>['directory']> {
-  const tables:Record<string,string>={story:'stories',activeEntry:'activeStories',passiveEntry:'passiveStories',entry:'activeStories',enhancement:'enhancements',
-    area:'areas',spot:'spots',init:'inits',character:'characters',variant:'characterVariants',image:'pics',resource:'resourceDefinitions',funclet:'funcletDefs'};
   return (field,rows)=>{
-    const table=tables[field.kind], section=entityRoute(table)?.section;
+    const table=referenceTables(field.kind)[0], section=table&&entityRoute(table)?.section;
     if(!section)return;
     const tree=treeFor(section,field.scope);
     if(!tree)return;
@@ -118,10 +116,10 @@ export function storyNaviProvider(context: ()=>UIContext, state: StoryEditorStat
     const origin=state.target&&storyRelationTarget(state,state.target);
     const owner=origin && rel ? (origin.kind==='story'?relationStory(rel,origin):relationEntry(rel,origin)) : undefined;
     const inits=owner && 'nodes' in owner ? [owner.initId] : owner?.availableInits ?? [];
-    return rows.filter(r=>kind!=='spot'||view.game.registry.spots.get(r.value)?.areaId===filter).map((r:NeoReferenceRow)=>{
+    return rows.filter(r=>kind!=='spot'||!filter||(r.source?r.areaId:view.game.registry.spots.get(r.value)?.areaId)===filter).map((r:NeoReferenceRow)=>{
       const target=r.location&&'target' in r.location?r.location.target:undefined;
       const def=target&&rel?(target.kind==='story'?relationStory(rel,target):relationEntry(rel,target)):undefined;
-      const story=kind==='story'?def??view.game.registry.stories.get(r.value):def;
+      const story=def??(!r.source&&!r.disabled&&kind==='story'?view.game.registry.stories.get(r.value):undefined);
       const init=r.initId && (view.game.registry.inits.get(r.initId)?.name||r.initId);
       const same=!!r.initId&&inits.includes(r.initId);
       const note=init?(same?'同 Init':inits.length?'跨 Init':init):r.preferred?'当前来源':'';

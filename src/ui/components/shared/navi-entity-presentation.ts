@@ -1,7 +1,16 @@
 import type { StoryCardGradient } from '../../../data-services/contracts/story-card-gradient';
 import type { UIContext } from '../../runtime/context';
-import { renderStoryIdentityPreview } from '../story/story-identity';
+import { renderStoryIdentityPreview, type StoryIdentity } from '../story/story-identity';
 import { naviIcon, type NaviItem, type NaviField } from './navi';
+
+// Types are shared across Navi pickers; a StoryEntry can belong to either declaration table.
+const tables:Readonly<Record<string,readonly string[]>>={
+  story:['stories'],entry:['activeStories','passiveStories'],activeEntry:['activeStories'],passiveEntry:['passiveStories'],
+  init:['inits'],area:['areas'],areaMap:['areaMaps'],spot:['spots'],enhancement:['enhancements'],
+  item:['items'],resource:['resourceDefinitions'],character:['characters'],variant:['characterVariants'],
+  image:['pics'],colorGroup:['colorGroups'],funclet:['funcletDefs'],
+};
+export function referenceTables(kind:string):readonly string[]{return tables[kind]??[];}
 
 const icons:Record<string,string>={
   tag:'M3 4h9l9 9-8 8-10-10z M8 8h1v1H8z',
@@ -14,17 +23,18 @@ export function entityNaviIcon(field:NaviField):string {
 }
 
 /** Entity-dependent preview shared by the normal Navi field and the condition field. */
-export function renderEntityNaviCard(ctx:UIContext,field:NaviField,item:NaviItem & {gradient?:StoryCardGradient;avatar?:string}):string|undefined {
+export function renderEntityNaviCard(ctx:UIContext,field:NaviField,item:NaviItem & {gradient?:StoryCardGradient;avatar?:string;storyIdentity?:StoryIdentity}):string|undefined {
   const e=ctx.escapeHtml;
   if(field.kind==='image'||field.kind==='variant'||field.kind==='character'){
     const variants=ctx.game.registry.characterVariants;
     const variant=field.kind==='variant'?variants.get(item.value):field.kind==='character'?[...variants.values()].find(v=>v.proto===item.value):undefined;
-    const pic=field.kind==='image'?item.value:item.avatar??variant?.avatar;
+    const pic=field.kind==='image'?item.value:item.avatar??(!item.source?variant?.avatar:undefined);
     const url=pic?ctx.game.pics.urlOf(pic):undefined;
     return `<span class="nv-visual">${url?`<img alt="" src="${e(url)}">`:''}<span>${e(item.label)}<code>${e(item.value)}</code></span></span>`;
   }
   if(['story','entry','activeEntry','passiveEntry'].includes(field.kind)){
-    const gradient=item.gradient??(field.kind==='story'?ctx.game.registry.stories.get(item.value)?.cardGradient:undefined);
+    if(item.storyIdentity)return renderStoryIdentityPreview(ctx,item.storyIdentity);
+    const gradient=item.gradient??(!item.source&&field.kind==='story'?ctx.game.registry.stories.get(item.value)?.cardGradient:undefined);
     return renderStoryIdentityPreview(ctx,{kind:field.kind==='story'?'story':'entry',id:item.value,title:item.label,gradient});
   }
 }

@@ -6,10 +6,22 @@ import type { AuthorFileView } from './author-view-contracts';
 import type { AuthorSemanticReferenceResolution } from './author-view-contracts';
 export type { AuthorSemanticReferenceResolution } from './author-view-contracts';
 
+/** Distinguish an authoritative index miss from a reference outside its coverage.
+ * Only the latter may be supplied by a separately scoped runtime catalog. */
+export function resolveIndexedReference(index: (Pick<AuthoringProjectIndex,'resolveReference'> & Partial<Pick<AuthoringProjectIndex,'coverage'|'candidates'>>) | undefined,
+  owner:string|undefined,tables:readonly string[],id:string) {
+  const resolved=owner && index?.resolveReference(owner,tables,id);
+  if(resolved && resolved.kind==='unique') return resolved;
+  if(resolved && resolved.kind==='ambiguous') return resolved;
+  if(index && (tables.some(table=>index.candidates?.(table,id).length)
+      || index.coverage?.projects.some(project=>project.modName===id.split(':',1)[0]))) return {kind:'missing' as const};
+  return {kind:'unindexed' as const};
+}
+
 /** Type, ID and the selected author project identify the current navigation target, not its old file. */
-export function resolveAuthorSemanticReference(index: Pick<AuthoringProjectIndex, 'resolveReference'> | undefined,
+export function resolveAuthorSemanticReference(index: (Pick<AuthoringProjectIndex,'resolveReference'> & Partial<Pick<AuthoringProjectIndex,'coverage'|'candidates'>>) | undefined,
   recordId: string, tables: readonly string[], id: string): AuthorSemanticReferenceResolution {
-  const result = index?.resolveReference(recordId, tables, id);
+  const result = resolveIndexedReference(index,recordId,tables,id);
   if (result?.kind === 'unique' && result.row.contentId) {
     return { kind: 'one', content: result.row.contentId, owner: result.row.recordId };
   }

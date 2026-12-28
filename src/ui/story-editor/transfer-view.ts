@@ -3,10 +3,19 @@ import type { StoryTransfer } from '../../data-services/contracts/story-node-act
 import type { StoryEditorState } from './model';
 import { renderStoryEditorTarget } from './target-view';
 import { isWorkingReferenceNamespace } from './property-options';
+import { resolveNeoStoryReference } from './neo-reference';
 import type { StoryDef } from '../../data-services/contracts/story';
 
 /** Editor navigation only; opening a target never executes its transfer. */
 export function renderStoryTransferTarget(ctx: UIContext, state: StoryEditorState, id: string): string {
+  if (state.authorRelations || state.historical) {
+    const owner=state.target?.recordId ?? state.sourceSelection?.replace(/^pack:/,'');
+    const result=resolveNeoStoryReference(ctx,state,{kind:'story',id},owner);
+    return renderStoryEditorTarget(ctx,'story',id,result.identity?.title??'',!!result.identity,{
+      sourceKey:result.identity && result.target.recordId ? 'pack:'+result.target.recordId : undefined,
+      gradient:result.identity?.gradient,unavailableLabel:id?result.issue:undefined,
+    });
+  }
   const rows = ctx.authoringProjectIndex?.candidates('stories', id) ?? [];
   if (rows.length === 1) {
     const row = rows[0];

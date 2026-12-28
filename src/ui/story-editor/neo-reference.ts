@@ -2,15 +2,34 @@ import type { UIContext } from '../runtime/context';
 import type { StoryEditorState, StoryEditorTarget, StorySender } from './model';
 import type { NaviRow } from '../workspace/author-navi';
 import { storyReferenceOptions, type StoryReferenceKind } from './property-options';
-import { relationStory, relationEntry, storyRelationTarget } from './relations-model';
+import { relationStory, relationEntry, storyRelationTarget, storyRelationsForView, type StoryRelations } from './relations-model';
+import { authorStoryIssue } from './author-story-analysis';
+import type { StoryIdentity } from '../components/story/story-identity';
+import { storyIdentityTitle } from '../components/story/story-identity';
+import { resolveIndexedReference } from '../workspace/author-semantic-reference';
+import { referenceTables } from '../components/shared/navi-entity-presentation';
+import { storyEntryType } from '../../data-services/contracts/story-entry';
 import type { NeoLocation } from './neo-relations';
 
 export type NeoReferenceKind = 'sender' | StoryReferenceKind;
-export interface NeoReferenceRow extends NaviRow { location?: NeoLocation; initId?: string; preferred?: boolean }
-const tables: Partial<Record<NeoReferenceKind, string>> = {
-  character: 'characters', variant: 'characterVariants', area: 'areas',
-  activeEntry: 'activeStories', passiveEntry: 'passiveStories', init: 'inits', spot: 'spots', story: 'stories',
-};
+export interface NeoReferenceRow extends NaviRow { location?: NeoLocation; initId?: string; preferred?: boolean; storyIdentity?: StoryIdentity; avatar?: string; areaId?:string }
+// All Story/Entry presenters consume the same scoped identity, not a registry name lookup.
+export function resolveNeoStoryReference(ctx: UIContext, state: StoryEditorState, target: StoryEditorTarget,
+  owner?: string, relations: StoryRelations = storyRelationsForView(ctx,state)) {
+  const analyzed = state.authorRelations?.resolve(target, owner);
+  const exact = analyzed?.target ?? target;
+  const def = state.authorRelations ? analyzed?.definition : state.historical ? undefined
+    : exact.kind === 'story' ? relationStory(relations,exact) : relationEntry(relations,exact);
+  if (!def) return { target: exact, issue: authorStoryIssue(analyzed?.issue ?? 'missing') };
+  const entry = 'storyId' in def ? def : undefined;
+  const called = entry && relations.calls.find(call => call.from.kind==='entry' && call.from.id===exact.id
+    && call.from.recordId===exact.recordId && call.from.table===(exact.kind==='entry'?exact.table:undefined) && call.path==='$.storyId');
+  const title=storyIdentityTitle(exact.kind,entry ? entry.openingTitle || (called && relationStory(relations,called.to)?.name) || ''
+    : 'name' in def ? def.name : '', exact.id);
+  const identity:StoryIdentity={kind:exact.kind,id:exact.id,title,gradient:def.cardGradient,entryType:storyEntryType(entry)};
+  return {target:exact,identity,definition:def};
+}
+
 export function neoReferenceKind(key: string): NeoReferenceKind | undefined {
   if (key === 'sender') return 'sender';
   if (key === 'avatar') return 'image';
@@ -24,7 +43,7 @@ export function neoReferenceKind(key: string): NeoReferenceKind | undefined {
 
 /** Author's accepted content, not global player state or opened instance bank, supplies candidates. */
 export function neoReferenceRows(ctx: UIContext, state: StoryEditorState, kind: NeoReferenceKind, senders: readonly StorySender[] = []): NeoReferenceRow[] {
-  const entryKind=kind==='activeEntry'||kind==='passiveEntry';
+  const entryKind=kind==='entry'||kind==='activeEntry'||kind==='passiveEntry';
   if(state.historical&&!state.authorRelations&&(kind==='story'||entryKind))return [];
   const owner = state.target && storyRelationTarget(state,state.target);
   const record = owner?.recordId ?? (state.sourceSelection?.startsWith('pack:') ? state.sourceSelection.slice(5) : undefined);
@@ -42,31 +61,33 @@ export function neoReferenceRows(ctx: UIContext, state: StoryEditorState, kind: 
   }
   return options.map(option=>{
     const id = kind === 'sender' ? senders.find(sender => sender.id === option.value)?.speaker ?? '' : option.value;
-    const table = kind === 'sender' ? id.includes(':variant:') ? 'characterVariants' : id.includes(':npc:') ? 'npcs' : undefined : tables[kind];
+    const table = kind === 'sender' ? id.includes(':variant:') ? 'characterVariants' : id.includes(':npc:') ? 'npcs' : undefined : referenceTables(kind)[0];
     let path='', occurrence:string|undefined;
     let location: NeoLocation|undefined, disabled = Boolean(option.disabled), label = option.label, source = '', preferred = false, candidateInit: string|undefined;
+    let storyIdentity: StoryIdentity|undefined, avatar:string|undefined, areaId:string|undefined;
     if (id && (kind==='story' || entryKind) && state.authorRelations) {
-      const target: StoryEditorTarget = kind==='story' ? {kind:'story',id} : {kind:'entry',id,table:kind==='passiveEntry'?'passiveStories':'activeStories'};
-      const resolved = state.authorRelations.resolve(target,record);
-      const def = resolved.definition;
-      disabled = !resolved.target || !def;
-      if (!disabled && resolved.target) {
-        location = {target:resolved.target}; source = resolved.target.recordId ?? '';
-        const story = resolved.target.kind==='story' && relations ? relationStory(relations,resolved.target) : undefined;
-        const entry = resolved.target.kind==='entry' && relations ? relationEntry(relations,resolved.target) : undefined;
-        label = story?.name || entry?.openingTitle || id;
-        candidateInit = story?.initId;
+      const target: StoryEditorTarget = kind==='story' ? {kind:'story',id} : {kind:'entry',id,...(kind==='entry'?{}:{table:kind==='passiveEntry'?'passiveStories':'activeStories'})};
+      const resolved = resolveNeoStoryReference(ctx,state,target,record,relations);
+      disabled = !resolved.identity;
+      if (resolved.identity) {
+        storyIdentity=resolved.identity;
+        location={target:resolved.target};source=resolved.target.recordId??'';
+        label=storyIdentity.title;
+        candidateInit=resolved.definition && 'initId' in resolved.definition ? resolved.definition.initId : undefined;
       }
     } else if (id && table && record && ctx.authoringProjectIndex) {
-      const resolved = ctx.authoringProjectIndex.resolveReference(record,[table],id);
+      const resolved = resolveIndexedReference(ctx.authoringProjectIndex,record,kind==='entry'?referenceTables(kind):[table],id);
       if (resolved.kind==='unique') {
         source=resolved.row.recordId; path=resolved.row.declaration.record.source.path; occurrence=resolved.row.declaration.record.occurrenceId;
         location = kind==='story' ? {target:{kind:'story',id,recordId:source}}
-          : entryKind ? {target:{kind:'entry',id,table:kind==='passiveEntry'?'passiveStories':'activeStories',recordId:source}}
+          : entryKind ? {target:{kind:'entry',id,table:resolved.row.declaration.record.table==='passiveStories'?'passiveStories':'activeStories',recordId:source}}
           : {entity:{recordId:source, table,id}};
         label = resolved.row.declaration.name || label;
+        const raw=resolved.row.declaration.record.value as {avatar?:unknown;areaId?:unknown};
+        if(typeof raw.avatar==='string')avatar=raw.avatar;
+        if(typeof raw.areaId==='string')areaId=raw.areaId;
         disabled=false;
-      } else if (resolved.kind==='ambiguous'||ctx.authoringProjectIndex.candidates(table,id).length) disabled=true;
+      } else if (resolved.kind!=='unindexed') disabled=true;
     }
     if (!location && !disabled && (kind==='story'||entryKind) && !state.authorRelations) {
       location={target: kind==='story' ? {kind:'story',id} : {kind:'entry',id,table:kind==='passiveEntry'?'passiveStories':'activeStories'}};
@@ -79,6 +100,6 @@ export function neoReferenceRows(ctx: UIContext, state: StoryEditorState, kind: 
     }
     preferred = !!(source && source===record || initId && initId===candidateInit);
     const sourceLabel=state.sourceOptions?.find(option=>option.value==='pack:'+source)?.label;
-    return {kind,value:option.value,label,source,sourceLabel,path,occurrence,disabled,location,initId:candidateInit,preferred};
+    return {kind,value:option.value,label,source,sourceLabel,path,occurrence,disabled,location,initId:candidateInit,preferred,storyIdentity,avatar,areaId};
   }).sort((a,b)=>Number(b.preferred)-Number(a.preferred)||Number(a.disabled)-Number(b.disabled)||a.label.localeCompare(b.label,'zh')||a.value.localeCompare(b.value));
 }

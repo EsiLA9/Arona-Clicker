@@ -1,3 +1,4 @@
+import { referenceTables } from '../components/shared/navi-entity-presentation';
 import { naviResults } from '../workspace/author-navi';
 import { storyEntryType } from '../../data-services/contracts/story-entry';
 import type { UIContext } from '../runtime/context';
@@ -24,13 +25,8 @@ export function storyReferenceDocuments(ctx: UIContext, state?: StoryEditorState
 }
 
 function authoringReferenceOptions(ctx: UIContext, kind: StoryReferenceKind): Array<{ value: string; label: string; disabled?: boolean }> {
-  const tables: Partial<Record<StoryReferenceKind, string[]>> = {
-    story: ['stories'], entry: ['activeStories', 'passiveStories'], activeEntry: ['activeStories'], passiveEntry: ['passiveStories'],
-    spot: ['spots'], area: ['areas'], init: ['inits'], areaMap: ['areaMaps'], enhancement: ['enhancements'], item: ['items'],
-    character: ['characters'], variant: ['characterVariants'], resource: ['resourceDefinitions'], colorGroup: ['colorGroups'],
-  };
   const groups = new Map<string, ReturnType<NonNullable<typeof ctx.authoringProjectIndex>['candidates']>>();
-  for (const table of tables[kind] ?? []) for (const row of ctx.authoringProjectIndex?.candidates(table) ?? []) {
+  for (const table of referenceTables(kind)) for (const row of ctx.authoringProjectIndex?.candidates(table) ?? []) {
     const id = row.declaration.key;
     if (!id) continue;
     groups.set(id, [...(groups.get(id) ?? []), row]);
@@ -60,7 +56,7 @@ export function storyReferenceOptions(ctx: UIContext, kind: StoryReferenceKind, 
     return [...rows.values()];
   };
   switch (kind) {
-    case 'funclet': return [...registry.funcletDefs.values()].map(x=>({value:x.id,label:x.description || x.id}));
+    case 'funclet': return merge([...registry.funcletDefs.values()].map(x=>({value:x.id,label:x.description || x.id})));
     case 'story': {
       const options = merge([...storyReferenceDocuments(ctx, state).values()].map(x => ({ value: x.id, label: x.name || x.id })));
       return naviResults(options.map(option => ({ ...option, kind, source: '', path: '' })), kind, '')
@@ -82,7 +78,7 @@ export function storyReferenceOptions(ctx: UIContext, kind: StoryReferenceKind, 
     case 'character': return merge([...registry.characters.values()].map(x => ({ value: x.id, label: x.displayName || x.id })));
     case 'variant': return merge([...registry.characterVariants.values()].map(x => ({ value: x.id, label: x.displayName || x.id })));
     case 'colorGroup': return merge([...registry.colorGroups.values()].map(x => ({ value: x.id, label: x.name || x.id })));
-    case 'image': return [...registry.pics.values()].map(x => ({ value: x.id, label: x.label || x.id }));
+    case 'image': return merge([...registry.pics.values()].map(x => ({ value: x.id, label: x.label || x.id })));
   }
 }
 
