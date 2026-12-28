@@ -61,7 +61,12 @@ function rowText(node:ConditionTreeNode,nameOf:NameOf,isTrue=false):[string,stri
     const [type,text]=groupText(node,isTrue);
     return [type,text,isTrue?'all':node.operator==='OR'?'any':'all'];
   }
-  return [conditionTool(node.target)?.label??'条件',describeConditionLeaf(node,nameOf),'leaf'];
+  const type=conditionTool(node.target)?.label??'条件';
+  let detail=describeConditionLeaf(node,nameOf);
+  // The type belongs to the badge; avoid rendering the same word again in the row.
+  if(detail.startsWith(type+'「'))detail=detail.slice(type.length).replace(/^「([^」]*)」/,'$1');
+  else if(detail.startsWith(type+' · '))detail=detail.slice(type.length+3);
+  return [type,detail,'leaf'];
 }
 function markup(root:ConditionTreeNode,e:UIContext['escapeHtml'],nameOf:NameOf, opts:{selected?:string; writable?:boolean; mode?:string}={}) {
   const interactive=opts.selected!==undefined;
@@ -196,12 +201,15 @@ export function openConditionDialog(modal:ModalManager,ctx:UIContext,trigger:HTM
     patchEditorDOM(el,next,options.beforeRemove);
   };
   const refresh=(focus=false)=>{patch(tree,treeHTML());patch(detail,props());if(focus)tree.querySelector('[aria-pressed=true]')?.scrollIntoView?.({block:'nearest'});};
-  const refreshTree=()=>patch(tree,treeHTML());
   const refreshSelectedLeaf=()=>{
     if(session.selected.kind!=='leaf')return;
     const row=tree.querySelector<HTMLElement>('[aria-pressed=true]');
     const label=row?.querySelector('span');
     if(label)label.textContent=rowText(session.selected,nameOf)[1];
+    if(session.selected.target==='flag'){
+      const reference=detail.querySelector<HTMLElement>('[data-condition-open-editor] span');
+      if(reference){const code=reference.querySelector('code');if(code){code.textContent=session.selected.key??'';const first=reference.firstChild;if(first?.nodeType===Node.TEXT_NODE)first.textContent=session.selected.key||'选择对象…';}}
+    }
   };
   const openReference=(button:HTMLElement,node:ConditionTreeLeaf)=>{
     const kind=node.target==='flag'?'flag':conditionTool(node.target)?.reference;

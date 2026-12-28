@@ -1,6 +1,6 @@
 # Task 1055 · NEO 条件 · 样册条件树、属性与 Entry 触发入口
 
-状态：待处理
+状态：待验收
 
 所属专题 [[ai/initiatives/neo-conditions/README|NEO 条件编辑器]]。开工先核对共同裁定与旧实现去留。以实际调用链和样册运行结果为准，禁止旧条件 UI 套皮或回退。引用搜索必须复用 NEO 搜索器 Navi，旧 UI 退出范围不包括它。
 

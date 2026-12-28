@@ -1,6 +1,6 @@
 # Task 1057 · NEO 条件 · 真实入口回归与样册对照验收
 
-状态：待处理
+状态：待验收
 
 所属专题 [[ai/initiatives/neo-conditions/README|NEO 条件编辑器]]。开工先核对共同裁定与旧实现去留。以实际调用链和样册运行结果为准，禁止旧条件 UI 套皮或回退。引用搜索必须复用 NEO 搜索器 Navi，旧 UI 退出范围不包括它。
 
@@ -40,4 +40,23 @@
 
 ## 施工记录
 
-待施工。
+### 2026-12-28 本机施工及独立验证
+
+基线为 b6c1c13c，先将用户已有的七份剧情结构规格保存于 7c073035；1052: 2113fa30，1053: 88bac1cc，1054: c890ce0a，1055: 22259e3a，1056: a2ebc6e3。全部在原 main 单工作树，未推送、未改 Runtime、Schema、游戏数据或样册。1041 暂缓仍保留，仅接通既有 Choice showWhen 的属性编辑，未动正文流。
+
+**自动化**：`tsc --noEmit` 通过；`npm test -- tests/ui/workspace/neo-condition-session.test.ts tests/ui/workspace/neo-condition-reference.test.ts tests/ui/workspace/neo-condition-dialog.test.ts tests/ui/workspace/neo-navi.test.ts tests/ui/workspace/neo-entry.test.ts tests/ui/workspace/neo-story.test.ts tests/engineering-modularization/r1-regressions-entry-pool.test.ts tests/engineering-modularization/r1-regressions-story-forms.test.ts tests/engineering-modularization/r1-regressions-world-forms.test.ts`：9 文件、40 用例全部通过。共享会话 8/Navi 与引用 9/模态 2/宿主 21；输入节点身份与焦点、两层取消、链路权限、不同来源、空组/未完成输入、过期选择等有直接回归。任务检查一致；文档检查错误 0。未跑全仓测试。
+
+**真实浏览器**：Chrome/159.0.8154.113，1440×900/100%。运行仓库 Gallery 入口与真实生产 UIController（正式样式加载、隔离临时编辑包、真正工作副本与 NEO 操作入口，不是静态样例），打开 Entry `base:activestory:schale_welcome` → 详细门控 → 编辑触发条件。初始 revision 0；打开引用子层/取消子层/父层取消仍 0；第二次从资源叶选择信用点并确认，父层保留、revision 0；输入 500、确认条件后 revision 1；重开显示信用点 ≥ 500；再次取消仍为 1。无浏览器异常，不触及用户已有游戏存档。
+
+| 对照部件 | Gallery | NEO 实测 |
+| --- | --- | --- |
+| 条件窗 | 930×572 | 930×572（实测后收紧按钮与属性字体） |
+| 左树、右属性 | 588×450 / 300×450 | 588×450 / 300×450 |
+| 双栏间距、行高 | 12 / 36 | 12 / 36 px |
+| 主要字号 | 13px / 20px | 13px / 20px |
+| 引用窗、标题 | 1353.59×792 / 58 | 同 |
+| 三栏 | 310.86 / 648.78 / 391.95 | 同 |
+
+截图与实际测量保存在 `.test-artifacts/neo-conditions-1057/`，gallery-*、neo-* 成对文件，并有 neo.json 和可复跑 runner.mjs。本轮保留编辑器当前主题衍生色和实际资源/引用目录，不复制样册假数据；遮罩、输入控件与文字配色在正式主题中存在有意差别。共享 Navi 的搜索、目录、筛选与三栏实际从条件叶打开，和普通 Navi 共用实现。旧条件窗、树、叶编辑及旧条件引用包装已退出；独立非 NEO RuntimeDatapackEditor 的条件列表工具及普通 Story/Entry/集合引用仍有使用者，保留共享 Navi，未联动改写。
+
+**未覆盖/需人工验收**：真实浏览器主要针对 Entry 触发，未穷举各奖励/反应/揭示/解除阻塞、池、Choice、World/Area/Spot 所有状态及所有异常组合；窄屏、深树、拖拽动作细节、全部历史版本和各类标签样式仍由人工体验和后续定向验证。对照使用了真实空 AND + 新增资源叶，而非完整复制样册所有嵌套示例。不能将本轮通过描述成全量复验通过。施工已准备交付负责人手工验收，不代填人工结项，不切 Focus。
