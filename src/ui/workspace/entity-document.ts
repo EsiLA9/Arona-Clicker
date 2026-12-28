@@ -6,7 +6,7 @@ import type { DatapackListField } from '../../data-services/datapack/fragment-pa
 import { traceWorkingDeclaration, workingDeclarationWitness, type WorkingDeclarationWitness, type PackWorkingCopies, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { isPicRef,isDirectUrl,safePictureUrl } from '../../data-services/contracts/pic';
 import type { AffectorBundle } from '../../engine/contracts/affector';
-import { validateAffectorBundle, validateWearableAffectorRule } from '../../engine/effect/affector-engine';
+import { validateAffectorBundle, validateWearableAffectorRule } from '../../engine/contracts/affector-validation';
 import type { ItemDef } from '../../data-services/contracts/item';
 import { changeWorkingDefinitions, workingDefinitionFiles, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import type { EntitySources } from './entity-sources';

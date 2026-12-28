@@ -157,7 +157,14 @@ export async function runContentVersionsProof(harness) {
   await wait(() => evaluate('__ui.game.state.activeInit === ' + JSON.stringify(init)), 'first native office entry failed');
   // Stop the clock in setup so elapsed autosaves cannot mask the adoption comparisons.
   await evaluate('(async () => { __ui.commands.stop(); await __ui.host.progress.persistProgress(); })()');
-  await clickVisible('#world-editor-launch');
+  const openInlineAuthor = async () => {
+    await clickVisible('[data-next-hud-menu-toggle]');
+    await clickVisible('[data-next-hud-menu] [data-service="settings"]');
+    await clickVisible('#advanced-editor-launch');
+    await wait(async()=>await inspect('[data-editor-workspace-rail]','isConnected')||await inspect('[data-editor-workspace-action="mode"]','isConnected'),'advanced editor did not mount');
+  };
+  if (process.argv.includes('--proof-inline-affectors')) await openInlineAuthor();
+  else await clickVisible('#world-editor-launch');
   if (!await inspect(back, 'isConnected')) await clickVisible('[data-editor-workspace-action="mode"]');
   await clickVisible(rail('pack-management'));
   await send('Page.setInterceptFileChooserDialog', { enabled: true });
@@ -192,6 +199,31 @@ export async function runContentVersionsProof(harness) {
       c: r.characters.get(ids.c)?.displayName, d: r.items.get(ids.d)?.name };
   })()`);
   const savedHead = () => evaluate('__ui.host.author.workingCopies.savedStamp(' + quotedRecord + ')?.head');
+  if (process.argv.includes('--proof-inline-affectors')) {
+    if(!await inspect(back,'isConnected')) await openInlineAuthor();
+    if (!await inspect(back,'isConnected')) await clickVisible('[data-editor-workspace-action="mode"]');
+    await clickVisible(rail('economy'));
+    const itemRow=await wait(()=>evaluate(`[...document.querySelectorAll('[data-entity-open]')].find(row=>row.textContent.includes(${JSON.stringify(d(1).name)}))?.dataset.entityOpen`),'proof item absent from the actual Rail');
+    await clickVisible('[data-entity-open='+JSON.stringify(itemRow)+']');
+    const field='[data-inline-affectors="affectors"]';
+    await clickVisible(field+' [data-neo-gap]');
+    assert.equal(await inspect(field+' details','open'),false,'normal bundle raw editor should start collapsed');
+    await type(field+' [data-inline-affector-label]','Inline proof');
+    await clickVisible(field+' [data-inline-entry-op="effects"]');
+    await wait(()=>inspect('[data-working-list-rows]','isConnected'),'effect editor not open');
+    await clickVisible('.app-modal.is-open .modal-close');
+    await clickVisible(field+' [data-neo-row-action="copy"]');
+    const before=await savedHead();
+    await clickVisible('[data-entity-save]');
+    const values=await wait(async()=>{
+      const head=await savedHead();
+      if(!head||head===before)return;
+      return evaluate(`(()=>{const copy=__ui.host.author.workingCopies.get(${quotedRecord});const raw=copy.changes[${JSON.stringify(file.item)}]?.text??copy.changes[${JSON.stringify(file.item)}];return raw&&JSON.parse(raw).items[0].affectors})()`);
+    },'author save receipt did not persist inline field',10000);
+    assert.deepEqual(values,[{label:'Inline proof',entries:[{effects:[]}]},{label:'Inline proof',entries:[{effects:[]}]}]);
+    console.log('INLINE AFFECTOR AUTHOR PROOF',JSON.stringify({record:recordId,values,head:await savedHead()}));
+    return;
+  }
   const edit = async (revision, previousRevision) => {
     // Fixture preparation only: go through production acceptance and save for repeatable file relocations.
     // Neither the version reader, success store, candidate overlay, nor player progress is mutated by a test double.

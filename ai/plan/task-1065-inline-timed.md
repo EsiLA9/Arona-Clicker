@@ -1,6 +1,6 @@
 # Task 1065 · 让定时效果随行为声明和恢复
 
-状态：待处理
+状态：待验收
 
 专题：[[ai/initiatives/inline-affectors/README]]。前置：Task 1064 的接口与对照结果。
 
@@ -19,3 +19,5 @@ applyAffector 用 effect.target 寻找独立规则。提交、进入下一帧和
 ## 检查
 
 refresh、replace、independent；过期、持有者丢失、同版恢复、不合法宿主/发放来源；失败不扣资源、不推进时间、不产生新奖励。
+
+实施：applyAffector 在自己的 value.rule 中声明效果，不再查询全局规则。显式叠加组与标签无关。触发来源来自采用的 Trigger / Init 反应 / 剧情入口；同版恢复复查该来源及声明的宿主、时长与规则，而不是相信存档里的规则。覆盖延至下一帧、过期、不重复结算、三种叠加策略及拒绝伪造恢复，见 timed-affectors、timed-grant-binding、spot-timed-command 与 engine-witness。

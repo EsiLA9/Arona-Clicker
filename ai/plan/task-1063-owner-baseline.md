@@ -1,6 +1,6 @@
 # Task 1063 · 盘清现有规则与持有者
 
-状态：待处理
+状态：待验收
 
 专题：[[ai/initiatives/inline-affectors/README]]。前置：基线 ce39c644。
 
@@ -19,3 +19,5 @@
 ## 检查
 
 对照正式 Base 产物列出拥有者、旧规则与次序；主动核查未引用、重复引用、其他包和示例。
+
+施工记录：基线见 ce39c644，专题 README 中按主体记录了 17 组规则在 16 个强化中的 18 次使用。开发示例 addition-test 的 scanner-calibration 给强化使用，scanner-bonus 在该包无人使用，不得为了保留效果擅自挂给别的物品；区域地图 demo 的商场电梯由强化提供。均与正式 Base 分开迁移。

@@ -2,7 +2,7 @@ import type { UIContext } from '../runtime/context';
 import { bindNeoCollection, neoInsertionPoint, neoRowActions } from '../story-editor/neo-collection';
 import { parseAuthorJsonForRewrite } from '../../data-services/authoring/json-source';
 import { describeCondition } from '../components/tooltip/tooltip-enhancement';
-import { validateAffectorBundle } from '../../engine/effect/affector-engine';
+import { validateAffectorBundle } from '../../engine/contracts/affector-validation';
 import { describeAffectorBundle } from '../../engine/effect/affector-text';
 import { openConditionDialog, renderConditionSummary } from '../components/shared/conditions/dialog';
 import { openWorkingListDialog } from './working-list-controls';

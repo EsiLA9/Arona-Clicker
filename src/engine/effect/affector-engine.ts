@@ -19,7 +19,6 @@ import type { AffectorRuntimeState } from '../contracts/state-query';
 import type { StateMutationPort } from '../contracts/mutation';
 import { DECLARATIVE_EFFECT_OPS } from '../types/expression';
 import { validateAffectorBundle, validateWearableAffectorRule } from '../contracts/affector-validation';
-export { validateAffectorBundle, validateWearableAffectorRule } from '../contracts/affector-validation';
 import { EventBus } from '../core/event-bus';
 import { stableSerialize } from '../core/anonymous-id';
 import { ConditionSystem } from '../expression/condition-system';
