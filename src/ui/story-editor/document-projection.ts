@@ -120,6 +120,7 @@ export class StoryDocumentProjection{
         state.sourceSelection = this.state.sourceSelection;
         state.entryEditorTab = this.state.entryEditorTab;
         state.storyInspectorTab = this.state.storyInspectorTab;
+        state.nodeDesignerTab = this.state.nodeDesignerTab;
         state.inspectorView = this.state.inspectorView;
         state.selectedNodeId = this.state.selectedNodeId;
         this.historicalBrowse = { generation: versionView.generation, state };
@@ -240,12 +241,16 @@ export class StoryDocumentProjection{
         designerTab: page => {
           if (!visit() || !this.port.open() || !editorLayout.state.neo || (historical && this.historicalBrowse?.state !== rendered)) return;
           rendered.nodeDesignerTab = page;
+          editorLayout.setViewChoice('story.right.designer',page);
+          if(historical)this.state.nodeDesignerTab=page;
           this.port.refresh();
         },
         inspectorTab: tab => {
           if (!visit() || !this.port.open() || !editorLayout.state.neo || (historical && this.historicalBrowse?.state !== rendered)) return;
           if (!historical) this.port.documents.rememberInspectorScroll();
           rendered.storyInspectorTab = tab;
+          editorLayout.setViewChoice('story.right.inspector',tab);
+          if(historical)this.state.storyInspectorTab=tab;
           if (historical) this.port.documents.pendingInspectorScroll = 0;
           else this.port.documents.restoreInspectorScroll();
           this.port.refresh();
@@ -268,7 +273,7 @@ export class StoryDocumentProjection{
           if (id && !historical) this.port.documents.rememberInspectorScroll();
           const nodes = view?.document?.nodes ?? draft?.document.nodes;
           if (!id || nodes?.find(row => row.id === rendered.selectedNodeId)?.type !== nodes?.find(row => row.id === id)?.type) {
-            rendered.nodeDesignerTab = 'basic';
+            rendered.nodeDesignerTab = editorLayout.viewChoice('story.right.designer');
           }
           rendered.selectedNodeId = id;
           rendered.inspectorView = id ? 'node' : 'story';

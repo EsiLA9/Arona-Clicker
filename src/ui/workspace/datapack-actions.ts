@@ -178,6 +178,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
   const selectMode=(mode:string|undefined)=>{
     if(!ctrl.isCurrent()||draftView().busy||mode!=='classic'&&mode!=='development'||selection.mode===mode)return;
     setDatapackWorkspaceMode(selection,mode);
+    if(workbench)editorLayout.setViewChoice('pack.center.scope',mode);
     const entries=host.getPackCatalog?.().entries??[];
     const visibleEntries=mode==='development'?entries.filter(entry=>Boolean(entry.sourcePath)):entries;
     if(!entries.some(entry=>entry.id===selection.selectedPackId)){

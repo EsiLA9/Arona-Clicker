@@ -15,6 +15,19 @@ type EditorRibbonDensity = 'compact' | 'expanded';
 
 const layoutKey = 'acprogram.editor-layout.v1';
 const resumeKey = 'acprogram.resume-advanced-editor';
+const viewPreferenceKey = 'acprogram.editor-view-preferences.v1';
+// Only presentation choices are eligible. Entity enums, history, and selected
+// objects remain owned by the declaration or individual browse instance.
+const viewChoices = {
+  'pic.center.background': ['checker','light','dark'],
+  'story.left.view': ['directory','cast'],
+  'story.right.inspector': ['overview','relations','flags'],
+  'story.right.designer': ['basic','appearance','performance'],
+  'entry.center.page': ['basic','rewards','gates','organize'],
+  'pack.center.scope': ['classic','development'],
+} as const;
+type ViewKey = keyof typeof viewChoices;
+type ViewChoice<K extends ViewKey> = (typeof viewChoices)[K][number];
 const storage = new LocalStorageAdapter();
 export const editorDefaultWidths = { left: 300, right: 320 };
 export const editorWidth = (width: number): number => Math.max(150, Math.min(720, Math.round(width)));
@@ -55,6 +68,20 @@ function persistLayout(state: EditorLayoutState): boolean {
 
 export class EditorLayoutService {
   private value = defaults();
+  private readonly sessionViewPreferences: Partial<Record<ViewKey,string>> = {};
+  viewChoice<K extends ViewKey>(key: K): ViewChoice<K> {
+    const value = this.sessionViewPreferences[key] ?? preferenceRecord(viewPreferenceKey)?.[key];
+    return ((viewChoices[key] as readonly unknown[]).includes(value) ? value : viewChoices[key][0]) as ViewChoice<K>;
+  }
+  setViewChoice<K extends ViewKey>(key: K, value: ViewChoice<K>): void {
+    if (!(viewChoices[key] as readonly unknown[]).includes(value)) return;
+    if (this.viewChoice(key) === value) return;
+    try {
+      storage.set(viewPreferenceKey, JSON.stringify({ ...preferenceRecord(viewPreferenceKey), [key]:value }));
+      delete this.sessionViewPreferences[key];
+    }
+    catch { this.sessionViewPreferences[key] = value; }
+  }
   private readonly widthListeners = new Set<() => void>();
 
   constructor() { applyRecord(this.value, preferenceRecord(layoutKey)); }

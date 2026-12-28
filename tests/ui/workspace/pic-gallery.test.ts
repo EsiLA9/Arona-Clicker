@@ -5,7 +5,7 @@ import {IDBFactory} from 'fake-indexeddb';
 import {Blob as NodeBlob,File as NodeFile} from 'node:buffer';
 import {IndexedDbPackSnapshotStore} from '../../../src/data-services/datapack/pack-storage';
 import {createAppRuntimeWithLibrary} from '../../../src/app/runtime-bootstrap';
-import {editorLayout} from '../../../src/ui/workspace/editor-workspace';
+import {EditorLayoutService,editorLayout} from '../../../src/ui/workspace/editor-workspace';
 import {UIController} from '../../../src/ui/controller/controller';
 import {workingDefinitionFiles} from '../../../src/data-services/datapack/working-definitions';
 import '../../../src/ui/runtime/service-definitions';
@@ -42,7 +42,19 @@ it('shows actual author-pack thumbnails without replacing a directory row and op
     expect(root.querySelector('[data-entity-status]')!.textContent).toBe(status);
     expect(root.querySelector('[data-column-action="pic-preview:dark"]')?.getAttribute('aria-selected')).toBe('true');
     expect(root.querySelector('[data-column-action="pic-preview:checker"]')?.getAttribute('aria-selected')).toBe('false');
-  }finally{editorLayout.setNeo(false);ctrl.destroy();game.dispose();root.remove();vi.unstubAllGlobals();}
+    const pack=game.getRunningPackId('base')!;
+    const other='base:avatar(pic):hoshino';
+    expect(ctrl.editor.openAuthorDeclaration(pack,'pics',other)).toBe(true);
+    ctrl.flushUIUpdates();
+    await vi.waitFor(()=>expect(root.querySelector('[data-pic-stage]')?.getAttribute('data-pic-scheme')).toBe('dark'));
+    expect(root.querySelector<HTMLSelectElement>('[data-entity-field="tintable"]')?.value).toBe('false');
+    root.querySelector<HTMLButtonElement>('[data-column-action="pic-preview:light"]')!.click();
+    expect(new EditorLayoutService().viewChoice('pic.center.background')).toBe('light');
+    expect(ctrl.editor.openAuthorDeclaration(pack,'pics','base:icon(pic):area_office')).toBe(true);
+    ctrl.flushUIUpdates();
+    await vi.waitFor(()=>expect(root.querySelector('[data-pic-stage]')?.getAttribute('data-pic-scheme')).toBe('light'));
+    expect(root.querySelector<HTMLSelectElement>('[data-entity-field="tintable"]')?.value).toBe('true');
+  }finally{editorLayout.setViewChoice('pic.center.background','checker');editorLayout.setNeo(false);ctrl.destroy();game.dispose();root.remove();vi.unstubAllGlobals();}
 });
 
 it('imports a chosen file and opens its new author Pic through the same working-copy transaction',async()=>{

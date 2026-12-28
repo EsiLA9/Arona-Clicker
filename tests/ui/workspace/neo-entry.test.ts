@@ -168,6 +168,30 @@ it('resolves teachers and public NPCs from author files and forks the bundled Ba
   });
 }),40_000);
 
+it('remembers explicit NEO viewer pages across instances without changing their authored contents',async()=>fixture(async({game,ui,root,record,click,refresh})=>{
+  const entry=(await readWorkingProject(game.workingCopies.get(record)!)).definitions.filter(row=>row.table==='activeStories').map(row=>row.key).filter(Boolean) as string[];
+  expect(entry.length).toBeGreaterThan(1);
+  const stories=(await readWorkingProject(game.workingCopies.get(record)!)).definitions.filter(row=>row.table==='stories').map(row=>row.key).filter(Boolean) as string[];
+  const open=async(table:string,key:string,tab:string)=>{
+    await vi.waitFor(()=>{expect(ui.editor.openAuthorDeclaration(record,table,key)).toBe(true);refresh();});
+    await vi.waitFor(()=>{refresh();expect(root.querySelector('[data-column-action="'+tab+'"][aria-selected="true"]')).not.toBeNull();});
+  };
+  const rev=game.workingCopies.get(record)!.revision;
+  await open('activeStories',entry[0]!,'story-editor-entry-tab:basic');
+  click('[data-column-action="story-editor-entry-tab:rewards"]');
+  await open('activeStories',entry[1]!,'story-editor-entry-tab:rewards');
+  click('[data-column-action="story-editor-entry-tab:gates"]');
+  await open('activeStories',entry[0]!,'story-editor-entry-tab:gates');
+  await open('stories',stories[0]!,'story-editor-inspector-tab:overview');
+  click('[data-column-action="story-editor-inspector-tab:relations"]');
+  await open('stories',stories[1]!,'story-editor-inspector-tab:relations');
+  click('[data-column-action="story-editor-inspector-tab:flags"]');
+  await open('stories',stories[0]!,'story-editor-inspector-tab:flags');
+  expect(game.workingCopies.get(record)!.revision).toBe(rev);
+  expect(editorLayout.viewChoice('entry.center.page')).toBe('gates');
+  expect(editorLayout.viewChoice('story.right.inspector')).toBe('flags');
+}),40000);
+
 it('keeps one pack-management selection and draft across views, retains hidden selection, and confirms removal only for a local disposable copy',async()=>fixture(async({game,library,ui,root,base,click,refresh})=>{
   const spare=await game.createAuthorEditingPack(base,'neo-spare');expect(spare.ok,spare.message).toBe(true);const id=spare.packRecordId!;
   click('[data-editor-work-type="pack-management"]');await vi.waitFor(()=>{refresh();expect(root.querySelector('.neo-pack-management')).not.toBeNull();});

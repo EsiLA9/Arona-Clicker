@@ -256,7 +256,7 @@ it('opens, replaces and restores the workbench blank through the Story and datap
     const snapshot = second.controller.editor.browseInstances.snapshot();
     expect(snapshot.instances.map(record => record.id)).toEqual(savedIds);
     expect(snapshot.activeBrowseInstanceId).toBe(spare.id);
-    expect(second.controller.editor.activePackManagementSelection()).toMatchObject({ mode: 'classic', selectedPackId: null });
+    expect(second.controller.editor.activePackManagementSelection()).toMatchObject({ mode: 'development', selectedPackId: null });
     second.click(tab(home.id));
     expect(second.root.querySelector('[data-pack-work-state]')).not.toBeNull();
     const catalog = second.game.getPackCatalog();

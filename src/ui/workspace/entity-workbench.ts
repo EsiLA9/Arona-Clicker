@@ -17,12 +17,12 @@ import type { EntityWorkbenchActions } from './entity-sources';
 import type { UIContext } from '../runtime/context';
 import { createEditorWorkspaceColumn } from './editor-workspace-frame';
 import { bindOverlayScrollbars,renderOverlayViewport } from '../interaction/overlay-scrollbar';
-import { editorToolIcon } from './editor-workspace';
+import { editorToolIcon, editorLayout } from './editor-workspace';
 import type { WorkbenchExplorerRegistration, WorkbenchToolProvider } from './editor-workbench';
 import { entityFields, entityRoute, entityRoutes, type EntitySection } from './entity-routes';
 import { inlineAffectorField,optionalPictureField,optionalThemeField,documentFields, documentSeed, entityInputConflict, entityInputMayRebase, entityRows, itemRarities, itemTypes, observeEntityInputs, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft, type EntityRow } from './entity-document';
 import { openPackWorkingFile } from './pack-working-files';
-import { bindPicturePreview,renderPicturePreview,renderPicFields,renderPictureFacts,type PicturePreviewScheme } from './pic-preview';
+import { bindPicturePreview,renderPicturePreview,renderPicFields,renderPictureFacts } from './pic-preview';
 import { replaceWorkingPicture } from '../../data-services/datapack/working-picture';
 import { openPicIdentityDialog } from './pic-identity';
 import { picturePreviewOf,mountPicGallery,renderPicImportForm,bindPicImport } from './pic-gallery';
@@ -242,7 +242,6 @@ export function entityTool(host: Host): WorkbenchToolProvider {
     return pending.then(result => applies() ? result : fenced(copy));
   };
   const readOnlyPreview = new WeakMap<EntityDraft, { readonly value: object; readonly field: string }>();
-  const pictureSchemes = new WeakMap<EntityDraft,PicturePreviewScheme>();
   return { id:'entity-document', documentOnly:true, name:'实体', icon:editorToolIcon('edit'),
     supportsNeo:state=>['pics','enhancements','items','colorEquipments'].includes((state.tool as EntityDraft).identity.table),
     locate(instance) {
@@ -367,7 +366,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const reason=readOnly?'正在查阅历史版本。切回当前编辑后可修改。'
         :query.getPackRecord?.(identity.record)?.editingMode!=='editing'?'此数据包只读，可创建编辑副本进行修改。':'当前作者文件尚未就绪。';
       const form = picture ? renderPicFields(ctx,row,editable,readOnly?undefined:draft.inputs,reason) : renderEntityFields(ctx, row, editable, readOnly ? undefined : draft.inputs);
-      const picMarkup = picture?renderPicturePreview(ctx,row,pictureSchemes.get(draft)??'checker',editable,reason):'';
+      const picMarkup = picture?renderPicturePreview(ctx,row,editorLayout.viewChoice('pic.center.background'),editable,reason):'';
       const persistenceConflict = !readOnly && copies?.authorSaveState(identity.record) === 'conflict';
       const index = readOnly && !picture ? undefined : ctrl.index();
       const resolved = index?.resolve({recordId: row.record, table: row.table, key: row.key});
@@ -441,7 +440,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             },{signal});
             return;
           }
-          const previewBinding=picture?bindPicturePreview(ctx,root,signal,ctrl,row,declaration?.mode??'current',declaration?.source,draft,scheme=>pictureSchemes.set(draft,scheme)):undefined;
+          const previewBinding=picture?bindPicturePreview(ctx,root,signal,ctrl,row,declaration?.mode??'current',declaration?.source,draft):undefined;
           if (!readOnly) observe(signal);
           const preview = (input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement) => {
             if (signal.aborted || !readOnly && !(fileView?.canWrite() ?? true)) return;

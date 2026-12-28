@@ -41,6 +41,13 @@ export async function runPicWorkbenchProof({send,evaluate,wait,clickVisible,watc
     assert.equal(await exists('[data-editor-key="field:id"][data-neo-mode="fixed"]'),true);
     assert.equal(await exists('[data-pic-rename]'),false);
     await shot('01-dark-preview');
+    const other='base:avatar(pic):hoshino';
+    await wait(()=>evaluate(`__ui.editor.openAuthorDeclaration(${q(record)},'pics',${q(other)},undefined,true)`),'open other Pic');
+    await wait(async()=>await evaluate("document.querySelector('[data-pic-stage]')?.dataset.picScheme==='dark'&&document.querySelector('[data-entity-field=tintable]')?.value==='false'"),'remembered background without copying declaration tint');
+    await click('[data-column-action="pic-preview:light"]');
+    await wait(()=>evaluate(`__ui.editor.openAuthorDeclaration(${q(record)},'pics',${q(id)},undefined,true)`),'restore first Pic');
+    await wait(async()=>await evaluate("document.querySelector('[data-pic-stage]')?.dataset.picScheme==='light'&&document.querySelector('[data-entity-field=tintable]')?.value==='true'"),'latest background in an existing Pic instance');
+    assert.deepEqual(await row(record),before);
     await click('[data-column-action="pic-preview:checker"]');await shot('02-preview');
     await setFiles('[data-pic-file]');
     await wait(async()=>{const r=await row(record);return r?.revision>before.revision&&r?.value.src.startsWith('zip:images/imported/')},'replace saved to working copy');

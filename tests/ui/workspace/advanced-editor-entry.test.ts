@@ -81,3 +81,23 @@ it('restores the advanced workbench from the Next settings page', () => {
     for (const [key, value] of previousStorage) localStorage.setItem(key, value);
   }
 });
+
+
+it('keeps only valid view choices by page and control, independently of layout preferences', () => {
+  const key='acprogram.editor-view-preferences.v1';
+  const previous=localStorage.getItem(key);
+  try {
+    localStorage.setItem(key,'{"pic.center.background":"invalid","story.right.inspector":"relations"}');
+    const layout=new EditorLayoutService();
+    expect(layout.viewChoice('pic.center.background')).toBe('checker');
+    expect(layout.viewChoice('story.right.inspector')).toBe('relations');
+    expect(layout.viewChoice('entry.center.page')).toBe('basic');
+    layout.setViewChoice('pic.center.background','dark');
+    layout.setViewChoice('entry.center.page','organize');
+    const restored=new EditorLayoutService();
+    expect(restored.viewChoice('pic.center.background')).toBe('dark');
+    expect(restored.viewChoice('story.right.inspector')).toBe('relations');
+    expect(restored.viewChoice('entry.center.page')).toBe('organize');
+    expect(restored.viewChoice('story.right.designer')).toBe('basic');
+  } finally { if(previous===null)localStorage.removeItem(key);else localStorage.setItem(key,previous); }
+});

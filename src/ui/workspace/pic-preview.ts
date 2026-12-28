@@ -7,6 +7,7 @@ import { builtinAssetForSource,builtinPictures } from '../../arona-clicker/conte
 import { editorToolIcon } from './editor-ribbon';
 import { neoAction,neoLine,neoSelectControl,neoTextControl,neoValue } from '../components/shared/neo-controls';
 import { switchTabs } from '../components/shared/switch-tabs';
+import { editorLayout } from './editor-workspace';
 import type { EntityDraft, EntityRow } from './entity-document';
 import type { EntitySources } from './entity-sources';
 
@@ -97,20 +98,19 @@ function formatOf(url:string){
 /** One asynchronous read per mounted preview; switch backgrounds and tint
  * in this leaf, preserving the rest of the workbench and its input fields. */
 export function bindPicturePreview(ctx:UIContext,root:HTMLElement,signal:AbortSignal,ctrl:EntitySources,row:EntityRow,mode:AuthorContentMode,
-  version:AuthorContentSource|undefined,draft:EntityDraft,pickScheme:(scheme:Scheme)=>void){
-  let url:string|undefined,loading=true,metadataText='图片读取中…',scheme=root.querySelector<HTMLElement>('[data-pic-stage]')?.dataset.picScheme as Scheme|undefined;
+  version:AuthorContentSource|undefined,draft:EntityDraft){
+  let url:string|undefined,loading=true,metadataText='图片读取中…';
   let rendered:HTMLElement|undefined,renderedTint:boolean|undefined;
-  const tabs=previewSwitch(ctx,scheme??'checker');
+  const tabs=previewSwitch(ctx,editorLayout.viewChoice('pic.center.background'));
   const current=()=>!signal.aborted&&root.isConnected;
   const paint=()=>{
     if(!current())return;
     const stage=root.querySelector<HTMLElement>('[data-pic-stage]'),body=stage?.querySelector<HTMLElement>('[data-pic-body]');
     const metadata=root.querySelector<HTMLElement>('[data-pic-metadata]');
     if(!stage||!body||!metadata)return;
-    if(scheme){
-      stage.dataset.picScheme=scheme;
-      tabs.setActive(root,scheme);
-    }
+    const scheme=editorLayout.viewChoice('pic.center.background');
+    stage.dataset.picScheme=scheme;
+    tabs.setActive(root,scheme);
     metadata.textContent=metadataText;
     if(loading)return;
     if(!url){
@@ -130,7 +130,7 @@ export function bindPicturePreview(ctx:UIContext,root:HTMLElement,signal:AbortSi
     const facts=root.closest('[data-editor-workspace]')?.querySelector('[data-pic-facts-tint]');
     if(facts)facts.textContent=label;
   };
-  const unbindTabs=tabs.bind(root,next=>{scheme=next;pickScheme(next);paint();});
+  const unbindTabs=tabs.bind(root,next=>{editorLayout.setViewChoice('pic.center.background',next);paint();});
   signal.addEventListener('abort',unbindTabs,{once:true});
   root.addEventListener('input',event=>{
     if(event.target instanceof HTMLSelectElement&&event.target.dataset.entityField==='tintable')queueMicrotask(paint);

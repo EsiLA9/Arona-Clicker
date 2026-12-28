@@ -51,7 +51,7 @@ export function createPackManagementTool(readDraft: () => DatapackWorkspaceState
     id: packManagementWorkType,
     name: '数据包管理',
     icon: editorToolIcon('apply'),
-    create: () => ({ tool: { section: 'all', mode: 'classic', selectedPackId: null } satisfies DatapackWorkspaceSelection }),
+    create: () => ({ tool: { section: 'all', mode: editorLayout.viewChoice('pack.center.scope'), selectedPackId: null } satisfies DatapackWorkspaceSelection }),
     project(ctx, state, slots) {
       const draft = readDraft();
       const selection = packToolSelection(state);

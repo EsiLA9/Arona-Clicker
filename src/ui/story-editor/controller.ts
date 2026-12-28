@@ -199,7 +199,7 @@ export class StoryEditorController {
 
   readonly documentSession=this.createDocumentSession();
   get state(){return this.documentSession.state;}
-  readonly explorerState = createStoryExplorerState();
+  readonly explorerState: ReturnType<typeof createStoryExplorerState> = {...createStoryExplorerState(), auxiliaryTool:editorLayout.viewChoice('story.left.view')==='cast'?'cast':undefined};
   private get browseInstances() { return this.ctrl.browseInstances; }
   private get explorer() { return this.ctrl.workbench.explorer; }
   private disposed = false;
@@ -417,6 +417,10 @@ export class StoryEditorController {
     scrolls[state.entryEditorTab??'basic']=body?.scrollTop??0;
     this.documentSession.entryTabScroll.set(key,scrolls);
     state.entryEditorTab=tab;
+    if (this.advanced&&editorLayout.state.neo) {
+      editorLayout.setViewChoice('entry.center.page',tab);
+      if(state!==this.state) this.state.entryEditorTab=tab;
+    }
     if (state===this.state) this.documentSession.entryTabs.set(state.target.id,tab);
     this.documentSession.pendingEntryScroll=scrolls[tab]??0;
     this.requestRefresh();
@@ -1451,6 +1455,7 @@ export class StoryEditorController {
   private changeExplorerControl(control: string, value: string): boolean {
     if (control === 'view' && (value === 'directory' || value === 'senders' || value === 'cast')) {
       this.explorerState.auxiliaryTool = value === 'directory' ? undefined : value;
+      if(this.advanced&&editorLayout.state.neo&&value!=='senders')editorLayout.setViewChoice('story.left.view',value);
       this.clearExplorerReveal();
       return true;
     }
