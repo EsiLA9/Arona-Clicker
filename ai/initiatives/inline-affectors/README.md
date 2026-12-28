@@ -36,6 +36,7 @@
 - [[ai/plan/task-1065-inline-timed]]： 让定时效果随行为声明和恢复
 - [[ai/plan/task-1066-inline-editor]]： 在主人内查看、编辑与复制规则
 - [[ai/plan/task-1067-inline-acceptance]]： 重新生产数据包并核对实际游戏
+- [[ai/plan/task-1068-current-regression]]： 收束已查清的全仓回归
 
 对照按所属主体和数组顺序进行；可选标识符的增删不能改变归属、计算或叠加。同版存档保留，旧版不隐藏重放。负责人手工验收与自动化检查分开记录。
 

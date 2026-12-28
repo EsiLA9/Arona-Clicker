@@ -6,6 +6,7 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-1068-current-regression]] | 解决已定位的环境、旧预期与产品缺陷 |
 | [[ai/plan/task-1067-inline-acceptance]] | 重新生产数据包并核对实际游戏 |
 | [[ai/plan/task-1066-inline-editor]] | 在主人内查看、编辑与复制规则 |
 | [[ai/plan/task-1065-inline-timed]] | 让定时效果随行为声明和恢复 |
