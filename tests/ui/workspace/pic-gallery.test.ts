@@ -30,6 +30,18 @@ it('shows actual author-pack thumbnails without replacing a directory row and op
     row.click();
     expect(ctrl.editor.browseInstances.active?.providerKey).toBe('entity-document');
     expect(root.querySelector('[data-pic-stage]')).toBeTruthy();
+    expect(root.querySelector('[data-editor-key="field:id"] .neo-value')?.textContent).toBe('base:icon(pic):area_office');
+    expect(root.querySelector('[data-pic-rename]')).toBeNull();
+    expect(root.querySelector('[data-editor-key="field:alt"]')?.getAttribute('data-neo-mode')).toBe('locked');
+    expect(root.querySelector('[data-entity-field="preload"]')).toBeTruthy();
+    expect(root.querySelector('[data-entity-field="focalPoint"]')).toBeTruthy();
+    const stage=root.querySelector<HTMLElement>('[data-pic-stage]')!;
+    const status=root.querySelector('[data-entity-status]')!.textContent;
+    root.querySelector<HTMLButtonElement>('[data-column-action="pic-preview:dark"]')!.click();
+    expect(stage.dataset.picScheme).toBe('dark');
+    expect(root.querySelector('[data-entity-status]')!.textContent).toBe(status);
+    expect(root.querySelector('[data-column-action="pic-preview:dark"]')?.getAttribute('aria-selected')).toBe('true');
+    expect(root.querySelector('[data-column-action="pic-preview:checker"]')?.getAttribute('aria-selected')).toBe('false');
   }finally{editorLayout.setNeo(false);ctrl.destroy();game.dispose();root.remove();vi.unstubAllGlobals();}
 });
 

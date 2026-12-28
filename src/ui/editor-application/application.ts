@@ -201,7 +201,7 @@ export class EditorApplication {
     index:()=>ctrl.authoringProjectIndex(),files:ctrl.createAuthorFileActions(),
     get loadingSources(){return ctrl.explorerSourcesPending;},
     explorer:section=>ctrl.workbench.explorer.snapshot(section),
-    captureView:()=>ctrl.captureActiveWorkbenchView(),updateDocument:state=>ctrl.refreshEntityDocument(state),
+    captureView:ignoreFileSource=>ctrl.captureActiveWorkbenchView(ignoreFileSource),updateDocument:state=>ctrl.refreshEntityDocument(state),
   };
   }
 

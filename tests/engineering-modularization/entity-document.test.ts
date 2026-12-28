@@ -146,11 +146,15 @@ it('adds and clears optional picture metadata without changing identity or asset
   await copies.restore({loadWorkingCopies:async()=>[{baseline:[file],originalId:'base',recordId:'edit',source:'generated',revision:1,changes:{}}],saveWorkingCopy:async()=>{}});
   let row={revision:1,record:'edit',source:'base',table:'pics' as const,key:value.id,label:value.id,path:file.path,value: value as Record<string,unknown>};
   const draft=documentSeed(row).state.tool as EntityDraft;
-  for(const [field,text] of [['label','示例图'],['role','icon'],['alt','替代文本'],['defaultFit','contain'],['preload','false']])setEntityInput(draft,row,field,text,copies.get('edit')!);
+  for(const [field,text] of [['label','示例图'],['role','icon'],['alt','替代文本'],['defaultFit','contain'],['preload','false'],['focalPoint','0.3, 0.7']])setEntityInput(draft,row,field,text,copies.get('edit')!);
   const next=saveEntity(copies,draft);
   const updated=JSON.parse(workingFileText(next,file)).pics[0];
-  expect(updated).toEqual({...value,label:'示例图',role:'icon',alt:'替代文本',defaultFit:'contain',preload:false});
+  expect(updated).toEqual({...value,label:'示例图',role:'icon',alt:'替代文本',defaultFit:'contain',preload:false,focalPoint:{x:0.3,y:0.7}});
   row={...row,revision:next.revision,value:updated};
   setEntityInput(draft,row,'role','',next);
-  expect(JSON.parse(workingFileText(saveEntity(copies,draft),file)).pics[0].role).toBeUndefined();
+  setEntityInput(draft,row,'focalPoint','invalid',next);
+  expect(()=>saveEntity(copies,draft)).toThrow(/画面焦点/);
+  setEntityInput(draft,row,'focalPoint','',next);
+  const cleared=JSON.parse(workingFileText(saveEntity(copies,draft),file)).pics[0];
+  expect(cleared.role).toBeUndefined();expect(cleared.focalPoint).toBeUndefined();
 });

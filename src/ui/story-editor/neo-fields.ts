@@ -189,13 +189,19 @@ const pin = '<svg class="neo-pin" aria-hidden="true" viewBox="0 0 24 24" width="
 
 export function neoLine(ctx: UIContext, key: string, label: string, mode: LineMode, control: string, reason?: string, group = false) {
   const e = ctx.escapeHtml;
-  const hint = mode === 'locked' ? reason || '当前来源只读。' : mode === 'fixed' ? '创建后固定，无法更改。'
+  const hint = mode === 'locked' ? reason || '当前来源只读。' : mode === 'fixed' ? reason || '创建后固定，无法更改。'
     : mode === 'reference' ? '仅供参考，由当前来源提供。' : '';
   const tag = group ? 'div' : 'label';
   return `<${tag} data-editor-key="field:${e(key)}" data-neo-mode="${mode}"${hint ? ` data-neo-hint="${e(hint)}" aria-description="${e(hint)}"` : ''}>
     <span>${e(label)}</span><span class="line">${control}</span>${group ? '' : '<small role="alert"></small>'}</${tag}>`;
 }
 
+/** Shared finite-choice control. Callers supply the field's existing write attributes. */
+export function neoSelectControl(ctx:UIContext,attrs:string,value:string,options:readonly {id:string;label:string}[]):string{
+  const e=ctx.escapeHtml;
+  const rows=options.some(option=>option.id===value)?options:[{id:value,label:value||'请选择'},...options];
+  return `<select ${attrs}>${rows.map(o=>`<option value="${e(o.id)}"${value===o.id?' selected':''}>${e(o.label)}</option>`).join('')}</select>`;
+}
 export function neoValue(ctx: UIContext, key: string, label: string, value: string, mode: LineMode, button = '', reason?: string) {
   const identifier = key === 'mod' || key === 'id' || key.endsWith('Id');
   return neoLine(ctx, key, label, mode, `<span class="neo-value"${identifier ? ' data-field-type="id"' : ''}><span>${ctx.escapeHtml(value || '—')}</span>${mode === 'fixed' ? pin : ''}</span>${button}`, reason, true);
@@ -237,8 +243,7 @@ export function renderNeoFields(ctx: UIContext, node: StoryDraftNode, senders: r
       return referenceMarkup;
     }
     const attrs = `data-neo-field="${e(row.key)}" data-accepted="${e(row.value)}"${writable ? '' : row.options ? ' disabled' : ' readonly'}${row.required && writable ? ' required' : ''}`;
-    const control = row.options ? `<select ${attrs}>${row.options.map(o =>
-      `<option value="${e(o.id)}"${row.value === o.id ? ' selected' : ''}>${e(o.label)}</option>`).join('')}</select>`
+    const control = row.options ? neoSelectControl(ctx,attrs,row.value,row.options)
       : row.multiline ? `<textarea rows="3" ${attrs}>${e(row.value)}</textarea>`
       : `<input ${attrs} value="${e(row.value)}" placeholder="${e(row.placeholder ?? '')}"${row.numeric ? ' inputmode="decimal"' : ''}${row.optionalNumber ? ' data-optional-number' : ''}>`;
     return neoLine(ctx, row.key, row.label, writable ? 'edit' : 'locked', control, reason);

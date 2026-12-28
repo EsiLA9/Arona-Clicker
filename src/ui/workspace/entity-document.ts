@@ -49,7 +49,7 @@ export const documentFields: Partial<Record<DatapackListField, string>> = {
 };
 
 const picTextFields=['label','alt','role','defaultFit'] as const;
-const pictureMetadataField=(table:DatapackListField,field:string)=>table==='pics'&&[...picTextFields,'preload','tintable'].some(key=>key===field);
+const pictureMetadataField=(table:DatapackListField,field:string)=>table==='pics'&&[...picTextFields,'preload','tintable','focalPoint'].some(key=>key===field);
 const pictureMetadataText=(table:DatapackListField,field:string)=>table==='pics'&&picTextFields.some(key=>key===field);
 
 export function optionalThemeField(table: DatapackListField, field: string): boolean {
@@ -259,7 +259,15 @@ export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' |
     if (field === 'id' || field === 'resourceId' || !Object.prototype.hasOwnProperty.call(value, field)&&!optionalPictureField(table,field)&&!optionalThemeField(table,field)&&!pictureMetadataField(table,field)) throw new Error('不可编辑该字段。');
     if (entityInputConflict(row, input, field, copy)) throw new Error(field + ' 已修改，请核对文件值后重试。原输入仍保留。');
     if(pictureMetadataField(table,field)){
-      if(pictureMetadataText(table,field)){
+      if(field==='focalPoint'){
+        const text=input.text.trim();
+        if(!text)delete value[field];
+        else{
+          const parts=text.split(',').map(v=>v.trim());
+          if(parts.length!==2||parts.some(v=>!v||!Number.isFinite(Number(v))))throw new Error('画面焦点请输入两个数字，以逗号分隔。');
+          value[field]={x:Number(parts[0]),y:Number(parts[1])};
+        }
+      }else if(pictureMetadataText(table,field)){
         const text=input.text.trim();
         if(field==='role'&&text&&!['avatar','icon','background','overlay','sticker','banner'].includes(text))throw new Error('请选择有效的图片用途。');
         if(field==='defaultFit'&&text&&!['contain','cover','natural'].includes(text))throw new Error('请选择有效的显示方式。');
@@ -325,8 +333,9 @@ export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' |
   const edits: WorkingDefinitionChange[] = [...draft.inputs].map(([field, input]) => {
     const picture=optionalPictureField(table,field)||optionalThemeField(table,field)||pictureMetadataText(table,field);
     const asText = picture||typeof match.value[field] === 'string';
+    const unset=(picture||pictureMetadataField(table,field))&&value[field]===undefined;
     return { kind: 'field', table, path, id: key, pointer: match.pointer, field,
-      raw: picture&&value[field]===undefined?'':asText ? String(value[field]) : JSON.stringify(value[field]), asText, unset:picture&&value[field]===undefined, expected: { original: input.original } };
+      raw: unset?'':asText ? String(value[field]) : JSON.stringify(value[field]), asText, unset, expected: { original: input.original } };
   });
   const next = changeWorkingDefinitions(copies, record, copy.revision, edits, 'entity-values', copy);
   draft.inputs.clear();

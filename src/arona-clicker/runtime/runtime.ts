@@ -1,3 +1,4 @@
+import { builtinPictures } from '../content/builtin-pictures';
 import { WorkingStoryPreviewPreparation } from './working-story-preview-preparation';
 import { publishPreparedAdoption } from './publish-prepared-adoption';
 import { switchOwnedWorld } from './runtime-world-transition';
@@ -1753,7 +1754,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       }
       const selectionId = JSON.stringify([accepted, selected.map(record => record.id)]);
       return this.workingContentQueries.publish(generation, selectionId,
-        captured.map(row => ({ ...row, pinned: pinned.get(row.record.id) })), current, renameRecordId);
+        captured.map(row => ({ ...row, pinned: pinned.get(row.record.id) })), current, renameRecordId, builtinPictures.map(picture => picture.id));
     } catch (error) {
       if (!this.workingContentQueries.current(generation)) return { kind: 'stale', reason: '较新的编辑替换了此报告。' };
       return { kind: 'unavailable', reason: error instanceof Error ? error.message : String(error) };

@@ -7,7 +7,7 @@ import { matchesDefinitionTable, type CatalogDeclaration, type DeclarationRef } 
 import type { AuthorReference, ReferencePoint } from './reference-index';
 
 export type ContentQueryScope =
-  | { readonly kind: 'working'; readonly reportId: string; readonly selectionId: string; readonly renameRecordId?: string; readonly workVector: readonly WorkingStamp[] }
+  | { readonly kind: 'working'; readonly reportId: string; readonly selectionId: string; readonly renameRecordId?: string; readonly protectedPicIds?: readonly string[]; readonly workVector: readonly WorkingStamp[] }
   | { readonly kind: 'applied'; readonly reportId: string; readonly instanceId: string | number; readonly generation: number;
     readonly adoptionId: string | null; readonly contentRevision: number };
 

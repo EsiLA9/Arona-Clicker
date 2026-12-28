@@ -8,13 +8,13 @@ export type IdentityRequest = Readonly<{ name: string; destinationPath?: string 
 export type IdentityPreview<T> = {state: 'ready'; text: string; plan: T}
   | {state: 'blocked' | 'noop'; text: string};
 
-interface IdentityReview<T> {
+interface IdentityReview<T,Target extends {path:string}> {
   ctx: UIContext;
   trigger: HTMLElement;
-  opened: WorkingTarget;
-  reviewChange: WorkingDeclarationReview;
+  opened: Target;
+  reviewChange: WorkingDeclarationReview<Target>;
   getPanel(): HTMLElement | undefined;
-  kind: 'Story' | 'Entry';
+  kind: 'Story' | 'Entry' | 'Pic';
   mod: string;
   name: string;
   nameAttribute: string;
@@ -23,13 +23,13 @@ interface IdentityReview<T> {
   destinationAttribute?: string;
   help: string;
   prepare(request: IdentityRequest): IdentityPreview<T> | Promise<IdentityPreview<T>>;
-  commit(panel: HTMLElement, current: WorkingTarget, canWrite: () => boolean, plan: T, request: IdentityRequest): Promise<void>;
+  commit(panel: HTMLElement, current: Target, canWrite: () => boolean, plan: T, request: IdentityRequest): Promise<void>;
   onClosed?(): void;
 }
 
 /** Shared author rename window: the host retains its own declaration plan and
  * business write port. Input and preview are only local until explicit confirm. */
-export function reviewWorkingIdentityChange<T>(o: IdentityReview<T>): void {
+export function reviewWorkingIdentityChange<T,Target extends {path:string}=WorkingTarget>(o: IdentityReview<T,Target>): void {
   const e=o.ctx.escapeHtml;
   let generation=0, closed=false, busy=false;
   let ready: {request: IdentityRequest; plan:T} | undefined;

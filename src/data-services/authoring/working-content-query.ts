@@ -34,7 +34,7 @@ export class WorkingContentQueries {
 
   current(generation: number): boolean { return !this.closed && this.sequence === generation; }
 
-  async publish(generation: number, selectionId: string, plans: readonly SourcePlan[], stillCurrent: () => boolean, renameRecordId?: string): Promise<WorkingQueryOpen> {
+  async publish(generation: number, selectionId: string, plans: readonly SourcePlan[], stillCurrent: () => boolean, renameRecordId?: string, protectedPicIds?: readonly string[]): Promise<WorkingQueryOpen> {
     const current = () => this.current(generation) && stillCurrent();
     if (!current()) return { kind: 'stale', reason: '工作内容已变化。' };
     const inputs: BuildLaneInput[] = [];
@@ -83,7 +83,7 @@ export class WorkingContentQueries {
     } });
     if (run.kind === 'obsolete' || !current()) return { kind: 'stale', reason: '较新的编辑替换了此报告。' };
     if (run.kind === 'failed') return { kind: 'unavailable', reason: run.error instanceof Error ? run.error.message : String(run.error) };
-    return { kind: 'ready', query: run.value.open({ kind: 'working', reportId, selectionId, workVector, renameRecordId }, current) };
+    return { kind: 'ready', query: run.value.open({ kind: 'working', reportId, selectionId, workVector, renameRecordId, protectedPicIds }, current) };
   }
 
   close(): void {

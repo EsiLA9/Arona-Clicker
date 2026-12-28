@@ -84,6 +84,40 @@ describe('0561 working report through the runtime', () => {
     expect(result(rebuilt.effective({ table: 'stories', key: destination })).status).toBe('one');
   }));
 
+  it('renames a Pic and its typed reference in one author batch, preserving the asset source and unrelated text', () => fixture(async ({ runtime, id, working, base }) => {
+    const pic = 'scene:icon(pic):old';
+    const renamed = 'scene:icon(pic):new';
+    const src = 'data:image/svg+xml;base64,PHN2Zy8+';
+    const picPath = 'pics/icon.json';
+    const itemPath = 'items/item.json';
+    const item = { id: 'scene:item:sample', name: pic, description: '', icon: pic, type: 'material', rarity: 'common', maxStack: 99 };
+    const initial = working.writeFrom(base, [
+      { path: picPath, create: true, text: serializeArchiveJson({ pics: [{ id: pic, src }] }) },
+      { path: itemPath, create: true, text: serializeArchiveJson({ items: [item] }) },
+    ]);
+    await working.flush(initial);
+    const opened = await runtime.openWorkingContentQuery([], undefined, id);
+    if (opened.kind !== 'ready') throw new Error(opened.reason);
+    const occurrence = site(opened.query, id, { table:'pics', key:pic });
+    const plan = (newKey:string) => planContentChange(working, opened.query, {kind:'rename-pic', occurrence, newKey});
+    expect(plan('scene:avatar(pic):new').status).toBe('blocked');
+    expect(plan('other:icon(pic):new').status).toBe('blocked');
+    const accepted = plan(renamed); if (accepted.status === 'blocked') throw new Error(accepted.reasons.join('; '));
+    expect(accepted).toMatchObject({status:'ready', rewrites:[
+      {path:itemPath,pointer:'/items/0/icon'}, {path:picPath,pointer:'/pics/0/id'},
+    ]});
+    const copy = applyContentChange(working, accepted);
+    const read = (path:string) => JSON.parse(workingFileText(copy, copy.baseline.find(file => file.path === path)!));
+    expect(read(picPath)).toEqual({pics:[{id:renamed,src}]});
+    expect(read(itemPath)).toEqual({items:[{...item,icon:renamed}]});
+    expect(() => applyContentChange(working, accepted)).toThrow();
+    await working.flush(copy);
+    const fresh = await runtime.openWorkingContentQuery([], undefined, id);
+    if (fresh.kind !== 'ready') throw new Error(fresh.reason);
+    expect(result(fresh.query.effective({table:'pics',key:renamed})).status).toBe('one');
+    expect(result(fresh.query.effective({table:'pics',key:pic})).status).toBe('missing');
+  }));
+
   it('scopes a rename to its exact editing version while unselected broken copies remain untouched', () => fixture(async ({ runtime, id, library, working, store }) => {
     const originalId = 'scene@original';
     runtime.registerParsedPack({

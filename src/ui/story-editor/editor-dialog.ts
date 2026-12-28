@@ -4,7 +4,7 @@ import type { ModalManager, ModalOptions } from '../interaction/modal';
 type EditorDialogOptions = Omit<ModalOptions, 'title' | 'width' | 'dismissable'> & { title: string };
 
 /** Complex edits use an explicit close action and return focus to their launch control. */
-export function openStoryEditorDialog(modal: ModalManager, options: EditorDialogOptions, trigger?: HTMLElement): HTMLElement {
+export function openStoryEditorDialog(modal: Pick<ModalManager,'open'>, options: EditorDialogOptions, trigger?: HTMLElement): HTMLElement {
   const panel = modal.open({
     ...options,
     appearance: 'editor',

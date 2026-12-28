@@ -16,6 +16,6 @@ export interface EntityWorkbenchActions extends EntitySources {
   readonly files:AuthorFileActions;
   readonly loadingSources:boolean;
   explorer(section:EntitySection):EditorExplorerStateSnapshot;
-  captureView():()=>boolean;
+  captureView(ignoreFileSource?:boolean):()=>boolean;
   updateDocument(state:WorkbenchToolState):void;
 }

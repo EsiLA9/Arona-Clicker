@@ -704,16 +704,15 @@ html[data-editor-next-colors] .editor-workspace__documents .editor-workspace__do
 /* NEO picture documents share the shell, fields, actions and scroll host. */
 .neo-pic-document {display:grid;gap:10px;min-width:0}
 .neo-pic-actions > button {width:auto;justify-content:center}
-.neo-pic-fields input,.neo-pic-fields select {min-height:30px;max-width:100%;width:100%;border-radius:6px;box-sizing:border-box}
+.neo-pic-document > .neo-fields {margin:0}
+.neo-pic-fields {grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));}
 .neo-pic-heading {display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px 14px;border-radius:8px;background:color-mix(in srgb,var(--cyan) 8%,var(--panel));min-width:0}
 .neo-pic-heading > div {min-width:0}
 .neo-pic-heading > div > span {font-size:12px;color:var(--muted-on-panel)}
 .neo-pic-heading h2 {font-size:19px;line-height:1.4;margin:2px 0 0;color:var(--ink-on-panel);overflow-wrap:anywhere}
 .neo-pic-badge {flex:none;color:var(--cyan);background:color-mix(in srgb,var(--cyan) 9%,var(--panel));border-radius:6px;padding:4px 9px;font:600 12px/20px "Microsoft YaHei UI",sans-serif}
 .neo-pic-preview-tools {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.neo-pic-segments {display:inline-flex;gap:3px;padding:3px;background:color-mix(in srgb,var(--muted-on-panel) 8%,var(--panel));border-radius:7px}
-.neo-pic-segments button {border:0;background:transparent;color:var(--muted-on-panel);padding:4px 11px}
-.neo-pic-segments button[aria-pressed=true] {background:var(--panel);color:var(--cyan);box-shadow:0 1px 4px #132c4017}
+
 .neo-pic-action {display:inline-flex;align-items:center;gap:6px}
 .neo-pic-action svg {width:17px;height:17px;color:var(--cyan)}
 .neo-pic-stage {--pic-page:#fff;--pic-ink:var(--ink-on-panel,#294561);--pic-accent:var(--cyan,#46bcf3);position:relative;display:grid;place-items:center;min-height:230px;height:clamp(220px,33vh,400px);padding:clamp(12px,3vw,32px);border-radius:8px;border:1px solid var(--line);background:var(--pic-page);box-sizing:border-box;overflow:hidden;color:var(--pic-ink);
@@ -725,10 +724,7 @@ html[data-editor-next-colors] .editor-workspace__documents .editor-workspace__do
 .neo-pic-stage [data-pic-body] p {background:var(--pic-page);border-radius:6px;padding:7px 14px;text-align:center}
 .neo-pic-caption {display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted-on-panel)}
 .neo-pic-document > p {margin:0}
-.neo-pic-fields {grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));padding:10px 12px;border:1px solid var(--line);border-radius:8px}
-.neo-pic-field-details {grid-column:1 / -1}
-.neo-pic-field-details > summary,.neo-pic-facts > details > summary {font:500 13px/20px "Microsoft YaHei UI",sans-serif;color:var(--muted-on-panel);cursor:pointer}
-.neo-pic-field-details > .neo-fields {margin-top:8px}
+
 .neo-pic-facts {display:grid;gap:10px;font:13px/20px "Microsoft YaHei UI",sans-serif;min-width:0}
 .neo-pic-facts h3 {display:flex;align-items:center;gap:8px;font-size:14px;margin:6px 0 0}
 .neo-pic-facts h3::before {content:"";width:4px;height:15px;border-radius:2px;background:var(--cyan)}
@@ -741,5 +737,4 @@ html[data-editor-next-colors] .editor-workspace__documents .editor-workspace__do
 .neo-pic-use {padding:6px 8px;border-radius:6px;background:color-mix(in srgb,var(--cyan) 6%,var(--panel));display:grid;gap:3px;min-width:0}
 .neo-pic-use small {color:var(--muted-on-panel);font-size:12px}
 .neo-pic-use .mini-action {width:100%;text-align:left;white-space:normal;justify-content:start;overflow-wrap:anywhere}
-.neo-pic-facts details label {margin-top:8px}
-.neo-pic-facts details input {width:100%;min-width:0}
+.neo-pic-facts .neo-value {overflow-wrap:anywhere}

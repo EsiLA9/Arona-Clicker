@@ -16,7 +16,7 @@ export async function runPicWorkbenchProof({send,evaluate,wait,clickVisible,watc
   };
   const report={};
   const id='base:icon(pic):area_office';
-  const row=(record,key=id)=>evaluate(`(async()=>{const c=__ui.host.author.workingCopies.get(${q(record)});const f=c?.baseline.find(f=>f.path.startsWith('pics/')&&decodeURIComponent(f.path).includes(${q(key)}));if(!f)return null;return {revision:c.revision,value:JSON.parse(c.changes[f.path]??f.content).pics[0],assets:c.baseline.filter(f=>f.path.startsWith('images/imported/')).length}})()`);
+  const row=(record,key=id)=>evaluate(`(async()=>{const c=__ui.host.author.workingCopies.get(${q(record)});const f=c?.baseline.filter(f=>f.path.startsWith('pics/')).find(f=>{try{return JSON.parse(c.changes[f.path]??f.content).pics?.some(pic=>pic.id===${q(key)})}catch{return false}});if(!f)return null;return {revision:c.revision,value:JSON.parse(c.changes[f.path]??f.content).pics.find(pic=>pic.id===${q(key)}),path:f.path,assets:c.baseline.filter(f=>f.path.startsWith('images/imported/')).length}})()`);
   const read=()=>evaluate(`(()=>{const p=document.querySelector('[data-pic-body]');if(!p)return null;const a=p.querySelector('.neo-pic-art');return a?{tag:a.tagName,src:a.getAttribute('src'),pic:a.getAttribute('data-pic-id'),metadata:document.querySelector('[data-pic-metadata]')?.textContent,readOnly:!document.querySelector('[data-pic-replace]')}:null})()`);
   try {
     await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
@@ -34,12 +34,14 @@ export async function runPicWorkbenchProof({send,evaluate,wait,clickVisible,watc
     const color=()=>evaluate("getComputedStyle(document.querySelector('[data-pic-body] [fill*=\"--fallback-accent\"]')).fill");
     const light=await color();
     await evaluate("window.__picProofNode=document.querySelector('[data-pic-body] .neo-pic-art')");
-    await click('[data-pic-scheme-choice=dark]');
+    await click('[data-column-action="pic-preview:dark"]');
     const dark=await color();
     report.dark={light,dark,retained:await evaluate("window.__picProofNode===document.querySelector('[data-pic-body] .neo-pic-art')")};
     assert.notEqual(light,dark);assert.equal(report.dark.retained,true);
+    assert.equal(await exists('[data-editor-key="field:id"][data-neo-mode="fixed"]'),true);
+    assert.equal(await exists('[data-pic-rename]'),false);
     await shot('01-dark-preview');
-    await click('[data-pic-scheme-choice=checker]');await shot('02-preview');
+    await click('[data-column-action="pic-preview:checker"]');await shot('02-preview');
     await setFiles('[data-pic-file]');
     await wait(async()=>{const r=await row(record);return r?.revision>before.revision&&r?.value.src.startsWith('zip:images/imported/')},'replace saved to working copy');
     const replacement=await row(record);assert.equal(replacement.assets,before.assets+1);
@@ -56,6 +58,11 @@ export async function runPicWorkbenchProof({send,evaluate,wait,clickVisible,watc
       await wait(async()=>{const r=await read();return r?.readOnly&&r.pic===id&&String(r.tag).toLowerCase()==='svg'&&await evaluate("document.querySelector('[data-author-version][aria-pressed=true]')?.dataset.authorVersion==="+q(version))},'old artwork in '+version,20000);
       report[version]={...await read(),state:await evaluate("document.querySelector('[data-author-version][aria-pressed=true]')?.dataset.authorVersion")};
       assert.equal(report[version].readOnly,true);
+      assert.equal(await exists('[data-entity-field="alt"][readonly]'),true);
+      await click('[data-column-action="pic-preview:dark"]');
+      assert.equal(await evaluate("document.querySelector('[data-pic-stage]').dataset.picScheme"),'dark');
+      assert.ok(!(await evaluate("document.querySelector('[data-entity-status]')?.textContent")).includes('来源不可用'));
+      await click('[data-column-action="pic-preview:checker"]');
       await shot('04-'+version);
     }
     await click('[data-author-version=current]');
@@ -74,19 +81,36 @@ export async function runPicWorkbenchProof({send,evaluate,wait,clickVisible,watc
     await click('[data-pic-import-submit]');
     const imported='base:icon(pic):proof-lantern';
     await wait(async()=>!!await row(record,imported),'new imported Pic exists');
-    await wait(()=>evaluate("document.querySelector('[data-entity-field=id]')?.value==="+q(imported)),'new Pic opened via browser instance');
+    await wait(()=>evaluate("document.querySelector('[data-editor-key=\"field:id\"] .neo-value>span')?.textContent==="+q(imported)),'new Pic opened via browser instance');
     await wait(async()=>!!await read(),'new image decoded');
     assert.equal((await read()).tag,'IMG');report.imported=await row(record,imported);
     await wait(()=>evaluate(`(()=>{const w=__ui.host.author.workingCopies;return !w.isDirty(${q(record)})})()`),'import persisted',30000);
     const fits=()=>evaluate("(()=>{const a=document.querySelector('.neo-pic-art'),p=document.querySelector('[data-pic-body]'),r=a.getBoundingClientRect(),b=p.getBoundingClientRect();return {height:r.height,available:b.height,contains:r.y>=b.y-1&&r.bottom<=b.bottom+1&&r.width<=b.width+1,fit:getComputedStyle(a).objectFit}})()");
     report.importedGeometry=await fits();assert.ok(report.importedGeometry.contains&&report.importedGeometry.fit==='contain');
     await shot('05-imported');
+    // Rename a real referenced Pic, keep the physical asset and every known reference.
     const referenced='base:avatar(pic):hoshino';
     await wait(()=>evaluate(`__ui.editor.openAuthorDeclaration(${q(record)},'pics',${q(referenced)},undefined,true)`),'open referenced image');
     await wait(()=>exists('.neo-pic-use button'),'shared reference navigation is visible');
     report.references=await evaluate("[...document.querySelectorAll('.neo-pic-uses .neo-pic-use')].map(r=>r.innerText)");
     report.rasterGeometry=await fits();assert.ok(report.rasterGeometry.contains&&report.rasterGeometry.fit==='contain');
     await shot('06-referenced');
+    const referencedBefore=await row(record,referenced);
+    await click('[data-pic-rename]');
+    await wait(()=>exists('[data-working-pic-id]'),'shared Pic rename dialog');
+    const renamed='base:avatar(pic):proof-hoshino';
+    await evaluate("(()=>{const f=document.querySelector('[data-working-pic-id]');f.value='proof-hoshino';f.dispatchEvent(new Event('input',{bubbles:true}));})()");
+    await wait(()=>evaluate("document.querySelector('[data-working-pic-plan]')?.dataset.state==='ready'"),'reference rewrite preview');
+    report.renamePlan=await evaluate("document.querySelector('[data-working-pic-plan]').textContent");
+    await shot('07-rename-preview');
+    await click('[data-modal-action="confirm-working-pic-id"]');
+    await wait(async()=>!!await row(record,renamed),'rename accepted');
+    const renamedRow=await row(record,renamed);
+    assert.equal(renamedRow.path,referencedBefore.path);assert.equal(renamedRow.value.src,referencedBefore.value.src);
+    assert.equal(await row(record,referenced),null);
+    await wait(()=>evaluate("!document.querySelector('[data-working-pic-id]')&&document.querySelector('[data-editor-key=\\\"field:id\\\"] .neo-value>span')?.textContent==="+q(renamed)),'new identity opened');
+    await wait(()=>exists('.neo-pic-use button'),'references retained on renamed Pic');
+    report.rename={before:referencedBefore,after:renamedRow,uses:await evaluate("[...document.querySelectorAll('.neo-pic-use button')].map(e=>e.textContent)")};
     const story=await evaluate("(()=>{const b=[...document.querySelectorAll('.neo-pic-use button')].find(b=>b.textContent.includes('星野的自拍'));if(!b)return false;b.dataset.picProofStory='';return true})()");assert.equal(story,true);
     await click('[data-pic-proof-story]');
     await wait(()=>evaluate("!document.querySelector('[data-pic-stage]')&&document.querySelector('[data-current=true][data-editor-tab]')?.textContent.includes('星野的自拍')"),'reference opens corresponding Story instance');

@@ -24,6 +24,7 @@ import { optionalPictureField,optionalThemeField,documentFields, documentSeed, e
 import { openPackWorkingFile } from './pack-working-files';
 import { bindPicturePreview,renderPicturePreview,renderPicFields,renderPictureFacts,type PicturePreviewScheme } from './pic-preview';
 import { replaceWorkingPicture } from '../../data-services/datapack/working-picture';
+import { openPicIdentityDialog } from './pic-identity';
 import { picturePreviewOf,mountPicGallery,renderPicImportForm,bindPicImport } from './pic-gallery';
 import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { AuthorViewSave, authorViewSaveLabel, type AuthorViewSaveObserver, type AuthorViewSavePort, type AuthorViewSaveResult, type AuthorViewSaveState } from './author-view-save';
@@ -361,8 +362,10 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         + '</ul>' + (canRetain ? '<button class="mini-action" data-entity-retain>保留可重试的输入并采用当前文件基线</button>' : '')
         + '<button class="mini-action" data-entity-discard>放弃冲突输入</button></div>' : '';
       const picture = row.table === 'pics';
-      const form = picture ? renderPicFields(ctx,row,editable,readOnly?undefined:draft.inputs) : renderEntityFields(ctx, row, editable, readOnly ? undefined : draft.inputs);
-      const picMarkup = picture?renderPicturePreview(ctx,row,pictureSchemes.get(draft)??'checker',editable):'';
+      const reason=readOnly?'正在查阅历史版本。切回当前编辑后可修改。'
+        :query.getPackRecord?.(identity.record)?.editingMode!=='editing'?'此数据包只读，可创建编辑副本进行修改。':'当前作者文件尚未就绪。';
+      const form = picture ? renderPicFields(ctx,row,editable,readOnly?undefined:draft.inputs,reason) : renderEntityFields(ctx, row, editable, readOnly ? undefined : draft.inputs);
+      const picMarkup = picture?renderPicturePreview(ctx,row,pictureSchemes.get(draft)??'checker',editable,reason):'';
       const persistenceConflict = !readOnly && copies?.authorSaveState(identity.record) === 'conflict';
       const index = readOnly && !picture ? undefined : ctrl.index();
       const resolved = index?.resolve({recordId: row.record, table: row.table, key: row.key});
@@ -420,7 +423,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         title:slot === 'center' ? (picture?'素材预览':(entityRoute(row.table)?.label ?? row.table) + ' · ' + row.label) : picture?'图片与引用':'来源与详情',
         content:slot === 'right' ? details : `${writable()?(picture?'<div class="editor-author-actions neo-pic-actions">':'')+'<button class="mini-action" data-entity-save'
           + (persistenceConflict ? ' disabled' : '') + '>'+saveTitle+'</button><button class="mini-action" data-entity-file>打开源文件</button>'+(picture?'</div>':''):''}
-          <p role="status" data-entity-status>${e(readOnly ? row.source : available() ? displayStatus : '来源已停用，保留原内容。')}</p>
+          <p role="status" data-entity-status>${e(picture?(readOnly?'':displayStatus):readOnly ? row.source : available() ? displayStatus : '来源已停用，保留原内容。')}</p>
           ${persistenceConflict ? '<details><summary>处理保存冲突</summary>'+authorConflictControls+'</details>' : ''}
           ${conflictMarkup}${picMarkup}${form}`,
         bind(root, signal) {
@@ -436,7 +439,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             },{signal});
             return;
           }
-          const previewBinding=picture?bindPicturePreview(root,signal,ctrl,row,declaration?.mode??'current',declaration?.source,draft,scheme=>pictureSchemes.set(draft,scheme)):undefined;
+          const previewBinding=picture?bindPicturePreview(ctx,root,signal,ctrl,row,declaration?.mode??'current',declaration?.source,draft,scheme=>pictureSchemes.set(draft,scheme)):undefined;
           if (!readOnly) observe(signal);
           const preview = (input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement) => {
             if (signal.aborted || !readOnly && !(fileView?.canWrite() ?? true)) return;
@@ -526,16 +529,23 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           },{signal});
           root.addEventListener('click',async event => {
             const runtime = ctrl.runtime;
-            if (!(event.target instanceof Element) || !runtime || !(fileView?.canWrite() ?? true)) return;
-            if (!writable()) return status('来源不可用。');
-            const latest = resolveEntityDocument(ctrl, identity);
-            if (!latest?.path) return status('来源不可用。');
-            if (event.target.closest('[data-entity-file]')) return openPackWorkingFile(ctrl.files,runtime,identity.record,latest.path,writable);
-            const retain = event.target.closest('[data-entity-retain]');
-            const discard = event.target.closest('[data-entity-discard]');
+            const command=event.target instanceof Element?event.target.closest<HTMLElement>('[data-entity-save],[data-entity-file],[data-entity-retain],[data-entity-discard],[data-pic-rename]'):null;
+            if(!command||!runtime)return; // Preview, field selection and browsing are not author writes.
+            if(!writable())return status('此声明目前不能修改，请检查编辑包和当前版本。');
+            const latest=resolveEntityDocument(ctrl,identity);
+            if(!latest?.path)return status('找不到当前声明文件，请重新选择该实体。');
+            if(command.matches('[data-pic-rename]')){
+              if(!picture||!copy||!owner)return;
+              if(draft.inputs.size)return status('请先保存当前图片属性，再更改 ID。');
+              const active=ctrl.captureView();
+              return openPicIdentityDialog(ctx,ctrl,latest,copy,command,()=>active()&&!draft.inputs.size&&writable(),next=>{owner.accepted=next;});
+            }
+            if (command.matches('[data-entity-file]')) return openPackWorkingFile(ctrl.files,runtime,identity.record,latest.path,writable);
+            const retain = command.matches('[data-entity-retain]');
+            const discard = command.matches('[data-entity-discard]');
             if (retain || discard) {
               const currentCopy = runtime.workingCopies.get(identity.record);
-              if (!currentCopy) return status('来源不可用。');
+              if (!currentCopy) return status('当前工作副本已关闭，未修改内容。');
               draft.editEpoch++;
               for (const [field, input] of draft.inputs) {
                 if (!entityInputConflict(latest, input, field, currentCopy)) continue;
@@ -546,7 +556,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
               ctrl.updateDocument(state);
               return;
             }
-            if (!event.target.closest('[data-entity-save]') || copies?.authorSaveState(identity.record) === 'conflict') return;
+            if (!command.matches('[data-entity-save]') || copies?.authorSaveState(identity.record) === 'conflict') return;
             const editEpoch = draft.editEpoch;
             const activeView = ctrl.captureView();
             const owned = () => activeView() && (fileView?.canWrite() ?? true) && draft.editEpoch === editEpoch;

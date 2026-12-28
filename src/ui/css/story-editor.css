@@ -321,7 +321,8 @@
 .condition-tree-error { flex: 1; align-self: center; margin: 0; }
 .story-editor-column input,
 .story-editor-column select,
-.story-editor-column textarea {
+.story-editor-column textarea,
+.neo-fields :is(input,select,textarea) {
   width: 100%;
   min-width: 0;
   border: 1px solid var(--line);
@@ -723,7 +724,7 @@ button.story-editor-scene-card:focus-visible { outline: 2px solid var(--cyan); o
 .neo-fields .line { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .neo-fields .line > :is(input, textarea, select, .neo-value) { flex: 1; min-width: 0; }
 .neo-fields .line button { flex: none; min-height: 32px; border-radius: 6px; }
-.neo-value { box-sizing: border-box; min-height: 32px; padding: 5px 8px; font-size: 13px; line-height: 20px; color: var(--ink-on-panel); border: 1px solid var(--line); border-radius: 6px; user-select: text; }
+.neo-value { overflow-wrap:anywhere;box-sizing: border-box; min-height: 32px; padding: 5px 8px; font-size: 13px; line-height: 20px; color: var(--ink-on-panel); border: 1px solid var(--line); border-radius: 6px; user-select: text; }
 .neo-fields [data-neo-mode="locked"] .line > * { background: color-mix(in srgb, var(--muted-on-panel) 10%, var(--panel)) !important; color: var(--ink-on-panel); opacity: 1; cursor: text; }
 .neo-fields [data-neo-mode="locked"] select:disabled { cursor: default; }
 .neo-fields [data-neo-mode="reference"] .neo-value { padding: 0; min-height: 20px; border: 0; }
