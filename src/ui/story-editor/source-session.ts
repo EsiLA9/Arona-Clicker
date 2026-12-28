@@ -153,11 +153,13 @@ export class StorySourceSession {
         ?? storyPackCatalog(this.packQuery.getPackRecord?.(copy.recordId)?.datapack
           ? [this.packQuery.getPackRecord(copy.recordId)!.datapack] : []);
       const images=this.workingImages.get(copy)??(copy.baseline.some(file=>isPackImagePath(file.path))?undefined:[]);
-      if (!project||!images) {
-        this.requestProject(copy,source.packRecordId,revision);
+      if (!project||!images) this.requestProject(copy,source.packRecordId,revision);
+      if (!project) {
         return { sourceRegistry: fallbackCatalog(), sourcePics: new PicService(new Map(), new ImageStore()),
           sourceWarning: '正在读取当前工作文件。' };
       }
+      // Image decoding must never hide already indexed Story/Entry declarations
+      // or prevent an existing logical browse tab from binding its current source.
       // Keep the working root authoritative, including deletions. Only the runtime's
       // resolved dependency closure can supply external speakers and their assets.
       const resolved = source.dependencies.length ? this.packQuery.getStoryPackSources?.(source, view) : undefined;
@@ -173,11 +175,11 @@ export class StorySourceSession {
       const sourceRegistry = scoped;
       this.lastGoodWorkingStoryCatalog.set(copy.recordId, sourceRegistry);
       const sourcePics = new PicService(sourceRegistry.pics, new ImageStore());
-      sourcePics.register(source.modName,images);
+      sourcePics.register(source.modName,images??[]);
       for (const pack of resolved?.images ?? []) {
         if (pack.manifest.modName !== source.modName) sourcePics.register(pack.manifest.modName, pack.images);
       }
-      return { sourceRegistry, sourcePics, sourceWarning: resolved?.issues.join('；') || undefined };
+      return { sourceRegistry, sourcePics, sourceWarning: [!images?'正在读取图片资源。':undefined,...(resolved?.issues??[])].filter(Boolean).join('；') || undefined };
     }
     const resolved = this.packQuery.getStoryPackSources?.(source, view);
     const sourceRegistry = storyPackCatalog(resolved?.datapacks ?? []);

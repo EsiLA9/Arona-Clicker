@@ -8,7 +8,7 @@ import type { EntitySection } from './entity-routes';
 
 /** Data resolution cannot navigate or edit. Facts are re-read when the pack or working copy changes. */
 export interface EntitySources {
-  readonly packs:Partial<Pick<PackCatalogReadModel,'getPackRecord'|'getRunningPackRevision'|'getRunningPackSources'|'isPackInteractionBlocked'>>;
+  readonly packs:Partial<Pick<PackCatalogReadModel,'getPackRecord'|'getPackCatalog'|'getRunningPackRevision'|'getRunningPackSources'|'isPackInteractionBlocked'>>;
   readonly runtime:WorkbenchContentRuntime|undefined;
   index():AuthoringProjectIndex|undefined;
 }

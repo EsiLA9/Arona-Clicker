@@ -133,15 +133,19 @@ it('includes dependency speakers but never resurrects deleted working NPCs from 
 });
 
 it('resolves the actual working root binary asset rather than the old running asset',async()=>{
-  const path='images/test.svg',pic='base:icon(pic):test';
+  const path='images/test.svg',pic='base:icon(pic):test',storyId='base:story:picture_pending';
   const initial={...copy('first-project'),baseline:[
-    {path:'datapack.json',content:JSON.stringify({formatVersion:2,modName:'base',name:'Working',version:'1',definitions:['pics.json'],dependencies:[]})},
+    {path:'datapack.json',content:JSON.stringify({formatVersion:2,modName:'base',name:'Working',version:'1',definitions:['pics.json','story.json'],dependencies:[]})},
     {path:'pics.json',content:JSON.stringify({pics:[{id:pic,src:'zip:'+path}]})},
+    {path:'story.json',content:JSON.stringify({stories:[{id:storyId,name:'Picture pending',startContext:{type:'area',areaId:'base:area:test'},nodes:[{id:'first',type:'talklet',content:{kind:'narration',text:'Example'}}]}]})},
     {path,content:new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>')},
   ]};
   const f=sourceFixture(undefined,initial);
   try{
-    f.session.readScopedSource(source,'effective');
+    // The workbench already parsed declarations; asset bytes have not been read by Story.
+    await working.readWorkingProject(initial);
+    const before=f.session.readScopedSource(source,'effective')!;
+    expect(before.sourceRegistry.stories.has(storyId)).toBe(true);
     await vi.waitFor(()=>expect(f.refresh).toHaveBeenCalled());
     expect(f.session.readScopedSource(source,'effective')!.sourcePics.urlOf(pic)).toMatch(/^data:image\/svg\+xml;base64,/);
   }finally{f.session.releaseSession();}

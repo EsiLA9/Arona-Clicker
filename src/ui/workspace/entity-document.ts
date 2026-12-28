@@ -8,7 +8,8 @@ import { isPicRef,isDirectUrl,safePictureUrl } from '../../data-services/contrac
 import type { ItemDef } from '../../data-services/contracts/item';
 import { changeWorkingDefinitions, workingDefinitionFiles, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import type { EntitySources } from './entity-sources';
-import type { BrowseInstancePresentation, BrowseInstanceSeed } from './browse-instance-manager';
+import type { BrowseInstancePresentation, BrowseInstanceSeed, BrowsePackHint } from './browse-instance-manager';
+import { browsePackHint,withBrowsePackHint } from './runtime-pack-source';
 import type { WorkbenchToolState } from './editor-browse-instances';
 
 export const documentFields: Partial<Record<DatapackListField, string>> = {
@@ -62,6 +63,7 @@ export function optionalPictureField(table:DatapackListField,field:string):boole
 
 export interface EntityRow {
   record: string;
+  packHint?: BrowsePackHint;
   source: string;
   table: DatapackListField;
   key: string;
@@ -78,6 +80,7 @@ export function entityRows(ctrl: EntitySources, tables: DatapackListField[]) {
   const query = ctrl.packs;
   const index = ctrl.index();
   const rows: EntityRow[] = [];
+  const known=new Map(query.getPackCatalog?.().entries.map(pack=>[pack.packRecordId??pack.id,pack.contentDigest]));
   for (const pack of query.getRunningPackSources?.() ?? []) {
     const record = pack.packRecordId;
     let info = sourceRecords.get(pack);
@@ -86,11 +89,12 @@ export function entityRows(ctrl: EntitySources, tables: DatapackListField[]) {
       if (info) sourceRecords.set(pack, info);
     }
     const source = pack.name + ' · ' + pack.version + ' · ' + record;
+    const packHint={recordId:record,modName:pack.modName,version:pack.version,digest:known.get(record)};
     if (info?.editingMode === 'editing') {
       for (const { declaration: d, revision } of index?.declarationsForRecord(record) ?? []) {
         const table = d.record.table as DatapackListField;
         if (!tables.includes(table) || !d.key) continue;
-        rows.push({record, revision, source, table, key: d.key, label: d.name || d.key, path: d.record.source.path,
+        rows.push({record, packHint, revision, source, table, key: d.key, label: d.name || d.key, path: d.record.source.path,
           value: d.record.value as Record<string, unknown>});
       }
     } else if (info) for (const table of tables) {
@@ -99,7 +103,7 @@ export function entityRows(ctrl: EntitySources, tables: DatapackListField[]) {
       for (const item of values) {
         const value = item as unknown as Record<string, unknown>;
         const key = String(value.id ?? value.resourceId);
-        rows.push({record, source, table, key, value, label: String(value.displayName ?? value.name ?? value.title ?? value.label ?? key)});
+        rows.push({record, packHint, source, table, key, value, label: String(value.displayName ?? value.name ?? value.title ?? value.label ?? key)});
       }
     }
   }
@@ -129,20 +133,20 @@ export interface EntityDraft {
   selected?: string;
 }
 
-function seed(identity: EntityDocumentIdentity, title: string, status?: string): BrowseInstanceSeed<WorkbenchToolState> {
+function seed(identity: EntityDocumentIdentity, title: string, status?: string, packHint?: BrowsePackHint): BrowseInstanceSeed<WorkbenchToolState> {
   const reuseKey = declarationAddress(identity.record, identity.table, identity.key);
   const draft: EntityDraft = { identity: { ...identity }, inputs: new Map(), message: '', editEpoch: 0 };
-  return { providerKey: 'entity-document', kind: 'tool', reuseKey, resourceKey: reuseKey,
-    state: { tool: draft }, presentation: { title, status } };
+  return withBrowsePackHint({ providerKey: 'entity-document', kind: 'tool', reuseKey, resourceKey: reuseKey,
+    state: { tool: draft }, presentation: { title, status } },packHint,identity.table,identity.key);
 }
 
-export function documentSeed(row: EntityDocumentIdentity & { readonly label: string; readonly source: string }): BrowseInstanceSeed<WorkbenchToolState> {
-  return seed({ record: row.record, table: row.table, key: row.key }, row.label, row.source);
+export function documentSeed(row: EntityDocumentIdentity & { readonly label: string; readonly source: string; readonly packHint?: BrowsePackHint }): BrowseInstanceSeed<WorkbenchToolState> {
+  return seed({ record: row.record, table: row.table, key: row.key }, row.label, row.source,row.packHint);
 }
 
-export function duplicateEntitySeed(state: WorkbenchToolState, presentation?: BrowseInstancePresentation): BrowseInstanceSeed<WorkbenchToolState> {
+export function duplicateEntitySeed(state: WorkbenchToolState, presentation?: BrowseInstancePresentation, packHint?:BrowsePackHint): BrowseInstanceSeed<WorkbenchToolState> {
   const draft = state.tool as EntityDraft;
-  const duplicate = seed(draft.identity, presentation?.title ?? draft.identity.key, presentation?.status);
+  const duplicate = seed(draft.identity, presentation?.title ?? draft.identity.key, presentation?.status,packHint);
   return presentation ? { ...duplicate, presentation: { ...presentation } } : duplicate;
 }
 
@@ -154,6 +158,7 @@ export function resolveEntityDocument(ctrl: EntitySources, identity: EntityDocum
   const info = query.getPackRecord?.(record);
   if (!info) return;
   const source = pack.name + ' · ' + pack.version + ' · ' + record;
+  const packHint=browsePackHint(query,record);
   if (info.editingMode === 'editing') {
     const copy = ctrl.runtime?.workingCopies.get(record);
     if (!copy) return;
@@ -164,14 +169,14 @@ export function resolveEntityDocument(ctrl: EntitySources, identity: EntityDocum
     if (result?.kind === 'ambiguous' && result.rows.some(row => row.revision === copy.revision)) return;
     if (result?.kind === 'unique' && result.row.revision === copy.revision) {
       const { declaration } = result.row;
-      return { ...identity, source, revision: copy.revision, path: declaration.record.source.path,
+      return { ...identity, packHint, source, revision: copy.revision, path: declaration.record.source.path,
         label: declaration.name || key, value: declaration.record.value as Record<string, unknown> };
     }
     try {
       const rows = locateWorkingEntity(copy, table, key);
       if (rows.length !== 1) return;
       const { path, value } = rows[0];
-      return { ...identity, source, revision: copy.revision, path,
+      return { ...identity, packHint, source, revision: copy.revision, path,
         label: String(value.displayName ?? value.name ?? value.title ?? value.label ?? key), value };
     } catch { return; }
   }
@@ -180,7 +185,7 @@ export function resolveEntityDocument(ctrl: EntitySources, identity: EntityDocum
   const matches = definitions.filter(value => String('id' in value ? value.id : 'resourceId' in value ? value.resourceId : undefined) === key);
   if (matches.length !== 1) return;
   const value = matches[0] as unknown as Record<string, unknown>;
-  return { ...identity, source, label: String(value.displayName ?? value.name ?? value.title ?? value.label ?? key), value };
+  return { ...identity, packHint, source, label: String(value.displayName ?? value.name ?? value.title ?? value.label ?? key), value };
 }
 
 /** Freeze the binding that actually supplied the rendered field, not a later project read. */

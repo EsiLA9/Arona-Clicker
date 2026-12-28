@@ -9,6 +9,7 @@ import {createEditorWorkspaceColumn} from './editor-workspace-frame';
 import {entityRoute} from './entity-routes';
 import type {documentSeed} from './entity-document';
 import { openPackWorkingFile } from './pack-working-files';
+import { browsePackHint,currentBrowsePack,noteBrowseSource,withBrowsePackHint,rememberedBrowsePack } from './runtime-pack-source';
 
 interface SettingDraft {id:string;key:Setting;path:string;original:unknown;text:string;savedText?:string;message:string;receipt?:symbol}
 const settingField = (ctx: UIContext, key: Setting, text: string, readOnly = false) =>
@@ -26,8 +27,8 @@ export function settingDocumentSeed(ctrl:EntityWorkbenchActions, id:string, key:
   try {
     const {value,path}=readSetting(copy,key);
     const tool:SettingDraft={id,key,path,original:value,text:JSON.stringify(value ?? {},null,2),message:''};
-    return { kind:'tool' as const, providerKey:'entity-settings',reuseKey:JSON.stringify([id,key]),state:{tool},
-      presentation:{title:entityRoute(key)!.label} };
+    return withBrowsePackHint({ kind:'tool' as const, providerKey:'entity-settings',reuseKey:JSON.stringify([id,key]),state:{tool},
+      presentation:{title:entityRoute(key)!.label} },browsePackHint(ctrl.packs,id),key,key);
   } catch (error) { ctrl.files.toast(String(error),'error'); }
 }
 
@@ -60,10 +61,13 @@ export function settingsTool(host:()=>EntityWorkbenchActions):WorkbenchToolProvi
   return {id:'entity-settings',documentOnly:true,name:'包级设置',icon:'',create(){throw new Error('请选择来源包。');},
     describeRecord(instance) {
       const { id, key } = (instance.state as { tool: SettingDraft }).tool;
-      return [id, key];
+      return [id,key,instance.packHint?.modName??'',instance.packHint?.version??'',instance.packHint?.digest??''];
     },
-    restoreRecord([id, key]) {
-      if (id && Object.prototype.hasOwnProperty.call(configPaths, key)) return settingDocumentSeed(host(), id, key as Setting);
+    restoreRecord([id,key,mod,version,digest]) {
+      if(!id||!Object.prototype.hasOwnProperty.call(configPaths,key))return;
+      const ctrl=host(),current=currentBrowsePack(ctrl.packs,id,mod);
+      const seed=settingDocumentSeed(ctrl,current?.recordId??id,key as Setting);
+      return seed&&noteBrowseSource(seed,rememberedBrowsePack(ctrl.packs,id,mod,version,digest));
     },
     hasPendingInput(state) {
       const draft = state.tool as SettingDraft;

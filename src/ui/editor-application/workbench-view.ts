@@ -161,7 +161,7 @@ export class EditorWorkbenchView {
             return leaving;
           };
           const opened=seed.target?.view==='blank'?this.port.browseInstances.openBlank(seed,prepare)
-            :this.port.browseInstances.openTarget(seed,prepare);
+            :this.port.workbench.openContentTarget(seed,prepare);
           if(!opened.ok)throw new Error(opened.message);
         });
         if(ok){

@@ -20,7 +20,7 @@ import { patchEditorDOM } from "../workspace/editor-dom";
 import { refreshEditorExplorerColumn, type EditorExplorerDescription, type EditorExplorerProvider } from "../workspace/editor-explorer-column";
 import type { AuthorFileView } from "../workspace/author-file-versions";
 import { DatapackExplorer } from "../workspace/datapack-explorer";
-import { runtimePackAvailable, runtimePackId, runtimeWorldPack } from "../workspace/runtime-pack-source";
+import { runtimePackAvailable, runtimePackId, runtimeWorldPack,browsePackHint,withBrowsePackHint } from "../workspace/runtime-pack-source";
 import { declarationAddress } from "../../data-services/authoring/definition-catalog";
 import { editorRecoveryNodes } from "../workspace/editor-recovery-tree";
 import { type StoryBrowseInstanceState } from "../story-editor/workspace-session";
@@ -138,7 +138,7 @@ export class EditorApplication {
   readonly authorMarkdownRegistration:ReturnType<EditorApplication['installAuthorMarkdown']>;
   constructor(private readonly platform:EditorApplicationPlatform){
     try {
-    registerWorkbenchDocuments({workbench:this.workbench,storyEditor:this.storyEditor,runtime:()=>this.platform.workbenchContentRuntime,
+    registerWorkbenchDocuments({workbench:this.workbench,storyEditor:this.storyEditor,runtime:()=>this.platform.workbenchContentRuntime,packs:()=>this.platform.host.packs,
       enterEditorRoute:kind=>this.platform.enterEditorRoute(kind,true,true),closeEditorWorkspace:()=>this.platform.closeEditorWorkspace(),
       closeEditorBrowseInstance:id=>{this.editorNavigation.closeEditorBrowseInstance(id);}}, {
       openStoryResource: (...args) => this.openStoryResource(...args),
@@ -561,7 +561,7 @@ export class EditorApplication {
         return ready;
       };
       const opened = duplicate ? this.browseInstances.createPrepared(() => ({ ok: true, value: seed }), true, prepare)
-        : this.browseInstances.openTarget(seed, prepare, options.refreshOnReuse
+        : this.workbench.openContentTarget(seed, prepare, options.refreshOnReuse
           ? (_current, requestedSeed) => ({ ok: true, value: requestedSeed }) : undefined);
       if (!opened.ok) throw new Error(opened.message);
       if (options.advanced) editorLayout.setMode('advanced');
@@ -654,7 +654,7 @@ export class EditorApplication {
     if (!this.workbench.isOpen || this.platform.packInteractionBlocked()) return false;
     return this.editorNavigation.transitionWorkbench((_rollback, prepareLeave) => {
       const opened = duplicate ? this.browseInstances.createPrepared(() => ({ ok: true, value: seed }), true, prepareLeave)
-        : this.browseInstances.openTarget(seed, prepareLeave);
+        : this.workbench.openContentTarget(seed, prepareLeave);
       if (!opened.ok) throw new Error(opened.message);
     });
   }
@@ -662,7 +662,7 @@ export class EditorApplication {
   private duplicateEntityDocument(): boolean {
     const active = this.browseInstances.active;
     if (active?.kind !== 'tool' || active.providerKey !== 'entity-document' || !('tool' in active.state)) return false;
-    const seed = duplicateEntitySeed(active.state, active.presentation);
+    const seed = duplicateEntitySeed(active.state, active.presentation,active.packHint);
     return this.editorNavigation.transitionWorkbench((_rollback, prepareLeave) => {
       const opened = this.browseInstances.createPrepared(() => ({ ok: true, value: seed }), true, prepareLeave);
       if (!opened.ok) throw new Error(opened.message);
@@ -851,10 +851,11 @@ export class EditorApplication {
     if (!target) return;
     const query = this.platform.host.packs;
     const digest = packId ? query.getPackCatalog?.().entries.find(pack => (pack.packRecordId ?? pack.id) === packId)?.contentDigest : undefined;
-    return prepareWorldBrowseSeed(catalog, target, packId, {
+    const seed=prepareWorldBrowseSeed(catalog, target, packId, {
       digest, runtimeRevision: source ? undefined : query.getRunningPackRevision?.(),
       workingRevision: source ? this.platform.workbenchContentRuntime?.workingCopies.get(packId!)?.revision : undefined,
     });
+    return seed&&withBrowsePackHint(seed,browsePackHint(query,packId),ref.kind,ref.id);
   }
 
   private duplicateWorldResource(): boolean {

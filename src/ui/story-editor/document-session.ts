@@ -12,7 +12,7 @@ import { storyDraftContains } from './recovery-tree';
 
 import type { AuthorFileVersionTarget, AuthorFileView } from '../workspace/author-file-versions';
 
-import { runtimePackAvailable, runtimePackId } from '../workspace/runtime-pack-source';
+import { runtimePackAvailable, runtimePackId,browseContentKey,browsePackHint } from '../workspace/runtime-pack-source';
 
 import { storyEntryType, type StoryEntryDef } from '../../data-services/contracts/story-entry';
 import { emptyStoryAuthoring } from '../../data-services/authoring/story-authoring';
@@ -709,11 +709,15 @@ export class StoryDocumentSession {
     const authoring = (this.state.prototypeDocument ?? currentAuthoringDraft(this.state))?.authoring;
     const entry = target.kind === 'entry' ? authoring?.activeStories.find(row => row.id === target.id)
       ?? authoring?.passiveStories.find(row => row.id === target.id) ?? this.registry.storyEntries.get(target.id) : undefined;
-    const presentation = storyBrowseInstancePresentation(name, target, storyEntryType(entry));
+    const entryType=storyEntryType(entry);
+    const hint=source.startsWith('draft:')||draft&&(draft.dirty||draft.persisted)?undefined:browsePackHint(this.packQuery,packId);
+    if(hint) identity.reuseKey=browseContentKey(hint.modName,target.kind==='story'?'stories':target.table??(entryType==='active'?'activeStories':entryType==='passive'?'passiveStories':'entry'),target.id);
+    const presentation = {...storyBrowseInstancePresentation(name, target, entryType),...((current?.sourceNotice)?{status:current.sourceNotice}:{})};
     if (current?.resourceKey === identity.resourceKey && current.reuseKey === identity.reuseKey
+      && current.packHint?.recordId===hint?.recordId&&current.packHint?.digest===hint?.digest
       && current.presentation.title === name && current.presentation.kind === target.kind && current.presentation.icon === presentation.icon) return;
     const updated = this.port.browseInstances.update(instance.id, {
-      ...identity,
+      ...identity,packHint:hint,
       ...(current?.target?.view === 'blank' ? { target: undefined } : {}),
       presentation,
     });
@@ -785,7 +789,7 @@ export class StoryDocumentSession {
         next.state.unavailable = !state.target;
         if (next.state.unavailable) {
           if (!allowUnavailable) throw new Error('The requested Story resource is unavailable.');
-          state.notice = '此实例的内容或来源不可用。载入原资料后可再次选择该实例。';
+          state.notice = next.packHint ? '当前数据包中没有找到这项内容，或声明尚不可用。' : '此实例的内容或来源不可用。载入原资料后可再次选择该实例。';
         } else {
           state.visits = captureStoryInstanceState(snapshot).visits;
           state.visitIndex = snapshot.visitIndex;

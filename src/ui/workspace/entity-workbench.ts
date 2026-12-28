@@ -4,6 +4,7 @@ import { contentIdForDeclaration } from '../../data-services/authoring/content-i
 import { projectRecord } from '../../data-services/datapack/project-source';
 import { authorConflictControls, bindAuthorConflictControls } from './author-save-conflicts';
 import { declarationAddress } from '../../data-services/authoring/definition-catalog';
+import { browsePackHint,currentBrowsePack,noteBrowseSource,rememberedBrowsePack } from './runtime-pack-source';
 import type { EditorExplorerNode } from './editor-explorer-nodes';
 import { singleTree } from './single-tree';
 import { unfilteredExplorerState } from './editor-explorer-service';
@@ -127,7 +128,7 @@ export function entityPane(ctrl: EntityWorkbenchActions, ctx: UIContext, section
           clearCreationFeedback(form,notice);
           try {
             const next=createWorkingDefinitionFile(copies,copy,'themes',{id:key,theme:{}});
-            open(documentSeed({record,source:record,key,label:key,table:'themes'}));
+            open(documentSeed({record,source:record,key,label:key,table:'themes',packHint:browsePackHint(query,record)}));
             void copies.flush(next).catch(error=>ctrl.files.toast(e(String(error)),'error'));
           } catch(error) {showCreationFeedback(form,notice,error);}
           return;
@@ -148,7 +149,7 @@ export function entityPane(ctrl: EntityWorkbenchActions, ctx: UIContext, section
           const value = {id:key,name,description,type:'material',rarity:'common',maxStack:99,useEffects:[]};
           try {
             const next = createWorkingDefinitionFile(copies,copy,'items',value);
-            open(documentSeed({record,source:record,key,label:name,table:'items'}));
+            open(documentSeed({record,source:record,key,label:name,table:'items',packHint:browsePackHint(query,record)}));
             void copies.flush(next).catch(error => ctrl.files.toast(e(String(error)),'error'));
           } catch (error) { showCreationFeedback(form, notice, error); }
           return;
@@ -240,12 +241,15 @@ export function entityTool(host: Host): WorkbenchToolProvider {
     },
     describeRecord(instance) {
       const { record, table, key } = (instance.state as { tool: EntityDraft }).tool.identity;
-      return [record, table, key];
+      return [record, table, key,instance.packHint?.modName??'',instance.packHint?.version??'',instance.packHint?.digest??''];
     },
-    restoreRecord([record, table, key]) {
+    restoreRecord([record, table, key, mod, version,digest]) {
       if (!record || !key || !Object.prototype.hasOwnProperty.call(documentFields, table)) return;
-      const row = resolveEntityDocument(host(), { record, table: table as EntityDraft['identity']['table'], key });
-      return row && documentSeed(row);
+      const ctrl=host();
+      const current=currentBrowsePack(ctrl.packs,record,mod);
+      const row = resolveEntityDocument(ctrl, { record:current?.recordId??record, table: table as EntityDraft['identity']['table'], key });
+      if(!row)return;
+      return noteBrowseSource(documentSeed(row),rememberedBrowsePack(ctrl.packs,record,mod,version,digest));
     },
     create() { throw new Error('请从浏览树选择实体。'); },
     fileVersions(_ctx, state) {

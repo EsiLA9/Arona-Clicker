@@ -48,7 +48,7 @@ import { editorRecoveryNodes, type EditorRecoveryItem } from '../workspace/edito
 import { openPackWorkingFile } from '../workspace/pack-working-files';
 import type { AuthorFileVersionTarget, AuthorFileView } from '../workspace/author-file-versions';
 
-import { runtimePackAvailable, runtimePackId } from '../workspace/runtime-pack-source';
+import { runtimePackAvailable, runtimePackId,browsePackHint,withBrowsePackHint,browseSourceChanged } from '../workspace/runtime-pack-source';
 
 import { storyEntryType, type StoryEntryDef } from '../../data-services/contracts/story-entry';
 import { emptyStoryAuthoring, STORY_AUTHORING_TABLES } from '../../data-services/authoring/story-authoring';
@@ -901,8 +901,9 @@ export class StoryEditorController {
     }
     if (target.kind === 'story') return registry.stories.has(target.id)
       || projection.drafts.some(draft => !draft.entryOnly && draft.document.id === target.id);
-    return storyEntries({ drafts: projection.drafts }, registry.storyEntries).has(target.id)
-      || projection.drafts.some(draft => draft.entryOnly === target.id);
+    const entry=storyEntries({drafts:projection.drafts},registry.storyEntries).get(target.id);
+    if(target.table)return Boolean(entry&&storyEntryType(entry)===(target.table==='activeStories'?'active':'passive'));
+    return Boolean(entry)||projection.drafts.some(draft=>draft.entryOnly===target.id);
   }
   openFromExplorer(target: StoryEditorTarget, source = storyExplorerSourceValue(this.explorerState.source)): boolean {
     const normalizedSource = parseStoryExplorerSource(source);
@@ -1037,13 +1038,16 @@ export class StoryEditorController {
       : target.id;
     const matchedDraft = recovery ?? draft;
     // The tree resolves the clicked resource scope; instance reuse resolves the actual document scope.
-    return createStoryTargetBrowseSeed(this.state, documentSource, target, {
+    const entryType=target.kind==='entry'?storyEntryType(storyEntries(projection,registry.storyEntries).get(target.id)):undefined;
+    const detached= documentSource.startsWith('draft:') || Boolean(matchedDraft&&(matchedDraft.dirty||matchedDraft.persisted));
+    const seed=createStoryTargetBrowseSeed(this.state, documentSource, target, {
       resourceKey: storyBrowseIdentity(target, source, resourcePackId).resourceKey,
       reuseKey: matchedDraft && (matchedDraft.dirty || matchedDraft.persisted)
         ? storyBrowseIdentity(target, `draft:${matchedDraft.draftId}`).reuseKey
         : storyBrowseIdentity(target, documentSource, documentPackId).reuseKey,
-    }, { name, packId: documentPackId, draftId: recovery?.draftId ?? matchedDraft?.draftId,
-      entryType: target.kind === 'entry' ? storyEntryType(storyEntries(projection, registry.storyEntries).get(target.id)) : undefined });
+    }, { name, packId: documentPackId, draftId: recovery?.draftId ?? matchedDraft?.draftId,entryType });
+    const table=target.kind==='story'?'stories':target.table??(entryType==='active'?'activeStories':entryType==='passive'?'passiveStories':'entry');
+    return withBrowsePackHint(seed,detached?undefined:browsePackHint(this.documentSession.packQuery,documentPackId),table,target.id);
   }
   prepareManagedBrowseActivation(instance: import('../workspace/browse-instance-manager').BrowseInstance<EditorBrowseInstanceState>,allowUnavailable = true):(() => void) | undefined{return this.documentSession.prepareManagedBrowseActivation(instance,allowUnavailable);}
   isOpen(): boolean {
@@ -1212,7 +1216,7 @@ export class StoryEditorController {
     if (sameSource && !this.documentSession.hasTarget(target) && !(target.kind === 'entry' && target.table)) return;
     if (!sameSource && source.startsWith('pack:') && !this.documentSession.packSource(source.slice(5))) return;
     const current = this.documentSession.activeBrowseInstance;
-    if (!duplicate && sameSource && this.state.target?.kind === target.kind && this.state.target.id === target.id
+    if (!duplicate && sameSource && !browseSourceChanged(current.packHint,seed.packHint) && this.state.target?.kind === target.kind && this.state.target.id === target.id
       && (target.kind === 'story' || this.state.target.kind === 'entry' && this.state.target.table === target.table)) return;
     const reusable = duplicate ? undefined : this.browseInstances.findReusable(storyWorkType, seed.reuseKey);
     if (!duplicate && !this.state.target && sameSource && !reusable && !(target.kind === 'entry' && target.table)) {

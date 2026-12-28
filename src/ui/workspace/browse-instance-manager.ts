@@ -15,12 +15,22 @@ export type BrowseInstanceTarget =
   | { readonly view: 'record'; readonly kind: string; readonly id: string }
   | { readonly view: 'query'; readonly kind: string };
 
+/** Proven source of a logical content view. It is not a write authority. */
+export interface BrowsePackHint {
+  readonly modName: string;
+  readonly recordId: string;
+  readonly version?: string;
+  readonly digest?:string;
+}
+
 export interface BrowseInstanceSeed<TState = unknown> {
   readonly providerKey: string;
   readonly kind?: 'document' | 'tool';
   readonly target?: BrowseInstanceTarget;
   readonly resourceKey?: string;
   readonly reuseKey?: string;
+  readonly packHint?: BrowsePackHint;
+  readonly sourceNotice?: string;
   readonly state: TState;
   readonly presentation: BrowseInstancePresentation;
 }
@@ -136,12 +146,14 @@ export class BrowseInstanceManager<TState = unknown> {
       .find((record): record is BrowseInstance<TState> => Boolean(record && record.providerKey === providerKey));
   }
 
-  findReusable(providerKey: string, reuseKey: string | undefined): BrowseInstance<TState> | undefined {
+  findReusable(providerKey: string, reuseKey: string | undefined,packHint?:BrowsePackHint): BrowseInstance<TState> | undefined {
     if (reuseKey === undefined) return undefined;
     const matches = this.order.map(id => this.records.get(id))
       .filter((record): record is BrowseInstance<TState> => Boolean(record
         && record.providerKey === providerKey && record.reuseKey === reuseKey));
-    return matches.find(record => record.id === this.activeBrowseInstanceId) ?? matches[0];
+    const sources=packHint?matches.filter(record=>record.packHint?.recordId===packHint.recordId):[];
+    const current=sources.length?sources:matches;
+    return current.find(record => record.id === this.activeBrowseInstanceId) ?? current[0];
   }
 
   createPrepared(
@@ -195,7 +207,7 @@ export class BrowseInstanceManager<TState = unknown> {
     prepareReuse?: BrowseInstanceReusePreparation<TState>,
   ): BrowseInstanceResult<BrowseInstance<TState>> {
     if (!isValidSeed(seed)) return { ok: false, code: 'invalid-instance', message: 'Provider returned an invalid instance seed.' };
-    const existing = this.findReusable(seed.providerKey, seed.reuseKey);
+    const existing = this.findReusable(seed.providerKey, seed.reuseKey,seed.packHint);
     if (existing) {
       let prepared: BrowseInstancePreparation<BrowseInstanceSeed<TState>>;
       try {
@@ -241,7 +253,7 @@ export class BrowseInstanceManager<TState = unknown> {
       return { ok: false, code: 'invalid-instance', message: '工作台内容目标无效。' };
     }
     const active = this.active;
-    if (this.findReusable(seed.providerKey, seed.reuseKey) || active?.target?.view !== 'blank') {
+    if (this.findReusable(seed.providerKey, seed.reuseKey,seed.packHint) || active?.target?.view !== 'blank') {
       return this.openOrReuse(seed, prepare, prepareReuse);
     }
     return this.replaceAndActivate(active.id, seed, prepare);
@@ -264,6 +276,16 @@ export class BrowseInstanceManager<TState = unknown> {
       return true;
     }
     return this.replaceAndActivate(expected.id, seed, prepare).ok;
+  }
+
+  /** Replace only the selected logical tab, after its new binding is prepared. */
+  rebind(expected: BrowseInstance<TState>, seed: BrowseInstanceSeed<TState>,
+    prepare: (target: BrowseInstance<TState>) => BrowseInstancePreparation<unknown>): BrowseInstanceResult<BrowseInstance<TState>> {
+    if (this.get(expected.id) !== expected || !isValidSeed(seed) || seed.providerKey !== expected.providerKey
+      || seed.reuseKey !== expected.reuseKey) {
+      return {ok:false,code:'invalid-instance',message:'浏览实例已变化，请重新打开。'};
+    }
+    return this.replaceAndActivate(expected.id, seed, prepare);
   }
 
   private replaceAndActivate(id: BrowseInstanceId, seed: BrowseInstanceSeed<TState>,

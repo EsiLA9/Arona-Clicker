@@ -4,7 +4,7 @@ import type { EditorWorkspaceView } from "../workspace/editor-workspace";
 import { editorExplorerScroll, refreshEditorExplorerColumn } from "../workspace/editor-explorer-column";
 import { EditorLocationHistory, restoreEditorLocationExplorer, type EditorLocation } from "../workspace/editor-location-history";
 import { confirmAuthorWorkbenchClose } from "../workspace/author-workbench-close";
-import { runtimePackId } from "../workspace/runtime-pack-source";
+import { runtimePackId,currentBrowsePack,browseSourceChanged } from "../workspace/runtime-pack-source";
 import { cachedWorkingProject } from "../../data-services/datapack/working-copy";
 import { worldBrowseProviderKey } from "../runtime-editor/world-browser-provider";
 import { applyEditorWorkspaceWidths, editorLayout, editorWorkspaceEdges, editorWorkspaceFoldedEdges, setEditorWorkspaceFolded, setEditorWorkspaceView } from "../workspace/editor-workspace";
@@ -110,7 +110,7 @@ export class EditorNavigation {
     this.port.editorView.captureActiveWorkbenchScroll();
     const type = this.port.workbench.activeExplorerType;
     const frame = shell.querySelector<HTMLElement>('[data-workspace-instance="editor-workbench"]');
-    return { activeId: active.id, resourceKey: active.resourceKey, type, explorer: this.port.workbench.explorer.snapshot(type),
+    return { activeId: active.id, resourceKey: active.resourceKey,logicalKey:active.packHint?active.reuseKey:undefined, type, explorer: this.port.workbench.explorer.snapshot(type),
       source: this.port.storyEditor.explorerSourceForNavigation(), view: editorLayout.state.view, folded: [...editorWorkspaceFoldedEdges(shell)],
       scroll: new Map(this.port.editorView.workbenchScroll.get(active.id)), focus: frame && captureFocusWithin(frame) || this.port.editorView.workbenchFocus.get(active.id) };
   }
@@ -132,7 +132,7 @@ export class EditorNavigation {
     const snapshot = this.workbenchNavigation.current();
     if (!snapshot || !this.port.workbench.isOpen) return false;
     const original = this.port.browseInstances.get(snapshot.activeId);
-    if (!original || snapshot.resourceKey !== original.resourceKey) {
+    if (!original || snapshot.resourceKey !== original.resourceKey && (!snapshot.logicalKey||snapshot.logicalKey!==original.reuseKey)) {
       this.workbenchNavigation.returned();
       this.reflectNavigationBack();
       this.port.toast.show('上一个位置已关闭或失效，保留当前视图。');
@@ -145,14 +145,15 @@ export class EditorNavigation {
       const oldStorySource = this.port.storyEditor.explorerSourceForNavigation();
       this.port.storyEditor.restoreExplorerSourceForNavigation(snapshot.source);
       rollback(() => this.port.storyEditor.restoreExplorerSourceForNavigation(oldStorySource));
-      const opened = this.port.browseInstances.activate(snapshot.activeId, candidate => {
+      const opened = this.port.workbench.activateContent(snapshot.activeId, candidate => {
         this.prepareWorkbenchTarget(candidate, rollback, false);
         return leaving;
       });
       if (!opened.ok) throw new Error(opened.message);
       restoreEditorLocationExplorer(snapshot,this.port.workbench.explorer,rollback);
       this.port.workbench.activeExplorerType = snapshot.type;
-      located.column = this.port.workbench.explorerColumn(this.port.createPanelUIContext(), snapshot.type);
+      if(opened.value.resourceKey!==snapshot.resourceKey)this.prepareWorkbenchLocation(this.activeEditorPlacement('type'),located,rollback,true);
+      if(!located.column)located.column = this.port.workbench.explorerColumn(this.port.createPanelUIContext(), snapshot.type);
     }, false, undefined, located);
     if (!ok) return false;
     this.workbenchNavigation.returned();
@@ -251,12 +252,19 @@ export class EditorNavigation {
     if (isInstanceSequence(this.port.workbench.activeExplorerType)) refreshEditorExplorerColumn(this.port.columns.node('editor-workbench/editor-explorer'), false);
     const id = this.port.browseInstances.activeId;
     const focusToRestore = id && this.port.editorView.workbenchFocus.get(id);
+    const active=this.port.browseInstances.active;
+    if(active?.sourceNotice&&!this.reportedSourceNotices.has(active.state)){
+      this.reportedSourceNotices.add(active.state);
+      this.port.toast.show(this.port.createPanelUIContext().escapeHtml(active.sourceNotice),'info');
+    }
     if (!location && !preserveMounts && focusToRestore) {
       const frame = this.port.root.querySelector<HTMLElement>('[data-workspace-instance="editor-workbench"]');
       if (frame) restoreFocusWithin(frame, focusToRestore);
     }
     return true;
   }
+
+  private readonly reportedSourceNotices=new WeakSet<object>();
 
   prepareWorkbenchTarget(target: BrowseInstance<EditorBrowseInstanceState>, rollback: (undo: () => void) => void, allowUnavailable = true): void {
     if (target.kind !== 'tool' && !this.port.workbench.prepareDocument(target, rollback, allowUnavailable)) {
@@ -320,21 +328,53 @@ export class EditorNavigation {
     }, true, undefined, location);
   }
 
+  private sourceActivationRequest=0;
+
+  private async settleAuthorSources(retry=false,current:()=>boolean=()=>true):Promise<void>{
+    this.port.authorSources.prepareAuthoringSources(undefined,retry);
+    if(retry)this.port.authorSources.retryFailed();
+    await Promise.allSettled(this.port.authorSources.explorerSourceReads().map(read=>read.task));
+    if(!current())return;
+    this.port.authoringProjectIndex();
+    await Promise.allSettled(this.port.authorSources.explorerSourceReads().map(read=>read.task));
+  }
+
   activateEditorBrowseInstance(id: string, focusType = false): boolean {
     if (this.port.workbench.transitionInProgress) return false;
     const browseId = id as BrowseInstanceId;
     const target = this.port.browseInstances.get(browseId);
     if (!target) return false;
+    const request=++this.sourceActivationRequest;
+    const hint=target.packHint;
+    const source=hint&&currentBrowsePack(this.port.packs(),hint.recordId,hint.modName);
+    if(browseSourceChanged(hint,source)){
+      // The next author project may still be loading after an adoption. Start its
+      // existing project read before trying to activate the saved logical view.
+      this.port.authorSources.prepareAuthoringSources();
+      this.port.authoringProjectIndex();
+      if(!this.port.workbench.sourceReplacement(target)&&this.port.authorSources.explorerSourceReads().some(row=>row.task)){
+        const session=this.port.workbench.session,revision=this.port.packs().getRunningPackRevision?.();
+        const active=this.port.browseInstances.activeId;
+        const current=()=>this.port.alive()&&this.sourceActivationRequest===request&&this.port.workbench.session===session
+          &&this.port.packs().getRunningPackRevision?.()===revision&&!this.port.packInteractionBlocked()
+          &&this.port.browseInstances.activeId===active&&this.port.browseInstances.get(browseId)===target;
+        this.port.toast.show('正在读取当前数据包…','info');
+        void this.settleAuthorSources(false,current).then(()=>{
+          if(current())this.activateEditorBrowseInstance(id,focusType);
+        }).catch(error=>{if(current())this.port.toast.show(String(error),'error');});
+        return true;
+      }
+    }
     // A tab opens even when its placement has temporarily disappeared (e.g.
     // an author save is pending). The explicit path icon stays strict.
     if (focusType && !this.port.packInteractionBlocked()) {
       return this.locateWorkbenchInstance(browseId, 'type', true);
     }
-    if (this.port.browseInstances.activeId === browseId) return true;
+    if (this.port.browseInstances.activeId === browseId&&!this.port.workbench.sourceReplacement(target)) return true;
     return this.transitionWorkbench((rollback, prepareLeave) => {
       const leaving = prepareLeave();
       if (!leaving.ok) throw new Error(leaving.message);
-      const activated = this.port.browseInstances.activate(browseId, candidate => {
+      const activated = this.port.workbench.activateContent(browseId, candidate => {
         this.prepareWorkbenchTarget(candidate, rollback);
         return leaving;
       });
@@ -366,7 +406,7 @@ export class EditorNavigation {
   }
 
   locateWorkbenchInstance(id: BrowseInstanceId, destination: 'type' | 'path', allowMissing = false): boolean {
-    const switching = this.port.browseInstances.activeId !== id;
+    const switching = this.port.browseInstances.activeId !== id || Boolean(this.port.browseInstances.get(id)&&this.port.workbench.sourceReplacement(this.port.browseInstances.get(id)!));
     const origin = this.captureWorkbenchNavigation();
     return this.commitEditorPlacement(switching ? id : undefined, () => this.activeEditorPlacement(destination), origin, allowMissing);
   }
@@ -406,7 +446,7 @@ export class EditorNavigation {
       if (activate) {
         const leaving = prepareLeave();
         if (!leaving.ok) throw new Error(leaving.message);
-        const opened = this.port.browseInstances.activate(activate, candidate => {
+        const opened = this.port.workbench.activateContent(activate, candidate => {
           this.prepareWorkbenchTarget(candidate, rollback);
           return leaving;
         });
@@ -461,7 +501,7 @@ export class EditorNavigation {
     };
     const activate = (id: BrowseInstanceId | undefined, rollback: (undo: () => void) => void) => {
       if (!id) return;
-      const result = this.port.browseInstances.activate(id, candidate => {
+      const result = this.port.workbench.activateContent(id, candidate => {
         this.prepareWorkbenchTarget(candidate, rollback);
         return { ok: true, value: undefined };
       });
@@ -497,12 +537,7 @@ export class EditorNavigation {
     const current = () => this.port.alive() && session === this.port.workbench.session
       && revision === this.port.packs().getRunningPackRevision?.() && !this.port.packInteractionBlocked();
     void (async () => {
-      this.port.authorSources.prepareAuthoringSources(undefined, retry);
-      if (retry) this.port.authorSources.retryFailed();
-      await Promise.allSettled(this.port.authorSources.explorerSourceReads().map(read => read.task));
-      if (!current()) return;
-      this.port.authoringProjectIndex();
-      await Promise.allSettled(this.port.authorSources.explorerSourceReads().map(read => read.task));
+      await this.settleAuthorSources(retry,current);
       if (!current()) return;
       const remaining = pending.filter(tab => this.port.browseInstances.get(tab.id) === tab);
       if (!remaining.length) return;

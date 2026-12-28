@@ -1,6 +1,8 @@
 import type { StoryEditorController } from '../story-editor/controller';
 import type { EditorWorkbench } from '../workspace/editor-workbench';
 import type { WorkbenchContentRuntime } from '../workspace/pack-working-files';
+import type {PackCatalogReadModel} from '../../arona-clicker/contracts/runtime/runtime';
+import {currentBrowsePack,noteBrowseSource,rememberedBrowsePack} from '../workspace/runtime-pack-source';
 import type { UIContext } from '../runtime/context';
 import type { AuthorFileView } from '../workspace/author-file-versions';
 import type { EditorResourceOpenRequest } from '../workspace/editor-resource-request';
@@ -22,6 +24,7 @@ export function registerWorkbenchDocuments(ctrl: {
     'workingFileVersionTarget'|'prepareManagedBrowseActivation'|'prepareWorkbenchPresentation'|'businessProjection'|
     'workspaceBack'|'duplicateActiveResource'|'workingClosePlan'|'activeRecoveryIdentity'|'directoryTools'>;
   runtime():WorkbenchContentRuntime|undefined;
+  packs():Partial<PackCatalogReadModel>;
   enterEditorRoute(kind:'story-editor'|'world-editor'):boolean;
   closeEditorWorkspace():void;
   closeEditorBrowseInstance(id:string):void;
@@ -51,13 +54,19 @@ export function registerWorkbenchDocuments(ctrl: {
     describeRecord: instance => {
       const state = instance === ctrl.workbench.browseInstances.active ? ctrl.storyEditor.state
         : (instance.state as StoryBrowseInstanceState).snapshot;
-      const target = state.target;
-      if (target) return [state.sourceSelection ?? '', target.kind, target.id, target.kind === 'entry' ? target.table ?? '' : ''];
+      const target = state.target ?? (instance.state as StoryBrowseInstanceState).document?.target;
+      if (target) return [state.sourceSelection ?? (instance.state as StoryBrowseInstanceState).snapshot.sourceSelection ?? '', target.kind, target.id, target.kind === 'entry' ? target.table ?? '' : '',
+        instance.packHint?.modName??'',instance.packHint?.recordId??'',instance.packHint?.version??'',instance.packHint?.digest??''];
     },
-    restoreRecord: ([source, kind, id, table]) => {
+    restoreRecord: ([source, kind, id, table, mod, record, version,digest]) => {
       if (!id || (kind !== 'entry' && kind !== 'story') || (table !== '' && table !== 'activeStories' && table !== 'passiveStories')) return;
-      return ctrl.storyEditor.resolveNavigationTarget(kind === 'story' ? { kind, id }
-        : { kind, id, table: table || undefined }, source);
+      const previousRecord=record|| (source.startsWith('pack:')?source.slice(5):undefined);
+      const previous=rememberedBrowsePack(ctrl.packs(),previousRecord,mod,version,digest);
+      const current=source.startsWith('draft:')?undefined:currentBrowsePack(ctrl.packs(),previousRecord,mod);
+      const scope=current&&previousRecord!==current.recordId?'pack:'+current.recordId:source;
+      const seed=ctrl.storyEditor.resolveNavigationTarget(kind === 'story' ? { kind, id }
+        : { kind, id, table: table || undefined }, scope);
+      return seed&&noteBrowseSource(seed,previous);
     },
     fileVersions: () => ctrl.storyEditor.workingFileVersionTarget(),
     restore: target => {
@@ -88,11 +97,14 @@ export function registerWorkbenchDocuments(ctrl: {
     id: worldBrowseProviderKey, open: request => ports.openWorldResourceRequest(request),
     describeRecord: instance => {
       const { target, packRecordId, recovery } = (instance as WorldBrowserSession).state.provider;
-      if (target && !recovery) return [packRecordId ?? '', target.kind, target.id];
+      if (target && !recovery) return [packRecordId ?? '', target.kind, target.id,instance.packHint?.modName??'',instance.packHint?.version??'',instance.packHint?.digest??''];
     },
-    restoreRecord: ([record, kind, id]) => {
+    restoreRecord: ([record, kind, id,mod,version,digest]) => {
       if (!id || (kind !== 'init' && kind !== 'area' && kind !== 'spot')) return;
-      return ports.worldResourceSeed({ kind, id }, record ? 'pack:' + record : undefined);
+      const current=currentBrowsePack(ctrl.packs(),record,mod);
+      const source=current?.recordId??record;
+      const seed=ports.worldResourceSeed({ kind, id }, source ? 'pack:' + source : undefined);
+      return seed&&noteBrowseSource(seed,rememberedBrowsePack(ctrl.packs(),record,mod,version,digest));
     },
     prepare: target => {
       const world = (target as WorldBrowserSession).state.provider;

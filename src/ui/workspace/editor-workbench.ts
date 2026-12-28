@@ -17,7 +17,8 @@ import { renderEditorRibbonCommand, type EditorRibbonGroup } from './editor-ribb
 import type { WorkspaceColumnSpec, WorkspaceSlot } from './workspace-frame-contracts';
 import type { AuthorWorkbenchClosePlan } from './author-workbench-close';
 import type { UIContext } from '../runtime/context';
-import type { BrowseInstance, BrowseInstanceId, BrowseInstancePreparation, BrowseInstanceSeed, BrowseInstanceSnapshot, BrowseInstanceTarget } from './browse-instance-manager';
+import type { BrowseInstance, BrowseInstanceId, BrowseInstancePreparation, BrowseInstanceSeed, BrowseInstanceSnapshot, BrowseInstanceTarget, BrowseInstanceReusePreparation } from './browse-instance-manager';
+import {browseSourceChanged,noteBrowseSource} from './runtime-pack-source';
 import type { EditorExplorerStateSnapshot } from './editor-explorer-service';
 import { createEditorExplorerColumn, type EditorExplorerProvider } from './editor-explorer-column';
 
@@ -211,6 +212,7 @@ export class EditorWorkbench {
   private current?: EditorWorkbenchExternalSession;
   private fileVersionSelection = new AuthorFileVersionSelection();
   private fileVersionOwner?: BrowseInstanceId;
+  private fileVersionOwnerSource?:string;
   private declarationControls?: AuthorDeclarationControls;
   private transitionDeclarationControls?: AuthorDeclarationControls;
   private choiceNotice = '';
@@ -374,7 +376,7 @@ export class EditorWorkbench {
     const session = this.current;
     const projectedActive = this.projectedActive;
     const previousGeneration = this.activationGeneration;
-    const previousFileView = { selection: this.fileVersionSelection, owner: this.fileVersionOwner, generation: this.fileViewGeneration };
+    const previousFileView = { selection: this.fileVersionSelection, owner: this.fileVersionOwner, source:this.fileVersionOwnerSource,generation: this.fileViewGeneration };
     const previousDeclarationControls = this.declarationControls;
     const previousNeedsAuthorVersionSession = this.needsAuthorVersionSession;
     const previousChoiceRibbon = this.choiceRibbon;
@@ -387,7 +389,8 @@ export class EditorWorkbench {
         const previous = new Map(instances.instances.map(instance => [instance.id, instance]));
         const discarded = this.browseInstances.snapshot().instances.filter(instance => {
           const prior = previous.get(instance.id);
-          return !prior || prior.providerKey !== instance.providerKey || prior.target?.view === 'blank' && prior.target !== instance.target;
+          return !prior || prior.providerKey !== instance.providerKey || prior.target?.view === 'blank' && prior.target !== instance.target
+            || prior.state!==instance.state&&browseSourceChanged(prior.packHint,instance.packHint);
         });
         this.browseInstances.restoreTransition(instances);
         this.activeExplorerType = explorer;
@@ -399,6 +402,7 @@ export class EditorWorkbench {
         this.activationGeneration = previousGeneration;
         this.fileVersionSelection = previousFileView.selection;
         this.fileVersionOwner = previousFileView.owner;
+        this.fileVersionOwnerSource=previousFileView.source;
         this.fileViewGeneration = previousFileView.generation;
         this.replaceDeclarationControls(previousDeclarationControls);
         this.needsAuthorVersionSession = previousNeedsAuthorVersionSession;
@@ -413,7 +417,8 @@ export class EditorWorkbench {
       if (committed()) {
         for (const prior of instances.instances) {
           const current = this.browseInstances.get(prior.id);
-          if (!current || (prior.target?.view === 'blank' && prior.target !== current.target)) {
+          if (!current || (prior.target?.view === 'blank' && prior.target !== current.target)
+            || prior.state!==current.state&&browseSourceChanged(prior.packHint,current.packHint)) {
             try { this.disposeInstance(prior); } catch (cleanupError) { reportCleanup(cleanupError); }
           }
         }
@@ -480,6 +485,39 @@ export class EditorWorkbench {
       throw new SyntaxError('无效的工作台资源地址');
     }
     return provider?.restore?.(target) ?? (tool && !tool.documentOnly && target.view === 'blank' ? this.toolSeed(tool) : undefined);
+  }
+
+  private canRebindSource(instance:BrowseInstance<EditorBrowseInstanceState>):boolean {
+    if(this.hasPendingToolInput(instance))return false;
+    const pending=this.closePlan(instance);
+    pending?.cancelWait?.();
+    return !pending;
+  }
+
+  /** Existing source-bound drafts are not transplanted. A clean logical view may use a freshly prepared seed. */
+  openContentTarget(seed:BrowseInstanceSeed<EditorBrowseInstanceState>,
+    prepare:(target:BrowseInstance<EditorBrowseInstanceState>)=>BrowseInstancePreparation<unknown>,
+    reuse?:BrowseInstanceReusePreparation<EditorBrowseInstanceState>) {
+    const old=this.browseInstances.findReusable(seed.providerKey,seed.reuseKey,seed.packHint);
+    if(old&&browseSourceChanged(old.packHint,seed.packHint)){
+      const current=noteBrowseSource(seed,old.packHint);
+      if(!this.canRebindSource(old))return this.browseInstances.createPrepared(()=>({ok:true,value:current}),true,prepare);
+      return this.browseInstances.openTarget(current,prepare,(_old,next)=>({ok:true,value:next}));
+    }
+    return this.browseInstances.openTarget(seed,prepare,reuse);
+  }
+
+  sourceReplacement(instance:BrowseInstance<EditorBrowseInstanceState>):BrowseInstanceSeed<EditorBrowseInstanceState>|undefined {
+    if(!instance.packHint)return;
+    const target=this.instanceDescription(instance).target;
+    const seed=target&&this.seedForDescription(target);
+    if(seed?.providerKey===instance.providerKey&&seed.reuseKey===instance.reuseKey
+      &&browseSourceChanged(instance.packHint,seed.packHint)&&this.canRebindSource(instance))return noteBrowseSource(seed,instance.packHint);
+  }
+
+  activateContent(id:BrowseInstanceId,prepare:(target:BrowseInstance<EditorBrowseInstanceState>)=>BrowseInstancePreparation<unknown>){
+    const old=this.browseInstances.get(id),next=old&&this.sourceReplacement(old);
+    return old&&next?this.browseInstances.rebind(old,next,prepare):this.browseInstances.activate(id,prepare);
   }
 
   duplicateActive(): boolean {
@@ -597,8 +635,9 @@ export class EditorWorkbench {
 
   private prepareFileVersionSelection(ctx: UIContext, instance: BrowseInstance<EditorBrowseInstanceState>, prepared?: AuthorFileVersionTarget | null): void {
     if (instance !== this.browseInstances.active) return;
-    if (this.fileVersionOwner !== instance.id) {
+    if (this.fileVersionOwner !== instance.id||this.fileVersionOwnerSource!==instance.packHint?.recordId) {
       this.fileVersionOwner = instance.id;
+      this.fileVersionOwnerSource=instance.packHint?.recordId;
       this.fileVersionSelection = new AuthorFileVersionSelection();
       this.replaceDeclarationControls(undefined);
       this.fileViewGeneration = ++this.lastFileViewGeneration;
@@ -827,7 +866,7 @@ export class EditorWorkbench {
   private resolveInstanceDescription(entry: InstanceDescription): BrowseInstanceSeed<EditorBrowseInstanceState> | undefined {
     try {
       const seed = entry.target && this.seedForDescription(entry.target);
-      return seed && (entry.target?.view === 'blank' || seed.presentation.title === entry.presentation.title) ? seed : undefined;
+      return seed && (entry.target?.view === 'blank' || Boolean(seed.packHint) || seed.presentation.title === entry.presentation.title) ? seed : undefined;
     } catch { return; }
   }
 
@@ -1072,6 +1111,7 @@ export class EditorWorkbench {
     this.observeChoices = undefined;
     this.choiceNotice = '';
     this.fileVersionOwner = undefined;
+    this.fileVersionOwnerSource=undefined;
     this.activationGeneration = ++this.issuedGeneration;
     return session;
   }

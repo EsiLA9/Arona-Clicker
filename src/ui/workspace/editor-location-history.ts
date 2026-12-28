@@ -8,6 +8,7 @@ import type { EditorWorkspaceView } from './editor-workspace';
 export interface EditorLocation {
   readonly activeId: BrowseInstanceId;
   readonly resourceKey?: string;
+  readonly logicalKey?:string;
   readonly type: EditorExplorerType;
   readonly explorer: EditorExplorerStateSnapshot;
   readonly source: string;
