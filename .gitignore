@@ -234,3 +234,6 @@ pnpm-debug.log*
 !/tests/ui/workspace/neo-story-relations.test.ts
 !/tests/ui/workspace/neo-story-collection.test.ts
 !/tests/ui/workspace/neo-entry.test.ts
+!/tests/ui/workspace/neo-condition-session.test.ts
+!/tests/ui/workspace/neo-condition-reference.test.ts
+!/tests/ui/workspace/neo-condition-dialog.test.ts
