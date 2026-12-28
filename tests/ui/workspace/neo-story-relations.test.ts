@@ -54,8 +54,12 @@ it('reads accepted files, preserves repeated references, navigates exact locatio
     expect(root.querySelector('.neo-flag-table')).toBeNull();
     const rows=()=>[...root.querySelectorAll<HTMLButtonElement>('.neo-relations [data-neo-navigation]')].map(element=>({element,location:JSON.parse(element.dataset.neoNavigation!)}));
     await vi.waitFor(()=>{refresh();expect(rows().filter(row=>row.location.target?.id===b&&!row.location.nodeId)).toHaveLength(2);},{timeout:5000});
+    const calls=rows().filter(row=>row.location.target?.id===b&&!row.location.nodeId);
+    expect(calls.every(row=>row.element.querySelector('.story-identity-preview[data-story-target-id="'+b+'"]'))).toBe(true);
+    expect(calls.every(row=>row.element.dataset.referenceRole==='call')).toBe(true);
     const unresolved=rows().find(row=>row.location.target?.id===missing&&!row.location.nodeId);
     expect(unresolved?.element.disabled).toBe(true);
+    expect(unresolved?.element.querySelector('.nv-reference-text code')?.textContent).toBe(missing);
     expect(unresolved?.element.textContent).toContain(missing);
     const origin=controller.editor.browseInstances.activeId;
     // The target was prepared, but its directory placement disappeared.
@@ -69,6 +73,8 @@ it('reads accepted files, preserves repeated references, navigates exact locatio
     call.element.click();refresh();
     await vi.waitFor(()=>{refresh();expect(root.querySelector('.story-editor-center')?.textContent).toContain('中转测试');},{timeout:4000});
     expect(controller.editor.browseInstances.activeId).not.toBe(origin);
+    tab('relations');
+    await vi.waitFor(()=>{refresh();expect(root.querySelector('[data-reference-role="incoming"] .story-identity-preview[data-story-target-id="'+a+'"]')).not.toBeNull();});
     root.querySelector<HTMLButtonElement>('[data-editor-workspace-action="return-location"]')!.click();refresh();
     expect(controller.editor.browseInstances.activeId).toBe(origin);
     const source=rows().find(row=>row.location.target?.id===a&&row.location.nodeId==='call-2');

@@ -820,10 +820,12 @@ button.story-editor-scene-card:focus-visible { outline: 2px solid var(--cyan); o
 .neo-relations .story-editor-empty { padding: 5px 8px; margin: 0; }
 .neo-relation-edge { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .neo-relation-row { min-width: 0; flex: 1; }
-.neo-relation-target { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; padding: 6px 8px; min-height: 32px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--ink-on-panel); overflow-wrap: anywhere; }
-.neo-relation-target:enabled:hover { border-color: var(--cyan); background: color-mix(in srgb, var(--cyan) 8%, var(--panel)); }
-.neo-relation-target strong { font-weight: 600; font-size: 13px; }
-.neo-relation-target small, .neo-flag-row small { font-size: 12px; line-height: 18px; color: var(--muted-on-panel); }
+.neo-relation-target { display: grid; gap: 4px; width: 100%; text-align: left; padding: 2px; min-width: 0; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ink-on-panel); overflow-wrap: anywhere; }
+.neo-relation-target:enabled:hover { border-color: var(--cyan); }
+.neo-relation-target > small { padding: 0 8px 3px; }
+.neo-relation-target > small, .neo-flag-row small { font-size: 12px; line-height: 18px; color: var(--muted-on-panel); }
+.neo-relation-target .nv-reference-text { display: grid; gap: 4px; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb,var(--muted-on-panel) 8%,var(--panel)); }
+.neo-relation-target .nv-reference-text code { font-size: 11px; }
 .neo-relation-target:disabled { opacity: .72; }
 .neo-flag-row { border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
 .neo-flag-row > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; }

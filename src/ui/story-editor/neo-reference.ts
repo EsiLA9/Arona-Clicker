@@ -7,7 +7,7 @@ import { authorStoryIssue } from './author-story-analysis';
 import type { StoryIdentity } from '../components/story/story-identity';
 import { storyIdentityTitle } from '../components/story/story-identity';
 import { resolveIndexedReference } from '../workspace/author-semantic-reference';
-import { referenceTables } from '../components/shared/navi-entity-presentation';
+import { renderEntityNaviCard, referenceTables } from '../components/shared/navi-entity-presentation';
 import { storyEntryType } from '../../data-services/contracts/story-entry';
 import type { NeoLocation } from './neo-relations';
 
@@ -28,6 +28,18 @@ export function resolveNeoStoryReference(ctx: UIContext, state: StoryEditorState
     : 'name' in def ? def.name : '', exact.id);
   const identity:StoryIdentity={kind:exact.kind,id:exact.id,title,gradient:def.cardGradient,entryType:storyEntryType(entry)};
   return {target:exact,identity,definition:def};
+}
+
+export function renderNeoStoryReference(ctx:UIContext,state:StoryEditorState,target:StoryEditorTarget,
+  options:{detail?:string;location?:NeoLocation;relations?:StoryRelations;role:string}) {
+  const resolved=resolveNeoStoryReference(ctx,state,target,target.recordId,options.relations);
+  const e=ctx.escapeHtml, ready=!!resolved.identity, issue=resolved.issue??'';
+  const location=options.location?{...options.location,target:resolved.target}:{target:resolved.target};
+  const content=renderEntityNaviCard(ctx,{kind:target.kind},{value:target.id,label:resolved.identity?.title??issue,
+    disabled:!ready,storyIdentity:resolved.identity});
+  return `<button class="neo-relation-target nv-card${ready?'':' nv-missing'}" data-reference-role="${e(options.role)}" type="button"
+    data-neo-navigation="${e(JSON.stringify(location))}"${ready?'':' disabled'} title="${e(issue||options.detail||target.id)}">${content}
+    ${options.detail?`<small>${e(options.detail)}</small>`:''}</button>`;
 }
 
 export function neoReferenceKind(key: string): NeoReferenceKind | undefined {

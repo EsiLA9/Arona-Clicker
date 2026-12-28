@@ -121,3 +121,6 @@
 .nv-picker .modal-head .modal-close {width:36px;height:32px;border:1px solid #b6c9d9;border-radius:6px;background:white;color:var(--nv-ink);}
 .nv-picker .modal-head .modal-close:hover {background:#edf7fd;border-color:#72afcf;}
 .nv-picker .nv-grid .nv-hit-main {min-height:0;}
+
+.nv-reference-text { display: grid; gap: 4px; text-align: start; min-width: 0; width: 100%; overflow-wrap: anywhere; }
+.nv-reference-text code { font-size: 11px; }

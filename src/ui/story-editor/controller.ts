@@ -631,7 +631,10 @@ export class StoryEditorController {
     const own=rendered.target && rendered.target.kind===exact.kind && rendered.target.id===exact.id
       && (!exact.recordId || (rendered.sourceSelection?.slice(5)===exact.recordId || rendered.target.recordId===exact.recordId));
     if(!own){
-      const opened=exact.recordId?this.ctrl.openAuthorDeclaration(exact.recordId,exact.kind==='story'?'stories':exact.table??'storyEntries',exact.id,undefined,true)
+      // A relation to an Entry field identifies the declaration even when the Entry
+      // has no directory placement. Open that exact instance, then focus its field.
+      const locate=exact.kind!=='entry'||!path;
+      const opened=exact.recordId?this.ctrl.openAuthorDeclaration(exact.recordId,exact.kind==='story'?'stories':exact.table??'storyEntries',exact.id,undefined,locate)
         :this.navigateToTarget(exact);
       if(!opened)return;
       const historical=this.projectionSession.historicalBrowse?.state;

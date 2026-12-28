@@ -1,3 +1,4 @@
+import { renderReferenceLabel } from './reference-preview';
 import { patchEditorDOM } from '../../workspace/editor-dom';
 import { mountNaviDirectory, type NaviDirectory } from './navi-directory';
 import type { UIContext } from '../../runtime/context';
@@ -97,7 +98,9 @@ export function renderNavi<T extends NaviItem>(p: NaviProvider<T>, f: NaviField)
   const recent = f.readOnly || f.recent === false ? [] : recentRows(f,rows).filter(r => !f.values.includes(r.value)).slice(0,3);
   const browse = current && p.canBrowse?.(current);
   const value = f.multiple ? '' : f.preview ? id : current?.label ?? id;
-  const card = f.preview && id ? `<button type="button" class="nv-card${current?'':' nv-missing'}" data-nv-open ${browse?'':'disabled'} title="${e(label(current)||id)}">${current && p.card?.(f,current) || `<span>${e(current?.label || '目标未解析')}<code>${e(id)}</code></span>`}${browse?icon('open'):''}</button>` : '';
+  const matched=rows.filter(row=>row.value===id);
+  const unresolved=matched.length>1?'引用目标不唯一':matched[0]?.warning||'目标未解析';
+  const card = f.preview && id ? `<button type="button" class="nv-card${current?'':' nv-missing'}" data-nv-open ${browse?'':'disabled'} title="${e(label(current)||id)}">${current && p.card?.(f,current) || renderReferenceLabel({escapeHtml:e},id,current?.label||unresolved)}${browse?icon('open'):''}</button>` : '';
   return `<div class="nv" data-nv-key="${e(f.key)}" data-navi="${e(JSON.stringify(f))}" data-editor-key="navi:${e(f.key)}" data-neo-mode="${f.readOnly?'locked':'edit'}">
     <span>${e(f.label)}</span><div class="line">
       <input data-nv-input role="combobox" aria-expanded="false" aria-autocomplete="list" autocomplete="off" aria-label="${e(f.label)}" title="${e(label(current)||id||'')}" value="${e(value||'')}" placeholder="${e(f.placeholder || '输入名称或 ID')}"${f.readOnly?' readonly':''}>
