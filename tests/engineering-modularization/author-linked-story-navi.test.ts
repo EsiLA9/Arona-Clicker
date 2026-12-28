@@ -6,7 +6,6 @@ import { expect, it, vi } from 'vitest';
 import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
 import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
 import { readWorkingProject } from '../../src/data-services/datapack/working-copy';
-import { workingEntityFiles } from '../../src/data-services/datapack/working-definitions';
 import { editorLayout } from '../../src/ui/workspace/editor-workspace';
 import { UIController } from '../../src/ui/controller/controller';
 
@@ -34,6 +33,12 @@ it('uses Entry’s single Story chooser and quick search without changing its le
     const source = await readWorkingProject(initial);
     const entry = source.definitions.find(row => row.table === 'activeStories')!;
     const original = entry.value as { id: string; storyId: string };
+    const acceptedEntry = async (copy: typeof initial) => {
+      const rows = (await readWorkingProject(copy)).definitions.filter(row => row.table === 'activeStories'
+        && row.key === original.id && row.source.path === entry.source.path && row.source.documentPointer === entry.source.documentPointer);
+      expect(rows).toHaveLength(1);
+      return rows[0].value as typeof original;
+    };
     const example = source.definitions.find(row => row.table === 'stories')!.value as object;
     const ids = ['base:story:navi_first', 'base:story:navi_second'];
     const documents = [
@@ -182,7 +187,7 @@ it('uses Entry’s single Story chooser and quick search without changing its le
     confirm(modal).click();
     const final = game.workingCopies.get(record)!;
     expect(final.revision).toBe(changed.revision + 1);
-    expect(workingEntityFiles(final, ['activeStories'], original.id)[0].rows.find(row => row.id === original.id)?.value.storyId).toBe(ids[1]);
+    expect((await acceptedEntry(final)).storyId).toBe(ids[1]);
     expect(ctrl.editor.browseInstances.activeId).toBe(active);
     expect(ctrl.columns.node('editor-workbench/editor-explorer')).toBe(left);
     expect(root.querySelector<HTMLElement>('[data-editor-workspace]')!.dataset.editorWorkspaceView).toBe(layout);
@@ -204,7 +209,7 @@ it('uses Entry’s single Story chooser and quick search without changing its le
     chosen.click();
     const fastResult = game.workingCopies.get(record)!;
     expect(fastResult.revision).toBe(final.revision + 1);
-    expect(workingEntityFiles(fastResult, ['activeStories'], original.id)[0].rows.find(row => row.id === original.id)?.value.storyId).toBe(ids[0]);
+    expect((await acceptedEntry(fastResult)).storyId).toBe(ids[0]);
     expect(popup()).toBeNull();
     expect(side()).toEqual(leftBefore);
     await game.workingCopies.flush(fastResult);

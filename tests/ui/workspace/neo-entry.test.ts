@@ -39,7 +39,7 @@ it('edits active, random and affection Entry declarations in their actual NEO wo
   const title=root.querySelector<HTMLInputElement>('[data-story-working-field="openingTitle"]')!;
   expect(title.readOnly).toBe(false);title.focus(); title.value='入口验证';title.dispatchEvent(new Event('input',{bubbles:true}));refresh();
   expect((await getEntry()).openingTitle).toBe('入口验证');
-  expect(root.querySelector('.neo-relations')?.textContent).toContain('schale_welcome');
+  await vi.waitFor(()=>{refresh();expect(root.querySelector('.neo-relations')?.textContent).toContain('schale_welcome');},{timeout:5000});
   expect(root.querySelector('.neo-flag-table')).not.toBeNull();
   const viewport=()=>root.querySelector<HTMLElement>('.story-editor-center .neo-entry')!;
   const tab=(key:string)=>click(`[data-column-action="story-editor-entry-tab:${key}"]`);
@@ -71,11 +71,24 @@ it('edits active, random and affection Entry declarations in their actual NEO wo
   refresh();
   expect((await getEntry()).tags).toContainEqual(['school','abydos']);
   expect(rev()).toBe(prior+1);
+  const currentInits=(await getEntry()).availableInits;
+  const addedInit=[...game.registry.inits.keys()].find(id=>!currentInits.includes(id));
+  expect(addedInit).toBeDefined();
+  await vi.waitFor(()=>{
+    refresh();
+    const resolved=ui.editor.authoringProjectIndex()?.resolve({recordId:record,table:'inits',key:addedInit!});
+    expect(resolved?.kind).toBe('unique');
+    expect(resolved?.kind==='unique'&&resolved.row.revision).toBe(prior+1);
+    expect(root.querySelector('[data-nv-key="availableInits"] [data-nv-pick]')).not.toBeNull();
+  },{timeout:5000});
   click('[data-nv-key="availableInits"] [data-nv-pick]');
-  click('.nv-picker [data-row="0"]');
+  const targetInit='.nv-picker [data-row][data-nv-value="'+addedInit+'"]';
+  expect(document.querySelector(targetInit),document.querySelector('.nv-picker')?.textContent??'Init picker did not open').not.toBeNull();
+  click(targetInit);
   expect(rev()).toBe(prior+1);
   click('.nv-picker [data-modal-action="apply"]');
   expect(rev()).toBe(prior+2);
+  expect((await getEntry()).availableInits).toEqual([...currentInits,addedInit]);
   expect(document.querySelector('.nv-picker')).toBeNull();
   tab('basic');click('[data-editor-workspace-action="neo"]');expect(root.querySelector<HTMLInputElement>('[data-story-working-field="openingTitle"]')?.value).toBe('入口验证');
   click('[data-editor-workspace-action="neo"]');
