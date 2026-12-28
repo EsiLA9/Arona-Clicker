@@ -144,6 +144,14 @@ function renderFooter(ctx: UIContext, model: DatapackManagementView): string {
   </div>`;
 }
 
+function localExportTime(stamp?: string): string {
+  if (!stamp || !Number.isFinite(Date.parse(stamp))) return '未记录';
+  return new Date(stamp).toLocaleString('zh-CN', {
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+  });
+}
+
 function renderInspector(ctx: UIContext, model: DatapackManagementView, fixedRecordId?: string, neo = false): string {
   const { selected, metadata, dependencies, related, conflict } = model;
   const baseSource = import.meta.env.DEV && selected?.modName === 'base' && model.editing
@@ -162,7 +170,10 @@ function renderInspector(ctx: UIContext, model: DatapackManagementView, fixedRec
     { label: '导入时间', content: ctx.formatTime(selected.importedAt) },
     ...(draftEnabled === selected.enabled ? [] : [{ label: '应用后', content: draftEnabled ? '游戏将使用此包' : '游戏将停用此包' }]),
   ];
-  const properties = neo ? `<section class="neo-pack-fields neo-fields"><h3>基本信息</h3>${neoValue(ctx,'mod','Mod ID',selected.modName,'fixed')}${neoValue(ctx,'version','版本',selected.version,'reference')}${neoValue(ctx,'kind','记录身份',selected.localCopy==='editing'?'本地编辑副本':selected.localCopy==='release'?'本地发行副本':model.editing?'编辑态':'普通态','reference')}${neoValue(ctx,'source','来源',datapackSourceLabel(selected),'reference')}${neoValue(ctx,'adoption','使用情况',draftEnabled===selected.enabled?(selected.enabled?'当前已启用':'当前未启用'):(draftEnabled?'应用后启用':'应用后停用'),'reference')}${selected.sourcePath?neoValue(ctx,'path','来源路径',selected.sourcePath,'reference'):''}</section>` : renderEditorReviewFields(ctx,'数据包属性',rows);
+  const properties = neo ? `<section class="neo-pack-fields neo-fields"><h3>基本信息</h3>${neoValue(ctx,'mod','Mod ID',selected.modName,'fixed')}${neoValue(ctx,'version','版本',selected.version,'reference')}
+    ${neoValue(ctx,'exportedAt',model.editing?'源包导出时间':'导出时间',localExportTime(selected.exportedAt),'reference','','浏览器本地时间')}
+    ${selected.archiveExportedAt?neoValue(ctx,'archiveExportedAt','归档导出时间',localExportTime(selected.archiveExportedAt),'reference','','浏览器本地时间'):''}
+    ${neoValue(ctx,'kind','记录身份',selected.localCopy==='editing'?'本地编辑副本':selected.localCopy==='release'?'本地发行副本':model.editing?'编辑态':'普通态','reference')}${neoValue(ctx,'source','来源',datapackSourceLabel(selected),'reference')}${neoValue(ctx,'adoption','使用情况',draftEnabled===selected.enabled?(selected.enabled?'当前已启用':'当前未启用'):(draftEnabled?'应用后启用':'应用后停用'),'reference')}${selected.sourcePath?neoValue(ctx,'path','来源路径',selected.sourcePath,'reference'):''}</section>` : renderEditorReviewFields(ctx,'数据包属性',rows);
   const form = metadata ? `<form class="editor-pack-form${neo ? ' neo-pack-fields' : ''}" data-pack-metadata="${e(metadata.recordId)}"${neo?' data-pack-metadata-auto':''}><fieldset>
     ${neo ? `<div class="neo-fields">${neoLine(ctx,'displayName','显示名称','edit',`<input name="displayName" value="${e(metadata.displayName)}" required>`)}${neoLine(ctx,'author','作者','edit',`<input name="author" value="${e(metadata.author)}">`)}</div>` : `<label>显示名称<input name="displayName" value="${e(metadata.displayName)}" required></label><label>作者<input name="author" value="${e(metadata.author)}"></label>`}
     <p data-pack-form-error role="alert" hidden></p>

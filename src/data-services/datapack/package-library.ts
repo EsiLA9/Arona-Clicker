@@ -184,7 +184,7 @@ export class PackageLibrary {
       const stage = new PackManager(this.manager.snapshot());
       const { pack } = stage.createEmptyEditing({ modId: archive.manifest.modName, versionId: version }, `editing:${crypto.randomUUID()}`);
       const manifest = { ...archive.manifest, version };
-      const record = { ...pack, localCopy: undefined, manifest, datapack: { ...pack.datapack, name: manifest.name }, contentDigest: undefined };
+      const record = { ...pack, localCopy: undefined, archiveExportedAt: archive.archiveExportedAt, manifest, datapack: { ...pack.datapack, name: manifest.name }, contentDigest: undefined };
       const [baseline, current] = await Promise.all([
         forkAuthorFiles(archive.baseline, { manifest: { ...archive.baselineManifest, version } }),
         forkAuthorFiles(archive.files, { manifest }),

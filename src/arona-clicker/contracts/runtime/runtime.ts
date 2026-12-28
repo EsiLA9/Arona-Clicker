@@ -65,6 +65,8 @@ export interface PackCatalogEntry {
   readonly sourceKind: PackSourceKind;
   readonly sourcePath?: string;
   readonly importedAt: number;
+  readonly archiveExportedAt?: string;
+  readonly exportedAt?: string;
   readonly enabled: boolean;
   readonly capabilities?: {
     readonly required: boolean;

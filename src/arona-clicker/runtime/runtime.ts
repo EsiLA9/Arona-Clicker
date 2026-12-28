@@ -1460,6 +1460,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       sourceKind: pack.sourceKind,
       ...(pack.sourcePath ? { sourcePath: pack.sourcePath } : {}),
       importedAt: pack.importedAt,
+      exportedAt: pack.manifest.exportedAt,
+      archiveExportedAt: pack.archiveExportedAt,
       localCopy: this.packageLibrary.localCopyKind(pack),
       enabled: enabled.has(pack.id),
       capabilities: {

@@ -13,6 +13,7 @@ export interface StoredPack {
   /** 仓库开发包目录中的相对路径；仅用于自动来源对账，不表示可写文件路径。 */
   readonly sourcePath?: string;
   readonly importedAt: number;
+  readonly archiveExportedAt?: string;
   readonly editingMode?: EditingMode;
   readonly sourcePackRecordId?: string;
   readonly sourceDigest?: string;

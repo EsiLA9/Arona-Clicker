@@ -122,6 +122,7 @@ it('0603 publishes pinned r2 and r3 ZIPs with the same type volumes, and reimpor
     const editZip = await immutable(editing.bytes);
     if(normal.kind!=='runtime'||editZip.kind!=='editable')throw new Error('wrong ZIP type');
     const descriptor=(await extractPackFiles(new Blob([new Uint8Array(editing.bytes)]))).find(f=>f.path==='editing-package.json')!;
+    expect(editZip.prepared.archiveExportedAt).toBe(JSON.parse(await descriptor.bytes.text()).exportedAt);
     for(const stamp of [normal.prepared.parsed.manifest.exportedAt,JSON.parse(await descriptor.bytes.text()).exportedAt]){
       expect(new Date(stamp).toISOString()).toBe(stamp);
     }

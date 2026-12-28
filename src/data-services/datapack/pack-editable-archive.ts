@@ -15,6 +15,7 @@ export interface PreparedEditableArchive {
   readonly baseline: readonly AuthorFile[];
   readonly recovery: readonly AuthorRecoveryInput[];
   readonly sourceRecordId: string;
+  readonly archiveExportedAt?: string;
   readonly sourceRevision: number;
   readonly predecessor?: AuthorPackPredecessor;
 }
@@ -68,6 +69,7 @@ Promise<{ kind: 'runtime'; prepared: PreparedPackImport } | { kind: 'editable'; 
     && typeof prior.name === 'string' && prior.name.trim() && typeof prior.version === 'string' && prior.version.trim()
     ? { modName: prior.modName, name: prior.name, version: prior.version } : undefined;
   return { kind: 'editable', prepared: { manifest, baselineManifest, files, baseline, recovery, predecessor,
+    archiveExportedAt: typeof metadata.exportedAt === 'string' ? metadata.exportedAt : undefined,
     sourceRecordId: metadata.recordId, sourceRevision: metadata.savedRevision } };
 }
 

@@ -130,6 +130,11 @@ it('resolves teachers and public NPCs from author files and forks the bundled Ba
 it('keeps one pack-management selection and draft across views, retains hidden selection, and confirms removal only for a local disposable copy',async()=>fixture(async({game,library,ui,root,base,click,refresh})=>{
   const spare=await game.createAuthorEditingPack(base,'neo-spare');expect(spare.ok,spare.message).toBe(true);const id=spare.packRecordId!;
   click('[data-editor-work-type="pack-management"]');await vi.waitFor(()=>{refresh();expect(root.querySelector('.neo-pack-management')).not.toBeNull();});
+  const inspector=()=>root.querySelector('.neo-pack-inspector')?.textContent;
+  click('[data-pack-select="'+base+'"]');
+  expect(inspector()).toMatch(/导出时间.*?\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2}/s);
+  click('[data-pack-select="gameplay-b@1.0.1"]');
+  expect(inspector()).toMatch(/导出时间.*?未记录/s);
   const selected=()=>root.querySelector('.editor-pack-row.is-selected')?.getAttribute('data-pack-id');
   click(`[data-pack-select="${id}"]`);expect(selected()).toBe(id);
   expect(root.querySelector('.neo-pack-inspector')?.textContent).toContain('本地编辑副本');
