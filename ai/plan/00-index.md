@@ -6,6 +6,11 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-1062-datapack-entity-convergence]] | 补全施工规格 |
+| [[ai/plan/task-1061-datapack-presentation-source]] | 补全施工规格 |
+| [[ai/plan/task-1060-datapack-entity-file-production]] | 补全施工规格 |
+| [[ai/plan/task-1059-datapack-entity-file-readers]] | 补全施工规格 |
+| [[ai/plan/task-1058-datapack-pic-asset-identity]] | 补全施工规格 |
 | [[ai/plan/task-1057-neo-condition-acceptance]] | 真实入口回归与样册对照验收 |
 | [[ai/plan/task-1056-neo-condition-migration]] | 全入口迁移与旧条件 UI 退出 |
 | [[ai/plan/task-1055-neo-condition-gallery]] | 样册条件树、属性与 Entry 触发入口 |
