@@ -35,6 +35,12 @@ src/data-services/contracts/story-directory.ts 同时允许路径、手工父目
 
 通过 npm test 运行 current-schema.test.ts、authoring-current-format.test.ts、story-directory-mount.test.ts，按上述边界补充回归。移交实际命令、结果、关键样例及未验证项。涉及作者字段时按 [[ai/guide/conventions/schema-sync]] 同步，禁止手改生成文件。
 
+### 联切补充 · 正式目录索引
+
+首批实现 Main、Side（小故事）、Affection。Side 根下显式声明 group，可直接接纳 Entry，首批不再嵌套。各 Init 分别声明自己的组，日常是组名，不新增 Random 根。Main 仅 part 下的 chapter 接纳，Affection 允许变体直属和同变体子目录。其余候选类型不生成空壳。用同一索引完成导入校验、正式 Registry 构建、位置查询与目录读模型，移除随机入口一律拒绝的分支。
+
+用正式包加载验证正反样例，覆盖同名跨 Init 分组、跨包未授权挂载、错误层级和移动导致成员失效。不能仅凭直接调用 buildStoryOrganization 的单元测试交付。
+
 ## 施工记录
 
 已完成新目录领域规则独立实现（src/data-services/contracts/story-organization.ts、registry/story-organization.ts），只确认 Main 根/篇/章、Affection 根/变体锚点/可选自建子目录。Main 采用篇与章两级，当前 Main 样例均在章下；Affection 子目录按稳定 ID 递归。作者目录父级仍限本 Mod，跨包 Init/角色及入口必须具有已有依赖；外包入口需显式接受。不生成角色目录记录、等级节点或反向成员表。保留实际继承方法与显式 0/false。legalPositions 与 selectPosition 共用候选规则：好感默认直属，唯一 Main 章自动定位，多章无选择时明确提示，不替作者猜。

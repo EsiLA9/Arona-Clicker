@@ -32,6 +32,12 @@
 
 通过 npm test 运行 1042–1048 的相关套件和 neo-story-collection.test.ts、neo-story-relations.test.ts、neo-navi.test.ts，按上述边界补充回归。移交实际命令、结果、关键样例及未验证项。涉及作者字段时按 [[ai/guide/conventions/schema-sync]] 同步，禁止手改生成文件。
 
+### 本轮回归分诊与放行
+
+1. NEO 发出方。tests/ui/workspace/neo-story.test.ts 在第 103 行查找旧 select，当前 neo-fields.ts 将 sender 交给 Navi。先验证真实可编辑 Talklet 的选择器能打开、能找到老师，再经实际选项提交。核对 base:npc:teacher、右栏回显、气泡、原文字、选择位置、切换编辑视图及重开。补取消零写入、只读不可提交。若控件缺失或选项不能提交，记录产品缺陷交 1041，不能删断言或恢复旧下拉框。
+2. 恢复。复现 story-recovery-golden.test.ts 四个 checkpoint-fault，逐层记录外层拒绝、底层错误和首次差异。核对旧 Stage 指纹与当前文档，保留冻结样本。若确认旧格式退役，旧样本明确断言拒绝且不污染现局，另立当前契约固定样本覆盖选择分支、按压与随机序列、子入口回执不重复发奖、多宿主恢复失败回滚。禁止跳过校验或在同一次测试临时生成期望冒充冻结样本。
+3. 目录阶段单列 B1 与 1044-P 浏览器证据，对照 1046 的 0576 双模式和真实双茶会。记录全量失败的基线、复现和责任范围。自动化或局部通过不替代 1041 与最终联合验收。
+
 ## 施工记录
 
 已登记规格，尚未施工。

@@ -33,6 +33,10 @@ src/engine/expression/condition-system.ts 的 hasReadStory 当前通过 storyLog
 
 通过 npm test 运行 story-completion.test.ts、story-entry-eligibility.test.ts、story-effect-handoff.test.ts、story-effect-pump.test.ts，按上述边界补充回归。移交实际命令、结果、关键样例及未验证项。涉及作者字段时按 [[ai/guide/conventions/schema-sync]] 同步，禁止手改生成文件。
 
+### 0576 与新结算口径同步
+
+复核 tests/engineering-modularization/engine-vertical/product.test.ts 两个 trace 分支。E1、E2 共用 H，各有首次奖励 7，顺序完成累计 7 → 14，两条 wasFirst 均为真。更新独立预期、后续重开与定时恢复断言，保留报价、扣款、解锁和通知验证。另测反序、同入口重复及重读，不能用实际结果自动覆盖期望。此样本与 Base 茶会的无奖励主题入口分开测试。禁止改回按 settlementStoryId 判首奖。
+
 ## 施工记录
 
 已完成独立的 Entry 完成、首次/重复奖励、正常启动、随机候选、好感候选、显式请求、区域待接入口、Init 首篇及玩家确认窗改接。复用现有 completedEntry、Entry 冷却键、每轮 Init 归属和提交回执；没有增加状态表。共享正文时保留终篇和正文条件旧含义，奖励不依赖 settlementStoryId。

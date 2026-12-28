@@ -34,6 +34,16 @@ src/data-services/contracts/story-entry.ts 的 StoryEntryBase 混用 availableIn
 
 通过 npm test 运行 story-entry-eligibility.test.ts、story-isolated-preview.test.ts、r1-regressions-entry-pool.test.ts，按上述边界补充回归。移交实际命令、结果、关键样例及未验证项。涉及作者字段时按 [[ai/guide/conventions/schema-sync]] 同步，禁止手改生成文件。
 
+### 联切补充 · 首批位置矩阵
+
+| 唤起 | 合法归属 | 缺省与校验 |
+| --- | --- | --- |
+| active | Main 章、Side 组 | 按 Init 与引用权限过滤，唯一时建议，多项显选 |
+| random | Side 组 | 同上，日常组不自动吸收所有随机入口 |
+| affection | 对应变体直属或其合法子目录 | 缺省直属，前篇型和等级型都校验同一变体 |
+
+显式章、组和子目录持久化稳定 ID，不因新增另一个候选而漂移。导入时不猜缺失的显式位置。作者选择建议只在确认时写入。入口卡和跟进请求沿用所指 Entry 的身份与授权。移动到同类型另一合法组前后对比候选、权重、启动资格、奖励及可见性来源，尤其禁止把可浏览解释为可主动启动。
+
 ## 施工记录
 
 已将当前好感选择和真正启动、规则请求共用唤起资格（指定 owner、等级/前篇独立参数、冷却和阻断），额外 triggerCondition 仍按原条件组独立求值，随机池权重与显式请求分离；1046 可独立改接部分已按 Entry 判定完成资格。真实 Base 白子 Lv.1 AND 已读饮料的两个达成顺序、中途恢复和直接启动拒绝均通过。6 套件 35 项通过。
