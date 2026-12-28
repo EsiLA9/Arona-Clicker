@@ -2254,20 +2254,21 @@ export class StoryEditorController {
 
   private openCardGradient(trigger: HTMLElement): void {
     const target = this.state.target;
-    if (target?.kind === 'story' && this.documentSession.workingTargetSource()) {
+    if (target && this.documentSession.workingTargetSource()) {
       const working = this.documentSession.readWorkingTarget();
-      if (!working || working.kind !== 'story' || this.state.storageBlocked || !this.documentSession.authorViewWritable || working.hasPending('cardGradient')) return;
+      if (!working || working.kind !== target.kind || this.state.storageBlocked || !this.documentSession.authorViewWritable || working.hasPending('cardGradient')) return;
       const { copy, row, path, copies } = working;
       const original = isStoryCardGradient(row.value.cardGradient) ? row.value.cardGradient : undefined;
       const current = this.documentSession.authorViewGuard();
+      const entryType = target.kind === 'entry' ? (row.table === 'activeStories' ? 'active' : 'passive') : undefined;
       this.closeEditorDialog();
       this.editorDialog = openStoryCardGradientDialog(this.ctrl.modal, this.editorContext(), trigger, target,
-        trigger.querySelector('strong')?.textContent ?? target.id, original, undefined, gradient => {
-          if (current() && trigger.isConnected) trigger.setAttribute('style', storyCardStyle('story', target.id, gradient));
+        trigger.querySelector('strong')?.textContent ?? target.id, original, entryType, gradient => {
+          if (current() && trigger.isConnected) trigger.setAttribute('style', storyCardStyle(target.kind, target.id, gradient));
         }, gradient => {
           const live = this.documentSession.readWorkingTarget();
           if (!current() || !this.isOpen() || this.state.storageBlocked || live?.copy !== copy || live.path !== path
-            || live.row.id !== row.id || live.hasPending('cardGradient')) return false;
+            || live.kind !== target.kind || live.row.table !== row.table || live.row.id !== row.id || live.hasPending('cardGradient')) return false;
           if (gradient?.start === original?.start && gradient?.end === original?.end) return true;
           try {
             const next = this.documentSession.changeWorkingDefinitions(copies, copy.recordId, copy.revision, [{

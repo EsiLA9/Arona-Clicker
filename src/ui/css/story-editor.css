@@ -868,14 +868,12 @@ button.story-editor-scene-card:focus-visible { outline: 2px solid var(--cyan); o
 .neo-effect-fields { margin: 0; grid-template-columns: repeat(auto-fit,minmax(min(100%,200px),1fr)); }
 
 .neo-story-swatch { width: 100%; margin: 0 0 14px; }
-.story-gradient-layout { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,260px),1fr)); align-items: center; gap: 18px; }
-.story-gradient-layout .neo-story-swatch { max-width: 320px; margin: auto; }
-.story-id-dialog .story-gradient-layout .neo-fields { grid-template-columns: minmax(0,1fr); }
+.story-gradient-layout { display: grid; gap: 16px; }
+.story-gradient-layout .neo-story-swatch { margin: 0; }
+.story-id-dialog .story-gradient-layout .neo-fields { grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); }
 .modal-panel.story-gradient-dialog .modal-body .neo-fields .line input[type=color] {
   flex: 0 0 36px; width: 36px; min-width: 0; padding: 2px; cursor: pointer;
 }
-.modal-panel.story-gradient-dialog :is(.modal-head .eyebrow,.modal-foot button,.neo-fields [data-neo-mode] > span) { font-weight: 400; font-family: var(--font-ui); }
-.modal-panel.story-id-dialog.story-gradient-dialog .modal-foot button.primary-button:enabled { font: 400 13px var(--font-ui); }
 .story-gradient-dialog [data-modal-action=reset] { order: -1; margin-right: auto; }
 
 .neo-composer { display: flex; align-items: center; gap: 16px; }
