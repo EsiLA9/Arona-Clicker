@@ -6,6 +6,14 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-1122-affector-acceptance]] | 补全施工规格 |
+| [[ai/plan/task-1121-affector-authoring]] | 补全施工规格 |
+| [[ai/plan/task-1120-affector-migration]] | 补全施工规格 |
+| [[ai/plan/task-1119-affector-immediate]] | 补全施工规格 |
+| [[ai/plan/task-1118-affector-consumers]] | 补全施工规格 |
+| [[ai/plan/task-1117-affector-lifecycle]] | 补全施工规格 |
+| [[ai/plan/task-1116-affector-normalize]] | 补全施工规格 |
+| [[ai/plan/task-1115-affector-contract]] | 补全施工规格 |
 | [[ai/plan/task-1114-map-node-functions-verify]] | 联合验收旧包转换、独立节点与多功能执行 |
 | [[ai/plan/task-1113-map-node-functions-neo]] | 迁移 NEO 功能集合和作者引用服务 |
 | [[ai/plan/task-1112-map-node-functions-player]] | 接入多功能详情与精确操作目标 |
