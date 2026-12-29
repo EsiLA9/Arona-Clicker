@@ -333,12 +333,37 @@ describe('Next area page actual mounted controller',()=>{
       query('[data-area-map-node="junction"]').dispatchEvent(new MouseEvent('click',{bubbles:true}));
       expect(ui.panelState.areaMapSession?.selectedNodeId).toBe('junction');
       expect(game.getView().currentAreaId).toBe(main);
-      const first=query<HTMLButtonElement>('[data-area-map-function="first"]'),second=query<HTMLButtonElement>('[data-area-map-function="second"]');
+      const first=query<HTMLButtonElement>('[data-area-map-function="0"]'),second=query<HTMLButtonElement>('[data-area-map-function="1"]');
       expect(first.disabled).toBe(true);expect(second.disabled).toBe(false);
-      expect(query('[data-area-map-function="map"]')).toBeTruthy();
+      expect(query('[data-area-map-function="2"]')).toBeTruthy();
+      expect(second.hasAttribute('data-area-map-target')).toBe(false);
       second.click();
       expect(game.getView().currentAreaId).toBe(rooftop);
     }finally{clean();}
+  });
+
+  it('does not publish a hidden prerequisite through a known map node or its HTML',()=>{
+    const {ui,query,click,clean}=setup(false,false,pack=>{
+      const map=pack.areaMaps!.find(m=>m.id==='base:area-map:schale_office')!;
+      const hidden=pack.areas.find(a=>a.id===library)!;
+      hidden.name='私密书库名称';
+      hidden.reveal={...hidden.reveal,existence:{mode:'explicit'},name:{mode:'explicit'}};
+      map.nodes.push({id:'junction',position:{x:20,y:20},name:'站台',functionalities:[
+        {id:'private-destination',kind:'attemptAreaTravel',areaId:library},
+        {id:'private-condition',kind:'attemptAreaTravel',areaId:rooftop,condition:and(cond('area',library,'==',1))},
+      ]});
+    });
+    try {
+      click('[data-area-map-open="'+main+'"]');
+      query('[data-area-map-node="junction"]').dispatchEvent(new MouseEvent('click',{bubbles:true}));
+      const node=ui.panelState.areaMapSession!.view.nodes.find(n=>n.id==='junction')!;
+      expect(node.functionCount).toBe(1);expect(node.ready).toBe(false);
+      expect(node.functionalities[0]).toMatchObject({ready:false,reason:'Unavailable'});
+      expect(node.functionalities[0].conditions).toBeUndefined();
+      const detail=query('[data-area-map-detail]').outerHTML+query('[data-area-map-actions]').outerHTML;
+      for(const forbidden of [library,'私密书库名称','private-destination','private-condition'])expect(detail).not.toContain(forbidden);
+      expect(query<HTMLButtonElement>('[data-area-map-function="0"]').disabled).toBe(true);
+    } finally {clean();}
   });
 
   it('keeps map observations out of command delivery during production',async()=>{

@@ -141,11 +141,11 @@ export function renderAreaMapSurface(ctx: UIContext, session: AreaMapSession): {
 
 export function renderMapFunctionActions(ctx:UIContext,session:AreaMapSession){
   const esc=ctx.escapeHtml,node=session.view.nodes.find(n=>n.id===session.selectedNodeId);
-  return node?.functionalities.map(f=>{
+  return node?.functionalities.map((f,index)=>{
     const a=f.action;
     if(a.kind!=='attemptAreaTravel'&&a.kind!=='openMap')return '';
     const travel=a.kind==='attemptAreaTravel';
-    return '<button type="button" data-area-map-action="'+(travel?'travel':'open-function')+'" data-next-wave-navigation data-area-map-travel-node="'+esc(node.id)+'" data-area-map-function="'+esc(f.id)+'" data-area-map-target="'+esc(travel?a.areaId:a.mapId)+'" data-area-map-id="'+esc(session.currentMapId)+'" data-area-map-revision="'+session.revision+'" '+(f.ready&&!session.submitting?'':'disabled')+'>'+esc((travel?areaMapTravelLabel(f):'打开地图')+(node.functionCount>1?' · '+f.name:''))+'</button>';
+    return '<button type="button" data-area-map-action="'+(travel?'travel':'open-function')+'" data-next-wave-navigation data-area-map-travel-node="'+esc(node.id)+'" data-area-map-function="'+index+'" data-area-map-id="'+esc(session.currentMapId)+'" data-area-map-revision="'+session.revision+'" '+(f.ready&&!session.submitting?'':'disabled')+'>'+esc((travel?areaMapTravelLabel(f):'打开地图')+(node.functionCount>1?' · '+f.name:''))+'</button>';
   }).join('')??'';
 }
 export function renderAreaMapCollection(ctx: UIContext): string {

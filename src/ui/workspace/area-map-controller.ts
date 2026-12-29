@@ -336,10 +336,11 @@ export class AreaMapController {
       element.dataset.areaMapId !== s.currentMapId || Number(element.dataset.areaMapRevision) !== s.revision) return;
     const fresh = this.ctrl.areaMap.getView(s.currentMapId);
     const node = fresh?.nodes.find(node => node.id === s.selectedNodeId);
-    const f=node?.functionalities.find(f=>f.id===element.dataset.areaMapFunction);
+    const key=element.dataset.areaMapFunction;
+    const f=key!==undefined&&/^\d+$/.test(key)?node?.functionalities[Number(key)]:undefined;
     if (!fresh || fresh.revision !== s.view.revision || !f?.ready) { this.refresh(true); return; }
-    if(f.action.kind==='attemptAreaTravel'&&f.action.areaId===element.dataset.areaMapTarget)this.commitTravel(f.action.areaId,node!.id,f.id);
-    else if(f.action.kind==='openMap'&&f.action.mapId===element.dataset.areaMapTarget){
+    if(f.action.kind==='attemptAreaTravel')this.commitTravel(f.action.areaId,node!.id,f.id);
+    else if(f.action.kind==='openMap'){
       const opened=this.ctrl.commands.openAreaMapFromNode(s.currentMapId,node!.id,f.id,f.action.mapId);
       const target=opened.success?this.ctrl.areaMap.getView(opened.mapId):null;
       if(target)openAreaMap(s,target);else s.feedback={mapId:s.currentMapId,nodeId:node!.id,text:areaMapReason(opened.success?'Unavailable':opened.error)};
@@ -362,10 +363,12 @@ export class AreaMapController {
       const afterStoryOutput = { epoch: before.epoch, sequence: before.entries.at(-1)?.sequence ?? 0 };
       const result = this.ctrl.commands.travelToArea(areaId,nodeId&&functionId?{mapId:s.currentMapId,nodeId,functionId}:undefined);
       if (result.status === 'committed') {
-        this.ctrl.pushTravel({ text: `移动到了 ${this.ctrl.areaName(result.result.areaId) ?? '目标区域'}`, owner, timestamp, afterStoryOutput });
+        this.ctrl.pushTravel({ text: `移动到了 ${this.ctrl.areaMap.getAreaInfo(result.result.areaId).nameKnown ? this.ctrl.areaName(result.result.areaId) ?? '目标区域' : '目标区域'}`, owner, timestamp, afterStoryOutput });
         this.close(false); this.ctrl.scheduleRender();
       } else {
-        s.feedback = { mapId: s.currentMapId, nodeId, text: areaMapReason(result.status === 'indeterminate' ? 'TravelUnconfirmed' : result.reason) };
+        const f=nodeId && functionId ? this.ctrl.areaMap.getNodeView(s.currentMapId,nodeId)?.functionalities.find(row=>row.id===functionId) : undefined;
+        const publicReason=nodeId ? f?.reason ?? 'Unavailable' : this.ctrl.areaMap.getAreaInfo(areaId).conditionKnown ? result.reason : 'Unavailable';
+        s.feedback = { mapId: s.currentMapId, nodeId, text: areaMapReason(result.status === 'indeterminate' ? 'TravelUnconfirmed' : publicReason) };
         if (result.status === 'indeterminate') s.travelUnconfirmed = true;
       }
     } finally {

@@ -1,3 +1,5 @@
+import { existenceMet } from '../../../engine/visibility/reveal';
+import { interactionAvailability } from '../../../engine/visibility/interaction-availability';
 import {ownFunctionalities,projectFunctionality,type SourcedFunctionality} from '../../../engine/contracts/functionality-identity';
 import {areaMapOwner} from '../../../data-services/registry/area-map-ownership';
 import { areaOnly,collectedAreaIds } from '../../../data-services/contracts/area-map';
@@ -151,8 +153,30 @@ export class AreaMapQuery implements AreaMapQueryPort {
     return {id:node.id,...info,name:info.nameKnown?node.name??sole?.name??'未命名节点':'未知节点',
       ...(info.nameKnown&&info.utilityKnown&&(node.description??sole?.description)?{description:node.description??sole?.description}:{}),
       position:{...node.position},appearance:info.nameKnown?structuredClone(art??{}):{},
-      functionCount:declared.length,functionalities:entries,ready:!declared.length||entries.some(f=>f.ready),current:entries.some(f=>f.current)};
+      functionCount:entries.length,functionalities:entries,ready:!entries.length||entries.some(f=>f.ready),current:entries.some(f=>f.current)};
   }
+  // Only publish a condition tree if EVERY referenced subject can be named.
+  // Redacting individual leaves would still reveal their count and grouping.
+  private conditionSubjectsKnown(condition: Condition | ConditionGroup): boolean {
+    if ('conditions' in condition) return condition.conditions.every(row=>this.conditionSubjectsKnown(row));
+    const registry=this.context.registry(),entityId=condition.key;
+    switch(condition.target){
+      case 'alwaysTrue': return true;
+      case 'resource': return registry.resourceDefinitions.has(entityId);
+      case 'area': case 'hasAreaMap': {
+        const info=condition.target==='area'?this.getAreaInfo(entityId):this.mapInfo(entityId);
+        return info.existenceKnown && info.nameKnown;
+      }
+      case 'spotLevel': case 'hasEnh': {
+        const isSpot=condition.target==='spotLevel';
+        const def=isSpot?registry.spots.get(entityId):registry.enhancements.get(entityId);
+        return !!def&&existenceMet(def.revealTriggers,this.evaluate)&&this.known({entityKind:isSpot?'spot':'enhancement',entityId,target:'name'});
+      }
+      // Stats, internal flags and story keys have no general player-facing name gate.
+      default: return false;
+    }
+  }
+
   private projectFunction(row:SourcedFunctionality<AreaMapNodeFunction>,info:AreaMapRevealView,travelStatus:(areaId:string)=>TravelResult):AreaMapFunctionView|undefined {
     const action=projectFunctionality(row);
     const registry=this.context.registry();
@@ -168,18 +192,25 @@ export class AreaMapQuery implements AreaMapQueryPort {
         || mapExistenceRule.mode === 'condition' && this.evaluate(mapExistenceRule.condition))
       : targetExists && !!targetInfo?.existenceKnown);
     const targetVisible = targetExists && targetExistenceKnown;
-    if(!targetVisible)return;
+    if(!info.utilityKnown||!targetVisible)return;
     const actionAllowed = !action.condition || this.evaluate(action.condition);
     const travel = action.kind === 'attemptAreaTravel' && targetVisible ? travelStatus(action.areaId) : null;
     const targetAllowed = action.kind === 'openMap' ? this.canOpenMap(action.mapId) : !travel || travel.success;
-    const ready = actionAllowed && targetVisible && targetAllowed;
-    const reason = !targetVisible ? 'Unavailable' as const : !actionAllowed || !targetAllowed
-      ? travel && !travel.success ? travel.error : 'Locked' as const : travel && !travel.success ? travel.error : undefined;
     const targetCondition = action.kind === 'openMap' ? areaOnly(registry.areaMaps.get(action.mapId))?.openCondition
       : action.kind === 'attemptAreaTravel' ? registry.areas.get(action.areaId)?.enterCondition : undefined;
-    const conditions = info.conditionKnown && targetVisible && targetInfo?.conditionKnown
-      ? [action.condition, targetCondition].filter((condition): condition is NonNullable<typeof condition> => !!condition).map(condition => structuredClone(condition))
-      : [];
+    const candidates = [action.condition,targetCondition].filter((c): c is NonNullable<typeof c> => !!c);
+    const explain=info.conditionKnown && !!targetInfo?.conditionKnown && !!targetInfo.nameKnown
+      && candidates.every(c=>this.conditionSubjectsKnown(c));
+    const availability = interactionAvailability({
+      exists: targetExists, disclosed: info.utilityKnown && targetExistenceKnown,
+      conditionMet: actionAllowed, conditionFailure: 'Locked' as const,
+      domainFailure: !targetAllowed ? travel && !travel.success ? travel.error : 'Locked' as const : undefined,
+      reasonDisclosed: explain,
+    });
+    if (availability.state === 'hidden') return;
+    const ready = availability.state === 'available';
+    const reason = availability.state === 'disabled' ? availability.reason : undefined;
+    const conditions = explain ? candidates.map(c=>structuredClone(c)) : [];
     return {
       id:action.id,identity:row.identity,name: targetInfo?.nameKnown?target?.name??'未知目标':'未知目标',
       ...(targetInfo?.utilityKnown&&target?.description?{description:target.description}:{}),
