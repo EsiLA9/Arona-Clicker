@@ -1,6 +1,6 @@
 # Task 1089 · 衔接星座常驻动效与跨图进退演出
 
-状态：待处理
+状态：待验收
 
 [[ai/initiatives/atlas-motion/README|星座表现与节点切换动效]]
 
@@ -40,4 +40,6 @@ src/ui/navigation/selector-graph-transition.ts 的 playTargetPreview、playConst
 
 ## 8. 施工记录
 
-待施工。
+交接读取真实星体变换、复制当前亮度/色彩并关闭副本循环，独立锚点和倍率，不依赖子元素序号。默认及实际作者包变体进图误差0 CSS px，返回误差小于0.001 CSS px。主题失败、重复进入、过渡撤权均回归；四种独立开关由现行投影测试覆盖。
+
+详细证据和待验内容见 [[ai/initiatives/atlas-motion/acceptance]]。

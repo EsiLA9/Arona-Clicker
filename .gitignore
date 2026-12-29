@@ -248,3 +248,5 @@ pnpm-debug.log*
 !/tests/data/datapack/pic-reference.test.ts
 
 !/tests/ui/workspace/pic-gallery.test.ts
+
+!/tests/ui/workspace/atlas-depth.test.ts

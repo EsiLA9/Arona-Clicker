@@ -34,7 +34,8 @@ export async function runGameAtlasProof(api){
        const raw=copy.changes[f.path]??(f.blob?await f.blob.text():typeof f.content==='string'?f.content:new TextDecoder().decode(f.content));
        const obj=JSON.parse(raw),m=obj.areaMaps?.[0];if(!m)continue;
        if(m.id==='base:graph:foundation'){m.nodes[0].position.x+=57;m.edges.shift();}
-       else if(m.id==='base:graph:world'){m.nodes.find(n=>n.appearance?.constellation).appearance.constellation.offset.x+=31;}
+       else if(m.id==='base:graph:world'){const a=m.nodes.find(n=>n.appearance?.constellation).appearance;a.constellation.offset.x+=31;
+         if(${stage.includes('motion-after')}){a.constellation.motion='glint';a.constellation.depth='flat';a.sourceBackdrop.motion='still';a.sourceBackdrop.depth='far';}}
        else if(m.id==='base:area-map:schale_office'){m.nodes.find(n=>n.id==='schale_library').position.x+=43;}
        else continue;
        changes.push({path:f.path,text:JSON.stringify(obj)});
@@ -73,7 +74,19 @@ export async function runGameAtlasProof(api){
    const selectedEnh='[data-global-enh-select="'+f+'"]',enter='[data-selector-graph-enter="'+to+'"]';
    const settledGraph=id=>wait(()=>evaluate('document.querySelector("[data-selector-graph]")?.dataset.selectorGraphId==='+q(id)+'&&!document.querySelector("[data-selector-navigation-direction]")'),'settled '+id,12000);
    const chooseEnh=async()=>{await evaluate('document.querySelector('+q(selectedEnh)+').focus()');for(const type of ['rawKeyDown','keyUp'])await send('Input.dispatchKeyEvent',{type,key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await wait(async()=>(await state()).selected===f,'select foundation');};
-   await expect('atlas');await selectNode(office);await ensureUnlocked(office);await overview(office);await clickVisible(confirm(office));await expect('game');await clean();
+   await expect('atlas');
+   if(stage.includes('motion-after')){
+     report.cold=await evaluate("(()=>{const e=document.querySelector('[data-area-map-empty]');return{nodes:document.querySelectorAll('[data-selector-node]').length,empty:getComputedStyle(e).display}})()");
+     assert.ok(report.cold.nodes>0);assert.equal(report.cold.empty,'none');await snap('cold');
+     report.emptyRefresh=await evaluate(`(async()=>{const {buildSelectorGraphView,renderAtlasScene}=await import('/src/ui/components/navigation/selector-graph.ts'),p=__ui.selectorPage,ctx=p.currentNextContext(),view=buildSelectorGraphView(ctx),svg=document.querySelector('[data-selector-graph-viewport]'),empty=()=>[svg.querySelectorAll('[data-selector-node]').length,getComputedStyle(svg.querySelector('[data-area-map-empty]')).display];
+       renderAtlasScene(ctx,{...view,nodes:[],edges:[]},null,svg);const a=empty();
+       renderAtlasScene(ctx,view,p.selectedNode,svg);p.repaintTheme();const b=empty();
+       renderAtlasScene(ctx,{...view,nodes:[],edges:[]},null,svg);const c=empty();
+       renderAtlasScene(ctx,view,p.selectedNode,svg);p.repaintTheme();return [a,b,c,empty()];
+     })()`);
+     assert.equal(report.emptyRefresh[0][0],0);assert.notEqual(report.emptyRefresh[0][1],'none');assert.deepEqual(report.emptyRefresh[0],report.emptyRefresh[2]);assert.deepEqual(report.emptyRefresh[1],report.emptyRefresh[3]);assert.equal(report.emptyRefresh[3][1],'none');
+   }
+   await selectNode(office);await ensureUnlocked(office);await overview(office);await clickVisible(confirm(office));await expect('game');await clean();
    const cheat='base:enhancement:test_pyroxene_cheat';
    for(let i=0;i<70;i++){const s=await state();if(!s.blocked)break;const choice='[data-story-choice]:not([disabled])',next='[data-send]:not([disabled])';if(await available(choice))await clickVisible(choice);else if(s.sendMode!=='idle'&&await available(next))await clickVisible(next);await new Promise(r=>setTimeout(r,125));}
    const receipt=await evaluate('__ui.commands.purchaseEnhancement('+q(cheat)+',"area")');report.funding=receipt;
@@ -91,22 +104,78 @@ export async function runGameAtlasProof(api){
    assert.equal(await has('[data-preview]'),false);assert.equal(await has(enter),false);await snap('before');
    await clickVisible('[data-global-enh-purchase="'+f+'"]');await wait(()=>has(enter),'root shows entry');
    assert.ok(await has('[data-preview]'));assert.ok(await evaluate('window.__atlasSource===document.querySelector('+q(selectedEnh)+')'));await snap('purchased');if(revised){
-     const point=await evaluate("(()=>{const f=document.querySelector('[data-global-enh-select]'),s=document.querySelector('[data-preview] circle[r=\"6\"]');return [s?.getAttribute('cx'),s?.getAttribute('cy')]})()");
+     const point=await evaluate("(()=>{const f=document.querySelector('[data-global-enh-select]'),s=document.querySelector('[data-preview] [data-constellation-body]');return [s?.getAttribute('data-anchor-x'),s?.getAttribute('data-anchor-y')]})()");
      assert.deepEqual(point,['836','277']);report.changedPreview=point;
-   }await graphGestures();
+   }
+   if(stage.includes('motion-after')){
+     report.selection=await evaluate(`(async()=>{const q=s=>document.querySelector(s),v=q('[data-selector-graph-viewport]'),star=q('[data-preview] .atlas-star-core'),owner=q('[data-preview]'),body=q('[data-selector-workbench]'),nodes=[...v.querySelectorAll('[data-selector-node]')],prev=owner.getAnimations({subtree:true})[0],before=prev?.currentTime;
+       for(let i=0;i<20;i++){nodes[i%nodes.length].dispatchEvent(new MouseEvent('click',{bubbles:true}));}
+       q('[data-global-enh-select="base:enhancement:foundation"]').dispatchEvent(new MouseEvent('click',{bubbles:true}));
+       __ui.selectorPage.refreshEnhNode('base:enhancement:foundation');
+       await new Promise(r=>setTimeout(r,400));
+       return {sameOwner:owner===q('[data-preview]'),sameStar:star===q('[data-preview] .atlas-star-core'),sameWorkbench:body===q('[data-selector-workbench]'),sameAnimation:prev===owner.getAnimations({subtree:true})[0],phaseBefore:before,phaseAfter:prev?.currentTime,active:document.getAnimations().map(a=>a.animationName).filter(Boolean)};
+     })()`);
+     for(const key of ['sameOwner','sameStar','sameWorkbench','sameAnimation'])assert.equal(report.selection[key],true,key);
+     await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});await settle();
+     const reduced=await evaluate("(()=>{const b=document.querySelector('[data-constellation-body]');return{animations:b.getAnimations({subtree:true}).length,scale:b.dataset.displayScale,x:b.dataset.displayX,anchor:b.dataset.anchorX}})()");
+     assert.equal(reduced.animations,0);assert.equal(reduced.scale,'1');assert.equal(reduced.x,reduced.anchor);report.reduced=reduced;
+     await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});await settle();
+     await clickVisible('[data-selector-workbench-toggle]');
+     for(const z of [40,100,220]){
+       await evaluate(`(()=>{const s=document.querySelector('[data-selector-zoom-slider]');s.value=${z};s.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+       await settle();await snap('stars-'+z);
+     }
+     await clickVisible('[data-selector-zoom-reset]');
+     if(stage.includes('cycles')){
+       report.forwardCycles=await evaluate(`(async()=>{const b=document.querySelector('[data-preview] [data-constellation-body]'),a=b.getAnimations({subtree:true})[0],el=a.effect.target,samples=[];for(let i=0;i<27;i++){samples.push({time:a.currentTime,opacity:getComputedStyle(el).opacity,identity:a===b.getAnimations({subtree:true})[0]});await new Promise(r=>setTimeout(r,1000))}return {name:a.animationName,samples}})()`);
+       assert.ok(report.forwardCycles.samples.every(v=>v.identity));assert.ok(report.forwardCycles.samples.at(-1).time-report.forwardCycles.samples[0].time>=24000);
+       await evaluate("(()=>{const svg=document.querySelector('[data-selector-graph-viewport]');svg.style.backgroundColor='#152940';svg.style.setProperty('--ink-on-canvas','#effaff');svg.style.setProperty('--game-primary','#bde9ff')})()");
+       await snap('stars-dark-contrast-probe');
+       await evaluate("(()=>{const svg=document.querySelector('[data-selector-graph-viewport]');for(const p of ['background-color','--ink-on-canvas','--game-primary'])svg.style.removeProperty(p)})()");
+     }
+     await clickVisible('[data-selector-workbench-toggle]');
+     await snap('stars');
+   }
+   await graphGestures();
    // Inject only a single target-paint failure, not gameplay data. A failed
    // navigation must leave the real shell, source selection and history intact.
    await evaluate("(()=>{const p=__ui.selectorPage,original=p.syncFocusedTheme;p.syncFocusedTheme=function(...args){if(this.graphId==='base:graph:foundation'){p.syncFocusedTheme=original;throw Error('test: target theme unavailable')}return original.apply(this,args)}})()");
    await clickVisible(enter);await wait(()=>has('[data-selector-navigation-direction]'),'failed paint motion started');await settledGraph('main');
    assert.ok(await has(enter));assert.equal(await has('[data-selector-graph-back]'),false);assert.equal(await evaluate('document.querySelectorAll("[data-selector-graph-world]").length'),1);report.themeRollback=true;
-   await clickVisible(enter);
+   if(stage.includes('motion-after')){
+     await graphGestures();
+     report.enterHandoff=await evaluate(`(()=>{const anchor=s=>document.querySelector(s)?.getScreenCTM();const before=anchor('[data-preview] .atlas-star--anchor');
+       document.querySelector('[data-selector-graph-enter]').dispatchEvent(new MouseEvent('click',{bubbles:true}));
+       const after=anchor('.atlas-preview-flight .atlas-star--anchor');return {before:[before.e,before.f],after:[after.e,after.f],error:Math.hypot(before.e-after.e,before.f-after.f)}})()`);
+     assert.ok(report.enterHandoff.error<=1,'enter snapshot handoff >1 CSS px');
+   }else await clickVisible(enter);
    await wait(()=>has('[data-selector-navigation-direction=enter] .atlas-preview-flight'),'forward preview is animated in the real viewport');
    const capturePhase=await evaluate("document.querySelector('[data-selector-navigation-direction]').dataset.selectorNavigationPhase");report.enterPhase=capturePhase;
    await writeFile(prefix+'-flight.png',Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'));
    await evaluate("document.querySelector('[data-selector-graph-enter]').dispatchEvent(new MouseEvent('click',{bubbles:true}))");
-   await settledGraph(to);assert.ok(await has('[data-constellation-id]'));assert.equal(await evaluate('document.querySelector("[data-selector-node][aria-pressed=true]")?.dataset.nodeId'),landing);await snap('child');if(revised){assert.equal(await evaluate("document.querySelector('[data-selector-node][aria-pressed=true]').getAttribute('data-node-x')"),'425');const edges=await evaluate("(()=>{const s=document.querySelector('[data-selector-graph-viewport]'),visible=new Set([...s.querySelectorAll('[data-area-map-node]')].map(n=>n.dataset.areaMapNode)),decl=__ui.game.registry.areaMaps.get('base:graph:foundation').edges;return {decl:decl.length,expected:decl.filter(e=>visible.has(e.fromNodeId)&&visible.has(e.toNodeId)).length,actual:s.querySelectorAll('[data-area-map-edge]').length}})()");
+   await settledGraph(to);assert.ok(await has('[data-constellation-id]'));assert.equal(await evaluate('document.querySelector("[data-selector-node][aria-pressed=true]")?.dataset.nodeId'),landing);await snap('child');if(stage.includes('motion-after')){
+       await clickVisible('[data-selector-workbench-toggle]');await settle();await snap('child-stars');
+       const bounds=await evaluate("(()=>{const star=document.querySelector('.selector-graph-backdrop .atlas-star--anchor'),r=star.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})()");
+       assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.x+bounds.width<=1418&&bounds.y+bounds.height<=902,'backdrop anchor visible');report.backdropBounds=bounds;
+       if(stage.includes('cycles')&&!revised){
+         report.backCycles=await evaluate(`(async()=>{const b=document.querySelector('.selector-graph-backdrop [data-constellation-body]'),a=b.getAnimations({subtree:true})[0],el=a.effect.target,samples=[];for(let i=0;i<19;i++){samples.push({time:a.currentTime,opacity:getComputedStyle(el).opacity,identity:a===b.getAnimations({subtree:true})[0]});await new Promise(r=>setTimeout(r,1000))}return {name:a.animationName,samples}})()`);
+         assert.ok(report.backCycles.samples.every(v=>v.identity));assert.ok(report.backCycles.samples.at(-1).time-report.backCycles.samples[0].time>=16000);
+       }
+       if(revised){
+         const mode=await evaluate("(()=>{const b=document.querySelector('.selector-graph-backdrop [data-constellation-body]');return{depth:b.dataset.depth,motion:b.classList.contains('atlas-stars--still'),animations:b.getAnimations({subtree:true}).length}})()");
+         assert.deepEqual(mode,{depth:'far',motion:true,animations:0});report.variantBack=mode;
+       }
+       await clickVisible('[data-selector-workbench-toggle]');
+     }if(revised){assert.equal(await evaluate("document.querySelector('[data-selector-node][aria-pressed=true]').getAttribute('data-node-x')"),'425');const edges=await evaluate("(()=>{const s=document.querySelector('[data-selector-graph-viewport]'),visible=new Set([...s.querySelectorAll('[data-area-map-node]')].map(n=>n.dataset.areaMapNode)),decl=__ui.game.registry.areaMaps.get('base:graph:foundation').edges;return {decl:decl.length,expected:decl.filter(e=>visible.has(e.fromNodeId)&&visible.has(e.toNodeId)).length,actual:s.querySelectorAll('[data-area-map-edge]').length}})()");
      assert.equal(edges.decl,3);assert.equal(edges.actual,edges.expected);report.childEdges=edges;}
-   await clickVisible('[data-selector-graph-back]');await settledGraph('main');assert.ok(await has('[data-preview]'));assert.equal(await has('[data-selector-graph-back]'),false,'one back clears exactly one entry even after a double click');assert.ok((await state()).graphRetained);
+   if(stage.includes('motion-after')){
+     await graphGestures();
+     report.returnHandoff=await evaluate(`(()=>{const anchor=s=>document.querySelector(s)?.getScreenCTM();const before=anchor('[data-selector-node][aria-pressed=true]');
+       document.querySelector('[data-selector-graph-back]').dispatchEvent(new MouseEvent('click',{bubbles:true}));
+       const after=anchor('.atlas-preview-flight .atlas-star--anchor');return {before:[before.e,before.f],after:[after.e,after.f],error:Math.hypot(before.e-after.e,before.f-after.f)}})()`);
+     assert.ok(report.returnHandoff.error<=1,'return snapshot handoff >1 CSS px');
+   }else await clickVisible('[data-selector-graph-back]');
+   await settledGraph('main');assert.ok(await has('[data-preview]'));assert.equal(await has('[data-selector-graph-back]'),false,'one back clears exactly one entry even after a double click');assert.ok((await state()).graphRetained);
    await clickVisible(enter);await evaluate('__ui.commands.removeEnhancement('+q(f)+')');await settledGraph('main');assert.equal(await has(enter),false);assert.equal(await has('[data-preview]'),false);assert.equal(await has('[data-selector-graph-back]'),false);
    await snap('revoked');assert.equal(await evaluate('document.querySelectorAll("[data-selector-graph-world]").length'),1);
    await writeFile(prefix+'.json',JSON.stringify(report,null,2));return;

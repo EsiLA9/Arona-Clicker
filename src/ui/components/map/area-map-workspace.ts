@@ -60,7 +60,7 @@ export function renderAreaMapCanvas(ctx: CanvasResources, session: MapCanvas, ca
         ${layer('heights',layers.heights)}
         <g data-area-map-nodes>${session.view.nodes.map(node => renderAreaMapNode(ctx, session, node,camera.scale)).join('')}</g>
       </g>
-      <text data-area-map-empty x="500" y="350" text-anchor="middle" ${session.view.nodes.length ? 'hidden' : ''}>这张地图暂无可见节点</text>
+      <text data-area-map-empty x="500" y="350" text-anchor="middle" ${session.view.nodes.length ? 'hidden display="none"' : ''}>这张地图暂无可见节点</text>
     </svg>`;
 }
 

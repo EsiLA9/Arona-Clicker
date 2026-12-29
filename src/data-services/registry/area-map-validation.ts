@@ -1,4 +1,4 @@
-import { areaOnly, areaMapSymbols, type AreaMapDef } from '../contracts/area-map';
+import { areaOnly, areaMapSymbols, atlasStarMotions, atlasStarDepths, type AreaMapDef } from '../contracts/area-map';
 import type { AreaDef } from '../contracts/world';
 import { parseEntityId } from '../../engine/core/entity-id';
 import { parsePicId } from '../contracts/pic';
@@ -17,6 +17,12 @@ function validateArt(art:Record<string,unknown>,path:string,fail:Fail):void {
     if(art[key]!==undefined && typeof art[key]!=='boolean')fail(path+'.'+key+' 必须是布尔值');
   }
   number(art.size,'size',Number.MIN_VALUE);
+  for(const key of ['constellation','sourceBackdrop']){
+    const part=art[key];if(part===undefined)continue;
+    if(!record(part))fail(path+'.'+key+' 必须是对象');
+    if(part.motion!==undefined&&!atlasStarMotions.some(v=>v===part.motion))fail(path+'.'+key+'.motion 非法');
+    if(part.depth!==undefined&&!atlasStarDepths.some(v=>v===part.depth))fail(path+'.'+key+'.depth 非法');
+  }
   if(art.symbol!==undefined&&!areaMapSymbols.some(id=>id===art.symbol))fail(path+'.symbol 未知图形');
   for(const key of ['shadow','ring']){
     const part=art[key];

@@ -22,6 +22,7 @@ import {viewportPoint,zoomAt} from '../components/map/area-map-geometry';
 import { buildSelectorGraphView, resolveSelectorSelection, selectorConstellationScale, selectorNodeRenderScale, renderAtlasScene, renderSelectorWorkbenchContent, renderSelectorWorkbenchHead, renderSelectorGraphWorkspace, DEFAULT_SELECTOR_GRAPH_PORTAL, type SelectorGraphPortalDef, type SelectorGraphView } from '../components/navigation/selector-graph';
 import type { SelectorSelection } from './selector-contracts';
 import { SelectorGraphTransition, type GraphNavigationMotion } from './selector-graph-transition';
+import {applyAtlasDepth, AtlasDepthMotion} from './atlas-depth';
 import type { PopoverManager } from '../interaction/popovers';
 import { preferredInitId } from '../presentation/selector-theme';
 
@@ -86,6 +87,24 @@ export class SelectorPage {
   private world: SVGGElement | null = null;
   private camera: CameraState = { scale: 1, x: 0, y: 0 };
   private cameraInput?:ReturnType<typeof bindMapCameraInput>;
+  private readonly depthMotion=new AtlasDepthMotion();
+  private preserveDepthPose=false;
+  private selectionAnimations:Animation[]=[];
+  private clearSelectionFeedback(){for(const a of this.selectionAnimations)a.cancel();this.selectionAnimations=[];}
+  private selectionFeedback(oldRing:SVGElement|null,newRing:SVGElement|null,nodeId:string,oldOpacity:number){
+    if(this.reducedMotion())return;
+    const play=(el:Element|null,frames:Keyframe[],timing:KeyframeAnimationOptions)=>{
+      if(!el?.animate)return;const a=el.animate(frames,timing);void a.finished.catch(()=>{});void a.ready.catch(()=>{});this.selectionAnimations.push(a);
+    };
+    play(oldRing,[{opacity:oldOpacity},{opacity:0}],{duration:120});
+    play(newRing,[{transform:'scale(1.12)',opacity:.85},{transform:'scale(1)',opacity:.45}],{duration:200,easing:'ease-out'});
+    const owner=[...this.world?.querySelectorAll<SVGGElement>('[data-preview]')??[]].find(g=>{try{return JSON.parse(g.dataset.preview!)[0]===nodeId}catch{return false}});
+    play(owner?.querySelector('.atlas-star--anchor .atlas-star-core')??null,[{opacity:.9},{opacity:1,offset:.45},{opacity:.9}],{delay:70,duration:220});
+    for(const el of this.mountedRoot?.querySelectorAll('.selector-workbench-heading,[data-selector-workbench-body] > *')??[])
+      play(el,[{opacity:0,transform:'translateX(4px)'},{opacity:1,transform:'none'}],{duration:160,easing:'ease-out'});
+  }
+  private readonly depthReference=new Map<string,CameraState>();
+  private reducedMotion(){return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;}
   private graphId = 'main';
   private readonly graphHistory: SelectorGraphHistoryEntry[] = [];
   private transition: SelectorGraphTransition | null = null;
@@ -122,7 +141,7 @@ export class SelectorPage {
 
   releaseMounted():void {
     this.mountedListeners?.abort();this.mountedListeners=undefined;
-    this.cameraInput?.dispose();this.cameraInput=undefined;this.viewport=null;this.world=null;
+    this.cameraInput?.dispose();this.cameraInput=undefined;this.depthMotion.clear();this.depthReference.clear();this.clearSelectionFeedback();this.viewport=null;this.world=null;
     this.mountedRoot=undefined;this.mountedIdentity=undefined;
     this.nativePaint?.dispose();this.nativePaint=undefined;
     this.disposeHud?.();this.disposeHud=undefined;
@@ -195,6 +214,14 @@ export class SelectorPage {
     this.world = this.host.root.querySelector<SVGGElement>('[data-selector-graph-world]');
     this.camera = { scale: 1, x: 0, y: 0 };
     this.bindGraphInteractions();
+    this.depthReference.set('main',{x:0,y:0,scale:1});
+    const preference=window.matchMedia?.('(prefers-reduced-motion: reduce)'), signal=this.mountedListeners?.signal;
+    const updatePreference=()=>{this.depthMotion.clear();this.clearSelectionFeedback();if(preference?.matches)this.transition?.cancel();this.applyCamera();};
+    preference?.addEventListener?.('change',updatePreference,{signal});
+    document.addEventListener('visibilitychange',()=>{
+      this.mountedRoot?.classList.toggle('atlas-motion-paused',document.hidden);
+      if(document.hidden){this.depthMotion.clear();this.applyCamera();}
+    },{signal});
     this.disposeHud=bindNextGameHud(this.mountedRoot);
     this.host.bindDetailActions();
     this.host.bindGlobalEnhancementDetailActions();
@@ -207,11 +234,20 @@ export class SelectorPage {
   /** 选中节点：只更新节点态与工作台，不重建画布。 */
   select(selection: SelectorSelection, options: { animate?: boolean } = {}): void {
     if (!this.mountedRoot?.isConnected || this.transition || this.overviewInitId) return;
+    if(!selection.nodeId){
+      const node=buildSelectorGraphView(this.host.selectorContext(),this.graphId,this.currentParentRelation()).nodes.find(n=>n.kind===selection.kind&&n.entityId===selection.entityId);
+      if(node)selection={...selection,nodeId:node.nodeId};
+    }
     if (this.selection?.kind === selection.kind && this.selection.entityId === selection.entityId && this.selection.nodeId===selection.nodeId) return;
+    const oldRing=this.world?.querySelector<SVGElement>('[aria-pressed="true"] .selector-node-ring')??null;
+    const oldOpacity=oldRing?Number(getComputedStyle(oldRing).opacity)||.45:0;
+    this.clearSelectionFeedback();
     this.applySelection(selection);
     this.updateNodeSelection();
     this.replaceWorkbench();
     this.syncFocusedTheme(options.animate !== false);
+    const newRing=this.world?.querySelector<SVGElement>('[aria-pressed="true"] .selector-node-ring')??null;
+    if(options.animate!==false&&this.selection?.nodeId)this.selectionFeedback(oldRing,newRing,this.selection.nodeId,oldOpacity);
   }
 
   /** 解锁 / 购买后原位同步该节点；不替换节点元素，保留定位与事件绑定。 */
@@ -316,9 +352,11 @@ export class SelectorPage {
   private replaceWorkbench(): void {
     const body = this.host.root.querySelector<HTMLElement>('[data-selector-workbench-body]');
     if (!body) return;
-    this.host.popovers.dismissBeforeRootMutation(body);
+    const content=body.querySelector<HTMLElement>(':scope > [data-overlay-scrollbar-content]')??body;
+    const focused=content.contains(document.activeElement);
+    this.host.popovers.dismissBeforeRootMutation(content);
     const context = this.host.selectorContext();
-    body.innerHTML = renderSelectorWorkbenchContent(
+    content.innerHTML = renderSelectorWorkbenchContent(
       context,
       this.host.initSelectMode(),
       this.selection,
@@ -332,12 +370,17 @@ export class SelectorPage {
     const head = this.host.root.querySelector<HTMLElement>('.selector-workbench-head');
     if (head) {
       this.host.popovers.dismissBeforeRootMutation(head);
-      head.innerHTML = renderSelectorWorkbenchHead(context, node);
+      const template=document.createElement('template');template.innerHTML=renderSelectorWorkbenchHead(context,node);
+      // The banner owns its published paint and must not be replaced with each selection.
+      const banner=head.querySelector('[data-next-selector-banner]');
+      if(banner){for(const el of [...head.children])if(el!==banner)el.remove();for(const el of [...template.content.children])if(!el.hasAttribute('data-next-selector-banner'))head.append(el);}
+      else head.replaceChildren(template.content);
     }
     this.host.popovers.retainIfAnchored();
     this.host.bindDetailActions();
     this.host.bindGlobalEnhancementDetailActions();
     this.bindNavigationActions();
+    if(focused)this.world?.querySelector<SVGGElement>('[data-selector-node][aria-pressed="true"]')?.focus({preventScroll:true});
   }
 
   private refreshNode(kind: SelectorNodeKind, entityId: string): void {
@@ -476,6 +519,7 @@ export class SelectorPage {
   /** Invalid history is a return hint, never permission. Restore the nearest reachable parent. */
   private recoverHistory(ctx:UIContext):void{
     if(!this.viewport)return;
+    this.depthMotion.clear();this.clearSelectionFeedback();
     do {
       const previous=this.graphHistory.pop();
       this.graphId=previous?.graphId??'main';this.camera=previous?.camera??{x:0,y:0,scale:1};
@@ -514,8 +558,12 @@ export class SelectorPage {
     const next = htmlToElement(renderSelectorGraphWorkspace(context, graph, target, '', graph.graphId,
       motion.direction === 'enter' || this.graphHistory.length > 1));
     const incoming = next.querySelector<SVGGElement>('[data-selector-graph-world]')!;
-    this.applyCameraToWorld(incoming, camera);
-    this.releasePan();
+    this.clearSelectionFeedback();
+    if(!this.depthReference.has(graph.graphId))this.depthReference.set(graph.graphId, this.frameGraphCamera(graph));
+    this.applyCameraToWorld(incoming, camera,graph.graphId,false);
+    // Capture the current pose on the live SVG before stopping the driver.
+    this.depthMotion.stopFrame();
+    this.releasePan(true);
     const workbench = workspace.querySelector<HTMLElement>('[data-selector-workbench]');
     graphHost.inert = true;
     if (workbench) workbench.inert = true;
@@ -562,6 +610,7 @@ export class SelectorPage {
       },
       finish: () => {
         if (this.transition !== transition) return;
+        this.depthMotion.clear();
         this.transition = null;
         graphHost.inert = false;
         if (workbench) workbench.inert = false;
@@ -583,7 +632,11 @@ export class SelectorPage {
 
   /** 初次进入按真实图形范围取景，避免 Portal 星座或高程节点被 viewBox 边缘裁掉。 */
   private frameGraphCamera(graph: SelectorGraphView): CameraState {
-    const points = graph.nodes.flatMap(node => [node.position, node.planePosition]);
+    const points = graph.nodes.flatMap(node => {
+      const p=node.preview,target=p?.nodes.find(n=>n.id===p.targetId)?.position;
+      return [node.position,node.planePosition,...(p&&target?p.nodes.map(n=>({x:node.position.x+p.offset.x+(n.position.x-target.x)*p.scale,y:node.position.y+p.offset.y+(n.position.y-target.y)*p.scale})):[])];
+    });
+    points.push(...(graph.backdrop?.nodes.map(n=>n.position)??[]));
     if (points.length === 0) return { scale: 1, x: 0, y: 0 };
     const minX = Math.min(...points.map(point => point.x));
     const maxX = Math.max(...points.map(point => point.x));
@@ -622,14 +675,17 @@ export class SelectorPage {
     this.cameraInput=bindMapCameraInput(viewport,{key:()=>this.graphId,read:()=>this.camera,
       blocked:()=>!!this.transition||!!this.overviewInitId,
       allowStart:target=>!(target instanceof Element && target.closest('[data-selector-node]')),threshold:PAN_THRESHOLD,
-      write:c=>{this.camera=c;this.applyCamera()},zoom:(c,p,d)=>zoomAt(c,p,clamp(c.scale*Math.exp(-d*.0012),ZOOM_MIN,ZOOM_MAX))});
+      write:(c,reason)=>{if(reason==='drag'&&!this.reducedMotion())this.depthMotion.drag(this.camera,c);else this.depthMotion.clear();this.camera=c;this.applyCamera()},
+      afterDrag:reason=>{if(this.transition||this.preserveDepthPose)return;if(reason==='release'&&!this.reducedMotion())this.depthMotion.settle(()=>this.applyCamera());else{this.depthMotion.clear();this.applyCamera();}},
+      zoom:(c,p,d)=>zoomAt(c,p,clamp(c.scale*Math.exp(-d*.0012),ZOOM_MIN,ZOOM_MAX))});
     const slider = this.host.root.querySelector<HTMLInputElement>('[data-selector-zoom-slider]');
     slider?.addEventListener('input', () => {
       this.setZoom(Number(slider.value) / 100, VIEW_CENTER);
     },{signal});
     this.host.root.querySelector<HTMLButtonElement>('[data-selector-zoom-reset]')?.addEventListener('click', () => {
       if (this.transition || this.overviewInitId) return;
-      this.camera = { scale: 1, x: 0, y: 0 };
+      this.depthMotion.clear();
+      this.camera = this.depthReference.get(this.graphId)??{ scale: 1, x: 0, y: 0 };
       this.applyCamera();
     },{signal});
   }
@@ -645,11 +701,16 @@ export class SelectorPage {
     if (this.transition || this.overviewInitId) return;
     const scale = clamp(next, ZOOM_MIN, ZOOM_MAX);
     if (scale === this.camera.scale) return;
-    this.camera=zoomAt(this.camera,anchor,scale);
+    this.depthMotion.clear();this.camera=zoomAt(this.camera,anchor,scale);
     this.applyCamera();
   }
 
-  private releasePan(){this.cameraInput?.cancel()}
+  private releasePan(preservePose=false){
+    this.preserveDepthPose=preservePose;
+    this.cameraInput?.cancel();
+    this.preserveDepthPose=false;
+    if(!preservePose){this.depthMotion.clear();this.applyCamera();}
+  }
 
   /** 世界层随相机缩放；节点自身按非线性倍率反缩放，低倍率仍保持可读。 */
   private applyCamera(): void {
@@ -663,7 +724,7 @@ export class SelectorPage {
     if (slider && slider.value !== percent) slider.value = percent;
   }
 
-  private applyCameraToWorld(world: SVGGElement, camera: CameraState): void {
+  private applyCameraToWorld(world: SVGGElement, camera: CameraState,graphId=this.graphId,useInertia=true): void {
     const { scale, x, y } = camera;
     world.setAttribute('transform', `translate(${x} ${y}) scale(${scale})`);
     const viewport=world.ownerSVGElement;
@@ -679,7 +740,8 @@ export class SelectorPage {
       const transform = `translate(${nodeX} ${nodeY}) scale(${counterScale})`;
       node.setAttribute('transform', transform);
     });
-
+    const rect=this.viewport?.getBoundingClientRect(),unit=rect?Math.min(rect.width/VIEW_WIDTH,rect.height/VIEW_HEIGHT)||1:1;
+    applyAtlasDepth(world,camera,this.depthReference.get(graphId)??{x:0,y:0,scale:1},unit,this.reducedMotion(),useInertia?this.depthMotion.current:{x:0,y:0});
   }
 
   /** Paint the selected graph/overview using the one Next visual model. */

@@ -39,3 +39,15 @@ test('rejects invalid backgrounds at the failing field',()=>{
       message=>{throw new Error(message);})).toThrow(/background/);
   }
 });
+test('atlas motion and depth survive real ZIP and reject invalid values on either direction',async()=>{
+ const appearance={constellation:{enabled:true,offset:{x:1,y:2},scale:.5,motion:'still',depth:'far'},sourceBackdrop:{offset:{x:3,y:4},scale:.5,motion:'twinkle',depth:'flat'}};
+ const map={id:'demo:graph:root',type:'atlas',atlasRoot:true,name:'Root',nodes:[{id:'p',position:{x:0,y:0},appearance}],edges:[]};
+ const zip=new JSZip();zip.file('datapack.json',JSON.stringify({formatVersion:2,definitions:['map.json'],modName:'demo',name:'Demo',version:'1.0.0'}));zip.file('map.json',JSON.stringify({areaMaps:[map]}));
+ const parsed=await parsePackFromZipBuffer(await zip.generateAsync({type:'uint8array'}));
+ expect(parsed.datapack.areaMaps).toEqual([map]);
+ expect(()=>validateAreaMapShapes([map],m=>{throw Error(m)})).not.toThrow();
+ for(const direction of ['constellation','sourceBackdrop'] as const)for(const key of ['depth','motion'] as const){
+  const copy=structuredClone(map);copy.nodes[0].appearance[direction][key]='bad';
+  expect(()=>validateAreaMapShapes([copy],m=>{throw Error(m)})).toThrow(new RegExp(direction+'\\.'+key));
+ }
+});

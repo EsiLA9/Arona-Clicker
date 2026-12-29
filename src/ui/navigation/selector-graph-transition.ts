@@ -1,3 +1,4 @@
+import {atlasBodyPose} from './atlas-depth';
 import { selectorPaintFields } from '../presentation/next-selector-plan';
 import { selectorGraphLinkPath, selectorNodeRenderScale, type SelectorGraphNodeView, type SelectorGraphView } from '../components/navigation/selector-graph';
 
@@ -65,6 +66,18 @@ export function cloneSelectorVisual<T extends SVGElement>(source:T):T {
     if(!values.find(([field,value])=>field==='--ac-next-graph-fill'&&value))continue;
     target.classList.add('selector-node-paint-snapshot');
     for(const [field,value] of values)if(value)target.style.setProperty(field,value);else target.style.removeProperty(field);
+  }
+  // Capture the actual ambient phase and the resolved color, not another
+  // independent CSS animation. The body keeps its displayed transform.
+  const artwork=(root:SVGElement)=>[...root.querySelectorAll<SVGElement>('.atlas-star-core,.atlas-star-ray,.atlas-star-halo,.atlas-star-line,.atlas-star-glint,.atlas-star-connector')];
+  const stars=artwork(source),snapshotStars=artwork(copy);
+  for(let i=0;win&&i<stars.length;i++){
+    const style=win.getComputedStyle(stars[i]),el=snapshotStars[i];
+    if(!el)continue;
+    for(const prop of ['opacity','fill','stroke','stroke-width','stroke-dasharray','stroke-dashoffset']) {
+      const value=style.getPropertyValue(prop);if(value)el.style.setProperty(prop,value);
+    }
+    el.style.animation='none';
   }
   copy.querySelectorAll('[data-map-layer="previews"],[data-preview]').forEach(n=>n.remove());
   // All descendants in the snapshot are visual-only. A copied adapter, ID or
@@ -189,19 +202,19 @@ export class SelectorGraphTransition {
     const {viewport,outgoing,incoming,motion,oldCamera,newCamera}=this.options,enter=motion.direction==='enter';
     const child=enter?newCamera:oldCamera,parent=enter?oldCamera:newCamera;
     const target=cameraPoint(enter?motion.to.position:motion.from.position,child);
-    const k=child.scale/scale,expanded={scale:k,x:target.x-anchor.x*k,y:target.y-anchor.y*k};
+    const pose=atlasBodyPose(preview.querySelector<SVGGElement>('[data-constellation-body]'))??{...anchor,scale:1};
+    const k=child.scale/(scale*pose.scale),expanded={scale:k,x:target.x-pose.x*k,y:target.y-pose.y*k};
     const start=enter?parent:expanded,end=enter?expanded:parent;
     const snapshot=cloneSelectorVisual(preview);
-    const linkIndex=[...preview.children].findIndex(n=>n.hasAttribute('data-preview-link'));
-    if(linkIndex>=0)snapshot.children[linkIndex]?.remove();
+    snapshot.querySelectorAll('.atlas-star-connector').forEach(line=>line.remove());
     snapshot.setAttribute('class','atlas-preview-flight');snapshot.dataset.selectorNavigationConstellation=motion.direction;
     this.overlay=snapshot;viewport.append(snapshot);
-    const pose=(p:number)=>snapshot.setAttribute('transform','translate('+mix(start.x,end.x,p)+' '+mix(start.y,end.y,p)+') scale('+mix(start.scale,end.scale,p)+')');
-    pose(0);const time=GRAPH_NAVIGATION_TIMING[motion.direction];this.fade(snapshot,0);
+    const animatePose=(p:number)=>snapshot.setAttribute('transform','translate('+mix(start.x,end.x,p)+' '+mix(start.y,end.y,p)+') scale('+mix(start.scale,end.scale,p)+')');
+    animatePose(0);const time=GRAPH_NAVIGATION_TIMING[motion.direction];this.fade(snapshot,0);
     viewport.dataset.selectorNavigationPhase='collapse';
     if(!await this.tween(time.collapse,p=>{this.fade(outgoing,1-p);this.fade(snapshot,p)}))return;
     viewport.dataset.selectorNavigationPhase='travel';
-    if(!await this.tween(time.travel,pose))return;
+    if(!await this.tween(time.travel,animatePose))return;
     this.arrived=this.options.arrive();if(!this.arrived){this.cancel();return;}
     outgoing.style.display='none';incoming.style.removeProperty('display');viewport.dataset.selectorNavigationPhase='expand';
     if(!await this.tween(time.expand,p=>{this.fade(incoming,p);this.fade(snapshot,1-p)}))return;
@@ -226,7 +239,10 @@ export class SelectorGraphTransition {
     const stars = new Map(motion.constellation!.map(node => [node.nodeId, node]));
     const starNodeId = entering ? motion.from.nodeId : motion.to.nodeId;
     const starCamera = entering ? newCamera : oldCamera;
-    const starPosition = cameraPoint(stars.get(starNodeId)!.position, starCamera);
+    const declaredStar=stars.get(starNodeId)!.position;
+    const display=atlasBodyPose(backdrop.querySelector<SVGGElement>('[data-constellation-body]'))??{...declaredStar,scale:1};
+    const displayPoint=(p:Point)=>({x:display.x+(p.x-declaredStar.x)*display.scale,y:display.y+(p.y-declaredStar.y)*display.scale});
+    const starPosition = cameraPoint(display, starCamera);
     const from = entering ? starPosition : cameraPoint(motion.from.position, oldCamera);
     const to = entering ? cameraPoint(motion.to.position, newCamera) : starPosition;
 
@@ -274,8 +290,8 @@ export class SelectorGraphTransition {
       if (entering) this.fade(constellation, starOpacity * Math.max(0, (progress - 0.75) / 0.25));
       for (const node of collapsingNodes) {
         if (!node.star) { this.fade(node.element, 1 - progress); continue; }
-        const end = cameraPoint(node.star.position, starCamera);
-        const radiusRatio = node.star.nodeId === starNodeId ? 6 / 27 : 5 / 27;
+        const end = cameraPoint(displayPoint(node.star.position), starCamera);
+        const radiusRatio = (node.star.nodeId === starNodeId ? 2.6 / 27 : 1.6 / 27)*display.scale;
         const scale = mix(nodeScale(oldCamera), radiusRatio * starCamera.scale, progress) / oldCamera.scale;
         this.attribute(node.element, 'transform', `translate(${(mix(node.position.x, end.x, progress) - oldCamera.x) / oldCamera.scale} ${(mix(node.position.y, end.y, progress) - oldCamera.y) / oldCamera.scale}) scale(${scale})`);
         this.fade(node.element, Math.min(1, (1 - progress) / 0.25));
@@ -331,7 +347,7 @@ export class SelectorGraphTransition {
     const outgoingNodes = [...outgoing.querySelectorAll<SVGGElement>('[data-selector-node]')];
     const outgoingOpacity = opacityOf(outgoing);
     // 将母图星座的真实比例还原成母图布局；同一个空间变换同时作用于原子图。
-    const parentScale = oldCamera.scale * (motion.constellationScale ?? 0.48);
+    const parentScale = oldCamera.scale * (motion.constellationScale ?? 0.48)*display.scale;
     const parentOrigin = {
       x: starPosition.x - motion.to.position.x * parentScale,
       y: starPosition.y - motion.to.position.y * parentScale,
@@ -383,7 +399,7 @@ export class SelectorGraphTransition {
         if (entering) { this.fade(element, node.nodeId === motion.to.nodeId ? 1 : progress); continue; }
         const star = stars.get(node.nodeId);
         this.fade(element, star ? Math.min(1, progress / 0.3) : progress);
-        const ratio = node.nodeId === starNodeId ? 6 / 27 : 5 / 27;
+        const ratio = (node.nodeId === starNodeId ? 2.6 / 27 : 1.6 / 27)*display.scale;
         const scale = mix(star ? ratio * starCamera.scale : Math.min(0.55, nodeScale(newCamera)), nodeScale(newCamera), progress) / parentCamera.scale;
         this.attribute(element, 'transform', `translate(${node.position.x} ${node.position.y}) scale(${scale})`);
         element.querySelectorAll<SVGElement>('.selector-node-label, .selector-node-icon').forEach(detail => this.fade(detail, Math.min(1, progress / 0.6)));

@@ -127,6 +127,7 @@ export function bindDetailActions(ctrl: SelectorApplicationPort): void {
 
   // 详情 CTA：购买按钮：先扣费，再局部刷新该行与详情（不触发整页重渲染）
   ctrl.root.querySelectorAll<HTMLButtonElement>('[data-init-purchase]').forEach(button => {
+    if(initActionButtons.has(button))return;initActionButtons.add(button);
     const initId = button.dataset.initPurchase!;
     // The button confirms the terms that were actually shown, not the price at click time.
     const quote = ctrl.commands.quoteInit(initId);
@@ -134,7 +135,7 @@ export function bindDetailActions(ctrl: SelectorApplicationPort): void {
     const ctx = createUIContext(ctrl.game);
     let submitted = false;
     button.addEventListener('click', () => {
-      if (submitted || !button.isConnected || !ctrl.isSurfaceCurrent(surface)) return;
+      if (submitted || !button.isConnected || !ctrl.isSurfaceCurrent(surface)||ctrl.selectorPage.selectedNode?.entityId!==initId) return;
       if (quote.status === 'blocked') {
         ctrl.toast.show(escapeHtml(commerceRejected(ctx, '解锁', quote.reason, quote.payment)), 'error');
         ctrl.selectorPage.refreshInitNode(initId);
@@ -173,8 +174,9 @@ export function bindDetailActions(ctrl: SelectorApplicationPort): void {
 export function bindGlobalEnhancementDetailActions(ctrl: SelectorApplicationPort): void {
   // 购买全局强化
   ctrl.root.querySelectorAll<HTMLButtonElement>('[data-global-enh-purchase]').forEach(button => {
+    if(initActionButtons.has(button))return;initActionButtons.add(button);
     button.addEventListener('click', () => {
-      if (button.disabled || !button.isConnected) return;
+      if (button.disabled || !button.isConnected || ctrl.selectorPage.selectedNode?.entityId!==button.dataset.globalEnhPurchase) return;
       const enhId = button.dataset.globalEnhPurchase!;
       const surface = ctrl.getCurrentSurfaceToken();
       const result = ctrl.commands.purchaseEnhancement(enhId, 'atlas');
@@ -198,8 +200,9 @@ export function bindGlobalEnhancementDetailActions(ctrl: SelectorApplicationPort
 
   // 停用（热插拔移除）全局强化
   ctrl.root.querySelectorAll<HTMLButtonElement>('[data-global-enh-deactivate]').forEach(button => {
+    if(initActionButtons.has(button))return;initActionButtons.add(button);
     button.addEventListener('click', () => {
-      if(!button.isConnected||!ctrl.mountedSelector)return;
+      if(!button.isConnected||!ctrl.mountedSelector||ctrl.selectorPage.selectedNode?.entityId!==button.dataset.globalEnhDeactivate)return;
       const enhId = button.dataset.globalEnhDeactivate!;
       const removed = ctrl.commands.removeEnhancement(enhId);
       if (!removed) {

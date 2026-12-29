@@ -1,3 +1,4 @@
+@import './atlas-stars.css';
 .workspace-frame--area-map .workspace-column__body { min-height: 0; overflow: hidden; padding: 0; }
 .area-map-toolbar { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px var(--panel-content-padding); border-bottom: 1px solid var(--line); }
 .area-map-toolbar button, .area-map-actions button { padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink-on-panel); cursor: pointer; font: inherit; }
@@ -59,4 +60,4 @@
 [data-map-layer="ground"] { stroke:var(--muted-on-panel); stroke-dasharray:5 5; opacity:.58 }
 [data-map-layer="heights"] { stroke:var(--cyan); stroke-width:1.6; fill:var(--cyan); fill-opacity:.13 }
 [data-map-layer="heights"] line { stroke-dasharray:3 3 }
-[data-map-layer="previews"] { stroke:var(--muted-on-panel); fill:var(--cyan); opacity:.7 }
+/* Stars have their own luminance hierarchy; do not color the entire preview layer. */

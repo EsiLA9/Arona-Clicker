@@ -164,7 +164,7 @@ it('keeps the four forward/backdrop combinations independent, and limits cyclic 
  const game=overlay(overlay(ctx.game,'registry',overlay(ctx.game.registry,'areaMaps',maps)),'affectorEngine',overlay(ctx.game.affectorEngine,'getActiveGraphCapabilitySources',()=>sources));
  const c={...ctx,game},p={x:18,y:26},action={kind:'selectInit' as const,initId:host};
  for(const forward of [false,true])for(const back of [false,true]){
-  const art={constellation:{enabled:forward,scale:.4,offset:p,target:{graphId:childId,nodeId:'landing'}},sourceBackdrop:{enabled:back,scale:1.5,offset:p}};
+  const art={constellation:{enabled:forward,scale:.4,offset:p,target:{graphId:childId,nodeId:'landing'},motion:'still' as const,depth:'far' as const},sourceBackdrop:{enabled:back,scale:1.5,offset:p,motion:'twinkle' as const,depth:'flat' as const}};
   maps.set(rootId,{id:rootId,type:'atlas',atlasRoot:true,name:'root',nodes:[{id:'gate',position:p,action,appearance:art},{id:'duplicate',position:{x:50,y:60},action}],edges:[]});
   maps.set(childId,{id:childId,type:'atlas',name:'child',nodes:[{id:'landing',position:p,action,appearance:{constellation:{enabled:true,scale:.2,offset:p,target:{graphId:rootId,nodeId:'gate'}}}}],edges:[]});
   const root=buildSelectorGraphView(c),entry=root.nodes.find(n=>n.nodeId==='gate')!;
@@ -175,8 +175,28 @@ it('keeps the four forward/backdrop combinations independent, and limits cyclic 
   const parent={graphId:'main',sourceNode:entry,targetNodeId:'landing',portal:entry.graphPortal??DEFAULT_SELECTOR_GRAPH_PORTAL};
   const child=buildSelectorGraphView(c,childId,parent);
   expect(!!child.backdrop).toBe(back);
+  if(forward)expect(entry.preview).toMatchObject({motion:'still',depth:'far'});
+  if(back)expect(child.backdrop).toMatchObject({motion:'twinkle',depth:'flat'});
+  expect(child.nodes[0].preview).toMatchObject({motion:'twinkle',depth:'near'});
   expect(child.nodes[0].preview?.targetId).toBe('gate');
   sources.delete(childId);expect(buildSelectorGraphView(c).nodes.find(n=>n.nodeId==='gate')?.preview).toBeUndefined();
   expect(buildSelectorGraphView(c,childId,parent).backdrop).toBeUndefined();sources.set(childId,[own]);
  }
+}));
+
+it('commits the new same-graph selection and actions synchronously without keeping old command authority',()=>lobby((ui,game)=>{
+ const page=ui.selectorPage,workbench=ui.root.querySelector('[data-selector-workbench]'),body=ui.root.querySelector('[data-selector-workbench-body]');
+ const banner=ui.root.querySelector('[data-next-selector-banner]'),toggle=button(ui,'[data-selector-workbench-toggle]');
+ page.select({kind:'init',entityId:id});const stale=button(ui,purchase);
+ const other=buildSelectorGraphView(page.currentNextContext()).nodes.find(n=>n.kind==='init'&&n.entityId!==id)!;
+ page.select({kind:other.kind,entityId:other.entityId,nodeId:other.nodeId});
+ expect(ui.root.querySelector('[data-selector-node][aria-pressed="true"]')?.getAttribute('data-node-id')).toBe(other.nodeId);
+ stale.click();expect(game.state.unlockedInits).not.toContain(id);
+ page.select({kind:'init',entityId:id});
+ expect(ui.root.querySelector('[data-selector-workbench]')).toBe(workbench);
+ expect(ui.root.querySelector('[data-selector-workbench-body]')).toBe(body);
+ expect(ui.root.querySelector('[data-next-selector-banner]')).toBe(banner);
+ expect(button(ui,'[data-selector-workbench-toggle]')).toBe(toggle);
+ const active=button(ui,purchase);active.click();expect(game.state.unlockedInits).toContain(id);
+ const spent=JSON.stringify(game.getView().resources);active.click();expect(JSON.stringify(game.getView().resources)).toBe(spent);
 }));

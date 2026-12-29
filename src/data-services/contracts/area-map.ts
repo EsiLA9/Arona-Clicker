@@ -51,7 +51,7 @@ export interface AreaMapNodeDef {
     elevation?: number;
     /** 当前入口旁的目标预览；与进入目标后回看来源的布置独立。 */
     constellation?: AtlasConstellation;
-    sourceBackdrop?: { enabled?:boolean; offset: { x: number; y: number }; scale: number; renderLink?: boolean };
+    sourceBackdrop?: { enabled?:boolean; offset: { x: number; y: number }; scale: number; renderLink?: boolean; motion?: AtlasStarMotion; depth?: AtlasStarDepth };
     footprint?: boolean;
     pillar?: boolean;
     plate?: boolean;
@@ -68,7 +68,13 @@ export interface AreaMapNodeDef {
   action?: AreaMapNodeAction;
 }
 
+export type AtlasStarMotion = 'still' | 'twinkle' | 'breathe' | 'glint';
+export type AtlasStarDepth = 'flat' | 'near' | 'far' | 'distant';
+export const atlasStarMotions: readonly AtlasStarMotion[]=['still','twinkle','breathe','glint'];
+export const atlasStarDepths: readonly AtlasStarDepth[]=['flat','near','far','distant'];
 export interface AtlasConstellation {
+  motion?: AtlasStarMotion;
+  depth?: AtlasStarDepth;
   enabled: boolean;
   offset: { x: number; y: number };
   scale: number;
@@ -79,6 +85,8 @@ export interface AtlasConstellation {
 export function constellationIssue(value:AtlasConstellation|undefined):string|undefined {
   if(!value)return;
   if(typeof value!=='object'||typeof value.enabled!=='boolean')return 'constellation.enabled 应为开关';
+  if(value.motion!==undefined&&!atlasStarMotions.includes(value.motion))return 'constellation.motion 非法';
+  if(value.depth!==undefined&&!atlasStarDepths.includes(value.depth))return 'constellation.depth 非法';
   if(!value.enabled)return;
   if(!Number.isFinite(value.offset?.x)||!Number.isFinite(value.offset?.y))return 'constellation.offset 缺少有限坐标';
   if(!Number.isFinite(value.scale)||value.scale<=0)return 'constellation.scale 必须大于零';

@@ -170,7 +170,7 @@
 }
 
 .selector-graph-backdrop {
-  opacity: 0.32;
+  opacity: .8;
   pointer-events: none;
 }
 
@@ -787,5 +787,4 @@
    stroke:var(--ac-next-graph-check,transparent);
 }
 
-.selector-graph-backdrop > circle {fill:var(--game-primary,currentColor);stroke:var(--game-paper,#fff);stroke-width:1.25}
-.selector-graph-backdrop > line {stroke:var(--game-primary,currentColor);stroke-width:1.6}
+/* Constellation stars are shared with AreaMap/NEO. */

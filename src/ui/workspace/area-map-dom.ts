@@ -36,6 +36,25 @@ function patchNode(current: Element, next: Element, overlays: Pick<Overlays,"dis
   for (const child of children) if (!retained.has(child)) { overlays.dismissBeforeRootMutation(child); child.remove(); }
 }
 
+/** Reconcile authored star geometry by local identity without touching live camera or CSS animation. */
+function starKey(el:Element):string {
+  if(el.hasAttribute('data-constellation-body'))return 'constellation-body';
+  return el.getAttribute('data-star-key')??el.getAttribute('data-star-edge')??el.getAttribute('class')??el.tagName;
+}
+function patchStars(current:Element,next:Element):void {
+  const live=current.hasAttribute('data-constellation-body'), liveTransform=current.getAttribute('transform');
+  if(live) {
+    for(const attr of [...next.attributes])if(current.getAttribute(attr.name)!==attr.value)current.setAttribute(attr.name,attr.value);
+    if(liveTransform!==null)current.setAttribute('transform',liveTransform);
+  } else attributes(current,next);
+  const children=[...current.children],retained=new Set<Element>();
+  for(const [index,wanted] of [...next.children].entries()){
+    const child=children.find(c=>!retained.has(c)&&c.tagName===wanted.tagName&&starKey(c)===starKey(wanted));
+    if(child){retained.add(child);patchStars(child,wanted);}
+    if(current.children[index]!== (child??wanted)) current.insertBefore(child??wanted,current.children[index]??null);
+  }
+  for(const child of children)if(!retained.has(child))child.remove();
+}
 function svgFragment(markup: string): SVGSVGElement {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.innerHTML = markup;
@@ -91,7 +110,7 @@ export function reconcileAreaMapCanvas(viewport:SVGSVGElement, ctx:CanvasResourc
   }
   if(session.atlas){
     const current=world.querySelector('.selector-graph-backdrop'),next=svgFragment(session.atlas.backdrop).firstElementChild;
-    if(!next)current?.remove();else if(!current)world.querySelector('[data-map-layer="previews"]')?.before(next);else if(!current.isEqualNode(next))current.replaceWith(next);
+    if(!next)current?.remove();else if(!current)world.querySelector('[data-map-layer="previews"]')?.before(next);else if(current.getAttribute('data-constellation-id')===next.getAttribute('data-constellation-id'))patchStars(current,next);else current.replaceWith(next);
   }
   const layers=mapLayers(ctx,session);
   const before={fixed:world,background:world.querySelector('[data-area-map-edges]'),previews:world.querySelector('[data-area-map-edges]'),
@@ -107,6 +126,15 @@ export function reconcileAreaMapCanvas(viewport:SVGSVGElement, ctx:CanvasResourc
       nextGrid.setAttribute(attr,grid.getAttribute(attr)!);
     }
     if(!current)before[name]?.before(desired);
+    else if(name==='previews'){
+      const existing=[...current.children],keep=new Set<Element>();
+      for(const [index,wanted] of [...desired.children].entries()){
+        const child=existing.find(c=>c.getAttribute('data-preview')===wanted.getAttribute('data-preview'));
+        if(child){keep.add(child);patchStars(child,wanted);}
+        if(current.children[index]!== (child??wanted))current.insertBefore(child??wanted,current.children[index]??null);
+      }
+      for(const child of existing)if(!keep.has(child))child.remove();
+    }
     else if(!current.isEqualNode(desired)){
       const count=desired.childElementCount;
       const old=[...current.children];
@@ -141,6 +169,7 @@ export function reconcileAreaMapCanvas(viewport:SVGSVGElement, ctx:CanvasResourc
   let empty = viewport.querySelector('[data-area-map-empty]');
   if (!empty) { empty = svgFragment('<text data-area-map-empty x="500" y="350" text-anchor="middle">这张地图暂无可见节点</text>').firstElementChild!; viewport.append(empty); }
   empty.toggleAttribute('hidden', session.view.nodes.length > 0);
+  if(session.view.nodes.length)empty.setAttribute('display','none');else empty.removeAttribute('display');
 }
 
 export function applyAreaMapCamera(root: ParentNode, session: Pick<AreaMapSession,'currentMapId'|'viewports'>): void {

@@ -220,7 +220,8 @@ it('anchors one-level previews to the body and removes them without moving groun
   expect(node.getAttribute('transform')).toBe('translate(100 80)');
   const previews=svg.querySelectorAll('[data-preview]');
   expect(previews).toHaveLength(2);
-  expect([...previews[0].querySelectorAll('circle')].map(el=>[el.getAttribute('cx'),el.getAttribute('cy')])).toEqual([['160','100'],['180','90']]);
+  expect([...previews[0].querySelectorAll('[data-star-key]')].map(el=>el.getAttribute('transform'))).toEqual(['translate(160 100)','translate(180 90)']);
+  expect(previews[0].querySelectorAll('.atlas-star-core')).toHaveLength(2);
   expect(previews[0].querySelector('[tabindex],text,[role]')).toBeNull();
   expect(previews[0].parentElement?.getAttribute('pointer-events')).toBe('none');
   const ground=svg.querySelector('[data-map-layer="ground"] line')!;
@@ -257,4 +258,21 @@ it('ends drag on pointer cancellation or map replacement, and rebinds wheel exac
  pointer('pointerdown',0);key='B';pointer('pointermove',40);expect(moves).toBe(1);
  binding.dispose();binding=bindMapCameraInput(svg,opts);svg.dispatchEvent(new WheelEvent('wheel',{deltaY:40}));expect(moves).toBe(2);
  }finally{binding.dispose();svg.remove();}
+});
+
+it('keeps the star identity and live transform when a sibling preview is reordered or removed; SVG empty is explicit',async()=>{
+ const {view,pics}=await projectAuthorMap({...map,nodes:[{id:'a',position:{x:50,y:50}},{id:'b',position:{x:100,y:50}}],edges:[]},async()=>undefined);
+ const preview={graphId:'target',targetId:'x',offset:{x:15,y:20},scale:1,renderLink:true,nodes:[{id:'x',position:{x:0,y:0}},{id:'y',position:{x:30,y:40}}],edges:[]};
+ const nodes=view.nodes.map(n=>({...n,constellation:preview}));
+ const state={currentMapId:'m',sessionId:'test',revision:1,selectedNodeId:null,view:{...view,nodes}};
+ const ctx={escapeHtml,pics},root=document.createElement('div');
+ root.innerHTML=renderAreaMapCanvas(ctx,state,{x:0,y:0,scale:1});const svg=root.querySelector('svg')!;
+ const b=svg.querySelectorAll('[data-preview]')[1],star=b.querySelector('.atlas-star-core'),body=b.querySelector('[data-constellation-body]')!;
+ body.setAttribute('transform','translate(1 2)');
+ reconcileAreaMapCanvas(svg,ctx,{...state,view:{...state.view,nodes:[nodes[1],nodes[0]]}});
+ expect(svg.querySelector('[data-preview]')).toBe(b);
+ expect(b.querySelector('.atlas-star-core')).toBe(star);expect(body.getAttribute('transform')).toBe('translate(1 2)');
+ const empty=svg.querySelector('[data-area-map-empty]')!;expect(empty.getAttribute('display')).toBe('none');
+ reconcileAreaMapCanvas(svg,ctx,{...state,view:{...view,nodes:[]}});expect(empty.hasAttribute('display')).toBe(false);
+ reconcileAreaMapCanvas(svg,ctx,state);expect(empty.getAttribute('display')).toBe('none');
 });

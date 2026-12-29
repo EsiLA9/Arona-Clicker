@@ -1,3 +1,4 @@
+@import './atlas-stars.css';
 /* Native Atlas: preserve the real HUD box and the existing full-size graph viewport. */
 .next-selector-page {
   position:relative;display:flex;flex-direction:column;width:100%;height:100vh;height:100dvh;min-width:0;min-height:0;
@@ -107,6 +108,6 @@
 /* The Atlas keeps its own node skin on the same map layer stack. */
 .selector-graph-canvas [data-map-layer=heights]{stroke:var(--selector-graph-grid-major,var(--muted-on-panel));fill:currentColor;fill-opacity:.12;stroke-dasharray:3 3}
 .selector-graph-canvas [data-map-layer=ground]{stroke:var(--muted-on-panel);stroke-dasharray:4 6;opacity:.36}
-.selector-graph-canvas [data-map-layer=previews]{stroke:var(--muted-on-panel);fill:var(--cyan);opacity:.75}
-
-.selector-graph-canvas .atlas-preview-flight{fill:var(--game-primary,#4fa4c4);stroke:var(--game-primary,#4fa4c4);pointer-events:none}.atlas-preview-flight line{stroke-width:1.5;}
+.selector-graph-canvas .atlas-preview-flight{pointer-events:none}
+[data-area-map-empty]{fill:var(--ink-on-canvas,var(--muted-on-panel));font-size:18px}
+[data-area-map-empty][hidden]{display:none}

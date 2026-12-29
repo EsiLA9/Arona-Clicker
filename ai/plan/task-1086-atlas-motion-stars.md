@@ -1,6 +1,6 @@
 # Task 1086 · 重绘目标星座与来源星座的星点和星线
 
-状态：待处理
+状态：待验收
 
 [[ai/initiatives/atlas-motion/README|星座表现与节点切换动效]]
 
@@ -40,4 +40,6 @@ src/ui/components/map/area-map-layers.ts 的 renderConstellation 用半径 6/4 �
 
 ## 8. 施工记录
 
-待施工。
+将星座统一为独立 SVG 核/芒/晕、低亮星线及外部连接；修正共享画布首次绘制和刷新时的 SVG display。真实冷启 9 节点、空态 none；浏览器夹具双向切换 0/block→9/none→0/block→9/none。
+
+详细证据和待验内容见 [[ai/initiatives/atlas-motion/acceptance]]。

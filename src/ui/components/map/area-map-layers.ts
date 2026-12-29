@@ -3,6 +3,8 @@ import {mapBody,type MapPoint} from './area-map-geometry';
 import type {MapCanvas,CanvasResources} from './area-map-workspace';
 
 export interface Constellation {
+  motion?:import('../../../data-services/contracts/area-map').AtlasStarMotion;
+  depth?:import('../../../data-services/contracts/area-map').AtlasStarDepth;
   graphId:string;
   targetId:string;
   offset:MapPoint;
@@ -20,11 +22,29 @@ export function renderConstellation(origin:MapPoint,preview:Constellation):strin
   const points=new Map(nodes.map(({id,position})=>[id,{
     x:anchor.x+(position.x-target.x)*scale,y:anchor.y+(position.y-target.y)*scale,
   }]));
-  const line=(a:MapPoint,b:MapPoint)=>`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
-  return (preview.renderLink?line(origin,anchor).replace('<line ','<line data-preview-link '):'')+edges.map(edge=>{
+  const key=(id:string)=>encodeURIComponent(id);
+  const line=(a:MapPoint,b:MapPoint,attrs:string)=>`<line ${attrs} x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+  const stars=[...points].map(([id,p])=>{
+    const primary=id===targetId,hash=[...id].reduce((h,c)=>Math.imul(h,31)+c.charCodeAt(0)|0,0)>>>0;
+    const bright=primary||hash%4===0,r=primary?2.6:bright?1.7:1.2,ray=primary?8:5;
+    return `<g class="atlas-star${primary?' atlas-star--anchor':bright?' atlas-star--bright':''}" data-star-key="${key(id)}" style="--star-period:${4+hash%4}s;--star-delay:-${(hash%67)/10}s" transform="translate(${p.x} ${p.y})">
+      ${bright?`<circle class="atlas-star-halo" r="${ray*.85}"/><path class="atlas-star-ray" d="M0 ${-ray} Q1 0 ${ray} 0 Q0 1 0 ${ray} Q-1 0 ${-ray} 0 Q0 -1 0 ${-ray}Z"/>`:''}
+      <circle class="atlas-star-core" r="${r}"/></g>`;
+  }).join('');
+  let glintPlaced=false;
+  const links=edges.map(edge=>{
     const a=points.get(edge.fromNodeId),b=points.get(edge.toNodeId);
-    return a&&b?line(a,b):'';
-  }).join('')+[...points].map(([id,p])=>`<circle cx="${p.x}" cy="${p.y}" r="${id===targetId?6:4}"/>`).join('');
+    if(!a||!b)return '';
+    const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),gap=Math.min(4,d*.24);
+    if(d<.001)return '';
+    const start={x:a.x+dx/d*gap,y:a.y+dy/d*gap},end={x:b.x-dx/d*gap,y:b.y-dy/d*gap};
+    const track=line(start,end,`class="atlas-star-line" data-star-edge="${key(JSON.stringify([edge.fromNodeId,edge.toNodeId]))}"`);
+    if(preview.motion!=='glint'||glintPlaced)return track;
+    glintPlaced=true;
+    return track+line(start,end,'class="atlas-star-glint" pathLength="1"');
+  }).join('');
+  return (preview.renderLink?line(origin,anchor,'class="atlas-star-connector" data-preview-link'):'')+
+    `<g class="atlas-constellation-body${preview.motion?' atlas-stars--'+preview.motion:''}" data-constellation-body data-depth="${preview.depth??'flat'}" data-anchor-x="${anchor.x}" data-anchor-y="${anchor.y}">${links}${stars}</g>`;
 }
 
 export function mapLayers(ctx:CanvasResources,session:MapCanvas){

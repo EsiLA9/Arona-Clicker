@@ -1,0 +1,25 @@
+/* Shared SVG artwork, with no interaction or theme host. */
+.atlas-constellation-body { --star-ink:color-mix(in srgb,var(--ink-on-canvas,#31566f) 72%,var(--game-primary,#4fa4c4)); --star-light:color-mix(in srgb,var(--star-ink) 52%,#e9fbff); pointer-events:none; }
+.atlas-star-core {fill:var(--star-ink);stroke:none;opacity:.53}
+.atlas-star--anchor .atlas-star-core {opacity:.92}
+.atlas-star--bright .atlas-star-core {opacity:.72}
+.atlas-star-ray {fill:var(--star-light);stroke:none;opacity:.72}
+.atlas-star-halo {fill:var(--star-light);stroke:none;opacity:.11}
+.atlas-star-line,.atlas-star-connector {fill:none;stroke:var(--ink-on-canvas,#31566f);stroke-width:.8;vector-effect:non-scaling-stroke;opacity:.24}
+.atlas-star-connector {stroke-dasharray:3 5;opacity:.18}
+
+.atlas-stars--twinkle .atlas-star-ray {animation:atlas-twinkle var(--star-period,6s) var(--star-delay,0s) ease-in-out infinite}
+.atlas-stars--breathe .atlas-star--anchor .atlas-star-halo {animation:atlas-breathe 8s ease-in-out infinite}
+.atlas-star-glint {fill:none;stroke:var(--star-light);stroke-width:1.6;vector-effect:non-scaling-stroke;stroke-dasharray:.12 1;opacity:0}
+.atlas-stars--glint .atlas-star-glint {animation:atlas-glint 12s linear infinite}
+.atlas-stars--glint:not(:has(.atlas-star-line)) .atlas-star--anchor .atlas-star-ray {animation:atlas-twinkle 12s ease-in-out infinite}
+@keyframes atlas-twinkle {0%,100%{opacity:.4}50%{opacity:.92}}
+@keyframes atlas-breathe {0%,100%{opacity:.08}50%{opacity:.28}}
+@keyframes atlas-glint {0%,92%{stroke-dashoffset:.12;opacity:0}93%{opacity:.62}99%{opacity:.62}100%{stroke-dashoffset:-1;opacity:0}}
+@media(prefers-reduced-motion:reduce){.atlas-constellation-body * {animation:none!important}}
+
+.atlas-motion-paused .atlas-constellation-body * {animation-play-state:paused!important}
+
+.selector-node-ring {transform-box:fill-box;transform-origin:center}
+
+.selector-graph-backdrop > .atlas-star-connector {opacity:.20;stroke-width:.8}

@@ -1,6 +1,6 @@
 # Task 1091 · 为星座加入有限视差、缩放差与镜头惯性
 
-状态：待处理
+状态：待验收
 
 [[ai/initiatives/atlas-motion/README|星座表现与节点切换动效]]
 
@@ -47,4 +47,6 @@ src/ui/components/map/area-map-layers.ts 的 renderConstellation 已按 offset �
 
 ## 7. 施工记录
 
-待施工。
+镜头输入明确区分 drag/wheel，以图首次取景为参照，补偿有界且不累计；单视口拖动释放后280ms收稳，停止即撤帧。调整子图首次取景纳入真实回望星体，消除星座被裁出左上角。实际0.4/1/2.2缩放、滚轮/拖动与纯计算边界覆盖，连接锚保持贴合。
+
+详细证据和待验内容见 [[ai/initiatives/atlas-motion/acceptance]]。

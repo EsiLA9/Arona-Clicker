@@ -26,3 +26,5 @@
 - [[ai/plan/task-1090-atlas-motion-acceptance|1090 验收星座辨识度、连续切换与动效降级]]
 
 保留 AreaMap 统一画布、入口授权和一层缩影边界。仅星图节点切换增加反馈，普通地图及 NEO 不引入新的业务行为。
+
+施工：核心实现已接通；等待负责人手工体验验收。实测、证据与遗留人工核对见 [[ai/initiatives/atlas-motion/acceptance]]。

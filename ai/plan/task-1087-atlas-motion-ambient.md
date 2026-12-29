@@ -1,6 +1,6 @@
 # Task 1087 · 为星座提供微闪、呼吸与流光三种轻动效
 
-状态：待处理
+状态：待验收
 
 [[ai/initiatives/atlas-motion/README|星座表现与节点切换动效]]
 
@@ -40,4 +40,6 @@ src/data-services/contracts/area-map.ts 的 constellation 与 sourceBackdrop 分
 
 ## 8. 施工记录
 
-待施工。
+目标和回望分别投影 motion/depth，四种星辉、四种景深；生成 Schema，双方向非法值与 ZIP 往返验证。按局部键维护星座与星点；实测20次换选及刷新后对象和动画相位不变。默认微闪采样26秒、呼吸18秒；作者变体流光26秒、回望静止。
+
+详细证据和待验内容见 [[ai/initiatives/atlas-motion/acceptance]]。

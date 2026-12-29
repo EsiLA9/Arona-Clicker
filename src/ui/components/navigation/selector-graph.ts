@@ -1,6 +1,6 @@
 import {renderMapNodeArt,renderAreaMapCanvas,type MapCanvas} from '../map/area-map-workspace';
 import {reconcileAreaMapCanvas} from '../../workspace/area-map-dom';
-import {constellationIssue,type AreaMapDef,type AreaMapNodeDef} from '../../../data-services/contracts/area-map';
+import {constellationIssue,type AtlasStarMotion,type AtlasStarDepth,type AreaMapDef,type AreaMapNodeDef} from '../../../data-services/contracts/area-map';
 import {atlasDefinition,atlasEntity,atlasLayout} from './atlas-layout';
 import {mapBody} from '../map/area-map-geometry';
 import {renderConstellation,type Constellation} from '../map/area-map-layers';
@@ -83,6 +83,8 @@ export interface SelectorGraphView {
   backdrop?: {
     /** 单槽背景按 source/target 图对合并，多个链接节点不会重复绘制同一星座。 */
     constellationId: string;
+    motion?:AtlasStarMotion;
+    depth?:AtlasStarDepth;
     nodes: SelectorGraphNodeView[];
     edges: SelectorGraphEdgeView[];
     sourceNodeId: string;
@@ -102,6 +104,8 @@ export interface SelectorGraphPortalDef {
   otherGraphPosition: { x: number; y: number };
   /** 母图星座的布局比例；压缩节点间距，星点大小由星座样式单独控制。 */
   constellationScale?: number;
+  motion?:AtlasStarMotion;
+  depth?:AtlasStarDepth;
 }
 
 export interface SelectorGraphTarget {
@@ -193,7 +197,7 @@ export function buildSelectorGraphView(ctx:UIContext,graphId='main',parent?:{gra
       return {nodeId:n.id,kind:e.kind,entityId:e.entityId,index:e.index,title,state:e.state,stateLabel:e.label,kindLabel:KIND_LABEL[e.kind],
         position:mapBody(n),planePosition:n.position,elevation:n.appearance?.elevation??0,appearance:n.appearance,
         iconPath:iconFor(e.kind,e.index),fog,ariaLabel:KIND_LABEL[e.kind]+' '+title+'，'+e.label,
-        graphPortal:back && back.enabled!==false && Number.isFinite(back.offset?.x)&&Number.isFinite(back.offset?.y)&&Number.isFinite(back.scale)&&back.scale>0?{otherGraphPosition:back.offset,renderLink:!!back.renderLink,renderOtherGraph:true,constellationScale:back.scale}:undefined,
+        graphPortal:back && back.enabled!==false && Number.isFinite(back.offset?.x)&&Number.isFinite(back.offset?.y)&&Number.isFinite(back.scale)&&back.scale>0?{otherGraphPosition:back.offset,renderLink:!!back.renderLink,renderOtherGraph:true,constellationScale:back.scale,motion:back.motion??'breathe',depth:back.depth??'far'}:undefined,
         graphTargets:filterGraphTargets(sources,e.entityId,maps).filter(t=>{const n=maps.get(t.graphId)?.nodes.find(n=>n.id===t.nodeId);const target=n&&atlasEntity(n);return !!target && byId.has(target.entityId)})};
     });
     const byNode=new Map(nodes.map(n=>[n.nodeId,n]));
@@ -211,7 +215,7 @@ export function buildSelectorGraphView(ctx:UIContext,graphId='main',parent?:{gra
     if(!t)continue;
     const target=flat(t.graphId);
     if(!target.nodes.some(n=>n.nodeId===t.nodeId))continue;
-    node.preview={graphId:t.graphId,targetId:t.nodeId,offset:c.offset,scale:c.scale,renderLink:!!c.renderLink,
+    node.preview={graphId:t.graphId,targetId:t.nodeId,offset:c.offset,scale:c.scale,renderLink:!!c.renderLink,motion:c.motion??'twinkle',depth:c.depth??'near',
       nodes:target.nodes.map(n=>({id:n.nodeId,position:n.position})),edges:target.edges.map(e=>({fromNodeId:e.from,toNodeId:e.to}))};
   }
   if(parent&&parent.graphId!==graphId){
@@ -220,7 +224,7 @@ export function buildSelectorGraphView(ctx:UIContext,graphId='main',parent?:{gra
     if(entry&&landing&&entry.graphTargets.some(t=>t.graphId===graphId&&t.nodeId===landing.nodeId)&&(p.renderOtherGraph||p.renderLink)){
       const offset=p.otherGraphPosition,scale=selectorConstellationScale(p),anchor={x:landing.position.x+offset.x,y:landing.position.y+offset.y};
       const move=(pt:{x:number;y:number})=>({x:anchor.x+(pt.x-entry.position.x)*scale,y:anchor.y+(pt.y-entry.position.y)*scale});
-      view.backdrop={constellationId:JSON.stringify([parent.graphId,graphId]),nodes:p.renderOtherGraph?origin.nodes.map(n=>({...n,position:move(n.position),planePosition:move(n.planePosition)})):[],
+      view.backdrop={constellationId:JSON.stringify([parent.graphId,entry.nodeId,graphId,landing.nodeId]),motion:p.motion??'breathe',depth:p.depth??'far',nodes:p.renderOtherGraph?origin.nodes.map(n=>({...n,position:move(n.position),planePosition:move(n.planePosition)})):[],
         edges:p.renderOtherGraph?origin.edges:[],sourceNodeId:entry.nodeId,targetNodeId:landing.nodeId,sourcePosition:anchor,showConnector:p.renderLink};
     }
   }
@@ -343,7 +347,7 @@ export function renderAtlasScene(ctx: UIContext, view: SelectorGraphView, select
   // Backdrop positions already lie in this map. Reuse the same one-level dots
   // and edges as forward previews, without borrowing any live node or theme.
   const backdropStars=b&&b.sourcePosition?renderConstellation(b.sourcePosition,{
-    graphId:b.constellationId,targetId:b.sourceNodeId,offset:{x:0,y:0},scale:1,renderLink:false,
+    graphId:b.constellationId,targetId:b.sourceNodeId,offset:{x:0,y:0},scale:1,renderLink:false,motion:b.motion,depth:b.depth,
     nodes:b.nodes.map(n=>({id:n.nodeId,position:n.position})),
     edges:b.edges.map(e=>({fromNodeId:e.from,toNodeId:e.to})),
   }):'';
@@ -351,7 +355,7 @@ export function renderAtlasScene(ctx: UIContext, view: SelectorGraphView, select
   const targetNode = byId.get(view.backdrop?.targetNodeId ?? '');
   const sourcePosition = sourceNode?.position ?? view.backdrop?.sourcePosition;
   const connector = view.backdrop?.showConnector && sourcePosition && targetNode
-    ? `<path class="selector-graph-cross-link" d="${selectorGraphLinkPath(sourcePosition, targetNode.position)}"></path>`
+    ? `<path class="selector-graph-cross-link atlas-star-connector" data-backdrop-link data-front-x="${targetNode.position.x}" data-front-y="${targetNode.position.y}" d="${selectorGraphLinkPath(sourcePosition, targetNode.position)}"></path>`
     : '';
   const backdrop=view.backdrop?`<g class="selector-graph-backdrop" data-constellation-id="${ctx.escapeHtml(view.backdrop.constellationId)}" aria-hidden="true" pointer-events="none">${backdropStars}${connector}</g>`:'';
   const state:MapCanvas={currentMapId:view.mapId??view.graphId,sessionId:'atlas-'+(++atlasRenderSeq),revision:0,

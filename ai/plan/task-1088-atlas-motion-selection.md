@@ -1,6 +1,6 @@
 # Task 1088 · 协调同图节点选中、星座回应与详情切换
 
-状态：待处理
+状态：待验收
 
 [[ai/initiatives/atlas-motion/README|星座表现与节点切换动效]]
 
@@ -40,4 +40,6 @@ src/ui/navigation/selector-page.ts 的 select 调用 updateNodeSelection、repla
 
 ## 8. 施工记录
 
-待施工。
+同步更新局部节点、详情、按钮授权后播放一次反馈，保留右栏外壳、滚动容器与标题背景宿主，重复选择不重播，取消效果无异步覆盖。原按钮失效与购买防重复测试纳入自动化；20次连续选择浏览器无星核/工作台重建。
+
+详细证据和待验内容见 [[ai/initiatives/atlas-motion/acceptance]]。
