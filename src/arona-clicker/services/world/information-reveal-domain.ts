@@ -1,3 +1,4 @@
+import { informationTargetKey } from '../../../engine/contracts/world-information';
 import { areaOnly } from '../../../data-services/contracts/area-map';
 import { isFlowMetric, parseStatCall } from '../../../engine/expression/stat-dsl';
 import type { Registry } from '../../../data-services/registry/registry';
@@ -33,9 +34,7 @@ export interface RevealQuery {
 export type PrerequisiteMap = Readonly<Record<string, readonly InformationRevealTarget[]>>;
 const INFO = new Set<string>(['name', 'condition', 'utility']);
 const WORLD_INFO = new Set<string>(['existence', 'name', 'condition', 'utility']);
-export const revealKeyId = (k: RevealKey) => k.entityKind === 'areaMapNode'
-  ? `${k.entityKind}\u0000${k.mapId}\u0000${k.nodeId}\u0000${k.target}`
-  : `${k.entityKind}\u0000${k.entityId}\u0000${k.target}`;
+export const revealKeyId = informationTargetKey;
 const keyOf = revealKeyId;
 const same = (a: RevealKey, b: RevealKey) => keyOf(a) === keyOf(b);
 const infoTriggers = (triggers: readonly RevealTrigger[] | undefined) => (triggers ?? []).filter(t => t.reveal !== 'existence' && t.reveal !== 'unlock');
@@ -88,7 +87,7 @@ function entityExists(registry: Registry, key: RevealKey): boolean {
     case 'activeStoryEntry': return registry.activeStories.has(key.entityId);
     case 'passiveStoryEntry': return registry.passiveStories.has(key.entityId);
     case 'areaMap': return Boolean(areaOnly(registry.areaMaps.get(key.entityId)));
-    case 'areaMapNode': return areaOnly(registry.areaMaps.get(key.mapId))?.nodes.some(node => node.id === key.nodeId) === true;
+    case 'areaMapNode': return areaOnly(registry.areaMaps.get(key.mapId))?.nodes.filter(node => node.id === key.nodeId).length === 1;
   }
 }
 

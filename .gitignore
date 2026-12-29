@@ -63,6 +63,7 @@
 /tests/data/area-map/*
 !/tests/data/area-map/atlas-layout.test.ts
 !/tests/data/area-map/area-map-pack.test.ts
+!/tests/data/area-map/information-target.test.ts
 !/tests/data/datapack/
 /tests/data/datapack/*
 !/tests/data/datapack/pack-parser.test.ts

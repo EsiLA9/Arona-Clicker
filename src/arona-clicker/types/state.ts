@@ -25,22 +25,9 @@ import type { StoryCursorCollection } from '../../engine/contracts/story-cursor'
 
 export type SpotTagOverride = SpotTagOverrideState;
 
-export type InformationRevealEntityKind =
-  | 'init'
-  | 'area'
-  | 'areaMap'
-  | 'areaMapNode'
-  | 'spot'
-  | 'enhancement'
-  | 'item'
-  | 'activeStoryEntry'
-  | 'passiveStoryEntry';
-
+export type InformationRevealEntityKind = import('../../engine/contracts/world-information').InformationEntityKind;
 export type InformationRevealTarget = string;
-
-export type RevealedInformationTarget =
-  | { entityKind: 'areaMapNode'; mapId: string; nodeId: string; target: InformationRevealTarget }
-  | { entityKind: Exclude<InformationRevealEntityKind, 'areaMapNode'>; entityId: string; target: InformationRevealTarget };
+export type RevealedInformationTarget = import('../../engine/contracts/world-information').InformationTargetRef;
 
 export interface InformationRevealProgress {
   revealed: RevealedInformationTarget[];

@@ -52,7 +52,7 @@ import type { StateMutationPort } from '../../engine/contracts/mutation';
 import type { EffectReceipt, EffectReceiptValue } from '../../engine/contracts/effect-receipt';
 import type { SpotTransactionCommit, ShopSettlementCommit } from '../contracts/runtime/mutation';
 import type { EffectMutationPort } from '../contracts/runtime/effect-mutation';
-import type { WorldInformationTargetRef } from '../../engine/contracts/world-information';
+import {informationTargetKey,type WorldInformationTargetRef} from '../../engine/contracts/world-information';
 import { deleteAtPath, extra, getAtPath, isFloat, setAtPath, toNumber } from '../../engine/extra/index';
 import { readVariantHistory, recordCharacterHistory, type CharacterHistoryReader, type CharacterHistoryIdentity } from './character-history';
 import { planGearEquip, planGearExp, planGearUpgrade } from '../services/progression/gear-rules';
@@ -227,7 +227,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     if (!this.informationRevealTargetValidator?.(state, canonical)) return false;
 
     const progress = (state.informationRevealProgress ??= { revealed: [] });
-    if (progress.revealed.some(item => JSON.stringify(item) === JSON.stringify(canonical))) return false;
+    if (progress.revealed.some(item => informationTargetKey(item) === informationTargetKey(canonical))) return false;
     progress.revealed.push(canonical);
     if (['area', 'areaMap', 'areaMapNode'].includes(canonical.entityKind)) {
       this.emit({ type: 'informationRevealed', target: canonical as WorldInformationTargetRef });
@@ -1461,7 +1461,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
       case 'acquireAreaMap': return state.collectedAreaMapIds?.includes(effect.target) === true;
       case 'revealInformation': {
         const target = effect.value as WorldInformationTargetRef;
-        return state.informationRevealProgress?.revealed.some(item => JSON.stringify(item) === JSON.stringify(target)) === true;
+        return state.informationRevealProgress?.revealed.some(item => informationTargetKey(item) === informationTargetKey(target)) === true;
       }
       case 'setFlag': return state.flags[effect.target];
       case 'setExtra': case 'addExtra': case 'removeExtra': {
