@@ -54,7 +54,7 @@ export function recentGachaBatches(history:readonly CommerceHistoryEntry[],visit
 }
 function project(ctx:UIContext,w:NextGachaPageState){
   const spot=w.spotId?ctx.game.world.spots.get(w.spotId):undefined;
-  const active=!w.spotId||!!spot&&spot.areaId===ctx.view.currentAreaId&&getSpotReveal(ctx,spot).utilityKnown&&ctx.game.spotFunctionalitySystem.hasFunctionality(spot,ctx.game.state,'gacha');
+  const active=!w.spotId||!!spot&&spot.areaId===ctx.view.currentAreaId&&getSpotReveal(ctx,spot).utilityKnown&&ctx.game.spotFunctionalitySystem.functionalitiesOf(spot,ctx.game.state).some(fn=>fn.kind==='gacha'&&(w.functionalityId===undefined||fn.id===w.functionalityId));
   const all=[...ctx.game.registry.gachaPools.values()];
   const own=spot?(spot.gachaPools??[]).flatMap(id=>{const p=ctx.game.gachaService.getPool(id);return p?[p]:[];}):[];
   const poolList=active?(w.spotId&&w.scope==='own'?own:all):[];

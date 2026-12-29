@@ -1,6 +1,9 @@
 import type { UIContext } from '../runtime/context';
-import type { ModalManager } from '../interaction/modal';
-import { neoLine, neoSelectControl, neoTextControl } from '../components/shared/neo-controls';
+import { ModalManager } from '../interaction/modal';
+import { neoLine, neoSelectControl, neoTextControl,neoAction } from '../components/shared/neo-controls';
+import {openConditionDialog,renderConditionSummary} from '../components/shared/conditions/dialog';
+import {spotProvidedFunctionKinds} from '../../engine/contracts/provided-functionality';
+import {areaMapFunctionKinds,type AreaMapDef} from '../../data-services/contracts/area-map';
 import { openStoryEditorDialog } from '../story-editor/editor-dialog';
 import { isWorkingReferenceNamespace,storyReferenceOptions, type StoryReferenceKind } from '../story-editor/property-options';
 import { normalizeAffectorRule } from '../../engine/contracts/affector-normalize';
@@ -9,7 +12,7 @@ import type { Affector } from '../../engine/contracts/affector';
 
 export const affectorKinds = [
   ['modifier','数值修正'], ['spot-max-level','设施等级上限'], ['flow','持续资源流'],
-  ['area-connection','区域连接'], ['transit-network','交通网络'], ['service','服务授权'], ['graph','星图授权'],['information','临时提供信息'],
+  ['area-connection','区域连接'], ['transit-network','交通网络'], ['service','服务授权'], ['graph','星图授权'],['information','临时提供信息'],['functionality','提供功能'],
 ] as const;
 
 export type AffectorRow = Record<string, any>;
@@ -23,6 +26,7 @@ function seed(kind: string) : AffectorRow {
     case 'transit-network': return {kind,network:{name:'',areaIds:[]}};
     case 'service': return {kind,id:'user-theme.editor'};
     case 'information':return {kind,target:{entityKind:'area',entityId:'',target:'name'}};
+    case 'functionality':return {kind,host:{kind:'spot',id:''},definition:{id:'',kind:'parkInit'}};
     default: return {kind:'graph',graphId:'',nodeId:''};
   }
 }
@@ -30,11 +34,29 @@ function seed(kind: string) : AffectorRow {
 export function openAffectorItem(modal: ModalManager,ctx:UIContext,trigger:HTMLElement,original:AffectorRow|undefined,commit:(value:AffectorRow)=>string|undefined) {
   let row = original ? clone(original) : seed('modifier');
   const e=ctx.escapeHtml;
+  const conditionModal=new ModalManager();
   const options=(values:readonly (readonly [string,string])[])=>values.map(([id,label])=>({id,label}));
   const choices=(key:string,label:string,value:unknown,items:readonly {id:string;label:string;disabled?:boolean}[])=>neoLine(ctx,key,label,'edit',neoSelectControl(ctx,'data-affector-edit="'+e(key)+'"',String(value??''),items));
   const field=(key:string,label:string,value:unknown)=>neoLine(ctx,key,label,'edit',neoTextControl(ctx,'data-affector-edit="'+e(key)+'"',String(value??'')));
   const ref=(key:string,label:string,value:unknown,kind:StoryReferenceKind)=>choices(key,label,value,[{id:'',label:'请选择'},...storyReferenceOptions(ctx,kind).map(x=>({id:x.value,label:x.label,disabled:x.disabled}))]);
   const numeric=(key:string,label:string,value:unknown)=>field(key,label,typeof value==='object'?JSON.stringify(value):value);
+  const mapFor=(id:string):AreaMapDef|undefined=>{
+    const rows=(ctx.authoringProjectIndex?.candidates('areaMaps')??[]).filter(r=>r.declaration.key===id);
+    return rows.length===1?rows[0].declaration.record.value as unknown as AreaMapDef:rows.length||isWorkingReferenceNamespace(ctx,id??'')?undefined:ctx.game.registry.areaMaps.get(id);
+  };
+  const mapChoices=()=>{
+    const maps=new Map(storyReferenceOptions(ctx,'areaMap').map(o=>[o.value,{id:o.value,label:o.label,disabled:o.disabled}]));
+    for(const map of ctx.game.registry.areaMaps.values())if(map.type==='atlas'&&!isWorkingReferenceNamespace(ctx,map.id))maps.set(map.id,{id:map.id,label:map.name,disabled:false});
+    return [...maps.values()];
+  };
+  const targetOptions=(table:'maps'|'shops')=>{
+    const byId=new Map<string,{id:string;label:string;disabled?:boolean}>();
+    for(const x of ctx.game.registry[table].values())if(!isWorkingReferenceNamespace(ctx,x.id))byId.set(x.id,{id:x.id,label:x.name??x.id});
+    for(const row of ctx.authoringProjectIndex?.candidates(table)??[]){const id=row.declaration.key;if(!id)continue;byId.set(id,{id,label:row.declaration.name,disabled:row.declaration.state==='duplicate'||byId.has(id)});}
+    return [{id:'',label:'请选择'},...byId.values()];
+  };
+  const labels:Record<string,string>={clickYield:'收取资源',parkInit:'停放本轮',retireInitRun:'结束本轮',gacha:'招募',shop:'商店',mapEntry:'玩法入口',attemptAreaTravel:'移动到区域',openMap:'打开地图',selectInit:'世界线',selectEnhancement:'全局强化'};
+  const definitionSeed=(kind:string,id='')=>({id,kind,...(kind==='clickYield'?{resource:'',amount:1}:kind==='shop'?{shopId:''}:kind==='mapEntry'||kind==='openMap'?{mapId:''}:kind==='attemptAreaTravel'?{areaId:''}:kind==='selectInit'?{initId:''}:kind==='selectEnhancement'?{enhancementId:''}:{})});
   function render(){
     let out=choices('kind','影响种类',row.kind,options(affectorKinds))+field('label','备注',row.label);
     switch(row.kind){
@@ -62,6 +84,22 @@ export function openAffectorItem(modal: ModalManager,ctx:UIContext,trigger:HTMLE
       case 'area-connection':out+=ref('connection.fromAreaId','起点区域',row.connection.fromAreaId,'area')+ref('connection.toAreaId','到达区域',row.connection.toAreaId,'area')+choices('connection.direction','方向',row.connection.direction??'oneWay',options([['oneWay','单向'],['twoWay','双向']]));break;
       case 'transit-network':out+=field('network.name','网络名称',row.network.name)+neoLine(ctx,'network.areaIds','网络成员','edit','<select data-affector-edit="network.areaIds" multiple size="6">'+storyReferenceOptions(ctx,'area').map(x=>'<option value="'+e(x.value)+'"'+(row.network.areaIds.includes(x.value)?' selected':'')+(x.disabled?' disabled':'')+'>'+e(x.label)+'</option>').join('')+'</select>');break;
       case 'service':out+=choices('id','服务',row.id,[{id:'user-theme.editor',label:'主题编辑'}]);break;
+      case 'functionality':{
+        const h=row.host,d=row.definition,map=h.kind==='mapNode'?mapFor(h.mapId):undefined;
+        out+=choices('host.kind','宿主',h.kind,options([['spot','设施'],['mapNode','地图节点']]))+(h.kind==='spot'?ref('host.id','设施',h.id,'spot'):
+          choices('host.mapId','地图',h.mapId,[{id:'',label:'请选择'},...mapChoices()])+choices('host.nodeId','节点',h.nodeId,[{id:'',label:'请选择'},...(map?.nodes??[]).map(n=>({id:n.id,label:n.name??n.id,disabled:map!.nodes.filter(x=>x.id===n.id).length!==1}))]));
+        const kinds=h.kind==='spot'?spotProvidedFunctionKinds:areaMapFunctionKinds[map?.type==='atlas'?'atlas':'area'];
+        out+=field('definition.id','局部 ID',d.id)+choices('definition.kind','功能',d.kind,kinds.map(id=>({id,label:labels[id]})));
+        if(h.kind==='spot')out+=choices('definition.requiresOwned','需要持有设施',d.requiresOwned??true,options([['true','是'],['false','否']]));
+        if(d.kind==='clickYield')out+=ref('definition.resource','资源',d.resource,'resource')+numeric('definition.amount','数量',d.amount);
+        if(d.kind==='shop')out+=choices('definition.shopId','商店',d.shopId,targetOptions('shops'));
+        if(d.kind==='mapEntry')out+=choices('definition.mapId','玩法地图',d.mapId,targetOptions('maps'))+field('definition.mapEntryLabel','入口文字（可空）',d.mapEntryLabel);
+        if(d.kind==='openMap')out+=ref('definition.mapId','目标地图',d.mapId,'areaMap');
+        if(d.kind==='attemptAreaTravel')out+=ref('definition.areaId','目标区域',d.areaId,'area')+choices('definition.travelMode','移动方式',d.travelMode??'route',options([['route','按路线移动'],['mapDirect','导览直达']]));
+        if(d.kind==='selectInit')out+=ref('definition.initId','世界线',d.initId,'init');
+        if(d.kind==='selectEnhancement')out+=ref('definition.enhancementId','强化',d.enhancementId,'enhancement');
+        out+=neoLine(ctx,'definition.condition','操作条件','edit',renderConditionSummary(ctx,d.condition,{purpose:'spot.function',optional:true})+neoAction(ctx,'编辑','data-provided-condition'),undefined,true);break;
+      }
       case 'information':{
         const t=row.target;
         const maps=new Map(storyReferenceOptions(ctx,'areaMap').map(o=>[o.value,{id:o.value,label:o.label,disabled:o.disabled}]));
@@ -85,8 +123,13 @@ export function openAffectorItem(modal: ModalManager,ctx:UIContext,trigger:HTMLE
     return out;
   }
   const panel=openStoryEditorDialog(modal,{title:'持续影响',body:'<div class="neo-fields" data-affector-form>'+render()+'</div><p role="alert" data-affector-error></p>',footer:'<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="save-affector">确认</button>',
-    onAction(action){if(action!=='save-affector')return;try{
+    onClose:()=>conditionModal.dispose(),onAction(action){if(action!=='save-affector'||conditionModal.isOpen())return;try{
       validateAffectorBundle(normalizeAffectorRule(row as Affector));
+      if(row.kind==='functionality'){
+        const d=row.definition;const required:Record<string,string>={clickYield:'resource',shop:'shopId',mapEntry:'mapId',openMap:'mapId',attemptAreaTravel:'areaId',selectInit:'initId',selectEnhancement:'enhancementId'};
+        if(required[d.kind]&&!d[required[d.kind]])throw Error('请选择功能目标。');
+        if(d.kind==='clickYield'&&(!Number.isSafeInteger(d.amount)||d.amount<=0))throw Error('点击产出需要正整数。');
+      }
       if(row.kind==='graph'&&(!row.graphId||!row.nodeId))throw Error('请选择星图和落点。');
       if(row.kind==='area-connection'&&(!row.connection.fromAreaId||!row.connection.toAreaId))throw Error('请选择区域。');
       if(row.kind==='transit-network'&&(!row.network.name||row.network.areaIds.length<2))throw Error('交通网络需要名称和至少两个区域。');
@@ -105,6 +148,11 @@ export function openAffectorItem(modal: ModalManager,ctx:UIContext,trigger:HTMLE
     else if(path==='graphId'){row.graphId=value;row.nodeId='';}
     else if(path==='target.entityKind')row.target=value==='areaMapNode'?{entityKind:value,mapId:'',nodeId:'',target:row.target.target}:{entityKind:value,entityId:'',target:row.target.target};
     else if(path==='target.mapId'){row.target.mapId=value;row.target.nodeId='';}
+    else if(path==='host.kind'){row.host=value==='spot'?{kind:value,id:''}:{kind:value,mapId:'',nodeId:''};row.definition=definitionSeed(value==='spot'?'parkInit':'attemptAreaTravel',row.definition.id);}
+    else if(path==='host.mapId'){row.host.mapId=value;row.host.nodeId='';row.definition=definitionSeed(mapFor(value)?.type==='atlas'?'selectInit':'attemptAreaTravel',row.definition.id);}
+    else if(path==='definition.kind'){row.definition={...definitionSeed(value,row.definition.id),condition:row.definition.condition,requiresOwned:row.host.kind==='spot'?row.definition.requiresOwned:undefined};}
+    else if(path==='definition.requiresOwned')row.definition.requiresOwned=value==='true';
+    else if(path==='definition.amount')row.definition.amount=Number(value);
     else{
       const parts=path.split('.'),leaf=parts.pop()!;let owner=row;
       for(const part of parts)owner=owner[part];
@@ -113,10 +161,15 @@ export function openAffectorItem(modal: ModalManager,ctx:UIContext,trigger:HTMLE
       else if(['value','min','max'].includes(leaf)){
         if(value===''&&['min','max'].includes(leaf))delete owner[leaf];
         else{try{owner[leaf]=JSON.parse(value);}catch{owner[leaf]=value;}}
-      }else if(!value&&['label','resource','multiplierId'].includes(leaf))delete owner[leaf];else owner[leaf]=value;
+      }else if(!value&&['label','resource','multiplierId','mapEntryLabel'].includes(leaf))delete owner[leaf];else owner[leaf]=value;
     }
     // Rebuild only when a field changes the form's shape.
-    if(['kind','modifier.target.kind','modifier.target.ref.kind','modifier.category','flow.target.kind','graphId','target.entityKind','target.mapId'].includes(path))panel.querySelector('[data-affector-form]')!.innerHTML=render();
+    if(['kind','modifier.target.kind','modifier.target.ref.kind','modifier.category','flow.target.kind','graphId','target.entityKind','target.mapId','host.kind','host.mapId','definition.kind'].includes(path))panel.querySelector('[data-affector-form]')!.innerHTML=render();
+  });
+  panel.addEventListener('click',event=>{
+    const button=(event.target as Element|null)?.closest<HTMLElement>('[data-provided-condition]');
+    if(!button||row.kind!=='functionality')return;
+    openConditionDialog(conditionModal,ctx,button,{purpose:'spot.function',label:'操作条件',original:row.definition.condition,beforeRemove:()=>{},onClose:()=>{if(panel.isConnected)panel.querySelector('[data-affector-form]')!.innerHTML=render();},commit:value=>{row.definition.condition=value;return undefined;}});
   });
   return panel;
 }

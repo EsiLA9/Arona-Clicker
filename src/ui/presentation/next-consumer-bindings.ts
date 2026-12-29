@@ -174,7 +174,7 @@ export type ConsumerTheme = ReturnType<typeof makeConsumerTheme>;
 const anonymous = new WeakMap<Element,string>();
 let counter=0;
 const anonymousId=(node:Element)=>{if(!anonymous.has(node))anonymous.set(node,'host:'+ ++counter);return anonymous.get(node)!;};
-const businessAttributes=['data-next-instance','data-column-instance','data-flow-entry-key','data-upgrade','data-purchase-enh','data-remove-enh','data-collect-function','data-open-spot-gacha','data-open-spot-shop','data-open-variant-training','data-variant-training-functionality','data-park-init','data-retire-init-run','data-ui-spot-card','data-ui-enhancement-card','data-column-action','data-workspace-navigation','data-service','data-topbar-action','data-editor-key','data-node-id','data-modal-action','id'];
+const businessAttributes=['data-next-instance','data-column-instance','data-flow-entry-key','data-upgrade','data-purchase-enh','data-remove-enh','data-collect-function','data-spot-function','data-open-spot-gacha','data-open-spot-shop','data-open-variant-training','data-variant-training-functionality','data-park-init','data-retire-init-run','data-ui-spot-card','data-ui-enhancement-card','data-column-action','data-workspace-navigation','data-service','data-topbar-action','data-editor-key','data-node-id','data-modal-action','id'];
 function businessId(node:Element):string|undefined{
   const attributes=businessAttributes.flatMap(name=>node.hasAttribute(name)?[name+'='+node.getAttribute(name)]:[]);
   return attributes.length?attributes.join('&'):undefined;

@@ -61,7 +61,7 @@ export function bindNextGachaActions(ctrl:GachaActionPort,root:HTMLElement):()=>
 export interface CommerceEntryPort {
   openGacha():void;
   openSpotGacha(spotId:string,button:HTMLElement):void;
-  openSpotShop(spotId:string):void;
+  openSpotShop(spotId:string,functionId:string):void;
 }
 export function bindCommerceEntries(ctrl:CommerceEntryPort,scope:ParentNode):void {
   // Gacha 入口
@@ -70,6 +70,6 @@ export function bindCommerceEntries(ctrl:CommerceEntryPort,scope:ParentNode):voi
     button.addEventListener('click', () => ctrl.openSpotGacha(button.dataset.openSpotGacha!,button));
   });
   scope.querySelectorAll<HTMLButtonElement>('[data-open-spot-shop]').forEach(button => {
-    button.addEventListener('click', () => ctrl.openSpotShop(button.dataset.openSpotShop!));
+    button.addEventListener('click', () => {if(button.isConnected&&button.dataset.spotFunction)ctrl.openSpotShop(button.dataset.openSpotShop!,button.dataset.spotFunction);});
   });
 }

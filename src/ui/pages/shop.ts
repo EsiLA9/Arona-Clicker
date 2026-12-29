@@ -52,7 +52,7 @@ export class ShopPageOwner {
       toast:p.toast,reportProblem:p.reportProblem,requestRefresh:(ids,reason)=>this.request(ids,reason),flush:p.flush,leave:p.leave};
   }
   get active():boolean{return !!this.port.currentShop();}
-  open(spotId:string):void{openSpotShop(this.port.openHost(),spotId);}
+  open(spotId:string,functionId?:string):void{openSpotShop(this.port.openHost(),spotId,functionId);}
   mount(root:HTMLElement,owner:string,own:OwnPageResource):()=>void {
     own(bindNextShopPositions(root,this.port.currentShop(),owner));
     return bindNextShopActions(this.actions(),root);
@@ -84,10 +84,11 @@ export class ShopPageOwner {
 }
 
 /** A new typed visit is opened only after the navigation owner accepts it. */
-export function openSpotShop(ctrl: ShopOpenHost, spotId: string): void {
+export function openSpotShop(ctrl: ShopOpenHost, spotId: string,functionId?:string): void {
   const spot = ctrl.game.world.spots.get(spotId);
-  const functionality = spot && ctrl.game.spotFunctionalitySystem.functionalitiesOf(spot, ctrl.game.state)
-    .find(fn => fn.kind === 'shop' && fn.shopId);
+  const matches = spot ? ctrl.game.spotFunctionalitySystem.functionalitiesOf(spot, ctrl.game.state)
+    .filter(fn => fn.kind === 'shop' && fn.shopId && (functionId===undefined||fn.id===functionId)) : [];
+  const functionality=matches.length===1?matches[0]:undefined;
   if (!spot || spot.areaId!==ctrl.game.getView().currentAreaId || !functionality?.shopId) return;
   const shop = ctrl.game.shopService.getShop(functionality.shopId);
   if(!shop||shop.condition&&!ctrl.game.conditionSystem.evaluateGroup(shop.condition,ctrl.game.state))return;
@@ -111,7 +112,7 @@ export function openSpotShop(ctrl: ShopOpenHost, spotId: string): void {
     ctrl.undoOnFailure(()=>ctrl.commands.popEphemeralTheme(themeId));
   }
   const workspace: ShopWorkspaceState = {
-    type: 'shop', spotId, shopId: functionality.shopId!, session: new ShopSession(),
+    type: 'shop', spotId, shopId: functionality.shopId!, functionalityId:functionality.id, session: new ShopSession(),
     feed: [{ kind: 'enter', text: `进入 ${shop?.name ?? '商店'}。` }],
     returnContext,
     themeId,

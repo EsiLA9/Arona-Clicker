@@ -66,7 +66,7 @@ export class GachaPageOwner {
     const game=p.read(),spot=spotId?game.world.spots.get(spotId):undefined;
     if(spotId&&(!opener?.isConnected||!p.root.contains(opener)||opener.dataset.openSpotGacha!==spotId||
       !spot||spot.areaId!==game.getView().currentAreaId||!getSpotReveal(createUIContext(game),spot).utilityKnown||
-      !game.spotFunctionalitySystem.hasFunctionality(spot,game.state,'gacha'))){
+      !opener.dataset.spotFunction||!game.spotFunctionalitySystem.functionalitiesOf(spot,game.state).some(fn=>fn.kind==='gacha'&&fn.id===opener.dataset.spotFunction))){
       p.toast('招募入口已失效，请从当前设施重新打开。','info');return true;
     }
     const returnSource=p.captureReturn(),id=crypto.randomUUID();
@@ -74,7 +74,7 @@ export class GachaPageOwner {
     this.source=returnSource;
     const state=p.state();
     state.workspace=undefined;state.nextAreaSpotId=undefined;state.nextAreaEnhancementId=undefined;
-    state.nextGacha={id,spotId,scope:spotId&&spot?.gachaPools?.length?'own':'global',poolId:null,recent:[],busy:false,uncertain:false};
+    state.nextGacha={id,spotId,functionalityId:opener?.dataset.spotFunction,scope:spotId&&spot?.gachaPools?.length?'own':'global',poolId:null,recent:[],busy:false,uncertain:false};
     p.render();return true;
   }
   back(render=true):boolean {

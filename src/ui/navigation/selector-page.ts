@@ -295,7 +295,8 @@ export class SelectorPage {
     const s=this.selection;if(!s||this.transition)return false;
     const n=buildSelectorGraphView(this.host.selectorContext(),this.graphId).nodes.find(n=>n.nodeId===s.nodeId||!s.nodeId&&n.kind===s.kind&&n.entityId===s.entityId);
     const key=functionId??button?.closest<HTMLElement>('[data-selector-function]')?.dataset.selectorFunction;
-    return !!n?.functions.some(f=>f.kind===kind&&f.entityId===entityId&&(!key||f.id===key)&&f.ready&&!f.fog);
+    const matching=n?.functions.filter(f=>f.kind===kind&&f.entityId===entityId&&(key===undefined||f.id===key))??[];
+    return matching.length===1&&matching[0].ready&&!matching[0].fog;
   }
   canEnterInit(initId: string): boolean {
     const region = this.host.root.querySelector<HTMLElement>('[data-selector-init-overview]');

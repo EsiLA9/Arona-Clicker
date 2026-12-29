@@ -17,6 +17,7 @@ export interface ShopWorkspaceState {
   type: 'shop';
   spotId: string;
   shopId: string;
+  functionalityId?:string;
   session: ShopSession;
   displayedOffer?: { revision: number; confirmation: ShopConfirmation };
   /** Next view choice; the only basket remains session. */

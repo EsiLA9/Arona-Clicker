@@ -253,3 +253,52 @@ it('1127 atlas uses individual information rules, preserving hidden edges and id
   const next=buildSelectorGraphView({...ctx,game:overlay(game,'state',state)});
   expect(next.nodes.find(n=>n.nodeId==='1127-secret')).toMatchObject({title:'Identity',appearance:{art:symbol},description:undefined,functions:[]});
 }));
+
+it('1135 provides two same-local-ID atlas functions without changing the node, and rejects stale action IDs',async()=>{
+ const {defaultDatapack}=await import('../../../src/arona-clicker/content/default-datapack');
+ const {game,configuration}=createAppRuntimeWithLibrary();
+ const pack=structuredClone(defaultDatapack),atlas=pack.areaMaps!.find(m=>m.atlasRoot)!;
+ atlas.nodes.push({id:'provider-marker',name:'Independent marker',position:{x:10,y:20},appearance:{art:{kind:'shape',shape:'star'}}});
+ const marker=atlas.nodes.at(-1)!;
+ const providers=['base:enhancement:atlas_provider_a','base:enhancement:atlas_provider_b'];
+ for(const key of providers)pack.enhancements.push({id:key,name:key,description:'Provider',attachment:{kind:'global'},effects:[],autoApply:false,
+   affectors:[{kind:'functionality',host:{kind:'mapNode',mapId:atlas.id,nodeId:marker.id},definition:{id:'visit',kind:'selectInit',initId:id}}]});
+ game.init([pack],{enterDefaultInit:false});
+ const root=document.body.appendChild(document.createElement('main')),ui=new UIController(game,root,undefined,configuration);
+ try{
+  ui.mount();
+  const graph=()=>buildSelectorGraphView(ui.selectorPage.currentNextContext());
+  const node=()=>graph().nodes.find(n=>n.nodeId===marker.id)!;
+  expect(node()).toMatchObject({title:marker.name,kind:'info',appearance:marker.appearance,functions:[]});
+  game.mutations.addEnhancement(providers[0]);game.mutations.addEnhancement(providers[1]);
+  const rows=node().functions;expect(rows).toHaveLength(2);expect(new Set(rows.map(f=>f.id)).size).toBe(2);
+  ui.selectorPage.select({kind:'info',entityId:marker.id,nodeId:marker.id});
+  expect(ui.selectorPage.canUseFunction('init',id,undefined,rows[0].id)).toBe(true);
+  expect(ui.selectorPage.canUseFunction('init',id)).toBe(false);
+  game.mutations.removeEnhancement(providers[0]);
+  expect(ui.selectorPage.canUseFunction('init',id,undefined,rows[0].id)).toBe(false);
+  expect(ui.selectorPage.canUseFunction('init',id,undefined,rows[1].id)).toBe(true);
+  expect(node()).toMatchObject({title:marker.name,kind:'info',appearance:marker.appearance,functions:[{id:rows[1].id}]});
+ }finally{ui.destroy();game.dispose();root.remove();}
+});
+
+it('1135 authors a supplied atlas function through the existing Affector modal controls',async()=>{
+ const {ModalManager}=await import('../../../src/ui/interaction/modal');
+ const {openAffectorItem}=await import('../../../src/ui/workspace/affector-item-form');
+ lobby(ui=>{
+  const ctx=ui.selectorPage.currentNextContext(),atlas=[...ctx.game.registry.areaMaps.values()].find(m=>m.type==='atlas'&&m.atlasRoot)!;
+  const modal=new ModalManager(),origin=document.body.appendChild(document.createElement('button'));
+  let result:unknown;
+  try{
+   const panel=openAffectorItem(modal,ctx,origin,undefined,value=>{result=value;return undefined;});
+   const field=(key:string,value:string)=>{
+    const input=panel.querySelector<HTMLInputElement|HTMLSelectElement>('[data-affector-edit="'+key+'"]')!;
+    expect(input).toBeTruthy();input.value=value;input.dispatchEvent(new Event('change',{bubbles:true}));
+   };
+   field('kind','functionality');field('host.kind','mapNode');field('host.mapId',atlas.id);field('host.nodeId',atlas.nodes[0].id);
+   field('definition.id','test-visit');field('definition.initId',id);
+   panel.querySelector<HTMLButtonElement>('[data-modal-action="save-affector"]')!.click();
+   expect(result).toMatchObject({kind:'functionality',host:{kind:'mapNode',mapId:atlas.id,nodeId:atlas.nodes[0].id},definition:{id:'test-visit',kind:'selectInit',initId:id}});
+  }finally{modal.dispose();origin.remove();}
+ });
+});

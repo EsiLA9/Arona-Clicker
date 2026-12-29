@@ -491,7 +491,7 @@ export class UIController {
   ctrl.contactsPage.bind(scope);
   ctrl.characterPage.bind(scope);
   bindCommerceEntries({openGacha:()=>ctrl.openNextGacha(),openSpotGacha:(id,button)=>ctrl.openNextGacha(id,button),
-    openSpotShop:id=>ctrl.openSpotShop(id)},scope);
+    openSpotShop:(id,functionId)=>ctrl.openSpotShop(id,functionId)},scope);
 }
 
   developmentNavigationPort() {
@@ -1458,7 +1458,7 @@ export class UIController {
 
   openCharacterWorkspace(variantId:string):boolean{return this.characterPage.open(variantId);}
 
-  openSpotShop(spotId:string):void{this.shopPage.open(spotId);}
+  openSpotShop(spotId:string,functionId?:string):void{this.shopPage.open(spotId,functionId);}
 
   /** The controller owns portal creation, styles and shared load cancellation. */
   topbarActionHost():TopbarActionPort {

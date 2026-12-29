@@ -45,6 +45,7 @@ import type { SelectorNodeKind } from '../../navigation/selector-contracts';
 
 import type { SelectorSelection } from '../../navigation/selector-contracts';
 import {normalizeOwnedAffectorRules} from '../../../engine/contracts/affector-normalize';
+import {ownFunctionalities,projectFunctionality} from '../../../engine/contracts/functionality-identity';
 
 export interface SelectorGraphNodeView extends SelectorSelection {
   nodeId: string;
@@ -188,15 +189,20 @@ export function buildSelectorGraphView(ctx:UIContext,graphId='main',parent?:{gra
     const layout=atlasLayout(existence?map:undefined,entities,existence&&address==='main',n=>nodeKnown(map,n,'existence'));
     const nodes:SelectorGraphNodeView[]=layout.nodes.map(n=>{
       const declared=n.functionalities??[];
+      const explicit=map?.nodes.some(row=>row.id===n.id)===true;
+      const host={kind:'mapNode' as const,mapId:map?.id??address,nodeId:n.id};
+      const rows=ownFunctionalities(host,declared);
+      if(explicit)for(const row of ctx.game.affectorEngine.getActiveProvidedFunctions?.(host)??[])if(row.host.kind==='mapNode')rows.push({definition:row.definition as AreaMapNodeFunction,identity:row.identity});
       const identity=nodeKnown(map,n,'name'),utility=nodeKnown(map,n,'utility'),condition=nodeKnown(map,n,'condition');
-      const functions=(utility?declared:[]).flatMap(f=>{
+      const functions=(utility?rows.map(projectFunctionality):[]).flatMap(f=>{
         const id=f.kind==='selectInit'?f.initId:f.kind==='selectEnhancement'?f.enhancementId:undefined;
         const e=id?byId.get(id):undefined;
         return e?[{id:f.id,kind:e.kind,entityId:e.entityId,title:nodeTitle(e.title,e.state==='fog'),ready:!f.condition||ctx.game.conditionSystem.evaluateExpr(f.condition,ctx.game.state),fog:e.state==='fog'}]:[];
       });
       const single=declared.length===1?atlasEntity(n):undefined;
       const e=single?byId.get(single.entityId):undefined;
-      const fog=!identity||functions.length>0&&functions.every(f=>f.fog);
+      const nativeFunctions=functions.filter(f=>declared.some(d=>d.id===f.id));
+      const fog=!identity||nativeFunctions.length>0&&nativeFunctions.every(f=>f.fog);
       const kind=utility?e?.kind??'info':'info',entityId=utility?e?.entityId??n.id:n.id;
       const title=nodeTitle(n.name??e?.title??'未命名节点',fog),back=n.appearance?.sourceBackdrop;
       const graphTargets=new Map<string,SelectorGraphTarget>();
@@ -210,7 +216,6 @@ export function buildSelectorGraphView(ctx:UIContext,graphId='main',parent?:{gra
       // The authored entrance supplies an address, not ownership. Only explicit
       // nodes can gain access through a different holder; derived nodes keep
       // their existing live-host behavior.
-      const explicit=map?.nodes.some(row=>row.id===n.id)===true;
       const visibleFunctions=functions.filter(f=>!f.fog);
       const known=new Set<string>();
       for(const f of visibleFunctions){

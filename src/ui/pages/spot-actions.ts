@@ -18,7 +18,7 @@ export interface SpotActionPort {
   spotName(id:string):string|undefined;
   enhancementName(id:string):string|undefined;
   spotLevel(id:string):number;
-  hasFunctionality(id:string,kind:'parkInit'|'retireInitRun'):boolean;
+  hasFunctionality(id:string,kind:'parkInit'|'retireInitRun',functionId:string):boolean;
   paymentOptions(spotId:string,action:SpotPaymentAction):readonly PaymentOptionView[];
   labelContext():CommerceLabels;
   readonly modal:Pick<ModalManager,'closeIfOriginLost'|'open'|'owns'|'close'>;
@@ -221,13 +221,13 @@ export function bindSpotActions(ctrl:SpotActionPort,scope:ParentNode=ctrl.root):
   });
   scope.querySelectorAll<HTMLButtonElement>('[data-park-init]').forEach(button => {
     button.addEventListener('click', () => {
-      if (!ctrl.hasFunctionality(button.dataset.parkInit ?? '', 'parkInit')) return;
+      if (!button.isConnected||!button.dataset.spotFunction||!ctrl.hasFunctionality(button.dataset.parkInit ?? '', 'parkInit',button.dataset.spotFunction)) return;
       ctrl.parkInit();
     });
   });
   scope.querySelectorAll<HTMLButtonElement>('[data-retire-init-run]').forEach(button => {
     button.addEventListener('click', () => {
-      if (!ctrl.hasFunctionality(button.dataset.retireInitRun ?? '', 'retireInitRun')) return;
+      if (!button.isConnected||!button.dataset.spotFunction||!ctrl.hasFunctionality(button.dataset.retireInitRun ?? '', 'retireInitRun',button.dataset.spotFunction)) return;
       const activeInit=ctrl.facts().activeInit;
       if (activeInit) ctrl.previewRetireInitRun(activeInit);
     });

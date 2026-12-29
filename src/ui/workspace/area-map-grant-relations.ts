@@ -8,6 +8,7 @@ export interface AreaMapGrantRelation {
   readonly nodeId: string;
   readonly source: Pick<EntityRow, 'record'|'table'|'key'|'label'>;
   readonly path: string;
+  readonly kind?:'functionality';
 }
 
 function fieldAt(value: unknown,path:string):unknown {
@@ -21,8 +22,14 @@ function fieldAt(value: unknown,path:string):unknown {
 /** Only schema-declared graph capabilities, never matching local IDs alone. */
 export function areaMapGrantRelations(row:EntityRow,graphId:string,value:unknown=row.value):AreaMapGrantRelation[] {
   return collectDefinitionReferences({definitionKind:row.table,fullId:row.key},value,[])
-    .filter(ref=>ref.confidence==='declared'&&ref.relation==='星图授权目的地'&&ref.value===graphId)
-    .flatMap(ref=>{
+    .filter(ref=>ref.confidence==='declared'&&(ref.relation==='星图授权目的地'||ref.relation==='提供功能的地图')&&ref.value===graphId)
+    .flatMap<AreaMapGrantRelation>(ref=>{
+      if(ref.relation==='提供功能的地图'){
+        const path=ref.path.slice(0,-'.host.mapId'.length),grant=fieldAt(value,path) as Record<string,unknown>|undefined;
+        const host=grant?.host as Record<string,unknown>|undefined;
+        if(grant?.kind!=='functionality'||host?.kind!=='mapNode'||host.mapId!==graphId||typeof host.nodeId!=='string'||!host.nodeId)return [];
+        return [{nodeId:host.nodeId,path,kind:'functionality' as const,source:{record:row.record,table:row.table,key:row.key,label:row.label}}];
+      }
       const path=ref.path.slice(0,-'.graphId'.length);
       const grant=fieldAt(value,path) as Record<string,unknown>|undefined;
       if (grant?.kind!=='graph'||grant.mode!=='enable'||grant.graphId!==graphId
@@ -37,13 +44,12 @@ export function areaMapGrantRelations(row:EntityRow,graphId:string,value:unknown
  * in the same mode and candidate revision; missing history is not a current fallback.
  */
 export async function readAreaMapGrantRelations(ctrl:EntitySources,row:EntityRow,declaration?:AuthorDeclarationView):Promise<AreaMapGrantRelation[]> {
-  if (row.value.type!=='atlas') return [];
   const mode=declaration?.mode??'current';
   const rows=entityRows(ctrl,[...DATAPACK_LIST_FIELDS]);
   if (mode==='current') {
     const revision=declaration?.source?.revision??row.revision;
     return rows.filter(source=>source.record!==row.record||revision===undefined||source.revision===revision)
-      .flatMap(source=>areaMapGrantRelations(source,row.key));
+      .flatMap(source=>areaMapGrantRelations(source,row.key).filter(relation=>relation.kind!=='functionality'||source.record===row.record));
   }
   if (!declaration?.source) return [];
   const session=ctrl.runtime?.getAuthorContentSession?.();

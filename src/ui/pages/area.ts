@@ -168,9 +168,9 @@ createSpotActions():SpotActionPort {
       return {progressId,worldProgressId,currentAreaId,spotLevels,activeInit};
     },
     spotName:id=>ctrl.port.read().world.spots.get(id)?.name,enhancementName:id=>ctrl.port.read().registry.enhancements.get(id)?.name,
-    spotLevel:id=>ctrl.port.read().getView().spotLevels[id]??0,hasFunctionality:(id,kind)=>{
-      const spot=ctrl.port.read().world.spots.get(id);
-      return !!spot&&ctrl.port.read().spotFunctionalitySystem.hasFunctionality(spot,ctrl.port.read().state,kind);
+    spotLevel:id=>ctrl.port.read().getView().spotLevels[id]??0,hasFunctionality:(id,kind,functionId)=>{
+      const game=ctrl.port.read(),spot=game.world.spots.get(id);
+      return !!spot&&spot.areaId===game.state.currentAreaId&&getSpotReveal(createUIContext(game),spot).utilityKnown&&game.spotFunctionalitySystem.functionalitiesOf(spot,game.state).some(fn=>fn.kind===kind&&fn.id===functionId);
     },
     paymentOptions:(id,action)=>ctrl.port.read().spot.getPaymentOptions(id,action),
     labelContext:()=>({nameOf:createUIContext(ctrl.port.read()).nameOf}),

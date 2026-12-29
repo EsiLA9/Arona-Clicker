@@ -24,3 +24,11 @@ it('probes historical declarations without borrowing active grants, even when a 
   const historical={...ctrl,runtime:{getAuthorContentSession:()=>({probe:async()=>({kind:'ready',source:owner,value:{affectors:[{entries:[],capabilities:[grant(map.key,'old')]}]}})})}} as unknown as EntitySources;
   expect((await readAreaMapGrantRelations(historical,map,view)).map(g=>g.nodeId)).toEqual(['old']);
 });
+
+it('1135 recognizes declared function sources by full map and node without treating extras as providers',()=>{
+  const provided=(mapId:string,nodeId:string)=>({kind:'functionality',host:{kind:'mapNode',mapId,nodeId},definition:{id:'go',kind:'selectInit',initId:'base:init:test'}});
+  const row={...source,value:{affectors:[provided('base:graph:a','same'),provided('base:graph:b','same')],extra:provided('base:graph:a','fake')}};
+  expect(areaMapGrantRelations(row,'base:graph:a')).toMatchObject([{nodeId:'same',kind:'functionality'}]);
+  expect(areaMapGrantRelations(row,'base:graph:b')).toMatchObject([{nodeId:'same',kind:'functionality'}]);
+  expect(areaMapGrantRelations(row,'base:graph:missing')).toEqual([]);
+});

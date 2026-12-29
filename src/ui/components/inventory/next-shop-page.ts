@@ -34,7 +34,7 @@ export function installNextShopOffer(root:HTMLElement,workspace:ShopWorkspaceSta
 function project(ctx:UIContext,w:ShopWorkspaceState){
   const shop=ctx.game.shopService.getShop(w.shopId),spot=ctx.game.world.spots.get(w.spotId);
   const active=!!spot&&spot.areaId===ctx.view.currentAreaId&&ctx.game.spotFunctionalitySystem.functionalitiesOf(spot,ctx.game.state)
-    .some(fn=>fn.kind==='shop'&&fn.shopId===w.shopId);
+    .some(fn=>fn.kind==='shop'&&fn.shopId===w.shopId&&(w.functionalityId===undefined||fn.id===w.functionalityId));
   const cart=w.session.lines(),counts=new Map(cart.map(row=>[row.entryId,row.quantity]));
   const entries:EntryView[]=[];
   if(shop&&active)for(const entry of shop.entries){
