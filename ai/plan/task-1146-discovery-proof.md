@@ -36,7 +36,7 @@
 
 普通地图、星图路径此次无浏览器 pageerror。录入的是实际操作，不把一次正常转场当作所有中断、恢复和星座缩影都已实机测试。另实测授权后只看根图缩影不暴露两处隐藏节点，也不产生子图首入记录；实际进入授权子图才发现指定落点，保密点仍不可见，返回根图正常。重跑时冷存档 R22／新局校园 R35，世界星图根、子图两类记录均保留。
 
-作者侧另开独立 Edge 的 `/game`，从复制的 Base 编辑包实际建组、保存首入及两次调查、检查引用阻止误删、来回切换当前／基线／试行，真实 reload 后 R9 保留。证据：`.test-artifacts/task1145-neo-browser.mjs` 与 `task1145-neo-{authored,group-protected,baseline,trial,current,reopened}.png`。其中，当前工作的原始地图有节点但无组；没有以该 R9 再次采用到长期玩家存档。长动画逐帧中断未实机全覆盖，挂载回归单列测试；留最终负责人人工验收。
+作者侧另开独立 Edge 的 `/game`，从复制的 Base 编辑包实际建组、保存首入及两次调查、检查引用阻止误删、来回切换当前／基线／试行，真实 reload 后 R9 保留。证据：`.test-artifacts/task1145-neo-browser.mjs` 与 `task1145-neo-{authored,group-protected,baseline,trial,current,reopened}.png`。其中，当前工作的原始地图有节点但无组；随后在同一隔离浏览器以包管理「应用到游戏」正式采用 R9：运行注册表从无组变为三组，原 worldProgressId 不变，首入名单未被采用操作消费。真正打开夏莱地图后才写首次记录，出现 schale_main 与原公开机库，图书室／楼顶仍隐藏。见 `.test-artifacts/task1146-readopt-browser.mjs` 及 `task1146-readopt-{review-saved,adopted}.png`。未接触用户长期存档。长动画逐帧中断未实机全覆盖，挂载回归单列测试；留最终负责人人工验收。
 
 
 重开局部世界线后验证校园入口群重新发现、此前调查组恢复未知、全局地图不重置，外部持续来源按新状态重算。
