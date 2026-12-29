@@ -30,9 +30,9 @@ components/map/map-camera-input.ts、workspace/area-map-camera.ts 负责指针�
 
 ## 7. 工作项
 
-- [ ] 核对现有位置入口
-- [ ] 记录待裁定交互与验证矩阵
+- [x] 核对现有位置入口
+- [x] 记录待裁定交互与验证矩阵
 
 ## 8. 施工记录
 
-待施工。
+本轮无拖拽施工。现有 NeoMapNodeEditor.edit(id,{position:{x,y}}) 是完整地面位置的同一变更入口；未来指针预览结束只调用一次，取消/切版/失焦/节点失效丢弃预览。验收矩阵按正文保留。 证据及遗留验证项见 [[ai/initiatives/neo-map-inspector/acceptance|本轮验收记录]]。

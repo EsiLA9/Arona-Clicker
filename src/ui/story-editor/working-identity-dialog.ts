@@ -14,7 +14,9 @@ interface IdentityReview<T,Target extends {path:string}> {
   opened: Target;
   reviewChange: WorkingDeclarationReview<Target>;
   getPanel(): HTMLElement | undefined;
-  kind: 'Story' | 'Entry' | 'Pic';
+  kind: 'Story' | 'Entry' | 'Pic' | '节点';
+  title?: string;
+  ownerLabel?: string;
   mod: string;
   name: string;
   nameAttribute: string;
@@ -39,8 +41,8 @@ export function reviewWorkingIdentityChange<T,Target extends {path:string}=Worki
   const request=(): IdentityRequest=>({name:input?.value.trim()??'',destinationPath:destination?.value.trim()||undefined});
   const isCurrent=(panel:HTMLElement)=>!closed&&panel.isConnected&&o.getPanel()===panel;
   const equal=(a:IdentityRequest,b:IdentityRequest)=>a.name===b.name&&a.destinationPath===b.destinationPath;
-  o.reviewChange(o.trigger, `更改 ${o.kind} ID`, `<div class="neo-fields">
-      ${neoValue(o.ctx,'mod','所属 Mod ID',o.mod,'fixed')}
+  o.reviewChange(o.trigger, o.title??`更改 ${o.kind} ID`, `<div class="neo-fields">
+      ${neoValue(o.ctx,'mod',o.ownerLabel??'所属 Mod ID',o.mod,'fixed')}
       ${neoLine(o.ctx,'story-id',o.kind+' ID 名称','edit',`<input ${o.nameAttribute} value="${e(o.name)}" autocomplete="off" spellcheck="false">`)}
       ${o.destinationAttribute
         ?neoLine(o.ctx,'destination','目标文件（可选）','edit',`<input ${o.destinationAttribute} placeholder="${e(o.opened.path)}" spellcheck="false">`)

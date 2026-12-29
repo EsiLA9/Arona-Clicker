@@ -200,6 +200,7 @@ export class EditorApplication {
     get packs(){return ctrl.platform.host.packs;},get runtime(){return ctrl.platform.workbenchContentRuntime;},
     index:()=>ctrl.authoringProjectIndex(),files:ctrl.createAuthorFileActions(),effectEditorModal:ctrl.platform.modal,
     get loadingSources(){return ctrl.explorerSourcesPending;},
+    referenceDirectory:ctx=>ctrl.storyEditor.naviDirectory(ctx),
     explorer:section=>ctrl.workbench.explorer.snapshot(section),
     captureView:ignoreFileSource=>ctrl.captureActiveWorkbenchView(ignoreFileSource),updateDocument:state=>ctrl.refreshEntityDocument(state),
   };

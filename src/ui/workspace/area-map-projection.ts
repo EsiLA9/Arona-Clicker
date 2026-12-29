@@ -4,7 +4,7 @@ import type { PicDef } from '../../data-services/contracts/pic';
 import { projectRecord } from '../../data-services/datapack/project-source';
 import type { CanvasNode, CanvasResources } from '../components/map/area-map-workspace';
 import type { AuthorDeclarationView } from './author-view-contracts';
-import { entityRows, type EntityRow } from './entity-document';
+import { entityRows,resolveEntityDocument, type EntityRow } from './entity-document';
 import type { EntitySources } from './entity-sources';
 import { readPictureUrl } from './pic-preview';
 
@@ -24,6 +24,18 @@ export function authorMapLookup(ctrl:EntitySources, row:EntityRow, declaration?:
   return async (table,id) => {
     let item = rows.get(table+':'+id);
     let source;
+    if(mode==='current'){
+      // The author index can be between revisions immediately after a save.
+      // Reuse exact working-file resolution rather than showing incorrect IDs for a ready map.
+      const candidates=(ctrl.packs.getRunningPackSources?.()??[]).flatMap(pack=>{
+        const value=resolveEntityDocument(ctrl,{record:pack.packRecordId,table,key:id});
+        return value?[value]:[];
+      });
+      if(candidates.length===1)item=candidates[0];
+      else if(candidates.length>1)item=null;
+      else if(item&&ctrl.runtime?.workingCopies?.get(item.record)?.revision!==undefined&&
+        ctrl.runtime.workingCopies.get(item.record)?.revision!==item.revision)item=undefined;
+    }
     if (mode !== 'current' && declaration) {
       const session = ctrl.runtime?.getAuthorContentSession?.();
       const result = await session?.probe({...declaration.key,type:table,id},mode);
@@ -50,6 +62,8 @@ export async function projectAuthorMap(map:AreaMapDef, lookup:Lookup) {
   }
   const pictures = new Map<string,Reference>();
   const nodes:CanvasNode[] = [];
+  const counts=new Map<string,number>();
+  for(const node of map.nodes)counts.set(node.id,(counts.get(node.id)??0)+1);
   const relations = await Promise.all(map.nodes.map(async node=>{
     const action:AreaMapNodeAction = node.action ?? {kind:'inspect'};
     const target = action.kind==='openMap' ? {table:'areaMaps' as const,id:action.mapId}
@@ -71,12 +85,14 @@ export async function projectAuthorMap(map:AreaMapDef, lookup:Lookup) {
     if (target && !ref) issues.push('目标不可用：'+target.id);
     if (icon && !pic?.url) issues.push('图片不可用：'+icon);
     if (icon && pic?.url) pictures.set(icon,pic);
-    const drawable = Number.isFinite(node.position?.x) && Number.isFinite(node.position?.y);
-    if (!drawable) issues.push('无效坐标');
-    return {node,action,drawable,issues,constellation,related:[] as string[],name:node.name??ref?.label??target?.id??node.id,
+    const duplicate=(counts.get(node.id)??0)>1;
+    if(duplicate)issues.push('重复局部 ID');
+    const drawable = !duplicate && Number.isFinite(node.position?.x) && Number.isFinite(node.position?.y);
+    if (!drawable && !duplicate) issues.push('无效坐标');
+    return {node,action,drawable,duplicate,issues,constellation,related:[] as string[],name:node.name??ref?.label??target?.id??node.id,
       target:target && {...target,label:ref?.label??target.id,available:!!ref}};
   }));
-  const index = new Map(relations.map(row=>[row.node.id,row]));
+  const index = new Map(relations.filter(row=>!row.duplicate).map(row=>[row.node.id,row]));
   for (const {node,name,drawable,constellation} of relations) if (drawable) {
     nodes.push({id:node.id,name,constellation,description:node.description,position:node.position,ready:true,
       appearance:{...node.appearance,kind:node.appearance?.kind??'point'}});
@@ -99,9 +115,11 @@ export async function projectAuthorMap(map:AreaMapDef, lookup:Lookup) {
     b.related.push(fromNodeId);
     if (a.drawable && b.drawable) edges.push({fromNodeId,toNodeId,...(ground!==undefined?{ground}:{})});
   }
+    const references=new Map<string,Reference>();
+  for(const [key,promise] of refs){const entry=await promise;if(entry)references.set(key,entry);}
   const pics:CanvasResources['pics'] = {
     defOf:id=>pictures.get(id)?.picture,
     urlOf:id=>id ? pictures.get(id)?.url : undefined,
   };
-  return {map,view:{name:map.name,background,nodes,edges},relations,index,issues,pics};
+  return {map,references,view:{name:map.name,background,nodes,edges},relations,index,issues,pics};
 }

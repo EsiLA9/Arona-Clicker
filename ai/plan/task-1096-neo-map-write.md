@@ -1,6 +1,6 @@
 # Task 1096 · 接通节点工作稿写入、冲突保护与保存回执
 
-状态：暂缓
+状态：待验收
 
 [[ai/initiatives/neo-map-inspector/README|NEO 地图右栏规整与节点 CRUD 规划]]
 
@@ -30,10 +30,10 @@ workspace/entity-workbench.ts 的 areaMaps 分支直接返回 neoAreaMapColumns�
 
 ## 7. 工作项
 
-- [ ] 接入文档权限与输入
-- [ ] 验证冲突及回执
-- [ ] 提供变更回归夹具
+- [x] 接入文档权限与输入
+- [x] 验证冲突及回执
+- [x] 提供变更回归夹具
 
 ## 8. 施工记录
 
-待施工。
+使用 EntityDraft 与原保存回执，完整工作稿权限、修订判断、校验、冲突与取消。 证据及遗留验证项见 [[ai/initiatives/neo-map-inspector/acceptance|本轮验收记录]]。

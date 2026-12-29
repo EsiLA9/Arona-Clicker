@@ -5,11 +5,16 @@ import type { WorldInformationDef } from './world-reveal';
 export type AreaMapId = string;
 /** 当前地图内唯一的节点 ID；完整身份由 mapId 与 nodeId 共同确定。 */
 export type AreaMapNodeId = string;
+export const areaMapTypes=['area','atlas'] as const;
+export const areaMapActionKinds={
+  area:['inspect','attemptAreaTravel','openMap'],
+  atlas:['inspect','selectInit','selectEnhancement']
+} as const;
 
 /** 单张平面导航图；可以共享入口和循环引用，不拥有 Area。 */
 export interface AreaMapDef {
   id: AreaMapId;
-  type?: 'area' | 'atlas';
+  type?: typeof areaMapTypes[number];
   /** 唯一的世界星图首页；没有声明时星图入口可为空。 */
   atlasRoot?: boolean;
   name: string;

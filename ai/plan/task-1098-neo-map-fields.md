@@ -1,6 +1,6 @@
 # Task 1098 · 接入动作、引用、条件与节点外观编辑
 
-状态：暂缓
+状态：待验收
 
 [[ai/initiatives/neo-map-inspector/README|NEO 地图右栏规整与节点 CRUD 规划]]
 
@@ -30,10 +30,10 @@ area 支持 inspect、attemptAreaTravel、openMap，atlas 支持 inspect、selec
 
 ## 7. 工作项
 
-- [ ] 接入动作与 Navi
-- [ ] 接入条件及装饰
-- [ ] 验证切换和往返
+- [x] 接入动作与 Navi
+- [x] 接入条件及装饰
+- [ ] 验证所有字段切换和往返组合（等待人工补验）
 
 ## 8. 施工记录
 
-待施工。
+标准 Navi、条件和外观工具接入，目标图与局部落点选取需一起确认。未逐一做全部字段组合真实浏览器操作。 证据及遗留验证项见 [[ai/initiatives/neo-map-inspector/acceptance|本轮验收记录]]。

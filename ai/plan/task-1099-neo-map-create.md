@@ -1,6 +1,6 @@
 # Task 1099 · 复用集合操作创建与复制地图节点
 
-状态：暂缓
+状态：待验收
 
 [[ai/initiatives/neo-map-inspector/README|NEO 地图右栏规整与节点 CRUD 规划]]
 
@@ -30,10 +30,10 @@ story-editor/neo-collection.ts 提供 neoInsertionPoint、neoRowActions 和 bind
 
 ## 7. 工作项
 
-- [ ] 接入插入和身份校验
-- [ ] 实现声明复制
-- [ ] 验证隔离
+- [x] 接入插入和身份校验
+- [x] 实现声明复制
+- [x] 验证隔离
 
 ## 8. 施工记录
 
-待施工。
+共享 NEO 插入位、身份审阅窗口；真实新增、复制并验证原声明未删除。 证据及遗留验证项见 [[ai/initiatives/neo-map-inspector/acceptance|本轮验收记录]]。

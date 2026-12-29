@@ -198,7 +198,7 @@ export function buildSelectorGraphView(ctx:UIContext,graphId='main',parent?:{gra
         position:mapBody(n),planePosition:n.position,elevation:n.appearance?.elevation??0,appearance:n.appearance,
         iconPath:iconFor(e.kind,e.index),fog,ariaLabel:KIND_LABEL[e.kind]+' '+title+'，'+e.label,
         graphPortal:back && back.enabled!==false && Number.isFinite(back.offset?.x)&&Number.isFinite(back.offset?.y)&&Number.isFinite(back.scale)&&back.scale>0?{otherGraphPosition:back.offset,renderLink:!!back.renderLink,renderOtherGraph:true,constellationScale:back.scale,motion:back.motion??'breathe',depth:back.depth??'far'}:undefined,
-        graphTargets:filterGraphTargets(sources,e.entityId,maps).filter(t=>{const n=maps.get(t.graphId)?.nodes.find(n=>n.id===t.nodeId);const target=n&&atlasEntity(n);return !!target && byId.has(target.entityId)})};
+        graphTargets:filterGraphTargets(sources,e.entityId,maps).filter(t=>{if(t.graphId===map?.id)return false;const n=maps.get(t.graphId)?.nodes.find(n=>n.id===t.nodeId);const target=n&&atlasEntity(n);return !!target && byId.has(target.entityId)})};
     });
     const byNode=new Map(nodes.map(n=>[n.nodeId,n]));
     const edges=layout.edges.map(e=>{const a=byNode.get(e.fromNodeId)!,b=byNode.get(e.toNodeId)!;

@@ -1,4 +1,5 @@
 import { createMapView, neoAreaMapColumns } from './neo-area-map';
+import { createNeoMapNodeEditor, projectMapNodeDraft } from './neo-map-node-edit';
 import { groupPaletteForDisplay } from '../../engine/theme-next/palette-document';
 import { renderAuthorSemanticReference } from './author-semantic-reference';
 import { contentIdForDeclaration } from '../../data-services/authoring/content-id';
@@ -351,7 +352,21 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       if (editorLayout.state.neo && row.table === 'areaMaps') {
         const memory=mapViews.get(draft)??createMapView();
         mapViews.set(draft,memory);
-        return {columns:neoAreaMapColumns(ctx,ctrl,row,fileView,observe,memory),canDuplicate:true,status:row.source};
+        const copy=copies?.get(identity.record);
+        const active=ctrl.captureView();
+        const canWrite=()=>!readOnly&&!!copy&&row.revision===copy.revision&&!!row.path&&active()
+          &&(fileView?.canWrite()??true)&&!query.isPackInteractionBlocked?.()
+          &&query.getPackRecord?.(identity.record)?.editingMode==='editing';
+        const changed=()=>ctrl.updateDocument(state);
+        const editor=copy&&copies&&canWrite()?createNeoMapNodeEditor(ctrl,row,draft,copy,canWrite,changed,async()=>{
+          const epoch=draft.editEpoch;
+          const current=()=>active()&&(fileView?.canWrite()??true)&&draft.editEpoch===epoch;
+          try{const result=await submit(draft,copies,{current,publish:receipt=>{if(current()&&!draft.inputs.size)draft.message=authorViewSaveLabel(receipt);}},epoch);
+            if(current()&&!draft.inputs.size)draft.message=authorViewSaveLabel(result);}
+          catch(error){if(current())draft.message=String(error);throw error;}finally{if(active())changed();}
+        },()=>!!owner?.accepted&&!['saved','fenced','superseded'].includes(owner.save.state(owner.accepted).kind)):undefined;
+        const projected=editor&&draft.inputs.size?{...row,value:projectMapNodeDraft(row,draft) as unknown as Record<string,unknown>}:row;
+        return {columns:neoAreaMapColumns(ctx,ctrl,projected,fileView,observe,memory,editor),canDuplicate:true,status:row.source};
       }
       const available = () => !query.isPackInteractionBlocked?.() && !!resolveEntityDocument(ctrl, identity);
       const writable = () => !readOnly && (fileView?.canWrite() ?? true) && !query.isPackInteractionBlocked?.()

@@ -1,6 +1,6 @@
 # Task 1092 · 清退地图统计与私有样式，统一概述身份和枚举
 
-状态：待处理
+状态：待验收
 
 [[ai/initiatives/neo-map-inspector/README|NEO 地图右栏规整与节点 CRUD 规划]]
 
@@ -30,10 +30,10 @@ workspace/neo-area-map-inspector.ts 的 mapInspectorPages 拼装 map-counts、ac
 
 ## 7. 工作项
 
-- [ ] 建立控件来源表
-- [ ] 替换概述与枚举
-- [ ] 更新概述断言
+- [x] 建立控件来源表
+- [x] 替换概述与枚举
+- [x] 更新概述断言
 
 ## 8. 施工记录
 
-待施工。
+已移除统计、私有展示与 CSS，复用标准字段和共享契约枚举。 证据及遗留验证项见 [[ai/initiatives/neo-map-inspector/acceptance|本轮验收记录]]。

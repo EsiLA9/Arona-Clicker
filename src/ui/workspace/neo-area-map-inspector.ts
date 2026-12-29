@@ -1,7 +1,10 @@
 import { editorLayout } from './editor-workspace';
 import type { MapViewMemory } from './neo-area-map';
 import type { UIContext } from '../runtime/context';
-import { neoLine,neoValue } from '../components/shared/neo-controls';
+import { neoAction,neoLine,neoValue,neoSelectControl,neoTextControl } from '../components/shared/neo-controls';
+import { renderReferenceLabel } from '../components/shared/reference-preview';
+import { neoRelationCard,neoRelationRow } from '../components/shared/neo-relation-card';
+import { renderWorkspaceTitlebar } from '../components/shared/workspace-titlebar';
 import { switchTabs } from '../components/shared/switch-tabs';
 import { bindOverlayScrollbars,renderOverlayViewport } from '../interaction/overlay-scrollbar';
 import { buildConditionView,renderConditionTree } from '../presentation/condition-presentation';
@@ -9,155 +12,290 @@ import type { AuthorFileView } from './author-view-contracts';
 import { renderAuthorSemanticReference } from './author-semantic-reference';
 import { createEditorWorkspaceColumn } from './editor-workspace-frame';
 import type { projectAuthorMap } from './area-map-projection';
+import {areaMapTypes,areaMapActionKinds,areaMapSymbols,atlasStarMotions,atlasStarDepths} from '../../data-services/contracts/area-map';
+import type {AreaMapNodeDef} from '../../data-services/contracts/area-map';
+import {openMapNodeIdentity} from './neo-map-node-identity';
+import {neoInsertionPoint} from '../story-editor/neo-collection';
+import {pickMapReference,editMapCondition,pickMapLanding} from './neo-map-field-dialogs';
+import type {EntityWorkbenchActions} from './entity-sources';
+import type {NeoMapNodeEditor} from './neo-map-node-edit';
+import type {AreaMapGrantRelation} from './area-map-grant-relations';
 
 type Projection = Awaited<ReturnType<typeof projectAuthorMap>>;
-type Target = NonNullable<Projection['relations'][number]['target']>;
-const actions = {selectInit:'选择世界线',selectEnhancement:'选择全局强化',inspect:'查看',attemptAreaTravel:'前往区域',openMap:'打开地图'};
-const reveal = {existence:'存在',name:'名称',utility:'用途',condition:'条件'};
-
-export function mapInspectorPages(ctx:UIContext,p:Projection,file?:AuthorFileView) {
-  const e=ctx.escapeHtml;
-  const {map,relations,issues}=p;
-  const value=(key:string,label:string,text:string)=>neoValue(ctx,key,label,text,'reference');
-  const condition=(key:string,label:string,rule:typeof map.openCondition)=>neoLine(ctx,key,label,'reference',
-    renderConditionTree(buildConditionView(rule),e),undefined,true);
-  const gates=Object.entries(reveal).flatMap(([key,label])=>{
-    const rule=map.reveal?.[key as keyof typeof reveal];
-    if(!rule)return [];
-    return [label+'采用'+(rule.mode==='explicit'?'显式揭示':'条件揭示')];
-  });
-  const counts=Object.entries(actions).filter(([kind])=>map.type==='atlas'?kind!=='openMap'&&kind!=='attemptAreaTravel':kind!=='selectInit'&&kind!=='selectEnhancement').map(([kind,label])=>
-    '<div><dt>'+label+'</dt><dd>'+relations.filter(r=>r.action.kind===kind).length+'</dd></div>').join('');
-  const warnings=(items:string[])=>items.length?'<ul class="map-issues">'+items.map(item=>'<li>'+e(item)+'</li>').join('')+'</ul>':'';
-  const overview=`<dl class="map-counts"><div><dt>节点</dt><dd>${relations.length}</dd></div>
-    <div><dt>声明边</dt><dd>${map.edges.length}</dd></div>${counts}</dl>
-    <div class="neo-fields">${value('name','名称',map.name)}${value('id','地图 ID',map.id)}
-    ${value('description','描述',map.description||'暂无描述')}
-    ${map.background?.grid && map.background.grid!=='none'?value('grid','网格',(map.background.grid==='diamond'?'菱形':'正交')+' · 间距 '+(map.background.spacing??64)):''}
-    ${map.background?.picId?value('background','底图',map.background.picId):''}
-    ${value('type','地图类型',map.type==='atlas'?(map.atlasRoot?'世界星图 · 根图':'世界星图 · 子图'):'区域导航图')}
-    ${map.type==='atlas'?'':value('collection','收录方式',map.collection==='explicit'?'显式授予':'打开时收录')}
-    ${condition('openCondition','开放条件',map.openCondition)}
-    ${value('reveal','信息揭示',gates.length?gates.join('，'):'全部公开')}</div>${warnings(issues)}`;
-  const rows=relations.map(({node,name,related,action,target,issues,drawable},i)=>{
-    const jump=!target?'':!target.available?e(target.id)
-      :file?.semanticReference?renderAuthorSemanticReference(ctx,file,[target.table],target.id,target.label)
-      :file?.declaration && file.declaration.mode!=='current'?e(target.label)
-      :`<button type="button" class="mini-action" data-map-target="${i}" title="${e(target.id)}">${e(target.label)}</button>`;
-    const method=action.kind==='attemptAreaTravel'?value('travelMode','移动方式',action.travelMode==='mapDirect'?'导览直达':'按路线移动'):'';
-    const names=related.map(id=>p.index.get(id)?.name??id);
-    return `<section class="map-relation">
-      <button type="button" data-map-select="${i}" ${drawable?'':'disabled'}>${e(name)}</button>
-      <div class="map-destination"><span>${actions[action.kind]}</span>${jump}</div>
-      <details><summary>节点详情</summary><div class="neo-fields">
-        ${value('nodeId','局部 ID',node.id)}
-        ${value('position','坐标',drawable?node.position.x+'，'+node.position.y:'无效')}
-        ${node.appearance?.elevation!==undefined?value('elevation','高程',String(node.appearance.elevation)):''}
-        ${node.appearance?.constellation?value('constellation','入口星座',node.appearance.constellation.enabled?'开启 · '+(node.appearance.constellation.target?.graphId??'按唯一授权目标'):'关闭'):''}
-        ${node.appearance?.sourceBackdrop?value('sourceBackdrop','进图后回望',node.appearance.sourceBackdrop.enabled===false?'关闭':'显示来源图'):''}
-        ${method}${value('related','关联节点',names.join('、')||'无')}
-        ${condition('actionCondition','行为条件',node.actionCondition)}
-        </div>${warnings(issues)}</details></section>`;
+type Relation = Projection['relations'][number];
+type Target = NonNullable<Relation['target']>;
+type Page = 'content'|'appearance'|'relations';
+const options=(ids:readonly string[])=>ids.map(id=>({id,label:id}));
+const choices=(labels:Record<string,string>)=>Object.entries(labels).map(([id,label])=>({id,label}));
+const mapTypes=areaMapTypes.map(id=>({id,label:{area:'区域导航图',atlas:'世界星图'}[id]}));
+const actionLabels={inspect:'查看',attemptAreaTravel:'前往区域',openMap:'打开地图',selectInit:'选择世界线',selectEnhancement:'选择全局强化'};
+const areaActions=areaMapActionKinds.area.map(id=>({id,label:actionLabels[id]}));
+const atlasActions=areaMapActionKinds.atlas.map(id=>({id,label:actionLabels[id]}));
+const truth=choices({'true':'是','false':'否'});
+const reveal=choices({explicit:'显式揭示',condition:'条件揭示'});
+const detailFields: readonly {id:Page;label:string}[]=[{id:'content',label:'内容'},{id:'appearance',label:'外观'},{id:'relations',label:'关系'}];
+const lockReason='当前仅查看地图声明。';
+function fields(ctx:UIContext,file:AuthorFileView|undefined,writable=false,p?:Projection){
+  const value=(key:string,label:string,text:unknown)=>writable && key!=='nodeId' && key!=='targetNodeId'
+    ?neoLine(ctx,key,label,'edit',neoTextControl(ctx,'data-map-field="'+ctx.escapeHtml(key)+'"',text===undefined?'':String(text),{multiline:key==='description'}))
+    :neoValue(ctx,key,label,text===undefined?'':String(text),'locked','',lockReason);
+  const select=(key:string,label:string,text:unknown,opts:ReturnType<typeof options>)=>neoLine(ctx,key,label,writable?'edit':'locked',neoSelectControl(ctx,writable?'data-map-field='+key:'disabled',String(text??''),opts,{missingLabel:String(text??'')+'（未识别）'}),lockReason);
+  const condition=(key:string,label:string,rule:Parameters<typeof buildConditionView>[0])=>neoLine(ctx,key,label,writable&&key==='actionCondition'?'edit':'locked',
+    renderConditionTree(buildConditionView(rule),ctx.escapeHtml)+(writable&&key==='actionCondition'?neoAction(ctx,'编辑条件','data-map-condition')+(rule?neoAction(ctx,'移除条件','data-map-clear-condition',{danger:true}):''):''),lockReason,true);
+  const reference=(key:string,label:string,table:string,id:string|undefined,name?:string)=>{
+    const known=id&&p?.references.get(table+':'+id);
+    const resolved=id&&file?.semanticReference?.resolve([table],id);
+    const body=!id?'—':resolved&&resolved.kind==='one'?renderAuthorSemanticReference(ctx,file,[table],id,name??true)
+      :known&&(!file?.declaration||file.declaration.mode==='current')?
+        neoAction(ctx,name??known.label,'data-map-reference-open="'+ctx.escapeHtml(JSON.stringify([table,id]))+'" title="'+ctx.escapeHtml(id)+'"')
+      :known?renderReferenceLabel(ctx,id,name??known.label):renderAuthorSemanticReference(ctx,file,[table],id,name??true);
+    const tools=writable&&['target','iconPicId'].includes(key)?neoAction(ctx,'选择','data-map-reference='+key):'';
+    return neoLine(ctx,key,label,tools?'edit':'reference',body+tools,undefined,true);
+  };  return {value,select,condition,reference};
+}
+function revealFields(ctx:UIContext,file:AuthorFileView|undefined,rule:Projection['map']['reveal']){
+  const {select,condition}=fields(ctx,file);
+  return (['existence','name','utility','condition'] as const).map((key,i)=>{
+    const label=['存在','名称','用途','条件'][i],r=rule?.[key];
+    return select('reveal:'+key,label,r?.mode??'',[{id:'',label:'沿用默认'},...reveal])
+      +(r?.mode==='condition'?condition('revealCondition:'+key,label+'揭示条件',r.condition):'');
   }).join('');
-  return {overview,relations:rows||'<p class="editor-author-hint">这张地图尚未声明节点。</p>'};
+}
+function relationCard(ctx:UIContext,row:Relation,attrs:string,detail=''){
+  return neoRelationRow(neoRelationCard(ctx,attrs,renderReferenceLabel(ctx,row.node.id,row.name),detail));
+}
+function warning(ctx:UIContext,issues:string[]){
+  return issues.map(issue=>neoLine(ctx,'issue:'+issue,'问题','locked', '<small role="alert">'+ctx.escapeHtml(issue)+'</small>',issue,true)).join('');
+}
+export function mapInspectorPages(ctx:UIContext,p:Projection,file?:AuthorFileView){
+  const {map,relations,issues}=p;
+  const {value,select,condition,reference}=fields(ctx,file,false,p);
+  const type=map.type??'area';
+  const overview='<h3>地图身份</h3><div class="neo-fields">'+
+    value('name','名称',map.name)+value('id','地图 ID',map.id)+value('description','描述',map.description)+
+    select('type','地图类型',type,mapTypes)+(type==='atlas'?select('atlasRoot','世界根图',map.atlasRoot??false,truth):'')+
+    '</div><h3>背景</h3><div class="neo-fields">'+reference('backgroundPicId','底图','pics',map.background?.picId)+
+    select('backgroundMode','绘制方式',map.background?.mode??'',choices({'':'沿用默认',fixed:'固定',world:'随地图'}))+
+    select('grid','网格',map.background?.grid??'none',choices({none:'无',orthogonal:'正交',diamond:'菱形'}))+
+    value('spacing','间距',map.background?.spacing)+'</div>'+
+    (type==='area'?'<h3>开放与揭示</h3><div class="neo-fields">'+
+      select('collection','收录方式',map.collection??'onOpen',choices({onOpen:'打开时收录',explicit:'显式授予'}))+
+      condition('openCondition','开放条件',map.openCondition)+revealFields(ctx,file,map.reveal)+'</div>':'')+
+    '<div class="neo-fields">'+warning(ctx,issues)+'</div>';
+  // Index is only a temporary address of an invalid declaration, never a node identity.
+  const rows=relations.map((row,i)=>relationCard(ctx,row,
+    'type="button" '+(row.duplicate?'data-map-row="'+i+'"':'data-map-node-target="'+ctx.escapeHtml(row.node.id)+'"')+' title="'+ctx.escapeHtml(row.node.id)+'"',
+    row.duplicate?'局部 ID 重复':row.target?.label??'')).join('');
+  return {overview,relations:'<section class="neo-relations">'+(rows||'<p class="story-editor-empty">这张地图尚未声明节点。</p>')+'</section>'};
+}
+function nodeDetails(ctx:UIContext,p:Projection,row:Relation,page:Page,file?:AuthorFileView,grants:readonly AreaMapGrantRelation[]=[],writable=false){
+  const {value,select,condition,reference}=fields(ctx,file,writable,p);
+  const {node,action,target}=row,a=node.appearance,c=a?.constellation,b=a?.sourceBackdrop;
+  const add=(key:string,label:string,enabled:boolean)=>writable?neoAction(ctx,(enabled?'移除':'添加')+label,'data-map-decoration="'+key+'"',{danger:enabled}):'';
+  const optional=(ids:readonly string[])=>[{id:'',label:'沿用默认'},...options(ids)];
+  const offset=(key:string,label:string,v:{offset?:{x:number;y:number};scale?:number;enabled?:boolean;renderLink?:boolean;motion?:string;depth?:string})=>
+    '<h3>'+label+'</h3><div class="neo-fields">'+select(key+'Enabled','启用',v.enabled??true,truth)+
+    value(key+'X','偏移 X',v.offset?.x)+value(key+'Y','偏移 Y',v.offset?.y)+value(key+'Scale','比例',v.scale)+
+    select(key+'Link','绘制连线',v.renderLink??false,truth)+select(key+'Motion','动态',v.motion,optional(atlasStarMotions))+
+    select(key+'Depth','深度',v.depth,optional(atlasStarDepths))+'</div>';
+  if(page==='content')return '<div class="neo-fields">'+value('nodeId','局部 ID',node.id)+value('name','名称',node.name)+
+    value('description','描述',node.description)+value('x','X',node.position?.x)+value('y','Y',node.position?.y)+
+    select('action','动作',action.kind,p.map.type==='atlas'?atlasActions:areaActions)+
+    (target?reference('target','目标',target.table,target.id,target.label):'')+
+    (action.kind==='attemptAreaTravel'?select('travelMode','移动方式',action.travelMode??'route',choices({route:'按路线移动',mapDirect:'导览直达'})):'')+
+    condition('actionCondition','行为条件',node.actionCondition)+revealFields(ctx,file,node.reveal)+warning(ctx,row.issues)+'</div>';
+  if(page==='appearance')return '<div class="neo-fields">'+reference('iconPicId','图片','pics',a?.iconPicId)+
+    select('kind','外观类型',a?.kind,optional(['point','landmark','portal']))+select('symbol','内置图形',a?.symbol,optional(areaMapSymbols))+
+    value('size','大小',a?.size)+value('elevation','高程',a?.elevation)+
+    (['footprint','pillar','plate','compensateScale'] as const).map((key,i)=>select(key,['脚印','柱线','底板','缩放补偿'][i],a?.[key], [{id:'',label:'沿用默认'},...truth])).join('')+
+    '</div>'+add('shadow','阴影',!!a?.shadow)+(a?.shadow?'<h3>阴影</h3><div class="neo-fields">'+value('shadowColor','颜色',a.shadow.color)+value('shadowWidth','宽度',a.shadow.width)+value('shadowHeight','高度',a.shadow.height)+value('shadowX','偏移 X',a.shadow.offsetX)+value('shadowY','偏移 Y',a.shadow.offsetY)+'</div>':'')+
+    add('ring','外圈',!!a?.ring)+(a?.ring?'<h3>外圈</h3><div class="neo-fields">'+select('ringStyle','类型',a.ring.style,optional(['solid','dashed','none']))+value('ringWidth','线宽',a.ring.width)+value('ringGap','间隔',a.ring.gap)+value('ringColor','颜色',a.ring.color)+'</div>':'')+
+    (p.map.type==='atlas'?add('constellation','入口星座',!!c):'')+(c?offset('constellation','入口星座',c)+'<div class="neo-fields">'+reference('targetMap','目标图','areaMaps',c.target?.graphId)+value('targetNodeId','目标落点',c.target?.nodeId)+(writable?neoAction(ctx,'选择星图落点','data-map-landing'):'')+'</div>':'')+
+    (p.map.type==='atlas'?add('sourceBackdrop','回望来源图',!!b):'')+(b?offset('sourceBackdrop','进图后回望',b):'');
+  return '<section class="neo-relations"><h3>声明连线</h3>'+
+    (row.related.map(id=>{const other=p.index.get(id);return other?relationCard(ctx,other,'type="button" data-map-node-target="'+ctx.escapeHtml(id)+'"'): '<p class="story-editor-empty">'+ctx.escapeHtml(id)+'（端点不可用）</p>'}).join('')||'<p class="story-editor-empty">暂无连线</p>')+
+    (target?'<h3>行为目标</h3><div class="neo-fields">'+reference('target','目标',target.table,target.id,target.label)+'</div>':'')+
+    (p.map.type==='atlas'?'<h3>已核实授权来源</h3><div class="neo-fields">'+(grants.filter(g=>g.nodeId===node.id&&!row.duplicate).map(g=>neoLine(ctx,g.path,'授权来源','reference',file?.semanticReference?renderAuthorSemanticReference(ctx,file,[g.source.table],g.source.key,g.source.label):neoAction(ctx,g.source.label,'data-map-grant-open="'+ctx.escapeHtml(JSON.stringify(g.source))+'"'),undefined,true)).join('')||'<p class="story-editor-empty">没有已核实的授权来源</p>')+'</div>':'')+'</section>';
 }
 
 export function mapInspectorColumn(ctx:UIContext,bindingKey:string,file:AuthorFileView|undefined,
   read:()=>Promise<Projection>,memory:MapViewMemory,
-  connect:(focus:(id:string|null)=>void)=>void,select:(id:string)=>void,open:(target:Target)=>void) {
+  connect:(focus:(id:string|null)=>void)=>void,select:(id:string|null)=>void,open:(target:Target)=>void,
+  readGrants:()=>Promise<AreaMapGrantRelation[]>=async()=>[],editor?:NeoMapNodeEditor,ctrl?:EntityWorkbenchActions,scope='') {
   const tabs=switchTabs(ctx,'right','map-inspector','区域导航图信息',
-    [{id:'overview',label:'概述'},{id:'relations',label:'节点关系'}] as const,'overview');
+    [{id:'overview',label:'概述'},{id:'relations',label:'节点关系'}] as const,memory.page);
+  const detailTabs=switchTabs(ctx,'right','map-node-designer','节点属性',detailFields,memory.detailPage,'wrap');
+
   const column=createEditorWorkspaceColumn(ctx,{
     slot:'right',key:'entity-right',hostId:'entity-right',workspaceOwner:'editor-workbench',
-    themeScope:'right.editor',title:'',bindingKey,className:'neo-map-inspector neo-controls',scroll:'content',
+    themeScope:'right.editor',title:'',onBack:()=>memory.back?.(),bindingKey,className:'neo-map-inspector neo-controls',scroll:'content',
     content:renderOverlayViewport('map-inspector-scroll','data-scroll-owner="content-region" data-scroll-key="map-inspector"',
       '<div data-overlay-scrollbar-content><p role="status">正在加载…</p></div>'),
     bind(root,signal){
       const bars=bindOverlayScrollbars(root,true);
       const scroll=root.querySelector<HTMLElement>('.map-inspector-scroll')!;
       const body=scroll.querySelector<HTMLElement>('[data-overlay-scrollbar-content]')!;
-      let projection:Projection|undefined;
-      const rows=new Map<string,HTMLButtonElement>();
-      let current:HTMLButtonElement|undefined;
-      const highlight=(id:string|null)=>{
-        current?.setAttribute('aria-pressed','false');
-        current=id===null?undefined:rows.get(id);
-        current?.setAttribute('aria-pressed','true');
-      };
-      const show=(page:MapViewMemory['page'])=>{
-        if(projection && page!==memory.page)memory.scroll[memory.page]=scroll.scrollTop;
-        memory.page=page;
-        tabs.setActive(root,page);
-        for(const section of body.children) if(section instanceof HTMLElement && section.dataset.mapPage)
-          section.hidden=section.dataset.mapPage!==page;
-        scroll.scrollTop=memory.scroll[page];
+      const listHeader=root.querySelector<HTMLElement>('[data-map-list-header]');
+      const detailHeader=root.querySelector<HTMLElement>('[data-map-detail-header]');
+      let projection:Projection|undefined,selected:Relation|undefined,grants:AreaMapGrantRelation[]=[];
+      const remember=()=>{if(projection){if(selected)memory.detailScroll[memory.detailPage]=scroll.scrollTop;else memory.scroll[memory.page]=scroll.scrollTop;}};
+      const show=()=>{
+        if(!projection||signal.aborted)return;
+        if(listHeader)listHeader.hidden=!!selected;
+        if(detailHeader)detailHeader.hidden=!selected;
+        const tools=editor?.writable()?'<div class="editor-author-actions">'+neoAction(ctx,'保存到工作文件','data-map-operation="save"'+(editor.dirty()?'':' disabled'),{})+neoAction(ctx,'取消修改','data-map-operation="discard"'+(editor.dirty()?'':' disabled'))+(selected&&!selected.duplicate?neoAction(ctx,'更改 ID','data-map-operation="rename"')+neoAction(ctx,'复制','data-map-operation="copy"')+neoAction(ctx,'删除','data-map-operation="delete"',{danger:true}):'')+'</div><p role="status" data-map-status>'+ctx.escapeHtml(editor.status())+'</p>':'';
+        if(selected){
+          body.innerHTML=tools+detailTabs.html+nodeDetails(ctx,projection,selected,memory.detailPage,file,grants,!!editor?.writable()&&!selected.duplicate);
+          detailTabs.setActive(root,memory.detailPage);
+          scroll.scrollTop=memory.detailScroll[memory.detailPage];
+        }else{
+          body.innerHTML=tools+mapInspectorPages(ctx,projection,file)[memory.page]+(memory.page==='relations'&&editor?.writable()?neoInsertionPoint(ctx,null,!projection.relations.length):'');
+          tabs.setActive(root,memory.page);
+          scroll.scrollTop=memory.scroll[memory.page];
+        }
         bars.refresh();
       };
-      const unbind=tabs.bind(root,id=>{
-        editorLayout.setViewChoice('areaMaps.right.inspector',id);
-        show(id);
-      });
-      show(memory.page);
-      const remember=()=>{
-        if(projection)memory.scroll[memory.page]=scroll.scrollTop;
+      const focus=(row:Relation|undefined,locate=false)=>{
+        remember(); if(selected!==row){memory.detailScroll={content:0,appearance:0,relations:0};} selected=row;
+        if(row){
+          memory.page='relations';
+          if(row.duplicate){memory.selected=null;select(null);}
+          else{memory.selected=row.node.id;if(locate)select(row.node.id);}
+        }else{memory.selected=null;select(null);}
+        show();
       };
+      const back=()=>focus(undefined);memory.back=back;
+      const unbind=tabs.bind(root,id=>{remember();memory.page=id;editorLayout.setViewChoice('areaMaps.right.inspector',id);selected=undefined;show();});
+      const unbindDetails=detailTabs.bind(root,id=>{remember();memory.detailPage=id;show();});
       scroll.addEventListener('scroll',remember,{signal});
       void read().then(p=>{
         if(signal.aborted)return;
         projection=p;
-        const pages=mapInspectorPages(ctx,p,file);
-        body.innerHTML=`<div data-map-page="overview">${pages.overview}</div><div data-map-page="relations">${pages.relations}</div>`;
-        for(const id of memory.expanded)if(!p.index.has(id))memory.expanded.delete(id);
-        if(memory.selected!==null && !p.index.get(memory.selected)?.drawable)memory.selected=null;
-        for(const button of body.querySelectorAll<HTMLButtonElement>('[data-map-select]')){
-          const id=p.relations[Number(button.dataset.mapSelect)].node.id;
-          const details=button.parentElement!.querySelector('details')!;
-          rows.set(id,button);
-          button.setAttribute('aria-pressed','false');
-          details.open=memory.expanded.has(id);
-          details.addEventListener('toggle',()=>{
-            if(details.open)memory.expanded.add(id);
-            else memory.expanded.delete(id);
-            bars.refresh();
-          },{signal});
-        }
-        highlight(memory.selected);
-        show(memory.page);
-        connect(id=>{
-          if(signal.aborted)return;
-          highlight(id);
-          if(id===null || !current)return;
-          show('relations');
-          const row=current.parentElement!;
-          row.querySelector('details')!.open=true;
-          memory.expanded.add(id);
-          const offset=row.getBoundingClientRect().top-scroll.getBoundingClientRect().top;
-          scroll.scrollTop+=offset;
-          remember();
-          bars.refresh();
-        });
+        selected=memory.selected!==null?p.index.get(memory.selected):undefined;
+        if(!selected)memory.selected=null;
+        show();
+        connect(id=>{if(!signal.aborted)focus(id===null?undefined:p.index.get(id));});
+        void readGrants().then(items=>{if(!signal.aborted){grants=items;if(selected&&memory.detailPage==='relations')show();}}).catch(()=>{});
       }).catch(()=>{if(!signal.aborted)body.textContent='无法读取地图信息。';});
-      body.addEventListener('click',event=>{
+      const status=(message:string)=>{const output=body.querySelector('[data-map-status]');if(output)output.textContent=message;};
+      const updateField=(key:string,text:string,trigger:HTMLElement)=>{
+        if(!editor?.writable()||!selected||selected.duplicate)return;
+        const n=editor.map.nodes.find(n=>n.id===selected!.node.id);if(!n)return;
+        const num=(required=false)=>{if(!text.trim()){if(required)throw Error('请填写完整坐标。');return undefined;}const v=Number(text);if(!Number.isFinite(v))throw Error('请填写有限数值。');return v;};
+        const optional=()=>text||undefined;
+        const bool=()=>text===''?undefined:text==='true';
+        const a=structuredClone(n.appearance??{});
+        let patch:Partial<Omit<AreaMapNodeDef,'id'>>;
+        if(key==='name'||key==='description')patch={[key]:optional()};
+        else if(key==='x'||key==='y')patch={position:{...n.position,[key]:num(true)!}};
+        else if(key==='action'){
+          if(text==='inspect'||!text)patch={action:text?{kind:'inspect'}:undefined};
+          else{
+            const targetName=text==='selectInit'?'initId':text==='selectEnhancement'?'enhancementId':text==='attemptAreaTravel'?'areaId':'mapId';
+            if(!ctrl||!projection)return;
+            const table=text==='selectInit'?'inits':text==='selectEnhancement'?'enhancements':text==='attemptAreaTravel'?'areas':'areaMaps';
+            pickMapReference(ctx,ctrl,scope,trigger,table,undefined,id=>{
+              editor.edit(n.id,{action:{kind:text,[targetName]:id} as AreaMapNodeDef['action']});return true;
+            },{required:true,atlas:false});
+            trigger instanceof HTMLSelectElement && (trigger.value=n.action?.kind??'inspect');
+            return;
+          }
+        }else if(key==='travelMode'&&n.action?.kind==='attemptAreaTravel')patch={action:{...n.action,travelMode:text as 'route'|'mapDirect'}};
+        else if(['kind','symbol'].includes(key))patch={appearance:{...a,[key]:optional()}};
+        else if(['size','elevation'].includes(key))patch={appearance:{...a,[key]:num()}};
+        else if(['footprint','pillar','plate','compensateScale'].includes(key))patch={appearance:{...a,[key]:bool()}};
+        else if(key.startsWith('shadow')){
+          const field=key.slice(6).replace(/^./,c=>c.toLowerCase());const prop=field==='x'?'offsetX':field==='y'?'offsetY':field;
+          patch={appearance:{...a,shadow:{...a.shadow,[prop]:field==='color'?optional():num()}}};
+        }else if(key.startsWith('ring')){
+          const name=key.slice(4).replace(/^./,c=>c.toLowerCase());patch={appearance:{...a,ring:{...a.ring,[name]:name==='style'||name==='color'?optional():num()}}};
+        }else if(key.startsWith('constellation')||key.startsWith('sourceBackdrop')){
+          const prefix=key.startsWith('constellation')?'constellation':'sourceBackdrop';const field=key.slice(prefix.length);
+          const old=a[prefix];if(!old)return;
+          const next={...old};
+          if(field==='X'||field==='Y')next.offset={...old.offset,[field.toLowerCase()]:num(true)!};
+          else Object.assign(next,{[field==='Link'?'renderLink':field.replace(/^./,c=>c.toLowerCase())]:field==='Scale'?num(true):field==='Enabled'||field==='Link'?bool():optional()});
+          patch={appearance:{...a,[prefix]:next}};
+        }else return;
+        editor.edit(n.id,patch);
+      };
+      root.addEventListener('change',event=>{
+        const input=event.target;
+        if(!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement||input instanceof HTMLSelectElement)||!input.dataset.mapField)return;
+        try{updateField(input.dataset.mapField,input.value,input);input.closest('label')?.querySelector('[role="alert"]')?.replaceChildren();}
+        catch(error){input.closest('label')?.querySelector('[role="alert"]')?.replaceChildren(String(error));status(String(error));}
+      },{signal});
+      const dialog=(op:string,trigger:HTMLElement)=>{
+        if(!editor?.writable()||!ctrl)return;
+        if(op==='save'){void editor.save().catch(error=>status(String(error)));return;}
+        if(op==='discard'){try{editor.discard();}catch(error){status(String(error));}return;}
+        if(op==='create'||op==='copy'||op==='rename'||op==='delete'){
+          try{openMapNodeIdentity(ctx,ctrl,editor,op,trigger,selected?.node.id,id=>{memory.selected=id;});}
+          catch(error){status(String(error));}
+        }
+      };      root.addEventListener('click',event=>{
         const button=event.target instanceof Element?event.target.closest('button'):null;
         if(!button||!projection)return;
-        const {mapSelect,mapTarget}=button.dataset;
-        const row=projection.relations[Number(mapSelect??mapTarget)];
-        if(mapSelect!==undefined && row?.drawable){
-          highlight(row.node.id);
-          select(row.node.id);
+        if(editor?.writable()&&selected&&!selected.duplicate&&ctrl){
+          const node=editor.map.nodes.find(n=>n.id===selected!.node.id);
+          if(node&&button.dataset.mapDecoration){
+            const key=button.dataset.mapDecoration as 'shadow'|'ring'|'constellation'|'sourceBackdrop';
+            const a=node.appearance??{};
+            const fallback={shadow:{},ring:{style:'solid'},constellation:{enabled:true,offset:{x:0,y:0},scale:.4},sourceBackdrop:{offset:{x:0,y:0},scale:.48}} as const;
+            try{editor.edit(node.id,{appearance:{...a,[key]:a[key]?undefined:fallback[key]}});}catch(error){status(String(error));}
+            return;
+          }
+          if(node?.appearance?.constellation&&button.hasAttribute('data-map-landing')){
+            const a=node.appearance,c=a.constellation!;
+            pickMapLanding(ctx,ctrl,scope,button,c.target,target=>editor.edit(node.id,{appearance:{...a,constellation:{...c,target}}}));
+            return;
+          }
+          if(node&&button.hasAttribute('data-map-condition')){
+            editMapCondition(ctx,ctrl,scope,button,node.actionCondition,value=>{editor.edit(node.id,{actionCondition:value});return undefined;});return;
+          }
+          if(node&&button.hasAttribute('data-map-clear-condition')){editor.edit(node.id,{actionCondition:undefined});return;}
+          if(node&&button.dataset.mapReference==='iconPicId'){
+            pickMapReference(ctx,ctrl,scope,button,'pics',node.appearance?.iconPicId,id=>{editor.edit(node.id,{appearance:{...node.appearance,iconPicId:id||undefined}});return true;},{required:false});return;
+          }
+          if(node&&button.dataset.mapReference==='target'&&selected.target&&node.action){
+            const {table,id}=selected.target,action=node.action;
+            const key=action.kind==='selectInit'?'initId':action.kind==='selectEnhancement'?'enhancementId':action.kind==='attemptAreaTravel'?'areaId':'mapId';
+            pickMapReference(ctx,ctrl,scope,button,table,id,next=>{editor.edit(node.id,{action:{...action,[key]:next}});return true;},{required:true,atlas:false});
+            return;
+          }
         }
-        if(mapTarget!==undefined && row?.target?.available)open(row.target);
+        if(button.dataset.mapGrantOpen&&ctrl){
+          const source=JSON.parse(button.dataset.mapGrantOpen) as AreaMapGrantRelation['source'];
+          if(grants.some(g=>g.source.record===source.record&&g.source.table===source.table&&g.source.key===source.key))
+            ctrl.files.openDeclaration(source.record,source.table,source.key,undefined,true);
+          return;
+        }
+        if(button.dataset.mapReferenceOpen){
+          const [table,id]=JSON.parse(button.dataset.mapReferenceOpen) as [Target['table'],string];
+          const ref=projection.references.get(table+':'+id);
+          if(ref)open({table,id,label:ref.label,available:true});return;
+        }
+        if(button.dataset.mapOperation){dialog(button.dataset.mapOperation,button as HTMLElement);return;}
+        if(button.hasAttribute('data-neo-gap')){dialog('create',button as HTMLElement);return;}
+        if(button.hasAttribute('data-column-back')){event.stopPropagation();focus(undefined);return;}
+        if(button.dataset.mapRow!==undefined)focus(projection.relations[Number(button.dataset.mapRow)],true);
+        if(button.dataset.mapNodeTarget!==undefined)focus(projection.index.get(button.dataset.mapNodeTarget),true);
       },{signal});
-      return {dispose(){
-        remember();
-        for(const [id,button] of rows){
-          if(button.parentElement?.querySelector('details')?.open)memory.expanded.add(id);
-          else memory.expanded.delete(id);
-        }
-        unbind();
-        bars.dispose();
-      }};
+      return {
+        afterContentUpdate(){
+          // Workspace may patch this column while the accepted save receipt arrives.
+          // Retain the mounted inspector instead of disconnecting its loaded state and listeners.
+          const next=root.querySelector<HTMLElement>('.map-inspector-scroll');
+          if(next&&next!==scroll)next.replaceWith(scroll);
+          const list=root.querySelector<HTMLElement>('[data-map-list-header]');
+          if(list&&listHeader&&list!==listHeader)list.replaceWith(listHeader);
+          const detail=root.querySelector<HTMLElement>('[data-map-detail-header]');
+          if(detail&&detailHeader&&detail!==detailHeader)detail.replaceWith(detailHeader);
+          if(projection)show();
+        },
+        dispose(){remember();if(memory.back===back)memory.back=undefined;unbind();unbindDetails();bars.dispose();}
+      };
     },
   });
-  return {...column,header:tabs.html};
+  return {...column,header:'<div data-map-list-header>'+tabs.html+'</div><div data-map-detail-header hidden>'+renderWorkspaceTitlebar(ctx,'right','节点属性','data-column-back')+'</div>'};
 }

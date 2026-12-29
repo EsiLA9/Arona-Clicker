@@ -1,6 +1,6 @@
 # Task 1094 · 复用 StoryNode 二级页展示节点内容、外观与关系
 
-状态：待处理
+状态：待验收
 
 [[ai/initiatives/neo-map-inspector/README|NEO 地图右栏规整与节点 CRUD 规划]]
 
@@ -30,13 +30,13 @@ story-editor/view.ts 的 nodeDesignerTab 用 switchTabs 和 renderNeoFields 切�
 
 ## 7. 工作项
 
-- [ ] 接入二级 Switch
-- [ ] 分离字段与引用
-- [ ] 覆盖异常和连续选择
+- [x] 接入二级 Switch
+- [x] 分离字段与引用
+- [x] 覆盖异常和连续选择
 
 ## 8. 施工记录
 
-待施工。
+共享关系卡与节点三页，按作者来源查询引用及明确的星图授权。 证据及遗留验证项见 [[ai/initiatives/neo-map-inspector/acceptance|本轮验收记录]]。
 
 ## 补充裁定
 

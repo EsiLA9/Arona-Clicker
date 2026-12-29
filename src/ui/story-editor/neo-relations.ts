@@ -1,3 +1,4 @@
+import {neoRelationRow} from '../components/shared/neo-relation-card';
 import type { UIContext } from '../runtime/context';
 import type { StoryEditorState, StoryEditorTarget } from './model';
 import { storyRelationsForView, storyRelationTarget, storyRelationKey, sameStoryRelationTarget, relationStory, relationEntry, potentialStoryCalls, type StoryRelations } from './relations-model';
@@ -23,7 +24,7 @@ function nameOf(ctx:UIContext,state:StoryEditorState,relations:StoryRelations,ta
 const labels = { read: '读取', write: '写入', remove: '移除', return: '回传声明' } as const;
 
 export function renderNeoRelationRow(ctx: UIContext, state: StoryEditorState, target: StoryEditorTarget, detail = '', location?: NeoLocation, relations = storyRelationsForView(ctx,state),role='reference') {
-  return `<div class="neo-relation-row">${renderNeoStoryReference(ctx,state,target,{detail,location,relations,role})}</div>`;
+  return neoRelationRow(renderNeoStoryReference(ctx,state,target,{detail,location,relations,role}));
 }
 
 /** All locations, including two calls to the same target; each document is traversed only once. */

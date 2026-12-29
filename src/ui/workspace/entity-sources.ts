@@ -1,3 +1,5 @@
+import type {UIContext} from '../runtime/context';
+import type {NaviItem,NaviProvider} from '../components/shared/navi';
 import type { ModalManager } from '../interaction/modal';
 import type { AuthorFileActions } from './author-file-actions';
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
@@ -16,6 +18,7 @@ export interface EntitySources {
 export interface EntityWorkbenchActions extends EntitySources {
   readonly files:AuthorFileActions;
   readonly effectEditorModal?: ModalManager;
+  referenceDirectory?<T extends NaviItem>(ctx:UIContext):NonNullable<NaviProvider<T>['directory']>;
   readonly loadingSources:boolean;
   explorer(section:EntitySection):EditorExplorerStateSnapshot;
   captureView(ignoreFileSource?:boolean):()=>boolean;

@@ -1,6 +1,6 @@
 # Task 1101 · 按引用约束删除节点并联合验收 CRUD
 
-状态：暂缓
+状态：待验收
 
 [[ai/initiatives/neo-map-inspector/README|NEO 地图右栏规整与节点 CRUD 规划]]
 
@@ -30,13 +30,13 @@ entity-document.ts 的 validateEdges 能检查候选边，不能单独证明外�
 
 ## 7. 工作项
 
-- [ ] 接入删除确认
-- [ ] 验证边及外部引用保护
-- [ ] 完成 CRUD 浏览器验收
+- [x] 接入删除确认
+- [x] 验证边及外部引用保护
+- [x] 完成 CRUD 浏览器验收
 
 ## 8. 施工记录
 
-待施工。
+实际删除、重新创建以及保存通过。无安全外部迁移能力时阻止删除。 证据及遗留验证项见 [[ai/initiatives/neo-map-inspector/acceptance|本轮验收记录]]。
 
 ## 补充裁定
 

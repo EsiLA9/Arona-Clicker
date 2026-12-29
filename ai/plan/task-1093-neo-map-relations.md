@@ -1,6 +1,6 @@
 # Task 1093 · 用 NEO 关系行替换节点展开列表并统一定位
 
-状态：待处理
+状态：待验收
 
 [[ai/initiatives/neo-map-inspector/README|NEO 地图右栏规整与节点 CRUD 规划]]
 
@@ -30,13 +30,13 @@ mapInspectorColumn 以数组下标绑定 data-map-select、data-map-target，维
 
 ## 7. 工作项
 
-- [ ] 复用关系行
-- [ ] 统一选择与返回
-- [ ] 清退展开记忆和专用样式
+- [x] 复用关系行
+- [x] 统一选择与返回
+- [x] 清退展开记忆和专用样式
 
 ## 8. 施工记录
 
-待施工。
+局部 ID 定位与独立异常检查已接通；列表、画布选择与返回互通，保留镜头和 SVG。 证据及遗留验证项见 [[ai/initiatives/neo-map-inspector/acceptance|本轮验收记录]]。
 
 ## 补充裁定
 

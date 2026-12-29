@@ -9,6 +9,8 @@ import { applyAreaMapCamera, reconcileAreaMapCanvas } from './area-map-dom';
 import { fitAreaMap,type AreaMapCamera } from './area-map-session';
 import type { AuthorFileView } from './author-view-contracts';
 import type { EntityRow } from './entity-document';
+import { readAreaMapGrantRelations } from './area-map-grant-relations';
+import type { NeoMapNodeEditor } from './neo-map-node-edit';
 import { mapInspectorColumn } from './neo-area-map-inspector';
 import { entityRows } from './entity-document';
 import type { EntityWorkbenchActions } from './entity-sources';
@@ -21,33 +23,39 @@ export function createMapView(){
   return {
     page:editorLayout.viewChoice('areaMaps.right.inspector'),
     scroll:{overview:0,relations:0},
-    expanded:new Set<string>(),
+    detailPage:'content' as 'content'|'appearance'|'relations',
+    detailScroll:{content:0,appearance:0,relations:0},
+    back:undefined as (()=>void)|undefined,
     selected:null as string|null,
     cameras:new Map<string,AreaMapCamera>(),
+    canvas:undefined as {stamp:string;svg:SVGSVGElement;token:object}|undefined,
   };
 }
 export type MapViewMemory=ReturnType<typeof createMapView>;
 
 export function neoAreaMapColumns(ctx:UIContext,ctrl:EntityWorkbenchActions,row:EntityRow,
-  file:AuthorFileView|undefined,observe:(signal:AbortSignal)=>void,memory=createMapView()) {
+  file:AuthorFileView|undefined,observe:(signal:AbortSignal)=>void,memory=createMapView(),editor?:NeoMapNodeEditor) {
   const declaration=file?.declaration;
   const mode = declaration?.mode ?? 'current';
-  const map = row.value as unknown as AreaMapDef;
+  const map = editor?.map??row.value as unknown as AreaMapDef;
   let pending:ReturnType<typeof projectAuthorMap>|undefined;
   const read=()=>pending??=projectAuthorMap(map,authorMapLookup(ctrl,row,declaration));
   let focusRow:((id:string|null)=>void)|undefined;
   let select:((id:string|null,locate:boolean)=>void)|undefined;
-  const bindingKey=JSON.stringify(['neo-area-map',row.record,row.key,mode,row.revision,declaration?.source?.revision]);
+  const stamp=JSON.stringify([row.record,row.key,mode]);
+  const bindingKey=JSON.stringify(['neo-area-map',stamp,row.revision,declaration?.source?.revision,editor?.generation()]);
   const center=createEditorWorkspaceColumn(ctx,{
     slot:'center',key:'entity-center',hostId:'entity-center',workspaceOwner:'editor-workbench',
     themeScope:'center.editor',className:'neo-area-map neo-controls',scroll:'none',
     bindingKey,
-    title:(map.type==='atlas'?'世界星图 · ':'区域导航图 · ')+row.label,
-    titleActions:'<small>'+ctx.escapeHtml(declaration?.source?.label??'只读预览')+'</small>',
+    title:(map.type==='atlas'?'世界星图 · ':map.type===undefined||map.type==='area'?'区域导航图 · ':'未知地图类型 · ')+row.label,
+    titleActions:'<small>'+ctx.escapeHtml(declaration?.source?.label??(editor?.writable()?'当前编辑':'只读预览'))+'</small>',
     content:'<div data-neo-map><p role="status">正在加载地图…</p></div>',
     bind(root,signal) {
       observe(signal);
       const host = root.querySelector<HTMLElement>('[data-neo-map]')!;
+      const token={};
+      if(memory.canvas?.stamp===stamp){host.replaceChildren(memory.canvas.svg);memory.canvas={...memory.canvas,token};}
       const sessionId = 'neo-map-'+(++sequence);
       let release:(()=>void)|undefined;
       let disposed = false;
@@ -59,7 +67,7 @@ export function neoAreaMapColumns(ctx:UIContext,ctrl:EntityWorkbenchActions,row:
         ]);
         if (!active()) return;
         const {view,pics,issues} = projection;
-        if(memory.selected!==null && !projection.index.get(memory.selected)?.drawable)memory.selected=null;
+        if(memory.selected!==null && !projection.index.has(memory.selected))memory.selected=null;
         const resources = {escapeHtml:ctx.escapeHtml,pics};
         const state:MapCanvas = {sessionId,view,currentMapId:map.id,revision:row.revision??0,selectedNodeId:memory.selected};
         const camera = memory.cameras.get(map.id)??fitAreaMap(view);
@@ -75,6 +83,7 @@ export function neoAreaMapColumns(ctx:UIContext,ctrl:EntityWorkbenchActions,row:
           applyAreaMapCamera(svg,controls);
           svg.removeAttribute("aria-description");
         }
+        memory.canvas={stamp,svg,token};
         if (issues.length) svg.setAttribute('aria-description',issues.join('；'));
         let suppressUntil = 0;
         release = bindAreaMapCamera(svg,controls,()=>{suppressUntil=Date.now()+150;});
@@ -107,7 +116,7 @@ export function neoAreaMapColumns(ctx:UIContext,ctrl:EntityWorkbenchActions,row:
           const next=root.querySelector('[data-neo-map]');
           if (next && next !== host) next.replaceWith(host);
         },
-        dispose() { disposed=true; release?.(); },
+        dispose() { disposed=true; release?.(); queueMicrotask(()=>{if(memory.canvas?.token===token) memory.canvas=undefined;}); },
       };
     },
   });
@@ -116,6 +125,6 @@ export function neoAreaMapColumns(ctx:UIContext,ctrl:EntityWorkbenchActions,row:
     if(matches.length!==1)return ctrl.files.toast('来源缺失或有歧义。','error');
     const item=matches[0];
     ctrl.files.openDeclaration(item.record,item.table,item.key,item.path,true);
-  });
+  },()=>readAreaMapGrantRelations(ctrl,row,declaration),editor,ctrl,row.record);
   return [center,right];
 }

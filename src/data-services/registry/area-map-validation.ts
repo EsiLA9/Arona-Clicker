@@ -1,4 +1,4 @@
-import { areaOnly, areaMapSymbols, atlasStarMotions, atlasStarDepths, type AreaMapDef } from '../contracts/area-map';
+import { areaOnly, areaMapActionKinds, areaMapSymbols, atlasStarMotions, atlasStarDepths, type AreaMapDef } from '../contracts/area-map';
 import type { AreaDef } from '../contracts/world';
 import { parseEntityId } from '../../engine/core/entity-id';
 import { parsePicId } from '../contracts/pic';
@@ -98,7 +98,7 @@ export function validateAreaMapShapes(input: unknown, fail: Fail): void {
       if (node.action !== undefined) {
         if (!record(node.action)) fail(`${at}.action 非法`);
         const action = node.action;
-        const types=atlas ? ['selectInit','selectEnhancement','inspect'] : ['attemptAreaTravel','openMap','inspect'];
+        const types:readonly string[]=areaMapActionKinds[atlas?'atlas':'area'];
         if(!types.includes(String(action.kind))) fail(at+'.action.kind 不适用于当前地图类型');
         if (action.kind === 'selectInit') ref(action.initId,'init',at+'.action.initId');
         else if(action.kind === 'selectEnhancement') ref(action.enhancementId,'enhancement',at+'.action.enhancementId');

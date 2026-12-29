@@ -1,3 +1,4 @@
+import {neoRelationCard} from '../components/shared/neo-relation-card';
 import type { UIContext } from '../runtime/context';
 import type { StoryEditorState, StoryEditorTarget, StorySender } from './model';
 import type { NaviRow } from '../workspace/author-navi';
@@ -39,8 +40,7 @@ export function renderNeoStoryReference(ctx:UIContext,state:StoryEditorState,tar
   if(options.locator!==undefined)return `<button class="mini-action neo-relation-locator" ${attributes}>${e(options.locator)}</button>`;
   const content=renderEntityNaviCard(ctx,{kind:target.kind},{value:target.id,label:resolved.identity?.title??issue,
     disabled:!ready,storyIdentity:resolved.identity});
-  return `<button class="neo-relation-target nv-card${ready?'':' nv-missing'}" ${attributes}>${content}
-    ${options.detail?`<small>${e(options.detail)}</small>`:''}</button>`;
+  return neoRelationCard(ctx,attributes,content,options.detail,ready);
 }
 
 export function neoReferenceKind(key: string): NeoReferenceKind | undefined {

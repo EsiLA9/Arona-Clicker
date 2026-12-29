@@ -54,7 +54,7 @@ export async function runGameAtlasProof(api){
    await evaluate("__ui.navigateToService('settings');__ui.render()");await clickVisible('#advanced-editor-launch');
    const record=await evaluate(`(async()=>{const p=__ui.host.packs,base=p.getRunningPackId('base'),r=await p.createAuthorEditingPack(base,'atlas-proof');if(!r.ok)throw Error(r.message);const cfg=p.getPackConfiguration(),a=await __ui.host.adoption.saveAndApply({...cfg,enabledIds:cfg.enabledIds.map(x=>x===base?r.packRecordId:x)},true);if(!a.ok)throw Error(a.message);await __ui.host.author.openAuthoringWorkingView(r.packRecordId);return r.packRecordId})()`);
    const seen=[];
-   for(const id of ['base:area-map:millennium','base:graph:world','base:graph:foundation',...(revised?['base:area-map:schale_office']:[])]){
+   for(const id of ['base:area-map:millennium','base:graph:world','base:graph:foundation',...((revised||stage.includes('neo-map'))?['base:area-map:schale_office']:[])]){
      await wait(()=>evaluate(`__ui.editor.openAuthorDeclaration(${q(record)},'areaMaps',${q(id)})`),'real author declaration '+id);
      if(!await evaluate('!!document.querySelector(".neo-area-map")'))await clickVisible('[data-editor-workspace-action=neo]');
      await wait(()=>evaluate(`!!document.querySelector('[data-neo-map] [data-area-map-id="'+${q(id)}+'"]')`),'active map '+id,12000);
@@ -65,7 +65,49 @@ export async function runGameAtlasProof(api){
      if(revised && id==='base:area-map:schale_office'){const pos=await evaluate("document.querySelector('[data-neo-map] [data-area-map-node=schale_library]').getAttribute('transform')");const x=await evaluate("__ui.game.registry.areaMaps.get('base:area-map:schale_office').nodes.find(n=>n.id==='schale_library').position.x");assert.ok(pos.startsWith('translate('+x+' '));}
      if(revised && id==='base:graph:world')assert.ok(await evaluate("!!document.querySelector('[data-neo-map] [data-preview]')"));
      if(revised && id==='base:graph:foundation')assert.equal(await evaluate("document.querySelector('[data-neo-map] [data-area-map-node]').getAttribute('transform')?.startsWith('translate(425 157.6)')"),true);
-     seen.push({id,...row});await file(id.split(':').pop());}
+     seen.push({id,...row});await file(id.split(':').pop());     if(stage.includes('neo-map')&&id==='base:area-map:millennium'){
+       assert.ok(await evaluate("!!document.querySelector('.neo-map-inspector [data-map-field=x]')"));
+       await evaluate("(()=>{window.__mapProofSvg=document.querySelector('[data-neo-map] svg');const x=document.querySelector('[data-map-field=x]');x.value='-5.5';x.dispatchEvent(new Event('change',{bubbles:true}))})();");
+       await wait(()=>evaluate("document.querySelector('[data-neo-map] [aria-pressed=true]')?.getAttribute('transform')?.startsWith('translate(-5.5 ')"),'draft location change',10000);
+       assert.ok(await evaluate("window.__mapProofSvg===document.querySelector('[data-neo-map] svg')"));
+       assert.equal(await evaluate(`__ui.host.author.workingCopies.get(${q(record)}).revision`),before);
+       await clickVisible('[data-map-operation=discard]');
+       await wait(()=>evaluate("!document.querySelector('[data-neo-map] [aria-pressed=true]')?.getAttribute('transform')?.startsWith('translate(-5.5 ')"),'discard restores original location',10000);
+       await evaluate("(()=>{const x=document.querySelector('[data-map-field=x]');x.value='-5.5';x.dispatchEvent(new Event('change',{bubbles:true}))})();");
+       await wait(()=>evaluate("document.querySelector('[data-neo-map] [aria-pressed=true]')?.getAttribute('transform')?.startsWith('translate(-5.5 ')"),'restaged location');
+       await clickVisible('[data-map-operation=save]');
+       await wait(()=>evaluate(`__ui.host.author.workingCopies.get(${q(record)}).revision>${before}`),'working copy saved',15000);
+       await file('millennium-edited');
+       const value=async(selector,text)=>evaluate(`(()=>{const n=document.querySelector(${q(selector)});if(!n)throw Error('missing '+${q(selector)});n.value=${q(text)};n.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+       await clickVisible('[data-map-operation=copy]');
+       await value('[data-map-node-id]','proof_clone');
+       await clickVisible('[data-modal-action=confirm-map-node-id]');
+       await wait(()=>evaluate("!!document.querySelector('[data-neo-map] [data-area-map-node=proof_clone]')"),'copied node');
+       assert.ok(await evaluate("!!document.querySelector('[data-neo-map] [data-area-map-node=millennium_lab]')"));
+       await clickVisible('[data-map-operation=rename]');
+       await value('[data-map-node-id]','proof_renamed');
+       await clickVisible('[data-modal-action=confirm-map-node-id]');
+       await wait(()=>evaluate("!!document.querySelector('[data-neo-map] [data-area-map-node=proof_renamed]')"),'renamed node');
+       assert.equal(await evaluate("!!document.querySelector('[data-neo-map] [data-area-map-node=proof_clone]')"),false);
+       await clickVisible('[data-map-operation=delete]');
+       await clickVisible('[data-modal-action=confirm-map-node-delete]');
+       await wait(()=>evaluate("!document.querySelector('[data-neo-map] [data-area-map-node=proof_renamed]')"),'deleted node');
+       await clickVisible('[data-neo-gap]');
+       await value('[data-map-create-id]','proof_new');
+       await value('[data-map-create-x]','30');
+       await value('[data-map-create-y]','-15');
+       await clickVisible('[data-modal-action=confirm-map-node-create]');
+       await wait(()=>evaluate("document.querySelector('[data-neo-map] [data-area-map-node=proof_new]')?.getAttribute('transform')?.startsWith('translate(30 -15')"),'created node');
+       await clickVisible('[data-map-operation=save]');
+       await file('millennium-created');
+     }
+   }
+   if(stage.includes('neo-map')){
+     await wait(()=>evaluate(`__ui.editor.openAuthorDeclaration(${q(record)},'stories','base:story:hoshino_selfie')`),'open NEO Story for comparison');
+     await wait(()=>evaluate("!!document.querySelector('.neo-story-node')"),'Story node for comparison');
+     await evaluate("document.querySelector('.neo-story-node').click()");
+     await file('story-node-comparison');
+   }
    await writeFile(out+'.json',JSON.stringify({record,seen,revised},null,2));return;
  }
  if(stage.startsWith('1082-')){

@@ -168,7 +168,7 @@ it('keeps the four forward/backdrop combinations independent, and limits cyclic 
   maps.set(rootId,{id:rootId,type:'atlas',atlasRoot:true,name:'root',nodes:[{id:'gate',position:p,action,appearance:art},{id:'duplicate',position:{x:50,y:60},action}],edges:[]});
   maps.set(childId,{id:childId,type:'atlas',name:'child',nodes:[{id:'landing',position:p,action,appearance:{constellation:{enabled:true,scale:.2,offset:p,target:{graphId:rootId,nodeId:'gate'}}}}],edges:[]});
   const root=buildSelectorGraphView(c),entry=root.nodes.find(n=>n.nodeId==='gate')!;
-  expect(entry.graphTargets).toHaveLength(2);expect(!!entry.preview).toBe(forward);
+  expect(entry.graphTargets.map(t=>t.graphId)).toEqual([childId]);expect(!!entry.preview).toBe(forward);
   expect(root.nodes.find(n=>n.nodeId==='duplicate')?.preview).toBeUndefined();
   expect(resolveSelectorSelection(c,'init',host,null)?.nodeId).toBe('gate');
   expect(entry.preview?.nodes.every(n=>Object.keys(n).sort().join(',')==='id,position')??true).toBe(true);
@@ -177,7 +177,7 @@ it('keeps the four forward/backdrop combinations independent, and limits cyclic 
   expect(!!child.backdrop).toBe(back);
   if(forward)expect(entry.preview).toMatchObject({motion:'still',depth:'far'});
   if(back)expect(child.backdrop).toMatchObject({motion:'twinkle',depth:'flat'});
-  expect(child.nodes[0].preview).toMatchObject({motion:'twinkle',depth:'near'});
+  expect(child.nodes[0].graphTargets.map(t=>t.graphId)).toEqual([rootId]);expect(child.nodes[0].preview).toMatchObject({motion:'twinkle',depth:'near'});
   expect(child.nodes[0].preview?.targetId).toBe('gate');
   sources.delete(childId);expect(buildSelectorGraphView(c).nodes.find(n=>n.nodeId==='gate')?.preview).toBeUndefined();
   expect(buildSelectorGraphView(c,childId,parent).backdrop).toBeUndefined();sources.set(childId,[own]);

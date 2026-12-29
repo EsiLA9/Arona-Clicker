@@ -61,7 +61,7 @@ it('updates standalone SVG layers, isolates markers and releases wheel handlers'
   expect(svg.querySelector('line')).toBeNull();
   expect(second.querySelector('line')).toBeTruthy();
   const controls={currentMapId:'m',viewports:new Map([['m',camera]]),submitting:false};
-  Object.defineProperty(svg,'getScreenCTM',{value:()=>null});
+  Object.defineProperty(svg,'getScreenCTM',{value:()=>null,configurable:true});
   bindAreaMapCamera(svg,controls,()=>{})();
   const release=bindAreaMapCamera(svg,controls,()=>{});
   svg.dispatchEvent(new WheelEvent('wheel',{deltaY:100}));
@@ -95,7 +95,7 @@ it('drops a late historical reference after the column changes source',async()=>
   if(typeof binding==='object')binding.dispose();
 });
 
-it('counts original declarations, keeps action defaults and disables missing references',async()=>{
+it('uses shared fields and relation cards without counts or nested accordions, including invalid declarations',async()=>{
   const {mapInspectorPages}=await import('../../../src/ui/workspace/neo-area-map-inspector');
   const ctx={escapeHtml} as import('../../../src/ui/runtime/context').UIContext;
   const p=await projectAuthorMap({...map,collection:'explicit',reveal:{name:{mode:'explicit'}},
@@ -104,26 +104,24 @@ it('counts original declarations, keeps action defaults and disables missing ref
   const pages=mapInspectorPages(ctx,p);
   const host=document.createElement('div');
   host.innerHTML=pages.overview;
-  expect([...host.querySelectorAll('dd')].map(item=>item.textContent)).toEqual(['4','2','2','1','1']);
+  expect(host.querySelector('.map-counts')).toBeNull();
   expect(host.textContent).toContain('断边');
-  expect(host.textContent).toContain('名称采用显式揭示');
-  expect(host.textContent).toContain('显式授予');
+  expect(host.querySelector('[data-editor-key="field:collection"] select')?.getAttribute('disabled')).not.toBeNull();
   host.innerHTML=pages.relations;
-  expect(host.querySelectorAll('[data-map-target]')).toHaveLength(1);
-  expect(host.querySelector('[data-map-target="1"]')?.textContent).toBe('Other');
-  expect(host.querySelector('details')?.textContent).toContain('导览直达');
-  expect(host.querySelector('details')?.textContent).toContain('目标不可用');
-  expect(host.querySelectorAll('details')[3].textContent).toContain('关联节点无');
+  expect(host.querySelectorAll('.neo-relation-target')).toHaveLength(4);
+  expect(host.querySelector('details')).toBeNull();
+  expect(host.textContent).toContain('Other');
+  expect(host.querySelector('[data-map-node-target="c"]')).toBeTruthy();
   expect(host.querySelector('solo')).toBeNull();
-  const historical=mapInspectorPages(ctx,p,{generation:2,canWrite:()=>false,
-    semanticReference:{resolve:()=>({kind:'one',owner:'r',content:{type:'areaMaps',mod:'m',id:'unknown'},label:'New name'})}});
-  host.innerHTML=historical.relations;
-  expect(host.querySelector('[data-author-semantic-reference]')?.textContent).toBe('Other');
+  const invalid=await projectAuthorMap({...map,nodes:[...map.nodes,{id:'a',name:'Duplicate',position:{x:10,y:10}}]},async()=>undefined);
+  host.innerHTML=mapInspectorPages(ctx,invalid).relations;
+  expect(host.querySelectorAll('[data-map-row]')).toHaveLength(2);
+  expect(invalid.index.has('a')).toBe(false);
+  expect(invalid.view.nodes.some(n=>n.id==='a')).toBe(false);
+  expect(host.textContent).toContain('Duplicate');
   const empty=mapInspectorPages(ctx,await projectAuthorMap({...map,nodes:[],edges:[]},async()=>undefined));
   expect(empty.relations).toContain('尚未声明节点');
-  expect(empty.overview).toContain('<dd>0</dd>');
 });
-
 it('keeps selection and camera per instance, prunes deleted IDs and only shares manual tab choices',async()=>{
   const {createMapView,neoAreaMapColumns}=await import('../../../src/ui/workspace/neo-area-map');
   const {editorLayout}=await import('../../../src/ui/workspace/editor-workspace');
@@ -142,9 +140,9 @@ it('keeps selection and camera per instance, prunes deleted IDs and only shares 
       section.innerHTML=(column.header??'')+column.content;
       return column.bind!(section,lifetime.signal);
     });
-    await vi.waitFor(()=>expect(root.querySelector('[data-area-map-viewport]')).toBeTruthy());
+    await vi.waitFor(()=>{expect(root.querySelector('[data-area-map-viewport]')).toBeTruthy();expect(root.querySelector('[data-map-list-header]')).toBeTruthy();expect(root.querySelector('.map-inspector-scroll [data-overlay-scrollbar-content]')?.textContent).not.toContain('正在加载');});
     const svg=root.querySelector<SVGSVGElement>('[data-area-map-viewport]')!;
-    Object.defineProperty(svg,'getScreenCTM',{value:()=>null});
+    Object.defineProperty(svg,'getScreenCTM',{value:()=>null,configurable:true});
     const click=(selector:string)=>root.querySelector(selector)!.dispatchEvent(new MouseEvent('click',{bubbles:true}));
     const tab=(page:string)=>click('[data-column-action="map-inspector:'+page+'"]');
     const dispose=()=>{
@@ -162,10 +160,11 @@ it('keeps selection and camera per instance, prunes deleted IDs and only shares 
     a.tab('overview');
     a.click('[data-area-map-node]');
     expect(first.page).toBe('relations');
-    expect(a.root.querySelector('details')?.open).toBe(true);
-    expect(a.root.querySelector('[data-map-select]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(a.root.querySelector('[data-map-detail-header]')?.hasAttribute('hidden')).toBe(false);
+    expect(a.root.querySelector('[data-area-map-node]')?.getAttribute('aria-pressed')).toBe('true');
     a.svg.dispatchEvent(new WheelEvent('wheel',{deltaY:100}));
     const transform=a.svg.querySelector('[data-area-map-world]')!.getAttribute('transform');
+    a.click('[data-column-back]');
     a.tab('overview');
     a.tab('relations');
     expect(a.root.querySelector('[data-area-map-viewport]')).toBe(a.svg);
@@ -177,11 +176,11 @@ it('keeps selection and camera per instance, prunes deleted IDs and only shares 
     expect(second.page).toBe('overview');
     const b=await mount(second,'b');
     expect(b.root.querySelector('[data-area-map-node]')?.getAttribute('aria-pressed')).toBe('false');
-    expect(b.root.querySelector('details')?.open).toBe(false);
+    expect(b.root.querySelector('[data-map-detail-header]')?.hasAttribute('hidden')).toBe(true);
     b.dispose();
     const back=await mount(first,'a');
     expect(back.svg.querySelector('[data-area-map-world]')!.getAttribute('transform')).toBe(transform);
-    expect(back.root.querySelector('details')?.open).toBe(true);
+    expect(back.root.querySelector('[data-map-detail-header]')?.hasAttribute('hidden')).toBe(false);
     expect(back.root.querySelector('[data-area-map-node]')?.getAttribute('aria-pressed')).toBe('true');
     back.click('[data-area-map-viewport]');
     expect(first.selected).toBeNull();
@@ -189,7 +188,7 @@ it('keeps selection and camera per instance, prunes deleted IDs and only shares 
     back.dispose();
     const changed=await mount(first,'a',true);
     expect(first.selected).toBeNull();
-    expect(first.expanded.size).toBe(0);
+    expect(changed.root.querySelector('[data-map-detail-header]')?.hasAttribute('hidden')).toBe(true);
     changed.dispose();
   }finally{editorLayout.setViewChoice(key,original);}
 });
@@ -197,7 +196,7 @@ it('keeps selection and camera per instance, prunes deleted IDs and only shares 
 it('only moves an offscreen point and keeps the current zoom',async()=>{
   const {revealAreaMapPoint}=await import('../../../src/ui/workspace/area-map-camera');
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-  Object.defineProperty(svg,'getScreenCTM',{value:()=>null});
+  Object.defineProperty(svg,'getScreenCTM',{value:()=>null,configurable:true});
   svg.getBoundingClientRect=()=>new DOMRect(10,20,500,350);
   const camera={x:200,y:300,scale:2};
   expect(revealAreaMapPoint(svg,camera,{x:40,y:30})).toBe(camera);
@@ -240,7 +239,7 @@ it('accounts for letterboxing without CTM, preserves zoom anchors and bounds vis
   const {viewportPoint,nodeVisualScale,zoomAt,mapBody}=await import('../../../src/ui/components/map/area-map-geometry');
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.setAttribute('viewBox','0 0 1000 700');
-  Object.defineProperty(svg,'getScreenCTM',{value:()=>null});
+  Object.defineProperty(svg,'getScreenCTM',{value:()=>null,configurable:true});
   vi.spyOn(svg,'getBoundingClientRect').mockReturnValue({width:1400,height:700,left:10,top:20} as DOMRect);
   expect(viewportPoint(svg,10,20)).toEqual({x:-200,y:0});
   expect(zoomAt({x:10,y:20,scale:1},{x:110,y:120},2)).toEqual({x:-90,y:-80,scale:2});

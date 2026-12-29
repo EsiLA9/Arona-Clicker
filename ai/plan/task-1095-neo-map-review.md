@@ -1,6 +1,6 @@
 # Task 1095 · 验收只读右栏复用、版本隔离与联动
 
-状态：待处理
+状态：待验收
 
 [[ai/initiatives/neo-map-inspector/README|NEO 地图右栏规整与节点 CRUD 规划]]
 
@@ -30,13 +30,13 @@ tests/ui/workspace/neo-area-map.test.ts 仍断言统计、details 和 data-map-t
 
 ## 7. 工作项
 
-- [ ] 复核真实入口
-- [ ] 运行相关回归
-- [ ] 汇总差异和阻塞
+- [x] 复核真实入口
+- [x] 运行相关回归
+- [x] 汇总差异和阻塞
 
 ## 8. 施工记录
 
-待施工。
+四张真实地图及 StoryNode 同栏宽截图对照通过；历史三态来源和迟到保护有定向测试，仍需人工三态组合验收。 证据及遗留验证项见 [[ai/initiatives/neo-map-inspector/acceptance|本轮验收记录]]。
 
 ## 补充裁定
 
