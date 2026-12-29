@@ -6,6 +6,11 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-1107-map-node-art-verify]] | 验收节点外观迁移与三端一致性 |
+| [[ai/plan/task-1106-map-node-art-inspector]] | 规整 NEO 主图、装饰和高程交互 |
+| [[ai/plan/task-1105-map-node-art-render]] | 合并区域图与星图的节点绘制 |
+| [[ai/plan/task-1104-map-node-art-migration]] | 迁移旧地图外观与 Base 星图资源 |
+| [[ai/plan/task-1103-map-node-art-contract]] | 统一单张主图、固定装饰与高程声明 |
 | [[ai/plan/task-1102-neo-map-drag]] | 预留拖拽与坐标输入共用的位置写入边界 |
 | [[ai/plan/task-1101-neo-map-delete]] | 按引用约束删除节点并联合验收 CRUD |
 | [[ai/plan/task-1100-neo-map-identity]] | 核对节点引用影响并安全更改局部 ID |
