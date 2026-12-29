@@ -6,6 +6,13 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-1114-map-node-functions-verify]] | 联合验收旧包转换、独立节点与多功能执行 |
+| [[ai/plan/task-1113-map-node-functions-neo]] | 迁移 NEO 功能集合和作者引用服务 |
+| [[ai/plan/task-1112-map-node-functions-player]] | 接入多功能详情与精确操作目标 |
+| [[ai/plan/task-1111-map-node-functions-atlas]] | 解除星图实体过滤并保留补位与授权边界 |
+| [[ai/plan/task-1110-map-node-functions-area]] | 逐项查询区域功能并校验移动与开图命令 |
+| [[ai/plan/task-1109-map-node-functions-migration]] | 转换旧动作、条件、引用及 Base 数据 |
+| [[ai/plan/task-1108-map-node-functions-contract]] | 确定独立节点与内联功能列表契约 |
 | [[ai/plan/task-1107-map-node-art-verify]] | 验收节点外观迁移与三端一致性 |
 | [[ai/plan/task-1106-map-node-art-inspector]] | 规整 NEO 主图、装饰和高程交互 |
 | [[ai/plan/task-1105-map-node-art-render]] | 合并区域图与星图的节点绘制 |
