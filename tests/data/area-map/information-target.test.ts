@@ -20,3 +20,19 @@ test('unknown or duplicate map node identities and unrecognized fields remain pr
     expect(query(mapId,nodeId,target).status).toBe('unresolved');
   }
 });
+test('atlas knowledge has independent scope, no implicit grant, and reads facts without mutation',()=>{
+  const map={id:'g',type:'atlas',nodes:[{id:'n',position:{x:0,y:0},reveal:{existence:{mode:'explicit'},name:{mode:'explicit'},utility:{mode:'condition',condition:{target:'resource',key:'r',comparator:'>=',value:1}}}}]};
+  const registry={areaMaps:new Map([['g',map]])} as unknown as Registry;
+  const state={activeInit:'',informationRevealProgress:{revealed:[]}} as unknown as PlayerState;
+  const query=(target:string)=>queryInformationReveal(registry,state,{entityKind:'areaMapNode',mapId:'g',nodeId:'n',target},'');
+  expect(query('existence').diagnostics).toContain('explicit-grant-required');
+  expect(query('name').diagnostics).toContain('explicit-grant-required');
+  expect(query('condition').status).toBe('known-no-gate');
+  const pending=query('utility');
+  expect(pending.status).toBe('pending-gate');
+  expect(pending.watch).toBeTruthy();
+  expect(state.informationRevealProgress!.revealed).toEqual([]);
+  state.informationRevealProgress!.revealed.push({entityKind:'areaMapNode',mapId:'g',nodeId:'n',target:'utility'});
+  expect(query('utility').status).toBe('known-progress');
+  expect(query('name').status).toBe('pending-gate');
+});
