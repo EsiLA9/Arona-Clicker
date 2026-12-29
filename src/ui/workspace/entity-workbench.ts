@@ -361,10 +361,12 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         const editor=copy&&copies&&canWrite()?createNeoMapNodeEditor(ctrl,row,draft,copy,canWrite,changed,async()=>{
           const epoch=draft.editEpoch;
           const current=()=>active()&&(fileView?.canWrite()??true)&&draft.editEpoch===epoch;
-          try{const result=await submit(draft,copies,{current,publish:receipt=>{if(current()&&!draft.inputs.size)draft.message=authorViewSaveLabel(receipt);}},epoch);
-            if(current()&&!draft.inputs.size)draft.message=authorViewSaveLabel(result);}
-          catch(error){if(current())draft.message=String(error);throw error;}finally{if(active())changed();}
-        },()=>!!owner?.accepted&&!['saved','fenced','superseded'].includes(owner.save.state(owner.accepted).kind)):undefined;
+          try{
+            const result=await submit(draft,copies,{current},epoch);
+            if(current())draft.message=['failed','conflict','checking'].includes(result.kind)?authorViewSaveLabel(result):'';
+          }catch(error){if(current())draft.message=String(error);throw error;}
+          finally{if(current())changed();}
+        },()=>!!draft.inputs.size||!!owner?.accepted&&['failed','checking'].includes(owner.save.state(owner.accepted).kind)):undefined;
         const projected=editor&&draft.inputs.size?{...row,value:projectMapNodeDraft(row,draft) as unknown as Record<string,unknown>}:row;
         return {columns:neoAreaMapColumns(ctx,ctrl,projected,fileView,observe,memory,editor),canDuplicate:true,status:row.source};
       }

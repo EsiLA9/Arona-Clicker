@@ -67,16 +67,25 @@ export async function runGameAtlasProof(api){
      if(revised && id==='base:graph:foundation')assert.equal(await evaluate("document.querySelector('[data-neo-map] [data-area-map-node]').getAttribute('transform')?.startsWith('translate(425 157.6)')"),true);
      seen.push({id,...row});await file(id.split(':').pop());     if(stage.includes('neo-map')&&id==='base:area-map:millennium'){
        assert.ok(await evaluate("!!document.querySelector('.neo-map-inspector [data-map-field=x]')"));
-       await evaluate("(()=>{window.__mapProofSvg=document.querySelector('[data-neo-map] svg');const x=document.querySelector('[data-map-field=x]');x.value='-5.5';x.dispatchEvent(new Event('change',{bubbles:true}))})();");
-       await wait(()=>evaluate("document.querySelector('[data-neo-map] [aria-pressed=true]')?.getAttribute('transform')?.startsWith('translate(-5.5 ')"),'draft location change',10000);
-       assert.ok(await evaluate("window.__mapProofSvg===document.querySelector('[data-neo-map] svg')"));
-       assert.equal(await evaluate(`__ui.host.author.workingCopies.get(${q(record)}).revision`),before);
-       await clickVisible('[data-map-operation=discard]');
-       await wait(()=>evaluate("!document.querySelector('[data-neo-map] [aria-pressed=true]')?.getAttribute('transform')?.startsWith('translate(-5.5 ')"),'discard restores original location',10000);
-       await evaluate("(()=>{const x=document.querySelector('[data-map-field=x]');x.value='-5.5';x.dispatchEvent(new Event('change',{bubbles:true}))})();");
-       await wait(()=>evaluate("document.querySelector('[data-neo-map] [aria-pressed=true]')?.getAttribute('transform')?.startsWith('translate(-5.5 ')"),'restaged location');
-       await clickVisible('[data-map-operation=save]');
-       await wait(()=>evaluate(`__ui.host.author.workingCopies.get(${q(record)}).revision>${before}`),'working copy saved',15000);
+       const position=()=>evaluate("document.querySelector('[data-neo-map] [aria-pressed=true]')?.getAttribute('transform')");
+       const rev=()=>evaluate(`__ui.host.author.workingCopies.get(${q(record)}).revision`);
+       const saved=()=>evaluate(`!__ui.host.author.workingCopies.isDirty(${q(record)})`);
+       const type=async(k,text)=>evaluate(`(()=>{const n=document.querySelector('[data-map-field='+${q(k)}+']');n.focus();n.value=${q(text)};n.setSelectionRange(n.value.length,n.value.length);n.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+       assert.equal(await evaluate("!!document.querySelector('[data-map-operation=save]')"),false);
+       await evaluate("window.__mapProofSvg=document.querySelector('[data-neo-map] svg');window.__mapProofX=document.querySelector('[data-map-field=x]')");
+       for(const partial of ['', '-', '.', 'NaN','1e'])await type('x',partial);
+       assert.equal(await rev(),before);
+       await type('x','-5.5');
+       await wait(async()=>(await position())?.startsWith('translate(-5.5 '),'live location',15000);
+       await wait(saved,'automatic persistence',15000);
+       assert.deepEqual(await evaluate("({focus:document.activeElement?.dataset.mapField??document.activeElement?.tagName,input:window.__mapProofX===document.querySelector('[data-map-field=x]'),caret:window.__mapProofX.selectionStart,svg:window.__mapProofSvg===document.querySelector('[data-neo-map] svg')})"),{focus:'x',input:true,caret:4,svg:true});
+       await type('x','-5.');
+       assert.equal(await evaluate("document.activeElement.value"),'-5.');
+       const editRevision=await rev();
+       await type('y','19');await type('y','19.25');
+       await wait(async()=>(await rev())>editRevision && await saved(),'consecutive edits saved');
+       assert.equal(await evaluate("document.querySelector('[data-map-field=x]').value"),'-5.5');
+       assert.equal(await evaluate("document.querySelector('[data-map-field=y]').value"),'19.25');
        await file('millennium-edited');
        const value=async(selector,text)=>evaluate(`(()=>{const n=document.querySelector(${q(selector)});if(!n)throw Error('missing '+${q(selector)});n.value=${q(text)};n.dispatchEvent(new Event('input',{bubbles:true}))})()`);
        await clickVisible('[data-map-operation=copy]');
@@ -98,7 +107,7 @@ export async function runGameAtlasProof(api){
        await value('[data-map-create-y]','-15');
        await clickVisible('[data-modal-action=confirm-map-node-create]');
        await wait(()=>evaluate("document.querySelector('[data-neo-map] [data-area-map-node=proof_new]')?.getAttribute('transform')?.startsWith('translate(30 -15')"),'created node');
-       await clickVisible('[data-map-operation=save]');
+       await wait(saved,'created node saved automatically');
        await file('millennium-created');
      }
    }
@@ -107,6 +116,27 @@ export async function runGameAtlasProof(api){
      await wait(()=>evaluate("!!document.querySelector('.neo-story-node')"),'Story node for comparison');
      await evaluate("document.querySelector('.neo-story-node').click()");
      await file('story-node-comparison');
+     const epoch=await evaluate('performance.timeOrigin');await send('Page.reload');
+     await wait(()=>evaluate(`performance.timeOrigin!==${epoch}&&!!globalThis.__ui&&!document.querySelector('#startup-shell')`),'fresh game after browser reload',30000);
+     await evaluate(`__ui.host.author.openAuthoringWorkingView(${q(record)}).then(()=>true)`);
+     if(!await evaluate("!!document.querySelector('[data-editor-workspace]')")){
+       await evaluate("__ui.navigateToService('settings');__ui.render()");await clickVisible('#advanced-editor-launch');
+     }
+     await wait(()=>evaluate(`__ui.editor.openAuthorDeclaration(${q(record)},'areaMaps','base:area-map:millennium')`),'reopen saved map');
+     await wait(()=>evaluate("!!document.querySelector('[data-neo-map] [data-area-map-node=proof_new]')"),'persisted new node after reload',15000);
+     await evaluate("document.querySelector('[data-neo-map] [data-area-map-node=millennium_lab]').dispatchEvent(new MouseEvent('click',{bubbles:true}))");
+     await wait(()=>evaluate("document.querySelector('[data-map-field=x]')?.value==='-5.5'&&document.querySelector('[data-map-field=y]')?.value==='19.25'"),'persisted coordinates after reload');
+
+     const history=await evaluate("['baseline','trial'].find(mode=>!!document.querySelector('.editor-workspace__ribbon [data-author-version='+mode+']:not(:disabled)'))");
+     if(history){
+       await clickVisible('.editor-workspace__ribbon [data-author-version='+history+']');
+       await wait(()=>evaluate("!!document.querySelector('[data-neo-map] [data-area-map-node=millennium_lab]')&&!document.querySelector('.neo-map-inspector [data-map-field=x]')"),'historical map is read-only',15000);
+       await evaluate("document.querySelector('[data-neo-map] [data-area-map-node=millennium_lab]').dispatchEvent(new MouseEvent('click',{bubbles:true}))");
+       assert.equal(await evaluate("!!document.querySelector('.neo-map-inspector :is([data-map-field],[data-map-operation])')"),false);
+       await clickVisible('.editor-workspace__ribbon [data-author-version=current]');
+       await wait(()=>evaluate("document.querySelector('[data-map-field=x]')?.value==='-5.5'"),'returning to edit restores saved coordinates');
+     }
+     seen.push({autosave:{invalidKeptOut:true,inputFocusAndSvgRetained:true,restoredAfterReload:true,readOnlyMode:history??null}});
    }
    await writeFile(out+'.json',JSON.stringify({record,seen,revised},null,2));return;
  }

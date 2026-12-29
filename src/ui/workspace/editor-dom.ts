@@ -22,6 +22,8 @@ export function patchEditorDOM(current: HTMLElement, next: HTMLElement, beforeRe
     const incoming = next.querySelector<HTMLElement>('[data-accepted]:not([disabled], [readonly])');
     if (live && incoming && live.dataset.accepted === incoming.dataset.accepted) return;
   }
+  // An async inspector projects this region itself, keeping live inputs out of the shell diff.
+  if(current.dataset.editorOwnedContent && current.dataset.editorOwnedContent===next.dataset.editorOwnedContent) return;
   // A managed image is owned by the mounted visual session, not the template.
   if(current.hasAttribute('data-next-image-part')&&current.dataset.nextImagePart===next.dataset.nextImagePart
     &&current.dataset.nextImageEntity===next.dataset.nextImageEntity&&current.dataset.nextImageFallback===next.dataset.nextImageFallback)return;

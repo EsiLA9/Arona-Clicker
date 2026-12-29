@@ -10,7 +10,7 @@ export interface NeoMapNodeEditor {
   referenceImpact(id:string): {edges:string[];local:string[];external:string[]};
   generation(): number;
   writable(): boolean;
-  dirty(): boolean;
+  canRetry(): boolean;
   edit(id: string, patch: Partial<Omit<AreaMapNodeDef,'id'>>): void;
   create(node: AreaMapNodeDef): void;
   copy(id: string, newId: string): void;
@@ -18,7 +18,6 @@ export interface NeoMapNodeEditor {
   rename(id: string, newId: string): Promise<void>;
   remove(id: string): Promise<void>;
   save(): Promise<void>;
-  discard(): void;
   status(): string;
 }
 
@@ -49,7 +48,7 @@ export function projectMapNodeDraft(row:EntityRow,draft:EntityDraft):AreaMapDef 
   return value as unknown as AreaMapDef;
 }
 export function createNeoMapNodeEditor(ctrl:EntityWorkbenchActions,row:EntityRow,draft:EntityDraft,
-  copy:PackWorkingCopy,mayWrite:()=>boolean,changed:()=>void,save:()=>Promise<void>,pending:()=>boolean=()=>false):NeoMapNodeEditor {
+  copy:PackWorkingCopy,mayWrite:()=>boolean,changed:()=>void,save:()=>Promise<void>,retryable:()=>boolean=()=>false):NeoMapNodeEditor {
   const current=()=>projectMapNodeDraft(row,draft);
   const writable=()=>mayWrite()&&ctrl.runtime?.workingCopies.get(row.record)===copy;
   function guard(){
@@ -98,7 +97,16 @@ export function createNeoMapNodeEditor(ctrl:EntityWorkbenchActions,row:EntityRow
       setEntityInput(draft,row,key,text,copy);
       if(text===JSON.stringify(row.value[key]))draft.inputs.delete(key);
     }
-    draft.message=draft.inputs.size?'尚未提交 · 当前标签的输入':'没有待保存修改';
+    if(!draft.inputs.size)return;
+    // Accept the valid edit now. Persistence and undo history belong to the shared working copy.
+    // Only advance this mounted editor over a revision it actually produced.
+    const promise=save();
+    const accepted=ctrl.runtime?.workingCopies.get(row.record);
+    if(accepted && accepted!==copy && !draft.inputs.size){
+      copy=accepted;
+      row={...row,revision:copy.revision,value:next as unknown as Record<string,unknown>};
+    }
+    void promise.catch(()=>{}); // The owner reports failures and retains the working copy for retry.
     changed();
   }
   function external(id:string){
@@ -123,7 +131,7 @@ export function createNeoMapNodeEditor(ctrl:EntityWorkbenchActions,row:EntityRow
   function impacts(id:string){const {edges,local,external}=referenceImpact(id);return [...edges,...local,...external];}
   function replace(id:string,node:AreaMapNodeDef){const map=current();uniqueNode(map,id);stage({...map,nodes:map.nodes.map(n=>n.id===id?node:n)})}
   return {
-    get map(){return current()},path:row.path??row.key,referenceImpact,generation:()=>draft.editEpoch,writable,dirty:()=>draft.inputs.size>0||pending(),
+    get map(){return current()},path:row.path??row.key,referenceImpact,generation:()=>draft.editEpoch,writable,canRetry:()=>retryable(),
     status:()=>draft.message,
     edit(id,patch){guard();const node=uniqueNode(current(),id);replace(id,{...node,...patch,id})},
     create(node){guard();const map=current();assertNewId(map,node.id);stage({...map,nodes:[...map.nodes,structuredClone(node)]})},
@@ -147,6 +155,6 @@ export function createNeoMapNodeEditor(ctrl:EntityWorkbenchActions,row:EntityRow
       stage({...map,nodes:map.nodes.filter(n=>n.id!==id),edges:map.edges.filter(e=>e.fromNodeId!==id&&e.toNodeId!==id)});
     },
     async save(){guard();const next=current();const old=row.value as unknown as AreaMapDef;for(const n of old.nodes)if(!next.nodes.some(v=>v.id===n.id)){const refs=external(n.id);if(refs.length)throw Error('已有新的外部引用，请重新核对：'+refs.join('；'));}await save()},
-    discard(){if(!writable())throw Error('当前地图来源已变化。');draft.editEpoch++;draft.inputs.delete('nodes');draft.inputs.delete('edges');draft.message='已取消未保存修改';changed()},
+
   };
 }

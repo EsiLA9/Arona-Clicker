@@ -1,3 +1,4 @@
+import { patchEditorDOM } from './editor-dom';
 import { refreshLegacyHostVisual } from '../presentation/presentation-service';
 import type { UIContext } from '../runtime/context';
 import { captureFocusWithin, restoreFocusWithin } from '../interaction/focus';
@@ -276,8 +277,9 @@ export class WorkspaceColumns {
     const beforeRemove = (node: HTMLElement) => { content.beforeRemove?.(node); this.hooks.beforeReplace?.(node); };
     let root = current.node;
     if (sameBinding) {
-      if (content.patch) {
-        content.patch(root, next, beforeRemove);
+      const patch=content.patch ?? (root.querySelector('[data-editor-owned-content]') ? patchEditorDOM : undefined);
+      if (patch) {
+        patch(root, next, beforeRemove);
         const slot = root.querySelector(':scope > .presentation-host-content > .workspace-column__slot');
         if (slot) {
           const previousIntent=root.dataset.uiHostIntent;
