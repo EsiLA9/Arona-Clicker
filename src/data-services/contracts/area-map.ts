@@ -108,11 +108,7 @@ export function areaOnly(map: AreaMapDef | undefined): AreaMapDef | undefined {
   return map?.type === 'atlas' ? undefined : map;
 }
 
-export type AreaMapNodeFunction = {id:string;condition?:ConditionGroup} & (
-  | { kind: 'selectInit'; /** @ref inits */ initId: string }
-  | { kind: 'selectEnhancement'; /** @ref enhancements */ enhancementId: string }
-  | { kind: 'attemptAreaTravel'; /** @ref areas */ areaId: string; travelMode?: 'route' | 'mapDirect' }
-  | { kind: 'openMap'; /** @ref areaMaps */ mapId: AreaMapId });
+export type AreaMapNodeFunction=import('../../engine/contracts/provided-functionality').MapFunctionDefinition;
 
 export function mapFunctionTarget(f:AreaMapNodeFunction){
   switch(f.kind){

@@ -18,6 +18,7 @@ interface Context {
   state: () => PlayerState;
   observedMapIds?: () => readonly string[];
   temporaryInformation?:()=>ReadonlyMap<string,readonly string[]>;
+  providedFunctions?:(mapId:string,nodeId:string)=>readonly import('../../../engine/contracts/provided-functionality').ActiveProvidedFunctionality[];
   conditions: () => ConditionQueryPort;
   travelStatus: (areaId: string) => TravelResult;
   travelQuery?: () => (areaId: string) => TravelResult;
@@ -141,11 +142,12 @@ export class AreaMapQuery implements AreaMapQueryPort {
     // Older published base maps have no appearance. Never replace explicit author choices.
     const art=node.appearance;
     const declared=ownFunctionalities({kind:'mapNode',mapId,nodeId:node.id},node.functionalities);
+    for(const row of this.context.providedFunctions?.(mapId,node.id)??[])if(row.host.kind==='mapNode')declared.push({definition:row.definition as AreaMapNodeFunction,identity:row.identity});
     const entries=declared.flatMap(row=>{
       const entry=this.projectFunction(row,info,travelStatus);
       return entry?[entry]:[];
     });
-    const sole=declared.length===1?entries[0]:undefined;
+    const sole=node.functionalities?.length===1?entries.find(f=>f.identity?.source.kind==='native'):undefined;
     return {id:node.id,...info,name:info.nameKnown?node.name??sole?.name??'未命名节点':'未知节点',
       ...(info.nameKnown&&info.utilityKnown&&(node.description??sole?.description)?{description:node.description??sole?.description}:{}),
       position:{...node.position},appearance:info.nameKnown?structuredClone(art??{}):{},

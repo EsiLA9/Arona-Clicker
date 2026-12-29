@@ -65,6 +65,8 @@ function entry(item: Affector, group?: ConditionGroup, insideGroup = false): Aff
       fields(item, [...metadata, 'kind', 'network']); out.areaTransitNetworks = [item.network]; break;
     case 'service':
       fields(item, [...metadata, 'kind', 'id']); out.capabilities = [{ kind: 'service', id: item.id, mode: 'enable' }]; break;
+    case 'functionality':
+      fields(item,[...metadata,'kind','host','definition']);out.capabilities=[{kind:'functionality',mode:'enable',host:item.host,definition:item.definition} as import('./affector').AffectorFunctionalityGrant];break;
     case 'information':
       fields(item,[...metadata,'kind','target']); out.capabilities=[{kind:'information',target:item.target,mode:'enable'}];break;
     case 'graph':

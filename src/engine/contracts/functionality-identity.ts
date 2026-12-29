@@ -10,6 +10,7 @@ export function ownFunctionalities<T extends {id:string}>(host:FunctionalityHost
 export function projectFunctionality<T extends {id:string}>(row:SourcedFunctionality<T>):T&{identity:FunctionalityIdentity}{
   return {...row.definition,id:functionalityActionId(row.identity),identity:row.identity};
 }
+export const functionalityHostKey=(host:FunctionalityHost)=>host.kind==='spot'?JSON.stringify(['spot',host.id]):JSON.stringify(['mapNode',host.mapId,host.nodeId]);
 const PROVIDED='@provided:';
 export function functionalityActionId(identity:FunctionalityIdentity):string {
   if(identity.source.kind==='native')return identity.localId;

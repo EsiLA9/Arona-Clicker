@@ -14,6 +14,8 @@ function recordFields(value: unknown, fields: readonly string[]): boolean {
     && Object.keys(value).every(key => fields.includes(key));
 }
 
+import {functionalityHostKey} from './functionality-identity';
+import {isProvidedFunctionality} from './provided-functionality';
 import {isWorldInformationRef} from './world-information';
 
 function validateCapabilities(capabilities: AffectorBundle['capabilities']): void {
@@ -30,6 +32,8 @@ function validateCapabilities(capabilities: AffectorBundle['capabilities']): voi
       if (!nonEmptyString(capability.graphId) || !nonEmptyString(capability.nodeId)) {
         throw new Error(`InvalidAffectorGraphCapability:${index}`);
       }
+    } else if(capability.kind==='functionality'){
+      if(!isProvidedFunctionality(capability))throw new Error(`InvalidAffectorProvidedFunctionality:${index}`);
     } else if(capability.kind==='information'){
       if(!isWorldInformationRef(capability.target))throw new Error(`InvalidAffectorInformationTarget:${index}`);
     } else throw new Error(`InvalidAffectorCapabilityKind:${index}`);
@@ -41,6 +45,13 @@ export function validateAffectorBundle(pack: AffectorBundle): void {
   if (!recordFields(pack, BUNDLE_FIELDS) || (pack.label !== undefined && typeof pack.label !== 'string') ||
       !Array.isArray(pack.entries) || !pack.entries.length) throw new Error('InvalidAffectorBundle');
   validateCapabilities(pack.capabilities);
+  const providers=new Set<string>();
+  for(const cap of [...(pack.capabilities??[]),...pack.entries.flatMap(e=>e?.capabilities??[])])if(cap?.kind==='functionality'){
+    if(!isProvidedFunctionality(cap))throw new Error('InvalidAffectorProvidedFunctionality');
+    const key=JSON.stringify([functionalityHostKey(cap.host),cap.definition.id]);
+    if(providers.has(key))throw new Error('DuplicateAffectorProvidedFunctionality:'+cap.definition.id);
+    providers.add(key);
+  }
   for (const [index, entry] of pack.entries.entries()) {
     if (!recordFields(entry, ENTRY_FIELDS) || (entry.label !== undefined && typeof entry.label !== 'string') || !Array.isArray(entry.effects)) {
       throw new Error(`InvalidAffectorEntry:${index}`);

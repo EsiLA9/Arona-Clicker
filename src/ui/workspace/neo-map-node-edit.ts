@@ -28,7 +28,7 @@ type NodeRef = { kind?:unknown; entityKind?:unknown; graphId?:unknown; mapId?:un
 export function mapNodeReferences(value: unknown, mapId: string, id: string, path='$'): string[] {
   if (!value || typeof value !== 'object') return [];
   const r = value as NodeRef;
-  const own = r.nodeId === id && (r.graphId === mapId || r.entityKind === 'areaMapNode' && r.mapId === mapId);
+  const own = r.nodeId === id && (r.graphId === mapId || (r.entityKind==='areaMapNode'||r.kind==='mapNode')&&r.mapId===mapId);
   return [...(own ? [path] : []), ...Object.entries(value).flatMap(([k,v]) =>
     mapNodeReferences(v,mapId,id,Array.isArray(value)?path+'['+k+']':path+'.'+k))];
 }

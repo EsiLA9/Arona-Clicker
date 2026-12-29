@@ -190,6 +190,7 @@ export function describeZoneModifier(mod:ZoneModifierDecl,nameOf:NameResolver,op
 }
 function describeCapability(grant: AffectorCapability, opts: DescribeOptions): string {
   if (grant.kind === 'service') return grant.id === 'user-theme.editor' ? '开放主题编辑权限' : '开放服务：' + grant.id;
+  if(grant.kind==='functionality')return '临时提供操作：'+grant.definition.kind;
   if(grant.kind==='information')return '临时提供信息：'+({existence:'存在',name:'名称',utility:'用途',condition:'条件'}[grant.target.target]);
   return '开放星图访问权限' + (opts.revealGrantTarget ? '：' + grant.graphId + ' / ' + grant.nodeId : '');
 }

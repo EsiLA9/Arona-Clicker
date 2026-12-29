@@ -213,6 +213,7 @@ export function validateTimedBinding(registry: Registry, request: TimedAffectorR
   }
   if (!declaration || (originMod ?? 'base') !== (request.originMod ?? 'base')
     || timedRuleSignature(declaration) !== timedRuleSignature(request.rule)) throw new Error('TimedAffectorDeclarationChanged');
+  validateRuleTargets(registry,request.rule,originMod??'base');
 }
 
 /**
@@ -229,7 +230,7 @@ export function validateAuthoredTimedTriggerGrants(registry: Registry, triggers:
         if (template.binding !== 'independentOfOwner') throw new Error('TimedTriggerCannotProveARequiredHolder');
         const rule = template.rule;
         validateAffectorBundle(rule);
-        validateRuleTargets(registry, rule);
+        validateRuleTargets(registry, rule,owner.split(':')[0]);
         assertTimedRuleTargets(rule, template.target);
         endOfGrant(1, template.duration);
         const world = timedGrantWorld(registry, template);
@@ -286,9 +287,10 @@ function requireResource(registry: Registry, id: string): void {
   if (!registry.resourceDefinitions.has(id)) throw new Error(`UnknownAffectorResource:${id}`);
 }
 
-function validateRuleTargets(registry: Registry, pack: AffectorBundle): void {
+function validateRuleTargets(registry: Registry, pack: AffectorBundle,sourceMod?:string): void {
   for(const [i,grant] of [...(pack.capabilities??[]), ...pack.entries.flatMap(entry => entry.capabilities ?? [])].entries()){
     if(grant.kind==='graph')checkAtlasGrant(registry.areaMaps,grant,'capabilities['+i+']',m=>{throw Error(m)});
+    if(grant.kind==='functionality')registry.validateProvidedFunctionality(grant,sourceMod);
     if(grant.kind==='information')validateInformationTargetReference(grant.target,registry.areaMaps,registry.areas,'capabilities['+i+'].target',m=>{throw Error(m)});
   }
   function requireTarget(kind: string, id: string): void {

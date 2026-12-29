@@ -191,6 +191,7 @@ function wireMechanismsAndCharacter(g:Pick<GameInstanceMutable,'affectorEngine' 
       }
       return tags;
     },
+    id=>g.affectorEngine.getActiveProvidedFunctions({kind:'spot',id}),
   );
   g.effectEngine = new EffectEngine(g.mutations,g.valueSystem,createRuntimeEffectHandler({
     activeInit:()=>getRuleState().activeInit,

@@ -26,7 +26,11 @@ import type { ShopDef } from '../contracts/shop';
 import type { PaymentOptionDef } from '../contracts/cost';
 import type { EntityPresentationDef } from '../contracts/entity-presentation';
 import type { FieldTripMapDef } from '../contracts/field-trip';
-import { areaOnly, type AreaMapDef } from '../contracts/area-map';
+import {spotProvidedFunctionKinds} from '../../engine/contracts/provided-functionality';
+import {findClickYieldIssue} from '../contracts/click-yield';
+import {isWorldCondition} from './world-reveal-validation';
+import {areaMapOwner} from './area-map-ownership';
+import { areaMapFunctionKinds,areaOnly, type AreaMapDef } from '../contracts/area-map';
 import {validateInformationTargetReference} from './world-reveal-validation';
 import { checkAtlasGrant, validateAreaMapReferences, validateAreaMapShapes } from './area-map-validation';
 import { prepareStoryDefinition } from './registry-story-mutation';
@@ -611,6 +615,7 @@ export class Registry {
     for(const [id,rules] of owners)for(const {rule} of rules)for(const [i,g] of [...(rule.capabilities??[]), ...rule.entries.flatMap(entry=>entry.capabilities??[])].entries()){
       if(g.kind==='graph')checkAtlasGrant(this.areaMaps,g,id+'.capabilities['+i+']',m=>{throw new RegistryError(m)});
       if(g.kind==='information')validateInformationTargetReference(g.target,this.areaMaps,this.areas,id+'.capabilities['+i+'].target',m=>{throw new RegistryError(m)});
+      if(g.kind==='functionality')this.validateProvidedFunctionality(g,this.itemOwnerOf(id)??this.enhancementOwnerOf(id)??this.colorEquipmentOwnerOf(id)??id.split(':')[0]);
     }
   }
   /** 色彩组表（ColorGroupId → Def；唯一色彩实体）。 */
@@ -1075,6 +1080,37 @@ export class Registry {
       areaIds: new Set(this.data._areas.keys()),
     });
     this.validateSpotFunctionalityRefs('Spot '+spot.id,spot.functionalities);
+  }
+
+  /** Author declarations resolve one concrete host in the same pack and a legal existing operation. */
+  validateProvidedFunctionality(grant:import('../../engine/contracts/provided-functionality').ProvidedFunctionality,sourceMod?:string):void{
+    const {host,definition}=grant;
+    const fail=(text:string):never=>{throw new RegistryError('提供功能 '+definition.id+'：'+text);};
+    if(host.kind==='spot'){
+      if(!this.spots.has(host.id))fail('未知设施 '+host.id);
+      if(sourceMod&&this.spotOwnerOf(host.id)!==sourceMod)fail('暂不支持跨包提供设施功能');
+      if(!spotProvidedFunctionKinds.some(k=>k===definition.kind))fail('不允许提供持续生产功能');
+      const fn=definition as SpotFunctionalityDef;
+      if(fn.requiresOwned!==undefined&&typeof fn.requiresOwned!=='boolean')fail('requiresOwned 不合法');
+      if(fn.condition&&!isWorldCondition(fn.condition))fail('功能条件不合法');
+      const issue=findClickYieldIssue([fn],'spot');if(issue)fail(issue.message);
+      if(fn.kind==='clickYield'&&!this.resourceDefinitions.has(fn.resource??''))fail('未知采集资源');
+      this.validateSpotFunctionalityRefs(host.id,[fn]);return;
+    }
+    const map=this.areaMaps.get(host.mapId);
+    if(!map||map.nodes.filter(n=>n.id===host.nodeId).length!==1)fail('未知或重复地图节点 '+host.mapId+'/'+host.nodeId);
+    if(sourceMod&&this.data._areaMapSourceModNames.get(host.mapId)!==sourceMod)fail('暂不支持跨包提供地图功能');
+    const fn=definition as import('../contracts/area-map').AreaMapNodeFunction;
+    const kinds:readonly string[]=areaMapFunctionKinds[map!.type==='atlas'?'atlas':'area'];
+    if(!kinds.includes(fn.kind))fail('功能不适用于地图类型');
+    if(fn.condition&&!isWorldCondition(fn.condition))fail('功能条件不合法');
+    const owner=areaMapOwner(this.areaMaps,this.areas,host.mapId);
+    switch(fn.kind){
+      case 'attemptAreaTravel':if(!owner||this.areas.get(fn.areaId)?.initId!==owner)fail('目标区域不属于本世界线');if(fn.travelMode&&fn.travelMode!=='route'&&fn.travelMode!=='mapDirect')fail('移动方式非法');break;
+      case 'openMap':if(!owner||areaMapOwner(this.areaMaps,this.areas,fn.mapId)!==owner)fail('目标普通地图不属于本世界线');break;
+      case 'selectInit':if(!this.inits.has(fn.initId))fail('未知世界线');break;
+      case 'selectEnhancement':if(this.enhancements.get(fn.enhancementId)?.attachment?.kind!=='global')fail('目标不是全局强化');break;
+    }
   }
 
   validateSpotFunctionalityRefs(host:string,functions:readonly SpotFunctionalityDef[]|undefined):void {

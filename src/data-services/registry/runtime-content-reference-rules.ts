@@ -609,6 +609,21 @@ export function collectDefinitionReferences(
         }
       }
     }
+    if(affectorPath&&isRecord(parent)&&/\.host\.(id|mapId|nodeId)$/.test(relativeAffectorPath)){
+      if(parent.kind==='spot'&&path.endsWith('.id'))add(path,node,'提供功能的设施',['spots']);
+      if(parent.kind==='mapNode'){
+        if(path.endsWith('.mapId'))add(path,node,'提供功能的地图',['areaMaps']);
+        if(path.endsWith('.nodeId')&&typeof parent.mapId==='string'){
+          const context={definitionKind:'areaMaps',fullId:parent.mapId};
+          const locations=findEntries('areaMaps',parent.mapId).flatMap(entry=>isRecord(entry.value)&&Array.isArray(entry.value.nodes)?entry.value.nodes.flatMap((n,i)=>isRecord(n)&&n.id===node?[{ref:entry.ref,path:'$.nodes['+i+']'}]:[]):[]);
+          add(path,node,'提供功能的节点',undefined,'local',context,locations);
+        }
+      }
+    }
+    if(affectorPath&&isRecord(parent)&&/\.definition\.(areaId|mapId|shopId|initId|enhancementId|resource)$/.test(relativeAffectorPath)){
+      const field=path.split('.').pop(),table=field==='areaId'?'areas':field==='mapId'?(parent.kind==='openMap'?'areaMaps':'maps'):field==='shopId'?'shops':field==='initId'?'inits':field==='enhancementId'?'enhancements':'resourceDefinitions';
+      add(path,node,'提供功能的操作目标',[table]);
+    }
     // These fields name their own declaration or a target in the product's navigation graph.
     if (affectorPath && isRecord(parent) && parent.kind==='graph' && relativeAffectorPath === '.nodeId' && typeof parent.graphId === 'string') {
       const context = { definitionKind: 'areaMaps', fullId: parent.graphId };

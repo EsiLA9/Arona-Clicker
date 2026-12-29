@@ -37,7 +37,8 @@ export interface AffectorCapabilityGrant {
   mode: 'enable';
 }
 export interface AffectorInformationGrant {kind:'information';target:import('./world-information').WorldInformationTargetRef;mode:'enable'}
-export type AffectorCapability = AffectorCapabilityGrant | AffectorGraphGrant | AffectorInformationGrant;
+export type AffectorFunctionalityGrant={kind:'functionality';mode:'enable'}&import('./provided-functionality').ProvidedFunctionality;
+export type AffectorCapability = AffectorCapabilityGrant | AffectorGraphGrant | AffectorInformationGrant | AffectorFunctionalityGrant;
 export interface AffectorGraphGrant {
   /**
    * UI 导航授权的目标星图和目标节点 ID。目标节点同时作为母图星座的链接锚点；
@@ -114,6 +115,7 @@ export type Affector = AffectorMetadata & (
   | { kind: 'service'; id: ServiceCapabilityId }
   | { kind: 'graph'; graphId: string; nodeId: string }
   | {kind:'information';target:import('./world-information').WorldInformationTargetRef}
+  | ({kind:'functionality'}&import('./provided-functionality').ProvidedFunctionality)
 );
 /** A group shares an optional condition without changing individual contribution identity. */
 export interface AffectorGroup extends AffectorMetadata {

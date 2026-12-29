@@ -184,3 +184,37 @@ it('1126 borrows one information item from multiple scanners and still permits r
     expect(game.state.initInformationRevealProgress?.revealed).toContainEqual(key);
   }finally{game.dispose();}
 });
+it('1133 two owned providers add independent concrete operations and withdraw without altering host declarations',()=>{
+  const pack=structuredClone(defaultDatapack),map=pack.areaMaps!.find(m=>m.initId===world)!;
+  const n=map.nodes[0],spotId='base:spot:credit_printer',ids=['base:item:operation_a','base:item:operation_b'];
+  const providers=[
+    {kind:'functionality' as const,host:{kind:'spot' as const,id:spotId},definition:{id:'scan',kind:'clickYield' as const,requiresOwned:false,resource:credit,amount:2}},
+    {kind:'functionality' as const,host:{kind:'mapNode' as const,mapId:map.id,nodeId:n.id},definition:{id:'main',kind:'attemptAreaTravel' as const,areaId:'base:area:schale_main'}},
+  ];
+  for(const id of ids)pack.items!.push({id,name:id,description:'Permit',rarity:'common',type:'key',maxStack:1,affectors:structuredClone(providers)});
+  const game=new GameInstance();
+  try{
+    game.init([pack]);game.inits.startNewGame(world);
+    const spot=game.registry.spots.get(spotId)!;
+    game.mutations.setSpotLevel(spotId,1);
+    const authored=JSON.stringify(spot.functionalities),node=()=>game.areaMap.getNodeView(map.id,n.id)!;
+    const initial=node().name;
+    const suppliedSpot=()=>game.spotFunctionalitySystem.collectDefinitionsOf(spot,game.state).filter(r=>r.identity.source.kind==='affector');
+    const suppliedMap=()=>node().functionalities.filter(r=>r.identity?.source.kind==='affector');
+    expect(suppliedSpot()).toHaveLength(0);expect(suppliedMap()).toHaveLength(0);
+    expect(game.itemService.giveItem(ids[0],1)).toMatchObject({status:'committed'});
+    expect(game.itemService.giveItem(ids[1],1)).toMatchObject({status:'committed'});
+    expect(suppliedSpot()).toHaveLength(2);expect(suppliedMap()).toHaveLength(2);
+    expect(new Set(node().functionalities.map(r=>r.id)).size).toBe(node().functionalities.length);
+    expect(node().name).toBe(initial);expect(JSON.stringify(spot.functionalities)).toBe(authored);
+    const prior=suppliedMap().map(r=>r.id);
+    const click=game.spotFunctionalitySystem.functionalitiesOf(spot,game.state).find(f=>f.identity?.source.kind==='affector')!;
+    expect(game.spot.collectSpotResource(spotId,click.id)).toMatchObject({status:'committed',result:{credited:2}});
+    game.mutations.removeItem(ids[0],1);
+    expect(suppliedSpot()).toHaveLength(1);expect(suppliedMap().map(r=>r.id)).toEqual([prior[1]]);
+    expect(game.spot.collectSpotResource(spotId,click.id)).toMatchObject({status:'rejected'});
+    game.mutations.removeItem(ids[1],1);
+    expect(suppliedSpot()).toHaveLength(0);expect(suppliedMap()).toHaveLength(0);
+    expect(()=>game.registry.validateProvidedFunctionality(providers[0],'foreign')).toThrow(/跨包/);
+  }finally{game.dispose();}
+});

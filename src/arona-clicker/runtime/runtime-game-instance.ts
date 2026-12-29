@@ -159,6 +159,7 @@ export class GameInstance {
     registry: () => this.registry, state: () => this._state,
     observedMapIds: () => this.initService.getObservedAreaMapIds(),
     temporaryInformation:()=>this.affectorEngine.getActiveInformationCapabilitySources(),
+    providedFunctions:(mapId,nodeId)=>this.affectorEngine.getActiveProvidedFunctions({kind:'mapNode',mapId,nodeId}),
     conditions: () => this.conditionSystem, travelStatus: areaId => this.getAreaTravelStatus(areaId),
     travelQuery: () => this.initService.createAreaTravelQuery(),
     connections: () => this.getAreaTravelGraph(),

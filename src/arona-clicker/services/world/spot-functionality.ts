@@ -6,7 +6,7 @@ import { Registry } from '../../../data-services/registry/registry';
 import { ConditionSystem } from '../../../engine/expression/condition-system';
 
 export interface SourcedSpotFunctionality {
-  readonly source: { kind: 'spot' | 'enhancement'; id: string };
+  readonly source: { kind: 'spot' | 'enhancement' | 'affector'; id: string };
   readonly definition: SpotFunctionalityView;
   readonly identity:FunctionalityIdentity;
 }
@@ -16,6 +16,7 @@ export class SpotFunctionalitySystem {
     private readonly registry: Registry,
     private readonly conditionSystem?: ConditionSystem,
     private readonly enhTargetTags?: (enhId: string) => TagPath[],
+    private readonly provided?: (id:string)=>readonly import('../../../engine/contracts/provided-functionality').ActiveProvidedFunctionality[],
   ) {}
   collectDefinitionsOf(spot: SpotFunctionalitySubject, state: FunctionalityState):SourcedSpotFunctionality[]{
     const out:SourcedSpotFunctionality[]=ownFunctionalities({kind:'spot',id:spot.id},spot.functionalities).map(row=>({...row,source:{kind:'spot',id:spot.id}}));
@@ -27,6 +28,7 @@ export class SpotFunctionalitySystem {
       if (tags.length > 0 && !tags.some(query => effective.some(declared => matchesTag(declared, query)))) continue;
       for (const definition of enh.addsFunctionalities) out.push({source:{kind:'enhancement',id:enhId},definition,identity:{host:{kind:'spot',id:spot.id},source:{kind:'enhancement',id:enhId},localId:definition.id}});
     }
+    for(const row of this.provided?.(spot.id)??[])if(row.host.kind==='spot'&&row.identity.source.kind==='affector')out.push({definition:row.definition as SpotFunctionalityView,identity:row.identity,source:{kind:'affector',id:row.identity.source.id}});
     return out;
   }
   sourcedDefinitionsOf(spot: SpotFunctionalitySubject, state: FunctionalityState): SourcedSpotFunctionality[] {
