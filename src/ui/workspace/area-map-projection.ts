@@ -1,0 +1,88 @@
+import type { AreaMapDef, AreaMapNodeAction } from '../../data-services/contracts/area-map';
+import type { PicDef } from '../../data-services/contracts/pic';
+import { projectRecord } from '../../data-services/datapack/project-source';
+import type { CanvasNode, CanvasResources } from '../components/map/area-map-workspace';
+import type { AuthorDeclarationView } from './author-view-contracts';
+import { entityRows, type EntityRow } from './entity-document';
+import type { EntitySources } from './entity-sources';
+import { readPictureUrl } from './pic-preview';
+
+type Table = 'areas'|'areaMaps'|'pics';
+type Reference = {label:string; picture?:PicDef; url?:string};
+type Lookup = (table:Table,id:string)=>Promise<Reference|undefined>;
+
+export function authorMapLookup(ctrl:EntitySources, row:EntityRow, declaration?:AuthorDeclarationView):Lookup {
+  const mode = declaration?.mode ?? 'current';
+  const rows = new Map<string,EntityRow|null>();
+  if (mode === 'current') {
+    for (const item of entityRows(ctrl,['areas','areaMaps','pics'])) {
+      const key = item.table+':'+item.key;
+      rows.set(key,rows.has(key)?null:item);
+    }
+  }
+  return async (table,id) => {
+    let item = rows.get(table+':'+id);
+    let source;
+    if (mode !== 'current' && declaration) {
+      const session = ctrl.runtime?.getAuthorContentSession?.();
+      const result = await session?.probe({...declaration.key,type:table,id},mode);
+      if (result?.kind !== 'ready' || result.source.recordId !== row.record ||
+          result.source.recordEpoch !== declaration.source?.recordEpoch) return;
+      const value = projectRecord(result.value);
+      if (!value) return;
+      source = result.source;
+      item = {record:row.record,table,key:id,source:source.label,value,label:String(value.name??value.label??id)};
+    }
+    if (!item) return;
+    if (table !== 'pics') return {label:item.label};
+    return {label:item.label,picture:item.value as unknown as PicDef,url:await readPictureUrl(ctrl,item,mode,source)};
+  };
+}
+
+export async function projectAuthorMap(map:AreaMapDef, lookup:Lookup) {
+  const refs = new Map<string,Promise<Reference|undefined>>();
+  function read(table:Table,id:string) {
+    const key = table+':'+id;
+    if (!refs.has(key)) refs.set(key,lookup(table,id).catch(()=>undefined));
+    return refs.get(key)!;
+  }
+  const pictures = new Map<string,Reference>();
+  const nodes:CanvasNode[] = [];
+  const relations = await Promise.all(map.nodes.map(async node=>{
+    const action:AreaMapNodeAction = node.action ?? {kind:'inspect'};
+    const target = action.kind==='openMap' ? {table:'areaMaps' as const,id:action.mapId}
+      : action.kind==='attemptAreaTravel' ? {table:'areas' as const,id:action.areaId} : undefined;
+    const icon = node.appearance?.iconPicId;
+    const [ref,pic] = await Promise.all([target && read(target.table,target.id),icon ? read('pics',icon) : undefined]);
+    const issues:string[] = [];
+    if (target && !ref) issues.push('目标不可用：'+target.id);
+    if (icon && !pic?.url) issues.push('图片不可用：'+icon);
+    if (icon && pic?.url) pictures.set(icon,pic);
+    const drawable = Number.isFinite(node.position?.x) && Number.isFinite(node.position?.y);
+    if (!drawable) issues.push('无效坐标');
+    return {node,action,drawable,issues,related:[] as string[],name:node.name??ref?.label??target?.id??node.id,
+      target:target && {...target,label:ref?.label??target.id,available:!!ref}};
+  }));
+  const index = new Map(relations.map(row=>[row.node.id,row]));
+  for (const {node,name,drawable} of relations) if (drawable) {
+    nodes.push({id:node.id,name,description:node.description,position:node.position,ready:true,
+      appearance:{...node.appearance,kind:node.appearance?.kind??'point'}});
+  }
+  const issues = relations.flatMap(row=>row.issues.map(message=>row.node.id+' · '+message));
+  const edges = [];
+  for (const {fromNodeId,toNodeId} of map.edges) {
+    const a=index.get(fromNodeId), b=index.get(toNodeId);
+    if (!a || !b) {
+      issues.push('断边：'+fromNodeId+' — '+toNodeId);
+      continue;
+    }
+    a.related.push(toNodeId);
+    b.related.push(fromNodeId);
+    if (a.drawable && b.drawable) edges.push({fromNodeId,toNodeId});
+  }
+  const pics:CanvasResources['pics'] = {
+    defOf:id=>pictures.get(id)?.picture,
+    urlOf:id=>id ? pictures.get(id)?.url : undefined,
+  };
+  return {map,view:{name:map.name,nodes,edges},relations,index,issues,pics};
+}

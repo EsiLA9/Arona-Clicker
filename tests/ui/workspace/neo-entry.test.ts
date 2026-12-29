@@ -278,3 +278,25 @@ it('uses the same reviewed identity dialog for Entry and Story, keeping invalid 
   click('.story-id-dialog .modal-foot .modal-close');
   expect(game.workingCopies.get(record)!.revision).toBe(initial);
 }),30_000);
+
+it('opens the office in NEO without gameplay chrome or document writes',async()=>fixture(async({game,ui,root,record,refresh})=>{
+  const revision=game.workingCopies.get(record)!.revision;
+  await vi.waitFor(()=>{expect(ui.editor.openAuthorDeclaration(record,'areaMaps','base:area-map:schale_office')).toBe(true);refresh();},{timeout:5000});
+  const viewport=()=>root.querySelector<SVGSVGElement>('.neo-area-map [data-area-map-viewport]');
+  await vi.waitFor(()=>{refresh();expect(viewport()).toBeTruthy();},{timeout:5000});
+  const svg=viewport()!;
+  expect(svg.querySelectorAll('[data-area-map-node]').length).toBeGreaterThanOrEqual(4);
+  expect(svg.querySelector('[data-area-map-edge]')).toBeTruthy();
+  expect(root.querySelector('.neo-area-map :is(.area-map-toolbar,[data-entity-field],[data-area-map-action])')).toBeNull();
+  const node=svg.querySelector('[data-area-map-node]')!;
+  node.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+  expect(node.getAttribute('aria-pressed')).toBe('true');
+  const transform=()=>svg.querySelector('[data-area-map-world]')!.getAttribute('transform');
+  const before=transform();
+  Object.defineProperty(svg,'getScreenCTM',{value:()=>null,configurable:true});
+  svg.dispatchEvent(new WheelEvent('wheel',{deltaY:100,bubbles:true,cancelable:true}));
+  expect(transform()).not.toBe(before);
+  refresh();
+  expect(viewport()).toBe(svg);
+  expect(game.workingCopies.get(record)!.revision).toBe(revision);
+}));

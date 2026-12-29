@@ -8,7 +8,7 @@ import {matchedBuiltinSvg,svgPictureMask} from '../shared/selected-picture';
 
 
 import type { AreaMapNodeView } from '../../../arona-clicker/contracts/world/area-map-query';
-import type { AreaMapSession } from '../../workspace/area-map-session';
+import type { AreaMapCamera, AreaMapSession } from '../../workspace/area-map-session';
 
 
 
@@ -35,7 +35,27 @@ function outerRadius({size=32,ring}:AreaMapNodeView['appearance']):number{
   return size/2+(ring?.style==='none'?0:(ring?.gap??10)+(ring?.width??1.5));
 }
 
-export function renderAreaMapNode(ctx: UIContext, session: AreaMapSession, node: AreaMapNodeView): string {
+export type CanvasNode = Pick<AreaMapNodeView,'id'|'name'|'description'|'position'|'appearance'|'ready'|'current'|'reason'>;
+export type CanvasResources = Pick<UIContext,'escapeHtml'> & {
+  pics: Pick<UIContext['game']['pics'],'urlOf'|'defOf'>;
+};
+export type MapCanvas = Pick<AreaMapSession,'currentMapId'|'selectedNodeId'|'revision'|'sessionId'> & {
+  view: { name:string; nodes:readonly CanvasNode[]; edges:AreaMapSession['view']['edges'] };
+};
+
+export function renderAreaMapCanvas(ctx: CanvasResources, session: MapCanvas, camera: AreaMapCamera): string {
+  const esc = ctx.escapeHtml;
+  return `<svg class="area-map-viewport" data-area-map-viewport data-area-map-session="${esc(session.sessionId)}" viewBox="0 0 1000 700" aria-label="${esc(session.view.name)}">
+      <defs><marker id="area-map-arrow-${esc(session.sessionId)}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z" fill="var(--muted-on-panel)" /></marker></defs>
+      <g data-area-map-world transform="translate(${camera.x} ${camera.y}) scale(${camera.scale})">
+        <g data-area-map-edges>${renderAreaMapEdges(session)}</g>
+        <g data-area-map-nodes>${session.view.nodes.map(node => renderAreaMapNode(ctx, session, node)).join('')}</g>
+      </g>
+      <text data-area-map-empty x="500" y="350" text-anchor="middle" ${session.view.nodes.length ? 'hidden' : ''}>这张地图暂无可见节点</text>
+    </svg>`;
+}
+
+export function renderAreaMapNode(ctx: CanvasResources, session: MapCanvas, node: CanvasNode): string {
   const esc = ctx.escapeHtml;
   const {kind,symbol=kind==='portal'?'gate':kind==='landmark'?'pin':'circle',size=32,ring,shadow}=node.appearance;
   const radius=size/2, width=ring?.width??1.5;
@@ -49,10 +69,10 @@ export function renderAreaMapNode(ctx: UIContext, session: AreaMapSession, node:
     `<path class="area-map-node__point" data-pic-id="${esc(ref)}" data-pic-theme="" transform="scale(${size/24}) translate(-12 -12)" d="${areaMapGlyphs[key]}" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round" />`;
   const fallback=symbol==='circle'?`<circle class="area-map-node__point" r="${radius}" />`:pathArt(symbol,fallbackPicture!.id);
   const preferred=node.appearance.iconPicId;
-  const preferredUrl=preferred?ctx.game.pics.urlOf(preferred):undefined;
+  const preferredUrl=preferred?ctx.pics.urlOf(preferred):undefined;
   const pictureId=safePictureUrl(preferredUrl)?preferred:fallbackPicture?.id;
-  const picture=pictureId?ctx.game.pics.defOf(pictureId):undefined;
-  const icon=pictureId?ctx.game.pics.urlOf(pictureId):undefined;
+  const picture=pictureId?ctx.pics.defOf(pictureId):undefined;
+  const icon=pictureId?ctx.pics.urlOf(pictureId):undefined;
   const trusted=matchedBuiltinSvg(picture,icon);
   const selectedSymbol=(Object.keys(areaMapPictures) as (keyof typeof areaMapPictures)[]).find(key=>areaMapPictures[key]===trusted);
   const box=`x="${-radius}" y="${-radius}" width="${size}" height="${size}"`;
@@ -75,7 +95,7 @@ export function renderAreaMapNode(ctx: UIContext, session: AreaMapSession, node:
   </g>`;
 }
 
-export function renderAreaMapEdges(session: AreaMapSession): string {
+export function renderAreaMapEdges(session: MapCanvas): string {
   const nodes = new Map(session.view.nodes.map(node => [node.id, node]));
   return session.view.edges.map(edge => {
     const from = nodes.get(edge.fromNodeId)!, to = nodes.get(edge.toNodeId)!;
@@ -83,7 +103,7 @@ export function renderAreaMapEdges(session: AreaMapSession): string {
     const length = Math.hypot(dx, dy) || 1;
     const start=outerRadius(from.appearance)+4,end=outerRadius(to.appearance)+4;
     if(start+end>=length)return '';
-    return `<line data-area-map-edge="${edge.fromNodeId}:${edge.toNodeId}" x1="${from.position.x + dx / length * start}" y1="${from.position.y + dy / length * start}" x2="${to.position.x - dx / length * end}" y2="${to.position.y - dy / length * end}" ${edge.directed ? `marker-end="url(#area-map-arrow-${session.sessionId})"` : ''} />`;
+    return `<line data-area-map-edge="${encodeURIComponent(edge.fromNodeId)}:${encodeURIComponent(edge.toNodeId)}" x1="${from.position.x + dx / length * start}" y1="${from.position.y + dy / length * start}" x2="${to.position.x - dx / length * end}" y2="${to.position.y - dy / length * end}" ${edge.directed ? `marker-end="url(#area-map-arrow-${session.sessionId})"` : ''} />`;
   }).join('');
 }
 
@@ -115,15 +135,7 @@ export function renderAreaMapSurface(ctx: UIContext, session: AreaMapSession): {
     <button type="button" data-area-map-action="reset">重置视角</button>
     <button type="button" data-area-map-action="close" data-next-wave-navigation>关闭地图</button>
   </nav>`;
-  const center = toolbar
-    + `<svg class="area-map-viewport" data-area-map-viewport data-area-map-session="${esc(session.sessionId)}" viewBox="0 0 1000 700" aria-label="${esc(session.view.name)}">
-      <defs><marker id="area-map-arrow-${esc(session.sessionId)}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z" fill="var(--muted-on-panel)" /></marker></defs>
-      <g data-area-map-world transform="translate(${camera.x} ${camera.y}) scale(${camera.scale})">
-        <g data-area-map-edges>${renderAreaMapEdges(session)}</g>
-        <g data-area-map-nodes>${session.view.nodes.map(node => renderAreaMapNode(ctx, session, node)).join('')}</g>
-      </g>
-      <text data-area-map-empty x="500" y="350" text-anchor="middle" ${session.view.nodes.length ? 'hidden' : ''}>这张地图暂无可见节点</text>
-    </svg>`;
+  const center = toolbar + renderAreaMapCanvas({escapeHtml:ctx.escapeHtml,pics:ctx.game.pics}, session, camera);
   const detail = `<section data-area-map-detail>${renderAreaMapDetail(ctx, session)}</section>`;
   const right = renderOverlayViewport('area-map-detail','data-area-map-detail-scroll data-scroll-owner="content-region"',detail);
   const actions = `<div class="area-map-actions" data-area-map-actions>

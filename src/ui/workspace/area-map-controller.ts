@@ -2,7 +2,7 @@ import type { AreaMapSession } from './area-map-session';
 import { createAreaMapSession, fitAreaMap, openAreaMap, previousAreaMap, reconcileAreaMap } from './area-map-session';
 import { createWorkspaceNavigation, normalizeWorkspaceRoute } from './workspace-router';
 import { applyAreaMapCamera } from './area-map-dom';
-import { bindAreaMapCamera } from './area-map-camera';
+import { areaMapHit, bindAreaMapCamera } from './area-map-camera';
 import { areaMapReason } from '../components/map/area-map-workspace';
 
 import type { AreaMapQueryPort } from '../../arona-clicker/contracts/world/area-map-query';
@@ -223,7 +223,7 @@ export class AreaMapController {
     };
   }
   private bindViewport(): void {
-    const svg = this.ctrl.root.querySelector<SVGSVGElement>('[data-area-map-viewport]');
+    const svg = this.ctrl.root.querySelector<SVGSVGElement>('[data-workspace-frame="area-map"] [data-area-map-viewport]');
     if (!svg || !this.session || svg === this.viewport) return;
     this.releaseCamera?.(); this.viewport = svg;
     this.releaseCamera = bindAreaMapCamera(svg, this.session, () => { this.suppressUntil = Date.now() + 150; });
@@ -263,7 +263,7 @@ export class AreaMapController {
     }
     const mapSwitch = target.closest<HTMLElement>('[data-area-map-switch]');
     if (mapSwitch) { event.preventDefault(); event.stopImmediatePropagation(); this.switchCollected(Number(mapSwitch.dataset.areaMapSwitch)); return; }
-    const node = target.closest<SVGElement>('[data-area-map-node]');
+    const node = areaMapHit(target,this.viewport);
     const action = target.closest<HTMLElement>('[data-area-map-action]');
     const rail = target.closest<HTMLElement>('[data-area]');
     if (!node && !action && !(rail && this.session)) return;
@@ -287,7 +287,7 @@ export class AreaMapController {
   }
   private keydown = (event: KeyboardEvent): void => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
-    const node = event.target instanceof Element ? event.target.closest<SVGElement>('[data-area-map-node]') : null;
+    const node = areaMapHit(event.target,this.viewport);
     if (node) { event.preventDefault(); this.select(node); }
   };
 

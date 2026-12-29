@@ -1,3 +1,4 @@
+import { neoAreaMapColumn } from './neo-area-map';
 import { groupPaletteForDisplay } from '../../engine/theme-next/palette-document';
 import { renderAuthorSemanticReference } from './author-semantic-reference';
 import { contentIdForDeclaration } from '../../data-services/authoring/content-id';
@@ -243,7 +244,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
   };
   const readOnlyPreview = new WeakMap<EntityDraft, { readonly value: object; readonly field: string }>();
   return { id:'entity-document', documentOnly:true, name:'实体', icon:editorToolIcon('edit'),
-    supportsNeo:state=>['pics','enhancements','items','colorEquipments'].includes((state.tool as EntityDraft).identity.table),
+    supportsNeo:state=>['areaMaps','pics','enhancements','items','colorEquipments'].includes((state.tool as EntityDraft).identity.table),
     locate(instance) {
       const { record, table, key } = (instance.state as {tool: EntityDraft}).tool.identity;
       const type = entityRoute(table)?.section;
@@ -345,6 +346,9 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           bind(_root, signal) { observe(signal); } })],
         canDuplicate: false, status: '声明不可用',
       };
+      if (editorLayout.state.neo && row.table === 'areaMaps') {
+        return {columns:[neoAreaMapColumn(ctx,ctrl,row,declaration,observe)],canDuplicate:true,status:row.source};
+      }
       const available = () => !query.isPackInteractionBlocked?.() && !!resolveEntityDocument(ctrl, identity);
       const writable = () => !readOnly && (fileView?.canWrite() ?? true) && !query.isPackInteractionBlocked?.()
         && !!resolveEntityDocument(ctrl, identity)?.path && query.getPackRecord?.(identity.record)?.editingMode === 'editing';

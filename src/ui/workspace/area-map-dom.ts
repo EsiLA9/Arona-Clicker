@@ -1,7 +1,7 @@
 import type { UIContext } from '../runtime/context';
 
 import type { AreaMapSession } from './area-map-session';
-import { renderAreaMapCollection, renderAreaMapEdges, renderAreaMapNode, renderAreaMapSurface, areaMapTravelLabel } from '../components/map/area-map-workspace';
+import { type CanvasResources, type MapCanvas, renderAreaMapCollection, renderAreaMapEdges, renderAreaMapNode, renderAreaMapSurface, areaMapTravelLabel } from '../components/map/area-map-workspace';
 
 interface Overlays {
   dismissBeforeRootMutation(scope: ParentNode): void;
@@ -14,7 +14,7 @@ function attributes(current: Element, next: Element): void {
 }
 
 /** Patches only a node's simple SVG children; the interactive g remains the same anchor. */
-function patchNode(current: Element, next: Element, overlays: Overlays): void {
+function patchNode(current: Element, next: Element, overlays: Pick<Overlays,"dismissBeforeRootMutation">): void {
   attributes(current, next);
   const children = [...current.children];
   const retained = new Set<Element>();
@@ -75,41 +75,8 @@ function reconcileAreaMapCollection(toolbar: HTMLElement, ctx: UIContext): void 
   empty.textContent = desired.querySelector('small')?.textContent ?? '暂无已收录地图';
 }
 
-export function applyAreaMapCamera(root: ParentNode, session: AreaMapSession): void {
-  const camera = session.viewports.get(session.currentMapId)!;
-  root.querySelector('[data-area-map-world]')?.setAttribute('transform', `translate(${camera.x} ${camera.y}) scale(${camera.scale})`);
-}
-
-/** Returns false only when the workspace identity is absent; subregion loss is repaired locally. */
-export function reconcileAreaMapDOM(root: HTMLElement, ctx: UIContext, session: AreaMapSession, overlays: Overlays, canTravel: boolean, next:{detail(ctx:UIContext,session:AreaMapSession):string;patchDetail(current:HTMLElement,desired:HTMLElement):void}): boolean {
-  const frame = root.matches('[data-workspace-frame="area-map"]')?root:root.querySelector<HTMLElement>('[data-workspace-frame="area-map"]');
-  if (!frame) return false;
-  const required = [
-    ['[data-area-map-viewport]', 'center'], ['[data-area-map-detail-scroll]', 'right'],
-    ['[data-area-map-actions]', 'right'], ['.area-map-toolbar', 'center'],
-  ];
-  let recovery: HTMLTemplateElement | undefined;
-  for (const [selector, column] of required) if (!frame.querySelector(selector)) {
-    recovery ??= document.createElement('template');
-    if (!recovery.innerHTML) {const map=renderAreaMapSurface(ctx,session);recovery.innerHTML=map.center+map.right+map.actions;}
-    const desired = recovery.content.querySelector(selector);
-    if (!desired) return false;
-    {
-      const body=frame.querySelector('[data-next-area-map-'+column+']');
-      if(!body)return false;
-      if(selector==='.area-map-toolbar')body.prepend(desired.cloneNode(true));
-      else if(selector==='[data-area-map-detail-scroll]'){
-        // Restore the entire floating-scroll region, not an orphaned viewport.
-        const region=desired.closest('[data-overlay-scrollbar]')??desired;
-        body.querySelector(':scope > [data-overlay-scrollbar]')?.remove();
-        body.insertBefore(region.cloneNode(true),body.querySelector('[data-area-map-actions]'));
-      }
-      else body.append(desired.cloneNode(true));
-    }
-  }
-  const viewport = frame.querySelector<SVGSVGElement>('[data-area-map-viewport]')!;
-  if (viewport.dataset.areaMapSession !== session.sessionId) return false;
-  reconcileAreaMapCollection(frame.querySelector<HTMLElement>('.area-map-toolbar')!, ctx);
+export function reconcileAreaMapCanvas(viewport:SVGSVGElement, ctx:CanvasResources, session:MapCanvas,
+  overlays:Pick<Overlays,'dismissBeforeRootMutation'> = {dismissBeforeRootMutation() {}}):void {
   viewport.setAttribute('aria-label', session.view.name);
   let world = viewport.querySelector('[data-area-map-world]');
   if (!world) {
@@ -144,6 +111,44 @@ export function reconcileAreaMapDOM(root: HTMLElement, ctx: UIContext, session: 
   let empty = viewport.querySelector('[data-area-map-empty]');
   if (!empty) { empty = svgFragment('<text data-area-map-empty x="500" y="350" text-anchor="middle">这张地图暂无可见节点</text>').firstElementChild!; viewport.append(empty); }
   empty.toggleAttribute('hidden', session.view.nodes.length > 0);
+}
+
+export function applyAreaMapCamera(root: ParentNode, session: Pick<AreaMapSession,'currentMapId'|'viewports'>): void {
+  const camera = session.viewports.get(session.currentMapId)!;
+  root.querySelector('[data-area-map-world]')?.setAttribute('transform', `translate(${camera.x} ${camera.y}) scale(${camera.scale})`);
+}
+
+/** Returns false only when the workspace identity is absent; subregion loss is repaired locally. */
+export function reconcileAreaMapDOM(root: HTMLElement, ctx: UIContext, session: AreaMapSession, overlays: Overlays, canTravel: boolean, next:{detail(ctx:UIContext,session:AreaMapSession):string;patchDetail(current:HTMLElement,desired:HTMLElement):void}): boolean {
+  const frame = root.matches('[data-workspace-frame="area-map"]')?root:root.querySelector<HTMLElement>('[data-workspace-frame="area-map"]');
+  if (!frame) return false;
+  const required = [
+    ['[data-area-map-viewport]', 'center'], ['[data-area-map-detail-scroll]', 'right'],
+    ['[data-area-map-actions]', 'right'], ['.area-map-toolbar', 'center'],
+  ];
+  let recovery: HTMLTemplateElement | undefined;
+  for (const [selector, column] of required) if (!frame.querySelector(selector)) {
+    recovery ??= document.createElement('template');
+    if (!recovery.innerHTML) {const map=renderAreaMapSurface(ctx,session);recovery.innerHTML=map.center+map.right+map.actions;}
+    const desired = recovery.content.querySelector(selector);
+    if (!desired) return false;
+    {
+      const body=frame.querySelector('[data-next-area-map-'+column+']');
+      if(!body)return false;
+      if(selector==='.area-map-toolbar')body.prepend(desired.cloneNode(true));
+      else if(selector==='[data-area-map-detail-scroll]'){
+        // Restore the entire floating-scroll region, not an orphaned viewport.
+        const region=desired.closest('[data-overlay-scrollbar]')??desired;
+        body.querySelector(':scope > [data-overlay-scrollbar]')?.remove();
+        body.insertBefore(region.cloneNode(true),body.querySelector('[data-area-map-actions]'));
+      }
+      else body.append(desired.cloneNode(true));
+    }
+  }
+  const viewport = frame.querySelector<SVGSVGElement>('[data-area-map-viewport]')!;
+  if (viewport.dataset.areaMapSession !== session.sessionId) return false;
+  reconcileAreaMapCollection(frame.querySelector<HTMLElement>('.area-map-toolbar')!, ctx);
+  reconcileAreaMapCanvas(viewport,{escapeHtml:ctx.escapeHtml,pics:ctx.game.pics},session,overlays);
   const detail = frame.querySelector<HTMLElement>('[data-area-map-detail]');
   if (!detail) {
     const scroll = frame.querySelector('[data-area-map-detail-scroll]')!;

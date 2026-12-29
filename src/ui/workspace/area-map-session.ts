@@ -17,7 +17,7 @@ export interface AreaMapSession {
   feedback: { mapId: string; nodeId: string | null; text: string } | null;
 }
 
-export function fitAreaMap(view: AreaMapView): AreaMapCamera {
+export function fitAreaMap(view: {nodes:readonly {position:{x:number;y:number}}[]}): AreaMapCamera {
   if (!view.nodes.length) return { scale: 1, x: 500, y: 350 };
   const xs = view.nodes.map(n => n.position.x), ys = view.nodes.map(n => n.position.y);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);

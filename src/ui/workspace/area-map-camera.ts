@@ -1,6 +1,11 @@
 import type { AreaMapCamera, AreaMapSession } from './area-map-session';
 import { applyAreaMapCamera } from './area-map-dom';
 
+export function areaMapHit(target:EventTarget|null, viewport:SVGSVGElement|undefined|null) {
+  if (!viewport || !(target instanceof Element) || !viewport.contains(target)) return null;
+  return target.closest<SVGElement>('[data-area-map-node]');
+}
+
 /** Zoom about a point expressed in the viewport viewBox coordinate system. */
 export function zoomAreaMap(camera: AreaMapCamera, x: number, y: number, factor: number): AreaMapCamera {
   const scale = Math.max(0.2, Math.min(3, camera.scale * factor));
@@ -20,7 +25,7 @@ function point(svg: SVGSVGElement, clientX: number, clientY: number): { x: numbe
 }
 
 /** Attaches only to the stable viewport and releases listeners/capture on close or replacement. */
-export function bindAreaMapCamera(svg: SVGSVGElement, session: AreaMapSession, suppressClick: () => void): () => void {
+export function bindAreaMapCamera(svg: SVGSVGElement, session: Pick<AreaMapSession,'currentMapId'|'viewports'|'submitting'>, suppressClick: () => void): () => void {
   let drag: { id: number; mapId: string; clientX: number; clientY: number; x: number; y: number; camera: AreaMapCamera; moved: boolean } | null = null;
   const down = (event: PointerEvent) => {
     if (event.button !== 0 || session.submitting) return;

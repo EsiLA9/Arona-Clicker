@@ -45,9 +45,9 @@ it('catalog fallback and registered trusted art share the same geometry, while a
 });
 it('semantic map symbol and a selected Pic share the original graph path and stateful CSS, without replacing interactive geometry',()=>{
   const ctx=defs([pic(areaMapPictures.flag)]);
-  const fallback=parse('<svg>'+renderAreaMapNode(ctx,session,node())+'</svg>');
+  const fallback=parse('<svg>'+renderAreaMapNode({escapeHtml:ctx.escapeHtml,pics:ctx.game.pics},session,node())+'</svg>');
   expect(fallback.querySelector('path.area-map-node__point')?.getAttribute('data-pic-id')).toBe(areaMapPictures.home.id);
-  const selected=parse('<svg>'+renderAreaMapNode(ctx,session,node(areaMapPictures.flag.id))+'</svg>');
+  const selected=parse('<svg>'+renderAreaMapNode({escapeHtml:ctx.escapeHtml,pics:ctx.game.pics},session,node(areaMapPictures.flag.id))+'</svg>');
   const path=selected.querySelector('path.area-map-node__point')!;
   expect(path.getAttribute('data-pic-id')).toBe(areaMapPictures.flag.id);
   expect(path.getAttribute('d')).toBe(areaMapGlyphs.flag);
@@ -60,7 +60,7 @@ it('semantic map symbol and a selected Pic share the original graph path and sta
 it('replacing a map symbol Pic changes the default material without changing node identity or hit area',()=>{
   const replacement='data:image/png;base64,cGljdHVyZQ==';
   const ctx=defs([{...pic(areaMapPictures.home),src:replacement,tintable:false}]);
-  const view=parse('<svg>'+renderAreaMapNode(ctx,session,node())+'</svg>');
+  const view=parse('<svg>'+renderAreaMapNode({escapeHtml:ctx.escapeHtml,pics:ctx.game.pics},session,node())+'</svg>');
   expect(view.querySelector('image')?.getAttribute('href')).toBe(replacement);
   expect(view.querySelector('image')?.getAttribute('data-pic-id')).toBe(areaMapPictures.home.id);
   expect(view.querySelector('path.area-map-node__point')?.getAttribute('d')).toBe(areaMapGlyphs.home);
@@ -71,7 +71,7 @@ it('replacing a map symbol Pic changes the default material without changing nod
 it('allows a fixed stock image to opt into single-ink rendering in an inline map, without inserting its document',()=>{
   const source=pic(contactHero);
   const ctx=defs([{...source,tintable:true}]);
-  const map=parse('<svg>'+renderAreaMapNode(ctx,session,node(source.id))+'</svg>');
+  const map=parse('<svg>'+renderAreaMapNode({escapeHtml:ctx.escapeHtml,pics:ctx.game.pics},session,node(source.id))+'</svg>');
   expect(map.querySelector('rect[data-pic-theme]')?.getAttribute('data-pic-id')).toBe(source.id);
   expect(map.querySelector('[data-area-map-node]')).not.toBeNull();
 });
