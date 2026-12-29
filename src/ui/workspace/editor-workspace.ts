@@ -19,6 +19,7 @@ const viewPreferenceKey = 'acprogram.editor-view-preferences.v1';
 // Only presentation choices are eligible. Entity enums, history, and selected
 // objects remain owned by the declaration or individual browse instance.
 const viewChoices = {
+  'areaMaps.right.inspector': ['overview','relations'],
   'pic.center.background': ['checker','light','dark'],
   'story.left.view': ['directory','cast'],
   'story.right.inspector': ['overview','relations','flags'],

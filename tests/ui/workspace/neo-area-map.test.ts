@@ -122,3 +122,83 @@ it('counts original declarations, keeps action defaults and disables missing ref
   expect(empty.relations).toContain('尚未声明节点');
   expect(empty.overview).toContain('<dd>0</dd>');
 });
+
+it('keeps selection and camera per instance, prunes deleted IDs and only shares manual tab choices',async()=>{
+  const {createMapView,neoAreaMapColumns}=await import('../../../src/ui/workspace/neo-area-map');
+  const {editorLayout}=await import('../../../src/ui/workspace/editor-workspace');
+  const key='areaMaps.right.inspector';
+  const original=editorLayout.viewChoice(key);
+  const ctrl={packs:{},index:()=>undefined} as unknown as EntityWorkbenchActions;
+  const ctx={escapeHtml,next:true,hoverTextColorModeForHost:()=> 'auto'} as unknown as import('../../../src/ui/runtime/context').UIContext;
+  const mount=async(memory:ReturnType<typeof createMapView>,id:string,empty=false)=>{
+    const row={record:'r',key:id,label:id,source:'source',table:'areaMaps' as const,
+      value:{id,name:id,nodes:empty?[]:[{id:'shared',name:'Shared',position:{x:0,y:0}}],edges:[]}};
+    const columns=neoAreaMapColumns(ctx,ctrl,row,undefined,()=>{},memory);
+    const root=document.createElement('div');
+    const lifetime=new AbortController();
+    const bindings=columns.map(column=>{
+      const section=root.appendChild(document.createElement('section'));
+      section.innerHTML=(column.header??'')+column.content;
+      return column.bind!(section,lifetime.signal);
+    });
+    await vi.waitFor(()=>expect(root.querySelector('[data-area-map-viewport]')).toBeTruthy());
+    const svg=root.querySelector<SVGSVGElement>('[data-area-map-viewport]')!;
+    Object.defineProperty(svg,'getScreenCTM',{value:()=>null});
+    const click=(selector:string)=>root.querySelector(selector)!.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+    const tab=(page:string)=>click('[data-column-action="map-inspector:'+page+'"]');
+    const dispose=()=>{
+      lifetime.abort();
+      for(const binding of bindings)if(typeof binding==='object')binding.dispose();
+    };
+    return {root,svg,click,tab,dispose};
+  };
+  try{
+    editorLayout.setViewChoice(key,'overview');
+    const first=createMapView();
+    const a=await mount(first,'a');
+    a.tab('relations');
+    expect(createMapView().page).toBe('relations');
+    a.tab('overview');
+    a.click('[data-area-map-node]');
+    expect(first.page).toBe('relations');
+    expect(a.root.querySelector('details')?.open).toBe(true);
+    expect(a.root.querySelector('[data-map-select]')?.getAttribute('aria-pressed')).toBe('true');
+    a.svg.dispatchEvent(new WheelEvent('wheel',{deltaY:100}));
+    const transform=a.svg.querySelector('[data-area-map-world]')!.getAttribute('transform');
+    a.tab('overview');
+    a.tab('relations');
+    expect(a.root.querySelector('[data-area-map-viewport]')).toBe(a.svg);
+    expect(a.svg.querySelector('[data-area-map-world]')!.getAttribute('transform')).toBe(transform);
+    a.tab('overview');
+    a.click('[data-area-map-node]');
+    a.dispose();
+    const second=createMapView();
+    expect(second.page).toBe('overview');
+    const b=await mount(second,'b');
+    expect(b.root.querySelector('[data-area-map-node]')?.getAttribute('aria-pressed')).toBe('false');
+    expect(b.root.querySelector('details')?.open).toBe(false);
+    b.dispose();
+    const back=await mount(first,'a');
+    expect(back.svg.querySelector('[data-area-map-world]')!.getAttribute('transform')).toBe(transform);
+    expect(back.root.querySelector('details')?.open).toBe(true);
+    expect(back.root.querySelector('[data-area-map-node]')?.getAttribute('aria-pressed')).toBe('true');
+    back.click('[data-area-map-viewport]');
+    expect(first.selected).toBeNull();
+    back.click('[data-area-map-node]');
+    back.dispose();
+    const changed=await mount(first,'a',true);
+    expect(first.selected).toBeNull();
+    expect(first.expanded.size).toBe(0);
+    changed.dispose();
+  }finally{editorLayout.setViewChoice(key,original);}
+});
+
+it('only moves an offscreen point and keeps the current zoom',async()=>{
+  const {revealAreaMapPoint}=await import('../../../src/ui/workspace/area-map-camera');
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  Object.defineProperty(svg,'getScreenCTM',{value:()=>null});
+  svg.getBoundingClientRect=()=>new DOMRect(10,20,500,350);
+  const camera={x:200,y:300,scale:2};
+  expect(revealAreaMapPoint(svg,camera,{x:40,y:30})).toBe(camera);
+  expect(revealAreaMapPoint(svg,camera,{x:600,y:30})).toEqual({x:-700,y:290,scale:2});
+});

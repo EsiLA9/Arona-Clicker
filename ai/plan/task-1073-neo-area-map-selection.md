@@ -1,6 +1,6 @@
 # Task 1073 · 联动地图选中、节点定位与实例视图记忆
 
-状态：待处理
+状态：待验收
 
 [[ai/initiatives/neo-area-map/README|NEO AreaMap 首期裁定]]
 
@@ -30,10 +30,14 @@ src/ui/workspace/editor-workspace.ts 已管理 acprogram.editor-view-preferences
 
 ## 7. 工作项
 
-- [ ] 接通双向定位
-- [ ] 分离全局偏好与实例恢复
-- [ ] 验证 DOM 存续、拖动及多实例
+- [x] 接通双向定位
+- [x] 分离全局偏好与实例恢复
+- [x] 验证 DOM 存续、拖动及多实例
 
 ## 8. 施工记录
 
-待施工。
+2026-12-29，基线 54ecacb1。手动切页使用 areaMaps.right.inspector 偏好。按实体草稿实例保留镜头、选中、展开和分页面滚动位置，切换版本后清理失效局部 ID。选择仅更新相关节点和行，目标在视野外才平移。
+
+浏览器实测夏莱办公室，点击天台自动展开，进入目标区域并返回，倍率 1.00958、平移 (253.29, 241.37)、关系页滚动 59.33 px 和展开状态均恢复。切到阿比多斯再返回保持独立。拖动未误选，点行将视野外的主厅移回，倍率不变。创建同图副本验证手选关系页可继承，手选概述后自动定位不覆盖偏好。
+
+`npm test -- neo-area-map neo-entry next-area-page-integration neo-controls pic-gallery other-pictures`，6 个文件 59 项通过。覆盖 SVG 引用与 transform、同名节点隔离、版本失效和工作稿修订。全仓 tsc 仍有工程测试历史基线缺失。双端完整验收留待 1074。

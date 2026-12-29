@@ -1,3 +1,5 @@
+import { editorLayout } from './editor-workspace';
+import type { MapViewMemory } from './neo-area-map';
 import type { UIContext } from '../runtime/context';
 import { neoLine,neoValue } from '../components/shared/neo-controls';
 import { switchTabs } from '../components/shared/switch-tabs';
@@ -55,7 +57,8 @@ export function mapInspectorPages(ctx:UIContext,p:Projection,file?:AuthorFileVie
 }
 
 export function mapInspectorColumn(ctx:UIContext,bindingKey:string,file:AuthorFileView|undefined,
-  read:()=>Promise<Projection>,select:(id:string)=>void,open:(target:Target)=>void) {
+  read:()=>Promise<Projection>,memory:MapViewMemory,
+  connect:(focus:(id:string|null)=>void)=>void,select:(id:string)=>void,open:(target:Target)=>void) {
   const tabs=switchTabs(ctx,'right','map-inspector','区域导航图信息',
     [{id:'overview',label:'概述'},{id:'relations',label:'节点关系'}] as const,'overview');
   const column=createEditorWorkspaceColumn(ctx,{
@@ -67,32 +70,87 @@ export function mapInspectorColumn(ctx:UIContext,bindingKey:string,file:AuthorFi
       const bars=bindOverlayScrollbars(root,true);
       const scroll=root.querySelector<HTMLElement>('.map-inspector-scroll')!;
       const body=scroll.querySelector<HTMLElement>('[data-overlay-scrollbar-content]')!;
-      let page:'overview'|'relations'='overview';
       let projection:Projection|undefined;
-      const show=()=>{
+      const rows=new Map<string,HTMLButtonElement>();
+      let current:HTMLButtonElement|undefined;
+      const highlight=(id:string|null)=>{
+        current?.setAttribute('aria-pressed','false');
+        current=id===null?undefined:rows.get(id);
+        current?.setAttribute('aria-pressed','true');
+      };
+      const show=(page:MapViewMemory['page'])=>{
+        if(projection && page!==memory.page)memory.scroll[memory.page]=scroll.scrollTop;
+        memory.page=page;
         tabs.setActive(root,page);
         for(const section of body.children) if(section instanceof HTMLElement && section.dataset.mapPage)
           section.hidden=section.dataset.mapPage!==page;
-        scroll.scrollTop=0;
+        scroll.scrollTop=memory.scroll[page];
         bars.refresh();
       };
-      const unbind=tabs.bind(root,id=>{page=id;show();});
+      const unbind=tabs.bind(root,id=>{
+        editorLayout.setViewChoice('areaMaps.right.inspector',id);
+        show(id);
+      });
+      show(memory.page);
+      const remember=()=>{
+        if(projection)memory.scroll[memory.page]=scroll.scrollTop;
+      };
+      scroll.addEventListener('scroll',remember,{signal});
       void read().then(p=>{
         if(signal.aborted)return;
         projection=p;
         const pages=mapInspectorPages(ctx,p,file);
         body.innerHTML=`<div data-map-page="overview">${pages.overview}</div><div data-map-page="relations">${pages.relations}</div>`;
-        show();
+        for(const id of memory.expanded)if(!p.index.has(id))memory.expanded.delete(id);
+        if(memory.selected!==null && !p.index.get(memory.selected)?.drawable)memory.selected=null;
+        for(const button of body.querySelectorAll<HTMLButtonElement>('[data-map-select]')){
+          const id=p.relations[Number(button.dataset.mapSelect)].node.id;
+          const details=button.parentElement!.querySelector('details')!;
+          rows.set(id,button);
+          button.setAttribute('aria-pressed','false');
+          details.open=memory.expanded.has(id);
+          details.addEventListener('toggle',()=>{
+            if(details.open)memory.expanded.add(id);
+            else memory.expanded.delete(id);
+            bars.refresh();
+          },{signal});
+        }
+        highlight(memory.selected);
+        show(memory.page);
+        connect(id=>{
+          if(signal.aborted)return;
+          highlight(id);
+          if(id===null || !current)return;
+          show('relations');
+          const row=current.parentElement!;
+          row.querySelector('details')!.open=true;
+          memory.expanded.add(id);
+          const offset=row.getBoundingClientRect().top-scroll.getBoundingClientRect().top;
+          scroll.scrollTop+=offset;
+          remember();
+          bars.refresh();
+        });
       }).catch(()=>{if(!signal.aborted)body.textContent='无法读取地图信息。';});
       body.addEventListener('click',event=>{
         const button=event.target instanceof Element?event.target.closest('button'):null;
         if(!button||!projection)return;
         const {mapSelect,mapTarget}=button.dataset;
         const row=projection.relations[Number(mapSelect??mapTarget)];
-        if(mapSelect!==undefined && row?.drawable)select(row.node.id);
+        if(mapSelect!==undefined && row?.drawable){
+          highlight(row.node.id);
+          select(row.node.id);
+        }
         if(mapTarget!==undefined && row?.target?.available)open(row.target);
       },{signal});
-      return {dispose(){unbind();bars.dispose();}};
+      return {dispose(){
+        remember();
+        for(const [id,button] of rows){
+          if(button.parentElement?.querySelector('details')?.open)memory.expanded.add(id);
+          else memory.expanded.delete(id);
+        }
+        unbind();
+        bars.dispose();
+      }};
     },
   });
   return {...column,header:tabs.html};

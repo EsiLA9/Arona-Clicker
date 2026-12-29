@@ -24,6 +24,17 @@ function point(svg: SVGSVGElement, clientX: number, clientY: number): { x: numbe
   return { x: (clientX - rect.left) * 1000 / (rect.width || 1000), y: (clientY - rect.top) * 700 / (rect.height || 700) };
 }
 
+// The visible logical rectangle includes the space beside a letterboxed viewBox.
+export function revealAreaMapPoint(svg:SVGSVGElement,camera:AreaMapCamera,position:{x:number;y:number}):AreaMapCamera {
+  const rect=svg.getBoundingClientRect();
+  if(!rect.width || !rect.height)return camera;
+  const start=point(svg,rect.left,rect.top);
+  const end=point(svg,rect.right,rect.bottom);
+  const x=camera.x+position.x*camera.scale, y=camera.y+position.y*camera.scale;
+  if(x>=start.x && x<=end.x && y>=start.y && y<=end.y)return camera;
+  return {...camera,x:camera.x+(start.x+end.x)/2-x,y:camera.y+(start.y+end.y)/2-y};
+}
+
 /** Attaches only to the stable viewport and releases listeners/capture on close or replacement. */
 export function bindAreaMapCamera(svg: SVGSVGElement, session: Pick<AreaMapSession,'currentMapId'|'viewports'|'submitting'>, suppressClick: () => void): () => void {
   let drag: { id: number; mapId: string; clientX: number; clientY: number; x: number; y: number; camera: AreaMapCamera; moved: boolean } | null = null;

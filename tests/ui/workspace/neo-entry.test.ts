@@ -302,7 +302,6 @@ it('opens the office in NEO without gameplay chrome or document writes',async()=
   second.click();
   expect(node.getAttribute('aria-pressed')).toBe('false');
   expect(svg.querySelectorAll('[data-area-map-node]')[1].getAttribute('aria-pressed')).toBe('true');
-  inspector.querySelector<HTMLElement>('summary')!.click();
   expect(inspector.querySelector('details')?.open).toBe(true);
   expect(inspector.querySelector('details')?.textContent).toContain('夏莱天台');
   expect(inspector.querySelector('[data-author-semantic-reference]')).toBeTruthy();

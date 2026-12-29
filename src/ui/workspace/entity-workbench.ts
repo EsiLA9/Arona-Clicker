@@ -1,4 +1,4 @@
-import { neoAreaMapColumns } from './neo-area-map';
+import { createMapView, neoAreaMapColumns } from './neo-area-map';
 import { groupPaletteForDisplay } from '../../engine/theme-next/palette-document';
 import { renderAuthorSemanticReference } from './author-semantic-reference';
 import { contentIdForDeclaration } from '../../data-services/authoring/content-id';
@@ -242,6 +242,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
     const pending = kind === 'failed' || kind === 'checking' ? entry.save.retry(copy, handle) : entry.save.save(copy, handle);
     return pending.then(result => applies() ? result : fenced(copy));
   };
+  const mapViews = new WeakMap<EntityDraft,ReturnType<typeof createMapView>>();
   const readOnlyPreview = new WeakMap<EntityDraft, { readonly value: object; readonly field: string }>();
   return { id:'entity-document', documentOnly:true, name:'实体', icon:editorToolIcon('edit'),
     supportsNeo:state=>['areaMaps','pics','enhancements','items','colorEquipments'].includes((state.tool as EntityDraft).identity.table),
@@ -298,6 +299,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const draft = state.tool as EntityDraft;
       savedViews.get(draft)?.save.dispose();
       savedViews.delete(draft);
+      mapViews.delete(draft);
     },
     observeWorkingSource: (state, source) => observeEntityInputs(state.tool as EntityDraft, source),
     project(ctx,state,_slots,fileView) {
@@ -347,7 +349,9 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         canDuplicate: false, status: '声明不可用',
       };
       if (editorLayout.state.neo && row.table === 'areaMaps') {
-        return {columns:neoAreaMapColumns(ctx,ctrl,row,fileView,observe),canDuplicate:true,status:row.source};
+        const memory=mapViews.get(draft)??createMapView();
+        mapViews.set(draft,memory);
+        return {columns:neoAreaMapColumns(ctx,ctrl,row,fileView,observe,memory),canDuplicate:true,status:row.source};
       }
       const available = () => !query.isPackInteractionBlocked?.() && !!resolveEntityDocument(ctrl, identity);
       const writable = () => !readOnly && (fileView?.canWrite() ?? true) && !query.isPackInteractionBlocked?.()

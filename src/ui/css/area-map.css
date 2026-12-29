@@ -52,3 +52,6 @@
 .map-destination { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
 .map-destination .mini-action { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
 .map-issues { color:var(--danger); font-size:12px; padding-inline-start:18px; }
+
+.map-relation [data-map-select][aria-pressed="true"] { color:var(--cyan); }
+.map-relation:has([data-map-select][aria-pressed="true"]) { box-shadow:inset 3px 0 var(--cyan); padding-inline-start:10px; }
