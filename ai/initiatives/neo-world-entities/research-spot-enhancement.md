@@ -87,7 +87,7 @@
 - Spot.areaId、Area.defaultSpots[i]、Spot.gachaPools[i]、Spot.colorGroupId。
 - Enhancement.attachment.areaId/spotId 仅在 `parentPath === '$.attachment'` 按 kind 建边，global 不生成任何挂载目标。Enhancement.price[i].resourceId。
 - Spot.purchaseOptions/levelUpgrades 的 costs[] 根据 resource/item union 建边；升级 effects、条件（spotLevel / hasEnh 等）按字段路径建边，Spot 的 shop 与 mapEntry，资源产生。两表 iconPicId、themeId、presentation 主题、嵌套 Affector 能力中的明确主机、目标、星图落点等已有规则均可用。
-- 明确 **缺口**：`runtime-content-reference-rules.ts:495` 仅为 `kind === 'spots' && path.startsWith('$.functionalities[') && ...mapEntry.mapId` 建地图引用；Enhancement.addsFunctionalities[i].mapId 在 Registry 会验证却尚缺相同作者索引项。1160 补精确该 occurrence，不能以扫所有 mapId 猜测；参考现有 affector .definition.mapId 已按 openMap/MapRun 分流。
+- 明确 **缺口**：`runtime-content-reference-rules.ts:495` 仅为 `kind === 'spots' && path.startsWith('$.functionalities[') && ...mapEntry.mapId` 建地图引用；Enhancement.addsFunctionalities[i].mapId 在 Registry 会验证却尚缺相同作者索引项。1161 补精确该 occurrence，不能以扫所有 mapId 猜测；参考现有 affector .definition.mapId 已按 openMap/MapRun 分流。
 - 复用 `renderAuthorSemanticReference` 的 current fileView generation/record scope；missing/ambiguous 保留原始 ID/状态，不给假链接。旧 `working-spot-functions.spotReferenceOptions` 从 runtime registry 读取名单并对工作稿命名空间过滤，适用于旧表单的回退，但本轮作者页面的关系及候选不能照抄这种来源补齐；以作者 index 的 coverage 与唯一候选为准，外部包只允许明确索引的合法读取。
 - `registry-validate.ts:415+` 验证真实 area/spot/attachment/功能 ID，`Registry.validateSpotFunctionalityRefs` 对两表的 shop 与 mapEntry 都实行验证。读/写/保存走 author 工作副本，不直接写运行 Registry。
 
@@ -101,7 +101,7 @@
 
 - Spot World 路径：`worldWorkingFields` 读取精确 copy+path+pointer；`createWorldCommonEdits` / `createWorldSpotEdits` 经 `bindWorldEditor.editWorkingDefinitions → changeWorkingDefinitions` 写原工作稿，输入无效保留 unresolved，不直接覆盖合法声明。后续 `AuthorViewSave` 持有对应 copy 的准确 actionTicket/saveAction/flush；异步回执受当前 view/revision、generation、signal 限制，输入更新不得显示旧回执。历史 fileView 不能写，只读时的 scope 切换不能退回当前值。
 - Enhancement entity-document 路径：`resolveEntityDocument` 先同 record 的 author index 且 revision 一致，再精确复制本工作稿查文件；重复/缺失不选默认。 `setEntityInput` 保存 path/revision/original/witness；`saveEntity` 重新核对连续性、字段冲突，逐字段 `changeWorkingDefinitions`，未知字段不被扫描并重写；`AuthorViewSave` 统一处理提交/重试/不确定/历史 fence，不能写到历史副本或换包后现记录。
-- **1160** 收束同一作者版精确引用→卡片/导航，补上述 mapEntry 索引缺口和历史来源 scope 证据；不要运行注册表 fallback。
+- **1161** 收束同一作者版精确引用→卡片/导航，补上述 mapEntry 索引缺口和历史来源 scope 证据；不要运行注册表 fallback。
 - **1161/1162** 从现有组件抽取中性关系列表/身份区、工作稿局部字段编辑操作，优先直接使用。必须实际证明 Init→Area、Area→Spot 两消费，且 Spot native 与 Enhancement addsFunctionalities 可共享摘要/命令行，但保存目标独立。如果旧功能行编码器破坏作者结构，停止复用编码器并复用现有作者精确字段写回；不要因此建万能 JSON 编辑器。
 - **1165/1166** 再组装 Spot/Enhancement 完整 NEO 页面；旧条件/触发/复杂表现及尚未裁定字段保持已知入口和可读摘要，禁止假编辑；只在这一轮实际使用的现有简单字段上增补同类控件。不因打开、切页或保存其他名称改变字段缺省/顺序、补 defaults、删除未知 extra。
 - **1167/1168** 当前与历史读、断链、歧义、可写源重开、回执并发、实际采用后的正式消费及权限应分别验证。旧低层 runtime editor 的 apply 区域规则/已持有归属保护是现有正式采用行为，不能为了作者 NEO 的便利而绕开。

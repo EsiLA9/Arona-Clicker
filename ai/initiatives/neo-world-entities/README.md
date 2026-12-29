@@ -33,6 +33,6 @@
 ## 施工者回填区
 
 - 1158 已调查：[Init / Area 的字段与入口](./research-init-area.md)、[Spot / Enhancement 的字段与入口](./research-spot-enhancement.md)。独立 Edge 进入正式游戏，在临时 Base 编辑副本中从工作台打开夏莱办公室、夏莱主厅、信用点制造机、财政系统升级，各改名称并保存。按声明本身核对文件和重开值：R0→R1 写 world/inits，R1→R2 写 world/areas，R2→R3 写 world/spots，R3→R4 写 enhancements；原运行注册表仍为旧名称。现场记录 `.test-artifacts/task1158-baseline.json` 及同名脚本。前三项实际是 world provider，不是 entity-document；第四项已有统一效果编辑器。这直接决定了后续不迁实例、不另开“新版文件”的设计。历史反查若无法证明当时的包覆盖，明示不足，不借用现在的运行数据。
-- 1159 待填分栏草图、组件复用矩阵、读写和失败走查、自查结论。
+- 1159 已核对[四页分栏、复用清单与两组操作走查](./layout-matrix.md)。Story、Map、Pic、强化的真实当前/历史工作台截图与 DOM 摘要留在 `.test-artifacts/task1159-reference-neo*`。已明确每个字段的唯一修改位置、选错或取消时什么都不写、拒绝跳转保留原实例。仅放行 1160 与 1161；两组真实消费者尚未验收，不放行完整业务页。
 - 1162 待填两组真实消费者、修改前后证据及设计修正。
 - 1167–1168 待填最终复用去向、实机结果和未覆盖项。长期约定按仓库惯例移入常驻文档，任务归档后仍可维护。
