@@ -279,6 +279,56 @@ it('uses the same reviewed identity dialog for Entry and Story, keeping invalid 
   expect(game.workingCopies.get(record)!.revision).toBe(initial);
 }),30_000);
 
+it('1145 edits local discovery groups and two investigations in the actual NEO author fields',async()=>fixture(async({game,ui,root,record,click,refresh})=>{
+  const id='base:area-map:schale_office';
+  const getMap=async()=>(await readWorkingProject(game.workingCopies.get(record)!)).definitions.find(r=>r.table==='areaMaps'&&r.key===id)!.value as import('../../../src/data-services/contracts/area-map').AreaMapDef;
+  const initial=await getMap(),members=initial.nodes.filter(n=>!n.reveal?.existence).slice(-2),source=initial.nodes.find(n=>!members.some(m=>m.id===n.id))!;
+  expect(members).toHaveLength(2);
+  await vi.waitFor(()=>{expect(ui.editor.openAuthorDeclaration(record,'areaMaps',id)).toBe(true);refresh();});
+  await vi.waitFor(()=>{refresh();expect(root.querySelector('.neo-map-inspector [data-column-action="map-inspector:overview"]')).toBeTruthy();});
+  click('[data-column-action="map-inspector:overview"]');
+  const wait=async(selector:string)=>{await vi.waitFor(()=>{refresh();expect(document.querySelector(selector)).toBeTruthy();},{timeout:5000});};
+  const choice=(value:unknown)=>{
+    const row=[...document.querySelectorAll<HTMLButtonElement>('.modal-panel [data-nv-value]')].find(b=>b.dataset.nvValue===JSON.stringify(value));
+    expect(row,JSON.stringify(value)).toBeTruthy();row!.click();
+  };
+  await wait('[data-map-group="add"]');click('[data-map-group="add"]');
+  await wait('.modal-panel [data-nv-value]');
+  members.forEach(n=>choice(['node',n.id]));click('.modal-panel [data-modal-action="apply"]');
+  expect(document.querySelector('.modal-panel [data-message]')?.textContent??'').toBe('');
+  await vi.waitFor(async()=>{refresh();expect((await getMap()).nodeGroups).toMatchObject([{id:'group_1',nodeIds:members.map(n=>n.id)}]);});
+  await wait('[data-map-discovery="first"]');click('[data-map-discovery="first"]');
+  await wait('.modal-panel [data-nv-value]');
+  choice(['group','group_1']);click('.modal-panel [data-modal-action="apply"]');
+  await vi.waitFor(async()=>{refresh();expect((await getMap()).firstEntryDiscovery?.selectors).toEqual([{kind:'group',groupId:'group_1'}]);});
+  await wait('[data-map-group="delete"]');click('[data-map-group="delete"]');
+  expect(root.querySelector('[data-map-status]')?.textContent).toContain('仍有本图引用');
+  expect((await getMap()).nodeGroups).toHaveLength(1);
+  click('[data-map-group="hide"]');await wait('.modal-panel [data-modal-action="confirm"]');
+  click('.modal-panel [data-modal-action="confirm"]');
+  await vi.waitFor(async()=>{refresh();expect((await getMap()).nodes.filter(n=>members.some(m=>m.id===n.id)).map(n=>n.reveal?.existence)).toEqual([{mode:'explicit'},{mode:'explicit'}]);});
+  click('[data-column-action="map-inspector:relations"]');
+  const sourceSelector='[data-map-node-target="'+source.id+'"]';await wait(sourceSelector);click(sourceSelector);
+  await wait('[data-column-action="map-node-content:interaction"]');click('[data-column-action="map-node-content:interaction"]');
+  const addInvestigation=async(value:unknown)=>{
+    await wait('[data-map-functions] [data-neo-gap=""]');click('[data-map-functions] [data-neo-gap=""]');
+    const select=root.querySelector<HTMLSelectElement>('[data-map-add-kind]')!;expect(select).toBeTruthy();
+    select.value='investigate';select.dispatchEvent(new Event('change',{bubbles:true}));
+    await wait('.modal-panel [data-nv-value]');choice(value);click('.modal-panel [data-modal-action="apply"]');
+  };
+  await addInvestigation(['group','group_1']);
+  await vi.waitFor(async()=>{refresh();expect((await getMap()).nodes.find(n=>n.id===source.id)?.functionalities?.filter(f=>f.kind==='investigate')).toHaveLength(1);});
+  await addInvestigation(['node',members[0].id]);
+  await vi.waitFor(async()=>{refresh();expect((await getMap()).nodes.find(n=>n.id===source.id)?.functionalities?.filter(f=>f.kind==='investigate')).toHaveLength(2);});
+  const runtimeMap=game.registry.areaMaps.get(id)!;
+  expect(runtimeMap.nodeGroups).toBeUndefined();
+  const revision=game.workingCopies.get(record)!.revision;
+  const preview=root.querySelector<HTMLSelectElement>('[data-map-knowledge-preview]')!;
+  preview.value='entry';preview.dispatchEvent(new Event('change',{bubbles:true}));refresh();
+  expect(game.workingCopies.get(record)!.revision).toBe(revision);
+  expect(runtimeMap.nodeGroups).toBeUndefined();
+}));
+
 it('opens the office in NEO without gameplay chrome or document writes',async()=>fixture(async({game,ui,root,record,refresh})=>{
   const revision=game.workingCopies.get(record)!.revision;
   await vi.waitFor(()=>{expect(ui.editor.openAuthorDeclaration(record,'areaMaps','base:area-map:schale_office')).toBe(true);refresh();},{timeout:5000});

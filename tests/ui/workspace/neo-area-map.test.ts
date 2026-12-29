@@ -27,6 +27,23 @@ it('keeps declaration order, missing targets and diagnostics without inventing d
   expect((await projectAuthorMap({...map,nodes:[],edges:[]},async()=>undefined)).view.nodes).toEqual([]);
 });
 
+it('1145 simulates the first local discovery and successive reachable investigation effects without mutating the map',async()=>{
+  const {projectKnowledgePreview}=await import('../../../src/ui/workspace/area-map-projection');
+  const discoveryMap:AreaMapDef={id:'m',name:'map',edges:[],nodeGroups:[{id:'gate',nodeIds:['lobby']}],
+    firstEntryDiscovery:{selectors:[{kind:'group',groupId:'gate'}]},nodes:[
+      {id:'lobby',name:'接待',position:{x:0,y:0},reveal:{existence:{mode:'explicit'}},functionalities:[{id:'a',kind:'investigate',discovery:{selectors:[{kind:'node',nodeId:'lab'}]}}]},
+      {id:'lab',name:'研究室',position:{x:100,y:0},reveal:{existence:{mode:'explicit'}},functionalities:[{id:'b',kind:'investigate',discovery:{selectors:[{kind:'all'}]}}]},
+      {id:'lift',name:'电梯',position:{x:200,y:0},reveal:{existence:{mode:'explicit'}}},
+    ]};
+  const before=structuredClone(discoveryMap),p=await projectAuthorMap(discoveryMap,async()=>undefined);
+  const ids=(steps:import('../../../src/ui/workspace/area-map-projection').DiscoveryPreviewStep[])=>projectKnowledgePreview(p,'entry',steps).view.nodes.map(n=>n.id);
+  expect(ids([])).toEqual(['lobby']);
+  expect(ids([{nodeId:'lab',functionId:'b'}])).toEqual(['lobby']);
+  expect(ids([{nodeId:'lobby',functionId:'a'}])).toEqual(['lobby','lab']);
+  expect(ids([{nodeId:'lobby',functionId:'a'},{nodeId:'lab',functionId:'b'}])).toEqual(['lobby','lab','lift']);
+  expect(discoveryMap).toEqual(before);
+});
+
 it('reads names, coordinates and images from the selected author version',async()=>{
   const source={recordId:'r',recordEpoch:'epoch',path:'a',documentPointer:'',label:'source'};
   const url=(mode:string)=>'data:image/png;base64,'+btoa(mode);

@@ -200,7 +200,7 @@ export function resolveEntityDocument(ctrl: EntitySources, identity: EntityDocum
 }
 
 /** Freeze the binding that actually supplied the rendered field, not a later project read. */
-const mapMetadataFields=['name','description','collection','atlasRoot','background','openCondition','reveal'];
+const mapMetadataFields=['name','description','collection','atlasRoot','background','openCondition','reveal','nodeGroups','firstEntryDiscovery'];
 function mapMetadataField(table:DatapackListField,field:string):boolean {
   return table==='areaMaps'&&mapMetadataFields.includes(field);
 }

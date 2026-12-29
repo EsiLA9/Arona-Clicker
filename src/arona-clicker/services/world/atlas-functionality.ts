@@ -40,7 +40,7 @@ export function atlasSelectionAllowed(registry: Registry, state: PlayerState, gr
     if (map.type !== 'atlas' || subject?.kind === 'mapNode' && subject.mapId !== map.id) continue;
     const access = map.id === root.id || (authorized?.get(map.id) ?? []).some(grant => map.nodes.some(node => node.id === grant.nodeId &&
       known({entityKind:'areaMapNode',mapId:map.id,nodeId:node.id,target:'existence'})));
-    if (!access || !known({entityKind:'areaMap',entityId:map.id,target:'existence'})) continue;
+    if (!access || !known({entityKind:'areaMap',entityId:map.id,target:'existence'}) || map.openCondition&&!evaluate(map.openCondition)) continue;
     for (const node of map.nodes) {
       if (subject?.kind === 'mapNode' && subject.nodeId !== node.id) continue;
       const host={kind:'mapNode' as const,mapId:map.id,nodeId:node.id};
