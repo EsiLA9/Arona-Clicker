@@ -6,6 +6,17 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-1102-neo-map-drag]] | 预留拖拽与坐标输入共用的位置写入边界 |
+| [[ai/plan/task-1101-neo-map-delete]] | 按引用约束删除节点并联合验收 CRUD |
+| [[ai/plan/task-1100-neo-map-identity]] | 核对节点引用影响并安全更改局部 ID |
+| [[ai/plan/task-1099-neo-map-create]] | 复用集合操作创建与复制地图节点 |
+| [[ai/plan/task-1098-neo-map-fields]] | 接入动作、引用、条件与节点外观编辑 |
+| [[ai/plan/task-1097-neo-map-position]] | 开放节点名称、描述与地面 X、Y 输入 |
+| [[ai/plan/task-1096-neo-map-write]] | 接通节点工作稿写入、冲突保护与保存回执 |
+| [[ai/plan/task-1095-neo-map-review]] | 验收只读右栏复用、版本隔离与联动 |
+| [[ai/plan/task-1094-neo-map-details]] | 复用 StoryNode 二级页展示节点内容、外观与关系 |
+| [[ai/plan/task-1093-neo-map-relations]] | 用 NEO 关系行替换节点展开列表并统一定位 |
+| [[ai/plan/task-1092-neo-map-overview]] | 清退地图统计与私有样式，统一概述身份和枚举 |
 | [[ai/plan/task-1091-atlas-motion-depth]] | 为星座加入有限视差、缩放差与镜头惯性 |
 | [[ai/plan/task-1090-atlas-motion-acceptance]] | 验收星座辨识度、连续切换与动效降级 |
 | [[ai/plan/task-1089-atlas-motion-flight]] | 衔接星座常驻动效与跨图进退演出 |
