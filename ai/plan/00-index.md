@@ -6,6 +6,14 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-1082-area-map-atlas-acceptance]] | 验收三端合流、固定落点与星座授权 |
+| [[ai/plan/task-1081-area-map-atlas-transition]] | 衔接目标星座、旧回望与跨图演出 |
+| [[ai/plan/task-1080-area-map-atlas-selector]] | 按有效 Affector 映射目标星座并接入真实星图 |
+| [[ai/plan/task-1079-area-map-atlas-authoring]] | 贯通地图装饰与入口星座参数 |
+| [[ai/plan/task-1078-area-map-atlas-nodes]] | 扩展节点高程、装饰与分层连线 |
+| [[ai/plan/task-1077-area-map-atlas-background]] | 绘制独立背景与入口节点的目标星座 |
+| [[ai/plan/task-1076-area-map-atlas-camera]] | 统一二维画布、镜头与节点落点 |
+| [[ai/plan/task-1075-area-map-atlas-baseline]] | 核对星图基线与入口授权链 |
 | [[ai/plan/task-1074-neo-area-map-acceptance]] | 补全施工规格 |
 | [[ai/plan/task-1073-neo-area-map-selection]] | 验收双向定位与实例恢复 |
 | [[ai/plan/task-1072-neo-area-map-inspector]] | 验收地图概述与节点关系 |
