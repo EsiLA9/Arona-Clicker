@@ -23,6 +23,7 @@ export interface AreaMapNodeView extends AreaMapRevealView {
 }
 export interface AreaMapFunctionView {
   readonly id:string;
+  readonly identity?:import('../../../engine/contracts/functionality-identity').FunctionalityIdentity;
   readonly action:Omit<AreaMapNodeFunction,'condition'> & AreaMapNodeFunction;
   readonly name:string;
   readonly description?:string;

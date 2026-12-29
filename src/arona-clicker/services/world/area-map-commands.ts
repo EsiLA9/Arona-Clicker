@@ -74,7 +74,8 @@ export class AreaMapCommandService {
     const sourceAllowed = state.collectedAreaMapIds?.includes(sourceMapId)
       || this.context.registry.areas.get(state.currentAreaId ?? '')?.navigationMapId === sourceMapId;
     const sourceNode = this.context.query.getNodeView(sourceMapId, nodeId);
-    const f=sourceNode?.functionalities.find(f=>f.id===functionId);
+    const matches=sourceNode?.functionalities.filter(f=>f.id===functionId)??[];
+    const f=matches.length===1?matches[0]:undefined;
     if (!sourceAllowed || !f?.ready || f.action.kind !== 'openMap'||f.action.mapId!==expectedMapId) return { success: false, error: 'Unavailable' };
     const mapId = f.action.mapId;
     if (!this.canBrowse(mapId, state)) return { success: false, error: 'Locked' };

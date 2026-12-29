@@ -398,7 +398,8 @@ export class GameInstance {
         return !reveal.length||target==='utility'&&hasPermanentInformation(this.registry,state,{entityKind:'spot',entityId:spot.id,target})||reveal.some(trigger=>!trigger.condition||this.conditionSystem.evaluateExpr(trigger.condition,state));
       };
       if(!owned&&(!met('existence')||!met('utility')))throw new Error('设施尚未解锁。');
-      const entry=this.spotFunctionalitySystem.functionalitiesOf(spot,state).find(fn=>fn.id===functionalityId&&fn.kind==='mapEntry'&&fn.mapId);
+      const entries=this.spotFunctionalitySystem.functionalitiesOf(spot,state).filter(fn=>fn.id===functionalityId&&fn.kind==='mapEntry'&&fn.mapId);
+      const entry=entries.length===1?entries[0]:undefined;
       if(!entry?.mapId||entry.condition&&!this.conditionSystem.evaluateGroup(entry.condition,state))throw new Error('旅程入口不可用。');
       if(!Array.isArray(characterIds)||characterIds.length<1||characterIds.length>3||new Set(characterIds).size!==characterIds.length)throw new Error('请选择一至三位不同学生。');
       const candidates=this.getFieldTripParty(entry.mapId);

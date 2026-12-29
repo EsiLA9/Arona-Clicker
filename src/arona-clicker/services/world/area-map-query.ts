@@ -141,7 +141,7 @@ export class AreaMapQuery implements AreaMapQueryPort {
     const art=node.appearance;
     const declared=node.functionalities??[];
     const entries=declared.flatMap(action=>{
-      const entry=this.projectFunction(action,info,travelStatus);
+      const entry=this.projectFunction(mapId,node.id,action,info,travelStatus);
       return entry?[entry]:[];
     });
     const sole=declared.length===1?entries[0]:undefined;
@@ -150,7 +150,7 @@ export class AreaMapQuery implements AreaMapQueryPort {
       position:{...node.position},appearance:info.nameKnown?structuredClone(art??{}):{},
       functionCount:declared.length,functionalities:entries,ready:!declared.length||entries.some(f=>f.ready),current:entries.some(f=>f.current)};
   }
-  private projectFunction(action:AreaMapNodeFunction,info:AreaMapRevealView,travelStatus:(areaId:string)=>TravelResult):AreaMapFunctionView|undefined {
+  private projectFunction(mapId:string,nodeId:string,action:AreaMapNodeFunction,info:AreaMapRevealView,travelStatus:(areaId:string)=>TravelResult):AreaMapFunctionView|undefined {
     const registry=this.context.registry();
     const target = action.kind === 'openMap' ? areaOnly(registry.areaMaps.get(action.mapId))
       : action.kind === 'attemptAreaTravel' ? registry.areas.get(action.areaId) : undefined;
@@ -177,7 +177,7 @@ export class AreaMapQuery implements AreaMapQueryPort {
       ? [action.condition, targetCondition].filter((condition): condition is NonNullable<typeof condition> => !!condition).map(condition => structuredClone(condition))
       : [];
     return {
-      id:action.id,name: targetInfo?.nameKnown?target?.name??'未知目标':'未知目标',
+      id:action.id,identity:{host:{kind:'mapNode',mapId,nodeId},source:{kind:'native'},localId:action.id},name: targetInfo?.nameKnown?target?.name??'未知目标':'未知目标',
       ...(targetInfo?.utilityKnown&&target?.description?{description:target.description}:{}),
       action:(({condition,...rest})=>rest)(action),ready,
       ...(action.kind === 'attemptAreaTravel' && targetVisible ? {

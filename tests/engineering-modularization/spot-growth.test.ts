@@ -176,3 +176,26 @@ it('rejects illegal click amounts at their physical JSON field and links the dec
   expect(prepared.kind).toBe('blocked');
   expect(prepared.report.problems).toContainEqual(expect.stringContaining('source.json#/spots/0/functionalities/0/resource'));
 });
+
+it('1130 keeps native function IDs and distinct source-qualified additions with identical local IDs',()=>{
+  const pack=growthPack(true),game=new GameInstance();
+  games.push(game);
+  const ea='growth:enhancement:a',eb='growth:enhancement:b';
+  for(const id of [ea,eb])pack.enhancements.push({id,name:id,description:'',attachment:{kind:'area',areaId:HOME},effects:[],autoApply:false,
+    addsFunctionalities:[{id:'collect',kind:'parkInit',requiresOwned:false}]});
+  game.init([pack],{enterDefaultInit:false});game.inits.startNewGame(WORLD);
+  game.mutations.addEnhancement(ea);game.mutations.addEnhancement(eb);
+  const spot=game.registry.spots.get(COLLECTOR)!;
+  const definitions=()=>game.spotFunctionalitySystem.functionalitiesOf(spot,game.state);
+  const rows=definitions();
+  expect(rows).toHaveLength(3);
+  expect(rows[0]).toMatchObject({id:'collect',identity:{source:{kind:'native'},localId:'collect'}});
+  expect(new Set(rows.map(r=>r.id)).size).toBe(3);
+  expect(rows.slice(1).map(r=>r.identity?.source)).toEqual([{kind:'enhancement',id:ea},{kind:'enhancement',id:eb}]);
+  expect(game.spot.collectSpotResource(COLLECTOR,'collect')).toMatchObject({status:'committed'});
+  game.mutations.removeEnhancement(ea);
+  expect(definitions().map(r=>r.id)).toEqual([rows[0].id,rows[2].id]);
+  expect(spot.functionalities?.[0].id).toBe('collect');
+  game.mutations.addEnhancement(ea);
+  expect(definitions().map(r=>r.id)).toEqual([rows[0].id,rows[2].id,rows[1].id]);
+});

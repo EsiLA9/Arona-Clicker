@@ -1,8 +1,11 @@
+import type {FunctionalityIdentity} from './functionality-identity';
 import type { ConditionGroup, ValueExpression } from './expression';
 import type { FunctionalityState } from './state-query';
 
 export interface SpotFunctionalityView {
   readonly id: string;
+  /** Runtime queries attach an identity; author definitions retain local id. */
+  readonly identity?:FunctionalityIdentity;
   readonly kind: string;
   readonly requiresOwned?: boolean;
   readonly condition?: ConditionGroup;

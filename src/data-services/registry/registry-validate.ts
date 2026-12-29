@@ -1,3 +1,4 @@
+import {functionalityIdIssue} from '../../engine/contracts/functionality-identity';
 import { normalizeAffectorRule } from '../../engine/contracts/affector-normalize';
 import type { AffectorBundle, WearableAffectorDeclaration } from '../../engine/contracts/affector';
 import { validateFieldTripMap } from '../validation/field-trip';
@@ -411,6 +412,8 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
     if (!areaIds.has(spot.areaId)) {
       throw new RegistryError(`Spot "${spot.id}" references unknown area: "${spot.areaId}"`);
     }
+    const duplicate=functionalityIdIssue(spot.functionalities);
+    if(duplicate)throw new RegistryError(`Spot "${spot.id}" functionalities[${duplicate.index}].id 非法或重复：${duplicate.id}`);
     validateSpotPayments(spot);
     const issue = findClickYieldIssue(spot.functionalities, 'spot');
     if (issue) throw new RegistryError(`Spot "${spot.id}" functionalities[${issue.index}].${issue.field}: ${issue.message}`);
@@ -437,6 +440,8 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
         || host?.kind === 'spot' && spotIds.has(host.spotId))) {
       throw new RegistryError(`Enhancement "${enhancement.id}" attachment 必须指定星图、有效 Area 或 Spot`);
     }
+    const duplicate=functionalityIdIssue(enhancement.addsFunctionalities);
+    if(duplicate)throw new RegistryError(`Enhancement "${enhancement.id}" addsFunctionalities[${duplicate.index}].id 非法或重复：${duplicate.id}`);
     const issue = findClickYieldIssue(enhancement.addsFunctionalities, 'enhancement');
     if (issue) throw new RegistryError(`Enhancement "${enhancement.id}" addsFunctionalities[${issue.index}].${issue.field}: ${issue.message}`);
   }
