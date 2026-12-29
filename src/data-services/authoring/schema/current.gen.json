@@ -6369,7 +6369,7 @@
         "mapEntryLabel": {
           "node": 1,
           "required": false,
-          "help": "mapEntry 的入口按钮文案，作者可直接写成“进入 XXX”；缺省时使用内置\r\n“开始地图 / 继续地图”。只影响按钮文字，不改变入口校验或状态。"
+          "help": "mapEntry 的入口按钮文案，作者可直接写成“进入 XXX”；缺省时使用内置\n“开始地图 / 继续地图”。只影响按钮文字，不改变入口校验或状态。"
         },
         "mapId": {
           "node": 1,
@@ -6427,11 +6427,11 @@
     },
     {
       "kind": "literal",
-      "value": "linearYield"
+      "value": "clickYield"
     },
     {
       "kind": "literal",
-      "value": "clickYield"
+      "value": "linearYield"
     },
     {
       "kind": "literal",

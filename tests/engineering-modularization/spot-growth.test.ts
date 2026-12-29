@@ -199,3 +199,15 @@ it('1130 keeps native function IDs and distinct source-qualified additions with 
   game.mutations.addEnhancement(ea);
   expect(definitions().map(r=>r.id)).toEqual([rows[0].id,rows[2].id,rows[1].id]);
 });
+it('1131 rejects unknown functionality types and wrong map/shop targets in every declared provider',()=>{
+  const check=(kind:string,target:Record<string,unknown>)=>{
+    const pack=growthPack(true);
+    pack.enhancements.push({id:'growth:enhancement:bad',name:'Bad',description:'',attachment:{kind:'area',areaId:HOME},effects:[],autoApply:false,
+      addsFunctionalities:[{id:'added',kind,...target} as import('../../src/data-services/contracts/world').SpotFunctionalityDef]});
+    const game=new GameInstance();games.push(game);
+    return ()=>game.init([pack],{enterDefaultInit:false});
+  };
+  expect(check('invented',{})).toThrow(/kind/);
+  expect(check('mapEntry',{mapId:'growth:area-map:wrong'})).toThrow(/Map/);
+  expect(check('shop',{shopId:'growth:shop:missing'})).toThrow(/Shop/);
+});

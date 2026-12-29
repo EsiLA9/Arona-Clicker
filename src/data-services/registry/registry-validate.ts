@@ -1,3 +1,4 @@
+import {spotFunctionalityKinds} from '../contracts/world';
 import {functionalityIdIssue} from '../../engine/contracts/functionality-identity';
 import { normalizeAffectorRule } from '../../engine/contracts/affector-normalize';
 import type { AffectorBundle, WearableAffectorDeclaration } from '../../engine/contracts/affector';
@@ -414,6 +415,7 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
     }
     const duplicate=functionalityIdIssue(spot.functionalities);
     if(duplicate)throw new RegistryError(`Spot "${spot.id}" functionalities[${duplicate.index}].id 非法或重复：${duplicate.id}`);
+    for(const [i,fn] of (spot.functionalities??[]).entries())if(!spotFunctionalityKinds.includes(fn.kind))throw new RegistryError(`Spot "${spot.id}" functionalities[${i}].kind 非法`);
     validateSpotPayments(spot);
     const issue = findClickYieldIssue(spot.functionalities, 'spot');
     if (issue) throw new RegistryError(`Spot "${spot.id}" functionalities[${issue.index}].${issue.field}: ${issue.message}`);
@@ -442,6 +444,7 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
     }
     const duplicate=functionalityIdIssue(enhancement.addsFunctionalities);
     if(duplicate)throw new RegistryError(`Enhancement "${enhancement.id}" addsFunctionalities[${duplicate.index}].id 非法或重复：${duplicate.id}`);
+    for(const [i,fn] of (enhancement.addsFunctionalities??[]).entries())if(!spotFunctionalityKinds.includes(fn.kind))throw new RegistryError(`Enhancement "${enhancement.id}" addsFunctionalities[${i}].kind 非法`);
     const issue = findClickYieldIssue(enhancement.addsFunctionalities, 'enhancement');
     if (issue) throw new RegistryError(`Enhancement "${enhancement.id}" addsFunctionalities[${issue.index}].${issue.field}: ${issue.message}`);
   }

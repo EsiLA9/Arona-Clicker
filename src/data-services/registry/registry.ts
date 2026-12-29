@@ -46,7 +46,7 @@ import { validateStoryDirectories, validateStoryDirectoryPlacements } from './st
 import type { RegisteredStoryDirectory } from '../contracts/story-directory';
 import { effectiveDefMetadata } from '../contracts/common';
 import type { EffectiveDefMetadata, EffectiveResourceDefinition, ResourceWalletScope, ResolvedTagDef } from '../contracts/common';
-import type { AreaDef, InitDef, SpotDef } from '../contracts/world';
+import type { AreaDef, InitDef, SpotDef,SpotFunctionalityDef } from '../contracts/world';
 import type { PicDef, PicKind } from '../contracts/pic';
 import { parseEntityId } from '../../engine/core/entity-id';
 import type { RegistrySpotMutation, RegistrySpotMutationReceipt } from './registry-spot-mutation';
@@ -788,13 +788,9 @@ export class Registry {
       };
       checkPaymentOptions(spot.purchaseOptions, '购买');
       for (const upgrade of spot.levelUpgrades ?? []) checkPaymentOptions(upgrade.paymentOptions, `Lv.${upgrade.level} `);
-      for (const functionality of spot.functionalities ?? []) {
-        if (functionality.kind === 'shop' && (!functionality.shopId || !this.data._shops.has(functionality.shopId))) {
-          throw new RegistryError(`Spot ${spot.id} 的 shop Function ${functionality.id} 引用了未定义的 Shop "${functionality.shopId ?? ''}"`);
-        }
-      }
-      this.validateSpotMapEntryRefs(spot);
+      this.validateSpotFunctionalityRefs('Spot '+spot.id,spot.functionalities);
     }
+    for(const enhancement of this.data._enhancements.values())this.validateSpotFunctionalityRefs('Enhancement '+enhancement.id,enhancement.addsFunctionalities);
     for (const shop of this.data._shops.values()) {
       const sections = new Set<string>();
       for (const section of shop.sections ?? []) {
@@ -1078,18 +1074,19 @@ export class Registry {
       initIds: new Set(this.data._inits.keys()),
       areaIds: new Set(this.data._areas.keys()),
     });
-    this.validateSpotMapEntryRefs(spot);
+    this.validateSpotFunctionalityRefs('Spot '+spot.id,spot.functionalities);
   }
 
-  private validateSpotMapEntryRefs(spot: SpotDef): void {
-    for (const fn of spot.functionalities ?? []) {
+  validateSpotFunctionalityRefs(host:string,functions:readonly SpotFunctionalityDef[]|undefined):void {
+    for (const fn of functions??[]) {
+      if(fn.kind==='shop'&&(!fn.shopId||!this.data._shops.has(fn.shopId)))throw new RegistryError(`${host} 的 shop Function ${fn.id} 引用了未定义的 Shop "${fn.shopId??''}"`);
       if (fn.kind !== 'mapEntry') continue;
       if (fn.mapEntryLabel !== undefined
         && (typeof fn.mapEntryLabel !== 'string' || fn.mapEntryLabel.trim().length === 0)) {
-        throw new RegistryError(`Spot ${spot.id} 的 mapEntry Function ${fn.id} 的 mapEntryLabel 必须是非空字符串`);
+        throw new RegistryError(`${host} 的 mapEntry Function ${fn.id} 的 mapEntryLabel 必须是非空字符串`);
       }
       if (!fn.mapId || !this.data._maps.has(fn.mapId)) {
-        throw new RegistryError(`Spot ${spot.id} 的 mapEntry Function ${fn.id} 引用了未定义的 Map "${fn.mapId ?? ''}"`);
+        throw new RegistryError(`${host} 的 mapEntry Function ${fn.id} 引用了未定义的 Map "${fn.mapId ?? ''}"`);
       }
     }
   }

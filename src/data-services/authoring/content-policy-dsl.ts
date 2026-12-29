@@ -17,6 +17,7 @@ export { validateEffectList } from '../validation/datapack-effect-declarations';
 import type { Comparator, Condition, ConditionGroup, ConditionTarget, Effect } from '../../engine/types/expression';
 import type { RevealTarget } from '../../engine/contracts/reveal';
 import type { CostItem, PaymentOptionDef } from '../contracts/cost';
+import {spotFunctionalityKinds} from '../contracts/world';
 import type { LevelUpgradeDef, SpotDef, SpotFunctionalityDef } from '../contracts/world';
 import type {
   AuthoringProblem,
@@ -43,7 +44,7 @@ const CONDITION_TARGETS: readonly ConditionTarget[] = [
 
 const REVEAL_TARGETS: readonly RevealTarget[] = ['existence', 'name', 'condition', 'utility', 'unlock'];
 
-const FUNCTIONALITY_KINDS: readonly SpotFunctionalityKind[] = ['flow', 'linearYield', 'clickYield', 'parkInit', 'retireInitRun', 'gacha', 'shop', 'mapEntry'];
+const FUNCTIONALITY_KINDS=spotFunctionalityKinds;
 
 const FUNCTIONALITY_ID_PATTERN = /^[a-z0-9_-]+$/;
 const PAYMENT_OPTION_ID_PATTERN = /^[a-z0-9_-]+$/;

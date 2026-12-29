@@ -124,12 +124,16 @@ export interface SpotDef {
   extra?: ExtraCompound;
 }
 
+export const spotFunctionalityKinds=['flow','clickYield','linearYield','parkInit','retireInitRun','gacha','shop','mapEntry'] as const;
+export type SpotFunctionalityKind=typeof spotFunctionalityKinds[number];
+/** Explicitly provided operations never mount production flow a second time. */
+export const spotProvidedFunctionKinds=['clickYield','parkInit','retireInitRun','gacha','shop','mapEntry'] as const;
 export interface SpotFunctionalityDef {
   id: string;
   /** 默认 true；为 false 时可在未持有 Spot 时纳入可用功能列表。 */
   requiresOwned?: boolean;
   condition?: ConditionGroup;
-  kind: 'flow' | 'linearYield' | 'clickYield' | 'parkInit' | 'retireInitRun' | 'gacha' | 'shop' | 'mapEntry';
+  kind: SpotFunctionalityKind;
   /** @ref shops */
   shopId?: ShopId;
   /** mapEntry 的目标地图。 @ref maps */

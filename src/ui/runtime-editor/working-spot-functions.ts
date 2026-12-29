@@ -6,10 +6,9 @@ import { isWorkingReferenceNamespace, storyReferenceOptions } from '../story-edi
 import { renderConditionField } from '../components/shared/conditions/dialog';
 import { valueAt } from '../story-editor/structured-value';
 
-const functionKinds = [
-  ['flow', '固定产出'], ['clickYield', '点击采集'], ['linearYield', '线性产出'], ['parkInit', '停放世界线'], ['retireInitRun', '彻底重开本轮'],
-  ['gacha', '招募'], ['shop', '商店'], ['mapEntry', '玩法地图'],
-] as const;
+import {spotFunctionalityKinds} from '../../data-services/contracts/world';
+const functionLabels={flow:'固定产出',clickYield:'点击采集',linearYield:'线性产出',parkInit:'停放世界线',retireInitRun:'彻底重开本轮',gacha:'招募',shop:'商店',mapEntry:'玩法地图'} as const;
+const functionKinds=spotFunctionalityKinds.map(kind=>[kind,functionLabels[kind]] as const);
 type FunctionKind = typeof functionKinds[number][0];
 type SpotReference = 'resource' | 'shops' | 'maps' | 'gachaPools';
 
