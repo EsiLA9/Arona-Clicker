@@ -1,3 +1,4 @@
+import {ownFunctionalities,projectFunctionality,type SourcedFunctionality} from '../../../engine/contracts/functionality-identity';
 import {areaMapOwner} from '../../../data-services/registry/area-map-ownership';
 import { areaOnly,collectedAreaIds } from '../../../data-services/contracts/area-map';
 
@@ -139,9 +140,9 @@ export class AreaMapQuery implements AreaMapQueryPort {
     const info = this.nodeInfo(mapId, node.id);
     // Older published base maps have no appearance. Never replace explicit author choices.
     const art=node.appearance;
-    const declared=node.functionalities??[];
-    const entries=declared.flatMap(action=>{
-      const entry=this.projectFunction(mapId,node.id,action,info,travelStatus);
+    const declared=ownFunctionalities({kind:'mapNode',mapId,nodeId:node.id},node.functionalities);
+    const entries=declared.flatMap(row=>{
+      const entry=this.projectFunction(row,info,travelStatus);
       return entry?[entry]:[];
     });
     const sole=declared.length===1?entries[0]:undefined;
@@ -150,7 +151,8 @@ export class AreaMapQuery implements AreaMapQueryPort {
       position:{...node.position},appearance:info.nameKnown?structuredClone(art??{}):{},
       functionCount:declared.length,functionalities:entries,ready:!declared.length||entries.some(f=>f.ready),current:entries.some(f=>f.current)};
   }
-  private projectFunction(mapId:string,nodeId:string,action:AreaMapNodeFunction,info:AreaMapRevealView,travelStatus:(areaId:string)=>TravelResult):AreaMapFunctionView|undefined {
+  private projectFunction(row:SourcedFunctionality<AreaMapNodeFunction>,info:AreaMapRevealView,travelStatus:(areaId:string)=>TravelResult):AreaMapFunctionView|undefined {
+    const action=projectFunctionality(row);
     const registry=this.context.registry();
     const target = action.kind === 'openMap' ? areaOnly(registry.areaMaps.get(action.mapId))
       : action.kind === 'attemptAreaTravel' ? registry.areas.get(action.areaId) : undefined;
@@ -177,9 +179,9 @@ export class AreaMapQuery implements AreaMapQueryPort {
       ? [action.condition, targetCondition].filter((condition): condition is NonNullable<typeof condition> => !!condition).map(condition => structuredClone(condition))
       : [];
     return {
-      id:action.id,identity:{host:{kind:'mapNode',mapId,nodeId},source:{kind:'native'},localId:action.id},name: targetInfo?.nameKnown?target?.name??'未知目标':'未知目标',
+      id:action.id,identity:row.identity,name: targetInfo?.nameKnown?target?.name??'未知目标':'未知目标',
       ...(targetInfo?.utilityKnown&&target?.description?{description:target.description}:{}),
-      action:(({condition,...rest})=>rest)(action),ready,
+      action:(({condition,identity,...rest})=>rest)(action),ready,
       ...(action.kind === 'attemptAreaTravel' && targetVisible ? {
         current: this.context.state().currentAreaId === action.areaId,
         visited: progressHas(this.context.state().visitedAreas, action.areaId),

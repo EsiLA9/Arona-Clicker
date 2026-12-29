@@ -211,3 +211,17 @@ it('1131 rejects unknown functionality types and wrong map/shop targets in every
   expect(check('mapEntry',{mapId:'growth:area-map:wrong'})).toThrow(/Map/);
   expect(check('shop',{shopId:'growth:shop:missing'})).toThrow(/Shop/);
 });
+it('1132 preserves declarations while ownership or execution conditions are not met',()=>{
+  const pack=growthPack(false),game=new GameInstance();games.push(game);
+  const authored=pack.spots.find(s=>s.id===COLLECTOR)!;
+  const condition={type:'AND' as const,conditions:[{target:'resource' as const,key:WATER,comparator:'>=' as const,value:20}]};
+  authored.functionalities!.push({id:'later',kind:'parkInit',condition,requiresOwned:false});
+  game.init([pack],{enterDefaultInit:false});game.inits.startNewGame(WORLD);
+  const sys=game.spotFunctionalitySystem,facility=game.registry.spots.get(FACILITY)!,collector=game.registry.spots.get(COLLECTOR)!;
+  expect(sys.collectDefinitionsOf(facility,game.state)).toMatchObject([{definition:{id:'flow'}}]);
+  expect(sys.definitionsOf(facility,game.state)).toEqual([]);
+  expect(sys.collectDefinitionsOf(collector,game.state).map(r=>r.definition.id)).toEqual(['collect','later']);
+  expect(sys.definitionsOf(collector,game.state).map(r=>r.id)).toEqual(['collect','later']);
+  expect(sys.functionalitiesOf(collector,game.state).map(r=>r.id)).toEqual(['collect']);
+  expect(collector.functionalities?.find(f=>f.id==='later')?.condition).toEqual(condition);
+});

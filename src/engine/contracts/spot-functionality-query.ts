@@ -1,4 +1,4 @@
-import type {FunctionalityIdentity} from './functionality-identity';
+import type {FunctionalityIdentity,SourcedFunctionality} from './functionality-identity';
 import type { ConditionGroup, ValueExpression } from './expression';
 import type { FunctionalityState } from './state-query';
 
@@ -27,6 +27,8 @@ export interface SpotFunctionalitySubject {
 
 /** UI 展示设施交互入口所需的功能查询能力。 */
 export interface SpotFunctionalityQueryPort {
+  /** Collects native and active sources, including temporarily unowned or gated definitions. */
+  collectDefinitionsOf?(spot:SpotFunctionalitySubject,state:FunctionalityState):SourcedFunctionality<SpotFunctionalityView>[];
   /** 返回来源和持有要求已满足的功能定义；保留 condition 未满足项供 Affector 监听。 */
   definitionsOf(spot: SpotFunctionalitySubject, state: FunctionalityState): SpotFunctionalityView[];
   /** 返回当前准入条件均满足、可展示和使用的功能。 */
