@@ -1,3 +1,4 @@
+import {informationTargetKey} from '../contracts/world-information';
 // Affector definitions are immutable. Active mounts and their indexes belong to one game instance.
 // Players own source facts; the product derives exactly which of those facts to reconcile.
 import {
@@ -145,6 +146,7 @@ export class AffectorEngine extends EventDrivenReactor {
   private readonly timedMounts = new Set<MountId>();
   private readonly timedByEnd = new Map<number, Set<MountId>>();
   private readonly timedByStack = new Map<string, Set<MountId>>();
+  private informationCapabilitiesCache:ReadonlyMap<string,readonly string[]>|undefined;
   private maxLevelOverridesCache: { lifted: Set<SpotId>; maxLevels: Map<SpotId, number> } | undefined;
   devLog?: DevLog;
 
@@ -199,7 +201,7 @@ export class AffectorEngine extends EventDrivenReactor {
           if (current) this.unindex(current);
         }
         for (const previous of touched.values()) if (previous) this.index(previous);
-        this.maxLevelOverridesCache = undefined;
+        this.maxLevelOverridesCache = undefined;this.informationCapabilitiesCache=undefined;
         if (touched.size) this.projection?.([...touched.keys()]);
       },
     };
@@ -672,7 +674,7 @@ export class AffectorEngine extends EventDrivenReactor {
     else this.active.delete(id);
     if (record.ticks.length) this.perTick.add(id);
     else this.perTick.delete(id);
-    this.maxLevelOverridesCache = undefined;
+    this.maxLevelOverridesCache = undefined;this.informationCapabilitiesCache=undefined;
   }
 
   private index(record: Mounted): void {
@@ -701,7 +703,7 @@ export class AffectorEngine extends EventDrivenReactor {
     this.active.delete(id);
     this.perTick.delete(id);
     this.unindexTimed(record);
-    this.maxLevelOverridesCache = undefined;
+    this.maxLevelOverridesCache = undefined;this.informationCapabilitiesCache=undefined;
   }
 
   private sorted(ids: Iterable<MountId>): MountId[] {
@@ -796,6 +798,18 @@ export class AffectorEngine extends EventDrivenReactor {
         sources.set(grant.id, list);
       }
     }
+    return sources;
+  }
+
+  getActiveInformationCapabilitySources():ReadonlyMap<string,readonly string[]> {
+    if(this.informationCapabilitiesCache)return this.informationCapabilitiesCache;
+    const sources=new Map<string,string[]>();
+    for(const id of this.sorted(this.active))for(const grant of this.activeCapabilities(this.instances.get(id)!)){
+      if(grant.kind!=='information')continue;
+      const key=informationTargetKey(grant.target),list=sources.get(key)??[];
+      if(!list.includes(id))list.push(id);sources.set(key,list);
+    }
+    this.informationCapabilitiesCache=sources;
     return sources;
   }
 

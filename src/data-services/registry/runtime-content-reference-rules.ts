@@ -598,6 +598,17 @@ export function collectDefinitionReferences(
       else if (node.trim() && !/^(https?|data):|^[/\\.]/i.test(node)) add(path, node, '可能的背景图片', undefined, 'candidate', undefined, undefined, 'inferred');
     }
 
+    if(affectorPath&&isRecord(parent)&&/\.target\.(entityId|mapId|nodeId)$/.test(relativeAffectorPath)){
+      if(path.endsWith('.entityId')&&(parent.entityKind==='area'||parent.entityKind==='areaMap'))add(path,node,'临时信息目标',[parent.entityKind==='area'?'areas':'areaMaps']);
+      if(parent.entityKind==='areaMapNode'){
+        if(path.endsWith('.mapId'))add(path,node,'临时信息目标图',['areaMaps']);
+        if(path.endsWith('.nodeId')&&typeof parent.mapId==='string'){
+          const context={definitionKind:'areaMaps',fullId:parent.mapId};
+          const locations=findEntries('areaMaps',parent.mapId).flatMap(entry=>isRecord(entry.value)&&Array.isArray(entry.value.nodes)?entry.value.nodes.flatMap((n,i)=>isRecord(n)&&n.id===node?[{ref:entry.ref,path:'$.nodes['+i+']'}]:[]):[]);
+          add(path,node,'临时信息目标节点',undefined,'local',context,locations);
+        }
+      }
+    }
     // These fields name their own declaration or a target in the product's navigation graph.
     if (affectorPath && isRecord(parent) && parent.kind==='graph' && relativeAffectorPath === '.nodeId' && typeof parent.graphId === 'string') {
       const context = { definitionKind: 'areaMaps', fullId: parent.graphId };

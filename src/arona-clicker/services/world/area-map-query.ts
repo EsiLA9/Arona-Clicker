@@ -16,6 +16,7 @@ interface Context {
   registry: () => Registry;
   state: () => PlayerState;
   observedMapIds?: () => readonly string[];
+  temporaryInformation?:()=>ReadonlyMap<string,readonly string[]>;
   conditions: () => ConditionQueryPort;
   travelStatus: (areaId: string) => TravelResult;
   travelQuery?: () => (areaId: string) => TravelResult;
@@ -31,10 +32,12 @@ export class AreaMapQuery implements AreaMapQueryPort {
 
   private known(key: Parameters<typeof queryInformationReveal>[2]): boolean {
     const state = this.context.state(), registry = this.context.registry();
-    const status = queryInformationReveal(registry, state, key, state.activeInit, {}, new Set(this.context.observedMapIds?.() ?? [])).status;
-    if ((key.entityKind === 'areaMap' || key.entityKind === 'areaMapNode') && status === 'unresolved'
-      && !worldInformationRule(registry, key)) return true;
-    return status === 'known-no-gate' || status === 'known-progress';
+    const status = queryInformationReveal(registry, state, key, state.activeInit, {}, new Set(this.context.observedMapIds?.() ?? []),this.context.temporaryInformation?.()).status;
+    if ((key.entityKind==='areaMap'||key.entityKind==='areaMapNode')&&status==='unresolved'&&!worldInformationRule(registry,key)){
+      const id='mapId' in key?key.mapId:key.entityId,map=registry.areaMaps.get(id);
+      return !!map&&areaMapOwner(registry.areaMaps,registry.areas,id)===state.activeInit&&('mapId' in key?map.nodes.filter(n=>n.id===key.nodeId).length===1:true);
+    }
+    return status === 'known-no-gate' || status === 'known-progress' || status==='known-temporary';
   }
 
   private mapInfo(mapId: string): AreaMapRevealView {

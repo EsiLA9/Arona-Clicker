@@ -2,6 +2,7 @@ import type { AffectorBundle } from '../../../engine/types/index';
 
 export interface AffectorQueryPort {
   getMountBundle(instanceId: string): AffectorBundle | undefined;
+  getActiveInformationCapabilitySources?():ReadonlyMap<string,readonly string[]>;
   /** 当前 Active Affector 授权的图谱及其挂载来源；未实现时视为没有授权。 */
   getActiveGraphCapabilitySources?(): ReadonlyMap<string, readonly {
     nodeId: string;

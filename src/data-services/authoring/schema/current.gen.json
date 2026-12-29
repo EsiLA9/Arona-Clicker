@@ -49,8 +49,8 @@
     "src/engine/types/trigger.ts"
   ],
   "manifest": 0,
-  "currentManifest": 999,
-  "fragment": 998,
+  "currentManifest": 1001,
+  "fragment": 1000,
   "roots": {
     "achievements": {
       "node": 11,
@@ -63,110 +63,110 @@
       "help": "主线 / 支线 / 羁绊剧情入口。"
     },
     "affectionConfig": {
-      "node": 309,
+      "node": 312,
       "required": false,
       "help": "好感数值配置（缺省 = 引擎内置蔚蓝档案阶梯，见 system/affection-system.ts）"
     },
     "areaMaps": {
-      "node": 311,
+      "node": 314,
       "required": false,
       "help": "独立的区域节点导航图，不承载 Gameplay B 局内状态。"
     },
     "areas": {
-      "node": 384,
+      "node": 387,
       "required": true
     },
     "charaProfiles": {
-      "node": 513,
+      "node": 516,
       "required": false,
       "help": "Chara 头像-人名对声明表：chara 持有自己的 name 表 + avatar 表 + 当前使用 id"
     },
     "characterPersistConfig": {
-      "node": 519,
+      "node": 522,
       "required": false,
       "help": "Character 系统三层归属声明（缺省见各字段说明）"
     },
     "characterVariants": {
-      "node": 521,
+      "node": 524,
       "required": false,
       "help": "角色差分（变体）表"
     },
     "characters": {
-      "node": 534,
+      "node": 537,
       "required": true
     },
     "colorEquipments": {
-      "node": 539,
+      "node": 542,
       "required": false,
       "help": "色彩装备表（收集品：色彩组 + 效用）"
     },
     "colorGroups": {
-      "node": 562,
+      "node": 566,
       "required": false,
       "help": "色彩组表（唯一色彩实体：重点色彩组 + 头像渲染方案 + theme-tree 预设）"
     },
     "cultivateCurves": {
-      "node": 571,
+      "node": 575,
       "required": false,
       "help": "培养曲线表（缺省曲线由引擎默认提供）"
     },
     "dropTables": {
-      "node": 574,
+      "node": 578,
       "required": false
     },
     "enhancements": {
-      "node": 580,
+      "node": 584,
       "required": true
     },
     "extras": {
-      "node": 601,
+      "node": 605,
       "required": false,
       "help": "Extra 全局常量表（扁平键 → 节点值）：加载时展开为树并合并进 Registry.extras。\r\n键即 ExtraPath（如 'meta/author'）、/ 分隔、禁空段；与各 Def 的 extra 字段、\r\n运行时 PlayerState.extras 构成三层合并视图（见 docs/13 §5.3）。"
     },
     "favoriteItems": {
-      "node": 602,
+      "node": 606,
       "required": false,
       "help": "爱用品表"
     },
     "funcletDefs": {
-      "node": 607,
+      "node": 611,
       "required": true
     },
     "gachaPools": {
-      "node": 614,
+      "node": 618,
       "required": false,
       "help": "卡池表"
     },
     "gearConfig": {
-      "node": 622,
+      "node": 626,
       "required": false,
       "help": "装备成长全局配置（经验材料换算与通用升级消耗）"
     },
     "gears": {
-      "node": 626,
+      "node": 630,
       "required": false,
       "help": "装备类型线表（GearId → Def）"
     },
     "inits": {
-      "node": 632,
-      "required": true
-    },
-    "items": {
       "node": 636,
       "required": true
     },
+    "items": {
+      "node": 640,
+      "required": true
+    },
     "maps": {
-      "node": 645,
+      "node": 649,
       "required": false,
       "help": "Gameplay B maps with ordered locations and finite encounters."
     },
     "milestoneListeners": {
-      "node": 753,
+      "node": 756,
       "required": false,
       "help": "按 Area 首访准入的里程碑监听声明。"
     },
     "milestones": {
-      "node": 755,
+      "node": 758,
       "required": false,
       "help": "持久里程碑定义。"
     },
@@ -180,73 +180,73 @@
       "required": true
     },
     "npcs": {
-      "node": 757,
+      "node": 760,
       "required": false,
       "help": "公共演出人物"
     },
     "passivePools": {
-      "node": 759,
+      "node": 762,
       "required": false,
       "help": "被动闲聊池（可选）：树状抽选结构。未声明时全部 entry 进入引擎默认根池。"
     },
     "passiveStories": {
-      "node": 763,
+      "node": 766,
       "required": true,
       "help": "随机闲聊入口：当无剧情进行时，按权重随机抽取。"
     },
     "pics": {
-      "node": 776,
+      "node": 779,
       "required": false,
       "help": "图片资产表：`mod:type(pic):id` 三段式索引 → URL / zip 包内图片"
     },
     "resourceDefinitions": {
-      "node": 784,
+      "node": 787,
       "required": false
     },
     "shops": {
-      "node": 792,
+      "node": 795,
       "required": false,
       "help": "Spot 商店表"
     },
     "spots": {
-      "node": 823,
+      "node": 826,
       "required": true
     },
     "stories": {
-      "node": 831,
+      "node": 834,
       "required": true
     },
     "storyDirectories": {
-      "node": 980,
+      "node": 982,
       "required": false,
       "help": "Explicit Init directory structure and Mod-owned automatic directory presentation."
     },
     "tags": {
-      "node": 985,
+      "node": 987,
       "required": false,
       "help": "标签表现定义（可选）：为层级 Tag 提供名称、简介等辅助表现，未定义的 Tag 回退路径串。"
     },
     "themeDesigns": {
-      "node": 987,
+      "node": 989,
       "required": false,
       "help": "实体配色设计表（Area / 学生差分的可解锁命名主题）"
     },
     "themes": {
-      "node": 990,
+      "node": 992,
       "required": false,
       "help": "Independently reusable static presentation declarations."
     },
     "traits": {
-      "node": 992,
+      "node": 994,
       "required": false,
       "help": "特性表"
     },
     "triggerDefs": {
-      "node": 634,
+      "node": 638,
       "required": false
     },
     "uniqueWeapons": {
-      "node": 994,
+      "node": 996,
       "required": false,
       "help": "专武表"
     },
@@ -445,24 +445,24 @@
           "required": false
         },
         "completionStrategy": {
-          "node": 264,
-          "required": false
-        },
-        "conditionalRewards": {
           "node": 267,
           "required": false
         },
+        "conditionalRewards": {
+          "node": 270,
+          "required": false
+        },
         "directoryPlacements": {
-          "node": 269,
+          "node": 272,
           "required": false,
           "help": "Explicit placement in each applicable Init. Missing placements are inferred."
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "followUps": {
-          "node": 271,
+          "node": 274,
           "required": false
         },
         "id": {
@@ -474,7 +474,7 @@
           "required": false
         },
         "kizuna": {
-          "node": 277,
+          "node": 280,
           "required": false,
           "help": "One bounded child Entry; areaId requires accepting its invitation at that Area."
         },
@@ -496,7 +496,7 @@
           "help": "已揭示入口在故事目录中的公开简介。支持多行纯文本。"
         },
         "reactions": {
-          "node": 278,
+          "node": 281,
           "required": false
         },
         "replayable": {
@@ -504,7 +504,7 @@
           "required": false
         },
         "revealTriggers": {
-          "node": 304,
+          "node": 307,
           "required": false
         },
         "storyId": {
@@ -512,7 +512,7 @@
           "required": true
         },
         "tags": {
-          "node": 308,
+          "node": 311,
           "required": false
         },
         "travelToStartContext": {
@@ -520,7 +520,7 @@
           "required": false
         },
         "triggerCondition": {
-          "node": 207,
+          "node": 210,
           "required": true
         }
       }
@@ -1890,7 +1890,7 @@
           "required": true
         },
         "target": {
-          "node": 263,
+          "node": 266,
           "required": true
         }
       }
@@ -1990,11 +1990,11 @@
           "help": "声明由 Active Affector 提供的服务或星图导航能力；多个来源可并存。"
         },
         "entries": {
-          "node": 195,
+          "node": 198,
           "required": true
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false,
           "help": "Extra 附加数据（数据包声明的结构化元数据，见 docs/13）。"
         },
@@ -2013,7 +2013,8 @@
       "kind": "sum",
       "alternatives": [
         187,
-        193
+        193,
+        195
       ],
       "discriminator": "kind"
     },
@@ -2083,18 +2084,47 @@
       "value": "graph"
     },
     {
+      "kind": "object",
+      "fields": {
+        "kind": {
+          "node": 196,
+          "required": true
+        },
+        "mode": {
+          "node": 192,
+          "required": true
+        },
+        "target": {
+          "node": 197,
+          "required": true
+        }
+      }
+    },
+    {
+      "kind": "literal",
+      "value": "information"
+    },
+    {
+      "kind": "sum",
+      "alternatives": [
+        160,
+        166,
+        168
+      ]
+    },
+    {
       "kind": "array",
-      "element": 196
+      "element": 199
     },
     {
       "kind": "object",
       "fields": {
         "areaConnections": {
-          "node": 197,
+          "node": 200,
           "required": false
         },
         "areaTransitNetworks": {
-          "node": 202,
+          "node": 205,
           "required": false
         },
         "capabilities": {
@@ -2102,19 +2132,19 @@
           "required": false
         },
         "condition": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "effects": {
-          "node": 234,
+          "node": 237,
           "required": true
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "flows": {
-          "node": 236,
+          "node": 239,
           "required": false
         },
         "label": {
@@ -2126,20 +2156,20 @@
           "required": false
         },
         "zoneModifiers": {
-          "node": 247,
+          "node": 250,
           "required": false
         }
       }
     },
     {
       "kind": "array",
-      "element": 198
+      "element": 201
     },
     {
       "kind": "object",
       "fields": {
         "direction": {
-          "node": 199,
+          "node": 202,
           "required": false
         },
         "fromAreaId": {
@@ -2155,8 +2185,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        200,
-        201
+        203,
+        204
       ]
     },
     {
@@ -2169,7 +2199,7 @@
     },
     {
       "kind": "array",
-      "element": 203
+      "element": 206
     },
     {
       "kind": "object",
@@ -2188,35 +2218,35 @@
       "kind": "object",
       "fields": {
         "conditions": {
-          "node": 205,
+          "node": 208,
           "required": true
         },
         "type": {
-          "node": 208,
+          "node": 211,
           "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 206
+      "element": 209
     },
     {
       "kind": "sum",
       "alternatives": [
-        207,
-        211
+        210,
+        214
       ]
     },
     {
       "kind": "object",
       "fields": {
         "conditions": {
-          "node": 205,
+          "node": 208,
           "required": true
         },
         "type": {
-          "node": 208,
+          "node": 211,
           "required": true
         }
       }
@@ -2224,8 +2254,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        209,
-        210
+        212,
+        213
       ]
     },
     {
@@ -2240,7 +2270,7 @@
       "kind": "object",
       "fields": {
         "comparator": {
-          "node": 212,
+          "node": 215,
           "required": true
         },
         "key": {
@@ -2248,7 +2278,7 @@
           "required": true
         },
         "target": {
-          "node": 219,
+          "node": 222,
           "required": true
         },
         "value": {
@@ -2260,12 +2290,12 @@
     {
       "kind": "sum",
       "alternatives": [
-        213,
-        214,
-        215,
         216,
         217,
-        218
+        218,
+        219,
+        220,
+        221
       ]
     },
     {
@@ -2297,9 +2327,6 @@
       "alternatives": [
         76,
         128,
-        220,
-        221,
-        222,
         223,
         224,
         225,
@@ -2310,7 +2337,10 @@
         230,
         231,
         232,
-        233
+        233,
+        234,
+        235,
+        236
       ]
     },
     {
@@ -2388,13 +2418,13 @@
     },
     {
       "kind": "array",
-      "element": 237
+      "element": 240
     },
     {
       "kind": "object",
       "fields": {
         "lane": {
-          "node": 238,
+          "node": 241,
           "required": false
         },
         "resource": {
@@ -2403,12 +2433,12 @@
           "help": "目标资源。"
         },
         "target": {
-          "node": 240,
+          "node": 243,
           "required": false,
           "help": "缺省明确定义为根的附加流；宿主不决定数值落点。"
         },
         "value": {
-          "node": 246,
+          "node": 249,
           "required": true,
           "help": "每 tick 数量（数值或表达式，如 spotLevel × amountPerLevel）。"
         }
@@ -2417,8 +2447,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        231,
-        239
+        234,
+        242
       ]
     },
     {
@@ -2428,8 +2458,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        241,
-        243
+        244,
+        246
       ],
       "discriminator": "kind"
     },
@@ -2437,7 +2467,7 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 242,
+          "node": 245,
           "required": true
         }
       }
@@ -2454,7 +2484,7 @@
           "required": true
         },
         "kind": {
-          "node": 244,
+          "node": 247,
           "required": true
         }
       }
@@ -2464,7 +2494,7 @@
       "alternatives": [
         128,
         134,
-        245
+        248
       ]
     },
     {
@@ -2484,13 +2514,13 @@
     },
     {
       "kind": "array",
-      "element": 248
+      "element": 251
     },
     {
       "kind": "object",
       "fields": {
         "category": {
-          "node": 249,
+          "node": 252,
           "required": true
         },
         "max": {
@@ -2511,12 +2541,12 @@
           "help": "限定作用的资源；缺省 = 作用所有资源。"
         },
         "target": {
-          "node": 253,
+          "node": 256,
           "required": true,
           "help": "作用标定：按 tag 树状自下而上命中，或定点作用于某个 typed-id 实体（id 为 '*' 表示该类全部实体）。"
         },
         "value": {
-          "node": 246,
+          "node": 249,
           "required": true
         }
       }
@@ -2525,9 +2555,9 @@
       "kind": "sum",
       "alternatives": [
         92,
-        250,
-        251,
-        252
+        253,
+        254,
+        255
       ]
     },
     {
@@ -2545,8 +2575,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        254,
-        257
+        257,
+        260
       ],
       "discriminator": "kind"
     },
@@ -2554,11 +2584,11 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 255,
+          "node": 258,
           "required": true
         },
         "tag": {
-          "node": 256,
+          "node": 259,
           "required": true
         }
       }
@@ -2575,11 +2605,11 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 258,
+          "node": 261,
           "required": true
         },
         "ref": {
-          "node": 259,
+          "node": 262,
           "required": true
         }
       }
@@ -2596,7 +2626,7 @@
           "required": true
         },
         "kind": {
-          "node": 260,
+          "node": 263,
           "required": true
         }
       }
@@ -2606,9 +2636,9 @@
       "alternatives": [
         128,
         134,
-        245,
-        261,
-        262
+        248,
+        264,
+        265
       ]
     },
     {
@@ -2622,16 +2652,16 @@
     {
       "kind": "sum",
       "alternatives": [
-        241,
-        243
+        244,
+        246
       ],
       "discriminator": "kind"
     },
     {
       "kind": "sum",
       "alternatives": [
-        265,
-        266
+        268,
+        269
       ]
     },
     {
@@ -2644,24 +2674,24 @@
     },
     {
       "kind": "array",
-      "element": 268
+      "element": 271
     },
     {
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 207,
+          "node": 210,
           "required": true
         },
         "effects": {
-          "node": 234,
+          "node": 237,
           "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 270
+      "element": 273
     },
     {
       "kind": "object",
@@ -2688,7 +2718,7 @@
     },
     {
       "kind": "array",
-      "element": 272
+      "element": 275
     },
     {
       "kind": "object",
@@ -2698,11 +2728,11 @@
           "required": true
         },
         "outcome": {
-          "node": 273,
+          "node": 276,
           "required": true
         },
         "waitFor": {
-          "node": 275,
+          "node": 278,
           "required": true
         }
       }
@@ -2711,7 +2741,7 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 274,
+          "node": 277,
           "required": true
         },
         "storyEntryId": {
@@ -2732,7 +2762,7 @@
           "required": true
         },
         "kind": {
-          "node": 276,
+          "node": 279,
           "required": true
         }
       }
@@ -2760,21 +2790,21 @@
     },
     {
       "kind": "array",
-      "element": 279
+      "element": 282
     },
     {
       "kind": "object",
       "fields": {
         "activation": {
-          "node": 280,
+          "node": 283,
           "required": false
         },
         "condition": {
-          "node": 281,
+          "node": 284,
           "required": false
         },
         "effects": {
-          "node": 234,
+          "node": 237,
           "required": true
         },
         "id": {
@@ -2782,11 +2812,11 @@
           "required": true
         },
         "lifetime": {
-          "node": 282,
+          "node": 285,
           "required": false
         },
         "on": {
-          "node": 285,
+          "node": 288,
           "required": true
         },
         "once": {
@@ -2802,15 +2832,15 @@
     {
       "kind": "sum",
       "alternatives": [
-        207,
-        211
+        210,
+        214
       ]
     },
     {
       "kind": "sum",
       "alternatives": [
-        283,
-        284
+        286,
+        287
       ]
     },
     {
@@ -2824,16 +2854,16 @@
     {
       "kind": "sum",
       "alternatives": [
-        286,
-        288,
         289,
-        290,
+        291,
         292,
         293,
-        294,
         295,
+        296,
         297,
-        299
+        298,
+        300,
+        302
       ],
       "discriminator": "kind"
     },
@@ -2845,7 +2875,7 @@
           "required": false
         },
         "kind": {
-          "node": 287,
+          "node": 290,
           "required": true
         }
       }
@@ -2858,7 +2888,7 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 221,
+          "node": 224,
           "required": true
         },
         "resource": {
@@ -2888,7 +2918,7 @@
           "required": false
         },
         "kind": {
-          "node": 291,
+          "node": 294,
           "required": true
         }
       }
@@ -2944,7 +2974,7 @@
           "required": false
         },
         "kind": {
-          "node": 296,
+          "node": 299,
           "required": true
         },
         "shopId": {
@@ -2961,7 +2991,7 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 298,
+          "node": 301,
           "required": true
         },
         "variantId": {
@@ -2978,11 +3008,11 @@
       "kind": "object",
       "fields": {
         "cultivation": {
-          "node": 300,
+          "node": 303,
           "required": false
         },
         "kind": {
-          "node": 303,
+          "node": 306,
           "required": true
         },
         "variantId": {
@@ -2994,8 +3024,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        301,
-        302
+        304,
+        305
       ]
     },
     {
@@ -3012,17 +3042,17 @@
     },
     {
       "kind": "array",
-      "element": 305
+      "element": 308
     },
     {
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 281,
+          "node": 284,
           "required": false
         },
         "reveal": {
-          "node": 306,
+          "node": 309,
           "required": true
         }
       }
@@ -3034,7 +3064,7 @@
         163,
         164,
         165,
-        307
+        310
       ]
     },
     {
@@ -3043,13 +3073,13 @@
     },
     {
       "kind": "array",
-      "element": 256
+      "element": 259
     },
     {
       "kind": "object",
       "fields": {
         "defaultLevelCapByStar": {
-          "node": 310,
+          "node": 313,
           "required": false
         },
         "expBeyond": {
@@ -3057,7 +3087,7 @@
           "required": false
         },
         "expCurve": {
-          "node": 310,
+          "node": 313,
           "required": false
         },
         "maxLevel": {
@@ -3072,7 +3102,7 @@
     },
     {
       "kind": "array",
-      "element": 312
+      "element": 315
     },
     {
       "kind": "object",
@@ -3083,11 +3113,11 @@
           "help": "唯一的世界星图首页；没有声明时星图入口可为空。"
         },
         "background": {
-          "node": 313,
+          "node": 316,
           "required": false
         },
         "collection": {
-          "node": 320,
+          "node": 323,
           "required": false,
           "help": "Successful opens collect by default; explicit maps must be granted."
         },
@@ -3096,7 +3126,7 @@
           "required": false
         },
         "edges": {
-          "node": 323,
+          "node": 326,
           "required": true
         },
         "id": {
@@ -3113,16 +3143,16 @@
           "required": true
         },
         "nodes": {
-          "node": 325,
+          "node": 328,
           "required": true
         },
         "openCondition": {
-          "node": 204,
+          "node": 207,
           "required": false,
           "help": "Current condition for browsing this map; collection and travel are separate."
         },
         "reveal": {
-          "node": 378,
+          "node": 381,
           "required": false
         },
         "themeId": {
@@ -3130,7 +3160,7 @@
           "required": false
         },
         "type": {
-          "node": 382,
+          "node": 385,
           "required": false
         }
       }
@@ -3139,11 +3169,11 @@
       "kind": "object",
       "fields": {
         "grid": {
-          "node": 314,
+          "node": 317,
           "required": false
         },
         "mode": {
-          "node": 318,
+          "node": 321,
           "required": false
         },
         "picId": {
@@ -3159,9 +3189,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        315,
-        316,
-        317
+        318,
+        319,
+        320
       ]
     },
     {
@@ -3180,7 +3210,7 @@
       "kind": "sum",
       "alternatives": [
         118,
-        319
+        322
       ]
     },
     {
@@ -3190,8 +3220,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        321,
-        322
+        324,
+        325
       ]
     },
     {
@@ -3204,7 +3234,7 @@
     },
     {
       "kind": "array",
-      "element": 324
+      "element": 327
     },
     {
       "kind": "object",
@@ -3226,13 +3256,13 @@
     },
     {
       "kind": "array",
-      "element": 326
+      "element": 329
     },
     {
       "kind": "object",
       "fields": {
         "appearance": {
-          "node": 327,
+          "node": 330,
           "required": false
         },
         "description": {
@@ -3240,7 +3270,7 @@
           "required": false
         },
         "functionalities": {
-          "node": 364,
+          "node": 367,
           "required": false
         },
         "id": {
@@ -3252,11 +3282,11 @@
           "required": false
         },
         "position": {
-          "node": 377,
+          "node": 380,
           "required": true
         },
         "reveal": {
-          "node": 378,
+          "node": 381,
           "required": false
         }
       }
@@ -3265,7 +3295,7 @@
       "kind": "object",
       "fields": {
         "art": {
-          "node": 328,
+          "node": 331,
           "required": false,
           "help": "No art means a plain circle."
         },
@@ -3274,7 +3304,7 @@
           "required": false
         },
         "constellation": {
-          "node": 337,
+          "node": 340,
           "required": false
         },
         "elevation": {
@@ -3282,7 +3312,7 @@
           "required": false
         },
         "elevationDecoration": {
-          "node": 349,
+          "node": 352,
           "required": false
         },
         "hideRings": {
@@ -3291,15 +3321,15 @@
           "help": "Suppress all decorative and selection rings without discarding author parameters."
         },
         "plate": {
-          "node": 358,
+          "node": 361,
           "required": false
         },
         "ring": {
-          "node": 359,
+          "node": 362,
           "required": false
         },
         "shadow": {
-          "node": 361,
+          "node": 364,
           "required": false
         },
         "size": {
@@ -3308,7 +3338,7 @@
           "help": "Edge length of the main picture or shape in map coordinates."
         },
         "sourceBackdrop": {
-          "node": 362,
+          "node": 365,
           "required": false
         }
       }
@@ -3316,8 +3346,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        329,
-        331
+        332,
+        334
       ],
       "discriminator": "kind"
     },
@@ -3325,7 +3355,7 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 330,
+          "node": 333,
           "required": true
         },
         "picId": {
@@ -3346,11 +3376,11 @@
           "required": false
         },
         "kind": {
-          "node": 332,
+          "node": 335,
           "required": true
         },
         "shape": {
-          "node": 333,
+          "node": 336,
           "required": true
         }
       }
@@ -3362,11 +3392,11 @@
     {
       "kind": "sum",
       "alternatives": [
-        302,
-        317,
-        334,
-        335,
-        336
+        305,
+        320,
+        337,
+        338,
+        339
       ]
     },
     {
@@ -3385,7 +3415,7 @@
       "kind": "object",
       "fields": {
         "depth": {
-          "node": 338,
+          "node": 341,
           "required": false
         },
         "enabled": {
@@ -3393,11 +3423,11 @@
           "required": true
         },
         "motion": {
-          "node": 342,
+          "node": 345,
           "required": false
         },
         "offset": {
-          "node": 347,
+          "node": 350,
           "required": true
         },
         "renderLink": {
@@ -3409,7 +3439,7 @@
           "required": true
         },
         "target": {
-          "node": 348,
+          "node": 351,
           "required": false
         }
       }
@@ -3417,10 +3447,10 @@
     {
       "kind": "sum",
       "alternatives": [
-        250,
-        339,
-        340,
-        341
+        253,
+        342,
+        343,
+        344
       ]
     },
     {
@@ -3438,10 +3468,10 @@
     {
       "kind": "sum",
       "alternatives": [
-        343,
-        344,
-        345,
-        346
+        346,
+        347,
+        348,
+        349
       ]
     },
     {
@@ -3490,15 +3520,15 @@
       "kind": "object",
       "fields": {
         "projection": {
-          "node": 350,
+          "node": 353,
           "required": false
         },
         "style": {
-          "node": 351,
+          "node": 354,
           "required": true
         },
         "support": {
-          "node": 355,
+          "node": 358,
           "required": false
         }
       }
@@ -3523,9 +3553,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        352,
-        353,
-        354
+        355,
+        356,
+        357
       ]
     },
     {
@@ -3548,7 +3578,7 @@
           "required": false
         },
         "style": {
-          "node": 356,
+          "node": 359,
           "required": false
         },
         "width": {
@@ -3561,7 +3591,7 @@
       "kind": "sum",
       "alternatives": [
         122,
-        357
+        360
       ]
     },
     {
@@ -3580,7 +3610,7 @@
           "required": false
         },
         "shape": {
-          "node": 333,
+          "node": 336,
           "required": true
         }
       }
@@ -3597,7 +3627,7 @@
           "required": false
         },
         "style": {
-          "node": 360,
+          "node": 363,
           "required": true
         },
         "width": {
@@ -3610,7 +3640,7 @@
       "kind": "sum",
       "alternatives": [
         122,
-        357
+        360
       ]
     },
     {
@@ -3642,7 +3672,7 @@
       "kind": "object",
       "fields": {
         "depth": {
-          "node": 338,
+          "node": 341,
           "required": false
         },
         "enabled": {
@@ -3650,11 +3680,11 @@
           "required": false
         },
         "motion": {
-          "node": 342,
+          "node": 345,
           "required": false
         },
         "offset": {
-          "node": 363,
+          "node": 366,
           "required": true
         },
         "renderLink": {
@@ -3682,15 +3712,15 @@
     },
     {
       "kind": "array",
-      "element": 365
+      "element": 368
     },
     {
       "kind": "sum",
       "alternatives": [
-        366,
-        368,
-        370,
-        375
+        369,
+        371,
+        373,
+        378
       ],
       "discriminator": "kind"
     },
@@ -3698,7 +3728,7 @@
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "id": {
@@ -3710,7 +3740,7 @@
           "required": true
         },
         "kind": {
-          "node": 367,
+          "node": 370,
           "required": true
         }
       }
@@ -3723,7 +3753,7 @@
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "enhancementId": {
@@ -3735,7 +3765,7 @@
           "required": true
         },
         "kind": {
-          "node": 369,
+          "node": 372,
           "required": true
         }
       }
@@ -3752,7 +3782,7 @@
           "required": true
         },
         "condition": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "id": {
@@ -3760,11 +3790,11 @@
           "required": true
         },
         "kind": {
-          "node": 371,
+          "node": 374,
           "required": true
         },
         "travelMode": {
-          "node": 372,
+          "node": 375,
           "required": false
         }
       }
@@ -3776,8 +3806,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        373,
-        374
+        376,
+        377
       ]
     },
     {
@@ -3792,7 +3822,7 @@
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "id": {
@@ -3800,7 +3830,7 @@
           "required": true
         },
         "kind": {
-          "node": 376,
+          "node": 379,
           "required": true
         },
         "mapId": {
@@ -3830,19 +3860,19 @@
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 379,
+          "node": 382,
           "required": false
         },
         "existence": {
-          "node": 379,
+          "node": 382,
           "required": false
         },
         "name": {
-          "node": 379,
+          "node": 382,
           "required": false
         },
         "utility": {
-          "node": 379,
+          "node": 382,
           "required": false
         }
       }
@@ -3850,15 +3880,15 @@
     {
       "kind": "sum",
       "alternatives": [
-        380,
-        381
+        383,
+        384
       ]
     },
     {
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 206,
+          "node": 209,
           "required": true
         },
         "mode": {
@@ -3871,7 +3901,7 @@
       "kind": "object",
       "fields": {
         "mode": {
-          "node": 322,
+          "node": 325,
           "required": true
         }
       }
@@ -3880,7 +3910,7 @@
       "kind": "sum",
       "alternatives": [
         128,
-        383
+        386
       ]
     },
     {
@@ -3889,7 +3919,7 @@
     },
     {
       "kind": "array",
-      "element": 385
+      "element": 388
     },
     {
       "kind": "object",
@@ -3911,16 +3941,16 @@
           "required": true
         },
         "enterCondition": {
-          "node": 204,
+          "node": 207,
           "required": false,
           "help": "Current conditions for entering this Area; remembered knowledge never substitutes for access."
         },
         "enterEffects": {
-          "node": 386,
+          "node": 389,
           "required": false
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "id": {
@@ -3941,12 +3971,12 @@
           "help": "区域导航图入口；多个 Area 可以共享，不影响真实邻接。"
         },
         "onVisitReveal": {
-          "node": 388,
+          "node": 391,
           "required": false,
           "help": "Information granted by an actual visit; omitted defaults to existence and name."
         },
         "presentation": {
-          "node": 389,
+          "node": 392,
           "required": false
         },
         "quickPassage": {
@@ -3955,15 +3985,15 @@
           "help": "已到访区域默认允许快速路线通过；false 时必须在此停下。"
         },
         "reveal": {
-          "node": 378,
+          "node": 381,
           "required": false
         },
         "tags": {
-          "node": 308,
+          "node": 311,
           "required": false
         },
         "theme": {
-          "node": 393,
+          "node": 396,
           "required": false
         },
         "themeId": {
@@ -3974,17 +4004,17 @@
     },
     {
       "kind": "array",
-      "element": 387
+      "element": 390
     },
     {
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "effects": {
-          "node": 234,
+          "node": 237,
           "required": true
         },
         "first": {
@@ -4001,24 +4031,24 @@
       "kind": "object",
       "fields": {
         "additions": {
-          "node": 390,
+          "node": 393,
           "required": false
         },
         "default": {
-          "node": 512,
+          "node": 515,
           "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 391
+      "element": 394
     },
     {
       "kind": "object",
       "fields": {
         "availableWhen": {
-          "node": 281,
+          "node": 284,
           "required": false
         },
         "id": {
@@ -4030,7 +4060,7 @@
           "required": true
         },
         "override": {
-          "node": 392,
+          "node": 395,
           "required": true
         }
       }
@@ -4047,7 +4077,7 @@
           "required": false
         },
         "theme": {
-          "node": 393,
+          "node": 396,
           "required": false
         },
         "themeId": {
@@ -4064,7 +4094,7 @@
           "required": false
         },
         "backgroundVariants": {
-          "node": 394,
+          "node": 397,
           "required": false
         },
         "colorGroupId": {
@@ -4080,19 +4110,19 @@
           "required": false
         },
         "paletteV2": {
-          "node": 397,
+          "node": 400,
           "required": false
         },
         "presentation": {
-          "node": 413,
+          "node": 416,
           "required": false
         },
         "reach": {
-          "node": 442,
+          "node": 445,
           "required": false
         },
         "roleColors": {
-          "node": 446,
+          "node": 449,
           "required": false
         },
         "systemColorLayerIgnored": {
@@ -4100,14 +4130,14 @@
           "required": false
         },
         "tokens": {
-          "node": 511,
+          "node": 514,
           "required": false
         }
       }
     },
     {
       "kind": "array",
-      "element": 395
+      "element": 398
     },
     {
       "kind": "object",
@@ -4117,7 +4147,7 @@
           "required": true
         },
         "layers": {
-          "node": 396,
+          "node": 399,
           "required": true
         }
       }
@@ -4130,24 +4160,24 @@
       "kind": "object",
       "fields": {
         "entries": {
-          "node": 398,
+          "node": 401,
           "required": true
         },
         "version": {
-          "node": 412,
+          "node": 415,
           "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 399
+      "element": 402
     },
     {
       "kind": "object",
       "fields": {
         "color": {
-          "node": 400,
+          "node": 403,
           "required": true
         },
         "enabled": {
@@ -4159,7 +4189,7 @@
           "required": true
         },
         "role": {
-          "node": 405,
+          "node": 408,
           "required": false
         }
       }
@@ -4167,8 +4197,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        401,
-        403
+        404,
+        406
       ],
       "discriminator": "kind"
     },
@@ -4180,7 +4210,7 @@
           "required": true
         },
         "kind": {
-          "node": 402,
+          "node": 405,
           "required": true
         }
       }
@@ -4197,7 +4227,7 @@
           "required": true
         },
         "kind": {
-          "node": 404,
+          "node": 407,
           "required": true
         }
       }
@@ -4209,12 +4239,12 @@
     {
       "kind": "sum",
       "alternatives": [
-        406,
-        407,
-        408,
         409,
         410,
-        411
+        411,
+        412,
+        413,
+        414
       ]
     },
     {
@@ -4249,44 +4279,44 @@
       "kind": "object",
       "fields": {
         "components": {
-          "node": 414,
+          "node": 417,
           "required": false
         },
         "hosts": {
-          "node": 436,
+          "node": 439,
           "required": false
         },
         "infoItems": {
-          "node": 473,
+          "node": 476,
           "required": false
         },
         "layers": {
-          "node": 475,
+          "node": 478,
           "required": false
         },
         "motions": {
-          "node": 485,
+          "node": 488,
           "required": false
         },
         "panels": {
-          "node": 497,
+          "node": 500,
           "required": false
         },
         "states": {
-          "node": 501,
+          "node": 504,
           "required": false
         }
       }
     },
     {
       "kind": "array",
-      "element": 415
+      "element": 418
     },
     {
       "kind": "object",
       "fields": {
         "anchor": {
-          "node": 416,
+          "node": 419,
           "required": true
         },
         "asset": {
@@ -4294,7 +4324,7 @@
           "required": false
         },
         "fit": {
-          "node": 421,
+          "node": 424,
           "required": false
         },
         "id": {
@@ -4302,7 +4332,7 @@
           "required": true
         },
         "offset": {
-          "node": 425,
+          "node": 428,
           "required": false
         },
         "parent": {
@@ -4310,15 +4340,15 @@
           "required": true
         },
         "responsive": {
-          "node": 429,
-          "required": false
-        },
-        "size": {
           "node": 432,
           "required": false
         },
-        "visibleWhen": {
+        "size": {
           "node": 435,
+          "required": false
+        },
+        "visibleWhen": {
+          "node": 438,
           "required": false
         }
       }
@@ -4327,10 +4357,10 @@
       "kind": "sum",
       "alternatives": [
         139,
-        417,
-        418,
-        419,
-        420
+        420,
+        421,
+        422,
+        423
       ]
     },
     {
@@ -4352,9 +4382,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        422,
-        423,
-        424
+        425,
+        426,
+        427
       ]
     },
     {
@@ -4373,7 +4403,7 @@
       "kind": "object",
       "fields": {
         "unit": {
-          "node": 426,
+          "node": 429,
           "required": true
         },
         "x": {
@@ -4389,8 +4419,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        427,
-        428
+        430,
+        431
       ]
     },
     {
@@ -4405,7 +4435,7 @@
       "kind": "object",
       "fields": {
         "narrow": {
-          "node": 430,
+          "node": 433,
           "required": false
         }
       }
@@ -4414,19 +4444,19 @@
       "kind": "object",
       "fields": {
         "anchor": {
-          "node": 431,
+          "node": 434,
           "required": false
         },
         "fit": {
-          "node": 421,
+          "node": 424,
           "required": false
         },
         "offset": {
-          "node": 425,
+          "node": 428,
           "required": false
         },
         "size": {
-          "node": 432,
+          "node": 435,
           "required": false
         },
         "visible": {
@@ -4439,10 +4469,10 @@
       "kind": "sum",
       "alternatives": [
         139,
-        417,
-        418,
-        419,
-        420
+        420,
+        421,
+        422,
+        423
       ]
     },
     {
@@ -4453,7 +4483,7 @@
           "required": false
         },
         "unit": {
-          "node": 433,
+          "node": 436,
           "required": true
         },
         "width": {
@@ -4465,9 +4495,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        427,
-        428,
-        434
+        430,
+        431,
+        437
       ]
     },
     {
@@ -4477,12 +4507,12 @@
     {
       "kind": "sum",
       "alternatives": [
-        211
+        214
       ]
     },
     {
       "kind": "array",
-      "element": 437
+      "element": 440
     },
     {
       "kind": "object",
@@ -4492,7 +4522,7 @@
           "required": false
         },
         "decoration": {
-          "node": 438,
+          "node": 441,
           "required": false
         },
         "id": {
@@ -4508,7 +4538,7 @@
           "required": false
         },
         "localTheme": {
-          "node": 441,
+          "node": 444,
           "required": false
         },
         "opacity": {
@@ -4516,7 +4546,7 @@
           "required": false
         },
         "paintPolicy": {
-          "node": 448,
+          "node": 451,
           "required": false
         },
         "parent": {
@@ -4524,7 +4554,7 @@
           "required": false
         },
         "shape": {
-          "node": 464,
+          "node": 467,
           "required": false
         },
         "skewXDeg": {
@@ -4532,11 +4562,11 @@
           "required": false
         },
         "states": {
-          "node": 467,
+          "node": 470,
           "required": false
         },
         "textColorMode": {
-          "node": 470,
+          "node": 473,
           "required": false
         }
       }
@@ -4557,7 +4587,7 @@
           "required": false
         },
         "style": {
-          "node": 439,
+          "node": 442,
           "required": false
         },
         "width": {
@@ -4570,8 +4600,8 @@
       "kind": "sum",
       "alternatives": [
         122,
-        357,
-        440
+        360,
+        443
       ]
     },
     {
@@ -4582,15 +4612,15 @@
       "kind": "object",
       "fields": {
         "paletteV2": {
-          "node": 397,
+          "node": 400,
           "required": false
         },
         "reach": {
-          "node": 442,
+          "node": 445,
           "required": false
         },
         "roleColors": {
-          "node": 446,
+          "node": 449,
           "required": false
         }
       }
@@ -4598,9 +4628,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        443,
-        444,
-        445
+        446,
+        447,
+        448
       ]
     },
     {
@@ -4619,79 +4649,79 @@
       "kind": "object",
       "fields": {
         "accent": {
-          "node": 447,
+          "node": 450,
           "required": false
         },
         "active": {
-          "node": 447,
+          "node": 450,
           "required": false
         },
         "bg": {
-          "node": 447,
+          "node": 450,
           "required": false
         },
         "bgAlt": {
-          "node": 447,
+          "node": 450,
           "required": false
         },
         "danger": {
-          "node": 447,
+          "node": 450,
           "required": false
         },
         "edge": {
-          "node": 447,
+          "node": 450,
           "required": false
         },
         "highlight": {
-          "node": 447,
+          "node": 450,
           "required": false
         },
         "icon": {
-          "node": 447,
+          "node": 450,
           "required": false
         },
         "line": {
-          "node": 447,
+          "node": 450,
           "required": false
         },
         "muted": {
-          "node": 447,
+          "node": 450,
           "required": false
         },
         "npcBubble": {
-          "node": 447,
+          "node": 450,
           "required": false
         },
         "panel": {
-          "node": 447,
+          "node": 450,
           "required": false
         },
         "panelLight": {
-          "node": 447,
+          "node": 450,
           "required": false
         },
         "playerBubble": {
-          "node": 447,
+          "node": 450,
           "required": false
         },
         "primary": {
-          "node": 447,
+          "node": 450,
           "required": false
         },
         "primaryStrong": {
-          "node": 447,
+          "node": 450,
           "required": false
         },
         "success": {
-          "node": 447,
+          "node": 450,
           "required": false
         },
         "text": {
-          "node": 447,
+          "node": 450,
           "required": false
         },
         "warning": {
-          "node": 447,
+          "node": 450,
           "required": false
         }
       }
@@ -4699,27 +4729,27 @@
     {
       "kind": "sum",
       "alternatives": [
-        401,
-        403
+        404,
+        406
       ],
       "discriminator": "kind"
     },
     {
       "kind": "sum",
       "alternatives": [
-        449,
-        453
+        452,
+        456
       ]
     },
     {
       "kind": "object",
       "fields": {
         "mode": {
-          "node": 450,
+          "node": 453,
           "required": true
         },
         "reach": {
-          "node": 442,
+          "node": 445,
           "required": false
         }
       }
@@ -4727,8 +4757,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        451,
-        452
+        454,
+        455
       ]
     },
     {
@@ -4743,15 +4773,15 @@
       "kind": "object",
       "fields": {
         "mode": {
-          "node": 454,
+          "node": 457,
           "required": true
         },
         "reach": {
-          "node": 442,
+          "node": 445,
           "required": false
         },
         "take": {
-          "node": 455,
+          "node": 458,
           "required": true
         }
       }
@@ -4762,19 +4792,19 @@
     },
     {
       "kind": "array",
-      "element": 456
+      "element": 459
     },
     {
       "kind": "sum",
       "alternatives": [
-        457,
-        411,
-        458,
-        459,
         460,
+        414,
         461,
         462,
-        463
+        463,
+        464,
+        465,
+        466
       ]
     },
     {
@@ -4808,8 +4838,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        465,
-        466
+        468,
+        469
       ]
     },
     {
@@ -4824,19 +4854,19 @@
       "kind": "object",
       "fields": {
         "active": {
-          "node": 468,
+          "node": 471,
           "required": false
         },
         "default": {
-          "node": 468,
+          "node": 471,
           "required": false
         },
         "disabled": {
-          "node": 468,
+          "node": 471,
           "required": false
         },
         "inactive": {
-          "node": 468,
+          "node": 471,
           "required": false
         }
       }
@@ -4845,7 +4875,7 @@
       "kind": "object",
       "fields": {
         "decoration": {
-          "node": 469,
+          "node": 472,
           "required": false
         },
         "layerOrder": {
@@ -4857,7 +4887,7 @@
           "required": false
         },
         "textColorMode": {
-          "node": 470,
+          "node": 473,
           "required": false
         }
       }
@@ -4878,7 +4908,7 @@
           "required": false
         },
         "style": {
-          "node": 439,
+          "node": 442,
           "required": false
         },
         "width": {
@@ -4890,9 +4920,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        434,
-        471,
-        472
+        437,
+        474,
+        475
       ]
     },
     {
@@ -4905,7 +4935,7 @@
     },
     {
       "kind": "array",
-      "element": 474
+      "element": 477
     },
     {
       "kind": "object",
@@ -4935,14 +4965,14 @@
           "required": true
         },
         "visibleWhen": {
-          "node": 435,
+          "node": 438,
           "required": false
         }
       }
     },
     {
       "kind": "array",
-      "element": 476
+      "element": 479
     },
     {
       "kind": "object",
@@ -4976,7 +5006,7 @@
           "required": false
         },
         "region": {
-          "node": 477,
+          "node": 480,
           "required": true
         },
         "repeat": {
@@ -5005,13 +5035,13 @@
       "kind": "sum",
       "alternatives": [
         133,
-        478,
-        479,
-        480,
         481,
         482,
         483,
-        484
+        484,
+        485,
+        486,
+        487
       ]
     },
     {
@@ -5045,25 +5075,25 @@
     {
       "kind": "object",
       "fields": {},
-      "stringIndex": 486
+      "stringIndex": 489
     },
     {
       "kind": "object",
       "fields": {
         "duration": {
-          "node": 487,
+          "node": 490,
           "required": false
         },
         "enter": {
-          "node": 491,
+          "node": 494,
           "required": false
         },
         "exit": {
-          "node": 491,
+          "node": 494,
           "required": false
         },
         "hover": {
-          "node": 491,
+          "node": 494,
           "required": false
         }
       }
@@ -5071,9 +5101,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        488,
-        489,
-        490
+        491,
+        492,
+        493
       ]
     },
     {
@@ -5091,12 +5121,12 @@
     {
       "kind": "sum",
       "alternatives": [
-        315,
-        492,
-        493,
-        494,
+        318,
         495,
-        496
+        496,
+        497,
+        498,
+        499
       ]
     },
     {
@@ -5121,21 +5151,21 @@
     },
     {
       "kind": "array",
-      "element": 498
+      "element": 501
     },
     {
       "kind": "object",
       "fields": {
         "emptyState": {
-          "node": 499,
+          "node": 502,
           "required": false
         },
         "header": {
-          "node": 500,
+          "node": 503,
           "required": false
         },
         "layers": {
-          "node": 475,
+          "node": 478,
           "required": false
         },
         "opacity": {
@@ -5143,7 +5173,7 @@
           "required": false
         },
         "region": {
-          "node": 477,
+          "node": 480,
           "required": true
         }
       }
@@ -5184,7 +5214,7 @@
     },
     {
       "kind": "array",
-      "element": 502
+      "element": 505
     },
     {
       "kind": "object",
@@ -5194,7 +5224,7 @@
           "required": false
         },
         "emphasis": {
-          "node": 503,
+          "node": 506,
           "required": false
         },
         "icon": {
@@ -5206,7 +5236,7 @@
           "required": false
         },
         "state": {
-          "node": 506,
+          "node": 509,
           "required": true
         }
       }
@@ -5214,9 +5244,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        489,
-        504,
-        505
+        492,
+        507,
+        508
       ]
     },
     {
@@ -5231,10 +5261,10 @@
       "kind": "sum",
       "alternatives": [
         21,
-        507,
-        508,
-        509,
-        510
+        510,
+        511,
+        512,
+        513
       ]
     },
     {
@@ -5270,7 +5300,7 @@
           "required": false
         },
         "theme": {
-          "node": 393,
+          "node": 396,
           "required": false
         },
         "themeId": {
@@ -5281,7 +5311,7 @@
     },
     {
       "kind": "array",
-      "element": 514
+      "element": 517
     },
     {
       "kind": "object",
@@ -5295,7 +5325,7 @@
           "required": false
         },
         "avatars": {
-          "node": 515,
+          "node": 518,
           "required": true
         },
         "id": {
@@ -5303,14 +5333,14 @@
           "required": true
         },
         "names": {
-          "node": 517,
+          "node": 520,
           "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 516
+      "element": 519
     },
     {
       "kind": "object",
@@ -5327,7 +5357,7 @@
     },
     {
       "kind": "array",
-      "element": 518
+      "element": 521
     },
     {
       "kind": "object",
@@ -5346,19 +5376,19 @@
       "kind": "object",
       "fields": {
         "chatRead": {
-          "node": 520,
+          "node": 523,
           "required": false
         },
         "equips": {
-          "node": 520,
+          "node": 523,
           "required": false
         },
         "gacha": {
-          "node": 520,
+          "node": 523,
           "required": false
         },
         "roster": {
-          "node": 520,
+          "node": 523,
           "required": false
         }
       }
@@ -5367,18 +5397,18 @@
       "kind": "sum",
       "alternatives": [
         134,
-        262
+        265
       ]
     },
     {
       "kind": "array",
-      "element": 522
+      "element": 525
     },
     {
       "kind": "object",
       "fields": {
         "affectionLevelCapByStar": {
-          "node": 310,
+          "node": 313,
           "required": false
         },
         "avatar": {
@@ -5402,7 +5432,7 @@
           "required": true
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false,
           "help": "Extra 附加数据。"
         },
@@ -5419,11 +5449,11 @@
           "required": true
         },
         "presentation": {
-          "node": 389,
+          "node": 392,
           "required": false
         },
         "progression": {
-          "node": 523,
+          "node": 526,
           "required": false
         },
         "proto": {
@@ -5439,7 +5469,7 @@
           "required": true
         },
         "theme": {
-          "node": 393,
+          "node": 396,
           "required": false
         },
         "themeId": {
@@ -5456,7 +5486,7 @@
           "required": false
         },
         "gearSlots": {
-          "node": 524,
+          "node": 527,
           "required": false
         },
         "initialTraits": {
@@ -5464,7 +5494,7 @@
           "required": false
         },
         "skills": {
-          "node": 530,
+          "node": 533,
           "required": false
         },
         "uniqueWeapon": {
@@ -5476,9 +5506,9 @@
     {
       "kind": "tuple",
       "elements": [
-        525,
-        525,
-        525
+        528,
+        528,
+        528
       ],
       "minimum": 3
     },
@@ -5490,7 +5520,7 @@
           "required": true
         },
         "slot": {
-          "node": 526,
+          "node": 529,
           "required": true
         }
       }
@@ -5498,9 +5528,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        527,
-        528,
-        529
+        530,
+        531,
+        532
       ]
     },
     {
@@ -5517,7 +5547,7 @@
     },
     {
       "kind": "array",
-      "element": 531
+      "element": 534
     },
     {
       "kind": "object",
@@ -5527,7 +5557,7 @@
           "required": false
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "id": {
@@ -5535,7 +5565,7 @@
           "required": true
         },
         "levelCosts": {
-          "node": 532,
+          "node": 535,
           "required": false
         },
         "levelEffects": {
@@ -5554,7 +5584,7 @@
     },
     {
       "kind": "array",
-      "element": 533
+      "element": 536
     },
     {
       "kind": "object",
@@ -5575,13 +5605,13 @@
     },
     {
       "kind": "array",
-      "element": 535
+      "element": 538
     },
     {
       "kind": "object",
       "fields": {
         "bond": {
-          "node": 536,
+          "node": 539,
           "required": false
         },
         "description": {
@@ -5593,7 +5623,7 @@
           "required": true
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false,
           "help": "Extra 附加数据。"
         },
@@ -5614,7 +5644,7 @@
           "required": true
         },
         "tags": {
-          "node": 308,
+          "node": 311,
           "required": false
         }
       }
@@ -5623,20 +5653,20 @@
       "kind": "object",
       "fields": {
         "milestones": {
-          "node": 537,
+          "node": 540,
           "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 538
+      "element": 541
     },
     {
       "kind": "object",
       "fields": {
         "effects": {
-          "node": 234,
+          "node": 237,
           "required": true
         },
         "totalAffection": {
@@ -5647,13 +5677,13 @@
     },
     {
       "kind": "array",
-      "element": 540
+      "element": 543
     },
     {
       "kind": "object",
       "fields": {
         "category": {
-          "node": 541,
+          "node": 544,
           "required": false
         },
         "colorGroupId": {
@@ -5673,7 +5703,7 @@
           "required": true
         },
         "theme": {
-          "node": 393,
+          "node": 396,
           "required": false
         },
         "themeId": {
@@ -5681,11 +5711,11 @@
           "required": false
         },
         "unlock": {
-          "node": 281,
+          "node": 284,
           "required": false
         },
         "whileEquipped": {
-          "node": 545,
+          "node": 548,
           "required": false,
           "help": "Reversible continuous grants, never an activation-time reward."
         }
@@ -5694,9 +5724,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        542,
-        543,
-        544
+        545,
+        546,
+        547
       ]
     },
     {
@@ -5713,35 +5743,36 @@
     },
     {
       "kind": "array",
-      "element": 546
+      "element": 549
     },
     {
       "kind": "sum",
       "alternatives": [
         184,
-        547,
-        549,
-        551,
-        553,
-        555,
-        557,
+        550,
+        552,
+        554,
+        556,
         558,
-        559
+        560,
+        561,
+        562,
+        563
       ]
     },
     {
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "kind": {
-          "node": 548,
+          "node": 551,
           "required": true
         },
         "label": {
@@ -5749,7 +5780,7 @@
           "required": false
         },
         "modifier": {
-          "node": 248,
+          "node": 251,
           "required": true
         }
       }
@@ -5762,7 +5793,7 @@
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "effect": {
@@ -5770,11 +5801,11 @@
           "required": true
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "kind": {
-          "node": 550,
+          "node": 553,
           "required": true
         },
         "label": {
@@ -5791,19 +5822,19 @@
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "flow": {
-          "node": 237,
+          "node": 240,
           "required": true
         },
         "kind": {
-          "node": 552,
+          "node": 555,
           "required": true
         },
         "label": {
@@ -5820,19 +5851,19 @@
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "connection": {
-          "node": 198,
+          "node": 201,
           "required": true
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "kind": {
-          "node": 554,
+          "node": 557,
           "required": true
         },
         "label": {
@@ -5849,15 +5880,15 @@
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "kind": {
-          "node": 556,
+          "node": 559,
           "required": true
         },
         "label": {
@@ -5865,7 +5896,7 @@
           "required": false
         },
         "network": {
-          "node": 203,
+          "node": 206,
           "required": true
         }
       }
@@ -5878,11 +5909,11 @@
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "id": {
@@ -5903,11 +5934,11 @@
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "graphId": {
@@ -5931,12 +5962,37 @@
     {
       "kind": "object",
       "fields": {
+        "condition": {
+          "node": 207,
+          "required": false
+        },
+        "extra": {
+          "node": 238,
+          "required": false
+        },
+        "kind": {
+          "node": 196,
+          "required": true
+        },
+        "label": {
+          "node": 1,
+          "required": false
+        },
+        "target": {
+          "node": 197,
+          "required": true
+        }
+      }
+    },
+    {
+      "kind": "object",
+      "fields": {
         "affectors": {
-          "node": 560,
+          "node": 564,
           "required": true
         },
         "condition": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "description": {
@@ -5944,7 +6000,7 @@
           "required": false
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "label": {
@@ -5955,30 +6011,31 @@
     },
     {
       "kind": "array",
-      "element": 561
+      "element": 565
     },
     {
       "kind": "sum",
       "alternatives": [
-        547,
-        549,
-        551,
-        553,
-        555,
-        557,
-        558
+        550,
+        552,
+        554,
+        556,
+        558,
+        560,
+        561,
+        562
       ],
       "discriminator": "kind"
     },
     {
       "kind": "array",
-      "element": 563
+      "element": 567
     },
     {
       "kind": "object",
       "fields": {
         "compositionType": {
-          "node": 564,
+          "node": 568,
           "required": true
         },
         "description": {
@@ -5994,15 +6051,15 @@
           "required": true
         },
         "paletteV2": {
-          "node": 397,
+          "node": 400,
           "required": false
         },
         "roleColors": {
-          "node": 446,
+          "node": 449,
           "required": false
         },
         "slots": {
-          "node": 568,
+          "node": 572,
           "required": true
         },
         "systemColorLayerIgnored": {
@@ -6010,11 +6067,11 @@
           "required": false
         },
         "theme": {
-          "node": 511,
+          "node": 514,
           "required": false
         },
         "unlock": {
-          "node": 281,
+          "node": 284,
           "required": false
         }
       }
@@ -6024,9 +6081,9 @@
       "alternatives": [
         122,
         123,
-        565,
-        566,
-        567
+        569,
+        570,
+        571
       ]
     },
     {
@@ -6043,7 +6100,7 @@
     },
     {
       "kind": "array",
-      "element": 569
+      "element": 573
     },
     {
       "kind": "object",
@@ -6053,7 +6110,7 @@
           "required": true
         },
         "role": {
-          "node": 570,
+          "node": 574,
           "required": true
         }
       }
@@ -6061,23 +6118,23 @@
     {
       "kind": "sum",
       "alternatives": [
-        406,
-        407,
-        408,
         409,
         410,
-        411
+        411,
+        412,
+        413,
+        414
       ]
     },
     {
       "kind": "array",
-      "element": 572
+      "element": 576
     },
     {
       "kind": "object",
       "fields": {
         "expTable": {
-          "node": 310,
+          "node": 313,
           "required": false
         },
         "id": {
@@ -6085,7 +6142,7 @@
           "required": true
         },
         "levelBonusPerLevel": {
-          "node": 573,
+          "node": 577,
           "required": false
         },
         "maxLevel": {
@@ -6093,7 +6150,7 @@
           "required": true
         },
         "starCost": {
-          "node": 310,
+          "node": 313,
           "required": false
         },
         "starMax": {
@@ -6115,25 +6172,25 @@
     },
     {
       "kind": "array",
-      "element": 575
+      "element": 579
     },
     {
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "entries": {
-          "node": 576,
+          "node": 580,
           "required": true
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "guaranteed": {
-          "node": 578,
+          "node": 582,
           "required": false
         },
         "id": {
@@ -6148,13 +6205,13 @@
     },
     {
       "kind": "array",
-      "element": 577
+      "element": 581
     },
     {
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "itemId": {
@@ -6177,7 +6234,7 @@
     },
     {
       "kind": "array",
-      "element": 579
+      "element": 583
     },
     {
       "kind": "object",
@@ -6194,25 +6251,25 @@
     },
     {
       "kind": "array",
-      "element": 581
+      "element": 585
     },
     {
       "kind": "object",
       "fields": {
         "addsFunctionalities": {
-          "node": 582,
+          "node": 586,
           "required": false
         },
         "affectorBundles": {
-          "node": 592,
+          "node": 596,
           "required": false
         },
         "affectors": {
-          "node": 593,
+          "node": 597,
           "required": false
         },
         "attachment": {
-          "node": 595,
+          "node": 599,
           "required": true
         },
         "autoApply": {
@@ -6224,11 +6281,11 @@
           "required": true
         },
         "effects": {
-          "node": 234,
+          "node": 237,
           "required": true
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "iconPicId": {
@@ -6252,23 +6309,23 @@
           "required": true
         },
         "presentation": {
-          "node": 389,
+          "node": 392,
           "required": false
         },
         "price": {
-          "node": 599,
+          "node": 603,
           "required": false
         },
         "revealTriggers": {
-          "node": 304,
+          "node": 307,
           "required": false
         },
         "tags": {
-          "node": 308,
+          "node": 311,
           "required": false
         },
         "theme": {
-          "node": 393,
+          "node": 396,
           "required": false
         },
         "themeId": {
@@ -6279,13 +6336,13 @@
     },
     {
       "kind": "array",
-      "element": 583
+      "element": 587
     },
     {
       "kind": "object",
       "fields": {
         "amount": {
-          "node": 584,
+          "node": 588,
           "required": false,
           "help": "clickYield takes a finite positive number, never a dynamic expression."
         },
@@ -6294,11 +6351,11 @@
           "required": false
         },
         "condition": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "id": {
@@ -6306,7 +6363,7 @@
           "required": true
         },
         "kind": {
-          "node": 585,
+          "node": 589,
           "required": true
         },
         "mapEntryLabel": {
@@ -6320,7 +6377,7 @@
           "help": "mapEntry 的目标地图。"
         },
         "productionLane": {
-          "node": 238,
+          "node": 241,
           "required": false,
           "help": "Main production and additive flow are independent of startLevel."
         },
@@ -6358,14 +6415,14 @@
     {
       "kind": "sum",
       "alternatives": [
-        296,
-        552,
-        586,
-        587,
-        588,
-        589,
+        299,
+        555,
         590,
-        591
+        591,
+        592,
+        593,
+        594,
+        595
       ]
     },
     {
@@ -6394,31 +6451,32 @@
     },
     {
       "kind": "array",
-      "element": 559
+      "element": 563
     },
     {
       "kind": "array",
-      "element": 594
+      "element": 598
     },
     {
       "kind": "sum",
       "alternatives": [
         184,
-        547,
-        549,
-        551,
-        553,
-        555,
-        557,
-        558
+        550,
+        552,
+        554,
+        556,
+        558,
+        560,
+        561,
+        562
       ]
     },
     {
       "kind": "sum",
       "alternatives": [
-        596,
-        597,
-        598
+        600,
+        601,
+        602
       ],
       "discriminator": "kind"
     },
@@ -6439,7 +6497,7 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 245,
+          "node": 248,
           "required": true
         },
         "spotId": {
@@ -6452,14 +6510,14 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 262,
+          "node": 265,
           "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 600
+      "element": 604
     },
     {
       "kind": "object",
@@ -6482,7 +6540,7 @@
     },
     {
       "kind": "array",
-      "element": 603
+      "element": 607
     },
     {
       "kind": "object",
@@ -6492,7 +6550,7 @@
           "required": false
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "id": {
@@ -6508,24 +6566,24 @@
           "required": true
         },
         "stages": {
-          "node": 604,
+          "node": 608,
           "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 605
+      "element": 609
     },
     {
       "kind": "object",
       "fields": {
         "cost": {
-          "node": 606,
+          "node": 610,
           "required": false
         },
         "effects": {
-          "node": 234,
+          "node": 237,
           "required": true
         },
         "tier": {
@@ -6533,7 +6591,7 @@
           "required": true
         },
         "unlock": {
-          "node": 281,
+          "node": 284,
           "required": false
         }
       }
@@ -6541,12 +6599,12 @@
     {
       "kind": "sum",
       "alternatives": [
-        533
+        536
       ]
     },
     {
       "kind": "array",
-      "element": 608
+      "element": 612
     },
     {
       "kind": "object",
@@ -6560,7 +6618,7 @@
           "required": true
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false,
           "help": "Extra 附加数据（数据包声明的结构化元数据，见 docs/13）。"
         },
@@ -6569,14 +6627,14 @@
           "required": true
         },
         "params": {
-          "node": 609,
+          "node": 613,
           "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 610
+      "element": 614
     },
     {
       "kind": "object",
@@ -6586,7 +6644,7 @@
           "required": true
         },
         "type": {
-          "node": 611,
+          "node": 615,
           "required": true
         }
       }
@@ -6594,8 +6652,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        612,
-        613
+        616,
+        617
       ]
     },
     {
@@ -6608,13 +6666,13 @@
     },
     {
       "kind": "array",
-      "element": 615
+      "element": 619
     },
     {
       "kind": "object",
       "fields": {
         "closeWhen": {
-          "node": 281,
+          "node": 284,
           "required": false
         },
         "costPerPull": {
@@ -6630,7 +6688,7 @@
           "required": false
         },
         "dupRewards": {
-          "node": 616,
+          "node": 620,
           "required": false
         },
         "featured": {
@@ -6646,7 +6704,7 @@
           "required": true
         },
         "mode": {
-          "node": 618,
+          "node": 622,
           "required": true
         },
         "name": {
@@ -6654,11 +6712,11 @@
           "required": true
         },
         "pity": {
-          "node": 619,
+          "node": 623,
           "required": false
         },
         "rates": {
-          "node": 620,
+          "node": 624,
           "required": true
         }
       }
@@ -6667,7 +6725,7 @@
       "kind": "object",
       "fields": {
         "bonusResources": {
-          "node": 617,
+          "node": 621,
           "required": false
         },
         "shards": {
@@ -6700,7 +6758,7 @@
     },
     {
       "kind": "array",
-      "element": 621
+      "element": 625
     },
     {
       "kind": "object",
@@ -6719,18 +6777,18 @@
       "kind": "object",
       "fields": {
         "expItems": {
-          "node": 623,
+          "node": 627,
           "required": true
         },
         "levelCost": {
-          "node": 625,
+          "node": 629,
           "required": false
         }
       }
     },
     {
       "kind": "array",
-      "element": 624
+      "element": 628
     },
     {
       "kind": "object",
@@ -6760,7 +6818,7 @@
     },
     {
       "kind": "array",
-      "element": 627
+      "element": 631
     },
     {
       "kind": "object",
@@ -6770,7 +6828,7 @@
           "required": false
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "iconPicId": {
@@ -6786,18 +6844,18 @@
           "required": true
         },
         "slot": {
-          "node": 526,
+          "node": 529,
           "required": true
         },
         "tiers": {
-          "node": 628,
+          "node": 632,
           "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 629
+      "element": 633
     },
     {
       "kind": "object",
@@ -6815,7 +6873,7 @@
           "required": true
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "levelCap": {
@@ -6831,14 +6889,14 @@
           "required": true
         },
         "upgradeCost": {
-          "node": 630,
+          "node": 634,
           "required": false
         }
       }
     },
     {
       "kind": "array",
-      "element": 631
+      "element": 635
     },
     {
       "kind": "object",
@@ -6855,7 +6913,7 @@
     },
     {
       "kind": "array",
-      "element": 633
+      "element": 637
     },
     {
       "kind": "object",
@@ -6869,11 +6927,11 @@
           "required": true
         },
         "enterEffects": {
-          "node": 386,
+          "node": 389,
           "required": false
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "id": {
@@ -6885,15 +6943,15 @@
           "required": true
         },
         "presentation": {
-          "node": 389,
+          "node": 392,
           "required": false
         },
         "purchaseCost": {
-          "node": 599,
+          "node": 603,
           "required": false
         },
         "revealTriggers": {
-          "node": 304,
+          "node": 307,
           "required": false
         },
         "startStoryId": {
@@ -6901,11 +6959,11 @@
           "required": false
         },
         "tags": {
-          "node": 308,
+          "node": 311,
           "required": false
         },
         "theme": {
-          "node": 393,
+          "node": 396,
           "required": false
         },
         "themeId": {
@@ -6913,7 +6971,7 @@
           "required": false
         },
         "triggers": {
-          "node": 634,
+          "node": 638,
           "required": false
         },
         "worldTilt": {
@@ -6928,23 +6986,23 @@
     },
     {
       "kind": "array",
-      "element": 635
+      "element": 639
     },
     {
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 281,
+          "node": 284,
           "required": false,
           "help": "附加条件：满足才执行（可引用统计 DSL / tag / 状态）。\n可为单条原子条件（Condition）或组合条件（ConditionGroup）。"
         },
         "effects": {
-          "node": 234,
+          "node": 237,
           "required": true,
           "help": "执行效果：桥接到内部 Effect 系统。"
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false,
           "help": "Extra 附加数据（数据包声明的结构化元数据，见 docs/13）。"
         },
@@ -6954,7 +7012,7 @@
           "help": "Stable declaration identity, scoped to the parent for a nested trigger."
         },
         "on": {
-          "node": 285,
+          "node": 288,
           "required": true,
           "help": "侦测条件：事件模式决定\"何时检查\"（内容作者不直接接触 EventBus）。"
         },
@@ -6967,17 +7025,17 @@
     },
     {
       "kind": "array",
-      "element": 637
+      "element": 641
     },
     {
       "kind": "object",
       "fields": {
         "affectorBundles": {
-          "node": 592,
+          "node": 596,
           "required": false
         },
         "affectors": {
-          "node": 593,
+          "node": 597,
           "required": false
         },
         "description": {
@@ -6985,7 +7043,7 @@
           "required": true
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "icon": {
@@ -7013,23 +7071,23 @@
           "required": false
         },
         "rarity": {
-          "node": 638,
+          "node": 642,
           "required": true
         },
         "revealTriggers": {
-          "node": 304,
+          "node": 307,
           "required": false
         },
         "sellPrice": {
-          "node": 640,
+          "node": 644,
           "required": false
         },
         "type": {
-          "node": 641,
+          "node": 645,
           "required": true
         },
         "useCondition": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "useEffects": {
@@ -7041,10 +7099,10 @@
     {
       "kind": "sum",
       "alternatives": [
-        542,
-        543,
-        544,
-        639
+        545,
+        546,
+        547,
+        643
       ]
     },
     {
@@ -7054,15 +7112,15 @@
     {
       "kind": "sum",
       "alternatives": [
-        600
+        604
       ]
     },
     {
       "kind": "sum",
       "alternatives": [
-        642,
-        643,
-        644
+        646,
+        647,
+        648
       ]
     },
     {
@@ -7079,17 +7137,17 @@
     },
     {
       "kind": "array",
-      "element": 646
+      "element": 650
     },
     {
       "kind": "object",
       "fields": {
         "entryInfo": {
-          "node": 647,
+          "node": 651,
           "required": false
         },
         "fieldTrip": {
-          "node": 649,
+          "node": 653,
           "required": true
         },
         "id": {
@@ -7118,7 +7176,7 @@
           "required": false
         },
         "tips": {
-          "node": 648,
+          "node": 652,
           "required": false
         }
       }
@@ -7131,40 +7189,40 @@
       "kind": "object",
       "fields": {
         "cards": {
-          "node": 650,
+          "node": 654,
           "required": true
         },
         "items": {
-          "node": 706,
+          "node": 709,
           "required": false
         },
         "locations": {
-          "node": 708,
+          "node": 711,
           "required": true
         },
         "party": {
-          "node": 750,
+          "node": 753,
           "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 651
+      "element": 655
     },
     {
       "kind": "object",
       "fields": {
         "actions": {
-          "node": 652,
+          "node": 656,
           "required": true
         },
         "art": {
-          "node": 675,
+          "node": 679,
           "required": false
         },
         "characterIds": {
-          "node": 648,
+          "node": 652,
           "required": false
         },
         "cost": {
@@ -7176,7 +7234,7 @@
           "required": false
         },
         "effect": {
-          "node": 676,
+          "node": 680,
           "required": false
         },
         "gain": {
@@ -7184,7 +7242,7 @@
           "required": false
         },
         "gearIds": {
-          "node": 648,
+          "node": 652,
           "required": false
         },
         "id": {
@@ -7197,7 +7255,7 @@
           "help": "Each declared source grants this same local card; no duplicate cards are created."
         },
         "kind": {
-          "node": 681,
+          "node": 685,
           "required": true
         },
         "name": {
@@ -7209,17 +7267,17 @@
           "required": false
         },
         "rank": {
-          "node": 684,
+          "node": 688,
           "required": false,
           "help": "Six attribute weights; optionally scale one non-energy numeric action by grade F…SSS."
         },
         "row": {
-          "node": 687,
+          "node": 691,
           "required": false,
           "help": "Omitted means usable in either row. Only student cards use this restriction."
         },
         "skillIds": {
-          "node": 648,
+          "node": 652,
           "required": false
         },
         "speed": {
@@ -7227,27 +7285,27 @@
           "required": false
         },
         "target": {
-          "node": 691,
+          "node": 695,
           "required": true
         },
         "themes": {
-          "node": 648,
+          "node": 652,
           "required": false
         }
       }
     },
     {
       "kind": "array",
-      "element": 653
+      "element": 657
     },
     {
       "kind": "sum",
       "alternatives": [
-        654,
         658,
-        663,
-        668,
-        673
+        662,
+        667,
+        672,
+        677
       ],
       "discriminator": "type"
     },
@@ -7263,11 +7321,11 @@
           "required": false
         },
         "target": {
-          "node": 655,
+          "node": 659,
           "required": true
         },
         "type": {
-          "node": 657,
+          "node": 661,
           "required": true
         }
       }
@@ -7275,8 +7333,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        443,
-        656
+        446,
+        660
       ]
     },
     {
@@ -7295,15 +7353,15 @@
           "required": true
         },
         "effect": {
-          "node": 659,
+          "node": 663,
           "required": true
         },
         "target": {
-          "node": 655,
+          "node": 659,
           "required": true
         },
         "type": {
-          "node": 662,
+          "node": 666,
           "required": true
         }
       }
@@ -7311,8 +7369,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        660,
-        661
+        664,
+        665
       ]
     },
     {
@@ -7335,15 +7393,15 @@
           "required": true
         },
         "resource": {
-          "node": 664,
+          "node": 668,
           "required": true
         },
         "target": {
-          "node": 655,
+          "node": 659,
           "required": true
         },
         "type": {
-          "node": 667,
+          "node": 671,
           "required": true
         }
       }
@@ -7351,8 +7409,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        665,
-        666
+        669,
+        670
       ]
     },
     {
@@ -7375,15 +7433,15 @@
           "required": true
         },
         "buff": {
-          "node": 669,
+          "node": 673,
           "required": true
         },
         "target": {
-          "node": 655,
+          "node": 659,
           "required": true
         },
         "type": {
-          "node": 672,
+          "node": 676,
           "required": true
         }
       }
@@ -7391,8 +7449,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        670,
-        671
+        674,
+        675
       ]
     },
     {
@@ -7411,11 +7469,11 @@
       "kind": "object",
       "fields": {
         "target": {
-          "node": 655,
+          "node": 659,
           "required": true
         },
         "type": {
-          "node": 674,
+          "node": 678,
           "required": true
         }
       }
@@ -7440,12 +7498,12 @@
     {
       "kind": "sum",
       "alternatives": [
-        660,
-        661,
-        677,
-        678,
-        679,
-        680
+        664,
+        665,
+        681,
+        682,
+        683,
+        684
       ]
     },
     {
@@ -7467,9 +7525,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        489,
-        682,
-        683
+        492,
+        686,
+        687
       ]
     },
     {
@@ -7484,11 +7542,11 @@
       "kind": "object",
       "fields": {
         "scale": {
-          "node": 685,
+          "node": 689,
           "required": false
         },
         "weights": {
-          "node": 686,
+          "node": 690,
           "required": true
         }
       }
@@ -7501,7 +7559,7 @@
           "required": true
         },
         "amounts": {
-          "node": 686,
+          "node": 690,
           "required": true
         }
       }
@@ -7513,9 +7571,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        688,
-        689,
-        690
+        692,
+        693,
+        694
       ]
     },
     {
@@ -7534,11 +7592,11 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 692,
+          "node": 696,
           "required": true
         },
         "kinds": {
-          "node": 696,
+          "node": 700,
           "required": false
         },
         "retarget": {
@@ -7546,7 +7604,7 @@
           "required": true
         },
         "side": {
-          "node": 703,
+          "node": 706,
           "required": false
         }
       }
@@ -7554,10 +7612,10 @@
     {
       "kind": "sum",
       "alternatives": [
-        443,
-        693,
-        694,
-        695
+        446,
+        697,
+        698,
+        699
       ]
     },
     {
@@ -7574,17 +7632,17 @@
     },
     {
       "kind": "array",
-      "element": 697
+      "element": 701
     },
     {
       "kind": "sum",
       "alternatives": [
         129,
-        698,
-        699,
-        700,
-        701,
-        702
+        196,
+        702,
+        703,
+        704,
+        705
       ]
     },
     {
@@ -7597,10 +7655,6 @@
     },
     {
       "kind": "literal",
-      "value": "information"
-    },
-    {
-      "kind": "literal",
       "value": "doubt"
     },
     {
@@ -7610,9 +7664,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        688,
-        704,
-        705
+        692,
+        707,
+        708
       ]
     },
     {
@@ -7625,7 +7679,7 @@
     },
     {
       "kind": "array",
-      "element": 707
+      "element": 710
     },
     {
       "kind": "object",
@@ -7650,7 +7704,7 @@
     },
     {
       "kind": "array",
-      "element": 709
+      "element": 712
     },
     {
       "kind": "object",
@@ -7664,20 +7718,20 @@
           "required": true
         },
         "scenes": {
-          "node": 710,
+          "node": 713,
           "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 711
+      "element": 714
     },
     {
       "kind": "object",
       "fields": {
         "entryBenefit": {
-          "node": 712,
+          "node": 715,
           "required": false
         },
         "exercise": {
@@ -7685,7 +7739,7 @@
           "required": false
         },
         "exits": {
-          "node": 713,
+          "node": 716,
           "required": false,
           "help": "Omit for the next authored scene. Explicit exits may only lead forwards."
         },
@@ -7694,11 +7748,11 @@
           "required": false
         },
         "finds": {
-          "node": 715,
+          "node": 718,
           "required": false
         },
         "goal": {
-          "node": 717,
+          "node": 720,
           "required": true
         },
         "id": {
@@ -7718,7 +7772,7 @@
           "required": true
         },
         "skin": {
-          "node": 729,
+          "node": 732,
           "required": false,
           "help": "A display vocabulary, not a second set of rules or a different scene identity."
         },
@@ -7727,11 +7781,11 @@
           "required": false
         },
         "successBranch": {
-          "node": 733,
+          "node": 736,
           "required": false
         },
         "themes": {
-          "node": 721,
+          "node": 724,
           "required": true
         },
         "timeout": {
@@ -7739,7 +7793,7 @@
           "required": false
         },
         "units": {
-          "node": 734,
+          "node": 737,
           "required": true
         }
       }
@@ -7767,7 +7821,7 @@
     },
     {
       "kind": "array",
-      "element": 714
+      "element": 717
     },
     {
       "kind": "object",
@@ -7784,7 +7838,7 @@
     },
     {
       "kind": "array",
-      "element": 716
+      "element": 719
     },
     {
       "kind": "object",
@@ -7802,9 +7856,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        718,
-        725,
-        727
+        721,
+        728,
+        730
       ],
       "discriminator": "kind"
     },
@@ -7816,11 +7870,11 @@
           "required": false
         },
         "defeat": {
-          "node": 719,
+          "node": 722,
           "required": false
         },
         "kind": {
-          "node": 720,
+          "node": 723,
           "required": true
         },
         "limit": {
@@ -7828,11 +7882,11 @@
           "required": true
         },
         "targets": {
-          "node": 721,
+          "node": 724,
           "required": true
         },
         "timeout": {
-          "node": 722,
+          "node": 725,
           "required": true
         }
       }
@@ -7852,8 +7906,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        723,
-        724
+        726,
+        727
       ]
     },
     {
@@ -7868,7 +7922,7 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 726,
+          "node": 729,
           "required": true
         },
         "limit": {
@@ -7885,7 +7939,7 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 728,
+          "node": 731,
           "required": true
         }
       }
@@ -7897,9 +7951,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        730,
-        731,
-        732
+        733,
+        734,
+        735
       ]
     },
     {
@@ -7929,13 +7983,13 @@
     },
     {
       "kind": "array",
-      "element": 735
+      "element": 738
     },
     {
       "kind": "object",
       "fields": {
         "cardIds": {
-          "node": 648,
+          "node": 652,
           "required": false
         },
         "complete": {
@@ -7947,7 +8001,7 @@
           "required": true
         },
         "finds": {
-          "node": 715,
+          "node": 718,
           "required": false
         },
         "id": {
@@ -7963,7 +8017,7 @@
           "required": false
         },
         "unit": {
-          "node": 736,
+          "node": 739,
           "required": false
         }
       }
@@ -7984,7 +8038,7 @@
           "required": false
         },
         "finish": {
-          "node": 737,
+          "node": 740,
           "required": false
         },
         "hp": {
@@ -7992,7 +8046,7 @@
           "required": true
         },
         "kind": {
-          "node": 697,
+          "node": 701,
           "required": true
         },
         "meter": {
@@ -8000,7 +8054,7 @@
           "required": false
         },
         "receives": {
-          "node": 744,
+          "node": 747,
           "required": false
         },
         "regen": {
@@ -8016,7 +8070,7 @@
           "required": false
         },
         "trait": {
-          "node": 746,
+          "node": 749,
           "required": false
         }
       }
@@ -8024,12 +8078,12 @@
     {
       "kind": "sum",
       "alternatives": [
-        738,
-        739,
-        740,
         741,
         742,
-        743
+        743,
+        744,
+        745,
+        746
       ]
     },
     {
@@ -8058,17 +8112,17 @@
     },
     {
       "kind": "array",
-      "element": 745
+      "element": 748
     },
     {
       "kind": "sum",
       "alternatives": [
-        660,
-        661,
-        677,
-        678,
-        679,
-        680
+        664,
+        665,
+        681,
+        682,
+        683,
+        684
       ]
     },
     {
@@ -8079,7 +8133,7 @@
           "required": true
         },
         "buff": {
-          "node": 669,
+          "node": 673,
           "required": true
         },
         "name": {
@@ -8087,7 +8141,7 @@
           "required": true
         },
         "when": {
-          "node": 747,
+          "node": 750,
           "required": true
         }
       }
@@ -8095,8 +8149,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        748,
-        749
+        751,
+        752
       ]
     },
     {
@@ -8111,16 +8165,16 @@
       "kind": "object",
       "fields": {
         "cardIds": {
-          "node": 721,
+          "node": 724,
           "required": true
         },
         "stats": {
-          "node": 751,
+          "node": 754,
           "required": false,
           "help": "Optional route-local six dimension basis; never writes the player's persistent attributes."
         },
         "unit": {
-          "node": 752,
+          "node": 755,
           "required": true
         }
       }
@@ -8128,7 +8182,7 @@
     {
       "kind": "sum",
       "alternatives": [
-        686
+        690
       ]
     },
     {
@@ -8147,7 +8201,7 @@
           "required": false
         },
         "finish": {
-          "node": 737,
+          "node": 740,
           "required": false
         },
         "hp": {
@@ -8155,7 +8209,7 @@
           "required": true
         },
         "kind": {
-          "node": 697,
+          "node": 701,
           "required": true
         },
         "meter": {
@@ -8163,7 +8217,7 @@
           "required": false
         },
         "receives": {
-          "node": 744,
+          "node": 747,
           "required": false
         },
         "regen": {
@@ -8179,14 +8233,14 @@
           "required": false
         },
         "trait": {
-          "node": 746,
+          "node": 749,
           "required": false
         }
       }
     },
     {
       "kind": "array",
-      "element": 754
+      "element": 757
     },
     {
       "kind": "object",
@@ -8204,20 +8258,20 @@
           "required": true
         },
         "then": {
-          "node": 234,
+          "node": 237,
           "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 756
+      "element": 759
     },
     {
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 206,
+          "node": 209,
           "required": true,
           "help": "首次观察时需要成立的现有条件或条件组。"
         },
@@ -8230,7 +8284,7 @@
     },
     {
       "kind": "array",
-      "element": 758
+      "element": 761
     },
     {
       "kind": "object",
@@ -8251,17 +8305,17 @@
     },
     {
       "kind": "array",
-      "element": 760
+      "element": 763
     },
     {
       "kind": "object",
       "fields": {
         "children": {
-          "node": 761,
+          "node": 764,
           "required": true
         },
         "condition": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "cooldownFrames": {
@@ -8281,14 +8335,14 @@
           "required": false
         },
         "tags": {
-          "node": 308,
+          "node": 311,
           "required": false
         }
       }
     },
     {
       "kind": "array",
-      "element": 762
+      "element": 765
     },
     {
       "kind": "object",
@@ -8309,20 +8363,20 @@
     },
     {
       "kind": "array",
-      "element": 764
+      "element": 767
     },
     {
       "kind": "sum",
       "alternatives": [
-        765,
-        768
+        768,
+        771
       ]
     },
     {
       "kind": "object",
       "fields": {
         "activation": {
-          "node": 766,
+          "node": 769,
           "required": true
         },
         "availableInits": {
@@ -8330,7 +8384,7 @@
           "required": true
         },
         "block": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "blocksInteraction": {
@@ -8357,24 +8411,24 @@
           "required": false
         },
         "completionStrategy": {
-          "node": 264,
-          "required": false
-        },
-        "conditionalRewards": {
           "node": 267,
           "required": false
         },
+        "conditionalRewards": {
+          "node": 270,
+          "required": false
+        },
         "directoryPlacements": {
-          "node": 269,
+          "node": 272,
           "required": false,
           "help": "Explicit placement in each applicable Init. Missing placements are inferred."
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "followUps": {
-          "node": 271,
+          "node": 274,
           "required": false
         },
         "id": {
@@ -8386,7 +8440,7 @@
           "required": false
         },
         "kizuna": {
-          "node": 277,
+          "node": 280,
           "required": false,
           "help": "One bounded child Entry; areaId requires accepting its invitation at that Area."
         },
@@ -8408,7 +8462,7 @@
           "help": "已揭示入口在故事目录中的公开简介。支持多行纯文本。"
         },
         "reactions": {
-          "node": 278,
+          "node": 281,
           "required": false
         },
         "replayable": {
@@ -8416,7 +8470,7 @@
           "required": false
         },
         "revealTriggers": {
-          "node": 304,
+          "node": 307,
           "required": false
         },
         "storyId": {
@@ -8424,7 +8478,7 @@
           "required": true
         },
         "tags": {
-          "node": 308,
+          "node": 311,
           "required": false
         },
         "travelToStartContext": {
@@ -8432,7 +8486,7 @@
           "required": false
         },
         "triggerCondition": {
-          "node": 207,
+          "node": 210,
           "required": true
         }
       }
@@ -8445,7 +8499,7 @@
           "required": false
         },
         "kind": {
-          "node": 767,
+          "node": 770,
           "required": true
         },
         "repeatable": {
@@ -8466,7 +8520,7 @@
       "kind": "object",
       "fields": {
         "activation": {
-          "node": 769,
+          "node": 772,
           "required": true
         },
         "availableInits": {
@@ -8474,7 +8528,7 @@
           "required": true
         },
         "block": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "blocksInteraction": {
@@ -8501,24 +8555,24 @@
           "required": false
         },
         "completionStrategy": {
-          "node": 264,
-          "required": false
-        },
-        "conditionalRewards": {
           "node": 267,
           "required": false
         },
+        "conditionalRewards": {
+          "node": 270,
+          "required": false
+        },
         "directoryPlacements": {
-          "node": 269,
+          "node": 272,
           "required": false,
           "help": "Explicit placement in each applicable Init. Missing placements are inferred."
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "followUps": {
-          "node": 271,
+          "node": 274,
           "required": false
         },
         "id": {
@@ -8530,7 +8584,7 @@
           "required": false
         },
         "kizuna": {
-          "node": 277,
+          "node": 280,
           "required": false,
           "help": "One bounded child Entry; areaId requires accepting its invitation at that Area."
         },
@@ -8552,7 +8606,7 @@
           "help": "已揭示入口在故事目录中的公开简介。支持多行纯文本。"
         },
         "reactions": {
-          "node": 278,
+          "node": 281,
           "required": false
         },
         "replayable": {
@@ -8560,7 +8614,7 @@
           "required": false
         },
         "revealTriggers": {
-          "node": 304,
+          "node": 307,
           "required": false
         },
         "storyId": {
@@ -8568,7 +8622,7 @@
           "required": true
         },
         "tags": {
-          "node": 308,
+          "node": 311,
           "required": false
         },
         "travelToStartContext": {
@@ -8576,7 +8630,7 @@
           "required": false
         },
         "triggerCondition": {
-          "node": 207,
+          "node": 210,
           "required": true
         }
       }
@@ -8589,11 +8643,11 @@
           "required": false
         },
         "kind": {
-          "node": 770,
+          "node": 773,
           "required": true
         },
         "when": {
-          "node": 771,
+          "node": 774,
           "required": true
         }
       }
@@ -8605,8 +8659,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        772,
-        774
+        775,
+        777
       ],
       "discriminator": "kind"
     },
@@ -8614,7 +8668,7 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 773,
+          "node": 776,
           "required": true
         },
         "level": {
@@ -8631,7 +8685,7 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 775,
+          "node": 778,
           "required": true
         },
         "storyId": {
@@ -8646,7 +8700,7 @@
     },
     {
       "kind": "array",
-      "element": 777
+      "element": 780
     },
     {
       "kind": "object",
@@ -8656,11 +8710,11 @@
           "required": false
         },
         "defaultFit": {
-          "node": 421,
+          "node": 424,
           "required": false
         },
         "focalPoint": {
-          "node": 778,
+          "node": 781,
           "required": false
         },
         "id": {
@@ -8676,7 +8730,7 @@
           "required": false
         },
         "role": {
-          "node": 779,
+          "node": 782,
           "required": false
         },
         "src": {
@@ -8705,12 +8759,12 @@
     {
       "kind": "sum",
       "alternatives": [
-        458,
-        459,
-        780,
-        781,
-        782,
-        783
+        461,
+        462,
+        783,
+        784,
+        785,
+        786
       ]
     },
     {
@@ -8731,7 +8785,7 @@
     },
     {
       "kind": "array",
-      "element": 785
+      "element": 788
     },
     {
       "kind": "object",
@@ -8753,11 +8807,11 @@
           "required": true
         },
         "showWhen": {
-          "node": 786,
+          "node": 789,
           "required": false
         },
         "wallet": {
-          "node": 789,
+          "node": 792,
           "required": false
         }
       }
@@ -8765,8 +8819,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        787,
-        788
+        790,
+        791
       ]
     },
     {
@@ -8780,8 +8834,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        790,
-        791
+        793,
+        794
       ]
     },
     {
@@ -8794,13 +8848,13 @@
     },
     {
       "kind": "array",
-      "element": 793
+      "element": 796
     },
     {
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "description": {
@@ -8808,11 +8862,11 @@
           "required": false
         },
         "entries": {
-          "node": 794,
+          "node": 797,
           "required": true
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "id": {
@@ -8824,11 +8878,11 @@
           "required": true
         },
         "sections": {
-          "node": 821,
+          "node": 824,
           "required": false
         },
         "theme": {
-          "node": 393,
+          "node": 396,
           "required": false
         },
         "themeId": {
@@ -8839,13 +8893,13 @@
     },
     {
       "kind": "array",
-      "element": 795
+      "element": 798
     },
     {
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "description": {
@@ -8853,7 +8907,7 @@
           "required": false
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "id": {
@@ -8866,7 +8920,7 @@
           "required": true
         },
         "offer": {
-          "node": 796,
+          "node": 799,
           "required": true
         },
         "onPurchase": {
@@ -8875,15 +8929,15 @@
           "help": "仅允许在 transaction-safe 子集内的 Effect；P2 负责编译与拒绝。"
         },
         "price": {
-          "node": 799,
+          "node": 802,
           "required": true
         },
         "purchase": {
-          "node": 804,
+          "node": 807,
           "required": false
         },
         "revealTriggers": {
-          "node": 304,
+          "node": 307,
           "required": false
         },
         "sectionId": {
@@ -8891,11 +8945,11 @@
           "required": false
         },
         "stock": {
-          "node": 811,
+          "node": 814,
           "required": false
         },
         "visibility": {
-          "node": 818,
+          "node": 821,
           "required": false,
           "help": "未满足发现/展示条件时隐藏；否则保留卡片并显示锁定原因。"
         }
@@ -8904,8 +8958,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        797,
-        798
+        800,
+        801
       ],
       "discriminator": "type"
     },
@@ -8921,7 +8975,7 @@
           "required": true
         },
         "type": {
-          "node": 291,
+          "node": 294,
           "required": true
         }
       }
@@ -8938,7 +8992,7 @@
           "required": true
         },
         "type": {
-          "node": 221,
+          "node": 224,
           "required": true
         }
       }
@@ -8947,7 +9001,7 @@
       "kind": "object",
       "fields": {
         "unitCosts": {
-          "node": 800,
+          "node": 803,
           "required": true,
           "help": "每件商品的支付物；checkout 按 quantity 乘算并聚合。"
         }
@@ -8955,13 +9009,13 @@
     },
     {
       "kind": "array",
-      "element": 801
+      "element": 804
     },
     {
       "kind": "sum",
       "alternatives": [
-        802,
-        803
+        805,
+        806
       ],
       "discriminator": "type"
     },
@@ -8977,7 +9031,7 @@
           "required": true
         },
         "type": {
-          "node": 221,
+          "node": 224,
           "required": true
         }
       }
@@ -8994,7 +9048,7 @@
           "required": true
         },
         "type": {
-          "node": 291,
+          "node": 294,
           "required": true
         }
       }
@@ -9011,11 +9065,11 @@
           "required": false
         },
         "quantity": {
-          "node": 805,
+          "node": 808,
           "required": false
         },
         "scope": {
-          "node": 808,
+          "node": 811,
           "required": false
         }
       }
@@ -9023,8 +9077,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        806,
-        807
+        809,
+        810
       ]
     },
     {
@@ -9039,11 +9093,11 @@
       "kind": "object",
       "fields": {
         "lifetime": {
-          "node": 809,
+          "node": 812,
           "required": true
         },
         "owner": {
-          "node": 810,
+          "node": 813,
           "required": true
         }
       }
@@ -9052,22 +9106,22 @@
       "kind": "sum",
       "alternatives": [
         134,
-        262
+        265
       ]
     },
     {
       "kind": "sum",
       "alternatives": [
-        245,
-        296
+        248,
+        299
       ]
     },
     {
       "kind": "sum",
       "alternatives": [
-        812,
-        814,
-        816
+        815,
+        817,
+        819
       ],
       "discriminator": "type"
     },
@@ -9075,7 +9129,7 @@
       "kind": "object",
       "fields": {
         "type": {
-          "node": 813,
+          "node": 816,
           "required": true
         }
       }
@@ -9088,7 +9142,7 @@
       "kind": "object",
       "fields": {
         "type": {
-          "node": 815,
+          "node": 818,
           "required": true
         }
       }
@@ -9105,7 +9159,7 @@
           "required": true
         },
         "type": {
-          "node": 817,
+          "node": 820,
           "required": true
         }
       }
@@ -9117,8 +9171,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        819,
-        820
+        822,
+        823
       ]
     },
     {
@@ -9131,13 +9185,13 @@
     },
     {
       "kind": "array",
-      "element": 822
+      "element": 825
     },
     {
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "description": {
@@ -9156,7 +9210,7 @@
     },
     {
       "kind": "array",
-      "element": 824
+      "element": 827
     },
     {
       "kind": "object",
@@ -9178,11 +9232,11 @@
           "required": true
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "functionalities": {
-          "node": 582,
+          "node": 586,
           "required": false
         },
         "gachaPools": {
@@ -9202,7 +9256,7 @@
           "required": true
         },
         "levelUpgrades": {
-          "node": 825,
+          "node": 828,
           "required": false
         },
         "maxLevel": {
@@ -9210,7 +9264,7 @@
           "required": false
         },
         "metadata": {
-          "node": 829,
+          "node": 832,
           "required": false,
           "help": "创建 / 修改时间；历史内容可缺省，由 Registry 查询层按极早值处理。"
         },
@@ -9219,24 +9273,24 @@
           "required": true
         },
         "presentation": {
-          "node": 389,
+          "node": 392,
           "required": false
         },
         "purchaseOptions": {
-          "node": 827,
+          "node": 830,
           "required": true,
           "help": "Spot 解锁支付方案；多个方案之间为 OR，同一方案的 costs 为 AND。"
         },
         "revealTriggers": {
-          "node": 304,
+          "node": 307,
           "required": false
         },
         "tags": {
-          "node": 830,
+          "node": 833,
           "required": true
         },
         "theme": {
-          "node": 393,
+          "node": 396,
           "required": false
         },
         "themeId": {
@@ -9247,17 +9301,17 @@
     },
     {
       "kind": "array",
-      "element": 826
+      "element": 829
     },
     {
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 204,
+          "node": 207,
           "required": false
         },
         "effects": {
-          "node": 234,
+          "node": 237,
           "required": true
         },
         "level": {
@@ -9265,7 +9319,7 @@
           "required": true
         },
         "paymentOptions": {
-          "node": 827,
+          "node": 830,
           "required": true,
           "help": "该等级的支付方案；多个方案之间为 OR，同一方案的 costs 为 AND。"
         }
@@ -9273,18 +9327,18 @@
     },
     {
       "kind": "array",
-      "element": 828
+      "element": 831
     },
     {
       "kind": "object",
       "fields": {
         "condition": {
-          "node": 204,
+          "node": 207,
           "required": false,
           "help": "方案可用条件；余额/库存仍在 checkout 时独立检查。"
         },
         "costs": {
-          "node": 800,
+          "node": 803,
           "required": true,
           "help": "同时支付的资源/物品列表。"
         },
@@ -9315,11 +9369,11 @@
     },
     {
       "kind": "array",
-      "element": 256
+      "element": 259
     },
     {
       "kind": "array",
-      "element": 832
+      "element": 835
     },
     {
       "kind": "object",
@@ -9330,7 +9384,7 @@
           "help": "编辑器剧情引用卡的渐变。"
         },
         "cast": {
-          "node": 833,
+          "node": 836,
           "required": false,
           "help": "本篇演出角色。"
         },
@@ -9340,7 +9394,7 @@
           "help": "Authoring location within initId. Affects directory placement only."
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false,
           "help": "剧情附加数据。"
         },
@@ -9365,7 +9419,7 @@
           "help": "作者可读名称。"
         },
         "nodes": {
-          "node": 835,
+          "node": 838,
           "required": true,
           "help": "按执行顺序排列的顶层节点。"
         },
@@ -9375,7 +9429,7 @@
           "help": "玩家可见入口的同 Mod 正文简介回退。支持多行纯文本。"
         },
         "startContext": {
-          "node": 976,
+          "node": 978,
           "required": true,
           "help": "起始对话空间由故事本体声明，不从 Active/Passive Entry 推断。"
         }
@@ -9384,7 +9438,7 @@
     {
       "kind": "object",
       "fields": {},
-      "stringIndex": 834
+      "stringIndex": 837
     },
     {
       "kind": "object",
@@ -9409,17 +9463,17 @@
     },
     {
       "kind": "array",
-      "element": 836
+      "element": 839
     },
     {
       "kind": "sum",
       "alternatives": [
-        837,
-        861,
-        884,
-        966,
-        972,
-        974
+        840,
+        864,
+        887,
+        968,
+        974,
+        976
       ],
       "discriminator": "type"
     },
@@ -9427,12 +9481,12 @@
       "kind": "object",
       "fields": {
         "appearance": {
-          "node": 838,
+          "node": 841,
           "required": false,
           "help": "流内与定位展示共用的外观。"
         },
         "content": {
-          "node": 845,
+          "node": 848,
           "required": true,
           "help": "对话或旁白内容。"
         },
@@ -9442,16 +9496,16 @@
           "help": "在当前 StoryNodeDocument 内唯一的节点身份。"
         },
         "pacing": {
-          "node": 848,
+          "node": 851,
           "required": false
         },
         "performance": {
-          "node": 849,
+          "node": 852,
           "required": false,
           "help": "定位与时间编排。"
         },
         "presentation": {
-          "node": 839,
+          "node": 842,
           "required": false
         },
         "requiresFlag": {
@@ -9460,7 +9514,7 @@
           "help": "本次 Entry 局部表必须存在此键才执行；仅一个名称，不比较值。建议 StoryName-flagid，不强制前缀。"
         },
         "type": {
-          "node": 860,
+          "node": 863,
           "required": true,
           "help": "顶层节点类型，固定为 talklet。"
         }
@@ -9470,7 +9524,7 @@
       "kind": "object",
       "fields": {
         "presentation": {
-          "node": 839,
+          "node": 842,
           "required": false
         },
         "style": {
@@ -9478,7 +9532,7 @@
           "required": false
         },
         "template": {
-          "node": 843,
+          "node": 846,
           "required": false
         }
       }
@@ -9497,7 +9551,7 @@
           "help": "可选头像资源标识。"
         },
         "avatarMode": {
-          "node": 840,
+          "node": 843,
           "required": false,
           "help": "头像显示策略。"
         },
@@ -9511,9 +9565,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        434,
-        841,
-        842
+        437,
+        844,
+        845
       ]
     },
     {
@@ -9531,7 +9585,7 @@
         144,
         145,
         146,
-        844
+        847
       ]
     },
     {
@@ -9541,8 +9595,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        846,
-        847
+        849,
+        850
       ],
       "discriminator": "kind"
     },
@@ -9610,11 +9664,11 @@
       "kind": "object",
       "fields": {
         "layout": {
-          "node": 850,
+          "node": 853,
           "required": false
         },
         "pacing": {
-          "node": 848,
+          "node": 851,
           "required": false
         },
         "style": {
@@ -9622,7 +9676,7 @@
           "required": false
         },
         "template": {
-          "node": 843,
+          "node": 846,
           "required": false
         }
       }
@@ -9630,15 +9684,15 @@
     {
       "kind": "sum",
       "alternatives": [
-        851,
-        852
+        854,
+        855
       ]
     },
     {
       "kind": "object",
       "fields": {
         "mode": {
-          "node": 552,
+          "node": 555,
           "required": true
         }
       }
@@ -9652,16 +9706,16 @@
           "help": "旧式定位的横向锚点，只在缺省 anchor 时使用。"
         },
         "anchor": {
-          "node": 853,
+          "node": 856,
           "required": false,
           "help": "九宫格基准。X/Y 是向右、向上为正的偏移。"
         },
         "mode": {
-          "node": 858,
+          "node": 861,
           "required": true
         },
         "unit": {
-          "node": 859,
+          "node": 862,
           "required": false,
           "help": "默认 percent，按窗格宽高计算比例。px 使用 CSS 像素。"
         },
@@ -9679,11 +9733,11 @@
       "kind": "object",
       "fields": {
         "x": {
-          "node": 854,
+          "node": 857,
           "required": true
         },
         "y": {
-          "node": 855,
+          "node": 858,
           "required": true
         }
       }
@@ -9700,8 +9754,8 @@
       "kind": "sum",
       "alternatives": [
         139,
-        856,
-        857
+        859,
+        860
       ]
     },
     {
@@ -9719,8 +9773,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        427,
-        428
+        430,
+        431
       ]
     },
     {
@@ -9731,7 +9785,7 @@
       "kind": "object",
       "fields": {
         "appearance": {
-          "node": 862,
+          "node": 865,
           "required": false,
           "help": "交互局部样式与定位；不提供正文文本模板。"
         },
@@ -9741,12 +9795,12 @@
           "help": "在当前 StoryNodeDocument 内唯一的节点身份。"
         },
         "interaction": {
-          "node": 863,
+          "node": 866,
           "required": true,
           "help": "本次输入的明确形式。"
         },
         "performance": {
-          "node": 883,
+          "node": 886,
           "required": false
         },
         "requiresFlag": {
@@ -9773,11 +9827,11 @@
     {
       "kind": "sum",
       "alternatives": [
-        864,
         867,
-        871,
-        879,
-        881
+        870,
+        874,
+        882,
+        884
       ],
       "discriminator": "kind"
     },
@@ -9785,12 +9839,12 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 865,
+          "node": 868,
           "required": true,
           "help": "交互类型，固定为单按钮。"
         },
         "press": {
-          "node": 866,
+          "node": 869,
           "required": false,
           "help": "可选基础与随机按击工作量。"
         },
@@ -9824,12 +9878,12 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 868,
+          "node": 871,
           "required": true,
           "help": "交互类型，固定为一组互斥候选。"
         },
         "options": {
-          "node": 869,
+          "node": 872,
           "required": true,
           "help": "候选项；每个选项是本 Click 内独立分支。"
         }
@@ -9841,7 +9895,7 @@
     },
     {
       "kind": "array",
-      "element": 870
+      "element": 873
     },
     {
       "kind": "object",
@@ -9852,7 +9906,7 @@
           "help": "稳定候选身份。"
         },
         "marks": {
-          "node": 648,
+          "node": 652,
           "required": false,
           "help": "选择成功后设置为 true；本组其他选项声明的标记会先清除。"
         },
@@ -9862,7 +9916,7 @@
           "help": "本次 Entry 局部表必须存在此键才显示候选；只判断存在，不比较值。"
         },
         "showWhen": {
-          "node": 204,
+          "node": 207,
           "required": false,
           "help": "持久状态条件；与 requiresFlag 同时满足时才显示候选。"
         },
@@ -9877,12 +9931,12 @@
       "kind": "object",
       "fields": {
         "card": {
-          "node": 872,
+          "node": 875,
           "required": true,
           "help": "入口卡片的显示与目标声明。"
         },
         "kind": {
-          "node": 878,
+          "node": 881,
           "required": true,
           "help": "交互类型，固定为入口卡片。"
         }
@@ -9900,12 +9954,12 @@
           "required": false
         },
         "continuation": {
-          "node": 873,
+          "node": 876,
           "required": false,
           "help": "Optional parent cursor: the target runs as a child and returns here after completion."
         },
         "request": {
-          "node": 874,
+          "node": 877,
           "required": true
         },
         "title": {
@@ -9922,7 +9976,7 @@
           "required": false
         },
         "returnFlags": {
-          "node": 648,
+          "node": 652,
           "required": false
         }
       }
@@ -9939,11 +9993,11 @@
           "required": true
         },
         "intent": {
-          "node": 875,
+          "node": 878,
           "required": true
         },
         "owner": {
-          "node": 876,
+          "node": 879,
           "required": true
         }
       }
@@ -9955,7 +10009,7 @@
     {
       "kind": "sum",
       "alternatives": [
-        877,
+        880,
         7
       ]
     },
@@ -9975,7 +10029,7 @@
           "help": "空白时沿用羁绊入口默认文案。"
         },
         "kind": {
-          "node": 880,
+          "node": 883,
           "required": true
         }
       }
@@ -9997,7 +10051,7 @@
           "help": "空白时沿用地点续播默认文案。"
         },
         "kind": {
-          "node": 882,
+          "node": 885,
           "required": true
         }
       }
@@ -10010,7 +10064,7 @@
       "kind": "object",
       "fields": {
         "layout": {
-          "node": 850,
+          "node": 853,
           "required": false
         },
         "style": {
@@ -10023,7 +10077,7 @@
       "kind": "object",
       "fields": {
         "action": {
-          "node": 885,
+          "node": 888,
           "required": true,
           "help": "到达该节点时执行的行为载荷。"
         },
@@ -10038,7 +10092,7 @@
           "help": "本次 Entry 局部表必须存在此键才执行；仅一个名称，不比较值。建议 StoryName-flagid，不强制前缀。"
         },
         "type": {
-          "node": 965,
+          "node": 967,
           "required": true,
           "help": "顶层节点类型，固定为 operation。"
         }
@@ -10047,14 +10101,14 @@
     {
       "kind": "sum",
       "alternatives": [
-        886,
-        892,
-        894,
-        896,
-        919,
+        889,
+        895,
+        897,
+        899,
         921,
-        936,
-        956
+        923,
+        938,
+        958
       ],
       "discriminator": "kind"
     },
@@ -10062,7 +10116,7 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 887,
+          "node": 890,
           "required": true
         },
         "name": {
@@ -10070,11 +10124,11 @@
           "required": true
         },
         "op": {
-          "node": 888,
+          "node": 891,
           "required": true
         },
         "value": {
-          "node": 889,
+          "node": 892,
           "required": true
         }
       }
@@ -10090,29 +10144,29 @@
     {
       "kind": "sum",
       "alternatives": [
-        877,
+        880,
         7,
         4,
         34,
         35,
-        890,
-        891
+        893,
+        894
       ]
     },
     {
       "kind": "array",
-      "element": 889
+      "element": 892
     },
     {
       "kind": "object",
       "fields": {},
-      "stringIndex": 889
+      "stringIndex": 892
     },
     {
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 887,
+          "node": 890,
           "required": true
         },
         "name": {
@@ -10120,7 +10174,7 @@
           "required": true
         },
         "op": {
-          "node": 893,
+          "node": 896,
           "required": true
         }
       }
@@ -10133,7 +10187,7 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 895,
+          "node": 898,
           "required": true
         },
         "nodeId": {
@@ -10154,37 +10208,37 @@
       "kind": "object",
       "fields": {
         "effects": {
-          "node": 897,
+          "node": 900,
           "required": true
         },
         "kind": {
-          "node": 918,
+          "node": 920,
           "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 898
+      "element": 901
     },
     {
       "kind": "sum",
       "alternatives": [
-        899,
-        901,
         902,
-        903,
         904,
         905,
         906,
         907,
         908,
+        909,
         910,
+        911,
         912,
         914,
-        915,
         916,
-        917
+        917,
+        918,
+        919
       ],
       "discriminator": "op"
     },
@@ -10192,7 +10246,7 @@
       "kind": "object",
       "fields": {
         "amount": {
-          "node": 900,
+          "node": 903,
           "required": true
         },
         "op": {
@@ -10220,7 +10274,7 @@
       "kind": "object",
       "fields": {
         "amount": {
-          "node": 900,
+          "node": 903,
           "required": true
         },
         "op": {
@@ -10237,7 +10291,7 @@
       "kind": "object",
       "fields": {
         "amount": {
-          "node": 900,
+          "node": 903,
           "required": true
         },
         "op": {
@@ -10254,7 +10308,7 @@
       "kind": "object",
       "fields": {
         "amount": {
-          "node": 900,
+          "node": 903,
           "required": true
         },
         "op": {
@@ -10284,7 +10338,7 @@
       "kind": "object",
       "fields": {
         "amount": {
-          "node": 900,
+          "node": 903,
           "required": true
         },
         "itemId": {
@@ -10331,18 +10385,10 @@
           "required": true
         },
         "target": {
-          "node": 909,
+          "node": 197,
           "required": true
         }
       }
-    },
-    {
-      "kind": "sum",
-      "alternatives": [
-        160,
-        166,
-        168
-      ]
     },
     {
       "kind": "object",
@@ -10356,7 +10402,7 @@
           "required": true
         },
         "value": {
-          "node": 911,
+          "node": 913,
           "required": true
         }
       }
@@ -10387,7 +10433,7 @@
           "required": true
         },
         "value": {
-          "node": 913,
+          "node": 915,
           "required": true
         }
       }
@@ -10416,7 +10462,7 @@
       "kind": "object",
       "fields": {
         "amount": {
-          "node": 900,
+          "node": 903,
           "required": true,
           "help": "只对整数与浮点 Extra 有效的增量。"
         },
@@ -10463,7 +10509,7 @@
       "kind": "object",
       "fields": {
         "amount": {
-          "node": 900,
+          "node": 903,
           "required": true,
           "help": "好感经验增量。"
         },
@@ -10490,7 +10536,7 @@
           "required": true
         },
         "kind": {
-          "node": 920,
+          "node": 922,
           "required": true
         },
         "notice": {
@@ -10507,11 +10553,11 @@
       "kind": "object",
       "fields": {
         "command": {
-          "node": 922,
+          "node": 924,
           "required": true
         },
         "kind": {
-          "node": 781,
+          "node": 784,
           "required": true
         }
       }
@@ -10519,10 +10565,10 @@
     {
       "kind": "sum",
       "alternatives": [
-        923,
-        930,
+        925,
         932,
-        934
+        934,
+        936
       ],
       "discriminator": "command"
     },
@@ -10534,11 +10580,11 @@
           "required": false
         },
         "command": {
-          "node": 842,
+          "node": 845,
           "required": true
         },
         "content": {
-          "node": 924,
+          "node": 926,
           "required": true
         },
         "id": {
@@ -10560,9 +10606,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        925,
-        928,
-        929
+        927,
+        930,
+        931
       ],
       "discriminator": "kind"
     },
@@ -10570,7 +10616,7 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 926,
+          "node": 928,
           "required": true
         },
         "style": {
@@ -10578,7 +10624,7 @@
           "required": false
         },
         "template": {
-          "node": 927,
+          "node": 929,
           "required": false
         },
         "text": {
@@ -10604,15 +10650,15 @@
       "kind": "object",
       "fields": {
         "content": {
-          "node": 845,
+          "node": 848,
           "required": true
         },
         "kind": {
-          "node": 844,
+          "node": 847,
           "required": true
         },
         "presentation": {
-          "node": 839,
+          "node": 842,
           "required": false
         },
         "style": {
@@ -10625,11 +10671,11 @@
       "kind": "object",
       "fields": {
         "card": {
-          "node": 872,
+          "node": 875,
           "required": true
         },
         "kind": {
-          "node": 878,
+          "node": 881,
           "required": true
         }
       }
@@ -10638,7 +10684,7 @@
       "kind": "object",
       "fields": {
         "command": {
-          "node": 931,
+          "node": 933,
           "required": true
         },
         "id": {
@@ -10656,7 +10702,7 @@
       "kind": "object",
       "fields": {
         "command": {
-          "node": 933,
+          "node": 935,
           "required": true
         }
       }
@@ -10669,7 +10715,7 @@
       "kind": "object",
       "fields": {
         "command": {
-          "node": 935,
+          "node": 937,
           "required": true
         }
       }
@@ -10682,11 +10728,11 @@
       "kind": "object",
       "fields": {
         "command": {
-          "node": 937,
+          "node": 939,
           "required": true
         },
         "kind": {
-          "node": 955,
+          "node": 957,
           "required": true
         }
       }
@@ -10694,10 +10740,10 @@
     {
       "kind": "sum",
       "alternatives": [
-        938,
-        947,
-        952,
-        953
+        940,
+        949,
+        954,
+        955
       ],
       "discriminator": "command"
     },
@@ -10705,11 +10751,11 @@
       "kind": "object",
       "fields": {
         "command": {
-          "node": 939,
+          "node": 941,
           "required": true
         },
         "value": {
-          "node": 940,
+          "node": 942,
           "required": true,
           "help": "保留主题复合参数，并按 scope 明确实体槽。"
         }
@@ -10722,9 +10768,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        941,
         943,
-        945
+        945,
+        947
       ]
     },
     {
@@ -10755,7 +10801,7 @@
           "help": "有序主题色列表（最多六个）。"
         },
         "scope": {
-          "node": 942,
+          "node": 944,
           "required": false
         },
         "tokens": {
@@ -10785,7 +10831,7 @@
           "help": "引用 ColorGroupDef id；缺省仅用 tokens 覆盖。"
         },
         "entityKey": {
-          "node": 944,
+          "node": 946,
           "required": true
         },
         "nodes": {
@@ -10826,7 +10872,7 @@
           "help": "引用 ColorGroupDef id；缺省仅用 tokens 覆盖。"
         },
         "entityKey": {
-          "node": 946,
+          "node": 948,
           "required": true
         },
         "nodes": {
@@ -10873,7 +10919,7 @@
           "required": true
         },
         "target": {
-          "node": 948,
+          "node": 950,
           "required": true
         }
       }
@@ -10881,11 +10927,11 @@
     {
       "kind": "sum",
       "alternatives": [
-        944,
         946,
-        949,
-        950,
-        951
+        948,
+        951,
+        952,
+        953
       ]
     },
     {
@@ -10909,7 +10955,7 @@
           "required": true
         },
         "target": {
-          "node": 948,
+          "node": 950,
           "required": true
         }
       }
@@ -10918,7 +10964,7 @@
       "kind": "object",
       "fields": {
         "command": {
-          "node": 954,
+          "node": 956,
           "required": true
         },
         "title": {
@@ -10940,11 +10986,11 @@
       "kind": "object",
       "fields": {
         "kind": {
-          "node": 957,
+          "node": 959,
           "required": true
         },
         "request": {
-          "node": 958,
+          "node": 960,
           "required": true
         }
       }
@@ -10956,9 +11002,9 @@
     {
       "kind": "sum",
       "alternatives": [
-        959,
-        874,
-        963
+        961,
+        877,
+        965
       ]
     },
     {
@@ -10973,11 +11019,11 @@
           "required": true
         },
         "intent": {
-          "node": 960,
+          "node": 962,
           "required": true
         },
         "owner": {
-          "node": 876,
+          "node": 879,
           "required": true,
           "help": "null 明确表示全局游标；字符串表示对应角色的聊天游标。"
         }
@@ -10986,8 +11032,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        961,
-        962
+        963,
+        964
       ]
     },
     {
@@ -11006,15 +11052,15 @@
           "required": true
         },
         "entryType": {
-          "node": 964,
+          "node": 966,
           "required": true
         },
         "intent": {
-          "node": 960,
+          "node": 962,
           "required": true
         },
         "owner": {
-          "node": 876,
+          "node": 879,
           "required": true
         }
       }
@@ -11041,12 +11087,12 @@
           "help": "本次 Entry 局部表必须存在此键才执行；仅一个名称，不比较值。建议 StoryName-flagid，不强制前缀。"
         },
         "transfer": {
-          "node": 967,
+          "node": 969,
           "required": true,
           "help": "goto 或 insert 控制流意图。"
         },
         "type": {
-          "node": 971,
+          "node": 973,
           "required": true,
           "help": "顶层节点类型，固定为 transfer。"
         }
@@ -11056,7 +11102,7 @@
       "kind": "object",
       "fields": {
         "mode": {
-          "node": 968,
+          "node": 970,
           "required": true
         },
         "storyId": {
@@ -11068,8 +11114,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        969,
-        970
+        971,
+        972
       ]
     },
     {
@@ -11102,7 +11148,7 @@
           "help": "本次 Entry 局部表必须存在此键才执行；仅一个名称，不比较值。建议 StoryName-flagid，不强制前缀。"
         },
         "type": {
-          "node": 973,
+          "node": 975,
           "required": true
         }
       }
@@ -11129,7 +11175,7 @@
           "help": "本次 Entry 局部表必须存在此键才执行；仅一个名称，不比较值。建议 StoryName-flagid，不强制前缀。"
         },
         "type": {
-          "node": 975,
+          "node": 977,
           "required": true
         }
       }
@@ -11141,8 +11187,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        977,
-        978
+        979,
+        980
       ],
       "discriminator": "type"
     },
@@ -11167,7 +11213,7 @@
           "required": true
         },
         "type": {
-          "node": 979,
+          "node": 981,
           "required": true
         }
       }
@@ -11178,7 +11224,7 @@
     },
     {
       "kind": "array",
-      "element": 981
+      "element": 983
     },
     {
       "kind": "object",
@@ -11229,7 +11275,7 @@
           "help": "Parent directory ID. Omit for a top-level manual directory."
         },
         "primary": {
-          "node": 982,
+          "node": 984,
           "required": false,
           "help": "Explicit primary presentation at this path, or use the path's default appearance."
         },
@@ -11253,8 +11299,8 @@
     {
       "kind": "sum",
       "alternatives": [
-        983,
-        984
+        985,
+        986
       ]
     },
     {
@@ -11267,7 +11313,7 @@
     },
     {
       "kind": "array",
-      "element": 986
+      "element": 988
     },
     {
       "kind": "object",
@@ -11292,7 +11338,7 @@
     },
     {
       "kind": "array",
-      "element": 988
+      "element": 990
     },
     {
       "kind": "object",
@@ -11314,11 +11360,11 @@
           "required": true
         },
         "theme": {
-          "node": 989,
+          "node": 991,
           "required": true
         },
         "unlock": {
-          "node": 281,
+          "node": 284,
           "required": false
         }
       }
@@ -11331,7 +11377,7 @@
           "required": false
         },
         "backgroundVariants": {
-          "node": 394,
+          "node": 397,
           "required": false
         },
         "colorGroupId": {
@@ -11347,19 +11393,19 @@
           "required": false
         },
         "paletteV2": {
-          "node": 397,
+          "node": 400,
           "required": false
         },
         "presentation": {
-          "node": 413,
+          "node": 416,
           "required": false
         },
         "reach": {
-          "node": 442,
+          "node": 445,
           "required": false
         },
         "roleColors": {
-          "node": 446,
+          "node": 449,
           "required": false
         },
         "systemColorLayerIgnored": {
@@ -11367,25 +11413,8 @@
           "required": false
         },
         "tokens": {
-          "node": 511,
+          "node": 514,
           "required": false
-        }
-      }
-    },
-    {
-      "kind": "array",
-      "element": 991
-    },
-    {
-      "kind": "object",
-      "fields": {
-        "id": {
-          "node": 7,
-          "required": true
-        },
-        "theme": {
-          "node": 989,
-          "required": true
         }
       }
     },
@@ -11396,32 +11425,12 @@
     {
       "kind": "object",
       "fields": {
-        "abandonCondition": {
-          "node": 281,
-          "required": false
-        },
-        "description": {
-          "node": 1,
-          "required": false
-        },
-        "effects": {
-          "node": 31,
-          "required": false
-        },
-        "extra": {
-          "node": 235,
-          "required": false
-        },
         "id": {
           "node": 7,
           "required": true
         },
-        "learnCondition": {
-          "node": 281,
-          "required": false
-        },
-        "name": {
-          "node": 7,
+        "theme": {
+          "node": 991,
           "required": true
         }
       }
@@ -11433,12 +11442,49 @@
     {
       "kind": "object",
       "fields": {
+        "abandonCondition": {
+          "node": 284,
+          "required": false
+        },
+        "description": {
+          "node": 1,
+          "required": false
+        },
+        "effects": {
+          "node": 31,
+          "required": false
+        },
+        "extra": {
+          "node": 238,
+          "required": false
+        },
+        "id": {
+          "node": 7,
+          "required": true
+        },
+        "learnCondition": {
+          "node": 284,
+          "required": false
+        },
+        "name": {
+          "node": 7,
+          "required": true
+        }
+      }
+    },
+    {
+      "kind": "array",
+      "element": 997
+    },
+    {
+      "kind": "object",
+      "fields": {
         "description": {
           "node": 1,
           "required": false
         },
         "extra": {
-          "node": 235,
+          "node": 238,
           "required": false
         },
         "id": {
@@ -11454,24 +11500,24 @@
           "required": true
         },
         "stars": {
-          "node": 996,
+          "node": 998,
           "required": true
         }
       }
     },
     {
       "kind": "array",
-      "element": 997
+      "element": 999
     },
     {
       "kind": "object",
       "fields": {
         "cost": {
-          "node": 606,
+          "node": 610,
           "required": false
         },
         "effects": {
-          "node": 234,
+          "node": 237,
           "required": true
         },
         "star": {
@@ -11494,110 +11540,110 @@
           "help": "主线 / 支线 / 羁绊剧情入口。"
         },
         "affectionConfig": {
-          "node": 309,
+          "node": 312,
           "required": false,
           "help": "好感数值配置（缺省 = 引擎内置蔚蓝档案阶梯，见 system/affection-system.ts）"
         },
         "areaMaps": {
-          "node": 311,
+          "node": 314,
           "required": false,
           "help": "独立的区域节点导航图，不承载 Gameplay B 局内状态。"
         },
         "areas": {
-          "node": 384,
+          "node": 387,
           "required": false
         },
         "charaProfiles": {
-          "node": 513,
+          "node": 516,
           "required": false,
           "help": "Chara 头像-人名对声明表：chara 持有自己的 name 表 + avatar 表 + 当前使用 id"
         },
         "characterPersistConfig": {
-          "node": 519,
+          "node": 522,
           "required": false,
           "help": "Character 系统三层归属声明（缺省见各字段说明）"
         },
         "characterVariants": {
-          "node": 521,
+          "node": 524,
           "required": false,
           "help": "角色差分（变体）表"
         },
         "characters": {
-          "node": 534,
+          "node": 537,
           "required": false
         },
         "colorEquipments": {
-          "node": 539,
+          "node": 542,
           "required": false,
           "help": "色彩装备表（收集品：色彩组 + 效用）"
         },
         "colorGroups": {
-          "node": 562,
+          "node": 566,
           "required": false,
           "help": "色彩组表（唯一色彩实体：重点色彩组 + 头像渲染方案 + theme-tree 预设）"
         },
         "cultivateCurves": {
-          "node": 571,
+          "node": 575,
           "required": false,
           "help": "培养曲线表（缺省曲线由引擎默认提供）"
         },
         "dropTables": {
-          "node": 574,
+          "node": 578,
           "required": false
         },
         "enhancements": {
-          "node": 580,
+          "node": 584,
           "required": false
         },
         "extras": {
-          "node": 601,
+          "node": 605,
           "required": false,
           "help": "Extra 全局常量表（扁平键 → 节点值）：加载时展开为树并合并进 Registry.extras。\r\n键即 ExtraPath（如 'meta/author'）、/ 分隔、禁空段；与各 Def 的 extra 字段、\r\n运行时 PlayerState.extras 构成三层合并视图（见 docs/13 §5.3）。"
         },
         "favoriteItems": {
-          "node": 602,
+          "node": 606,
           "required": false,
           "help": "爱用品表"
         },
         "funcletDefs": {
-          "node": 607,
+          "node": 611,
           "required": false
         },
         "gachaPools": {
-          "node": 614,
+          "node": 618,
           "required": false,
           "help": "卡池表"
         },
         "gearConfig": {
-          "node": 622,
+          "node": 626,
           "required": false,
           "help": "装备成长全局配置（经验材料换算与通用升级消耗）"
         },
         "gears": {
-          "node": 626,
+          "node": 630,
           "required": false,
           "help": "装备类型线表（GearId → Def）"
         },
         "inits": {
-          "node": 632,
-          "required": false
-        },
-        "items": {
           "node": 636,
           "required": false
         },
+        "items": {
+          "node": 640,
+          "required": false
+        },
         "maps": {
-          "node": 645,
+          "node": 649,
           "required": false,
           "help": "Gameplay B maps with ordered locations and finite encounters."
         },
         "milestoneListeners": {
-          "node": 753,
+          "node": 756,
           "required": false,
           "help": "按 Area 首访准入的里程碑监听声明。"
         },
         "milestones": {
-          "node": 755,
+          "node": 758,
           "required": false,
           "help": "持久里程碑定义。"
         },
@@ -11611,73 +11657,73 @@
           "required": false
         },
         "npcs": {
-          "node": 757,
+          "node": 760,
           "required": false,
           "help": "公共演出人物"
         },
         "passivePools": {
-          "node": 759,
+          "node": 762,
           "required": false,
           "help": "被动闲聊池（可选）：树状抽选结构。未声明时全部 entry 进入引擎默认根池。"
         },
         "passiveStories": {
-          "node": 763,
+          "node": 766,
           "required": false,
           "help": "随机闲聊入口：当无剧情进行时，按权重随机抽取。"
         },
         "pics": {
-          "node": 776,
+          "node": 779,
           "required": false,
           "help": "图片资产表：`mod:type(pic):id` 三段式索引 → URL / zip 包内图片"
         },
         "resourceDefinitions": {
-          "node": 784,
+          "node": 787,
           "required": false
         },
         "shops": {
-          "node": 792,
+          "node": 795,
           "required": false,
           "help": "Spot 商店表"
         },
         "spots": {
-          "node": 823,
+          "node": 826,
           "required": false
         },
         "stories": {
-          "node": 831,
+          "node": 834,
           "required": false
         },
         "storyDirectories": {
-          "node": 980,
+          "node": 982,
           "required": false,
           "help": "Explicit Init directory structure and Mod-owned automatic directory presentation."
         },
         "tags": {
-          "node": 985,
+          "node": 987,
           "required": false,
           "help": "标签表现定义（可选）：为层级 Tag 提供名称、简介等辅助表现，未定义的 Tag 回退路径串。"
         },
         "themeDesigns": {
-          "node": 987,
+          "node": 989,
           "required": false,
           "help": "实体配色设计表（Area / 学生差分的可解锁命名主题）"
         },
         "themes": {
-          "node": 990,
+          "node": 992,
           "required": false,
           "help": "Independently reusable static presentation declarations."
         },
         "traits": {
-          "node": 992,
+          "node": 994,
           "required": false,
           "help": "特性表"
         },
         "triggerDefs": {
-          "node": 634,
+          "node": 638,
           "required": false
         },
         "uniqueWeapons": {
-          "node": 994,
+          "node": 996,
           "required": false,
           "help": "专武表"
         },
@@ -11713,7 +11759,7 @@
           "help": "导出时间（UTC ISO 8601），不参与包版本命名。"
         },
         "formatVersion": {
-          "node": 412,
+          "node": 415,
           "required": true
         },
         "icon": {

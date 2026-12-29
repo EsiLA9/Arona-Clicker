@@ -12,7 +12,7 @@
 
 import type { Effect, ValueExpression, Value, ExtraValue } from '../types';
 import type { ZoneModifierDecl } from '../expression/tag-effect';
-import type { AffectorBundle, AffectorEffect, AffectorCapabilityGrant, AffectorGraphGrant } from '../contracts/affector';
+import type { AffectorBundle, AffectorEffect, AffectorCapability } from '../contracts/affector';
 import type { ChatTextEffectValue } from '../contracts/chat-presentation';
 
 export type NameResolver = (type: string, id: string) => string;
@@ -188,8 +188,9 @@ export function describeZoneModifier(mod:ZoneModifierDecl,nameOf:NameResolver,op
     case 'bound':return scope+' 限制 '+(mod.min!==undefined?'下限 '+mod.min:'')+(mod.min!==undefined&&mod.max!==undefined?' · ':'')+(mod.max!==undefined?'上限 '+mod.max:'');
   }
 }
-function describeCapability(grant: AffectorCapabilityGrant | AffectorGraphGrant, opts: DescribeOptions): string {
+function describeCapability(grant: AffectorCapability, opts: DescribeOptions): string {
   if (grant.kind === 'service') return grant.id === 'user-theme.editor' ? '开放主题编辑权限' : '开放服务：' + grant.id;
+  if(grant.kind==='information')return '临时提供信息：'+({existence:'存在',name:'名称',utility:'用途',condition:'条件'}[grant.target.target]);
   return '开放星图访问权限' + (opts.revealGrantTarget ? '：' + grant.graphId + ' / ' + grant.nodeId : '');
 }
 /** Affector entry → 「【条件】效果1；效果2；每 Tick 资源 +v」。 */

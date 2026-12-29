@@ -27,6 +27,7 @@ import type { PaymentOptionDef } from '../contracts/cost';
 import type { EntityPresentationDef } from '../contracts/entity-presentation';
 import type { FieldTripMapDef } from '../contracts/field-trip';
 import { areaOnly, type AreaMapDef } from '../contracts/area-map';
+import {validateInformationTargetReference} from './world-reveal-validation';
 import { checkAtlasGrant, validateAreaMapReferences, validateAreaMapShapes } from './area-map-validation';
 import { prepareStoryDefinition } from './registry-story-mutation';
 import { validateStoryContinuations } from '../validation/story-continuations';
@@ -609,6 +610,7 @@ export class Registry {
     const owners=[...Array.from(this.items.values(),o=>[o.id,normalizeOwnedAffectorRules(o)] as const),...Array.from(this.enhancements.values(),o=>[o.id,normalizeOwnedAffectorRules(o)] as const),...Array.from(this.colorEquipments.values(),o=>[o.id,normalizeWearableAffectorRules(o.whileEquipped)] as const)];
     for(const [id,rules] of owners)for(const {rule} of rules)for(const [i,g] of [...(rule.capabilities??[]), ...rule.entries.flatMap(entry=>entry.capabilities??[])].entries()){
       if(g.kind==='graph')checkAtlasGrant(this.areaMaps,g,id+'.capabilities['+i+']',m=>{throw new RegistryError(m)});
+      if(g.kind==='information')validateInformationTargetReference(g.target,this.areaMaps,this.areas,id+'.capabilities['+i+'].target',m=>{throw new RegistryError(m)});
     }
   }
   /** 色彩组表（ColorGroupId → Def；唯一色彩实体）。 */

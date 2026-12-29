@@ -14,6 +14,8 @@ function recordFields(value: unknown, fields: readonly string[]): boolean {
     && Object.keys(value).every(key => fields.includes(key));
 }
 
+import {isWorldInformationRef} from './world-information';
+
 function validateCapabilities(capabilities: AffectorBundle['capabilities']): void {
   if (capabilities !== undefined && !Array.isArray(capabilities)) {
     throw new Error('InvalidAffectorCapabilities');
@@ -28,6 +30,8 @@ function validateCapabilities(capabilities: AffectorBundle['capabilities']): voi
       if (!nonEmptyString(capability.graphId) || !nonEmptyString(capability.nodeId)) {
         throw new Error(`InvalidAffectorGraphCapability:${index}`);
       }
+    } else if(capability.kind==='information'){
+      if(!isWorldInformationRef(capability.target))throw new Error(`InvalidAffectorInformationTarget:${index}`);
     } else throw new Error(`InvalidAffectorCapabilityKind:${index}`);
   }
 }

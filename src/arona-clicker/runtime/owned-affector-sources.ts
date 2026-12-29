@@ -1,3 +1,4 @@
+import {validateInformationTargetReference} from '../../data-services/registry/world-reveal-validation';
 import {checkAtlasGrant} from '../../data-services/registry/area-map-validation';
 import {areaOnly} from '../../data-services/contracts/area-map';
 import { spotYieldExpression } from '../services/world/spot-yield-expression';
@@ -287,8 +288,8 @@ function requireResource(registry: Registry, id: string): void {
 
 function validateRuleTargets(registry: Registry, pack: AffectorBundle): void {
   for(const [i,grant] of [...(pack.capabilities??[]), ...pack.entries.flatMap(entry => entry.capabilities ?? [])].entries()){
-    if(grant.kind!=='graph')continue;
-    checkAtlasGrant(registry.areaMaps,grant,'capabilities['+i+']',m=>{throw Error(m)});
+    if(grant.kind==='graph')checkAtlasGrant(registry.areaMaps,grant,'capabilities['+i+']',m=>{throw Error(m)});
+    if(grant.kind==='information')validateInformationTargetReference(grant.target,registry.areaMaps,registry.areas,'capabilities['+i+'].target',m=>{throw Error(m)});
   }
   function requireTarget(kind: string, id: string): void {
     const table = kind === 'spot' ? registry.spots : kind === 'area' ? registry.areas : kind === 'init' ? registry.inits : undefined;

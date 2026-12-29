@@ -36,6 +36,8 @@ export interface AffectorCapabilityGrant {
   id: ServiceCapabilityId;
   mode: 'enable';
 }
+export interface AffectorInformationGrant {kind:'information';target:import('./world-information').WorldInformationTargetRef;mode:'enable'}
+export type AffectorCapability = AffectorCapabilityGrant | AffectorGraphGrant | AffectorInformationGrant;
 export interface AffectorGraphGrant {
   /**
    * UI 导航授权的目标星图和目标节点 ID。目标节点同时作为母图星座的链接锚点；
@@ -77,13 +79,13 @@ export interface ActiveAreaConnection extends AreaConnectionDef {
     mountEntityId: string;
   };
 }
-export interface AffectorEffect { label?: string; extra?: ExtraCompound; condition?: ConditionGroup; effects: Effect[]; capabilities?: Array<AffectorCapabilityGrant | AffectorGraphGrant>; perTickEffects?: Effect[]; flows?: AffectorFlow[]; zoneModifiers?: ZoneModifierDecl[]; areaConnections?: AreaConnectionDef[]; areaTransitNetworks?: AreaTransitNetworkDef[]; }
+export interface AffectorEffect { label?: string; extra?: ExtraCompound; condition?: ConditionGroup; effects: Effect[]; capabilities?: AffectorCapability[]; perTickEffects?: Effect[]; flows?: AffectorFlow[]; zoneModifiers?: ZoneModifierDecl[]; areaConnections?: AreaConnectionDef[]; areaTransitNetworks?: AreaTransitNetworkDef[]; }
 export interface AffectorBundle {
   /** Optional display-only name. */
   label?: string;
   entries: AffectorEffect[];
   /** 声明由 Active Affector 提供的服务或星图导航能力；多个来源可并存。 */
-  capabilities?: Array<AffectorCapabilityGrant | AffectorGraphGrant>;
+  capabilities?: AffectorCapability[];
   /** Extra 附加数据（数据包声明的结构化元数据，见 docs/13）。 */
   extra?: ExtraCompound;
 }
@@ -111,6 +113,7 @@ export type Affector = AffectorMetadata & (
   | { kind: 'transit-network'; network: AreaTransitNetworkDef }
   | { kind: 'service'; id: ServiceCapabilityId }
   | { kind: 'graph'; graphId: string; nodeId: string }
+  | {kind:'information';target:import('./world-information').WorldInformationTargetRef}
 );
 /** A group shares an optional condition without changing individual contribution identity. */
 export interface AffectorGroup extends AffectorMetadata {

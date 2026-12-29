@@ -10,6 +10,13 @@ export const informationTargetKey=(key:InformationTargetRef)=>key.entityKind==='
   : `${key.entityKind}\u0000${key.entityId}\u0000${key.target}`;
 
 /** The author grant contract remains limited to the supported world items. */
+export function isWorldInformationRef(value:unknown):value is WorldInformationTargetRef {
+  if(!value||typeof value!=='object')return false;
+  const v=value as Record<string,unknown>,valid=(x:unknown)=>typeof x==='string'&&x.trim().length>0;
+  if(!['existence','name','utility','condition'].includes(String(v.target)))return false;
+  if(v.entityKind==='areaMapNode')return valid(v.mapId)&&valid(v.nodeId)&&Object.keys(v).every(k=>['entityKind','mapId','nodeId','target'].includes(k));
+  return (v.entityKind==='area'||v.entityKind==='areaMap')&&valid(v.entityId)&&Object.keys(v).every(k=>['entityKind','entityId','target'].includes(k));
+}
 export type WorldInformationTargetRef =
   | { readonly entityKind: 'area'; readonly entityId: string; readonly target: WorldInformationTarget }
   | { readonly entityKind: 'areaMap'; readonly entityId: string; readonly target: WorldInformationTarget }

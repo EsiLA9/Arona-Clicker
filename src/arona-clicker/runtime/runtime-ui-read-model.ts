@@ -165,7 +165,7 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
     valueSystem: methods(() => source.valueSystem, 'evaluate'),
     conditionSystem: methods(() => source.conditionSystem, 'evaluate', 'evaluateExpr', 'evaluateGroup'),
     gameNumSystem: methods(() => source.gameNumSystem, 'evaluate', 'buildZoneNode', 'evaluateResourceGain', 'evaluateSpotYield', 'evaluateSpotYields'),
-    affectorEngine: methods(() => source.affectorEngine, 'getMountBundle', 'getActiveGraphCapabilitySources', 'getActiveGraphCapabilities'),
+    affectorEngine: methods(() => source.affectorEngine, 'getMountBundle', 'getActiveInformationCapabilitySources', 'getActiveGraphCapabilitySources', 'getActiveGraphCapabilities'),
     rosterSystem: methods(() => source.rosterSystem, 'cultivationOf', 'affectionLevelOf', 'affectionExpOf', 'affectionLevelCapOf',
       'getVariant', 'getAllVariants', 'getOwned', 'isOwned', 'shardsOf', 'contactGroups', 'codex'),
     availabilityService: methods(() => source.availabilityService, 'isPoolClosed', 'worldPool', 'drawableOf', 'availableVariantIds'),

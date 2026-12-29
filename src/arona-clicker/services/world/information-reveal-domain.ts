@@ -10,7 +10,7 @@ import type { RevealTrigger } from '../../../engine/types/reveal';
 import type { PlayerState, InformationRevealEntityKind, InformationRevealTarget, RevealedInformationTarget } from '../../types/state';
 
 export type RevealKey = RevealedInformationTarget;
-export type RevealStatus = 'unresolved' | 'prerequisite-unmet' | 'known-no-gate' | 'known-progress' | 'pending-gate';
+export type RevealStatus = 'unresolved' | 'prerequisite-unmet' | 'known-no-gate' | 'known-progress' | 'known-temporary' | 'pending-gate';
 export type WakeSource =
   | { kind: 'init-admission'; initId: string; afterAdmission: true }
   | { kind: 'resource-change'; resourceId: string; scope: 'current-init' }
@@ -169,6 +169,7 @@ export function queryInformationReveal(
   registry: Registry, state: PlayerState, key: RevealKey, activeInit: string,
   prerequisites: PrerequisiteMap = {},
   observedMapIds: ReadonlySet<string> = new Set(),
+  temporary?:ReadonlyMap<string,readonly string[]>,
 ): RevealQuery {
   const diagnostics: string[] = [];
   if (!entityExists(registry, key) || !eligible(registry, state, key, activeInit, observedMapIds)) return { status: 'unresolved', diagnostics: ['definition-missing-or-out-of-scope'] };
@@ -178,6 +179,7 @@ export function queryInformationReveal(
     const rule = worldInformationRule(registry, key);
     if (!rule) return { status: 'known-no-gate', diagnostics };
     if (hasPermanentInformation(registry,state,key)) return { status: 'known-progress', diagnostics };
+    if(temporary?.get(keyOf(key))?.length)return {status:'known-temporary',diagnostics};
     if (rule.mode === 'explicit') return { status: 'pending-gate', diagnostics: ['explicit-grant-required'] };
     const watch: RevealWatch = {
       key, fullCondition: rule.condition, prerequisiteTargets: [], prerequisiteBasis: 'satisfied',

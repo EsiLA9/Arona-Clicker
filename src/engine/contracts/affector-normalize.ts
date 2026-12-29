@@ -65,6 +65,8 @@ function entry(item: Affector, group?: ConditionGroup, insideGroup = false): Aff
       fields(item, [...metadata, 'kind', 'network']); out.areaTransitNetworks = [item.network]; break;
     case 'service':
       fields(item, [...metadata, 'kind', 'id']); out.capabilities = [{ kind: 'service', id: item.id, mode: 'enable' }]; break;
+    case 'information':
+      fields(item,[...metadata,'kind','target']); out.capabilities=[{kind:'information',target:item.target,mode:'enable'}];break;
     case 'graph':
       fields(item, [...metadata, 'kind', 'graphId', 'nodeId']); out.capabilities = [{ kind: 'graph', graphId: item.graphId, nodeId: item.nodeId, mode: 'enable' }]; break;
     default: throw new Error('UnknownAffectorKind');

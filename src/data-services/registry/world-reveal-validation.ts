@@ -34,3 +34,18 @@ export function validateWorldReveal(value: unknown, path: string, fail: (message
   }
 }
 
+
+/** The engine validates the shape; Registry resolves qualified targets. */
+export function validateInformationTargetReference(
+  target:import('../../engine/contracts/world-information').WorldInformationTargetRef,
+  maps:ReadonlyMap<string,import('../contracts/area-map').AreaMapDef>,
+  areas:ReadonlyMap<string,unknown>,path:string,fail:(m:string)=>never
+):void{
+  if(target.entityKind==='area'){
+    if(!areas.has(target.entityId))fail(path+'.entityId 引用不存在的 Area');
+  }else if(target.entityKind==='areaMap'){
+    if(!maps.has(target.entityId))fail(path+'.entityId 引用不存在的地图');
+  }else if(maps.get(target.mapId)?.nodes.filter(n=>n.id===target.nodeId).length!==1){
+    fail(path+'.nodeId 引用未知或重复地图节点');
+  }
+}

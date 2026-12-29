@@ -136,3 +136,35 @@ it('restores actual timed grant remaining frames across old to new owner-group m
     expect(current.affectorEngine.getActiveServiceCapabilities().get('fixture-service')).toBeUndefined();
   } finally {original.dispose();current.dispose();}
 });
+
+it('1126 borrows one information item from multiple scanners and still permits real permanent discovery',()=>{
+  const pack=structuredClone(defaultDatapack),map=pack.areaMaps!.find(m=>m.initId===world)!;
+  const n=map.nodes[0],hidden=map.nodes[1];
+  n.reveal={utility:{mode:'explicit'}};
+  hidden.reveal={existence:{mode:'explicit'},utility:{mode:'explicit'}};
+  const key={entityKind:'areaMapNode' as const,mapId:map.id,nodeId:n.id,target:'utility' as const};
+  const second={...key,nodeId:hidden.id};
+  const scanners=['base:item:scanner_a','base:item:scanner_b'];
+  for(const id of scanners)pack.items!.push({id,name:id,description:'Scanner',rarity:'common',type:'key',maxStack:1,
+    affectors:[{kind:'information',target:key},{kind:'information',target:second}]});
+  const game=new GameInstance();
+  try{
+    game.init([pack]);game.inits.startNewGame(world);
+    const known=()=>game.areaMap.getNodeView(map.id,n.id)?.utilityKnown;
+    expect(known()).toBe(false);
+    expect(game.itemService.giveItem(scanners[0],1)).toMatchObject({status:'committed'});
+    expect(game.itemService.giveItem(scanners[1],1)).toMatchObject({status:'committed'});
+    expect(known()).toBe(true);
+    expect(game.areaMap.getNodeView(map.id,hidden.id)).toBeNull();
+    expect(game.state.initInformationRevealProgress?.revealed??[]).not.toContainEqual(key);
+    game.mutations.removeItem(scanners[0],1);
+    expect(known()).toBe(true);
+    game.mutations.removeItem(scanners[1],1);
+    expect(known()).toBe(false);
+    game.itemService.giveItem(scanners[0],1);
+    expect(game.mutations.grantInformationTarget(key)).toBe(true);
+    game.mutations.removeItem(scanners[0],1);
+    expect(known()).toBe(true);
+    expect(game.state.initInformationRevealProgress?.revealed).toContainEqual(key);
+  }finally{game.dispose();}
+});

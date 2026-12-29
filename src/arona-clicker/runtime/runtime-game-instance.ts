@@ -158,6 +158,7 @@ export class GameInstance {
   readonly areaMap = new AreaMapQuery({
     registry: () => this.registry, state: () => this._state,
     observedMapIds: () => this.initService.getObservedAreaMapIds(),
+    temporaryInformation:()=>this.affectorEngine.getActiveInformationCapabilitySources(),
     conditions: () => this.conditionSystem, travelStatus: areaId => this.getAreaTravelStatus(areaId),
     travelQuery: () => this.initService.createAreaTravelQuery(),
     connections: () => this.getAreaTravelGraph(),
