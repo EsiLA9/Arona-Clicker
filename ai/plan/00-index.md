@@ -6,6 +6,12 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-1091-atlas-motion-depth]] | 为星座加入有限视差、缩放差与镜头惯性 |
+| [[ai/plan/task-1090-atlas-motion-acceptance]] | 验收星座辨识度、连续切换与动效降级 |
+| [[ai/plan/task-1089-atlas-motion-flight]] | 衔接星座常驻动效与跨图进退演出 |
+| [[ai/plan/task-1088-atlas-motion-selection]] | 协调同图节点选中、星座回应与详情切换 |
+| [[ai/plan/task-1087-atlas-motion-ambient]] | 为星座提供微闪、呼吸与流光三种轻动效 |
+| [[ai/plan/task-1086-atlas-motion-stars]] | 重绘目标星座与来源星座的星点和星线 |
 | [[ai/plan/task-1085-atlas-map-neo]] | 待负责人体验；见 [[ai/initiatives/area-map-atlas/acceptance|三端验收记录]] |
 | [[ai/plan/task-1084-atlas-map-content]] | 待负责人体验；见 [[ai/initiatives/area-map-atlas/acceptance|三端验收记录]] |
 | [[ai/plan/task-1083-atlas-map-contract]] | 待负责人体验；见 [[ai/initiatives/area-map-atlas/acceptance|三端验收记录]] |
