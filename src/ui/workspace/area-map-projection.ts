@@ -1,4 +1,5 @@
-import type { AreaMapDef, AreaMapNodeAction } from '../../data-services/contracts/area-map';
+import {mapBody} from '../components/map/area-map-geometry';
+import { constellationIssue,type AreaMapDef,type AreaMapNodeAction } from '../../data-services/contracts/area-map';
 import type { PicDef } from '../../data-services/contracts/pic';
 import { projectRecord } from '../../data-services/datapack/project-source';
 import type { CanvasNode, CanvasResources } from '../components/map/area-map-workspace';
@@ -7,15 +8,15 @@ import { entityRows, type EntityRow } from './entity-document';
 import type { EntitySources } from './entity-sources';
 import { readPictureUrl } from './pic-preview';
 
-type Table = 'areas'|'areaMaps'|'pics';
-type Reference = {label:string; picture?:PicDef; url?:string};
+type Table = 'areas'|'areaMaps'|'pics'|'inits'|'enhancements';
+type Reference = {label:string; map?:AreaMapDef; picture?:PicDef; url?:string};
 type Lookup = (table:Table,id:string)=>Promise<Reference|undefined>;
 
 export function authorMapLookup(ctrl:EntitySources, row:EntityRow, declaration?:AuthorDeclarationView):Lookup {
   const mode = declaration?.mode ?? 'current';
   const rows = new Map<string,EntityRow|null>();
   if (mode === 'current') {
-    for (const item of entityRows(ctrl,['areas','areaMaps','pics'])) {
+    for (const item of entityRows(ctrl,['areas','areaMaps','pics','inits','enhancements'])) {
       const key = item.table+':'+item.key;
       rows.set(key,rows.has(key)?null:item);
     }
@@ -34,6 +35,7 @@ export function authorMapLookup(ctrl:EntitySources, row:EntityRow, declaration?:
       item = {record:row.record,table,key:id,source:source.label,value,label:String(value.name??value.label??id)};
     }
     if (!item) return;
+    if(table==='areaMaps')return {label:item.label,map:item.value as unknown as AreaMapDef};
     if (table !== 'pics') return {label:item.label};
     return {label:item.label,picture:item.value as unknown as PicDef,url:await readPictureUrl(ctrl,item,mode,source)};
   };
@@ -51,21 +53,32 @@ export async function projectAuthorMap(map:AreaMapDef, lookup:Lookup) {
   const relations = await Promise.all(map.nodes.map(async node=>{
     const action:AreaMapNodeAction = node.action ?? {kind:'inspect'};
     const target = action.kind==='openMap' ? {table:'areaMaps' as const,id:action.mapId}
-      : action.kind==='attemptAreaTravel' ? {table:'areas' as const,id:action.areaId} : undefined;
+      : action.kind==='attemptAreaTravel' ? {table:'areas' as const,id:action.areaId} : action.kind==='selectInit' ? {table:'inits' as const,id:action.initId}
+      : action.kind==='selectEnhancement' ? {table:'enhancements' as const,id:action.enhancementId} : undefined;
     const icon = node.appearance?.iconPicId;
     const [ref,pic] = await Promise.all([target && read(target.table,target.id),icon ? read('pics',icon) : undefined]);
     const issues:string[] = [];
+    let constellation:CanvasNode['constellation'];
+    const c=node.appearance?.constellation, invalid=constellationIssue(c);
+    if(invalid)issues.push(invalid+'；不显示缩影');
+    else if(c?.enabled && c.target){
+      const m=(await read('areaMaps',c.target.graphId))?.map;
+      if(m?.type!=='atlas'||!m.nodes.some(n=>n.id===c.target?.nodeId))issues.push('星座预览目标不可用：'+c.target.graphId+' / '+c.target.nodeId);
+      else constellation={graphId:m.id,targetId:c.target.nodeId,offset:c.offset,scale:c.scale,renderLink:!!c.renderLink,
+        nodes:m.nodes.filter(n=>Number.isFinite(n.position?.x)&&Number.isFinite(n.position?.y)).map(n=>({id:n.id,position:mapBody(n)})),edges:m.edges};
+
+    }
     if (target && !ref) issues.push('目标不可用：'+target.id);
     if (icon && !pic?.url) issues.push('图片不可用：'+icon);
     if (icon && pic?.url) pictures.set(icon,pic);
     const drawable = Number.isFinite(node.position?.x) && Number.isFinite(node.position?.y);
     if (!drawable) issues.push('无效坐标');
-    return {node,action,drawable,issues,related:[] as string[],name:node.name??ref?.label??target?.id??node.id,
+    return {node,action,drawable,issues,constellation,related:[] as string[],name:node.name??ref?.label??target?.id??node.id,
       target:target && {...target,label:ref?.label??target.id,available:!!ref}};
   }));
   const index = new Map(relations.map(row=>[row.node.id,row]));
-  for (const {node,name,drawable} of relations) if (drawable) {
-    nodes.push({id:node.id,name,description:node.description,position:node.position,ready:true,
+  for (const {node,name,drawable,constellation} of relations) if (drawable) {
+    nodes.push({id:node.id,name,constellation,description:node.description,position:node.position,ready:true,
       appearance:{...node.appearance,kind:node.appearance?.kind??'point'}});
   }
   const issues = relations.flatMap(row=>row.issues.map(message=>row.node.id+' · '+message));

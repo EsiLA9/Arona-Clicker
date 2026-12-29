@@ -25,7 +25,7 @@ function patchNode(current: Element, next: Element, overlays: Pick<Overlays,"dis
     const child = children.find(item => !retained.has(item) && `${item.tagName}:${item.getAttribute('class') ?? ''}` === key);
     if (child) {
       retained.add(child); attributes(child, desired);
-      if (desired.hasAttribute('data-area-map-picture')) {
+      if (desired.hasAttribute('data-area-map-picture') || desired.children.length) {
         if (child.innerHTML!==desired.innerHTML) child.innerHTML=desired.innerHTML;
       } else if (child.textContent !== desired.textContent) child.textContent = desired.textContent;
     }
@@ -89,6 +89,10 @@ export function reconcileAreaMapCanvas(viewport:SVGSVGElement, ctx:CanvasResourc
     const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     group.setAttribute(`data-area-map-${layer}`, ''); world.append(group);
   }
+  if(session.atlas){
+    const current=world.querySelector('.selector-graph-backdrop'),next=svgFragment(session.atlas.backdrop).firstElementChild;
+    if(!next)current?.remove();else if(!current)world.querySelector('[data-map-layer="previews"]')?.before(next);else if(!current.isEqualNode(next))current.replaceWith(next);
+  }
   const layers=mapLayers(ctx,session);
   const before={fixed:world,background:world.querySelector('[data-area-map-edges]'),previews:world.querySelector('[data-area-map-edges]'),
     ground:world.querySelector('[data-area-map-edges]'),heights:world.querySelector('[data-area-map-nodes]')};
@@ -115,11 +119,11 @@ export function reconcileAreaMapCanvas(viewport:SVGSVGElement, ctx:CanvasResourc
   }
   const nodeLayer = world.querySelector('[data-area-map-nodes]')!;
   const existing = [...nodeLayer.children];
-  const nodeIndex = new Map(existing.map(el => [`${el.getAttribute('data-area-map-id')}:${el.getAttribute('data-area-map-node')}`, el]));
+  const nodeIndex = new Map(existing.map(el => [JSON.stringify([el.getAttribute('data-area-map-id'),el.getAttribute('data-area-map-node')]), el]));
   const retained = new Set<Element>();
   for (const node of session.view.nodes) {
     const desired = svgFragment(renderAreaMapNode(ctx, session, node,Number(viewport.dataset.cameraScale)||1)).firstElementChild!;
-    const current = nodeIndex.get(`${session.currentMapId}:${node.id}`);
+    const current = nodeIndex.get(JSON.stringify([session.currentMapId,node.id]));
     if (current) { retained.add(current); patchNode(current, desired, overlays); }
     else nodeLayer.append(desired);
   }

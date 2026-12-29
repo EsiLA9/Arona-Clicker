@@ -1,3 +1,5 @@
+import {bindMapCameraInput} from '../components/map/map-camera-input';
+import {atlasDefinition} from '../components/navigation/atlas-layout';
 // ============================================================
 // ui/selector-page.ts — 选择页协调器（节点图谱）
 //
@@ -17,7 +19,7 @@ import { NextSelectorPaint } from './next-selector-paint';
 import { renderInitOverview, type InitSelectMode } from '../components/world/init-select';
 import type { SelectorNodeKind } from './selector-contracts';
 import {viewportPoint,zoomAt} from '../components/map/area-map-geometry';
-import { buildSelectorGraphView, resolveSelectorSelection, selectorNodePresentation, selectorConstellationScale, selectorNodeRenderScale, updateSelectorGraphGrid, renderSelectorWorkbenchContent, renderSelectorWorkbenchHead, renderSelectorGraphWorkspace, DEFAULT_SELECTOR_GRAPH_PORTAL, type SelectorGraphPortalDef, type SelectorGraphView } from '../components/navigation/selector-graph';
+import { buildSelectorGraphView, resolveSelectorSelection, selectorConstellationScale, selectorNodeRenderScale, renderAtlasScene, renderSelectorWorkbenchContent, renderSelectorWorkbenchHead, renderSelectorGraphWorkspace, DEFAULT_SELECTOR_GRAPH_PORTAL, type SelectorGraphPortalDef, type SelectorGraphView } from '../components/navigation/selector-graph';
 import type { SelectorSelection } from './selector-contracts';
 import { SelectorGraphTransition, type GraphNavigationMotion } from './selector-graph-transition';
 import type { PopoverManager } from '../interaction/popovers';
@@ -64,13 +66,6 @@ interface CameraState {
   y: number;
 }
 
-interface PanState {
-  pointerId: number;
-  start: { x: number; y: number };
-  origin: { x: number; y: number };
-  moved: boolean;
-}
-
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
@@ -90,7 +85,7 @@ export class SelectorPage {
   private viewport: SVGSVGElement | null = null;
   private world: SVGGElement | null = null;
   private camera: CameraState = { scale: 1, x: 0, y: 0 };
-  private pan: PanState | null = null;
+  private cameraInput?:ReturnType<typeof bindMapCameraInput>;
   private graphId = 'main';
   private readonly graphHistory: SelectorGraphHistoryEntry[] = [];
   private transition: SelectorGraphTransition | null = null;
@@ -127,7 +122,7 @@ export class SelectorPage {
 
   releaseMounted():void {
     this.mountedListeners?.abort();this.mountedListeners=undefined;
-    this.releasePan();this.viewport=null;this.world=null;
+    this.cameraInput?.dispose();this.cameraInput=undefined;this.viewport=null;this.world=null;
     this.mountedRoot=undefined;this.mountedIdentity=undefined;
     this.nativePaint?.dispose();this.nativePaint=undefined;
     this.disposeHud?.();this.disposeHud=undefined;
@@ -212,7 +207,7 @@ export class SelectorPage {
   /** 选中节点：只更新节点态与工作台，不重建画布。 */
   select(selection: SelectorSelection, options: { animate?: boolean } = {}): void {
     if (!this.mountedRoot?.isConnected || this.transition || this.overviewInitId) return;
-    if (this.selection?.kind === selection.kind && this.selection.entityId === selection.entityId) return;
+    if (this.selection?.kind === selection.kind && this.selection.entityId === selection.entityId && this.selection.nodeId===selection.nodeId) return;
     this.applySelection(selection);
     this.updateNodeSelection();
     this.replaceWorkbench();
@@ -312,7 +307,7 @@ export class SelectorPage {
     this.host.root.querySelectorAll<SVGGElement>('[data-selector-node]').forEach(node => {
       const selected = !!this.selection
         && this.selection.kind === node.getAttribute('data-selector-node-kind')
-        && this.selection.entityId === nodeEntityId(node);
+        && this.selection.entityId === nodeEntityId(node) && (!this.selection.nodeId || node.getAttribute('data-node-id')===this.selection.nodeId);
       node.classList.toggle('is-selected', selected);
       node.setAttribute('aria-pressed', selected ? 'true' : 'false');
     });
@@ -332,7 +327,7 @@ export class SelectorPage {
     );
     const node = this.selection
       ? buildSelectorGraphView(context, this.graphId, this.currentParentRelation()).nodes.find(candidate =>
-        candidate.kind === this.selection?.kind && candidate.entityId === this.selection?.entityId)
+        candidate.kind === this.selection?.kind && candidate.entityId === this.selection?.entityId && (!this.selection.nodeId||candidate.nodeId===this.selection.nodeId))
       : undefined;
     const head = this.host.root.querySelector<HTMLElement>('.selector-workbench-head');
     if (head) {
@@ -348,30 +343,10 @@ export class SelectorPage {
   private refreshNode(kind: SelectorNodeKind, entityId: string): void {
     if (this.transition) return;
     const context = this.host.selectorContext();
-    const node = buildSelectorGraphView(context, this.graphId, this.currentParentRelation()).nodes.find(candidate =>
-      candidate.kind === kind && candidate.entityId === entityId);
-    if (!node) return;
-    const element = [...this.host.root.querySelectorAll<SVGGElement>('[data-selector-node]')]
-      .find(candidate => candidate.getAttribute('data-selector-node-kind') === kind && nodeEntityId(candidate) === entityId);
-    if (!element) return;
-    const presentation = selectorNodePresentation(node, this.selection);
-    element.setAttribute('class', presentation.className);
-    element.setAttribute('data-selector-node-state', node.state);
-    element.setAttribute('aria-pressed', presentation.ariaPressed);
-    element.setAttribute('aria-label', presentation.ariaLabel);
-    const glyph = element.querySelector<SVGTextElement>('.selector-node-glyph');
-    if (glyph) glyph.textContent = presentation.glyph;
-    const label = element.querySelector<SVGTextElement>('.selector-node-label');
-    if (label) label.textContent = presentation.label;
-    const icon = element.querySelector<SVGPathElement>('.selector-node-icon');
-    if (node.fog) {
-      icon?.remove();
-    } else if (!icon) {
-      const path = document.createElementNS(SVG_NS, 'path');
-      path.setAttribute('class', 'selector-node-icon');
-      path.setAttribute('d', node.iconPath);
-      element.querySelector('.selector-node-icon-plate')?.after(path);
-    }
+    if(!this.viewport)return;
+    if(!this.validAncestry(context,this.graphHistory.length)){this.recoverHistory(context);return;}
+    const graph=buildSelectorGraphView(context,this.graphId,this.currentParentRelation());
+    renderAtlasScene(context,graph,this.selection,this.viewport);
     this.applyCamera();
   }
 
@@ -426,13 +401,13 @@ export class SelectorPage {
     if (this.transition || this.overviewInitId || !this.selection) return;
     const context = this.host.selectorContext();
     const node = buildSelectorGraphView(context, this.graphId, this.currentParentRelation()).nodes.find(candidate =>
-      candidate.kind === this.selection?.kind && candidate.entityId === this.selection?.entityId);
+      candidate.kind === this.selection?.kind && candidate.entityId === this.selection?.entityId && (!this.selection.nodeId||candidate.nodeId===this.selection.nodeId));
     const targetExists = node?.graphTargets.some(target => target.graphId === graphId && target.nodeId === nodeId);
     if (!node || !targetExists) return;
     const portal = node.graphPortal ?? DEFAULT_SELECTOR_GRAPH_PORTAL;
     const previous: SelectorGraphHistoryEntry = {
       graphId: this.graphId,
-      selection: this.selection,
+      selection: {...this.selection,nodeId:node.nodeId},
       targetNodeId: nodeId,
       portal,
       camera: { ...this.camera },
@@ -445,6 +420,8 @@ export class SelectorPage {
     if (graph.graphId !== graphId || !target) return;
     this.navigateGraph(graph, target, this.frameGraphCamera(graph), {
       direction: 'enter',
+      previewScale:node.preview?.scale,
+      previewAnchor:node.preview?.graphId===graphId&&node.preview.targetId===nodeId?{x:node.position.x+node.preview.offset.x,y:node.position.y+node.preview.offset.y}:undefined,
       from: { graphId: this.graphId, nodeId: node.nodeId, position: node.position },
       to: { graphId, nodeId, position: target.position },
       constellation: portal.renderOtherGraph ? graph.backdrop?.nodes : undefined,
@@ -469,16 +446,46 @@ export class SelectorPage {
       graphId: parent.graphId, sourceNode: parent.selection, targetNodeId: parent.targetNodeId, portal: parent.portal,
     } : undefined);
     const source = current.nodes.find(node => node.nodeId === previous.targetNodeId);
-    const target = graph.nodes.find(node => node.kind === previous.selection.kind && node.entityId === previous.selection.entityId);
-    if (graph.graphId !== previous.graphId || !target) return;
+    const target = graph.nodes.find(node => node.kind === previous.selection.kind && node.entityId === previous.selection.entityId && (!previous.selection.nodeId||node.nodeId===previous.selection.nodeId));
+    if(!target || !this.validAncestry(context,this.graphHistory.length-1)){this.recoverHistory(context);return;}
     this.navigateGraph(graph, target, previous.camera, {
       direction: 'return',
+      previewScale:target.preview?.scale,
+      previewAnchor:target.preview?.graphId===this.graphId&&target.preview.targetId===previous.targetNodeId?{x:target.position.x+target.preview.offset.x,y:target.position.y+target.preview.offset.y}:undefined,
       from: { graphId: this.graphId, nodeId: source?.nodeId ?? '', position: source?.position ?? target.position },
       to: { graphId: graph.graphId, nodeId: target.nodeId, position: target.position },
       constellation: previous.portal.renderOtherGraph ? current.backdrop?.nodes : undefined,
       constellationScale: selectorConstellationScale(previous.portal),
       drawLink: previous.portal.renderLink,
     }, () => { this.graphHistory.pop(); return true; }, !source);
+  }
+
+  private validAncestry(ctx:UIContext,depth:number):boolean{
+    for(let i=0;i<depth;i++){
+      const h=this.graphHistory[i],to=this.graphHistory[i+1]?.graphId??this.graphId;
+      const origin=buildSelectorGraphView(ctx,h.graphId).nodes.find(n=>n.nodeId===h.selection.nodeId);
+      if(!origin?.graphTargets.some(t=>t.graphId===to && t.nodeId===h.targetNodeId))return false;
+    }
+    return true;
+  }
+
+  /** Invalid history is a return hint, never permission. Restore the nearest reachable parent. */
+  private recoverHistory(ctx:UIContext):void{
+    if(!this.viewport)return;
+    do {
+      const previous=this.graphHistory.pop();
+      this.graphId=previous?.graphId??'main';this.camera=previous?.camera??{x:0,y:0,scale:1};
+      const graph=buildSelectorGraphView(ctx,this.graphId,this.currentParentRelation());
+      if(this.graphHistory.length&&!this.validAncestry(ctx,this.graphHistory.length))continue;
+      const n=graph.nodes.find(n=>n.nodeId===previous?.selection.nodeId)??graph.nodes[0];
+      this.applySelection(n?{kind:n.kind,entityId:n.entityId,nodeId:n.nodeId}:null);
+      renderAtlasScene(ctx,graph,this.selection,this.viewport);
+      const host=this.viewport.closest<HTMLElement>('[data-selector-graph]');if(host){
+        host.dataset.selectorGraphId=this.graphId;
+        if(!this.graphHistory.length)host.querySelector('.selector-graph-toolbar')?.remove();
+      }
+      this.applyCamera();this.replaceWorkbench();this.syncFocusedTheme(false);return;
+    }while(this.graphHistory.length);
   }
 
   private navigateGraph(
@@ -495,6 +502,11 @@ export class SelectorPage {
     const outgoing = this.world;
     if (!workspace || !graphHost || !viewport?.isConnected || !outgoing) return;
     const context = this.host.selectorContext();
+    const maps=context.game.registry.areaMaps;
+    // The UI read model returns detached values on every lookup. Compare the two
+    // winning declarations, not object identity, and reject an adopted table swap.
+    const stamp=(table:typeof maps,id:string)=>JSON.stringify(atlasDefinition(table,id));
+    const initialSource=stamp(maps,this.graphId),initialDest=stamp(maps,graph.graphId);
     const next = htmlToElement(renderSelectorGraphWorkspace(context, graph, target, '', graph.graphId,
       motion.direction === 'enter' || this.graphHistory.length > 1));
     const incoming = next.querySelector<SVGGElement>('[data-selector-graph-world]')!;
@@ -511,12 +523,20 @@ export class SelectorPage {
       reducedMotion: immediate || (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false),
       arrive: () => {
         if (!viewport.isConnected || incoming.parentNode !== viewport) return false;
-        const latest = buildSelectorGraphView(this.host.selectorContext(), graph.graphId);
+        const fresh=this.host.selectorContext(),currentMaps=fresh.game.registry.areaMaps;
+        if(currentMaps!==maps || stamp(currentMaps,this.graphId)!==initialSource||stamp(currentMaps,graph.graphId)!==initialDest)return false;
+        const latest=buildSelectorGraphView(fresh,graph.graphId);
         if (latest.graphId !== graph.graphId || !latest.nodes.some(node => node.nodeId === motion.to.nodeId) || !commitHistory()) return false;
         this.graphId = graph.graphId;
-        this.applySelection({ kind: target.kind, entityId: target.entityId });
+        this.applySelection({ kind: target.kind, entityId: target.entityId,nodeId:motion.to.nodeId });
         this.camera = { ...camera };
         this.world = incoming;
+        const nextViewport=next.querySelector<SVGSVGElement>('[data-area-map-viewport]')!;
+        for(const sel of ['defs','[data-map-layer="fixed"]','[data-area-map-empty]']){
+          const fresh=nextViewport.querySelector(sel);if(fresh)viewport.querySelector(sel)?.replaceWith(fresh);
+        }
+        viewport.dataset.areaMapSession=nextViewport.dataset.areaMapSession;
+        viewport.setAttribute('aria-label',graph.graphTitle);
         graphHost.dataset.selectorGraphId = graph.graphId;
         const toolbar = graphHost.querySelector('.selector-graph-toolbar');
         if (toolbar) this.host.popovers.dismissBeforeRootMutation(toolbar);
@@ -534,7 +554,7 @@ export class SelectorPage {
         if (workbench) workbench.inert = false;
         workspace.removeAttribute('aria-busy');
         if (!viewport.isConnected || this.viewport !== viewport) return;
-        this.applyCamera();
+        this.refreshNode(this.currentKind,this.selection?.entityId??'');this.replaceWorkbench();
         this.host.popovers.retainIfAnchored();
         // 顶栏可在动画中获得焦点；仅接回工作区内或被移除控件的焦点。
         if (document.activeElement === document.body || workspace.contains(document.activeElement)) {
@@ -550,7 +570,7 @@ export class SelectorPage {
 
   /** 初次进入按真实图形范围取景，避免 Portal 星座或高程节点被 viewBox 边缘裁掉。 */
   private frameGraphCamera(graph: SelectorGraphView): CameraState {
-    const points = [...graph.nodes, ...(graph.backdrop?.nodes ?? [])].flatMap(node => [node.position, node.planePosition]);
+    const points = graph.nodes.flatMap(node => [node.position, node.planePosition]);
     if (points.length === 0) return { scale: 1, x: 0, y: 0 };
     const minX = Math.min(...points.map(point => point.x));
     const maxX = Math.max(...points.map(point => point.x));
@@ -586,50 +606,10 @@ export class SelectorPage {
       this.selectFromElement(node);
     },{signal});
 
-    // 画布滚轮缩放：以指针位置为锚点，阻止整页滚动。
-    viewport.addEventListener('wheel', event => {
-      event.preventDefault();
-      const anchor = this.clientToViewBox(event.clientX, event.clientY);
-      const factor = Math.exp(-event.deltaY * 0.0012);
-      this.setZoom(this.camera.scale * factor, anchor);
-    }, { passive: false,signal });
-
-    // 空白处拖拽平移；节点自身仍处理选中。
-    viewport.addEventListener('pointerdown', event => {
-      if (event.button !== 0) return;
-      const target = event.target as Element | null;
-      if (target?.closest?.('[data-selector-node]')) return;
-      this.pan = {
-        pointerId: event.pointerId,
-        start: this.clientToViewBox(event.clientX, event.clientY),
-        origin: { x: this.camera.x, y: this.camera.y },
-        moved: false,
-      };
-      try { viewport.setPointerCapture(event.pointerId); } catch { /* 非浏览器环境 */ }
-      viewport.classList.add('is-panning');
-    },{signal});
-
-    viewport.addEventListener('pointermove', event => {
-      const pan = this.pan;
-      if (!pan || pan.pointerId !== event.pointerId) return;
-      const point = this.clientToViewBox(event.clientX, event.clientY);
-      const dx = point.x - pan.start.x;
-      const dy = point.y - pan.start.y;
-      if (!pan.moved && Math.abs(dx) + Math.abs(dy) < PAN_THRESHOLD) return;
-      pan.moved = true;
-      this.camera = { ...this.camera, x: pan.origin.x + dx, y: pan.origin.y + dy };
-      this.applyCamera();
-    },{signal});
-
-    const endPan = (event: PointerEvent): void => {
-      if (!this.pan || this.pan.pointerId !== event.pointerId) return;
-      try { viewport.releasePointerCapture(event.pointerId); } catch { /* 非浏览器环境 */ }
-      this.pan = null;
-      viewport.classList.remove('is-panning');
-    };
-    viewport.addEventListener('pointerup',endPan,{signal});
-    viewport.addEventListener('pointercancel',endPan,{signal});
-
+    this.cameraInput=bindMapCameraInput(viewport,{key:()=>this.graphId,read:()=>this.camera,
+      blocked:()=>!!this.transition||!!this.overviewInitId,
+      allowStart:target=>!(target instanceof Element && target.closest('[data-selector-node]')),threshold:PAN_THRESHOLD,
+      write:c=>{this.camera=c;this.applyCamera()},zoom:(c,p,d)=>zoomAt(c,p,clamp(c.scale*Math.exp(-d*.0012),ZOOM_MIN,ZOOM_MAX))});
     const slider = this.host.root.querySelector<HTMLInputElement>('[data-selector-zoom-slider]');
     slider?.addEventListener('input', () => {
       this.setZoom(Number(slider.value) / 100, VIEW_CENTER);
@@ -645,14 +625,7 @@ export class SelectorPage {
     const kind = element.getAttribute('data-selector-node-kind') as SelectorNodeKind | null;
     const entityId = nodeEntityId(element);
     if (!kind || !entityId || !this.mountedRoot?.contains(element)) return;
-    this.select({ kind, entityId });
-  }
-
-  /** 屏幕坐标 → SVG viewBox 坐标；CTM 不可用时退回矩形比例。 */
-  private clientToViewBox(clientX: number, clientY: number): { x: number; y: number } {
-    const svg = this.viewport;
-    if (!svg) return { x: VIEW_CENTER.x, y: VIEW_CENTER.y };
-    return viewportPoint(svg,clientX,clientY);
+    this.select({ kind, entityId,nodeId:element.getAttribute('data-node-id')??undefined });
   }
 
   private setZoom(next: number, anchor = VIEW_CENTER): void {
@@ -663,12 +636,7 @@ export class SelectorPage {
     this.applyCamera();
   }
 
-  private releasePan(): void {
-    if (!this.pan) return;
-    try { this.viewport?.releasePointerCapture(this.pan.pointerId); } catch { /* 已释放 */ }
-    this.pan = null;
-    this.viewport?.classList.remove('is-panning');
-  }
+  private releasePan(){this.cameraInput?.cancel()}
 
   /** 世界层随相机缩放；节点自身按非线性倍率反缩放，低倍率仍保持可读。 */
   private applyCamera(): void {
@@ -685,7 +653,11 @@ export class SelectorPage {
   private applyCameraToWorld(world: SVGGElement, camera: CameraState): void {
     const { scale, x, y } = camera;
     world.setAttribute('transform', `translate(${x} ${y}) scale(${scale})`);
-    updateSelectorGraphGrid(world.querySelector<SVGGElement>('.selector-graph-grid'), camera);
+    const viewport=world.ownerSVGElement;
+    if(viewport){viewport.dataset.cameraScale=String(scale);const grid=world.querySelector('[data-map-grid]');if(grid){
+      const rect=viewport.getBoundingClientRect(),start=viewportPoint(viewport,rect.left,rect.top),end=viewportPoint(viewport,rect.right,rect.bottom);
+      if(rect.width&&rect.height)for(const [key,v] of Object.entries({x:(start.x-x)/scale,y:(start.y-y)/scale,width:(end.x-start.x)/scale,height:(end.y-start.y)/scale}))grid.setAttribute(key,String(v));
+    }}
     const nodeScale = selectorNodeRenderScale(scale);
     const counterScale = nodeScale / scale;
     world.querySelectorAll<SVGGElement>('[data-selector-node]').forEach(node => {

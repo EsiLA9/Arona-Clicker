@@ -1,3 +1,4 @@
+import {baseAtlasMaps} from '../../../src/arona-clicker/content/world/atlas-maps';
 // @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest';
 import { createAppRuntimeWithLibrary, loadDefaultDatapack } from '../../../src/app/runtime-bootstrap';
@@ -144,7 +145,7 @@ it('filters graph grants by host, definition and landing and retains the last ac
   const graph='base:graph:foundation',host='base:enhancement:foundation';
   const source={mountEntityId:host,nodeId:'init:base:init:millennium',instanceId:'one'};
   const second={...source,instanceId:'two'};
-  const targets=(...rows:typeof source[])=>filterGraphTargets(new Map([[graph,rows],['absent',[source]]]),host);
+  const targets=(...rows:typeof source[])=>filterGraphTargets(new Map([[graph,rows],['absent',[source]]]),host,new Map(baseAtlasMaps.map(m=>[m.id,m])));
   expect(targets()).toEqual([]);
   expect(targets({...source,mountEntityId:'wrong'},{...source,nodeId:'missing'})).toEqual([]);
   expect(targets(source,second)).toHaveLength(1);

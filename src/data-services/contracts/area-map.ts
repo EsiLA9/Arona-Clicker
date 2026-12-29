@@ -51,7 +51,7 @@ export interface AreaMapNodeDef {
     elevation?: number;
     /** 当前入口旁的目标预览；与进入目标后回看来源的布置独立。 */
     constellation?: AtlasConstellation;
-    sourceBackdrop?: { offset: { x: number; y: number }; scale: number; renderLink?: boolean };
+    sourceBackdrop?: { enabled?:boolean; offset: { x: number; y: number }; scale: number; renderLink?: boolean };
     footprint?: boolean;
     pillar?: boolean;
     plate?: boolean;
@@ -76,6 +76,15 @@ export interface AtlasConstellation {
   target?: { /** @ref areaMaps */ graphId: string; nodeId: string };
 }
 
+export function constellationIssue(value:AtlasConstellation|undefined):string|undefined {
+  if(!value)return;
+  if(typeof value!=='object'||typeof value.enabled!=='boolean')return 'constellation.enabled 应为开关';
+  if(!value.enabled)return;
+  if(!Number.isFinite(value.offset?.x)||!Number.isFinite(value.offset?.y))return 'constellation.offset 缺少有限坐标';
+  if(!Number.isFinite(value.scale)||value.scale<=0)return 'constellation.scale 必须大于零';
+  if(value.renderLink!==undefined&&typeof value.renderLink!=='boolean')return 'constellation.renderLink 应为开关';
+  if(value.target!==undefined&&(!value.target?.graphId||!value.target?.nodeId))return 'constellation.target 需要完整地图和落点';
+}
 /** 仅返回区域业务可用的图；旧声明缺省为 area。 */
 export function areaOnly(map: AreaMapDef | undefined): AreaMapDef | undefined {
   return map?.type === 'atlas' ? undefined : map;
@@ -95,3 +104,6 @@ export interface AreaMapEdgeDef {
   /** 在主体边下方另绘落点连线。 */
   ground?: boolean;
 }
+
+/** Missing third-party entries keep their slot; known atlases never belong to an area collection. */
+export function collectedAreaIds(ids:readonly string[]|undefined,maps:ReadonlyMap<string,AreaMapDef>){return (ids??[]).filter(id=>maps.get(id)?.type!=='atlas')}

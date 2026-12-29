@@ -3558,6 +3558,10 @@
     {
       "kind": "object",
       "fields": {
+        "enabled": {
+          "node": 33,
+          "required": false
+        },
         "offset": {
           "node": 354,
           "required": true

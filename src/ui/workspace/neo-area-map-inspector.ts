@@ -12,7 +12,7 @@ import type { projectAuthorMap } from './area-map-projection';
 
 type Projection = Awaited<ReturnType<typeof projectAuthorMap>>;
 type Target = NonNullable<Projection['relations'][number]['target']>;
-const actions = {inspect:'查看',attemptAreaTravel:'前往区域',openMap:'打开地图'};
+const actions = {selectInit:'选择世界线',selectEnhancement:'选择全局强化',inspect:'查看',attemptAreaTravel:'前往区域',openMap:'打开地图'};
 const reveal = {existence:'存在',name:'名称',utility:'用途',condition:'条件'};
 
 export function mapInspectorPages(ctx:UIContext,p:Projection,file?:AuthorFileView) {
@@ -26,7 +26,7 @@ export function mapInspectorPages(ctx:UIContext,p:Projection,file?:AuthorFileVie
     if(!rule)return [];
     return [label+'采用'+(rule.mode==='explicit'?'显式揭示':'条件揭示')];
   });
-  const counts=Object.entries(actions).map(([kind,label])=>
+  const counts=Object.entries(actions).filter(([kind])=>map.type==='atlas'?kind!=='openMap'&&kind!=='attemptAreaTravel':kind!=='selectInit'&&kind!=='selectEnhancement').map(([kind,label])=>
     '<div><dt>'+label+'</dt><dd>'+relations.filter(r=>r.action.kind===kind).length+'</dd></div>').join('');
   const warnings=(items:string[])=>items.length?'<ul class="map-issues">'+items.map(item=>'<li>'+e(item)+'</li>').join('')+'</ul>':'';
   const overview=`<dl class="map-counts"><div><dt>节点</dt><dd>${relations.length}</dd></div>
@@ -35,7 +35,8 @@ export function mapInspectorPages(ctx:UIContext,p:Projection,file?:AuthorFileVie
     ${value('description','描述',map.description||'暂无描述')}
     ${map.background?.grid && map.background.grid!=='none'?value('grid','网格',(map.background.grid==='diamond'?'菱形':'正交')+' · 间距 '+(map.background.spacing??64)):''}
     ${map.background?.picId?value('background','底图',map.background.picId):''}
-    ${value('collection','收录方式',map.collection==='explicit'?'显式授予':'打开时收录')}
+    ${value('type','地图类型',map.type==='atlas'?(map.atlasRoot?'世界星图 · 根图':'世界星图 · 子图'):'区域导航图')}
+    ${map.type==='atlas'?'':value('collection','收录方式',map.collection==='explicit'?'显式授予':'打开时收录')}
     ${condition('openCondition','开放条件',map.openCondition)}
     ${value('reveal','信息揭示',gates.length?gates.join('，'):'全部公开')}</div>${warnings(issues)}`;
   const rows=relations.map(({node,name,related,action,target,issues,drawable},i)=>{
@@ -52,6 +53,8 @@ export function mapInspectorPages(ctx:UIContext,p:Projection,file?:AuthorFileVie
         ${value('nodeId','局部 ID',node.id)}
         ${value('position','坐标',drawable?node.position.x+'，'+node.position.y:'无效')}
         ${node.appearance?.elevation!==undefined?value('elevation','高程',String(node.appearance.elevation)):''}
+        ${node.appearance?.constellation?value('constellation','入口星座',node.appearance.constellation.enabled?'开启 · '+(node.appearance.constellation.target?.graphId??'按唯一授权目标'):'关闭'):''}
+        ${node.appearance?.sourceBackdrop?value('sourceBackdrop','进图后回望',node.appearance.sourceBackdrop.enabled===false?'关闭':'显示来源图'):''}
         ${method}${value('related','关联节点',names.join('、')||'无')}
         ${condition('actionCondition','行为条件',node.actionCondition)}
         </div>${warnings(issues)}</details></section>`;

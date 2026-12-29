@@ -24,6 +24,82 @@ export async function runGameAtlasProof(api){
  async function verifyCompare(rows){await savePartial();for(const row of rows)for(const [k,v] of Object.entries(row.diffs))assert.ok(Math.abs(v)<=1,`${row.name}/${row.screen} ${k} = ${v} CSS px`)}
  async function graphGestures(){const before=await state(),p=await evaluate(`(()=>{const s=document.querySelector('${graph}'),r=s.getBoundingClientRect();for(const fx of [.18,.75,.5,.35])for(const fy of [.18,.6,.3,.78]){const x=r.x+r.width*fx,y=r.y+r.height*fy,n=document.elementFromPoint(x,y);if(s.contains(n)&&!n.closest('[data-selector-node]')&&s.contains(document.elementFromPoint(x+28,y+18)))return{x,y}}return null})()`);assert.ok(p,'real blank graph position');await send('Input.dispatchMouseEvent',{type:'mouseWheel',...p,deltaX:0,deltaY:115});await settle();const zoom=await state();assert.notEqual(zoom.camera,before.camera,'graph wheel did not zoom');await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...p});await send('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x:p.x+28,y:p.y+18});await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,x:p.x+28,y:p.y+18});await settle();const pan=await state();assert.notEqual(pan.camera,zoom.camera,'graph pointer drag did not pan');return pan}
  await send('Emulation.setDeviceMetricsOverride',wide);
+ let revised;
+ if(stage.includes('variant')){
+   revised=await evaluate(`(async()=>{
+     const p=__ui.host.packs,a=__ui.host.author,base=p.getRunningPackId('base'),r=await p.createAuthorEditingPack(base,'atlas-checked');
+     if(!r.ok)throw Error(r.message);const copy=await a.openAuthoringWorkingView(r.packRecordId),changes=[];
+     for(const f of copy.baseline){
+       if(!f.path.includes('area-map')||!f.path.endsWith('.json'))continue;
+       const raw=copy.changes[f.path]??(f.blob?await f.blob.text():typeof f.content==='string'?f.content:new TextDecoder().decode(f.content));
+       const obj=JSON.parse(raw),m=obj.areaMaps?.[0];if(!m)continue;
+       if(m.id==='base:graph:foundation'){m.nodes[0].position.x+=57;m.edges.shift();}
+       else if(m.id==='base:graph:world'){m.nodes.find(n=>n.appearance?.constellation).appearance.constellation.offset.x+=31;}
+       else if(m.id==='base:area-map:schale_office'){m.nodes.find(n=>n.id==='schale_library').position.x+=43;}
+       else continue;
+       changes.push({path:f.path,text:JSON.stringify(obj)});
+     }
+     if(changes.length!==3)throw Error('expected three author files, found '+changes.length+' '+copy.baseline.slice(0,3).map(f=>f.path));
+     const edited=a.workingCopies.writeFrom(copy,changes);await a.workingCopies.flush(edited);
+     const saved=await p.savePackWorkForRelease(r.packRecordId,a.workingCopies.workingStamp(edited));
+     const converted=await p.convertAuthorPackToNormal(r.packRecordId,saved);if(!converted.ok)throw Error(converted.message);
+     const cfg=p.getPackConfiguration();const applied=await __ui.host.adoption.saveAndApply({...cfg,enabledIds:cfg.enabledIds.map(x=>x===base?converted.packRecordId:x)},true);
+     if(!applied.ok)throw Error(applied.message);__ui.render();
+     return {record:converted.packRecordId,paths:changes.map(c=>c.path),head:saved.savedRevision};
+   })()`);report.edited=revised;
+ }
+ if(stage.startsWith('1085-')){
+   const out=prefix; const file=async(name)=>{await settle();await writeFile(out+'-'+name+'.png',Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'))};
+   await evaluate("__ui.navigateToService('settings');__ui.render()");await clickVisible('#advanced-editor-launch');
+   const record=await evaluate(`(async()=>{const p=__ui.host.packs,base=p.getRunningPackId('base'),r=await p.createAuthorEditingPack(base,'atlas-proof');if(!r.ok)throw Error(r.message);const cfg=p.getPackConfiguration(),a=await __ui.host.adoption.saveAndApply({...cfg,enabledIds:cfg.enabledIds.map(x=>x===base?r.packRecordId:x)},true);if(!a.ok)throw Error(a.message);await __ui.host.author.openAuthoringWorkingView(r.packRecordId);return r.packRecordId})()`);
+   const seen=[];
+   for(const id of ['base:area-map:millennium','base:graph:world','base:graph:foundation']){
+     await wait(()=>evaluate(`__ui.editor.openAuthorDeclaration(${q(record)},'areaMaps',${q(id)})`),'real author declaration '+id);
+     if(!await evaluate('!!document.querySelector(".neo-area-map")'))await clickVisible('[data-editor-workspace-action=neo]');
+     await wait(()=>evaluate(`!!document.querySelector('[data-neo-map] [data-area-map-id="'+${q(id)}+'"]')`),'active map '+id,12000);
+     const before=await evaluate(`__ui.host.author.workingCopies.get(${q(record)}).revision`);
+     await evaluate("document.querySelector('[data-neo-map] [data-area-map-node]').dispatchEvent(new MouseEvent('click',{bubbles:true}))");
+     const row=await evaluate(`(()=>{const s=document.querySelector('[data-neo-map] svg');return{count:s.querySelectorAll('[data-area-map-node]').length,pressed:s.querySelector('[aria-pressed=true]')?.getAttribute('data-area-map-node'),relations:document.querySelector('.neo-map-inspector')?.innerText.slice(0,380)}})()`);
+     assert.ok(row.count>0);assert.ok(row.pressed);assert.equal(await evaluate(`__ui.host.author.workingCopies.get(${q(record)}).revision`),before);
+     if(revised && id==='base:graph:world')assert.ok(await evaluate("!!document.querySelector('[data-neo-map] [data-preview]')"));
+     if(revised && id==='base:graph:foundation')assert.equal(await evaluate("document.querySelector('[data-neo-map] [data-area-map-node]').getAttribute('transform')?.startsWith('translate(425 157.6)')"),true);
+     seen.push({id,...row});await file(id.split(':').pop());}
+   await writeFile(out+'.json',JSON.stringify({record,seen,revised},null,2));return;
+ }
+ if(stage.startsWith('1082-')){
+   const f='base:enhancement:foundation',to='base:graph:foundation',landing='init:base:init:millennium';
+   const has=selector=>evaluate('!!document.querySelector('+q(selector)+')');
+   const selectedEnh='[data-global-enh-select="'+f+'"]',enter='[data-selector-graph-enter="'+to+'"]';
+   const settledGraph=id=>wait(()=>evaluate('document.querySelector("[data-selector-graph]")?.dataset.selectorGraphId==='+q(id)+'&&!document.querySelector("[data-selector-navigation-direction]")'),'settled '+id,12000);
+   const chooseEnh=async()=>{await evaluate('document.querySelector('+q(selectedEnh)+').focus()');for(const type of ['rawKeyDown','keyUp'])await send('Input.dispatchKeyEvent',{type,key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await wait(async()=>(await state()).selected===f,'select foundation');};
+   await expect('atlas');await selectNode(office);await ensureUnlocked(office);await overview(office);await clickVisible(confirm(office));await expect('game');await clean();
+   const cheat='base:enhancement:test_pyroxene_cheat';
+   for(let i=0;i<70;i++){const s=await state();if(!s.blocked)break;const choice='[data-story-choice]:not([disabled])',next='[data-send]:not([disabled])';if(await available(choice))await clickVisible(choice);else if(s.sendMode!=='idle'&&await available(next))await clickVisible(next);await new Promise(r=>setTimeout(r,125));}
+   const receipt=await evaluate('__ui.commands.purchaseEnhancement('+q(cheat)+',"area")');report.funding=receipt;
+   await wait(()=>evaluate("(__ui.game.getView().resources['base:resource:pyroxene']??0)>=50"),'earned funding '+JSON.stringify(receipt),20000);
+   if(revised){
+     await clickVisible('[data-area-workspace-open]');await clean();await clickVisible('[data-area-map-open="base:area:schale_main"]');
+     const n='[data-area-map-node="schale_library"]';await wait(()=>available(n),'office map node');
+     const node=await evaluate("(()=>{const n=document.querySelector('[data-area-map-node=schale_library]');return {transform:n.getAttribute('transform'),def:__ui.game.registry.areaMaps.get('base:area-map:schale_office').nodes.find(n=>n.id==='schale_library')}})()");
+     assert.ok(node.transform.includes('translate('+node.def.position.x+' '));report.officeNode=node;await snap('office-map');
+     await evaluate("document.querySelector('[data-area-map-node=schale_library]').dispatchEvent(new MouseEvent('click',{bubbles:true}))");await clickVisible('[data-area-map-action=travel][data-area-map-travel-node=schale_library]');
+     await wait(()=>evaluate("__ui.game.state.currentAreaId==='base:area:schale_library'"),'actual area travel');await clean();
+   }
+   await clickVisible('[data-topbar-action=world-lines]');await expect('atlas');await clean();await chooseEnh();
+   await evaluate('window.__atlasViewport=document.querySelector("[data-selector-graph-viewport]");window.__atlasSource=document.querySelector('+q(selectedEnh)+')');
+   assert.equal(await has('[data-preview]'),false);assert.equal(await has(enter),false);await snap('before');
+   await clickVisible('[data-global-enh-purchase="'+f+'"]');await wait(()=>has(enter),'root shows entry');
+   assert.ok(await has('[data-preview]'));assert.ok(await evaluate('window.__atlasSource===document.querySelector('+q(selectedEnh)+')'));await snap('purchased');if(revised){
+     const point=await evaluate("(()=>{const f=document.querySelector('[data-global-enh-select]'),s=document.querySelector('[data-preview] circle[r=\"6\"]');return [s?.getAttribute('cx'),s?.getAttribute('cy')]})()");
+     assert.deepEqual(point,['836','277']);report.changedPreview=point;
+   }await graphGestures();
+   await clickVisible(enter);await settledGraph(to);assert.ok(await has('[data-constellation-id]'));assert.equal(await evaluate('document.querySelector("[data-selector-node][aria-pressed=true]")?.dataset.nodeId'),landing);await snap('child');if(revised){assert.equal(await evaluate("document.querySelector('[data-selector-node][aria-pressed=true]').getAttribute('data-node-x')"),'425');const edges=await evaluate("(()=>{const s=document.querySelector('[data-selector-graph-viewport]'),visible=new Set([...s.querySelectorAll('[data-area-map-node]')].map(n=>n.dataset.areaMapNode)),decl=__ui.game.registry.areaMaps.get('base:graph:foundation').edges;return {decl:decl.length,expected:decl.filter(e=>visible.has(e.fromNodeId)&&visible.has(e.toNodeId)).length,actual:s.querySelectorAll('[data-area-map-edge]').length}})()");
+     assert.equal(edges.decl,3);assert.equal(edges.actual,edges.expected);report.childEdges=edges;}
+   await clickVisible('[data-selector-graph-back]');await settledGraph('main');assert.ok(await has('[data-preview]'));assert.ok((await state()).graphRetained);
+   await clickVisible(enter);await evaluate('__ui.commands.removeEnhancement('+q(f)+')');await settledGraph('main');assert.equal(await has(enter),false);assert.equal(await has('[data-preview]'),false);assert.equal(await has('[data-selector-graph-back]'),false);
+   await snap('revoked');assert.equal(await evaluate('document.querySelectorAll("[data-selector-graph-world]").length'),1);
+   await writeFile(prefix+'.json',JSON.stringify(report,null,2));return;
+ }
  if(stage.startsWith('1075-')){
    await wait(()=>evaluate('!!document.querySelector("[data-selector-graph-viewport]")'),'formal world selector',15000);
    const root=await snap('root');

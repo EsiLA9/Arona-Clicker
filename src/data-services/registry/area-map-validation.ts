@@ -140,3 +140,10 @@ export function validateAreaMapReferences(
     if (node.appearance?.iconPicId && !pics.has(node.appearance.iconPicId)) fail(`${path}.appearance.iconPicId 引用不存在的图片`);
   }
 }
+
+/** A grant must name a real atlas and its local landing, not a display ID. */
+export function checkAtlasGrant(maps:ReadonlyMap<string,AreaMapDef>,grant:{graphId:string;nodeId:string},path:string,fail:Fail){
+ const map=maps.get(grant.graphId);
+ if(map?.type!=='atlas')return fail(path+'.graphId 必须引用星图：'+grant.graphId);
+ if(!map.nodes.some(n=>n.id===grant.nodeId))fail(path+'.nodeId 在星图 '+map.id+' 不存在：'+grant.nodeId);
+}

@@ -13,6 +13,8 @@ export interface GraphNavigationMotion {
   /** 只接受实际渲染的母图星座，位置沿用 Portal 投影结果。 */
   constellation?: SelectorGraphNodeView[];
   constellationScale?: number;
+  previewAnchor?:Point;
+  previewScale?:number;
   drawLink?: boolean;
 }
 
@@ -64,6 +66,7 @@ export function cloneSelectorVisual<T extends SVGElement>(source:T):T {
     target.classList.add('selector-node-paint-snapshot');
     for(const [field,value] of values)if(value)target.style.setProperty(field,value);else target.style.removeProperty(field);
   }
+  copy.querySelectorAll('[data-map-layer="previews"],[data-preview]').forEach(n=>n.remove());
   // All descendants in the snapshot are visual-only. A copied adapter, ID or
   // lease would turn a proxy/constellation into a second runtime instance.
   for(const element of [copy,...copy.querySelectorAll<SVGElement>('*')]){
@@ -166,15 +169,47 @@ export class SelectorGraphTransition {
 
   private async play(): Promise<void> {
     const { motion, incoming, outgoing } = this.options;
+    if(motion.previewAnchor && motion.previewScale){
+      const enter=motion.direction==='enter',root=enter?outgoing:incoming;
+      const key=JSON.stringify([enter?motion.from.nodeId:motion.to.nodeId,enter?motion.to.graphId:motion.from.graphId,enter?motion.to.nodeId:motion.from.nodeId]);
+      const preview=[...root.querySelectorAll<SVGGElement>('[data-preview]')].find(g=>g.dataset.preview===key);
+      if(preview){await this.playTargetPreview(preview,motion.previewAnchor,motion.previewScale);return;}
+    }
     const constellationNodeId = motion.direction === 'enter' ? motion.from.nodeId : motion.to.nodeId;
     const backdrop = (motion.direction === 'enter' ? incoming : outgoing).querySelector<SVGGElement>('.selector-graph-backdrop');
-    if (backdrop && motion.constellation?.some(node => node.nodeId === constellationNodeId)) {
+    if (!motion.previewAnchor && backdrop && motion.constellation?.some(node => node.nodeId === constellationNodeId)) {
       await this.playConstellation(backdrop);
     } else await this.playFallback();
   }
 
+  /** The one-level preview is already expressed in the parent's world coordinates.
+   * Expand those same points onto the child (or contract back). Never rebuild a
+   * second live graph just to animate it. Source-backdrop geometry is unrelated. */
+  private async playTargetPreview(preview:SVGGElement,anchor:Point,scale:number):Promise<void>{
+    const {viewport,outgoing,incoming,motion,oldCamera,newCamera}=this.options,enter=motion.direction==='enter';
+    const child=enter?newCamera:oldCamera,parent=enter?oldCamera:newCamera;
+    const target=cameraPoint(enter?motion.to.position:motion.from.position,child);
+    const k=child.scale/scale,expanded={scale:k,x:target.x-anchor.x*k,y:target.y-anchor.y*k};
+    const start=enter?parent:expanded,end=enter?expanded:parent;
+    const snapshot=cloneSelectorVisual(preview);
+    const linkIndex=[...preview.children].findIndex(n=>n.hasAttribute('data-preview-link'));
+    if(linkIndex>=0)snapshot.children[linkIndex]?.remove();
+    snapshot.setAttribute('class','atlas-preview-flight');snapshot.dataset.selectorNavigationConstellation=motion.direction;
+    this.overlay=snapshot;viewport.append(snapshot);
+    const pose=(p:number)=>snapshot.setAttribute('transform','translate('+mix(start.x,end.x,p)+' '+mix(start.y,end.y,p)+') scale('+mix(start.scale,end.scale,p)+')');
+    pose(0);const time=GRAPH_NAVIGATION_TIMING[motion.direction];this.fade(snapshot,0);
+    viewport.dataset.selectorNavigationPhase='collapse';
+    if(!await this.tween(time.collapse,p=>{this.fade(outgoing,1-p);this.fade(snapshot,p)}))return;
+    viewport.dataset.selectorNavigationPhase='travel';
+    if(!await this.tween(time.travel,pose))return;
+    this.arrived=this.options.arrive();if(!this.arrived){this.cancel();return;}
+    outgoing.style.display='none';incoming.style.removeProperty('display');viewport.dataset.selectorNavigationPhase='expand';
+    if(!await this.tween(time.expand,p=>{this.fade(incoming,p);this.fade(snapshot,1-p)}))return;
+    this.complete();
+  }
+
   private mainLayers(): SVGElement[] {
-    return ['.selector-graph-grid', '.selector-graph-projection-edges', '.selector-graph-edges', '.selector-graph-heights']
+    return ['[data-map-layer="background"]','[data-map-layer="previews"]','[data-map-layer="ground"]','[data-area-map-edges]','[data-map-layer="heights"]']
       .flatMap(selector => {
         const element = this.options.outgoing.querySelector<SVGElement>(selector);
         return element ? [element] : [];
@@ -373,15 +408,15 @@ export class SelectorGraphTransition {
     const target = nodeElement(incoming, motion.to.nodeId);
     if (!source || !target) { this.cancel(); return; }
     const fading = [...outgoing.querySelectorAll<SVGElement>(
-      '.selector-graph-grid, .selector-graph-backdrop, .selector-graph-projection-edges, .selector-graph-edges, .selector-graph-heights, [data-selector-node]',
+      '[data-map-layer], .selector-graph-backdrop, [data-area-map-edges], [data-selector-node]',
     )].filter(element => element !== source);
     const initialOpacity = fading.map(opacityOf);
     viewport.dataset.selectorNavigationPhase = 'collapse';
     const timing = GRAPH_NAVIGATION_TIMING[motion.direction];
     if (!await this.tween(timing.collapse, progress => fading.forEach((element, index) => this.fade(element, initialOpacity[index] * (1 - progress))))) return;
 
-    const from = cameraPoint(motion.from.position, oldCamera);
-    const to = cameraPoint(motion.to.position, newCamera);
+    const from = cameraPoint(motion.direction==='enter'&&motion.previewAnchor?motion.previewAnchor:motion.from.position, oldCamera);
+    const to = cameraPoint(motion.direction==='return'&&motion.previewAnchor?motion.previewAnchor:motion.to.position, newCamera);
     const startScale = nodeScale(oldCamera);
     const endScale = nodeScale(newCamera);
     const proxy = cloneSelectorVisual(source);

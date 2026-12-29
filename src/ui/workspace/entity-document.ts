@@ -22,7 +22,7 @@ export const documentFields: Partial<Record<DatapackListField, string>> = {
   inits: 'name description themeId',
   areas: 'name description coverPicId themeId',
   spots: 'name description iconPicId themeId',
-  areaMaps: 'name background nodes edges collection openCondition',
+  areaMaps: 'name type atlasRoot background nodes edges collection openCondition',
   maps: 'name resumeVersion entryInfo fieldTrip',
   npcs: 'name avatar',
   characters: 'name displayName school rarity description',

@@ -42,7 +42,7 @@ export function neoAreaMapColumns(ctx:UIContext,ctrl:EntityWorkbenchActions,row:
     slot:'center',key:'entity-center',hostId:'entity-center',workspaceOwner:'editor-workbench',
     themeScope:'center.editor',className:'neo-area-map neo-controls',scroll:'none',
     bindingKey,
-    title:'区域导航图 · '+row.label,
+    title:(map.type==='atlas'?'世界星图 · ':'区域导航图 · ')+row.label,
     titleActions:'<small>'+ctx.escapeHtml(declaration?.source?.label??'只读预览')+'</small>',
     content:'<div data-neo-map><p role="status">正在加载地图…</p></div>',
     bind(root,signal) {

@@ -42,18 +42,21 @@ export type CanvasResources = Pick<UIContext,'escapeHtml'> & {
   pics: Pick<UIContext['game']['pics'],'urlOf'|'defOf'>;
 };
 export type MapCanvas = Pick<AreaMapSession,'currentMapId'|'selectedNodeId'|'revision'|'sessionId'> & {
+  atlas?: { node:(node:CanvasNode,scale:number)=>string; backdrop:string };
   view: { background?:AreaMapSession['view']['background']; name:string; nodes:readonly CanvasNode[]; edges:AreaMapSession['view']['edges'] };
 };
 
 export function renderAreaMapCanvas(ctx: CanvasResources, session: MapCanvas, camera: AreaMapCamera): string {
   const esc = ctx.escapeHtml;
   const layers=mapLayers(ctx,session);
-  return `<svg class="area-map-viewport" data-camera-scale="${camera.scale}" data-area-map-viewport data-area-map-session="${esc(session.sessionId)}" viewBox="0 0 1000 700" aria-label="${esc(session.view.name)}">
+  const atlas=session.atlas;
+  const [w,h]=atlas?[900,620]:[1000,700];
+  return `<svg class="area-map-viewport${atlas?' selector-graph-canvas':''}" ${atlas?'data-selector-graph-viewport':''} data-camera-scale="${camera.scale}" data-area-map-viewport data-area-map-session="${esc(session.sessionId)}" viewBox="0 0 ${w} ${h}" aria-label="${esc(session.view.name)}">
       <defs><marker id="area-map-arrow-${esc(session.sessionId)}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z" fill="var(--muted-on-panel)" /></marker></defs>
       ${layer('fixed',layers.fixed)}
-      <g data-area-map-world transform="translate(${camera.x} ${camera.y}) scale(${camera.scale})">
-        ${layer('background',layers.background)}${layer('previews',layers.previews)}${layer('ground',layers.ground)}
-        <g data-area-map-edges>${renderAreaMapEdges(session)}</g>
+      <g data-area-map-world ${atlas?'class="selector-graph-world" data-selector-graph-world':''} transform="translate(${camera.x} ${camera.y}) scale(${camera.scale})">
+        ${layer('background',layers.background)}${atlas?.backdrop??''}${layer('previews',layers.previews)}${layer('ground',layers.ground)}
+        <g data-area-map-edges ${atlas?'class="selector-graph-edges"':''}>${renderAreaMapEdges(session)}</g>
         ${layer('heights',layers.heights)}
         <g data-area-map-nodes>${session.view.nodes.map(node => renderAreaMapNode(ctx, session, node,camera.scale)).join('')}</g>
       </g>
@@ -61,22 +64,15 @@ export function renderAreaMapCanvas(ctx: CanvasResources, session: MapCanvas, ca
     </svg>`;
 }
 
-export function renderAreaMapNode(ctx: CanvasResources, session: MapCanvas, node: CanvasNode,scale=1): string {
-  const esc = ctx.escapeHtml;
-  const {kind,symbol=kind==='portal'?'gate':kind==='landmark'?'pin':'circle',size=32,ring,shadow}=node.appearance;
-  const body=mapBody(node);
-  const compensate=node.appearance.compensateScale;
-  const radius=size/2, width=ring?.width??1.5;
-  const dashed=(ring?.style??(kind==='portal'?'dashed':'solid'))==='dashed';
-  const outer=outerRadius(node.appearance);
-  const bottom=shadow?(shadow.offsetY??radius)+(shadow.height??size*.32)/2:0;
+export function renderMapNodeArt(ctx:CanvasResources,appearance:CanvasNode['appearance'],size:number){
+  const esc=ctx.escapeHtml,radius=size/2,symbol=appearance.symbol??(appearance.kind==='portal'?'gate':appearance.kind==='landmark'?'pin':'circle');
   // Circle remains an independent map primitive. Other node drawings also have
   // a selectable Pic identity, including the built-in semantic symbol choices.
   const fallbackPicture=symbol==='circle'?undefined:areaMapPictures[symbol];
   const pathArt=(key:keyof typeof areaMapGlyphs,ref:string)=>
     `<path class="area-map-node__point" data-pic-id="${esc(ref)}" data-pic-theme="" transform="scale(${size/24}) translate(-12 -12)" d="${areaMapGlyphs[key]}" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round" />`;
   const fallback=symbol==='circle'?`<circle class="area-map-node__point" r="${radius}" />`:pathArt(symbol,fallbackPicture!.id);
-  const preferred=node.appearance.iconPicId;
+  const preferred=appearance.iconPicId;
   const preferredUrl=preferred?ctx.pics.urlOf(preferred):undefined;
   const pictureId=safePictureUrl(preferredUrl)?preferred:fallbackPicture?.id;
   const picture=pictureId?ctx.pics.defOf(pictureId):undefined;
@@ -85,10 +81,23 @@ export function renderAreaMapNode(ctx: CanvasResources, session: MapCanvas, node
   const selectedSymbol=(Object.keys(areaMapPictures) as (keyof typeof areaMapPictures)[]).find(key=>areaMapPictures[key]===trusted);
   const box=`x="${-radius}" y="${-radius}" width="${size}" height="${size}"`;
   const mask=trusted?'':svgPictureMask(picture,icon,box);
-  const core=selectedSymbol?pathArt(selectedSymbol,pictureId!)
+  return selectedSymbol?pathArt(selectedSymbol,pictureId!)
     :trusted?renderBuiltinSvg({...trusted,id:esc(pictureId!)},`class="area-map-node__picture" data-area-map-picture x="${-radius}" y="${-radius}" width="${size}" height="${size}" aria-hidden="true"`)
     :mask&&icon?`<g data-area-map-picture>${fallback}</g><g style="display:none">${mask}</g><image opacity="0" pointer-events="none" href="${esc(icon)}" ${box} onload="this.previousElementSibling.style.display='';this.previousElementSibling.previousElementSibling.style.display='none';this.remove()" onerror="this.remove()" />`
     :safePictureUrl(icon)?`<g data-area-map-picture>${fallback}</g><image data-pic-id="${esc(pictureId!)}" href="${esc(icon)}" x="${-radius}" y="${-radius}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid meet" onload="this.previousElementSibling.style.display='none'" onerror="this.remove()" />`:fallback;
+}
+
+export function renderAreaMapNode(ctx: CanvasResources, session: MapCanvas, node: CanvasNode,scale=1): string {
+  if(session.atlas)return session.atlas.node(node,scale);
+  const esc = ctx.escapeHtml;
+  const {kind,symbol=kind==='portal'?'gate':kind==='landmark'?'pin':'circle',size=32,ring,shadow}=node.appearance;
+  const body=mapBody(node);
+  const compensate=node.appearance.compensateScale;
+  const radius=size/2, width=ring?.width??1.5;
+  const dashed=(ring?.style??(kind==='portal'?'dashed':'solid'))==='dashed';
+  const outer=outerRadius(node.appearance);
+  const bottom=shadow?(shadow.offsetY??radius)+(shadow.height??size*.32)/2:0;
+  const core=renderMapNodeArt(ctx,node.appearance,size);
   return `<g class="area-map-node area-map-node--${node.appearance.kind}" data-area-map-node="${esc(node.id)}"
       data-area-map-id="${esc(session.currentMapId)}" data-area-map-revision="${session.revision}"
       ${compensate?`data-map-anchor="translate(${body.x} ${body.y})"`:''}
@@ -116,7 +125,7 @@ export function renderAreaMapEdges(session: MapCanvas): string {
     const start=from.appearance.compensateScale?0:outerRadius(from.appearance)+4;
     const end=to.appearance.compensateScale?0:outerRadius(to.appearance)+4;
     if((!dx&&!dy)||start+end>=length)return '';
-    return `<line data-area-map-edge="${encodeURIComponent(edge.fromNodeId)}:${encodeURIComponent(edge.toNodeId)}" x1="${a.x + dx / length * start}" y1="${a.y + dy / length * start}" x2="${b.x - dx / length * end}" y2="${b.y - dy / length * end}" ${edge.directed ? `marker-end="url(#area-map-arrow-${session.sessionId})"` : ''} />`;
+    return `<line ${session.atlas?'class="selector-graph-edge is-'+(('tone' in edge && ['open','owned'].includes(String(edge.tone)))?edge.tone:'base')+'"':''} data-area-map-edge="${encodeURIComponent(edge.fromNodeId)}:${encodeURIComponent(edge.toNodeId)}" x1="${a.x + dx / length * start}" y1="${a.y + dy / length * start}" x2="${b.x - dx / length * end}" y2="${b.y - dy / length * end}" ${edge.directed ? `marker-end="url(#area-map-arrow-${session.sessionId})"` : ''} />`;
   }).join('');
 }
 

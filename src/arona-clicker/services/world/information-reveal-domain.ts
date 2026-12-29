@@ -71,6 +71,7 @@ function isWorldEntity(key: RevealKey): key is Extract<RevealKey, { entityKind: 
 }
 
 function worldMapInScope(registry: Registry, state: PlayerState, mapId: string, activeInit: string, observedMapIds: ReadonlySet<string>): boolean {
+  if (!areaOnly(registry.areaMaps.get(mapId)))return false;
   if (state.collectedAreaMapIds?.includes(mapId)) return true;
   if (observedMapIds.has(mapId)) return true;
   const currentArea = registry.areas.get(state.currentAreaId ?? '');

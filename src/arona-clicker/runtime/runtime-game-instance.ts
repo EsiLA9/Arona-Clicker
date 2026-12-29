@@ -1042,6 +1042,13 @@ export class GameInstance {
     const plans = new Map(plan.worlds.map(world => [world.worldProgressId, world]));
     const next = materializeRuntimeProgress(plan.checkpoint, world => plans.get(world.worldProgressId)!.story);
     const state = next.state;
+    // Older saves could contain a wrong-kind map in their local collection.
+    // Never reinterpret it as a grant; preserve unknown maps for absent mods.
+    for(const local of [state,...Object.values(state.initSnapshots??{})]){
+      if(local.collectedAreaMapIds?.some(id=>this.registry.areaMaps.get(id)?.type==='atlas')){
+        local.collectedAreaMapIds=local.collectedAreaMapIds.filter(id=>this.registry.areaMaps.get(id)?.type!=='atlas');
+      }
+    }
     const tagOverrides = splitTagOverrides(state.spotTagOverrides, this.registry.loadedModNames);
     state.spotTagOverrides = Object.keys(tagOverrides.active).length ? tagOverrides.active : undefined;
     this._tagResidue = tagOverrides.residue;

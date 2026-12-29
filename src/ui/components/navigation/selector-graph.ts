@@ -1,3 +1,9 @@
+import {renderMapNodeArt,renderAreaMapCanvas,type MapCanvas} from '../map/area-map-workspace';
+import {reconcileAreaMapCanvas} from '../../workspace/area-map-dom';
+import {constellationIssue,type AreaMapDef,type AreaMapNodeDef} from '../../../data-services/contracts/area-map';
+import {atlasDefinition,atlasEntity,atlasLayout} from './atlas-layout';
+import {mapBody} from '../map/area-map-geometry';
+import type {Constellation} from '../map/area-map-layers';
 import {renderOverlayViewport} from '../../interaction/overlay-scrollbar';
 import { hostIntentAttributes } from '../../presentation/host-visual-intent';
 // ============================================================
@@ -37,6 +43,8 @@ import type { SelectorSelection } from '../../navigation/selector-contracts';
 
 export interface SelectorGraphNodeView extends SelectorSelection {
   nodeId: string;
+  appearance?:AreaMapNodeDef['appearance'];
+  preview?:Constellation;
   index: number;
   title: string;
   state: SelectorNodeState;
@@ -63,12 +71,15 @@ export interface SelectorGraphNodeView extends SelectorSelection {
 export interface SelectorGraphEdgeView {
   from: string;
   to: string;
+  ground?: boolean;
   tone: 'base' | 'open' | 'owned';
 }
 
 export interface SelectorGraphView {
   graphId: string;
   graphTitle: string;
+  mapId?:string;
+  background?:AreaMapDef['background'];
   nodes: SelectorGraphNodeView[];
   edges: SelectorGraphEdgeView[];
   backdrop?: {
@@ -113,61 +124,6 @@ export function selectorConstellationScale(portal: SelectorGraphPortalDef): numb
   return Math.min(1, Math.max(0.1, portal.constellationScale ?? 0.48));
 }
 
-interface SelectorGraphNodeDef extends SelectorSelection {
-  /** 该星图自己的逻辑平面坐标。 */
-  coordinate: { x: number; y: number };
-  /** 可选的节点级跨图关系；未声明时不创建入口。 */
-  portal?: SelectorGraphPortalDef | null;
-}
-
-export interface SelectorGraphDefinition {
-  id: string;
-  title: string;
-  nodes: SelectorGraphNodeDef[];
-  edges: Array<{ from: string; to: string }>;
-}
-
-const GRAPH_PORTALS: Record<string, SelectorGraphPortalDef> = {
-  'global-enh:base:enhancement:foundation': {
-    renderOtherGraph: true,
-    renderLink: true,
-    constellationScale: 0.48,
-    // Demo 的星图合成思路改用产品自己的平面坐标：来源图向逻辑轴的左上侧摆放。
-    otherGraphPosition: { x: -360, y: -210 },
-  },
-};
-
-/**
- * 产品侧图谱数据。产品只消费自己的图定义，不引用任何独立 Demo 代码。
- */
-export const SELECTOR_GRAPH_DEFINITIONS: Record<string, SelectorGraphDefinition> = {
-  'base:graph:foundation': {
-    id: 'base:graph:foundation',
-    title: '基建星图',
-    nodes: [
-      { kind: 'init', entityId: 'base:init:millennium', coordinate: { x: -180, y: -80 } },
-      { kind: 'init', entityId: 'base:init:abydos', coordinate: { x: -40, y: 80 } },
-      { kind: 'init', entityId: 'base:init:gehenna', coordinate: { x: 120, y: -40 } },
-      { kind: 'global-enh', entityId: 'base:enhancement:foundation', coordinate: { x: 40, y: -200 }, portal: null },
-      { kind: 'global-enh', entityId: 'base:enhancement:unified_logistics', coordinate: { x: 240, y: 40 } },
-    ],
-    edges: [
-      { from: 'init:base:init:millennium', to: 'init:base:init:abydos' },
-      { from: 'init:base:init:abydos', to: 'init:base:init:gehenna' },
-      { from: 'init:base:init:millennium', to: 'global-enh:base:enhancement:foundation' },
-      { from: 'global-enh:base:enhancement:foundation', to: 'global-enh:base:enhancement:unified_logistics' },
-    ],
-  },
-};
-
-const VIEW_WIDTH = 900;
-const VIEW_HEIGHT = 620;
-const PLANE_CENTER = { x: 450, y: 310 };
-/** 轴测投影：x 轴向右下、y 轴向右上；两者的屏幕斜率不同。 */
-const PLANE_SKEW = 0.82;
-const PLANE_RISE = 0.44;
-const GRID_STEP = 80;
-const NODE_ELEVATION_STEP = 38;
 const NODE_VISUAL_SCALE = 0.68;
 
 /** 屏幕内的节点尺寸独立于布局间距；放大画布或退场时最多为原尺寸的 1.5 倍。 */
@@ -176,15 +132,6 @@ export function selectorNodeRenderScale(cameraScale: number): number {
 }
 
 /** 纯视觉高程；不参与可见性、购买、世界线归属或效果判断。 */
-const NODE_ELEVATIONS: Record<string, number> = {
-  'init:base:init:millennium': 1,
-  'init:base:init:abydos': -1,
-  'init:base:init:gehenna': 1,
-  'global-enh:base:enhancement:foundation': 1,
-  'global-enh:base:enhancement:unified_logistics': -1,
-  'global-enh:base:enhancement:hangar_safety_grid': -1,
-};
-
 const KIND_LABEL: Record<SelectorNodeKind, string> = {
   'init': '世界线',
   'global-enh': '全局强化',
@@ -211,86 +158,7 @@ const ENH_ICONS = [
 /** 星区槽位：手工校准的画布落点，只属于表现层，不参与任何业务判定。 */
 interface ScreenPoint { x: number; y: number }
 
-const INIT_SLOTS: ScreenPoint[] = [
-  { x: 200, y: 300 },
-  { x: 320, y: 170 },
-  { x: 450, y: 230 },
-  { x: 340, y: 405 },
-  { x: 470, y: 385 },
-  { x: 250, y: 470 },
-  { x: 520, y: 500 },
-  { x: 520, y: 120 },
-];
-
-const ENH_SLOTS: ScreenPoint[] = [
-  { x: 650, y: 145 },
-  { x: 770, y: 215 },
-  { x: 645, y: 310 },
-  { x: 780, y: 345 },
-  { x: 650, y: 465 },
-  { x: 785, y: 490 },
-  { x: 865, y: 260 },
-  { x: 870, y: 420 },
-];
-
-const INIT_SLOT_BY_ID: Record<string, number> = {
-  'base:init:schale_office': 0,
-  'base:init:millennium': 1,
-  'base:init:trinity': 2,
-  'base:init:abydos': 3,
-  'base:init:gehenna': 4,
-};
-
-const ENH_SLOT_BY_ID: Record<string, number> = {
-  'base:enhancement:user-theme-editor': 0,
-  'base:enhancement:foundation': 1,
-  'base:enhancement:unified_logistics': 2,
-  'base:enhancement:eternal_contract': 3,
-  'base:enhancement:hangar_dispatch_protocol': 4,
-  'base:enhancement:hangar_safety_grid': 5,
-};
-
-function slotPosition(slots: ScreenPoint[], index: number): ScreenPoint {
-  if (index < slots.length) return slots[index];
-  const extra = index - slots.length;
-  const angle = -0.8 + extra * 1.05;
-  const radius = 210 + Math.floor(extra / 6) * 76;
-  return {
-    x: Math.max(70, Math.min(VIEW_WIDTH - 70, slots[0].x + Math.cos(angle) * radius)),
-    y: Math.max(90, Math.min(VIEW_HEIGHT - 80, slots[0].y + Math.sin(angle) * radius)),
-  };
-}
-
-/** 已知实体占据预设槽位，其余实体依次填空位；不产生重叠，也不随揭示顺序跳位。 */
-function assignSlots(ids: readonly string[], slots: ScreenPoint[], preferred: Record<string, number>): Map<string, ScreenPoint> {
-  const used = new Set<number>();
-  const result = new Map<string, ScreenPoint>();
-  for (const id of ids) {
-    const slot = preferred[id];
-    if (slot !== undefined && slot < slots.length && !used.has(slot)) {
-      used.add(slot);
-      result.set(id, slots[slot]);
-    }
-  }
-  let cursor = 0;
-  for (const id of ids) {
-    if (result.has(id)) continue;
-    while (used.has(cursor)) cursor += 1;
-    used.add(cursor);
-    result.set(id, slotPosition(slots, cursor));
-    cursor += 1;
-  }
-  return result;
-}
-
 /** 轴测参考平面的投影入口：网格、节点、连线共用同一套参数。 */
-export function projectPlane(x: number, y: number): { x: number; y: number } {
-  return {
-    x: PLANE_CENTER.x + PLANE_SKEW * (x - y),
-    y: PLANE_CENTER.y + PLANE_RISE * (x + y),
-  };
-}
-
 function iconFor(kind: SelectorNodeKind, index: number): string {
   const icons = kind === 'init' ? INIT_ICONS : ENH_ICONS;
   return icons[index % icons.length];
@@ -300,267 +168,66 @@ function nodeTitle(title: string, fog: boolean): string {
   return fog || title === '???' ? '未知节点' : title;
 }
 
-function nodeGeometry(kind: SelectorNodeKind, entityId: string, preferredScreenPosition: ScreenPoint): {
-  planeCoordinate: { x: number; y: number };
-  planePosition: ScreenPoint;
-  position: ScreenPoint;
-  elevation: number;
-} {
-  // 槽位是为保持当前画面布局给出的屏幕锚点；先逆投影成平面坐标，再统一正投影。
-  const planeCoordinate = unprojectPlane(preferredScreenPosition.x, preferredScreenPosition.y);
-  const planePosition = projectPlane(planeCoordinate.x, planeCoordinate.y);
-  const elevation = NODE_ELEVATIONS[`${kind}:${entityId}`] ?? 0;
-  return {
-    planeCoordinate,
-    planePosition,
-    position: { x: planePosition.x, y: planePosition.y - elevation * NODE_ELEVATION_STEP },
-    elevation,
-  };
-}
-
-/** 只读节点图谱投影；Affector 明确给出目标图与链接节点。 */
-function graphTargetsForEntity(ctx: UIContext, entityId: string): SelectorGraphTarget[] {
-  const sourcesByGraph = ctx.game.affectorEngine.getActiveGraphCapabilitySources?.() ?? new Map();
-  return filterGraphTargets(sourcesByGraph,entityId);
-}
-
-export function filterGraphTargets(
-  sourcesByGraph: ReturnType<NonNullable<UIContext['game']['affectorEngine']['getActiveGraphCapabilitySources']>>,
-  entityId:string,
-):SelectorGraphTarget[] {
-  const targets = new Map<string, SelectorGraphTarget>();
-  for (const [graphId, sources] of sourcesByGraph) {
-    const definition = SELECTOR_GRAPH_DEFINITIONS[graphId];
-    if (!definition) continue;
-    for (const source of sources) {
-      if (source.mountEntityId !== entityId) continue;
-      if (!definition.nodes.some(node => graphNodeId(node) === source.nodeId)) continue;
-      const key = `${graphId}\u0000${source.nodeId}`;
-      if (!targets.has(key)) {
-        targets.set(key, {
-          graphId,
-          nodeId: source.nodeId,
-          instanceId: source.instanceId,
-          label: source.label,
-        });
-      }
+type Sources=ReturnType<NonNullable<UIContext['game']['affectorEngine']['getActiveGraphCapabilitySources']>>;
+export function filterGraphTargets(sources:Sources,entityId:string,maps:ReadonlyMap<string,AreaMapDef>):SelectorGraphTarget[]{
+  const unique=new Map<string,SelectorGraphTarget>();
+  for(const [graphId,grants] of sources){
+    const map=maps.get(graphId);if(map?.type!=='atlas')continue;
+    for(const g of grants)if(g.mountEntityId===entityId&&map.nodes.some(n=>n.id===g.nodeId)){
+      unique.set(JSON.stringify([graphId,g.nodeId]),{graphId,nodeId:g.nodeId,instanceId:g.instanceId,label:g.label});
     }
   }
-  return [...targets.values()];
+  return [...unique.values()];
 }
 
-function graphPortalFor(kind: SelectorNodeKind, entityId: string): SelectorGraphPortalDef | undefined {
-  return GRAPH_PORTALS[`${kind}:${entityId}`];
-}
-
-function buildRootSelectorGraphView(ctx: UIContext): SelectorGraphView {
-  const inits = visibleInitsByTilt(ctx);
-  const enhancements = visibleGlobalEnhancements(ctx);
-  const initPositions = assignSlots(inits.map(init => init.id), INIT_SLOTS, INIT_SLOT_BY_ID);
-  const enhPositions = assignSlots(enhancements.map(enh => enh.id), ENH_SLOTS, ENH_SLOT_BY_ID);
-
-  const initNodes: SelectorGraphNodeView[] = inits.map((init, index) => {
-    const state = initNodeState(init);
-    const fog = state === 'fog';
-    const title = initDisplayName(init);
-    const preferredScreenPosition = initPositions.get(init.id) ?? INIT_SLOTS[0];
-    const geometry = nodeGeometry('init', init.id, preferredScreenPosition);
-    return {
-      nodeId: `init:${init.id}`,
-      kind: 'init',
-      entityId: init.id,
-      index,
-      title: nodeTitle(title, fog),
-      state,
-      stateLabel: initStateLabel(init),
-      kindLabel: KIND_LABEL['init'],
-      position: geometry.position,
-      planeCoordinate: geometry.planeCoordinate,
-      planePosition: geometry.planePosition,
-      elevation: geometry.elevation,
-      iconPath: iconFor('init', index),
-      fog,
-      ariaLabel: `${KIND_LABEL['init']} ${nodeTitle(title, fog)}，${initStateLabel(init)}`,
-      graphPortal: graphPortalFor('init', init.id),
-      graphTargets: graphTargetsForEntity(ctx, init.id),
-    };
-  });
-
-  const enhNodes: SelectorGraphNodeView[] = enhancements.map((enh, index) => {
-    const state = enhancementNodeState(enh);
-    const fog = state === 'fog';
-    const title = enhancementDisplayName(enh);
-    const preferredScreenPosition = enhPositions.get(enh.id) ?? ENH_SLOTS[0];
-    const geometry = nodeGeometry('global-enh', enh.id, preferredScreenPosition);
-    return {
-      nodeId: `global-enh:${enh.id}`,
-      kind: 'global-enh',
-      entityId: enh.id,
-      index,
-      title: nodeTitle(title, fog),
-      state,
-      stateLabel: enhancementStateLabel(enh),
-      kindLabel: KIND_LABEL['global-enh'],
-      position: geometry.position,
-      planeCoordinate: geometry.planeCoordinate,
-      planePosition: geometry.planePosition,
-      elevation: geometry.elevation,
-      iconPath: iconFor('global-enh', index),
-      fog,
-      ariaLabel: `${KIND_LABEL['global-enh']} ${nodeTitle(title, fog)}，${enhancementStateLabel(enh)}`,
-      graphPortal: graphPortalFor('global-enh', enh.id),
-      graphTargets: graphTargetsForEntity(ctx, enh.id),
-    };
-  });
-
-  const nodes = [...initNodes, ...enhNodes];
-  const edges: SelectorGraphEdgeView[] = [];
-  const addEdges = (list: SelectorGraphNodeView[]) => {
-    for (let index = 0; index < list.length - 1; index += 1) {
-      const from = list[index];
-      const to = list[index + 1];
-      const bothOwned = (from.state === 'owned' || from.state === 'active')
-        && (to.state === 'owned' || to.state === 'active');
-      const open = from.state === 'buyable' || to.state === 'buyable';
-      edges.push({ from: from.nodeId, to: to.nodeId, tone: bothOwned ? 'owned' : open ? 'open' : 'base' });
-    }
-  };
-  addEdges(initNodes);
-  addEdges(enhNodes);
-
-  const ownedInits = inits.filter(init => init.unlocked).length;
-  const ownedEnhancements = enhancements.filter(enh => enh.owned).length;
-  return {
-    graphId: 'main',
-    graphTitle: '世界线与全局强化',
-    nodes,
-    edges,
-    summaryText: `${inits.length} WORLD LINE · ${ownedInits} OWNED / ${enhancements.length} GLOBAL ENH · ${ownedEnhancements} ACTIVE`,
-  };
-}
-
-function moveNodeOnPlane(
-  node: SelectorGraphNodeView,
-  offset: { x: number; y: number },
-  scale: number,
-): SelectorGraphNodeView {
-  const planeCoordinate = {
-    x: offset.x + node.planeCoordinate.x * scale,
-    y: offset.y + node.planeCoordinate.y * scale,
-  };
-  const planePosition = projectPlane(planeCoordinate.x, planeCoordinate.y);
-  return {
-    ...node,
-    position: {
-      x: planePosition.x,
-      y: planePosition.y - node.elevation * NODE_ELEVATION_STEP * scale,
-    },
-    planePosition,
-    planeCoordinate,
-    graphPortal: undefined,
-    graphTargets: [],
-  };
-}
-
-function graphNodeId(selection: SelectorSelection): string {
-  return `${selection.kind}:${selection.entityId}`;
-}
-
-function makeDefinedGraphView(
-  ctx: UIContext,
-  definition: SelectorGraphDefinition,
-  parent?: { graphId: string; sourceNode: SelectorSelection; targetNodeId: string; portal: SelectorGraphPortalDef },
-): SelectorGraphView {
-  const base = buildRootSelectorGraphView(ctx);
-  const available = new Map(base.nodes.map(node => [graphNodeId(node), node]));
-  const nodes = definition.nodes.flatMap((nodeDef, index) => {
-    const baseNode = available.get(graphNodeId(nodeDef));
-    if (!baseNode) return [];
-    const planeCoordinate = nodeDef.coordinate;
-    const planePosition = projectPlane(planeCoordinate.x, planeCoordinate.y);
-    const elevation = NODE_ELEVATIONS[`${baseNode.kind}:${baseNode.entityId}`] ?? 0;
-    const portal = nodeDef.portal === null ? undefined : nodeDef.portal ?? graphPortalFor(baseNode.kind, baseNode.entityId);
-    return [{
-      ...baseNode,
-      index,
-      planeCoordinate,
-      planePosition,
-      position: { x: planePosition.x, y: planePosition.y - elevation * NODE_ELEVATION_STEP },
-      elevation,
-      graphPortal: portal,
-      graphTargets: graphTargetsForEntity(ctx, baseNode.entityId),
-    }];
-  });
-  const nodeIds = new Set(nodes.map(node => node.nodeId));
-  const edges = definition.edges.flatMap(edge => nodeIds.has(edge.from) && nodeIds.has(edge.to)
-    ? [{ from: edge.from, to: edge.to, tone: 'base' as const }]
-    : []);
-
-  let backdrop: SelectorGraphView['backdrop'];
-  const canRenderParentConstellation = !!parent
-    && parent.graphId !== definition.id
-    && nodes.some(node => node.nodeId === parent.targetNodeId);
-  const sourceView = canRenderParentConstellation && parent && parent.graphId !== 'main' && SELECTOR_GRAPH_DEFINITIONS[parent.graphId]
-    ? makeDefinedGraphView(ctx, SELECTOR_GRAPH_DEFINITIONS[parent.graphId])
-    : base;
-  if (canRenderParentConstellation && parent?.portal.renderOtherGraph) {
-    const sourceNodeId = graphNodeId(parent.sourceNode);
-    const targetNodeId = parent.targetNodeId;
-    const constellationScale = selectorConstellationScale(parent.portal);
-    const shiftedNodes = sourceView.nodes.map(node => moveNodeOnPlane(
-      node,
-      parent.portal.otherGraphPosition,
-      constellationScale,
-    ));
-    const shiftedSource = shiftedNodes.find(node => node.nodeId === sourceNodeId);
-    backdrop = {
-      constellationId: `${parent.graphId}->${definition.id}`,
-      nodes: shiftedNodes,
-      edges: sourceView.edges,
-      sourceNodeId,
-      targetNodeId,
-      sourcePosition: shiftedSource?.position ?? null,
-      showConnector: parent.portal.renderLink,
-    };
-  } else if (canRenderParentConstellation && parent) {
-    // 星图显示与跨图连线是两个独立开关；只画线时仍从来源图的平面坐标计算锚点。
-    const source = sourceView.nodes.find(node => node.nodeId === graphNodeId(parent.sourceNode));
-    if (source) {
-      const constellationScale = selectorConstellationScale(parent.portal);
-      const shifted = moveNodeOnPlane(source, parent.portal.otherGraphPosition, constellationScale);
-      backdrop = {
-        constellationId: `${parent.graphId}->${definition.id}`,
-        nodes: [],
-        edges: [],
-        sourceNodeId: shifted.nodeId,
-        targetNodeId: parent.targetNodeId,
-        sourcePosition: shifted.position,
-        showConnector: parent.portal.renderLink,
-      };
+export function buildSelectorGraphView(ctx:UIContext,graphId='main',parent?:{graphId:string;sourceNode:SelectorSelection;targetNodeId:string;portal:SelectorGraphPortalDef}):SelectorGraphView{
+  const maps=ctx.game.registry.areaMaps??new Map<string,AreaMapDef>(), sources=ctx.game.affectorEngine.getActiveGraphCapabilitySources?.()??new Map();
+  const entities=[
+    ...visibleInitsByTilt(ctx).map((s,i)=>({kind:'init' as const,entityId:s.id,index:i,state:initNodeState(s),title:initDisplayName(s),label:initStateLabel(s)})),
+    ...visibleGlobalEnhancements(ctx).map((s,i)=>({kind:'global-enh' as const,entityId:s.id,index:i,state:enhancementNodeState(s),title:enhancementDisplayName(s),label:enhancementStateLabel(s)}))
+  ];
+  const byId=new Map(entities.map(e=>[e.entityId,e]));
+  function flat(address:string):SelectorGraphView{
+    const map=atlasDefinition(maps,address);
+    const layout=atlasLayout(map,entities,address==='main');
+    const nodes:SelectorGraphNodeView[]=layout.nodes.map(n=>{
+      const e=byId.get(atlasEntity(n)!.entityId)!, fog=e.state==='fog', title=nodeTitle(e.title,fog), back=n.appearance?.sourceBackdrop;
+      return {nodeId:n.id,kind:e.kind,entityId:e.entityId,index:e.index,title,state:e.state,stateLabel:e.label,kindLabel:KIND_LABEL[e.kind],
+        position:mapBody(n),planePosition:n.position,planeCoordinate:n.position,elevation:n.appearance?.elevation??0,appearance:n.appearance,
+        iconPath:iconFor(e.kind,e.index),fog,ariaLabel:KIND_LABEL[e.kind]+' '+title+'，'+e.label,
+        graphPortal:back && back.enabled!==false && Number.isFinite(back.offset?.x)&&Number.isFinite(back.offset?.y)&&Number.isFinite(back.scale)&&back.scale>0?{otherGraphPosition:back.offset,renderLink:!!back.renderLink,renderOtherGraph:true,constellationScale:back.scale}:undefined,
+        graphTargets:filterGraphTargets(sources,e.entityId,maps).filter(t=>{const n=maps.get(t.graphId)?.nodes.find(n=>n.id===t.nodeId);const target=n&&atlasEntity(n);return !!target && byId.has(target.entityId)})};
+    });
+    const byNode=new Map(nodes.map(n=>[n.nodeId,n]));
+    const edges=layout.edges.map(e=>{const a=byNode.get(e.fromNodeId)!,b=byNode.get(e.toNodeId)!;
+      const owns=(n:SelectorGraphNodeView)=>n.state==='active'||n.state==='owned';
+      return {from:a.nodeId,to:b.nodeId,ground:e.ground,tone:owns(a)&&owns(b)?'owned' as const:a.state==='buyable'||b.state==='buyable'?'open' as const:'base' as const};
+    });
+    return {graphId:address,mapId:map?.id,graphTitle:map?.name??(address==='main'?'世界星图':'星图不可用'),background:map?.background,nodes,edges,summaryText:nodes.length+' 个节点 · '+edges.length+' 条连线'};
+  }
+  const view=flat(graphId);
+  for(const node of view.nodes){
+    const c=node.appearance?.constellation;
+    if(!c?.enabled||constellationIssue(c))continue;
+    const t=c.target?node.graphTargets.find(t=>t.graphId===c.target?.graphId&&t.nodeId===c.target.nodeId):node.graphTargets.length===1?node.graphTargets[0]:undefined;
+    if(!t)continue;
+    const target=flat(t.graphId);
+    if(!target.nodes.some(n=>n.nodeId===t.nodeId))continue;
+    node.preview={graphId:t.graphId,targetId:t.nodeId,offset:c.offset,scale:c.scale,renderLink:!!c.renderLink,
+      nodes:target.nodes.map(n=>({id:n.nodeId,position:n.position})),edges:target.edges.map(e=>({fromNodeId:e.from,toNodeId:e.to}))};
+  }
+  if(parent&&parent.graphId!==graphId){
+    const origin=flat(parent.graphId), entry=origin.nodes.find(n=>isNodeSelected(n,parent.sourceNode));
+    const landing=view.nodes.find(n=>n.nodeId===parent.targetNodeId),p=parent.portal;
+    if(entry&&landing&&entry.graphTargets.some(t=>t.graphId===graphId&&t.nodeId===landing.nodeId)&&(p.renderOtherGraph||p.renderLink)){
+      const offset=p.otherGraphPosition,scale=selectorConstellationScale(p),anchor={x:landing.position.x+offset.x,y:landing.position.y+offset.y};
+      const move=(pt:{x:number;y:number})=>({x:anchor.x+(pt.x-entry.position.x)*scale,y:anchor.y+(pt.y-entry.position.y)*scale});
+      view.backdrop={constellationId:JSON.stringify([parent.graphId,graphId]),nodes:p.renderOtherGraph?origin.nodes.map(n=>({...n,position:move(n.position),planePosition:move(n.planePosition)})):[],
+        edges:p.renderOtherGraph?origin.edges:[],sourceNodeId:entry.nodeId,targetNodeId:landing.nodeId,sourcePosition:anchor,showConnector:p.renderLink};
     }
   }
-
-  return {
-    graphId: definition.id,
-    graphTitle: definition.title,
-    nodes,
-    edges,
-    backdrop,
-    summaryText: `${definition.title.toUpperCase()} · ${nodes.length} NODES · ${edges.length} LINKS`,
-  };
+  return view;
 }
-
-/** Build one arbitrary graph plus an optional source-graph composition from the navigation relation. */
-export function buildSelectorGraphView(
-  ctx: UIContext,
-  graphId = 'main',
-  parent?: { graphId: string; sourceNode: SelectorSelection; targetNodeId: string; portal: SelectorGraphPortalDef },
-): SelectorGraphView {
-  if (graphId === 'main') return buildRootSelectorGraphView(ctx);
-  const definition = SELECTOR_GRAPH_DEFINITIONS[graphId];
-  return definition ? makeDefinedGraphView(ctx, definition, parent) : buildRootSelectorGraphView(ctx);
-}
-
 /** 默认选中：优先用户上次选择，其次当前活动世界线，最后排序首位。 */
 export function resolveSelectorSelection(
   ctx: UIContext,
@@ -582,7 +249,7 @@ export function resolveSelectorSelection(
 }
 
 function isNodeSelected(node: SelectorGraphNodeView, selected: SelectorSelection | null): boolean {
-  return !!selected && selected.kind === node.kind && selected.entityId === node.entityId;
+  return !!selected && (selected.nodeId===undefined||node.nodeId===selected.nodeId) && selected.kind === node.kind && selected.entityId === node.entityId;
 }
 
 function nodeClassName(node: SelectorGraphNodeView, selected: SelectorSelection | null): string {
@@ -618,26 +285,6 @@ function labelLengthAttribute(label: string): string {
   return units * 12 > 100 ? ' textLength="100" lengthAdjust="spacingAndGlyphs"' : '';
 }
 
-function renderNodeHeight(node: SelectorGraphNodeView): string {
-  if (node.elevation === 0) return '';
-  const planeOffset = node.planePosition.y - node.position.y;
-  const heightKind = node.elevation > 0 ? 'above' : 'below';
-  return `
-    <g class="selector-node-height is-${heightKind}"
-      data-selector-node-height
-      data-node-x="${node.position.x}"
-      data-node-y="${node.position.y}"
-      data-plane-offset="${planeOffset}"
-      aria-hidden="true"
-      pointer-events="none"
-      transform="translate(${node.position.x} ${node.position.y})">
-      <line class="selector-node-riser" x1="0" y1="0" x2="0" y2="${planeOffset}"></line>
-      <g class="selector-node-footprint-scale" transform="translate(0 ${planeOffset})">
-        <ellipse class="selector-node-footprint" cx="0" cy="0" rx="${22 * NODE_VISUAL_SCALE}" ry="${9 * NODE_VISUAL_SCALE}"></ellipse>
-      </g>
-    </g>`;
-}
-
 /** 单个节点；原位刷新时复用同一 <g> 外壳，保持 DOM 身份。 */
 export function renderSelectorGraphNode(
   ctx: UIContext,
@@ -645,17 +292,22 @@ export function renderSelectorGraphNode(
   selected: SelectorSelection | null,
   interactive = true,
   backdropEntry = false,
+  mapId?:string, cameraScale=1,
 ): string {
   const presentation = selectorNodePresentation(node, selected);
   const selectAttribute = !interactive ? '' : node.kind === 'init'
     ? `data-init-select="${ctx.escapeHtml(node.entityId)}"`
     : `data-global-enh-select="${ctx.escapeHtml(node.entityId)}"`;
+  const appearance=node.appearance,ring=appearance?.ring,shadow=appearance?.shadow;
   const icon = node.fog
     ? ''
-    : `<path class="selector-node-icon" d="${node.iconPath}"></path>`;
+    : appearance && (appearance.iconPicId||appearance.symbol) && ctx.game?.pics
+      ? '<g class="selector-node-icon">'+renderMapNodeArt({escapeHtml:ctx.escapeHtml,pics:ctx.game.pics},{...appearance,kind:appearance.kind??'point'},18)+'</g>'
+      : `<path class="selector-node-icon" d="${node.iconPath}"></path>`;
   return `
     <g class="${presentation.className}${interactive ? '' : ` is-backdrop${backdropEntry ? ' is-entry' : ''}`}"
       ${interactive ? 'data-selector-node' : ''}
+      ${interactive && mapId?`data-area-map-node="${ctx.escapeHtml(node.nodeId)}" data-area-map-id="${ctx.escapeHtml(mapId)}"`:''}
       data-selector-node-kind="${node.kind}"
       data-selector-node-state="${node.state}"
       data-next-host-id="selector.node"${hostIntentAttributes('selector-node')} data-next-control-group="new" data-next-instance="${ctx.escapeHtml((interactive?'node:':'backdrop:')+node.nodeId)}"
@@ -664,12 +316,13 @@ export function renderSelectorGraphNode(
       data-node-y="${node.position.y}"
       ${selectAttribute}
       ${interactive ? `role="button" tabindex="0" aria-pressed="${presentation.ariaPressed}" aria-label="${ctx.escapeHtml(presentation.ariaLabel)}"` : 'aria-hidden="true" pointer-events="none"'}
-      transform="translate(${node.position.x} ${node.position.y})">
+      transform="translate(${node.position.x} ${node.position.y}) scale(${selectorNodeRenderScale(cameraScale)/cameraScale})">
       <circle class="selector-node-hit" r="42"></circle>
-      <g class="selector-node-visual" transform="scale(${NODE_VISUAL_SCALE})">
-        <circle class="selector-node-ring" r="36"></circle>
+      ${shadow?`<ellipse class="map-actor-shadow" aria-hidden="true" pointer-events="none" cx="${shadow.offsetX??0}" cy="${shadow.offsetY??16}" rx="${(shadow.width??40)/2}" ry="${(shadow.height??10)/2}" fill="${ctx.escapeHtml(shadow.color??'#29456138')}"/>`:''}
+      <g class="selector-node-visual" transform="scale(${NODE_VISUAL_SCALE*(appearance?.size??32)/32})">
+        ${ring?.style==='none'?'':`<circle class="selector-node-ring" r="${27+(ring?.gap??9)}" style="${ring?.width!==undefined?'stroke-width:'+ring.width+';':''}${ring?.color?'stroke:'+ctx.escapeHtml(ring.color)+';':''}${ring?.style==='dashed'?'stroke-dasharray:5 5;':''}"></circle>`}
         <circle class="selector-node-body" r="27"></circle>
-        <circle class="selector-node-icon-plate" r="13" aria-hidden="true"></circle>
+        ${appearance?.plate===false?'':'<circle class="selector-node-icon-plate" r="13" aria-hidden="true"></circle>'}
         ${icon}
         <text class="selector-node-glyph" text-anchor="middle" dy="0.35em">${presentation.glyph}</text>
         <circle class="selector-node-badge" cx="19" cy="-19" r="8"></circle>
@@ -679,111 +332,14 @@ export function renderSelectorGraphNode(
     </g>`;
 }
 
-interface GraphCamera {
-  scale: number;
-  x: number;
-  y: number;
-}
-
-interface PlaneBounds {
-  minX: number;
-  maxX: number;
-  minY: number;
-  maxY: number;
-}
-
-/** 撤销 SVG 相机变换，再把投影坐标还原为平面坐标。 */
-function unprojectPlane(x: number, y: number): ScreenPoint {
-  const horizontal = (x - PLANE_CENTER.x) / PLANE_SKEW;
-  const vertical = (y - PLANE_CENTER.y) / PLANE_RISE;
-  return {
-    x: (horizontal + vertical) / 2,
-    y: (vertical - horizontal) / 2,
-  };
-}
-
-/** 以当前相机反算画布四角的平面范围，网格只绘制可视区域及少量余量。 */
-function visiblePlaneBounds(camera: GraphCamera): PlaneBounds {
-  const corners = [
-    { x: 0, y: 0 },
-    { x: VIEW_WIDTH, y: 0 },
-    { x: 0, y: VIEW_HEIGHT },
-    { x: VIEW_WIDTH, y: VIEW_HEIGHT },
-  ].map(point => unprojectPlane(
-    (point.x - camera.x) / camera.scale,
-    (point.y - camera.y) / camera.scale,
-  ));
-  const xs = corners.map(point => point.x);
-  const ys = corners.map(point => point.y);
-  const margin = GRID_STEP * 2;
-  return {
-    minX: Math.min(...xs) - margin,
-    maxX: Math.max(...xs) + margin,
-    minY: Math.min(...ys) - margin,
-    maxY: Math.max(...ys) + margin,
-  };
-}
-
-function gridValues(min: number, max: number): number[] {
-  const first = Math.floor(min / GRID_STEP) * GRID_STEP;
-  const last = Math.ceil(max / GRID_STEP) * GRID_STEP;
-  const values: number[] = [];
-  for (let value = first; value <= last; value += GRID_STEP) values.push(value);
-  return values;
-}
-
-function renderGrid(camera: GraphCamera = { scale: 1, x: 0, y: 0 }): string {
-  const bounds = visiblePlaneBounds(camera);
-  const lines: string[] = [];
-  for (const value of gridValues(bounds.minX, bounds.maxX)) {
-    const verticalStart = projectPlane(value, bounds.minY);
-    const verticalEnd = projectPlane(value, bounds.maxY);
-    const major = value !== 0 && value % (GRID_STEP * 5) === 0;
-    const axis = value === 0;
-    const className = `selector-graph-gridline${axis ? ' is-axis' : major ? ' is-major' : ''}`;
-    lines.push(`<line class="${className}" x1="${verticalStart.x.toFixed(2)}" y1="${verticalStart.y.toFixed(2)}" x2="${verticalEnd.x.toFixed(2)}" y2="${verticalEnd.y.toFixed(2)}"></line>`);
-  }
-  for (const value of gridValues(bounds.minY, bounds.maxY)) {
-    const horizontalStart = projectPlane(bounds.minX, value);
-    const horizontalEnd = projectPlane(bounds.maxX, value);
-    const major = value !== 0 && value % (GRID_STEP * 5) === 0;
-    const axis = value === 0;
-    const className = `selector-graph-gridline${axis ? ' is-axis' : major ? ' is-major' : ''}`;
-    lines.push(`<line class="${className}" x1="${horizontalStart.x.toFixed(2)}" y1="${horizontalStart.y.toFixed(2)}" x2="${horizontalEnd.x.toFixed(2)}" y2="${horizontalEnd.y.toFixed(2)}"></line>`);
-  }
-  const origin = projectPlane(0, 0);
-  return `<g class="selector-graph-grid" aria-hidden="true">${lines.join('')}<circle class="selector-graph-origin" cx="${origin.x}" cy="${origin.y}" r="3.2"></circle></g>`;
-}
-
-/** 相机变化时只替换网格线，保留画布、节点、焦点与工作台 DOM。 */
-export function updateSelectorGraphGrid(group: SVGGElement | null, camera: GraphCamera): void {
-  if (group) group.innerHTML = renderGrid(camera);
-}
-
 /** 静态跨图线与导航绘线共用路径；反向交换两端即为同一曲线的反向。 */
 export function selectorGraphLinkPath(from: { x: number; y: number }, to: { x: number; y: number }): string {
   const middleX = (from.x + to.x) / 2;
   return `M ${from.x} ${from.y} C ${middleX} ${from.y}, ${middleX} ${to.y}, ${to.x} ${to.y}`;
 }
 
-function renderCanvas(ctx: UIContext, view: SelectorGraphView, selected: SelectorSelection | null): string {
-  const byId = new Map(view.nodes.map(node => [node.nodeId, node]));
-  const edges = view.edges.map(edge => {
-    const from = byId.get(edge.from);
-    const to = byId.get(edge.to);
-    if (!from || !to) return '';
-    return `<line class="selector-graph-edge is-${edge.tone}" x1="${from.position.x}" y1="${from.position.y}" x2="${to.position.x}" y2="${to.position.y}"></line>`;
-  }).join('');
-  const projectionEdges = view.edges.map(edge => {
-    const from = byId.get(edge.from);
-    const to = byId.get(edge.to);
-    if (!from || !to || (from.elevation === 0 && to.elevation === 0)) return '';
-    const start = projectPlane(from.planeCoordinate.x, from.planeCoordinate.y);
-    const end = projectPlane(to.planeCoordinate.x, to.planeCoordinate.y);
-    return `<line class="selector-graph-projection-edge" x1="${start.x}" y1="${start.y}" x2="${end.x}" y2="${end.y}"></line>`;
-  }).join('');
-  const heights = view.nodes.map(renderNodeHeight).join('');
-  const nodes = view.nodes.map(node => renderSelectorGraphNode(ctx, node, selected)).join('');
+export function renderAtlasScene(ctx: UIContext, view: SelectorGraphView, selected: SelectorSelection | null,viewport?:SVGSVGElement): string {
+  const byId=new Map(view.nodes.map(n=>[n.nodeId,n]));
   const backdropById = new Map((view.backdrop?.nodes ?? []).map(node => [node.nodeId, node]));
   const backdropEdges = (view.backdrop?.edges ?? []).map(edge => {
     const from = backdropById.get(edge.from);
@@ -804,21 +360,23 @@ function renderCanvas(ctx: UIContext, view: SelectorGraphView, selected: Selecto
   const connector = view.backdrop?.showConnector && sourcePosition && targetNode
     ? `<path class="selector-graph-cross-link" d="${selectorGraphLinkPath(sourcePosition, targetNode.position)}"></path>`
     : '';
-  return `
-    <div class="selector-graph-stage">
-      <svg class="selector-graph-canvas" data-selector-graph-viewport viewBox="0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}" role="group" aria-label="世界线与全局强化节点图">
-        <g class="selector-graph-world" data-selector-graph-world>
-          ${renderGrid()}
-          <g class="selector-graph-backdrop"${view.backdrop ? ` data-constellation-id="${ctx.escapeHtml(view.backdrop.constellationId)}"` : ''} aria-hidden="true">${backdropEdges}${backdropNodes}${connector}</g>
-          <g class="selector-graph-projection-edges" aria-hidden="true">${projectionEdges}</g>
-          <g class="selector-graph-edges" aria-hidden="true">${edges}</g>
-          <g class="selector-graph-heights" aria-hidden="true">${heights}</g>
-          <g class="selector-graph-nodes">${nodes}</g>
-        </g>
-      </svg>
-    </div>`;
+  const backdrop=view.backdrop?`<g class="selector-graph-backdrop" data-constellation-id="${ctx.escapeHtml(view.backdrop.constellationId)}" aria-hidden="true" pointer-events="none">${backdropEdges}${backdropNodes}${connector}</g>`:'';
+  const state:MapCanvas={currentMapId:view.mapId??view.graphId,sessionId:'atlas-'+(++atlasRenderSeq),revision:0,
+    selectedNodeId:view.nodes.find(n=>isNodeSelected(n,selected))?.nodeId??null,
+    atlas:{backdrop,node:(data,scale)=>{
+      const n=byId.get(data.id)!;
+      return renderSelectorGraphNode(ctx,n,selected,true,false,view.mapId??view.graphId,scale);
+    }},view:{name:view.graphTitle,background:view.background,nodes:view.nodes.map(n=>({id:n.nodeId,name:n.title,
+      position:n.planePosition,appearance:{...n.appearance,kind:n.appearance?.kind??'point'},ready:true,constellation:n.preview})),
+      edges:view.edges.map(e=>({fromNodeId:e.from,toNodeId:e.to,ground:e.ground??false,tone:e.tone}))}};
+  if(viewport){
+    state.sessionId=viewport.dataset.areaMapSession??state.sessionId;
+    reconcileAreaMapCanvas(viewport,{escapeHtml:ctx.escapeHtml,pics:ctx.game.pics},state);
+    return '';
+  }
+  return '<div class="selector-graph-stage">'+renderAreaMapCanvas({escapeHtml:ctx.escapeHtml,pics:ctx.game.pics},state,{scale:1,x:0,y:0})+'</div>';
 }
-
+let atlasRenderSeq=0;
 /** 画布主体：导航、比例尺、轴测平面和视图提示。 */
 export function renderSelectorGraphWorkspace(
   ctx: UIContext,
@@ -838,7 +396,7 @@ export function renderSelectorGraphWorkspace(
         <output class="selector-graph-zoom" data-selector-zoom-readout>100%</output>
         <button type="button" class="selector-graph-reset" data-selector-zoom-reset title="复位视图" aria-label="复位视图"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg></button>
       </div>
-      ${renderCanvas(ctx, view, selected)}
+      ${renderAtlasScene(ctx, view, selected)}
     </section>`;
 }
 
@@ -862,16 +420,16 @@ export function renderSelectorWorkbenchContent(
     ? renderInitDetail(ctx, mode, selected.entityId)
     : renderGlobalEnhancementDetail(ctx, selected.entityId, showBackToGame);
   const node = buildSelectorGraphView(ctx, graphId).nodes.find(candidate =>
-    candidate.kind === selected.kind && candidate.entityId === selected.entityId);
+    isNodeSelected(candidate,selected));
   const portal = node?.graphPortal;
   const graphTargets = node?.graphTargets ?? [];
   const graphAction = graphTargets.length > 0
-    ? `<section class="selector-graph-portal"><span class="eyebrow">LINKED STAR MAP</span><p>该节点的 Active Affector 提供以下星图入口。</p>${graphTargets.map(target => {
-        const title = SELECTOR_GRAPH_DEFINITIONS[target.graphId]?.title ?? target.graphId;
+    ? `<section class="selector-graph-portal"><span class="eyebrow">LINKED STAR MAP</span><p>该节点的 已开放以下星图。</p>${graphTargets.map(target => {
+        const title = ctx.game.registry.areaMaps.get(target.graphId)?.name ?? target.graphId;
         return `<button type="button" class="selector-graph-enter" data-selector-graph-enter="${ctx.escapeHtml(target.graphId)}" data-selector-graph-target-node="${ctx.escapeHtml(target.nodeId)}">进入 ${ctx.escapeHtml(title)} ↗</button>`;
       }).join('')}</section>`
     : portal
-      ? `<section class="selector-graph-portal is-locked"><span class="eyebrow">LINKED STAR MAP</span><p>取得并激活此节点关联的 Affector 后开放进入。</p></section>`
+      ? `<section class="selector-graph-portal is-locked"><span class="eyebrow">LINKED STAR MAP</span><p>激活后可进入相连的星图。</p></section>`
       : '';
   return `${detail}${graphAction}`;
 }
@@ -908,7 +466,7 @@ export function renderSelectorWorkbench(
 ): string {
   const view = buildSelectorGraphView(ctx, graphId);
   const node = selected
-    ? view.nodes.find(candidate => candidate.kind === selected.kind && candidate.entityId === selected.entityId)
+    ? view.nodes.find(candidate => isNodeSelected(candidate,selected))
     : undefined;
   return `
     <button type="button" class="selector-workbench-toggle" data-selector-workbench-toggle aria-expanded="true" aria-controls="selector-node-workbench" aria-label="收起详情"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 6 6 6-6 6M19 5v14"/></svg></button>

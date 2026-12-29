@@ -1,4 +1,4 @@
-import { areaOnly } from '../../../data-services/contracts/area-map';
+import { areaOnly,collectedAreaIds } from '../../../data-services/contracts/area-map';
 import type { Registry } from '../../../data-services/registry/registry';
 import type { AreaMapOpenResult, AreaMapQueryPort } from '../../contracts/world/area-map-query';
 import type { PlayerState } from '../../types/state';
@@ -54,7 +54,7 @@ export class AreaMapCommandService {
 
   openCollectedMap(index: number): AreaMapOpenResult {
     const state = this.context.getState();
-    const mapId = Number.isInteger(index) && index >= 0 ? state.collectedAreaMapIds?.[index] : undefined;
+    const mapId = Number.isInteger(index) && index >= 0 ? collectedAreaIds(state.collectedAreaMapIds,this.context.registry.areaMaps)[index] : undefined;
     if (!mapId || !state.collectedAreaMapIds?.includes(mapId)) return { success: false, error: 'Unavailable' };
     if (!this.canBrowse(mapId, state)) return { success: false, error: 'Locked' };
     const openingScope = [...new Set([...this.observedMapIds, mapId])];

@@ -1,4 +1,4 @@
-import { areaOnly } from '../../../data-services/contracts/area-map';
+import { areaOnly,collectedAreaIds } from '../../../data-services/contracts/area-map';
 import {baseMapArtwork} from '../../content/base-map-artwork';
 import type { AreaMapNodeAction, AreaMapNodeDef } from '../../../data-services/contracts/area-map';
 import type { Registry } from '../../../data-services/registry/registry';
@@ -70,7 +70,7 @@ export class AreaMapQuery implements AreaMapQueryPort {
 
   getCollectedMapEntries(): readonly AreaMapCollectionEntry[] {
     const state = this.context.state(), registry = this.context.registry();
-    return (state.collectedAreaMapIds ?? []).map(mapId => {
+    return collectedAreaIds(state.collectedAreaMapIds,registry.areaMaps).map(mapId => {
       const map = areaOnly(registry.areaMaps.get(mapId));
       if (!map) return { name: '不可用地图', available: false };
       const info = this.mapInfo(mapId);

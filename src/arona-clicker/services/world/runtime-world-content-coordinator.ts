@@ -192,7 +192,7 @@ export class RuntimeWorldContentCoordinator {
     for (const rawId of areaMapIds) {
       const id = rawId.includes(':') ? rawId : areaMapId(modName, rawId);
       const definition = this.registry.areaMaps.get(id);
-      if (definition && id.startsWith(`${modName}:area-map:`)) this.areaMaps.set(id, cloneAuthoringDef(definition));
+      if (definition && id.startsWith(modName+':')) this.areaMaps.set(id, cloneAuthoringDef(definition));
     }
   }
 
@@ -350,7 +350,8 @@ export class RuntimeWorldContentCoordinator {
     const result = new Map<string, AreaMapDef>();
     for (const input of inputs) {
       validateRecord(AREA_MAP_POLICY, input, this.registry);
-      const definition = { ...(this.areaMaps.get(areaMapId(modName, input.idName)) ?? {}), ...areaMapInputDef(modName, input) } as AreaMapDef;
+      const incoming=areaMapInputDef(modName,input);
+      const definition = { ...(this.areaMaps.get(incoming.id) ?? {}), ...incoming };
       if (result.has(definition.id)) throw new Error(`Draft 中 AreaMap ID 重复：${definition.id}`);
       result.set(definition.id, definition);
     }

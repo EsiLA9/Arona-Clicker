@@ -12,6 +12,7 @@ import { baseActiveStories } from '../../arona-clicker/content/story/story-activ
 import { basePassiveStories } from '../../arona-clicker/content/story/story-passive-entries';
 import { basePassivePools } from '../../arona-clicker/content/story/story-pools';
 import { baseStories } from '../../arona-clicker/content/story/stories';
+import {baseAtlasMaps} from '../../arona-clicker/content/world/atlas-maps';
 import { baseAreas } from '../../arona-clicker/content/world/areas';
 import { baseInits } from '../../arona-clicker/content/world/inits';
 import { baseSpots } from '../../arona-clicker/content/world/spots';
@@ -34,6 +35,8 @@ export const baseDatapack: Datapack = {
   version: '1.0.0',
   inits: baseInits,
   areas: baseAreas,
+  // This minimal test pack has no showcase world; exercise the real granted subgraph only.
+  areaMaps:baseAtlasMaps.filter(map=>!map.atlasRoot),
   spots: baseSpots,
   shops: baseShops,
   themes: baseThemes,

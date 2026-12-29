@@ -21,7 +21,7 @@ export function renderConstellation(origin:MapPoint,preview:Constellation):strin
     x:anchor.x+(position.x-target.x)*scale,y:anchor.y+(position.y-target.y)*scale,
   }]));
   const line=(a:MapPoint,b:MapPoint)=>`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
-  return (preview.renderLink?line(origin,anchor):'')+edges.map(edge=>{
+  return (preview.renderLink?line(origin,anchor).replace('<line ','<line data-preview-link '):'')+edges.map(edge=>{
     const a=points.get(edge.fromNodeId),b=points.get(edge.toNodeId);
     return a&&b?line(a,b):'';
   }).join('')+[...points].map(([id,p])=>`<circle cx="${p.x}" cy="${p.y}" r="${id===targetId?6:4}"/>`).join('');

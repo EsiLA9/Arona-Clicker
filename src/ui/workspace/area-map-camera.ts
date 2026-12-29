@@ -1,3 +1,4 @@
+import {bindMapCameraInput} from '../components/map/map-camera-input';
 import {viewportPoint as point, zoomAt} from '../components/map/area-map-geometry';
 import type { AreaMapCamera, AreaMapSession } from './area-map-session';
 import { applyAreaMapCamera } from './area-map-dom';
@@ -24,56 +25,9 @@ export function revealAreaMapPoint(svg:SVGSVGElement,camera:AreaMapCamera,positi
   return {...camera,x:camera.x+(start.x+end.x)/2-x,y:camera.y+(start.y+end.y)/2-y};
 }
 
-/** Attaches only to the stable viewport and releases listeners/capture on close or replacement. */
-export function bindAreaMapCamera(svg: SVGSVGElement, session: Pick<AreaMapSession,'currentMapId'|'viewports'|'submitting'>, suppressClick: () => void): () => void {
-  let drag: { id: number; mapId: string; clientX: number; clientY: number; x: number; y: number; camera: AreaMapCamera; moved: boolean } | null = null;
-  const down = (event: PointerEvent) => {
-    if (drag || event.button !== 0 || session.submitting) return;
-    const p = point(svg, event.clientX, event.clientY);
-    drag = { id: event.pointerId, mapId: session.currentMapId, clientX: event.clientX, clientY: event.clientY, ...p, camera: { ...session.viewports.get(session.currentMapId)! }, moved: false };
-  };
-  const move = (event: PointerEvent) => {
-    if (drag && (session.submitting || drag.mapId!==session.currentMapId)) return end();
-    if (!drag || drag.id !== event.pointerId || drag.mapId !== session.currentMapId) return;
-    if (!drag.moved && Math.hypot(event.clientX - drag.clientX, event.clientY - drag.clientY) > 4) {
-      drag.moved = true;
-      try { svg.setPointerCapture?.(event.pointerId); } catch { /* Capture starts only for a real drag. */ }
-    }
-    if (!drag.moved) return;
-    const p = point(svg, event.clientX, event.clientY);
-    session.viewports.set(session.currentMapId, { ...drag.camera, x: drag.camera.x + p.x - drag.x, y: drag.camera.y + p.y - drag.y });
-    svg.dataset.dragging = 'true';
-    applyAreaMapCamera(svg, session);
-    event.preventDefault();
-  };
-  const end = (event?: PointerEvent) => {
-    if (!drag || event && drag.id !== event.pointerId) return;
-    const ended = drag; drag = null;
-    if (ended.moved) suppressClick();
-    try { svg.releasePointerCapture?.(ended.id); } catch { /* Capture may already have ended. */ }
-    delete svg.dataset.dragging;
-  };
-  const wheel = (event: WheelEvent) => {
-    if (session.submitting) return;
-    event.preventDefault();
-    const p = point(svg, event.clientX, event.clientY);
-    const camera = session.viewports.get(session.currentMapId)!;
-    session.viewports.set(session.currentMapId, zoomAreaMap(camera, p.x, p.y, Math.exp(-Math.max(-300, Math.min(300, event.deltaY)) * .0015)));
-    applyAreaMapCamera(svg, session);
-  };
-  const resize=typeof ResizeObserver==='undefined'?undefined:new ResizeObserver(()=>applyAreaMapCamera(svg,session));
-  resize?.observe(svg);
-  svg.addEventListener('pointerdown', down);
-  svg.addEventListener('pointermove', move);
-  svg.addEventListener('pointerup', end);
-  svg.addEventListener('pointercancel', end);
-  svg.addEventListener('lostpointercapture', end);
-  svg.addEventListener('wheel', wheel, { passive: false });
-  return () => {
-    resize?.disconnect();
-    end();
-    svg.removeEventListener('pointerdown', down); svg.removeEventListener('pointermove', move);
-    svg.removeEventListener('pointerup', end); svg.removeEventListener('pointercancel', end);
-    svg.removeEventListener('lostpointercapture', end); svg.removeEventListener('wheel', wheel);
-  };
+export function bindAreaMapCamera(svg:SVGSVGElement,session:Pick<AreaMapSession,'currentMapId'|'viewports'|'submitting'>,suppressClick:()=>void):()=>void {
+  return bindMapCameraInput(svg,{key:()=>session.currentMapId,blocked:()=>session.submitting,read:()=>session.viewports.get(session.currentMapId)!,
+    write:c=>{session.viewports.set(session.currentMapId,c);applyAreaMapCamera(svg,session)},
+    zoom:(c,p,d)=>zoomAreaMap(c,p.x,p.y,Math.exp(-Math.max(-300,Math.min(300,d))*.0015)),
+    afterDrag:suppressClick,onResize:()=>applyAreaMapCamera(svg,session)}).dispose;
 }

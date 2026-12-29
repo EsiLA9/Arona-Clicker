@@ -1,3 +1,4 @@
+import {checkAtlasGrant} from '../../data-services/registry/area-map-validation';
 import {areaOnly} from '../../data-services/contracts/area-map';
 import { spotYieldExpression } from '../services/world/spot-yield-expression';
 import type {
@@ -250,9 +251,7 @@ function requireResource(registry: Registry, id: string): void {
 function validateRuleTargets(registry: Registry, pack: AffectorBundle): void {
   for(const [i,grant] of (pack.capabilities??[]).entries()){
     if(grant.kind!=='graph')continue;
-    const map=registry.areaMaps.get(grant.graphId);
-    if(map?.type!=='atlas')throw new Error('capabilities['+i+'].graphId 必须引用星图：'+grant.graphId);
-    if(!map.nodes.some(node=>node.id===grant.nodeId))throw new Error('capabilities['+i+'].nodeId 在星图 '+map.id+' 不存在：'+grant.nodeId);
+    checkAtlasGrant(registry.areaMaps,grant,'capabilities['+i+']',m=>{throw Error(m)});
   }
   function requireTarget(kind: string, id: string): void {
     const table = kind === 'spot' ? registry.spots : kind === 'area' ? registry.areas : kind === 'init' ? registry.inits : undefined;

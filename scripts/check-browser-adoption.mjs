@@ -135,7 +135,7 @@ try {
     const id=++call;
     const timer = setTimeout(() => {
       if (pending.delete(id)) reject(new Error(`Chromium did not reply to ${method}`));
-    }, ['controls','ownership-audit','ownership-scale','button-geometry'].includes(extraThemeProof)?60000:6000);
+    }, ['controls','ownership-audit','ownership-scale','button-geometry'].includes(extraThemeProof)||process.env.ARONA_ATLAS_STAGE?60000:6000);
     pending.set(id,{ok: value => { clearTimeout(timer); ok(value); },
       reject: error => { clearTimeout(timer); reject(error); }});
     ws.send(JSON.stringify({id,method,params}));

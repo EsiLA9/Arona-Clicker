@@ -151,7 +151,7 @@
    pointer-events: auto;
 }
 
-.selector-graph-canvas.is-panning {
+.selector-graph-canvas[data-dragging="true"] {
    cursor: grabbing;
 }
 

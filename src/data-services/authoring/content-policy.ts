@@ -196,7 +196,7 @@ export function validateAuthoringInput(
       if (extension.required) return problem('invalid-field', inputFieldPath(policy, extension.inputKey), `缺少字段：${extension.inputKey}`);
       continue;
     }
-    const issue = extension.validate(value, context);
+    const issue = extension.validate(value, policy.key==='areaMaps' ? {...context,areaMapType:raw.type==='atlas'?'atlas':'area'} : context);
     if (issue) return issue;
   }
   return undefined;
@@ -210,6 +210,7 @@ export function authoringDefId(policy: ContentAuthoringPolicy, modName: string, 
   const idField = policy.fields.find(field => field.kind === 'entityName');
   const raw = input as Record<string, unknown>;
   const idName = idField ? raw[idField.key] : undefined;
+  if(policy.key==='areaMaps' && raw.type==='atlas') return modName+':graph:'+idName;
   return authoringEntityId(policy, modName, typeof idName === 'string' ? idName : '');
 }
 

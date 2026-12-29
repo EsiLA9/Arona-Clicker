@@ -290,6 +290,9 @@ export interface RuntimeAreaDraft {
 }
 
 export interface RuntimeAreaMapDraft {
+  readonly type?: 'area'|'atlas';
+  readonly atlasRoot?: boolean;
+  readonly background?: import('../../../data-services/contracts/area-map').AreaMapDef['background'];
   readonly idName: string;
   readonly name: string;
   readonly description?: string;

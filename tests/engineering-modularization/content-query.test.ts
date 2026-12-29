@@ -179,14 +179,15 @@ it.each(['enhancements', 'items', 'colorEquipments'])('indexes resident bundles 
     [prefix + '.areaConnections[0].fromAreaId', area, ['areas']],
     [prefix + '.areaConnections[0].toAreaId', area, ['areas']],
     [prefix + '.areaTransitNetworks[0].areaIds[0]', area, ['areas']],
+    ['$.' + field + '[0].capabilities[0].graphId', 'base:graph:x', ['areaMaps']],
   ]));
-  expect(refs).toHaveLength(10);
+  expect(refs).toHaveLength(11);
   const browser = createRuntimeContentBrowser({
     [kind]: new Map([[source.fullId, definition]]),
     resourceDefinitions: new Map([[resource, { resourceId: resource }]]),
   });
   expect(browser.getView().kinds.map(k => k.kind)).toEqual([kind, 'resourceDefinitions']);
-  expect(browser.getDefinition(source)?.outgoingReferences).toHaveLength(10);
+  expect(browser.getDefinition(source)?.outgoingReferences).toHaveLength(11);
   expect(browser.getResourceRelations(resource).incoming.map(r => r.source)).toEqual([source, source, source]);
 });
 

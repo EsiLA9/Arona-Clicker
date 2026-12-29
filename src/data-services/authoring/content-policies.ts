@@ -85,16 +85,21 @@ function jsonExtension(inputKey: string, section: string, initialValue?: unknown
   return {
     inputKey, definitionKey: inputKey, section, editor: 'json-value',
     ...(initialValue !== undefined ? { initialValue, preserveEmpty: true } : {}),
-    validate: value => {
+    validate: (value,context) => {
       const fail = (message: string): AuthoringProblem => ({ code: 'invalid-field', path: `areaMap.${inputKey}`, message });
       if (inputKey === 'openCondition') return isWorldCondition(value) ? undefined : fail('开图条件必须是有效条件或条件组');
       if (inputKey === 'reveal') {
         try { validateWorldReveal(value, 'areaMap.reveal', message => { throw new Error(message); }); return undefined; }
         catch (error) { return fail(error instanceof Error ? error.message : String(error)); }
       }
+      const type=context?.areaMapType??'area';
+      const preview={type,id:type==='atlas'?'authoring:graph:preview':'authoring:area-map:preview',name:'preview',nodes:[],edges:[]};
+      if(inputKey==='background'){
+        try {validateAreaMapShapes([{...preview,background:value}],m=>{throw Error(m)});return undefined;}catch(e){return fail(String(e));}
+      }
       if (inputKey === 'nodes') {
         if (!Array.isArray(value)) return fail('节点必须是数组');
-        try { validateAreaMapShapes([{ id: 'authoring:area-map:preview', name: 'preview', nodes: value, edges: [] }], message => { throw new Error(message); }); return undefined; }
+        try { validateAreaMapShapes([{ ...preview, nodes: value }], message => { throw new Error(message); }); return undefined; }
         catch (error) { return fail(error instanceof Error ? error.message : String(error)); }
       }
       if (inputKey === 'edges' && Array.isArray(value) && value.every(edge => edge && typeof edge === 'object' && typeof (edge as Record<string, unknown>).fromNodeId === 'string' && typeof (edge as Record<string, unknown>).toNodeId === 'string')) return undefined;
@@ -257,13 +262,16 @@ export const AREA_MAP_CONTENT_POLICY: ContentAuthoringPolicy = {
     { id: 'conditions', label: '开放条件' }, { id: 'reveals', label: '信息揭示' }, { id: 'diagnostics', label: '诊断' },
   ],
   fields: [
+    {key:'type',label:'地图类型',kind:'string',required:false,initialValue:'area',options:[{value:'area',label:'区域图'},{value:'atlas',label:'世界星图'}],section:'basics'},
+    {key:'atlasRoot',label:'世界根图',kind:'boolean',required:false,section:'basics'},
     { key: 'idName', label: 'AreaMap ID 名', kind: 'entityName', section: 'basics' },
     { key: 'name', label: '地图名称', kind: 'nonEmptyString', section: 'basics' },
     { key: 'description', label: '地图说明', kind: 'string', required: false, section: 'basics' },
     { key: 'collection', label: '收录方式', kind: 'string', required: false, initialValue: 'onOpen', options: [{ value: 'onOpen', label: '成功打开时收录' }, { value: 'explicit', label: '仅由效果授予' }], section: 'basics' },
   ],
-  extensions: [jsonExtension('nodes', 'map-data', []), jsonExtension('edges', 'map-data', []), jsonExtension('openCondition', 'conditions'), jsonExtension('reveal', 'reveals')],
+  extensions: [jsonExtension('background','map-data'),jsonExtension('nodes', 'map-data', []), jsonExtension('edges', 'map-data', []), jsonExtension('openCondition', 'conditions'), jsonExtension('reveal', 'reveals')],
   apply: 'local-mutation', materialization: [
+    ...['type','atlasRoot','background'].map(key=>reloadMaterialization(key,['registry-record','ui-dynamic'],'none')),
     reloadMaterialization('idName', ['registry-record'], 'none'), reloadMaterialization('name', ['ui-dynamic'], 'none'),
     reloadMaterialization('description', ['ui-dynamic'], 'none'), reloadMaterialization('collection', ['registry-record', 'ui-dynamic'], 'none'),
     reloadMaterialization('nodes', ['registry-record', 'ui-dynamic'], 'none'), reloadMaterialization('edges', ['registry-record', 'ui-dynamic'], 'none'),

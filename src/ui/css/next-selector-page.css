@@ -104,3 +104,10 @@
 .next-selector-page .selector-init-overview-actions [data-retire-init]{color:var(--game-paper-ink)}
 @media(max-height:760px){.next-selector-page .selector-init-overview{max-height:calc(100% - 36px)}.next-selector-page .selector-init-overview-head{padding:20px 22px}.next-selector-page .selector-init-overview-content{padding:18px 22px}.next-selector-page .selector-init-overview-actions{padding:14px 22px 17px}}
 @media(max-width:760px){.next-selector-page>.next-game-hud::before{width:calc(58% + 40px)}.next-selector-page>.next-game-hud::after{width:calc(35% + 56px)}.next-selector-inspector{width:min(86vw,352px)}.next-selector-page .selector-init-overview{width:min(94vw,540px)}}
+
+/* The Atlas keeps its own node skin on the same map layer stack. */
+.selector-graph-canvas [data-map-layer=heights]{stroke:var(--selector-graph-grid-major,var(--muted-on-panel));fill:currentColor;fill-opacity:.12;stroke-dasharray:3 3}
+.selector-graph-canvas [data-map-layer=ground]{stroke:var(--muted-on-panel);stroke-dasharray:4 6;opacity:.36}
+.selector-graph-canvas [data-map-layer=previews]{stroke:var(--muted-on-panel);fill:var(--cyan);opacity:.75}
+
+.selector-graph-canvas .atlas-preview-flight{fill:var(--game-primary,#4fa4c4);stroke:var(--game-primary,#4fa4c4);pointer-events:none}.atlas-preview-flight line{stroke-width:1.5;}

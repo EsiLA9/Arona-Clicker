@@ -71,7 +71,7 @@ export function storyReferenceOptions(ctx: UIContext, kind: StoryReferenceKind, 
     case 'resource': return merge([...registry.resourceDefinitions.values()].map(x => ({ value: x.resourceId, label: x.label || x.resourceId })));
     case 'spot': return merge([...registry.spots.values()].map(x => ({ value: x.id, label: x.name || x.id })));
     case 'area': return merge([...registry.areas.values()].map(x => ({ value: x.id, label: x.name || x.id })));
-    case 'areaMap': return merge([...registry.areaMaps.values()].map(x => ({ value: x.id, label: x.name || x.id })));
+    case 'areaMap': return merge([...registry.areaMaps.values()].filter(map=>map.type!=='atlas').map(x => ({ value: x.id, label: x.name || x.id })));
     case 'init': return merge([...registry.inits.values()].map(x => ({ value: x.id, label: x.name || x.id })));
     case 'enhancement': return merge([...registry.enhancements.values()].map(x => ({ value: x.id, label: x.name || x.id })));
     case 'item': return merge([...registry.items.values()].map(x => ({ value: x.id, label: x.name || x.id })));
