@@ -44,7 +44,6 @@
 | [[ai/plan/task-1031-neo-story-links]] | 补全施工规格 |
 | [[ai/plan/task-1030-neo-story-operators]] | 补全施工规格 |
 | [[ai/plan/task-1029-neo-story-fields]] | 补全施工规格 |
-| [[ai/plan/task-1028-neo-story-flow]] | 补全施工规格 |
 | [[ai/plan/task-1000-workspace-departure]] | 已修复，待负责人体验 |
 | [[ai/plan/task-1001-replay-confirmation]] | 真实入口与错误注入已验证 |
 | [[ai/plan/task-1002-partial-host-cleanup]] | 同根重挂载与真实错误日志已验证 |

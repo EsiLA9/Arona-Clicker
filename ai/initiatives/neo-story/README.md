@@ -19,7 +19,7 @@ NEO 只选择视图。浏览实例沿用现有身份与少量位置记录，不�
 
 ## 顺序与交付
 
-- [[ai/plan/task-1028-neo-story-flow|1028 样册基线与编辑态正文]]
+- 1028 样册基线与编辑态正文（已完成，见 [[ai/archive/README|归档]] `task-1028`）
 - [[ai/plan/task-1029-neo-story-fields|1029 节点选择与中右栏共编]]
 - [[ai/plan/task-1030-neo-story-operators|1030 插入与集合操作器]]
 - [[ai/plan/task-1031-neo-story-links|1031 剧情引用与双向定位]]

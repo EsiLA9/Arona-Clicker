@@ -24,7 +24,7 @@ route-authority/routes.md、本组 ownership.md 和 0998 交付的 changes.md �
 
 以 [[ai/initiatives/controller-closeout/README|1000～1002]] 及 0998 修复后的最终版本验收。核对 22f08fc0 的浏览器探针确实运行。显式检查 Legacy 工作区拒绝、回放次数和构造失败清理日志。补齐本组 verification.md，列明实际执行、失败、跳过与未验项。
 
-顺序接续 0998，以实际消费的成果为前置。遵循 [[ai/initiatives/controller-acceptance/README|本组设计]] 与 [[ai/initiatives/navigation-commit/runbook|连续施工总纲]]。对比 b037535d 与实际开工版本、最终版本，分别说明期间其他变更。验证期间发现本轮问题直接回到对应模块修复并重测。保留失败证据，负责人体验验收单列。
+顺序接续 0998，以实际消费的成果为前置。遵循 [[ai/initiatives/controller-acceptance/README|本组设计]] 与 连续施工总纲（[[ai/archive/README|归档]] `initiatives-20261229/navigation-commit/runbook.md`）。对比 b037535d 与实际开工版本、最终版本，分别说明期间其他变更。验证期间发现本轮问题直接回到对应模块修复并重测。保留失败证据，负责人体验验收单列。
 
 ## 6. 验收标准
 

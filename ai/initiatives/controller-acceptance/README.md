@@ -11,7 +11,7 @@
 
 对比 b037535d 与实际开工版本、最终版本，分别说明期间其他变更。验证期间发现本轮问题直接回到对应模块修复并重测。保留失败证据，负责人体验验收单列。
 
-先读 [[ai/initiatives/navigation-commit/runbook|连续施工总纲]]。上组为 [[ai/initiatives/editor-document-ownership/README|文档、属性操作与作者工具自治]]。汇总实际验收结果交负责人。
+先读 连续施工总纲（[[ai/archive/README|归档]] `initiatives-20261229/navigation-commit/runbook.md`）。上组为 文档、属性操作与作者工具自治（[[ai/archive/README|归档]] `initiatives-20261229/editor-document-ownership/README.md`）。汇总实际验收结果交负责人。
 
 ## 验收裁定
 

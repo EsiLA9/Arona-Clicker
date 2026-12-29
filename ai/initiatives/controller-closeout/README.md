@@ -12,7 +12,7 @@
 | 4 | [[ai/plan/task-0998-extension-proof|0998 扩展与删除实验]] | 同一修复基线完成四项扩展和一次独立删除 |
 | 5 | [[ai/plan/task-0999-controller-handoff|0999 综合回归与交接]] | 全量回归、实际浏览器路径与负责人验收入口 |
 
-0998、0999 仍属 [[ai/initiatives/controller-acceptance/README|原验收组]]。先核对已有成果，再接线和复验。原约定见 [[ai/initiatives/navigation-commit/runbook|导航总纲]]，历史材料见 [[ai/archive/README|归档]]。
+0998、0999 仍属 [[ai/initiatives/controller-acceptance/README|原验收组]]。先核对已有成果，再接线和复验。原约定见 导航总纲（[[ai/archive/README|归档]] `initiatives-20261229/navigation-commit/runbook.md`），历史材料见 [[ai/archive/README|归档]]。
 
 ## 管理边界
 
