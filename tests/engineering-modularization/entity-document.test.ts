@@ -31,7 +31,10 @@ it('isolates equal ids, rebases sibling saves and keeps conflicts in the tab', a
   expect(()=>saveEntity(copies,stale)).toThrow(/已修改/);
   expect(stale.inputs.get('name')?.text).toBe('stale');
   setEntityInput(first, {...originalRow(0), revision:copies.get('edit')!.revision, value:{...values[0],name:'first'}}, 'useEffects', '{', copies.get('edit')!);
-  expect(()=>saveEntity(copies,first)).toThrow(/useEffects/);
+  const beforeInvalid=copies.get('edit');
+  expect(()=>saveEntity(copies,first)).toThrow(/a\.json.*useEffects/);
+  expect(copies.get('edit')).toBe(beforeInvalid);
+  expect(first.inputs.get('useEffects')?.text).toBe('{');
 });
 
 it('retains the item draft and revision until invalid fields are corrected', async () => {

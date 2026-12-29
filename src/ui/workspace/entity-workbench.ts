@@ -466,7 +466,9 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         <h4>已索引引用</h4>${readOnly ? '<p>这里只显示该版本明确写出的引用。</p>' : related.map(text => '<p>'+e(text)+'</p>').join('')}
         <pre data-entity-preview>${e(selected ?? '')}</pre>`);
       const columns = (['center','right'] as const).map(slot => createEditorWorkspaceColumn(ctx,{
-        slot, key:'entity-'+slot, hostId:'entity-'+slot, bindingKey:JSON.stringify([row.record,row.table,row.key,row.revision,row.path,slot,fileView?.generation]),
+        slot, key:'entity-'+slot, hostId:'entity-'+slot, // A NEO Enhancement introduces different owned controls, so a layout switch must rebind both columns.
+        bindingKey:JSON.stringify([row.record,row.table,row.key,row.revision,row.path,slot,fileView?.generation,
+          row.table==='enhancements'?neoEnhancement:undefined]),
         workspaceOwner:'editor-workbench',themeScope:slot+'.editor',className:'story-editor-properties'+(picture||['enhancements','items','colorEquipments'].includes(row.table)?' neo-controls':''),
         title:slot === 'center' ? (picture?'素材预览':(entityRoute(row.table)?.label ?? row.table) + ' · ' + row.label) : picture?'图片与引用':'来源与详情',
         content:slot === 'right' ? details : `${writable()?(picture?'<div class="editor-author-actions neo-pic-actions">':'')+'<button class="mini-action" data-entity-save'

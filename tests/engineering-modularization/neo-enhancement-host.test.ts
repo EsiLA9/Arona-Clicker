@@ -130,7 +130,7 @@ it('edits and reopens an Enhancement through the existing actual workspace tab',
 it('opens an exact Enhancement attachment by its shared authored occurrence in NEO',async()=>{
   const f=await fixture(),previous=editorLayout.state.neo;
   try{
-    editorLayout.setNeo(true);
+    editorLayout.setNeo(false);
     const row=f.base.datapack.enhancements!.find(value=>value.attachment.kind==='spot')!;
     expect(row.attachment.kind).toBe('spot');
     if(row.attachment.kind!=='spot')throw Error('fixture needs an explicit spot');
@@ -138,6 +138,12 @@ it('opens an exact Enhancement attachment by its shared authored occurrence in N
     f.ctrl.editor.openWorldBrowser(true);
     await vi.waitFor(()=>expect(f.ctrl.editor.openAuthorDeclaration(f.record,'enhancements',row.id)).toBe(true));
     const instance=f.ctrl.editor.browseInstances.active!;
+    // The same instance was first mounted under Classic. A layout toggle must replace
+    // its binder, not just patch the newly rendered tabs into the Classic column.
+    expect(f.root.querySelector('[data-switch-tabs="enhancement-inspector"]')).toBeNull();
+    const toggle=f.root.querySelector<HTMLButtonElement>('[data-editor-workspace-action="neo"]')!;
+    expect(toggle).toBeTruthy();
+    toggle.click();
     const switcher=()=>f.root.querySelector<HTMLButtonElement>('[data-switch-tabs="enhancement-inspector"] button[data-column-action="enhancement-inspector:relations"]')!;
     await vi.waitFor(()=>expect(switcher()).toBeTruthy());
     switcher().click();

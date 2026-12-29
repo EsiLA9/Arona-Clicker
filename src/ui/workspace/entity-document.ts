@@ -341,7 +341,13 @@ export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' |
       continue;
     }
     if (inlineAffectorField(table,field)) {
-      const bundles = parseAuthorJsonForRewrite(input.text,path);
+      // This is an unsaved field input, not a corrupt source file. Keep the field and file identifiable.
+      let bundles:unknown;
+      try { bundles=parseAuthorJsonForRewrite(input.text,path); }
+      catch(error){
+        if(error instanceof AuthorJsonRewriteError && error.code==='syntax') throw new Error('['+path+'] '+field+' 不是完整的 JSON，请修正该字段后再保存。');
+        throw error;
+      }
       if (!Array.isArray(bundles)) throw new Error(field+': expected an array of inline effect groups');
       const isEffectList=['pickupEffects','useEffects','effects'].includes(field);
       if(isEffectList){const issue=validateEffectList(bundles,field);if(issue)throw Error(issue.message);}
