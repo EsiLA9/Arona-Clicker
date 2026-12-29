@@ -218,3 +218,34 @@ it('1133 two owned providers add independent concrete operations and withdraw wi
     expect(()=>game.registry.validateProvidedFunctionality(providers[0],'foreign')).toThrow(/跨包/);
   }finally{game.dispose();}
 });
+it('1134 preserves Base field logistics tag targeting, ownership and single production',()=>{
+  const game=new GameInstance();
+  const spotId='base:spot:field_work',enhId='base:enhancement:field_logistics';
+  try{
+    game.init([structuredClone(defaultDatapack)],{enterDefaultInit:false});
+    expect(game.inits.startNewGame(world)).toBe(true);
+    const spot=game.registry.spots.get(spotId)!;
+    const sys=game.spotFunctionalitySystem;
+    const hasAdded=()=>sys.definitionsOf(spot,game.state).some(fn=>fn.identity?.source.kind==='enhancement'&&fn.identity.source.id===enhId&&fn.kind==='parkInit');
+    const production=()=>game.gameNumSystem.evaluateSpotYields(spotId,game.state)[credit]??0;
+    game.mutations.setSpotLevel(spotId,0);
+    game.mutations.addEnhancement(enhId);
+    expect(hasAdded()).toBe(false);expect(production()).toBe(0);
+    game.mutations.removeEnhancement(enhId);
+    game.mutations.setSpotLevel(spotId,1);
+    const initial=production();
+    expect(initial).toBeGreaterThan(0);expect(hasAdded()).toBe(false);
+    game.mutations.addEnhancement(enhId);
+    const boosted=production();
+    expect(boosted).toBeGreaterThan(initial);expect(hasAdded()).toBe(true);
+    expect(sys.definitionsOf(spot,game.state).filter(fn=>fn.kind==='flow')).toHaveLength(1);
+    expect(game.tick()).toMatchObject({status:'committed'});
+    for(const tag of [...game.registry.effectiveSpotTags(spotId,game.state.spotTagOverrides)])game.spotService.removeSpotTag(spotId,tag);
+    expect(hasAdded()).toBe(false);expect(production()).toBeCloseTo(initial);
+    game.spotService.addSpotTag(spotId,['base:field']);
+    expect(hasAdded()).toBe(true);expect(production()).toBeGreaterThan(initial);
+    game.mutations.removeEnhancement(enhId);
+    expect(hasAdded()).toBe(false);expect(production()).toBeCloseTo(initial);
+    game.mutations.setSpotLevel(spotId,0);expect(production()).toBe(0);
+  } finally{game.dispose();}
+});
