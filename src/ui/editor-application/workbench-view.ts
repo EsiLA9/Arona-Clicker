@@ -217,6 +217,12 @@ export class EditorWorkbenchView {
       semanticReference:encoded=>{
         const view=this.port.workbench.authorFileView();let target:unknown;
         try{target=JSON.parse(encoded);}catch{return;}
+        if(Array.isArray(target)&&target[1]==='relation'){
+          const relation=view.relationTarget?.(encoded);
+          if(!relation||!this.port.openAuthorContent(relation.content,{ownerRecordId:relation.owner,path:relation.path}))
+            this.port.toast.show('无法打开同版引用声明；原标签未改变。','error');
+          return;
+        }
         if(!(view.declaration?view.declaration.mode==='current'||view.declaration.choice:view.historical)
           ||!Array.isArray(target)||target.length!==3||target[0]!==view.generation||!Array.isArray(target[1])
           ||target[1].some(table=>typeof table!=='string')||typeof target[2]!=='string')return;

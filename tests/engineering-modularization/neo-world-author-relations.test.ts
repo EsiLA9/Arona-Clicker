@@ -1,0 +1,81 @@
+import { expect,it } from 'vitest';
+import { defaultDatapack } from '../../src/arona-clicker/content/default-datapack';
+import bundledBaseManifest from '../../src/arona-clicker/content/base-pack/datapack.json';
+import { createAuthoringProjectIndex } from '../../src/data-services/authoring/authoring-project-index';
+import { readProject } from '../../src/data-services/datapack/project-source';
+import { FolderPackSource } from '../../src/data-services/datapack/source';
+import { readAuthorRelations,renderNeoAuthorRelations,resolveAuthorRelationOpen } from '../../src/ui/workspace/neo-author-relations';
+import type { AuthorDeclarationView } from '../../src/ui/workspace/author-view-contracts';
+
+const init='test:init:home', area='test:area:main', spot='test:spot:desk';
+async function fixture(revision=1,duplicate=false,remove=false) {
+  const project = async (modName:string,entries:Record<string,unknown>)=>readProject(new FolderPackSource(Object.entries({
+    'datapack.json':{modName,name:modName,version:'1.0.0',dependencies:[]},...entries,
+  }).map(([path,value])=>({path,read:async()=>new TextEncoder().encode(JSON.stringify(value))}))));
+  return createAuthoringProjectIndex([
+    {recordId:'working',label:'test',revision,project:await project('test',{
+      'init.json':{inits:[{id:init,name:'Home',description:'',defaultAreas:remove?[]:[area,area]}]},
+      'area.json':{areas:[{id:area,name:'Main',description:'',initId:init,defaultSpots:[spot]}]},
+      'spot.json':{spots:[{id:spot,name:'Desk',description:'',areaId:area,purchaseOptions:[],tags:[]}]},
+      'other.json':{items:[{id:area,name:'Different table'}]},
+    })},
+    ...(duplicate?[{recordId:'other',label:'other',revision:9,project:await project('other',{
+      'area.json':{areas:[{id:area,initId:init,name:'Duplicate',defaultSpots:[]}]}})}]:[]),
+  ])!;
+}
+const declaration = (id:string,type:AuthorDeclarationView['key']['type'],mode:AuthorDeclarationView['mode']='current'):AuthorDeclarationView=>({mode,key:{id,mod:'test',type}});
+const ctx={escapeHtml:(value:string)=>value.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')};
+it('retains two source paths and explicit owner references, not same-ID other table',async()=>{
+  const index=await fixture();
+  const result=readAuthorRelations(index,declaration(area,'areas'),'working');
+  expect(result.status).toBe('ready');
+  expect(result.incoming.filter(r=>r.reference.source.table==='inits').map(r=>[r.reference.source.path,r.peer?.content.type])).toEqual([
+    ['$.defaultAreas[0]','inits'],['$.defaultAreas[1]','inits']]);
+  expect(result.incoming.some(r=>r.reference.source.table==='spots'&&r.reference.source.path==='$.areaId')).toBe(true);
+  expect(result.incoming.every(r=>r.reference.source.table!=='items')).toBe(true);
+  expect(result.outgoing.some(r=>r.reference.source.path==='$.initId'&&r.peer?.content.id===init)).toBe(true);
+  const html=renderNeoAuthorRelations(ctx,{generation:2,canWrite:()=>true,relations:()=>result});
+  const target=html.match(/data-author-semantic-reference="([^"]+)"/)?.[1].replace(/&quot;/g,'"').replace(/&amp;/g,'&');
+  expect(target).toBeTruthy();
+  expect(resolveAuthorRelationOpen(index,declaration(area,'areas'),'working',false,2,target!)?.owner).toBe('working');
+  expect(resolveAuthorRelationOpen(await fixture(2),declaration(area,'areas'),'working',false,2,target!)).toBeUndefined();
+  expect(resolveAuthorRelationOpen(index,declaration(area,'areas'),'working',false,3,target!)).toBeUndefined();
+});
+it('retains ambiguity without navigation, does not use current facts for historical source',async()=>{
+  const index=await fixture(1,true);
+  const result=readAuthorRelations(index,declaration(init,'inits'),'working');
+  const references=result.outgoing.filter(r=>r.reference.value===area);
+  expect(references).toHaveLength(2);
+  expect(references.every(row=>row.reference.status==='ambiguous'&&!row.peer)).toBe(true);
+  const old=readAuthorRelations(index,declaration(init,'inits','baseline'),'working');
+  expect(old.status).toBe('historical');
+  expect(old.incoming).toEqual([]);
+  const html=renderNeoAuthorRelations(ctx,{generation:2,canWrite:()=>false,relations:()=>old});
+  expect(html).toContain('不能判断谁引用它');
+  expect(html).not.toContain('当前已索引范围内没有');
+});
+it('shows missing actual Base target without arbitrary navigation and reports unsupported source coverage',async()=>{
+  const target='base:area:missing_reference_test';
+  const [first,...rest]=defaultDatapack.inits;
+  const pack={...defaultDatapack,inits:[{...first,defaultAreas:[...first.defaultAreas,target]},...rest]};
+  const project=await readProject(new FolderPackSource([
+    {path:'datapack.json',read:async()=>new TextEncoder().encode(JSON.stringify(bundledBaseManifest))},
+    {path:'content.json',read:async()=>new TextEncoder().encode(JSON.stringify(pack))},
+  ]));
+  expect(project.status).toBe('complete');
+  const index=createAuthoringProjectIndex([{recordId:'base-working',revision:1,label:'Base',project}])!;
+  const view=readAuthorRelations(index,{key:{mod:'base',type:'inits',id:first.id},mode:'current'},'base-working');
+  const missing=view.outgoing.find(row=>row.reference.value===target);
+  expect(missing?.reference.status).toBe('missing');
+  expect(missing?.peer).toBeUndefined();
+  expect(readAuthorRelations(index,declaration(init,'inits'),'nonindexed').status).toBe('unavailable');
+  expect(readAuthorRelations(undefined,declaration(init,'inits'),'working').status).toBe('unavailable');
+  expect(renderNeoAuthorRelations(ctx,{generation:2,canWrite:()=>false,relations:()=>view})).toContain('目标缺失');
+});
+it('reads accepted changes rather than keeping ghost relationships or confusing defaults with ownership',async()=>{
+  const index=await fixture(2,false,true);
+  const result=readAuthorRelations(index,declaration(area,'areas'),'working');
+  expect(result.incoming.some(r=>r.reference.source.table==='inits')).toBe(false);
+  expect(result.outgoing.some(r=>r.reference.source.path==='$.initId')).toBe(true);
+  expect(result.coverage).toContain('未索引');
+});

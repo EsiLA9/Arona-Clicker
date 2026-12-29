@@ -18,6 +18,29 @@ export type AuthorSemanticReferenceResolution = { readonly kind: 'one'; readonly
 
 export type AuthorVersionDocument = { path: string; text?: string; truncated: boolean; scope?: string };
 
+export type AuthorRelationReference = ReturnType<import('../../data-services/authoring/authoring-project-index').AuthoringProjectIndex['references']>['incoming'][number];
+export interface AuthorRelationOpen {
+  readonly content: ContentId;
+  readonly owner: string;
+  readonly revision: number;
+  readonly path: string;
+  readonly packageRef: string;
+  readonly occurrenceId: string;
+  readonly fieldPath?: string;
+}
+export interface AuthorRelationRow {
+  readonly reference: AuthorRelationReference;
+  readonly label: string;
+  readonly peer?: AuthorRelationOpen;
+  readonly revision: number;
+}
+export interface AuthorRelationsView {
+  readonly status: 'ready' | 'historical' | 'unavailable' | 'ambiguous';
+  readonly coverage: string;
+  readonly incoming: readonly AuthorRelationRow[];
+  readonly outgoing: readonly AuthorRelationRow[];
+}
+
 export interface AuthorFileView {
   readonly generation: number;
   readonly declaration?: AuthorDeclarationView;
@@ -29,6 +52,8 @@ export interface AuthorFileView {
   };
   /** The current same-Mod project is a separate navigation target, never an input to historical projection. */
   readonly semanticReference?: { resolve(tables: readonly string[], id: string): AuthorSemanticReferenceResolution };
+  readonly relations?: () => AuthorRelationsView;
+  readonly relationTarget?: (encoded: string) => AuthorRelationOpen | undefined;
   /** A working callback cannot outlive its active document and source mode. */
   readonly canWrite: () => boolean;
 }

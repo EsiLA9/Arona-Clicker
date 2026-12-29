@@ -492,7 +492,7 @@ export function collectDefinitionReferences(
     if ((kind === 'spots' || kind === 'enhancements') && path.endsWith('.shopId') && isRecord(parent) && parent.kind === 'shop') {
       add(path, node, '目标商店', ['shops']);
     }
-    if (kind === 'spots' && path.startsWith('$.functionalities[') && path.endsWith('.mapId') && isRecord(parent) && parent.kind === 'mapEntry') {
+    if ((kind === 'spots' && path.startsWith('$.functionalities[') || kind === 'enhancements' && path.startsWith('$.addsFunctionalities[')) && path.endsWith('.mapId') && isRecord(parent) && parent.kind === 'mapEntry') {
       add(path, node, '设施出发路线', ['maps']);
     }
     if (kind === 'enhancements' && isRecord(parent) && parentPath === '$.attachment') {

@@ -5,6 +5,9 @@ import { requireContentPolicy } from '../../data-services/authoring/content-poli
 import { projectRecord } from '../../data-services/datapack/project-source';
 import type { UIContext } from '../runtime/context';
 import { renderConditionField } from '../components/shared/conditions/dialog';
+import { neoValue } from '../components/shared/neo-controls';
+import { switchTabs } from '../components/shared/switch-tabs';
+import { renderNeoAuthorRelations } from '../workspace/neo-author-relations';
 import type { AuthorFileVersionTarget,AuthorFileView } from '../workspace/author-file-versions';
 import { authorConflictControls } from '../workspace/author-save-conflicts';
 import { renderAuthorSemanticReference } from '../workspace/author-semantic-reference';
@@ -300,12 +303,50 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
     + (target && !readOnly ? workingDefinitionButton(ctx, packRecordId, worldTables[target.kind], target.id) : '');
 }
 
+// The world document remains the only writer. The inspector is a separate view of that same document.
+const worldInspectorTabs = [{id:'properties',label:'属性'},{id:'relations',label:'关系'}] as const;
+
+function worldNeoInspector(ctx:UIContext, session:WorldBrowserSession, copies:RuntimeWorkingCopyPort|undefined,
+  view:AuthorFileView|undefined,binding:string):WorkspaceColumnSpec {
+  const memory = session.state.inspector ??= {page:'properties'};
+  const page = memory.page;
+  const tabs = switchTabs(ctx,'right','world-inspector','世界实体',worldInspectorTabs,page,'wrap');
+  const target = session.state.provider.target;
+  const content = (selected:typeof page):string => {
+    if (selected==='relations') return renderNeoAuthorRelations(ctx,view);
+    const declaration = view?.declaration;
+    const historical = declaration && declaration.mode!=='current';
+    const value = historical ? projectRecord(declaration.value) : worldWorkingFields(session,copies)?.value;
+    const path = historical ? declaration.source?.path : worldWorkingFields(session,copies)?.path;
+    if (!target || !value || value.id!==target.id || declaration?.unavailable) {
+      return '<p role="status">'+ctx.escapeHtml(declaration?.unavailable?.message ?? '当前声明未能定位到作者文件。')+'</p>';
+    }
+    return '<div class="neo-fields">'+neoValue(ctx,'id','ID',target.id,'fixed')
+      +neoValue(ctx,'name','名称',typeof value.name==='string'?value.name:'','reference')
+      +neoValue(ctx,'source','作者文件',path??'','reference')+'</div>';
+  };
+  return createEditorWorkspaceColumn(ctx,{...worldColumns.review,title:'检查器',bindingKey:`world-neo-inspector:${binding}`,
+    hostId:'world-review',workspaceOwner:'world-editor',themeScope:'right.world-editor',visible:true,
+    content:`<section data-world-neo-inspector>${tabs.html}${worldInspectorTabs.map(({id}) =>
+      `<div data-world-inspector-page="${id}"${page===id?'':' hidden'}>${content(id)}</div>`).join('')}</section>`,
+    bind(root,signal){
+      const unbind = tabs.bind(root,selected=>{
+        if(signal.aborted||!root.isConnected)return;
+        memory.page=selected;
+        tabs.setActive(root,selected);
+        for(const panel of root.querySelectorAll<HTMLElement>('[data-world-inspector-page]')) panel.hidden=panel.dataset.worldInspectorPage!==selected;
+      });
+      return unbind;
+    }});
+}
+
 export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort,
   onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource, openCondition?: OpenWorldCondition,
   openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: (id: string, recordId: string, kind: WorldEntityRef['kind']) => void, openDeviceQuery?: OpenDeviceQuery, view?: AuthorFileView): WorkspaceColumnSpec[] {
   const detail = renderWorldSessionDetail(ctx, session, copies, authoringSource, view);
   const readOnly = view?.declaration !== undefined && view.declaration.mode !== 'current';
-  const binding = `${session.id}:${session.state.provider.recovery?.sourceKey ?? 'document'}:${view?.generation ?? 0}`;
+  const neo = editorLayout.state.neo && !session.state.provider.recovery;
+  const binding = `${session.id}:${session.state.provider.recovery?.sourceKey ?? 'document'}:${view?.generation ?? 0}:${neo?'neo':'classic'}`;
   return [
     createEditorWorkspaceColumn(ctx, { ...worldColumns.detail, bindingKey: `world-detail:${binding}`, hostId: 'world-detail',
       workspaceOwner: 'world-editor', themeScope: 'center.world-editor',
@@ -318,7 +359,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
         } : copies ? (root, signal) =>
         bindWorldEditor(ctx, session, copies, root, signal, () => renderWorldWorkingFields(ctx, session, copies,view?.semanticReference?(tables,id)=>renderAuthorSemanticReference(ctx,view,tables,id,true):undefined),
           view, onSaveError, openCondition, openList, openAction, onCreated, openDeviceQuery) : undefined }),
-    createEditorWorkspaceColumn(ctx, { ...worldColumns.review, bindingKey: `world-review:${binding}`, hostId: 'world-review',
+    neo ? worldNeoInspector(ctx,session,copies,view,binding) : createEditorWorkspaceColumn(ctx, { ...worldColumns.review, bindingKey: `world-review:${binding}`, hostId: 'world-review',
       workspaceOwner: 'world-editor', themeScope: 'right.world-editor', visible: editorLayout.state.mode === 'advanced', content: '' }),
   ];
 }

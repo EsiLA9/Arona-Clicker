@@ -563,7 +563,9 @@ export class EditorApplication {
       };
       const opened = duplicate ? this.browseInstances.createPrepared(() => ({ ok: true, value: seed }), true, prepare)
         : this.workbench.openContentTarget(seed, prepare, options.refreshOnReuse
-          ? (_current, requestedSeed) => ({ ok: true, value: requestedSeed }) : undefined);
+          ? (current, requestedSeed) => ({ ok: true, value: current.providerKey==='world' && requestedSeed.providerKey==='world'
+            ? {...requestedSeed,state:{...(requestedSeed.state as WorldBrowserSession['state']),inspector:(current.state as WorldBrowserSession['state']).inspector}}
+            : requestedSeed }) : undefined);
       if (!opened.ok) throw new Error(opened.message);
       if (options.advanced) editorLayout.setMode('advanced');
       if (replace && replace !== opened.value.id) this.browseInstances.close(replace);
@@ -575,7 +577,7 @@ export class EditorApplication {
     if (this.platform.packInteractionBlocked()) return;
     const version = this.workbench.authorFileView();
     if (version.historical || version.declaration && version.declaration.mode !== 'current') return;
-    if (this.platform.root.querySelector('[data-author-file-history]')) { this.editorView.refreshWorkbenchFileView(); return; }
+    if (editorLayout.state.neo || this.platform.root.querySelector('[data-author-file-history]')) { this.editorView.refreshWorkbenchFileView(); return; }
     const detail = this.platform.root.querySelector<HTMLElement>('[data-world-detail]');
     if (!detail) return;
     const source = session.state.provider.packRecordId

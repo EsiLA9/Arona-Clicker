@@ -2,6 +2,7 @@ import { contentIdKey } from '../../data-services/authoring/content-id';
 import type { AuthorContentSelection } from '../../data-services/authoring/author-content-session';
 import { AuthorDeclarationControls, authorChoiceTitle, contentModeLabel, type AuthorContentVersionPort } from './author-declaration-controls';
 import { resolveAuthorSemanticReference } from './author-semantic-reference';
+import { readAuthorRelations, resolveAuthorRelationOpen } from './neo-author-relations';
 import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 import { entityRoutes } from './entity-routes';
 import { authorVersionAction, authorVersionCommands, AuthorFileVersionSelection, hasAuthorFileVersionTarget, type AuthorFileVersionTarget, type AuthorFileView } from './author-file-versions';
@@ -546,7 +547,8 @@ export class EditorWorkbench {
   }
 
   private supportsNeo(instance: BrowseInstance<EditorBrowseInstanceState> | undefined): boolean {
-    return instance?.providerKey === 'pack-management' || (instance?.providerKey === 'story'
+    return instance?.providerKey === 'pack-management' || (instance?.providerKey === 'world'
+      && ['init','area','spot'].includes(instance.presentation.kind ?? '')) || (instance?.providerKey === 'story'
       && (instance.presentation.kind === 'story' || instance.presentation.kind === 'entry'))
       || Boolean(instance?.kind==='tool'&&'tool' in instance.state&&this.tool(instance.providerKey)?.supportsNeo?.(instance.state));
   }
@@ -582,6 +584,7 @@ export class EditorWorkbench {
     this.prepareProjection();
     const activation = this.activationGeneration;
     const layout = editorLayout.state.mode;
+    const neo = editorLayout.state.neo;
     const active = instance && instance === this.browseInstances.active && instance.id === this.fileVersionOwner;
     const binding = active && editorLayout.state.mode === 'advanced' ? this.declarationControls : undefined;
     const declaration = binding?.view();
@@ -594,12 +597,16 @@ export class EditorWorkbench {
       if (!hasReadIndex) { hasReadIndex = true; authorIndex = this.currentAuthorIndex?.(); }
       return resolveAuthorSemanticReference(authorIndex, referenceOwner, tables, id);
     } } || undefined;
-    return { generation, declaration, historical, semanticReference, canWrite: () => !historical
+    return { generation, declaration, historical, semanticReference,
+      relations: () => readAuthorRelations(this.currentAuthorIndex?.(), declaration, referenceOwner, !!historical),
+      relationTarget: encoded => resolveAuthorRelationOpen(this.currentAuthorIndex?.(), declaration, referenceOwner, !!historical, generation, encoded),
+      canWrite: () => !historical
       && (!binding || (declaration?.mode === 'current' && !declaration.blocked && this.declarationControls === binding
         && this.getContentSession?.() === binding.session && !binding.session.selection(binding.key) && !binding.session.restoration(binding.referenceOwner(), binding.key)))
       && Boolean(owner && instance) && this.current === owner
       && this.browseInstances.active?.id === instance?.id && this.browseInstances.active?.state === instance?.state
-      && this.activationGeneration === activation && this.fileViewGeneration === generation && editorLayout.state.mode === layout };
+      && this.activationGeneration === activation && this.fileViewGeneration === generation && editorLayout.state.mode === layout
+      && editorLayout.state.neo === neo };
   }
 
   private withAuthorFileView(ctx: UIContext, view: AuthorFileView, business: EditorWorkbenchBusinessProjection | undefined,
