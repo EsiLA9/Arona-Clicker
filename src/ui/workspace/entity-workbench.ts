@@ -1,4 +1,4 @@
-import { neoAreaMapColumn } from './neo-area-map';
+import { neoAreaMapColumns } from './neo-area-map';
 import { groupPaletteForDisplay } from '../../engine/theme-next/palette-document';
 import { renderAuthorSemanticReference } from './author-semantic-reference';
 import { contentIdForDeclaration } from '../../data-services/authoring/content-id';
@@ -347,7 +347,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         canDuplicate: false, status: '声明不可用',
       };
       if (editorLayout.state.neo && row.table === 'areaMaps') {
-        return {columns:[neoAreaMapColumn(ctx,ctrl,row,declaration,observe)],canDuplicate:true,status:row.source};
+        return {columns:neoAreaMapColumns(ctx,ctrl,row,fileView,observe),canDuplicate:true,status:row.source};
       }
       const available = () => !query.isPackInteractionBlocked?.() && !!resolveEntityDocument(ctrl, identity);
       const writable = () => !readOnly && (fileView?.canWrite() ?? true) && !query.isPackInteractionBlocked?.()

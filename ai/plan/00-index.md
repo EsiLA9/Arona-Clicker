@@ -8,7 +8,7 @@
 | --- | --- |
 | [[ai/plan/task-1074-neo-area-map-acceptance]] | 补全施工规格 |
 | [[ai/plan/task-1073-neo-area-map-selection]] | 补全施工规格 |
-| [[ai/plan/task-1072-neo-area-map-inspector]] | 补全施工规格 |
+| [[ai/plan/task-1072-neo-area-map-inspector]] | 验收地图概述与节点关系 |
 | [[ai/plan/task-1071-neo-area-map-workspace]] | 体验夏莱办公室区域图 |
 | [[ai/plan/task-1070-neo-area-map-projection]] | 验收作者版本投影 |
 | [[ai/plan/task-1069-neo-area-map-surface]] | 验收双端共享画布 |

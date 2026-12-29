@@ -1,6 +1,6 @@
 # Task 1072 · 复用 NEO Switch 展示地图概述与节点关系
 
-状态：待处理
+状态：待验收
 
 [[ai/initiatives/neo-area-map/README|NEO AreaMap 首期裁定]]
 
@@ -30,10 +30,14 @@ src/ui/components/shared/switch-tabs.ts 和 neo-controls.ts 已提供 switchTabs
 
 ## 7. 工作项
 
-- [ ] 完成概述与关系页
-- [ ] 接通引用与局部选择事件
-- [ ] 验证统计、导航与空态
+- [x] 完成概述与关系页
+- [x] 接通引用与局部选择事件
+- [x] 验证统计、导航与空态
 
 ## 8. 施工记录
 
-待施工。
+2026-12-29，基线 17244c07。双栏共享作者投影，右栏复用 Switch、只读字段、条件展示和浮动滚动条。节点名选中、详情展开、引用跳转独立处理。历史标签沿用版本内容，跳转沿用工作台目标解析。
+
+浏览器实测夏莱办公室 4 个节点、3 条声明边、4 个前往区域行为。验证选中主厅、展开关联、长列表滚动、打开 World · 夏莱主厅并通过上一位置返回。区域详情沿用现有 World 实例，NEO 暂无对应详情界面。跨图目标和异常数据用夹具验证，跨图引用未做浏览器往返。实例视图恢复留给 1073。
+
+`npm test -- neo-area-map neo-entry next-area-page-integration neo-controls pic-gallery other-pictures` 共 6 个文件 57 项通过。全仓 tsc 仍受工程测试缺失的历史基线影响。

@@ -29,13 +29,14 @@ export function resolveAuthorSemanticReference(index: (Pick<AuthoringProjectInde
 }
 
 export function renderAuthorSemanticReference(ctx: Pick<ViewFormatting, 'escapeHtml'>, view: AuthorFileView | undefined,
-  tables: readonly string[], id: string, label = false): string {
+  tables: readonly string[], id: string, label:boolean|string = false): string {
   if (!id) return '';
   const text = '<code>' + ctx.escapeHtml(id) + '</code>';
   const result = view?.semanticReference?.resolve(tables, id);
   if (!view || result?.kind !== 'one') return text + (result?.kind === 'ambiguous'
     ? ' <small>引用目标不唯一</small>' : ' <small>找不到引用目标</small>');
   const request = ctx.escapeHtml(JSON.stringify([view.generation, tables, id]));
-  const display = label && result.label && result.label!==id ? ctx.escapeHtml(result.label) : text;
+  const name = typeof label==='string' ? label : label && result.label;
+  const display = name && name!==id ? ctx.escapeHtml(name) : text;
   return `<button type="button" class="mini-action" data-author-semantic-reference="${request}" title="打开引用目标">${display}</button>`;
 }

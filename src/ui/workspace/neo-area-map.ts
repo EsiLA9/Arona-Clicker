@@ -6,21 +6,28 @@ import { authorMapLookup, projectAuthorMap } from './area-map-projection';
 import { areaMapHit, bindAreaMapCamera } from './area-map-camera';
 import { applyAreaMapCamera, reconcileAreaMapCanvas } from './area-map-dom';
 import { fitAreaMap } from './area-map-session';
-import type { AuthorDeclarationView } from './author-view-contracts';
+import type { AuthorFileView } from './author-view-contracts';
 import type { EntityRow } from './entity-document';
-import type { EntitySources } from './entity-sources';
+import { mapInspectorColumn } from './neo-area-map-inspector';
+import { entityRows } from './entity-document';
+import type { EntityWorkbenchActions } from './entity-sources';
 import { createEditorWorkspaceColumn } from './editor-workspace-frame';
 
 let sequence = 0;
 
-export function neoAreaMapColumn(ctx:UIContext,ctrl:EntitySources,row:EntityRow,
-  declaration:AuthorDeclarationView|undefined,observe:(signal:AbortSignal)=>void) {
+export function neoAreaMapColumns(ctx:UIContext,ctrl:EntityWorkbenchActions,row:EntityRow,
+  file:AuthorFileView|undefined,observe:(signal:AbortSignal)=>void) {
+  const declaration=file?.declaration;
   const mode = declaration?.mode ?? 'current';
   const map = row.value as unknown as AreaMapDef;
-  return createEditorWorkspaceColumn(ctx,{
+  let pending:ReturnType<typeof projectAuthorMap>|undefined;
+  const read=()=>pending??=projectAuthorMap(map,authorMapLookup(ctrl,row,declaration));
+  let select:((id:string|null)=>void)|undefined;
+  const bindingKey=JSON.stringify(['neo-area-map',row.record,row.key,mode,row.revision,declaration?.source?.revision]);
+  const center=createEditorWorkspaceColumn(ctx,{
     slot:'center',key:'entity-center',hostId:'entity-center',workspaceOwner:'editor-workbench',
     themeScope:'center.editor',className:'neo-area-map neo-controls',scroll:'none',
-    bindingKey:JSON.stringify(['neo-area-map',row.record,row.key,mode,row.revision,declaration?.source?.revision]),
+    bindingKey,
     title:'区域导航图 · '+row.label,
     titleActions:'<small>'+ctx.escapeHtml(declaration?.source?.label??'只读预览')+'</small>',
     content:'<div data-neo-map><p role="status">正在加载地图…</p></div>',
@@ -33,7 +40,7 @@ export function neoAreaMapColumn(ctx:UIContext,ctrl:EntitySources,row:EntityRow,
       const active = ()=>!disposed && !signal.aborted && root.contains(host);
       const load = async()=>{
         const [projection] = await Promise.all([
-          projectAuthorMap(map,authorMapLookup(ctrl,row,declaration)),
+          read(),
           loadSurfaceStyles('area-map'),
         ]);
         if (!active()) return;
@@ -55,11 +62,17 @@ export function neoAreaMapColumn(ctx:UIContext,ctrl:EntitySources,row:EntityRow,
         if (issues.length) svg.setAttribute('aria-description',issues.join('；'));
         let suppressUntil = 0;
         release = bindAreaMapCamera(svg,controls,()=>{suppressUntil=Date.now()+150;});
+        select=id=>{
+          if(!active())return;
+          state.selectedNodeId=id;
+          for(const node of svg.querySelectorAll<SVGElement>('[data-area-map-node]')){
+            const pressed=String(node.dataset.areaMapNode===id);
+            if(node.getAttribute('aria-pressed')!==pressed)node.setAttribute('aria-pressed',pressed);
+          }
+        };
         svg.addEventListener('click',event=>{
           if (Date.now()<suppressUntil || !active()) return;
-          const hit = areaMapHit(event.target,svg);
-          svg.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed','false');
-          hit?.setAttribute('aria-pressed','true');
+          select?.(areaMapHit(event.target,svg)?.dataset.areaMapNode??null);
         },{signal});
       };
       void load().catch(()=>{if(active()) host.textContent='无法读取当前版本的地图声明。';});
@@ -72,4 +85,11 @@ export function neoAreaMapColumn(ctx:UIContext,ctrl:EntitySources,row:EntityRow,
       };
     },
   });
+  const right=mapInspectorColumn(ctx,bindingKey,file,read,id=>select?.(id),target=>{
+    const matches=entityRows(ctrl,[target.table]).filter(item=>item.key===target.id);
+    if(matches.length!==1)return ctrl.files.toast('来源缺失或有歧义。','error');
+    const item=matches[0];
+    ctrl.files.openDeclaration(item.record,item.table,item.key,item.path,true);
+  });
+  return [center,right];
 }
