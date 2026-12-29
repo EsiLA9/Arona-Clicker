@@ -20,6 +20,10 @@ src/ui/navigation/selector-graph-transition.ts 的 SelectorGraphTransition、clo
 
 用 AreaMap 场景锚点、图层、曲线与镜头取代旧查询和重复运算。保留 GRAPH_NAVIGATION_TIMING 与颜色快照。隔离副本 ID、焦点和事件，完成、取消、撤权及销毁均清理。旧图快照剔除嵌套缩影。删掉旧 renderCanvas、节点、网格、监听及无消费者样式。
 
+### 中断与回退
+
+过渡开始和提交之间分别注入最后来源撤销、目标包替换及页面销毁。提交失败不压入历史，清理临时图层、监听、焦点和副本 ID。返回时按最新定义恢复合法位置，失效历史不得恢复旧授权。
+
 ## 5. 依赖与边界
 
 依赖 1080。Selector 保有导航提交和业务复核。保留旧回望偏移与缩放语义，不能直接反用为新入口参数。无预览的普通 openMap 维持原行为。
@@ -33,6 +37,8 @@ src/ui/navigation/selector-graph-transition.ts 的 SelectorGraphTransition、clo
 - [ ] 改接进退锚点
 - [ ] 验证双向独立及中断
 - [ ] 清退旧实现
+- [ ] 清退 SelectorGraphDefinition、SelectorGraphNodeDef、SELECTOR_GRAPH_DEFINITIONS、GRAPH_PORTALS、静态槽位和高度表及其回退读取。保留业务视图和扩展补位，检查生产代码无第二份声明来源。
+- [ ] 记录成功、取消、重复点击各自的提交次数和历史深度，核实原 SVG、主题及输入恢复，无残留交互副本。
 
 附注　按实际主体坐标计算过渡，允许布局变更。
 

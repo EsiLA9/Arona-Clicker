@@ -6,7 +6,7 @@
 
 | 对象 | 归属与行为 |
 | --- | --- |
-| 画布 | 统一二维位置、镜头和命中。旧星图子图的斜向坐标只在输入适配处换算。普通地图无斜面模式。 |
+| 画布 | 统一二维位置、镜头和命中。旧图坐标仅迁入数据包时换算，运行直接读二维落点。普通地图无斜面模式。 |
 | 背景 | 可选固定或随动底图、正交或菱形网格。页面主题仍由 NEXT 管理。切换网格不会移动节点。 |
 | 节点 | position 是固定地面落点。appearance.elevation 为有符号画布距离，默认 0。主体纵坐标等于落点纵坐标减高程。旧星图每级 38 单位。 |
 | 装饰 | 脚印留在地面，立柱连接主体。阴影偏移只调整阴影。图标、环、标签、角标、命中跟随主体。地面边与主体边分别取锚点。 |
@@ -20,18 +20,26 @@
 3. **映射**　把目标落点对齐入口主体加偏移，其他可见节点围绕该点等比缩小。只画简化节点和内部边，不递归、不命中、不取得焦点、不执行解锁或跳转。委托原入口完成操作并重新校验授权。目标不可见或最后一个来源失效即移除对应缩影。
 4. **方向**　新增星座在当前图预览目标子图。原有 graphPortal 在进入子图后按历史展示来源图，作为独立兼容行为。两者共享简化绘制，不共享开关、偏移或授权。无需 Group、独立星座实体、父图字段或新 Affector 类型。
 
-真实样例取全能基建，目标 base:graph:foundation，落点 init:base:init:millennium。普通 AreaMap 包开放静态背景和节点装饰，星座参数先落在实际持有图能力的入口表现配置。NEO 继续只读，不借用玩家授权执行行为。
+真实样例取全能基建，目标 base:graph:foundation，落点 init:base:init:millennium。普通 AreaMap 包开放静态背景和节点装饰，星座参数声明在统一节点的 appearance 中，运行按入口有效授权展示。NEO 继续只读，不借用玩家授权执行行为。
+
+## 数据统一裁定
+
+沿用 areaMaps 及 AreaMapDef、AreaMapNodeDef、AreaMapEdgeDef。地图 type 取 area 或 atlas，缺省兼容 area。共用一份声明、注册表、引用索引、NEO 文档与画布。地图类型限制业务操作，装饰可混排。Gameplay-B 的 maps 仍归 FieldTripMapDef。节点按地图 ID 与局部节点 ID 定位，关联实体与节点身份分开。
+
+静态根图和子图随包分发。Selector 从同一注册表派生可见性、五态、授权、购买与历史。允许只读视图，不允许另存可编辑的星图定义。扩展包新增可见实体无显式位置时沿用动态补位能力。旧布局可调整，保留身份、目标与行为。
 
 ## 施工顺序
 
-- [[ai/plan/task-1075-area-map-atlas-baseline|1075 核对星图基线与入口授权链]]　先核对首期实交
-- [[ai/plan/task-1076-area-map-atlas-camera|1076 统一二维画布、镜头与节点落点]]　依赖 1075
-- [[ai/plan/task-1077-area-map-atlas-background|1077 绘制独立背景与入口节点的目标星座]]　依赖 1076
-- [[ai/plan/task-1078-area-map-atlas-nodes|1078 扩展节点高程、装饰与分层连线]]　依赖 1076，与 1077 对齐
-- [[ai/plan/task-1079-area-map-atlas-authoring|1079 贯通地图装饰与入口星座参数]]　依赖 1077、1078
-- [[ai/plan/task-1080-area-map-atlas-selector|1080 按有效 Affector 映射目标星座并接入真实星图]]　依赖 1077、1078，与 1079 合入样例
-- [[ai/plan/task-1081-area-map-atlas-transition|1081 衔接目标星座、旧回望与跨图演出]]　依赖 1080
-- [[ai/plan/task-1082-area-map-atlas-acceptance|1082 验收三端合流、固定落点与星座授权]]　依赖 1079、1081
+截至 d52e5486，普通图高程、网格、缩影原语和 NEO 已有检查点。复跑 8 文件 75 项及 check:schema 通过，仅覆盖现有能力。1074 独立验收仍待处理。1075–1079 的模型阻塞解除，保留已勾项目与历史记录，只补余项。依赖以下表为准。
+
+| 阶段 | 任务 | 交付 |
+| --- | --- | --- |
+| 基线 | [[ai/plan/task-1075-area-map-atlas-baseline\|1075]] | 补齐实际星图与扩展实体清单 |
+| 契约与内容 | [[ai/plan/task-1083-atlas-map-contract\|1083]] → [[ai/plan/task-1084-atlas-map-content\|1084]] | 统一声明、Base 根图与子图，校验和内容同步落地 |
+| 画布余项 | [[ai/plan/task-1076-area-map-atlas-camera\|1076]] → [[ai/plan/task-1077-area-map-atlas-background\|1077]]、[[ai/plan/task-1078-area-map-atlas-nodes\|1078]] | 基线后可与数据迁移并行，沿用已有原语 |
+| 作者与服务 | [[ai/plan/task-1079-area-map-atlas-authoring\|1079]] → [[ai/plan/task-1085-atlas-map-neo\|1085]] | 数据和画布就绪后贯通入口配置、NEO 和类型隔离 |
+| 真实切换 | [[ai/plan/task-1080-area-map-atlas-selector\|1080]] → [[ai/plan/task-1081-area-map-atlas-transition\|1081]] | 消费统一注册表，移除旧声明和绘图 |
+| 联合验收 | [[ai/plan/task-1082-area-map-atlas-acceptance\|1082]] | 从包内修改追踪至真实三端，检查旧路径退出 |
 
 ## 共用边界
 

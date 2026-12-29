@@ -1,6 +1,6 @@
 # Task 1076 · 统一二维画布、镜头与节点落点
 
-状态：暂缓
+状态：待处理
 
 [[ai/initiatives/area-map-atlas/README|AreaMap 渲染增强与世界星图合流]]
 
@@ -14,11 +14,15 @@ src/ui/workspace/area-map-camera.ts、area-map-session.ts 与 src/ui/navigation/
 
 ## 3. 目标设计
 
-公共输入为二维地面落点。普通地图 position 原样使用。旧星图根图直接取已有地面位置，子图在 Selector 适配处按现有 projectPlane 换算一次。装饰计算主体后再应用镜头。菱形网格的逆算仅用于背景。
+公共输入为二维地面落点。普通地图 position 原样使用。旧布局只在 1084 迁移时换算，根图与子图直接读统一 position。装饰计算主体后再应用镜头。菱形网格的逆算仅用于背景。
 
 ## 4. 施工与迁移
 
 合并 viewBox、CTM、坐标往返、适配、定位、指针捕获与销毁。分离镜头策略和绘制。适配视野考虑主体与落点范围，右栏定位以主体为准。先接 AreaMap 和 NEO，1080 完成星图监听改接。
+
+### 分步接入
+
+先复用 `area-map-geometry.ts` 的 viewportPoint、zoomAt、mapBody 和 nodeVisualScale。以夹具验证两种 viewBox、留白与不可逆 CTM。1084 落包后复核坐标，1080 再切换真实 Selector 监听，避免为等待真实切换阻塞 1077、1078。
 
 ## 5. 依赖与边界
 
@@ -33,6 +37,8 @@ src/ui/workspace/area-map-camera.ts、area-map-session.ts 与 src/ui/navigation/
 - [ ] 统一镜头与输入生命周期
 - [ ] 隔离旧布局换算
 - [ ] 验证混排与镜头边界
+- [ ] 根据 1084 数据验证两类地图直接读取相同 position，共享画布不依赖旧投影或槽位表。真实 Selector 在 1080 切换。
+- [ ] 验证跨图切换、指针取消、销毁重挂后无残留捕获或双倍缩放。适配计入主体与地面，排除目标缩影。
 
 附注　旧槽位和投影仅作输入参考，不要求逐点复刻。
 
@@ -40,4 +46,4 @@ src/ui/workspace/area-map-camera.ts、area-map-session.ts 与 src/ui/navigation/
 
 已共用 CTM 与等比留白换算、锚点缩放、主体落点和视觉倍率，NEO 右栏按主体定位。普通图取景包含地面及主体。Selector 仍保留自己的监听和取景。
 
-本阶段停在千禧年可见检查点。等待统一 Map 与节点模型的 Task 修订，暂不推进星图接线。
+历史检查点因等待模型裁定暂停。现已登记 1083–1085，恢复待处理，沿用以上成果。

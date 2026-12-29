@@ -6,14 +6,17 @@
 
 | Task | 下一步 |
 | --- | --- |
-| [[ai/plan/task-1082-area-map-atlas-acceptance]] | 验收三端合流、固定落点与星座授权 |
-| [[ai/plan/task-1081-area-map-atlas-transition]] | 衔接目标星座、旧回望与跨图演出 |
-| [[ai/plan/task-1080-area-map-atlas-selector]] | 按有效 Affector 映射目标星座并接入真实星图 |
-| [[ai/plan/task-1079-area-map-atlas-authoring]] | 贯通地图装饰与入口星座参数 |
-| [[ai/plan/task-1078-area-map-atlas-nodes]] | 扩展节点高程、装饰与分层连线 |
-| [[ai/plan/task-1077-area-map-atlas-background]] | 绘制独立背景与入口节点的目标星座 |
-| [[ai/plan/task-1076-area-map-atlas-camera]] | 统一二维画布、镜头与节点落点 |
-| [[ai/plan/task-1075-area-map-atlas-baseline]] | 核对星图基线与入口授权链 |
+| [[ai/plan/task-1085-atlas-map-neo]] | 1079 后验收 NEO 双类型目录与运行隔离 |
+| [[ai/plan/task-1084-atlas-map-content]] | 迁移 Base 根图、子图并验证动态补位 |
+| [[ai/plan/task-1083-atlas-map-contract]] | 1075 后落实统一契约与类型保护，和 1084 同批交付 |
+| [[ai/plan/task-1082-area-map-atlas-acceptance]] | 核对包内修改到三端的实际结果 |
+| [[ai/plan/task-1081-area-map-atlas-transition]] | 验证跨图中断与清退旧路径 |
+| [[ai/plan/task-1080-area-map-atlas-selector]] | 切换真实 Selector 并复核授权 |
+| [[ai/plan/task-1079-area-map-atlas-authoring]] | 验证统一外观配置、诊断及往返 |
+| [[ai/plan/task-1078-area-map-atlas-nodes]] | 补星图状态部件与局部刷新 |
+| [[ai/plan/task-1077-area-map-atlas-background]] | 补循环、双入口和失效清理 |
+| [[ai/plan/task-1076-area-map-atlas-camera]] | 补镜头生命周期与两种视口边界 |
+| [[ai/plan/task-1075-area-map-atlas-baseline]] | 先补真实五态、授权进退与扩展实体迁移对照表 |
 | [[ai/plan/task-1074-neo-area-map-acceptance]] | 补全施工规格 |
 | [[ai/plan/task-1073-neo-area-map-selection]] | 验收双向定位与实例恢复 |
 | [[ai/plan/task-1072-neo-area-map-inspector]] | 验收地图概述与节点关系 |
