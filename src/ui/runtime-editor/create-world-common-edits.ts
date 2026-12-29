@@ -1,4 +1,5 @@
-import { visualReferenceTable } from '../workspace/entity-document';
+import { validateNeoSpotAreaField } from './neo-world-spot';
+import {visualReferenceTable} from '../workspace/entity-document';
 import { isPicRef } from '../../data-services/contracts/pic';
 import { parseEntityId } from '../../engine/core/entity-id';
 import { isNumericAuthoringKind,requireContentPolicy } from '../../data-services/authoring/content-policy';
@@ -209,7 +210,10 @@ export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, 
       const { copy, table, path, pointer, value } = current;
       if(freshAuthorView&&table==='inits'&&name==='startStoryId'&&field.value&&freshAuthorView().semanticReference?.resolve(['stories','activeStories'],field.value).kind!=='one')
         throw Error('此起始剧情没有唯一作者声明，请重新选择。');
-      if(table==='areas'&&freshIndex&&(name==='initId'||name==='navigationMapId')){
+      if(table==='spots'&&freshIndex&&name==='areaId'){
+        const issue=validateNeoSpotAreaField(freshIndex(),copy.recordId,value,field.value,copy.revision);
+        if(issue)throw Error(issue);
+      }else if(table==='areas'&&freshIndex&&(name==='initId'||name==='navigationMapId')){
         const issue=validateNeoAreaField(freshIndex(),copy.recordId,value,name,field.value,copy.revision);
         if(issue)throw Error(issue);
       }else if (table === 'areas' && name === 'initId' && field.value !== value.initId) {
@@ -225,7 +229,7 @@ export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, 
         }
       }
       if (visual && field.value) {
-        if (visual === 'pics' ? !isPicRef(field.value) : parseEntityId(field.value)?.type !== 'theme') throw new Error('无效的资源引用');
+        if (visual === 'pics' ? !isPicRef(field.value) : visual==='themes'&&parseEntityId(field.value)?.type !== 'theme') throw new Error('无效的资源引用');
         if (visual === 'themes' && value.theme !== undefined) throw new Error('请先移除源文件的内联主题，再选择共享主题。');
         const index=ctx.authoringProjectIndex;
         if(freshAuthorView?freshAuthorView().semanticReference?.resolve([visual],field.value).kind!=='one':index&&index.resolveReference(copy.recordId,[visual],field.value).kind!=='unique')throw new Error('当前包或依赖中无法唯一定位资源：'+field.value);

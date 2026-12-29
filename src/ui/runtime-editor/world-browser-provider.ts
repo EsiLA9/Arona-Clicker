@@ -19,7 +19,7 @@ export interface WorldProviderState {
 }
 export interface WorldBrowseInstanceState {
   provider: WorldProviderState;
-  inspector?: { page:'properties'|'relations' };
+  inspector?: { page:'properties'|'relations';function?:{index:number;id:string} };
 }
 export type WorldBrowseInstance = BrowseInstance<WorldBrowseInstanceState>;
 export interface WorldSummary {

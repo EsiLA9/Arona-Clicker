@@ -86,7 +86,8 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
   const access: WorldEditAccess = {copies, signal, workingFields, editWorkingDefinitions, report};
   const {editTags, editDefaults, editEnterCondition, editWorkingList, editReveal, editField: editCommonField} =
     createWorldCommonEdits(ctx, access, () => session.state.provider.target?.kind, openCondition, openList,neoDefaults?.view,neoDefaults?.index);
-  const {editSpotCollection, editSpotPayment} = createWorldSpotEdits(ctx, access, openCondition);
+  const {editSpotCollection, editSpotPayment} = createWorldSpotEdits(ctx, access, openCondition,neoDefaults?.index,
+    neoDefaults?selection=>{(session.state.inspector??={page:'properties'}).function=selection;}:undefined);
   const {editAreaEdge, editAreaInformation} = createWorldAreaEdits(ctx, root, access, openCondition, openAction,neoDefaults?.index);
   const {editDefinition} = createWorldDefinitionEdits(ctx, access, available,
     next => acceptedWorldViewEdits.set(session.state, next), openAction, openDeviceQuery, onCreated, onSaveError);
@@ -139,6 +140,7 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
     if(!owned(event))return;
     const select = event.target;
     if (select instanceof HTMLSelectElement && select.matches('[data-spot-function-field], [data-spot-pool-add]')) editSpotCollection(select);
+    if(select instanceof HTMLInputElement&&select.dataset.spotFunctionField==='id')editSpotCollection(select);
     if (select instanceof HTMLSelectElement && select.hasAttribute('data-ias-add-default')) editDefaults({ add: select.value });
     if (select instanceof HTMLSelectElement && select.hasAttribute('data-world-reveal-target')) editReveal(select);
     if (select instanceof HTMLSelectElement && select.hasAttribute('data-area-reveal-mode')
@@ -149,7 +151,7 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
     const field = event.target;
     if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)) return;
     if (field instanceof HTMLInputElement && field.hasAttribute('data-spot-function-field') && event.type === 'input') {
-      editSpotCollection(field);
+      if(field.dataset.spotFunctionField!=='id')editSpotCollection(field);
       return;
     }
     if (field instanceof HTMLInputElement && field.hasAttribute('data-spot-field') && event.type === 'input') {

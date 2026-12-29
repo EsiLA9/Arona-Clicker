@@ -1,7 +1,10 @@
 import { isClickYieldAmount } from '../../data-services/contracts/click-yield';
+import { functionalityIdIssue } from '../../engine/contracts/functionality-identity';
 import { valueExpressionWithinLimit } from './dsl-editors';
 import { isWorldCondition } from '../../data-services/registry/world-reveal-validation';
 import type { UIContext } from '../runtime/context';
+import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
+import { neoAction } from '../components/shared/neo-controls';
 import { isWorkingReferenceNamespace, storyReferenceOptions } from '../story-editor/property-options';
 import { renderConditionField } from '../components/shared/conditions/dialog';
 import { valueAt } from '../story-editor/structured-value';
@@ -11,10 +14,19 @@ import {spotFunctionalityKinds} from '../../data-services/contracts/world';
 const functionKinds=spotFunctionalityKinds.map(kind=>[kind,functionLabels[kind]] as const);
 type FunctionKind = typeof functionKinds[number][0];
 type SpotReference = 'resource' | 'shops' | 'maps' | 'gachaPools';
+export type SpotAuthorScope={index?:AuthoringProjectIndex;owner:string};
+export type SpotFunctionSelection={index:number;id:string};
 
 export function spotFunctionKind(value: unknown): value is FunctionKind { return functionKinds.some(([key]) => value === key); }
 
-export function spotReferenceOptions(ctx: UIContext, table: SpotReference) {
+export function spotReferenceOptions(ctx: UIContext, table: SpotReference,scope?:SpotAuthorScope) {
+  if(scope){
+    const index=scope.index;if(!index)return [];
+    const kind=table==='resource'?'resourceDefinitions':table;
+    const keys=new Set(index.candidates(kind).map(row=>row.declaration.key).filter((key):key is string=>!!key));
+    return [...keys].flatMap(id=>{const result=index.resolveReference(scope.owner,[kind],id);
+      return result.kind==='unique'?[{value:id,label:result.row.declaration.name||id,disabled:false}]:[];});
+  }
   if (table === 'resource') return storyReferenceOptions(ctx, 'resource');
   const options = new Map<string, { value: string; label: string; disabled?: boolean }>();
   for (const row of ctx.game.registry[table].values()) {
@@ -40,19 +52,18 @@ export function switchedSpotFunction(row: Record<string, unknown>, kind: Functio
 
 const fieldReferences: Readonly<Record<string, SpotReference>> = { resource: 'resource', shopId: 'shops', mapId: 'maps' };
 
-export function spotFunctionIssue(ctx: UIContext, value: unknown): string | undefined {
+export function spotFunctionIssue(ctx: UIContext, value: unknown,scope?:SpotAuthorScope): string | undefined {
   if (value === undefined) return;
   if (!Array.isArray(value)) return '功能必须是数组。';
-  const ids = new Set<string>();
+  const identityIssue=functionalityIdIssue(value as {id:string}[]);
+  if(identityIssue)return `functionalities[${identityIssue.index}].id：功能 ID 必须有效且唯一。`;
   for (const [index, row] of value.entries()) {
     const prefix = `functionalities[${index}]`;
-    const id = valueAt(row, ['id']), kind = valueAt(row, ['kind']);
-    if (typeof id !== 'string' || !id.trim() || ids.has(id)) return `${prefix}.id：功能 ID 必须有效且唯一。`;
-    ids.add(id);
+    const kind = valueAt(row, ['kind']);
     if (!spotFunctionKind(kind)) return `${prefix}.kind：功能类型无效。`;
     const required = kind === 'flow' || kind === 'linearYield' || kind === 'clickYield' ? 'resource'
       : kind === 'shop' ? 'shopId' : kind === 'mapEntry' ? 'mapId' : undefined;
-    if (required && !spotReferenceOptions(ctx, fieldReferences[required]).some(option => option.value === valueAt(row, [required]) && !option.disabled)) {
+    if (required && !spotReferenceOptions(ctx, fieldReferences[required],scope).some(option => option.value === valueAt(row, [required]) && !option.disabled)) {
       return `${prefix}.${required}：请选择可用引用。`;
     }
     const numeric = (key: string, integer = false) => {
@@ -73,12 +84,42 @@ export function spotFunctionIssue(ctx: UIContext, value: unknown): string | unde
 }
 
 export function renderWorkingSpotFunctions(ctx: UIContext, functions: unknown, pools: unknown, pending: boolean,
-  historicalReference?: (tables: readonly string[], id: string) => string, navigation?: (tables:readonly string[],id:string)=>string, neo=false): string {
+  historicalReference?: (tables: readonly string[], id: string) => string, navigation?: (tables:readonly string[],id:string)=>string, neo=false,scope?:SpotAuthorScope): string {
+  if(!neo)return renderSpotFunctionContent(ctx,functions,pools,pending,historicalReference,navigation);
+  const rows=Array.isArray(functions)?functions:[];
+  return '<section data-neo-spot-functions data-editor-key="spot-functions"><h3>设施原生功能</h3>'
+    +(pending?'<p role="status">功能有待修正的原文。</p>':'')
+    +neoWorldFunctionRows(ctx,functions,'设施原生',index=>{
+      const id=valueAt(rows[index],['id']);
+      if(typeof id!=='string'||!id||rows.filter(row=>valueAt(row,['id'])===id).length!==1)return;
+      return 'data-spot-function-open="'+index+'" data-spot-function-id="'+ctx.escapeHtml(id)+'"';
+    })
+    +(!historicalReference?neoAction(ctx,'添加功能','data-spot-function-command="add"'):'')+'</section>';
+}
+
+export function renderWorkingSpotFunctionDetail(ctx:UIContext,functions:unknown,selected:SpotFunctionSelection,pending:boolean,
+  historicalReference?:(tables:readonly string[],id:string)=>string,navigation?:(tables:readonly string[],id:string)=>string,scope?:SpotAuthorScope):string{
+  const rows=Array.isArray(functions)?functions:[];
+  const eligible=Number.isInteger(selected.index)&&valueAt(rows[selected.index],['id'])===selected.id
+    &&rows.filter(row=>valueAt(row,['id'])===selected.id).length===1;
+  return '<section data-neo-spot-functions>'+neoAction(ctx,'返回设施属性','data-spot-function-back')+
+    (eligible?renderSpotFunctionContent(ctx,functions,undefined,pending,historicalReference,navigation,scope,selected)
+      :'<p role="status">原功能已变化，返回并重新选择。</p>')+'</section>';
+}
+
+export function renderWorkingSpotPools(ctx:UIContext,pools:unknown,
+  historicalReference?:(tables:readonly string[],id:string)=>string,navigation?:(tables:readonly string[],id:string)=>string,scope?:SpotAuthorScope):string{
+  return renderSpotFunctionContent(ctx,undefined,pools,false,historicalReference,navigation,scope,undefined,true);
+}
+
+function renderSpotFunctionContent(ctx: UIContext, functions: unknown, pools: unknown, pending: boolean,
+  historicalReference?: (tables: readonly string[], id: string) => string, navigation?: (tables:readonly string[],id:string)=>string,
+  scope?:SpotAuthorScope,selection?:SpotFunctionSelection,poolsOnly=false):string {
   const e = ctx.escapeHtml;
   const rows = Array.isArray(functions) ? functions : [];
   const poolIds = Array.isArray(pools) ? pools : [];
-  const poolChoices = historicalReference ? [] : spotReferenceOptions(ctx, 'gachaPools');
-  const issue = historicalReference ? undefined : spotFunctionIssue(ctx, functions);
+  const poolChoices = historicalReference ? [] : spotReferenceOptions(ctx, 'gachaPools',scope);
+  const issue = historicalReference ? undefined : spotFunctionIssue(ctx, functions,scope);
   const options = (values: readonly { value: string; label: string; disabled?: boolean }[], current: unknown) =>
     `<option value="">请选择</option>
       ${current && !values.some(item => item.value === current) ? `<option value="${e(String(current))}" selected disabled>${e(String(current))}（引用不存在）</option>` : ''}
@@ -88,20 +129,22 @@ export function renderWorkingSpotFunctions(ctx: UIContext, functions: unknown, p
   const reference = (label: string, key: string, row: unknown) => {
     const value = valueAt(row, [key]);
     const table = fieldReferences[key] === 'resource' ? 'resourceDefinitions' : fieldReferences[key];
-    if (!historicalReference) return `<label>${label}<select data-spot-function-field="${key}">${options(spotReferenceOptions(ctx, fieldReferences[key]), value)}</select></label>${navigation && typeof value==='string' && value?navigation([table],value):''}`;
+    if (!historicalReference) return `<label>${label}<select data-spot-function-field="${key}">${options(spotReferenceOptions(ctx, fieldReferences[key],scope), value)}</select></label>${navigation && typeof value==='string' && value?navigation([table],value):''}`;
     return `<div>${label} ${typeof value === 'string' && value ? historicalReference([table], value) : ''}</div>`;
   };
   const order = (scope: 'function' | 'pool', index: number, size: number) => historicalReference ? '' : `<div class="editor-author-actions">
       <button type="button" class="mini-action" data-spot-${scope}-command="up"${index ? '' : ' disabled'}>上移</button>
       <button type="button" class="mini-action" data-spot-${scope}-command="down"${index + 1 < size ? '' : ' disabled'}>下移</button>
       <button type="button" class="mini-action" data-spot-${scope}-command="remove">移除</button></div>`;
-  return `<section data-editor-key="spot-functions">
+  return `<section data-editor-key="spot-functions"${scope||selection||poolsOnly?' data-neo-spot-functions':''}>
     ${pending || issue ? `<p role="status" data-spot-function-issue>${e(issue ?? '功能有待修正的原文。')}</p>` : ''}
-    <fieldset><legend>设施功能</legend>
+    ${poolsOnly?'':`<fieldset><legend>设施功能</legend>
       ${rows.map((row, index) => {
+        if(selection&&selection.index!==index)return '';
         const id = valueAt(row, ['id']), kind = valueAt(row, ['kind']);
-        return `<fieldset data-spot-function-row="${index}" data-editor-key="spot-function:${e(String(id))}:${index}"><legend>${e(String(id ?? '新功能'))}</legend>
-          ${neo ? neoWorldFunctionRows(ctx,[row],'设施原生') : ''}
+        return `<fieldset data-spot-function-row="${index}" data-spot-function-id="${e(String(id??''))}" data-editor-key="spot-function:${e(String(id))}:${index}"><legend>${e(String(id ?? '新功能'))}</legend>
+          ${selection?input('局部 ID','id',id):''}
+          ${selection&&valueAt(row,['productionLane'])!==undefined?'<p>产出归属：'+e(String(valueAt(row,['productionLane'])))+'（保留原声明）</p>':''}
           <label>类型<select data-spot-function-field="kind"${historicalReference ? ' disabled' : ''}>${options(functionKinds.map(([value, label]) => ({ value, label })), kind)}</select></label>
           <label>持有要求<select data-spot-function-field="requiresOwned"${historicalReference ? ' disabled' : ''}><option value="">默认</option>
             <option value="true"${valueAt(row, ['requiresOwned']) === true ? ' selected' : ''}>需要持有</option>
@@ -116,10 +159,10 @@ export function renderWorkingSpotFunctions(ctx: UIContext, functions: unknown, p
           ${renderConditionField(ctx, `spotFunction:${index}`, '功能条件', valueAt(row, ['condition']), { purpose:'spot.function', optional: true, readOnly: Boolean(historicalReference) })}
           ${order('function', index, rows.length)}</fieldset>`;
       }).join('')}
-      ${historicalReference ? '' : '<button type="button" class="mini-action" data-spot-function-command="add">添加功能</button>'}
-    </fieldset>
-    <fieldset><legend>关联卡池</legend>
+      ${historicalReference||selection ? '' : '<button type="button" class="mini-action" data-spot-function-command="add">添加功能</button>'}
+    </fieldset>`}
+    ${selection?'':`<fieldset><legend>关联卡池</legend>
       ${poolIds.map((id, index) => `<div data-spot-pool-index="${index}" data-spot-pool-id="${e(String(id))}">${(historicalReference??navigation) ? (historicalReference??navigation)!(['gachaPools'], String(id)) : e(poolChoices.find(item => item.value === id)?.label ?? `${id}（引用不存在）`)}${order('pool', index, poolIds.length)}</div>`).join('')}
       ${historicalReference ? '' : `<label>添加卡池<select data-spot-pool-add>${options(poolChoices.filter(item => !poolIds.includes(item.value)), undefined)}</select></label>`}
-    </fieldset></section>`;
+    </fieldset>`}</section>`;
 }

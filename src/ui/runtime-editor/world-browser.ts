@@ -30,9 +30,10 @@ import { renderWorkingListButton } from '../workspace/working-list-controls';
 import type { WorkspaceColumnSpec } from '../workspace/workspace-frame-contracts';
 import { renderTagList } from './collections';
 import { runtimeEditorFieldViews, type RuntimeEditorFieldView } from './form';
-import { visualReferenceTable } from '../workspace/entity-document';
+import {neoSpotAreaChoices} from './neo-world-spot';
+import {visualReferenceTable} from '../workspace/entity-document';
 import { renderAreaInformation,renderAreaReference,renderAreaTopology } from './working-area';
-import { renderWorkingSpotFunctions } from './working-spot-functions';
+import { renderWorkingSpotFunctions,renderWorkingSpotFunctionDetail,renderWorkingSpotPools } from './working-spot-functions';
 import { renderWorkingSpotPayments } from './working-spot-payments';
 import { renderInitStartStory,renderWorkingRevealList } from './working-world-reveal';
 import type { WorldAuthoringSource } from './world-authoring-source';
@@ -163,7 +164,7 @@ export function worldFileVersionTarget(ctx: UIContext, session: WorldBrowserSess
 
 
 type WorldFieldSection='all'|'center'|'properties';
-const splitWorldPage=(session:WorldBrowserSession)=>editorLayout.state.neo&&!session.state.provider.recovery&&(session.state.provider.target?.kind==='init'||session.state.provider.target?.kind==='area');
+const splitWorldPage=(session:WorldBrowserSession)=>editorLayout.state.neo&&!session.state.provider.recovery&&Boolean(session.state.provider.target);
 
 function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort, navigation?: WorldVersionReference, view?:AuthorFileView,neo=false,section:WorldFieldSection='all'): string {
   const { target, packRecordId } = session.state.provider;
@@ -183,7 +184,8 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
 function renderWorldDeclarationFields(ctx: UIContext, sessionId: string, working: WorldFields, editingTools = '',
   reference?: WorldVersionReference,navigation?:WorldVersionReference,view?:AuthorFileView,neo=false,section:WorldFieldSection='all'): string {
   const e = ctx.escapeHtml;
-  if(section==='center')return (working.table==='spots'?renderWorkingSpotFunctions(ctx,worldFieldValue(working,'functionalities'),worldFieldValue(working,'gachaPools'),Boolean(working.hasPending('functionalities')),reference,navigation,neo):renderNeoWorldDefaults(ctx,working,view,Boolean(reference)))+editingTools;
+  const scope=neo&&working.copy?{index:ctx.authoringProjectIndex,owner:working.copy.recordId}:undefined;
+  if(section==='center')return (working.table==='spots'?renderWorkingSpotFunctions(ctx,worldFieldValue(working,'functionalities'),worldFieldValue(working,'gachaPools'),Boolean(working.hasPending('functionalities')),reference,navigation,neo,scope):renderNeoWorldDefaults(ctx,working,view,Boolean(reference)))+editingTools;
   const policy = requireContentPolicy(working.table);
   const tags = worldTagInputs(working);
   const tagForm = tags ? renderTagList(ctx, tags) + (working.hasPending('tags')
@@ -192,10 +194,10 @@ function renderWorldDeclarationFields(ctx: UIContext, sessionId: string, working
   const nested = (markup: string) => reference && markup
     ? `<fieldset style="border:0;margin:0;padding:0;min-width:0">${markup.replace(/<(button|input|select|textarea)\b[^>]*>/g,tag=>tag.includes('data-nc-readonly=')||/\bdisabled\b/.test(tag)?tag:tag.slice(0,-1)+' disabled>')}</fieldset>` : markup;
   // These references edit author declarations, never the installed projection.
-  const authoredVisualFields: RuntimeEditorFieldView[] = ['themeId','coverPicId','iconPicId'].flatMap(key => {
+  const authoredVisualFields: RuntimeEditorFieldView[] = ['themeId','coverPicId','iconPicId',...(neo&&working.table==='spots'?['colorGroupId']:[])].flatMap(key => {
     const table = visualReferenceTable(working.table,key);
     if (!table) return [];
-    const label = key === 'themeId' ? '主题声明' : key === 'coverPicId' ? '封面图片' : '图标图片';
+    const label = key === 'themeId' ? '主题声明' : key === 'coverPicId' ? '封面图片' : key==='colorGroupId'?'默认色组':'图标图片';
     const index = ctx.authoringProjectIndex;
     const owner = working.copy?.recordId;
     const candidates = index?.candidates(table) ?? [];
@@ -232,6 +234,9 @@ function renderWorldDeclarationFields(ctx: UIContext, sessionId: string, working
         if(view.key==='navigationMapId')options.unshift({id:'',label:'未设置',disabled:false});
         control=neoSelectControl(ctx,attr,value,options,{missingReference:true,missingLabel:value+'（来源或范围无效）'});
       }else control = renderAreaReference(ctx, attr, value, view.key === 'initId' ? 'init' : 'areaMap', view.key === 'navigationMapId');
+    } else if(neo&&working.table==='spots'&&view.key==='areaId'&&working.copy){
+      const options=neoSpotAreaChoices(ctx.authoringProjectIndex,working.copy.recordId,working.value).map(option=>({id:option.value,label:option.label,disabled:option.disabled}));
+      control=neoSelectControl(ctx,attr,value,options,{missingReference:true,missingLabel:value+'（来源未解析）'});
     } else if (visualReferenceTable(working.table,view.key)) {
       const options = [...new Map([...view.options, ...(value&&!view.options.some(option=>option.value===value)?[{value,label:value}]:[])].map(option=>[option.value,option])).values()];
       control = `<select ${attr}><option value="">未引用</option>${options.map(option=>`<option value="${e(option.value)}"${option.value===value?' selected':''}>${e(option.label)}</option>`).join('')}</select>`;
@@ -259,7 +264,8 @@ function renderWorldDeclarationFields(ctx: UIContext, sessionId: string, working
       ${list.pending ? '<span role="status">工作稿已保留输入原文，请修正后返回游戏。</span>' : ''}</div>`).join(''))
     + nested(working.table === 'inits' || working.table === 'spots' ? renderWorkingRevealList(ctx, worldFieldValue(working, 'revealTriggers'), Boolean(working.hasPending('revealTriggers')), working.table === 'inits' ? 'world.reveal' : 'spot.reveal', Boolean(reference)) : '')
     + (section!=='properties'&&working.table === 'spots' ? renderWorkingSpotFunctions(ctx, worldFieldValue(working, 'functionalities'),
-      worldFieldValue(working, 'gachaPools'), Boolean(working.hasPending('functionalities')), reference,navigation,neo) : '')
+      worldFieldValue(working, 'gachaPools'), Boolean(working.hasPending('functionalities')), reference,navigation,neo,scope) : '')
+    + (section==='properties'&&working.table==='spots'?renderWorkingSpotPools(ctx,worldFieldValue(working,'gachaPools'),reference,navigation,scope):'')
     + (section==='properties'?'':editingTools)
     + (working.table === 'areas' ? (neo?renderNeoAreaTopology(ctx,working,fileView,Boolean(reference)):renderAreaTopology(ctx, working.value, reference,navigation))
       + nested(renderAreaInformation(ctx, worldFieldValue(working, 'reveal'), worldFieldValue(working, 'onVisitReveal'), Boolean(working.hasPending('reveal')), Boolean(reference))) : '')
@@ -324,13 +330,41 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
     + (target && !readOnly ? workingDefinitionButton(ctx, packRecordId, worldTables[target.kind], target.id) : '');
 }
 
+function renderWorldFunctionDetail(ctx:UIContext,session:WorldBrowserSession,copies?:RuntimeWorkingCopyPort,view?:AuthorFileView):string{
+  const selected=session.state.inspector?.function;
+  if(!selected)return '';
+  const historical=view?.declaration&&view.declaration.mode!=='current';
+  const working=historical?undefined:worldWorkingFields(session,copies);
+  const value=historical?projectRecord(view!.declaration!.value):working?.value;
+  const functions=working?worldFieldValue(working,'functionalities'):value?.functionalities;
+  return renderWorkingSpotFunctionDetail(ctx,functions,selected,Boolean(working?.hasPending('functionalities')),
+    historical?worldVersionReference(ctx,view):undefined,!historical&&view?.semanticReference?(tables,id)=>renderAuthorSemanticReference(ctx,view,tables,id,true):undefined,
+    working?{index:ctx.authoringProjectIndex,owner:working.copy.recordId}:undefined);
+}
+
+function bindWorldFunctionOpen(ctx:UIContext,session:WorldBrowserSession,copies:RuntimeWorkingCopyPort|undefined,root:HTMLElement,signal:AbortSignal,view:AuthorFileView|undefined,port?:WorldNeoDefaultsPort){
+  if(session.state.provider.target?.kind!=='spot'||!port?.refresh)return;
+  root.addEventListener('click',event=>{
+    const button=event.target instanceof Element?event.target.closest<HTMLButtonElement>('[data-spot-function-open]'):null;
+    if(!button||signal.aborted||!root.isConnected||!root.contains(button)||port.view().generation!==view?.generation)return;
+    const index=Number(button.dataset.spotFunctionOpen),id=button.dataset.spotFunctionId;
+    const chosen=port.view().declaration;
+    const working=worldWorkingFields(session,copies);
+    const list=chosen&&chosen.mode!=='current'?projectRecord(chosen.value)?.functionalities:working&&worldFieldValue(working,'functionalities');
+    if(!id||!Number.isSafeInteger(index)||!Array.isArray(list)||projectRecord(list[index])?.id!==id)return;
+    const memory=session.state.inspector??={page:'properties'};
+    memory.function={index,id};port.refresh?.();
+  },{signal});
+}
+
 // The world document remains the only writer. The inspector is a separate view of that same document.
 const worldInspectorTabs = [{id:'properties',label:'属性'},{id:'relations',label:'关系'}] as const;
 
 function worldNeoInspector(ctx:UIContext, session:WorldBrowserSession, copies:RuntimeWorkingCopyPort|undefined,
-  view:AuthorFileView|undefined,binding:string,openCondition?:OpenWorldCondition):WorkspaceColumnSpec {
+  view:AuthorFileView|undefined,binding:string,openCondition?:OpenWorldCondition,port?:WorldNeoDefaultsPort):WorkspaceColumnSpec {
   const memory = session.state.inspector ??= {page:'properties'};
-  const page = memory.page;
+  const selectedFunction=session.state.provider.target?.kind==='spot'?memory.function:undefined;
+  const page = selectedFunction?'properties':memory.page;
   const tabs = switchTabs(ctx,'right','world-inspector','世界实体',worldInspectorTabs,page,'wrap');
   const target = session.state.provider.target;
   const content = (selected:typeof page):string => {
@@ -344,17 +378,23 @@ function worldNeoInspector(ctx:UIContext, session:WorldBrowserSession, copies:Ru
       return '<p role="status">'+ctx.escapeHtml(declaration?.unavailable?.message ?? '当前声明未能定位到作者文件。')+'</p>';
     }
     const split=splitWorldPage(session);
+    if(selectedFunction)return `<div class="neo-fields" data-ias-properties-fields>${renderWorldFunctionDetail(ctx,session,copies,view)}</div>`;
     const properties=split?(historical&&declaration?.source?renderWorldDeclarationFields(ctx,session.id,{table:worldTables[target.kind],path:declaration.source.path,value:{...value,id:target.id},defaults:target.kind==='init'?worldDefaults.inits:target.kind==='area'?worldDefaults.areas:undefined,children:[],hasPending:()=>undefined},'',worldVersionReference(ctx,view),undefined,view,true,'properties')
       :renderWorldWorkingFields(ctx,session,copies,view?.semanticReference?(tables,id)=>renderAuthorSemanticReference(ctx,view,tables,id,true):undefined,view,true,'properties')):'';
     return '<div class="neo-fields">'+neoValue(ctx,'id','ID',target.id,'fixed')
       +(split?'':neoValue(ctx,'name','名称',typeof value.name==='string'?value.name:'','reference'))
       +neoValue(ctx,'source','作者文件',path??'','reference')+(split?`<div data-ias-properties-fields>${properties}</div>`:'')+'</div>';
   };
-  return createEditorWorkspaceColumn(ctx,{...worldColumns.review,title:'检查器',bindingKey:`world-neo-inspector:${binding}`,
+  return createEditorWorkspaceColumn(ctx,{...worldColumns.review,title:selectedFunction?'功能详情':'检查器',bindingKey:`world-neo-inspector:${binding}`,
     hostId:'world-review',workspaceOwner:'world-editor',themeScope:'right.world-editor',visible:true,
-    content:`<section data-world-neo-inspector data-world-author-binding="${ctx.escapeHtml(binding)}">${tabs.html}${worldInspectorTabs.map(({id}) =>
+    content:`<section data-world-neo-inspector data-world-author-binding="${ctx.escapeHtml(binding)}">${selectedFunction?'':tabs.html}${worldInspectorTabs.map(({id}) =>
       `<div data-world-inspector-page="${id}"${page===id?'':' hidden'}>${content(id)}</div>`).join('')}</section>`,
     bind(root,signal){
+      root.addEventListener('click',event=>{
+        const button=event.target instanceof Element?event.target.closest<HTMLButtonElement>('[data-spot-function-back]'):null;
+        if(!button||signal.aborted||!root.isConnected||!root.contains(button))return;
+        delete memory.function;port?.refresh?.();
+      },{signal});
       if(view?.declaration&&view.declaration.mode!=='current')root.addEventListener('click',event=>{
         const trigger=event.target instanceof Element?event.target.closest<HTMLButtonElement>('[data-nc-readonly]'):null;
         if(trigger&&!signal.aborted&&root.isConnected&&root.contains(trigger))openCondition?.(trigger);
@@ -382,14 +422,16 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
       workspaceOwner: 'world-editor', themeScope: 'center.world-editor',
       content: `<section data-world-detail data-world-author-binding="${ctx.escapeHtml(binding)}">${detail}${!readOnly && session.state.provider.packRecordId && copies?.isAuthorView(session.state.provider.packRecordId)
         ? `<details><summary>处理保存冲突</summary>${authorConflictControls}</details>` : ''}</section>`, bind: readOnly ? (root,signal) => {
+          if(neo)bindWorldFunctionOpen(ctx,session,copies,root,signal,view,neoDefaults);
           root.addEventListener('click',event=>{
             const trigger=event.target instanceof Element?event.target.closest<HTMLButtonElement>('[data-nc-readonly]'):null;
             if(trigger&&!signal.aborted&&root.isConnected&&root.contains(trigger))openCondition?.(trigger);
           },{signal});
-        } : copies ? (root, signal) =>
-        bindWorldEditor(ctx, session, copies, root, signal, () => renderWorldWorkingFields(ctx, session, copies,view?.semanticReference?(tables,id)=>renderAuthorSemanticReference(ctx,view,tables,id,true):undefined,neoDefaults?.view()??view,neo,split?'center':'all'),
-          view, onSaveError, openCondition, openList, openAction, onCreated, openDeviceQuery,neo?neoDefaults:undefined,split?()=>renderWorldWorkingFields(ctx,session,copies,view?.semanticReference?(tables,id)=>renderAuthorSemanticReference(ctx,view,tables,id,true):undefined,neoDefaults?.view()??view,true,'properties'):undefined) : undefined }),
-    neo ? worldNeoInspector(ctx,session,copies,view,binding,openCondition) : createEditorWorkspaceColumn(ctx, { ...worldColumns.review, bindingKey: `world-review:${binding}`, hostId: 'world-review',
+        } : copies ? (root, signal) => {
+        if(neo)bindWorldFunctionOpen(ctx,session,copies,root,signal,view,neoDefaults);
+        return bindWorldEditor(ctx, session, copies, root, signal, () => renderWorldWorkingFields(ctx, session, copies,view?.semanticReference?(tables,id)=>renderAuthorSemanticReference(ctx,view,tables,id,true):undefined,neoDefaults?.view()??view,neo,split?'center':'all'),
+          view, onSaveError, openCondition, openList, openAction, onCreated, openDeviceQuery,neo?neoDefaults:undefined,split?()=>session.state.inspector?.function?renderWorldFunctionDetail(ctx,session,copies,neoDefaults?.view()??view):renderWorldWorkingFields(ctx,session,copies,view?.semanticReference?(tables,id)=>renderAuthorSemanticReference(ctx,view,tables,id,true):undefined,neoDefaults?.view()??view,true,'properties'):undefined); } : undefined }),
+    neo ? worldNeoInspector(ctx,session,copies,view,binding,openCondition,neoDefaults) : createEditorWorkspaceColumn(ctx, { ...worldColumns.review, bindingKey: `world-review:${binding}`, hostId: 'world-review',
       workspaceOwner: 'world-editor', themeScope: 'right.world-editor', visible: editorLayout.state.mode === 'advanced', content: '' }),
   ];
 }

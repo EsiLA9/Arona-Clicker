@@ -43,7 +43,7 @@ export function neoWorldFunctionRows(ctx:Fmt,value:unknown,sourceLabel:string,ac
     const f=object(v)?v:{}, kind=text(f.kind);
     const label=Object.prototype.hasOwnProperty.call(spotFunctionLabels,kind)?spotFunctionLabels[kind as keyof typeof spotFunctionLabels]:kind||'未知功能';
     const target=text(f.resource??f.shopId??f.mapId);
-    const sub=[sourceLabel,text(f.id),target].filter(Boolean).join(' · ');
+    const sub=[sourceLabel,text(f.id),target,f.condition===undefined?'无附加条件':'有功能条件'].filter(Boolean).join(' · ');
     const attrs=actionForIndex?.(i);
     return neoLine(ctx,'function:'+i,label,'reference','<span class="neo-value">'+e(sub)+'</span>'
       +(attrs?neoAction(ctx,'查看',attrs):''),sourceLabel,true);

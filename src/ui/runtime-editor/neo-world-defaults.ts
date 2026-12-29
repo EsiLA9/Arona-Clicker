@@ -9,7 +9,7 @@ import {worldDefaultIds,type WorldFields} from './world-edit-model';
 import type {WorldEditAccess} from './world-edit-ports';
 
 type Modal=Pick<ModalManager,'open'|'close'>;
-export interface WorldNeoDefaultsPort {modal:Modal;view:()=>AuthorFileView;index?:()=>import('../../data-services/authoring/authoring-project-index').AuthoringProjectIndex|undefined}
+export interface WorldNeoDefaultsPort {modal:Modal;view:()=>AuthorFileView;index?:()=>import('../../data-services/authoring/authoring-project-index').AuthoringProjectIndex|undefined;refresh?:()=>void}
 
 /** Ownership is the child's indexed declaration, not the parent's ordered defaults. */
 function children(working:WorldFields,view?:AuthorFileView):{ready:boolean;rows:AuthorRelationRow[]} {
