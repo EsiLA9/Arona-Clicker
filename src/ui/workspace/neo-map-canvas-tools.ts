@@ -21,13 +21,15 @@ function previewStroke(svg:SVGSVGElement,el:SVGElement,id:string,scale:number){
   const move=[el,...[...svg.querySelectorAll<SVGElement>('[data-node-owner],[data-preview]')].filter(
     e=>e.dataset.nodeOwner===id || (e.dataset.preview && JSON.parse(e.dataset.preview)[0]===id))];
   const originals=move.map(e=>e.getAttribute('transform'));
+  const anchor=el.dataset.mapAnchor;
   const edges=[...svg.querySelectorAll<SVGElement>('[data-area-map-edge]')].flatMap(line=>{
     const [from,to]=line.dataset.areaMapEdge!.split(':').map(decodeURIComponent);
     if(from!==id && to!==id)return [];
     const [a,b]=JSON.parse(line.dataset.mapEdgeAnchors!) as [MapEdgeAnchor,MapEdgeAnchor];
-    return [(dx:number,dy:number)=>{
+    return [(dx:number,dy:number,settled:boolean)=>{
       const left:MapEdgeAnchor=[...a],right:MapEdgeAnchor=[...b];
       if(from===id){left[0]+=dx;left[1]+=dy;} if(to===id){right[0]+=dx;right[1]+=dy;}
+      if(settled)line.dataset.mapEdgeAnchors=JSON.stringify([left,right]);
       const {hidden,...coords}=mapEdgeEndpoints(left,right,scale);
       for(const [k,v] of Object.entries(coords))line.setAttribute(k,String(v));
       if(hidden)line.setAttribute('display','none');else line.removeAttribute('display');
@@ -38,12 +40,13 @@ function previewStroke(svg:SVGSVGElement,el:SVGElement,id:string,scale:number){
     return pair.flatMap((v,i)=>v!==id?[]:[(['x','y'] as const).map(k=>({key:k+(i+1),v:Number(line.getAttribute(k+(i+1)))}))])
       .map(([x,y])=>(dx:number,dy:number)=>{line.setAttribute(x.key,String(x.v+dx));line.setAttribute(y.key,String(y.v+dy));});
   });
-  return (dx:number,dy:number)=>{
+  return (dx:number,dy:number,settled=false)=>{
     move.forEach((e,i)=>{const initial=originals[i];
       if(dx||dy)e.setAttribute('transform','translate('+dx+' '+dy+') '+(initial??''));
       else if(initial===null)e.removeAttribute('transform');else e.setAttribute('transform',initial);
     });
-    for(const change of edges)change(dx,dy);for(const change of grounds)change(dx,dy);
+    if(settled&&anchor)el.dataset.mapAnchor='translate('+dx+' '+dy+') '+anchor;
+    for(const change of edges)change(dx,dy,settled);for(const change of grounds)change(dx,dy);
   };
 }
 
@@ -68,13 +71,13 @@ export function bindNodeCanvasTools(host:HTMLElement,svg:SVGSVGElement,owner:Neo
     for(const e of svg.querySelectorAll<SVGElement>('[data-area-map-node]'))e.dataset.dragEnabled=String(locks.all||locks.one===e.dataset.areaMapNode);
   };
   type Drag={id:string;pid:number;epoch:number;start:MapPoint;camera:AreaMapCamera;client:MapPoint;origin:MapPoint;
-    moved:boolean;show:(dx:number,dy:number)=>void};
+    moved:boolean;show:(dx:number,dy:number,settled?:boolean)=>void};
   let drag:Drag|undefined;
   function finish(write=false,e?:PointerEvent){
     if(!drag || (e && drag.pid!==e.pointerId))return;
     const d=drag;drag=undefined;delete svg.dataset.nodeDragging;
     if(d.moved){
-      d.show(0,0);o.suppress();
+      o.suppress();let accepted=false;
       if(write && e && writable() && d.epoch===owner.generation()){
         const current=owner.map.nodes.filter(n=>n.id===d.id);
         if(current.length===1 && current[0].position.x===d.origin.x && current[0].position.y===d.origin.y){
@@ -82,10 +85,20 @@ export function bindNodeCanvasTools(host:HTMLElement,svg:SVGSVGElement,owner:Neo
           const delta={x:end.x-d.start.x,y:end.y-d.start.y};
           const position={x:delta.x?rounded(d.origin.x+delta.x):d.origin.x,y:delta.y?rounded(d.origin.y+delta.y):d.origin.y};
           if(position.x!==d.origin.x||position.y!==d.origin.y){
-            try{o.select(d.id);owner.edit(d.id,{position});}catch(reason){o.error(reason);}
+            try{
+              o.select(d.id);owner.edit(d.id,{position});
+              // The operation stages the shared draft synchronously; projection and
+              // resource loading follow asynchronously. Keep the painted endpoint
+              // (including camera anchors) until the new draft takes over.
+              const next=owner.map.nodes.find(n=>n.id===d.id)?.position;
+              if(next?.x===position.x&&next.y===position.y){
+                d.show(position.x-d.origin.x,position.y-d.origin.y,true);accepted=true;
+              }
+            }catch(reason){o.error(reason);}
           }
         }
       }
+      if(!accepted)d.show(0,0);
     }
     try{if(svg.hasPointerCapture?.(d.pid))svg.releasePointerCapture(d.pid);}catch{/* detached */}
   }

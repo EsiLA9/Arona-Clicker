@@ -63,3 +63,8 @@ X/Y 接受负数、小数和有限的科学计数。打到负号、末尾小数�
 - 本轮定向回归 4 文件 61 项通过：neo-map-canvas-tools（10 项）、neo-area-map、next-area-page-integration、map-node-art。校验失焦、释放捕获、修订变化、不同高程与倍率；也覆盖版本来源、SVG 局部更新、镜头恢复、只定位视野外节点与箭头/装饰几何。共用 renderAreaMapCanvas / reconcileAreaMapCanvas，不走独立的作者绘图器。
 - 已有玩家切图、实际移动与返回记录：game-area-map-0999-local.json；四张地图、作者 CRUD/自动保存：game-atlas-1085-neo-map-autosave.json；地图动效与主图：game-atlas-1082-map-art-motion-after-cycles.json、game-atlas-1085-neo-map-art.json。
 - 本轮未在人手操作中枚举每种图形装饰像素、所有历史版本/高程/星图动效组合，也未执行全仓单测。全仓 tsc 仍因旧测试依赖 4 份缺失 JSON 报 7 条错误；本轮没有新增该类错误。
+
+## 追加：拖动释放回弹修复
+用户实测松手短暂还原旧坐标。根因为拖动结束先重置 SVG，再触发工作稿修改；画布依赖异步作者投影，旧节点与镜头锚点仍显示一帧。现确认工作稿已经接纳目标坐标后保留落点/关联边及镜头锚点，直接交给下一次正常投影；只有取消、同步拒绝或未接纳才还原。不增加等待、动画或重复写入。
+
+隔离 Chrome 对松手后的事件和 requestAnimationFrame 持续采样：所选拖动夏莱主厅 40 次最大位置差 0.000522px，整图解锁拖资料室 40 次最大差 0.000561px（地面坐标保留三位小数所致），修订次数及历史切换同上，无异常。脚本 .test-artifacts/neo-map-canvas-release.mjs。3 文件 26 项定向回归通过，包括接纳后镜头刷新、不接纳归位及 Esc。
