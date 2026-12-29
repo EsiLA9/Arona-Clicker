@@ -1,6 +1,6 @@
 # Task 1074 · 联合验收 AreaMap 双端渲染与浏览隔离
 
-状态：待处理
+状态：待负责人体验
 
 [[ai/initiatives/neo-area-map/README|NEO AreaMap 首期裁定]]
 
@@ -37,4 +37,4 @@ tests/ui/workspace/next-area-page-integration.test.ts 已使用 base:area-map:sc
 
 ## 8. 施工记录
 
-待施工。
+与 1102 合并收尾。[[ai/initiatives/neo-map-inspector/acceptance|2026-12-29 双端实测记录]] 逐项区分本轮实测、历史浏览器证据和未逐一覆盖的组合。工作项是负责人复查清单；不把未做的逐装饰像素对照补勾。

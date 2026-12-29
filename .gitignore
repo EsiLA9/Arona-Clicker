@@ -104,6 +104,7 @@
 !/tests/ui/workspace/
 /tests/ui/workspace/*
 !/tests/ui/workspace/neo-area-map.test.ts
+!/tests/ui/workspace/neo-map-canvas-tools.test.ts
 !/tests/ui/workspace/neo-story.test.ts
 !/tests/ui/workspace/author-source-coalescing.test.ts
 !/tests/ui/workspace/neo-controls.test.ts

@@ -1,3 +1,5 @@
+import {bindNodeCanvasTools, type CanvasLocks} from './neo-map-canvas-tools';
+import {openMapNodeIdentity} from './neo-map-node-identity';
 import {normalizeAreaMap} from '../../data-services/contracts/map-node-art-migration';
 import { loadSurfaceStyles } from '../utilities/surface-styles';
 import type { AreaMapDef } from '../../data-services/contracts/area-map';
@@ -31,6 +33,8 @@ export function createMapView(){
     focusRow:undefined as ((id:string|null)=>void)|undefined,
     select:undefined as ((id:string|null,locate:boolean)=>void)|undefined,
     refreshInspector:undefined as ((update:MapInspectorUpdate)=>void)|undefined,
+    locks:{all:false,one:null,stamp:''} as CanvasLocks & {stamp:string},
+    suppressClickUntil:0,
     selected:null as string|null,
     cameras:new Map<string,AreaMapCamera>(),
     canvas:undefined as {stamp:string;svg:SVGSVGElement;token:object}|undefined,
@@ -88,13 +92,23 @@ export function neoAreaMapColumns(ctx:UIContext,ctrl:EntityWorkbenchActions,row:
         }
         memory.canvas={stamp,svg,token};
         if (issues.length) svg.setAttribute('aria-description',issues.join('；'));
-        let suppressUntil = 0;
-        release = bindAreaMapCamera(svg,controls,()=>{suppressUntil=Date.now()+150;});
+        if(memory.locks.stamp!==stamp || !editor){memory.locks={all:false,one:null,stamp};}
+        const suppress=()=>{memory.suppressClickUntil=Date.now()+150;};
+        const tools=editor && mode==='current'?bindNodeCanvasTools(host,svg,editor,memory.locks,{
+          ctx,selected:()=>memory.selected,camera:()=>memory.cameras.get(map.id)!,active,
+          suppress,select:id=>{memory.select?.(id,false);memory.focusRow?.(id);},
+          create:(trigger,point)=>openMapNodeIdentity(ctx,ctrl,editor,'create',trigger,memory.selected,
+            id=>{memory.selected=id;},point),
+          error:reason=>ctrl.files.toast(String(reason),'error'),
+        },signal):undefined;
+        const stopCamera=bindAreaMapCamera(svg,controls,suppress,target=>!tools?.handles(target));
+        release=()=>{stopCamera();tools?.dispose();};
         const nodes=new Map([...svg.querySelectorAll<SVGElement>('[data-area-map-node]')].map(el=>[el.dataset.areaMapNode!,el]));
         const select=memory.select=(id,locate)=>{
           if(!active())return;
           if(memory.selected!==null)nodes.get(memory.selected)?.setAttribute('aria-pressed','false');
           memory.selected=id;
+          tools?.update();
           if(id===null)return;
           nodes.get(id)?.setAttribute('aria-pressed','true');
           const row=projection.index.get(id);
@@ -107,7 +121,7 @@ export function neoAreaMapColumns(ctx:UIContext,ctrl:EntityWorkbenchActions,row:
           }
         };
         svg.addEventListener('click',event=>{
-          if (Date.now()<suppressUntil || !active()) return;
+          if (Date.now()<memory.suppressClickUntil || !active()) return;
           const id=areaMapHit(event.target,svg)?.dataset.areaMapNode??null;
           select?.(id,false);
           memory.focusRow?.(id);

@@ -46,3 +46,20 @@ X/Y 接受负数、小数和有限的科学计数。打到负号、末尾小数�
 - 修复发行包内容投影每次读取都会新建对象导致缩略图缓存身份漂移的问题。同源同修订的已经加载图片在筛选、选中与目录刷新中不重建。
 - 历史模式不借现行游戏或当前工作稿的图片冒充历史图片；查看历史图片仍进入其对应版本的 Pic 声明。
 - 隔离 Chrome `1085-neo-map-first-open-pic-navi`：实际地图选择底图，左/中/右星野 PNG 全部通过 img.decode（naturalWidth=914）；切换至随主题的 SVG、反复筛选、退出与重开成功。再在隔离作者稿中更换同 ID 图片为 23×17 SVG（游戏仍保留旧图），重新打开的 Navi 预览宽度确实为 23；确认选择成功。收集到 0 个异常／error 级浏览器日志。证据为 `.test-artifacts/game-atlas-1085-neo-map-first-open-pic-navi.json` 及同前缀截图。
+
+## 2026-12-29 · 1102 画布工具、1074 双端浏览收尾
+
+本节替代早期的「拖拽暂缓」。使用本机独立 Chrome 配置和临时 Vite，未改玩家正常存档。初始样本为 Base 夏莱办公室地图；作者声明使用独立的 proof-canvas 工作副本。
+
+| 实际操作 | 结果 |
+| --- | --- |
+| 进入夏莱世界线，从 Area 打开游戏地图；进入高级编辑器，打开同一地图的 NEO 声明 | 游戏无编辑按钮；四个共同节点的坐标/主体装饰几何及三条共同连线的锚点、方向一致；主厅的地图内变换均为 translate(0 0)。 |
+| 从锁定状态拖动，然后解锁所选节点并拖动，按 Esc | 工作稿修订始终为 0；拖动期间 SVG 位置有变化，取消后还原。 |
+| 只拖所选节点并松开，再开启整图拖动并拖另一个点 | 修订依次为 1、2，没有按帧写稿。游戏数据不被工作稿直接采用。 |
+| 从当前镜头新建 canvas_proof | 预填坐标与实际写入一致（本次 x=227.584、y=81.722），确认后自动选中，修订为 3。 |
+| 切至上一大版本，再切回当前 | 历史画布无编辑工具，无工作稿新节点；返回当前，节点恢复，拖动重新锁定。未捕获页面异常。 |
+
+- 真实浏览器证据（本机 .test-artifacts）：neo-map-canvas-game.png、neo-map-canvas-history.png、neo-map-canvas-tools.png。操作入口：高级编辑器 → NEO → 打开**编辑版本**的夏莱办公室区域图 → 画布左上角。可在右栏核对 X/Y，勿在原始数据包的只读预览里找创作工具。
+- 本轮定向回归 4 文件 61 项通过：neo-map-canvas-tools（10 项）、neo-area-map、next-area-page-integration、map-node-art。校验失焦、释放捕获、修订变化、不同高程与倍率；也覆盖版本来源、SVG 局部更新、镜头恢复、只定位视野外节点与箭头/装饰几何。共用 renderAreaMapCanvas / reconcileAreaMapCanvas，不走独立的作者绘图器。
+- 已有玩家切图、实际移动与返回记录：game-area-map-0999-local.json；四张地图、作者 CRUD/自动保存：game-atlas-1085-neo-map-autosave.json；地图动效与主图：game-atlas-1082-map-art-motion-after-cycles.json、game-atlas-1085-neo-map-art.json。
+- 本轮未在人手操作中枚举每种图形装饰像素、所有历史版本/高程/星图动效组合，也未执行全仓单测。全仓 tsc 仍因旧测试依赖 4 份缺失 JSON 报 7 条错误；本轮没有新增该类错误。

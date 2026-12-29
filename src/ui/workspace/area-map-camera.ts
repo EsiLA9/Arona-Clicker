@@ -25,9 +25,9 @@ export function revealAreaMapPoint(svg:SVGSVGElement,camera:AreaMapCamera,positi
   return {...camera,x:camera.x+(start.x+end.x)/2-x,y:camera.y+(start.y+end.y)/2-y};
 }
 
-export function bindAreaMapCamera(svg:SVGSVGElement,session:Pick<AreaMapSession,'currentMapId'|'viewports'|'submitting'>,suppressClick:()=>void):()=>void {
+export function bindAreaMapCamera(svg:SVGSVGElement,session:Pick<AreaMapSession,'currentMapId'|'viewports'|'submitting'>,suppressClick:()=>void,allowStart?:(target:EventTarget|null)=>boolean):()=>void {
   return bindMapCameraInput(svg,{key:()=>session.currentMapId,blocked:()=>session.submitting,read:()=>session.viewports.get(session.currentMapId)!,
     write:c=>{session.viewports.set(session.currentMapId,c);applyAreaMapCamera(svg,session)},
     zoom:(c,p,d)=>zoomAreaMap(c,p.x,p.y,Math.exp(-Math.max(-300,Math.min(300,d))*.0015)),
-    afterDrag:suppressClick,onResize:()=>applyAreaMapCamera(svg,session)}).dispose;
+    allowStart,afterDrag:suppressClick,onResize:()=>applyAreaMapCamera(svg,session)}).dispose;
 }

@@ -10,7 +10,7 @@ type Target={path:string;generation:number;mapId:string};
 type Plan={id:string;impacts:string[]};
 
 export function openMapNodeIdentity(ctx:UIContext,ctrl:EntityWorkbenchActions,editor:NeoMapNodeEditor,
-  operation:Operation,trigger:HTMLElement,current:string|undefined|null,onSelect:(id:string|null)=>void):void {
+  operation:Operation,trigger:HTMLElement,current:string|undefined|null,onSelect:(id:string|null)=>void, position={x:0,y:0}):void {
   if(!editor.writable()||operation!=='create'&&!current)return;
   const active=ctrl.captureView(), map=editor.map;
   const opened={path:editor.path,generation:editor.generation(),mapId:map.id};
@@ -70,8 +70,8 @@ export function openMapNodeIdentity(ctx:UIContext,ctrl:EntityWorkbenchActions,ed
   }
   review(trigger,'新建节点','<div class="neo-fields">'+neoValue(ctx,'mapId','所属地图 ID',map.id,'fixed')+
     neoLine(ctx,'nodeId','局部 ID','edit',neoTextControl(ctx,'data-map-create-id',''))+
-    neoLine(ctx,'x','X','edit',neoTextControl(ctx,'data-map-create-x','0'))+
-    neoLine(ctx,'y','Y','edit',neoTextControl(ctx,'data-map-create-y','0'))+'</div>',opened,async p=>{
+    neoLine(ctx,'x','X','edit',neoTextControl(ctx,'data-map-create-x',String(position.x)))+
+    neoLine(ctx,'y','Y','edit',neoTextControl(ctx,'data-map-create-y',String(position.y)))+'</div>',opened,async p=>{
       const read=(k:string)=>p.querySelector<HTMLInputElement>('[data-map-create-'+k+']')!.value.trim();
       const id=read('id'),x=read('x'),y=read('y');
       validateId(id);if(!x||!y||!Number.isFinite(Number(x))||!Number.isFinite(Number(y)))throw Error('请输入完整的地面坐标。');

@@ -62,15 +62,15 @@ export function mapLayers(ctx:CanvasResources,session:MapCanvas){
   const positions=new Map(nodes.map(n=>[n.id,n.position]));
   const ground=edges.map(edge=>{
     const a=positions.get(edge.fromNodeId),b=positions.get(edge.toNodeId);
-    return edge.ground&&a&&b?`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`:'';
+    return edge.ground&&a&&b?`<line data-ground-edge="${ctx.escapeHtml(JSON.stringify([edge.fromNodeId,edge.toNodeId]))}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`:'';
   }).join('');
   const heights=nodes.map(n=>{
     const {x,y}=n.position,body=mapBody(n),a=n.appearance;
     const d=a.elevation!==undefined?a.elevationDecoration:undefined;
     if(!d)return '';
     const r=(a.size??32)*.75,p=d.projection,l=d.support,esc=ctx.escapeHtml;
-    return (d.style!=='support'?'<ellipse data-map-ground-projection cx="'+x+'" cy="'+y+'" rx="'+(p?.width??r*2)/2+'" ry="'+(p?.height??r*.64)/2+'"'+(p?.color?' style="fill:'+esc(p.color)+';stroke:'+esc(p.color)+'"':'')+'/>':'')+
-      (d.style!=='projection'&&y!==body.y?'<line data-map-elevation-support x1="'+x+'" y1="'+y+'" x2="'+x+'" y2="'+body.y+'"'+(l?.style?' style="stroke-dasharray:'+(l.style==='dashed'?'5 5':'none')+';'+(l.color?'stroke:'+esc(l.color)+';':'')+(l.width?'stroke-width:'+l.width:'')+'"':l?.color||l?.width?' style="'+(l.color?'stroke:'+esc(l.color)+';':'')+(l.width?'stroke-width:'+l.width:'')+'"':'')+'/>':'');
+    return (d.style!=='support'?'<ellipse data-map-ground-projection data-node-owner="'+esc(n.id)+'" cx="'+x+'" cy="'+y+'" rx="'+(p?.width??r*2)/2+'" ry="'+(p?.height??r*.64)/2+'"'+(p?.color?' style="fill:'+esc(p.color)+';stroke:'+esc(p.color)+'"':'')+'/>':'')+
+      (d.style!=='projection'&&y!==body.y?'<line data-map-elevation-support data-node-owner="'+esc(n.id)+'" x1="'+x+'" y1="'+y+'" x2="'+x+'" y2="'+body.y+'"'+(l?.style?' style="stroke-dasharray:'+(l.style==='dashed'?'5 5':'none')+';'+(l.color?'stroke:'+esc(l.color)+';':'')+(l.width?'stroke-width:'+l.width:'')+'"':l?.color||l?.width?' style="'+(l.color?'stroke:'+esc(l.color)+';':'')+(l.width?'stroke-width:'+l.width:'')+'"':'')+'/>':'');
 
   }).join('');
   const previews=nodes.map(n=>{

@@ -18,7 +18,7 @@
 | [[ai/plan/task-1105-map-node-art-render]] | 合并区域图与星图的节点绘制 |
 | [[ai/plan/task-1104-map-node-art-migration]] | 迁移旧地图外观与 Base 星图资源 |
 | [[ai/plan/task-1103-map-node-art-contract]] | 统一单张主图、固定装饰与高程声明 |
-| [[ai/plan/task-1102-neo-map-drag]] | 预留拖拽与坐标输入共用的位置写入边界 |
+| [[ai/plan/task-1102-neo-map-drag]] | 体验可写画布的新建、所选拖动与整图拖动 |
 | [[ai/plan/task-1101-neo-map-delete]] | 按引用约束删除节点并联合验收 CRUD |
 | [[ai/plan/task-1100-neo-map-identity]] | 核对节点引用影响并安全更改局部 ID |
 | [[ai/plan/task-1099-neo-map-create]] | 复用集合操作创建与复制地图节点 |
@@ -46,7 +46,7 @@
 | [[ai/plan/task-1077-area-map-atlas-background]] | 待负责人体验；见 [[ai/initiatives/area-map-atlas/acceptance|三端验收记录]] |
 | [[ai/plan/task-1076-area-map-atlas-camera]] | 待负责人体验；见 [[ai/initiatives/area-map-atlas/acceptance|三端验收记录]] |
 | [[ai/plan/task-1075-area-map-atlas-baseline]] | 待负责人体验；见 [[ai/initiatives/area-map-atlas/acceptance|三端验收记录]] |
-| [[ai/plan/task-1074-neo-area-map-acceptance]] | 补全施工规格 |
+| [[ai/plan/task-1074-neo-area-map-acceptance]] | 体验游戏与 NEO 画布隔离，见 1102 联合验收 |
 | [[ai/plan/task-1073-neo-area-map-selection]] | 验收双向定位与实例恢复 |
 | [[ai/plan/task-1072-neo-area-map-inspector]] | 验收地图概述与节点关系 |
 | [[ai/plan/task-1071-neo-area-map-workspace]] | 体验夏莱办公室区域图 |

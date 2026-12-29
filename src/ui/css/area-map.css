@@ -49,3 +49,11 @@
 
 .area-map-node__plate { stroke:var(--line); }
 .map-node-main { pointer-events:none; }
+
+.neo-area-map [data-neo-map] { position:relative; }
+.neo-map-tools { position:absolute; left:8px; top:8px; display:flex; flex-wrap:wrap; gap:4px; max-width:calc(100% - 16px); }
+.neo-map-tools .mini-action { background:var(--panel); }
+.neo-map-tools .mini-action[aria-pressed="true"] { background:var(--ui-button-bg-active); color:var(--ui-button-text-active); }
+.neo-map-tools[hidden], .neo-map-tools [hidden] { display:none; }
+.neo-area-map [data-drag-enabled="true"] { cursor:grab; }
+.neo-area-map [data-node-dragging] .area-map-node { cursor:grabbing; }
