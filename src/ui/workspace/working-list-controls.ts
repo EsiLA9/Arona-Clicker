@@ -22,6 +22,8 @@ type WorkingListOptions = {
   onClose?: () => void;
   allowIncomplete?: boolean;
   neo?: boolean;
+  /** An author editor may restrict choices to one source/dependency set. */
+  choices?: (kind:StoryReferenceKind)=>ReturnType<typeof storyReferenceOptions>;
   rewardOnly?: boolean;
 };
 
@@ -72,9 +74,9 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
   const e = ctx.escapeHtml;
   const choicesByKind = new Map<StoryReferenceKind, ReturnType<typeof storyReferenceOptions>>();
   const getOptions = (kind: StoryReferenceKind) => {
-    const options = choicesByKind.get(kind) ?? storyReferenceOptions(ctx, kind);
-    choicesByKind.set(kind, options);
-    return options;
+    const result = choicesByKind.get(kind) ?? (options.choices ? options.choices(kind) : storyReferenceOptions(ctx, kind));
+    choicesByKind.set(kind, result);
+    return result;
   };
   const resources = new Set(getOptions('resource').filter(option => !option.disabled).map(option => option.value));
   const items = new Set(getOptions('item').filter(option => !option.disabled).map(option => option.value));
@@ -166,7 +168,7 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
     });
     const problem = effect ? validateEffectList(value, options.path)
       : spot ? undefined : validateResourceAmountList(value, options.path, { resourceIds: resources });
-    if (effect && problem && !incomplete) throw new Error(`${problem.path}：${problem.message}`);
+    if ((effect || options.choices) && problem && !incomplete) throw new Error(`${problem.path}：${problem.message}`);
     return { value, unresolved: incomplete || Boolean(problem) };
   };
   const panel = openStoryEditorDialog(modal, {

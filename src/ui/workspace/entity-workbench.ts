@@ -2,6 +2,8 @@ import { createMapView, neoAreaMapColumns } from './neo-area-map';
 import { createNeoMapNodeEditor, projectMapNodeDraft } from './neo-map-node-edit';
 import { groupPaletteForDisplay } from '../../engine/theme-next/palette-document';
 import { bindSwitchTabs, switchTabs } from '../components/shared/switch-tabs';
+import { neoWorldFunctionRows,neoWorldAmountRows,authorWorldAssetChoices } from './neo-world-service-rows';
+import { openWorkingListDialog } from './working-list-controls';
 import { renderNeoAuthorRelations } from './neo-author-relations';
 import { renderAuthorSemanticReference } from './author-semantic-reference';
 import { contentIdForDeclaration } from '../../data-services/authoring/content-id';
@@ -24,7 +26,7 @@ import { bindOverlayScrollbars,renderOverlayViewport } from '../interaction/over
 import { editorToolIcon, editorLayout } from './editor-workspace';
 import type { WorkbenchExplorerRegistration, WorkbenchToolProvider } from './editor-workbench';
 import { entityFields, entityRoute, entityRoutes, type EntitySection } from './entity-routes';
-import { enhancementFunctionField,inlineAffectorField,optionalPictureField,optionalThemeField,documentFields, documentSeed, entityInputConflict, entityInputMayRebase, entityRows, itemRarities, itemTypes, observeEntityInputs, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft, type EntityRow } from './entity-document';
+import { enhancementPriceField,enhancementFunctionField,inlineAffectorField,optionalPictureField,optionalThemeField,documentFields, documentSeed, entityInputConflict, entityInputMayRebase, entityRows, itemRarities, itemTypes, observeEntityInputs, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft, type EntityRow } from './entity-document';
 import { openPackWorkingFile } from './pack-working-files';
 import { bindPicturePreview,renderPicturePreview,renderPicFields,renderPictureFacts } from './pic-preview';
 import { replaceWorkingPicture } from '../../data-services/datapack/working-picture';
@@ -179,11 +181,11 @@ export function entityExplorers(host: Host, open: Open): WorkbenchExplorerRegist
     }));
 }
 
-function renderEntityFields(ctx: UIContext, row: Pick<EntityRow, 'table' | 'value' | 'record'>, editable: boolean, inputs?: EntityDraft['inputs']): string {
+function renderEntityFields(ctx: UIContext, row: Pick<EntityRow, 'table' | 'value' | 'record'>, editable: boolean, inputs?: EntityDraft['inputs'], omit:readonly string[]=[]): string {
   const e = ctx.escapeHtml;
   const order = documentFields[row.table]?.split(' ') ?? [];
   const fields = [...new Set([...order,...Object.keys(row.value)])].filter(f => Object.prototype.hasOwnProperty.call(row.value,f)||editable&&(optionalPictureField(row.table,f)||optionalThemeField(row.table,f)||inlineAffectorField(row.table,f)));
-  return fields.filter(field => !authoringEffectFields(row.table).includes(field)).map(field => {
+  return fields.filter(field => !authoringEffectFields(row.table).includes(field)&&!omit.includes(field)).map(field => {
     const value = row.value[field];
     const text = inputs?.get(field)?.text ?? (typeof value === 'string' ? value : JSON.stringify(value,null,2)??'');
     const locked = !editable || field === 'id' || field === 'resourceId';
@@ -386,7 +388,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         ? authorViewSaveLabel(attempt) : draft.message;
       const conflicts = copy ? [...draft.inputs].filter(([field, input]) => entityInputConflict(row, input, field, copy)) : [];
       const canRetain = copy && conflicts.some(([field, input]) => entityInputMayRebase(identity, input, copy) && row.path === input.path
-        && (Object.prototype.hasOwnProperty.call(row.value, field)||inlineAffectorField(row.table,field)||enhancementFunctionField(row.table,field)));
+        && (Object.prototype.hasOwnProperty.call(row.value, field)||inlineAffectorField(row.table,field)||enhancementFunctionField(row.table,field)||enhancementPriceField(row.table,field)));
       const conflictMarkup = conflicts.length ? '<div role="alert" data-entity-conflict><p>这些字段的文件值已变化，未提交输入仍在编辑区：</p><ul>'
         + conflicts.map(([field, input]) => '<li>' + e(field) + '：<code>' + e(JSON.stringify(row.value[field]) ?? '字段不存在') + '</code>'
           + (copy && !entityInputMayRebase(identity, input, copy) ? '（声明连续性不能证实；请复制所需内容后从当前声明重新输入）' : '') + '</li>').join('')
@@ -395,7 +397,13 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const picture = row.table === 'pics';
       const reason=readOnly?'正在查阅历史版本。切回当前编辑后可修改。'
         :query.getPackRecord?.(identity.record)?.editingMode!=='editing'?'此数据包只读，可创建编辑副本进行修改。':'当前作者文件尚未就绪。';
-      const form = picture ? renderPicFields(ctx,row,editable,readOnly?undefined:draft.inputs,reason) : renderEntityFields(ctx, row, editable, readOnly ? undefined : draft.inputs);
+      const neoEnhancement = editorLayout.state.neo && row.table === 'enhancements';
+      const enhancementServices=neoEnhancement?'<section data-enhancement-service-summary><h3>追加功能</h3>'+
+        neoWorldFunctionRows(ctx,row.value.addsFunctionalities,'强化追加')+
+        '<h3>购买价格</h3>'+neoWorldAmountRows(ctx,row.value.price,'resource-amount','资源费用',
+          editable&&ctrl.effectEditorModal?{label:'编辑价格',attrs:'data-enhancement-price'}:undefined)+'</section>':'';
+      const form = picture ? renderPicFields(ctx,row,editable,readOnly?undefined:draft.inputs,reason)
+        : renderEntityFields(ctx, row, editable, readOnly ? undefined : draft.inputs,neoEnhancement?['price']:[]) + enhancementServices;
       const picMarkup = picture?renderPicturePreview(ctx,row,editorLayout.viewChoice('pic.center.background'),editable,reason):'';
       const persistenceConflict = !readOnly && copies?.authorSaveState(identity.record) === 'conflict';
       const index = readOnly && !picture ? undefined : ctrl.index();
@@ -444,7 +452,6 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       }).join(''):'';
       const usage=picUses?'<div class="neo-pic-uses">'+picUses+'</div>'
         :'<p class="editor-author-hint">'+(links?'目前没有直接 ID 引用。默认图形会由游戏按类别选用。':'当前来源的引用情况尚未建立索引。')+'</p>';
-      const neoEnhancement = editorLayout.state.neo && row.table === 'enhancements';
       const inspectorPage=enhancementInspector.get(draft)??'properties';
       const inspectorTabs=neoEnhancement?switchTabs(ctx,'right','enhancement-inspector','强化检查器',
         [{id:'properties',label:'属性'},{id:'relations',label:'关系'}] as const,inspectorPage,'wrap'):undefined;
@@ -525,6 +532,34 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             if (!signal.aborted && button?.isConnected) button.textContent = receipt.kind === 'failed' ? '重试保存'
               : receipt.kind === 'checking' ? '核查保存结果' : '保存到工作文件';
           };
+          if(neoEnhancement)root.addEventListener('click',event=>{
+            const trigger=event.target instanceof Element?event.target.closest<HTMLElement>('[data-enhancement-price]'):null;
+            const modal=ctrl.effectEditorModal;
+            if(!trigger||!modal||!copies||!copy||!exactFieldSource())return;
+            if(draft.inputs.size){status('请先保存或处理现有字段输入。');return;}
+            const epoch=draft.editEpoch;
+            const original=row.value.price;
+            const stillCurrent=()=>!signal.aborted&&exactFieldSource()&&draft.editEpoch===epoch&&!draft.inputs.size
+              &&JSON.stringify(resolveEntityDocument(ctrl,identity)?.value.price)===JSON.stringify(original);
+            openWorkingListDialog(modal,ctx,trigger,{kind:'resource-amount',label:'购买价格',path:'price',
+              original,neo:true,choices:authorWorldAssetChoices(ctrl.index(),identity.record),
+              commit:(value,unresolved)=>{
+                if(unresolved)return '请先修正资源或金额。';
+                if(!stillCurrent())return '当前强化或来源已变化，请重新打开。';
+                const resources=new Set(authorWorldAssetChoices(ctrl.index(),identity.record)('resource')
+                  .filter(item=>!item.disabled).map(item=>item.value));
+                if(value.some(item=>!item||typeof item!=='object'||!('resourceId'in item)
+                  ||typeof item.resourceId!=='string'||!resources.has(item.resourceId)))return '资源来源已变化，请重新选择。';
+                if(JSON.stringify(value)===JSON.stringify(original)||original===undefined&&!value.length)return;
+                try{
+                  setEntityInput(draft,row,'price',JSON.stringify(value),copy);
+                  const nextEpoch=draft.editEpoch;
+                  const mounted=()=>!signal.aborted&&!!mountedView?.()&&(fileView?.canWrite()??true)&&draft.editEpoch===nextEpoch;
+                  void submit(draft,copies,{current:mounted,publish:showSaveState},nextEpoch)
+                    .catch(error=>{if(mounted())status(String(error));});
+                }catch(error){return String(error);}
+              }});
+          },{signal});
           if(picture){
             let selecting=false;
             root.addEventListener('click',event=>{
@@ -630,7 +665,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
               draft.editEpoch++;
               for (const [field, input] of draft.inputs) {
                 if (!entityInputConflict(latest, input, field, currentCopy)) continue;
-                if (retain && (!entityInputMayRebase(identity, input, currentCopy) || input.path !== latest.path || !Object.prototype.hasOwnProperty.call(latest.value, field)&&!inlineAffectorField(latest.table,field)&&!enhancementFunctionField(latest.table,field))) continue;
+                if (retain && (!entityInputMayRebase(identity, input, currentCopy) || input.path !== latest.path || !Object.prototype.hasOwnProperty.call(latest.value, field)&&!inlineAffectorField(latest.table,field)&&!enhancementFunctionField(latest.table,field)&&!enhancementPriceField(latest.table,field))) continue;
                 draft.inputs.delete(field);
                 if (retain) setEntityInput(draft, latest, field, input.text, currentCopy);
               }

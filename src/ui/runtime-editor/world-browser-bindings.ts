@@ -7,6 +7,7 @@ import { bindAuthorConflictControls } from '../workspace/author-save-conflicts';
 import { AuthorViewSave,authorViewSaveLabel,type AuthorViewSaveState } from '../workspace/author-view-save';
 import { patchEditorDOM } from '../workspace/editor-dom';
 import { runtimePackAvailable } from '../workspace/runtime-pack-source';
+import {openNeoWorldDefaults,type WorldNeoDefaultsPort} from './neo-world-defaults';
 import { createWorldAreaEdits } from "./create-world-area-edits";
 import { createWorldCommonEdits } from "./create-world-common-edits";
 import { createWorldDefinitionEdits } from "./create-world-definition-edits";
@@ -18,7 +19,7 @@ import type { OnWorldCreated,OpenDeviceQuery,OpenWorldAction,OpenWorldCondition,
 export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, copies: RuntimeWorkingCopyPort,
   root: HTMLElement, signal: AbortSignal, renderFields: () => string, view?: AuthorFileView,
   onSaveError?: (message: string) => void, openCondition?: OpenWorldCondition,
-  openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: OnWorldCreated, openDeviceQuery?: OpenDeviceQuery) {
+  openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: OnWorldCreated, openDeviceQuery?: OpenDeviceQuery, neoDefaults?:WorldNeoDefaultsPort) {
   const packId = session.state.provider.packRecordId;
   const query = ctx.game as Partial<PackCatalogReadModel>;
   const revision = query.getRunningPackRevision?.();
@@ -76,13 +77,15 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
 
   const access: WorldEditAccess = {copies, signal, workingFields, editWorkingDefinitions, report};
   const {editTags, editDefaults, editEnterCondition, editWorkingList, editReveal, editField: editCommonField} =
-    createWorldCommonEdits(ctx, access, () => session.state.provider.target?.kind, openCondition, openList);
+    createWorldCommonEdits(ctx, access, () => session.state.provider.target?.kind, openCondition, openList,neoDefaults?.view);
   const {editSpotCollection, editSpotPayment} = createWorldSpotEdits(ctx, access, openCondition);
   const {editAreaEdge, editAreaInformation} = createWorldAreaEdits(ctx, root, access, openCondition, openAction);
   const {editDefinition} = createWorldDefinitionEdits(ctx, access, available,
     next => acceptedWorldViewEdits.set(session.state, next), openAction, openDeviceQuery, onCreated, onSaveError);
   root.addEventListener('click', event => {
     const target = event.target instanceof Element ? event.target : null;
+    const addDefault=target?.closest<HTMLButtonElement>('[data-neo-world-default-add]');
+    if(addDefault&&!addDefault.disabled&&root.contains(addDefault)&&neoDefaults){openNeoWorldDefaults(ctx,access,addDefault,neoDefaults);return;}
     const initAction = target?.closest<HTMLButtonElement>('[data-working-init-action]');
     if (initAction && !initAction.disabled && root.contains(initAction)) { editDefinition(initAction); return; }
     const spot = target?.closest<HTMLButtonElement>('button[data-spot-function-command], button[data-spot-pool-command], button[data-working-condition^="spotFunction:"], button[data-working-clear-condition^="spotFunction:"]');

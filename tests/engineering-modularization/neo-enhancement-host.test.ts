@@ -156,3 +156,49 @@ it('opens an exact Enhancement attachment by its shared authored occurrence in N
     await vi.waitFor(()=>expect(panel()?.hidden).toBe(false));
   }finally{f.dispose();editorLayout.setNeo(previous);}
 },20_000);
+
+it('reuses the world service summaries and amount dialog, saving only Enhancement.price',async()=>{
+  const f=await fixture(),previous=editorLayout.state.neo;
+  try{
+    editorLayout.setNeo(true);
+    const source=f.base.datapack.enhancements!.find(row=>row.id==='base:enhancement:field_logistics')!;
+    expect(source.price?.length).toBeGreaterThan(0);
+    f.ctrl.editor.openWorldBrowser(true);
+    await vi.waitFor(()=>expect(f.ctrl.editor.openAuthorDeclaration(f.record,'enhancements',source.id)).toBe(true));
+    const actions=f.ctrl.editor.createEntityWorkbenchActions();
+    const identity={record:f.record,table:'enhancements',key:source.id} as const;
+    const row=()=>resolveEntityDocument(actions,identity)!;
+    const before=structuredClone(row().value);
+    const revision=f.game.workingCopies.get(f.record)!.revision;
+    const editor=()=>f.root.querySelector<HTMLButtonElement>('[data-enhancement-price]')!;
+    const modal=()=>document.querySelector<HTMLElement>('[data-working-list-rows]')?.closest<HTMLElement>('.modal-content')??document.body;
+    const amount=()=>document.querySelector<HTMLInputElement>('[data-working-list-field="amount"]')!;
+    const changeAmount=(value:string)=>{amount().value=value;amount().dispatchEvent(new Event('input',{bubbles:true}));};
+    await vi.waitFor(()=>expect(editor()).toBeTruthy());
+    expect(f.root.querySelector('[data-neo-world-functions]')?.textContent).toContain('强化追加');
+    expect(f.root.querySelector('[data-neo-world-functions]')?.textContent).toContain('restart');
+    expect(f.root.querySelector('[data-entity-field="price"]')).toBeNull();
+    editor().click();
+    await vi.waitFor(()=>expect(amount()).toBeTruthy());
+    changeAmount('987');
+    const cancel=modal().querySelector<HTMLButtonElement>('.modal-close')!;
+    cancel.click();
+    await vi.waitFor(()=>expect(amount()).toBeFalsy());
+    expect(f.game.workingCopies.get(f.record)!.revision).toBe(revision);
+    expect(row().value).toEqual(before);
+    editor().click();
+    await vi.waitFor(()=>expect(amount()).toBeTruthy());
+    changeAmount(String(source.price![0].amount+1));
+    document.querySelector<HTMLButtonElement>('[data-modal-action="commit-working-list"]')!.click();
+    const expected={...before,price:source.price!.map((cost,i)=>i?cost:{...cost,amount:cost.amount+1})};
+    await vi.waitFor(()=>expect(row().value).toEqual(expected));
+    await vi.waitFor(()=>expect(f.game.workingCopies.savedRevision(f.record)).toBe(revision+1));
+    expect(f.game.registry.enhancements.get(source.id)?.price).toEqual(source.price);
+    const instance=f.ctrl.editor.browseInstances.active!;
+    const other=f.base.datapack.enhancements!.find(item=>item.id!==source.id)!;
+    expect(f.ctrl.editor.openAuthorDeclaration(f.record,'enhancements',other.id)).toBe(true);
+    expect(f.ctrl.editor.activateEditorBrowseInstance(instance.id)).toBe(true);
+    await vi.waitFor(()=>expect(editor()).toBeTruthy());
+    expect(row().value).toEqual(expected);
+  }finally{f.dispose();editorLayout.setNeo(previous);}
+},20_000);

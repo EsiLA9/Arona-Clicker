@@ -5,9 +5,9 @@ import type { UIContext } from '../runtime/context';
 import { isWorkingReferenceNamespace, storyReferenceOptions } from '../story-editor/property-options';
 import { renderConditionField } from '../components/shared/conditions/dialog';
 import { valueAt } from '../story-editor/structured-value';
+import {neoWorldFunctionRows,spotFunctionLabels as functionLabels} from '../workspace/neo-world-service-rows';
 
 import {spotFunctionalityKinds} from '../../data-services/contracts/world';
-const functionLabels={flow:'固定产出',clickYield:'点击采集',linearYield:'线性产出',parkInit:'停放世界线',retireInitRun:'彻底重开本轮',gacha:'招募',shop:'商店',mapEntry:'玩法地图'} as const;
 const functionKinds=spotFunctionalityKinds.map(kind=>[kind,functionLabels[kind]] as const);
 type FunctionKind = typeof functionKinds[number][0];
 type SpotReference = 'resource' | 'shops' | 'maps' | 'gachaPools';
@@ -73,7 +73,7 @@ export function spotFunctionIssue(ctx: UIContext, value: unknown): string | unde
 }
 
 export function renderWorkingSpotFunctions(ctx: UIContext, functions: unknown, pools: unknown, pending: boolean,
-  historicalReference?: (tables: readonly string[], id: string) => string, navigation?: (tables:readonly string[],id:string)=>string): string {
+  historicalReference?: (tables: readonly string[], id: string) => string, navigation?: (tables:readonly string[],id:string)=>string, neo=false): string {
   const e = ctx.escapeHtml;
   const rows = Array.isArray(functions) ? functions : [];
   const poolIds = Array.isArray(pools) ? pools : [];
@@ -101,6 +101,7 @@ export function renderWorkingSpotFunctions(ctx: UIContext, functions: unknown, p
       ${rows.map((row, index) => {
         const id = valueAt(row, ['id']), kind = valueAt(row, ['kind']);
         return `<fieldset data-spot-function-row="${index}" data-editor-key="spot-function:${e(String(id))}:${index}"><legend>${e(String(id ?? '新功能'))}</legend>
+          ${neo ? neoWorldFunctionRows(ctx,[row],'设施原生') : ''}
           <label>类型<select data-spot-function-field="kind"${historicalReference ? ' disabled' : ''}>${options(functionKinds.map(([value, label]) => ({ value, label })), kind)}</select></label>
           <label>持有要求<select data-spot-function-field="requiresOwned"${historicalReference ? ' disabled' : ''}><option value="">默认</option>
             <option value="true"${valueAt(row, ['requiresOwned']) === true ? ' selected' : ''}>需要持有</option>

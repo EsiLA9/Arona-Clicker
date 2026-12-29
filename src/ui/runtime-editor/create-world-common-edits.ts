@@ -6,15 +6,17 @@ import { encodeTagList,validateTagList } from '../../data-services/authoring/con
 import { workingDefinitionFiles } from '../../data-services/datapack/working-definitions';
 import { isWorldCondition } from '../../data-services/registry/world-reveal-validation';
 import type { UIContext } from '../runtime/context';
+import type { AuthorFileView } from '../workspace/author-view-contracts';
 import { setValueAt } from '../story-editor/structured-value';
 import { areaNeighbors,worldAreaChoices } from './working-area';
 import { invalidSpotPayment } from './working-spot-payments';
+import { authorWorldAssetChoices } from '../workspace/neo-world-service-rows';
 import { validWorkingReveals,worldRevealTargets } from './working-world-reveal';
 import { type WorldEntityRef } from './world-browser-provider';
 import { worldConditionContext,worldDefaultIds,worldFieldValue,worldTables,worldTagInputs,worldWorkingLists } from "./world-edit-model";
 import type { OpenWorldCondition,OpenWorldList,WorldEditAccess } from "./world-edit-ports";
 
-export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, targetKind: () => WorldEntityRef['kind'] | undefined, openCondition?: OpenWorldCondition, openList?: OpenWorldList) {
+export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, targetKind: () => WorldEntityRef['kind'] | undefined, openCondition?: OpenWorldCondition, openList?: OpenWorldList, freshAuthorView?:()=>AuthorFileView) {
   const { copies, signal, workingFields, editWorkingDefinitions, report } = access;
   const editTags = (edit: { kind: 'add' } | { kind: 'remove'; index: number } | { kind: 'input'; index: number; text: string }) => {
     const current = workingFields();
@@ -38,7 +40,7 @@ export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, 
     if (!current?.defaults) return;
     const ids = worldDefaultIds(current);
     if (!ids) return;
-    const { copy, table, path, value, defaults } = current;
+    const { copy, table, path, pointer, value, defaults } = current;
     let nextIds: string[];
     if ('add' in edit) {
       if (!edit.add || ids.includes(edit.add)) return;
@@ -54,7 +56,7 @@ export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, 
     }
     try {
       editWorkingDefinitions(copies, copy.recordId, copy.revision,
-        [{ kind: 'field', table, path, id: value.id, field: defaults.field, raw: JSON.stringify(nextIds) }]);
+        [{ kind: 'field', table, path, pointer, id: value.id, field: defaults.field, raw: JSON.stringify(nextIds) }]);
     } catch (error) { report(error); }
   };
   const editEnterCondition = (button: HTMLButtonElement) => {
@@ -91,15 +93,32 @@ export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, 
     const field = String(list.path[0]);
     const original = worldFieldValue(opened, field);
     const pending = opened.hasPending(field);
+    const neoAmount=button.hasAttribute('data-neo-world-amount') && list.kind!=='effect';
+    const openedView=neoAmount?freshAuthorView?.():undefined;
     openList?.(button, { kind: list.kind, label: list.label,
       path: list.path.map((part, index) => typeof part === 'number' ? `[${part}]` : index ? `.${part}` : part).join(''),
       original: list.value, allowIncomplete: opened.table === 'spots',
+      ...(neoAmount
+        ? {neo:true,choices:authorWorldAssetChoices(ctx.authoringProjectIndex,opened.copy.recordId)} : {}),
       commit: (value, unresolved) => {
         const live = workingFields();
         if (signal.aborted || !button.isConnected || !live || live.copy.recordId !== opened.copy.recordId
           || live.path !== opened.path || live.pointer !== opened.pointer || live.value.id !== opened.value.id
           || JSON.stringify(live.hasPending(field)) !== JSON.stringify(pending) || JSON.stringify(worldFieldValue(live, field)) !== JSON.stringify(original)) {
           return '列表已变化，请关闭后重新打开。';
+        }
+        if (neoAmount) {
+          const latest=freshAuthorView?.();
+          if (!openedView || !latest?.canWrite() || latest.generation!==openedView.generation
+            || !latest.semanticReference) return '作者来源已变化或尚未就绪，请重新打开。';
+          for(const raw of value) {
+            if(!raw || typeof raw!=='object') return '费用条目不完整，请修正后重试。';
+            const row=raw as Record<string,unknown>;
+            const item=list.kind==='payment-cost'&&row.type==='item';
+            const id=item?row.itemId:row.resourceId;
+            if(typeof id!=='string'||latest.semanticReference.resolve([item?'items':'resourceDefinitions'],id).kind!=='one')
+              return '当前作者来源无法唯一定位费用：'+String(id??'未指定')+'；请重新选择。';
+          }
         }
         const edited = { [field]: structuredClone(original) };
         if (!setValueAt(edited, list.path, value)) return '无法定位列表。';

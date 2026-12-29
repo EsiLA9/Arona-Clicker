@@ -8,6 +8,8 @@ import { renderConditionField } from '../components/shared/conditions/dialog';
 import { neoValue } from '../components/shared/neo-controls';
 import { switchTabs } from '../components/shared/switch-tabs';
 import { renderNeoAuthorRelations } from '../workspace/neo-author-relations';
+import { neoWorldAmountRows } from '../workspace/neo-world-service-rows';
+import { renderNeoWorldDefaults, type WorldNeoDefaultsPort } from './neo-world-defaults';
 import type { AuthorFileVersionTarget,AuthorFileView } from '../workspace/author-file-versions';
 import { authorConflictControls } from '../workspace/author-save-conflicts';
 import { renderAuthorSemanticReference } from '../workspace/author-semantic-reference';
@@ -52,7 +54,7 @@ export function worldSourceKey(ctx: UIContext, ref: WorldEntityRef, packRecordId
 
 type WorldVersionReference = (tables: readonly string[], id: string) => string;
 
-export function renderWorldDetail(ctx: UIContext, summary?: WorldSummary, sourceKey?: string, reference?: WorldVersionReference, navigation?: WorldVersionReference): string {
+export function renderWorldDetail(ctx: UIContext, summary?: WorldSummary, sourceKey?: string, reference?: WorldVersionReference, navigation?: WorldVersionReference,showChildren=true): string {
   const e = ctx.escapeHtml;
   if (!summary) return '<p>从左侧目录选择世界内容。</p>';
   const link = (ref: WorldEntityRef, name: string) => {
@@ -67,7 +69,7 @@ export function renderWorldDetail(ctx: UIContext, summary?: WorldSummary, source
   ];
   return `<h3>${e(summary.title)}</h3>${renderEditorReviewFields(ctx, '内容摘要', fields)}
     <p>${e(summary.description)}</p>
-    ${summary.children.length || summary.ref.kind !== 'spot' ? renderEditorReviewSection(ctx, 'world-children', summary.ref.kind === 'init' ? '所属 Area' : '所属 Spot',
+    ${showChildren && (summary.children.length || summary.ref.kind !== 'spot') ? renderEditorReviewSection(ctx, 'world-children', summary.ref.kind === 'init' ? '所属 Area' : '所属 Spot',
       summary.children.length ? `<ul>${summary.children.map(item => `<li>${link(item.ref, item.label)}</li>`).join('')}</ul>` : '',
       reference ? '此版本仅记录本条声明，明确指定的默认内容见下方。' : '暂无条目。') : ''}`;
 }
@@ -159,7 +161,7 @@ export function worldFileVersionTarget(ctx: UIContext, session: WorldBrowserSess
 }
 
 
-function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort, navigation?: WorldVersionReference): string {
+function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort, navigation?: WorldVersionReference, view?:AuthorFileView,neo=false): string {
   const { target, packRecordId } = session.state.provider;
   if (!target || !packRecordId || !copies?.owns(packRecordId)) return '';
   const working = worldWorkingFields(session, copies);
@@ -171,11 +173,11 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
     + renderWorldDeclarationFields(ctx, session.id, working, `<div class="editor-author-actions">
       <button type="button" class="mini-action" data-working-init-action="create">新增 ${working.table === 'inits' ? 'Init' : working.table === 'areas' ? 'Area' : 'Spot'}</button>
       ${working.copy.entityFileMod && working.table !== 'spots' ? `<button type="button" class="mini-action" data-working-init-action="create-child">新增 ${working.table === 'inits' ? 'Area' : 'Spot'}</button>` : ''}
-      <button type="button" class="mini-action mini-action--danger" data-working-init-action="remove">删除 ${working.table === 'inits' ? 'Init' : working.table === 'areas' ? 'Area' : 'Spot'}</button></div>`,undefined,navigation);
+      <button type="button" class="mini-action mini-action--danger" data-working-init-action="remove">删除 ${working.table === 'inits' ? 'Init' : working.table === 'areas' ? 'Area' : 'Spot'}</button></div>`,undefined,navigation,view,neo);
 }
 
 function renderWorldDeclarationFields(ctx: UIContext, sessionId: string, working: WorldFields, editingTools = '',
-  reference?: WorldVersionReference,navigation?:WorldVersionReference): string {
+  reference?: WorldVersionReference,navigation?:WorldVersionReference,view?:AuthorFileView,neo=false): string {
   const e = ctx.escapeHtml;
   const policy = requireContentPolicy(working.table);
   const tags = worldTagInputs(working);
@@ -233,15 +235,15 @@ function renderWorldDeclarationFields(ctx: UIContext, sessionId: string, working
     }
     return `<label data-editor-key="ias-row:${key}">${e(view.label)}${control}</label>${navigation&&table&&view.value?navigation(table,view.value):''}${
       retained ? `<p role="status" data-editor-key="ias-error:${key}">工作稿已保留输入，请修正后返回游戏。</p>` : ''}`;
-  }).join('') + renderWorldDefaults(ctx, working, reference,navigation) + nested(tagForm)
+  }).join('') + (neo?renderNeoWorldDefaults(ctx,working,view,Boolean(reference)):renderWorldDefaults(ctx, working, reference,navigation)) + nested(tagForm)
     + nested(working.table === 'spots' ? renderWorkingSpotPayments(ctx, worldFieldValue(working, 'purchaseOptions'),
-      worldFieldValue(working, 'levelUpgrades'), worldFieldValue(working, 'maxLevel'), Boolean(working.hasPending('purchaseOptions') || working.hasPending('levelUpgrades')), Boolean(reference)) : '')
-    + nested((working.table === 'inits' ? worldWorkingLists(working) : []).map(list => `<p data-editor-key="ias-list:${e(JSON.stringify(list.path))}">${renderWorkingListButton(ctx, JSON.stringify(list.path),
+      worldFieldValue(working, 'levelUpgrades'), worldFieldValue(working, 'maxLevel'), Boolean(working.hasPending('purchaseOptions') || working.hasPending('levelUpgrades')), Boolean(reference),neo) : '')
+    + nested((working.table === 'inits' ? worldWorkingLists(working) : []).map(list => `<div data-editor-key="ias-list:${e(JSON.stringify(list.path))}">${neo&&list.kind==='resource-amount'?neoWorldAmountRows(ctx,list.value,'resource-amount',list.label,reference?undefined:{label:'编辑',attrs:`data-working-list="${e(JSON.stringify(list.path))}"`}):renderWorkingListButton(ctx, JSON.stringify(list.path),
       list.label, list.value, list.kind !== 'resource-amount' && Boolean(working.hasPending(String(list.path[0]))))}
-      ${list.pending ? '<span role="status">工作稿已保留输入原文，请修正后返回游戏。</span>' : ''}</p>`).join(''))
+      ${list.pending ? '<span role="status">工作稿已保留输入原文，请修正后返回游戏。</span>' : ''}</div>`).join(''))
     + nested(working.table === 'inits' || working.table === 'spots' ? renderWorkingRevealList(ctx, worldFieldValue(working, 'revealTriggers'), Boolean(working.hasPending('revealTriggers')), working.table === 'inits' ? 'world.reveal' : 'spot.reveal', Boolean(reference)) : '')
     + (working.table === 'spots' ? renderWorkingSpotFunctions(ctx, worldFieldValue(working, 'functionalities'),
-      worldFieldValue(working, 'gachaPools'), Boolean(working.hasPending('functionalities')), reference,navigation) : '')
+      worldFieldValue(working, 'gachaPools'), Boolean(working.hasPending('functionalities')), reference,navigation,neo) : '')
     + editingTools
     + (working.table === 'areas' ? renderAreaTopology(ctx, working.value, reference,navigation)
       + nested(renderAreaInformation(ctx, worldFieldValue(working, 'reveal'), worldFieldValue(working, 'onVisitReveal'), Boolean(working.hasPending('reveal')), Boolean(reference))) : '')
@@ -256,6 +258,7 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
   const { target, packRecordId, recovery } = session.state.provider;
   const declaration = view?.declaration;
   const readOnly = declaration !== undefined && declaration.mode !== 'current';
+  const neo=editorLayout.state.neo&&!recovery;
   if (recovery) {
     const e = ctx.escapeHtml;
     const { resource, sourceKey } = recovery;
@@ -284,11 +287,11 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
     const working: WorldFields = { table, path: declaration.source.path, value: { ...value, id: target.id },
       defaults, children: [], hasPending: () => undefined };
     summary = summarizeWorldDeclaration(target, value, []);
-    fields = renderWorldDeclarationFields(ctx, session.id, working, '', reference);
+    fields = renderWorldDeclarationFields(ctx, session.id, working, '', reference,undefined,view,neo);
   } else if (target) {
     summary = catalog && (hasWorkingCopy || !packRecordId || runtimeWorldPack(ctx, target) === packRecordId)
       ? resolveWorldSummary(catalog, target) : undefined;
-    fields = packRecordId ? renderWorldWorkingFields(ctx, session, copies,navigation) : '';
+    fields = packRecordId ? renderWorldWorkingFields(ctx, session, copies,navigation,view,neo) : '';
   }
   const readIssue = authoringSource?.diagnostics[0];
   const authoringDiagnostics = !readOnly && hasWorkingCopy && authoringSource?.authoringDiagnostics?.length
@@ -297,7 +300,7 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
     ? `<p role="status">${hasWorkingCopy ? readIssue ? `工作文件 ${e(readIssue.path)} 有读取问题：${e(readIssue.message)}`
       : authoringSource ? '该资源已从当前工作文件删除；其他来源仍可独立打开。' : '正在读取此包的工作文件，或当前声明无法定位。'
       : '原世界内容当前不可用。重新启用其数据包后，可返回此实例。'}</p>`
-    : renderWorldDetail(ctx, summary, packRecordId ? `pack:${packRecordId}` : undefined, reference,navigation);
+    : renderWorldDetail(ctx, summary, packRecordId ? `pack:${packRecordId}` : undefined, reference,navigation,!neo);
   return details + authoringDiagnostics
     + (target && packRecordId ? `<section data-ias-working-fields aria-label="工作文件字段">${fields}</section>` : '')
     + (target && !readOnly ? workingDefinitionButton(ctx, packRecordId, worldTables[target.kind], target.id) : '');
@@ -342,7 +345,7 @@ function worldNeoInspector(ctx:UIContext, session:WorldBrowserSession, copies:Ru
 
 export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort,
   onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource, openCondition?: OpenWorldCondition,
-  openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: (id: string, recordId: string, kind: WorldEntityRef['kind']) => void, openDeviceQuery?: OpenDeviceQuery, view?: AuthorFileView): WorkspaceColumnSpec[] {
+  openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: (id: string, recordId: string, kind: WorldEntityRef['kind']) => void, openDeviceQuery?: OpenDeviceQuery, view?: AuthorFileView,neoDefaults?:WorldNeoDefaultsPort): WorkspaceColumnSpec[] {
   const detail = renderWorldSessionDetail(ctx, session, copies, authoringSource, view);
   const readOnly = view?.declaration !== undefined && view.declaration.mode !== 'current';
   const neo = editorLayout.state.neo && !session.state.provider.recovery;
@@ -357,8 +360,8 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
             if(trigger&&!signal.aborted&&root.isConnected&&root.contains(trigger))openCondition?.(trigger);
           },{signal});
         } : copies ? (root, signal) =>
-        bindWorldEditor(ctx, session, copies, root, signal, () => renderWorldWorkingFields(ctx, session, copies,view?.semanticReference?(tables,id)=>renderAuthorSemanticReference(ctx,view,tables,id,true):undefined),
-          view, onSaveError, openCondition, openList, openAction, onCreated, openDeviceQuery) : undefined }),
+        bindWorldEditor(ctx, session, copies, root, signal, () => renderWorldWorkingFields(ctx, session, copies,view?.semanticReference?(tables,id)=>renderAuthorSemanticReference(ctx,view,tables,id,true):undefined,neoDefaults?.view()??view,neo),
+          view, onSaveError, openCondition, openList, openAction, onCreated, openDeviceQuery,neo?neoDefaults:undefined) : undefined }),
     neo ? worldNeoInspector(ctx,session,copies,view,binding) : createEditorWorkspaceColumn(ctx, { ...worldColumns.review, bindingKey: `world-review:${binding}`, hostId: 'world-review',
       workspaceOwner: 'world-editor', themeScope: 'right.world-editor', visible: editorLayout.state.mode === 'advanced', content: '' }),
   ];
@@ -366,10 +369,10 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
 
 export function createWorldEditorBusinessProjection(ctx: UIContext, session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort,
   onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource, openCondition?: OpenWorldCondition,
-  openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: (id: string, recordId: string, kind: WorldEntityRef['kind']) => void, openDeviceQuery?: OpenDeviceQuery, view?: AuthorFileView): EditorWorkbenchBusinessProjection {
+  openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: (id: string, recordId: string, kind: WorldEntityRef['kind']) => void, openDeviceQuery?: OpenDeviceQuery, view?: AuthorFileView,neoDefaults?:WorldNeoDefaultsPort): EditorWorkbenchBusinessProjection {
   const mode = view?.declaration?.mode;
   const status = mode === 'baseline' ? '上一大版本 · 只读' : mode === 'lastRunnable' ? '上次可运行 · 只读'
     : mode === 'current' ? '当前编辑' : '当前运行内容';
   return { columns: createWorldEditorBusinessColumns(ctx, session, copies, onSaveError, authoringSource, openCondition, openList, openAction,
-    onCreated, openDeviceQuery, view), canDuplicate: true, status };
+    onCreated, openDeviceQuery, view,neoDefaults), canDuplicate: true, status };
 }

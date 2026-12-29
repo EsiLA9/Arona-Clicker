@@ -9,7 +9,7 @@ import { spotFunctionalityKinds } from '../../data-services/contracts/world';
 import { findClickYieldIssue } from '../../data-services/contracts/click-yield';
 import { isPicRef,isDirectUrl,safePictureUrl } from '../../data-services/contracts/pic';
 import { normalizeAffectorRule } from '../../engine/contracts/affector-normalize';
-import { validateEffectList } from '../../data-services/authoring/content-policy-dsl';
+import { validateEffectList, validateResourceAmountList } from '../../data-services/authoring/content-policy-dsl';
 import { validateAffectorBundle, validateWearableAffectorRule } from '../../engine/contracts/affector-validation';
 import type { ItemDef } from '../../data-services/contracts/item';
 import { changeWorkingDefinitions, workingDefinitionFiles, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
@@ -208,13 +208,14 @@ function mapMetadataField(table:DatapackListField,field:string):boolean {
 }
 
 /** Explicit optional section for the shared authored functionality editor. */
+export const enhancementPriceField=(table:DatapackListField,field:string)=>table==='enhancements'&&field==='price';
 export const enhancementFunctionField=(table:DatapackListField,field:string)=>table==='enhancements'&&field==='addsFunctionalities';
 
 export function setEntityInput(draft: EntityDraft, row: EntityRow, field: string, text: string, copy: PackWorkingCopy): void {
   const { identity } = draft;
   if (identity.record !== row.record || identity.table !== row.table || identity.key !== row.key
     || copy.recordId !== row.record || copy.revision !== row.revision
-    || !row.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)&&!optionalThemeField(row.table,field)&&!pictureMetadataField(row.table,field)&&!inlineAffectorField(row.table,field)&&!mapMetadataField(row.table,field)&&!enhancementFunctionField(row.table,field)) return;
+    || !row.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)&&!optionalThemeField(row.table,field)&&!pictureMetadataField(row.table,field)&&!inlineAffectorField(row.table,field)&&!mapMetadataField(row.table,field)&&!enhancementFunctionField(row.table,field)&&!enhancementPriceField(row.table,field)) return;
   const existing = draft.inputs.get(field);
   draft.editEpoch++;
   draft.inputs.set(field, existing ? { ...existing, text } : { text, path: row.path, revision: copy.revision,
@@ -228,7 +229,7 @@ export function entityInputMayRebase(identity: EntityDocumentIdentity, input: En
 }
 
 export function entityInputConflict(row: EntityRow, input: EntityInput, field: string, copy: PackWorkingCopy): boolean {
-  return !entityInputMayRebase(row, input, copy) || row.path !== input.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)&&!optionalThemeField(row.table,field)&&!pictureMetadataField(row.table,field)&&!inlineAffectorField(row.table,field)&&!mapMetadataField(row.table,field)&&!enhancementFunctionField(row.table,field)
+  return !entityInputMayRebase(row, input, copy) || row.path !== input.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)&&!optionalThemeField(row.table,field)&&!pictureMetadataField(row.table,field)&&!inlineAffectorField(row.table,field)&&!mapMetadataField(row.table,field)&&!enhancementFunctionField(row.table,field)&&!enhancementPriceField(row.table,field)
     || JSON.stringify(row.value[field]) !== input.original;
 }
 
@@ -273,8 +274,16 @@ export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' |
   }
   const value = { ...match.value } as WorkingDefinition;
   for (const [field, input] of draft.inputs) {
-    if (field === 'id' || field === 'resourceId' || !Object.prototype.hasOwnProperty.call(value, field)&&!optionalPictureField(table,field)&&!optionalThemeField(table,field)&&!pictureMetadataField(table,field)&&!inlineAffectorField(table,field)&&!mapMetadataField(table,field)&&!enhancementFunctionField(table,field)) throw new Error('不可编辑该字段。');
+    if (field === 'id' || field === 'resourceId' || !Object.prototype.hasOwnProperty.call(value, field)&&!optionalPictureField(table,field)&&!optionalThemeField(table,field)&&!pictureMetadataField(table,field)&&!inlineAffectorField(table,field)&&!mapMetadataField(table,field)&&!enhancementFunctionField(table,field)&&!enhancementPriceField(table,field)) throw new Error('不可编辑该字段。');
     if (entityInputConflict(row, input, field, copy)) throw new Error(field + ' 已修改，请核对文件值后重试。原输入仍保留。');
+    if(enhancementPriceField(table,field)){
+      if(!input.text.trim()){delete value[field];continue;}
+      const price=parseAuthorJsonForRewrite(input.text,path);
+      const issue=validateResourceAmountList(price,'price');
+      if(issue)throw new Error(issue.message);
+      value[field]=price;
+      continue;
+    }
     if(enhancementFunctionField(table,field)){
       if(!input.text.trim()) { delete value[field]; continue; }
       const rows=parseAuthorJsonForRewrite(input.text,path);
@@ -387,8 +396,8 @@ export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' |
   if (table === 'areaMaps') {validateEdges(value);if([...draft.inputs.keys()].some(key=>mapMetadataField(table,key)))validateAreaMapShapes([value],message=>{throw Error(message)});}
   const edits: WorkingDefinitionChange[] = [...draft.inputs].map(([field, input]) => {
     const picture=optionalPictureField(table,field)||optionalThemeField(table,field)||pictureMetadataText(table,field);
-    const asText = picture||mapMetadataField(table,field)&&['name','description','collection'].includes(field)||typeof match.value[field] === 'string'&&!mapMetadataField(table,field)&&!enhancementFunctionField(table,field);
-    const unset=(picture||pictureMetadataField(table,field)||mapMetadataField(table,field)||enhancementFunctionField(table,field))&&value[field]===undefined;
+    const asText = picture||mapMetadataField(table,field)&&['name','description','collection'].includes(field)||typeof match.value[field] === 'string'&&!mapMetadataField(table,field)&&!enhancementFunctionField(table,field)&&!enhancementPriceField(table,field);
+    const unset=(picture||pictureMetadataField(table,field)||mapMetadataField(table,field)||enhancementFunctionField(table,field)||enhancementPriceField(table,field))&&value[field]===undefined;
     return { kind: 'field', table, path, id: key, pointer: match.pointer, field,
       raw: unset?'':asText ? String(value[field]) : JSON.stringify(value[field]), asText, unset, expected: { original: input.original } };
   });

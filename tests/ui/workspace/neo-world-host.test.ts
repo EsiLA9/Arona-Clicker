@@ -62,5 +62,31 @@ it('mounts actual IAS declarations in the NEO shell without creating a second wr
     await vi.waitFor(()=>{refresh();expect(root.querySelector('[data-world-neo-inspector]')).toBeNull();expect(name()?.value).toBe('NEO 世界线');});
     click('[data-editor-workspace-action="neo"]');
     await vi.waitFor(()=>{refresh();expect(root.querySelector('[data-world-neo-inspector]')).not.toBeNull();expect(name()?.value).toBe('NEO 世界线');});
+    // Both parent tables consume the same selector and row, not two copies of the child entity.
+    const choose=async(child:string,cancel=false)=>{
+      await vi.waitFor(()=>{refresh();expect(root.querySelector<HTMLButtonElement>('[data-neo-world-default-add]')?.disabled).toBe(false);});
+      click('[data-neo-world-default-add]');
+      const modal=document.querySelector<HTMLElement>('.modal-panel.nv-picker')!;expect(modal).not.toBeNull();
+      const item=modal.querySelector<HTMLButtonElement>('[data-nv-value="'+child+'"]')!;expect(item).not.toBeNull();item.click();
+      modal.querySelector<HTMLButtonElement>(cancel?'[data-nv-cancel]':'[data-modal-action=apply]')!.click();refresh();
+    };
+    let before=game.workingCopies.get(record)!.revision;
+    const libraryArea='base:area:schale_library',spot='base:spot:field_work';
+    const oldArea=await row('areas',libraryArea);
+    await choose(libraryArea,true);expect(game.workingCopies.get(record)!.revision).toBe(before);
+    await choose(libraryArea);expect(game.workingCopies.get(record)!.revision).toBe(before+1);
+    expect(await row('areas',libraryArea)).toEqual(oldArea);
+    expect(await row('inits',init)).toMatchObject({defaultAreas:expect.arrayContaining([libraryArea])});
+    await open('areas',area);
+    before=game.workingCopies.get(record)!.revision;const oldSpot=await row('spots',spot);
+    await choose(spot);expect(game.workingCopies.get(record)!.revision).toBe(before+1);
+    expect(await row('spots',spot)).toEqual(oldSpot);
+    expect(await row('areas',area)).toMatchObject({defaultSpots:expect.arrayContaining([spot])});
+    click('[data-ias-move-default=up][data-ias-default-id="'+spot+'"]');
+    expect(game.workingCopies.get(record)!.revision).toBe(before+2);
+    click('[data-ias-remove-default][data-ias-default-id="'+spot+'"]');
+    expect(game.workingCopies.get(record)!.revision).toBe(before+3);
+    expect(await row('spots',spot)).toEqual(oldSpot);
+    expect(await row('areas',area)).not.toMatchObject({defaultSpots:expect.arrayContaining([spot])});
   }finally{ui?.destroy();game.dispose();editorLayout.setNeo(old.neo);root.remove();localStorage.clear();await store.close();vi.unstubAllGlobals();}
 },30_000);

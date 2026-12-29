@@ -4,6 +4,7 @@ import type { UIContext } from '../runtime/context';
 import { renderConditionField } from '../components/shared/conditions/dialog';
 import { type ValuePath, valueAt } from '../story-editor/structured-value';
 import { renderWorkingListButton } from '../workspace/working-list-controls';
+import { neoWorldAmountRows } from '../workspace/neo-world-service-rows';
 
 export type SpotPaymentField = 'purchaseOptions' | 'levelUpgrades';
 
@@ -61,7 +62,7 @@ export function invalidSpotPayment(field: SpotPaymentField, value: unknown, maxL
   }
 }
 
-export function renderWorkingSpotPayments(ctx: UIContext, purchaseOptions: unknown, levelUpgrades: unknown, maxLevel: unknown, pending: boolean, readOnly=false): string {
+export function renderWorkingSpotPayments(ctx: UIContext, purchaseOptions: unknown, levelUpgrades: unknown, maxLevel: unknown, pending: boolean, readOnly=false, neo=false): string {
   const e = ctx.escapeHtml;
   const attrs = (path: ValuePath) => `data-spot-path="${e(JSON.stringify(path))}"`;
   const actions = (path: ValuePath, index: number, count: number) =>
@@ -82,7 +83,10 @@ export function renderWorkingSpotPayments(ctx: UIContext, purchaseOptions: unkno
           ${input([...base, 'id'], '方案 ID', id)}
           ${input([...base, 'label'], '显示名称', valueAt(row, ['label']))}
           ${condition(base, row)}
-          ${renderWorkingListButton(ctx, JSON.stringify([...base, 'costs']), '费用', valueAt(row, ['costs']))}
+          ${neo ? neoWorldAmountRows(ctx,valueAt(row,['costs']),'payment-cost','费用',readOnly?undefined:{
+            label:'编辑费用',attrs:'data-working-list="'+e(JSON.stringify([...base,'costs']))+'"'+
+              (valueAt(row,['costs'])!==undefined&&!Array.isArray(valueAt(row,['costs']))?' disabled':''),
+          }) : renderWorkingListButton(ctx, JSON.stringify([...base, 'costs']), '费用', valueAt(row, ['costs']))}
           ${actions(base, index, rows.length)}</fieldset>`;
       }).join('')}
       <button type="button" class="mini-action" data-spot-command="add-option" ${attrs(path)}>添加支付方案</button></fieldset>`;

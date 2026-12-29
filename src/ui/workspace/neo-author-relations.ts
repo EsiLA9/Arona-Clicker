@@ -42,7 +42,7 @@ export function readAuthorRelations(index: AuthoringProjectIndex | undefined, de
     outgoing: relations.outgoing.map(reference => row(reference,'out')) };
 }
 
-function encodedTarget(generation: number, direction: 'in' | 'out', row: AuthorRelationRow): string | undefined {
+export function encodedTarget(generation: number, direction: 'in' | 'out', row: AuthorRelationRow): string | undefined {
   return row.peer && JSON.stringify([generation,'relation',direction,row.reference.source.packageRef,row.reference.source.occurrenceId,
     row.reference.source.path,row.reference.value,row.revision,row.peer]);
 }
