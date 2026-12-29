@@ -36,6 +36,9 @@ it('mounts actual IAS declarations in the NEO shell without creating a second wr
     await open('inits',init);
     const initInstance=controller.editor.browseInstances.active!.id;
     const name=()=>root.querySelector<HTMLInputElement>('[data-ias-working-field="name"]')!;
+    expect(root.querySelector('[data-world-detail] [data-ias-working-field="name"]')).toBeNull();
+    expect(root.querySelector('[data-ias-properties-fields] [data-ias-working-field="name"]')).toBe(name());
+    expect(root.querySelectorAll('[data-ias-working-field="name"]')).toHaveLength(1);
     const edit=(input:HTMLInputElement,value:string)=>{input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));refresh();};
     const row=async(table:string,id:string)=>(await readWorkingProject(game.workingCopies.get(record)!)).definitions.find(row=>row.table===table&&row.key===id)!.value as {name:string};
     const start=game.workingCopies.get(record)!.revision;
@@ -77,6 +80,15 @@ it('mounts actual IAS declarations in the NEO shell without creating a second wr
     await choose(libraryArea);expect(game.workingCopies.get(record)!.revision).toBe(before+1);
     expect(await row('areas',libraryArea)).toEqual(oldArea);
     expect(await row('inits',init)).toMatchObject({defaultAreas:expect.arrayContaining([libraryArea])});
+    click('[data-column-action="world-inspector:properties"]');
+    const oldInit=await row('inits',init);
+    await vi.waitFor(()=>{refresh();expect(root.querySelector<HTMLSelectElement>('[data-ias-working-field="startStoryId"]')?.options.length).toBeGreaterThan(1);});
+    const select=root.querySelector<HTMLSelectElement>('[data-ias-working-field="startStoryId"]')!;
+    const story=[...select.options].find(option=>option.value&&option.value!==select.value)!;
+    const storyId=story.value;
+    const revStory=game.workingCopies.get(record)!.revision;select.value=storyId;select.dispatchEvent(new Event('change',{bubbles:true}));refresh();
+    expect(game.workingCopies.get(record)!.revision).toBe(revStory+1);
+    expect(await row('inits',init)).toEqual({...oldInit,startStoryId:storyId});
     await open('areas',area);
     before=game.workingCopies.get(record)!.revision;const oldSpot=await row('spots',spot);
     await choose(spot);expect(game.workingCopies.get(record)!.revision).toBe(before+1);

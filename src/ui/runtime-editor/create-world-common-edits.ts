@@ -204,7 +204,9 @@ export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, 
     const current = workingFields();
     if (!current) return;
     try {
-      const { copy, table, path, value } = current;
+      const { copy, table, path, pointer, value } = current;
+      if(freshAuthorView&&table==='inits'&&name==='startStoryId'&&field.value&&freshAuthorView().semanticReference?.resolve(['stories','activeStories'],field.value).kind!=='one')
+        throw Error('此起始剧情没有唯一作者声明，请重新选择。');
       if (table === 'areas' && name === 'initId' && field.value !== value.initId) {
         if (!field.value) throw new Error('请选择有效的所属 Init。');
         const id = value.id;
@@ -221,13 +223,13 @@ export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, 
         if (visual === 'pics' ? !isPicRef(field.value) : parseEntityId(field.value)?.type !== 'theme') throw new Error('无效的资源引用');
         if (visual === 'themes' && value.theme !== undefined) throw new Error('请先移除源文件的内联主题，再选择共享主题。');
         const index=ctx.authoringProjectIndex;
-        if(index&&index.resolveReference(copy.recordId,[visual],field.value).kind!=='unique')throw new Error('当前包或依赖中无法唯一定位资源：'+field.value);
+        if(freshAuthorView?freshAuthorView().semanticReference?.resolve([visual],field.value).kind!=='one':index&&index.resolveReference(copy.recordId,[visual],field.value).kind!=='unique')throw new Error('当前包或依赖中无法唯一定位资源：'+field.value);
       }
       const number = !!spec && isNumericAuthoringKind(spec.kind);
       const typed = number || spec?.kind === 'boolean';
       const unset = field.value === '' && (Boolean(visual)||spec?.required === false && (typed || spec.kind === 'ref'));
       editWorkingDefinitions(copies, copy.recordId, copy.revision,
-        [{ kind: 'field', table, path, id: value.id, field: name, raw: field.value, asText: !typed, unset,
+        [{ kind: 'field', table, path, pointer, id: value.id, field: name, raw: field.value, asText: !typed, unset,
           unresolved: number && (!/^-?(0|[1-9]\d*)$/.test(field.value) || !Number.isSafeInteger(Number(field.value))
             || table === 'spots' && name === 'maxLevel' && Boolean(invalidSpotPayment('levelUpgrades',
               worldFieldValue(current, 'levelUpgrades') ?? [], Number(field.value)))) }]);

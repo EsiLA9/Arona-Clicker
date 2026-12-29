@@ -17,13 +17,19 @@ import { acceptedWorldViewEdits,mountedWorldSaves,worldSaveButtonLabel,worldWork
 import type { OnWorldCreated,OpenDeviceQuery,OpenWorldAction,OpenWorldCondition,OpenWorldList,WorldEditAccess } from "./world-edit-ports";
 
 export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, copies: RuntimeWorkingCopyPort,
-  root: HTMLElement, signal: AbortSignal, renderFields: () => string, view?: AuthorFileView,
+  center: HTMLElement, signal: AbortSignal, renderFields: () => string, view?: AuthorFileView,
   onSaveError?: (message: string) => void, openCondition?: OpenWorldCondition,
-  openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: OnWorldCreated, openDeviceQuery?: OpenDeviceQuery, neoDefaults?:WorldNeoDefaultsPort) {
+  openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: OnWorldCreated, openDeviceQuery?: OpenDeviceQuery, neoDefaults?:WorldNeoDefaultsPort,renderProperties?:()=>string) {
+  const root=renderProperties?center.closest<HTMLElement>('[data-editor-workspace]')??center:center;
+  const binding=center.querySelector<HTMLElement>('[data-world-detail]')?.dataset.worldAuthorBinding;
+  const ownProperties=()=>renderProperties&&[...root.querySelectorAll<HTMLElement>('[data-world-neo-inspector]')]
+    .find(panel=>panel.dataset.worldAuthorBinding===binding)?.querySelector<HTMLElement>('[data-ias-properties-fields]');
+  const owned=(event:Event)=>event.target instanceof Element&&(center.contains(event.target)||
+    Boolean(ownProperties()?.contains(event.target)&&!event.target.closest('[hidden]')));
   const packId = session.state.provider.packRecordId;
   const query = ctx.game as Partial<PackCatalogReadModel>;
   const revision = query.getRunningPackRevision?.();
-  const available = () => root.isConnected && !signal.aborted && (view?.canWrite() ?? true)
+  const available = () => center.isConnected && root.isConnected && !signal.aborted && (view?.canWrite() ?? true)
     && Boolean(packId && runtimePackAvailable(query, packId, revision));
   const save = new AuthorViewSave(copies);
   mountedWorldSaves.set(session.state, save);
@@ -37,19 +43,21 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
   };
   for (const name of ['click', 'change', 'input', 'compositionend']) {
     root.addEventListener(name, event => {
-      if (!packId || available()) return;
+      if (!owned(event)||!packId || available()) return;
       event.preventDefault();
       event.stopImmediatePropagation();
     }, { signal, capture: true });
   }
-  if (packId) bindAuthorConflictControls(root, copies, packId, signal, available);
+  if (packId) bindAuthorConflictControls(center, copies, packId, signal, available);
   const report = (error: unknown) => onSaveError?.(error instanceof Error ? error.message : String(error));
   const unsubscribe = packId && copies.subscribe(packId, () => {
-    const fields = root.querySelector<HTMLElement>('[data-ias-working-fields]');
-    if (!fields || !available()) return;
-    const next = fields.cloneNode(false) as HTMLElement;
-    next.innerHTML = renderFields();
-    patchEditorDOM(fields, next, () => {});
+    if(!available())return;
+    const patch=(fields:HTMLElement|null,render:()=>string)=>{
+      if(!fields)return;
+      const next=fields.cloneNode(false) as HTMLElement;next.innerHTML=render();patchEditorDOM(fields,next,()=>{});
+    };
+    patch(center.querySelector<HTMLElement>('[data-ias-working-fields]'),renderFields);
+    if(renderProperties)patch(ownProperties()??null,renderProperties);
   });
   const refreshSave = (state: AuthorViewSaveState): void => {
     if (!available() || copies.get(state.copy.recordId) !== state.copy) return;
@@ -66,7 +74,7 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
     refreshSave(save.state(persisted));
   });
   root.addEventListener('click', event => {
-    if (!(event.target instanceof Element) || !event.target.closest('[data-ias-save-action]')) return;
+    if (!owned(event)||!(event.target instanceof Element) || !event.target.closest('[data-ias-save-action]')) return;
     const working = workingFields();
     if (!working) return;
     const copy = working.copy;
@@ -83,6 +91,7 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
   const {editDefinition} = createWorldDefinitionEdits(ctx, access, available,
     next => acceptedWorldViewEdits.set(session.state, next), openAction, openDeviceQuery, onCreated, onSaveError);
   root.addEventListener('click', event => {
+    if(!owned(event))return;
     const target = event.target instanceof Element ? event.target : null;
     const addDefault=target?.closest<HTMLButtonElement>('[data-neo-world-default-add]');
     if(addDefault&&!addDefault.disabled&&root.contains(addDefault)&&neoDefaults){openNeoWorldDefaults(ctx,access,addDefault,neoDefaults);return;}
@@ -127,6 +136,7 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
     }
   }, { signal });
   root.addEventListener('change', event => {
+    if(!owned(event))return;
     const select = event.target;
     if (select instanceof HTMLSelectElement && select.matches('[data-spot-function-field], [data-spot-pool-add]')) editSpotCollection(select);
     if (select instanceof HTMLSelectElement && select.hasAttribute('data-ias-add-default')) editDefaults({ add: select.value });
@@ -135,6 +145,7 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
       || select instanceof HTMLInputElement && select.hasAttribute('data-area-visit-key')) editAreaInformation(select);
   }, { signal });
   const editField = (event: Event) => {
+    if(!owned(event))return;
     const field = event.target;
     if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)) return;
     if (field instanceof HTMLInputElement && field.hasAttribute('data-spot-function-field') && event.type === 'input') {
