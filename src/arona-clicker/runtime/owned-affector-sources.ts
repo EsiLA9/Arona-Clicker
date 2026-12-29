@@ -1,3 +1,4 @@
+import {areaOnly} from '../../data-services/contracts/area-map';
 import { spotYieldExpression } from '../services/world/spot-yield-expression';
 import type {
   AffectorBindRequest, AffectorHostRef, AffectorOwnerSelector, AffectorBundle,
@@ -247,6 +248,12 @@ function requireResource(registry: Registry, id: string): void {
 }
 
 function validateRuleTargets(registry: Registry, pack: AffectorBundle): void {
+  for(const [i,grant] of (pack.capabilities??[]).entries()){
+    if(grant.kind!=='graph')continue;
+    const map=registry.areaMaps.get(grant.graphId);
+    if(map?.type!=='atlas')throw new Error('capabilities['+i+'].graphId 必须引用星图：'+grant.graphId);
+    if(!map.nodes.some(node=>node.id===grant.nodeId))throw new Error('capabilities['+i+'].nodeId 在星图 '+map.id+' 不存在：'+grant.nodeId);
+  }
   function requireTarget(kind: string, id: string): void {
     const table = kind === 'spot' ? registry.spots : kind === 'area' ? registry.areas : kind === 'init' ? registry.inits : undefined;
     if (id !== '*' && table && !table.has(id)) throw new Error(`UnknownAffectorTarget:${kind}:${id}`);
@@ -264,7 +271,7 @@ function validateRuleTargets(registry: Registry, pack: AffectorBundle): void {
         case 'hasReadStory': case 'hasReadStoryInRun': case 'visitedStoryInChain':
           if (!registry.stories.has(condition.key)) throw new Error(`UnknownAffectorConditionStory:${condition.key}`); break;
         case 'affectionLevel': if (!registry.characterVariants.has(condition.key)) throw new Error(`UnknownAffectorConditionCharacter:${condition.key}`); break;
-        case 'hasAreaMap': if (!registry.areaMaps.has(condition.key)) throw new Error(`UnknownAffectorConditionMap:${condition.key}`); break;
+        case 'hasAreaMap': if (!areaOnly(registry.areaMaps.get(condition.key))) throw new Error(`UnknownAffectorConditionMap:${condition.key}`); break;
         case 'alwaysTrue': case 'flag': case 'hasTag': case 'countTags': case 'tagCount': case 'stat': case 'extra': break;
         default: throw new Error('InvalidAffectorConditionTarget');
       }

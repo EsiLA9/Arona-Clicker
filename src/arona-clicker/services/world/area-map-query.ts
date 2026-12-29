@@ -1,3 +1,4 @@
+import { areaOnly } from '../../../data-services/contracts/area-map';
 import {baseMapArtwork} from '../../content/base-map-artwork';
 import type { AreaMapNodeAction, AreaMapNodeDef } from '../../../data-services/contracts/area-map';
 import type { Registry } from '../../../data-services/registry/registry';
@@ -63,14 +64,14 @@ export class AreaMapQuery implements AreaMapQueryPort {
   }
 
   private canOpenMap(mapId: string): boolean {
-    const map = this.context.registry().areaMaps.get(mapId);
+    const map = areaOnly(this.context.registry().areaMaps.get(mapId));
     return !!map && (!map.openCondition || this.evaluate(map.openCondition));
   }
 
   getCollectedMapEntries(): readonly AreaMapCollectionEntry[] {
     const state = this.context.state(), registry = this.context.registry();
     return (state.collectedAreaMapIds ?? []).map(mapId => {
-      const map = registry.areaMaps.get(mapId);
+      const map = areaOnly(registry.areaMaps.get(mapId));
       if (!map) return { name: '不可用地图', available: false };
       const info = this.mapInfo(mapId);
       return {
@@ -83,14 +84,14 @@ export class AreaMapQuery implements AreaMapQueryPort {
   getEntryView(areaId: string): AreaMapEntryView {
     const mapId = this.context.registry().areas.get(areaId)?.navigationMapId;
     if (!mapId) return { ready: false, reason: 'NoEntry' };
-    const map = this.context.registry().areaMaps.get(mapId);
+    const map = areaOnly(this.context.registry().areaMaps.get(mapId));
     if (!map || !this.mapInfo(mapId).existenceKnown) return { ready: false, reason: 'Unavailable' };
     if (!this.canOpenMap(mapId)) return { ready: false, reason: 'Locked' };
     return { ready: true, mapId, name: this.mapInfo(mapId).nameKnown ? map.name : '未知地图' };
   }
 
   getView(mapId: string): AreaMapView | null {
-    const map = this.context.registry().areaMaps.get(mapId);
+    const map = areaOnly(this.context.registry().areaMaps.get(mapId));
     if (!map) return null;
     const info = this.mapInfo(mapId);
     if (!info.existenceKnown || !this.canOpenMap(mapId)) return null;
@@ -131,7 +132,7 @@ export class AreaMapQuery implements AreaMapQueryPort {
     const art = node.appearance ?? (mapId==='base:area-map:schale_office' && node.action?.kind==='attemptAreaTravel'
       && node.action.areaId==='base:area:'+node.id ? baseMapArtwork(node.id,node.id==='schale_main') : undefined);
     const action: AreaMapNodeAction = node.action ?? { kind: 'inspect' };
-    const target = action.kind === 'openMap' ? registry.areaMaps.get(action.mapId)
+    const target = action.kind === 'openMap' ? areaOnly(registry.areaMaps.get(action.mapId))
       : action.kind === 'attemptAreaTravel' ? registry.areas.get(action.areaId) : undefined;
     const requiresTarget = action.kind !== 'inspect';
     const targetInfo = action.kind === 'openMap' ? this.mapInfo(action.mapId)
@@ -149,7 +150,7 @@ export class AreaMapQuery implements AreaMapQueryPort {
     const ready = actionAllowed && targetVisible && targetAllowed;
     const reason = !targetVisible ? 'Unavailable' as const : !actionAllowed || !targetAllowed
       ? travel && !travel.success ? travel.error : 'Locked' as const : travel && !travel.success ? travel.error : undefined;
-    const targetCondition = action.kind === 'openMap' ? registry.areaMaps.get(action.mapId)?.openCondition
+    const targetCondition = action.kind === 'openMap' ? areaOnly(registry.areaMaps.get(action.mapId))?.openCondition
       : action.kind === 'attemptAreaTravel' ? registry.areas.get(action.areaId)?.enterCondition : undefined;
     const conditions = info.conditionKnown && targetVisible && targetInfo?.conditionKnown
       ? [node.actionCondition, targetCondition].filter((condition): condition is NonNullable<typeof condition> => !!condition).map(condition => structuredClone(condition))

@@ -2,6 +2,7 @@
   "areaMaps": [
     {
       "id": "base:area-map:gehenna",
+      "type": "area",
       "name": "盖赫纳学园区域图",
       "nodes": [
         {

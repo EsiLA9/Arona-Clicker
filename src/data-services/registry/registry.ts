@@ -24,7 +24,7 @@ import type { ShopDef } from '../contracts/shop';
 import type { PaymentOptionDef } from '../contracts/cost';
 import type { EntityPresentationDef } from '../contracts/entity-presentation';
 import type { FieldTripMapDef } from '../contracts/field-trip';
-import type { AreaMapDef } from '../contracts/area-map';
+import { areaOnly, type AreaMapDef } from '../contracts/area-map';
 import { validateAreaMapReferences, validateAreaMapShapes } from './area-map-validation';
 import { prepareStoryDefinition } from './registry-story-mutation';
 import { validateStoryContinuations } from '../validation/story-continuations';
@@ -386,7 +386,7 @@ export class Registry {
     const ids = new Set<string>();
     const changes = mutations.map(mutation => {
       const areaMapId = mutation.operation === 'delete' ? mutation.areaMapId : mutation.areaMap.id;
-      this.validateWorldId(areaMapId, 'area-map', mutation.ownerModName, 'AreaMap');
+      this.validateWorldId(areaMapId, (mutation.operation==='delete' ? this.data._areaMaps.get(areaMapId) : mutation.areaMap)?.type==='atlas' ? 'graph' : 'area-map', mutation.ownerModName, 'AreaMap');
       if (ids.has(areaMapId)) throw new RegistryError(`AreaMap batch 中 ID 重复：${areaMapId}`);
       ids.add(areaMapId);
       const previousAreaMap = this.data._areaMaps.get(areaMapId);
@@ -602,7 +602,7 @@ export class Registry {
   }
 
   validateAreaMapRefs(): void {
-    validateAreaMapReferences(this.data._areaMaps, this.data._areas, this.data._pics, message => { throw new RegistryError(message); });
+    validateAreaMapReferences(this.data._areaMaps, this.data._areas, this.data._pics, this.inits, this.enhancements, message => { throw new RegistryError(message); });
   }
   /** 色彩组表（ColorGroupId → Def；唯一色彩实体）。 */
   get colorGroups(): ReadonlyMap<string, ColorGroupDef> { return this.data._colorGroups; }
@@ -931,7 +931,7 @@ export class Registry {
     return out;
   }
 
-  private validateWorldId(id: string, expectedType: 'init' | 'area' | 'area-map', ownerModName: string, label: string): void {
+  private validateWorldId(id: string, expectedType: 'init' | 'area' | 'area-map' | 'graph', ownerModName: string, label: string): void {
     if (!/^[a-z0-9-]+$/.test(ownerModName)) {
       throw new RegistryError(`${label} owner Mod "${ownerModName}" 格式无效`);
     }
@@ -976,7 +976,7 @@ export class Registry {
 
   private validateAreaCandidate(area: AreaDef, ownerModName: string): void {
     this.validateWorldId(area.id, 'area', ownerModName, 'Area');
-    if (area.navigationMapId !== undefined && !this.data._areaMaps.has(area.navigationMapId)) {
+    if (area.navigationMapId !== undefined && !areaOnly(this.data._areaMaps.get(area.navigationMapId))) {
       throw new RegistryError(`Area "${area.id}" navigationMapId 引用不存在的区域地图`);
     }
     validateDatapack({

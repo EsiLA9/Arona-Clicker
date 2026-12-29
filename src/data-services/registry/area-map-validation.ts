@@ -1,4 +1,4 @@
-import { areaMapSymbols, type AreaMapDef } from '../contracts/area-map';
+import { areaOnly, areaMapSymbols, type AreaMapDef } from '../contracts/area-map';
 import type { AreaDef } from '../contracts/world';
 import { parseEntityId } from '../../engine/core/entity-id';
 import { parsePicId } from '../contracts/pic';
@@ -52,7 +52,10 @@ export function validateAreaMapShapes(input: unknown, fail: Fail): void {
   for (const [index, value] of input.entries()) {
     const path = `areaMaps[${index}]`;
     if (!record(value)) fail(`${path} 必须是对象`);
-    ref(value.id, 'area-map', `${path}.id`);
+    const atlas = value.type === 'atlas';
+    if(value.type !== undefined && value.type !== 'area' && !atlas) fail(path+'.type 非法');
+    if(value.atlasRoot !== undefined && (!atlas || typeof value.atlasRoot !== 'boolean')) fail(path+'.atlasRoot 只供星图使用');
+    ref(value.id, atlas ? 'graph' : 'area-map', `${path}.id`);
     if (maps.has(value.id as string)) fail(`${path}.id 重复`);
     maps.add(value.id as string);
     if (typeof value.name !== 'string' || !value.name.trim()) fail(`${path}.name 不能为空`);
@@ -72,7 +75,7 @@ export function validateAreaMapShapes(input: unknown, fail: Fail): void {
     const nodes = new Set<string>();
     for (const [n, node] of value.nodes.entries()) {
       const at = `${path}.nodes[${n}]`;
-      if (!record(node) || typeof node.id !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(node.id)) fail(`${at}.id 非法`);
+      if (!record(node) || typeof node.id !== 'string' || !(atlas ? /^[a-zA-Z0-9_-]+(?::[a-zA-Z0-9_-]+)*$/ : /^[a-zA-Z0-9_-]+$/).test(node.id)) fail(`${at}.id 非法`);
       if (nodes.has(node.id)) fail(`${at}.id 重复`);
       nodes.add(node.id);
       if (!record(node.position) || typeof node.position.x !== 'number' || typeof node.position.y !== 'number' ||
@@ -89,11 +92,15 @@ export function validateAreaMapShapes(input: unknown, fail: Fail): void {
       if (node.action !== undefined) {
         if (!record(node.action)) fail(`${at}.action 非法`);
         const action = node.action;
-        if (action.kind === 'openMap') ref(action.mapId, 'area-map', `${at}.action.mapId`);
+        const types=atlas ? ['selectInit','selectEnhancement','inspect'] : ['attemptAreaTravel','openMap','inspect'];
+        if(!types.includes(String(action.kind))) fail(at+'.action.kind 不适用于当前地图类型');
+        if (action.kind === 'selectInit') ref(action.initId,'init',at+'.action.initId');
+        else if(action.kind === 'selectEnhancement') ref(action.enhancementId,'enhancement',at+'.action.enhancementId');
+        else if (action.kind === 'openMap') ref(action.mapId, 'area-map', `${at}.action.mapId`);
         else if (action.kind === 'attemptAreaTravel') ref(action.areaId, 'area', `${at}.action.areaId`);
         else if (action.kind !== 'inspect') fail(`${at}.action.kind 非法`);
         if (action.kind === 'attemptAreaTravel' && action.travelMode !== undefined && action.travelMode !== 'route' && action.travelMode !== 'mapDirect') fail(`${at}.action.travelMode 非法`);
-        const keys = action.kind === 'openMap' ? ['kind', 'mapId'] : action.kind === 'attemptAreaTravel' ? ['kind', 'areaId', 'travelMode'] : ['kind'];
+        const keys = action.kind === 'selectInit' ? ['kind','initId'] : action.kind === 'selectEnhancement' ? ['kind','enhancementId'] : action.kind === 'openMap' ? ['kind', 'mapId'] : action.kind === 'attemptAreaTravel' ? ['kind', 'areaId', 'travelMode'] : ['kind'];
         if (Object.keys(action).some(key => !keys.includes(key))) fail(`${at}.action 含未允许字段`);
       }
     }
@@ -112,10 +119,12 @@ export function validateAreaMapShapes(input: unknown, fail: Fail): void {
 /** Resolve the final enabled set after overrides; no recursion or hierarchy assumptions. */
 export function validateAreaMapReferences(
   maps: ReadonlyMap<string, AreaMapDef>, areas: ReadonlyMap<string, AreaDef>,
-  pics: ReadonlyMap<string, unknown>, fail: Fail,
+  pics: ReadonlyMap<string, unknown>, inits: ReadonlyMap<string, unknown>, enhancements: ReadonlyMap<string,{attachment?:{kind:string}}>, fail: Fail,
 ): void {
+  const roots=[...maps.values()].filter(map=>map.type==='atlas' && map.atlasRoot);
+  if(roots.length>1)fail('areaMaps.atlasRoot 世界根图冲突：'+roots.map(map=>map.id).join(', '));
   for (const area of areas.values()) {
-    if (area.navigationMapId !== undefined && !maps.has(area.navigationMapId)) fail(`Area "${area.id}" navigationMapId 引用不存在的区域地图`);
+    if (area.navigationMapId !== undefined && !areaOnly(maps.get(area.navigationMapId))) fail(`Area "${area.id}" navigationMapId 引用不存在的区域地图`);
   }
   for(const map of maps.values()){
     const id=map.background?.picId;
@@ -124,8 +133,10 @@ export function validateAreaMapReferences(
   for (const map of maps.values()) for (const node of map.nodes) {
     const path = `areaMaps[${map.id}].nodes[${node.id}]`;
     const action = node.action;
-    if (action?.kind === 'openMap' && !maps.has(action.mapId)) fail(`${path}.action.mapId 引用不存在的区域地图`);
+    if (action?.kind === 'openMap' && !areaOnly(maps.get(action.mapId))) fail(`${path}.action.mapId 引用不存在的区域地图`);
     if (action?.kind === 'attemptAreaTravel' && !areas.has(action.areaId)) fail(`${path}.action.areaId 引用不存在的区域`);
+    if(action?.kind==='selectInit' && !inits.has(action.initId)) fail(path+'.action.initId 引用不存在的世界线 '+action.initId);
+    if(action?.kind==='selectEnhancement' && enhancements.get(action.enhancementId)?.attachment?.kind!=='global') fail(path+'.action.enhancementId 必须引用全局强化 '+action.enhancementId);
     if (node.appearance?.iconPicId && !pics.has(node.appearance.iconPicId)) fail(`${path}.appearance.iconPicId 引用不存在的图片`);
   }
 }

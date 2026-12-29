@@ -1,3 +1,4 @@
+import { areaOnly } from '../../../data-services/contracts/area-map';
 import type { Registry } from '../../../data-services/registry/registry';
 import type { AreaMapOpenResult, AreaMapQueryPort } from '../../contracts/world/area-map-query';
 import type { PlayerState } from '../../types/state';
@@ -22,12 +23,12 @@ export class AreaMapCommandService {
 
   constructor(private readonly context: Context) {
     context.mutations.setAreaMapCollectionValidator((_state, mapId) =>
-      this.authorizedCollections.has(mapId) && context.registry.areaMaps.has(mapId));
+      this.authorizedCollections.has(mapId) && Boolean(areaOnly(context.registry.areaMaps.get(mapId))));
     context.mutations.setAreaMapAcquisitionHandler(mapId => this.grantAreaMap(mapId));
   }
 
   grantAreaMap(mapId: string): boolean {
-    if (!this.context.registry.areaMaps.has(mapId)) return false;
+    if (!Boolean(areaOnly(this.context.registry.areaMaps.get(mapId)))) return false;
     this.authorizedCollections.add(mapId);
     try { return this.context.mutations.collectAreaMap(mapId); }
     finally { this.authorizedCollections.delete(mapId); }
@@ -85,7 +86,7 @@ export class AreaMapCommandService {
   }
 
   observeSessionMaps(mapIds: readonly string[]): void {
-    this.observedMapIds = [...new Set(mapIds.filter(id => this.context.registry.areaMaps.has(id)))];
+    this.observedMapIds = [...new Set(mapIds.filter(id => Boolean(areaOnly(this.context.registry.areaMaps.get(id)))))];
     this.context.setObservedMapIds(this.observedMapIds);
   }
 
@@ -95,12 +96,12 @@ export class AreaMapCommandService {
   }
 
   private canBrowse(mapId: string, state: PlayerState): boolean {
-    const map = this.context.registry.areaMaps.get(mapId);
+    const map = areaOnly(this.context.registry.areaMaps.get(mapId));
     return !!map && (!map.openCondition || this.context.conditions.evaluateExpr(map.openCondition, state));
   }
 
   private collectOnOpen(mapId: string): boolean {
-    const map = this.context.registry.areaMaps.get(mapId);
+    const map = areaOnly(this.context.registry.areaMaps.get(mapId));
     if (!map || map.collection === 'explicit' || this.context.getState().collectedAreaMapIds?.includes(mapId)) return false;
     this.authorizedCollections.add(mapId);
     try { return this.context.mutations.collectAreaMap(mapId); }

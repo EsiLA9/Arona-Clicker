@@ -2,7 +2,12 @@
   "areaMaps": [
     {
       "id": "base:area-map:millennium",
+      "type": "area",
       "name": "千禧年学院区域图",
+      "background": {
+        "grid": "diamond",
+        "spacing": 60
+      },
       "nodes": [
         {
           "id": "millennium_lab",
@@ -11,20 +16,18 @@
             "y": 0
           },
           "appearance": {
-            "symbol": "circle",
+            "symbol": "school",
             "size": 40,
-            "shadow": {
-              "width": 46,
-              "height": 12,
-              "offsetX": 3,
-              "offsetY": 18,
-              "color": "#29456133"
-            },
+            "plate": true,
+            "compensateScale": true,
+            "elevation": 96,
+            "footprint": true,
+            "pillar": true,
             "ring": {
               "style": "solid",
-              "width": 1.5,
-              "gap": 9,
-              "color": "#619aba"
+              "width": 2,
+              "gap": 11,
+              "color": "#529dbc"
             }
           },
           "action": {
@@ -39,20 +42,12 @@
             "y": 0
           },
           "appearance": {
-            "symbol": "circle",
+            "symbol": "shop",
             "size": 40,
-            "shadow": {
-              "width": 46,
-              "height": 12,
-              "offsetX": 3,
-              "offsetY": 18,
-              "color": "#29456133"
-            },
+            "plate": true,
             "ring": {
-              "style": "dashed",
-              "width": 1.5,
-              "gap": 9,
-              "color": "#619aba"
+              "gap": 11,
+              "style": "dashed"
             }
           },
           "action": {
@@ -67,20 +62,18 @@
             "y": 0
           },
           "appearance": {
-            "symbol": "circle",
+            "symbol": "diamond",
             "size": 40,
-            "shadow": {
-              "width": 46,
-              "height": 12,
-              "offsetX": 3,
-              "offsetY": 18,
-              "color": "#29456133"
-            },
+            "plate": true,
+            "compensateScale": true,
+            "elevation": -84,
+            "footprint": true,
+            "pillar": true,
             "ring": {
-              "style": "dashed",
-              "width": 1.5,
-              "gap": 9,
-              "color": "#619aba"
+              "style": "solid",
+              "width": 2,
+              "gap": 11,
+              "color": "#529dbc"
             }
           },
           "action": {
@@ -92,11 +85,13 @@
       "edges": [
         {
           "fromNodeId": "millennium_canteen",
-          "toNodeId": "millennium_lab"
+          "toNodeId": "millennium_lab",
+          "ground": true
         },
         {
           "fromNodeId": "millennium_canteen",
-          "toNodeId": "millennium_server"
+          "toNodeId": "millennium_server",
+          "ground": true
         }
       ]
     }

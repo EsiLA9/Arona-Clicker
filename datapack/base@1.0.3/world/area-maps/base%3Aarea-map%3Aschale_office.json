@@ -2,6 +2,7 @@
   "areaMaps": [
     {
       "id": "base:area-map:schale_office",
+      "type": "area",
       "name": "夏莱办公室区域图",
       "nodes": [
         {

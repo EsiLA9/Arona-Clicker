@@ -50,6 +50,7 @@ export const ENTITY_TYPES: ReadonlySet<string> = new Set([
   'tag',
   'map',
   'area-map',
+  'graph',
 ]);
 
 /** 构造三段式实体 ID：entityId('base', 'spot', 'credit_printer') → base:spot:credit_printer */

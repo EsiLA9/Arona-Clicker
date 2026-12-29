@@ -2,6 +2,7 @@
   "areaMaps": [
     {
       "id": "base:area-map:theme_showcase",
+      "type": "area",
       "name": "主题系统展示 Init区域图",
       "nodes": [
         {

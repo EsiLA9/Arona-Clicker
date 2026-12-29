@@ -1,3 +1,4 @@
+import { areaOnly } from '../../../data-services/contracts/area-map';
 import { isFlowMetric, parseStatCall } from '../../../engine/expression/stat-dsl';
 import type { Registry } from '../../../data-services/registry/registry';
 import type { WorldInformationRule, WorldInformationTarget } from '../../../data-services/contracts/world-reveal';
@@ -60,8 +61,8 @@ function entityTriggers(registry: Registry, kind: InformationRevealEntityKind, i
 
 export function worldInformationRule(registry: Registry, key: RevealKey): WorldInformationRule | undefined {
   if (key.entityKind === 'area') return registry.areas.get(key.entityId)?.reveal?.[key.target as WorldInformationTarget];
-  if (key.entityKind === 'areaMap') return registry.areaMaps.get(key.entityId)?.reveal?.[key.target as WorldInformationTarget];
-  if (key.entityKind === 'areaMapNode') return registry.areaMaps.get(key.mapId)?.nodes.find(node => node.id === key.nodeId)?.reveal?.[key.target as WorldInformationTarget];
+  if (key.entityKind === 'areaMap') return areaOnly(registry.areaMaps.get(key.entityId))?.reveal?.[key.target as WorldInformationTarget];
+  if (key.entityKind === 'areaMapNode') return areaOnly(registry.areaMaps.get(key.mapId))?.nodes.find(node => node.id === key.nodeId)?.reveal?.[key.target as WorldInformationTarget];
   return undefined;
 }
 
@@ -85,8 +86,8 @@ function entityExists(registry: Registry, key: RevealKey): boolean {
     case 'item': return registry.items.has(key.entityId);
     case 'activeStoryEntry': return registry.activeStories.has(key.entityId);
     case 'passiveStoryEntry': return registry.passiveStories.has(key.entityId);
-    case 'areaMap': return registry.areaMaps.has(key.entityId);
-    case 'areaMapNode': return registry.areaMaps.get(key.mapId)?.nodes.some(node => node.id === key.nodeId) === true;
+    case 'areaMap': return Boolean(areaOnly(registry.areaMaps.get(key.entityId)));
+    case 'areaMapNode': return areaOnly(registry.areaMaps.get(key.mapId))?.nodes.some(node => node.id === key.nodeId) === true;
   }
 }
 
@@ -235,6 +236,7 @@ export function deriveDesiredInformationWatches(registry: Registry, state: Playe
     if (query.status === 'pending-gate' && query.watch) result.push(query.watch);
   }
   for (const map of registry.areaMaps.values()) {
+    if (!areaOnly(map)) continue;
     for (const target of WORLD_INFO) {
       const query = queryInformationReveal(registry, state, { entityKind: 'areaMap', entityId: map.id, target }, activeInit, prerequisites, observedMapIds);
       if (query.status === 'pending-gate' && query.watch) result.push(query.watch);

@@ -1,3 +1,4 @@
+import { areaOnly } from '../../../data-services/contracts/area-map';
 import type { RewardItem } from './story-rewards';
 import type { StoryAward } from '../../types/story-state';
 import type { StoryNodePresentationData } from '../../../engine/contracts/story-node-snapshot';
@@ -28,7 +29,7 @@ export function completionEffectKind(effect: Effect, registry: CompletionEffectC
       case 'unlockInit': return registry.inits.has(String(effect.value));
       case 'addItem': return registry.items.has(effect.target);
       case 'grantCharacter': case 'addAffectionExp': return registry.characterVariants.has(effect.target);
-      case 'acquireAreaMap': return registry.areaMaps.has(effect.target);
+      case 'acquireAreaMap': return Boolean(areaOnly(registry.areaMaps.get(effect.target)));
       default: return false;
     }
   })();

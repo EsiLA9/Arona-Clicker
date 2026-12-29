@@ -53,6 +53,8 @@
     "world/area-maps/base%3Aarea-map%3Aschale_office.json",
     "world/area-maps/base%3Aarea-map%3Atheme_showcase.json",
     "world/area-maps/base%3Aarea-map%3Atrinity.json",
+    "world/area-maps/base%3Agraph%3Afoundation.json",
+    "world/area-maps/base%3Agraph%3Aworld.json",
     "enhancements/base%3Aenhancement%3Acredit_system.json",
     "enhancements/base%3Aenhancement%3Aoffice_layout.json",
     "enhancements/base%3Aenhancement%3Afield_logistics.json",
@@ -740,5 +742,5 @@
   "version": "1.0.3",
   "author": "AronaClicker",
   "dependencies": [],
-  "exportedAt": "2026-12-28T12:28:53.651Z"
+  "exportedAt": "2026-12-29T03:27:04.785Z"
 }

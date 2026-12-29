@@ -9,6 +9,9 @@ export type AreaMapNodeId = string;
 /** 单张平面导航图；可以共享入口和循环引用，不拥有 Area。 */
 export interface AreaMapDef {
   id: AreaMapId;
+  type?: 'area' | 'atlas';
+  /** 唯一的世界星图首页；没有声明时星图入口可为空。 */
+  atlasRoot?: boolean;
   name: string;
   description?: string;
   reveal?: WorldInformationDef;
@@ -46,6 +49,9 @@ export interface AreaMapNodeDef {
     size?: number;
     /** 地面落点不动，正值将主体上移。 */
     elevation?: number;
+    /** 当前入口旁的目标预览；与进入目标后回看来源的布置独立。 */
+    constellation?: AtlasConstellation;
+    sourceBackdrop?: { offset: { x: number; y: number }; scale: number; renderLink?: boolean };
     footprint?: boolean;
     pillar?: boolean;
     plate?: boolean;
@@ -62,7 +68,22 @@ export interface AreaMapNodeDef {
   action?: AreaMapNodeAction;
 }
 
+export interface AtlasConstellation {
+  enabled: boolean;
+  offset: { x: number; y: number };
+  scale: number;
+  renderLink?: boolean;
+  target?: { /** @ref areaMaps */ graphId: string; nodeId: string };
+}
+
+/** 仅返回区域业务可用的图；旧声明缺省为 area。 */
+export function areaOnly(map: AreaMapDef | undefined): AreaMapDef | undefined {
+  return map?.type === 'atlas' ? undefined : map;
+}
+
 export type AreaMapNodeAction =
+  | { kind: 'selectInit'; /** @ref inits */ initId: string }
+  | { kind: 'selectEnhancement'; /** @ref enhancements */ enhancementId: string }
   | { kind: 'inspect' }
   | { kind: 'attemptAreaTravel'; /** @ref areas */ areaId: string; travelMode?: 'route' | 'mapDirect' }
   | { kind: 'openMap'; /** @ref areaMaps */ mapId: AreaMapId };

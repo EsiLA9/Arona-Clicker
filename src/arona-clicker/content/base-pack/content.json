@@ -662,6 +662,7 @@
   "areaMaps": [
     {
       "id": "base:area-map:abydos",
+      "type": "area",
       "name": "阿比多斯学院区域图",
       "nodes": [
         {
@@ -762,6 +763,7 @@
     },
     {
       "id": "base:area-map:gehenna",
+      "type": "area",
       "name": "盖赫纳学园区域图",
       "nodes": [
         {
@@ -830,6 +832,7 @@
     },
     {
       "id": "base:area-map:millennium",
+      "type": "area",
       "name": "千禧年学院区域图",
       "background": {
         "grid": "diamond",
@@ -924,6 +927,7 @@
     },
     {
       "id": "base:area-map:schale_office",
+      "type": "area",
       "name": "夏莱办公室区域图",
       "nodes": [
         {
@@ -1056,6 +1060,7 @@
     },
     {
       "id": "base:area-map:theme_showcase",
+      "type": "area",
       "name": "主题系统展示 Init区域图",
       "nodes": [
         {
@@ -1091,6 +1096,7 @@
     },
     {
       "id": "base:area-map:trinity",
+      "type": "area",
       "name": "崔妮蒂学院区域图",
       "nodes": [
         {
@@ -1154,6 +1160,414 @@
         {
           "fromNodeId": "trinity_cathedral",
           "toNodeId": "trinity_tea_room"
+        }
+      ]
+    },
+    {
+      "id": "base:graph:foundation",
+      "type": "atlas",
+      "name": "基建星图",
+      "background": {
+        "grid": "diamond",
+        "spacing": 80
+      },
+      "nodes": [
+        {
+          "id": "init:base:init:millennium",
+          "position": {
+            "x": 368,
+            "y": 195.6
+          },
+          "appearance": {
+            "symbol": "school",
+            "size": 32,
+            "elevation": 38,
+            "footprint": true,
+            "pillar": true,
+            "plate": true,
+            "compensateScale": true
+          },
+          "action": {
+            "kind": "selectInit",
+            "initId": "base:init:millennium"
+          }
+        },
+        {
+          "id": "init:base:init:abydos",
+          "position": {
+            "x": 351.6,
+            "y": 327.6
+          },
+          "appearance": {
+            "symbol": "school",
+            "size": 32,
+            "elevation": -38,
+            "footprint": true,
+            "pillar": true,
+            "plate": true,
+            "compensateScale": true
+          },
+          "action": {
+            "kind": "selectInit",
+            "initId": "base:init:abydos"
+          }
+        },
+        {
+          "id": "init:base:init:gehenna",
+          "position": {
+            "x": 581.2,
+            "y": 345.2
+          },
+          "appearance": {
+            "symbol": "school",
+            "size": 32,
+            "elevation": 38,
+            "footprint": true,
+            "pillar": true,
+            "plate": true,
+            "compensateScale": true
+          },
+          "action": {
+            "kind": "selectInit",
+            "initId": "base:init:gehenna"
+          }
+        },
+        {
+          "id": "global-enh:base:enhancement:foundation",
+          "position": {
+            "x": 646.8,
+            "y": 239.6
+          },
+          "appearance": {
+            "symbol": "star",
+            "size": 32,
+            "elevation": 38,
+            "footprint": true,
+            "pillar": true,
+            "plate": true,
+            "compensateScale": true
+          },
+          "action": {
+            "kind": "selectEnhancement",
+            "enhancementId": "base:enhancement:foundation"
+          }
+        },
+        {
+          "id": "global-enh:base:enhancement:unified_logistics",
+          "position": {
+            "x": 614,
+            "y": 433.2
+          },
+          "appearance": {
+            "symbol": "star",
+            "size": 32,
+            "elevation": -38,
+            "footprint": true,
+            "pillar": true,
+            "plate": true,
+            "compensateScale": true
+          },
+          "action": {
+            "kind": "selectEnhancement",
+            "enhancementId": "base:enhancement:unified_logistics"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "fromNodeId": "init:base:init:millennium",
+          "toNodeId": "init:base:init:abydos",
+          "ground": true
+        },
+        {
+          "fromNodeId": "init:base:init:abydos",
+          "toNodeId": "init:base:init:gehenna",
+          "ground": true
+        },
+        {
+          "fromNodeId": "init:base:init:millennium",
+          "toNodeId": "global-enh:base:enhancement:foundation",
+          "ground": true
+        },
+        {
+          "fromNodeId": "global-enh:base:enhancement:foundation",
+          "toNodeId": "global-enh:base:enhancement:unified_logistics",
+          "ground": true
+        }
+      ]
+    },
+    {
+      "id": "base:graph:world",
+      "type": "atlas",
+      "atlasRoot": true,
+      "name": "世界根图",
+      "background": {
+        "grid": "diamond",
+        "spacing": 80
+      },
+      "nodes": [
+        {
+          "id": "init:base:init:theme_showcase",
+          "position": {
+            "x": 250,
+            "y": 470
+          },
+          "appearance": {
+            "symbol": "school",
+            "size": 32,
+            "elevation": 0,
+            "footprint": true,
+            "pillar": true,
+            "plate": true,
+            "compensateScale": true
+          },
+          "action": {
+            "kind": "selectInit",
+            "initId": "base:init:theme_showcase"
+          }
+        },
+        {
+          "id": "init:base:init:schale_office",
+          "position": {
+            "x": 200,
+            "y": 300
+          },
+          "appearance": {
+            "symbol": "school",
+            "size": 32,
+            "elevation": 0,
+            "footprint": true,
+            "pillar": true,
+            "plate": true,
+            "compensateScale": true
+          },
+          "action": {
+            "kind": "selectInit",
+            "initId": "base:init:schale_office"
+          }
+        },
+        {
+          "id": "init:base:init:millennium",
+          "position": {
+            "x": 320,
+            "y": 170
+          },
+          "appearance": {
+            "symbol": "school",
+            "size": 32,
+            "elevation": 38,
+            "footprint": true,
+            "pillar": true,
+            "plate": true,
+            "compensateScale": true
+          },
+          "action": {
+            "kind": "selectInit",
+            "initId": "base:init:millennium"
+          }
+        },
+        {
+          "id": "init:base:init:trinity",
+          "position": {
+            "x": 450,
+            "y": 230
+          },
+          "appearance": {
+            "symbol": "school",
+            "size": 32,
+            "elevation": 0,
+            "footprint": true,
+            "pillar": true,
+            "plate": true,
+            "compensateScale": true
+          },
+          "action": {
+            "kind": "selectInit",
+            "initId": "base:init:trinity"
+          }
+        },
+        {
+          "id": "init:base:init:abydos",
+          "position": {
+            "x": 340,
+            "y": 405
+          },
+          "appearance": {
+            "symbol": "school",
+            "size": 32,
+            "elevation": -38,
+            "footprint": true,
+            "pillar": true,
+            "plate": true,
+            "compensateScale": true
+          },
+          "action": {
+            "kind": "selectInit",
+            "initId": "base:init:abydos"
+          }
+        },
+        {
+          "id": "init:base:init:gehenna",
+          "position": {
+            "x": 470,
+            "y": 385
+          },
+          "appearance": {
+            "symbol": "school",
+            "size": 32,
+            "elevation": 38,
+            "footprint": true,
+            "pillar": true,
+            "plate": true,
+            "compensateScale": true
+          },
+          "action": {
+            "kind": "selectInit",
+            "initId": "base:init:gehenna"
+          }
+        },
+        {
+          "id": "global-enh:base:enhancement:user-theme-editor",
+          "position": {
+            "x": 650,
+            "y": 145
+          },
+          "appearance": {
+            "symbol": "star",
+            "size": 32,
+            "elevation": 0,
+            "footprint": true,
+            "pillar": true,
+            "plate": true,
+            "compensateScale": true
+          },
+          "action": {
+            "kind": "selectEnhancement",
+            "enhancementId": "base:enhancement:user-theme-editor"
+          }
+        },
+        {
+          "id": "global-enh:base:enhancement:foundation",
+          "position": {
+            "x": 770,
+            "y": 215
+          },
+          "appearance": {
+            "symbol": "star",
+            "size": 32,
+            "elevation": 38,
+            "footprint": true,
+            "pillar": true,
+            "plate": true,
+            "compensateScale": true,
+            "constellation": {
+              "enabled": true,
+              "offset": {
+                "x": 35,
+                "y": 100
+              },
+              "scale": 0.32,
+              "renderLink": true,
+              "target": {
+                "graphId": "base:graph:foundation",
+                "nodeId": "init:base:init:millennium"
+              }
+            },
+            "sourceBackdrop": {
+              "offset": {
+                "x": -123,
+                "y": -250.8
+              },
+              "scale": 0.48,
+              "renderLink": true
+            }
+          },
+          "action": {
+            "kind": "selectEnhancement",
+            "enhancementId": "base:enhancement:foundation"
+          }
+        },
+        {
+          "id": "global-enh:base:enhancement:eternal_contract",
+          "position": {
+            "x": 780,
+            "y": 345
+          },
+          "appearance": {
+            "symbol": "star",
+            "size": 32,
+            "elevation": 0,
+            "footprint": true,
+            "pillar": true,
+            "plate": true,
+            "compensateScale": true
+          },
+          "action": {
+            "kind": "selectEnhancement",
+            "enhancementId": "base:enhancement:eternal_contract"
+          }
+        },
+        {
+          "id": "global-enh:base:enhancement:unified_logistics",
+          "position": {
+            "x": 645,
+            "y": 310
+          },
+          "appearance": {
+            "symbol": "star",
+            "size": 32,
+            "elevation": -38,
+            "footprint": true,
+            "pillar": true,
+            "plate": true,
+            "compensateScale": true
+          },
+          "action": {
+            "kind": "selectEnhancement",
+            "enhancementId": "base:enhancement:unified_logistics"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "fromNodeId": "init:base:init:theme_showcase",
+          "toNodeId": "init:base:init:schale_office",
+          "ground": true
+        },
+        {
+          "fromNodeId": "init:base:init:schale_office",
+          "toNodeId": "init:base:init:millennium",
+          "ground": true
+        },
+        {
+          "fromNodeId": "init:base:init:millennium",
+          "toNodeId": "init:base:init:trinity",
+          "ground": true
+        },
+        {
+          "fromNodeId": "init:base:init:trinity",
+          "toNodeId": "init:base:init:abydos",
+          "ground": true
+        },
+        {
+          "fromNodeId": "init:base:init:abydos",
+          "toNodeId": "init:base:init:gehenna",
+          "ground": true
+        },
+        {
+          "fromNodeId": "global-enh:base:enhancement:user-theme-editor",
+          "toNodeId": "global-enh:base:enhancement:foundation",
+          "ground": true
+        },
+        {
+          "fromNodeId": "global-enh:base:enhancement:foundation",
+          "toNodeId": "global-enh:base:enhancement:eternal_contract",
+          "ground": true
+        },
+        {
+          "fromNodeId": "global-enh:base:enhancement:eternal_contract",
+          "toNodeId": "global-enh:base:enhancement:unified_logistics",
+          "ground": true
         }
       ]
     }

@@ -1,3 +1,4 @@
+import { areaOnly } from '../../../data-services/contracts/area-map';
 import { completedEntry } from './story-entry-facts';
 import { storyEntryType } from '../../../data-services/contracts/story-entry';
 import type { StoryEntryDef } from '../../../data-services/contracts/story-entry';
@@ -64,7 +65,7 @@ export function formatStoryEffectReceipt(receipt: EffectReceipt, registry: Regis
       return typeof receipt.before === 'number' && typeof receipt.after === 'number' ? `${name('spot')}等级 ${number(receipt.before)} → ${number(receipt.after)}` : undefined;
     case 'addEnhancement': return `获得强化 ${name('enhancement')}`;
     case 'unlockInit': return `解锁世界线 ${name('init')}`;
-    case 'acquireAreaMap': return `获得区域地图 ${registry.areaMaps.get(receipt.target)?.name ?? receipt.target}`;
+    case 'acquireAreaMap': return `获得区域地图 ${areaOnly(registry.areaMaps.get(receipt.target))?.name ?? receipt.target}`;
     case 'revealInformation': {
       try {
         const target = JSON.parse(receipt.target) as WorldInformationTargetRef;
@@ -138,19 +139,19 @@ function stateError(registry: StoryNodeActionRegistry, action: StoryStateAction)
     case 'addEnhancement': return registry.enhancements.has(action.enhancementId) ? undefined : 'EnhancementNotFound';
     case 'addItem': return registry.items.has(action.itemId) ? undefined : 'ItemNotFound';
     case 'unlockInit': return registry.inits.has(action.initId) ? undefined : 'InitNotFound';
-    case 'acquireAreaMap': return registry.areaMaps.has(action.mapId) ? undefined : 'AreaMapNotFound';
+    case 'acquireAreaMap': return Boolean(areaOnly(registry.areaMaps.get(action.mapId))) ? undefined : 'AreaMapNotFound';
     case 'revealInformation': {
       const target = action.target;
         const rule = target.entityKind === 'area'
           ? registry.areas.get(target.entityId)?.reveal?.[target.target]
           : target.entityKind === 'areaMap'
-            ? registry.areaMaps.get(target.entityId)?.reveal?.[target.target]
-            : registry.areaMaps.get(target.mapId)?.nodes.find(node => node.id === target.nodeId)?.reveal?.[target.target];
+            ? areaOnly(registry.areaMaps.get(target.entityId))?.reveal?.[target.target]
+            : areaOnly(registry.areaMaps.get(target.mapId))?.nodes.find(node => node.id === target.nodeId)?.reveal?.[target.target];
         const found = target.entityKind === 'area'
           ? registry.areas.has(target.entityId)
           : target.entityKind === 'areaMap'
-            ? registry.areaMaps.has(target.entityId)
-            : registry.areaMaps.get(target.mapId)?.nodes.some(node => node.id === target.nodeId) === true;
+            ? Boolean(areaOnly(registry.areaMaps.get(target.entityId)))
+            : areaOnly(registry.areaMaps.get(target.mapId))?.nodes.some(node => node.id === target.nodeId) === true;
         if (!found) return 'InformationTargetNotFound';
         return rule?.mode === 'explicit' ? undefined : 'InformationTargetNotExplicit';
     }

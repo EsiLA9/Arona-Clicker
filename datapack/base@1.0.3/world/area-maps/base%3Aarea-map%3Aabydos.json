@@ -2,6 +2,7 @@
   "areaMaps": [
     {
       "id": "base:area-map:abydos",
+      "type": "area",
       "name": "阿比多斯学院区域图",
       "nodes": [
         {

@@ -101,6 +101,7 @@ export function buildAreaTravelRoutes(graph: AreaTravelGraph, state: PlayerState
     }
   }
   for (const map of graph.areaMaps.values()) {
+    if(map.type==='atlas')continue;
     if (!state.collectedAreaMapIds?.includes(map.id)) continue;
     for (const node of map.nodes) {
       const action = node.action;

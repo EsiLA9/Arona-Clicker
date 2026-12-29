@@ -1,0 +1,137 @@
+{
+  "areaMaps": [
+    {
+      "id": "base:graph:foundation",
+      "type": "atlas",
+      "name": "基建星图",
+      "background": {
+        "grid": "diamond",
+        "spacing": 80
+      },
+      "nodes": [
+        {
+          "id": "init:base:init:millennium",
+          "position": {
+            "x": 368,
+            "y": 195.6
+          },
+          "appearance": {
+            "symbol": "school",
+            "size": 32,
+            "elevation": 38,
+            "footprint": true,
+            "pillar": true,
+            "plate": true,
+            "compensateScale": true
+          },
+          "action": {
+            "kind": "selectInit",
+            "initId": "base:init:millennium"
+          }
+        },
+        {
+          "id": "init:base:init:abydos",
+          "position": {
+            "x": 351.6,
+            "y": 327.6
+          },
+          "appearance": {
+            "symbol": "school",
+            "size": 32,
+            "elevation": -38,
+            "footprint": true,
+            "pillar": true,
+            "plate": true,
+            "compensateScale": true
+          },
+          "action": {
+            "kind": "selectInit",
+            "initId": "base:init:abydos"
+          }
+        },
+        {
+          "id": "init:base:init:gehenna",
+          "position": {
+            "x": 581.2,
+            "y": 345.2
+          },
+          "appearance": {
+            "symbol": "school",
+            "size": 32,
+            "elevation": 38,
+            "footprint": true,
+            "pillar": true,
+            "plate": true,
+            "compensateScale": true
+          },
+          "action": {
+            "kind": "selectInit",
+            "initId": "base:init:gehenna"
+          }
+        },
+        {
+          "id": "global-enh:base:enhancement:foundation",
+          "position": {
+            "x": 646.8,
+            "y": 239.6
+          },
+          "appearance": {
+            "symbol": "star",
+            "size": 32,
+            "elevation": 38,
+            "footprint": true,
+            "pillar": true,
+            "plate": true,
+            "compensateScale": true
+          },
+          "action": {
+            "kind": "selectEnhancement",
+            "enhancementId": "base:enhancement:foundation"
+          }
+        },
+        {
+          "id": "global-enh:base:enhancement:unified_logistics",
+          "position": {
+            "x": 614,
+            "y": 433.2
+          },
+          "appearance": {
+            "symbol": "star",
+            "size": 32,
+            "elevation": -38,
+            "footprint": true,
+            "pillar": true,
+            "plate": true,
+            "compensateScale": true
+          },
+          "action": {
+            "kind": "selectEnhancement",
+            "enhancementId": "base:enhancement:unified_logistics"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "fromNodeId": "init:base:init:millennium",
+          "toNodeId": "init:base:init:abydos",
+          "ground": true
+        },
+        {
+          "fromNodeId": "init:base:init:abydos",
+          "toNodeId": "init:base:init:gehenna",
+          "ground": true
+        },
+        {
+          "fromNodeId": "init:base:init:millennium",
+          "toNodeId": "global-enh:base:enhancement:foundation",
+          "ground": true
+        },
+        {
+          "fromNodeId": "global-enh:base:enhancement:foundation",
+          "toNodeId": "global-enh:base:enhancement:unified_logistics",
+          "ground": true
+        }
+      ]
+    }
+  ]
+}

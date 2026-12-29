@@ -22,6 +22,9 @@ const FIELD_RULES: Readonly<Record<string, readonly Rule[]>> = {
     [/^\$\.colorGroupId$/, '默认色组', ['colorGroups']],
   ],
   areaMaps: [
+    [/^\$\.nodes\[\d+\]\.action\.initId$/, '星图世界线', ['inits']],
+    [/^\$\.nodes\[\d+\]\.action\.enhancementId$/, '星图全局强化', ['enhancements']],
+    [/^\$\.nodes\[\d+\]\.appearance\.constellation\.target\.graphId$/, '星座预览地图', ['areaMaps']],
     [/^\$\.background\.picId$/, '地图底图', ['pics']],
     [/^\$\.nodes\[\d+\]\.action\.areaId$/, '导航目标 Area', ['areas']],
     [/^\$\.nodes\[\d+\]\.action\.mapId$/, '导航目标 Map', ['areaMaps']],
@@ -589,6 +592,7 @@ export function collectDefinitionReferences(
     }
 
     // These fields name their own declaration or a target in the product's navigation graph.
+    if (affectorPath && isRecord(parent) && parent.kind==='graph' && /^\.capabilities\[\d+\]\.graphId$/.test(relativeAffectorPath)) add(path,node,'星图授权目的地',['areaMaps']);
     const declarationOrGraphAddress = (kind === 'resourceDefinitions' && path === '$.resourceId')
       || (affectorPath && isRecord(parent) && parent.kind === 'graph'
         && /^\.capabilities\[\d+\]\.(graphId|nodeId)$/.test(relativeAffectorPath));
