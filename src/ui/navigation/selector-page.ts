@@ -346,8 +346,12 @@ export class SelectorPage {
     if(!this.viewport)return;
     if(!this.validAncestry(context,this.graphHistory.length)){this.recoverHistory(context);return;}
     const graph=buildSelectorGraphView(context,this.graphId,this.currentParentRelation());
+    const s=this.selection;
+    if(s&&!graph.nodes.some(n=>n.kind===s.kind&&n.entityId===s.entityId&&(!s.nodeId||s.nodeId===n.nodeId))){
+      const n=graph.nodes[0];this.applySelection(n?{kind:n.kind,entityId:n.entityId,nodeId:n.nodeId}:null);this.replaceWorkbench();
+    }
     renderAtlasScene(context,graph,this.selection,this.viewport);
-    this.applyCamera();
+    this.applyCamera();this.syncFocusedTheme(false);
   }
 
   private currentParentRelation(): { graphId: string; sourceNode: SelectorSelection; targetNodeId: string; portal: SelectorGraphPortalDef } | undefined {
@@ -454,9 +458,9 @@ export class SelectorPage {
       previewAnchor:target.preview?.graphId===this.graphId&&target.preview.targetId===previous.targetNodeId?{x:target.position.x+target.preview.offset.x,y:target.position.y+target.preview.offset.y}:undefined,
       from: { graphId: this.graphId, nodeId: source?.nodeId ?? '', position: source?.position ?? target.position },
       to: { graphId: graph.graphId, nodeId: target.nodeId, position: target.position },
-      constellation: previous.portal.renderOtherGraph ? current.backdrop?.nodes : undefined,
-      constellationScale: selectorConstellationScale(previous.portal),
-      drawLink: previous.portal.renderLink,
+      constellation:target.graphPortal?.renderOtherGraph?current.backdrop?.nodes:undefined,
+      constellationScale:selectorConstellationScale(target.graphPortal??DEFAULT_SELECTOR_GRAPH_PORTAL),
+      drawLink:target.graphPortal?.renderLink,
     }, () => { this.graphHistory.pop(); return true; }, !source);
   }
 
@@ -526,11 +530,22 @@ export class SelectorPage {
         const fresh=this.host.selectorContext(),currentMaps=fresh.game.registry.areaMaps;
         if(currentMaps!==maps || stamp(currentMaps,this.graphId)!==initialSource||stamp(currentMaps,graph.graphId)!==initialDest)return false;
         const latest=buildSelectorGraphView(fresh,graph.graphId);
-        if (latest.graphId !== graph.graphId || !latest.nodes.some(node => node.nodeId === motion.to.nodeId) || !commitHistory()) return false;
+        if (latest.graphId !== graph.graphId || !latest.nodes.some(node => node.nodeId === motion.to.nodeId))return false;
+        const previous={id:this.graphId,camera:this.camera,selection:this.selection,init:this.initSelectedId,enh:this.enhSelectedId,history:[...this.graphHistory]};
+        if(!commitHistory())return false;
         this.graphId = graph.graphId;
         this.applySelection({ kind: target.kind, entityId: target.entityId,nodeId:motion.to.nodeId });
         this.camera = { ...camera };
         this.world = incoming;
+        // The destination can fail to paint. Do not replace live definitions,
+        // toolbar or the outgoing world until the destination is usable.
+        try{this.replaceWorkbench();this.syncFocusedTheme(!immediate);}
+        catch(error){
+          this.graphHistory.splice(0,this.graphHistory.length,...previous.history);
+          this.graphId=previous.id;this.camera=previous.camera;this.selection=previous.selection;
+          this.initSelectedId=previous.init;this.enhSelectedId=previous.enh;this.world=outgoing;
+          console.warn('无法显示目标星图，已保留当前星图。',error);return false;
+        }
         const nextViewport=next.querySelector<SVGSVGElement>('[data-area-map-viewport]')!;
         for(const sel of ['defs','[data-map-layer="fixed"]','[data-area-map-empty]']){
           const fresh=nextViewport.querySelector(sel);if(fresh)viewport.querySelector(sel)?.replaceWith(fresh);
@@ -543,8 +558,6 @@ export class SelectorPage {
         toolbar?.remove();
         const nextToolbar = next.querySelector('.selector-graph-toolbar');
         if (nextToolbar) graphHost.prepend(nextToolbar);
-        this.replaceWorkbench();
-            this.syncFocusedTheme(!immediate);
         return true;
       },
       finish: () => {
@@ -666,16 +679,7 @@ export class SelectorPage {
       const transform = `translate(${nodeX} ${nodeY}) scale(${counterScale})`;
       node.setAttribute('transform', transform);
     });
-    world.querySelectorAll<SVGGElement>('[data-selector-node-height]').forEach(height => {
-      const nodeX = height.getAttribute('data-node-x') ?? '0';
-      const nodeY = height.getAttribute('data-node-y') ?? '0';
-      const planeOffset = height.getAttribute('data-plane-offset') ?? '0';
-      height.setAttribute('transform', `translate(${nodeX} ${nodeY})`);
-      height.querySelector<SVGGElement>('.selector-node-footprint-scale')?.setAttribute(
-        'transform',
-        `translate(0 ${planeOffset}) scale(${counterScale.toFixed(4)})`,
-      );
-    });
+
   }
 
   /** Paint the selected graph/overview using the one Next visual model. */

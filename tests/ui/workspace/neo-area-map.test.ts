@@ -246,3 +246,15 @@ it('accounts for letterboxing without CTM, preserves zoom anchors and bounds vis
   expect([.4,1,2.2].map(nodeVisualScale)).toEqual([.55,1,1.5]);
   expect([0,38,-38].map(elevation=>mapBody({position:{x:120,y:100},appearance:{elevation}}).y)).toEqual([100,62,138]);
 });
+it('ends drag on pointer cancellation or map replacement, and rebinds wheel exactly once',async()=>{
+ const {bindMapCameraInput}=await import('../../../src/ui/components/map/map-camera-input');
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');document.body.append(svg);
+ let key='A',moves=0;const opts={key:()=>key,blocked:()=>false,read:()=>({x:0,y:0,scale:1}),write:()=>{moves++},zoom:()=>({x:0,y:0,scale:1})};
+ const pointer=(name:string,x:number)=>svg.dispatchEvent(new PointerEvent(name,{button:0,pointerId:1,clientX:x,clientY:0}));
+ let binding=bindMapCameraInput(svg,opts);
+ try{pointer('pointerdown',0);pointer('pointermove',20);expect(moves).toBe(1);
+ pointer('pointercancel',20);pointer('pointermove',30);expect(moves).toBe(1);expect(svg.hasAttribute('data-dragging')).toBe(false);
+ pointer('pointerdown',0);key='B';pointer('pointermove',40);expect(moves).toBe(1);
+ binding.dispose();binding=bindMapCameraInput(svg,opts);svg.dispatchEvent(new WheelEvent('wheel',{deltaY:40}));expect(moves).toBe(2);
+ }finally{binding.dispose();svg.remove();}
+});

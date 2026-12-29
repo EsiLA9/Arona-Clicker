@@ -13,7 +13,7 @@ const point={x:100,y:100};
 const ctx={escapeHtml:(s:string)=>s} as unknown as UIContext;
 const makeNode=(id:string,state:SelectorGraphNodeView['state'],kind:SelectorGraphNodeView['kind']='init'):SelectorGraphNodeView=>({
   nodeId:`${kind}:${id}`,entityId:id,kind,index:0,title:id,state,stateLabel:state,kindLabel:kind,
-  position:point,planeCoordinate:point,planePosition:point,elevation:1,iconPath:'M0 0 L1 2',
+  position:point,planePosition:point,elevation:1,iconPath:'M0 0 L1 2',
   fog:state==='fog',ariaLabel:id,graphTargets:[]});
 const scheme=(hex:string)=>resolveScheme({local:{id:hex,revision:'test',palette:[],roles:{primary:{kind:'literal',hex}},surfaces:[],omitCanvasBase:false}});
 const surface=(hex:string,id:string)=>{
@@ -72,4 +72,10 @@ it('label follows actual backing and optional protection is removed; invalid tem
     expect(node.getAttribute('transform')).toBe(identity);expect(node.hasAttribute('data-next-selector-node')).toBe(true);
     clearPlan(node);
   }finally{svg.remove();}
+});
+
+it('paints a valid atlas node when its author disables the optional icon plate',()=>{
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');document.body.append(svg);
+ try{const node=attach(svg,{...makeNode('paperless','owned'),appearance:{plate:false}});
+ expect(node.querySelector('.selector-node-icon-plate')).toBeNull();expect(()=>compileSelectorNodePlan(surface('#336699','paperless'),node)).not.toThrow();}finally{svg.remove();}
 });

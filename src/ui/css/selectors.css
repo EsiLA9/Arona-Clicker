@@ -156,22 +156,6 @@
 }
 
 /* 轴测参考平面：网格与节点共用同一个世界层，一起平移 / 缩放。 */
-.selector-graph-gridline {
-   stroke: color-mix(in srgb, var(--theme-node-primary, var(--cyan)) 16%, transparent);
-   stroke-width: 1;
-   vector-effect: non-scaling-stroke;
-}
-
-.selector-graph-gridline.is-major {
-   stroke: color-mix(in srgb, var(--theme-node-primary, var(--cyan)) 26%, transparent);
-   stroke-width: 1.25;
-}
-
-.selector-graph-gridline.is-axis {
-   stroke: color-mix(in srgb, var(--theme-node-primary, var(--cyan)) 38%, transparent);
-   stroke-width: 1.5;
-}
-
 .selector-graph-origin {
    fill: var(--theme-node-primary, var(--cyan));
    opacity: .55;
@@ -256,52 +240,6 @@
 .selector-graph-edge.is-owned {
    stroke: color-mix(in srgb, var(--theme-node-primary, var(--cyan)) 58%, transparent);
    stroke-width: 2.5;
-}
-
-/* 抬升 / 下沉节点在平台上的脚印与高度线；仅解释空间位置，不参与交互。 */
-.selector-graph-projection-edge,
-.selector-node-height {
-   pointer-events: none;
-}
-
-.selector-graph-projection-edge {
-   stroke: var(--theme-node-primary, var(--cyan));
-   stroke-width: 1.35;
-   stroke-dasharray: 5 5;
-   opacity: .46;
-   vector-effect: non-scaling-stroke;
-}
-
-.selector-node-riser {
-   stroke: var(--theme-node-primary, var(--cyan));
-   stroke-width: 1.7;
-   opacity: .78;
-   vector-effect: non-scaling-stroke;
-}
-
-.selector-node-height.is-above .selector-node-riser {
-   stroke: var(--theme-node-primary, var(--cyan));
-}
-
-.selector-node-height.is-below .selector-node-riser {
-   stroke: var(--theme-node-primary, var(--cyan));
-   stroke-dasharray: 3 4;
-}
-
-.selector-node-footprint {
-   fill: color-mix(in srgb, var(--theme-node-primary, var(--cyan)) 12%, transparent);
-   stroke: var(--theme-node-primary, var(--cyan));
-   stroke-opacity: .56;
-   stroke-width: 1.4;
-   vector-effect: non-scaling-stroke;
-}
-
-.selector-node-height.is-above .selector-node-footprint {
-   stroke: var(--theme-node-primary, var(--cyan));
-}
-
-.selector-node-height.is-below .selector-node-footprint {
-   stroke: var(--theme-node-primary, var(--cyan));
 }
 
 /* ---------- 节点 ---------- */
@@ -848,3 +786,6 @@
 :is(.next-selector-page [data-next-selector-node],html[data-theme-next] [data-next-selector-node],.selector-node-paint-snapshot) > .selector-node-visual > .selector-node-check {
    stroke:var(--ac-next-graph-check,transparent);
 }
+
+.selector-graph-backdrop > circle {fill:var(--game-primary,currentColor);stroke:var(--game-paper,#fff);stroke-width:1.25}
+.selector-graph-backdrop > line {stroke:var(--game-primary,currentColor);stroke-width:1.6}

@@ -215,3 +215,24 @@ it('an installed run retries only its failed presentation step after v4 reload, 
   expect(cold.state.collectedAreaMapIds).toContain(map);
   expect(cold.storyService.saveCursors().global.playback.run!.source.historyId).toBe(acceptedRun);
 });
+
+it('restores an old collection without treating a star map as an area map or dropping absent third-party maps',async()=>{
+ const source=(await loadAreaMapDemoPack()).datapack,atlas='area-map-demo:graph:demo',absent='absent:area-map:other';
+ const pack={...source,areaMaps:[...(source.areaMaps??[]),{id:atlas,type:'atlas' as const,name:'旧测试星图',nodes:[],edges:[]}]};
+ const first=await standalone(pack);const seed=capture(first);
+ const old:SaveCheckpoint={...seed,worlds:seed.worlds.map(w=>({...w,facts:{...w.facts,collectedAreaMapIds:[atlas,map,absent]}}))};
+ const next=await standalone(pack,false);restore(next,old);
+ expect(next.state.collectedAreaMapIds).toEqual([map,absent]);
+});
+
+it('does not let a real arrival story grant an atlas as a collectible area map',async()=>{
+ const source=(await loadAreaMapDemoPack()).datapack,atlas='area-map-demo:graph:story-test';
+ const pack={...source,areaMaps:[...(source.areaMaps??[]),{id:atlas,type:'atlas' as const,name:'星图',nodes:[],edges:[]}],
+   stories:JSON.parse(JSON.stringify(source.stories).replace('"mapId":"'+map+'"','"mapId":"'+atlas+'"'))};
+ const game=await standalone(pack),grants:string[]=[];
+ game.eventBus.observe('areaMapCollected',e=>grants.push(e.mapId));
+ const starts=vi.fn();game.eventBus.observe('storyTriggered',starts);
+ expect(game.travelToArea(area)).toMatchObject({status:'committed'});
+ await vi.waitFor(()=>expect(starts).toHaveBeenCalled());
+ expect(game.state.collectedAreaMapIds??[]).not.toContain(atlas);expect(grants).not.toContain(atlas);
+});

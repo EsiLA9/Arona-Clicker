@@ -1,6 +1,6 @@
 # Task 1081 · 衔接目标星座、旧回望与跨图演出
 
-状态：待处理
+状态：待验收
 
 [[ai/initiatives/area-map-atlas/README|AreaMap 渲染增强与世界星图合流]]
 
@@ -34,14 +34,16 @@ src/ui/navigation/selector-graph-transition.ts 的 SelectorGraphTransition、clo
 
 ## 7. 工作项
 
-- [ ] 改接进退锚点
-- [ ] 验证双向独立及中断
-- [ ] 清退旧实现
-- [ ] 清退 SelectorGraphDefinition、SelectorGraphNodeDef、SELECTOR_GRAPH_DEFINITIONS、GRAPH_PORTALS、静态槽位和高度表及其回退读取。保留业务视图和扩展补位，检查生产代码无第二份声明来源。
-- [ ] 记录成功、取消、重复点击各自的提交次数和历史深度，核实原 SVG、主题及输入恢复，无残留交互副本。
+- [x] 改接进退锚点
+- [x] 验证双向独立及中断
+- [x] 清退旧实现
+- [x] 清退 SelectorGraphDefinition、SelectorGraphNodeDef、SELECTOR_GRAPH_DEFINITIONS、GRAPH_PORTALS、静态槽位和高度表及其回退读取。保留业务视图和扩展补位，检查生产代码无第二份声明来源。
+- [x] 记录成功、取消、重复点击各自的提交次数和历史深度，核实原 SVG、主题及输入恢复，无残留交互副本。
 
 附注　按实际主体坐标计算过渡，允许布局变更。
 
 ## 8. 施工记录
 
-待施工。
+
+
+本轮交付：进入时放大目标缩影，返回时收回来源入口。真实浏览器观察动画，重复点击、主题失败和过渡中撤权均不增加错误的历史；背向回望不提供权限。 具体证据和验收边界见 [[ai/initiatives/area-map-atlas/acceptance|三端验收记录]]。负责人尚未手工验收。

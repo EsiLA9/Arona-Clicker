@@ -1,3 +1,5 @@
+import {buildSelectorGraphView,resolveSelectorSelection,DEFAULT_SELECTOR_GRAPH_PORTAL} from '../../../src/ui/components/navigation/selector-graph';
+import type {AreaMapDef} from '../../../src/data-services/contracts/area-map';
 import {baseAtlasMaps} from '../../../src/arona-clicker/content/world/atlas-maps';
 // @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest';
@@ -152,3 +154,29 @@ it('filters graph grants by host, definition and landing and retains the last ac
   expect(targets(second)).toMatchObject([{graphId:graph,nodeId:source.nodeId,instanceId:'two'}]);
   expect(targets(source,{...second,nodeId:'init:base:init:abydos'})).toHaveLength(2);
 });
+// Isolate decoration switches from real lobby visibility and node identities.
+it('keeps the four forward/backdrop combinations independent, and limits cyclic grants to one visual level',()=>lobby((ui)=>{
+ const ctx=ui.selectorPage.currentNextContext(),host='base:init:schale_office',childId='sample:graph:child',rootId='sample:graph:root';
+ const maps=new Map<string,AreaMapDef>();
+ const own={mountEntityId:host,nodeId:'landing',instanceId:'resident'};
+ const sources=new Map([[childId,[own]],[rootId,[{...own,nodeId:'gate'}]]]);
+ const overlay=<T extends object>(base:T,key:string,value:unknown):T=>Object.defineProperty(Object.create(base),key,{value});
+ const game=overlay(overlay(ctx.game,'registry',overlay(ctx.game.registry,'areaMaps',maps)),'affectorEngine',overlay(ctx.game.affectorEngine,'getActiveGraphCapabilitySources',()=>sources));
+ const c={...ctx,game},p={x:18,y:26},action={kind:'selectInit' as const,initId:host};
+ for(const forward of [false,true])for(const back of [false,true]){
+  const art={constellation:{enabled:forward,scale:.4,offset:p,target:{graphId:childId,nodeId:'landing'}},sourceBackdrop:{enabled:back,scale:1.5,offset:p}};
+  maps.set(rootId,{id:rootId,type:'atlas',atlasRoot:true,name:'root',nodes:[{id:'gate',position:p,action,appearance:art},{id:'duplicate',position:{x:50,y:60},action}],edges:[]});
+  maps.set(childId,{id:childId,type:'atlas',name:'child',nodes:[{id:'landing',position:p,action,appearance:{constellation:{enabled:true,scale:.2,offset:p,target:{graphId:rootId,nodeId:'gate'}}}}],edges:[]});
+  const root=buildSelectorGraphView(c),entry=root.nodes.find(n=>n.nodeId==='gate')!;
+  expect(entry.graphTargets).toHaveLength(2);expect(!!entry.preview).toBe(forward);
+  expect(root.nodes.find(n=>n.nodeId==='duplicate')?.preview).toBeUndefined();
+  expect(resolveSelectorSelection(c,'init',host,null)?.nodeId).toBe('gate');
+  expect(entry.preview?.nodes.every(n=>Object.keys(n).sort().join(',')==='id,position')??true).toBe(true);
+  const parent={graphId:'main',sourceNode:entry,targetNodeId:'landing',portal:entry.graphPortal??DEFAULT_SELECTOR_GRAPH_PORTAL};
+  const child=buildSelectorGraphView(c,childId,parent);
+  expect(!!child.backdrop).toBe(back);
+  expect(child.nodes[0].preview?.targetId).toBe('gate');
+  sources.delete(childId);expect(buildSelectorGraphView(c).nodes.find(n=>n.nodeId==='gate')?.preview).toBeUndefined();
+  expect(buildSelectorGraphView(c,childId,parent).backdrop).toBeUndefined();sources.set(childId,[own]);
+ }
+}));

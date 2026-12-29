@@ -329,8 +329,6 @@ export class SelectorGraphTransition {
     const finalBackdrop = incoming.querySelector<SVGGElement>('.selector-graph-backdrop');
     const nodes = view.nodes.map(node => ({ view: node, element: nodeElement(incoming, node.nodeId)! }));
     const outgoingNodes = [...outgoing.querySelectorAll<SVGGElement>('[data-selector-node]')];
-    const outgoingFootprints = [...outgoing.querySelectorAll<SVGGElement>('.selector-node-footprint-scale')];
-    const incomingFootprints = [...incoming.querySelectorAll<SVGGElement>('.selector-node-footprint-scale')];
     const outgoingOpacity = opacityOf(outgoing);
     // 将母图星座的真实比例还原成母图布局；同一个空间变换同时作用于原子图。
     const parentScale = oldCamera.scale * (motion.constellationScale ?? 0.48);
@@ -366,19 +364,11 @@ export class SelectorGraphTransition {
         this.attribute(outgoing, 'transform', `translate(${((oldCamera.x - starPosition.x) * departure + starPosition.x) * spaceScale + spaceX} ${((oldCamera.y - starPosition.y) * departure + starPosition.y) * spaceScale + spaceY}) scale(${departingScale})`);
         const counterScale = selectorNodeRenderScale(departingScale) / departingScale;
         outgoingNodes.forEach(node => this.attribute(node, 'transform', `translate(${node.dataset.nodeX} ${node.dataset.nodeY}) scale(${counterScale})`));
-        outgoingFootprints.forEach(footprint => {
-          const height = footprint.closest<SVGGElement>('[data-selector-node-height]')!;
-          this.attribute(footprint, 'transform', `translate(0 ${height.dataset.planeOffset}) scale(${counterScale})`);
-        });
         // blur 使用旧图局部单位，抵消布局缩放，避免很大的滤镜区域和突兀的强模糊。
         this.style(outgoing, 'filter', `blur(${8 * progress ** 1.4 / departingScale}px)`);
         this.fade(outgoing, outgoingOpacity * (1 - Math.max(0, (progress - 0.25) / 0.75) ** 1.25));
         this.attribute(overlay, 'transform', `translate(${spaceX} ${spaceY}) scale(${spaceScale})`);
         this.attribute(incoming, 'transform', `translate(${parentCamera.x} ${parentCamera.y}) scale(${parentCamera.scale})`);
-        incomingFootprints.forEach(footprint => {
-          const height = footprint.closest<SVGGElement>('[data-selector-node-height]')!;
-          this.attribute(footprint, 'transform', `translate(0 ${height.dataset.planeOffset}) scale(${nodeScale(parentCamera) / parentCamera.scale})`);
-        });
         this.fade(constellation, starOpacity * Math.max(0, 1 - progress / 0.3));
         if (line) {
           // 旧图进一步退远时，曲线仍连接移动后的子图节点和母图来源星点。

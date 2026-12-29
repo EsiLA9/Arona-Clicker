@@ -19,7 +19,6 @@
 .next-selector-page[data-next-selector-mode=atlas]>.selector-workspace{position:absolute;inset:0}
 .next-selector-page .selector-graph-toolbar{top:71px;left:1.65vw}
 .next-selector-page .selector-graph-canvas{color:var(--game-canvas-ink)}
-.next-selector-page .selector-graph-gridline{stroke:var(--game-line)}
 /* Existing slider and reset: normal Next type, one compact command surface. */
 .next-selector-page .selector-graph-scale{
   top:auto;bottom:24px;left:1.65vw;gap:12px;padding:8px 10px 8px 14px;

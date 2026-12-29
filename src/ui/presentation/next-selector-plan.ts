@@ -63,7 +63,7 @@ export function compileSelectorNodePlan(surface:GraphContext,host:Element):Rende
   }
   const backdrop=host.classList.contains('is-backdrop');
   if(!backdrop&&(!host.querySelector('.selector-node-label')||!host.querySelector('.selector-node-glyph')
-    ||!(state==='fog'||host.querySelector('.selector-node-icon'))||!host.querySelector('.selector-node-icon-plate')
+    ||!(state==='fog'||host.querySelector('.selector-node-icon'))
     ||!host.querySelector('.selector-node-badge')||!host.querySelector('.selector-node-check'))){
     throw Error('星图节点模板缺少所需部件：'+surface.key.instanceId);
   }

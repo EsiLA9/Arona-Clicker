@@ -1,3 +1,5 @@
+import {Registry} from '../../../src/data-services/registry/registry';
+import {baseDatapackSource} from '../../../src/arona-clicker/content/base-datapack-source';
 import {expect,it} from 'vitest';
 import JSZip from 'jszip';
 import {atlasDefinition,atlasLayout} from '../../../src/ui/components/navigation/atlas-layout';
@@ -44,4 +46,17 @@ it('treats a missing preview target pair or bad scale as an artwork issue, not p
  expect(constellationIssue({enabled:true,scale:0,offset:{x:2,y:3}})).toMatch(/scale/);
  expect(constellationIssue({enabled:true,scale:1,offset:{x:2,y:3},target:{graphId:'a',nodeId:''}})).toMatch(/target/);
  expect(constellationIssue({enabled:false,scale:0,offset:{x:2,y:3}})).toBeUndefined();
+});
+
+it('rolls back an atlas hot replacement that invalidates the resident foundation grant',()=>{
+ const registry=new Registry();registry.load(baseDatapackSource);registry.validateAreaMapRefs();
+ const before=registry.areaMaps.get(child.id)!;
+ const landing=before.nodes[0].id;
+ const broken={...before,nodes:before.nodes.filter(n=>n.id!==landing),edges:before.edges.filter(e=>e.fromNodeId!==landing&&e.toNodeId!==landing)};
+ expect(()=>registry.applyAreaMapMutation({operation:'replace',ownerModName:'base',areaMap:broken})).toThrow(/nodeId/);
+ expect(registry.areaMaps.get(child.id)).toBe(before);
+ const moved={...before,nodes:before.nodes.map((n,i)=>i?n:{...n,position:{x:n.position.x+1,y:n.position.y}})};
+ const receipt=registry.applyAreaMapMutation({operation:'replace',ownerModName:'base',areaMap:moved});
+ expect(registry.areaMaps.get(child.id)?.nodes[0].position.x).toBe(moved.nodes[0].position.x);
+ receipt.rollback();expect(registry.areaMaps.get(child.id)).toBe(before);
 });

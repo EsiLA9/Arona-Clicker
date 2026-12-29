@@ -53,7 +53,7 @@ export async function runGameAtlasProof(api){
    await evaluate("__ui.navigateToService('settings');__ui.render()");await clickVisible('#advanced-editor-launch');
    const record=await evaluate(`(async()=>{const p=__ui.host.packs,base=p.getRunningPackId('base'),r=await p.createAuthorEditingPack(base,'atlas-proof');if(!r.ok)throw Error(r.message);const cfg=p.getPackConfiguration(),a=await __ui.host.adoption.saveAndApply({...cfg,enabledIds:cfg.enabledIds.map(x=>x===base?r.packRecordId:x)},true);if(!a.ok)throw Error(a.message);await __ui.host.author.openAuthoringWorkingView(r.packRecordId);return r.packRecordId})()`);
    const seen=[];
-   for(const id of ['base:area-map:millennium','base:graph:world','base:graph:foundation']){
+   for(const id of ['base:area-map:millennium','base:graph:world','base:graph:foundation',...(revised?['base:area-map:schale_office']:[])]){
      await wait(()=>evaluate(`__ui.editor.openAuthorDeclaration(${q(record)},'areaMaps',${q(id)})`),'real author declaration '+id);
      if(!await evaluate('!!document.querySelector(".neo-area-map")'))await clickVisible('[data-editor-workspace-action=neo]');
      await wait(()=>evaluate(`!!document.querySelector('[data-neo-map] [data-area-map-id="'+${q(id)}+'"]')`),'active map '+id,12000);
@@ -61,6 +61,7 @@ export async function runGameAtlasProof(api){
      await evaluate("document.querySelector('[data-neo-map] [data-area-map-node]').dispatchEvent(new MouseEvent('click',{bubbles:true}))");
      const row=await evaluate(`(()=>{const s=document.querySelector('[data-neo-map] svg');return{count:s.querySelectorAll('[data-area-map-node]').length,pressed:s.querySelector('[aria-pressed=true]')?.getAttribute('data-area-map-node'),relations:document.querySelector('.neo-map-inspector')?.innerText.slice(0,380)}})()`);
      assert.ok(row.count>0);assert.ok(row.pressed);assert.equal(await evaluate(`__ui.host.author.workingCopies.get(${q(record)}).revision`),before);
+     if(revised && id==='base:area-map:schale_office'){const pos=await evaluate("document.querySelector('[data-neo-map] [data-area-map-node=schale_library]').getAttribute('transform')");const x=await evaluate("__ui.game.registry.areaMaps.get('base:area-map:schale_office').nodes.find(n=>n.id==='schale_library').position.x");assert.ok(pos.startsWith('translate('+x+' '));}
      if(revised && id==='base:graph:world')assert.ok(await evaluate("!!document.querySelector('[data-neo-map] [data-preview]')"));
      if(revised && id==='base:graph:foundation')assert.equal(await evaluate("document.querySelector('[data-neo-map] [data-area-map-node]').getAttribute('transform')?.startsWith('translate(425 157.6)')"),true);
      seen.push({id,...row});await file(id.split(':').pop());}
@@ -93,9 +94,19 @@ export async function runGameAtlasProof(api){
      const point=await evaluate("(()=>{const f=document.querySelector('[data-global-enh-select]'),s=document.querySelector('[data-preview] circle[r=\"6\"]');return [s?.getAttribute('cx'),s?.getAttribute('cy')]})()");
      assert.deepEqual(point,['836','277']);report.changedPreview=point;
    }await graphGestures();
-   await clickVisible(enter);await settledGraph(to);assert.ok(await has('[data-constellation-id]'));assert.equal(await evaluate('document.querySelector("[data-selector-node][aria-pressed=true]")?.dataset.nodeId'),landing);await snap('child');if(revised){assert.equal(await evaluate("document.querySelector('[data-selector-node][aria-pressed=true]').getAttribute('data-node-x')"),'425');const edges=await evaluate("(()=>{const s=document.querySelector('[data-selector-graph-viewport]'),visible=new Set([...s.querySelectorAll('[data-area-map-node]')].map(n=>n.dataset.areaMapNode)),decl=__ui.game.registry.areaMaps.get('base:graph:foundation').edges;return {decl:decl.length,expected:decl.filter(e=>visible.has(e.fromNodeId)&&visible.has(e.toNodeId)).length,actual:s.querySelectorAll('[data-area-map-edge]').length}})()");
+   // Inject only a single target-paint failure, not gameplay data. A failed
+   // navigation must leave the real shell, source selection and history intact.
+   await evaluate("(()=>{const p=__ui.selectorPage,original=p.syncFocusedTheme;p.syncFocusedTheme=function(...args){if(this.graphId==='base:graph:foundation'){p.syncFocusedTheme=original;throw Error('test: target theme unavailable')}return original.apply(this,args)}})()");
+   await clickVisible(enter);await wait(()=>has('[data-selector-navigation-direction]'),'failed paint motion started');await settledGraph('main');
+   assert.ok(await has(enter));assert.equal(await has('[data-selector-graph-back]'),false);assert.equal(await evaluate('document.querySelectorAll("[data-selector-graph-world]").length'),1);report.themeRollback=true;
+   await clickVisible(enter);
+   await wait(()=>has('[data-selector-navigation-direction=enter] .atlas-preview-flight'),'forward preview is animated in the real viewport');
+   const capturePhase=await evaluate("document.querySelector('[data-selector-navigation-direction]').dataset.selectorNavigationPhase");report.enterPhase=capturePhase;
+   await writeFile(prefix+'-flight.png',Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+   await evaluate("document.querySelector('[data-selector-graph-enter]').dispatchEvent(new MouseEvent('click',{bubbles:true}))");
+   await settledGraph(to);assert.ok(await has('[data-constellation-id]'));assert.equal(await evaluate('document.querySelector("[data-selector-node][aria-pressed=true]")?.dataset.nodeId'),landing);await snap('child');if(revised){assert.equal(await evaluate("document.querySelector('[data-selector-node][aria-pressed=true]').getAttribute('data-node-x')"),'425');const edges=await evaluate("(()=>{const s=document.querySelector('[data-selector-graph-viewport]'),visible=new Set([...s.querySelectorAll('[data-area-map-node]')].map(n=>n.dataset.areaMapNode)),decl=__ui.game.registry.areaMaps.get('base:graph:foundation').edges;return {decl:decl.length,expected:decl.filter(e=>visible.has(e.fromNodeId)&&visible.has(e.toNodeId)).length,actual:s.querySelectorAll('[data-area-map-edge]').length}})()");
      assert.equal(edges.decl,3);assert.equal(edges.actual,edges.expected);report.childEdges=edges;}
-   await clickVisible('[data-selector-graph-back]');await settledGraph('main');assert.ok(await has('[data-preview]'));assert.ok((await state()).graphRetained);
+   await clickVisible('[data-selector-graph-back]');await settledGraph('main');assert.ok(await has('[data-preview]'));assert.equal(await has('[data-selector-graph-back]'),false,'one back clears exactly one entry even after a double click');assert.ok((await state()).graphRetained);
    await clickVisible(enter);await evaluate('__ui.commands.removeEnhancement('+q(f)+')');await settledGraph('main');assert.equal(await has(enter),false);assert.equal(await has('[data-preview]'),false);assert.equal(await has('[data-selector-graph-back]'),false);
    await snap('revoked');assert.equal(await evaluate('document.querySelectorAll("[data-selector-graph-world]").length'),1);
    await writeFile(prefix+'.json',JSON.stringify(report,null,2));return;

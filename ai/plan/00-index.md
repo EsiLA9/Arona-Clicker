@@ -6,17 +6,17 @@
 
 | Task | 下一步 |
 | --- | --- |
-| [[ai/plan/task-1085-atlas-map-neo]] | 1079 后验收 NEO 双类型目录与运行隔离 |
-| [[ai/plan/task-1084-atlas-map-content]] | 迁移 Base 根图、子图并验证动态补位 |
-| [[ai/plan/task-1083-atlas-map-contract]] | 1075 后落实统一契约与类型保护，和 1084 同批交付 |
-| [[ai/plan/task-1082-area-map-atlas-acceptance]] | 核对包内修改到三端的实际结果 |
-| [[ai/plan/task-1081-area-map-atlas-transition]] | 验证跨图中断与清退旧路径 |
-| [[ai/plan/task-1080-area-map-atlas-selector]] | 切换真实 Selector 并复核授权 |
-| [[ai/plan/task-1079-area-map-atlas-authoring]] | 验证统一外观配置、诊断及往返 |
-| [[ai/plan/task-1078-area-map-atlas-nodes]] | 补星图状态部件与局部刷新 |
-| [[ai/plan/task-1077-area-map-atlas-background]] | 补循环、双入口和失效清理 |
-| [[ai/plan/task-1076-area-map-atlas-camera]] | 补镜头生命周期与两种视口边界 |
-| [[ai/plan/task-1075-area-map-atlas-baseline]] | 先补真实五态、授权进退与扩展实体迁移对照表 |
+| [[ai/plan/task-1085-atlas-map-neo]] | 待负责人体验；见 [[ai/initiatives/area-map-atlas/acceptance|三端验收记录]] |
+| [[ai/plan/task-1084-atlas-map-content]] | 待负责人体验；见 [[ai/initiatives/area-map-atlas/acceptance|三端验收记录]] |
+| [[ai/plan/task-1083-atlas-map-contract]] | 待负责人体验；见 [[ai/initiatives/area-map-atlas/acceptance|三端验收记录]] |
+| [[ai/plan/task-1082-area-map-atlas-acceptance]] | 待负责人体验；见 [[ai/initiatives/area-map-atlas/acceptance|三端验收记录]] |
+| [[ai/plan/task-1081-area-map-atlas-transition]] | 待负责人体验；见 [[ai/initiatives/area-map-atlas/acceptance|三端验收记录]] |
+| [[ai/plan/task-1080-area-map-atlas-selector]] | 待负责人体验；见 [[ai/initiatives/area-map-atlas/acceptance|三端验收记录]] |
+| [[ai/plan/task-1079-area-map-atlas-authoring]] | 待负责人体验；见 [[ai/initiatives/area-map-atlas/acceptance|三端验收记录]] |
+| [[ai/plan/task-1078-area-map-atlas-nodes]] | 待负责人体验；见 [[ai/initiatives/area-map-atlas/acceptance|三端验收记录]] |
+| [[ai/plan/task-1077-area-map-atlas-background]] | 待负责人体验；见 [[ai/initiatives/area-map-atlas/acceptance|三端验收记录]] |
+| [[ai/plan/task-1076-area-map-atlas-camera]] | 待负责人体验；见 [[ai/initiatives/area-map-atlas/acceptance|三端验收记录]] |
+| [[ai/plan/task-1075-area-map-atlas-baseline]] | 待负责人体验；见 [[ai/initiatives/area-map-atlas/acceptance|三端验收记录]] |
 | [[ai/plan/task-1074-neo-area-map-acceptance]] | 补全施工规格 |
 | [[ai/plan/task-1073-neo-area-map-selection]] | 验收双向定位与实例恢复 |
 | [[ai/plan/task-1072-neo-area-map-inspector]] | 验收地图概述与节点关系 |
