@@ -10,6 +10,7 @@ import { switchTabs } from '../components/shared/switch-tabs';
 import { renderNeoAuthorRelations } from '../workspace/neo-author-relations';
 import { neoWorldAmountRows } from '../workspace/neo-world-service-rows';
 import { renderNeoWorldDefaults, type WorldNeoDefaultsPort } from './neo-world-defaults';
+import {neoAreaReferenceChoices,renderNeoAreaTopology} from './neo-world-area';
 import type { AuthorFileVersionTarget,AuthorFileView } from '../workspace/author-file-versions';
 import { authorConflictControls } from '../workspace/author-save-conflicts';
 import { renderAuthorSemanticReference } from '../workspace/author-semantic-reference';
@@ -162,7 +163,7 @@ export function worldFileVersionTarget(ctx: UIContext, session: WorldBrowserSess
 
 
 type WorldFieldSection='all'|'center'|'properties';
-const splitWorldPage=(session:WorldBrowserSession)=>editorLayout.state.neo&&!session.state.provider.recovery&&session.state.provider.target?.kind==='init';
+const splitWorldPage=(session:WorldBrowserSession)=>editorLayout.state.neo&&!session.state.provider.recovery&&(session.state.provider.target?.kind==='init'||session.state.provider.target?.kind==='area');
 
 function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort, navigation?: WorldVersionReference, view?:AuthorFileView,neo=false,section:WorldFieldSection='all'): string {
   const { target, packRecordId } = session.state.provider;
@@ -225,7 +226,12 @@ function renderWorldDeclarationFields(ctx: UIContext, sessionId: string, working
         control=neoSelectControl(ctx,attr,value,opts,{missingReference:true,missingLabel:value+'（来源未解析）'});
       }else control = renderInitStartStory(ctx, attr, value);
     } else if (working.table === 'areas' && (view.key === 'initId' || view.key === 'navigationMapId')) {
-      control = renderAreaReference(ctx, attr, value, view.key === 'initId' ? 'init' : 'areaMap', view.key === 'navigationMapId');
+      if(neo&&working.copy){
+        const options=neoAreaReferenceChoices(ctx.authoringProjectIndex,working.copy.recordId,working.value,view.key)
+          .map(option=>({id:option.value,label:option.label,disabled:option.disabled}));
+        if(view.key==='navigationMapId')options.unshift({id:'',label:'未设置',disabled:false});
+        control=neoSelectControl(ctx,attr,value,options,{missingReference:true,missingLabel:value+'（来源或范围无效）'});
+      }else control = renderAreaReference(ctx, attr, value, view.key === 'initId' ? 'init' : 'areaMap', view.key === 'navigationMapId');
     } else if (visualReferenceTable(working.table,view.key)) {
       const options = [...new Map([...view.options, ...(value&&!view.options.some(option=>option.value===value)?[{value,label:value}]:[])].map(option=>[option.value,option])).values()];
       control = `<select ${attr}><option value="">未引用</option>${options.map(option=>`<option value="${e(option.value)}"${option.value===value?' selected':''}>${e(option.label)}</option>`).join('')}</select>`;
@@ -255,7 +261,7 @@ function renderWorldDeclarationFields(ctx: UIContext, sessionId: string, working
     + (section!=='properties'&&working.table === 'spots' ? renderWorkingSpotFunctions(ctx, worldFieldValue(working, 'functionalities'),
       worldFieldValue(working, 'gachaPools'), Boolean(working.hasPending('functionalities')), reference,navigation,neo) : '')
     + (section==='properties'?'':editingTools)
-    + (working.table === 'areas' ? renderAreaTopology(ctx, working.value, reference,navigation)
+    + (working.table === 'areas' ? (neo?renderNeoAreaTopology(ctx,working,fileView,Boolean(reference)):renderAreaTopology(ctx, working.value, reference,navigation))
       + nested(renderAreaInformation(ctx, worldFieldValue(working, 'reveal'), worldFieldValue(working, 'onVisitReveal'), Boolean(working.hasPending('reveal')), Boolean(reference))) : '')
     + nested(working.table === 'areas' ? renderConditionField(ctx, 'enterCondition', '进入条件', working.value.enterCondition,
       { purpose:'area.enter', optional: true, readOnly:Boolean(reference), pending: Boolean(working.hasPending('enterCondition')) }) : '')
@@ -338,7 +344,7 @@ function worldNeoInspector(ctx:UIContext, session:WorldBrowserSession, copies:Ru
       return '<p role="status">'+ctx.escapeHtml(declaration?.unavailable?.message ?? '当前声明未能定位到作者文件。')+'</p>';
     }
     const split=splitWorldPage(session);
-    const properties=split?(historical&&declaration?.source?renderWorldDeclarationFields(ctx,session.id,{table:worldTables[target.kind],path:declaration.source.path,value:{...value,id:target.id},defaults:worldDefaults.inits,children:[],hasPending:()=>undefined},'',worldVersionReference(ctx,view),undefined,view,true,'properties')
+    const properties=split?(historical&&declaration?.source?renderWorldDeclarationFields(ctx,session.id,{table:worldTables[target.kind],path:declaration.source.path,value:{...value,id:target.id},defaults:target.kind==='init'?worldDefaults.inits:target.kind==='area'?worldDefaults.areas:undefined,children:[],hasPending:()=>undefined},'',worldVersionReference(ctx,view),undefined,view,true,'properties')
       :renderWorldWorkingFields(ctx,session,copies,view?.semanticReference?(tables,id)=>renderAuthorSemanticReference(ctx,view,tables,id,true):undefined,view,true,'properties')):'';
     return '<div class="neo-fields">'+neoValue(ctx,'id','ID',target.id,'fixed')
       +(split?'':neoValue(ctx,'name','名称',typeof value.name==='string'?value.name:'','reference'))

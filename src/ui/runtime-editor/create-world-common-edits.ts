@@ -7,6 +7,8 @@ import { workingDefinitionFiles } from '../../data-services/datapack/working-def
 import { isWorldCondition } from '../../data-services/registry/world-reveal-validation';
 import type { UIContext } from '../runtime/context';
 import type { AuthorFileView } from '../workspace/author-view-contracts';
+import type {AuthoringProjectIndex} from '../../data-services/authoring/authoring-project-index';
+import {validateNeoAreaField} from './neo-world-area';
 import { setValueAt } from '../story-editor/structured-value';
 import { areaNeighbors,worldAreaChoices } from './working-area';
 import { invalidSpotPayment } from './working-spot-payments';
@@ -16,7 +18,7 @@ import { type WorldEntityRef } from './world-browser-provider';
 import { worldConditionContext,worldDefaultIds,worldFieldValue,worldTables,worldTagInputs,worldWorkingLists } from "./world-edit-model";
 import type { OpenWorldCondition,OpenWorldList,WorldEditAccess } from "./world-edit-ports";
 
-export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, targetKind: () => WorldEntityRef['kind'] | undefined, openCondition?: OpenWorldCondition, openList?: OpenWorldList, freshAuthorView?:()=>AuthorFileView) {
+export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, targetKind: () => WorldEntityRef['kind'] | undefined, openCondition?: OpenWorldCondition, openList?: OpenWorldList, freshAuthorView?:()=>AuthorFileView,freshIndex?:()=>AuthoringProjectIndex|undefined) {
   const { copies, signal, workingFields, editWorkingDefinitions, report } = access;
   const editTags = (edit: { kind: 'add' } | { kind: 'remove'; index: number } | { kind: 'input'; index: number; text: string }) => {
     const current = workingFields();
@@ -207,7 +209,10 @@ export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, 
       const { copy, table, path, pointer, value } = current;
       if(freshAuthorView&&table==='inits'&&name==='startStoryId'&&field.value&&freshAuthorView().semanticReference?.resolve(['stories','activeStories'],field.value).kind!=='one')
         throw Error('此起始剧情没有唯一作者声明，请重新选择。');
-      if (table === 'areas' && name === 'initId' && field.value !== value.initId) {
+      if(table==='areas'&&freshIndex&&(name==='initId'||name==='navigationMapId')){
+        const issue=validateNeoAreaField(freshIndex(),copy.recordId,value,name,field.value,copy.revision);
+        if(issue)throw Error(issue);
+      }else if (table === 'areas' && name === 'initId' && field.value !== value.initId) {
         if (!field.value) throw new Error('请选择有效的所属 Init。');
         const id = value.id;
         const local = workingDefinitionFiles(copy, ['areas', 'inits']).flatMap(file => file.rows);
@@ -233,7 +238,10 @@ export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, 
           unresolved: number && (!/^-?(0|[1-9]\d*)$/.test(field.value) || !Number.isSafeInteger(Number(field.value))
             || table === 'spots' && name === 'maxLevel' && Boolean(invalidSpotPayment('levelUpgrades',
               worldFieldValue(current, 'levelUpgrades') ?? [], Number(field.value)))) }]);
-    } catch (error) { report(error); }
+    } catch (error) {
+      if(freshAuthorView&&field instanceof HTMLSelectElement)field.value=String(current.value[name]??'');
+      report(error);
+    }
   };
   return { editTags, editDefaults, editEnterCondition, editWorkingList, editReveal, editField };
 }

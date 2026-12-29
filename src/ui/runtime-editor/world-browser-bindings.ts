@@ -85,9 +85,9 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
 
   const access: WorldEditAccess = {copies, signal, workingFields, editWorkingDefinitions, report};
   const {editTags, editDefaults, editEnterCondition, editWorkingList, editReveal, editField: editCommonField} =
-    createWorldCommonEdits(ctx, access, () => session.state.provider.target?.kind, openCondition, openList,neoDefaults?.view);
+    createWorldCommonEdits(ctx, access, () => session.state.provider.target?.kind, openCondition, openList,neoDefaults?.view,neoDefaults?.index);
   const {editSpotCollection, editSpotPayment} = createWorldSpotEdits(ctx, access, openCondition);
-  const {editAreaEdge, editAreaInformation} = createWorldAreaEdits(ctx, root, access, openCondition, openAction);
+  const {editAreaEdge, editAreaInformation} = createWorldAreaEdits(ctx, root, access, openCondition, openAction,neoDefaults?.index);
   const {editDefinition} = createWorldDefinitionEdits(ctx, access, available,
     next => acceptedWorldViewEdits.set(session.state, next), openAction, openDeviceQuery, onCreated, onSaveError);
   root.addEventListener('click', event => {

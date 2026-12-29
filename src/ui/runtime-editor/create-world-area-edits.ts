@@ -1,11 +1,13 @@
 import { isWorldCondition } from '../../data-services/registry/world-reveal-validation';
 import type { UIContext } from '../runtime/context';
+import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
+import { isNeoAreaNeighbor } from './neo-world-area';
 import { valueAt } from '../story-editor/structured-value';
 import { areaRevealTargets,prepareAreaConnection,validAreaInformation,worldAreaChoices } from './working-area';
 import { worldConditionContext,worldFieldValue } from "./world-edit-model";
 import type { OpenWorldAction,OpenWorldCondition,WorldEditAccess } from "./world-edit-ports";
 
-export function createWorldAreaEdits(ctx: UIContext, root: HTMLElement, access: WorldEditAccess, openCondition?: OpenWorldCondition, openAction?: OpenWorldAction) {
+export function createWorldAreaEdits(ctx: UIContext, root: HTMLElement, access: WorldEditAccess, openCondition?: OpenWorldCondition, openAction?: OpenWorldAction, freshIndex?:()=>AuthoringProjectIndex|undefined) {
   const { copies, signal, workingFields, editWorkingDefinitions, report } = access;
   const editAreaEdge = (button: HTMLButtonElement) => {
     const opened = workingFields();
@@ -15,7 +17,14 @@ export function createWorldAreaEdits(ctx: UIContext, root: HTMLElement, access: 
     const explain = (message: string) => { if (status) status.textContent = message; };
     const id = button.closest<HTMLElement>('[data-area-edge-id]')?.dataset.areaEdgeId
       ?? root.querySelector<HTMLSelectElement>('[data-area-edge-target]')?.value;
-    const plan=prepareAreaConnection(opened,id,action,(init,target)=>worldAreaChoices(ctx,init).some(option=>option.value===target&&!option.disabled));
+    const neo=Boolean(button.closest('[data-neo-area-topology]'));
+    if(neo && action!=='add' && action!=='remove'){explain('这里只能编辑当前区域的出边。');return;}
+    if(neo&&action==='add'&&(!id||!isNeoAreaNeighbor(freshIndex?.(),opened.copy.recordId,opened.value,id,opened.copy.revision))){
+      explain('当前作者来源无法确认同世界线相邻区域。');return;
+    }
+    const plan=prepareAreaConnection(opened,id,action,(init,target)=>neo
+      ?isNeoAreaNeighbor(freshIndex?.(),opened.copy.recordId,opened.value,target,opened.copy.revision)
+      :worldAreaChoices(ctx,init).some(option=>option.value===target&&!option.disabled));
     if(plan.kind==='notice'){explain(plan.message);return;}
     if(plan.kind==='unchanged')return;
     const {edits,both,origin,add}=plan;
