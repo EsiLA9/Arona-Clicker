@@ -129,7 +129,7 @@ export function renderAreaMapSurface(ctx: UIContext, session: AreaMapSession): {
     <button type="button" data-area-map-action="reset">重置视角</button>
     <button type="button" data-area-map-action="close" data-next-wave-navigation>关闭地图</button>
   </nav>`;
-  const center = toolbar + renderAreaMapCanvas(runtimeMapResources(ctx,session.currentMapId), session, camera);
+  const center = toolbar + renderAreaMapCanvas(runtimeMapResources(ctx,session.currentMapId,session.view.nameKnown), session, camera);
   const detail = `<section data-area-map-detail>${renderAreaMapDetail(ctx, session)}</section>`;
   const right = renderOverlayViewport('area-map-detail','data-area-map-detail-scroll data-scroll-owner="content-region"',detail);
   const actions = `<div class="area-map-actions" data-area-map-actions>

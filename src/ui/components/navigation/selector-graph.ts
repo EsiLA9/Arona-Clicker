@@ -1,3 +1,5 @@
+import {queryInformationReveal} from '../../../arona-clicker/services/world/information-reveal-domain';
+import type {WorldInformationTarget,WorldInformationTargetRef} from '../../../engine/contracts/world-information';
 import {runtimeMapResources} from '../map/map-theme';
 import {renderMapNodeLayers,renderMapMainArt,mapNodeRadius,mapNodeFeedback} from '../map/map-node-art';
 import {renderAreaMapCanvas,type MapCanvas} from '../map/area-map-workspace';
@@ -81,6 +83,7 @@ export interface SelectorGraphView {
   graphId: string;
   graphTitle: string;
   mapId?:string;
+  nameKnown?:boolean;
   background?:AreaMapDef['background'];
   nodes: SelectorGraphNodeView[];
   edges: SelectorGraphEdgeView[];
@@ -175,26 +178,32 @@ export function buildSelectorGraphView(ctx:UIContext,graphId='main',parent?:{gra
     ...enhancements.map((s,i)=>({kind:'global-enh' as const,entityId:s.id,index:i,state:enhancementNodeState(s),title:enhancementDisplayName(s),label:enhancementStateLabel(s)}))
   ];
   const byId=new Map(entities.map(e=>[e.entityId,e]));
+  const temporary=ctx.game.affectorEngine.getActiveInformationCapabilitySources?.();
+  const know=(key:WorldInformationTargetRef)=>queryInformationReveal(ctx.game.registry,ctx.game.state,key,ctx.game.state.activeInit,{},new Set(),temporary).status.startsWith('known-');
+  const mapKnown=(map:AreaMapDef|undefined,target:WorldInformationTarget)=>!!map&&know({entityKind:'areaMap',entityId:map.id,target});
+  const nodeKnown=(map:AreaMapDef|undefined,n:AreaMapNodeDef,target:WorldInformationTarget)=>!!map&&(!map.nodes.some(row=>row.id===n.id)||know({entityKind:'areaMapNode',mapId:map.id,nodeId:n.id,target}));
   function flat(address:string):SelectorGraphView{
     const map=atlasDefinition(maps,address);
-    const layout=atlasLayout(map,entities,address==='main');
+    const existence=mapKnown(map,'existence'),nameKnown=existence&&mapKnown(map,'name');
+    const layout=atlasLayout(existence?map:undefined,entities,existence&&address==='main',n=>nodeKnown(map,n,'existence'));
     const nodes:SelectorGraphNodeView[]=layout.nodes.map(n=>{
       const declared=n.functionalities??[];
-      const functions=declared.flatMap(f=>{
+      const identity=nodeKnown(map,n,'name'),utility=nodeKnown(map,n,'utility'),condition=nodeKnown(map,n,'condition');
+      const functions=(utility?declared:[]).flatMap(f=>{
         const id=f.kind==='selectInit'?f.initId:f.kind==='selectEnhancement'?f.enhancementId:undefined;
         const e=id?byId.get(id):undefined;
         return e?[{id:f.id,kind:e.kind,entityId:e.entityId,title:nodeTitle(e.title,e.state==='fog'),ready:!f.condition||ctx.game.conditionSystem.evaluateExpr(f.condition,ctx.game.state),fog:e.state==='fog'}]:[];
       });
       const single=declared.length===1?atlasEntity(n):undefined;
       const e=single?byId.get(single.entityId):undefined;
-      const fog=functions.length>0&&functions.every(f=>f.fog);
-      const kind=e?.kind??'info',entityId=e?.entityId??n.id;
+      const fog=!identity||functions.length>0&&functions.every(f=>f.fog);
+      const kind=utility?e?.kind??'info':'info',entityId=utility?e?.entityId??n.id:n.id;
       const title=nodeTitle(n.name??e?.title??'未命名节点',fog),back=n.appearance?.sourceBackdrop;
       const graphTargets=new Map<string,SelectorGraphTarget>();
       const addTargets=(targets:readonly SelectorGraphTarget[],ready:boolean)=>{for(const t of targets){
         if(t.graphId===map?.id)continue;
         const dest=atlasDefinition(maps,t.graphId);
-        if(!atlasLayout(dest,entities,false).nodes.some(n=>n.id===t.nodeId))continue;
+        if(!mapKnown(dest,'existence')||!atlasLayout(dest,entities,false,n=>nodeKnown(dest,n,'existence')).nodes.some(n=>n.id===t.nodeId))continue;
         const key=JSON.stringify([t.graphId,t.nodeId]),prior=graphTargets.get(key);
         graphTargets.set(key,{...t,ready:!!prior?.ready||ready});
       }};
@@ -215,24 +224,24 @@ export function buildSelectorGraphView(ctx:UIContext,graphId='main',parent?:{gra
       }
       const constellation=n.appearance?.constellation;
       const target=constellation?.enabled&&!constellationIssue(constellation)?constellation.target:undefined;
-      if(explicit&&!fog&&target&&!known.has(JSON.stringify([target.graphId,target.nodeId]))
+      if(explicit&&!fog&&utility&&target&&!known.has(JSON.stringify([target.graphId,target.nodeId]))
         &&(!declared.length||visibleFunctions.length)){
         // No synthetic entrance for an unplaced grant. An explicit constellation
         // can identify its landing even when the original holder is absent.
         addTargets(filterGraphTargets(sources,'',maps,[target]),!declared.length||visibleFunctions.some(f=>f.ready));
       }
-      return {nodeId:n.id,kind,entityId,index:e?.index??0,title,state:fog?'fog':e?.state??'buyable',stateLabel:e?.label??'信息节点',kindLabel:KIND_LABEL[kind],functions,description:fog?undefined:n.description,
+      return {nodeId:n.id,kind,entityId,index:e?.index??0,title,state:fog?'fog':utility?e?.state??'buyable':'buyable',stateLabel:!utility?'用途未揭示':condition?e?.label??'信息节点':'条件未揭示',kindLabel:KIND_LABEL[kind],functions,description:fog||!utility?undefined:n.description,
         position:fog?n.position:mapBody(n),planePosition:n.position,elevation:fog?0:n.appearance?.elevation??0,appearance:fog?undefined:n.appearance,
-        fog,ariaLabel:KIND_LABEL[kind]+' '+title+'，'+(e?.label??'信息节点'),
-        graphPortal:back && back.enabled!==false && Number.isFinite(back.offset?.x)&&Number.isFinite(back.offset?.y)&&Number.isFinite(back.scale)&&back.scale>0?{otherGraphPosition:back.offset,renderLink:!!back.renderLink,renderOtherGraph:true,constellationScale:back.scale,motion:back.motion??'breathe',depth:back.depth??'far'}:undefined,
-        graphTargets:[...graphTargets.values()]};
+        fog,ariaLabel:KIND_LABEL[kind]+' '+title+'，'+(!utility?'用途未揭示':condition?e?.label??'信息节点':'条件未揭示'),
+        graphPortal:!fog&&utility&&back && back.enabled!==false && Number.isFinite(back.offset?.x)&&Number.isFinite(back.offset?.y)&&Number.isFinite(back.scale)&&back.scale>0?{otherGraphPosition:back.offset,renderLink:!!back.renderLink,renderOtherGraph:true,constellationScale:back.scale,motion:back.motion??'breathe',depth:back.depth??'far'}:undefined,
+        graphTargets:fog||!utility?[]:[...graphTargets.values()]};
     });
     const byNode=new Map(nodes.map(n=>[n.nodeId,n]));
     const edges=layout.edges.map(e=>{const a=byNode.get(e.fromNodeId)!,b=byNode.get(e.toNodeId)!;
       const owns=(n:SelectorGraphNodeView)=>n.state==='active'||n.state==='owned';
       return {from:a.nodeId,to:b.nodeId,ground:e.ground,tone:owns(a)&&owns(b)?'owned' as const:a.state==='buyable'||b.state==='buyable'?'open' as const:'base' as const};
     });
-    return {graphId:address,mapId:map?.id,graphTitle:map?.name??(address==='main'?'世界星图':'星图不可用'),background:map?.background,nodes,edges,summaryText:nodes.length+' 个节点 · '+edges.length+' 条连线'};
+    return {graphId:address,mapId:map?.id,nameKnown,graphTitle:nameKnown?map!.name:existence?'未知星图':'星图不可用',background:nameKnown&&mapKnown(map,'utility')?map?.background:undefined,nodes,edges,summaryText:nodes.length+' 个节点 · '+edges.length+' 条连线'};
   }
   const view=flat(graphId);
   for(const node of view.nodes){
@@ -389,10 +398,10 @@ export function renderAtlasScene(ctx: UIContext, view: SelectorGraphView, select
       edges:view.edges.map(e=>({fromNodeId:e.from,toNodeId:e.to,ground:e.ground??false,tone:e.tone}))}};
   if(viewport){
     state.sessionId=viewport.dataset.areaMapSession??state.sessionId;
-    reconcileAreaMapCanvas(viewport,runtimeMapResources(ctx,state.currentMapId),state);
+    reconcileAreaMapCanvas(viewport,runtimeMapResources(ctx,state.currentMapId,view.nameKnown),state);
     return '';
   }
-  return '<div class="selector-graph-stage">'+renderAreaMapCanvas(runtimeMapResources(ctx,state.currentMapId),state,{scale:1,x:0,y:0})+'</div>';
+  return '<div class="selector-graph-stage">'+renderAreaMapCanvas(runtimeMapResources(ctx,state.currentMapId,view.nameKnown),state,{scale:1,x:0,y:0})+'</div>';
 }
 let atlasRenderSeq=0;
 /** 画布主体：导航、比例尺和共享的地图图层。 */

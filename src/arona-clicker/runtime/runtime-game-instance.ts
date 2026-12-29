@@ -54,7 +54,7 @@ import { EnhancementService } from '../services/progression/enhancement-service'
 import { SessionService } from '../../engine/runtime/session-service';
 import { ChatFlowService } from '../services/story/chat-flow-service';
 import { buildGameView } from '../read-model/game-view-builder';
-import {migrateInformationProgress} from '../state/information-progress';
+import {migrateInformationProgress,hasPermanentInformation} from '../state/information-progress';
 import { areaInformationKnown } from '../services/world/area-travel-routes';
 import { buildAchievementView } from '../read-model/achievement-view';
 import type { AchievementViewItem } from '../read-model/achievement-view';
@@ -395,7 +395,7 @@ export class GameInstance {
       const owned=(state.spotLevels[spotId]??0)>0;
       const met=(target:'existence'|'utility')=>{
         const reveal=(spot.revealTriggers??[]).filter(trigger=>trigger.reveal===target);
-        return !reveal.length||reveal.some(trigger=>!trigger.condition||this.conditionSystem.evaluateExpr(trigger.condition,state));
+        return !reveal.length||target==='utility'&&hasPermanentInformation(this.registry,state,{entityKind:'spot',entityId:spot.id,target})||reveal.some(trigger=>!trigger.condition||this.conditionSystem.evaluateExpr(trigger.condition,state));
       };
       if(!owned&&(!met('existence')||!met('utility')))throw new Error('设施尚未解锁。');
       const entry=this.spotFunctionalitySystem.functionalitiesOf(spot,state).find(fn=>fn.id===functionalityId&&fn.kind==='mapEntry'&&fn.mapId);

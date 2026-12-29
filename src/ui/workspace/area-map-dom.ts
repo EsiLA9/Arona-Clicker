@@ -228,7 +228,7 @@ export function reconcileAreaMapDOM(root: HTMLElement, ctx: UIContext, session: 
   const viewport = frame.querySelector<SVGSVGElement>('[data-area-map-viewport]')!;
   if (viewport.dataset.areaMapSession !== session.sessionId) return false;
   reconcileAreaMapCollection(frame.querySelector<HTMLElement>('.area-map-toolbar')!, ctx);
-  reconcileAreaMapCanvas(viewport,runtimeMapResources(ctx,session.currentMapId),session,overlays);
+  reconcileAreaMapCanvas(viewport,runtimeMapResources(ctx,session.currentMapId,session.view.nameKnown),session,overlays);
   const detail = frame.querySelector<HTMLElement>('[data-area-map-detail]');
   if (!detail) {
     const scroll = frame.querySelector('[data-area-map-detail-scroll]')!;

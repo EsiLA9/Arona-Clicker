@@ -22,19 +22,19 @@ it('skips hidden middle nodes without reconnecting visible neighbours, reserves 
  const action=(n:typeof a)=>actor(n.functionalities![0].kind==='selectInit'?n.functionalities![0].initId:'');
  const extra=actor('extra:init:one'); const collision='derived:init:'+extra.entityId;
  const root2={...root,nodes:[a,{...b,id:collision},c],edges:[{fromNodeId:a.id,toNodeId:collision},{fromNodeId:collision,toNodeId:c.id}]};
- const view=atlasLayout(root2,[action(a),action(c),extra],true);
+ const view=atlasLayout(root2,[action(a),action(c),extra],true,()=>true);
  expect(view.nodes.map(n=>n.id)).toEqual([a.id,c.id,'derived:'+collision]);
  expect(view.edges).toEqual([{fromNodeId:c.id,toNodeId:'derived:'+collision,ground:true}]);
- expect(root2.nodes).toHaveLength(3);expect(atlasLayout(root2,[extra],false).nodes).toEqual([]);
+ expect(root2.nodes).toHaveLength(3);expect(atlasLayout(root2,[extra],false,()=>true).nodes).toEqual([]);
 });
 it('keeps public information nodes and filters hidden target-only declarations without dynamic duplication',()=>{
  const info={id:'information',position:{x:0,y:0},name:'Information'};
  const hidden={...info,id:'hidden',reveal:{existence:{mode:'explicit' as const}}};
  const multi={...info,id:'multi',functionalities:[{id:'a',kind:'selectInit' as const,initId:'base:init:one'},{id:'b',kind:'selectInit' as const,initId:'base:init:two'}]};
  const map={...root,nodes:[info,hidden,multi],edges:[{fromNodeId:info.id,toNodeId:multi.id}]};
- expect(atlasLayout(map,[],true).nodes.map(n=>n.id)).toEqual(['information']);
- expect(atlasLayout(map,[actor('base:init:two')],true).nodes.map(n=>n.id)).toEqual(['information','multi']);
- expect(atlasLayout(map,[actor('base:init:two')],true).edges).toHaveLength(1);
+ expect(atlasLayout(map,[],true,n=>!n.reveal?.existence).nodes.map(n=>n.id)).toEqual(['information']);
+ expect(atlasLayout(map,[actor('base:init:two')],true,n=>!n.reveal?.existence).nodes.map(n=>n.id)).toEqual(['information','multi']);
+ expect(atlasLayout(map,[actor('base:init:two')],true,n=>!n.reveal?.existence).edges).toHaveLength(1);
 });
 it('preserves atlas addresses and decorative false values through an actual ZIP',async()=>{
  const map=structuredClone(child);map.nodes[0].appearance!.constellation={enabled:false,offset:{x:1,y:2},scale:.4,renderLink:false};

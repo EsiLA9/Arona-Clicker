@@ -4,6 +4,8 @@
 //   resolveReveal / get*Reveal（Spot/Enhancement/Init/Area/Story）
 // ============================================================
 
+import {containsInformation} from '../../../arona-clicker/state/information-progress';
+import type {InformationEntityKind} from '../../../engine/contracts/world-information';
 import { Condition, ConditionGroup } from '../../../engine/types/index';
 import type { SpotDef, AreaDef, InitDef } from '../../../data-services/contracts/world';
 import type { StoryEntryDef } from '../../../data-services/contracts/story-entry';
@@ -43,11 +45,13 @@ export const conditionMet = (
 function resolveRevealTriggers(
   triggers: RevealTrigger[] | undefined,
   game: RevealGame,
+  identity: {entityKind:Exclude<InformationEntityKind,'areaMapNode'>;entityId:string},
 ): { nameKnown: boolean; conditionKnown: boolean; utilityKnown: boolean } {
   const met = (target: RevealTarget) => {
     const list = triggers?.filter(t => t.reveal === target) ?? [];
     if (!list.length) return true;
-    return list.some(t => conditionMet(t.condition, game));
+    const key={...identity,target};
+    return containsInformation(game.state.informationRevealProgress,key)||containsInformation(game.state.initInformationRevealProgress,key)||list.some(t => conditionMet(t.condition, game));
   };
   return {
     nameKnown: met('name'),
@@ -68,6 +72,7 @@ export interface RevealResult {
 }
 
 export interface RevealInput {
+  identity:{entityKind:Exclude<InformationEntityKind,'areaMapNode'>;entityId:string};
   owned: boolean;
   triggers?: RevealTrigger[];
   /** 可达性判定（在阶梯解析后调用）：可购买/进入/触发。 */
@@ -80,7 +85,7 @@ export function resolveReveal(ctx: ConditionReadContext, input: RevealInput): Re
   if (!existenceMet(input.triggers, cond => conditionMet(cond, ctx.game))) {
     return { stage: 'invisible', nameKnown: false, conditionKnown: false, utilityKnown: false };
   }
-  const info = resolveRevealTriggers(input.triggers, ctx.game);
+  const info = resolveRevealTriggers(input.triggers, ctx.game,input.identity);
   if (input.isAccessible(info)) {
     return { stage: 'purchaseable', nameKnown: true, conditionKnown: true, utilityKnown: true };
   }
@@ -94,6 +99,7 @@ export function resolveReveal(ctx: ConditionReadContext, input: RevealInput): Re
 export function getEnhancementReveal(ctx: EnhancementRevealContext, enh: EnhancementDef): RevealResult {
   const { view } = ctx;
   return resolveReveal(ctx, {
+    identity:{entityKind:'enhancement',entityId:enh.id},
     owned: view.unlockedEnhancements.includes(enh.id),
     triggers: enh.revealTriggers,
     isAccessible: () => conditionMet(unlockCondition(enh.revealTriggers), ctx.game),
@@ -104,6 +110,7 @@ export function getEnhancementReveal(ctx: EnhancementRevealContext, enh: Enhance
 export function getSpotReveal(ctx: SpotRevealContext, spot: SpotDef): RevealResult {
   const { view } = ctx;
   return resolveReveal(ctx, {
+    identity:{entityKind:'spot',entityId:spot.id},
     owned: (view.spotLevels[spot.id] ?? 0) > 0,
     triggers: spot.revealTriggers,
     isAccessible: info =>
@@ -117,6 +124,7 @@ export function getInitReveal(ctx: InitRevealContext, init: InitDef): RevealResu
   const { view } = ctx;
   const unlocked = view.unlockedInits.includes(init.id);
   return resolveReveal(ctx, {
+    identity:{entityKind:'init',entityId:init.id},
     owned: unlocked,
     triggers: init.revealTriggers,
     /** 可购买判定：已解锁或免费，或当前资源足够支付购买费用。 */
@@ -148,6 +156,7 @@ export function getStoryReveal(ctx: StoryRevealContext, entry: StoryEntryDef): R
   // 完成判定统一按 Story.id 记（storyLog / completedStoryIdsThisRun）
   const completed = view.storyLog.some(s => s.entryId === entry.id);
   return resolveReveal(ctx, {
+    identity:{entityKind:entry.activation.kind==='active'?'activeStoryEntry':'passiveStoryEntry',entityId:entry.id},
     owned: completed,
     triggers: entry.revealTriggers,
     isAccessible: info =>

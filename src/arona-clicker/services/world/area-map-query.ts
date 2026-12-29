@@ -123,8 +123,8 @@ export class AreaMapQuery implements AreaMapQueryPort {
     });
     const projected = {
       id: map.id, ...info, name: info.nameKnown ? map.name : '未知地图',
-      ...(info.utilityKnown && map.description ? { description: map.description } : {}),
-      ...(info.utilityKnown && map.background ? {background:{...map.background}} : {}),
+      ...(info.nameKnown && info.utilityKnown && map.description ? { description: map.description } : {}),
+      ...(info.nameKnown && info.utilityKnown && map.background ? {background:{...map.background}} : {}),
       nodes, edges,
     };
     return { ...projected, revision: JSON.stringify(projected) };
@@ -146,8 +146,8 @@ export class AreaMapQuery implements AreaMapQueryPort {
     });
     const sole=declared.length===1?entries[0]:undefined;
     return {id:node.id,...info,name:info.nameKnown?node.name??sole?.name??'未命名节点':'未知节点',
-      ...(info.utilityKnown&&(node.description??sole?.description)?{description:node.description??sole?.description}:{}),
-      position:{...node.position},appearance:info.utilityKnown?structuredClone(art??{}):{},
+      ...(info.nameKnown&&info.utilityKnown&&(node.description??sole?.description)?{description:node.description??sole?.description}:{}),
+      position:{...node.position},appearance:info.nameKnown?structuredClone(art??{}):{},
       functionCount:declared.length,functionalities:entries,ready:!declared.length||entries.some(f=>f.ready),current:entries.some(f=>f.current)};
   }
   private projectFunction(action:AreaMapNodeFunction,info:AreaMapRevealView,travelStatus:(areaId:string)=>TravelResult):AreaMapFunctionView|undefined {

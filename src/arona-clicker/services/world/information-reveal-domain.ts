@@ -1,4 +1,4 @@
-import {hasPermanentInformation} from '../../state/information-progress';
+import {hasPermanentInformation,type InformationDefinitions} from '../../state/information-progress';
 import {areaMapOwner} from '../../../data-services/registry/area-map-ownership';
 import { informationTargetKey } from '../../../engine/contracts/world-information';
 import { areaOnly } from '../../../data-services/contracts/area-map';
@@ -45,7 +45,7 @@ const expression = (triggers: readonly RevealTrigger[]): Condition | ConditionGr
   return conditions.length === 1 ? conditions[0] : { type: 'OR', conditions };
 };
 
-function entityTriggers(registry: Registry, kind: InformationRevealEntityKind, id: string): readonly RevealTrigger[] | undefined {
+function entityTriggers(registry: InformationDefinitions, kind: InformationRevealEntityKind, id: string): readonly RevealTrigger[] | undefined {
   switch (kind) {
     case 'init': return registry.inits.get(id)?.revealTriggers;
     case 'area': return undefined;
@@ -59,7 +59,7 @@ function entityTriggers(registry: Registry, kind: InformationRevealEntityKind, i
   }
 }
 
-export function worldInformationRule(registry: Registry, key: RevealKey): WorldInformationRule | undefined {
+export function worldInformationRule(registry: InformationDefinitions, key: RevealKey): WorldInformationRule | undefined {
   if (key.entityKind === 'area') return registry.areas.get(key.entityId)?.reveal?.[key.target as WorldInformationTarget];
   if (key.entityKind === 'areaMap') return registry.areaMaps.get(key.entityId)?.reveal?.[key.target as WorldInformationTarget];
   if (key.entityKind === 'areaMapNode') return registry.areaMaps.get(key.mapId)?.nodes.find(node => node.id === key.nodeId)?.reveal?.[key.target as WorldInformationTarget];
@@ -70,7 +70,7 @@ function isWorldEntity(key: RevealKey): key is Extract<RevealKey, { entityKind: 
   return key.entityKind === 'area' || key.entityKind === 'areaMap' || key.entityKind === 'areaMapNode';
 }
 
-function worldMapInScope(registry: Registry, state: PlayerState, mapId: string, activeInit: string, observedMapIds: ReadonlySet<string>): boolean {
+function worldMapInScope(registry: InformationDefinitions, state: PlayerState, mapId: string, activeInit: string, observedMapIds: ReadonlySet<string>): boolean {
   if (areaMapOwner(registry.areaMaps,registry.areas,mapId)!==activeInit)return false;
   if (state.collectedAreaMapIds?.includes(mapId)) return true;
   if (observedMapIds.has(mapId)) return true;
@@ -78,7 +78,7 @@ function worldMapInScope(registry: Registry, state: PlayerState, mapId: string, 
   return currentArea?.initId === activeInit && currentArea.navigationMapId === mapId;
 }
 
-function entityExists(registry: Registry, key: RevealKey): boolean {
+function entityExists(registry: InformationDefinitions, key: RevealKey): boolean {
   switch (key.entityKind) {
     case 'init': return registry.inits.has(key.entityId);
     case 'area': return registry.areas.has(key.entityId);
@@ -92,7 +92,7 @@ function entityExists(registry: Registry, key: RevealKey): boolean {
   }
 }
 
-function eligible(registry: Registry, state: PlayerState, key: RevealKey, activeInit: string, observedMapIds: ReadonlySet<string>): boolean {
+function eligible(registry: InformationDefinitions, state: PlayerState, key: RevealKey, activeInit: string, observedMapIds: ReadonlySet<string>): boolean {
   // An atlas is an independent account map, never an observed/collected area map.
   const mapId=key.entityKind==='areaMap'?key.entityId:key.entityKind==='areaMapNode'?key.mapId:undefined;
   if(mapId&&registry.areaMaps.get(mapId)?.type==='atlas')return true;
@@ -166,7 +166,7 @@ function plan(expr: Condition | ConditionGroup, initId: string): WakePlan {
 
 /** Derives Save facts and current desired Watches; it does not evaluate conditions or register events. */
 export function queryInformationReveal(
-  registry: Registry, state: PlayerState, key: RevealKey, activeInit: string,
+  registry: InformationDefinitions, state: PlayerState, key: RevealKey, activeInit: string,
   prerequisites: PrerequisiteMap = {},
   observedMapIds: ReadonlySet<string> = new Set(),
   temporary?:ReadonlyMap<string,readonly string[]>,
@@ -219,7 +219,7 @@ export function queryInformationReveal(
 }
 
 /** Builds the current desired set from registry declarations, without mutating Save progress. */
-export function deriveDesiredInformationWatches(registry: Registry, state: PlayerState, activeInit: string, prerequisites: PrerequisiteMap = {}, observedMapIds: ReadonlySet<string> = new Set()): RevealWatch[] {
+export function deriveDesiredInformationWatches(registry: InformationDefinitions, state: PlayerState, activeInit: string, prerequisites: PrerequisiteMap = {}, observedMapIds: ReadonlySet<string> = new Set()): RevealWatch[] {
   const result: RevealWatch[] = [];
   const entities: readonly (readonly [Exclude<InformationRevealEntityKind, 'area' | 'areaMap' | 'areaMapNode'>, string])[] = [
     ...[...registry.inits.keys()].map(id => ['init', id] as const),

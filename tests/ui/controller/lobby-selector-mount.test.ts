@@ -233,3 +233,23 @@ it('commits the new same-graph selection and actions synchronously without keepi
  const active=button(ui,purchase);active.click();expect(game.state.unlockedInits).toContain(id);
  const spent=JSON.stringify(game.getView().resources);active.click();expect(JSON.stringify(game.getView().resources)).toBe(spent);
 }));
+
+it('1127 atlas uses individual information rules, preserving hidden edges and identity artwork',()=>lobby(ui=>{
+  const ctx=ui.selectorPage.currentNextContext(),root=structuredClone(baseAtlasMaps.find(m=>m.atlasRoot)!);
+  const p={x:10,y:20},symbol={kind:'shape' as const,shape:'star' as const,color:'#ff0000'};
+  root.nodes.push({id:'1127-public',name:'Public',position:p},{id:'1127-hidden',name:'Secret',position:p,reveal:{existence:{mode:'explicit'}}},
+    {id:'1127-secret',name:'Identity',description:'Identifying description',position:p,appearance:{art:symbol},
+      reveal:{name:{mode:'explicit'},utility:{mode:'explicit'}}});
+  root.edges.push({fromNodeId:'1127-public',toNodeId:'1127-hidden'});
+  const overlay=<T extends object>(base:T,key:string,value:unknown):T=>Object.defineProperty(Object.create(base),key,{value});
+  const registry=overlay(ctx.game.registry,'areaMaps',new Map([[root.id,root]]));
+  const game=overlay(ctx.game,'registry',registry);
+  const view=buildSelectorGraphView({...ctx,game});
+  expect(view.nodes.find(n=>n.nodeId==='1127-public')).toBeDefined();
+  expect(view.nodes.find(n=>n.nodeId==='1127-hidden')).toBeUndefined();
+  expect(view.edges.some(e=>e.to==='1127-hidden')).toBe(false);
+  expect(view.nodes.find(n=>n.nodeId==='1127-secret')).toMatchObject({title:'未知节点',appearance:undefined,description:undefined,functions:[]});
+  const state={...ctx.game.state,informationRevealProgress:{revealed:[{entityKind:'areaMapNode',mapId:root.id,nodeId:'1127-secret',target:'name'}]}};
+  const next=buildSelectorGraphView({...ctx,game:overlay(game,'state',state)});
+  expect(next.nodes.find(n=>n.nodeId==='1127-secret')).toMatchObject({title:'Identity',appearance:{art:symbol},description:undefined,functions:[]});
+}));

@@ -12,11 +12,11 @@ export function atlasDefinition(maps:ReadonlyMap<string,AreaMapDef>,address:stri
   return map?.type==='atlas'?map:undefined;
 }
 /** Collect all declared identities before filtering visible rows. Derived nodes belong only to this view. */
-export function atlasLayout(map:AreaMapDef|undefined,visible:readonly AtlasEntity[],dynamic:boolean){
+export function atlasLayout(map:AreaMapDef|undefined,visible:readonly AtlasEntity[],dynamic:boolean,known:(node:AreaMapNodeDef)=>boolean){
   const visibleIds=new Set(visible.map(e=>e.entityId)),declared=new Set<string>();
   for(const node of map?.nodes??[])for(const target of atlasEntities(node))declared.add(target.entityId)
   const used=new Set(map?.nodes.map(n=>n.id));
-  const nodes=(map?.nodes??[]).filter(node=>{const targets=atlasEntities(node);return !targets.length?!node.reveal||!Object.keys(node.reveal).length:targets.some(t=>visibleIds.has(t.entityId))});
+  const nodes=(map?.nodes??[]).filter(node=>{const targets=atlasEntities(node);if(!known(node))return false;return !!node.reveal?.existence||!targets.length||targets.some(t=>visibleIds.has(t.entityId))});
   const ids=new Set(nodes.map(node=>node.id));
   const edges=(map?.edges??[]).filter(e=>ids.has(e.fromNodeId)&&ids.has(e.toNodeId));
   if(dynamic)for(const kind of ['init','global-enh'] as const){

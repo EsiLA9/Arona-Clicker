@@ -18,8 +18,8 @@ export function mapThemeVars(ctx:UIContext,id:string,theme?:ThemeDef,group?:Colo
     '--map-local-accent':colors['--cyan'],'--map-local-canvas':colors['--canvas']};
 }
 export const mapThemeStyle=(vars:Readonly<Record<string,string>>)=>Object.entries(vars).map(([key,value])=>key+':'+value).join(';');
-export function runtimeMapResources(ctx:UIContext,id:string):CanvasResources{
-  const themeId=ctx.game.registry.areaMaps?.get(id)?.themeId;
+export function runtimeMapResources(ctx:UIContext,id:string,nameKnown=true):CanvasResources{
+  const themeId=nameKnown?ctx.game.registry.areaMaps?.get(id)?.themeId:undefined;
   const theme=themeId?ctx.game.registry.themes?.get(themeId)?.theme:undefined;
   const group=theme?.colorGroupId?ctx.game.registry.colorGroups?.get(theme.colorGroupId):undefined;
   return {escapeHtml:ctx.escapeHtml,pics:ctx.game.pics,themeVars:mapThemeVars(ctx,id,theme,group)};
