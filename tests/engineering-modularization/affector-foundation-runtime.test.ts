@@ -157,6 +157,22 @@ it('1126 borrows one information item from multiple scanners and still permits r
     expect(known()).toBe(true);
     expect(game.areaMap.getNodeView(map.id,hidden.id)).toBeNull();
     expect(game.state.initInformationRevealProgress?.revealed??[]).not.toContainEqual(key);
+    const saved=game.captureCurrentCheckpoint(basis,{mode:'paused',offlineEligible:false,savedAt:100},()=>null);
+    if(saved.status!=='captured')throw Error(JSON.stringify(saved));
+    expect(saved.checkpoint.worlds.find(w=>w.initId===world)?.facts.initInformationRevealProgress).toBeUndefined();
+    const restored=new GameInstance();
+    try{
+      restored.init([structuredClone(pack)],{enterDefaultInit:false});
+      const plan=restored.prepareCurrentRestore(saved.checkpoint,basis,{kind:'startup',sampledNow:101},()=>null);
+      if(plan.status!=='ready')throw Error(JSON.stringify(plan));
+      restored.installCurrentRestore(plan.plan);
+      const visible=()=>restored.areaMap.getNodeView(map.id,n.id)?.utilityKnown;
+      expect(visible()).toBe(true);
+      restored.mutations.removeItem(scanners[0],1);
+      expect(visible()).toBe(true);
+      restored.mutations.removeItem(scanners[1],1);
+      expect(visible()).toBe(false);
+    }finally{restored.dispose();}
     game.mutations.removeItem(scanners[0],1);
     expect(known()).toBe(true);
     game.mutations.removeItem(scanners[1],1);
