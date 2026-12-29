@@ -254,3 +254,46 @@ it('1134 preserves Base field logistics tag targeting, ownership and single prod
     game.mutations.setSpotLevel(spotId,0);expect(production()).toBe(0);
   } finally{game.dispose();}
 });
+
+it('1136 composes native, tagged enhancement and owned source across condition changes and exact checkpoint restore',()=>{
+  const pack=structuredClone(defaultDatapack),facility='base:spot:field_work',enh='base:enhancement:field_logistics';
+  delete pack.inits.find(i=>i.id===world)!.startStoryId;
+  const permit='base:item:conditional_operation_fixture',gate='base:enhancement:conditional_operation_fixture';
+  pack.enhancements.push({id:gate,name:'Permit gate',description:'',effects:[],attachment:{kind:'area',areaId:'base:area:schale_main'},autoApply:false});
+  pack.items!.push({id:permit,name:'Permit',description:'',rarity:'common',type:'key',maxStack:1,affectors:[
+    {kind:'functionality',host:{kind:'spot',id:facility},definition:{id:'restart',kind:'parkInit',condition:has(gate)}}
+  ]});
+  const game=new GameInstance(),cold=new GameInstance();
+  const provided=(g:GameInstance)=>{
+    const spot=g.registry.spots.get(facility)!;
+    return g.spotFunctionalitySystem.collectDefinitionsOf(spot,g.state);
+  };
+  const usable=(g:GameInstance)=>g.spotFunctionalitySystem.functionalitiesOf(g.registry.spots.get(facility)!,g.state).filter(fn=>fn.kind==='parkInit');
+  try{
+    game.init([structuredClone(pack)],{enterDefaultInit:false});cold.init([structuredClone(pack)],{enterDefaultInit:false});
+    game.inits.startNewGame(world);game.mutations.setSpotLevel(facility,1);
+    const before=game.gameNumSystem.evaluateSpotYields(facility,game.state)[credit];
+    game.mutations.addEnhancement(enh);game.itemService.giveItem(permit,1);
+    expect(provided(game).filter(r=>r.definition.kind==='parkInit')).toHaveLength(2);
+    expect(usable(game)).toHaveLength(1);
+    game.mutations.addEnhancement(gate);
+    expect(usable(game)).toHaveLength(2);
+    expect(provided(game).filter(r=>r.definition.kind==='flow')).toHaveLength(1);
+    const boosted=game.gameNumSystem.evaluateSpotYields(facility,game.state)[credit];
+    const captured=game.captureCurrentCheckpoint(basis,{mode:'paused',offlineEligible:false,savedAt:100},()=>null);
+    if(captured.status!=='captured')throw Error(JSON.stringify(captured));
+    const prepared=cold.prepareCurrentRestore(captured.checkpoint,basis,{kind:'startup',sampledNow:101},()=>null);
+    if(prepared.status!=='ready')throw Error(JSON.stringify(prepared));
+    cold.installCurrentRestore(prepared.plan);
+    expect(usable(cold)).toHaveLength(2);
+    expect(cold.gameNumSystem.evaluateSpotYields(facility,cold.state)[credit]).toBe(boosted);
+    const knownId=usable(cold).find(f=>f.identity?.source.kind==='affector')!.id;
+    cold.mutations.removeEnhancement(gate);
+    expect(usable(cold)).toHaveLength(1);expect(provided(cold).filter(r=>r.definition.kind==='parkInit')).toHaveLength(2);
+    cold.mutations.addEnhancement(gate);
+    expect(usable(cold).some(f=>f.id===knownId)).toBe(true);
+    cold.mutations.removeItem(permit,1);expect(usable(cold)).toHaveLength(1);
+    cold.mutations.removeEnhancement(enh);
+    expect(usable(cold)).toEqual([]);expect(cold.gameNumSystem.evaluateSpotYields(facility,cold.state)[credit]).toBeCloseTo(before);
+  }finally{game.dispose();cold.dispose();}
+});
