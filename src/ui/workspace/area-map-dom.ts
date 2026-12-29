@@ -1,3 +1,4 @@
+import {refreshMapEdgeInsets} from '../components/map/map-node-art';
 import {mapLayers,layer} from '../components/map/area-map-layers';
 import {nodeVisualScale} from '../components/map/area-map-geometry';
 import type { UIContext } from '../runtime/context';
@@ -17,23 +18,22 @@ function attributes(current: Element, next: Element): void {
 
 /** Patches only a node's simple SVG children; the interactive g remains the same anchor. */
 function patchNode(current: Element, next: Element, overlays: Pick<Overlays,"dismissBeforeRootMutation">): void {
+  const key=current.getAttribute('data-map-art-key');
+  if(key&&next.getAttribute('data-map-art-key')===key&&current.hasAttribute('data-map-art-state'))return;
   attributes(current, next);
-  const children = [...current.children];
-  const retained = new Set<Element>();
+  const children = [...current.children], retained=new Set<Element>();
   for (const [index,desired] of [...next.children].entries()) {
-    const key = `${desired.tagName}:${desired.getAttribute('class') ?? ''}`;
-    const child = children.find(item => !retained.has(item) && `${item.tagName}:${item.getAttribute('class') ?? ''}` === key);
-    if (child) {
-      retained.add(child); attributes(child, desired);
-      if (desired.hasAttribute('data-area-map-picture') || desired.children.length) {
-        if (child.innerHTML!==desired.innerHTML) child.innerHTML=desired.innerHTML;
-      } else if (child.textContent !== desired.textContent) child.textContent = desired.textContent;
+    const key = desired.tagName+':'+(desired.getAttribute('class')??'');
+    const child=children.find(item=>!retained.has(item)&&item.tagName+':'+(item.getAttribute('class')??'')===key);
+    if(child){
+      retained.add(child);
+      if(desired.children.length||child.children.length)patchNode(child,desired,overlays);
+      else {attributes(child,desired);if(child.textContent!==desired.textContent)child.textContent=desired.textContent;}
     }
-    // Insert newly enabled shadows behind the artwork, even on a live definition change.
     const layer=child??desired;
     if(current.children[index]!==layer)current.insertBefore(layer,current.children[index]??null);
   }
-  for (const child of children) if (!retained.has(child)) { overlays.dismissBeforeRootMutation(child); child.remove(); }
+  for(const child of children)if(!retained.has(child)){overlays.dismissBeforeRootMutation(child);child.remove();}
 }
 
 /** Reconcile authored star geometry by local identity without touching live camera or CSS animation. */
@@ -160,7 +160,7 @@ export function reconcileAreaMapCanvas(viewport:SVGSVGElement, ctx:CanvasResourc
   const edges = [...edgeLayer.children];
   const edgeIndex = new Map(edges.map(el => [el.getAttribute('data-area-map-edge'), el]));
   const keepEdges = new Set<Element>();
-  for (const desired of [...svgFragment(renderAreaMapEdges(session)).children]) {
+  for (const desired of [...svgFragment(renderAreaMapEdges(session,Number(viewport.dataset.cameraScale)||1)).children]) {
     const current = edgeIndex.get(desired.getAttribute('data-area-map-edge'));
     if (current) { keepEdges.add(current); attributes(current, desired); }
     else edgeLayer.append(desired);
@@ -188,6 +188,7 @@ export function applyAreaMapCamera(root: ParentNode, session: Pick<AreaMapSessio
       grid.setAttribute('width',String(width/camera.scale));
       grid.setAttribute('height',String(height/camera.scale));
     }
+    refreshMapEdgeInsets(viewport,camera.scale);
     for(const node of viewport.querySelectorAll<SVGElement>('[data-map-anchor]')){
       node.setAttribute('transform',node.dataset.mapAnchor+' scale('+nodeVisualScale(camera.scale)/camera.scale+')');
     }

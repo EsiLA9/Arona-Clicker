@@ -58,12 +58,12 @@ export function resolveGraphPaint(surface:GraphContext,state:SelectorNodeState,b
  * tree can enter this specialised paint route. */
 export function compileSelectorNodePlan(surface:GraphContext,host:Element):RenderPlan {
   const state=host.getAttribute('data-selector-node-state') as SelectorNodeState;
-  if(!host.classList.contains('selector-node')||!host.querySelector('.selector-node-body')||!graphStates.has(state)){
+  if(!host.classList.contains('selector-node')||!host.querySelector('[data-selector-feedback]')||!graphStates.has(state)){
     throw Error('星图节点缺少明确的绘制目标或状态：'+surface.key.instanceId);
   }
   const backdrop=host.classList.contains('is-backdrop');
   if(!backdrop&&(!host.querySelector('.selector-node-label')||!host.querySelector('.selector-node-glyph')
-    ||!(state==='fog'||host.querySelector('.selector-node-icon'))
+    ||!(state==='fog'||host.querySelector('[data-map-main-host]'))
     ||!host.querySelector('.selector-node-badge')||!host.querySelector('.selector-node-check'))){
     throw Error('星图节点模板缺少所需部件：'+surface.key.instanceId);
   }

@@ -19,7 +19,7 @@ const parse=(html:string)=>{const host=document.createElement('div');host.innerH
 const picture=(html:string)=>parse(html).querySelector('[data-pic-id]');
 const session={currentMapId:'base:area-map:test',revision:0,selectedNodeId:'a'} as AreaMapSession;
 const node=(iconPicId?:string)=>({id:'a',name:'Office',position:{x:15,y:20},ready:true,current:true,
-  appearance:{kind:'landmark',symbol:'home',size:40,iconPicId,shadow:{height:8,width:30},ring:{style:'solid',width:1.5,gap:6}}}) as AreaMapNodeView;
+  appearance:{art:{kind:'picture',picId:iconPicId??areaMapPictures.home.id},size:40,shadow:{height:8,width:30},ring:{style:'solid',width:1.5,gap:6}}}) as AreaMapNodeView;
 
 it('each additional reusable picture is unique and identifies its paint behaviour',()=>{
   expect(otherPictures).toHaveLength(19);
@@ -46,11 +46,12 @@ it('catalog fallback and registered trusted art share the same geometry, while a
 it('semantic map symbol and a selected Pic share the original graph path and stateful CSS, without replacing interactive geometry',()=>{
   const ctx=defs([pic(areaMapPictures.flag)]);
   const fallback=parse('<svg>'+renderAreaMapNode({escapeHtml:ctx.escapeHtml,pics:ctx.game.pics},session,node())+'</svg>');
-  expect(fallback.querySelector('path.area-map-node__point')?.getAttribute('data-pic-id')).toBe(areaMapPictures.home.id);
+  expect(fallback.querySelector('[data-map-art-missing]')?.getAttribute('data-map-art-missing')).toBe(areaMapPictures.home.id);
+  expect(fallback.querySelector('circle.area-map-node__point')).toBeTruthy();
   const selected=parse('<svg>'+renderAreaMapNode({escapeHtml:ctx.escapeHtml,pics:ctx.game.pics},session,node(areaMapPictures.flag.id))+'</svg>');
-  const path=selected.querySelector('path.area-map-node__point')!;
+  const path=selected.querySelector('svg[data-pic-id]')!;
   expect(path.getAttribute('data-pic-id')).toBe(areaMapPictures.flag.id);
-  expect(path.getAttribute('d')).toBe(areaMapGlyphs.flag);
+  expect(path.querySelector('path')?.getAttribute('d')).toBe(areaMapGlyphs.flag);
   expect(path.hasAttribute('data-pic-theme')).toBe(true);
   expect(selected.querySelector('[data-area-map-node]')?.getAttribute('data-current')).toBe('true');
   expect(selected.querySelector('.area-map-node__ring')).not.toBeNull();
@@ -63,7 +64,7 @@ it('replacing a map symbol Pic changes the default material without changing nod
   const view=parse('<svg>'+renderAreaMapNode({escapeHtml:ctx.escapeHtml,pics:ctx.game.pics},session,node())+'</svg>');
   expect(view.querySelector('image')?.getAttribute('href')).toBe(replacement);
   expect(view.querySelector('image')?.getAttribute('data-pic-id')).toBe(areaMapPictures.home.id);
-  expect(view.querySelector('path.area-map-node__point')?.getAttribute('d')).toBe(areaMapGlyphs.home);
+  expect(view.querySelector('circle.area-map-node__point')).toBeTruthy();
   expect(view.querySelector('[data-area-map-node]')?.getAttribute('data-area-map-node')).toBe('a');
   expect(view.querySelector('.area-map-node__hit')).not.toBeNull();
 });

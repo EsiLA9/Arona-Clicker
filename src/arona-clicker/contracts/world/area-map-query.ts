@@ -14,7 +14,7 @@ export interface AreaMapNodeView extends AreaMapRevealView {
   readonly name: string;
   readonly description?: string;
   readonly position: Readonly<{ x: number; y: number }>;
-  readonly appearance: Readonly<NonNullable<AreaMapNodeDef['appearance']> & {kind:'point'|'landmark'|'portal'}>;
+  readonly appearance: Readonly<NonNullable<AreaMapNodeDef['appearance']>>;
   readonly actionKind: AreaMapNodeAction['kind'];
   /** Null when the target is hidden or missing. No hidden target IDs/content are exposed. */
   readonly action: AreaMapNodeAction | null;

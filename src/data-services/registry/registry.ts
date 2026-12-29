@@ -1,3 +1,4 @@
+import {migrateMapNodeArt} from '../contracts/map-node-art-migration';
 import { effectiveGlobalTriggerId } from '../datapack/trigger-id';
 import { validateThemeDeclarations, projectThemeOwner, themeOwnerTables } from './theme-references';
 import { createRegistryTables } from './registry-tables';
@@ -384,7 +385,8 @@ export class Registry {
   /** Multi-map commit allows mutually linked maps to be created or replaced atomically. */
   applyAreaMapMutations(mutations: readonly RegistryAreaMapMutation[]): RegistryAreaMapMutationBatchReceipt {
     const ids = new Set<string>();
-    const changes = mutations.map(mutation => {
+    const changes = mutations.map(raw => {
+      const mutation=raw.operation==='delete'?raw:{...raw,areaMap:migrateMapNodeArt(raw.areaMap)};
       const areaMapId = mutation.operation === 'delete' ? mutation.areaMapId : mutation.areaMap.id;
       this.validateWorldId(areaMapId, (mutation.operation==='delete' ? this.data._areaMaps.get(areaMapId) : mutation.areaMap)?.type==='atlas' ? 'graph' : 'area-map', mutation.ownerModName, 'AreaMap');
       if (ids.has(areaMapId)) throw new RegistryError(`AreaMap batch 中 ID 重复：${areaMapId}`);
@@ -1218,6 +1220,7 @@ export class Registry {
   }
 
   private validateDefinitions(datapack: Datapack, completeStoryTables = false, buildLocations?: RegistryBuildLocations): void {
+    if(datapack.areaMaps)datapack={...datapack,areaMaps:datapack.areaMaps.map(migrateMapNodeArt)};
     validateDatapack(datapack, {
       initIds: buildLocations?.initIds ?? new Set(this.data._inits.keys()),
       spotIds: buildLocations?.spotIds ?? new Set(this.data._spots.keys()),

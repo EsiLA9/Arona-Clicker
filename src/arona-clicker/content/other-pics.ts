@@ -1,5 +1,5 @@
 import type {BuiltinSvgPicture} from '../../data-services/builtin-svg';
-import type { areaMapSymbols } from '../../data-services/contracts/area-map';
+
 
 /** Shared game illustrations previously embedded in individual UI templates. */
 export const profileSky:BuiltinSvgPicture={id:"base:banner(pic):profilesky",label:"学生资料 · 校园天际线",role:"banner",tintable:true,svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 120" preserveAspectRatio="xMaxYMax slice">
@@ -34,7 +34,7 @@ export const gearPictures:Readonly<Record<string,BuiltinSvgPicture>>={
 };
 
 /** Graph geometry references these semantic symbol paths; the graph itself stays live. */
-type MapSymbol=Exclude<typeof areaMapSymbols[number],'circle'>;
+type MapSymbol='diamond'|'square'|'star'|'pin'|'home'|'school'|'book'|'shop'|'gate'|'flag'|'train';
 export const areaMapGlyphs:Readonly<Record<MapSymbol,string>>={
   diamond:'M12 1 23 12 12 23 1 12Z',
   square:'M5 2H19Q22 2 22 5V19Q22 22 19 22H5Q2 22 2 19V5Q2 2 5 2Z',

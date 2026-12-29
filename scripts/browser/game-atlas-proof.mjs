@@ -128,14 +128,72 @@ export async function runGameAtlasProof(api){
      seen.push({id,...row});await file(id.split(':').pop());     if(stage.includes('neo-map')&&id==='base:area-map:millennium'){
        await wait(()=>evaluate("!!document.querySelector('.neo-map-inspector [data-map-field=x]')"),'first node editable');
        assert.ok(await evaluate('!!document.querySelector('+q('[data-editor-key="field:nodeId"] [data-map-operation=rename]')+')'));
+       if(stage.includes('map-art')){
+         const set=async(k,v)=>evaluate("(()=>{const n=document.querySelector('[data-map-field='+ "+q(k)+" +']');if(!n)throw Error('missing '+ "+q(k)+");n.value="+q(v)+";n.dispatchEvent(new Event('change',{bubbles:true}));})()");
+         const has=selector=>evaluate("!!document.querySelector("+q(selector)+")");
+         const scope='[data-neo-map] [aria-pressed=true] ',selected=()=>evaluate("document.querySelector('[data-neo-map] [aria-pressed=true]')?.getAttribute('transform')");
+         await evaluate("window.__artSvg=document.querySelector('[data-neo-map] svg')");
+         await clickVisible('[data-column-action="map-node-designer:appearance"]');
+         await wait(()=>has('[data-map-field=artKind]'),'appearance editor');
+         await set('elevationMode','false');
+         await wait(()=>evaluate("!document.querySelector('[data-map-field=elevation]')"),'height disabled');
+         await set('artKind','shape');await wait(()=>has('[data-map-field=artShape]'),'shape mode mounted');await set('artShape','triangle');
+         await set('size','55');
+         await wait(()=>evaluate("!!document.querySelector('[data-neo-map] [aria-pressed=true] polygon[data-map-main-shape]')"),'triangle main art');
+         await set('elevationMode','true');
+         await wait(()=>evaluate("document.querySelector('[data-map-field=elevation]')?.value==='0'"),'explicit elevation zero');
+         await wait(()=>has('[data-map-field=elevationStyle]'),'height style mounted');await set('elevationStyle','both');
+         await wait(()=>has('[data-map-ground-projection]'),'zero projection exists');
+         const beforeHeight=await selected();
+         await set('elevation','26');await wait(async()=>await selected()!==beforeHeight,'positive height');
+         await set('elevation','-18');await wait(()=>evaluate("document.querySelector('[data-map-field=elevation]')?.value==='-18'"),'negative height');
+         await file('art-height');
+         await set('elevationMode','false');
+         await wait(()=>evaluate("!document.querySelector('[data-map-field=elevation]')"),'height off again');
+         await set('artKind','picture');
+         await wait(()=>has('.nv-picker [data-nv-hits]'),'actual shared picture Navi');
+         await clickVisible('.nv-picker [data-nv-cancel]');
+         assert.equal(await evaluate("document.querySelector('[data-map-field=artKind]').value"),'shape');
+         await set('artKind','picture');
+         await wait(()=>has('.nv-picker input[type=search]'),'open actual Pic picker again');
+         await evaluate("(()=>{const input=document.querySelector('.nv-picker input[type=search]');input.value='base:avatar(pic):hoshino';input.dispatchEvent(new Event('input',{bubbles:true}));})()");
+         await clickVisible('.nv-picker .nv-hit-main');
+         await clickVisible('.nv-picker [data-modal-action=apply]');
+         await wait(()=>has('[data-map-field=artKind]'),'picture selected');
+         await wait(()=>evaluate("document.querySelector('[data-neo-map] [aria-pressed=true] [data-map-art-state=loaded]')!=null"),'PNG decoded in actual SVG');
+         for(const [key,field] of [['plate','plateShape'],['ring','ringStyle'],['shadow','shadowWidth']]){
+           if(await has('[data-map-field='+field+']')){
+             await clickVisible('[data-map-decoration='+key+']');
+             await wait(()=>evaluate("!document.querySelector('[data-map-field="+field+"]')"),'remove '+key);
+           }
+         }
+         assert.ok(await evaluate("!!document.querySelector('[data-neo-map] [aria-pressed=true] .area-map-node__hit')&&!!document.querySelector('[data-neo-map] [aria-pressed=true] .map-node-feedback')&&!document.querySelector('[data-neo-map] [aria-pressed=true] :is([data-map-author-plate],[data-map-author-ring],.area-map-node__shadow)')"));
+         await file('bare-png');
+         const editSource=async(table,id,mutator)=>evaluate(`(async()=>{const copies=__ui.host.author.workingCopies,copy=copies.get(${q(record)});const file=copy.baseline.find(f=>decodeURIComponent(f.path).includes(${q(id)})&&f.path.endsWith('.json'));const raw=copy.changes[file.path]??(typeof file.content==='string'?file.content:file.blob?await file.blob.text():new TextDecoder().decode(file.content));const data=JSON.parse(raw),row=data[${q(table)}].find(r=>r.id===${q(id)});(${mutator})(row);const next=copies.writeFrom(copy,[{path:file.path,text:JSON.stringify(data)}]);await copies.flush(next);return raw;})()`);
+         const mapId='base:area-map:millennium',picId='base:avatar(pic):hoshino';
+         await editSource('areaMaps',mapId,"row=>row.nodes.find(n=>n.id==='millennium_lab').appearance.art={kind:'picture',picId:'base:icon(pic):missing-proof'}");
+         await wait(()=>has('[data-map-art-missing="base:icon(pic):missing-proof"]'),'valid missing Pic fallback');
+         await editSource('areaMaps',mapId,"row=>row.nodes.find(n=>n.id==='millennium_lab').appearance.art={kind:'picture',picId:'base:avatar(pic):hoshino'}");
+         await wait(()=>has('[data-neo-map] [aria-pressed=true] [data-map-art-state=loaded]'),'missing declaration recovery');
+         const rawPic=await editSource('pics',picId,"row=>{row.src='data:image/png;base64,AAAA';row.tintable=false;}");
+         await wait(()=>has('[data-neo-map] [aria-pressed=true] [data-map-art-state=failed]'),'bad image bytes fallback');
+         const priorPic=JSON.parse(rawPic).pics.find(row=>row.id===picId);
+         await editSource('pics',picId,'row=>Object.assign(row,'+q(priorPic)+')');
+         await wait(()=>has('[data-neo-map] [aria-pressed=true] [data-map-art-state=loaded]'),'recovered source decodes');
+         seen.push({nodeArt:{explicitZero:true,negativeHeight:true,positiveHeight:true,transparentPic:true,missingPicRecovered:true,decodeFailureRecovered:true}});
+
+         assert.ok(await evaluate("window.__artSvg===document.querySelector('[data-neo-map] svg')"));
+         await clickVisible('[data-column-action="map-node-designer:content"]');
+       }
        const position=()=>evaluate("document.querySelector('[data-neo-map] [aria-pressed=true]')?.getAttribute('transform')");
        const rev=()=>evaluate(`__ui.host.author.workingCopies.get(${q(record)}).revision`);
        const saved=()=>evaluate(`!__ui.host.author.workingCopies.isDirty(${q(record)})`);
        const type=async(k,text)=>evaluate(`(()=>{const n=document.querySelector('[data-map-field='+${q(k)}+']');n.focus();n.value=${q(text)};n.setSelectionRange(n.value.length,n.value.length);n.dispatchEvent(new Event('input',{bubbles:true}));})()`);
        assert.equal(await evaluate("!!document.querySelector('[data-map-operation=save]')"),false);
        await evaluate("window.__mapProofSvg=document.querySelector('[data-neo-map] svg');window.__mapProofX=document.querySelector('[data-map-field=x]')");
+       const coordinateBefore=await rev();
        for(const partial of ['', '-', '.', 'NaN','1e'])await type('x',partial);
-       assert.equal(await rev(),before);
+       assert.equal(await rev(),coordinateBefore);
        await type('x','-5.5');
        await wait(async()=>(await position())?.startsWith('translate(-5.5 '),'live location',15000);
        await wait(saved,'automatic persistence',15000);

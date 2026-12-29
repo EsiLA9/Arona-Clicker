@@ -1,6 +1,6 @@
 # Task 1104 · 迁移旧地图外观与 Base 星图资源
 
-状态：待处理
+状态：待验收
 
 [[ai/initiatives/map-node-art/README|节点造型与高程裁定]]
 
@@ -26,4 +26,4 @@ src/arona-clicker/content/world/atlas-maps.ts 已有 elevation:0 配合 footprin
 
 ## 施工记录
 
-待施工。
+8 张 Base 区域/星图共 30 节点已显式迁移；第三方归一只转换明确旧字段，保留原文件供查阅，重复归一不变。Base 分发与内置 Bundle 校验均通过。

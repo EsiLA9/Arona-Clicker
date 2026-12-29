@@ -1,6 +1,6 @@
 # Task 1105 · 合并区域图与星图的节点绘制
 
-状态：待处理
+状态：待验收
 
 [[ai/initiatives/map-node-art/README|节点造型与高程裁定]]
 
@@ -26,4 +26,4 @@ src/ui/components/map/area-map-workspace.ts 的 renderAreaMapNode 对 session.at
 
 ## 施工记录
 
-待施工。
+map-node-art.ts 负责主图、固定装饰、边界、边端点；AreaMap 与星图共用。清退星图隐含倍率/圆底，独立反馈层与 Theme 操作保留，跨图演出及布局回归通过。

@@ -12,7 +12,10 @@
             "y": 0
           },
           "appearance": {
-            "symbol": "circle",
+            "art": {
+              "kind": "shape",
+              "shape": "circle"
+            },
             "size": 40,
             "shadow": {
               "width": 46,
@@ -40,7 +43,10 @@
             "y": 0
           },
           "appearance": {
-            "symbol": "circle",
+            "art": {
+              "kind": "shape",
+              "shape": "circle"
+            },
             "size": 40,
             "shadow": {
               "width": 46,
@@ -68,7 +74,10 @@
             "y": 0
           },
           "appearance": {
-            "symbol": "circle",
+            "art": {
+              "kind": "shape",
+              "shape": "circle"
+            },
             "size": 40,
             "shadow": {
               "width": 46,

@@ -1,6 +1,6 @@
 # Task 1103 · 统一单张主图、固定装饰与高程声明
 
-状态：待处理
+状态：待验收
 
 [[ai/initiatives/map-node-art/README|节点造型与高程裁定]]
 
@@ -26,4 +26,4 @@ src/data-services/contracts/area-map.ts 的 kind、iconPicId、symbol 存在优�
 
 ## 施工记录
 
-待施工。
+已统一 MapNodeAppearance、MapNodeArt、ElevationDecoration 与有限数/零值校验。节点主图合法缺失在正式 buildContent 允许；其他 Pic 使用保持严格。引用路径和 Schema 已生成校验。

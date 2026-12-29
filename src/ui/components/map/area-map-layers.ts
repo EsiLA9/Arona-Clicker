@@ -66,9 +66,12 @@ export function mapLayers(ctx:CanvasResources,session:MapCanvas){
   }).join('');
   const heights=nodes.map(n=>{
     const {x,y}=n.position,body=mapBody(n),a=n.appearance;
-    const r=(a.size??32)*.75;
-    return (a.footprint?`<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r*.32}"/>`:'')+
-      (a.pillar&&y!==body.y?`<line x1="${x}" y1="${y}" x2="${x}" y2="${body.y}"/>`:'');
+    const d=a.elevation!==undefined?a.elevationDecoration:undefined;
+    if(!d)return '';
+    const r=(a.size??32)*.75,p=d.projection,l=d.support,esc=ctx.escapeHtml;
+    return (d.style!=='support'?'<ellipse data-map-ground-projection cx="'+x+'" cy="'+y+'" rx="'+(p?.width??r*2)/2+'" ry="'+(p?.height??r*.64)/2+'"'+(p?.color?' style="fill:'+esc(p.color)+';stroke:'+esc(p.color)+'"':'')+'/>':'')+
+      (d.style!=='projection'&&y!==body.y?'<line data-map-elevation-support x1="'+x+'" y1="'+y+'" x2="'+x+'" y2="'+body.y+'"'+(l?.style?' style="stroke-dasharray:'+(l.style==='dashed'?'5 5':'none')+';'+(l.color?'stroke:'+esc(l.color)+';':'')+(l.width?'stroke-width:'+l.width:'')+'"':l?.color||l?.width?' style="'+(l.color?'stroke:'+esc(l.color)+';':'')+(l.width?'stroke-width:'+l.width:'')+'"':'')+'/>':'');
+
   }).join('');
   const previews=nodes.map(n=>{
     const p=n.constellation;

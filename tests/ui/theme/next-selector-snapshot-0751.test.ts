@@ -17,7 +17,7 @@ ui.next=makeConsumerTheme(ui,{display:{viewId:'snapshot-test',sessionRevision:0,
 const point={x:100,y:100};
 const node=(id:string,position=point):SelectorGraphNodeView=>({nodeId:'init:'+id,entityId:id,kind:'init',index:0,title:id,state:'owned',
   stateLabel:'owned',kindLabel:'init',position,planePosition:position,elevation:0,
-  iconPath:'M0 0 L1 2',fog:false,ariaLabel:id,graphTargets:[]});
+  fog:false,ariaLabel:id,graphTargets:[]});
 function add(parent:Element,n:SelectorGraphNodeView,interactive=true){
   parent.insertAdjacentHTML('beforeend',renderSelectorGraphNode(ui,n,null,interactive));
   const el=parent.lastElementChild as SVGGElement;

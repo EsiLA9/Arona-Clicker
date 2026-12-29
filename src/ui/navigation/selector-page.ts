@@ -1,3 +1,4 @@
+import {refreshMapEdgeInsets} from '../components/map/map-node-art';
 import {bindMapCameraInput} from '../components/map/map-camera-input';
 import {atlasDefinition} from '../components/navigation/atlas-layout';
 // ============================================================
@@ -239,14 +240,14 @@ export class SelectorPage {
       if(node)selection={...selection,nodeId:node.nodeId};
     }
     if (this.selection?.kind === selection.kind && this.selection.entityId === selection.entityId && this.selection.nodeId===selection.nodeId) return;
-    const oldRing=this.world?.querySelector<SVGElement>('[aria-pressed="true"] .selector-node-ring')??null;
+    const oldRing=this.world?.querySelector<SVGElement>('[aria-pressed="true"] .map-node-feedback')??null;
     const oldOpacity=oldRing?Number(getComputedStyle(oldRing).opacity)||.45:0;
     this.clearSelectionFeedback();
     this.applySelection(selection);
     this.updateNodeSelection();
     this.replaceWorkbench();
     this.syncFocusedTheme(options.animate !== false);
-    const newRing=this.world?.querySelector<SVGElement>('[aria-pressed="true"] .selector-node-ring')??null;
+    const newRing=this.world?.querySelector<SVGElement>('[aria-pressed="true"] .map-node-feedback')??null;
     if(options.animate!==false&&this.selection?.nodeId)this.selectionFeedback(oldRing,newRing,this.selection.nodeId,oldOpacity);
   }
 
@@ -732,12 +733,13 @@ export class SelectorPage {
       const rect=viewport.getBoundingClientRect(),start=viewportPoint(viewport,rect.left,rect.top),end=viewportPoint(viewport,rect.right,rect.bottom);
       if(rect.width&&rect.height)for(const [key,v] of Object.entries({x:(start.x-x)/scale,y:(start.y-y)/scale,width:(end.x-start.x)/scale,height:(end.y-start.y)/scale}))grid.setAttribute(key,String(v));
     }}
+    refreshMapEdgeInsets(world,scale);
     const nodeScale = selectorNodeRenderScale(scale);
     const counterScale = nodeScale / scale;
     world.querySelectorAll<SVGGElement>('[data-selector-node]').forEach(node => {
       const nodeX = node.getAttribute('data-node-x') ?? '0';
       const nodeY = node.getAttribute('data-node-y') ?? '0';
-      const transform = `translate(${nodeX} ${nodeY}) scale(${counterScale})`;
+      const transform = `translate(${nodeX} ${nodeY}) scale(${node.dataset.mapCompensate==='true'?counterScale:1})`;
       node.setAttribute('transform', transform);
     });
     const rect=this.viewport?.getBoundingClientRect(),unit=rect?Math.min(rect.width/VIEW_WIDTH,rect.height/VIEW_HEIGHT)||1:1;

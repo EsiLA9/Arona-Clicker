@@ -184,3 +184,24 @@ it('validates authored resource wallets at their physical declaration, not their
     path: 'defs.json', documentPointer: '/resourceDefinitions/0/wallet',
   }));
 });
+
+it('accepts only cosmetic missing map-node pictures at the real content adoption boundary',()=>{
+  const datapack=structuredClone(defaultDatapack),missing='base:icon(pic):missing-map',bytes='base:icon(pic):missing-map-bytes';
+  datapack.pics!.push({id:bytes,src:'zip:images/pmissing.png'});
+  datapack.areaMaps!.push({id:'base:area-map:missing-art',name:'Missing art',nodes:[
+    {id:'missing',position:{x:0,y:0},appearance:{art:{kind:'picture',picId:missing}}},
+    {id:'bytes',position:{x:100,y:0},appearance:{art:{kind:'picture',picId:bytes}}}
+  ],edges:[]});
+  const record={id:'base',manifest:{formatVersion:2 as const,modName:'base',name:'base',version:'1',dependencies:[],definitions:['content.json']},
+    datapack,sourceKind:'bundle' as const,importedAt:0,images:[]};
+  const accepted=buildContent([{record}],'prepare');
+  expect(accepted.kind,accepted.report.problems.join('\n')).toBe('prepared');
+  const map=datapack.areaMaps!.at(-1)!;
+  map.background={picId:bytes};
+  const blocked=buildContent([{record}],'prepare');
+  expect(blocked.kind).toBe('blocked');
+  expect(blocked.report.problems.join(' ')).toContain('pmissing.png');
+  map.background={picId:missing};
+  const missingBackground=buildContent([{record}],'prepare');
+  expect(missingBackground.kind).toBe('blocked');
+});

@@ -1,3 +1,4 @@
+import {migrateMapNodeArt} from '../../data-services/contracts/map-node-art-migration';
 import { constellationIssue, type AreaMapDef, type AreaMapNodeDef } from '../../data-services/contracts/area-map';
 import { validateAreaMapShapes } from '../../data-services/registry/area-map-validation';
 import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
@@ -46,7 +47,7 @@ export function projectMapNodeDraft(row:EntityRow,draft:EntityDraft):AreaMapDef 
     const input=draft.inputs.get(key);
     if(input) { try { if(input.text==='')delete value[key];else value[key]=['name','description','collection'].includes(key)?input.text:JSON.parse(input.text); } catch { /* Preserve malformed text in the document draft, not the canvas. */ } }
   }
-  return value as unknown as AreaMapDef;
+  return migrateMapNodeArt(value) as unknown as AreaMapDef;
 }
 export function createNeoMapNodeEditor(ctrl:EntityWorkbenchActions,row:EntityRow,draft:EntityDraft,
   copy:PackWorkingCopy,mayWrite:()=>boolean,changed:()=>void,save:()=>Promise<void>,retryable:()=>boolean=()=>false):NeoMapNodeEditor {
@@ -80,7 +81,7 @@ export function createNeoMapNodeEditor(ctrl:EntityWorkbenchActions,row:EntityRow
         else if(action?.kind==='openMap'&&lookup('areaMaps',action.mapId).type==='atlas')throw Error('区域地图不能打开星图。');
       }
       const art=node.appearance;
-      if(art?.iconPicId&&art.iconPicId!==previous?.appearance?.iconPicId)lookup('pics',art.iconPicId);
+      if(art?.art?.kind==='picture'&&JSON.stringify(art.art)!==JSON.stringify(previous?.appearance?.art))lookup('pics',art.art.picId);
       if(JSON.stringify(art?.constellation)!==JSON.stringify(previous?.appearance?.constellation)){
         const c=art?.constellation;const issue=constellationIssue(c);if(issue)throw Error(issue);
         if(c?.enabled&&c.target){

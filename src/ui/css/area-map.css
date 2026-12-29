@@ -12,9 +12,9 @@
 .area-map-node { --map-node-fill:var(--panel); --map-node-stroke:var(--cyan) }
 .area-map-node__point { fill:var(--map-node-fill); stroke:var(--map-node-stroke); stroke-width:1.7 }
 .area-map-node[data-current="true"] { --map-node-fill:var(--cyan); --map-node-stroke:var(--ink-on-panel) }
-.area-map-node__focus { fill:none; stroke:var(--cyan); stroke-width:2; opacity:0; transition:opacity .14s }
-.area-map-node[data-current="true"] .area-map-node__focus { opacity:.55 }
-.area-map-node:is([aria-pressed="true"],:focus-visible,:hover) .area-map-node__focus { opacity:1; stroke-width:3 }
+.map-node-feedback { fill:none; stroke:var(--cyan); stroke-width:2; opacity:0; transition:opacity .14s }
+.area-map-node[data-current="true"] .map-node-feedback { opacity:.55 }
+.area-map-node:is([aria-pressed="true"],:focus-visible,:hover) .map-node-feedback { opacity:1; stroke-width:3 }
 .area-map-node[data-available="false"] :is(image,.area-map-node__picture) { opacity:.65 }
 .area-map-node__name { fill: currentColor; font: 15px var(--font-ui, sans-serif); paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
 .area-map-node[data-available="false"] { --map-node-stroke:var(--muted-on-panel) }
@@ -46,3 +46,6 @@
 [data-map-layer="heights"] { stroke:var(--cyan); stroke-width:1.6; fill:var(--cyan); fill-opacity:.13 }
 [data-map-layer="heights"] line { stroke-dasharray:3 3 }
 /* Stars have their own luminance hierarchy; do not color the entire preview layer. */
+
+.area-map-node__plate { stroke:var(--line); }
+.map-node-main { pointer-events:none; }

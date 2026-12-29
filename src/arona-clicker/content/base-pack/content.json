@@ -672,7 +672,10 @@
             "y": 0
           },
           "appearance": {
-            "symbol": "circle",
+            "art": {
+              "kind": "shape",
+              "shape": "circle"
+            },
             "size": 40,
             "shadow": {
               "width": 46,
@@ -700,7 +703,10 @@
             "y": 0
           },
           "appearance": {
-            "symbol": "circle",
+            "art": {
+              "kind": "shape",
+              "shape": "circle"
+            },
             "size": 40,
             "shadow": {
               "width": 46,
@@ -728,7 +734,10 @@
             "y": 0
           },
           "appearance": {
-            "symbol": "circle",
+            "art": {
+              "kind": "shape",
+              "shape": "circle"
+            },
             "size": 40,
             "shadow": {
               "width": 46,
@@ -773,7 +782,10 @@
             "y": 0
           },
           "appearance": {
-            "symbol": "circle",
+            "art": {
+              "kind": "shape",
+              "shape": "circle"
+            },
             "size": 40,
             "shadow": {
               "width": 46,
@@ -801,7 +813,10 @@
             "y": 0
           },
           "appearance": {
-            "symbol": "circle",
+            "art": {
+              "kind": "shape",
+              "shape": "circle"
+            },
             "size": 40,
             "shadow": {
               "width": 46,
@@ -846,13 +861,20 @@
             "y": 0
           },
           "appearance": {
-            "symbol": "school",
+            "art": {
+              "kind": "picture",
+              "picId": "base:map-node(pic):school"
+            },
             "size": 40,
-            "plate": true,
+            "plate": {
+              "shape": "circle",
+              "expand": 5
+            },
             "compensateScale": true,
             "elevation": 96,
-            "footprint": true,
-            "pillar": true,
+            "elevationDecoration": {
+              "style": "both"
+            },
             "ring": {
               "style": "solid",
               "width": 2,
@@ -872,9 +894,15 @@
             "y": 0
           },
           "appearance": {
-            "symbol": "shop",
+            "art": {
+              "kind": "picture",
+              "picId": "base:map-node(pic):shop"
+            },
             "size": 40,
-            "plate": true,
+            "plate": {
+              "shape": "circle",
+              "expand": 5
+            },
             "ring": {
               "gap": 11,
               "style": "dashed"
@@ -892,13 +920,20 @@
             "y": 0
           },
           "appearance": {
-            "symbol": "diamond",
+            "art": {
+              "kind": "shape",
+              "shape": "diamond"
+            },
             "size": 40,
-            "plate": true,
+            "plate": {
+              "shape": "circle",
+              "expand": 5
+            },
             "compensateScale": true,
             "elevation": -84,
-            "footprint": true,
-            "pillar": true,
+            "elevationDecoration": {
+              "style": "both"
+            },
             "ring": {
               "style": "solid",
               "width": 2,
@@ -937,7 +972,10 @@
             "y": 0
           },
           "appearance": {
-            "symbol": "home",
+            "art": {
+              "kind": "picture",
+              "picId": "base:map-node(pic):home"
+            },
             "size": 40,
             "shadow": {
               "width": 46,
@@ -965,7 +1003,10 @@
             "y": 0
           },
           "appearance": {
-            "symbol": "book",
+            "art": {
+              "kind": "picture",
+              "picId": "base:map-node(pic):book"
+            },
             "size": 40,
             "shadow": {
               "width": 46,
@@ -993,7 +1034,10 @@
             "y": 0
           },
           "appearance": {
-            "symbol": "gate",
+            "art": {
+              "kind": "picture",
+              "picId": "base:map-node(pic):gate"
+            },
             "size": 40,
             "shadow": {
               "width": 46,
@@ -1021,7 +1065,10 @@
             "y": 180
           },
           "appearance": {
-            "symbol": "flag",
+            "art": {
+              "kind": "picture",
+              "picId": "base:map-node(pic):flag"
+            },
             "size": 40,
             "shadow": {
               "width": 46,
@@ -1070,7 +1117,10 @@
             "y": 0
           },
           "appearance": {
-            "symbol": "circle",
+            "art": {
+              "kind": "shape",
+              "shape": "circle"
+            },
             "size": 40,
             "shadow": {
               "width": 46,
@@ -1106,7 +1156,10 @@
             "y": 0
           },
           "appearance": {
-            "symbol": "circle",
+            "art": {
+              "kind": "shape",
+              "shape": "circle"
+            },
             "size": 40,
             "shadow": {
               "width": 46,
@@ -1134,7 +1187,10 @@
             "y": 0
           },
           "appearance": {
-            "symbol": "circle",
+            "art": {
+              "kind": "shape",
+              "shape": "circle"
+            },
             "size": 40,
             "shadow": {
               "width": 46,
@@ -1179,12 +1235,24 @@
             "y": 195.6
           },
           "appearance": {
-            "symbol": "school",
+            "art": {
+              "kind": "picture",
+              "picId": "base:map-node(pic):school"
+            },
             "size": 32,
             "elevation": 38,
-            "footprint": true,
-            "pillar": true,
-            "plate": true,
+            "elevationDecoration": {
+              "style": "both"
+            },
+            "plate": {
+              "shape": "circle",
+              "expand": 4
+            },
+            "ring": {
+              "style": "solid",
+              "gap": 7,
+              "width": 1.5
+            },
             "compensateScale": true
           },
           "action": {
@@ -1199,12 +1267,24 @@
             "y": 327.6
           },
           "appearance": {
-            "symbol": "school",
+            "art": {
+              "kind": "picture",
+              "picId": "base:map-node(pic):school"
+            },
             "size": 32,
             "elevation": -38,
-            "footprint": true,
-            "pillar": true,
-            "plate": true,
+            "elevationDecoration": {
+              "style": "both"
+            },
+            "plate": {
+              "shape": "circle",
+              "expand": 4
+            },
+            "ring": {
+              "style": "solid",
+              "gap": 7,
+              "width": 1.5
+            },
             "compensateScale": true
           },
           "action": {
@@ -1219,12 +1299,24 @@
             "y": 345.2
           },
           "appearance": {
-            "symbol": "school",
+            "art": {
+              "kind": "picture",
+              "picId": "base:map-node(pic):school"
+            },
             "size": 32,
             "elevation": 38,
-            "footprint": true,
-            "pillar": true,
-            "plate": true,
+            "elevationDecoration": {
+              "style": "both"
+            },
+            "plate": {
+              "shape": "circle",
+              "expand": 4
+            },
+            "ring": {
+              "style": "solid",
+              "gap": 7,
+              "width": 1.5
+            },
             "compensateScale": true
           },
           "action": {
@@ -1239,12 +1331,24 @@
             "y": 239.6
           },
           "appearance": {
-            "symbol": "star",
+            "art": {
+              "kind": "shape",
+              "shape": "star"
+            },
             "size": 32,
             "elevation": 38,
-            "footprint": true,
-            "pillar": true,
-            "plate": true,
+            "elevationDecoration": {
+              "style": "both"
+            },
+            "plate": {
+              "shape": "circle",
+              "expand": 4
+            },
+            "ring": {
+              "style": "solid",
+              "gap": 7,
+              "width": 1.5
+            },
             "compensateScale": true
           },
           "action": {
@@ -1259,12 +1363,24 @@
             "y": 433.2
           },
           "appearance": {
-            "symbol": "star",
+            "art": {
+              "kind": "shape",
+              "shape": "star"
+            },
             "size": 32,
             "elevation": -38,
-            "footprint": true,
-            "pillar": true,
-            "plate": true,
+            "elevationDecoration": {
+              "style": "both"
+            },
+            "plate": {
+              "shape": "circle",
+              "expand": 4
+            },
+            "ring": {
+              "style": "solid",
+              "gap": 7,
+              "width": 1.5
+            },
             "compensateScale": true
           },
           "action": {
@@ -1313,12 +1429,24 @@
             "y": 470
           },
           "appearance": {
-            "symbol": "school",
+            "art": {
+              "kind": "picture",
+              "picId": "base:map-node(pic):school"
+            },
             "size": 32,
             "elevation": 0,
-            "footprint": true,
-            "pillar": true,
-            "plate": true,
+            "elevationDecoration": {
+              "style": "both"
+            },
+            "plate": {
+              "shape": "circle",
+              "expand": 4
+            },
+            "ring": {
+              "style": "solid",
+              "gap": 7,
+              "width": 1.5
+            },
             "compensateScale": true
           },
           "action": {
@@ -1333,12 +1461,24 @@
             "y": 300
           },
           "appearance": {
-            "symbol": "school",
+            "art": {
+              "kind": "picture",
+              "picId": "base:map-node(pic):school"
+            },
             "size": 32,
             "elevation": 0,
-            "footprint": true,
-            "pillar": true,
-            "plate": true,
+            "elevationDecoration": {
+              "style": "both"
+            },
+            "plate": {
+              "shape": "circle",
+              "expand": 4
+            },
+            "ring": {
+              "style": "solid",
+              "gap": 7,
+              "width": 1.5
+            },
             "compensateScale": true
           },
           "action": {
@@ -1353,12 +1493,24 @@
             "y": 170
           },
           "appearance": {
-            "symbol": "school",
+            "art": {
+              "kind": "picture",
+              "picId": "base:map-node(pic):school"
+            },
             "size": 32,
             "elevation": 38,
-            "footprint": true,
-            "pillar": true,
-            "plate": true,
+            "elevationDecoration": {
+              "style": "both"
+            },
+            "plate": {
+              "shape": "circle",
+              "expand": 4
+            },
+            "ring": {
+              "style": "solid",
+              "gap": 7,
+              "width": 1.5
+            },
             "compensateScale": true
           },
           "action": {
@@ -1373,12 +1525,24 @@
             "y": 230
           },
           "appearance": {
-            "symbol": "school",
+            "art": {
+              "kind": "picture",
+              "picId": "base:map-node(pic):school"
+            },
             "size": 32,
             "elevation": 0,
-            "footprint": true,
-            "pillar": true,
-            "plate": true,
+            "elevationDecoration": {
+              "style": "both"
+            },
+            "plate": {
+              "shape": "circle",
+              "expand": 4
+            },
+            "ring": {
+              "style": "solid",
+              "gap": 7,
+              "width": 1.5
+            },
             "compensateScale": true
           },
           "action": {
@@ -1393,12 +1557,24 @@
             "y": 405
           },
           "appearance": {
-            "symbol": "school",
+            "art": {
+              "kind": "picture",
+              "picId": "base:map-node(pic):school"
+            },
             "size": 32,
             "elevation": -38,
-            "footprint": true,
-            "pillar": true,
-            "plate": true,
+            "elevationDecoration": {
+              "style": "both"
+            },
+            "plate": {
+              "shape": "circle",
+              "expand": 4
+            },
+            "ring": {
+              "style": "solid",
+              "gap": 7,
+              "width": 1.5
+            },
             "compensateScale": true
           },
           "action": {
@@ -1413,12 +1589,24 @@
             "y": 385
           },
           "appearance": {
-            "symbol": "school",
+            "art": {
+              "kind": "picture",
+              "picId": "base:map-node(pic):school"
+            },
             "size": 32,
             "elevation": 38,
-            "footprint": true,
-            "pillar": true,
-            "plate": true,
+            "elevationDecoration": {
+              "style": "both"
+            },
+            "plate": {
+              "shape": "circle",
+              "expand": 4
+            },
+            "ring": {
+              "style": "solid",
+              "gap": 7,
+              "width": 1.5
+            },
             "compensateScale": true
           },
           "action": {
@@ -1433,12 +1621,24 @@
             "y": 145
           },
           "appearance": {
-            "symbol": "star",
+            "art": {
+              "kind": "shape",
+              "shape": "star"
+            },
             "size": 32,
             "elevation": 0,
-            "footprint": true,
-            "pillar": true,
-            "plate": true,
+            "elevationDecoration": {
+              "style": "both"
+            },
+            "plate": {
+              "shape": "circle",
+              "expand": 4
+            },
+            "ring": {
+              "style": "solid",
+              "gap": 7,
+              "width": 1.5
+            },
             "compensateScale": true
           },
           "action": {
@@ -1453,12 +1653,24 @@
             "y": 215
           },
           "appearance": {
-            "symbol": "star",
+            "art": {
+              "kind": "shape",
+              "shape": "star"
+            },
             "size": 32,
             "elevation": 38,
-            "footprint": true,
-            "pillar": true,
-            "plate": true,
+            "elevationDecoration": {
+              "style": "both"
+            },
+            "plate": {
+              "shape": "circle",
+              "expand": 4
+            },
+            "ring": {
+              "style": "solid",
+              "gap": 7,
+              "width": 1.5
+            },
             "compensateScale": true,
             "constellation": {
               "enabled": true,
@@ -1494,12 +1706,24 @@
             "y": 345
           },
           "appearance": {
-            "symbol": "star",
+            "art": {
+              "kind": "shape",
+              "shape": "star"
+            },
             "size": 32,
             "elevation": 0,
-            "footprint": true,
-            "pillar": true,
-            "plate": true,
+            "elevationDecoration": {
+              "style": "both"
+            },
+            "plate": {
+              "shape": "circle",
+              "expand": 4
+            },
+            "ring": {
+              "style": "solid",
+              "gap": 7,
+              "width": 1.5
+            },
             "compensateScale": true
           },
           "action": {
@@ -1514,12 +1738,24 @@
             "y": 310
           },
           "appearance": {
-            "symbol": "star",
+            "art": {
+              "kind": "shape",
+              "shape": "star"
+            },
             "size": 32,
             "elevation": -38,
-            "footprint": true,
-            "pillar": true,
-            "plate": true,
+            "elevationDecoration": {
+              "style": "both"
+            },
+            "plate": {
+              "shape": "circle",
+              "expand": 4
+            },
+            "ring": {
+              "style": "solid",
+              "gap": 7,
+              "width": 1.5
+            },
             "compensateScale": true
           },
           "action": {

@@ -10,10 +10,10 @@ import {literal,contrast} from '../../../src/engine/theme-next/color';
 import {checked} from '../../../src/engine/theme-next/types';
 
 const point={x:100,y:100};
-const ctx={escapeHtml:(s:string)=>s} as unknown as UIContext;
+const ctx={escapeHtml:(s:string)=>s,game:{pics:{urlOf:()=>undefined,defOf:()=>undefined}}} as unknown as UIContext;
 const makeNode=(id:string,state:SelectorGraphNodeView['state'],kind:SelectorGraphNodeView['kind']='init'):SelectorGraphNodeView=>({
   nodeId:`${kind}:${id}`,entityId:id,kind,index:0,title:id,state,stateLabel:state,kindLabel:kind,
-  position:point,planePosition:point,elevation:1,iconPath:'M0 0 L1 2',
+  position:point,planePosition:point,elevation:1,
   fog:state==='fog',ariaLabel:id,graphTargets:[]});
 const scheme=(hex:string)=>resolveScheme({local:{id:hex,revision:'test',palette:[],roles:{primary:{kind:'literal',hex}},surfaces:[],omitCanvasBase:false}});
 const surface=(hex:string,id:string)=>{
@@ -40,15 +40,15 @@ it('writes only the real SVG node painter keys across two Init nodes and an enha
     expect(plans[0].vars['--ac-next-graph-check']).toBeDefined();expect(plans[2].vars['--ac-next-graph-check']).toBeUndefined();
     const ordinary=compilePlan(surface('#a94460','other'));
     expect(Object.keys(ordinary.vars).some(k=>selectorPaintFields.includes(k))).toBe(false);
-    const visual=a.querySelector('.selector-node-body');const transform=a.getAttribute('transform');
+    const visual=a.querySelector('[data-selector-feedback]');const transform=a.getAttribute('transform');
     const all=new Map([[a,plans[0]],[b,plans[1]],[c,plans[2]]]);
     for(const [host,plan] of all)applyPlan(host,plan,all);
     expect(a.hasAttribute('data-next-selector-node')).toBe(true);
-    expect(a.querySelector('.selector-node-body')).toBe(visual);
+    expect(a.querySelector('[data-selector-feedback]')).toBe(visual);
     for(const host of all.keys())clearPlan(host);
     expect(a.hasAttribute('data-next-selector-node')).toBe(false);
     expect(a.getAttribute('transform')).toBe(transform);
-    expect(a.getAttribute('role')).toBe('button');expect(a.querySelector('.selector-node-body')).toBe(visual);
+    expect(a.getAttribute('role')).toBe('button');expect(a.querySelector('[data-selector-feedback]')).toBe(visual);
   }finally{svg.remove();}
 });
 it('label follows actual backing and optional protection is removed; invalid templates fail before any SVG writes',()=>{
@@ -67,7 +67,7 @@ it('label follows actual backing and optional protection is removed; invalid tem
     expect(checked(contrast(paint.label!,literal('#ffffff')))).toBeGreaterThanOrEqual(s.scheme.recipe.textMin);
     applyPlan(node,second);
     expect(node.style.getPropertyValue('--ac-next-graph-label-plate')).toBe('');
-    const identity=node.getAttribute('transform');node.querySelector('.selector-node-body')!.remove();
+    const identity=node.getAttribute('transform');node.querySelector('[data-selector-feedback]')!.remove();
     expect(()=>compileSelectorNodePlan(known,node)).toThrow(/绘制目标/);
     expect(node.getAttribute('transform')).toBe(identity);expect(node.hasAttribute('data-next-selector-node')).toBe(true);
     clearPlan(node);
@@ -76,6 +76,6 @@ it('label follows actual backing and optional protection is removed; invalid tem
 
 it('paints a valid atlas node when its author disables the optional icon plate',()=>{
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');document.body.append(svg);
- try{const node=attach(svg,{...makeNode('paperless','owned'),appearance:{plate:false}});
- expect(node.querySelector('.selector-node-icon-plate')).toBeNull();expect(()=>compileSelectorNodePlan(surface('#336699','paperless'),node)).not.toThrow();}finally{svg.remove();}
+ try{const node=attach(svg,{...makeNode('paperless','owned'),appearance:{}});
+ expect(node.querySelector('[data-map-author-plate]')).toBeNull();expect(()=>compileSelectorNodePlan(surface('#336699','paperless'),node)).not.toThrow();}finally{svg.remove();}
 });

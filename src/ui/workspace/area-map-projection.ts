@@ -1,3 +1,4 @@
+import {migrateMapNodeArt} from '../../data-services/contracts/map-node-art-migration';
 import {mapBody} from '../components/map/area-map-geometry';
 import { constellationIssue,type AreaMapDef,type AreaMapNodeAction } from '../../data-services/contracts/area-map';
 import type { PicDef } from '../../data-services/contracts/pic';
@@ -54,6 +55,7 @@ export function authorMapLookup(ctrl:EntitySources, row:EntityRow, declaration?:
 }
 
 export async function projectAuthorMap(map:AreaMapDef, lookup:Lookup) {
+  map=migrateMapNodeArt(map);
   const refs = new Map<string,Promise<Reference|undefined>>();
   function read(table:Table,id:string) {
     const key = table+':'+id;
@@ -69,7 +71,7 @@ export async function projectAuthorMap(map:AreaMapDef, lookup:Lookup) {
     const target = action.kind==='openMap' ? {table:'areaMaps' as const,id:action.mapId}
       : action.kind==='attemptAreaTravel' ? {table:'areas' as const,id:action.areaId} : action.kind==='selectInit' ? {table:'inits' as const,id:action.initId}
       : action.kind==='selectEnhancement' ? {table:'enhancements' as const,id:action.enhancementId} : undefined;
-    const icon = node.appearance?.iconPicId;
+    const icon=node.appearance?.art?.kind==='picture'?node.appearance.art.picId:undefined;
     const [ref,pic] = await Promise.all([target && read(target.table,target.id),icon ? read('pics',icon) : undefined]);
     const issues:string[] = [];
     let constellation:CanvasNode['constellation'];
@@ -95,7 +97,7 @@ export async function projectAuthorMap(map:AreaMapDef, lookup:Lookup) {
   const index = new Map(relations.filter(row=>!row.duplicate).map(row=>[row.node.id,row]));
   for (const {node,name,drawable,constellation} of relations) if (drawable) {
     nodes.push({id:node.id,name,constellation,description:node.description,position:node.position,ready:true,
-      appearance:{...node.appearance,kind:node.appearance?.kind??'point'}});
+      appearance:{...node.appearance}});
   }
   const issues = relations.flatMap(row=>row.issues.map(message=>row.node.id+' · '+message));
   const background=map.background;

@@ -1,3 +1,4 @@
+import {migrateMapNodeArt} from '../../../src/data-services/contracts/map-node-art-migration';
 import { expect, test } from 'vitest';
 import {validateAreaMapShapes} from '../../../src/data-services/registry/area-map-validation';
 import JSZip from 'jszip';
@@ -13,7 +14,7 @@ test('real fragmented ZIP retains AreaMap content and finalizes circular navigat
   zip.file('data/a.json', JSON.stringify({ name: 'Demo', version: '1.0.0', areaMaps: [a] }));
   zip.file('data/b.json', JSON.stringify({ areaMaps: [b], maps: [] }));
   const parsed = await parsePackFromZipBuffer(await zip.generateAsync({ type: 'uint8array' }));
-  expect(parsed.datapack.areaMaps).toEqual([a, b]);
+  expect(parsed.datapack.areaMaps).toEqual([a,b].map(migrateMapNodeArt));
   expect(parsed.datapack.maps).toEqual([]);
   const registry = new Registry();
   registry.load(parsed.datapack);

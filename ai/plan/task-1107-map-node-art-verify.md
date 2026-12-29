@@ -1,6 +1,6 @@
 # Task 1107 · 验收节点外观迁移与三端一致性
 
-状态：待处理
+状态：待验收
 
 [[ai/initiatives/map-node-art/README|节点造型与高程裁定]]
 
@@ -26,4 +26,4 @@
 
 ## 施工记录
 
-待施工。
+定向回归 9 文件 76 项通过；追加发行、迁移/地图 3 文件 21 项通过。Schema、Base 内置与分发检查通过。真实 Chrome 场景 1085-neo-map-art 和 1082-map-art-motion-after-cycles 均通过，包括透明 PNG、缺图恢复、坏字节恢复、跨图反复演出/撤权。具体路径见专题 acceptance.md。

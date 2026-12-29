@@ -24,7 +24,7 @@ export function atlasLayout(map:AreaMapDef|undefined,visible:readonly AtlasEntit
     extra.forEach(({entityId},i)=>{
       let id='derived:'+kind+':'+entityId;while(used.has(id))id='derived:'+id;used.add(id);
       const x=(kind==='init'?125:600)+(i%4)*70,y=555+Math.floor(i/4)*80;
-      nodes.push({id,position:{x,y},appearance:{size:32,plate:true,compensateScale:true},
+      nodes.push({id,position:{x,y},appearance:{size:32,art:{kind:'shape',shape:'circle'},compensateScale:true},
         action:kind==='init'?{kind:'selectInit',initId:entityId}:{kind:'selectEnhancement',enhancementId:entityId}});
       if(previous)edges.push({fromNodeId:previous,toNodeId:id,ground:true});previous=id;
     });

@@ -1,3 +1,4 @@
+import {migrateMapNodeArt,nodeArtPicturePath} from '../contracts/map-node-art-migration';
 import { authoredThemeFields } from '../registry/theme-references';
 import { createAuthoringProjectIndex } from '../authoring/authoring-project-index';
 import { ordinaryClickButtonTextIssues, projectStoryDefinition } from '../authoring/story-definition-projection';
@@ -192,7 +193,7 @@ function inputDrift(record: StoredPack, project: ProjectRead): string | undefine
     if (rows.length !== values.length) return table + ' 的声明数量与实际装载行不符。';
     for (const [ordinal, row] of rows.entries()) {
       const installed = values[ordinal];
-      if (row.ordinal !== ordinal || row.key !== declarationKey(table, installed) || mismatched(row.value, installed)) {
+      if (row.ordinal !== ordinal || row.key !== declarationKey(table, installed) || mismatched(table==='areaMaps'?migrateMapNodeArt(row.value):row.value, table==='areaMaps'?migrateMapNodeArt(installed):installed)) {
         return `${row.source.path}#${row.source.documentPointer} 的声明与实际装载行不符：${table}[${ordinal}]`;
       }
     }
@@ -235,7 +236,8 @@ export function buildContent(inputs: readonly ContentInput[], purpose: Purpose, 
   const filesByMod = new Map(inputs.map(({ record }) => [record.manifest.modName, new Set(record.images.map(image => image.path))]));
   const missing = index?.referenceDiagnostics().filter(({ reference: ref }) =>
     ref.confidence === 'declared' && ref.scope !== 'candidate' && ref.targetKinds?.length
-    && (ref.status === 'missing' || ref.status === 'ambiguous')) ?? [];
+    && (ref.status === 'missing' || ref.status === 'ambiguous')
+    && !(ref.status==='missing'&&nodeArtPicturePath(ref.source.table,ref.source.path))) ?? [];
   for (const [i, { record, project }] of inputs.entries()) {
     const { label } = sources[i];
     const { icon, modName } = record.manifest;
@@ -255,6 +257,8 @@ export function buildContent(inputs: readonly ContentInput[], purpose: Purpose, 
     const mod = parsePicId(pic.id)?.mod ?? index!.coverage.projects.find(p => p.packageRef === row.packageRef)?.modName;
     const path = isZipPicSrc(pic.src)?zipPathOf(pic.src):pic.src;
     if (!mod || !filesByMod.get(mod)?.has(path)) {
+      const refs=index?.references(row).incoming??[];
+      if(refs.length&&refs.every(ref=>nodeArtPicturePath(ref.source.table,ref.source.path)))continue;
       const at = row.record.source;
       problems.unshift(`${owner.label} · ${at.path}#${at.documentPointer}/src 引用的图片未进入发行投影：${path}`);
     }

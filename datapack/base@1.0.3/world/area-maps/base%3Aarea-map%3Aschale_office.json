@@ -12,7 +12,10 @@
             "y": 0
           },
           "appearance": {
-            "symbol": "home",
+            "art": {
+              "kind": "picture",
+              "picId": "base:map-node(pic):home"
+            },
             "size": 40,
             "shadow": {
               "width": 46,
@@ -40,7 +43,10 @@
             "y": 0
           },
           "appearance": {
-            "symbol": "book",
+            "art": {
+              "kind": "picture",
+              "picId": "base:map-node(pic):book"
+            },
             "size": 40,
             "shadow": {
               "width": 46,
@@ -68,7 +74,10 @@
             "y": 0
           },
           "appearance": {
-            "symbol": "gate",
+            "art": {
+              "kind": "picture",
+              "picId": "base:map-node(pic):gate"
+            },
             "size": 40,
             "shadow": {
               "width": 46,
@@ -96,7 +105,10 @@
             "y": 180
           },
           "appearance": {
-            "symbol": "flag",
+            "art": {
+              "kind": "picture",
+              "picId": "base:map-node(pic):flag"
+            },
             "size": 40,
             "shadow": {
               "width": 46,

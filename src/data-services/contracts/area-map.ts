@@ -35,42 +35,42 @@ export interface AreaMapDef {
   edges: AreaMapEdgeDef[];
 }
 
-export const areaMapSymbols = ['circle','diamond','square','star','pin','home','school','book','shop','gate','flag','train'] as const;
-
+export const mapNodeShapes = ['circle','square','diamond','triangle','star'] as const;
+export type MapNodeShape = typeof mapNodeShapes[number];
+export type MapNodeArt = {kind:'picture'; /** @ref pics */ picId:string} | {kind:'shape'; shape:MapNodeShape; color?:string};
+export const elevationStyles = ['projection','support','both'] as const;
+export type ElevationDecoration = {
+  style:typeof elevationStyles[number];
+  projection?:{width?:number;height?:number;color?:string};
+  support?:{style?:'solid'|'dashed';width?:number;color?:string};
+};
+export interface MapNodeAppearance {
+  /** No art means a plain circle. */
+  art?:MapNodeArt;
+  /** Edge length of the main picture or shape in map coordinates. */
+  size?:number;
+  elevation?:number;
+  elevationDecoration?:ElevationDecoration;
+  constellation?:AtlasConstellation;
+  sourceBackdrop?:{enabled?:boolean;offset:{x:number;y:number};scale:number;renderLink?:boolean;motion?:AtlasStarMotion;depth?:AtlasStarDepth};
+  compensateScale?:boolean;
+  plate?:{shape:MapNodeShape;color?:string;expand?:number};
+  shadow?:{color?:string;width?:number;height?:number;offsetX?:number;offsetY?:number};
+  ring?:{style:'solid'|'dashed';width?:number;gap?:number;color?:string};
+}
+export function effectiveMapElevation(appearance?:MapNodeAppearance):number {
+  const value=appearance?.elevation;
+  return typeof value==='number'&&Number.isFinite(value)?value:0;
+}
 export interface AreaMapNodeDef {
   id: AreaMapNodeId;
   name?: string;
   description?: string;
-  /** 有限逻辑坐标；只控制布局。 */
-  position: { x: number; y: number };
-  appearance?: {
-    /** 外观不推导节点动作。 */
-    kind?: 'point' | 'landmark' | 'portal';
-    /** @ref pics */
-    iconPicId?: string;
-    /** 内置图形，图片优先。 */
-    symbol?: typeof areaMapSymbols[number];
-    /** 核心图边长，地图坐标单位。 */
-    size?: number;
-    /** 地面落点不动，正值将主体上移。 */
-    elevation?: number;
-    /** 当前入口旁的目标预览；与进入目标后回看来源的布置独立。 */
-    constellation?: AtlasConstellation;
-    sourceBackdrop?: { enabled?:boolean; offset: { x: number; y: number }; scale: number; renderLink?: boolean; motion?: AtlasStarMotion; depth?: AtlasStarDepth };
-    footprint?: boolean;
-    pillar?: boolean;
-    plate?: boolean;
-    compensateScale?: boolean;
-    /** 椭圆底影，颜色采用 #RGB(A) 或 #RRGGBB(AA)。 */
-    shadow?: { color?: string; width?: number; height?: number; offsetX?: number; offsetY?: number };
-    /** gap 为核心图外沿到线条内缘的间距。 */
-    ring?: { style?: 'solid' | 'dashed' | 'none'; width?: number; gap?: number; color?: string };
-  };
-  reveal?: WorldInformationDef;
-  /** Current condition for this node's declared action. */
-  actionCondition?: ConditionGroup;
-  /** 缺省为 inspect；每节点最多一个声明式动作。 */
-  action?: AreaMapNodeAction;
+  position: {x:number;y:number};
+  appearance?:MapNodeAppearance;
+  reveal?:WorldInformationDef;
+  actionCondition?:ConditionGroup;
+  action?:AreaMapNodeAction;
 }
 
 export type AtlasStarMotion = 'still' | 'twinkle' | 'breathe' | 'glint';

@@ -1,4 +1,5 @@
-import { areaOnly, areaMapActionKinds, areaMapSymbols, atlasStarMotions, atlasStarDepths, type AreaMapDef } from '../contracts/area-map';
+import {migrateMapNodeArt} from '../contracts/map-node-art-migration';
+import { areaOnly, areaMapActionKinds, mapNodeShapes, elevationStyles, atlasStarMotions, atlasStarDepths, type AreaMapDef } from '../contracts/area-map';
 import type { AreaDef } from '../contracts/world';
 import { parseEntityId } from '../../engine/core/entity-id';
 import { parsePicId } from '../contracts/pic';
@@ -13,17 +14,43 @@ function validateArt(art:Record<string,unknown>,path:string,fail:Fail):void {
     if(value!==undefined&&(typeof value!=='number'||!Number.isFinite(value)||value<min))fail(`${path}.${key} 数值非法`);
   };
   number(art.elevation,'elevation',-Infinity);
-  for(const key of ['footprint','pillar','plate','compensateScale']){
-    if(art[key]!==undefined && typeof art[key]!=='boolean')fail(path+'.'+key+' 必须是布尔值');
-  }
+  const color=(value:unknown,key:string)=>{if(value!==undefined&&(typeof value!=='string'||!/^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(value)))fail(path+'.'+key+' 必须是十六进制颜色');};
+  const shape=(value:unknown,key:string)=>{if(!mapNodeShapes.some(v=>v===value))fail(path+'.'+key+' 未知形状');};
+  if(['kind','symbol','iconPicId','footprint','pillar'].some(key=>key in art))fail(path+' 仍含旧外观字段');
+  if(art.compensateScale!==undefined&&typeof art.compensateScale!=='boolean')fail(path+'.compensateScale 必须是布尔值');
   number(art.size,'size',Number.MIN_VALUE);
+  if(art.art!==undefined){
+    const main=art.art;if(!record(main))fail(path+'.art 必须是对象');
+    if(main.kind==='picture'){
+      if(typeof main.picId!=='string'||!parsePicId(main.picId)||'shape' in main||'color' in main)fail(path+'.art 需要唯一合法 Pic ID');
+    }else if(main.kind==='shape'){
+      if('picId' in main)fail(path+'.art 不允许混填图片');
+      shape(main.shape,'art.shape');color(main.color,'art.color');
+    }else fail(path+'.art.kind 非法');
+  }
+  if(art.plate!==undefined){
+    const plate=art.plate;if(!record(plate))fail(path+'.plate 必须是对象');
+    shape(plate.shape,'plate.shape');color(plate.color,'plate.color');number(plate.expand,'plate.expand',0);
+  }
+  const height=art.elevationDecoration;
+  if(height!==undefined){
+    if(art.elevation===undefined||!record(height)||!elevationStyles.some(v=>v===height.style))fail(path+'.elevationDecoration 需要开启高程并选择风格');
+    if(height.projection!==undefined){
+      if(height.style==='support'||!record(height.projection))fail(path+'.elevationDecoration.projection 不适用');
+      number(height.projection.width,'projection.width',Number.MIN_VALUE);number(height.projection.height,'projection.height',Number.MIN_VALUE);color(height.projection.color,'projection.color');
+    }
+    if(height.support!==undefined){
+      if(height.style==='projection'||!record(height.support))fail(path+'.elevationDecoration.support 不适用');
+      if(height.support.style!==undefined&&!['solid','dashed'].includes(String(height.support.style)))fail(path+'.support.style 非法');
+      number(height.support.width,'support.width',Number.MIN_VALUE);color(height.support.color,'support.color');
+    }
+  }
   for(const key of ['constellation','sourceBackdrop']){
     const part=art[key];if(part===undefined)continue;
     if(!record(part))fail(path+'.'+key+' 必须是对象');
     if(part.motion!==undefined&&!atlasStarMotions.some(v=>v===part.motion))fail(path+'.'+key+'.motion 非法');
     if(part.depth!==undefined&&!atlasStarDepths.some(v=>v===part.depth))fail(path+'.'+key+'.depth 非法');
   }
-  if(art.symbol!==undefined&&!areaMapSymbols.some(id=>id===art.symbol))fail(path+'.symbol 未知图形');
   for(const key of ['shadow','ring']){
     const part=art[key];
     if(part===undefined)continue;
@@ -36,7 +63,7 @@ function validateArt(art:Record<string,unknown>,path:string,fail:Fail):void {
       number(part.offsetY,'shadow.offsetY',-Infinity);
     }else{
       number(part.gap,'ring.gap',0);
-      if(part.style!==undefined&&part.style!=='solid'&&part.style!=='dashed'&&part.style!=='none')fail(path+'.ring.style 非法');
+      if(part.style!=='solid'&&part.style!=='dashed')fail(path+'.ring.style 非法');
     }
   }
 }
@@ -55,7 +82,8 @@ export function validateAreaMapShapes(input: unknown, fail: Fail): void {
   const condition = (value: unknown, path: string): void => {
     if (value !== undefined && !isWorldCondition(value)) fail(`${path} 必须是有效条件`);
   };
-  for (const [index, value] of input.entries()) {
+  for (const [index, raw] of input.entries()) {
+    const value=migrateMapNodeArt(raw);
     const path = `areaMaps[${index}]`;
     if (!record(value)) fail(`${path} 必须是对象`);
     const atlas = value.type === 'atlas';
@@ -92,8 +120,6 @@ export function validateAreaMapShapes(input: unknown, fail: Fail): void {
       if (node.appearance !== undefined) {
         if (!record(node.appearance)) fail(`${at}.appearance 非法`);
         validateArt(node.appearance,`${at}.appearance`,fail);
-        if (node.appearance.kind !== undefined && !['point', 'landmark', 'portal'].includes(String(node.appearance.kind))) fail(`${at}.appearance.kind 非法`);
-        if (node.appearance.iconPicId !== undefined && (typeof node.appearance.iconPicId !== 'string' || !parsePicId(node.appearance.iconPicId))) fail(`${at}.appearance.iconPicId 必须是完整 Pic ID`);
       }
       if (node.action !== undefined) {
         if (!record(node.action)) fail(`${at}.action 非法`);
@@ -143,7 +169,6 @@ export function validateAreaMapReferences(
     if (action?.kind === 'attemptAreaTravel' && !areas.has(action.areaId)) fail(`${path}.action.areaId 引用不存在的区域`);
     if(action?.kind==='selectInit' && !inits.has(action.initId)) fail(path+'.action.initId 引用不存在的世界线 '+action.initId);
     if(action?.kind==='selectEnhancement' && enhancements.get(action.enhancementId)?.attachment?.kind!=='global') fail(path+'.action.enhancementId 必须引用全局强化 '+action.enhancementId);
-    if (node.appearance?.iconPicId && !pics.has(node.appearance.iconPicId)) fail(`${path}.appearance.iconPicId 引用不存在的图片`);
   }
 }
 

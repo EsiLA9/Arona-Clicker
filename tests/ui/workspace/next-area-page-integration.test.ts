@@ -307,17 +307,16 @@ describe('Next area page actual mounted controller',()=>{
     const {ui,query,click,clean}=setup(false,false,pack=>{
       const map=pack.areaMaps!.find(m=>m.id==='base:area-map:schale_office')!;
       if(old)for(const node of map.nodes)delete node.appearance;
-      else expect(map.nodes.find(n=>n.id==='schale_main')?.appearance?.symbol).toBe('home');
+      else expect(map.nodes.find(n=>n.id==='schale_main')?.appearance?.art).toEqual({kind:'picture',picId:'base:map-node(pic):home'});
     });
     try {
       click('[data-area-map-open="'+main+'"]');
       ui.areaMaps.refresh(true);ui.flushUIUpdates();
       for(const [id,symbol] of Object.entries({schale_main:'home',schale_library:'book',schale_rooftop:'flag'})){
         const node=query('[data-area-map-node="'+id+'"]');
-        expect(ui.panelState.areaMapSession!.view.nodes.find(n=>n.id===id)?.appearance.symbol).toBe(symbol);
-        expect(node.querySelector('path.area-map-node__point')).toBeTruthy();
-        expect(node.querySelector('ellipse.area-map-node__shadow')).toBeTruthy();
-        expect(node.querySelector('circle.area-map-node__point')).toBeNull();
+        expect(ui.panelState.areaMapSession!.view.nodes.find(n=>n.id===id)?.appearance.art).toEqual(old?undefined:{kind:'picture',picId:'base:map-node(pic):'+symbol});
+        expect(!!node.querySelector('ellipse.area-map-node__shadow')).toBe(!old);
+        expect(!!node.querySelector('circle.area-map-node__point')).toBe(old);
       }
     } finally {clean();}
   });
@@ -391,7 +390,7 @@ describe('Next area page actual mounted controller',()=>{
     const {loadAreaMapDemoPack}=await import('../../../src/ui/development/area-map-demo-pack');
     const {datapack}=await loadAreaMapDemoPack();
     const portal=datapack.areaMaps!.find(m=>m.id==='area-map-demo:area-map:a')!.nodes.find(n=>n.id==='portal')!;
-    portal.appearance={kind:'portal',symbol:'school',size:40,shadow:{width:52,height:14,offsetX:-3,offsetY:17,color:'#22334455'},ring:{style:'dashed',gap:6,width:2}};
+    portal.appearance={art:{kind:'picture',picId:'base:map-node(pic):school'},size:40,shadow:{width:52,height:14,offsetX:-3,offsetY:17,color:'#22334455'},ring:{style:'dashed',gap:6,width:2}};
     const game=new GameInstance();game.init([datapack]);
     game.inits.startNewGame('area-map-demo:init:demo');game.storyService.resetPlayback();
     const host=document.body.appendChild(document.createElement('main')),ui=new UIController(game,host);
@@ -404,8 +403,8 @@ describe('Next area page actual mounted controller',()=>{
       expect(first).toBe('area-map-demo:area-map:a');
       const art=root.querySelector('[data-area-map-node="portal"]')!;
       expect(art.querySelector('ellipse')?.getAttribute('cx')).toBe('-3');
-      expect(art.querySelector('.area-map-node__ring')?.getAttribute('r')).toBe('27');
-      expect(art.querySelector('path.area-map-node__point')).toBeTruthy();
+      expect(art.querySelector('.area-map-node__ring')?.getAttribute('width')).toBe('54');
+      expect(art.querySelector('[data-map-main-host]')).toBeTruthy();
       const choose=(id:string)=>root.querySelector('[data-area-map-node="'+id+'"]')!.dispatchEvent(new MouseEvent('click',{bubbles:true}));
       const click=(selector:string)=>root.querySelector<HTMLButtonElement>(selector)!.click();
       choose('note');

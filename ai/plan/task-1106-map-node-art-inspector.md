@@ -1,6 +1,6 @@
 # Task 1106 · 规整 NEO 主图、装饰和高程交互
 
-状态：待处理
+状态：待验收
 
 [[ai/initiatives/map-node-art/README|节点造型与高程裁定]]
 
@@ -26,4 +26,4 @@ src/ui/workspace/neo-area-map-inspector.ts 当前同时提供 kind、symbol、�
 
 ## 施工记录
 
-待施工。
+NEO 外观按主图、固定装饰、高程组织；Pic Navi、当前作者源、自动保存及历史只读沿用现有管线。显式零、正负坐标、关闭、取消选图、透明主图与焦点/SVG 身份通过实际 Chrome。

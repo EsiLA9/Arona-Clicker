@@ -1,3 +1,5 @@
+import {collectDefinitionReferences} from '../registry/runtime-content-reference-rules';
+import {nodeArtPicturePath} from '../contracts/map-node-art-migration';
 import {isZipPicSrc, zipPathOf} from '../contracts/pic';
 import { assertAuthorJsonRewrite } from '../authoring/json-source';
 import { declarationOrder } from './declarations';
@@ -129,6 +131,10 @@ export async function generateAuthorFiles(pack: StoredPack, readLocal?:ReadGener
   const imagePaths = new Set(pack.images.map(image=>image.path));
   for (const pic of pack.datapack.pics ?? []) {
     if (isZipPicSrc(pic.src) && !imagePaths.has(zipPathOf(pic.src))) {
+      const refs=Object.entries(pack.datapack).flatMap(([table,rows])=>(Array.isArray(rows)?rows:[rows]).flatMap(row=>
+        collectDefinitionReferences({definitionKind:table,fullId:row?.id??null},row,[])
+          .filter(ref=>ref.value===pic.id).map(ref=>({table,path:ref.path}))));
+      if(refs.length&&refs.every(ref=>nodeArtPicturePath(ref.table,ref.path)))continue;
       throw new Error(`Missing Pic asset: ${pic.id} -> ${zipPathOf(pic.src)}`);
     }
   }

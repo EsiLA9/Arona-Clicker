@@ -10,7 +10,7 @@ import type { EntityWorkbenchActions,EntitySources } from '../../../src/ui/works
 import type { AuthorContentMode } from '../../../src/data-services/authoring/author-content-sources';
 
 const map:AreaMapDef={id:'m',name:'Map',nodes:[
-  {id:'a',position:{x:0,y:0},action:{kind:'attemptAreaTravel',areaId:'area',travelMode:'mapDirect'},appearance:{iconPicId:'pic'}},
+  {id:'a',position:{x:0,y:0},action:{kind:'attemptAreaTravel',areaId:'area',travelMode:'mapDirect'},appearance:{art:{kind:'picture',picId:'pic'}}},
   {id:'b',position:{x:250,y:0},action:{kind:'openMap',mapId:'unknown'}},
   {id:'c',position:{x:NaN,y:10}},
 ],edges:[{fromNodeId:'a',toNodeId:'b'},{fromNodeId:'b',toNodeId:'absent'}]};
@@ -205,7 +205,7 @@ it('only moves an offscreen point and keeps the current zoom',async()=>{
 
 it('anchors one-level previews to the body and removes them without moving ground or replacing controls',async()=>{
   const {view,pics}=await projectAuthorMap({...map,background:{grid:'diamond'},nodes:[
-    {id:'a',position:{x:100,y:118},appearance:{elevation:38,footprint:true,pillar:true}},
+    {id:'a',position:{x:100,y:118},appearance:{elevation:38,elevationDecoration:{style:'both'}}},
     {id:'b',position:{x:500,y:118}},
   ],edges:[{fromNodeId:'a',toNodeId:'b',ground:true}]},async()=>undefined);
   const preview={graphId:'target',targetId:'a',offset:{x:60,y:20},scale:.5,renderLink:true,

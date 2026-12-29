@@ -13,7 +13,7 @@ import type { AuthorFileView } from './author-view-contracts';
 import { renderAuthorSemanticReference } from './author-semantic-reference';
 import { createEditorWorkspaceColumn } from './editor-workspace-frame';
 import type { projectAuthorMap } from './area-map-projection';
-import {areaMapTypes,areaMapActionKinds,areaMapSymbols,atlasStarMotions,atlasStarDepths} from '../../data-services/contracts/area-map';
+import {areaMapTypes,areaMapActionKinds,mapNodeShapes,atlasStarMotions,atlasStarDepths} from '../../data-services/contracts/area-map';
 import type {AreaMapNodeDef} from '../../data-services/contracts/area-map';
 import {openMapNodeIdentity} from './neo-map-node-identity';
 import {neoInsertionPoint} from '../story-editor/neo-collection';
@@ -51,7 +51,7 @@ function fields(ctx:UIContext,file:AuthorFileView|undefined,writable=false,p?:Pr
       :known&&(!file?.declaration||file.declaration.mode==='current')?
         neoAction(ctx,name??known.label,'data-map-reference-open="'+ctx.escapeHtml(JSON.stringify([table,id]))+'" title="'+ctx.escapeHtml(id)+'"')
       :known?renderReferenceLabel(ctx,id,name??known.label):renderAuthorSemanticReference(ctx,file,[table],id,name??true);
-    const tools=writable&&['target','iconPicId','backgroundPicId'].includes(key)?neoAction(ctx,'选择','data-map-reference='+prefix+key):'';
+    const tools=writable&&['target','artPicId','backgroundPicId'].includes(key)?neoAction(ctx,'选择','data-map-reference='+prefix+key):'';
     return neoLine(ctx,key,label,tools?'edit':'reference',body+tools,undefined,true);
   };  return {value,select,condition,reference};
 }
@@ -111,14 +111,25 @@ function nodeDetails(ctx:UIContext,p:Projection,row:Relation,page:Page,file?:Aut
     const information=revealFields(ctx,file,node.reveal,writable);
     return contentTabs+'<div class="neo-fields">'+({overview,interaction,information}[contentPage])+warning(ctx,row.issues)+'</div>';
   }
-  if(page==='appearance')return '<div class="neo-fields">'+reference('iconPicId','图片','pics',a?.iconPicId)+
-    select('kind','外观类型',a?.kind,optional(['point','landmark','portal']))+select('symbol','内置图形',a?.symbol,optional(areaMapSymbols))+
-    value('size','大小',a?.size)+value('elevation','高程',a?.elevation)+
-    (['footprint','pillar','plate','compensateScale'] as const).map((key,i)=>select(key,['脚印','柱线','底板','缩放补偿'][i],a?.[key], [{id:'',label:'沿用默认'},...truth])).join('')+
-    '</div>'+add('shadow','阴影',!!a?.shadow)+(a?.shadow?'<h3>阴影</h3><div class="neo-fields">'+value('shadowColor','颜色',a.shadow.color)+value('shadowWidth','宽度',a.shadow.width)+value('shadowHeight','高度',a.shadow.height)+value('shadowX','偏移 X',a.shadow.offsetX)+value('shadowY','偏移 Y',a.shadow.offsetY)+'</div>':'')+
-    add('ring','外圈',!!a?.ring)+(a?.ring?'<h3>外圈</h3><div class="neo-fields">'+select('ringStyle','类型',a.ring.style,optional(['solid','dashed','none']))+value('ringWidth','线宽',a.ring.width)+value('ringGap','间隔',a.ring.gap)+value('ringColor','颜色',a.ring.color)+'</div>':'')+
+  if(page==='appearance'){
+    const art=a?.art,plate=a?.plate,ring=a?.ring,d=a?.elevationDecoration,projection=d?.projection,support=d?.support;
+    const shapes=choices({circle:'圆形',square:'方形',diamond:'菱形',triangle:'三角形',star:'星形'});
+    return '<h3>主图</h3><div class="neo-fields">'+select('artKind','来源',art?.kind??'shape',choices({shape:'基础形状',picture:'注册图片'}))+
+      (art?.kind==='picture'?reference('artPicId','图片','pics',art.picId):select('artShape','形状',art?.shape??'circle',shapes)+value('artColor','颜色',art?.color))+
+      value('size','边长',a?.size)+select('compensateScale','缩放补偿',a?.compensateScale??false,truth)+'</div>'+
+      '<h3>固定装饰</h3><div class="neo-fields">'+neoLine(ctx,'plateMode','底板',writable?'edit':'locked',writable?add('plate','底板',!!plate):ctx.escapeHtml(plate?'启用':'无'))+
+      (plate?select('plateShape','底板形状',plate.shape,shapes)+value('plateColor','底板颜色',plate.color)+value('plateExpand','扩展距离',plate.expand):'')+
+      neoLine(ctx,'ringMode','外圈',writable?'edit':'locked',writable?add('ring','外圈',!!ring):ctx.escapeHtml(ring?'启用':'无'))+
+      (ring?select('ringStyle','线型',ring.style,choices({solid:'实线',dashed:'虚线'}))+value('ringWidth','线宽',ring.width)+value('ringGap','间隔',ring.gap)+value('ringColor','颜色',ring.color):'')+
+      neoLine(ctx,'shadowMode','主体阴影',writable?'edit':'locked',writable?add('shadow','阴影',!!a?.shadow):ctx.escapeHtml(a?.shadow?'启用':'无'))+
+      (a?.shadow?value('shadowColor','颜色',a.shadow.color)+value('shadowWidth','宽度',a.shadow.width)+value('shadowHeight','高度',a.shadow.height)+value('shadowX','偏移 X',a.shadow.offsetX)+value('shadowY','偏移 Y',a.shadow.offsetY):'')+'</div>'+
+      '<h3>高程</h3><div class="neo-fields">'+select('elevationMode','启用高程',a?.elevation!==undefined,truth)+
+      (a?.elevation!==undefined?value('elevation','高度',a.elevation)+select('elevationStyle','高程装饰',d?.style??'',choices({'':'无',projection:'仅投影',support:'仅支撑线',both:'投影与支撑线'}))+
+        (d&&d.style!=='support'?value('projectionWidth','投影宽度',projection?.width)+value('projectionHeight','投影高度',projection?.height)+value('projectionColor','投影颜色',projection?.color):'')+
+        (d&&d.style!=='projection'?select('supportStyle','支撑线型',support?.style??'solid',choices({solid:'实线',dashed:'虚线'}))+value('supportWidth','支撑线宽',support?.width)+value('supportColor','支撑线色',support?.color):''):'')+'</div>'+
     (p.map.type==='atlas'?add('constellation','入口星座',!!c):'')+(c?offset('constellation','入口星座',c)+'<div class="neo-fields">'+reference('targetMap','目标图','areaMaps',c.target?.graphId)+value('targetNodeId','目标落点',c.target?.nodeId)+(writable?neoAction(ctx,'选择星图落点','data-map-landing'):'')+'</div>':'')+
     (p.map.type==='atlas'?add('sourceBackdrop','回望来源图',!!b):'')+(b?offset('sourceBackdrop','进图后回望',b):'');
+  }
   return '<section class="neo-relations"><h3>声明连线</h3>'+
     (row.related.map(id=>{const other=p.index.get(id);return other?relationCard(ctx,other,'type="button" data-map-node-target="'+ctx.escapeHtml(id)+'"'): '<p class="story-editor-empty">'+ctx.escapeHtml(id)+'（端点不可用）</p>'}).join('')||'<p class="story-editor-empty">暂无连线</p>')+
     (target?'<h3>行为目标</h3><div class="neo-fields">'+reference('target','目标',target.table,target.id,target.label)+'</div>':'')+
@@ -180,7 +191,7 @@ export function mapInspectorColumn(ctx:UIContext,bindingKey:string,revision:stri
                 const hint=incoming.closest('label')?.querySelector('[role=alert]');
                 if(hint)hint.textContent='请输入有限的数字。';
               }
-            }else if(incoming&&!draft&&!['x','y'].includes(active.dataset.mapField))incoming.value=active.value;
+            }else if(incoming&&!draft&&!['x','y','elevation'].includes(active.dataset.mapField))incoming.value=active.value;
           }
           // The outer renderer leaves this owned subtree alone. Our field-level diff preserves focus/caret.
           delete next.dataset.editorOwnedContent;
@@ -254,7 +265,7 @@ export function mapInspectorColumn(ctx:UIContext,bindingKey:string,revision:stri
         }
         if(!selected||selected.duplicate)return;
         const n=owner.map.nodes.find(n=>n.id===selected!.node.id);if(!n)return;
-        const num=(required=false)=>{if(!text.trim()){if(required)throw Error('请填写完整坐标。');return undefined;}const v=Number(text);if(!Number.isFinite(v))throw Error('请填写有限数值。');return v;};
+        const num=(required=false)=>{if(!text.trim()){if(required)throw Error('请填写完整数值。');return undefined;}const v=coordinateInput(text);if(v===undefined)throw Error('请填写有限数值。');return v;};
         const optional=()=>text||undefined;
         const bool=()=>text===''?undefined:text==='true';
         const a=structuredClone(n.appearance??{});
@@ -282,14 +293,35 @@ export function mapInspectorColumn(ctx:UIContext,bindingKey:string,revision:stri
             return;
           }
         }else if(key==='travelMode'&&n.action?.kind==='attemptAreaTravel')patch={action:{...n.action,travelMode:text as 'route'|'mapDirect'}};
-        else if(['kind','symbol'].includes(key))patch={appearance:{...a,[key]:optional()}};
-        else if(['size','elevation'].includes(key))patch={appearance:{...a,[key]:num()}};
-        else if(['footprint','pillar','plate','compensateScale'].includes(key))patch={appearance:{...a,[key]:bool()}};
+        else if(key==='artKind'){
+          if(text==='picture'){
+            if(!ctrl)return;
+            if(trigger instanceof HTMLSelectElement)trigger.value=a.art?.kind??'shape';
+            pickMapReference(ctx,ctrl,scope,trigger,'pics',undefined,id=>owner.edit(n.id,{appearance:{...a,art:{kind:'picture',picId:id}}}),{required:true});return;
+          }
+          patch={appearance:{...a,art:{kind:'shape',shape:'circle'}}};
+        }else if(key==='artShape'||key==='artColor'){
+          const current=a.art?.kind==='shape'?a.art:{kind:'shape' as const,shape:'circle' as const};
+          patch={appearance:{...a,art:{...current,[key==='artShape'?'shape':'color']:optional()}}};
+        }else if(key==='elevationMode'){
+          patch={appearance:{...a,elevation:text==='true'?a.elevation??0:undefined,elevationDecoration:text==='true'?a.elevationDecoration:undefined}};
+        }else if(key==='elevationStyle'){
+          const d=a.elevationDecoration;
+          patch={appearance:{...a,elevationDecoration:text?{style:text as 'projection'|'support'|'both',projection:text!=='support'?d?.projection:undefined,support:text!=='projection'?d?.support:undefined}:undefined}};
+        }else if(key.startsWith('projection')||key.startsWith('support')){
+          const part=key.startsWith('projection')?'projection':'support',field=key.slice(part.length).toLowerCase(),d=a.elevationDecoration;
+          if(!d)return;
+          patch={appearance:{...a,elevationDecoration:{...d,[part]:{...d[part],[field]:field==='style'||field==='color'?optional():num()}}}};
+        }else if(key.startsWith('plate')){
+          const field=key.slice(5).toLowerCase();if(!a.plate)return;
+          patch={appearance:{...a,plate:{...a.plate,[field]:field==='expand'?num():optional()}}};
+        }else if(['size','elevation'].includes(key))patch={appearance:{...a,[key]:num(key==='elevation')}};
+        else if(key==='compensateScale')patch={appearance:{...a,compensateScale:bool()}};
         else if(key.startsWith('shadow')){
           const field=key.slice(6).replace(/^./,c=>c.toLowerCase());const prop=field==='x'?'offsetX':field==='y'?'offsetY':field;
           patch={appearance:{...a,shadow:{...a.shadow,[prop]:field==='color'?optional():num()}}};
         }else if(key.startsWith('ring')){
-          const name=key.slice(4).replace(/^./,c=>c.toLowerCase());patch={appearance:{...a,ring:{...a.ring,[name]:name==='style'||name==='color'?optional():num()}}};
+          const name=key.slice(4).replace(/^./,c=>c.toLowerCase());patch={appearance:{...a,ring:{style:a.ring?.style??'solid',...a.ring,[name]:name==='style'||name==='color'?optional():num()}}};
         }else if(key.startsWith('constellation')||key.startsWith('sourceBackdrop')){
           const prefix=key.startsWith('constellation')?'constellation':'sourceBackdrop';const field=key.slice(prefix.length);
           const old=a[prefix];if(!old)return;
@@ -300,16 +332,16 @@ export function mapInspectorColumn(ctx:UIContext,bindingKey:string,revision:stri
         }else return;
         owner.edit(n.id,patch);
       };
-      const coord=(v:EventTarget|null):v is HTMLInputElement=>v instanceof HTMLInputElement&&['x','y'].includes(v.dataset.mapField??'');
+      const coord=(v:EventTarget|null):v is HTMLInputElement=>v instanceof HTMLInputElement&&['x','y','elevation'].includes(v.dataset.mapField??'');
       const editCoordinate=(input:HTMLInputElement)=>{
         if(!editor?.writable()||!selected||selected.duplicate)return;
-        const axis=input.dataset.mapField as 'x'|'y';
+        const axis=input.dataset.mapField as 'x'|'y'|'elevation';
         const v=coordinateInput(input.value), raw=input.value.trim();
         const invalid=v===undefined && !/^[+-]?(?:\d*\.|(?:\d+(?:\.\d+)?|\.\d+)[eE][+-]?)?$/.test(raw);
         const hint=input.closest('label')?.querySelector('[role=alert]');
         input.toggleAttribute('aria-invalid',invalid);if(invalid)input.setAttribute('aria-invalid','true');
         if(hint)hint.textContent=invalid?'请输入有限的数字。':'';
-        const current=editor.map.nodes.find(n=>n.id===selected!.node.id)?.position?.[axis];
+        const n=editor.map.nodes.find(n=>n.id===selected!.node.id);const current=axis==='elevation'?n?.appearance?.elevation:n?.position?.[axis];
         const prior=typing.get(input);
         if(prior&&prior.accepted!==current){status('此坐标已在别处更改。离开输入框可查看新值。');return;}
         typing.set(input,{accepted:current});
@@ -323,9 +355,9 @@ export function mapInspectorColumn(ctx:UIContext,bindingKey:string,revision:stri
         const input=event.target;if(!coord(input)||!selected||!editor?.writable())return;
         typing.delete(input);input.removeAttribute('aria-invalid');
         const hint=input.closest('label')?.querySelector('[role=alert]');if(hint)hint.textContent='';
-        const axis=input.dataset.mapField as 'x'|'y';
+        const axis=input.dataset.mapField as 'x'|'y'|'elevation';
         const node=editor.map.nodes.find(n=>n.id===selected!.node.id);
-        if(node)input.value=String(node.position?.[axis]??'');
+        if(node)input.value=String((axis==='elevation'?node.appearance?.elevation:node.position?.[axis])??'');
       },{signal});
       root.addEventListener('change',event=>{
         const input=event.target;
@@ -367,9 +399,9 @@ export function mapInspectorColumn(ctx:UIContext,bindingKey:string,revision:stri
         if(owner?.writable()&&selected&&!selected.duplicate&&ctrl){
           const node=owner.map.nodes.find(n=>n.id===selected!.node.id);
           if(node&&button.dataset.mapDecoration){
-            const key=button.dataset.mapDecoration as 'shadow'|'ring'|'constellation'|'sourceBackdrop';
+            const key=button.dataset.mapDecoration as 'shadow'|'plate'|'ring'|'constellation'|'sourceBackdrop';
             const a=node.appearance??{};
-            const fallback={shadow:{},ring:{style:'solid'},constellation:{enabled:true,offset:{x:0,y:0},scale:.4},sourceBackdrop:{offset:{x:0,y:0},scale:.48}} as const;
+            const fallback={shadow:{},plate:{shape:'circle',expand:5},ring:{style:'solid'},constellation:{enabled:true,offset:{x:0,y:0},scale:.4},sourceBackdrop:{offset:{x:0,y:0},scale:.48}} as const;
             try{owner.edit(node.id,{appearance:{...a,[key]:a[key]?undefined:fallback[key]}});}catch(error){status(String(error));}
             return;
           }
@@ -391,8 +423,8 @@ export function mapInspectorColumn(ctx:UIContext,bindingKey:string,revision:stri
             editMapCondition(ctx,ctrl,scope,button,node.actionCondition,value=>{owner.edit(node.id,{actionCondition:value});return undefined;});return;
           }
           if(node&&button.dataset.mapClearCondition==='actionCondition'){owner.edit(node.id,{actionCondition:undefined});return;}
-          if(node&&button.dataset.mapReference==='iconPicId'){
-            pickMapReference(ctx,ctrl,scope,button,'pics',node.appearance?.iconPicId,id=>{owner.edit(node.id,{appearance:{...node.appearance,iconPicId:id||undefined}});return true;},{required:false});return;
+          if(node&&button.dataset.mapReference==='artPicId'){
+            pickMapReference(ctx,ctrl,scope,button,'pics',node.appearance?.art?.kind==='picture'?node.appearance.art.picId:undefined,id=>{owner.edit(node.id,{appearance:{...node.appearance,art:{kind:'picture',picId:id}}});return true;},{required:true});return;
           }
           if(node&&button.dataset.mapReference==='target'&&selected.target&&node.action){
             const {table,id}=selected.target,action=node.action;

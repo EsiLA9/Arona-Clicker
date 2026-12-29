@@ -1,4 +1,5 @@
-import {renderMapNodeArt,renderAreaMapCanvas,type MapCanvas} from '../map/area-map-workspace';
+import {renderMapNodeLayers,renderMapMainArt,mapNodeRadius,mapNodeFeedback} from '../map/map-node-art';
+import {renderAreaMapCanvas,type MapCanvas} from '../map/area-map-workspace';
 import {reconcileAreaMapCanvas} from '../../workspace/area-map-dom';
 import {constellationIssue,type AtlasStarMotion,type AtlasStarDepth,type AreaMapDef,type AreaMapNodeDef} from '../../../data-services/contracts/area-map';
 import {atlasDefinition,atlasEntity,atlasLayout} from './atlas-layout';
@@ -56,7 +57,6 @@ export interface SelectorGraphNodeView extends SelectorSelection {
   planePosition: { x: number; y: number };
   /** 仅用于空间呈现；正数抬高，负数下沉。 */
   elevation: number;
-  iconPath: string;
   /** 是否处于迷雾态：只显示问号与占位名称。 */
   fog: boolean;
   ariaLabel: string;
@@ -126,7 +126,7 @@ export function selectorConstellationScale(portal: SelectorGraphPortalDef): numb
   const scale=portal.constellationScale; return scale!==undefined&&Number.isFinite(scale)&&scale>0?scale:0.48;
 }
 
-const NODE_VISUAL_SCALE = 0.68;
+
 
 /** 屏幕内的节点尺寸独立于布局间距；放大画布或退场时最多为原尺寸的 1.5 倍。 */
 export function selectorNodeRenderScale(cameraScale: number): number {
@@ -139,32 +139,8 @@ const KIND_LABEL: Record<SelectorNodeKind, string> = {
   'global-enh': '全局强化',
 };
 
-/** 节点内的线性图符；只做视觉区分，不代表新的实体类型。 */
-const INIT_ICONS = [
-  'M -9 7 L 0 -8 L 9 7 Z M -12 7 H 12',
-  'M -9 8 V -6 M 9 8 V -6 M -9 -2 H 9 M -3 8 V -2',
-  'M -10 0 A 10 6 0 1 0 10 0 A 10 6 0 1 0 -10 0 M -6 5 H 6',
-  'M -12 3 H 12 M -12 -1 H 12 M -8 3 V -1 M 8 3 V -1 M -2 3 V -1 M 2 3 V -1',
-  'M -6 8 V -8 M 6 8 V -8 M -6 -8 H 6 M -9 8 H 9 M -2 -3 V 2',
-] as const;
-
-const ENH_ICONS = [
-  'M 0 -9 V -4 M 0 4 V 9 M -9 0 H -4 M 4 0 H 9 M -6.5 -6.5 L -3 -3 M 3 3 L 6.5 6.5 M 6.5 -6.5 L 3 -3 M -3 3 L -6.5 6.5',
-  'M 0 -9 L 8 -4.5 V 4.5 L 0 9 L -8 4.5 V -4.5 Z M -3 0 H 3',
-  'M -8 0 H -4 M 4 0 H 8 M 0 -8 V -4 M 0 4 V 8 M -5.5 -5.5 L -2.8 -2.8 M 2.8 2.8 L 5.5 5.5 M 5.5 -5.5 L 2.8 -2.8 M -2.8 2.8 L -5.5 5.5',
-  'M -6 8 V 2 L -2 -6 V -8 H 2 V -6 L 6 2 V 8 Z M -6 8 H 6',
-  'M -11 6 H -2 V 0 H 6 V -6 H 11 M -2 6 V 0 M 6 0 V -6',
-  'M 0 -9 L 8 -5 V 2 C 8 6 4 8 0 9 C -4 8 -8 6 -8 2 V -5 Z',
-] as const;
-
 /** 二维画布坐标。 */
 interface ScreenPoint { x: number; y: number }
-
-/** 无单独图片时的简笔图标。 */
-function iconFor(kind: SelectorNodeKind, index: number): string {
-  const icons = kind === 'init' ? INIT_ICONS : ENH_ICONS;
-  return icons[index % icons.length];
-}
 
 function nodeTitle(title: string, fog: boolean): string {
   return fog || title === '???' ? '未知节点' : title;
@@ -195,8 +171,8 @@ export function buildSelectorGraphView(ctx:UIContext,graphId='main',parent?:{gra
     const nodes:SelectorGraphNodeView[]=layout.nodes.map(n=>{
       const e=byId.get(atlasEntity(n)!.entityId)!, fog=e.state==='fog', title=nodeTitle(e.title,fog), back=n.appearance?.sourceBackdrop;
       return {nodeId:n.id,kind:e.kind,entityId:e.entityId,index:e.index,title,state:e.state,stateLabel:e.label,kindLabel:KIND_LABEL[e.kind],
-        position:mapBody(n),planePosition:n.position,elevation:n.appearance?.elevation??0,appearance:n.appearance,
-        iconPath:iconFor(e.kind,e.index),fog,ariaLabel:KIND_LABEL[e.kind]+' '+title+'，'+e.label,
+        position:fog?n.position:mapBody(n),planePosition:n.position,elevation:fog?0:n.appearance?.elevation??0,appearance:fog?undefined:n.appearance,
+        fog,ariaLabel:KIND_LABEL[e.kind]+' '+title+'，'+e.label,
         graphPortal:back && back.enabled!==false && Number.isFinite(back.offset?.x)&&Number.isFinite(back.offset?.y)&&Number.isFinite(back.scale)&&back.scale>0?{otherGraphPosition:back.offset,renderLink:!!back.renderLink,renderOtherGraph:true,constellationScale:back.scale,motion:back.motion??'breathe',depth:back.depth??'far'}:undefined,
         graphTargets:filterGraphTargets(sources,e.entityId,maps).filter(t=>{if(t.graphId===map?.id)return false;const n=maps.get(t.graphId)?.nodes.find(n=>n.id===t.nodeId);const target=n&&atlasEntity(n);return !!target && byId.has(target.entityId)})};
     });
@@ -301,12 +277,9 @@ export function renderSelectorGraphNode(
   const selectAttribute = !interactive ? '' : node.kind === 'init'
     ? `data-init-select="${ctx.escapeHtml(node.entityId)}"`
     : `data-global-enh-select="${ctx.escapeHtml(node.entityId)}"`;
-  const appearance=node.appearance,ring=appearance?.ring,shadow=appearance?.shadow;
-  const icon = node.fog
-    ? ''
-    : appearance && (appearance.iconPicId||appearance.symbol) && ctx.game?.pics
-      ? '<g class="selector-node-icon">'+renderMapNodeArt({escapeHtml:ctx.escapeHtml,pics:ctx.game.pics},{...appearance,kind:appearance.kind??'point'},18)+'</g>'
-      : `<path class="selector-node-icon" d="${node.iconPath}"></path>`;
+  const appearance=node.appearance??{},r=mapNodeRadius(appearance);
+  const artwork=node.fog?'':renderMapNodeLayers({escapeHtml:ctx.escapeHtml,pics:ctx.game.pics},appearance);
+  const counter=appearance.compensateScale?selectorNodeRenderScale(cameraScale)/cameraScale:1;
   return `
     <g class="${presentation.className}${interactive ? '' : ` is-backdrop${backdropEntry ? ' is-entry' : ''}`}"
       ${interactive ? 'data-selector-node' : ''}
@@ -319,19 +292,16 @@ export function renderSelectorGraphNode(
       data-node-y="${node.position.y}"
       ${selectAttribute}
       ${interactive ? `role="button" tabindex="0" aria-pressed="${presentation.ariaPressed}" aria-label="${ctx.escapeHtml(presentation.ariaLabel)}"` : 'aria-hidden="true" pointer-events="none"'}
-      transform="translate(${node.position.x} ${node.position.y}) scale(${selectorNodeRenderScale(cameraScale)/cameraScale})">
-      <circle class="selector-node-hit" r="42"></circle>
-      ${shadow?`<ellipse class="map-actor-shadow" aria-hidden="true" pointer-events="none" cx="${shadow.offsetX??0}" cy="${shadow.offsetY??16}" rx="${(shadow.width??40)/2}" ry="${(shadow.height??10)/2}" fill="${ctx.escapeHtml(shadow.color??'#29456138')}"/>`:''}
-      <g class="selector-node-visual" transform="scale(${NODE_VISUAL_SCALE*(appearance?.size??32)/32})">
-        ${ring?.style==='none'?'':`<circle class="selector-node-ring" r="${27+(ring?.gap??9)}" style="${ring?.width!==undefined?'stroke-width:'+ring.width+';':''}${ring?.color?'stroke:'+ctx.escapeHtml(ring.color)+';':''}${ring?.style==='dashed'?'stroke-dasharray:5 5;':''}"></circle>`}
-        <circle class="selector-node-body" r="27"></circle>
-        ${appearance?.plate===false?'':'<circle class="selector-node-icon-plate" r="13" aria-hidden="true"></circle>'}
-        ${icon}
+      data-map-compensate="${!!appearance.compensateScale}" transform="translate(${node.position.x} ${node.position.y}) scale(${counter})">
+      <circle class="selector-node-hit" fill="transparent" r="${Math.max(28,r)}"></circle>
+      <g class="selector-node-visual">
+        ${artwork}
+        ${mapNodeFeedback(appearance,'data-selector-feedback')}
         <text class="selector-node-glyph" text-anchor="middle" dy="0.35em">${presentation.glyph}</text>
-        <circle class="selector-node-badge" cx="19" cy="-19" r="8"></circle>
-        <path class="selector-node-check" d="M -3.4 0 L -1 2.6 L 3.6 -2.6" transform="translate(19 -19)"></path>
+        <circle class="selector-node-badge" cx="${r}" cy="${-r}" r="8"></circle>
+        <path class="selector-node-check" d="M -3.4 0 L -1 2.6 L 3.6 -2.6" transform="translate(${r} ${-r})"></path>
       </g>
-      <text class="selector-node-label${node.elevation === 0 ? '' : ' is-elevated'}" text-anchor="middle" x="0" y="41"${labelLengthAttribute(presentation.label)}>${ctx.escapeHtml(presentation.label)}</text>
+      <text class="selector-node-label${node.elevation === 0 ? '' : ' is-elevated'}" text-anchor="middle" x="0" y="${Math.max(41,r+21)}"${labelLengthAttribute(presentation.label)}>${ctx.escapeHtml(presentation.label)}</text>
     </g>`;
 }
 
@@ -364,7 +334,7 @@ export function renderAtlasScene(ctx: UIContext, view: SelectorGraphView, select
       const n=byId.get(data.id)!;
       return renderSelectorGraphNode(ctx,n,selected,true,false,view.mapId??view.graphId,scale);
     }},view:{name:view.graphTitle,background:view.background,nodes:view.nodes.map(n=>({id:n.nodeId,name:n.title,
-      position:n.planePosition,appearance:{...n.appearance,kind:n.appearance?.kind??'point'},ready:true,constellation:n.preview})),
+      position:n.planePosition,appearance:{...n.appearance},ready:true,constellation:n.preview})),
       edges:view.edges.map(e=>({fromNodeId:e.from,toNodeId:e.to,ground:e.ground??false,tone:e.tone}))}};
   if(viewport){
     state.sessionId=viewport.dataset.areaMapSession??state.sessionId;
@@ -437,7 +407,7 @@ export function renderSelectorWorkbenchHead(ctx: UIContext, node: SelectorGraphN
     ? `<span class="selector-workbench-badge is-${node.state}">${ctx.escapeHtml(node.stateLabel)}</span>`
     : '<span class="selector-workbench-badge is-idle">未选择</span>';
   const icon = node && !node.fog
-    ? `<span class="selector-workbench-icon is-${node.state}" aria-hidden="true"><svg viewBox="-14 -14 28 28"><path d="${node.iconPath}"></path></svg></span>`
+    ? `<span class="selector-workbench-icon is-${node.state}" aria-hidden="true"><svg viewBox="-14 -14 28 28">${renderMapMainArt({escapeHtml:ctx.escapeHtml,pics:ctx.game.pics},node.appearance??{},24)}</svg></span>`
     : '';
   const title = node
     ? `<span class="selector-workbench-title">${ctx.escapeHtml(node.title)}</span>`

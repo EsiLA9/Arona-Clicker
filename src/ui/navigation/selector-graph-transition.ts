@@ -39,8 +39,8 @@ export function cameraPoint(point: Point, camera: GraphCamera): Point {
   return { x: point.x * camera.scale + camera.x, y: point.y * camera.scale + camera.y };
 }
 
-function nodeScale(camera: GraphCamera): number {
-  return selectorNodeRenderScale(camera.scale);
+function nodeScale(camera: GraphCamera,element?:SVGElement): number {
+  return element?.dataset.mapCompensate==='true'?selectorNodeRenderScale(camera.scale):camera.scale;
 }
 
 function nodeElement(world: SVGGElement, nodeId: string): SVGGElement | undefined {
@@ -276,7 +276,7 @@ export class SelectorGraphTransition {
       element,
       position: cameraPoint({ x: Number(element.dataset.nodeX), y: Number(element.dataset.nodeY) }, oldCamera),
       star: stars.get(element.dataset.nodeId!),
-      details: [...element.querySelectorAll<SVGElement>('.selector-node-label, .selector-node-icon, .selector-node-glyph, .selector-node-badge, .selector-node-check')].map(element => ({ element, opacity: opacityOf(element) })),
+      details: [...element.querySelectorAll<SVGElement>('.selector-node-label, [data-map-main-host], .selector-node-glyph, .selector-node-badge, .selector-node-check')].map(element => ({ element, opacity: opacityOf(element) })),
     }));
     viewport.dataset.selectorNavigationPhase = 'collapse';
     if (!await this.tween(timing.collapse, progress => {
@@ -292,7 +292,7 @@ export class SelectorGraphTransition {
         if (!node.star) { this.fade(node.element, 1 - progress); continue; }
         const end = cameraPoint(displayPoint(node.star.position), starCamera);
         const radiusRatio = (node.star.nodeId === starNodeId ? 2.6 / 27 : 1.6 / 27)*display.scale;
-        const scale = mix(nodeScale(oldCamera), radiusRatio * starCamera.scale, progress) / oldCamera.scale;
+        const scale = mix(nodeScale(oldCamera,node.element), radiusRatio * starCamera.scale, progress) / oldCamera.scale;
         this.attribute(node.element, 'transform', `translate(${(mix(node.position.x, end.x, progress) - oldCamera.x) / oldCamera.scale} ${(mix(node.position.y, end.y, progress) - oldCamera.y) / oldCamera.scale}) scale(${scale})`);
         this.fade(node.element, Math.min(1, (1 - progress) / 0.25));
         node.details.forEach(detail => this.fade(detail.element, detail.opacity * Math.max(0, 1 - progress / 0.6)));
@@ -320,7 +320,7 @@ export class SelectorGraphTransition {
     if (entering && !motion.drawLink) {
       preview = cloneSelectorVisual(target);
       preview.dataset.selectorNavigationTarget = 'true';
-      preview.setAttribute('transform', `translate(${to.x} ${to.y}) scale(${nodeScale(newCamera)})`);
+      preview.setAttribute('transform', `translate(${to.x} ${to.y}) scale(${nodeScale(newCamera,nodeElement(incoming,motion.to.nodeId))})`);
       overlay.append(preview);
       this.fade(preview, 0);
     }
@@ -379,7 +379,7 @@ export class SelectorGraphTransition {
         const departingScale = oldCamera.scale * spaceScale * departure;
         this.attribute(outgoing, 'transform', `translate(${((oldCamera.x - starPosition.x) * departure + starPosition.x) * spaceScale + spaceX} ${((oldCamera.y - starPosition.y) * departure + starPosition.y) * spaceScale + spaceY}) scale(${departingScale})`);
         const counterScale = selectorNodeRenderScale(departingScale) / departingScale;
-        outgoingNodes.forEach(node => this.attribute(node, 'transform', `translate(${node.dataset.nodeX} ${node.dataset.nodeY}) scale(${counterScale})`));
+        outgoingNodes.forEach(node => this.attribute(node, 'transform', `translate(${node.dataset.nodeX} ${node.dataset.nodeY}) scale(${node.dataset.mapCompensate==='true'?counterScale:1})`));
         // blur 使用旧图局部单位，抵消布局缩放，避免很大的滤镜区域和突兀的强模糊。
         this.style(outgoing, 'filter', `blur(${8 * progress ** 1.4 / departingScale}px)`);
         this.fade(outgoing, outgoingOpacity * (1 - Math.max(0, (progress - 0.25) / 0.75) ** 1.25));
@@ -400,9 +400,9 @@ export class SelectorGraphTransition {
         const star = stars.get(node.nodeId);
         this.fade(element, star ? Math.min(1, progress / 0.3) : progress);
         const ratio = (node.nodeId === starNodeId ? 2.6 / 27 : 1.6 / 27)*display.scale;
-        const scale = mix(star ? ratio * starCamera.scale : Math.min(0.55, nodeScale(newCamera)), nodeScale(newCamera), progress) / parentCamera.scale;
+        const scale = mix(star ? ratio * starCamera.scale : Math.min(0.55, nodeScale(newCamera,element)), nodeScale(newCamera,element), progress) / parentCamera.scale;
         this.attribute(element, 'transform', `translate(${node.position.x} ${node.position.y}) scale(${scale})`);
-        element.querySelectorAll<SVGElement>('.selector-node-label, .selector-node-icon').forEach(detail => this.fade(detail, Math.min(1, progress / 0.6)));
+        element.querySelectorAll<SVGElement>('.selector-node-label, [data-map-main-host]').forEach(detail => this.fade(detail, Math.min(1, progress / 0.6)));
       }
     })) return;
     this.complete();
@@ -423,8 +423,8 @@ export class SelectorGraphTransition {
 
     const from = cameraPoint(motion.direction==='enter'&&motion.previewAnchor?motion.previewAnchor:motion.from.position, oldCamera);
     const to = cameraPoint(motion.direction==='return'&&motion.previewAnchor?motion.previewAnchor:motion.to.position, newCamera);
-    const startScale = nodeScale(oldCamera);
-    const endScale = nodeScale(newCamera);
+    const startScale = nodeScale(oldCamera,source);
+    const endScale = nodeScale(newCamera,nodeElement(incoming,motion.to.nodeId));
     const proxy = cloneSelectorVisual(source);
     proxy.dataset.selectorJump = motion.direction;
     this.proxy = proxy;
@@ -481,7 +481,7 @@ export class SelectorGraphTransition {
       incoming.style.removeProperty('display');
       incoming.removeAttribute('aria-hidden');
       incoming.querySelectorAll<SVGGElement>('[data-selector-node]').forEach(node => {
-        node.setAttribute('transform', `translate(${node.dataset.nodeX} ${node.dataset.nodeY}) scale(${nodeScale(newCamera) / newCamera.scale})`);
+        node.setAttribute('transform', `translate(${node.dataset.nodeX} ${node.dataset.nodeY}) scale(${nodeScale(newCamera,node) / newCamera.scale})`);
       });
     } else {
       incoming.remove();

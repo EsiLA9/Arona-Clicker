@@ -2,12 +2,12 @@ import type {AreaMapDef,AreaMapNodeDef,AreaMapEdgeDef} from '../../../data-servi
 
 const init=(name:string,x:number,y:number,elevation=0):AreaMapNodeDef=>({
   id:'init:base:init:'+name,position:{x,y},
-  appearance:{symbol:'school',size:32,elevation,footprint:true,pillar:true,plate:true,compensateScale:true},
+  appearance:{art:{kind:'picture',picId:'base:map-node(pic):school'},size:32,elevation,elevationDecoration:{style:'both'},plate:{shape:'circle',expand:4},ring:{style:'solid',gap:7,width:1.5},compensateScale:true},
   action:{kind:'selectInit',initId:'base:init:'+name}
 });
 const enhancement=(name:string,x:number,y:number,elevation=0):AreaMapNodeDef=>({
   id:'global-enh:base:enhancement:'+name,position:{x,y},
-  appearance:{symbol:'star',size:32,elevation,footprint:true,pillar:true,plate:true,compensateScale:true},
+  appearance:{art:{kind:'shape',shape:'star'},size:32,elevation,elevationDecoration:{style:'both'},plate:{shape:'circle',expand:4},ring:{style:'solid',gap:7,width:1.5},compensateScale:true},
   action:{kind:'selectEnhancement',enhancementId:'base:enhancement:'+name}
 });
 const link=(a:AreaMapNodeDef,b:AreaMapNodeDef):AreaMapEdgeDef=>({fromNodeId:a.id,toNodeId:b.id,ground:true});

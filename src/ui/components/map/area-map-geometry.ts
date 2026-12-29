@@ -1,9 +1,10 @@
+import {effectiveMapElevation} from '../../../data-services/contracts/area-map';
 export interface MapPoint { x:number; y:number }
 export interface MapAnchor { position:MapPoint; appearance?:{elevation?:number} }
 
 export function mapBody({position,appearance}:MapAnchor):MapPoint {
-  const elevation=appearance?.elevation??0;
-  return {x:position.x,y:position.y-(Number.isFinite(elevation)?elevation:0)};
+  const elevation=effectiveMapElevation(appearance);
+  return {x:position.x,y:position.y-elevation};
 }
 
 export function nodeVisualScale(scale:number):number {
