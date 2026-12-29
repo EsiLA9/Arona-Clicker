@@ -275,3 +275,31 @@ it('keeps the star identity and live transform when a sibling preview is reorder
  reconcileAreaMapCanvas(svg,ctx,{...state,view:{...view,nodes:[]}});expect(empty.hasAttribute('display')).toBe(false);
  reconcileAreaMapCanvas(svg,ctx,state);expect(empty.getAttribute('display')).toBe('none');
 });
+
+it('1128 author knowledge preview is a reversible pure projection, not a saved discovery',async()=>{
+  const {projectKnowledgePreview}=await import('../../../src/ui/workspace/area-map-projection');
+  const {mapInspectorPages}=await import('../../../src/ui/workspace/neo-area-map-inspector');
+  const authored:any={...map,type:'atlas',reveal:{name:{mode:'explicit'}},nodes:[
+    {id:'a',name:'Gate',description:'Secret description',position:{x:0,y:0},appearance:{art:{kind:'shape',shape:'star',color:'#ff0000'}},reveal:{name:{mode:'explicit'},utility:{mode:'explicit'}}},
+    {id:'b',name:'Hidden',position:{x:90,y:0},reveal:{existence:{mode:'explicit'}}},
+  ],edges:[{fromNodeId:'a',toNodeId:'b'}]};
+  const p=await projectAuthorMap(authored,async()=>undefined);
+  const owner=await projectAuthorMap({...map,initId:'init'},async(table,id)=>table==='inits'&&id==='init'?{label:'World'}:undefined);
+  expect(owner.references.get('inits:init')).toEqual({label:'World'});
+  const source=JSON.stringify(p.map);
+  const unknown=projectKnowledgePreview(p,'unknown');
+  expect(unknown.nameKnown).toBe(false);
+  expect(unknown.view.nodes).toMatchObject([{id:'a',name:'未知节点',description:undefined,appearance:{}}]);
+  expect(unknown.view.edges).toEqual([]);
+  const known=projectKnowledgePreview(p,'name');
+  expect(known.view.nodes.find(n=>n.id==='a')).toMatchObject({name:'Gate',description:undefined,appearance:{art:{kind:'shape',shape:'star'}}});
+  expect(projectKnowledgePreview(p,'author').view).toBe(p.view);
+  expect(JSON.stringify(p.map)).toBe(source);
+  const ctx={escapeHtml} as import('../../../src/ui/runtime/context').UIContext;
+  const host=document.createElement('div');
+  host.innerHTML=mapInspectorPages(ctx,p,undefined,true).overview;
+  expect(host.querySelector('[data-map-field="map:reveal:existence"]')).toBeTruthy();
+  expect(host.querySelector('[data-map-field="map:reveal:name"]')).toBeNull();
+  host.innerHTML=mapInspectorPages(ctx,p,undefined,true,true).overview;
+  expect(host.querySelector('[data-map-field="map:reveal:name"]')).toBeTruthy();
+});

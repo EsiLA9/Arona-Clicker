@@ -2,14 +2,14 @@ import type { UIContext } from '../runtime/context';
 import type { ModalManager } from '../interaction/modal';
 import { neoLine, neoSelectControl, neoTextControl } from '../components/shared/neo-controls';
 import { openStoryEditorDialog } from '../story-editor/editor-dialog';
-import { storyReferenceOptions, type StoryReferenceKind } from '../story-editor/property-options';
+import { isWorkingReferenceNamespace,storyReferenceOptions, type StoryReferenceKind } from '../story-editor/property-options';
 import { normalizeAffectorRule } from '../../engine/contracts/affector-normalize';
 import { validateAffectorBundle } from '../../engine/contracts/affector-validation';
 import type { Affector } from '../../engine/contracts/affector';
 
 export const affectorKinds = [
   ['modifier','数值修正'], ['spot-max-level','设施等级上限'], ['flow','持续资源流'],
-  ['area-connection','区域连接'], ['transit-network','交通网络'], ['service','服务授权'], ['graph','星图授权'],
+  ['area-connection','区域连接'], ['transit-network','交通网络'], ['service','服务授权'], ['graph','星图授权'],['information','临时提供信息'],
 ] as const;
 
 export type AffectorRow = Record<string, any>;
@@ -22,6 +22,7 @@ function seed(kind: string) : AffectorRow {
     case 'area-connection': return {kind,connection:{fromAreaId:'',toAreaId:'',direction:'oneWay'}};
     case 'transit-network': return {kind,network:{name:'',areaIds:[]}};
     case 'service': return {kind,id:'user-theme.editor'};
+    case 'information':return {kind,target:{entityKind:'area',entityId:'',target:'name'}};
     default: return {kind:'graph',graphId:'',nodeId:''};
   }
 }
@@ -61,6 +62,20 @@ export function openAffectorItem(modal: ModalManager,ctx:UIContext,trigger:HTMLE
       case 'area-connection':out+=ref('connection.fromAreaId','起点区域',row.connection.fromAreaId,'area')+ref('connection.toAreaId','到达区域',row.connection.toAreaId,'area')+choices('connection.direction','方向',row.connection.direction??'oneWay',options([['oneWay','单向'],['twoWay','双向']]));break;
       case 'transit-network':out+=field('network.name','网络名称',row.network.name)+neoLine(ctx,'network.areaIds','网络成员','edit','<select data-affector-edit="network.areaIds" multiple size="6">'+storyReferenceOptions(ctx,'area').map(x=>'<option value="'+e(x.value)+'"'+(row.network.areaIds.includes(x.value)?' selected':'')+(x.disabled?' disabled':'')+'>'+e(x.label)+'</option>').join('')+'</select>');break;
       case 'service':out+=choices('id','服务',row.id,[{id:'user-theme.editor',label:'主题编辑'}]);break;
+      case 'information':{
+        const t=row.target;
+        const maps=new Map(storyReferenceOptions(ctx,'areaMap').map(o=>[o.value,{id:o.value,label:o.label,disabled:o.disabled}]));
+        for(const map of ctx.game.registry.areaMaps.values())if(map.type==='atlas'&&!isWorkingReferenceNamespace(ctx,map.id))maps.set(map.id,{id:map.id,label:map.name,disabled:false});
+        const id=t.entityKind==='areaMapNode'?t.mapId:t.entityId;
+        const candidates=(ctx.authoringProjectIndex?.candidates('areaMaps')??[]).filter(r=>r.declaration.key===id);
+        const map=candidates.length===1?candidates[0].declaration.record.value as unknown as import('../../data-services/contracts/area-map').AreaMapDef:
+          candidates.length||isWorkingReferenceNamespace(ctx,id??'')?undefined:ctx.game.registry.areaMaps.get(id);
+        out+=choices('target.entityKind','信息对象',t.entityKind,options([['area','Area'],['areaMap','地图'],['areaMapNode','地图节点']]))+
+          (t.entityKind==='area'?ref('target.entityId','区域',t.entityId,'area'):
+            choices(t.entityKind==='areaMapNode'?'target.mapId':'target.entityId','地图',id,[{id:'',label:'请选择'},...maps.values()]))+
+          (t.entityKind==='areaMapNode'?choices('target.nodeId','节点',t.nodeId,[{id:'',label:'请选择'},...(map?.nodes??[]).map(n=>({id:n.id,label:n.name??n.id,disabled:map!.nodes.filter(x=>x.id===n.id).length!==1}))]):'')+
+          choices('target.target','信息项',t.target,options([['existence','存在'],['name','名称'],['utility','用途'],['condition','条件']]));break;
+      }
       case 'graph': {
         const maps=[...ctx.game.registry.areaMaps.values()].filter(m=>m.type==='atlas');
         const map=maps.find(m=>m.id===row.graphId);
@@ -88,6 +103,8 @@ export function openAffectorItem(modal: ModalManager,ctx:UIContext,trigger:HTMLE
     else if(path==='modifier.target.ref.kind'){row.modifier.target.ref={kind:value,id:'*'};}
     else if(path==='flow.target.kind'){row.flow.target=value==='root'?{kind:value}:{kind:value,id:''};if(value!=='spot')delete row.flow.lane;}
     else if(path==='graphId'){row.graphId=value;row.nodeId='';}
+    else if(path==='target.entityKind')row.target=value==='areaMapNode'?{entityKind:value,mapId:'',nodeId:'',target:row.target.target}:{entityKind:value,entityId:'',target:row.target.target};
+    else if(path==='target.mapId'){row.target.mapId=value;row.target.nodeId='';}
     else{
       const parts=path.split('.'),leaf=parts.pop()!;let owner=row;
       for(const part of parts)owner=owner[part];
@@ -99,7 +116,7 @@ export function openAffectorItem(modal: ModalManager,ctx:UIContext,trigger:HTMLE
       }else if(!value&&['label','resource','multiplierId'].includes(leaf))delete owner[leaf];else owner[leaf]=value;
     }
     // Rebuild only when a field changes the form's shape.
-    if(['kind','modifier.target.kind','modifier.target.ref.kind','modifier.category','flow.target.kind','graphId'].includes(path))panel.querySelector('[data-affector-form]')!.innerHTML=render();
+    if(['kind','modifier.target.kind','modifier.target.ref.kind','modifier.category','flow.target.kind','graphId','target.entityKind','target.mapId'].includes(path))panel.querySelector('[data-affector-form]')!.innerHTML=render();
   });
   return panel;
 }

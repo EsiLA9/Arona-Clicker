@@ -122,6 +122,7 @@ export async function projectAuthorMap(map:AreaMapDef, lookup:Lookup) {
     b.related.push(fromNodeId);
     if (a.drawable && b.drawable) edges.push({fromNodeId,toNodeId,...(ground!==undefined?{ground}:{})});
   }
+    if(map.initId&&!(await read('inits',map.initId)))issues.push('所属世界线不可用：'+map.initId);
     const theme=map.themeId?(await read('themes',map.themeId))?.theme:undefined;
     const themeGroup=theme?.colorGroupId?(await read('colorGroups',theme.colorGroupId))?.group:undefined;
     if(map.themeId&&!theme)issues.push('地图主题不可用：'+map.themeId);
@@ -132,4 +133,25 @@ export async function projectAuthorMap(map:AreaMapDef, lookup:Lookup) {
     urlOf:id=>id ? pictures.get(id)?.url : undefined,
   };
   return {map,references,theme,themeGroup,view:{name:map.name,background,nodes,edges},relations,index,issues,pics};
+}
+
+export type KnowledgePreview='author'|'unknown'|'existence'|'name'|'utility'|'condition'|'all';
+/** Pure author preview: no runtime queries, writes or knowledge registration. */
+export function projectKnowledgePreview(projection:Awaited<ReturnType<typeof projectAuthorMap>>,mode:KnowledgePreview){
+  const {map,view}=projection;
+  if(mode==='author'||mode==='all')return {view,nameKnown:true};
+  const known=(rules:AreaMapDef['reveal'],target:'existence'|'name'|'utility'|'condition')=>
+    !rules?.[target]||mode===target||target==='existence'&&mode!=='unknown';
+  const present=known(map.reveal,'existence'),nameKnown=present&&known(map.reveal,'name'),utility=present&&known(map.reveal,'utility');
+  const definitions=new Map(map.nodes.map(n=>[n.id,n]));
+  const nodes=present?view.nodes.flatMap(node=>{
+    const rule=definitions.get(node.id)?.reveal;
+    if(!known(rule,'existence'))return [];
+    const identity=known(rule,'name'),content=known(rule,'utility');
+    return[{...node,name:identity?node.name:'未知节点',description:identity&&content?node.description:undefined,
+      appearance:identity?node.appearance:{},constellation:identity&&content?node.constellation:undefined}];
+  }):[];
+  const ids=new Set(nodes.map(n=>n.id));
+  return {nameKnown,view:{...view,name:nameKnown?view.name:present?'未知地图':'地图尚未发现',
+    background:nameKnown&&utility?view.background:undefined,nodes,edges:view.edges.filter(e=>ids.has(e.fromNodeId)&&ids.has(e.toNodeId))}};
 }

@@ -33,7 +33,7 @@ const actionLabels={inspect:'查看',attemptAreaTravel:'前往区域',openMap:'�
 const areaActions=areaMapFunctionKinds.area.map(id=>({id,label:actionLabels[id]}));
 const atlasActions=areaMapFunctionKinds.atlas.map(id=>({id,label:actionLabels[id]}));
 const truth=choices({'true':'是','false':'否'});
-const reveal=choices({explicit:'显式揭示',condition:'条件揭示'});
+const reveal=choices({explicit:'明确授予',condition:'条件达成后记住'});
 const detailFields: readonly {id:Page;label:string}[]=[{id:'content',label:'内容'},{id:'appearance',label:'外观'},{id:'relations',label:'关系'}];
 const lockReason='当前来源只读；切回当前编辑并使用编辑态数据包后可修改。';
 function fields(ctx:UIContext,file:AuthorFileView|undefined,writable=false,p?:Projection,prefix=''){
@@ -55,13 +55,14 @@ function fields(ctx:UIContext,file:AuthorFileView|undefined,writable=false,p?:Pr
     return neoLine(ctx,key,label,tools?'edit':'reference',body+tools,undefined,true);
   };  return {value,select,condition,reference};
 }
-function revealFields(ctx:UIContext,file:AuthorFileView|undefined,rule:Projection['map']['reveal'],writable=false,prefix=''){
+function revealFields(ctx:UIContext,file:AuthorFileView|undefined,rule:Projection['map']['reveal'],writable=false,prefix='',expanded=false){
   const {select,condition}=fields(ctx,file,writable,undefined,prefix);
-  return (['existence','name','utility','condition'] as const).map((key,i)=>{
-    const label=['存在','名称','用途','条件'][i],r=rule?.[key];
-    return select('reveal:'+key,label,r?.mode??'',[{id:'',label:'沿用默认'},...reveal])
+  const full=['existence','name','utility','condition'] as const;
+  return (expanded?full:full.slice(0,1)).map((key,i)=>{
+    const label=['整体揭示方式','名称','用途','条件'][i],r=rule?.[key];
+    return select('reveal:'+key,label,r?.mode??'',[{id:'',label:'公开'},...reveal])
       +(r?.mode==='condition'?condition('revealCondition:'+key,label+'揭示条件',r.condition):'');
-  }).join('');
+  }).join('')+neoLine(ctx,'moreReveal','其他信息','edit',neoAction(ctx,expanded?'收起':'分别配置','data-map-reveal-expanded'));
 }
 function relationCard(ctx:UIContext,row:Relation,attrs:string,detail=''){
   return neoRelationRow(neoRelationCard(ctx,attrs,renderReferenceLabel(ctx,row.node.id,row.name),detail));
@@ -69,14 +70,14 @@ function relationCard(ctx:UIContext,row:Relation,attrs:string,detail=''){
 function warning(ctx:UIContext,issues:string[]){
   return issues.map(issue=>neoLine(ctx,'issue:'+issue,'问题','locked', '<small role="alert">'+ctx.escapeHtml(issue)+'</small>',issue,true)).join('');
 }
-export function mapInspectorPages(ctx:UIContext,p:Projection,file?:AuthorFileView,writable=false){
+export function mapInspectorPages(ctx:UIContext,p:Projection,file?:AuthorFileView,writable=false,revealExpanded=false){
   const {map,relations,issues}=p;
   const {value,select,condition,reference}=fields(ctx,file,writable,p,'map:');
   const type=map.type??'area';
   const overview='<h3>地图身份</h3><div class="neo-fields">'+
     neoValue(ctx,'id','地图 ID',map.id,'fixed','', '地图 ID 由所属实体及地图类型确定。')+value('name','名称',map.name)+value('description','描述',map.description)+
     neoValue(ctx,'type','地图类型',mapTypes.find(option=>option.id===type)?.label??type,'fixed','', '地图类型与 ID、节点动作及授权语义相关。')+(type==='atlas'?select('atlasRoot','世界根图',map.atlasRoot??false,truth):'')+
-    (type==='area'?reference('initId','所属世界线','inits',map.initId,map.initId??'由已有地图关系确定'):'')+
+    (type==='area'?reference('initId','所属世界线','inits',map.initId,map.initId?undefined:'由已有地图关系确定'):'')+
     reference('themeId','地图主题','themes',map.themeId,map.themeId??'跟随界面')+
     '</div><h3>背景</h3><div class="neo-fields">'+reference('backgroundPicId','底图','pics',map.background?.picId)+
     select('backgroundMode','绘制方式',map.background?.mode??'',choices({'':'沿用默认',fixed:'固定',world:'随地图'}))+
@@ -84,7 +85,8 @@ export function mapInspectorPages(ctx:UIContext,p:Projection,file?:AuthorFileVie
     value('spacing','间距',map.background?.spacing)+'</div>'+
     (type==='area'?'<h3>开放与揭示</h3><div class="neo-fields">'+
       select('collection','收录方式',map.collection??'onOpen',choices({onOpen:'打开时收录',explicit:'显式授予'}))+
-      condition('openCondition','开放条件',map.openCondition)+revealFields(ctx,file,map.reveal,writable,'map:')+'</div>':'')+
+      condition('openCondition','开放条件',map.openCondition)+'</div>':'')+
+    '<h3>信息揭示</h3><div class="neo-fields">'+revealFields(ctx,file,map.reveal,writable,'map:',revealExpanded)+'</div>'+
     '<div class="neo-fields">'+warning(ctx,issues)+'</div>';
   // Index is only a temporary address of an invalid declaration, never a node identity.
   const rows=relations.map((row,i)=>relationCard(ctx,row,
@@ -92,7 +94,7 @@ export function mapInspectorPages(ctx:UIContext,p:Projection,file?:AuthorFileVie
     row.duplicate?'局部 ID 重复':row.target?.label??'')).join('');
   return {overview,relations:'<section class="neo-relations">'+(rows||'<p class="story-editor-empty">这张地图尚未声明节点。</p>')+'</section>'};
 }
-function nodeDetails(ctx:UIContext,p:Projection,row:Relation,page:Page,file?:AuthorFileView,grants:readonly AreaMapGrantRelation[]=[],writable=false,contentPage:MapViewMemory['contentPage']='overview',contentTabs=''){
+function nodeDetails(ctx:UIContext,p:Projection,row:Relation,page:Page,file?:AuthorFileView,grants:readonly AreaMapGrantRelation[]=[],writable=false,contentPage:MapViewMemory['contentPage']='overview',contentTabs='',revealExpanded=false){
   const {value,select,condition,reference}=fields(ctx,file,writable,p);
   const {node}=row,a=node.appearance,c=a?.constellation,b=a?.sourceBackdrop;
   const add=(key:string,label:string,enabled:boolean)=>writable?neoAction(ctx,(enabled?'移除':'添加')+label,'data-map-decoration="'+key+'"',{danger:enabled}):'';
@@ -115,7 +117,7 @@ function nodeDetails(ctx:UIContext,p:Projection,row:Relation,page:Page,file?:Aut
         f.condition('condition','执行条件',action.condition)+
         (writable?neoRowActions(i===0,i===row.functions.length-1):'')+'</section>';
     }).join('')+(writable?neoInsertionPoint(ctx,null,!row.functions.length):'')+'</div>';
-    const information=revealFields(ctx,file,node.reveal,writable);
+    const information=revealFields(ctx,file,node.reveal,writable,'',revealExpanded);
     return contentTabs+'<div class="neo-fields">'+({overview,interaction,information}[contentPage])+warning(ctx,row.issues)+'</div>';
   }
   if(page==='appearance'){
@@ -213,11 +215,11 @@ export function mapInspectorColumn(ctx:UIContext,bindingKey:string,revision:stri
           body.dataset.selected=selected?.node.id??'';
         };
         if(selected){
-          draw(tools+detailTabs.html+nodeDetails(ctx,projection,selected,memory.detailPage,file,grants,!!editor?.writable()&&!selected.duplicate,memory.contentPage,contentTabs.html));
+          draw(tools+detailTabs.html+nodeDetails(ctx,projection,selected,memory.detailPage,file,grants,!!editor?.writable()&&!selected.duplicate,memory.contentPage,contentTabs.html,memory.revealExpanded));
           detailTabs.setActive(root,memory.detailPage);contentTabs.setActive(root,memory.contentPage);
           scroll.scrollTop=memory.detailScroll[memory.detailPage];
         }else{
-          draw(tools+mapInspectorPages(ctx,projection,file,!!editor?.writable())[memory.page]+(memory.page==='relations'&&editor?.writable()?neoInsertionPoint(ctx,null,!projection.relations.length):''));
+          draw(tools+mapInspectorPages(ctx,projection,file,!!editor?.writable(),memory.revealExpanded)[memory.page]+(memory.page==='relations'&&editor?.writable()?neoInsertionPoint(ctx,null,!projection.relations.length):''));
           tabs.setActive(root,memory.page);
           scroll.scrollTop=memory.scroll[memory.page];
         }
@@ -424,6 +426,7 @@ export function mapInspectorColumn(ctx:UIContext,bindingKey:string,revision:stri
       };      root.addEventListener('click',event=>{
         const button=event.target instanceof Element?event.target.closest('button'):null;
         if(!button||!projection)return;
+        if(button.hasAttribute('data-map-reveal-expanded')){memory.revealExpanded=!memory.revealExpanded;show();return;}
         const owner=editor;
         if(owner?.writable()&&!selected&&ctrl){
           const map=owner.map;

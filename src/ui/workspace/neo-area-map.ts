@@ -7,7 +7,7 @@ import type { AreaMapDef } from '../../data-services/contracts/area-map';
 import type { UIContext } from '../runtime/context';
 import {mapBody} from '../components/map/area-map-geometry';
 import { renderAreaMapCanvas, type MapCanvas } from '../components/map/area-map-workspace';
-import { authorMapLookup, projectAuthorMap } from './area-map-projection';
+import { authorMapLookup, projectAuthorMap,projectKnowledgePreview,type KnowledgePreview } from './area-map-projection';
 import { areaMapHit, bindAreaMapCamera, revealAreaMapPoint } from './area-map-camera';
 import { applyAreaMapCamera, reconcileAreaMapCanvas } from './area-map-dom';
 import { fitAreaMap,type AreaMapCamera } from './area-map-session';
@@ -20,6 +20,7 @@ import { entityRows } from './entity-document';
 import type { EntityWorkbenchActions } from './entity-sources';
 import { createEditorWorkspaceColumn } from './editor-workspace-frame';
 
+import {neoSelectControl} from '../components/shared/neo-controls';
 import { editorLayout } from './editor-workspace';
 
 let sequence = 0;
@@ -29,6 +30,8 @@ export function createMapView(){
     scroll:{overview:0,relations:0},
     detailPage:'content' as 'content'|'appearance'|'relations',
     detailScroll:{content:0,appearance:0,relations:0},
+    revealExpanded:false,
+    knowledgePreview:'author' as KnowledgePreview,
     contentPage:'overview' as 'overview'|'interaction'|'information',
     back:undefined as (()=>void)|undefined,
     focusRow:undefined as ((id:string|null)=>void)|undefined,
@@ -57,7 +60,7 @@ export function neoAreaMapColumns(ctx:UIContext,ctrl:EntityWorkbenchActions,row:
     themeScope:'center.editor',className:'neo-area-map neo-controls',scroll:'none',
     bindingKey,
     title:(map.type==='atlas'?'世界星图 · ':map.type===undefined||map.type==='area'?'区域导航图 · ':'未知地图类型 · ')+row.label,
-    titleActions:'<small>'+ctx.escapeHtml(declaration?.source?.label??(editor?.writable()?'当前编辑':'只读预览'))+'</small>',
+    titleActions:neoSelectControl(ctx,'data-map-knowledge-preview aria-label="地图信息预览"',memory.knowledgePreview,[{id:'author',label:'作者完整图'},{id:'unknown',label:'尚未发现'},{id:'existence',label:'只知存在'},{id:'name',label:'已知名称'},{id:'utility',label:'已知用途'},{id:'condition',label:'已知条件'},{id:'all',label:'全部发现'}])+'<small>'+ctx.escapeHtml(declaration?.source?.label??(editor?.writable()?'当前编辑':'只读预览'))+'</small>',
     content:'<div data-neo-map><p role="status">正在加载地图…</p></div>',
     bind(root,signal) {
       observe(signal);
@@ -74,9 +77,10 @@ export function neoAreaMapColumns(ctx:UIContext,ctrl:EntityWorkbenchActions,row:
           loadSurfaceStyles('area-map'),
         ]);
         if (!active()) return;
-        const {view,pics,issues} = projection;
+        const {pics,issues} = projection;
+        const initial=projectKnowledgePreview(projection,memory.knowledgePreview),view=initial.view;
         if(memory.selected!==null && !projection.index.has(memory.selected))memory.selected=null;
-        const resources = {escapeHtml:ctx.escapeHtml,pics,themeVars:mapThemeVars(ctx,map.id,projection.theme,projection.themeGroup)};
+        const resources = {escapeHtml:ctx.escapeHtml,pics,themeVars:initial.nameKnown?mapThemeVars(ctx,map.id,projection.theme,projection.themeGroup):undefined};
         const state:MapCanvas = {sessionId,view,atlasLayout:map.type==='atlas',currentMapId:map.id,revision:row.revision??0,selectedNodeId:memory.selected};
         const camera = memory.cameras.get(map.id)??fitAreaMap(view);
         memory.cameras.set(map.id,camera);
@@ -96,7 +100,7 @@ export function neoAreaMapColumns(ctx:UIContext,ctrl:EntityWorkbenchActions,row:
         if(memory.locks.stamp!==stamp || !editor){memory.locks={all:false,one:null,stamp};}
         const suppress=()=>{memory.suppressClickUntil=Date.now()+150;};
         const tools=editor && mode==='current'?bindNodeCanvasTools(host,svg,editor,memory.locks,{
-          ctx,selected:()=>memory.selected,camera:()=>memory.cameras.get(map.id)!,active,
+          ctx,selected:()=>memory.selected,camera:()=>memory.cameras.get(map.id)!,active:()=>active()&&memory.knowledgePreview==='author',
           suppress,select:id=>{memory.select?.(id,false);memory.focusRow?.(id);},
           create:(trigger,point)=>openMapNodeIdentity(ctx,ctrl,editor,'create',trigger,memory.selected,
             id=>{memory.selected=id;},point),
@@ -105,6 +109,16 @@ export function neoAreaMapColumns(ctx:UIContext,ctrl:EntityWorkbenchActions,row:
         const stopCamera=bindAreaMapCamera(svg,controls,suppress,target=>!tools?.handles(target));
         release=()=>{stopCamera();tools?.dispose();};
         const nodes=new Map([...svg.querySelectorAll<SVGElement>('[data-area-map-node]')].map(el=>[el.dataset.areaMapNode!,el]));
+        root.addEventListener('change',event=>{
+          const input=event.target;if(!(input instanceof HTMLSelectElement)||!input.hasAttribute('data-map-knowledge-preview'))return;
+          memory.knowledgePreview=input.value as KnowledgePreview;
+          const next=projectKnowledgePreview(projection,memory.knowledgePreview);
+          state.view=next.view;resources.themeVars=next.nameKnown?mapThemeVars(ctx,map.id,projection.theme,projection.themeGroup):undefined;
+          state.selectedNodeId=memory.selected;
+          reconcileAreaMapCanvas(svg!,resources,state);applyAreaMapCamera(svg!,controls);
+          nodes.clear();for(const el of svg!.querySelectorAll<SVGElement>('[data-area-map-node]'))nodes.set(el.dataset.areaMapNode!,el);
+          tools?.update();
+        },{signal});
         const select=memory.select=(id,locate)=>{
           if(!active())return;
           if(memory.selected!==null)nodes.get(memory.selected)?.setAttribute('aria-pressed','false');
