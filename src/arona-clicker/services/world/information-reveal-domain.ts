@@ -1,3 +1,5 @@
+import {hasPermanentInformation} from '../../state/information-progress';
+import {areaMapOwner} from '../../../data-services/registry/area-map-ownership';
 import { informationTargetKey } from '../../../engine/contracts/world-information';
 import { areaOnly } from '../../../data-services/contracts/area-map';
 import { isFlowMetric, parseStatCall } from '../../../engine/expression/stat-dsl';
@@ -36,7 +38,6 @@ const INFO = new Set<string>(['name', 'condition', 'utility']);
 const WORLD_INFO = new Set<string>(['existence', 'name', 'condition', 'utility']);
 export const revealKeyId = informationTargetKey;
 const keyOf = revealKeyId;
-const same = (a: RevealKey, b: RevealKey) => keyOf(a) === keyOf(b);
 const infoTriggers = (triggers: readonly RevealTrigger[] | undefined) => (triggers ?? []).filter(t => t.reveal !== 'existence' && t.reveal !== 'unlock');
 const expression = (triggers: readonly RevealTrigger[]): Condition | ConditionGroup | undefined => {
   if (triggers.some(t => !t.condition)) return undefined;
@@ -70,7 +71,7 @@ function isWorldEntity(key: RevealKey): key is Extract<RevealKey, { entityKind: 
 }
 
 function worldMapInScope(registry: Registry, state: PlayerState, mapId: string, activeInit: string, observedMapIds: ReadonlySet<string>): boolean {
-  if (!areaOnly(registry.areaMaps.get(mapId)))return false;
+  if (areaMapOwner(registry.areaMaps,registry.areas,mapId)!==activeInit)return false;
   if (state.collectedAreaMapIds?.includes(mapId)) return true;
   if (observedMapIds.has(mapId)) return true;
   const currentArea = registry.areas.get(state.currentAreaId ?? '');
@@ -176,7 +177,7 @@ export function queryInformationReveal(
     if (!WORLD_INFO.has(key.target)) return { status: 'unresolved', diagnostics: ['non-information-target'] };
     const rule = worldInformationRule(registry, key);
     if (!rule) return { status: 'known-no-gate', diagnostics };
-    if (state.informationRevealProgress?.revealed.some(r => same(r, key))) return { status: 'known-progress', diagnostics };
+    if (hasPermanentInformation(registry,state,key)) return { status: 'known-progress', diagnostics };
     if (rule.mode === 'explicit') return { status: 'pending-gate', diagnostics: ['explicit-grant-required'] };
     const watch: RevealWatch = {
       key, fullCondition: rule.condition, prerequisiteTargets: [], prerequisiteBasis: 'satisfied',
@@ -202,11 +203,11 @@ export function queryInformationReveal(
     const depRefs = prerequisites[keyOf(depKey)] ?? [];
     const depsSatisfied = depRefs.every(check);
     visiting.delete(target); visited.add(target);
-    return depsSatisfied && (depTriggers.length === 0 || state.informationRevealProgress?.revealed.some(r => same(r, depKey)) === true);
+    return depsSatisfied && (depTriggers.length === 0 || hasPermanentInformation(registry,state,depKey));
   };
   if (!refs.every(check)) return { status: 'prerequisite-unmet', diagnostics };
   if (!triggers.length) return { status: 'known-no-gate', diagnostics };
-  if (state.informationRevealProgress?.revealed.some(r => same(r, key))) return { status: 'known-progress', diagnostics };
+  if (hasPermanentInformation(registry,state,key)) return { status: 'known-progress', diagnostics };
   if (triggers.some(t => !t.condition)) return { status: 'pending-gate', diagnostics: [...diagnostics, 'unconditional-gate-admission-evaluation-required'] };
   const fullCondition = expression(triggers)!;
   return { status: 'pending-gate', diagnostics, watch: {

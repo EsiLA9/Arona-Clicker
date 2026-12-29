@@ -1,3 +1,4 @@
+import {areaMapOwner} from '../../../data-services/registry/area-map-ownership';
 import { areaOnly,collectedAreaIds } from '../../../data-services/contracts/area-map';
 import type { Registry } from '../../../data-services/registry/registry';
 import type { AreaMapOpenResult, AreaMapQueryPort } from '../../contracts/world/area-map-query';
@@ -23,12 +24,13 @@ export class AreaMapCommandService {
 
   constructor(private readonly context: Context) {
     context.mutations.setAreaMapCollectionValidator((_state, mapId) =>
-      this.authorizedCollections.has(mapId) && Boolean(areaOnly(context.registry.areaMaps.get(mapId))));
+      this.authorizedCollections.has(mapId) && !!_state.activeInit && areaMapOwner(context.registry.areaMaps,context.registry.areas,mapId)===_state.activeInit);
     context.mutations.setAreaMapAcquisitionHandler(mapId => this.grantAreaMap(mapId));
   }
 
   grantAreaMap(mapId: string): boolean {
-    if (!Boolean(areaOnly(this.context.registry.areaMaps.get(mapId)))) return false;
+    const {registry,getState}=this.context;
+    if(!getState().activeInit||areaMapOwner(registry.areaMaps,registry.areas,mapId)!==getState().activeInit)return false;
     this.authorizedCollections.add(mapId);
     try { return this.context.mutations.collectAreaMap(mapId); }
     finally { this.authorizedCollections.delete(mapId); }
@@ -98,7 +100,7 @@ export class AreaMapCommandService {
 
   private canBrowse(mapId: string, state: PlayerState): boolean {
     const map = areaOnly(this.context.registry.areaMaps.get(mapId));
-    return !!map && (!map.openCondition || this.context.conditions.evaluateExpr(map.openCondition, state));
+    return !!map && !!state.activeInit && areaMapOwner(this.context.registry.areaMaps,this.context.registry.areas,mapId)===state.activeInit && (!map.openCondition || this.context.conditions.evaluateExpr(map.openCondition, state));
   }
 
   private collectOnOpen(mapId: string): boolean {

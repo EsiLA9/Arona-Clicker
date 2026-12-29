@@ -82,6 +82,7 @@ export type WorldFacts = HoldingFacts & Readonly<{
   currentAreaId: string | null;
   visitedAreas: readonly string[];
   collectedAreaMapIds: readonly string[];
+  initInformationRevealProgress?:JsonObject;
   inventory: Readonly<Record<string, number>>;
   flags: Readonly<Record<string, string>>;
   triggersCompleted: readonly string[];

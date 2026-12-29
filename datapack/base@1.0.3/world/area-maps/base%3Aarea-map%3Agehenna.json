@@ -3,6 +3,7 @@
     {
       "id": "base:area-map:gehenna",
       "type": "area",
+      "initId": "base:init:gehenna",
       "name": "盖赫纳学园区域图",
       "nodes": [
         {

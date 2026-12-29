@@ -123,7 +123,7 @@ const timedEffects: FieldSpec<'timedEffects'> = {
 export const PER_INIT_FIELD_SPECS = [
   field('offline', () => null),
   field('worldProgressId', () => undefined), field('resources', () => ({})), spotLevelField,
-  field('visitedAreas', () => []), field('collectedAreaMapIds', () => []), field('totalFrames', () => 0), field('inventory', () => ({})),
+  field('visitedAreas', () => []), field('collectedAreaMapIds', () => []), field('initInformationRevealProgress',()=>({revealed:[]})), field('totalFrames', () => 0), field('inventory', () => ({})),
   enhancementField, field('storyLog', () => []), field('storyEffectStarts', () => []),
   field('passiveDrawCursor', () => 0), field('passiveCooldowns', () => ({})), field('studentBlocks', () => ({})), field('areaStoryDeliveries', () => []), field('storyReadLogs', () => ({})),
   field('storyEntryReads', () => ({})), field('storyDirectoryPaths', () => ({})),

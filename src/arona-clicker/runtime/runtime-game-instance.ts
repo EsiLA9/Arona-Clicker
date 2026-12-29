@@ -54,6 +54,7 @@ import { EnhancementService } from '../services/progression/enhancement-service'
 import { SessionService } from '../../engine/runtime/session-service';
 import { ChatFlowService } from '../services/story/chat-flow-service';
 import { buildGameView } from '../read-model/game-view-builder';
+import {migrateInformationProgress} from '../state/information-progress';
 import { areaInformationKnown } from '../services/world/area-travel-routes';
 import { buildAchievementView } from '../read-model/achievement-view';
 import type { AchievementViewItem } from '../read-model/achievement-view';
@@ -1045,6 +1046,8 @@ export class GameInstance {
     const plans = new Map(plan.worlds.map(world => [world.worldProgressId, world]));
     const next = materializeRuntimeProgress(plan.checkpoint, world => plans.get(world.worldProgressId)!.story);
     const state = next.state;
+    const residue=migrateInformationProgress(this.registry,state);
+    if(residue)this.devLog.record('保留无法确认归属或旧轮次的信息发现，共 '+residue+' 条',{source:'init',level:'warning'});
     // Older saves could contain a wrong-kind map in their local collection.
     // Never reinterpret it as a grant; preserve unknown maps for absent mods.
     for(const local of [state,...Object.values(state.initSnapshots??{})]){

@@ -43,9 +43,9 @@ function assertNewId(map:AreaMapDef,id:string) {
 }
 export function projectMapNodeDraft(row:EntityRow,draft:EntityDraft):AreaMapDef {
   const value={...row.value};
-  for(const key of ['nodes','edges','name','description','atlasRoot','collection','background','openCondition','reveal','themeId']){
+  for(const key of ['nodes','edges','name','description','atlasRoot','collection','background','openCondition','reveal','themeId','initId']){
     const input=draft.inputs.get(key);
-    if(input) { try { if(input.text==='')delete value[key];else value[key]=['name','description','collection','themeId'].includes(key)?input.text:JSON.parse(input.text); } catch { /* Preserve malformed text in the document draft, not the canvas. */ } }
+    if(input) { try { if(input.text==='')delete value[key];else value[key]=['name','description','collection','themeId','initId'].includes(key)?input.text:JSON.parse(input.text); } catch { /* Preserve malformed text in the document draft, not the canvas. */ } }
   }
   return normalizeAreaMap(value) as unknown as AreaMapDef;
 }
@@ -68,6 +68,7 @@ export function createNeoMapNodeEditor(ctrl:EntityWorkbenchActions,row:EntityRow
       if(r?.kind!=='unique')throw Error('引用缺失或存在歧义：'+id);
       return r.row.declaration.record.value as Record<string,unknown>;
     };
+    if(next.initId&&next.initId!==old.initId)lookup('inits',next.initId);
     if(next.themeId&&next.themeId!==old.themeId)lookup('themes',next.themeId);
     if(next.background?.picId&&next.background.picId!==old.background?.picId)lookup('pics',next.background.picId);
     for(const node of next.nodes){
@@ -95,8 +96,8 @@ export function createNeoMapNodeEditor(ctrl:EntityWorkbenchActions,row:EntityRow
         if(b&&(!Number.isFinite(b.offset?.x)||!Number.isFinite(b.offset?.y)||!Number.isFinite(b.scale)||b.scale<=0))throw Error('回望来源图须有有效坐标及正数比例。');
       }
     }
-    for(const key of ['nodes','edges','name','description','atlasRoot','collection','background','openCondition','reveal','themeId'] as const){
-      const encode=(value:unknown)=>['name','description','collection','themeId'].includes(key)?String(value??''):JSON.stringify(value)??'';
+    for(const key of ['nodes','edges','name','description','atlasRoot','collection','background','openCondition','reveal','themeId','initId'] as const){
+      const encode=(value:unknown)=>['name','description','collection','themeId','initId'].includes(key)?String(value??''):JSON.stringify(value)??'';
       const text=encode(next[key]);
       if(text===encode(current()[key]))continue;
       setEntityInput(draft,row,key,text,copy);

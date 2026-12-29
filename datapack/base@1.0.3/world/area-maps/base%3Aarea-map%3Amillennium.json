@@ -3,6 +3,7 @@
     {
       "id": "base:area-map:millennium",
       "type": "area",
+      "initId": "base:init:millennium",
       "name": "千禧年学院区域图",
       "background": {
         "grid": "diamond",

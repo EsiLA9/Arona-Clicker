@@ -15,6 +15,8 @@ export const areaMapFunctionKinds={
 export interface AreaMapDef {
   id: AreaMapId;
   type?: typeof areaMapTypes[number];
+  /** Ordinary map owner. Atlas maps never declare an Init. Legacy maps infer from actual links. @ref inits */
+  initId?:string;
   /** 唯一的世界星图首页；没有声明时星图入口可为空。 */
   atlasRoot?: boolean;
   name: string;

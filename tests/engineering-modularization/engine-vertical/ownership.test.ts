@@ -202,7 +202,7 @@ it('Q2 prepared reuse: the same approved definitions power two isolated live own
     if (!revealWatch || !watchTicket) throw new Error('Another test must not stand in for the authored live Watch');
     expect(b.triggerSystem.ticketOf(revealWatch.id)).toBeDefined();
     expect(b.triggerSystem.withdrawOwnedWatch(watchTicket)).toBe(false);
-    const learned = (game:GameInstance) => Boolean(game.state.informationRevealProgress?.revealed
+    const learned = (game:GameInstance) => Boolean(game.state.initInformationRevealProgress?.revealed
       .some(row=>row.entityKind==='area' && row.entityId===ID.area && row.target==='condition'));
     expect([learned(a),learned(b)]).toEqual([false,false]);
     a.dispose();

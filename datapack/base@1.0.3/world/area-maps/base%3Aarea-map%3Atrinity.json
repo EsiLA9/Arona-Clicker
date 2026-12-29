@@ -3,6 +3,7 @@
     {
       "id": "base:area-map:trinity",
       "type": "area",
+      "initId": "base:init:trinity",
       "name": "崔妮蒂学院区域图",
       "nodes": [
         {

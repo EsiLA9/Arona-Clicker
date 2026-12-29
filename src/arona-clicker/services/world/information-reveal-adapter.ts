@@ -1,3 +1,4 @@
+import {hasPermanentInformation,informationOwner} from '../../state/information-progress';
 import type { WitnessWriter } from '../../../engine/contracts/witness';
 import { WatchRegistrations } from './watch-registrations';
 import type { StateMutationService } from '../../state/state-mutation-service';
@@ -54,6 +55,7 @@ export class InformationRevealAdapter {
   ) {
     if (registrationNamespace === 'information-reveal') this.triggers.setRuntimeActionHandler((action, witness) => this.handleAction(action, witness));
     this.mutations.setInformationRevealTargetValidator((state, key) => this.validateCommit(state, key));
+    this.mutations.setInformationOwner(key=>informationOwner(this.registry,key));
     this.mutations.setInformationGrantHandler(key => this.grantExplicit(key));
   }
 
@@ -104,9 +106,9 @@ export class InformationRevealAdapter {
     const key: RevealedInformationTarget = { entityKind: 'areaMap', entityId: mapId, target: 'existence' };
     const rule = worldInformationRule(this.registry, key);
     if (!rule) return true;
-    if (rule.mode === 'explicit') return this.getState().informationRevealProgress?.revealed.some(item => keyId(item) === keyId(key)) === true;
+    if (rule.mode === 'explicit') return hasPermanentInformation(this.registry,this.getState(),key) === true;
     if (!this.conditions.evaluateExpr(rule.condition, this.getState() as ConditionState)) return false;
-    if (this.getState().informationRevealProgress?.revealed.some(item => keyId(item) === keyId(key))) return true;
+    if (hasPermanentInformation(this.registry,this.getState(),key)) return true;
     const id = keyId(key);
     this.observationCommits.add(id);
     try {

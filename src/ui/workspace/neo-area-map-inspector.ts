@@ -51,7 +51,7 @@ function fields(ctx:UIContext,file:AuthorFileView|undefined,writable=false,p?:Pr
       :known&&(!file?.declaration||file.declaration.mode==='current')?
         neoAction(ctx,name??known.label,'data-map-reference-open="'+ctx.escapeHtml(JSON.stringify([table,id]))+'" title="'+ctx.escapeHtml(id)+'"')
       :known?renderReferenceLabel(ctx,id,name??known.label):renderAuthorSemanticReference(ctx,file,[table],id,name??true);
-    const tools=writable&&['target','artPicId','backgroundPicId','themeId'].includes(key)?neoAction(ctx,'选择','data-map-reference='+prefix+key):'';
+    const tools=writable&&['target','artPicId','backgroundPicId','themeId','initId'].includes(key)?neoAction(ctx,'选择','data-map-reference='+prefix+key):'';
     return neoLine(ctx,key,label,tools?'edit':'reference',body+tools,undefined,true);
   };  return {value,select,condition,reference};
 }
@@ -76,6 +76,7 @@ export function mapInspectorPages(ctx:UIContext,p:Projection,file?:AuthorFileVie
   const overview='<h3>地图身份</h3><div class="neo-fields">'+
     neoValue(ctx,'id','地图 ID',map.id,'fixed','', '地图 ID 由所属实体及地图类型确定。')+value('name','名称',map.name)+value('description','描述',map.description)+
     neoValue(ctx,'type','地图类型',mapTypes.find(option=>option.id===type)?.label??type,'fixed','', '地图类型与 ID、节点动作及授权语义相关。')+(type==='atlas'?select('atlasRoot','世界根图',map.atlasRoot??false,truth):'')+
+    (type==='area'?reference('initId','所属世界线','inits',map.initId,map.initId??'由已有地图关系确定'):'')+
     reference('themeId','地图主题','themes',map.themeId,map.themeId??'跟随界面')+
     '</div><h3>背景</h3><div class="neo-fields">'+reference('backgroundPicId','底图','pics',map.background?.picId)+
     select('backgroundMode','绘制方式',map.background?.mode??'',choices({'':'沿用默认',fixed:'固定',world:'随地图'}))+
@@ -434,6 +435,9 @@ export function mapInspectorColumn(ctx:UIContext,bindingKey:string,revision:stri
             if(button.dataset.mapCondition)editMapCondition(ctx,ctrl,scope,button,original?.mode==='condition'?original.condition:undefined,commit);
             else commit(undefined);
             return;
+          }
+          if(button.dataset.mapReference==='map:initId'){
+            pickMapReference(ctx,ctrl,scope,button,'inits',map.initId,id=>owner.editMap({initId:id||undefined}),{required:false});return;
           }
           if(button.dataset.mapReference==='map:themeId'){
             pickMapReference(ctx,ctrl,scope,button,'themes',map.themeId,id=>owner.editMap({themeId:id||undefined}),{required:false});return;

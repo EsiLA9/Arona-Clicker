@@ -3103,6 +3103,11 @@
           "node": 7,
           "required": true
         },
+        "initId": {
+          "node": 1,
+          "required": false,
+          "help": "Ordinary map owner. Atlas maps never declare an Init. Legacy maps infer from actual links."
+        },
         "name": {
           "node": 7,
           "required": true

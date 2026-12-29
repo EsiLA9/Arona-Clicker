@@ -306,7 +306,7 @@ const worldFacts: ReadField = (value, path) => {
     ...holdingFields, currentAreaId: nullableId, visitedAreas: ids, collectedAreaMapIds: ids,
     inventory: dictionary(count), flags: dictionary(string), triggersCompleted: ids,
     passiveCooldowns: cooldowns, studentBlocks: dictionary(block),
-  });
+  }, {initInformationRevealProgress:object});
 };
 const binding: ReadField = (value, path) => {
   fields(value, path, { key: id, logicalOrigin: id, declaredVersion: positive, rulesDigest: id, dependencies: dictionary(id) });

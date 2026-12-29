@@ -1,3 +1,4 @@
+import {resolveAreaMapOwners} from './area-map-ownership';
 import {normalizeAreaMap} from '../contracts/map-node-art-migration';
 import { areaOnly, areaMapFunctionKinds, mapNodeShapes, elevationStyles, atlasStarMotions, atlasStarDepths, type AreaMapDef } from '../contracts/area-map';
 import type { AreaDef } from '../contracts/world';
@@ -91,6 +92,7 @@ export function validateAreaMapShapes(input: unknown, fail: Fail): void {
     if(value.type !== undefined && value.type !== 'area' && !atlas) fail(path+'.type 非法');
     if(value.atlasRoot !== undefined && (!atlas || typeof value.atlasRoot !== 'boolean')) fail(path+'.atlasRoot 只供星图使用');
     ref(value.id, atlas ? 'graph' : 'area-map', `${path}.id`);
+    if(value.initId!==undefined){if(atlas)fail(path+'.initId 星图不属于世界线');ref(value.initId,'init',path+'.initId');}
     if (maps.has(value.id as string)) fail(`${path}.id 重复`);
     maps.add(value.id as string);
     if (typeof value.name !== 'string' || !value.name.trim()) fail(`${path}.name 不能为空`);
@@ -164,7 +166,10 @@ export function validateAreaMapReferences(
   for (const area of areas.values()) {
     if (area.navigationMapId !== undefined && !areaOnly(maps.get(area.navigationMapId))) fail(`Area "${area.id}" navigationMapId 引用不存在的区域地图`);
   }
+  const owners=resolveAreaMapOwners(maps,areas);
+  for(const [id,initIds] of owners){if(initIds.size>1)fail('areaMaps['+id+'] 跨世界线地图关系：'+[...initIds].join(', '));}
   for(const map of maps.values()){
+    if(map.initId&&!inits.has(map.initId))fail('areaMaps['+map.id+'].initId 引用不存在的世界线');
     const id=map.background?.picId;
     if(id && !pics.has(id))fail('areaMaps['+map.id+'].background.picId 引用不存在的图片');
   }

@@ -27,7 +27,7 @@ export function createDefaultState(): AronaClickerState {
     entityPresentationSelections: {},
     globalShopPurchaseRecords: {},
     shopPurchaseRecords: {},
-    informationRevealProgress: { revealed: [] },
+    informationRevealProgress: { revealed: [],scopeVersion:1 },
     collectedAreaMapIds: [],
     milestoneProgress: { completed: [] },
   };

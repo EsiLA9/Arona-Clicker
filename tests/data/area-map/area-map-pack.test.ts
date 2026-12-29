@@ -1,6 +1,6 @@
 import {migrateMapNodeArt} from '../../../src/data-services/contracts/map-node-art-migration';
 import { expect, test } from 'vitest';
-import {validateAreaMapShapes} from '../../../src/data-services/registry/area-map-validation';
+import {validateAreaMapReferences,validateAreaMapShapes} from '../../../src/data-services/registry/area-map-validation';
 import JSZip from 'jszip';
 import { parsePackFromZipBuffer } from '../../../src/data-services/datapack/pack-parser';
 import { mergeFragments, parseFragment } from '../../../src/data-services/datapack/fragment-parser';
@@ -70,4 +70,16 @@ test('atlas motion and depth survive real ZIP and reject invalid values on eithe
   const copy=structuredClone(map);copy.nodes[0].appearance[direction][key]='bad';
   expect(()=>validateAreaMapShapes([copy],m=>{throw Error(m)})).toThrow(new RegExp(direction+'\\.'+key));
  }
+});
+
+test('ordinary maps have exactly one provable Init owner and reject cross-world links; atlas remains independent',()=>{
+  const a={id:'demo:area-map:a',type:'area' as const,initId:'demo:init:a',name:'A',nodes:[],edges:[]};
+  const b={...a,id:'demo:area-map:b',initId:'demo:init:b'};
+  const linked={...a,nodes:[{id:'n',position:{x:0,y:0},functionalities:[{id:'open',kind:'openMap' as const,mapId:b.id}]}]};
+  const atlas:import('../../../src/data-services/contracts/area-map').AreaMapDef={id:'demo:graph:main',type:'atlas',name:'Atlas',nodes:[],edges:[]};
+  const inits=new Map([[a.initId,{}],[b.initId,{}]]);
+  const fail=(m:string):never=>{throw Error(m)};
+  expect(()=>validateAreaMapReferences(new Map<string,import('../../../src/data-services/contracts/area-map').AreaMapDef>([[a.id,a],[b.id,b],[atlas.id,atlas]]),new Map(),new Map(),inits,new Map(),fail)).not.toThrow();
+  expect(()=>validateAreaMapReferences(new Map([[a.id,linked],[b.id,b]]),new Map(),new Map(),inits,new Map(),fail)).toThrow(/跨世界线/);
+  expect(()=>validateAreaMapShapes([{...atlas,initId:a.initId}],fail)).toThrow(/星图/);
 });

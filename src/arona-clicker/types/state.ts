@@ -31,6 +31,10 @@ export type RevealedInformationTarget = import('../../engine/contracts/world-inf
 
 export interface InformationRevealProgress {
   revealed: RevealedInformationTarget[];
+  /** Global ownership migration is performed once, never after a subsequent content revision. */
+  scopeVersion?:1;
+  /** Legacy facts whose owner/run cannot be proved; retained, never treated as current knowledge. */
+  unresolved?:RevealedInformationTarget[];
 }
 
 export interface MilestoneProgress {
@@ -107,6 +111,7 @@ export interface PlayerState {
   shopPurchaseRecords?: Record<string, ShopPurchaseRecord>;
   /** Save 范围内单调增长的 Information Reveal 已知事实。 */
   informationRevealProgress?: InformationRevealProgress;
+  initInformationRevealProgress?:InformationRevealProgress;
   /** Current-Init map collection; viewing a map never changes Area travel history. */
   collectedAreaMapIds?: string[];
   /** Save 范围内单调增长的 Milestone 完成事实。 */
@@ -135,6 +140,7 @@ export interface InitSnapshot {
   triggersCompleted: string[];
   currentAreaId?: AreaId;
   collectedAreaMapIds?: string[];
+  initInformationRevealProgress?:InformationRevealProgress;
   extras?: ExtraCompound;
   roster?: Record<VariantId, VariantProgress>;
   fragments?: Record<VariantId, number>;

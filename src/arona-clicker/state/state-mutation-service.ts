@@ -52,6 +52,7 @@ import type { StateMutationPort } from '../../engine/contracts/mutation';
 import type { EffectReceipt, EffectReceiptValue } from '../../engine/contracts/effect-receipt';
 import type { SpotTransactionCommit, ShopSettlementCommit } from '../contracts/runtime/mutation';
 import type { EffectMutationPort } from '../contracts/runtime/effect-mutation';
+import {containsInformation,informationFacts,type InformationOwner} from './information-progress';
 import {informationTargetKey,type WorldInformationTargetRef} from '../../engine/contracts/world-information';
 import { deleteAtPath, extra, getAtPath, isFloat, setAtPath, toNumber } from '../../engine/extra/index';
 import { readVariantHistory, recordCharacterHistory, type CharacterHistoryReader, type CharacterHistoryIdentity } from './character-history';
@@ -110,6 +111,8 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   readonly commandCommit: CommandCommit;
   private initScopedTargetGuard: ((spotId: string) => boolean) | null = null;
   private entityPresentationSelectionValidator: ((state: AronaClickerState, entityKey: string, optionId: string) => boolean) | null = null;
+  private informationOwner:((key:RevealedInformationTarget)=>InformationOwner|undefined)|null=null;
+  setInformationOwner(resolve:((key:RevealedInformationTarget)=>InformationOwner|undefined)|null){this.informationOwner=resolve;}
   private informationRevealTargetValidator: ((state: AronaClickerState, key: RevealedInformationTarget) => boolean) | null = null;
   private areaMapCollectionValidator: ((state: AronaClickerState, mapId: string) => boolean) | null = null;
   private areaMapAcquisitionHandler: ((mapId: string) => boolean) | null = null;
@@ -226,7 +229,9 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
       : { entityKind: key.entityKind, entityId: key.entityId, target: key.target };
     if (!this.informationRevealTargetValidator?.(state, canonical)) return false;
 
-    const progress = (state.informationRevealProgress ??= { revealed: [] });
+    const owner=this.informationOwner?.(canonical);
+    if(!owner||owner!=='global'&&owner.initId!==state.activeInit)return false;
+    const progress = owner==='global'?(state.informationRevealProgress ??= {revealed:[]}):(state.initInformationRevealProgress??={revealed:[]});
     if (progress.revealed.some(item => informationTargetKey(item) === informationTargetKey(canonical))) return false;
     progress.revealed.push(canonical);
     if (['area', 'areaMap', 'areaMapNode'].includes(canonical.entityKind)) {
@@ -1461,7 +1466,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
       case 'acquireAreaMap': return state.collectedAreaMapIds?.includes(effect.target) === true;
       case 'revealInformation': {
         const target = effect.value as WorldInformationTargetRef;
-        return state.informationRevealProgress?.revealed.some(item => informationTargetKey(item) === informationTargetKey(target)) === true;
+        return containsInformation(informationFacts(state,this.informationOwner?.(target)),target);
       }
       case 'setFlag': return state.flags[effect.target];
       case 'setExtra': case 'addExtra': case 'removeExtra': {

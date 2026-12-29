@@ -56,13 +56,13 @@ export type AreaTravelMethod = 'adjacent' | 'visited' | 'transit' | 'mapDirect';
 /** One traversal per query batch; never uses Map nodes/edges or persists route knowledge. */
 export function areaInformationKnown(state: Readonly<PlayerState>, area: AreaDef, target: 'existence' | 'name' | 'utility' | 'condition'): boolean {
   if (!area.reveal?.[target]) return true;
-  return state.informationRevealProgress?.revealed.some(item => item.entityKind === 'area' && item.entityId === area.id && item.target === target) === true;
+  return state.initInformationRevealProgress?.revealed.some(item => item.entityKind === 'area' && item.entityId === area.id && item.target === target) === true;
 }
 
 function nodeInformationKnown(state: PlayerState, map: AreaMapDef, nodeId: string): boolean {
   const node = map.nodes.find(candidate => candidate.id === nodeId);
   if (!node?.reveal?.existence) return true;
-  return state.informationRevealProgress?.revealed.some(item => item.entityKind === 'areaMapNode'
+  return state.initInformationRevealProgress?.revealed.some(item => item.entityKind === 'areaMapNode'
     && item.mapId === map.id && item.nodeId === nodeId && item.target === 'existence') === true;
 }
 

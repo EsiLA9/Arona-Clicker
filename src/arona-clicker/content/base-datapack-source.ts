@@ -55,7 +55,7 @@ const defaultAreaMaps: AreaMapDef[] = defaultInits.map(init => {
     }
   }
   return {
-    id: navigationMapId(init.id), type:'area', name: `${init.name}区域图`,
+    id: navigationMapId(init.id), type:'area', initId:init.id, name: `${init.name}区域图`,
     ...(millennium ? {background:{grid:'diamond' as const,spacing:60}} : {}),
     nodes: areas.map((area, index) => ({
       id: nodeId(area.id), position: { x: (index % 3) * 240, y: Math.floor(index / 3) * 180 },

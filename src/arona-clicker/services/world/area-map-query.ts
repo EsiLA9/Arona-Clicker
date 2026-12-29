@@ -1,3 +1,4 @@
+import {areaMapOwner} from '../../../data-services/registry/area-map-ownership';
 import { areaOnly,collectedAreaIds } from '../../../data-services/contracts/area-map';
 
 import type { AreaMapNodeFunction, AreaMapNodeDef } from '../../../data-services/contracts/area-map';
@@ -65,7 +66,7 @@ export class AreaMapQuery implements AreaMapQueryPort {
 
   private canOpenMap(mapId: string): boolean {
     const map = areaOnly(this.context.registry().areaMaps.get(mapId));
-    return !!map && (!map.openCondition || this.evaluate(map.openCondition));
+    return !!map && !!this.context.state().activeInit && areaMapOwner(this.context.registry().areaMaps,this.context.registry().areas,mapId)===this.context.state().activeInit && (!map.openCondition || this.evaluate(map.openCondition));
   }
 
   getCollectedMapEntries(): readonly AreaMapCollectionEntry[] {

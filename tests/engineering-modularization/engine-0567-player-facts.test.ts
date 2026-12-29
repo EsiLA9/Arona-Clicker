@@ -105,3 +105,38 @@ it('0606 gives an active run one owner, not a second writable parked image', () 
     expect(b.state.resources[CREDIT] ?? 0).toBe(0);
   } finally { a.dispose(); b.dispose(); }
 });
+
+it('1125 parks discoveries with their InitRun and retires only the selected discoveries',async()=>{
+  const game=new GameInstance();
+  try{
+    const pack=structuredClone(defaultDatapack);
+    const a=pack.areaMaps!.find(m=>m.initId===OFFICE)!;
+    const b=pack.areaMaps!.find(m=>m.initId===MILLENNIUM)!;
+    const atlas=pack.areaMaps!.find(m=>m.type==='atlas'&&m.atlasRoot)!;
+    const prepare=(map:typeof a)=>{
+      const n=map.nodes[0];
+      n.reveal={...n.reveal,utility:{mode:'explicit'}};
+      return {entityKind:'areaMapNode' as const,mapId:map.id,nodeId:n.id,target:'utility' as const};
+    };
+    const ka=prepare(a),kb=prepare(b),kg=prepare(atlas);
+    game.init([pack]);expect(game.inits.startNewGame(OFFICE)).toBe(true);
+    expect(game.mutations.grantInformationTarget(ka)).toBe(true);
+    expect(game.mutations.grantInformationTarget(kg)).toBe(true);
+    expect(game.mutations.grantInformationTarget(kb)).toBe(false);
+    expect(game.inits.enterInit(MILLENNIUM)).toBe(true);
+    expect(game.mutations.grantInformationTarget(kb)).toBe(true);
+    expect(game.state.initInformationRevealProgress?.revealed).toContainEqual(kb);
+    expect(game.state.initSnapshots?.[OFFICE]?.initInformationRevealProgress?.revealed).toContainEqual(ka);
+    expect(game.state.informationRevealProgress?.revealed).toContainEqual(kg);
+    const snapshot=game.state.initSnapshots![OFFICE];
+    const facts=captureParkedWorldFacts(snapshot,game.registry,{passiveCooldowns:{entries:{},pools:{},edges:[]},studentBlocks:{}});
+    expect(worldPlayerFacts(facts).initInformationRevealProgress?.revealed).toContainEqual(ka);
+    expect(game.inits.enterInit(OFFICE)).toBe(true);
+    expect(game.state.initInformationRevealProgress?.revealed).toContainEqual(ka);
+    expect(await game.inits.confirmRetireInitRun(game.inits.previewRetireInitRun(OFFICE))).toMatchObject({status:'retired'});
+    expect(game.inits.enterInit(OFFICE)).toBe(true);
+    expect(game.state.initInformationRevealProgress?.revealed).not.toContainEqual(ka);
+    expect(game.state.initSnapshots?.[MILLENNIUM]?.initInformationRevealProgress?.revealed).toContainEqual(kb);
+    expect(game.state.informationRevealProgress?.revealed).toContainEqual(kg);
+  }finally{game.dispose();}
+});

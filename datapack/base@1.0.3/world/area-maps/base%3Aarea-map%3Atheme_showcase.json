@@ -3,6 +3,7 @@
     {
       "id": "base:area-map:theme_showcase",
       "type": "area",
+      "initId": "base:init:theme_showcase",
       "name": "主题系统展示 Init区域图",
       "nodes": [
         {

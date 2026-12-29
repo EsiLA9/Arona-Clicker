@@ -38,6 +38,6 @@ export const ROOT_FIELD_OWNERS = {
   progressId: 'profile identity', activeInit: 'active selection', initSnapshots: 'parked InitRun owners',
   globalResources: 'Global/wallet', extras: 'Global/extras', recentCommerce: 'Global/commerce',
   gachaSeed: 'Global/random', globalShopPurchaseRecords: 'Global/shop',
-  unlockedInits: 'Global/unlocks', visitedInits: 'Global/visits', informationRevealProgress: 'Global/reveals',
+  unlockedInits: 'Global/unlocks', visitedInits: 'Global/visits', informationRevealProgress: 'Global/account reveals and unresolved legacy records',
   milestoneProgress: 'Global/milestones', tagEffects: 'derived/Affector', entityEffects: 'derived/Affector',
 } as const satisfies Record<Explicit, string>;

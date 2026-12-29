@@ -97,7 +97,7 @@ export function captureGlobalFacts(state: Readonly<PlayerState>, definitions: Sc
 export type SavedWorldTiming = Pick<WorldFacts, 'passiveCooldowns' | 'studentBlocks'>;
 
 function worldRecordFacts(
-  state: Readonly<Pick<PlayerState, 'resources' | 'currentAreaId' | 'visitedAreas' | 'collectedAreaMapIds'
+  state: Readonly<Pick<PlayerState, 'resources' | 'currentAreaId' | 'visitedAreas' | 'collectedAreaMapIds' | 'initInformationRevealProgress'
     | 'inventory' | 'flags' | 'triggersCompleted' | 'shopPurchaseRecords'> & ScopedRuntimeFacts>,
   definitions: ScopeRegistry, extrasInput: InitSnapshot['extras'], timing: SavedWorldTiming, parked = false,
 ): WorldFacts {
@@ -110,6 +110,7 @@ function worldRecordFacts(
     currentAreaId: state.currentAreaId ?? null,
     visitedAreas: Object.freeze([...(state.visitedAreas ?? [])]),
     collectedAreaMapIds: Object.freeze([...(state.collectedAreaMapIds ?? [])]),
+    ...(state.initInformationRevealProgress?.revealed.length?{initInformationRevealProgress:capturedObject(state.initInformationRevealProgress,'initInformationRevealProgress')}:{}),
     inventory: Object.freeze({ ...state.inventory }),
     flags: Object.freeze({ ...state.flags }),
     triggersCompleted: Object.freeze([...(state.triggersCompleted ?? [])]),
@@ -157,14 +158,15 @@ function materializeCharacters(facts: CharacterFacts): CharacterProjection {
 
 export type WorldPlayerFacts = Pick<InitSnapshot, 'resources' | 'spotLevels' | 'visitedAreas'
   | 'inventory' | 'unlockedEnhancements' | 'flags' | 'triggersCompleted'
-  | 'currentAreaId' | 'collectedAreaMapIds' | 'extras' | 'shopPurchaseRecords'> & CharacterProjection;
+  | 'currentAreaId' | 'collectedAreaMapIds' | 'initInformationRevealProgress' | 'extras' | 'shopPurchaseRecords'> & CharacterProjection;
 
 /** Applies only owned data; a validated domain owner still installs Story, RNG and effects. */
 export function worldPlayerFacts(facts: WorldFacts): WorldPlayerFacts {
   return {
     resources: { ...facts.resources }, spotLevels: { ...facts.spotLevels },
     visitedAreas: [...facts.visitedAreas], currentAreaId: facts.currentAreaId ?? undefined,
-    collectedAreaMapIds: [...facts.collectedAreaMapIds], inventory: { ...facts.inventory },
+    collectedAreaMapIds: [...facts.collectedAreaMapIds],
+    initInformationRevealProgress:structuredClone(facts.initInformationRevealProgress??{revealed:[]}) as unknown as InitSnapshot['initInformationRevealProgress'], inventory: { ...facts.inventory },
     unlockedEnhancements: [...facts.unlockedEnhancements], flags: { ...facts.flags },
     triggersCompleted: [...facts.triggersCompleted],
     shopPurchaseRecords: structuredClone(facts.shopPurchaseRecords) as InitSnapshot['shopPurchaseRecords'],
