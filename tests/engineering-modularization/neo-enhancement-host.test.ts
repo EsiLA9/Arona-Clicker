@@ -208,3 +208,78 @@ it('reuses the world service summaries and amount dialog, saving only Enhancemen
     expect(row().value).toEqual(expected);
   }finally{f.dispose();editorLayout.setNeo(previous);}
 },20_000);
+
+it('uses an atomic attachment choice, keeps optional metadata and edits only the selected added function',async()=>{
+  const f=await fixture(),previous=editorLayout.state.neo;
+  try{
+    editorLayout.setNeo(true);
+    const source=f.base.datapack.enhancements!.find(row=>row.id==='base:enhancement:field_logistics')!;
+    f.ctrl.editor.openWorldBrowser(true);
+    await vi.waitFor(()=>expect(f.ctrl.editor.openAuthorDeclaration(f.record,'enhancements',source.id)).toBe(true));
+    const actions=f.ctrl.editor.createEntityWorkbenchActions(),identity={record:f.record,table:'enhancements',key:source.id} as const;
+    const row=()=>resolveEntityDocument(actions,identity)!;
+    const initial=structuredClone(row().value);
+    const revision=()=>f.game.workingCopies.get(f.record)!.revision;
+    const kind=()=>f.root.querySelector<HTMLSelectElement>('[data-enhancement-attachment-kind]')!;
+    const choose=(value:string)=>{kind().value=value;kind().dispatchEvent(new Event('change',{bubbles:true}));};
+    const button=(selector:string)=>document.querySelector<HTMLButtonElement>(selector)!;
+    const firstRevision=revision();
+    await vi.waitFor(()=>expect(kind()?.value).toBe('spot'));
+    choose('area');
+    await vi.waitFor(()=>expect(button('[data-modal-action="apply"]')).toBeTruthy());
+    button('[data-nv-cancel]').click();
+    expect(revision()).toBe(firstRevision);
+    expect(row().value).toEqual(initial);
+    const area=f.base.datapack.areas.find(x=>x.id==='base:area:schale_main')!;
+    choose('area');
+    await vi.waitFor(()=>expect(button('[data-nv-value="'+area.id+'"]')).toBeTruthy());
+    button('[data-nv-value="'+area.id+'"]').click();
+    button('[data-modal-action="apply"]').click();
+    await vi.waitFor(()=>expect(row().value).toEqual({...initial,attachment:{kind:'area',areaId:area.id}}));
+    await vi.waitFor(()=>expect(f.game.workingCopies.savedRevision(f.record)).toBe(revision()));
+    await vi.waitFor(()=>expect(kind()?.value).toBe('area'));
+    const spot=f.base.datapack.spots.find(x=>x.id==='base:spot:field_work')!;
+    choose('spot');
+    await vi.waitFor(()=>expect(document.querySelector('.app-modal.is-open input[type="search"]')).toBeTruthy());
+    const search=document.querySelector<HTMLInputElement>('.app-modal.is-open input[type="search"]')!;
+    search.value=spot.id;search.dispatchEvent(new Event('input',{bubbles:true}));
+    await vi.waitFor(()=>expect(button('[data-nv-value="'+spot.id+'"]')).toBeTruthy());
+    button('[data-nv-value="'+spot.id+'"]').click();button('[data-modal-action="apply"]').click();
+    await vi.waitFor(()=>expect(row().value.attachment).toEqual({kind:'spot',spotId:spot.id}));
+    await vi.waitFor(()=>expect(f.game.workingCopies.savedRevision(f.record)).toBe(revision()));
+    await vi.waitFor(()=>expect(kind()?.value).toBe('spot'));
+    choose('global');
+    await vi.waitFor(()=>expect(button('[data-modal-action="commit-global"]')).toBeTruthy());
+    button('[data-modal-action="commit-global"]').click();
+    await vi.waitFor(()=>expect(row().value).toEqual({...initial,attachment:{kind:'global'}}));
+    await vi.waitFor(()=>expect(f.game.workingCopies.savedRevision(f.record)).toBe(revision()));
+    await vi.waitFor(()=>expect(kind()?.querySelector<HTMLOptionElement>('option[selected]')?.value).toBe('global'));
+    expect(kind().value).toBe('global');
+    expect(f.root.querySelector('[data-enhancement-target]')).toBeNull();
+    const set=(key:string,value:string)=>{
+      const input=f.root.querySelector<HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement>('[data-enhancement-field="'+key+'"]')!;
+      input.value=value;input.dispatchEvent(new Event('change',{bubbles:true}));
+    };
+    set('tags','研究 / 记录\n中文');
+    await vi.waitFor(()=>expect(row().value.tags).toEqual([['研究','记录'],['中文']]));
+    await vi.waitFor(()=>expect(f.game.workingCopies.savedRevision(f.record)).toBe(revision()));
+    await vi.waitFor(()=>expect(f.root.querySelector<HTMLTextAreaElement>('[data-enhancement-field="tags"]')?.value).toBe('研究 / 记录\n中文'));
+    set('maxStacks','3');
+    await vi.waitFor(()=>expect(row().value.maxStacks).toBe(3));
+    await vi.waitFor(()=>expect(f.game.workingCopies.savedRevision(f.record)).toBe(revision()));
+    await vi.waitFor(()=>expect(f.root.querySelector<HTMLInputElement>('[data-enhancement-field="maxStacks"]')?.value).toBe('3'));
+    set('maxStacks','');
+    await vi.waitFor(()=>expect(row().value).not.toHaveProperty('maxStacks'));
+    await vi.waitFor(()=>expect(f.game.workingCopies.savedRevision(f.record)).toBe(revision()));
+    expect(f.root.querySelector('[data-entity-field="attachment"],[data-entity-field="addsFunctionalities"]')).toBeNull();
+    expect(f.root.querySelectorAll('[data-unified-effect-editor]')).toHaveLength(1);
+    f.root.querySelector<HTMLButtonElement>('[data-spot-function-open]')!.click();
+    await vi.waitFor(()=>expect(f.root.querySelector('[data-spot-function-field="id"]')).toBeTruthy());
+    const id=f.root.querySelector<HTMLInputElement>('[data-spot-function-field="id"]')!;
+    id.value='revised-local-id';id.dispatchEvent(new Event('change',{bubbles:true}));
+    await vi.waitFor(()=>expect(row().value.addsFunctionalities).toEqual([{id:'revised-local-id',kind:'parkInit'}]));
+    expect(row().value).toEqual({...initial,attachment:{kind:'global'},tags:[['研究','记录'],['中文']],
+      addsFunctionalities:[{id:'revised-local-id',kind:'parkInit'}]});
+    await vi.waitFor(()=>expect(f.game.workingCopies.savedRevision(f.record)).toBe(revision()));
+  }finally{f.dispose();editorLayout.setNeo(previous);}
+},25_000);

@@ -208,6 +208,7 @@ function mapMetadataField(table:DatapackListField,field:string):boolean {
 }
 
 /** Explicit optional section for the shared authored functionality editor. */
+export const enhancementMetadataField=(table:DatapackListField,field:string)=>table==='enhancements'&&['tags','maxStacks','irreversible','attachment'].includes(field);
 export const enhancementPriceField=(table:DatapackListField,field:string)=>table==='enhancements'&&field==='price';
 export const enhancementFunctionField=(table:DatapackListField,field:string)=>table==='enhancements'&&field==='addsFunctionalities';
 
@@ -215,7 +216,7 @@ export function setEntityInput(draft: EntityDraft, row: EntityRow, field: string
   const { identity } = draft;
   if (identity.record !== row.record || identity.table !== row.table || identity.key !== row.key
     || copy.recordId !== row.record || copy.revision !== row.revision
-    || !row.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)&&!optionalThemeField(row.table,field)&&!pictureMetadataField(row.table,field)&&!inlineAffectorField(row.table,field)&&!mapMetadataField(row.table,field)&&!enhancementFunctionField(row.table,field)&&!enhancementPriceField(row.table,field)) return;
+    || !row.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)&&!optionalThemeField(row.table,field)&&!pictureMetadataField(row.table,field)&&!inlineAffectorField(row.table,field)&&!mapMetadataField(row.table,field)&&!enhancementFunctionField(row.table,field)&&!enhancementPriceField(row.table,field)&&!enhancementMetadataField(row.table,field)) return;
   const existing = draft.inputs.get(field);
   draft.editEpoch++;
   draft.inputs.set(field, existing ? { ...existing, text } : { text, path: row.path, revision: copy.revision,
@@ -229,7 +230,7 @@ export function entityInputMayRebase(identity: EntityDocumentIdentity, input: En
 }
 
 export function entityInputConflict(row: EntityRow, input: EntityInput, field: string, copy: PackWorkingCopy): boolean {
-  return !entityInputMayRebase(row, input, copy) || row.path !== input.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)&&!optionalThemeField(row.table,field)&&!pictureMetadataField(row.table,field)&&!inlineAffectorField(row.table,field)&&!mapMetadataField(row.table,field)&&!enhancementFunctionField(row.table,field)&&!enhancementPriceField(row.table,field)
+  return !entityInputMayRebase(row, input, copy) || row.path !== input.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)&&!optionalThemeField(row.table,field)&&!pictureMetadataField(row.table,field)&&!inlineAffectorField(row.table,field)&&!mapMetadataField(row.table,field)&&!enhancementFunctionField(row.table,field)&&!enhancementPriceField(row.table,field)&&!enhancementMetadataField(row.table,field)
     || JSON.stringify(row.value[field]) !== input.original;
 }
 
@@ -274,8 +275,28 @@ export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' |
   }
   const value = { ...match.value } as WorkingDefinition;
   for (const [field, input] of draft.inputs) {
-    if (field === 'id' || field === 'resourceId' || !Object.prototype.hasOwnProperty.call(value, field)&&!optionalPictureField(table,field)&&!optionalThemeField(table,field)&&!pictureMetadataField(table,field)&&!inlineAffectorField(table,field)&&!mapMetadataField(table,field)&&!enhancementFunctionField(table,field)&&!enhancementPriceField(table,field)) throw new Error('不可编辑该字段。');
+    if (field === 'id' || field === 'resourceId' || !Object.prototype.hasOwnProperty.call(value, field)&&!optionalPictureField(table,field)&&!optionalThemeField(table,field)&&!pictureMetadataField(table,field)&&!inlineAffectorField(table,field)&&!mapMetadataField(table,field)&&!enhancementFunctionField(table,field)&&!enhancementPriceField(table,field)&&!enhancementMetadataField(table,field)) throw new Error('不可编辑该字段。');
     if (entityInputConflict(row, input, field, copy)) throw new Error(field + ' 已修改，请核对文件值后重试。原输入仍保留。');
+    if(enhancementMetadataField(table,field)){
+      if(!input.text.trim()){
+        if(field==='attachment')throw new Error('强化必须声明挂载类型。');
+        delete value[field];continue;
+      }
+      const next=parseAuthorJsonForRewrite(input.text,path);
+      if(field==='attachment'){
+        if(!next||typeof next!=='object'||Array.isArray(next))throw new Error('强化挂载必须是对象。');
+        const attachment=next as Record<string,unknown>;
+        if(attachment.kind==='global'&&('areaId'in attachment||'spotId'in attachment)
+          ||attachment.kind==='area'&&(typeof attachment.areaId!=='string'||!attachment.areaId.trim()||'spotId'in attachment)
+          ||attachment.kind==='spot'&&(typeof attachment.spotId!=='string'||!attachment.spotId.trim()||'areaId'in attachment)
+          ||!['global','area','spot'].includes(String(attachment.kind)))throw new Error('强化挂载类型与目标不匹配。');
+      }
+      if(field==='maxStacks'&&(typeof next!=='number'||!Number.isSafeInteger(next)||next<1))throw new Error('最大层数须为正整数。');
+      if(field==='irreversible'&&typeof next!=='boolean')throw new Error('不可撤回设置须为布尔值。');
+      if(field==='tags'&&(!Array.isArray(next)||next.some(tag=>!Array.isArray(tag)||!tag.length||tag.some((part:unknown)=>typeof part!=='string'||!part.trim()))))
+        throw new Error('标签路径必须由非空文本组成。');
+      value[field]=next;continue;
+    }
     if(enhancementPriceField(table,field)){
       if(!input.text.trim()){delete value[field];continue;}
       const price=parseAuthorJsonForRewrite(input.text,path);
@@ -402,8 +423,8 @@ export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' |
   if (table === 'areaMaps') {validateEdges(value);if([...draft.inputs.keys()].some(key=>mapMetadataField(table,key)))validateAreaMapShapes([value],message=>{throw Error(message)});}
   const edits: WorkingDefinitionChange[] = [...draft.inputs].map(([field, input]) => {
     const picture=optionalPictureField(table,field)||optionalThemeField(table,field)||pictureMetadataText(table,field);
-    const asText = picture||mapMetadataField(table,field)&&['name','description','collection'].includes(field)||typeof match.value[field] === 'string'&&!mapMetadataField(table,field)&&!enhancementFunctionField(table,field)&&!enhancementPriceField(table,field);
-    const unset=(picture||pictureMetadataField(table,field)||mapMetadataField(table,field)||enhancementFunctionField(table,field)||enhancementPriceField(table,field))&&value[field]===undefined;
+    const asText = picture||mapMetadataField(table,field)&&['name','description','collection'].includes(field)||typeof match.value[field] === 'string'&&!mapMetadataField(table,field)&&!enhancementFunctionField(table,field)&&!enhancementPriceField(table,field)&&!enhancementMetadataField(table,field);
+    const unset=(picture||pictureMetadataField(table,field)||mapMetadataField(table,field)||enhancementFunctionField(table,field)||enhancementPriceField(table,field)||enhancementMetadataField(table,field))&&value[field]===undefined;
     return { kind: 'field', table, path, id: key, pointer: match.pointer, field,
       raw: unset?'':asText ? String(value[field]) : JSON.stringify(value[field]), asText, unset, expected: { original: input.original } };
   });

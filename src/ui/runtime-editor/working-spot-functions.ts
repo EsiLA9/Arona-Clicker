@@ -102,7 +102,7 @@ export function renderWorkingSpotFunctionDetail(ctx:UIContext,functions:unknown,
   const rows=Array.isArray(functions)?functions:[];
   const eligible=Number.isInteger(selected.index)&&valueAt(rows[selected.index],['id'])===selected.id
     &&rows.filter(row=>valueAt(row,['id'])===selected.id).length===1;
-  return '<section data-neo-spot-functions>'+neoAction(ctx,'返回设施属性','data-spot-function-back')+
+  return '<section data-neo-spot-functions>'+neoAction(ctx,'返回属性','data-spot-function-back')+
     (eligible?renderSpotFunctionContent(ctx,functions,undefined,pending,historicalReference,navigation,scope,selected)
       :'<p role="status">原功能已变化，返回并重新选择。</p>')+'</section>';
 }
@@ -138,7 +138,7 @@ function renderSpotFunctionContent(ctx: UIContext, functions: unknown, pools: un
       <button type="button" class="mini-action" data-spot-${scope}-command="remove">移除</button></div>`;
   return `<section data-editor-key="spot-functions"${scope||selection||poolsOnly?' data-neo-spot-functions':''}>
     ${pending || issue ? `<p role="status" data-spot-function-issue>${e(issue ?? '功能有待修正的原文。')}</p>` : ''}
-    ${poolsOnly?'':`<fieldset><legend>设施功能</legend>
+    ${poolsOnly?'':`<fieldset><legend>${selection?'功能详情':'设施功能'}</legend>
       ${rows.map((row, index) => {
         if(selection&&selection.index!==index)return '';
         const id = valueAt(row, ['id']), kind = valueAt(row, ['kind']);
