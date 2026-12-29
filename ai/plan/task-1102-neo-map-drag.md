@@ -1,6 +1,6 @@
 # Task 1102 · 预留拖拽与坐标输入共用的位置写入边界
 
-状态：暂缓
+状态：施工中
 
 [[ai/initiatives/neo-map-inspector/README|NEO 地图右栏规整与节点 CRUD 规划]]
 
@@ -36,3 +36,7 @@ components/map/map-camera-input.ts、workspace/area-map-camera.ts 负责指针�
 ## 8. 施工记录
 
 本轮无拖拽施工。现有 NeoMapNodeEditor.edit(id,{position:{x,y}}) 是完整地面位置的同一变更入口；未来指针预览结束只调用一次，取消/切版/失焦/节点失效丢弃预览。验收矩阵按正文保留。 证据及遗留验证项见 [[ai/initiatives/neo-map-inspector/acceptance|本轮验收记录]]。
+
+## 本次授权（2026-12-29）
+
+允许在 NEO 可写地图提供创作工具。新建沿用已有对话框并预填当前视野中心；拖动默认关闭，可解锁整图或只解锁当前选中节点。锁不写入数据包。地面坐标按本任务既定算法计算，预览不写工作稿，松手提交一次，取消不写。这次不引入吸附、连线编辑、跨包节点或运行时机制。
