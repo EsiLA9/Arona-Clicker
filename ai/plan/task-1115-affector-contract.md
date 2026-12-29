@@ -1,6 +1,6 @@
 # Task 1115 · 统一普通 Affector 与条件组合的作者声明
 
-状态：待处理
+状态：待验收
 
 专题见 [[ai/initiatives/affector-foundation/README|Affector 基础统一与即时获得]]。以 4bd9bc9a 为调查基线，开工时复核工作树。
 
@@ -30,4 +30,4 @@ src/engine/contracts/affector.ts 的 AffectorEffect 混合 effects、flows、zon
 
 ## 7. 施工记录
 
-待施工。
+已施工：正式作者类型 Affector（单载荷）/ AffectorGroup（共享条件）及 Item、Enhancement、ColorEquipment 工厂和 Schema 已同步。旧 Bundle 仍可读取；独立项无需空 effects。纯转换、混合与非法载荷定向测试通过。当前待负责人验收。

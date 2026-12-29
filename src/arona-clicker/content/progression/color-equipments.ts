@@ -1,11 +1,11 @@
 import { colorEquipment } from '../def-factory/index';
 import { Character, Resource } from '../../types/ids';
 import type { ColorEquipmentDef } from '../../../data-services/contracts/color';
-import type { AffectorBundle } from '../../../engine/contracts/affector';
+import type { Affector } from '../../../engine/contracts/affector';
 
-function income(amount: number): AffectorBundle {
+function income(amount: number): Affector {
   return {
-    entries: [{ effects: [], flows: [{ target: { kind: 'root' }, lane: 'extra', resource: Resource.Credit, value: amount }] }],
+    kind: 'flow', flow: { target: { kind: 'root' }, lane: 'extra', resource: Resource.Credit, value: amount },
   };
 }
 

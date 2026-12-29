@@ -1,3 +1,4 @@
+import { normalizeOwnedAffectorRules } from '../../../engine/contracts/affector-normalize';
 import {renderOverlayScrollbar,renderOverlayViewport} from '../../interaction/overlay-scrollbar';
 import {captureNextScrolls,restoreNextScrolls,createNextScrollMemory,nextScrollOwner,takeNextScrollTop,restoreNextScrollTop} from '../../workspace/next-scroll';
 import type { UIContext } from '../../runtime/context';
@@ -78,13 +79,14 @@ function reason(row:InventoryRow):string{
 function renderDetail(ctx:UIContext,w:InventoryWorkspaceState,row?:InventoryRow){
   if(!row)return '<div class="next-inventory-empty"><h3>尚未选择物品</h3><p>选择物品方格，查看它的说明与可用操作。</p></div>';
   const e=ctx.escapeHtml,item=row.item,why=reason(row);
-  const effects=item?.useEffects??[];
-  const held=(item?.affectors??[]).flatMap(bundle=>describeAffectorBundle(bundle,ctx.nameOf));
+  const effects=item?.useEffects??[], pickup=item?.pickupEffects??[];
+  const held=normalizeOwnedAffectorRules(item).flatMap(row=>describeAffectorBundle(row.rule,ctx.nameOf));
   return `<article class="next-inventory-detail" data-ui-key="item-detail:${e(row.id)}" data-next-motion-piece="inventory-detail:${e(row.id)}">
      <div class="next-inventory-art" data-item-rarity="${e(row.rarity??'unknown')}">${renderNextItemArt(ctx,item,artPart(row.id,true))}</div>
      <div class="next-inventory-heading"><small>${row.rarity?rarities[row.rarity]:'未定义'} · ${row.type?types[row.type]:'未知物品'}</small><h2>${e(row.name)}</h2><strong>持有 <span data-next-inventory-owned>${ctx.formatNumber(row.count)}</span>${row.maxStack!==null?' / '+ctx.formatNumber(row.maxStack):''}</strong></div>
      <p>${e(row.description)}</p>
      ${effects.length?`<section><h3>使用效果</h3><ul>${effects.map(effect=>'<li>'+e(describeEffect(effect,ctx.nameOf))+'</li>').join('')}</ul></section>`:''}
+     ${pickup.length?'<section><h3>获得时</h3><ul>'+pickup.map(effect=>'<li>'+e(describeEffect(effect,ctx.nameOf))+'</li>').join('')+'</ul></section>':''}
      ${held.length?`<section><h3>持有效果</h3><ul>${held.map(line=>'<li>'+e(line)+'</li>').join('')}</ul></section>`:''}
      ${item?.sellPrice?`<small>参考售价：${ctx.formatNumber(item.sellPrice.amount)} ${e(ctx.nameOf('resource',item.sellPrice.resourceId))}</small>`:''}
      <div class="next-inventory-use"><button type="button" class="next-area-small next-inventory-use-button" data-inventory-use="${e(row.id)}"${row.usable?'':' disabled'}><span>使用 1 件</span></button>${why?'<small>'+e(why)+'</small>':''}</div>

@@ -23,8 +23,8 @@ it('opens a read-only item through the rail and preserves the active tab on expl
     item!.click();
     expect(ctrl.editor.browseInstances.active?.providerKey).toBe('entity-document');
     expect(root.querySelector<HTMLTextAreaElement>('[data-entity-field="name"]')?.readOnly).toBe(true);
-    expect(root.querySelector('[data-inline-affectors] [data-neo-gap]')).toBeNull();
-    expect(root.querySelector('[data-inline-affectors] [data-neo-row-action]')).toBeNull();
+    expect(root.querySelector('[data-unified-effect-editor] [data-neo-gap]')).toBeNull();
+    expect(root.querySelector('[data-unified-effect-editor] [data-neo-row-action]')).toBeNull();
     expect(ctrl.editor.setActiveEditorExplorer('world')).toBe(true);
     expect(ctrl.editor.browseInstances.active?.providerKey).toBe('entity-document');
     expect(ctrl.editor.locateActiveEditorResource('type')).toBe(true);
@@ -111,28 +111,30 @@ it('preserves unsaved entity input when closing a background tab is cancelled', 
       .find(row=>row.id===value.id)?.value.iconPicId;
     await vi.waitFor(()=>expect(field()).toBe(picture));
     await vi.waitFor(()=>expect(image().value).toBe(picture));
-    // Actual entity document path: add a new optional owner field, edit nested data,
-    // duplicate the whole bundle, then persist through the same revision-fenced save.
-    const collection=()=>root.querySelector<HTMLElement>('[data-inline-affectors="affectors"]')!;
+    // Real authoring path: create a typed ongoing flow, then move it into an
+    // immediate reward. Both source and destination must change in one save.
+    const collection=()=>root.querySelector<HTMLElement>('[data-affector-field="affectors"]')!;
+    const stored=()=>workingDefinitionFiles(game.workingCopies.get(record)!,['items']).flatMap(file=>file.rows)
+      .find(row=>row.id===value.id)?.value;
     expect(collection()).toBeTruthy();
     collection().querySelector<HTMLButtonElement>('[data-neo-gap]')!.click();
-    const text=collection().querySelector<HTMLTextAreaElement>('[data-inline-affector-row]')!;
-    const original={label:'held effect',entries:[{label:'flow',effects:[],flows:[{resource:'base:resource:credit',value:2}]}],extra:{kept:true}};
-    text.value=JSON.stringify(original);
-    text.dispatchEvent(new Event('input',{bubbles:true}));
-    collection().querySelector<HTMLButtonElement>('[data-neo-row-action="copy"]')!.click();
-    const copied=collection().querySelectorAll<HTMLTextAreaElement>('[data-inline-affector-row]');
-    expect(copied.length).toBe(2);
-    expect(JSON.parse(copied[1].value)).toEqual(original);
-    copied[1].value=JSON.stringify({...original,label:'copy'});
-    copied[1].dispatchEvent(new Event('input',{bubbles:true}));
-    expect(JSON.parse(copied[0].value)).toEqual(original);
-    collection().querySelector<HTMLButtonElement>('[data-inline-entry-op="effects"]')!.click();
-    expect(document.querySelector('[data-working-list-rows]')).toBeTruthy();
-    document.querySelector<HTMLButtonElement>('.app-modal.is-open .modal-close')!.click();
-    root.querySelector<HTMLButtonElement>('[data-entity-save]')!.click();
-    await vi.waitFor(()=>expect(workingDefinitionFiles(game.workingCopies.get(record)!,['items']).flatMap(file=>file.rows)
-      .find(row=>row.id===value.id)?.value.affectors).toEqual([original,{...original,label:'copy'}]));
+    const modalField=(key:string,value:string)=>{
+      const field=document.querySelector<HTMLInputElement|HTMLSelectElement>('[data-affector-edit="'+key+'"]')!;
+      field.value=value;field.dispatchEvent(new Event('change',{bubbles:true}));
+    };
+    modalField('kind','flow');
+    modalField('flow.resource','base:resource:credit');
+    modalField('flow.value','2');
+    document.querySelector<HTMLButtonElement>('[data-modal-action="save-affector"]')!.click();
+    const flow={kind:'flow',flow:{resource:'base:resource:credit',value:2}};
+    await vi.waitFor(()=>expect(stored()?.affectors).toEqual([flow]));
+    await vi.waitFor(()=>expect(collection().querySelector('[data-affector-action="move-time"]')).toBeTruthy());
+    collection().querySelector<HTMLButtonElement>('[data-affector-action="move-time"]')!.click();
+    const target=document.querySelector<HTMLSelectElement>('[data-effect-time]')!;
+    target.value='pickupEffects';
+    document.querySelector<HTMLButtonElement>('[data-modal-action="move-effect"]')!.click();
+    await vi.waitFor(()=>expect(stored()).toMatchObject({affectors:[],pickupEffects:[{op:'addResource',target:'base:resource:credit',value:2}]}));
+    await vi.waitFor(()=>expect(root.querySelector('[data-affector-field="pickupEffects"] [data-affector-action="reward"]')).toBeTruthy());
 
   } finally {
     ctrl?.destroy();

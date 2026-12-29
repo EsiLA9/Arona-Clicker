@@ -303,3 +303,34 @@ it('a changed consent or invented decision ID cannot consume the actually displa
   expect(commands.checkoutShop(offer)).toMatchObject({status:'committed',replayed:true});
   expect(game.state.resources[Resource.Credit]).toBe(12);
 });
+
+it('credits one pickup reward per purchased item type and does not treat the payment ingredient as used', async () => {
+  const pack = structuredClone(defaultDatapack);
+  // local fresh instance: all effects are authored, validated and run by the real shop path.
+  const drinkDef = pack.items!.find(row => row.id === drink)!;
+  drinkDef.pickupEffects = [{op:'addResource',target:Resource.Credit,value:10}];
+  drinkDef.useEffects = [{op:'addResource',target:Resource.Credit,value:1000}];
+  const local = new GameInstance();
+  try {
+    local.init([pack]);
+    const commands = createGameCommands(local);
+    commands.unlockInit('base:init:abydos');
+    expect(commands.startNewGame('base:init:abydos')).toBe(true);
+    local.mutations.setSpotLevel(spotId,1);
+    local.mutations.setResource(Resource.Credit,100);
+    const quote = local.shopService.quote(order(['energy-drink',1]));
+    if (quote.status !== 'ready') throw Error(quote.reason);
+    const payment = quote.payment.accounts.find(row => row.account.id === Resource.Credit)!;
+    const confirmation = {accepted:quote.terms};
+    expect(commands.checkoutShop(confirmation)).toMatchObject({status:'committed'});
+    expect(local.state.resources[Resource.Credit]).toBe(payment.rawAfter!+10);
+    expect(commands.checkoutShop(confirmation)).toMatchObject({status:'committed',replayed:true});
+    expect(local.state.resources[Resource.Credit]).toBe(payment.rawAfter!+10);
+    const exchange = local.shopService.quote(order(['field-note-exchange',1]));
+    if (exchange.status !== 'ready') throw Error(exchange.reason);
+    const prior = local.state.resources[Resource.Credit];
+    expect(commands.checkoutShop({accepted:exchange.terms})).toMatchObject({status:'committed'});
+    expect(local.state.inventory[drink]??0).toBe(0);
+    expect(local.state.resources[Resource.Credit]).toBe(prior);
+  } finally { local.dispose(); }
+});

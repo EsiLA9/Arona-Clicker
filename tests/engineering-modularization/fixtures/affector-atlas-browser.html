@@ -1,0 +1,22 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><title>Affector Atlas QA</title></head><body><div id="app"></div>
+<script type="module">
+import '/src/ui/css/game.css';
+import '/src/ui/runtime/service-definitions.ts';
+import { GameInstance } from '/src/arona-clicker/runtime/runtime-game-instance.ts';
+import { UIController } from '/src/ui/controller/controller.ts';
+import { createGameCommands } from '/src/arona-clicker/runtime/runtime-commands.ts';
+import { defaultDatapack, DEFAULT_INIT_ID } from '/src/app/runtime-bootstrap.ts';
+const graphId='base:graph:foundation',nodeId='init:base:init:millennium';
+const ids=['base:item:qa_license_a','base:item:qa_license_b'];
+const pack=structuredClone(defaultDatapack);
+for(const id of ids)pack.items.push({id,name:id,description:'QA',type:'key',rarity:'common',maxStack:1,affectors:[{kind:'graph',graphId,nodeId}]});
+const game=new GameInstance();
+game.init([pack],{enterDefaultInit:false});
+const command=createGameCommands(game);
+command.startNewGame(DEFAULT_INIT_ID);
+const ui=new UIController(game,document.querySelector('#app'));
+ui.mount();
+ui.renderGlobalEnhancementSelect();
+ui.selectorPage.select({kind:'global-enh',entityId:'base:enhancement:foundation'});
+window.probe={game,ui,ids,graphId,nodeId,give:i=>game.itemService.giveItem(ids[i],1),remove:i=>game.mutations.removeItem(ids[i],1)};
+</script></body></html>

@@ -154,6 +154,39 @@ it('filters graph grants by host, definition and landing and retains the last ac
   expect(targets(second)).toMatchObject([{graphId:graph,nodeId:source.nodeId,instanceId:'two'}]);
   expect(targets(source,{...second,nodeId:'init:base:init:abydos'})).toHaveLength(2);
 });
+it('keeps a revealed authored atlas entrance through holder changes without inventing new entrances',()=>lobby(ui=>{
+ const ctx=ui.selectorPage.currentNextContext(),host='base:enhancement:foundation';
+ const graph='base:graph:foundation',landing='init:base:init:millennium',otherLanding='init:base:init:abydos';
+ const gate='global-enh:'+host,p={x:10,y:20};
+ const root=structuredClone(baseAtlasMaps.find(m=>m.atlasRoot)!);
+ const child=structuredClone(baseAtlasMaps.find(m=>m.id===graph)!);
+ const entrance=root.nodes.find(n=>n.id===gate)!;
+ // In this test the entrance gets its address from the enhancement definition,
+ // not from the optional authored visual constellation.
+ delete entrance.appearance!.constellation;
+ root.nodes.push({id:'unplaced',position:p},{id:'explicit',position:p,appearance:{constellation:{
+   enabled:true,offset:p,scale:.5,target:{graphId:graph,nodeId:landing},
+ }}});
+ const maps=new Map([[root.id,root],[child.id,child]]);
+ const original={mountEntityId:host,nodeId:landing,instanceId:'original'};
+ const item={mountEntityId:'sample:item:license',nodeId:landing,instanceId:'license'};
+ const unrelated={...item,nodeId:otherLanding};
+ const sources=new Map([[graph,[original,item,unrelated]]]);
+ const overlay=<T extends object>(base:T,key:string,value:unknown):T=>Object.defineProperty(Object.create(base),key,{value});
+ const game=overlay(overlay(ctx.game,'registry',overlay(ctx.game.registry,'areaMaps',maps)),'affectorEngine',overlay(ctx.game.affectorEngine,'getActiveGraphCapabilitySources',()=>sources));
+ const c={...ctx,game};
+ const at=(id:string)=>buildSelectorGraphView(c).nodes.find(n=>n.nodeId===id)!;
+ expect(at(gate).graphTargets).toMatchObject([{nodeId:landing,ready:true}]);
+ sources.set(graph,[item,unrelated]);
+ expect(at(gate).graphTargets).toMatchObject([{nodeId:landing,ready:true,instanceId:'license'}]);
+ expect(at('explicit').graphTargets).toMatchObject([{nodeId:landing,ready:true}]);
+ expect(at('unplaced').graphTargets).toEqual([]);
+ entrance.functionalities![0].condition={type:'AND',conditions:[{target:'alwaysTrue',key:'',comparator:'==',value:0}]};
+ expect(at(gate).graphTargets).toMatchObject([{nodeId:landing,ready:false}]);
+ sources.set(graph,[unrelated]);
+ expect(at(gate).graphTargets).toEqual([]);
+ expect(at('explicit').graphTargets).toEqual([]);
+}));
 // Isolate decoration switches from real lobby visibility and node identities.
 it('keeps the four forward/backdrop combinations independent, and limits cyclic grants to one visual level',()=>lobby((ui)=>{
  const ctx=ui.selectorPage.currentNextContext(),host='base:init:schale_office',childId='sample:graph:child',rootId='sample:graph:root';

@@ -102,12 +102,15 @@ const FIELD_RULES: Readonly<Record<string, readonly Rule[]>> = {
 
 /** Relative to a bundle's authored owner field, never to a separate definition. */
 const AFFECTOR_FIELDS: readonly Rule[] = [
+  [/^\.network\.areaIds\[\d+\]$/, 'Affector transit member', ['areas']],
+  [/^\.(?:flow|modifier)\.resource$/, 'Affector resource', ['resourceDefinitions']],
+  [/^\.connection\.(?:fromAreaId|toAreaId)$/, 'Affector connection area', ['areas']],
   [/^\.entries\[\d+\]\.areaTransitNetworks\[\d+\]\.areaIds\[\d+\]$/, 'Affector transit member', ['areas']],
   [/^\.entries\[\d+\]\.(?:flows\[\d+\]|zoneModifiers\[\d+\])\.resource$/, 'Affector resource', ['resourceDefinitions']],
   [/^\.entries\[\d+\]\.areaConnections\[\d+\]\.(?:fromAreaId|toAreaId)$/, 'Affector connection area', ['areas']],
 ];
-const AFFECTOR_EFFECT = /^\.entries\[\d+\]\.(?:effects|perTickEffects)\[\d+\]$/;
-const AFFECTOR_CONDITION = /^\.entries\[\d+\]\.condition(?:\.conditions\[\d+\])*$/;
+const AFFECTOR_EFFECT = /^(?:\.entries\[\d+\]\.(?:effects|perTickEffects)\[\d+\]|\.effect)$/;
+const AFFECTOR_CONDITION = /^(?:\.entries\[\d+\])?\.condition(?:\.conditions\[\d+\])*$/;
 const FLOW_TARGET_KINDS: Readonly<Record<string, string>> = { spot: 'spots', area: 'areas', init: 'inits' };
 const HOST_KINDS: Readonly<Record<string, string>> = {
   ...FLOW_TARGET_KINDS, item: 'items', character: 'characterVariants', enhancement: 'enhancements',
@@ -363,19 +366,20 @@ export function collectDefinitionReferences(
   };
 
   walk(value, '$', (node, path, parent, parentPath) => {
-    if (((kind === 'enhancements' || kind === 'items') && /^\$\.affectors\[\d+\]$/.test(path))
+    if (((kind === 'enhancements' || kind === 'items') && /^\$\.(?:affectors|affectorBundles)\[\d+\]$/.test(path))
       || (kind === 'colorEquipments' && /^\$\.whileEquipped\[\d+\]$/.test(path))) {
       if (isRecord(node)) affectorRoots.add(path);
     }
+    if (isRecord(node) && /^\.affectors\[\d+\]$/.test(path.slice([...affectorRoots].reverse().find(root => path.startsWith(root + '.'))?.length ?? path.length))) affectorRoots.add(path);
     const affectorPath = [...affectorRoots].reverse().find(root => path.startsWith(root + '.'));
     const relativeAffectorPath = affectorPath ? path.slice(affectorPath.length) : '';
     const affectorField = AFFECTOR_FIELDS.find(([pattern]) => pattern.test(relativeAffectorPath));
     if (affectorField) add(path, node, affectorField[1], affectorField[2]);
-    if (isRecord(node) && /^\.entries\[\d+\]\.flows\[\d+\]\.target$/.test(relativeAffectorPath)) {
+    if (isRecord(node) && /^\.(?:entries\[\d+\]\.flows\[\d+\]|flow)\.target$/.test(relativeAffectorPath)) {
       const targetKind = typedTargetKind(FLOW_TARGET_KINDS, node.kind);
       if (targetKind) add(path + '.id', node.id, 'Affector flow target', [targetKind]);
     }
-    if (isRecord(node) && /^\.entries\[\d+\]\.zoneModifiers\[\d+\]\.target$/.test(relativeAffectorPath)
+    if (isRecord(node) && /^\.(?:entries\[\d+\]\.zoneModifiers\[\d+\]|modifier)\.target$/.test(relativeAffectorPath)
       && node.kind === 'entity' && isRecord(node.ref)) {
       const ref = safeRecord(node.ref);
       const targetKind = typedTargetKind(ZONE_ENTITY_KINDS, ref.kind);
@@ -593,11 +597,20 @@ export function collectDefinitionReferences(
     }
 
     // These fields name their own declaration or a target in the product's navigation graph.
-    if (affectorPath && isRecord(parent) && parent.kind==='graph' && /^\.capabilities\[\d+\]\.graphId$/.test(relativeAffectorPath)) add(path,node,'星图授权目的地',['areaMaps']);
+    if (affectorPath && isRecord(parent) && parent.kind==='graph' && relativeAffectorPath === '.nodeId' && typeof parent.graphId === 'string') {
+      const context = { definitionKind: 'areaMaps', fullId: parent.graphId };
+      const locations = findEntries('areaMaps', parent.graphId).flatMap(entry => {
+        if (!isRecord(entry.value)) return [];
+        const map = safeRecord(entry.value);
+        return Array.isArray(map.nodes) ? map.nodes.flatMap((n, i) => isRecord(n) && n.id === node ? [{ ref: entry.ref, path: '$.nodes['+i+']' }] : []) : [];
+      });
+      add(path, node, '星图授权落点', undefined, 'local', context, locations);
+    }
+    if (affectorPath && isRecord(parent) && parent.kind==='graph' && /^(?:(?:\.entries\[\d+\])?\.capabilities\[\d+\])?\.graphId$/.test(relativeAffectorPath)) add(path,node,'星图授权目的地',['areaMaps']);
     const declarationOrGraphAddress = (kind==='areaMaps'&&/^\$\.(?:nodes\[\d+\]\.(?:id|functionalities\[\d+\]\.id|appearance\.constellation\.target\.nodeId)|edges\[\d+\]\.(?:fromNodeId|toNodeId))$/.test(path))
       || (kind === 'resourceDefinitions' && path === '$.resourceId')
       || (affectorPath && isRecord(parent) && parent.kind === 'graph'
-        && /^\.capabilities\[\d+\]\.(graphId|nodeId)$/.test(relativeAffectorPath));
+        && /^(?:(?:\.entries\[\d+\])?\.capabilities\[\d+\])?\.(graphId|nodeId)$/.test(relativeAffectorPath));
     if (isRecord(node) && node.t === 'str' && typeof node.v === 'string' && segments.includes('extra') && isQualifiedId(node.v)) {
       add(`${path}.v`, node.v, 'Extra 扩展候选', undefined, 'candidate', undefined, undefined, 'inferred');
     } else if (typeof node === 'string' && isQualifiedId(node) && isIdLikeField(path) && !declaredPaths.has(path)

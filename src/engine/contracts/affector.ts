@@ -77,7 +77,7 @@ export interface ActiveAreaConnection extends AreaConnectionDef {
     mountEntityId: string;
   };
 }
-export interface AffectorEffect { label?: string; condition?: ConditionGroup; effects: Effect[]; perTickEffects?: Effect[]; flows?: AffectorFlow[]; zoneModifiers?: ZoneModifierDecl[]; areaConnections?: AreaConnectionDef[]; areaTransitNetworks?: AreaTransitNetworkDef[]; }
+export interface AffectorEffect { label?: string; extra?: ExtraCompound; condition?: ConditionGroup; effects: Effect[]; capabilities?: Array<AffectorCapabilityGrant | AffectorGraphGrant>; perTickEffects?: Effect[]; flows?: AffectorFlow[]; zoneModifiers?: ZoneModifierDecl[]; areaConnections?: AreaConnectionDef[]; areaTransitNetworks?: AreaTransitNetworkDef[]; }
 export interface AffectorBundle {
   /** Optional display-only name. */
   label?: string;
@@ -100,3 +100,22 @@ export interface AffectorInstance {
   /** Display-only host id. Runtime identity uses the typed host and MountId. */
   readonly mountEntityId: string;
 }
+
+/** One authored continuous contribution, never an activation reward. */
+interface AffectorMetadata { label?: string; condition?: ConditionGroup; extra?: ExtraCompound; }
+export type Affector = AffectorMetadata & (
+  | { kind: 'modifier'; modifier: ZoneModifierDecl }
+  | { kind: 'spot-max-level'; effect: Effect }
+  | { kind: 'flow'; flow: AffectorFlow }
+  | { kind: 'area-connection'; connection: AreaConnectionDef }
+  | { kind: 'transit-network'; network: AreaTransitNetworkDef }
+  | { kind: 'service'; id: ServiceCapabilityId }
+  | { kind: 'graph'; graphId: string; nodeId: string }
+);
+/** A group shares an optional condition without changing individual contribution identity. */
+export interface AffectorGroup extends AffectorMetadata {
+  description?: string;
+  affectors: Affector[];
+}
+export type AffectorDeclaration = Affector | AffectorBundle;
+export type WearableAffectorDeclaration = AffectorDeclaration | AffectorGroup;

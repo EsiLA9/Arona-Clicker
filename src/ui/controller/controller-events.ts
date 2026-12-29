@@ -42,6 +42,7 @@ export interface UiObservationPort{
   refreshCurrentAreaNav(reason:string):boolean;refreshCharacterColumns(id:string):boolean;
   refreshChatPanel(id?:string):void;refreshEntityPresentation(key:string):boolean;
   refreshPanels(parts:NextPagePart[]):void;refreshRevealIfChanged():void;
+  refreshSelectorGraph():void;
   returnFromAreaWorkspace(areaId?:string):boolean;isContentRefreshBatchActive():boolean;scheduleRender():void;
 }
 
@@ -139,6 +140,15 @@ export function bindEvents(ctrl: UiObservationPort): () => void {
   })));
   };
   bindFactObservation();
+  let selectorGraphQueued=false;
+  on('affectorRuntimeChanged',()=>{
+    if(selectorGraphQueued)return;
+    selectorGraphQueued=true;
+    queueMicrotask(()=>{
+      selectorGraphQueued=false;
+      if(!subscriptions.disposed)ctrl.refreshSelectorGraph();
+    });
+  });
   const bindPresentationAndCharacter=()=>{
   on('themeChanged', () => ctrl.scheduleRender());
   on('entityThemeChanged', event => {

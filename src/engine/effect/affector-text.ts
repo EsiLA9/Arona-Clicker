@@ -12,7 +12,7 @@
 
 import type { Effect, ValueExpression, Value, ExtraValue } from '../types';
 import type { ZoneModifierDecl } from '../expression/tag-effect';
-import type { AffectorEffect } from '../contracts/affector';
+import type { AffectorBundle, AffectorEffect, AffectorCapabilityGrant, AffectorGraphGrant } from '../contracts/affector';
 import type { ChatTextEffectValue } from '../contracts/chat-presentation';
 
 export type NameResolver = (type: string, id: string) => string;
@@ -167,6 +167,8 @@ export function describeEffect(effect: Effect, nameOf: NameResolver): string {
 export interface DescribeOptions {
   /** 条件描述器（如 tooltip 的 describeCondition）。缺省 = 不展示条件前缀。 */
   tagName?: (tag:import('../core/tag').TagPath)=>string;
+  /** Author views may inspect target IDs; player views must not expose hidden destination identity. */
+  revealGrantTarget?: boolean;
   describeCondition?: (condition: import('../types').ConditionGroup) => string;
 }
 
@@ -186,9 +188,13 @@ export function describeZoneModifier(mod:ZoneModifierDecl,nameOf:NameResolver,op
     case 'bound':return scope+' 限制 '+(mod.min!==undefined?'下限 '+mod.min:'')+(mod.min!==undefined&&mod.max!==undefined?' · ':'')+(mod.max!==undefined?'上限 '+mod.max:'');
   }
 }
+function describeCapability(grant: AffectorCapabilityGrant | AffectorGraphGrant, opts: DescribeOptions): string {
+  if (grant.kind === 'service') return grant.id === 'user-theme.editor' ? '开放主题编辑权限' : '开放服务：' + grant.id;
+  return '开放星图访问权限' + (opts.revealGrantTarget ? '：' + grant.graphId + ' / ' + grant.nodeId : '');
+}
 /** Affector entry → 「【条件】效果1；效果2；每 Tick 资源 +v」。 */
 export function describeAffectorEntry(
-  entry: Pick<AffectorEffect,'condition'|'effects'|'flows'|'zoneModifiers'|'perTickEffects'>,
+  entry: Pick<AffectorEffect,'condition'|'effects'|'flows'|'zoneModifiers'|'perTickEffects'|'capabilities'|'areaConnections'|'areaTransitNetworks'>,
   nameOf: NameResolver,
   opts: DescribeOptions = {},
 ): string {
@@ -196,19 +202,27 @@ export function describeAffectorEntry(
     ...entry.effects.map(effect => describeEffect(effect, nameOf)),
     ...(entry.perTickEffects??[]).map(effect=>'每 Tick '+describeEffect(effect,nameOf)),
     ...(entry.zoneModifiers??[]).map(mod=>describeZoneModifier(mod,nameOf,opts)),
+    ...(entry.areaConnections??[]).map(edge=>'开放区域通行：'+nameOf('area',edge.fromAreaId)+(edge.direction==='twoWay'?' ↔ ':' → ')+nameOf('area',edge.toAreaId)),
+    ...(entry.areaTransitNetworks??[]).map(network=>'开放交通网络：'+network.name),
+    ...(entry.capabilities??[]).map(grant=>describeCapability(grant,opts)),
     ...(entry.flows ?? []).map(flow =>
       `每 Tick ${nameOf('resource', flow.resource)} +${typeof flow.value === 'number' ? String(flow.value) : describeValueExpression(flow.value, nameOf)}`,
     ),
   ].join('；') || '(无效果)';
-  const gate = entry.condition && opts.describeCondition ? opts.describeCondition(entry.condition) : undefined;
+  const gate = entry.condition ? opts.describeCondition?.(entry.condition) ?? '条件满足时' : undefined;
   return gate ? `【${gate}】${body}` : body;
 }
 
 /** 一组内联规则，每条写成一行。 */
 export function describeAffectorBundle(
-  pack: { entries: Pick<AffectorEffect,'label'|'condition'|'effects'|'flows'|'zoneModifiers'|'perTickEffects'>[] },
+  pack: Pick<AffectorBundle,'capabilities'> & { entries: Pick<AffectorEffect,'label'|'condition'|'effects'|'flows'|'zoneModifiers'|'perTickEffects'|'capabilities'|'areaConnections'|'areaTransitNetworks'>[] },
   nameOf: NameResolver,
   opts: DescribeOptions = {},
 ): string[] {
-  return pack.entries.map(entry => describeAffectorEntry(entry, nameOf, opts));
+  const lines = pack.entries.map(entry => describeAffectorEntry(entry, nameOf, opts)).filter(line=>line!=='(无效果)');
+  if (pack.capabilities?.length) {
+    const gate=pack.entries.every(entry=>entry.condition) ? '【任一组内条件满足时】' : '';
+    lines.push(...pack.capabilities.map(grant=>gate+describeCapability(grant,opts)));
+  }
+  return lines;
 }

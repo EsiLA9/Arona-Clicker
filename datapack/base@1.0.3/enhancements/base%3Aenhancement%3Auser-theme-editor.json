@@ -16,18 +16,8 @@
       ],
       "affectors": [
         {
-          "entries": [
-            {
-              "effects": []
-            }
-          ],
-          "capabilities": [
-            {
-              "kind": "service",
-              "id": "user-theme.editor",
-              "mode": "enable"
-            }
-          ]
+          "kind": "service",
+          "id": "user-theme.editor"
         }
       ]
     }

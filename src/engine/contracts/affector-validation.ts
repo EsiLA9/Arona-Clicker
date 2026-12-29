@@ -7,21 +7,18 @@ function nonEmptyString(value: unknown): value is string {
 
 const BUNDLE_FIELDS = ['label', 'entries', 'capabilities', 'extra'];
 const ENTRY_LIST_FIELDS = ['perTickEffects', 'flows', 'zoneModifiers', 'areaConnections', 'areaTransitNetworks'] as const;
-const ENTRY_FIELDS = ['label', 'condition', 'effects', ...ENTRY_LIST_FIELDS];
+const ENTRY_FIELDS = ['label', 'condition', 'effects', 'extra', 'capabilities', ...ENTRY_LIST_FIELDS];
 function recordFields(value: unknown, fields: readonly string[]): boolean {
   return !!value && typeof value === 'object' && !Array.isArray(value)
     && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
     && Object.keys(value).every(key => fields.includes(key));
 }
 
-/** Pure declaration checks. Resolution and ownership of business references belong to the product registry. */
-export function validateAffectorBundle(pack: AffectorBundle): void {
-  if (!recordFields(pack, BUNDLE_FIELDS) || (pack.label !== undefined && typeof pack.label !== 'string') ||
-      !Array.isArray(pack.entries) || !pack.entries.length) throw new Error('InvalidAffectorBundle');
-  if (pack.capabilities !== undefined && !Array.isArray(pack.capabilities)) {
+function validateCapabilities(capabilities: AffectorBundle['capabilities']): void {
+  if (capabilities !== undefined && !Array.isArray(capabilities)) {
     throw new Error('InvalidAffectorCapabilities');
   }
-  for (const [index, capability] of (pack.capabilities ?? []).entries()) {
+  for (const [index, capability] of (capabilities ?? []).entries()) {
     if (!capability || typeof capability !== 'object' || capability.mode !== 'enable') {
       throw new Error(`InvalidAffectorCapabilityMode:${index}`);
     }
@@ -33,10 +30,18 @@ export function validateAffectorBundle(pack: AffectorBundle): void {
       }
     } else throw new Error(`InvalidAffectorCapabilityKind:${index}`);
   }
+}
+
+/** Pure declaration checks. Resolution and ownership of business references belong to the product registry. */
+export function validateAffectorBundle(pack: AffectorBundle): void {
+  if (!recordFields(pack, BUNDLE_FIELDS) || (pack.label !== undefined && typeof pack.label !== 'string') ||
+      !Array.isArray(pack.entries) || !pack.entries.length) throw new Error('InvalidAffectorBundle');
+  validateCapabilities(pack.capabilities);
   for (const [index, entry] of pack.entries.entries()) {
     if (!recordFields(entry, ENTRY_FIELDS) || (entry.label !== undefined && typeof entry.label !== 'string') || !Array.isArray(entry.effects)) {
       throw new Error(`InvalidAffectorEntry:${index}`);
     }
+    validateCapabilities(entry.capabilities);
     for (const key of ENTRY_LIST_FIELDS) {
       if (entry[key] !== undefined && !Array.isArray(entry[key])) throw new Error(`InvalidAffectorEntryList:${index}:${key}`);
     }
@@ -44,6 +49,14 @@ export function validateAffectorBundle(pack: AffectorBundle): void {
       if (!effect || typeof effect !== 'object' || !describeEffectOperation(effect.op)) {
         throw new Error(`InvalidAffectorEffect:${index}`);
       }
+    }
+    for (const edge of entry.areaConnections ?? []) {
+      if (!edge || !nonEmptyString(edge.fromAreaId) || !nonEmptyString(edge.toAreaId)
+        || edge.direction !== undefined && !['oneWay','twoWay'].includes(edge.direction)) throw new Error('InvalidAffectorConnection');
+    }
+    for (const network of entry.areaTransitNetworks ?? []) {
+      if (!network || !nonEmptyString(network.name) || !Array.isArray(network.areaIds)
+        || network.areaIds.some(id => !nonEmptyString(id))) throw new Error('InvalidAffectorTransitNetwork');
     }
     for (const flow of entry.flows ?? []) {
       if (!flow || !nonEmptyString(flow.resource) || typeof flow.value === 'number' && !Number.isFinite(flow.value)) {

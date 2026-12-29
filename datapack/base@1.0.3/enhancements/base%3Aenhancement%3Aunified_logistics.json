@@ -25,17 +25,11 @@
       ],
       "affectors": [
         {
-          "entries": [
-            {
-              "effects": [],
-              "flows": [
-                {
-                  "resource": "base:resource:credit",
-                  "value": 1
-                }
-              ]
-            }
-          ]
+          "kind": "flow",
+          "flow": {
+            "resource": "base:resource:credit",
+            "value": 1
+          }
         }
       ]
     }

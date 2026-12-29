@@ -29,7 +29,7 @@ import { replaceWorkingPicture } from '../../data-services/datapack/working-pict
 import { openPicIdentityDialog } from './pic-identity';
 import { picturePreviewOf,mountPicGallery,renderPicImportForm,bindPicImport } from './pic-gallery';
 import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
-import { bindInlineAffectorCollections, renderInlineAffectorCollection } from './inline-affector-collection';
+import { authoringEffectFields, bindUnifiedAffectorEditor, renderUnifiedAffectorEditor } from './unified-affector-editor';
 import { AuthorViewSave, authorViewSaveLabel, type AuthorViewSaveObserver, type AuthorViewSavePort, type AuthorViewSaveResult, type AuthorViewSaveState } from './author-view-save';
 
 function splitRows(text: string): string[] {
@@ -181,9 +181,8 @@ function renderEntityFields(ctx: UIContext, row: Pick<EntityRow, 'table' | 'valu
   const e = ctx.escapeHtml;
   const order = documentFields[row.table]?.split(' ') ?? [];
   const fields = [...new Set([...order,...Object.keys(row.value)])].filter(f => Object.prototype.hasOwnProperty.call(row.value,f)||editable&&(optionalPictureField(row.table,f)||optionalThemeField(row.table,f)||inlineAffectorField(row.table,f)));
-  return fields.map(field => {
+  return fields.filter(field => !authoringEffectFields(row.table).includes(field)).map(field => {
     const value = row.value[field];
-    if (inlineAffectorField(row.table,field)) return renderInlineAffectorCollection(ctx,field,inputs?.get(field)?.text ?? JSON.stringify(value??[],null,2),editable);
     const text = inputs?.get(field)?.text ?? (typeof value === 'string' ? value : JSON.stringify(value,null,2)??'');
     const locked = !editable || field === 'id' || field === 'resourceId';
     const choices = row.table === 'items' ? field === 'type' ? itemTypes : field === 'rarity' ? itemRarities : undefined : undefined;
@@ -211,7 +210,7 @@ function renderEntityFields(ctx: UIContext, row: Pick<EntityRow, 'table' | 'valu
     }
     return `<label class="editor-author-property">${e(field)}
       <textarea data-entity-field="${e(field)}" rows="${typeof value === 'object' ? 6 : 1}"${locked?' readonly':''}>${e(text)}</textarea></label>`;
-  }).join('');
+  }).join('') + renderUnifiedAffectorEditor(ctx,row.table,row.value,editable,inputs);
 }
 
 export function entityTool(host: Host): WorkbenchToolProvider {
@@ -542,7 +541,28 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             });
             if (detach) signal.addEventListener('abort', detach, { once: true });
           }
-          bindInlineAffectorCollections(root,ctx,signal,() => editable && writable(),ctrl.effectEditorModal,row.record);
+          let affectorBinding:AbortController|undefined;
+          const bindEffects=()=>{
+            affectorBinding?.abort();
+            if(signal.aborted)return;
+            affectorBinding=new AbortController();
+            bindUnifiedAffectorEditor(root,ctx,affectorBinding.signal,() => editable && writable(),ctrl.effectEditorModal,row.record,fields=>{
+            if(!copies||!copy||!writable()||copies.get(identity.record)!==copy)return '工作稿已变化，请重新打开。';
+            const previous=new Map(draft.inputs),epoch=draft.editEpoch;
+            try{
+              for(const [field,text] of Object.entries(fields))setEntityInput(draft,row,field,text,copy);
+              const active=ctrl.captureView(),nextEpoch=draft.editEpoch;
+              void submit(draft,copies,{current:()=>active()&&draft.editEpoch===nextEpoch,publish:showSaveState},nextEpoch)
+                .catch(error=>{if(active())status(String(error));});
+              return undefined;
+            }catch(error){
+              draft.inputs.clear();for(const [field,input] of previous)draft.inputs.set(field,input);draft.editEpoch=epoch;
+              return String(error);
+            }
+          });
+          };
+          bindEffects();
+          signal.addEventListener('abort',()=>affectorBinding?.abort(),{once:true});
           root.addEventListener('input',event => {
             const input = event.target;
             if (!(input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement || input instanceof HTMLSelectElement)
@@ -601,7 +621,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
               if (owned()) status(String(error));
             }
           },{signal});
-          return previewBinding;
+          return {afterContentUpdate(){previewBinding?.afterContentUpdate?.();bindEffects();},dispose(){affectorBinding?.abort();previewBinding?.dispose?.();}};
         },
       }));
       // The same floating viewport as other NEO inspectors; local preview

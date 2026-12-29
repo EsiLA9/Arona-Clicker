@@ -17,17 +17,11 @@
       ],
       "affectors": [
         {
-          "entries": [
-            {
-              "effects": [],
-              "flows": [
-                {
-                  "resource": "base:resource:pyroxene",
-                  "value": 2500
-                }
-              ]
-            }
-          ],
+          "kind": "flow",
+          "flow": {
+            "resource": "base:resource:pyroxene",
+            "value": 2500
+          },
           "extra": {
             "t": "dict",
             "v": {

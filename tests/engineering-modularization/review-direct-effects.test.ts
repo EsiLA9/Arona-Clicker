@@ -106,3 +106,39 @@ it('T4 a committed item does not get refunded if its presentation observer fails
     expect(commands.useItem(itemId)).toMatchObject({ status: 'rejected', reason: 'NotOwned' });
   } finally { game.dispose(); }
 });
+
+
+it('settles once per actual pickup, not quantity or chained reward products, and consumes the last item', async () => {
+  const { datapack } = await loadAreaMapDemoPack();
+  const game = new GameInstance();
+  const second = 'area-map-demo:item:second';
+  const grant = (id: string, n: number): Effect => ({ op: 'addItem', target: id, value: n });
+  const reward = (n: number): Effect => ({ op: 'addResource', target: credit, value: n });
+  try {
+    game.init([{ ...structuredClone(datapack), items: [
+      { id: itemId, name: 'A', description: '', type: 'consumable', rarity: 'common', maxStack: 3,
+        pickupEffects: [reward(10), grant(second, 1)], useEffects: [reward(4)] },
+      { id: second, name: 'B', description: '', type: 'material', rarity: 'common', maxStack: 3,
+        pickupEffects: [reward(999), grant(itemId, 1)] },
+    ] }]);
+    const commands = createGameCommands(game);
+    expect(commands.enterInit('area-map-demo:init:demo')).toBe(true);
+    game.mutations.setResource(credit, 0);
+    expect(game.itemService.giveItem(itemId, 2)).toMatchObject({ status: 'committed', result: { count: 2 } });
+    expect(game.state.resources[credit]).toBe(10);
+    expect(game.state.inventory[second]).toBe(1);
+    expect(game.itemService.giveItem(itemId, 20)).toMatchObject({ status: 'committed', result: { count: 1 } });
+    expect(game.itemService.giveItem(itemId, 1)).toMatchObject({ status: 'committed', result: { count: 0 } });
+    expect(game.state.resources[credit]).toBe(20);
+    expect(game.state.inventory[second]).toBe(2);
+    for (let i = 0; i < 3; i++) expect(commands.useItem(itemId)).toMatchObject({ status: 'committed' });
+    expect(game.state.inventory[itemId] ?? 0).toBe(0);
+    expect(game.state.resources[credit]).toBe(32);
+    const receipt = game.mutations.commandCommit.execute('test.story-grant', () => ({
+      kind: 'ready', result: game.effectEngine.applyEffectsWithReceipts([grant(itemId, 2)]),
+    }));
+    expect(receipt).toMatchObject({status:'committed', result:[{op:'addItem',delta:2}]});
+    expect(game.state.resources[credit]).toBe(42);
+    expect(game.state.inventory[second]).toBe(3);
+  } finally { game.dispose(); }
+});

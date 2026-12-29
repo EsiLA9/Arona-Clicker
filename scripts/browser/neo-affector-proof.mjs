@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import {mkdir,writeFile} from 'node:fs/promises';
+
+export async function runNeoAffectorProof({send,evaluate,wait,clickVisible,watched}){
+  const q=JSON.stringify,click=clickVisible,out='.test-artifacts/neo-affector';
+  await mkdir(out,{recursive:true});
+  const shot=async name=>{await evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');await writeFile(out+'/'+name+'.png',Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'));};
+  const exists=s=>evaluate('!!document.querySelector('+q(s)+')');
+  const id='base:item:energy_drink';
+  const record=await evaluate(`(async()=>{const p=__ui.host.packs,b=p.getRunningPackId('base'),r=await p.createAuthorEditingPack(b,'neo-affector-proof');if(!r.ok)throw Error(r.message);const cfg=p.getPackConfiguration(),a=await __ui.host.adoption.saveAndApply({...cfg,enabledIds:cfg.enabledIds.map(x=>x===b?r.packRecordId:x)},true);if(!a.ok)throw Error(a.message);await __ui.host.author.openAuthoringWorkingView(r.packRecordId);return r.packRecordId})()`);
+  const row=()=>evaluate(`(async()=>{const c=__ui.host.author.workingCopies.get(${q(record)});const f=c?.baseline.filter(f=>f.path.startsWith('items/')).find(f=>{try{return JSON.parse(c.changes[f.path]??f.content).items?.some(item=>item.id===${q(id)})}catch{return false}});if(!f)return null;return {revision:c.revision,value:JSON.parse(c.changes[f.path]??f.content).items.find(item=>item.id===${q(id)}),path:f.path}})()`);
+  const input=(key,val)=>evaluate(`(()=>{const el=document.querySelector('[data-affector-edit="'+${q(key)}+'"]');if(!el)throw Error('missing field: '+${q(key)});el.value=${q(val)};el.dispatchEvent(new Event('change',{bubbles:true}));return el.value})()`);
+  await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  await evaluate("__ui.navigateToService('settings');__ui.render()");await click('#advanced-editor-launch');
+  const open=()=>evaluate(`__ui.editor.openAuthorDeclaration(${q(record)},'items',${q(id)})`);
+  await wait(open,'open editing Item');
+  if(!await evaluate("document.querySelector('[data-editor-workspace-action=neo]')?.getAttribute('aria-pressed')==='true'"))await click('[data-editor-workspace-action=neo]');
+  await wait(()=>exists('[data-unified-effect-editor]'),'editor attached');
+  const before=await row();assert.ok(before);
+  await click('[data-affector-field="affectors"] [data-neo-gap]');
+  await input('kind','flow');
+  await input('flow.resource','base:resource:credit');
+  await input('flow.value','10');await input('label','调查许可证');
+  await shot('01-ordinary');
+  await click('[data-modal-action="save-affector"]');
+  const continuous=await wait(async()=>{const r=await row();return r.value.affectors?.some(x=>x.kind==='flow'&&x.flow.value===10)&&r;},'continuous saved');
+  await wait(()=>exists('[data-affector-field="affectors"] [data-affector-action="move-time"]'),'time switch');
+  await wait(()=>evaluate(`!__ui.host.author.workingCopies.isDirty(${q(record)})`),'continuous persisted');
+  await click('[data-affector-field="affectors"] [data-affector-action="move-time"]');
+  await wait(()=>exists('[data-effect-time]'),'time selector opened');
+  await evaluate("document.querySelector('[data-effect-time]').value='pickupEffects'");
+  await click('[data-modal-action="move-effect"]');
+  const moved=await wait(async()=>{const r=await row();return !r.value.affectors?.some(x=>x.kind==='flow'&&x.flow.value===10)&&r.value.pickupEffects?.some(e=>e.op==='addResource'&&e.value===10)&&r;},'atomically moved');
+  await wait(()=>evaluate(`!__ui.host.author.workingCopies.isDirty(${q(record)})`),'persisted');
+  await shot('02-immediate');
+  await click('[data-affector-field="affectors"] [data-neo-gap]');
+  await input('kind','service');
+  await click('[data-modal-action="save-affector"]');
+  const final=await wait(async()=>{const r=await row();return r.value.affectors?.some(x=>x.kind==='service')&&r;},'service saved');
+  await evaluate(`__ui.editor.openAuthorDeclaration(${q(record)},'items','base:item:battle_report')`);
+  await wait(open,'reopen license');
+  await wait(()=>evaluate("document.querySelector('[data-affector-field=pickupEffects]')?.textContent.includes('信用')"),'reward on reopened instance');
+  await wait(()=>evaluate(`!__ui.host.author.workingCopies.isDirty(${q(record)})`),'complete save');
+  assert.deepEqual((await row()).value,final.value);
+  await shot('03-reopened');
+  const archive=await evaluate(`(async()=>{const host=__ui.host,p=host.packs,w=host.author.workingCopies,c=w.get(${q(record)});const saved=await p.savePackWorkForRelease(${q(record)},w.workingStamp(c));const archive=await p.exportAuthorArchive(${q(record)},'runtime',saved);const {preparePackImport}=await import('/src/data-services/datapack/pack-authoring-source.ts');const parsed=await preparePackImport(new Blob([archive.bytes]));const item=parsed.parsed.datapack.items.find(x=>x.id===${q(id)});
+    const {GameInstance}=await import('/src/arona-clicker/runtime/runtime-game-instance.ts');
+    const probe=new GameInstance();let runtime;
+    try{
+      probe.init([parsed.parsed.datapack]);const {createGameCommands}=await import('/src/arona-clicker/runtime/runtime-commands.ts');
+      const command=createGameCommands(probe);if(!command.enterInit('base:init:schale_office'))throw Error('proof world unavailable');
+      command.stop();const credit=()=>probe.state.resources['base:resource:credit']??0;
+      const baseline=credit();const granted=probe.itemService.giveItem(${q(id)},1);const obtained=credit()-baseline;
+      const capability=probe.userThemeService.capability().active;const savedGame=probe.save();probe.load(savedGame);const restored=credit()-baseline;
+      const used=command.useItem(${q(id)});const afterUse=credit()-baseline;
+      runtime={granted:granted.status,obtained,capability,restored,used:used.status,afterUse,afterUseCapability:probe.userThemeService.capability().active};
+    }finally{probe.dispose();}
+    const converted=await p.convertAuthorPackToNormal(${q(record)},saved);if(!converted.ok)throw Error(converted.message);
+    const cfg=p.getPackConfiguration(),adoption=await host.adoption.saveAndApply({...cfg,enabledIds:cfg.enabledIds.map(x=>x===${q(record)}?converted.packRecordId:x)},true);if(!adoption.ok)throw Error(adoption.message);
+    return {filename:archive.filename,item,bytes:archive.bytes.length,runtime,adopted:converted.packRecordId,installed:__ui.game.registry.items.get(${q(id)})}})()`);
+  assert.deepEqual(archive.item.affectors,final.value.affectors);
+  assert.deepEqual(archive.item.pickupEffects,final.value.pickupEffects);
+  assert.deepEqual(archive.item.useEffects,final.value.useEffects);
+  assert.deepEqual(archive.installed.affectors,final.value.affectors);
+  assert.deepEqual(archive.runtime,{granted:'committed',obtained:10,capability:true,restored:10,used:'committed',afterUse:35,afterUseCapability:false});
+  await writeFile(out+'/result.json',JSON.stringify({record,before,continuous,moved,final,archive,uncaught:watched},null,2));
+  console.log('NEO AFFECTOR BROWSER PASS');
+}

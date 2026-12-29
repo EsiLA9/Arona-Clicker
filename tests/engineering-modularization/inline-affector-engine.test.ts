@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { validateAffectorBundle } from '../../src/engine/contracts/affector-validation';
+import { normalizeAffectorRule } from '../../src/engine/contracts/affector-normalize';
 import { AffectorEngine } from '../../src/engine/effect/affector-engine';
 import { decodeTimedAffectorEffects, timedRuleSignature } from '../../src/engine/effect/timed-affector';
 import { EventBus } from '../../src/engine/core/event-bus';
@@ -11,10 +12,11 @@ import type { TimedAffectorRequest } from '../../src/engine/contracts/timed-affe
 function fixture() {
   const calls: string[] = [];
   const state = { activeInit: 'world', totalFrames: 0, resources: { input: 0 }, inventory: {} } as unknown as AffectorRuntimeState;
+  const bus = new EventBus();
   const engine = new AffectorEngine(new ConditionSystem(), {
     applyEffects: effects => calls.push(...effects.map(e => e.target)),
     changeResource: () => 0,
-  }, new EventBus());
+  }, bus);
   engine.setState(state);
   engine.reconcileMounts();
   const request = (rule: AffectorBundle, grantKey = '0'): AffectorBindRequest => ({
@@ -35,7 +37,7 @@ function fixture() {
     draft.commit();
     return transition;
   };
-  return { engine, calls, state, request, queue, frame };
+  return { engine, calls, state, request, queue, frame, bus };
 }
 
 function timed(f: ReturnType<typeof fixture>, policy: TimedAffectorRequest['terms']['policy'], count = 2, value = 1): TimedAffectorRequest {
@@ -133,5 +135,63 @@ describe('inline Affector runtime identity and timed grants', () => {
     expect(() => decodeTimedAffectorEffects(changed, context)).toThrow('MissingOrChangedTimedRule');
     const forged = { ...changed, rows: changed.rows.map(row => ({ ...row, ruleSignature: timedRuleSignature(row.rule) })) };
     expect(() => decodeTimedAffectorEffects(forged, context)).toThrow('UnauthorizedRule');
+  });
+});
+
+
+describe('Affector foundation effective entries', () => {
+  const resourceGate = (key: string) => ({ type: 'AND' as const, conditions: [
+    { target: 'resource' as const, key, comparator: '>=' as const, value: 1 },
+  ] });
+  function flag(f: ReturnType<typeof fixture>, key: string, next: number) {
+    const oldValue = f.state.resources[key] ?? 0;
+    f.state.resources[key] = next;
+    f.bus.emit({type:'resourceChanged', resource:key, delta:next-oldValue, oldValue, newValue:next});
+  }
+  it('updates independent entry grants via actual dependency notifications, preserving same active mount', () => {
+    const f = fixture();
+    const changes: string[][] = [];
+    f.bus.on('affectorRuntimeChanged', e => changes.push(e.instanceIds));
+    const rule = normalizeAffectorRule({ label:'license', condition:resourceGate('gate'), affectors:[
+      {kind:'flow', flow:{resource:'credit',value:1}},
+      {kind:'graph', graphId:'graph',nodeId:'landing',condition:resourceGate('map')},
+      {kind:'service',id:'user-theme.editor'},
+    ] });
+    const provider = f.engine.mount(f.request(rule, 'bundle:0'));
+    expect(provider.state).toBe('Latent');
+    flag(f,'map',1); // change while bundle closed; dependencies must remain registered
+    expect(f.engine.getActiveGraphCapabilitySources().size).toBe(0);
+    flag(f,'gate',1);
+    expect(f.engine.getInstance(provider.instanceId)?.activeEntryIndices).toEqual([0,1,2]);
+    expect(f.engine.getActiveGraphCapabilitySources().get('graph')).toMatchObject([{nodeId:'landing',instanceId:provider.instanceId}]);
+    expect(f.engine.getActiveServiceCapabilities().get('user-theme.editor')).toEqual([provider.instanceId]);
+    flag(f,'map',0);
+    expect(f.engine.getInstance(provider.instanceId)?.activeEntryIndices).toEqual([0,2]);
+    expect(f.engine.getActiveGraphCapabilitySources().size).toBe(0);
+    expect(f.engine.getActiveServiceCapabilities().get('user-theme.editor')).toEqual([provider.instanceId]);
+    expect(changes[changes.length-1]).toEqual([provider.instanceId]);
+    expect(f.calls).toEqual([]);
+    flag(f,'gate',0);
+    expect(f.engine.getInstance(provider.instanceId)?.state).toBe('Latent');
+    expect(f.engine.getActiveServiceCapabilities().size).toBe(0);
+  });
+
+  it('preserves legacy ANY permission while individual entry conditions change and independent sources remain', () => {
+    const f = fixture();
+    const condition = resourceGate('legacy');
+    const rule: AffectorBundle = {entries:[
+      {condition, effects:[{op:'addResource',target:'old-enter',value:1}]},
+      {condition:{type:'AND',conditions:[{target:'resource', key:'legacy',comparator:'==',value:0}]},effects:[]},
+    ],capabilities:[{kind:'service',id:'service',mode:'enable'}]};
+    const one = f.engine.mount(f.request(rule));
+    const second = f.engine.mount(f.request(normalizeAffectorRule({kind:'service', id:'service'}),'1'));
+    expect(f.engine.getActiveServiceCapabilities().get('service')).toEqual([one.instanceId,second.instanceId]);
+    flag(f,'legacy',1);
+    expect(f.engine.getInstance(one.instanceId)?.activeEntryIndices).toEqual([0]);
+    expect(f.engine.getActiveServiceCapabilities().get('service')).toEqual([one.instanceId,second.instanceId]);
+    expect(f.calls).toEqual([]); // the old group never left Active
+    flag(f,'legacy',0);
+    expect(f.engine.getInstance(one.instanceId)?.activeEntryIndices).toEqual([1]);
+    expect(f.calls).toEqual([]);
   });
 });

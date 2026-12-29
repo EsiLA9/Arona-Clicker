@@ -1,3 +1,4 @@
+import { normalizeOwnedAffectorRules } from '../../../engine/contracts/affector-normalize';
 import type { UIContext } from '../../runtime/context';
 import type { PanelState } from '../../workspace/panel-state';
 type AreaEnhancementState = Pick<PanelState, 'nextAreaEnhancementId' | 'nextAreaEnhancementFeedback'>;
@@ -92,7 +93,7 @@ function renderRow(ctx:UIContext,state:AreaEnhancementState,id:string,stack:Next
   const {def,reveal,owned,name,description,effect,scope,status,price,reason,enabled}=row,e=ctx.escapeHtml;
   const selected=state.nextAreaEnhancementId===id;
   const known=reveal.nameKnown&&reveal.utilityKnown;
-  const packs=known?(def.affectors??[]):[];
+  const packs=known?normalizeOwnedAffectorRules(def).map(row=>row.rule):[];
   const fallback=enhancementFallback(known?{...def,name}:undefined,packs);
   return `<article class="next-area-facility next-area-enh-row${selected?' is-selected':''}" data-ui-key="enh:${e(id)}" data-next-motion-piece="ledger-enh:${e(id)}" data-next-motion-retain data-next-enhancement-row="${e(id)}" data-next-card-select ${known?`data-next-visual-owner-kind="enhancement" data-next-visual-owner-id="${e(id)}" data-next-visual-owner-host="card"`:''}>
     <button type="button" class="next-area-facility-head next-area-enh-head" data-next-enhancement-open="${e(id)}" aria-pressed="${selected}"${allowed?'':' disabled'}>
@@ -110,7 +111,7 @@ export function renderNextEnhancementInspector(ctx:UIContext,state:AreaEnhanceme
   if(!id||!row)return '<p class="next-area-empty">此强化当前不可查看。</p>';
   const {def,reveal,owned,name,description,effect,scope,status,price,reason,costs,enabled}=row,e=ctx.escapeHtml;
   const known=reveal.nameKnown&&reveal.utilityKnown;
-  const packs=known?(def.affectors??[]):[];
+  const packs=known?normalizeOwnedAffectorRules(def).map(row=>row.rule):[];
   const fallback=enhancementFallback(known?{...def,name}:undefined,packs);
   const effects=packs.flatMap(pack=>describeAffectorBundle(pack,ctx.nameOf,{describeCondition:c=>describeCondition(c,ctx.nameOf),tagName:tag=>ctx.world.tagName(tag)}));
   const immediate=known&&def.autoApply?def.effects.map(value=>describeEffect(value,ctx.nameOf)):[];

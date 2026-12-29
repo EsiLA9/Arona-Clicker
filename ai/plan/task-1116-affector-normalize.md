@@ -1,6 +1,6 @@
 # Task 1116 · 接入内联声明解析、校验与引用索引
 
-状态：待处理
+状态：待验收
 
 专题见 [[ai/initiatives/affector-foundation/README|Affector 基础统一与即时获得]]。以 4bd9bc9a 为调查基线，开工时复核工作树。
 
@@ -30,4 +30,4 @@
 
 ## 7. 施工记录
 
-待施工。
+已施工：统一 normalizeAffectorRule/normalizeOwnedAffectorRules/normalizeWearableAffectorRules 作为读入消费边界，作者文件保留原始地址。索引区分全局星图 ID 与局部落点，在原字段路径定位。真实 ZIP、内容索引及 Schema 定向回归通过。

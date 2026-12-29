@@ -3,7 +3,7 @@ import type { ExtraCompound } from '../../engine/types/extra';
 import type { ItemId } from '../../engine/types/ids';
 import type { RevealTarget, RevealTrigger } from '../../engine/types/reveal';
 import type { ResourceAmount } from './common';
-import type { AffectorBundle } from '../../engine/types/trigger';
+import type { AffectorDeclaration, AffectorGroup } from '../../engine/types/trigger';
 
 export interface ItemDef {
   id: ItemId;
@@ -20,7 +20,8 @@ export interface ItemDef {
   useEffects?: Effect[];
   pickupEffects?: Effect[];
   sellPrice?: ResourceAmount;
-  affectors?: AffectorBundle[];
+  affectors?: AffectorDeclaration[];
+  affectorBundles?: AffectorGroup[];
   extra?: ExtraCompound;
 }
 

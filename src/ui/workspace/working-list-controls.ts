@@ -22,6 +22,7 @@ type WorkingListOptions = {
   onClose?: () => void;
   allowIncomplete?: boolean;
   neo?: boolean;
+  rewardOnly?: boolean;
 };
 
 const effectReferences: Partial<Record<EffectOp, StoryReferenceKind>> = {
@@ -100,7 +101,7 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
         + text(valueField, spot ? '金额或数值表达式 JSON' : '金额', rawValue);
     }
     const ref = effectReference(fields.op);
-    return choice('op', '效果操作', fields.op, effectOptions)
+    return choice('op', '效果操作', fields.op, options.rewardOnly ? effectOptions.filter(op=>['addResource','addItem'].includes(op.value)) : effectOptions)
       + (ref ? reference('target', '目标', fields.target, ref) : text('target', '目标', fields.target))
       + text('value', options.neo && typeof value === 'number' ? '数值' : '效果值', rawValue)
       + (fields.op === 'triggerStory' ? reference('owner', '接收角色', fields.owner, 'variant') : '')

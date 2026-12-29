@@ -1,5 +1,6 @@
 import type { Condition, ConditionGroup, Effect, ValueExpression } from '../../../engine/types';
-import type { AffectorBundle } from '../../../engine/contracts/affector';
+import { normalizeAffectorRule } from '../../../engine/contracts/affector-normalize';
+import type { WearableAffectorDeclaration } from '../../../engine/contracts/affector';
 import { describeAffectorBundle, describeEffect, describeValueExpression } from '../../../engine/effect/affector-text';
 import { describeConditionLeaf, renderConditionText } from '../../presentation/condition-presentation';
 import type { InspectorNameResolver } from './types';
@@ -180,13 +181,12 @@ export function collectSemanticSummaries(value: unknown, options: SemanticOption
 
   const visit = (current: unknown, currentPath: string): void => {
     if (result.length >= maxItems) return;
-    if (/\.(?:affectors|whileEquipped)\[\d+\]$/.test(currentPath) && isRecord(current) && Array.isArray(current.entries)) {
+    if (/\.(?:affectors|affectorBundles|whileEquipped)\[\d+\]$/.test(currentPath) && isRecord(current)) {
       try {
-        const bundle=current as unknown as AffectorBundle;
-        const lines=describeAffectorBundle(bundle,nameResolver(options),{describeCondition:value=>conditionSummary(value,options)});
-        const capabilities=bundle.capabilities?.map(capability=>capability.kind==='service'?capability.id:capability.graphId+' / '+capability.nodeId)??[];
+        const bundle=normalizeAffectorRule(current as unknown as WearableAffectorDeclaration);
+        const lines=describeAffectorBundle(bundle,nameResolver(options),{describeCondition:value=>conditionSummary(value,options),revealGrantTarget:true});
         result.push({ kind:'effect', label:'内联持续效果', path:currentPath,
-          text:[bundle.label,...lines,...capabilities].filter(Boolean).join('；') });
+          text:[bundle.label,...lines].filter(Boolean).join('；') });
         // Keep the ordinary traversal for exact nested condition/effect references.
       } catch { /* Malformed author declarations still use the generic read-only inspector. */ }
     }

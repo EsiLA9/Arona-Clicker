@@ -1,0 +1,138 @@
+import { expect, it } from 'vitest';
+import { createGameCommands } from '../../src/arona-clicker/runtime/runtime-commands';
+import { ready } from '../../src/arona-clicker/runtime/command-commit';
+import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
+import { defaultDatapack } from '../../src/arona-clicker/content/default-datapack';
+import { validateTimedBinding } from '../../src/arona-clicker/runtime/owned-affector-sources';
+import type { AffectorBundle } from '../../src/engine/contracts/affector';
+import type { TimedAffectorRequest } from '../../src/engine/contracts/timed-affector';
+import type { ConditionGroup } from '../../src/engine/contracts/expression';
+import type { SaveBasis } from '../../src/arona-clicker/contracts/runtime/save-checkpoint';
+
+const world = 'base:init:schale_office';
+const credit = 'base:resource:credit';
+const licence = 'base:item:research_permit_fixture';
+const group = 'base:enhancement:research_permit_group_gate';
+const landing = 'base:enhancement:research_permit_graph_gate';
+const graphId = 'base:graph:foundation';
+const nodeId = 'init:base:init:millennium';
+const equipmentId = 'base:colorequipment:hoshino-swim-gear';
+const basis = { ruleVersion: 'affector-fixture', effectiveDigest:'affector-fixture', assetDigest:'affector-assets', materialDigest:'affector-material' } satisfies SaveBasis;
+const has = (key:string): ConditionGroup => ({type:'AND',conditions:[{target:'hasEnh',key,comparator:'==',value:1}]});
+
+const timedLicence = 'base:item:timed_permit_fixture';
+const oldTimed: AffectorBundle = {entries:[{effects:[],flows:[{resource:credit,value:5}]}],capabilities:[{kind:'service',id:'fixture-service',mode:'enable'}]};
+function fixture(legacyTimed=false) {
+  const pack = structuredClone(defaultDatapack);
+  pack.items = [...(pack.items??[]), {
+    id:licence,name:'Research permit',description:'Affector foundation fixture',
+    rarity:'rare',type:'consumable',maxStack:3,
+    pickupEffects:[{op:'addResource',target:credit,value:10}],
+    useEffects:[{op:'addResource',target:credit,value:3}],
+    affectors:[{kind:'service',id:'user-theme.editor'}],
+    affectorBundles:[{label:'Investigation privileges',condition:has(group),affectors:[
+      {kind:'flow',flow:{resource:credit,value:7}},
+      {kind:'graph',graphId,nodeId,condition:has(landing)},
+    ]}],
+  }];
+  pack.items.push({id:timedLicence,name:'Timed permit',description:'Fixture',rarity:'common',type:'key',maxStack:1,
+    ...(legacyTimed ? {affectors:[oldTimed]} : {affectorBundles:[{affectors:[{kind:'flow' as const,flow:{resource:credit,value:5}},{kind:'service' as const,id:'fixture-service'}]}]})});
+  for(const id of [group,landing]) pack.enhancements.push({id, name:id,description:'Fixture gate',attachment:{kind:'area',areaId:'base:area:schale_main'},effects:[],autoApply:false});
+  const equipment = pack.colorEquipments!.find(row=>row.id===equipmentId)!;
+  equipment.whileEquipped = [{kind:'graph',graphId,nodeId}];
+  const game = new GameInstance();
+  game.init([pack],{enterDefaultInit:false});
+  return game;
+}
+
+it('research permit: one acquisition, independent gates, retained ownership, two providers and exact reload',()=>{
+  const game = fixture();
+  const restored = fixture();
+  try {
+    const commands = createGameCommands(game);
+    expect(commands.startNewGame(world)).toBe(true);
+    const balance = ()=>game.inits.getResourceAmount(credit);
+    const gain = ()=>game.gameNumSystem.evaluateResourceGain(credit,game.state);
+    const providers = ()=>game.affectorEngine.getActiveGraphCapabilitySources().get(graphId)??[];
+    const original = balance(), originalGain=gain();
+    expect(game.itemService.giveItem(licence,2)).toMatchObject({status:'committed',result:{count:2,owned:2}});
+    expect(balance()).toBe(original+10);
+    expect(game.affectorEngine.getActiveServiceCapabilities().get('user-theme.editor')).toHaveLength(1);
+    game.mutations.addEnhancement(landing);
+    expect(providers()).toHaveLength(0);
+    game.mutations.addEnhancement(group);
+    expect(gain()).toBe(originalGain+7);
+    expect(providers()).toHaveLength(1);
+    const groupMount=providers()[0].instanceId;
+    const variant = [...game.registry.characterVariants.keys()][0];
+    game.mutations.acquireCharacter(variant,'story');
+    game.mutations.collectEquipment(equipmentId);
+    expect(game.mutations.equipEquipment(variant,equipmentId).ok).toBe(true);
+    expect(providers()).toHaveLength(2);
+    game.mutations.removeEnhancement(landing);
+    expect(gain()).toBe(originalGain+7);
+    expect(providers().map(row=>row.mountEntityId)).toEqual([variant]);
+    game.mutations.addEnhancement(landing);
+    expect(providers().find(row=>row.mountEntityId===licence)?.instanceId).toBe(groupMount);
+    game.mutations.removeItem(licence,1);
+    expect(providers()).toHaveLength(2);
+    expect(providers().find(row=>row.mountEntityId===licence)?.instanceId).toBe(groupMount);
+    expect(balance()).toBe(original+10);
+
+    const saved=game.captureCurrentCheckpoint(basis,{mode:'paused',offlineEligible:false,savedAt:100},()=>null);
+    if(saved.status!=='captured')throw Error(JSON.stringify(saved));
+    const plan=restored.prepareCurrentRestore(saved.checkpoint,basis,{kind:'startup',sampledNow:101},()=>null);
+    if(plan.status!=='ready')throw Error(JSON.stringify(plan));
+    restored.installCurrentRestore(plan.plan);
+    expect(restored.inits.getResourceAmount(credit)).toBe(balance());
+    expect(restored.affectorEngine.getActiveGraphCapabilitySources().get(graphId)).toHaveLength(2);
+
+    expect(commands.useItem(licence)).toMatchObject({status:'committed',result:{owned:0}});
+    expect(balance()).toBe(original+13);
+    expect(gain()).toBe(originalGain);
+    expect(game.affectorEngine.getActiveServiceCapabilities().get('user-theme.editor')).toBeUndefined();
+    expect(providers().map(row=>row.mountEntityId)).toEqual([variant]);
+    expect(game.mutations.unequipEquipment(variant)).toBe(true);
+    expect(providers()).toHaveLength(0);
+    expect(balance()).toBe(original+13);
+  } finally { game.dispose(); restored.dispose(); }
+});
+
+it('an old signed owner rule matches a unique migrated declaration, never a changed rule or ambiguous source',()=>{
+  const game=fixture();
+  try {
+    const owner='base:enhancement:foundation';
+    const old:AffectorBundle={entries:[{effects:[],zoneModifiers:[{target:{kind:'entity',ref:{kind:'spot',id:'*'}},category:'mul',value:2}]}],capabilities:[{kind:'graph',graphId,nodeId,mode:'enable'}]};
+    const request:TimedAffectorRequest={source:{ownerScope:{kind:'account'},family:'enhancementOwn',owner:[owner],grantKey:'0'},host:{kind:'enhancement',id:owner},
+      rule:old,target:{kind:'root'},terms:{grantKey:'0',stackGroup:'migration',policy:'refresh',duration:{kind:'frames',count:5},binding:'requiresOwner'},originMod:'base'};
+    expect(()=>validateTimedBinding(game.registry,request,world,[])).not.toThrow();
+    const changed=structuredClone(request);
+    changed.rule.entries[0].zoneModifiers![0].value=3;
+    expect(()=>validateTimedBinding(game.registry,changed,world,[])).toThrow('TimedAffectorDeclarationChanged');
+  } finally {game.dispose();}
+});
+
+it('restores actual timed grant remaining frames across old to new owner-group migration',()=>{
+  const original=fixture(true), current=fixture();
+  try {
+    expect(createGameCommands(original).startNewGame(world)).toBe(true);
+    expect(original.itemService.giveItem(timedLicence,1)).toMatchObject({status:'committed'});
+    const request:TimedAffectorRequest={source:{ownerScope:{kind:'init',initId:world},family:'inventory',owner:[timedLicence],grantKey:'0'},
+      host:{kind:'item',id:timedLicence},rule:oldTimed,target:{kind:'root'},terms:{grantKey:'0',stackGroup:'legacy',policy:'independent',duration:{kind:'frames',count:2},binding:'requiresOwner'},originMod:'base'};
+    expect(original.mutations.commandCommit.execute('timed migration proof',()=>ready(original.affectorEngine.queueTimedGrant(request)))).toMatchObject({status:'committed'});
+    expect(original.tick()).toMatchObject({status:'committed'});
+    const save=original.captureCurrentCheckpoint(basis,{mode:'paused',offlineEligible:false,savedAt:100},()=>null);
+    if(save.status!=='captured')throw Error(JSON.stringify(save));
+    expect(save.checkpoint.worlds.find(w=>w.initId===world)?.effects.rows[0]).toMatchObject({remainingFrames:1});
+    const plan=current.prepareCurrentRestore(save.checkpoint,basis,{kind:'startup',sampledNow:101},()=>null);
+    if(plan.status!=='ready')throw Error(JSON.stringify(plan));
+    current.installCurrentRestore(plan.plan);
+    expect(current.affectorEngine.getActiveServiceCapabilities().get('fixture-service')).toHaveLength(2);
+    expect(current.tick()).toMatchObject({status:'committed'});
+    expect(current.affectorEngine.getActiveServiceCapabilities().get('fixture-service')).toHaveLength(2);
+    expect(current.tick()).toMatchObject({status:'committed', result:{grants:{expired:[1]}}});
+    expect(current.affectorEngine.getActiveServiceCapabilities().get('fixture-service')).toHaveLength(1);
+    current.mutations.removeItem(timedLicence,1);
+    expect(current.affectorEngine.getActiveServiceCapabilities().get('fixture-service')).toBeUndefined();
+  } finally {original.dispose();current.dispose();}
+});

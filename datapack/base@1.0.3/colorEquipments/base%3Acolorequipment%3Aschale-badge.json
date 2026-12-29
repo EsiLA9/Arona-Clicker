@@ -14,21 +14,15 @@
       "category": "common",
       "whileEquipped": [
         {
-          "entries": [
-            {
-              "effects": [],
-              "flows": [
-                {
-                  "target": {
-                    "kind": "root"
-                  },
-                  "lane": "extra",
-                  "resource": "base:resource:credit",
-                  "value": 1
-                }
-              ]
-            }
-          ]
+          "kind": "flow",
+          "flow": {
+            "target": {
+              "kind": "root"
+            },
+            "lane": "extra",
+            "resource": "base:resource:credit",
+            "value": 1
+          }
         }
       ]
     }

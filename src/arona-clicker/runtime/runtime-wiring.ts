@@ -20,6 +20,7 @@ import { FuncletExecutor } from '../../engine/expression/funclet-executor';
 import { GameNumSystem } from '../../engine/expression/game-num';
 import { EffectEngine } from '../../engine/effect/effect-engine';
 import { AffectorEngine } from '../../engine/effect/affector-engine';
+import { normalizeOwnedAffectorRules } from '../../engine/contracts/affector-normalize';
 import { TriggerSystem } from '../../engine/effect/trigger-system';
 import { RuntimeEffectReactor } from '../services/runtime/runtime-effect-reactor';
 import { TickSystem } from '../../engine/system/tick-system';
@@ -176,9 +177,9 @@ function wireMechanismsAndCharacter(g:Pick<GameInstanceMutable,'affectorEngine' 
     g.conditionSystem,
     (enhId) => {
       const enh = g.registry.enhancements.get(enhId);
-      if (!enh?.affectors?.length) return [];
+      if (!enh) return [];
       const tags: string[][] = [];
-      for (const pack of enh.affectors) {
+      for (const {rule:pack} of normalizeOwnedAffectorRules(enh)) {
         for (const entry of pack.entries) {
           for (const z of entry.zoneModifiers ?? []) {
             if (z.target.kind === 'tag') {
@@ -413,8 +414,8 @@ function wireStoryAndWorld(g:Pick<GameInstanceMutable,'affectorEngine' | 'areaMa
     numbers: g.gameNumSystem,
     hasOtherTimedOrAutomaticRules: state => {
       if (g.triggerSystem.getDefinitions().some(rule => ['tick', 'resource', 'spotLevel', 'item'].includes(rule.on.kind))
-        || [...g.registry.items.values()].some(row => row.affectors?.length)
-        || [...g.registry.enhancements.values()].some(row => row.affectors?.length)
+        || [...g.registry.items.values()].some(row => row.affectors?.length || row.affectorBundles?.length)
+        || [...g.registry.enhancements.values()].some(row => row.affectors?.length || row.affectorBundles?.length)
         || [...g.registry.colorEquipments.values()].some(row => row.whileEquipped?.length)
         || g.affectorEngine.getActiveInstances().some(mount => mount.source.family !== 'spotOwn')
         || state.unlockedEnhancements.some(id => (g.registry.enhancements.get(id)?.addsFunctionalities?.length ?? 0) > 0)) return true;
@@ -521,7 +522,9 @@ function wireSessionAndEconomy(port:SessionResources,base:Foundation,presentatio
     lootSystem: lootSystem,
     getState: getRuleState,
   });
+  mutations.setItemAcquisitionHandler((id, count) => itemService.prepareGrant(id, count), id => itemService.settlePickup(id));
   const enhancementService = new EnhancementService({
+    applyRewards: effects => itemService.applyRewards(effects),
     registry: registry,
     mutations: mutations,
     commit: mutations.commandCommit,

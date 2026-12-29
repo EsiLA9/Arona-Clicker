@@ -1,3 +1,4 @@
+import { normalizeOwnedAffectorRules } from '../../../engine/contracts/affector-normalize';
 // ============================================================
 // ui/components/tooltip-detail-enh.ts — Enhancement 提示面板
 // 从 tooltip.ts 拆出：renderEnhancementDetail
@@ -34,7 +35,8 @@ export function renderEnhancementDetail(ctx: EnhancementTooltipContext, enh: Enh
   const priceRow = purchaseable || reveal.utilityKnown
     ? `<div class="info-row"><span>购买花费</span><span>${ctx.escapeHtml(priceText)}</span></div>`
     : '';
-  const allZoneMods = (enh.affectors ?? []).flatMap(bundle => bundle.entries.flatMap(e => e.zoneModifiers ?? []));
+  const packs = reveal.utilityKnown ? normalizeOwnedAffectorRules(enh).map(row=>row.rule) : [];
+  const allZoneMods = packs.flatMap(bundle => bundle.entries.flatMap(e => e.zoneModifiers ?? []));
   const mulMods = allZoneMods.filter(z => z.category === 'mul');
   const multRow = reveal.utilityKnown && mulMods.length
     ? `<div class="info-row"><span>产出倍率</span><span class="info-accent">${mulMods.map(z => `×${(typeof z.value === 'number' ? z.value : 1).toFixed(2)}`).join(' · ')}</span></div>`
@@ -53,9 +55,9 @@ export function renderEnhancementDetail(ctx: EnhancementTooltipContext, enh: Enh
 
   const status = owned ? '已激活' : purchaseable ? '可购买' : '未解锁';
   // 挂载的 Affector Pack：通用展示文本（条件 + 效果逐条转译）
-  const affectorSection = reveal.utilityKnown && enh.affectors?.length
+  const affectorSection = reveal.utilityKnown && packs.length
     ? (() => {
-        const lines = enh.affectors.flatMap(bundle => {
+        const lines = packs.flatMap(bundle => {
           return describeAffectorBundle(bundle, ctx.nameOf, {
             describeCondition: cond => describeCondition(cond, ctx.nameOf),
           });

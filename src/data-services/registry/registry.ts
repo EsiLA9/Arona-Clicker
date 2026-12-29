@@ -1,3 +1,4 @@
+import { normalizeOwnedAffectorRules, normalizeWearableAffectorRules } from '../../engine/contracts/affector-normalize';
 import {normalizeAreaMap} from '../contracts/map-node-art-migration';
 import { effectiveGlobalTriggerId } from '../datapack/trigger-id';
 import { validateThemeDeclarations, projectThemeOwner, themeOwnerTables } from './theme-references';
@@ -605,8 +606,8 @@ export class Registry {
 
   validateAreaMapRefs(): void {
     validateAreaMapReferences(this.data._areaMaps, this.data._areas, this.data._pics, this.inits, this.enhancements, message => { throw new RegistryError(message); });
-    const owners=[...Array.from(this.items.values(),o=>[o.id,o.affectors??[]] as const),...Array.from(this.enhancements.values(),o=>[o.id,o.affectors??[]] as const),...Array.from(this.colorEquipments.values(),o=>[o.id,o.whileEquipped??[]] as const)];
-    for(const [id,rules] of owners)for(const rule of rules)for(const [i,g] of (rule.capabilities??[]).entries()){
+    const owners=[...Array.from(this.items.values(),o=>[o.id,normalizeOwnedAffectorRules(o)] as const),...Array.from(this.enhancements.values(),o=>[o.id,normalizeOwnedAffectorRules(o)] as const),...Array.from(this.colorEquipments.values(),o=>[o.id,normalizeWearableAffectorRules(o.whileEquipped)] as const)];
+    for(const [id,rules] of owners)for(const {rule} of rules)for(const [i,g] of [...(rule.capabilities??[]), ...rule.entries.flatMap(entry=>entry.capabilities??[])].entries()){
       if(g.kind==='graph')checkAtlasGrant(this.areaMaps,g,id+'.capabilities['+i+']',m=>{throw new RegistryError(m)});
     }
   }

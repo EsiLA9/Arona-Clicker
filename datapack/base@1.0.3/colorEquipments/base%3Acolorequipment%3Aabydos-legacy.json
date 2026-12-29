@@ -14,21 +14,15 @@
       "category": "epic",
       "whileEquipped": [
         {
-          "entries": [
-            {
-              "effects": [],
-              "flows": [
-                {
-                  "target": {
-                    "kind": "root"
-                  },
-                  "lane": "extra",
-                  "resource": "base:resource:credit",
-                  "value": 3
-                }
-              ]
-            }
-          ]
+          "kind": "flow",
+          "flow": {
+            "target": {
+              "kind": "root"
+            },
+            "lane": "extra",
+            "resource": "base:resource:credit",
+            "value": 3
+          }
         }
       ]
     }

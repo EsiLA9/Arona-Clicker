@@ -1,6 +1,6 @@
 # Task 1118 · 按有效单项提供数值、交通和正向授权
 
-状态：待处理
+状态：待验收
 
 专题见 [[ai/initiatives/affector-foundation/README|Affector 基础统一与即时获得]]。以 4bd9bc9a 为调查基线，开工时复核工作树。
 
@@ -30,4 +30,4 @@ AffectorEngine 的 getActiveServiceCapabilities 与 getActiveGraphCapabilitySour
 
 ## 7. 施工记录
 
-待施工。
+已施工：数值、流、交通继续消费有效项；服务与星图授权也按逐项有效性合并。已存在且揭示同一落点的入口可由不同有效来源维持，单一功能条件独立；无入口时不创建。真实隔离 Chrome 的进入、替换来源、最后撤权退回通过。

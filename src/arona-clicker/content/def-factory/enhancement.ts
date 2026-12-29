@@ -4,7 +4,7 @@ import type { Condition, ConditionGroup, Effect } from '../../../engine/types/ex
 import type { AreaId, EnhancementId, SpotId } from '../../../engine/types/ids';
 import type { RevealTarget, RevealTrigger } from '../../../engine/types/reveal';
 import type { ResourceAmount } from '../../../data-services/contracts/common';
-import type { AffectorBundle } from '../../../engine/types/trigger';
+import type { AffectorDeclaration, AffectorGroup } from '../../../engine/types/trigger';
 import type { SpotFunctionalityDef } from '../../../data-services/contracts/world';
 import type { EnhancementAttachment, EnhancementDef } from '../../../data-services/contracts/enhancement';
 import type { ThemeDef } from '../../../engine/types/theme';
@@ -21,7 +21,8 @@ export class EnhancementBuilder {
   private _attachment?: EnhancementAttachment;
   private _irreversible = false;
   private _addsFunctionalities: SpotFunctionalityDef[] = [];
-  private _affectors: AffectorBundle[] = [];
+  private _affectors: AffectorDeclaration[] = [];
+  private _affectorBundles: AffectorGroup[] = [];
   private _revealTriggers: RevealTrigger[] = [];
   private _extra?: ExtraCompound;
   private _theme?: ThemeDef;
@@ -40,7 +41,8 @@ export class EnhancementBuilder {
   irreversible(): this { this._irreversible = true; return this; }
   theme(value: ThemeDef): this { this._theme = value; return this; }
   addsFunctionality(...defs: SpotFunctionalityDef[]): this { this._addsFunctionalities.push(...defs); return this; }
-  affectors(...bundles: AffectorBundle[]): this { this._affectors.push(...bundles); return this; }
+  affectors(...items: AffectorDeclaration[]): this { this._affectors.push(...items); return this; }
+  affectorBundles(...groups: AffectorGroup[]): this { this._affectorBundles.push(...groups); return this; }
   reveal(target: RevealTarget, condition?: Condition | ConditionGroup): this { this._revealTriggers.push(condition ? { reveal: target, condition } : { reveal: target }); return this; }
   extra(value: ExtraCompound): this { this._extra = value; return this; }
   build(): EnhancementDef {
@@ -55,6 +57,7 @@ export class EnhancementBuilder {
     if (this._theme) def.theme = this._theme;
     if (this._addsFunctionalities.length) def.addsFunctionalities = this._addsFunctionalities;
     if (this._affectors.length) def.affectors = this._affectors;
+    if (this._affectorBundles.length) def.affectorBundles = this._affectorBundles;
     if (this._revealTriggers.length) def.revealTriggers = this._revealTriggers;
     if (this._extra) def.extra = this._extra;
     return def;

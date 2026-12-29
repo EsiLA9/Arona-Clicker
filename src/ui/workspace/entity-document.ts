@@ -6,7 +6,8 @@ import type { PackCatalogReadModel, PackCatalogRecord } from '../../arona-clicke
 import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
 import { traceWorkingDeclaration, workingDeclarationWitness, type WorkingDeclarationWitness, type PackWorkingCopies, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { isPicRef,isDirectUrl,safePictureUrl } from '../../data-services/contracts/pic';
-import type { AffectorBundle } from '../../engine/contracts/affector';
+import { normalizeAffectorRule } from '../../engine/contracts/affector-normalize';
+import { validateEffectList } from '../../data-services/authoring/content-policy-dsl';
 import { validateAffectorBundle, validateWearableAffectorRule } from '../../engine/contracts/affector-validation';
 import type { ItemDef } from '../../data-services/contracts/item';
 import { changeWorkingDefinitions, workingDefinitionFiles, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
@@ -55,8 +56,7 @@ const pictureMetadataField=(table:DatapackListField,field:string)=>table==='pics
 const pictureMetadataText=(table:DatapackListField,field:string)=>table==='pics'&&picTextFields.some(key=>key===field);
 
 export function inlineAffectorField(table: DatapackListField, field: string): boolean {
-  return field === 'affectors' && (table === 'enhancements' || table === 'items')
-    || field === 'whileEquipped' && table === 'colorEquipments';
+  return table==='items'&&['affectors','affectorBundles','pickupEffects','useEffects'].includes(field)||table==='enhancements'&&['affectors','affectorBundles','effects'].includes(field)||table==='colorEquipments'&&field==='whileEquipped';
 }
 
 export function optionalThemeField(table: DatapackListField, field: string): boolean {
@@ -314,9 +314,14 @@ export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' |
     if (inlineAffectorField(table,field)) {
       const bundles = parseAuthorJsonForRewrite(input.text,path);
       if (!Array.isArray(bundles)) throw new Error(field+': expected an array of inline effect groups');
+      const isEffectList=['pickupEffects','useEffects','effects'].includes(field);
+      if(isEffectList){const issue=validateEffectList(bundles,field);if(issue)throw Error(issue.message);}
       for (const bundle of bundles) {
         const validate=table==='colorEquipments'?validateWearableAffectorRule:validateAffectorBundle;
-        validate(bundle as AffectorBundle);
+        if (!isEffectList) {
+          if(field==='affectorBundles'&&(!bundle||!Array.isArray(bundle.affectors))||field==='affectors'&&bundle&&'affectors' in bundle)throw Error('效果组必须保存在组合字段。');
+          validate(normalizeAffectorRule(bundle as never));
+        }
       }
       value[field]=bundles;
       continue;

@@ -1,6 +1,6 @@
 # Task 1117 · 统一共同条件、单项生效与来源撤出
 
-状态：待处理
+状态：待验收
 
 专题见 [[ai/initiatives/affector-foundation/README|Affector 基础统一与即时获得]]。以 4bd9bc9a 为调查基线，开工时复核工作树。
 
@@ -30,4 +30,4 @@ src/engine/effect/affector-engine.ts 已维护 Latent、Active、activeEntryIndi
 
 ## 7. 施工记录
 
-待施工。
+已施工：现有 AffectorEngine 的逐项 activeEntryIndices 负责普通项、组合共同条件和依赖重算，旧组权限仍按任一有效子项。来源分别保存普通/组合地址；2→1 不重挂，独立单项更改即通知消费者。真实事件驱动条件测试及正式 GameInstance 双来源样例通过。

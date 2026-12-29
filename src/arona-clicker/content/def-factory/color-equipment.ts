@@ -1,5 +1,5 @@
 import type { Condition, ConditionGroup } from '../../../engine/types/expression';
-import type { AffectorBundle } from '../../../engine/contracts/affector';
+import type { WearableAffectorDeclaration } from '../../../engine/contracts/affector';
 import type { Character } from '../../types/ids';
 import type { ColorEquipmentDef } from '../../../data-services/contracts/color';
 import type { ColorGroupId } from '../../../engine/types/character';
@@ -19,7 +19,7 @@ export class ColorEquipmentBuilder {
   name(value: string): this { this._name = value; return this; }
   desc(value: string): this { this._description = value; return this; }
   colorGroup(id: ColorGroupId): this { this._colorGroupId = id; return this; }
-  whileEquipped(rule: AffectorBundle): this { this._whileEquipped.push(rule); return this; }
+  whileEquipped(rule: WearableAffectorDeclaration): this { this._whileEquipped.push(rule); return this; }
   category(value: 'common' | 'rare' | 'epic'): this { this._category = value; return this; }
   unlock(condition: Condition | ConditionGroup): this { this._unlock = condition; return this; }
   unlockCharacterAcquisitions(character: Character, minAcquired = 1): this { this._unlock = cond('stat', '$GlobalCharacterAcquisitions ' + character, '>=', minAcquired); return this; }

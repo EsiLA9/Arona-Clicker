@@ -1,0 +1,105 @@
+import type { UIContext } from '../runtime/context';
+import type { ModalManager } from '../interaction/modal';
+import { neoLine, neoSelectControl, neoTextControl } from '../components/shared/neo-controls';
+import { openStoryEditorDialog } from '../story-editor/editor-dialog';
+import { storyReferenceOptions, type StoryReferenceKind } from '../story-editor/property-options';
+import { normalizeAffectorRule } from '../../engine/contracts/affector-normalize';
+import { validateAffectorBundle } from '../../engine/contracts/affector-validation';
+import type { Affector } from '../../engine/contracts/affector';
+
+export const affectorKinds = [
+  ['modifier','数值修正'], ['spot-max-level','设施等级上限'], ['flow','持续资源流'],
+  ['area-connection','区域连接'], ['transit-network','交通网络'], ['service','服务授权'], ['graph','星图授权'],
+] as const;
+
+export type AffectorRow = Record<string, any>;
+const clone = (value: AffectorRow):AffectorRow => structuredClone(value);
+function seed(kind: string) : AffectorRow {
+  switch (kind) {
+    case 'modifier': return {kind,modifier:{target:{kind:'entity',ref:{kind:'global',id:'*'}},category:'mul',value:1}};
+    case 'spot-max-level': return {kind,effect:{op:'setSpotMaxLevel',target:'',value:1}};
+    case 'flow': return {kind,flow:{resource:'',value:1}};
+    case 'area-connection': return {kind,connection:{fromAreaId:'',toAreaId:'',direction:'oneWay'}};
+    case 'transit-network': return {kind,network:{name:'',areaIds:[]}};
+    case 'service': return {kind,id:'user-theme.editor'};
+    default: return {kind:'graph',graphId:'',nodeId:''};
+  }
+}
+
+export function openAffectorItem(modal: ModalManager,ctx:UIContext,trigger:HTMLElement,original:AffectorRow|undefined,commit:(value:AffectorRow)=>string|undefined) {
+  let row = original ? clone(original) : seed('modifier');
+  const e=ctx.escapeHtml;
+  const options=(values:readonly (readonly [string,string])[])=>values.map(([id,label])=>({id,label}));
+  const choices=(key:string,label:string,value:unknown,items:readonly {id:string;label:string;disabled?:boolean}[])=>neoLine(ctx,key,label,'edit',neoSelectControl(ctx,'data-affector-edit="'+e(key)+'"',String(value??''),items));
+  const field=(key:string,label:string,value:unknown)=>neoLine(ctx,key,label,'edit',neoTextControl(ctx,'data-affector-edit="'+e(key)+'"',String(value??'')));
+  const ref=(key:string,label:string,value:unknown,kind:StoryReferenceKind)=>choices(key,label,value,[{id:'',label:'请选择'},...storyReferenceOptions(ctx,kind).map(x=>({id:x.value,label:x.label,disabled:x.disabled}))]);
+  const numeric=(key:string,label:string,value:unknown)=>field(key,label,typeof value==='object'?JSON.stringify(value):value);
+  function render(){
+    let out=choices('kind','影响种类',row.kind,options(affectorKinds))+field('label','备注',row.label);
+    switch(row.kind){
+      case 'modifier': {
+        const m=row.modifier,t=m.target;
+        out+=choices('modifier.target.kind','作用目标',t.kind,options([['entity','实体'],['tag','标签']]));
+        if(t.kind==='tag')out+=field('modifier.target.tag','标签路径',(t.tag??[]).join('/'));
+        else {
+          out+=choices('modifier.target.ref.kind','实体类型',t.ref.kind,options([['global','全局'],['spot','设施'],['area','区域'],['init','世界线']]));
+          if(t.ref.kind!=='global')out+=choices('modifier.target.ref.id','实体',t.ref.id,[{id:'*',label:'全部'},...storyReferenceOptions(ctx,t.ref.kind).map(x=>({id:x.value,label:x.label,disabled:x.disabled}))]);
+        }
+        out+=choices('modifier.category','修正方式',m.category,options([['flat','加法'],['mul','乘数'],['custom','自定义乘区'],['bound','上下限']]));
+        if(m.category==='custom')out+=field('modifier.multiplierId','乘区名称',m.multiplierId);
+        if(m.category==='bound')out+=numeric('modifier.min','下限（可空）',m.min)+numeric('modifier.max','上限（可空）',m.max);
+        else out+=numeric('modifier.value','数值或表达式',m.value);
+        out+=ref('modifier.resource','限定资源（可空）',m.resource,'resource');break;
+      }
+      case 'spot-max-level':out+=choices('effect.op','操作',row.effect.op,options([['setSpotMaxLevel','设定上限'],['removeSpotMaxLevel','移除上限']]))+ref('effect.target','设施',row.effect.target,'spot')+numeric('effect.value','等级',row.effect.value);break;
+      case 'flow':
+        out+=ref('flow.resource','资源',row.flow.resource,'resource')+numeric('flow.value','每周期数值或表达式',row.flow.value)
+          +choices('flow.target.kind','产出落点',row.flow.target?.kind??'root',options([['root','全局'],['spot','设施'],['area','区域'],['init','世界线']]));
+        if(row.flow.target?.kind&&row.flow.target.kind!=='root')out+=ref('flow.target.id','落点',row.flow.target.id,row.flow.target.kind);
+        if(row.flow.target?.kind==='spot')out+=choices('flow.lane','产出类型',row.flow.lane??'extra',options([['extra','附加'],['product','生产']]));
+        break;
+      case 'area-connection':out+=ref('connection.fromAreaId','起点区域',row.connection.fromAreaId,'area')+ref('connection.toAreaId','到达区域',row.connection.toAreaId,'area')+choices('connection.direction','方向',row.connection.direction??'oneWay',options([['oneWay','单向'],['twoWay','双向']]));break;
+      case 'transit-network':out+=field('network.name','网络名称',row.network.name)+neoLine(ctx,'network.areaIds','网络成员','edit','<select data-affector-edit="network.areaIds" multiple size="6">'+storyReferenceOptions(ctx,'area').map(x=>'<option value="'+e(x.value)+'"'+(row.network.areaIds.includes(x.value)?' selected':'')+(x.disabled?' disabled':'')+'>'+e(x.label)+'</option>').join('')+'</select>');break;
+      case 'service':out+=choices('id','服务',row.id,[{id:'user-theme.editor',label:'主题编辑'}]);break;
+      case 'graph': {
+        const maps=[...ctx.game.registry.areaMaps.values()].filter(m=>m.type==='atlas');
+        const map=maps.find(m=>m.id===row.graphId);
+        out+=choices('graphId','星图',row.graphId,[{id:'',label:'请选择'},...maps.map(m=>({id:m.id,label:m.name??m.id}))])+choices('nodeId','落点节点',row.nodeId,[{id:'',label:'请选择'},...(map?.nodes??[]).map(n=>({id:n.id,label:n.name??n.id}))]);break;
+      }
+    }
+    return out;
+  }
+  const panel=openStoryEditorDialog(modal,{title:'持续影响',body:'<div class="neo-fields" data-affector-form>'+render()+'</div><p role="alert" data-affector-error></p>',footer:'<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="save-affector">确认</button>',
+    onAction(action){if(action!=='save-affector')return;try{
+      validateAffectorBundle(normalizeAffectorRule(row as Affector));
+      if(row.kind==='graph'&&(!row.graphId||!row.nodeId))throw Error('请选择星图和落点。');
+      if(row.kind==='area-connection'&&(!row.connection.fromAreaId||!row.connection.toAreaId))throw Error('请选择区域。');
+      if(row.kind==='transit-network'&&(!row.network.name||row.network.areaIds.length<2))throw Error('交通网络需要名称和至少两个区域。');
+      if(row.kind==='spot-max-level'&&(!row.effect.target||!Number.isInteger(row.effect.value)||row.effect.value<0))throw Error('请选择设施并填写合法级数。');
+      const error=commit(row);if(error)throw Error(error);modal.close();
+    }catch(error){panel.querySelector('[data-affector-error]')!.textContent=String(error);}}},trigger);
+  panel.addEventListener('change',event=>{
+    const input=event.target;
+    if(!(input instanceof HTMLInputElement||input instanceof HTMLSelectElement)||!input.dataset.affectorEdit)return;
+    const path=input.dataset.affectorEdit;
+    const value=input.value;
+    if(path==='kind'){if(value!==row.kind){const meta=Object.fromEntries(Object.entries(row).filter(([key])=>['label','condition','extra'].includes(key)));row={...seed(value),...meta};}}
+    else if(path==='modifier.target.kind'){row.modifier.target=value==='tag'?{kind:'tag',tag:[]}:{kind:'entity',ref:{kind:'global',id:'*'}};}
+    else if(path==='modifier.target.ref.kind'){row.modifier.target.ref={kind:value,id:'*'};}
+    else if(path==='flow.target.kind'){row.flow.target=value==='root'?{kind:value}:{kind:value,id:''};if(value!=='spot')delete row.flow.lane;}
+    else if(path==='graphId'){row.graphId=value;row.nodeId='';}
+    else{
+      const parts=path.split('.'),leaf=parts.pop()!;let owner=row;
+      for(const part of parts)owner=owner[part];
+      if(path==='network.areaIds'&&input instanceof HTMLSelectElement)owner[leaf]=Array.from(input.selectedOptions,x=>x.value);
+      else if(path==='modifier.target.tag')owner[leaf]=value.split('/').filter(Boolean);
+      else if(['value','min','max'].includes(leaf)){
+        if(value===''&&['min','max'].includes(leaf))delete owner[leaf];
+        else{try{owner[leaf]=JSON.parse(value);}catch{owner[leaf]=value;}}
+      }else if(!value&&['label','resource','multiplierId'].includes(leaf))delete owner[leaf];else owner[leaf]=value;
+    }
+    // Rebuild only when a field changes the form's shape.
+    if(['kind','modifier.target.kind','modifier.target.ref.kind','modifier.category','flow.target.kind','graphId'].includes(path))panel.querySelector('[data-affector-form]')!.innerHTML=render();
+  });
+  return panel;
+}

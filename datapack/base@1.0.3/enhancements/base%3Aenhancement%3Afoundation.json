@@ -20,32 +20,27 @@
           "core"
         ]
       ],
-      "affectors": [
+      "affectorBundles": [
         {
-          "entries": [
+          "affectors": [
             {
-              "effects": [],
-              "zoneModifiers": [
-                {
-                  "target": {
-                    "kind": "entity",
-                    "ref": {
-                      "kind": "spot",
-                      "id": "*"
-                    }
-                  },
-                  "category": "mul",
-                  "value": 2
-                }
-              ]
-            }
-          ],
-          "capabilities": [
+              "kind": "modifier",
+              "modifier": {
+                "target": {
+                  "kind": "entity",
+                  "ref": {
+                    "kind": "spot",
+                    "id": "*"
+                  }
+                },
+                "category": "mul",
+                "value": 2
+              }
+            },
             {
               "kind": "graph",
               "graphId": "base:graph:foundation",
-              "nodeId": "init:base:init:millennium",
-              "mode": "enable"
+              "nodeId": "init:base:init:millennium"
             }
           ]
         }

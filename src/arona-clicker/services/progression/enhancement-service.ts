@@ -26,6 +26,7 @@ export interface EnhancementServiceOptions {
   commit: CommandCommitPort;
   conditionSystem: ConditionSystem;
   effectEngine: EffectEngine;
+  applyRewards?: (effects: Parameters<EffectEngine['applyEffects']>[0]) => void;
   devLog: DevLog;
   getState: () => PlayerState;
   getVisibility: () => VisibilitySnapshot;
@@ -72,7 +73,10 @@ export class EnhancementService {
         if (!payment.payable) return deny('InsufficientResource');
         this.opts.mutations.applyAuthorizedPayment(payment);
         if (!this.opts.mutations.addEnhancement(enhancementId)) throw new Error('EnhancementGrantConflict');
-        if (definition.autoApply) this.opts.effectEngine.applyEffects(definition.effects);
+        if (definition.autoApply) {
+          if (this.opts.applyRewards) this.opts.applyRewards(definition.effects);
+          else this.opts.effectEngine.applyEffects(definition.effects);
+        }
         return { kind: 'ready', result: { enhancementId,
           payment: payment.accounts.map(({ account, debit }) => ({ account, debit })) } };
       },

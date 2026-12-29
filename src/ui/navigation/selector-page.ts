@@ -255,11 +255,11 @@ export class SelectorPage {
 
   /** 解锁 / 购买后原位同步该节点；不替换节点元素，保留定位与事件绑定。 */
   refreshInitNode(initId: string): void {
-    this.refreshNode('init', initId);
+    this.refreshGraph();
   }
 
   refreshEnhNode(enhId: string): void {
-    this.refreshNode('global-enh', enhId);
+    this.refreshGraph();
   }
 
   /** 购买 / 停用后刷新工作台详情；选中项未变化时不会重建节点。 */
@@ -391,7 +391,7 @@ export class SelectorPage {
     if(focused)this.world?.querySelector<SVGGElement>('[data-selector-node][aria-pressed="true"]')?.focus({preventScroll:true});
   }
 
-  private refreshNode(kind: SelectorNodeKind, entityId: string): void {
+  refreshGraph(): void {
     if (this.transition) return;
     const context = this.host.selectorContext();
     if(!this.viewport)return;
@@ -623,7 +623,7 @@ export class SelectorPage {
         if (workbench) workbench.inert = false;
         workspace.removeAttribute('aria-busy');
         if (!viewport.isConnected || this.viewport !== viewport) return;
-        this.refreshNode(this.currentKind,this.selection?.entityId??'');this.replaceWorkbench();
+        this.refreshGraph();
         this.host.popovers.retainIfAnchored();
         // 顶栏可在动画中获得焦点；仅接回工作区内或被移除控件的焦点。
         if (document.activeElement === document.body || workspace.contains(document.activeElement)) {

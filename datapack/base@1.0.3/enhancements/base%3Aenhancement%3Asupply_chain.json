@@ -23,24 +23,18 @@
       ],
       "affectors": [
         {
-          "entries": [
-            {
-              "effects": [],
-              "zoneModifiers": [
-                {
-                  "target": {
-                    "kind": "entity",
-                    "ref": {
-                      "kind": "spot",
-                      "id": "*"
-                    }
-                  },
-                  "category": "mul",
-                  "value": 1.6
-                }
-              ]
-            }
-          ]
+          "kind": "modifier",
+          "modifier": {
+            "target": {
+              "kind": "entity",
+              "ref": {
+                "kind": "spot",
+                "id": "*"
+              }
+            },
+            "category": "mul",
+            "value": 1.6
+          }
         }
       ]
     }

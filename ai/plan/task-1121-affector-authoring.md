@@ -1,6 +1,6 @@
 # Task 1121 · 复用编辑器统一配置持续影响与立即获得
 
-状态：待处理
+状态：待验收
 
 专题见 [[ai/initiatives/affector-foundation/README|Affector 基础统一与即时获得]]。以 4bd9bc9a 为调查基线，开工时复核工作树。
 
@@ -30,4 +30,4 @@ src/ui/workspace/entity-document.ts、inline-affector-collection.ts 以旧组和
 
 ## 7. 施工记录
 
-待施工。
+已施工：NEO 真实工作台共用效果集合、普通持续项/条件组合/即时奖励、现有 Modal/条件/引用及自动保存。合法跨时机转移只提交一次，旧 Effect 原序保留，组内子项可编辑、复制、删除、移动。真实 Chrome 编辑→切换时机→保存→切换实例再打开→正式 runtime ZIP 解析对照通过；同一包在真实 GameInstance 完成获得、读档、使用和权限撤出，并经正式采用入口校验 Registry。修复保存后局部重绘未重绑的真实浏览器缺陷。

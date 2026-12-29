@@ -780,6 +780,7 @@ export class UIController {
       nextPageNeedsFactRefresh:type=>c.pageHost.refreshesFact(type,c.root),refreshMountedNextGamePage:(...args)=>c.refreshMountedNextGamePage(...args),
       refreshCurrentAreaNav:reason=>c.refreshCurrentAreaNav(reason),refreshCharacterColumns:id=>c.refreshCharacterColumns(id),refreshChatPanel:id=>c.refreshChatPanel(id),
       refreshEntityPresentation:key=>c.refreshEntityPresentation(key),refreshPanels:parts=>c.refreshPanels(parts),
+      refreshSelectorGraph:()=>{if(c.mountedSelector)c.selectorPage.refreshGraph();},
       refreshRevealIfChanged:()=>c.refreshRevealIfChanged(),returnFromAreaWorkspace:id=>c.returnFromAreaWorkspace(id),isContentRefreshBatchActive:()=>c.isContentRefreshBatchActive(),scheduleRender:()=>c.scheduleRender(),
     }));
   }

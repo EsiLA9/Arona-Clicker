@@ -324,8 +324,9 @@ export class AffectorEngine extends EventDrivenReactor {
     const hostAddress = hostKey(host);
     const identity = [sourceAddress, hostAddress];
     const logicalKey = JSON.stringify([...identity, request.serial ?? null]);
-    const orderSource = /^\d+$/.test(source.grantKey)
-      ? sourceKey({ ...source, grantKey: source.grantKey.padStart(16, '0') }) : sourceAddress;
+    // Keep author array order within each field, including the eleventh bundle.
+    const orderGrant = /^(bundle:)?(\d+)$/.exec(source.grantKey);
+    const orderSource = orderGrant ? sourceKey({ ...source, grantKey: (orderGrant[1] ?? '') + orderGrant[2].padStart(16, '0') }) : sourceAddress;
     const orderKey = JSON.stringify([orderSource, hostAddress, String(request.serial ?? 0).padStart(16, '0')]);
     return {
       logicalKey, orderKey, hostKey: hostAddress, sourceKey: sourceAddress,
@@ -776,14 +777,22 @@ export class AffectorEngine extends EventDrivenReactor {
   }
   getActiveInstances(): AffectorInstance[] { return this.sorted(this.active).map(id => this.instances.get(id)!.view); }
 
+  /** Legacy group-wide grants are effective if any entry is active; new grants
+   * are evaluated at the same entry boundary as flow and transport. */
+  private activeCapabilities(mounted: Mounted) {
+    const { bind, active } = mounted;
+    return [...(bind.pack.capabilities ?? []),
+      ...bind.pack.entries.flatMap((entry, index) => active.has(index) ? entry.capabilities ?? [] : [])];
+  }
+
   getActiveServiceCapabilities(): ReadonlyMap<string, readonly string[]> {
     const sources = new Map<string, string[]>();
     for (const id of this.sorted(this.active)) {
       const mounted = this.instances.get(id)!;
-      for (const grant of mounted.bind.pack.capabilities ?? []) {
+      for (const grant of this.activeCapabilities(mounted)) {
         if (grant.kind !== 'service' || grant.mode !== 'enable' || !grant.id) continue;
         const list = sources.get(grant.id) ?? [];
-        list.push(id);
+        if (!list.includes(id)) list.push(id);
         sources.set(grant.id, list);
       }
     }
@@ -799,11 +808,11 @@ export class AffectorEngine extends EventDrivenReactor {
   }[]> {
     const sources = new Map<string, Array<{ nodeId: string; instanceId: string; label?: string; mountEntityId: string }>>();
     for (const id of this.sorted(this.active)) {
-      const { bind, view } = this.instances.get(id)!;
-      for (const grant of bind.pack.capabilities ?? []) {
+      const { view } = this.instances.get(id)!;
+      for (const grant of this.activeCapabilities(this.instances.get(id)!)) {
         if (grant.kind !== 'graph' || grant.mode !== 'enable' || !grant.graphId || !grant.nodeId) continue;
         const list = sources.get(grant.graphId) ?? [];
-        list.push({ nodeId: grant.nodeId, instanceId: id, label: view.label, mountEntityId: view.host.id });
+        if (!list.some(row => row.instanceId === id && row.nodeId === grant.nodeId)) list.push({ nodeId: grant.nodeId, instanceId: id, label: view.label, mountEntityId: view.host.id });
         sources.set(grant.graphId, list);
       }
     }

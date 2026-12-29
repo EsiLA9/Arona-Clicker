@@ -1,3 +1,4 @@
+import type { Effect } from '../../../engine/types';
 import type { ItemId } from '../../../engine/types/index';
 import type { PlayerState } from '../../types/state';
 import type { UseItemDenial, UseItemResult } from '../../contracts/runtime/results';
@@ -25,7 +26,21 @@ interface ItemGrant {
 }
 
 export class ItemService {
+  private rewardDepth = 0;
   constructor(private readonly opts: ItemServiceOptions) {}
+
+  /** Reward products enter inventory, but never recursively trigger pickup rewards. */
+  applyRewards(effects: readonly Effect[]): void {
+    this.rewardDepth++;
+    try { this.opts.effectEngine.applyEffects(effects); }
+    finally { this.rewardDepth--; }
+  }
+
+  /** Called after a genuine positive acquisition in the same command draft. */
+  settlePickup(itemId: ItemId): void {
+    const effects = this.opts.registry.items.get(itemId)?.pickupEffects;
+    if (!this.rewardDepth && effects?.length) this.applyRewards(effects);
+  }
 
   /** Owned grant and pickup effects share the same admitted draft. */
   giveItem(itemId: ItemId, count: number): CommandOutcome<ItemGrant> {
@@ -36,14 +51,14 @@ export class ItemService {
     });
   }
 
-  private prepareGrant(itemId: ItemId, count: number): ItemGrant {
+  prepareGrant(itemId: ItemId, count: number): ItemGrant {
     const item = this.opts.registry.items.get(itemId);
-    if (!item || !Number.isSafeInteger(count) || count < 1) throw new Error('InvalidItemGrant');
+    if (!item || !Number.isSafeInteger(count) || count < 0) throw new Error('InvalidItemGrant');
     const previous = this.opts.getState().inventory[itemId] ?? 0;
     const canAdd = Math.max(0, Math.min(item.maxStack - previous, count));
     const owned = canAdd > 0 ? this.opts.mutations.addItem(itemId, canAdd, item.maxStack) : previous;
     // An item was not picked up if a full stack rejected the entire grant.
-    if (owned > previous && item.pickupEffects) this.opts.effectEngine.applyEffects(item.pickupEffects);
+    if (owned > previous) this.settlePickup(itemId);
     return { itemId, count: owned - previous, owned };
   }
 
@@ -57,7 +72,7 @@ export class ItemService {
       if ((state.inventory[itemId] ?? 0) < 1) return deny('NotOwned');
       if (item.useCondition && !this.opts.conditionSystem.evaluateGroup(item.useCondition, state)) return deny('ConditionNotMet');
       if (!this.opts.mutations.removeItem(itemId, 1)) return deny('NotOwned');
-      if (item.useEffects) this.opts.effectEngine.applyEffects(item.useEffects);
+      if (item.useEffects) this.applyRewards(item.useEffects);
       return { kind: 'ready', result: { itemId, owned: state.inventory[itemId] ?? 0 } };
     });
   }

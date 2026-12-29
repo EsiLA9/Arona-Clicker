@@ -1,5 +1,5 @@
-import { validateAffectorBundle } from '../../engine/contracts/affector-validation';
-import type { AffectorBundle } from '../../engine/contracts/affector';
+import { normalizeAffectorRule } from '../../engine/contracts/affector-normalize';
+import type { AffectorBundle, WearableAffectorDeclaration } from '../../engine/contracts/affector';
 import { validateFieldTripMap } from '../validation/field-trip';
 import { RegistryError } from '../validation/registry-error';
 import { isRecord } from '../validation/plain-record';
@@ -234,11 +234,15 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
   checkEntityPresentation(dp.enhancements, 'Enhancement');
   checkEntityPresentation(dp.characterVariants, 'CharacterVariant');
   const bundles: Array<{ path:string; bundle:AffectorBundle }> = [];
-  const collectBundles = (path:string, values:readonly AffectorBundle[] | undefined) => {
+  const collectBundles = (path:string, values:readonly WearableAffectorDeclaration[] | undefined, groups?:boolean) => {
     if (values === undefined) return;
     if (!Array.isArray(values)) throw new RegistryError(path+' 必须是规则组数组');
-    for (const [index,bundle] of values.entries()) {
-      try { validateAffectorBundle(bundle); }
+    for (const [index,declaration] of values.entries()) {
+      let bundle: AffectorBundle;
+      try {
+        if (groups === true && !('affectors' in declaration) || groups === false && 'affectors' in declaration) throw new Error('InvalidAffectorGroupField');
+        bundle = normalizeAffectorRule(declaration);
+      }
       catch(error) { throw new RegistryError(path+'['+index+']：'+(error instanceof Error ? error.message : String(error))); }
       bundles.push({path:path+'['+index+']',bundle});
     }
@@ -246,7 +250,8 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
   if ('affectorPacks' in dp) throw new RegistryError('独立 affectorPacks 表已退役，请使用所属实体的规则组');
   for (const row of [...dp.enhancements,...dp.items]) {
     if ('affectorPackIds' in row) throw new RegistryError(row.id+' 的 affectorPackIds 已退役');
-    collectBundles(row.id+'.affectors',row.affectors);
+    collectBundles(row.id+'.affectors',row.affectors,false);
+    collectBundles(row.id+'.affectorBundles',row.affectorBundles,true);
   }
   for (const row of dp.colorEquipments ?? []) collectBundles(row.id+'.whileEquipped',row.whileEquipped);
   for (const {path,bundle} of bundles) for (const entry of bundle.entries) {

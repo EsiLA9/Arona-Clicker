@@ -31,43 +31,47 @@
           "kind": "parkInit"
         }
       ],
-      "affectors": [
+      "affectorBundles": [
         {
-          "entries": [
+          "affectors": [
             {
-              "effects": [],
-              "zoneModifiers": [
-                {
-                  "target": {
-                    "kind": "tag",
-                    "tag": [
-                      "field"
-                    ]
-                  },
-                  "category": "mul",
-                  "value": 1.35
+              "kind": "modifier",
+              "modifier": {
+                "target": {
+                  "kind": "tag",
+                  "tag": [
+                    "field"
+                  ]
                 },
-                {
-                  "target": {
-                    "kind": "tag",
-                    "tag": [
-                      "combat"
-                    ]
-                  },
-                  "category": "mul",
-                  "value": 1.35
+                "category": "mul",
+                "value": 1.35
+              }
+            },
+            {
+              "kind": "modifier",
+              "modifier": {
+                "target": {
+                  "kind": "tag",
+                  "tag": [
+                    "combat"
+                  ]
                 },
-                {
-                  "target": {
-                    "kind": "tag",
-                    "tag": [
-                      "tactical"
-                    ]
-                  },
-                  "category": "mul",
-                  "value": 1.35
-                }
-              ]
+                "category": "mul",
+                "value": 1.35
+              }
+            },
+            {
+              "kind": "modifier",
+              "modifier": {
+                "target": {
+                  "kind": "tag",
+                  "tag": [
+                    "tactical"
+                  ]
+                },
+                "category": "mul",
+                "value": 1.35
+              }
             }
           ]
         }

@@ -41,6 +41,7 @@ import type { SelectorNodeState } from '../../presentation/selector-theme';
 import type { SelectorNodeKind } from '../../navigation/selector-contracts';
 
 import type { SelectorSelection } from '../../navigation/selector-contracts';
+import {normalizeOwnedAffectorRules} from '../../../engine/contracts/affector-normalize';
 
 export interface SelectorGraphNodeView extends SelectorSelection {
   nodeId: string;
@@ -151,11 +152,13 @@ function nodeTitle(title: string, fog: boolean): string {
 }
 
 type Sources=ReturnType<NonNullable<UIContext['game']['affectorEngine']['getActiveGraphCapabilitySources']>>;
-export function filterGraphTargets(sources:Sources,entityId:string,maps:ReadonlyMap<string,AreaMapDef>):SelectorGraphTarget[]{
+type GraphAddress=Pick<SelectorGraphTarget,'graphId'|'nodeId'>;
+export function filterGraphTargets(sources:Sources,entityId:string,maps:ReadonlyMap<string,AreaMapDef>,entrances:readonly GraphAddress[]=[]):SelectorGraphTarget[]{
+  const addresses=new Set(entrances.map(t=>JSON.stringify([t.graphId,t.nodeId])));
   const unique=new Map<string,SelectorGraphTarget>();
   for(const [graphId,grants] of sources){
     const map=maps.get(graphId);if(map?.type!=='atlas')continue;
-    for(const g of grants)if(g.mountEntityId===entityId&&map.nodes.some(n=>n.id===g.nodeId)){
+    for(const g of grants)if((g.mountEntityId===entityId||addresses.has(JSON.stringify([graphId,g.nodeId])))&&map.nodes.some(n=>n.id===g.nodeId)){
       unique.set(JSON.stringify([graphId,g.nodeId]),{graphId,nodeId:g.nodeId,instanceId:g.instanceId,label:g.label});
     }
   }
@@ -164,9 +167,11 @@ export function filterGraphTargets(sources:Sources,entityId:string,maps:Readonly
 
 export function buildSelectorGraphView(ctx:UIContext,graphId='main',parent?:{graphId:string;sourceNode:SelectorSelection;targetNodeId:string;portal:SelectorGraphPortalDef}):SelectorGraphView{
   const maps=ctx.game.registry.areaMaps??new Map<string,AreaMapDef>(), sources=ctx.game.affectorEngine.getActiveGraphCapabilitySources?.()??new Map();
+  const enhancements=visibleGlobalEnhancements(ctx);
+  const knownEnhancements=new Set(enhancements.filter(e=>e.owned||e.utilityKnown).map(e=>e.id));
   const entities=[
     ...visibleInitsByTilt(ctx).map((s,i)=>({kind:'init' as const,entityId:s.id,index:i,state:initNodeState(s),title:initDisplayName(s),label:initStateLabel(s)})),
-    ...visibleGlobalEnhancements(ctx).map((s,i)=>({kind:'global-enh' as const,entityId:s.id,index:i,state:enhancementNodeState(s),title:enhancementDisplayName(s),label:enhancementStateLabel(s)}))
+    ...enhancements.map((s,i)=>({kind:'global-enh' as const,entityId:s.id,index:i,state:enhancementNodeState(s),title:enhancementDisplayName(s),label:enhancementStateLabel(s)}))
   ];
   const byId=new Map(entities.map(e=>[e.entityId,e]));
   function flat(address:string):SelectorGraphView{
@@ -185,12 +190,35 @@ export function buildSelectorGraphView(ctx:UIContext,graphId='main',parent?:{gra
       const kind=e?.kind??'info',entityId=e?.entityId??n.id;
       const title=nodeTitle(n.name??e?.title??'未命名节点',fog),back=n.appearance?.sourceBackdrop;
       const graphTargets=new Map<string,SelectorGraphTarget>();
-      for(const f of functions.filter(f=>!f.fog))for(const t of filterGraphTargets(sources,f.entityId,maps)){
+      const addTargets=(targets:readonly SelectorGraphTarget[],ready:boolean)=>{for(const t of targets){
         if(t.graphId===map?.id)continue;
         const dest=atlasDefinition(maps,t.graphId);
         if(!atlasLayout(dest,entities,false).nodes.some(n=>n.id===t.nodeId))continue;
         const key=JSON.stringify([t.graphId,t.nodeId]),prior=graphTargets.get(key);
-        graphTargets.set(key,{...t,ready:!!prior?.ready||f.ready});
+        graphTargets.set(key,{...t,ready:!!prior?.ready||ready});
+      }};
+      // The authored entrance supplies an address, not ownership. Only explicit
+      // nodes can gain access through a different holder; derived nodes keep
+      // their existing live-host behavior.
+      const explicit=map?.nodes.some(row=>row.id===n.id)===true;
+      const visibleFunctions=functions.filter(f=>!f.fog);
+      const known=new Set<string>();
+      for(const f of visibleFunctions){
+        const def=explicit&&f.kind==='global-enh'&&knownEnhancements.has(f.entityId)?ctx.game.registry.enhancements.get(f.entityId):undefined;
+        const entrances:GraphAddress[]=def?normalizeOwnedAffectorRules(def).flatMap(({rule})=>
+          [...(rule.capabilities??[]),...rule.entries.flatMap(entry=>entry.capabilities??[])]
+            .filter(grant=>grant.kind==='graph')):[];
+        const targets=filterGraphTargets(sources,f.entityId,maps,entrances);
+        for(const t of [...entrances,...targets])known.add(JSON.stringify([t.graphId,t.nodeId]));
+        addTargets(targets,f.ready);
+      }
+      const constellation=n.appearance?.constellation;
+      const target=constellation?.enabled&&!constellationIssue(constellation)?constellation.target:undefined;
+      if(explicit&&!fog&&target&&!known.has(JSON.stringify([target.graphId,target.nodeId]))
+        &&(!declared.length||visibleFunctions.length)){
+        // No synthetic entrance for an unplaced grant. An explicit constellation
+        // can identify its landing even when the original holder is absent.
+        addTargets(filterGraphTargets(sources,'',maps,[target]),!declared.length||visibleFunctions.some(f=>f.ready));
       }
       return {nodeId:n.id,kind,entityId,index:e?.index??0,title,state:fog?'fog':e?.state??'buyable',stateLabel:e?.label??'信息节点',kindLabel:KIND_LABEL[kind],functions,description:fog?undefined:n.description,
         position:fog?n.position:mapBody(n),planePosition:n.position,elevation:fog?0:n.appearance?.elevation??0,appearance:fog?undefined:n.appearance,

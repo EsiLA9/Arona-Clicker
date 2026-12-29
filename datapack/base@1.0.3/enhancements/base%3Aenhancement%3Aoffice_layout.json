@@ -23,23 +23,17 @@
       ],
       "affectors": [
         {
-          "entries": [
-            {
-              "effects": [],
-              "zoneModifiers": [
-                {
-                  "target": {
-                    "kind": "tag",
-                    "tag": [
-                      "office"
-                    ]
-                  },
-                  "category": "mul",
-                  "value": 1.25
-                }
+          "kind": "modifier",
+          "modifier": {
+            "target": {
+              "kind": "tag",
+              "tag": [
+                "office"
               ]
-            }
-          ]
+            },
+            "category": "mul",
+            "value": 1.25
+          }
         }
       ]
     }

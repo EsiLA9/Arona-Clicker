@@ -1,6 +1,6 @@
 # Task 1122 · 验收双端效果、撤出、存档与重新采用
 
-状态：待处理
+状态：待验收
 
 专题见 [[ai/initiatives/affector-foundation/README|Affector 基础统一与即时获得]]。以 4bd9bc9a 为调查基线，开工时复核工作树。
 
@@ -30,4 +30,4 @@
 
 ## 7. 施工记录
 
-待施工。
+已完成定向联合施工验收，见 [[ai/initiatives/affector-foundation/acceptance|验收记录]]。保留负责人手工验收及记录列明的未覆盖项。

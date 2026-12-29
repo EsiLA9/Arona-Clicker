@@ -1,6 +1,6 @@
 # Task 1119 · 分离获得、交互与消费成功后的即时结算
 
-状态：待处理
+状态：待验收
 
 专题见 [[ai/initiatives/affector-foundation/README|Affector 基础统一与即时获得]]。以 4bd9bc9a 为调查基线，开工时复核工作树。
 
@@ -30,4 +30,4 @@ src/arona-clicker/services/economy/item-service.ts 的 prepareGrant 在库存实
 
 ## 7. 施工记录
 
-待施工。
+已施工：直接授予/掉落、购买、真实命令中的 addItem 进入既有事务结算。实际增量触发一次；奖励产物入库不再连锁，使用最后一件仍发使用奖励，付材料不算使用；原 order 与 autoApply 保留。21 项定向覆盖含回执重放、回滚、满栈、链路。必要效果异常或提交后通知失败的处理沿原事务。

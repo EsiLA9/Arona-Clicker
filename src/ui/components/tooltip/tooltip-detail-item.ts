@@ -1,9 +1,10 @@
+import { normalizeOwnedAffectorRules } from '../../../engine/contracts/affector-normalize';
 // ============================================================
 // ui/components/tooltip-detail-item.ts — Item（背包物品）提示面板
 // 从 tooltip.ts 拆出：renderItemDetail
 // ============================================================
 
-import { describeAffectorBundle } from '../../../engine/effect/affector-text';
+import { describeAffectorBundle, describeEffect } from '../../../engine/effect/affector-text';
 import type { ItemDef } from '../../../data-services/contracts/item';
 import type { ItemTooltipContext } from './tooltip-read-context';
 import { renderRevealTriggers } from './tooltip-reveal';
@@ -32,7 +33,7 @@ export function renderItemDetail(ctx: ItemTooltipContext, item: ItemDef): string
     ? `<div class="info-divider"></div><div class="info-row"><span>使用效果</span><span>${effectLines.map(l => ctx.escapeHtml(l)).join(' · ')}</span></div>`
     : '';
 
-  const held = (item.affectors ?? []).flatMap(bundle=>describeAffectorBundle(bundle,ctx.nameOf));
+  const held = normalizeOwnedAffectorRules(item).flatMap(row=>describeAffectorBundle(row.rule,ctx.nameOf));
   const sellText = item.sellPrice
     ? `<div class="info-row"><span>售价</span><span>${ctx.formatNumber(item.sellPrice.amount)} ${ctx.nameOf('resource', item.sellPrice.resourceId)}</span></div>`
     : '';
@@ -47,6 +48,7 @@ export function renderItemDetail(ctx: ItemTooltipContext, item: ItemDef): string
       <div class="info-row"><span>最大堆叠</span><span>${item.maxStack}</span></div>
       ${sellText}
       ${effectsText}
+      ${item.pickupEffects?.length?'<div class="info-row"><span>获得时</span><span>'+item.pickupEffects.map(effect=>ctx.escapeHtml(describeEffect(effect,ctx.nameOf))).join(' · ')+'</span></div>':''}
       ${held.length?`<div class="info-row"><span>持有效果</span><span>${held.map(line=>ctx.escapeHtml(line)).join(' · ')}</span></div>`:''}
       ${item.type === 'consumable'
         ? `<div class="info-divider"></div><div class="info-row"><span>操作</span><span>右键使用</span></div>`

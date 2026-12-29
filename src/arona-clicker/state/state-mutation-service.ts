@@ -97,6 +97,12 @@ function clearLegacyGlobalThemeAttachment(state: AronaClickerState): void {
  *   ④ 订阅者按兴趣判断并执行
  */
 export class StateMutationService implements StateMutationPort, EffectMutationPort {
+  private itemAcquisition?: (id: string, count: number) => void;
+  private itemPickup?: (id: string) => void;
+  setItemAcquisitionHandler(handler: (id: string, count: number) => void, pickup: (id: string) => void): void {
+    this.itemAcquisition = handler;
+    this.itemPickup = pickup;
+  }
   private effectReceipt?: { effect: Effect; index: number; before: EffectReceiptValue | undefined; committed: boolean; accept: (receipt: EffectReceipt) => void };
   private readonly stateOwner = new CommandStateOwner();
   private get workState(){return this.stateOwner.workState;}
@@ -338,7 +344,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     return value;
   }
 
-  private settleCommerce<T>(payment: PaymentAuthorization, write: () => T): {
+  private settleCommerce<T>(payment: PaymentAuthorization, write: () => T, after?: () => void): {
     value: T; ledger: readonly CommerceLedgerRow[];
   } {
     if (this.paymentReactions) throw new Error('NestedCommerceSettlement');
@@ -348,6 +354,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     this.paymentReactions = journal;
     try {
       for (const event of events) this.eventBus.emit(event);
+      after?.();
     } finally {
       this.paymentReactions = undefined;
     }
@@ -1169,6 +1176,10 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
         bucket[record.key] = { purchasedQuantity: record.quantity };
       }
       for (const event of commit.purchasedEvents) this.emit(event);
+    }, () => {
+      for (const row of commit.payment.accounts) {
+        if (row.account.kind === 'item' && BigInt(row.credit.units) > 0n) this.itemPickup?.(row.account.id);
+      }
     }).ledger;
   }
 
@@ -1431,6 +1442,10 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
 
   /** @see effect-ops.applyEffect */
   applyEffect(effect: Effect): void {
+    if (effect.op === 'addItem' && this.itemAcquisition && this.hasRuleDraft) {
+      this.itemAcquisition(effect.target, Number(effect.value));
+      return;
+    }
     applyEffectImpl.call(this, effect);
   }
 
@@ -1498,7 +1513,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
       const before = this.effectTargetValue(effect);
       this.effectReceipt = { effect, index, before, committed: false, accept: receipt => { receipts.push(receipt); onReceipt?.(receipt); } };
       try {
-        applyEffectImpl.call(this, effect);
+        this.applyEffect(effect);
         // Duplicate unlocks and rejected/no-op mutations do not publish events.
         this.commitEffectReceipt(effect.op);
       } catch (error) {
