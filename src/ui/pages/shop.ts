@@ -5,11 +5,12 @@ import type { NextPagePart, OwnPageResource } from '../workspace/game-page-contr
 import type { ShopWorkspaceState } from '../workspace/workspace-state';
 import { bindNextShopPositions } from '../components/inventory/next-shop-page';
 import { bindNextShopActions,type ShopActionPort, SHOP_REGION_HOST_IDS } from './shop-actions';
+import { getSpotReveal } from '../components/tooltip/tooltip';
 import { ShopSession } from './shop-session';
 import type { WorkspaceLocation,WorkspaceRoute } from '../workspace/workspace-router';
 
 export interface ShopOpenHost {
-  readonly game:Pick<GameReadModel,'world'|'state'|'spotFunctionalitySystem'|'shopService'|'conditionSystem'|'getView'>;
+  readonly game:Pick<GameReadModel,'world'|'state'|'spotFunctionalitySystem'|'shopService'|'conditionSystem'|'getView'|'spot'>;
   readonly commands:Pick<GameCommands,'pushEphemeralTheme'|'popEphemeralTheme'>;
   undoOnFailure(action:()=>void):void;
   isShopActive():boolean;
@@ -48,7 +49,7 @@ export class ShopPageOwner {
     const p=this.port;
     return {root:p.root,currentShop:p.currentShop,labels:p.labels,checkout:p.checkout,
       getShop:id=>p.read().shopService.getShop(id),
-      availability:(shop,spot,entry)=>p.read().shopService.availability(shop,spot,entry),
+      availability:(shop,spot,entry,functionId)=>p.read().shopService.availability(shop,spot,entry,functionId),
       toast:p.toast,reportProblem:p.reportProblem,requestRefresh:(ids,reason)=>this.request(ids,reason),flush:p.flush,leave:p.leave};
   }
   get active():boolean{return !!this.port.currentShop();}
@@ -86,7 +87,8 @@ export class ShopPageOwner {
 /** A new typed visit is opened only after the navigation owner accepts it. */
 export function openSpotShop(ctrl: ShopOpenHost, spotId: string,functionId?:string): void {
   const spot = ctrl.game.world.spots.get(spotId);
-  const matches = spot ? ctrl.game.spotFunctionalitySystem.functionalitiesOf(spot, ctrl.game.state)
+  const matches = spot ? ctrl.game.spotFunctionalitySystem.actionsOf(spot,ctrl.game.state,getSpotReveal({game:ctrl.game,view:ctrl.game.getView()},spot).utilityKnown)
+    .filter(row=>row.ready).map(row=>row.definition)
     .filter(fn => fn.kind === 'shop' && fn.shopId && (functionId===undefined||fn.id===functionId)) : [];
   const functionality=matches.length===1?matches[0]:undefined;
   if (!spot || spot.areaId!==ctrl.game.getView().currentAreaId || !functionality?.shopId) return;

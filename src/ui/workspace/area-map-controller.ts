@@ -292,7 +292,7 @@ export class AreaMapController {
 
   private select(element: SVGElement): void {
     const s = this.session;
-    if (!s || s.submitting || !this.allowed('openAreaMap') || element.dataset.areaMapId !== s.currentMapId || Number(element.dataset.areaMapRevision) !== s.revision) return;
+    if (!s || s.submitting || !this.allowed('openAreaMap') || element.dataset.mapSessionKey !== s.sessionId || element.dataset.areaMapId !== s.currentMapId || Number(element.dataset.areaMapRevision) !== s.revision) return;
     const fresh = this.ctrl.areaMap.getView(s.currentMapId);
     if (!fresh || fresh.revision !== s.view.revision) { this.refresh(true); return; }
     const node = fresh.nodes.find(node => node.id === element.dataset.areaMapNode);
@@ -333,14 +333,14 @@ export class AreaMapController {
   private travel(element: HTMLElement): void {
     const s = this.session;
     if (!s || !this.allowed(element.dataset.areaMapAction==='travel'?'attemptAreaTravel':'openAreaMap') || element.dataset.areaMapTravelNode !== s.selectedNodeId ||
-      element.dataset.areaMapId !== s.currentMapId || Number(element.dataset.areaMapRevision) !== s.revision) return;
+      element.dataset.mapSessionKey !== s.sessionId || element.dataset.areaMapId !== s.currentMapId || Number(element.dataset.areaMapRevision) !== s.revision) return;
     const fresh = this.ctrl.areaMap.getView(s.currentMapId);
     const node = fresh?.nodes.find(node => node.id === s.selectedNodeId);
     const key=element.dataset.areaMapFunction;
     const f=key!==undefined&&/^\d+$/.test(key)?node?.functionalities[Number(key)]:undefined;
     if (!fresh || fresh.revision !== s.view.revision || !f?.ready) { this.refresh(true); return; }
-    if(f.action.kind==='attemptAreaTravel')this.commitTravel(f.action.areaId,node!.id,f.id);
-    else if(f.action.kind==='openMap'){
+    if(f.action.kind==='attemptAreaTravel'&&element.dataset.areaMapAction==='travel')this.commitTravel(f.action.areaId,node!.id,f.id);
+    else if(f.action.kind==='openMap'&&element.dataset.areaMapAction==='open-function'){
       const opened=this.ctrl.commands.openAreaMapFromNode(s.currentMapId,node!.id,f.id,f.action.mapId);
       const target=opened.success?this.ctrl.areaMap.getView(opened.mapId):null;
       if(target)openAreaMap(s,target);else s.feedback={mapId:s.currentMapId,nodeId:node!.id,text:areaMapReason(opened.success?'Unavailable':opened.error)};

@@ -223,5 +223,7 @@ it('1132 preserves declarations while ownership or execution conditions are not 
   expect(sys.collectDefinitionsOf(collector,game.state).map(r=>r.definition.id)).toEqual(['collect','later']);
   expect(sys.definitionsOf(collector,game.state).map(r=>r.id)).toEqual(['collect','later']);
   expect(sys.functionalitiesOf(collector,game.state).map(r=>r.id)).toEqual(['collect']);
+  expect(sys.actionsOf(collector,game.state,true).map(r=>[r.definition.id,r.ready])).toEqual([['collect',true],['later',false]]);
+  expect(sys.actionsOf(collector,game.state,false)).toEqual([]);
   expect(collector.functionalities?.find(f=>f.id==='later')?.condition).toEqual(condition);
 });

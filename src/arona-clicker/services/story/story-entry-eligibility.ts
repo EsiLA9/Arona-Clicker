@@ -1,3 +1,4 @@
+import { interactionAvailability } from '../../../engine/visibility/interaction-availability';
 import { storyEntryType, type StoryEntryDef } from '../../../data-services/contracts/story-entry';
 import type { StoryDef } from '../../../data-services/contracts/story';
 import type { StoryRunFlags } from '../../../engine/contracts/story-run-flags';
@@ -67,7 +68,11 @@ export function checkStartEligibility(checked: CheckedDocument, expectedType: 'a
   const { entry, root } = checked;
   const storyId = entry.id;
   const contextOwner = startContextOwner(entry, root, owner, replay);
-  if (!options?.skipConditions && (!availableInInit(entry, facts.activeInit()) || !facts.meetsTrigger(entry) || !facts.meetsActivation(entry, owner))) return fail(storyId, 'ConditionNotMet');
+  if (!options?.skipConditions) {
+    const inInit=availableInInit(entry,facts.activeInit());
+    const availability=interactionAvailability({exists:true,disclosed:true,authorized:inInit,conditionMet:inInit&&facts.meetsTrigger(entry)&&facts.meetsActivation(entry,owner)});
+    if(availability.state!=='available')return fail(storyId,'ConditionNotMet');
+  }
   if (!replay && !options?.force && !repeatableRandomEntry(entry) && facts.completedEntry(entry.id)) return fail(storyId, 'AlreadyCompleted');
   if (!replay && facts.blockedByNestedRun()) return fail(storyId, 'AlreadyActive');
   if (!replay && facts.isKizunaEntry(storyId)) return fail(storyId, 'AlreadyActive');

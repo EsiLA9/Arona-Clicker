@@ -3,7 +3,7 @@ import type { GachaPoolState } from '../../types/character';
 import type { CommerceLedgerRow } from './commerce-history';
 import type { PaymentAuthorization, PaymentConfirmation, PaymentQuote, PaymentRow } from './payment';
 
-export type GachaRoute = {kind:'general'} | {kind:'spot'; spotId:string; tab:'own'|'global'};
+export type GachaRoute = {kind:'general'} | {kind:'spot'; spotId:string; functionalityId?:string; tab:'own'|'global'};
 export type GachaIntent = Readonly<{poolId:string; count:number; via:GachaRoute}>;
 export type GachaPriceAgreement = Readonly<{
   cost: PaymentRow;

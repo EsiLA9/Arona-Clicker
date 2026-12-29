@@ -6,7 +6,7 @@ import type { StoryAuthoringPatch, StoryAuthoringResult, StoryAuthoringPreviewRe
 import type { AreaId, EntityThemeSlot, SpotId, ThemeOrderScope, VariantId } from '../../../engine/types/index';
 
 import type { InitSettlement, InitPurchaseDenial, InitQuote, InitConfirmation } from '../world/init-purchase';
-import type { RunRetirementPreview, RunRetirementResult } from '../../services/world/init-service';
+import type { RunRetirementPreview, RunRetirementResult,RunRetirementSource } from '../../services/world/init-service';
 import type { ShopCheckoutResult, ShopConfirmation } from '../economy/shop-query';
 import type { CommandLookup, CommandOutcome } from './command-outcome';
 
@@ -445,16 +445,16 @@ export interface GameCommands {
   accelerateReplayStoryPresentation(replayId: string, token: string): boolean;
   cancelReplayStory(replayId: string): void;
   useItem(itemId: string): UseItemResult;
-  purchaseEnhancement(enhancementId: string, source?: 'area' | 'atlas'): EnhancementPurchaseResult;
-  removeEnhancement(enhancementId: string): boolean;
+  purchaseEnhancement(enhancementId: string, source?: 'area' | 'atlas', selection?:import('../../../engine/contracts/functionality-identity').FunctionalityIdentity): EnhancementPurchaseResult;
+  removeEnhancement(enhancementId: string,selection?:import('../../../engine/contracts/functionality-identity').FunctionalityIdentity): boolean;
   collectSpotResource(spotId: SpotId, functionalityId: string): SpotClickResult;
   unlockSpot(spotId: SpotId, paymentOptionId?: string): SpotActionOutcome<SpotUnlockResult>;
   upgradeSpot(spotId: SpotId, paymentOptionId?: string): SpotActionOutcome<SpotUpgradeResult>;
-  quoteInit(initId: string): InitQuote;
+  quoteInit(initId: string,selection?:import('../../../engine/contracts/functionality-identity').FunctionalityIdentity): InitQuote;
   purchaseInit(confirmation: InitConfirmation): CommandOutcome<InitSettlement, InitPurchaseDenial>;
   checkoutShop(confirmation: ShopConfirmation): ShopCheckoutResult;
   lookupCommand(operationId: string): CommandLookup;
-  previewRetireInitRun(initId: string): RunRetirementPreview;
+  previewRetireInitRun(initId: string,source?:RunRetirementSource): RunRetirementPreview;
   confirmRetireInitRun(preview: RunRetirementPreview): Promise<RunRetirementResult>;
   pullGacha(confirmation: GachaConfirmation): CommandOutcome<PullBatch, { quote: GachaQuote }>;
   markChatRead(messageId: string): void;
@@ -476,7 +476,7 @@ export interface GameCommands {
   unlockInit(initId: string): void;
   startNewGame(initId: string): boolean;
   parkInit(): boolean;
-  enterInit(initId: string): boolean | Promise<boolean>;
+  enterInit(initId: string,selection?:import('../../../engine/contracts/functionality-identity').FunctionalityIdentity): boolean | Promise<boolean>;
   applyRuntimeWorldDraft?(draft: RuntimeWorldDraft): RuntimeWorldApplyResult;
   applyRuntimeMod?(draft: RuntimeModDraft): RuntimeModApplyResult;
   setRuntimeModMetadata?(metadata: Pick<RuntimeModDraft, 'modName' | 'displayName' | 'version' | 'author' | 'description'> & { readonly targetPackRecordId?: string }): RuntimeModApplyResult;

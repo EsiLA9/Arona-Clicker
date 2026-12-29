@@ -103,7 +103,7 @@ export function bindNextShopActions(ctrl:ShopActionPort,root:HTMLElement):()=>vo
     if(remove!==undefined){if(w.session.remove(remove))refresh('shop.remove');return;}
     const add=button.dataset.nextShopAdd;
     if(add!==undefined){
-      if(w.checkoutUnconfirmed||add!==w.selectedEntryId||ctrl.availability(w.shopId,w.spotId,add)?.status!=='available')return;
+      if(w.checkoutUnconfirmed||add!==w.selectedEntryId||ctrl.availability(w.shopId,w.spotId,add,w.functionalityId)?.status!=='available')return;
       const count=number(selected()?.value??''),old=w.session.lines().find(row=>row.entryId===add)?.quantity??0;
       if(count===undefined||!w.session.setQuantity(add,old+count)){bad();return;}
       w.detailQuantity=count;refresh('shop.add');return;

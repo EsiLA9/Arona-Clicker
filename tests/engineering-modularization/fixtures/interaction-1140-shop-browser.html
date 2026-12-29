@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><title>1140 Spot shop stale quote proof</title></head><body><main id="app"></main><script type="module">
+import '/src/ui/css/game.css';
+import '/src/ui/runtime/service-definitions.ts';
+import { GameInstance } from '/src/arona-clicker/runtime/runtime-game-instance.ts';
+import {createGameCommands} from '/src/arona-clicker/runtime/runtime-commands.ts';
+import { UIController } from '/src/ui/controller/controller.ts';
+import { defaultDatapack } from '/src/arona-clicker/content/default-datapack.ts';
+const credit='base:resource:credit',world='base:init:abydos',spot='base:spot:abydos_cafe',shop='base:shop:abydos-cafe',drink='base:item:energy_drink',permit='base:item:qa1140_shop_permit',gate='base:enhancement:qa1140_shop_gate';
+const pack=structuredClone(defaultDatapack);
+delete pack.inits.find(i=>i.id===world).startStoryId;
+const facility=pack.spots.find(s=>s.id===spot);
+const native=facility.functionalities.find(f=>f.kind==='shop').id;
+pack.enhancements.push({id:gate,name:'QA gate',description:'',effects:[],attachment:{kind:'area',areaId:facility.areaId},autoApply:false});
+pack.items.push({id:permit,name:'QA permit',description:'Isolated QA',type:'key',rarity:'common',maxStack:1,affectors:[{kind:'functionality',host:{kind:'spot',id:spot},definition:{id:native,kind:'shop',shopId:shop,condition:{type:'AND',conditions:[{target:'hasEnh',key:gate,comparator:'==',value:1}]}}}]});
+const game=new GameInstance();
+game.init([pack],{enterDefaultInit:false});
+const commands=createGameCommands(game);commands.unlockInit(world);commands.startNewGame(world);game.storyService.resetPlayback();
+game.mutations.setSpotLevel(spot,1);game.mutations.setResource(credit,200);game.mutations.addEnhancement(gate);game.itemService.giveItem(permit,1);
+const source=game.spotFunctionalitySystem.functionalitiesOf(game.registry.spots.get(spot),game.state).find(f=>f.kind==='shop'&&f.identity?.source.kind==='affector').id;
+const ui=new UIController(game,document.querySelector('#app'));
+ui.mount();ui.commands.stop();ui.render();
+const snapshot=()=>({credit:game.state.resources[credit]??0,drink:game.state.inventory[drink]??0,commerce:game.getRecentCommerce().length,revision:game.mutations.commandCommit.readSaveRevision()});
+window.qa={game,ui,commands,source,spot,shop,permit,gate,snapshot,withdraw:()=>game.mutations.removeEnhancement(gate),restore:()=>game.mutations.addEnhancement(gate),fund:n=>game.mutations.setResource(credit,n),refresh:()=>{ui.refreshPanels(['left','center','right']);ui.flushUIUpdates();}};
+</script></body></html>

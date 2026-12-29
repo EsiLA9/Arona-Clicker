@@ -36,7 +36,7 @@ export interface SpotActionPort {
   openEnhancementManager():void;
   openGlobalEnhancementSelect():void;
   parkInit():void;
-  previewRetireInitRun(id:string):void;
+  previewRetireInitRun(id:string,source?:import('../../arona-clicker/services/world/init-service').RunRetirementSource):void;
 }
 type SpotPaymentAction = 'unlock' | 'upgrade';
 
@@ -229,7 +229,7 @@ export function bindSpotActions(ctrl:SpotActionPort,scope:ParentNode=ctrl.root):
     button.addEventListener('click', () => {
       if (!button.isConnected||!button.dataset.spotFunction||!ctrl.hasFunctionality(button.dataset.retireInitRun ?? '', 'retireInitRun',button.dataset.spotFunction)) return;
       const activeInit=ctrl.facts().activeInit;
-      if (activeInit) ctrl.previewRetireInitRun(activeInit);
+      if (activeInit) ctrl.previewRetireInitRun(activeInit,{spotId:button.dataset.retireInitRun!,functionalityId:button.dataset.spotFunction});
     });
   });
 }

@@ -29,14 +29,14 @@ export class ShopService implements ShopQueryPort {
       get shops(){return registry.shops;},get spots(){return registry.spots;},get items(){return registry.items;},
       get resourceDefinitions(){return registry.resourceDefinitions;},resourceWalletOf:id=>registry.resourceWalletOf(id),
     },{evaluateExpr:(...args)=>conditions.evaluateExpr(...args),evaluateGroup:(...args)=>conditions.evaluateGroup(...args)},
-    {evaluate:(...args)=>values.evaluate(...args)},{functionalitiesOf:(...args)=>functionalities.functionalitiesOf(...args)},getState,
+    {evaluate:(...args)=>values.evaluate(...args)},{actionsOf:(...args)=>functionalities.actionsOf(...args)},getState,
       (rows,state,capacity)=>mutations.authorizePayment(rows,state,capacity),
       (...args)=>decisions.stamp(...args));
   }
   getShop(id:string){return this.quotes.getShop(id);}
   listResourceDefinitions(){return this.quotes.listResourceDefinitions();}
-  availability(shopId:string,spotId:string,entryId:string){return this.quotes.availability(shopId,spotId,entryId);}
-  unitPrice(shopId:string,spotId:string,entryId:string){return this.quotes.unitPrice(shopId,spotId,entryId);}
+  availability(shopId:string,spotId:string,entryId:string,functionalityId?:string){return this.quotes.availability(shopId,spotId,entryId,functionalityId);}
+  unitPrice(shopId:string,spotId:string,entryId:string,functionalityId?:string){return this.quotes.unitPrice(shopId,spotId,entryId,functionalityId);}
   quote(order:ShopOrder){return this.quotes.quote(order);}
   checkout(confirmation: ShopConfirmation): ShopCheckoutResult {
     const old = this.decisions.compare<ShopCommitReceipt>(KIND, confirmation?.accepted);

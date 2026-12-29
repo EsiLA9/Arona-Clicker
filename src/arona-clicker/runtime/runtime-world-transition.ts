@@ -32,7 +32,7 @@ interface WorldTransitionHost {
  persistedClock(clock:SaveClock):void;
 }
 export function switchOwnedWorld(ownership:RuntimeOwnership,old:OwnedGame,proof:BoundSaveProof,expected:DurableHead,
- mode:WorldTransitionMode,initId:string,offlinePolicy:OfflinePolicy|undefined,host:WorldTransitionHost):boolean|Promise<boolean>{
+ mode:WorldTransitionMode,initId:string,offlinePolicy:OfflinePolicy|undefined,host:WorldTransitionHost,selection?:import('../../engine/contracts/functionality-identity').FunctionalityIdentity):boolean|Promise<boolean>{
     const nextSelection = mode === 'park' ? '' : mode === 'retire'
       ? (old.game.state.activeInit === initId ? '' : old.game.state.activeInit) : initId;
     const wasRunning = old.game.running;
@@ -118,7 +118,7 @@ export function switchOwnedWorld(ownership:RuntimeOwnership,old:OwnedGame,proof:
         restore: (bound,row)=>{restoreCheckpoint((...args) => preparedGame.prepareCurrentRestore(...args), (...args) => preparedGame.installCurrentRestore(...args), bound,row,{kind:'committed'});},
         readWorld: ()=>({worldProgressId:preparedGame.state.worldProgressId,activeInit:preparedGame.state.activeInit}),
         observe: listener=>preparedGame.eventBus.observeAny(listener,'world-preparation-evidence'),
-        transition: (...args)=>preparedGame.initService.applyStagedWorldTransition(...args),
+        transition: (...args)=>preparedGame.initService.applyStagedWorldTransition(...args,selection),
         readSaveRevision: ()=>preparedGame.mutations.commandCommit.readSaveRevision(),
         planOffline: (...args) => preparedGame.planSelectedOffline(...args),
         applyOffline: (...args) => preparedGame.applySelectedOffline(...args),

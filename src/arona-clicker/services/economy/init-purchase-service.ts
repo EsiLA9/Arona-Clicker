@@ -1,3 +1,4 @@
+import type { FunctionalityIdentity } from '../../../engine/contracts/functionality-identity';
 import type { InitDef } from '../../../data-services/contracts/world';
 import type { PlayerState } from '../../types/state';
 import type { PaymentAuthorization, PaymentRow } from '../../contracts/economy/payment';
@@ -13,6 +14,7 @@ import type { CommerceDecisionWindow } from './commerce-decision-window';
 export interface InitPurchaseOptions {
   getState(): PlayerState;
   init(id:string):InitDef|undefined;
+  selectionAllowed?(id:string,selection?:FunctionalityIdentity):boolean;
   resourceDefinitions: ResourceWalletDefinitions;
   authorize(rows:readonly PaymentRow[],state:PlayerState):PaymentAuthorization;
   settle(id:string,payment:PaymentAuthorization):readonly CommerceLedgerRow[];
@@ -23,19 +25,21 @@ export interface InitPurchaseOptions {
 export class InitPurchaseService {
   constructor(private readonly opts:InitPurchaseOptions){}
   private get state():PlayerState{return this.opts.getState();}
-  quotePurchase(initId: string): InitQuote { return detachReceipt(this.quoteForState(initId)); }
+  quotePurchase(initId: string,selection?:FunctionalityIdentity): InitQuote { return detachReceipt(this.quoteForState(initId,selection)); }
 
-  private quoteForState(initId: string): InitQuote {
+  private quoteForState(initId: string,selection?:FunctionalityIdentity): InitQuote {
     const init = this.opts.init(initId);
     if (!init) return { status: 'blocked', reason: 'NotFound' };
     if (this.state.unlockedInits.includes(initId)) return { status: 'blocked', reason: 'AlreadyUnlocked' };
+    if (this.opts.selectionAllowed && !this.opts.selectionAllowed(initId,selection)) return {status:'blocked',reason:'Unavailable'};
+    const intent={initId,...(selection?{selection}:{})};
     try {
       const price = (init.purchaseCost ?? []).map(({ resourceId, amount }) => paymentRow({
         lineId: initId, account: resourceAccount(this.opts.resourceDefinitions, resourceId), origin: 'price', quantity: 1, flow: 'debit',
       }, amount));
       const payment = this.opts.authorize(price, this.state);
       return payment.payable
-        ? { status: 'ready', terms: { stamp:this.opts.commerce.stamp('init.purchase', { initId }, price), intent: { initId }, price }, payment }
+        ? { status: 'ready', terms: { stamp:this.opts.commerce.stamp('init.purchase', intent, price), intent, price }, payment }
         : { status: 'blocked', reason: paymentBlocker(payment.accounts), payment };
     } catch (error) {
       if (error instanceof PaymentFault) return { status: 'blocked', reason: error.code };
@@ -50,7 +54,7 @@ export class InitPurchaseService {
     return this.opts.commandCommit.execute<InitSettlement, InitPurchaseDenial>(kind, ctx => {
       const accepted = confirmation.accepted;
       const initId = accepted.intent.initId;
-      const quote = this.quoteForState(initId);
+      const quote = this.quoteForState(initId,accepted.intent.selection);
       if (quote.status !== 'ready') return rejected('denied', quote.reason, { quote });
       if (!this.opts.commerce.samePrice(accepted, quote.terms)) return rejected('conflict', 'TermsChanged', { quote });
       const ledger = this.opts.settle(initId, quote.payment);

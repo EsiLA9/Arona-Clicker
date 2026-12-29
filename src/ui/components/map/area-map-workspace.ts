@@ -73,7 +73,7 @@ export function renderAreaMapNode(ctx: CanvasResources, session: MapCanvas, node
   const shadow=a.shadow;
   const bottom=shadow?(shadow.offsetY??size/2)+(shadow.height??size*.32)/2:0;
   return `<g class="area-map-node" data-area-map-node="${esc(node.id)}"
-      data-area-map-id="${esc(session.currentMapId)}" data-area-map-revision="${session.revision}"
+      data-area-map-id="${esc(session.currentMapId)}" data-map-session-key="${esc(session.sessionId)}" data-area-map-revision="${session.revision}"
       ${compensate?`data-map-anchor="translate(${body.x} ${body.y})"`:''}
       transform="translate(${body.x} ${body.y})${compensate?' scale('+nodeVisualScale(scale)/scale+')':''}" role="button" tabindex="0"
       aria-label="${esc(node.name)}" aria-pressed="${session.selectedNodeId === node.id}" data-map-hide-rings="${!!a.hideRings}" data-available="${node.ready}" data-current="${!!node.current}">
@@ -145,7 +145,7 @@ export function renderMapFunctionActions(ctx:UIContext,session:AreaMapSession){
     const a=f.action;
     if(a.kind!=='attemptAreaTravel'&&a.kind!=='openMap')return '';
     const travel=a.kind==='attemptAreaTravel';
-    return '<button type="button" data-area-map-action="'+(travel?'travel':'open-function')+'" data-next-wave-navigation data-area-map-travel-node="'+esc(node.id)+'" data-area-map-function="'+index+'" data-area-map-id="'+esc(session.currentMapId)+'" data-area-map-revision="'+session.revision+'" '+(f.ready&&!session.submitting?'':'disabled')+'>'+esc((travel?areaMapTravelLabel(f):'打开地图')+(node.functionCount>1?' · '+f.name:''))+'</button>';
+    return '<button type="button" data-area-map-action="'+(travel?'travel':'open-function')+'" data-next-wave-navigation data-area-map-travel-node="'+esc(node.id)+'" data-area-map-function="'+index+'" data-area-map-id="'+esc(session.currentMapId)+'" data-map-session-key="'+esc(session.sessionId)+'" data-area-map-revision="'+session.revision+'" '+(f.ready&&!session.submitting?'':'disabled')+'>'+esc((travel?areaMapTravelLabel(f):'打开地图')+(node.functionCount>1?' · '+f.name:''))+'</button>';
   }).join('')??'';
 }
 export function renderAreaMapCollection(ctx: UIContext): string {

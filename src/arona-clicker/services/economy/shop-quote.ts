@@ -8,6 +8,7 @@ import type { GameEvent } from '../../../engine/types/events';
 import type { ShopMutationPort, ShopSettlementCommit } from '../../contracts/runtime/mutation';
 import type { SpotFunctionalitySystem } from '../world/spot-functionality';
 import type { ShopEntryAvailability, ShopOrder, ShopPriceAgreement, ShopQuote, ShopStockTerm } from '../../contracts/economy/shop-query';
+import { spotActionDisclosed } from '../world/spot-action-eligibility';
 import { existenceMet } from '../../../engine/visibility/reveal';
 import type { PaymentAuthorization,PaymentRow } from '../../contracts/economy/payment';
 import { detachReceipt } from '../../runtime/command-commit';
@@ -25,7 +26,7 @@ export class ShopQuoteService {
     private readonly registry:Pick<Registry,'shops'|'spots'|'items'|'resourceDefinitions'|'resourceWalletOf'>,
     private readonly conditions:Pick<ConditionSystem,'evaluateExpr'|'evaluateGroup'>,
     private readonly values:Pick<ValueSystem,'evaluate'>,
-    private readonly functionalities:Pick<SpotFunctionalitySystem,'functionalitiesOf'>,
+    private readonly functionalities:Pick<SpotFunctionalitySystem,'actionsOf'>,
     private readonly getState:()=>AronaClickerState,
     private readonly authorizePayment:ShopMutationPort['authorizePayment'],
     private readonly stamp:CommerceDecisionWindow['stamp'],
@@ -34,13 +35,13 @@ export class ShopQuoteService {
 
   listResourceDefinitions(): readonly EffectiveResourceDefinition[] { return [...this.registry.resourceDefinitions.values()]; }
 
-  availability(shopId: string, spotId: string, entryId: string): ShopEntryAvailability | null {
+  availability(shopId: string, spotId: string, entryId: string, functionalityId?:string): ShopEntryAvailability | null {
     const shop = this.registry.shops.get(shopId);
     const entry = shop?.entries.find(candidate => candidate.id === entryId);
     if (!shop || !entry) return null;
     const state = this.getState();
     const revealed = existenceMet(entry.revealTriggers, condition => this.conditions.evaluateExpr(condition, state));
-    const conditionSatisfied = revealed && this.shopAccessible(shop, spotId, state)
+    const conditionSatisfied = revealed && this.shopFunction(shop, spotId, state, functionalityId) !== undefined
       && this.entryConditionMet(shop, entry, state);
     const stockRemaining = remaining(entry, shopId, spotId, state);
     return {
@@ -50,8 +51,8 @@ export class ShopQuoteService {
     };
   }
 
-  unitPrice(shopId: string, spotId: string, entryId: string): readonly PaymentRow[] | null {
-    const availability = this.availability(shopId, spotId, entryId);
+  unitPrice(shopId: string, spotId: string, entryId: string, functionalityId?:string): readonly PaymentRow[] | null {
+    const availability = this.availability(shopId, spotId, entryId, functionalityId);
     if (!availability || availability.status === 'hidden') return null;
     const entry = this.registry.shops.get(shopId)?.entries.find(candidate => candidate.id === entryId);
     if (!entry) return null;
@@ -63,17 +64,19 @@ export class ShopQuoteService {
 
   quoteForState(order: ShopOrder): ShopQuote {
     try {
-      const intent = normalizeOrder(order);
-      const { shopId, spotId } = intent;
+      const request = normalizeOrder(order);
+      const { shopId, spotId } = request;
       const shop = this.registry.shops.get(shopId);
       const state = this.getState();
       if (!shop) return { status: 'blocked', reason: 'ShopNotFound' };
-      if (!this.shopAccessible(shop, spotId, state)) return { status: 'blocked', reason: 'ShopUnavailable' };
+      const functionalityId=this.shopFunction(shop,spotId,state,request.functionalityId);
+      if (functionalityId===undefined) return { status: 'blocked', reason: 'ShopUnavailable' };
+      const intent={...request,functionalityId};
       const price: { rows: PaymentRow[]; stock: ShopStockTerm[] } = { rows: [], stock: [] };
       for (const line of intent.lines) {
         const entry = shop.entries.find(candidate => candidate.id === line.entryId);
         if (!entry) return { status: 'blocked', reason: 'UnknownShopEntry' };
-        const availability = this.availability(shopId, spotId, entry.id)!;
+        const availability = this.availability(shopId, spotId, entry.id, functionalityId)!;
         if (availability.status !== 'available') return {
           status: 'blocked', reason: availability.status === 'hidden' ? 'UnknownShopEntry' : availability.status,
         };
@@ -100,11 +103,13 @@ export class ShopQuoteService {
     }
   }
 
-  private shopAccessible(shop: ShopDef, spotId: string, state: AronaClickerState): boolean {
+  private shopFunction(shop: ShopDef, spotId: string, state: AronaClickerState, functionalityId?:string): string|undefined {
     const spot = this.registry.spots.get(spotId);
-    return !!spot && spot.areaId === state.currentAreaId
-      && this.functionalities.functionalitiesOf(spot, state).some(fn => fn.kind === 'shop' && fn.shopId === shop.id)
-      && (!shop.condition || this.conditions.evaluateGroup(shop.condition, state));
+    if (!spot || spot.areaId !== state.currentAreaId || (shop.condition && !this.conditions.evaluateGroup(shop.condition, state))) return;
+    const disclosed=spotActionDisclosed(spot,state,condition=>this.conditions.evaluateExpr(condition,state));
+    const candidates=this.functionalities.actionsOf(spot,state,disclosed).filter(row=>row.ready).map(row=>row.definition).filter(fn=>fn.kind==='shop'&&fn.shopId===shop.id
+      &&(functionalityId===undefined||fn.id===functionalityId));
+    return candidates.length===1?candidates[0].id:undefined;
   }
 
   private entryConditionMet(shop: ShopDef, entry: ShopEntryDef, state: AronaClickerState): boolean {
@@ -183,6 +188,7 @@ function purchasedEvent(
 
 function normalizeOrder(order: ShopOrder): ShopOrder {
   if (!order || typeof order.shopId !== 'string' || typeof order.spotId !== 'string'
+    || (order.functionalityId!==undefined && (typeof order.functionalityId!=='string'||!order.functionalityId))
     || !Array.isArray(order.lines) || !order.lines.length || order.lines.length > 256) {
     throw new PaymentFault('InvalidShopOrder');
   }
@@ -193,7 +199,7 @@ function normalizeOrder(order: ShopOrder): ShopOrder {
     if (!Number.isSafeInteger(sum)) throw new PaymentFault('InvalidQuantity');
     combined.set(entryId, sum);
   }
-  return { shopId: order.shopId, spotId: order.spotId, lines: [...combined].map(([entryId, quantity]) => ({ entryId, quantity })) };
+  return { shopId: order.shopId, spotId: order.spotId, ...(order.functionalityId!==undefined?{functionalityId:order.functionalityId}:{}), lines: [...combined].map(([entryId, quantity]) => ({ entryId, quantity })) };
 }
 
 

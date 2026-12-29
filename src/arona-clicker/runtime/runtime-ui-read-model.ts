@@ -177,7 +177,7 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
       'avatarColorsForGroup', 'avatarColors', 'passivesOf'),
     gearSystem: methods(() => source.gearSystem, 'getDef', 'tierDefOf', 'slotsOf', 'viewOf', 'effectsOf'),
     gachaService: methods(() => source.gachaService, 'getPool', 'countersOf', 'quotePull'),
-    spotFunctionalitySystem: methods(() => source.spotFunctionalitySystem, 'collectDefinitionsOf', 'definitionsOf', 'functionalitiesOf', 'hasFunctionality'),
+    spotFunctionalitySystem: methods(() => source.spotFunctionalitySystem, 'collectDefinitionsOf', 'actionsOf', 'definitionsOf', 'functionalitiesOf', 'hasFunctionality'),
     shopService: methods(() => source.shopService, 'getShop', 'listResourceDefinitions', 'availability', 'quote', 'unitPrice'),
     statsService: methods(() => source.statsService, 'getSnapshot', 'getContext', 'characterStatistics', 'evaluate', 'hasCompletedStoryThisRun'),
     pics: methods(() => source.pics, 'urlOf', 'defOf', 'list','onChanged'),

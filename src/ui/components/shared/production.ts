@@ -46,18 +46,20 @@ import { existenceCondition, unlockCondition } from '../../../engine/visibility/
  * Only the already revealed service definitions are rendered; no payment or mutation occurs here. */
 export function renderSpotServiceActions(ctx: UIContext, spot: Parameters<typeof getSpotYieldBreakdown>[1], utilityKnown: boolean): {basic:string; map:string} {
   const { game } = ctx;
-  const functionalities = utilityKnown ? game.spotFunctionalitySystem.functionalitiesOf(spot, game.state) : [];
+  const actions = game.spotFunctionalitySystem.actionsOf(spot,game.state,utilityKnown);
+  const functionalities = actions.filter(row=>row.ready).map(row=>row.definition);
+  const labels:Record<string,string>={parkInit:'停放本轮',retireInitRun:'彻底重开本轮',gacha:'招募',shop:'商店',mapEntry:'开始调查',clickYield:'采集'};
+  // A known entry can be unavailable without revealing its target, price, provider or condition.
+  const blocked=actions.filter(row=>!row.ready&&Object.prototype.hasOwnProperty.call(labels,row.definition.kind)).map(({definition})=>
+    `<button type="button" class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="disabled" disabled title="暂不可用"><span class="presentation-host-content" data-next-ink="body">${labels[definition.kind]}</span></button>`).join('');
   const parkInit = functionalities.filter(fn => fn.kind === 'parkInit');
   const retireInitRun = functionalities.filter(fn => fn.kind === 'retireInitRun');
   const gacha = functionalities.filter(fn => fn.kind === 'gacha');
   const shop = functionalities.filter(fn => fn.kind === 'shop');
-      const clickYields = utilityKnown
-        ? game.spotFunctionalitySystem.definitionsOf(spot, game.state).filter(fn => fn.kind === 'clickYield' && fn.resource)
-        : [];
-      const collectable = new Set(functionalities.filter(fn => fn.kind === 'clickYield').map(fn => fn.id));
+      const clickYields = functionalities.filter(fn => fn.kind === 'clickYield' && fn.resource);
       const mapFunctions = utilityKnown
         ? renderMapEntryFunctions(ctx, spot.id, functionalities) : '';
-  return { basic: `${parkInit.map(fn => `<button class="mini-action presentation-host-target" data-theme-host-id="card.action"${hostIntentAttributes('mini-action')} data-next-control-reentry="true" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-park-init="${ctx.escapeHtml(spot.id)}" data-spot-function="${ctx.escapeHtml(fn.id)}" title="停放本轮并返回世界线选择">${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content" data-next-ink="body">停放本轮</span></button>`
+  return { basic: `${blocked}${parkInit.map(fn => `<button class="mini-action presentation-host-target" data-theme-host-id="card.action"${hostIntentAttributes('mini-action')} data-next-control-reentry="true" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-park-init="${ctx.escapeHtml(spot.id)}" data-spot-function="${ctx.escapeHtml(fn.id)}" title="停放本轮并返回世界线选择">${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content" data-next-ink="body">停放本轮</span></button>`
                 ).join('')}
               ${retireInitRun.map(fn => `<button class="mini-action presentation-host-target" data-theme-host-id="card.action"${hostIntentAttributes('mini-action')} data-next-control-reentry="true" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-retire-init-run="${ctx.escapeHtml(spot.id)}" data-spot-function="${ctx.escapeHtml(fn.id)}" title="彻底重置当前世界线（下次进入为崭新）">${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content" data-next-ink="body">彻底重开本轮</span></button>`
                 ).join('')}
@@ -65,7 +67,7 @@ export function renderSpotServiceActions(ctx: UIContext, spot: Parameters<typeof
                 ).join('')}
               ${shop.map(fn => `<button class="mini-action presentation-host-target" data-theme-host-id="card.action"${hostIntentAttributes('mini-action')} data-next-control-reentry="true" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-open-spot-shop="${ctx.escapeHtml(spot.id)}" data-spot-function="${ctx.escapeHtml(fn.id)}"${ctx.next?' data-next-wave-navigation':''} title="打开商店">${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content" data-next-ink="body">${shop.length>1?ctx.escapeHtml(game.shopService.getShop(fn.shopId??'')?.name??'商店'):'商店'}</span></button>`
                 ).join('')}
-              ${clickYields.map(fn => `<button type="button" class="mini-action presentation-host-target" data-theme-host-id="card.action"${hostIntentAttributes('mini-action')} data-next-control-reentry="true" data-theme-state="${collectable.has(fn.id) ? 'inactive' : 'disabled'}" data-collect-spot="${ctx.escapeHtml(spot.id)}" data-collect-function="${ctx.escapeHtml(fn.id)}"${collectable.has(fn.id) ? '' : ' disabled'}>${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content" data-next-ink="body">采集 ${ctx.escapeHtml(ctx.nameOf('resource', fn.resource!))}</span></button>`).join('')}`, map: mapFunctions };
+              ${clickYields.map(fn => `<button type="button" class="mini-action presentation-host-target" data-theme-host-id="card.action"${hostIntentAttributes('mini-action')} data-next-control-reentry="true" data-theme-state="inactive" data-collect-spot="${ctx.escapeHtml(spot.id)}" data-collect-function="${ctx.escapeHtml(fn.id)}">${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content" data-next-ink="body">采集 ${ctx.escapeHtml(ctx.nameOf('resource', fn.resource!))}</span></button>`).join('')}`, map: mapFunctions };
 }
 
 export function renderProductionNodes(ctx: UIContext, spotId?: string, includePicture = true): string {

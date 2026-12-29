@@ -1,3 +1,4 @@
+import { atlasSelectionAllowed } from '../services/world/atlas-functionality';
 import { queryCharacterStatistics, type CharacterHistoryReader } from '../state/character-history';
 import { createRuntimeEffectHandler } from './runtime-effect-binding';
 import { storyEntryType } from '../../data-services/contracts/story-entry';
@@ -28,6 +29,7 @@ import { LootSystem } from '../services/economy/loot-system';
 import { StateMutationService } from '../state/state-mutation-service';
 import { readResourceAmount as readConfiguredResourceAmount } from '../state/resource-balances';
 import type { ReadResourceAmount } from '../../engine/contracts/resource';
+import { spotActionDisclosed } from '../services/world/spot-action-eligibility';
 import { SpotFunctionalitySystem } from '../services/world/spot-functionality';
 import { CharacterSystem } from '../services/character/character-system';
 import { StarSettlementService } from '../services/character/star-settlement';
@@ -248,12 +250,14 @@ function wireMechanismsAndCharacter(g:Pick<GameInstanceMutable,'affectorEngine' 
     getRuleState,
     pool => gachaAvailability.drawableOf(pool, getRuleState()),
     input => {
-      if (input.via.kind === 'general') return true;
+      const via=input.via;
+      if (via.kind === 'general') return via;
       const state = getRuleState();
-      const spot = gachaRegistry.spots.get(input.via.spotId);
-      return !!spot && spot.areaId === state.currentAreaId
-        && gachaFunctionality.hasFunctionality(spot, state, 'gacha')
-        && (input.via.tab === 'global' || !!spot.gachaPools?.includes(input.poolId));
+      const spot = gachaRegistry.spots.get(via.spotId);
+      if(!spot||spot.areaId!==state.currentAreaId||via.tab==='own'&&!spot.gachaPools?.includes(input.poolId)) return;
+      const disclosed=spotActionDisclosed(spot,state,condition=>g.conditionSystem.evaluateExpr(condition,state));
+      const candidates=gachaFunctionality.actionsOf(spot,state,disclosed).filter(row=>row.ready).map(row=>row.definition).filter(fn=>fn.kind==='gacha'&&(via.functionalityId===undefined||fn.id===via.functionalityId));
+      if(candidates.length===1)return {...via,functionalityId:candidates[0].id};
     },
     options.gachaRandomUnit,
   );
@@ -468,6 +472,11 @@ function wireStoryAndWorld(g:Pick<GameInstanceMutable,'affectorEngine' | 'areaMa
     affectorEngine: g.affectorEngine,
     visibilityEngine: g.visibilityEngine,
     getState: getRuleState,
+    canRetireFromSpot:(source,initId)=>{
+      const state=getRuleState(),spot=g.registry.spots.get(source.spotId);
+      return !!spot&&state.activeInit===initId&&spot.areaId===state.currentAreaId
+        &&g.spotFunctionalitySystem.actionsOf(spot,state,spotActionDisclosed(spot,state,condition=>g.conditionSystem.evaluateExpr(condition,state))).filter(row=>row.ready&&row.definition.kind==='retireInitRun'&&row.definition.id===source.functionalityId).length===1;
+    },
     getVisibility: () => g.visibilityEngine.getVisibility(getRuleState()),
     setState: next => {
       hooks.setState(next);
@@ -525,6 +534,7 @@ function wireSessionAndEconomy(port:SessionResources,base:Foundation,presentatio
   });
   mutations.setItemAcquisitionHandler((id, count) => itemService.prepareGrant(id, count), id => itemService.settlePickup(id));
   const enhancementService = new EnhancementService({
+    atlasSelectionAllowed:(id,selection)=>atlasSelectionAllowed(registry,getRuleState(),affectorEngine,expr=>conditionSystem.evaluateExpr(expr,getRuleState()),'global-enh',id,selection),
     applyRewards: effects => itemService.applyRewards(effects),
     registry: registry,
     mutations: mutations,

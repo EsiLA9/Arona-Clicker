@@ -5,7 +5,7 @@ import type { PlayerState } from '../../types/state';
 import type { ResourceWalletDefinitions } from '../../state/resource-balances';
 import type { GachaMutationPort } from '../../contracts/runtime/mutation';
 import type { EventBus } from '../../../engine/core/event-bus';
-import type { GachaConfirmation, GachaIntent, GachaPriceAgreement, GachaQueryPort, GachaQuote, PullBatch, PullReceipt } from '../../contracts/economy/gacha-query';
+import type { GachaConfirmation, GachaIntent, GachaPriceAgreement, GachaQueryPort, GachaQuote, GachaRoute, PullBatch, PullReceipt } from '../../contracts/economy/gacha-query';
 import { rejected, type CommandCommitPort, type CommandOutcome, type NotificationWarning } from '../../contracts/runtime/command-outcome';
 import { detachReceipt, ready } from '../../runtime/command-commit';
 import { paymentRow, PaymentFault, resourceAccount } from './payment-authorization';
@@ -35,7 +35,7 @@ export class GachaService implements GachaQueryPort {
     private readonly eventBus: Pick<EventBus,'publishObservation'>,
     private readonly getState: () => PlayerState,
     private readonly getDrawable: (pool: GachaPoolDef) => string[],
-    private readonly validRoute: (input: GachaIntent) => boolean,
+    private readonly resolveRoute: (input: GachaIntent) => GachaRoute|undefined,
     private readonly readUnit: GachaRandomUnit = readGachaUnit,
   ) {}
 
@@ -48,8 +48,10 @@ export class GachaService implements GachaQueryPort {
 
   quotePull(input: GachaIntent): GachaQuote {
     try {
-      const intent = this.#normalize(input);
-      if (!this.validRoute(intent)) return { status: 'blocked', reason: 'GachaRouteUnavailable' };
+      const request = this.#normalize(input);
+      const via=this.resolveRoute(request);
+      if(!via)return { status:'blocked',reason:'GachaRouteUnavailable' };
+      const intent={...request,via};
       const { pool, binding, drawable } = this.#resolve(intent.poolId);
       const before = this.#progress(intent.poolId, binding);
       const cost = paymentRow({
@@ -147,8 +149,9 @@ export class GachaService implements GachaQueryPort {
       || !Number.isSafeInteger(input.count) || input.count < 1 || input.count > 10) throw new PaymentFault('InvalidPullCount');
     const via = input.via?.kind === 'general' ? { kind:'general' as const }
       : input.via?.kind === 'spot' && typeof input.via.spotId === 'string'
+        && (input.via.functionalityId===undefined || typeof input.via.functionalityId==='string'&&!!input.via.functionalityId)
         && (input.via.tab === 'own' || input.via.tab === 'global')
-        ? { kind:'spot' as const, spotId:input.via.spotId, tab:input.via.tab } : null;
+        ? { kind:'spot' as const, spotId:input.via.spotId, ...(input.via.functionalityId!==undefined?{functionalityId:input.via.functionalityId}:{}), tab:input.via.tab } : null;
     if (!via) throw new PaymentFault('InvalidGachaRoute');
     return {poolId:input.poolId,count:input.count,via};
   }

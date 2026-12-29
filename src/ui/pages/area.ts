@@ -43,7 +43,7 @@ interface AreaPagePort {
   deliverPendingRewardsBeforeStory():void;forceToBottom():void;
   decoratePortal:SpotActionPort['decoratePortal'];
   getCurrentSurfaceToken():UISurfaceToken;isSurfaceCurrent(token:UISurfaceToken,mounted?:boolean):boolean;
-  openEnhancementManager():void;openGlobalEnhancementSelect():void;parkInit():void;previewRetireInitRun(id:string):void;
+  openEnhancementManager():void;openGlobalEnhancementSelect():void;parkInit():void;previewRetireInitRun:SpotActionPort['previewRetireInitRun'];
   refreshObservedArea(surface:UISurfaceToken):void;
 }
 
@@ -170,7 +170,7 @@ createSpotActions():SpotActionPort {
     spotName:id=>ctrl.port.read().world.spots.get(id)?.name,enhancementName:id=>ctrl.port.read().registry.enhancements.get(id)?.name,
     spotLevel:id=>ctrl.port.read().getView().spotLevels[id]??0,hasFunctionality:(id,kind,functionId)=>{
       const game=ctrl.port.read(),spot=game.world.spots.get(id);
-      return !!spot&&spot.areaId===game.state.currentAreaId&&getSpotReveal(createUIContext(game),spot).utilityKnown&&game.spotFunctionalitySystem.functionalitiesOf(spot,game.state).some(fn=>fn.kind===kind&&fn.id===functionId);
+      return !!spot&&spot.areaId===game.state.currentAreaId&&game.spotFunctionalitySystem.actionsOf(spot,game.state,getSpotReveal(createUIContext(game),spot).utilityKnown).filter(row=>row.ready&&row.definition.kind===kind&&row.definition.id===functionId).length===1;
     },
     paymentOptions:(id,action)=>ctrl.port.read().spot.getPaymentOptions(id,action),
     labelContext:()=>({nameOf:createUIContext(ctrl.port.read()).nameOf}),
@@ -187,7 +187,7 @@ createSpotActions():SpotActionPort {
     refreshPanels:parts=>ctrl.port.refreshPanels(parts),
     isNextPlayPageMounted:()=>ctrl.port.isNextPlayPageMounted(),openEnhancementManager:()=>ctrl.port.openEnhancementManager(),
     openGlobalEnhancementSelect:()=>ctrl.port.openGlobalEnhancementSelect(),parkInit:()=>ctrl.port.parkInit(),
-    previewRetireInitRun:id=>ctrl.port.previewRetireInitRun(id),
+    previewRetireInitRun:(...args)=>ctrl.port.previewRetireInitRun(...args),
   };
 }
 

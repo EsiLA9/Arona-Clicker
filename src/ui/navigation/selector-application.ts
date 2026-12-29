@@ -21,7 +21,7 @@ export interface SelectorApplicationPort{
   syncOfflineFeedback():void;preparePageMount():void;
   commitSelectorMount(plan:SelectorMountPlan,root:HTMLElement,bind:()=>void):void;
   markSelectorMounted():void;bindShell():void;recoverSelectorNavigation(error:unknown,replaced:boolean):boolean;
-  enterInit(id:string):void|Promise<void>;parkInit():void;previewRetireInitRun(id:string):void;
+  enterInit(id:string,selection?:import('../../engine/contracts/functionality-identity').FunctionalityIdentity):void|Promise<void>;parkInit():void;previewRetireInitRun(id:string):void;
   getCurrentSurfaceToken():UISurfaceToken;isSurfaceCurrent(token:UISurfaceToken):boolean;
   render():void;load():Promise<void>;
 }
@@ -106,7 +106,7 @@ export function bindDetailActions(ctrl: SelectorApplicationPort): void {
       if (button.disabled || !ctrl.selectorPage.canEnterInit(initId)) return;
       button.disabled = true;
       const finished = () => { if (button.isConnected && (!ctrl.started || ctrl.game.state.activeInit !== initId)) button.disabled = false; };
-      const transition = ctrl.enterInit(initId);
+      const transition = ctrl.enterInit(initId,ctrl.selectorPage.overviewIdentity(initId));
       if (transition) void transition.finally(finished);
       else finished();
     });
@@ -130,7 +130,7 @@ export function bindDetailActions(ctrl: SelectorApplicationPort): void {
     if(initActionButtons.has(button))return;initActionButtons.add(button);
     const initId = button.dataset.initPurchase!;
     // The button confirms the terms that were actually shown, not the price at click time.
-    const quote = ctrl.commands.quoteInit(initId);
+    const quote = ctrl.commands.quoteInit(initId,ctrl.selectorPage.functionIdentity('init',initId,button));
     const surface = ctrl.getCurrentSurfaceToken();
     const ctx = createUIContext(ctrl.game);
     let submitted = false;
@@ -179,7 +179,7 @@ export function bindGlobalEnhancementDetailActions(ctrl: SelectorApplicationPort
       if (button.disabled || !button.isConnected || !ctrl.selectorPage.canUseFunction('global-enh',button.dataset.globalEnhPurchase!,button)) return;
       const enhId = button.dataset.globalEnhPurchase!;
       const surface = ctrl.getCurrentSurfaceToken();
-      const result = ctrl.commands.purchaseEnhancement(enhId, 'atlas');
+      const result = ctrl.commands.purchaseEnhancement(enhId,'atlas',ctrl.selectorPage.functionIdentity('global-enh',enhId,button));
       if (!ctrl.isSurfaceCurrent(surface)) return;
       if (result.status !== 'committed') {
         ctrl.toast.show(result.status === 'indeterminate' ? '无法确认购买结果，请重新打开游戏核对。'
@@ -204,7 +204,7 @@ export function bindGlobalEnhancementDetailActions(ctrl: SelectorApplicationPort
     button.addEventListener('click', () => {
       if(!button.isConnected||!ctrl.mountedSelector||!ctrl.selectorPage.canUseFunction('global-enh',button.dataset.globalEnhDeactivate!,button))return;
       const enhId = button.dataset.globalEnhDeactivate!;
-      const removed = ctrl.commands.removeEnhancement(enhId);
+      const removed = ctrl.commands.removeEnhancement(enhId,ctrl.selectorPage.functionIdentity('global-enh',enhId,button));
       if (!removed) {
         ctrl.toast.show('无法停用（不可撤回或发生错误）', 'error');
         return;

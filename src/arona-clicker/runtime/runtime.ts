@@ -899,7 +899,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   }
 
   private ownGame(game: GameInstance, write: GameWriteGate, id:number): OwnedGame {
-    game.initService.bindWorldEntryRoute((mode, initId) => this.adoption ? this.changeOwnedWorld(game, mode, initId) : undefined);
+    game.initService.bindWorldEntryRoute((mode, initId,selection) => this.adoption ? this.changeOwnedWorld(game, mode, initId,selection) : undefined);
     game.attachWitnessAuthority(() => {
       const active = this.ownership.currentOrUndefined?.id === id && !this.authorityLost && !this.destroyed;
       const binding = active ? this.getAppliedContent() : undefined;
@@ -995,7 +995,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
    * remain valid if staged preparation is rejected. Retiring a run and accepting offline income
    * write durably before publication so a cold start cannot resurrect a run or repay its income.
    */
-  private changeOwnedWorld(game: GameInstance, mode: WorldTransitionMode, initId: string): boolean | Promise<boolean> {
+  private changeOwnedWorld(game: GameInstance, mode: WorldTransitionMode, initId: string,selection?:import('../../engine/contracts/functionality-identity').FunctionalityIdentity): boolean | Promise<boolean> {
     this.assertCommandAvailable();
     const old = this.active;
     if (old.game !== game) throw new Error('世界线入口属于已退出的游戏实例。');
@@ -1028,7 +1028,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       isExpectedHead: expected => this.progressHead===expected,
       submitProgress: (expected,row) => this.submitProgress(expected,row),
       persistedClock: clock => { this.lastPersistedClock=clock; },
-    });
+    },selection);
   }
 
   private stageGame(content:PreparedContent,datapacks:readonly Datapack[],sources:readonly StoredPack[],start:GameStart,

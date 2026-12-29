@@ -54,7 +54,7 @@ export function recentGachaBatches(history:readonly CommerceHistoryEntry[],visit
 }
 function project(ctx:UIContext,w:NextGachaPageState){
   const spot=w.spotId?ctx.game.world.spots.get(w.spotId):undefined;
-  const active=!w.spotId||!!spot&&spot.areaId===ctx.view.currentAreaId&&getSpotReveal(ctx,spot).utilityKnown&&ctx.game.spotFunctionalitySystem.functionalitiesOf(spot,ctx.game.state).some(fn=>fn.kind==='gacha'&&(w.functionalityId===undefined||fn.id===w.functionalityId));
+  const active=!w.spotId||!!spot&&spot.areaId===ctx.view.currentAreaId&&getSpotReveal(ctx,spot).utilityKnown&&ctx.game.spotFunctionalitySystem.actionsOf(spot,ctx.game.state,getSpotReveal(ctx,spot).utilityKnown).filter(row=>row.ready&&row.definition.kind==='gacha'&&(w.functionalityId===undefined||row.definition.id===w.functionalityId)).length===1;
   const all=[...ctx.game.registry.gachaPools.values()];
   const own=spot?(spot.gachaPools??[]).flatMap(id=>{const p=ctx.game.gachaService.getPool(id);return p?[p]:[];}):[];
   const poolList=active?(w.spotId&&w.scope==='own'?own:all):[];
@@ -117,7 +117,7 @@ function renderLeft(ctx:UIContext,v:Projection):string{
   return `<div class="next-gacha-left-content" data-ui-key="gacha-left" data-next-motion-clip="gacha-left-scroll"><div class="next-gacha-hero"${v.active&&v.spot?` data-next-visual-owner-kind="spot" data-next-visual-owner-id="${e(v.spot.id)}" data-next-visual-owner-host="card"`:''}>
     <span class="next-gacha-cover next-area-image-slot" data-next-typed-fallback${cover?` data-next-image-part="gacha-cover" data-next-image-entity="${e(cover.entity.kind+':'+cover.entity.id)}" data-next-image-fallback="${fallback}"`:''}>${renderFallbackArt(fallback,'banner',cover?undefined:ctx.game.pics)}</span>
     <div class="next-gacha-hero-copy">${titleIcon}<small>${v.spot?'抽取点':'全局招募'}</small><h2>${e(v.title)}</h2>${v.area?'<p>'+e(v.area.name)+'</p>':''}</div></div>
-    ${v.w.spotId?`<div class="next-gacha-switch"><button type="button" class="next-area-small" data-next-gacha-scope="own" aria-pressed="${v.w.scope==='own'}"><span>专有 · ${v.own.length}</span></button><button type="button" class="next-area-small" data-next-gacha-scope="global" aria-pressed="${v.w.scope==='global'}"><span>通用 · ${v.all.length}</span></button></div>`:''}
+    ${v.w.spotId&&v.active?`<div class="next-gacha-switch"><button type="button" class="next-area-small" data-next-gacha-scope="own" aria-pressed="${v.w.scope==='own'}"><span>专有 · ${v.own.length}</span></button><button type="button" class="next-area-small" data-next-gacha-scope="global" aria-pressed="${v.w.scope==='global'}"><span>通用 · ${v.all.length}</span></button></div>`:''}
     <div class="next-gacha-pools">${v.pools.map(row=>{
       const id=representative(row.pool,row.drawable)[0];
       return `<button type="button" class="next-gacha-pool${v.w.poolId===row.pool.id?' is-selected':''}" data-ui-key="pool:${e(row.pool.id)}" data-next-motion-piece="gacha-pool:${e(row.pool.id)}" data-next-gacha-pool="${e(row.pool.id)}" aria-pressed="${v.w.poolId===row.pool.id}"${row.available?'':' disabled'}>${id?portrait(ctx,id,poolPart(row.pool.id,id),row.pool.id):titleIcon}<span><strong>${e(row.pool.name)}</strong><small>${row.closed?'已关闭':row.available?'可抽取 '+row.drawable.length+' 名成员':'当前无可抽取成员'}</small></span></button>`;
@@ -125,7 +125,7 @@ function renderLeft(ctx:UIContext,v:Projection):string{
 }
 function offers(ctx:UIContext,v:Projection):Readonly<Record<number,GachaQuote>>{
   if(!v.selected||!v.active)return {};
-  const via=v.w.spotId?{kind:'spot' as const,spotId:v.w.spotId,tab:v.w.scope}:{kind:'general' as const};
+  const via=v.w.spotId?{kind:'spot' as const,spotId:v.w.spotId,functionalityId:v.w.functionalityId,tab:v.w.scope}:{kind:'general' as const};
   return Object.fromEntries([1,10].map(count=>[count,ctx.game.gachaService.quotePull({poolId:v.selected!.pool.id,count,via})]));
 }
 function renderCenter(ctx:UIContext,v:Projection,quotes:Readonly<Record<number,GachaQuote>>):string {

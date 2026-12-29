@@ -1,3 +1,5 @@
+import { atlasSelectionAllowed } from './atlas-functionality';
+import type { FunctionalityIdentity } from '../../../engine/contracts/functionality-identity';
 import type { OfflineWindow } from '../../contracts/runtime/save-checkpoint';
 import { closeOfflineWindow, sameOfflineOwner } from './offline-window';
 import { describeEffectOperation } from '../../../engine/contracts/effect-runtime';
@@ -57,7 +59,8 @@ export type WorldTransitionTiming = Readonly<{
   sampledNow: number; departureWindow: OfflineWindow | null;
 }>;
 type RunOwner = Extract<ProgressOwner, { scope: 'InitRun' }>;
-type RetirementBlocker = 'no-run' | 'pending-progress' | 'stale-preview' | 'transition-rejected';
+export type RunRetirementSource=Readonly<{spotId:string;functionalityId:string}>;
+type RetirementBlocker = 'no-run' | 'pending-progress' | 'stale-preview' | 'transition-rejected' | 'entry-unavailable';
 export type RunRetirementPreview =
   | Readonly<{ status: 'blocked'; reason: RetirementBlocker }>
   | Readonly<{ status: 'ready'; owner: RunOwner; location: 'active' | 'parked';
@@ -99,6 +102,7 @@ export interface InitServiceOptions {
   recheckStudentBlocks: () => void;
   assertUnpublishedOwner: () => void;
   hasSettledProgress: () => boolean;
+  canRetireFromSpot:(source:RunRetirementSource,initId:string)=>boolean;
   noteTransition: () => void;
   /** 停止 tick 循环。 */
   stop: () => void;
@@ -125,8 +129,8 @@ export class InitService {
   private readonly savepoint: InitSavepoint;
   private runtimeGeneration = 0;
   private worldSessions?: WorldSessionRecovery;
-  private routeWorldEntry?: (mode: WorldTransitionMode, initId: string) => boolean | Promise<boolean> | undefined;
-  private retirementPreviews = new WeakSet<RunRetirementPreview>();
+  private routeWorldEntry?: (mode: WorldTransitionMode, initId: string, selection?:FunctionalityIdentity) => boolean | Promise<boolean> | undefined;
+  private retirementPreviews = new WeakMap<RunRetirementPreview,RunRetirementSource|undefined>();
 
   /** Bound once by an owning host. Undefined means an explicitly temporary standalone session. */
   bindWorldEntryRoute(route: NonNullable<InitService['routeWorldEntry']>): void {
@@ -146,11 +150,11 @@ export class InitService {
     return result;
   }
 
-  applyStagedWorldTransition(mode: WorldTransitionMode, initId: string, timing: WorldTransitionTiming): boolean {
+  applyStagedWorldTransition(mode: WorldTransitionMode, initId: string, timing: WorldTransitionTiming, selection?:FunctionalityIdentity): boolean {
     this.opts.assertUnpublishedOwner();
     switch (mode) {
       case 'new': return this.startNewGameOwned(initId, true);
-      case 'enter': return this.enterSelectedWorld(initId, true, timing);
+      case 'enter': return this.enterAllowed(initId,selection) && this.enterSelectedWorld(initId, true, timing);
       case 'park': return this.state.activeInit === initId && this.parkActive(timing);
       case 'retire': return this.retireSelectedRun(initId);
     }
@@ -182,7 +186,7 @@ export class InitService {
       logArrival:name=>opts.devLog.record(`已移动到 ${name}`,{source:'area',level:'success'}),
     });
     this.purchase = new InitPurchaseService({
-      getState:()=>opts.getState(), init:id=>opts.registry.inits.get(id), resourceDefinitions:{resourceWalletOf:id=>opts.registry.resourceWalletOf(id)},
+      getState:()=>opts.getState(), selectionAllowed:(id,selection)=>this.canSelectInit(id,selection), init:id=>opts.registry.inits.get(id), resourceDefinitions:{resourceWalletOf:id=>opts.registry.resourceWalletOf(id)},
       authorize:(rows,state)=>opts.mutations.authorizePayment(rows,state),
       settle:(id,payment)=>opts.mutations.commitInitSettlement(id,payment),
       commandCommit:opts.commandCommit, commerce:opts.commerce,
@@ -458,7 +462,14 @@ export class InitService {
   createAreaTravelQuery(allowDuringStory = false, checkAdjacency = true): (areaId: AreaId) => TravelResult {
     return this.travel.createAreaTravelQuery(allowDuringStory, checkAdjacency);
   }
-  quotePurchase(initId: string): InitQuote { return this.purchase.quotePurchase(initId); }
+  private canSelectInit(initId:string,selection?:FunctionalityIdentity):boolean {
+    return atlasSelectionAllowed(this.opts.registry,this.state,this.opts.affectorEngine,expr=>this.opts.conditionSystem.evaluateExpr(expr,this.state),'init',initId,selection);
+  }
+  private enterAllowed(initId:string,selection?:FunctionalityIdentity):boolean {
+    const definition=this.opts.registry.inits.get(initId);
+    return !!definition && (!selection || this.state.unlockedInits.includes(initId) || !definition.purchaseCost?.length) && this.canSelectInit(initId,selection);
+  }
+  quotePurchase(initId: string,selection?:FunctionalityIdentity): InitQuote { return this.purchase.quotePurchase(initId,selection); }
   purchaseInit(confirmation: InitConfirmation): CommandOutcome<InitSettlement, InitPurchaseDenial> {
     return this.purchase.purchaseInit(confirmation);
   }
@@ -554,11 +565,11 @@ export class InitService {
     return true;
   }
 
-  enterInit(initId: string): boolean | Promise<boolean> {
+  enterInit(initId: string,selection?:FunctionalityIdentity): boolean | Promise<boolean> {
     this.opts.mutations.assertWriteAuthorized();
-    if (!this.opts.hasSettledProgress()) return false;
+    if (!this.opts.hasSettledProgress() || !this.enterAllowed(initId,selection)) return false;
     if (this.state.activeInit === initId) return true;
-    const routed = this.routeWorldEntry?.('enter', initId);
+    const routed = this.routeWorldEntry?.('enter', initId,selection);
     if (routed !== undefined) return routed;
     return this.admitsTemporaryWorldEntry(initId, false) && this.enterSelectedWorld(initId, false);
   }
@@ -643,7 +654,8 @@ export class InitService {
     return true;
   }
 
-  previewRetireInitRun(initId: string): RunRetirementPreview {
+  previewRetireInitRun(initId: string,source?:RunRetirementSource): RunRetirementPreview {
+    if(source&&!this.opts.canRetireFromSpot(source,initId))return {status:'blocked',reason:'entry-unavailable'};
     const owner = progressOwner(this.state, 'InitRun', initId);
     if (owner?.scope !== 'InitRun') return { status: 'blocked', reason: 'no-run' };
     if (!this.opts.hasSettledProgress()) return { status: 'blocked', reason: 'pending-progress' };
@@ -655,14 +667,16 @@ export class InitService {
       remove: Object.freeze(['本轮余额、设施及当前位置', '本轮统计、道具、剧情及活动会话']),
       unclaimedOffline: Boolean(offline && (offline.open || offline.eligibleMs || offline.remainderMs)),
     });
-    this.retirementPreviews.add(preview);
+    this.retirementPreviews.set(preview,source?Object.freeze({...source}):undefined);
     return preview;
   }
 
   async confirmRetireInitRun(preview: RunRetirementPreview): Promise<RunRetirementResult> {
     this.opts.mutations.assertWriteAuthorized();
     if (preview.status !== 'ready') return { status: 'rejected', reason: preview.reason };
+    const source=this.retirementPreviews.get(preview);
     if (!this.retirementPreviews.delete(preview)) return { status: 'rejected', reason: 'stale-preview' };
+    if(source&&!this.opts.canRetireFromSpot(source,preview.owner.initId))return {status:'rejected',reason:'entry-unavailable'};
     if (!this.opts.hasSettledProgress()) return { status: 'rejected', reason: 'pending-progress' };
     const owner = progressOwner(this.state, 'InitRun', preview.owner.initId);
     if (owner?.scope !== 'InitRun' || owner.progressId !== preview.owner.progressId

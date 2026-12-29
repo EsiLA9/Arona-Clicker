@@ -15,6 +15,7 @@ import type { PaymentRow } from '../../../arona-clicker/contracts/economy/paymen
 import { renderNextGameHud } from '../shared/next-game-hud';
 import { renderNextItemArt, renderNextItemTile } from './next-item-grid';
 import { buildNextItemIconStack,buildNextVisualStacks,type NextVisualStack,type NextPageVisualModel } from '../world/next-visual-layers';
+import { getSpotReveal } from '../tooltip/tooltip';
 import { resolveEntityPresentation } from '../presentation/entity-presentation';
 import { accountLabel, commerceReason } from '../../controller/commerce-feedback';
 import { exactPrice } from './shop';
@@ -33,22 +34,22 @@ export function installNextShopOffer(root:HTMLElement,workspace:ShopWorkspaceSta
 
 function project(ctx:UIContext,w:ShopWorkspaceState){
   const shop=ctx.game.shopService.getShop(w.shopId),spot=ctx.game.world.spots.get(w.spotId);
-  const active=!!spot&&spot.areaId===ctx.view.currentAreaId&&ctx.game.spotFunctionalitySystem.functionalitiesOf(spot,ctx.game.state)
-    .some(fn=>fn.kind==='shop'&&fn.shopId===w.shopId&&(w.functionalityId===undefined||fn.id===w.functionalityId));
+  const active=!!spot&&spot.areaId===ctx.view.currentAreaId&&ctx.game.spotFunctionalitySystem.actionsOf(spot,ctx.game.state,getSpotReveal(ctx,spot).utilityKnown)
+    .filter(row=>row.ready&&row.definition.kind==='shop'&&row.definition.shopId===w.shopId&&(w.functionalityId===undefined||row.definition.id===w.functionalityId)).length===1;
   const cart=w.session.lines(),counts=new Map(cart.map(row=>[row.entryId,row.quantity]));
   const entries:EntryView[]=[];
   if(shop&&active)for(const entry of shop.entries){
     const section=entry.sectionId?shop.sections?.find(row=>row.id===entry.sectionId):undefined;
     if(entry.sectionId&&(!section||section.condition&&!ctx.game.conditionSystem.evaluateGroup(section.condition,ctx.game.state)))continue;
-    const availability=ctx.game.shopService.availability(w.shopId,w.spotId,entry.id);
+    const availability=ctx.game.shopService.availability(w.shopId,w.spotId,entry.id,w.functionalityId);
     if(!availability||availability.status==='hidden')continue;
-    entries.push({entry,availability,price:ctx.game.shopService.unitPrice(w.shopId,w.spotId,entry.id),cartQuantity:counts.get(entry.id)??0});
+    entries.push({entry,availability,price:ctx.game.shopService.unitPrice(w.shopId,w.spotId,entry.id,w.functionalityId),cartQuantity:counts.get(entry.id)??0});
   }
   const selected=entries.find(row=>row.entry.id===w.selectedEntryId)??entries[0];
   if(w.selectedEntryId!==selected?.entry.id){w.selectedEntryId=selected?.entry.id;w.detailQuantity=1;}
   const hero=spot&&active?resolveEntityPresentation(ctx,'spot',spot.id):undefined;
-  const area=spot?ctx.game.world.areas.get(spot.areaId):undefined;
-  return {shop,spot,active,area,hero,cart,entries,selected,total:cart.reduce((sum,row)=>sum+row.quantity,0),w};
+  const area=spot&&active?ctx.game.world.areas.get(spot.areaId):undefined;
+  return {shop:active?shop:undefined,spot:active?spot:undefined,active,area,hero,cart:active?cart:[],entries,selected,total:active?cart.reduce((sum,row)=>sum+row.quantity,0):0,w};
 }
 const itemId=(row:EntryView)=>row.entry.offer.type==='item'?row.entry.offer.itemId:undefined;
 const part=(entry:ShopEntryDef,detail=false)=>(detail?'shop-detail:':'shop-grid:')+entry.id;
@@ -139,7 +140,8 @@ function renderQuote(ctx:UIContext,quote:ShopQuote|null):string{
 }
 function renderBasket(ctx:UIContext,v:ShopView):string{
   const e=ctx.escapeHtml,w=v.w;
-  const quote=v.cart.length?ctx.game.shopService.quote({shopId:w.shopId,spotId:w.spotId,lines:v.cart}):null;
+  if(!v.active){w.displayedOffer=undefined;return '<p>该商店入口当前不可用，请返回。</p>';}
+  const quote=v.cart.length?ctx.game.shopService.quote({shopId:w.shopId,spotId:w.spotId,functionalityId:w.functionalityId,lines:v.cart}):null;
   w.displayedOffer=quote?.status==='ready'&&!w.checkoutSubmitting&&!w.checkoutUnconfirmed?{revision:w.session.revision,confirmation:{accepted:quote.terms}}:undefined;
   return `<article class="next-shop-basket" data-ui-key="shop-basket">
     <div class="next-shop-basket-heading"><h3>购物篮 · ${v.total} 份</h3><button type="button" class="next-area-small" data-next-shop-clear${!v.cart.length||w.checkoutSubmitting?' disabled':''}><span>清空</span></button></div>
@@ -157,7 +159,7 @@ function renderInspector(ctx:UIContext,v:ShopView):string{
   return renderBasket(ctx,v);
 }
 function renderFooter(ctx:UIContext,v:ShopView):string{
-  const notice=v.w.feed.filter(row=>row.kind==='checkout'||row.kind==='error').at(-1);
+  const notice=v.active?v.w.feed.filter(row=>row.kind==='checkout'||row.kind==='error').at(-1):undefined;
   return `<div class="next-shop-footer-body" data-ui-key="shop-footer">${notice?`<p role="status" class="next-shop-notice ${notice.kind==='error'?'next-shop-shortage':''}">${ctx.escapeHtml(notice.text)}</p>`:''}
     <button type="button" class="next-area-small" data-next-shop-basket aria-pressed="${v.w.rightMode==='basket'}"><span>${v.w.rightMode==='basket'?'查看商品详情':'购物篮'} · ${v.total} 份</span></button>
   </div>`;
@@ -204,7 +206,8 @@ export function refreshNextShopPage(root:HTMLElement,ctx:UIContext,update:NextPa
     if(live.dataset.uiKey!==target.dataset.uiKey){update.beforeRemove(live);live.replaceWith(target);}
     else patchUnit(live,target,update);
   }
-  const title=root.querySelector('[data-next-shop-heading]'),count=root.querySelector('[data-next-shop-count]');
+  const title=root.querySelector('[data-next-shop-heading]'),count=root.querySelector('[data-next-shop-count]'),hudTitle=root.querySelector('[data-next-hud-title]');
+  if(hudTitle)hudTitle.textContent=v.shop?.name??'商店';
   if(title)title.textContent=w.rightMode==='basket'?'购物篮':'商品详情';
   if(count)count.textContent=v.entries.length+' 项';
   restoreNextScrolls(root,positions,shopPosition,shopScrollSelector,true);

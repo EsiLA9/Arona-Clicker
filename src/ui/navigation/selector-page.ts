@@ -291,12 +291,20 @@ export class SelectorPage {
     region.querySelector<HTMLElement>('[data-selector-init-overview-title]')?.focus({ preventScroll: true });
   }
 
+  functionIdentity(kind:'init'|'global-enh',entityId:string,button?:HTMLElement,functionId?:string):import('../../engine/contracts/functionality-identity').FunctionalityIdentity|undefined {
+    const f=this.currentFunction(kind,entityId,button,functionId);
+    return f?.identity;
+  }
+  overviewIdentity(initId:string) {return this.functionIdentity('init',initId,undefined,this.overviewFunctionId);}
   canUseFunction(kind:'init'|'global-enh',entityId:string,button?:HTMLElement,functionId?:string):boolean {
-    const s=this.selection;if(!s||this.transition)return false;
+    return !!this.currentFunction(kind,entityId,button,functionId);
+  }
+  private currentFunction(kind:'init'|'global-enh',entityId:string,button?:HTMLElement,functionId?:string) {
+    const s=this.selection;if(!s||this.transition)return undefined;
     const n=buildSelectorGraphView(this.host.selectorContext(),this.graphId).nodes.find(n=>n.nodeId===s.nodeId||!s.nodeId&&n.kind===s.kind&&n.entityId===s.entityId);
     const key=functionId??button?.closest<HTMLElement>('[data-selector-function]')?.dataset.selectorFunction;
     const matching=n?.functions.filter(f=>f.kind===kind&&f.entityId===entityId&&(key===undefined||f.id===key))??[];
-    return matching.length===1&&matching[0].ready&&!matching[0].fog;
+    return matching.length===1&&matching[0].ready&&!matching[0].fog?matching[0]:undefined;
   }
   canEnterInit(initId: string): boolean {
     const region = this.host.root.querySelector<HTMLElement>('[data-selector-init-overview]');

@@ -1,3 +1,5 @@
+import {interactionAvailability} from '../../../engine/visibility/interaction-availability';
+import type {FunctionalityIdentity} from '../../../engine/contracts/functionality-identity';
 import {queryInformationReveal} from '../../../arona-clicker/services/world/information-reveal-domain';
 import type {WorldInformationTarget,WorldInformationTargetRef} from '../../../engine/contracts/world-information';
 import {runtimeMapResources} from '../map/map-theme';
@@ -70,7 +72,7 @@ export interface SelectorGraphNodeView extends SelectorSelection {
   /** 当前由此实体挂载的 Active Affector 提供的具体图/节点目标。 */
   graphTargets: SelectorGraphTarget[];
   description?:string;
-  functions: {id:string;kind:'init'|'global-enh';entityId:string;title:string;ready:boolean;fog:boolean}[];
+  functions: {id:string;identity?:FunctionalityIdentity;kind:'init'|'global-enh';entityId:string;title:string;ready:boolean;fog:boolean;reason?:string}[];
 }
 
 export interface SelectorGraphEdgeView {
@@ -171,12 +173,12 @@ export function filterGraphTargets(sources:Sources,entityId:string,maps:Readonly
 }
 
 export function buildSelectorGraphView(ctx:UIContext,graphId='main',parent?:{graphId:string;sourceNode:SelectorSelection;targetNodeId:string;portal:SelectorGraphPortalDef}):SelectorGraphView{
-  const maps=ctx.game.registry.areaMaps??new Map<string,AreaMapDef>(), sources=ctx.game.affectorEngine.getActiveGraphCapabilitySources?.()??new Map();
+  const maps=ctx.game.registry.areaMaps??new Map<string,AreaMapDef>(), sources:Sources=ctx.game.affectorEngine.getActiveGraphCapabilitySources?.()??new Map();
   const enhancements=visibleGlobalEnhancements(ctx);
   const knownEnhancements=new Set(enhancements.filter(e=>e.owned||e.utilityKnown).map(e=>e.id));
   const entities=[
-    ...visibleInitsByTilt(ctx).map((s,i)=>({kind:'init' as const,entityId:s.id,index:i,state:initNodeState(s),title:initDisplayName(s),label:initStateLabel(s)})),
-    ...enhancements.map((s,i)=>({kind:'global-enh' as const,entityId:s.id,index:i,state:enhancementNodeState(s),title:enhancementDisplayName(s),label:enhancementStateLabel(s)}))
+    ...visibleInitsByTilt(ctx).map((s,i)=>({kind:'init' as const,entityId:s.id,index:i,state:initNodeState(s),title:initDisplayName(s),label:initStateLabel(s),nameKnown:s.nameKnown||s.unlocked,conditionKnown:s.conditionKnown})),
+    ...enhancements.map((s,i)=>({kind:'global-enh' as const,entityId:s.id,index:i,state:enhancementNodeState(s),title:enhancementDisplayName(s),label:enhancementStateLabel(s),nameKnown:s.nameKnown||s.owned,conditionKnown:s.conditionKnown}))
   ];
   const byId=new Map(entities.map(e=>[e.entityId,e]));
   const temporary=ctx.game.affectorEngine.getActiveInformationCapabilitySources?.();
@@ -186,6 +188,7 @@ export function buildSelectorGraphView(ctx:UIContext,graphId='main',parent?:{gra
   function flat(address:string):SelectorGraphView{
     const map=atlasDefinition(maps,address);
     const existence=mapKnown(map,'existence'),nameKnown=existence&&mapKnown(map,'name');
+    const authorized=!!map&&(map.atlasRoot===true||(sources.get(map.id)??[]).some(grant=>map.nodes.some(n=>n.id===grant.nodeId&&nodeKnown(map,n,'existence'))));
     const layout=atlasLayout(existence?map:undefined,entities,existence&&address==='main',n=>nodeKnown(map,n,'existence'));
     const nodes:SelectorGraphNodeView[]=layout.nodes.map(n=>{
       const declared=n.functionalities??[];
@@ -194,16 +197,19 @@ export function buildSelectorGraphView(ctx:UIContext,graphId='main',parent?:{gra
       const rows=ownFunctionalities(host,declared);
       if(explicit)for(const row of ctx.game.affectorEngine.getActiveProvidedFunctions?.(host)??[])if(row.host.kind==='mapNode')rows.push({definition:row.definition as AreaMapNodeFunction,identity:row.identity});
       const identity=nodeKnown(map,n,'name'),utility=nodeKnown(map,n,'utility'),condition=nodeKnown(map,n,'condition');
-      const functions=(utility?rows.map(projectFunctionality):[]).flatMap(f=>{
+      const functions=(identity&&utility?rows.map(projectFunctionality):[]).flatMap(f=>{
         const id=f.kind==='selectInit'?f.initId:f.kind==='selectEnhancement'?f.enhancementId:undefined;
         const e=id?byId.get(id):undefined;
-        return e?[{id:f.id,kind:e.kind,entityId:e.entityId,title:nodeTitle(e.title,e.state==='fog'),ready:!f.condition||ctx.game.conditionSystem.evaluateExpr(f.condition,ctx.game.state),fog:e.state==='fog'}]:[];
+        if(!e||!e.nameKnown)return [];
+        const availability=interactionAvailability({exists:true,disclosed:true,authorized,conditionMet:!f.condition||ctx.game.conditionSystem.evaluateExpr(f.condition,ctx.game.state),conditionFailure:'ConditionNotMet',reasonDisclosed:condition&&e.conditionKnown});
+        const fog=e.state==='fog';
+        return [{id:f.id,identity:f.identity,kind:e.kind,entityId:e.entityId,title:nodeTitle(e.title,fog),ready:availability.state==='available'&&!fog,fog,...(availability.state==='disabled'?{reason:availability.reason}:{})}];
       });
       const single=declared.length===1?atlasEntity(n):undefined;
       const e=single?byId.get(single.entityId):undefined;
       const nativeFunctions=functions.filter(f=>declared.some(d=>d.id===f.id));
-      const fog=!identity||nativeFunctions.length>0&&nativeFunctions.every(f=>f.fog);
-      const kind=utility?e?.kind??'info':'info',entityId=utility?e?.entityId??n.id:n.id;
+      const fog=!identity||!!e&&!e.nameKnown&&!n.name||nativeFunctions.length>0&&nativeFunctions.every(f=>f.fog);
+      const kind=utility&&identity&&e?.nameKnown?e.kind:'info',entityId=utility&&identity&&e?.nameKnown?e.entityId:n.id;
       const title=nodeTitle(n.name??e?.title??'未命名节点',fog),back=n.appearance?.sourceBackdrop;
       const graphTargets=new Map<string,SelectorGraphTarget>();
       const addTargets=(targets:readonly SelectorGraphTarget[],ready:boolean)=>{for(const t of targets){
@@ -451,14 +457,14 @@ export function renderSelectorWorkbenchContent(
   const node = buildSelectorGraphView(ctx, graphId).nodes.find(candidate =>isNodeSelected(candidate,selected));
   if(!node)return '';
   const detail=(node.description?'<p>'+ctx.escapeHtml(node.description)+'</p>':'')+node.functions.map(f=>{
-    const content=f.fog?'<p>未知目标</p>':!f.ready?'<p>'+ctx.escapeHtml(f.title)+'</p><button type="button" class="primary-button" disabled>条件尚未满足</button>':f.kind==='init'?renderInitDetail(ctx,mode,f.entityId):renderGlobalEnhancementDetail(ctx,f.entityId,showBackToGame);
+    const content=f.fog?'<p>未知目标</p>':!f.ready?'<p>'+ctx.escapeHtml(f.title)+'</p><button type="button" class="primary-button" disabled>'+(f.reason==='ConditionNotMet'?'条件尚未满足':'暂不可用')+'</button>':f.kind==='init'?renderInitDetail(ctx,mode,f.entityId):renderGlobalEnhancementDetail(ctx,f.entityId,showBackToGame);
     return '<section data-selector-function="'+ctx.escapeHtml(f.id)+'">'+content+'</section>';
   }).join('');
   const portal = node?.graphPortal;
   const graphTargets = node?.graphTargets ?? [];
   const graphAction = graphTargets.length > 0
     ? `<section class="selector-graph-portal"><span class="eyebrow">LINKED STAR MAP</span><p>由此可进入：</p>${graphTargets.map(target => {
-        const title = ctx.game.registry.areaMaps.get(target.graphId)?.name ?? target.graphId;
+        const title = buildSelectorGraphView(ctx,target.graphId).graphTitle;
         return `<button type="button" class="selector-graph-enter" data-selector-graph-enter="${ctx.escapeHtml(target.graphId)}" data-selector-graph-target-node="${ctx.escapeHtml(target.nodeId)}" ${target.ready===false?'disabled':''}>进入 ${ctx.escapeHtml(title)} ↗</button>`;
       }).join('')}</section>`
     : portal

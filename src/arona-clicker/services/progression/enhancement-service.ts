@@ -3,6 +3,8 @@
 // 从 GameInstance 门面拆出。稳定 API 保留在 GameInstance 上作门面委托。
 // ============================================================
 
+import { interactionAvailability } from '../../../engine/visibility/interaction-availability';
+import type { FunctionalityIdentity } from '../../../engine/contracts/functionality-identity';
 import { enhancementAtArea } from './enhancement-location';
 import type { VisibilitySnapshot } from '../../../engine/contracts/reveal';
 import type { EnhancementId } from '../../../engine/types/ids';
@@ -32,6 +34,7 @@ export interface EnhancementServiceOptions {
   getVisibility: () => VisibilitySnapshot;
   refreshVisibility: () => void;
   recheckAllAffectors: () => void;
+  atlasSelectionAllowed?: (id:string,selection?:FunctionalityIdentity)=>boolean;
 }
 
 export class EnhancementService {
@@ -55,7 +58,7 @@ export class EnhancementService {
    * 购买并激活一个 Enhancement（可达性层）。
    * 前置校验：存在 → 可见 → 解锁条件满足 → 资源充足 → 未重复获得。
    */
-  purchaseEnhancement(enhancementId: EnhancementId, source: 'area' | 'atlas' = 'area'): EnhancementPurchaseResult {
+  purchaseEnhancement(enhancementId: EnhancementId, source: 'area' | 'atlas' = 'area', selection?:FunctionalityIdentity): EnhancementPurchaseResult {
     const outcome = this.opts.commit.execute<Extract<EnhancementPurchaseResult, { status: 'committed' }>['result'], EnhancementPurchaseError>(
       'enhancement.purchase', () => {
         const deny = (reason: EnhancementPurchaseError) => rejected('denied', reason, reason);
@@ -64,11 +67,14 @@ export class EnhancementService {
         if (!definition) return deny('NotFound');
         if (state.unlockedEnhancements.includes(enhancementId)) return deny('AlreadyOwned');
         const visibility = this.opts.getVisibility();
-        const here = source === 'atlas' ? definition.attachment?.kind === 'global'
+        const here = source === 'atlas' ? definition.attachment?.kind === 'global' && (this.opts.atlasSelectionAllowed?.(enhancementId,selection)??!selection)
           : enhancementAtArea(definition.attachment, state.currentAreaId, this.opts.registry.spots, visibility.spots)
             && this.opts.registry.areas.get(state.currentAreaId!)?.initId === state.activeInit;
-        if (!here || !visibility.enhancements[enhancementId]) return deny('NotVisible');
-        if (!unlockMet(definition.revealTriggers, condition => this.opts.conditionSystem.evaluateExpr(condition, state))) return deny('ConditionNotMet');
+        const available=interactionAvailability({exists:!!definition,disclosed:!!visibility.enhancements[enhancementId],authorized:here,
+          conditionMet:unlockMet(definition.revealTriggers, condition => this.opts.conditionSystem.evaluateExpr(condition,state)),
+          authorizationFailure:'NotVisible' as const,conditionFailure:'ConditionNotMet' as const,reasonDisclosed:true});
+        if (available.state==='hidden') return deny('NotVisible');
+        if (available.state==='disabled') return deny(available.reason==='ConditionNotMet'?'ConditionNotMet':'NotVisible');
         const payment = this.quotePayment(definition,state);
         if (!payment.payable) return deny('InsufficientResource');
         this.opts.mutations.applyAuthorizedPayment(payment);
@@ -87,13 +93,13 @@ export class EnhancementService {
   }
 
   /** 从当前游戏移除一个已获得的 Enhancement（不再生效，可重新购买）。不可撤回（irreversible）的强化拒绝移除。 */
-  removeEnhancement(enhancementId: EnhancementId): boolean {
+  removeEnhancement(enhancementId: EnhancementId,selection?:FunctionalityIdentity): boolean {
     const def = this.opts.registry.enhancements.get(enhancementId);
     if (def?.irreversible) {
       this.opts.devLog.record(`无法移除强化：${enhancementId}（不可撤回）`, { source: 'enhancement', level: 'warning' });
       return false;
     }
-    const removed = this.opts.commit.execute('enhancement.remove', () => this.opts.mutations.removeEnhancement(enhancementId)
+    const removed = this.opts.commit.execute('enhancement.remove', () => (!selection || this.opts.atlasSelectionAllowed?.(enhancementId,selection)) && this.opts.mutations.removeEnhancement(enhancementId)
       ? { kind: 'ready', result: true } : rejected('denied', 'NotOwned')).status === 'committed';
     if (removed) {
       this.opts.refreshVisibility();

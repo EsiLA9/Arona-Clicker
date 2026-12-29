@@ -5,7 +5,7 @@ import type { CommerceLedgerRow } from './commerce-history';
 import type { AccountSettlement, PaymentConfirmation, PaymentQuote, PaymentRow } from './payment';
 
 export interface ShopCartLine { entryId: string; quantity: number; }
-export type ShopOrder = Readonly<{ shopId: string; spotId: string; lines: readonly ShopCartLine[] }>;
+export type ShopOrder = Readonly<{ shopId: string; spotId: string; functionalityId?:string; lines: readonly ShopCartLine[] }>;
 export type ShopStockTerm = Readonly<{
   entryId: string; quantity: number; scope: ShopPurchaseScope; limit: number | null;
   min: number; maxPerCheckout: number|null; single: boolean;
@@ -41,9 +41,9 @@ export interface ShopCommitReceipt {
 export interface ShopQueryPort {
   getShop(shopId: string): Readonly<ShopDef> | null;
   listResourceDefinitions(): readonly EffectiveResourceDefinition[];
-  availability(shopId: string, spotId: string, entryId: string): ShopEntryAvailability | null;
+  availability(shopId: string, spotId: string, entryId: string, functionalityId?:string): ShopEntryAvailability | null;
   quote(order: ShopOrder): ShopQuote;
-  unitPrice(shopId: string, spotId: string, entryId: string): readonly PaymentRow[] | null;
+  unitPrice(shopId: string, spotId: string, entryId: string, functionalityId?:string): readonly PaymentRow[] | null;
 }
 
 export type ShopCheckoutDenial = Readonly<{ quote: ShopQuote }>;

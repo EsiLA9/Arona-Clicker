@@ -107,7 +107,7 @@ export function facilityServiceStamp(ctx:UIContext,spot:NextAreaSpot):string {
   const definition=ctx.game.world.spots.get(spot.id);
   if(!definition||!spot.utilityKnown)return '';
   const sys=ctx.game.spotFunctionalitySystem;
-  return JSON.stringify([sys.functionalitiesOf(definition,ctx.game.state).map(fn=>[fn.id,fn.kind]),sys.definitionsOf(definition,ctx.game.state).filter(fn=>fn.kind==='clickYield').map(fn=>fn.id)]);
+  return JSON.stringify(sys.actionsOf(definition,ctx.game.state,true).filter(({definition:f})=>['parkInit','retireInitRun','gacha','shop','mapEntry','clickYield'].includes(f.kind)).map(({definition:f,ready})=>ready?[f.kind,f.id]:[f.kind,false]));
 }
 export function facilityFactShape(ctx:UIContext,spot:NextAreaSpot):string {
   return JSON.stringify([spot.utilityKnown,spot.fallbackArt,spot.level!==undefined,!!spot.purchase,!!facilityOutput(ctx,spot),facilityServiceStamp(ctx,spot)]);

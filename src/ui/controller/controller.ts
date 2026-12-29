@@ -316,7 +316,7 @@ export class UIController {
       commitSelectorMount:(plan,root,bind)=>c.renderHost.commitSelectorMount(plan,root,bind),markSelectorMounted:()=>c.markSelectorMounted(),
       bindShell:()=>{bindTopBarActions(c.topbarActionHost());bindThemeActions(c.themeActionHost());bindEntityPresentationActions(createEntityPresentationActions(c));},
       recoverSelectorNavigation:(error,replaced)=>c.recoverSelectorNavigation(error,replaced),
-      enterInit:id=>c.enterInit(id),parkInit:()=>c.parkInit(),previewRetireInitRun:id=>c.previewRetireInitRun(id),
+      enterInit:(id,selection)=>c.enterInit(id,selection),parkInit:()=>c.parkInit(),previewRetireInitRun:id=>c.previewRetireInitRun(id),
       getCurrentSurfaceToken:()=>c.getCurrentSurfaceToken(),isSurfaceCurrent:token=>c.isSurfaceCurrent(token),render:()=>c.render(),load:()=>c.savesPage.load(),
     };
   }
@@ -555,7 +555,7 @@ export class UIController {
       deliverPendingRewardsBeforeStory:()=>c.deliverPendingRewardsBeforeStory(),forceToBottom:()=>c.scroll.forceToBottom(),
       decoratePortal:owner=>c.gamePagePortalDecorator(owner),getCurrentSurfaceToken:()=>c.getCurrentSurfaceToken(),isSurfaceCurrent:(token,mounted)=>c.isSurfaceCurrent(token,mounted),
       openEnhancementManager:()=>c.openEnhancementManager(),
-      openGlobalEnhancementSelect:()=>c.openGlobalEnhancementSelect(),parkInit:()=>c.parkInit(),previewRetireInitRun:id=>c.previewRetireInitRun(id),
+      openGlobalEnhancementSelect:()=>c.openGlobalEnhancementSelect(),parkInit:()=>c.parkInit(),previewRetireInitRun:(...args)=>c.previewRetireInitRun(...args),
       refreshObservedArea:surface=>c.refreshObservedRegion('area-navigation',surface),
     });
   }
@@ -1299,7 +1299,7 @@ export class UIController {
   }
 
   /** Enters the chosen run (creating it only if absent), without erasing account facts. */
-  enterInit(initId: string): void | Promise<void> {
+  enterInit(initId: string,selection?:import('../../engine/contracts/functionality-identity').FunctionalityIdentity): void | Promise<void> {
     const replaySourceOwner=this.nextGameOwner();
     this.themeFloatOpen = false;
     const finish = (entered: boolean) => {
@@ -1316,7 +1316,7 @@ export class UIController {
       this.toast.show(`已进入 <b>${name}</b>`, 'success');
       this.render();
     };
-    const result = this.commands.enterInit(initId);
+    const result = this.commands.enterInit(initId,selection);
     return typeof result === 'boolean' ? finish(result) : result.then(finish, () => {
       if (!this.destroyed) this.toast.show('暂未确认切线结果，请重新打开正式进度核查。', 'error');
     });
@@ -1334,10 +1334,10 @@ export class UIController {
     this.renderInitOverview(initId);
   }
 
-  previewRetireInitRun(initId: string): void {
-    const preview = this.commands.previewRetireInitRun(initId);
+  previewRetireInitRun(initId: string,source?:import('../../arona-clicker/services/world/init-service').RunRetirementSource): void {
+    const preview = this.commands.previewRetireInitRun(initId,source);
     if (preview.status === 'blocked') {
-      this.toast.show(preview.reason === 'no-run' ? '这条世界线没有已开始的轮次' : '有未决进度，请先完成当前操作', 'error');
+      this.toast.show(preview.reason === 'entry-unavailable' ? '当前重开入口已失效' : preview.reason === 'no-run' ? '这条世界线没有已开始的轮次' : '有未决进度，请先完成当前操作', 'error');
       return;
     }
     const name = this.game.world.inits.get(initId)?.name ?? initId; // The modal escapes its title.
@@ -1362,7 +1362,7 @@ export class UIController {
           if (result.status !== 'retired') {
             const message = result.reason === 'stale-preview' || result.reason === 'no-run'
               ? '这份确认已失效，原轮次或当前游戏已变化。请重新选择。'
-              : result.reason === 'pending-progress' ? '当前有进度操作尚未完成，请稍后再试。' : '重开未完成，原进度仍保留。';
+              : result.reason === 'entry-unavailable' ? '当前重开入口已失效，原进度仍保留。' : result.reason === 'pending-progress' ? '当前有进度操作尚未完成，请稍后再试。' : '重开未完成，原进度仍保留。';
             this.toast.show(message, 'error');
             return;
           }

@@ -1,3 +1,4 @@
+import {interactionAvailability} from '../../../engine/visibility/interaction-availability';
 import {ownFunctionalities,projectFunctionality,type FunctionalityIdentity} from '../../../engine/contracts/functionality-identity';
 import type { FunctionalityState } from '../../../engine/contracts/state-query';
 import type { SpotFunctionalitySubject, SpotFunctionalityView } from '../../../engine/contracts/spot-functionality-query';
@@ -37,6 +38,16 @@ export class SpotFunctionalitySystem {
   }
   definitionsOf(spot: SpotFunctionalitySubject, state: FunctionalityState): SpotFunctionalityView[] {
     return this.sourcedDefinitionsOf(spot,state).map(projectFunctionality);
+  }
+  actionsOf(spot:SpotFunctionalitySubject,state:FunctionalityState,disclosed:boolean){
+    if(!disclosed)return [];
+    const owned=(state.spotLevels[spot.id]??0)>0;
+    return this.collectDefinitionsOf(spot,state).map(row=>{
+      const fn=row.definition;
+      const access=interactionAvailability({exists:true,disclosed,authorized:fn.requiresOwned===false||owned,
+        conditionMet:!fn.condition||!!this.conditionSystem?.evaluateGroup(fn.condition,state)});
+      return {definition:projectFunctionality(row),ready:access.state==='available'};
+    });
   }
   functionalitiesOf(spot: SpotFunctionalitySubject, state: FunctionalityState): SpotFunctionalityView[] {
     return this.definitionsOf(spot, state).filter(fn =>

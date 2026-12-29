@@ -177,8 +177,8 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     accelerateReplayStoryPresentation: (replayId, token) => game.story.accelerateReplayStoryPresentation(replayId, token),
     cancelReplayStory: replayId => game.story.cancelReplayStory(replayId),
     useItem: itemId => game.items.useItem(itemId),
-    purchaseEnhancement: (enhancementId, source) => game.enhancements.purchaseEnhancement(enhancementId, source),
-    removeEnhancement: enhancementId => game.enhancements.removeEnhancement(enhancementId),
+    purchaseEnhancement: (enhancementId, source,selection) => game.enhancements.purchaseEnhancement(enhancementId,source,selection),
+    removeEnhancement: (enhancementId,selection) => game.enhancements.removeEnhancement(enhancementId,selection),
     unlockSpot: (spotId, paymentOptionId) => hostAvailable() ? game.spot.unlockSpot(spotId, paymentOptionId) : rejected('unavailable', 'HostUnavailable'),
     upgradeSpot: (spotId, paymentOptionId) => {
       if (!hostAvailable()) return rejected('unavailable', 'HostUnavailable');
@@ -214,13 +214,13 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
       });
       return result;
     },
-    quoteInit: initId => game.inits.quotePurchase(initId),
+    quoteInit: (initId,selection) => game.inits.quotePurchase(initId,selection),
     purchaseInit: confirmation => hostAvailable() ? game.inits.purchaseInit(confirmation) : rejected('unavailable', 'HostUnavailable'),
     collectSpotResource: (spotId, functionalityId) => hostAvailable()
       ? game.spot.collectSpotResource(spotId, functionalityId) : rejected('unavailable', 'HostUnavailable'),
     checkoutShop: confirmation => hostAvailable() ? game.shopService.checkout(confirmation) : rejected('unavailable', 'HostUnavailable'),
     lookupCommand: operationId => game.mutations.commandCommit.lookup(operationId),
-    previewRetireInitRun: initId => hostAvailable() ? game.inits.previewRetireInitRun(initId) : { status: 'blocked', reason: 'pending-progress' },
+    previewRetireInitRun: (initId,source) => hostAvailable() ? game.inits.previewRetireInitRun(initId,source) : { status: 'blocked', reason: 'pending-progress' },
     confirmRetireInitRun: async preview => hostAvailable() ? game.inits.confirmRetireInitRun(preview) : { status: 'rejected', reason: 'pending-progress' },
     pullGacha: confirmation => hostAvailable() ? game.gachaService.pull(confirmation) : rejected('unavailable', 'HostUnavailable'),
     markChatRead: messageId => game.mutations.markChatRead(messageId),
@@ -242,7 +242,7 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     unlockInit: initId => game.inits.unlockInit(initId),
     startNewGame: initId => game.inits.startNewGame(initId),
     parkInit: () => hostAvailable() && game.inits.parkInit(),
-    enterInit: initId => hostAvailable() && game.inits.enterInit(initId),
+    enterInit: (initId,selection) => hostAvailable() && game.inits.enterInit(initId,selection),
     ...(game.applyRuntimeWorldDraft ? { applyRuntimeWorldDraft: draft => game.applyRuntimeWorldDraft!(draft) } : {}),
     ...(game.setRuntimeModMetadata ? { setRuntimeModMetadata: metadata => game.setRuntimeModMetadata!(metadata) } : {}),
     get runtimeDefinitionEditor() {

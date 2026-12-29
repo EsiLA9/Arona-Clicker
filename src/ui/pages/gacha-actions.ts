@@ -38,7 +38,7 @@ export function bindNextGachaActions(ctrl:GachaActionPort,root:HTMLElement):()=>
     if(offer?.status!=='ready')return;
     const intent=offer.terms.intent;
     if(intent.poolId!==state.poolId||intent.count!==Number(button.dataset.nextGachaPull)||
-      (state.spotId?intent.via.kind!=='spot'||intent.via.spotId!==state.spotId||intent.via.tab!==state.scope:intent.via.kind!=='general'))return;
+      (state.spotId?intent.via.kind!=='spot'||intent.via.spotId!==state.spotId||(state.functionalityId!==undefined&&intent.via.functionalityId!==state.functionalityId)||intent.via.tab!==state.scope:intent.via.kind!=='general'))return;
     const world=ctrl.worldProgressId();
     state.busy=true;button.disabled=true;
     try{
