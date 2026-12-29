@@ -296,6 +296,7 @@ it('opens the office in NEO without gameplay chrome or document writes',async()=
   const inspector=root.querySelector<HTMLElement>('.neo-map-inspector')!;
   expect(inspector.querySelectorAll('[data-map-detail-header]:not([hidden])')).toHaveLength(1);
   expect(inspector.querySelector('[data-map-field=x]')).toBeTruthy();
+  expect(inspector.querySelector('[data-editor-key="field:nodeId"] [data-map-operation=rename]')).toBeTruthy();
   expect(inspector.querySelector('[data-map-operation=save]')).toBeNull();
   inspector.querySelector<HTMLButtonElement>('[data-column-back]')!.click();
   const second=inspector.querySelectorAll<HTMLButtonElement>('[data-map-node-target]')[1];

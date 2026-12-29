@@ -11,6 +11,7 @@ export interface NeoMapNodeEditor {
   generation(): number;
   writable(): boolean;
   canRetry(): boolean;
+  editMap(patch: Partial<Omit<AreaMapDef,'id'|'type'|'nodes'|'edges'>>): void;
   edit(id: string, patch: Partial<Omit<AreaMapNodeDef,'id'>>): void;
   create(node: AreaMapNodeDef): void;
   copy(id: string, newId: string): void;
@@ -41,9 +42,9 @@ function assertNewId(map:AreaMapDef,id:string) {
 }
 export function projectMapNodeDraft(row:EntityRow,draft:EntityDraft):AreaMapDef {
   const value={...row.value};
-  for(const key of ['nodes','edges']){
+  for(const key of ['nodes','edges','name','description','atlasRoot','collection','background','openCondition','reveal']){
     const input=draft.inputs.get(key);
-    if(input) { try { const parsed=JSON.parse(input.text); if(Array.isArray(parsed))value[key]=parsed; } catch { /* Preserve malformed text in the document draft, not the canvas. */ } }
+    if(input) { try { if(input.text==='')delete value[key];else value[key]=['name','description','collection'].includes(key)?input.text:JSON.parse(input.text); } catch { /* Preserve malformed text in the document draft, not the canvas. */ } }
   }
   return value as unknown as AreaMapDef;
 }
@@ -66,6 +67,7 @@ export function createNeoMapNodeEditor(ctrl:EntityWorkbenchActions,row:EntityRow
       if(r?.kind!=='unique')throw Error('引用缺失或存在歧义：'+id);
       return r.row.declaration.record.value as Record<string,unknown>;
     };
+    if(next.background?.picId&&next.background.picId!==old.background?.picId)lookup('pics',next.background.picId);
     for(const node of next.nodes){
       const previous=old.nodes.find(n=>n.id===node.id);
       if(JSON.stringify(node.action)!==JSON.stringify(previous?.action)){
@@ -91,11 +93,12 @@ export function createNeoMapNodeEditor(ctrl:EntityWorkbenchActions,row:EntityRow
         if(b&&(!Number.isFinite(b.offset?.x)||!Number.isFinite(b.offset?.y)||!Number.isFinite(b.scale)||b.scale<=0))throw Error('回望来源图须有有效坐标及正数比例。');
       }
     }
-    for(const key of ['nodes','edges'] as const){
-      const text=JSON.stringify(next[key]);
-      if(text===JSON.stringify(current()[key]))continue;
+    for(const key of ['nodes','edges','name','description','atlasRoot','collection','background','openCondition','reveal'] as const){
+      const encode=(value:unknown)=>['name','description','collection'].includes(key)?String(value??''):JSON.stringify(value)??'';
+      const text=encode(next[key]);
+      if(text===encode(current()[key]))continue;
       setEntityInput(draft,row,key,text,copy);
-      if(text===JSON.stringify(row.value[key]))draft.inputs.delete(key);
+      if(text===encode(row.value[key]))draft.inputs.delete(key);
     }
     if(!draft.inputs.size)return;
     // Accept the valid edit now. Persistence and undo history belong to the shared working copy.
@@ -133,6 +136,7 @@ export function createNeoMapNodeEditor(ctrl:EntityWorkbenchActions,row:EntityRow
   return {
     get map(){return current()},path:row.path??row.key,referenceImpact,generation:()=>draft.editEpoch,writable,canRetry:()=>retryable(),
     status:()=>draft.message,
+    editMap(patch){guard();stage({...current(),...patch});},
     edit(id,patch){guard();const node=uniqueNode(current(),id);replace(id,{...node,...patch,id})},
     create(node){guard();const map=current();assertNewId(map,node.id);stage({...map,nodes:[...map.nodes,structuredClone(node)]})},
     copy(id,newId){guard();const map=current();assertNewId(map,newId);stage({...map,nodes:[...map.nodes,{...structuredClone(uniqueNode(map,id)),id:newId}]})},

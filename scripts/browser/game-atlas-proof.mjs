@@ -53,11 +53,30 @@ export async function runGameAtlasProof(api){
    const out=prefix; const file=async(name)=>{await settle();await writeFile(out+'-'+name+'.png',Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'))};
    await evaluate("__ui.navigateToService('settings');__ui.render()");await clickVisible('#advanced-editor-launch');
    const record=await evaluate(`(async()=>{const p=__ui.host.packs,base=p.getRunningPackId('base'),r=await p.createAuthorEditingPack(base,'atlas-proof');if(!r.ok)throw Error(r.message);const cfg=p.getPackConfiguration(),a=await __ui.host.adoption.saveAndApply({...cfg,enabledIds:cfg.enabledIds.map(x=>x===base?r.packRecordId:x)},true);if(!a.ok)throw Error(a.message);await __ui.host.author.openAuthoringWorkingView(r.packRecordId);return r.packRecordId})()`);
+   if(!await evaluate("document.querySelector('[data-editor-workspace-action=neo]')?.getAttribute('aria-pressed')==='true'"))await clickVisible('[data-editor-workspace-action=neo]');
    const seen=[];
    for(const id of ['base:area-map:millennium','base:graph:world','base:graph:foundation',...((revised||stage.includes('neo-map'))?['base:area-map:schale_office']:[])]){
-     await wait(()=>evaluate(`__ui.editor.openAuthorDeclaration(${q(record)},'areaMaps',${q(id)})`),'real author declaration '+id);
+     await wait(()=>evaluate(`__ui.editor.authoringProjectIndex()?.resolveContent({mod:'base',type:'areaMaps',id:${q(id)}},{ownerRecordId:${q(record)}}).kind==='unique'`),'source index ready before first click '+id);
+     assert.equal(await evaluate(`__ui.editor.openAuthorDeclaration(${q(record)},'areaMaps',${q(id)})`),true,'single first open '+id);
      if(!await evaluate('!!document.querySelector(".neo-area-map")'))await clickVisible('[data-editor-workspace-action=neo]');
      await wait(()=>evaluate(`!!document.querySelector('[data-neo-map] [data-area-map-id="'+${q(id)}+'"]')`),'active map '+id,12000);
+     if(stage.includes('first-open')&&id==='base:area-map:millennium'){
+       await wait(()=>evaluate("!!document.querySelector('[data-map-field="+JSON.stringify('map:name')+"]')"),'map metadata editable on first open');
+       await evaluate("document.querySelector('[data-neo-map] [data-area-map-node]').dispatchEvent(new MouseEvent('click',{bubbles:true}))");
+       await wait(()=>evaluate("!!document.querySelector('[data-map-field=x]')"),'first node editable before any writes');
+       assert.ok(await evaluate('!!document.querySelector('+q('[data-editor-key="field:nodeId"] [data-map-operation=rename]')+')'));
+       await clickVisible('[data-column-action="map-node-content:interaction"]');
+       assert.ok(await evaluate("!!document.querySelector('[data-map-field=action]')"));
+       await clickVisible('[data-column-action="map-node-content:information"]');
+       assert.ok(await evaluate("!!document.querySelector('[data-map-field^=reveal]')"));
+       await clickVisible('[data-column-action="map-node-content:overview"]');
+       await evaluate("document.querySelector('.neo-map-inspector [data-map-detail-header] [data-column-back]').click()");
+       await clickVisible('[data-column-action="map-inspector:overview"]');
+
+       await evaluate("(()=>{const input=document.querySelector('[data-map-field="+JSON.stringify('map:name')+"]');input.value='千禧年·验证';input.dispatchEvent(new Event('change',{bubbles:true}));})()");
+       await wait(()=>evaluate("document.querySelector('.neo-area-map').innerText.includes('千禧年·验证')"),'updated map name');await file('map-overview');
+       await wait(()=>evaluate(`!__ui.host.author.workingCopies.isDirty(${q(record)})`),'map edit saved');
+     }
      const before=await evaluate(`__ui.host.author.workingCopies.get(${q(record)}).revision`);
      await evaluate("document.querySelector('[data-neo-map] [data-area-map-node]').dispatchEvent(new MouseEvent('click',{bubbles:true}))");
      const row=await evaluate(`(()=>{const s=document.querySelector('[data-neo-map] svg');return{count:s.querySelectorAll('[data-area-map-node]').length,pressed:s.querySelector('[aria-pressed=true]')?.getAttribute('data-area-map-node'),relations:document.querySelector('.neo-map-inspector')?.innerText.slice(0,380)}})()`);
@@ -66,7 +85,8 @@ export async function runGameAtlasProof(api){
      if(revised && id==='base:graph:world')assert.ok(await evaluate("!!document.querySelector('[data-neo-map] [data-preview]')"));
      if(revised && id==='base:graph:foundation')assert.equal(await evaluate("document.querySelector('[data-neo-map] [data-area-map-node]').getAttribute('transform')?.startsWith('translate(425 157.6)')"),true);
      seen.push({id,...row});await file(id.split(':').pop());     if(stage.includes('neo-map')&&id==='base:area-map:millennium'){
-       assert.ok(await evaluate("!!document.querySelector('.neo-map-inspector [data-map-field=x]')"));
+       await wait(()=>evaluate("!!document.querySelector('.neo-map-inspector [data-map-field=x]')"),'first node editable');
+       assert.ok(await evaluate('!!document.querySelector('+q('[data-editor-key="field:nodeId"] [data-map-operation=rename]')+')'));
        const position=()=>evaluate("document.querySelector('[data-neo-map] [aria-pressed=true]')?.getAttribute('transform')");
        const rev=()=>evaluate(`__ui.host.author.workingCopies.get(${q(record)}).revision`);
        const saved=()=>evaluate(`!__ui.host.author.workingCopies.isDirty(${q(record)})`);
@@ -124,6 +144,8 @@ export async function runGameAtlasProof(api){
      }
      await wait(()=>evaluate(`__ui.editor.openAuthorDeclaration(${q(record)},'areaMaps','base:area-map:millennium')`),'reopen saved map');
      await wait(()=>evaluate("!!document.querySelector('[data-neo-map] [data-area-map-node=proof_new]')"),'persisted new node after reload',15000);
+     if(stage.includes('first-open'))assert.ok(await evaluate("document.querySelector('.neo-area-map').innerText.includes('千禧年·验证')"));
+
      await evaluate("document.querySelector('[data-neo-map] [data-area-map-node=millennium_lab]').dispatchEvent(new MouseEvent('click',{bubbles:true}))");
      await wait(()=>evaluate("document.querySelector('[data-map-field=x]')?.value==='-5.5'&&document.querySelector('[data-map-field=y]')?.value==='19.25'"),'persisted coordinates after reload');
 

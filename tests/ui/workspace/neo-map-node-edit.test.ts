@@ -14,6 +14,11 @@ it('automatically accepts map-local changes, preserves unknown fields and checks
   let active=true,external:unknown[]=[];
   const ctrl={runtime:{workingCopies:copies},packs:{},index:()=>({search:()=>external})} as unknown as EntityWorkbenchActions;
   const editor=createNeoMapNodeEditor(ctrl,row,draft,copies.get('edit')!,()=>active,()=>{},async()=>{await copies.flush(saveEntity(copies,draft))});
+  editor.editMap({name:'map updated',description:'new description',background:{grid:'diamond',spacing:15}});
+  expect(editor.map).toMatchObject({name:'map updated',description:'new description',background:{grid:'diamond',spacing:15}});
+  editor.editMap({description:undefined});
+  expect(editor.map.description).toBeUndefined();
+  expect(()=>editor.editMap({name:''})).toThrow();
   editor.edit('a',{position:{x:-5.5,y:100}});
   expect(editor.map.nodes[0]).toMatchObject({position:{x:-5.5,y:100},appearance:{elevation:38},extra:{untouched:true}});
   expect(copies.get('edit')!.revision).toBeGreaterThan(1);

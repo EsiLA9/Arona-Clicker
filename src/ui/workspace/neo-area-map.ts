@@ -25,6 +25,7 @@ export function createMapView(){
     scroll:{overview:0,relations:0},
     detailPage:'content' as 'content'|'appearance'|'relations',
     detailScroll:{content:0,appearance:0,relations:0},
+    contentPage:'overview' as 'overview'|'interaction'|'information',
     back:undefined as (()=>void)|undefined,
     focusRow:undefined as ((id:string|null)=>void)|undefined,
     select:undefined as ((id:string|null,locate:boolean)=>void)|undefined,

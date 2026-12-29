@@ -321,7 +321,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           ...identity, path: declaration.source.path, source: declaration.source.label,
           label: String(value.displayName ?? value.name ?? value.title ?? value.label ?? identity.key), value,
         }
-        : current && value ? { ...current, value } : current;
+        : current && value && identity.table!=='areaMaps' ? { ...current, value } : current;
       const observe = (signal: AbortSignal) => {
         if (!copies || signal.aborted) return;
         let queued = false;
@@ -358,7 +358,9 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           &&(fileView?.canWrite()??true)&&!query.isPackInteractionBlocked?.()
           &&query.getPackRecord?.(identity.record)?.editingMode==='editing';
         const changed=()=>ctrl.updateDocument(state);
-        const editor=copy&&copies&&canWrite()?createNeoMapNodeEditor(ctrl,row,draft,copy,canWrite,changed,async()=>{
+        // Projection can run before the prepared navigation has become active.
+        // Retain an exact current-source editor, then check live authorization at each interaction.
+        const editor=copy&&copies&&!readOnly&&row.revision===copy.revision&&row.path&&query.getPackRecord?.(identity.record)?.editingMode==='editing'?createNeoMapNodeEditor(ctrl,row,draft,copy,canWrite,changed,async()=>{
           const epoch=draft.editEpoch;
           const current=()=>active()&&(fileView?.canWrite()??true)&&draft.editEpoch===epoch;
           try{

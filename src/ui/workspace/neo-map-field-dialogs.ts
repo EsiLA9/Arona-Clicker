@@ -4,7 +4,7 @@ import { entityRows } from './entity-document';
 import { bindNaviChooser, naviMatches, renderNaviChooser, naviIdentity, type NaviItem, type NaviChooserState } from '../components/shared/navi';
 import { entityNaviIcon,renderEntityNaviCard } from '../components/shared/navi-entity-presentation';
 import { openConditionDialog } from '../components/shared/conditions/dialog';
-import type { ConditionGroup } from '../../engine/types/expression';
+import type { Condition, ConditionGroup } from '../../engine/types/expression';
 import { isWorldCondition } from '../../data-services/registry/world-reveal-validation';
 
 type MapReferenceTable='areas'|'areaMaps'|'inits'|'enhancements'|'pics';
@@ -57,7 +57,7 @@ export function pickMapReference(ctx:UIContext,ctrl:EntityWorkbenchActions,scope
 }
 
 export function editMapCondition(ctx:UIContext,ctrl:EntityWorkbenchActions,scope:string,trigger:HTMLElement,
-  original:ConditionGroup|undefined,commit:(value:ConditionGroup)=>void):void {
+  original:Condition|ConditionGroup|undefined,commit:(value:ConditionGroup)=>void):void {
   const modal=ctrl.effectEditorModal;
   if(!modal){ctrl.files.toast('条件编辑器不可用。','error');return;}
   const active=ctrl.captureView();
